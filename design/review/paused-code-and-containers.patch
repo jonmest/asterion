@@ -1,0 +1,595 @@
+diff -ru a/CoreAsterion/Examples.lean b/CoreAsterion/Examples.lean
+--- a/CoreAsterion/Examples.lean	2026-12-15 23:56:54.420279612 +0100
++++ b/CoreAsterion/Examples.lean	2026-12-15 23:56:54.421279614 +0100
+@@ -17,60 +17,98 @@
+ example : HasType sig []
+     (.handle Ask (.perform Ask "ask" .unitVal) (.app (.var 0) (.i32Val 42)) (.var 0))
+     Mode.default .i32 [] := by
+-  refine .tHandle (E := [Ask]) (mBody := Mode.default) (τBody := .i32) .nil (by rfl) (by rfl) ?_ ?_ ?_
++  refine .tHandle (ℓ := .global) (E := [Ask]) (mBody := Mode.default) (τBody := .i32) .nil (by rfl) (by rfl) ?_ ?_ ?_
++    (fun i _ _ hi _ => by simp at hi) (fun h => by cases h)
+   · exact .tPerform (by rfl) (by simp) (.tSub (.tUnit .nil) (Mode.le_refl _) (fun _ h => by cases h))
+   · -- resume is linear here (Ask cannot abort) and is used exactly once
+     refine .tApp (.left (.right .nil)) (.tVar (.here (.none .nil))) ?_
+     exact .tSub (.tI32 (.none (.some rfl .nil))) (Mode.le_refl _) (fun _ h => by cases h)
+   · exact .tVar (.here .nil)
+ 
+-/-! ## Saving `resume` [EFF-27] -/
++/-! ## Saving `resume` -/
+ 
+ def Wait : Eff := ⟨"Wait", true⟩
+ def wsig : EffSig := fun _ => some (.unit, .unit)
+-abbrev Lm : Mode := ⟨.local, .unique, .unrestricted⟩
++abbrev Once (ℓ : Locality) : Mode := ⟨ℓ, .unique, .unrestricted⟩
++abbrev Loc : Mode := ⟨.local, .aliased, .unrestricted⟩
+ abbrev Thunk : Ty := .fn Mode.default .unit Mode.default .unit []
+ 
+-/-- Pauses on `Wait`, then touches a reference (`ref 7`) into the enclosing block. -/
+-def pausing : Expr :=
+-  .handle Wait (.letIn Mode.default (.perform Wait "wait" .unitVal)
+-      (.letIn ⟨.local, .aliased, .unrestricted⟩ (.ref 7) .unitVal))
+-    (.lam Mode.default .unit (.letIn Lm (.app (.var 1) .unitVal) .unitVal))
++/-- Pauses on `Wait`, then evaluates `rest`. The handler saves `resume` in a thunk. -/
++def pausing (rest : Expr) : Expr :=
++  .handle Wait (.letIn Mode.default (.perform Wait "wait" .unitVal) rest)
++    (.lam Mode.default .unit (.letIn (Once .local) (.app (.var 1) .unitVal) .unitVal))
+     (.lam Mode.default .unit .unitVal)
+ 
++/-- Touches a reference into an enclosing block. -/
++def usesRef : Expr := .letIn Loc (.ref 7) .unitVal
++
+ theorem up {Γ e m τ E} (h : HasType wsig Γ e m τ []) : HasType wsig Γ e m τ E :=
+   .tSub h (Mode.le_refl _) (fun _ h => by cases h)
+ 
+-theorem pausing_typed : HasType wsig [] pausing Lm Thunk [] := by
+-  refine .tHandle (E := [Wait]) (mBody := Mode.default) (τBody := .unit) .nil rfl rfl ?_ ?_ ?_
+-  · refine .tLet (τ₁ := .unit) .nil (.tPerform rfl (by simp) (up (.tUnit .nil))) (fun _ => .nil) ?_
+-    exact .tLet (τ₁ := .buf) (.right .nil) (up (.tRef (.none .nil)))
+-      (fun _ => .some rfl .nil) (up (.tUnit (.some rfl (.some rfl .nil))))
++theorem pausing_typed {ℓ rest}
++    (hrest : HasType wsig [some (Mode.default, .unit)] rest Mode.default .unit [Wait])
++    (hclosed : (pausing rest).hasRef = true → ℓ = .local) :
++    HasType wsig [] (pausing rest) (Once ℓ) Thunk [] := by
++  refine .tHandle (ℓ := ℓ) (E := [Wait]) (mBody := Mode.default) (τBody := .unit)
++    .nil rfl rfl ?_ ?_ ?_ (fun i _ _ hi _ => by simp at hi) hclosed
++  · exact .tLet (τ₁ := .unit) .nil (.tPerform rfl (by simp) (up (.tUnit .nil))) (fun _ => .nil) hrest
+   · refine .tLam (.tLet (τ₁ := Thunk) (.right (.left (.right .nil)))
+-      (.tApp (.none (.left (.none .nil))) (.tVar (.thereNone (.here (.none .nil))))
+-        (.tUnit (.none (.none (.none .nil)))))
++      (.tSub (m₁ := Once ℓ) (.tApp (.none (.left (.none .nil))) (.tVar (.thereNone (.here (.none .nil))))
++        (.tUnit (.none (.none (.none .nil))))) (by cases ℓ <;> exact ⟨rfl, rfl, rfl⟩) (fun _ h => h))
+       (fun _ => .some rfl (.none (.some rfl .nil)))
+       (.tUnit (.some rfl (.some rfl (.none (.some rfl .nil)))))) ?_ (fun h => by cases h)
+     intro i m τ hi ho
+     match i with
+-    | 0 => simp at hi; obtain ⟨rfl, _⟩ := hi; exact ⟨rfl, rfl, rfl⟩
++    | 0 => simp at hi; obtain ⟨rfl, _⟩ := hi; exact Mode.le_refl _
+     | n+1 => simp [Expr.occurs] at ho
+   · refine .tLam (.tUnit (.some rfl (.some rfl .nil))) ?_ (fun h => by cases h)
+     intro i m τ _ ho; simp [Expr.occurs] at ho
+ 
+-/-- Accepted: save the paused code in a variable and continue it inside the same block. -/
++theorem usesRef_typed : HasType wsig [some (Mode.default, .unit)] usesRef Mode.default .unit [Wait] :=
++  .tLet (τ₁ := .buf) (.right .nil) (up (.tRef (.none .nil)))
++    (fun _ => .some rfl .nil) (up (.tUnit (.some rfl (.some rfl .nil))))
++
++/-- Accepted: paused code that uses block memory, saved and continued inside that block. -/
+ theorem save_then_resume_ok : HasType wsig []
+-    (.region (.letIn Lm pausing (.app (.var 0) .unitVal))) Mode.default .unit [] :=
+-  .tRegion (.tLet .nil pausing_typed (fun _ => .nil)
++    (.region (.letIn (Once .local) (pausing usesRef) (.app (.var 0) .unitVal))) Mode.default .unit [] :=
++  .tRegion (.tLet .nil (pausing_typed usesRef_typed (fun _ => rfl)) (fun _ => .nil)
+     (.tApp (.left .nil) (.tVar (.here .nil)) (.tUnit (.none .nil)))) rfl
+ 
+-/-- Rejected: letting the paused code leave the block. No mode, type or row types it. -/
+-theorem escape_rejected {m τ E} : ¬ HasType wsig [] (.region pausing) m τ E := by
++/-- Rejected: letting that paused code leave the block. No mode, type or row types it. -/
++theorem escape_rejected {m τ E} : ¬ HasType wsig [] (.region (pausing usesRef)) m τ E := by
+   intro h
+   have := region_no_escape h (.step (.handlePerform (eff := Wait) (eff' := Wait) (op := "wait")
+-    (v := .unitVal) (ctx := .letRhs Mode.default .hole
+-      (.letIn ⟨.local, .aliased, .unrestricted⟩ (.ref 7) .unitVal))
++    (v := .unitVal) (ctx := .letRhs Mode.default .hole usesRef)
+     (argTy := .unit) (retTy := .unit) .unit rfl trivial rfl) .refl) .lam
+   revert this; decide
+ 
++/-- Accepted: the scheduler case. The `handle` sits in an inner block (a loop body, or a
++    helper function); its paused code uses nothing `local`, so it may be handed to the
++    outer block and continued there. -/
++theorem leaves_inner_block_ok : HasType wsig []
++    (.region (.letIn (Once .global) (.region (pausing .unitVal)) (.app (.var 0) .unitVal)))
++    Mode.default .unit [] :=
++  .tRegion (.tLet .nil (.tRegion (pausing_typed (up (.tUnit (.some rfl .nil))) (fun h => by cases h)) rfl)
++    (fun _ => .nil) (.tApp (.left .nil) (.tVar (.here .nil)) (.tUnit (.none .nil)))) rfl
++
++/-! ## Returning a container that holds `local` arguments (`push`) -/
++
++/-- `push (old, x) = (x, old)`: takes `local` values, returns a `local` container of them. -/
++def push : Expr := .lam Loc (.prod .buf .buf) (.letPair (.var 0) (.pair (.var 0) (.var 1)))
++
++theorem push_typed : HasType wsig [] push Mode.default
++    (.fn Loc (.prod .buf .buf) Loc (.prod .buf .buf) []) [] := by
++  refine .tLam (.tLetPair (.left .nil) (.tVar (.here .nil)) (fun _ => .none .nil)
++    (.tPair (.left (.right (.none .nil))) (.tVar (.here (.none (.none .nil))))
++      (.tVar (.thereNone (.here (.none .nil)))))) ?_ (fun h => by cases h)
++  intro i _ _ hi _; simp at hi
++
++/-- Rejected: the container returned by `push` still may not leave the block. -/
++theorem push_result_cannot_escape {m τ E} :
++    ¬ HasType wsig [] (.region (.app push (.pair (.ref 1) (.ref 2)))) m τ E := by
++  intro h
++  have := region_no_escape h (v := .pair (.ref 2) (.ref 1))
++    (.step (.beta (.pair .ref .ref)) (.step (.letPairVal .ref .ref) .refl)) (.pair .ref .ref)
++  revert this; decide
++
+ end CoreAsterion.Examples
+diff -ru a/CoreAsterion/Soundness.lean b/CoreAsterion/Soundness.lean
+--- a/CoreAsterion/Soundness.lean	2026-12-15 23:56:54.420279612 +0100
++++ b/CoreAsterion/Soundness.lean	2026-12-15 23:56:54.421279614 +0100
+@@ -143,7 +143,7 @@
+         · cases hv with | inr h => exact .inr (.inl ⟨_, .caseInr h⟩)
+       · exact .inr (.inl ⟨_, Step.cong (ctx := .caseS .hole _ _) hst⟩)
+       · exact .inr (.inr ⟨.caseS ctx _ _, eff, op, v, a, r, rfl, hv, hfr, hmem, hsig⟩)
+-  | @tHandle _ _ _ hEff _ _ _ _ _ _ _ _ _ E _ hs _ hE _ _ _ ihb =>
++  | @tHandle _ _ _ hEff _ _ _ _ _ _ _ _ _ E _ _ hs _ hE _ _ _ _ _ ihb =>
+       intro hΓ; subst hΓ
+       obtain ⟨rfl, rfl⟩ := split_nil_inv hs
+       rcases ihb rfl with hv | ⟨b', hst⟩ | ⟨ctx, eff, op, v, a, r, rfl, hv, hfr, hmem, hsig⟩
+@@ -243,27 +243,53 @@
+ and *any* term with that typing — in any context `Γx` — can be plugged back. The general
+ `Γx` is what lets `handlePerform` plug the continuation's bound variable into the hole. -/
+ 
++/-- `e'` may stand in for the closed term `e` without making anything shorter-lived: it
++    mentions only `global` variables, and holds a reference only if `e` already did. -/
++def Fits (Γx : Ctx) (e' e : Expr) : Prop :=
++  (∀ i m τ, Γx[i]? = some (some (m, τ)) → e'.occurs i = true → m.loc = .global) ∧
++  (e'.hasRef = true → e.hasRef = true)
++
++theorem plug_occurs (ctx : EvalCtx) {e e' : Expr} {i : Nat} :
++    (ctx.plug e').occurs i = true → (ctx.plug e).occurs i = true ∨ e'.occurs i = true := by
++  induction ctx with
++  | hole => exact .inr
++  | _ => simp only [EvalCtx.plug, Expr.occurs, Bool.or_eq_true] at *; grind
++
++theorem plug_hasRef (ctx : EvalCtx) {e e' : Expr} (h : e'.hasRef = true → e.hasRef = true) :
++    (ctx.plug e').hasRef = true → (ctx.plug e).hasRef = true := by
++  induction ctx with
++  | hole => exact h
++  | _ => simp only [EvalCtx.plug, Expr.hasRef, Bool.or_eq_true] at *; grind
++
++theorem Fits.plug {Γx e' e} (f : Fits Γx e' e) (ctx : EvalCtx) (hc : Closed (ctx.plug e)) :
++    Fits Γx (ctx.plug e') (ctx.plug e) := by
++  refine ⟨fun i m τ hi ho => ?_, plug_hasRef ctx f.2⟩
++  rcases plug_occurs ctx (e := e) ho with h | h
++  · rw [hc i] at h; cases h
++  · exact f.1 i m τ hi h
++
+ def Decomp (Sig : EffSig) (e : Expr) (m : Mode) (τ : Ty) (E : EffRow) (F : Expr → Expr) : Prop :=
+   ∃ m' τ' E', HasType Sig [] e m' τ' E' ∧
+-    ∀ (Γx : Ctx) e', HasType Sig Γx e' m' τ' E' → HasType Sig Γx (F e') m τ E
++    ∀ (Γx : Ctx) e', HasType Sig Γx e' m' τ' E' → Fits Γx e' e → HasType Sig Γx (F e') m τ E
+ 
+ theorem Decomp.sub {Sig e m₁ m₂ τ E₁ E₂ F} (d : Decomp Sig e m₁ τ E₁ F)
+     (hle : Mode.le m₁ m₂) (hsub : EffRow.sub E₁ E₂) : Decomp Sig e m₂ τ E₂ F := by
+   obtain ⟨m', τ', E', h, k⟩ := d
+-  exact ⟨m', τ', E', h, fun Γx e' h' => .tSub (k Γx e' h') hle hsub⟩
++  exact ⟨m', τ', E', h, fun Γx e' h' f => .tSub (k Γx e' h' f) hle hsub⟩
+ 
+ theorem Decomp.cross {Sig e m₁ m₂ τ E F} (d : Decomp Sig e m₁ τ E F)
+     (hc : τ.crossesMode = true) (h₁ : m₁.lin = .unrestricted) (h₂ : m₂.lin = .unrestricted) :
+     Decomp Sig e m₂ τ E F := by
+   obtain ⟨m', τ', E', h, k⟩ := d
+-  exact ⟨m', τ', E', h, fun Γx e' h' => .tCross (k Γx e' h') hc h₁ h₂⟩
++  exact ⟨m', τ', E', h, fun Γx e' h' f => .tCross (k Γx e' h' f) hc h₁ h₂⟩
+ 
+-theorem Decomp.comp {Sig e m τ E F} {G : Expr → Expr} (d : Decomp Sig (G e) m τ E F)
+-    (ih : ∀ {m τ E}, HasType Sig [] (G e) m τ E → Decomp Sig e m τ E G) :
+-    Decomp Sig e m τ E (fun x => F (G x)) := by
++theorem Decomp.comp {Sig e m τ E F} {c : EvalCtx} (d : Decomp Sig (c.plug e) m τ E F)
++    (ih : ∀ {m τ E}, HasType Sig [] (c.plug e) m τ E → Decomp Sig e m τ E (fun x => c.plug x)) :
++    Decomp Sig e m τ E (fun x => F (c.plug x)) := by
+   obtain ⟨m₁, τ₁, E₁, h₁, k₁⟩ := d
+   obtain ⟨m₂, τ₂, E₂, h₂, k₂⟩ := ih h₁
+-  exact ⟨m₂, τ₂, E₂, h₂, fun Γx e' h' => k₁ Γx _ (k₂ Γx e' h')⟩
++  exact ⟨m₂, τ₂, E₂, h₂, fun Γx e' h' f =>
++    k₁ Γx _ (k₂ Γx e' h' f) (f.plug c (closed_of_typed h₁))⟩
+ 
+ theorem frame_appL {Sig f a m τ E} (h : HasType Sig [] (.app f a) m τ E) :
+     Decomp Sig f m τ E (fun x => .app x a) := by
+@@ -274,7 +300,7 @@
+   | tCross _ hc h₁ h₂ ih => exact (ih hΓ hx).cross hc h₁ h₂
+   | tApp hs hf ha =>
+     cases hx; subst hΓ; obtain ⟨rfl, rfl⟩ := split_nil_inv hs
+-    exact ⟨_, _, _, hf, fun Γx _ h' =>
++    exact ⟨_, _, _, hf, fun Γx _ h' _ =>
+       .tApp (split_allLeft Γx) h' (weaken_closed ha (unr_mask Γx))⟩
+   | _ => cases hx
+ 
+@@ -287,7 +313,7 @@
+   | tCross _ hc h₁ h₂ ih => exact (ih hΓ hx).cross hc h₁ h₂
+   | tApp hs hf ha =>
+     cases hx; subst hΓ; obtain ⟨rfl, rfl⟩ := split_nil_inv hs
+-    exact ⟨_, _, _, ha, fun Γx _ h' =>
++    exact ⟨_, _, _, ha, fun Γx _ h' _ =>
+       .tApp (split_allRight Γx) (weaken_closed hf (unr_mask Γx)) h'⟩
+   | _ => cases hx
+ 
+@@ -300,7 +326,7 @@
+   | tCross _ hc h₁ h₂ ih => exact (ih hΓ hx).cross hc h₁ h₂
+   | tLet hs hr _ hb =>
+     cases hx; subst hΓ; obtain ⟨rfl, rfl⟩ := split_nil_inv hs
+-    exact ⟨_, _, _, hr, fun Γx _ h' =>
++    exact ⟨_, _, _, hr, fun Γx _ h' _ =>
+       .tLet (split_allLeft Γx) h' (fun _ => unr_mask Γx) (weaken_append hb (unr_mask Γx))⟩
+   | _ => cases hx
+ 
+@@ -313,7 +339,7 @@
+   | tCross _ hc h₁ h₂ ih => exact (ih hΓ hx).cross hc h₁ h₂
+   | tPair hs ha hb =>
+     cases hx; subst hΓ; obtain ⟨rfl, rfl⟩ := split_nil_inv hs
+-    exact ⟨_, _, _, ha, fun Γx _ h' =>
++    exact ⟨_, _, _, ha, fun Γx _ h' _ =>
+       .tPair (split_allLeft Γx) h' (weaken_closed hb (unr_mask Γx))⟩
+   | _ => cases hx
+ 
+@@ -326,7 +352,7 @@
+   | tCross _ hc h₁ h₂ ih => exact (ih hΓ hx).cross hc h₁ h₂
+   | tPair hs ha hb =>
+     cases hx; subst hΓ; obtain ⟨rfl, rfl⟩ := split_nil_inv hs
+-    exact ⟨_, _, _, hb, fun Γx _ h' =>
++    exact ⟨_, _, _, hb, fun Γx _ h' _ =>
+       .tPair (split_allRight Γx) (weaken_closed ha (unr_mask Γx)) h'⟩
+   | _ => cases hx
+ 
+@@ -339,7 +365,7 @@
+   | tCross _ hc h₁ h₂ ih => exact (ih hΓ hx).cross hc h₁ h₂
+   | tLetPair hs hsc _ hb =>
+     cases hx; subst hΓ; obtain ⟨rfl, rfl⟩ := split_nil_inv hs
+-    exact ⟨_, _, _, hsc, fun Γx _ h' =>
++    exact ⟨_, _, _, hsc, fun Γx _ h' _ =>
+       .tLetPair (split_allLeft Γx) h' (fun _ => unr_mask Γx) (weaken_append hb (unr_mask Γx))⟩
+   | _ => cases hx
+ 
+@@ -350,7 +376,7 @@
+   induction h with
+   | tSub _ hle hsub ih => exact (ih hΓ hx).sub hle hsub
+   | tCross _ hc h₁ h₂ ih => exact (ih hΓ hx).cross hc h₁ h₂
+-  | tInl hv => cases hx; subst hΓ; exact ⟨_, _, _, hv, fun _ _ h' => .tInl h'⟩
++  | tInl hv => cases hx; subst hΓ; exact ⟨_, _, _, hv, fun _ _ h' _ => .tInl h'⟩
+   | _ => cases hx
+ 
+ theorem frame_inr {Sig v ty m τ E} (h : HasType Sig [] (.inr v ty) m τ E) :
+@@ -360,7 +386,7 @@
+   induction h with
+   | tSub _ hle hsub ih => exact (ih hΓ hx).sub hle hsub
+   | tCross _ hc h₁ h₂ ih => exact (ih hΓ hx).cross hc h₁ h₂
+-  | tInr hv => cases hx; subst hΓ; exact ⟨_, _, _, hv, fun _ _ h' => .tInr h'⟩
++  | tInr hv => cases hx; subst hΓ; exact ⟨_, _, _, hv, fun _ _ h' _ => .tInr h'⟩
+   | _ => cases hx
+ 
+ theorem frame_caseS {Sig s l r m τ E} (h : HasType Sig [] (.case s l r) m τ E) :
+@@ -372,7 +398,7 @@
+   | tCross _ hc h₁ h₂ ih => exact (ih hΓ hx).cross hc h₁ h₂
+   | tCase hs hsc _ hl hr =>
+     cases hx; subst hΓ; obtain ⟨rfl, rfl⟩ := split_nil_inv hs
+-    exact ⟨_, _, _, hsc, fun Γx _ h' =>
++    exact ⟨_, _, _, hsc, fun Γx _ h' _ =>
+       .tCase (split_allLeft Γx) h' (fun _ => unr_mask Γx)
+         (weaken_append hl (unr_mask Γx)) (weaken_append hr (unr_mask Γx))⟩
+   | _ => cases hx
+@@ -384,7 +410,7 @@
+   induction h with
+   | tSub _ hle hsub ih => exact (ih hΓ hx).sub hle hsub
+   | tCross _ hc h₁ h₂ ih => exact (ih hΓ hx).cross hc h₁ h₂
+-  | tRegion hb hl => cases hx; subst hΓ; exact ⟨_, _, _, hb, fun _ _ h' => .tRegion h' hl⟩
++  | tRegion hb hl => cases hx; subst hΓ; exact ⟨_, _, _, hb, fun _ _ h' _ => .tRegion h' hl⟩
+   | _ => cases hx
+ 
+ theorem frame_perform {Sig eff op a m τ E} (h : HasType Sig [] (.perform eff op a) m τ E) :
+@@ -395,7 +421,7 @@
+   | tSub _ hle hsub ih => exact (ih hΓ hx).sub hle hsub
+   | tCross _ hc h₁ h₂ ih => exact (ih hΓ hx).cross hc h₁ h₂
+   | tPerform hsig hm ha =>
+-    cases hx; subst hΓ; exact ⟨_, _, _, ha, fun _ _ h' => .tPerform hsig hm h'⟩
++    cases hx; subst hΓ; exact ⟨_, _, _, ha, fun _ _ h' _ => .tPerform hsig hm h'⟩
+   | _ => cases hx
+ 
+ theorem frame_handle {Sig eff b o r m τ E} (h : HasType Sig [] (.handle eff b o r) m τ E) :
+@@ -405,33 +431,40 @@
+   induction h with
+   | tSub _ hle hsub ih => exact (ih hΓ hx).sub hle hsub
+   | tCross _ hc h₁ h₂ ih => exact (ih hΓ hx).cross hc h₁ h₂
+-  | tHandle hs hsig hE hb hop hret =>
++  | tHandle hs hsig hE hb hop hret hcl hr =>
+     cases hx; subst hΓ; obtain ⟨rfl, rfl⟩ := split_nil_inv hs
+-    exact ⟨_, _, _, hb, fun Γx _ h' =>
+-      .tHandle (split_allLeft Γx) hsig hE h'
+-        (weaken_append hop (unr_mask Γx)) (weaken_append hret (unr_mask Γx))⟩
++    exact ⟨_, _, _, hb, fun Γx e' h' f => by
++      refine .tHandle (split_allLeft Γx) hsig hE h'
++        (weaken_append hop (unr_mask Γx)) (weaken_append hret (unr_mask Γx)) ?_ ?_
++      · intro i m τ hi ho
++        have ho₁ := occurs_typed hop (i + 2) (by simp)
++        have ho₂ := occurs_typed hret (i + 1) (by simp)
++        simp only [Expr.occurs, ho₁, ho₂, Bool.or_false] at ho
++        rw [f.1 i m τ hi ho]; rfl
++      · intro href
++        exact hr (plug_hasRef (.handle _ .hole _ _) f.2 href)⟩
+   | _ => cases hx
+ 
+ theorem decompose {Sig} (ctx : EvalCtx) :
+     ∀ {e m τ E}, HasType Sig [] (ctx.plug e) m τ E → Decomp Sig e m τ E (fun x => ctx.plug x) := by
+   induction ctx with
+-  | hole => intro e m τ E h; exact ⟨_, _, _, h, fun _ _ h' => h'⟩
+-  | appL c a ih => intro e m τ E h; exact Decomp.comp (G := fun x => c.plug x) (frame_appL h) ih
+-  | appR f c ih => intro e m τ E h; exact Decomp.comp (G := fun x => c.plug x) (frame_appR h) ih
++  | hole => intro e m τ E h; exact ⟨_, _, _, h, fun _ _ h' _ => h'⟩
++  | appL c a ih => intro e m τ E h; exact Decomp.comp (c := c) (frame_appL h) ih
++  | appR f c ih => intro e m τ E h; exact Decomp.comp (c := c) (frame_appR h) ih
+   | letRhs bm c b ih =>
+-    intro e m τ E h; exact Decomp.comp (G := fun x => c.plug x) (frame_letRhs h) ih
+-  | pairL c b ih => intro e m τ E h; exact Decomp.comp (G := fun x => c.plug x) (frame_pairL h) ih
+-  | pairR a c ih => intro e m τ E h; exact Decomp.comp (G := fun x => c.plug x) (frame_pairR h) ih
++    intro e m τ E h; exact Decomp.comp (c := c) (frame_letRhs h) ih
++  | pairL c b ih => intro e m τ E h; exact Decomp.comp (c := c) (frame_pairL h) ih
++  | pairR a c ih => intro e m τ E h; exact Decomp.comp (c := c) (frame_pairR h) ih
+   | letPairS c b ih =>
+-    intro e m τ E h; exact Decomp.comp (G := fun x => c.plug x) (frame_letPairS h) ih
+-  | inl c ty ih => intro e m τ E h; exact Decomp.comp (G := fun x => c.plug x) (frame_inl h) ih
+-  | inr c ty ih => intro e m τ E h; exact Decomp.comp (G := fun x => c.plug x) (frame_inr h) ih
+-  | caseS c l r ih => intro e m τ E h; exact Decomp.comp (G := fun x => c.plug x) (frame_caseS h) ih
+-  | region c ih => intro e m τ E h; exact Decomp.comp (G := fun x => c.plug x) (frame_region h) ih
++    intro e m τ E h; exact Decomp.comp (c := c) (frame_letPairS h) ih
++  | inl c ty ih => intro e m τ E h; exact Decomp.comp (c := c) (frame_inl h) ih
++  | inr c ty ih => intro e m τ E h; exact Decomp.comp (c := c) (frame_inr h) ih
++  | caseS c l r ih => intro e m τ E h; exact Decomp.comp (c := c) (frame_caseS h) ih
++  | region c ih => intro e m τ E h; exact Decomp.comp (c := c) (frame_region h) ih
+   | perform eff op c ih =>
+-    intro e m τ E h; exact Decomp.comp (G := fun x => c.plug x) (frame_perform h) ih
++    intro e m τ E h; exact Decomp.comp (c := c) (frame_perform h) ih
+   | handle eff c o r ih =>
+-    intro e m τ E h; exact Decomp.comp (G := fun x => c.plug x) (frame_handle h) ih
++    intro e m τ E h; exact Decomp.comp (c := c) (frame_handle h) ih
+ 
+ /-! ## 5. Preservation for each reduction -/
+ 
+@@ -522,7 +555,7 @@
+   induction h with
+   | tSub _ hle hsub ih => exact .tSub (ih hΓ hx) hle hsub
+   | tCross _ hc h₁ h₂ ih => exact .tCross (ih hΓ hx) hc h₁ h₂
+-  | tHandle hs _ _ hb _ hret =>
++  | tHandle hs _ _ hb _ hret _ _ =>
+     cases hx; subst hΓ; obtain ⟨rfl, rfl⟩ := split_nil_inv hs
+     exact subst_typed0 hv (row_value hb hv) hret
+   | _ => cases hx
+@@ -540,7 +573,7 @@
+   induction h with
+   | tSub _ hle hsub ih => exact .tSub (ih hΓ hx) hle hsub
+   | tCross _ hc h₁ h₂ ih => exact .tCross (ih hΓ hx) hc h₁ h₂
+-  | tHandle hs hsig hE hb hop hret =>
++  | @tHandle _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ ℓ hs hsig hE hb hop hret hcl hr =>
+     cases hx; subst hΓ; obtain ⟨rfl, rfl⟩ := split_nil_inv hs
+     -- the hole is `perform eff' op v`
+     obtain ⟨mp, τp, Ep, hp, kp⟩ := decompose ctx hb
+@@ -558,15 +591,74 @@
+       retC.shift_id 1 1 (fun j hj => occurs_typed hret j (by simpa using hj))
+     have hva' := row_value hva hv
+     -- the continuation's body: the handler re-installed around `ctx[x]`
+-    have hbody := HasType.tHandle (split_allLeft [some (Mode.default, retTy)]) hsig hE
+-      (kp _ _ hvar) (weaken_append hop (unr_mask _)) (weaken_append hret (unr_mask _))
+-    have hk := HasType.tLam (Γ := []) (fnM := eff.resumeMode) hbody
+-      (fun i _ _ hi _ => by simp at hi) (fun _ => eff.resumeMode_local)
++    have fit : Fits [some (Mode.default, retTy)] (.var 0) (.perform eff' op v) := by
++      refine ⟨fun i m τ hi ho => ?_, fun h => by cases h⟩
++      simp [Expr.occurs] at ho; subst ho; simp at hi; rw [← hi.1]; rfl
++    have hr' : (Expr.handle eff (ctx.plug (.var 0)) opC retC).hasRef = true → ℓ = .local :=
++      fun h => hr (plug_hasRef (.handle eff ctx opC retC) fit.2 h)
++    have hbody := HasType.tHandle (ℓ := ℓ) (split_allLeft [some (Mode.default, retTy)]) hsig hE
++      (kp _ _ hvar fit) (weaken_append hop (unr_mask _)) (weaken_append hret (unr_mask _))
++      (fun i m τ hi _ => by
++        cases i with
++        | zero => simp at hi; rw [← hi.1]; rfl
++        | succ i => simp at hi) hr'
++    have hk := HasType.tLam (Γ := []) (fnM := eff.resumeMode ℓ) hbody
++      (fun i _ _ hi _ => by simp at hi) (fun h => by rw [Eff.resumeMode_loc]; exact hr' h)
+     unfold resumeCont
+     rw [hctx, hopc, hretc, (closed_of_typed hva').shift]
+     exact subst_typed0 .lam hk (subst_typed hv hva' hop 1 _ rfl (.inr rfl))
+   | _ => cases hx
+ 
++/-! Reduction never creates references. -/
++
++theorem hasRef_shift (e : Expr) : ∀ d c, (e.shift d c).hasRef = e.hasRef := by
++  induction e with
++  | var i => intro d c; simp only [Expr.shift]; split <;> rfl
++  | _ => intros; simp_all [Expr.shift, Expr.hasRef]
++
++theorem hasRef_subst' (e : Expr) :
++    ∀ k v, (e.subst k v).hasRef = true → e.hasRef = true ∨ v.hasRef = true := by
++  induction e with
++  | var i => intro k v h; simp only [Expr.subst] at h; grind [Expr.hasRef]
++  | _ => intro k v h; simp only [Expr.subst, Expr.hasRef, Bool.or_eq_true] at *; grind [hasRef_shift]
++
++theorem hasRef_ctxShift (ctx : EvalCtx) (e : Expr) (d c : Nat) :
++    ((ctx.shift d c).plug e).hasRef = (ctx.plug e).hasRef := by
++  induction ctx with
++  | hole => rfl
++  | _ => simp_all [EvalCtx.shift, EvalCtx.plug, Expr.hasRef, hasRef_shift]
++
++theorem hasRef_plug (ctx : EvalCtx) {e : Expr} (h : e.hasRef = true) :
++    (ctx.plug e).hasRef = true := by
++  induction ctx with
++  | hole => exact h
++  | _ => simp_all [EvalCtx.plug, Expr.hasRef]
++
++theorem step_hasRef {Sig e e'} (h : Step Sig e e') : e'.hasRef = true → e.hasRef = true := by
++  induction h with
++  | cong _ ih => exact plug_hasRef _ ih
++  | @handlePerform eff eff' op v ctx opC retC _ _ _ _ _ _ =>
++    intro h
++    have hp : (ctx.plug (.var 0)).hasRef = true → (ctx.plug (.perform eff' op v)).hasRef = true :=
++      plug_hasRef ctx (fun h => by cases h)
++    have hv : v.hasRef = true → (ctx.plug (.perform eff' op v)).hasRef = true :=
++      fun hv => hasRef_plug ctx hv
++    simp only [Expr.hasRef, Bool.or_eq_true]
++    rcases hasRef_subst' _ _ _ h with h | h
++    · rcases hasRef_subst' _ _ _ h with h | h
++      · exact .inl (.inr h)
++      · rw [hasRef_shift] at h; exact .inl (.inl (hv h))
++    · simp only [resumeCont, Expr.hasRef, hasRef_ctxShift, hasRef_shift, Bool.or_eq_true] at h
++      rcases h with (h | h) | h
++      · exact .inl (.inl (hp h))
++      · exact .inl (.inr h)
++      · exact .inr h
++  | regionVal _ => exact id
++  | _ =>
++    intro h
++    simp only [Expr.hasRef, Bool.or_eq_true]
++    grind [hasRef_subst', hasRef_shift]
++
+ /-! ## 6. Preservation and type safety -/
+ 
+ /-- **Preservation.** Reduction preserves the type, mode and effect row of closed terms. -/
+@@ -581,10 +673,10 @@
+   | regionVal _ => intro _ _ _ h; exact pres_regionVal h
+   | handleRet hv => intro _ _ _ h; exact pres_handleRet hv h
+   | handlePerform hv hn _ hsig => intro _ _ _ h; exact pres_handlePerform hv hn hsig h
+-  | cong _ ih =>
++  | cong hst ih =>
+     intro _ _ _ h
+     obtain ⟨_, _, _, he, k⟩ := decompose _ h
+-    exact k [] _ (ih he)
++    exact k [] _ (ih he) ⟨fun i _ _ hi _ => by simp at hi, step_hasRef hst⟩
+ 
+ /-- Reflexive-transitive closure of `Step`. -/
+ inductive Steps (Sig : EffSig) : Expr → Expr → Prop where
+diff -ru a/CoreAsterion/Substitution.lean b/CoreAsterion/Substitution.lean
+--- a/CoreAsterion/Substitution.lean	2026-12-15 23:56:54.420279612 +0100
++++ b/CoreAsterion/Substitution.lean	2026-12-15 23:56:54.421279614 +0100
+@@ -212,15 +212,37 @@
+     have hr' := ihr (k + 1) s₂ (by simpa using hk₂) hs₂
+     rw [List.eraseIdx_cons_succ] at hl' hr'
+     exact .tCase (split_eraseIdx hs k) (ihs k s₁ hk₁ hs₁) (fun hx => unr_eraseIdx (hab hx) k) hl' hr'
+-  | tHandle hs hsig hE _ _ _ ihb ihop ihret =>
++  | @tHandle Γ _ _ eff body opC retC _ _ _ _ _ _ _ _ ℓ hs hsig hE hb hop hret hcl hr ihb ihop ihret =>
+     intro k s hk hs'
++    have horig := HasType.tHandle hs hsig hE hb hop hret hcl hr
++    have hcl' : ∀ i m τ, (Γ.eraseIdx k)[i]? = some (some (m, τ)) →
++        ((Expr.handle eff body opC retC).subst k v).occurs i = true → m.loc.le ℓ = true := by
++      intro i m' τ' hi hocc
++      rw [List.getElem?_eraseIdx] at hi
++      have := occurs_subst hvc _ k i hocc
++      unfold liftIdx at this
++      by_cases hik : i < k
++      · simp only [hik, ite_true] at hi this; exact hcl i m' τ' hi this
++      · simp only [hik, ite_false] at hi this; exact hcl (i + 1) m' τ' hi this
++    have hr' : ((Expr.handle eff body opC retC).subst k v).hasRef = true → ℓ = .local := by
++      intro href
++      rcases hasRef_subst hvc _ k href with h | ⟨hocc, hvr⟩
++      · exact hr h
++      · rcases hs' with rfl | rfl
++        · rw [occurs_consumed horig k hk] at hocc; cases hocc
++        · have h1 := hcl k mv τv hk hocc
++          rw [(value_ref_local hv hval hvr).1] at h1
++          cases ℓ with
++          | «local» => rfl
++          | global => simp [Locality.le] at h1
++    simp only [Expr.subst, hvc.shift] at hcl' hr'
+     obtain ⟨⟨s₁, hk₁, hs₁⟩, ⟨s₂, hk₂, hs₂⟩⟩ := split_slot hs hk hs'
+     simp only [Expr.subst, hvc.shift]
+     have hop' := ihop (k + 2) s₂ (by rw [getElem?_cons2]; exact hk₂) hs₂
+     have hret' := ihret (k + 1) s₂ (by simpa using hk₂) hs₂
+     rw [eraseIdx_cons2] at hop'
+     rw [List.eraseIdx_cons_succ] at hret'
+-    exact .tHandle (split_eraseIdx hs k) hsig hE (ihb k s₁ hk₁ hs₁) hop' hret'
++    exact .tHandle (split_eraseIdx hs k) hsig hE (ihb k s₁ hk₁ hs₁) hop' hret' hcl' hr'
+ 
+ /-- Substitution for the innermost binder of a one-binding context. -/
+ theorem subst_typed0 {Sig v mv τv e m τ E} (hval : IsValue v) (hv : HasType Sig [] v mv τv [])
+diff -ru a/CoreAsterion/Typing.lean b/CoreAsterion/Typing.lean
+--- a/CoreAsterion/Typing.lean	2026-12-15 23:56:54.420279612 +0100
++++ b/CoreAsterion/Typing.lean	2026-12-15 23:56:54.421279614 +0100
+@@ -52,15 +52,13 @@
+       LookupVar Γ n m τ →
+       LookupVar (some (m₀, τ₀) :: Γ) (n + 1) m τ
+ 
+-/-- Mode of a handler's `resume`. Always `local` [EFF-27]: it may be saved, but not beyond
+-    the block (`region`) that contains the `handle`, because the paused code may hold
+-    references into that block's memory.
+-    `unique` (affine — may be dropped to abort) when the effect can abort, otherwise
+-    `linear` (must be called exactly once). -/
+-def Eff.resumeMode (eff : Eff) : Mode :=
+-  if eff.canAbort then ⟨.local, .unique, .unrestricted⟩ else ⟨.local, .unique, .linear⟩
++/-- Mode of a handler's `resume`. Its locality `ℓ` follows the closure rule [MODE-20]:
++    `local` when the paused code uses anything `local`, otherwise free to be `global`.
++    `unique` (affine) when the effect can abort, otherwise `linear`. -/
++def Eff.resumeMode (eff : Eff) (ℓ : Locality) : Mode :=
++  if eff.canAbort then ⟨ℓ, .unique, .unrestricted⟩ else ⟨ℓ, .unique, .linear⟩
+ 
+-theorem Eff.resumeMode_local (eff : Eff) : eff.resumeMode.loc = .local := by
++@[simp] theorem Eff.resumeMode_loc (eff : Eff) (ℓ) : (eff.resumeMode ℓ).loc = ℓ := by
+   unfold Eff.resumeMode; split <;> rfl
+ 
+ /-! ## 5. Static Semantics: `HasType Sig Γ e m τ E` -/
+@@ -184,17 +182,21 @@
+       `retClause` binds the normal return value (idx 0).
+       `resume` is `unique` (affine: may be dropped to abort) when `eff.canAbort`,
+       otherwise `linear` (must be called exactly once). -/
+-  | tHandle {Γ Γ₁ Γ₂ eff body opClause retClause argT retT mBody τBody mRes τRes E E_out} :
++  | tHandle {Γ Γ₁ Γ₂ eff body opClause retClause argT retT mBody τBody mRes τRes E E_out ℓ} :
+       CtxSplit Γ Γ₁ Γ₂ →
+       Sig eff.name = some (argT, retT) →
+       E_out = EffRow.remove E eff.name →
+       -- Body runs with `eff` available
+       HasType Sig Γ₁ body mBody τBody E →
+       -- Handler clauses share `Γ₂` (must consume the same linear vars)
+-      HasType Sig (some (eff.resumeMode, .fn Mode.default retT mRes τRes E_out) ::
++      HasType Sig (some (eff.resumeMode ℓ, .fn Mode.default retT mRes τRes E_out) ::
+                    some (Mode.default, argT) :: Γ₂)
+         opClause mRes τRes E_out →
+       HasType Sig (some (mBody, τBody) :: Γ₂) retClause mRes τRes E_out →
++      -- `resume` is as short-lived as the shortest-lived thing the paused code uses
++      (∀ i m τ, Γ[i]? = some (some (m, τ)) →
++        (Expr.handle eff body opClause retClause).occurs i = true → m.loc.le ℓ = true) →
++      ((Expr.handle eff body opClause retClause).hasRef = true → ℓ = .local) →
+       HasType Sig Γ (.handle eff body opClause retClause) mRes τRes E_out
+ 
+ end CoreAsterion
+diff -ru a/CoreAsterion/Weakening.lean b/CoreAsterion/Weakening.lean
+--- a/CoreAsterion/Weakening.lean	2026-12-15 23:56:54.420279612 +0100
++++ b/CoreAsterion/Weakening.lean	2026-12-15 23:56:54.421279614 +0100
+@@ -40,7 +40,7 @@
+     intro j hj; have := split_length hs
+     simp [Expr.occurs, ihs j (by omega), ihl (j + 1) (by simp; omega),
+       ihr (j + 1) (by simp; omega)]
+-  | tHandle hs _ _ _ _ _ ihb ihop ihret =>
++  | tHandle hs _ _ _ _ _ _ _ ihb ihop ihret =>
+     intro j hj; have := split_length hs
+     simp [Expr.occurs, ihb j (by omega), ihop (j + 2) (by simp; omega),
+       ihret (j + 1) (by simp; omega)]
+@@ -233,9 +233,14 @@
+     intro Θ hΘ
+     exact .tCase (split_append hs Θ) (ihs hΘ)
+       (fun hx => unr_append (hab hx) (unr_mask Θ)) (ihl (unr_mask Θ)) (ihr (unr_mask Θ))
+-  | tHandle hs hsig hE _ _ _ ihb ihop ihret =>
++  | @tHandle Γ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hs hsig hE hb hop hret hcl hr ihb ihop ihret =>
+     intro Θ hΘ
+-    exact .tHandle (split_append hs Θ) hsig hE (ihb hΘ) (ihop (unr_mask Θ)) (ihret (unr_mask Θ))
++    have horig := HasType.tHandle hs hsig hE hb hop hret hcl hr
++    refine .tHandle (split_append hs Θ) hsig hE (ihb hΘ) (ihop (unr_mask Θ)) (ihret (unr_mask Θ)) ?_ hr
++    intro i m τ hi hocc
++    by_cases hlt : i < Γ.length
++    · rw [List.getElem?_append_left hlt] at hi; exact hcl i m τ hi hocc
++    · rw [occurs_typed horig i (by omega)] at hocc; contradiction
+ 
+ /-- A closed term typed in `[]` can be used in any unrestricted context. -/
+ theorem weaken_closed {Sig e m τ E} (h : HasType Sig [] e m τ E) {Θ : Ctx}
+@@ -273,7 +278,7 @@
+   | tCase hs _ _ _ _ ih₁ ih₂ ih₃ =>
+     intro j hj; obtain ⟨h₁, h₂⟩ := split_none hs hj
+     simp [Expr.occurs, ih₁ j h₁, ih₂ (j + 1) (by simpa using h₂), ih₃ (j + 1) (by simpa using h₂)]
+-  | tHandle hs _ _ _ _ _ ih₁ ih₂ ih₃ =>
++  | tHandle hs _ _ _ _ _ _ _ ih₁ ih₂ ih₃ =>
+     intro j hj; obtain ⟨h₁, h₂⟩ := split_none hs hj
+     simp [Expr.occurs, ih₁ j h₁, ih₂ (j + 2) (by simpa using h₂), ih₃ (j + 1) (by simpa using h₂)]
+ 

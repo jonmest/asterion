@@ -1,0 +1,6 @@
+name = "CoreAsterion"
+version = "0.1.0"
+defaultTargets = ["CoreAsterion"]
+
+[[lean_lib]]
+name = "CoreAsterion"

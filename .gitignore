@@ -1,0 +1,51 @@
+# Rust / Cargo
+/compiler/target/
+target/
+**/*.rs.bk
+*.pdb
+*.profraw
+*.profdata
+*.snap.new
+
+# Lean 4 / Lake
+.lake/
+*.olean
+*.ilean
+
+# Native / Codegen build artifacts
+*.o
+*.obj
+*.a
+*.so
+*.dylib
+*.dll
+*.exe
+*.wasm
+
+# JavaScript / TypeScript (JS backend, runtime, editors)
+node_modules/
+dist/
+*.tsbuildinfo
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# Environment & local tooling
+.env
+.env.local
+.env.*.local
+.direnv/
+.scratch/
+
+# Editors & IDEs
+.idea/
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
