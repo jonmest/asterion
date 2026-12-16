@@ -1,0 +1,141 @@
+//! Continuing after an error (ARC-02).
+
+use asterion_spec::SpecRule;
+
+use super::{Context, Parser, Spacing};
+use crate::SyntaxKind;
+use crate::kind::TokenSet;
+
+const OPENING: TokenSet = TokenSet::new(&[
+    SyntaxKind::LParen,
+    SyntaxKind::LBracket,
+    SyntaxKind::LBrace,
+    SyntaxKind::InterpolationStart,
+]);
+const CLOSING: TokenSet = TokenSet::new(&[
+    SyntaxKind::RParen,
+    SyntaxKind::RBracket,
+    SyntaxKind::RBrace,
+    SyntaxKind::InterpolationEnd,
+]);
+
+/// Keywords that can only start a declaration.
+const DECLARATION: TokenSet = TokenSet::new(&[
+    SyntaxKind::ImportKw,
+    SyntaxKind::PubKw,
+    SyntaxKind::FnKw,
+    SyntaxKind::TypeKw,
+    SyntaxKind::OpaqueKw,
+    SyntaxKind::UnboxedKw,
+    SyntaxKind::TraitKw,
+    SyntaxKind::ImplKw,
+    SyntaxKind::EffectKw,
+    SyntaxKind::ExternKw,
+    SyntaxKind::TestKw,
+]);
+
+impl Parser<'_> {
+    /// Whether the current token starts a line with a declaration. Unfinished code before it
+    /// should not swallow it.
+    pub(crate) fn at_declaration(&self) -> bool {
+        self.at_any(DECLARATION) && self.spacing(0) == Spacing::NewLine
+    }
+
+    /// Whether the current token starts a line with a statement, even inside brackets.
+    fn at_statement_keyword(&self) -> bool {
+        let is_keyword = self.at(SyntaxKind::LetKw) || self.at(SyntaxKind::DeferKw);
+        is_keyword && self.spacing(0) == Spacing::NewLine
+    }
+
+    /// Puts the current token into an error node.
+    pub(crate) fn skip_token(&mut self) {
+        let skipped = self.start();
+        self.bump();
+        skipped.complete(self, SyntaxKind::Error);
+    }
+
+    /// Reads elements separated by commas, and then `close`. Returns the number of elements.
+    pub(crate) fn list(&mut self, close: SyntaxKind, element: fn(&mut Self)) -> usize {
+        self.within(Context::BRACKETS, |p| {
+            let mut count = 0;
+            while !p.at(close) && !p.at_end() {
+                element(p);
+                count += 1;
+                if p.eat(SyntaxKind::Comma) || p.at(close) {
+                    continue;
+                }
+                p.expected(&format!("`,` or {}", close.description()));
+                if p.at(SyntaxKind::Arrow) {
+                    // Unfinished parameters. The result type can still be read.
+                    return count;
+                }
+                p.skip_until(TokenSet::new(&[SyntaxKind::Comma, close]));
+                if !p.eat(SyntaxKind::Comma) {
+                    // The missing bracket was reported already.
+                    p.eat(close);
+                    return count;
+                }
+            }
+            p.expect_anywhere(close);
+            count
+        })
+    }
+
+    /// Reads what follows a statement, arm, or declaration, and skips what does not belong there.
+    pub(crate) fn separator(&mut self, separators: TokenSet, close: SyntaxKind) {
+        if self.at(close) || self.at_end() || self.spacing(0) == Spacing::NewLine {
+            return;
+        }
+        if self.at_any(separators) {
+            self.bump();
+            return;
+        }
+        let found = self.found();
+        self.error(
+            SpecRule::GRM_01,
+            format!("expected a new line or `;` before {found}"),
+        );
+        self.skip_until(separators);
+        if self.at_any(separators) {
+            self.bump();
+        }
+    }
+
+    /// Puts tokens into an error node until one of `stop`, a new statement, a declaration, or a
+    /// bracket that closes the surrounding code. Brackets that open are skipped with their content.
+    pub(crate) fn skip_until(&mut self, stop: TokenSet) {
+        let skipped = self.start();
+        let start = self.position;
+        let mut open = 0_usize;
+        while !self.at_end() && !self.at_declaration() {
+            let ends_here = self.at_any(stop.or(CLOSING)) || self.at_new_statement();
+            if open == 0 && (ends_here || self.at_statement_keyword()) {
+                break;
+            }
+            if self.at_any(OPENING) {
+                open += 1;
+            } else if self.at_any(CLOSING) {
+                open -= 1;
+            }
+            self.bump();
+        }
+        if self.position > start {
+            skipped.complete(self, SyntaxKind::Error);
+        }
+    }
+
+    /// Runs `parse` until `close`, and makes sure that every round reads something.
+    pub(crate) fn repeat_until(&mut self, close: SyntaxKind, parse: fn(&mut Self)) {
+        while !self.at(close) && !self.at_end() {
+            let before = self.position;
+            self.statement_start = before;
+            parse(self);
+            if self.position == before {
+                if self.at_declaration() && close != SyntaxKind::EndOfFile {
+                    break;
+                }
+                self.skip_token();
+            }
+        }
+    }
+}
