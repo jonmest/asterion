@@ -8,6 +8,8 @@ Every technical word we use, sorted by where you meet it.
 | **Type** | What kind of value something is, such as a number or an `Order` |
 | **Record** | Several named values together: `{ id: 1, total: 20 }` |
 | **Sum type**, **variant** | A value that is one of several cases. Each case is a variant: `Open`, `Paid` |
+| **GADT** | A sum type whose variants name their own result type. An idea for later |
+| **Hidden type** | A type inside a value that the type of the value does not show |
 | **Opaque type** | A type whose content only its own file can see. An `Email` can then only be made by the function that checks it |
 | **Generic**, **type parameter** | Code that works for many types. In `Option[T]`, `T` stands for any type |
 | **Trait** | A list of functions that a type has to offer, such as "can be compared". Called an interface elsewhere |
