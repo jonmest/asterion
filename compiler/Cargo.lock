@@ -25,6 +25,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "asterion-fmt"
+version = "0.0.0"
+dependencies = [
+ "asterion-syntax",
+ "insta",
+ "proptest",
+]
+
+[[package]]
 name = "asterion-render"
 version = "0.0.0"
 dependencies = [
