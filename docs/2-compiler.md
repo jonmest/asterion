@@ -57,9 +57,9 @@ A name can mean many things. This step decides:
 | `i32` | the built-in number type |
 
 It works in three rounds:
-1. **What does each file declare?** A list of functions and types, without looking inside (`item_tree.rs`).
+1. **What does each file declare?** A list of functions and types, without looking inside (`modules/item_tree.rs`).
 2. **What does each declaration look like from outside?** Parameters and result (`signature.rs`).
-3. **What is inside?** The code itself (`body.rs`, `expressions.rs`).
+3. **What is inside?** The code itself (`code/body.rs`, `code/expressions.rs`).
 
 Looking at the outside first means that functions can be in any order. It also means that a change inside of one function never affects the others.
 
@@ -69,7 +69,7 @@ Mistakes found here:
 [MOD-24] there is no name called `sidee` here (did you mean `side`?)
 ```
 
-**Start reading at:** `names.rs`. It answers the question "what does this name mean here?".
+**Start reading at:** `modules/names.rs`. It answers the question "what does this name mean here?".
 
 ## Step 3: Find the Types
 **Crate:** `asterion-check`. **In:** code with known names. **Out:** the type of every part, or messages.
@@ -126,7 +126,7 @@ Not written yet. The plan is a simple interpreter: a program that walks through 
 Read these files, in this order:
 1. `asterion-syntax/src/lexer.rs`
 2. `asterion-syntax/src/grammar/control.rs`: `if`, `match`, and loops
-3. `asterion-resolve/src/code.rs`: what code looks like after step 2
-4. `asterion-resolve/src/names.rs`
+3. `asterion-resolve/src/code/tree.rs`: what code looks like after step 2
+4. `asterion-resolve/src/modules/names.rs`
 5. `asterion-check/src/code/operators.rs`: how `+` and `==` are checked
 6. `asterion-check/tests/cases/*.txt`: wrong programs. The message for each is in `tests/it/snapshots/`

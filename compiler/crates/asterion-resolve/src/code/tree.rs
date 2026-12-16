@@ -1,0 +1,498 @@
+//! The code of functions, with every name resolved.
+//!
+//! Shorthand whose meaning does not depend on types is already written out: pipelines are calls,
+//! `(x)` is `x`, and `f(from:)` is `f(from: from)`.
+
+use asterion_diag::ErrorReported;
+use asterion_span::{Arena, Idx, ItemId, NodeId, Symbol};
+
+use crate::modules::names::{Constructor, Primitive};
+use crate::types::{EffectRef, ParamId, Row, TypeId, TypeRef};
+
+/// An expression in a [`Body`].
+pub type ExprId = Idx<Located<Expr>>;
+/// A pattern in a [`Body`].
+pub type PatternId = Idx<Located<Pattern>>;
+/// A local variable in a [`Body`].
+pub type LocalId = Idx<Local>;
+
+/// Something, and the node it comes from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Located<T> {
+    /// The thing itself.
+    pub content: T,
+    /// Its place.
+    pub node: NodeId,
+}
+
+/// The code of a function, a constant, or a test.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Body {
+    /// All expressions.
+    pub expressions: Arena<Located<Expr>>,
+    /// All patterns.
+    pub patterns: Arena<Located<Pattern>>,
+    /// All types that are written in the code.
+    pub types: Arena<Located<TypeRef>>,
+    /// All local variables.
+    pub locals: Arena<Local>,
+    /// The parameters of the function.
+    pub parameters: Vec<LocalId>,
+    /// The result.
+    pub value: ExprId,
+}
+
+/// A local variable or parameter.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Local {
+    /// Its name.
+    pub name: Symbol,
+    /// Whether it can be changed.
+    pub mutability: Mutability,
+    /// Where it is declared.
+    pub node: NodeId,
+}
+
+/// Whether a variable can be changed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Mutability {
+    /// It always keeps its first value.
+    Fixed,
+    /// It was declared with `mut`.
+    Mutable,
+}
+
+/// An expression.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Expr {
+    /// Code with an error that was reported.
+    Error(ErrorReported),
+    /// A number, character, or `Bool`, or a string without `${ }`.
+    Literal(Literal),
+    /// A string with `${ }`.
+    Text(Box<[TextPart]>),
+    /// `sql"..."`
+    Template {
+        /// The function before the string.
+        tag: ExprId,
+        /// The string.
+        text: Box<[TextPart]>,
+    },
+    /// A local variable or parameter.
+    Local(LocalId),
+    /// A function declared with `fn`.
+    Function(ItemId),
+    /// A top-level `let`.
+    Const(ItemId),
+    /// `Some`, or `Email` for an `opaque` type that wraps another.
+    Constructor(Constructor),
+    /// `Http.get`
+    Operation {
+        /// The effect.
+        effect: ItemId,
+        /// The name of the operation.
+        name: Symbol,
+    },
+    /// `Display.show`
+    TraitFunction {
+        /// The trait.
+        of: ItemId,
+        /// The name of the function.
+        name: Symbol,
+    },
+    /// `T.decode`
+    ParamFunction {
+        /// The type parameter.
+        of: ParamId,
+        /// The name of the function.
+        name: Symbol,
+    },
+    /// `String.from`
+    PrimitiveFunction {
+        /// The type.
+        of: Primitive,
+        /// The name of the function.
+        name: Symbol,
+    },
+    /// `resume`
+    Resume,
+    /// `?name`
+    Hole(Option<Symbol>),
+    /// `(a, b)`, or `()` without elements.
+    Tuple(Box<[ExprId]>),
+    /// `[a, b]`
+    Array(Box<[ExprId]>),
+    /// `Order { id: 1 }`
+    Record {
+        /// The type or variant.
+        constructor: Constructor,
+        /// The fields.
+        fields: Box<[FieldValue]>,
+    },
+    /// `{ order with total: 5 }`
+    Update {
+        /// The record that is copied.
+        base: ExprId,
+        /// The fields that change.
+        fields: Box<[FieldValue]>,
+    },
+    /// `{ let a = 1; a }`
+    Block {
+        /// The statements before the last expression.
+        statements: Box<[Statement]>,
+        /// The last expression, which is the value of the block.
+        value: Option<ExprId>,
+    },
+    /// `if a { b } else { c }`
+    If {
+        /// The condition.
+        condition: ExprId,
+        /// The block after the condition.
+        then: ExprId,
+        /// The block after `else`.
+        otherwise: Option<ExprId>,
+    },
+    /// `if let a = b { c } else { d }`
+    IfLet {
+        /// What the value is compared with.
+        pattern: PatternId,
+        /// The value.
+        value: ExprId,
+        /// The block after the condition.
+        then: ExprId,
+        /// The block after `else`.
+        otherwise: Option<ExprId>,
+    },
+    /// `match a { b => c }`
+    Match {
+        /// The value.
+        value: ExprId,
+        /// The arms, of which the first that fits is used.
+        arms: Box<[Arm]>,
+    },
+    /// `handle a { E.op(b) => c }`
+    Handle {
+        /// The code whose effects are handled.
+        value: ExprId,
+        /// The clauses for operations.
+        clauses: Box<[Clause]>,
+        /// The pattern and code of the `return` clause.
+        on_return: Option<(PatternId, ExprId)>,
+    },
+    /// `for a in b { c }`
+    For {
+        /// The variable for each item.
+        pattern: PatternId,
+        /// The items.
+        items: ExprId,
+        /// The block.
+        body: ExprId,
+    },
+    /// `while a { b }`
+    While {
+        /// The condition.
+        condition: ExprId,
+        /// The block.
+        body: ExprId,
+    },
+    /// `while let a = b { c }`
+    WhileLet {
+        /// What the value is compared with.
+        pattern: PatternId,
+        /// The value.
+        value: ExprId,
+        /// The block.
+        body: ExprId,
+    },
+    /// `|x| x + 1`
+    Closure(Box<Closure>),
+    /// `return a`
+    Return(Option<ExprId>),
+    /// `break`
+    Break,
+    /// `continue`
+    Continue,
+    /// `a + b`
+    Binary {
+        /// The operator.
+        operator: BinaryOperator,
+        /// The left side.
+        left: ExprId,
+        /// The right side.
+        right: ExprId,
+    },
+    /// `-a`
+    Unary {
+        /// The operator.
+        operator: UnaryOperator,
+        /// The value after it.
+        operand: ExprId,
+    },
+    /// `a.b`
+    Field {
+        /// The record.
+        value: ExprId,
+        /// The name of the field.
+        name: Symbol,
+    },
+    /// `a.0`
+    Element {
+        /// The tuple.
+        value: ExprId,
+        /// The position, counted from zero.
+        position: u32,
+    },
+    /// `f(a)`
+    Call {
+        /// The function.
+        function: ExprId,
+        /// What is passed to it.
+        arguments: Box<[Argument]>,
+    },
+    /// `a.f(b)`
+    MethodCall {
+        /// The value before the dot.
+        receiver: ExprId,
+        /// The name of the function.
+        name: Symbol,
+        /// The other arguments.
+        arguments: Box<[Argument]>,
+    },
+    /// `a[b]`
+    Index {
+        /// The array.
+        value: ExprId,
+        /// The position.
+        position: ExprId,
+    },
+    /// `try a`
+    Try(ExprId),
+    /// `a?`
+    Question(ExprId),
+    /// `a = b`
+    Assign {
+        /// What is changed.
+        place: ExprId,
+        /// The new value.
+        value: ExprId,
+    },
+}
+
+/// A value that is written out in the code.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Literal {
+    /// A whole number.
+    Integer {
+        /// The number, without a minus sign.
+        value: u64,
+        /// The type after it, as in `5u8`.
+        suffix: Option<Primitive>,
+    },
+    /// A number with a fraction or exponent.
+    Float {
+        /// The number without underscores and suffix.
+        digits: Symbol,
+        /// The type after it, as in `1.5f32`.
+        suffix: Option<Primitive>,
+    },
+    /// A character.
+    Char(char),
+    /// A string, with all escapes replaced.
+    String(Symbol),
+    /// `true` or `false`
+    Bool(bool),
+}
+
+/// A piece of a string.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TextPart {
+    /// Text, with all escapes replaced.
+    Fixed(Symbol),
+    /// The expression in `${ }`.
+    Value(ExprId),
+}
+
+/// `total: 5` in a record.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FieldValue {
+    /// The name of the field.
+    pub name: Symbol,
+    /// Its value.
+    pub value: ExprId,
+    /// Its place.
+    pub node: NodeId,
+}
+
+/// A part of a block before its value.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Statement {
+    /// `let a: T = b`
+    Let {
+        /// The variables.
+        pattern: PatternId,
+        /// The type, if there is one.
+        annotation: Option<TypeId>,
+        /// The value.
+        value: ExprId,
+    },
+    /// `defer a`
+    Defer(ExprId),
+    /// An expression or assignment.
+    Expression(ExprId),
+}
+
+/// `a if b => c`
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Arm {
+    /// What the value is compared with.
+    pub pattern: PatternId,
+    /// The condition after `if`.
+    pub guard: Option<ExprId>,
+    /// The result.
+    pub value: ExprId,
+}
+
+/// `Http.get(url) => a`
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Clause {
+    /// The effect.
+    pub effect: EffectRef,
+    /// The name of the operation.
+    pub operation: Symbol,
+    /// What its arguments are compared with.
+    pub parameters: Box<[PatternId]>,
+    /// The code that handles it.
+    pub value: ExprId,
+    /// Its place.
+    pub node: NodeId,
+}
+
+/// `|a, b: T| -> U { c }`
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Closure {
+    /// The parameters with their types, if those are written.
+    pub parameters: Vec<(PatternId, Option<TypeId>)>,
+    /// The result type, if it is written.
+    pub result: Option<TypeId>,
+    /// The effects, if they are written.
+    pub effects: Option<Row>,
+    /// The code.
+    pub value: ExprId,
+}
+
+/// `from: a` in a call.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Argument {
+    /// The name of the parameter, if it is written.
+    pub label: Option<Symbol>,
+    /// The value.
+    pub value: ExprId,
+    /// Its place.
+    pub node: NodeId,
+}
+
+/// An operator between two values.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BinaryOperator {
+    /// `a || b`
+    Or,
+    /// `a && b`
+    And,
+    /// `a == b`
+    Equal,
+    /// `a != b`
+    NotEqual,
+    /// `a < b`
+    Less,
+    /// `a <= b`
+    LessOrEqual,
+    /// `a > b`
+    Greater,
+    /// `a >= b`
+    GreaterOrEqual,
+    /// `a..b`
+    Range,
+    /// `a..=b`
+    RangeInclusive,
+    /// `a + b`
+    Add,
+    /// `a - b`
+    Subtract,
+    /// `a * b`
+    Multiply,
+    /// `a / b`
+    Divide,
+    /// `a % b`
+    Remainder,
+}
+
+/// An operator before a value.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UnaryOperator {
+    /// `-`
+    Negate,
+    /// `!`
+    Not,
+}
+
+/// What a value is compared with.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Pattern {
+    /// Code with an error that was reported.
+    Error(ErrorReported),
+    /// `_`
+    Wildcard,
+    /// `-5`
+    Literal(Sign, Literal),
+    /// `x`, or `x @ p`
+    Variable(LocalId, Option<PatternId>),
+    /// `None`, or `Some(x)`
+    Constructor {
+        /// The type or variant.
+        constructor: Constructor,
+        /// The patterns in parentheses, if there are any.
+        payload: Option<Box<[PatternId]>>,
+    },
+    /// `Order { id, .. }`
+    Record {
+        /// The type or variant, if it is written.
+        constructor: Option<Constructor>,
+        /// The fields.
+        fields: Box<[FieldPattern]>,
+        /// Whether `..` follows.
+        rest: Rest,
+    },
+    /// `(a, b)`
+    Tuple(Box<[PatternId]>),
+    /// `a | b`
+    Or(Box<[PatternId]>),
+}
+
+/// Whether a number in a pattern has a minus sign.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Sign {
+    /// It has none.
+    Plus,
+    /// It has one.
+    Minus,
+}
+
+/// Whether a record pattern ends with `..`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Rest {
+    /// All fields are listed.
+    Nothing,
+    /// Other fields do not matter.
+    Ignored,
+}
+
+/// `status: Open` in a pattern.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FieldPattern {
+    /// The name of the field.
+    pub name: Symbol,
+    /// What it is compared with.
+    pub pattern: PatternId,
+    /// Its place.
+    pub node: NodeId,
+}

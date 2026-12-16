@@ -4,9 +4,9 @@ use asterion_diag::{Diagnostics, Location, Report};
 use asterion_span::{Anchor, FileId, ItemId, NodeId, Symbol, UnorderedMap};
 use asterion_spec::SpecRule;
 
-use crate::item_tree::{Import, Item, ItemKind, ItemTree, Visibility};
-use crate::names::{Definition, Program};
-use crate::suggest::did_you_mean;
+use crate::modules::item_tree::{Import, Item, ItemKind, ItemTree, Visibility};
+use crate::modules::names::{Definition, Program};
+use crate::modules::suggest::did_you_mean;
 
 /// The names that a module declares and imports.
 #[derive(Debug, Clone, PartialEq, Eq)]

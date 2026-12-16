@@ -5,9 +5,11 @@ use asterion_spec::SpecRule;
 use asterion_syntax::ast::{self};
 use asterion_syntax::{SyntaxKind, SyntaxToken};
 
-use crate::body::BodyLowering;
-use crate::code::{Expr, FieldPattern, Local, LocalId, Mutability, Pattern, PatternId, Rest, Sign};
-use crate::expressions::tokens;
+use crate::code::body::BodyLowering;
+use crate::code::expressions::tokens;
+use crate::code::tree::{
+    Expr, FieldPattern, Local, LocalId, Mutability, Pattern, PatternId, Rest, Sign,
+};
 use crate::types::words;
 
 /// The variables of the pattern that is resolved right now.

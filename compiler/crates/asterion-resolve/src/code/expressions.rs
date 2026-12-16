@@ -5,11 +5,11 @@ use asterion_spec::SpecRule;
 use asterion_syntax::ast::{self, AstNode};
 use asterion_syntax::{SyntaxElement, SyntaxKind, SyntaxToken};
 
-use crate::body::{BodyLowering, Surrounding};
-use crate::code::{
+use crate::code::body::{BodyLowering, Surrounding};
+use crate::code::paths::{Callee, Segment};
+use crate::code::tree::{
     Argument, BinaryOperator, Closure, Expr, ExprId, FieldValue, Pattern, Statement, UnaryOperator,
 };
-use crate::paths::{Callee, Segment};
 
 const BINARY: &[(SyntaxKind, BinaryOperator)] = &[
     (SyntaxKind::PipePipe, BinaryOperator::Or),
@@ -270,9 +270,9 @@ impl BodyLowering<'_> {
         arguments: impl Iterator<Item = ast::Arg>,
     ) -> ExprId {
         let value_node = self.expressions[value].node;
-        let local = self.locals.alloc(crate::code::Local {
+        let local = self.locals.alloc(crate::code::tree::Local {
             name: self.base.names.program.symbols.intern("_"),
-            mutability: crate::code::Mutability::Fixed,
+            mutability: crate::code::tree::Mutability::Fixed,
             node: value_node,
         });
         let pattern = self.add_pattern(Pattern::Variable(local, None), value_node);

@@ -6,8 +6,8 @@ use asterion_spec::SpecRule;
 use asterion_syntax::ast::{self, AstNode};
 use asterion_syntax::{SyntaxElement, SyntaxKind};
 
-use crate::item_tree::{Import, ItemTree};
-use crate::names::Program;
+use crate::modules::item_tree::{Import, ItemTree};
+use crate::modules::names::Program;
 
 /// Warns about imports whose names do not occur in the rest of the file. An import also counts as
 /// used if a local variable has the same name, so there can be a warning too few, but never one

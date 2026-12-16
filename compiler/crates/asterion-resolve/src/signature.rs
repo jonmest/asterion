@@ -6,10 +6,10 @@ use asterion_spec::SpecRule;
 use asterion_syntax::SyntaxToken;
 use asterion_syntax::ast::{self, AstNode};
 
-use crate::code::Located;
-use crate::item_tree::Visibility;
+use crate::code::tree::Located;
 use crate::lowering::{Lowering, generics};
-use crate::names::Names;
+use crate::modules::item_tree::Visibility;
+use crate::modules::names::Names;
 use crate::source_map::Declaration;
 use crate::types::{Row, TypeId, TypeRef};
 

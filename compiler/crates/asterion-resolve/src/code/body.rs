@@ -6,9 +6,11 @@ use asterion_spec::SpecRule;
 use asterion_syntax::SyntaxToken;
 use asterion_syntax::ast::{self, AstNode};
 
-use crate::code::{Body, Expr, ExprId, Local, LocalId, Located, Mutability, Pattern, PatternId};
+use crate::code::tree::{
+    Body, Expr, ExprId, Local, LocalId, Located, Mutability, Pattern, PatternId,
+};
 use crate::lowering::Lowering;
-use crate::names::Names;
+use crate::modules::names::Names;
 use crate::source_map::Declaration;
 
 /// Resolves the code of a declaration, if it has any. `syntax_error` is the proof that the parser

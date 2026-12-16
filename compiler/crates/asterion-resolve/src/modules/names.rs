@@ -5,8 +5,8 @@ use std::collections::BTreeMap;
 use asterion_diag::ErrorReported;
 use asterion_span::{FileId, ItemId, Symbol, SymbolTable};
 
-use crate::item_tree::{Item, ItemTree, Visibility};
-use crate::module_scope::ModuleScope;
+use crate::modules::item_tree::{Item, ItemTree, Visibility};
+use crate::modules::module_scope::ModuleScope;
 
 /// The modules of a program, by path.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

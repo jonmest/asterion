@@ -9,12 +9,12 @@ use asterion_spec::SpecRule;
 use asterion_syntax::ast;
 use asterion_syntax::{SyntaxKind, SyntaxToken};
 
-use crate::body::{BodyLowering, Surrounding};
-use crate::code::{Expr, ExprId};
-use crate::expressions::tokens;
-use crate::item_tree::ItemKind;
-use crate::module_scope::definition;
-use crate::names::{Constructor, Definition};
+use crate::code::body::{BodyLowering, Surrounding};
+use crate::code::expressions::tokens;
+use crate::code::tree::{Expr, ExprId};
+use crate::modules::item_tree::ItemKind;
+use crate::modules::module_scope::definition;
+use crate::modules::names::{Constructor, Definition};
 use crate::types::Owner;
 
 /// A name in a path, and the node that ends with it.

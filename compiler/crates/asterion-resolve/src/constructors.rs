@@ -5,12 +5,12 @@ use asterion_span::{Anchor, FileId, NodeId, Symbol};
 use asterion_spec::SpecRule;
 use asterion_syntax::{SyntaxKind, SyntaxToken};
 
-use crate::item_tree::{Item, Visibility};
+use crate::code::paths::is_upper;
 use crate::lowering::Lowering;
-use crate::module_scope::{ModuleScope, definition};
-use crate::names::{Constructor, Definition, Names};
-use crate::paths::is_upper;
-use crate::suggest::did_you_mean;
+use crate::modules::item_tree::{Item, Visibility};
+use crate::modules::module_scope::{ModuleScope, definition};
+use crate::modules::names::{Constructor, Definition, Names};
+use crate::modules::suggest::did_you_mean;
 use crate::types::Owner;
 
 impl Lowering<'_> {

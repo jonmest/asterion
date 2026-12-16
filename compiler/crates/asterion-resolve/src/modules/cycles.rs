@@ -4,7 +4,7 @@ use asterion_diag::{Diagnostics, Location, Report};
 use asterion_span::{Anchor, FileId, UnorderedMap};
 use asterion_spec::SpecRule;
 
-use crate::names::Program;
+use crate::modules::names::Program;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Progress {

@@ -6,11 +6,11 @@ use asterion_spec::SpecRule;
 use asterion_syntax::ast::{self, AstNode};
 use asterion_syntax::{SyntaxElement, SyntaxKind, SyntaxToken};
 
-use crate::code::Located;
-use crate::item_tree::{Item, Visibility};
+use crate::code::tree::Located;
 use crate::lowering::Lowering;
-use crate::module_scope::definition;
-use crate::names::{Definition, Primitive};
+use crate::modules::item_tree::{Item, Visibility};
+use crate::modules::module_scope::definition;
+use crate::modules::names::{Definition, Primitive};
 
 /// A type in a [`Body`](crate::Body) or [`Signature`](crate::Signature).
 pub type TypeId = Idx<Located<TypeRef>>;

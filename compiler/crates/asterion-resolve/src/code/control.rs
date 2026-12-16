@@ -4,8 +4,8 @@ use asterion_span::NodeId;
 use asterion_spec::SpecRule;
 use asterion_syntax::ast;
 
-use crate::body::{BodyLowering, Surrounding};
-use crate::code::{Arm, Clause, Expr, ExprId, Statement};
+use crate::code::body::{BodyLowering, Surrounding};
+use crate::code::tree::{Arm, Clause, Expr, ExprId, Statement};
 
 impl BodyLowering<'_> {
     pub(crate) fn control(&mut self, expr: &ast::Expr, node: NodeId) -> Expr {

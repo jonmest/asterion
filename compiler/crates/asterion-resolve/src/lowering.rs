@@ -6,12 +6,12 @@ use asterion_spec::SpecRule;
 use asterion_syntax::ast::{self, AstNode};
 use asterion_syntax::{SyntaxElement, SyntaxToken};
 
-use crate::code::Located;
-use crate::item_tree::{Item, Visibility};
-use crate::module_scope::{ModuleScope, private};
-use crate::names::{Definition, Names, Primitive};
+use crate::code::tree::Located;
+use crate::modules::item_tree::{Item, Visibility};
+use crate::modules::module_scope::{ModuleScope, private};
+use crate::modules::names::{Definition, Names, Primitive};
+use crate::modules::suggest::did_you_mean;
 use crate::source_map::{Declaration, Numbers};
-use crate::suggest::did_you_mean;
 use crate::types::{ParamId, TypeRef};
 
 /// The state while one declaration is resolved.

@@ -5,10 +5,10 @@ use asterion_spec::SpecRule;
 use asterion_syntax::ast::{self, AstNode};
 use asterion_syntax::{SyntaxElement, SyntaxKind};
 
-use crate::body::BodyLowering;
-use crate::code::{Expr, Literal, TextPart};
-use crate::expressions::tokens;
-use crate::names::Primitive;
+use crate::code::body::BodyLowering;
+use crate::code::expressions::tokens;
+use crate::code::tree::{Expr, Literal, TextPart};
+use crate::modules::names::Primitive;
 
 impl BodyLowering<'_> {
     /// The value of the number, character, or `Bool` in `parent`.
@@ -218,7 +218,7 @@ fn raw_text(text: &str, indentation: &str, [before, after]: [Neighbor; 2]) -> St
 #[cfg(test)]
 mod tests {
     use super::{Literal, Neighbor, character, integer, raw_text, unescaped};
-    use crate::names::Primitive;
+    use crate::modules::names::Primitive;
 
     // [LEX-12]
     #[test]
