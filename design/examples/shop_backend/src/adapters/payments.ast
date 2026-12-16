@@ -1,0 +1,40 @@
+/// Records payments that arrive through Kafka.
+
+import app/orders.{OrderStore, StoreError}
+import kafka.{Consumer, KafkaError, Message}
+import shop_api.{Money, OrderError, OrderId}
+import std/async.{Async}
+import std/foreign.{IO}
+import std/json.{DecodeError, Json}
+import std/log.{Log}
+
+type PaymentMessage = { order: OrderId, amount: Money } deriving (Debug, Decode)
+
+pub fn consume(consumer: Consumer) -> Unit / {IO, Async, Log, OrderStore, Fail[KafkaError]} {
+  while let Some(message) = consumer.next() {
+    match Result.catch(|| record(message)) {
+      Ok(_) => consumer.commit(message)
+      Err(Conflict) => consumer.retry(message)
+      Err(Unavailable(reason)) => {
+        Log.error("payment not recorded: ${reason}")
+        consumer.retry(message)
+      }
+    }
+  }
+}
+
+/// Safe to run twice for the same message: a paid order refuses a second payment.
+fn record(message: Message) -> Unit / {Log, OrderStore, Fail[StoreError]} {
+  let decoded: Result[PaymentMessage, DecodeError] = Json.decode(message.body)
+  match decoded {
+    Err(problem) => Log.error("ignored a broken payment message: ${problem}")
+    Ok({ order, amount }) => {
+      let outcome: Result[Unit, OrderError] =
+        Result.catch(|| orders.execute(order, RecordPayment(amount)))
+      match outcome {
+        Ok(_) => Log.info("order ${order} paid")
+        Err(refused) => Log.warn("payment for ${order} refused: ${refused.debug()}")
+      }
+    }
+  }
+}

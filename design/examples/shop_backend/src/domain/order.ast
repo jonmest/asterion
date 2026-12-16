@@ -1,0 +1,47 @@
+/// The rules for orders. Everything here is pure.
+
+import shop_api.{Item, Money, NewOrder, OrderError, OrderStatus}
+
+pub type Order = { items: Array[Item], status: OrderStatus, paid: Money }
+
+pub type Command =
+  | Place(NewOrder)
+  | RecordPayment(Money)
+  | Cancel
+
+pub type Event =
+  | Placed { items: Array[Item] }
+  | PaymentReceived(Money)
+  | OrderCancelled
+  deriving (Eq, Debug, Codec)
+
+/// Decides what happens. Does not change anything.
+pub fn decide(order: Option[Order], command: Command) -> Result[Array[Event], OrderError] {
+  match (order, command) {
+    (None, Place(new)) if new.items.is_empty() => Err(NoItems)
+    (None, Place(new)) => Ok([Placed { items: new.items }])
+    (Some({ status: Open, .. }), RecordPayment(amount)) => Ok([PaymentReceived(amount)])
+    (Some({ status: Open, .. }), Cancel) => Ok([OrderCancelled])
+    (Some(_), _) => Err(AlreadyPaid)
+    (None, _) => Err(NotFound)
+  }
+}
+
+/// Applies something that happened.
+pub fn evolve(order: Option[Order], event: Event) -> Option[Order] {
+  match (order, event) {
+    (_, Placed { items }) => Some(Order { items, status: Open, paid: shop_api.no_money })
+    (Some(current), PaymentReceived(amount)) => Some({ current with status: Paid, paid: amount })
+    (Some(current), OrderCancelled) => Some({ current with status: Cancelled })
+    (None, _) => None
+  }
+}
+
+pub fn replay(events: Array[Event]) -> Option[Order] {
+  events.fold(None, |order, event| evolve(order, event))
+}
+
+test "a paid order cannot be cancelled" {
+  let order = Order { items: [], status: Paid, paid: shop_api.no_money }
+  assert(decide(Some(order), Cancel) == Err(AlreadyPaid))
+}

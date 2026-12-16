@@ -1,0 +1,64 @@
+import domain/order.{Order, confirm}
+import util/json as j
+pub(pkg) opaque type Email = String deriving (Eq, Debug)
+unboxed type Point = { x: f64, y: f64 }
+pub type Event =
+  | Placed { id: OrderId, items: List[Item] }
+  | Paid(Money, Time)
+  | Cancelled
+  deriving (Eq, Codec)
+type Name = String
+trait Eq { fn eq(self, other: Self) -> Bool }
+impl Eq for Email { fn eq(self, other: Self) -> Bool { self == other } }
+impl[T: Eq + Hash] Eq for List[T] { fn eq(self, other: Self) -> Bool { true } }
+effect State[S] { fn get() -> S; fn put(s: S) -> Unit }
+let limit: i64 = 10
+pub fn decide(state: Order, cmd: Command) -> Result[List[Event], OrderError] {
+  match (state.status, cmd) {
+    (Open, Pay { amount }) if amount >= state.total => Ok(List.of(Paid(amount, now))),
+    (Open | Draft, Cancel) => Ok(List.of(Cancelled)),
+    _ => Err(InvalidTransition),
+  }
+}
+fn evolve(state: Order, event: Event) -> Order {
+  match event {
+    Paid(amount, _) => { state with status: Closed, paid: amount }
+    Cancelled       => { state with status: Void }
+    Placed { .. }   => state
+  }
+}
+fn update(model: Model, msg: Msg) -> (Model, Cmd) {
+  match msg {
+    Clicked => ({ model with count: model.count + 1 }, Cmd.none())
+    Loaded(Ok(items)) => ({ model with items: items }, Cmd.none())
+    Loaded(Err(_)) => (model, Cmd.retry())
+  }
+}
+fn handle_request(req: Request) -> Response / {Db, Http, Fail[AppError]} {
+  let id = req.param("id")? |> OrderId.parse()?
+  Db.transaction(|tx| {
+    let order = tx.load(id)?
+    let events = decide(order, req.body.command)?
+    for e in events { tx.append(id, e) }
+    order
+  })
+  |> Response.json()
+}
+----
+fn curried(a: A) -> (fn(B) -> C) / {Db} { x }
+fn run(f: once fn() -> Unit / {Fail[X] | E}) -> Unit / E { f() }
+----
+trait Ord: Eq + Hash { fn compare(local self, other: local Self) -> Order, fn less(local self, o: local Self) -> Bool { self.compare(o) == Less } }
+----
+impl[T: Eq] Iter for List[T] { type Item = T
+ type State = List[T]
+ fn start(local self) -> local List[T] { self } }
+----
+fn total[T: Add, I: Iter[Item = T] + Eq](items: local I) -> I.Item { items.sum() }
+----
+test "a" { assert(x == 1) }
+----
+effect App = {Db, Clock, Log}
+----
+type Step[E] = | Paused(once fn(Unit) -> Step[E] / E) | Done
+fn f(s: Step[{Net, Fail[X]}]) -> Unit / {App, Net} { }

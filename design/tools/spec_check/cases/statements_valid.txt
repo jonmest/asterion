@@ -1,0 +1,91 @@
+if (x == Order { id: 1 }) { a } else if b { c } else { d }
+----
+match f(Order { id: 1 }) { Order { id, .. } => id }
+----
+if x == y { z }
+----
+for (k, v) in items { total = total + v }
+----
+user.address.city = "x"
+----
+grid[i + 1][j] = 0
+----
+let { id, .. } = order
+----
+match n { -1 | 0 => a, x @ Some(_) if x.ok() && !y => b = 2, _ => {} }
+----
+let q: Queue[i32] = Queue.new()
+----
+let o = order.Order { id, total: 5 }
+----
+sql"select ${f("a}")} from t"
+----
+"""{ "a": ${x} } $${y}"""
+----
+"a { b } $5 ${x + 1}"
+----
+items.map(|x| x.id).filter(|id| id > 0)
+----
+let x = -1 - -2
+----
+Async.scope(|s| { s.spawn(|| work()) })
+----
+match s {
+  A
+  | B => 1
+  C => 2
+}
+----
+transfer(from:, to: b, amount: 100)
+----
+let f = |x: i32, _| -> i32 / {Fail[E] | R} { x }
+----
+x |> clamp(_, min: 0, max: 10)
+----
+let x = ?hole
+----
+foo(?)
+----
+let y = if a { 1 } else { 2 } + 3
+----
+defer { a(); b() }
+----
+while i < n { i = i + 1 }
+----
+[1, 2, 3][0]
+----
+Fail.raise(NotFound { id })
+----
+let t = (|x| x)(1)
+----
+() 
+----
+let x = {
+  let a = 1
+  a
+}
+----
+match x { Some(v) => return v, None => break }
+----
+x |> tx.save()
+----
+f(a)(b)
+----
+// c
+let a = 1 // d
+----
+let f = xs |> map(|x| x |> g())
+----
+(button.on_click)(event)
+----
+items.get(0)?
+----
+items[i] = v
+----
+{}
+----
+handle f() { Fail[i32].raise(c) => 1, Fail[String].raise(s) => 2 }
+----
+if let Some(x) = find(id) { x } else { y }
+----
+let x = -2.abs()

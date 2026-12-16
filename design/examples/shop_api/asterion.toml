@@ -1,0 +1,5 @@
+[package]
+name = "shop_api"
+version = "1.0.0"
+asterion = "1.0"
+targets = ["native", "browser"]

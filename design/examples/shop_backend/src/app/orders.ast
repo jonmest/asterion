@@ -1,0 +1,81 @@
+/// What the shop can do with orders, independent of database and network.
+
+import domain/order.{Command, Event}
+import shop_api.{Item, NewOrder, OrderError, OrderId, OrderStatus}
+import std/decimal.{Decimal}
+
+pub type StoreError = | Unavailable(String) | Conflict
+  deriving (Eq, Debug)
+
+pub effect OrderStore {
+  fn new_id() -> OrderId
+  fn load(id: OrderId) -> Array[Event] / {Fail[StoreError]}
+  /// Fails with `Conflict` if other events were saved since `seen` were loaded.
+  fn append(id: OrderId, seen: usize, events: Array[Event]) -> Unit / {Fail[StoreError]}
+}
+
+pub effect Store = {OrderStore, Fail[StoreError]}
+
+pub fn place(new: NewOrder) -> Result[OrderId, OrderError] / {Store} {
+  let id = OrderStore.new_id()
+  Result.catch(|| {
+    execute(id, Place(new))
+    id
+  })
+}
+
+pub fn status(id: OrderId) -> Result[OrderStatus, OrderError] / {Store} {
+  match order.replay(OrderStore.load(id)) {
+    Some(found) => Ok(found.status)
+    None => Err(NotFound)
+  }
+}
+
+pub fn execute(id: OrderId, command: Command) -> Unit / {Store, Fail[OrderError]} {
+  let history = OrderStore.load(id)
+  let events = order.decide(order.replay(history), command)?
+  OrderStore.append(id, history.len(), events)
+}
+
+/// Keeps orders in memory. Useful in tests.
+pub fn in_memory[T, E](body: local once fn() -> T / {OrderStore | E}) -> T / E {
+  let mut saved: Map[OrderId, Array[Event]] = Map.new()
+  let mut count = 0
+  handle body() {
+    OrderStore.new_id() => {
+      count = count + 1
+      resume(test_id(count))
+    }
+    OrderStore.load(id) => resume(Ok(saved.get(id).or_else([])))
+    OrderStore.append(id, seen, events) => {
+      let history = saved.get(id).or_else([])
+      if history.len() == seen {
+        saved = saved.insert(id, history.concat(events))
+        resume(Ok(()))
+      } else {
+        resume(Err(Conflict))
+      }
+    }
+  }
+}
+
+fn test_id(number: i32) -> OrderId {
+  match shop_api.order_id("${number}".pad_start(26, '0')) {
+    Ok(id) => id
+    Err(problem) => panic(problem)
+  }
+}
+
+fn test_item() -> Item {
+  match (shop_api.quantity(1), shop_api.money(Decimal.from(5))) {
+    (Ok(quantity), Ok(price)) => Item { product: "tea", quantity, price }
+    _ => panic("the test item is broken")
+  }
+}
+
+test "a new order is open" {
+  in_memory(|| {
+    let id = place(NewOrder { items: [test_item()], note: None })?
+    assert(status(id) == Ok(Open))
+  })
+}

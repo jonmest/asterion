@@ -1,0 +1,48 @@
+/// A bank account as an actor: one task owns the balance, others send it messages.
+
+import std/async.{Async, Channel}
+import std/console.{Console}
+
+type Message =
+  | Deposit(i64)
+  | Withdraw(i64, once fn(Result[i64, Refused]) -> Unit / {Async})
+  | Balance(once fn(i64) -> Unit / {Async})
+
+type Refused = | TooLittleMoney deriving (Eq, Debug)
+
+fn account(inbox: Channel[Message]) -> Unit / {Async} {
+  let mut balance: i64 = 0
+  while let Some(message) = inbox.receive() {
+    match message {
+      Deposit(amount) => balance = balance + amount
+      Withdraw(amount, reply) if amount > balance => reply(Err(TooLittleMoney))
+      Withdraw(amount, reply) => {
+        balance = balance - amount
+        reply(Ok(balance))
+      }
+      Balance(reply) => reply(balance)
+    }
+  }
+}
+
+fn ask_balance(inbox: Channel[Message]) -> Option[i64] / {Async} {
+  let (reply, answer) = Async.reply()
+  let _ = inbox.send(Balance(reply))
+  answer.wait()
+}
+
+fn main() -> Unit / {Async, Console} {
+  Async.scope(|s| {
+    let inbox: Channel[Message] = s.channel(16)
+    s.start(|| account(inbox))
+    let first = s.spawn(|| inbox.send(Deposit(70)))
+    let second = s.spawn(|| inbox.send(Deposit(30)))
+    let _ = first.wait()
+    let _ = second.wait()
+    match ask_balance(inbox) {
+      Some(balance) => Console.print("Balance: ${balance}")
+      None => Console.print("The account did not answer.")
+    }
+    inbox.close()
+  })
+}

@@ -1,0 +1,18 @@
+[package]
+name = "shop_backend"
+version = "1.0.0"
+asterion = "1.0"
+targets = ["native"]
+
+[dependencies]
+shop_api = { path = "../shop_api" }
+postgres = "1.0"
+kafka = "1.0"
+
+[layers]
+domain = { modules = ["domain"], uses = [], packages = ["shop_api"] }
+app = { modules = ["app"], uses = ["domain"], packages = ["shop_api"] }
+adapters = { modules = ["adapters"], uses = ["domain", "app"], foreign = true }
+
+[trust]
+foreign = ["kafka"]

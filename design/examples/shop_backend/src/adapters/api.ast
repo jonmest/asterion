@@ -1,0 +1,32 @@
+/// Connects the shared API to the application.
+
+import app/orders.{Store}
+import shop_api.{OrderApi}
+import std/http.{Denied, Request, Response, Route}
+
+type Caller = | Anyone | Customer(String)
+
+pub fn route() -> Route[{Store}] {
+  OrderApi.serve(access, answer)
+}
+
+fn access(request: local Request, call: OrderApi.Call) -> Result[Caller, Denied] {
+  match call {
+    Place(_) => signed_in(request)
+    Status(_) => Ok(Anyone)
+  }
+}
+
+fn signed_in(request: local Request) -> Result[Caller, Denied] {
+  match request.cookie("customer") {
+    Some(name) => Ok(Customer(copy(name)))
+    None => Err(Denied.NotSignedIn)
+  }
+}
+
+fn answer(call: OrderApi.Call, _caller: Caller) -> Response / {Store} {
+  handle call.run() {
+    OrderApi.place(new) => resume(orders.place(new))
+    OrderApi.status(id) => resume(orders.status(id))
+  }
+}

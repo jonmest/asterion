@@ -1,0 +1,43 @@
+a < b < c
+----
+a == b == c
+----
+0..1..2
+----
+if x == Order { id: 1 } { a }
+----
+let x = f[i32](y) z
+----
+f(a = 1)
+----
+(a = b)
+----
+1 + x = 2
+----
+Order { id: 1 } = y
+----
+a || return b
+----
+match x { { .., id } => 1 }
+----
+foo() bar()
+----
+let mut (a, b) = t
+----
+f(_)
+----
+a b
+----
+{ r with a }
+----
+x |> (|y| y)
+----
+let = 1
+----
+if a b
+----
+"${a"
+----
+fn f() { }
+----
+handle x { foo() => 1 }

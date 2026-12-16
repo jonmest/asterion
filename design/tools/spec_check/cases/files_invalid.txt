@@ -1,0 +1,13 @@
+trait A { type B = i32 }
+----
+impl A for B { type C }
+----
+trait Into[T] { }
+----
+impl A for B { fn f() -> Unit }
+----
+pub test "a" { }
+----
+test a { }
+----
+pub impl A for B { }
