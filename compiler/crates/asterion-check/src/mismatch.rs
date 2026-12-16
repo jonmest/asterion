@@ -1,0 +1,194 @@
+//! What type code should have, and the messages if it has another one.
+
+use asterion_diag::Report;
+use asterion_resolve::{ExprId, Primitive};
+use asterion_span::{NodeId, Symbol};
+use asterion_spec::SpecRule;
+
+use crate::checker::Checker;
+use crate::types::{Ty, TyId};
+use crate::unify::{Mismatch, VariableKind};
+
+/// The type that code should have.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Want {
+    pub(crate) ty: TyId,
+    pub(crate) because: Because,
+}
+
+/// Why code should have a type.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Because {
+    /// It is the result of a function, whose type is written at this place.
+    Result(NodeId),
+    /// It is the result of a closure, as far as the code around the closure says.
+    ClosureResult,
+    /// This type is written for it.
+    Annotation(NodeId),
+    /// Tests have no result.
+    Test,
+    /// It is an argument.
+    Argument {
+        function: Option<Symbol>,
+        parameter: Option<Symbol>,
+    },
+    /// It is a parameter of a closure, as far as the code around the closure says.
+    ClosureParameter,
+    /// It is the value of a field.
+    Field(Symbol),
+    /// It is a condition.
+    Condition,
+    /// It is an operand of `&&`, `||`, or `!`.
+    Logic,
+    /// Another branch or arm before it has this type.
+    Branch(ExprId),
+    /// The left operand has this type.
+    Left(ExprId),
+    /// It belongs to an `if` without `else`.
+    NoElse,
+}
+
+impl Checker<'_, '_> {
+    /// Checks that a value of the type `found` can be used where `want` is needed.
+    pub(crate) fn expect(&mut self, found: TyId, want: Want, node: NodeId) -> TyId {
+        // Code that never finishes fits everywhere (TYP-04).
+        if !self.unifier.is(found, Primitive::Never)
+            && let Err(mismatch) = self.unifier.unify(want.ty, found)
+        {
+            let report = self.mismatch(mismatch, found, want, node);
+            self.report(report);
+        }
+        want.ty
+    }
+
+    pub(crate) fn mismatch(
+        &self,
+        mismatch: Mismatch,
+        found: TyId,
+        want: Want,
+        node: NodeId,
+    ) -> Report {
+        let place = self.place(node);
+        let (expected, actual) = self.writer().both(want.ty, found);
+        let subject = self.subject(want.because);
+        let message = match mismatch {
+            Mismatch::Different => format!("{subject} should be `{expected}`, but is `{actual}`"),
+            Mismatch::Endless => {
+                format!(
+                    "{subject} would need a type that contains itself, because `{actual}` would \
+                     have to be the same as `{expected}`"
+                )
+            }
+            Mismatch::TooLarge => {
+                let message = "the types here are too large to compare";
+                return Report::new(SpecRule::ARC_20, place, message);
+            }
+        };
+        let are_numbers = self.is_number(want.ty) && self.is_number(found);
+        let rule = match want.because {
+            _ if are_numbers => SpecRule::TYP_17,
+            Because::Condition => SpecRule::EXP_17,
+            Because::NoElse => SpecRule::EXP_18,
+            Because::Logic | Because::Left(_) => SpecRule::TYP_23,
+            Because::Result(_)
+            | Because::ClosureResult
+            | Because::ClosureParameter
+            | Because::Annotation(_)
+            | Because::Test
+            | Because::Argument { .. }
+            | Because::Field(_)
+            | Because::Branch(_) => SpecRule::TYP_15,
+        };
+        let report = self.explain(Report::new(rule, place, message), want);
+        if are_numbers {
+            return report.note("numbers are never converted on their own");
+        }
+        match self.advice(want.ty, found) {
+            Some(advice) => report.note(advice),
+            None => report,
+        }
+    }
+
+    fn subject(&self, because: Because) -> String {
+        match because {
+            Because::Argument {
+                function,
+                parameter: Some(parameter),
+            } => match function {
+                Some(function) => {
+                    let (function, parameter) = (self.text(function), self.text(parameter));
+                    format!("`{parameter}` of `{function}`")
+                }
+                None => format!("`{}`", self.text(parameter)),
+            },
+            Because::Argument { .. } => "this argument".to_owned(),
+            Because::Field(name) => format!("the field `{}`", self.text(name)),
+            Because::Condition => "the condition".to_owned(),
+            Because::ClosureParameter => "this parameter".to_owned(),
+            Because::Result(_)
+            | Because::ClosureResult
+            | Because::Annotation(_)
+            | Because::Test
+            | Because::Logic
+            | Because::Branch(_)
+            | Because::Left(_)
+            | Because::NoElse => "this".to_owned(),
+        }
+    }
+
+    fn explain(&self, report: Report, want: Want) -> Report {
+        match want.because {
+            Because::Result(node) => report.label(self.place(node), "the type of the result"),
+            Because::Annotation(node) => report.label(self.place(node), "because of this type"),
+            Because::Branch(id) => {
+                let ty = self.writer().text(want.ty);
+                let message = format!("this is `{ty}`, and all results need the same type");
+                report.label(self.place(self.node(id)), message)
+            }
+            Because::Left(id) => {
+                let ty = self.writer().text(want.ty);
+                report.label(self.place(self.node(id)), format!("this is `{ty}`"))
+            }
+            Because::NoElse => report.note("an `if` without `else` has no value"),
+            Because::Test => report.note("a test has no result"),
+            Because::ClosureResult => report.note("this is the result of the closure"),
+            Because::Argument { .. }
+            | Because::ClosureParameter
+            | Because::Field(_)
+            | Because::Condition
+            | Because::Logic => report,
+        }
+    }
+
+    /// What was probably meant.
+    fn advice(&self, want: TyId, found: TyId) -> Option<String> {
+        let same =
+            |left: TyId, right: TyId| self.unifier.resolve(left) == self.unifier.resolve(right);
+        if let Ty::Function(_, result) = self.unifier.get(found)
+            && same(*result, want)
+        {
+            return Some("this is a function; add `(...)` to call it".to_owned());
+        }
+        if let Ty::Named(item, arguments) = self.unifier.get(want)
+            && let [first, ..] = arguments[..]
+            && same(first, found)
+        {
+            let wrap = match self.text(item.name).as_str() {
+                "Option" => "Some",
+                "Result" => "Ok",
+                _ => return None,
+            };
+            return Some(format!("write `{wrap}(...)` around it"));
+        }
+        None
+    }
+
+    fn is_number(&self, ty: TyId) -> bool {
+        match self.unifier.kind(ty) {
+            Some(kind) => kind != VariableKind::Any,
+            None => {
+                matches!(self.unifier.get(ty), Ty::Primitive(primitive) if primitive.is_number())
+            }
+        }
+    }
+}
