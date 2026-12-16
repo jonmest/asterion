@@ -37,6 +37,7 @@ fn k() -> Unit { k; () }
 => main:6 error[EXP-45] `k`: this `fn() -> Unit` is not used (write `let _ = ...` to ignore it on purpose)
 
 fn f() -> i32 { 1 + "a" }
+fn n(x: f64) -> f64 { "3" * x * x }
 fn g() -> Bool { (1, 2) == (1, 2) }
 fn h() -> Bool { true + false }
 fn i() -> Bool { true < false }
@@ -45,14 +46,15 @@ fn k(x: i32, y: i64) -> Bool { x == y && 1 }
 fn l() -> String { -"a" }
 fn m[T](x: T) -> T { x + x }
 => main:1 error[TYP-23] `"a"`: this should be `i32`, but is `String` [line 1: this is `i32`]
-=> main:2 error[TYP-23] `(1, 2) == (1, 2)`: operators for types such as `(i32, i32)` are not supported yet
-=> main:3 error[TYP-23] `true + false`: it is not possible to calculate with values of type `Bool`
-=> main:4 error[TYP-23] `true < false`: it is not possible to order values of type `Bool`
-=> main:5 error[LEX-13] `-5u8`: this number does not fit `u8` (`u8` goes from 0 to 255)
-=> main:6 error[TYP-17] `y`: this should be `i32`, but is `i64` (numbers are never converted on their own) [line 6: this is `i32`]
-=> main:6 error[TYP-23] `1`: this should be `Bool`, but is `i32`
-=> main:7 error[TYP-23] `-"a"`: it is not possible to negate values of type `String`
-=> main:8 error[TYP-23] `x + x`: operators for types such as `T` are not supported yet
+=> main:2 error[TYP-23] `"3" * x`: it is not possible to calculate with values of type `String`
+=> main:3 error[TYP-23] `(1, 2) == (1, 2)`: operators for types such as `(i32, i32)` are not supported yet
+=> main:4 error[TYP-23] `true + false`: it is not possible to calculate with values of type `Bool`
+=> main:5 error[TYP-23] `true < false`: it is not possible to order values of type `Bool`
+=> main:6 error[LEX-13] `-5u8`: this number does not fit `u8` (`u8` goes from 0 to 255)
+=> main:7 error[TYP-17] `y`: this should be `i32`, but is `i64` (numbers are never converted on their own) [line 7: this is `i32`]
+=> main:7 error[TYP-23] `1`: this should be `Bool`, but is `i32`
+=> main:8 error[TYP-23] `-"a"`: it is not possible to negate values of type `String`
+=> main:9 error[TYP-23] `x + x`: operators for types such as `T` are not supported yet
 
 fn f() -> u8 { 256 }
 fn g() -> i8 { -129 }

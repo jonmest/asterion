@@ -55,6 +55,13 @@ impl Checker<'_, '_> {
             | BinaryOperator::Remainder => Ability::Arithmetic,
         };
         let ty = self.expr(left, None);
+        if self.unifier.kind(ty).is_none()
+            && let Err(error) = self.demand(Demand { ability, ty, node })
+        {
+            // One message is enough, so the right side may be anything.
+            self.expr(right, None);
+            return error;
+        }
         let because = Because::Left(left);
         self.expr(right, Some(Want { ty, because }));
         self.demands.push(Demand { ability, ty, node });
@@ -97,36 +104,40 @@ impl Checker<'_, '_> {
         }
     }
 
+    /// Checks operators whose types were not known at first.
     pub(crate) fn check_demands(&mut self) {
-        for Demand { ability, ty, node } in std::mem::take(&mut self.demands) {
-            let content = self.unifier.get(ty);
-            let is_supported = match content {
-                Ty::Error(_) | Ty::Primitive(Primitive::Never) => true,
-                Ty::Primitive(primitive) => ability.is_supported_by(*primitive),
-                Ty::Named(..)
-                | Ty::Param(_)
-                | Ty::Tuple(_)
-                | Ty::Function(..)
-                | Ty::Variable(_) => false,
-            };
-            if is_supported {
-                continue;
-            }
-            let is_built_in = matches!(content, Ty::Primitive(_) | Ty::Function(..));
-            let name = self.writer().text(ty);
-            let what = match ability {
-                Ability::Arithmetic => "calculate with",
-                Ability::Negation => "negate",
-                Ability::Equality => "compare",
-                Ability::Order => "order",
-            };
-            let message = if is_built_in {
-                format!("it is not possible to {what} values of type `{name}`")
-            } else {
-                not_supported(&format!("operators for types such as `{name}` are"))
-            };
-            self.fail(SpecRule::TYP_23, node, message);
+        for demand in std::mem::take(&mut self.demands) {
+            let _is_reported = self.demand(demand);
         }
+    }
+
+    /// Reports an operator that does not work for a type, and returns the type of the error.
+    fn demand(&mut self, Demand { ability, ty, node }: Demand) -> Result<(), TyId> {
+        let content = self.unifier.get(ty);
+        let is_supported = match content {
+            Ty::Error(_) | Ty::Primitive(Primitive::Never) => true,
+            Ty::Primitive(primitive) => ability.is_supported_by(*primitive),
+            Ty::Named(..) | Ty::Param(_) | Ty::Tuple(_) | Ty::Function(..) | Ty::Variable(_) => {
+                false
+            }
+        };
+        if is_supported {
+            return Ok(());
+        }
+        let is_built_in = matches!(content, Ty::Primitive(_) | Ty::Function(..));
+        let name = self.writer().text(ty);
+        let what = match ability {
+            Ability::Arithmetic => "calculate with",
+            Ability::Negation => "negate",
+            Ability::Equality => "compare",
+            Ability::Order => "order",
+        };
+        let message = if is_built_in {
+            format!("it is not possible to {what} values of type `{name}`")
+        } else {
+            not_supported(&format!("operators for types such as `{name}` are"))
+        };
+        Err(self.fail(SpecRule::TYP_23, node, message))
     }
 }
 

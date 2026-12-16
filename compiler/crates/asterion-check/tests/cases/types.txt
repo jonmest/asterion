@@ -17,6 +17,7 @@ fn j() -> i32 { f }
 fn k() -> Unit { k; () }
 ----
 fn f() -> i32 { 1 + "a" }
+fn n(x: f64) -> f64 { "3" * x * x }
 fn g() -> Bool { (1, 2) == (1, 2) }
 fn h() -> Bool { true + false }
 fn i() -> Bool { true < false }
