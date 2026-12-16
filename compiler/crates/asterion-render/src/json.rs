@@ -14,11 +14,11 @@ pub fn to_json(diagnostic: &Diagnostic, sources: &Sources<'_>) -> Value {
         .map(|label| json!({ "location": place(label.location), "message": label.message }))
         .collect();
     let hints: Vec<_> = (report.hints().iter())
-        .map(|fix| {
-            let edits: Vec<_> = (fix.edits.iter())
+        .map(|hint| {
+            let edits: Vec<_> = (hint.edits.iter())
                 .map(|edit| json!({ "location": place(edit.location), "replacement": edit.replacement }))
                 .collect();
-            json!({ "message": fix.message, "edits": edits })
+            json!({ "message": hint.message, "edits": edits })
         })
         .collect();
     json!({

@@ -28,9 +28,10 @@ fn generate(repository: &Repository) -> Result<Vec<(&'static str, String)>> {
 
 /// Writes all generated files.
 pub(crate) fn write(repository: &Repository) -> Result<()> {
-    generate(repository)?
-        .iter()
-        .try_for_each(|(path, content)| repository.write(path, content))
+    for (path, content) in generate(repository)? {
+        repository.write(path, &content)?;
+    }
+    Ok(())
 }
 
 /// Reports generated files that are out of date.

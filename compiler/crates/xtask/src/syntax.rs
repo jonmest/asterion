@@ -1,7 +1,6 @@
 //! Generates `SyntaxKind` and the typed syntax tree from `syntax.toml` (PAT-08).
 
 use std::cmp::Reverse;
-use std::collections::BTreeSet;
 use std::fmt::Write;
 
 use crate::Result;
@@ -13,14 +12,21 @@ const HEADER: &str = "// Generated from `syntax.toml` by `cargo xtask codegen`. 
 /// The names and kinds of the parts of a node.
 type Parts = Vec<(String, String)>;
 
+/// A kind of token.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Token {
+    kind: String,
+    /// How it is written, or a description if it is not always written the same.
+    text: String,
+}
+
 /// The content of `syntax.toml`.
 pub(crate) struct Schema {
-    /// Keywords with their kinds, sorted by text.
-    keywords: Vec<(String, String)>,
-    /// Punctuation kinds with their text.
-    punctuation: Vec<(String, String)>,
-    /// Other token kinds with their description.
-    tokens: Vec<(String, String)>,
+    /// Sorted by text.
+    keywords: Vec<Token>,
+    punctuation: Vec<Token>,
+    /// Tokens with a description instead of a text.
+    others: Vec<Token>,
     /// Node kinds with the names and kinds of their parts.
     nodes: Vec<(String, Parts)>,
     /// Choices between nodes.
@@ -37,9 +43,12 @@ impl Schema {
         let table: toml::Table = text.parse()?;
         let mut keywords: Vec<_> = strings(&table, "keywords")?
             .into_iter()
-            .map(|word| (word.clone(), keyword_kind(&word)))
+            .map(|text| Token {
+                kind: keyword_kind(&text),
+                text,
+            })
             .collect();
-        keywords.sort();
+        keywords.sort_by(|left, right| left.text.cmp(&right.text));
         let mut nodes = Vec::new();
         for name in section(&table, "nodes")?.keys() {
             nodes.push((name.clone(), pairs(section(&table, "nodes")?, name)?));
@@ -50,8 +59,8 @@ impl Schema {
             .map(|name| Ok((name.clone(), strings(groups, name)?)));
         Ok(Self {
             keywords,
-            punctuation: pairs(&table, "punctuation")?,
-            tokens: pairs(&table, "tokens")?,
+            punctuation: tokens(&table, "punctuation")?,
+            others: tokens(&table, "tokens")?,
             nodes,
             groups: groups.collect::<Result<_>>()?,
         })
@@ -59,20 +68,18 @@ impl Schema {
 
     /// The source of `SyntaxKind` and its tables.
     pub(crate) fn kinds(&self) -> Result<String> {
-        let quoted = |(kind, text): &(String, String)| (kind.clone(), format!("`{text}`"));
-        let keywords = self
-            .keywords
-            .iter()
-            .map(|(word, kind)| (kind.clone(), format!("`{word}`")));
-        let mut kinds: Vec<(String, String)> = self.tokens.clone();
-        kinds.extend(self.punctuation.iter().map(quoted));
-        kinds.extend(keywords);
+        // Each kind with the words that describe it.
+        let mut kinds: Vec<(&str, String)> = Vec::new();
+        for token in &self.others {
+            kinds.push((&token.kind, token.text.clone()));
+        }
+        for token in self.punctuation.iter().chain(&self.keywords) {
+            kinds.push((&token.kind, format!("`{}`", token.text)));
+        }
         let token_count = kinds.len();
-        kinds.extend(
-            self.nodes
-                .iter()
-                .map(|(name, _)| (name.clone(), "code".to_owned())),
-        );
+        for (name, _) in &self.nodes {
+            kinds.push((name, "code".to_owned()));
+        }
 
         let mut out = String::from(HEADER);
         out.push_str("/// What a token or node is.\n");
@@ -93,14 +100,14 @@ impl Schema {
         }
         out.push_str("];\n\n/// Keywords, sorted by text.\n");
         out.push_str("pub(crate) const KEYWORDS: &[(&str, SyntaxKind)] = &[\n");
-        for (word, kind) in &self.keywords {
-            writeln!(out, "    ({word:?}, SyntaxKind::{kind}),")?;
+        for Token { kind, text } in &self.keywords {
+            writeln!(out, "    ({text:?}, SyntaxKind::{kind}),")?;
         }
         out.push_str("];\n\n/// Punctuation, with longer tokens before their beginnings.\n");
         out.push_str("pub(crate) const PUNCTUATION: &[(&str, SyntaxKind)] = &[\n");
         let mut punctuation = self.punctuation.clone();
-        punctuation.sort_by_key(|(_, text)| Reverse(text.len()));
-        for (kind, text) in punctuation {
+        punctuation.sort_by_key(|token| Reverse(token.text.len()));
+        for Token { kind, text } in punctuation {
             writeln!(out, "    ({text:?}, SyntaxKind::{kind}),")?;
         }
         out.push_str("];\n");
@@ -181,11 +188,9 @@ impl Schema {
 
     /// Checks that a part which is not a node is a token.
     fn token<'a>(&self, kind: &'a str) -> Result<&'a str> {
-        let known: BTreeSet<&str> = (self.keywords.iter().map(|(_, kind)| kind.as_str()))
-            .chain(self.punctuation.iter().map(|(kind, _)| kind.as_str()))
-            .chain(self.tokens.iter().map(|(kind, _)| kind.as_str()))
-            .collect();
-        if known.contains(kind) {
+        let lists = [&self.keywords, &self.punctuation, &self.others];
+        let mut known = lists.into_iter().flatten();
+        if known.any(|token| token.kind == kind) {
             return Ok(kind);
         }
         Err(format!("{SCHEMA}: {kind} does not exist").into())
@@ -251,6 +256,11 @@ fn keyword_kind(word: &str) -> String {
 fn section<'a>(table: &'a toml::Table, name: &str) -> Result<&'a toml::Table> {
     let section = table.get(name).and_then(toml::Value::as_table);
     section.ok_or_else(|| format!("{SCHEMA}: `{name}` is missing").into())
+}
+
+fn tokens(table: &toml::Table, name: &str) -> Result<Vec<Token>> {
+    let pairs = pairs(table, name)?.into_iter();
+    Ok(pairs.map(|(kind, text)| Token { kind, text }).collect())
 }
 
 fn pairs(table: &toml::Table, name: &str) -> Result<Vec<(String, String)>> {

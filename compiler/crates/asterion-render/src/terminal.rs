@@ -29,6 +29,14 @@ impl Color {
     }
 }
 
+/// A place that a diagnostic points to, and how to mark it.
+struct Place<'message> {
+    location: Location,
+    message: &'message str,
+    symbol: char,
+    color: &'static str,
+}
+
 /// A marked place on one line of a file.
 struct Mark<'message> {
     start: LineColumn,
@@ -59,16 +67,25 @@ pub fn to_terminal(
     let title = color.paint(severity_color, format!("{}{rule}", diagnostic.severity()));
     writeln!(out, "{title}: {}", report.message())?;
 
-    let places = std::iter::once((report.location(), "", '^', severity_color)).chain(
-        (report.labels().iter()).map(|label| (label.location, label.message.as_str(), '-', BLUE)),
-    );
+    let mut places = vec![Place {
+        location: report.location(),
+        message: "",
+        symbol: '^',
+        color: severity_color,
+    }];
+    places.extend(report.labels().iter().map(|label| Place {
+        location: label.location,
+        message: &label.message,
+        symbol: '-',
+        color: BLUE,
+    }));
     write_places(out, places, sources, color)?;
 
     for note in report.notes() {
         writeln!(out, "  {} note: {note}", color.paint(BLUE, "="))?;
     }
-    for fix in report.hints() {
-        writeln!(out, "  {} help: {}", color.paint(BLUE, "="), fix.message)?;
+    for hint in report.hints() {
+        writeln!(out, "  {} help: {}", color.paint(BLUE, "="), hint.message)?;
     }
     if let Some(rule) = report.rule() {
         writeln!(
@@ -81,34 +98,30 @@ pub fn to_terminal(
 }
 
 /// Shows the marked lines, one group for each file, in the order of the first mention.
-fn write_places<'message>(
+fn write_places(
     out: &mut impl Write,
-    places: impl Iterator<Item = (Location, &'message str, char, &'static str)>,
+    places: Vec<Place<'_>>,
     sources: &Sources<'_>,
     color: Color,
 ) -> fmt::Result {
-    let mut groups: Vec<(Span, Vec<Mark<'message>>)> = Vec::new();
-    for (location, message, symbol, mark_color) in places {
-        let Some(span) = sources.span(location) else {
+    let mut groups: Vec<(Span, Vec<Mark<'_>>)> = Vec::new();
+    for place in places {
+        let Some(span) = sources.span(place.location) else {
             continue;
         };
-        let mark = mark(span, sources, (symbol, mark_color), message);
+        let mark = mark(&place, span, sources);
         match groups.iter_mut().find(|(first, _)| first.file == span.file) {
             Some((_, marks)) => marks.push(mark),
             None => groups.push((span, vec![mark])),
         }
     }
-    groups
-        .into_iter()
-        .try_for_each(|(first, marks)| write_group(out, first, marks, sources, color))
+    for (first, marks) in groups {
+        write_group(out, first, marks, sources, color)?;
+    }
+    Ok(())
 }
 
-fn mark<'message>(
-    span: Span,
-    sources: &Sources<'_>,
-    (symbol, color): (char, &'static str),
-    message: &'message str,
-) -> Mark<'message> {
+fn mark<'message>(place: &Place<'message>, span: Span, sources: &Sources<'_>) -> Mark<'message> {
     let file = &sources.files[span.file];
     let start = file.line_column(span.range.start());
     let end = file.line_column(span.range.end());
@@ -120,9 +133,9 @@ fn mark<'message>(
     Mark {
         start,
         width: end_column.saturating_sub(start.column).max(1),
-        symbol,
-        color,
-        message,
+        symbol: place.symbol,
+        color: place.color,
+        message: place.message,
     }
 }
 

@@ -45,17 +45,19 @@ fn rule_of_program(path: &str) -> Option<String> {
 
 /// The rules named in a comment directly above `#[test]`, as in `// [ARC-22]`.
 fn rules_of_rust_tests(text: &str) -> Vec<String> {
-    let lines = text.lines().map(str::trim);
-    lines
-        .clone()
-        .zip(lines.skip(1))
-        .filter(|(_, next)| *next == "#[test]")
-        .filter_map(|(comment, _)| comment.strip_prefix("// "))
-        .flat_map(|ids| ids.split(", "))
-        .filter_map(|id| id.strip_prefix('[')?.strip_suffix(']'))
-        .filter(|id| spec::is_rule_id(id))
-        .map(str::to_owned)
-        .collect()
+    let mut rules = Vec::new();
+    let mut previous = "";
+    for line in text.lines().map(str::trim) {
+        if line == "#[test]"
+            && let Some(comment) = previous.strip_prefix("// ")
+        {
+            let ids = comment.split(", ");
+            let ids = ids.filter_map(|id| id.strip_prefix('[')?.strip_suffix(']'));
+            rules.extend(ids.filter(|id| spec::is_rule_id(id)).map(str::to_owned));
+        }
+        previous = line;
+    }
+    rules
 }
 
 #[cfg(test)]
