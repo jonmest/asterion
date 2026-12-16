@@ -1,0 +1,43 @@
+// The handler answers with a `Result`, and the code gets the value or fails.
+
+type Problem = | NoTable | Busy { seconds: i32 }
+
+effect Db { fn query(table: i32) -> i32 / {Fail[Problem]} }
+
+fn sum() -> i32 / {Db, Fail[Problem]} { Db.query(1) + Db.query(2) }
+
+fn run[E](code: fn() -> i32 / {Db | E}) -> i32 / E {
+  handle code() {
+    Db.query(table) => match table {
+      1 => resume(Ok(10))
+      2 => resume(Ok(20))
+      3 => resume(Err(NoTable))
+      4 => resume(Err(Busy { seconds: 4 }))
+      _ => -1
+    }
+  }
+}
+
+fn seconds(result: Result[i32, Problem]) -> i32 {
+  match result {
+    Ok(value) => value
+    Err(NoTable) => 100
+    Err(Busy { seconds }) => seconds
+  }
+}
+
+test "the code gets the value" { assert(seconds(try run(sum)) == 30) }
+
+test "the failure of one call can be caught" {
+  let result = run(|| seconds(try Db.query(3)) + Db.query(1))
+  assert(result == 110)
+}
+
+test "the handler can stop the code" { assert(run(|| Db.query(5)) == -1) }
+
+test "the failure can leave the handle" { assert(seconds(try run(|| Db.query(4))) == 4) }
+
+// panics: it failed with NoTable
+test "nothing catches the failure" {
+  let _ = run(|| Db.query(3))
+}

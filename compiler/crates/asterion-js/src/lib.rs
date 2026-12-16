@@ -2,6 +2,7 @@
 
 mod code;
 mod effects;
+mod handlers;
 mod hidden;
 mod keys;
 mod matches;

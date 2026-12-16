@@ -5,9 +5,11 @@
 use asterion_core::{
     Arithmetic, Body, Comparison, Effects, Expr, ExprId, Field, Function, Literal, Ty, VariableId,
 };
-use asterion_span::{ItemId, UnorderedMap};
+use asterion_span::{ItemId, UnorderedMap, UnorderedSet};
 
 use crate::effects::HANDLERS;
+use crate::handlers;
+use crate::handlers::STOP;
 use crate::hidden::HiddenParameters;
 use crate::keys::Keys;
 use crate::matches;
@@ -21,6 +23,8 @@ pub(crate) enum Target {
     Result,
     /// It is the value of a block in the middle of an expression.
     Block,
+    /// It is the value of a clause, which says how the code goes on.
+    Clause,
     /// Nothing.
     Ignored,
 }
@@ -43,6 +47,8 @@ pub(crate) struct Code<'program> {
     variables: UnorderedMap<VariableId, String>,
     /// The names of values that patterns look at more than once.
     pub(crate) named_values: UnorderedMap<ExprId, String>,
+    /// The expressions that contain a `resume` for the clause around them.
+    pub(crate) resuming: UnorderedSet<ExprId>,
     /// If a loop repeats the function, and closures can keep its parameters: the names of the
     /// variables that change, first those for `hidden_parameters`. Each round copies them, because a
     /// closure keeps its own round.
@@ -69,6 +75,7 @@ impl<'program> Code<'program> {
             hidden_parameters,
             variables,
             named_values,
+            resuming: handlers::resuming(body),
             changing: None,
         };
         let is_closure = |expr: &Expr| matches!(expr, Expr::Closure { .. });
@@ -109,7 +116,7 @@ impl<'program> Code<'program> {
         keys.chain(self.variables(&self.body.parameters)).collect()
     }
 
-    fn variables(&self, ids: &[VariableId]) -> Vec<&str> {
+    pub(crate) fn variables(&self, ids: &[VariableId]) -> Vec<&str> {
         ids.iter().map(|id| self.variable(*id)).collect()
     }
 
@@ -158,7 +165,9 @@ impl<'program> Code<'program> {
             | Expr::Negate { .. }
             | Expr::Compare { .. }
             | Expr::Not(_)
-            | Expr::Raise { .. }
+            | Expr::Perform { .. }
+            | Expr::Handle { .. }
+            | Expr::Resume(_)
             | Expr::Try { .. }
             | Expr::Panic(_) => false,
         }
@@ -189,7 +198,10 @@ impl<'program> Code<'program> {
                 let hidden = self.shared.hidden_arguments(*function, types);
                 self.repeat(hidden, arguments, effects, depth)
             }
-            Expr::Literal(Literal::Unit) if target != Target::Ignored => {
+            Expr::Resume(value) if target == Target::Clause => {
+                self.statements(*value, Target::Block, depth)
+            }
+            Expr::Literal(Literal::Unit) if matches!(target, Target::Result | Target::Block) => {
                 format!("{space}return;\n")
             }
             Expr::Literal(_) | Expr::Variable(_) if target == Target::Ignored => String::new(),
@@ -210,16 +222,22 @@ impl<'program> Code<'program> {
             | Expr::Negate { .. }
             | Expr::Compare { .. }
             | Expr::Not(_)
-            | Expr::Raise { .. }
+            | Expr::Perform { .. }
+            | Expr::Handle { .. }
+            | Expr::Resume(_)
             | Expr::Try { .. }
-            | Expr::Panic(_) => {
-                // In parentheses, the braces of a record are not a block.
-                if target == Target::Ignored {
-                    format!("{space}{};\n", self.operand(id, depth))
-                } else {
-                    format!("{space}return {};\n", self.expr(id, depth))
-                }
-            }
+            | Expr::Panic(_) => self.last(id, target, depth),
+        }
+    }
+
+    /// A value that becomes one statement.
+    fn last(&self, id: ExprId, target: Target, depth: usize) -> String {
+        let space = indent(depth);
+        match target {
+            // In parentheses, the braces of a record are not a block.
+            Target::Ignored => format!("{space}{};\n", self.operand(id, depth)),
+            Target::Clause => format!("{space}return {STOP}({});\n", self.expr(id, depth)),
+            Target::Result | Target::Block => format!("{space}return {};\n", self.expr(id, depth)),
         }
     }
 
@@ -287,8 +305,9 @@ impl<'program> Code<'program> {
                 effects,
                 value,
             } => self.closure(parameters, effects, *value, depth),
-            Expr::Raise { error, effects } => self.raise(*error, effects, depth),
-            Expr::Try { handler, value } => self.attempt(*handler, *value, depth),
+            Expr::Perform { .. } | Expr::Handle { .. } | Expr::Resume(_) | Expr::Try { .. } => {
+                self.effect(id, depth)
+            }
             Expr::Tuple(parts) => format!("[{}]", self.list(parts, depth)),
             Expr::Create {
                 variant, fields, ..
@@ -337,7 +356,11 @@ impl<'program> Code<'program> {
     /// Statements in the middle of an expression.
     fn block(&self, id: ExprId, depth: usize) -> String {
         let code = self.statements(id, Target::Block, depth + 1);
-        format!("(() => {{\n{code}{}}})()", indent(depth))
+        let space = indent(depth);
+        if self.resuming.contains(&id) {
+            return format!("(yield* (function* () {{\n{code}{space}}})())");
+        }
+        format!("(() => {{\n{code}{space}}})()")
     }
 
     fn closure(
@@ -422,7 +445,9 @@ impl<'program> Code<'program> {
             | Expr::Arithmetic { .. }
             | Expr::Negate { .. }
             | Expr::Not(_)
-            | Expr::Raise { .. }
+            | Expr::Perform { .. }
+            | Expr::Handle { .. }
+            | Expr::Resume(_)
             | Expr::Try { .. }
             | Expr::Panic(_) => false,
         };
@@ -433,7 +458,7 @@ impl<'program> Code<'program> {
         }
     }
 
-    fn list(&self, ids: &[ExprId], depth: usize) -> String {
+    pub(crate) fn list(&self, ids: &[ExprId], depth: usize) -> String {
         let values: Vec<_> = ids.iter().map(|id| self.expr(*id, depth)).collect();
         values.join(", ")
     }

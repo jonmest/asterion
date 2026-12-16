@@ -1,0 +1,65 @@
+// A clause that does not call `resume` ends the code in the `handle`.
+
+effect Log { fn write(value: i32) -> Unit }
+
+fn work() -> i32 / {Log} {
+  Log.write(1)
+  Log.write(2)
+  panic("this never runs")
+}
+
+test "the value of the clause is the result" {
+  let result = handle work() { Log.write(value) => if value == 1 { resume(()) } else { value } }
+  assert(result == 2)
+}
+
+test "clauses that wait get the value of the clause that stops" {
+  let result = handle work() {
+    Log.write(value) => if value == 1 { resume(()) + 10 } else { value }
+  }
+  assert(result == 12)
+}
+
+test "only its own handle ends" {
+  let result = handle {
+    let inner = handle Log.write(5) { Log.write(value) => value, return _ => 0 }
+    Log.write(inner)
+    1
+  } {
+    Log.write(value) => value * 2
+  }
+  assert(result == 10)
+}
+
+test "the return clause does not run" {
+  let result = handle work() { Log.write(_) => None, return value => Some(value) }
+  match result {
+    None => ()
+    Some(_) => panic("the code was not stopped")
+  }
+}
+
+test "a handler for failures" {
+  let result = handle {
+    if true { Fail.raise(3) }
+    0
+  } {
+    Fail.raise(error) => error + 1
+  }
+  assert(result == 4)
+}
+
+fn logged[E](code: fn() -> i32 / {Log | E}) -> i32 / E {
+  handle code() { Log.write(_) => resume(()) + 1 }
+}
+
+test "a failure passes through other handlers" {
+  let result: Result[i32, i32] = try logged(|| {
+    Log.write(1)
+    Fail.raise(7)
+  })
+  match result {
+    Ok(_) => panic("it failed")
+    Err(error) => assert(error == 7)
+  }
+}

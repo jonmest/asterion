@@ -16,13 +16,46 @@ const $ = (() => {
     if (divisor === 0 || divisor === 0n) panic("division by zero");
   };
 
-  // What `Fail.raise` throws. Only the `try` with this handler catches it.
-  class Failure {
-    constructor(handler, error) {
-      this.handler = handler;
-      this.error = error;
+  // Leaves the code in the `handle` that `owner` belongs to.
+  class Stop {
+    constructor(owner, value) {
+      this.owner = owner;
+      this.value = value;
     }
   }
+
+  // Runs code with handlers. A clause that returns a value continues the code with it, and one that
+  // calls `stop` does not. A clause that does something after `resume` is a generator. It waits here
+  // until the code is done, and then gets the result.
+  const handle = (handlers, run, finish = (value) => value) => {
+    const owner = {};
+    const waiting = [];
+    const stop = (value) => {
+      throw new Stop(owner, value);
+    };
+    const pause =
+      (clause) =>
+      (...values) => {
+        const running = clause(...values);
+        const { value, done } = running.next();
+        if (done) stop(value);
+        waiting.push(running);
+        return value;
+      };
+    const start = () => {
+      let value;
+      try {
+        value = run(...handlers(stop, pause));
+      } catch (error) {
+        if (error instanceof Stop && error.owner === owner) return error.value;
+        throw error;
+      }
+      return finish(value);
+    };
+    let result = start();
+    while (waiting.length > 0) result = waiting.pop().next(result).value;
+    return result;
+  };
 
   // A value in a message.
   const show = (value) => {
@@ -40,13 +73,15 @@ const $ = (() => {
     return `${tag === undefined ? "" : `${tag} `}{ ${parts.join(", ")} }`;
   };
 
-  // Why a test fails, or nothing if it passes.
-  const problem = (run) => {
+  // Why a test fails, or nothing if it passes. `effects` are the ways in which it can fail.
+  const problem = (run, effects) => {
+    const fail = (stop) => [{ raise: (error) => stop(`it failed with ${show(error)}`) }];
+    const start = (handler) => {
+      run(Object.fromEntries(effects.map((name) => [name, handler])));
+    };
     try {
-      run({});
-      return undefined;
+      return handle(fail, start);
     } catch (error) {
-      if (error instanceof Failure) return `it failed with ${show(error.error)}`;
       if (error instanceof Panic) return error.message;
       if (error instanceof RangeError) return "the program ran out of stack";
       throw error;
@@ -69,24 +104,17 @@ const $ = (() => {
     list: (elements, rest = { tag: "Empty" }) =>
       elements.reduceRight((rest, first) => ({ tag: "Link", _0: first, _1: rest }), rest),
 
-    raise: (handler, error) => {
-      throw new Failure(handler, error);
-    },
+    handle,
 
-    // Gives the variants of `Result` in the prelude.
-    attempt: (run) => {
-      const handler = {};
-      try {
-        return { tag: "Ok", _0: run(handler) };
-      } catch (error) {
-        if (error instanceof Failure && error.handler === handler) {
-          return { tag: "Err", _0: error.error };
-        }
-        throw error;
-      }
-    },
+    // `try`. Gives the variants of `Result` in the prelude.
+    attempt: (run) =>
+      handle(
+        (stop) => [{ raise: (error) => stop({ tag: "Err", _0: error }) }],
+        run,
+        (value) => ({ tag: "Ok", _0: value }),
+      ),
 
-    // Makes the handlers of a caller findable under `mark`, also after a `try` has added its own.
+    // Makes the handlers of a caller findable under `mark`, also after code inside has added its own.
     mark: (handlers = {}, mark) => {
       if (mark in handlers) return handlers;
       const marked = { ...handlers };
@@ -110,8 +138,8 @@ const $ = (() => {
     // Runs all tests, also after one fails.
     test: (tests) => {
       let passed = 0;
-      for (const { name, run } of tests) {
-        const message = problem(run);
+      for (const { name, effects = [], run } of tests) {
+        const message = problem(run, effects);
         if (message === undefined) passed += 1;
         console.log(message === undefined ? `ok ${name}` : `failed ${name}: ${message}`);
       }

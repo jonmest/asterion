@@ -6,6 +6,7 @@ use asterion_diag::ErrorReported;
 use asterion_resolve::{ExprId, PatternId, Statement};
 use asterion_span::NodeId;
 
+use crate::code::effects::Operation;
 use crate::code::lowering::Lowering;
 
 impl Lowering<'_, '_> {
@@ -75,7 +76,7 @@ impl Lowering<'_, '_> {
         self.value_of(id)
     }
 
-    /// Method calls, functions, records, variants, and tuples.
+    /// Functions, method calls, and effects.
     fn value_of(&mut self, id: ExprId) -> Result<Expr, ErrorReported> {
         let content = &self.code.body.expressions[id].content;
         if let asterion_resolve::Expr::Function(_) = content {
@@ -92,8 +93,16 @@ impl Lowering<'_, '_> {
         if let asterion_resolve::Expr::Closure(closure) = content {
             return self.closure(id, closure);
         }
-        if let asterion_resolve::Expr::Operation { .. } = content {
-            return self.raise_function(id);
+        if let asterion_resolve::Expr::Operation { effect, name } = *content {
+            return self.operation(id, Operation { effect, name });
+        }
+        if let asterion_resolve::Expr::Handle {
+            value,
+            clauses,
+            on_return,
+        } = content
+        {
+            return self.handle(id, *value, clauses, *on_return);
         }
         if let asterion_resolve::Expr::Try(value) = content {
             return self.try_(id, *value);
@@ -101,6 +110,12 @@ impl Lowering<'_, '_> {
         if let asterion_resolve::Expr::Question(value) = content {
             return self.question(id, *value);
         }
+        self.data_of(id)
+    }
+
+    /// Records, variants, lists, and tuples.
+    fn data_of(&mut self, id: ExprId) -> Result<Expr, ErrorReported> {
+        let content = &self.code.body.expressions[id].content;
         if let asterion_resolve::Expr::Constructor(_) = content {
             return self.constructor(id);
         }

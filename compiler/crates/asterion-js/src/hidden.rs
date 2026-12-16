@@ -9,7 +9,7 @@ pub(crate) enum Need {
     /// The type as text, for the keys of handlers.
     Text,
     /// The mark under which the handlers for these effects are found. With it, a failure that the
-    /// type parameter hides passes through a `try` that catches the same kind (EFF-30).
+    /// type parameter hides passes through a handler for the same kind (EFF-30).
     Mark,
 }
 
@@ -103,9 +103,10 @@ impl HiddenParameters {
 /// The effects that the code of a function needs keys for.
 pub(crate) fn keys_in(body: &Body) -> impl Iterator<Item = &Ty> {
     let effects = body.expressions.iter().filter_map(|(_, expr)| {
-        let is_raise = matches!(expr, Expr::Raise { .. });
-        // Other calls without a `try` around them pass all handlers on.
-        effects_of(expr).filter(|effects| is_raise || !effects.handlers.is_empty())
+        let is_operation = matches!(expr, Expr::Perform { .. });
+        // An operation looks for its handler if there is none around it. Other calls without one
+        // around them pass all handlers on.
+        effects_of(expr).filter(|effects| is_operation == effects.handlers.is_empty())
     });
     let effects = effects.flat_map(|effects| effects.row.parts());
     effects.filter(|effect| matches!(effect, Ty::Effect { .. }))
@@ -143,8 +144,9 @@ pub(crate) fn parameter(row: &Ty) -> Option<&str> {
 }
 
 fn effects_of(expr: &Expr) -> Option<&Effects> {
-    if let Expr::Call { effects, .. } | Expr::Apply { effects, .. } | Expr::Raise { effects, .. } =
-        expr
+    if let Expr::Call { effects, .. }
+    | Expr::Apply { effects, .. }
+    | Expr::Perform { effects, .. } = expr
     {
         return Some(effects);
     }

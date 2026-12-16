@@ -4,6 +4,8 @@ use asterion_core::{Function, Program, Test};
 use asterion_span::{ItemId, UnorderedMap};
 
 use crate::code::{Code, Shared};
+use crate::effects::HANDLERS;
+use crate::handlers::{PAUSE, STOP};
 use crate::hidden::HiddenParameters;
 use crate::keys::Keys;
 use crate::names::Names;
@@ -36,6 +38,9 @@ pub fn tests(program: &Program) -> String {
 /// Functions start with `$`, so that no variable hides them.
 fn function_names(program: &Program) -> UnorderedMap<ItemId, String> {
     let mut names = Names::default();
+    for name in [HANDLERS, STOP, PAUSE] {
+        names.unique(name);
+    }
     let mut functions = UnorderedMap::default();
     for function in &program.functions {
         let name = names.unique(&format!("${}", function.name));
@@ -55,5 +60,12 @@ fn entry(Test { module, name, body }: &Test, shared: &Shared) -> String {
     let name = values::string(&format!("{module}: {name}"));
     let code = Code::new(body, None, shared);
     let (parameters, code) = (code.parameters(), code.body(3));
-    format!("  {{\n    name: {name},\n    run: ({parameters}) => {{\n{code}    }},\n  }},\n")
+    let effects = if body.effects.is_pure() {
+        String::new()
+    } else {
+        format!("    effects: {},\n", shared.keys.argument(&body.effects))
+    };
+    format!(
+        "  {{\n    name: {name},\n{effects}    run: ({parameters}) => {{\n{code}    }},\n  }},\n"
+    )
 }

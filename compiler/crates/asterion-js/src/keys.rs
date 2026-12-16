@@ -37,6 +37,9 @@ impl Keys {
                 keys.name_types(ty, &mut names);
             }
         }
+        for test in &program.tests {
+            keys.name_types(&test.body.effects, &mut names);
+        }
         keys
     }
 
@@ -62,7 +65,8 @@ impl Keys {
         self.text(ty)
     }
 
-    fn effects(&self, effects: &[Ty]) -> String {
+    /// The text of each effect.
+    pub(crate) fn effects(&self, effects: &[Ty]) -> String {
         let effects = effects.iter().map(|effect| {
             if let Ty::Parameter(name) = effect {
                 return format!("...{}", parameter(name));

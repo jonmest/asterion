@@ -203,13 +203,29 @@ pub enum Expr {
     },
     /// The opposite of a `Bool`.
     Not(ExprId),
-    /// Fails. The code up to the handler never continues (EFF-13).
-    Raise {
-        /// The error.
-        error: ExprId,
-        /// The effect `Fail` with the type of the error.
+    /// Asks the handler of an effect to do something (EFF-03). If the operation can fail, the answer
+    /// is a `Result` (EFF-44).
+    Perform {
+        /// The name of the operation.
+        operation: String,
+        /// The arguments, in the order of the parameters.
+        arguments: Box<[ExprId]>,
+        /// The effect, which is the only one in the row.
         effects: Effects,
     },
+    /// Handles the effects of some code (EFF-11).
+    Handle {
+        /// One handler for each effect. Only the code in `value` uses them.
+        handlers: Box<[Handler]>,
+        /// The code.
+        value: ExprId,
+        /// What happens with its value if no clause stops it. Otherwise, that is the result.
+        on_return: Option<Return>,
+    },
+    /// Continues the code that waits for the answer of an operation (EFF-12). This is only in the
+    /// clause for it, and not in closures or other handlers inside of the clause. The value is the
+    /// result of the whole `Handle`.
+    Resume(ExprId),
     /// Catches a failure. The result is `Ok` or `Err` (EFF-19).
     Try {
         /// The handler, whose type is the effect that it catches. Only the code in `value` uses it.
@@ -240,6 +256,36 @@ impl Effects {
             handlers: Box::default(),
         }
     }
+}
+
+/// Handles one effect.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Handler {
+    /// Stands for the handler in the code. Its type is the effect.
+    pub variable: VariableId,
+    /// One for each operation.
+    pub clauses: Box<[Clause]>,
+}
+
+/// What a handler does for an operation. A clause that does not call `resume` stops the code, and
+/// its value is the result of the whole `Handle` (EFF-13).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Clause {
+    /// The name of the operation.
+    pub operation: String,
+    /// The variables for its arguments.
+    pub parameters: Box<[VariableId]>,
+    /// The code. Its effects go to the handlers around the `Handle`.
+    pub value: ExprId,
+}
+
+/// The `return` clause of a `Handle`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Return {
+    /// The variable for the value of the code.
+    pub parameter: VariableId,
+    /// The result.
+    pub value: ExprId,
 }
 
 /// A value that is written out.

@@ -28,10 +28,6 @@ const COMPARISONS: Feature = Feature::new(
 );
 const RETURN: Feature = Feature::new(SpecRule::EXP_22, "`return` is");
 const HOLES: Feature = Feature::new(SpecRule::TYP_18, "running code with a hole is");
-const EFFECTS: Feature = Feature::new(
-    SpecRule::EFF_11,
-    "running code with effects other than `Fail` is",
-);
 const OTHERS: Feature = Feature::new(SpecRule::EXP_01, "this kind of code is");
 
 impl Feature {
@@ -144,6 +140,9 @@ fn unsupported_expr(expr: &Expr, code: &Code<'_>) -> Option<Feature> {
         Expr::Literal(_)
         | Expr::Local(_)
         | Expr::Function(_)
+        | Expr::Operation { .. }
+        | Expr::Resume
+        | Expr::Handle { .. }
         | Expr::Try(_)
         | Expr::Question(_)
         | Expr::Constructor(_)
@@ -162,10 +161,6 @@ fn unsupported_expr(expr: &Expr, code: &Code<'_>) -> Option<Feature> {
         | Expr::MethodCall { .. }
         | Expr::Unary { .. } => None,
         Expr::Binary { operator, left, .. } => unsupported_comparison(*operator, code.ty(*left)?),
-        Expr::Operation { effect, .. } => {
-            (code.project.text(effect.name) != "Fail").then_some(EFFECTS)
-        }
-        Expr::Resume | Expr::Handle { .. } => Some(EFFECTS),
         Expr::Const(_) => Some(CONSTANTS),
         Expr::Return(_) => Some(RETURN),
         Expr::Hole(_) => Some(HOLES),

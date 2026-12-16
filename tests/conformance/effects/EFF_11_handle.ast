@@ -1,0 +1,84 @@
+// The code asks for something, and the handler decides what happens.
+
+type Order = { id: i32, total: i32 }
+
+effect Store {
+  fn load(id: i32) -> Order
+  fn save(order: Order) -> Unit
+}
+
+effect State[S] {
+  fn get() -> S
+  fn put(state: S) -> Unit
+}
+
+fn discount(id: i32) -> i32 / {Store} {
+  let order = Store.load(id)
+  Store.save({ order with total: order.total - 5 })
+  Store.load(id + 1).total
+}
+
+test "every operation has an answer" {
+  let total = handle discount(7) {
+    Store.load(id) => resume(Order { id, total: id * 10 })
+    Store.save({ id, total }) => {
+      assert(id == 7)
+      assert(total == 65)
+      resume(())
+    }
+  }
+  assert(total == 80)
+}
+
+fn add(first: i32, second: i32) -> i32 / {Store} { first - Store.load(second).total }
+
+test "arguments keep the order of the code" {
+  let result = handle add(second: Store.load(1).total, first: Store.load(2).total) {
+    Store.load(id) => resume(Order { id, total: id + 1 })
+    Store.save(_) => resume(())
+  }
+  assert(result == 0)
+}
+
+fn swap() -> i32 / {State[i32], State[Bool]} {
+  if State.get() {
+    State.put(State.get() + 1)
+    1
+  } else {
+    0
+  }
+}
+
+test "one handle for several effects" {
+  let result = handle swap() {
+    State[i32].get() => resume(1)
+    State[Bool].get() => resume(true)
+    State[i32].put(value) => if value == 2 { resume(()) } else { 100 }
+    State[Bool].put(_) => 200
+  }
+  assert(result == 1)
+}
+
+fn load_with(load: fn(i32) -> Order / {Store}) -> i32 / {Store} { load(3).total }
+
+test "an operation as a function" {
+  let result = handle load_with(Store.load) {
+    Store.load(id) => resume(Order { id, total: id })
+    Store.save(_) => resume(())
+  }
+  assert(result == 3)
+}
+
+fn handlers() -> i32 { 1 }
+
+fn stop() -> i32 { 2 }
+
+fn pause() -> i32 { 3 }
+
+test "functions can have the names that handlers use inside" {
+  let result = handle Store.load(handlers()).total {
+    Store.load(id) => resume(Order { id, total: id + stop() }) + pause()
+    Store.save(_) => resume(())
+  }
+  assert(result == 6)
+}

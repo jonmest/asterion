@@ -1,6 +1,6 @@
-//! Calls with effects, failures, and `try`.
+//! Calls with effects, operations, and `try`.
 
-use asterion_core::{Effects, ExprId, Function, Ty, VariableId};
+use asterion_core::{Effects, Expr, ExprId, Function, Ty};
 use asterion_span::ItemId;
 
 use crate::code::{Code, Shared};
@@ -62,7 +62,7 @@ impl Code<'_> {
         values.join(", ")
     }
 
-    /// The handlers for a call: those of `try` around it, and otherwise those of the caller.
+    /// The handlers for a call: those around it, and otherwise those of the caller.
     pub(crate) fn handlers(&self, effects: &Effects) -> String {
         let name = hidden::parameter(&effects.row).map(mark);
         let mark = name.filter(|name| self.hidden_parameters.contains(name));
@@ -97,25 +97,55 @@ impl Code<'_> {
         format!("{{ {} }}", parts.join(", "))
     }
 
-    /// The handler of the `try` that catches an effect.
+    /// The handler around the call that handles an effect.
     fn handler(&self, effects: &Effects, effect: &Ty) -> Option<&str> {
         let mut handlers = effects.handlers.iter();
         let handler = handlers.find(|id| self.body.variables[**id].ty == *effect)?;
         Some(self.variable(*handler))
     }
 
-    pub(crate) fn raise(&self, error: ExprId, effects: &Effects, depth: usize) -> String {
-        let handler = effects.row.parts().next().map(|effect| {
-            let caught = self.handler(effects, effect).map(str::to_owned);
-            caught.unwrap_or_else(|| format!("{HANDLERS}[{}]", self.shared.keys.text(effect)))
-        });
-        let handler = handler.unwrap_or_else(|| "undefined".to_owned());
-        format!("$.raise({handler}, {})", self.expr(error, depth))
+    pub(crate) fn effect(&self, id: ExprId, depth: usize) -> String {
+        let expr = &self.body.expressions[id];
+        if let Expr::Perform {
+            operation,
+            arguments,
+            effects,
+        } = expr
+        {
+            return self.perform(operation, arguments, effects, depth);
+        }
+        if let Expr::Handle {
+            handlers,
+            value,
+            on_return,
+        } = expr
+        {
+            return self.handle(handlers, *value, *on_return, depth);
+        }
+        if let Expr::Try { handler, value } = expr {
+            let run = self.arrow(self.variable(*handler), *value, depth);
+            return format!("$.attempt({run})");
+        }
+        if let Expr::Resume(value) = expr {
+            return format!("(yield {})", self.expr(*value, depth));
+        }
+        String::new()
     }
 
-    pub(crate) fn attempt(&self, handler: VariableId, value: ExprId, depth: usize) -> String {
-        let run = self.arrow(self.variable(handler), value, depth);
-        format!("$.attempt({run})")
+    /// Calls a handler.
+    fn perform(
+        &self,
+        operation: &str,
+        arguments: &[ExprId],
+        effects: &Effects,
+        depth: usize,
+    ) -> String {
+        let handler = effects.row.parts().next().map(|effect| {
+            let known = self.handler(effects, effect).map(str::to_owned);
+            known.unwrap_or_else(|| format!("{HANDLERS}[{}]", self.shared.keys.text(effect)))
+        });
+        let handler = handler.unwrap_or_else(|| "undefined".to_owned());
+        format!("{handler}.{operation}({})", self.list(arguments, depth))
     }
 
     /// A function that is not called.

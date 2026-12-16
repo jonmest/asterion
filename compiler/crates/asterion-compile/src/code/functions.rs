@@ -2,11 +2,12 @@
 
 use std::mem;
 
-use asterion_core::{Expr, ExprId as CoreId, VariableId};
+use asterion_core::{Expr, ExprId as CoreId, Step, VariableId};
 use asterion_diag::ErrorReported;
 use asterion_resolve::{Argument, Closure, ExprId, ItemKind, Pattern, PatternId};
 use asterion_span::{ItemId, NodeId};
 
+use crate::code::effects::Operation;
 use crate::code::lowering::Lowering;
 
 /// What a variable for an argument or parameter without a name is called.
@@ -30,6 +31,20 @@ struct Passed {
     position: usize,
 }
 
+/// The arguments of a call, in the order of the parameters.
+pub(crate) struct Ordered {
+    /// Keep the values that are needed later than in the code.
+    pub(crate) steps: Vec<Step>,
+    pub(crate) arguments: Box<[CoreId]>,
+}
+
+/// The parameters of a closure or clause.
+pub(crate) struct Parameters {
+    pub(crate) variables: Vec<VariableId>,
+    /// Take the arguments apart.
+    pub(crate) steps: Vec<Step>,
+}
+
 impl Lowering<'_, '_> {
     /// `f(a)`
     pub(crate) fn call(
@@ -39,10 +54,16 @@ impl Lowering<'_, '_> {
         arguments: &[Argument],
     ) -> Result<Expr, ErrorReported> {
         let node = self.node(function);
-        if let asterion_resolve::Expr::Operation { .. } =
+        if let asterion_resolve::Expr::Operation { effect, name } =
             self.code.body.expressions[function].content
         {
-            return self.raise(id, arguments);
+            return self.operation_call(id, Operation { effect, name }, arguments);
+        }
+        if let asterion_resolve::Expr::Resume = self.code.body.expressions[function].content {
+            let &[value] = &self.values(arguments)?[..] else {
+                return Err(self.broken(node, "`resume` has one argument"));
+            };
+            return Ok(Expr::Resume(value));
         }
         if let asterion_resolve::Expr::Function(_) = self.code.body.expressions[function].content {
             return self.direct_call(function, id, None, arguments);
@@ -85,6 +106,28 @@ impl Lowering<'_, '_> {
         arguments: &[Argument],
     ) -> Result<Expr, ErrorReported> {
         let Used { function, types } = self.used_function(name)?;
+        let Ordered { steps, arguments } = self.ordered(call, receiver, arguments)?;
+        let effects = self.effects(call)?;
+        let call = if self.is_intrinsic(function) {
+            self.intrinsic(function, &arguments, self.node(name))?
+        } else {
+            Expr::Call {
+                function,
+                types,
+                arguments,
+                effects,
+            }
+        };
+        Ok(self.after(steps, call))
+    }
+
+    /// The arguments of a call, in the order of the parameters.
+    pub(crate) fn ordered(
+        &mut self,
+        call: ExprId,
+        receiver: Option<ExprId>,
+        arguments: &[Argument],
+    ) -> Result<Ordered, ErrorReported> {
         let mut passed = self.passed(call, receiver, arguments)?;
         let is_sorted = passed.is_sorted_by_key(|argument| argument.position);
         let mut steps = Vec::new();
@@ -100,19 +143,10 @@ impl Lowering<'_, '_> {
             passed.sort_by_key(|argument| argument.position);
         }
         let arguments = passed.iter().map(|argument| argument.value);
-        let arguments: Box<[_]> = arguments.collect();
-        let effects = self.effects(call)?;
-        let call = if self.is_intrinsic(function) {
-            self.intrinsic(function, &arguments, self.node(name))?
-        } else {
-            Expr::Call {
-                function,
-                types,
-                arguments,
-                effects,
-            }
-        };
-        Ok(self.after(steps, call))
+        Ok(Ordered {
+            steps,
+            arguments: arguments.collect(),
+        })
     }
 
     /// The arguments of a call, in the order of the code.
@@ -192,39 +226,41 @@ impl Lowering<'_, '_> {
         let asterion_core::Ty::Function { effects, .. } = self.ty_of(id)? else {
             return Err(self.broken(node, "a closure is not a function"));
         };
-        let mut parameters = Vec::new();
+        let patterns = closure.parameters.iter().map(|parameter| parameter.pattern);
+        let Parameters { variables, steps } = self.parameters(patterns)?;
+        // A closure uses the handlers of the place where it is called (EFF-30).
+        let around = mem::take(&mut self.handlers);
+        let value = self.after_steps(steps, closure.value);
+        self.handlers = around;
+        Ok(Expr::Closure {
+            parameters: variables.into(),
+            effects: *effects,
+            value: value?,
+        })
+    }
+
+    /// Declares the variables of parameters that can be patterns.
+    pub(crate) fn parameters(
+        &mut self,
+        patterns: impl Iterator<Item = PatternId>,
+    ) -> Result<Parameters, ErrorReported> {
+        let mut variables = Vec::new();
         let mut steps = Vec::new();
-        for parameter in &closure.parameters {
-            let id = parameter.pattern;
+        for id in patterns {
             let pattern = &self.code.body.patterns[id].content;
             if let Pattern::Variable(local, None) = pattern {
-                parameters.push(self.declare(*local)?);
+                variables.push(self.declare(*local)?);
                 continue;
             }
             let variable = self.unnamed_parameter(id)?;
-            parameters.push(variable);
+            variables.push(variable);
             if *pattern != Pattern::Wildcard {
                 let value = self.expressions.alloc(Expr::Variable(variable));
                 let pattern = self.pattern(id)?;
-                steps.push(asterion_core::Step { pattern, value });
+                steps.push(Step { pattern, value });
             }
         }
-        // A closure uses the handlers of the place where it is called (EFF-30).
-        let around = mem::take(&mut self.handlers);
-        let value = self.expr(closure.value);
-        self.handlers = around;
-        let value = value?;
-        let value = if steps.is_empty() {
-            value
-        } else {
-            let steps = steps.into();
-            self.expressions.alloc(Expr::Block { steps, value })
-        };
-        Ok(Expr::Closure {
-            parameters: parameters.into(),
-            effects: *effects,
-            value,
-        })
+        Ok(Parameters { variables, steps })
     }
 
     fn unnamed_parameter(&mut self, pattern: PatternId) -> Result<VariableId, ErrorReported> {

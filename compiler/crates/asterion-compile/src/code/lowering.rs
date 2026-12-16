@@ -6,7 +6,7 @@ use asterion_diag::{Diagnostics, ErrorReported, Location, ice};
 use asterion_resolve::{Body, ExprId, LocalId, Signature, SignatureKind, TypeDefinition};
 use asterion_span::{Arena, ItemId, NodeId, UnorderedMap};
 
-use crate::code::failures::Handler;
+use crate::code::effects::Handler;
 use crate::project::Project;
 
 /// The code of a declaration, and what is known about it.
@@ -48,7 +48,7 @@ pub(crate) struct Lowering<'program, 'diagnostics> {
     variables: Arena<Variable>,
     /// The variables in Core for those in the code.
     known: UnorderedMap<LocalId, VariableId>,
-    /// The handlers of `try` around the code, in the same function or closure. The innermost is the
+    /// The handlers of `try` and `handle` around the code, in the same function or closure. The innermost is the
     /// last one.
     pub(crate) handlers: Vec<Handler>,
     diagnostics: &'diagnostics mut Diagnostics,
@@ -84,6 +84,12 @@ pub(crate) fn body(
     })
 }
 
+/// Parameters that a closure only passes on.
+pub(crate) struct PassedOn {
+    pub(crate) variables: Box<[VariableId]>,
+    pub(crate) arguments: Box<[asterion_core::ExprId]>,
+}
+
 impl Lowering<'_, '_> {
     /// Adds a variable of the code to Core.
     pub(crate) fn declare(&mut self, local: LocalId) -> Result<VariableId, ErrorReported> {
@@ -115,6 +121,38 @@ impl Lowering<'_, '_> {
         Expr::Block {
             steps: steps.into(),
             value: self.expressions.alloc(value),
+        }
+    }
+
+    /// Puts steps before an expression of the code.
+    pub(crate) fn after_steps(
+        &mut self,
+        steps: Vec<Step>,
+        value: ExprId,
+    ) -> Result<asterion_core::ExprId, ErrorReported> {
+        let value = self.expr(value)?;
+        if steps.is_empty() {
+            return Ok(value);
+        }
+        let steps = steps.into();
+        Ok(self.expressions.alloc(Expr::Block { steps, value }))
+    }
+
+    /// Parameters of a closure that only passes its arguments on.
+    pub(crate) fn pass_through(
+        &mut self,
+        types: impl IntoIterator<Item = asterion_core::Ty>,
+    ) -> PassedOn {
+        let mut variables = Vec::new();
+        let mut arguments = Vec::new();
+        for ty in types {
+            let variable = self.variable("value".to_owned(), ty);
+            variables.push(variable);
+            arguments.push(self.expressions.alloc(Expr::Variable(variable)));
+        }
+        PassedOn {
+            variables: variables.into(),
+            arguments: arguments.into(),
         }
     }
 
