@@ -6,7 +6,8 @@ use asterion_spec::SpecRule;
 
 use crate::checker::Checker;
 use crate::code::calls;
-use crate::code::effects::Limit;
+use crate::code::effects::resume::Impossible;
+use crate::code::effects::scopes::Limit;
 use crate::types::mismatch::{Because, Want};
 use crate::types::ty::{Function, Ty, TyId};
 use crate::types::unify::{Origin, VariableKind};
@@ -42,7 +43,9 @@ impl Checker<'_, '_> {
             let row = checker.closure_row(closure, wanted.as_ref(), node);
             let wanted = wanted.map(|function| function.result);
             let result = checker.in_function(row, Limit::Closure, |checker| {
-                checker.closure_result(closure, wanted)
+                checker.without_resume(Impossible::Closure, |checker| {
+                    checker.closure_result(closure, wanted)
+                })
             });
             let function = Function {
                 parameters,

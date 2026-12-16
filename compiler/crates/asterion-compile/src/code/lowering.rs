@@ -33,6 +33,7 @@ impl<'program> Code<'program> {
         match &self.signatures.get(&ty)?.kind {
             SignatureKind::Type(definition, _) => Some(definition),
             SignatureKind::Function(_)
+            | SignatureKind::Effect(_)
             | SignatureKind::Const(_)
             | SignatureKind::Test
             | SignatureKind::Unsupported => None,

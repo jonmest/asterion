@@ -51,6 +51,10 @@ pub(crate) enum Because {
     Rest,
     /// It belongs to an `if` without `else`.
     NoElse,
+    /// It is what `resume` gives to this operation.
+    Answer(Symbol),
+    /// It is the result of a `handle`.
+    Handled,
 }
 
 impl Checker<'_, '_> {
@@ -121,7 +125,9 @@ impl Checker<'_, '_> {
             | Because::Field(_)
             | Because::Element(_)
             | Because::Rest
+            | Because::Handled
             | Because::Branch(_) => SpecRule::TYP_15,
+            Because::Answer(_) => SpecRule::EFF_12,
         };
         let report = self.explain(Report::new(rule, place, message), want);
         if are_numbers {
@@ -149,6 +155,7 @@ impl Checker<'_, '_> {
             Because::Field(name) => format!("the field `{}`", self.text(name)),
             Because::Condition => "the condition".to_owned(),
             Because::ClosureParameter => "this parameter".to_owned(),
+            Because::Answer(name) => format!("the answer of `{}`", self.text(name)),
             Because::Element(_) => "this element".to_owned(),
             Because::Result(_)
             | Because::ClosureResult
@@ -158,7 +165,8 @@ impl Checker<'_, '_> {
             | Because::Branch(_)
             | Because::Left(_)
             | Because::Rest
-            | Because::NoElse => "this".to_owned(),
+            | Because::NoElse
+            | Because::Handled => "this".to_owned(),
         }
     }
 
@@ -183,11 +191,13 @@ impl Checker<'_, '_> {
             }
             Because::NoElse => report.note("an `if` without `else` has no value"),
             Because::Test => report.note("a test has no result"),
+            Because::Handled => report.note("this is the result of the whole `handle`"),
             Because::ClosureResult => report.note("this is the result of the closure"),
             Because::Argument { .. }
             | Because::ClosureParameter
             | Because::Field(_)
             | Because::Condition
+            | Because::Answer(_)
             | Because::Element(None)
             | Because::Logic => report,
         }

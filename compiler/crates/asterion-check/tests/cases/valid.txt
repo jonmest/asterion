@@ -260,3 +260,57 @@ fn several() -> Unit {
 fn forever[E](f: fn() -> i32 / E) -> i32 / E { forever(f) + forever(|| f()) }
 fn retry[X](f: fn() -> i32 / {Fail[X]}) -> i32 / {Fail[X]} { match try f() { Ok(n) => n, Err(_) => f() } }
 fn retried() -> Result[i32, String] { try retry(|| check(2)) }
+----
+type Order = { id: i32, total: i32 }
+effect Store {
+  fn load(id: i32) -> Order
+  fn save(order: Order) -> Unit
+}
+effect State[S] { fn get() -> S; fn put(state: S) -> Unit }
+effect Db { fn query(text: String) -> i32 / {Fail[String]} }
+fn discount(id: i32) -> Unit / {Store} {
+  let order = Store.load(id)
+  Store.save({ order with total: order.total - 1 })
+}
+fn a() -> Unit {
+  handle discount(1) {
+    Store.load(id) => resume(Order { id, total: 20 })
+    Store.save(_) => resume(())
+  }
+}
+fn count() -> i32 / {State[i32]} { State.put(State.get() + 1); State.get() }
+fn b() -> (i32, Bool) {
+  handle count() {
+    State.get() => { let (value, _) = resume(1); (value, true) }
+    State.put(_) => resume(())
+    return value => (value, false)
+  }
+}
+fn c[T, E](code: fn() -> T / {State[i32] | E}) -> Option[T] / E {
+  handle Some(code()) {
+    State.get() => if true { resume(1) } else { None }
+    State.put(state) => match state { 0 => None, _ => resume(()) }
+  }
+}
+fn d() -> i32 / {Fail[String]} {
+  handle Db.query("a") { Db.query(_) => if true { resume(Ok(1)) } else { resume(Err("no")) } }
+}
+fn both() -> i32 / {State[i32], State[Bool]} { if State.get() { State.get() } else { State.put(false); 1 } }
+fn e() -> i32 {
+  handle both() {
+    State[i32].get() => resume(1)
+    State[i32].put(_) => resume(())
+    State[Bool].get() => resume(true)
+    State[Bool].put(_) => resume(())
+  }
+}
+fn f() -> i32 { handle Fail.raise(1) { Fail.raise(error) => error + 1 } }
+fn g() -> i32 { let x = handle Fail.raise(true) { Fail.raise(_) => 1 }; x }
+test "h" { discount_all() }
+fn discount_all() -> Unit { handle { discount(1); discount(2) } {
+  Store.load(id) => resume(Order { id, total: get_total() })
+  Store.save(_) => ()
+} }
+fn get_total() -> i32 { 1 }
+fn i(load: fn(i32) -> Order / {Store}) -> Unit {}
+fn j() -> Unit { i(Store.load) }

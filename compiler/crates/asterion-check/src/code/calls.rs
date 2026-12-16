@@ -62,6 +62,9 @@ impl Checker<'_, '_> {
         arguments: &[Argument],
         want: Option<Want>,
     ) -> TyId {
+        if self.body.expressions[function].content == Expr::Resume {
+            return self.call_resume(id, function, arguments);
+        }
         match self.callable(function, want) {
             Ok(callable) => {
                 let call = Call {
@@ -96,8 +99,8 @@ impl Checker<'_, '_> {
             self.record_expr(function, ty);
             return Ok(callable);
         }
-        if let Expr::Operation { effect, .. } = *content {
-            let callable = self.operation(effect, node)?;
+        if let Expr::Operation { effect, name } = *content {
+            let callable = self.operation(effect, name, node)?;
             let ty = self.unifier.types.add(callable.ty());
             self.record_expr(function, ty);
             return Ok(callable);
@@ -211,14 +214,15 @@ impl Checker<'_, '_> {
             let error = self.broken(node, "a function has no signature");
             return Err(self.poison(error));
         };
-        let arguments = self.fresh(signature, item.name, node);
-        let found = Written::silent(self.context, item, &mut self.unifier.types, |written| {
-            written::function_types(written, signature, &arguments)
-        });
-        let (Some(types), SignatureKind::Function(function)) = (found, &signature.kind) else {
+        let SignatureKind::Function(function) = &signature.kind else {
             let error = self.broken(node, "this is not a function");
             return Err(self.poison(error));
         };
+        let arguments = self.fresh(signature, item.name, node);
+        let source = Source::new(&signature.types, &arguments);
+        let types = Written::silent(self.context, item, &mut self.unifier.types, |written| {
+            written::function_types(written, function, source)
+        });
         let used = Use {
             item,
             arguments,
@@ -322,8 +326,10 @@ impl Checker<'_, '_> {
         let names = callable.names.as_deref().unwrap_or_default();
         let position = names.iter().position(|name| *name == label);
         if position.is_none() {
-            let function = callable.name.map_or(String::new(), |name| self.text(name));
-            let message = format!("`{function}` has no parameter called `{text}`");
+            let message = match callable.name {
+                Some(name) => format!("`{}` has no parameter called `{text}`", self.text(name)),
+                None => format!("there is no parameter called `{text}`"),
+            };
             let report = Report::new(SpecRule::EXP_08, self.place(node), message);
             let names = names.iter().map(|name| self.text(*name));
             let report = asterion_resolve::did_you_mean(report, &text, names);
@@ -399,8 +405,8 @@ impl Checker<'_, '_> {
                 Err(error) => error,
             };
         }
-        if let Expr::Operation { effect, .. } = *content {
-            return match self.operation(effect, node) {
+        if let Expr::Operation { effect, name } = *content {
+            return match self.operation(effect, name, node) {
                 Ok(operation) => self.unifier.types.add(operation.ty()),
                 Err(error) => error,
             };

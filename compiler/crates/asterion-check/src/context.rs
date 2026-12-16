@@ -2,8 +2,8 @@
 
 use asterion_diag::Location;
 use asterion_resolve::{
-    Definition, Generic, ItemKind, Names, Program, Signature, SignatureKind, TypeDefinition,
-    TypeShape,
+    Definition, Generic, ItemKind, Names, Operation, Program, Signature, SignatureKind,
+    TypeDefinition, TypeShape,
 };
 use asterion_span::{ItemId, NodeId, Symbol};
 
@@ -24,6 +24,13 @@ pub(crate) struct List {
     pub(crate) empty: Symbol,
     /// The variant with an element and the rest of the list.
     pub(crate) link: Symbol,
+}
+
+/// The declaration of an effect.
+#[derive(Clone, Copy)]
+pub(crate) struct DeclaredEffect<'program> {
+    pub(crate) operations: &'program [Operation],
+    pub(crate) signature: &'program Signature,
 }
 
 /// The declaration of a type.
@@ -54,6 +61,18 @@ impl<'program> Context<'program> {
         } else {
             None
         }
+    }
+
+    /// The declaration of an effect. `None` if the name stands for several effects (EFF-37).
+    pub(crate) fn effect(&self, item: ItemId) -> Option<DeclaredEffect<'program>> {
+        let signature = (self.signatures)(item)?;
+        if let SignatureKind::Effect(operations) = &signature.kind {
+            return Some(DeclaredEffect {
+                operations,
+                signature,
+            });
+        }
+        None
     }
 
     /// A declaration of the prelude.

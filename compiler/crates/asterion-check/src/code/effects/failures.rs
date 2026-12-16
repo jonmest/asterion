@@ -1,66 +1,24 @@
-//! `Fail.raise`, `try`, and `?` (section 5 of the effects chapter).
+//! `try` and `?` (section 5 of the effects chapter).
 
 use asterion_diag::Report;
 use asterion_resolve::{ExprId, Primitive};
 use asterion_span::{ItemId, NodeId};
 use asterion_spec::SpecRule;
 
-use crate::checker::{Checker, TypeAt};
-use crate::code::calls::Callable;
-use crate::code::effects::{Performed, Scope};
+use crate::checker::Checker;
+use crate::code::effects::operations::{Handled, Version};
+use crate::code::effects::resume::Impossible;
+use crate::code::effects::scopes::{Performed, Scope};
+use crate::found::TypeAt;
 use crate::types::mismatch::Want;
 use crate::types::ty::{Row, Ty, TyId};
-use crate::types::unify::{Comparison, Origin, VariableKind};
-use crate::types::written;
+use crate::types::unify::VariableKind;
 
 impl Checker<'_, '_> {
-    /// `Fail.raise`
-    pub(crate) fn operation(&mut self, effect: ItemId, node: NodeId) -> Result<Callable, TyId> {
-        if self.context.fail() != Some(effect) {
-            let message = written::not_supported("effects other than `Fail` are");
-            return Err(self.fail(SpecRule::EFF_03, node, message));
-        }
-        let error = self.only_error().unwrap_or_else(|| {
-            let origin = Origin::Generic {
-                name: self.context.program().symbols.intern("E"),
-                of: effect.name,
-            };
-            self.unifier.variable(VariableKind::Any, origin, node)
-        });
-        Ok(Callable {
-            name: None,
-            parameters: Box::new([error]),
-            names: None,
-            result: self.unifier.types.primitive(Primitive::Never),
-            row: self.failure(effect, error),
-        })
-    }
-
     /// `{Fail[X]}`
     fn failure(&mut self, fail: ItemId, error: TyId) -> TyId {
         let effect = self.unifier.types.add(Ty::Effect(fail, Box::new([error])));
         self.unifier.types.add(Ty::Row(Row::sorted(vec![effect])))
-    }
-
-    /// The type of the error, if the code here can only fail with one.
-    fn only_error(&mut self) -> Option<TyId> {
-        let mut errors = Vec::new();
-        for scope in self.scopes.iter().rev() {
-            match scope {
-                Scope::Try { error, .. } => errors.push((*error)?),
-                Scope::Function { row, .. } => {
-                    let effects = self.unifier.effects(*row);
-                    if effects.rest.is_some() || effects.error.is_some() {
-                        return None;
-                    }
-                    errors.extend(effects.known.iter().filter_map(|ty| self.error_of(*ty)));
-                    break;
-                }
-            }
-        }
-        let first = errors.first().copied()?;
-        let is_same = |other: TyId| self.unifier.compare(first, other) == Comparison::Equal;
-        errors.into_iter().all(is_same).then_some(first)
     }
 
     /// The `X` in `Fail[X]`.
@@ -83,16 +41,23 @@ impl Checker<'_, '_> {
         let wanted = want.and_then(|want| self.wanted_parts(want, result));
         let is_known = |ty: &TyId| self.unifier.kind(*ty).is_none();
         let error = wanted.map(|(_, error)| error).filter(is_known);
-        self.scopes.push(Scope::Try {
+        let types = &mut self.unifier.types;
+        let handled = Handled {
+            effect: fail,
+            version: error.map(|error| types.add(Ty::Effect(fail, Box::new([error])))),
+        };
+        self.scopes.push(Scope::Handler {
             performed: Vec::new(),
-            error,
+            handled: vec![handled],
         });
-        let ok = self.expr(value, wanted.map(|(ok, _)| ok));
-        let Some(Scope::Try { performed, .. }) = self.scopes.pop() else {
+        let ok = self.without_resume(Impossible::Nested, |checker| {
+            checker.expr(value, wanted.map(|(ok, _)| ok))
+        });
+        let Some(Scope::Handler { performed, .. }) = self.scopes.pop() else {
             let error = self.broken(node, "a `try` is lost");
             return self.poison(error);
         };
-        let error = self.caught(&performed, error, ok, node);
+        let error = self.caught(&performed, handled, ok, node);
         let effect = Ty::Effect(fail, Box::new([error]));
         let effect = self.unifier.types.add(effect);
         self.found.caught.push(TypeAt { id, ty: effect });
@@ -120,47 +85,26 @@ impl Checker<'_, '_> {
     fn caught(
         &mut self,
         performed: &[Performed],
-        wanted: Option<TyId>,
+        handled: Handled,
         ok: TyId,
         node: NodeId,
     ) -> TyId {
-        let mut errors: Vec<TyId> = wanted.into_iter().collect();
-        let mut is_found = false;
-        for performed in performed {
-            let effects = self.unifier.effects(performed.row);
-            if let Some(error) = effects.error {
-                return self.poison(error);
-            }
-            for effect in effects.known {
-                let is_same =
-                    |other: &TyId| self.unifier.compare(effect, *other) == Comparison::Equal;
-                let is_caught = performed.caught.iter().any(is_same);
-                let Some(error) = self.error_of(effect).filter(|_| !is_caught) else {
-                    continue;
-                };
-                // Types that can be the same are the same.
-                let same = errors
-                    .iter()
-                    .position(|other| self.unifier.unify(*other, error).is_ok());
-                is_found |= same.is_some_and(|position| position == 0) || errors.is_empty();
-                if same.is_none() {
-                    errors.push(error);
-                }
-            }
-        }
-        match (&errors[..], wanted) {
-            (&[error, ..], Some(_)) | (&[error], None) if is_found => error,
-            (&[wanted, ..], Some(_)) => {
-                let wanted = self.writer().text(wanted);
-                let message = format!("nothing here can fail with `{wanted}`");
-                self.fail(SpecRule::EFF_19, node, message)
-            }
-            (&[one, other, ..], None) => {
+        let error = |checker: &Self, effect| checker.error_of(effect).unwrap_or(effect);
+        match (self.version(performed, handled), handled.version) {
+            (Version::Found(effect), _) => error(self, effect),
+            (Version::Unknown(error), _) => error,
+            (Version::Several(one, other), _) => {
+                let (one, other) = (error(self, one), error(self, other));
                 let ok = self.writer().text(ok);
                 self.several_errors(one, other, &ok, node)
             }
-            (_, _) if self.error.is_some() => self.lost_variable(node),
-            (_, _) => {
+            (Version::Missing, Some(wanted)) => {
+                let wanted = self.writer().text(error(self, wanted));
+                let message = format!("nothing here can fail with `{wanted}`");
+                self.fail(SpecRule::EFF_19, node, message)
+            }
+            (Version::Missing, None) if self.error.is_some() => self.lost_variable(node),
+            (Version::Missing, None) => {
                 let message = "nothing here can fail, so there is nothing to catch";
                 self.fail(SpecRule::EFF_30, node, message)
             }

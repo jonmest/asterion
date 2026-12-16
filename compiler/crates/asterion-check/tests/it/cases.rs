@@ -65,6 +65,12 @@ fn effects() {
     assert_snapshot!(report(include_str!("../cases/effects.txt")));
 }
 
+// [EFF-11], [EFF-12], [EFF-13], [EFF-14], [EFF-30], [EFF-39], [EFF-44]
+#[test]
+fn handlers() {
+    assert_snapshot!(report(include_str!("../cases/handlers.txt")));
+}
+
 #[test]
 fn not_supported_yet() {
     assert_snapshot!(report(include_str!("../cases/unsupported.txt")));

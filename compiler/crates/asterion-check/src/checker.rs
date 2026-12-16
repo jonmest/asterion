@@ -4,22 +4,24 @@ use std::mem;
 
 use asterion_diag::{Diagnostics, ErrorReported, Location, Report, ice};
 use asterion_resolve::{
-    Body, Expr, ExprId, LocalId, Located, ParamId, PatternId, Primitive, Row, Signature,
-    SignatureKind, TypeId, TypeRef,
+    Body, EffectRef, ExprId, LocalId, Located, ParamId, Primitive, Row, Signature, SignatureKind,
+    TypeId, TypeRef,
 };
-use asterion_span::{Arena, ItemId, NodeId, Symbol, UnorderedMap};
+use asterion_span::{Arena, ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
 
-use crate::checked::{Checked, ConstantUse, Creator, Use};
-use crate::code::effects::{Limit, Need, Scope};
+use crate::checked::Checked;
+use crate::code::effects::resume::{Impossible, Resume};
+use crate::code::effects::scopes::{Limit, Need, Scope};
 use crate::code::literals::Number;
 use crate::code::operators::Demand;
 use crate::context::Context;
+use crate::found::Found;
 use crate::matches::coverage::Choice;
 use crate::types::display::Writer;
 use crate::types::mismatch::{Because, Want};
 use crate::types::ty::{self, Ty, TyId, Types};
-use crate::types::unify::{Mismatch, Origin, Unifier, Unknown, VariableKind};
+use crate::types::unify::{Origin, Unifier, Unknown, VariableKind};
 use crate::types::written::{self, Source, Written};
 
 /// The state while the code of one declaration is checked.
@@ -39,6 +41,8 @@ pub(crate) struct Checker<'program, 'body> {
     pub(crate) scopes: Vec<Scope>,
     /// Effects that can only be compared once more is known.
     pub(crate) needs: Vec<Need>,
+    /// Whether `resume` can be called.
+    pub(crate) resume: Resume,
     /// The variables that can be used right now.
     pub(crate) visible: Vec<LocalId>,
     pub(crate) holes: Vec<Hole>,
@@ -46,38 +50,6 @@ pub(crate) struct Checker<'program, 'body> {
     pub(crate) demands: Vec<Demand>,
     pub(crate) numbers: Vec<Number>,
     pub(crate) choices: Vec<Choice>,
-}
-
-/// A type that belongs to an expression, besides its own type.
-pub(crate) struct TypeAt {
-    pub(crate) id: ExprId,
-    pub(crate) ty: TyId,
-}
-
-/// What was found out so far. The types can still contain variables.
-#[derive(Default)]
-pub(crate) struct Found {
-    expressions: Vec<(ExprId, TyId)>,
-    patterns: Vec<(PatternId, TyId)>,
-    pub(crate) locals: UnorderedMap<LocalId, TyId>,
-    pub(crate) created: UnorderedMap<ExprId, Creator>,
-    pub(crate) expected: UnorderedMap<PatternId, Creator>,
-    functions: Vec<(ExprId, Use)>,
-    pub(crate) arguments: UnorderedMap<ExprId, Box<[usize]>>,
-    pub(crate) effects: Vec<TypeAt>,
-    pub(crate) caught: Vec<TypeAt>,
-    /// Functions, and the types that are expected of them.
-    pub(crate) wanted: Vec<TypeAt>,
-    /// The effects of the declaration.
-    row: Option<TyId>,
-}
-
-impl Found {
-    /// The type of an expression that was checked recently.
-    pub(crate) fn type_of(&self, id: ExprId) -> Option<TyId> {
-        let mut latest = self.expressions.iter().rev();
-        latest.find(|(other, _)| *other == id).map(|(_, ty)| *ty)
-    }
 }
 
 /// `?name`
@@ -109,6 +81,7 @@ pub fn check_body(
         results: Vec::new(),
         scopes: Vec::new(),
         needs: Vec::new(),
+        resume: Resume::Impossible(Impossible::Outside),
         visible: Vec::new(),
         holes: Vec::new(),
         demands: Vec::new(),
@@ -144,7 +117,11 @@ impl<'program> Checker<'program, '_> {
                 ty: self.own_type(*ty),
                 because: Because::Annotation(signature.types[*ty].node),
             },
-            SignatureKind::Test | SignatureKind::Type(..) | SignatureKind::Unsupported => {
+            SignatureKind::Test
+            | SignatureKind::Type(..)
+            | SignatureKind::Effect(_)
+            | SignatureKind::Unsupported => {
+                limit = Limit::Test;
                 // A test may fail in any way (MOD-23).
                 let kind = VariableKind::Row;
                 row = self.unifier.variable(kind, Origin::Effects, NodeId::ROOT);
@@ -227,6 +204,17 @@ impl<'program> Checker<'program, '_> {
         row
     }
 
+    /// An effect in front of a clause.
+    pub(crate) fn written_effect(&mut self, effect: &EffectRef) -> TyId {
+        let mut diagnostics = mem::take(&mut self.diagnostics);
+        let types = &self.body.types;
+        let effect = self.in_written(types, &mut diagnostics, |written, source| {
+            written.effect(effect, source)
+        });
+        self.diagnostics = diagnostics;
+        effect
+    }
+
     /// New variables for the type parameters of `of`, which is used at `node`.
     pub(crate) fn fresh(&mut self, signature: &Signature, of: Symbol, node: NodeId) -> Box<[TyId]> {
         let variables = signature.generics.iter().enumerate();
@@ -291,20 +279,9 @@ impl<'program> Checker<'program, '_> {
         error
     }
 
-    pub(crate) fn record_expr(&mut self, id: ExprId, ty: TyId) {
-        self.found.expressions.push((id, ty));
-    }
-
-    pub(crate) fn record_function(&mut self, id: ExprId, used: Use) {
-        self.found.functions.push((id, used));
-    }
-
-    pub(crate) fn record_pattern(&mut self, id: PatternId, ty: TyId) {
-        self.found.patterns.push((id, ty));
-    }
-
     fn finish(&mut self) -> Checked {
         self.settle_effects();
+        self.check_effects_of_test();
         self.unifier.use_defaults();
         self.report_unknown();
         self.check_demands();
@@ -388,89 +365,6 @@ impl<'program> Checker<'program, '_> {
             }
             self.diagnostics.warning(report);
         }
-    }
-
-    fn collect(&mut self) -> Checked {
-        let mut checked = Checked::default();
-        let found = mem::take(&mut self.found);
-        let mut done = UnorderedMap::default();
-        for (id, ty) in found.expressions {
-            let node = self.node(id);
-            let ty = self.finish_type(ty, &mut checked.types, &mut done, node);
-            checked.expressions.insert(id, ty);
-        }
-        for (id, ty) in found.patterns {
-            let node = self.body.patterns[id].node;
-            let ty = self.finish_type(ty, &mut checked.types, &mut done, node);
-            checked.patterns.insert(id, ty);
-        }
-        for (id, local) in self.body.locals.iter() {
-            if let Some(ty) = found.locals.get(&id) {
-                let ty = self.finish_type(*ty, &mut checked.types, &mut done, local.node);
-                checked.locals.insert(id, ty);
-            }
-        }
-        for (id, mut used) in found.functions {
-            for argument in &mut used.arguments {
-                *argument = self.finish_type(*argument, &mut checked.types, &mut done, used.node);
-            }
-            checked.functions.insert(id, used.clone());
-            checked.uses.push(used);
-        }
-        for TypeAt { id, ty: row } in found.effects {
-            let node = self.node(id);
-            let row = self.finish_type(row, &mut checked.types, &mut done, node);
-            checked.effects.insert(id, row);
-        }
-        for TypeAt { id, ty: effect } in found.caught {
-            let node = self.node(id);
-            let effect = self.finish_type(effect, &mut checked.types, &mut done, node);
-            checked.caught.insert(id, effect);
-        }
-        for TypeAt { id, ty: wanted } in found.wanted {
-            let node = self.node(id);
-            let wanted = self.finish_type(wanted, &mut checked.types, &mut done, node);
-            let found = checked.expressions.get(&id);
-            if found.is_some_and(|found| checked.types.is_widened(*found, wanted)) {
-                checked.widened.insert(id, wanted);
-            }
-        }
-        if let Some(row) = found.row {
-            let row = self.finish_type(row, &mut checked.types, &mut done, NodeId::ROOT);
-            checked.row = Some(row);
-        }
-        for (_, expr) in self.body.expressions.iter() {
-            if let Expr::Const(item) = expr.content {
-                let node = expr.node;
-                checked.constants.push(ConstantUse { item, node });
-            }
-        }
-        checked.created = found.created;
-        checked.expected = found.expected;
-        checked.arguments = found.arguments;
-        checked
-    }
-
-    pub(crate) fn finish_type(
-        &mut self,
-        ty: TyId,
-        types: &mut Types,
-        done: &mut UnorderedMap<TyId, TyId>,
-        node: NodeId,
-    ) -> TyId {
-        match self.unifier.finish(ty, types, done, 0) {
-            Ok(ty) => ty,
-            Err(mismatch) => {
-                let error = self.error;
-                let error = error.unwrap_or_else(|| self.too_large(mismatch, node));
-                types.error(error)
-            }
-        }
-    }
-
-    fn too_large(&mut self, _: Mismatch, node: NodeId) -> ErrorReported {
-        let message = "the type of this is too large";
-        self.report(Report::new(SpecRule::ARC_20, self.place(node), message))
     }
 }
 

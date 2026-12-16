@@ -33,8 +33,8 @@ pub use modules::names::{Constructor, Definition, Modules, Names, Primitive, Pro
 pub use modules::suggest::did_you_mean;
 pub use modules::unused::unused_imports;
 pub use signature::{
-    Binding, Bound, Derived, Field, FunctionSignature, Generic, Parameter, Payload, Signature,
-    SignatureKind, TypeDefinition, Variant, signature,
+    Binding, Bound, Derived, Field, FunctionSignature, Generic, Operation, Parameter, Payload,
+    Signature, SignatureKind, TypeDefinition, Variant, signature,
 };
 pub use source_map::{Declaration, SourceMap, declarations};
 pub use types::{EffectRef, FunctionType, Mode, ParamId, Row, TypeId, TypeRef};

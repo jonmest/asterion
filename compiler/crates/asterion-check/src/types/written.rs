@@ -2,7 +2,8 @@
 
 use asterion_diag::{Diagnostics, ErrorReported, Location, Report, ice};
 use asterion_resolve::{
-    EffectRef, Located, ParamId, Row, Signature, SignatureKind, TypeDefinition, TypeId, TypeRef,
+    EffectRef, FunctionSignature, Located, ParamId, Row, Signature, SignatureKind, TypeDefinition,
+    TypeId, TypeRef,
 };
 use asterion_span::{Arena, ItemId, NodeId};
 use asterion_spec::SpecRule;
@@ -177,20 +178,40 @@ impl<'program, 'state> Written<'program, 'state> {
         self.types.add(Ty::Row(row))
     }
 
-    fn effect(&mut self, effect: &EffectRef, source: Source<'_>) -> TyId {
+    pub(crate) fn effect(&mut self, effect: &EffectRef, source: Source<'_>) -> TyId {
         let EffectRef {
             effect: item, node, ..
         } = *effect;
-        let arguments = self.all(&effect.arguments, source);
-        if self.context.fail() != Some(item) {
-            return self.unsupported(SpecRule::EFF_01, node, "effects other than `Fail` are");
+        let Some(declared) = self.context.effect(item) else {
+            return self.unsupported(SpecRule::EFF_37, node, EFFECT_NAMES);
+        };
+        if has_row_parameters(declared.signature) {
+            return self.unsupported(SpecRule::EFF_38, node, EFFECT_PARAMETERS);
         }
-        if arguments.len() != 1 {
-            let message = "`Fail` needs the type of the error, as in `Fail[String]`";
-            let error = self.error(SpecRule::EFF_02, node, message.to_owned());
+        let arguments = self.all(&effect.arguments, source);
+        let expected = declared.signature.generics.len();
+        if arguments.len() != expected {
+            let message = if self.context.fail() == Some(item) {
+                "`Fail` needs the type of the error, as in `Fail[String]`".to_owned()
+            } else {
+                self.wrong_arguments(item, expected, arguments.len())
+            };
+            let error = self.error(SpecRule::EFF_02, node, message);
             return self.types.error(error);
         }
         self.add(Ty::Effect(item, arguments), node)
+    }
+
+    fn wrong_arguments(&self, item: ItemId, expected: usize, found: usize) -> String {
+        let name = self.context.text(item.name);
+        match (expected, found) {
+            (0, _) => format!("`{name}` has no type parameters"),
+            (1, 0) => format!("`{name}` needs a type argument, as in `{name}[i32]`"),
+            (_, _) => {
+                let needed = calls::count(expected, "type argument");
+                format!("`{name}` needs {needed}, but gets {found}")
+            }
+        }
     }
 
     /// The type `item` with its arguments. An alias is replaced by what it stands for (TYP-13).
@@ -200,15 +221,7 @@ impl<'program, 'state> Written<'program, 'state> {
         };
         let (expected, found) = (declared.generics.len(), arguments.len());
         if expected != found {
-            let name = self.context.text(item.name);
-            let message = match (expected, found) {
-                (0, _) => format!("`{name}` has no type parameters"),
-                (1, 0) => format!("`{name}` needs a type argument, as in `{name}[i32]`"),
-                (_, _) => {
-                    let needed = calls::count(expected, "type argument");
-                    format!("`{name}` needs {needed}, but gets {found}")
-                }
-            };
+            let message = self.wrong_arguments(item, expected, found);
             let error = self.error(SpecRule::TYP_14, node, message);
             return self.types.error(error);
         }
@@ -301,12 +314,15 @@ impl<'program, 'state> Written<'program, 'state> {
 }
 
 pub(crate) const ROW_PARAMETERS: &str = "types with effects as arguments are";
+pub(crate) const EFFECT_PARAMETERS: &str = "effects with effects as arguments are";
+pub(crate) const EFFECT_NAMES: &str = "names for several effects are";
 
 /// Whether a type parameter stands for effects, which depends on how it is used (EFF-38).
 pub(crate) fn is_row(signature: &Signature, parameter: ParamId) -> bool {
     let own = match &signature.kind {
         SignatureKind::Function(function) => function.effects.variable,
         SignatureKind::Type(..)
+        | SignatureKind::Effect(_)
         | SignatureKind::Const(_)
         | SignatureKind::Test
         | SignatureKind::Unsupported => None,
@@ -336,24 +352,17 @@ pub(crate) struct FunctionTypes {
     pub(crate) row: TyId,
 }
 
-/// The types of a function whose type parameters stand for `arguments`.
+/// The types of a function or operation.
 pub(crate) fn function_types(
     written: &mut Written<'_, '_>,
-    signature: &Signature,
-    arguments: &[TyId],
-) -> Option<FunctionTypes> {
-    let SignatureKind::Function(function) = &signature.kind else {
-        return None;
-    };
-    let source = Source {
-        written: &signature.types,
-        arguments,
-    };
+    function: &FunctionSignature,
+    source: Source<'_>,
+) -> FunctionTypes {
     let parameters = function.parameters.iter();
     let parameters = parameters.map(|parameter| written.ty(parameter.ty, source));
-    Some(FunctionTypes {
+    FunctionTypes {
         parameters: parameters.collect(),
         result: written.ty(function.result, source),
         row: written.row(&function.effects, source, NodeId::ROOT),
-    })
+    }
 }

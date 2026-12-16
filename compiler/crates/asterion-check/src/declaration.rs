@@ -2,7 +2,8 @@
 
 use asterion_diag::{Diagnostics, Location, Report};
 use asterion_resolve::{
-    Generic, ItemKind, Payload, Signature, SignatureKind, TypeDefinition, TypeId,
+    FunctionSignature, Generic, ItemKind, Operation, Payload, Signature, SignatureKind,
+    TypeDefinition, TypeId,
 };
 use asterion_span::{ItemId, NodeId};
 use asterion_spec::SpecRule;
@@ -39,6 +40,14 @@ pub fn check_signature(item: ItemId, signature: &Signature, context: &Context<'_
     if let SignatureKind::Function(function) = &signature.kind {
         written.row(&function.effects, source, NodeId::ROOT);
     }
+    if let SignatureKind::Effect(operations) = &signature.kind {
+        for operation in operations {
+            written.row(&operation.function.effects, source, operation.node);
+        }
+        for operation in operations {
+            check_operation(item, operation, context, &mut diagnostics);
+        }
+    }
     diagnostics
 }
 
@@ -54,23 +63,44 @@ fn unsupported(
         }
         return (!derived.is_empty()).then_some((SpecRule::TYP_24, "`deriving` is"));
     }
+    if let SignatureKind::Effect(_) = &signature.kind {
+        let is_unsupported = written::has_row_parameters(signature);
+        return is_unsupported.then_some((SpecRule::EFF_38, written::EFFECT_PARAMETERS));
+    }
     match context.program().item(item)?.kind {
         ItemKind::ExternFunction if !context.is_prelude() => {
             Some((SpecRule::FFI_01, "`extern` is"))
         }
         ItemKind::Trait => Some((SpecRule::TYP_19, "traits are")),
         ItemKind::Impl => Some((SpecRule::TYP_21, "implementations are")),
-        ItemKind::Effect(_) | ItemKind::EffectAlias if !context.is_prelude() => {
-            Some((SpecRule::EFF_01, "effects other than `Fail` are"))
-        }
+        ItemKind::EffectAlias => Some((SpecRule::EFF_37, written::EFFECT_NAMES)),
         ItemKind::Function
         | ItemKind::ExternFunction
         | ItemKind::Effect(_)
-        | ItemKind::EffectAlias
         | ItemKind::Const
         | ItemKind::Type(..)
         | ItemKind::Test => None,
     }
+}
+
+/// An operation can fail, but has no other effects (EFF-44).
+fn check_operation(
+    item: ItemId,
+    operation: &Operation,
+    context: &Context<'_>,
+    diagnostics: &mut Diagnostics,
+) {
+    let row = &operation.function.effects;
+    let mut effects = row.effects.iter();
+    let other = effects.find(|effect| context.fail() != Some(effect.effect));
+    let node = match (other, row.variable) {
+        (Some(effect), _) => effect.node,
+        (None, Some(_)) => operation.node,
+        (None, None) => return,
+    };
+    let message = "an operation can have only the effect `Fail`";
+    let report = Report::new(SpecRule::EFF_44, Location::node(item, node), message);
+    diagnostics.error(report.note("what it needs to do its work belongs to its handler"));
 }
 
 fn check_generic(item: ItemId, generic: &Generic, diagnostics: &mut Diagnostics) {
@@ -89,9 +119,10 @@ fn check_generic(item: ItemId, generic: &Generic, diagnostics: &mut Diagnostics)
 /// The types that a declaration mentions directly.
 pub(crate) fn types_in(kind: &SignatureKind) -> Vec<TypeId> {
     match kind {
-        SignatureKind::Function(function) => {
-            let parameters = function.parameters.iter().map(|parameter| parameter.ty);
-            parameters.chain([function.result]).collect()
+        SignatureKind::Function(function) => types_of(function).collect(),
+        SignatureKind::Effect(operations) => {
+            let functions = operations.iter().map(|operation| &operation.function);
+            functions.flat_map(types_of).collect()
         }
         SignatureKind::Type(definition, _) => match definition {
             TypeDefinition::Record(fields) => fields.iter().map(|field| field.ty).collect(),
@@ -113,4 +144,9 @@ pub(crate) fn types_in(kind: &SignatureKind) -> Vec<TypeId> {
         SignatureKind::Const(ty) => vec![*ty],
         SignatureKind::Test | SignatureKind::Unsupported => Vec::new(),
     }
+}
+
+fn types_of(function: &FunctionSignature) -> impl Iterator<Item = TypeId> {
+    let parameters = function.parameters.iter().map(|parameter| parameter.ty);
+    parameters.chain([function.result])
 }

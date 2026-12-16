@@ -4,7 +4,7 @@ The goal is to find out soon whether the language is good. That takes programs, 
 
 ## Done
 1. Reading code: parser, formatter, `asterion fmt`.
-2. Understanding code: what each name refers to, and the type of everything. Effects other than `Fail`, traits, arrays, and loops are not supported yet.
+2. Understanding code: what each name refers to, and the type of everything. Names for several effects, traits, arrays, and loops are not supported yet.
 
 ## Next
 Each step ends with something to try.

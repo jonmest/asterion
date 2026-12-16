@@ -223,12 +223,12 @@ impl BodyLowering<'_> {
         }
     }
 
-    /// Resolves a clause. One with an unknown effect is left out, because it was reported.
     fn clause(&mut self, clause: &ast::Clause) -> Option<Clause> {
         let node = self.node(clause);
-        let effect = clause
-            .effect()
-            .and_then(|effect| self.base.effect(&effect).ok());
+        let effect = match clause.effect() {
+            Some(effect) => self.base.effect(&effect),
+            None => Err(self.base.missing(node)),
+        };
         self.inside(Surrounding::Clause, |this| {
             let params = clause.params().into_iter().flat_map(|list| list.patterns());
             let parameters = this.patterns(params.map(Some), node);
@@ -237,7 +237,7 @@ impl BodyLowering<'_> {
             let value = this.value_or_assignment(body.as_ref(), assignment.as_ref(), node);
             let operation = clause.operation()?;
             Some(Clause {
-                effect: effect?,
+                effect,
                 operation: this.base.symbol(&operation),
                 parameters: parameters.into(),
                 value,

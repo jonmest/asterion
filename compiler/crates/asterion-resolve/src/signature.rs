@@ -35,7 +35,10 @@ pub enum SignatureKind {
     Const(TypeId),
     /// A test, which has no parameters and no result.
     Test,
-    /// Effects, traits, and implementations, which the checker does not support yet.
+    /// `effect`
+    Effect(Vec<Operation>),
+    /// Traits, implementations, and names for several effects, which the checker does not support
+    /// yet.
     Unsupported,
 }
 
@@ -81,6 +84,17 @@ pub struct FunctionSignature {
     pub result: TypeId,
     /// The effects.
     pub effects: Row,
+}
+
+/// An operation of an effect.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Operation {
+    /// Its name.
+    pub name: Symbol,
+    /// Its parameters, result, and effects.
+    pub function: FunctionSignature,
+    /// Its place.
+    pub node: NodeId,
 }
 
 /// A parameter of a function.
@@ -168,7 +182,8 @@ pub fn signature(
             SignatureKind::Const(lowering.optional_type(item.annotation().as_ref(), NodeId::ROOT))
         }
         ast::Item::Test(_) => SignatureKind::Test,
-        ast::Item::Effect(item) => lowering.members("operations", item.members()),
+        ast::Item::Effect(item) if item.alias().is_some() => SignatureKind::Unsupported,
+        ast::Item::Effect(item) => SignatureKind::Effect(lowering.operations(item.members())),
         ast::Item::Trait(item) => lowering.members("functions", item.members()),
         ast::Item::Impl(item) => lowering.members("functions", item.members()),
         ast::Item::Extern(_) => SignatureKind::Unsupported,
@@ -312,6 +327,31 @@ impl Lowering<'_> {
             function: derived.function().map(|name| self.symbol(&name)),
             node,
         }
+    }
+
+    fn operations(&mut self, list: Option<ast::MemberList>) -> Vec<Operation> {
+        let list = list.into_iter().flat_map(|list| list.functions());
+        let functions: Vec<ast::Fn> = list.collect();
+        let names = functions.iter().filter_map(ast::Fn::name);
+        self.check_unique("operations", names);
+        let mut operations = Vec::new();
+        for function in &functions {
+            let Some(name) = function.name() else {
+                continue;
+            };
+            let node = self.node(name.clone());
+            if function.generics().is_some() {
+                let message = "operations with type parameters are not supported yet";
+                self.error(SpecRule::EFF_01, node, message);
+                continue;
+            }
+            operations.push(Operation {
+                name: self.symbol(&name),
+                function: self.function(function),
+                node,
+            });
+        }
+        operations
     }
 
     fn members(&mut self, what: &str, list: Option<ast::MemberList>) -> SignatureKind {

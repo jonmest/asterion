@@ -1,0 +1,168 @@
+//! What is found out while the code of a declaration is checked.
+
+use std::mem;
+
+use asterion_diag::{ErrorReported, Report};
+use asterion_resolve::{Expr, ExprId, LocalId, PatternId};
+use asterion_span::{NodeId, UnorderedMap};
+use asterion_spec::SpecRule;
+
+use crate::checked::{Checked, ConstantUse, Creator, Use};
+use crate::checker::Checker;
+use crate::types::ty::{TyId, Types};
+use crate::types::unify::Mismatch;
+
+/// A type that belongs to an expression, besides its own type.
+pub(crate) struct TypeAt {
+    pub(crate) id: ExprId,
+    pub(crate) ty: TyId,
+}
+
+/// Several types that belong to an expression.
+pub(crate) struct TypesAt {
+    pub(crate) id: ExprId,
+    pub(crate) types: Box<[TyId]>,
+}
+
+/// What was found out so far. The types can still contain variables.
+#[derive(Default)]
+pub(crate) struct Found {
+    expressions: Vec<(ExprId, TyId)>,
+    patterns: Vec<(PatternId, TyId)>,
+    pub(crate) locals: UnorderedMap<LocalId, TyId>,
+    pub(crate) created: UnorderedMap<ExprId, Creator>,
+    pub(crate) expected: UnorderedMap<PatternId, Creator>,
+    functions: Vec<(ExprId, Use)>,
+    pub(crate) arguments: UnorderedMap<ExprId, Box<[usize]>>,
+    pub(crate) effects: Vec<TypeAt>,
+    pub(crate) caught: Vec<TypeAt>,
+    /// For each `handle`, the effect of each clause.
+    pub(crate) handled: Vec<TypesAt>,
+    /// Functions, and the types that are expected of them.
+    pub(crate) wanted: Vec<TypeAt>,
+    /// The effects of the declaration.
+    pub(crate) row: Option<TyId>,
+}
+
+impl Found {
+    /// The type of an expression that was checked recently.
+    pub(crate) fn type_of(&self, id: ExprId) -> Option<TyId> {
+        let mut latest = self.expressions.iter().rev();
+        latest.find(|(other, _)| *other == id).map(|(_, ty)| *ty)
+    }
+}
+
+impl Checker<'_, '_> {
+    pub(crate) fn record_expr(&mut self, id: ExprId, ty: TyId) {
+        self.found.expressions.push((id, ty));
+    }
+
+    pub(crate) fn record_function(&mut self, id: ExprId, used: Use) {
+        self.found.functions.push((id, used));
+    }
+
+    pub(crate) fn record_pattern(&mut self, id: PatternId, ty: TyId) {
+        self.found.patterns.push((id, ty));
+    }
+
+    /// Everything that was found out, with complete types.
+    pub(crate) fn collect(&mut self) -> Checked {
+        let mut checked = Checked::default();
+        let mut found = mem::take(&mut self.found);
+        let mut done = UnorderedMap::default();
+        for (id, ty) in mem::take(&mut found.expressions) {
+            let node = self.node(id);
+            let ty = self.finish_type(ty, &mut checked.types, &mut done, node);
+            checked.expressions.insert(id, ty);
+        }
+        for (id, ty) in mem::take(&mut found.patterns) {
+            let node = self.body.patterns[id].node;
+            let ty = self.finish_type(ty, &mut checked.types, &mut done, node);
+            checked.patterns.insert(id, ty);
+        }
+        for (id, local) in self.body.locals.iter() {
+            if let Some(ty) = found.locals.get(&id) {
+                let ty = self.finish_type(*ty, &mut checked.types, &mut done, local.node);
+                checked.locals.insert(id, ty);
+            }
+        }
+        for (id, mut used) in mem::take(&mut found.functions) {
+            for argument in &mut used.arguments {
+                *argument = self.finish_type(*argument, &mut checked.types, &mut done, used.node);
+            }
+            checked.functions.insert(id, used.clone());
+            checked.uses.push(used);
+        }
+        self.collect_effects(&found, &mut checked, &mut done);
+        for (_, expr) in self.body.expressions.iter() {
+            if let Expr::Const(item) = expr.content {
+                let node = expr.node;
+                checked.constants.push(ConstantUse { item, node });
+            }
+        }
+        checked.created = found.created;
+        checked.expected = found.expected;
+        checked.arguments = found.arguments;
+        checked
+    }
+
+    fn collect_effects(
+        &mut self,
+        found: &Found,
+        checked: &mut Checked,
+        done: &mut UnorderedMap<TyId, TyId>,
+    ) {
+        for TypeAt { id, ty: row } in &found.effects {
+            let node = self.node(*id);
+            let row = self.finish_type(*row, &mut checked.types, done, node);
+            checked.effects.insert(*id, row);
+        }
+        for TypeAt { id, ty: effect } in &found.caught {
+            let node = self.node(*id);
+            let effect = self.finish_type(*effect, &mut checked.types, done, node);
+            checked.caught.insert(*id, effect);
+        }
+        for TypesAt { id, types } in &found.handled {
+            let node = self.node(*id);
+            let mut types = types.clone();
+            for ty in &mut types {
+                *ty = self.finish_type(*ty, &mut checked.types, done, node);
+            }
+            checked.handled.insert(*id, types);
+        }
+        for TypeAt { id, ty: wanted } in &found.wanted {
+            let node = self.node(*id);
+            let wanted = self.finish_type(*wanted, &mut checked.types, done, node);
+            let found = checked.expressions.get(id);
+            if found.is_some_and(|found| checked.types.is_widened(*found, wanted)) {
+                checked.widened.insert(*id, wanted);
+            }
+        }
+        if let Some(row) = found.row {
+            let row = self.finish_type(row, &mut checked.types, done, NodeId::ROOT);
+            checked.row = Some(row);
+        }
+    }
+
+    pub(crate) fn finish_type(
+        &mut self,
+        ty: TyId,
+        types: &mut Types,
+        done: &mut UnorderedMap<TyId, TyId>,
+        node: NodeId,
+    ) -> TyId {
+        match self.unifier.finish(ty, types, done, 0) {
+            Ok(ty) => ty,
+            Err(mismatch) => {
+                let error = self.error;
+                let error = error.unwrap_or_else(|| self.too_large(mismatch, node));
+                types.error(error)
+            }
+        }
+    }
+
+    fn too_large(&mut self, _: Mismatch, node: NodeId) -> ErrorReported {
+        let message = "the type of this is too large";
+        self.report(Report::new(SpecRule::ARC_20, self.place(node), message))
+    }
+}

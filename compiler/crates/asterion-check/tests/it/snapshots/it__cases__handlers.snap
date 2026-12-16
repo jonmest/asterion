@@ -1,0 +1,88 @@
+---
+source: crates/asterion-check/tests/it/cases.rs
+expression: "report(include_str!(\"../cases/handlers.txt\"))"
+---
+effect Store { fn load(id: i32) -> i32; fn save(id: i32) -> Unit }
+effect State[S] { fn get() -> S }
+fn work() -> i32 / {Store} { Store.load(1) }
+fn a() -> i32 { work() }
+fn b() -> i32 { Store.load(1) }
+fn c() -> i32 { handle work() { Store.load(_) => resume(1) } }
+fn d() -> i32 { handle work() { Store.load(_) => 1, Store.load(_) => 2, Store.save(_) => 3 } }
+fn e() -> i32 { handle work() { Store.load(_) => 1, Store.save(_) => 3, Store.loads(_) => 2 } }
+fn f() -> i32 { handle work() { Store.load() => 1, Store.save(_) => 3 } }
+fn g() -> i32 { handle 1 { Store.load(_) => 1, Store.save(_) => 3 } }
+fn h[E](code: fn() -> i32 / E) -> i32 / E { handle code() { State[i32].get() => 1 } }
+fn i() -> i32 { handle work() { return x => x } }
+fn j() -> i32 { handle work() { Store.load(_) => "a", Store.save(_) => 3 } }
+test "k" { let _ = work() }
+fn l() -> i32 { handle work() { Stor.load(_) => 1 } }
+fn m() -> i32 / {State} { 1 }
+fn n() -> i32 / {Store[i32]} { 1 }
+=> main:4 error[EFF-06] `work()`: `work` can use the effect `Store`, but the type of `a` does not say so (write `/ {Store}` after the type of the result)
+=> main:5 error[EFF-06] `Store.load(1)`: `load` can use the effect `Store`, but the type of `b` does not say so (write `/ {Store}` after the type of the result)
+=> main:6 error[EFF-39] `handle work() { Store.load(_) => resume(1) }`: there is no clause for `Store.save`
+=> main:7 error[EFF-39] `load`: `Store.load` has two clauses
+=> main:8 error[EFF-39] `loads`: the effect `Store` has no operation called `loads` (did you mean `load`?)
+=> main:9 error[EFF-11] `load`: `load` has 1 parameter, but this clause has 0
+=> main:10 error[EFF-30] `load`: the code does not have the effect `Store`, so this never runs
+=> main:11 error[EFF-30] `get`: the code does not have the effect `State[i32]`, so this never runs
+=> main:12 error[EFF-11] `handle work() { return x => x }`: this `handle` has no clause for an operation
+=> main:13 error[TYP-15] `"a"`: this should be `i32`, but is `String` [line 13: the type of the result]
+=> main:14 error[MOD-23] `work()`: `work` can use the effect `Store`, but this test does not handle it (handle the effect with `handle`)
+=> main:15 error[MOD-24] `Stor`: there is no effect called `Stor` here (did you mean `Store`?)
+=> main:16 error[EFF-02] `State`: `State` needs a type argument, as in `State[i32]`
+=> main:17 error[EFF-02] `Store[i32]`: `Store` has no type parameters
+
+effect Store { fn load(id: i32) -> i32 }
+fn work() -> i32 / {Store} { Store.load(1) }
+fn a() -> i32 { handle work() { Store.load(_) => resume("a") } }
+fn b() -> i32 { handle work() { Store.load(_) => resume() } }
+fn c() -> i32 { handle work() { Store.load(_) => { let _ = resume(1); resume(2) } } }
+fn d() -> i32 { handle work() { Store.load(x) => { if x == 1 { let _ = resume(1) }; resume(2) } } }
+fn e() -> i32 { handle work() { Store.load(x) => if x == 1 { resume(1) } else { resume(2) } } }
+fn f() -> i32 { handle work() { Store.load(_) => { let again = || resume(1); again() } } }
+fn g() -> i32 { handle work() { Store.load(_) => { let again = resume; 1 } } }
+fn h() -> i32 { handle Fail.raise("a") { Fail.raise(_) => resume(1) } }
+fn i() -> i32 { handle work() { Store.load(x) => match x { _ if resume(1) == 1 => 1, _ => 2 } } }
+fn j() -> i32 { handle work() { Store.load(_) => handle 1 { Fail.raise(_) => 1, return _ => resume(1) } } }
+fn k() -> i32 { handle work() { Store.load(_) => { let x: Result[i32, i32] = try { Fail.raise(1); resume(1) }; 2 } } }
+=> main:3 error[EFF-12] `"a"`: the answer of `load` should be `i32`, but is `String`
+=> main:4 error[EFF-12] `resume`: `resume` needs 1 argument, the answer of the operation
+=> main:5 error[EFF-14] `resume`: `resume` may have been called already, and can be called only once [line 5: the first call]
+=> main:6 error[EFF-14] `resume`: `resume` may have been called already, and can be called only once [line 6: the first call]
+=> main:8 error[EFF-14] `resume`: `resume` has to be called directly in the clause, not in a closure
+=> main:9 warning[ARC-21] `again`: `again` is never used; write `_` if that is on purpose
+=> main:9 error[EFF-14] `resume`: `resume` is not a value; call it, as in `resume(answer)`
+=> main:10 error[EFF-13] `resume`: `raise` never returns, so its clause cannot `resume`
+=> main:11 error[EFF-14] `resume`: the condition of an arm cannot `resume`
+=> main:12 error[EFF-30] `raise`: the code does not have the effect `Fail`, so this never runs
+=> main:13 warning[ARC-21] `x`: `x` is never used; write `_` if that is on purpose
+=> main:13 error[EFF-12] `resume`: `resume` inside of `try` or another `handle` is not supported yet
+
+effect State[S] { fn get() -> S }
+fn both() -> i32 / {State[i32], State[Bool]} { if State.get() { State.get() } else { 1 } }
+fn a() -> i32 { handle both() { State.get() => 1 } }
+fn b() -> i32 { handle both() { State[i32].get() => 1 } }
+fn c() -> i32 { handle both() { State[String].get() => 1 } }
+fn d() -> i32 / {State[i32], State[Bool]} { let _ = State.get(); 1 }
+=> main:3 error[EFF-30] `get`: the code has the effects `State[i32]` and `State[Bool]` (write down which one this is for, as in `State[i32].`)
+=> main:4 error[EFF-06] `both()`: `both` can use the effect `State[Bool]`, but the type of `b` does not say so (write `/ {State[Bool]}` after the type of the result)
+=> main:5 error[EFF-30] `get`: the code does not have the effect `State[String]`, so this never runs
+=> main:6 error[EFF-03] `State.get()`: it is not clear which of the effects of this function is meant
+
+effect Log { fn write(text: String) -> Unit / {Log} }
+effect Many[E] { fn run(code: fn() -> Unit / E) -> Unit }
+effect Any { fn any[T]() -> T }
+effect Both = {Log}
+effect Db { fn query(text: String) -> i32 / {Fail[String]} }
+fn a() -> i32 / {Db} { Db.query("a") }
+fn b() -> i32 / {Fail[String]} { handle Db.query("a") { Db.query(_) => resume(1) } }
+fn c() -> Unit / {Both} {}
+=> main:1 error[EFF-44] `Log`: an operation can have only the effect `Fail` (what it needs to do its work belongs to its handler)
+=> main:2 error[EFF-38] `Many`: effects with effects as arguments are not supported yet
+=> main:3 error[EFF-01] `any`: operations with type parameters are not supported yet
+=> main:4 error[EFF-37] `Both`: names for several effects are not supported yet
+=> main:6 error[EFF-06] `Db.query("a")`: `query` can fail with `String`, but the type of `a` does not say so (add `Fail[String]` to the effects of `a`)
+=> main:7 error[EFF-12] `1`: the answer of `query` should be `Result[i32, String]`, but is `i32`
+=> main:8 error[EFF-37] `Both`: names for several effects are not supported yet

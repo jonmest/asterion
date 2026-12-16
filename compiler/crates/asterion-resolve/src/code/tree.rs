@@ -361,8 +361,8 @@ pub struct Arm {
 /// `Http.get(url) => a`
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Clause {
-    /// The effect.
-    pub effect: EffectRef,
+    /// The effect, unless there is no such effect.
+    pub effect: Result<EffectRef, ErrorReported>,
     /// The name of the operation.
     pub operation: Symbol,
     /// What its arguments are compared with.

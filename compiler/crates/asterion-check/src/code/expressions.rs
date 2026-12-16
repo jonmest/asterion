@@ -8,9 +8,11 @@ use asterion_resolve::{Arm, Expr, ExprId, LocalId, PatternId, Primitive, Sign, S
 use asterion_span::{NodeId, Symbol};
 use asterion_spec::SpecRule;
 
-use crate::checker::{Checker, Hole, TypeAt};
-use crate::code::effects::Limit;
+use crate::checker::{Checker, Hole};
+use crate::code::effects::resume::Impossible;
+use crate::code::effects::scopes::Limit;
 use crate::code::methods::MethodCall;
+use crate::found::TypeAt;
 use crate::matches::coverage::{Candidate, Choice, ChoiceKind};
 use crate::matches::usefulness::Counts;
 use crate::types::mismatch::{Because, Want};
@@ -107,8 +109,9 @@ impl Checker<'_, '_> {
             E::Function(_) | E::Const(_) | E::Constructor(_) | E::Operation { .. } => {
                 self.name(id, n, want)
             }
-            E::Try(value) => self.try_(id, *value, want),
-            E::Question(value) => self.question(id, *value),
+            E::Try(_) | E::Question(_) | E::Resume | E::Handle { .. } => {
+                self.with_effects(id, want)
+            }
             E::Hole(name) => self.hole(*name, n, want),
             E::Tuple(elements) => self.tuple(elements, want),
             E::List { elements, rest } => self.list(elements, *rest, n, want),
@@ -157,7 +160,6 @@ impl Checker<'_, '_> {
             E::Index { .. } => self.no(R::EXP_42, "arrays are", n),
             E::TraitFunction { .. } | E::ParamFunction { .. } => self.no(R::TYP_19, TRAITS, n),
             E::PrimitiveFunction { .. } => self.no(R::EXP_40, BUILTIN_FN, n),
-            E::Resume | E::Handle { .. } => self.no(R::EFF_11, "`handle` is", n),
         }
     }
 
@@ -384,6 +386,7 @@ impl Checker<'_, '_> {
         } else {
             want
         };
+        let before = self.resumed();
         let first = self.scoped(|checker| {
             if let Some(Fit { pattern, ty }) = fit {
                 checker.pattern(pattern, ty);
@@ -392,7 +395,10 @@ impl Checker<'_, '_> {
         });
         if let Some(otherwise) = otherwise {
             let want = want.or_else(|| self.same_as(then, first));
+            let in_first = self.resumed();
+            self.set_resumed(before);
             let second = self.expr(otherwise, want);
+            self.set_resumed(in_first.or_else(|| self.resumed()));
             return if self.unifier.is(first, Primitive::Never) {
                 second
             } else {
@@ -403,7 +409,7 @@ impl Checker<'_, '_> {
     }
 
     /// All branches need the type of the first one, unless that one never finishes.
-    fn same_as(&self, first: ExprId, ty: TyId) -> Option<Want> {
+    pub(crate) fn same_as(&self, first: ExprId, ty: TyId) -> Option<Want> {
         let is_never = self.unifier.is(ty, Primitive::Never);
         (!is_never).then_some(Want {
             ty,
@@ -415,7 +421,10 @@ impl Checker<'_, '_> {
         let ty = self.expr(value, None);
         let mut want = want;
         let mut result = None;
+        let before = self.resumed();
+        let mut resumed = before;
         for arm in arms {
+            self.set_resumed(before);
             self.scoped(|checker| {
                 checker.pattern(arm.pattern, ty);
                 if let Some(guard) = arm.guard {
@@ -427,7 +436,9 @@ impl Checker<'_, '_> {
                     result = Some(found);
                 }
             });
+            resumed = resumed.or_else(|| self.resumed());
         }
+        self.set_resumed(resumed);
         let options = arms.iter().map(|arm| {
             let counts = if arm.guard.is_some() {
                 Counts::Sometimes
@@ -451,7 +462,9 @@ impl Checker<'_, '_> {
         let bool = self.want_bool(Because::Condition);
         let pure = self.unifier.types.pure();
         self.in_function(pure, Limit::Guard, |checker| {
-            checker.expr(condition, Some(bool))
+            checker.without_resume(Impossible::Guard, |checker| {
+                checker.expr(condition, Some(bool))
+            })
         });
     }
 
