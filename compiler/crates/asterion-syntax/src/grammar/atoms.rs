@@ -1,0 +1,202 @@
+//! Expressions without operators (section 5, `primary`).
+
+use asterion_spec::SpecRule;
+
+use super::expressions::{Shape, Value, any_expr, expr, other};
+use super::{control, records};
+use crate::SyntaxKind;
+use crate::parser::{Completed, Context, Parser, Spacing};
+
+type Atom = fn(&mut Parser<'_>) -> Completed;
+
+const ATOMS: &[(SyntaxKind, Atom)] = &[
+    (SyntaxKind::Integer, literal),
+    (SyntaxKind::Float, literal),
+    (SyntaxKind::Char, literal),
+    (SyntaxKind::TrueKw, literal),
+    (SyntaxKind::FalseKw, literal),
+    (SyntaxKind::Quote, string),
+    (SyntaxKind::RawQuote, string),
+    (SyntaxKind::SelfKw, name),
+    (SyntaxKind::ResumeKw, name),
+    (SyntaxKind::Question, hole),
+    (SyntaxKind::LParen, parentheses),
+    (SyntaxKind::LBracket, array),
+    (SyntaxKind::LBrace, records::block_or_update),
+    (SyntaxKind::IfKw, control::if_expr),
+    (SyntaxKind::MatchKw, control::match_expr),
+    (SyntaxKind::HandleKw, control::handle_expr),
+    (SyntaxKind::ForKw, control::for_expr),
+    (SyntaxKind::WhileKw, control::while_expr),
+];
+
+pub(super) fn atom(p: &mut Parser<'_>) -> Option<Value> {
+    if p.at(SyntaxKind::LowerIdent) {
+        return Some(name_or_template(p));
+    }
+    if p.at(SyntaxKind::UpperIdent) || p.at(SyntaxKind::SelfTypeKw) {
+        return Some(Value {
+            node: name(p),
+            shape: Shape::TypeName,
+        });
+    }
+    if let Some((_, parse)) = ATOMS.iter().find(|(start, _)| p.at(*start)) {
+        return Some(other(parse(p)));
+    }
+    if p.at(SyntaxKind::Underscore) {
+        p.error(
+            SpecRule::GRM_16,
+            "`_` can only stand for an argument in a pipeline",
+        );
+        let wildcard = p.start();
+        p.bump();
+        return Some(other(wildcard.complete(p, SyntaxKind::Error)));
+    }
+    p.expected("an expression");
+    None
+}
+
+fn literal(p: &mut Parser<'_>) -> Completed {
+    let literal = p.start();
+    p.bump();
+    literal.complete(p, SyntaxKind::Literal)
+}
+
+fn name(p: &mut Parser<'_>) -> Completed {
+    let name = p.start();
+    p.bump();
+    name.complete(p, SyntaxKind::NameExpr)
+}
+
+/// Reads `total`, or `sql"..."` without a space (LEX-19).
+fn name_or_template(p: &mut Parser<'_>) -> Value {
+    let is_string = matches!(p.nth(1), SyntaxKind::Quote | SyntaxKind::RawQuote);
+    if !is_string || p.spacing(1) != Spacing::Joined {
+        return Value {
+            node: name(p),
+            shape: Shape::Name,
+        };
+    }
+    let template = p.start();
+    p.bump();
+    string(p);
+    other(template.complete(p, SyntaxKind::TemplateExpr))
+}
+
+/// Reads a string. If its end is missing, the lexer has already said so.
+pub(super) fn string(p: &mut Parser<'_>) -> Completed {
+    let string = p.start();
+    let quote = p.current();
+    p.bump();
+    loop {
+        if p.at(SyntaxKind::InterpolationStart) {
+            let interpolation = p.start();
+            p.bump();
+            p.within(Context::BLOCK, any_expr);
+            if !p.eat(SyntaxKind::InterpolationEnd) {
+                if !p.at_end() {
+                    p.expected("`}`");
+                }
+                p.skip_until(crate::kind::TokenSet::new(&[]));
+                p.eat(SyntaxKind::InterpolationEnd);
+            }
+            interpolation.complete(p, SyntaxKind::Interpolation);
+        } else if !p.eat(SyntaxKind::StringText) {
+            break;
+        }
+    }
+    if p.at(quote) && p.spacing(0) == Spacing::Joined {
+        p.bump();
+    }
+    string.complete(p, SyntaxKind::StringLit)
+}
+
+/// Reads a string without interpolation, where only a fixed text makes sense.
+pub(super) fn expect_string(p: &mut Parser<'_>) {
+    if !p.at(SyntaxKind::Quote) && !p.at(SyntaxKind::RawQuote) {
+        return p.expected("a string");
+    }
+    if p.nth(1) == SyntaxKind::InterpolationStart || p.nth(2) == SyntaxKind::InterpolationStart {
+        p.error(
+            SpecRule::GRM_21,
+            "this text has to be fixed, without `${ }`",
+        );
+    }
+    string(p);
+}
+
+fn hole(p: &mut Parser<'_>) -> Completed {
+    let hole = p.start();
+    p.bump();
+    if p.spacing(0) == Spacing::Joined {
+        p.eat(SyntaxKind::LowerIdent);
+    }
+    hole.complete(p, SyntaxKind::HoleExpr)
+}
+
+/// `(a)` is grouping, and `()` and `(a, b)` are tuples (GRM-18).
+fn parentheses(p: &mut Parser<'_>) -> Completed {
+    let parentheses = p.start();
+    p.bump();
+    let count = p.list(SyntaxKind::RParen, element);
+    let kind = if count == 1 {
+        SyntaxKind::ParenExpr
+    } else {
+        SyntaxKind::TupleExpr
+    };
+    parentheses.complete(p, kind)
+}
+
+fn array(p: &mut Parser<'_>) -> Completed {
+    let array = p.start();
+    p.bump();
+    p.list(SyntaxKind::RBracket, element);
+    array.complete(p, SyntaxKind::ArrayExpr)
+}
+
+/// An expression in a list, where an assignment is a likely mistake.
+fn element(p: &mut Parser<'_>) {
+    expr(p);
+    if p.at(SyntaxKind::Eq) {
+        p.error(
+            SpecRule::GRM_10,
+            "an assignment is a statement; use `==` to compare",
+        );
+    }
+}
+
+/// Whether `_` can stand for an argument.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Placeholders {
+    Allowed,
+    Forbidden,
+}
+
+pub(super) fn arguments(p: &mut Parser<'_>, placeholders: Placeholders) {
+    let arguments = p.start();
+    p.bump();
+    p.list(
+        SyntaxKind::RParen,
+        match placeholders {
+            Placeholders::Allowed => |p| argument(p, Placeholders::Allowed),
+            Placeholders::Forbidden => |p| argument(p, Placeholders::Forbidden),
+        },
+    );
+    arguments.complete(p, SyntaxKind::ArgList);
+}
+
+/// Reads `value`, `name: value`, `name:`, or `_`.
+fn argument(p: &mut Parser<'_>, placeholders: Placeholders) {
+    let argument = p.start();
+    let has_name = p.at(SyntaxKind::LowerIdent) && p.nth(1) == SyntaxKind::Colon;
+    if has_name {
+        p.bump();
+        p.bump();
+    }
+    let is_shorthand = has_name && (p.at(SyntaxKind::Comma) || p.at(SyntaxKind::RParen));
+    let has_placeholder = placeholders == Placeholders::Allowed && p.eat(SyntaxKind::Underscore);
+    if !is_shorthand && !has_placeholder {
+        element(p);
+    }
+    argument.complete(p, SyntaxKind::Arg);
+}

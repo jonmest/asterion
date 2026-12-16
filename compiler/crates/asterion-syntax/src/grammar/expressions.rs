@@ -1,0 +1,293 @@
+//! Expressions with operators (section 5).
+
+use asterion_spec::SpecRule;
+
+use super::{atoms, records, statements, types};
+use crate::SyntaxKind;
+use crate::kind::TokenSet;
+use crate::parser::{Completed, Context, Parser, Records};
+
+/// A finished expression.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Value {
+    pub(super) node: Completed,
+    pub(super) shape: Shape,
+}
+
+/// What an expression looks like, as far as it matters for what can follow.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Shape {
+    /// `order` or `order.item`: a variable with fields, or a module.
+    Name,
+    /// `grid[0]`: can be assigned, but is not a module.
+    Place,
+    /// `Order`: a type or variant.
+    TypeName,
+    /// `order.Order` or `Event.Placed`.
+    QualifiedTypeName,
+    Other,
+}
+
+/// Where `return` without a value ends.
+const RETURN_END: TokenSet = TokenSet::new(&[
+    SyntaxKind::RBrace,
+    SyntaxKind::RParen,
+    SyntaxKind::RBracket,
+    SyntaxKind::InterpolationEnd,
+    SyntaxKind::Comma,
+    SyntaxKind::Semicolon,
+    SyntaxKind::EndOfFile,
+]);
+
+/// What extends as far right as possible and is therefore no operand (GRM-12).
+const GREEDY: TokenSet = TokenSet::new(&[
+    SyntaxKind::Pipe,
+    SyntaxKind::PipePipe,
+    SyntaxKind::ReturnKw,
+    SyntaxKind::BreakKw,
+    SyntaxKind::ContinueKw,
+]);
+
+/// Whether operators of one level can follow each other.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Chain {
+    Yes,
+    No,
+}
+
+/// Binary operators from loosest to tightest (GRM-11). Pipelines come before all of them.
+const LEVELS: &[(TokenSet, Chain)] = &[
+    (TokenSet::new(&[SyntaxKind::PipePipe]), Chain::Yes),
+    (TokenSet::new(&[SyntaxKind::AmpAmp]), Chain::Yes),
+    (
+        TokenSet::new(&[
+            SyntaxKind::EqEq,
+            SyntaxKind::BangEq,
+            SyntaxKind::Lt,
+            SyntaxKind::LtEq,
+            SyntaxKind::Gt,
+            SyntaxKind::GtEq,
+        ]),
+        Chain::No,
+    ),
+    (
+        TokenSet::new(&[SyntaxKind::DotDot, SyntaxKind::DotDotEq]),
+        Chain::No,
+    ),
+    (
+        TokenSet::new(&[SyntaxKind::Plus, SyntaxKind::Minus]),
+        Chain::Yes,
+    ),
+    (
+        TokenSet::new(&[SyntaxKind::Star, SyntaxKind::Slash, SyntaxKind::Percent]),
+        Chain::Yes,
+    ),
+];
+
+/// Reads an expression, or reports that there is none.
+pub(super) fn expr(p: &mut Parser<'_>) -> Option<Value> {
+    p.nested(|p| {
+        if p.at(SyntaxKind::Pipe) || p.at(SyntaxKind::PipePipe) {
+            return Some(closure(p));
+        }
+        let jump = p.start();
+        if p.eat(SyntaxKind::ReturnKw) {
+            if !p.at_any(RETURN_END) && !p.at_new_statement() {
+                expr(p);
+            }
+            return Some(other(jump.complete(p, SyntaxKind::ReturnExpr)));
+        }
+        if p.eat(SyntaxKind::BreakKw) {
+            return Some(other(jump.complete(p, SyntaxKind::BreakExpr)));
+        }
+        if p.eat(SyntaxKind::ContinueKw) {
+            return Some(other(jump.complete(p, SyntaxKind::ContinueExpr)));
+        }
+        pipeline(p)
+    })
+}
+
+/// Like [`expr`], where the value itself does not matter.
+pub(super) fn any_expr(p: &mut Parser<'_>) {
+    expr(p);
+}
+
+pub(super) fn other(node: Completed) -> Value {
+    Value {
+        node,
+        shape: Shape::Other,
+    }
+}
+
+fn closure(p: &mut Parser<'_>) -> Value {
+    let closure = p.start();
+    let params = p.start();
+    if !p.eat(SyntaxKind::PipePipe) {
+        p.bump();
+        p.list(SyntaxKind::Pipe, |p| {
+            let param = p.start();
+            super::patterns::atom(p);
+            if p.at(SyntaxKind::Colon) {
+                types::annotation(p);
+            }
+            param.complete(p, SyntaxKind::ClosureParam);
+        });
+    }
+    params.complete(p, SyntaxKind::ClosureParamList);
+    if p.eat(SyntaxKind::Arrow) {
+        types::ty(p);
+        types::optional_row(p);
+        statements::block(p);
+    } else {
+        statements::body(p);
+    }
+    other(closure.complete(p, SyntaxKind::ClosureExpr))
+}
+
+fn pipeline(p: &mut Parser<'_>) -> Option<Value> {
+    let mut value = binary(p, LEVELS)?;
+    while p.continues_with(SyntaxKind::PipeGt) {
+        let pipe = value.node.precede(p);
+        p.bump();
+        stage(p);
+        value = other(pipe.complete(p, SyntaxKind::PipeExpr));
+        while p.eat_on_line(SyntaxKind::Question) {
+            value = other(value.node.precede(p).complete(p, SyntaxKind::TryExpr));
+        }
+    }
+    Some(value)
+}
+
+/// Reads `Queue.push(_, item)` after `|>`.
+fn stage(p: &mut Parser<'_>) {
+    const NAME: TokenSet = TokenSet::new(&[SyntaxKind::LowerIdent, SyntaxKind::UpperIdent]);
+    if !p.at_any(NAME) {
+        return p.error(
+            SpecRule::GRM_21,
+            "a pipeline continues with the name of a function",
+        );
+    }
+    let stage = p.start();
+    p.bump();
+    while p.at(SyntaxKind::Dot) && TokenSet::contains(NAME, p.nth(1)) {
+        p.bump();
+        p.bump();
+    }
+    if p.continues_with(SyntaxKind::LParen) {
+        atoms::arguments(p, atoms::Placeholders::Allowed);
+    }
+    stage.complete(p, SyntaxKind::Stage);
+}
+
+/// Reads operators of the given levels.
+fn binary(p: &mut Parser<'_>, levels: &[(TokenSet, Chain)]) -> Option<Value> {
+    let Some(((operators, chain), tighter)) = levels.split_first() else {
+        return unary(p);
+    };
+    let mut left = binary(p, tighter)?;
+    let mut count = 0_usize;
+    while p.at_any(*operators) && !p.at_new_statement() {
+        count += 1;
+        if *chain == Chain::No && count > 1 {
+            let message = format!(
+                "{} cannot follow another one like it",
+                p.current().description()
+            );
+            p.error(SpecRule::GRM_11, message);
+        }
+        let binary_expr = left.node.precede(p);
+        p.bump();
+        binary(p, tighter);
+        left = other(binary_expr.complete(p, SyntaxKind::BinaryExpr));
+    }
+    Some(left)
+}
+
+fn unary(p: &mut Parser<'_>) -> Option<Value> {
+    if !p.at(SyntaxKind::Minus) && !p.at(SyntaxKind::Bang) {
+        return postfix(p);
+    }
+    p.nested(|p| {
+        let unary_expr = p.start();
+        p.bump();
+        unary(p);
+        Some(other(unary_expr.complete(p, SyntaxKind::UnaryExpr)))
+    })
+}
+
+fn postfix(p: &mut Parser<'_>) -> Option<Value> {
+    if p.at_any(GREEDY) {
+        let what = p.current().description();
+        p.error(
+            SpecRule::GRM_12,
+            format!("put parentheses around code that starts with {what}"),
+        );
+        let wrapper = p.start();
+        expr(p);
+        return Some(other(wrapper.complete(p, SyntaxKind::Error)));
+    }
+    let mut value = atoms::atom(p)?;
+    loop {
+        value = if p.at(SyntaxKind::Dot) {
+            field(p, value)
+        } else if p.continues_with(SyntaxKind::LParen) {
+            let call = value.node.precede(p);
+            atoms::arguments(p, atoms::Placeholders::Forbidden);
+            other(call.complete(p, SyntaxKind::CallExpr))
+        } else if p.continues_with(SyntaxKind::LBracket) {
+            index(p, value)
+        } else if p.eat_on_line(SyntaxKind::Question) {
+            other(value.node.precede(p).complete(p, SyntaxKind::TryExpr))
+        } else if p.continues_with(SyntaxKind::LBrace) && creates_record(p, value.shape) {
+            let record = value.node.precede(p);
+            records::fields(p);
+            other(record.complete(p, SyntaxKind::RecordExpr))
+        } else {
+            return Some(value);
+        };
+    }
+}
+
+fn creates_record(p: &Parser<'_>, shape: Shape) -> bool {
+    p.records() == Records::Allowed && matches!(shape, Shape::TypeName | Shape::QualifiedTypeName)
+}
+
+fn field(p: &mut Parser<'_>, value: Value) -> Value {
+    let field = value.node.precede(p);
+    p.bump();
+    let shape = if p.eat(SyntaxKind::LowerIdent) {
+        match value.shape {
+            Shape::Name | Shape::Place => value.shape,
+            Shape::TypeName | Shape::QualifiedTypeName | Shape::Other => Shape::Other,
+        }
+    } else if p.eat(SyntaxKind::UpperIdent) {
+        match value.shape {
+            Shape::Name | Shape::TypeName => Shape::QualifiedTypeName,
+            Shape::Place | Shape::QualifiedTypeName | Shape::Other => Shape::Other,
+        }
+    } else if p.eat(SyntaxKind::Integer) {
+        match value.shape {
+            Shape::Name | Shape::Place => Shape::Place,
+            Shape::TypeName | Shape::QualifiedTypeName | Shape::Other => Shape::Other,
+        }
+    } else {
+        p.expected("the name of a field or function");
+        Shape::Other
+    };
+    Value {
+        node: field.complete(p, SyntaxKind::FieldExpr),
+        shape,
+    }
+}
+
+fn index(p: &mut Parser<'_>, value: Value) -> Value {
+    let index = value.node.precede(p);
+    p.bump();
+    p.within(Context::BRACKETS, any_expr);
+    p.expect_anywhere(SyntaxKind::RBracket);
+    let is_place = matches!(value.shape, Shape::Name | Shape::Place);
+    Value {
+        node: index.complete(p, SyntaxKind::IndexExpr),
+        shape: if is_place { Shape::Place } else { Shape::Other },
+    }
+}
