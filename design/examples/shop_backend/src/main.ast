@@ -17,7 +17,7 @@ type Config = { port: u16, database: Secret[String], brokers: String }
 type BadPort = | BadPort(String)
 
 impl Display for BadPort {
-  fn display(local self) -> String {
+  fn display(self) -> String {
     match self { BadPort(text) => "PORT must be a number, not '${text}'" }
   }
 }

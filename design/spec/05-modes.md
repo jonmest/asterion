@@ -1,24 +1,34 @@
 # 05 — Modes: `local` and `once`
 
-Two words can be added to a type. `local` means that a value may not be kept, and `once` that a function may be called only once. Ordinary code needs neither.
+Two words restrict what may be done with a value. `local` means that it may not be kept, and `once` that a function may be called only once. Ordinary code needs neither.
 
 ## 1. Basics
 - **[MODE-01]** **The two modes:** A value is either ordinary or `local`. A function can be called any number of times, or it is `once`. A mode does not change what a value is; it only restricts what may be done with it.
-- **[MODE-02]** Without an annotation, a value is ordinary and a function may be called any number of times.
+- **[MODE-02]** Without an annotation, a value is ordinary and a function may be called any number of times. Functions passed as arguments are the exception: they are `local` (`[MODE-41]`).
 - **[MODE-03]** Modes are checked when the program is compiled. They cost nothing at run time.
-- **[MODE-36]** **Where modes are written:** Modes can be written on parameters, results, and the types of variables. `once` can also be written on fields, variant payloads, and type arguments; `local` cannot, because a container is `local` as a whole.
+- **[MODE-36]** **Where modes are written:** `local` is written only on parameters, such as `tx: local Tx` or `local self`. The variables and closures that hold a `local` value need no annotation. `once` is written before function types, and before type parameters (`[MODE-32]`).
 
 ## 2. `local`: May Not Be Kept
-- **[MODE-04]** A `local` value SHALL NOT be used after the block it belongs to has ended.
-- **[MODE-05]** A `local` value SHALL NOT be returned from its block, stored in an ordinary record or container, or captured by an ordinary closure. It MAY be stored in a variable or a `local` container only if the value's block lasts at least as long as that variable or container. Anything taken out of a `local` container is `local` to the same block.
-- **[MODE-06]** A `local` value MAY be passed to a parameter marked `local`. The called function SHALL NOT keep it, except in its result. A function MAY return a value that holds its `local` arguments if its return type is marked `local`:
+- **[MODE-04]** A `local` value SHALL NOT be used after the block it belongs to has ended. For a parameter, that is the body of the function.
+- **[MODE-05]** A `local` value MAY be used, put into a variable of the same block or one inside it, and passed to a parameter that is `local`. It SHALL NOT be:
+  - returned, raised as an error, or given to `resume`
+  - put into a record, variant, tuple, list, or any other value
+  - used where an ordinary value is expected, such as for a parameter of type `T`
+- **[MODE-06]** Because nothing contains a `local` value, anything read out of one is ordinary, and so is the result of every call. To protect what is inside, make the type `opaque` (`[MOD-14]`).
   ```ml
-  fn push[once T](queue: local Queue[T], item: local T) -> local Queue[T]
+  // fn transaction[T, E](body: fn(local Tx) -> T / E) -> T / {Db | E}
+  let order = transaction(|tx| tx.load(id))   // fine: the order is an ordinary value
+  let saved = transaction(|tx| tx)            // error: tx would outlive the transaction
+  let saved = transaction(|tx| Some(tx))      // error: an Option cannot hold it either
   ```
-  - At each call, the result may live as long as the shortest-lived `local` argument. If no argument was `local`, the result is an ordinary value, so one `push` serves both cases.
-  - A function still SHALL NOT return `local` values from its own block.
-- **[MODE-39]** **Copying out:** `copy(value)` makes an ordinary copy of a `local` value, for code that needs to keep it. The type SHALL NOT contain functions.
-- **[MODE-18]** Numbers, `Bool`, `Char`, and `Unit` are always copied, so `local` does not restrict them.
+- **[MODE-41]** **Functions as arguments:** A parameter whose type is a function type is `local` without saying so. A function that keeps its argument writes `kept`:
+  ```ml
+  fn map[A, B, E](items: List[A], change: fn(A) -> B / E) -> List[B] / E
+  fn button(text: String, on_click: kept fn() -> Unit) -> Button
+  ```
+  - This holds for the parameters of functions, effect operations, trait functions, and function types. An alias of a function type counts as a function type.
+  - Function types elsewhere, such as in a field, a result, or `List[fn() -> Unit]`, are ordinary.
+  - `kept` is written only before the function type of a parameter, and `local` never is.
 
 ## 3. `once`: May Be Called Once
 - **[MODE-21]** **Call-once functions:** A closure that calls or passes on a captured `once` function is itself `once`: it SHALL be called at most once.
@@ -38,25 +48,17 @@ Two words can be added to a type. `local` means that a value may not be kept, an
 - **[MODE-17]** The less restricted value fits where the more restricted one is expected:
   - An ordinary value MAY be passed where a `local` one is expected.
   - An ordinary function MAY be passed where a `once` function is expected.
-  - Neither works the other way around.
+  - A function that does not keep its argument MAY be passed where one that keeps it is expected.
+  - None of these works the other way around.
 
 ## 5. Closures
-- **[MODE-20]** A closure that captures a `local` value is itself `local`, for as long as that value. A closure that uses a `mut` variable from outside shares that variable rather than copying it, so it is also `local` to the variable's block. To keep the current value instead, copy it first: `let now = total`.
-- **[MODE-22]** Standard functions that do not keep their callback, such as `Option.map`, SHALL accept it as `local`, so callbacks may use `local` values and `mut` variables.
-- **[MODE-40]** **`local` in callbacks:** In a signature such as `fn each[T, E](items: local List[T], f: local fn(local T) -> Unit / E) -> Unit / E`, the callback receives elements of `items`. They are `local` only if `items` is. Called with an ordinary list, the callback receives ordinary values. In general:
-  - If the type of the callback's parameter is just a type parameter, such as `T`, its `local` applies only if another argument of the call is `local`. The function cannot make a `T` itself, so the value must come from its arguments. Callbacks count for this only if they return a `local` value.
-  - If it is any other type, its `local` always applies, because the function may have made the value itself:
-  ```ml
-  // fn transaction[T, E](body: local once fn(local Tx) -> T / E) -> T / {Db | E}
-  let order = transaction(|tx| tx.load(id))   // fine
-  let kept = transaction(|tx| tx)             // error: tx is local to the transaction
-  ```
+- **[MODE-20]** A closure that uses a `local` value from outside is itself `local`, for as long as that value. A closure that uses a `mut` variable from outside shares that variable rather than copying it, so it is also `local` to the variable's block. To keep the current value instead, copy it first: `let now = total`.
 - **[MODE-30]** Closures SHALL NOT refer to themselves or to each other in a circle. Top-level functions can.
 
 ## 6. Cleanup and `panic`
 - **[MODE-25]** **Scoped helpers:** A library that offers something that needs cleanup, such as a database transaction, SHOULD offer a function that passes it as a `local` value, so it cannot be kept, and releases it with `defer` (`[EXP-32]`):
   ```ml
-  fn transaction[T, E](body: local once fn(local Tx) -> T / E) -> T / {Db | E} {
+  fn transaction[T, E](body: once fn(local Tx) -> T / E) -> T / {Db | E} {
     let tx = Db.begin()
     defer tx.rollback_if_open()
     let result = body(tx)

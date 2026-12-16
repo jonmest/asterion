@@ -22,8 +22,8 @@
 ## 3. Effect Polymorphism
 - **[EFF-08]** Higher-order functions MAY be polymorphic over an effect row variable `E`. A row is written either as `E` alone or as `{Eff1, Eff2 | E}`, meaning the named effects plus whatever effects `E` stands for:
   ```ml
-  fn map[A, B, E](items: local List[A], f: local fn(local A) -> B / E) -> List[B] / E
-  fn catch[T, X, E](f: local once fn() -> T / {Fail[X] | E}) -> Result[T, X] / E
+  fn map[A, B, E](items: List[A], f: fn(A) -> B / E) -> List[B] / E
+  fn catch[T, X, E](f: once fn() -> T / {Fail[X] | E}) -> Result[T, X] / E
   ```
   At most one row variable MAY appear in a row, and it SHALL come last, after `|`.
 - **[EFF-09]** A function MAY be passed wherever a function with more effects is expected, because it simply does not use the extra ones. In particular, a pure function fits everywhere.
@@ -51,10 +51,10 @@
   - If the body has several versions of the effect, the clause says which one it catches: `Fail[i32].raise(code) => ...`.
   - A function uses the handlers around the place where it is called, not where it was created.
   ```ml
-  fn attempt[T, E](f: local fn() -> T / E) -> Option[T] / E {
+  fn attempt[T, E](f: fn() -> T / E) -> Option[T] / E {
     handle Some(f()) { Fail.raise(_) => None }   // error: the body does not name Fail
   }
-  fn attempt_code[T, E](f: local fn() -> T / {Fail[i32] | E}) -> Option[T] / E {
+  fn attempt_code[T, E](f: fn() -> T / {Fail[i32] | E}) -> Option[T] / E {
     handle Some(f()) { Fail.raise(_) => None }   // catches only the named Fail[i32]
   }
   ```

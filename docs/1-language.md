@@ -116,13 +116,31 @@ defer file.close()
 A bug in the program, such as dividing by zero, is not a failure but a **panic**. It ends the program and cannot be caught.
 
 ## 5. `local` and `once`
-You may never write these two words yourself, but you will see them in libraries.
+You may never write these words yourself, but you will see them in libraries.
 
 **`local` means: use it, but do not keep it.**
 
 ```ml
 let order = transaction(|tx| tx.load(1))   // fine
-let kept = transaction(|tx| tx)            // error: tx ends with the transaction
+let saved = transaction(|tx| tx)           // error: tx ends with the transaction
+```
+
+The signature of `transaction` says so: its `body` gets a `local Tx`.
+
+```ml
+fn transaction[T, E](body: fn(local Tx) -> T / E) -> T / {Db | E}
+```
+
+A function that you pass to another one is `local` automatically. Here, `map` uses `change`, but cannot keep it:
+
+```ml
+fn map[A, B, E](items: List[A], change: fn(A) -> B / E) -> List[B] / E
+```
+
+Some functions have to keep it. They write `kept`:
+
+```ml
+fn button(text: String, on_click: kept fn() -> Unit) -> Button
 ```
 
 **`once` means: this function may be called only once.** `resume` is the most important example. Continuing the same code twice would also run its cleanup twice.

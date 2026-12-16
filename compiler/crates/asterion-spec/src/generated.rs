@@ -24,7 +24,7 @@ impl SpecRule {
     /// `LEX-10`
     pub const LEX_10: Self = Self { id: "LEX-10", text: "A typed hole is written `?` or `?name`, with no whitespace before the name. `[GRM-15]` distinguishes it from the postfix operator `?`." };
     /// `LEX-11`
-    pub const LEX_11: Self = Self { id: "LEX-11", text: "The following tokens are reserved keywords and SHALL NOT be used as identifiers (`module` is reserved for future use):\n- Declarations: `module`, `import`, `pub`, `type`, `opaque`, `unboxed`, `trait`, `impl`, `effect`, `fn`, `let`, `mut`, `extern`, `test`, `deriving`\n- Control flow: `match`, `if`, `else`, `for`, `while`, `in`, `break`, `continue`, `return`, `defer`, `handle`, `resume`, `with`\n- Modes & literals: `local`, `unique`, `once`, `true`, `false`, `self`, `Self`" };
+    pub const LEX_11: Self = Self { id: "LEX-11", text: "The following tokens are reserved keywords and SHALL NOT be used as identifiers (`module` is reserved for future use):\n- Declarations: `module`, `import`, `pub`, `type`, `opaque`, `unboxed`, `trait`, `impl`, `effect`, `fn`, `let`, `mut`, `extern`, `test`, `deriving`\n- Control flow: `match`, `if`, `else`, `for`, `while`, `in`, `break`, `continue`, `return`, `defer`, `handle`, `resume`, `with`\n- Modes & literals: `local`, `kept`, `unique`, `once`, `true`, `false`, `self`, `Self`" };
     /// `LEX-12`
     pub const LEX_12: Self = Self { id: "LEX-12", text: "Integer literals support decimal (`42`), hexadecimal (`0x2A`), octal (`0o52`), and binary (`0b101010`) forms, with optional `_` visual separators (`1_000_000`)." };
     /// `LEX-13`
@@ -94,7 +94,7 @@ impl SpecRule {
     /// `MOD-18`
     pub const MOD_18: Self = Self { id: "MOD-18", text: "Opaque types SHALL NOT implicitly coerce to or from their underlying type across module boundaries." };
     /// `MOD-19`
-    pub const MOD_19: Self = Self { id: "MOD-19", text: "A small prelude is imported into every module. It contains exactly:\n- **Types:** the primitive types, `Option`, `Result`, `Ordering`, `List`, `Array`, `Slice`, `Map`, `Set`, and `Range`, with the variants of `Option` and `Result`.\n- **Effect:** `Fail`.\n- **Traits:** `Eq`, `Ord`, `Hash`, `Debug`, `Display`, `Iter`, and the operator traits `Add`, `Sub`, `Mul`, `Div`, `Rem`, and `Neg`.\n- **Functions:** `panic`, `assert`, and `copy` (`[MODE-39]`)." };
+    pub const MOD_19: Self = Self { id: "MOD-19", text: "A small prelude is imported into every module. It contains exactly:\n- **Types:** the primitive types, `Option`, `Result`, `Ordering`, `List`, `Array`, `Map`, `Set`, and `Range`, with the variants of `Option` and `Result`.\n- **Effect:** `Fail`.\n- **Traits:** `Eq`, `Ord`, `Hash`, `Debug`, `Display`, `Iter`, and the operator traits `Add`, `Sub`, `Mul`, `Div`, `Rem`, and `Neg`.\n- **Functions:** `panic` and `assert`." };
     /// `MOD-20`
     pub const MOD_20: Self = Self { id: "MOD-20", text: "No I/O, clock, randomness, or environment effects SHALL exist in the prelude or as ambient globals." };
     /// `MOD-22`
@@ -136,7 +136,7 @@ impl SpecRule {
     /// `TYP-18`
     pub const TYP_18: Self = Self { id: "TYP-18", text: "A typed hole (`?name`) unifies with the expected type in checking mode (or a fresh type variable in inference mode) and emits a non-fatal diagnostic reporting the expected type, active effects, and in-scope bindings." };
     /// `TYP-19`
-    pub const TYP_19: Self = Self { id: "TYP-19", text: "Traits define ad-hoc polymorphic interfaces: `trait Eq { fn eq(local self, other: local Self) -> Bool }`. Standard traits that only read their arguments SHALL take them as `local`, so they also work for `local` values." };
+    pub const TYP_19: Self = Self { id: "TYP-19", text: "Traits define ad-hoc polymorphic interfaces: `trait Eq { fn eq(self, other: Self) -> Bool }`." };
     /// `TYP-20`
     pub const TYP_20: Self = Self { id: "TYP-20", text: "Generic type parameters MAY carry trait bounds: `fn dedup[T: Eq + Hash](xs: List[T]) -> List[T]`." };
     /// `TYP-21`
@@ -146,7 +146,7 @@ impl SpecRule {
     /// `TYP-23`
     pub const TYP_23: Self = Self { id: "TYP-23", text: "Operators call prelude traits: `+ - * / %` call `Add`, `Sub`, `Mul`, `Div`, and `Rem`; unary `-` calls `Neg`; `==` and `!=` call `Eq`; `<`, `<=`, `>`, and `>=` call `Ord`. Both operands SHALL have the same type. `&&`, `||`, and `!` work only on `Bool`." };
     /// `TYP-34`
-    pub const TYP_34: Self = Self { id: "TYP-34", text: "**Associated types:** A trait MAY declare types that each implementation chooses. They are written `Self.Item` inside the trait and `I.Item` for a type parameter `I`. A bound MAY fix one: `fn total[I: Iter[Item = i32]](items: local I) -> i32`.\n```ml\ntrait Iter {\n  type Item\n  type State\n  fn start(local self) -> local Self.State\n  fn next(local self, state: local Self.State) -> local Option[(Self.Item, Self.State)]\n}\n```" };
+    pub const TYP_34: Self = Self { id: "TYP-34", text: "**Associated types:** A trait MAY declare types that each implementation chooses. They are written `Self.Item` inside the trait and `I.Item` for a type parameter `I`. A bound MAY fix one: `fn total[I: Iter[Item = i32]](items: I) -> i32`.\n```ml\ntrait Iter {\n  type Item\n  type State\n  fn start(self) -> Self.State\n  fn next(self, state: Self.State) -> Option[(Self.Item, Self.State)]\n}\n```" };
     /// `TYP-35`
     pub const TYP_35: Self = Self { id: "TYP-35", text: "**Conditional implementations:** An implementation MAY put bounds on its type parameters: `impl[T: Eq] Eq for List[T] { ... }`. `deriving` adds these bounds automatically. Bounds apply only to type parameters, so looking for an implementation always ends." };
     /// `TYP-36`
@@ -166,7 +166,7 @@ impl SpecRule {
     /// `TYP-29`
     pub const TYP_29: Self = Self { id: "TYP-29", text: "`Result[T, E]` (`Ok(T) | Err(E)`) represents recoverable failures as values." };
     /// `TYP-30`
-    pub const TYP_30: Self = Self { id: "TYP-30", text: "Standard collections are immutable values. Their costs are part of their definition:\n\n| Type | Structure | Cheap operations |\n|---|---|---|\n| `Array[T]` | Contiguous memory. `[a, b]` creates one. | Reading by index |\n| `Slice[T]` | A `local` view of part of an `Array` | Reading by index, taking a smaller slice |\n| `List[T]` | Linked list | Adding and removing at the front |\n| `Map[K, V]`, `Set[T]` | Balanced tree, where keys implement `Ord` | Finding, adding, and removing, all in logarithmic time |\n\n`Map` and `Set` are iterated in key order, so results are the same on every run and target, and equal maps always behave the same." };
+    pub const TYP_30: Self = Self { id: "TYP-30", text: "Standard collections are immutable values. Their costs are part of their definition:\n\n| Type | Structure | Cheap operations |\n|---|---|---|\n| `Array[T]` | Contiguous memory. `[a, b]` creates one. | Reading by index |\n| `List[T]` | Linked list | Adding and removing at the front |\n| `Map[K, V]`, `Set[T]` | Balanced tree, where keys implement `Ord` | Finding, adding, and removing, all in logarithmic time |\n\n`Map` and `Set` are iterated in key order, so results are the same on every run and target, and equal maps always behave the same." };
     /// `TYP-32`
     pub const TYP_32: Self = Self { id: "TYP-32", text: "**No Polymorphic Recursion:** A generic function, type, or effect row SHALL NOT refer to itself with ever-growing type arguments, directly or through others. For example, `type Nested[T] = | End | More(T, Nested[(T, T)])` is a compile-time error, because it would need infinitely many copies." };
     /// `TYP-33`
@@ -204,7 +204,7 @@ impl SpecRule {
     /// `EFF-07`
     pub const EFF_07: Self = Self { id: "EFF-07", text: "Effect rows are unordered sets: `/ {Http, Clock}` is equivalent to `/ {Clock, Http}`, and duplicate effects collapse. Type arguments are part of an effect's identity: `Fail[i32]` and `Fail[String]` are different effects, and a row MAY contain both." };
     /// `EFF-08`
-    pub const EFF_08: Self = Self { id: "EFF-08", text: "Higher-order functions MAY be polymorphic over an effect row variable `E`. A row is written either as `E` alone or as `{Eff1, Eff2 | E}`, meaning the named effects plus whatever effects `E` stands for:\n```ml\nfn map[A, B, E](items: local List[A], f: local fn(local A) -> B / E) -> List[B] / E\nfn catch[T, X, E](f: local once fn() -> T / {Fail[X] | E}) -> Result[T, X] / E\n```\nAt most one row variable MAY appear in a row, and it SHALL come last, after `|`." };
+    pub const EFF_08: Self = Self { id: "EFF-08", text: "Higher-order functions MAY be polymorphic over an effect row variable `E`. A row is written either as `E` alone or as `{Eff1, Eff2 | E}`, meaning the named effects plus whatever effects `E` stands for:\n```ml\nfn map[A, B, E](items: List[A], f: fn(A) -> B / E) -> List[B] / E\nfn catch[T, X, E](f: once fn() -> T / {Fail[X] | E}) -> Result[T, X] / E\n```\nAt most one row variable MAY appear in a row, and it SHALL come last, after `|`." };
     /// `EFF-09`
     pub const EFF_09: Self = Self { id: "EFF-09", text: "A function MAY be passed wherever a function with more effects is expected, because it simply does not use the extra ones. In particular, a pure function fits everywhere." };
     /// `EFF-10`
@@ -228,7 +228,7 @@ impl SpecRule {
     /// `EFF-29`
     pub const EFF_29: Self = Self { id: "EFF-29", text: "**Handler clauses use up nothing from outside:** An operation clause runs once for every operation performed, and the `return` clause can run as well. A clause SHALL NOT use up a `once` function declared outside the `handle` expression." };
     /// `EFF-30`
-    pub const EFF_30: Self = Self { id: "EFF-30", text: "**Which handler catches an operation:** An operation goes to the nearest enclosing handler for exactly its effect, including type arguments. A handler only catches effects that the type of its body names:\n- Effects hidden in a row variable `E` pass through the handler, even if `E` turns out to stand for the same effect. To catch an effect of a function parameter, name it in the parameter's type, as in `{Fail[X] | E}`.\n- A handler for an effect that the type of its body does not name is a compile-time error.\n- If the body has several versions of the effect, the clause says which one it catches: `Fail[i32].raise(code) => ...`.\n- A function uses the handlers around the place where it is called, not where it was created.\n```ml\nfn attempt[T, E](f: local fn() -> T / E) -> Option[T] / E {\n  handle Some(f()) { Fail.raise(_) => None }   // error: the body does not name Fail\n}\nfn attempt_code[T, E](f: local fn() -> T / {Fail[i32] | E}) -> Option[T] / E {\n  handle Some(f()) { Fail.raise(_) => None }   // catches only the named Fail[i32]\n}\n```" };
+    pub const EFF_30: Self = Self { id: "EFF-30", text: "**Which handler catches an operation:** An operation goes to the nearest enclosing handler for exactly its effect, including type arguments. A handler only catches effects that the type of its body names:\n- Effects hidden in a row variable `E` pass through the handler, even if `E` turns out to stand for the same effect. To catch an effect of a function parameter, name it in the parameter's type, as in `{Fail[X] | E}`.\n- A handler for an effect that the type of its body does not name is a compile-time error.\n- If the body has several versions of the effect, the clause says which one it catches: `Fail[i32].raise(code) => ...`.\n- A function uses the handlers around the place where it is called, not where it was created.\n```ml\nfn attempt[T, E](f: fn() -> T / E) -> Option[T] / E {\n  handle Some(f()) { Fail.raise(_) => None }   // error: the body does not name Fail\n}\nfn attempt_code[T, E](f: fn() -> T / {Fail[i32] | E}) -> Option[T] / E {\n  handle Some(f()) { Fail.raise(_) => None }   // catches only the named Fail[i32]\n}\n```" };
     /// `EFF-17`
     pub const EFF_17: Self = Self { id: "EFF-17", text: "The standard prelude defines `effect Fail[E] { fn raise(err: E) -> Never }`." };
     /// `EFF-18`
@@ -240,37 +240,31 @@ impl SpecRule {
     /// `MODE-01`
     pub const MODE_01: Self = Self { id: "MODE-01", text: "**The two modes:** A value is either ordinary or `local`. A function can be called any number of times, or it is `once`. A mode does not change what a value is; it only restricts what may be done with it." };
     /// `MODE-02`
-    pub const MODE_02: Self = Self { id: "MODE-02", text: "Without an annotation, a value is ordinary and a function may be called any number of times." };
+    pub const MODE_02: Self = Self { id: "MODE-02", text: "Without an annotation, a value is ordinary and a function may be called any number of times. Functions passed as arguments are the exception: they are `local` (`[MODE-41]`)." };
     /// `MODE-03`
     pub const MODE_03: Self = Self { id: "MODE-03", text: "Modes are checked when the program is compiled. They cost nothing at run time." };
     /// `MODE-36`
-    pub const MODE_36: Self = Self { id: "MODE-36", text: "**Where modes are written:** Modes can be written on parameters, results, and the types of variables. `once` can also be written on fields, variant payloads, and type arguments; `local` cannot, because a container is `local` as a whole." };
+    pub const MODE_36: Self = Self { id: "MODE-36", text: "**Where modes are written:** `local` is written only on parameters, such as `tx: local Tx` or `local self`. The variables and closures that hold a `local` value need no annotation. `once` is written before function types, and before type parameters (`[MODE-32]`)." };
     /// `MODE-04`
-    pub const MODE_04: Self = Self { id: "MODE-04", text: "A `local` value SHALL NOT be used after the block it belongs to has ended." };
+    pub const MODE_04: Self = Self { id: "MODE-04", text: "A `local` value SHALL NOT be used after the block it belongs to has ended. For a parameter, that is the body of the function." };
     /// `MODE-05`
-    pub const MODE_05: Self = Self { id: "MODE-05", text: "A `local` value SHALL NOT be returned from its block, stored in an ordinary record or container, or captured by an ordinary closure. It MAY be stored in a variable or a `local` container only if the value's block lasts at least as long as that variable or container. Anything taken out of a `local` container is `local` to the same block." };
+    pub const MODE_05: Self = Self { id: "MODE-05", text: "A `local` value MAY be used, put into a variable of the same block or one inside it, and passed to a parameter that is `local`. It SHALL NOT be:\n- returned, raised as an error, or given to `resume`\n- put into a record, variant, tuple, list, or any other value\n- used where an ordinary value is expected, such as for a parameter of type `T`" };
     /// `MODE-06`
-    pub const MODE_06: Self = Self { id: "MODE-06", text: "A `local` value MAY be passed to a parameter marked `local`. The called function SHALL NOT keep it, except in its result. A function MAY return a value that holds its `local` arguments if its return type is marked `local`:\n```ml\nfn push[once T](queue: local Queue[T], item: local T) -> local Queue[T]\n```\n- At each call, the result may live as long as the shortest-lived `local` argument. If no argument was `local`, the result is an ordinary value, so one `push` serves both cases.\n- A function still SHALL NOT return `local` values from its own block." };
-    /// `MODE-39`
-    pub const MODE_39: Self = Self { id: "MODE-39", text: "**Copying out:** `copy(value)` makes an ordinary copy of a `local` value, for code that needs to keep it. The type SHALL NOT contain functions." };
-    /// `MODE-18`
-    pub const MODE_18: Self = Self { id: "MODE-18", text: "Numbers, `Bool`, `Char`, and `Unit` are always copied, so `local` does not restrict them." };
+    pub const MODE_06: Self = Self { id: "MODE-06", text: "Because nothing contains a `local` value, anything read out of one is ordinary, and so is the result of every call. To protect what is inside, make the type `opaque` (`[MOD-14]`).\n```ml\n// fn transaction[T, E](body: fn(local Tx) -> T / E) -> T / {Db | E}\nlet order = transaction(|tx| tx.load(id))   // fine: the order is an ordinary value\nlet saved = transaction(|tx| tx)            // error: tx would outlive the transaction\nlet saved = transaction(|tx| Some(tx))      // error: an Option cannot hold it either\n```" };
+    /// `MODE-41`
+    pub const MODE_41: Self = Self { id: "MODE-41", text: "**Functions as arguments:** A parameter whose type is a function type is `local` without saying so. A function that keeps its argument writes `kept`:\n```ml\nfn map[A, B, E](items: List[A], change: fn(A) -> B / E) -> List[B] / E\nfn button(text: String, on_click: kept fn() -> Unit) -> Button\n```\n- This holds for the parameters of functions, effect operations, trait functions, and function types. An alias of a function type counts as a function type.\n- Function types elsewhere, such as in a field, a result, or `List[fn() -> Unit]`, are ordinary.\n- `kept` is written only before the function type of a parameter, and `local` never is." };
     /// `MODE-21`
     pub const MODE_21: Self = Self { id: "MODE-21", text: "**Call-once functions:** A closure that calls or passes on a captured `once` function is itself `once`: it SHALL be called at most once.\n- The compiler infers this for closures. It is written only in types, e.g. `fn run(f: once fn() -> Unit)`.\n- Calling, passing, or storing a `once` function uses it up. Using the same variable again on the same path is a compile-time error.\n- A value that contains a `once` function follows the same rule, so it cannot be shared to get a second call.\n```ml\nfn run(task: once fn() -> Unit) -> Unit {\n  let start = || task()   // task is once, so start is too\n  start()\n  start()                 // error: start was already used\n}\n```" };
     /// `MODE-32`
     pub const MODE_32: Self = Self { id: "MODE-32", text: "**Containers of `once` values:** A type parameter accepts types that contain `once` functions only if it is written `[once T]`. The body is then checked as if every `T` can be used only once, so it cannot copy one. `Option`, `Result`, and the standard containers SHALL be declared this way." };
     /// `MODE-17`
-    pub const MODE_17: Self = Self { id: "MODE-17", text: "The less restricted value fits where the more restricted one is expected:\n- An ordinary value MAY be passed where a `local` one is expected.\n- An ordinary function MAY be passed where a `once` function is expected.\n- Neither works the other way around." };
+    pub const MODE_17: Self = Self { id: "MODE-17", text: "The less restricted value fits where the more restricted one is expected:\n- An ordinary value MAY be passed where a `local` one is expected.\n- An ordinary function MAY be passed where a `once` function is expected.\n- A function that does not keep its argument MAY be passed where one that keeps it is expected.\n- None of these works the other way around." };
     /// `MODE-20`
-    pub const MODE_20: Self = Self { id: "MODE-20", text: "A closure that captures a `local` value is itself `local`, for as long as that value. A closure that uses a `mut` variable from outside shares that variable rather than copying it, so it is also `local` to the variable's block. To keep the current value instead, copy it first: `let now = total`." };
-    /// `MODE-22`
-    pub const MODE_22: Self = Self { id: "MODE-22", text: "Standard functions that do not keep their callback, such as `Option.map`, SHALL accept it as `local`, so callbacks may use `local` values and `mut` variables." };
-    /// `MODE-40`
-    pub const MODE_40: Self = Self { id: "MODE-40", text: "**`local` in callbacks:** In a signature such as `fn each[T, E](items: local List[T], f: local fn(local T) -> Unit / E) -> Unit / E`, the callback receives elements of `items`. They are `local` only if `items` is. Called with an ordinary list, the callback receives ordinary values. In general:\n- If the type of the callback's parameter is just a type parameter, such as `T`, its `local` applies only if another argument of the call is `local`. The function cannot make a `T` itself, so the value must come from its arguments. Callbacks count for this only if they return a `local` value.\n- If it is any other type, its `local` always applies, because the function may have made the value itself:\n```ml\n// fn transaction[T, E](body: local once fn(local Tx) -> T / E) -> T / {Db | E}\nlet order = transaction(|tx| tx.load(id))   // fine\nlet kept = transaction(|tx| tx)             // error: tx is local to the transaction\n```" };
+    pub const MODE_20: Self = Self { id: "MODE-20", text: "A closure that uses a `local` value from outside is itself `local`, for as long as that value. A closure that uses a `mut` variable from outside shares that variable rather than copying it, so it is also `local` to the variable's block. To keep the current value instead, copy it first: `let now = total`." };
     /// `MODE-30`
     pub const MODE_30: Self = Self { id: "MODE-30", text: "Closures SHALL NOT refer to themselves or to each other in a circle. Top-level functions can." };
     /// `MODE-25`
-    pub const MODE_25: Self = Self { id: "MODE-25", text: "**Scoped helpers:** A library that offers something that needs cleanup, such as a database transaction, SHOULD offer a function that passes it as a `local` value, so it cannot be kept, and releases it with `defer` (`[EXP-32]`):\n```ml\nfn transaction[T, E](body: local once fn(local Tx) -> T / E) -> T / {Db | E} {\n  let tx = Db.begin()\n  defer tx.rollback_if_open()\n  let result = body(tx)\n  tx.commit()\n  result\n}\n```" };
+    pub const MODE_25: Self = Self { id: "MODE-25", text: "**Scoped helpers:** A library that offers something that needs cleanup, such as a database transaction, SHOULD offer a function that passes it as a `local` value, so it cannot be kept, and releases it with `defer` (`[EXP-32]`):\n```ml\nfn transaction[T, E](body: once fn(local Tx) -> T / E) -> T / {Db | E} {\n  let tx = Db.begin()\n  defer tx.rollback_if_open()\n  let result = body(tx)\n  tx.commit()\n  result\n}\n```" };
     /// `MODE-26`
     pub const MODE_26: Self = Self { id: "MODE-26", text: "**`panic`:** A `panic` signals a bug and cannot be caught. It ends the whole program, per `[PRG-05]`. Pending `defer` expressions are NOT guaranteed to run." };
     /// `EXP-01`
@@ -316,7 +310,7 @@ impl SpecRule {
     /// `EXP-47`
     pub const EXP_47: Self = Self { id: "EXP-47", text: "`&&` and `||` evaluate the right side only when the left side does not decide the result." };
     /// `EXP-19`
-    pub const EXP_19: Self = Self { id: "EXP-19", text: "`for pat in items { body }` iterates over any type implementing the `Iter` trait `[TYP-34]`; `body` has type `Unit`. It borrows `items` for the length of the loop. `a..b` and `a..=b` create a `Range` of integers, without and with the upper end; if the start is greater than the end, the range is empty." };
+    pub const EXP_19: Self = Self { id: "EXP-19", text: "`for pat in items { body }` iterates over any type implementing the `Iter` trait `[TYP-34]`; `body` has type `Unit`. `a..b` and `a..=b` create a `Range` of integers, without and with the upper end; if the start is greater than the end, the range is empty." };
     /// `EXP-20`
     pub const EXP_20: Self = Self { id: "EXP-20", text: "`while cond { body }` and `while let pat = expr { body }` repeat while the condition or pattern holds; `body` has type `Unit`." };
     /// `EXP-21`
@@ -360,7 +354,7 @@ impl SpecRule {
     /// `EXP-41`
     pub const EXP_41: Self = Self { id: "EXP-41", text: "To call a function stored in a record field, put the field access in parentheses: `(button.on_click)(event)`." };
     /// `EXP-42`
-    pub const EXP_42: Self = Self { id: "EXP-42", text: "`items[i]` reads the element at index `i` of an `Array` or `Slice`, where `i: usize`. An index out of range is a `panic`. `items.get(i)` returns an `Option` instead." };
+    pub const EXP_42: Self = Self { id: "EXP-42", text: "`items[i]` reads the element at index `i` of an `Array`, where `i: usize`. An index out of range is a `panic`. `items.get(i)` returns an `Option` instead." };
     /// `FFI-01`
     pub const FFI_01: Self = Self { id: "FFI-01", text: "Foreign functions are declared inside target-tagged `extern` blocks:\n```ml\nextern \"c\" {\n  fn sqlite3_open(path: CStr, db: Ptr[Ptr[SqliteDb]]) -> i32 / {IO}\n}\n\nextern \"js\" from \"date-fns\" {\n  fn format(date: JsValue, fmt: String) -> String / {}\n}\n```" };
     /// `FFI-02`
@@ -450,7 +444,7 @@ impl SpecRule {
     /// `PRG-08`
     pub const PRG_08: Self = Self { id: "PRG-08", text: "`IO` has no operations, so it cannot be handled. It marks code that reaches the outside world through `extern`, and it stays visible in every caller's row up to `main`." };
     /// `PRG-09`
-    pub const PRG_09: Self = Self { id: "PRG-09", text: "An application effect such as `Db` or `Orders` is connected to the real world by a **handler function**: a function that takes a body using the effect and handles it, using system effects to do so. `main` combines handler functions.\n```ml\n// in an adapter module\npub fn with_postgres[T, E](url: String, body: local once fn() -> T / {Db | E})\n  -> T / {Net, Fail[DbError] | E} {\n  let pool = Pool.open(url)     // can fail: no database, no program\n  defer pool.close()\n  handle body() {\n    Db.query(query) => resume(Result.catch(|| pool.run(query)))\n  }\n}\n\n// in main.ast\nfn main() -> Unit / {Env, Net, Fail[StartupError], Fail[DbError]} {\n  let config = load_config()\n  postgres.with_postgres(config.db_url, || {\n    server.run(config.port, orders.handle_request)\n  })\n}\n```\nA failing query is reported where it was made (`[EFF-44]`), so it does not end the program. A test calls the same code with a different handler function, for example one that keeps its data in memory." };
+    pub const PRG_09: Self = Self { id: "PRG-09", text: "An application effect such as `Db` or `Orders` is connected to the real world by a **handler function**: a function that takes a body using the effect and handles it, using system effects to do so. `main` combines handler functions.\n```ml\n// in an adapter module\npub fn with_postgres[T, E](url: String, body: once fn() -> T / {Db | E})\n  -> T / {Net, Fail[DbError] | E} {\n  let pool = Pool.open(url)     // can fail: no database, no program\n  defer pool.close()\n  handle body() {\n    Db.query(query) => resume(Result.catch(|| pool.run(query)))\n  }\n}\n\n// in main.ast\nfn main() -> Unit / {Env, Net, Fail[StartupError], Fail[DbError]} {\n  let config = load_config()\n  postgres.with_postgres(config.db_url, || {\n    server.run(config.port, orders.handle_request)\n  })\n}\n```\nA failing query is reported where it was made (`[EFF-44]`), so it does not end the program. A test calls the same code with a different handler function, for example one that keeps its data in memory." };
 
     /// All rules, in the order of the specification.
     pub const ALL: &[Self] = &[
@@ -578,14 +572,11 @@ impl SpecRule {
         Self::MODE_04,
         Self::MODE_05,
         Self::MODE_06,
-        Self::MODE_39,
-        Self::MODE_18,
+        Self::MODE_41,
         Self::MODE_21,
         Self::MODE_32,
         Self::MODE_17,
         Self::MODE_20,
-        Self::MODE_22,
-        Self::MODE_40,
         Self::MODE_30,
         Self::MODE_25,
         Self::MODE_26,

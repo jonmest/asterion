@@ -19,7 +19,7 @@ fn access(request: local Request, call: OrderApi.Call) -> Result[Caller, Denied]
 
 fn signed_in(request: local Request) -> Result[Caller, Denied] {
   match request.cookie("customer") {
-    Some(name) => Ok(Customer(copy(name)))
+    Some(name) => Ok(Customer(name))
     None => Err(Denied.NotSignedIn)
   }
 }

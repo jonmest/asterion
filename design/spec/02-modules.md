@@ -37,10 +37,10 @@
 
 ## 6. Prelude
 - **[MOD-19]** A small prelude is imported into every module. It contains exactly:
-  - **Types:** the primitive types, `Option`, `Result`, `Ordering`, `List`, `Array`, `Slice`, `Map`, `Set`, and `Range`, with the variants of `Option` and `Result`.
+  - **Types:** the primitive types, `Option`, `Result`, `Ordering`, `List`, `Array`, `Map`, `Set`, and `Range`, with the variants of `Option` and `Result`.
   - **Effect:** `Fail`.
   - **Traits:** `Eq`, `Ord`, `Hash`, `Debug`, `Display`, `Iter`, and the operator traits `Add`, `Sub`, `Mul`, `Div`, `Rem`, and `Neg`.
-  - **Functions:** `panic`, `assert`, and `copy` (`[MODE-39]`).
+  - **Functions:** `panic` and `assert`.
 - **[MOD-20]** No I/O, clock, randomness, or environment effects SHALL exist in the prelude or as ambient globals.
 
 ## 7. Tests

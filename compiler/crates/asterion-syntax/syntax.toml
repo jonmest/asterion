@@ -3,7 +3,7 @@
 
 keywords = [
   "break", "continue", "defer", "deriving", "effect", "else", "extern", "false", "fn", "for",
-  "handle", "if", "impl", "import", "in", "let", "local", "match", "module", "mut", "once",
+  "handle", "if", "impl", "import", "in", "kept", "let", "local", "match", "module", "mut", "once",
   "opaque", "pub", "resume", "return", "self", "Self", "test", "trait", "true", "type", "unboxed",
   "unique", "while", "with",
 ]

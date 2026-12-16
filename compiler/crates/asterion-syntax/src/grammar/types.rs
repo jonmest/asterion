@@ -8,6 +8,7 @@ use crate::parser::{Context, Marker, Parser};
 
 const MODES: TokenSet = TokenSet::new(&[
     SyntaxKind::LocalKw,
+    SyntaxKind::KeptKw,
     SyntaxKind::UniqueKw,
     SyntaxKind::OnceKw,
 ]);

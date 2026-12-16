@@ -70,6 +70,8 @@ pub struct FunctionType {
 pub enum Mode {
     /// `local`
     Local,
+    /// `kept`
+    Kept,
     /// `unique`
     Unique,
     /// `once`
@@ -405,8 +407,9 @@ pub(crate) enum Owner {
 }
 
 fn mode(kind: SyntaxKind) -> Option<Mode> {
-    const MODES: [(SyntaxKind, Mode); 3] = [
+    const MODES: [(SyntaxKind, Mode); 4] = [
         (SyntaxKind::LocalKw, Mode::Local),
+        (SyntaxKind::KeptKw, Mode::Kept),
         (SyntaxKind::UniqueKw, Mode::Unique),
         (SyntaxKind::OnceKw, Mode::Once),
     ];

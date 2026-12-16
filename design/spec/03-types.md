@@ -29,18 +29,18 @@
 - **[TYP-18]** A typed hole (`?name`) unifies with the expected type in checking mode (or a fresh type variable in inference mode) and emits a non-fatal diagnostic reporting the expected type, active effects, and in-scope bindings.
 
 ## 5. Traits & Coherence
-- **[TYP-19]** Traits define ad-hoc polymorphic interfaces: `trait Eq { fn eq(local self, other: local Self) -> Bool }`. Standard traits that only read their arguments SHALL take them as `local`, so they also work for `local` values.
+- **[TYP-19]** Traits define ad-hoc polymorphic interfaces: `trait Eq { fn eq(self, other: Self) -> Bool }`.
 - **[TYP-20]** Generic type parameters MAY carry trait bounds: `fn dedup[T: Eq + Hash](xs: List[T]) -> List[T]`.
 - **[TYP-21]** Trait implementations (`impl Trait for Type { ... }`) SHALL obey the **orphan rule** to preserve global coherence: either `Trait` or `Type` SHALL be defined in the current package.
 - **[TYP-22]** Two implementations of the same trait SHALL NOT be able to apply to the same type. This includes generic ones: `impl[T] Show for List[T]` and `impl Show for List[i32]` conflict.
 - **[TYP-23]** Operators call prelude traits: `+ - * / %` call `Add`, `Sub`, `Mul`, `Div`, and `Rem`; unary `-` calls `Neg`; `==` and `!=` call `Eq`; `<`, `<=`, `>`, and `>=` call `Ord`. Both operands SHALL have the same type. `&&`, `||`, and `!` work only on `Bool`.
-- **[TYP-34]** **Associated types:** A trait MAY declare types that each implementation chooses. They are written `Self.Item` inside the trait and `I.Item` for a type parameter `I`. A bound MAY fix one: `fn total[I: Iter[Item = i32]](items: local I) -> i32`.
+- **[TYP-34]** **Associated types:** A trait MAY declare types that each implementation chooses. They are written `Self.Item` inside the trait and `I.Item` for a type parameter `I`. A bound MAY fix one: `fn total[I: Iter[Item = i32]](items: I) -> i32`.
   ```ml
   trait Iter {
     type Item
     type State
-    fn start(local self) -> local Self.State
-    fn next(local self, state: local Self.State) -> local Option[(Self.Item, Self.State)]
+    fn start(self) -> Self.State
+    fn next(self, state: Self.State) -> Option[(Self.Item, Self.State)]
   }
   ```
 - **[TYP-35]** **Conditional implementations:** An implementation MAY put bounds on its type parameters: `impl[T: Eq] Eq for List[T] { ... }`. `deriving` adds these bounds automatically. Bounds apply only to type parameters, so looking for an implementation always ends.
@@ -61,7 +61,6 @@
   | Type | Structure | Cheap operations |
   |---|---|---|
   | `Array[T]` | Contiguous memory. `[a, b]` creates one. | Reading by index |
-  | `Slice[T]` | A `local` view of part of an `Array` | Reading by index, taking a smaller slice |
   | `List[T]` | Linked list | Adding and removing at the front |
   | `Map[K, V]`, `Set[T]` | Balanced tree, where keys implement `Ord` | Finding, adding, and removing, all in logarithmic time |
 

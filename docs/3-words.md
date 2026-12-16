@@ -23,7 +23,8 @@ Every technical word we use, sorted by where you meet it.
 | **Handler** | The code that answers the operations of an effect |
 | **Resume** | Continue the code that was waiting for an answer |
 | **Panic** | The program ends because of a bug |
-| **Mode** | A restriction on how a value is used: `local` or `once` |
+| **Mode** | A restriction on how a value is used: `local` (do not keep it) or `once` (call it only once) |
+| **Kept** | A function argument that is still used after the call, such as what happens on a click |
 
 ## In the Compiler
 | Word | Meaning |

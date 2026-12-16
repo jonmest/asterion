@@ -138,6 +138,8 @@ pub enum SyntaxKind {
     ImportKw,
     /// `in`
     InKw,
+    /// `kept`
+    KeptKw,
     /// `let`
     LetKw,
     /// `local`
@@ -431,6 +433,7 @@ pub(crate) const KINDS: &[(SyntaxKind, &str)] = &[
     (SyntaxKind::ImplKw, "`impl`"),
     (SyntaxKind::ImportKw, "`import`"),
     (SyntaxKind::InKw, "`in`"),
+    (SyntaxKind::KeptKw, "`kept`"),
     (SyntaxKind::LetKw, "`let`"),
     (SyntaxKind::LocalKw, "`local`"),
     (SyntaxKind::MatchKw, "`match`"),
@@ -562,6 +565,7 @@ pub(crate) const KEYWORDS: &[(&str, SyntaxKind)] = &[
     ("impl", SyntaxKind::ImplKw),
     ("import", SyntaxKind::ImportKw),
     ("in", SyntaxKind::InKw),
+    ("kept", SyntaxKind::KeptKw),
     ("let", SyntaxKind::LetKw),
     ("local", SyntaxKind::LocalKw),
     ("match", SyntaxKind::MatchKw),

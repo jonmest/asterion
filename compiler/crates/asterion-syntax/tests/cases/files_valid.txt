@@ -47,6 +47,7 @@ fn handle_request(req: Request) -> Response / {Db, Http, Fail[AppError]} {
 ----
 fn curried(a: A) -> (fn(B) -> C) / {Db} { x }
 fn run(f: once fn() -> Unit / {Fail[X] | E}) -> Unit / E { f() }
+fn button(text: String, on_click: kept fn() -> Unit) -> Button { Button { text, on_click } }
 ----
 trait Ord: Eq + Hash { fn compare(local self, other: local Self) -> Order, fn less(local self, o: local Self) -> Bool { self.compare(o) == Less } }
 ----

@@ -48,7 +48,7 @@ extern      = "extern" string [ "from" string ] "{" { signature } "}" ;
 
 ## 3. Types
 ```ebnf
-type        = { "local" | "unique" | "once" } base_type ;
+type        = { "local" | "kept" | "unique" | "once" } base_type ;
 type_args   = "[" list(type | row) "]" ;
 base_type   = type_name [ type_args ]
             | "(" list(type) ")"

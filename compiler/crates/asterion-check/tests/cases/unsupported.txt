@@ -7,6 +7,7 @@ type B[T: Show] = { x: T }
 fn f(x: local i32) -> i32 { x }
 fn g() -> i32 / {Http} { 1 }
 fn h(f: fn() -> i32 / {Http}) -> i32 { 1 }
+fn k(f: kept fn() -> i32) -> i32 { 1 }
 ----
 fn a() -> Unit { for _ in 0..3 { () } }
 fn b() -> Unit { while true { break } }

@@ -88,7 +88,7 @@ impl<'a, 'b> Written<'a, 'b> {
                 }
             }
             TypeRef::WithModes(..) => {
-                let what = "`local`, `unique`, and `once` are";
+                let what = "`local`, `kept`, `unique`, and `once` are";
                 self.unsupported(SpecRule::MODE_01, node, what)
             }
             TypeRef::Associated(..) => {

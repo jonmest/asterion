@@ -20,7 +20,7 @@
 - **[LEX-11]** The following tokens are reserved keywords and SHALL NOT be used as identifiers (`module` is reserved for future use):
   - Declarations: `module`, `import`, `pub`, `type`, `opaque`, `unboxed`, `trait`, `impl`, `effect`, `fn`, `let`, `mut`, `extern`, `test`, `deriving`
   - Control flow: `match`, `if`, `else`, `for`, `while`, `in`, `break`, `continue`, `return`, `defer`, `handle`, `resume`, `with`
-  - Modes & literals: `local`, `unique`, `once`, `true`, `false`, `self`, `Self`
+  - Modes & literals: `local`, `kept`, `unique`, `once`, `true`, `false`, `self`, `Self`
 
 ## 5. Literals
 - **[LEX-12]** Integer literals support decimal (`42`), hexadecimal (`0x2A`), octal (`0o52`), and binary (`0b101010`) forms, with optional `_` visual separators (`1_000_000`).
