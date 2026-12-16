@@ -1,0 +1,195 @@
+//! What creates values of records, variants, and wrapping `opaque` types, and which variant a name
+//! means (TYP-40).
+
+use asterion_diag::{Diagnostics, ErrorReported, Report};
+use asterion_resolve::{Constructor, Payload, TypeDefinition, did_you_mean, unknown_variant};
+use asterion_span::{Anchor, ItemId, NodeId, Symbol};
+use asterion_spec::SpecRule;
+
+use crate::checked::Creator;
+use crate::checker::Checker;
+use crate::context::Context;
+use crate::types::{Ty, TyId, Types};
+use crate::written::{Source, Written};
+
+/// A constructor with its type arguments.
+pub(crate) struct Instance {
+    pub(crate) creator: Creator,
+    /// Its name.
+    pub(crate) name: Symbol,
+    /// The type of what it creates.
+    pub(crate) ty: TyId,
+    pub(crate) content: Content,
+}
+
+/// What a value contains.
+pub(crate) enum Content {
+    Nothing,
+    Positional(Box<[TyId]>),
+    Labeled(Box<[(Symbol, TyId)]>),
+}
+
+/// What a value that was created by `creator` contains. Returns `None` if there is no such variant,
+/// or if the type has several.
+pub(crate) fn content(
+    creator: Creator,
+    arguments: &[TyId],
+    context: Context<'_>,
+    types: &mut Types,
+) -> Option<Content> {
+    let declared = context.declared(creator.item)?;
+    let source = Source {
+        written: &declared.signature.types,
+        arguments,
+    };
+    let mut hidden = Diagnostics::default();
+    let mut written = Written::new(context, creator.item, types, &mut hidden);
+    let mut labeled = |fields: &[asterion_resolve::Field]| {
+        let fields = fields.iter();
+        let fields = fields.map(|field| (field.name, written.ty(field.ty, source)));
+        Content::Labeled(fields.collect())
+    };
+    match (declared.definition, creator.variant) {
+        (TypeDefinition::Record(fields), None) => Some(labeled(fields)),
+        (TypeDefinition::Wrapper(ty), None) => {
+            Some(Content::Positional([written.ty(*ty, source)].into()))
+        }
+        (TypeDefinition::Sum(variants), Some(name)) => {
+            let variant = variants.iter().find(|variant| variant.name == name)?;
+            Some(match &variant.payload {
+                Payload::Nothing => Content::Nothing,
+                Payload::Labeled(fields) => labeled(fields),
+                Payload::Positional(parts) => {
+                    let parts = parts.iter().map(|part| written.ty(*part, source));
+                    Content::Positional(parts.collect())
+                }
+            })
+        }
+        (
+            TypeDefinition::Record(_)
+            | TypeDefinition::Wrapper(_)
+            | TypeDefinition::Sum(_)
+            | TypeDefinition::Alias(_),
+            _,
+        ) => None,
+    }
+}
+
+impl Checker<'_, '_> {
+    /// Finds out what a constructor creates. `want` is the type that is expected for its value, or
+    /// for the function that creates it.
+    pub(crate) fn instance(
+        &mut self,
+        constructor: Constructor,
+        want: Option<TyId>,
+        node: NodeId,
+    ) -> Result<Instance, ErrorReported> {
+        let want = want.map(|want| {
+            if let Ty::Function(_, result) = self.unifier.get(want) {
+                *result
+            } else {
+                want
+            }
+        });
+        let (item, variant) = match constructor {
+            Constructor::Type(item) => (item, None),
+            Constructor::Variant { of, name } => (of, Some(name)),
+            Constructor::Unqualified { name, fallback } => {
+                (self.owner(name, fallback, want, node)?, Some(name))
+            }
+        };
+        let name = variant.unwrap_or(item.name);
+        let generics = self.context.declared(item);
+        let generics = generics.map_or(&[][..], |declared| declared.generics);
+        let arguments = self.fresh(generics, name, node);
+        let mut hidden = Diagnostics::default();
+        let types = &mut self.unifier.types;
+        let ty =
+            Written::new(self.context, self.item, types, &mut hidden).named(item, arguments, node);
+        let (item, arguments) = match self.unifier.get(ty).clone() {
+            Ty::Named(item, arguments) => (item, arguments),
+            Ty::Error(error) => return Err(error),
+            Ty::Primitive(_) | Ty::Param(_) | Ty::Tuple(_) | Ty::Function(..) | Ty::Variable(_) => {
+                return Err(self.not_by_name(name, ty, node));
+            }
+        };
+        if !self.context.is_open(item, self.item) {
+            return Err(self.closed(item, node));
+        }
+        if let Some(want) = want {
+            // If this is impossible, it is reported with the whole expression.
+            let _fits = self.unifier.unify(ty, want);
+        }
+        let creator = Creator { item, variant };
+        match content(creator, &arguments, self.context, &mut self.unifier.types) {
+            Some(content) => Ok(Instance {
+                creator,
+                name,
+                ty,
+                content,
+            }),
+            None => Err(self.not_by_name(name, ty, node)),
+        }
+    }
+
+    fn not_by_name(&mut self, name: Symbol, ty: TyId, node: NodeId) -> ErrorReported {
+        let (name, ty) = (self.text(name), self.writer().text(ty));
+        let message = if name == ty {
+            format!("`{name}` is a type, not a value")
+        } else {
+            format!("`{name}` stands for `{ty}`, whose values are not created by name")
+        };
+        self.report(Report::new(SpecRule::MOD_24, self.place(node), message))
+    }
+
+    /// Reports code that looks into an `opaque` type of another module.
+    pub(crate) fn closed(&mut self, item: ItemId, node: NodeId) -> ErrorReported {
+        let name = self.text(item.name);
+        let message = format!("only the module that declares `{name}` can create or open it");
+        self.report(Report::new(SpecRule::MOD_14, self.place(node), message))
+    }
+
+    /// The type that the variant `name` belongs to: the expected one if it has such a variant,
+    /// and otherwise the one that the module suggests.
+    fn owner(
+        &mut self,
+        name: Symbol,
+        fallback: Option<ItemId>,
+        want: Option<TyId>,
+        node: NodeId,
+    ) -> Result<ItemId, ErrorReported> {
+        let wanted = match want.map(|want| self.unifier.get(want)) {
+            Some(Ty::Named(item, _)) => Some(*item),
+            Some(Ty::Error(error)) if fallback.is_none() => return Err(*error),
+            _ => None,
+        };
+        let found = wanted.and_then(|item| self.context.program().item(item));
+        let variants = found.map_or(&[][..], |item| item.variants(self.item.file));
+        if let Some(item) = found
+            && variants.contains(&name)
+        {
+            return Ok(item.id);
+        }
+        if let Some(fallback) = fallback {
+            return Ok(fallback);
+        }
+        let anchor = Anchor {
+            item: self.item,
+            node,
+        };
+        let report = match wanted {
+            Some(item) if !variants.is_empty() && self.context.names.find(name).is_none() => {
+                let (owner, text) = (self.text(item.name), self.text(name));
+                let message = format!("`{owner}` has no variant called `{text}`");
+                let report = Report::new(SpecRule::TYP_40, self.place(node), message);
+                let names = variants.iter().map(|variant| self.text(*variant));
+                did_you_mean(report, &text, names)
+            }
+            Some(item) if variants.is_empty() && self.context.is_sum(item) => {
+                return Err(self.closed(item, node));
+            }
+            _ => unknown_variant(name, &self.context.names, anchor),
+        };
+        Err(self.report(report))
+    }
+}
