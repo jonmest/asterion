@@ -1,0 +1,13 @@
+id: no-message-sentences
+valid:
+  - |
+    fn f() { g("this is not a record"); }
+  - |
+    fn f() { g("`Open` contains nothing; leave out the parentheses"); }
+  - |
+    fn f() { g("Option"); }
+invalid:
+  - |
+    fn f() { g("This is not a record"); }
+  - |
+    fn f() { g("this is not a record."); }

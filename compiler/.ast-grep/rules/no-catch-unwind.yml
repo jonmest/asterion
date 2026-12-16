@@ -1,0 +1,7 @@
+id: no-catch-unwind
+language: rust
+severity: error
+message: "Report a diagnostic, or use `ice!`, instead of crashing and catching the crash (STD-03)."
+rule:
+  kind: identifier
+  regex: "^catch_unwind$"

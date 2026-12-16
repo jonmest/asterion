@@ -1,0 +1,13 @@
+id: no-unnamed-fields
+valid:
+  - |
+    pub struct S { pub fields: Vec<Field> }
+  - |
+    struct S { history: Vec<(Id, Variable)> }
+  - |
+    pub struct S(Id, Name);
+invalid:
+  - |
+    pub struct S { pub fields: Vec<(Name, Type)> }
+  - |
+    type Fit = (Pattern, Type);

@@ -1,0 +1,7 @@
+id: no-catch-unwind
+valid:
+  - |
+    fn f() { ice!(diagnostics, place, "lost"); }
+invalid:
+  - |
+    fn f() { let _ = panic::catch_unwind(g); }

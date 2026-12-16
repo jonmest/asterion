@@ -1,0 +1,15 @@
+id: no-tuple-parameters
+valid:
+  - |
+    fn f(first: A, second: B) {}
+  - |
+    fn f(Branch { fit, block }: Branch) {}
+  - |
+    fn f() { pairs.map(|(name, ty)| g(name, ty)); }
+  - |
+    fn f() { let pair = |(key, value): (&Key, &Value)| g(key, value); }
+invalid:
+  - |
+    fn f((first, second): (A, B)) {}
+  - |
+    impl S { fn f(&self, (first, second): (A, B)) {} }

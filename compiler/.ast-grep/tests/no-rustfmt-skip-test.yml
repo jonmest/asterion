@@ -1,0 +1,9 @@
+id: no-rustfmt-skip
+valid:
+  - |
+    #[rustfmt::skip]
+    mod generated;
+invalid:
+  - |
+    #[rustfmt::skip]
+    const TABLE: [u8; 2] = [1, 2];

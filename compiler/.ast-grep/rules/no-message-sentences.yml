@@ -1,0 +1,8 @@
+id: no-message-sentences
+language: rust
+severity: error
+message: "Messages start with a lowercase letter and have no full stop at the end (STD-26)."
+files: ["crates/asterion-syntax/src/**", "crates/asterion-resolve/src/**", "crates/asterion-check/src/**"]
+rule:
+  kind: string_literal
+  regex: '^"([A-Z][a-z]+ .*|.*[a-z`]\.)"$'

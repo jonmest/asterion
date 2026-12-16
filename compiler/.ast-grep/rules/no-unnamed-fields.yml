@@ -1,0 +1,12 @@
+id: no-unnamed-fields
+language: rust
+severity: error
+message: "Write a struct, so that both parts have a name (STD-25)."
+ignores: ["crates/xtask/**"]
+rule:
+  kind: tuple_type
+  inside:
+    stopBy: end
+    any:
+      - { kind: field_declaration, has: { kind: visibility_modifier } }
+      - kind: type_item

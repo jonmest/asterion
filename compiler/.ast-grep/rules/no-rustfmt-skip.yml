@@ -1,0 +1,9 @@
+id: no-rustfmt-skip
+language: rust
+severity: error
+message: "Only generated code is not formatted (PAT-08)."
+rule:
+  kind: attribute_item
+  regex: "rustfmt"
+  not:
+    precedes: { kind: mod_item, has: { field: name, regex: "^generated$" } }
