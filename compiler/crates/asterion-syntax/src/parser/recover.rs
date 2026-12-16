@@ -26,7 +26,6 @@ const DECLARATION: TokenSet = TokenSet::new(&[
     SyntaxKind::FnKw,
     SyntaxKind::TypeKw,
     SyntaxKind::OpaqueKw,
-    SyntaxKind::UnboxedKw,
     SyntaxKind::TraitKw,
     SyntaxKind::ImplKw,
     SyntaxKind::EffectKw,

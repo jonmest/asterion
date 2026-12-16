@@ -1,7 +1,7 @@
 import domain/order.{Order, confirm}
 import util/json as j
 pub(pkg) opaque type Email = String deriving (Eq, Debug)
-unboxed type Point = { x: f64, y: f64 }
+type Point = { x: f64, y: f64 }
 pub type Event =
   | Placed { id: OrderId, items: List[Item] }
   | Paid(Money, Time)

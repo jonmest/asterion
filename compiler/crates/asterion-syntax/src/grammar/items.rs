@@ -15,7 +15,6 @@ const DECLARATIONS: &[(SyntaxKind, Declaration)] = &[
     }),
     (SyntaxKind::TypeKw, type_declaration),
     (SyntaxKind::OpaqueKw, type_declaration),
-    (SyntaxKind::UnboxedKw, type_declaration),
     (SyntaxKind::TraitKw, trait_declaration),
     (SyntaxKind::EffectKw, effect),
     (SyntaxKind::LetKw, constant),
@@ -233,7 +232,6 @@ fn bounds(p: &mut Parser<'_>) {
 
 fn type_declaration(p: &mut Parser<'_>, item: Marker) {
     p.eat(SyntaxKind::OpaqueKw);
-    p.eat(SyntaxKind::UnboxedKw);
     p.expect_anywhere(SyntaxKind::TypeKw);
     p.expect(SyntaxKind::UpperIdent);
     generics(p);

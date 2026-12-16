@@ -2240,10 +2240,6 @@ impl TypeDecl {
     pub fn opaque(&self) -> Option<SyntaxToken> {
         support::token(&self.syntax, SyntaxKind::OpaqueKw)
     }
-    /// The unboxed, if present.
-    pub fn unboxed(&self) -> Option<SyntaxToken> {
-        support::token(&self.syntax, SyntaxKind::UnboxedKw)
-    }
     /// The variants, if present.
     pub fn variants(&self) -> Children<Variant> {
         support::children(&self.syntax)
