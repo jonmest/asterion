@@ -2,13 +2,10 @@ use crate::program::asterion;
 
 #[test]
 fn explain_prints_the_rule() {
-    let output = asterion(&["explain", "mode-09"]);
+    let output = asterion(&["explain", "mode-21"]);
     let text = String::from_utf8(output.stdout).unwrap();
     assert!(output.status.success());
-    assert!(
-        text.starts_with("MODE-09\n\nUsing a `unique` binding"),
-        "{text}"
-    );
+    assert!(text.starts_with("MODE-21\n\nCall-once functions"), "{text}");
 }
 
 #[test]

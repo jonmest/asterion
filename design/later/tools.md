@@ -1,4 +1,10 @@
-# 13 — Tools
+# Tools
+
+**What:** Project lints, tracing, a debugger, and replaying a recorded program.
+
+**Why later:** They need a language that runs.
+
+**Come back when:** Programs run, and finding bugs in them is hard.
 
 ## 1. Project Lints
 Types, effects, and layers (`[PKG-09]`) express most rules of a project. Lints are for what remains.

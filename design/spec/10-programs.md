@@ -19,26 +19,23 @@
   - If `main` returns `Unit`, the exit code is 0. If it returns an `ExitCode`, that code is used.
   - If a `Fail` reaches the end of `main`, the error is written to standard error and the exit code is 1.
   - If the program panics, the message is written to standard error and the exit code is 101.
-  - If the operating system asks the program to stop (Ctrl-C or `SIGTERM`), `main` is cancelled and pending `defer` expressions run per `[EXP-33]`. A second request ends the program immediately.
-  - In a browser, there is no exit code, and errors are written to the browser console.
+  - If the operating system asks the program to stop (Ctrl-C or `SIGTERM`), `main` is stopped and pending `defer` expressions run per `[EXP-33]`. A second request ends the program immediately.
   - There is no function that exits the program directly, because it would skip pending `defer` expressions.
 
 ## 3. System Effects
-- **[PRG-06]** System effects are the standard effects whose real implementation comes from the runtime. Using one on a target that does not provide it is a compile-time error.
+- **[PRG-06]** System effects are the standard effects whose real implementation comes from the runtime:
 
-  | Effect | Purpose | Native | Browser | Server-side JS |
-  |---|---|---|---|---|
-  | `Async` | Tasks, channels, and timers | yes | yes | yes |
-  | `Console` | Standard input and output | yes | output only | yes |
-  | `Clock` | Current time | yes | yes | yes |
-  | `Random` | Secure random numbers | yes | yes | yes |
-  | `Env` | Arguments and environment variables | yes | no | yes |
-  | `Files` | File system | yes | no | yes |
-  | `Process` | Starting other programs | yes | no | yes |
-  | `Net` | Network connections | yes | HTTP and WebSocket only | yes |
-  | `IO` | Calls to foreign code | yes | yes | yes |
+  | Effect | Purpose |
+  |---|---|
+  | `Console` | Standard input and output |
+  | `Clock` | Current time |
+  | `Random` | Secure random numbers |
+  | `Env` | Arguments and environment variables |
+  | `Files` | File system |
+  | `Net` | Network connections |
+  | `IO` | Calls to foreign code |
 
-  They are imported from the standard library, e.g. `import std/net.{Net}`, `import std/async.{Async}`, and `import std/foreign.{IO}`.
+  They are imported from the standard library, e.g. `import std/net.{Net}`.
 - **[PRG-07]** System effects other than `IO` are ordinary effects: any part of a program, such as a test, MAY handle them itself instead of using the real implementation. The program's own handler takes priority per `[EFF-30]`.
 - **[PRG-08]** `IO` has no operations, so it cannot be handled. It marks code that reaches the outside world through `extern`, and it stays visible in every caller's row up to `main`.
 
@@ -47,7 +44,7 @@
   ```ml
   // in an adapter module
   pub fn with_postgres[T, E](url: String, body: local once fn() -> T / {Db | E})
-    -> T / {Net, Async, Fail[DbError] | E} {
+    -> T / {Net, Fail[DbError] | E} {
     let pool = Pool.open(url)     // can fail: no database, no program
     defer pool.close()
     handle body() {
@@ -56,7 +53,7 @@
   }
 
   // in main.ast
-  fn main() -> Unit / {Env, Net, Async, Fail[StartupError], Fail[DbError]} {
+  fn main() -> Unit / {Env, Net, Fail[StartupError], Fail[DbError]} {
     let config = load_config()
     postgres.with_postgres(config.db_url, || {
       server.run(config.port, orders.handle_request)

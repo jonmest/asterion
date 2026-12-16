@@ -9,4 +9,4 @@ Complete programs written to test the specification. They follow the grammar and
 | `shop_frontend` | The Elm Architecture: pure `update` and `view`, and remote calls as commands |
 | `account_actor` | A task that owns its state, messages, and replies that cannot be forgotten |
 
-The compiler SHALL be able to check and run these programs at the milestones named in `../plan/implementation-plan.md`.
+None of them runs yet. `shop_backend/src/domain` uses only the language of `../spec/`. The others also use ideas from `../later/`, such as tasks and remote calls.

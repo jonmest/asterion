@@ -1,8 +1,0 @@
-id: ir-no-spans
-language: rust
-severity: error
-message: "Core and MIR hold no source positions; use node IDs and the SourceMap (PAT-01)."
-files: ["crates/asterion-core/src/**", "crates/asterion-mir/src/**"]
-rule:
-  kind: type_identifier
-  regex: "^(TextRange|TextSize|Span)$"

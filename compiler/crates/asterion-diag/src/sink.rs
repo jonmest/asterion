@@ -110,7 +110,7 @@ mod tests {
     fn diagnostics_keep_their_order_and_rule() {
         let mut diagnostics = Diagnostics::default();
         diagnostics.warning(Report::new(SpecRule::EXP_15, somewhere(), "never reached"));
-        diagnostics.error(Report::new(SpecRule::MODE_09, somewhere(), "already used"));
+        diagnostics.error(Report::new(SpecRule::MODE_21, somewhere(), "already used"));
         let emitted: Vec<_> = diagnostics
             .iter()
             .map(|diagnostic| (diagnostic.severity(), diagnostic.report().rule()))
@@ -119,7 +119,7 @@ mod tests {
             emitted,
             [
                 (Severity::Warning, Some(SpecRule::EXP_15)),
-                (Severity::Error, Some(SpecRule::MODE_09)),
+                (Severity::Error, Some(SpecRule::MODE_21)),
             ]
         );
     }

@@ -1,2 +1,1 @@
 # Rules that no test can check, with the reason (GRD-17).
-ARC-01 = "Describes how the compiler is built. Its visible effects are tested by TST-17."

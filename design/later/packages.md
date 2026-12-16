@@ -1,4 +1,10 @@
-# 12 — Packages
+# Packages
+
+**What:** Dependencies, versions, layers, and what a dependency may do.
+
+**Why later:** There are no packages yet.
+
+**Come back when:** Someone wants to share code between two projects.
 
 ## 1. The Manifest
 - **[PKG-01]** A package is a directory with a file `asterion.toml`, and its modules are in `src/`.

@@ -1,4 +1,17 @@
-# 11 — Typed Remote Calls
+# Typed Calls Between Programs
+
+**What:** An effect can describe the API between a frontend and a backend.
+
+**Why later:** It makes the language responsible for time limits, retries, access checks, and logging. Those belong in a library.
+
+**Come back when:** Two programs written in Asterion need to talk to each other.
+
+**What to change then:**
+- The compiler only turns each operation of an effect into data, such as `Place(order)`, and back into a call. Everything else is a library. That leaves about three of the 14 rules.
+- A failed call gives one error type instead of two `Result`s inside each other:
+  ```ml
+  type CallError[E] = | Refused(E) | Unreachable | TimedOut
+  ```
 
 An effect can describe an API between two programs, typically a frontend and a backend. Both import it from a shared package.
 
