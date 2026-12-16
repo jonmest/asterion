@@ -183,7 +183,7 @@ impl Checker<'_, '_> {
             arguments,
             node,
         };
-        self.found.functions.push((id, used));
+        self.record_function(id, used);
         let names = function.parameters.iter().map(|parameter| parameter.name);
         Ok(Callable {
             name: Some(item.name),

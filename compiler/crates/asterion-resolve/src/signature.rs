@@ -59,9 +59,18 @@ pub struct Bound {
     /// The trait.
     pub of: Result<ItemId, ErrorReported>,
     /// The associated types that it fixes.
-    pub bindings: Vec<(Symbol, TypeId)>,
+    pub bindings: Vec<Binding>,
     /// Its place.
     pub node: NodeId,
+}
+
+/// `Item = i32` in a bound.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Binding {
+    /// The associated type.
+    pub name: Symbol,
+    /// What it has to be.
+    pub ty: TypeId,
 }
 
 /// The parameters, result, and effects of a function.
@@ -200,7 +209,10 @@ impl Lowering<'_> {
         for binding in bound.bindings() {
             let value = self.optional_type(binding.value().as_ref(), node);
             if let Some(name) = binding.name() {
-                bindings.push((self.symbol(&name), value));
+                bindings.push(Binding {
+                    name: self.symbol(&name),
+                    ty: value,
+                });
             }
         }
         Bound { of, bindings, node }

@@ -74,6 +74,16 @@ pub(crate) struct Coverage<'program, 'types> {
     pub(crate) steps: usize,
 }
 
+/// What a list of patterns is compared with.
+#[derive(Clone, Copy)]
+struct Table<'shape> {
+    rows: &'shape [Row<'shape>],
+    /// The types of the values that each row fits.
+    types: &'shape [TyId],
+    /// How many tables led to this one.
+    depth: usize,
+}
+
 impl Coverage<'_, '_> {
     /// Finds the positions of the patterns that are never used, and values that none of them fits.
     pub(crate) fn examine(
@@ -84,7 +94,12 @@ impl Coverage<'_, '_> {
         let mut rows: Vec<Row<'_>> = Vec::new();
         let mut unused = Vec::new();
         for (index, (shape, counts)) in shapes.iter().enumerate() {
-            if self.useful(&rows, &[shape], &[ty], 0)?.is_none() {
+            let table = Table {
+                rows: &rows,
+                types: &[ty],
+                depth: 0,
+            };
+            if self.useful(table, &[shape])?.is_none() {
                 unused.push(index);
             }
             if *counts == Counts::Always {
@@ -95,7 +110,12 @@ impl Coverage<'_, '_> {
         while forgotten.len() < EXAMPLES {
             let mut all = rows.clone();
             all.extend(forgotten.iter().map(|shape| vec![shape]));
-            let Some(example) = self.useful(&all, &[&Shape::Any], &[ty], 0)? else {
+            let table = Table {
+                rows: &all,
+                types: &[ty],
+                depth: 0,
+            };
+            let Some(example) = self.useful(table, &[&Shape::Any])? else {
                 break;
             };
             forgotten.extend(example);
@@ -103,14 +123,13 @@ impl Coverage<'_, '_> {
         Ok(Findings { unused, forgotten })
     }
 
-    /// Finds values that fit `query` but no row. `types` are the types of the values.
+    /// Finds values that fit `query` but no row of the table.
     fn useful(
         &mut self,
-        rows: &[Row<'_>],
+        table: Table<'_>,
         query: &[&Shape],
-        types: &[TyId],
-        depth: usize,
     ) -> Result<Option<Vec<Shape>>, TooComplex> {
+        let Table { rows, types, depth } = table;
         self.steps += 1 + rows.len();
         if self.steps > MATCH_STEPS || depth > MATCH_DEPTH {
             return Err(TooComplex);
@@ -124,7 +143,11 @@ impl Coverage<'_, '_> {
             Shape::Or(alternatives) => {
                 for alternative in alternatives {
                     let query: Vec<_> = [alternative].into_iter().chain(rest.to_vec()).collect();
-                    let found = self.useful(rows, &query, types, depth + 1)?;
+                    let deeper = Table {
+                        depth: depth + 1,
+                        ..table
+                    };
+                    let found = self.useful(deeper, &query)?;
                     if found.is_some() {
                         return Ok(found);
                     }
@@ -133,7 +156,7 @@ impl Coverage<'_, '_> {
             }
             Shape::One(head, parts) => {
                 let parts = parts.iter().collect();
-                self.inside(rows, (*head, parts, rest), types, depth)
+                self.inside(table, *head, parts, rest)
             }
             Shape::Any => {
                 let mut used = Vec::new();
@@ -145,10 +168,15 @@ impl Coverage<'_, '_> {
                     .as_ref()
                     .map(|all| all.iter().find(|head| !used.contains(head)));
                 if let (Some(all), Some(None)) = (&all, missing) {
-                    return self.in_each(rows, (all, rest), types, depth);
+                    return self.in_each(table, all, rest);
                 }
                 let others: Vec<_> = rows.iter().filter_map(|row| without_first(row)).collect();
-                let found = self.useful(&others, rest, other_types, depth + 1)?;
+                let others = Table {
+                    rows: &others,
+                    types: other_types,
+                    depth: depth + 1,
+                };
+                let found = self.useful(others, rest)?;
                 let example = match missing.flatten() {
                     // Everything is forgotten, so there is no reason to name one part of it.
                     Some(head) if !used.is_empty() || depth == 0 => {
@@ -165,15 +193,14 @@ impl Coverage<'_, '_> {
     /// Like [`Self::useful`], for a first value that can be any of `heads`.
     fn in_each(
         &mut self,
-        rows: &[Row<'_>],
-        (heads, rest): (&[Head], &[&Shape]),
-        types: &[TyId],
-        depth: usize,
+        table: Table<'_>,
+        heads: &[Head],
+        rest: &[&Shape],
     ) -> Result<Option<Vec<Shape>>, TooComplex> {
         for head in heads {
-            let parts = types.first().map(|ty| self.parts(*head, *ty));
+            let parts = table.types.first().map(|ty| self.parts(*head, *ty));
             let parts = vec![&Shape::Any; parts.unwrap_or_default().len()];
-            let found = self.inside(rows, (*head, parts, rest), types, depth)?;
+            let found = self.inside(table, *head, parts, rest)?;
             if found.is_some() {
                 return Ok(found);
             }
@@ -184,25 +211,30 @@ impl Coverage<'_, '_> {
     /// Like [`Self::useful`], for a first value that is known to be `head` with `parts` inside.
     fn inside(
         &mut self,
-        rows: &[Row<'_>],
-        (head, parts, rest): (Head, Row<'_>, &[&Shape]),
-        types: &[TyId],
-        depth: usize,
+        table: Table<'_>,
+        head: Head,
+        parts: Row<'_>,
+        rest: &[&Shape],
     ) -> Result<Option<Vec<Shape>>, TooComplex> {
-        let Some((ty, other_types)) = types.split_first() else {
+        let Some((ty, other_types)) = table.types.split_first() else {
             return Ok(None);
         };
         let count = parts.len();
         let mut inner_types = self.parts(head, *ty);
         inner_types.extend(other_types);
         let mut inner_rows = Vec::new();
-        for row in rows {
+        for row in table.rows {
             if let Some((first, rest)) = row.split_first() {
                 open(first, rest, head, count, &mut inner_rows);
             }
         }
         let query: Vec<_> = parts.into_iter().chain(rest.iter().copied()).collect();
-        let found = self.useful(&inner_rows, &query, &inner_types, depth + 1)?;
+        let inner = Table {
+            rows: &inner_rows,
+            types: &inner_types,
+            depth: table.depth + 1,
+        };
+        let found = self.useful(inner, &query)?;
         Ok(found.map(|mut found| {
             let others = found.split_off(count.min(found.len()));
             let first = Shape::One(head, found);

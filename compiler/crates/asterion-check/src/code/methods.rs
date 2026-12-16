@@ -1,7 +1,7 @@
 //! Calls with a dot, such as `order.total()` (section 11 of the expressions chapter).
 
 use asterion_diag::Report;
-use asterion_resolve::{Argument, ExprId, ItemKind, Visibility};
+use asterion_resolve::{Expr, ExprId, ItemKind, Visibility};
 use asterion_span::{ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
 
@@ -13,13 +13,17 @@ use crate::types::written;
 
 impl Checker<'_, '_> {
     // [EXP-39]
-    pub(crate) fn method_call(
-        &mut self,
-        id: ExprId,
-        (receiver, name): (ExprId, Symbol),
-        arguments: &[Argument],
-        want: Option<Want>,
-    ) -> TyId {
+    pub(crate) fn method_call(&mut self, id: ExprId, want: Option<Want>) -> TyId {
+        let Expr::MethodCall {
+            receiver,
+            name,
+            arguments,
+        } = &self.body.expressions[id].content
+        else {
+            let error = self.broken(self.node(id), "this is not a call with a dot");
+            return self.poison(error);
+        };
+        let (receiver, name) = (*receiver, *name);
         let ty = self.expr(receiver, None);
         let callable = match self.method(ty, receiver, name, self.node(id)) {
             Ok(item) => self.function(id, item, self.node(id)),

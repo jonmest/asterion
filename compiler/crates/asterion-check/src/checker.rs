@@ -51,7 +51,7 @@ pub(crate) struct Found {
     pub(crate) locals: UnorderedMap<LocalId, TyId>,
     pub(crate) created: UnorderedMap<ExprId, Creator>,
     pub(crate) expected: UnorderedMap<PatternId, Creator>,
-    pub(crate) functions: Vec<(ExprId, Use)>,
+    functions: Vec<(ExprId, Use)>,
     pub(crate) arguments: UnorderedMap<ExprId, Box<[usize]>>,
 }
 
@@ -229,6 +229,10 @@ impl<'program> Checker<'program, '_> {
 
     pub(crate) fn record_expr(&mut self, id: ExprId, ty: TyId) {
         self.found.expressions.push((id, ty));
+    }
+
+    pub(crate) fn record_function(&mut self, id: ExprId, used: Use) {
+        self.found.functions.push((id, used));
     }
 
     pub(crate) fn record_pattern(&mut self, id: PatternId, ty: TyId) {

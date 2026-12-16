@@ -23,6 +23,13 @@ struct Fit {
     ty: TyId,
 }
 
+/// The block of an `if` that is used if its condition is true.
+struct Branch {
+    /// For `if let`.
+    fit: Option<Fit>,
+    block: ExprId,
+}
+
 impl Checker<'_, '_> {
     /// Finds the type of an expression. If it should be `want`, the result is that type, and other
     /// types are reported.
@@ -79,11 +86,7 @@ impl Checker<'_, '_> {
                 function,
                 arguments,
             } => self.call(id, *function, arguments, want),
-            Expr::MethodCall {
-                receiver,
-                name,
-                arguments,
-            } => self.method_call(id, (*receiver, *name), arguments, want),
+            Expr::MethodCall { .. } => self.method_call(id, want),
             Expr::Text(_)
             | Expr::Template { .. }
             | Expr::Operation { .. }
@@ -118,7 +121,11 @@ impl Checker<'_, '_> {
         {
             let bool = self.want_bool(Because::Condition);
             self.expr(condition, Some(bool));
-            return self.branches((None, then), otherwise, node, want);
+            let first = Branch {
+                fit: None,
+                block: then,
+            };
+            return self.branches(first, otherwise, node, want);
         }
         if let Expr::IfLet {
             pattern,
@@ -127,8 +134,11 @@ impl Checker<'_, '_> {
             otherwise,
         } = *content
         {
-            let fit = self.if_let(pattern, value, node);
-            return self.branches((Some(fit), then), otherwise, node, want);
+            let first = Branch {
+                fit: Some(self.if_let(pattern, value, node)),
+                block: then,
+            };
+            return self.branches(first, otherwise, node, want);
         }
         let error = self.broken(node, "this is not an `if`");
         self.poison(error)
@@ -297,7 +307,7 @@ impl Checker<'_, '_> {
     // [EXP-17], [EXP-18]
     fn branches(
         &mut self,
-        (fit, then): (Option<Fit>, ExprId),
+        Branch { fit, block: then }: Branch,
         otherwise: Option<ExprId>,
         node: NodeId,
         want: Option<Want>,

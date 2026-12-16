@@ -12,6 +12,13 @@ use crate::code::records::Record;
 use crate::types::ty::{Ty, TyId};
 use crate::types::unify::{Origin, VariableKind};
 
+/// What is between the braces of a record pattern.
+#[derive(Clone, Copy)]
+struct RecordParts<'body> {
+    fields: &'body [FieldPattern],
+    rest: Rest,
+}
+
 impl Checker<'_, '_> {
     /// Checks a pattern that is compared with a value of the type `ty`, and makes its variables
     /// visible.
@@ -42,7 +49,13 @@ impl Checker<'_, '_> {
                 constructor,
                 fields,
                 rest,
-            } => self.record_pattern_fields(id, *constructor, (fields, *rest), ty),
+            } => {
+                let parts = RecordParts {
+                    fields,
+                    rest: *rest,
+                };
+                self.record_parts(id, *constructor, parts, ty);
+            }
             Pattern::Tuple(parts) => self.tuple_pattern(parts, ty, node),
             Pattern::Or(alternatives) => {
                 for alternative in alternatives {
@@ -156,22 +169,22 @@ impl Checker<'_, '_> {
         }
     }
 
-    fn record_pattern_fields(
+    fn record_parts(
         &mut self,
         id: PatternId,
         constructor: Option<Constructor>,
-        (patterns, rest): (&[FieldPattern], Rest),
+        parts: RecordParts<'_>,
         ty: TyId,
     ) {
         let node = self.body.patterns[id].node;
         let Some(record) = self.matched_record(id, constructor, ty) else {
-            return self.give_up_on(patterns.iter().map(|field| field.pattern));
+            return self.give_up_on(parts.fields.iter().map(|field| field.pattern));
         };
         for FieldPattern {
             name,
             pattern,
             node,
-        } in patterns
+        } in parts.fields
         {
             let field = record.fields.iter().find(|field| field.name == *name);
             let ty = if let Some(field) = field {
@@ -182,11 +195,11 @@ impl Checker<'_, '_> {
             };
             self.pattern(*pattern, ty);
         }
-        let is_given = |name: Symbol| patterns.iter().any(|field| field.name == name);
+        let is_given = |name: Symbol| parts.fields.iter().any(|field| field.name == name);
         let missing = record.fields.iter().filter(|field| !is_given(field.name));
         let missing = missing.map(|field| format!("`{}`", self.text(field.name)));
         let missing: Vec<_> = missing.collect();
-        if rest == Rest::Nothing && !missing.is_empty() {
+        if parts.rest == Rest::Nothing && !missing.is_empty() {
             let verb = if missing.len() == 1 { "is" } else { "are" };
             let message = format!("{} {verb} missing in this pattern", missing.join(", "));
             let report = Report::new(SpecRule::EXP_13, self.place(node), message);
