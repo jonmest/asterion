@@ -93,7 +93,7 @@ impl BodyLowering<'_> {
                 }
                 Pattern::Tuple(elements.into())
             }
-            ast::Pattern::OrPat(or) => self.or_pattern(or, node, variables),
+            ast::Pattern::OrPat(or) => return self.or_pattern(or, node, variables),
         };
         self.add_pattern(content, node)
     }
@@ -190,7 +190,12 @@ impl BodyLowering<'_> {
     }
 
     // [EXP-13]
-    fn or_pattern(&mut self, or: &ast::OrPat, node: NodeId, variables: &mut Variables) -> Pattern {
+    fn or_pattern(
+        &mut self,
+        or: &ast::OrPat,
+        node: NodeId,
+        variables: &mut Variables,
+    ) -> PatternId {
         let outer = variables.of_first_alternative.take();
         let before = variables.found.len();
         let mut alternatives = Vec::new();
@@ -213,9 +218,9 @@ impl BodyLowering<'_> {
         variables.of_first_alternative = outer;
         variables.found.extend(first.unwrap_or_default());
         if let [only] = alternatives[..] {
-            return self.patterns[only].content.clone();
+            return only;
         }
-        Pattern::Or(alternatives.into())
+        self.add_pattern(Pattern::Or(alternatives.into()), node)
     }
 
     fn check_alternative(&mut self, first: &[LocalId], found: &[LocalId], node: NodeId) {

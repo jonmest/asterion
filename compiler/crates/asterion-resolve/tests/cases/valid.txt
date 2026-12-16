@@ -117,3 +117,6 @@ type Secret = { key: String }
 pub opaque type Vault = { secret: Secret }
 ----
 fn f(_unused: i32) -> Unit { let _ = 1; let _why = 2 }
+----
+fn i32(x: i32) -> i32 { x }
+fn f(u8: i32) -> i32 { i32(u8) }

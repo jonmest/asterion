@@ -20,7 +20,8 @@ pub type TypeId = Idx<Located<TypeRef>>;
 pub struct ParamId(u32);
 
 impl ParamId {
-    pub(crate) fn new(position: usize) -> Self {
+    /// The type parameter at a position, counted from zero.
+    pub fn new(position: usize) -> Self {
         Self(u32::try_from(position).unwrap_or(u32::MAX))
     }
 
@@ -259,9 +260,13 @@ impl Lowering<'_> {
             return Ok(Found::Param(param));
         }
         match self.names.find(name) {
-            // The parser has already reported lowercase names that are not built in (LEX-08).
+            // Functions, constants, and modules are not types, even if they are called `i32`.
             Some(Definition::Module(_) | Definition::Function(_) | Definition::Const(_)) => {
-                Err(self.missing(self.node(token.clone())))
+                match Primitive::named(token.text()) {
+                    Some(primitive) => Ok(Found::Definition(Definition::Primitive(primitive))),
+                    // The parser has already reported other lowercase names (LEX-08).
+                    None => Err(self.missing(self.node(token.clone()))),
+                }
             }
             None if token.kind() == SyntaxKind::LowerIdent => {
                 Err(self.missing(self.node(token.clone())))
