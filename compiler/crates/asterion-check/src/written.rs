@@ -1,0 +1,246 @@
+//! Turns types as they are written into complete types.
+
+use asterion_diag::{Diagnostics, ErrorReported, Location, Report, ice};
+use asterion_resolve::{Located, Row, SignatureKind, TypeDefinition, TypeId, TypeRef};
+use asterion_span::{Anchor, Arena, ItemId, NodeId};
+use asterion_spec::SpecRule;
+
+use crate::calls::count;
+use crate::context::{Context, Declared};
+use crate::limits::{ALIAS_DEPTH, ALIASES, TYPE_DEPTH};
+use crate::types::{Ty, TyId, Types};
+
+/// Turns types as they are written into complete types.
+///
+/// Problems are reported only for the declaration that is checked. The types of other declarations
+/// can contain errors as well, but those are reported when it is their turn.
+pub(crate) struct Written<'a, 'b> {
+    context: Context<'a>,
+    types: &'b mut Types,
+    diagnostics: &'b mut Diagnostics,
+    /// The declaration that is checked.
+    item: ItemId,
+    /// The aliases that are being replaced, from the outside to the inside.
+    aliases: Vec<ItemId>,
+    /// How many aliases were replaced.
+    count: usize,
+    /// The node that is responsible for problems, while an alias is replaced.
+    origin: Option<NodeId>,
+}
+
+/// A list of written types, and what its type parameters stand for.
+#[derive(Clone, Copy)]
+pub(crate) struct Source<'a> {
+    pub(crate) written: &'a Arena<Located<TypeRef>>,
+    pub(crate) arguments: &'a [TyId],
+}
+
+impl<'a, 'b> Written<'a, 'b> {
+    pub(crate) fn new(
+        context: Context<'a>,
+        item: ItemId,
+        types: &'b mut Types,
+        diagnostics: &'b mut Diagnostics,
+    ) -> Self {
+        Self {
+            context,
+            types,
+            diagnostics,
+            item,
+            aliases: Vec::new(),
+            count: 0,
+            origin: None,
+        }
+    }
+
+    /// The type that an alias stands for, which has to be different from itself.
+    pub(crate) fn alias(&mut self, target: TypeId, source: Source<'_>) -> TyId {
+        self.aliases.push(self.item);
+        let ty = self.ty(target, source);
+        self.aliases.pop();
+        ty
+    }
+
+    pub(crate) fn ty(&mut self, id: TypeId, source: Source<'_>) -> TyId {
+        let Located { content, node } = &source.written[id];
+        let node = *node;
+        match content {
+            TypeRef::Error(error) => self.types.error(*error),
+            TypeRef::Primitive(primitive) => self.types.primitive(*primitive),
+            TypeRef::Param(param) => match source.arguments.get(param.position()) {
+                Some(argument) => *argument,
+                None => self.broken(node, "a type parameter has no argument"),
+            },
+            TypeRef::Named(item, arguments) => {
+                let arguments = self.all(arguments, source);
+                self.named(*item, arguments, node)
+            }
+            TypeRef::Tuple(parts) => {
+                let parts = self.all(parts, source);
+                self.add(Ty::Tuple(parts), node)
+            }
+            TypeRef::Function(function) => {
+                let parameters = self.all(&function.parameters, source);
+                let result = self.ty(function.result, source);
+                match self.effects(&function.effects, node) {
+                    Ok(()) => self.add(Ty::Function(parameters, result), node),
+                    Err(error) => self.types.error(error),
+                }
+            }
+            TypeRef::WithModes(..) => {
+                let what = "`local`, `unique`, and `once` are";
+                self.unsupported(SpecRule::MODE_01, node, what)
+            }
+            TypeRef::Associated(..) => {
+                self.unsupported(SpecRule::TYP_34, node, "associated types are")
+            }
+            TypeRef::Row(_) => self.unsupported(SpecRule::EFF_38, node, "effects are"),
+        }
+    }
+
+    fn all(&mut self, types: &[TypeId], source: Source<'_>) -> Box<[TyId]> {
+        types.iter().map(|ty| self.ty(*ty, source)).collect()
+    }
+
+    /// Reports effects, which are not supported yet.
+    pub(crate) fn effects(&mut self, row: &Row, node: NodeId) -> Result<(), ErrorReported> {
+        if let Some(error) = row.error {
+            return Err(error);
+        }
+        if row.effects.is_empty() && row.variable.is_none() {
+            return Ok(());
+        }
+        let node = row.effects.first().map_or(node, |effect| effect.node);
+        Err(self.error(SpecRule::EFF_04, node, not_supported("effects are")))
+    }
+
+    /// The type `item` with its arguments. An alias is replaced by what it stands for (TYP-13).
+    pub(crate) fn named(&mut self, item: ItemId, arguments: Box<[TyId]>, node: NodeId) -> TyId {
+        let Some(declared) = self.context.declared(item) else {
+            return self.broken(node, "a type has no declaration");
+        };
+        let (expected, found) = (declared.generics.len(), arguments.len());
+        if expected != found {
+            let name = self.context.text(item.name);
+            let message = match (expected, found) {
+                (0, _) => format!("`{name}` has no type parameters"),
+                (1, 0) => format!("`{name}` needs a type argument, as in `{name}[i32]`"),
+                (_, _) => {
+                    let needed = count(expected, "type argument");
+                    format!("`{name}` needs {needed}, but gets {found}")
+                }
+            };
+            let error = self.error(SpecRule::TYP_14, node, message);
+            return self.types.error(error);
+        }
+        if let TypeDefinition::Alias(_) = declared.definition {
+            return self.replace(item, &declared, &arguments, node);
+        }
+        self.add(Ty::Named(item, arguments), node)
+    }
+
+    fn replace(
+        &mut self,
+        alias: ItemId,
+        declared: &Declared<'_>,
+        arguments: &[TyId],
+        node: NodeId,
+    ) -> TyId {
+        let TypeDefinition::Alias(target) = declared.definition else {
+            return self.broken(node, "this is not an alias");
+        };
+        self.count += 1;
+        let name = || self.context.text(alias.name);
+        let problem = if self.aliases.contains(&alias) {
+            let message = format!("the alias `{}` stands for itself", name());
+            Some((SpecRule::TYP_13, message))
+        } else if self.aliases.len() >= ALIAS_DEPTH || self.count > ALIASES {
+            let message = format!("`{}` leads to too many other aliases", name());
+            Some((SpecRule::ARC_20, message))
+        } else {
+            None
+        };
+        if let Some((rule, message)) = problem {
+            // The alias that stands for itself is the one to report it.
+            let is_own = alias == self.item || rule == SpecRule::ARC_20;
+            let error = if is_own {
+                let node = self.origin.unwrap_or(node);
+                let report = Report::new(rule, self.place(node), message);
+                self.diagnostics.error(report)
+            } else {
+                self.error(rule, node, message)
+            };
+            return self.types.error(error);
+        }
+        let before = self.origin;
+        self.origin = before.or(Some(node));
+        self.aliases.push(alias);
+        let written = &declared.signature.types;
+        let ty = self.ty(*target, Source { written, arguments });
+        self.aliases.pop();
+        self.origin = before;
+        ty
+    }
+
+    fn add(&mut self, ty: Ty, node: NodeId) -> TyId {
+        let id = self.types.add(ty);
+        if self.types.depth(id) <= TYPE_DEPTH {
+            return id;
+        }
+        let place = self.place(self.origin.unwrap_or(node));
+        let report = Report::new(SpecRule::ARC_20, place, "this type is too large");
+        let error = self.diagnostics.error(report);
+        self.types.error(error)
+    }
+
+    fn place(&self, node: NodeId) -> Location {
+        let item = self.item;
+        Location::Node(Anchor { item, node })
+    }
+
+    fn error(&mut self, rule: SpecRule, node: NodeId, message: String) -> ErrorReported {
+        let report = Report::new(rule, self.place(node), message);
+        if self.origin.is_some() {
+            // The declaration of the alias reports this.
+            return Diagnostics::default().error(report);
+        }
+        self.diagnostics.error(report)
+    }
+
+    fn unsupported(&mut self, rule: SpecRule, node: NodeId, what: &str) -> TyId {
+        let error = self.error(rule, node, not_supported(what));
+        self.types.error(error)
+    }
+
+    fn broken(&mut self, node: NodeId, message: &str) -> TyId {
+        let place = self.place(self.origin.unwrap_or(node));
+        let error = ice!(self.diagnostics, place, "{message}");
+        self.types.error(error)
+    }
+}
+
+/// The message about a part of the language that the compiler does not know yet (PAT-17).
+pub(crate) fn not_supported(what: &str) -> String {
+    format!("{what} not supported yet")
+}
+
+/// The types of the parameters, and of the result.
+type FunctionTypes = (Box<[TyId]>, TyId);
+
+/// The types of a function whose type parameters stand for `arguments`.
+pub(crate) fn function_types(
+    written: &mut Written<'_, '_>,
+    signature: &asterion_resolve::Signature,
+    arguments: &[TyId],
+) -> Option<FunctionTypes> {
+    let SignatureKind::Function(function) = &signature.kind else {
+        return None;
+    };
+    let source = Source {
+        written: &signature.types,
+        arguments,
+    };
+    let parameters = function.parameters.iter();
+    let parameters = parameters.map(|parameter| written.ty(parameter.ty, source));
+    Some((parameters.collect(), written.ty(function.result, source)))
+}

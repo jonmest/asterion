@@ -1,0 +1,20 @@
+[package]
+name = "asterion-check"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+asterion-diag.workspace = true
+asterion-span.workspace = true
+asterion-spec.workspace = true
+asterion-resolve.workspace = true
+
+[dev-dependencies]
+asterion-syntax.workspace = true
+insta.workspace = true
+proptest.workspace = true
+
+[lints]
+workspace = true

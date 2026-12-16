@@ -1,0 +1,50 @@
+//! What the checker found out about the code of a declaration.
+
+use asterion_resolve::{ExprId, LocalId, PatternId};
+use asterion_span::{ItemId, NodeId, Symbol, UnorderedMap};
+
+use crate::types::{TyId, Types};
+
+/// What the checker found out about the code of a declaration.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Checked {
+    /// The types that everything below refers to.
+    pub types: Types,
+    /// The type of each expression.
+    pub expressions: UnorderedMap<ExprId, TyId>,
+    /// The type of the value that each pattern is compared with.
+    pub patterns: UnorderedMap<PatternId, TyId>,
+    /// The type of each local variable.
+    pub locals: UnorderedMap<LocalId, TyId>,
+    /// What is created by names such as `Some`, and by `Order { ... }`.
+    pub created: UnorderedMap<ExprId, Creator>,
+    /// What patterns such as `Some(_)` look for.
+    pub expected: UnorderedMap<PatternId, Creator>,
+    /// The functions that are used, by the name or the method call that refers to them.
+    pub functions: UnorderedMap<ExprId, Use>,
+    /// For each call, which parameter each of its arguments is for, counted from zero. The value
+    /// before the dot of a method call is not listed.
+    pub arguments: UnorderedMap<ExprId, Box<[usize]>>,
+    /// The entries of `functions` in the order of the code.
+    pub uses: Vec<Use>,
+}
+
+/// What creates a value.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Creator {
+    /// The type. It is never an alias.
+    pub item: ItemId,
+    /// The variant, if it is a sum type.
+    pub variant: Option<Symbol>,
+}
+
+/// A place where a function is used.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Use {
+    /// The function.
+    pub item: ItemId,
+    /// What its type parameters stand for.
+    pub arguments: Box<[TyId]>,
+    /// The place.
+    pub node: NodeId,
+}
