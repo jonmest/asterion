@@ -316,14 +316,7 @@ fn trait_declaration(p: &mut Parser<'_>, item: Marker) {
     if p.eat(SyntaxKind::Colon) {
         bounds(p);
     }
-    members(p, |p| {
-        if p.at(SyntaxKind::TypeKw) {
-            associated_type(p, AssociatedType::Name);
-        } else {
-            member(p, Body::Optional);
-        }
-        p.separator(SEMICOLON_OR_COMMA, SyntaxKind::RBrace);
-    });
+    trait_members(p, AssociatedType::Name, Body::Optional);
     item.complete(p, SyntaxKind::Trait);
 }
 
@@ -334,14 +327,7 @@ fn implementation(p: &mut Parser<'_>, item: Marker) {
     if p.expect(SyntaxKind::ForKw) {
         types::ty(p);
     }
-    members(p, |p| {
-        if p.at(SyntaxKind::TypeKw) {
-            associated_type(p, AssociatedType::NameAndValue);
-        } else {
-            member(p, Body::Required);
-        }
-        p.separator(SEMICOLON_OR_COMMA, SyntaxKind::RBrace);
-    });
+    trait_members(p, AssociatedType::NameAndValue, Body::Required);
     item.complete(p, SyntaxKind::Impl);
 }
 
@@ -369,6 +355,17 @@ fn extern_block(p: &mut Parser<'_>, item: Marker) {
     item.complete(p, SyntaxKind::Extern);
 }
 
+fn trait_members(p: &mut Parser<'_>, associated: AssociatedType, body: Body) {
+    members(p, |p| {
+        if p.at(SyntaxKind::TypeKw) {
+            associated_type(p, associated);
+        } else {
+            member(p, body);
+        }
+        p.separator(SEMICOLON_OR_COMMA, SyntaxKind::RBrace);
+    });
+}
+
 fn signatures(p: &mut Parser<'_>) {
     members(p, |p| {
         member(p, Body::Forbidden);
@@ -376,7 +373,7 @@ fn signatures(p: &mut Parser<'_>) {
     });
 }
 
-fn members(p: &mut Parser<'_>, parse: fn(&mut Parser<'_>)) {
+fn members(p: &mut Parser<'_>, parse: impl FnMut(&mut Parser<'_>)) {
     let members = p.start();
     if p.expect_anywhere(SyntaxKind::LBrace) {
         p.within(Context::BLOCK, |p| {
