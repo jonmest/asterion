@@ -145,7 +145,13 @@ impl Checker<'_, '_> {
                 let message = "the type of this has to be known before its fields can be used";
                 return Err(self.needs_type(SpecRule::TYP_41, node, message));
             }
-            Ty::Primitive(_) | Ty::Param(_) | Ty::Tuple(_) | Ty::Function(..) | Ty::Variable(_) => {
+            Ty::Primitive(_)
+            | Ty::Param(_)
+            | Ty::Tuple(_)
+            | Ty::Function(_)
+            | Ty::Row(_)
+            | Ty::Effect(..)
+            | Ty::Variable(_) => {
                 return Err(self.no_record(ty, node));
             }
         };
@@ -198,7 +204,9 @@ impl Checker<'_, '_> {
             | Ty::Primitive(_)
             | Ty::Named(..)
             | Ty::Param(_)
-            | Ty::Function(..) => {
+            | Ty::Function(_)
+            | Ty::Row(_)
+            | Ty::Effect(..) => {
                 let ty = self.writer().text(ty);
                 let message = format!("this is `{ty}`, which is not a tuple");
                 return self.fail(SpecRule::EXP_25, self.node(value), message);

@@ -22,11 +22,11 @@ impl Code<'_> {
                 Some(asterion_core::Ty::Parameter(name))
             }
             Ty::Tuple(parts) => self.core_types(parts).map(asterion_core::Ty::Tuple),
-            Ty::Function(parameters, result) => Some(asterion_core::Ty::Function {
-                parameters: self.core_types(parameters)?,
-                result: Box::new(self.core_type(*result)?),
+            Ty::Function(function) => Some(asterion_core::Ty::Function {
+                parameters: self.core_types(&function.parameters)?,
+                result: Box::new(self.core_type(function.result)?),
             }),
-            Ty::Error(_) | Ty::Variable(_) => None,
+            Ty::Row(_) | Ty::Effect(..) | Ty::Error(_) | Ty::Variable(_) => None,
         }
     }
 

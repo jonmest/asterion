@@ -120,14 +120,18 @@ impl Checker<'_, '_> {
         let is_supported = match content {
             Ty::Error(_) | Ty::Primitive(Primitive::Never) => true,
             Ty::Primitive(primitive) => ability.is_supported_by(*primitive),
-            Ty::Named(..) | Ty::Param(_) | Ty::Tuple(_) | Ty::Function(..) | Ty::Variable(_) => {
-                false
-            }
+            Ty::Named(..)
+            | Ty::Param(_)
+            | Ty::Tuple(_)
+            | Ty::Function(_)
+            | Ty::Row(_)
+            | Ty::Effect(..)
+            | Ty::Variable(_) => false,
         };
         if is_supported {
             return Ok(());
         }
-        let is_built_in = matches!(content, Ty::Primitive(_) | Ty::Function(..));
+        let is_built_in = matches!(content, Ty::Primitive(_) | Ty::Function(_));
         let name = self.writer().text(ty);
         let what = match ability {
             Ability::Arithmetic => "calculate with",

@@ -6,7 +6,7 @@ use asterion_span::{NodeId, Symbol};
 use asterion_spec::SpecRule;
 
 use crate::checker::Checker;
-use crate::types::ty::{Ty, TyId};
+use crate::types::ty::{Function, Ty, TyId};
 use crate::types::unify::{Mismatch, VariableKind};
 
 /// The type that code should have.
@@ -58,12 +58,29 @@ impl Checker<'_, '_> {
     pub(crate) fn expect(&mut self, found: TyId, want: Want, node: NodeId) -> TyId {
         // Code that never finishes fits everywhere (TYP-04).
         if !self.unifier.is(found, Primitive::Never)
-            && let Err(mismatch) = self.unifier.unify(want.ty, found)
+            && let Err(mismatch) = self.usable(found, want.ty, node)
         {
             let report = self.mismatch(mismatch, found, want, node);
             self.report(report);
         }
         want.ty
+    }
+
+    /// Makes two types equal. A function may have fewer effects than the type that is needed
+    /// (EFF-09).
+    fn usable(&mut self, found: TyId, want: TyId, node: NodeId) -> Result<(), Mismatch> {
+        let functions = (self.unifier.get(found), self.unifier.get(want));
+        let (Ty::Function(function), Ty::Function(wanted)) = functions else {
+            return self.unifier.unify(want, found);
+        };
+        let (from, to) = (function.row, wanted.row);
+        let same_effects = Function {
+            row: to,
+            ..function.clone()
+        };
+        let same_effects = self.unifier.types.add(Ty::Function(same_effects));
+        self.unifier.unify(want, same_effects)?;
+        self.pass(from, to, node)
     }
 
     pub(crate) fn mismatch(
@@ -180,8 +197,8 @@ impl Checker<'_, '_> {
     fn advice(&self, want: TyId, found: TyId) -> Option<String> {
         let same =
             |left: TyId, right: TyId| self.unifier.resolve(left) == self.unifier.resolve(right);
-        if let Ty::Function(_, result) = self.unifier.get(found)
-            && same(*result, want)
+        if let Ty::Function(function) = self.unifier.get(found)
+            && same(function.result, want)
         {
             return Some("this is a function; add `(...)` to call it".to_owned());
         }
@@ -201,7 +218,7 @@ impl Checker<'_, '_> {
 
     fn is_number(&self, ty: TyId) -> bool {
         match self.unifier.kind(ty) {
-            Some(kind) => kind != VariableKind::Any,
+            Some(kind) => matches!(kind, VariableKind::Integer | VariableKind::Float),
             None => {
                 matches!(self.unifier.get(ty), Ty::Primitive(primitive) if primitive.is_number())
             }

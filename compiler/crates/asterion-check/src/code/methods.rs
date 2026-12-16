@@ -81,7 +81,7 @@ impl Checker<'_, '_> {
                 let what = "functions of type parameters are";
                 return Err(self.fail(SpecRule::EXP_39, node, written::not_supported(what)));
             }
-            Ty::Tuple(_) | Ty::Function(..) => {
+            Ty::Tuple(_) | Ty::Function(_) | Ty::Row(_) | Ty::Effect(..) => {
                 let ty = self.writer().text(ty);
                 let message = format!("the type `{ty}` has no functions");
                 return Err(self.fail(SpecRule::EXP_39, node, message));

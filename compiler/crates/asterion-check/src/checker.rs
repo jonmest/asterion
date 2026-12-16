@@ -4,22 +4,23 @@ use std::mem;
 
 use asterion_diag::{Diagnostics, ErrorReported, Location, Report, ice};
 use asterion_resolve::{
-    Body, Expr, ExprId, Generic, LocalId, Located, ParamId, PatternId, Primitive, Signature,
+    Body, Expr, ExprId, LocalId, Located, ParamId, PatternId, Primitive, Row, Signature,
     SignatureKind, TypeId, TypeRef,
 };
 use asterion_span::{Anchor, Arena, ItemId, NodeId, Symbol, UnorderedMap};
 use asterion_spec::SpecRule;
 
 use crate::checked::{Checked, ConstantUse, Creator, Use};
+use crate::code::effects::{Limit, Need, Scope};
 use crate::code::literals::Number;
 use crate::code::operators::Demand;
 use crate::context::Context;
 use crate::matches::coverage::Choice;
 use crate::types::display::Writer;
 use crate::types::mismatch::{Because, Want};
-use crate::types::ty::{Ty, TyId, Types};
+use crate::types::ty::{self, Ty, TyId, Types};
 use crate::types::unify::{Mismatch, Origin, Unifier, Unknown, VariableKind};
-use crate::types::written::{Source, Written};
+use crate::types::written::{self, Source, Written};
 
 /// The state while the code of one declaration is checked.
 pub(crate) struct Checker<'program, 'body> {
@@ -34,6 +35,10 @@ pub(crate) struct Checker<'program, 'body> {
     pub(crate) found: Found,
     /// What `return` has to return, from the outermost to the innermost function.
     pub(crate) results: Vec<Want>,
+    /// Where effects go, from the outermost to the innermost.
+    pub(crate) scopes: Vec<Scope>,
+    /// Effects that can only be compared once more is known.
+    pub(crate) needs: Vec<Need>,
     /// The variables that can be used right now.
     pub(crate) visible: Vec<LocalId>,
     pub(crate) holes: Vec<Hole>,
@@ -90,6 +95,8 @@ pub fn check_body(
         error: None,
         found: Found::default(),
         results: Vec::new(),
+        scopes: Vec::new(),
+        needs: Vec::new(),
         visible: Vec::new(),
         holes: Vec::new(),
         demands: Vec::new(),
@@ -104,6 +111,8 @@ pub fn check_body(
 impl<'program> Checker<'program, '_> {
     fn declaration(&mut self) {
         let signature = self.signature;
+        let mut row = self.unifier.types.pure();
+        let mut limit = Limit::Constant;
         let want = match &signature.kind {
             SignatureKind::Function(function) => {
                 let parameters = self.body.parameters.iter().zip(&function.parameters);
@@ -112,6 +121,8 @@ impl<'program> Checker<'program, '_> {
                     self.found.locals.insert(*local, ty);
                     self.visible.push(*local);
                 }
+                row = self.own_row(&function.effects);
+                limit = Limit::Signature;
                 Want {
                     ty: self.own_type(function.result),
                     because: Because::Result(signature.types[function.result].node),
@@ -121,24 +132,27 @@ impl<'program> Checker<'program, '_> {
                 ty: self.own_type(*ty),
                 because: Because::Annotation(signature.types[*ty].node),
             },
-            SignatureKind::Test | SignatureKind::Type(..) | SignatureKind::Unsupported => Want {
-                ty: self.unifier.types.primitive(Primitive::Unit),
-                because: Because::Test,
-            },
+            SignatureKind::Test | SignatureKind::Type(..) | SignatureKind::Unsupported => {
+                // A test may fail in any way (MOD-23).
+                let kind = VariableKind::Row;
+                row = self.unifier.variable(kind, Origin::Effects, NodeId::ROOT);
+                Want {
+                    ty: self.unifier.types.primitive(Primitive::Unit),
+                    because: Because::Test,
+                }
+            }
         };
         self.results.push(want);
-        self.expr(self.body.value, Some(want));
+        self.in_function(row, limit, |checker| {
+            checker.expr(checker.body.value, Some(want))
+        });
     }
 
     /// A type in the signature of this declaration. Its problems are reported by
     /// [`check_signature`](crate::check_signature).
     fn own_type(&mut self, ty: TypeId) -> TyId {
         let mut hidden = Diagnostics::default();
-        let ty = self.convert(ty, &self.signature.types, &mut hidden);
-        if let Ty::Error(error) = self.unifier.get(ty) {
-            self.error = Some(*error);
-        }
-        ty
+        self.convert(ty, &self.signature.types, &mut hidden)
     }
 
     /// A type that is written in the code.
@@ -147,9 +161,6 @@ impl<'program> Checker<'program, '_> {
         mem::swap(&mut diagnostics, &mut self.diagnostics);
         let ty = self.convert(ty, &self.body.types, &mut diagnostics);
         self.diagnostics = diagnostics;
-        if let Ty::Error(error) = self.unifier.get(ty) {
-            self.error = Some(*error);
-        }
         ty
     }
 
@@ -159,21 +170,65 @@ impl<'program> Checker<'program, '_> {
         written: &Arena<Located<TypeRef>>,
         diagnostics: &mut Diagnostics,
     ) -> TyId {
+        self.in_written(written, diagnostics, |written, source| {
+            written.ty(ty, source)
+        })
+    }
+
+    /// Reads something in this declaration, where its type parameters stand for themselves.
+    fn in_written(
+        &mut self,
+        types: &Arena<Located<TypeRef>>,
+        diagnostics: &mut Diagnostics,
+        read: impl FnOnce(&mut Written<'_, '_>, Source<'_>) -> TyId,
+    ) -> TyId {
+        let written = types;
         let types = &mut self.unifier.types;
         let arguments = own_parameters(self.signature, types);
         let source = Source {
             written,
             arguments: &arguments,
         };
-        Written::new(self.context, self.item, types, diagnostics).ty(ty, source)
+        let mut reader = Written::new(self.context, self.item, types, diagnostics);
+        let ty = read(&mut reader, source);
+        if let Ty::Error(error) = self.unifier.get(ty) {
+            self.error = Some(*error);
+        }
+        ty
+    }
+
+    /// The effects in the signature of this declaration.
+    fn own_row(&mut self, row: &Row) -> TyId {
+        let mut hidden = Diagnostics::default();
+        let types = &self.signature.types;
+        self.in_written(types, &mut hidden, |written, source| {
+            written.row(row, source, NodeId::ROOT)
+        })
+    }
+
+    /// Effects that are written in the code.
+    pub(crate) fn written_row(&mut self, row: &Row, node: NodeId) -> TyId {
+        let mut diagnostics = mem::take(&mut self.diagnostics);
+        let types = &self.body.types;
+        let row = self.in_written(types, &mut diagnostics, |written, source| {
+            written.row(row, source, node)
+        });
+        self.diagnostics = diagnostics;
+        row
     }
 
     /// New variables for the type parameters of `of`, which is used at `node`.
-    pub(crate) fn fresh(&mut self, generics: &[Generic], of: Symbol, node: NodeId) -> Box<[TyId]> {
-        let variables = generics.iter().map(|generic| {
+    pub(crate) fn fresh(&mut self, signature: &Signature, of: Symbol, node: NodeId) -> Box<[TyId]> {
+        let variables = signature.generics.iter().enumerate();
+        let variables = variables.map(|(position, generic)| {
             let name = generic.name;
             let origin = Origin::Generic { name, of };
-            self.unifier.variable(VariableKind::Any, origin, node)
+            let kind = if written::is_row(signature, ParamId::new(position)) {
+                VariableKind::Row
+            } else {
+                VariableKind::Any
+            };
+            self.unifier.variable(kind, origin, node)
         });
         variables.collect()
     }
@@ -240,6 +295,7 @@ impl<'program> Checker<'program, '_> {
     }
 
     fn finish(&mut self) -> Checked {
+        self.settle_effects();
         self.unifier.use_defaults();
         self.report_unknown();
         self.check_demands();
@@ -287,10 +343,12 @@ impl<'program> Checker<'program, '_> {
                 ),
                 "write the whole type down, as in `let x: Option[i32] = ...`",
             ),
-            Origin::Literal | Origin::Result | Origin::Element | Origin::Hole => (
-                "the type of this is not known here".to_owned(),
-                "write it down, as in `let x: i32 = ...`",
-            ),
+            Origin::Literal | Origin::Result | Origin::Element | Origin::Effects | Origin::Hole => {
+                (
+                    "the type of this is not known here".to_owned(),
+                    "write it down, as in `let x: i32 = ...`",
+                )
+            }
         };
         let place = self.place(unknown.node);
         self.report(Report::new(SpecRule::TYP_41, place, what).note(note))
@@ -388,6 +446,14 @@ impl<'program> Checker<'program, '_> {
 /// The type parameters of a declaration, as seen from its own code.
 pub(crate) fn own_parameters(signature: &Signature, types: &mut Types) -> Vec<TyId> {
     let positions = 0..signature.generics.len();
-    let parameters = positions.map(ParamId::new);
-    parameters.map(|id| types.add(Ty::Param(id))).collect()
+    let parameters = positions.map(|position| {
+        let id = ParamId::new(position);
+        let parameter = types.add(Ty::Param(id));
+        if written::is_row(signature, id) {
+            types.add(Ty::Row(ty::Row::sorted(vec![parameter])))
+        } else {
+            parameter
+        }
+    });
+    parameters.collect()
 }

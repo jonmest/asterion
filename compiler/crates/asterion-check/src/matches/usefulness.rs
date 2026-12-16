@@ -285,7 +285,9 @@ impl Coverage<'_, '_> {
             | Ty::Primitive(_)
             | Ty::Error(_)
             | Ty::Param(_)
-            | Ty::Function(..)
+            | Ty::Function(_)
+            | Ty::Row(_)
+            | Ty::Effect(..)
             | Ty::Variable(_) => None,
         }
     }

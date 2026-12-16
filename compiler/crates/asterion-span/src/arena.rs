@@ -25,7 +25,9 @@ impl<T> ArenaIndex<T> {
         })
     }
 
-    fn position(self) -> usize {
+    /// How many nodes were added before this one.
+    #[must_use]
+    pub fn position(self) -> usize {
         usize::try_from(self.number.get() - 1).unwrap_or(usize::MAX)
     }
 }

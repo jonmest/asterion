@@ -5,7 +5,7 @@ use asterion_resolve::Primitive;
 use asterion_span::{Arena, ArenaIndex, NodeId, Symbol, UnorderedMap, UnorderedSet};
 
 use crate::limits::{TYPE_DEPTH, TYPE_STEPS};
-use crate::types::ty::{Ty, TyId, Types};
+use crate::types::ty::{Function, Ty, TyId, Types};
 
 /// A type that is still to be found out.
 pub type VariableId = ArenaIndex<Variable>;
@@ -16,7 +16,7 @@ pub struct Variable {
     kind: VariableKind,
     binding: Option<TyId>,
     origin: Origin,
-    node: NodeId,
+    pub(super) node: NodeId,
 }
 
 /// Which types a variable can stand for.
@@ -28,6 +28,8 @@ pub(crate) enum VariableKind {
     Integer,
     /// The type of a literal with a fraction: `f32` or `f64`.
     Float,
+    /// Effects.
+    Row,
 }
 
 /// Why a variable exists, for the message if its type cannot be found out.
@@ -43,6 +45,8 @@ pub(crate) enum Origin {
     Element,
     /// A typed hole.
     Hole,
+    /// The effects of a function or a closure.
+    Effects,
     /// The type parameter `name` of `of`, where `of` is used.
     Generic { name: Symbol, of: Symbol },
 }
@@ -53,6 +57,15 @@ pub(crate) struct Unknown {
     pub(crate) id: VariableId,
     pub(crate) origin: Origin,
     pub(crate) node: NodeId,
+}
+
+/// How two types relate.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Comparison {
+    Equal,
+    /// They are equal if some types that are not known yet are the right ones.
+    Possible,
+    Different,
 }
 
 /// Why two types cannot be made equal.
@@ -69,9 +82,11 @@ pub(crate) enum Mismatch {
 /// Types, some of which are still to be found out.
 pub(crate) struct Unifier {
     pub(crate) types: Types,
-    variables: Arena<Variable>,
+    pub(super) variables: Arena<Variable>,
     /// Variables before their changes, so that an attempt can be undone.
     history: Vec<(VariableId, Variable)>,
+    /// How many times a variable got a type, not counting what was undone.
+    pub(crate) bindings: usize,
     steps: usize,
 }
 
@@ -81,6 +96,7 @@ impl Unifier {
             types: Types::default(),
             variables: Arena::default(),
             history: Vec::new(),
+            bindings: 0,
             steps: 0,
         }
     }
@@ -128,19 +144,43 @@ impl Unifier {
         self.history.clear();
         let result = self.equal(left, right, 0);
         if result.is_err() {
-            while let Some((id, before)) = self.history.pop() {
-                self.variables[id] = before;
-            }
+            self.undo(0);
         }
         result
     }
 
-    fn equal(&mut self, left: TyId, right: TyId, depth: usize) -> Result<(), Mismatch> {
+    /// Undoes all changes after the first `count`.
+    fn undo(&mut self, count: usize) {
+        while self.history.len() > count
+            && let Some((id, before)) = self.history.pop()
+        {
+            self.variables[id] = before;
+            self.bindings -= 1;
+        }
+    }
+
+    /// Finds out whether two types are equal or can become equal, without changing anything.
+    pub(crate) fn compare(&mut self, left: TyId, right: TyId) -> Comparison {
+        let count = self.history.len();
+        let result = self.equal(left, right, 0);
+        let is_changed = self.history.len() > count;
+        self.undo(count);
+        match result {
+            Ok(()) if is_changed => Comparison::Possible,
+            Ok(()) => Comparison::Equal,
+            Err(_) => Comparison::Different,
+        }
+    }
+
+    pub(super) fn equal(&mut self, left: TyId, right: TyId, depth: usize) -> Result<(), Mismatch> {
         let (left, right) = (self.resolve(left), self.resolve(right));
         if left == right {
             return Ok(());
         }
         self.step(depth)?;
+        if self.is_row(left) || self.is_row(right) {
+            return self.equal_rows(left, right, depth);
+        }
         let pair = (self.types.get(left).clone(), self.types.get(right).clone());
         match pair {
             (Ty::Variable(variable), Ty::Variable(other)) => {
@@ -156,19 +196,36 @@ impl Unifier {
             (Ty::Variable(variable), ty) => self.assign(variable, &ty, right),
             (ty, Ty::Variable(variable)) => self.assign(variable, &ty, left),
             (Ty::Error(_), _) | (_, Ty::Error(_)) => Ok(()),
-            (Ty::Named(item, left), Ty::Named(other, right)) if item == other => {
+            (Ty::Named(item, left), Ty::Named(other, right))
+            | (Ty::Effect(item, left), Ty::Effect(other, right))
+                if item == other =>
+            {
                 self.all_equal(&left, &right, depth)
             }
             (Ty::Tuple(left), Ty::Tuple(right)) => self.all_equal(&left, &right, depth),
-            (Ty::Function(left, left_result), Ty::Function(right, right_result)) => {
-                self.all_equal(&left, &right, depth)?;
-                self.equal(left_result, right_result, depth + 1)
-            }
+            (Ty::Function(left), Ty::Function(right)) => self.equal_functions(&left, &right, depth),
             (
-                Ty::Primitive(_) | Ty::Param(_) | Ty::Named(..) | Ty::Tuple(_) | Ty::Function(..),
+                Ty::Primitive(_)
+                | Ty::Param(_)
+                | Ty::Named(..)
+                | Ty::Tuple(_)
+                | Ty::Function(_)
+                | Ty::Row(_)
+                | Ty::Effect(..),
                 _,
             ) => Err(Mismatch::Different),
         }
+    }
+
+    fn equal_functions(
+        &mut self,
+        left: &Function,
+        right: &Function,
+        depth: usize,
+    ) -> Result<(), Mismatch> {
+        self.all_equal(&left.parameters, &right.parameters, depth)?;
+        self.equal(left.result, right.result, depth + 1)?;
+        self.equal(left.row, right.row, depth + 1)
     }
 
     fn all_equal(&mut self, left: &[TyId], right: &[TyId], depth: usize) -> Result<(), Mismatch> {
@@ -186,17 +243,23 @@ impl Unifier {
             (VariableKind::Any, _) | (_, Ty::Error(_)) => true,
             (VariableKind::Integer, Ty::Primitive(primitive)) => primitive.is_number(),
             (VariableKind::Float, Ty::Primitive(primitive)) => primitive.is_float(),
-            (VariableKind::Integer | VariableKind::Float, _) => false,
+            (VariableKind::Integer | VariableKind::Float | VariableKind::Row, _) => false,
         };
         if !fits {
             return Err(Mismatch::Different);
         }
-        self.check_not_inside(variable, id, &mut UnorderedSet::default(), 0)?;
-        self.bind(variable, id);
+        self.assign_any(variable, id)
+    }
+
+    /// Lets a variable stand for a type, unless the type contains the variable.
+    pub(super) fn assign_any(&mut self, variable: VariableId, ty: TyId) -> Result<(), Mismatch> {
+        self.check_not_inside(variable, ty, &mut UnorderedSet::default(), 0)?;
+        self.bind(variable, ty);
         Ok(())
     }
 
-    fn bind(&mut self, variable: VariableId, to: TyId) {
+    pub(super) fn bind(&mut self, variable: VariableId, to: TyId) {
+        self.bindings += 1;
         self.history.push((variable, self.variables[variable]));
         self.variables[variable].binding = Some(to);
     }
@@ -223,7 +286,7 @@ impl Unifier {
         Ok(())
     }
 
-    fn step(&mut self, depth: usize) -> Result<(), Mismatch> {
+    pub(super) fn step(&mut self, depth: usize) -> Result<(), Mismatch> {
         self.steps += 1;
         if self.steps > TYPE_STEPS || depth > TYPE_DEPTH {
             return Err(Mismatch::TooLarge);
@@ -231,18 +294,20 @@ impl Unifier {
         Ok(())
     }
 
-    /// Gives numbers their usual types (LEX-13), and holes the type `Never`, because code never
-    /// gets past them.
+    /// Gives numbers their usual types (LEX-13), holes the type `Never`, because code never gets
+    /// past them, and functions no more effects than they were found to have.
     pub(crate) fn use_defaults(&mut self) {
         let unknown: Vec<_> = self.unknown().collect();
         for Unknown { id, origin, .. } in unknown {
             let default = match self.variables[id].kind {
-                VariableKind::Integer => Primitive::I32,
-                VariableKind::Float => Primitive::F64,
-                VariableKind::Any if origin == Origin::Hole => Primitive::Never,
+                VariableKind::Integer => self.types.primitive(Primitive::I32),
+                VariableKind::Float => self.types.primitive(Primitive::F64),
+                VariableKind::Row => self.types.pure(),
+                VariableKind::Any if origin == Origin::Hole => {
+                    self.types.primitive(Primitive::Never)
+                }
                 VariableKind::Any => continue,
             };
-            let default = self.types.primitive(default);
             self.bind(id, default);
         }
     }
@@ -281,6 +346,11 @@ impl Unifier {
         }
         if depth > TYPE_DEPTH {
             return Err(Mismatch::TooLarge);
+        }
+        if let Ty::Row(_) = self.types.get(ty) {
+            let finished = self.finish_row(ty, target, done, depth)?;
+            done.insert(ty, finished);
+            return Ok(finished);
         }
         let content = self.types.get(ty);
         let content = content.with_parts(|part| self.finish(part, target, done, depth + 1))?;

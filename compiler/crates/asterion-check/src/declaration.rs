@@ -40,7 +40,7 @@ pub fn check_signature(item: ItemId, signature: &Signature, context: &Context<'_
         }
     }
     if let SignatureKind::Function(function) = &signature.kind {
-        let _is_pure = written.effects(&function.effects, NodeId::ROOT);
+        written.row(&function.effects, source, NodeId::ROOT);
     }
     diagnostics
 }
@@ -52,6 +52,9 @@ fn unsupported(
     context: &Context<'_>,
 ) -> Option<(SpecRule, &'static str)> {
     if let SignatureKind::Type(_, derived) = &signature.kind {
+        if written::has_row_parameters(signature) {
+            return Some((SpecRule::EFF_38, written::ROW_PARAMETERS));
+        }
         return (!derived.is_empty()).then_some((SpecRule::TYP_24, "`deriving` is"));
     }
     match context.program().item(item)?.kind {
@@ -60,9 +63,13 @@ fn unsupported(
         }
         ItemKind::Trait => Some((SpecRule::TYP_19, "traits are")),
         ItemKind::Impl => Some((SpecRule::TYP_21, "implementations are")),
-        ItemKind::Effect(_) | ItemKind::EffectAlias => Some((SpecRule::EFF_01, "effects are")),
+        ItemKind::Effect(_) | ItemKind::EffectAlias if !context.is_prelude() => {
+            Some((SpecRule::EFF_01, "effects other than `Fail` are"))
+        }
         ItemKind::Function
         | ItemKind::ExternFunction
+        | ItemKind::Effect(_)
+        | ItemKind::EffectAlias
         | ItemKind::Const
         | ItemKind::Type(..)
         | ItemKind::Test => None,

@@ -56,14 +56,35 @@ impl<'program> Context<'program> {
         }
     }
 
-    /// The type of `[a, ..rest]` (EXP-49).
-    pub(crate) fn list(&self) -> Option<List> {
+    /// A declaration of the prelude.
+    fn in_prelude(&self, name: &str) -> Option<Definition> {
         let names = Names {
             own: self.names.prelude.unwrap_or(self.names.own),
             prelude: None,
             ..self.names
         };
-        let Definition::Type(item) = names.find(self.program().symbols.intern("List"))? else {
+        names.find(self.program().symbols.intern(name))
+    }
+
+    /// The effect of functions that can fail (EFF-17).
+    pub(crate) fn fail(&self) -> Option<ItemId> {
+        if let Definition::Effect(item) = self.in_prelude("Fail")? {
+            return Some(item);
+        }
+        None
+    }
+
+    /// The type of `try` (EFF-19).
+    pub(crate) fn result(&self) -> Option<ItemId> {
+        if let Definition::Type(item) = self.in_prelude("Result")? {
+            return Some(item);
+        }
+        None
+    }
+
+    /// The type of `[a, ..rest]` (EXP-49).
+    pub(crate) fn list(&self) -> Option<List> {
+        let Definition::Type(item) = self.in_prelude("List")? else {
             return None;
         };
         let TypeDefinition::Sum(variants) = self.declared(item)?.definition else {

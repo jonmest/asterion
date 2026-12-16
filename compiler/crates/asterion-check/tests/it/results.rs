@@ -20,16 +20,21 @@ fn write(ty: TyId, checked: &Checked, project: &Project) -> String {
     };
     match checked.types.get(ty) {
         Ty::Primitive(primitive) => primitive.name().to_owned(),
-        Ty::Named(item, arguments) => {
+        Ty::Named(item, arguments) | Ty::Effect(item, arguments) => {
             let name = project.symbols.text(item.name);
             format!("{name}[{}]", list(arguments))
         }
         Ty::Param(param) => format!("#{}", param.position()),
         Ty::Tuple(parts) => format!("({})", list(parts)),
-        Ty::Function(parameters, result) => {
-            let result = write(*result, checked, project);
-            format!("fn({}) -> {result}", list(parameters))
+        Ty::Function(function) => {
+            let result = write(function.result, checked, project);
+            let effects = match write(function.row, checked, project) {
+                row if row == "{}" => String::new(),
+                row => format!(" / {row}"),
+            };
+            format!("fn({}) -> {result}{effects}", list(&function.parameters))
         }
+        Ty::Row(row) => format!("{{{}}}", list(&row.effects)),
         Ty::Error(_) | Ty::Variable(_) => panic!("every type should be known"),
     }
 }

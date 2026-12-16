@@ -9,7 +9,7 @@ use crate::checked::Use;
 use crate::checker::Checker;
 use crate::code::constructors::{Content, TypedField};
 use crate::types::mismatch::{Because, Want};
-use crate::types::ty::{Ty, TyId};
+use crate::types::ty::{Function, Ty, TyId};
 use crate::types::unify::VariableKind;
 use crate::types::written;
 use crate::types::written::{Source, Written};
@@ -22,6 +22,18 @@ pub(crate) struct Callable {
     /// The names of the parameters, if arguments can use them.
     pub(crate) names: Option<Vec<Symbol>>,
     pub(crate) result: TyId,
+    /// Its effects.
+    pub(crate) row: TyId,
+}
+
+impl Callable {
+    fn ty(&self) -> Ty {
+        Ty::Function(Function {
+            parameters: self.parameters.clone(),
+            result: self.result,
+            row: self.row,
+        })
+    }
 }
 
 /// The call site being matched against a [`Callable`].
@@ -80,8 +92,13 @@ impl Checker<'_, '_> {
         let content = &self.body.expressions[function].content;
         if let Expr::Function(item) = *content {
             let callable = self.function(function, item, node)?;
-            let ty = Ty::Function(callable.parameters.clone(), callable.result);
-            let ty = self.unifier.types.add(ty);
+            let ty = self.unifier.types.add(callable.ty());
+            self.record_expr(function, ty);
+            return Ok(callable);
+        }
+        if let Expr::Operation { effect, .. } = *content {
+            let callable = self.operation(effect, node)?;
+            let ty = self.unifier.types.add(callable.ty());
             self.record_expr(function, ty);
             return Ok(callable);
         }
@@ -98,18 +115,25 @@ impl Checker<'_, '_> {
             None
         };
         match self.unifier.get(ty).clone() {
-            Ty::Function(parameters, result) => Ok(Callable {
+            Ty::Function(function) => Ok(Callable {
                 name,
-                parameters,
+                parameters: function.parameters,
                 names: None,
-                result,
+                result: function.result,
+                row: function.row,
             }),
             Ty::Error(_) => Err(ty),
             Ty::Variable(_) if self.unifier.kind(ty) == Some(VariableKind::Any) => {
                 let message = "the type of this has to be known before it is called";
                 Err(self.needs_type(SpecRule::TYP_41, node, message))
             }
-            Ty::Variable(_) | Ty::Primitive(_) | Ty::Named(..) | Ty::Param(_) | Ty::Tuple(_) => {
+            Ty::Variable(_)
+            | Ty::Primitive(_)
+            | Ty::Named(..)
+            | Ty::Param(_)
+            | Ty::Tuple(_)
+            | Ty::Row(_)
+            | Ty::Effect(..) => {
                 let ty = self.writer().text(ty);
                 let message = format!("this is `{ty}`, not a function");
                 Err(self.fail(SpecRule::EXP_08, node, message))
@@ -137,15 +161,16 @@ impl Checker<'_, '_> {
         self.found.created.insert(function, instance.creator);
         match instance.content {
             Content::Positional(parameters) => {
-                let ty = Ty::Function(parameters.clone(), instance.ty);
-                let ty = self.unifier.types.add(ty);
-                self.record_expr(function, ty);
-                Ok(Callable {
+                let callable = Callable {
                     name: Some(instance.name),
                     parameters,
                     names: None,
                     result: instance.ty,
-                })
+                    row: self.unifier.types.pure(),
+                };
+                let ty = self.unifier.types.add(callable.ty());
+                self.record_expr(function, ty);
+                Ok(callable)
             }
             Content::Nothing => {
                 let name = self.text(instance.name);
@@ -186,7 +211,7 @@ impl Checker<'_, '_> {
             let error = self.broken(node, "a function has no signature");
             return Err(self.poison(error));
         };
-        let arguments = self.fresh(&signature.generics, item.name, node);
+        let arguments = self.fresh(signature, item.name, node);
         let mut hidden = Diagnostics::default();
         let types = &mut self.unifier.types;
         let mut written = Written::new(self.context, item, types, &mut hidden);
@@ -207,6 +232,7 @@ impl Checker<'_, '_> {
             parameters: types.parameters,
             names: Some(names.collect()),
             result: types.result,
+            row: types.row,
         })
     }
 
@@ -220,6 +246,7 @@ impl Checker<'_, '_> {
         self.use_result(callable, call.want);
         self.check_arguments(callable, call.arguments, &positions);
         self.found.arguments.insert(call.id, positions.into());
+        self.perform(callable.row, callable.name, self.node(call.id));
         callable.result
     }
 
@@ -369,10 +396,13 @@ impl Checker<'_, '_> {
         let content = &self.body.expressions[id].content;
         if let Expr::Function(item) = *content {
             return match self.function(id, item, node) {
-                Ok(function) => {
-                    let ty = Ty::Function(function.parameters, function.result);
-                    self.unifier.types.add(ty)
-                }
+                Ok(function) => self.unifier.types.add(function.ty()),
+                Err(error) => error,
+            };
+        }
+        if let Expr::Operation { effect, .. } = *content {
+            return match self.operation(effect, node) {
+                Ok(operation) => self.unifier.types.add(operation.ty()),
                 Err(error) => error,
             };
         }
@@ -401,8 +431,12 @@ impl Checker<'_, '_> {
         match instance.content {
             Content::Nothing => instance.ty,
             Content::Positional(parameters) => {
-                let ty = Ty::Function(parameters, instance.ty);
-                self.unifier.types.add(ty)
+                let function = Function {
+                    parameters,
+                    result: instance.ty,
+                    row: self.unifier.types.pure(),
+                };
+                self.unifier.types.add(Ty::Function(function))
             }
             Content::Labeled(fields) => self.needs_fields(instance.name, &fields, node),
         }

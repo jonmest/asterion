@@ -9,7 +9,7 @@ use asterion_spec::SpecRule;
 use crate::checked::Creator;
 use crate::checker::Checker;
 use crate::context::Context;
-use crate::types::ty::{Ty, TyId, Types};
+use crate::types::ty::{Function, Ty, TyId, Types};
 use crate::types::written::{Source, Written};
 
 /// A constructor with its type arguments.
@@ -94,7 +94,7 @@ impl Checker<'_, '_> {
         node: NodeId,
     ) -> Result<Instance, ErrorReported> {
         let want = want.map(|want| {
-            if let Ty::Function(_, result) = self.unifier.get(want) {
+            if let Ty::Function(Function { result, .. }) = self.unifier.get(want) {
                 *result
             } else {
                 want
@@ -108,9 +108,10 @@ impl Checker<'_, '_> {
             }
         };
         let name = variant.unwrap_or(item.name);
-        let generics = self.context.declared(item);
-        let generics = generics.map_or(&[][..], |declared| declared.generics);
-        let arguments = self.fresh(generics, name, node);
+        let arguments = match self.context.declared(item) {
+            Some(declared) => self.fresh(declared.signature, name, node),
+            None => Box::default(),
+        };
         let mut hidden = Diagnostics::default();
         let types = &mut self.unifier.types;
         let ty =
@@ -118,7 +119,13 @@ impl Checker<'_, '_> {
         let (item, arguments) = match self.unifier.get(ty).clone() {
             Ty::Named(item, arguments) => (item, arguments),
             Ty::Error(error) => return Err(error),
-            Ty::Primitive(_) | Ty::Param(_) | Ty::Tuple(_) | Ty::Function(..) | Ty::Variable(_) => {
+            Ty::Primitive(_)
+            | Ty::Param(_)
+            | Ty::Tuple(_)
+            | Ty::Function(_)
+            | Ty::Row(_)
+            | Ty::Effect(..)
+            | Ty::Variable(_) => {
                 return Err(self.not_by_name(name, ty, node));
             }
         };

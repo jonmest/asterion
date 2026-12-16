@@ -35,6 +35,7 @@ impl Lookup for Unifier {
         match self.kind(ty) {
             Some(VariableKind::Integer) => Primitive::I32.name(),
             Some(VariableKind::Float) => Primitive::F64.name(),
+            Some(VariableKind::Row) => "{}",
             Some(VariableKind::Any) | None => "_",
         }
     }
@@ -84,8 +85,10 @@ impl<T: Lookup> Writer<'_, '_, T> {
         match self.types.look_up(ty) {
             Ty::Error(_) | Ty::Variable(_) => self.types.default_name(ty).to_owned(),
             Ty::Primitive(primitive) => primitive.name().to_owned(),
-            Ty::Named(item, arguments) if arguments.is_empty() => self.name(*item, style),
-            Ty::Named(item, arguments) => {
+            Ty::Named(item, arguments) | Ty::Effect(item, arguments) if arguments.is_empty() => {
+                self.name(*item, style)
+            }
+            Ty::Named(item, arguments) | Ty::Effect(item, arguments) => {
                 format!("{}[{}]", self.name(*item, style), list(arguments))
             }
             Ty::Param(param) => {
@@ -93,10 +96,41 @@ impl<T: Lookup> Writer<'_, '_, T> {
                 generic.map_or("_".to_owned(), |generic| self.symbol(generic.name))
             }
             Ty::Tuple(parts) => format!("({})", list(parts)),
-            Ty::Function(parameters, result) => {
-                let result = self.write(*result, style, depth + 1);
-                format!("fn({}) -> {result}", list(parameters))
+            Ty::Function(function) => {
+                let result = self.write(function.result, style, depth + 1);
+                let effects = match self.write(function.row, style, depth + 1) {
+                    row if row == "{}" => String::new(),
+                    row => format!(" / {row}"),
+                };
+                format!("fn({}) -> {result}{effects}", list(&function.parameters))
             }
+            Ty::Row(_) => self.row(ty, style, depth),
+        }
+    }
+
+    /// `E`, `{Fail[X]}`, or `{Fail[X] | E}`
+    fn row(&self, row: TyId, style: Style, depth: usize) -> String {
+        let mut effects = Vec::new();
+        let mut parameters = Vec::new();
+        let mut next = Some(row);
+        while let Some(ty) = next
+            && let Ty::Row(row) = self.types.look_up(ty)
+        {
+            for effect in &row.effects {
+                let text = self.write(*effect, style, depth + 1);
+                if let Ty::Param(_) = self.types.look_up(*effect) {
+                    parameters.push(text);
+                } else {
+                    effects.push(text);
+                }
+            }
+            next = row.rest;
+        }
+        let (effects, parameters) = (effects.join(", "), parameters.join(" | "));
+        match (effects.is_empty(), parameters.is_empty()) {
+            (_, true) => format!("{{{effects}}}"),
+            (true, false) => parameters,
+            (false, false) => format!("{{{effects} | {parameters}}}"),
         }
     }
 

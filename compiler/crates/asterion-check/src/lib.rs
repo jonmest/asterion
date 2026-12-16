@@ -22,5 +22,5 @@ pub use context::Context;
 pub use declaration::check_signature;
 pub use program::circles::circular_values;
 pub use program::growth::endless_types;
-pub use types::ty::{Ty, TyId, Types};
+pub use types::ty::{Function, Row, Ty, TyId, Types};
 pub use types::unify::VariableId;

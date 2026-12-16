@@ -197,3 +197,66 @@ fn h(x: Option[List[Bool]]) -> Bool { match x { Some([true, ..]) | None => true,
 fn i(x: List[Never]) -> Unit { let [] = x }
 type Empty = | Empty | Link(i32)
 fn j() -> Empty { Empty }
+----
+type Problem = | Empty | TooLong(i32)
+type Order = { id: i32, total: i32 }
+fn check(order: Order) -> Order / {Fail[Problem]} {
+  if order.total == 0 { Fail.raise(Empty) }
+  if order.total > 9 { Fail.raise(TooLong(order.total)) }
+  order
+}
+fn twice(order: Order) -> Order / {Fail[Problem]} { check(check(order)) }
+fn caught(order: Order) -> i32 {
+  match try check(order) {
+    Ok(order) => order.total
+    Err(Empty) => 0
+    Err(TooLong(n)) => n
+  }
+}
+fn again(result: Result[Order, Problem]) -> i32 / {Fail[Problem]} { result?.total + (try check(result?))?.id }
+fn block(order: Order) -> Result[Order, Problem] { try { let a = check(order); check(a) } }
+fn raised() -> Result[i32, Problem] { try Fail.raise(Empty) }
+test "failures" { let _ = check({ let o = Order { id: 1, total: 2 }; o }) }
+----
+fn number(text: String) -> i32 / {Fail[String]} { Fail.raise(text) }
+fn small(n: i32) -> i32 / {Fail[i32]} { if n > 5 { Fail.raise(n) } else { n } }
+fn both(text: String) -> i32 / {Fail[String], Fail[i32]} { small(number(text)) }
+fn one(text: String) -> Result[i32, String] / {Fail[i32]} { try both(text) }
+fn other(text: String) -> i32 / {Fail[String]} {
+  let result: Result[i32, i32] = try both(text)
+  match result { Ok(n) => n, Err(n) => n }
+}
+fn nested(text: String) -> Result[Result[i32, i32], String] { try try both(text) }
+fn order() -> i32 / {Fail[i32], Fail[String]} { both("a") }
+----
+fn map[A, B, E](items: List[A], change: fn(A) -> B / E) -> List[B] / E {
+  match items { [] => [], [first, ..rest] => [change(first), ..map(rest, change)] }
+}
+fn check(n: i32) -> i32 / {Fail[String]} { if n == 0 { Fail.raise("zero") } else { n } }
+fn all(items: List[i32]) -> List[i32] / {Fail[String]} { map(items, check) }
+fn closure(items: List[i32]) -> List[i32] / {Fail[String]} { map(items, |n| check(n) + 1) }
+fn pure(items: List[i32]) -> List[i32] { map(items, |n| n + 1) }
+fn caught(items: List[i32]) -> Result[List[i32], String] { try map(items, check) }
+fn each(items: List[i32]) -> List[Result[i32, String]] { map(items, |n| try check(n)) }
+fn attempt[T, X, E](f: fn() -> T / {Fail[X] | E}) -> Result[T, X] / E { try f() }
+fn used() -> Result[i32, String] { attempt(|| check(1)) }
+fn passes(n: i32) -> Result[i32, String] / {Fail[Bool]} {
+  attempt(|| { if n == 1 { Fail.raise(true) }; check(n) })
+}
+fn run(f: fn() -> i32 / {Fail[String]}) -> i32 / {Fail[String]} { f() }
+fn fewer() -> i32 / {Fail[String]} { run(|| 1) + run(zero) }
+fn zero() -> i32 { 0 }
+fn chosen(c: Bool) -> i32 / {Fail[String]} { let f = if c { |n| check(n) } else { check }; f(1) }
+fn same() -> fn(i32) -> i32 / {Fail[String]} { check }
+fn annotated() -> fn(i32) -> i32 / {Fail[String]} { |n: i32| -> i32 / {Fail[String]} { check(n) } }
+fn raise[X](error: X) -> Never / {Fail[X]} { Fail.raise(error) }
+fn raised() -> i32 / {Fail[i64]} { raise(1) }
+----
+fn check(n: i32) -> i32 / {Fail[String]} { if n == 0 { Fail.raise("zero") } else { n } }
+fn several() -> Unit {
+  let checks: List[fn(i32) -> i32 / {Fail[String], Fail[i32]}] = [check, |n| Fail.raise(n), |n| n]
+  let _ = checks
+}
+fn forever[E](f: fn() -> i32 / E) -> i32 / E { forever(f) + forever(|| f()) }
+fn retry[X](f: fn() -> i32 / {Fail[X]}) -> i32 / {Fail[X]} { match try f() { Ok(n) => n, Err(_) => f() } }
+fn retried() -> Result[i32, String] { try retry(|| check(2)) }

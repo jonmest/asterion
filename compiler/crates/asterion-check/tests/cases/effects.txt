@@ -1,0 +1,35 @@
+type Problem = | Empty | Other
+fn check(n: i32) -> i32 / {Fail[Problem]} { if n == 0 { Fail.raise(Empty) } else { n } }
+fn a() -> i32 { check(1) + check(2) }
+fn b() -> i32 / {Fail[String]} { check(1) }
+fn c() -> i32 { let f = |n| check(n); f(1) }
+fn d(result: Result[i32, Problem]) -> i32 { result? }
+fn e(result: Option[i32]) -> i32 / {Fail[Problem]} { result? }
+fn f() -> i32 / {Fail[Problem]} { Fail.raise("no") }
+fn g() -> Result[i32, Problem] { try 1 }
+fn h() -> Result[i32, String] { try check(1) }
+let i: i32 = check(1)
+fn j(n: i32) -> i32 / {Fail[Problem]} { match n { m if check(m) == 1 => 1, _ => 0 } }
+fn k() -> Unit { Fail.raise(Problem.Empty) }
+test "l" { let x: i32 = try check(1) }
+----
+fn run(f: fn() -> i32) -> i32 { f() }
+fn fails() -> i32 / {Fail[String]} { Fail.raise("no") }
+fn a() -> i32 { run(fails) }
+fn b() -> i32 { run(|| fails()) }
+fn c() -> i32 { run(|| -> i32 { fails() }) }
+fn d[E](f: fn() -> i32 / E) -> i32 { f() }
+fn e[E](f: fn() -> i32 / E) -> i32 / {Fail[String]} { f() }
+fn f[E](f: fn() -> i32 / E) -> Result[i32, String] / E { try f() }
+fn g() -> fn() -> i32 { fails }
+----
+fn both(n: i32) -> i32 / {Fail[i32], Fail[String]} { if n == 0 { Fail.raise(1) } else { Fail.raise("a") } }
+fn a() -> Unit { let _ = try both(1) }
+fn b() -> Result[i32, i32] { try both(1) }
+fn c() -> i32 / {Fail[i32], Fail[i64]} { Fail.raise(1) }
+----
+fn a[E](x: E, f: fn() -> i32 / E) -> i32 { 1 }
+fn b() -> i32 / {Fail} { 1 }
+fn c() -> i32 / {Fail[i32, i32]} { 1 }
+type Job[E] = { run: fn() -> Unit / E }
+fn d(job: Job[{Fail[i32]}]) -> Unit {}

@@ -6,19 +6,19 @@ use asterion_spec::SpecRule;
 
 use crate::checker::Checker;
 use crate::code::calls;
+use crate::code::effects::Limit;
 use crate::types::mismatch::{Because, Want};
-use crate::types::ty::{Ty, TyId};
+use crate::types::ty::{Function, Ty, TyId};
 use crate::types::unify::{Origin, VariableKind};
-use crate::types::written;
 
 impl Checker<'_, '_> {
     // [EXP-26], [EXP-27]
     pub(crate) fn closure(&mut self, closure: &Closure, node: NodeId, want: Option<Want>) -> TyId {
         let wanted = match want.map(|want| self.unifier.get(want.ty)) {
-            Some(Ty::Function(parameters, result)) => Some((parameters.clone(), *result)),
+            Some(Ty::Function(function)) => Some(function.clone()),
             _ => None,
         };
-        if let Some((parameters, _)) = &wanted
+        if let Some(Function { parameters, .. }) = &wanted
             && parameters.len() != closure.parameters.len()
         {
             let (expected, found) = (parameters.len(), closure.parameters.len());
@@ -30,15 +30,26 @@ impl Checker<'_, '_> {
             return want.map_or_else(|| self.lost_variable(node), |want| want.ty);
         }
         self.scoped(|checker| {
-            let wanted_parameters = wanted.iter().flat_map(|(types, _)| types.iter().copied());
+            let wanted_parameters = wanted.iter();
+            let wanted_parameters =
+                wanted_parameters.flat_map(|function| function.parameters.iter().copied());
             let mut wanted_parameters = wanted_parameters.collect::<Vec<_>>().into_iter();
             let parameters = closure.parameters.iter().map(|parameter| {
                 let wanted = wanted_parameters.next();
                 checker.closure_parameter(*parameter, wanted)
             });
             let parameters = parameters.collect();
-            let result = checker.closure_result(closure, wanted.map(|(_, result)| result), node);
-            checker.unifier.types.add(Ty::Function(parameters, result))
+            let row = checker.closure_row(closure, wanted.as_ref(), node);
+            let wanted = wanted.map(|function| function.result);
+            let result = checker.in_function(row, Limit::Closure, |checker| {
+                checker.closure_result(closure, wanted)
+            });
+            let function = Function {
+                parameters,
+                result,
+                row,
+            };
+            checker.unifier.types.add(Ty::Function(function))
         })
     }
 
@@ -85,18 +96,20 @@ impl Checker<'_, '_> {
         }
     }
 
-    fn closure_result(&mut self, closure: &Closure, wanted: Option<TyId>, node: NodeId) -> TyId {
-        if let Some(effects) = &closure.effects
-            && (effects.error.is_some()
-                || !effects.effects.is_empty()
-                || effects.variable.is_some())
-        {
-            return self.fail(
-                SpecRule::EFF_04,
-                node,
-                written::not_supported("effects are"),
-            );
+    /// The effects that a closure may have: what is written, what the code around it allows, or
+    /// whatever it needs.
+    fn closure_row(&mut self, closure: &Closure, wanted: Option<&Function>, node: NodeId) -> TyId {
+        if let Some(row) = &closure.effects {
+            return self.written_row(row, node);
         }
+        let unknown = || {
+            let kind = VariableKind::Row;
+            self.unifier.variable(kind, Origin::Effects, node)
+        };
+        wanted.map_or_else(unknown, |function| function.row)
+    }
+
+    fn closure_result(&mut self, closure: &Closure, wanted: Option<TyId>) -> TyId {
         let want = if let Some(result) = closure.result {
             let ty = self.annotation(result);
             if let Some(wanted) = wanted {

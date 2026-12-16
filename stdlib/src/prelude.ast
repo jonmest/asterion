@@ -18,6 +18,11 @@ pub type Ordering =
   | Equal
   | Greater
 
+/// Functions with this effect can fail. `try` catches the failure.
+pub effect Fail[E] {
+  fn raise(err: E) -> Never
+}
+
 extern "intrinsic" {
   fn stop(message: String) -> Never / {}
 }

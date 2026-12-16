@@ -9,6 +9,7 @@ use asterion_span::{NodeId, Symbol};
 use asterion_spec::SpecRule;
 
 use crate::checker::{Checker, Hole};
+use crate::code::effects::Limit;
 use crate::matches::coverage::{Candidate, Choice, ChoiceKind};
 use crate::matches::usefulness::Counts;
 use crate::types::mismatch::{Because, Want};
@@ -61,7 +62,11 @@ impl Checker<'_, '_> {
                 Some(ty) => *ty,
                 None => self.lost_variable(node),
             },
-            Expr::Function(_) | Expr::Const(_) | Expr::Constructor(_) => self.name(id, node, want),
+            Expr::Function(_) | Expr::Const(_) | Expr::Constructor(_) | Expr::Operation { .. } => {
+                self.name(id, node, want)
+            }
+            Expr::Try(value) => self.try_(*value, node, want),
+            Expr::Question(value) => self.question(*value, node),
             Expr::Hole(name) => self.hole(*name, node, want),
             Expr::Tuple(elements) => self.tuple(elements, want),
             Expr::List { elements, rest } => self.list(elements, *rest, node, want),
@@ -90,7 +95,6 @@ impl Checker<'_, '_> {
             Expr::MethodCall { .. } => self.method_call(id, want),
             Expr::Text(_)
             | Expr::Template { .. }
-            | Expr::Operation { .. }
             | Expr::TraitFunction { .. }
             | Expr::ParamFunction { .. }
             | Expr::PrimitiveFunction { .. }
@@ -102,8 +106,6 @@ impl Checker<'_, '_> {
             | Expr::Break
             | Expr::Continue
             | Expr::Index { .. }
-            | Expr::Question(_)
-            | Expr::Try(_)
             | Expr::Assign { .. } => {
                 let (rule, what) = unsupported(&body.expressions[id].content);
                 self.fail(rule, node, written::not_supported(what))
@@ -275,9 +277,13 @@ impl Checker<'_, '_> {
                 let unit = self.unifier.types.primitive(Primitive::Unit);
                 self.unifier.unify(ty, unit).is_ok()
             }
-            Ty::Primitive(_) | Ty::Named(..) | Ty::Param(_) | Ty::Tuple(_) | Ty::Function(..) => {
-                false
-            }
+            Ty::Primitive(_)
+            | Ty::Named(..)
+            | Ty::Param(_)
+            | Ty::Tuple(_)
+            | Ty::Function(_)
+            | Ty::Row(_)
+            | Ty::Effect(..) => false,
         };
         if is_fine {
             return;
@@ -365,8 +371,7 @@ impl Checker<'_, '_> {
             self.scoped(|checker| {
                 checker.pattern(arm.pattern, ty);
                 if let Some(guard) = arm.guard {
-                    let bool = checker.want_bool(Because::Condition);
-                    checker.expr(guard, Some(bool));
+                    checker.guard(guard);
                 }
                 let found = checker.expr(arm.value, want);
                 want = want.or_else(|| checker.same_as(arm.value, found));
@@ -391,6 +396,15 @@ impl Checker<'_, '_> {
         };
         self.choices.push(choice);
         result.unwrap_or_else(|| self.unifier.types.primitive(Primitive::Never))
+    }
+
+    /// The condition of an arm, which has no effects (EXP-14).
+    fn guard(&mut self, condition: ExprId) {
+        let bool = self.want_bool(Because::Condition);
+        let pure = self.unifier.types.pure();
+        self.in_function(pure, Limit::Guard, |checker| {
+            checker.expr(condition, Some(bool))
+        });
     }
 
     // [EXP-22]
@@ -433,8 +447,5 @@ fn unsupported(expr: &Expr) -> (SpecRule, &'static str) {
     if let Expr::PrimitiveFunction { .. } = expr {
         return (SpecRule::EXP_40, "functions of types that are built in are");
     }
-    if let Expr::Try(_) = expr {
-        return (SpecRule::EFF_19, "`try` is");
-    }
-    (SpecRule::EFF_03, "effects are")
+    (SpecRule::EFF_11, "`handle` is")
 }

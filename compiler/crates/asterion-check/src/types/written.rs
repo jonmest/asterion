@@ -1,14 +1,16 @@
 //! Turns types as they are written into complete types.
 
 use asterion_diag::{Diagnostics, ErrorReported, Location, Report, ice};
-use asterion_resolve::{Located, Row, Signature, SignatureKind, TypeDefinition, TypeId, TypeRef};
+use asterion_resolve::{
+    EffectRef, Located, ParamId, Row, Signature, SignatureKind, TypeDefinition, TypeId, TypeRef,
+};
 use asterion_span::{Anchor, Arena, ItemId, NodeId};
 use asterion_spec::SpecRule;
 
 use crate::code::calls;
 use crate::context::{Context, Declared};
 use crate::limits::{ALIAS_DEPTH, ALIASES, TYPE_DEPTH};
-use crate::types::ty::{Ty, TyId, Types};
+use crate::types::ty::{self, Ty, TyId, Types};
 
 /// Turns types as they are written into complete types.
 ///
@@ -68,6 +70,11 @@ impl<'program, 'state> Written<'program, 'state> {
             TypeRef::Error(error) => self.types.error(*error),
             TypeRef::Primitive(primitive) => self.types.primitive(*primitive),
             TypeRef::Param(param) => match source.arguments.get(param.position()) {
+                Some(argument) if matches!(self.types.get(*argument), Ty::Row(_)) => {
+                    let message = "this type parameter stands for effects, so it cannot be a type";
+                    let error = self.error(SpecRule::EFF_38, node, message.to_owned());
+                    self.types.error(error)
+                }
                 Some(argument) => *argument,
                 None => self.broken(node, "a type parameter has no argument"),
             },
@@ -82,10 +89,13 @@ impl<'program, 'state> Written<'program, 'state> {
             TypeRef::Function(function) => {
                 let parameters = self.all(&function.parameters, source);
                 let result = self.ty(function.result, source);
-                match self.effects(&function.effects, node) {
-                    Ok(()) => self.add(Ty::Function(parameters, result), node),
-                    Err(error) => self.types.error(error),
-                }
+                let row = self.row(&function.effects, source, node);
+                let function = ty::Function {
+                    parameters,
+                    result,
+                    row,
+                };
+                self.add(Ty::Function(function), node)
             }
             TypeRef::WithModes(..) => {
                 let what = "`local`, `kept`, `unique`, and `once` are";
@@ -94,7 +104,7 @@ impl<'program, 'state> Written<'program, 'state> {
             TypeRef::Associated(..) => {
                 self.unsupported(SpecRule::TYP_34, node, "associated types are")
             }
-            TypeRef::Row(_) => self.unsupported(SpecRule::EFF_38, node, "effects are"),
+            TypeRef::Row(_) => self.unsupported(SpecRule::EFF_38, node, ROW_PARAMETERS),
         }
     }
 
@@ -102,16 +112,64 @@ impl<'program, 'state> Written<'program, 'state> {
         types.iter().map(|ty| self.ty(*ty, source)).collect()
     }
 
-    /// Reports effects, which are not supported yet.
-    pub(crate) fn effects(&mut self, row: &Row, node: NodeId) -> Result<(), ErrorReported> {
+    /// The effects after `/`.
+    pub(crate) fn row(&mut self, row: &Row, source: Source<'_>, node: NodeId) -> TyId {
         if let Some(error) = row.error {
-            return Err(error);
+            return self.types.error(error);
         }
-        if row.effects.is_empty() && row.variable.is_none() {
-            return Ok(());
+        let mut effects = Vec::new();
+        for effect in &row.effects {
+            let effect = self.effect(effect, source);
+            if let Ty::Error(_) = self.types.get(effect) {
+                return effect;
+            }
+            effects.push(effect);
         }
-        let node = row.effects.first().map_or(node, |effect| effect.node);
-        Err(self.error(SpecRule::EFF_04, node, not_supported("effects are")))
+        let mut rest = None;
+        if let Some(parameter) = row.variable {
+            let Some(argument) = source.arguments.get(parameter.position()) else {
+                return self.broken(node, "a type parameter has no argument");
+            };
+            match self.types.get(*argument) {
+                Ty::Row(more) => {
+                    effects.extend(&more.effects);
+                    rest = more.rest;
+                }
+                Ty::Variable(_) => rest = Some(*argument),
+                Ty::Error(_) => return *argument,
+                Ty::Primitive(_)
+                | Ty::Named(..)
+                | Ty::Param(_)
+                | Ty::Tuple(_)
+                | Ty::Function(_)
+                | Ty::Effect(..) => {
+                    let message = "this type parameter stands for a type, and not for effects";
+                    let error = self.error(SpecRule::EFF_38, node, message.to_owned());
+                    return self.types.error(error);
+                }
+            }
+        }
+        let row = ty::Row {
+            rest,
+            ..ty::Row::sorted(effects)
+        };
+        self.types.add(Ty::Row(row))
+    }
+
+    fn effect(&mut self, effect: &EffectRef, source: Source<'_>) -> TyId {
+        let EffectRef {
+            effect: item, node, ..
+        } = *effect;
+        let arguments = self.all(&effect.arguments, source);
+        if self.context.fail() != Some(item) {
+            return self.unsupported(SpecRule::EFF_01, node, "effects other than `Fail` are");
+        }
+        if arguments.len() != 1 {
+            let message = "`Fail` needs the type of the error, as in `Fail[String]`";
+            let error = self.error(SpecRule::EFF_02, node, message.to_owned());
+            return self.types.error(error);
+        }
+        self.add(Ty::Effect(item, arguments), node)
     }
 
     /// The type `item` with its arguments. An alias is replaced by what it stands for (TYP-13).
@@ -132,6 +190,9 @@ impl<'program, 'state> Written<'program, 'state> {
             };
             let error = self.error(SpecRule::TYP_14, node, message);
             return self.types.error(error);
+        }
+        if has_row_parameters(declared.signature) {
+            return self.unsupported(SpecRule::EFF_38, node, ROW_PARAMETERS);
         }
         if let TypeDefinition::Alias(_) = declared.definition {
             return self.replace(item, &declared, &arguments, node);
@@ -219,6 +280,30 @@ impl<'program, 'state> Written<'program, 'state> {
     }
 }
 
+pub(crate) const ROW_PARAMETERS: &str = "types with effects as arguments are";
+
+/// Whether a type parameter stands for effects, which depends on how it is used (EFF-38).
+pub(crate) fn is_row(signature: &Signature, parameter: ParamId) -> bool {
+    let own = match &signature.kind {
+        SignatureKind::Function(function) => function.effects.variable,
+        SignatureKind::Type(..)
+        | SignatureKind::Const(_)
+        | SignatureKind::Test
+        | SignatureKind::Unsupported => None,
+    };
+    let mut types = signature.types.iter();
+    own == Some(parameter)
+        || types.any(|(_, ty)| {
+            matches!(&ty.content, TypeRef::Function(function)
+                if function.effects.variable == Some(parameter))
+        })
+}
+
+pub(crate) fn has_row_parameters(signature: &Signature) -> bool {
+    let mut parameters = (0..signature.generics.len()).map(ParamId::new);
+    parameters.any(|parameter| is_row(signature, parameter))
+}
+
 /// The message about a part of the language that the compiler does not know yet (PAT-17).
 pub(crate) fn not_supported(what: &str) -> String {
     format!("{what} not supported yet")
@@ -228,6 +313,7 @@ pub(crate) fn not_supported(what: &str) -> String {
 pub(crate) struct FunctionTypes {
     pub(crate) parameters: Box<[TyId]>,
     pub(crate) result: TyId,
+    pub(crate) row: TyId,
 }
 
 /// The types of a function whose type parameters stand for `arguments`.
@@ -248,5 +334,6 @@ pub(crate) fn function_types(
     Some(FunctionTypes {
         parameters: parameters.collect(),
         result: written.ty(function.result, source),
+        row: written.row(&function.effects, source, NodeId::ROOT),
     })
 }

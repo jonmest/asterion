@@ -7,6 +7,7 @@
 //! import each other in cycles (MOD-05).
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::slice;
 
 use asterion_diag::{Diagnostics, Location, Report};
 use asterion_resolve::SignatureKind;
@@ -140,8 +141,16 @@ impl Graph<'_> {
             let mut found: BTreeMap<usize, Mention> = BTreeMap::new();
             let mut seen = UnorderedSet::default();
             parameters_in(*argument, types, &mut seen, &mut found);
-            if let Ty::Param(parameter) = types.get(*argument) {
-                found.insert(parameter.position(), Mention::Whole);
+            let whole = if let Ty::Row(row) = types.get(*argument) {
+                // Effects do not grow if others are added, because there are only so many.
+                &row.effects[..]
+            } else {
+                slice::from_ref(argument)
+            };
+            for ty in whole {
+                if let Ty::Param(parameter) = types.get(*ty) {
+                    found.insert(parameter.position(), Mention::Whole);
+                }
             }
             for (parameter, mention) in found {
                 self.edges.push(Edge {

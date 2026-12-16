@@ -22,11 +22,35 @@ pub enum Ty {
     Param(ParamId),
     /// `(A, B)`
     Tuple(Box<[TyId]>),
-    /// `fn(A) -> B`
-    Function(Box<[TyId]>, TyId),
+    /// `fn(A) -> B / E`
+    Function(Function),
+    /// What code can do besides having a result, as in `{Fail[X] | E}` (EFF-07).
+    Row(Row),
+    /// `Fail[X]`. Only in a row.
+    Effect(ItemId, Box<[TyId]>),
     /// A type that is still to be found out. Only while code is checked; never in
     /// [`Checked`](crate::Checked).
     Variable(VariableId),
+}
+
+/// The type of a function.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Function {
+    /// The types of its parameters.
+    pub parameters: Box<[TyId]>,
+    /// The type of its result.
+    pub result: TyId,
+    /// Its effects.
+    pub row: TyId,
+}
+
+/// Effects.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
+pub struct Row {
+    /// The effects, and the type parameters that stand for others.
+    pub effects: Box<[TyId]>,
+    /// A variable for more effects. Only while code is checked.
+    pub rest: Option<TyId>,
 }
 
 /// Storage for types.
@@ -65,6 +89,11 @@ impl Types {
         self.add(Ty::Primitive(primitive))
     }
 
+    /// No effects.
+    pub(crate) fn pure(&mut self) -> TyId {
+        self.add(Ty::Row(Row::default()))
+    }
+
     pub(crate) fn error(&mut self, error: ErrorReported) -> TyId {
         self.add(Ty::Error(error))
     }
@@ -73,14 +102,20 @@ impl Types {
 impl Ty {
     /// The types that this one consists of.
     pub fn parts(&self) -> impl Iterator<Item = TyId> {
-        let (parts, last) = match self {
-            Self::Named(_, parts) | Self::Tuple(parts) => (&parts[..], None),
-            Self::Function(parameters, result) => (&parameters[..], Some(*result)),
+        let (parts, others) = match self {
+            Self::Named(_, parts) | Self::Tuple(parts) | Self::Effect(_, parts) => {
+                (&parts[..], [None, None])
+            }
+            Self::Function(function) => {
+                let others = [Some(function.result), Some(function.row)];
+                (&function.parameters[..], others)
+            }
+            Self::Row(row) => (&row.effects[..], [row.rest, None]),
             Self::Error(_) | Self::Primitive(_) | Self::Param(_) | Self::Variable(_) => {
-                (&[][..], None)
+                (&[][..], [None, None])
             }
         };
-        parts.iter().copied().chain(last)
+        parts.iter().copied().chain(others.into_iter().flatten())
     }
 
     /// The same type with other parts. Calls `change` for each part, in order.
@@ -88,19 +123,22 @@ impl Ty {
         &self,
         mut change: impl FnMut(TyId) -> Result<TyId, E>,
     ) -> Result<Self, E> {
+        let mut all = |parts: &[TyId]| -> Result<Box<[TyId]>, E> {
+            parts.iter().map(|part| change(*part)).collect()
+        };
         Ok(match self {
-            Self::Named(item, parts) => {
-                let parts: Result<_, E> = parts.iter().map(|part| change(*part)).collect();
-                Self::Named(*item, parts?)
-            }
-            Self::Tuple(parts) => {
-                let parts: Result<_, E> = parts.iter().map(|part| change(*part)).collect();
-                Self::Tuple(parts?)
-            }
-            Self::Function(parameters, result) => {
-                let changed: Result<_, E> = parameters.iter().map(|part| change(*part)).collect();
-                Self::Function(changed?, change(*result)?)
-            }
+            Self::Named(item, parts) => Self::Named(*item, all(parts)?),
+            Self::Tuple(parts) => Self::Tuple(all(parts)?),
+            Self::Effect(item, parts) => Self::Effect(*item, all(parts)?),
+            Self::Function(function) => Self::Function(Function {
+                parameters: all(&function.parameters)?,
+                result: change(function.result)?,
+                row: change(function.row)?,
+            }),
+            Self::Row(row) => Self::Row(Row {
+                effects: all(&row.effects)?,
+                rest: row.rest.map(change).transpose()?,
+            }),
             Self::Error(_) | Self::Primitive(_) | Self::Param(_) | Self::Variable(_) => {
                 self.clone()
             }
