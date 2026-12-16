@@ -19,10 +19,12 @@ jobs:
         with:
           path: |
             ~/.cargo/bin
+            ~/.cargo/.crates.toml
+            ~/.cargo/.crates2.json
             ~/.cargo/registry
             compiler/target
-          key: ${{ runner.os }}-${{ hashFiles('justfile', 'compiler/Cargo.lock', 'compiler/rust-toolchain.toml') }}
-          restore-keys: ${{ runner.os }}-
+          key: tools-${{ runner.os }}-${{ hashFiles('justfile', 'compiler/Cargo.lock', 'compiler/rust-toolchain.toml') }}
+          restore-keys: tools-${{ runner.os }}-
       - run: command -v just || cargo install --locked just
       - run: just tools
       - run: just check
