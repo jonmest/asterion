@@ -2,7 +2,7 @@
 
 use std::iter;
 
-use asterion_diag::{Diagnostics, ErrorReported, Location, Report, Severity, ice};
+use asterion_diag::{Diagnostics, ErrorReported, Location, Report, ice};
 use asterion_span::{Anchor, Arena, FileId, ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
 use asterion_syntax::ast::{self, AstNode};
@@ -102,8 +102,7 @@ impl<'program> Lowering<'program> {
     }
 
     pub(crate) fn has_errors(&self) -> bool {
-        let mut found = self.diagnostics.iter();
-        found.any(|diagnostic| diagnostic.severity() != Severity::Warning)
+        self.diagnostics.has_errors()
     }
 
     pub(crate) fn type_param(&self, name: Symbol) -> Option<ParamId> {
