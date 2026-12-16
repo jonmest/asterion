@@ -1,0 +1,41 @@
+set working-directory := "compiler"
+
+# Everything that must pass before a change is merged.
+default: check
+
+# Fast checks first, so mistakes show up early.
+check: quick lint test
+
+# Formatting, patterns, spelling, and the repository's own rules. Run this before every commit.
+quick:
+    cargo fmt --check
+    ast-grep test --skip-snapshot-tests
+    ast-grep scan
+    typos
+    cargo xtask check
+    python3 ../design/tools/spec_check/check.py
+
+lint:
+    cargo clippy --workspace --all-targets --locked -- -D warnings
+    cargo deny check bans licenses sources
+    cargo machete
+
+test:
+    cargo nextest run --workspace --locked
+    cargo test --workspace --locked --doc --quiet
+
+fmt:
+    cargo fmt
+
+# The Lean proofs. Not part of `check`, because not everyone has Lean.
+[working-directory: "design/formal"]
+formal:
+    lake build
+
+# Known security problems in dependencies. Needs the network.
+advisories:
+    cargo deny check advisories
+
+# Installs the tools that the other commands need.
+tools:
+    cargo install --locked ast-grep@0.51.4 cargo-deny@0.19.4 cargo-insta cargo-machete cargo-nextest@0.9.128 typos-cli@1.45.1
