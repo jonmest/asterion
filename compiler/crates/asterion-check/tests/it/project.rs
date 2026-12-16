@@ -164,6 +164,9 @@ impl Project {
             for note in report.notes() {
                 write!(text, " ({note})").unwrap();
             }
+            for hint in report.hints() {
+                write!(text, " (hint: {})", hint.message).unwrap();
+            }
             for label in report.labels() {
                 let (file, range) = self.position(label.location);
                 let line = self.sources[file].line_column(range.start()).line;

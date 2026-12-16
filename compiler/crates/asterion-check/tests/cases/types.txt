@@ -34,6 +34,7 @@ fn j() -> i32 { 1.5 }
 fn k() -> i32 { let x = 3000000000; x }
 fn l() -> f32 { 1e40 }
 fn m() -> usize { 9007199254740992 }
+fn o() -> String { "a" + "b" }
 ----
 fn f() -> Unit { let _ = None }
 fn g() -> Unit { let _ = |x| x }

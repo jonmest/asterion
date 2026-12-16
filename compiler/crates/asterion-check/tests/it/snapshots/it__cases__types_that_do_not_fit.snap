@@ -46,7 +46,7 @@ fn k(x: i32, y: i64) -> Bool { x == y && 1 }
 fn l() -> String { -"a" }
 fn m[T](x: T) -> T { x + x }
 => main:1 error[TYP-23] `"a"`: this should be `i32`, but is `String` [line 1: this is `i32`]
-=> main:2 error[TYP-23] `"3" * x`: it is not possible to calculate with values of type `String`
+=> main:2 error[TYP-23] `"3" * x`: it is not possible to calculate with values of type `String` (hint: to join text, write `"${a}${b}"`)
 => main:3 error[TYP-23] `(1, 2) == (1, 2)`: operators for types such as `(i32, i32)` are not supported yet
 => main:4 error[TYP-23] `true + false`: it is not possible to calculate with values of type `Bool`
 => main:5 error[TYP-23] `true < false`: it is not possible to order values of type `Bool`
@@ -64,6 +64,7 @@ fn j() -> i32 { 1.5 }
 fn k() -> i32 { let x = 3000000000; x }
 fn l() -> f32 { 1e40 }
 fn m() -> usize { 9007199254740992 }
+fn o() -> String { "a" + "b" }
 => main:1 error[LEX-13] `256`: this number does not fit `u8` (`u8` goes from 0 to 255)
 => main:2 error[LEX-13] `-129`: this number does not fit `i8` (`i8` goes from -128 to 127)
 => main:3 error[LEX-13] `16777217`: `f32` cannot represent this number exactly
@@ -72,6 +73,7 @@ fn m() -> usize { 9007199254740992 }
 => main:6 error[LEX-13] `3000000000`: this number does not fit `i32` (`i32` goes from -2147483648 to 2147483647)
 => main:7 error[LEX-13] `1e40`: this number does not fit `f32`
 => main:8 error[LEX-13] `9007199254740992`: this number does not fit `usize` (`usize` goes from 0 to 9007199254740991)
+=> main:9 error[TYP-23] `"a" + "b"`: it is not possible to calculate with values of type `String` (hint: to join text, write `"${a}${b}"`)
 
 fn f() -> Unit { let _ = None }
 fn g() -> Unit { let _ = |x| x }

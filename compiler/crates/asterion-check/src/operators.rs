@@ -1,5 +1,6 @@
 //! Operators. Until traits exist, they work only on types that are built in (TYP-23).
 
+use asterion_diag::{Hint, Report};
 use asterion_resolve::{BinaryOperator, Expr, ExprId, Literal, Primitive, Sign, UnaryOperator};
 use asterion_span::NodeId;
 use asterion_spec::SpecRule;
@@ -137,7 +138,18 @@ impl Checker<'_, '_> {
         } else {
             not_supported(&format!("operators for types such as `{name}` are"))
         };
-        Err(self.fail(SpecRule::TYP_23, node, message))
+
+        let is_text = matches!(content, Ty::Primitive(Primitive::String));
+        let mut report = Report::new(SpecRule::TYP_23, self.place(node), message);
+        if is_text && ability == Ability::Arithmetic {
+            report = report.hint(Hint {
+                message: "to join text, write `\"${a}${b}\"`".to_owned(),
+                edits: Vec::new(),
+            });
+        }
+
+        let error = self.report(report);
+        Err(self.poison(error))
     }
 }
 
