@@ -27,10 +27,7 @@ pub fn check_signature(item: ItemId, signature: &Signature, context: &Context<'_
     }
     let mut types = Types::default();
     let arguments = checker::own_parameters(signature, &mut types);
-    let source = Source {
-        written: &signature.types,
-        arguments: &arguments,
-    };
+    let source = Source::new(&signature.types, &arguments);
     let mut written = Written::new(*context, item, &mut types, &mut diagnostics);
     if let SignatureKind::Type(TypeDefinition::Alias(target), _) = &signature.kind {
         written.alias(*target, source);

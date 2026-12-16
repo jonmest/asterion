@@ -1,6 +1,6 @@
 //! Calls of functions, closures, and constructors (section 3 of the expressions chapter).
 
-use asterion_diag::{Diagnostics, Report};
+use asterion_diag::Report;
 use asterion_resolve::{Argument, Constructor, Expr, ExprId, SignatureKind};
 use asterion_span::{ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
@@ -187,10 +187,9 @@ impl Checker<'_, '_> {
             return Err(self.poison(error));
         };
         let arguments = self.fresh(&signature.generics, item.name, node);
-        let mut hidden = Diagnostics::default();
-        let types = &mut self.unifier.types;
-        let mut written = Written::new(self.context, item, types, &mut hidden);
-        let found = written::function_types(&mut written, signature, &arguments);
+        let found = Written::silent(self.context, item, &mut self.unifier.types, |written| {
+            written::function_types(written, signature, &arguments)
+        });
         let (Some(types), SignatureKind::Function(function)) = (found, &signature.kind) else {
             let error = self.broken(node, "this is not a function");
             return Err(self.poison(error));
@@ -412,13 +411,10 @@ impl Checker<'_, '_> {
         if let Some(signature) = (self.context.signatures)(item)
             && let SignatureKind::Const(ty) = signature.kind
         {
-            let mut hidden = Diagnostics::default();
-            let types = &mut self.unifier.types;
-            let source = Source {
-                written: &signature.types,
-                arguments: &[],
-            };
-            return Written::new(self.context, item, types, &mut hidden).ty(ty, source);
+            let source = Source::new(&signature.types, &[]);
+            return Written::silent(self.context, item, &mut self.unifier.types, |written| {
+                written.ty(ty, source)
+            });
         }
         let error = self.broken(node, "this is not a constant");
         self.poison(error)

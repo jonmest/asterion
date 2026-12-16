@@ -35,6 +35,15 @@ pub(crate) struct Source<'source> {
     pub(crate) arguments: &'source [TyId],
 }
 
+impl<'source> Source<'source> {
+    pub(crate) fn new(
+        written: &'source Arena<Located<TypeRef>>,
+        arguments: &'source [TyId],
+    ) -> Self {
+        Self { written, arguments }
+    }
+}
+
 impl<'program, 'state> Written<'program, 'state> {
     pub(crate) fn new(
         context: Context<'program>,
@@ -51,6 +60,18 @@ impl<'program, 'state> Written<'program, 'state> {
             count: 0,
             origin: None,
         }
+    }
+
+    /// Converts types whose problems are reported elsewhere, discarding any diagnostics.
+    pub(crate) fn silent<T>(
+        context: Context<'program>,
+        item: ItemId,
+        types: &mut Types,
+        run: impl FnOnce(&mut Written<'program, '_>) -> T,
+    ) -> T {
+        let mut hidden = Diagnostics::default();
+        let mut written = Written::new(context, item, types, &mut hidden);
+        run(&mut written)
     }
 
     /// The type that an alias stands for, which has to be different from itself.

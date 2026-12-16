@@ -1,7 +1,7 @@
 //! What creates values of records, variants, and wrapping `opaque` types, and which variant a name
 //! means (TYP-40).
 
-use asterion_diag::{Diagnostics, ErrorReported, Report};
+use asterion_diag::{ErrorReported, Report};
 use asterion_resolve::{Constructor, Field, Payload, TypeDefinition};
 use asterion_span::{Anchor, ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
@@ -45,43 +45,40 @@ pub(crate) fn content(
     types: &mut Types,
 ) -> Option<Content> {
     let declared = context.declared(creator.item)?;
-    let source = Source {
-        written: &declared.signature.types,
-        arguments,
-    };
-    let mut hidden = Diagnostics::default();
-    let mut written = Written::new(context, creator.item, types, &mut hidden);
-    let mut labeled = |fields: &[Field]| {
-        let fields = fields.iter().map(|field| TypedField {
-            name: field.name,
-            ty: written.ty(field.ty, source),
-        });
-        Content::Labeled(fields.collect())
-    };
-    match (declared.definition, creator.variant) {
-        (TypeDefinition::Record(fields), None) => Some(labeled(fields)),
-        (TypeDefinition::Wrapper(ty), None) => {
-            Some(Content::Positional([written.ty(*ty, source)].into()))
+    let source = Source::new(&declared.signature.types, arguments);
+    Written::silent(context, creator.item, types, |written| {
+        let mut labeled = |fields: &[Field]| {
+            let fields = fields.iter().map(|field| TypedField {
+                name: field.name,
+                ty: written.ty(field.ty, source),
+            });
+            Content::Labeled(fields.collect())
+        };
+        match (declared.definition, creator.variant) {
+            (TypeDefinition::Record(fields), None) => Some(labeled(fields)),
+            (TypeDefinition::Wrapper(ty), None) => {
+                Some(Content::Positional([written.ty(*ty, source)].into()))
+            }
+            (TypeDefinition::Sum(variants), Some(name)) => {
+                let variant = variants.iter().find(|variant| variant.name == name)?;
+                Some(match &variant.payload {
+                    Payload::Nothing => Content::Nothing,
+                    Payload::Labeled(fields) => labeled(fields),
+                    Payload::Positional(parts) => {
+                        let parts = parts.iter().map(|part| written.ty(*part, source));
+                        Content::Positional(parts.collect())
+                    }
+                })
+            }
+            (
+                TypeDefinition::Record(_)
+                | TypeDefinition::Wrapper(_)
+                | TypeDefinition::Sum(_)
+                | TypeDefinition::Alias(_),
+                _,
+            ) => None,
         }
-        (TypeDefinition::Sum(variants), Some(name)) => {
-            let variant = variants.iter().find(|variant| variant.name == name)?;
-            Some(match &variant.payload {
-                Payload::Nothing => Content::Nothing,
-                Payload::Labeled(fields) => labeled(fields),
-                Payload::Positional(parts) => {
-                    let parts = parts.iter().map(|part| written.ty(*part, source));
-                    Content::Positional(parts.collect())
-                }
-            })
-        }
-        (
-            TypeDefinition::Record(_)
-            | TypeDefinition::Wrapper(_)
-            | TypeDefinition::Sum(_)
-            | TypeDefinition::Alias(_),
-            _,
-        ) => None,
-    }
+    })
 }
 
 impl Checker<'_, '_> {
@@ -111,10 +108,12 @@ impl Checker<'_, '_> {
         let generics = self.context.declared(item);
         let generics = generics.map_or(&[][..], |declared| declared.generics);
         let arguments = self.fresh(generics, name, node);
-        let mut hidden = Diagnostics::default();
-        let types = &mut self.unifier.types;
-        let ty =
-            Written::new(self.context, self.item, types, &mut hidden).named(item, arguments, node);
+        let ty = Written::silent(
+            self.context,
+            self.item,
+            &mut self.unifier.types,
+            |written| written.named(item, arguments, node),
+        );
         let (item, arguments) = match self.unifier.get(ty).clone() {
             Ty::Named(item, arguments) => (item, arguments),
             Ty::Error(error) => return Err(error),

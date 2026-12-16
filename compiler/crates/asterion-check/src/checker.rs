@@ -134,26 +134,19 @@ impl<'program> Checker<'program, '_> {
     /// [`check_signature`](crate::check_signature).
     fn own_type(&mut self, ty: TypeId) -> TyId {
         let mut hidden = Diagnostics::default();
-        let ty = self.convert(ty, &self.signature.types, &mut hidden);
-        if let Ty::Error(error) = self.unifier.get(ty) {
-            self.error = Some(*error);
-        }
-        ty
+        self.convert_and_record(ty, &self.signature.types, &mut hidden)
     }
 
     /// A type that is written in the code.
     pub(crate) fn annotation(&mut self, ty: TypeId) -> TyId {
         let mut diagnostics = Diagnostics::default();
         mem::swap(&mut diagnostics, &mut self.diagnostics);
-        let ty = self.convert(ty, &self.body.types, &mut diagnostics);
+        let ty = self.convert_and_record(ty, &self.body.types, &mut diagnostics);
         self.diagnostics = diagnostics;
-        if let Ty::Error(error) = self.unifier.get(ty) {
-            self.error = Some(*error);
-        }
         ty
     }
 
-    fn convert(
+    fn convert_and_record(
         &mut self,
         ty: TypeId,
         written: &Arena<Located<TypeRef>>,
@@ -161,11 +154,12 @@ impl<'program> Checker<'program, '_> {
     ) -> TyId {
         let types = &mut self.unifier.types;
         let arguments = own_parameters(self.signature, types);
-        let source = Source {
-            written,
-            arguments: &arguments,
-        };
-        Written::new(self.context, self.item, types, diagnostics).ty(ty, source)
+        let source = Source::new(written, &arguments);
+        let ty = Written::new(self.context, self.item, types, diagnostics).ty(ty, source);
+        if let Ty::Error(error) = self.unifier.get(ty) {
+            self.error = Some(*error);
+        }
+        ty
     }
 
     /// New variables for the type parameters of `of`, which is used at `node`.
