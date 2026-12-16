@@ -2,7 +2,7 @@
 
 use asterion_diag::{Diagnostics, ErrorReported, Location, Report, ice};
 use asterion_resolve::{Located, Row, Signature, SignatureKind, TypeDefinition, TypeId, TypeRef};
-use asterion_span::{Anchor, Arena, ItemId, NodeId};
+use asterion_span::{Arena, ItemId, NodeId};
 use asterion_spec::SpecRule;
 
 use crate::code::calls;
@@ -215,8 +215,7 @@ impl<'program, 'state> Written<'program, 'state> {
     }
 
     fn place(&self, node: NodeId) -> Location {
-        let item = self.item;
-        Location::Node(Anchor { item, node })
+        Location::node(self.item, node)
     }
 
     fn error(&mut self, rule: SpecRule, node: NodeId, message: String) -> ErrorReported {

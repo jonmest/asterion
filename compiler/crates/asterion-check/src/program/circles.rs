@@ -8,7 +8,7 @@ use std::collections::VecDeque;
 
 use asterion_diag::{Diagnostics, Location, Report};
 use asterion_resolve::ItemKind;
-use asterion_span::{Anchor, FileId, ItemId, NodeId, UnorderedMap, UnorderedSet};
+use asterion_span::{FileId, ItemId, NodeId, UnorderedMap, UnorderedSet};
 use asterion_spec::SpecRule;
 
 use crate::checked::Checked;
@@ -93,7 +93,7 @@ fn steps(start: ItemId, reached: &UnorderedMap<ItemId, Step>) -> Vec<Step> {
 
 fn describe(start: ItemId, circle: &[Step], context: &Context<'_>) -> Report {
     let name = |item: ItemId| context.text(item.name);
-    let place = |item, node| Location::Node(Anchor { item, node });
+    let place = Location::node;
     let node = circle.first().map_or(NodeId::ROOT, |step| step.node);
     let message = format!("`{}` needs its own value", name(start));
     let mut report = Report::new(SpecRule::PRG_04, place(start, node), message);

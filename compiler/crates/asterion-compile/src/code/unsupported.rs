@@ -6,7 +6,7 @@
 use asterion_check::{Ty, TyId};
 use asterion_diag::{Diagnostics, Location, Report};
 use asterion_resolve::{BinaryOperator, Body, Expr, Primitive, SignatureKind};
-use asterion_span::{Anchor, NodeId};
+use asterion_span::NodeId;
 use asterion_spec::SpecRule;
 
 use crate::code::lowering::Code;
@@ -40,8 +40,7 @@ impl Feature {
 pub(crate) fn check(code: &Code<'_>) -> Diagnostics {
     let mut diagnostics = Diagnostics::default();
     let mut report = |feature: Feature, node| {
-        let item = code.item;
-        let place = Location::Node(Anchor { item, node });
+        let place = Location::node(code.item, node);
         let message = format!("{} not supported yet", feature.what);
         diagnostics.error(Report::new(feature.rule, place, message));
     };

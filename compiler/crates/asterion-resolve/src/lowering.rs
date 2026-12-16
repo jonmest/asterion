@@ -3,7 +3,7 @@
 use std::iter;
 
 use asterion_diag::{Diagnostics, ErrorReported, Location, Report, ice};
-use asterion_span::{Anchor, Arena, FileId, ItemId, NodeId, Symbol};
+use asterion_span::{Arena, FileId, ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
 use asterion_syntax::ast::{self, AstNode};
 use asterion_syntax::{SyntaxElement, SyntaxToken};
@@ -69,10 +69,7 @@ impl<'program> Lowering<'program> {
     }
 
     pub(crate) fn place(&self, node: NodeId) -> Location {
-        Location::Node(Anchor {
-            item: self.item,
-            node,
-        })
+        Location::node(self.item, node)
     }
 
     pub(crate) fn error(

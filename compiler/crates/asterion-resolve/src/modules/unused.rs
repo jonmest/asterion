@@ -1,7 +1,7 @@
 //! Imports that nothing uses (ARC-21).
 
 use asterion_diag::{Diagnostics, Location, Report};
-use asterion_span::{Anchor, NodeId, Symbol, UnorderedSet};
+use asterion_span::{NodeId, Symbol, UnorderedSet};
 use asterion_spec::SpecRule;
 use asterion_syntax::ast::{self, AstNode};
 use asterion_syntax::{SyntaxElement, SyntaxKind};
@@ -34,10 +34,7 @@ pub fn unused_imports(
     let mut diagnostics = Diagnostics::default();
     for import in &tree.imports {
         for (name, node) in unused(import, &used) {
-            let place = Location::Node(Anchor {
-                item: tree.imports_id,
-                node,
-            });
+            let place = Location::node(tree.imports_id, node);
             let message = format!("`{}` is imported but not used", program.text(name));
             diagnostics.warning(Report::new(SpecRule::ARC_21, place, message));
         }

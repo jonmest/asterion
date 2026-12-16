@@ -4,7 +4,7 @@ use asterion_check::{Checked, Ty, TyId};
 use asterion_core::{Expr, Pattern, Step, Variable, VariableId};
 use asterion_diag::{Diagnostics, ErrorReported, Location, ice};
 use asterion_resolve::{Body, ExprId, LocalId, Signature, SignatureKind, TypeDefinition};
-use asterion_span::{Anchor, Arena, ItemId, NodeId, UnorderedMap};
+use asterion_span::{Arena, ItemId, NodeId, UnorderedMap};
 
 use crate::project::Project;
 
@@ -146,8 +146,7 @@ impl Lowering<'_, '_> {
 
     /// Reports a bug in the compiler.
     pub(crate) fn broken(&mut self, node: NodeId, message: &str) -> ErrorReported {
-        let item = self.code.item;
-        let place = Location::Node(Anchor { item, node });
+        let place = Location::node(self.code.item, node);
         ice!(self.diagnostics, place, "{message}")
     }
 }

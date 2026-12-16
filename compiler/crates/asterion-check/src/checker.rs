@@ -7,7 +7,7 @@ use asterion_resolve::{
     Body, Expr, ExprId, Generic, LocalId, Located, ParamId, PatternId, Primitive, Signature,
     SignatureKind, TypeId, TypeRef,
 };
-use asterion_span::{Anchor, Arena, ItemId, NodeId, Symbol, UnorderedMap};
+use asterion_span::{Arena, ItemId, NodeId, Symbol, UnorderedMap};
 use asterion_spec::SpecRule;
 
 use crate::checked::{Checked, ConstantUse, Creator, Use};
@@ -185,8 +185,7 @@ impl<'program> Checker<'program, '_> {
     }
 
     pub(crate) fn place(&self, node: NodeId) -> Location {
-        let item = self.item;
-        Location::Node(Anchor { item, node })
+        Location::node(self.item, node)
     }
 
     pub(crate) fn node(&self, id: ExprId) -> NodeId {

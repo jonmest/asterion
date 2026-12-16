@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use asterion_diag::{Diagnostics, Location, Report};
 use asterion_resolve::SignatureKind;
-use asterion_span::{Anchor, FileId, ItemId, NodeId, UnorderedSet};
+use asterion_span::{FileId, ItemId, NodeId, UnorderedSet};
 use asterion_spec::SpecRule;
 
 use crate::checked::{Checked, Use};
@@ -151,7 +151,7 @@ impl Graph<'_> {
                         parameter: position,
                     },
                     grows: mention == Mention::Part,
-                    place: Location::Node(Anchor { item, node }),
+                    place: Location::node(item, node),
                 });
             }
         }
