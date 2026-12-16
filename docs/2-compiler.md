@@ -114,6 +114,7 @@ Not written yet. Checked code becomes **Core**, a smaller form of Asterion. Core
 | `asterion-fmt` | The formatter |
 | `asterion-compile` | Runs all steps, and turns checked code into Core |
 | `asterion-core` | Core, the smaller form of Asterion that every target starts from |
+| `asterion-js` | Turns Core into JavaScript |
 | `asterion-cli` | The `asterion` command |
 | `xtask` | Our own checks of the repository. It is not part of the compiler |
 

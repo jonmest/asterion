@@ -72,6 +72,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "asterion-js"
+version = "0.0.0"
+dependencies = [
+ "asterion-core",
+ "asterion-span",
+ "insta",
+]
+
+[[package]]
 name = "asterion-render"
 version = "0.0.0"
 dependencies = [

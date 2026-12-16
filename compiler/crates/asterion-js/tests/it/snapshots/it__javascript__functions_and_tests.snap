@@ -1,0 +1,32 @@
+---
+source: crates/asterion-js/tests/it/javascript.rs
+expression: code
+---
+
+function $sum(new$1, total) {
+  while (true) {
+    if (new$1 === 0n) {
+      return total;
+    } else {
+      [new$1, total] = [$.i64(new$1 - 1n), $.i64(total + new$1)];
+      continue;
+    }
+  }
+}
+
+$.test([
+  {
+    name: "main: blocks",
+    run: () => {
+      const x$2 = true ? (() => {
+        const x = -1n;
+        return x;
+      })() : 2n;
+      if (x$2 === (-1n)) {
+        return $.panic("a\n");
+      } else {
+        return;
+      }
+    },
+  },
+]);
