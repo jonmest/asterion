@@ -140,7 +140,8 @@ impl Project {
     /// The diagnostics as `main:3 error[TYP-15] 5: this should be ...`, sorted by place.
     pub(crate) fn problems(&self) -> Vec<String> {
         let mut problems = Vec::new();
-        for diagnostic in self.diagnostics.iter().flat_map(Diagnostics::iter) {
+        let diagnostics = self.diagnostics.iter().flat_map(Diagnostics::iter);
+        for diagnostic in diagnostics {
             let report = diagnostic.report();
             assert!(
                 diagnostic.severity() != Severity::InternalError,

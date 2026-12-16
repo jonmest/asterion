@@ -147,7 +147,8 @@ impl Graph<'_> {
         }
         let mut diagnostics = Diagnostics::default();
         let mut reported = BTreeSet::new();
-        for edge in self.edges.iter().filter(|edge| edge.grows) {
+        let growing = self.edges.iter().filter(|edge| edge.grows);
+        for edge in growing {
             let is_cycle = leads_to(edge.to, edge.from, &next);
             if !is_cycle || !reported.insert(edge.from.0) {
                 continue;
@@ -196,7 +197,8 @@ fn leads_to(from: Point, to: Point, next: &BTreeMap<Point, BTreeSet<Point>>) -> 
         if point == to {
             return true;
         }
-        for following in next.get(&point).into_iter().flatten() {
+        let reachable = next.get(&point).into_iter().flatten();
+        for following in reachable {
             if seen.insert(*following) {
                 waiting.push(*following);
             }

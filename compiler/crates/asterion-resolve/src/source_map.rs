@@ -47,7 +47,9 @@ pub fn declarations(
                 .members()
                 .into_iter()
                 .flat_map(|list| list.functions());
-            functions.for_each(|function| add(Item::Fn(function), true));
+            for function in functions {
+                add(Item::Fn(function), true);
+            }
         } else {
             add(item, false);
         }

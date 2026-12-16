@@ -46,10 +46,9 @@ fn limit(stored: &Counts, name: &str) -> i64 {
 
 fn measure(repository: &Repository) -> Result<Counts> {
     let mut counts = Counts::new();
-    for lint in exceptions::find(repository)?
-        .into_iter()
-        .flat_map(|found| found.lints)
-    {
+    let exceptions = exceptions::find(repository)?.into_iter();
+    let suppressed = exceptions.flat_map(|found| found.lints);
+    for lint in suppressed {
         *counts.entry(format!("suppressed {lint}")).or_default() += 1;
     }
     let untested = coverage::untested(repository)?.len();

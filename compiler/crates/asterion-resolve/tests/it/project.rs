@@ -124,8 +124,8 @@ impl Project {
                 own,
                 prelude: (file.path != "prelude").then(|| &self.scopes[0]),
             };
-            for declaration in asterion_resolve::declarations(&file.source, file.id, &self.symbols)
-            {
+            let declarations = asterion_resolve::declarations(&file.source, file.id, &self.symbols);
+            for declaration in declarations {
                 let (signature, problems) =
                     asterion_resolve::signature(&declaration, &names, file.syntax_error);
                 let (body, more) = asterion_resolve::body(&declaration, &names, file.syntax_error);
@@ -133,7 +133,8 @@ impl Project {
                 self.results.push((declaration, signature, body));
             }
         }
-        for diagnostic in found.iter().flat_map(Diagnostics::iter) {
+        let diagnostics = found.iter().flat_map(Diagnostics::iter);
+        for diagnostic in diagnostics {
             let report = diagnostic.report().clone();
             match diagnostic.severity() {
                 Severity::Error => {

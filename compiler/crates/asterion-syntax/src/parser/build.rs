@@ -160,7 +160,8 @@ impl Builder<'_> {
     fn documentation(&self, trivia: usize) -> usize {
         let mut count = 0;
         let before = self.tokens.get(..trivia).unwrap_or_default();
-        for (index, token) in (1..).zip(before.iter().rev()) {
+        let from_the_code_backwards = (1..).zip(before.iter().rev());
+        for (index, token) in from_the_code_backwards {
             if token.kind == SyntaxKind::DocComment {
                 count = index;
             } else if token.kind != SyntaxKind::Whitespace || self.line_breaks(token) > 1 {

@@ -343,24 +343,10 @@ impl<'program> Checker<'program, '_> {
                 checked.locals.insert(id, ty);
             }
         }
-        for (
-            id,
-            Use {
-                item,
-                arguments,
-                node,
-            },
-        ) in found.functions
-        {
-            let arguments = arguments.iter();
-            let arguments =
-                arguments.map(|ty| self.finish_type(*ty, &mut checked.types, &mut done, node));
-            let arguments = arguments.collect();
-            let used = Use {
-                item,
-                arguments,
-                node,
-            };
+        for (id, mut used) in found.functions {
+            for argument in &mut used.arguments {
+                *argument = self.finish_type(*argument, &mut checked.types, &mut done, used.node);
+            }
             checked.functions.insert(id, used.clone());
             checked.uses.push(used);
         }

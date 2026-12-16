@@ -237,7 +237,8 @@ fn row(open: &SyntaxToken, inside: &[SyntaxElement], variable: &SyntaxToken) -> 
             .map_or_else(Doc::nothing, |row| comments::verbatim(&row));
     }
     let mut parts = vec![Doc::SoftLine];
-    for (index, effect) in inside.iter().filter_map(SyntaxElement::as_node).enumerate() {
+    let effects = inside.iter().filter_map(SyntaxElement::as_node);
+    for (index, effect) in effects.enumerate() {
         if index > 0 {
             parts.extend([",".into(), Doc::Line]);
         }

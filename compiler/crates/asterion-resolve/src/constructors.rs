@@ -171,7 +171,8 @@ fn variants_in_scope(names: &Names<'_>, from: FileId) -> Vec<(String, Symbol)> {
     };
     let scope = || names.own.names().iter();
     let prelude = names.prelude.into_iter().flat_map(ModuleScope::names);
-    for name in scope().chain(prelude) {
+    let visible = scope().chain(prelude);
+    for name in visible {
         if let Some(Definition::Type(id)) = names.find(*name)
             && let Some(item) = names.program.item(id)
         {
