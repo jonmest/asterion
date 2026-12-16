@@ -1,0 +1,206 @@
+//! What a name can stand for, and how it is found (MOD-24).
+
+use std::collections::BTreeMap;
+
+use asterion_diag::ErrorReported;
+use asterion_span::{FileId, ItemId, Symbol, SymbolTable};
+
+use crate::item_tree::{Item, ItemTree};
+use crate::module_scope::ModuleScope;
+
+/// The modules of a program, by path.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Modules {
+    files: BTreeMap<String, FileId>,
+}
+
+impl Modules {
+    /// Adds the module `path`, such as `domain/order`. Returns the file it had before.
+    pub fn insert(&mut self, path: impl Into<String>, file: FileId) -> Option<FileId> {
+        self.files.insert(path.into(), file)
+    }
+
+    /// The file of a module.
+    pub fn find(&self, path: &str) -> Option<FileId> {
+        self.files.get(path).copied()
+    }
+
+    /// All modules, sorted by path.
+    pub fn iter(&self) -> impl Iterator<Item = (&str, FileId)> {
+        self.files.iter().map(|(path, file)| (path.as_str(), *file))
+    }
+}
+
+/// What every step needs to know about the whole program.
+#[derive(Clone, Copy)]
+pub struct Program<'a> {
+    /// All names.
+    pub symbols: &'a SymbolTable,
+    /// All modules.
+    pub modules: &'a Modules,
+    /// The declarations of a file.
+    pub trees: &'a dyn Fn(FileId) -> &'a ItemTree,
+}
+
+impl<'a> Program<'a> {
+    /// Looks up a declaration.
+    pub fn item(&self, id: ItemId) -> Option<&'a Item> {
+        (self.trees)(id.file).item(id)
+    }
+
+    pub(crate) fn text(&self, symbol: Symbol) -> String {
+        self.symbols.text(symbol)
+    }
+}
+
+/// The names that the code of one module can use.
+#[derive(Clone, Copy)]
+pub struct Names<'a> {
+    /// The whole program.
+    pub program: Program<'a>,
+    /// The names of the module itself.
+    pub own: &'a ModuleScope,
+    /// The names that every module can use. The prelude itself has none.
+    pub prelude: Option<&'a ModuleScope>,
+}
+
+/// What a name in a module refers to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Definition {
+    /// An imported module.
+    Module(FileId),
+    /// A function.
+    Function(ItemId),
+    /// A top-level `let`.
+    Const(ItemId),
+    /// A type.
+    Type(ItemId),
+    /// A trait.
+    Trait(ItemId),
+    /// An effect or an alias for several.
+    Effect(ItemId),
+    /// A type that is built into the language.
+    Primitive(Primitive),
+    /// Something that could not be found, which was reported where it was imported.
+    Error(ErrorReported),
+}
+
+/// What creates a value of a type, and what a pattern can look for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Constructor {
+    /// The name of a record, of an `opaque` type that wraps another, or of an alias.
+    Type(ItemId),
+    /// A variant of a sum type.
+    Variant {
+        /// The sum type.
+        of: ItemId,
+        /// The name of the variant.
+        name: Symbol,
+    },
+}
+
+/// The types that are built into the language (TYP-01 to TYP-04).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Primitive {
+    /// `i8`
+    I8,
+    /// `i16`
+    I16,
+    /// `i32`
+    I32,
+    /// `i64`
+    I64,
+    /// `u8`
+    U8,
+    /// `u16`
+    U16,
+    /// `u32`
+    U32,
+    /// `u64`
+    U64,
+    /// `usize`
+    Usize,
+    /// `f32`
+    F32,
+    /// `f64`
+    F64,
+    /// `Bool`
+    Bool,
+    /// `Char`
+    Char,
+    /// `String`
+    String,
+    /// `Unit`
+    Unit,
+    /// `Never`
+    Never,
+}
+
+impl Primitive {
+    /// All of them.
+    pub const ALL: [Self; 16] = [
+        Self::I8,
+        Self::I16,
+        Self::I32,
+        Self::I64,
+        Self::U8,
+        Self::U16,
+        Self::U32,
+        Self::U64,
+        Self::Usize,
+        Self::F32,
+        Self::F64,
+        Self::Bool,
+        Self::Char,
+        Self::String,
+        Self::Unit,
+        Self::Never,
+    ];
+
+    /// Its name in code.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::I8 => "i8",
+            Self::I16 => "i16",
+            Self::I32 => "i32",
+            Self::I64 => "i64",
+            Self::U8 => "u8",
+            Self::U16 => "u16",
+            Self::U32 => "u32",
+            Self::U64 => "u64",
+            Self::Usize => "usize",
+            Self::F32 => "f32",
+            Self::F64 => "f64",
+            Self::Bool => "Bool",
+            Self::Char => "Char",
+            Self::String => "String",
+            Self::Unit => "Unit",
+            Self::Never => "Never",
+        }
+    }
+
+    /// The type with this name.
+    pub fn named(name: &str) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|primitive| primitive.name() == name)
+    }
+}
+
+impl Names<'_> {
+    /// What `name` stands for, apart from local variables and type parameters.
+    pub fn find(&self, name: Symbol) -> Option<Definition> {
+        let in_prelude = || self.prelude.and_then(|prelude| prelude.find(name));
+        let built_in = || Primitive::named(&self.program.text(name)).map(Definition::Primitive);
+        (self.own.find(name)).or_else(in_prelude).or_else(built_in)
+    }
+
+    /// Everything that `name` can create. More than one means that the name is ambiguous.
+    pub(crate) fn constructors(&self, name: Symbol) -> &[Constructor] {
+        let own = self.own.constructors(name);
+        match self.prelude {
+            Some(prelude) if own.is_empty() => prelude.constructors(name),
+            _ => own,
+        }
+    }
+}
