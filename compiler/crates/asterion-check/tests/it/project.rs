@@ -21,13 +21,20 @@ struct File {
     syntax_error: Option<ErrorReported>,
 }
 
+/// The code of a declaration, and what the checker found out about it.
+pub(crate) struct CheckedBody {
+    pub(crate) item: ItemId,
+    pub(crate) body: Body,
+    pub(crate) checked: Checked,
+}
+
 /// A program and everything that was found out about it.
 pub(crate) struct Project {
     pub(crate) symbols: SymbolTable,
     sources: SourceFiles,
     files: Vec<File>,
     diagnostics: Vec<Diagnostics>,
-    pub(crate) bodies: Vec<(ItemId, Body, Checked)>,
+    pub(crate) bodies: Vec<CheckedBody>,
 }
 
 impl Project {
@@ -122,14 +129,14 @@ impl Project {
                 let (checked, diagnostics) =
                     asterion_check::check_body(item, signature, &body, &context);
                 self.diagnostics.push(diagnostics);
-                self.bodies.push((item, body, checked));
+                self.bodies.push(CheckedBody {
+                    item,
+                    body,
+                    checked,
+                });
             }
         }
-        let checked = |item| {
-            let mut bodies = self.bodies.iter();
-            let (.., checked) = bodies.find(|(other, ..)| *other == item)?;
-            Some(checked)
-        };
+        let checked = |item| checked_code(&self.bodies, item);
         for (index, file) in files.iter().enumerate() {
             let context = context(index);
             let endless = asterion_check::endless_types(file.id, &context, &checked);
@@ -190,6 +197,11 @@ impl Project {
             }
         }
     }
+}
+
+fn checked_code(bodies: &[CheckedBody], item: ItemId) -> Option<&Checked> {
+    let found = bodies.iter().find(|body| body.item == item)?;
+    Some(&found.checked)
 }
 
 /// What each file declares and imports, and the problems with that.

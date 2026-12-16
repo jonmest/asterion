@@ -1,3 +1,5 @@
+//! `asterion explain`, and the program without a command.
+
 use crate::program;
 
 #[test]

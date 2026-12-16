@@ -107,8 +107,8 @@ fn meaning(code: &str) -> String {
     let program = format!("{FUNCTIONS}fn f(a: i32, b: i32) -> i32 {{ {code} }}");
     let project = Project::new(&program);
     assert_eq!(project.problems(), Vec::<String>::new());
-    let (.., body) = project.results.last().unwrap();
-    let body = body.as_ref().unwrap();
+    let result = project.results.last().unwrap();
+    let body = result.body.as_ref().unwrap();
     let writer = Writer {
         project: &project,
         body,
@@ -169,8 +169,8 @@ fn dots_are_fields_or_calls() {
 fn constructor(program: &str) -> String {
     let project = Project::new(program);
     assert_eq!(project.problems(), Vec::<String>::new());
-    let (.., body) = project.results.last().unwrap();
-    let body = body.as_ref().unwrap();
+    let result = project.results.last().unwrap();
+    let body = result.body.as_ref().unwrap();
     let Expr::Block { value, .. } = &body.expressions[body.value].content else {
         panic!("functions should have a block");
     };

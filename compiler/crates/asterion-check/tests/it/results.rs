@@ -8,7 +8,7 @@ use asterion_resolve::{Body, Expr, Pattern};
 use proptest::prelude::{ProptestConfig, any, proptest};
 use proptest::sample::{Index, select};
 
-use crate::project::Project;
+use crate::project::{CheckedBody, Project};
 
 const VALID: &str = include_str!("../cases/valid.txt");
 
@@ -38,7 +38,7 @@ fn write(ty: TyId, checked: &Checked, project: &Project) -> String {
 fn locals(program: &str) -> String {
     let project = Project::new(program);
     assert_eq!(project.problems(), Vec::<String>::new());
-    let (_, body, checked) = project.bodies.last().unwrap();
+    let CheckedBody { body, checked, .. } = project.bodies.last().unwrap();
     let mut text = String::new();
     for (id, local) in body.locals.iter() {
         let name = project.symbols.text(local.name);
@@ -131,7 +131,7 @@ fn check_patterns(body: &Body, checked: &Checked, project: &Project) {
 fn valid_programs_have_all_types() {
     for program in VALID.split("\n----\n") {
         let project = Project::new(program);
-        for (_, body, checked) in &project.bodies {
+        for CheckedBody { body, checked, .. } in &project.bodies {
             check_complete(body, checked, &project);
         }
     }
@@ -145,10 +145,8 @@ fn comments_and_other_functions_change_nothing() {
     let (before, after) = (Project::new(before), Project::new(after));
     let f = |project: &Project| {
         let mut bodies = project.bodies.iter();
-        let (.., checked) = bodies
-            .find(|(item, ..)| project.symbols.text(item.name) == "f")
-            .unwrap();
-        checked.clone()
+        let found = bodies.find(|found| project.symbols.text(found.item.name) == "f");
+        found.unwrap().checked.clone()
     };
     assert_eq!(f(&before), f(&after));
     assert_eq!(after.problems().len(), 1);
@@ -197,7 +195,7 @@ proptest! {
         let problems = project.problems();
         let error = Severity::Error.to_string();
         if !problems.iter().any(|problem| problem.contains(&error)) {
-            for (_, body, checked) in &project.bodies {
+            for CheckedBody { body, checked, .. } in &project.bodies {
                 check_complete(body, checked, &project);
             }
         }

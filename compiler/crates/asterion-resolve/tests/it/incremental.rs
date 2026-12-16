@@ -32,7 +32,9 @@ fn second() -> i32 { first(Open) + 1 }
     let (before, after) = (Project::new(BEFORE), Project::new(after));
     assert_eq!(before.scopes, after.scopes);
     for (old, new) in before.results.iter().zip(&after.results) {
-        assert_eq!((&old.0.id, &old.1, &old.2), (&new.0.id, &new.1, &new.2));
+        assert_eq!(old.id, new.id);
+        assert_eq!(old.signature, new.signature);
+        assert_eq!(old.body, new.body);
     }
 }
 
@@ -48,9 +50,9 @@ fn new_code_in_a_function_changes_only_that_function() {
     assert_eq!(before.scopes, after.scopes);
     let mut changed = Vec::new();
     for (old, new) in before.results.iter().zip(&after.results) {
-        assert_eq!(old.1, new.1);
-        if old.2 != new.2 {
-            changed.push(before.symbols.text(old.0.id.name));
+        assert_eq!(old.signature, new.signature);
+        if old.body != new.body {
+            changed.push(before.symbols.text(old.id.name));
         }
     }
     assert_eq!(changed, ["first"]);

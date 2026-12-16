@@ -5,9 +5,9 @@ use std::ops::Range;
 
 use asterion_diag::{Diagnostics, ErrorReported, Location, Severity};
 use asterion_resolve::{
-    Body, Declaration, ItemTree, ModuleScope, Modules, Names, Program, Signature, SourceMap,
+    Body, ItemTree, ModuleScope, Modules, Names, Program, Signature, SourceMap,
 };
-use asterion_span::{FileId, SourceFiles, SymbolTable, TextRange};
+use asterion_span::{FileId, ItemId, SourceFiles, SymbolTable, TextRange};
 use asterion_syntax::ast::{AstNode, SourceFile};
 
 const PRELUDE: &str = "
@@ -40,7 +40,11 @@ pub(crate) struct File {
 }
 
 /// A declaration and what its names mean.
-pub(crate) type Resolved = (Declaration, Signature, Option<Body>);
+pub(crate) struct Resolved {
+    pub(crate) id: ItemId,
+    pub(crate) signature: Signature,
+    pub(crate) body: Option<Body>,
+}
 
 /// A program and everything that was found out about it.
 pub(crate) struct Project {
@@ -131,7 +135,11 @@ impl Project {
                     asterion_resolve::signature(&declaration, &names, file.syntax_error);
                 let (body, more) = asterion_resolve::body(&declaration, &names, file.syntax_error);
                 found.extend([problems, more]);
-                self.results.push((declaration, signature, body));
+                self.results.push(Resolved {
+                    id: declaration.id,
+                    signature,
+                    body,
+                });
             }
         }
         let diagnostics = found.iter().flat_map(Diagnostics::iter);

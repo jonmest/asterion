@@ -1,3 +1,5 @@
+//! How diagnostics look in a terminal and as JSON.
+
 use asterion_diag::{Diagnostic, Diagnostics, Edit, Hint, Location, Report};
 use asterion_render::{Color, Sources};
 use asterion_span::{Anchor, ItemId, NodeId, SourceFiles, Span, SymbolTable, TextRange, TextSize};
