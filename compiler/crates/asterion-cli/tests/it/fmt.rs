@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::PathBuf;
 
-use crate::program::asterion;
+use crate::program;
 
 /// An empty folder for one test.
 fn folder(name: &str) -> PathBuf {
@@ -25,7 +25,7 @@ fn folders_are_formatted() {
     fs::write(&tidy, TIDY).unwrap();
     fs::write(folder.join("notes.txt"), UNTIDY).unwrap();
 
-    let output = asterion(&["fmt", folder.to_str().unwrap()]);
+    let output = program::asterion(&["fmt", folder.to_str().unwrap()]);
     assert!(output.status.success());
     assert_eq!(
         String::from_utf8(output.stderr).unwrap(),
@@ -49,7 +49,7 @@ fn check_changes_nothing() {
     let file = folder.join("a.ast");
     fs::write(&file, UNTIDY).unwrap();
     let check = || {
-        asterion(&["fmt", "--check", file.to_str().unwrap()])
+        program::asterion(&["fmt", "--check", file.to_str().unwrap()])
             .status
             .code()
     };
@@ -67,7 +67,7 @@ fn broken_files_are_reported_and_left_alone() {
     fs::write(folder.join("b.ast"), b"// \xff\n").unwrap();
     fs::write(folder.join("c.ast"), UNTIDY).unwrap();
 
-    let output = asterion(&["fmt", folder.to_str().unwrap()]);
+    let output = program::asterion(&["fmt", folder.to_str().unwrap()]);
     let errors = String::from_utf8(output.stderr).unwrap();
     assert_eq!(output.status.code(), Some(1));
     assert!(errors.contains("a.ast:1:7"), "{errors}");
@@ -82,7 +82,7 @@ fn broken_files_are_reported_and_left_alone() {
 
 #[test]
 fn missing_files_are_reported() {
-    let output = asterion(&["fmt", "no/such/file.ast"]);
+    let output = program::asterion(&["fmt", "no/such/file.ast"]);
     assert_eq!(output.status.code(), Some(1));
     assert!(
         String::from_utf8(output.stderr)

@@ -13,7 +13,7 @@ use crate::matches::usefulness::Counts;
 use crate::types::mismatch::{Because, Want};
 use crate::types::ty::{Ty, TyId};
 use crate::types::unify::{Origin, VariableKind};
-use crate::types::written::not_supported;
+use crate::types::written;
 
 /// A pattern, and the type of the value that it is compared with.
 type Fit = (PatternId, TyId);
@@ -98,7 +98,7 @@ impl Checker<'_, '_> {
             | Expr::Try(_)
             | Expr::Assign { .. } => {
                 let (rule, what) = unsupported(&body.expressions[id].content);
-                self.fail(rule, node, not_supported(what))
+                self.fail(rule, node, written::not_supported(what))
             }
         }
     }
@@ -219,7 +219,7 @@ impl Checker<'_, '_> {
             } => self.let_(pattern, annotation, value),
             Statement::Defer(value) => {
                 let node = self.node(value);
-                self.fail(SpecRule::EXP_32, node, not_supported("`defer` is"));
+                self.fail(SpecRule::EXP_32, node, written::not_supported("`defer` is"));
             }
             Statement::Expression(value) => {
                 let ty = self.expr(value, None);

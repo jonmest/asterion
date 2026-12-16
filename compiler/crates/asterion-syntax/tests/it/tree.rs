@@ -1,7 +1,7 @@
 //! The typed view of the tree, and where comments go.
 
 use asterion_syntax::ast::{AstNode, Expr, Item, SourceFile, Statement};
-use asterion_syntax::{SyntaxElement, SyntaxKind, parse};
+use asterion_syntax::{SyntaxElement, SyntaxKind};
 
 const CODE: &str = "\
 /// About the module.
@@ -24,7 +24,7 @@ type Event =
 ";
 
 fn file() -> SourceFile {
-    let parsed = parse(CODE);
+    let parsed = asterion_syntax::parse(CODE);
     assert!(parsed.errors().is_empty(), "{:?}", parsed.errors());
     SourceFile::cast(parsed.syntax()).unwrap()
 }
@@ -80,16 +80,18 @@ fn doc_comments_belong_to_what_follows() {
 // [ARC-06], [MOD-01]
 #[test]
 fn files_are_independent() {
-    let alone = parse("import nowhere/at_all.{Missing}\nfn f() -> Missing { g() }");
+    let alone =
+        asterion_syntax::parse("import nowhere/at_all.{Missing}\nfn f() -> Missing { g() }");
     assert!(alone.errors().is_empty(), "other files are not needed");
 }
 
 // [GRM-20]
 #[test]
 fn alternatives_in_closure_parameters_need_parentheses() {
-    let parse = |closure: &str| parse(&format!("fn f() -> Unit {{ g({closure}) }}"));
-    assert!(parse("|(A | B)| c").errors().is_empty());
-    let without = parse("|A | B| c");
+    let parse_closure =
+        |closure: &str| asterion_syntax::parse(&format!("fn f() -> Unit {{ g({closure}) }}"));
+    assert!(parse_closure("|(A | B)| c").errors().is_empty());
+    let without = parse_closure("|A | B| c");
     let closure = without
         .syntax()
         .descendants()

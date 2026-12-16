@@ -2,7 +2,6 @@
 
 use asterion_syntax::{SyntaxElement, SyntaxKind, SyntaxNode};
 
-use super::{join, node};
 use crate::comments::{self, Content, Entry};
 use crate::doc::Doc;
 
@@ -32,7 +31,7 @@ pub(crate) fn file(root: &SyntaxNode) -> Doc {
 
 fn line(entry: Entry) -> Doc {
     let content = match entry.content {
-        Content::Element(element) => node(&element),
+        Content::Element(element) => super::node(&element),
         Content::Comment(text) => Doc::text(text),
     };
     [content, Doc::Concat(entry.trailing)].into()
@@ -48,7 +47,7 @@ pub(super) fn type_declaration(declaration: &SyntaxNode) -> Doc {
     if head.iter().chain(in_order).any(is_plain_comment) {
         return comments::verbatim(declaration);
     }
-    let head = join(kind, head);
+    let head = super::join(kind, head);
     let deriving = body
         .iter()
         .position(|child| child.kind() == SyntaxKind::DerivingClause);
@@ -57,7 +56,7 @@ pub(super) fn type_declaration(declaration: &SyntaxNode) -> Doc {
     if !has_variants {
         let line = line_before(&deriving, SyntaxKind::DerivingClause);
         let clause = lines(deriving, &line).indent().group();
-        return [head, " ".into(), join(kind, body), clause].into();
+        return [head, " ".into(), super::join(kind, body), clause].into();
     }
     let line = line_before(&body, SyntaxKind::Variant);
     let variants = lines(body, &line).indent();

@@ -5,12 +5,12 @@ use asterion_span::{Anchor, FileId, NodeId, Symbol};
 use asterion_spec::SpecRule;
 use asterion_syntax::{SyntaxKind, SyntaxToken};
 
-use crate::code::paths::is_upper;
+use crate::code::paths;
 use crate::lowering::Lowering;
 use crate::modules::item_tree::{Item, Visibility};
-use crate::modules::module_scope::{ModuleScope, definition};
+use crate::modules::module_scope::ModuleScope;
 use crate::modules::names::{Constructor, Definition, Names};
-use crate::modules::suggest::did_you_mean;
+use crate::modules::{module_scope, suggest};
 use crate::types::Owner;
 
 impl Lowering<'_> {
@@ -20,7 +20,7 @@ impl Lowering<'_> {
     ) -> Result<Constructor, ErrorReported> {
         match words {
             [name] if name.kind() != SyntaxKind::SelfTypeKw => self.one_name(name),
-            [module, name] if !is_upper(module) => self.in_other_module(module, name),
+            [module, name] if !paths::is_upper(module) => self.in_other_module(module, name),
             [owner @ .., name] if !owner.is_empty() => {
                 let owner = self.owner(owner)?;
                 self.variant_of(&owner, name)
@@ -73,7 +73,12 @@ impl Lowering<'_> {
         if item.is_created_by_name(self.item.file) {
             return Ok(Constructor::Type(item.id));
         }
-        let report = creates_nothing(definition(item), name.text(), &self.names, place);
+        let report = creates_nothing(
+            module_scope::definition(item),
+            name.text(),
+            &self.names,
+            place,
+        );
         Err(match report {
             Some(report) => self.diagnostics.error(report),
             None => self.missing(self.node(name.clone())),
@@ -104,7 +109,7 @@ impl Lowering<'_> {
         let place = self.place(self.node(name.clone()));
         let report = Report::new(SpecRule::TYP_40, place, message);
         let names = variants.iter().map(|name| self.text(*name));
-        let report = did_you_mean(report, name.text(), names);
+        let report = suggest::did_you_mean(report, name.text(), names);
         Err(self.diagnostics.error(report))
     }
 }
@@ -149,7 +154,7 @@ pub fn unknown_variant(name: Symbol, names: &Names<'_>, place: Anchor) -> Report
         .filter(|name| name.starts_with(|first: char| first.is_ascii_uppercase()));
     let message = format!("there is no type or variant called `{text}` here");
     let report = Report::new(SpecRule::MOD_24, location, message);
-    did_you_mean(report, &text, candidates)
+    suggest::did_you_mean(report, &text, candidates)
 }
 
 /// All variants of types that the module can name, each with the name of its type. Types of the

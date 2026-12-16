@@ -1,14 +1,14 @@
 //! Records, their fields, and the elements of tuples (section 6 of the expressions chapter).
 
 use asterion_diag::Report;
-use asterion_resolve::{Constructor, ExprId, FieldValue, did_you_mean};
+use asterion_resolve::{Constructor, ExprId, FieldValue};
 use asterion_span::{NodeId, Symbol};
 use asterion_spec::SpecRule;
 
 use crate::checked::Creator;
 use crate::checker::Checker;
-use crate::code::calls::count;
-use crate::code::constructors::{Content, content};
+use crate::code::constructors::Content;
+use crate::code::{calls, constructors};
 use crate::types::mismatch::{Because, Want};
 use crate::types::ty::{Ty, TyId};
 use crate::types::unify::VariableKind;
@@ -93,7 +93,7 @@ impl Checker<'_, '_> {
         let message = format!("`{owner}` has no field called `{name}`");
         let report = Report::new(SpecRule::TYP_06, self.place(node), message);
         let names = fields.iter().map(|(name, _)| self.text(*name));
-        let report = did_you_mean(report, &name, names);
+        let report = asterion_resolve::did_you_mean(report, &name, names);
         let error = self.report(report);
         self.poison(error)
     }
@@ -148,7 +148,7 @@ impl Checker<'_, '_> {
             variant: None,
         };
         let types = &mut self.unifier.types;
-        match content(creator, &arguments, self.context, types) {
+        match constructors::content(creator, &arguments, self.context, types) {
             Some(Content::Labeled(fields)) => Ok((fields, item.name)),
             _ => Err(self.no_record(ty, node)),
         }
@@ -195,7 +195,7 @@ impl Checker<'_, '_> {
         if let Some(part) = part.and_then(|position| parts.get(position)) {
             return *part;
         }
-        let number = count(parts.len(), "element");
+        let number = calls::count(parts.len(), "element");
         let last = parts.len().saturating_sub(1);
         let message = format!("this tuple has {number}, so the last one is `.{last}`");
         self.fail(SpecRule::EXP_25, node, message)

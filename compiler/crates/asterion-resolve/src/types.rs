@@ -9,7 +9,7 @@ use asterion_syntax::{SyntaxElement, SyntaxKind, SyntaxToken};
 use crate::code::tree::Located;
 use crate::lowering::Lowering;
 use crate::modules::item_tree::{Item, Visibility};
-use crate::modules::module_scope::definition;
+use crate::modules::module_scope;
 use crate::modules::names::{Definition, Primitive};
 
 /// A type in a [`Body`](crate::Body) or [`Signature`](crate::Signature).
@@ -226,7 +226,7 @@ impl Lowering<'_> {
             [module, name] if is_lower(module) => {
                 let item = self.item_of(module, name)?;
                 self.check_audience(item, name);
-                Ok(Found::Definition(definition(item)))
+                Ok(Found::Definition(module_scope::definition(item)))
             }
             [of, item] => {
                 if let Some(param) = self.type_param(self.symbol(of)) {
@@ -389,7 +389,9 @@ impl Lowering<'_> {
     /// Resolves the part of `Order.new` or `OrderStatus.Open` before the dot.
     pub(crate) fn owner(&mut self, words: &[SyntaxToken]) -> Result<Owner, ErrorReported> {
         let found = match words {
-            [module, name] => Found::Definition(definition(self.item_of(module, name)?)),
+            [module, name] => {
+                Found::Definition(module_scope::definition(self.item_of(module, name)?))
+            }
             [name] => self.simple_type_name(name, "type")?,
             _ => return Err(self.missing(NodeId::ROOT)),
         };

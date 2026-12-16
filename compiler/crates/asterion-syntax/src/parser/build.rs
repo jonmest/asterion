@@ -4,8 +4,8 @@ use asterion_spec::SpecRule;
 use rowan::{GreenNode, GreenNodeBuilder, Language};
 
 use super::events::Event;
-use crate::lexer::{Token, slice};
-use crate::{Asterion, SyntaxError, SyntaxKind};
+use crate::lexer::Token;
+use crate::{Asterion, SyntaxError, SyntaxKind, lexer};
 
 /// How deep a tree can be. Dropping a tree takes one call for each level, and a chain such as
 /// `a + a + a + ...` adds one for each operator (ARC-20).
@@ -222,11 +222,11 @@ impl Builder<'_> {
         self.tokens = rest;
         for token in added {
             let kind = Asterion::kind_to_raw(token.kind);
-            self.green.token(kind, slice(self.text, token.range));
+            self.green.token(kind, lexer::slice(self.text, token.range));
         }
     }
 
     fn token_text(&self, token: &Token) -> &str {
-        slice(self.text, token.range)
+        lexer::slice(self.text, token.range)
     }
 }

@@ -6,7 +6,7 @@ use asterion_spec::SpecRule;
 
 use crate::modules::item_tree::{Import, Item, ItemKind, ItemTree, Visibility};
 use crate::modules::names::{Definition, Program};
-use crate::modules::suggest::did_you_mean;
+use crate::modules::suggest;
 
 /// The names that a module declares and imports.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -166,7 +166,7 @@ impl Builder<'_> {
             format!("there is no module `{path}`"),
         );
         let paths = self.program.modules.iter().map(|(path, _)| path.to_owned());
-        did_you_mean(report, path, paths)
+        suggest::did_you_mean(report, path, paths)
     }
 
     /// Finds `name` in the module `file`, if this module may use it.
@@ -197,7 +197,7 @@ impl Builder<'_> {
         let report = Report::new(SpecRule::MOD_08, place, message);
         let visible = tree.items.iter();
         let visible = visible.filter(|item| item.visibility != Visibility::Private);
-        did_you_mean(
+        suggest::did_you_mean(
             report,
             &text,
             visible.map(|item| self.program.text(item.id.name)),

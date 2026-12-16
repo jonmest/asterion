@@ -2,8 +2,8 @@
 
 use asterion_span::{TextRange, TextSize};
 
-use crate::SyntaxKind;
-use crate::lexer::{Token, slice};
+use crate::lexer::Token;
+use crate::{SyntaxKind, lexer};
 
 /// What is between a token and the one before it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -35,7 +35,7 @@ impl<'a> Input<'a> {
         let mut spacing = Spacing::NewLine;
         for &Token { kind, range } in all {
             if kind.is_trivia() {
-                if slice(text, range).contains('\n') {
+                if lexer::slice(text, range).contains('\n') {
                     spacing = Spacing::NewLine;
                 } else if spacing == Spacing::Joined {
                     spacing = Spacing::SameLine;
@@ -63,7 +63,7 @@ impl<'a> Input<'a> {
     }
 
     pub(super) fn text(&self, position: usize) -> &'a str {
-        slice(self.text, self.get(position).range)
+        lexer::slice(self.text, self.get(position).range)
     }
 
     pub(super) fn range(&self, position: usize) -> TextRange {

@@ -5,8 +5,8 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use asterion_diag::{Diagnostics, Location, Report};
-use asterion_fmt::{FormatError, format};
-use asterion_render::{Color, Sources, to_terminal};
+use asterion_fmt::FormatError;
+use asterion_render::{Color, Sources};
 use asterion_span::{FileId, SourceFiles, Span, TextRange, TextSize};
 use asterion_spec::SpecRule;
 
@@ -86,7 +86,7 @@ fn format_file(path: &Path, mode: Mode, err: &mut impl Write) -> io::Result<Outc
             return Ok(Outcome::Failed);
         }
     };
-    match format(&text) {
+    match asterion_fmt::format(&text) {
         Ok(formatted) if formatted == text => Ok(Outcome::Unchanged),
         Ok(formatted) => {
             if mode == Mode::Check {
@@ -136,7 +136,8 @@ fn report(
     };
     let mut shown = String::new();
     for diagnostic in diagnostics.iter() {
-        to_terminal(&mut shown, diagnostic, &sources, color).map_err(io::Error::other)?;
+        asterion_render::to_terminal(&mut shown, diagnostic, &sources, color)
+            .map_err(io::Error::other)?;
         shown.push('\n');
     }
     err.write_all(shown.as_bytes())

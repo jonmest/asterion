@@ -7,24 +7,25 @@ use asterion_resolve::{
 use asterion_span::{Anchor, ItemId, NodeId};
 use asterion_spec::SpecRule;
 
-use crate::checker::own_parameters;
+use crate::checker;
 use crate::context::Context;
 use crate::types::ty::Types;
-use crate::types::written::{Source, Written, not_supported};
+use crate::types::written;
+use crate::types::written::{Source, Written};
 
 /// Checks the types in the signature of a declaration.
 pub fn check_signature(item: ItemId, signature: &Signature, context: &Context<'_>) -> Diagnostics {
     let mut diagnostics = Diagnostics::default();
     if let Some((rule, what)) = unsupported(item, signature, context) {
         let place = context.name_of(item);
-        diagnostics.error(Report::new(rule, place, not_supported(what)));
+        diagnostics.error(Report::new(rule, place, written::not_supported(what)));
         return diagnostics;
     }
     for generic in &signature.generics {
         check_generic(item, generic, &mut diagnostics);
     }
     let mut types = Types::default();
-    let arguments = own_parameters(signature, &mut types);
+    let arguments = checker::own_parameters(signature, &mut types);
     let source = Source {
         written: &signature.types,
         arguments: &arguments,
@@ -76,7 +77,7 @@ fn check_generic(item: ItemId, generic: &Generic, diagnostics: &mut Diagnostics)
     };
     if let Some((node, rule, what)) = problem {
         let place = Location::Node(Anchor { item, node });
-        diagnostics.error(Report::new(rule, place, not_supported(what)));
+        diagnostics.error(Report::new(rule, place, written::not_supported(what)));
     }
 }
 

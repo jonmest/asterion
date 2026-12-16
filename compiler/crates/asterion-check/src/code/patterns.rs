@@ -6,7 +6,7 @@ use asterion_span::{NodeId, Symbol};
 use asterion_spec::SpecRule;
 
 use crate::checker::Checker;
-use crate::code::calls::count;
+use crate::code::calls;
 use crate::code::constructors::Content;
 use crate::code::records::Fields;
 use crate::types::ty::{Ty, TyId};
@@ -140,7 +140,7 @@ impl Checker<'_, '_> {
             Content::Positional(types) => types,
         };
         if types.len() != parts.len() {
-            let number = count(types.len(), "value");
+            let number = calls::count(types.len(), "value");
             let found = match payload {
                 None => "which this pattern leaves out".to_owned(),
                 Some(parts) => format!("but this pattern has {}", parts.len()),

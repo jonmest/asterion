@@ -1,10 +1,10 @@
 //! Tokens (`design/spec/01-lexical.md`).
 
-use asterion_syntax::{Entry, SyntaxElement, SyntaxKind, parse_as};
+use asterion_syntax::{Entry, SyntaxElement, SyntaxKind};
 
 /// The kinds of all tokens in `code`, without whitespace, if there is no error.
 fn kinds(code: &str) -> Vec<SyntaxKind> {
-    let parsed = parse_as(Entry::Fragment, code);
+    let parsed = asterion_syntax::parse_as(Entry::Fragment, code);
     assert!(parsed.errors().is_empty(), "{code}: {:?}", parsed.errors());
     let tokens = parsed.syntax().descendants_with_tokens();
     tokens
@@ -16,7 +16,7 @@ fn kinds(code: &str) -> Vec<SyntaxKind> {
 
 /// The rules that `code` breaks.
 fn broken_rules(code: &str) -> Vec<&'static str> {
-    let parsed = parse_as(Entry::Fragment, code);
+    let parsed = asterion_syntax::parse_as(Entry::Fragment, code);
     parsed
         .errors()
         .iter()

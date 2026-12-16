@@ -14,11 +14,10 @@ use asterion_span::{Anchor, FileId, ItemId, NodeId, UnorderedSet};
 use asterion_spec::SpecRule;
 
 use crate::checked::{Checked, Use};
-use crate::checker::own_parameters;
 use crate::context::Context;
-use crate::declaration::types_in;
 use crate::types::ty::{Ty, TyId, Types};
 use crate::types::written::{Source, Written};
+use crate::{checker, declaration};
 
 /// A type parameter: the position of its declaration in the module, and its own position there.
 type Point = (usize, usize);
@@ -75,13 +74,13 @@ impl Graph<'_> {
         }
         let mut types = Types::default();
         let mut hidden = Diagnostics::default();
-        let arguments = own_parameters(signature, &mut types);
+        let arguments = checker::own_parameters(signature, &mut types);
         let source = Source {
             written: &signature.types,
             arguments: &arguments,
         };
         let mut written = Written::new(*context, item, &mut types, &mut hidden);
-        let mentioned = types_in(&signature.kind).into_iter();
+        let mentioned = declaration::types_in(&signature.kind).into_iter();
         let mentioned: Vec<_> = mentioned
             .map(|ty| (written.ty(ty, source), signature.types[ty].node))
             .collect();

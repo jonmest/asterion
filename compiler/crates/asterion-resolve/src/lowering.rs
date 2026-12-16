@@ -8,9 +8,9 @@ use asterion_syntax::{SyntaxElement, SyntaxToken};
 
 use crate::code::tree::Located;
 use crate::modules::item_tree::{Item, Visibility};
-use crate::modules::module_scope::{ModuleScope, private};
+use crate::modules::module_scope::ModuleScope;
 use crate::modules::names::{Definition, Names, Primitive};
-use crate::modules::suggest::did_you_mean;
+use crate::modules::{module_scope, suggest};
 use crate::source_map::{Declaration, Numbers};
 use crate::types::{ParamId, TypeRef};
 
@@ -128,7 +128,7 @@ impl<'a> Lowering<'a> {
             .map(|name| self.text(*name))
             .chain(primitives)
             .filter(|name| is_upper(name) == is_upper(text));
-        let report = did_you_mean(
+        let report = suggest::did_you_mean(
             Report::new(SpecRule::MOD_24, place, message),
             text,
             candidates,
@@ -154,11 +154,11 @@ impl<'a> Lowering<'a> {
             let names = visible.map(|item| &item.id.name).chain(more);
             let names = names.map(|name| self.text(*name));
             let report = Report::new(SpecRule::MOD_24, place, missing);
-            let report = did_you_mean(report, token.text(), names);
+            let report = suggest::did_you_mean(report, token.text(), names);
             return Err(self.diagnostics.error(report));
         };
         if item.visibility == Visibility::Private && file != self.item.file {
-            let report = private(item, token.text(), place);
+            let report = module_scope::private(item, token.text(), place);
             return Err(self.diagnostics.error(report));
         }
         Ok(item)

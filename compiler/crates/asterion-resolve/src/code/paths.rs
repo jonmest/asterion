@@ -6,14 +6,13 @@
 use asterion_diag::ErrorReported;
 use asterion_span::{NodeId, Symbol};
 use asterion_spec::SpecRule;
-use asterion_syntax::ast;
-use asterion_syntax::{SyntaxKind, SyntaxToken};
+use asterion_syntax::{SyntaxKind, SyntaxToken, ast};
 
 use crate::code::body::{BodyLowering, Surrounding};
-use crate::code::expressions::tokens;
+use crate::code::expressions;
 use crate::code::tree::{Expr, ExprId};
 use crate::modules::item_tree::ItemKind;
-use crate::modules::module_scope::definition;
+use crate::modules::module_scope;
 use crate::modules::names::{Constructor, Definition};
 use crate::types::Owner;
 
@@ -46,7 +45,7 @@ fn last_name(field: &ast::FieldExpr) -> Option<SyntaxToken> {
         SyntaxKind::UpperIdent,
         SyntaxKind::Integer,
     ];
-    tokens(field).find(|token| NAMES.contains(&token.kind()))
+    expressions::tokens(field).find(|token| NAMES.contains(&token.kind()))
 }
 
 impl BodyLowering<'_> {
@@ -67,7 +66,7 @@ impl BodyLowering<'_> {
         let ast::Expr::NameExpr(name) = &current else {
             return None;
         };
-        let token = tokens(name).find(|token| !token.kind().is_trivia())?;
+        let token = expressions::tokens(name).find(|token| !token.kind().is_trivia())?;
         let node = self.node(&current);
         segments.push(Segment { token, node });
         segments.reverse();
@@ -223,7 +222,7 @@ impl BodyLowering<'_> {
             }
             [name, ..] if !is_upper(&name.token) => {
                 let item = self.base.item_of(&module.token, &name.token);
-                let content = match item.map(definition) {
+                let content = match item.map(module_scope::definition) {
                     Ok(Definition::Const(item)) => Expr::Const(item),
                     Ok(Definition::Function(item)) => Expr::Function(item),
                     Ok(_) => Expr::Error(self.base.missing(name.node)),
@@ -274,7 +273,7 @@ impl BodyLowering<'_> {
         }
         let base = &mut self.base;
         let found = base.item_of_module(item.file, function, &missing, operations);
-        match found.map(self::definition) {
+        match found.map(module_scope::definition) {
             Ok(Definition::Function(item)) => Expr::Function(item),
             Ok(_) => {
                 let node = self.base.node(function.clone());

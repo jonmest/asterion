@@ -1,7 +1,7 @@
 //! Calls with a dot, such as `order.total()` (section 11 of the expressions chapter).
 
 use asterion_diag::Report;
-use asterion_resolve::{Argument, ExprId, ItemKind, Visibility, did_you_mean};
+use asterion_resolve::{Argument, ExprId, ItemKind, Visibility};
 use asterion_span::{ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
 
@@ -9,7 +9,7 @@ use crate::checker::Checker;
 use crate::types::mismatch::{Because, Want};
 use crate::types::ty::{Ty, TyId};
 use crate::types::unify::VariableKind;
-use crate::types::written::not_supported;
+use crate::types::written;
 
 impl Checker<'_, '_> {
     // [EXP-39]
@@ -71,11 +71,11 @@ impl Checker<'_, '_> {
             }
             Ty::Variable(_) | Ty::Primitive(_) => {
                 let what = "functions of types that are built in are";
-                return Err(self.fail(SpecRule::EXP_39, node, not_supported(what)));
+                return Err(self.fail(SpecRule::EXP_39, node, written::not_supported(what)));
             }
             Ty::Param(_) => {
                 let what = "functions of type parameters are";
-                return Err(self.fail(SpecRule::EXP_39, node, not_supported(what)));
+                return Err(self.fail(SpecRule::EXP_39, node, written::not_supported(what)));
             }
             Ty::Tuple(_) | Ty::Function(..) => {
                 let ty = self.writer().text(ty);
@@ -108,7 +108,7 @@ impl Checker<'_, '_> {
                 is_function(&item.kind) && (is_own || item.visibility != Visibility::Private)
             });
             let names = functions.map(|item| self.text(item.id.name));
-            report = did_you_mean(report, &text, names);
+            report = asterion_resolve::did_you_mean(report, &text, names);
         }
         let error = self.report(report);
         Err(self.poison(error))

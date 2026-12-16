@@ -5,7 +5,7 @@ use asterion_resolve::{Located, Row, SignatureKind, TypeDefinition, TypeId, Type
 use asterion_span::{Anchor, Arena, ItemId, NodeId};
 use asterion_spec::SpecRule;
 
-use crate::code::calls::count;
+use crate::code::calls;
 use crate::context::{Context, Declared};
 use crate::limits::{ALIAS_DEPTH, ALIASES, TYPE_DEPTH};
 use crate::types::ty::{Ty, TyId, Types};
@@ -126,7 +126,7 @@ impl<'a, 'b> Written<'a, 'b> {
                 (0, _) => format!("`{name}` has no type parameters"),
                 (1, 0) => format!("`{name}` needs a type argument, as in `{name}[i32]`"),
                 (_, _) => {
-                    let needed = count(expected, "type argument");
+                    let needed = calls::count(expected, "type argument");
                     format!("`{name}` needs {needed}, but gets {found}")
                 }
             };

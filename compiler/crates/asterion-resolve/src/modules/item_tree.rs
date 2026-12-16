@@ -4,7 +4,8 @@ use asterion_span::{FileId, ItemId, NodeId, Symbol, SymbolTable};
 use asterion_syntax::ast::{self, AstNode};
 use asterion_syntax::{SyntaxElement, SyntaxKind, SyntaxToken};
 
-use crate::source_map::{Declaration, Numbers, declarations, imports_id, number_in};
+use crate::source_map;
+use crate::source_map::{Declaration, Numbers};
 
 /// The imports and declarations of a file. Edits inside functions do not change it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -151,9 +152,9 @@ pub fn item_tree(source: &ast::SourceFile, file: FileId, symbols: &SymbolTable) 
     let imports = source
         .imports()
         .map(|import| lower_import(&import, &numbers, symbols));
-    let items = declarations(source, file, symbols);
+    let items = source_map::declarations(source, file, symbols);
     ItemTree {
-        imports_id: imports_id(file, symbols),
+        imports_id: source_map::imports_id(file, symbols),
         imports: imports.collect(),
         items: items.iter().map(|item| lower_item(item, symbols)).collect(),
     }
@@ -214,7 +215,7 @@ fn lower_item(declaration: &Declaration, symbols: &SymbolTable) -> Item {
             SyntaxKind::LowerIdent | SyntaxKind::UpperIdent
         )
     });
-    let number = |element: SyntaxElement| number_in(syntax.syntax(), &element);
+    let number = |element: SyntaxElement| source_map::number_in(syntax.syntax(), &element);
     let text = if let ast::Item::Test(test) = syntax {
         test.name().map(|name| name.syntax().clone())
     } else {

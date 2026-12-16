@@ -2,17 +2,13 @@
 
 use std::fmt::Write;
 
-use asterion_check::{
-    Checked, Context, check_body, check_signature, circular_values, endless_types,
-};
+use asterion_check::{Checked, Context};
 use asterion_diag::{Diagnostics, ErrorReported, Location, Severity};
 use asterion_resolve::{
-    Body, Declaration, ItemTree, ModuleScope, Modules, Names, Program, Signature, SourceMap, body,
-    declarations, item_tree, module_scope, signature,
+    Body, Declaration, ItemTree, ModuleScope, Modules, Names, Program, Signature, SourceMap,
 };
 use asterion_span::{FileId, ItemId, SourceFiles, SymbolTable, TextRange};
 use asterion_syntax::ast::{AstNode, SourceFile};
-use asterion_syntax::parse;
 
 pub(crate) const PRELUDE: &str = include_str!("../../../../../stdlib/src/prelude.ast");
 
@@ -61,7 +57,7 @@ impl Project {
 
     fn add_file(&mut self, path: &str, text: &str) -> FileId {
         let id = self.sources.add(path, text);
-        let parsed = parse(text);
+        let parsed = asterion_syntax::parse(text);
         let mut diagnostics = Diagnostics::default();
         let mut syntax_error = None;
         for error in parsed.errors() {
@@ -72,8 +68,8 @@ impl Project {
         self.files.push(File {
             id,
             map: SourceMap::new(&source, id, &self.symbols),
-            tree: item_tree(&source, id, &self.symbols),
-            declarations: declarations(&source, id, &self.symbols),
+            tree: asterion_resolve::item_tree(&source, id, &self.symbols),
+            declarations: asterion_resolve::declarations(&source, id, &self.symbols),
             syntax_error,
         });
         id
@@ -87,8 +83,7 @@ impl Project {
             modules,
             trees: &find,
         };
-        let scopes = files.iter().map(|file| module_scope(file.id, &program));
-        let (scopes, problems): (Vec<ModuleScope>, Vec<_>) = scopes.unzip();
+        let (scopes, problems) = module_scopes(files, &program);
         self.diagnostics.extend(problems);
         let names = |index: usize| Names {
             program,
@@ -100,8 +95,9 @@ impl Project {
         for (index, file) in files.iter().enumerate() {
             for declaration in &file.declarations {
                 let names = names(index);
-                let (signature, problems) = signature(declaration, &names, file.syntax_error);
-                let (body, more) = body(declaration, &names, file.syntax_error);
+                let (signature, problems) =
+                    asterion_resolve::signature(declaration, &names, file.syntax_error);
+                let (body, more) = asterion_resolve::body(declaration, &names, file.syntax_error);
                 self.diagnostics.extend([problems, more]);
                 signatures.push((declaration.id, signature));
                 bodies.push((index, declaration.id, body));
@@ -119,10 +115,11 @@ impl Project {
         for (index, item, body) in bodies {
             let context = context(index);
             let signature = find(item).unwrap();
-            let problems = check_signature(item, signature, &context);
+            let problems = asterion_check::check_signature(item, signature, &context);
             self.diagnostics.push(problems);
             if let Some(body) = body {
-                let (checked, diagnostics) = check_body(item, signature, &body, &context);
+                let (checked, diagnostics) =
+                    asterion_check::check_body(item, signature, &body, &context);
                 self.diagnostics.push(diagnostics);
                 self.bodies.push((item, body, checked));
             }
@@ -134,8 +131,8 @@ impl Project {
         };
         for (index, file) in files.iter().enumerate() {
             let context = context(index);
-            let endless = endless_types(file.id, &context, &checked);
-            let circular = circular_values(file.id, &context, &checked);
+            let endless = asterion_check::endless_types(file.id, &context, &checked);
+            let circular = asterion_check::circular_values(file.id, &context, &checked);
             self.diagnostics.extend([endless, circular]);
         }
     }
@@ -191,4 +188,12 @@ impl Project {
             }
         }
     }
+}
+
+/// What each file declares and imports, and the problems with that.
+fn module_scopes(files: &[File], program: &Program<'_>) -> (Vec<ModuleScope>, Vec<Diagnostics>) {
+    let scopes = files
+        .iter()
+        .map(|file| asterion_resolve::module_scope(file.id, program));
+    scopes.unzip()
 }

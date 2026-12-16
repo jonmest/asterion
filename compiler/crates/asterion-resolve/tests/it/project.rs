@@ -4,12 +4,10 @@ use std::fmt::Write;
 
 use asterion_diag::{Diagnostics, ErrorReported, Location, Severity};
 use asterion_resolve::{
-    Body, Declaration, ItemTree, ModuleScope, Modules, Names, Program, Signature, SourceMap, body,
-    declarations, import_cycles, item_tree, module_scope, signature, unused_imports,
+    Body, Declaration, ItemTree, ModuleScope, Modules, Names, Program, Signature, SourceMap,
 };
 use asterion_span::{FileId, SourceFiles, SymbolTable};
 use asterion_syntax::ast::{AstNode, SourceFile};
-use asterion_syntax::parse;
 
 const PRELUDE: &str = "
 pub type Option[T] = | Some(T) | None
@@ -82,7 +80,7 @@ impl Project {
 
     fn add_file(&mut self, path: &str, text: &str) {
         let id = self.sources.add(path, text);
-        let parsed = parse(text);
+        let parsed = asterion_syntax::parse(text);
         let mut syntax_error = None;
         for error in parsed.errors() {
             syntax_error = Some(self.diagnostics.error(error.report(id)));
@@ -95,7 +93,7 @@ impl Project {
             id,
             path: path.to_owned(),
             map: SourceMap::new(&source, id, &self.symbols),
-            tree: item_tree(&source, id, &self.symbols),
+            tree: asterion_resolve::item_tree(&source, id, &self.symbols),
             source,
             syntax_error,
         });
@@ -109,12 +107,16 @@ impl Project {
             modules: &self.modules,
             trees: &find,
         };
-        let mut found = vec![import_cycles(&program)];
+        let mut found = vec![asterion_resolve::import_cycles(&program)];
         for file in files {
-            let (scope, diagnostics) = module_scope(file.id, &program);
+            let (scope, diagnostics) = asterion_resolve::module_scope(file.id, &program);
             self.scopes.push(scope);
             found.push(diagnostics);
-            found.push(unused_imports(&file.source, &file.tree, &program));
+            found.push(asterion_resolve::unused_imports(
+                &file.source,
+                &file.tree,
+                &program,
+            ));
         }
         for (file, own) in files.iter().zip(&self.scopes) {
             let names = Names {
@@ -122,9 +124,11 @@ impl Project {
                 own,
                 prelude: (file.path != "prelude").then(|| &self.scopes[0]),
             };
-            for declaration in declarations(&file.source, file.id, &self.symbols) {
-                let (signature, problems) = signature(&declaration, &names, file.syntax_error);
-                let (body, more) = body(&declaration, &names, file.syntax_error);
+            for declaration in asterion_resolve::declarations(&file.source, file.id, &self.symbols)
+            {
+                let (signature, problems) =
+                    asterion_resolve::signature(&declaration, &names, file.syntax_error);
+                let (body, more) = asterion_resolve::body(&declaration, &names, file.syntax_error);
                 found.extend([problems, more]);
                 self.results.push((declaration, signature, body));
             }

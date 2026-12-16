@@ -2,8 +2,8 @@
 
 use asterion_spec::SpecRule;
 
-use super::expressions::{Shape, Value, any_expr, expr, other};
-use super::{control, records};
+use super::expressions::{Shape, Value};
+use super::{control, expressions, records};
 use crate::SyntaxKind;
 use crate::parser::{Completed, Context, Parser, Spacing};
 
@@ -41,7 +41,7 @@ pub(super) fn atom(p: &mut Parser<'_>) -> Option<Value> {
         });
     }
     if let Some((_, parse)) = ATOMS.iter().find(|(start, _)| p.at(*start)) {
-        return Some(other(parse(p)));
+        return Some(expressions::other(parse(p)));
     }
     if p.at(SyntaxKind::Underscore) {
         p.error(
@@ -50,7 +50,7 @@ pub(super) fn atom(p: &mut Parser<'_>) -> Option<Value> {
         );
         let wildcard = p.start();
         p.bump();
-        return Some(other(wildcard.complete(p, SyntaxKind::Error)));
+        return Some(expressions::other(wildcard.complete(p, SyntaxKind::Error)));
     }
     p.expected("an expression");
     None
@@ -80,7 +80,7 @@ fn name_or_template(p: &mut Parser<'_>) -> Value {
     let template = p.start();
     p.bump();
     string(p);
-    other(template.complete(p, SyntaxKind::TemplateExpr))
+    expressions::other(template.complete(p, SyntaxKind::TemplateExpr))
 }
 
 /// Reads a string. If its end is missing, the lexer has already said so.
@@ -92,7 +92,7 @@ pub(super) fn string(p: &mut Parser<'_>) -> Completed {
         if p.at(SyntaxKind::InterpolationStart) {
             let interpolation = p.start();
             p.bump();
-            p.within(Context::BLOCK, any_expr);
+            p.within(Context::BLOCK, expressions::any_expr);
             if !p.eat(SyntaxKind::InterpolationEnd) {
                 if !p.at_end() {
                     p.expected("`}`");
@@ -156,7 +156,7 @@ fn array(p: &mut Parser<'_>) -> Completed {
 
 /// An expression in a list, where an assignment is a likely mistake.
 fn element(p: &mut Parser<'_>) {
-    expr(p);
+    expressions::expr(p);
     if p.at(SyntaxKind::Eq) {
         p.error(
             SpecRule::GRM_10,

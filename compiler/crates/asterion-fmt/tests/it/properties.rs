@@ -1,7 +1,5 @@
 //! What holds for all code (TST-06).
 
-use asterion_fmt::format;
-use asterion_syntax::parse;
 use proptest::prelude::{Just, Strategy, prop};
 use proptest::{prop_assert, prop_assert_eq, prop_oneof, proptest};
 
@@ -74,11 +72,11 @@ proptest! {
     // [ARC-24]
     #[test]
     fn formatting_keeps_the_code_and_is_stable(text in file()) {
-        if parse(&text).errors().is_empty() {
-            let formatted = format(&text);
+        if asterion_syntax::parse(&text).errors().is_empty() {
+            let formatted = asterion_fmt::format(&text);
             prop_assert!(formatted.is_ok(), "{:?}\n{}", formatted, text);
             let formatted = formatted.unwrap();
-            prop_assert_eq!(&format(&formatted).unwrap(), &formatted, "from\n{}", text);
+            prop_assert_eq!(&asterion_fmt::format(&formatted).unwrap(), &formatted, "from\n{}", text);
         }
     }
 }
@@ -96,11 +94,11 @@ fn long_and_deep_code_does_not_crash() {
     for case in cases {
         let text = format!("fn f() -> Unit {{ {case} }}\n");
         assert!(
-            parse(&text).errors().is_empty(),
+            asterion_syntax::parse(&text).errors().is_empty(),
             "{:?}",
-            parse(&text).errors()
+            asterion_syntax::parse(&text).errors()
         );
-        let formatted = format(&text).unwrap();
-        assert_eq!(format(&formatted).unwrap(), formatted);
+        let formatted = asterion_fmt::format(&text).unwrap();
+        assert_eq!(asterion_fmt::format(&formatted).unwrap(), formatted);
     }
 }

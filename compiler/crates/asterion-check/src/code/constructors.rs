@@ -2,7 +2,7 @@
 //! means (TYP-40).
 
 use asterion_diag::{Diagnostics, ErrorReported, Report};
-use asterion_resolve::{Constructor, Payload, TypeDefinition, did_you_mean, unknown_variant};
+use asterion_resolve::{Constructor, Payload, TypeDefinition};
 use asterion_span::{Anchor, ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
 
@@ -183,12 +183,12 @@ impl Checker<'_, '_> {
                 let message = format!("`{owner}` has no variant called `{text}`");
                 let report = Report::new(SpecRule::TYP_40, self.place(node), message);
                 let names = variants.iter().map(|variant| self.text(*variant));
-                did_you_mean(report, &text, names)
+                asterion_resolve::did_you_mean(report, &text, names)
             }
             Some(item) if variants.is_empty() && self.context.is_sum(item) => {
                 return Err(self.closed(item, node));
             }
-            _ => unknown_variant(name, &self.context.names, anchor),
+            _ => asterion_resolve::unknown_variant(name, &self.context.names, anchor),
         };
         Err(self.report(report))
     }

@@ -1,6 +1,6 @@
 //! Checks that all Asterion code in `design/` and `docs/` follows the grammar (GRD-19).
 
-use asterion_syntax::{Entry, Parse, parse, parse_as};
+use asterion_syntax::{Entry, Parse};
 
 use crate::Result;
 use crate::files::{Repository, TextFile};
@@ -16,7 +16,7 @@ pub(crate) fn check(repository: &Repository) -> Result<Vec<String>> {
         }
     }
     for TextFile { path, text } in repository.files("design/examples", "ast")? {
-        problems.extend(describe(&path, 1, &parse(&text), &text));
+        problems.extend(describe(&path, 1, &asterion_syntax::parse(&text), &text));
     }
     Ok(problems)
 }
@@ -24,11 +24,16 @@ pub(crate) fn check(repository: &Repository) -> Result<Vec<String>> {
 /// Documentation shows files, statements, or signatures. If none of them fits, the errors for
 /// statements say the most.
 fn check_block(path: &str, line: usize, code: &str) -> Option<String> {
-    let fits = |entry| parse_as(entry, code).errors().is_empty();
+    let fits = |entry| asterion_syntax::parse_as(entry, code).errors().is_empty();
     if fits(Entry::File) || fits(Entry::Signatures) {
         return None;
     }
-    describe(path, line, &parse_as(Entry::Fragment, code), code)
+    describe(
+        path,
+        line,
+        &asterion_syntax::parse_as(Entry::Fragment, code),
+        code,
+    )
 }
 
 /// The first error, with its line.

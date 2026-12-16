@@ -1,7 +1,6 @@
 //! `if`, `match`, `handle`, and loops (section 5).
 
-use super::expressions::{any_expr, expr};
-use super::{SEMICOLON_OR_COMMA, patterns, statements, types};
+use super::{SEMICOLON_OR_COMMA, expressions, patterns, statements, types};
 use crate::SyntaxKind;
 use crate::parser::{Completed, Context, Parser, Records};
 
@@ -31,14 +30,14 @@ pub(super) fn while_expr(p: &mut Parser<'_>) -> Completed {
 /// Reads an expression, or `let pattern = value`.
 fn condition(p: &mut Parser<'_>) {
     if !p.at(SyntaxKind::LetKw) {
-        p.in_header(any_expr);
+        p.in_header(expressions::any_expr);
         return;
     }
     let condition = p.start();
     p.bump();
     patterns::pattern(p);
     if p.expect(SyntaxKind::Eq) {
-        p.in_header(any_expr);
+        p.in_header(expressions::any_expr);
     }
     condition.complete(p, SyntaxKind::LetCondition);
 }
@@ -48,7 +47,7 @@ pub(super) fn for_expr(p: &mut Parser<'_>) -> Completed {
     p.bump();
     patterns::pattern(p);
     if p.expect(SyntaxKind::InKw) {
-        p.in_header(any_expr);
+        p.in_header(expressions::any_expr);
     }
     statements::block(p);
     for_expr.complete(p, SyntaxKind::ForExpr)
@@ -57,7 +56,7 @@ pub(super) fn for_expr(p: &mut Parser<'_>) -> Completed {
 pub(super) fn match_expr(p: &mut Parser<'_>) -> Completed {
     let match_expr = p.start();
     p.bump();
-    p.in_header(any_expr);
+    p.in_header(expressions::any_expr);
     arms(p, SyntaxKind::MatchArmList, match_arm);
     match_expr.complete(p, SyntaxKind::MatchExpr)
 }
@@ -65,7 +64,7 @@ pub(super) fn match_expr(p: &mut Parser<'_>) -> Completed {
 pub(super) fn handle_expr(p: &mut Parser<'_>) -> Completed {
     let handle_expr = p.start();
     p.bump();
-    p.in_header(any_expr);
+    p.in_header(expressions::any_expr);
     arms(p, SyntaxKind::ClauseList, clause);
     handle_expr.complete(p, SyntaxKind::HandleExpr)
 }
@@ -86,7 +85,7 @@ fn match_arm(p: &mut Parser<'_>) {
         let guard = p.start();
         p.bump();
         debug_assert_eq!(p.records(), Records::Allowed, "arms are inside braces");
-        expr(p);
+        expressions::expr(p);
         guard.complete(p, SyntaxKind::Guard);
     }
     result(p);

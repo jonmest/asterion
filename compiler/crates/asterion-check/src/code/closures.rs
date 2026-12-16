@@ -5,11 +5,11 @@ use asterion_span::NodeId;
 use asterion_spec::SpecRule;
 
 use crate::checker::Checker;
-use crate::code::calls::count;
+use crate::code::calls;
 use crate::types::mismatch::{Because, Want};
 use crate::types::ty::{Ty, TyId};
 use crate::types::unify::{Origin, VariableKind};
-use crate::types::written::not_supported;
+use crate::types::written;
 
 impl Checker<'_, '_> {
     // [EXP-26], [EXP-27]
@@ -24,7 +24,7 @@ impl Checker<'_, '_> {
             let (expected, found) = (parameters.len(), closure.parameters.len());
             let message = format!(
                 "this closure should have {}, but has {found}",
-                count(expected, "parameter")
+                calls::count(expected, "parameter")
             );
             self.fail(SpecRule::EXP_27, node, message);
             return want.map_or_else(|| self.lost_variable(node), |want| want.ty);
@@ -89,7 +89,11 @@ impl Checker<'_, '_> {
                 || !effects.effects.is_empty()
                 || effects.variable.is_some())
         {
-            return self.fail(SpecRule::EFF_04, node, not_supported("effects are"));
+            return self.fail(
+                SpecRule::EFF_04,
+                node,
+                written::not_supported("effects are"),
+            );
         }
         let want = if let Some(result) = closure.result {
             let ty = self.annotation(result);

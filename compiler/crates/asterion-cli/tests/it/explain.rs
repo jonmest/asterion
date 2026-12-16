@@ -1,8 +1,8 @@
-use crate::program::asterion;
+use crate::program;
 
 #[test]
 fn explain_prints_the_rule() {
-    let output = asterion(&["explain", "mode-41"]);
+    let output = program::asterion(&["explain", "mode-41"]);
     let text = String::from_utf8(output.stdout).unwrap();
     assert!(output.status.success());
     assert!(
@@ -13,7 +13,7 @@ fn explain_prints_the_rule() {
 
 #[test]
 fn explain_rejects_unknown_rules() {
-    let output = asterion(&["explain", "MODE-999"]);
+    let output = program::asterion(&["explain", "MODE-999"]);
     assert_eq!(output.status.code(), Some(1));
     assert!(output.stdout.is_empty());
     assert!(
@@ -25,7 +25,7 @@ fn explain_rejects_unknown_rules() {
 
 #[test]
 fn no_command_shows_help() {
-    let output = asterion(&[]);
+    let output = program::asterion(&[]);
     assert_eq!(output.status.code(), Some(2));
     assert!(
         String::from_utf8(output.stderr)

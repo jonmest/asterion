@@ -6,11 +6,11 @@ use asterion_syntax::ast::{self};
 use asterion_syntax::{SyntaxKind, SyntaxToken};
 
 use crate::code::body::BodyLowering;
-use crate::code::expressions::tokens;
+use crate::code::expressions;
 use crate::code::tree::{
     Expr, FieldPattern, Local, LocalId, Mutability, Pattern, PatternId, Rest, Sign,
 };
-use crate::types::words;
+use crate::types;
 
 /// The variables of the pattern that is resolved right now.
 #[derive(Debug, Default)]
@@ -147,7 +147,7 @@ impl BodyLowering<'_> {
         let Some(name) = variant.name() else {
             return Pattern::Error(self.base.missing(node));
         };
-        match self.constructor(&words(&name)) {
+        match self.constructor(&types::words(&name)) {
             Ok(constructor) => Pattern::Constructor {
                 constructor,
                 payload,
@@ -175,7 +175,10 @@ impl BodyLowering<'_> {
                 node,
             });
         }
-        let constructor = match record.name().map(|name| self.constructor(&words(&name))) {
+        let constructor = match record
+            .name()
+            .map(|name| self.constructor(&types::words(&name)))
+        {
             Some(Err(error)) => return Pattern::Error(error),
             Some(Ok(constructor)) => Some(constructor),
             None => None,
@@ -249,7 +252,7 @@ impl BodyLowering<'_> {
     }
 
     fn literal_pattern(&mut self, literal: &ast::LiteralPat, node: NodeId) -> Pattern {
-        let sign = if tokens(literal).any(|token| token.kind() == SyntaxKind::Minus) {
+        let sign = if expressions::tokens(literal).any(|token| token.kind() == SyntaxKind::Minus) {
             Sign::Minus
         } else {
             Sign::Plus

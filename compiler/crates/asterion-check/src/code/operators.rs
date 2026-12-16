@@ -8,7 +8,7 @@ use asterion_spec::SpecRule;
 use crate::checker::Checker;
 use crate::types::mismatch::{Because, Want};
 use crate::types::ty::{Ty, TyId};
-use crate::types::written::not_supported;
+use crate::types::written;
 
 /// Something that a type has to support.
 #[derive(Debug, Clone, Copy)]
@@ -42,7 +42,7 @@ impl Checker<'_, '_> {
                 return want.ty;
             }
             BinaryOperator::Range | BinaryOperator::RangeInclusive => {
-                return self.fail(SpecRule::EXP_19, node, not_supported("ranges are"));
+                return self.fail(SpecRule::EXP_19, node, written::not_supported("ranges are"));
             }
             BinaryOperator::Equal | BinaryOperator::NotEqual => Ability::Equality,
             BinaryOperator::Less
@@ -136,7 +136,7 @@ impl Checker<'_, '_> {
         let message = if is_built_in {
             format!("it is not possible to {what} values of type `{name}`")
         } else {
-            not_supported(&format!("operators for types such as `{name}` are"))
+            written::not_supported(&format!("operators for types such as `{name}` are"))
         };
 
         let is_text = matches!(content, Ty::Primitive(Primitive::String));

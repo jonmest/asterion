@@ -1,6 +1,6 @@
 //! What holds for every text (TST-06).
 
-use asterion_syntax::{Entry, Parse, parse, parse_as};
+use asterion_syntax::{Entry, Parse};
 use proptest::prelude::{Strategy, any, prop};
 use proptest::{prop_assert_eq, prop_oneof, proptest};
 
@@ -40,7 +40,7 @@ proptest! {
     #[test]
     fn the_tree_prints_back_to_the_text(text in code()) {
         for entry in [Entry::File, Entry::Fragment, Entry::Signatures] {
-            let parsed = parse_as(entry, &text);
+            let parsed = asterion_syntax::parse_as(entry, &text);
             prop_assert_eq!(parsed.syntax().text().to_string(), text.as_str());
             prop_assert_eq!(errors_are_inside(&parsed, &text), true);
         }
@@ -48,7 +48,7 @@ proptest! {
 
     #[test]
     fn any_text_at_all_is_read(text in any::<String>()) {
-        prop_assert_eq!(parse(&text).syntax().text().to_string(), text);
+        prop_assert_eq!(asterion_syntax::parse(&text).syntax().text().to_string(), text);
     }
 }
 
@@ -75,7 +75,7 @@ fn deep_nesting_is_an_error_and_not_a_crash() {
         types,
     ];
     for text in cases {
-        let parsed = parse_as(Entry::Fragment, &text);
+        let parsed = asterion_syntax::parse_as(Entry::Fragment, &text);
         let start: String = text.chars().take(20).collect();
         assert!(parsed.syntax().text() == text.as_str(), "{start}");
         let rules: Vec<_> = parsed

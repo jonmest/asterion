@@ -9,7 +9,8 @@ use asterion_resolve::{Primitive, TypeDefinition};
 use asterion_span::{ItemId, Symbol};
 
 use crate::checked::Creator;
-use crate::code::constructors::{Content, content};
+use crate::code::constructors;
+use crate::code::constructors::Content;
 use crate::context::Context;
 use crate::limits::{MATCH_DEPTH, MATCH_STEPS};
 use crate::types::ty::{Ty, TyId, Types};
@@ -254,7 +255,7 @@ impl Coverage<'_, '_> {
         match (head, self.types.get(ty).clone()) {
             (Head::Tuple, Ty::Tuple(parts)) => parts.into(),
             (Head::Creator(creator), Ty::Named(_, arguments)) => {
-                match content(creator, &arguments, self.context, self.types) {
+                match constructors::content(creator, &arguments, self.context, self.types) {
                     Some(Content::Positional(parts)) => parts.into(),
                     Some(Content::Labeled(fields)) => fields.iter().map(|(_, ty)| *ty).collect(),
                     Some(Content::Nothing) | None => Vec::new(),

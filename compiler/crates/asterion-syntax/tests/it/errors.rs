@@ -4,7 +4,7 @@ use std::fmt::Write;
 
 use asterion_diag::Diagnostics;
 use asterion_span::SourceFiles;
-use asterion_syntax::{Entry, SyntaxKind, parse, parse_as};
+use asterion_syntax::{Entry, SyntaxKind};
 
 /// Lists the errors as `line:column rule message`.
 fn errors(entry: Entry, code: &str) -> String {
@@ -12,7 +12,7 @@ fn errors(entry: Entry, code: &str) -> String {
     let file = files.add("main.ast", code);
     let mut diagnostics = Diagnostics::default();
     let mut shown = String::new();
-    for error in parse_as(entry, code).errors() {
+    for error in asterion_syntax::parse_as(entry, code).errors() {
         let place = files[file].line_column(error.range.start());
         diagnostics.error(error.report(file));
         writeln!(
@@ -89,7 +89,7 @@ fn files() {
 #[test]
 fn declarations_after_a_mistake_are_still_found() {
     let code = "fn f() -> Unit {\n  if a {\n    g(1,\n\nfn h() -> Unit { }\n\ntype A = | B\n";
-    let kinds: Vec<_> = parse(code)
+    let kinds: Vec<_> = asterion_syntax::parse(code)
         .syntax()
         .children()
         .map(|node| node.kind())

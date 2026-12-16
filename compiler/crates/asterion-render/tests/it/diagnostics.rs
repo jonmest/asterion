@@ -1,5 +1,5 @@
 use asterion_diag::{Diagnostic, Diagnostics, Edit, Hint, Location, Report};
-use asterion_render::{Color, Sources, to_json, to_terminal};
+use asterion_render::{Color, Sources};
 use asterion_span::{Anchor, ItemId, NodeId, SourceFiles, Span, SymbolTable, TextRange, TextSize};
 use asterion_spec::SpecRule;
 
@@ -41,7 +41,7 @@ fn used_twice(files: &mut SourceFiles) -> Diagnostic {
 
 fn terminal(diagnostic: &Diagnostic, sources: &Sources<'_>, color: Color) -> String {
     let mut out = String::new();
-    to_terminal(&mut out, diagnostic, sources, color).unwrap();
+    asterion_render::to_terminal(&mut out, diagnostic, sources, color).unwrap();
     out
 }
 
@@ -81,7 +81,8 @@ fn json_has_resolved_positions() {
         files: &files,
         find_node: &|_| None,
     };
-    let json = serde_json::to_string_pretty(&to_json(&diagnostic, &sources)).unwrap();
+    let json =
+        serde_json::to_string_pretty(&asterion_render::to_json(&diagnostic, &sources)).unwrap();
     insta::assert_snapshot!(json);
 }
 

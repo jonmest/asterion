@@ -1,19 +1,19 @@
 //! Small programs in `tests/cases/`, separated by `----`.
 
-use asterion_syntax::{Entry, Parse, SyntaxElement, SyntaxKind, SyntaxNode, parse_as};
+use asterion_syntax::{Entry, Parse, SyntaxElement, SyntaxKind, SyntaxNode};
 
 fn split(cases: &'static str) -> impl Iterator<Item = &'static str> {
     cases.trim_end_matches('\n').split("\n----\n")
 }
 
 fn assert_valid(entry: Entry, code: &str) -> Parse {
-    let parsed = parse_as(entry, code);
+    let parsed = asterion_syntax::parse_as(entry, code);
     assert!(parsed.errors().is_empty(), "{code}\n{:#?}", parsed.errors());
     parsed
 }
 
 fn assert_invalid(entry: Entry, code: &str) {
-    let parsed = parse_as(entry, code);
+    let parsed = asterion_syntax::parse_as(entry, code);
     assert!(!parsed.errors().is_empty(), "should be rejected:\n{code}");
 }
 

@@ -9,7 +9,7 @@ mod doc;
 mod lists;
 mod rules;
 
-use asterion_syntax::{SyntaxElement, SyntaxError, SyntaxKind, SyntaxNode, parse};
+use asterion_syntax::{SyntaxElement, SyntaxError, SyntaxKind, SyntaxNode};
 
 /// The length that lines should not exceed.
 const WIDTH: usize = 100;
@@ -28,12 +28,12 @@ pub enum FormatError {
 /// # Errors
 /// If the code has syntax errors.
 pub fn format(text: &str) -> Result<String, FormatError> {
-    let parsed = parse(text);
+    let parsed = asterion_syntax::parse(text);
     if !parsed.errors().is_empty() {
         return Err(FormatError::Syntax(parsed.errors().to_vec()));
     }
     let formatted = doc::print(&rules::file(&parsed.syntax()), WIDTH);
-    let again = parse(&formatted);
+    let again = asterion_syntax::parse(&formatted);
     if again.errors().is_empty() && content(&again.syntax()) == content(&parsed.syntax()) {
         Ok(formatted)
     } else {

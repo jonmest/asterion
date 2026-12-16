@@ -1,7 +1,7 @@
 //! Calls of functions, closures, and constructors (section 3 of the expressions chapter).
 
 use asterion_diag::{Diagnostics, Report};
-use asterion_resolve::{Argument, Constructor, Expr, ExprId, SignatureKind, did_you_mean};
+use asterion_resolve::{Argument, Constructor, Expr, ExprId, SignatureKind};
 use asterion_span::{ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
 
@@ -287,7 +287,7 @@ impl Checker<'_, '_> {
             let message = format!("`{function}` has no parameter called `{text}`");
             let report = Report::new(SpecRule::EXP_08, self.place(node), message);
             let names = names.iter().map(|name| self.text(*name));
-            let report = did_you_mean(report, &text, names);
+            let report = asterion_resolve::did_you_mean(report, &text, names);
             self.report(report);
         }
         position
