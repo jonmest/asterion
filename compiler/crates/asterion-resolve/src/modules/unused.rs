@@ -3,8 +3,8 @@
 use asterion_diag::{Diagnostics, Location, Report};
 use asterion_span::{NodeId, Symbol, UnorderedSet};
 use asterion_spec::SpecRule;
+use asterion_syntax::SyntaxKind;
 use asterion_syntax::ast::{self, AstNode};
-use asterion_syntax::{SyntaxElement, SyntaxKind};
 
 use crate::modules::item_tree::{Import, ItemTree};
 use crate::modules::names::Program;
@@ -12,6 +12,7 @@ use crate::modules::names::Program;
 /// Warns about imports whose names do not occur in the rest of the file. An import also counts as
 /// used if a local variable has the same name, so there can be a warning too few, but never one
 /// too many.
+#[must_use]
 pub fn unused_imports(
     source: &ast::SourceFile,
     tree: &ItemTree,
@@ -19,8 +20,7 @@ pub fn unused_imports(
 ) -> Diagnostics {
     let tokens = source
         .items()
-        .flat_map(|item| item.syntax().descendants_with_tokens())
-        .filter_map(SyntaxElement::into_token)
+        .flat_map(|item| asterion_syntax::descendant_tokens(item.syntax()))
         .filter(|token| {
             matches!(
                 token.kind(),

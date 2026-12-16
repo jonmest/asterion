@@ -2,10 +2,10 @@
 
 use asterion_span::{NodeId, Symbol};
 use asterion_spec::SpecRule;
-use asterion_syntax::{SyntaxKind, SyntaxToken, ast};
+use asterion_syntax::ast::{self, AstNode};
+use asterion_syntax::{SyntaxKind, SyntaxToken};
 
 use crate::code::body::BodyLowering;
-use crate::code::expressions;
 use crate::code::pattern_tree::{FieldPattern, Pattern, Rest, Sign};
 use crate::code::tree::{Expr, Local, LocalId, Mutability, PatternId};
 use crate::types;
@@ -250,7 +250,9 @@ impl BodyLowering<'_> {
     }
 
     fn literal_pattern(&mut self, literal: &ast::LiteralPat, node: NodeId) -> Pattern {
-        let sign = if expressions::tokens(literal).any(|token| token.kind() == SyntaxKind::Minus) {
+        let sign = if asterion_syntax::child_tokens(literal.syntax())
+            .any(|token| token.kind() == SyntaxKind::Minus)
+        {
             Sign::Minus
         } else {
             Sign::Plus

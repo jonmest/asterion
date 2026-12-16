@@ -2,7 +2,7 @@
 //!
 //! Chains are collected in loops, because they can be much longer than code is deep.
 
-use asterion_syntax::{SyntaxElement, SyntaxKind, SyntaxNode, SyntaxToken};
+use asterion_syntax::{SyntaxKind, SyntaxNode, SyntaxToken};
 
 use crate::comments::{self, Between};
 use crate::doc::Doc;
@@ -83,9 +83,7 @@ fn operator(node: &SyntaxNode, level: &[SyntaxKind]) -> Option<SyntaxToken> {
     if node.kind() != SyntaxKind::BinaryExpr {
         return None;
     }
-    let mut tokens = node
-        .children_with_tokens()
-        .filter_map(SyntaxElement::into_token);
+    let mut tokens = asterion_syntax::child_tokens(node);
     tokens.find(|token| level.contains(&token.kind()))
 }
 
@@ -130,9 +128,7 @@ fn first_is_pipeline(node: &SyntaxNode) -> bool {
 }
 
 fn token(node: &SyntaxNode, kind: SyntaxKind) -> Option<SyntaxToken> {
-    let mut tokens = node
-        .children_with_tokens()
-        .filter_map(SyntaxElement::into_token);
+    let mut tokens = asterion_syntax::child_tokens(node);
     tokens.find(|token| token.kind() == kind)
 }
 

@@ -3,7 +3,7 @@
 use asterion_span::{NodeId, Symbol};
 use asterion_spec::SpecRule;
 use asterion_syntax::ast::{self, AstNode};
-use asterion_syntax::{SyntaxElement, SyntaxKind, SyntaxToken};
+use asterion_syntax::{SyntaxKind, SyntaxToken};
 
 use crate::code::body::{BodyLowering, Surrounding};
 use crate::code::paths::{Callee, Segment};
@@ -37,14 +37,8 @@ const UNARY: &[(SyntaxKind, UnaryOperator)] = &[
     (SyntaxKind::Bang, UnaryOperator::Not),
 ];
 
-/// The tokens of a node that are not inside its children.
-pub(crate) fn tokens(node: &impl AstNode) -> impl Iterator<Item = SyntaxToken> {
-    let children = node.syntax().children_with_tokens();
-    children.filter_map(SyntaxElement::into_token)
-}
-
 fn operator<T: Copy>(node: &impl AstNode, table: &[(SyntaxKind, T)]) -> Option<T> {
-    tokens(node).find_map(|token| {
+    asterion_syntax::child_tokens(node.syntax()).find_map(|token| {
         let found = table.iter().find(|(kind, _)| *kind == token.kind());
         found.map(|(_, operator)| *operator)
     })
@@ -229,7 +223,7 @@ impl BodyLowering<'_> {
             return self.optional_expr(None, node);
         };
         let stage_node = self.node(&stage);
-        let names = tokens(&stage).filter(|token| {
+        let names = asterion_syntax::child_tokens(stage.syntax()).filter(|token| {
             matches!(
                 token.kind(),
                 SyntaxKind::LowerIdent | SyntaxKind::UpperIdent

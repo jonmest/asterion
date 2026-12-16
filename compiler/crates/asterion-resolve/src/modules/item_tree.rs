@@ -191,10 +191,8 @@ fn lower_import(import: &ast::Import, numbers: &Numbers, symbols: &SymbolTable) 
 
 /// The name after `as`. It is the only name in an import that follows another one directly.
 fn alias(import: &ast::Import) -> Option<SyntaxToken> {
-    let tokens = import.syntax().children_with_tokens();
-    let mut tokens = tokens
-        .filter_map(SyntaxElement::into_token)
-        .filter(|token| !token.kind().is_trivia());
+    let mut tokens =
+        asterion_syntax::child_tokens(import.syntax()).filter(|token| !token.kind().is_trivia());
     let mut previous = SyntaxKind::Slash;
     let is_name = |kind| kind == SyntaxKind::LowerIdent;
     tokens.find(|token| {
@@ -214,8 +212,7 @@ fn is_as(part: &SyntaxToken, alias: Option<&SyntaxToken>) -> bool {
 
 fn lower_item(declaration: &Declaration, symbols: &SymbolTable) -> Item {
     let syntax = &declaration.syntax;
-    let tokens = syntax.syntax().children_with_tokens();
-    let name = tokens.filter_map(SyntaxElement::into_token).find(|token| {
+    let name = asterion_syntax::child_tokens(syntax.syntax()).find(|token| {
         matches!(
             token.kind(),
             SyntaxKind::LowerIdent | SyntaxKind::UpperIdent

@@ -76,9 +76,7 @@ pub(crate) fn breaks_before(token: &SyntaxToken) -> bool {
 
 /// The comments that are directly in `node`, without doc comments.
 pub(crate) fn direct_comments(node: &SyntaxNode) -> impl Iterator<Item = SyntaxToken> {
-    let tokens = node
-        .children_with_tokens()
-        .filter_map(SyntaxElement::into_token);
+    let tokens = asterion_syntax::child_tokens(node);
     tokens.filter(|token| {
         matches!(
             token.kind(),

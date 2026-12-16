@@ -1,14 +1,12 @@
 //! Tokens (`design/spec/01-lexical.md`).
 
-use asterion_syntax::{Entry, SyntaxElement, SyntaxKind};
+use asterion_syntax::{Entry, SyntaxKind};
 
 /// The kinds of all tokens in `code`, without whitespace, if there is no error.
 fn kinds(code: &str) -> Vec<SyntaxKind> {
     let parsed = asterion_syntax::parse_as(Entry::Fragment, code);
     assert!(parsed.errors().is_empty(), "{code}: {:?}", parsed.errors());
-    let tokens = parsed.syntax().descendants_with_tokens();
-    tokens
-        .filter_map(SyntaxElement::into_token)
+    asterion_syntax::descendant_tokens(&parsed.syntax())
         .map(|token| token.kind())
         .filter(|kind| *kind != SyntaxKind::Whitespace)
         .collect()

@@ -4,7 +4,7 @@ use asterion_diag::ErrorReported;
 use asterion_span::{ArenaIndex, ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
 use asterion_syntax::ast::{self, AstNode};
-use asterion_syntax::{SyntaxElement, SyntaxKind, SyntaxToken};
+use asterion_syntax::{SyntaxKind, SyntaxToken};
 
 use crate::code::tree::Located;
 use crate::lowering::Lowering;
@@ -111,8 +111,7 @@ enum Found {
 
 /// The words of a name, without the dots between them.
 pub(crate) fn words(name: &ast::TypeName) -> Vec<SyntaxToken> {
-    let tokens = name.syntax().children_with_tokens();
-    let tokens = tokens.filter_map(SyntaxElement::into_token);
+    let tokens = asterion_syntax::child_tokens(name.syntax());
     tokens
         .filter(|token| token.kind() != SyntaxKind::Dot && !token.kind().is_trivia())
         .collect()

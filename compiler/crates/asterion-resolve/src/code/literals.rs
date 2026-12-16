@@ -6,14 +6,13 @@ use asterion_syntax::ast::{self, AstNode};
 use asterion_syntax::{SyntaxElement, SyntaxKind};
 
 use crate::code::body::BodyLowering;
-use crate::code::expressions;
 use crate::code::tree::{Expr, Literal, TextPart};
 use crate::modules::names::Primitive;
 
 impl BodyLowering<'_> {
     /// The value of the number, character, or `Bool` in `parent`.
     pub(crate) fn literal_token(&mut self, parent: &impl AstNode, node: NodeId) -> Expr {
-        let mut tokens = expressions::tokens(parent)
+        let mut tokens = asterion_syntax::child_tokens(parent.syntax())
             .filter(|token| !token.kind().is_trivia() && token.kind() != SyntaxKind::Minus);
         let Some(token) = tokens.next() else {
             return Expr::Error(self.base.missing(node));

@@ -92,11 +92,8 @@ fn identity(item: &Item) -> String {
 /// `Show for List[T]`, without comments and with one space between words.
 fn impl_header(item: &ast::Impl) -> String {
     let text = |node: Option<&SyntaxNode>| {
-        let tokens = node
-            .into_iter()
-            .flat_map(SyntaxNode::descendants_with_tokens);
-        tokens
-            .filter_map(SyntaxElement::into_token)
+        node.into_iter()
+            .flat_map(asterion_syntax::descendant_tokens)
             .filter(|token| !token.kind().is_trivia())
             .map(|token| token.text().to_owned())
             .collect::<String>()
@@ -191,10 +188,8 @@ fn trimmed(element: &SyntaxElement) -> TextRange {
     let SyntaxElement::Node(node) = element else {
         return element.text_range();
     };
-    let mut tokens = node
-        .descendants_with_tokens()
-        .filter_map(SyntaxElement::into_token)
-        .filter(|token| !token.kind().is_trivia());
+    let mut tokens =
+        asterion_syntax::descendant_tokens(node).filter(|token| !token.kind().is_trivia());
     let Some(first) = tokens.next() else {
         return TextRange::empty(node.text_range().start());
     };
