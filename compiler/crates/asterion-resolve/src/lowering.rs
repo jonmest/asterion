@@ -5,7 +5,7 @@ use std::iter;
 use asterion_diag::{Diagnostics, ErrorReported, Location, Report, ice};
 use asterion_span::{Arena, FileId, ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
-use asterion_syntax::ast::{self, AstNode};
+use asterion_syntax::ast::AstNode;
 use asterion_syntax::{SyntaxElement, SyntaxToken};
 
 use crate::code::tree::Located;
@@ -39,7 +39,7 @@ impl<'program> Lowering<'program> {
         syntax_error: Option<ErrorReported>,
     ) -> Self {
         let root = declaration.syntax.syntax().clone();
-        let generics = generics(&declaration.syntax);
+        let generics = declaration.syntax.generics();
         let params = generics.into_iter().flat_map(|list| list.params());
         let type_params = params.filter_map(|param| param.name());
         Self {
@@ -203,19 +203,6 @@ impl<'program> Lowering<'program> {
             } else {
                 seen.push(token);
             }
-        }
-    }
-}
-
-/// The type parameters of a declaration.
-pub(crate) fn generics(item: &ast::Item) -> Option<ast::GenericParams> {
-    match item {
-        ast::Item::Fn(item) => item.generics(),
-        ast::Item::TypeDecl(item) => item.generics(),
-        ast::Item::Effect(item) => item.generics(),
-        ast::Item::Impl(item) => item.generics(),
-        ast::Item::Trait(_) | ast::Item::Extern(_) | ast::Item::Const(_) | ast::Item::Test(_) => {
-            None
         }
     }
 }

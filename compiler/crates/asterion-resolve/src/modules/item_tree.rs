@@ -281,15 +281,7 @@ fn type_kind(item: &ast::TypeDecl, symbols: &SymbolTable) -> ItemKind {
 }
 
 fn visibility(item: &ast::Item) -> Visibility {
-    let visibility = match item {
-        ast::Item::Fn(item) => item.visibility(),
-        ast::Item::TypeDecl(item) => item.visibility(),
-        ast::Item::Trait(item) => item.visibility(),
-        ast::Item::Effect(item) => item.visibility(),
-        ast::Item::Const(item) => item.visibility(),
-        ast::Item::Impl(_) | ast::Item::Extern(_) | ast::Item::Test(_) => None,
-    };
-    let Some(visibility) = visibility else {
+    let Some(visibility) = item.visibility() else {
         return Visibility::Private;
     };
     let mut parts = visibility.syntax().children_with_tokens();
