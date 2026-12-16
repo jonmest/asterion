@@ -1,0 +1,179 @@
+# The tokens and nodes of the syntax tree. `cargo xtask codegen` turns this into `SyntaxKind` and
+# the typed wrappers in `ast` (PAT-08).
+
+keywords = [
+  "break", "continue", "defer", "deriving", "effect", "else", "extern", "false", "fn", "for",
+  "handle", "if", "impl", "import", "in", "let", "local", "match", "module", "mut", "once",
+  "opaque", "pub", "resume", "return", "self", "Self", "test", "trait", "true", "type", "unboxed",
+  "unique", "while", "with",
+]
+
+# Other tokens, with the words that describe them in error messages.
+[tokens]
+ByteOrderMark = "a byte order mark"
+Whitespace = "whitespace"
+LineComment = "a comment"
+DocComment = "a doc comment"
+BlockComment = "a comment"
+LowerIdent = "a lowercase name"
+UpperIdent = "an uppercase name"
+Integer = "a number"
+Float = "a number"
+Char = "a character"
+Quote = "a string"
+RawQuote = "a string"
+StringText = "text"
+InterpolationStart = "`${`"
+InterpolationEnd = "`}`"
+Unknown = "an unknown character"
+EndOfFile = "the end of the file"
+
+[punctuation]
+LParen = "("
+RParen = ")"
+LBracket = "["
+RBracket = "]"
+LBrace = "{"
+RBrace = "}"
+DotDotEq = "..="
+PipeGt = "|>"
+Arrow = "->"
+FatArrow = "=>"
+EqEq = "=="
+BangEq = "!="
+LtEq = "<="
+GtEq = ">="
+AmpAmp = "&&"
+PipePipe = "||"
+DotDot = ".."
+Plus = "+"
+Minus = "-"
+Star = "*"
+Slash = "/"
+Percent = "%"
+Lt = "<"
+Gt = ">"
+Eq = "="
+Bang = "!"
+Pipe = "|"
+Question = "?"
+At = "@"
+Dot = "."
+Comma = ","
+Colon = ":"
+Semicolon = ";"
+Underscore = "_"
+
+# Nodes and their parts. `X` is the first child of that kind, `X#2` the second, `X*` all of them.
+[nodes]
+Error = {}
+SourceFile = { imports = "Import*", items = "Item*" }
+Import = { path = "LowerIdent*", names = "ImportList" }
+ImportList = { names = "ImportName*" }
+ImportName = { lower = "LowerIdent", upper = "UpperIdent" }
+Visibility = {}
+
+Fn = { visibility = "Visibility", name = "LowerIdent", generics = "GenericParams", params = "ParamList", return_type = "Type", effects = "Row", body = "Block" }
+GenericParams = { params = "GenericParam*" }
+GenericParam = { once = "OnceKw", name = "UpperIdent", bounds = "Bound*" }
+Bound = { name = "TypeName", bindings = "AssocBinding*" }
+AssocBinding = { name = "UpperIdent", value = "Type" }
+ParamList = { self_param = "SelfParam", params = "Param*" }
+SelfParam = {}
+Param = { mutable = "MutKw", name = "LowerIdent", annotation = "Type" }
+
+TypeDecl = { visibility = "Visibility", opaque = "OpaqueKw", unboxed = "UnboxedKw", name = "UpperIdent", generics = "GenericParams", variants = "Variant*", fields = "FieldList", alias = "Type", deriving = "DerivingClause" }
+Variant = { name = "UpperIdent", payload = "TupleType", fields = "FieldList" }
+FieldList = { fields = "Field*" }
+Field = { name = "LowerIdent", annotation = "Type" }
+DerivingClause = { traits = "DerivedTrait*" }
+DerivedTrait = { name = "TypeName", function = "LowerIdent" }
+Trait = { visibility = "Visibility", name = "UpperIdent", bounds = "Bound*", members = "MemberList" }
+Impl = { generics = "GenericParams", trait_name = "TypeName", target = "Type", members = "MemberList" }
+Effect = { visibility = "Visibility", name = "UpperIdent", generics = "GenericParams", alias = "Row", members = "MemberList", deriving = "DerivingClause" }
+Extern = { target = "StringLit", source = "StringLit#2", members = "MemberList" }
+MemberList = { types = "AssocType*", functions = "Fn*" }
+AssocType = { name = "UpperIdent", value = "Type" }
+Const = { visibility = "Visibility", name = "LowerIdent", annotation = "Type", value = "Expr" }
+Test = { name = "StringLit", body = "Block" }
+
+ModeType = { inner = "Type" }
+PathType = { name = "TypeName", arguments = "TypeArgs" }
+TupleType = { elements = "Type*" }
+FnType = { params = "TupleType", return_type = "Type#2", effects = "Row" }
+TypeName = { modules = "LowerIdent*", name = "UpperIdent" }
+TypeArgs = { types = "Type*", rows = "Row*" }
+Row = { effects = "EffectRef*", variable = "UpperIdent" }
+EffectRef = { name = "TypeName", arguments = "TypeArgs" }
+
+Block = { statements = "Statement*" }
+LetStmt = { mutable = "MutKw", pattern = "Pattern", annotation = "Type", value = "Expr" }
+DeferStmt = { value = "Expr" }
+Assignment = { place = "Expr", value = "Expr#2" }
+ExprStmt = { value = "Expr" }
+
+Literal = {}
+StringLit = { interpolations = "Interpolation*" }
+Interpolation = { value = "Expr" }
+TemplateExpr = { tag = "LowerIdent", text = "StringLit" }
+NameExpr = {}
+HoleExpr = { name = "LowerIdent" }
+ParenExpr = { inner = "Expr" }
+TupleExpr = { elements = "Expr*" }
+ArrayExpr = { elements = "Expr*" }
+RecordExpr = { name = "Expr", fields = "RecordExprFields" }
+RecordExprFields = { fields = "RecordExprField*" }
+RecordExprField = { name = "LowerIdent", value = "Expr" }
+UpdateExpr = { base = "Expr", fields = "RecordExprField*" }
+IfExpr = { condition = "Expr", let_condition = "LetCondition", then_block = "Block", else_block = "Block#2", else_if = "IfExpr" }
+LetCondition = { pattern = "Pattern", value = "Expr" }
+MatchExpr = { value = "Expr", arms = "MatchArmList" }
+MatchArmList = { arms = "MatchArm*" }
+MatchArm = { pattern = "Pattern", guard = "Guard", body = "Expr", assignment = "Assignment" }
+Guard = { condition = "Expr" }
+HandleExpr = { body = "Expr", clauses = "ClauseList" }
+ClauseList = { clauses = "Clause*", return_clause = "ReturnClause" }
+Clause = { effect = "EffectRef", operation = "LowerIdent", params = "PatternList", body = "Expr", assignment = "Assignment" }
+ReturnClause = { pattern = "Pattern", body = "Expr", assignment = "Assignment" }
+ForExpr = { pattern = "Pattern", items = "Expr", body = "Block" }
+WhileExpr = { condition = "Expr", let_condition = "LetCondition", body = "Block" }
+ClosureExpr = { params = "ClosureParamList", return_type = "Type", effects = "Row", body = "Expr", assignment = "Assignment" }
+ClosureParamList = { params = "ClosureParam*" }
+ClosureParam = { pattern = "Pattern", annotation = "Type" }
+ReturnExpr = { value = "Expr" }
+BreakExpr = {}
+ContinueExpr = {}
+PipeExpr = { value = "Expr", stage = "Stage" }
+Stage = { arguments = "ArgList" }
+BinaryExpr = { left = "Expr", right = "Expr#2" }
+UnaryExpr = { operand = "Expr" }
+FieldExpr = { value = "Expr" }
+CallExpr = { function = "Expr", arguments = "ArgList" }
+ArgList = { arguments = "Arg*" }
+Arg = { name = "LowerIdent", value = "Expr", placeholder = "Underscore" }
+IndexExpr = { value = "Expr", index = "Expr#2" }
+TryExpr = { value = "Expr" }
+
+OrPat = { alternatives = "Pattern*" }
+WildcardPat = {}
+LiteralPat = { text = "StringLit" }
+BindPat = { name = "LowerIdent", pattern = "Pattern" }
+VariantPat = { name = "TypeName", payload = "PatternList" }
+PatternList = { patterns = "Pattern*" }
+RecordPat = { name = "TypeName", fields = "RecordPatField*", rest = "RestPat" }
+RecordPatField = { name = "LowerIdent", pattern = "Pattern" }
+RestPat = {}
+TuplePat = { elements = "Pattern*" }
+
+# Choices between nodes.
+[groups]
+Item = ["Fn", "TypeDecl", "Trait", "Impl", "Effect", "Extern", "Const", "Test"]
+Type = ["ModeType", "PathType", "TupleType", "FnType"]
+Statement = ["LetStmt", "DeferStmt", "Assignment", "ExprStmt"]
+Expr = [
+  "Literal", "StringLit", "TemplateExpr", "NameExpr", "HoleExpr", "ParenExpr", "TupleExpr",
+  "ArrayExpr", "RecordExpr", "UpdateExpr", "Block", "IfExpr", "MatchExpr", "HandleExpr", "ForExpr",
+  "WhileExpr", "ClosureExpr", "ReturnExpr", "BreakExpr", "ContinueExpr", "PipeExpr", "BinaryExpr",
+  "UnaryExpr", "FieldExpr", "CallExpr", "IndexExpr", "TryExpr",
+]
+Pattern = ["OrPat", "WildcardPat", "LiteralPat", "BindPat", "VariantPat", "RecordPat", "TuplePat"]

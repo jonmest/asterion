@@ -21,7 +21,7 @@ external = []
 
 [crates.asterion-syntax]
 internal = ["asterion-diag", "asterion-span", "asterion-spec"]
-external = []
+external = ["rowan"]
 
 [crates.asterion-fmt]
 internal = ["asterion-diag", "asterion-span", "asterion-spec", "asterion-syntax"]
@@ -108,5 +108,5 @@ internal = [
 external = []
 
 [crates.xtask]
-internal = []
+internal = ["asterion-syntax"]
 external = ["serde_json", "toml"]

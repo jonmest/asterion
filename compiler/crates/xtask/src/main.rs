@@ -8,6 +8,7 @@ mod layers;
 mod ratchet;
 mod sizes;
 mod spec;
+mod syntax;
 
 use std::error::Error;
 use std::io::{self, Write};

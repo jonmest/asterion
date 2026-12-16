@@ -1,0 +1,622 @@
+// Generated from `syntax.toml` by `cargo xtask codegen`. Do not edit.
+
+/// What a token or node is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[repr(u16)]
+pub enum SyntaxKind {
+    /// a comment
+    BlockComment,
+    /// a byte order mark
+    ByteOrderMark,
+    /// a character
+    Char,
+    /// a doc comment
+    DocComment,
+    /// the end of the file
+    EndOfFile,
+    /// a number
+    Float,
+    /// a number
+    Integer,
+    /// `}`
+    InterpolationEnd,
+    /// `${`
+    InterpolationStart,
+    /// a comment
+    LineComment,
+    /// a lowercase name
+    LowerIdent,
+    /// a string
+    Quote,
+    /// a string
+    RawQuote,
+    /// text
+    StringText,
+    /// an unknown character
+    Unknown,
+    /// an uppercase name
+    UpperIdent,
+    /// whitespace
+    Whitespace,
+    /// `&&`
+    AmpAmp,
+    /// `->`
+    Arrow,
+    /// `@`
+    At,
+    /// `!`
+    Bang,
+    /// `!=`
+    BangEq,
+    /// `:`
+    Colon,
+    /// `,`
+    Comma,
+    /// `.`
+    Dot,
+    /// `..`
+    DotDot,
+    /// `..=`
+    DotDotEq,
+    /// `=`
+    Eq,
+    /// `==`
+    EqEq,
+    /// `=>`
+    FatArrow,
+    /// `>`
+    Gt,
+    /// `>=`
+    GtEq,
+    /// `{`
+    LBrace,
+    /// `[`
+    LBracket,
+    /// `(`
+    LParen,
+    /// `<`
+    Lt,
+    /// `<=`
+    LtEq,
+    /// `-`
+    Minus,
+    /// `%`
+    Percent,
+    /// `|`
+    Pipe,
+    /// `|>`
+    PipeGt,
+    /// `||`
+    PipePipe,
+    /// `+`
+    Plus,
+    /// `?`
+    Question,
+    /// `}`
+    RBrace,
+    /// `]`
+    RBracket,
+    /// `)`
+    RParen,
+    /// `;`
+    Semicolon,
+    /// `/`
+    Slash,
+    /// `*`
+    Star,
+    /// `_`
+    Underscore,
+    /// `Self`
+    SelfTypeKw,
+    /// `break`
+    BreakKw,
+    /// `continue`
+    ContinueKw,
+    /// `defer`
+    DeferKw,
+    /// `deriving`
+    DerivingKw,
+    /// `effect`
+    EffectKw,
+    /// `else`
+    ElseKw,
+    /// `extern`
+    ExternKw,
+    /// `false`
+    FalseKw,
+    /// `fn`
+    FnKw,
+    /// `for`
+    ForKw,
+    /// `handle`
+    HandleKw,
+    /// `if`
+    IfKw,
+    /// `impl`
+    ImplKw,
+    /// `import`
+    ImportKw,
+    /// `in`
+    InKw,
+    /// `let`
+    LetKw,
+    /// `local`
+    LocalKw,
+    /// `match`
+    MatchKw,
+    /// `module`
+    ModuleKw,
+    /// `mut`
+    MutKw,
+    /// `once`
+    OnceKw,
+    /// `opaque`
+    OpaqueKw,
+    /// `pub`
+    PubKw,
+    /// `resume`
+    ResumeKw,
+    /// `return`
+    ReturnKw,
+    /// `self`
+    SelfKw,
+    /// `test`
+    TestKw,
+    /// `trait`
+    TraitKw,
+    /// `true`
+    TrueKw,
+    /// `type`
+    TypeKw,
+    /// `unboxed`
+    UnboxedKw,
+    /// `unique`
+    UniqueKw,
+    /// `while`
+    WhileKw,
+    /// `with`
+    WithKw,
+    /// A node.
+    Arg,
+    /// A node.
+    ArgList,
+    /// A node.
+    ArrayExpr,
+    /// A node.
+    Assignment,
+    /// A node.
+    AssocBinding,
+    /// A node.
+    AssocType,
+    /// A node.
+    BinaryExpr,
+    /// A node.
+    BindPat,
+    /// A node.
+    Block,
+    /// A node.
+    Bound,
+    /// A node.
+    BreakExpr,
+    /// A node.
+    CallExpr,
+    /// A node.
+    Clause,
+    /// A node.
+    ClauseList,
+    /// A node.
+    ClosureExpr,
+    /// A node.
+    ClosureParam,
+    /// A node.
+    ClosureParamList,
+    /// A node.
+    Const,
+    /// A node.
+    ContinueExpr,
+    /// A node.
+    DeferStmt,
+    /// A node.
+    DerivedTrait,
+    /// A node.
+    DerivingClause,
+    /// A node.
+    Effect,
+    /// A node.
+    EffectRef,
+    /// A node.
+    Error,
+    /// A node.
+    ExprStmt,
+    /// A node.
+    Extern,
+    /// A node.
+    Field,
+    /// A node.
+    FieldExpr,
+    /// A node.
+    FieldList,
+    /// A node.
+    Fn,
+    /// A node.
+    FnType,
+    /// A node.
+    ForExpr,
+    /// A node.
+    GenericParam,
+    /// A node.
+    GenericParams,
+    /// A node.
+    Guard,
+    /// A node.
+    HandleExpr,
+    /// A node.
+    HoleExpr,
+    /// A node.
+    IfExpr,
+    /// A node.
+    Impl,
+    /// A node.
+    Import,
+    /// A node.
+    ImportList,
+    /// A node.
+    ImportName,
+    /// A node.
+    IndexExpr,
+    /// A node.
+    Interpolation,
+    /// A node.
+    LetCondition,
+    /// A node.
+    LetStmt,
+    /// A node.
+    Literal,
+    /// A node.
+    LiteralPat,
+    /// A node.
+    MatchArm,
+    /// A node.
+    MatchArmList,
+    /// A node.
+    MatchExpr,
+    /// A node.
+    MemberList,
+    /// A node.
+    ModeType,
+    /// A node.
+    NameExpr,
+    /// A node.
+    OrPat,
+    /// A node.
+    Param,
+    /// A node.
+    ParamList,
+    /// A node.
+    ParenExpr,
+    /// A node.
+    PathType,
+    /// A node.
+    PatternList,
+    /// A node.
+    PipeExpr,
+    /// A node.
+    RecordExpr,
+    /// A node.
+    RecordExprField,
+    /// A node.
+    RecordExprFields,
+    /// A node.
+    RecordPat,
+    /// A node.
+    RecordPatField,
+    /// A node.
+    RestPat,
+    /// A node.
+    ReturnClause,
+    /// A node.
+    ReturnExpr,
+    /// A node.
+    Row,
+    /// A node.
+    SelfParam,
+    /// A node.
+    SourceFile,
+    /// A node.
+    Stage,
+    /// A node.
+    StringLit,
+    /// A node.
+    TemplateExpr,
+    /// A node.
+    Test,
+    /// A node.
+    Trait,
+    /// A node.
+    TryExpr,
+    /// A node.
+    TupleExpr,
+    /// A node.
+    TuplePat,
+    /// A node.
+    TupleType,
+    /// A node.
+    TypeArgs,
+    /// A node.
+    TypeDecl,
+    /// A node.
+    TypeName,
+    /// A node.
+    UnaryExpr,
+    /// A node.
+    UpdateExpr,
+    /// A node.
+    Variant,
+    /// A node.
+    VariantPat,
+    /// A node.
+    Visibility,
+    /// A node.
+    WhileExpr,
+    /// A node.
+    WildcardPat,
+}
+
+/// All kinds in order, with the words that describe them.
+pub(crate) const KINDS: &[(SyntaxKind, &str)] = &[
+    (SyntaxKind::BlockComment, "a comment"),
+    (SyntaxKind::ByteOrderMark, "a byte order mark"),
+    (SyntaxKind::Char, "a character"),
+    (SyntaxKind::DocComment, "a doc comment"),
+    (SyntaxKind::EndOfFile, "the end of the file"),
+    (SyntaxKind::Float, "a number"),
+    (SyntaxKind::Integer, "a number"),
+    (SyntaxKind::InterpolationEnd, "`}`"),
+    (SyntaxKind::InterpolationStart, "`${`"),
+    (SyntaxKind::LineComment, "a comment"),
+    (SyntaxKind::LowerIdent, "a lowercase name"),
+    (SyntaxKind::Quote, "a string"),
+    (SyntaxKind::RawQuote, "a string"),
+    (SyntaxKind::StringText, "text"),
+    (SyntaxKind::Unknown, "an unknown character"),
+    (SyntaxKind::UpperIdent, "an uppercase name"),
+    (SyntaxKind::Whitespace, "whitespace"),
+    (SyntaxKind::AmpAmp, "`&&`"),
+    (SyntaxKind::Arrow, "`->`"),
+    (SyntaxKind::At, "`@`"),
+    (SyntaxKind::Bang, "`!`"),
+    (SyntaxKind::BangEq, "`!=`"),
+    (SyntaxKind::Colon, "`:`"),
+    (SyntaxKind::Comma, "`,`"),
+    (SyntaxKind::Dot, "`.`"),
+    (SyntaxKind::DotDot, "`..`"),
+    (SyntaxKind::DotDotEq, "`..=`"),
+    (SyntaxKind::Eq, "`=`"),
+    (SyntaxKind::EqEq, "`==`"),
+    (SyntaxKind::FatArrow, "`=>`"),
+    (SyntaxKind::Gt, "`>`"),
+    (SyntaxKind::GtEq, "`>=`"),
+    (SyntaxKind::LBrace, "`{`"),
+    (SyntaxKind::LBracket, "`[`"),
+    (SyntaxKind::LParen, "`(`"),
+    (SyntaxKind::Lt, "`<`"),
+    (SyntaxKind::LtEq, "`<=`"),
+    (SyntaxKind::Minus, "`-`"),
+    (SyntaxKind::Percent, "`%`"),
+    (SyntaxKind::Pipe, "`|`"),
+    (SyntaxKind::PipeGt, "`|>`"),
+    (SyntaxKind::PipePipe, "`||`"),
+    (SyntaxKind::Plus, "`+`"),
+    (SyntaxKind::Question, "`?`"),
+    (SyntaxKind::RBrace, "`}`"),
+    (SyntaxKind::RBracket, "`]`"),
+    (SyntaxKind::RParen, "`)`"),
+    (SyntaxKind::Semicolon, "`;`"),
+    (SyntaxKind::Slash, "`/`"),
+    (SyntaxKind::Star, "`*`"),
+    (SyntaxKind::Underscore, "`_`"),
+    (SyntaxKind::SelfTypeKw, "`Self`"),
+    (SyntaxKind::BreakKw, "`break`"),
+    (SyntaxKind::ContinueKw, "`continue`"),
+    (SyntaxKind::DeferKw, "`defer`"),
+    (SyntaxKind::DerivingKw, "`deriving`"),
+    (SyntaxKind::EffectKw, "`effect`"),
+    (SyntaxKind::ElseKw, "`else`"),
+    (SyntaxKind::ExternKw, "`extern`"),
+    (SyntaxKind::FalseKw, "`false`"),
+    (SyntaxKind::FnKw, "`fn`"),
+    (SyntaxKind::ForKw, "`for`"),
+    (SyntaxKind::HandleKw, "`handle`"),
+    (SyntaxKind::IfKw, "`if`"),
+    (SyntaxKind::ImplKw, "`impl`"),
+    (SyntaxKind::ImportKw, "`import`"),
+    (SyntaxKind::InKw, "`in`"),
+    (SyntaxKind::LetKw, "`let`"),
+    (SyntaxKind::LocalKw, "`local`"),
+    (SyntaxKind::MatchKw, "`match`"),
+    (SyntaxKind::ModuleKw, "`module`"),
+    (SyntaxKind::MutKw, "`mut`"),
+    (SyntaxKind::OnceKw, "`once`"),
+    (SyntaxKind::OpaqueKw, "`opaque`"),
+    (SyntaxKind::PubKw, "`pub`"),
+    (SyntaxKind::ResumeKw, "`resume`"),
+    (SyntaxKind::ReturnKw, "`return`"),
+    (SyntaxKind::SelfKw, "`self`"),
+    (SyntaxKind::TestKw, "`test`"),
+    (SyntaxKind::TraitKw, "`trait`"),
+    (SyntaxKind::TrueKw, "`true`"),
+    (SyntaxKind::TypeKw, "`type`"),
+    (SyntaxKind::UnboxedKw, "`unboxed`"),
+    (SyntaxKind::UniqueKw, "`unique`"),
+    (SyntaxKind::WhileKw, "`while`"),
+    (SyntaxKind::WithKw, "`with`"),
+    (SyntaxKind::Arg, "code"),
+    (SyntaxKind::ArgList, "code"),
+    (SyntaxKind::ArrayExpr, "code"),
+    (SyntaxKind::Assignment, "code"),
+    (SyntaxKind::AssocBinding, "code"),
+    (SyntaxKind::AssocType, "code"),
+    (SyntaxKind::BinaryExpr, "code"),
+    (SyntaxKind::BindPat, "code"),
+    (SyntaxKind::Block, "code"),
+    (SyntaxKind::Bound, "code"),
+    (SyntaxKind::BreakExpr, "code"),
+    (SyntaxKind::CallExpr, "code"),
+    (SyntaxKind::Clause, "code"),
+    (SyntaxKind::ClauseList, "code"),
+    (SyntaxKind::ClosureExpr, "code"),
+    (SyntaxKind::ClosureParam, "code"),
+    (SyntaxKind::ClosureParamList, "code"),
+    (SyntaxKind::Const, "code"),
+    (SyntaxKind::ContinueExpr, "code"),
+    (SyntaxKind::DeferStmt, "code"),
+    (SyntaxKind::DerivedTrait, "code"),
+    (SyntaxKind::DerivingClause, "code"),
+    (SyntaxKind::Effect, "code"),
+    (SyntaxKind::EffectRef, "code"),
+    (SyntaxKind::Error, "code"),
+    (SyntaxKind::ExprStmt, "code"),
+    (SyntaxKind::Extern, "code"),
+    (SyntaxKind::Field, "code"),
+    (SyntaxKind::FieldExpr, "code"),
+    (SyntaxKind::FieldList, "code"),
+    (SyntaxKind::Fn, "code"),
+    (SyntaxKind::FnType, "code"),
+    (SyntaxKind::ForExpr, "code"),
+    (SyntaxKind::GenericParam, "code"),
+    (SyntaxKind::GenericParams, "code"),
+    (SyntaxKind::Guard, "code"),
+    (SyntaxKind::HandleExpr, "code"),
+    (SyntaxKind::HoleExpr, "code"),
+    (SyntaxKind::IfExpr, "code"),
+    (SyntaxKind::Impl, "code"),
+    (SyntaxKind::Import, "code"),
+    (SyntaxKind::ImportList, "code"),
+    (SyntaxKind::ImportName, "code"),
+    (SyntaxKind::IndexExpr, "code"),
+    (SyntaxKind::Interpolation, "code"),
+    (SyntaxKind::LetCondition, "code"),
+    (SyntaxKind::LetStmt, "code"),
+    (SyntaxKind::Literal, "code"),
+    (SyntaxKind::LiteralPat, "code"),
+    (SyntaxKind::MatchArm, "code"),
+    (SyntaxKind::MatchArmList, "code"),
+    (SyntaxKind::MatchExpr, "code"),
+    (SyntaxKind::MemberList, "code"),
+    (SyntaxKind::ModeType, "code"),
+    (SyntaxKind::NameExpr, "code"),
+    (SyntaxKind::OrPat, "code"),
+    (SyntaxKind::Param, "code"),
+    (SyntaxKind::ParamList, "code"),
+    (SyntaxKind::ParenExpr, "code"),
+    (SyntaxKind::PathType, "code"),
+    (SyntaxKind::PatternList, "code"),
+    (SyntaxKind::PipeExpr, "code"),
+    (SyntaxKind::RecordExpr, "code"),
+    (SyntaxKind::RecordExprField, "code"),
+    (SyntaxKind::RecordExprFields, "code"),
+    (SyntaxKind::RecordPat, "code"),
+    (SyntaxKind::RecordPatField, "code"),
+    (SyntaxKind::RestPat, "code"),
+    (SyntaxKind::ReturnClause, "code"),
+    (SyntaxKind::ReturnExpr, "code"),
+    (SyntaxKind::Row, "code"),
+    (SyntaxKind::SelfParam, "code"),
+    (SyntaxKind::SourceFile, "code"),
+    (SyntaxKind::Stage, "code"),
+    (SyntaxKind::StringLit, "code"),
+    (SyntaxKind::TemplateExpr, "code"),
+    (SyntaxKind::Test, "code"),
+    (SyntaxKind::Trait, "code"),
+    (SyntaxKind::TryExpr, "code"),
+    (SyntaxKind::TupleExpr, "code"),
+    (SyntaxKind::TuplePat, "code"),
+    (SyntaxKind::TupleType, "code"),
+    (SyntaxKind::TypeArgs, "code"),
+    (SyntaxKind::TypeDecl, "code"),
+    (SyntaxKind::TypeName, "code"),
+    (SyntaxKind::UnaryExpr, "code"),
+    (SyntaxKind::UpdateExpr, "code"),
+    (SyntaxKind::Variant, "code"),
+    (SyntaxKind::VariantPat, "code"),
+    (SyntaxKind::Visibility, "code"),
+    (SyntaxKind::WhileExpr, "code"),
+    (SyntaxKind::WildcardPat, "code"),
+];
+
+/// Keywords, sorted by text.
+pub(crate) const KEYWORDS: &[(&str, SyntaxKind)] = &[
+    ("Self", SyntaxKind::SelfTypeKw),
+    ("break", SyntaxKind::BreakKw),
+    ("continue", SyntaxKind::ContinueKw),
+    ("defer", SyntaxKind::DeferKw),
+    ("deriving", SyntaxKind::DerivingKw),
+    ("effect", SyntaxKind::EffectKw),
+    ("else", SyntaxKind::ElseKw),
+    ("extern", SyntaxKind::ExternKw),
+    ("false", SyntaxKind::FalseKw),
+    ("fn", SyntaxKind::FnKw),
+    ("for", SyntaxKind::ForKw),
+    ("handle", SyntaxKind::HandleKw),
+    ("if", SyntaxKind::IfKw),
+    ("impl", SyntaxKind::ImplKw),
+    ("import", SyntaxKind::ImportKw),
+    ("in", SyntaxKind::InKw),
+    ("let", SyntaxKind::LetKw),
+    ("local", SyntaxKind::LocalKw),
+    ("match", SyntaxKind::MatchKw),
+    ("module", SyntaxKind::ModuleKw),
+    ("mut", SyntaxKind::MutKw),
+    ("once", SyntaxKind::OnceKw),
+    ("opaque", SyntaxKind::OpaqueKw),
+    ("pub", SyntaxKind::PubKw),
+    ("resume", SyntaxKind::ResumeKw),
+    ("return", SyntaxKind::ReturnKw),
+    ("self", SyntaxKind::SelfKw),
+    ("test", SyntaxKind::TestKw),
+    ("trait", SyntaxKind::TraitKw),
+    ("true", SyntaxKind::TrueKw),
+    ("type", SyntaxKind::TypeKw),
+    ("unboxed", SyntaxKind::UnboxedKw),
+    ("unique", SyntaxKind::UniqueKw),
+    ("while", SyntaxKind::WhileKw),
+    ("with", SyntaxKind::WithKw),
+];
+
+/// Punctuation, with longer tokens before their beginnings.
+pub(crate) const PUNCTUATION: &[(&str, SyntaxKind)] = &[
+    ("..=", SyntaxKind::DotDotEq),
+    ("&&", SyntaxKind::AmpAmp),
+    ("->", SyntaxKind::Arrow),
+    ("!=", SyntaxKind::BangEq),
+    ("..", SyntaxKind::DotDot),
+    ("==", SyntaxKind::EqEq),
+    ("=>", SyntaxKind::FatArrow),
+    (">=", SyntaxKind::GtEq),
+    ("<=", SyntaxKind::LtEq),
+    ("|>", SyntaxKind::PipeGt),
+    ("||", SyntaxKind::PipePipe),
+    ("@", SyntaxKind::At),
+    ("!", SyntaxKind::Bang),
+    (":", SyntaxKind::Colon),
+    (",", SyntaxKind::Comma),
+    (".", SyntaxKind::Dot),
+    ("=", SyntaxKind::Eq),
+    (">", SyntaxKind::Gt),
+    ("{", SyntaxKind::LBrace),
+    ("[", SyntaxKind::LBracket),
+    ("(", SyntaxKind::LParen),
+    ("<", SyntaxKind::Lt),
+    ("-", SyntaxKind::Minus),
+    ("%", SyntaxKind::Percent),
+    ("|", SyntaxKind::Pipe),
+    ("+", SyntaxKind::Plus),
+    ("?", SyntaxKind::Question),
+    ("}", SyntaxKind::RBrace),
+    ("]", SyntaxKind::RBracket),
+    (")", SyntaxKind::RParen),
+    (";", SyntaxKind::Semicolon),
+    ("/", SyntaxKind::Slash),
+    ("*", SyntaxKind::Star),
+    ("_", SyntaxKind::Underscore),
+];

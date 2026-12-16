@@ -5,23 +5,43 @@ use std::fmt::Write;
 use crate::Result;
 use crate::files::Repository;
 use crate::spec::{self, Rule};
+use crate::syntax::Schema;
 
-const SPEC_RULES: &str = "compiler/crates/asterion-spec/src/generated.rs";
+/// The generated files with their content.
+fn generate(repository: &Repository) -> Result<Vec<(&'static str, String)>> {
+    let schema = Schema::read(repository)?;
+    Ok(vec![
+        (
+            "compiler/crates/asterion-spec/src/generated.rs",
+            spec_rules(&spec::rules(repository)?)?,
+        ),
+        (
+            "compiler/crates/asterion-syntax/src/kind/generated.rs",
+            schema.kinds()?,
+        ),
+        (
+            "compiler/crates/asterion-syntax/src/ast/generated.rs",
+            schema.ast()?,
+        ),
+    ])
+}
 
 /// Writes all generated files.
 pub(crate) fn write(repository: &Repository) -> Result<()> {
-    repository.write(SPEC_RULES, &spec_rules(&spec::rules(repository)?)?)
+    generate(repository)?
+        .iter()
+        .try_for_each(|(path, content)| repository.write(path, content))
 }
 
 /// Reports generated files that are out of date.
 pub(crate) fn check(repository: &Repository) -> Result<Vec<String>> {
-    let expected = spec_rules(&spec::rules(repository)?)?;
-    if repository.read(SPEC_RULES)? == expected {
-        return Ok(Vec::new());
+    let mut problems = Vec::new();
+    for (path, expected) in generate(repository)? {
+        if repository.read(path)? != expected {
+            problems.push(format!("{path} is out of date: run `cargo xtask codegen`"));
+        }
     }
-    Ok(vec![format!(
-        "{SPEC_RULES} is out of date: run `cargo xtask codegen`"
-    )])
+    Ok(problems)
 }
 
 /// The Rust source with one constant per rule.
