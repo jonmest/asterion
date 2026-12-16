@@ -73,7 +73,9 @@ internal = [
   "asterion-diag",
   "asterion-span",
   "asterion-spec",
+  "asterion-compile",
   "asterion-fmt",
+  "asterion-js",
   "asterion-render",
 ]
 external = ["clap"]

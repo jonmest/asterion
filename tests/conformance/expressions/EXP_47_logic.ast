@@ -1,0 +1,16 @@
+fn never() -> Bool { panic("the right side was evaluated") }
+
+test "the right side is not needed" {
+  assert(!(false && never()))
+  assert(true || never())
+}
+
+test "the right side decides" {
+  assert(true && true)
+  assert(!(true && false))
+  assert(false || true)
+  assert(!(false || false))
+}
+
+// panics: the right side was evaluated
+test "the right side is evaluated" { let _ = true && never() }

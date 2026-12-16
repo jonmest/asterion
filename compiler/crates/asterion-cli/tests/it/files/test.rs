@@ -1,0 +1,80 @@
+//! `asterion test`.
+
+use std::fs;
+use std::path::Path;
+
+use crate::files::folder;
+use crate::program;
+
+/// The exit code, and what was printed as results and as messages.
+struct Outcome {
+    code: Option<i32>,
+    results: String,
+    messages: String,
+}
+
+fn test(path: &Path) -> Outcome {
+    let output = program::asterion(&["test", path.to_str().unwrap()]);
+    Outcome {
+        code: output.status.code(),
+        results: String::from_utf8(output.stdout).unwrap(),
+        messages: String::from_utf8(output.stderr).unwrap(),
+    }
+}
+
+// [MOD-01]
+#[test]
+fn modules_are_named_after_their_place_in_src() {
+    let folder = folder::empty("test_modules");
+    fs::create_dir(folder.join("src/shop")).unwrap();
+    let price = "pub fn total(price: i32) -> i32 { price * 2 }\n";
+    let main = "import shop/price\n\ntest \"total\" { assert(price.total(2) == 4) }\n";
+    fs::write(folder.join("src/shop/price.ast"), price).unwrap();
+    fs::write(folder.join("src/main.ast"), main).unwrap();
+    let outcome = test(&folder);
+    assert_eq!(outcome.messages, "");
+    assert_eq!(outcome.results, "ok main: total\n1 of 1 tests passed\n");
+    assert_eq!(outcome.code, Some(0));
+}
+
+#[test]
+fn a_failing_test_fails_the_command() {
+    let file = folder::empty("test_failing").join("a.ast");
+    fs::write(&file, "test \"a\" { assert(false) }\ntest \"b\" {}\n").unwrap();
+    let outcome = test(&file);
+    assert_eq!(
+        outcome.results,
+        "failed a: a: an assertion does not hold\nok a: b\n1 of 2 tests passed\n"
+    );
+    assert_eq!(outcome.code, Some(1));
+}
+
+#[test]
+fn endless_recursion_is_a_panic() {
+    let file = folder::empty("test_recursion").join("a.ast");
+    let program = "fn f(x: i32) -> i32 { 1 + f(x) }\n\ntest \"a\" { let _ = f(1) }\n";
+    fs::write(&file, program).unwrap();
+    let outcome = test(&file);
+    let message = "failed a: a: the program ran out of stack\n0 of 1 tests passed\n";
+    assert_eq!(outcome.results, message);
+}
+
+#[test]
+fn nothing_runs_if_there_is_an_error() {
+    let file = folder::empty("test_error").join("a.ast");
+    fs::write(&file, "test \"a\" { let x: Bool = 1 }\n").unwrap();
+    let outcome = test(&file);
+    assert!(outcome.messages.contains("TYP-"), "{}", outcome.messages);
+    assert_eq!((outcome.results.as_str(), outcome.code), ("", Some(1)));
+}
+
+#[test]
+fn missing_files_are_reported() {
+    let outcome = test(Path::new("no/such/folder"));
+    assert!(outcome.messages.starts_with("no/such/folder: "));
+    assert_eq!(outcome.code, Some(1));
+
+    let outcome = test(&folder::empty("test_nothing"));
+    assert!(outcome.messages.contains("there are no `.ast` files"));
+    assert_eq!(outcome.code, Some(1));
+}

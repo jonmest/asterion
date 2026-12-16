@@ -1,19 +1,9 @@
 //! `asterion fmt`.
 
 use std::fs;
-use std::path::PathBuf;
 
+use crate::files::folder;
 use crate::program;
-
-/// An empty folder for one test.
-fn folder(name: &str) -> PathBuf {
-    let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name);
-    if folder.exists() {
-        fs::remove_dir_all(&folder).unwrap();
-    }
-    fs::create_dir_all(folder.join("src")).unwrap();
-    folder
-}
 
 const UNTIDY: &str = "fn f()->Unit{}\n";
 const TIDY: &str = "fn f() -> Unit {}\n";
@@ -21,7 +11,7 @@ const TIDY: &str = "fn f() -> Unit {}\n";
 // [ARC-24], [LEX-02]
 #[test]
 fn folders_are_formatted() {
-    let folder = folder("write");
+    let folder = folder::empty("write");
     let (untidy, tidy) = (folder.join("src/a.ast"), folder.join("b.ast"));
     fs::write(&untidy, UNTIDY).unwrap();
     fs::write(&tidy, TIDY).unwrap();
@@ -47,7 +37,7 @@ fn folders_are_formatted() {
 
 #[test]
 fn check_changes_nothing() {
-    let folder = folder("check");
+    let folder = folder::empty("check");
     let file = folder.join("a.ast");
     fs::write(&file, UNTIDY).unwrap();
     let check = || {
@@ -64,7 +54,7 @@ fn check_changes_nothing() {
 // [LEX-01], [GRM-21]
 #[test]
 fn broken_files_are_reported_and_left_alone() {
-    let folder = folder("broken");
+    let folder = folder::empty("broken");
     fs::write(folder.join("a.ast"), "fn f( -> Unit {}\n").unwrap();
     fs::write(folder.join("b.ast"), b"// \xff\n").unwrap();
     fs::write(folder.join("c.ast"), UNTIDY).unwrap();

@@ -1,0 +1,30 @@
+fn divide(a: i32, b: i32) -> i32 { a / b }
+
+fn remainder(a: i32, b: i32) -> i32 { a % b }
+
+fn divide_large(a: i64, b: i64) -> i64 { a / b }
+
+test "division rounds toward zero" {
+  assert(divide(7, 2) == 3)
+  assert(divide(-7, 2) == -3)
+  assert(divide(7, -2) == -3)
+  assert(divide_large(-9007199254740993, 2) == -4503599627370496)
+}
+
+test "the remainder has the sign of the left side" {
+  assert(remainder(7, -2) == 1)
+  assert(remainder(-7, 2) == -1)
+  assert(remainder(-4, 2) == 0)
+}
+
+// panics: division by zero
+test "division by zero" { let _ = divide(1, 0) }
+
+// panics: division by zero
+test "remainder by zero" { let _ = remainder(1, 0) }
+
+// panics: division by zero
+test "large numbers" { let _ = divide_large(1, 0) }
+
+// panics: the result does not fit `i32`
+test "the one quotient that is too large" { let _ = divide(-2147483648, -1) }

@@ -1,0 +1,14 @@
+fn largest(x: u64) -> u64 { x }
+
+test "all types hold their limits" {
+  let a: i8 = -128
+  let b: i16 = 32767
+  let c: i32 = -2147483648
+  let d: i64 = -9223372036854775808
+  let e: u8 = 255
+  let f: u16 = 65535
+  let g: u32 = 4294967295
+  assert(a < 0 && b > 0 && c < 0 && d < 0)
+  assert(e > 254 && f > 65534 && g > 4294967294)
+  assert(largest(18446744073709551615) > 18446744073709551614)
+}

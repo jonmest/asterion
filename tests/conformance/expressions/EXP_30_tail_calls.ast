@@ -1,0 +1,16 @@
+fn sum(count: i32, total: i64) -> i64 {
+  if count == 0 {
+    total
+  } else {
+    let next = total + 2
+    sum(count - 1, next)
+  }
+}
+
+fn swap(a: i32, b: i32, times: i32) -> i32 {
+  if times == 0 { a } else { swap(b, a, times - 1) }
+}
+
+test "a million calls" { assert(sum(1000000, 0) == 2000000) }
+
+test "arguments change together" { assert(swap(1, 2, 1000001) == 2) }

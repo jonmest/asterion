@@ -1,0 +1,9 @@
+test "a new variable hides an earlier one" {
+  let x = 1
+  let y = {
+    let x = x + 1
+    x * 10
+  }
+  let x = x + y
+  assert(x == 21)
+}

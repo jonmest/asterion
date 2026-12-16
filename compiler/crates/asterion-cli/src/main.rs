@@ -7,10 +7,11 @@
 mod disk;
 mod explain;
 mod fmt;
+mod test;
 mod text;
 
 use std::io::{self, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{Arg, ArgAction, Command, value_parser};
@@ -29,6 +30,11 @@ fn main() -> io::Result<ExitCode> {
             fmt::Mode::Write
         };
         return fmt::run(paths, mode, &mut io::stderr().lock());
+    }
+    if let Some(("test", arguments)) = matches.subcommand() {
+        let path = arguments.get_one::<PathBuf>("path");
+        let path = path.map_or(Path::new("."), PathBuf::as_path);
+        return test::run(path, &mut io::stderr().lock());
     }
     write!(io::stderr().lock(), "{}", command().render_help())?;
     Ok(ExitCode::from(2))
@@ -63,6 +69,16 @@ fn command() -> Command {
                         .long("check")
                         .action(ArgAction::SetTrue)
                         .help("Changes nothing, and fails if a file is not formatted"),
+                ),
+        )
+        .subcommand(
+            Command::new("test")
+                .about("Runs the tests of a program")
+                .arg(
+                    Arg::new("path")
+                        .default_value(".")
+                        .value_parser(value_parser!(PathBuf))
+                        .help("The folder of the program, or a single file"),
                 ),
         )
 }

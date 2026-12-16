@@ -1,0 +1,5 @@
+pub fn double(x: i32) -> i32 { x * 2 }
+
+fn hidden() -> i32 { 4 }
+
+test "private items" { assert(hidden() == double(2)) }

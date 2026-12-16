@@ -51,6 +51,7 @@ Every technical word we use, sorted by where you meet it.
 | **Interning** | Storing every name once, and using its number from then on |
 | **Target** | What a program is turned into: JavaScript or machine code |
 | **Core** | A smaller form of Asterion that a program is turned into after all checks. Every target starts from it |
+| **Node** | A program that runs JavaScript outside of a browser |
 
 ## In the Project
 | Word | Meaning |

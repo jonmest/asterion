@@ -1,0 +1,30 @@
+fn add(a: i8, b: i8) -> i8 { a + b }
+
+fn subtract(a: u32, b: u32) -> u32 { a - b }
+
+fn multiply(a: i64, b: i64) -> i64 { a * b }
+
+fn negate(a: i32) -> i32 { -a }
+
+test "results at the limits" {
+  assert(add(100, 27) == 127)
+  assert(add(-100, -28) == -128)
+  assert(subtract(5, 5) == 0)
+  assert(multiply(3037000499, 3037000499) == 9223372030926249001)
+  assert(negate(2147483647) == -2147483647)
+}
+
+// panics: the result does not fit `i8`
+test "too large" { let _ = add(100, 28) }
+
+// panics: the result does not fit `i8`
+test "too small" { let _ = add(-100, -29) }
+
+// panics: the result does not fit `u32`
+test "below zero" { let _ = subtract(5, 6) }
+
+// panics: the result does not fit `i64`
+test "large product" { let _ = multiply(3037000500, 3037000500) }
+
+// panics: the result does not fit `i32`
+test "no positive counterpart" { let _ = negate(-2147483648) }

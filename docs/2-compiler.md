@@ -12,12 +12,15 @@ syntax tree ───────────►   asterion-fmt: prints it again
 code with known names
    │  3. Find the types    asterion-check
    ▼
-checked code ──────────►   4. Turn it into Core, then JavaScript, not written yet
+checked code
+   │  4. Simplify it       asterion-compile
+   ▼
+Core ──────────────────►   asterion-js: turns it into JavaScript
 
 messages from every step ►  asterion-render: shows them in the terminal
 ```
 
-So far, only `asterion fmt` and `asterion explain` can be used from the command line. Steps 2 and 3 work, but only their tests use them.
+`asterion test` runs all steps, and then the tests of a program with Node. So far, it supports whole numbers, `Bool`, `let`, `if`, and functions. The steps before it understand more.
 
 We will follow this line through the steps:
 
@@ -101,8 +104,35 @@ This step also checks that a `match` covers every case:
 
 **Start reading at:** `code/expressions.rs`. There is one function for each kind of code. `types/unify.rs` is the part with the question marks, and `matches/usefulness.rs` finds forgotten cases. Those two are the hardest files in the project.
 
-## Step 4: Turn It Into Something That Runs
-Not written yet. Checked code becomes **Core**, a smaller form of Asterion. Core becomes JavaScript first, and machine code later. [Decision 0010](../design/decisions/0010-javascript-first.md) says why.
+## Step 4: Turn It Into Core
+**Crate:** `asterion-compile`. **In:** checked code. **Out:** the program in Core.
+
+**Core** is a smaller form of Asterion, defined in `asterion-core`. Several ways to write something become one. Our function looks like this:
+
+```text
+fn double(#0 x: i32) i32.multiply(#0, 2i32)
+```
+
+An `if` becomes a `match` with the cases `true` and `false`, and so do `&&` and `||`. Every calculation says which type of number it uses.
+
+This crate also runs all the steps before it. Code that cannot become Core yet is reported in `code/unsupported.rs`.
+
+**Start reading at:** `asterion-core/src/tree.rs`, then `code/expressions.rs`.
+
+## Step 5: Turn It Into JavaScript
+**Crate:** `asterion-js`. **In:** Core. **Out:** JavaScript.
+
+```js
+function $double(x) {
+  return $.i32(x * 2);
+}
+```
+
+`$.i32` checks that the result fits the type. It is one of a few functions in `runtime.js`, which is part of every program.
+
+This crate sees only Core. Machine code will start from Core as well, so nothing before it has to change. [Decision 0011](../design/decisions/0011-core-and-javascript.md) says more.
+
+**Start reading at:** `code.rs`.
 
 ## The Small Crates
 | Crate | Job |
@@ -112,9 +142,6 @@ Not written yet. Checked code becomes **Core**, a smaller form of Asterion. Core
 | `asterion-diag` | What a message consists of: a rule, a place, a text, and hints |
 | `asterion-render` | Shows messages in color, or as data for other programs |
 | `asterion-fmt` | The formatter |
-| `asterion-compile` | Runs all steps, and turns checked code into Core |
-| `asterion-core` | Core, the smaller form of Asterion that every target starts from |
-| `asterion-js` | Turns Core into JavaScript |
 | `asterion-cli` | The `asterion` command |
 | `xtask` | Our own checks of the repository. It is not part of the compiler |
 

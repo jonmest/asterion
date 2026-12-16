@@ -1,0 +1,12 @@
+test "a block has the value of its last expression" {
+  let x = {
+    let a = 1
+    let b = a + 1
+    a + b
+  }
+  assert(x == 3)
+}
+
+test "blocks can be anywhere" {
+  assert({ let a = 1; a } + { let a = 2; a } == 3)
+}
