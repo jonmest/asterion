@@ -1,0 +1,74 @@
+//! Repository checks and code generation. Run it with `cargo xtask <command>`.
+
+mod codegen;
+mod coverage;
+mod exceptions;
+mod files;
+mod layers;
+mod ratchet;
+mod sizes;
+mod spec;
+
+use std::error::Error;
+use std::io::{self, Write};
+use std::process::ExitCode;
+
+use files::Repository;
+
+/// `xtask` only talks to developers, so any error text will do (STD-17).
+type Result<T> = std::result::Result<T, Box<dyn Error>>;
+
+const USAGE: &str = "\
+Usage: cargo xtask <command>
+
+  check          run all repository checks
+  codegen        regenerate files that are derived from others
+  ratchet        lower the numbers in ratchet.toml after an improvement
+  spec-coverage  list the language rules without a test
+  exceptions     list all suppressed lints with their reasons
+";
+
+fn main() -> Result<ExitCode> {
+    let command = std::env::args().nth(1).unwrap_or_default();
+    let repository = Repository::find()?;
+    let mut out = io::stdout().lock();
+    match command.as_str() {
+        "check" => return check(&repository, &mut out),
+        "codegen" => codegen::write(&repository)?,
+        "ratchet" => ratchet::lower(&repository)?,
+        "spec-coverage" => {
+            for rule in coverage::untested(&repository)? {
+                writeln!(out, "{}  {}", rule.id, rule.summary())?;
+            }
+        }
+        "exceptions" => {
+            for exception in exceptions::find(&repository)? {
+                writeln!(out, "{exception}")?;
+            }
+        }
+        _ => {
+            write!(io::stderr().lock(), "{USAGE}")?;
+            return Ok(ExitCode::from(2));
+        }
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+fn check(repository: &Repository, out: &mut impl Write) -> Result<ExitCode> {
+    let problems = [
+        codegen::check(repository)?,
+        layers::check(repository)?,
+        sizes::check(repository)?,
+        exceptions::check(repository)?,
+        ratchet::check(repository)?,
+    ]
+    .concat();
+    for problem in &problems {
+        writeln!(out, "{problem}")?;
+    }
+    Ok(if problems.is_empty() {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    })
+}

@@ -1,0 +1,114 @@
+//! Numbers that may only improve (GRD-15).
+
+use std::collections::BTreeMap;
+use std::fmt::Write;
+
+use crate::Result;
+use crate::files::Repository;
+use crate::{coverage, exceptions, layers};
+
+const RATCHET: &str = "compiler/ratchet.toml";
+
+type Counts = BTreeMap<String, i64>;
+
+/// Reports every number that differs from the stored one.
+pub(crate) fn check(repository: &Repository) -> Result<Vec<String>> {
+    let stored = parse(&repository.read(RATCHET)?)?;
+    Ok(compare(&stored, &measure(repository)?))
+}
+
+/// Stores the current numbers, unless one got worse.
+pub(crate) fn lower(repository: &Repository) -> Result<()> {
+    let old = repository.read(RATCHET)?;
+    let stored = parse(&old)?;
+    let current = measure(repository)?;
+    if let Some((name, count)) =
+        (current.iter()).find(|(name, count)| **count > limit(&stored, name))
+    {
+        let limit = limit(&stored, name);
+        return Err(format!(
+            "{name} went up from {limit} to {count}, which needs a decision record"
+        )
+        .into());
+    }
+    let comment = old.lines().take_while(|line| line.starts_with('#'));
+    let mut new = comment.fold(String::new(), |text, line| text + line + "\n");
+    for (name, count) in current {
+        writeln!(new, "{name:?} = {count}")?;
+    }
+    repository.write(RATCHET, &new)
+}
+
+/// A number that is not stored has to be zero.
+fn limit(stored: &Counts, name: &str) -> i64 {
+    stored.get(name).copied().unwrap_or(0)
+}
+
+fn measure(repository: &Repository) -> Result<Counts> {
+    let mut counts = Counts::new();
+    for lint in exceptions::find(repository)?
+        .into_iter()
+        .flat_map(|found| found.lints)
+    {
+        *counts.entry(format!("suppressed {lint}")).or_default() += 1;
+    }
+    let untested = coverage::untested(repository)?.len();
+    counts.insert("rules without a test".to_owned(), i64::try_from(untested)?);
+    let third_party = layers::third_party(repository)?.len();
+    counts.insert(
+        "third-party packages".to_owned(),
+        i64::try_from(third_party)?,
+    );
+    Ok(counts)
+}
+
+fn parse(text: &str) -> Result<Counts> {
+    let table: toml::Table = text.parse()?;
+    table
+        .into_iter()
+        .map(|(name, count)| match count.as_integer() {
+            Some(count) => Ok((name, count)),
+            None => Err(format!("{RATCHET}: {name} is not a number").into()),
+        })
+        .collect()
+}
+
+fn compare(stored: &Counts, current: &Counts) -> Vec<String> {
+    let names = stored
+        .keys()
+        .chain(current.keys().filter(|name| !stored.contains_key(*name)));
+    names
+        .filter_map(|name| {
+            let (limit, count) = (limit(stored, name), limit(current, name));
+            match count.cmp(&limit) {
+                std::cmp::Ordering::Equal => None,
+                std::cmp::Ordering::Less => Some(format!(
+                    "{name} improved from {limit} to {count}: run `cargo xtask ratchet`"
+                )),
+                std::cmp::Ordering::Greater => {
+                    Some(format!("{name} went up from {limit} to {count} (GRD-15)"))
+                }
+            }
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{compare, parse};
+
+    #[test]
+    fn every_change_is_reported() {
+        let stored = parse("same = 1\nbetter = 2\nworse = 1\ngone = 1\n").unwrap();
+        let current = parse("same = 1\nbetter = 1\nworse = 2\nnew = 1\n").unwrap();
+        assert_eq!(
+            compare(&stored, &current),
+            [
+                "better improved from 2 to 1: run `cargo xtask ratchet`",
+                "gone improved from 1 to 0: run `cargo xtask ratchet`",
+                "worse went up from 1 to 2 (GRD-15)",
+                "new went up from 0 to 1 (GRD-15)",
+            ]
+        );
+    }
+}

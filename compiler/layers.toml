@@ -1,0 +1,112 @@
+# Which crate may depend on which (WS-13). `cargo xtask check` enforces it.
+#
+# A new crate or a new entry is a change to the architecture and needs a decision record (WFL-04).
+# Crates that do not exist yet are listed too, so that their place is decided before they are
+# written. `asterion-db` and `asterion-oracle` are added in M2 and M3.
+
+# Third-party crates that any crate may use in tests.
+tests = ["insta", "proptest"]
+
+[crates.asterion-span]
+internal = []
+external = ["rustc-hash", "text-size"]
+
+[crates.asterion-spec]
+internal = []
+external = []
+
+[crates.asterion-diag]
+internal = ["asterion-span", "asterion-spec"]
+external = []
+
+[crates.asterion-syntax]
+internal = ["asterion-diag", "asterion-span", "asterion-spec"]
+external = []
+
+[crates.asterion-fmt]
+internal = ["asterion-diag", "asterion-span", "asterion-spec", "asterion-syntax"]
+external = []
+
+[crates.asterion-core]
+internal = ["asterion-diag", "asterion-span", "asterion-spec"]
+external = []
+
+[crates.asterion-project]
+internal = ["asterion-diag", "asterion-span", "asterion-spec"]
+external = []
+
+[crates.asterion-resolve]
+internal = [
+  "asterion-diag",
+  "asterion-span",
+  "asterion-spec",
+  "asterion-project",
+  "asterion-syntax",
+]
+external = []
+
+[crates.asterion-check]
+internal = [
+  "asterion-diag",
+  "asterion-span",
+  "asterion-spec",
+  "asterion-core",
+  "asterion-resolve",
+  "asterion-syntax",
+]
+external = []
+
+[crates.asterion-modes]
+internal = ["asterion-diag", "asterion-span", "asterion-spec", "asterion-core"]
+external = []
+
+[crates.asterion-interp]
+internal = ["asterion-diag", "asterion-span", "asterion-spec", "asterion-core"]
+external = []
+
+[crates.asterion-mir]
+internal = ["asterion-diag", "asterion-span", "asterion-spec", "asterion-core"]
+external = []
+
+[crates.asterion-codegen-js]
+internal = ["asterion-diag", "asterion-span", "asterion-spec", "asterion-mir"]
+external = []
+
+[crates.asterion-codegen-cranelift]
+internal = ["asterion-diag", "asterion-span", "asterion-spec", "asterion-mir"]
+external = []
+
+[crates.asterion-codegen-llvm]
+internal = ["asterion-diag", "asterion-span", "asterion-spec", "asterion-mir"]
+external = []
+
+[crates.asterion-render]
+internal = ["asterion-diag", "asterion-span", "asterion-spec"]
+external = ["serde_json"]
+
+[crates.asterion-cli]
+internal = [
+  "asterion-diag",
+  "asterion-span",
+  "asterion-spec",
+  "asterion-db",
+  "asterion-fmt",
+  "asterion-project",
+  "asterion-render",
+]
+external = ["clap"]
+
+[crates.asterion-lsp]
+internal = [
+  "asterion-diag",
+  "asterion-span",
+  "asterion-spec",
+  "asterion-db",
+  "asterion-fmt",
+  "asterion-project",
+]
+external = []
+
+[crates.xtask]
+internal = []
+external = ["serde_json", "toml"]

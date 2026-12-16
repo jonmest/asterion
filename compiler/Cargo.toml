@@ -10,6 +10,7 @@ publish = false
 
 [workspace.dependencies]
 asterion-span = { path = "crates/asterion-span" }
+asterion-spec = { path = "crates/asterion-spec" }
 
 clap = { version = "4", default-features = false, features = ["std", "help", "usage", "error-context"] }
 insta = { version = "1", default-features = false }
