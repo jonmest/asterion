@@ -1,0 +1,253 @@
+//! The values of numbers, characters, and strings (section 5 of the lexical chapter).
+
+use asterion_span::NodeId;
+use asterion_spec::SpecRule;
+use asterion_syntax::ast::{self, AstNode};
+use asterion_syntax::{SyntaxElement, SyntaxKind};
+
+use crate::body::BodyLowering;
+use crate::code::{Expr, Literal, TextPart};
+use crate::expressions::tokens;
+use crate::names::Primitive;
+
+impl BodyLowering<'_> {
+    /// The value of the number, character, or `Bool` in `parent`.
+    pub(crate) fn literal_token(&mut self, parent: &impl AstNode, node: NodeId) -> Expr {
+        let mut tokens = tokens(parent)
+            .filter(|token| !token.kind().is_trivia() && token.kind() != SyntaxKind::Minus);
+        let Some(token) = tokens.next() else {
+            return Expr::Error(self.base.missing(node));
+        };
+        let (kind, text) = (token.kind(), token.text());
+        let literal = if kind == SyntaxKind::Integer {
+            integer(text)
+        } else if kind == SyntaxKind::Float {
+            Some(self.float(text))
+        } else if kind == SyntaxKind::Char {
+            character(text)
+        } else {
+            Some(Literal::Bool(kind == SyntaxKind::TrueKw))
+        };
+        if let Some(literal) = literal {
+            return Expr::Literal(literal);
+        }
+        if kind == SyntaxKind::Integer && !self.base.has_syntax_error() {
+            let message = "this number is too large for every type";
+            return Expr::Error(self.base.error(SpecRule::LEX_13, node, message));
+        }
+        Expr::Error(self.base.missing(node))
+    }
+
+    fn float(&self, text: &str) -> Literal {
+        let suffixes = [("f32", Primitive::F32), ("f64", Primitive::F64)];
+        let found = suffixes
+            .iter()
+            .find_map(|(suffix, ty)| Some((text.strip_suffix(suffix)?, *ty)));
+        let (digits, suffix) = found.map_or((text, None), |(digits, ty)| (digits, Some(ty)));
+        let digits = digits.replace('_', "");
+        Literal::Float {
+            digits: self.base.names.program.symbols.intern(&digits),
+            suffix,
+        }
+    }
+
+    /// The value of a string. Without `${ }`, it is a literal.
+    pub(crate) fn string(&mut self, text: &ast::StringLit) -> Expr {
+        let parts = self.text_parts(text);
+        match parts[..] {
+            [] => Expr::Literal(Literal::String(self.base.names.program.symbols.intern(""))),
+            [TextPart::Fixed(text)] => Expr::Literal(Literal::String(text)),
+            _ => Expr::Text(parts),
+        }
+    }
+
+    pub(crate) fn text_parts(&mut self, text: &ast::StringLit) -> Box<[TextPart]> {
+        let elements: Vec<_> = text.syntax().children_with_tokens().collect();
+        let is_raw = elements
+            .first()
+            .is_some_and(|quote| quote.kind() == SyntaxKind::RawQuote);
+        let indentation = if is_raw {
+            let last = elements.iter().rev().find_map(fixed_text);
+            last.map_or(String::new(), |text| closing_indentation(&text))
+        } else {
+            String::new()
+        };
+        let mut parts = Vec::new();
+        for (index, element) in elements.iter().enumerate() {
+            if let Some(text) = fixed_text(element) {
+                let text = if is_raw {
+                    let before = index.checked_sub(1).and_then(|index| elements.get(index));
+                    let around = [neighbor(before), neighbor(elements.get(index + 1))];
+                    raw_text(&text, &indentation, around)
+                } else {
+                    unescaped(&text)
+                };
+                parts.push(TextPart::Fixed(
+                    self.base.names.program.symbols.intern(&text),
+                ));
+            } else if let Some(interpolation) = element
+                .as_node()
+                .and_then(|node| ast::Interpolation::cast(node.clone()))
+            {
+                let node = self.node(&interpolation);
+                let value = self.optional_expr(interpolation.value().as_ref(), node);
+                parts.push(TextPart::Value(value));
+            }
+        }
+        parts.into()
+    }
+}
+
+fn fixed_text(element: &SyntaxElement) -> Option<String> {
+    let token = element.as_token()?;
+    (token.kind() == SyntaxKind::StringText).then(|| token.text().to_owned())
+}
+
+/// The value of a number such as `0xFF_u8`. Returns `None` if it does not fit 64 bits.
+fn integer(text: &str) -> Option<Literal> {
+    const SUFFIXES: [Primitive; 9] = [
+        Primitive::I8,
+        Primitive::I16,
+        Primitive::I32,
+        Primitive::I64,
+        Primitive::U8,
+        Primitive::U16,
+        Primitive::U32,
+        Primitive::U64,
+        Primitive::Usize,
+    ];
+    let found = SUFFIXES
+        .iter()
+        .find_map(|ty| Some((text.strip_suffix(ty.name())?, *ty)));
+    let (digits, suffix) = found.map_or((text, None), |(digits, ty)| (digits, Some(ty)));
+    let digits = digits.replace('_', "");
+    let prefixes = [("0x", 16), ("0o", 8), ("0b", 2)];
+    let without_prefix = prefixes
+        .iter()
+        .find_map(|(prefix, radix)| Some((digits.strip_prefix(prefix)?, *radix)));
+    let (digits, radix) = without_prefix.unwrap_or((&digits, 10));
+    let value = u64::from_str_radix(digits, radix).ok()?;
+    Some(Literal::Integer { value, suffix })
+}
+
+fn character(text: &str) -> Option<Literal> {
+    let inner = text.strip_prefix('\'')?.strip_suffix('\'')?;
+    let value = unescaped(inner);
+    let mut characters = value.chars();
+    let only = characters.next()?;
+    characters.next().is_none().then_some(Literal::Char(only))
+}
+
+/// Replaces escapes (LEX-16). Invalid ones, which the lexer has reported, stay as they are.
+fn unescaped(text: &str) -> String {
+    let mut result = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some((before, after)) = rest.split_once('\\') {
+        result.push_str(before);
+        let mut characters = after.chars();
+        let next = characters.next();
+        rest = characters.as_str();
+        match next {
+            Some('n') => result.push('\n'),
+            Some('r') => result.push('\r'),
+            Some('t') => result.push('\t'),
+            Some('u') => {
+                let code = rest.strip_prefix('{').and_then(|rest| rest.split_once('}'));
+                let parsed = code.and_then(|(digits, after)| {
+                    let number = u32::from_str_radix(digits, 16).ok()?;
+                    Some((char::from_u32(number)?, after))
+                });
+                if let Some((character, after)) = parsed {
+                    result.push(character);
+                    rest = after;
+                } else {
+                    result.push_str("\\u");
+                }
+            }
+            Some(other) => result.push(other),
+            None => result.push('\\'),
+        }
+    }
+    result + rest
+}
+
+/// What is next to a piece of a string between `"""`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Neighbor {
+    Quotes,
+    Interpolation,
+}
+
+fn neighbor(element: Option<&SyntaxElement>) -> Neighbor {
+    if element.is_some_and(|element| element.kind() == SyntaxKind::RawQuote) {
+        Neighbor::Quotes
+    } else {
+        Neighbor::Interpolation
+    }
+}
+
+/// The spaces before the closing `"""`.
+fn closing_indentation(text: &str) -> String {
+    let last_line = text.rsplit('\n').next().unwrap_or_default();
+    let is_blank = last_line.chars().all(char::is_whitespace);
+    if is_blank {
+        last_line.to_owned()
+    } else {
+        String::new()
+    }
+}
+
+/// Removes the line breaks next to the quotes and the indentation of every line (LEX-17).
+fn raw_text(text: &str, indentation: &str, [before, after]: [Neighbor; 2]) -> String {
+    let mut lines = text.split('\n').map(|line| line.trim_end_matches('\r'));
+    let mut kept = Vec::new();
+    // The first piece continues the line of the quotes or of the interpolation before it.
+    let first = lines.next().unwrap_or_default();
+    if before == Neighbor::Interpolation {
+        kept.push(first);
+    }
+    for line in lines {
+        kept.push(line.strip_prefix(indentation).unwrap_or(line.trim_start()));
+    }
+    if after == Neighbor::Quotes {
+        kept.pop();
+    }
+    kept.join("\n").replace("$${", "${")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Literal, Neighbor, character, integer, raw_text, unescaped};
+    use crate::names::Primitive;
+
+    // [LEX-12]
+    #[test]
+    fn integers_have_bases_and_suffixes() {
+        let value = |text| match integer(text) {
+            Some(Literal::Integer { value, suffix }) => Some((value, suffix)),
+            _ => None,
+        };
+        assert_eq!(value("1_000"), Some((1000, None)));
+        assert_eq!(value("0xFF_u8"), Some((255, Some(Primitive::U8))));
+        assert_eq!(value("0b101"), Some((5, None)));
+        assert_eq!(value("0o17i64"), Some((15, Some(Primitive::I64))));
+        assert_eq!(value("18446744073709551615"), Some((u64::MAX, None)));
+        assert_eq!(value("18446744073709551616"), None);
+    }
+
+    // [LEX-15], [LEX-16]
+    #[test]
+    fn escapes_are_replaced() {
+        assert_eq!(unescaped(r#"a\n\t\\n\"\$\u{1F600}b"#), "a\n\t\\n\"$😀b");
+        assert_eq!(character(r"'\''"), Some(Literal::Char('\'')));
+        assert_eq!(character("'å'"), Some(Literal::Char('å')));
+    }
+
+    // [LEX-17]
+    #[test]
+    fn raw_strings_lose_their_indentation() {
+        let whole = [Neighbor::Quotes; 2];
+        let text = raw_text("\n    one\n      two \\n\n\n    $${x}\n    ", "    ", whole);
+        assert_eq!(text, "one\n  two \\n\n\n${x}");
+    }
+}
