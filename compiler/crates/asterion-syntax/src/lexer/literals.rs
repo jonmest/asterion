@@ -2,7 +2,7 @@
 
 use asterion_spec::SpecRule;
 
-use super::{Lexer, Mode};
+use super::lex::{Lexer, Mode};
 use crate::SyntaxKind;
 
 const INTEGER_SUFFIXES: &[&str] = &[

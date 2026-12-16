@@ -3,7 +3,7 @@
 use asterion_spec::SpecRule;
 use rowan::{GreenNode, GreenNodeBuilder, Language};
 
-use super::Event;
+use super::events::Event;
 use crate::lexer::{Token, slice};
 use crate::{Asterion, SyntaxError, SyntaxKind};
 

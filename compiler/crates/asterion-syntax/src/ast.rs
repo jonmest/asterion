@@ -2,9 +2,8 @@
 
 #[rustfmt::skip]
 mod generated;
+mod node;
 mod support;
-
-use crate::SyntaxNode;
 
 pub use generated::{
     Arg, ArgList, ArrayExpr, Assignment, AssocBinding, AssocType, BinaryExpr, BindPat, Block,
@@ -20,13 +19,5 @@ pub use generated::{
     TuplePat, TupleType, Type, TypeArgs, TypeDecl, TypeName, UnaryExpr, UpdateExpr, Variant,
     VariantPat, Visibility, WhileExpr, WildcardPat,
 };
+pub use node::AstNode;
 pub use support::Children;
-
-/// A node whose kind is known.
-pub trait AstNode: Sized {
-    /// Wraps `syntax` if it has the right kind.
-    fn cast(syntax: SyntaxNode) -> Option<Self>;
-
-    /// The node itself.
-    fn syntax(&self) -> &SyntaxNode;
-}

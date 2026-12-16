@@ -43,7 +43,7 @@ This step does not know what `x` is. It also accepts `x * "hello"`, because that
 
 The tree contains everything, including spaces and comments. The formatter needs that, because it must not lose your comments. If something is missing, the parser reports it, skips a little, and goes on, so that you see all mistakes at once.
 
-**Start reading at:** `lexer.rs`, then `grammar/expressions.rs`. Every function there reads one thing, such as a call.
+**Start reading at:** `lexer/lex.rs`, then `grammar/expressions.rs`. Every function there reads one thing, such as a call.
 
 ## Step 2: Find the Names
 **Crate:** `asterion-resolve`. **In:** the trees of all files. **Out:** the same code, but every name points to what it means.
@@ -124,7 +124,7 @@ Not written yet. The plan is a simple interpreter: a program that walks through 
 
 ## If You Have Half an Hour
 Read these files, in this order:
-1. `asterion-syntax/src/lexer.rs`
+1. `asterion-syntax/src/lexer/lex.rs`
 2. `asterion-syntax/src/grammar/control.rs`: `if`, `match`, and loops
 3. `asterion-resolve/src/code/tree.rs`: what code looks like after step 2
 4. `asterion-resolve/src/modules/names.rs`

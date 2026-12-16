@@ -1,0 +1,74 @@
+//! What can be asked about a kind.
+
+use super::TokenSet;
+use super::generated::{KEYWORDS, KINDS, SyntaxKind};
+
+impl SyntaxKind {
+    /// The words that describe a token in error messages.
+    pub fn description(self) -> &'static str {
+        let entry = KINDS.get(usize::from(self.number()));
+        entry.map_or("code", |(_, description)| description)
+    }
+
+    /// Whether a token has no meaning for the parser.
+    pub const fn is_trivia(self) -> bool {
+        TokenSet::new(&[
+            Self::ByteOrderMark,
+            Self::Whitespace,
+            Self::LineComment,
+            Self::DocComment,
+            Self::BlockComment,
+        ])
+        .contains(self)
+    }
+
+    /// Whether a token is a comment of any sort.
+    pub const fn is_comment(self) -> bool {
+        TokenSet::new(&[Self::LineComment, Self::DocComment, Self::BlockComment]).contains(self)
+    }
+
+    /// The keyword that is written like this.
+    pub(crate) fn keyword(text: &str) -> Option<Self> {
+        let index = KEYWORDS
+            .binary_search_by_key(&text, |(word, _)| word)
+            .ok()?;
+        KEYWORDS.get(index).map(|(_, kind)| *kind)
+    }
+
+    #[expect(
+        clippy::as_conversions,
+        reason = "the only way to get the number of an enum variant"
+    )]
+    pub(crate) const fn number(self) -> u16 {
+        self as u16
+    }
+
+    pub(crate) fn from_number(number: u16) -> Self {
+        let entry = KINDS.get(usize::from(number));
+        entry.map_or(Self::Error, |(kind, _)| *kind)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{KEYWORDS, KINDS, SyntaxKind};
+
+    #[test]
+    fn numbers_and_kinds_match() {
+        for (index, (kind, _)) in KINDS.iter().enumerate() {
+            assert_eq!(usize::from(kind.number()), index);
+            assert_eq!(SyntaxKind::from_number(kind.number()), *kind);
+        }
+        assert_eq!(SyntaxKind::from_number(u16::MAX), SyntaxKind::Error);
+    }
+
+    // [LEX-11]
+    #[test]
+    fn every_keyword_is_found() {
+        for (word, kind) in KEYWORDS {
+            assert_eq!(SyntaxKind::keyword(word), Some(*kind));
+        }
+        assert_eq!(KEYWORDS.len(), 37);
+        assert_eq!(SyntaxKind::keyword("from"), None);
+    }
+}
