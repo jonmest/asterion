@@ -10,6 +10,10 @@ name = "asterion"
 path = "src/main.rs"
 
 [dependencies]
+asterion-diag.workspace = true
+asterion-fmt.workspace = true
+asterion-render.workspace = true
+asterion-span.workspace = true
 asterion-spec.workspace = true
 clap.workspace = true
 

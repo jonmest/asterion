@@ -25,7 +25,9 @@ fn load(id: OrderId) -> Array[Event] / {Db, Fail[DbError]} {
 fn append(id: OrderId, seen: usize, events: Array[Event]) -> Unit / {Db, Fail[DbError]} {
   postgres.transaction(|tx| {
     for (index, event) in events.with_index() {
-      tx.run(sql"insert into order_events values (${id.display()}, ${seen + index}, ${Json.encode(event)})")
+      tx.run(
+        sql"insert into order_events values (${id.display()}, ${seen + index}, ${Json.encode(event)})",
+      )
     }
   })
 }

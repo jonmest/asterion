@@ -4,7 +4,7 @@
 M0 = ["ARC-04", "ARC-22"]
 
 M1 = [
-  "LEX-01..LEX-25", "GRM-01..GRM-20", "MOD-01", "MOD-02", "MOD-07", "MOD-09",
+  "LEX-01..LEX-25", "GRM-01..GRM-21", "MOD-01", "MOD-02", "MOD-07", "MOD-09",
   "ARC-02", "ARC-05", "ARC-06", "ARC-24",
 ]
 

@@ -76,9 +76,11 @@ Measured on 2026-12-16 with Node 26.1. These are small loops on one machine, so 
 - Newline rules `[GRM-01]`–`[GRM-04]`, which are the hardest part: the lexer records newlines, and the parser decides.
 - Error recovery at statement, declaration, and bracket boundaries.
 - `asterion-fmt`, with a line width of 100.
-- The test cases in `tools/spec_check/cases/` move to the parser tests.
+- The test cases of `tools/spec_check` move to the parser tests.
 
-**Done when:** all files in `design/examples/` and all code blocks in `design/` parse; the properties of `[TST-06]` hold for a million random inputs; parsing reaches at least 1 million lines per second. Then `tools/spec_check/parser.py` is deleted, and `check.py` calls the real parser.
+**Done when:** all files in `design/examples/` and all code blocks in `design/` parse; the properties of `[TST-06]` hold for a million random inputs; parsing reaches at least 1 million lines per second. Then `tools/spec_check/parser.py` is deleted, and `cargo xtask check` uses the real parser.
+
+**Measured on 2026-12-16:** everything but the speed is reached. The parser reads 0.4 million lines per second (see `decisions/0005-parser-and-formatter.md`).
 
 ### M2 — Small Pure Programs
 **Goal:** the first program runs.
@@ -198,7 +200,7 @@ Each line is one reviewable change (`[WFL-06]`). The order matters.
 | 12 | Patterns, `match`, `handle`, and control flow | `cases/statements_*.txt` |
 | 13 | All remaining declarations | `cases/files_*.txt`, `design/examples/` |
 | 14 | Formatter | Formatting twice changes nothing |
-| 15 | Delete `parser.py`; `spec_check` uses the real parser | `just check` |
+| 15 | Delete `parser.py`; `cargo xtask check` uses the real parser | `just check` |
 
 ## 6. Third-Party Libraries
 Each is added with a decision record in the milestone that first needs it. Everything else needs a reason.

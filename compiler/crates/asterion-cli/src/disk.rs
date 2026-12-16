@@ -1,0 +1,51 @@
+//! Reading and writing source files.
+
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+
+pub(crate) fn read(path: &Path) -> io::Result<Vec<u8>> {
+    fs::read(path)
+}
+
+/// Replaces the file in one step, so that a crash never leaves half a file behind.
+pub(crate) fn replace(path: &Path, text: &str) -> io::Result<()> {
+    // The file itself, and not a link to it, is replaced.
+    let path = fs::canonicalize(path)?;
+    let mut name = path.file_name().unwrap_or_default().to_owned();
+    name.push(".asterion-tmp");
+    let temporary = path.with_file_name(name);
+    let written = fs::write(&temporary, text)
+        .and_then(|()| fs::set_permissions(&temporary, fs::metadata(&path)?.permissions()))
+        .and_then(|()| fs::rename(&temporary, &path));
+    if written.is_err() {
+        // The first error is the one that matters.
+        fs::remove_file(&temporary).ok();
+    }
+    written
+}
+
+/// The source files at `path`, in a fixed order. Folders are searched, except hidden ones.
+pub(crate) fn source_files(path: &Path) -> io::Result<Vec<PathBuf>> {
+    if !fs::metadata(path)?.is_dir() {
+        return Ok(vec![path.to_owned()]);
+    }
+    let mut found = Vec::new();
+    let mut folders = vec![path.to_owned()];
+    while let Some(folder) = folders.pop() {
+        for entry in fs::read_dir(&folder)? {
+            let entry = entry?;
+            let is_hidden = entry.file_name().as_encoded_bytes().starts_with(b".");
+            let path = entry.path();
+            // Links to folders are not followed, because they can form circles.
+            if entry.file_type()?.is_dir() && !is_hidden {
+                folders.push(path);
+            } else if path.extension().is_some_and(|extension| extension == "ast") && path.is_file()
+            {
+                found.push(path);
+            }
+        }
+    }
+    found.sort();
+    Ok(found)
+}

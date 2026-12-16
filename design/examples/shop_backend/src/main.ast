@@ -23,7 +23,11 @@ impl Display for BadPort {
 }
 
 effect StartupFailures = {
-  Fail[EnvError], Fail[BadPort], Fail[DbError], Fail[KafkaError], Fail[ServerError],
+  Fail[EnvError],
+  Fail[BadPort],
+  Fail[DbError],
+  Fail[KafkaError],
+  Fail[ServerError],
 }
 
 fn main() -> Unit / {Env, Net, IO, Async, Console, Random, StartupFailures} {
