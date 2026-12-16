@@ -9,7 +9,18 @@ rust-version = "1.93"
 publish = false
 
 [workspace.dependencies]
+asterion-span = { path = "crates/asterion-span" }
+
+clap = { version = "4", default-features = false, features = ["std", "help", "usage", "error-context"] }
+insta = { version = "1", default-features = false }
 rustc-hash = "2"
+serde_json = "1"
+text-size = "1"
+toml = { version = "1", default-features = false, features = ["std", "parse", "serde"] }
+
+# Dependencies are rarely rebuilt, so they may as well run fast (TST-13).
+[profile.dev.package."*"]
+opt-level = 2
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
