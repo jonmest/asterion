@@ -7,6 +7,7 @@
 mod disk;
 mod explain;
 mod fmt;
+mod text;
 
 use std::io::{self, Write};
 use std::path::PathBuf;
