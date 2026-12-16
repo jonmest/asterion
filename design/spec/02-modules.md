@@ -47,7 +47,7 @@
 - **[MOD-22]** `test "name" { ... }` declares a test at the top level of any module. Names SHALL be unique within a module. Tests can use private items of their own module and are left out of normal builds.
   ```ml
   test "parse rejects text without @" {
-    assert(try parse("jon") == Err(MissingAt))
+    assert(try parse("anna") == Err(MissingAt))
   }
   ```
 - **[MOD-23]** A test fails if it panics or if a `Fail` reaches the end of the test unhandled; otherwise it passes. `assert(condition)`, in the prelude, panics when the condition is false. All effects other than `Fail` SHALL be handled inside the test. The test runner, which is not part of the program, notices the panic and goes on with the next test.

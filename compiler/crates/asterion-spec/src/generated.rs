@@ -98,7 +98,7 @@ impl SpecRule {
     /// `MOD-20`
     pub const MOD_20: Self = Self { id: "MOD-20", text: "No I/O, clock, randomness, or environment effects SHALL exist in the prelude or as ambient globals." };
     /// `MOD-22`
-    pub const MOD_22: Self = Self { id: "MOD-22", text: "`test \"name\" { ... }` declares a test at the top level of any module. Names SHALL be unique within a module. Tests can use private items of their own module and are left out of normal builds.\n```ml\ntest \"parse rejects text without @\" {\n  assert(try parse(\"jon\") == Err(MissingAt))\n}\n```" };
+    pub const MOD_22: Self = Self { id: "MOD-22", text: "`test \"name\" { ... }` declares a test at the top level of any module. Names SHALL be unique within a module. Tests can use private items of their own module and are left out of normal builds.\n```ml\ntest \"parse rejects text without @\" {\n  assert(try parse(\"anna\") == Err(MissingAt))\n}\n```" };
     /// `MOD-23`
     pub const MOD_23: Self = Self { id: "MOD-23", text: "A test fails if it panics or if a `Fail` reaches the end of the test unhandled; otherwise it passes. `assert(condition)`, in the prelude, panics when the condition is false. All effects other than `Fail` SHALL be handled inside the test. The test runner, which is not part of the program, notices the panic and goes on with the next test." };
     /// `TYP-01`
