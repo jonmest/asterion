@@ -1,0 +1,426 @@
+//! Files and declarations (section 2).
+
+use asterion_spec::SpecRule;
+
+use super::{SEMICOLON, SEMICOLON_OR_COMMA, atoms, expressions, statements, types};
+use crate::SyntaxKind;
+use crate::kind::TokenSet;
+use crate::parser::{Context, Marker, Parser};
+
+type Declaration = fn(&mut Parser<'_>, Marker);
+
+const DECLARATIONS: &[(SyntaxKind, Declaration)] = &[
+    (SyntaxKind::FnKw, |p, item| {
+        function(p, item, Body::Required);
+    }),
+    (SyntaxKind::TypeKw, type_declaration),
+    (SyntaxKind::OpaqueKw, type_declaration),
+    (SyntaxKind::UnboxedKw, type_declaration),
+    (SyntaxKind::TraitKw, trait_declaration),
+    (SyntaxKind::EffectKw, effect),
+    (SyntaxKind::LetKw, constant),
+    (SyntaxKind::ImplKw, implementation),
+    (SyntaxKind::ExternKw, extern_block),
+    (SyntaxKind::TestKw, test),
+];
+
+/// Declarations that have no visibility of their own.
+const WITHOUT_VISIBILITY: TokenSet =
+    TokenSet::new(&[SyntaxKind::ImplKw, SyntaxKind::ExternKw, SyntaxKind::TestKw]);
+
+/// Whether a function has a body.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Body {
+    Required,
+    Optional,
+    Forbidden,
+}
+
+/// Whether a declaration starts here. A `let` is a statement in a fragment.
+pub(super) fn at_item(p: &Parser<'_>) -> bool {
+    let starts_item = |kind| DECLARATIONS.iter().any(|(start, _)| *start == kind);
+    p.at(SyntaxKind::ImportKw)
+        || p.at(SyntaxKind::PubKw)
+        || starts_item(p.current()) && !p.at(SyntaxKind::LetKw)
+}
+
+pub(super) fn item(p: &mut Parser<'_>) {
+    if p.at(SyntaxKind::ImportKw) {
+        return import(p);
+    }
+    p.begin_declarations();
+    let item = p.start();
+    let has_visibility = p.at(SyntaxKind::PubKw);
+    if has_visibility {
+        visibility(p);
+        if p.at_any(WITHOUT_VISIBILITY) {
+            let message = format!("{} cannot have `pub`", p.current().description());
+            p.error(SpecRule::MOD_11, message);
+        }
+    }
+    let found = DECLARATIONS.iter().find(|(start, _)| p.at(*start));
+    if let Some((_, declaration)) = found {
+        declaration(p, item);
+    } else if p.at(SyntaxKind::ModuleKw) {
+        p.error(
+            SpecRule::MOD_02,
+            "modules cannot be nested; every file is one module",
+        );
+        p.skip_token();
+        p.skip_until(SEMICOLON);
+    } else {
+        p.expected("a declaration");
+        if !has_visibility {
+            p.skip_token();
+            p.skip_until(SEMICOLON);
+        }
+        if has_visibility {
+            item.complete(p, SyntaxKind::Error);
+        }
+    }
+}
+
+fn import(p: &mut Parser<'_>) {
+    if p.has_declarations() {
+        p.error(SpecRule::MOD_07, "imports go before all declarations");
+    }
+    let import = p.start();
+    p.bump();
+    p.expect(SyntaxKind::LowerIdent);
+    while p.eat(SyntaxKind::Slash) {
+        p.expect(SyntaxKind::LowerIdent);
+    }
+    if p.eat(SyntaxKind::Dot) {
+        import_list(p);
+    } else if p.at_word("as") && !p.at_new_statement() {
+        p.bump();
+        p.expect(SyntaxKind::LowerIdent);
+    }
+    import.complete(p, SyntaxKind::Import);
+}
+
+fn import_list(p: &mut Parser<'_>) {
+    if p.at(SyntaxKind::Star) {
+        return p.error(
+            SpecRule::MOD_09,
+            "list the names to import, as in `.{Order, confirm}`",
+        );
+    }
+    let list = p.start();
+    if p.expect(SyntaxKind::LBrace) {
+        p.list(SyntaxKind::RBrace, |p| {
+            let name = p.start();
+            if !p.eat(SyntaxKind::UpperIdent) && !p.expect(SyntaxKind::LowerIdent) {
+                return;
+            }
+            name.complete(p, SyntaxKind::ImportName);
+        });
+    }
+    list.complete(p, SyntaxKind::ImportList);
+}
+
+fn visibility(p: &mut Parser<'_>) {
+    let visibility = p.start();
+    p.bump();
+    if p.eat_on_line(SyntaxKind::LParen) {
+        if p.at_word("pkg") {
+            p.bump();
+        } else {
+            p.error(SpecRule::MOD_11, "expected `pub` or `pub(pkg)`");
+        }
+        p.expect(SyntaxKind::RParen);
+    }
+    visibility.complete(p, SyntaxKind::Visibility);
+}
+
+fn function(p: &mut Parser<'_>, function: Marker, body: Body) {
+    p.bump();
+    p.expect(SyntaxKind::LowerIdent);
+    generics(p);
+    let params = p.start();
+    if p.expect(SyntaxKind::LParen) {
+        p.list(SyntaxKind::RParen, param);
+    }
+    params.complete(p, SyntaxKind::ParamList);
+    if p.expect(SyntaxKind::Arrow) {
+        types::ty(p);
+    }
+    types::optional_row(p);
+    if body == Body::Required || p.continues_with(SyntaxKind::LBrace) {
+        if body == Body::Forbidden {
+            p.error(
+                SpecRule::GRM_21,
+                "a function that is only declared here has no body",
+            );
+        }
+        statements::block(p);
+    }
+    function.complete(p, SyntaxKind::Fn);
+}
+
+/// A function without a body.
+pub(super) fn signature(p: &mut Parser<'_>) {
+    member(p, Body::Forbidden);
+}
+
+fn param(p: &mut Parser<'_>) {
+    let param = p.start();
+    let before_self = if types::at_mode(p) {
+        p.nth(1)
+    } else {
+        p.current()
+    };
+    if before_self == SyntaxKind::SelfKw {
+        if types::at_mode(p) {
+            p.bump();
+        }
+        p.bump();
+        param.complete(p, SyntaxKind::SelfParam);
+        return;
+    }
+    p.eat(SyntaxKind::MutKw);
+    if types::at_mode(p) {
+        return p.error(
+            SpecRule::MODE_36,
+            "modes go before the type, as in `items: local Items`",
+        );
+    }
+    if p.expect(SyntaxKind::LowerIdent) {
+        types::annotation(p);
+        param.complete(p, SyntaxKind::Param);
+    }
+}
+
+fn generics(p: &mut Parser<'_>) {
+    if !p.continues_with(SyntaxKind::LBracket) {
+        return;
+    }
+    let generics = p.start();
+    p.bump();
+    p.list(SyntaxKind::RBracket, |p| {
+        let param = p.start();
+        p.eat(SyntaxKind::OnceKw);
+        if !p.expect(SyntaxKind::UpperIdent) {
+            return;
+        }
+        if p.eat(SyntaxKind::Colon) {
+            bounds(p);
+        }
+        param.complete(p, SyntaxKind::GenericParam);
+    });
+    generics.complete(p, SyntaxKind::GenericParams);
+}
+
+fn bounds(p: &mut Parser<'_>) {
+    loop {
+        let bound = p.start();
+        types::type_name(p);
+        if p.eat_on_line(SyntaxKind::LBracket) {
+            p.list(SyntaxKind::RBracket, |p| {
+                let binding = p.start();
+                if p.expect(SyntaxKind::UpperIdent) && p.expect(SyntaxKind::Eq) {
+                    types::ty(p);
+                }
+                binding.complete(p, SyntaxKind::AssocBinding);
+            });
+        }
+        bound.complete(p, SyntaxKind::Bound);
+        if !p.eat(SyntaxKind::Plus) {
+            return;
+        }
+    }
+}
+
+fn type_declaration(p: &mut Parser<'_>, item: Marker) {
+    p.eat(SyntaxKind::OpaqueKw);
+    p.eat(SyntaxKind::UnboxedKw);
+    p.expect_anywhere(SyntaxKind::TypeKw);
+    p.expect(SyntaxKind::UpperIdent);
+    generics(p);
+    if p.expect(SyntaxKind::Eq) {
+        if p.at(SyntaxKind::Pipe) {
+            while p.at(SyntaxKind::Pipe) {
+                variant(p);
+            }
+        } else if p.at(SyntaxKind::LBrace) {
+            fields(p);
+        } else {
+            types::ty(p);
+        }
+    }
+    deriving(p);
+    item.complete(p, SyntaxKind::TypeDecl);
+}
+
+fn variant(p: &mut Parser<'_>) {
+    let variant = p.start();
+    p.bump();
+    p.expect(SyntaxKind::UpperIdent);
+    if p.continues_with(SyntaxKind::LParen) {
+        types::tuple(p);
+    } else if p.continues_with(SyntaxKind::LBrace) {
+        fields(p);
+    }
+    variant.complete(p, SyntaxKind::Variant);
+}
+
+fn fields(p: &mut Parser<'_>) {
+    let fields = p.start();
+    p.bump();
+    p.list(SyntaxKind::RBrace, |p| {
+        let field = p.start();
+        if p.expect(SyntaxKind::LowerIdent) {
+            types::annotation(p);
+            field.complete(p, SyntaxKind::Field);
+        }
+    });
+    fields.complete(p, SyntaxKind::FieldList);
+}
+
+fn deriving(p: &mut Parser<'_>) {
+    if !p.at(SyntaxKind::DerivingKw) {
+        return;
+    }
+    let deriving = p.start();
+    p.bump();
+    if p.expect(SyntaxKind::LParen) {
+        p.list(SyntaxKind::RParen, |p| {
+            let derived = p.start();
+            types::type_name(p);
+            if p.eat(SyntaxKind::LParen) {
+                p.expect(SyntaxKind::LowerIdent);
+                p.expect(SyntaxKind::RParen);
+            }
+            derived.complete(p, SyntaxKind::DerivedTrait);
+        });
+    }
+    deriving.complete(p, SyntaxKind::DerivingClause);
+}
+
+fn trait_declaration(p: &mut Parser<'_>, item: Marker) {
+    p.bump();
+    p.expect(SyntaxKind::UpperIdent);
+    if p.continues_with(SyntaxKind::LBracket) {
+        p.error(
+            SpecRule::TYP_38,
+            "traits cannot have type parameters; use an associated type",
+        );
+        generics(p);
+    }
+    if p.eat(SyntaxKind::Colon) {
+        bounds(p);
+    }
+    members(p, |p| {
+        if p.at(SyntaxKind::TypeKw) {
+            associated_type(p, SyntaxKind::UpperIdent);
+        } else {
+            member(p, Body::Optional);
+        }
+        p.separator(SEMICOLON_OR_COMMA, SyntaxKind::RBrace);
+    });
+    item.complete(p, SyntaxKind::Trait);
+}
+
+fn implementation(p: &mut Parser<'_>, item: Marker) {
+    p.bump();
+    generics(p);
+    types::type_name(p);
+    if p.expect(SyntaxKind::ForKw) {
+        types::ty(p);
+    }
+    members(p, |p| {
+        if p.at(SyntaxKind::TypeKw) {
+            associated_type(p, SyntaxKind::Eq);
+        } else {
+            member(p, Body::Required);
+        }
+        p.separator(SEMICOLON_OR_COMMA, SyntaxKind::RBrace);
+    });
+    item.complete(p, SyntaxKind::Impl);
+}
+
+fn effect(p: &mut Parser<'_>, item: Marker) {
+    p.bump();
+    p.expect(SyntaxKind::UpperIdent);
+    generics(p);
+    if p.eat_on_line(SyntaxKind::Eq) {
+        types::row(p);
+    } else {
+        signatures(p);
+        deriving(p);
+    }
+    item.complete(p, SyntaxKind::Effect);
+}
+
+fn extern_block(p: &mut Parser<'_>, item: Marker) {
+    p.bump();
+    atoms::expect_string(p);
+    if p.at_word("from") {
+        p.bump();
+        atoms::expect_string(p);
+    }
+    signatures(p);
+    item.complete(p, SyntaxKind::Extern);
+}
+
+fn signatures(p: &mut Parser<'_>) {
+    members(p, |p| {
+        member(p, Body::Forbidden);
+        p.separator(SEMICOLON_OR_COMMA, SyntaxKind::RBrace);
+    });
+}
+
+fn members(p: &mut Parser<'_>, parse: fn(&mut Parser<'_>)) {
+    let members = p.start();
+    if p.expect_anywhere(SyntaxKind::LBrace) {
+        p.within(Context::BLOCK, |p| {
+            p.repeat_until(SyntaxKind::RBrace, parse);
+        });
+        p.expect_anywhere(SyntaxKind::RBrace);
+    }
+    members.complete(p, SyntaxKind::MemberList);
+}
+
+fn member(p: &mut Parser<'_>, body: Body) {
+    if p.at(SyntaxKind::FnKw) {
+        let member = p.start();
+        function(p, member, body);
+    } else {
+        p.expected("`fn`");
+    }
+}
+
+/// `type Item` in a trait ends with its name, and `type Item = X` in an `impl` has a value.
+fn associated_type(p: &mut Parser<'_>, last: SyntaxKind) {
+    let associated = p.start();
+    p.bump();
+    p.expect(SyntaxKind::UpperIdent);
+    if last == SyntaxKind::Eq && p.expect(SyntaxKind::Eq) {
+        types::ty(p);
+    }
+    associated.complete(p, SyntaxKind::AssocType);
+}
+
+fn constant(p: &mut Parser<'_>, item: Marker) {
+    p.bump();
+    p.expect(SyntaxKind::LowerIdent);
+    if p.continues_with(SyntaxKind::Colon) {
+        types::annotation(p);
+    } else {
+        p.error(
+            SpecRule::TYP_16,
+            "a top-level `let` needs a type, as in `let limit: i32 = 10`",
+        );
+    }
+    if p.expect(SyntaxKind::Eq) {
+        expressions::expr(p);
+    }
+    item.complete(p, SyntaxKind::Const);
+}
+
+fn test(p: &mut Parser<'_>, item: Marker) {
+    p.bump();
+    atoms::expect_string(p);
+    statements::block(p);
+    item.complete(p, SyntaxKind::Test);
+}
