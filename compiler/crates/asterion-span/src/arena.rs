@@ -94,11 +94,13 @@ impl<T> Arena<T> {
     }
 
     /// The number of nodes.
+    #[must_use]
     pub fn len(&self) -> usize {
         self.nodes.len()
     }
 
     /// Whether the arena has no nodes.
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.nodes.is_empty()
     }

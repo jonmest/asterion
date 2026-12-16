@@ -167,8 +167,14 @@ impl Schema {
             ),
         };
         let what = name.replace('_', " ");
+        // Iterators have the attribute already.
+        let attribute = if result.starts_with("impl ") {
+            ""
+        } else {
+            "    #[must_use]\n"
+        };
         Ok(format!(
-            "    /// The {what}, if present.\n    pub fn {name}(&self) -> {result} {{\n        {body}\n    }}\n"
+            "    /// The {what}, if present.\n{attribute}    pub fn {name}(&self) -> {result} {{\n        {body}\n    }}\n"
         ))
     }
 

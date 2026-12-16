@@ -37,17 +37,20 @@ pub struct SourceFile {
 
 impl SourceFile {
     /// The path as it is shown to users.
+    #[must_use]
     pub fn path(&self) -> &str {
         &self.path
     }
 
     /// The whole text.
+    #[must_use]
     pub fn text(&self) -> &str {
         &self.text
     }
 
     /// The line and column of a byte offset. Offsets outside the text or inside a character give
     /// the position of the text before them.
+    #[must_use]
     pub fn line_column(&self, offset: TextSize) -> LineColumn {
         let offset = usize::from(offset).min(self.text.len());
         let before = &self.text.as_bytes().get(..offset).unwrap_or_default();
@@ -63,6 +66,7 @@ impl SourceFile {
     }
 
     /// The text of a line without its line break, or nothing if there is no such line.
+    #[must_use]
     pub fn line(&self, number: usize) -> &str {
         number
             .checked_sub(1)

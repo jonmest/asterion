@@ -109,6 +109,7 @@ pub enum Abstraction {
 
 impl Item {
     /// The variants that code in the file `from` can use (MOD-14).
+    #[must_use]
     pub fn variants(&self, from: FileId) -> &[Symbol] {
         if let ItemKind::Type(TypeShape::Sum(variants), _) = &self.kind
             && self.is_open_to(from)
@@ -129,6 +130,7 @@ impl Item {
     }
 
     /// Whether code in the file `from` can see what this type consists of (MOD-14).
+    #[must_use]
     pub fn is_open_to(&self, from: FileId) -> bool {
         self.id.file == from || !matches!(self.kind, ItemKind::Type(_, Abstraction::Opaque))
     }
@@ -136,11 +138,13 @@ impl Item {
 
 impl ItemTree {
     /// The first declaration called `name`.
+    #[must_use]
     pub fn named(&self, name: Symbol) -> Option<&Item> {
         self.items.iter().find(|item| item.id.name == name)
     }
 
     /// The declaration with this identity.
+    #[must_use]
     pub fn item(&self, id: ItemId) -> Option<&Item> {
         self.items.iter().find(|item| item.id == id)
     }

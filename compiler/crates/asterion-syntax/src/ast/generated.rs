@@ -21,14 +21,17 @@ impl AstNode for Arg {
 
 impl Arg {
     /// The name, if present.
+    #[must_use]
     pub fn name(&self) -> Option<SyntaxToken> {
         support::token(&self.syntax, SyntaxKind::LowerIdent)
     }
     /// The placeholder, if present.
+    #[must_use]
     pub fn placeholder(&self) -> Option<SyntaxToken> {
         support::token(&self.syntax, SyntaxKind::Underscore)
     }
     /// The value, if present.
+    #[must_use]
     pub fn value(&self) -> Option<Expr> {
         support::child(&self.syntax, 0)
     }
@@ -52,6 +55,7 @@ impl AstNode for ArgList {
 
 impl ArgList {
     /// The arguments, if present.
+    #[must_use]
     pub fn arguments(&self) -> Children<Arg> {
         support::children(&self.syntax)
     }
@@ -75,6 +79,7 @@ impl AstNode for ArrayExpr {
 
 impl ArrayExpr {
     /// The elements, if present.
+    #[must_use]
     pub fn elements(&self) -> Children<Expr> {
         support::children(&self.syntax)
     }
@@ -98,10 +103,12 @@ impl AstNode for Assignment {
 
 impl Assignment {
     /// The place, if present.
+    #[must_use]
     pub fn place(&self) -> Option<Expr> {
         support::child(&self.syntax, 0)
     }
     /// The value, if present.
+    #[must_use]
     pub fn value(&self) -> Option<Expr> {
         support::child(&self.syntax, 1)
     }
@@ -125,10 +132,12 @@ impl AstNode for AssocBinding {
 
 impl AssocBinding {
     /// The name, if present.
+    #[must_use]
     pub fn name(&self) -> Option<SyntaxToken> {
         support::token(&self.syntax, SyntaxKind::UpperIdent)
     }
     /// The value, if present.
+    #[must_use]
     pub fn value(&self) -> Option<Type> {
         support::child(&self.syntax, 0)
     }
@@ -152,10 +161,12 @@ impl AstNode for AssocType {
 
 impl AssocType {
     /// The name, if present.
+    #[must_use]
     pub fn name(&self) -> Option<SyntaxToken> {
         support::token(&self.syntax, SyntaxKind::UpperIdent)
     }
     /// The value, if present.
+    #[must_use]
     pub fn value(&self) -> Option<Type> {
         support::child(&self.syntax, 0)
     }
@@ -179,10 +190,12 @@ impl AstNode for BinaryExpr {
 
 impl BinaryExpr {
     /// The left, if present.
+    #[must_use]
     pub fn left(&self) -> Option<Expr> {
         support::child(&self.syntax, 0)
     }
     /// The right, if present.
+    #[must_use]
     pub fn right(&self) -> Option<Expr> {
         support::child(&self.syntax, 1)
     }
@@ -206,10 +219,12 @@ impl AstNode for BindPat {
 
 impl BindPat {
     /// The name, if present.
+    #[must_use]
     pub fn name(&self) -> Option<SyntaxToken> {
         support::token(&self.syntax, SyntaxKind::LowerIdent)
     }
     /// The pattern, if present.
+    #[must_use]
     pub fn pattern(&self) -> Option<Pattern> {
         support::child(&self.syntax, 0)
     }
@@ -233,6 +248,7 @@ impl AstNode for Block {
 
 impl Block {
     /// The statements, if present.
+    #[must_use]
     pub fn statements(&self) -> Children<Statement> {
         support::children(&self.syntax)
     }
@@ -256,10 +272,12 @@ impl AstNode for Bound {
 
 impl Bound {
     /// The bindings, if present.
+    #[must_use]
     pub fn bindings(&self) -> Children<AssocBinding> {
         support::children(&self.syntax)
     }
     /// The name, if present.
+    #[must_use]
     pub fn name(&self) -> Option<TypeName> {
         support::child(&self.syntax, 0)
     }
@@ -299,10 +317,12 @@ impl AstNode for CallExpr {
 
 impl CallExpr {
     /// The arguments, if present.
+    #[must_use]
     pub fn arguments(&self) -> Option<ArgList> {
         support::child(&self.syntax, 0)
     }
     /// The function, if present.
+    #[must_use]
     pub fn function(&self) -> Option<Expr> {
         support::child(&self.syntax, 0)
     }
@@ -326,22 +346,27 @@ impl AstNode for Clause {
 
 impl Clause {
     /// The assignment, if present.
+    #[must_use]
     pub fn assignment(&self) -> Option<Assignment> {
         support::child(&self.syntax, 0)
     }
     /// The body, if present.
+    #[must_use]
     pub fn body(&self) -> Option<Expr> {
         support::child(&self.syntax, 0)
     }
     /// The effect, if present.
+    #[must_use]
     pub fn effect(&self) -> Option<EffectRef> {
         support::child(&self.syntax, 0)
     }
     /// The operation, if present.
+    #[must_use]
     pub fn operation(&self) -> Option<SyntaxToken> {
         support::token(&self.syntax, SyntaxKind::LowerIdent)
     }
     /// The params, if present.
+    #[must_use]
     pub fn params(&self) -> Option<PatternList> {
         support::child(&self.syntax, 0)
     }
@@ -365,10 +390,12 @@ impl AstNode for ClauseList {
 
 impl ClauseList {
     /// The clauses, if present.
+    #[must_use]
     pub fn clauses(&self) -> Children<Clause> {
         support::children(&self.syntax)
     }
     /// The return clause, if present.
+    #[must_use]
     pub fn return_clause(&self) -> Option<ReturnClause> {
         support::child(&self.syntax, 0)
     }
@@ -392,22 +419,27 @@ impl AstNode for ClosureExpr {
 
 impl ClosureExpr {
     /// The assignment, if present.
+    #[must_use]
     pub fn assignment(&self) -> Option<Assignment> {
         support::child(&self.syntax, 0)
     }
     /// The body, if present.
+    #[must_use]
     pub fn body(&self) -> Option<Expr> {
         support::child(&self.syntax, 0)
     }
     /// The effects, if present.
+    #[must_use]
     pub fn effects(&self) -> Option<Row> {
         support::child(&self.syntax, 0)
     }
     /// The params, if present.
+    #[must_use]
     pub fn params(&self) -> Option<ClosureParamList> {
         support::child(&self.syntax, 0)
     }
     /// The return type, if present.
+    #[must_use]
     pub fn return_type(&self) -> Option<Type> {
         support::child(&self.syntax, 0)
     }
@@ -431,10 +463,12 @@ impl AstNode for ClosureParam {
 
 impl ClosureParam {
     /// The annotation, if present.
+    #[must_use]
     pub fn annotation(&self) -> Option<Type> {
         support::child(&self.syntax, 0)
     }
     /// The pattern, if present.
+    #[must_use]
     pub fn pattern(&self) -> Option<Pattern> {
         support::child(&self.syntax, 0)
     }
@@ -458,6 +492,7 @@ impl AstNode for ClosureParamList {
 
 impl ClosureParamList {
     /// The params, if present.
+    #[must_use]
     pub fn params(&self) -> Children<ClosureParam> {
         support::children(&self.syntax)
     }
@@ -481,18 +516,22 @@ impl AstNode for Const {
 
 impl Const {
     /// The annotation, if present.
+    #[must_use]
     pub fn annotation(&self) -> Option<Type> {
         support::child(&self.syntax, 0)
     }
     /// The name, if present.
+    #[must_use]
     pub fn name(&self) -> Option<SyntaxToken> {
         support::token(&self.syntax, SyntaxKind::LowerIdent)
     }
     /// The value, if present.
+    #[must_use]
     pub fn value(&self) -> Option<Expr> {
         support::child(&self.syntax, 0)
     }
     /// The visibility, if present.
+    #[must_use]
     pub fn visibility(&self) -> Option<Visibility> {
         support::child(&self.syntax, 0)
     }
@@ -532,6 +571,7 @@ impl AstNode for DeferStmt {
 
 impl DeferStmt {
     /// The value, if present.
+    #[must_use]
     pub fn value(&self) -> Option<Expr> {
         support::child(&self.syntax, 0)
     }
@@ -555,10 +595,12 @@ impl AstNode for DerivedTrait {
 
 impl DerivedTrait {
     /// The function, if present.
+    #[must_use]
     pub fn function(&self) -> Option<SyntaxToken> {
         support::token(&self.syntax, SyntaxKind::LowerIdent)
     }
     /// The name, if present.
+    #[must_use]
     pub fn name(&self) -> Option<TypeName> {
         support::child(&self.syntax, 0)
     }
@@ -582,6 +624,7 @@ impl AstNode for DerivingClause {
 
 impl DerivingClause {
     /// The traits, if present.
+    #[must_use]
     pub fn traits(&self) -> Children<DerivedTrait> {
         support::children(&self.syntax)
     }
@@ -605,26 +648,32 @@ impl AstNode for Effect {
 
 impl Effect {
     /// The alias, if present.
+    #[must_use]
     pub fn alias(&self) -> Option<Row> {
         support::child(&self.syntax, 0)
     }
     /// The deriving, if present.
+    #[must_use]
     pub fn deriving(&self) -> Option<DerivingClause> {
         support::child(&self.syntax, 0)
     }
     /// The generics, if present.
+    #[must_use]
     pub fn generics(&self) -> Option<GenericParams> {
         support::child(&self.syntax, 0)
     }
     /// The members, if present.
+    #[must_use]
     pub fn members(&self) -> Option<MemberList> {
         support::child(&self.syntax, 0)
     }
     /// The name, if present.
+    #[must_use]
     pub fn name(&self) -> Option<SyntaxToken> {
         support::token(&self.syntax, SyntaxKind::UpperIdent)
     }
     /// The visibility, if present.
+    #[must_use]
     pub fn visibility(&self) -> Option<Visibility> {
         support::child(&self.syntax, 0)
     }
@@ -648,10 +697,12 @@ impl AstNode for EffectRef {
 
 impl EffectRef {
     /// The arguments, if present.
+    #[must_use]
     pub fn arguments(&self) -> Option<TypeArgs> {
         support::child(&self.syntax, 0)
     }
     /// The name, if present.
+    #[must_use]
     pub fn name(&self) -> Option<TypeName> {
         support::child(&self.syntax, 0)
     }
@@ -691,6 +742,7 @@ impl AstNode for ExprStmt {
 
 impl ExprStmt {
     /// The value, if present.
+    #[must_use]
     pub fn value(&self) -> Option<Expr> {
         support::child(&self.syntax, 0)
     }
@@ -714,14 +766,17 @@ impl AstNode for Extern {
 
 impl Extern {
     /// The members, if present.
+    #[must_use]
     pub fn members(&self) -> Option<MemberList> {
         support::child(&self.syntax, 0)
     }
     /// The source, if present.
+    #[must_use]
     pub fn source(&self) -> Option<StringLit> {
         support::child(&self.syntax, 1)
     }
     /// The target, if present.
+    #[must_use]
     pub fn target(&self) -> Option<StringLit> {
         support::child(&self.syntax, 0)
     }
@@ -745,10 +800,12 @@ impl AstNode for Field {
 
 impl Field {
     /// The annotation, if present.
+    #[must_use]
     pub fn annotation(&self) -> Option<Type> {
         support::child(&self.syntax, 0)
     }
     /// The name, if present.
+    #[must_use]
     pub fn name(&self) -> Option<SyntaxToken> {
         support::token(&self.syntax, SyntaxKind::LowerIdent)
     }
@@ -772,6 +829,7 @@ impl AstNode for FieldExpr {
 
 impl FieldExpr {
     /// The value, if present.
+    #[must_use]
     pub fn value(&self) -> Option<Expr> {
         support::child(&self.syntax, 0)
     }
@@ -795,6 +853,7 @@ impl AstNode for FieldList {
 
 impl FieldList {
     /// The fields, if present.
+    #[must_use]
     pub fn fields(&self) -> Children<Field> {
         support::children(&self.syntax)
     }
@@ -818,30 +877,37 @@ impl AstNode for Fn {
 
 impl Fn {
     /// The body, if present.
+    #[must_use]
     pub fn body(&self) -> Option<Block> {
         support::child(&self.syntax, 0)
     }
     /// The effects, if present.
+    #[must_use]
     pub fn effects(&self) -> Option<Row> {
         support::child(&self.syntax, 0)
     }
     /// The generics, if present.
+    #[must_use]
     pub fn generics(&self) -> Option<GenericParams> {
         support::child(&self.syntax, 0)
     }
     /// The name, if present.
+    #[must_use]
     pub fn name(&self) -> Option<SyntaxToken> {
         support::token(&self.syntax, SyntaxKind::LowerIdent)
     }
     /// The params, if present.
+    #[must_use]
     pub fn params(&self) -> Option<ParamList> {
         support::child(&self.syntax, 0)
     }
     /// The return type, if present.
+    #[must_use]
     pub fn return_type(&self) -> Option<Type> {
         support::child(&self.syntax, 0)
     }
     /// The visibility, if present.
+    #[must_use]
     pub fn visibility(&self) -> Option<Visibility> {
         support::child(&self.syntax, 0)
     }
@@ -865,14 +931,17 @@ impl AstNode for FnType {
 
 impl FnType {
     /// The effects, if present.
+    #[must_use]
     pub fn effects(&self) -> Option<Row> {
         support::child(&self.syntax, 0)
     }
     /// The params, if present.
+    #[must_use]
     pub fn params(&self) -> Option<TupleType> {
         support::child(&self.syntax, 0)
     }
     /// The return type, if present.
+    #[must_use]
     pub fn return_type(&self) -> Option<Type> {
         support::child(&self.syntax, 1)
     }
@@ -896,14 +965,17 @@ impl AstNode for ForExpr {
 
 impl ForExpr {
     /// The body, if present.
+    #[must_use]
     pub fn body(&self) -> Option<Block> {
         support::child(&self.syntax, 0)
     }
     /// The items, if present.
+    #[must_use]
     pub fn items(&self) -> Option<Expr> {
         support::child(&self.syntax, 0)
     }
     /// The pattern, if present.
+    #[must_use]
     pub fn pattern(&self) -> Option<Pattern> {
         support::child(&self.syntax, 0)
     }
@@ -927,14 +999,17 @@ impl AstNode for GenericParam {
 
 impl GenericParam {
     /// The bounds, if present.
+    #[must_use]
     pub fn bounds(&self) -> Children<Bound> {
         support::children(&self.syntax)
     }
     /// The name, if present.
+    #[must_use]
     pub fn name(&self) -> Option<SyntaxToken> {
         support::token(&self.syntax, SyntaxKind::UpperIdent)
     }
     /// The once, if present.
+    #[must_use]
     pub fn once(&self) -> Option<SyntaxToken> {
         support::token(&self.syntax, SyntaxKind::OnceKw)
     }
@@ -958,6 +1033,7 @@ impl AstNode for GenericParams {
 
 impl GenericParams {
     /// The params, if present.
+    #[must_use]
     pub fn params(&self) -> Children<GenericParam> {
         support::children(&self.syntax)
     }
@@ -981,6 +1057,7 @@ impl AstNode for Guard {
 
 impl Guard {
     /// The condition, if present.
+    #[must_use]
     pub fn condition(&self) -> Option<Expr> {
         support::child(&self.syntax, 0)
     }
@@ -1004,10 +1081,12 @@ impl AstNode for HandleExpr {
 
 impl HandleExpr {
     /// The body, if present.
+    #[must_use]
     pub fn body(&self) -> Option<Expr> {
         support::child(&self.syntax, 0)
     }
     /// The clauses, if present.
+    #[must_use]
     pub fn clauses(&self) -> Option<ClauseList> {
         support::child(&self.syntax, 0)
     }
@@ -1031,6 +1110,7 @@ impl AstNode for HoleExpr {
 
 impl HoleExpr {
     /// The name, if present.
+    #[must_use]
     pub fn name(&self) -> Option<SyntaxToken> {
         support::token(&self.syntax, SyntaxKind::LowerIdent)
     }
@@ -1054,22 +1134,27 @@ impl AstNode for IfExpr {
 
 impl IfExpr {
     /// The condition, if present.
+    #[must_use]
     pub fn condition(&self) -> Option<Expr> {
         support::child(&self.syntax, 0)
     }
     /// The else block, if present.
+    #[must_use]
     pub fn else_block(&self) -> Option<Block> {
         support::child(&self.syntax, 1)
     }
     /// The else if, if present.
+    #[must_use]
     pub fn else_if(&self) -> Option<IfExpr> {
         support::child(&self.syntax, 0)
     }
     /// The let condition, if present.
+    #[must_use]
     pub fn let_condition(&self) -> Option<LetCondition> {
         support::child(&self.syntax, 0)
     }
     /// The then block, if present.
+    #[must_use]
     pub fn then_block(&self) -> Option<Block> {
         support::child(&self.syntax, 0)
     }
@@ -1093,18 +1178,22 @@ impl AstNode for Impl {
 
 impl Impl {
     /// The generics, if present.
+    #[must_use]
     pub fn generics(&self) -> Option<GenericParams> {
         support::child(&self.syntax, 0)
     }
     /// The members, if present.
+    #[must_use]
     pub fn members(&self) -> Option<MemberList> {
         support::child(&self.syntax, 0)
     }
     /// The target, if present.
+    #[must_use]
     pub fn target(&self) -> Option<Type> {
         support::child(&self.syntax, 0)
     }
     /// The trait name, if present.
+    #[must_use]
     pub fn trait_name(&self) -> Option<TypeName> {
         support::child(&self.syntax, 0)
     }
@@ -1128,6 +1217,7 @@ impl AstNode for Import {
 
 impl Import {
     /// The names, if present.
+    #[must_use]
     pub fn names(&self) -> Option<ImportList> {
         support::child(&self.syntax, 0)
     }
@@ -1155,6 +1245,7 @@ impl AstNode for ImportList {
 
 impl ImportList {
     /// The names, if present.
+    #[must_use]
     pub fn names(&self) -> Children<ImportName> {
         support::children(&self.syntax)
     }
@@ -1178,10 +1269,12 @@ impl AstNode for ImportName {
 
 impl ImportName {
     /// The lower, if present.
+    #[must_use]
     pub fn lower(&self) -> Option<SyntaxToken> {
         support::token(&self.syntax, SyntaxKind::LowerIdent)
     }
     /// The upper, if present.
+    #[must_use]
     pub fn upper(&self) -> Option<SyntaxToken> {
         support::token(&self.syntax, SyntaxKind::UpperIdent)
     }
@@ -1205,10 +1298,12 @@ impl AstNode for IndexExpr {
 
 impl IndexExpr {
     /// The index, if present.
+    #[must_use]
     pub fn index(&self) -> Option<Expr> {
         support::child(&self.syntax, 1)
     }
     /// The value, if present.
+    #[must_use]
     pub fn value(&self) -> Option<Expr> {
         support::child(&self.syntax, 0)
     }
@@ -1232,6 +1327,7 @@ impl AstNode for Interpolation {
 
 impl Interpolation {
     /// The value, if present.
+    #[must_use]
     pub fn value(&self) -> Option<Expr> {
         support::child(&self.syntax, 0)
     }
@@ -1255,10 +1351,12 @@ impl AstNode for LetCondition {
 
 impl LetCondition {
     /// The pattern, if present.
+    #[must_use]
     pub fn pattern(&self) -> Option<Pattern> {
         support::child(&self.syntax, 0)
     }
     /// The value, if present.
+    #[must_use]
     pub fn value(&self) -> Option<Expr> {
         support::child(&self.syntax, 0)
     }
@@ -1282,18 +1380,22 @@ impl AstNode for LetStmt {
 
 impl LetStmt {
     /// The annotation, if present.
+    #[must_use]
     pub fn annotation(&self) -> Option<Type> {
         support::child(&self.syntax, 0)
     }
     /// The mutable, if present.
+    #[must_use]
     pub fn mutable(&self) -> Option<SyntaxToken> {
         support::token(&self.syntax, SyntaxKind::MutKw)
     }
     /// The pattern, if present.
+    #[must_use]
     pub fn pattern(&self) -> Option<Pattern> {
         support::child(&self.syntax, 0)
     }
     /// The value, if present.
+    #[must_use]
     pub fn value(&self) -> Option<Expr> {
         support::child(&self.syntax, 0)
     }
@@ -1333,6 +1435,7 @@ impl AstNode for LiteralPat {
 
 impl LiteralPat {
     /// The text, if present.
+    #[must_use]
     pub fn text(&self) -> Option<StringLit> {
         support::child(&self.syntax, 0)
     }
@@ -1356,18 +1459,22 @@ impl AstNode for MatchArm {
 
 impl MatchArm {
     /// The assignment, if present.
+    #[must_use]
     pub fn assignment(&self) -> Option<Assignment> {
         support::child(&self.syntax, 0)
     }
     /// The body, if present.
+    #[must_use]
     pub fn body(&self) -> Option<Expr> {
         support::child(&self.syntax, 0)
     }
     /// The guard, if present.
+    #[must_use]
     pub fn guard(&self) -> Option<Guard> {
         support::child(&self.syntax, 0)
     }
     /// The pattern, if present.
+    #[must_use]
     pub fn pattern(&self) -> Option<Pattern> {
         support::child(&self.syntax, 0)
     }
@@ -1391,6 +1498,7 @@ impl AstNode for MatchArmList {
 
 impl MatchArmList {
     /// The arms, if present.
+    #[must_use]
     pub fn arms(&self) -> Children<MatchArm> {
         support::children(&self.syntax)
     }
@@ -1414,10 +1522,12 @@ impl AstNode for MatchExpr {
 
 impl MatchExpr {
     /// The arms, if present.
+    #[must_use]
     pub fn arms(&self) -> Option<MatchArmList> {
         support::child(&self.syntax, 0)
     }
     /// The value, if present.
+    #[must_use]
     pub fn value(&self) -> Option<Expr> {
         support::child(&self.syntax, 0)
     }
@@ -1441,10 +1551,12 @@ impl AstNode for MemberList {
 
 impl MemberList {
     /// The functions, if present.
+    #[must_use]
     pub fn functions(&self) -> Children<Fn> {
         support::children(&self.syntax)
     }
     /// The types, if present.
+    #[must_use]
     pub fn types(&self) -> Children<AssocType> {
         support::children(&self.syntax)
     }
@@ -1468,6 +1580,7 @@ impl AstNode for ModeType {
 
 impl ModeType {
     /// The inner, if present.
+    #[must_use]
     pub fn inner(&self) -> Option<Type> {
         support::child(&self.syntax, 0)
     }
@@ -1507,6 +1620,7 @@ impl AstNode for OrPat {
 
 impl OrPat {
     /// The alternatives, if present.
+    #[must_use]
     pub fn alternatives(&self) -> Children<Pattern> {
         support::children(&self.syntax)
     }
@@ -1530,14 +1644,17 @@ impl AstNode for Param {
 
 impl Param {
     /// The annotation, if present.
+    #[must_use]
     pub fn annotation(&self) -> Option<Type> {
         support::child(&self.syntax, 0)
     }
     /// The mutable, if present.
+    #[must_use]
     pub fn mutable(&self) -> Option<SyntaxToken> {
         support::token(&self.syntax, SyntaxKind::MutKw)
     }
     /// The name, if present.
+    #[must_use]
     pub fn name(&self) -> Option<SyntaxToken> {
         support::token(&self.syntax, SyntaxKind::LowerIdent)
     }
@@ -1561,10 +1678,12 @@ impl AstNode for ParamList {
 
 impl ParamList {
     /// The params, if present.
+    #[must_use]
     pub fn params(&self) -> Children<Param> {
         support::children(&self.syntax)
     }
     /// The self param, if present.
+    #[must_use]
     pub fn self_param(&self) -> Option<SelfParam> {
         support::child(&self.syntax, 0)
     }
@@ -1588,6 +1707,7 @@ impl AstNode for ParenExpr {
 
 impl ParenExpr {
     /// The inner, if present.
+    #[must_use]
     pub fn inner(&self) -> Option<Expr> {
         support::child(&self.syntax, 0)
     }
@@ -1611,10 +1731,12 @@ impl AstNode for PathType {
 
 impl PathType {
     /// The arguments, if present.
+    #[must_use]
     pub fn arguments(&self) -> Option<TypeArgs> {
         support::child(&self.syntax, 0)
     }
     /// The name, if present.
+    #[must_use]
     pub fn name(&self) -> Option<TypeName> {
         support::child(&self.syntax, 0)
     }
@@ -1638,6 +1760,7 @@ impl AstNode for PatternList {
 
 impl PatternList {
     /// The patterns, if present.
+    #[must_use]
     pub fn patterns(&self) -> Children<Pattern> {
         support::children(&self.syntax)
     }
@@ -1661,10 +1784,12 @@ impl AstNode for PipeExpr {
 
 impl PipeExpr {
     /// The stage, if present.
+    #[must_use]
     pub fn stage(&self) -> Option<Stage> {
         support::child(&self.syntax, 0)
     }
     /// The value, if present.
+    #[must_use]
     pub fn value(&self) -> Option<Expr> {
         support::child(&self.syntax, 0)
     }
@@ -1688,6 +1813,7 @@ impl AstNode for QuestionExpr {
 
 impl QuestionExpr {
     /// The value, if present.
+    #[must_use]
     pub fn value(&self) -> Option<Expr> {
         support::child(&self.syntax, 0)
     }
@@ -1711,10 +1837,12 @@ impl AstNode for RecordExpr {
 
 impl RecordExpr {
     /// The fields, if present.
+    #[must_use]
     pub fn fields(&self) -> Option<RecordExprFields> {
         support::child(&self.syntax, 0)
     }
     /// The name, if present.
+    #[must_use]
     pub fn name(&self) -> Option<Expr> {
         support::child(&self.syntax, 0)
     }
@@ -1738,10 +1866,12 @@ impl AstNode for RecordExprField {
 
 impl RecordExprField {
     /// The name, if present.
+    #[must_use]
     pub fn name(&self) -> Option<SyntaxToken> {
         support::token(&self.syntax, SyntaxKind::LowerIdent)
     }
     /// The value, if present.
+    #[must_use]
     pub fn value(&self) -> Option<Expr> {
         support::child(&self.syntax, 0)
     }
@@ -1765,6 +1895,7 @@ impl AstNode for RecordExprFields {
 
 impl RecordExprFields {
     /// The fields, if present.
+    #[must_use]
     pub fn fields(&self) -> Children<RecordExprField> {
         support::children(&self.syntax)
     }
@@ -1788,14 +1919,17 @@ impl AstNode for RecordPat {
 
 impl RecordPat {
     /// The fields, if present.
+    #[must_use]
     pub fn fields(&self) -> Children<RecordPatField> {
         support::children(&self.syntax)
     }
     /// The name, if present.
+    #[must_use]
     pub fn name(&self) -> Option<TypeName> {
         support::child(&self.syntax, 0)
     }
     /// The rest, if present.
+    #[must_use]
     pub fn rest(&self) -> Option<RestPat> {
         support::child(&self.syntax, 0)
     }
@@ -1819,10 +1953,12 @@ impl AstNode for RecordPatField {
 
 impl RecordPatField {
     /// The name, if present.
+    #[must_use]
     pub fn name(&self) -> Option<SyntaxToken> {
         support::token(&self.syntax, SyntaxKind::LowerIdent)
     }
     /// The pattern, if present.
+    #[must_use]
     pub fn pattern(&self) -> Option<Pattern> {
         support::child(&self.syntax, 0)
     }
@@ -1862,14 +1998,17 @@ impl AstNode for ReturnClause {
 
 impl ReturnClause {
     /// The assignment, if present.
+    #[must_use]
     pub fn assignment(&self) -> Option<Assignment> {
         support::child(&self.syntax, 0)
     }
     /// The body, if present.
+    #[must_use]
     pub fn body(&self) -> Option<Expr> {
         support::child(&self.syntax, 0)
     }
     /// The pattern, if present.
+    #[must_use]
     pub fn pattern(&self) -> Option<Pattern> {
         support::child(&self.syntax, 0)
     }
@@ -1893,6 +2032,7 @@ impl AstNode for ReturnExpr {
 
 impl ReturnExpr {
     /// The value, if present.
+    #[must_use]
     pub fn value(&self) -> Option<Expr> {
         support::child(&self.syntax, 0)
     }
@@ -1916,10 +2056,12 @@ impl AstNode for Row {
 
 impl Row {
     /// The effects, if present.
+    #[must_use]
     pub fn effects(&self) -> Children<EffectRef> {
         support::children(&self.syntax)
     }
     /// The variable, if present.
+    #[must_use]
     pub fn variable(&self) -> Option<SyntaxToken> {
         support::token(&self.syntax, SyntaxKind::UpperIdent)
     }
@@ -1959,10 +2101,12 @@ impl AstNode for SourceFile {
 
 impl SourceFile {
     /// The imports, if present.
+    #[must_use]
     pub fn imports(&self) -> Children<Import> {
         support::children(&self.syntax)
     }
     /// The items, if present.
+    #[must_use]
     pub fn items(&self) -> Children<Item> {
         support::children(&self.syntax)
     }
@@ -1986,6 +2130,7 @@ impl AstNode for Stage {
 
 impl Stage {
     /// The arguments, if present.
+    #[must_use]
     pub fn arguments(&self) -> Option<ArgList> {
         support::child(&self.syntax, 0)
     }
@@ -2009,6 +2154,7 @@ impl AstNode for StringLit {
 
 impl StringLit {
     /// The interpolations, if present.
+    #[must_use]
     pub fn interpolations(&self) -> Children<Interpolation> {
         support::children(&self.syntax)
     }
@@ -2032,10 +2178,12 @@ impl AstNode for TemplateExpr {
 
 impl TemplateExpr {
     /// The tag, if present.
+    #[must_use]
     pub fn tag(&self) -> Option<SyntaxToken> {
         support::token(&self.syntax, SyntaxKind::LowerIdent)
     }
     /// The text, if present.
+    #[must_use]
     pub fn text(&self) -> Option<StringLit> {
         support::child(&self.syntax, 0)
     }
@@ -2059,10 +2207,12 @@ impl AstNode for Test {
 
 impl Test {
     /// The body, if present.
+    #[must_use]
     pub fn body(&self) -> Option<Block> {
         support::child(&self.syntax, 0)
     }
     /// The name, if present.
+    #[must_use]
     pub fn name(&self) -> Option<StringLit> {
         support::child(&self.syntax, 0)
     }
@@ -2086,18 +2236,22 @@ impl AstNode for Trait {
 
 impl Trait {
     /// The bounds, if present.
+    #[must_use]
     pub fn bounds(&self) -> Children<Bound> {
         support::children(&self.syntax)
     }
     /// The members, if present.
+    #[must_use]
     pub fn members(&self) -> Option<MemberList> {
         support::child(&self.syntax, 0)
     }
     /// The name, if present.
+    #[must_use]
     pub fn name(&self) -> Option<SyntaxToken> {
         support::token(&self.syntax, SyntaxKind::UpperIdent)
     }
     /// The visibility, if present.
+    #[must_use]
     pub fn visibility(&self) -> Option<Visibility> {
         support::child(&self.syntax, 0)
     }
@@ -2121,6 +2275,7 @@ impl AstNode for TryExpr {
 
 impl TryExpr {
     /// The value, if present.
+    #[must_use]
     pub fn value(&self) -> Option<Expr> {
         support::child(&self.syntax, 0)
     }
@@ -2144,6 +2299,7 @@ impl AstNode for TupleExpr {
 
 impl TupleExpr {
     /// The elements, if present.
+    #[must_use]
     pub fn elements(&self) -> Children<Expr> {
         support::children(&self.syntax)
     }
@@ -2167,6 +2323,7 @@ impl AstNode for TuplePat {
 
 impl TuplePat {
     /// The elements, if present.
+    #[must_use]
     pub fn elements(&self) -> Children<Pattern> {
         support::children(&self.syntax)
     }
@@ -2190,6 +2347,7 @@ impl AstNode for TupleType {
 
 impl TupleType {
     /// The elements, if present.
+    #[must_use]
     pub fn elements(&self) -> Children<Type> {
         support::children(&self.syntax)
     }
@@ -2213,10 +2371,12 @@ impl AstNode for TypeArgs {
 
 impl TypeArgs {
     /// The rows, if present.
+    #[must_use]
     pub fn rows(&self) -> Children<Row> {
         support::children(&self.syntax)
     }
     /// The types, if present.
+    #[must_use]
     pub fn types(&self) -> Children<Type> {
         support::children(&self.syntax)
     }
@@ -2240,34 +2400,42 @@ impl AstNode for TypeDecl {
 
 impl TypeDecl {
     /// The alias, if present.
+    #[must_use]
     pub fn alias(&self) -> Option<Type> {
         support::child(&self.syntax, 0)
     }
     /// The deriving, if present.
+    #[must_use]
     pub fn deriving(&self) -> Option<DerivingClause> {
         support::child(&self.syntax, 0)
     }
     /// The fields, if present.
+    #[must_use]
     pub fn fields(&self) -> Option<FieldList> {
         support::child(&self.syntax, 0)
     }
     /// The generics, if present.
+    #[must_use]
     pub fn generics(&self) -> Option<GenericParams> {
         support::child(&self.syntax, 0)
     }
     /// The name, if present.
+    #[must_use]
     pub fn name(&self) -> Option<SyntaxToken> {
         support::token(&self.syntax, SyntaxKind::UpperIdent)
     }
     /// The opaque, if present.
+    #[must_use]
     pub fn opaque(&self) -> Option<SyntaxToken> {
         support::token(&self.syntax, SyntaxKind::OpaqueKw)
     }
     /// The variants, if present.
+    #[must_use]
     pub fn variants(&self) -> Children<Variant> {
         support::children(&self.syntax)
     }
     /// The visibility, if present.
+    #[must_use]
     pub fn visibility(&self) -> Option<Visibility> {
         support::child(&self.syntax, 0)
     }
@@ -2295,6 +2463,7 @@ impl TypeName {
         support::tokens(&self.syntax, SyntaxKind::LowerIdent)
     }
     /// The name, if present.
+    #[must_use]
     pub fn name(&self) -> Option<SyntaxToken> {
         support::token(&self.syntax, SyntaxKind::UpperIdent)
     }
@@ -2318,6 +2487,7 @@ impl AstNode for UnaryExpr {
 
 impl UnaryExpr {
     /// The operand, if present.
+    #[must_use]
     pub fn operand(&self) -> Option<Expr> {
         support::child(&self.syntax, 0)
     }
@@ -2341,10 +2511,12 @@ impl AstNode for UpdateExpr {
 
 impl UpdateExpr {
     /// The base, if present.
+    #[must_use]
     pub fn base(&self) -> Option<Expr> {
         support::child(&self.syntax, 0)
     }
     /// The fields, if present.
+    #[must_use]
     pub fn fields(&self) -> Children<RecordExprField> {
         support::children(&self.syntax)
     }
@@ -2368,14 +2540,17 @@ impl AstNode for Variant {
 
 impl Variant {
     /// The fields, if present.
+    #[must_use]
     pub fn fields(&self) -> Option<FieldList> {
         support::child(&self.syntax, 0)
     }
     /// The name, if present.
+    #[must_use]
     pub fn name(&self) -> Option<SyntaxToken> {
         support::token(&self.syntax, SyntaxKind::UpperIdent)
     }
     /// The payload, if present.
+    #[must_use]
     pub fn payload(&self) -> Option<TupleType> {
         support::child(&self.syntax, 0)
     }
@@ -2399,10 +2574,12 @@ impl AstNode for VariantPat {
 
 impl VariantPat {
     /// The name, if present.
+    #[must_use]
     pub fn name(&self) -> Option<TypeName> {
         support::child(&self.syntax, 0)
     }
     /// The payload, if present.
+    #[must_use]
     pub fn payload(&self) -> Option<PatternList> {
         support::child(&self.syntax, 0)
     }
@@ -2442,14 +2619,17 @@ impl AstNode for WhileExpr {
 
 impl WhileExpr {
     /// The body, if present.
+    #[must_use]
     pub fn body(&self) -> Option<Block> {
         support::child(&self.syntax, 0)
     }
     /// The condition, if present.
+    #[must_use]
     pub fn condition(&self) -> Option<Expr> {
         support::child(&self.syntax, 0)
     }
     /// The let condition, if present.
+    #[must_use]
     pub fn let_condition(&self) -> Option<LetCondition> {
         support::child(&self.syntax, 0)
     }

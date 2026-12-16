@@ -52,6 +52,7 @@ impl Types {
     }
 
     /// Looks up a type.
+    #[must_use]
     pub fn get(&self, id: TyId) -> &Ty {
         &self.all[id]
     }

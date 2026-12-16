@@ -21,11 +21,13 @@ pub struct ParamId(u32);
 
 impl ParamId {
     /// The type parameter at a position, counted from zero.
+    #[must_use]
     pub fn new(position: usize) -> Self {
         Self(u32::try_from(position).unwrap_or(u32::MAX))
     }
 
     /// Its position, counted from zero.
+    #[must_use]
     pub fn position(self) -> usize {
         usize::try_from(self.0).unwrap_or(usize::MAX)
     }

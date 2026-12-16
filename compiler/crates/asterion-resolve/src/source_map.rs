@@ -169,6 +169,7 @@ impl SourceMap {
     }
 
     /// The current position of a node of this file.
+    #[must_use]
     pub fn find(&self, anchor: Anchor) -> Option<TextRange> {
         let ranges = self.items.get(&anchor.item)?;
         ranges.get(anchor.node.position()).copied()

@@ -14,6 +14,7 @@ use crate::types::written;
 use crate::types::written::{Source, Written};
 
 /// Checks the types in the signature of a declaration.
+#[must_use]
 pub fn check_signature(item: ItemId, signature: &Signature, context: &Context<'_>) -> Diagnostics {
     let mut diagnostics = Diagnostics::default();
     if let Some((rule, what)) = unsupported(item, signature, context) {

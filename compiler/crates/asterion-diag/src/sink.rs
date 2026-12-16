@@ -40,11 +40,13 @@ pub struct Diagnostic {
 
 impl Diagnostic {
     /// How serious it is.
+    #[must_use]
     pub fn severity(&self) -> Severity {
         self.severity
     }
 
     /// What it says.
+    #[must_use]
     pub fn report(&self) -> &Report {
         &self.report
     }

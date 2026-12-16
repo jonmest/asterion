@@ -28,6 +28,7 @@ impl NodeId {
     }
 
     /// Its place in a list with one entry for each node.
+    #[must_use]
     pub fn position(self) -> usize {
         usize::try_from(self.0).unwrap_or(usize::MAX)
     }

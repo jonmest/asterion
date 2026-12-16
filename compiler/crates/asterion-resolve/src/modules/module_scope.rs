@@ -34,6 +34,7 @@ impl ModuleScope {
 }
 
 /// Finds the names that the module in `file` can use, and reports imports that do not work.
+#[must_use]
 pub fn module_scope(file: FileId, program: &Program<'_>) -> (ModuleScope, Diagnostics) {
     let mut builder = Builder {
         file,

@@ -97,31 +97,37 @@ impl Report {
     }
 
     /// The rule of the specification behind this report. Internal compiler errors have none.
+    #[must_use]
     pub fn rule(&self) -> Option<SpecRule> {
         self.rule
     }
 
     /// The place of the problem.
+    #[must_use]
     pub fn location(&self) -> Location {
         self.location
     }
 
     /// The problem in one sentence.
+    #[must_use]
     pub fn message(&self) -> &str {
         &self.message
     }
 
     /// Other places that matter.
+    #[must_use]
     pub fn labels(&self) -> &[Label] {
         &self.labels
     }
 
     /// Background information.
+    #[must_use]
     pub fn notes(&self) -> &[String] {
         &self.notes
     }
 
     /// Suggested changes.
+    #[must_use]
     pub fn hints(&self) -> &[Hint] {
         &self.hints
     }

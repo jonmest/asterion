@@ -5,12 +5,14 @@ use super::generated::{KEYWORDS, KINDS, SyntaxKind};
 
 impl SyntaxKind {
     /// The words that describe a token in error messages.
+    #[must_use]
     pub fn description(self) -> &'static str {
         let entry = KINDS.get(usize::from(self.number()));
         entry.map_or("code", |(_, description)| description)
     }
 
     /// Whether a token has no meaning for the parser.
+    #[must_use]
     pub const fn is_trivia(self) -> bool {
         TokenSet::new(&[
             Self::ByteOrderMark,
@@ -23,6 +25,7 @@ impl SyntaxKind {
     }
 
     /// Whether a token is a comment of any sort.
+    #[must_use]
     pub const fn is_comment(self) -> bool {
         TokenSet::new(&[Self::LineComment, Self::DocComment, Self::BlockComment]).contains(self)
     }

@@ -70,6 +70,7 @@ pub(crate) struct Hole {
 }
 
 /// Checks the code of a function, a constant, or a test.
+#[must_use]
 pub fn check_body(
     item: ItemId,
     signature: &Signature,

@@ -26,6 +26,7 @@ impl SyntaxError {
     }
 
     /// The report about this error in `file`.
+    #[must_use]
     pub fn report(&self, file: FileId) -> Report {
         let location = Location::Text(Span {
             file,

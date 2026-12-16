@@ -21,6 +21,7 @@ impl Modules {
     }
 
     /// The file of a module.
+    #[must_use]
     pub fn find(&self, path: &str) -> Option<FileId> {
         self.files.get(path).copied()
     }
@@ -44,6 +45,7 @@ pub struct Program<'program> {
 
 impl<'program> Program<'program> {
     /// Looks up a declaration.
+    #[must_use]
     pub fn item(&self, id: ItemId) -> Option<&'program Item> {
         (self.trees)(id.file).item(id)
     }
@@ -166,6 +168,7 @@ impl Primitive {
     ];
 
     /// Its name in code.
+    #[must_use]
     pub fn name(self) -> &'static str {
         match self {
             Self::I8 => "i8",
@@ -188,11 +191,13 @@ impl Primitive {
     }
 
     /// Whether it is `f32` or `f64`.
+    #[must_use]
     pub fn is_float(self) -> bool {
         matches!(self, Self::F32 | Self::F64)
     }
 
     /// The smallest and largest value, if it is a type for whole numbers (TYP-01, TYP-45).
+    #[must_use]
     pub fn integer_range(self) -> Option<(i128, i128)> {
         const LARGEST_SIZE: i128 = (1 << 53) - 1;
         Some(match self {
@@ -216,11 +221,13 @@ impl Primitive {
     }
 
     /// Whether it is a type for numbers.
+    #[must_use]
     pub fn is_number(self) -> bool {
         self.is_float() || self.integer_range().is_some()
     }
 
     /// The type with this name.
+    #[must_use]
     pub fn named(name: &str) -> Option<Self> {
         Self::ALL
             .into_iter()
@@ -230,6 +237,7 @@ impl Primitive {
 
 impl Names<'_> {
     /// What `name` stands for, apart from local variables and type parameters.
+    #[must_use]
     pub fn find(&self, name: Symbol) -> Option<Definition> {
         let in_prelude = || {
             let found = self.prelude?.find(name)?;

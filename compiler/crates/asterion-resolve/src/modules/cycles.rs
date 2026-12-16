@@ -23,6 +23,7 @@ struct Step<'program> {
 
 /// Reports every import that leads back to a module that is on the way to it. The search uses a
 /// list instead of recursion, so a long chain of imports is no problem (ARC-20).
+#[must_use]
 pub fn import_cycles(program: &Program<'_>) -> Diagnostics {
     let mut diagnostics = Diagnostics::default();
     let mut progress = UnorderedMap::default();

@@ -143,6 +143,7 @@ pub struct Derived {
 
 /// Resolves the signature of a declaration. `syntax_error` is the proof that the parser reported
 /// errors in this file, if it did.
+#[must_use]
 pub fn signature(
     declaration: &Declaration,
     names: &Names<'_>,

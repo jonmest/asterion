@@ -35,22 +35,26 @@ pub struct Parse {
 
 impl Parse {
     /// The root of the tree.
+    #[must_use]
     pub fn syntax(&self) -> SyntaxNode {
         SyntaxNode::new_root(self.green.clone())
     }
 
     /// The problems, in the order of the text.
+    #[must_use]
     pub fn errors(&self) -> &[SyntaxError] {
         &self.errors
     }
 }
 
 /// Parses a whole file.
+#[must_use]
 pub fn parse(text: &str) -> Parse {
     parse_as(Entry::File, text)
 }
 
 /// Parses `text` as something other than a file.
+#[must_use]
 pub fn parse_as(entry: Entry, text: &str) -> Parse {
     let (tokens, mut errors) = lexer::lex(text);
     let (green, parse_errors) = parser::parse(entry, text, &tokens);

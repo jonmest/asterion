@@ -15,6 +15,7 @@ use crate::source_map::Declaration;
 
 /// Resolves the code of a declaration, if it has any. `syntax_error` is the proof that the parser
 /// reported errors in this file, if it did.
+#[must_use]
 pub fn body(
     declaration: &Declaration,
     names: &Names<'_>,

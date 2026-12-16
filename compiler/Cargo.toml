@@ -85,4 +85,3 @@ excessive_nesting = "deny"
 
 # Pedantic lints that cost more than they give
 module_name_repetitions = "allow"
-must_use_candidate = "allow"

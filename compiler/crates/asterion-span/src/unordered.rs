@@ -48,11 +48,13 @@ impl<K: Eq + Hash, V> UnorderedMap<K, V> {
     }
 
     /// The number of entries.
+    #[must_use]
     pub fn len(&self) -> usize {
         self.inner.len()
     }
 
     /// Whether the map has no entries.
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.inner.is_empty()
     }
@@ -88,11 +90,13 @@ impl<T: Eq + Hash> UnorderedSet<T> {
     }
 
     /// The number of values.
+    #[must_use]
     pub fn len(&self) -> usize {
         self.inner.len()
     }
 
     /// Whether the set has no values.
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.inner.is_empty()
     }

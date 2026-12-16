@@ -17,16 +17,19 @@ pub struct SpecRule {
 
 impl SpecRule {
     /// The ID without brackets, such as `MOD-05`.
+    #[must_use]
     pub const fn id(self) -> &'static str {
         self.id
     }
 
     /// The rule as written in the specification, in Markdown.
+    #[must_use]
     pub const fn text(self) -> &'static str {
         self.text
     }
 
     /// Finds a rule by its ID. Case and surrounding brackets do not matter.
+    #[must_use]
     pub fn from_id(id: &str) -> Option<Self> {
         let id = id.trim_start_matches('[').trim_end_matches(']');
         Self::ALL
