@@ -1,0 +1,14 @@
+---
+source: crates/asterion-compile/tests/it/core.rs
+expression: "core(\"\nfn numbers(x: i64) -> i64 { -x + 2 * 3 - -4 / x % 5 }\nfn smallest() -> i8 { -128 }\nfn logic(a: Bool, b: Bool) -> Bool { !a && b || a != b }\nfn never() -> i32 { panic(\\\"a\\\") + panic(\\\"b\\\") }\n\")"
+---
+fn numbers(#0 x: i64) i64.subtract(i64.add(i64.negate(#0), i64.multiply(2i64, 3i64)), i64.remainder(i64.divide(-4i64, #0), 5i64))
+fn smallest() -128i8
+fn logic(#0 a: Bool, #1 b: Bool) match match not(#0) {
+  true => #1
+  false => false
+} {
+  true => true
+  false => not_equal(#0, #1)
+}
+fn never() panic("a")

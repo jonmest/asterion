@@ -3,10 +3,16 @@
 use std::iter;
 
 use asterion_check::{Checked, Context};
-use asterion_diag::Diagnostics;
-use asterion_resolve::{Body, ItemTree, ModuleScope, Modules, Names, Signature};
-use asterion_span::{FileId, ItemId, SymbolTable, UnorderedMap};
+use asterion_core::{Function, Program, Test};
+use asterion_diag::{Diagnostics, Severity};
+use asterion_resolve::{
+    Body, Item, ItemTree, ModuleScope, Modules, Names, Signature, SignatureKind,
+};
+use asterion_span::{FileId, ItemId, Symbol, SymbolTable, UnorderedMap};
 
+use crate::code::lowering;
+use crate::code::lowering::Code;
+use crate::code::unsupported;
 use crate::files::File;
 
 /// The files of a program after parsing.
@@ -20,6 +26,7 @@ pub(crate) struct Project<'symbols> {
 /// A declaration with all names resolved.
 struct Resolved<'program> {
     item: ItemId,
+    module: &'program str,
     /// The names of its module.
     own: &'program ModuleScope,
     prelude: Option<&'program ModuleScope>,
@@ -31,8 +38,9 @@ struct Resolved<'program> {
 type CheckedCode = UnorderedMap<ItemId, Checked>;
 
 impl Project<'_> {
-    /// Runs all steps after parsing, and adds problems to `found`.
-    pub(crate) fn check(&self, found: &mut Vec<Diagnostics>) {
+    /// Runs all steps after parsing. Adds problems to `found`, and returns the program if none of
+    /// them is an error.
+    pub(crate) fn compile(&self, found: &mut Vec<Diagnostics>) -> Option<Program> {
         let mut modules = Modules::default();
         for file in &self.others {
             modules.insert(file.module.clone(), file.id);
@@ -41,10 +49,25 @@ impl Project<'_> {
         let declarations = self.resolve(&modules, &scopes, found);
         let checked = self.check_code(&modules, &declarations, found);
         self.check_files(&modules, &declarations, &checked, found);
+        if has_errors(found) {
+            return None;
+        }
+        let program = self.lower(&declarations, &checked, found);
+        (!has_errors(found)).then_some(program)
     }
 
     pub(crate) fn into_files(self) -> impl Iterator<Item = File> {
         iter::once(self.prelude).chain(self.others)
+    }
+
+    /// The text of a name.
+    pub(crate) fn text(&self, symbol: Symbol) -> String {
+        self.symbols.text(symbol)
+    }
+
+    /// Looks up a declaration.
+    pub(crate) fn item(&self, id: ItemId) -> Option<&Item> {
+        self.file(id.file).tree.item(id)
     }
 
     /// What every step needs to know about the names of the whole program.
@@ -108,6 +131,7 @@ impl Project<'_> {
                 found.extend([problems, more]);
                 declarations.push(Resolved {
                     item: declaration.id,
+                    module: &file.module,
                     own,
                     prelude,
                     signature,
@@ -174,6 +198,42 @@ impl Project<'_> {
             found.push(asterion_check::circular_values(file, &context, &code));
         }
     }
+
+    /// Turns all functions and tests into Core.
+    fn lower(
+        &self,
+        declarations: &[Resolved<'_>],
+        checked: &CheckedCode,
+        found: &mut Vec<Diagnostics>,
+    ) -> Program {
+        let mut program = Program::default();
+        for declaration in declarations {
+            let id = declaration.item;
+            let (Some(body), Some(checked)) = (&declaration.body, checked.get(&id)) else {
+                continue;
+            };
+            let code = Code {
+                item: id,
+                project: self,
+                body,
+                checked,
+            };
+            let Some(body) = lower_code(&declaration.signature, code, found) else {
+                continue;
+            };
+            let name = self.text(id.name);
+            if declaration.signature.kind == SignatureKind::Test {
+                program.tests.push(Test {
+                    module: declaration.module.to_owned(),
+                    name: test_name(&name).to_owned(),
+                    body,
+                });
+            } else {
+                program.functions.push(Function { id, name, body });
+            }
+        }
+        program
+    }
 }
 
 impl Resolved<'_> {
@@ -189,6 +249,19 @@ impl Resolved<'_> {
     }
 }
 
+/// Turns the code of a function or test into Core, unless there is something that is not supported.
+fn lower_code(
+    signature: &Signature,
+    code: Code<'_>,
+    found: &mut Vec<Diagnostics>,
+) -> Option<asterion_core::Body> {
+    let mut problems = unsupported::check(signature, &code);
+    let is_supported = problems.iter().next().is_none();
+    let body = is_supported.then(|| lowering::body(code, &mut problems));
+    found.push(problems);
+    body?.ok()
+}
+
 fn signatures<'program>(
     declarations: &'program [Resolved<'_>],
 ) -> UnorderedMap<ItemId, &'program Signature> {
@@ -197,4 +270,18 @@ fn signatures<'program>(
         signatures.insert(declaration.item, &declaration.signature);
     }
     signatures
+}
+
+fn has_errors(found: &[Diagnostics]) -> bool {
+    let mut diagnostics = found.iter().flat_map(Diagnostics::iter);
+    diagnostics.any(|diagnostic| diagnostic.severity() != Severity::Warning)
+}
+
+/// The text between the quotes of `test "name"`, which identifies a test.
+fn test_name(identity: &str) -> &str {
+    let quoted = identity.strip_prefix("test ").unwrap_or(identity);
+    let inside = quoted
+        .strip_prefix('"')
+        .and_then(|name| name.strip_suffix('"'));
+    inside.unwrap_or(quoted)
 }

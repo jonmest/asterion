@@ -1,0 +1,20 @@
+---
+source: crates/asterion-compile/tests/it/core.rs
+expression: "core(\"\nfn larger(a: i32, b: i32) -> i32 {\n  let a = a\n  let _ = b\n  if a > b { a } else { b }\n}\nfn nothing(x: Bool) -> Unit {\n  if x { () }\n  {}\n}\nfn nested() -> u8 { { { 1 } } }\n\")"
+---
+fn larger(#0 a: i32, #1 b: i32) {
+  let #2 a: i32 = #0
+  #1
+  match greater(#2, #1) {
+    true => #2
+    false => #1
+  }
+}
+fn nothing(#0 x: Bool) {
+  match #0 {
+    true => ()
+    false => ()
+  }
+  ()
+}
+fn nested() 1u8

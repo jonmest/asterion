@@ -1,8 +1,9 @@
-//! Runs all steps from source files to checked code.
+//! Runs all steps from source files to Core.
 
 use std::mem;
 
-use asterion_diag::{Diagnostic, Diagnostics, ErrorReported, Location, Severity};
+use asterion_core::Program;
+use asterion_diag::{Diagnostic, Diagnostics, ErrorReported, Location};
 use asterion_resolve::SourceMap;
 use asterion_span::{Anchor, FileId, SourceFiles, Span, SymbolTable, TextSize, UnorderedMap};
 
@@ -14,6 +15,8 @@ const PRELUDE: &str = include_str!("../../../../stdlib/src/prelude.ast");
 /// What came out of [`compile`].
 #[derive(Debug, Default)]
 pub struct Compilation {
+    /// The program, unless it has errors.
+    pub program: Option<Program>,
     /// Errors and warnings, sorted by their place.
     pub diagnostics: Vec<Diagnostic>,
     /// The files that the diagnostics refer to.
@@ -28,13 +31,6 @@ impl Compilation {
         let file = anchor.item.file;
         let range = self.maps.get(&file)?.find(anchor)?;
         Some(Span { file, range })
-    }
-
-    /// Whether something is wrong, and not just probably wrong.
-    #[must_use]
-    pub fn has_errors(&self) -> bool {
-        let mut diagnostics = self.diagnostics.iter();
-        diagnostics.any(|diagnostic| diagnostic.severity() != Severity::Warning)
     }
 
     fn sort(&mut self) {
@@ -63,7 +59,7 @@ pub fn compile(sources: impl IntoIterator<Item = Source>) -> Compilation {
     let project = parse(sources, &symbols, &mut compilation.files, &mut syntax);
     let mut found = vec![syntax];
     if let Ok(project) = project {
-        project.check(&mut found);
+        compilation.program = project.compile(&mut found);
         for file in project.into_files() {
             compilation.maps.insert(file.id, file.map);
         }

@@ -52,7 +52,9 @@ external = []
 internal = [
   "asterion-diag",
   "asterion-span",
+  "asterion-spec",
   "asterion-check",
+  "asterion-core",
   "asterion-resolve",
   "asterion-syntax",
 ]

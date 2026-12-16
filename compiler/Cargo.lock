@@ -38,10 +38,13 @@ name = "asterion-compile"
 version = "0.0.0"
 dependencies = [
  "asterion-check",
+ "asterion-core",
  "asterion-diag",
  "asterion-resolve",
  "asterion-span",
+ "asterion-spec",
  "asterion-syntax",
+ "insta",
 ]
 
 [[package]]

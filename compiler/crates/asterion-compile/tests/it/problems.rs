@@ -1,12 +1,19 @@
 //! Programs that cannot be compiled.
 
+use insta::assert_snapshot;
+
 use crate::program;
 
 /// The problems of a program that does not compile.
 fn problems(text: &str) -> String {
     let compilation = program::compile(text);
-    assert!(compilation.has_errors());
+    assert!(compilation.program.is_none());
     program::problems(&compilation).join("\n")
+}
+
+#[test]
+fn not_supported_yet() {
+    assert_snapshot!(problems(include_str!("../cases/unsupported.ast")));
 }
 
 #[test]
@@ -27,7 +34,7 @@ fn every_step_reports_its_errors() {
 fn warnings_do_not_stop_the_program() {
     let compilation = program::compile("fn f() -> Unit { let x = 1 }");
     assert_eq!(program::problems(&compilation).len(), 1);
-    assert!(!compilation.has_errors());
+    assert!(compilation.program.is_some());
 }
 
 #[test]

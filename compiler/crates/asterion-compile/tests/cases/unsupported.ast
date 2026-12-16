@@ -1,0 +1,28 @@
+type Order = { total: i32 }
+
+let limit: i32 = 5
+
+fn same[T](x: T) -> T { x }
+
+fn parameters(a: f64, b: Char, c: Order, d: (i32, i32), e: fn() -> i32) -> Unit {
+  let _ = (a, b, c, d, e)
+}
+
+fn values() -> Unit {
+  let _ = 1.5
+  let _ = 'a'
+  let _ = (1, 2).0
+  let _ = Order { total: 1 }.total
+  let _ = Some(1)
+  let _ = limit
+  let _ = |x: i32| x
+  let _ = values
+}
+
+fn code(x: i32) -> i32 {
+  let (a, b) = (1, 2)
+  let _ = "a" == "b"
+  let _ = match x { _ => a }
+  if x == 1 { return b }
+  ?rest
+}

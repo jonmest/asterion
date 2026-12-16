@@ -1,0 +1,9 @@
+---
+source: crates/asterion-compile/tests/it/core.rs
+expression: program.to_string()
+---
+fn panic(#0 message: String) panic!(#0)
+fn assert(#0 condition: Bool) match not(#0) {
+  true => panic("an assertion does not hold")
+  false => ()
+}

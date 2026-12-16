@@ -1,0 +1,7 @@
+---
+source: crates/asterion-compile/tests/it/core.rs
+expression: "core(\"//! file: shop/price\npub fn total(price: i32) -> i32 { price * 2 }\ntest \\\"a \\\\\\\"total\\\\\\\"\\\" { assert(total(2) == 4) }\n//! file: main\nimport shop/price\ntest \\\"other modules\\\" { assert(price.total(1) == 2) }\n\")"
+---
+fn total(#0 price: i32) i32.multiply(#0, 2i32)
+test shop/price: a \"total\" assert(equal(total(2i32), 4i32))
+test main: other modules assert(equal(total(1i32), 2i32))

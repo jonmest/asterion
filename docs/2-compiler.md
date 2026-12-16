@@ -112,7 +112,7 @@ Not written yet. Checked code becomes **Core**, a smaller form of Asterion. Core
 | `asterion-diag` | What a message consists of: a rule, a place, a text, and hints |
 | `asterion-render` | Shows messages in color, or as data for other programs |
 | `asterion-fmt` | The formatter |
-| `asterion-compile` | Runs all steps on the files of a program |
+| `asterion-compile` | Runs all steps, and turns checked code into Core |
 | `asterion-core` | Core, the smaller form of Asterion that every target starts from |
 | `asterion-cli` | The `asterion` command |
 | `xtask` | Our own checks of the repository. It is not part of the compiler |

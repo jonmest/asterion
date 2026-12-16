@@ -1,0 +1,142 @@
+//! Operators.
+
+use asterion_check::Ty;
+use asterion_core::{Arithmetic, Arm, Comparison, Expr, Integer, Literal, Pattern};
+use asterion_diag::ErrorReported;
+use asterion_resolve::{BinaryOperator, ExprId, Primitive, UnaryOperator};
+
+use crate::code::lowering;
+use crate::code::lowering::Lowering;
+
+/// What an operator does in Core.
+enum Operation {
+    Arithmetic(Arithmetic),
+    Compare(Comparison),
+    And,
+    Or,
+    Range,
+}
+
+impl From<BinaryOperator> for Operation {
+    fn from(operator: BinaryOperator) -> Self {
+        match operator {
+            BinaryOperator::Or => Self::Or,
+            BinaryOperator::And => Self::And,
+            BinaryOperator::Equal => Self::Compare(Comparison::Equal),
+            BinaryOperator::NotEqual => Self::Compare(Comparison::NotEqual),
+            BinaryOperator::Less => Self::Compare(Comparison::Less),
+            BinaryOperator::LessOrEqual => Self::Compare(Comparison::LessOrEqual),
+            BinaryOperator::Greater => Self::Compare(Comparison::Greater),
+            BinaryOperator::GreaterOrEqual => Self::Compare(Comparison::GreaterOrEqual),
+            BinaryOperator::Range | BinaryOperator::RangeInclusive => Self::Range,
+            BinaryOperator::Add => Self::Arithmetic(Arithmetic::Add),
+            BinaryOperator::Subtract => Self::Arithmetic(Arithmetic::Subtract),
+            BinaryOperator::Multiply => Self::Arithmetic(Arithmetic::Multiply),
+            BinaryOperator::Divide => Self::Arithmetic(Arithmetic::Divide),
+            BinaryOperator::Remainder => Self::Arithmetic(Arithmetic::Remainder),
+        }
+    }
+}
+
+impl Lowering<'_, '_> {
+    pub(crate) fn binary(
+        &mut self,
+        operator: BinaryOperator,
+        left: ExprId,
+        right: ExprId,
+    ) -> Result<Expr, ErrorReported> {
+        let first = self.expr(left)?;
+        // [EXP-47]
+        let (when_true, when_false) = match Operation::from(operator) {
+            Operation::And => (self.expr(right)?, self.value(Literal::Bool(false))),
+            Operation::Or => (self.value(Literal::Bool(true)), self.expr(right)?),
+            Operation::Compare(operator) => {
+                return Ok(Expr::Compare {
+                    operator,
+                    left: first,
+                    right: self.expr(right)?,
+                });
+            }
+            Operation::Arithmetic(operator) => {
+                let right = self.expr(right)?;
+                return Ok(match self.number_type(left)? {
+                    Some(ty) => Expr::Arithmetic {
+                        operator,
+                        ty,
+                        left: first,
+                        right,
+                    },
+                    None => self.expressions[first].clone(),
+                });
+            }
+            Operation::Range => {
+                let node = self.node(left);
+                return Err(self.broken(node, "a range is in checked code"));
+            }
+        };
+        Ok(choice(first, when_true, when_false))
+    }
+
+    pub(crate) fn unary(
+        &mut self,
+        operator: UnaryOperator,
+        operand: ExprId,
+    ) -> Result<Expr, ErrorReported> {
+        match operator {
+            UnaryOperator::Not => Ok(Expr::Not(self.expr(operand)?)),
+            UnaryOperator::Negate => {
+                let content = &self.code.body.expressions[operand].content;
+                let ty = self.number_type(operand)?;
+                // The smallest number of a type only fits together with its sign (GRM-17).
+                if let asterion_resolve::Expr::Literal(asterion_resolve::Literal::Integer {
+                    value,
+                    ..
+                }) = content
+                    && let Some(ty) = ty
+                {
+                    let value = -i128::from(*value);
+                    return Ok(Expr::Literal(Literal::Integer(value, ty)));
+                }
+                let operand = self.expr(operand)?;
+                Ok(match ty {
+                    Some(ty) => Expr::Negate { ty, operand },
+                    None => self.expressions[operand].clone(),
+                })
+            }
+        }
+    }
+
+    /// The type of a number, or `None` if the code before the operator never returns.
+    fn number_type(&mut self, id: ExprId) -> Result<Option<Integer>, ErrorReported> {
+        if let Some(Ty::Primitive(primitive)) = self.code.ty(id) {
+            if *primitive == Primitive::Never {
+                return Ok(None);
+            }
+            if let Some(integer) = lowering::integer(*primitive) {
+                return Ok(Some(integer));
+            }
+        }
+        let node = self.node(id);
+        Err(self.broken(node, "this is no whole number"))
+    }
+
+    pub(crate) fn value(&mut self, literal: Literal) -> asterion_core::ExprId {
+        self.expressions.alloc(Expr::Literal(literal))
+    }
+}
+
+/// `if condition { when_true } else { when_false }` (EXP-17)
+pub(crate) fn choice(
+    condition: asterion_core::ExprId,
+    when_true: asterion_core::ExprId,
+    when_false: asterion_core::ExprId,
+) -> Expr {
+    let arm = |pattern, value| Arm {
+        pattern: Pattern::Bool(pattern),
+        value,
+    };
+    Expr::Match {
+        value: condition,
+        arms: [arm(true, when_true), arm(false, when_false)].into(),
+    }
+}

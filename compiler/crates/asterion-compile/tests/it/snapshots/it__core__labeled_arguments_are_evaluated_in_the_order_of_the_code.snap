@@ -1,0 +1,10 @@
+---
+source: crates/asterion-compile/tests/it/core.rs
+expression: "core(\"\nfn subtract(from: i32, amount: i32) -> i32 { from - amount }\nfn f() -> i32 { subtract(1, amount: 2) + subtract(amount: 1 + 1, from: 4) }\n\")"
+---
+fn subtract(#0 from: i32, #1 amount: i32) i32.subtract(#0, #1)
+fn f() i32.add(subtract(1i32, 2i32), {
+  let #0 amount: i32 = i32.add(1i32, 1i32)
+  let #1 from: i32 = 4i32
+  subtract(#1, #0)
+})
