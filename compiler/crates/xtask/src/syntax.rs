@@ -1,5 +1,6 @@
 //! Generates `SyntaxKind` and the typed syntax tree from `syntax.toml` (PAT-08).
 
+use std::cmp::Reverse;
 use std::collections::BTreeSet;
 use std::fmt::Write;
 
@@ -98,7 +99,7 @@ impl Schema {
         out.push_str("];\n\n/// Punctuation, with longer tokens before their beginnings.\n");
         out.push_str("pub(crate) const PUNCTUATION: &[(&str, SyntaxKind)] = &[\n");
         let mut punctuation = self.punctuation.clone();
-        punctuation.sort_by_key(|(_, text)| std::cmp::Reverse(text.len()));
+        punctuation.sort_by_key(|(_, text)| Reverse(text.len()));
         for (kind, text) in punctuation {
             writeln!(out, "    ({text:?}, SyntaxKind::{kind}),")?;
         }

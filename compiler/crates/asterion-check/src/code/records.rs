@@ -1,7 +1,7 @@
 //! Records, their fields, and the elements of tuples (section 6 of the expressions chapter).
 
 use asterion_diag::Report;
-use asterion_resolve::{Constructor, ExprId, FieldValue};
+use asterion_resolve::{Constructor, ExprId, FieldValue, TypeDefinition};
 use asterion_span::{NodeId, Symbol};
 use asterion_spec::SpecRule;
 
@@ -167,7 +167,7 @@ impl Checker<'_, '_> {
         let definition = self.context.declared(*item);
         let definition = definition.map(|declared| declared.definition);
         self.context.is_open(*item, self.item)
-            && matches!(definition, Some(asterion_resolve::TypeDefinition::Record(fields))
+            && matches!(definition, Some(TypeDefinition::Record(fields))
                 if fields.iter().any(|field| field.name == name))
     }
 

@@ -5,7 +5,7 @@
 
 use asterion_span::{Anchor, FileId, ItemId, NodeId, SymbolTable, TextRange, UnorderedMap};
 use asterion_syntax::ast::{self, AstNode, Item};
-use asterion_syntax::{SyntaxElement, SyntaxKind, SyntaxNode};
+use asterion_syntax::{SyntaxElement, SyntaxKind, SyntaxNode, SyntaxToken};
 
 /// A declaration and its name in the program.
 #[derive(Debug, Clone)]
@@ -194,7 +194,7 @@ fn trimmed(element: &SyntaxElement) -> TextRange {
     let Some(first) = tokens.next() else {
         return TextRange::empty(node.text_range().start());
     };
-    let last = std::iter::successors(node.last_token(), asterion_syntax::SyntaxToken::prev_token)
+    let last = std::iter::successors(node.last_token(), SyntaxToken::prev_token)
         .find(|token| !token.kind().is_trivia());
     let end = last.map_or(first.text_range().end(), |last| last.text_range().end());
     TextRange::new(first.text_range().start(), end)

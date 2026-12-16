@@ -2,7 +2,7 @@
 
 use asterion_diag::Location;
 use asterion_resolve::{
-    Generic, ItemKind, Names, Program, Signature, SignatureKind, TypeDefinition,
+    Generic, ItemKind, Names, Program, Signature, SignatureKind, TypeDefinition, TypeShape,
 };
 use asterion_span::{Anchor, ItemId, NodeId, Symbol};
 
@@ -60,10 +60,7 @@ impl<'program> Context<'program> {
 
     pub(crate) fn is_sum(&self, item: ItemId) -> bool {
         let found = self.names.program.item(item).map(|item| &item.kind);
-        matches!(
-            found,
-            Some(ItemKind::Type(asterion_resolve::TypeShape::Sum(_), _))
-        )
+        matches!(found, Some(ItemKind::Type(TypeShape::Sum(_), _)))
     }
 
     /// Whether the module is the prelude, which may contain what is built into the compiler.

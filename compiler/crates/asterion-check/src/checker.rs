@@ -2,7 +2,8 @@
 
 use asterion_diag::{Diagnostics, ErrorReported, Location, Report, ice};
 use asterion_resolve::{
-    Body, ExprId, LocalId, PatternId, Signature, SignatureKind, TypeId, TypeRef,
+    Body, Expr, ExprId, Generic, LocalId, Located, ParamId, PatternId, Primitive, Signature,
+    SignatureKind, TypeId, TypeRef,
 };
 use asterion_span::{Anchor, Arena, ItemId, NodeId, Symbol, UnorderedMap};
 use asterion_spec::SpecRule;
@@ -119,10 +120,7 @@ impl<'program> Checker<'program, '_> {
                 because: Because::Annotation(signature.types[*ty].node),
             },
             SignatureKind::Test | SignatureKind::Type(..) | SignatureKind::Unsupported => Want {
-                ty: self
-                    .unifier
-                    .types
-                    .primitive(asterion_resolve::Primitive::Unit),
+                ty: self.unifier.types.primitive(Primitive::Unit),
                 because: Because::Test,
             },
         };
@@ -156,7 +154,7 @@ impl<'program> Checker<'program, '_> {
     fn convert(
         &mut self,
         ty: TypeId,
-        written: &Arena<asterion_resolve::Located<TypeRef>>,
+        written: &Arena<Located<TypeRef>>,
         diagnostics: &mut Diagnostics,
     ) -> TyId {
         let types = &mut self.unifier.types;
@@ -169,12 +167,7 @@ impl<'program> Checker<'program, '_> {
     }
 
     /// New variables for the type parameters of `of`, which is used at `node`.
-    pub(crate) fn fresh(
-        &mut self,
-        generics: &[asterion_resolve::Generic],
-        of: Symbol,
-        node: NodeId,
-    ) -> Box<[TyId]> {
+    pub(crate) fn fresh(&mut self, generics: &[Generic], of: Symbol, node: NodeId) -> Box<[TyId]> {
         let variables = generics.iter().map(|generic| {
             let name = generic.name;
             let origin = Origin::Generic { name, of };
@@ -302,7 +295,7 @@ impl<'program> Checker<'program, '_> {
             let writer = self.writer();
             let name = hole.name.map_or(String::new(), |name| self.text(name));
             let ty = writer.text(hole.ty);
-            let message = if self.unifier.is(hole.ty, asterion_resolve::Primitive::Never) {
+            let message = if self.unifier.is(hole.ty, Primitive::Never) {
                 format!("`?{name}` still has to be written")
             } else {
                 format!("`?{name}` still has to be written, and should be `{ty}`")
@@ -352,7 +345,7 @@ impl<'program> Checker<'program, '_> {
             checked.uses.push(used);
         }
         for (_, expr) in self.body.expressions.iter() {
-            if let asterion_resolve::Expr::Const(item) = expr.content {
+            if let Expr::Const(item) = expr.content {
                 checked.constants.push((item, expr.node));
             }
         }
@@ -388,6 +381,6 @@ impl<'program> Checker<'program, '_> {
 /// The type parameters of a declaration, as seen from its own code.
 pub(crate) fn own_parameters(signature: &Signature, types: &mut Types) -> Vec<TyId> {
     let positions = 0..signature.generics.len();
-    let parameters = positions.map(asterion_resolve::ParamId::new);
+    let parameters = positions.map(ParamId::new);
     parameters.map(|id| types.add(Ty::Param(id))).collect()
 }

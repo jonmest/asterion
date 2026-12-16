@@ -11,7 +11,7 @@ use crate::code::constructors::Content;
 use crate::types::mismatch::{Because, Want};
 use crate::types::ty::{Ty, TyId};
 use crate::types::unify::VariableKind;
-use crate::types::written::Written;
+use crate::types::written::{Source, Written};
 
 /// Something that can be called.
 pub(crate) struct Callable {
@@ -407,7 +407,7 @@ impl Checker<'_, '_> {
         {
             let mut hidden = Diagnostics::default();
             let types = &mut self.unifier.types;
-            let source = crate::types::written::Source {
+            let source = Source {
                 written: &signature.types,
                 arguments: &[],
             };

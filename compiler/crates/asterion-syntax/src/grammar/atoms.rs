@@ -1,5 +1,6 @@
 //! Expressions without operators (section 5, `primary`).
 
+use crate::kind::TokenSet;
 use asterion_spec::SpecRule;
 
 use super::expressions::{Shape, Value};
@@ -97,7 +98,7 @@ pub(super) fn string(p: &mut Parser<'_>) -> Completed {
                 if !p.at_end() {
                     p.expected("`}`");
                 }
-                p.skip_until(crate::kind::TokenSet::new(&[]));
+                p.skip_until(TokenSet::new(&[]));
                 p.eat(SyntaxKind::InterpolationEnd);
             }
             interpolation.complete(p, SyntaxKind::Interpolation);

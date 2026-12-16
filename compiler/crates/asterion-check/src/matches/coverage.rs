@@ -1,7 +1,7 @@
 //! Finds values that a `match` forgets, and arms that are never used (EXP-15).
 
 use asterion_diag::Report;
-use asterion_resolve::{Literal, Pattern, PatternId, Primitive, Sign, TypeDefinition};
+use asterion_resolve::{Literal, Pattern, PatternId, Payload, Primitive, Sign, TypeDefinition};
 use asterion_span::{NodeId, Symbol, UnorderedMap};
 use asterion_spec::SpecRule;
 
@@ -229,7 +229,7 @@ fn field_names(creator: Creator, context: Context<'_>) -> Option<Vec<Symbol>> {
         (TypeDefinition::Record(fields), None) => fields,
         (TypeDefinition::Sum(variants), Some(name)) => {
             let variant = variants.iter().find(|variant| variant.name == name)?;
-            let asterion_resolve::Payload::Labeled(fields) = &variant.payload else {
+            let Payload::Labeled(fields) = &variant.payload else {
                 return None;
             };
             fields

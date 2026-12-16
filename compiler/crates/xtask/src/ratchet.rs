@@ -1,11 +1,11 @@
 //! Numbers that may only improve (GRD-15).
 
+use std::cmp::Ordering;
 use std::collections::BTreeMap;
 use std::fmt::Write;
 
-use crate::Result;
 use crate::files::Repository;
-use crate::{coverage, exceptions, layers};
+use crate::{Result, coverage, exceptions, layers};
 
 const RATCHET: &str = "compiler/ratchet.toml";
 
@@ -32,7 +32,10 @@ pub(crate) fn lower(repository: &Repository) -> Result<()> {
         .into());
     }
     let comment = old.lines().take_while(|line| line.starts_with('#'));
-    let mut new = comment.fold(String::new(), |text, line| text + line + "\n");
+    let mut new = String::new();
+    for line in comment {
+        writeln!(new, "{line}")?;
+    }
     for (name, count) in current {
         writeln!(new, "{name:?} = {count}")?;
     }
@@ -80,11 +83,11 @@ fn compare(stored: &Counts, current: &Counts) -> Vec<String> {
         .filter_map(|name| {
             let (limit, count) = (limit(stored, name), limit(current, name));
             match count.cmp(&limit) {
-                std::cmp::Ordering::Equal => None,
-                std::cmp::Ordering::Less => Some(format!(
+                Ordering::Equal => None,
+                Ordering::Less => Some(format!(
                     "{name} improved from {limit} to {count}: run `cargo xtask ratchet`"
                 )),
-                std::cmp::Ordering::Greater => {
+                Ordering::Greater => {
                     Some(format!("{name} went up from {limit} to {count} (GRD-15)"))
                 }
             }

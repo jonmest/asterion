@@ -1,12 +1,13 @@
 //! Resolves small programs that are written as text.
 
 use std::fmt::Write;
+use std::ops::Range;
 
 use asterion_diag::{Diagnostics, ErrorReported, Location, Severity};
 use asterion_resolve::{
     Body, Declaration, ItemTree, ModuleScope, Modules, Names, Program, Signature, SourceMap,
 };
-use asterion_span::{FileId, SourceFiles, SymbolTable};
+use asterion_span::{FileId, SourceFiles, SymbolTable, TextRange};
 use asterion_syntax::ast::{AstNode, SourceFile};
 
 const PRELUDE: &str = "
@@ -154,10 +155,7 @@ impl Project {
             let (file, range) = self.position(report.location());
             let source = &self.sources[file];
             let start = source.line_column(range.start());
-            let code = source
-                .text()
-                .get(std::ops::Range::<usize>::from(range))
-                .unwrap();
+            let code = source.text().get(Range::<usize>::from(range)).unwrap();
             let mut text = format!(
                 "{}[{}] `{}`: {}",
                 diagnostic.severity(),
@@ -183,7 +181,7 @@ impl Project {
             .collect()
     }
 
-    fn position(&self, location: Location) -> (FileId, asterion_span::TextRange) {
+    fn position(&self, location: Location) -> (FileId, TextRange) {
         match location {
             Location::Text(span) => (span.file, span.range),
             Location::Node(anchor) => {

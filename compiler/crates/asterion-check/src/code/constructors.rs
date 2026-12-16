@@ -2,7 +2,7 @@
 //! means (TYP-40).
 
 use asterion_diag::{Diagnostics, ErrorReported, Report};
-use asterion_resolve::{Constructor, Payload, TypeDefinition};
+use asterion_resolve::{Constructor, Field, Payload, TypeDefinition};
 use asterion_span::{Anchor, ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
 
@@ -44,7 +44,7 @@ pub(crate) fn content(
     };
     let mut hidden = Diagnostics::default();
     let mut written = Written::new(context, creator.item, types, &mut hidden);
-    let mut labeled = |fields: &[asterion_resolve::Field]| {
+    let mut labeled = |fields: &[Field]| {
         let fields = fields.iter();
         let fields = fields.map(|field| (field.name, written.ty(field.ty, source)));
         Content::Labeled(fields.collect())

@@ -3,8 +3,9 @@
 //! What is known about the type of an expression is passed down into it, so that closures and
 //! variants can use it, and mistakes are reported where they are (TYP-15).
 
-use asterion_resolve::{Arm, Expr, ExprId, PatternId, Primitive, Sign, Statement};
-use asterion_span::NodeId;
+use asterion_diag::Report;
+use asterion_resolve::{Arm, Expr, ExprId, PatternId, Primitive, Sign, Statement, TypeId};
+use asterion_span::{NodeId, Symbol};
 use asterion_spec::SpecRule;
 
 use crate::checker::{Checker, Hole};
@@ -136,12 +137,7 @@ impl Checker<'_, '_> {
         self.poison(error)
     }
 
-    fn hole(
-        &mut self,
-        name: Option<asterion_span::Symbol>,
-        node: NodeId,
-        want: Option<Want>,
-    ) -> TyId {
+    fn hole(&mut self, name: Option<Symbol>, node: NodeId, want: Option<Want>) -> TyId {
         let ty = match want {
             Some(want) => want.ty,
             None => self.unifier.variable(VariableKind::Any, Origin::Hole, node),
@@ -228,12 +224,7 @@ impl Checker<'_, '_> {
         }
     }
 
-    fn let_(
-        &mut self,
-        pattern: PatternId,
-        annotation: Option<asterion_resolve::TypeId>,
-        value: ExprId,
-    ) {
+    fn let_(&mut self, pattern: PatternId, annotation: Option<TypeId>, value: ExprId) {
         let want = annotation.map(|annotation| Want {
             ty: self.annotation(annotation),
             because: Because::Annotation(self.body.types[annotation].node),
@@ -283,7 +274,7 @@ impl Checker<'_, '_> {
         } else {
             format!("this `{}` is not used", self.writer().text(ty))
         };
-        let report = asterion_diag::Report::new(SpecRule::EXP_45, place, message);
+        let report = Report::new(SpecRule::EXP_45, place, message);
         self.report(report.note("write `let _ = ...` to ignore it on purpose"));
     }
 

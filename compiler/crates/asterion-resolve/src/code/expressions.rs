@@ -1,5 +1,6 @@
 //! Expressions without control flow (sections 3 and 6 of the expressions chapter).
 
+use crate::types::Row;
 use asterion_span::{NodeId, Symbol};
 use asterion_spec::SpecRule;
 use asterion_syntax::ast::{self, AstNode};
@@ -8,7 +9,8 @@ use asterion_syntax::{SyntaxElement, SyntaxKind, SyntaxToken};
 use crate::code::body::{BodyLowering, Surrounding};
 use crate::code::paths::{Callee, Segment};
 use crate::code::tree::{
-    Argument, BinaryOperator, Closure, Expr, ExprId, FieldValue, Pattern, Statement, UnaryOperator,
+    Argument, BinaryOperator, Closure, Expr, ExprId, FieldValue, Local, Mutability, Pattern,
+    Statement, UnaryOperator,
 };
 
 const BINARY: &[(SyntaxKind, BinaryOperator)] = &[
@@ -270,9 +272,9 @@ impl BodyLowering<'_> {
         arguments: impl Iterator<Item = ast::Arg>,
     ) -> ExprId {
         let value_node = self.expressions[value].node;
-        let local = self.locals.alloc(crate::code::tree::Local {
+        let local = self.locals.alloc(Local {
             name: self.base.names.program.symbols.intern("_"),
-            mutability: crate::code::tree::Mutability::Fixed,
+            mutability: Mutability::Fixed,
             node: value_node,
         });
         let pattern = self.add_pattern(Pattern::Variable(local, None), value_node);
@@ -305,7 +307,7 @@ impl BodyLowering<'_> {
             let effects = match (closure.effects(), closure.return_type()) {
                 (Some(row), _) => Some(this.base.row(&row)),
                 // `-> T` without effects means that there are none.
-                (None, Some(_)) => Some(crate::types::Row::default()),
+                (None, Some(_)) => Some(Row::default()),
                 (None, None) => None,
             };
             Closure {

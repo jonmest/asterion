@@ -1,7 +1,7 @@
 //! Turns types as they are written into complete types.
 
 use asterion_diag::{Diagnostics, ErrorReported, Location, Report, ice};
-use asterion_resolve::{Located, Row, SignatureKind, TypeDefinition, TypeId, TypeRef};
+use asterion_resolve::{Located, Row, Signature, SignatureKind, TypeDefinition, TypeId, TypeRef};
 use asterion_span::{Anchor, Arena, ItemId, NodeId};
 use asterion_spec::SpecRule;
 
@@ -230,7 +230,7 @@ type FunctionTypes = (Box<[TyId]>, TyId);
 /// The types of a function whose type parameters stand for `arguments`.
 pub(crate) fn function_types(
     written: &mut Written<'_, '_>,
-    signature: &asterion_resolve::Signature,
+    signature: &Signature,
     arguments: &[TyId],
 ) -> Option<FunctionTypes> {
     let SignatureKind::Function(function) = &signature.kind else {

@@ -1,6 +1,7 @@
 //! Pieces of the text.
 
 use asterion_span::TextRange;
+use std::ops::Range;
 
 use crate::SyntaxKind;
 
@@ -13,6 +14,6 @@ pub(crate) struct Token {
 
 /// The part of `text` in `range`.
 pub(crate) fn slice(text: &str, range: TextRange) -> &str {
-    let range: std::ops::Range<usize> = range.into();
+    let range: Range<usize> = range.into();
     text.get(range).unwrap_or_default()
 }

@@ -1,7 +1,8 @@
 //! The types of patterns and their variables (section 4 of the expressions chapter).
 
+use crate::types::unify::{Origin, VariableKind};
 use asterion_diag::Report;
-use asterion_resolve::{Constructor, FieldPattern, Pattern, PatternId, Rest};
+use asterion_resolve::{Constructor, FieldPattern, LocalId, Pattern, PatternId, Primitive, Rest};
 use asterion_span::{NodeId, Symbol};
 use asterion_spec::SpecRule;
 
@@ -60,7 +61,7 @@ impl Checker<'_, '_> {
         }
     }
 
-    fn variable(&mut self, local: asterion_resolve::LocalId, ty: TyId, node: NodeId) {
+    fn variable(&mut self, local: LocalId, ty: TyId, node: NodeId) {
         // The alternatives of an or-pattern share their variables.
         if let Some(first) = self.found.locals.get(&local).copied() {
             if self.unifier.unify(first, ty).is_err() {
@@ -77,15 +78,14 @@ impl Checker<'_, '_> {
 
     fn tuple_pattern(&mut self, parts: &[PatternId], ty: TyId, node: NodeId) {
         if parts.is_empty() {
-            let primitive = asterion_resolve::Primitive::Unit;
+            let primitive = Primitive::Unit;
             let unit = self.unifier.types.primitive(primitive);
             return self.fit(unit, ty, node);
         }
         let variables = parts.iter().map(|part| {
             let node = self.body.patterns[*part].node;
-            let origin = crate::types::unify::Origin::Parameter;
-            self.unifier
-                .variable(crate::types::unify::VariableKind::Any, origin, node)
+            let origin = Origin::Parameter;
+            self.unifier.variable(VariableKind::Any, origin, node)
         });
         let variables: Box<[_]> = variables.collect();
         let tuple = self.unifier.types.add(Ty::Tuple(variables.clone()));

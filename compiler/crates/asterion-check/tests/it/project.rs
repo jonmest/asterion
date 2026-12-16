@@ -1,6 +1,7 @@
 //! Checks small programs that are written as text.
 
 use std::fmt::Write;
+use std::ops::Range;
 
 use asterion_check::{Checked, Context};
 use asterion_diag::{Diagnostics, ErrorReported, Location, Severity};
@@ -151,7 +152,7 @@ impl Project {
             let (file, range) = self.position(report.location());
             let source = &self.sources[file];
             let start = source.line_column(range.start());
-            let code = source.text().get(std::ops::Range::<usize>::from(range));
+            let code = source.text().get(Range::<usize>::from(range));
             let mut text = format!(
                 "{}[{}] `{}`: {}",
                 diagnostic.severity(),
