@@ -7,6 +7,13 @@ use asterion_span::{Anchor, FileId, ItemId, NodeId, SymbolTable, TextRange, Unor
 use asterion_syntax::ast::{self, AstNode, Item};
 use asterion_syntax::{SyntaxElement, SyntaxKind, SyntaxNode, SyntaxToken};
 
+/// What a declaration is written in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Parent {
+    File,
+    ExternBlock,
+}
+
 /// A declaration and its name in the program.
 #[derive(Debug, Clone)]
 pub struct Declaration {
@@ -14,8 +21,7 @@ pub struct Declaration {
     pub id: ItemId,
     /// Its code. Each function in an `extern` block is a declaration of its own.
     pub syntax: Item,
-    /// Whether it is in an `extern` block.
-    pub(crate) is_extern: bool,
+    pub(crate) parent: Parent,
 }
 
 /// All declarations of a file, in the order of the text.
@@ -26,7 +32,7 @@ pub fn declarations(
 ) -> Vec<Declaration> {
     let mut counts = UnorderedMap::<_, u32>::default();
     let mut found = Vec::new();
-    let mut add = |syntax: Item, is_extern| {
+    let mut add = |syntax: Item, parent| {
         let name = symbols.intern(&identity(&syntax));
         let earlier_duplicates = counts.get(&name).copied().unwrap_or(0);
         counts.insert(name, earlier_duplicates.saturating_add(1));
@@ -35,11 +41,7 @@ pub fn declarations(
             name,
             earlier_duplicates,
         };
-        found.push(Declaration {
-            id,
-            syntax,
-            is_extern,
-        });
+        found.push(Declaration { id, syntax, parent });
     };
     for item in source.items() {
         if let Item::Extern(block) = &item {
@@ -48,10 +50,10 @@ pub fn declarations(
                 .into_iter()
                 .flat_map(|list| list.functions());
             for function in functions {
-                add(Item::Fn(function), true);
+                add(Item::Fn(function), Parent::ExternBlock);
             }
         } else {
-            add(item, false);
+            add(item, Parent::File);
         }
     }
     found

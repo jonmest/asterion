@@ -5,7 +5,7 @@ use asterion_syntax::ast::{self, AstNode};
 use asterion_syntax::{SyntaxElement, SyntaxKind, SyntaxToken};
 
 use crate::source_map;
-use crate::source_map::{Declaration, Numbers};
+use crate::source_map::{Declaration, Numbers, Parent};
 
 /// The imports and declarations of a file. Edits inside functions do not change it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -239,7 +239,7 @@ fn lower_item(declaration: &Declaration, symbols: &SymbolTable) -> Item {
 
 fn kind(declaration: &Declaration, symbols: &SymbolTable) -> ItemKind {
     match &declaration.syntax {
-        ast::Item::Fn(_) if declaration.is_extern => ItemKind::ExternFunction,
+        ast::Item::Fn(_) if declaration.parent == Parent::ExternBlock => ItemKind::ExternFunction,
         ast::Item::Fn(_) | ast::Item::Extern(_) => ItemKind::Function,
         ast::Item::Const(_) => ItemKind::Const,
         ast::Item::TypeDecl(item) => type_kind(item, symbols),

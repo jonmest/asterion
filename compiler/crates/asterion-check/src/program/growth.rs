@@ -19,8 +19,23 @@ use crate::types::ty::{Ty, TyId, Types};
 use crate::types::written::{Source, Written};
 use crate::{checker, declaration};
 
-/// A type parameter: the position of its declaration in the module, and its own position there.
-type Point = (usize, usize);
+/// A type parameter.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct Point {
+    /// The position of its declaration in the module.
+    item: usize,
+    /// Its own position in the declaration.
+    parameter: usize,
+}
+
+/// Where a type argument mentions a type parameter.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Mention {
+    /// The argument is the parameter itself.
+    Whole,
+    /// The parameter is a part of the argument, as in `List[T]`.
+    Part,
+}
 
 struct Edge {
     from: Point,
@@ -122,18 +137,23 @@ impl Graph<'_> {
         };
         let node = used.node;
         for (position, argument) in used.arguments.iter().enumerate() {
-            // Each type parameter in the argument, and whether it is only a part of it.
-            let mut found = BTreeMap::new();
+            let mut found: BTreeMap<usize, Mention> = BTreeMap::new();
             let mut seen = UnorderedSet::default();
             parameters_in(*argument, types, &mut seen, &mut found);
             if let Ty::Param(parameter) = types.get(*argument) {
-                found.insert(parameter.position(), false);
+                found.insert(parameter.position(), Mention::Whole);
             }
-            for (parameter, grows) in found {
+            for (parameter, mention) in found {
                 self.edges.push(Edge {
-                    from: (index, parameter),
-                    to: (target, position),
-                    grows,
+                    from: Point {
+                        item: index,
+                        parameter,
+                    },
+                    to: Point {
+                        item: target,
+                        parameter: position,
+                    },
+                    grows: mention == Mention::Part,
                     place: Location::Node(Anchor { item, node }),
                 });
             }
@@ -150,17 +170,19 @@ impl Graph<'_> {
         let growing = self.edges.iter().filter(|edge| edge.grows);
         for edge in growing {
             let is_cycle = leads_to(edge.to, edge.from, &next);
-            if !is_cycle || !reported.insert(edge.from.0) {
+            if !is_cycle || !reported.insert(edge.from.item) {
                 continue;
             }
             let name = |index: usize| {
                 let item = self.items.get(index);
                 item.map_or(String::new(), |item| context.text(item.name))
             };
-            let (from, mut to) = (name(edge.from.0), format!("`{}`", name(edge.to.0)));
-            if edge.from.0 == edge.to.0 {
-                "itself".clone_into(&mut to);
-            }
+            let from = name(edge.from.item);
+            let to = if edge.from.item == edge.to.item {
+                "itself".to_owned()
+            } else {
+                format!("`{}`", name(edge.to.item))
+            };
             let message = format!(
                 "`{from}` needs {to} with a larger type each time, so it would need endlessly \
                  many types"
@@ -171,19 +193,19 @@ impl Graph<'_> {
     }
 }
 
-/// Finds the type parameters inside of a type.
+/// Finds the positions of the type parameters inside of a type.
 fn parameters_in(
     ty: TyId,
     types: &Types,
     seen: &mut UnorderedSet<TyId>,
-    found: &mut BTreeMap<usize, bool>,
+    found: &mut BTreeMap<usize, Mention>,
 ) {
     if !seen.insert(ty) {
         return;
     }
     let content = types.get(ty);
     if let Ty::Param(parameter) = content {
-        found.insert(parameter.position(), true);
+        found.insert(parameter.position(), Mention::Part);
     }
     for part in content.parts() {
         parameters_in(part, types, seen, found);

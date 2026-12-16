@@ -11,7 +11,7 @@ use crate::code::tree::{
 };
 use crate::lowering::Lowering;
 use crate::modules::names::Names;
-use crate::source_map::Declaration;
+use crate::source_map::{Declaration, Parent};
 
 /// Resolves the code of a declaration, if it has any. `syntax_error` is the proof that the parser
 /// reported errors in this file, if it did.
@@ -32,7 +32,7 @@ pub fn body(
     };
     let mut parameters = Vec::new();
     let value = match &declaration.syntax {
-        ast::Item::Fn(function) if !declaration.is_extern => {
+        ast::Item::Fn(function) if declaration.parent == Parent::File => {
             parameters = lowering.parameters(function);
             lowering.optional_block(function.body().as_ref(), NodeId::ROOT)
         }

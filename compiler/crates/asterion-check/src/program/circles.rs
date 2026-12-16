@@ -14,8 +14,14 @@ use asterion_spec::SpecRule;
 use crate::checked::Checked;
 use crate::context::Context;
 
-/// A declaration that another one mentions, and where.
-type Step = (ItemId, NodeId);
+/// A declaration that mentions another one.
+#[derive(Debug, Clone, Copy)]
+struct Step {
+    user: ItemId,
+    used: ItemId,
+    /// Where `user` mentions `used`.
+    node: NodeId,
+}
 
 /// Reports top-level values in a module that need themselves, directly or through others.
 pub fn circular_values<'a>(
@@ -23,13 +29,16 @@ pub fn circular_values<'a>(
     context: &Context<'a>,
     checked: &dyn Fn(ItemId) -> Option<&'a Checked>,
 ) -> Diagnostics {
-    let mentioned = |item| -> Vec<Step> {
-        let Some(checked) = checked(item) else {
+    let mentioned = |user| -> Vec<Step> {
+        let Some(checked) = checked(user) else {
             return Vec::new();
         };
         let functions = checked.uses.iter().map(|used| (used.item, used.node));
         let all = functions.chain(checked.constants.iter().copied());
-        all.filter(|(item, _)| item.file == file).collect()
+        let in_module = all.filter(|(used, _)| used.file == file);
+        in_module
+            .map(|(used, node)| Step { user, used, node })
+            .collect()
     };
     let mut diagnostics = Diagnostics::default();
     let mut reported = UnorderedSet::default();
@@ -38,8 +47,8 @@ pub fn circular_values<'a>(
             continue;
         }
         if let Some(circle) = shortest_circle(item.id, &mentioned) {
-            for (item, _) in &circle {
-                reported.insert(*item);
+            for step in &circle {
+                reported.insert(step.used);
             }
             diagnostics.error(describe(item.id, &circle, context));
         }
@@ -49,19 +58,19 @@ pub fn circular_values<'a>(
 
 /// The steps from a declaration back to itself. The last one leads to the declaration.
 fn shortest_circle(start: ItemId, mentioned: &dyn Fn(ItemId) -> Vec<Step>) -> Option<Vec<Step>> {
-    // For each declaration that was reached, the one that mentions it, and where.
+    // The step that led to each declaration.
     let mut reached: UnorderedMap<ItemId, Step> = UnorderedMap::default();
     let mut waiting = VecDeque::from([start]);
     while let Some(item) = waiting.pop_front() {
-        for (other, node) in mentioned(item) {
-            if reached.get(&other).is_some() {
+        for step in mentioned(item) {
+            if reached.get(&step.used).is_some() {
                 continue;
             }
-            reached.insert(other, (item, node));
-            if other == start {
+            reached.insert(step.used, step);
+            if step.used == start {
                 return Some(steps(start, &reached));
             }
-            waiting.push_back(other);
+            waiting.push_back(step.used);
         }
     }
     None
@@ -71,9 +80,9 @@ fn shortest_circle(start: ItemId, mentioned: &dyn Fn(ItemId) -> Vec<Step>) -> Op
 fn steps(start: ItemId, reached: &UnorderedMap<ItemId, Step>) -> Vec<Step> {
     let mut steps = Vec::new();
     let mut item = start;
-    while let Some((before, node)) = reached.get(&item) {
-        steps.push((item, *node));
-        item = *before;
+    while let Some(step) = reached.get(&item) {
+        steps.push(*step);
+        item = step.user;
         if item == start {
             break;
         }
@@ -84,22 +93,16 @@ fn steps(start: ItemId, reached: &UnorderedMap<ItemId, Step>) -> Vec<Step> {
 
 fn describe(start: ItemId, circle: &[Step], context: &Context<'_>) -> Report {
     let name = |item: ItemId| context.text(item.name);
-    let node = circle.first().map_or(NodeId::ROOT, |(_, node)| *node);
-    let place = Location::Node(Anchor { item: start, node });
+    let place = |item, node| Location::Node(Anchor { item, node });
+    let node = circle.first().map_or(NodeId::ROOT, |step| step.node);
     let message = format!("`{}` needs its own value", name(start));
-    let mut report = Report::new(SpecRule::PRG_04, place, message);
+    let mut report = Report::new(SpecRule::PRG_04, place(start, node), message);
     if circle.len() < 2 {
         return report;
     }
-    let mut user = start;
-    for (item, node) in circle {
-        let place = Location::Node(Anchor {
-            item: user,
-            node: *node,
-        });
-        let message = format!("`{}` uses `{}`", name(user), name(*item));
-        report = report.label(place, message);
-        user = *item;
+    for step in circle {
+        let message = format!("`{}` uses `{}`", name(step.user), name(step.used));
+        report = report.label(place(step.user, step.node), message);
     }
     report
 }
