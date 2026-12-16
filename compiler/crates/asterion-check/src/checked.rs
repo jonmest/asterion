@@ -27,6 +27,8 @@ pub struct Checked {
     pub arguments: UnorderedMap<ExprId, Box<[usize]>>,
     /// The entries of `functions` in the order of the code.
     pub uses: Vec<Use>,
+    /// The top-level values that are used, and where, in the order of the code.
+    pub constants: Vec<(ItemId, NodeId)>,
 }
 
 /// What creates a value.

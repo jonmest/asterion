@@ -153,3 +153,7 @@ type Shape = | Circle(Circle) | Dot
 fn f() -> Circle { let circle = Circle { radius: 1 }; circle }
 fn g() -> Shape { Shape.Circle(f()) }
 fn h() -> Shape { let dot = Dot; let _ = Some(dot); dot }
+----
+let total: i32 = price + count(3)
+let price: i32 = 5
+fn count(n: i32) -> i32 { if n == 0 { price } else { count(n - 1) } }

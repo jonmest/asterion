@@ -2,7 +2,9 @@
 
 use std::fmt::Write;
 
-use asterion_check::{Checked, Context, check_body, check_signature, endless_types};
+use asterion_check::{
+    Checked, Context, check_body, check_signature, circular_values, endless_types,
+};
 use asterion_diag::{Diagnostics, ErrorReported, Location, Severity};
 use asterion_resolve::{
     Body, Declaration, ItemTree, ModuleScope, Modules, Names, Program, Signature, SourceMap, body,
@@ -85,12 +87,9 @@ impl Project {
             modules,
             trees: &find,
         };
-        let mut scopes: Vec<ModuleScope> = Vec::new();
-        for file in files {
-            let (scope, diagnostics) = module_scope(file.id, &program);
-            scopes.push(scope);
-            self.diagnostics.push(diagnostics);
-        }
+        let scopes = files.iter().map(|file| module_scope(file.id, &program));
+        let (scopes, problems): (Vec<ModuleScope>, Vec<_>) = scopes.unzip();
+        self.diagnostics.extend(problems);
         let names = |index: usize| Names {
             program,
             own: &scopes[index],
@@ -120,8 +119,8 @@ impl Project {
         for (index, item, body) in bodies {
             let context = context(index);
             let signature = find(item).unwrap();
-            self.diagnostics
-                .push(check_signature(item, signature, &context));
+            let problems = check_signature(item, signature, &context);
+            self.diagnostics.push(problems);
             if let Some(body) = body {
                 let (checked, diagnostics) = check_body(item, signature, &body, &context);
                 self.diagnostics.push(diagnostics);
@@ -135,8 +134,9 @@ impl Project {
         };
         for (index, file) in files.iter().enumerate() {
             let context = context(index);
-            self.diagnostics
-                .push(endless_types(file.id, &context, &checked));
+            let endless = endless_types(file.id, &context, &checked);
+            let circular = circular_values(file.id, &context, &checked);
+            self.diagnostics.extend([endless, circular]);
         }
     }
 

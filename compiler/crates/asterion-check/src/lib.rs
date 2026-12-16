@@ -4,10 +4,12 @@
 //! 2. [`check_body`] checks its code. It needs only the signatures of other declarations, so a
 //!    change inside of a function never affects others (PAT-02).
 //! 3. [`endless_types`] finds types and functions that would need endlessly many types.
+//! 4. [`circular_values`] finds top-level values that need themselves.
 
 mod calls;
 mod checked;
 mod checker;
+mod circles;
 mod closures;
 mod constructors;
 mod context;
@@ -30,6 +32,7 @@ mod written;
 
 pub use checked::{Checked, Creator, Use};
 pub use checker::check_body;
+pub use circles::circular_values;
 pub use context::Context;
 pub use declaration::check_signature;
 pub use growth::endless_types;

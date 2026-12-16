@@ -616,7 +616,7 @@ impl SpecRule {
     /// `PRG-10`
     pub const PRG_10: Self = Self { id: "PRG-10", text: "Library code SHALL NOT assume which handlers `main` installs. Its signatures name the effects it needs, and nothing else is available to it." };
     /// `PRG-04`
-    pub const PRG_04: Self = Self { id: "PRG-04", text: "Top-level `let` values SHALL be pure. They are evaluated before `main`, each one after the values it uses, regardless of their order in the file. Values that depend on each other in a cycle are a compile-time error." };
+    pub const PRG_04: Self = Self { id: "PRG-04", text: "Top-level `let` values SHALL be pure. They are evaluated before `main`, each one after the values it uses, regardless of their order in the file. Values that depend on themselves, directly or through other values and functions, are a compile-time error, even if such a function is not called." };
     /// `PRG-05`
     pub const PRG_05: Self = Self { id: "PRG-05", text: "The program ends when `main` ends:\n- If `main` returns `Unit`, the exit code is 0. If it returns an `ExitCode`, that code is used.\n- If a `Fail` reaches the end of `main`, the error is written to standard error and the exit code is 1.\n- If the program panics, the message is written to standard error and the exit code is 101.\n- If the operating system asks the program to stop (Ctrl-C or `SIGTERM`), `main` is cancelled and pending `defer` expressions run per `[EXP-33]`. A second request ends the program immediately.\n- In a browser, there is no exit code, and errors are written to the browser console.\n- There is no function that exits the program directly, because it would skip pending `defer` expressions." };
     /// `PRG-06`

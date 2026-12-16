@@ -17,3 +17,12 @@ type Fine[A, B] = | Nothing | Swapped(Fine[B, A], Fine[Option[i32], A])
 fn depth[T](x: T, n: i32) -> i32 { if n == 0 { 0 } else { depth(Some(x), n - 1) } }
 fn even[T](x: T, n: i32) -> Bool { if n == 0 { true } else { odd(x, n - 1) } }
 fn odd[T](x: T, n: i32) -> Bool { if n == 0 { false } else { even(x, n - 1) } }
+----
+let a: i32 = b + 1
+let b: i32 = a + 1
+let uses: i32 = a
+let own: i32 = own
+----
+let start: i32 = first(1)
+fn first(x: i32) -> i32 { if x > 5 { x } else { second(x) } }
+fn second(x: i32) -> i32 { first(x + start) }

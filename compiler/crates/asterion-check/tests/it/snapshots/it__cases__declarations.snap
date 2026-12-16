@@ -31,3 +31,15 @@ fn depth[T](x: T, n: i32) -> i32 { if n == 0 { 0 } else { depth(Some(x), n - 1) 
 fn even[T](x: T, n: i32) -> Bool { if n == 0 { true } else { odd(x, n - 1) } }
 fn odd[T](x: T, n: i32) -> Bool { if n == 0 { false } else { even(x, n - 1) } }
 => main:1 error[TYP-32] `depth`: `depth` needs itself with a larger type each time, so it would need endlessly many types
+
+let a: i32 = b + 1
+let b: i32 = a + 1
+let uses: i32 = a
+let own: i32 = own
+=> main:1 error[PRG-04] `b`: `a` needs its own value [line 1: `a` uses `b`] [line 2: `b` uses `a`]
+=> main:4 error[PRG-04] `own`: `own` needs its own value
+
+let start: i32 = first(1)
+fn first(x: i32) -> i32 { if x > 5 { x } else { second(x) } }
+fn second(x: i32) -> i32 { first(x + start) }
+=> main:1 error[PRG-04] `first`: `start` needs its own value [line 1: `start` uses `first`] [line 2: `first` uses `second`] [line 3: `second` uses `start`]

@@ -364,6 +364,11 @@ impl<'a> Checker<'a, '_> {
             checked.functions.insert(id, used.clone());
             checked.uses.push(used);
         }
+        for (_, expr) in self.body.expressions.iter() {
+            if let asterion_resolve::Expr::Const(item) = expr.content {
+                checked.constants.push((item, expr.node));
+            }
+        }
         checked.created = found.created;
         checked.expected = found.expected;
         checked.arguments = found.arguments;
