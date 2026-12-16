@@ -45,5 +45,6 @@ pub use signature::{
     SignatureKind, TypeDefinition, Variant, signature,
 };
 pub use source_map::{Declaration, SourceMap, declarations};
+pub use suggest::did_you_mean;
 pub use types::{EffectRef, FunctionType, Mode, ParamId, Row, TypeId, TypeRef};
 pub use unused::unused_imports;

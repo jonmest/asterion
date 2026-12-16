@@ -1,0 +1,31 @@
+/// What every module can use without importing it.
+
+/// A value that may be missing.
+pub type Option[T] =
+  | Some(T)
+  | None
+
+/// The result of something that can fail.
+pub type Result[T, E] =
+  | Ok(T)
+  | Err(E)
+
+/// How two values compare.
+pub type Ordering =
+  | Less
+  | Equal
+  | Greater
+
+extern "intrinsic" {
+  fn stop(message: String) -> Never / {}
+}
+
+/// Stops the program, because it has a bug.
+pub fn panic(message: String) -> Never { stop(message) }
+
+/// Stops the program if `condition` is false.
+pub fn assert(condition: Bool) -> Unit {
+  if !condition {
+    panic("an assertion does not hold")
+  }
+}

@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use asterion_diag::ErrorReported;
 use asterion_span::{FileId, ItemId, Symbol, SymbolTable};
 
-use crate::item_tree::{Item, ItemTree};
+use crate::item_tree::{Item, ItemTree, Visibility};
 use crate::module_scope::ModuleScope;
 
 /// The modules of a program, by path.
@@ -187,6 +187,39 @@ impl Primitive {
         }
     }
 
+    /// Whether it is `f32` or `f64`.
+    pub fn is_float(self) -> bool {
+        matches!(self, Self::F32 | Self::F64)
+    }
+
+    /// The smallest and largest value, if it is a type for whole numbers (TYP-01, TYP-45).
+    pub fn integer_range(self) -> Option<(i128, i128)> {
+        const LARGEST_SIZE: i128 = (1 << 53) - 1;
+        Some(match self {
+            Self::I8 => (i8::MIN.into(), i8::MAX.into()),
+            Self::I16 => (i16::MIN.into(), i16::MAX.into()),
+            Self::I32 => (i32::MIN.into(), i32::MAX.into()),
+            Self::I64 => (i64::MIN.into(), i64::MAX.into()),
+            Self::U8 => (0, u8::MAX.into()),
+            Self::U16 => (0, u16::MAX.into()),
+            Self::U32 => (0, u32::MAX.into()),
+            Self::U64 => (0, u64::MAX.into()),
+            Self::Usize => (0, LARGEST_SIZE),
+            Self::F32
+            | Self::F64
+            | Self::Bool
+            | Self::Char
+            | Self::String
+            | Self::Unit
+            | Self::Never => return None,
+        })
+    }
+
+    /// Whether it is a type for numbers.
+    pub fn is_number(self) -> bool {
+        self.is_float() || self.integer_range().is_some()
+    }
+
     /// The type with this name.
     pub fn named(name: &str) -> Option<Self> {
         Self::ALL
@@ -198,7 +231,20 @@ impl Primitive {
 impl Names<'_> {
     /// What `name` stands for, apart from local variables and type parameters.
     pub fn find(&self, name: Symbol) -> Option<Definition> {
-        let in_prelude = || self.prelude.and_then(|prelude| prelude.find(name));
+        let in_prelude = || {
+            let found = self.prelude?.find(name)?;
+            let item = match found {
+                Definition::Function(item)
+                | Definition::Const(item)
+                | Definition::Type(item)
+                | Definition::Trait(item)
+                | Definition::Effect(item) => self.program.item(item)?,
+                Definition::Module(_) | Definition::Primitive(_) | Definition::Error(_) => {
+                    return None;
+                }
+            };
+            (item.visibility != Visibility::Private).then_some(found)
+        };
         let built_in = || Primitive::named(&self.program.text(name)).map(Definition::Primitive);
         (self.own.find(name)).or_else(in_prelude).or_else(built_in)
     }

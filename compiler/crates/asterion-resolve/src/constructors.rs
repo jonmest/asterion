@@ -152,7 +152,8 @@ pub fn unknown_variant(name: Symbol, names: &Names<'_>, place: Anchor) -> Report
     did_you_mean(report, &text, candidates)
 }
 
-/// All variants of types that the module can name, each with the name of its type.
+/// All variants of types that the module can name, each with the name of its type. Types of the
+/// module itself come first, then those of the prelude, then those of imported modules.
 fn variants_in_scope(names: &Names<'_>, from: FileId) -> Vec<(String, Symbol)> {
     let mut found = Vec::new();
     let mut seen = Vec::new();
@@ -164,8 +165,9 @@ fn variants_in_scope(names: &Names<'_>, from: FileId) -> Vec<(String, Symbol)> {
         }
     };
     let scope = || names.own.names().iter();
-    for name in scope() {
-        if let Some(Definition::Type(id)) = names.own.find(*name)
+    let prelude = names.prelude.into_iter().flat_map(ModuleScope::names);
+    for name in scope().chain(prelude) {
+        if let Some(Definition::Type(id)) = names.find(*name)
             && let Some(item) = names.program.item(id)
         {
             add(item, names.program.text(*name));

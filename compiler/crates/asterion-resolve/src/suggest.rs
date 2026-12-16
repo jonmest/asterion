@@ -3,7 +3,7 @@
 use asterion_diag::Report;
 
 /// Adds the most similar candidate to a report, if one is similar enough.
-pub(crate) fn did_you_mean(
+pub fn did_you_mean(
     report: Report,
     written: &str,
     candidates: impl Iterator<Item = String>,
