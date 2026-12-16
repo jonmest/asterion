@@ -1,0 +1,11 @@
+id: no-short-lifetimes-on-types
+valid:
+  - |
+    struct Context<'program> { names: &'program Names }
+  - |
+    fn first<'a>(items: &'a [Item]) -> &'a Item { f(items) }
+invalid:
+  - |
+    struct Context<'a> { names: &'a Names }
+  - |
+    enum Step<'a, T> { One(&'a T) }

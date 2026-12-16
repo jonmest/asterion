@@ -6,6 +6,7 @@ mod examples;
 mod exceptions;
 mod files;
 mod layers;
+mod layout;
 mod ratchet;
 mod sizes;
 mod spec;
@@ -63,6 +64,7 @@ fn check(repository: &Repository, out: &mut impl Write) -> Result<ExitCode> {
         codegen::check(repository)?,
         examples::check(repository)?,
         layers::check(repository)?,
+        layout::check(repository)?,
         sizes::check(repository)?,
         exceptions::check(repository)?,
         ratchet::check(repository)?,

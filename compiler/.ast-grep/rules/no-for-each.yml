@@ -1,0 +1,8 @@
+id: no-for-each
+language: rust
+severity: error
+message: "Write a `for` loop (STD-22)."
+rule:
+  any:
+    - pattern: $ITEMS.for_each($$$)
+    - pattern: $ITEMS.try_for_each($$$)

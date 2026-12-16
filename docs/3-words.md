@@ -36,6 +36,7 @@ Every technical word we use, sorted by where you meet it.
 | **Grammar** | The rules for what may stand where |
 | **Syntax tree** | Code as a tree that shows what belongs together. With all spaces and comments, it is called *lossless* |
 | **Crate** | A library in Rust |
+| **Lifetime** | A name in Rust, such as `'program`, that says what a borrowed value belongs to and how long it can be used |
 | **Item** | A declaration at the top of a file: a function, type, or test |
 | **Signature** | The outside of a function: its parameters, result, and effects |
 | **Body** | The inside of a function |

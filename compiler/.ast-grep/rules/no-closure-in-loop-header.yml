@@ -1,0 +1,12 @@
+id: no-closure-in-loop-header
+language: rust
+severity: error
+message: "Give the steps before a loop a name, so that the loop is easy to find (STD-22)."
+ignores: ["crates/*/tests/**"]
+rule:
+  kind: for_expression
+  has:
+    field: value
+    any:
+      - kind: closure_expression
+      - has: { kind: closure_expression, stopBy: end }

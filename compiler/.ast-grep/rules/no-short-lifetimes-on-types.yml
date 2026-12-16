@@ -1,0 +1,16 @@
+id: no-short-lifetimes-on-types
+language: rust
+severity: error
+message: "Name the lifetime of a type after what it borrows, such as 'program (STD-23)."
+rule:
+  kind: lifetime
+  regex: "^'[a-z]$"
+  inside:
+    kind: type_parameters
+    stopBy: end
+    inside:
+      any:
+        - kind: struct_item
+        - kind: enum_item
+        - kind: trait_item
+        - kind: type_item

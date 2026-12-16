@@ -1,0 +1,9 @@
+id: no-for-each
+valid:
+  - |
+    fn f() { for item in items { g(item); } }
+invalid:
+  - |
+    fn f() { items.iter().for_each(|item| g(item)); }
+  - |
+    fn f() -> Result<(), E> { items.iter().try_for_each(g) }

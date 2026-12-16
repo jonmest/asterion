@@ -1,0 +1,9 @@
+id: no-closure-in-loop-header
+valid:
+  - |
+    fn f() { for name in names { g(|x| x); } }
+  - |
+    fn f() { for (index, name) in names.iter().enumerate() { } }
+invalid:
+  - |
+    fn f() { for name in items.iter().map(|item| item.name) { } }

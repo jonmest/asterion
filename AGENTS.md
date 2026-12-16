@@ -34,3 +34,4 @@ Asterion is a strict ML-family language. Start with `docs/`. `design/` says what
 8. Before adding a rule to the language, search for existing ones about the same thing. A rule that no program needs goes to `design/later/` or nowhere.
 9. A commit does one thing and includes its tests: a few hundred lines, not counting generated files. The message says what changed and why, without plan steps or bare rule IDs.
 10. Write documents and messages in plain words. A technical word has to be in `docs/3-words.md`.
+11. Before writing Rust, read the [Google Rust Style Guide](https://google.github.io/styleguide/rustguide.html) and `design/engineering.md`. The checks cover only a part of them.
