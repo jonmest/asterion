@@ -6,7 +6,7 @@
 Every dependency saves work, and adds build time, updates, and code that we do not control.
 
 ## Choice
-The libraries in section 6 of `plan/implementation-plan.md`, each added in the milestone that first needs it. M0 adds:
+Each library is added when something first needs it. We start with:
 
 | Library | Used by | Why |
 |---|---|---|

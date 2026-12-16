@@ -18,7 +18,7 @@ Option 3 (`[PKG-07]`). Signatures in Asterion show all types and effects, so the
 - A package that shows a dependency's types in its own public declarations still has to move together with its users.
 
 ## Effect on the ratchets
-This and the other rules added the same day (`[TYP-51]`, `[MOD-27]`, `[PKG-14]`, `[PKG-15]`) raise "rules without a test" by four until their milestones are implemented.
+This and the other rules added the same day (`[TYP-51]`, `[MOD-27]`, `[PKG-14]`, `[PKG-15]`) raise "rules without a test" by four until they are implemented.
 
 ## Reconsider if
 Programs often contain many duplicate versions.

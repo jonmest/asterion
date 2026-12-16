@@ -10,7 +10,7 @@ Compilers tend to grow into one large tangle. Cutting them apart later is expens
 2. Many small crates with a checked list of allowed dependencies. More files, and some types have to move to lower layers.
 
 ## Choice
-Option 2, with the crates of `engineering/01-workspace.md`. `compiler/layers.toml` lists what each crate may use, and `cargo xtask check` enforces it. Crates are created only when a milestone needs them.
+Option 2, with the crates in `docs/2-compiler.md`. `compiler/layers.toml` lists what each crate may use, and `cargo xtask check` enforces it. Crates are created only when something needs them.
 
 ## Reconsider if
 Two crates always change together, or build times grow because of the split.

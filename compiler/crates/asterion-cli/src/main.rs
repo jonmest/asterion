@@ -2,7 +2,7 @@
 
 #[expect(
     clippy::disallowed_methods,
-    reason = "files enter through `asterion-db` once it exists (M2); until then, only here"
+    reason = "only this module reads and writes files"
 )]
 mod disk;
 mod explain;

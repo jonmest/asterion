@@ -32,4 +32,5 @@ Asterion is a strict ML-family language. Start with `docs/`. `design/` says what
 6. Never make a check pass by weakening it. Changes to lints, limits, ratchets, snapshots, or existing tests are shown separately and approved by a person.
 7. New dependencies and new crates need a record in `design/decisions/`.
 8. Before adding a rule to the language, search for existing ones about the same thing. A rule that no program needs goes to `design/later/` or nowhere.
-9. Write documents and messages in plain words. A technical word has to be in `docs/3-words.md`.
+9. A commit does one thing and includes its tests: a few hundred lines, not counting generated files. The message says what changed and why, without plan steps or bare rule IDs.
+10. Write documents and messages in plain words. A technical word has to be in `docs/3-words.md`.

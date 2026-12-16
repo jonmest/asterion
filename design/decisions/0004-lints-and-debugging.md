@@ -11,7 +11,7 @@ Projects have rules of their own that types cannot express. Finding bugs in runn
 - **`trace`** prints from pure code, and release builds reject it.
 
 ## Effect on the ratchets
-The new rules raise "rules without a test" by eight until their milestones are implemented.
+The new rules raise "rules without a test" by eight until they are implemented.
 
 ## Reconsider if
 Projects need lints that patterns cannot express, or recordings become too large to be useful.
