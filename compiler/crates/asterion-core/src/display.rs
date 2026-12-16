@@ -4,18 +4,22 @@ use std::fmt::{self, Display, Formatter};
 
 use asterion_span::ItemId;
 
-use crate::tree::{Arithmetic, Body, Comparison, Expr, ExprId, Literal, Pattern, Program, Step};
+use crate::tree::{
+    Arithmetic, Arm, Body, Comparison, Expr, ExprId, Field, Literal, Pattern, PatternId, Program,
+    Step, VariableId,
+};
+use crate::ty::TypeArguments;
 
 impl Display for Program {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         for function in &self.functions {
-            write!(f, "fn {}(", function.name)?;
-            let code = self.code(&function.body);
-            for (position, id) in function.body.parameters.iter().enumerate() {
-                let variable = &function.body.variables[*id];
-                let separator = if position == 0 { "" } else { ", " };
-                write!(f, "{separator}{id:?} {}: {}", variable.name, variable.ty)?;
+            write!(f, "fn {}", function.name)?;
+            if !function.type_parameters.is_empty() {
+                write!(f, "[{}]", function.type_parameters.join(", "))?;
             }
+            f.write_str("(")?;
+            let code = self.code(&function.body);
+            f.write_str(&code.parameters(&function.body.parameters))?;
             f.write_str(") ")?;
             code.write(f, function.body.value, 0)?;
             f.write_str("\n")?;
@@ -51,31 +55,50 @@ impl Code<'_> {
             Expr::Literal(literal) => write!(f, "{literal}"),
             Expr::Variable(id) => write!(f, "{id:?}"),
             Expr::Block { steps, value } => self.block(f, steps, *value, depth),
-            Expr::Match { value, arms } => {
-                f.write_str("match ")?;
-                self.write(f, *value, depth)?;
-                f.write_str(" {")?;
-                for arm in arms {
-                    new_line(f, depth + 1)?;
-                    let Pattern::Bool(pattern) = arm.pattern;
-                    write!(f, "{pattern} => ")?;
-                    self.write(f, arm.value, depth + 1)?;
-                }
-                new_line(f, depth)?;
-                f.write_str("}")
-            }
+            Expr::Match { value, arms } => self.arms(f, *value, arms, depth),
             Expr::Call {
                 function,
+                types,
                 arguments,
-            } => self.call(f, self.name(*function), arguments, depth),
+            } => {
+                write!(f, "{}{}", self.name(*function), TypeArguments(types))?;
+                self.call(f, "", arguments, depth)
+            }
+            Expr::Apply {
+                function,
+                arguments,
+            } => {
+                self.write(f, *function, depth)?;
+                self.call(f, "", arguments, depth)
+            }
+            Expr::Function { function, types } => {
+                write!(f, "{}{}", self.name(*function), TypeArguments(types))
+            }
+            Expr::Closure { parameters, value } => {
+                write!(f, "|{}| ", self.parameters(parameters))?;
+                self.write(f, *value, depth)
+            }
+            Expr::Tuple(parts) => self.call(f, "", parts, depth),
+            Expr::Create {
+                ty,
+                variant,
+                fields,
+            } => {
+                let variant = variant.iter().map(|variant| format!(".{variant}"));
+                write!(f, "{ty}{}", variant.collect::<String>())?;
+                self.fields(f, fields, depth)
+            }
+            Expr::Wrap { ty, value } => self.call(f, &ty.to_string(), &[*value], depth),
+            Expr::Element { value, position } => self.part(f, *value, &position.to_string(), depth),
+            Expr::Field { value, name } => self.part(f, *value, name, depth),
             Expr::Arithmetic {
                 operator,
                 ty,
                 left,
                 right,
             } => {
-                let name = format!("{}.{}", ty.name(), operator.name());
-                self.call(f, &name, &[*left, *right], depth)
+                write!(f, "{}.", ty.name())?;
+                self.call(f, operator.name(), &[*left, *right], depth)
             }
             Expr::Negate { ty, operand } => {
                 self.call(f, &format!("{}.negate", ty.name()), &[*operand], depth)
@@ -100,9 +123,8 @@ impl Code<'_> {
         f.write_str("{")?;
         for step in steps {
             new_line(f, depth + 1)?;
-            if let Some(id) = step.variable {
-                let variable = &self.body.variables[id];
-                write!(f, "let {id:?} {}: {} = ", variable.name, variable.ty)?;
+            if self.body.patterns[step.pattern] != Pattern::Any {
+                write!(f, "let {} = ", self.pattern(step.pattern))?;
             }
             self.write(f, step.value, depth + 1)?;
         }
@@ -110,6 +132,83 @@ impl Code<'_> {
         self.write(f, value, depth + 1)?;
         new_line(f, depth)?;
         f.write_str("}")
+    }
+
+    fn arms(
+        &self,
+        f: &mut Formatter<'_>,
+        value: ExprId,
+        arms: &[Arm],
+        depth: usize,
+    ) -> fmt::Result {
+        f.write_str("match ")?;
+        self.write(f, value, depth)?;
+        f.write_str(" {")?;
+        for arm in arms {
+            new_line(f, depth + 1)?;
+            f.write_str(&self.pattern(arm.pattern))?;
+            if let Some(condition) = arm.condition {
+                f.write_str(" if ")?;
+                self.write(f, condition, depth + 1)?;
+            }
+            f.write_str(" => ")?;
+            self.write(f, arm.value, depth + 1)?;
+        }
+        new_line(f, depth)?;
+        f.write_str("}")
+    }
+
+    fn part(&self, f: &mut Formatter<'_>, value: ExprId, name: &str, depth: usize) -> fmt::Result {
+        self.write(f, value, depth)?;
+        write!(f, ".{name}")
+    }
+
+    fn fields(&self, f: &mut Formatter<'_>, fields: &[Field], depth: usize) -> fmt::Result {
+        f.write_str(" {")?;
+        for (position, field) in fields.iter().enumerate() {
+            let separator = if position == 0 { " " } else { ", " };
+            write!(f, "{separator}{}: ", field.name)?;
+            self.write(f, field.value, depth)?;
+        }
+        f.write_str(" }")
+    }
+
+    fn parameters(&self, ids: &[VariableId]) -> String {
+        let parameters: Vec<_> = ids.iter().map(|id| self.variable(*id)).collect();
+        parameters.join(", ")
+    }
+
+    /// A variable where it is declared.
+    fn variable(&self, id: VariableId) -> String {
+        let variable = &self.body.variables[id];
+        format!("{id:?} {}: {}", variable.name, variable.ty)
+    }
+
+    fn pattern(&self, id: PatternId) -> String {
+        match &self.body.patterns[id] {
+            Pattern::Any => "_".to_owned(),
+            Pattern::Variable(variable, None) => self.variable(*variable),
+            Pattern::Variable(variable, Some(inner)) => {
+                format!("{} @ {}", self.variable(*variable), self.pattern(*inner))
+            }
+            Pattern::Literal(literal) => literal.to_string(),
+            Pattern::Tuple(parts) => format!("({})", self.patterns(parts, ", ")),
+            Pattern::Fields { variant, fields } => {
+                let fields = fields.iter();
+                let fields =
+                    fields.map(|field| format!("{}: {}", field.name, self.pattern(field.pattern)));
+                let fields: Vec<_> = fields.collect();
+                let variant = variant.as_deref().unwrap_or_default();
+                format!("{variant}{{{}}}", fields.join(", "))
+            }
+            Pattern::Wrapped(inner) => format!("wrapped({})", self.pattern(*inner)),
+            Pattern::Or(alternatives) => format!("({})", self.patterns(alternatives, " | ")),
+        }
+    }
+
+    fn patterns(&self, ids: &[PatternId], separator: &str) -> String {
+        let patterns: Vec<_> = ids.iter().map(|id| self.pattern(*id)).collect();
+        patterns.join(separator)
     }
 
     fn call(
@@ -180,7 +279,7 @@ impl Comparison {
 mod tests {
     use asterion_span::{Arena, ItemId, SourceFiles, SymbolTable};
 
-    use crate::{Arithmetic, Body, Expr, Function, Integer, Program, Step, Ty, Variable};
+    use crate::{Arithmetic, Body, Expr, Function, Integer, Pattern, Program, Step, Ty, Variable};
 
     #[test]
     fn functions_are_readable() {
@@ -200,8 +299,9 @@ mod tests {
             right: left,
         });
         let result = expressions.alloc(Expr::Variable(double));
+        let mut patterns = Arena::default();
         let step = Step {
-            variable: Some(double),
+            pattern: patterns.alloc(Pattern::Variable(double, None)),
             value: sum,
         };
         let value = expressions.alloc(Expr::Block {
@@ -215,8 +315,10 @@ mod tests {
                 earlier_duplicates: 0,
             },
             name: "f".to_owned(),
+            type_parameters: Vec::new(),
             body: Body {
                 expressions,
+                patterns,
                 variables,
                 parameters: vec![x],
                 value,

@@ -2,16 +2,16 @@
 //!
 //! Code is written as statements where JavaScript allows them, and otherwise as an expression.
 
-use asterion_core::{
-    Arithmetic, Arm, Body, Comparison, Expr, ExprId, Integer, Literal, Pattern, Step, VariableId,
-};
+use asterion_core::{Arithmetic, Body, Comparison, Expr, ExprId, Field, Literal, VariableId};
 use asterion_span::{ItemId, UnorderedMap};
 
+use crate::matches;
 use crate::names::Names;
+use crate::values;
 
 /// What happens to the value of a statement.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Target {
+pub(crate) enum Target {
     /// It is the result of the function.
     Result,
     /// It is the value of a block in the middle of an expression.
@@ -22,11 +22,16 @@ enum Target {
 
 /// The code of one function or test.
 pub(crate) struct Code<'program> {
-    body: &'program Body,
+    pub(crate) body: &'program Body,
     /// The function, unless it is a test.
     own: Option<ItemId>,
     functions: &'program UnorderedMap<ItemId, String>,
     variables: UnorderedMap<VariableId, String>,
+    /// The names of values that patterns look at more than once.
+    pub(crate) named_values: UnorderedMap<ExprId, String>,
+    /// If a loop repeats the function, and closures can keep its parameters: the names of the
+    /// variables that change. Each round copies them, because a closure keeps its own round.
+    changing: Option<Vec<String>>,
 }
 
 impl<'program> Code<'program> {
@@ -40,17 +45,35 @@ impl<'program> Code<'program> {
         for (id, variable) in body.variables.iter() {
             variables.insert(id, names.unique(&variable.name));
         }
-        Self {
+        let named_values = matches::name_values(body, &mut names);
+        let mut code = Self {
             body,
             own,
             functions,
             variables,
+            named_values,
+            changing: None,
+        };
+        let is_closure = |expr: &Expr| matches!(expr, Expr::Closure { .. });
+        if code.ends_with_itself(body.value)
+            && body.expressions.iter().any(|(_, expr)| is_closure(expr))
+        {
+            let parameters = body.parameters.iter();
+            let names = parameters.map(|id| names.unique(&body.variables[*id].name));
+            code.changing = Some(names.collect());
         }
+        code
     }
 
     pub(crate) fn parameters(&self) -> Vec<&str> {
-        let parameters = self.body.parameters.iter();
-        parameters.map(|id| self.variable(*id)).collect()
+        match &self.changing {
+            Some(names) => names.iter().map(String::as_str).collect(),
+            None => self.variables(&self.body.parameters),
+        }
+    }
+
+    fn variables(&self, ids: &[VariableId]) -> Vec<&str> {
+        ids.iter().map(|id| self.variable(*id)).collect()
     }
 
     pub(crate) fn function(&self, id: ItemId) -> &str {
@@ -66,7 +89,14 @@ impl<'program> Code<'program> {
         }
         let space = indent(depth);
         let code = self.statements(value, Target::Result, depth + 1);
-        format!("{space}while (true) {{\n{code}{space}}}\n")
+        let mut copies = String::new();
+        if let Some(changing) = &self.changing {
+            for (name, value) in self.variables(&self.body.parameters).iter().zip(changing) {
+                let copy = format!("{}const {name} = {value};\n", indent(depth + 1));
+                copies.push_str(&copy);
+            }
+        }
+        format!("{space}while (true) {{\n{copies}{code}{space}}}\n")
     }
 
     /// Whether calling the same function again is the last thing that can happen.
@@ -77,6 +107,14 @@ impl<'program> Code<'program> {
             Expr::Call { function, .. } => Some(*function) == self.own,
             Expr::Literal(_)
             | Expr::Variable(_)
+            | Expr::Apply { .. }
+            | Expr::Function { .. }
+            | Expr::Closure { .. }
+            | Expr::Tuple(_)
+            | Expr::Create { .. }
+            | Expr::Wrap { .. }
+            | Expr::Element { .. }
+            | Expr::Field { .. }
             | Expr::Arithmetic { .. }
             | Expr::Negate { .. }
             | Expr::Compare { .. }
@@ -85,7 +123,7 @@ impl<'program> Code<'program> {
         }
     }
 
-    fn statements(&self, id: ExprId, target: Target, depth: usize) -> String {
+    pub(crate) fn statements(&self, id: ExprId, target: Target, depth: usize) -> String {
         let space = indent(depth);
         match &self.body.expressions[id] {
             Expr::Block { steps, value } => {
@@ -96,10 +134,15 @@ impl<'program> Code<'program> {
                 text.push_str(&self.statements(*value, target, depth));
                 text
             }
-            Expr::Match { value, arms } => self.branches(*value, arms, target, depth),
+            Expr::Match { value, arms }
+                if target != Target::Ignored || arms.iter().all(|arm| arm.condition.is_none()) =>
+            {
+                self.branches(*value, arms, target, depth)
+            }
             Expr::Call {
                 function,
                 arguments,
+                ..
             } if target == Target::Result && Some(*function) == self.own => {
                 self.repeat(arguments, depth)
             }
@@ -109,52 +152,29 @@ impl<'program> Code<'program> {
             Expr::Literal(_) | Expr::Variable(_) if target == Target::Ignored => String::new(),
             Expr::Literal(_)
             | Expr::Variable(_)
+            | Expr::Match { .. }
             | Expr::Call { .. }
+            | Expr::Apply { .. }
+            | Expr::Function { .. }
+            | Expr::Closure { .. }
+            | Expr::Tuple(_)
+            | Expr::Create { .. }
+            | Expr::Wrap { .. }
+            | Expr::Element { .. }
+            | Expr::Field { .. }
             | Expr::Arithmetic { .. }
             | Expr::Negate { .. }
             | Expr::Compare { .. }
             | Expr::Not(_)
             | Expr::Panic(_) => {
-                let keyword = if target == Target::Ignored {
-                    ""
+                // In parentheses, the braces of a record are not a block.
+                if target == Target::Ignored {
+                    format!("{space}{};\n", self.operand(id, depth))
                 } else {
-                    "return "
-                };
-                format!("{space}{keyword}{};\n", self.expr(id, depth))
+                    format!("{space}return {};\n", self.expr(id, depth))
+                }
             }
         }
-    }
-
-    fn step(&self, step: Step, depth: usize) -> String {
-        let Some(variable) = step.variable else {
-            return self.statements(step.value, Target::Ignored, depth);
-        };
-        let name = self.variable(variable);
-        let value = self.expr(step.value, depth);
-        format!("{}const {name} = {value};\n", indent(depth))
-    }
-
-    /// The arms of a `match`. A `Bool` has two, so its value is looked at only once.
-    fn branches(&self, value: ExprId, arms: &[Arm], target: Target, depth: usize) -> String {
-        let Some((arm, others)) = arms.split_first() else {
-            return String::new();
-        };
-        if others.is_empty() {
-            return self.statements(arm.value, target, depth);
-        }
-        let space = indent(depth);
-        let condition = match arm.pattern {
-            Pattern::Bool(true) => self.expr(value, depth),
-            Pattern::Bool(false) => format!("!{}", self.operand(value, depth)),
-        };
-        let then = self.statements(arm.value, target, depth + 1);
-        let otherwise = self.branches(value, others, target, depth + 1);
-        let otherwise = if otherwise.is_empty() {
-            String::new()
-        } else {
-            format!(" else {{\n{otherwise}{space}}}")
-        };
-        format!("{space}if ({condition}) {{\n{then}{space}}}{otherwise}\n")
     }
 
     /// Starts the function again with other arguments.
@@ -169,23 +189,41 @@ impl<'program> Code<'program> {
         }
     }
 
-    fn expr(&self, id: ExprId, depth: usize) -> String {
+    pub(crate) fn expr(&self, id: ExprId, depth: usize) -> String {
         match &self.body.expressions[id] {
-            Expr::Literal(value) => literal(value),
+            Expr::Literal(value) => values::literal(value),
             Expr::Variable(id) => self.variable(*id).to_owned(),
-            Expr::Block { .. } => {
-                let code = self.statements(id, Target::Block, depth + 1);
-                format!("(() => {{\n{code}{}}})()", indent(depth))
+            Expr::Block { .. } => self.block(id, depth),
+            Expr::Match { value, arms } => {
+                let choice = self.choice(*value, arms, depth);
+                choice.unwrap_or_else(|| self.block(id, depth))
             }
-            Expr::Match { value, arms } => self.choice(*value, arms, depth),
             Expr::Call {
                 function,
                 arguments,
-            } => format!(
-                "{}({})",
-                self.function(*function),
-                self.list(arguments, depth)
-            ),
+                ..
+            } => {
+                let arguments = self.list(arguments, depth);
+                format!("{}({arguments})", self.function(*function))
+            }
+            Expr::Apply {
+                function,
+                arguments,
+            } => {
+                let function = self.operand(*function, depth);
+                format!("{function}({})", self.list(arguments, depth))
+            }
+            Expr::Function { function, .. } => self.function(*function).to_owned(),
+            Expr::Closure { parameters, value } => self.closure(parameters, *value, depth),
+            Expr::Tuple(parts) => format!("[{}]", self.list(parts, depth)),
+            Expr::Create {
+                variant, fields, ..
+            } => self.create(variant.as_deref(), fields, depth),
+            Expr::Wrap { value, .. } => self.expr(*value, depth),
+            Expr::Element { value, position } => {
+                format!("{}[{position}]", self.operand(*value, depth))
+            }
+            Expr::Field { value, name } => format!("{}.{name}", self.operand(*value, depth)),
             Expr::Arithmetic {
                 operator,
                 ty,
@@ -193,14 +231,7 @@ impl<'program> Code<'program> {
                 right,
             } => {
                 let (left, right) = (self.operand(*left, depth), self.operand(*right, depth));
-                let result = match operator {
-                    Arithmetic::Add => format!("{left} + {right}"),
-                    Arithmetic::Subtract => format!("{left} - {right}"),
-                    Arithmetic::Multiply => format!("{left} * {right}"),
-                    Arithmetic::Divide => format!("$.divide({left}, {right})"),
-                    Arithmetic::Remainder => format!("$.remainder({left}, {right})"),
-                };
-                format!("$.{}({result})", ty.name())
+                format!("$.{}({})", ty.name(), calculation(*operator, &left, &right))
             }
             Expr::Negate { ty, operand } => {
                 format!("$.{}(-{})", ty.name(), self.operand(*operand, depth))
@@ -218,16 +249,68 @@ impl<'program> Code<'program> {
         }
     }
 
+    /// Statements in the middle of an expression.
+    fn block(&self, id: ExprId, depth: usize) -> String {
+        let code = self.statements(id, Target::Block, depth + 1);
+        format!("(() => {{\n{code}{}}})()", indent(depth))
+    }
+
+    fn closure(&self, parameters: &[VariableId], value: ExprId, depth: usize) -> String {
+        let parameters = self.variables(parameters).join(", ");
+        let needs_statements = matches!(
+            self.body.expressions[value],
+            Expr::Block { .. } | Expr::Match { .. }
+        );
+        if !needs_statements {
+            return format!("({parameters}) => {}", self.operand(value, depth));
+        }
+        // Its result is not the result of the function around it.
+        let code = self.statements(value, Target::Block, depth + 1);
+        format!("({parameters}) => {{\n{code}{}}}", indent(depth))
+    }
+
+    /// An object. What kind of variant it is stands in `tag`.
+    fn create(&self, variant: Option<&str>, fields: &[Field], depth: usize) -> String {
+        let tag = variant.map(|variant| format!("tag: {}", values::string(variant)));
+        let fields = fields.iter().map(|Field { name, value }| {
+            let value = self.expr(*value, depth);
+            // Without brackets, this name would set something else.
+            if name == "__proto__" {
+                return format!("[\"{name}\"]: {value}");
+            }
+            format!("{}: {value}", values::field(variant, name))
+        });
+        let parts: Vec<_> = tag.into_iter().chain(fields).collect();
+        if parts.is_empty() {
+            return "{}".to_owned();
+        }
+        format!("{{ {} }}", parts.join(", "))
+    }
+
     /// An expression next to an operator.
-    fn operand(&self, id: ExprId, depth: usize) -> String {
+    pub(crate) fn operand(&self, id: ExprId, depth: usize) -> String {
         let text = self.expr(id, depth);
+        self.in_parentheses(id, &text)
+    }
+
+    /// Puts parentheses around the text of an expression, if an operator next to it needs them.
+    pub(crate) fn in_parentheses(&self, id: ExprId, text: &str) -> String {
         let needs_parentheses = match &self.body.expressions[id] {
-            Expr::Match { .. } | Expr::Compare { .. } => true,
+            Expr::Match { .. }
+            | Expr::Compare { .. }
+            | Expr::Closure { .. }
+            | Expr::Create { .. } => true,
             Expr::Literal(Literal::Integer(value, _)) => *value < 0,
+            Expr::Wrap { value, .. } => return self.in_parentheses(*value, text),
             Expr::Literal(_)
             | Expr::Variable(_)
             | Expr::Block { .. }
             | Expr::Call { .. }
+            | Expr::Apply { .. }
+            | Expr::Function { .. }
+            | Expr::Tuple(_)
+            | Expr::Element { .. }
+            | Expr::Field { .. }
             | Expr::Arithmetic { .. }
             | Expr::Negate { .. }
             | Expr::Not(_)
@@ -236,24 +319,7 @@ impl<'program> Code<'program> {
         if needs_parentheses {
             format!("({text})")
         } else {
-            text
-        }
-    }
-
-    /// The arms of a `match` in the middle of an expression.
-    fn choice(&self, value: ExprId, arms: &[Arm], depth: usize) -> String {
-        let Some((arm, others)) = arms.split_first() else {
-            return "undefined".to_owned();
-        };
-        let then = self.expr(arm.value, depth);
-        if others.is_empty() {
-            return then;
-        }
-        let value_text = self.operand(value, depth);
-        let otherwise = self.choice(value, others, depth);
-        match arm.pattern {
-            Pattern::Bool(true) => format!("{value_text} ? {then} : {otherwise}"),
-            Pattern::Bool(false) => format!("!{value_text} ? {then} : {otherwise}"),
+            text.to_owned()
         }
     }
 
@@ -262,13 +328,23 @@ impl<'program> Code<'program> {
         values.join(", ")
     }
 
-    fn variable(&self, id: VariableId) -> &str {
+    pub(crate) fn variable(&self, id: VariableId) -> &str {
         self.variables.get(&id).map_or("undefined", String::as_str)
     }
 }
 
-fn indent(depth: usize) -> String {
+pub(crate) fn indent(depth: usize) -> String {
     "  ".repeat(depth)
+}
+
+fn calculation(operator: Arithmetic, left: &str, right: &str) -> String {
+    match operator {
+        Arithmetic::Add => format!("{left} + {right}"),
+        Arithmetic::Subtract => format!("{left} - {right}"),
+        Arithmetic::Multiply => format!("{left} * {right}"),
+        Arithmetic::Divide => format!("$.divide({left}, {right})"),
+        Arithmetic::Remainder => format!("$.remainder({left}, {right})"),
+    }
 }
 
 fn symbol(operator: Comparison) -> &'static str {
@@ -279,42 +355,5 @@ fn symbol(operator: Comparison) -> &'static str {
         Comparison::LessOrEqual => "<=",
         Comparison::Greater => ">",
         Comparison::GreaterOrEqual => ">=",
-    }
-}
-
-fn literal(literal: &Literal) -> String {
-    match literal {
-        // Ordinary numbers cannot hold all values of these types (TYP-05).
-        Literal::Integer(value, Integer::I64 | Integer::U64) => format!("{value}n"),
-        Literal::Integer(value, _) => value.to_string(),
-        Literal::Bool(value) => value.to_string(),
-        Literal::String(text) => string(text),
-        Literal::Unit => "undefined".to_owned(),
-    }
-}
-
-/// Text in quotes.
-pub(crate) fn string(text: &str) -> String {
-    let mut quoted = "\"".to_owned();
-    for character in text.chars() {
-        match character {
-            '"' | '\\' => quoted.extend(['\\', character]),
-            '\n' => quoted.push_str("\\n"),
-            _ if character.is_control() => {
-                quoted.extend(character.escape_unicode());
-            }
-            _ => quoted.push(character),
-        }
-    }
-    quoted.push('"');
-    quoted
-}
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn text_is_quoted() {
-        assert_eq!(super::string("a \"b\" \\ å"), r#""a \"b\" \\ å""#);
-        assert_eq!(super::string("a\nb\0"), r#""a\nb\u{0}""#);
     }
 }

@@ -229,7 +229,12 @@ impl Project<'_> {
                     body,
                 });
             } else {
-                program.functions.push(Function { id, name, body });
+                program.functions.push(Function {
+                    id,
+                    name,
+                    type_parameters: Vec::new(),
+                    body,
+                });
             }
         }
         program

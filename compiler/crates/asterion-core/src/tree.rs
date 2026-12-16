@@ -9,6 +9,8 @@ use crate::ty::{Integer, Ty};
 
 /// An expression in a [`Body`].
 pub type ExprId = ArenaIndex<Expr>;
+/// A pattern in a [`Body`].
+pub type PatternId = ArenaIndex<Pattern>;
 /// A variable in a [`Body`].
 pub type VariableId = ArenaIndex<Variable>;
 
@@ -28,6 +30,8 @@ pub struct Function {
     pub id: ItemId,
     /// Its name, which a function in another module can share.
     pub name: String,
+    /// The names of its type parameters.
+    pub type_parameters: Vec<String>,
     /// Its code.
     pub body: Body,
 }
@@ -48,6 +52,8 @@ pub struct Test {
 pub struct Body {
     /// All expressions.
     pub expressions: Arena<Expr>,
+    /// All patterns.
+    pub patterns: Arena<Pattern>,
     /// All variables.
     pub variables: Arena<Variable>,
     /// The variables that are parameters.
@@ -79,7 +85,7 @@ pub enum Expr {
         /// The value of the block.
         value: ExprId,
     },
-    /// The first arm whose pattern fits the value. There always is one.
+    /// The first arm whose pattern fits the value, and whose condition holds. There always is one.
     Match {
         /// What the patterns are compared with.
         value: ExprId,
@@ -90,8 +96,64 @@ pub enum Expr {
     Call {
         /// The function.
         function: ItemId,
+        /// What its type parameters stand for.
+        types: Box<[Ty]>,
         /// The arguments, in the order of the parameters.
         arguments: Box<[ExprId]>,
+    },
+    /// Calls a value that is a function.
+    Apply {
+        /// The value.
+        function: ExprId,
+        /// The arguments.
+        arguments: Box<[ExprId]>,
+    },
+    /// A declared function as a value.
+    Function {
+        /// The function.
+        function: ItemId,
+        /// What its type parameters stand for.
+        types: Box<[Ty]>,
+    },
+    /// A function without a name, which can use the variables around it.
+    Closure {
+        /// Its parameters.
+        parameters: Box<[VariableId]>,
+        /// Its result.
+        value: ExprId,
+    },
+    /// Creates a tuple with two or more elements.
+    Tuple(Box<[ExprId]>),
+    /// Creates a record or a variant.
+    Create {
+        /// Its type.
+        ty: Ty,
+        /// The name of the variant, if the type is a sum type.
+        variant: Option<String>,
+        /// What it contains. All fields are there, in the order of the code.
+        fields: Box<[Field]>,
+    },
+    /// Creates a value of an `opaque` type that wraps another. It looks the same while the program
+    /// runs (MOD-16).
+    Wrap {
+        /// The `opaque` type.
+        ty: Ty,
+        /// What it wraps.
+        value: ExprId,
+    },
+    /// An element of a tuple.
+    Element {
+        /// The tuple.
+        value: ExprId,
+        /// The position, counted from zero.
+        position: usize,
+    },
+    /// A field of a record.
+    Field {
+        /// The record.
+        value: ExprId,
+        /// The name of the field.
+        name: String,
     },
     /// Calculates with two numbers. Panics if the result does not fit the type (TYP-43), or if a
     /// number is divided by zero (TYP-44).
@@ -140,11 +202,20 @@ pub enum Literal {
     Unit,
 }
 
+/// What a field of a new record or variant contains.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Field {
+    /// Its name. Fields without one are called `_0`, `_1`, and so on.
+    pub name: String,
+    /// Its value.
+    pub value: ExprId,
+}
+
 /// A step in a block.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Step {
-    /// The variable that keeps the value, if there is one.
-    pub variable: Option<VariableId>,
+    /// The variables that keep the value or parts of it. The pattern always fits.
+    pub pattern: PatternId,
     /// What is evaluated.
     pub value: ExprId,
 }
@@ -153,16 +224,45 @@ pub struct Step {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Arm {
     /// What the value is compared with.
-    pub pattern: Pattern,
+    pub pattern: PatternId,
+    /// What else has to hold. It can use the variables of the pattern.
+    pub condition: Option<ExprId>,
     /// The result.
     pub value: ExprId,
 }
 
 /// What a value is compared with.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Pattern {
-    /// `true` or `false`
-    Bool(bool),
+    /// Fits everything.
+    Any,
+    /// Keeps the value in a variable, if it fits the pattern inside.
+    Variable(VariableId, Option<PatternId>),
+    /// Fits a single value.
+    Literal(Literal),
+    /// Looks into a tuple.
+    Tuple(Box<[PatternId]>),
+    /// Looks into a record, or fits one variant of a sum type.
+    Fields {
+        /// The name of the variant, if the type is a sum type.
+        variant: Option<String>,
+        /// The fields that matter.
+        fields: Box<[FieldPattern]>,
+    },
+    /// Looks at what an `opaque` type wraps.
+    Wrapped(PatternId),
+    /// Fits if one of the patterns does. All of them have the same variables, which get their
+    /// values from the first one that fits.
+    Or(Box<[PatternId]>),
+}
+
+/// What a field is compared with.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FieldPattern {
+    /// Its name.
+    pub name: String,
+    /// The pattern.
+    pub pattern: PatternId,
 }
 
 /// A calculation with two numbers.

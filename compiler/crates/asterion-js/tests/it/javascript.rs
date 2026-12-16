@@ -13,6 +13,7 @@ const I64: Ty = Ty::Integer(Integer::I64);
 #[derive(Default)]
 struct Writer {
     expressions: Arena<Expr>,
+    patterns: Arena<Pattern>,
     variables: Arena<Variable>,
 }
 
@@ -46,7 +47,10 @@ impl Writer {
 
     fn choice(&mut self, condition: ExprId, when_true: ExprId, when_false: ExprId) -> ExprId {
         let arms = [(true, when_true), (false, when_false)].map(|(pattern, value)| Arm {
-            pattern: Pattern::Bool(pattern),
+            pattern: self
+                .patterns
+                .alloc(Pattern::Literal(Literal::Bool(pattern))),
+            condition: None,
             value,
         });
         self.add(Expr::Match {
@@ -58,6 +62,7 @@ impl Writer {
     fn finish(self, parameters: Vec<VariableId>, value: ExprId) -> Body {
         Body {
             expressions: self.expressions,
+            patterns: self.patterns,
             variables: self.variables,
             parameters,
             value,
@@ -90,12 +95,14 @@ fn sum() -> Function {
     ];
     let again = code.add(Expr::Call {
         function: function_id(),
+        types: Box::default(),
         arguments: arguments.into(),
     });
     let value = code.choice(is_done, total, again);
     Function {
         id: function_id(),
         name: "sum".to_owned(),
+        type_parameters: Vec::new(),
         body: code.finish(parameters, value),
     }
 }
@@ -106,9 +113,11 @@ fn test() -> Test {
     let (inner, outer) = (code.variable("x", I64), code.variable("x", I64));
     let minus_one = code.number(-1);
     let read_inner = code.read(inner);
+    let keep_inner = code.patterns.alloc(Pattern::Variable(inner, None));
+    let keep_outer = code.patterns.alloc(Pattern::Variable(outer, None));
     let block = code.add(Expr::Block {
         steps: [Step {
-            variable: Some(inner),
+            pattern: keep_inner,
             value: minus_one,
         }]
         .into(),
@@ -128,7 +137,7 @@ fn test() -> Test {
     let last = code.choice(is_minus_one, panic, unit);
     let value = code.add(Expr::Block {
         steps: [Step {
-            variable: Some(outer),
+            pattern: keep_outer,
             value: first,
         }]
         .into(),

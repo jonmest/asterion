@@ -74,7 +74,7 @@ impl Lowering<'_, '_> {
                 return Err(self.broken(node, "a range is in checked code"));
             }
         };
-        Ok(choice(first, when_true, when_false))
+        Ok(self.choice(first, when_true, when_false))
     }
 
     pub(crate) fn unary(
@@ -123,20 +123,24 @@ impl Lowering<'_, '_> {
     pub(crate) fn value(&mut self, literal: Literal) -> asterion_core::ExprId {
         self.expressions.alloc(Expr::Literal(literal))
     }
-}
 
-/// `if condition { when_true } else { when_false }` (EXP-17)
-pub(crate) fn choice(
-    condition: asterion_core::ExprId,
-    when_true: asterion_core::ExprId,
-    when_false: asterion_core::ExprId,
-) -> Expr {
-    let arm = |pattern, value| Arm {
-        pattern: Pattern::Bool(pattern),
-        value,
-    };
-    Expr::Match {
-        value: condition,
-        arms: [arm(true, when_true), arm(false, when_false)].into(),
+    /// `if condition { when_true } else { when_false }` (EXP-17)
+    pub(crate) fn choice(
+        &mut self,
+        condition: asterion_core::ExprId,
+        when_true: asterion_core::ExprId,
+        when_false: asterion_core::ExprId,
+    ) -> Expr {
+        let arms = [(true, when_true), (false, when_false)].map(|(literal, value)| Arm {
+            pattern: self
+                .patterns
+                .alloc(Pattern::Literal(Literal::Bool(literal))),
+            condition: None,
+            value,
+        });
+        Expr::Match {
+            value: condition,
+            arms: arms.into(),
+        }
     }
 }

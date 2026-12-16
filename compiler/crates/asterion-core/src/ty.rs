@@ -2,8 +2,10 @@
 
 use std::fmt;
 
+use asterion_span::ItemId;
+
 /// A type.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Ty {
     /// A type for whole numbers.
     Integer(Integer),
@@ -15,6 +17,26 @@ pub enum Ty {
     Unit,
     /// `Never`
     Never,
+    /// A type parameter of the function, by its name.
+    Parameter(String),
+    /// A record, sum type, or `opaque` type.
+    Named {
+        /// Its declaration.
+        id: ItemId,
+        /// Its name, which a type in another module can share.
+        name: String,
+        /// What its type parameters stand for.
+        arguments: Box<[Ty]>,
+    },
+    /// Several values together.
+    Tuple(Box<[Ty]>),
+    /// A function as a value.
+    Function {
+        /// The types of its parameters.
+        parameters: Box<[Ty]>,
+        /// The type of its result.
+        result: Box<Ty>,
+    },
 }
 
 /// The types for whole numbers (TYP-01).
@@ -60,12 +82,37 @@ impl Integer {
 
 impl fmt::Display for Ty {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
-            Self::Integer(integer) => integer.name(),
-            Self::Bool => "Bool",
-            Self::String => "String",
-            Self::Unit => "Unit",
-            Self::Never => "Never",
-        })
+        match self {
+            Self::Integer(integer) => f.write_str(integer.name()),
+            Self::Bool => f.write_str("Bool"),
+            Self::String => f.write_str("String"),
+            Self::Unit => f.write_str("Unit"),
+            Self::Never => f.write_str("Never"),
+            Self::Parameter(name) => f.write_str(name),
+            Self::Named {
+                name, arguments, ..
+            } => write!(f, "{name}{}", TypeArguments(arguments)),
+            Self::Tuple(parts) => write!(f, "({})", list(parts)),
+            Self::Function { parameters, result } => {
+                write!(f, "fn({}) -> {result}", list(parameters))
+            }
+        }
     }
+}
+
+/// `[i32, Bool]`, or nothing if there are none.
+pub(crate) struct TypeArguments<'types>(pub(crate) &'types [Ty]);
+
+impl fmt::Display for TypeArguments<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self.0.is_empty() {
+            return Ok(());
+        }
+        write!(f, "[{}]", list(self.0))
+    }
+}
+
+fn list(types: &[Ty]) -> String {
+    let types: Vec<_> = types.iter().map(Ty::to_string).collect();
+    types.join(", ")
 }

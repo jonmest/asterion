@@ -1,7 +1,7 @@
 //! The state while the code of one declaration becomes Core.
 
 use asterion_check::{Checked, Ty};
-use asterion_core::{Variable, VariableId};
+use asterion_core::{Pattern, PatternId, Variable, VariableId};
 use asterion_diag::{Diagnostics, ErrorReported, Location, ice};
 use asterion_resolve::{Body, ExprId, LocalId, Primitive};
 use asterion_span::{Anchor, Arena, ItemId, NodeId, UnorderedMap};
@@ -28,6 +28,7 @@ impl<'program> Code<'program> {
 pub(crate) struct Lowering<'program, 'diagnostics> {
     pub(crate) code: Code<'program>,
     pub(crate) expressions: Arena<asterion_core::Expr>,
+    pub(crate) patterns: Arena<Pattern>,
     variables: Arena<Variable>,
     /// The variables in Core for those in the code.
     known: UnorderedMap<LocalId, VariableId>,
@@ -42,6 +43,7 @@ pub(crate) fn body(
     let mut lowering = Lowering {
         code,
         expressions: Arena::default(),
+        patterns: Arena::default(),
         variables: Arena::default(),
         known: UnorderedMap::default(),
         diagnostics,
@@ -53,6 +55,7 @@ pub(crate) fn body(
     let value = lowering.expr(code.body.value)?;
     Ok(asterion_core::Body {
         expressions: lowering.expressions,
+        patterns: lowering.patterns,
         variables: lowering.variables,
         parameters,
         value,
@@ -81,6 +84,12 @@ impl Lowering<'_, '_> {
         let ty = ty.and_then(core_type);
         let ty = ty.ok_or_else(|| self.broken(node, "a variable has no type in Core"))?;
         Ok(self.variables.alloc(Variable { name, ty }))
+    }
+
+    /// A pattern that keeps the value in a variable, if there is one.
+    pub(crate) fn keep(&mut self, variable: Option<VariableId>) -> PatternId {
+        let pattern = variable.map_or(Pattern::Any, |id| Pattern::Variable(id, None));
+        self.patterns.alloc(pattern)
     }
 
     pub(crate) fn known(

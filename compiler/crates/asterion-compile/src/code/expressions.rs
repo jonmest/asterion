@@ -7,7 +7,6 @@ use asterion_span::{ItemId, NodeId};
 
 use crate::code::lowering;
 use crate::code::lowering::Lowering;
-use crate::code::operators;
 
 impl Lowering<'_, '_> {
     pub(crate) fn expr(&mut self, id: ExprId) -> Result<asterion_core::ExprId, ErrorReported> {
@@ -54,7 +53,7 @@ impl Lowering<'_, '_> {
             let condition = self.expr(*condition)?;
             let then = self.expr(*then)?;
             let otherwise = self.optional(*otherwise)?;
-            return Ok(operators::choice(condition, then, otherwise));
+            return Ok(self.choice(condition, then, otherwise));
         }
         if let asterion_resolve::Expr::Tuple(parts) = content
             && parts.is_empty()
@@ -127,10 +126,11 @@ impl Lowering<'_, '_> {
                 } else {
                     None
                 };
-                Ok(Step { variable, value })
+                let pattern = self.keep(variable);
+                Ok(Step { pattern, value })
             }
             Statement::Expression(value) => Ok(Step {
-                variable: None,
+                pattern: self.keep(None),
                 value: self.expr(*value)?,
             }),
             Statement::Defer(value) => {
@@ -169,7 +169,7 @@ impl Lowering<'_, '_> {
             let ty = self.code.ty(argument.value);
             let variable = self.variable(name.unwrap_or_default(), ty, argument.node)?;
             steps.push(Step {
-                variable: Some(variable),
+                pattern: self.keep(Some(variable)),
                 value,
             });
             sorted.push((*position, variable));
@@ -199,6 +199,7 @@ impl Lowering<'_, '_> {
             let arguments = arguments.into();
             return Ok(Expr::Call {
                 function,
+                types: Box::default(),
                 arguments,
             });
         }

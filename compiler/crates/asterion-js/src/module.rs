@@ -3,9 +3,9 @@
 use asterion_core::{Function, Program, Test};
 use asterion_span::{ItemId, UnorderedMap};
 
-use crate::code;
 use crate::code::Code;
 use crate::names::Names;
+use crate::values;
 
 const RUNTIME: &str = include_str!("runtime.js");
 
@@ -46,7 +46,7 @@ fn declaration(function: &Function, functions: &UnorderedMap<ItemId, String>) ->
 }
 
 fn entry(Test { module, name, body }: &Test, functions: &UnorderedMap<ItemId, String>) -> String {
-    let name = code::string(&format!("{module}: {name}"));
+    let name = values::string(&format!("{module}: {name}"));
     let code = Code::new(body, None, functions).body(3);
     format!("  {{\n    name: {name},\n    run: () => {{\n{code}    }},\n  }},\n")
 }
