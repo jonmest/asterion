@@ -43,6 +43,6 @@ expression: json
   "notes": [
     "`å` is unique, so it has one owner at a time"
   ],
-  "rule": "MODE-21",
+  "rule": "MODE-41",
   "severity": "error"
 }

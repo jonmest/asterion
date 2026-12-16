@@ -2,7 +2,7 @@
 source: crates/asterion-render/tests/it/diagnostics.rs
 expression: "terminal(&diagnostic, &sources, Color::Plain)"
 ---
-error[MODE-21]: `å` was already used
+error[MODE-41]: `å` was already used
  --> src/main.ast:6:8
   |
 3 | 	send(å)
@@ -13,4 +13,4 @@ error[MODE-21]: `å` was already used
   |
   = note: `å` is unique, so it has one owner at a time
   = help: copy it for the first call
-  = see: asterion explain MODE-21
+  = see: asterion explain MODE-41

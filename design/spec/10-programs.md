@@ -43,7 +43,7 @@
 - **[PRG-09]** An application effect such as `Db` or `Orders` is connected to the real world by a **handler function**: a function that takes a body using the effect and handles it, using system effects to do so. `main` combines handler functions.
   ```ml
   // in an adapter module
-  pub fn with_postgres[T, E](url: String, body: once fn() -> T / {Db | E})
+  pub fn with_postgres[T, E](url: String, body: fn() -> T / {Db | E})
     -> T / {Net, Fail[DbError] | E} {
     let pool = Pool.open(url)     // can fail: no database, no program
     defer pool.close()

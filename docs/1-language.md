@@ -81,7 +81,7 @@ test "a discount is saved" {
 }
 ```
 
-`resume(x)` means: go back to where `Store.load` was called, and continue there with `x`.
+`resume(x)` means: go back to where `Store.load` was called, and continue there with `x`. A handler can do this only once for each call, because continuing the same code twice would also run its cleanup twice.
 
 The real program uses a different handler, one that talks to a database. `apply_discount` stays the same. This is why Asterion needs no mocks and no dependency injection.
 
@@ -115,7 +115,7 @@ defer file.close()
 
 A bug in the program, such as dividing by zero, is not a failure but a **panic**. It ends the program and cannot be caught.
 
-## 5. `local` and `once`
+## 5. `local` and `kept`
 You may never write these words yourself, but you will see them in libraries.
 
 **`local` means: use it, but do not keep it.**
@@ -142,8 +142,6 @@ Some functions have to keep it. They write `kept`:
 ```ml
 fn button(text: String, on_click: kept fn() -> Unit) -> Button
 ```
-
-**`once` means: this function may be called only once.** `resume` is the most important example. Continuing the same code twice would also run its cleanup twice.
 
 ## What Is Missing
 Tasks that run at the same time, JSON, packages, remote calls, and JavaScript or machine code as output. They are ideas for later, in [`design/later/`](../design/later).

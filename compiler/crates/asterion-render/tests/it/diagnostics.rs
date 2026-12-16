@@ -25,7 +25,7 @@ fn used_twice(files: &mut SourceFiles) -> Diagnostic {
     };
     let mut diagnostics = Diagnostics::default();
     diagnostics.error(
-        Report::new(SpecRule::MODE_21, again, "`å` was already used")
+        Report::new(SpecRule::MODE_41, again, "`å` was already used")
             .label(first, "used up here")
             .note("`å` is unique, so it has one owner at a time")
             .fix(Fix {

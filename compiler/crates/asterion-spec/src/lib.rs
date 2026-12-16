@@ -48,10 +48,10 @@ mod tests {
 
     #[test]
     fn rules_are_found_by_id() {
-        assert_eq!(SpecRule::from_id("MODE-21"), Some(SpecRule::MODE_21));
-        assert_eq!(SpecRule::from_id("[mode-21]"), Some(SpecRule::MODE_21));
+        assert_eq!(SpecRule::from_id("MODE-41"), Some(SpecRule::MODE_41));
+        assert_eq!(SpecRule::from_id("[mode-41]"), Some(SpecRule::MODE_41));
         assert_eq!(SpecRule::from_id("MODE-12"), None, "withdrawn");
-        assert_eq!(SpecRule::MODE_21.to_string(), "MODE-21");
-        assert!(SpecRule::MODE_21.text().contains("once"));
+        assert_eq!(SpecRule::MODE_41.to_string(), "MODE-41");
+        assert!(SpecRule::MODE_41.text().contains("kept"));
     }
 }

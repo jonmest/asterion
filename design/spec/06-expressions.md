@@ -28,7 +28,7 @@
   - ADT variants (`Some(x)`, `Err(NotFound)`).
   - Or-patterns (`Pending | Retrying => ...`); every alternative in an or-pattern SHALL bind the exact same set of variable names with identical types and modes.
   - As-patterns (`x @ Some(_)`), binding the whole matched value alongside inner destructuring.
-- **[EXP-14]** Arms MAY carry boolean guards (`pat if cond => expr`). Guards SHALL be pure and SHALL NOT use up `once` functions.
+- **[EXP-14]** Arms MAY carry boolean guards (`pat if cond => expr`). Guards SHALL be pure.
 - **[EXP-15]** Every `match` expression SHALL be statically checked for **exhaustiveness** (all reachable values covered) and **redundancy** (unreachable arms emit a warning).
 - **[EXP-16]** Guarded arms (`if cond`) are NOT assumed exhaustive by the compiler unless an unguarded fallback covers the remaining cases.
 
@@ -48,7 +48,7 @@
 
 ## 7. Closures
 - **[EXP-26]** Closures use pipe syntax: `|x, y| x + y` or `|x: i32| -> i32 { ... }`.
-- **[EXP-27]** Closure parameter types, return types, effect rows, and modes are inferred from context and captured bindings per `[MODE-20]`–`[MODE-21]`.
+- **[EXP-27]** Closure parameter types, return types, effect rows, and modes are inferred from context and captured bindings per `[MODE-20]`.
 
 ## 8. String Interpolation & Tagged Templates
 - **[EXP-28]** Plain interpolated strings (`"Hello, ${name}!"`) require each interpolated expression to implement `Display`, and evaluate to `String`.
@@ -80,7 +80,6 @@
   - An operation returning `Never` (e.g., `Fail.raise`) SHALL be handled inside the deferred expression; otherwise it is a compile-time error.
   - `return`, `break`, `continue`, and `?` SHALL NOT exit the deferred expression.
   - If a handler outside the deferred expression stops any other operation it performs, the program panics.
-- **[EXP-37]** A deferred expression counts as a use at the end of its block: a `once` function it mentions SHALL NOT be used up earlier in the block.
 - **[EXP-38]** A call made while its function has pending deferred expressions is not a tail call, so `[EXP-30]` does not apply to it.
 
 ## 11. Method Calls & Indexing

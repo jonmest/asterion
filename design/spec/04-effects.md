@@ -23,7 +23,7 @@
 - **[EFF-08]** Higher-order functions MAY be polymorphic over an effect row variable `E`. A row is written either as `E` alone or as `{Eff1, Eff2 | E}`, meaning the named effects plus whatever effects `E` stands for:
   ```ml
   fn map[A, B, E](items: List[A], f: fn(A) -> B / E) -> List[B] / E
-  fn catch[T, X, E](f: once fn() -> T / {Fail[X] | E}) -> Result[T, X] / E
+  fn catch[T, X, E](f: fn() -> T / {Fail[X] | E}) -> Result[T, X] / E
   ```
   At most one row variable MAY appear in a row, and it SHALL come last, after `|`.
 - **[EFF-09]** A function MAY be passed wherever a function with more effects is expected, because it simply does not use the extra ones. In particular, a pure function fits everywhere.
@@ -42,9 +42,14 @@
 - **[EFF-12]** Inside a handler clause, `resume(val)` resumes the suspended computation from the operation site with `val` and evaluates to the final result of the handled block. The handler stays in place for the rest of the computation, so later operations reach it too. Operations performed by a clause itself go to the handlers further out.
 - **[EFF-39]** A `handle` expression SHALL have exactly one clause for every operation of each effect it handles. A missing or repeated clause is a compile-time error.
 - **[EFF-13]** A handler clause that finishes without calling `resume` **stops** the handled computation: the rest of that computation never runs, its pending `defer` expressions run per `[EXP-33]`, and the `handle` expression then returns the clause's value (e.g., converting `Fail.raise(e)` into `Err(e)`). Any operation MAY be stopped by its handler. An operation that returns `Never` can only be stopped; calling `resume` in its clause is a compile-time error.
-- **[EFF-14]** Continuations are strictly **one-shot**: `resume` is a `once` function per `[MODE-21]`, so calling it more than once in the same handler invocation is a compile-time error. Multi-shot continuations are NOT supported. `resume` SHALL NOT leave its clause: it cannot be returned, stored, or used in a closure that outlives the clause.
+- **[EFF-14]** **`resume` at most once:** On every path through a clause, `resume` SHALL be called at most once, because continuing the same code twice would also run its cleanup twice. It SHALL be called directly in the clause: it is not a value, and it SHALL NOT be used in a closure, a loop, or a `defer` expression.
+  ```ml
+  handle work() {
+    Store.load(id) => if id == 0 { resume(None) } else { resume(find(id)) }   // fine: only one runs
+    Store.ids() => [1, 2].map(|id| resume(id))                                // error: in a closure
+  }
+  ```
 - **[EFF-16]** A `handle` block MAY omit the `return v => v` clause; when omitted, the normal return value passes through unchanged.
-- **[EFF-29]** **Handler clauses use up nothing from outside:** An operation clause runs once for every operation performed, and the `return` clause can run as well. A clause SHALL NOT use up a `once` function declared outside the `handle` expression.
 - **[EFF-30]** **Which handler catches an operation:** An operation goes to the nearest enclosing handler for exactly its effect, including type arguments. A handler only catches effects that the type of its body names:
   - Effects hidden in a row variable `E` pass through the handler, even if `E` turns out to stand for the same effect. To catch an effect of a function parameter, name it in the parameter's type, as in `{Fail[X] | E}`.
   - A handler for an effect that the type of its body does not name is a compile-time error.

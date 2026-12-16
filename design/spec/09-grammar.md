@@ -1,6 +1,6 @@
 # 09 — Grammar
 
-This chapter defines how tokens (`01-lexical.md`) combine into programs. Meaning is defined in the other chapters. The grammar also contains a few words for ideas in `../later/`, such as `unique` and `deriving (Remote)`. The compiler understands them and reports that they are not supported yet.
+This chapter defines how tokens (`01-lexical.md`) combine into programs. Meaning is defined in the other chapters. The grammar also contains a few words for ideas in `../later/`, such as `unique`, `once`, and `deriving (Remote)`. The compiler understands them and reports that they are not supported yet.
 
 Notation: `"x"` is a literal token, `[ a ]` is optional, `{ a }` is zero or more, `( a | b )` is a choice. `lower` and `Upper` are the identifier classes of `[LEX-07]` and `[LEX-08]`. `list(a)` is zero or more `a` separated by `,`, with an optional trailing comma.
 

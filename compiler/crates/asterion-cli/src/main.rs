@@ -40,7 +40,7 @@ fn command() -> Command {
         .arg_required_else_help(true)
         .subcommand(
             Command::new("explain")
-                .about("Shows a rule of the language, such as MODE-21")
+                .about("Shows a rule of the language, such as MODE-41")
                 .arg(
                     Arg::new("rule")
                         .required(true)

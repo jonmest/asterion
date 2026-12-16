@@ -15,7 +15,7 @@ A Lean 4 model of part of Core Asterion. Build it with `lake build`. There are n
 ## What the model covers
 Functions, `let`, sums and products, effects with one operation and no type parameters, handlers that keep handling after `resume`, the modes `local` and `once`, and the capture rules for closures and `resume` (`[MODE-20]`, `[MODE-21]`, `[EFF-27]`, `[EFF-29]`).
 
-The model is older than `design/decisions/0007-simpler-local.md`. It still allows pairs that contain `local` values and functions that return them. The language now allows less, so it does not need new proofs for this.
+The model is older than `design/decisions/0007-simpler-local.md`. It still allows pairs that contain `local` values and functions that return them. It also has `once`, which the language now only has as an idea for later (`design/decisions/0008-no-once.md`). The language now allows less, so it does not need new proofs for this.
 
 ## What it does not cover yet
 In order of importance, because these rules carry the most risk:

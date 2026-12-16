@@ -38,7 +38,7 @@ pub fn execute(id: OrderId, command: Command) -> Unit / {Store, Fail[OrderError]
 }
 
 /// Keeps orders in memory. Useful in tests.
-pub fn in_memory[T, E](body: once fn() -> T / {OrderStore | E}) -> T / E {
+pub fn in_memory[T, E](body: fn() -> T / {OrderStore | E}) -> T / E {
   let mut saved: Map[OrderId, Array[Event]] = Map.new()
   let mut count = 0
   handle body() {

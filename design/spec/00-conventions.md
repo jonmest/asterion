@@ -14,7 +14,7 @@ These chapters say exactly what the language does. For an introduction, read `do
 | `02-modules.md` | MOD | Files, imports, visibility, opaque types, tests |
 | `03-types.md` | TYP | Types, traits, numbers, text |
 | `04-effects.md` | EFF | Effects, handlers, failure |
-| `05-modes.md` | MODE | `local` and `once` |
+| `05-modes.md` | MODE | `local` |
 | `06-expressions.md` | EXP | Evaluation, patterns, calls, `defer` |
 | `07-ffi.md` | FFI | Calling foreign code |
 | `08-compiler.md` | ARC | What the compiler promises |
