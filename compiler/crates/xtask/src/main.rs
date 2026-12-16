@@ -11,14 +11,16 @@ mod sizes;
 mod spec;
 mod syntax;
 
+use std::env;
 use std::error::Error;
 use std::io::{self, Write};
 use std::process::ExitCode;
+use std::result;
 
 use files::Repository;
 
 /// `xtask` only talks to developers, so any error text will do (STD-17).
-type Result<T> = std::result::Result<T, Box<dyn Error>>;
+type Result<T> = result::Result<T, Box<dyn Error>>;
 
 const USAGE: &str = "\
 Usage: cargo xtask <command>
@@ -31,7 +33,7 @@ Usage: cargo xtask <command>
 ";
 
 fn main() -> Result<ExitCode> {
-    let command = std::env::args().nth(1).unwrap_or_default();
+    let command = env::args().nth(1).unwrap_or_default();
     let repository = Repository::find()?;
     let mut out = io::stdout().lock();
     match command.as_str() {

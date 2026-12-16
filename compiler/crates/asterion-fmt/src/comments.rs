@@ -4,6 +4,8 @@
 //! statements or arguments, and between the parts of a chain. A node with a comment anywhere else is
 //! left exactly as it was written, because any other place could change what the comment is about.
 
+use std::iter;
+
 use asterion_syntax::{SyntaxElement, SyntaxKind, SyntaxNode, SyntaxToken};
 
 use crate::doc::Doc;
@@ -66,7 +68,7 @@ pub(crate) fn breaks_after(bracket: &SyntaxToken) -> bool {
 
 /// Whether there is a line break between `token` and the code before it.
 pub(crate) fn breaks_before(token: &SyntaxToken) -> bool {
-    let before = std::iter::successors(token.prev_token(), SyntaxToken::prev_token);
+    let before = iter::successors(token.prev_token(), SyntaxToken::prev_token);
     before
         .take_while(|token| token.kind().is_trivia())
         .any(|token| count_line_breaks(&token) > 0)

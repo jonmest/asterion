@@ -1,5 +1,7 @@
 //! What a file imports and declares, without the content of functions (PAT-02).
 
+use std::iter;
+
 use asterion_span::{FileId, ItemId, NodeId, Symbol, SymbolTable};
 use asterion_syntax::ast::{self, AstNode};
 use asterion_syntax::{SyntaxElement, SyntaxKind, SyntaxToken};
@@ -206,7 +208,7 @@ fn alias(import: &ast::Import) -> Option<SyntaxToken> {
 /// Whether `part` is the word `as` before `alias`.
 fn is_as(part: &SyntaxToken, alias: Option<&SyntaxToken>) -> bool {
     let Some(alias) = alias else { return false };
-    let mut before = std::iter::successors(alias.prev_token(), SyntaxToken::prev_token);
+    let mut before = iter::successors(alias.prev_token(), SyntaxToken::prev_token);
     before.find(|token| !token.kind().is_trivia()).as_ref() == Some(part)
 }
 

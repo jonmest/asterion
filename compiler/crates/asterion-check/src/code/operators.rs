@@ -1,5 +1,7 @@
 //! Operators. Until traits exist, they work only on types that are built in (TYP-23).
 
+use std::mem;
+
 use asterion_diag::{Hint, Report};
 use asterion_resolve::{BinaryOperator, Expr, ExprId, Literal, Primitive, Sign, UnaryOperator};
 use asterion_span::NodeId;
@@ -107,7 +109,7 @@ impl Checker<'_, '_> {
 
     /// Checks operators whose types were not known at first.
     pub(crate) fn check_demands(&mut self) {
-        for demand in std::mem::take(&mut self.demands) {
+        for demand in mem::take(&mut self.demands) {
             let _is_reported = self.demand(demand);
         }
     }

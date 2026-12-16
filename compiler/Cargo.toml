@@ -72,6 +72,9 @@ print_stderr = "deny"
 dbg_macro = "deny"
 clone_on_ref_ptr = "deny"
 
+# Names are imported instead of writing where they are
+absolute_paths = "deny"
+
 # Suppressions need a reason (STD-06)
 allow_attributes = "deny"
 allow_attributes_without_reason = "deny"

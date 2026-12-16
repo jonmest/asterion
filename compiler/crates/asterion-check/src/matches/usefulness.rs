@@ -5,6 +5,8 @@
 //! useful if it fits values that no row before it fits. A `match` forgets a value if `_` after its
 //! last arm would be useful. (Maranget, "Warnings for pattern matching", 2007)
 
+use std::iter;
+
 use asterion_resolve::{Primitive, Sign, TypeDefinition};
 use asterion_span::{ItemId, Symbol};
 
@@ -307,7 +309,7 @@ fn open<'shape>(
 ) {
     match first {
         Shape::Any => {
-            let parts = std::iter::repeat_n(&Shape::Any, count);
+            let parts = iter::repeat_n(&Shape::Any, count);
             rows.push(parts.chain(rest.iter().copied()).collect());
         }
         Shape::One(other, parts) => {

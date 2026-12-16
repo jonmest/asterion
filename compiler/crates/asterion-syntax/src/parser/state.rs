@@ -1,5 +1,7 @@
 //! The parser itself: what it has read, and the errors it has found.
 
+use std::mem;
+
 use asterion_spec::SpecRule;
 use rowan::GreenNode;
 
@@ -227,7 +229,7 @@ impl Parser<'_> {
 
     /// Runs `parse` with other rules for line breaks and records.
     pub(crate) fn within<T>(&mut self, context: Context, parse: impl FnOnce(&mut Self) -> T) -> T {
-        let outer = std::mem::replace(&mut self.context, context);
+        let outer = mem::replace(&mut self.context, context);
         let result = parse(self);
         self.context = outer;
         result

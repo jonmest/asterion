@@ -1,5 +1,7 @@
 //! Checks the code of one declaration.
 
+use std::mem;
+
 use asterion_diag::{Diagnostics, ErrorReported, Location, Report, ice};
 use asterion_resolve::{
     Body, Expr, ExprId, Generic, LocalId, Located, ParamId, PatternId, Primitive, Signature,
@@ -142,7 +144,7 @@ impl<'program> Checker<'program, '_> {
     /// A type that is written in the code.
     pub(crate) fn annotation(&mut self, ty: TypeId) -> TyId {
         let mut diagnostics = Diagnostics::default();
-        std::mem::swap(&mut diagnostics, &mut self.diagnostics);
+        mem::swap(&mut diagnostics, &mut self.diagnostics);
         let ty = self.convert(ty, &self.body.types, &mut diagnostics);
         self.diagnostics = diagnostics;
         if let Ty::Error(error) = self.unifier.get(ty) {
@@ -291,7 +293,7 @@ impl<'program> Checker<'program, '_> {
     }
 
     fn report_holes(&mut self) {
-        for hole in std::mem::take(&mut self.holes) {
+        for hole in mem::take(&mut self.holes) {
             let writer = self.writer();
             let name = hole.name.map_or(String::new(), |name| self.text(name));
             let ty = writer.text(hole.ty);
@@ -319,7 +321,7 @@ impl<'program> Checker<'program, '_> {
 
     fn collect(&mut self) -> Checked {
         let mut checked = Checked::default();
-        let found = std::mem::take(&mut self.found);
+        let found = mem::take(&mut self.found);
         let mut done = UnorderedMap::default();
         for (id, ty) in found.expressions {
             let node = self.node(id);

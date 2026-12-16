@@ -3,6 +3,8 @@
 //! The longest part at the start that names something outside of the function is looked up as a
 //! whole. The names after it are fields.
 
+use std::slice;
+
 use asterion_diag::ErrorReported;
 use asterion_span::{NodeId, Symbol};
 use asterion_spec::SpecRule;
@@ -178,11 +180,11 @@ impl BodyLowering<'_> {
             }
             [first, second, ..] => Start::new(
                 2,
-                self.function_of(std::slice::from_ref(&first.token), &second.token),
+                self.function_of(slice::from_ref(&first.token), &second.token),
             ),
             [first] => Start::new(
                 1,
-                constructed(self.constructor(std::slice::from_ref(&first.token))),
+                constructed(self.constructor(slice::from_ref(&first.token))),
             ),
         };
         let (names, rest) = segments.split_at(start.count.min(segments.len()));
@@ -214,7 +216,7 @@ impl BodyLowering<'_> {
             Some(Definition::Primitive(_)) if !rest.is_empty() => {
                 let function = rest.first().map(|segment| segment.token.clone());
                 let function = function.unwrap_or_else(|| token.clone());
-                Start::new(2, self.function_of(std::slice::from_ref(token), &function))
+                Start::new(2, self.function_of(slice::from_ref(token), &function))
             }
             Some(
                 Definition::Primitive(_)

@@ -1,5 +1,7 @@
 //! Suggestions for misspelled names.
 
+use std::mem;
+
 use asterion_diag::Report;
 
 /// Adds the most similar candidate to a report, if one is similar enough.
@@ -46,7 +48,7 @@ fn distance(left: &str, right: &str) -> usize {
             }
             current.push(best);
         }
-        before_previous = std::mem::replace(&mut previous, current);
+        before_previous = mem::replace(&mut previous, current);
     }
     previous.last().copied().unwrap_or(usize::MAX)
 }

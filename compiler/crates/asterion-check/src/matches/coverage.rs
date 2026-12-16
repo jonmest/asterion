@@ -1,5 +1,7 @@
 //! Finds values that a `match` forgets, and arms that are never used (EXP-15).
 
+use std::mem;
+
 use asterion_diag::Report;
 use asterion_resolve::{Literal, Pattern, PatternId, Payload, Primitive, Sign, TypeDefinition};
 use asterion_span::{NodeId, Symbol, UnorderedMap};
@@ -38,7 +40,7 @@ pub(crate) enum ChoiceKind {
 
 impl Checker<'_, '_> {
     pub(crate) fn check_choices(&mut self, checked: &mut Checked) {
-        for choice in std::mem::take(&mut self.choices) {
+        for choice in mem::take(&mut self.choices) {
             let mut done = UnorderedMap::default();
             let types = &mut checked.types;
             let ty = self.finish_type(choice.ty, types, &mut done, choice.node);

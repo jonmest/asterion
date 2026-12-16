@@ -1,5 +1,7 @@
 //! What resolving signatures and resolving code have in common.
 
+use std::iter;
+
 use asterion_diag::{Diagnostics, ErrorReported, Location, Report, Severity, ice};
 use asterion_span::{Anchor, Arena, FileId, ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
@@ -43,7 +45,7 @@ impl<'program> Lowering<'program> {
         Self {
             names: *names,
             item: declaration.id,
-            numbers: Numbers::new(std::iter::once(root)),
+            numbers: Numbers::new(iter::once(root)),
             type_params: type_params
                 .map(|name| names.program.symbols.intern(name.text()))
                 .collect(),

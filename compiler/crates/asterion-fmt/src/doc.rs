@@ -1,6 +1,8 @@
 //! A description of text with places where lines can break, and a printer that decides which of
 //! them do.
 
+use std::iter;
+
 /// Text with optional line breaks.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Doc {
@@ -141,7 +143,7 @@ impl<'doc> Printer<'doc> {
             Doc::Line | Doc::SoftLine | Doc::HardLine => {
                 self.end_line();
                 self.out.push('\n');
-                self.out.extend(std::iter::repeat_n(' ', indent));
+                self.out.extend(iter::repeat_n(' ', indent));
                 self.column = indent;
             }
             Doc::Blank => {

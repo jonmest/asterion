@@ -1,5 +1,7 @@
 //! Literals, and whether numbers fit their types (LEX-13, LEX-14).
 
+use std::mem;
+
 use asterion_diag::Report;
 use asterion_resolve::{Literal, Primitive, Sign};
 use asterion_span::{NodeId, Symbol};
@@ -50,7 +52,7 @@ impl Checker<'_, '_> {
     }
 
     pub(crate) fn check_numbers(&mut self) {
-        for number in std::mem::take(&mut self.numbers) {
+        for number in mem::take(&mut self.numbers) {
             let &Ty::Primitive(ty) = self.unifier.get(number.ty) else {
                 continue;
             };

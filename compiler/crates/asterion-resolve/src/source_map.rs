@@ -3,6 +3,8 @@
 //! Nodes and names are numbered in the order of the text. Whitespace and comments have no number, so
 //! changing them changes no number either.
 
+use std::iter;
+
 use asterion_span::{Anchor, FileId, ItemId, NodeId, SymbolTable, TextRange, UnorderedMap};
 use asterion_syntax::ast::{self, AstNode, Item};
 use asterion_syntax::{SyntaxElement, SyntaxKind, SyntaxNode, SyntaxToken};
@@ -118,13 +120,13 @@ fn numbered(
             )
         }
     });
-    let numbers = std::iter::successors(Some(NodeId::ROOT), |node| node.next());
+    let numbers = iter::successors(Some(NodeId::ROOT), |node| node.next());
     numbers.zip(named)
 }
 
 /// The number of one element of a declaration. Reads the declaration only up to there.
 pub(crate) fn number_in(root: &SyntaxNode, element: &SyntaxElement) -> NodeId {
-    let found = numbered(std::iter::once(root.clone())).find(|(_, other)| other == element);
+    let found = numbered(iter::once(root.clone())).find(|(_, other)| other == element);
     found.map_or(NodeId::ROOT, |(node, _)| node)
 }
 
@@ -165,7 +167,7 @@ impl SourceMap {
         items.insert(imports_id(file, symbols), ranges(imports));
         for declaration in declarations(source, file, symbols) {
             let root = declaration.syntax.syntax().clone();
-            items.insert(declaration.id, ranges(std::iter::once(root)));
+            items.insert(declaration.id, ranges(iter::once(root)));
         }
         Self { items }
     }
@@ -196,7 +198,7 @@ fn trimmed(element: &SyntaxElement) -> TextRange {
     let Some(first) = tokens.next() else {
         return TextRange::empty(node.text_range().start());
     };
-    let last = std::iter::successors(node.last_token(), SyntaxToken::prev_token)
+    let last = iter::successors(node.last_token(), SyntaxToken::prev_token)
         .find(|token| !token.kind().is_trivia());
     let end = last.map_or(first.text_range().end(), |last| last.text_range().end());
     TextRange::new(first.text_range().start(), end)
