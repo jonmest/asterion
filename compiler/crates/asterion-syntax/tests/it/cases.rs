@@ -1,0 +1,90 @@
+//! Small programs in `tests/cases/`, separated by `----`.
+
+use asterion_syntax::{Entry, Parse, SyntaxElement, SyntaxKind, SyntaxNode, parse_as};
+
+fn split(cases: &'static str) -> impl Iterator<Item = &'static str> {
+    cases.trim_end_matches('\n').split("\n----\n")
+}
+
+fn assert_valid(entry: Entry, code: &str) -> Parse {
+    let parsed = parse_as(entry, code);
+    assert!(parsed.errors().is_empty(), "{code}\n{:#?}", parsed.errors());
+    parsed
+}
+
+fn assert_invalid(entry: Entry, code: &str) {
+    let parsed = parse_as(entry, code);
+    assert!(!parsed.errors().is_empty(), "should be rejected:\n{code}");
+}
+
+/// The structure of the code without comments, whitespace, and grouping parentheses.
+fn meaning(node: &SyntaxNode) -> String {
+    let mut parts = Vec::new();
+    for child in node.children_with_tokens() {
+        match child {
+            SyntaxElement::Node(child) if child.kind() == SyntaxKind::ParenExpr => {
+                parts.extend(child.children().map(|inner| meaning(&inner)));
+            }
+            SyntaxElement::Node(child) => parts.push(meaning(&child)),
+            SyntaxElement::Token(token) if token.kind().is_trivia() => {}
+            SyntaxElement::Token(token) if token.kind() == SyntaxKind::Comma => {}
+            SyntaxElement::Token(token) => parts.push(token.text().to_owned()),
+        }
+    }
+    format!("{:?}({})", node.kind(), parts.join(" "))
+}
+
+// [GRM-02], [GRM-05], [GRM-06], [GRM-07], [GRM-09], [GRM-13], [GRM-15], [GRM-16], [GRM-18]
+#[test]
+fn valid_statements() {
+    for code in split(include_str!("../cases/statements_valid.txt")) {
+        assert_valid(Entry::Fragment, code);
+    }
+}
+
+// [GRM-10], [GRM-11], [GRM-12], [GRM-13], [GRM-14], [GRM-16], [GRM-19], [GRM-21]
+#[test]
+fn invalid_statements() {
+    for code in split(include_str!("../cases/statements_invalid.txt")) {
+        assert_invalid(Entry::Fragment, code);
+    }
+}
+
+// [GRM-04], [GRM-05], [GRM-06], [GRM-07], [GRM-08]
+#[test]
+fn valid_files() {
+    for code in split(include_str!("../cases/files_valid.txt")) {
+        assert_valid(Entry::File, code);
+    }
+}
+
+#[test]
+fn invalid_files() {
+    for code in split(include_str!("../cases/files_invalid.txt")) {
+        assert_invalid(Entry::File, code);
+    }
+}
+
+// [GRM-11], [GRM-12], [GRM-17], [LEX-14]
+#[test]
+fn precedence() {
+    for case in split(include_str!("../cases/same_meaning.txt")) {
+        let (left, right) = case.split_once("\n====\n").unwrap();
+        let [left, right] =
+            [left, right].map(|code| meaning(&assert_valid(Entry::Fragment, code).syntax()));
+        assert_eq!(left, right);
+    }
+}
+
+// [GRM-01], [GRM-02], [GRM-03], [LEX-25]
+#[test]
+fn line_breaks_end_statements() {
+    for case in split(include_str!("../cases/statement_count.txt")) {
+        let (count, code) = case.split_once("\n====\n").unwrap();
+        let found = assert_valid(Entry::Fragment, code)
+            .syntax()
+            .children()
+            .count();
+        assert_eq!(found.to_string(), count, "{code}");
+    }
+}

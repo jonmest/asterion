@@ -1,0 +1,65 @@
+---
+source: crates/asterion-syntax/tests/it/errors.rs
+expression: shown
+---
+let x =
+
+let y = 2
+>>> 1:8 GRM-21 expected an expression before the end of the line
+
+let total = order.
+let y = 2
+>>> 1:19 GRM-21 expected the name of a field or function before the end of the line
+
+f(a b, c)
+g()
+>>> 1:5 GRM-21 expected `,` or `)`, found `b`
+
+f(a, b
+g()
+>>> 2:1 GRM-21 expected `,` or `)`, found `g`
+
+let x = [1, 2
+let y = 3
+>>> 2:1 GRM-21 expected `,` or `]`, found `let`
+
+if a { b
+>>> 1:9 GRM-21 expected `}`, found the end of the file
+
+match x { Some(y) -> y, None => 1 }
+>>> 1:19 GRM-21 expected `=>`, found `->`
+
+let x = a == b == c
+>>> 1:16 GRM-11 `==` cannot follow another one like it
+
+let mut (a, b) = t
+>>> 1:9 GRM-21 `let mut` takes a single name
+
+let f = a || return b
+>>> 1:14 GRM-12 put parentheses around code that starts with `return`
+
+x = f(_)
+>>> 1:7 GRM-16 `_` can only stand for an argument in a pipeline
+
+(a = b)
+>>> 1:4 GRM-10 an assignment is a statement; use `==` to compare
+
+let x 5
+>>> 1:7 GRM-21 expected `=`, found `5`
+
+a b
+>>> 1:3 GRM-01 expected a new line or `;` before `b`
+
+}
+>>> 1:1 GRM-21 expected an expression, found `}`
+
+let s = "abc
+let y = 2
+>>> 1:13 LEX-16 this string is not closed on its line
+
+let s = "a ${b"
+>>> 1:16 LEX-16 this string never ends
+
+let x = 5 )
+let y = 2
+>>> 1:11 GRM-01 expected a new line or `;` before `)`

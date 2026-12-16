@@ -1,0 +1,101 @@
+//! Which errors are reported, and where.
+
+use std::fmt::Write;
+
+use asterion_diag::Diagnostics;
+use asterion_span::SourceFiles;
+use asterion_syntax::{Entry, SyntaxKind, parse, parse_as};
+
+/// Lists the errors as `line:column rule message`.
+fn errors(entry: Entry, code: &str) -> String {
+    let mut files = SourceFiles::default();
+    let file = files.add("main.ast", code);
+    let mut diagnostics = Diagnostics::default();
+    let mut shown = String::new();
+    for error in parse_as(entry, code).errors() {
+        let place = files[file].line_column(error.range.start());
+        diagnostics.error(error.report(file));
+        writeln!(
+            shown,
+            "{}:{} {} {}",
+            place.line, place.column, error.rule, error.message
+        )
+        .unwrap();
+    }
+    assert_eq!(diagnostics.iter().count(), shown.lines().count());
+    shown
+}
+
+#[test]
+fn one_mistake_gives_one_error() {
+    let mistakes = [
+        "let x =\n\nlet y = 2",
+        "let total = order.\nlet y = 2",
+        "f(a b, c)\ng()",
+        "f(a, b\ng()",
+        "let x = [1, 2\nlet y = 3",
+        "if a { b",
+        "match x { Some(y) -> y, None => 1 }",
+        "let x = a == b == c",
+        "let mut (a, b) = t",
+        "let f = a || return b",
+        "x = f(_)",
+        "(a = b)",
+        "let x 5",
+        "a b",
+        "}",
+        "let s = \"abc\nlet y = 2",
+        "let s = \"a ${b\"",
+        "let x = 5 )\nlet y = 2",
+    ];
+    let mut shown = String::new();
+    for code in mistakes {
+        writeln!(shown, "{code}\n>>> {}", errors(Entry::Fragment, code)).unwrap();
+    }
+    insta::assert_snapshot!(shown);
+}
+
+// [MOD-02], [MOD-07], [MOD-09], [LEX-05], [LEX-08], [GRM-08], [ARC-04]
+#[test]
+fn files() {
+    let mistakes = [
+        "let a: i32 = 1\nimport b",
+        "import domain/order.*",
+        "module a { }",
+        "pub impl A for B { }",
+        "pub\nfn f() -> Unit { }",
+        "fn f() { }",
+        "fn f( -> Unit { }",
+        "fn f() -> Unit / Http { }\nfn g() -> Unit / Http.X { }",
+        "fn f(a: string) -> Unit { }",
+        "fn f(local a: A) -> Unit { }",
+        "let a = 1",
+        "trait Into[T] { }",
+        "type A = B\n/// nothing follows",
+        "fn f() -> Unit {\n  /// not here\n  g()\n}",
+        "type A = { a: B\nfn f() -> Unit { }",
+        "fn f() -> Unit {\n  g(\n\nfn h() -> Unit { }",
+        "effect E { fn f() -> A { } }",
+        "x + 1\nfn f() -> Unit { }",
+    ];
+    let mut shown = String::new();
+    for code in mistakes {
+        writeln!(shown, "{code}\n>>> {}", errors(Entry::File, code)).unwrap();
+    }
+    insta::assert_snapshot!(shown);
+}
+
+// [GRM-21]
+#[test]
+fn declarations_after_a_mistake_are_still_found() {
+    let code = "fn f() -> Unit {\n  if a {\n    g(1,\n\nfn h() -> Unit { }\n\ntype A = | B\n";
+    let kinds: Vec<_> = parse(code)
+        .syntax()
+        .children()
+        .map(|node| node.kind())
+        .collect();
+    assert_eq!(
+        kinds,
+        [SyntaxKind::Fn, SyntaxKind::Fn, SyntaxKind::TypeDecl]
+    );
+}

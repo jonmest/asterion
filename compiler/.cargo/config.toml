@@ -1,2 +1,6 @@
 [alias]
 xtask = "run --quiet --package xtask --"
+
+# The same random tests on every run (TST-09). The nightly build uses other ones.
+[env]
+PROPTEST_RNG_SEED = "1"

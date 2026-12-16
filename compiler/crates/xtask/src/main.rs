@@ -2,6 +2,7 @@
 
 mod codegen;
 mod coverage;
+mod examples;
 mod exceptions;
 mod files;
 mod layers;
@@ -58,6 +59,7 @@ fn main() -> Result<ExitCode> {
 fn check(repository: &Repository, out: &mut impl Write) -> Result<ExitCode> {
     let problems = [
         codegen::check(repository)?,
+        examples::check(repository)?,
         layers::check(repository)?,
         sizes::check(repository)?,
         exceptions::check(repository)?,

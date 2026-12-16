@@ -20,7 +20,9 @@ let o = order.Order { id, total: 5 }
 ----
 sql"select ${f("a}")} from t"
 ----
-"""{ "a": ${x} } $${y}"""
+let json = """
+  { "a": ${x} } $${y}
+  """
 ----
 "a { b } $5 ${x + 1}"
 ----

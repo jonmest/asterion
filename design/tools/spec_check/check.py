@@ -1,4 +1,6 @@
-"""Checks the design documents: code examples, rule IDs, example programs, and the plan.
+"""Checks the design documents: code fences, rule IDs, and the plan.
+
+The code in the documents is checked by `cargo xtask check`, with the real parser.
 
 Run it with `python3 design/tools/spec_check/check.py`. It prints every problem and exits with
 code 1 if there are any.
@@ -8,68 +10,12 @@ import re
 import sys
 import tomllib
 from collections import Counter
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from pathlib import Path
-
-from parser import Parser, SyntaxProblem, ex, file, frag, lex
 
 HERE = Path(__file__).parent
 DESIGN = HERE.parent.parent
 RULE_ID = r"\[[A-Z]+-[0-9]+\]"
-
-
-def parses(parse: Callable[[str], object], code: str) -> bool:
-    """Whether `parse` accepts `code`."""
-    try:
-        parse(code)
-    except SyntaxProblem:
-        return False
-    return True
-
-
-def signatures(code: str) -> None:
-    """Parses function signatures without bodies, as used for library functions."""
-    parser = Parser(lex(code))
-    while parser.c.k != "eof":
-        parser.sig()
-        parser.sep("eof")
-
-
-def cases(name: str) -> list[str]:
-    """The test cases in one file of `cases/`."""
-    return (HERE / "cases" / name).read_text(encoding="utf-8").rstrip("\n").split("\n----\n")
-
-
-def check_cases() -> Iterator[str]:
-    """Runs the grammar's own test cases."""
-    for name, parse in (("statements", frag), ("files", file)):
-        for code in cases(f"{name}_valid.txt"):
-            if not parses(parse, code):
-                yield f"should be accepted: {code}"
-        for code in cases(f"{name}_invalid.txt"):
-            if parses(parse, code):
-                yield f"should be rejected: {code}"
-    for case in cases("same_meaning.txt"):
-        left, right = case.split("\n====\n")
-        if ex(left) != ex(right):
-            yield f"should mean the same: {left!r} and {right!r}"
-    for case in cases("statement_count.txt"):
-        count, code = case.split("\n====\n")
-        if len(frag(code)) != int(count):
-            yield f"should be {count} statement(s): {code!r}"
-
-
-def check_code(documents: list[Path]) -> Iterator[str]:
-    """Parses every code block marked `ml` and every example program."""
-    for path in documents:
-        for block in re.findall(r"```ml\n(.*?)```", path.read_text(encoding="utf-8"), re.DOTALL):
-            if not any(parses(parse, block) for parse in (file, frag, signatures)):
-                yield f"{path.relative_to(DESIGN)}: this example does not parse:\n{block}"
-    for path in sorted((DESIGN / "examples").rglob("*.ast")):
-        try:
-            file(path.read_text(encoding="utf-8"))
-        except SyntaxProblem as problem:
-            yield f"{path.relative_to(DESIGN)}: {problem}"
 
 
 def check_fences(documents: list[Path]) -> Iterator[str]:
@@ -135,13 +81,10 @@ def check_plan() -> Iterator[str]:
 
 def main() -> int:
     """Runs all checks and returns the exit code."""
-    sys.setrecursionlimit(5000)
     folders = ("spec", "engineering", "plan")
     documents = [DESIGN / "design.md", *(p for f in folders for p in sorted((DESIGN / f).glob("*.md")))]
     problems = [
-        *check_cases(),
         *check_fences(documents),
-        *check_code(documents),
         *check_rules(documents),
         *check_plan(),
     ]

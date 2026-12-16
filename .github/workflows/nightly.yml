@@ -22,3 +22,10 @@ jobs:
       - uses: leanprover/lean-action@v1
         with:
           lake-package-directory: design/formal
+  random:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: PROPTEST_RNG_SEED=$RANDOM PROPTEST_CASES=200000 cargo test --release --locked properties
+        working-directory: compiler

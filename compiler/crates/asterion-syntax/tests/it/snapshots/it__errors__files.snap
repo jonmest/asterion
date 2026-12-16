@@ -1,0 +1,68 @@
+---
+source: crates/asterion-syntax/tests/it/errors.rs
+expression: shown
+---
+let a: i32 = 1
+import b
+>>> 2:1 MOD-07 imports go before all declarations
+
+import domain/order.*
+>>> 1:21 MOD-09 list the names to import, as in `.{Order, confirm}`
+
+module a { }
+>>> 1:1 MOD-02 modules cannot be nested; every file is one module
+
+pub impl A for B { }
+>>> 1:5 MOD-11 `impl` cannot have `pub`
+
+pub
+fn f() -> Unit { }
+>>> 
+fn f() { }
+>>> 1:8 GRM-21 expected `->`, found `{`
+
+fn f( -> Unit { }
+>>> 1:7 GRM-21 expected a lowercase name, found `->`
+
+fn f() -> Unit / Http { }
+fn g() -> Unit / Http.X { }
+>>> 2:22 GRM-08 effects go in braces, as in `/ {Http}`
+
+fn f(a: string) -> Unit { }
+>>> 1:9 LEX-08 the names of types start with an uppercase letter
+
+fn f(local a: A) -> Unit { }
+>>> 1:6 MODE-36 modes go before the type, as in `items: local Items`
+
+let a = 1
+>>> 1:7 TYP-16 a top-level `let` needs a type, as in `let limit: i32 = 10`
+
+trait Into[T] { }
+>>> 1:11 TYP-38 traits cannot have type parameters; use an associated type
+
+type A = B
+/// nothing follows
+>>> 2:1 LEX-05 a doc comment goes directly before what it describes; use `//` here
+
+fn f() -> Unit {
+  /// not here
+  g()
+}
+>>> 2:3 LEX-05 a doc comment goes directly before what it describes; use `//` here
+
+type A = { a: B
+fn f() -> Unit { }
+>>> 2:1 GRM-21 expected `,` or `}`, found `fn`
+
+fn f() -> Unit {
+  g(
+
+fn h() -> Unit { }
+>>> 4:1 GRM-21 expected an expression, found `fn`
+
+effect E { fn f() -> A { } }
+>>> 1:24 GRM-21 a function that is only declared here has no body
+
+x + 1
+fn f() -> Unit { }
+>>> 1:1 GRM-21 expected a declaration, found `x`
