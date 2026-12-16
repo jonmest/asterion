@@ -146,16 +146,17 @@ impl<'program> Lowering<'program> {
         let tree = (self.names.program.trees)(file);
         let place = self.place(self.node(token.clone()));
         let Some(item) = tree.named(self.symbol(token)) else {
-            let visible = tree.items.iter().filter(|item| {
-                item.visibility != Visibility::Private || item.id.file == self.item.file
-            });
+            let visible = tree
+                .items
+                .iter()
+                .filter(|item| item.visible_to(self.item.file));
             let names = visible.map(|item| &item.id.name).chain(more);
             let names = names.map(|name| self.text(*name));
             let report = Report::new(SpecRule::MOD_24, place, missing);
             let report = suggest::did_you_mean(report, token.text(), names);
             return Err(self.diagnostics.error(report));
         };
-        if item.visibility == Visibility::Private && file != self.item.file {
+        if !item.visible_to(self.item.file) {
             let report = module_scope::private(item, token.text(), place);
             return Err(self.diagnostics.error(report));
         }

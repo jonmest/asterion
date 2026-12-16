@@ -7,7 +7,7 @@ use asterion_syntax::{SyntaxKind, SyntaxToken};
 
 use crate::code::paths;
 use crate::lowering::Lowering;
-use crate::modules::item_tree::{Item, Visibility};
+use crate::modules::item_tree::Item;
 use crate::modules::module_scope::ModuleScope;
 use crate::modules::names::{Constructor, Definition, Names};
 use crate::modules::{module_scope, suggest};
@@ -121,7 +121,7 @@ fn visible_types<'a>(
     from: FileId,
 ) -> impl Iterator<Item = &'a Item> + use<'a> {
     let items = (names.program.trees)(file).items.iter();
-    items.filter(move |item| file == from || item.visibility != Visibility::Private)
+    items.filter(move |item| item.visible_to(from))
 }
 
 /// The report about [`Constructor::Unqualified`] if neither the expected type nor the module says

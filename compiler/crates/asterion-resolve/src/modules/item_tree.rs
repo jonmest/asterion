@@ -131,6 +131,12 @@ impl Item {
         shape && self.is_open_to(from)
     }
 
+    /// Whether code in the file `from` can name this declaration (MOD-10, MOD-11).
+    #[must_use]
+    pub fn visible_to(&self, from: FileId) -> bool {
+        self.id.file == from || self.visibility != Visibility::Private
+    }
+
     /// Whether code in the file `from` can see what this type consists of (MOD-14).
     #[must_use]
     pub fn is_open_to(&self, from: FileId) -> bool {
