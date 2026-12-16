@@ -1,0 +1,45 @@
+//! Compiles small programs that are written as text.
+
+use asterion_compile::{Compilation, Source};
+use asterion_diag::{Diagnostic, Location};
+
+/// Files start with a line such as `//! file: domain/order`. Text without one is `main`.
+pub(crate) fn compile(text: &str) -> Compilation {
+    let text = if text.starts_with("//! file: ") {
+        text.to_owned()
+    } else {
+        format!("//! file: main\n{text}")
+    };
+    let files = text.split("//! file: ").skip(1);
+    let sources = files.map(|file| {
+        let (module, text) = file.split_once('\n').unwrap();
+        Source {
+            path: format!("{module}.ast"),
+            module: module.to_owned(),
+            text: text.to_owned(),
+        }
+    });
+    asterion_compile::compile(sources)
+}
+
+/// The diagnostics as `main.ast:3 error[TYP-09] tuples are not supported yet`.
+pub(crate) fn problems(compilation: &Compilation) -> Vec<String> {
+    let problem = |diagnostic: &Diagnostic| {
+        let report = diagnostic.report();
+        let span = match report.location() {
+            Location::Text(span) => span,
+            Location::Node(anchor) => compilation.find(anchor).unwrap(),
+        };
+        let file = &compilation.files[span.file];
+        let line = file.line_column(span.range.start()).line;
+        let rule = report.rule().map(|rule| rule.to_string());
+        format!(
+            "{}:{line} {}[{}] {}",
+            file.path(),
+            diagnostic.severity(),
+            rule.unwrap_or_default(),
+            report.message()
+        )
+    };
+    compilation.diagnostics.iter().map(problem).collect()
+}

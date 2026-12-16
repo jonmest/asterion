@@ -1,0 +1,60 @@
+//! The files of a program, and what can be found out about each one alone.
+
+use asterion_diag::{Diagnostics, ErrorReported, Location, ice};
+use asterion_resolve::{Declaration, ItemTree, SourceMap};
+use asterion_span::{FileId, SourceFiles, Span, SymbolTable, TextRange};
+use asterion_syntax::ast::{AstNode, SourceFile};
+
+/// A source file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Source {
+    /// The path that messages show.
+    pub path: String,
+    /// The path that imports use, such as `domain/order` (MOD-01).
+    pub module: String,
+    /// The content.
+    pub text: String,
+}
+
+/// A file after parsing.
+pub(crate) struct File {
+    pub(crate) id: FileId,
+    pub(crate) module: String,
+    pub(crate) syntax: SourceFile,
+    pub(crate) map: SourceMap,
+    pub(crate) tree: ItemTree,
+    pub(crate) declarations: Vec<Declaration>,
+    /// Proof that the parser reported errors, if it did.
+    pub(crate) syntax_error: Option<ErrorReported>,
+}
+
+impl File {
+    /// Adds a file to `files` and parses it.
+    pub(crate) fn parse(
+        source: Source,
+        files: &mut SourceFiles,
+        symbols: &SymbolTable,
+        diagnostics: &mut Diagnostics,
+    ) -> Result<Self, ErrorReported> {
+        let parsed = asterion_syntax::parse(&source.text);
+        let file = files.add(source.path, source.text);
+        let mut syntax_error = None;
+        for error in parsed.errors() {
+            syntax_error = Some(diagnostics.error(error.report(file)));
+        }
+        let Some(syntax) = SourceFile::cast(parsed.syntax()) else {
+            let range = TextRange::default();
+            let place = Location::Text(Span { file, range });
+            return Err(ice!(diagnostics, place, "parsing a file gives no file"));
+        };
+        Ok(Self {
+            id: file,
+            module: source.module,
+            map: SourceMap::new(&syntax, file, symbols),
+            tree: asterion_resolve::item_tree(&syntax, file, symbols),
+            declarations: asterion_resolve::declarations(&syntax, file, symbols),
+            syntax,
+            syntax_error,
+        })
+    }
+}
