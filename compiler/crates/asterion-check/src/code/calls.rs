@@ -7,11 +7,11 @@ use asterion_spec::SpecRule;
 
 use crate::checked::Use;
 use crate::checker::Checker;
-use crate::constructors::Content;
-use crate::mismatch::{Because, Want};
-use crate::types::{Ty, TyId};
-use crate::unify::VariableKind;
-use crate::written::Written;
+use crate::code::constructors::Content;
+use crate::types::mismatch::{Because, Want};
+use crate::types::ty::{Ty, TyId};
+use crate::types::unify::VariableKind;
+use crate::types::written::Written;
 
 /// Something that can be called.
 pub(crate) struct Callable {
@@ -172,7 +172,7 @@ impl Checker<'_, '_> {
         let mut hidden = Diagnostics::default();
         let types = &mut self.unifier.types;
         let mut written = Written::new(self.context, item, types, &mut hidden);
-        let found = crate::written::function_types(&mut written, signature, &arguments);
+        let found = crate::types::written::function_types(&mut written, signature, &arguments);
         let (Some((parameters, result)), SignatureKind::Function(function)) =
             (found, &signature.kind)
         else {
@@ -407,7 +407,7 @@ impl Checker<'_, '_> {
         {
             let mut hidden = Diagnostics::default();
             let types = &mut self.unifier.types;
-            let source = crate::written::Source {
+            let source = crate::types::written::Source {
                 written: &signature.types,
                 arguments: &[],
             };

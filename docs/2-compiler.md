@@ -92,7 +92,14 @@ This step also checks that a `match` covers every case:
 [EXP-15] this `match` does not cover `Square(_)`
 ```
 
-**Start reading at:** `expressions.rs`. There is one function for each kind of code. `unify.rs` is the part with the question marks, and `usefulness.rs` finds forgotten cases. Those two are the hardest files in the project.
+| Folder | What is in it |
+|---|---|
+| `code/` | How each kind of code is checked, such as calls and operators |
+| `types/` | Types, and how they are compared, read, and shown |
+| `matches/` | Whether a `match` covers every case |
+| `program/` | What can only be seen by looking at all declarations together |
+
+**Start reading at:** `code/expressions.rs`. There is one function for each kind of code. `types/unify.rs` is the part with the question marks, and `matches/usefulness.rs` finds forgotten cases. Those two are the hardest files in the project.
 
 ## Step 4: Run It
 Not written yet. The plan is a simple interpreter: a program that walks through the checked code and does what it says. Turning programs into JavaScript or machine code can come later.
@@ -121,5 +128,5 @@ Read these files, in this order:
 2. `asterion-syntax/src/grammar/control.rs`: `if`, `match`, and loops
 3. `asterion-resolve/src/code.rs`: what code looks like after step 2
 4. `asterion-resolve/src/names.rs`
-5. `asterion-check/src/operators.rs`: how `+` and `==` are checked
+5. `asterion-check/src/code/operators.rs`: how `+` and `==` are checked
 6. `asterion-check/tests/cases/*.txt`: wrong programs. The message for each is in `tests/it/snapshots/`

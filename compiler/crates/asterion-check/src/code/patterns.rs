@@ -5,11 +5,11 @@ use asterion_resolve::{Constructor, FieldPattern, Pattern, PatternId, Rest};
 use asterion_span::{NodeId, Symbol};
 use asterion_spec::SpecRule;
 
-use crate::calls::count;
 use crate::checker::Checker;
-use crate::constructors::Content;
-use crate::records::Fields;
-use crate::types::{Ty, TyId};
+use crate::code::calls::count;
+use crate::code::constructors::Content;
+use crate::code::records::Fields;
+use crate::types::ty::{Ty, TyId};
 
 impl Checker<'_, '_> {
     /// Checks a pattern that is compared with a value of the type `ty`, and makes its variables
@@ -83,9 +83,9 @@ impl Checker<'_, '_> {
         }
         let variables = parts.iter().map(|part| {
             let node = self.body.patterns[*part].node;
-            let origin = crate::unify::Origin::Parameter;
+            let origin = crate::types::unify::Origin::Parameter;
             self.unifier
-                .variable(crate::unify::VariableKind::Any, origin, node)
+                .variable(crate::types::unify::VariableKind::Any, origin, node)
         });
         let variables: Box<[_]> = variables.collect();
         let tuple = self.unifier.types.add(Ty::Tuple(variables.clone()));

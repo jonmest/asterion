@@ -9,8 +9,8 @@ use asterion_spec::SpecRule;
 
 use crate::checker::own_parameters;
 use crate::context::Context;
-use crate::types::Types;
-use crate::written::{Source, Written, not_supported};
+use crate::types::ty::Types;
+use crate::types::written::{Source, Written, not_supported};
 
 /// Checks the types in the signature of a declaration.
 pub fn check_signature(item: ItemId, signature: &Signature, context: &Context<'_>) -> Diagnostics {

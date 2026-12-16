@@ -3,7 +3,7 @@
 use asterion_resolve::{ExprId, LocalId, PatternId};
 use asterion_span::{ItemId, NodeId, Symbol, UnorderedMap};
 
-use crate::types::{TyId, Types};
+use crate::types::ty::{TyId, Types};
 
 /// What the checker found out about the code of a declaration.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

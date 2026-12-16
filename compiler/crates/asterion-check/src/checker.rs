@@ -8,15 +8,15 @@ use asterion_span::{Anchor, Arena, ItemId, NodeId, Symbol, UnorderedMap};
 use asterion_spec::SpecRule;
 
 use crate::checked::{Checked, Creator, Use};
+use crate::code::literals::Number;
+use crate::code::operators::Demand;
 use crate::context::Context;
-use crate::coverage::Choice;
-use crate::display::Writer;
-use crate::literals::Number;
-use crate::mismatch::{Because, Want};
-use crate::operators::Demand;
-use crate::types::{Ty, TyId, Types};
-use crate::unify::{Mismatch, Origin, Unifier, Unknown, VariableKind};
-use crate::written::{Source, Written};
+use crate::matches::coverage::Choice;
+use crate::types::display::Writer;
+use crate::types::mismatch::{Because, Want};
+use crate::types::ty::{Ty, TyId, Types};
+use crate::types::unify::{Mismatch, Origin, Unifier, Unknown, VariableKind};
+use crate::types::written::{Source, Written};
 
 /// The state while the code of one declaration is checked.
 pub(crate) struct Checker<'a, 'b> {

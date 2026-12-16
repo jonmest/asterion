@@ -6,8 +6,8 @@ use asterion_span::{NodeId, Symbol};
 use asterion_spec::SpecRule;
 
 use crate::checker::Checker;
-use crate::types::{Ty, TyId};
-use crate::unify::{Mismatch, VariableKind};
+use crate::types::ty::{Ty, TyId};
+use crate::types::unify::{Mismatch, VariableKind};
 
 /// The type that code should have.
 #[derive(Debug, Clone, Copy)]

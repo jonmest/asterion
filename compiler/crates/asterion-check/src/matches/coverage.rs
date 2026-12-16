@@ -8,8 +8,8 @@ use asterion_spec::SpecRule;
 use crate::checked::{Checked, Creator};
 use crate::checker::Checker;
 use crate::context::Context;
-use crate::types::{Ty, TyId};
-use crate::usefulness::{Counts, Coverage, Findings, Head, Shape};
+use crate::matches::usefulness::{Counts, Coverage, Findings, Head, Shape};
+use crate::types::ty::{Ty, TyId};
 
 /// Patterns that are compared with a value, one after the other.
 pub(crate) struct Choice {

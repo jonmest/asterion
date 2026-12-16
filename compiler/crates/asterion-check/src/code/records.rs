@@ -5,13 +5,13 @@ use asterion_resolve::{Constructor, ExprId, FieldValue, did_you_mean};
 use asterion_span::{NodeId, Symbol};
 use asterion_spec::SpecRule;
 
-use crate::calls::count;
 use crate::checked::Creator;
 use crate::checker::Checker;
-use crate::constructors::{Content, content};
-use crate::mismatch::{Because, Want};
-use crate::types::{Ty, TyId};
-use crate::unify::VariableKind;
+use crate::code::calls::count;
+use crate::code::constructors::{Content, content};
+use crate::types::mismatch::{Because, Want};
+use crate::types::ty::{Ty, TyId};
+use crate::types::unify::VariableKind;
 
 /// The fields of a record or variant, with their types.
 pub(crate) type Fields = Box<[(Symbol, TyId)]>;

@@ -9,10 +9,10 @@ use asterion_resolve::{Primitive, TypeDefinition};
 use asterion_span::{ItemId, Symbol};
 
 use crate::checked::Creator;
-use crate::constructors::{Content, content};
+use crate::code::constructors::{Content, content};
 use crate::context::Context;
 use crate::limits::{MATCH_DEPTH, MATCH_STEPS};
-use crate::types::{Ty, TyId, Types};
+use crate::types::ty::{Ty, TyId, Types};
 
 /// When an arm is used.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

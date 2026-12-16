@@ -17,8 +17,8 @@ use crate::checked::{Checked, Use};
 use crate::checker::own_parameters;
 use crate::context::Context;
 use crate::declaration::types_in;
-use crate::types::{Ty, TyId, Types};
-use crate::written::{Source, Written};
+use crate::types::ty::{Ty, TyId, Types};
+use crate::types::written::{Source, Written};
 
 /// A type parameter: the position of its declaration in the module, and its own position there.
 type Point = (usize, usize);

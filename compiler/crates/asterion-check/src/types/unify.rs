@@ -5,7 +5,7 @@ use asterion_resolve::Primitive;
 use asterion_span::{Arena, Idx, NodeId, Symbol, UnorderedMap, UnorderedSet};
 
 use crate::limits::{TYPE_DEPTH, TYPE_STEPS};
-use crate::types::{Ty, TyId, Types};
+use crate::types::ty::{Ty, TyId, Types};
 
 /// A type that is still to be found out.
 pub type VariableId = Idx<Variable>;

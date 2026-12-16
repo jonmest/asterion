@@ -5,10 +5,10 @@ use asterion_resolve::{Located, Row, SignatureKind, TypeDefinition, TypeId, Type
 use asterion_span::{Anchor, Arena, ItemId, NodeId};
 use asterion_spec::SpecRule;
 
-use crate::calls::count;
+use crate::code::calls::count;
 use crate::context::{Context, Declared};
 use crate::limits::{ALIAS_DEPTH, ALIASES, TYPE_DEPTH};
-use crate::types::{Ty, TyId, Types};
+use crate::types::ty::{Ty, TyId, Types};
 
 /// Turns types as they are written into complete types.
 ///

@@ -4,12 +4,12 @@ use asterion_resolve::{Closure, Expr, ExprId, PatternId, Primitive, TypeId};
 use asterion_span::NodeId;
 use asterion_spec::SpecRule;
 
-use crate::calls::count;
 use crate::checker::Checker;
-use crate::mismatch::{Because, Want};
-use crate::types::{Ty, TyId};
-use crate::unify::{Origin, VariableKind};
-use crate::written::not_supported;
+use crate::code::calls::count;
+use crate::types::mismatch::{Because, Want};
+use crate::types::ty::{Ty, TyId};
+use crate::types::unify::{Origin, VariableKind};
+use crate::types::written::not_supported;
 
 impl Checker<'_, '_> {
     // [EXP-26], [EXP-27]

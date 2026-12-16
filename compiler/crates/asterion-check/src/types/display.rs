@@ -4,8 +4,8 @@ use asterion_resolve::{Generic, Primitive};
 use asterion_span::{FileId, ItemId, Symbol};
 
 use crate::context::Context;
-use crate::types::{Ty, TyId, Types};
-use crate::unify::{Unifier, VariableKind};
+use crate::types::ty::{Ty, TyId, Types};
+use crate::types::unify::{Unifier, VariableKind};
 
 /// How deep a type is written out before the rest becomes `...`.
 const DEPTH: usize = 6;

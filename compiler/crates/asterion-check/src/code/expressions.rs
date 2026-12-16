@@ -8,12 +8,12 @@ use asterion_span::NodeId;
 use asterion_spec::SpecRule;
 
 use crate::checker::{Checker, Hole};
-use crate::coverage::{Candidate, Choice, ChoiceKind};
-use crate::mismatch::{Because, Want};
-use crate::types::{Ty, TyId};
-use crate::unify::{Origin, VariableKind};
-use crate::usefulness::Counts;
-use crate::written::not_supported;
+use crate::matches::coverage::{Candidate, Choice, ChoiceKind};
+use crate::matches::usefulness::Counts;
+use crate::types::mismatch::{Because, Want};
+use crate::types::ty::{Ty, TyId};
+use crate::types::unify::{Origin, VariableKind};
+use crate::types::written::not_supported;
 
 /// A pattern, and the type of the value that it is compared with.
 type Fit = (PatternId, TyId);

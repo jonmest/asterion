@@ -6,10 +6,10 @@ use asterion_span::{ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
 
 use crate::checker::Checker;
-use crate::mismatch::{Because, Want};
-use crate::types::{Ty, TyId};
-use crate::unify::VariableKind;
-use crate::written::not_supported;
+use crate::types::mismatch::{Because, Want};
+use crate::types::ty::{Ty, TyId};
+use crate::types::unify::VariableKind;
+use crate::types::written::not_supported;
 
 impl Checker<'_, '_> {
     // [EXP-39]

@@ -9,8 +9,8 @@ use asterion_spec::SpecRule;
 use crate::checked::Creator;
 use crate::checker::Checker;
 use crate::context::Context;
-use crate::types::{Ty, TyId, Types};
-use crate::written::{Source, Written};
+use crate::types::ty::{Ty, TyId, Types};
+use crate::types::written::{Source, Written};
 
 /// A constructor with its type arguments.
 pub(crate) struct Instance {

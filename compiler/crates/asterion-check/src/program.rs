@@ -1,0 +1,4 @@
+//! What can only be seen by looking at all declarations together.
+
+pub(crate) mod circles;
+pub(crate) mod growth;
