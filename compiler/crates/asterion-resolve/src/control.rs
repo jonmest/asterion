@@ -1,0 +1,272 @@
+//! Blocks, branches, loops, and handlers (sections 1, 4, and 5 of the expressions chapter).
+
+use asterion_span::NodeId;
+use asterion_spec::SpecRule;
+use asterion_syntax::ast;
+
+use crate::body::{BodyLowering, Surrounding};
+use crate::code::{Arm, Clause, Expr, ExprId, Statement};
+
+impl BodyLowering<'_> {
+    pub(crate) fn control(&mut self, expr: &ast::Expr, node: NodeId) -> Expr {
+        match expr {
+            ast::Expr::IfExpr(if_expr) => self.if_expr(if_expr, node),
+            ast::Expr::MatchExpr(match_expr) => {
+                let value = self.optional_expr(match_expr.value().as_ref(), node);
+                let arms = match_expr.arms().into_iter().flat_map(|list| list.arms());
+                Expr::Match {
+                    value,
+                    arms: arms.map(|arm| self.arm(&arm)).collect(),
+                }
+            }
+            ast::Expr::HandleExpr(handle) => self.handle(handle, node),
+            ast::Expr::ForExpr(for_expr) => {
+                let items = self.optional_expr(for_expr.items().as_ref(), node);
+                self.inside(Surrounding::Loop, |this| Expr::For {
+                    pattern: this.pattern(for_expr.pattern().as_ref(), node),
+                    items,
+                    body: this.optional_block(for_expr.body().as_ref(), node),
+                })
+            }
+            ast::Expr::WhileExpr(while_expr) => self.while_expr(while_expr, node),
+            ast::Expr::ReturnExpr(return_expr) => {
+                let value = return_expr.value().map(|value| self.expr(&value));
+                self.check_return(node);
+                Expr::Return(value)
+            }
+            ast::Expr::BreakExpr(_) => self.jump(Expr::Break, "break", node),
+            ast::Expr::ContinueExpr(_) => self.jump(Expr::Continue, "continue", node),
+            ast::Expr::Literal(_)
+            | ast::Expr::StringLit(_)
+            | ast::Expr::TemplateExpr(_)
+            | ast::Expr::NameExpr(_)
+            | ast::Expr::HoleExpr(_)
+            | ast::Expr::ParenExpr(_)
+            | ast::Expr::TupleExpr(_)
+            | ast::Expr::ArrayExpr(_)
+            | ast::Expr::RecordExpr(_)
+            | ast::Expr::UpdateExpr(_)
+            | ast::Expr::Block(_)
+            | ast::Expr::ClosureExpr(_)
+            | ast::Expr::PipeExpr(_)
+            | ast::Expr::BinaryExpr(_)
+            | ast::Expr::UnaryExpr(_)
+            | ast::Expr::FieldExpr(_)
+            | ast::Expr::CallExpr(_)
+            | ast::Expr::IndexExpr(_)
+            | ast::Expr::TryExpr(_) => Expr::Error(self.base.missing(node)),
+        }
+    }
+
+    pub(crate) fn block(&mut self, block: &ast::Block) -> ExprId {
+        let node = self.node(block);
+        let content = self.scoped(|this| {
+            let mut statements: Vec<_> = block
+                .statements()
+                .map(|statement| this.statement(&statement))
+                .collect();
+            // An assignment at the end is a statement and not the value (EXP-02).
+            let value = match statements.last() {
+                Some(Statement::Expression(last)) => {
+                    let last = *last;
+                    let is_assignment =
+                        matches!(this.expressions[last].content, Expr::Assign { .. });
+                    (!is_assignment).then(|| {
+                        statements.pop();
+                        last
+                    })
+                }
+                _ => None,
+            };
+            Expr::Block {
+                statements: statements.into(),
+                value,
+            }
+        });
+        self.add(content, node)
+    }
+
+    fn statement(&mut self, statement: &ast::Statement) -> Statement {
+        let node = self.node(statement);
+        match statement {
+            ast::Statement::LetStmt(statement) => {
+                // The value cannot use the variables that it is stored in.
+                let value = self.optional_expr(statement.value().as_ref(), node);
+                let annotation = statement.annotation().map(|ty| self.base.ty(&ty));
+                let pattern = statement.pattern();
+                let mutable = match (statement.mutable(), &pattern) {
+                    (Some(_), Some(pattern)) => self.mutable_variable(pattern),
+                    _ => None,
+                };
+                Statement::Let {
+                    pattern: mutable.unwrap_or_else(|| self.pattern(pattern.as_ref(), node)),
+                    annotation,
+                    value,
+                }
+            }
+            ast::Statement::DeferStmt(defer) => {
+                Statement::Defer(self.inside(Surrounding::Defer, |this| {
+                    this.optional_expr(defer.value().as_ref(), node)
+                }))
+            }
+            ast::Statement::Assignment(assignment) => {
+                Statement::Expression(self.assignment(assignment))
+            }
+            ast::Statement::ExprStmt(statement) => {
+                Statement::Expression(self.optional_expr(statement.value().as_ref(), node))
+            }
+        }
+    }
+
+    fn assignment(&mut self, assignment: &ast::Assignment) -> ExprId {
+        let node = self.node(assignment);
+        let place = self.optional_expr(assignment.place().as_ref(), node);
+        let value = self.optional_expr(assignment.value().as_ref(), node);
+        self.add(Expr::Assign { place, value }, node)
+    }
+
+    /// The body of a closure, match arm, or clause (GRM-10).
+    pub(crate) fn value_or_assignment(
+        &mut self,
+        value: Option<&ast::Expr>,
+        assignment: Option<&ast::Assignment>,
+        parent: NodeId,
+    ) -> ExprId {
+        match assignment {
+            Some(assignment) => self.assignment(assignment),
+            None => self.optional_expr(value, parent),
+        }
+    }
+
+    fn if_expr(&mut self, if_expr: &ast::IfExpr, node: NodeId) -> Expr {
+        let Some(condition) = if_expr.let_condition() else {
+            return Expr::If {
+                condition: self.optional_expr(if_expr.condition().as_ref(), node),
+                then: self.optional_block(if_expr.then_block().as_ref(), node),
+                otherwise: self.otherwise(if_expr),
+            };
+        };
+        let value = self.optional_expr(condition.value().as_ref(), node);
+        let (pattern, then) = self.scoped(|this| {
+            let pattern = this.pattern(condition.pattern().as_ref(), node);
+            let then = this.optional_block(if_expr.then_block().as_ref(), node);
+            (pattern, then)
+        });
+        Expr::IfLet {
+            pattern,
+            value,
+            then,
+            otherwise: self.otherwise(if_expr),
+        }
+    }
+
+    fn otherwise(&mut self, if_expr: &ast::IfExpr) -> Option<ExprId> {
+        if let Some(next) = if_expr.else_if() {
+            let node = self.node(&next);
+            let content = self.if_expr(&next, node);
+            return Some(self.add(content, node));
+        }
+        if_expr.else_block().map(|block| self.block(&block))
+    }
+
+    fn arm(&mut self, arm: &ast::MatchArm) -> Arm {
+        let node = self.node(arm);
+        self.scoped(|this| {
+            let pattern = this.pattern(arm.pattern().as_ref(), node);
+            let guard = arm.guard();
+            let guard = guard.map(|guard| this.optional_expr(guard.condition().as_ref(), node));
+            let assignment = arm.assignment();
+            Arm {
+                pattern,
+                guard,
+                value: this.value_or_assignment(arm.body().as_ref(), assignment.as_ref(), node),
+            }
+        })
+    }
+
+    fn while_expr(&mut self, while_expr: &ast::WhileExpr, node: NodeId) -> Expr {
+        let Some(condition) = while_expr.let_condition() else {
+            let condition = self.optional_expr(while_expr.condition().as_ref(), node);
+            let body = self.inside(Surrounding::Loop, |this| {
+                this.optional_block(while_expr.body().as_ref(), node)
+            });
+            return Expr::While { condition, body };
+        };
+        let value = self.optional_expr(condition.value().as_ref(), node);
+        self.inside(Surrounding::Loop, |this| Expr::WhileLet {
+            pattern: this.pattern(condition.pattern().as_ref(), node),
+            value,
+            body: this.optional_block(while_expr.body().as_ref(), node),
+        })
+    }
+
+    fn handle(&mut self, handle: &ast::HandleExpr, node: NodeId) -> Expr {
+        let value = self.optional_expr(handle.body().as_ref(), node);
+        let list = handle.clauses();
+        let clauses = list.iter().flat_map(ast::ClauseList::clauses);
+        let clauses = clauses.filter_map(|clause| self.clause(&clause)).collect();
+        let on_return = list.and_then(|list| list.return_clause()).map(|clause| {
+            self.inside(Surrounding::Closure, |this| {
+                let node = this.node(&clause);
+                let pattern = this.pattern(clause.pattern().as_ref(), node);
+                let assignment = clause.assignment();
+                let body = clause.body();
+                let value = this.value_or_assignment(body.as_ref(), assignment.as_ref(), node);
+                (pattern, value)
+            })
+        });
+        Expr::Handle {
+            value,
+            clauses,
+            on_return,
+        }
+    }
+
+    /// Resolves a clause. One with an unknown effect is left out, because it was reported.
+    fn clause(&mut self, clause: &ast::Clause) -> Option<Clause> {
+        let node = self.node(clause);
+        let effect = clause
+            .effect()
+            .and_then(|effect| self.base.effect(&effect).ok());
+        self.inside(Surrounding::Clause, |this| {
+            let params = clause.params().into_iter().flat_map(|list| list.patterns());
+            let parameters = this.patterns(params.map(Some), node);
+            let body = clause.body();
+            let assignment = clause.assignment();
+            let value = this.value_or_assignment(body.as_ref(), assignment.as_ref(), node);
+            let operation = clause.operation()?;
+            Some(Clause {
+                effect: effect?,
+                operation: this.base.symbol(&operation),
+                parameters: parameters.into(),
+                value,
+                node: this.base.node(operation),
+            })
+        })
+    }
+
+    // [EXP-21], [EXP-22], [EXP-36]
+    fn jump(&mut self, jump: Expr, word: &str, node: NodeId) -> Expr {
+        let (rule, what) = match self.surroundings.last() {
+            Some(Surrounding::Loop) => return jump,
+            None => (SpecRule::EXP_21, "can be used only in a loop"),
+            Some(Surrounding::Closure) => (SpecRule::EXP_22, "cannot leave a closure"),
+            Some(Surrounding::Clause) => (SpecRule::EXP_22, "cannot leave a handler clause"),
+            Some(Surrounding::Defer) => (SpecRule::EXP_36, "cannot leave a `defer`"),
+        };
+        Expr::Error(self.base.error(rule, node, format!("`{word}` {what}")))
+    }
+
+    // [EXP-22], [EXP-36]
+    fn check_return(&mut self, node: NodeId) {
+        let around = self.surroundings.iter().rev();
+        let mut around = around.filter(|surrounding| **surrounding != Surrounding::Loop);
+        let (rule, what) = match around.next() {
+            Some(Surrounding::Clause) => (SpecRule::EXP_22, "a handler clause"),
+            Some(Surrounding::Defer) => (SpecRule::EXP_36, "a `defer`"),
+            Some(Surrounding::Closure | Surrounding::Loop) | None => return,
+        };
+        self.base
+            .error(rule, node, format!("`return` cannot leave {what}"));
+    }
+}

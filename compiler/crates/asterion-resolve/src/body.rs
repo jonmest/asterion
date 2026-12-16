@@ -1,0 +1,183 @@
+//! Resolves the code of functions, constants, and tests.
+
+use asterion_diag::{Diagnostics, ErrorReported, Report};
+use asterion_span::{Arena, NodeId, Symbol, UnorderedSet};
+use asterion_spec::SpecRule;
+use asterion_syntax::SyntaxToken;
+use asterion_syntax::ast::{self, AstNode};
+
+use crate::code::{Body, Expr, ExprId, Local, LocalId, Located, Mutability, Pattern, PatternId};
+use crate::lowering::Lowering;
+use crate::names::Names;
+use crate::source_map::Declaration;
+
+/// Resolves the code of a declaration, if it has any. `syntax_error` is the proof that the parser
+/// reported errors in this file, if it did.
+pub fn body(
+    declaration: &Declaration,
+    names: &Names<'_>,
+    syntax_error: Option<ErrorReported>,
+) -> (Option<Body>, Diagnostics) {
+    let mut lowering = BodyLowering {
+        base: Lowering::new(names, declaration, syntax_error),
+        expressions: Arena::default(),
+        patterns: Arena::default(),
+        locals: Arena::default(),
+        visible: Vec::new(),
+        used: UnorderedSet::default(),
+        surroundings: Vec::new(),
+    };
+    let mut parameters = Vec::new();
+    let value = match &declaration.syntax {
+        ast::Item::Fn(function) if !declaration.is_extern => {
+            parameters = lowering.parameters(function);
+            lowering.optional_block(function.body().as_ref(), NodeId::ROOT)
+        }
+        ast::Item::Const(item) => lowering.optional_expr(item.value().as_ref(), NodeId::ROOT),
+        ast::Item::Test(test) => lowering.optional_block(test.body().as_ref(), NodeId::ROOT),
+        ast::Item::Fn(_)
+        | ast::Item::TypeDecl(_)
+        | ast::Item::Trait(_)
+        | ast::Item::Impl(_)
+        | ast::Item::Effect(_)
+        | ast::Item::Extern(_) => return (None, Diagnostics::default()),
+    };
+    lowering.warn_about_unused(&parameters);
+    let body = Body {
+        expressions: lowering.expressions,
+        patterns: lowering.patterns,
+        types: lowering.base.types,
+        locals: lowering.locals,
+        parameters,
+        value,
+    };
+    (Some(body), lowering.base.diagnostics)
+}
+
+/// Code that `return`, `break`, `continue`, or `resume` can refer to or must not leave.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Surrounding {
+    Loop,
+    Closure,
+    Clause,
+    Defer,
+}
+
+pub(crate) struct BodyLowering<'a> {
+    pub(crate) base: Lowering<'a>,
+    pub(crate) expressions: Arena<Located<Expr>>,
+    pub(crate) patterns: Arena<Located<Pattern>>,
+    pub(crate) locals: Arena<Local>,
+    /// The variables that can be used right now. Later ones hide earlier ones (EXP-06).
+    pub(crate) visible: Vec<LocalId>,
+    pub(crate) used: UnorderedSet<LocalId>,
+    /// What the current code is inside of, from the outside to the inside.
+    pub(crate) surroundings: Vec<Surrounding>,
+}
+
+impl BodyLowering<'_> {
+    fn parameters(&mut self, function: &ast::Fn) -> Vec<LocalId> {
+        let params = function.params().into_iter().flat_map(|list| list.params());
+        for param in params {
+            if let Some(name) = param.name() {
+                let mutability = match param.mutable() {
+                    Some(_) => Mutability::Mutable,
+                    None => Mutability::Fixed,
+                };
+                let local = self.declare(&name, mutability);
+                self.visible.push(local);
+            }
+        }
+        self.visible.clone()
+    }
+
+    pub(crate) fn declare(&mut self, name: &SyntaxToken, mutability: Mutability) -> LocalId {
+        self.locals.alloc(Local {
+            name: self.base.symbol(name),
+            mutability,
+            node: self.base.node(name.clone()),
+        })
+    }
+
+    pub(crate) fn add(&mut self, content: Expr, node: NodeId) -> ExprId {
+        self.expressions.alloc(Located { content, node })
+    }
+
+    pub(crate) fn add_pattern(&mut self, content: Pattern, node: NodeId) -> PatternId {
+        self.patterns.alloc(Located { content, node })
+    }
+
+    /// Finds a variable and remembers that it is used.
+    pub(crate) fn local(&mut self, name: Symbol) -> Option<LocalId> {
+        let mut visible = self.visible.iter().rev();
+        let found = visible.find(|local| self.locals[**local].name == name);
+        let found = found.copied()?;
+        self.used.insert(found);
+        Some(found)
+    }
+
+    /// Reports a lowercase name that does not exist.
+    pub(crate) fn unknown_value(&mut self, token: &SyntaxToken) -> ErrorReported {
+        let visible = self.visible.iter();
+        let names: Vec<_> = visible.map(|local| self.locals[*local].name).collect();
+        self.base.unknown(token, "name", &names)
+    }
+
+    /// Runs `lower` and forgets the variables that it declares.
+    pub(crate) fn scoped<T>(&mut self, lower: impl FnOnce(&mut Self) -> T) -> T {
+        let count = self.visible.len();
+        let result = lower(self);
+        self.visible.truncate(count);
+        result
+    }
+
+    pub(crate) fn inside<T>(
+        &mut self,
+        surrounding: Surrounding,
+        lower: impl FnOnce(&mut Self) -> T,
+    ) -> T {
+        self.surroundings.push(surrounding);
+        let result = self.scoped(lower);
+        self.surroundings.pop();
+        result
+    }
+
+    /// Warns about variables, but not about parameters, whose names belong to the interface of the
+    /// function (ARC-21).
+    /// After an error, the use may be in the code that was not understood.
+    fn warn_about_unused(&mut self, parameters: &[LocalId]) {
+        if self.base.has_syntax_error() || self.base.has_errors() {
+            return;
+        }
+        for (id, local) in self.locals.iter() {
+            let name = self.base.text(local.name);
+            if self.used.contains(&id) || parameters.contains(&id) || name.starts_with('_') {
+                continue;
+            }
+            let message = format!("`{name}` is never used; write `_` if that is on purpose");
+            let place = self.base.place(local.node);
+            let report = Report::new(SpecRule::ARC_21, place, message);
+            self.base.diagnostics.warning(report);
+        }
+    }
+
+    pub(crate) fn optional_block(&mut self, block: Option<&ast::Block>, parent: NodeId) -> ExprId {
+        if let Some(block) = block {
+            return self.block(block);
+        }
+        let error = self.base.missing(parent);
+        self.add(Expr::Error(error), parent)
+    }
+
+    pub(crate) fn optional_expr(&mut self, expr: Option<&ast::Expr>, parent: NodeId) -> ExprId {
+        if let Some(expr) = expr {
+            return self.expr(expr);
+        }
+        let error = self.base.missing(parent);
+        self.add(Expr::Error(error), parent)
+    }
+
+    pub(crate) fn node(&self, node: &impl AstNode) -> NodeId {
+        self.base.node(node.syntax().clone())
+    }
+}
