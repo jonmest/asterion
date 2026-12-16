@@ -1,0 +1,9 @@
+id: ignored-test-needs-issue
+language: rust
+severity: error
+message: "An ignored test needs a reason with an issue number (GRD-16)."
+rule:
+  kind: attribute_item
+  regex: "ignore"
+  not: { regex: "#[0-9]+" }
+  has: { kind: attribute, regex: "^ignore" }

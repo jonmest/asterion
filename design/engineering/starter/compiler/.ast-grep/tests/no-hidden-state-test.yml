@@ -1,0 +1,13 @@
+id: no-hidden-state
+valid:
+  - |
+    struct S { a: u32 }
+  - |
+    const A: u32 = 1;
+invalid:
+  - |
+    struct S { a: RefCell<u32> }
+  - |
+    static A: u32 = 1;
+  - |
+    thread_local! { static A: u32 = 1; }

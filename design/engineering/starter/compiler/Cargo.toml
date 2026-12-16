@@ -1,0 +1,68 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.93"
+publish = false
+
+[workspace.dependencies]
+rustc-hash = "2"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "deny"
+unreachable_pub = "deny"
+unused_must_use = "deny"
+unused_qualifications = "deny"
+non_ascii_idents = "deny"
+elided_lifetimes_in_paths = "deny"
+let_underscore_drop = "deny"
+
+[workspace.lints.clippy]
+# Groups first; single lints below take priority over them.
+all = { level = "deny", priority = -1 }
+pedantic = { level = "deny", priority = -1 }
+
+# The compiler never crashes on user input (STD-02, STD-03)
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+unreachable = "deny"
+todo = "deny"
+unimplemented = "deny"
+indexing_slicing = "deny"
+string_slice = "deny"
+exit = "deny"
+
+# Strict typing (STD-16 to STD-19)
+as_conversions = "deny"
+wildcard_enum_match_arm = "deny"
+fn_params_excessive_bools = "deny"
+struct_excessive_bools = "deny"
+error_impl_error = "deny"
+let_underscore_must_use = "deny"
+
+# Determinism and hygiene (STD-09 to STD-13)
+iter_over_hash_type = "deny"
+print_stdout = "deny"
+print_stderr = "deny"
+dbg_macro = "deny"
+clone_on_ref_ptr = "deny"
+
+# Suppressions need a reason (STD-06)
+allow_attributes = "deny"
+allow_attributes_without_reason = "deny"
+
+# Size and complexity budgets, with limits in clippy.toml (GRD-14)
+too_many_lines = "deny"
+too_many_arguments = "deny"
+cognitive_complexity = "deny"
+type_complexity = "deny"
+excessive_nesting = "deny"
+
+# Pedantic lints that cost more than they give
+module_name_repetitions = "allow"
+must_use_candidate = "allow"

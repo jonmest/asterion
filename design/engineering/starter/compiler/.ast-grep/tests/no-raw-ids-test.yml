@@ -1,0 +1,9 @@
+id: no-raw-ids
+valid:
+  - |
+    struct S { node_id: NodeId }
+  - |
+    struct S { count: u32 }
+invalid:
+  - |
+    struct S { node_id: u32 }

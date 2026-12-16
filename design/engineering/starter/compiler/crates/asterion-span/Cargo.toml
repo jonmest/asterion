@@ -1,0 +1,13 @@
+[package]
+name = "asterion-span"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+rustc-hash.workspace = true
+
+
+[lints]
+workspace = true

@@ -1,0 +1,9 @@
+id: no-debug-text-for-users
+valid:
+  - |
+    fn f() { format!("{x}"); }
+invalid:
+  - |
+    fn f() { format!("{x:?}"); }
+  - |
+    fn f() { write!(w, "{:?}", x); }

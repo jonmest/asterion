@@ -1,0 +1,29 @@
+too-many-lines-threshold = 60
+too-many-arguments-threshold = 5
+cognitive-complexity-threshold = 15
+type-complexity-threshold = 150
+excessive-nesting-threshold = 5
+max-fn-params-bools = 0
+max-struct-bools = 1
+
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+allow-indexing-slicing-in-tests = true
+
+disallowed-types = [
+  { path = "std::collections::HashMap", reason = "unstable order; use IndexMap, BTreeMap, or asterion_span::UnorderedMap (STD-09)" },
+  { path = "std::collections::HashSet", reason = "unstable order; use IndexSet, BTreeSet, or asterion_span::UnorderedSet (STD-09)" },
+  { path = "rustc_hash::FxHashMap", reason = "use asterion_span::UnorderedMap, which cannot be iterated (STD-10)" },
+  { path = "rustc_hash::FxHashSet", reason = "use asterion_span::UnorderedSet, which cannot be iterated (STD-10)" },
+  { path = "std::time::SystemTime", reason = "the compiler core does no I/O (STD-12)" },
+  { path = "std::time::Instant", reason = "the compiler core does no I/O (STD-12)" },
+  { path = "std::fs::File", reason = "files enter through asterion-db (STD-12)" },
+]
+disallowed-methods = [
+  { path = "std::env::var", reason = "the compiler core does no I/O (STD-12)" },
+  { path = "std::fs::read", reason = "files enter through asterion-db (STD-12)" },
+  { path = "std::fs::read_to_string", reason = "files enter through asterion-db (STD-12)" },
+  { path = "std::fs::write", reason = "files enter through asterion-db (STD-12)" },
+  { path = "std::thread::spawn", reason = "Salsa owns parallelism (STD-14)" },
+]

@@ -1,0 +1,5 @@
+[default]
+locale = "en-us"
+
+[files]
+extend-exclude = ["target", "*.snap", "Cargo.lock"]

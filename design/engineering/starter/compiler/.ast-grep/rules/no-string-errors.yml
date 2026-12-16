@@ -1,0 +1,10 @@
+id: no-string-errors
+language: rust
+severity: error
+message: "Errors are enums that say what went wrong, not strings (STD-17)."
+ignores: ["crates/xtask/**"]
+rule:
+  any:
+    - pattern: { context: "type A = Result<$T, String>;", selector: generic_type }
+    - pattern: { context: "type A = Result<$T, &'static str>;", selector: generic_type }
+    - pattern: { context: "type A = Result<$T, Box<dyn Error>>;", selector: generic_type }

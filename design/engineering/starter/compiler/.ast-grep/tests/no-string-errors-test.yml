@@ -1,0 +1,7 @@
+id: no-string-errors
+valid:
+  - |
+    fn f() -> Result<u8, ParseError> { g() }
+invalid:
+  - |
+    fn f() -> Result<u8, String> { g() }

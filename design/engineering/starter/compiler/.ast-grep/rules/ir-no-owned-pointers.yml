@@ -1,0 +1,11 @@
+id: ir-no-owned-pointers
+language: rust
+severity: error
+message: "IR nodes link to each other through Idx<T>, not Box, Rc, or Arc (STD-07)."
+files: ["crates/asterion-core/src/**", "crates/asterion-mir/src/**"]
+rule:
+  kind: type_identifier
+  regex: "^(Box|Rc|Arc)$"
+  inside:
+    any: [{ kind: field_declaration }, { kind: ordered_field_declaration_list }]
+    stopBy: end

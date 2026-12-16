@@ -1,0 +1,10 @@
+id: no-raw-ids
+language: rust
+severity: error
+message: "Give every kind of ID its own type (STD-16)."
+ignores: ["crates/asterion-span/src/**"]
+rule:
+  kind: field_declaration
+  all:
+    - has: { field: name, regex: "(^|_)(id|idx|index)$" }
+    - has: { field: type, regex: "^(u8|u16|u32|u64|usize|i32|i64)$" }

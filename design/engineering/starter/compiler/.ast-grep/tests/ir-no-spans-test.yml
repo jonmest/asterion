@@ -1,0 +1,7 @@
+id: ir-no-spans
+valid:
+  - |
+    struct S { id: NodeId }
+invalid:
+  - |
+    struct S { at: TextRange }

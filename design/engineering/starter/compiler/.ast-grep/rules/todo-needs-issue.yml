@@ -1,0 +1,8 @@
+id: todo-needs-issue
+language: rust
+severity: error
+message: "Write TODO(#123): a TODO without an issue is never done (GRD-16)."
+rule:
+  any: [{ kind: line_comment }, { kind: block_comment }]
+  regex: "\\b(TODO|FIXME|XXX|HACK)\\b"
+  not: { regex: "TODO\\(#[0-9]+\\)" }

@@ -1,0 +1,12 @@
+id: ignored-test-needs-issue
+valid:
+  - |
+    #[ignore = "slow, see #12"]
+    fn f() {}
+  - |
+    #[test]
+    fn f() {}
+invalid:
+  - |
+    #[ignore]
+    fn f() {}

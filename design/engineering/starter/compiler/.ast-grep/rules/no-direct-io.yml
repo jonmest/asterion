@@ -1,0 +1,8 @@
+id: no-direct-io
+language: rust
+severity: error
+message: "Only driver crates may touch files, the environment, the network, or processes (STD-12)."
+ignores: ["crates/asterion-cli/**", "crates/asterion-lsp/**", "crates/asterion-oracle/**", "crates/xtask/**", "crates/*/tests/**"]
+rule:
+  kind: scoped_identifier
+  regex: "^std::(fs|env|net|process)$"

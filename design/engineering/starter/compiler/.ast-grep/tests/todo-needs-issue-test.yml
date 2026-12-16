@@ -1,0 +1,15 @@
+id: todo-needs-issue
+valid:
+  - |
+    // TODO(#12): later
+    fn f() {}
+  - |
+    // plain
+    fn f() {}
+invalid:
+  - |
+    // TODO: later
+    fn f() {}
+  - |
+    // HACK
+    fn f() {}

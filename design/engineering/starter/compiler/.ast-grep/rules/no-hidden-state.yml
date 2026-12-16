@@ -1,0 +1,11 @@
+id: no-hidden-state
+language: rust
+severity: error
+message: "Hidden mutable state breaks incremental compilation (STD-14)."
+files: ["crates/asterion-db/src/**", "crates/asterion-check/src/**", "crates/asterion-core/src/**", "crates/asterion-mir/src/**", "crates/asterion-codegen-*/src/**"]
+rule:
+  any:
+    - kind: type_identifier
+      regex: "^(Cell|RefCell|Mutex|RwLock|OnceCell|OnceLock|LazyLock|Atomic[A-Z].*)$"
+    - pattern: "thread_local! { $$$ }"
+    - kind: static_item

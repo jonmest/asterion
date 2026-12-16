@@ -1,0 +1,9 @@
+id: no-debug-text-for-users
+language: rust
+severity: error
+message: "Diagnostics use Display text written for people, not {:?} (STD-20)."
+files: ["crates/asterion-check/src/**", "crates/asterion-syntax/src/**", "crates/asterion-diag/src/**"]
+rule:
+  kind: string_literal
+  regex: "\\{[a-z_0-9.]*:#?\\?\\}"
+  inside: { kind: macro_invocation, stopBy: end, has: { field: macro, regex: "^(format|write|writeln)$" } }
