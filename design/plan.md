@@ -11,8 +11,8 @@ Each step ends with something to try.
 
 | Step | Result |
 |---|---|
-| 1. Core and JavaScript, and `asterion run` | The first program runs |
-| 2. Basic effects: `effect`, `handle`, `resume`, `Fail`, `try`, `?`, `defer` | The idea that makes Asterion different can be tried |
+| 1. Core and JavaScript, and `asterion test` | The first tests run |
+| 2. Basic effects: `effect`, `handle`, `resume`, `Fail`, `try`, `?`, `defer`, and `asterion run` | The idea that makes Asterion different can be tried |
 | 3. Loops, arrays, text with `${...}`, traits | Programs of a few hundred lines |
 | 4. A program of that size, written in Asterion | We learn what is annoying, and change it |
 
