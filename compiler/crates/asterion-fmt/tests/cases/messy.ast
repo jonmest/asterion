@@ -1,0 +1,74 @@
+/// About the module.
+
+import   domain/order.{Order,confirm}
+import util/json   as j
+// about f
+
+
+
+pub(pkg)   fn f [T:Eq+Hash]( a :T , mut b: local  List[T] )->T/{Http,Log|E}{ a }
+fn empty() -> Unit {}
+fn one_line() -> i32 { let a=1; a+2 }
+pub type Status=|Open|Paid deriving(Eq)
+type Long = | FirstAlternative { id: OrderId, items: List[Item] } | SecondAlternative(Money, Time) | Third deriving (Eq, Debug)
+type Commented =
+  | A // first
+
+  // about B
+  | B
+  deriving (Eq)
+type P = { x: f64, y: f64 } deriving (Eq)
+type Q = {
+  x: f64, y: f64 }
+type F = fn(i32,i32)->i32/{Http}
+effect State[S] { fn get()->S; fn put(s:S)->Unit }
+fn g() -> Unit {
+
+  let x=-1*(2+3)   // why
+  let total = first_long_name_of_a_value + second_long_name_of_a_value - third_long_name_of_a_value * fourth
+
+
+  let either = first_long_name_of_a_condition || second_long_name_of_a_condition || third_long_name_of_it
+  let name = some_function_with_a_long_name(first_argument, second_argument, third_argument, 4)
+  let long = some_function_with_a_long_name(first_argument, second_argument, third_argument, fourth_argument, 5)
+  x|>f(_,1)|>g()?
+  x
+    // explain
+    |> f() // trailing
+    |> g()?
+  items.filter(|a| a.ok).map(|a| a.value)
+  items.filter(|item| item.is_available).map(|item| item.price * item.quantity).sum_all_of_them().round()
+  orders
+    .first()
+    .unwrap_or(b)
+  if a { b } else if c { d } else { e }
+  if some_long_condition(a) { some_long_function_name(b) } else { another_long_function_name(c, d, e) }
+  match status { Open=>1, Paid if x>2=>{ f(); 2 } }
+  match status {
+    Open => 1 // one
+    // two
+    Paid(Some( _ ),_) => very_long_function_name(with_some_arguments, and_more_arguments, and_even_more_args)
+    _ => { order with total : 5,paid:true }
+  }
+  Async.scope(|s| { s.spawn(|| work(1)); s.spawn(|| work(2)); s.spawn(|| work(3)); s.join_everything() })
+  handle run() { Http.get(url)=>resume(url), return x=>x }
+  f(a, /* odd */ b)
+  f(/* why */)
+  let odd = /* here */ 5
+  while let Some(x)=queue.pop(){ x() }
+  for i in 0 ..= n { total=total+i }
+  let (a, b):(i32, i32) = (1 , 2)
+  let one = (1,)
+  let s = sql"select ${ a+b }"
+  let raw = """
+      kept   as is
+    """
+  let c = |a:i32,b|->i32 { a+b }
+  defer close()
+  ?todo
+  items[ 0 ].name = - 5
+}
+test "adds" { assert(1+1==2) }
+impl[T:Eq]Eq for List[T]{fn eq(self,other:Self)->Bool{true}}
+extern "js" { fn now()->f64 }
+// the end

@@ -1,0 +1,112 @@
+//! Files and types, whose parts go on lines of their own.
+
+use asterion_syntax::{SyntaxElement, SyntaxKind, SyntaxNode};
+
+use super::{join, node};
+use crate::comments::{self, Content, Entry};
+use crate::doc::Doc;
+
+/// Formats a whole file. Imports are followed by a blank line.
+pub(crate) fn file(root: &SyntaxNode) -> Doc {
+    let mut parts = Vec::new();
+    let mut after_import = false;
+    for entry in comments::entries(root.children_with_tokens()) {
+        let is_import = match &entry.content {
+            Content::Element(node) => node.kind() == SyntaxKind::Import,
+            Content::Comment(_) => false,
+        };
+        if !parts.is_empty() {
+            if entry.blank_before || after_import && !is_import {
+                parts.push(Doc::Blank);
+            }
+            parts.push(Doc::HardLine);
+        }
+        after_import = is_import;
+        parts.push(line(entry));
+    }
+    if !parts.is_empty() {
+        parts.push(Doc::HardLine);
+    }
+    Doc::Concat(parts)
+}
+
+fn line(entry: Entry) -> Doc {
+    let content = match entry.content {
+        Content::Element(element) => node(&element),
+        Content::Comment(text) => Doc::text(text),
+    };
+    [content, Doc::Concat(entry.trailing)].into()
+}
+
+/// Formats a type declaration. Variants are either all on one line or each on its own.
+pub(super) fn type_declaration(declaration: &SyntaxNode) -> Doc {
+    let kind = declaration.kind();
+    let mut head: Vec<_> = declaration.children_with_tokens().collect();
+    let mut body = split_after(&mut head, SyntaxKind::Eq);
+    let has_variants = body.iter().any(|child| child.kind() == SyntaxKind::Variant);
+    let in_order = if has_variants { &head } else { &body };
+    if head.iter().chain(in_order).any(is_plain_comment) {
+        return comments::verbatim(declaration);
+    }
+    let head = join(kind, head);
+    let deriving = body
+        .iter()
+        .position(|child| child.kind() == SyntaxKind::DerivingClause);
+    let deriving = deriving.map_or_else(Vec::new, |index| body.split_off(index));
+    let deriving_breaks = starts_line(&deriving, SyntaxKind::DerivingClause);
+    if !has_variants {
+        let line = line_before(&deriving, SyntaxKind::DerivingClause);
+        let clause = lines(deriving, &line).indent().group();
+        return [head, " ".into(), join(kind, body), clause].into();
+    }
+    let line = line_before(&body, SyntaxKind::Variant);
+    let variants = lines(body, &line).indent();
+    if deriving_breaks {
+        let clause = lines(deriving, &Doc::HardLine).indent();
+        return [head, variants.group(), clause].into();
+    }
+    Doc::from([head, variants, lines(deriving, &line).indent()]).group()
+}
+
+/// Splits `children` after the first one of the given kind, and returns the second part.
+fn split_after(children: &mut Vec<SyntaxElement>, kind: SyntaxKind) -> Vec<SyntaxElement> {
+    let position = children.iter().position(|child| child.kind() == kind);
+    position.map_or_else(Vec::new, |index| children.split_off(index + 1))
+}
+
+/// Puts `line` before every element.
+fn lines(children: Vec<SyntaxElement>, line: &Doc) -> Doc {
+    let mut parts = Vec::new();
+    for entry in comments::entries(children.into_iter()) {
+        if entry.blank_before {
+            parts.push(Doc::Blank);
+        }
+        parts.extend([line.clone(), self::line(entry)]);
+    }
+    Doc::Concat(parts)
+}
+
+fn is_plain_comment(child: &SyntaxElement) -> bool {
+    matches!(
+        child.kind(),
+        SyntaxKind::LineComment | SyntaxKind::BlockComment
+    )
+}
+
+/// Whether any of the nodes of this kind started a line.
+fn starts_line(children: &[SyntaxElement], kind: SyntaxKind) -> bool {
+    let nodes = children.iter().filter_map(SyntaxElement::as_node);
+    let mut first_tokens = nodes
+        .filter(|node| node.kind() == kind)
+        .filter_map(SyntaxNode::first_token);
+    first_tokens.any(|token| comments::breaks_before(&token))
+}
+
+/// Keeps the line break before nodes of this kind if there was one.
+fn line_before(children: &[SyntaxElement], kind: SyntaxKind) -> Doc {
+    if starts_line(children, kind) {
+        Doc::HardLine
+    } else {
+        Doc::Line
+    }
+}

@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 0821cc0a3b65219a2b4fb9fb4a8271a2f35fa45440b8ac7f8ebb72f73b9f6119 # shrinks to text = "fn f() -> Unit {\n  let y = ((a+ // c\na_rather_long_name_for_a_value)|>g({let x =a_rather_long_name_for_a_value\n\"text ${a + b}\"})|> h()?)\n}\n"
