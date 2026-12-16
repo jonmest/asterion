@@ -1,7 +1,7 @@
 //! Pieces of the text.
+use std::ops::Range;
 
 use asterion_span::TextRange;
-use std::ops::Range;
 
 use crate::SyntaxKind;
 

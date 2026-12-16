@@ -1,8 +1,7 @@
 //! Expressions with operators (section 5).
-
 use asterion_spec::SpecRule;
 
-use super::{atoms, records, statements, types};
+use super::{atoms, patterns, records, statements, types};
 use crate::SyntaxKind;
 use crate::kind::TokenSet;
 use crate::parser::{Completed, Context, Parser, Records};
@@ -126,7 +125,7 @@ fn closure(p: &mut Parser<'_>) -> Value {
         p.bump();
         p.list(SyntaxKind::Pipe, |p| {
             let param = p.start();
-            super::patterns::atom(p);
+            patterns::atom(p);
             if p.at(SyntaxKind::Colon) {
                 types::annotation(p);
             }
@@ -169,7 +168,7 @@ fn stage(p: &mut Parser<'_>) {
     }
     let stage = p.start();
     p.bump();
-    while p.at(SyntaxKind::Dot) && TokenSet::contains(NAME, p.nth(1)) {
+    while p.at(SyntaxKind::Dot) && NAME.contains(p.nth(1)) {
         p.bump();
         p.bump();
     }

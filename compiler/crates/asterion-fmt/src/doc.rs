@@ -86,7 +86,19 @@ enum Mode {
 }
 
 /// A piece that still has to be printed.
-type Piece<'doc> = (usize, Mode, &'doc Doc);
+#[derive(Debug, Clone, Copy)]
+struct Piece<'doc> {
+    indent: usize,
+    mode: Mode,
+    doc: &'doc Doc,
+}
+
+impl<'doc> Piece<'doc> {
+    /// Another piece with the same surroundings.
+    fn with(self, doc: &'doc Doc) -> Self {
+        Self { doc, ..self }
+    }
+}
 
 struct Printer<'doc> {
     out: String,
@@ -105,7 +117,11 @@ pub(crate) fn print(doc: &Doc, width: usize) -> String {
         out: String::new(),
         width,
         column: 0,
-        pieces: vec![(0, Mode::Broken, doc)],
+        pieces: vec![Piece {
+            indent: 0,
+            mode: Mode::Broken,
+            doc,
+        }],
         suffixes: Vec::new(),
     };
     while let Some(piece) = printer.pieces.pop() {
@@ -116,7 +132,8 @@ pub(crate) fn print(doc: &Doc, width: usize) -> String {
 }
 
 impl<'doc> Printer<'doc> {
-    fn piece(&mut self, (indent, mode, doc): Piece<'doc>) {
+    fn piece(&mut self, piece: Piece<'doc>) {
+        let Piece { indent, mode, doc } = piece;
         match doc {
             Doc::Text(text) => self.text(text),
             Doc::Line if mode == Mode::Flat => self.text(" "),
@@ -132,14 +149,22 @@ impl<'doc> Printer<'doc> {
                 self.out.push('\n');
             }
             Doc::Concat(parts) => {
-                self.pieces
-                    .extend(parts.iter().rev().map(|part| (indent, mode, part)));
+                let parts = parts.iter().rev();
+                self.pieces.extend(parts.map(|part| piece.with(part)));
             }
-            Doc::Indent(content) => self.pieces.push((indent + INDENT, mode, content)),
+            Doc::Indent(content) => self.pieces.push(Piece {
+                indent: indent + INDENT,
+                mode,
+                doc: content,
+            }),
             Doc::Group { content, broken } => {
                 let flat = !broken && self.fits(content, self.column);
                 let mode = if flat { Mode::Flat } else { Mode::Broken };
-                self.pieces.push((indent, mode, content));
+                self.pieces.push(Piece {
+                    indent,
+                    mode,
+                    doc: content,
+                });
             }
             Doc::Value(content) => {
                 let next_line = indent + INDENT;
@@ -148,10 +173,14 @@ impl<'doc> Printer<'doc> {
                     && !self.fits(content, self.column + 1)
                     && self.fits(content, next_line);
                 if moves {
-                    self.pieces.push((next_line, mode, content));
-                    self.piece((next_line, mode, &Doc::HardLine));
+                    let piece = Piece {
+                        indent: next_line,
+                        ..piece
+                    };
+                    self.pieces.push(piece.with(content));
+                    self.piece(piece.with(&Doc::HardLine));
                 } else {
-                    self.pieces.push((indent, mode, content));
+                    self.pieces.push(piece.with(content));
                     self.text(" ");
                 }
             }
@@ -179,13 +208,17 @@ impl<'doc> Printer<'doc> {
         self.out.truncate(self.out.trim_end_matches(' ').len());
     }
 
-    /// Whether `content` fits on one line if it starts at `column`, together with what follows up to the next
-    /// place where a line can break.
+    /// Whether `content` fits on one line if it starts at `column`, together with what follows up to
+    /// the next place where a line can break.
     fn fits(&self, content: &'doc Doc, column: usize) -> bool {
         let mut left = self.width.saturating_sub(column);
-        let mut pieces = vec![(0, Mode::Flat, content)];
+        let mut pieces = vec![(Mode::Flat, content)];
         let mut following = self.pieces.iter().rev();
-        while let Some((_, mode, doc)) = pieces.pop().or_else(|| following.next().copied()) {
+        let mut next = |pieces: &mut Vec<_>| {
+            let next = pieces.pop();
+            next.or_else(|| following.next().map(|piece| (piece.mode, piece.doc)))
+        };
+        while let Some((mode, doc)) = next(&mut pieces) {
             let text = match doc {
                 Doc::Text(text) => text.as_str(),
                 Doc::Line if mode == Mode::Flat => " ",
@@ -199,19 +232,19 @@ impl<'doc> Printer<'doc> {
                     }
                 }
                 Doc::Concat(parts) => {
-                    pieces.extend(parts.iter().rev().map(|part| (0, mode, part)));
+                    pieces.extend(parts.iter().rev().map(|part| (mode, part)));
                     ""
                 }
                 Doc::Indent(content) => {
-                    pieces.push((0, mode, content));
+                    pieces.push((mode, content));
                     ""
                 }
                 Doc::Value(content) => {
-                    pieces.push((0, mode, content));
+                    pieces.push((mode, content));
                     " "
                 }
                 Doc::Group { content, broken } => {
-                    pieces.push((0, if *broken { Mode::Broken } else { mode }, content));
+                    pieces.push((if *broken { Mode::Broken } else { mode }, content));
                     ""
                 }
                 Doc::Line | Doc::SoftLine | Doc::Blank | Doc::LineSuffix(_) => "",

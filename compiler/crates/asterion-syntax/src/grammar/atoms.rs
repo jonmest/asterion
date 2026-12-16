@@ -1,11 +1,10 @@
 //! Expressions without operators (section 5, `primary`).
-
-use crate::kind::TokenSet;
 use asterion_spec::SpecRule;
 
 use super::expressions::{Shape, Value};
 use super::{control, expressions, records};
 use crate::SyntaxKind;
+use crate::kind::TokenSet;
 use crate::parser::{Completed, Context, Parser, Spacing};
 
 type Atom = fn(&mut Parser<'_>) -> Completed;

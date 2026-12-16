@@ -1,6 +1,4 @@
 //! The types of patterns and their variables (section 4 of the expressions chapter).
-
-use crate::types::unify::{Origin, VariableKind};
 use asterion_diag::Report;
 use asterion_resolve::{Constructor, FieldPattern, LocalId, Pattern, PatternId, Primitive, Rest};
 use asterion_span::{NodeId, Symbol};
@@ -11,6 +9,7 @@ use crate::code::calls;
 use crate::code::constructors::Content;
 use crate::code::records::Fields;
 use crate::types::ty::{Ty, TyId};
+use crate::types::unify::{Origin, VariableKind};
 
 impl Checker<'_, '_> {
     /// Checks a pattern that is compared with a value of the type `ty`, and makes its variables

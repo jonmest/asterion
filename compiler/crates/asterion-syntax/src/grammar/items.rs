@@ -1,5 +1,4 @@
 //! Files and declarations (section 2).
-
 use asterion_spec::SpecRule;
 
 use super::{SEMICOLON, SEMICOLON_OR_COMMA, atoms, expressions, statements, types};
@@ -33,6 +32,15 @@ enum Body {
     Required,
     Optional,
     Forbidden,
+}
+
+/// What an associated type consists of.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum AssociatedType {
+    /// `type Item`, in a trait.
+    Name,
+    /// `type Item = X`, in an `impl`.
+    NameAndValue,
 }
 
 /// Whether a declaration starts here. A `let` is a statement in a fragment.
@@ -69,12 +77,11 @@ pub(super) fn item(p: &mut Parser<'_>) {
         p.skip_until(SEMICOLON);
     } else {
         p.expected("a declaration");
-        if !has_visibility {
-            p.skip_token();
-            p.skip_until(SEMICOLON);
-        }
         if has_visibility {
             item.complete(p, SyntaxKind::Error);
+        } else {
+            p.skip_token();
+            p.skip_until(SEMICOLON);
         }
     }
 }
@@ -310,7 +317,7 @@ fn trait_declaration(p: &mut Parser<'_>, item: Marker) {
     }
     members(p, |p| {
         if p.at(SyntaxKind::TypeKw) {
-            associated_type(p, SyntaxKind::UpperIdent);
+            associated_type(p, AssociatedType::Name);
         } else {
             member(p, Body::Optional);
         }
@@ -328,7 +335,7 @@ fn implementation(p: &mut Parser<'_>, item: Marker) {
     }
     members(p, |p| {
         if p.at(SyntaxKind::TypeKw) {
-            associated_type(p, SyntaxKind::Eq);
+            associated_type(p, AssociatedType::NameAndValue);
         } else {
             member(p, Body::Required);
         }
@@ -388,12 +395,11 @@ fn member(p: &mut Parser<'_>, body: Body) {
     }
 }
 
-/// `type Item` in a trait ends with its name, and `type Item = X` in an `impl` has a value.
-fn associated_type(p: &mut Parser<'_>, last: SyntaxKind) {
+fn associated_type(p: &mut Parser<'_>, content: AssociatedType) {
     let associated = p.start();
     p.bump();
     p.expect(SyntaxKind::UpperIdent);
-    if last == SyntaxKind::Eq && p.expect(SyntaxKind::Eq) {
+    if content == AssociatedType::NameAndValue && p.expect(SyntaxKind::Eq) {
         types::ty(p);
     }
     associated.complete(p, SyntaxKind::AssocType);

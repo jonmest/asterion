@@ -1,6 +1,4 @@
 //! Expressions without control flow (sections 3 and 6 of the expressions chapter).
-
-use crate::types::Row;
 use asterion_span::{NodeId, Symbol};
 use asterion_spec::SpecRule;
 use asterion_syntax::ast::{self, AstNode};
@@ -12,6 +10,7 @@ use crate::code::tree::{
     Argument, BinaryOperator, Closure, Expr, ExprId, FieldValue, Local, Mutability, Pattern,
     Statement, UnaryOperator,
 };
+use crate::types::Row;
 
 const BINARY: &[(SyntaxKind, BinaryOperator)] = &[
     (SyntaxKind::PipePipe, BinaryOperator::Or),
