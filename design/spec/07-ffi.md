@@ -4,33 +4,47 @@
 - **[FFI-01]** Foreign functions are declared inside target-tagged `extern` blocks:
   ```ml
   extern "c" {
-    fn sqlite3_open(path: CStr, db: mut Ptr[SqliteDb]) -> i32 / {IO}
+    fn sqlite3_open(path: CStr, db: Ptr[Ptr[SqliteDb]]) -> i32 / {IO}
   }
 
   extern "js" from "date-fns" {
-    fn format(date: JsValue, fmt: String) -> String
+    fn format(date: JsValue, fmt: String) -> String / {}
   }
   ```
-- **[FFI-02]** Every `extern` declaration SHALL specify explicit parameter types, return type, and effect row.
-- **[FFI-03]** An `extern` declaration MAY omit `/ { ... }` to assert that the foreign function is observationally pure (e.g., deterministic math or formatting); this assertion is a trusted FFI boundary and is NOT verified by the compiler.
-- **[FFI-04]** Foreign code SHALL NOT be invoked directly from a pure Asterion function unless the `extern` declaration is marked pure per `[FFI-03]` or its declared effects are locally handled.
+- **[FFI-02]** Every `extern` declaration SHALL specify explicit parameter types, return type, and effect row. Leaving out the row is a compile-time error.
+- **[FFI-03]** The empty row `/ {}` claims that a foreign function is pure (e.g., deterministic math or formatting). The compiler trusts this claim and cannot verify it.
+- **[FFI-22]** The effect row of an `extern` declaration MAY contain only `IO` (`[PRG-08]`), `Async` (`[FFI-12]`), and `Fail` (`[FFI-07]`). Foreign code cannot perform an application's own effects; a handler function connects the two, per `[PRG-09]`.
+- **[FFI-04]** An `extern` function is called like any other function, so calling one with effects requires those effects in the caller's row.
 
 ## 2. Boundary Safety: Nullability & Exceptions
 - **[FFI-05]** Raw `null` and `undefined` (JS) or null pointers (C) SHALL NOT enter Asterion value space untyped.
 - **[FFI-06]** On the JS target, an `extern "js"` return type of `Option[T]` SHALL automatically map JS `null` and `undefined` to `None`, and any other value to `Some(v)`.
-- **[FFI-07]** On the JS target, an `extern "js"` function returning `Result[T, JsError]` (or declaring `/ {Fail[JsError]}`) SHALL wrap the foreign call in a `try`/`catch` boundary, converting thrown JS exceptions into `Err(JsError)` or `Fail.raise(JsError)`.
-- **[FFI-08]** An uncaught JS exception escaping an `extern "js"` function that did NOT declare `Result` or `Fail` SHALL trigger an unrecoverable `panic`.
+- **[FFI-07]** On the JS target, an `extern "js"` function returning `Result[T, JsError]` (or declaring `/ {Fail[JsError]}`) SHALL turn thrown exceptions and rejected promises into `Err(JsError)` or `Fail.raise(JsError)`.
+- **[FFI-08]** An exception or rejected promise from an `extern "js"` function that did NOT declare `Result` or `Fail` is a `panic`.
+- **[FFI-23]** **Checking values from JS:** Every value that comes from JS, as a result or as an argument to an Asterion function that JS calls, SHALL be checked against its declared type at run time, including the contents of records and arrays. For example, `3.7` is not an `i32`. Strings with broken surrogate pairs are rejected. A mismatch is treated like a thrown exception. Values of type `JsValue` are not checked until they are decoded.
+- **[FFI-24]** **C calls that may block:** Calls to `extern "c"` functions with a non-empty effect row SHALL NOT hold up other tasks; the runtime moves them to separate threads. Pure ones run directly. Consecutive calls may run on different threads, so libraries that require one fixed thread are not supported in v1.
 - **[FFI-09]** On the native C target, nullable C pointers SHALL be typed as `Option[Ptr[T]]` (mapping `NULL` to `None`, non-null to `Some(ptr)` with null-pointer optimization).
 
 ## 3. JavaScript Target Interop & `.d.ts` Emission
 - **[FFI-10]** Each Asterion module compiled to the JS target SHALL emit a standard ES module (`.js`) alongside a matching TypeScript declaration file (`.d.ts`) and source map (`.js.map`).
 - **[FFI-11]** Exported (`pub`) Asterion types map to JS and TypeScript as follows:
-  - `i8`–`i32`, `u8`–`u32`, `f32`, `f64` -> `number`
-  - `i64`, `u64` -> `bigint` (exact 64-bit semantics per `[TYP-05]`)
-  - `Bool` -> `boolean`, `String` -> `string`, `Unit` -> `undefined`
-  - Records -> plain JS objects (`{ field: val }`)
-  - Sum types -> discriminated unions (`{ readonly tag: "Variant", ... }`) per `[TYP-12]`
-  - Opaque types -> TypeScript branded types (preventing accidental mixing in TS callers)
+
+  | Asterion | TypeScript |
+  |---|---|
+  | `i8`–`i32`, `u8`–`u32`, `usize`, `f32`, `f64` | `number` |
+  | `i64`, `u64` | `bigint` |
+  | `Bool`, `String`, `Char`, `Unit` | `boolean`, `string`, `string`, `undefined` |
+  | Record | Object with `readonly` fields |
+  | Variant with labeled fields | `{ readonly tag: "Placed", readonly id: number }` |
+  | Variant with positional fields | `{ readonly tag: "Paid", readonly _0: number }` |
+  | Tuple, `Array[T]` | `readonly` tuple, `readonly T[]` |
+  | Opaque type | Branded type |
+  | Pure function | Function |
+  | Function with system effects | Function returning a `Promise` |
+  | Function with `Fail[X]` | As above, but throws or rejects with an `AsterionError` that holds the `X` |
+  | `List`, `Map`, `Set` | Opaque types with conversion functions |
+
+  `Option` and `Result` follow the rule for variants. A function with any other effect, or with `unique`, `local`, or `once` parameters, is not exported to JS.
 - **[FFI-12]** An `extern "js"` function returning a JS `Promise[T]` MAY be typed as returning `T / {Async}`; the JS backend SHALL await the promise transparently within Asterion's `Async` effect runtime.
 - **[FFI-13]** An opaque `JsValue` type is provided in the JS target standard library for passing untyped foreign handles (e.g., DOM nodes, third-party library instances) safely across `extern "js"` boundaries without exposing raw JS semantics to Asterion code.
 
@@ -45,5 +59,5 @@
 - **[FFI-19]** Foreign resources requiring explicit cleanup (e.g., file descriptors, database handles, manual allocations) SHOULD be wrapped in an opaque type per `[MOD-13]` and exposed through a scoped helper per `[MODE-25]`.
 
 ## 6. Target Isolation & Architecture
-- **[FFI-20]** `extern "c"` blocks are compiled only on native targets; `extern "js"` blocks are compiled only on the JS target.
-- **[FFI-21]** To keep domain modules portable, target-specific `extern` adapters SHALL be isolated in dedicated adapter modules (e.g., `adapter_native.ast` / `adapter_js.ast`) that implement shared domain `effect` handlers.
+- **[FFI-20]** `extern "c"` blocks are compiled only on native targets; `extern "js"` blocks are compiled only on the JS target. "The JS target" covers both browsers and server-side JS such as Node.
+- **[FFI-21]** `extern` declarations SHOULD be kept in dedicated adapter modules, with one file per platform (`[MOD-26]`). A package can enforce this with layers (`[PKG-09]`).

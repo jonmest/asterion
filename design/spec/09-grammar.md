@@ -1,0 +1,135 @@
+# 09 — Grammar
+
+This chapter defines how tokens (`01-lexical.md`) combine into programs. Meaning is defined in the other chapters.
+
+Notation: `"x"` is a literal token, `[ a ]` is optional, `{ a }` is zero or more, `( a | b )` is a choice. `lower` and `Upper` are the identifier classes of `[LEX-07]` and `[LEX-08]`. `list(a)` is zero or more `a` separated by `,`, with an optional trailing comma.
+
+## 1. Newlines & Separators
+- **[GRM-01]** Statements end at a newline or `;`. A newline does **not** end a statement when any of these holds:
+  - The innermost brackets around it are `( )`, `[ ]`, or the `{ }` of a record, record update, or effect row.
+  - The line is unfinished: its last token cannot end an expression, such as an operator, `,`, `=`, `=>`, `->`, or an opening bracket.
+  - The next line starts with `|>`, `->`, `.`, `+`, `*`, `/`, `%`, `&&`, `==`, `!=`, `<`, `<=`, `>`, `>=`, `..`, `..=`, `else`, `with`, or `deriving`.
+- **[GRM-02]** A line starting with `-`, `||`, `(`, `[`, `{`, or `?` begins a new statement, because each of these can start an expression. To split a long expression at `-` or `||`, put the operator at the end of the line.
+- **[GRM-03]** A line starting with `|` continues the previous line only inside a sum type declaration or a pattern. Elsewhere it starts a closure.
+- **[GRM-04]** Match arms, handler clauses, and the signatures inside `effect`, `trait`, and `extern` are separated by a newline, `,`, or `;`. Record fields and arguments are separated by `,`.
+
+## 2. Files & Declarations
+```ebnf
+file        = { import } { declaration } ;
+import      = "import" lower { "/" lower }
+              [ "." "{" list(lower | Upper) "}" | "as" lower ] ;
+
+declaration = [ visibility ] ( function | type_decl | trait | effect | constant )
+            | impl | extern | test ;
+visibility  = "pub" [ "(" "pkg" ")" ] ;
+
+function    = signature block ;
+signature   = "fn" lower [ generics ] "(" list(param) ")" "->" type [ "/" row ] ;
+param       = [ "local" | "unique" | "once" ] "self" | [ "mut" ] lower ":" type ;
+generics    = "[" list([ "once" ] Upper [ ":" bounds ]) "]" ;
+bounds      = bound { "+" bound } ;
+bound       = type_name [ "[" list(Upper "=" type) "]" ] ;
+
+type_decl   = [ "opaque" ] [ "unboxed" ] "type" Upper [ generics ] "="
+              ( fields | variant { variant } | type ) [ "deriving" "(" list(type_name [ "(" lower ")" ]) ")" ] ;
+variant     = "|" Upper [ "(" list(type) ")" | fields ] ;
+fields      = "{" list(lower ":" type) "}" ;
+
+trait       = "trait" Upper [ ":" bounds ] "{" { "type" Upper | signature [ block ] } "}" ;
+impl        = "impl" [ generics ] type_name "for" type "{" { "type" Upper "=" type | function } "}" ;
+effect      = "effect" Upper "=" row
+            | "effect" Upper [ generics ] "{" { signature } "}" [ "deriving" "(" "Remote" ")" ] ;
+constant    = "let" lower ":" type "=" expr ;
+test        = "test" string block ;
+extern      = "extern" string [ "from" string ] "{" { signature } "}" ;
+```
+- **[GRM-05]** Every variant of a sum type starts with `|`, including the first. `type A = B` is therefore always an alias, and `type A = | B` is always a sum type with one variant.
+- **[GRM-06]** `as`, `from`, and `pkg` have special meaning only in the positions shown and are otherwise ordinary identifiers.
+
+## 3. Types
+```ebnf
+type        = { "local" | "unique" | "once" } base_type ;
+type_args   = "[" list(type | row) "]" ;
+base_type   = type_name [ type_args ]
+            | "(" list(type) ")"
+            | "fn" "(" list(type) ")" "->" type [ "/" row ] ;
+type_name   = { lower "." } ( Upper | "Self" | primitive ) | ( Upper | "Self" ) "." Upper ;
+row         = Upper | "{" list(effect_ref) [ "|" Upper ] "}" ;
+effect_ref  = type_name [ type_args ] ;
+```
+- **[GRM-07]** An effect row belongs to the nearest function type on its left: in `fn(A) -> fn(B) -> C / E`, the inner function has the effects. Parentheses change this: `fn(A) -> (fn(B) -> C) / E`.
+- **[GRM-08]** A row written as a bare name SHALL be a row variable. A single effect is written in braces: `/ {Http}`.
+- **[GRM-09]** Primitive type names (`i32`, `f64`, ...) are lowercase by exception to `[LEX-08]` and SHALL NOT be redefined.
+
+## 4. Blocks & Statements
+```ebnf
+block       = "{" { statement separator } [ statement ] "}" ;
+statement   = "let" ( "mut" lower | pattern ) [ ":" type ] "=" expr
+            | "defer" expr
+            | body ;
+body        = assignment | expr ;
+assignment  = lower { "." lower | "." digits | "[" expr "]" } "=" expr ;
+```
+- **[GRM-10]** An assignment may appear only as a statement, the body of a match arm or handler clause, or the body of a closure. It SHALL NOT appear inside a larger expression.
+
+## 5. Expressions
+```ebnf
+expr        = closure
+            | "return" [ expr ] | "break" | "continue"
+            | pipeline ;
+closure     = ( "||" | "|" list(closure_param) "|" )
+              ( body | "->" type [ "/" row ] block ) ;
+closure_param = pattern_atom [ ":" type ] ;
+
+pipeline    = or { "|>" stage } ;
+stage       = { name "." } name [ arguments ] { "?" } ;
+or          = and { "||" and } ;
+and         = compare { "&&" compare } ;
+compare     = range [ ( "==" | "!=" | "<" | "<=" | ">" | ">=" ) range ] ;
+range       = sum [ ( ".." | "..=" ) sum ] ;
+sum         = product { ( "+" | "-" ) product } ;
+product     = unary { ( "*" | "/" | "%" ) unary } ;
+unary       = { "-" | "!" } postfix ;
+postfix     = primary { "." name | "." digits | arguments | "[" expr "]" | "?" } ;
+
+arguments   = "(" list([ lower ":" ] expr | lower ":" | "_") ")" ;
+name        = lower | Upper ;
+
+primary     = literal | template | name | "self" | "resume" | hole
+            | "(" list(expr) ")"
+            | "[" list(expr) "]"
+            | type_name "{" list(lower [ ":" expr ]) "}"
+            | "{" expr "with" list(lower ":" expr) "}"
+            | block | if | match | handle | for | while ;
+hole        = "?" [ lower ] ;
+template    = lower string ;
+
+if          = "if" ( "let" pattern "=" header | header ) block [ "else" ( if | block ) ] ;
+match       = "match" header "{" { pattern [ "if" expr ] "=>" body } "}" ;
+handle      = "handle" header "{" { clause } "}" ;
+clause      = effect_ref "." lower "(" list(pattern) ")" "=>" body
+            | "return" pattern "=>" body ;
+for         = "for" pattern "in" header block ;
+while       = "while" ( "let" pattern "=" header | header ) block ;
+header      = expr ;
+```
+- **[GRM-11]** **Precedence**, from loosest to tightest: `|>`, `||`, `&&`, comparisons, ranges, `+ -`, `* / %`, unary `- !`, then `.`, calls, indexing, and `?`. Binary operators group to the left. Comparisons and ranges do not chain: `a < b < c` is a compile-time error.
+- **[GRM-12]** A closure, `return`, and everything after them extend as far right as possible. To use a closure as an operand, put it in parentheses.
+- **[GRM-13]** **Headers:** The expression between `if`, `match`, `handle`, `in`, or `while` and its `{` SHALL NOT contain a record creation (`Order { ... }`) unless it is inside parentheses or brackets.
+- **[GRM-14]** In an expression, `[ ]` after a value always means indexing. Type arguments are not written in expressions; annotate the binding instead: `let queue: Queue[i32] = Queue.new()`.
+- **[GRM-15]** `?` after an expression is the postfix operator `[EFF-18]`. Where an expression is expected, it starts a typed hole `[LEX-10]`.
+- **[GRM-16]** In a pipeline, a trailing `?` applies to the result of the stage: `x |> parse()?` means `parse(x)?`. `_` may appear only as a direct argument of a stage (`[EXP-11]`).
+- **[GRM-17]** The range check for a number literal includes a `-` directly before it, so `-2147483648` is a valid `i32`. Precedence is not affected: `-2.abs()` means `-(2.abs())`.
+- **[GRM-18]** `(e)` is grouping, `()` is the `Unit` value, and `(a, b)` is a tuple. `[a, b]` creates an `Array`.
+
+## 6. Patterns
+```ebnf
+pattern      = [ "|" ] pattern_atom { "|" pattern_atom } ;
+pattern_atom = "_" | literal | lower [ "@" pattern_atom ]
+             | type_name [ "(" list(pattern) ")" | field_pats ]
+             | field_pats
+             | "(" list(pattern) ")" ;
+field_pats   = "{" list(lower [ ":" pattern ] | "..") "}" ;
+```
+- **[GRM-19]** `..` may appear once in a record pattern, as its last item. The type name is optional when the type is already known: `{ id, .. }` and `Order { id, .. }` are both allowed.
+- **[GRM-20]** An or-pattern in a closure parameter SHALL be in parentheses, because `|` ends the parameter list.

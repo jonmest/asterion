@@ -22,7 +22,23 @@ Separately, the spec is not yet implementable: basic surface forms (record const
 6. Paused code may go anywhere unless it uses `local` values, and is stopped when its single owner goes away (`[EFF-27]`, `[EFF-28]`). Functions may return containers of their `local` arguments (`[MODE-06]`, `[MODE-32]`).
 7. Handler clauses may not use up `unique` or `once` values from outside (`[EFF-29]`). This closes S4; the `once` proof needs it.
 
-In the spec this resolves S3, S4, S5, S6 (for `linear`), U1, C1, C8, D1, D2 and D3, and makes S1 and S2 moot.
+8. The grammar is in `spec/09-grammar.md`, with method calls, indexing, assignment, and tagged templates in `[EXP-07]`, `[EXP-29]` and `[EXP-39]`–`[EXP-42]`. This resolves U3, U4, U6 and U22, and U21 except for `forall`.
+9. Handlers catch only effects their body's type names (`[EFF-30]`). This resolves S9.
+10. Tasks run in parallel and cannot capture `mut` variables; handlers shared by tasks are protected (`[EFF-31]`–`[EFF-34]`, `[MODE-20]`). Failure and cancellation are defined in `[EFF-35]` and `[EFF-36]`. This resolves S8 and U12.
+11. A call that passes the caller's own `local` values is not a tail call (`[EXP-43]`). This resolves S10.
+12. Opaque types decode through a validating function (`[MOD-17]`, `[MOD-21]`). This resolves S11.
+13. Programs start at `main`, and the runtime supplies a fixed list of system effects (`spec/10-programs.md`, `[FFI-22]`). This resolves U2 and U15.
+14. A panic in any task ends the whole program (`[MODE-26]`). This resolves U13.
+15. `unique` values can be read without consuming them (`[MODE-33]`–`[MODE-35]`). This resolves U5.
+16. Traits have associated types, conditional implementations, required traits, and default methods, but no type parameters (`[TYP-34]`–`[TYP-38]`). This resolves U7, and lets tagged templates mix value types (`[EXP-29]`).
+17. Schema evolution needs no language feature beyond `[TYP-39]`: upgrades are ordinary functions over a sum type of versions, and compatibility checking is a tool. Typed API calls are specified in `spec/11-remote.md`.
+18. Generic functions are shared on JS and copied per type on native (`[TYP-31]`). This resolves D8 for JS.
+
+19. The remaining findings were closed on 2026-12-16: U8–U11, U14, U16–U21, C2, C3, C9, C10, D4–D7, S7 and S12. See `2026-12-16-overnight-decisions.md`.
+
+Decisions 8–19 are not covered by the Lean model.
+
+In the spec, decisions 1–7 resolve S3, S4, S5, S6 (for `linear`), U1, C1, C8, D1, D2 and D3, and makes S1 and S2 moot.
 
 The Lean model in `formal/` was updated to match: `linear` is gone and `once` is in. It proves type safety, that no reference into a block's memory leaves the block (`no_escape_anywhere`), and that a once-only value is never duplicated (`once_safety`). `Cleanup.lean` is a separate, untyped ownership model that proves every `defer` runs exactly once, including in paused code that is never continued (`cleanup_exactly_once`). Not modelled: effects performed by cleanup, `panic`, assignment, generics (`[MODE-32]`), and `unique` non-aliasing.
 

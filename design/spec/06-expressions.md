@@ -2,17 +2,20 @@
 
 ## 1. Expression-Oriented Semantics & Blocks
 - **[EXP-01]** Asterion is expression-oriented: blocks, `if`/`else`, `match`, and `handle` evaluate to a value.
-- **[EXP-02]** A block `{ stmt1; stmt2; expr }` evaluates each statement in order and yields the value of its final expression; if the block ends with a statement or is empty (`{}`), it yields `()` (`Unit`).
+- **[EXP-02]** A block `{ stmt1; stmt2; expr }` evaluates each statement in order and yields the value of its final expression; if the block ends with a statement or is empty (`{}`), it yields `()` (`Unit`). A separator after the final expression changes nothing.
+- **[EXP-45]** **No ignored results:** An expression used as a statement, other than the final one, SHALL have type `Unit` or `Never`. To discard a value on purpose, write `let _ = expr`. A forgotten `Result` is therefore a compile-time error.
 - **[EXP-03]** Evaluation order is strictly left-to-right for function arguments, tuple elements, record fields, binary operands, and pipeline stages.
 
 ## 2. Bindings & Local Mutability
 - **[EXP-04]** `let pattern = expr` introduces immutable bindings scoped to the enclosing block; irrefutable patterns (identifiers, tuples, records, single-variant ADTs) are permitted directly.
 - **[EXP-05]** `let mut ident = expr` introduces a locally mutable binding; `mut` is restricted to local bindings and `unique` parameters per `[MODE-10]` and SHALL NOT appear on module-level bindings.
 - **[EXP-06]** Shadowing an existing local binding in the same or inner scope with a new `let` is permitted.
-- **[EXP-07]** Assignment (`ident = expr`) is an expression of type `Unit` and requires `ident` to be declared `mut`.
+- **[EXP-07]** Assignment has type `Unit` and requires its leftmost variable to be declared `mut`. `[GRM-10]` defines where it may appear.
+  - `x = v` replaces the value of `x`.
+  - `x.f = v` means `x = { x with f: v }`, and `x[i] = v` replaces `x` with an array that has `v` at index `i`. Other holders of the old value SHALL NOT see the change. The update happens in place when `x` is `unique`, per `[MODE-10]`.
 
 ## 3. Function Calls, Labeled Arguments & Pipelines
-- **[EXP-08]** Function parameters MAY be called positionally or by label (`transfer(from: a, to: b, amount: 100)`); once a labeled argument is used in a call, all subsequent arguments in that call SHALL be labeled.
+- **[EXP-08]** Function parameters MAY be called positionally or by label (`transfer(from: a, to: b, amount: 100)`); once a labeled argument is used in a call, all subsequent arguments in that call SHALL be labeled. Every parameter SHALL be given exactly once. There are no default values, and a function name cannot be overloaded. Renaming a parameter of a `pub` function is a breaking change.
 - **[EXP-09]** Shorthand punning is permitted when the variable name matches the parameter label (`transfer(from:, to:, amount:)`).
 - **[EXP-10]** The pipeline operator `lhs |> f(args...)` desugars to passing `lhs` as the first unlabeled argument of `f` (`f(lhs, args...)`).
 - **[EXP-11]** A placeholder `_` MAY be used in a pipeline stage to position `lhs` in a non-first or labeled argument slot (`x |> clamp(_, min: 0, max: 10)`).
@@ -25,17 +28,19 @@
   - ADT variants (`Some(x)`, `Err(NotFound)`).
   - Or-patterns (`Pending | Retrying => ...`); every alternative in an or-pattern SHALL bind the exact same set of variable names with identical types and modes.
   - As-patterns (`x @ Some(_)`), binding the whole matched value alongside inner destructuring.
-- **[EXP-14]** Arms MAY carry boolean guards (`pat if cond => expr`); guards SHALL be pure or restricted to the enclosing effect row.
-- **[EXP-15]** Every `match` expression SHALL be statically checked for **exhaustiveness** (all reachable values covered) and **redundancy** (unreachable arms emit a warning or error).
+- **[EXP-14]** Arms MAY carry boolean guards (`pat if cond => expr`). Guards SHALL be pure and SHALL NOT consume `unique` or `once` values.
+- **[EXP-15]** Every `match` expression SHALL be statically checked for **exhaustiveness** (all reachable values covered) and **redundancy** (unreachable arms emit a warning).
 - **[EXP-16]** Guarded arms (`if cond`) are NOT assumed exhaustive by the compiler unless an unguarded fallback covers the remaining cases.
 
 ## 5. Control Flow
 - **[EXP-17]** `if cond { a } else { b }` requires `cond: Bool` and unifies the types of both branches; it desugars to `match cond { true => a, false => b }`.
 - **[EXP-18]** `if cond { a }` without an `else` branch requires `a: Unit` and evaluates to `()`.
-- **[EXP-19]** `for pat in iter { body }` iterates over any type implementing the `Iter` trait (including ranges `0..n` and `0..=n`); `body` has type `Unit`.
+- **[EXP-46]** `if let pat = expr { a } else { b }` runs `a` when the pattern matches, with its variables bound, and otherwise `b`. It desugars to a `match`, and `[EXP-18]` applies when `else` is missing.
+- **[EXP-47]** `&&` and `||` evaluate the right side only when the left side does not decide the result.
+- **[EXP-19]** `for pat in items { body }` iterates over any type implementing the `Iter` trait `[TYP-34]`; `body` has type `Unit`. It borrows `items` for the length of the loop. `a..b` and `a..=b` create a `Range` of integers, without and with the upper end; if the start is greater than the end, the range is empty.
 - **[EXP-20]** `while cond { body }` and `while let pat = expr { body }` repeat while the condition or pattern holds; `body` has type `Unit`.
 - **[EXP-21]** `break` exits the innermost enclosing loop; `continue` advances to the next iteration; both have type `Never` and run pending `defer` expressions per `[EXP-33]`.
-- **[EXP-22]** `return expr` exits the enclosing function immediately (type `Never`) and runs pending `defer` expressions per `[EXP-33]`.
+- **[EXP-22]** `return expr` exits the enclosing function or closure immediately (type `Never`) and runs pending `defer` expressions per `[EXP-33]`. `return expr` can leave a `handle` body, but `return`, `break`, and `continue` SHALL NOT leave a handler clause, because the clause may run on behalf of another task. `break` and `continue` SHALL NOT leave a closure.
 
 ## 6. Record Updates & Field Access
 - **[EXP-23]** `{ base with f1: v1, f2: v2 }` constructs a new record of the same type as `base`, overriding only the specified fields; all specified fields SHALL exist on the record type and match their declared types.
@@ -47,12 +52,22 @@
 - **[EXP-27]** Closure parameter types, return types, effect rows, and modes (`local`, `unique`, `once`) are inferred from context and captured bindings per `[MODE-20]`–`[MODE-21]`.
 
 ## 8. String Interpolation & Tagged Templates
-- **[EXP-28]** Plain interpolated strings (`"Hello, {name}!"`) require each interpolated expression to implement `Display` (or `ToString`) and evaluate to `String`.
-- **[EXP-29]** A tagged template `tag"
+- **[EXP-28]** Plain interpolated strings (`"Hello, ${name}!"`) require each interpolated expression to implement `Display`, and evaluate to `String`.
+- **[EXP-29]** A tagged template calls the function named by its tag with two arguments: an `Array[String]` of the static fragments and an `Array[V]` of the interpolated values, where the function's second parameter determines `V`. If the module that defines `V` has a function `embed`, each value is passed through `V.embed` first, so values of different types can be mixed. There is always one more fragment than there are values. The two SHALL NOT be joined before the call.
+  ```ml
+  sql"select * from users where id = ${id}"
+  // calls sql(["select * from users where id = ", ""], [SqlValue.embed(id)])
+
+  // in the module that defines SqlValue
+  pub fn embed[T: ToSql](value: T) -> SqlValue { value.to_sql() }
+  ```
 
 ## 9. Tail-Call Optimization
 - **[EXP-30]** **Self-Tail-Calls:** Direct self-recursive calls in tail position SHALL execute in constant stack space on both Native and JS targets (on JS, self-tail-calls lower directly to `while (true)` loops without trampolines).
 - **[EXP-31]** **General & Mutual Tail Calls:** General and mutually recursive tail calls SHALL execute in constant stack space on Native targets (via Cranelift/LLVM tail-call conventions); general/mutual tail-call optimization is NOT guaranteed on the JS target in v1.
+- **[EXP-43]** **Tail calls and `local`:** A call is not a tail call if it is passed a `local` value that belongs to the calling function, or anything that holds one, because the caller's memory must stay until the call returns. `local` values the function itself received as arguments are fine.
+- **[EXP-44]** The compiler SHALL warn when a function calls itself in tail position but `[EXP-38]` or `[EXP-43]` prevents a tail call, since the recursion then uses stack space.
+- **[EXP-48]** Running out of stack or memory is a `panic`, never undefined behavior. Native stacks grow as needed, up to a documented limit.
 
 ## 10. Cleanup with `defer`
 - **[EXP-32]** `defer expr` is a statement that schedules `expr`, of type `Unit`, to run when the enclosing block ends. It takes effect only once execution reaches it.
@@ -72,3 +87,11 @@
   - Cancellation is held back until the deferred expression finishes.
 - **[EXP-37]** A deferred expression counts as a use at the end of its block: a `unique` or `once` binding it mentions SHALL NOT be consumed earlier in the block.
 - **[EXP-38]** A call made while its function has pending deferred expressions is not a tail call, so `[EXP-30]` and `[EXP-31]` do not apply to it.
+
+## 11. Method Calls & Indexing
+- **[EXP-39]** `value.name(args)` calls the function `name` from the module that defines the type of `value`, passing `value` as the first argument. If that module has no visible function `name`, it calls the trait method `name` implemented for the type. If several traits offer one, the call is a compile-time error; write `Trait.name(value, args)` instead. `tx.commit()` and `Tx.commit(tx)` are therefore the same call.
+  - The type of `value` SHALL be known at that point; otherwise the compiler asks for an annotation.
+  - The module does not need to be imported.
+- **[EXP-40]** `Type.name(args)` calls the function `name` from the module that defines `Type`. `Effect.name(args)` performs an effect operation; if the effect has no operation `name`, it calls the function `name` from the module that defines the effect, such as `Async.scope`.
+- **[EXP-41]** To call a function stored in a record field, put the field access in parentheses: `(button.on_click)(event)`.
+- **[EXP-42]** `items[i]` reads the element at index `i` of an `Array` or `Slice`, where `i: usize`. An index out of range is a `panic`. `items.get(i)` returns an `Option` instead.
