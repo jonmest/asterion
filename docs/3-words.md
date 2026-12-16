@@ -1,0 +1,59 @@
+# Words
+
+Every technical word we use, sorted by where you meet it.
+
+## In the Language
+| Word | Meaning |
+|---|---|
+| **Type** | What kind of value something is, such as a number or an `Order` |
+| **Record** | Several named values together: `{ id: 1, total: 20 }` |
+| **Sum type**, **variant** | A value that is one of several cases. Each case is a variant: `Open`, `Paid` |
+| **Opaque type** | A type whose content only its own file can see. An `Email` can then only be made by the function that checks it |
+| **Generic**, **type parameter** | Code that works for many types. In `Option[T]`, `T` stands for any type |
+| **Trait** | A list of functions that a type has to offer, such as "can be compared". Called an interface elsewhere |
+| **Closure** | A function without a name, written where it is needed: `\|x\| x + 1` |
+| **Callback** | A function that you give to another function, which then calls it |
+| **Module** | One file |
+| **Prelude** | What every file can use without an import, such as `Option` |
+| **Pure** | Only calculates. The same input always gives the same output |
+| **Effect** | Something that a function needs from outside, such as a store or the clock |
+| **Operation** | One function of an effect, such as `Store.load` |
+| **Row** | The list of effects in a function's type: `/ {Store, Clock}` |
+| **Row variable** | "And whatever else": the `E` in `/ {Store \| E}` |
+| **Handler** | The code that answers the operations of an effect |
+| **Resume** | Continue the code that was waiting for an answer |
+| **Panic** | The program ends because of a bug |
+| **Mode** | A restriction on how a value is used: `local` or `once` |
+
+## In the Compiler
+| Word | Meaning |
+|---|---|
+| **Token** | The smallest piece of code: a word, a number, or a sign |
+| **Lexer** | Cuts text into tokens |
+| **Parser** | Turns tokens into a tree |
+| **Grammar** | The rules for what may stand where |
+| **Syntax tree** | Code as a tree that shows what belongs together. With all spaces and comments, it is called *lossless* |
+| **Crate** | A library in Rust |
+| **Item** | A declaration at the top of a file: a function, type, or test |
+| **Signature** | The outside of a function: its parameters, result, and effects |
+| **Body** | The inside of a function |
+| **Resolve** | Find out what a name means |
+| **Scope** | The names that can be used at some place |
+| **Lowering** | Turning code into a simpler form for the next step |
+| **Inference** | Finding out types that nobody wrote down |
+| **Unify** | Make two types equal, and thereby answer open questions: if `Option[?]` has to equal `Option[i32]`, then `?` is `i32` |
+| **Exhaustive** | A `match` that covers every case |
+| **Diagnostic** | An error or a warning |
+| **Arena** | A list that holds all parts of a tree |
+| **Interning** | Storing every name once, and using its number from then on |
+| **Interpreter** | Runs a program directly, without turning it into something else first |
+
+## In the Project
+| Word | Meaning |
+|---|---|
+| **Spec** | The exact rules of the language, in `design/spec/` |
+| **Lint** | A check for suspicious or forbidden code. Clippy is the one for Rust |
+| **Snapshot** | A file with the expected output of a test. If the output changes, the test fails until someone accepts the new one |
+| **Random test**, **property test** | A test that makes up its own input, thousands of times |
+| **Ratchet** | A number that may only get better, such as how many rules have no test |
+| **Lean** | A tool for proofs that a computer checks. We use it for the riskiest rules |

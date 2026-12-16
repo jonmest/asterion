@@ -1,4 +1,4 @@
-//! Checks that all Asterion code in `design/` follows the grammar (GRD-19).
+//! Checks that all Asterion code in `design/` and `docs/` follows the grammar (GRD-19).
 
 use asterion_syntax::{Entry, Parse, parse, parse_as};
 
@@ -8,9 +8,11 @@ use crate::files::{Repository, TextFile};
 /// Reports code blocks and example programs that do not parse.
 pub(crate) fn check(repository: &Repository) -> Result<Vec<String>> {
     let mut problems = Vec::new();
-    for file in repository.files("design", "md")? {
-        for (line, code) in code_blocks(&file.text) {
-            problems.extend(check_block(&file.path, line, &code));
+    for folder in ["design", "docs"] {
+        for file in repository.files(folder, "md")? {
+            for (line, code) in code_blocks(&file.text) {
+                problems.extend(check_block(&file.path, line, &code));
+            }
         }
     }
     for TextFile { path, text } in repository.files("design/examples", "ast")? {

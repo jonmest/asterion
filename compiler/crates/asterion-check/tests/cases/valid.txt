@@ -157,3 +157,27 @@ fn h() -> Shape { let dot = Dot; let _ = Some(dot); dot }
 let total: i32 = price + count(3)
 let price: i32 = 5
 fn count(n: i32) -> i32 { if n == 0 { price } else { count(n - 1) } }
+----
+type Order = { id: i32, total: i32 }
+type Problem =
+  | Empty
+  | TooExpensive { limit: i32 }
+
+fn discount(order: Order) -> Order {
+  { order with total: order.total - 5 }
+}
+
+fn describe(problem: Problem) -> String {
+  match problem {
+    Empty => "The order is empty."
+    TooExpensive { limit } if limit < 50 => "Far too expensive."
+    TooExpensive { .. } => "Too expensive."
+  }
+}
+
+fn same(order: Order) -> Bool {
+  let a = discount(order)
+  let b = order.discount()
+  let c = order |> discount()
+  a.total == b.total && b.total == c.total
+}

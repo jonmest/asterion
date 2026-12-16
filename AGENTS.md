@@ -1,6 +1,6 @@
 # Working on Asterion
 
-Asterion is a strict ML-family language. `design/` says what it is, and `compiler/` implements it. Current milestone: see `design/plan/implementation-plan.md`.
+Asterion is a strict ML-family language. Start with `docs/`. `design/` says what the language is, and `compiler/` implements it. `design/plan.md` says what is next.
 
 ## Commands
 | Command | Use |
@@ -17,12 +17,10 @@ Asterion is a strict ML-family language. `design/` says what it is, and `compile
 ## Where things are
 | File | Content |
 |---|---|
-| `design/spec/` | The language. Every rule has an ID such as `[MODE-09]` |
-| `design/engineering/01-workspace.md` | Crates, and which may use which |
-| `design/engineering/02-coding-standards.md` | How the Rust code is written |
-| `design/engineering/04-testing-ci.md` | Which kind of test to write |
-| `design/engineering/05-compiler-patterns.md` | How passes, IRs, and diagnostics work |
-| `design/engineering/06-workflow.md` | How to change the language or the architecture |
+| `docs/` | Explanations of the language, the compiler, and all technical words |
+| `design/spec/` | The language. Every rule has an ID such as `[MOD-05]` |
+| `design/later/` | Ideas that are not part of the language now. Do not implement them |
+| `design/engineering.md` | How the Rust code is written and checked |
 | `design/decisions/` | Why things are the way they are |
 
 ## Rules that matter most
@@ -33,3 +31,5 @@ Asterion is a strict ML-family language. `design/` says what it is, and `compile
 5. A test names the rule it checks: in the file name under `tests/conformance/`, or as `// [ARC-22]` above a Rust test.
 6. Never make a check pass by weakening it. Changes to lints, limits, ratchets, snapshots, or existing tests are shown separately and approved by a person.
 7. New dependencies and new crates need a record in `design/decisions/`.
+8. Before adding a rule to the language, search for existing ones about the same thing. A rule that no program needs goes to `design/later/` or nowhere.
+9. Write documents and messages in plain words. A technical word has to be in `docs/3-words.md`.

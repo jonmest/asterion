@@ -1,4 +1,4 @@
-"""Checks the design documents: code fences, rule IDs, and the plan.
+"""Checks the documents: code fences and rule IDs.
 
 The code in the documents is checked by `cargo xtask check`, with the real parser.
 
@@ -8,13 +8,13 @@ code 1 if there are any.
 
 import re
 import sys
-import tomllib
 from collections import Counter
 from collections.abc import Iterator
 from pathlib import Path
 
 HERE = Path(__file__).parent
 DESIGN = HERE.parent.parent
+REPOSITORY = DESIGN.parent
 RULE_ID = r"\[[A-Z]+-[0-9]+\]"
 
 
@@ -27,17 +27,21 @@ def check_fences(documents: list[Path]) -> Iterator[str]:
                 continue
             has_language = line.strip() != "```"
             if has_language == inside:
-                yield f"{path.relative_to(DESIGN)}:{number}: unexpected {line.strip()}"
+                yield f"{path.relative_to(REPOSITORY)}:{number}: unexpected {line.strip()}"
             inside = has_language
         if inside:
-            yield f"{path.relative_to(DESIGN)}: the last code block is not closed"
+            yield f"{path.relative_to(REPOSITORY)}: the last code block is not closed"
 
 
 def check_rules(documents: list[Path]) -> Iterator[str]:
     """Checks that every rule is defined once and every mentioned rule exists."""
     texts = {path: path.read_text(encoding="utf-8") for path in documents}
     defined = Counter(
-        rule for text in texts.values() for rule in re.findall(rf"^- \*\*({RULE_ID})\*\*", text, re.M)
+        rule
+        for text in texts.values()
+        # One line may define several, as in `- **[STD-07]**, **[PAT-03]** Text`.
+        for start in re.findall(rf"^- ((?:\*\*{RULE_ID}\*\*(?:, )?)+)", text, re.M)
+        for rule in re.findall(RULE_ID, start)
     )
     withdrawn = {
         rule
@@ -48,47 +52,39 @@ def check_rules(documents: list[Path]) -> Iterator[str]:
     for path, text in texts.items():
         for rule in sorted(set(re.findall(rf"`({RULE_ID})`", text))):
             if rule not in defined:
-                yield f"{path.relative_to(DESIGN)}: {rule} does not exist"
+                yield f"{path.relative_to(REPOSITORY)}: {rule} does not exist"
             elif rule in withdrawn:
-                yield f"{path.relative_to(DESIGN)}: {rule} is withdrawn"
+                yield f"{path.relative_to(REPOSITORY)}: {rule} is withdrawn"
 
 
-def expand(entry: str, defined: set[str]) -> list[str]:
-    """Turns `LEX-01..LEX-03` into the rules that exist in that range."""
-    first, _, last = entry.partition("..")
-    if not last:
-        return [entry]
-    prefix, low = first.split("-")
-    high = last.split("-")[1]
-    return sorted(
+def check_core(core: list[Path], later: list[Path]) -> Iterator[str]:
+    """Checks that the language never depends on a rule that is only an idea for later."""
+    parked = {
         rule
-        for rule in defined
-        if rule.split("-")[0] == prefix and int(low) <= int(rule.split("-")[1]) <= int(high)
-    )
-
-
-def check_plan() -> Iterator[str]:
-    """Checks that every language rule belongs to exactly one milestone."""
-    text = "\n".join(p.read_text(encoding="utf-8") for p in sorted((DESIGN / "spec").glob("*.md")))
-    found = re.findall(r"^- \*\*\[([A-Z]+-[0-9]+)\]\*\*(?! \*Withdrawn)", text, re.M)
-    defined = set(found)
-    plan = tomllib.loads((DESIGN / "plan" / "rule-milestones.toml").read_text(encoding="utf-8"))
-    planned = Counter(rule for entries in plan.values() for e in entries for rule in expand(e, defined))
-    yield from (f"plan: {rule} has no milestone" for rule in sorted(defined - planned.keys()))
-    yield from (f"plan: {rule} does not exist" for rule in sorted(planned.keys() - defined))
-    yield from (f"plan: {rule} has {n} milestones" for rule, n in sorted(planned.items()) if n > 1)
+        for path in later
+        for rule in re.findall(rf"^- \*\*({RULE_ID})\*\*", path.read_text(encoding="utf-8"), re.M)
+    }
+    for path in core:
+        for rule in sorted(set(re.findall(RULE_ID, path.read_text(encoding="utf-8"))) & parked):
+            yield f"{path.relative_to(REPOSITORY)}: {rule} is not part of the language now"
 
 
 def main() -> int:
     """Runs all checks and returns the exit code."""
-    folders = ("spec", "engineering", "plan")
-    documents = [DESIGN / "design.md", *(p for f in folders for p in sorted((DESIGN / f).glob("*.md")))]
+    later = sorted((DESIGN / "later").glob("*.md"))
+    core = [
+        REPOSITORY / "README.md",
+        *sorted((REPOSITORY / "docs").glob("*.md")),
+        *sorted(DESIGN.glob("*.md")),
+        *sorted((DESIGN / "spec").glob("*.md")),
+    ]
+    documents = [*core, *later]
     problems = [
         *check_fences(documents),
         *check_rules(documents),
-        *check_plan(),
+        *check_core(core, later),
     ]
-    print("\n".join(problems) if problems else "The design documents are consistent.")
+    print("\n".join(problems) if problems else "The documents are consistent.")
     return 1 if problems else 0
 
 
