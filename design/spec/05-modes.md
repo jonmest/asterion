@@ -67,7 +67,14 @@
   send()                          // error: send was already used
   ```
 - **[MODE-22]** Standard higher-order functions (e.g., `Option.map`, `Result.map`) that do not keep their callback SHALL accept it as `local`, so callbacks may use `local` values and `mut` variables and do not force heap allocation.
-- **[MODE-40]** **`local` in callbacks:** In a signature such as `fn each[T, E](items: local List[T], f: local fn(local T) -> Unit / E) -> Unit / E`, the callback receives elements of `items`. They are `local` only if `items` is. Called with an ordinary list, the callback receives ordinary values. More generally, `local` on a callback's parameter applies only if another argument of the call is `local`; callbacks count for this only if they return a `local` value. For a borrowed `unique` argument, `[MODE-34]` decides in the same way.
+- **[MODE-40]** **`local` in callbacks:** In a signature such as `fn each[T, E](items: local List[T], f: local fn(local T) -> Unit / E) -> Unit / E`, the callback receives elements of `items`. They are `local` only if `items` is. Called with an ordinary list, the callback receives ordinary values. For a borrowed `unique` argument, `[MODE-34]` decides in the same way. In general:
+  - If the type of the callback's parameter is just a type parameter, such as `T`, its `local` applies only if another argument of the call is `local`. The function cannot make a `T` itself, so the value must come from its arguments. Callbacks count for this only if they return a `local` value.
+  - If it is any other type, its `local` always applies, because the function may have made the value itself:
+  ```ml
+  // fn transaction[T, E](body: local once fn(local Tx) -> T / E) -> T / {Db | E}
+  let order = transaction(|tx| tx.load(id))   // fine
+  let kept = transaction(|tx| tx)             // error: tx is local to the transaction
+  ```
 - **[MODE-32]** **Containers of `once` values:** A type parameter accepts types that contain `once` functions only if it is written `[once T]`. The body is then checked as if every `T` can be used only once, so it cannot copy one. `Option`, `Result`, and the standard containers SHALL be declared this way.
 
 ## 7. Resource Cleanup & `panic`

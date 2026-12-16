@@ -140,7 +140,7 @@ impl SpecRule {
     /// `TYP-15`
     pub const TYP_15: Self = Self { id: "TYP-15", text: "Type inference is bidirectional Hindley-Milner: local `let` bindings, closures, and expressions are inferred without annotations." };
     /// `TYP-41`
-    pub const TYP_41: Self = Self { id: "TYP-41", text: "A local `let` binding SHALL NOT be generic: a closure such as `|x| x` gets one concrete type from its uses. If a type cannot be determined, the compiler asks for an annotation." };
+    pub const TYP_41: Self = Self { id: "TYP-41", text: "A local `let` binding SHALL NOT be generic: a closure such as `|x| x` gets one concrete type from its uses. If a type cannot be determined, the compiler asks for an annotation. In a call, closures are checked after all other arguments, so `items.map(|item| item.price)` knows the type of `item`." };
     /// `TYP-16`
     pub const TYP_16: Self = Self { id: "TYP-16", text: "Top-level `fn` declarations SHALL specify explicit parameter types, return types, and effect clauses (omitting the effect clause denotes purity). Top-level `let` declarations SHALL specify an explicit type." };
     /// `TYP-17`
@@ -344,7 +344,7 @@ impl SpecRule {
     /// `MODE-22`
     pub const MODE_22: Self = Self { id: "MODE-22", text: "Standard higher-order functions (e.g., `Option.map`, `Result.map`) that do not keep their callback SHALL accept it as `local`, so callbacks may use `local` values and `mut` variables and do not force heap allocation." };
     /// `MODE-40`
-    pub const MODE_40: Self = Self { id: "MODE-40", text: "**`local` in callbacks:** In a signature such as `fn each[T, E](items: local List[T], f: local fn(local T) -> Unit / E) -> Unit / E`, the callback receives elements of `items`. They are `local` only if `items` is. Called with an ordinary list, the callback receives ordinary values. More generally, `local` on a callback's parameter applies only if another argument of the call is `local`; callbacks count for this only if they return a `local` value. For a borrowed `unique` argument, `[MODE-34]` decides in the same way." };
+    pub const MODE_40: Self = Self { id: "MODE-40", text: "**`local` in callbacks:** In a signature such as `fn each[T, E](items: local List[T], f: local fn(local T) -> Unit / E) -> Unit / E`, the callback receives elements of `items`. They are `local` only if `items` is. Called with an ordinary list, the callback receives ordinary values. For a borrowed `unique` argument, `[MODE-34]` decides in the same way. In general:\n- If the type of the callback's parameter is just a type parameter, such as `T`, its `local` applies only if another argument of the call is `local`. The function cannot make a `T` itself, so the value must come from its arguments. Callbacks count for this only if they return a `local` value.\n- If it is any other type, its `local` always applies, because the function may have made the value itself:\n```ml\n// fn transaction[T, E](body: local once fn(local Tx) -> T / E) -> T / {Db | E}\nlet order = transaction(|tx| tx.load(id))   // fine\nlet kept = transaction(|tx| tx)             // error: tx is local to the transaction\n```" };
     /// `MODE-32`
     pub const MODE_32: Self = Self { id: "MODE-32", text: "**Containers of `once` values:** A type parameter accepts types that contain `once` functions only if it is written `[once T]`. The body is then checked as if every `T` can be used only once, so it cannot copy one. `Option`, `Result`, and the standard containers SHALL be declared this way." };
     /// `MODE-25`

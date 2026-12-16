@@ -33,10 +33,19 @@ Each experiment answers one question with throwaway code and ends in a decision 
 | | Question | Before | Stop and rethink if |
 |---|---|---|---|
 | E1 | What do checks, stop signals, and pausing cost on JS? | M3 | *Done, see below* |
-| E2 | Can types, effect rows, and `local` callbacks be inferred together with clear error messages? Write the checker for a tiny language and try all examples in `[EFF-08]`, `[EFF-30]`, and `[MODE-40]`. | M2 | Ordinary `map` or `catch` calls need annotations |
+| E2 | *Done, see below.* Can types, effect rows, and `local` callbacks be inferred together with clear error messages? Write the checker for a tiny language and try all examples in `[EFF-08]`, `[EFF-30]`, and `[MODE-40]`. | M2 | Ordinary `map` or `catch` calls need annotations |
 | E3 | Does finding the handler by type (`[EFF-30]`) hold up? Model rows with type arguments and row variables in Lean, or test the E2 checker against a simple evaluator with random programs. | M5 | An operation reaches a handler that its type did not name |
 | E4 | Do fibers, stop signals, and Cranelift tail calls work together on x86-64 and ARM64? | M9 | Tail calls cannot be combined with fiber stacks |
 | E5 | Does switching a value to thread-safe reference counts (`[PAT-16]`) cost little enough? Compare with always using thread-safe counts on a tree benchmark. | M10 | The gain is below 10%; then always use the thread-safe form, which is simpler |
+
+### Result of E2
+Checked on 2026-12-16 with a throwaway checker for a small part of the language: 29 programs that should be accepted and 28 that should be rejected, including the examples of `[EFF-08]`, `[EFF-30]`, and `[MODE-40]`.
+
+- **It works.** All 57 programs get the expected answer. Ordinary calls of `map`, `fold`, `catch`, `Async.scope`, and `spawn` need no annotations.
+- **Annotations are needed in three places:** when the code in `Result.catch` can fail in several ways, when a row has several versions of an effect and nothing decides between them, and for a closure that is stored in a variable and uses a field or method of its parameter.
+- **How rows are inferred:** a row variable collects the effects of all callbacks that mention it, without those that the parameter names. Choosing between several `Fail` types waits until the end of the function. Rows as type arguments, as in `Scope[E]`, have to be connected, so that the effects of a task reach the function around its scope.
+- **It found a hole:** `[MODE-40]` let the `tx` of a transaction and the `s` of `Async.scope` escape. The rule is corrected.
+- **Not covered:** traits, `unique`, and whether people who do not know the language understand the messages.
 
 ### Result of E1
 Measured on 2026-12-16 with Node 26.1. These are small loops on one machine, so only the rough proportions matter.

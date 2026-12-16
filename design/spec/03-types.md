@@ -25,7 +25,7 @@
 ## 4. Generics & Type Inference
 - **[TYP-14]** Parametric polymorphism uses square brackets (`fn swap[A, B](pair: (A, B)) -> (B, A)`).
 - **[TYP-15]** Type inference is bidirectional Hindley-Milner: local `let` bindings, closures, and expressions are inferred without annotations.
-- **[TYP-41]** A local `let` binding SHALL NOT be generic: a closure such as `|x| x` gets one concrete type from its uses. If a type cannot be determined, the compiler asks for an annotation.
+- **[TYP-41]** A local `let` binding SHALL NOT be generic: a closure such as `|x| x` gets one concrete type from its uses. If a type cannot be determined, the compiler asks for an annotation. In a call, closures are checked after all other arguments, so `items.map(|item| item.price)` knows the type of `item`.
 - **[TYP-16]** Top-level `fn` declarations SHALL specify explicit parameter types, return types, and effect clauses (omitting the effect clause denotes purity). Top-level `let` declarations SHALL specify an explicit type.
 - **[TYP-17]** Implicit type conversions or numeric widening (e.g., `i32` to `i64`, `i64` to `f64`) are NOT permitted; conversions SHALL be explicit.
 - **[TYP-18]** A typed hole (`?name`) unifies with the expected type in checking mode (or a fresh type variable in inference mode) and emits a non-fatal diagnostic reporting the expected type, active effects, and in-scope bindings.
