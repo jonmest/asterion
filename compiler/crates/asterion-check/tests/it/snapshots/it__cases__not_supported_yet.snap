@@ -34,6 +34,7 @@ fn h() -> Unit { defer assert(true) }
 fn i() -> i32 { i32.parse("1") }
 fn j(x: Option[i32]) -> Bool { x == None }
 fn k[T](x: T) -> T { x.copy() }
+fn l() -> Unit { let _ = try i32.parse("1") }
 => main:1 error[EXP-19] `for _ in 0..3 { () }`: loops are not supported yet
 => main:2 error[EXP-20] `while true { break }`: loops are not supported yet
 => main:3 error[EXP-07] `x = 2`: assignments are not supported yet
@@ -45,3 +46,4 @@ fn k[T](x: T) -> T { x.copy() }
 => main:9 error[EXP-40] `i32.parse`: functions of types that are built in are not supported yet
 => main:10 error[TYP-23] `x == None`: operators for types such as `Option[i32]` are not supported yet
 => main:11 error[EXP-39] `x.copy()`: functions of type parameters are not supported yet
+=> main:12 error[EFF-19] `try i32.parse("1")`: `try` is not supported yet

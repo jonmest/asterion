@@ -265,6 +265,8 @@ pub enum Expr {
         /// The position.
         position: ExprId,
     },
+    /// `try a`
+    Try(ExprId),
     /// `a?`
     Question(ExprId),
     /// `a = b`

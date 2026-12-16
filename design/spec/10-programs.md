@@ -48,7 +48,7 @@
     let pool = Pool.open(url)     // can fail: no database, no program
     defer pool.close()
     handle body() {
-      Db.query(query) => resume(Result.catch(|| pool.run(query)))
+      Db.query(query) => resume(try pool.run(query))
     }
   }
 

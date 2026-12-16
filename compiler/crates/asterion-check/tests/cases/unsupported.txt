@@ -20,3 +20,4 @@ fn h() -> Unit { defer assert(true) }
 fn i() -> i32 { i32.parse("1") }
 fn j(x: Option[i32]) -> Bool { x == None }
 fn k[T](x: T) -> T { x.copy() }
+fn l() -> Unit { let _ = try i32.parse("1") }

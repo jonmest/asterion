@@ -168,6 +168,8 @@ pub enum SyntaxKind {
     TraitKw,
     /// `true`
     TrueKw,
+    /// `try`
+    TryKw,
     /// `type`
     TypeKw,
     /// `unboxed`
@@ -337,6 +339,8 @@ pub enum SyntaxKind {
     /// A node.
     Trait,
     /// A node.
+    TryExpr,
+    /// A node.
     TupleExpr,
     /// A node.
     TuplePat,
@@ -448,6 +452,7 @@ pub(crate) const KINDS: &[(SyntaxKind, &str)] = &[
     (SyntaxKind::TestKw, "`test`"),
     (SyntaxKind::TraitKw, "`trait`"),
     (SyntaxKind::TrueKw, "`true`"),
+    (SyntaxKind::TryKw, "`try`"),
     (SyntaxKind::TypeKw, "`type`"),
     (SyntaxKind::UnboxedKw, "`unboxed`"),
     (SyntaxKind::UniqueKw, "`unique`"),
@@ -532,6 +537,7 @@ pub(crate) const KINDS: &[(SyntaxKind, &str)] = &[
     (SyntaxKind::TemplateExpr, "code"),
     (SyntaxKind::Test, "code"),
     (SyntaxKind::Trait, "code"),
+    (SyntaxKind::TryExpr, "code"),
     (SyntaxKind::TupleExpr, "code"),
     (SyntaxKind::TuplePat, "code"),
     (SyntaxKind::TupleType, "code"),
@@ -580,6 +586,7 @@ pub(crate) const KEYWORDS: &[(&str, SyntaxKind)] = &[
     ("test", SyntaxKind::TestKw),
     ("trait", SyntaxKind::TraitKw),
     ("true", SyntaxKind::TrueKw),
+    ("try", SyntaxKind::TryKw),
     ("type", SyntaxKind::TypeKw),
     ("unboxed", SyntaxKind::UnboxedKw),
     ("unique", SyntaxKind::UniqueKw),

@@ -47,6 +47,7 @@ fn g() -> Unit {
     5,
   )
   x |> f(_, 1) |> g()?
+  let saved = try { check(order); save(order) }
   x
     // explain
     |> f() // trailing

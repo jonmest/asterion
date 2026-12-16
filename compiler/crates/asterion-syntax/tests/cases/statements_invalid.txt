@@ -41,3 +41,7 @@ if a b
 fn f() { }
 ----
 handle x { foo() => 1 }
+----
+let x = try
+----
+let try = 1

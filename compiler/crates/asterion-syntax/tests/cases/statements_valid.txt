@@ -91,3 +91,12 @@ handle f() { Fail[i32].raise(c) => 1, Fail[String].raise(s) => 2 }
 if let Some(x) = find(id) { x } else { y }
 ----
 let x = -2.abs()
+----
+match try place(order) { Ok(id) => id, Err(problem) => 0 }
+----
+let saved = try {
+  check(order)
+  save(order)
+}
+----
+(try load(id)).map_err(explain)?

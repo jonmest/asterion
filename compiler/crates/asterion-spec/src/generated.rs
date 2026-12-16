@@ -24,7 +24,7 @@ impl SpecRule {
     /// `LEX-10`
     pub const LEX_10: Self = Self { id: "LEX-10", text: "A typed hole is written `?` or `?name`, with no whitespace before the name. `[GRM-15]` distinguishes it from the postfix operator `?`." };
     /// `LEX-11`
-    pub const LEX_11: Self = Self { id: "LEX-11", text: "The following tokens are reserved keywords and SHALL NOT be used as identifiers (`module` is reserved for future use):\n- Declarations: `module`, `import`, `pub`, `type`, `opaque`, `unboxed`, `trait`, `impl`, `effect`, `fn`, `let`, `mut`, `extern`, `test`, `deriving`\n- Control flow: `match`, `if`, `else`, `for`, `while`, `in`, `break`, `continue`, `return`, `defer`, `handle`, `resume`, `with`\n- Modes & literals: `local`, `kept`, `unique`, `once`, `true`, `false`, `self`, `Self`" };
+    pub const LEX_11: Self = Self { id: "LEX-11", text: "The following tokens are reserved keywords and SHALL NOT be used as identifiers (`module` is reserved for future use):\n- Declarations: `module`, `import`, `pub`, `type`, `opaque`, `unboxed`, `trait`, `impl`, `effect`, `fn`, `let`, `mut`, `extern`, `test`, `deriving`\n- Control flow: `match`, `if`, `else`, `for`, `while`, `in`, `break`, `continue`, `return`, `defer`, `handle`, `resume`, `try`, `with`\n- Modes & literals: `local`, `kept`, `unique`, `once`, `true`, `false`, `self`, `Self`" };
     /// `LEX-12`
     pub const LEX_12: Self = Self { id: "LEX-12", text: "Integer literals support decimal (`42`), hexadecimal (`0x2A`), octal (`0o52`), and binary (`0b101010`) forms, with optional `_` visual separators (`1_000_000`)." };
     /// `LEX-13`
@@ -98,7 +98,7 @@ impl SpecRule {
     /// `MOD-20`
     pub const MOD_20: Self = Self { id: "MOD-20", text: "No I/O, clock, randomness, or environment effects SHALL exist in the prelude or as ambient globals." };
     /// `MOD-22`
-    pub const MOD_22: Self = Self { id: "MOD-22", text: "`test \"name\" { ... }` declares a test at the top level of any module. Names SHALL be unique within a module. Tests can use private items of their own module and are left out of normal builds.\n```ml\ntest \"parse rejects text without @\" {\n  assert(parse(\"jon\") == Err(MissingAt))\n}\n```" };
+    pub const MOD_22: Self = Self { id: "MOD-22", text: "`test \"name\" { ... }` declares a test at the top level of any module. Names SHALL be unique within a module. Tests can use private items of their own module and are left out of normal builds.\n```ml\ntest \"parse rejects text without @\" {\n  assert(try parse(\"jon\") == Err(MissingAt))\n}\n```" };
     /// `MOD-23`
     pub const MOD_23: Self = Self { id: "MOD-23", text: "A test fails if it panics or if a `Fail` reaches the end of the test unhandled; otherwise it passes. `assert(condition)`, in the prelude, panics when the condition is false. All effects other than `Fail` SHALL be handled inside the test. The test runner, which is not part of the program, notices the panic and goes on with the next test." };
     /// `TYP-01`
@@ -164,7 +164,7 @@ impl SpecRule {
     /// `TYP-28`
     pub const TYP_28: Self = Self { id: "TYP-28", text: "`Option[T]` (`Some(T) | None`) replaces `null` across the entire language and standard library." };
     /// `TYP-29`
-    pub const TYP_29: Self = Self { id: "TYP-29", text: "`Result[T, E]` (`Ok(T) | Err(E)`) represents recoverable failures as values." };
+    pub const TYP_29: Self = Self { id: "TYP-29", text: "`Result[T, E]` (`Ok(T) | Err(E)`) holds a success or a failure as a value. Functions that can fail use the effect `Fail` instead (`[EFF-40]`)." };
     /// `TYP-30`
     pub const TYP_30: Self = Self { id: "TYP-30", text: "Standard collections are immutable values. Their costs are part of their definition:\n\n| Type | Structure | Cheap operations |\n|---|---|---|\n| `Array[T]` | Contiguous memory. `[a, b]` creates one. | Reading by index |\n| `List[T]` | Linked list | Adding and removing at the front |\n| `Map[K, V]`, `Set[T]` | Balanced tree, where keys implement `Ord` | Finding, adding, and removing, all in logarithmic time |\n\n`Map` and `Set` are iterated in key order, so results are the same on every run and target, and equal maps always behave the same." };
     /// `TYP-32`
@@ -204,7 +204,7 @@ impl SpecRule {
     /// `EFF-07`
     pub const EFF_07: Self = Self { id: "EFF-07", text: "Effect rows are unordered sets: `/ {Http, Clock}` is equivalent to `/ {Clock, Http}`, and duplicate effects collapse. Type arguments are part of an effect's identity: `Fail[i32]` and `Fail[String]` are different effects, and a row MAY contain both." };
     /// `EFF-08`
-    pub const EFF_08: Self = Self { id: "EFF-08", text: "Higher-order functions MAY be polymorphic over an effect row variable `E`. A row is written either as `E` alone or as `{Eff1, Eff2 | E}`, meaning the named effects plus whatever effects `E` stands for:\n```ml\nfn map[A, B, E](items: List[A], f: fn(A) -> B / E) -> List[B] / E\nfn catch[T, X, E](f: fn() -> T / {Fail[X] | E}) -> Result[T, X] / E\n```\nAt most one row variable MAY appear in a row, and it SHALL come last, after `|`." };
+    pub const EFF_08: Self = Self { id: "EFF-08", text: "Higher-order functions MAY be polymorphic over an effect row variable `E`. A row is written either as `E` alone or as `{Eff1, Eff2 | E}`, meaning the named effects plus whatever effects `E` stands for:\n```ml\nfn map[A, B, E](items: List[A], f: fn(A) -> B / E) -> List[B] / E\nfn attempt[T, X, E](f: fn() -> T / {Fail[X] | E}) -> Result[T, X] / E\n```\nAt most one row variable MAY appear in a row, and it SHALL come last, after `|`." };
     /// `EFF-09`
     pub const EFF_09: Self = Self { id: "EFF-09", text: "A function MAY be passed wherever a function with more effects is expected, because it simply does not use the extra ones. In particular, a pure function fits everywhere." };
     /// `EFF-10`
@@ -229,12 +229,12 @@ impl SpecRule {
     pub const EFF_30: Self = Self { id: "EFF-30", text: "**Which handler catches an operation:** An operation goes to the nearest enclosing handler for exactly its effect, including type arguments. A handler only catches effects that the type of its body names:\n- Effects hidden in a row variable `E` pass through the handler, even if `E` turns out to stand for the same effect. To catch an effect of a function parameter, name it in the parameter's type, as in `{Fail[X] | E}`.\n- A handler for an effect that the type of its body does not name is a compile-time error.\n- If the body has several versions of the effect, the clause says which one it catches: `Fail[i32].raise(code) => ...`.\n- A function uses the handlers around the place where it is called, not where it was created.\n```ml\nfn attempt[T, E](f: fn() -> T / E) -> Option[T] / E {\n  handle Some(f()) { Fail.raise(_) => None }   // error: the body does not name Fail\n}\nfn attempt_code[T, E](f: fn() -> T / {Fail[i32] | E}) -> Option[T] / E {\n  handle Some(f()) { Fail.raise(_) => None }   // catches only the named Fail[i32]\n}\n```" };
     /// `EFF-17`
     pub const EFF_17: Self = Self { id: "EFF-17", text: "The standard prelude defines `effect Fail[E] { fn raise(err: E) -> Never }`." };
-    /// `EFF-18`
-    pub const EFF_18: Self = Self { id: "EFF-18", text: "`expr?`, where `expr` is a `Result[T, X]`, gives the value inside `Ok`, or calls `Fail.raise(error)` for an `Err`. This is its only meaning, also in functions that return a `Result`.\n- It requires `Fail[X]` in the effect row, with exactly the error type `X`. A row may list several, so errors need no conversion; use `map_err` to change one.\n- To do the same for an `Option`, use `option.or_fail(error)`." };
     /// `EFF-40`
-    pub const EFF_40: Self = Self { id: "EFF-40", text: "**`Fail` or `Result`:** The standard library uses `Fail` for functions that can fail, and `Result` where a failure is kept as data: stored, sent, or collected. `Result.catch` converts in one direction and `?` in the other." };
+    pub const EFF_40: Self = Self { id: "EFF-40", text: "**`Fail` or `Result`:** A function that can fail says so with `Fail` in its effect row. `Result` is for a failure that is kept as a value: stored, sent, or collected. A function SHOULD NOT return a `Result` only to report that it failed.\n```ml\nfn parse(text: String) -> Email / {Fail[EmailError]}      // can fail\nfn send_all(mails: List[Mail]) -> List[Result[Unit, MailError]] / {Net}   // collects failures\n```" };
     /// `EFF-19`
-    pub const EFF_19: Self = Self { id: "EFF-19", text: "`Result.catch(|| expr)` handles `Fail[X]` locally and returns `Result[T, X]`, passing any other effects of `expr` through to the caller. Its signature is the `catch` example in `[EFF-08]`. If `expr` can raise several kinds of `Fail`, the expected result type decides which one is caught; if it is not known, the compiler asks for an annotation." };
+    pub const EFF_19: Self = Self { id: "EFF-19", text: "**`try`:** `try expr` catches the failure of `expr`. It gives `Ok(value)` if `expr` succeeds, and `Err(error)` if it raises `Fail[X]`, so its type is `Result[T, X]`. All other effects pass through to the caller.\n```ml\nmatch try parse(text) {\n  Ok(email) => welcome(email)\n  Err(problem) => explain(problem)\n}\n```\n- `try expr` means `handle Ok(expr) { Fail.raise(error) => Err(error) }`. So if the type of `expr` does not name a `Fail`, it is a compile-time error (`[EFF-30]`).\n- If `expr` can raise several kinds of `Fail`, the expected type decides which one is caught, and the others pass through. If it is not known, the compiler asks for an annotation.\n- `try` applies only to the call or block directly after it (`[GRM-11]`). To cover more code, use a block: `try { check(order); save(order) }`." };
+    /// `EFF-18`
+    pub const EFF_18: Self = Self { id: "EFF-18", text: "**`?`** does the opposite. `expr?`, where `expr` is a `Result[T, X]`, gives the value inside `Ok`, or calls `Fail.raise(error)` for an `Err`. This is its only meaning, also in functions that return a `Result`.\n- It requires `Fail[X]` in the effect row, with exactly the error type `X`. A row may list several, so errors need no conversion. To change one, write `(try load(id)).map_err(explain)?`.\n- To do the same for an `Option`, use `option.or_fail(error)`." };
     /// `MODE-01`
     pub const MODE_01: Self = Self { id: "MODE-01", text: "**The two modes:** A value is either ordinary or `local`. A mode does not change what a value is; it only restricts what may be done with it." };
     /// `MODE-02`
@@ -396,7 +396,7 @@ impl SpecRule {
     /// `GRM-10`
     pub const GRM_10: Self = Self { id: "GRM-10", text: "An assignment may appear only as a statement, the body of a match arm or handler clause, or the body of a closure. It SHALL NOT appear inside a larger expression." };
     /// `GRM-11`
-    pub const GRM_11: Self = Self { id: "GRM-11", text: "**Precedence**, from loosest to tightest: `|>`, `||`, `&&`, comparisons, ranges, `+ -`, `* / %`, unary `- !`, then `.`, calls, indexing, and `?`. Binary operators group to the left. Comparisons and ranges do not chain: `a < b < c` is a compile-time error." };
+    pub const GRM_11: Self = Self { id: "GRM-11", text: "**Precedence**, from loosest to tightest: `|>`, `||`, `&&`, comparisons, ranges, `+ -`, `* / %`, unary `-`, `!`, and `try`, then `.`, calls, indexing, and `?`. So `try parse(text) == Ok(email)` compares the result of `try`. Binary operators group to the left. Comparisons and ranges do not chain: `a < b < c` is a compile-time error." };
     /// `GRM-12`
     pub const GRM_12: Self = Self { id: "GRM-12", text: "A closure, `return`, and everything after them extend as far right as possible. To use a closure as an operand, put it in parentheses." };
     /// `GRM-13`
@@ -436,7 +436,7 @@ impl SpecRule {
     /// `PRG-08`
     pub const PRG_08: Self = Self { id: "PRG-08", text: "`IO` has no operations, so it cannot be handled. It marks code that reaches the outside world through `extern`, and it stays visible in every caller's row up to `main`." };
     /// `PRG-09`
-    pub const PRG_09: Self = Self { id: "PRG-09", text: "An application effect such as `Db` or `Orders` is connected to the real world by a **handler function**: a function that takes a body using the effect and handles it, using system effects to do so. `main` combines handler functions.\n```ml\n// in an adapter module\npub fn with_postgres[T, E](url: String, body: fn() -> T / {Db | E})\n  -> T / {Net, Fail[DbError] | E} {\n  let pool = Pool.open(url)     // can fail: no database, no program\n  defer pool.close()\n  handle body() {\n    Db.query(query) => resume(Result.catch(|| pool.run(query)))\n  }\n}\n\n// in main.ast\nfn main() -> Unit / {Env, Net, Fail[StartupError], Fail[DbError]} {\n  let config = load_config()\n  postgres.with_postgres(config.db_url, || {\n    server.run(config.port, orders.handle_request)\n  })\n}\n```\nA failing query is reported where it was made (`[EFF-44]`), so it does not end the program. A test calls the same code with a different handler function, for example one that keeps its data in memory." };
+    pub const PRG_09: Self = Self { id: "PRG-09", text: "An application effect such as `Db` or `Orders` is connected to the real world by a **handler function**: a function that takes a body using the effect and handles it, using system effects to do so. `main` combines handler functions.\n```ml\n// in an adapter module\npub fn with_postgres[T, E](url: String, body: fn() -> T / {Db | E})\n  -> T / {Net, Fail[DbError] | E} {\n  let pool = Pool.open(url)     // can fail: no database, no program\n  defer pool.close()\n  handle body() {\n    Db.query(query) => resume(try pool.run(query))\n  }\n}\n\n// in main.ast\nfn main() -> Unit / {Env, Net, Fail[StartupError], Fail[DbError]} {\n  let config = load_config()\n  postgres.with_postgres(config.db_url, || {\n    server.run(config.port, orders.handle_request)\n  })\n}\n```\nA failing query is reported where it was made (`[EFF-44]`), so it does not end the program. A test calls the same code with a different handler function, for example one that keeps its data in memory." };
 
     /// All rules, in the order of the specification.
     pub const ALL: &[Self] = &[
@@ -553,9 +553,9 @@ impl SpecRule {
         Self::EFF_16,
         Self::EFF_30,
         Self::EFF_17,
-        Self::EFF_18,
         Self::EFF_40,
         Self::EFF_19,
+        Self::EFF_18,
         Self::MODE_01,
         Self::MODE_02,
         Self::MODE_03,

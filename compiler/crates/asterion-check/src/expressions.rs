@@ -95,6 +95,7 @@ impl Checker<'_, '_> {
             | Expr::Continue
             | Expr::Index { .. }
             | Expr::Question(_)
+            | Expr::Try(_)
             | Expr::Assign { .. } => {
                 let (rule, what) = unsupported(&body.expressions[id].content);
                 self.fail(rule, node, not_supported(what))
@@ -426,6 +427,9 @@ fn unsupported(expr: &Expr) -> (SpecRule, &'static str) {
     }
     if let Expr::PrimitiveFunction { .. } = expr {
         return (SpecRule::EXP_40, "functions of types that are built in are");
+    }
+    if let Expr::Try(_) = expr {
+        return (SpecRule::EFF_19, "`try` is");
     }
     (SpecRule::EFF_03, "effects are")
 }

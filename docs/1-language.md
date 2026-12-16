@@ -97,14 +97,22 @@ fn check(order: Order) -> Order / {Fail[Problem]} {
 
 `Fail.raise` does not come back. The handler for `Fail` does not call `resume`, so the rest of the function never runs.
 
-There is also `Result`, for failures that you want to keep as a value: `Ok(order)` or `Err(Empty)`. You can go from one to the other:
+To look at the failure yourself, write `try`. You get a `Result`, which is either `Ok` or `Err`:
 
 ```ml
-let result = Result.catch(|| check(order))   // Fail becomes a Result
-let order = result?                          // a Result becomes Fail again
+match try check(order) {
+  Ok(order) => ship(order)
+  Err(Empty) => explain()
+}
 ```
 
-Having both is not ideal. It is the first thing on [the plan](../design/plan.md).
+Without `try`, the failure goes on to whoever called your function. Its type then has to say so, with `Fail[Problem]`. So you can see in the type that a function can fail, but not at each call inside it.
+
+A `Result` is an ordinary value, so you can also store it or put it in a list. `?` turns it back into a `Fail`:
+
+```ml
+let order = result?   // the order, or Fail
+```
 
 Cleanup is written with `defer`. It runs when the block ends, also after a failure:
 

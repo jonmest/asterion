@@ -1,4 +1,4 @@
-/// The rules for orders. Everything here is pure.
+/// The rules for orders. Nothing here uses anything from outside, such as a database.
 
 import shop_api.{Item, Money, NewOrder, OrderError, OrderStatus}
 
@@ -16,14 +16,14 @@ pub type Event =
   deriving (Eq, Debug, Codec)
 
 /// Decides what happens. Does not change anything.
-pub fn decide(order: Option[Order], command: Command) -> Result[Array[Event], OrderError] {
+pub fn decide(order: Option[Order], command: Command) -> Array[Event] / {Fail[OrderError]} {
   match (order, command) {
-    (None, Place(new)) if new.items.is_empty() => Err(NoItems)
-    (None, Place(new)) => Ok([Placed { items: new.items }])
-    (Some({ status: Open, .. }), RecordPayment(amount)) => Ok([PaymentReceived(amount)])
-    (Some({ status: Open, .. }), Cancel) => Ok([OrderCancelled])
-    (Some(_), _) => Err(AlreadyPaid)
-    (None, _) => Err(NotFound)
+    (None, Place(new)) if new.items.is_empty() => Fail.raise(NoItems)
+    (None, Place(new)) => [Placed { items: new.items }]
+    (Some({ status: Open, .. }), RecordPayment(amount)) => [PaymentReceived(amount)]
+    (Some({ status: Open, .. }), Cancel) => [OrderCancelled]
+    (Some(_), _) => Fail.raise(AlreadyPaid)
+    (None, _) => Fail.raise(NotFound)
   }
 }
 
@@ -43,5 +43,5 @@ pub fn replay(events: Array[Event]) -> Option[Order] {
 
 test "a paid order cannot be cancelled" {
   let order = Order { items: [], status: Paid, paid: shop_api.no_money }
-  assert(decide(Some(order), Cancel) == Err(AlreadyPaid))
+  assert(try decide(Some(order), Cancel) == Err(AlreadyPaid))
 }

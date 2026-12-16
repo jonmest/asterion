@@ -2103,6 +2103,29 @@ impl Trait {
     }
 }
 
+/// A `TryExpr` node.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct TryExpr {
+    syntax: SyntaxNode,
+}
+
+impl AstNode for TryExpr {
+    fn cast(syntax: SyntaxNode) -> Option<Self> {
+        (syntax.kind() == SyntaxKind::TryExpr).then_some(Self { syntax })
+    }
+
+    fn syntax(&self) -> &SyntaxNode {
+        &self.syntax
+    }
+}
+
+impl TryExpr {
+    /// The value, if present.
+    pub fn value(&self) -> Option<Expr> {
+        support::child(&self.syntax, 0)
+    }
+}
+
 /// A `TupleExpr` node.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct TupleExpr {
@@ -2505,6 +2528,8 @@ pub enum Expr {
     IndexExpr(IndexExpr),
     /// A `QuestionExpr` node.
     QuestionExpr(QuestionExpr),
+    /// A `TryExpr` node.
+    TryExpr(TryExpr),
 }
 
 impl AstNode for Expr {
@@ -2537,6 +2562,7 @@ impl AstNode for Expr {
             .or_else(|| CallExpr::cast(syntax.clone()).map(Self::CallExpr))
             .or_else(|| IndexExpr::cast(syntax.clone()).map(Self::IndexExpr))
             .or_else(|| QuestionExpr::cast(syntax.clone()).map(Self::QuestionExpr))
+            .or_else(|| TryExpr::cast(syntax.clone()).map(Self::TryExpr))
     }
 
     fn syntax(&self) -> &SyntaxNode {
@@ -2568,6 +2594,7 @@ impl AstNode for Expr {
             Self::CallExpr(node) => node.syntax(),
             Self::IndexExpr(node) => node.syntax(),
             Self::QuestionExpr(node) => node.syntax(),
+            Self::TryExpr(node) => node.syntax(),
         }
     }
 }

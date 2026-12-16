@@ -23,7 +23,7 @@
 - **[EFF-08]** Higher-order functions MAY be polymorphic over an effect row variable `E`. A row is written either as `E` alone or as `{Eff1, Eff2 | E}`, meaning the named effects plus whatever effects `E` stands for:
   ```ml
   fn map[A, B, E](items: List[A], f: fn(A) -> B / E) -> List[B] / E
-  fn catch[T, X, E](f: fn() -> T / {Fail[X] | E}) -> Result[T, X] / E
+  fn attempt[T, X, E](f: fn() -> T / {Fail[X] | E}) -> Result[T, X] / E
   ```
   At most one row variable MAY appear in a row, and it SHALL come last, after `|`.
 - **[EFF-09]** A function MAY be passed wherever a function with more effects is expected, because it simply does not use the extra ones. In particular, a pure function fits everywhere.
@@ -64,10 +64,23 @@
   }
   ```
 
-## 5. Failure & `Result` Interop
+## 5. Failure
 - **[EFF-17]** The standard prelude defines `effect Fail[E] { fn raise(err: E) -> Never }`.
-- **[EFF-18]** `expr?`, where `expr` is a `Result[T, X]`, gives the value inside `Ok`, or calls `Fail.raise(error)` for an `Err`. This is its only meaning, also in functions that return a `Result`.
-  - It requires `Fail[X]` in the effect row, with exactly the error type `X`. A row may list several, so errors need no conversion; use `map_err` to change one.
+- **[EFF-40]** **`Fail` or `Result`:** A function that can fail says so with `Fail` in its effect row. `Result` is for a failure that is kept as a value: stored, sent, or collected. A function SHOULD NOT return a `Result` only to report that it failed.
+  ```ml
+  fn parse(text: String) -> Email / {Fail[EmailError]}      // can fail
+  fn send_all(mails: List[Mail]) -> List[Result[Unit, MailError]] / {Net}   // collects failures
+  ```
+- **[EFF-19]** **`try`:** `try expr` catches the failure of `expr`. It gives `Ok(value)` if `expr` succeeds, and `Err(error)` if it raises `Fail[X]`, so its type is `Result[T, X]`. All other effects pass through to the caller.
+  ```ml
+  match try parse(text) {
+    Ok(email) => welcome(email)
+    Err(problem) => explain(problem)
+  }
+  ```
+  - `try expr` means `handle Ok(expr) { Fail.raise(error) => Err(error) }`. So if the type of `expr` does not name a `Fail`, it is a compile-time error (`[EFF-30]`).
+  - If `expr` can raise several kinds of `Fail`, the expected type decides which one is caught, and the others pass through. If it is not known, the compiler asks for an annotation.
+  - `try` applies only to the call or block directly after it (`[GRM-11]`). To cover more code, use a block: `try { check(order); save(order) }`.
+- **[EFF-18]** **`?`** does the opposite. `expr?`, where `expr` is a `Result[T, X]`, gives the value inside `Ok`, or calls `Fail.raise(error)` for an `Err`. This is its only meaning, also in functions that return a `Result`.
+  - It requires `Fail[X]` in the effect row, with exactly the error type `X`. A row may list several, so errors need no conversion. To change one, write `(try load(id)).map_err(explain)?`.
   - To do the same for an `Option`, use `option.or_fail(error)`.
-- **[EFF-40]** **`Fail` or `Result`:** The standard library uses `Fail` for functions that can fail, and `Result` where a failure is kept as data: stored, sent, or collected. `Result.catch` converts in one direction and `?` in the other.
-- **[EFF-19]** `Result.catch(|| expr)` handles `Fail[X]` locally and returns `Result[T, X]`, passing any other effects of `expr` through to the caller. Its signature is the `catch` example in `[EFF-08]`. If `expr` can raise several kinds of `Fail`, the expected result type decides which one is caught; if it is not known, the compiler asks for an annotation.

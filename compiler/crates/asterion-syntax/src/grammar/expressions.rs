@@ -204,14 +204,18 @@ fn binary(p: &mut Parser<'_>, levels: &[(TokenSet, Chain)]) -> Option<Value> {
 }
 
 fn unary(p: &mut Parser<'_>) -> Option<Value> {
-    if !p.at(SyntaxKind::Minus) && !p.at(SyntaxKind::Bang) {
+    let kind = if p.at(SyntaxKind::Minus) || p.at(SyntaxKind::Bang) {
+        SyntaxKind::UnaryExpr
+    } else if p.at(SyntaxKind::TryKw) {
+        SyntaxKind::TryExpr
+    } else {
         return postfix(p);
-    }
+    };
     p.nested(|p| {
         let unary_expr = p.start();
         p.bump();
         unary(p);
-        Some(other(unary_expr.complete(p, SyntaxKind::UnaryExpr)))
+        Some(other(unary_expr.complete(p, kind)))
     })
 }
 

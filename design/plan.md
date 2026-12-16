@@ -11,11 +11,10 @@ Each step ends with something to try.
 
 | Step | Result |
 |---|---|
-| 1. Decide how failure works | One page with examples, before any code |
-| 2. A simple interpreter, and `asterion run` | The first program runs |
-| 3. Basic effects: `effect`, `handle`, `resume`, `Fail`, `?`, `defer` | The idea that makes Asterion different can be tried |
-| 4. Loops, arrays, text with `${...}`, traits | Programs of a few hundred lines |
-| 5. Jon writes such a program | We learn what is annoying, and change it |
+| 1. A simple interpreter, and `asterion run` | The first program runs |
+| 2. Basic effects: `effect`, `handle`, `resume`, `Fail`, `try`, `?`, `defer` | The idea that makes Asterion different can be tried |
+| 3. Loops, arrays, text with `${...}`, traits | Programs of a few hundred lines |
+| 4. Jon writes such a program | We learn what is annoying, and change it |
 
 ## Then
 We decide from what we learned. `later/` contains ideas that are already worked out. None of them is promised.

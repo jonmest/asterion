@@ -16,9 +16,9 @@ pub use generated::{
     MatchArmList, MatchExpr, MemberList, ModeType, NameExpr, OrPat, Param, ParamList, ParenExpr,
     PathType, Pattern, PatternList, PipeExpr, QuestionExpr, RecordExpr, RecordExprField,
     RecordExprFields, RecordPat, RecordPatField, RestPat, ReturnClause, ReturnExpr, Row, SelfParam,
-    SourceFile, Stage, Statement, StringLit, TemplateExpr, Test, Trait, TupleExpr, TuplePat,
-    TupleType, Type, TypeArgs, TypeDecl, TypeName, UnaryExpr, UpdateExpr, Variant, VariantPat,
-    Visibility, WhileExpr, WildcardPat,
+    SourceFile, Stage, Statement, StringLit, TemplateExpr, Test, Trait, TryExpr, TupleExpr,
+    TuplePat, TupleType, Type, TypeArgs, TypeDecl, TypeName, UnaryExpr, UpdateExpr, Variant,
+    VariantPat, Visibility, WhileExpr, WildcardPat,
 };
 pub use support::Children;
 

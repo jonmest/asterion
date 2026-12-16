@@ -47,7 +47,7 @@ fn main() -> Unit / {Env, Net, IO, Async, Console, Random, StartupFailures} {
 fn load_config() -> Config / {Env, Fail[EnvError], Fail[BadPort]} {
   let port = Env.read("PORT")
   Config {
-    port: u16.parse(port).map_err(|_| BadPort(port))?,
+    port: (try u16.parse(port)).map_err(|_| BadPort(port))?,
     database: Secret.new(Env.read("DATABASE_URL")),
     brokers: Env.read("KAFKA_BROKERS"),
   }

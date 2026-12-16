@@ -54,7 +54,8 @@ impl BodyLowering<'_> {
             | ast::Expr::FieldExpr(_)
             | ast::Expr::CallExpr(_)
             | ast::Expr::IndexExpr(_)
-            | ast::Expr::QuestionExpr(_) => Expr::Error(self.base.missing(node)),
+            | ast::Expr::QuestionExpr(_)
+            | ast::Expr::TryExpr(_) => Expr::Error(self.base.missing(node)),
         }
     }
 

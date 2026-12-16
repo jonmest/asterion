@@ -89,7 +89,7 @@ compare     = range [ ( "==" | "!=" | "<" | "<=" | ">" | ">=" ) range ] ;
 range       = sum [ ( ".." | "..=" ) sum ] ;
 sum         = product { ( "+" | "-" ) product } ;
 product     = unary { ( "*" | "/" | "%" ) unary } ;
-unary       = { "-" | "!" } postfix ;
+unary       = { "-" | "!" | "try" } postfix ;
 postfix     = primary { "." name | "." digits | arguments | "[" expr "]" | "?" } ;
 
 arguments   = "(" list([ lower ":" ] expr | lower ":" | "_") ")" ;
@@ -113,7 +113,7 @@ for         = "for" pattern "in" header block ;
 while       = "while" ( "let" pattern "=" header | header ) block ;
 header      = expr ;
 ```
-- **[GRM-11]** **Precedence**, from loosest to tightest: `|>`, `||`, `&&`, comparisons, ranges, `+ -`, `* / %`, unary `- !`, then `.`, calls, indexing, and `?`. Binary operators group to the left. Comparisons and ranges do not chain: `a < b < c` is a compile-time error.
+- **[GRM-11]** **Precedence**, from loosest to tightest: `|>`, `||`, `&&`, comparisons, ranges, `+ -`, `* / %`, unary `-`, `!`, and `try`, then `.`, calls, indexing, and `?`. So `try parse(text) == Ok(email)` compares the result of `try`. Binary operators group to the left. Comparisons and ranges do not chain: `a < b < c` is a compile-time error.
 - **[GRM-12]** A closure, `return`, and everything after them extend as far right as possible. To use a closure as an operand, put it in parentheses.
 - **[GRM-13]** **Headers:** The expression between `if`, `match`, `handle`, `in`, or `while` and its `{` SHALL NOT contain a record creation (`Order { ... }`) unless it is inside parentheses or brackets.
 - **[GRM-14]** In an expression, `[ ]` after a value always means indexing. Type arguments are not written in expressions; annotate the binding instead: `let queue: Queue[i32] = Queue.new()`.

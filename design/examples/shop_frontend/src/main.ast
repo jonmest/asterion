@@ -26,7 +26,7 @@ fn update(model: Model, msg: Msg) -> (Model, Command) {
   match msg {
     Checkout => {
       let order = NewOrder { items: model.items, note: None }
-      ({ model with state: Sending }, Cmd.run(|| Answered(Result.catch(|| OrderApi.place(order)))))
+      ({ model with state: Sending }, Cmd.run(|| Answered(try OrderApi.place(order))))
     }
     Answered(Ok(Ok(id))) => ({ model with state: Done(id), items: [] }, Cmd.none())
     Answered(Ok(Err(problem))) => ({ model with state: Failed(explain(problem)) }, Cmd.none())

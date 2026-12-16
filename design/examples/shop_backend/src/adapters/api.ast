@@ -26,7 +26,7 @@ fn signed_in(request: local Request) -> Result[Caller, Denied] {
 
 fn answer(call: OrderApi.Call, _caller: Caller) -> Response / {Store} {
   handle call.run() {
-    OrderApi.place(new) => resume(orders.place(new))
-    OrderApi.status(id) => resume(orders.status(id))
+    OrderApi.place(new) => resume(try orders.place(new))
+    OrderApi.status(id) => resume(try orders.status(id))
   }
 }

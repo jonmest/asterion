@@ -30,7 +30,7 @@ An effect can describe an API between two programs, typically a frontend and a b
   ```ml
   // generated: fn client[T, E](server: Server, body: local once fn() -> T / {OrderApi | E}) -> T / {Net, Async | E}
   OrderApi.client(server, || {
-    match Result.catch(|| OrderApi.place(order)) {
+    match try OrderApi.place(order) {
       Ok(Ok(id))     => show_receipt(id)
       Ok(Err(error)) => show_problem(error)
       Err(remote)    => show_retry(remote)

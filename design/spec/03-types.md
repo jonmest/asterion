@@ -55,7 +55,7 @@
 
 ## 7. Core Standard Types
 - **[TYP-28]** `Option[T]` (`Some(T) | None`) replaces `null` across the entire language and standard library.
-- **[TYP-29]** `Result[T, E]` (`Ok(T) | Err(E)`) represents recoverable failures as values.
+- **[TYP-29]** `Result[T, E]` (`Ok(T) | Err(E)`) holds a success or a failure as a value. Functions that can fail use the effect `Fail` instead (`[EFF-40]`).
 - **[TYP-30]** Standard collections are immutable values. Their costs are part of their definition:
 
   | Type | Structure | Cheap operations |

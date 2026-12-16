@@ -65,7 +65,7 @@
 - **[EFF-35]** **When a task fails:** If a handler outside the scope stops a task, for example because the task raised a `Fail`, it stops the whole computation it handles:
   - Every other task in the scope is cancelled. Once all of them have run their pending `defer` expressions, the code around the scope is stopped too, and the `handle` expression returns the clause's value.
   - If several tasks cause a stop, the first clause to finish decides the value, and the others are discarded.
-  - To keep one task's failure from affecting the others, handle it inside the task, e.g. with `Result.catch`.
+  - To keep one task's failure from affecting the others, handle it inside the task, e.g. with `try`.
 - **[EFF-36]** **When cancellation takes effect:** A waiting task is cancelled immediately. A running task is cancelled at its next `Async` operation, or when it performs an operation on a handler that has already stopped. Long computations can call `Async.check()` to allow cancellation. `[EXP-36]` still protects deferred expressions.
 - **[EFF-27]** **Saving `resume`:** A handler clause MAY save `resume` and finish, leaving the computation paused so it can be continued later. `resume` follows the closure rule `[MODE-20]`: if the handled computation or the handler's clauses use a `local` value or a `mut` variable from outside, `resume` cannot leave the block it belongs to. If they use none, it MAY be returned, stored, or sent anywhere a `once` function may go. This applies to every handler, including the standard `Async` scheduler.
   ```ml

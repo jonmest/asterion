@@ -4,8 +4,8 @@
 keywords = [
   "break", "continue", "defer", "deriving", "effect", "else", "extern", "false", "fn", "for",
   "handle", "if", "impl", "import", "in", "kept", "let", "local", "match", "module", "mut", "once",
-  "opaque", "pub", "resume", "return", "self", "Self", "test", "trait", "true", "type", "unboxed",
-  "unique", "while", "with",
+  "opaque", "pub", "resume", "return", "self", "Self", "test", "trait", "true", "try", "type",
+  "unboxed", "unique", "while", "with",
 ]
 
 # Other tokens, with the words that describe them in error messages.
@@ -153,6 +153,7 @@ ArgList = { arguments = "Arg*" }
 Arg = { name = "LowerIdent", value = "Expr", placeholder = "Underscore" }
 IndexExpr = { value = "Expr", index = "Expr#2" }
 QuestionExpr = { value = "Expr" }
+TryExpr = { value = "Expr" }
 
 OrPat = { alternatives = "Pattern*" }
 WildcardPat = {}
@@ -174,6 +175,6 @@ Expr = [
   "Literal", "StringLit", "TemplateExpr", "NameExpr", "HoleExpr", "ParenExpr", "TupleExpr",
   "ArrayExpr", "RecordExpr", "UpdateExpr", "Block", "IfExpr", "MatchExpr", "HandleExpr", "ForExpr",
   "WhileExpr", "ClosureExpr", "ReturnExpr", "BreakExpr", "ContinueExpr", "PipeExpr", "BinaryExpr",
-  "UnaryExpr", "FieldExpr", "CallExpr", "IndexExpr", "QuestionExpr",
+  "UnaryExpr", "FieldExpr", "CallExpr", "IndexExpr", "QuestionExpr", "TryExpr",
 ]
 Pattern = ["OrPat", "WildcardPat", "LiteralPat", "BindPat", "VariantPat", "RecordPat", "TuplePat"]

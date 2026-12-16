@@ -10,9 +10,8 @@ import std/random.{Random}
 pub fn with_postgres[T, E](body: fn() -> T / {OrderStore | E}) -> T / {Db, Random | E} {
   handle body() {
     OrderStore.new_id() => resume(random_id())
-    OrderStore.load(id) => resume(Result.catch(|| load(id)).map_err(explain))
-    OrderStore.append(id, seen, events) =>
-      resume(Result.catch(|| append(id, seen, events)).map_err(explain))
+    OrderStore.load(id) => resume((try load(id)).map_err(explain))
+    OrderStore.append(id, seen, events) => resume((try append(id, seen, events)).map_err(explain))
   }
 }
 
@@ -33,7 +32,7 @@ fn append(id: OrderId, seen: usize, events: Array[Event]) -> Unit / {Db, Fail[Db
 }
 
 fn random_id() -> OrderId / {Random} {
-  match shop_api.order_id(Random.text(26)) {
+  match try shop_api.order_id(Random.text(26)) {
     Ok(id) => id
     Err(problem) => panic(problem)
   }

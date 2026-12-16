@@ -16,24 +16,22 @@ pub effect OrderStore {
 
 pub effect Store = {OrderStore, Fail[StoreError]}
 
-pub fn place(new: NewOrder) -> Result[OrderId, OrderError] / {Store} {
+pub fn place(new: NewOrder) -> OrderId / {Store, Fail[OrderError]} {
   let id = OrderStore.new_id()
-  Result.catch(|| {
-    execute(id, Place(new))
-    id
-  })
+  execute(id, Place(new))
+  id
 }
 
-pub fn status(id: OrderId) -> Result[OrderStatus, OrderError] / {Store} {
+pub fn status(id: OrderId) -> OrderStatus / {Store, Fail[OrderError]} {
   match order.replay(OrderStore.load(id)) {
-    Some(found) => Ok(found.status)
-    None => Err(NotFound)
+    Some(found) => found.status
+    None => Fail.raise(NotFound)
   }
 }
 
 pub fn execute(id: OrderId, command: Command) -> Unit / {Store, Fail[OrderError]} {
   let history = OrderStore.load(id)
-  let events = order.decide(order.replay(history), command)?
+  let events = order.decide(order.replay(history), command)
   OrderStore.append(id, history.len(), events)
 }
 
@@ -60,14 +58,14 @@ pub fn in_memory[T, E](body: fn() -> T / {OrderStore | E}) -> T / E {
 }
 
 fn test_id(number: i32) -> OrderId {
-  match shop_api.order_id("${number}".pad_start(26, '0')) {
+  match try shop_api.order_id("${number}".pad_start(26, '0')) {
     Ok(id) => id
     Err(problem) => panic(problem)
   }
 }
 
 fn test_item() -> Item {
-  match (shop_api.quantity(1), shop_api.money(Decimal.from(5))) {
+  match (try shop_api.quantity(1), try shop_api.money(Decimal.from(5))) {
     (Ok(quantity), Ok(price)) => Item { product: "tea", quantity, price }
     _ => panic("the test item is broken")
   }
@@ -75,7 +73,7 @@ fn test_item() -> Item {
 
 test "a new order is open" {
   in_memory(|| {
-    let id = place(NewOrder { items: [test_item()], note: None })?
-    assert(status(id) == Ok(Open))
+    let id = place(NewOrder { items: [test_item()], note: None })
+    assert(status(id) == Open)
   })
 }

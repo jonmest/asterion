@@ -91,3 +91,15 @@ Order { id: a - b }
 -2.abs()
 ====
 -(2.abs())
+----
+try a.b(c) == d
+====
+(try (a.b(c))) == d
+----
+try a |> f()
+====
+(try a) |> f()
+----
+!try a?
+====
+!(try (a?))
