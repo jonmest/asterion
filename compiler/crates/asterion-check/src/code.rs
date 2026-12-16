@@ -4,6 +4,7 @@ pub(crate) mod calls;
 pub(crate) mod closures;
 pub(crate) mod constructors;
 pub(crate) mod expressions;
+pub(crate) mod lists;
 pub(crate) mod literals;
 pub(crate) mod methods;
 pub(crate) mod operators;

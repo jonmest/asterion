@@ -181,3 +181,19 @@ fn same(order: Order) -> Bool {
   let c = order |> discount()
   a.total == b.total && b.total == c.total
 }
+----
+fn map[A, B](items: List[A], change: fn(A) -> B) -> List[B] {
+  match items {
+    [] => []
+    [first, ..rest] => [change(first), ..map(rest, change)]
+  }
+}
+fn sum(items: List[i64]) -> i64 {
+  match items { [] => 0, [a] => a, [a, b] => a + b, [a, b, c, ..rest] => a + b + c + sum(rest) }
+}
+fn f() -> i64 { sum([1, 2]) + sum(map([true], |x| if x { 1 } else { 2 })) }
+fn g(a: List[i32]) -> List[List[i32]] { let b = [5, ..a]; let [..c] = b; [[], b, c, [1]] }
+fn h(x: Option[List[Bool]]) -> Bool { match x { Some([true, ..]) | None => true, Some([false, ..] | []) => false } }
+fn i(x: List[Never]) -> Unit { let [] = x }
+type Empty = | Empty | Link(i32)
+fn j() -> Empty { Empty }

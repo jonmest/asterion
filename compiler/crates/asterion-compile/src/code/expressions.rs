@@ -106,6 +106,9 @@ impl Lowering<'_, '_> {
         if let asterion_resolve::Expr::Element { value, position } = content {
             return self.element(*value, *position);
         }
+        if let asterion_resolve::Expr::List { elements, rest } = content {
+            return self.list(id, elements, *rest);
+        }
         if let asterion_resolve::Expr::Tuple(parts) = content {
             if parts.is_empty() {
                 return Ok(Expr::Literal(Literal::Unit));

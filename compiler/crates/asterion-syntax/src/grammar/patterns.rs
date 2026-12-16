@@ -58,6 +58,10 @@ pub(super) fn atom(p: &mut Parser<'_>) {
             p.bump();
             p.list(SyntaxKind::RParen, pattern);
             SyntaxKind::TuplePat
+        } else if p.at(SyntaxKind::LBracket) {
+            p.bump();
+            p.list(SyntaxKind::RBracket, list_element);
+            SyntaxKind::ListPat
         } else if p.at(SyntaxKind::LBrace) {
             fields(p);
             SyntaxKind::RecordPat
@@ -88,15 +92,32 @@ fn named(p: &mut Parser<'_>) -> SyntaxKind {
     SyntaxKind::VariantPat
 }
 
+/// Reads a pattern, `..`, or `..rest`.
+fn list_element(p: &mut Parser<'_>) {
+    if !p.at(SyntaxKind::DotDot) {
+        return pattern(p);
+    }
+    let rest = p.start();
+    p.bump();
+    p.eat(SyntaxKind::LowerIdent);
+    rest.complete(p, SyntaxKind::RestPat);
+    expect_last(p, SyntaxKind::RBracket);
+}
+
+/// Reports something after `..` in a list, except for a comma (GRM-19).
+pub(super) fn expect_last(p: &mut Parser<'_>, close: SyntaxKind) {
+    if p.at(SyntaxKind::Comma) && p.nth(1) != close {
+        p.error(SpecRule::GRM_19, "`..` goes last");
+    }
+}
+
 fn fields(p: &mut Parser<'_>) {
     p.bump();
     p.list(SyntaxKind::RBrace, |p| {
         let field = p.start();
         if p.eat(SyntaxKind::DotDot) {
             field.complete(p, SyntaxKind::RestPat);
-            if !p.at(SyntaxKind::RBrace) && p.nth(1) != SyntaxKind::RBrace {
-                p.error(SpecRule::GRM_19, "`..` goes last in a pattern");
-            }
+            expect_last(p, SyntaxKind::RBrace);
         } else if p.expect(SyntaxKind::LowerIdent) {
             if p.eat(SyntaxKind::Colon) {
                 pattern(p);

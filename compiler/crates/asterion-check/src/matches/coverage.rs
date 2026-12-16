@@ -10,8 +10,17 @@ use asterion_spec::SpecRule;
 use crate::checked::{Checked, Creator};
 use crate::checker::Checker;
 use crate::context::Context;
+use crate::limits::MATCH_DEPTH;
 use crate::matches::usefulness::{Counts, Coverage, Findings, Head, Shape};
 use crate::types::ty::{Ty, TyId};
+
+/// Why it is not known what a pattern fits.
+enum NoShape {
+    /// There is an error in the pattern.
+    Mistake,
+    /// Too many patterns are inside of each other (ARC-20).
+    TooDeep,
+}
 
 /// Patterns that are compared with a value, one after the other.
 pub(crate) struct Choice {
@@ -49,19 +58,22 @@ impl Checker<'_, '_> {
                 continue;
             }
             let shapes = choice.options.iter().map(|candidate| {
-                let shape = self.shape(candidate.pattern, checked)?;
-                Some((shape, candidate.counts))
+                let shape = self.shape(candidate.pattern, checked, 0)?;
+                Ok((shape, candidate.counts))
             });
-            let shapes: Option<Vec<_>> = shapes.collect();
-            // Mistakes in the patterns have already been reported.
-            let Some(shapes) = shapes else { continue };
+            let shapes: Result<Vec<_>, _> = shapes.collect();
+            // Other mistakes in the patterns have already been reported.
+            if let Err(NoShape::Mistake) = shapes {
+                continue;
+            }
             let mut coverage = Coverage {
                 context: self.context,
                 item: self.item,
                 types: &mut checked.types,
                 steps: 0,
             };
-            let Ok(findings) = coverage.examine(&shapes, ty) else {
+            let findings = shapes.map(|shapes| coverage.examine(&shapes, ty));
+            let Ok(Ok(findings)) = findings else {
                 let message = "these patterns are too complex to check";
                 let place = self.place(choice.node);
                 self.report(Report::new(SpecRule::ARC_20, place, message));
@@ -77,42 +89,57 @@ impl Checker<'_, '_> {
         }
     }
 
-    /// Returns `None` if there is an error in the pattern.
-    fn shape(&self, id: PatternId, checked: &Checked) -> Option<Shape> {
-        let all = |parts: &[PatternId]| -> Option<Vec<Shape>> {
-            parts
-                .iter()
-                .map(|part| self.shape(*part, checked))
-                .collect()
-        };
-        let ty = checked.types.get(*checked.patterns.get(&id)?);
-        if let Ty::Error(_) = ty {
-            return None;
+    /// What a pattern fits, where `depth` other patterns are around it.
+    fn shape(&self, id: PatternId, checked: &Checked, depth: usize) -> Result<Shape, NoShape> {
+        if depth > MATCH_DEPTH {
+            return Err(NoShape::TooDeep);
         }
-        Some(match &self.body.patterns[id].content {
-            Pattern::Error(_) => return None,
+        let one = |part: PatternId| self.shape(part, checked, depth + 1);
+        let all = |parts: &[PatternId]| -> Result<Vec<Shape>, NoShape> {
+            parts.iter().map(|part| one(*part)).collect()
+        };
+        let ty = checked.patterns.get(&id).ok_or(NoShape::Mistake)?;
+        let ty = checked.types.get(*ty);
+        if let Ty::Error(_) = ty {
+            return Err(NoShape::Mistake);
+        }
+        Ok(match &self.body.patterns[id].content {
+            Pattern::Error(_) => return Err(NoShape::Mistake),
             Pattern::Wildcard | Pattern::Variable(_, None) => Shape::Any,
-            Pattern::Variable(_, Some(inner)) => self.shape(*inner, checked)?,
+            Pattern::Variable(_, Some(inner)) => one(*inner)?,
             Pattern::Literal(sign, literal) => Shape::One(head(*sign, *literal), Vec::new()),
             Pattern::Tuple(parts) if parts.is_empty() => Shape::Any,
             Pattern::Tuple(parts) => Shape::One(Head::Tuple, all(parts)?),
+            Pattern::List { elements, rest } => {
+                let inside = |(position, part): (usize, &PatternId)| {
+                    // Each element is inside of the one before it.
+                    self.shape(*part, checked, depth + 1 + position)
+                };
+                let elements = elements.iter().enumerate().map(inside);
+                let elements: Vec<_> = elements.collect::<Result<_, _>>()?;
+                let rest = rest.map(|rest| inside((elements.len(), &rest)));
+                let shape = self.list_shape(elements, rest.transpose()?);
+                shape.ok_or(NoShape::Mistake)?
+            }
             Pattern::Or(alternatives) => Shape::Or(all(alternatives)?),
             Pattern::Constructor { payload, .. } => {
-                let creator = checked.expected.get(&id)?;
+                let creator = checked.expected.get(&id).ok_or(NoShape::Mistake)?;
                 let parts = payload.as_deref().unwrap_or_default();
                 Shape::One(Head::Creator(*creator), all(parts)?)
             }
             Pattern::Record { fields, .. } => {
-                let &Ty::Named(item, _) = ty else { return None };
+                let &Ty::Named(item, _) = ty else {
+                    return Err(NoShape::Mistake);
+                };
                 let variant = None;
                 let creator = checked.expected.get(&id).copied();
                 let creator = creator.unwrap_or(Creator { item, variant });
-                let names = field_names(creator, self.context)?;
+                let names = field_names(creator, self.context).ok_or(NoShape::Mistake)?;
                 let parts = names.iter().map(|name| {
                     let field = fields.iter().find(|field| field.name == *name);
-                    field.map_or(Some(Shape::Any), |field| self.shape(field.pattern, checked))
+                    field.map_or(Ok(Shape::Any), |field| one(field.pattern))
                 });
-                Shape::One(Head::Creator(creator), parts.collect::<Option<_>>()?)
+                Shape::One(Head::Creator(creator), parts.collect::<Result<_, _>>()?)
             }
         })
     }
@@ -158,7 +185,7 @@ impl Checker<'_, '_> {
     }
 
     /// Writes a forgotten value as a pattern.
-    fn example(&self, shape: &Shape) -> String {
+    pub(crate) fn example(&self, shape: &Shape) -> String {
         let (head, parts) = match shape {
             Shape::Any => return "_".to_owned(),
             Shape::Or(alternatives) => {
@@ -181,6 +208,7 @@ impl Checker<'_, '_> {
                 format!("{sign}{}", self.text(*digits))
             }
             Head::Text(text) => format!("\"{}\"", self.text(*text).escape_default()),
+            Head::Creator(creator) if self.is_list(*creator) => self.list_example(shape),
             Head::Creator(creator) => {
                 let name = self.text(creator.variant.unwrap_or(creator.item.name));
                 let Some(names) = field_names(*creator, self.context) else {

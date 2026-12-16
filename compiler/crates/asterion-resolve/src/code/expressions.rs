@@ -69,7 +69,12 @@ impl BodyLowering<'_> {
                 Expr::Hole(hole.name().map(|name| self.base.symbol(&name)))
             }
             ast::Expr::TupleExpr(tuple) => Expr::Tuple(self.all(tuple.elements())),
-            ast::Expr::ArrayExpr(array) => Expr::Array(self.all(array.elements())),
+            ast::Expr::ArrayExpr(array) => Expr::List {
+                elements: self.all(array.elements()),
+                rest: array
+                    .rest()
+                    .map(|rest| self.optional_expr(rest.value().as_ref(), node)),
+            },
             ast::Expr::RecordExpr(record) => self.record(record, node),
             ast::Expr::UpdateExpr(update) => Expr::Update {
                 base: self.optional_expr(update.base().as_ref(), node),

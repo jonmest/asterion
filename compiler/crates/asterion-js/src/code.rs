@@ -112,6 +112,7 @@ impl<'program> Code<'program> {
             | Expr::Closure { .. }
             | Expr::Tuple(_)
             | Expr::Create { .. }
+            | Expr::List { .. }
             | Expr::Wrap { .. }
             | Expr::Element { .. }
             | Expr::Field { .. }
@@ -159,6 +160,7 @@ impl<'program> Code<'program> {
             | Expr::Closure { .. }
             | Expr::Tuple(_)
             | Expr::Create { .. }
+            | Expr::List { .. }
             | Expr::Wrap { .. }
             | Expr::Element { .. }
             | Expr::Field { .. }
@@ -219,6 +221,7 @@ impl<'program> Code<'program> {
             Expr::Create {
                 variant, fields, ..
             } => self.create(variant.as_deref(), fields, depth),
+            Expr::List { elements, rest, .. } => self.linked_list(elements, *rest, depth),
             Expr::Wrap { value, .. } => self.expr(*value, depth),
             Expr::Element { value, position } => {
                 format!("{}[{position}]", self.operand(*value, depth))
@@ -269,6 +272,15 @@ impl<'program> Code<'program> {
         format!("({parameters}) => {{\n{code}{}}}", indent(depth))
     }
 
+    /// The runtime puts the elements together, because a long list would be deeply nested here.
+    fn linked_list(&self, elements: &[ExprId], rest: Option<ExprId>, depth: usize) -> String {
+        let elements = self.list(elements, depth);
+        match rest {
+            Some(rest) => format!("$.list([{elements}], {})", self.expr(rest, depth)),
+            None => format!("$.list([{elements}])"),
+        }
+    }
+
     /// An object. What kind of variant it is stands in `tag`.
     fn create(&self, variant: Option<&str>, fields: &[Field], depth: usize) -> String {
         let tag = variant.map(|variant| format!("tag: {}", values::string(variant)));
@@ -309,6 +321,7 @@ impl<'program> Code<'program> {
             | Expr::Apply { .. }
             | Expr::Function { .. }
             | Expr::Tuple(_)
+            | Expr::List { .. }
             | Expr::Element { .. }
             | Expr::Field { .. }
             | Expr::Arithmetic { .. }

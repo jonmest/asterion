@@ -109,6 +109,8 @@ fn has_space(parent: SyntaxKind, left: SyntaxKind, right: SyntaxKind) -> bool {
         SyntaxKind::Visibility,
         SyntaxKind::TypeName,
         SyntaxKind::UnaryExpr,
+        SyntaxKind::RestExpr,
+        SyntaxKind::RestPat,
         SyntaxKind::LiteralPat,
         SyntaxKind::HoleExpr,
         SyntaxKind::TemplateExpr,

@@ -45,3 +45,13 @@ handle x { foo() => 1 }
 let x = try
 ----
 let try = 1
+----
+let [..rest, a] = xs
+----
+let [a, ..b, ..c] = xs
+----
+let xs = [..rest, a]
+----
+let xs = [..]
+----
+let { a, ..rest } = x

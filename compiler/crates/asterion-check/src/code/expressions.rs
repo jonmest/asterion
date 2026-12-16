@@ -64,6 +64,7 @@ impl Checker<'_, '_> {
             Expr::Function(_) | Expr::Const(_) | Expr::Constructor(_) => self.name(id, node, want),
             Expr::Hole(name) => self.hole(*name, node, want),
             Expr::Tuple(elements) => self.tuple(elements, want),
+            Expr::List { elements, rest } => self.list(elements, *rest, node, want),
             Expr::Record {
                 constructor,
                 fields,
@@ -94,7 +95,6 @@ impl Checker<'_, '_> {
             | Expr::ParamFunction { .. }
             | Expr::PrimitiveFunction { .. }
             | Expr::Resume
-            | Expr::Array(_)
             | Expr::Handle { .. }
             | Expr::For { .. }
             | Expr::While { .. }
@@ -424,7 +424,7 @@ fn unsupported(expr: &Expr) -> (SpecRule, &'static str) {
     if let Expr::Template { .. } = expr {
         return (SpecRule::EXP_29, "templates are");
     }
-    if let Expr::Array(_) | Expr::Index { .. } = expr {
+    if let Expr::Index { .. } = expr {
         return (SpecRule::EXP_42, "arrays are");
     }
     if let Expr::TraitFunction { .. } | Expr::ParamFunction { .. } = expr {

@@ -97,7 +97,7 @@ name        = lower | Upper ;
 
 primary     = literal | template | name | "self" | "Self" | "resume" | hole
             | "(" list(expr) ")"
-            | "[" list(expr) "]"
+            | "[" list(expr | ".." expr) "]"
             | type_name "{" list(lower [ ":" expr ]) "}"
             | "{" expr "with" list(lower ":" expr) "}"
             | block | if | match | handle | for | while ;
@@ -120,7 +120,7 @@ header      = expr ;
 - **[GRM-15]** `?` after an expression is the postfix operator `[EFF-18]`. Where an expression is expected, it starts a typed hole `[LEX-10]`.
 - **[GRM-16]** In a pipeline, a trailing `?` applies to the result of the stage: `x |> parse()?` means `parse(x)?`. `_` may appear only as a direct argument of a stage (`[EXP-11]`).
 - **[GRM-17]** The range check for a number literal includes a `-` directly before it, so `-2147483648` is a valid `i32`. Precedence is not affected: `-2.abs()` means `-(2.abs())`.
-- **[GRM-18]** `(e)` is grouping, `()` is the `Unit` value, and `(a, b)` is a tuple. `[a, b]` creates an `Array`.
+- **[GRM-18]** `(e)` is grouping, `()` is the `Unit` value, and `(a, b)` is a tuple. `[a, b]` creates a `List` or an `Array` (`[EXP-49]`). `..` may appear once there, before the last item.
 
 ## 6. Patterns
 ```ebnf
@@ -128,9 +128,10 @@ pattern      = [ "|" ] pattern_atom { "|" pattern_atom } ;
 pattern_atom = "_" | literal | lower [ "@" pattern_atom ]
              | type_name [ "(" list(pattern) ")" | field_pats ]
              | field_pats
-             | "(" list(pattern) ")" ;
+             | "(" list(pattern) ")"
+             | "[" list(pattern | ".." [ lower ]) "]" ;
 field_pats   = "{" list(lower [ ":" pattern ] | "..") "}" ;
 ```
-- **[GRM-19]** `..` may appear once in a record pattern, as its last item. The type name is optional when the type is already known: `{ id, .. }` and `Order { id, .. }` are both allowed.
+- **[GRM-19]** `..` may appear once in a record pattern or between `[ ]`, as the last item. The type name is optional when the type is already known: `{ id, .. }` and `Order { id, .. }` are both allowed.
 - **[GRM-20]** An or-pattern in a closure parameter SHALL be in parentheses, because `|` ends the parameter list.
 - **[GRM-21]** Text that does not follow this grammar is a compile-time error. The compiler still reads the rest of the file and reports further errors (`[ARC-02]`).

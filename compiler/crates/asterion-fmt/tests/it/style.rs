@@ -23,3 +23,14 @@ fn empty_files_stay_empty() {
     assert_eq!(asterion_fmt::format("").unwrap(), "");
     assert_eq!(asterion_fmt::format("\n\n").unwrap(), "");
 }
+
+// [EXP-49]
+#[test]
+fn nothing_follows_the_rest_of_a_list() {
+    let code = "fn f(a: List[i32]) -> List[i32] {\n  let [ b,.. c , ]=a\n  [b,b, .. c,]\n}\n";
+    let tidy = "fn f(a: List[i32]) -> List[i32] {\n  let [b, ..c] = a\n  [b, b, ..c]\n}\n";
+    assert_eq!(asterion_fmt::format(code).unwrap(), tidy);
+
+    let long = format!("let a: List[i32] = [\n  {},\n  ..b\n]\n", "1".repeat(95));
+    assert_eq!(asterion_fmt::format(&long).unwrap(), long);
+}

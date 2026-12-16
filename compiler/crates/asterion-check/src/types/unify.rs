@@ -39,6 +39,8 @@ pub(crate) enum Origin {
     Parameter,
     /// The result of a closure.
     Result,
+    /// The elements of a list.
+    Element,
     /// A typed hole.
     Hole,
     /// The type parameter `name` of `of`, where `of` is used.

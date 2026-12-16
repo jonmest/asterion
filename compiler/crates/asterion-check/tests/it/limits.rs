@@ -95,3 +95,13 @@ fn long_programs_are_fine() {
     program.push_str("  }\n}");
     assert_eq!(Project::new(&program).problems(), Vec::<String>::new());
 }
+
+// [ARC-20]
+#[test]
+fn patterns_for_lists_cannot_be_endless() {
+    let elements = vec!["_"; 50_000].join(", ");
+    let program =
+        format!("fn f(x: List[i32]) -> i32 {{ match x {{ [{elements}] => 1, _ => 2 }} }}");
+    let problems = Project::new(&program).problems();
+    assert!(problems[0].contains("ARC-20"), "{problems:?}");
+}

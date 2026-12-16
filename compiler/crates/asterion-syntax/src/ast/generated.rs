@@ -83,6 +83,11 @@ impl ArrayExpr {
     pub fn elements(&self) -> Children<Expr> {
         support::children(&self.syntax)
     }
+    /// The rest, if present.
+    #[must_use]
+    pub fn rest(&self) -> Option<RestExpr> {
+        support::child(&self.syntax, 0)
+    }
 }
 
 /// A `Assignment` node.
@@ -1401,6 +1406,35 @@ impl LetStmt {
     }
 }
 
+/// A `ListPat` node.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct ListPat {
+    syntax: SyntaxNode,
+}
+
+impl AstNode for ListPat {
+    fn cast(syntax: SyntaxNode) -> Option<Self> {
+        (syntax.kind() == SyntaxKind::ListPat).then_some(Self { syntax })
+    }
+
+    fn syntax(&self) -> &SyntaxNode {
+        &self.syntax
+    }
+}
+
+impl ListPat {
+    /// The elements, if present.
+    #[must_use]
+    pub fn elements(&self) -> Children<Pattern> {
+        support::children(&self.syntax)
+    }
+    /// The rest, if present.
+    #[must_use]
+    pub fn rest(&self) -> Option<RestPat> {
+        support::child(&self.syntax, 0)
+    }
+}
+
 /// A `Literal` node.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Literal {
@@ -1964,6 +1998,30 @@ impl RecordPatField {
     }
 }
 
+/// A `RestExpr` node.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct RestExpr {
+    syntax: SyntaxNode,
+}
+
+impl AstNode for RestExpr {
+    fn cast(syntax: SyntaxNode) -> Option<Self> {
+        (syntax.kind() == SyntaxKind::RestExpr).then_some(Self { syntax })
+    }
+
+    fn syntax(&self) -> &SyntaxNode {
+        &self.syntax
+    }
+}
+
+impl RestExpr {
+    /// The value, if present.
+    #[must_use]
+    pub fn value(&self) -> Option<Expr> {
+        support::child(&self.syntax, 0)
+    }
+}
+
 /// A `RestPat` node.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct RestPat {
@@ -1977,6 +2035,14 @@ impl AstNode for RestPat {
 
     fn syntax(&self) -> &SyntaxNode {
         &self.syntax
+    }
+}
+
+impl RestPat {
+    /// The name, if present.
+    #[must_use]
+    pub fn name(&self) -> Option<SyntaxToken> {
+        support::token(&self.syntax, SyntaxKind::LowerIdent)
     }
 }
 
@@ -2844,6 +2910,8 @@ pub enum Pattern {
     RecordPat(RecordPat),
     /// A `TuplePat` node.
     TuplePat(TuplePat),
+    /// A `ListPat` node.
+    ListPat(ListPat),
 }
 
 impl AstNode for Pattern {
@@ -2856,6 +2924,7 @@ impl AstNode for Pattern {
             .or_else(|| VariantPat::cast(syntax.clone()).map(Self::VariantPat))
             .or_else(|| RecordPat::cast(syntax.clone()).map(Self::RecordPat))
             .or_else(|| TuplePat::cast(syntax.clone()).map(Self::TuplePat))
+            .or_else(|| ListPat::cast(syntax.clone()).map(Self::ListPat))
     }
 
     fn syntax(&self) -> &SyntaxNode {
@@ -2867,6 +2936,7 @@ impl AstNode for Pattern {
             Self::VariantPat(node) => node.syntax(),
             Self::RecordPat(node) => node.syntax(),
             Self::TuplePat(node) => node.syntax(),
+            Self::ListPat(node) => node.syntax(),
         }
     }
 }

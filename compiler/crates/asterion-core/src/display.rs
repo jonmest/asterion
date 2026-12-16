@@ -88,29 +88,46 @@ impl Code<'_> {
                 write!(f, "{ty}{}", variant.collect::<String>())?;
                 self.fields(f, fields, depth)
             }
+            Expr::List { ty, elements, rest } => {
+                write!(f, "{ty}")?;
+                self.list(f, elements, *rest, depth)
+            }
             Expr::Wrap { ty, value } => self.call(f, &ty.to_string(), &[*value], depth),
             Expr::Element { value, position } => self.part(f, *value, &position.to_string(), depth),
             Expr::Field { value, name } => self.part(f, *value, name, depth),
-            Expr::Arithmetic {
-                operator,
-                ty,
-                left,
-                right,
-            } => {
-                write!(f, "{}.", ty.name())?;
-                self.call(f, operator.name(), &[*left, *right], depth)
+            Expr::Arithmetic { .. } | Expr::Negate { .. } | Expr::Compare { .. } => {
+                self.calculation(f, id, depth)
             }
-            Expr::Negate { ty, operand } => {
-                self.call(f, &format!("{}.negate", ty.name()), &[*operand], depth)
-            }
-            Expr::Compare {
-                operator,
-                left,
-                right,
-            } => self.call(f, operator.name(), &[*left, *right], depth),
             Expr::Not(operand) => self.call(f, "not", &[*operand], depth),
             Expr::Panic(message) => self.call(f, "panic!", &[*message], depth),
         }
+    }
+
+    fn calculation(&self, f: &mut Formatter<'_>, id: ExprId, depth: usize) -> fmt::Result {
+        let expr = &self.body.expressions[id];
+        if let Expr::Arithmetic {
+            operator,
+            ty,
+            left,
+            right,
+        } = expr
+        {
+            write!(f, "{}.", ty.name())?;
+            self.call(f, operator.name(), &[*left, *right], depth)?;
+        }
+        if let Expr::Negate { ty, operand } = expr {
+            write!(f, "{}.", ty.name())?;
+            self.call(f, "negate", &[*operand], depth)?;
+        }
+        if let Expr::Compare {
+            operator,
+            left,
+            right,
+        } = expr
+        {
+            self.call(f, operator.name(), &[*left, *right], depth)?;
+        }
+        Ok(())
     }
 
     fn block(
@@ -171,6 +188,20 @@ impl Code<'_> {
             self.write(f, field.value, depth)?;
         }
         f.write_str(" }")
+    }
+
+    fn list(
+        &self,
+        f: &mut Formatter<'_>,
+        elements: &[ExprId],
+        rest: Option<ExprId>,
+        depth: usize,
+    ) -> fmt::Result {
+        self.call(f, ".of", elements, depth)?;
+        match rest {
+            Some(rest) => self.call(f, ".before", &[rest], depth),
+            None => Ok(()),
+        }
     }
 
     fn parameters(&self, ids: &[VariableId]) -> String {

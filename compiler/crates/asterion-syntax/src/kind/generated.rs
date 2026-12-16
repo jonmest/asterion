@@ -275,6 +275,8 @@ pub enum SyntaxKind {
     /// A node.
     LetStmt,
     /// A node.
+    ListPat,
+    /// A node.
     Literal,
     /// A node.
     LiteralPat,
@@ -316,6 +318,8 @@ pub enum SyntaxKind {
     RecordPat,
     /// A node.
     RecordPatField,
+    /// A node.
+    RestExpr,
     /// A node.
     RestPat,
     /// A node.
@@ -505,6 +509,7 @@ pub(crate) const KINDS: &[(SyntaxKind, &str)] = &[
     (SyntaxKind::Interpolation, "code"),
     (SyntaxKind::LetCondition, "code"),
     (SyntaxKind::LetStmt, "code"),
+    (SyntaxKind::ListPat, "code"),
     (SyntaxKind::Literal, "code"),
     (SyntaxKind::LiteralPat, "code"),
     (SyntaxKind::MatchArm, "code"),
@@ -526,6 +531,7 @@ pub(crate) const KINDS: &[(SyntaxKind, &str)] = &[
     (SyntaxKind::RecordExprFields, "code"),
     (SyntaxKind::RecordPat, "code"),
     (SyntaxKind::RecordPatField, "code"),
+    (SyntaxKind::RestExpr, "code"),
     (SyntaxKind::RestPat, "code"),
     (SyntaxKind::ReturnClause, "code"),
     (SyntaxKind::ReturnExpr, "code"),

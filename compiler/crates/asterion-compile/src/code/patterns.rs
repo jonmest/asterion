@@ -2,8 +2,8 @@
 
 use asterion_core::{FieldPattern, Literal, Pattern};
 use asterion_diag::ErrorReported;
-use asterion_resolve::{PatternId, Sign};
-use asterion_span::NodeId;
+use asterion_resolve::{PatternId, Sign, TypeDefinition};
+use asterion_span::{NodeId, Symbol};
 
 use crate::code::data;
 use crate::code::lowering::Lowering;
@@ -54,6 +54,9 @@ impl Lowering<'_, '_> {
                 Pattern::Literal(Literal::Unit)
             }
             asterion_resolve::Pattern::Tuple(parts) => Pattern::Tuple(self.patterns_of(parts)?),
+            asterion_resolve::Pattern::List { elements, rest } => {
+                return self.list_pattern(id, elements, *rest);
+            }
             asterion_resolve::Pattern::Or(alternatives) => {
                 Pattern::Or(self.patterns_of(alternatives)?)
             }
@@ -66,6 +69,53 @@ impl Lowering<'_, '_> {
         ids: &[PatternId],
     ) -> Result<Box<[asterion_core::PatternId]>, ErrorReported> {
         ids.iter().map(|id| self.pattern(*id)).collect()
+    }
+
+    /// `[a, ..rest]` becomes `Link(a, rest)`, and `[a]` becomes `Link(a, Empty)`.
+    fn list_pattern(
+        &mut self,
+        id: PatternId,
+        elements: &[PatternId],
+        rest: Option<PatternId>,
+    ) -> Result<asterion_core::PatternId, ErrorReported> {
+        let node = self.code.body.patterns[id].node;
+        let ty = self.code.checked.patterns.get(&id).copied();
+        let definition = if let asterion_core::Ty::Named { id, .. } = self.ty(ty, node)? {
+            self.code.definition(id)
+        } else {
+            None
+        };
+        let Some(TypeDefinition::Sum(variants)) = definition else {
+            return Err(self.broken(node, "this is not a list"));
+        };
+        let [empty, link] = &variants[..] else {
+            return Err(self.broken(node, "a list has two variants"));
+        };
+        let elements = self.patterns_of(elements)?;
+        let mut pattern = if let Some(rest) = rest {
+            self.pattern(rest)?
+        } else {
+            let empty = self.variant_pattern(empty.name, &[]);
+            self.patterns.alloc(empty)
+        };
+        for element in elements.iter().rev() {
+            let link = self.variant_pattern(link.name, &[*element, pattern]);
+            pattern = self.patterns.alloc(link);
+        }
+        Ok(pattern)
+    }
+
+    /// A variant whose fields have no names.
+    fn variant_pattern(&self, name: Symbol, parts: &[asterion_core::PatternId]) -> Pattern {
+        let fields = parts.iter().enumerate();
+        let fields = fields.map(|(position, pattern)| FieldPattern {
+            name: data::field_name(position),
+            pattern: *pattern,
+        });
+        Pattern::Fields {
+            variant: Some(self.code.project.text(name)),
+            fields: fields.collect(),
+        }
     }
 
     fn literal_pattern(
@@ -94,15 +144,7 @@ impl Lowering<'_, '_> {
         let creator = creator.ok_or_else(|| self.broken(node, "a pattern was not checked"))?;
         let patterns = self.patterns_of(payload)?;
         if let Some(name) = creator.variant {
-            let fields = patterns.iter().enumerate();
-            let fields = fields.map(|(position, pattern)| FieldPattern {
-                name: data::field_name(position),
-                pattern: *pattern,
-            });
-            return Ok(Pattern::Fields {
-                variant: Some(self.code.project.text(name)),
-                fields: fields.collect(),
-            });
+            return Ok(self.variant_pattern(name, &patterns));
         }
         match patterns[..] {
             [inner] => Ok(Pattern::Wrapped(inner)),

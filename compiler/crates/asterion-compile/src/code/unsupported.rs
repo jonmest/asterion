@@ -135,6 +135,7 @@ fn unsupported_expr(expr: &Expr, code: &Code<'_>) -> Option<Feature> {
         | Expr::Constructor(_)
         | Expr::Closure(_)
         | Expr::Tuple(_)
+        | Expr::List { .. }
         | Expr::Element { .. }
         | Expr::Record { .. }
         | Expr::Update { .. }
@@ -158,7 +159,6 @@ fn unsupported_expr(expr: &Expr, code: &Code<'_>) -> Option<Feature> {
         | Expr::ParamFunction { .. }
         | Expr::PrimitiveFunction { .. }
         | Expr::Resume
-        | Expr::Array(_)
         | Expr::Handle { .. }
         | Expr::For { .. }
         | Expr::While { .. }

@@ -242,6 +242,12 @@ impl Coverage<'_, '_> {
         }))
     }
 
+    /// Whether patterns here can look into a type. Every module can look into lists.
+    fn is_open(&self, item: ItemId) -> bool {
+        let list = self.context.list().map(|list| list.item);
+        self.context.is_open(item, self.item) || list == Some(item)
+    }
+
     /// Everything that a value of a type can be, if that is a short list.
     fn heads_of(&mut self, ty: TyId) -> Option<Vec<Head>> {
         let mut heads = self.declared_heads(ty)?;
@@ -259,7 +265,7 @@ impl Coverage<'_, '_> {
             Ty::Primitive(Primitive::Bool) => Some(vec![Head::Bool(true), Head::Bool(false)]),
             Ty::Primitive(Primitive::Never) => Some(Vec::new()),
             Ty::Tuple(_) => Some(vec![Head::Tuple]),
-            Ty::Named(item, _) if self.context.is_open(*item, self.item) => {
+            Ty::Named(item, _) if self.is_open(*item) => {
                 let creator = |variant| {
                     let item = *item;
                     Head::Creator(Creator { item, variant })

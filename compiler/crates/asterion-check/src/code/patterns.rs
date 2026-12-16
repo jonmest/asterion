@@ -57,6 +57,7 @@ impl Checker<'_, '_> {
                 self.record_parts(id, *constructor, parts, ty);
             }
             Pattern::Tuple(parts) => self.tuple_pattern(parts, ty, node),
+            Pattern::List { elements, rest } => self.list_pattern(elements, *rest, ty, node),
             Pattern::Or(alternatives) => {
                 for alternative in alternatives {
                     self.pattern(*alternative, ty);
@@ -66,7 +67,7 @@ impl Checker<'_, '_> {
     }
 
     /// Checks that a value of the type `ty` can look like a pattern of the type `found`.
-    fn fit(&mut self, found: TyId, ty: TyId, node: NodeId) {
+    pub(crate) fn fit(&mut self, found: TyId, ty: TyId, node: NodeId) {
         if self.unifier.unify(ty, found).is_err() {
             let (ty, found) = self.writer().both(ty, found);
             let message = format!("this fits only `{found}`, but the value is `{ty}`");

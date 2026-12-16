@@ -44,6 +44,11 @@ pub(crate) enum Because {
     Branch(ExprId),
     /// The left operand has this type.
     Left(ExprId),
+    /// It is an element of a list. If nothing around the list says its type, the first element
+    /// does.
+    Element(Option<ExprId>),
+    /// It is the rest of a list.
+    Rest,
     /// It belongs to an `if` without `else`.
     NoElse,
 }
@@ -97,6 +102,8 @@ impl Checker<'_, '_> {
             | Because::Test
             | Because::Argument { .. }
             | Because::Field(_)
+            | Because::Element(_)
+            | Because::Rest
             | Because::Branch(_) => SpecRule::TYP_15,
         };
         let report = self.explain(Report::new(rule, place, message), want);
@@ -125,6 +132,7 @@ impl Checker<'_, '_> {
             Because::Field(name) => format!("the field `{}`", self.text(name)),
             Because::Condition => "the condition".to_owned(),
             Because::ClosureParameter => "this parameter".to_owned(),
+            Because::Element(_) => "this element".to_owned(),
             Because::Result(_)
             | Because::ClosureResult
             | Because::Annotation(_)
@@ -132,6 +140,7 @@ impl Checker<'_, '_> {
             | Because::Logic
             | Because::Branch(_)
             | Because::Left(_)
+            | Because::Rest
             | Because::NoElse => "this".to_owned(),
         }
     }
@@ -145,6 +154,12 @@ impl Checker<'_, '_> {
                 let message = format!("this is `{ty}`, and all results need the same type");
                 report.label(self.place(self.node(id)), message)
             }
+            Because::Element(Some(id)) => {
+                let ty = self.writer().text(want.ty);
+                let message = format!("this is `{ty}`, and all elements need the same type");
+                report.label(self.place(self.node(id)), message)
+            }
+            Because::Rest => report.note("`..` adds the elements of a list"),
             Because::Left(id) => {
                 let ty = self.writer().text(want.ty);
                 report.label(self.place(self.node(id)), format!("this is `{ty}`"))
@@ -156,6 +171,7 @@ impl Checker<'_, '_> {
             | Because::ClosureParameter
             | Because::Field(_)
             | Because::Condition
+            | Because::Element(None)
             | Because::Logic => report,
         }
     }

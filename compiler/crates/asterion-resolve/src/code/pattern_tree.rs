@@ -35,6 +35,13 @@ pub enum Pattern {
     },
     /// `(a, b)`
     Tuple(Box<[PatternId]>),
+    /// `[a, b]` or `[a, ..rest]`
+    List {
+        /// The first elements.
+        elements: Box<[PatternId]>,
+        /// What the elements after them are compared with, if there may be more.
+        rest: Option<PatternId>,
+    },
     /// `a | b`
     Or(Box<[PatternId]>),
 }

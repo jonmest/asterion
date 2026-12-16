@@ -61,7 +61,7 @@
   | Type | Structure | Cheap operations |
   |---|---|---|
   | `Array[T]` | Contiguous memory. `[a, b]` creates one. | Reading by index |
-  | `List[T]` | Linked list | Adding and removing at the front |
+  | `List[T]` | Linked list. `[a, b]` creates one where a list is expected (`[EXP-49]`). | Adding and removing at the front |
   | `Map[K, V]`, `Set[T]` | Balanced tree, where keys implement `Ord` | Finding, adding, and removing, all in logarithmic time |
 
   `Map` and `Set` are iterated in key order, so results are the same on every run and target, and equal maps always behave the same.

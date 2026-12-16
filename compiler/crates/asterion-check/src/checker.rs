@@ -287,7 +287,7 @@ impl<'program> Checker<'program, '_> {
                 ),
                 "write the whole type down, as in `let x: Option[i32] = ...`",
             ),
-            Origin::Literal | Origin::Result | Origin::Hole => (
+            Origin::Literal | Origin::Result | Origin::Element | Origin::Hole => (
                 "the type of this is not known here".to_owned(),
                 "write it down, as in `let x: i32 = ...`",
             ),

@@ -2,7 +2,8 @@
 
 use asterion_diag::Location;
 use asterion_resolve::{
-    Generic, ItemKind, Names, Program, Signature, SignatureKind, TypeDefinition, TypeShape,
+    Definition, Generic, ItemKind, Names, Program, Signature, SignatureKind, TypeDefinition,
+    TypeShape,
 };
 use asterion_span::{Anchor, ItemId, NodeId, Symbol};
 
@@ -13,6 +14,16 @@ pub struct Context<'program> {
     pub names: Names<'program>,
     /// The signatures of all declarations. `None` if there is no such declaration.
     pub signatures: &'program dyn Fn(ItemId) -> Option<&'program Signature>,
+}
+
+/// The type `List`, which the prelude declares.
+#[derive(Clone, Copy)]
+pub(crate) struct List {
+    pub(crate) item: ItemId,
+    /// The variant without elements.
+    pub(crate) empty: Symbol,
+    /// The variant with an element and the rest of the list.
+    pub(crate) link: Symbol,
 }
 
 /// The declaration of a type.
@@ -43,6 +54,29 @@ impl<'program> Context<'program> {
         } else {
             None
         }
+    }
+
+    /// The type of `[a, ..rest]` (EXP-49).
+    pub(crate) fn list(&self) -> Option<List> {
+        let names = Names {
+            own: self.names.prelude.unwrap_or(self.names.own),
+            prelude: None,
+            ..self.names
+        };
+        let Definition::Type(item) = names.find(self.program().symbols.intern("List"))? else {
+            return None;
+        };
+        let TypeDefinition::Sum(variants) = self.declared(item)?.definition else {
+            return None;
+        };
+        let [empty, link] = &variants[..] else {
+            return None;
+        };
+        Some(List {
+            item,
+            empty: empty.name,
+            link: link.name,
+        })
     }
 
     /// The name of a declaration, for a label.

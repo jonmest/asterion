@@ -2,6 +2,7 @@
 
 use asterion_span::{NodeId, Symbol};
 use asterion_spec::SpecRule;
+use asterion_syntax::ast::AstNode;
 use asterion_syntax::{SyntaxKind, SyntaxToken, ast};
 
 use crate::code::body::BodyLowering;
@@ -93,9 +94,27 @@ impl BodyLowering<'_> {
                 }
                 Pattern::Tuple(elements.into())
             }
+            ast::Pattern::ListPat(list) => {
+                let elements = list.elements();
+                let elements = elements.map(|element| self.one_pattern(&element, variables));
+                let elements = elements.collect();
+                let rest = list.rest().map(|rest| self.rest_pattern(&rest, variables));
+                Pattern::List { elements, rest }
+            }
             ast::Pattern::OrPat(or) => return self.or_pattern(or, node, variables),
         };
         self.add_pattern(content, node)
+    }
+
+    /// `..` or `..rest` in a list
+    fn rest_pattern(&mut self, rest: &ast::RestPat, variables: &mut Variables) -> PatternId {
+        let Some(name) = rest.name() else {
+            let node = self.base.node(rest.syntax().clone());
+            return self.add_pattern(Pattern::Wildcard, node);
+        };
+        let node = self.base.node(name.clone());
+        let local = self.variable(&name, variables);
+        self.add_pattern(Pattern::Variable(local, None), node)
     }
 
     fn variable(&mut self, name: &SyntaxToken, variables: &mut Variables) -> LocalId {

@@ -26,8 +26,12 @@
   - Literals (`0`, `"ok"`, `true`, `'a'`), wildcards (`_`), and variable bindings (`x`).
   - Tuples `(p1, p2)` and records `{ field1: p1, field2, .. }` (`..` ignores remaining fields).
   - ADT variants (`Some(x)`, `Err(NotFound)`).
+  - Lists and arrays (`[]`, `[a, b]`, `[first, ..]`, `[first, ..rest]`), per `[EXP-49]`.
   - Or-patterns (`Pending | Retrying => ...`); every alternative in an or-pattern SHALL bind the exact same set of variable names with identical types and modes.
   - As-patterns (`x @ Some(_)`), binding the whole matched value alongside inner destructuring.
+- **[EXP-49]** **Lists and arrays:** `[a, b]` creates a `List` where one is expected, and otherwise an `Array`. `[a, ..rest]` creates a `List` that starts with `a` and continues with the list `rest`.
+  - In a pattern, `[a, b]` fits exactly two elements, and `[a, ..]` fits one or more. `[a, ..rest]` fits a `List` with one or more, and `rest` is the list without the first one.
+  - `..rest` SHALL NOT be used with an `Array`, because it would copy all elements.
 - **[EXP-14]** Arms MAY carry boolean guards (`pat if cond => expr`). Guards SHALL be pure.
 - **[EXP-15]** Every `match` expression SHALL be statically checked for **exhaustiveness** (all reachable values covered) and **redundancy** (unreachable arms emit a warning).
 - **[EXP-16]** Guarded arms (`if cond`) are NOT assumed exhaustive by the compiler unless an unguarded fallback covers the remaining cases.

@@ -120,7 +120,8 @@ NameExpr = {}
 HoleExpr = { name = "LowerIdent" }
 ParenExpr = { inner = "Expr" }
 TupleExpr = { elements = "Expr*" }
-ArrayExpr = { elements = "Expr*" }
+ArrayExpr = { elements = "Expr*", rest = "RestExpr" }
+RestExpr = { value = "Expr" }
 RecordExpr = { name = "Expr", fields = "RecordExprFields" }
 RecordExprFields = { fields = "RecordExprField*" }
 RecordExprField = { name = "LowerIdent", value = "Expr" }
@@ -163,8 +164,9 @@ VariantPat = { name = "TypeName", payload = "PatternList" }
 PatternList = { patterns = "Pattern*" }
 RecordPat = { name = "TypeName", fields = "RecordPatField*", rest = "RestPat" }
 RecordPatField = { name = "LowerIdent", pattern = "Pattern" }
-RestPat = {}
+RestPat = { name = "LowerIdent" }
 TuplePat = { elements = "Pattern*" }
+ListPat = { elements = "Pattern*", rest = "RestPat" }
 
 # Choices between nodes.
 [groups]
@@ -177,4 +179,4 @@ Expr = [
   "WhileExpr", "ClosureExpr", "ReturnExpr", "BreakExpr", "ContinueExpr", "PipeExpr", "BinaryExpr",
   "UnaryExpr", "FieldExpr", "CallExpr", "IndexExpr", "QuestionExpr", "TryExpr",
 ]
-Pattern = ["OrPat", "WildcardPat", "LiteralPat", "BindPat", "VariantPat", "RecordPat", "TuplePat"]
+Pattern = ["OrPat", "WildcardPat", "LiteralPat", "BindPat", "VariantPat", "RecordPat", "TuplePat", "ListPat"]

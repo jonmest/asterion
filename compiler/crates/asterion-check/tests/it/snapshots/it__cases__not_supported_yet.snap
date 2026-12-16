@@ -39,7 +39,7 @@ fn l() -> Unit { let _ = try i32.parse("1") }
 => main:2 error[EXP-20] `while true { break }`: loops are not supported yet
 => main:3 error[EXP-07] `x = 2`: assignments are not supported yet
 => main:4 error[EXP-28] `"a ${x}"`: strings with `${ }` are not supported yet
-=> main:5 error[EXP-42] `[1, 2]`: arrays are not supported yet
+=> main:5 error[EXP-42] `[1, 2]`: arrays are not supported yet (where a list is expected, this creates one, as in `let a: List[i32] = [1]`)
 => main:6 error[EFF-03] `x?`: effects are not supported yet
 => main:7 error[EXP-39] `x.abs()`: functions of types that are built in are not supported yet
 => main:8 error[EXP-32] `assert(true)`: `defer` is not supported yet

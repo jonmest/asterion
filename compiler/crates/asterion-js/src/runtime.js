@@ -40,6 +40,10 @@ const $ = (() => {
     u64: integer("u64", 0n, 18446744073709551615n),
     usize: integer("usize", 0, Number.MAX_SAFE_INTEGER),
 
+    // A list consists of the variants of `List` in the prelude.
+    list: (elements, rest = { tag: "Empty" }) =>
+      elements.reduceRight((rest, first) => ({ tag: "Link", _0: first, _1: rest }), rest),
+
     // Taking the remainder away first makes the division exact.
     divide: (left, right) => {
       checkDivisor(right);

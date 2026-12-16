@@ -69,3 +69,30 @@ fn k(x: i32) -> i32 { match x { 1 => 2, n if n => 3, _ => "a" } }
 => main:11 error[TYP-06] `{ y, .. }`: this is `i32`, which is not a record
 => main:12 error[EXP-17] `n`: the condition should be `Bool`, but is `i32`
 => main:12 error[TYP-15] `"a"`: this should be `i32`, but is `String` [line 12: the type of the result]
+
+fn a(x: List[i32]) -> i32 { match x { [] => 0 } }
+fn b(x: List[i32]) -> i32 { match x { [a, ..] => a } }
+fn c(x: List[Bool]) -> i32 { match x { [] => 0, [true] => 1, [_, _, _, ..] => 2 } }
+fn d(x: List[i32]) -> i32 { let [a, b] = x; a + b }
+fn e(x: List[i32]) -> i32 { match x { [] => 0, [_, ..] => 1, [1] => 2 } }
+fn f(x: i32) -> i32 { match x { [] => 0, _ => 1 } }
+fn g(x: List[i32]) -> i32 { match x { ["a"] => 0, [a, a] => 1, _ => 1 } }
+fn h(x: List[i32]) -> List[i32] { [1, true, ..x] }
+fn i(x: List[i32]) -> Unit { let _ = ["a", "b", 1, ..[]]; let _ = [1, ..2] }
+fn j(x: List[i32]) -> i32 { match x { Empty => 0, _ => 1 } }
+fn k() -> Unit { let f = |[a, ..]| a; let _ = f }
+fn l() -> i32 { [1] }
+=> main:1 error[EXP-15] `match x { [] => 0 }`: this `match` does not cover `[_, ..]`
+=> main:2 error[EXP-15] `match x { [a, ..] => a }`: this `match` does not cover `[]`
+=> main:3 error[EXP-15] `match x { [] => 0, [true] => 1, [_, _, _, ..] => 2 }`: this `match` does not cover `[false]`, `[true, _]`, `[false, _]`
+=> main:4 error[EXP-04] `[a, b]`: this pattern does not fit `[]`, `[_]`, `[_, _, _, ..]` (use `match`, or `if let ... { } else { }`)
+=> main:5 warning[EXP-15] `[1]`: this arm is never used, because the arms before it cover it
+=> main:6 error[EXP-13] `[]`: this fits only `List[_]`, but the value is `i32`
+=> main:7 error[EXP-13] `"a"`: this fits only `String`, but the value is `i32`
+=> main:7 error[MOD-29] `a`: this pattern already has a variable called `a`
+=> main:8 error[TYP-15] `true`: this element should be `i32`, but is `Bool`
+=> main:9 error[TYP-15] `1`: this element should be `String`, but is `i32` [line 9: this is `String`, and all elements need the same type]
+=> main:9 error[TYP-15] `2`: this should be `List[i32]`, but is `i32` (`..` adds the elements of a list)
+=> main:10 error[MOD-14] `Empty`: only the module that declares `List` can create or open it
+=> main:11 error[TYP-41] `[a, ..]`: the type of this has to be known, because it can be a list or an array (write down its type where it is declared)
+=> main:12 error[EXP-42] `[1]`: arrays are not supported yet (where a list is expected, this creates one, as in `let a: List[i32] = [1]`)

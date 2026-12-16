@@ -16,6 +16,13 @@ pub type Ordering =
   | Equal
   | Greater
 
+/// A linked list. `[first, ..rest]` creates one and takes it apart.
+///
+/// The compiler knows the names of its variants.
+pub opaque type List[T] =
+  | Empty
+  | Link(T, List[T])
+
 extern "intrinsic" {
   fn stop(message: String) -> Never / {}
 }

@@ -133,6 +133,16 @@ pub enum Expr {
         /// What it contains. All fields are there, in the order of the code.
         fields: Box<[Field]>,
     },
+    /// Creates a list. It consists of the variants of `List` in the prelude: `Link` for each element,
+    /// and `Empty` at the end.
+    List {
+        /// Its type.
+        ty: Ty,
+        /// The first elements.
+        elements: Box<[ExprId]>,
+        /// The list after them, if there is one.
+        rest: Option<ExprId>,
+    },
     /// Creates a value of an `opaque` type that wraps another. It looks the same while the program
     /// runs (MOD-16).
     Wrap {

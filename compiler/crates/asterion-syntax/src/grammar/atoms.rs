@@ -3,7 +3,7 @@
 use asterion_spec::SpecRule;
 
 use super::expressions::{Shape, Value};
-use super::{control, expressions, records};
+use super::{control, expressions, patterns, records};
 use crate::SyntaxKind;
 use crate::kind::TokenSet;
 use crate::parser::{Completed, Context, Parser, Spacing};
@@ -151,8 +151,20 @@ fn parentheses(p: &mut Parser<'_>) -> Completed {
 fn array(p: &mut Parser<'_>) -> Completed {
     let array = p.start();
     p.bump();
-    p.list(SyntaxKind::RBracket, element);
+    p.list(SyntaxKind::RBracket, element_or_rest);
     array.complete(p, SyntaxKind::ArrayExpr)
+}
+
+/// An expression, or `..rest` at the end.
+fn element_or_rest(p: &mut Parser<'_>) {
+    if !p.at(SyntaxKind::DotDot) {
+        return element(p);
+    }
+    let rest = p.start();
+    p.bump();
+    element(p);
+    rest.complete(p, SyntaxKind::RestExpr);
+    patterns::expect_last(p, SyntaxKind::RBracket);
 }
 
 /// An expression in a list, where an assignment is a likely mistake.

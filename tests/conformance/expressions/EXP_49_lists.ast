@@ -1,0 +1,81 @@
+fn map[A, B](items: List[A], change: fn(A) -> B) -> List[B] {
+  match items {
+    [] => []
+    [first, ..rest] => [change(first), ..map(rest, change)]
+  }
+}
+
+fn digits(items: List[i32], result: i32) -> i32 {
+  match items {
+    [] => result
+    [first, ..rest] => digits(rest, result * 10 + first)
+  }
+}
+
+fn reverse[T](items: List[T], done: List[T]) -> List[T] {
+  match items {
+    [] => done
+    [first, ..rest] => reverse(rest, [first, ..done])
+  }
+}
+
+fn count(n: i32, items: List[i32]) -> List[i32] {
+  if n == 0 { items } else { count(n - 1, [n, ..items]) }
+}
+
+fn length[T](items: List[T], before: i32) -> i32 {
+  if let [_, ..rest] = items { length(rest, before + 1) } else { before }
+}
+
+fn shape(items: List[i32]) -> i32 {
+  match items {
+    [] => 0
+    [1] => 1
+    [_] => 2
+    [_, 5, ..] => 3
+    [_, _] => 4
+    [_, _, _, ..] => 5
+  }
+}
+
+fn evaluated(text: String) -> i32 { panic(text) }
+
+test "elements" {
+  assert(digits([1, 2, 3], 0) == 123)
+  assert(digits([1, 2, ..[3, 4]], 0) == 1234)
+  assert(digits([], 0) == 0)
+}
+
+test "generic functions" {
+  assert(digits(map([1, 2, 3], |n| n * 2), 0) == 246)
+  assert(digits(reverse([1, 2, 3], []), 0) == 321)
+}
+
+test "the number of elements" {
+  assert(shape([]) == 0)
+  assert(shape([1]) == 1)
+  assert(shape([2]) == 2)
+  assert(shape([2, 5]) == 3)
+  assert(shape([2, 5, 6]) == 3)
+  assert(shape([2, 6]) == 4)
+  assert(shape([2, 6, 7, 8]) == 5)
+}
+
+test "the rest can be everything" {
+  let items: List[i32] = [4, 5]
+  let [..all] = items
+  assert(digits([..all], 0) == 45)
+  assert(digits(items, 0) == 45)
+}
+
+test "lists in lists" {
+  let items: List[List[i32]] = [[], [1, 2], [3]]
+  assert(if let [_, [_, second], ..] = items { second == 2 } else { false })
+}
+
+test "long lists" { assert(length(count(100000, []), 0) == 100000) }
+
+// panics: first
+test "elements come before the rest" {
+  let _: List[i32] = [evaluated("first"), ..[evaluated("second")]]
+}

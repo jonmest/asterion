@@ -166,7 +166,7 @@ impl SpecRule {
     /// `TYP-29`
     pub const TYP_29: Self = Self { id: "TYP-29", text: "`Result[T, E]` (`Ok(T) | Err(E)`) holds a success or a failure as a value. Functions that can fail use the effect `Fail` instead (`[EFF-40]`)." };
     /// `TYP-30`
-    pub const TYP_30: Self = Self { id: "TYP-30", text: "Standard collections are immutable values. Their costs are part of their definition:\n\n| Type | Structure | Cheap operations |\n|---|---|---|\n| `Array[T]` | Contiguous memory. `[a, b]` creates one. | Reading by index |\n| `List[T]` | Linked list | Adding and removing at the front |\n| `Map[K, V]`, `Set[T]` | Balanced tree, where keys implement `Ord` | Finding, adding, and removing, all in logarithmic time |\n\n`Map` and `Set` are iterated in key order, so results are the same on every run and target, and equal maps always behave the same." };
+    pub const TYP_30: Self = Self { id: "TYP-30", text: "Standard collections are immutable values. Their costs are part of their definition:\n\n| Type | Structure | Cheap operations |\n|---|---|---|\n| `Array[T]` | Contiguous memory. `[a, b]` creates one. | Reading by index |\n| `List[T]` | Linked list. `[a, b]` creates one where a list is expected (`[EXP-49]`). | Adding and removing at the front |\n| `Map[K, V]`, `Set[T]` | Balanced tree, where keys implement `Ord` | Finding, adding, and removing, all in logarithmic time |\n\n`Map` and `Set` are iterated in key order, so results are the same on every run and target, and equal maps always behave the same." };
     /// `TYP-32`
     pub const TYP_32: Self = Self { id: "TYP-32", text: "**No Polymorphic Recursion:** A generic function, type, or effect row SHALL NOT refer to itself with ever-growing type arguments, directly or through others. For example, `type Nested[T] = | End | More(T, Nested[(T, T)])` is a compile-time error, because it would need infinitely many copies." };
     /// `TYP-33`
@@ -288,7 +288,9 @@ impl SpecRule {
     /// `EXP-12`
     pub const EXP_12: Self = Self { id: "EXP-12", text: "`match scrutinee { pat1 => expr1, pat2 => expr2 }` evaluates arms top-to-bottom and executes the first matching arm." };
     /// `EXP-13`
-    pub const EXP_13: Self = Self { id: "EXP-13", text: "Supported patterns:\n- Literals (`0`, `\"ok\"`, `true`, `'a'`), wildcards (`_`), and variable bindings (`x`).\n- Tuples `(p1, p2)` and records `{ field1: p1, field2, .. }` (`..` ignores remaining fields).\n- ADT variants (`Some(x)`, `Err(NotFound)`).\n- Or-patterns (`Pending | Retrying => ...`); every alternative in an or-pattern SHALL bind the exact same set of variable names with identical types and modes.\n- As-patterns (`x @ Some(_)`), binding the whole matched value alongside inner destructuring." };
+    pub const EXP_13: Self = Self { id: "EXP-13", text: "Supported patterns:\n- Literals (`0`, `\"ok\"`, `true`, `'a'`), wildcards (`_`), and variable bindings (`x`).\n- Tuples `(p1, p2)` and records `{ field1: p1, field2, .. }` (`..` ignores remaining fields).\n- ADT variants (`Some(x)`, `Err(NotFound)`).\n- Lists and arrays (`[]`, `[a, b]`, `[first, ..]`, `[first, ..rest]`), per `[EXP-49]`.\n- Or-patterns (`Pending | Retrying => ...`); every alternative in an or-pattern SHALL bind the exact same set of variable names with identical types and modes.\n- As-patterns (`x @ Some(_)`), binding the whole matched value alongside inner destructuring." };
+    /// `EXP-49`
+    pub const EXP_49: Self = Self { id: "EXP-49", text: "**Lists and arrays:** `[a, b]` creates a `List` where one is expected, and otherwise an `Array`. `[a, ..rest]` creates a `List` that starts with `a` and continues with the list `rest`.\n- In a pattern, `[a, b]` fits exactly two elements, and `[a, ..]` fits one or more. `[a, ..rest]` fits a `List` with one or more, and `rest` is the list without the first one.\n- `..rest` SHALL NOT be used with an `Array`, because it would copy all elements." };
     /// `EXP-14`
     pub const EXP_14: Self = Self { id: "EXP-14", text: "Arms MAY carry boolean guards (`pat if cond => expr`). Guards SHALL be pure." };
     /// `EXP-15`
@@ -410,9 +412,9 @@ impl SpecRule {
     /// `GRM-17`
     pub const GRM_17: Self = Self { id: "GRM-17", text: "The range check for a number literal includes a `-` directly before it, so `-2147483648` is a valid `i32`. Precedence is not affected: `-2.abs()` means `-(2.abs())`." };
     /// `GRM-18`
-    pub const GRM_18: Self = Self { id: "GRM-18", text: "`(e)` is grouping, `()` is the `Unit` value, and `(a, b)` is a tuple. `[a, b]` creates an `Array`." };
+    pub const GRM_18: Self = Self { id: "GRM-18", text: "`(e)` is grouping, `()` is the `Unit` value, and `(a, b)` is a tuple. `[a, b]` creates a `List` or an `Array` (`[EXP-49]`). `..` may appear once there, before the last item." };
     /// `GRM-19`
-    pub const GRM_19: Self = Self { id: "GRM-19", text: "`..` may appear once in a record pattern, as its last item. The type name is optional when the type is already known: `{ id, .. }` and `Order { id, .. }` are both allowed." };
+    pub const GRM_19: Self = Self { id: "GRM-19", text: "`..` may appear once in a record pattern or between `[ ]`, as the last item. The type name is optional when the type is already known: `{ id, .. }` and `Order { id, .. }` are both allowed." };
     /// `GRM-20`
     pub const GRM_20: Self = Self { id: "GRM-20", text: "An or-pattern in a closure parameter SHALL be in parentheses, because `|` ends the parameter list." };
     /// `GRM-21`
@@ -583,6 +585,7 @@ impl SpecRule {
         Self::EXP_11,
         Self::EXP_12,
         Self::EXP_13,
+        Self::EXP_49,
         Self::EXP_14,
         Self::EXP_15,
         Self::EXP_16,

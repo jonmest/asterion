@@ -121,8 +121,13 @@ pub enum Expr {
     Hole(Option<Symbol>),
     /// `(a, b)`, or `()` without elements.
     Tuple(Box<[ExprId]>),
-    /// `[a, b]`
-    Array(Box<[ExprId]>),
+    /// `[a, b]` or `[a, ..rest]`
+    List {
+        /// The first elements.
+        elements: Box<[ExprId]>,
+        /// The list after `..`.
+        rest: Option<ExprId>,
+    },
     /// `Order { id: 1 }`
     Record {
         /// The type or variant.

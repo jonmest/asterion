@@ -30,3 +30,16 @@ fn h(x: (i32, i32)) -> i32 { match x { (a, b, c) => a } }
 fn i(x: i32) -> i32 { match x { 'a' => 1, -5 => 2, 3000000000 => 3, _ => 4 } }
 fn j(x: i32) -> i32 { let { y, .. } = x; y }
 fn k(x: i32) -> i32 { match x { 1 => 2, n if n => 3, _ => "a" } }
+----
+fn a(x: List[i32]) -> i32 { match x { [] => 0 } }
+fn b(x: List[i32]) -> i32 { match x { [a, ..] => a } }
+fn c(x: List[Bool]) -> i32 { match x { [] => 0, [true] => 1, [_, _, _, ..] => 2 } }
+fn d(x: List[i32]) -> i32 { let [a, b] = x; a + b }
+fn e(x: List[i32]) -> i32 { match x { [] => 0, [_, ..] => 1, [1] => 2 } }
+fn f(x: i32) -> i32 { match x { [] => 0, _ => 1 } }
+fn g(x: List[i32]) -> i32 { match x { ["a"] => 0, [a, a] => 1, _ => 1 } }
+fn h(x: List[i32]) -> List[i32] { [1, true, ..x] }
+fn i(x: List[i32]) -> Unit { let _ = ["a", "b", 1, ..[]]; let _ = [1, ..2] }
+fn j(x: List[i32]) -> i32 { match x { Empty => 0, _ => 1 } }
+fn k() -> Unit { let f = |[a, ..]| a; let _ = f }
+fn l() -> i32 { [1] }

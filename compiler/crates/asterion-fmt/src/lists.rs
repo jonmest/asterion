@@ -65,6 +65,7 @@ pub(crate) fn style(kind: SyntaxKind) -> Option<Style> {
                 SyntaxKind::TuplePat,
                 SyntaxKind::TupleExpr,
                 SyntaxKind::ArrayExpr,
+                SyntaxKind::ListPat,
                 SyntaxKind::ArgList,
                 SyntaxKind::ImportList,
                 SyntaxKind::Row,
@@ -213,7 +214,7 @@ fn elements(entries: Vec<Entry>, style: Style) -> Option<Doc> {
 fn after_last(node: &SyntaxNode, count: usize, style: Style) -> Doc {
     let parent = node.parent().map(|parent| parent.kind());
     let is_group = count == 1 && parent == Some(SyntaxKind::TupleType);
-    if is_group || node.kind() == SyntaxKind::RestPat {
+    if is_group || matches!(node.kind(), SyntaxKind::RestPat | SyntaxKind::RestExpr) {
         return Doc::nothing();
     }
     Doc::IfBroken {

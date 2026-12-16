@@ -1,4 +1,4 @@
-//! Records, variants, and tuples.
+//! Records, variants, tuples, and lists.
 
 use asterion_check::Creator;
 use asterion_core::{Expr, Field};
@@ -138,6 +138,21 @@ impl Lowering<'_, '_> {
         let creator = self.code.checked.created.get(&id).copied();
         let node = self.node(id);
         creator.ok_or_else(|| self.broken(node, "it is not known what this creates"))
+    }
+
+    /// `[a, b]` or `[a, ..rest]`
+    pub(crate) fn list(
+        &mut self,
+        id: ExprId,
+        elements: &[ExprId],
+        rest: Option<ExprId>,
+    ) -> Result<Expr, ErrorReported> {
+        let elements = elements.iter().map(|element| self.expr(*element));
+        Ok(Expr::List {
+            elements: elements.collect::<Result<_, _>>()?,
+            rest: rest.map(|rest| self.expr(rest)).transpose()?,
+            ty: self.ty_of(id)?,
+        })
     }
 
     /// `a.0`
