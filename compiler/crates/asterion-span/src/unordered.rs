@@ -24,6 +24,14 @@ impl<K, V> Default for UnorderedMap<K, V> {
     }
 }
 
+impl<K: Eq + Hash, V: PartialEq> PartialEq for UnorderedMap<K, V> {
+    fn eq(&self, other: &Self) -> bool {
+        self.inner == other.inner
+    }
+}
+
+impl<K: Eq + Hash, V: Eq> Eq for UnorderedMap<K, V> {}
+
 impl<K: Eq + Hash, V> UnorderedMap<K, V> {
     /// Stores `value` under `key` and returns the previous value.
     pub fn insert(&mut self, key: K, value: V) -> Option<V> {

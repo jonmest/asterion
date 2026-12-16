@@ -1,0 +1,264 @@
+//! What a file imports and declares, without the content of functions (PAT-02).
+
+use asterion_span::{FileId, ItemId, NodeId, Symbol, SymbolTable};
+use asterion_syntax::ast::{self, AstNode};
+use asterion_syntax::{SyntaxElement, SyntaxKind, SyntaxToken};
+
+use crate::source_map::{Declaration, Numbers, declarations, imports_id, number_in};
+
+/// The imports and declarations of a file. Edits inside functions do not change it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ItemTree {
+    /// The item that contains the nodes of the imports.
+    pub(crate) imports_id: ItemId,
+    /// The imports, in the order of the text.
+    pub imports: Vec<Import>,
+    /// The declarations, in the order of the text.
+    pub items: Vec<Item>,
+}
+
+/// `import domain/order.{Order}`
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Import {
+    /// The path as it is written, such as `domain/order`.
+    pub path: String,
+    /// The name that stands for the module: the last part of its path, or the one after `as`.
+    pub binding: Option<Symbol>,
+    /// The names that are imported on their own.
+    pub names: Vec<ImportedName>,
+    /// The import itself.
+    pub node: NodeId,
+}
+
+/// A name in the braces of an import.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ImportedName {
+    /// The name.
+    pub name: Symbol,
+    /// Its place.
+    pub node: NodeId,
+}
+
+/// A declaration.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Item {
+    /// Its identity.
+    pub id: ItemId,
+    /// Who can use it.
+    pub visibility: Visibility,
+    /// What it declares.
+    pub kind: ItemKind,
+    /// The place of its name.
+    pub name: NodeId,
+}
+
+/// Who can use a declaration (MOD-11). Sorted from few to many.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Visibility {
+    /// Only its own module.
+    Private,
+    /// All modules of the package.
+    Package,
+    /// Everyone.
+    Public,
+}
+
+/// What a declaration is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ItemKind {
+    /// `fn`
+    Function,
+    /// A function in an `extern` block.
+    ExternFunction,
+    /// A top-level `let`.
+    Const,
+    /// `type`
+    Type(TypeShape, Abstraction),
+    /// `trait`
+    Trait,
+    /// `effect` with the names of its operations.
+    Effect(Vec<Symbol>),
+    /// `effect Name = { ... }`
+    EffectAlias,
+    /// `impl`
+    Impl,
+    /// `test`
+    Test,
+}
+
+/// The sort of a type, with what is needed to find its constructors.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TypeShape {
+    /// `{ id: i32 }`
+    Record,
+    /// The names of the variants.
+    Sum(Vec<Symbol>),
+    /// Another type, also if it is wrapped by an `opaque` type.
+    Other,
+}
+
+/// Whether other modules can see what a type consists of (MOD-14).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Abstraction {
+    /// They can.
+    Transparent,
+    /// They cannot.
+    Opaque,
+}
+
+impl ItemTree {
+    /// The first declaration called `name`.
+    pub fn named(&self, name: Symbol) -> Option<&Item> {
+        self.items.iter().find(|item| item.id.name == name)
+    }
+
+    /// The declaration with this identity.
+    pub fn item(&self, id: ItemId) -> Option<&Item> {
+        self.items.iter().find(|item| item.id == id)
+    }
+}
+
+/// Lists the imports and declarations of a file.
+pub fn item_tree(source: &ast::SourceFile, file: FileId, symbols: &SymbolTable) -> ItemTree {
+    let numbers = Numbers::new(source.imports().map(|import| import.syntax().clone()));
+    let imports = source
+        .imports()
+        .map(|import| lower_import(&import, &numbers, symbols));
+    let items = declarations(source, file, symbols);
+    ItemTree {
+        imports_id: imports_id(file, symbols),
+        imports: imports.collect(),
+        items: items.iter().map(|item| lower_item(item, symbols)).collect(),
+    }
+}
+
+fn lower_import(import: &ast::Import, numbers: &Numbers, symbols: &SymbolTable) -> Import {
+    let alias = alias(import);
+    let parts: Vec<_> = import
+        .path()
+        .filter(|part| Some(part) != alias.as_ref() && !is_as(part, alias.as_ref()))
+        .collect();
+    let binding = alias.as_ref().or(parts.last());
+    let path: Vec<_> = parts.iter().map(SyntaxToken::text).collect();
+    let names = import.names().into_iter().flat_map(|list| list.names());
+    Import {
+        path: path.join("/"),
+        binding: binding.map(|name| symbols.intern(name.text())),
+        names: names
+            .filter_map(|name| name.lower().or(name.upper()))
+            .map(|name| ImportedName {
+                name: symbols.intern(name.text()),
+                node: numbers.of(name),
+            })
+            .collect(),
+        node: numbers.of(import.syntax().clone()),
+    }
+}
+
+/// The name after `as`. It is the only name in an import that follows another one directly.
+fn alias(import: &ast::Import) -> Option<SyntaxToken> {
+    let tokens = import.syntax().children_with_tokens();
+    let mut tokens = tokens
+        .filter_map(SyntaxElement::into_token)
+        .filter(|token| !token.kind().is_trivia());
+    let mut previous = SyntaxKind::Slash;
+    let is_name = |kind| kind == SyntaxKind::LowerIdent;
+    tokens.find(|token| {
+        let follows_name = is_name(previous) && is_name(token.kind());
+        previous = token.kind();
+        follows_name
+    })?;
+    tokens.find(|token| is_name(token.kind()))
+}
+
+/// Whether `part` is the word `as` before `alias`.
+fn is_as(part: &SyntaxToken, alias: Option<&SyntaxToken>) -> bool {
+    let Some(alias) = alias else { return false };
+    let mut before = std::iter::successors(alias.prev_token(), SyntaxToken::prev_token);
+    before.find(|token| !token.kind().is_trivia()).as_ref() == Some(part)
+}
+
+fn lower_item(declaration: &Declaration, symbols: &SymbolTable) -> Item {
+    let syntax = &declaration.syntax;
+    let tokens = syntax.syntax().children_with_tokens();
+    let name = tokens.filter_map(SyntaxElement::into_token).find(|token| {
+        matches!(
+            token.kind(),
+            SyntaxKind::LowerIdent | SyntaxKind::UpperIdent
+        )
+    });
+    let number = |element: SyntaxElement| number_in(syntax.syntax(), &element);
+    let text = if let ast::Item::Test(test) = syntax {
+        test.name().map(|name| name.syntax().clone())
+    } else {
+        None
+    };
+    Item {
+        id: declaration.id,
+        visibility: visibility(syntax),
+        kind: kind(declaration, symbols),
+        name: match (name, text) {
+            (Some(name), _) => number(name.into()),
+            (None, Some(text)) => number(text.into()),
+            (None, None) => NodeId::ROOT,
+        },
+    }
+}
+
+fn kind(declaration: &Declaration, symbols: &SymbolTable) -> ItemKind {
+    match &declaration.syntax {
+        ast::Item::Fn(_) if declaration.is_extern => ItemKind::ExternFunction,
+        ast::Item::Fn(_) | ast::Item::Extern(_) => ItemKind::Function,
+        ast::Item::Const(_) => ItemKind::Const,
+        ast::Item::TypeDecl(item) => type_kind(item, symbols),
+        ast::Item::Trait(_) => ItemKind::Trait,
+        ast::Item::Effect(effect) if effect.alias().is_some() => ItemKind::EffectAlias,
+        ast::Item::Effect(effect) => {
+            let members = effect.members().into_iter();
+            let names = members
+                .flat_map(|list| list.functions())
+                .filter_map(|operation| operation.name());
+            ItemKind::Effect(names.map(|name| symbols.intern(name.text())).collect())
+        }
+        ast::Item::Impl(_) => ItemKind::Impl,
+        ast::Item::Test(_) => ItemKind::Test,
+    }
+}
+
+fn type_kind(item: &ast::TypeDecl, symbols: &SymbolTable) -> ItemKind {
+    let variants: Vec<_> = item.variants().collect();
+    let shape = if !variants.is_empty() {
+        let names = variants.iter().filter_map(ast::Variant::name);
+        TypeShape::Sum(names.map(|name| symbols.intern(name.text())).collect())
+    } else if item.fields().is_some() {
+        TypeShape::Record
+    } else {
+        TypeShape::Other
+    };
+    let abstraction = if item.opaque().is_some() {
+        Abstraction::Opaque
+    } else {
+        Abstraction::Transparent
+    };
+    ItemKind::Type(shape, abstraction)
+}
+
+fn visibility(item: &ast::Item) -> Visibility {
+    let visibility = match item {
+        ast::Item::Fn(item) => item.visibility(),
+        ast::Item::TypeDecl(item) => item.visibility(),
+        ast::Item::Trait(item) => item.visibility(),
+        ast::Item::Effect(item) => item.visibility(),
+        ast::Item::Const(item) => item.visibility(),
+        ast::Item::Impl(_) | ast::Item::Extern(_) | ast::Item::Test(_) => None,
+    };
+    let Some(visibility) = visibility else {
+        return Visibility::Private;
+    };
+    let mut parts = visibility.syntax().children_with_tokens();
+    if parts.any(|part| part.kind() == SyntaxKind::LParen) {
+        Visibility::Package
+    } else {
+        Visibility::Public
+    }
+}

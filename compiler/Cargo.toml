@@ -12,6 +12,7 @@ publish = false
 asterion-diag = { path = "crates/asterion-diag" }
 asterion-fmt = { path = "crates/asterion-fmt" }
 asterion-render = { path = "crates/asterion-render" }
+asterion-resolve = { path = "crates/asterion-resolve" }
 asterion-span = { path = "crates/asterion-span" }
 asterion-spec = { path = "crates/asterion-spec" }
 asterion-syntax = { path = "crates/asterion-syntax" }

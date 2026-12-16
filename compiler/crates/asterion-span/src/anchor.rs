@@ -26,6 +26,11 @@ impl NodeId {
     pub fn next(self) -> Option<Self> {
         self.0.checked_add(1).map(Self)
     }
+
+    /// Its place in a list with one entry for each node.
+    pub fn position(self) -> usize {
+        usize::try_from(self.0).unwrap_or(usize::MAX)
+    }
 }
 
 /// A node somewhere in the program. Drivers look up its current position when they need it.

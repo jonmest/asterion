@@ -1,5 +1,7 @@
 //! Names as small numbers, so that comparing them is cheap.
 
+use std::sync::{PoisonError, RwLock, RwLockReadGuard};
+
 use crate::{Arena, Idx, UnorderedMap};
 
 /// A name in a [`SymbolTable`].
@@ -10,26 +12,48 @@ use crate::{Arena, Idx, UnorderedMap};
 pub struct Symbol(Idx<Box<str>>);
 
 /// All names of a program. The compiler's database owns the only one and passes it along.
+///
+/// Names are added through a shared reference, because many queries need them. This is no hidden
+/// state in the sense of STD-14: nothing can observe whether a name was already there.
 #[derive(Debug, Default)]
 pub struct SymbolTable {
+    names: RwLock<Names>,
+}
+
+#[derive(Debug, Default)]
+struct Names {
     texts: Arena<Box<str>>,
     symbols: UnorderedMap<Box<str>, Symbol>,
 }
 
 impl SymbolTable {
     /// The symbol for `text`. The same text always gives the same symbol.
-    pub fn intern(&mut self, text: &str) -> Symbol {
-        if let Some(&symbol) = self.symbols.get(text) {
+    pub fn intern(&self, text: &str) -> Symbol {
+        if let Some(symbol) = self.find(text) {
             return symbol;
         }
-        let symbol = Symbol(self.texts.alloc(text.into()));
-        self.symbols.insert(text.into(), symbol);
+        let mut names = self.names.write().unwrap_or_else(PoisonError::into_inner);
+        // Another thread may have added it in the meantime.
+        if let Some(&symbol) = names.symbols.get(text) {
+            return symbol;
+        }
+        let symbol = Symbol(names.texts.alloc(text.into()));
+        names.symbols.insert(text.into(), symbol);
         symbol
     }
 
+    /// The symbol for `text`, if that name occurs anywhere in the program.
+    pub fn find(&self, text: &str) -> Option<Symbol> {
+        self.read().symbols.get(text).copied()
+    }
+
     /// The text of a symbol from this table.
-    pub fn text(&self, symbol: Symbol) -> &str {
-        &self.texts[symbol.0]
+    pub fn text(&self, symbol: Symbol) -> String {
+        self.read().texts[symbol.0].to_string()
+    }
+
+    fn read(&self) -> RwLockReadGuard<'_, Names> {
+        self.names.read().unwrap_or_else(PoisonError::into_inner)
     }
 }
 
@@ -39,11 +63,13 @@ mod tests {
 
     #[test]
     fn equal_texts_share_a_symbol() {
-        let mut table = SymbolTable::default();
+        let table = SymbolTable::default();
         let order = table.intern("order");
         let customer = table.intern("customer");
         assert_eq!(table.intern("order"), order);
         assert_ne!(order, customer);
         assert_eq!(table.text(customer), "customer");
+        assert_eq!(table.find("order"), Some(order));
+        assert_eq!(table.find("invoice"), None);
     }
 }

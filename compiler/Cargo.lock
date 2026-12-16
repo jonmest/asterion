@@ -49,6 +49,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "asterion-resolve"
+version = "0.0.0"
+dependencies = [
+ "asterion-diag",
+ "asterion-span",
+ "asterion-spec",
+ "asterion-syntax",
+ "insta",
+ "proptest",
+]
+
+[[package]]
 name = "asterion-span"
 version = "0.0.0"
 dependencies = [
