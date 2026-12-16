@@ -17,7 +17,11 @@ use crate::types::unify::{Origin, VariableKind};
 use crate::types::written;
 
 /// A pattern, and the type of the value that it is compared with.
-type Fit = (PatternId, TyId);
+#[derive(Debug, Clone, Copy)]
+struct Fit {
+    pattern: PatternId,
+    ty: TyId,
+}
 
 impl Checker<'_, '_> {
     /// Finds the type of an expression. If it should be `want`, the result is that type, and other
@@ -286,7 +290,7 @@ impl Checker<'_, '_> {
             options: vec![self.candidate(pattern, Counts::Always)],
             node,
         });
-        (pattern, ty)
+        Fit { pattern, ty }
     }
 
     /// Checks the blocks of an `if`. The variables of the pattern are visible only in the first one.
@@ -317,7 +321,7 @@ impl Checker<'_, '_> {
             want
         };
         let first = self.scoped(|checker| {
-            if let Some((pattern, ty)) = fit {
+            if let Some(Fit { pattern, ty }) = fit {
                 checker.pattern(pattern, ty);
             }
             checker.expr(then, want)

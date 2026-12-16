@@ -27,8 +27,8 @@ pub struct Checked {
     pub arguments: UnorderedMap<ExprId, Box<[usize]>>,
     /// The entries of `functions` in the order of the code.
     pub uses: Vec<Use>,
-    /// The top-level values that are used, and where, in the order of the code.
-    pub constants: Vec<(ItemId, NodeId)>,
+    /// The top-level values that are used, in the order of the code.
+    pub constants: Vec<ConstantUse>,
 }
 
 /// What creates a value.
@@ -38,6 +38,15 @@ pub struct Creator {
     pub item: ItemId,
     /// The variant, if it is a sum type.
     pub variant: Option<Symbol>,
+}
+
+/// A place where a top-level value is used.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ConstantUse {
+    /// The value.
+    pub item: ItemId,
+    /// The place.
+    pub node: NodeId,
 }
 
 /// A place where a function is used.

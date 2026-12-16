@@ -33,12 +33,12 @@ pub fn circular_values<'a>(
         let Some(checked) = checked(user) else {
             return Vec::new();
         };
-        let functions = checked.uses.iter().map(|used| (used.item, used.node));
-        let all = functions.chain(checked.constants.iter().copied());
-        let in_module = all.filter(|(used, _)| used.file == file);
-        in_module
-            .map(|(used, node)| Step { user, used, node })
-            .collect()
+        let step = |used, node| Step { user, used, node };
+        let functions = checked.uses.iter().map(|used| step(used.item, used.node));
+        let constants = checked.constants.iter();
+        let constants = constants.map(|used| step(used.item, used.node));
+        let all = functions.chain(constants);
+        all.filter(|step| step.used.file == file).collect()
     };
     let mut diagnostics = Diagnostics::default();
     let mut reported = UnorderedSet::default();

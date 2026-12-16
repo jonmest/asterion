@@ -8,7 +8,7 @@ use asterion_resolve::{
 use asterion_span::{Anchor, Arena, ItemId, NodeId, Symbol, UnorderedMap};
 use asterion_spec::SpecRule;
 
-use crate::checked::{Checked, Creator, Use};
+use crate::checked::{Checked, ConstantUse, Creator, Use};
 use crate::code::literals::Number;
 use crate::code::operators::Demand;
 use crate::context::Context;
@@ -346,7 +346,8 @@ impl<'program> Checker<'program, '_> {
         }
         for (_, expr) in self.body.expressions.iter() {
             if let Expr::Const(item) = expr.content {
-                checked.constants.push((item, expr.node));
+                let node = expr.node;
+                checked.constants.push(ConstantUse { item, node });
             }
         }
         checked.created = found.created;

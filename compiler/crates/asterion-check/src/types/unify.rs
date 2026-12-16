@@ -173,8 +173,10 @@ impl Unifier {
         if left.len() != right.len() {
             return Err(Mismatch::Different);
         }
-        let mut pairs = left.iter().zip(right);
-        pairs.try_for_each(|(left, right)| self.equal(*left, *right, depth + 1))
+        for (left, right) in left.iter().zip(right) {
+            self.equal(*left, *right, depth + 1)?;
+        }
+        Ok(())
     }
 
     fn assign(&mut self, variable: VariableId, ty: &Ty, id: TyId) -> Result<(), Mismatch> {
@@ -213,8 +215,10 @@ impl Unifier {
         if ty == Ty::Variable(variable) {
             return Err(Mismatch::Endless);
         }
-        let mut parts = ty.parts();
-        parts.try_for_each(|part| self.check_not_inside(variable, part, seen, depth + 1))
+        for part in ty.parts() {
+            self.check_not_inside(variable, part, seen, depth + 1)?;
+        }
+        Ok(())
     }
 
     fn step(&mut self, depth: usize) -> Result<(), Mismatch> {

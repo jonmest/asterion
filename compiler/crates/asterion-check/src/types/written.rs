@@ -224,8 +224,11 @@ pub(crate) fn not_supported(what: &str) -> String {
     format!("{what} not supported yet")
 }
 
-/// The types of the parameters, and of the result.
-type FunctionTypes = (Box<[TyId]>, TyId);
+/// The types of a function.
+pub(crate) struct FunctionTypes {
+    pub(crate) parameters: Box<[TyId]>,
+    pub(crate) result: TyId,
+}
 
 /// The types of a function whose type parameters stand for `arguments`.
 pub(crate) fn function_types(
@@ -242,5 +245,8 @@ pub(crate) fn function_types(
     };
     let parameters = function.parameters.iter();
     let parameters = parameters.map(|parameter| written.ty(parameter.ty, source));
-    Some((parameters.collect(), written.ty(function.result, source)))
+    Some(FunctionTypes {
+        parameters: parameters.collect(),
+        result: written.ty(function.result, source),
+    })
 }

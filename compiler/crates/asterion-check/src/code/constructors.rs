@@ -26,7 +26,14 @@ pub(crate) struct Instance {
 pub(crate) enum Content {
     Nothing,
     Positional(Box<[TyId]>),
-    Labeled(Box<[(Symbol, TyId)]>),
+    Labeled(Box<[TypedField]>),
+}
+
+/// A field of a record or variant, with its type.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct TypedField {
+    pub(crate) name: Symbol,
+    pub(crate) ty: TyId,
 }
 
 /// What a value that was created by `creator` contains. Returns `None` if there is no such variant,
@@ -45,8 +52,10 @@ pub(crate) fn content(
     let mut hidden = Diagnostics::default();
     let mut written = Written::new(context, creator.item, types, &mut hidden);
     let mut labeled = |fields: &[Field]| {
-        let fields = fields.iter();
-        let fields = fields.map(|field| (field.name, written.ty(field.ty, source)));
+        let fields = fields.iter().map(|field| TypedField {
+            name: field.name,
+            ty: written.ty(field.ty, source),
+        });
         Content::Labeled(fields.collect())
     };
     match (declared.definition, creator.variant) {

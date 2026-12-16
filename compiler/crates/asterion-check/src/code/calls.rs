@@ -7,10 +7,11 @@ use asterion_spec::SpecRule;
 
 use crate::checked::Use;
 use crate::checker::Checker;
-use crate::code::constructors::Content;
+use crate::code::constructors::{Content, TypedField};
 use crate::types::mismatch::{Because, Want};
 use crate::types::ty::{Ty, TyId};
 use crate::types::unify::VariableKind;
+use crate::types::written;
 use crate::types::written::{Source, Written};
 
 /// Something that can be called.
@@ -142,12 +143,12 @@ impl Checker<'_, '_> {
     pub(crate) fn needs_fields(
         &mut self,
         name: Symbol,
-        fields: &[(Symbol, TyId)],
+        fields: &[TypedField],
         node: NodeId,
     ) -> TyId {
         let names = fields
             .iter()
-            .map(|(name, _)| format!("{}: ...", self.text(*name)));
+            .map(|field| format!("{}: ...", self.text(field.name)));
         let names: Vec<_> = names.collect();
         let name = self.text(name);
         let message = format!("the fields of `{name}` have names");
@@ -172,10 +173,8 @@ impl Checker<'_, '_> {
         let mut hidden = Diagnostics::default();
         let types = &mut self.unifier.types;
         let mut written = Written::new(self.context, item, types, &mut hidden);
-        let found = crate::types::written::function_types(&mut written, signature, &arguments);
-        let (Some((parameters, result)), SignatureKind::Function(function)) =
-            (found, &signature.kind)
-        else {
+        let found = written::function_types(&mut written, signature, &arguments);
+        let (Some(types), SignatureKind::Function(function)) = (found, &signature.kind) else {
             let error = self.broken(node, "this is not a function");
             return Err(self.poison(error));
         };
@@ -188,9 +187,9 @@ impl Checker<'_, '_> {
         let names = function.parameters.iter().map(|parameter| parameter.name);
         Ok(Callable {
             name: Some(item.name),
-            parameters,
+            parameters: types.parameters,
             names: Some(names.collect()),
-            result,
+            result: types.result,
         })
     }
 
@@ -274,7 +273,8 @@ impl Checker<'_, '_> {
         if missing.is_empty() {
             return Some(positions);
         }
-        self.report_missing(call, callable, &missing, (arguments.len(), taken));
+        let message = self.wrong_number(callable, arguments.len(), taken);
+        self.report_missing(call, callable, &missing, message);
         None
     }
 
@@ -317,9 +317,8 @@ impl Checker<'_, '_> {
         call: ExprId,
         callable: &Callable,
         missing: &[usize],
-        (found, taken): (usize, usize),
+        message: String,
     ) {
-        let message = self.wrong_number(callable, found, taken);
         let mut report = Report::new(SpecRule::EXP_08, self.place(self.node(call)), message);
         for position in missing {
             let names = callable.names.as_ref();

@@ -174,8 +174,8 @@ impl Checker<'_, '_> {
             Head::Bool(value) => value.to_string(),
             Head::Integer(value) => value.to_string(),
             Head::Char(value) => format!("'{}'", value.escape_default()),
-            Head::Float(digits, is_negative) => {
-                let sign = if *is_negative { "-" } else { "" };
+            Head::Float(sign, digits) => {
+                let sign = if *sign == Sign::Minus { "-" } else { "" };
                 format!("{sign}{}", self.text(*digits))
             }
             Head::Text(text) => format!("\"{}\"", self.text(*text).escape_default()),
@@ -210,15 +210,14 @@ struct Reports {
 }
 
 fn head(sign: Sign, literal: Literal) -> Head {
-    let is_negative = sign == Sign::Minus;
     match literal {
         Literal::Bool(value) => Head::Bool(value),
         Literal::Char(value) => Head::Char(value),
         Literal::String(text) => Head::Text(text),
-        Literal::Float { digits, .. } => Head::Float(digits, is_negative),
+        Literal::Float { digits, .. } => Head::Float(sign, digits),
         Literal::Integer { value, .. } => {
             let value = i128::from(value);
-            Head::Integer(if is_negative { -value } else { value })
+            Head::Integer(if sign == Sign::Minus { -value } else { value })
         }
     }
 }

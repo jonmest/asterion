@@ -5,7 +5,7 @@
 //! useful if it fits values that no row before it fits. A `match` forgets a value if `_` after its
 //! last arm would be useful. (Maranget, "Warnings for pattern matching", 2007)
 
-use asterion_resolve::{Primitive, TypeDefinition};
+use asterion_resolve::{Primitive, Sign, TypeDefinition};
 use asterion_span::{ItemId, Symbol};
 
 use crate::checked::Creator;
@@ -43,8 +43,8 @@ pub(crate) enum Head {
     Integer(i128),
     Char(char),
     Text(Symbol),
-    /// The digits of a number with a fraction, and whether it has a minus sign.
-    Float(Symbol, bool),
+    /// A number with a fraction, by its digits.
+    Float(Sign, Symbol),
 }
 
 /// The analysis reached its limit (ARC-20).
@@ -257,7 +257,7 @@ impl Coverage<'_, '_> {
             (Head::Creator(creator), Ty::Named(_, arguments)) => {
                 match constructors::content(creator, &arguments, self.context, self.types) {
                     Some(Content::Positional(parts)) => parts.into(),
-                    Some(Content::Labeled(fields)) => fields.iter().map(|(_, ty)| *ty).collect(),
+                    Some(Content::Labeled(fields)) => fields.iter().map(|field| field.ty).collect(),
                     Some(Content::Nothing) | None => Vec::new(),
                 }
             }

@@ -7,14 +7,17 @@ use asterion_spec::SpecRule;
 
 use crate::checked::Creator;
 use crate::checker::Checker;
-use crate::code::constructors::Content;
+use crate::code::constructors::{Content, TypedField};
 use crate::code::{calls, constructors};
 use crate::types::mismatch::{Because, Want};
 use crate::types::ty::{Ty, TyId};
 use crate::types::unify::VariableKind;
 
-/// The fields of a record or variant, with their types.
-pub(crate) type Fields = Box<[(Symbol, TyId)]>;
+/// What is inside of a record or variant.
+pub(crate) struct Record {
+    pub(crate) name: Symbol,
+    pub(crate) fields: Box<[TypedField]>,
+}
 
 impl Checker<'_, '_> {
     /// `Order { id: 1 }`
@@ -47,10 +50,13 @@ impl Checker<'_, '_> {
             return error;
         };
         self.set_fields(&fields, values, instance.name);
-        let given = |name: &Symbol| values.iter().any(|value| value.name == *name);
-        let missing = fields.iter().filter(|(name, _)| !given(name));
+        let given = |name: Symbol| values.iter().any(|value| value.name == name);
+        let missing = fields.iter().filter(|field| !given(field.name));
         let missing: Vec<_> = missing
-            .map(|(name, ty)| format!("`{}: {}`", self.text(*name), self.writer().text(*ty)))
+            .map(|field| {
+                let (name, ty) = (self.text(field.name), self.writer().text(field.ty));
+                format!("`{name}: {ty}`")
+            })
             .collect();
         if !missing.is_empty() {
             let name = self.text(instance.name);
@@ -69,11 +75,14 @@ impl Checker<'_, '_> {
         }
     }
 
-    fn set_fields(&mut self, fields: &Fields, values: &[FieldValue], owner: Symbol) {
+    fn set_fields(&mut self, fields: &[TypedField], values: &[FieldValue], owner: Symbol) {
         for FieldValue { name, value, node } in values {
             let because = Because::Field(*name);
-            let field = fields.iter().find(|(other, _)| other == name);
-            let want = field.map(|(_, ty)| Want { ty: *ty, because });
+            let field = fields.iter().find(|field| field.name == *name);
+            let want = field.map(|field| Want {
+                ty: field.ty,
+                because,
+            });
             if want.is_none() {
                 let owner = self.text(owner);
                 self.unknown_field(&owner, *name, fields, *node);
@@ -86,13 +95,13 @@ impl Checker<'_, '_> {
         &mut self,
         owner: &str,
         name: Symbol,
-        fields: &Fields,
+        fields: &[TypedField],
         node: NodeId,
     ) -> TyId {
         let name = self.text(name);
         let message = format!("`{owner}` has no field called `{name}`");
         let report = Report::new(SpecRule::TYP_06, self.place(node), message);
-        let names = fields.iter().map(|(name, _)| self.text(*name));
+        let names = fields.iter().map(|field| self.text(field.name));
         let report = asterion_resolve::did_you_mean(report, &name, names);
         let error = self.report(report);
         self.poison(error)
@@ -101,9 +110,9 @@ impl Checker<'_, '_> {
     /// `{ order with total: 5 }` (EXP-23)
     pub(crate) fn update(&mut self, base: ExprId, values: &[FieldValue]) -> TyId {
         let ty = self.expr(base, None);
-        match self.fields_of(ty, self.node(base)) {
-            Ok((fields, owner)) => {
-                self.set_fields(&fields, values, owner);
+        match self.record_of(ty, self.node(base)) {
+            Ok(record) => {
+                self.set_fields(&record.fields, values, record.name);
                 ty
             }
             Err(error) => {
@@ -115,19 +124,20 @@ impl Checker<'_, '_> {
 
     pub(crate) fn field(&mut self, value: ExprId, name: Symbol, node: NodeId) -> TyId {
         let ty = self.expr(value, None);
-        let (fields, owner) = match self.fields_of(ty, self.node(value)) {
-            Ok(found) => found,
+        let record = match self.record_of(ty, self.node(value)) {
+            Ok(record) => record,
             Err(error) => return error,
         };
-        if let Some((_, ty)) = fields.iter().find(|(other, _)| *other == name) {
-            return *ty;
+        if let Some(field) = record.fields.iter().find(|field| field.name == name) {
+            return field.ty;
         }
-        let owner = self.text(owner);
-        self.unknown_field(&owner, name, &fields, node)
+        let owner = self.text(record.name);
+        self.unknown_field(&owner, name, &record.fields, node)
     }
 
-    /// The fields of a record, and its name.
-    pub(crate) fn fields_of(&mut self, ty: TyId, node: NodeId) -> Result<(Fields, Symbol), TyId> {
+    /// What is inside of a value of the type `ty`. Returns the type of an error if it is not a
+    /// record.
+    pub(crate) fn record_of(&mut self, ty: TyId, node: NodeId) -> Result<Record, TyId> {
         let (item, arguments) = match self.unifier.get(ty).clone() {
             Ty::Named(item, arguments) => (item, arguments),
             Ty::Error(_) => return Err(ty),
@@ -149,7 +159,10 @@ impl Checker<'_, '_> {
         };
         let types = &mut self.unifier.types;
         match constructors::content(creator, &arguments, self.context, types) {
-            Some(Content::Labeled(fields)) => Ok((fields, item.name)),
+            Some(Content::Labeled(fields)) => Ok(Record {
+                name: item.name,
+                fields,
+            }),
             _ => Err(self.no_record(ty, node)),
         }
     }

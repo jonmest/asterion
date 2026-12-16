@@ -8,7 +8,7 @@ use asterion_spec::SpecRule;
 use crate::checker::Checker;
 use crate::code::calls;
 use crate::code::constructors::Content;
-use crate::code::records::Fields;
+use crate::code::records::Record;
 use crate::types::ty::{Ty, TyId};
 use crate::types::unify::{Origin, VariableKind};
 
@@ -164,7 +164,7 @@ impl Checker<'_, '_> {
         ty: TyId,
     ) {
         let node = self.body.patterns[id].node;
-        let Some((fields, owner)) = self.pattern_fields(id, constructor, ty) else {
+        let Some(record) = self.matched_record(id, constructor, ty) else {
             return self.give_up_on(patterns.iter().map(|field| field.pattern));
         };
         for FieldPattern {
@@ -173,18 +173,18 @@ impl Checker<'_, '_> {
             node,
         } in patterns
         {
-            let field = fields.iter().find(|(other, _)| other == name);
-            let ty = if let Some((_, ty)) = field {
-                *ty
+            let field = record.fields.iter().find(|field| field.name == *name);
+            let ty = if let Some(field) = field {
+                field.ty
             } else {
-                let owner = self.text(owner);
-                self.unknown_field(&owner, *name, &fields, *node)
+                let owner = self.text(record.name);
+                self.unknown_field(&owner, *name, &record.fields, *node)
             };
             self.pattern(*pattern, ty);
         }
-        let is_given = |name: &Symbol| patterns.iter().any(|field| field.name == *name);
-        let missing = fields.iter().filter(|(name, _)| !is_given(name));
-        let missing = missing.map(|(name, _)| format!("`{}`", self.text(*name)));
+        let is_given = |name: Symbol| patterns.iter().any(|field| field.name == name);
+        let missing = record.fields.iter().filter(|field| !is_given(field.name));
+        let missing = missing.map(|field| format!("`{}`", self.text(field.name)));
         let missing: Vec<_> = missing.collect();
         if rest == Rest::Nothing && !missing.is_empty() {
             let verb = if missing.len() == 1 { "is" } else { "are" };
@@ -194,15 +194,16 @@ impl Checker<'_, '_> {
         }
     }
 
-    fn pattern_fields(
+    /// The record that a pattern takes apart. Returns `None` after an error.
+    fn matched_record(
         &mut self,
         id: PatternId,
         constructor: Option<Constructor>,
         ty: TyId,
-    ) -> Option<(Fields, Symbol)> {
+    ) -> Option<Record> {
         let node = self.body.patterns[id].node;
         let Some(constructor) = constructor else {
-            return self.fields_of(ty, node).ok();
+            return self.record_of(ty, node).ok();
         };
         let instance = match self.instance(constructor, Some(ty), node) {
             Ok(instance) => instance,
@@ -214,7 +215,10 @@ impl Checker<'_, '_> {
         self.fit(instance.ty, ty, node);
         self.found.expected.insert(id, instance.creator);
         if let Content::Labeled(fields) = instance.content {
-            return Some((fields, instance.name));
+            return Some(Record {
+                name: instance.name,
+                fields,
+            });
         }
         let name = self.text(instance.name);
         let message = format!("`{name}` has no fields with names");
