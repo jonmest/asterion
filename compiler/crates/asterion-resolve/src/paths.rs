@@ -3,8 +3,8 @@
 //! The longest part at the start that names something outside of the function is looked up as a
 //! whole. The names after it are fields.
 
-use asterion_diag::{ErrorReported, Report};
-use asterion_span::{FileId, NodeId, Symbol};
+use asterion_diag::ErrorReported;
+use asterion_span::{NodeId, Symbol};
 use asterion_spec::SpecRule;
 use asterion_syntax::ast;
 use asterion_syntax::{SyntaxKind, SyntaxToken};
@@ -12,8 +12,7 @@ use asterion_syntax::{SyntaxKind, SyntaxToken};
 use crate::body::{BodyLowering, Surrounding};
 use crate::code::{Expr, ExprId};
 use crate::expressions::tokens;
-use crate::item_tree::{Item, ItemKind, TypeShape, Visibility};
-use crate::lowering::Lowering;
+use crate::item_tree::ItemKind;
 use crate::module_scope::definition;
 use crate::names::{Constructor, Definition};
 use crate::types::Owner;
@@ -33,7 +32,7 @@ pub(crate) enum Callee {
     Method(ExprId, Symbol),
 }
 
-fn is_upper(token: &SyntaxToken) -> bool {
+pub(crate) fn is_upper(token: &SyntaxToken) -> bool {
     matches!(
         token.kind(),
         SyntaxKind::UpperIdent | SyntaxKind::SelfTypeKw
@@ -307,148 +306,5 @@ fn constructed(constructor: Result<Constructor, ErrorReported>) -> Expr {
     match constructor {
         Ok(constructor) => Expr::Constructor(constructor),
         Err(error) => Expr::Error(error),
-    }
-}
-
-impl Lowering<'_> {
-    /// Finds what `Open`, `OrderStatus.Open`, or `shop_api.Open` creates (MOD-28).
-    pub(crate) fn constructor(
-        &mut self,
-        words: &[SyntaxToken],
-    ) -> Result<Constructor, ErrorReported> {
-        match words {
-            [name] if name.kind() != SyntaxKind::SelfTypeKw => {
-                let found = self.names.constructors(self.symbol(name)).to_vec();
-                self.only_one(&found, name)
-            }
-            [module, name] if !is_upper(module) => {
-                let file = self.module(module)?;
-                let found = self.constructors_in(file, self.symbol(name));
-                if found.is_empty() {
-                    let item = self.item_of(module, name)?;
-                    return Err(self.creates_nothing(&definition(item), name));
-                }
-                self.only_one(&found, name)
-            }
-            [owner @ .., name] if !owner.is_empty() => {
-                let owner = self.owner(owner)?;
-                self.variant_of(&owner, name)
-            }
-            _ => self
-                .owner(words)
-                .and_then(|_| Err(self.missing(NodeId::ROOT))),
-        }
-    }
-
-    fn variant_of(
-        &mut self,
-        owner: &Owner,
-        name: &SyntaxToken,
-    ) -> Result<Constructor, ErrorReported> {
-        let node = self.node(name.clone());
-        let item = match owner {
-            Owner::Definition(Definition::Error(error)) => return Err(*error),
-            Owner::Definition(Definition::Type(item)) => self.names.program.item(*item),
-            Owner::Definition(_) | Owner::Param(_) => None,
-        };
-        let symbol = self.symbol(name);
-        let variants = item.map(|item| self.variants_of(item)).unwrap_or_default();
-        match item {
-            Some(item) if variants.contains(&symbol) => Ok(Constructor::Variant {
-                of: item.id,
-                name: symbol,
-            }),
-            _ => {
-                let message = format!("this type has no variant called `{}`", name.text());
-                let report = Report::new(SpecRule::MOD_28, self.place(node), message);
-                let names = variants.iter().map(|name| self.text(*name));
-                let report = crate::suggest::did_you_mean(report, name.text(), names);
-                Err(self.diagnostics.error(report))
-            }
-        }
-    }
-
-    /// The constructors called `name` that another module offers.
-    fn constructors_in(&self, file: FileId, name: Symbol) -> Vec<Constructor> {
-        let tree = (self.names.program.trees)(file);
-        let visible = tree.items.iter().filter(|item| {
-            let is_own = item.id.file == self.item.file;
-            is_own || item.visibility != Visibility::Private
-        });
-        let visible: Vec<&Item> = visible.collect();
-        let itself = visible.iter().find(|item| item.id.name == name);
-        if let Some(item) = itself
-            && let ItemKind::Type(TypeShape::Record | TypeShape::Other, abstraction) = &item.kind
-            && (*abstraction == crate::Abstraction::Transparent || file == self.item.file)
-        {
-            return vec![Constructor::Type(item.id)];
-        }
-        let with_variant = visible
-            .iter()
-            .filter(|item| self.variants_of(item).contains(&name));
-        with_variant
-            .map(|item| Constructor::Variant { of: item.id, name })
-            .collect()
-    }
-
-    fn only_one(
-        &mut self,
-        found: &[Constructor],
-        name: &SyntaxToken,
-    ) -> Result<Constructor, ErrorReported> {
-        match found {
-            [only] => Ok(*only),
-            [] => match self.names.find(self.symbol(name)) {
-                Some(definition) => Err(self.creates_nothing(&definition, name)),
-                None => Err(self.unknown(name, "type or variant", &[])),
-            },
-            _ => {
-                let text = name.text();
-                let owners = found.iter().filter_map(|constructor| match constructor {
-                    Constructor::Variant { of, .. } => Some(*of),
-                    Constructor::Type(_) => None,
-                });
-                let options: Vec<_> = owners
-                    .map(|owner| format!("`{}.{text}`", self.text(owner.name)))
-                    .collect();
-                let message = format!("several types have a variant called `{text}`");
-                let node = self.node(name.clone());
-                let report = Report::new(SpecRule::MOD_28, self.place(node), message)
-                    .note(format!("write {}", options.join(" or ")));
-                Err(self.diagnostics.error(report))
-            }
-        }
-    }
-
-    /// Reports the name of a type, trait, or effect where a value is needed.
-    fn creates_nothing(&mut self, definition: &Definition, name: &SyntaxToken) -> ErrorReported {
-        let text = name.text();
-        let (rule, message) = match definition {
-            Definition::Error(error) => return *error,
-            Definition::Type(item) if item.file != self.item.file && self.is_opaque(*item) => (
-                SpecRule::MOD_14,
-                format!("only the module that declares `{text}` can create or open it"),
-            ),
-            Definition::Type(_) | Definition::Primitive(_) => {
-                (SpecRule::MOD_24, format!("`{text}` is a type, not a value"))
-            }
-            Definition::Trait(_) => (
-                SpecRule::MOD_24,
-                format!("`{text}` is a trait, not a value"),
-            ),
-            Definition::Effect(_) => (
-                SpecRule::MOD_24,
-                format!("`{text}` is an effect, not a value"),
-            ),
-            Definition::Module(_) | Definition::Function(_) | Definition::Const(_) => {
-                return self.unknown(name, "type or variant", &[]);
-            }
-        };
-        self.error(rule, self.node(name.clone()), message)
-    }
-
-    fn is_opaque(&self, id: asterion_span::ItemId) -> bool {
-        let item = self.names.program.item(id);
-        item.is_some_and(|item| matches!(item.kind, ItemKind::Type(_, crate::Abstraction::Opaque)))
     }
 }

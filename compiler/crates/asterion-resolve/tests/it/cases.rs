@@ -21,7 +21,7 @@ fn report(cases: &'static str) -> String {
     report
 }
 
-// [MOD-06], [MOD-08], [MOD-11], [MOD-24], [MOD-28]
+// [MOD-06], [MOD-08], [MOD-11], [MOD-24]
 #[test]
 fn valid_programs() {
     for case in split(include_str!("../cases/valid.txt")) {
@@ -30,7 +30,7 @@ fn valid_programs() {
     }
 }
 
-// [MOD-04], [MOD-05], [MOD-08], [MOD-10], [MOD-11], [MOD-12], [MOD-22], [MOD-28]
+// [MOD-04], [MOD-05], [MOD-08], [MOD-10], [MOD-11], [MOD-12], [MOD-22]
 #[test]
 fn mistakes_with_modules() {
     assert_snapshot!(report(include_str!("../cases/modules_invalid.txt")));

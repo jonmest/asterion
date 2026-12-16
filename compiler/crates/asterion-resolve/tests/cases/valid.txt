@@ -29,8 +29,8 @@ import domain/order
 
 fn f() -> orders.Status {
   match orders.open() {
-    orders.Open => order.Closed
-    orders.Closed => order.Status.Open
+    Open => order.Status.Closed
+    Closed => order.Status.Open
   }
 }
 ----

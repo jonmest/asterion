@@ -97,6 +97,14 @@ pub enum Constructor {
         /// The name of the variant.
         name: Symbol,
     },
+    /// A variant that is written by name alone. If the expected type has such a variant, that is
+    /// the one (TYP-40).
+    Unqualified {
+        /// The name of the variant.
+        name: Symbol,
+        /// Its type if the expected type is not known.
+        fallback: Option<ItemId>,
+    },
 }
 
 /// The types that are built into the language (TYP-01 to TYP-04).
@@ -195,12 +203,15 @@ impl Names<'_> {
         (self.own.find(name)).or_else(in_prelude).or_else(built_in)
     }
 
-    /// Everything that `name` can create. More than one means that the name is ambiguous.
-    pub(crate) fn constructors(&self, name: Symbol) -> &[Constructor] {
-        let own = self.own.constructors(name);
-        match self.prelude {
-            Some(prelude) if own.is_empty() => prelude.constructors(name),
-            _ => own,
+    /// The type of the variant `name` where the expected type is not known (TYP-40, MOD-19).
+    pub(crate) fn owner_of_variant(&self, name: Symbol) -> Option<ItemId> {
+        if let [first, others @ ..] = self.own.owners(name) {
+            return others.is_empty().then_some(*first);
         }
+        let mut owners = self.prelude?.owners(name).iter().copied();
+        owners.find(|owner| {
+            let owner = self.program.text(owner.name);
+            owner == "Option" || owner == "Result"
+        })
     }
 }

@@ -10,6 +10,7 @@
 
 mod body;
 mod code;
+mod constructors;
 mod control;
 mod cycles;
 mod expressions;
@@ -32,6 +33,7 @@ pub use code::{
     Literal, Local, LocalId, Located, Mutability, Pattern, PatternId, Rest, Sign, Statement,
     TextPart, UnaryOperator,
 };
+pub use constructors::unknown_variant;
 pub use cycles::import_cycles;
 pub use item_tree::{
     Abstraction, Import, ImportedName, Item, ItemKind, ItemTree, TypeShape, Visibility, item_tree,

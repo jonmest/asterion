@@ -1,6 +1,8 @@
 //! What shorthand stands for, and which variable a name means.
 
-use asterion_resolve::{Argument, Body, Expr, ExprId, Literal, Pattern, PatternId, Statement};
+use asterion_resolve::{
+    Argument, Body, Constructor, Expr, ExprId, Literal, Pattern, PatternId, Statement,
+};
 use asterion_span::Symbol;
 
 use crate::project::Project;
@@ -161,4 +163,68 @@ fn dots_are_fields_or_calls() {
     assert_eq!(meaning("(a.b)(b)"), "#0.b(#1)");
     assert_eq!(meaning("a.0.1.b"), "#0.0.1.b");
     assert_eq!(meaning("add(a, b).c()"), "add(#0, #1)->c()");
+}
+
+/// What the name in the last function of `program` creates.
+fn constructor(program: &str) -> String {
+    let project = Project::new(program);
+    assert_eq!(project.problems(), Vec::<String>::new());
+    let (.., body) = project.results.last().unwrap();
+    let body = body.as_ref().unwrap();
+    let Expr::Block { value, .. } = &body.expressions[body.value].content else {
+        panic!("functions should have a block");
+    };
+    let Expr::Constructor(found) = &body.expressions[value.unwrap()].content else {
+        panic!("the test should end with a name");
+    };
+    match found {
+        Constructor::Type(item) => format!("type {}", project.symbols.text(item.name)),
+        Constructor::Variant { of, .. } => format!("{}.", project.symbols.text(of.name)),
+        Constructor::Unqualified { fallback, .. } => {
+            let owner = fallback.map(|item| project.symbols.text(item.name));
+            format!("expected type, or {owner:?}")
+        }
+    }
+}
+
+#[test]
+fn variants_without_their_type() {
+    let status = "type Status = | Open\n";
+    let order = "//! file: order\npub type Status = | Open\n//! file: main\nimport order\n";
+    for (program, expected) in [
+        (
+            format!("{status}fn f() -> Status {{ Open }}"),
+            "expected type, or Some(\"Status\")",
+        ),
+        (
+            format!("{status}fn f() -> Status {{ Status.Open }}"),
+            "Status.",
+        ),
+        (
+            format!("{status}type Door = | Open\nfn f() -> Status {{ Open }}"),
+            "expected type, or None",
+        ),
+        (
+            format!("{status}type Open = {{ x: i32 }}\nfn f() -> Open {{ Open }}"),
+            "type Open",
+        ),
+        (
+            format!("{order}fn f() -> order.Status {{ Open }}"),
+            "expected type, or None",
+        ),
+        (
+            format!("{order}fn f() -> order.Status {{ order.Status.Open }}"),
+            "Status.",
+        ),
+        (
+            "fn f() -> Option[i32] { None }".to_owned(),
+            "expected type, or Some(\"Option\")",
+        ),
+        (
+            "fn f() -> List[i32] { Empty }".to_owned(),
+            "expected type, or None",
+        ),
+    ] {
+        assert_eq!(constructor(&program), expected, "{program}");
+    }
 }

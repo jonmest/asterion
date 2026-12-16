@@ -16,14 +16,6 @@ fn f() -> i32 { let x = x; x }
 fn f() -> i32 { if true { let y = 1 } ; y }
 => main:1 error[MOD-24] `y`: there is no name called `y` here
 
-fn f() -> i32 { Some }
-fn g() -> i32 { Option }
-fn h() -> i32 { Fail }
-fn i() -> i32 { Soma(1) }
-=> main:2 error[MOD-24] `Option`: `Option` is a type, not a value
-=> main:3 error[MOD-24] `Fail`: `Fail` is an effect, not a value
-=> main:4 error[MOD-24] `Soma`: there is no type or variant called `Soma` here (did you mean `Some`?)
-
 type A = { x: i32, x: i32 }
 type B = | X | Y | X
 type A = i32
@@ -39,7 +31,6 @@ effect E { fn op() -> i32, fn op() -> i32 }
 
 fn f(x: Option[i32]) -> i32 { match x { (a, a) => a, Other(b) => b, Option.Some(c) => c } }
 => main:1 error[MOD-29] `a`: this pattern already has a variable called `a`
-=> main:1 error[MOD-24] `Other`: there is no type or variant called `Other` here
 
 fn f(x: i32[String], y: Show, z: Fail[i32], w: Self) -> i32 { x }
 => main:1 error[TYP-14] `i32[String]`: this type has no type parameters
@@ -73,7 +64,7 @@ fn g() -> i32 { Fail.rise() }
 fn h() -> i32 { Option.Soma(1) }
 => main:1 error[MOD-24] `size`: there is no function `size` for the type `List`
 => main:2 error[MOD-24] `rise`: the effect `Fail` has no operation called `rise` (did you mean `raise`?)
-=> main:3 error[MOD-28] `Soma`: this type has no variant called `Soma` (did you mean `Some`?)
+=> main:3 error[TYP-40] `Soma`: this type has no variant called `Soma` (did you mean `Some`?)
 
 fn f() -> i32 { let a = {
 => main:1 error[GRM-21] ``: expected an expression, found the end of the file

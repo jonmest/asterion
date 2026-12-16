@@ -18,7 +18,8 @@
 ## 3. Algebraic Data Types (Sum Types)
 - **[TYP-10]** Sum types are nominal and declared with `type Name[T] = | Variant1(...) | Variant2 { ... }`.
 - **[TYP-11]** Variants MAY carry zero payload, positional fields, or labeled fields.
-- **[TYP-40]** **Writing variants:** Where the expected type is known, a variant is written by name alone, both in patterns and in expressions: `match status { Open => ... }`. The same holds inside the module that declares it, if only one type there has a variant of that name. Elsewhere it is written with its type: `Status.Open`. Importing a type does not import its variants.
+- **[TYP-40]** **Writing variants:** Where the expected type is known, a variant is written by name alone, both in patterns and in expressions: `match status { Open => ... }`. The same holds inside the module that declares it, if only one type there has a variant of that name, and for the variants of `Option` and `Result` (`[MOD-19]`). Elsewhere it is written with its type: `Status.Open`. Importing a type does not import its variants.
+  - If a type that is created by its own name, such as a record, has the same name as the variant, the name alone means that type.
 - **[TYP-12]** On the JS target, sum types SHALL compile to tagged discriminated unions (e.g., `{ tag: "Variant", ... }`) with matching `.d.ts` definitions for TypeScript interop.
 - **[TYP-13]** Type aliases (`type Alias = ExistingType`) are transparent and interchangeable with their target; use `opaque type` per `[MOD-13]` for nominal abstraction.
 

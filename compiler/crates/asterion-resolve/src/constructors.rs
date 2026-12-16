@@ -1,0 +1,212 @@
+//! What creates a value, such as `Order`, `Open`, or `order.Status.Open` (TYP-40).
+
+use asterion_diag::{ErrorReported, Location, Report};
+use asterion_span::{Anchor, FileId, NodeId, Symbol};
+use asterion_spec::SpecRule;
+use asterion_syntax::{SyntaxKind, SyntaxToken};
+
+use crate::item_tree::{Item, Visibility};
+use crate::lowering::Lowering;
+use crate::module_scope::{ModuleScope, definition};
+use crate::names::{Constructor, Definition, Names};
+use crate::paths::is_upper;
+use crate::suggest::did_you_mean;
+use crate::types::Owner;
+
+impl Lowering<'_> {
+    pub(crate) fn constructor(
+        &mut self,
+        words: &[SyntaxToken],
+    ) -> Result<Constructor, ErrorReported> {
+        match words {
+            [name] if name.kind() != SyntaxKind::SelfTypeKw => self.one_name(name),
+            [module, name] if !is_upper(module) => self.in_other_module(module, name),
+            [owner @ .., name] if !owner.is_empty() => {
+                let owner = self.owner(owner)?;
+                self.variant_of(&owner, name)
+            }
+            _ => self
+                .owner(words)
+                .and_then(|_| Err(self.missing(NodeId::ROOT))),
+        }
+    }
+
+    fn one_name(&self, name: &SyntaxToken) -> Result<Constructor, ErrorReported> {
+        let name = self.symbol(name);
+        let item = match self.names.find(name) {
+            Some(Definition::Error(error)) => return Err(error),
+            Some(Definition::Type(id)) => self.names.program.item(id),
+            _ => None,
+        };
+        Ok(match item {
+            Some(item) if item.is_created_by_name(self.item.file) => Constructor::Type(item.id),
+            _ => Constructor::Unqualified {
+                name,
+                fallback: self.names.owner_of_variant(name),
+            },
+        })
+    }
+
+    /// Resolves `order.Order`.
+    fn in_other_module(
+        &mut self,
+        module: &SyntaxToken,
+        name: &SyntaxToken,
+    ) -> Result<Constructor, ErrorReported> {
+        let file = self.module(module)?;
+        let symbol = self.symbol(name);
+        let place = self.place(self.node(name.clone()));
+        let tree = (self.names.program.trees)(file);
+        if tree.named(symbol).is_none() {
+            let mut owners = visible_types(&self.names, file, self.item.file);
+            if let Some(owner) = owners.find(|item| item.variants(self.item.file).contains(&symbol))
+            {
+                let (module, name) = (module.text(), name.text());
+                let message = format!("`{name}` is a variant, so its type has to be written too");
+                let owner = self.text(owner.id.name);
+                let report = Report::new(SpecRule::TYP_40, place, message)
+                    .note(format!("write `{module}.{owner}.{name}`"));
+                return Err(self.diagnostics.error(report));
+            }
+        }
+        let item = self.item_of(module, name)?;
+        if item.is_created_by_name(self.item.file) {
+            return Ok(Constructor::Type(item.id));
+        }
+        let report = creates_nothing(definition(item), name.text(), &self.names, place);
+        Err(match report {
+            Some(report) => self.diagnostics.error(report),
+            None => self.missing(self.node(name.clone())),
+        })
+    }
+
+    fn variant_of(
+        &mut self,
+        owner: &Owner,
+        name: &SyntaxToken,
+    ) -> Result<Constructor, ErrorReported> {
+        let item = match owner {
+            Owner::Definition(Definition::Error(error)) => return Err(*error),
+            Owner::Definition(Definition::Type(item)) => self.names.program.item(*item),
+            Owner::Definition(_) | Owner::Param(_) => None,
+        };
+        let symbol = self.symbol(name);
+        let variants = item.map_or(&[][..], |item| item.variants(self.item.file));
+        if let Some(item) = item
+            && variants.contains(&symbol)
+        {
+            return Ok(Constructor::Variant {
+                of: item.id,
+                name: symbol,
+            });
+        }
+        let message = format!("this type has no variant called `{}`", name.text());
+        let place = self.place(self.node(name.clone()));
+        let report = Report::new(SpecRule::TYP_40, place, message);
+        let names = variants.iter().map(|name| self.text(*name));
+        let report = did_you_mean(report, name.text(), names);
+        Err(self.diagnostics.error(report))
+    }
+}
+
+/// The types in the module `file` that code in the file `from` can name.
+fn visible_types<'a>(
+    names: &Names<'a>,
+    file: FileId,
+    from: FileId,
+) -> impl Iterator<Item = &'a Item> + use<'a> {
+    let items = (names.program.trees)(file).items.iter();
+    items.filter(move |item| file == from || item.visibility != Visibility::Private)
+}
+
+/// The report about [`Constructor::Unqualified`] if neither the expected type nor the module says
+/// which type it belongs to.
+pub fn unknown_variant(name: Symbol, names: &Names<'_>, place: Anchor) -> Report {
+    let text = names.program.text(name);
+    let found = names.find(name);
+    let location = Location::Node(place);
+    if let Some(report) = found.and_then(|found| creates_nothing(found, &text, names, location)) {
+        return report;
+    }
+    let variants = variants_in_scope(names, place.item.file);
+    let mut options: Vec<String> = Vec::new();
+    for (owner, variant) in &variants {
+        if *variant == name {
+            options.push(format!("`{owner}.{text}`"));
+        }
+    }
+    if !options.is_empty() {
+        let message = format!("it is not clear which type the variant `{text}` belongs to");
+        return Report::new(SpecRule::TYP_40, location, message)
+            .note(format!("write {}", options.join(" or ")));
+    }
+    let own = names.own.names().iter();
+    let prelude = names.prelude.into_iter().flat_map(ModuleScope::names);
+    let variants = variants.iter().map(|(_, variant)| variant);
+    let candidates = own.chain(prelude).chain(variants);
+    let candidates = candidates
+        .map(|name| names.program.text(*name))
+        .filter(|name| name.starts_with(|first: char| first.is_ascii_uppercase()));
+    let message = format!("there is no type or variant called `{text}` here");
+    let report = Report::new(SpecRule::MOD_24, location, message);
+    did_you_mean(report, &text, candidates)
+}
+
+/// All variants of types that the module can name, each with the name of its type.
+fn variants_in_scope(names: &Names<'_>, from: FileId) -> Vec<(String, Symbol)> {
+    let mut found = Vec::new();
+    let mut seen = Vec::new();
+    let mut add = |item: &Item, owner: String| {
+        if !seen.contains(&item.id) {
+            seen.push(item.id);
+            let variants = item.variants(from).iter();
+            found.extend(variants.map(|variant| (owner.clone(), *variant)));
+        }
+    };
+    let scope = || names.own.names().iter();
+    for name in scope() {
+        if let Some(Definition::Type(id)) = names.own.find(*name)
+            && let Some(item) = names.program.item(id)
+        {
+            add(item, names.program.text(*name));
+        }
+    }
+    for name in scope() {
+        if let Some(Definition::Module(file)) = names.own.find(*name) {
+            let module = names.program.text(*name);
+            for item in visible_types(names, file, from) {
+                let owner = names.program.text(item.id.name);
+                add(item, format!("{module}.{owner}"));
+            }
+        }
+    }
+    found
+}
+
+/// The report about the name of a type, trait, or effect where a value is needed.
+fn creates_nothing(
+    definition: Definition,
+    text: &str,
+    names: &Names<'_>,
+    place: Location,
+) -> Option<Report> {
+    let is_hidden = |item: &Item| match place {
+        Location::Node(anchor) => !item.is_open_to(anchor.item.file),
+        Location::Text(_) => false,
+    };
+    let what = match definition {
+        Definition::Type(id) if names.program.item(id).is_some_and(is_hidden) => {
+            let message = format!("only the module that declares `{text}` can create or open it");
+            return Some(Report::new(SpecRule::MOD_14, place, message));
+        }
+        Definition::Type(_) | Definition::Primitive(_) => "a type",
+        Definition::Trait(_) => "a trait",
+        Definition::Effect(_) => "an effect",
+        Definition::Module(_)
+        | Definition::Function(_)
+        | Definition::Const(_)
+        | Definition::Error(_) => return None,
+    };
+    let message = format!("`{text}` is {what}, not a value");
+    Some(Report::new(SpecRule::MOD_24, place, message))
+}

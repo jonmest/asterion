@@ -39,7 +39,7 @@ pub type Status = | Open | Closed
 //! file: main
 import order.{Open}
 fn f() -> i32 { let _ = Open; 1 }
-=> main:1 error[MOD-28] `Open`: `Open` is a variant; import its type `Status` instead
+=> main:1 error[TYP-40] `Open`: `Open` is a variant, and only whole types can be imported (write `Open` where a `Status` is expected, and `Status.Open` elsewhere)
 
 //! file: a
 pub type A = | Open | Other
@@ -48,11 +48,11 @@ pub type B = | Open
 //! file: main
 import a.{A}
 import b.{B}
-fn f() -> A { Open }
 fn g() -> B { B.Open }
 fn h() -> A { A.Opens }
-=> main:3 error[MOD-28] `Open`: several types have a variant called `Open` (write `A.Open` or `B.Open`)
-=> main:5 error[MOD-28] `Opens`: this type has no variant called `Opens` (did you mean `Open`?)
+fn i() -> A { a.Open }
+=> main:4 error[TYP-40] `Opens`: this type has no variant called `Opens` (did you mean `Open`?)
+=> main:5 error[TYP-40] `Open`: `Open` is a variant, so its type has to be written too (write `a.A.Open`)
 
 //! file: a/order
 pub fn f() -> i32 { 1 }
@@ -78,15 +78,11 @@ pub opaque type Point = { x: i32 }
 //! file: main
 import email.{Choice, Email, Point}
 fn f() -> Email { Email("x") }
-fn g() -> Choice { Left }
 fn h() -> Point { Point { x: 1 } }
 fn i() -> Choice { Choice.Left }
 fn j() -> Email { email.Email("x") }
-=> main:2 error[MOD-14] `Email`: only the module that declares `Email` can create or open it
-=> main:3 error[MOD-24] `Left`: there is no type or variant called `Left` here
-=> main:4 error[MOD-14] `Point`: only the module that declares `Point` can create or open it
-=> main:5 error[MOD-28] `Left`: this type has no variant called `Left`
-=> main:6 error[MOD-14] `Email`: only the module that declares `Email` can create or open it
+=> main:4 error[TYP-40] `Left`: this type has no variant called `Left`
+=> main:5 error[MOD-14] `Email`: only the module that declares `Email` can create or open it
 
 type Hidden = { x: i32 }
 pub(pkg) type Internal = { x: i32 }

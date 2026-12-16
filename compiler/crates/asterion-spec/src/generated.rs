@@ -71,8 +71,6 @@ impl SpecRule {
     pub const MOD_08: Self = Self { id: "MOD-08", text: "Imports are qualified by default (`import domain/order` binds `order`); selective unqualified imports (`import domain/order.{Order, confirm}`) and aliases (`import domain/order as ord`) are permitted. A selective import also binds the module's own name, so `order.replay` works after `import domain/order.{Order}`. If two imports, or an import and a declaration, give the same name, it is a compile-time error; use an alias." };
     /// `MOD-24`
     pub const MOD_24: Self = Self { id: "MOD-24", text: "**Looking up names:** Local variables come first, then the module's own declarations and imports, then the prelude. A local variable therefore hides a module of the same name: after `let order = ...`, `order.total` is a field. Types, effects, and traits share one namespace within a module." };
-    /// `MOD-28`
-    pub const MOD_28: Self = Self { id: "MOD-28", text: "**Finding variants:** The variants of a type can be used wherever the type itself is imported or declared: after `import shop_api.{OrderStatus}`, `Open` is available, and after `import shop_api`, `shop_api.Open`. Variants are not imported on their own. `OrderStatus.Open` always works and is needed in two cases:\n- Several types have a variant with that name. Writing only `Open` is then a compile-time error.\n- A record type, an alias, or an `opaque` type that wraps another has the same name, which then means that type." };
     /// `MOD-29`
     pub const MOD_29: Self = Self { id: "MOD-29", text: "**No duplicate names:** Names SHALL be unique among the declarations of a module, the fields of a record or variant, the variants of a type, the operations of an effect, the functions of a trait or implementation, the parameters and the type parameters of a declaration, and the variables of a pattern. The alternatives of an or-pattern are separate patterns (`[EXP-13]`)." };
     /// `MOD-09`
@@ -134,7 +132,7 @@ impl SpecRule {
     /// `TYP-11`
     pub const TYP_11: Self = Self { id: "TYP-11", text: "Variants MAY carry zero payload, positional fields, or labeled fields." };
     /// `TYP-40`
-    pub const TYP_40: Self = Self { id: "TYP-40", text: "**Writing variants:** Where the expected type is known, a variant is written by name alone, both in patterns and in expressions: `match status { Open => ... }`. The same holds inside the module that declares it, if only one type there has a variant of that name. Elsewhere it is written with its type: `Status.Open`. Importing a type does not import its variants." };
+    pub const TYP_40: Self = Self { id: "TYP-40", text: "**Writing variants:** Where the expected type is known, a variant is written by name alone, both in patterns and in expressions: `match status { Open => ... }`. The same holds inside the module that declares it, if only one type there has a variant of that name, and for the variants of `Option` and `Result` (`[MOD-19]`). Elsewhere it is written with its type: `Status.Open`. Importing a type does not import its variants.\n- If a type that is created by its own name, such as a record, has the same name as the variant, the name alone means that type." };
     /// `TYP-12`
     pub const TYP_12: Self = Self { id: "TYP-12", text: "On the JS target, sum types SHALL compile to tagged discriminated unions (e.g., `{ tag: \"Variant\", ... }`) with matching `.d.ts` definitions for TypeScript interop." };
     /// `TYP-13`
@@ -740,7 +738,6 @@ impl SpecRule {
         Self::MOD_07,
         Self::MOD_08,
         Self::MOD_24,
-        Self::MOD_28,
         Self::MOD_29,
         Self::MOD_09,
         Self::MOD_10,

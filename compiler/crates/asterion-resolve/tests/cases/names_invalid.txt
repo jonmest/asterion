@@ -6,11 +6,6 @@ fn f() -> i32 { let x = x; x }
 ----
 fn f() -> i32 { if true { let y = 1 } ; y }
 ----
-fn f() -> i32 { Some }
-fn g() -> i32 { Option }
-fn h() -> i32 { Fail }
-fn i() -> i32 { Soma(1) }
-----
 type A = { x: i32, x: i32 }
 type B = | X | Y | X
 type A = i32

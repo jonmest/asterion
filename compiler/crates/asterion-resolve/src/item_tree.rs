@@ -106,6 +106,33 @@ pub enum Abstraction {
     Opaque,
 }
 
+impl Item {
+    /// The variants that code in the file `from` can use (MOD-14).
+    pub fn variants(&self, from: FileId) -> &[Symbol] {
+        if let ItemKind::Type(TypeShape::Sum(variants), _) = &self.kind
+            && self.is_open_to(from)
+        {
+            variants
+        } else {
+            &[]
+        }
+    }
+
+    /// Whether the name of this type creates its values in the file `from`, as for a record.
+    pub(crate) fn is_created_by_name(&self, from: FileId) -> bool {
+        let shape = matches!(
+            self.kind,
+            ItemKind::Type(TypeShape::Record | TypeShape::Other, _)
+        );
+        shape && self.is_open_to(from)
+    }
+
+    /// Whether code in the file `from` can see what this type consists of (MOD-14).
+    pub fn is_open_to(&self, from: FileId) -> bool {
+        self.id.file == from || !matches!(self.kind, ItemKind::Type(_, Abstraction::Opaque))
+    }
+}
+
 impl ItemTree {
     /// The first declaration called `name`.
     pub fn named(&self, name: Symbol) -> Option<&Item> {

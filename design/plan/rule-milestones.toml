@@ -9,7 +9,7 @@ M1 = [
 ]
 
 M2 = [
-  "MOD-04..MOD-06", "MOD-08", "MOD-10..MOD-12", "MOD-24", "MOD-28", "MOD-29",
+  "MOD-04..MOD-06", "MOD-08", "MOD-10..MOD-12", "MOD-24", "MOD-29",
   "TYP-01", "TYP-03", "TYP-04", "TYP-06", "TYP-07", "TYP-09..TYP-11", "TYP-13..TYP-18",
   "TYP-28", "TYP-29", "TYP-32", "TYP-40", "TYP-41", "TYP-43..TYP-45",
   "EXP-01..EXP-04", "EXP-06", "EXP-08..EXP-18", "EXP-22", "EXP-23", "EXP-25..EXP-27", "EXP-39",

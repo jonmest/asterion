@@ -36,9 +36,9 @@ pub type B = | Open
 //! file: main
 import a.{A}
 import b.{B}
-fn f() -> A { Open }
 fn g() -> B { B.Open }
 fn h() -> A { A.Opens }
+fn i() -> A { a.Open }
 ----
 //! file: a/order
 pub fn f() -> i32 { 1 }
@@ -62,7 +62,6 @@ pub opaque type Point = { x: i32 }
 //! file: main
 import email.{Choice, Email, Point}
 fn f() -> Email { Email("x") }
-fn g() -> Choice { Left }
 fn h() -> Point { Point { x: 1 } }
 fn i() -> Choice { Choice.Left }
 fn j() -> Email { email.Email("x") }

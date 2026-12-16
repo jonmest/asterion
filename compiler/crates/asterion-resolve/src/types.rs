@@ -7,7 +7,7 @@ use asterion_syntax::ast::{self, AstNode};
 use asterion_syntax::{SyntaxElement, SyntaxKind, SyntaxToken};
 
 use crate::code::Located;
-use crate::item_tree::{Item, ItemKind, Visibility};
+use crate::item_tree::{Item, Visibility};
 use crate::lowering::Lowering;
 use crate::module_scope::definition;
 use crate::names::{Definition, Primitive};
@@ -389,20 +389,6 @@ impl Lowering<'_> {
         match found {
             Found::Definition(definition) => Ok(Owner::Definition(definition)),
             Found::Param(param) | Found::Associated(param, _) => Ok(Owner::Param(param)),
-        }
-    }
-
-    /// The variants of a type, if other code in this module may use them.
-    pub(crate) fn variants_of(&self, item: &Item) -> Vec<Symbol> {
-        use crate::item_tree::{Abstraction, TypeShape};
-        let ItemKind::Type(TypeShape::Sum(variants), abstraction) = &item.kind else {
-            return Vec::new();
-        };
-        let is_hidden = *abstraction == Abstraction::Opaque && item.id.file != self.item.file;
-        if is_hidden {
-            Vec::new()
-        } else {
-            variants.clone()
         }
     }
 }
