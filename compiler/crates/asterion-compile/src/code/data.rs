@@ -90,7 +90,10 @@ impl Lowering<'_, '_> {
     pub(crate) fn constructor(&mut self, id: ExprId) -> Result<Expr, ErrorReported> {
         let creator = self.creator(id)?;
         let node = self.node(id);
-        let asterion_core::Ty::Function { parameters, result } = self.ty_of(id)? else {
+        let asterion_core::Ty::Function {
+            parameters, result, ..
+        } = self.ty_of(id)?
+        else {
             let ty = self.ty_of(id)?;
             return self.create(creator, ty, Vec::new(), node);
         };
@@ -104,6 +107,7 @@ impl Lowering<'_, '_> {
         let created = self.create(creator, *result, values, node)?;
         Ok(Expr::Closure {
             parameters: variables.into(),
+            effects: asterion_core::Ty::pure(),
             value: self.expressions.alloc(created),
         })
     }

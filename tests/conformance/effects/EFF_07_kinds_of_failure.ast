@@ -1,0 +1,27 @@
+fn check[X](is_fine: Bool, error: X) -> () / {Fail[X]} {
+  if !is_fine { Fail.raise(error) }
+}
+
+fn both[X, Y](first: X, second: Y, is_first: Bool) -> () / {Fail[X], Fail[Y]} {
+  check(!is_first, first)
+  check(false, second)
+}
+
+fn caught(is_first: Bool) -> i32 {
+  let outer: Result[i32, (i32, Bool)] = try {
+    let inner: Result[(), i32] = try both(1, (2, true), is_first)
+    match inner {
+      Ok(_) => 0
+      Err(error) => error
+    }
+  }
+  match outer {
+    Ok(value) => value
+    Err((number, _)) => number
+  }
+}
+
+test "the types of errors tell failures apart" {
+  assert(caught(true) == 1)
+  assert(caught(false) == 2)
+}

@@ -58,6 +58,8 @@ pub struct Body {
     pub variables: Arena<Variable>,
     /// The variables that are parameters.
     pub parameters: Vec<VariableId>,
+    /// Its effects, which are a `Row`. The caller provides a handler for each.
+    pub effects: Ty,
     /// The result.
     pub value: ExprId,
 }
@@ -100,6 +102,8 @@ pub enum Expr {
         types: Box<[Ty]>,
         /// The arguments, in the order of the parameters.
         arguments: Box<[ExprId]>,
+        /// Its effects.
+        effects: Effects,
     },
     /// Calls a value that is a function.
     Apply {
@@ -107,6 +111,8 @@ pub enum Expr {
         function: ExprId,
         /// The arguments.
         arguments: Box<[ExprId]>,
+        /// Its effects.
+        effects: Effects,
     },
     /// A declared function as a value.
     Function {
@@ -119,6 +125,8 @@ pub enum Expr {
     Closure {
         /// Its parameters.
         parameters: Box<[VariableId]>,
+        /// Its effects, which are a `Row`. Whoever calls it provides a handler for each.
+        effects: Ty,
         /// Its result.
         value: ExprId,
     },
@@ -195,8 +203,43 @@ pub enum Expr {
     },
     /// The opposite of a `Bool`.
     Not(ExprId),
+    /// Fails. The code up to the handler never continues (EFF-13).
+    Raise {
+        /// The error.
+        error: ExprId,
+        /// The effect `Fail` with the type of the error.
+        effects: Effects,
+    },
+    /// Catches a failure. The result is `Ok` or `Err` (EFF-19).
+    Try {
+        /// The handler, whose type is the effect that it catches. Only the code in `value` uses it.
+        handler: VariableId,
+        /// What can fail.
+        value: ExprId,
+    },
     /// Stops the program with a message.
     Panic(ExprId),
+}
+
+/// The effects of a call, and who handles them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Effects {
+    /// The effects, which are a `Row`.
+    pub row: Ty,
+    /// The handlers of `try` around the call, for effects of the row. The handlers of all other
+    /// effects come from the caller of the function or closure that contains the call.
+    pub handlers: Box<[VariableId]>,
+}
+
+impl Effects {
+    /// No effects.
+    #[must_use]
+    pub fn none() -> Self {
+        Self {
+            row: Ty::pure(),
+            handlers: Box::default(),
+        }
+    }
 }
 
 /// A value that is written out.

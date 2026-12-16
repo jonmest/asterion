@@ -27,7 +27,6 @@ const COMPARISONS: Feature = Feature::new(
     "comparisons of anything but numbers and `Bool` are",
 );
 const RETURN: Feature = Feature::new(SpecRule::EXP_22, "`return` is");
-const EFFECTS: Feature = Feature::new(SpecRule::EFF_04, "running code with effects is");
 const HOLES: Feature = Feature::new(SpecRule::TYP_18, "running code with a hole is");
 const OTHERS: Feature = Feature::new(SpecRule::EXP_01, "this kind of code is");
 
@@ -51,12 +50,6 @@ pub(crate) fn check(code: &Code<'_>) -> Diagnostics {
         report(CONSTANTS, name);
         return diagnostics;
     }
-    if let SignatureKind::Function(function) = &code.signature.kind
-        && (!function.effects.effects.is_empty() || function.effects.variable.is_some())
-    {
-        report(EFFECTS, name);
-        return diagnostics;
-    }
     for (_, expr) in code.body.expressions.iter() {
         if let Some(feature) = unsupported_expr(&expr.content, code) {
             report(feature, expr.node);
@@ -64,7 +57,7 @@ pub(crate) fn check(code: &Code<'_>) -> Diagnostics {
     }
     let uses = typed_places(code);
     // A type like this usually appears in many places, so only the first one is reported.
-    for feature in [FLOATS, CHARACTERS, EFFECTS, OTHERS] {
+    for feature in [FLOATS, CHARACTERS, OTHERS] {
         let mut uses = uses.iter();
         let first = uses.find(|place| contains(code, place.ty, feature));
         if let Some(place) = first {
@@ -131,10 +124,12 @@ fn unsupported_type(ty: &Ty) -> Option<Feature> {
             | Primitive::Unit
             | Primitive::Never => None,
         },
-        Ty::Named(..) | Ty::Tuple(_) | Ty::Function(_) | Ty::Param(_) => None,
-        // Every function type has a row, which is usually empty.
-        Ty::Row(row) => (!row.effects.is_empty()).then_some(EFFECTS),
-        Ty::Effect(..) => Some(EFFECTS),
+        Ty::Named(..)
+        | Ty::Tuple(_)
+        | Ty::Function(_)
+        | Ty::Row(_)
+        | Ty::Effect(..)
+        | Ty::Param(_) => None,
         Ty::Error(_) | Ty::Variable(_) => Some(OTHERS),
     }
 }
@@ -145,6 +140,9 @@ fn unsupported_expr(expr: &Expr, code: &Code<'_>) -> Option<Feature> {
         Expr::Literal(_)
         | Expr::Local(_)
         | Expr::Function(_)
+        | Expr::Operation { .. }
+        | Expr::Try(_)
+        | Expr::Question(_)
         | Expr::Constructor(_)
         | Expr::Closure(_)
         | Expr::Tuple(_)
@@ -163,7 +161,6 @@ fn unsupported_expr(expr: &Expr, code: &Code<'_>) -> Option<Feature> {
         Expr::Binary { operator, left, .. } => unsupported_comparison(*operator, code.ty(*left)?),
         Expr::Const(_) => Some(CONSTANTS),
         Expr::Return(_) => Some(RETURN),
-        Expr::Operation { .. } | Expr::Try(_) | Expr::Question(_) => Some(EFFECTS),
         Expr::Hole(_) => Some(HOLES),
         Expr::Error(_)
         | Expr::Text(_)

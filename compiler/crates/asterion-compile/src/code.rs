@@ -2,6 +2,7 @@
 
 pub(crate) mod data;
 pub(crate) mod expressions;
+pub(crate) mod failures;
 pub(crate) mod functions;
 pub(crate) mod lowering;
 pub(crate) mod operators;

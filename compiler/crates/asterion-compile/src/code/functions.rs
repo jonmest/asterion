@@ -1,5 +1,7 @@
 //! Calls, and functions as values.
 
+use std::mem;
+
 use asterion_core::{Expr, ExprId as CoreId, VariableId};
 use asterion_diag::ErrorReported;
 use asterion_resolve::{Argument, Closure, ExprId, ItemKind, Pattern, PatternId};
@@ -37,6 +39,11 @@ impl Lowering<'_, '_> {
         arguments: &[Argument],
     ) -> Result<Expr, ErrorReported> {
         let node = self.node(function);
+        if let asterion_resolve::Expr::Operation { .. } =
+            self.code.body.expressions[function].content
+        {
+            return self.raise(id, arguments);
+        }
         if let asterion_resolve::Expr::Function(_) = self.code.body.expressions[function].content {
             return self.direct_call(function, id, None, arguments);
         }
@@ -50,6 +57,7 @@ impl Lowering<'_, '_> {
         Ok(Expr::Apply {
             function: self.expr(function)?,
             arguments: self.values(arguments)?.into(),
+            effects: self.effects(id)?,
         })
     }
 
@@ -63,7 +71,7 @@ impl Lowering<'_, '_> {
         self.direct_call(id, id, Some(receiver), arguments)
     }
 
-    fn values(&mut self, arguments: &[Argument]) -> Result<Vec<CoreId>, ErrorReported> {
+    pub(crate) fn values(&mut self, arguments: &[Argument]) -> Result<Vec<CoreId>, ErrorReported> {
         let values = arguments.iter().map(|argument| self.expr(argument.value));
         values.collect()
     }
@@ -93,6 +101,7 @@ impl Lowering<'_, '_> {
         }
         let arguments = passed.iter().map(|argument| argument.value);
         let arguments: Box<[_]> = arguments.collect();
+        let effects = self.effects(call)?;
         let call = if self.is_intrinsic(function) {
             self.intrinsic(function, &arguments, self.node(name))?
         } else {
@@ -100,6 +109,7 @@ impl Lowering<'_, '_> {
                 function,
                 types,
                 arguments,
+                effects,
             }
         };
         Ok(self.after(steps, call))
@@ -177,7 +187,11 @@ impl Lowering<'_, '_> {
     }
 
     /// `|x| x + 1`
-    pub(crate) fn closure(&mut self, closure: &Closure) -> Result<Expr, ErrorReported> {
+    pub(crate) fn closure(&mut self, id: ExprId, closure: &Closure) -> Result<Expr, ErrorReported> {
+        let node = self.node(id);
+        let asterion_core::Ty::Function { effects, .. } = self.ty_of(id)? else {
+            return Err(self.broken(node, "a closure is not a function"));
+        };
         let mut parameters = Vec::new();
         let mut steps = Vec::new();
         for parameter in &closure.parameters {
@@ -195,7 +209,11 @@ impl Lowering<'_, '_> {
                 steps.push(asterion_core::Step { pattern, value });
             }
         }
-        let value = self.expr(closure.value)?;
+        // A closure uses the handlers of the place where it is called (EFF-30).
+        let around = mem::take(&mut self.handlers);
+        let value = self.expr(closure.value);
+        self.handlers = around;
+        let value = value?;
         let value = if steps.is_empty() {
             value
         } else {
@@ -204,6 +222,7 @@ impl Lowering<'_, '_> {
         };
         Ok(Expr::Closure {
             parameters: parameters.into(),
+            effects: *effects,
             value,
         })
     }

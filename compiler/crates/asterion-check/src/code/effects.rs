@@ -3,10 +3,11 @@
 use std::mem;
 
 use asterion_diag::Report;
+use asterion_resolve::ExprId;
 use asterion_span::{NodeId, Symbol};
 use asterion_spec::SpecRule;
 
-use crate::checker::Checker;
+use crate::checker::{Checker, TypeAt};
 use crate::types::rows::{Inclusion, Waiting, When};
 use crate::types::ty::{Ty, TyId};
 use crate::types::unify::Mismatch;
@@ -72,14 +73,15 @@ impl Checker<'_, '_> {
     }
 
     /// Adds the effects of a call to those of the code around it (EFF-03, EFF-06).
-    pub(crate) fn perform(&mut self, row: TyId, name: Option<Symbol>, node: NodeId) {
+    pub(crate) fn perform(&mut self, id: ExprId, row: TyId, name: Option<Symbol>) {
         let effects = self.unifier.effects(row);
         if !effects.known.is_empty() || effects.rest.is_some() {
+            self.found.effects.push(TypeAt { id, ty: row });
             self.pass_on(Performed {
                 row,
                 caught: Vec::new(),
                 name,
-                node,
+                node: self.node(id),
             });
         }
     }

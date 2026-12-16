@@ -5,10 +5,10 @@ use std::fmt::{self, Display, Formatter};
 use asterion_span::ItemId;
 
 use crate::tree::{
-    Arithmetic, Arm, Body, Comparison, Expr, ExprId, Field, Literal, Pattern, PatternId, Program,
-    Step, VariableId,
+    Arithmetic, Arm, Body, Comparison, Effects, Expr, ExprId, Field, Literal, Pattern, PatternId,
+    Program, Step, VariableId,
 };
-use crate::ty::TypeArguments;
+use crate::ty::{After, TypeArguments};
 
 impl Display for Program {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
@@ -20,7 +20,7 @@ impl Display for Program {
             f.write_str("(")?;
             let code = self.code(&function.body);
             f.write_str(&code.parameters(&function.body.parameters))?;
-            f.write_str(") ")?;
+            write!(f, "){} ", After(&function.body.effects))?;
             code.write(f, function.body.value, 0)?;
             f.write_str("\n")?;
         }
@@ -60,22 +60,30 @@ impl Code<'_> {
                 function,
                 types,
                 arguments,
+                effects,
             } => {
-                write!(f, "{}{}", self.name(*function), TypeArguments(types))?;
-                self.call(f, "", arguments, depth)
+                let name = format!("{}{}", self.name(*function), TypeArguments(types));
+                self.call(f, &name, arguments, depth)?;
+                handlers(f, effects)
             }
             Expr::Apply {
                 function,
                 arguments,
+                effects,
             } => {
                 self.write(f, *function, depth)?;
-                self.call(f, "", arguments, depth)
+                self.call(f, "", arguments, depth)?;
+                handlers(f, effects)
             }
             Expr::Function { function, types } => {
                 write!(f, "{}{}", self.name(*function), TypeArguments(types))
             }
-            Expr::Closure { parameters, value } => {
-                write!(f, "|{}| ", self.parameters(parameters))?;
+            Expr::Closure {
+                parameters,
+                effects,
+                value,
+            } => {
+                write!(f, "|{}|{} ", self.parameters(parameters), After(effects))?;
                 self.write(f, *value, depth)
             }
             Expr::Tuple(parts) => self.call(f, "", parts, depth),
@@ -99,8 +107,22 @@ impl Code<'_> {
                 self.calculation(f, id, depth)
             }
             Expr::Not(operand) => self.call(f, "not", &[*operand], depth),
+            Expr::Raise { .. } | Expr::Try { .. } => self.failure(f, id, depth),
             Expr::Panic(message) => self.call(f, "panic!", &[*message], depth),
         }
+    }
+
+    fn failure(&self, f: &mut Formatter<'_>, id: ExprId, depth: usize) -> fmt::Result {
+        let expr = &self.body.expressions[id];
+        if let Expr::Raise { error, effects } = expr {
+            self.call(f, &format!("raise {}", effects.row), &[*error], depth)?;
+            handlers(f, effects)?;
+        }
+        if let Expr::Try { handler, value } = expr {
+            write!(f, "try {} ", self.variable(*handler))?;
+            self.write(f, *value, depth)?;
+        }
+        Ok(())
     }
 
     fn calculation(&self, f: &mut Formatter<'_>, id: ExprId, depth: usize) -> fmt::Result {
@@ -266,6 +288,15 @@ impl Code<'_> {
     }
 }
 
+/// ` with #2`, or nothing if the handlers come from the caller.
+fn handlers(f: &mut Formatter<'_>, effects: &Effects) -> fmt::Result {
+    for (position, handler) in effects.handlers.iter().enumerate() {
+        let separator = if position == 0 { " with" } else { "," };
+        write!(f, "{separator} {handler:?}")?;
+    }
+    Ok(())
+}
+
 fn new_line(f: &mut Formatter<'_>, depth: usize) -> fmt::Result {
     write!(f, "\n{}", "  ".repeat(depth))
 }
@@ -352,6 +383,7 @@ mod tests {
                 patterns,
                 variables,
                 parameters: vec![x],
+                effects: Ty::pure(),
                 value,
             },
         };

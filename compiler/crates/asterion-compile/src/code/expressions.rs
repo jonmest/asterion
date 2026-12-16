@@ -11,7 +11,11 @@ use crate::code::lowering::Lowering;
 impl Lowering<'_, '_> {
     pub(crate) fn expr(&mut self, id: ExprId) -> Result<asterion_core::ExprId, ErrorReported> {
         let expr = self.content(id)?;
-        Ok(self.expressions.alloc(expr))
+        let value = self.expressions.alloc(expr);
+        if let Some(wanted) = self.code.checked.widened.get(&id).copied() {
+            return self.widen(id, value, wanted);
+        }
+        Ok(value)
     }
 
     fn content(&mut self, id: ExprId) -> Result<Expr, ErrorReported> {
@@ -86,7 +90,16 @@ impl Lowering<'_, '_> {
             return self.method_call(id, *receiver, arguments);
         }
         if let asterion_resolve::Expr::Closure(closure) = content {
-            return self.closure(closure);
+            return self.closure(id, closure);
+        }
+        if let asterion_resolve::Expr::Operation { .. } = content {
+            return self.raise_function(id);
+        }
+        if let asterion_resolve::Expr::Try(value) = content {
+            return self.try_(id, *value);
+        }
+        if let asterion_resolve::Expr::Question(value) = content {
+            return self.question(id, *value);
         }
         if let asterion_resolve::Expr::Constructor(_) = content {
             return self.constructor(id);

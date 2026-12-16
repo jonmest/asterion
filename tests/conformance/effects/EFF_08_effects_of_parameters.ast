@@ -1,0 +1,37 @@
+import std/list.{filter, fold, map}
+
+fn positive(number: i32) -> i32 / {Fail[i32]} {
+  if number < 0 { Fail.raise(number) } else { number }
+}
+
+fn sum(numbers: List[i32]) -> i32 / {Fail[i32]} {
+  fold(map(numbers, positive), 0, |total, number| total + number)
+}
+
+fn sum_or_error(numbers: List[i32]) -> i32 {
+  match try sum(numbers) {
+    Ok(total) => total
+    Err(error) => error
+  }
+}
+
+test "functions of lists pass on failures" {
+  assert(sum_or_error([1, 2, 3]) == 6)
+  assert(sum_or_error([1, -2, -3]) == -2)
+}
+
+test "a closure can fail" {
+  let numbers: List[i32] = [1, 2, 3]
+  let result: Result[List[i32], Bool] = try {
+    filter(numbers, |number| if number == 2 { Fail.raise(true) } else { true })
+  }
+  match result {
+    Err(error) => assert(error)
+    Ok(_) => panic("expected a failure")
+  }
+}
+
+test "the same function without effects" {
+  let numbers: List[i32] = [1, 2]
+  assert(fold(numbers, 0, |total, number| total + number) == 3)
+}

@@ -25,6 +25,15 @@ pub struct Checked {
     /// For each call, which parameter each of its arguments is for, counted from zero. The value
     /// before the dot of a method call is not listed.
     pub arguments: UnorderedMap<ExprId, Box<[usize]>>,
+    /// The effects of calls and of `?`, unless they have none.
+    pub effects: UnorderedMap<ExprId, TyId>,
+    /// The effect that each `try` catches.
+    pub caught: UnorderedMap<ExprId, TyId>,
+    /// Functions whose effects contain a type parameter, where other effects are allowed as well:
+    /// the type that is expected there.
+    pub widened: UnorderedMap<ExprId, TyId>,
+    /// The effects that the whole code can have.
+    pub row: Option<TyId>,
     /// The entries of `functions` in the order of the code.
     pub uses: Vec<Use>,
     /// The top-level values that are used, in the order of the code.

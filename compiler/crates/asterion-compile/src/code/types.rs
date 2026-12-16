@@ -25,8 +25,15 @@ impl Code<'_> {
             Ty::Function(function) => Some(asterion_core::Ty::Function {
                 parameters: self.core_types(&function.parameters)?,
                 result: Box::new(self.core_type(function.result)?),
+                effects: Box::new(self.core_type(function.row)?),
             }),
-            Ty::Row(_) | Ty::Effect(..) | Ty::Error(_) | Ty::Variable(_) => None,
+            Ty::Row(row) => self.core_types(&row.effects).map(asterion_core::Ty::Row),
+            Ty::Effect(id, arguments) => Some(asterion_core::Ty::Effect {
+                id: *id,
+                name: self.project.text(id.name),
+                arguments: self.core_types(arguments)?,
+            }),
+            Ty::Error(_) | Ty::Variable(_) => None,
         }
     }
 

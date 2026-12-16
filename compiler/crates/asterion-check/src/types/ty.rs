@@ -81,6 +81,17 @@ impl Types {
         &self.all[id]
     }
 
+    /// Whether both are functions, and the second one has other effects although the effects of the
+    /// first one contain a type parameter.
+    pub(crate) fn is_widened(&self, found: TyId, wanted: TyId) -> bool {
+        let (Ty::Function(found), Ty::Function(wanted)) = (self.get(found), self.get(wanted))
+        else {
+            return false;
+        };
+        let mut effects = self.get(found.row).parts();
+        found.row != wanted.row && effects.any(|effect| matches!(self.get(effect), Ty::Param(_)))
+    }
+
     pub(crate) fn depth(&self, id: TyId) -> usize {
         self.depths.get(&id).copied().unwrap_or(0)
     }

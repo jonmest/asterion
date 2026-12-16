@@ -8,7 +8,7 @@ use asterion_resolve::{Arm, Expr, ExprId, LocalId, PatternId, Primitive, Sign, S
 use asterion_span::{NodeId, Symbol};
 use asterion_spec::SpecRule;
 
-use crate::checker::{Checker, Hole};
+use crate::checker::{Checker, Hole, TypeAt};
 use crate::code::effects::Limit;
 use crate::code::methods::MethodCall;
 use crate::matches::coverage::{Candidate, Choice, ChoiceKind};
@@ -79,7 +79,12 @@ impl Checker<'_, '_> {
         let found = self.infer(id, node, want);
         self.record_expr(id, found);
         match want {
-            Some(want) if !self.passes_on(id) => self.expect(found, want, node),
+            Some(want) if !self.passes_on(id) => {
+                if let Ty::Function(_) = self.unifier.get(found) {
+                    self.found.wanted.push(TypeAt { id, ty: want.ty });
+                }
+                self.expect(found, want, node)
+            }
             Some(want) => want.ty,
             None => found,
         }
@@ -102,8 +107,8 @@ impl Checker<'_, '_> {
             E::Function(_) | E::Const(_) | E::Constructor(_) | E::Operation { .. } => {
                 self.name(id, n, want)
             }
-            E::Try(value) => self.try_(*value, n, want),
-            E::Question(value) => self.question(*value, n),
+            E::Try(value) => self.try_(id, *value, want),
+            E::Question(value) => self.question(id, *value),
             E::Hole(name) => self.hole(*name, n, want),
             E::Tuple(elements) => self.tuple(elements, want),
             E::List { elements, rest } => self.list(elements, *rest, n, want),

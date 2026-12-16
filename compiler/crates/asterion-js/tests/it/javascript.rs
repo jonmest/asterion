@@ -1,8 +1,8 @@
 //! How the JavaScript looks.
 
 use asterion_core::{
-    Arithmetic, Arm, Body, Comparison, Expr, ExprId, Function, Integer, Literal, Pattern, Program,
-    Step, Test, Ty, Variable, VariableId,
+    Arithmetic, Arm, Body, Comparison, Effects, Expr, ExprId, Function, Integer, Literal, Pattern,
+    Program, Step, Test, Ty, Variable, VariableId,
 };
 use asterion_span::{Arena, ItemId, SourceFiles, SymbolTable};
 use insta::assert_snapshot;
@@ -65,6 +65,7 @@ impl Writer {
             patterns: self.patterns,
             variables: self.variables,
             parameters,
+            effects: Ty::pure(),
             value,
         }
     }
@@ -97,6 +98,7 @@ fn sum() -> Function {
         function: function_id(),
         types: Box::default(),
         arguments: arguments.into(),
+        effects: Effects::none(),
     });
     let value = code.choice(is_done, total, again);
     Function {

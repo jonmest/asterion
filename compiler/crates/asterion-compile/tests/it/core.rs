@@ -109,3 +109,16 @@ fn apply_to(value: i32, change: fn(i32) -> i32) -> i32 { apply(change: change, v
 "
     ));
 }
+
+#[test]
+fn failures() {
+    assert_snapshot!(core(
+        "
+fn check(x: i32) -> i32 / {Fail[i32]} { if x < 0 { Fail.raise(x) } else { x } }
+fn caught(x: i32) -> Result[i32, i32] { try check(x) }
+fn passed_on(x: Result[i32, Bool]) -> i32 / {Fail[Bool]} { x? }
+fn attempt[T, E](code: fn() -> T / {Fail[i32] | E}) -> Result[T, i32] / E { try code() }
+fn hidden[E](code: fn() -> i32 / E) -> Result[i32, i32] / E { attempt(code) }
+"
+    ));
+}

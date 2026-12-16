@@ -20,7 +20,7 @@ Core ──────────────────►   asterion-js: tu
 messages from every step ►  asterion-render: shows them in the terminal
 ```
 
-`asterion test` runs all steps, and then the tests of a program with Node. So far, it supports whole numbers, `Bool`, tuples, records, sum types, lists, `let`, `if`, `match`, and functions, including closures and generic ones. The steps before it understand more.
+`asterion test` runs all steps, and then the tests of a program with Node. So far, it supports whole numbers, `Bool`, tuples, records, sum types, lists, `let`, `if`, `match`, functions, including closures and generic ones, and `Fail` with `try` and `?`. The steps before it understand more.
 
 We will follow this line through the steps:
 
@@ -130,9 +130,23 @@ function $double(x) {
 
 `$.i32` checks that the result fits the type. It is one of a few functions in `runtime.js`, which is part of every program.
 
+A function that can fail gets the **handlers** for its effects as a last parameter. Each `try` creates a handler, and `$.raise` throws an error for exactly one of them:
+
+```js
+function $check(number, $handlers) {
+  if (number < 0) {
+    return $.raise($handlers["Fail[i32]"], number);
+  } else {
+    return number;
+  }
+}
+```
+
+[Decision 0013](../design/decisions/0013-failures-in-javascript.md) says why.
+
 This crate sees only Core. Machine code will start from Core as well, so nothing before it has to change. [Decision 0011](../design/decisions/0011-core-and-javascript.md) says more.
 
-**Start reading at:** `code.rs`.
+**Start reading at:** `code.rs`, then `effects.rs`.
 
 ## The Small Crates
 | Crate | Job |

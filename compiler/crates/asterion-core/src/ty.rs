@@ -36,7 +36,56 @@ pub enum Ty {
         parameters: Box<[Ty]>,
         /// The type of its result.
         result: Box<Ty>,
+        /// Its effects, which are a `Row`.
+        effects: Box<Ty>,
     },
+    /// Effects, and type parameters that stand for others. Each is there once.
+    Row(Box<[Ty]>),
+    /// An effect, such as `Fail[i32]`. Only in a `Row`, and as the type of its handler.
+    Effect {
+        /// Its declaration.
+        id: ItemId,
+        /// Its name.
+        name: String,
+        /// What its type parameters stand for.
+        arguments: Box<[Ty]>,
+    },
+}
+
+impl Ty {
+    /// No effects.
+    #[must_use]
+    pub fn pure() -> Self {
+        Self::Row(Box::default())
+    }
+
+    /// Whether this is a `Row` without effects.
+    #[must_use]
+    pub fn is_pure(&self) -> bool {
+        matches!(self, Self::Row(effects) if effects.is_empty())
+    }
+
+    /// The types that this one consists of.
+    pub fn parts(&self) -> impl Iterator<Item = &Self> {
+        let (parts, others) = match self {
+            Self::Named { arguments, .. } | Self::Effect { arguments, .. } => {
+                (&arguments[..], [None, None])
+            }
+            Self::Tuple(parts) | Self::Row(parts) => (&parts[..], [None, None]),
+            Self::Function {
+                parameters,
+                result,
+                effects,
+            } => (&parameters[..], [Some(&**result), Some(&**effects)]),
+            Self::Integer(_)
+            | Self::Bool
+            | Self::String
+            | Self::Unit
+            | Self::Never
+            | Self::Parameter(_) => (&[][..], [None, None]),
+        };
+        parts.iter().chain(others.into_iter().flatten())
+    }
 }
 
 /// The types for whole numbers (TYP-01).
@@ -91,12 +140,32 @@ impl fmt::Display for Ty {
             Self::Parameter(name) => f.write_str(name),
             Self::Named {
                 name, arguments, ..
+            }
+            | Self::Effect {
+                name, arguments, ..
             } => write!(f, "{name}{}", TypeArguments(arguments)),
             Self::Tuple(parts) => write!(f, "({})", list(parts)),
-            Self::Function { parameters, result } => {
-                write!(f, "fn({}) -> {result}", list(parameters))
+            Self::Function {
+                parameters,
+                result,
+                effects,
+            } => {
+                write!(f, "fn({}) -> {result}{}", list(parameters), After(effects))
             }
+            Self::Row(effects) => write!(f, "{{{}}}", list(effects)),
         }
+    }
+}
+
+/// ` / {Fail[i32]}`, or nothing if there are no effects.
+pub(crate) struct After<'types>(pub(crate) &'types Ty);
+
+impl fmt::Display for After<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self.0.is_pure() {
+            return Ok(());
+        }
+        write!(f, " / {}", self.0)
     }
 }
 

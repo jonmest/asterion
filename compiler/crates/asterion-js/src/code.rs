@@ -2,9 +2,14 @@
 //!
 //! Code is written as statements where JavaScript allows them, and otherwise as an expression.
 
-use asterion_core::{Arithmetic, Body, Comparison, Expr, ExprId, Field, Literal, VariableId};
+use asterion_core::{
+    Arithmetic, Body, Comparison, Effects, Expr, ExprId, Field, Function, Literal, Ty, VariableId,
+};
 use asterion_span::{ItemId, UnorderedMap};
 
+use crate::effects::HANDLERS;
+use crate::hidden::HiddenParameters;
+use crate::keys::Keys;
 use crate::matches;
 use crate::names::Names;
 use crate::values;
@@ -20,25 +25,35 @@ pub(crate) enum Target {
     Ignored,
 }
 
+/// What the code of every function needs to know about the others.
+pub(crate) struct Shared {
+    /// The names of all functions.
+    pub(crate) functions: UnorderedMap<ItemId, String>,
+    pub(crate) keys: Keys,
+    pub(crate) hidden: HiddenParameters,
+}
+
 /// The code of one function or test.
 pub(crate) struct Code<'program> {
     pub(crate) body: &'program Body,
     /// The function, unless it is a test.
     own: Option<ItemId>,
-    functions: &'program UnorderedMap<ItemId, String>,
+    pub(crate) shared: &'program Shared,
+    pub(crate) hidden_parameters: Vec<String>,
     variables: UnorderedMap<VariableId, String>,
     /// The names of values that patterns look at more than once.
     pub(crate) named_values: UnorderedMap<ExprId, String>,
     /// If a loop repeats the function, and closures can keep its parameters: the names of the
-    /// variables that change. Each round copies them, because a closure keeps its own round.
+    /// variables that change, first those for `hidden_parameters`. Each round copies them, because a
+    /// closure keeps its own round.
     changing: Option<Vec<String>>,
 }
 
 impl<'program> Code<'program> {
     pub(crate) fn new(
         body: &'program Body,
-        own: Option<ItemId>,
-        functions: &'program UnorderedMap<ItemId, String>,
+        own: Option<&'program Function>,
+        shared: &'program Shared,
     ) -> Self {
         let mut names = Names::default();
         let mut variables = UnorderedMap::default();
@@ -46,10 +61,12 @@ impl<'program> Code<'program> {
             variables.insert(id, names.unique(&variable.name));
         }
         let named_values = matches::name_values(body, &mut names);
+        let hidden_parameters = own.map_or_else(Vec::new, |own| shared.hidden_parameters(own));
         let mut code = Self {
             body,
-            own,
-            functions,
+            own: own.map(|own| own.id),
+            shared,
+            hidden_parameters,
             variables,
             named_values,
             changing: None,
@@ -58,18 +75,38 @@ impl<'program> Code<'program> {
         if code.ends_with_itself(body.value)
             && body.expressions.iter().any(|(_, expr)| is_closure(expr))
         {
+            let keys = code
+                .hidden_parameters
+                .iter()
+                .map(|name| format!("{name}$2"));
             let parameters = body.parameters.iter();
-            let names = parameters.map(|id| names.unique(&body.variables[*id].name));
-            code.changing = Some(names.collect());
+            let parameters = parameters.map(|id| names.unique(&body.variables[*id].name));
+            code.changing = Some(keys.chain(parameters).collect());
         }
         code
     }
 
-    pub(crate) fn parameters(&self) -> Vec<&str> {
+    /// The parameters of the function.
+    pub(crate) fn parameters(&self) -> String {
+        let mut parameters = self.inputs();
+        if !self.body.effects.is_pure() {
+            parameters.push(HANDLERS);
+        }
+        parameters.join(", ")
+    }
+
+    /// The parameters that another round of the loop changes.
+    fn inputs(&self) -> Vec<&str> {
         match &self.changing {
             Some(names) => names.iter().map(String::as_str).collect(),
-            None => self.variables(&self.body.parameters),
+            None => self.kept_inputs(),
         }
+    }
+
+    /// The names of the parameters inside of the loop.
+    fn kept_inputs(&self) -> Vec<&str> {
+        let keys = self.hidden_parameters.iter().map(String::as_str);
+        keys.chain(self.variables(&self.body.parameters)).collect()
     }
 
     fn variables(&self, ids: &[VariableId]) -> Vec<&str> {
@@ -77,7 +114,8 @@ impl<'program> Code<'program> {
     }
 
     pub(crate) fn function(&self, id: ItemId) -> &str {
-        self.functions.get(&id).map_or("undefined", String::as_str)
+        let name = self.shared.functions.get(&id);
+        name.map_or("undefined", String::as_str)
     }
 
     /// All statements. A function that ends by calling itself becomes a loop, so that it needs no
@@ -91,7 +129,7 @@ impl<'program> Code<'program> {
         let code = self.statements(value, Target::Result, depth + 1);
         let mut copies = String::new();
         if let Some(changing) = &self.changing {
-            for (name, value) in self.variables(&self.body.parameters).iter().zip(changing) {
+            for (name, value) in self.kept_inputs().iter().zip(changing) {
                 let copy = format!("{}const {name} = {value};\n", indent(depth + 1));
                 copies.push_str(&copy);
             }
@@ -120,6 +158,8 @@ impl<'program> Code<'program> {
             | Expr::Negate { .. }
             | Expr::Compare { .. }
             | Expr::Not(_)
+            | Expr::Raise { .. }
+            | Expr::Try { .. }
             | Expr::Panic(_) => false,
         }
     }
@@ -142,10 +182,12 @@ impl<'program> Code<'program> {
             }
             Expr::Call {
                 function,
+                types,
                 arguments,
-                ..
+                effects,
             } if target == Target::Result && Some(*function) == self.own => {
-                self.repeat(arguments, depth)
+                let hidden = self.shared.hidden_arguments(*function, types);
+                self.repeat(hidden, arguments, effects, depth)
             }
             Expr::Literal(Literal::Unit) if target != Target::Ignored => {
                 format!("{space}return;\n")
@@ -168,6 +210,8 @@ impl<'program> Code<'program> {
             | Expr::Negate { .. }
             | Expr::Compare { .. }
             | Expr::Not(_)
+            | Expr::Raise { .. }
+            | Expr::Try { .. }
             | Expr::Panic(_) => {
                 // In parentheses, the braces of a record are not a block.
                 if target == Target::Ignored {
@@ -180,13 +224,31 @@ impl<'program> Code<'program> {
     }
 
     /// Starts the function again with other arguments.
-    fn repeat(&self, arguments: &[ExprId], depth: usize) -> String {
+    fn repeat(
+        &self,
+        hidden: Vec<String>,
+        arguments: &[ExprId],
+        effects: &Effects,
+        depth: usize,
+    ) -> String {
         let space = indent(depth);
-        let names = self.parameters().join(", ");
-        let values = self.list(arguments, depth);
-        match arguments {
-            [] => format!("{space}continue;\n"),
-            [_] => format!("{space}{names} = {values};\n{space}continue;\n"),
+        let mut names = self.inputs();
+        let is_same = hidden == self.hidden_parameters;
+        let mut values = hidden;
+        if is_same {
+            names.drain(..values.len());
+            values.clear();
+        }
+        values.extend(arguments.iter().map(|id| self.expr(*id, depth)));
+        // With the same types, the next round also has the same handlers.
+        if !is_same && !effects.row.is_pure() {
+            names.push(HANDLERS);
+            values.push(self.handlers(effects));
+        }
+        let (names, count, values) = (names.join(", "), values.len(), values.join(", "));
+        match count {
+            0 => format!("{space}continue;\n"),
+            1 => format!("{space}{names} = {values};\n{space}continue;\n"),
             _ => format!("{space}[{names}] = [{values}];\n{space}continue;\n"),
         }
     }
@@ -202,21 +264,31 @@ impl<'program> Code<'program> {
             }
             Expr::Call {
                 function,
+                types,
                 arguments,
-                ..
+                effects,
             } => {
-                let arguments = self.list(arguments, depth);
+                let hidden = self.shared.hidden_arguments(*function, types);
+                let arguments = self.arguments(hidden, arguments, effects, depth);
                 format!("{}({arguments})", self.function(*function))
             }
             Expr::Apply {
                 function,
                 arguments,
+                effects,
             } => {
                 let function = self.operand(*function, depth);
-                format!("{function}({})", self.list(arguments, depth))
+                let arguments = self.arguments(Vec::new(), arguments, effects, depth);
+                format!("{function}({arguments})")
             }
-            Expr::Function { function, .. } => self.function(*function).to_owned(),
-            Expr::Closure { parameters, value } => self.closure(parameters, *value, depth),
+            Expr::Function { function, types } => self.function_value(*function, types),
+            Expr::Closure {
+                parameters,
+                effects,
+                value,
+            } => self.closure(parameters, effects, *value, depth),
+            Expr::Raise { error, effects } => self.raise(*error, effects, depth),
+            Expr::Try { handler, value } => self.attempt(*handler, *value, depth),
             Expr::Tuple(parts) => format!("[{}]", self.list(parts, depth)),
             Expr::Create {
                 variant, fields, ..
@@ -227,29 +299,39 @@ impl<'program> Code<'program> {
                 format!("{}[{position}]", self.operand(*value, depth))
             }
             Expr::Field { value, name } => format!("{}.{name}", self.operand(*value, depth)),
-            Expr::Arithmetic {
-                operator,
-                ty,
-                left,
-                right,
-            } => {
-                let (left, right) = (self.operand(*left, depth), self.operand(*right, depth));
-                format!("$.{}({})", ty.name(), calculation(*operator, &left, &right))
-            }
-            Expr::Negate { ty, operand } => {
-                format!("$.{}(-{})", ty.name(), self.operand(*operand, depth))
-            }
-            Expr::Compare {
-                operator,
-                left,
-                right,
-            } => {
-                let (left, right) = (self.operand(*left, depth), self.operand(*right, depth));
-                format!("{left} {} {right}", symbol(*operator))
+            Expr::Arithmetic { .. } | Expr::Negate { .. } | Expr::Compare { .. } => {
+                self.calculation(id, depth)
             }
             Expr::Not(operand) => format!("!{}", self.operand(*operand, depth)),
             Expr::Panic(message) => format!("$.panic({})", self.expr(*message, depth)),
         }
+    }
+
+    fn calculation(&self, id: ExprId, depth: usize) -> String {
+        let expr = &self.body.expressions[id];
+        if let Expr::Arithmetic {
+            operator,
+            ty,
+            left,
+            right,
+        } = expr
+        {
+            let (left, right) = (self.operand(*left, depth), self.operand(*right, depth));
+            return format!("$.{}({})", ty.name(), calculation(*operator, &left, &right));
+        }
+        if let Expr::Compare {
+            operator,
+            left,
+            right,
+        } = expr
+        {
+            let (left, right) = (self.operand(*left, depth), self.operand(*right, depth));
+            return format!("{left} {} {right}", symbol(*operator));
+        }
+        if let Expr::Negate { ty, operand } = expr {
+            return format!("$.{}(-{})", ty.name(), self.operand(*operand, depth));
+        }
+        String::new()
     }
 
     /// Statements in the middle of an expression.
@@ -258,8 +340,21 @@ impl<'program> Code<'program> {
         format!("(() => {{\n{code}{}}})()", indent(depth))
     }
 
-    fn closure(&self, parameters: &[VariableId], value: ExprId, depth: usize) -> String {
-        let parameters = self.variables(parameters).join(", ");
+    fn closure(
+        &self,
+        parameters: &[VariableId],
+        effects: &Ty,
+        value: ExprId,
+        depth: usize,
+    ) -> String {
+        let mut parameters = self.variables(parameters);
+        if !effects.is_pure() {
+            parameters.push(HANDLERS);
+        }
+        self.arrow(&parameters.join(", "), value, depth)
+    }
+
+    pub(crate) fn arrow(&self, parameters: &str, value: ExprId, depth: usize) -> String {
         let needs_statements = matches!(
             self.body.expressions[value],
             Expr::Block { .. } | Expr::Match { .. }
@@ -327,6 +422,8 @@ impl<'program> Code<'program> {
             | Expr::Arithmetic { .. }
             | Expr::Negate { .. }
             | Expr::Not(_)
+            | Expr::Raise { .. }
+            | Expr::Try { .. }
             | Expr::Panic(_) => false,
         };
         if needs_parentheses {

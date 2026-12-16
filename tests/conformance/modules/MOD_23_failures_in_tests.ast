@@ -1,0 +1,9 @@
+type Problem = | NotFound | Broken { id: i32, name: String }
+
+// panics: it failed with Broken { id: 1, name: "a" }
+test "a failure that nothing catches" { Fail.raise(Broken { id: 1, name: "a" }) }
+
+// panics: it failed with NotFound
+test "a failure without fields" { Fail.raise(NotFound) }
+
+test "the next test still runs" { assert(1 == 1) }

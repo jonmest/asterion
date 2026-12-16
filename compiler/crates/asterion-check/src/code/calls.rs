@@ -245,7 +245,7 @@ impl Checker<'_, '_> {
         self.use_result(callable, call.want);
         self.check_arguments(callable, call.arguments, &positions);
         self.found.arguments.insert(call.id, positions.into());
-        self.perform(callable.row, callable.name, self.node(call.id));
+        self.perform(call.id, callable.row, callable.name);
         callable.result
     }
 

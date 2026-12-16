@@ -5,7 +5,7 @@ use asterion_resolve::{ExprId, Primitive};
 use asterion_span::{ItemId, NodeId};
 use asterion_spec::SpecRule;
 
-use crate::checker::Checker;
+use crate::checker::{Checker, TypeAt};
 use crate::code::calls::Callable;
 use crate::code::effects::{Performed, Scope};
 use crate::types::mismatch::Want;
@@ -74,7 +74,8 @@ impl Checker<'_, '_> {
     }
 
     // [EFF-19]
-    pub(crate) fn try_(&mut self, value: ExprId, node: NodeId, want: Option<Want>) -> TyId {
+    pub(crate) fn try_(&mut self, id: ExprId, value: ExprId, want: Option<Want>) -> TyId {
+        let node = self.node(id);
         let (Some(fail), Some(result)) = (self.context.fail(), self.context.result()) else {
             let error = self.broken(node, "the prelude has no failures");
             return self.poison(error);
@@ -94,6 +95,7 @@ impl Checker<'_, '_> {
         let error = self.caught(&performed, error, ok, node);
         let effect = Ty::Effect(fail, Box::new([error]));
         let effect = self.unifier.types.add(effect);
+        self.found.caught.push(TypeAt { id, ty: effect });
         for mut performed in performed {
             performed.caught.push(effect);
             self.pass_on(performed);
@@ -176,7 +178,8 @@ impl Checker<'_, '_> {
     }
 
     // [EFF-18]
-    pub(crate) fn question(&mut self, value: ExprId, node: NodeId) -> TyId {
+    pub(crate) fn question(&mut self, id: ExprId, value: ExprId) -> TyId {
+        let node = self.node(id);
         let (Some(fail), Some(result)) = (self.context.fail(), self.context.result()) else {
             let error = self.broken(node, "the prelude has no failures");
             return self.poison(error);
@@ -189,7 +192,7 @@ impl Checker<'_, '_> {
                     return self.poison(error);
                 };
                 let row = self.failure(fail, error);
-                self.perform(row, None, node);
+                self.perform(id, row, None);
                 return ok;
             }
             Ty::Error(_) | Ty::Primitive(Primitive::Never) => return ty,

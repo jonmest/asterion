@@ -48,6 +48,12 @@ pub(crate) struct Checker<'program, 'body> {
     pub(crate) choices: Vec<Choice>,
 }
 
+/// A type that belongs to an expression, besides its own type.
+pub(crate) struct TypeAt {
+    pub(crate) id: ExprId,
+    pub(crate) ty: TyId,
+}
+
 /// What was found out so far. The types can still contain variables.
 #[derive(Default)]
 pub(crate) struct Found {
@@ -58,6 +64,12 @@ pub(crate) struct Found {
     pub(crate) expected: UnorderedMap<PatternId, Creator>,
     functions: Vec<(ExprId, Use)>,
     pub(crate) arguments: UnorderedMap<ExprId, Box<[usize]>>,
+    pub(crate) effects: Vec<TypeAt>,
+    pub(crate) caught: Vec<TypeAt>,
+    /// Functions, and the types that are expected of them.
+    pub(crate) wanted: Vec<TypeAt>,
+    /// The effects of the declaration.
+    row: Option<TyId>,
 }
 
 impl Found {
@@ -143,6 +155,7 @@ impl<'program> Checker<'program, '_> {
             }
         };
         self.results.push(want);
+        self.found.row = Some(row);
         self.in_function(row, limit, |checker| {
             checker.expr(checker.body.value, Some(want))
         });
@@ -403,6 +416,28 @@ impl<'program> Checker<'program, '_> {
             }
             checked.functions.insert(id, used.clone());
             checked.uses.push(used);
+        }
+        for TypeAt { id, ty: row } in found.effects {
+            let node = self.node(id);
+            let row = self.finish_type(row, &mut checked.types, &mut done, node);
+            checked.effects.insert(id, row);
+        }
+        for TypeAt { id, ty: effect } in found.caught {
+            let node = self.node(id);
+            let effect = self.finish_type(effect, &mut checked.types, &mut done, node);
+            checked.caught.insert(id, effect);
+        }
+        for TypeAt { id, ty: wanted } in found.wanted {
+            let node = self.node(id);
+            let wanted = self.finish_type(wanted, &mut checked.types, &mut done, node);
+            let found = checked.expressions.get(&id);
+            if found.is_some_and(|found| checked.types.is_widened(*found, wanted)) {
+                checked.widened.insert(id, wanted);
+            }
+        }
+        if let Some(row) = found.row {
+            let row = self.finish_type(row, &mut checked.types, &mut done, NodeId::ROOT);
+            checked.row = Some(row);
         }
         for (_, expr) in self.body.expressions.iter() {
             if let Expr::Const(item) = expr.content {

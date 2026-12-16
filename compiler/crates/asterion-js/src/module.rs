@@ -3,7 +3,9 @@
 use asterion_core::{Function, Program, Test};
 use asterion_span::{ItemId, UnorderedMap};
 
-use crate::code::Code;
+use crate::code::{Code, Shared};
+use crate::hidden::HiddenParameters;
+use crate::keys::Keys;
 use crate::names::Names;
 use crate::values;
 
@@ -13,15 +15,19 @@ const RUNTIME: &str = include_str!("runtime.js");
 /// with an exit code other than zero if one of them fails.
 #[must_use]
 pub fn tests(program: &Program) -> String {
-    let functions = function_names(program);
+    let shared = Shared {
+        functions: function_names(program),
+        keys: Keys::new(program),
+        hidden: HiddenParameters::new(program),
+    };
     let mut text = RUNTIME.to_owned();
     for function in &program.functions {
         text.push('\n');
-        text.push_str(&declaration(function, &functions));
+        text.push_str(&declaration(function, &shared));
     }
     text.push_str("\n$.test([\n");
     for test in &program.tests {
-        text.push_str(&entry(test, &functions));
+        text.push_str(&entry(test, &shared));
     }
     text.push_str("]);\n");
     text
@@ -38,15 +44,16 @@ fn function_names(program: &Program) -> UnorderedMap<ItemId, String> {
     functions
 }
 
-fn declaration(function: &Function, functions: &UnorderedMap<ItemId, String>) -> String {
-    let code = Code::new(&function.body, Some(function.id), functions);
-    let parameters = code.parameters().join(", ");
+fn declaration(function: &Function, shared: &Shared) -> String {
+    let code = Code::new(&function.body, Some(function), shared);
+    let parameters = code.parameters();
     let name = code.function(function.id);
     format!("function {name}({parameters}) {{\n{}}}\n", code.body(1))
 }
 
-fn entry(Test { module, name, body }: &Test, functions: &UnorderedMap<ItemId, String>) -> String {
+fn entry(Test { module, name, body }: &Test, shared: &Shared) -> String {
     let name = values::string(&format!("{module}: {name}"));
-    let code = Code::new(body, None, functions).body(3);
-    format!("  {{\n    name: {name},\n    run: () => {{\n{code}    }},\n  }},\n")
+    let code = Code::new(body, None, shared);
+    let (parameters, code) = (code.parameters(), code.body(3));
+    format!("  {{\n    name: {name},\n    run: ({parameters}) => {{\n{code}    }},\n  }},\n")
 }

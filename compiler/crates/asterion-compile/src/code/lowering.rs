@@ -6,6 +6,7 @@ use asterion_diag::{Diagnostics, ErrorReported, Location, ice};
 use asterion_resolve::{Body, ExprId, LocalId, Signature, SignatureKind, TypeDefinition};
 use asterion_span::{Arena, ItemId, NodeId, UnorderedMap};
 
+use crate::code::failures::Handler;
 use crate::project::Project;
 
 /// The code of a declaration, and what is known about it.
@@ -46,6 +47,9 @@ pub(crate) struct Lowering<'program, 'diagnostics> {
     variables: Arena<Variable>,
     /// The variables in Core for those in the code.
     known: UnorderedMap<LocalId, VariableId>,
+    /// The handlers of `try` around the code, in the same function or closure. The innermost is the
+    /// last one.
+    pub(crate) handlers: Vec<Handler>,
     diagnostics: &'diagnostics mut Diagnostics,
 }
 
@@ -60,6 +64,7 @@ pub(crate) fn body(
         patterns: Arena::default(),
         variables: Arena::default(),
         known: UnorderedMap::default(),
+        handlers: Vec::new(),
         diagnostics,
     };
     let mut parameters = Vec::new();
@@ -67,11 +72,13 @@ pub(crate) fn body(
         parameters.push(lowering.declare(*parameter)?);
     }
     let value = lowering.expr(code.body.value)?;
+    let effects = lowering.ty(code.checked.row, NodeId::ROOT)?;
     Ok(asterion_core::Body {
         expressions: lowering.expressions,
         patterns: lowering.patterns,
         variables: lowering.variables,
         parameters,
+        effects,
         value,
     })
 }

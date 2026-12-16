@@ -1,0 +1,112 @@
+// Which `try` catches a failure, if a type parameter hides another failure of the same kind.
+
+fn in_block[E](hidden: fn() -> i32 / E) -> i32 / E {
+  let result: Result[i32, i32] = try {
+    if hidden() == 1 { Fail.raise(10) }
+    0
+  }
+  value(result)
+}
+
+fn run[E](code: fn() -> i32 / E) -> i32 / E { code() }
+
+fn in_closure[E](hidden: fn() -> i32 / E) -> i32 / E {
+  let result: Result[i32, i32] = try run(|| {
+    if hidden() == 1 { Fail.raise(10) }
+    0
+  })
+  value(result)
+}
+
+fn mixed[E](hidden: fn() -> i32 / E) -> i32 / {Fail[i32] | E} {
+  if hidden() == 1 { Fail.raise(10) }
+  0
+}
+
+fn in_function[E](hidden: fn() -> i32 / E) -> i32 / E {
+  let result: Result[i32, i32] = try mixed(hidden)
+  value(result)
+}
+
+fn attempt[T, X, E](code: fn() -> T / {Fail[X] | E}) -> Result[T, X] / E { try code() }
+
+fn in_parameter[E](hidden: fn() -> i32 / E) -> i32 / E {
+  let result: Result[i32, i32] = attempt(|| {
+    if hidden() == 1 { Fail.raise(10) }
+    0
+  })
+  value(result)
+}
+
+fn in_parameter_without_closure[E](hidden: fn() -> i32 / E) -> i32 / E {
+  let result: Result[i32, i32] = attempt(hidden)
+  value(result)
+}
+
+// The closure is stored, and its effects are only known where it is called.
+fn in_result[E](hidden: fn() -> i32 / E) -> fn() -> i32 / {Fail[i32] | E} {
+  || if hidden() == 1 { Fail.raise(10) } else { 0 }
+}
+
+fn in_stored_closure[E](hidden: fn() -> i32 / E) -> i32 / E {
+  let code = in_result(hidden)
+  let result: Result[i32, i32] = try code()
+  value(result)
+}
+
+fn in_loop[E](count: i32, hidden: fn() -> i32 / E) -> i32 / {Fail[i32] | E} {
+  if count == 0 { mixed(hidden) } else { in_loop(count - 1, || hidden()) }
+}
+
+fn value(result: Result[i32, i32]) -> i32 {
+  match result {
+    Ok(value) => value
+    Err(error) => error
+  }
+}
+
+fn outside(code: fn() -> i32 / {Fail[i32]}) -> i32 {
+  match try code() {
+    Ok(value) => value
+    Err(error) => error + 1
+  }
+}
+
+fn fails() -> i32 / {Fail[i32]} { Fail.raise(5) }
+
+test "the hidden failure passes through" {
+  assert(outside(|| in_block(fails)) == 6)
+  assert(outside(|| in_closure(fails)) == 6)
+  assert(outside(|| in_function(fails)) == 6)
+  assert(outside(|| in_parameter(fails)) == 6)
+  assert(outside(|| in_parameter_without_closure(fails)) == 6)
+  assert(outside(|| in_stored_closure(fails)) == 6)
+  assert(outside(|| in_loop(100, fails)) == 6)
+}
+
+test "the named failure is caught" {
+  assert(in_block(|| 1) == 10)
+  assert(in_closure(|| 1) == 10)
+  assert(in_function(|| 1) == 10)
+  assert(in_parameter(|| 1) == 10)
+  assert(in_stored_closure(|| 1) == 10)
+  assert(outside(|| in_loop(100, || 1)) == 11)
+}
+
+test "a parameter that names the effect is caught" {
+  match attempt(fails) {
+    Ok(_) => panic("expected a failure")
+    Err(error) => assert(error == 5)
+  }
+}
+
+test "a closure uses the handlers where it is called" {
+  let created: Result[fn() -> i32 / {Fail[i32]}, i32] = try {
+    if false { Fail.raise(0) }
+    || Fail.raise(3)
+  }
+  match created {
+    Ok(closure) => assert(outside(closure) == 4)
+    Err(_) => panic("the closure was not called yet")
+  }
+}
