@@ -123,6 +123,8 @@ impl<'program> Lowering<'program> {
         let message = format!("there is no {what} called `{text}` here");
         let own = self.names.own.names().iter();
         let prelude = self.names.prelude.into_iter().flat_map(ModuleScope::names);
+        // The modules that the prelude imports cannot be used here.
+        let prelude = prelude.filter(|name| self.names.find(**name).is_some());
         let names = own.chain(prelude).chain(&self.type_params).chain(more);
         let is_upper = |name: &str| name.starts_with(|first: char| first.is_ascii_uppercase());
         let primitives = Primitive::ALL.map(|primitive| primitive.name().to_owned());

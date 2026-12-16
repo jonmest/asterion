@@ -70,3 +70,12 @@ fn g(x: a.Status) -> Unit { b.f(x) }
 fn f() -> i32 { let x = missing_name; x + "a" }
 fn g(x: i32) -> i32 { x.0 + x.name }
 fn h(x: (i32, i32)) -> i32 { x.2 }
+----
+import std/list
+fn a(x: List[i32]) -> List[i32] { list.map(x, |n| n + 1) }
+fn b(x: List[i32]) -> List[i32] { x.reverse() }
+fn c(x: List[i32]) -> List[i32] { x.filtr(|n| n > 1) }
+fn d(x: List[i32]) -> List[String] { x.map(|n| n + 1) }
+----
+fn a(x: List[i32]) -> List[i32] { list.map(x, |n| n + 1) }
+fn b(x: List[i32]) -> List[i32] { map(x, |n| n + 1) }

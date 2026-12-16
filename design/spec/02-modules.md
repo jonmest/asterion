@@ -41,6 +41,8 @@
   - **Effect:** `Fail`.
   - **Traits:** `Eq`, `Ord`, `Hash`, `Debug`, `Display`, `Iter`, and the operator traits `Add`, `Sub`, `Mul`, `Div`, `Rem`, and `Neg`.
   - **Functions:** `panic` and `assert`.
+
+  A collection is declared together with its functions in a module of the standard library, such as `std/list`. So `items.map(f)` works without an import (`[EXP-39]`).
 - **[MOD-20]** No I/O, clock, randomness, or environment effects SHALL exist in the prelude or as ambient globals.
 
 ## 7. Tests

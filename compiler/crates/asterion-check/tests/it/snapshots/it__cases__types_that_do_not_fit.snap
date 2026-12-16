@@ -132,3 +132,17 @@ fn h(x: (i32, i32)) -> i32 { x.2 }
 => main:2 error[EXP-25] `x`: this is `i32`, which is not a tuple
 => main:2 error[TYP-06] `x`: this is `i32`, which is not a record
 => main:3 error[EXP-25] `x.2`: this tuple has 2 elements, so the last one is `.1`
+
+import std/list
+fn a(x: List[i32]) -> List[i32] { list.map(x, |n| n + 1) }
+fn b(x: List[i32]) -> List[i32] { x.reverse() }
+fn c(x: List[i32]) -> List[i32] { x.filtr(|n| n > 1) }
+fn d(x: List[i32]) -> List[String] { x.map(|n| n + 1) }
+=> main:3 error[EXP-39] `x.reverse()`: `reverse` is private to the module of `List`
+=> main:4 error[EXP-39] `x.filtr(|n| n > 1)`: there is no function `filtr` for the type `List` (did you mean `filter`?)
+=> main:5 error[TYP-15] `n + 1`: this should be `String`, but is `i32` (this is the result of the closure)
+
+fn a(x: List[i32]) -> List[i32] { list.map(x, |n| n + 1) }
+fn b(x: List[i32]) -> List[i32] { map(x, |n| n + 1) }
+=> main:1 error[MOD-24] `list`: there is no name called `list` here
+=> main:2 error[MOD-24] `map`: there is no name called `map` here

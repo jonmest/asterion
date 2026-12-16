@@ -11,6 +11,7 @@ use crate::files::{File, Source};
 use crate::project::Project;
 
 const PRELUDE: &str = include_str!("../../../../stdlib/src/prelude.ast");
+const LIST: &str = include_str!("../../../../stdlib/src/list.ast");
 
 /// What came out of [`compile`].
 #[derive(Debug, Default)]
@@ -76,15 +77,16 @@ fn parse<'symbols>(
     files: &mut SourceFiles,
     diagnostics: &mut Diagnostics,
 ) -> Result<Project<'symbols>, ErrorReported> {
-    let prelude = Source {
-        path: "prelude.ast".to_owned(),
-        module: "prelude".to_owned(),
-        text: PRELUDE.to_owned(),
+    let library = |module: &str, text: &str| Source {
+        path: format!("{module}.ast"),
+        module: module.to_owned(),
+        text: text.to_owned(),
     };
     let mut parse = |source| File::parse(source, files, symbols, diagnostics);
     Ok(Project {
         symbols,
-        prelude: parse(prelude)?,
+        prelude: parse(library("prelude", PRELUDE))?,
+        library: vec![parse(library("std/list", LIST))?],
         others: sources.into_iter().map(parse).collect::<Result<_, _>>()?,
     })
 }

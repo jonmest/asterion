@@ -1,0 +1,30 @@
+/// Linked lists.
+
+/// A linked list. `[first, ..rest]` creates one and takes it apart.
+///
+/// The compiler knows the names of its variants.
+pub opaque type List[T] =
+  | Empty
+  | Link(T, List[T])
+
+/// Changes each element.
+pub fn map[A, B](items: List[A], change: fn(A) -> B) -> List[B] {
+  reverse(items.fold([], |done, item| [change(item), ..done]))
+}
+
+/// Keeps the elements for which `condition` is true.
+pub fn filter[T](items: List[T], condition: fn(T) -> Bool) -> List[T] {
+  reverse(items.fold([], |done, item| if condition(item) { [item, ..done] } else { done }))
+}
+
+/// Combines all elements into one value. It begins with `start`, and adds one element at a time.
+pub fn fold[T, R](items: List[T], start: R, combine: fn(R, T) -> R) -> R {
+  match items {
+    [] => start
+    [first, ..rest] => fold(rest, combine(start, first), combine)
+  }
+}
+
+fn reverse[T](items: List[T]) -> List[T] {
+  items.fold([], |done, item| [item, ..done])
+}

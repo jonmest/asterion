@@ -12,6 +12,7 @@ use asterion_span::{FileId, ItemId, SourceFiles, SymbolTable, TextRange};
 use asterion_syntax::ast::{AstNode, SourceFile};
 
 pub(crate) const PRELUDE: &str = include_str!("../../../../../stdlib/src/prelude.ast");
+const LIST: &str = include_str!("../../../../../stdlib/src/list.ast");
 
 struct File {
     id: FileId,
@@ -49,6 +50,7 @@ impl Project {
         };
         let mut modules = Modules::default();
         project.add_file("prelude", PRELUDE);
+        modules.insert("std/list", project.add_file("std/list", LIST));
         let text = if text.starts_with("//! file: ") {
             text.to_owned()
         } else {
@@ -96,7 +98,7 @@ impl Project {
         let names = |index: usize| Names {
             program,
             own: &scopes[index],
-            prelude: (index > 0).then(|| &scopes[0]),
+            prelude: (index > 1).then(|| &scopes[0]),
         };
         let mut signatures: Vec<(ItemId, Signature)> = Vec::new();
         let mut bodies = Vec::new();

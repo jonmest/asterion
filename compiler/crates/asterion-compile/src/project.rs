@@ -19,7 +19,9 @@ use crate::files::File;
 pub(crate) struct Project<'symbols> {
     pub(crate) symbols: &'symbols SymbolTable,
     pub(crate) prelude: File,
-    /// All files except the prelude.
+    /// The modules of the standard library that the prelude imports.
+    pub(crate) library: Vec<File>,
+    /// The files of the program itself.
     pub(crate) others: Vec<File>,
 }
 
@@ -42,7 +44,8 @@ impl Project<'_> {
     /// them is an error.
     pub(crate) fn compile(&self, found: &mut Vec<Diagnostics>) -> Option<Program> {
         let mut modules = Modules::default();
-        for file in &self.others {
+        // The prelude needs its own modules, so they replace others with the same path.
+        for file in self.others.iter().chain(&self.library) {
             modules.insert(file.module.clone(), file.id);
         }
         let scopes = self.scopes(&modules, found);
@@ -57,7 +60,8 @@ impl Project<'_> {
     }
 
     pub(crate) fn into_files(self) -> impl Iterator<Item = File> {
-        iter::once(self.prelude).chain(self.others)
+        let library = iter::once(self.prelude).chain(self.library);
+        library.chain(self.others)
     }
 
     /// The text of a name.
@@ -84,11 +88,12 @@ impl Project<'_> {
     }
 
     fn files(&self) -> impl Iterator<Item = &File> {
-        iter::once(&self.prelude).chain(&self.others)
+        let library = iter::once(&self.prelude).chain(&self.library);
+        library.chain(&self.others)
     }
 
     fn file(&self, id: FileId) -> &File {
-        let mut files = self.others.iter();
+        let mut files = self.others.iter().chain(&self.library);
         files.find(|file| file.id == id).unwrap_or(&self.prelude)
     }
 
@@ -100,8 +105,12 @@ impl Project<'_> {
         let mut scopes = Vec::new();
         for file in self.files() {
             let (scope, problems) = asterion_resolve::module_scope(file.id, &program);
-            let unused = asterion_resolve::unused_imports(&file.syntax, &file.tree, &program);
-            found.extend([problems, unused]);
+            found.push(problems);
+            // The prelude imports names for all other modules.
+            if file.id != self.prelude.id {
+                let unused = asterion_resolve::unused_imports(&file.syntax, &file.tree, &program);
+                found.push(unused);
+            }
             scopes.push(scope);
         }
         scopes
@@ -116,9 +125,9 @@ impl Project<'_> {
         let tree = |file| &self.file(file).tree;
         let program = self.names(modules, &tree);
         let mut declarations = Vec::new();
-        for (file, own) in self.files().zip(scopes) {
-            let is_prelude = file.id == self.prelude.id;
-            let prelude = scopes.first().filter(|_| !is_prelude);
+        let first_of_program = 1 + self.library.len();
+        for (index, (file, own)) in self.files().zip(scopes).enumerate() {
+            let prelude = scopes.first().filter(|_| index >= first_of_program);
             let names = Names {
                 program,
                 own,

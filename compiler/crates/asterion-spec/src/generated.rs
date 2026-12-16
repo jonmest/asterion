@@ -94,7 +94,7 @@ impl SpecRule {
     /// `MOD-18`
     pub const MOD_18: Self = Self { id: "MOD-18", text: "Opaque types SHALL NOT implicitly coerce to or from their underlying type across module boundaries." };
     /// `MOD-19`
-    pub const MOD_19: Self = Self { id: "MOD-19", text: "A small prelude is imported into every module. It contains exactly:\n- **Types:** the primitive types, `Option`, `Result`, `Ordering`, `List`, `Array`, `Map`, `Set`, and `Range`, with the variants of `Option` and `Result`.\n- **Effect:** `Fail`.\n- **Traits:** `Eq`, `Ord`, `Hash`, `Debug`, `Display`, `Iter`, and the operator traits `Add`, `Sub`, `Mul`, `Div`, `Rem`, and `Neg`.\n- **Functions:** `panic` and `assert`." };
+    pub const MOD_19: Self = Self { id: "MOD-19", text: "A small prelude is imported into every module. It contains exactly:\n- **Types:** the primitive types, `Option`, `Result`, `Ordering`, `List`, `Array`, `Map`, `Set`, and `Range`, with the variants of `Option` and `Result`.\n- **Effect:** `Fail`.\n- **Traits:** `Eq`, `Ord`, `Hash`, `Debug`, `Display`, `Iter`, and the operator traits `Add`, `Sub`, `Mul`, `Div`, `Rem`, and `Neg`.\n- **Functions:** `panic` and `assert`.\n\nA collection is declared together with its functions in a module of the standard library, such as `std/list`. So `items.map(f)` works without an import (`[EXP-39]`)." };
     /// `MOD-20`
     pub const MOD_20: Self = Self { id: "MOD-20", text: "No I/O, clock, randomness, or environment effects SHALL exist in the prelude or as ambient globals." };
     /// `MOD-22`

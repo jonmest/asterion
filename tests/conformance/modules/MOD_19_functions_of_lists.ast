@@ -1,0 +1,30 @@
+type Item = { name: String, price: i32 }
+
+fn count(n: i32, items: List[i32]) -> List[i32] {
+  if n == 0 { items } else { count(n - 1, [n, ..items]) }
+}
+
+// A module can have its own function with the same name.
+fn fold(n: i32) -> i32 { n }
+
+test "each element is changed" {
+  let items: List[Item] = [Item { name: "tea", price: 3 }, Item { name: "cake", price: 5 }]
+  let prices = items.map(|item| item.price)
+  assert(prices.fold(0, |all, price| all * 10 + price) == 35)
+}
+
+test "some elements are kept, in the same order" {
+  let items: List[i32] = [1, 2, 3, 4]
+  let even = items.filter(|n| n % 2 == 0)
+  assert(even.fold(0, |all, n| all * 10 + n) == 24)
+}
+
+test "empty lists" {
+  let items: List[i32] = []
+  assert(items.map(|n| n + 1).filter(|_| true).fold(7, |all, n| all + n) == fold(7))
+}
+
+test "long lists" {
+  let items = count(100000, [])
+  assert(items.map(|_| 1).filter(|n| n == 1).fold(0, |all, n| all + n) == 100000)
+}
