@@ -34,6 +34,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "asterion-core"
+version = "0.0.0"
+dependencies = [
+ "asterion-span",
+]
+
+[[package]]
 name = "asterion-diag"
 version = "0.0.0"
 dependencies = [

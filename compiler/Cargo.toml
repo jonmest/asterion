@@ -10,6 +10,7 @@ publish = false
 
 [workspace.dependencies]
 asterion-check = { path = "crates/asterion-check" }
+asterion-core = { path = "crates/asterion-core" }
 asterion-diag = { path = "crates/asterion-diag" }
 asterion-fmt = { path = "crates/asterion-fmt" }
 asterion-render = { path = "crates/asterion-render" }

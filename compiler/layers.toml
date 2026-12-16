@@ -44,6 +44,10 @@ internal = [
 ]
 external = []
 
+[crates.asterion-core]
+internal = ["asterion-span"]
+external = []
+
 [crates.asterion-render]
 internal = ["asterion-diag", "asterion-span", "asterion-spec"]
 external = ["serde_json"]
