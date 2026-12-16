@@ -40,7 +40,7 @@
 ## 5. Build & Execution Speed Budgets
 - **[TST-12]** Test execution SHALL use `cargo-nextest` with a configured `slow-timeout` in `compiler/.config/nextest.toml` so regressions in individual test latency are flagged immediately.
 - **[TST-13]** `compiler/Cargo.toml` SHALL set `[profile.dev.package."*"] opt-level = 2` so dependencies (Salsa, Cranelift, snapshot/proptest libs) execute fast while workspace crates retain fast incremental debug compiles.
-- **[TST-14]** `compiler/.cargo/config.toml` SHALL configure a fast linker (`mold` on Linux, `lld` on macOS/Windows) where available, and CI SHALL cache Cargo build artifacts across runs.
+- **[TST-14]** Linking SHALL be fast without setup. On x86-64 Linux, Rust already uses `lld` by default, so no linker is configured. CI SHALL cache the installed tools and Cargo build artifacts.
 
 ## 6. Quality of Tests
 - **[TST-18]** A bug fix SHALL come with a test that fails without the fix.

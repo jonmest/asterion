@@ -4,8 +4,8 @@ Baseline conventions follow the [Google Rust Style Guide](https://google.github.
 
 ## 1. Error Resilience & Safety
 - **[STD-01]** `unsafe` code SHALL be forbidden in the whole `compiler/` workspace, without exceptions. It is allowed only in `runtime/native/`, where each block SHALL have a `// SAFETY:` comment saying why it is correct, and where tests SHALL also run under Miri as far as Miri supports them.
-- **[STD-02]** Non-test code in the compiler SHALL NOT contain anything that can crash on purpose or by accident: `unwrap()`, `expect()`, `panic!()`, `unreachable!()`, `todo!()`, `unimplemented!()`, or `[ ]` indexing into slices and strings. Problems in user code produce diagnostics (enforcing `[ARC-02]`).
-- **[STD-03]** WHERE an internal invariant cannot be expressed in the type system, code SHALL use `ice!(...)` from `asterion-diag` with an explanation. It reports an internal compiler error with a request to file a bug, and lets the rest of the compiler continue with a poison value. It is the only place where `clippy::panic` may be suppressed.
+- **[STD-02]** Non-test code in the compiler SHALL NOT contain anything that can crash on purpose or by accident: `unwrap()`, `expect()`, `panic!()`, `unreachable!()`, `todo!()`, `unimplemented!()`, or `[ ]` indexing into slices and strings. Problems in user code produce diagnostics (enforcing `[ARC-02]`). The one exception is `Arena` in `asterion-span`: using an index with the wrong arena is a compiler bug, and returning an `Option` there would burden every pass.
+- **[STD-03]** WHERE an internal invariant cannot be expressed in the type system, code SHALL use `ice!(...)` from `asterion-diag` with an explanation. It reports an internal compiler error with a request to file a bug, and lets the rest of the compiler continue with a poison value. It does not panic.
 
 ## 2. Explicitness & Exhaustiveness
 - **[STD-04]** Rust source files SHALL NOT use wildcard imports (`use foo::*`), mirroring `[MOD-09]`.
@@ -25,7 +25,7 @@ Baseline conventions follow the [Google Rust Style Guide](https://google.github.
 - **[STD-14]** Compiler passes and Salsa queries SHALL NOT store hidden mutable state (`Cell`, `RefCell`, `Mutex`, `OnceLock`, statics, thread-locals) that bypasses dependency tracking. A pass MAY use ordinary `&mut` values that it owns.
 
 ## 5. Spec Traceability
-- **[STD-15]** WHEN emitting a compiler diagnostic tied to a normative rule, the diagnostic constructor SHALL accept a typed `SpecRule` variant from `asterion-spec`, never a raw string code (enforcing `[ARC-04]`).
+- **[STD-15]** WHEN emitting a compiler diagnostic tied to a normative rule, the diagnostic constructor SHALL accept a typed `SpecRule` constant from `asterion-spec`, never a raw string code (enforcing `[ARC-04]`).
 
 ## 6. Strict Typing
 - **[STD-16]** Every kind of ID, index, or number with a meaning SHALL have its own type (`ExprId`, not `u32`). Constructing one SHALL be possible only where it is valid.

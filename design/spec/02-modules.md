@@ -47,7 +47,7 @@
   - **Types:** the primitive types, `Option`, `Result`, `Ordering`, `List`, `Array`, `Slice`, `Map`, `Set`, `Range`, and `Secret` (`[RMT-11]`), with the variants of `Option` and `Result`.
   - **Effect:** `Fail`.
   - **Traits:** `Eq`, `Ord`, `Hash`, `Debug`, `Display`, `Encode`, `Decode`, `Iter`, and the operator traits `Add`, `Sub`, `Mul`, `Div`, `Rem`, and `Neg`.
-  - **Functions:** `panic`, `assert`, and `copy` (`[MODE-39]`).
+  - **Functions:** `panic`, `assert`, `copy` (`[MODE-39]`), and `trace` (`[TOL-04]`).
 - **[MOD-20]** No I/O, clock, randomness, or environment effects SHALL exist in the prelude or as ambient globals.
 
 ## 7. Tests
@@ -68,6 +68,9 @@
   ```
   - The input type SHALL implement `Arbitrary`, which can be derived. An opaque type implements it by hand, so that generated values pass its checks.
   - When an input fails, the runner searches for a smaller one that also fails, then reports it together with the seed that reproduces the run.
+- **[MOD-27]** **Unchanged tests are skipped:** Because a test handles all its effects itself (`[MOD-23]`), it gives the same result until its code changes. `asterion test` therefore skips a test that passed before if neither the test nor anything it uses has changed, and reports how many it skipped. Code that the test uses is found through the compiler, not by file.
+  - The compiler version, target, and build options count as part of the code. Tests that failed always run again, and so do tests that reach `extern` declarations outside the standard library.
+  - Property tests use the same seed every time. `asterion test --all` runs every test and gives property tests a new seed.
 
 ## 8. Platform-Specific Files
 - **[MOD-26]** A module MAY have a separate file for each platform: `clock.native.ast` and `clock.js.ast` both define the module `clock`. The suffixes are `native`, `js`, `browser`, and `node`; the last two are more specific than `js` and take priority over it.

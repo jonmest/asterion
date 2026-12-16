@@ -22,6 +22,7 @@
 | `10-programs.md` | PRG | `main`, exit, system effects |
 | `11-remote.md` | RMT | Typed calls between programs |
 | `12-packages.md` | PKG | Packages, dependencies, layers |
+| `13-tools.md` | TOL | Lints, tracing, debugging, recordings |
 
 ## 3. Terms
 - **Block:** code between `{` and `}`. A value "belongs to" the block in which it was created.

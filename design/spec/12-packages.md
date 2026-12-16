@@ -25,8 +25,35 @@
 - **[PKG-06]** Only `pub` declarations can be imported from another package, and only from packages listed as dependencies. Dependencies of dependencies are not available.
 
 ## 3. Versions
-- **[PKG-07]** A program contains exactly one version of each package, so a type is never incompatible with itself. If dependencies need versions that cannot be combined, the build fails and explains which packages disagree.
+- **[PKG-07]** **One version of everything a package can see:** Versions are compatible if they have the same first number (for `0.x` versions, the same first two). Of compatible versions, a program contains only one. Versions that are not compatible MAY exist side by side, as long as no package can see two of them. Their types, effects, and traits are then unrelated and can never meet.
+  - A package **sees** its own dependencies, and any package named in the public declarations of a package it sees. Public declarations include signatures, public types, and trait implementations for public types, but not what an `opaque` type wraps.
+  - Packages that contain `extern` declarations SHALL NOT exist in two versions, because foreign code can have global state and names that collide.
+  - If these rules cannot be met, the build fails and shows which packages need which version, and where the types appear in public declarations.
+
+  ```text
+  shop ─┬─ invoices ── json 1.8    used only inside invoices
+        └─ reports ─── json 2.3    used only inside reports: both versions are allowed
+  ```
 - **[PKG-08]** `asterion.lock` records the exact version and content hash of every package. Builds use it unchanged; only `asterion update` changes it. A package whose content does not match its hash is rejected.
+- **[PKG-14]** **Version numbers are checked:** `asterion publish` compares the public declarations with the previous release and determines the smallest version number allowed. The author MAY choose a higher one, for example when behavior changes, but not a lower one. `asterion publish --check` only reports the result and the reasons.
+
+  | Change | Number |
+  |---|---|
+  | Removing or changing a public declaration, including any change to an effect row | first |
+  | Adding a variant, a field of a record that is not `opaque`, an effect operation, or a trait function without a default | first |
+  | Containing `extern` declarations for the first time, dropping a target, or requiring a newer language version | first |
+  | Moving to an incompatible version of a dependency that appears in public declarations | first |
+  | Adding a public declaration | second |
+  | Everything else | third |
+
+  A change that the compiler cannot show to be harmless counts as a change of the first number. In `0.x` versions, the second number takes the place of the first, and the third that of the second.
+- **[PKG-15]** **Updates explain themselves:** `asterion update` moves dependencies to the newest compatible versions and shows for each what was added, whether new functions use system effects that the package did not use before, and whether new `extern` declarations appeared:
+  ```text
+  postgres 2.1.0 → 2.2.0    3 new functions, no new effects
+  kafka    1.4.2 → 1.5.0    1 new function, which uses Net for the first time
+  json     1.8.3            2.0.0 is available: 2 breaking changes (asterion update json@2)
+  ```
+  It compares the versions itself instead of trusting the version number, and rejects a release that breaks `[PKG-14]`.
 
 ## 4. Layers
 - **[PKG-09]** A package MAY declare layers. The compiler then rejects imports that cross them in the wrong direction, so the intended architecture cannot erode:

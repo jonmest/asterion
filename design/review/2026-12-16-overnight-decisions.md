@@ -2,6 +2,9 @@
 
 Choices made without asking, while closing the gaps in the specification. All of them can still be changed cheaply. The first table lists the ones that everyday code will notice.
 
+**Confirmed by Jon on 2026-12-16:** 1, 2, 3, and 6. `HashMap` and `HashSet` were added for speed (`[TYP-51]`).
+**Changed:** 8. Incompatible versions may exist side by side if no package can see both (`[PKG-07]`).
+
 ## Please check these
 | # | Decision | Example | Main alternative | Rule |
 |---|---|---|---|---|

@@ -1,7 +1,7 @@
 # Which milestone implements which rule. `spec_check` verifies that every rule of the
 # language chapters appears exactly once. "A..B" covers all existing rules in between.
 
-M0 = ["ARC-04", "ARC-22", "ARC-25"]
+M0 = ["ARC-04", "ARC-22"]
 
 M1 = [
   "LEX-01..LEX-25", "GRM-01..GRM-20", "MOD-01", "MOD-02", "MOD-07", "MOD-09",
@@ -22,12 +22,12 @@ M3 = [
   "TYP-02", "TYP-05", "TYP-12", "TYP-31", "TYP-46..TYP-48",
   "EXP-05", "EXP-07", "EXP-20", "EXP-21", "EXP-30", "EXP-44",
   "FFI-10", "FFI-11", "PRG-01", "PRG-02", "PRG-04", "PRG-05",
-  "ARC-11", "ARC-16", "ARC-19", "ARC-23", "ARC-29",
+  "ARC-11", "ARC-16", "ARC-19", "ARC-23", "ARC-25", "ARC-29", "TOL-04",
 ]
 
 M4 = [
-  "MOD-03", "MOD-13..MOD-19", "MOD-21..MOD-23", "MOD-25",
-  "TYP-19..TYP-27", "TYP-30", "TYP-33..TYP-39", "TYP-42", "TYP-49", "TYP-50",
+  "MOD-03", "MOD-13..MOD-19", "MOD-21..MOD-23", "MOD-25", "MOD-27",
+  "TYP-19..TYP-27", "TYP-30", "TYP-33..TYP-39", "TYP-42", "TYP-49..TYP-51",
   "EXP-19", "EXP-28", "EXP-29", "EXP-42", "MODE-31",
   "PKG-01..PKG-06", "PKG-09",
 ]
@@ -50,7 +50,7 @@ M7 = [
 
 M8 = [
   "FFI-01..FFI-08", "FFI-12", "FFI-13", "FFI-18", "FFI-20..FFI-23", "MOD-26", "PRG-08",
-  "RMT-01..RMT-14",
+  "RMT-01..RMT-14", "TOL-01..TOL-03", "TOL-05..TOL-08",
 ]
 
 M9 = [
@@ -59,7 +59,7 @@ M9 = [
 
 M10 = [
   "EFF-25", "EFF-32", "FFI-09", "FFI-14..FFI-17", "FFI-19", "FFI-24",
-  "PKG-07", "PKG-08", "PKG-10..PKG-13",
+  "PKG-07", "PKG-08", "PKG-10..PKG-15",
 ]
 
 M11 = ["ARC-17"]

@@ -73,7 +73,7 @@ Source (.ast)
 ## 5. Toolchain
 - **[ARC-21]** **Severity:** Anything this specification forbids is an error. Warnings are for code that is valid but probably wrong, such as unreachable match arms, unused variables and imports, and costly copies. `--deny-warnings` turns them into errors. There is no way to turn a warning off globally; a single one is silenced where it occurs, by rewriting the code (for example `let _ = x`).
 - **[ARC-22]** **Diagnostics:** Every diagnostic SHALL say what is wrong in plain words, point to the place, and suggest a fix where one is known. `asterion explain MODE-09` prints the rule behind it with an example.
-- **[ARC-23]** **Commands:** The `asterion` program offers `new`, `check`, `build`, `run`, `test`, `fmt`, `doc`, `explain`, `update`, `audit`, `schema`, and `lsp`.
+- **[ARC-23]** **Commands:** The `asterion` program offers `new`, `check`, `build`, `run`, `test`, `fmt`, `doc`, `explain`, `debug`, `replay`, `update`, `publish`, `audit`, `schema`, and `lsp`.
 - **[ARC-24]** **Formatting:** `asterion fmt` has one style and no options. Formatting SHALL NOT change the meaning of a program or lose comments, and formatting twice gives the same result as once.
 - **[ARC-25]** **Reproducible builds:** The same source, lock file, and compiler version SHALL give byte-for-byte the same output.
 - **[ARC-26]** **Stopping and cleanup:** When a computation is stopped (`[EFF-13]`), the operation it was waiting in returns a stop signal instead of a value. Compiled code checks for this signal after every call that can be stopped, runs its pending `defer` expressions, and passes the signal on. Both backends use this method; neither relies on C++ or JS exceptions for it.

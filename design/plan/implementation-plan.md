@@ -59,7 +59,7 @@ Measured on 2026-12-16 with Node 26.1. These are small loops on one machine, so 
 
 ### M0 — Foundations
 **Goal:** a repository in which it is hard to do things wrong.
-- Copy `engineering/starter/` to the root: `justfile` and `compiler/`. Create empty crates only when a milestone needs them.
+- `justfile` and `compiler/` with the strict configuration. Crates are created only when a milestone needs them.
 - `asterion-span`: `FileId`, `TextRange`, `Symbol` and its table, `Anchor`, `Idx<T>` and `Arena<T>`, `UnorderedMap`, `UnorderedSet`. The symbol table is owned by the database and passed in, never global.
 - `asterion-spec`: generated from `design/spec/` by `cargo xtask codegen`.
 - `asterion-diag`: `Diagnostic`, `Severity`, `ErrorReported`, `ice!`.
@@ -105,9 +105,9 @@ Measured on 2026-12-16 with Node 26.1. These are small loops on one machine, so 
 ### M4 — Traits, Collections, Packages, Tests
 **Goal:** real domain code.
 - Traits with associated types, conditional implementations, required traits, and default methods; `deriving`; opaque types.
-- `stdlib/`: `Option`, `Result`, `List`, `Array`, `Map`, `Set`, text, `Decimal`, and JSON. From here on, the standard library is written in Asterion.
+- `stdlib/`: `Option`, `Result`, `List`, `Array`, `Map`, `Set`, `HashMap`, `HashSet`, text, `Decimal`, and JSON. From here on, the standard library is written in Asterion.
 - `asterion-project`: manifest, `path` dependencies, workspaces, and layers.
-- `asterion test` with property tests.
+- `asterion test` with property tests. Tests whose code has not changed are skipped (`[MOD-27]`).
 - Tagged templates and interpolation with `Display`.
 
 **Done when:** `shop_api` (without `deriving (Remote)`) and `shop_backend/src/domain` check and pass their tests in the interpreter and on JS; the JSON format has a conformance test for every row of `[TYP-26]`; every function in the standard library is documented and tested.
@@ -145,6 +145,7 @@ Measured on 2026-12-16 with Node 26.1. These are small loops on one machine, so 
 - `std/http`, `deriving (Remote)`, `asterion schema`, and OpenAPI export.
 - `ui`: rendering, events, commands, small local state, and wrapped JS components. Start with a virtual DOM, because it is simple and can be replaced without changing user code.
 - The editor support becomes complete: completion, renaming, and quick fixes.
+- Project lints (`[TOL-01]`), and `asterion debug` with recording and replaying (`[TOL-05]`–`[TOL-08]`).
 
 **Done when:** `shop_frontend` works in a browser against a server on Node; breaking the API on purpose is caught by `asterion schema check`; the download for a hello-world page is under 20 kB compressed.
 
@@ -154,6 +155,7 @@ Measured on 2026-12-16 with Node 26.1. These are small loops on one machine, so 
 - One copy of generic code per type, unboxed records, and memory layouts.
 - Reference counting on MIR, with reuse of memory.
 - `runtime/native`: memory, strings, numbers, panics, and growing stacks.
+- Debug information, so that `asterion debug` works for native programs.
 - `asterion-codegen-cranelift` for development, then `asterion-codegen-llvm` for releases.
 
 **Done when:** all tests up to M6 pass on both native backends; no test leaks memory or frees it twice, checked with a counting allocator; a development build of the shop's domain takes under one second.
@@ -164,7 +166,7 @@ Measured on 2026-12-16 with Node 26.1. These are small loops on one machine, so 
 - Fibers on several threads, thread-safe counts, and C calls on separate threads.
 - `Net` with TLS, HTTP server and client, logs and traces with OpenTelemetry.
 - Packages `postgres` (written in Asterion) and `kafka` (wrapping librdkafka).
-- The package registry client, lock file, and `asterion audit`.
+- The package registry client, lock file, `asterion audit`, and checked version numbers with `asterion publish` and `asterion update` (`[PKG-14]`, `[PKG-15]`).
 
 **Done when:** `shop_backend` runs against real Postgres and Kafka; killing it at random moments never loses or duplicates an order or payment; it runs for 24 hours under load with constant memory; ThreadSanitizer reports nothing in the runtime.
 
@@ -182,7 +184,7 @@ Each line is one reviewable change (`[WFL-06]`). The order matters.
 
 | | Change | Proof |
 |---|---|---|
-| 1 | Copy the starter kit, add `layers.toml`, CI, and `AGENTS.md` | CI is green |
+| 1 | Set up the configuration, add `layers.toml`, CI, and `AGENTS.md` | CI is green |
 | 2 | `xtask check`: rule IDs, layers, file sizes | One failing example for each check |
 | 3 | `asterion-span`: `Idx`, `Arena`, `Symbol`, `TextRange`, `Anchor` | Unit tests, size assertions |
 | 4 | `xtask codegen` for `SpecRule`; `asterion-diag` | Snapshot of one diagnostic |
@@ -206,10 +208,11 @@ Each is added with a decision record in the milestone that first needs it. Every
 | `salsa` | Incremental queries | Hard to get right, proven in rust-analyzer |
 | `rowan` | Lossless syntax tree | The same |
 | `rustc-hash`, `indexmap` | Maps | Small and stable |
+| `text-size` | Positions in text | `rowan` uses it, so positions need no conversion |
 | `insta`, `proptest` | Tests only | Standard tools |
 | `cranelift-*` | Development builds | Years of work |
 | `lsp-server`, `lsp-types` | Editor protocol | Boilerplate |
-| `clap`, `toml`, `serde` | Command line and manifest, in drivers and `asterion-project` only | Standard tools |
+| `clap`, `toml`, `serde_json` | Command line and manifest, in drivers and `asterion-project` only | Standard tools |
 | `tracing` | Logs | Standard tool |
 
 Written ourselves: `Arena`, the type checker, all IRs, reference counting, and showing diagnostics.

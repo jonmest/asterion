@@ -87,8 +87,10 @@
   | `Slice[T]` | A `local` view of part of an `Array` | Reading by index, taking a smaller slice |
   | `List[T]` | Linked list | Adding and removing at the front |
   | `Map[K, V]`, `Set[T]` | Balanced tree, where keys implement `Ord` | Finding, adding, and removing, all in logarithmic time |
+  | `HashMap[K, V]`, `HashSet[T]` | Hash tree, where keys implement `Eq` and `Hash` | Finding, adding, and removing, in about constant time |
 
-  `Map` and `Set` are iterated in key order, so results are the same on every run and target.
+  `Map` and `Set` are iterated in key order, so results are the same on every run and target, and equal maps always behave the same.
+- **[TYP-51]** **Hash collections:** `HashMap` and `HashSet`, in `std/hash`, are for large collections where finding a value has to be fast. Their internal order could differ between runs, so nothing SHALL reveal it: they do not implement `Iter`, `Encode`, or `Debug`, and have no `fold` or `first`. When the keys implement `Ord`, `to_map()` and `to_set()` give a sorted copy. The hash function MAY use a random start value, to protect servers from chosen keys that collide.
 
 ## 8. Monomorphization & Dispatch
 - **[TYP-31]** **Compiling generics:** Both targets SHALL give the same results, so this affects only speed and size.

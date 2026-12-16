@@ -3,7 +3,7 @@
 Architectural and style rules SHALL be enforced by fast, deterministic tooling rather than manual code review.
 
 ## 1. Rustc & Clippy Enforcement (`compiler/Cargo.toml` + `compiler/clippy.toml`)
-- **[GRD-01]** `compiler/Cargo.toml` SHALL deny, for the whole workspace, `clippy::all`, `clippy::pedantic`, and the selected stricter lints in `engineering/starter/compiler/Cargo.toml`. Each lint there names the standard it enforces. No crate MAY opt out of the workspace lints.
+- **[GRD-01]** `compiler/Cargo.toml` SHALL deny, for the whole workspace, `clippy::all`, `clippy::pedantic`, and the selected stricter lints listed there. Each of those names the standard it enforces. No crate MAY opt out of the workspace lints.
 - **[GRD-02]** `compiler/clippy.toml` SHALL ban unordered maps, clocks, file access, environment access, and starting threads via `disallowed-types` and `disallowed-methods`. Clippy needs each item listed by name, so the ast-grep rule `no-direct-io` covers whole modules such as `std::fs`.
 - **[GRD-03]** All Rust formatting SHALL be enforced via `compiler/rustfmt.toml` and `cargo fmt --check`.
 
@@ -25,7 +25,7 @@ Architectural and style rules SHALL be enforced by fast, deterministic tooling r
 ## 3. Repository Automation (`xtask` & `justfile`)
 - **[GRD-05]** `just check` SHALL be the single entry point for local and CI verification. It runs the fast checks first: formatting, ast-grep, spelling, spec and layer checks (`just quick`, no compilation), then Clippy and dependency checks, then tests. CI SHALL run the same commands, so that passing locally means passing in CI.
 - **[GRD-06]** WHEN `cargo xtask check` runs, it SHALL inspect `cargo metadata` and fail IF any crate violates the layer dependency rules in `[WS-02]`–`[WS-07]`, as listed in `compiler/layers.toml` (`[WS-13]`).
-- **[GRD-07]** WHEN `cargo xtask check` runs, it SHALL parse all `[XXX-NN]` rule IDs from `design/spec/*.md` and fail IF `asterion-spec` is out of sync or contains orphaned rule IDs. Rules marked *Withdrawn* SHALL NOT produce a `SpecRule` variant, and the check SHALL fail IF a withdrawn ID is reused or referenced.
+- **[GRD-07]** WHEN `cargo xtask check` runs, it SHALL parse all `[XXX-NN]` rule IDs from `design/spec/*.md` and fail IF `asterion-spec` is out of sync or contains orphaned rule IDs. Rules marked *Withdrawn* SHALL NOT produce a `SpecRule` constant, and `spec_check` (`[GRD-19]`) fails IF a withdrawn ID is reused or referenced.
 - **[GRD-08]** `cargo xtask codegen` SHALL deterministically regenerate derived source files (e.g., `asterion-spec` rule tables, CST/AST boilerplate); CI SHALL fail IF generated files are dirty.
 
 ## 4. Dependency Hygiene
@@ -39,7 +39,7 @@ Architectural and style rules SHALL be enforced by fast, deterministic tooling r
 ## 6. Keeping Quality Over Time
 Rules stop new problems. These checks stop slow decline.
 - **[GRD-14]** **Budgets:** The limits of `[STD-21]` are set in `compiler/clippy.toml`, and `cargo xtask check` counts lines per file. Raising a limit is a change to the standards (`[WFL-04]`), not a way to get one change merged.
-- **[GRD-15]** **Ratchets:** `compiler/ratchet.toml` stores numbers that may only improve. A change that makes one worse fails; a change that improves one updates the file.
+- **[GRD-15]** **Ratchets:** `compiler/ratchet.toml` stores numbers that may only improve. A change that makes one worse fails; a change that improves one updates the file with `cargo xtask ratchet`.
 
   | Number | Direction |
   |---|---|
@@ -49,7 +49,7 @@ Rules stop new problems. These checks stop slow decline.
   | Mutants that no test catches, per crate | down |
   | Third-party dependencies | down, unless a decision record allows one |
 - **[GRD-16]** A `TODO` SHALL name an issue, as in `TODO(#123)`, and so SHALL an ignored test. `cargo xtask check` fails when the issue number is missing; a weekly job lists those whose issue is closed.
-- **[GRD-17]** **Every rule is tested:** `cargo xtask spec-coverage` SHALL match each rule in `design/spec/` with conformance tests (`[TST-04]`) and report those without any. A rule that cannot be tested, such as a naming convention for documents, is listed in `design/spec/untestable.toml` with a reason.
+- **[GRD-17]** **Every rule is tested:** `cargo xtask spec-coverage` SHALL match each rule in `design/spec/` with its tests and report those without any. A conformance test names its rule in the file name (`[TST-04]`); a Rust test does so in a comment directly above `#[test]`, as in `// [ARC-22]`. A rule that cannot be tested, such as a naming convention for documents, is listed in `design/spec/untestable.toml` with a reason.
 - **[GRD-18]** **Exceptions are visible:** `cargo xtask exceptions` SHALL list every suppressed lint with its reason. The list is read during each health review (`[WFL-12]`).
 - **[GRD-19]** The design documents are checked like code: `design/tools/spec_check` verifies that all rule IDs exist, are defined once, and are not withdrawn, and that all Asterion code in the documents parses.
 - **[GRD-20]** **Standard library:** The same ideas apply to code written in Asterion. `stdlib/` SHALL pass `asterion fmt --check` and `asterion check --deny-warnings`, every `pub` function has a doc comment and a test, and only modules in its `foreign` layer contain `extern`.

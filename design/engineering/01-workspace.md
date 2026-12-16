@@ -9,7 +9,7 @@ asterion/
   compiler/                    # Self-contained Rust workspace (Cargo.toml, toolchains, lints)
     crates/
       asterion-span            # Layer 0: FileId, TextRange, Anchor, symbols, UnorderedMap
-      asterion-spec            # Layer 0: generated SpecRule enum ([MOD-05], ...)
+      asterion-spec            # Layer 0: generated SpecRule constants ([MOD-05], ...)
       asterion-diag            # Layer 0: diagnostics as data (requires SpecRule)
       asterion-syntax          # Layer 1: lossless CST, lexer, error-resilient parser
       asterion-fmt             # Layer 1: formatter over the CST

@@ -16,7 +16,7 @@ Proven compiler engineering patterns for incremental speed, maintainability, and
   - Constructing a sentinel SHALL require a proof token (`ErrorReported`) that only emitting an error diagnostic returns.
   - `core-lint` SHALL accept sentinels and check the rest of the tree. `mir-lint` SHALL reject them.
 - **[PAT-07]** **Textual Round-Trip for Core & MIR:** `asterion-core` and `asterion-mir` SHALL each provide a deterministic pretty-printer and a textual parser, so lowering, reference counting, and backend passes can be unit-tested directly without invoking the frontend. The Core format is also what the Lean evaluator reads, once there is one.
-- **[PAT-08]** **Schema-Driven Codegen:** `SyntaxKind`, typed CST/AST wrappers, and keyword tables SHALL be generated from declarative schemas via `cargo xtask codegen` (`[WS-11]`, `[GRD-08]`). `SpecRule` enums SHALL be generated from the rule IDs in `design/spec/*.md`, which are their only source (`[GRD-07]`).
+- **[PAT-08]** **Schema-Driven Codegen:** `SyntaxKind`, typed CST/AST wrappers, and keyword tables SHALL be generated from declarative schemas via `cargo xtask codegen` (`[WS-11]`, `[GRD-08]`). `SpecRule` constants SHALL be generated from the rule IDs in `design/spec/*.md`, which are their only source (`[GRD-07]`).
 - **[PAT-09]** **Pure Passes Over Explicit Contexts:** Compiler passes SHALL be structured as pure functions over immutable inputs returning immutable outputs and diagnostics, avoiding monolithic mutable `CompilerState` structs.
 
 ## 3. Robustness & Diagnostics
