@@ -1,0 +1,48 @@
+---
+source: crates/asterion-render/tests/it/diagnostics.rs
+expression: json
+---
+{
+  "fixes": [
+    {
+      "edits": [
+        {
+          "location": {
+            "column": 7,
+            "end": 38,
+            "line": 3,
+            "path": "src/main.ast",
+            "start": 36
+          },
+          "replacement": "copy(å)"
+        }
+      ],
+      "message": "copy it for the first call"
+    }
+  ],
+  "labels": [
+    {
+      "location": {
+        "column": 7,
+        "end": 38,
+        "line": 3,
+        "path": "src/main.ast",
+        "start": 36
+      },
+      "message": "used up here"
+    }
+  ],
+  "location": {
+    "column": 8,
+    "end": 51,
+    "line": 6,
+    "path": "src/main.ast",
+    "start": 49
+  },
+  "message": "`å` was already used",
+  "notes": [
+    "`å` is unique, so it has one owner at a time"
+  ],
+  "rule": "MODE-09",
+  "severity": "error"
+}
