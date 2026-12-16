@@ -2,6 +2,8 @@
 
 The rules we follow, and which tool checks each one. The IDs appear in comments and error messages. How the compiler works is explained in `docs/2-compiler.md`.
 
+Our Rust code follows the [Google Rust Style Guide](https://google.github.io/styleguide/rustguide.html), except its rules that are marked for Chrome or Fuchsia. The rules below come on top of it.
+
 ## Structure
 - **[WS-01]** All crates share the versions and lint settings in `compiler/Cargo.toml`.
 - **[WS-13]** `compiler/layers.toml` lists what each crate may use. A new crate or a new entry needs a decision record. *Checked by `cargo xtask check`.*
