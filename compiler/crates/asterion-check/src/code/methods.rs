@@ -1,7 +1,7 @@
 //! Calls with a dot, such as `order.total()` (section 11 of the expressions chapter).
 
 use asterion_diag::Report;
-use asterion_resolve::{Expr, ExprId, ItemKind, Visibility};
+use asterion_resolve::{Argument, ExprId, ItemKind};
 use asterion_span::{ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
 
@@ -12,19 +12,40 @@ use crate::types::ty::{Ty, TyId};
 use crate::types::unify::VariableKind;
 use crate::types::written;
 
-impl Checker<'_, '_> {
-    // [EXP-39]
-    pub(crate) fn method_call(&mut self, id: ExprId, want: Option<Want>) -> TyId {
-        let Expr::MethodCall {
+/// The parts of a call with a dot (`receiver.name(arguments)`).
+#[derive(Clone, Copy)]
+pub(crate) struct MethodCall<'arguments> {
+    pub(crate) id: ExprId,
+    pub(crate) receiver: ExprId,
+    pub(crate) name: Symbol,
+    pub(crate) arguments: &'arguments [Argument],
+}
+
+impl<'arguments> MethodCall<'arguments> {
+    pub(crate) fn new(
+        id: ExprId,
+        receiver: ExprId,
+        name: Symbol,
+        arguments: &'arguments [Argument],
+    ) -> Self {
+        Self {
+            id,
             receiver,
             name,
             arguments,
-        } = &self.body.expressions[id].content
-        else {
-            let error = self.broken(self.node(id), "this is not a call with a dot");
-            return self.poison(error);
-        };
-        let (receiver, name) = (*receiver, *name);
+        }
+    }
+}
+
+impl Checker<'_, '_> {
+    // [EXP-39]
+    pub(crate) fn method_call(&mut self, call: MethodCall<'_>, want: Option<Want>) -> TyId {
+        let MethodCall {
+            id,
+            receiver,
+            name,
+            arguments,
+        } = call;
         let ty = self.expr(receiver, None);
         let callable = match self.method(ty, receiver, name, self.node(id)) {
             Ok(item) => self.function(id, item, self.node(id)),
@@ -88,12 +109,11 @@ impl Checker<'_, '_> {
             }
         };
         let tree = (self.context.program().trees)(owner.file);
-        let is_own = owner.file == self.item.file;
         let is_function =
             |kind: &ItemKind| matches!(kind, ItemKind::Function | ItemKind::ExternFunction);
         let found = tree.named(name).filter(|item| is_function(&item.kind));
         if let Some(item) = found
-            && (is_own || item.visibility != Visibility::Private)
+            && item.visible_to(self.item.file)
         {
             return Ok(item.id);
         }
@@ -108,9 +128,10 @@ impl Checker<'_, '_> {
             let advice = format!("to call the function in the field, write `(value.{text})(...)`");
             report = report.note(advice);
         } else if found.is_none() {
-            let functions = tree.items.iter().filter(|item| {
-                is_function(&item.kind) && (is_own || item.visibility != Visibility::Private)
-            });
+            let functions = tree
+                .items
+                .iter()
+                .filter(|item| is_function(&item.kind) && item.visible_to(self.item.file));
             let names = functions.map(|item| self.text(item.id.name));
             report = asterion_resolve::did_you_mean(report, &text, names);
         }

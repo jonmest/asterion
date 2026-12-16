@@ -188,13 +188,7 @@ pub(super) enum Placeholders {
 pub(super) fn arguments(p: &mut Parser<'_>, placeholders: Placeholders) {
     let arguments = p.start();
     p.bump();
-    p.list(
-        SyntaxKind::RParen,
-        match placeholders {
-            Placeholders::Allowed => |p| argument(p, Placeholders::Allowed),
-            Placeholders::Forbidden => |p| argument(p, Placeholders::Forbidden),
-        },
-    );
+    p.list(SyntaxKind::RParen, |p| argument(p, placeholders));
     arguments.complete(p, SyntaxKind::ArgList);
 }
 

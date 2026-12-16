@@ -2,10 +2,10 @@
 
 use std::iter;
 
-use asterion_diag::{Diagnostics, ErrorReported, Location, Report, Severity, ice};
-use asterion_span::{Anchor, Arena, FileId, ItemId, NodeId, Symbol};
+use asterion_diag::{Diagnostics, ErrorReported, Location, Report, ice};
+use asterion_span::{Arena, FileId, ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
-use asterion_syntax::ast::{self, AstNode};
+use asterion_syntax::ast::AstNode;
 use asterion_syntax::{SyntaxElement, SyntaxToken};
 
 use crate::code::tree::Located;
@@ -39,7 +39,7 @@ impl<'program> Lowering<'program> {
         syntax_error: Option<ErrorReported>,
     ) -> Self {
         let root = declaration.syntax.syntax().clone();
-        let generics = generics(&declaration.syntax);
+        let generics = declaration.syntax.generics();
         let params = generics.into_iter().flat_map(|list| list.params());
         let type_params = params.filter_map(|param| param.name());
         Self {
@@ -69,10 +69,7 @@ impl<'program> Lowering<'program> {
     }
 
     pub(crate) fn place(&self, node: NodeId) -> Location {
-        Location::Node(Anchor {
-            item: self.item,
-            node,
-        })
+        Location::node(self.item, node)
     }
 
     pub(crate) fn error(
@@ -102,8 +99,7 @@ impl<'program> Lowering<'program> {
     }
 
     pub(crate) fn has_errors(&self) -> bool {
-        let mut found = self.diagnostics.iter();
-        found.any(|diagnostic| diagnostic.severity() != Severity::Warning)
+        self.diagnostics.has_errors()
     }
 
     pub(crate) fn type_param(&self, name: Symbol) -> Option<ParamId> {
@@ -152,16 +148,17 @@ impl<'program> Lowering<'program> {
         let tree = (self.names.program.trees)(file);
         let place = self.place(self.node(token.clone()));
         let Some(item) = tree.named(self.symbol(token)) else {
-            let visible = tree.items.iter().filter(|item| {
-                item.visibility != Visibility::Private || item.id.file == self.item.file
-            });
+            let visible = tree
+                .items
+                .iter()
+                .filter(|item| item.visible_to(self.item.file));
             let names = visible.map(|item| &item.id.name).chain(more);
             let names = names.map(|name| self.text(*name));
             let report = Report::new(SpecRule::MOD_24, place, missing);
             let report = suggest::did_you_mean(report, token.text(), names);
             return Err(self.diagnostics.error(report));
         };
-        if item.visibility == Visibility::Private && file != self.item.file {
+        if !item.visible_to(self.item.file) {
             let report = module_scope::private(item, token.text(), place);
             return Err(self.diagnostics.error(report));
         }
@@ -208,19 +205,6 @@ impl<'program> Lowering<'program> {
             } else {
                 seen.push(token);
             }
-        }
-    }
-}
-
-/// The type parameters of a declaration.
-pub(crate) fn generics(item: &ast::Item) -> Option<ast::GenericParams> {
-    match item {
-        ast::Item::Fn(item) => item.generics(),
-        ast::Item::TypeDecl(item) => item.generics(),
-        ast::Item::Effect(item) => item.generics(),
-        ast::Item::Impl(item) => item.generics(),
-        ast::Item::Trait(_) | ast::Item::Extern(_) | ast::Item::Const(_) | ast::Item::Test(_) => {
-            None
         }
     }
 }

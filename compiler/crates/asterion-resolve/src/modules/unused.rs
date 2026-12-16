@@ -1,10 +1,10 @@
 //! Imports that nothing uses (ARC-21).
 
 use asterion_diag::{Diagnostics, Location, Report};
-use asterion_span::{Anchor, NodeId, Symbol, UnorderedSet};
+use asterion_span::{NodeId, Symbol, UnorderedSet};
 use asterion_spec::SpecRule;
+use asterion_syntax::SyntaxKind;
 use asterion_syntax::ast::{self, AstNode};
-use asterion_syntax::{SyntaxElement, SyntaxKind};
 
 use crate::modules::item_tree::{Import, ItemTree};
 use crate::modules::names::Program;
@@ -12,6 +12,7 @@ use crate::modules::names::Program;
 /// Warns about imports whose names do not occur in the rest of the file. An import also counts as
 /// used if a local variable has the same name, so there can be a warning too few, but never one
 /// too many.
+#[must_use]
 pub fn unused_imports(
     source: &ast::SourceFile,
     tree: &ItemTree,
@@ -19,8 +20,7 @@ pub fn unused_imports(
 ) -> Diagnostics {
     let tokens = source
         .items()
-        .flat_map(|item| item.syntax().descendants_with_tokens())
-        .filter_map(SyntaxElement::into_token)
+        .flat_map(|item| asterion_syntax::descendant_tokens(item.syntax()))
         .filter(|token| {
             matches!(
                 token.kind(),
@@ -34,10 +34,7 @@ pub fn unused_imports(
     let mut diagnostics = Diagnostics::default();
     for import in &tree.imports {
         for (name, node) in unused(import, &used) {
-            let place = Location::Node(Anchor {
-                item: tree.imports_id,
-                node,
-            });
+            let place = Location::node(tree.imports_id, node);
             let message = format!("`{}` is imported but not used", program.text(name));
             diagnostics.warning(Report::new(SpecRule::ARC_21, place, message));
         }

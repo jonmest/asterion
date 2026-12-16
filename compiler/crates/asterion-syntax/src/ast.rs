@@ -2,6 +2,7 @@
 
 #[rustfmt::skip]
 mod generated;
+mod methods;
 mod node;
 mod support;
 

@@ -228,11 +228,8 @@ impl Checker<'_, '_> {
         };
         self.fit(instance.ty, ty, node);
         self.found.expected.insert(id, instance.creator);
-        if let Content::Labeled(fields) = instance.content {
-            return Some(Record {
-                name: instance.name,
-                fields,
-            });
+        if let Some(record) = Record::from_content(instance.name, instance.content) {
+            return Some(record);
         }
         let name = self.text(instance.name);
         let message = format!("`{name}` has no fields with names");

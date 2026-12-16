@@ -11,7 +11,7 @@ use std::slice;
 
 use asterion_diag::{Diagnostics, Location, Report};
 use asterion_resolve::SignatureKind;
-use asterion_span::{Anchor, FileId, ItemId, NodeId, UnorderedSet};
+use asterion_span::{FileId, ItemId, NodeId, UnorderedSet};
 use asterion_spec::SpecRule;
 
 use crate::checked::{Checked, Use};
@@ -89,17 +89,14 @@ impl Graph<'_> {
             return;
         }
         let mut types = Types::default();
-        let mut hidden = Diagnostics::default();
         let arguments = checker::own_parameters(signature, &mut types);
-        let source = Source {
-            written: &signature.types,
-            arguments: &arguments,
-        };
-        let mut written = Written::new(*context, item, &mut types, &mut hidden);
-        let mentioned = declaration::types_in(&signature.kind).into_iter();
-        let mentioned: Vec<_> = mentioned
-            .map(|ty| (written.ty(ty, source), signature.types[ty].node))
-            .collect();
+        let source = Source::new(&signature.types, &arguments);
+        let mentioned: Vec<_> = Written::silent(*context, item, &mut types, |written| {
+            declaration::types_in(&signature.kind)
+                .into_iter()
+                .map(|ty| (written.ty(ty, source), signature.types[ty].node))
+                .collect()
+        });
         for (ty, node) in mentioned {
             let mut seen = UnorderedSet::default();
             let place = Place { item, node };
@@ -163,7 +160,7 @@ impl Graph<'_> {
                         parameter: position,
                     },
                     grows: mention == Mention::Part,
-                    place: Location::Node(Anchor { item, node }),
+                    place: Location::node(item, node),
                 });
             }
         }

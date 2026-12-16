@@ -4,7 +4,7 @@ use asterion_diag::{Diagnostics, Location, Report};
 use asterion_resolve::{
     Generic, ItemKind, Payload, Signature, SignatureKind, TypeDefinition, TypeId,
 };
-use asterion_span::{Anchor, ItemId, NodeId};
+use asterion_span::{ItemId, NodeId};
 use asterion_spec::SpecRule;
 
 use crate::checker;
@@ -27,10 +27,7 @@ pub fn check_signature(item: ItemId, signature: &Signature, context: &Context<'_
     }
     let mut types = Types::default();
     let arguments = checker::own_parameters(signature, &mut types);
-    let source = Source {
-        written: &signature.types,
-        arguments: &arguments,
-    };
+    let source = Source::new(&signature.types, &arguments);
     let mut written = Written::new(*context, item, &mut types, &mut diagnostics);
     if let SignatureKind::Type(TypeDefinition::Alias(target), _) = &signature.kind {
         written.alias(*target, source);
@@ -84,7 +81,7 @@ fn check_generic(item: ItemId, generic: &Generic, diagnostics: &mut Diagnostics)
         bound.map(|bound| (bound.node, SpecRule::TYP_20, "bounds are"))
     };
     if let Some((node, rule, what)) = problem {
-        let place = Location::Node(Anchor { item, node });
+        let place = Location::node(item, node);
         diagnostics.error(Report::new(rule, place, written::not_supported(what)));
     }
 }

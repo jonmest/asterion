@@ -1,7 +1,7 @@
 //! The typed view of the tree, and where comments go.
 
+use asterion_syntax::SyntaxKind;
 use asterion_syntax::ast::{AstNode, Expr, Item, SourceFile, Statement};
-use asterion_syntax::{SyntaxElement, SyntaxKind};
 
 const CODE: &str = "\
 /// About the module.
@@ -60,9 +60,7 @@ fn parts_have_names() {
 #[test]
 fn doc_comments_belong_to_what_follows() {
     let syntax = file().syntax().clone();
-    let docs = syntax
-        .descendants_with_tokens()
-        .filter_map(SyntaxElement::into_token);
+    let docs = asterion_syntax::descendant_tokens(&syntax);
     let docs = docs.filter(|token| token.kind() == SyntaxKind::DocComment);
     let parents: Vec<_> = docs
         .filter_map(|token| Some(token.parent()?.kind()))

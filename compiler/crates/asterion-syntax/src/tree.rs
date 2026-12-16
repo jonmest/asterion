@@ -24,3 +24,15 @@ pub type SyntaxNode = rowan::SyntaxNode<Asterion>;
 pub type SyntaxToken = rowan::SyntaxToken<Asterion>;
 /// A node or a token.
 pub type SyntaxElement = rowan::SyntaxElement<Asterion>;
+
+/// The direct child tokens of `node`, including trivia.
+pub fn child_tokens(node: &SyntaxNode) -> impl Iterator<Item = SyntaxToken> + use<> {
+    node.children_with_tokens()
+        .filter_map(SyntaxElement::into_token)
+}
+
+/// Every token inside `node` in source order, including trivia.
+pub fn descendant_tokens(node: &SyntaxNode) -> impl Iterator<Item = SyntaxToken> + use<> {
+    node.descendants_with_tokens()
+        .filter_map(SyntaxElement::into_token)
+}

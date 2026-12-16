@@ -7,7 +7,6 @@ use asterion_syntax::SyntaxToken;
 use asterion_syntax::ast::{self, AstNode};
 
 use crate::code::tree::Located;
-use crate::lowering;
 use crate::lowering::Lowering;
 use crate::modules::item_tree::Visibility;
 use crate::modules::names::Names;
@@ -161,7 +160,7 @@ pub fn signature(
     let mut lowering = Lowering::new(names, declaration, syntax_error);
     let item = names.program.item(declaration.id);
     lowering.audience = item.map_or(Visibility::Private, |item| item.visibility);
-    let generics = lowering.generics(lowering::generics(&declaration.syntax).as_ref());
+    let generics = lowering.generics(declaration.syntax.generics().as_ref());
     let kind = match &declaration.syntax {
         ast::Item::Fn(function) => SignatureKind::Function(lowering.function(function)),
         ast::Item::TypeDecl(item) => lowering.type_declaration(item),

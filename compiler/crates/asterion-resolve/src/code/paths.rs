@@ -8,10 +8,10 @@ use std::slice;
 use asterion_diag::ErrorReported;
 use asterion_span::{NodeId, Symbol};
 use asterion_spec::SpecRule;
-use asterion_syntax::{SyntaxKind, SyntaxToken, ast};
+use asterion_syntax::ast::{self, AstNode};
+use asterion_syntax::{SyntaxKind, SyntaxToken};
 
 use crate::code::body::{BodyLowering, Surrounding};
-use crate::code::expressions;
 use crate::code::tree::{Expr, ExprId};
 use crate::modules::item_tree::ItemKind;
 use crate::modules::module_scope;
@@ -65,7 +65,7 @@ fn last_name(field: &ast::FieldExpr) -> Option<SyntaxToken> {
         SyntaxKind::UpperIdent,
         SyntaxKind::Integer,
     ];
-    expressions::tokens(field).find(|token| NAMES.contains(&token.kind()))
+    asterion_syntax::child_tokens(field.syntax()).find(|token| NAMES.contains(&token.kind()))
 }
 
 impl BodyLowering<'_> {
@@ -86,7 +86,8 @@ impl BodyLowering<'_> {
         let ast::Expr::NameExpr(name) = &current else {
             return None;
         };
-        let token = expressions::tokens(name).find(|token| !token.kind().is_trivia())?;
+        let token =
+            asterion_syntax::child_tokens(name.syntax()).find(|token| !token.kind().is_trivia())?;
         let node = self.node(&current);
         segments.push(Segment { token, node });
         segments.reverse();

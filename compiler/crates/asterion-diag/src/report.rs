@@ -1,6 +1,6 @@
 //! The content of a diagnostic.
 
-use asterion_span::{Anchor, Span};
+use asterion_span::{Anchor, ItemId, NodeId, Span};
 use asterion_spec::SpecRule;
 
 /// Where something is.
@@ -10,6 +10,14 @@ pub enum Location {
     Text(Span),
     /// A node, whose position is looked up when the diagnostic is shown (PAT-12).
     Node(Anchor),
+}
+
+impl Location {
+    /// A node inside a declaration.
+    #[must_use]
+    pub const fn node(item: ItemId, node: NodeId) -> Self {
+        Self::Node(Anchor { item, node })
+    }
 }
 
 /// A remark about a second place that helps to understand the problem.

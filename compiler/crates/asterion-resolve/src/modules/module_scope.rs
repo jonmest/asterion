@@ -1,7 +1,7 @@
 //! The names that a module declares and imports (section 3 of the modules chapter).
 
 use asterion_diag::{Diagnostics, Location, Report};
-use asterion_span::{Anchor, FileId, ItemId, NodeId, Symbol, UnorderedMap};
+use asterion_span::{FileId, ItemId, NodeId, Symbol, UnorderedMap};
 use asterion_spec::SpecRule;
 
 use crate::modules::item_tree::{Import, Item, ItemKind, ItemTree, Visibility};
@@ -68,10 +68,7 @@ struct Builder<'program> {
 
 impl Builder<'_> {
     fn declare(&mut self, item: &Item) {
-        let place = Location::Node(Anchor {
-            item: item.id,
-            node: item.name,
-        });
+        let place = Location::node(item.id, item.name);
         let name = item.id.name;
         if item.kind == ItemKind::Test {
             self.check_test_name(item, place);
@@ -130,10 +127,7 @@ impl Builder<'_> {
     }
 
     fn import(&mut self, import: &Import, tree: &ItemTree) {
-        let at = |node| {
-            let item = tree.imports_id;
-            Location::Node(Anchor { item, node })
-        };
+        let at = |node| Location::node(tree.imports_id, node);
         // Without a name, the parser has already reported an error.
         let Some(binding) = import.binding else {
             return;
@@ -208,10 +202,7 @@ impl Builder<'_> {
 
 /// The report about using a declaration that belongs to another module alone.
 pub(crate) fn private(item: &Item, name: &str, place: Location) -> Report {
-    let declared = Location::Node(Anchor {
-        item: item.id,
-        node: item.name,
-    });
+    let declared = Location::node(item.id, item.name);
     Report::new(
         SpecRule::MOD_10,
         place,

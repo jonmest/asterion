@@ -82,6 +82,20 @@ impl Diagnostics {
         ErrorReported(())
     }
 
+    /// Whether nothing has been emitted yet.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.emitted.is_empty()
+    }
+
+    /// Whether any error or internal compiler error was emitted.
+    #[must_use]
+    pub fn has_errors(&self) -> bool {
+        self.emitted
+            .iter()
+            .any(|diagnostic| diagnostic.severity != Severity::Warning)
+    }
+
     /// Everything emitted so far.
     pub fn iter(&self) -> impl Iterator<Item = &Diagnostic> {
         self.emitted.iter()
@@ -140,5 +154,17 @@ mod tests {
                 .iter()
                 .any(|note| note.contains("sink.rs"))
         );
+    }
+
+    #[test]
+    fn empty_and_error_checks_distinguish_warnings_from_errors() {
+        let mut diagnostics = Diagnostics::default();
+        assert!(diagnostics.is_empty());
+        assert!(!diagnostics.has_errors());
+        diagnostics.warning(Report::new(SpecRule::EXP_15, somewhere(), "never reached"));
+        assert!(!diagnostics.is_empty());
+        assert!(!diagnostics.has_errors());
+        diagnostics.error(Report::new(SpecRule::MODE_41, somewhere(), "already used"));
+        assert!(diagnostics.has_errors());
     }
 }

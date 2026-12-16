@@ -4,7 +4,7 @@ use std::iter;
 
 use asterion_check::{Checked, Context};
 use asterion_core::{Function, Program, Test};
-use asterion_diag::{Diagnostics, Severity};
+use asterion_diag::Diagnostics;
 use asterion_resolve::{
     Body, Item, ItemTree, ModuleScope, Modules, Names, Signature, SignatureKind,
 };
@@ -48,10 +48,15 @@ impl Project<'_> {
         for file in self.others.iter().chain(&self.library) {
             modules.insert(file.module.clone(), file.id);
         }
-        let scopes = self.scopes(&modules, found);
-        let declarations = self.resolve(&modules, &scopes, found);
-        let checked = self.check_code(&modules, &declarations, found);
-        self.check_files(&modules, &declarations, &checked, found);
+        let tree = |file| &self.file(file).tree;
+        let program = self.names(&modules, &tree);
+        let scopes = self.scopes(program, found);
+        let declarations = self.resolve(program, &scopes, found);
+        let signatures = signatures(&declarations);
+        let find = |item| signatures.get(&item).copied();
+        let program = self.names(&modules, &tree);
+        let checked = check_code(program, &declarations, &find, found);
+        check_files(program, &declarations, &find, &checked, found);
         if has_errors(found) {
             return None;
         }
@@ -98,9 +103,11 @@ impl Project<'_> {
     }
 
     /// The names that each file declares and imports, in the order of the files.
-    fn scopes(&self, modules: &Modules, found: &mut Vec<Diagnostics>) -> Vec<ModuleScope> {
-        let tree = |file| &self.file(file).tree;
-        let program = self.names(modules, &tree);
+    fn scopes(
+        &self,
+        program: asterion_resolve::Program<'_>,
+        found: &mut Vec<Diagnostics>,
+    ) -> Vec<ModuleScope> {
         found.push(asterion_resolve::import_cycles(&program));
         let mut scopes = Vec::new();
         for file in self.files() {
@@ -118,12 +125,10 @@ impl Project<'_> {
 
     fn resolve<'program>(
         &'program self,
-        modules: &Modules,
+        program: asterion_resolve::Program<'program>,
         scopes: &'program [ModuleScope],
         found: &mut Vec<Diagnostics>,
     ) -> Vec<Resolved<'program>> {
-        let tree = |file| &self.file(file).tree;
-        let program = self.names(modules, &tree);
         let mut declarations = Vec::new();
         let first_of_program = 1 + self.library.len();
         for (index, (file, own)) in self.files().zip(scopes).enumerate() {
@@ -149,63 +154,6 @@ impl Project<'_> {
             }
         }
         declarations
-    }
-
-    /// Checks the types of each declaration.
-    fn check_code(
-        &self,
-        modules: &Modules,
-        declarations: &[Resolved<'_>],
-        found: &mut Vec<Diagnostics>,
-    ) -> CheckedCode {
-        let tree = |file| &self.file(file).tree;
-        let program = self.names(modules, &tree);
-        let signatures = signatures(declarations);
-        let find = |item| signatures.get(&item).copied();
-        let mut checked = CheckedCode::default();
-        for declaration in declarations {
-            let context = Context {
-                names: declaration.names(program),
-                signatures: &find,
-            };
-            let (item, signature) = (declaration.item, &declaration.signature);
-            found.push(asterion_check::check_signature(item, signature, &context));
-            if let Some(body) = &declaration.body {
-                let (code, problems) = asterion_check::check_body(item, signature, body, &context);
-                found.push(problems);
-                checked.insert(item, code);
-            }
-        }
-        checked
-    }
-
-    /// Checks what can only be seen by looking at all declarations of a file together.
-    fn check_files(
-        &self,
-        modules: &Modules,
-        declarations: &[Resolved<'_>],
-        checked: &CheckedCode,
-        found: &mut Vec<Diagnostics>,
-    ) {
-        let tree = |file| &self.file(file).tree;
-        let program = self.names(modules, &tree);
-        let signatures = signatures(declarations);
-        let signature = |item| signatures.get(&item).copied();
-        let code = |item| checked.get(&item);
-        let of_same_file =
-            |one: &Resolved<'_>, other: &Resolved<'_>| one.item.file == other.item.file;
-        for declarations in declarations.chunk_by(of_same_file) {
-            let Some(declaration) = declarations.first() else {
-                continue;
-            };
-            let file = declaration.item.file;
-            let context = Context {
-                names: declaration.names(program),
-                signatures: &signature,
-            };
-            found.push(asterion_check::endless_types(file, &context, &code));
-            found.push(asterion_check::circular_values(file, &context, &code));
-        }
     }
 
     /// Turns all functions and tests into Core.
@@ -267,10 +215,58 @@ impl Resolved<'_> {
     }
 }
 
+/// Checks the types of each declaration.
+fn check_code<'program>(
+    program: asterion_resolve::Program<'program>,
+    declarations: &'program [Resolved<'program>],
+    signatures: &'program dyn Fn(ItemId) -> Option<&'program Signature>,
+    found: &mut Vec<Diagnostics>,
+) -> CheckedCode {
+    let mut checked = CheckedCode::default();
+    for declaration in declarations {
+        let context = Context {
+            names: declaration.names(program),
+            signatures,
+        };
+        let (item, signature) = (declaration.item, &declaration.signature);
+        found.push(asterion_check::check_signature(item, signature, &context));
+        if let Some(body) = &declaration.body {
+            let (code, problems) = asterion_check::check_body(item, signature, body, &context);
+            found.push(problems);
+            checked.insert(item, code);
+        }
+    }
+    checked
+}
+
+/// Checks what can only be seen by looking at all declarations of a file together.
+fn check_files<'program>(
+    program: asterion_resolve::Program<'program>,
+    declarations: &'program [Resolved<'program>],
+    signatures: &'program dyn Fn(ItemId) -> Option<&'program Signature>,
+    checked: &'program CheckedCode,
+    found: &mut Vec<Diagnostics>,
+) {
+    let code = |item| checked.get(&item);
+    let of_same_file = |one: &Resolved<'_>, other: &Resolved<'_>| one.item.file == other.item.file;
+    for declarations in declarations.chunk_by(of_same_file) {
+        let Some(declaration) = declarations.first() else {
+            continue;
+        };
+        let file = declaration.item.file;
+        let context = Context {
+            names: declaration.names(program),
+            signatures,
+        };
+        found.push(asterion_check::endless_types(file, &context, &code));
+        found.push(asterion_check::circular_values(file, &context, &code));
+    }
+}
+
 /// Turns the code of a function or test into Core, unless there is something that is not supported.
 fn lower_code(code: Code<'_>, found: &mut Vec<Diagnostics>) -> Option<asterion_core::Body> {
     let mut problems = unsupported::check(&code);
-    let is_supported = problems.iter().next().is_none();
+    let is_supported = problems.is_empty();
     let body = is_supported.then(|| lowering::body(code, &mut problems));
     found.push(problems);
     body?.ok()
@@ -287,8 +283,7 @@ fn signatures<'program>(
 }
 
 fn has_errors(found: &[Diagnostics]) -> bool {
-    let mut diagnostics = found.iter().flat_map(Diagnostics::iter);
-    diagnostics.any(|diagnostic| diagnostic.severity() != Severity::Warning)
+    found.iter().any(Diagnostics::has_errors)
 }
 
 /// The text between the quotes of `test "name"`, which identifies a test.

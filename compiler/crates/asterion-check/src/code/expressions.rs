@@ -4,18 +4,22 @@
 //! variants can use it, and mistakes are reported where they are (TYP-15).
 
 use asterion_diag::Report;
-use asterion_resolve::{Arm, Expr, ExprId, PatternId, Primitive, Sign, Statement, TypeId};
+use asterion_resolve::{Arm, Expr, ExprId, LocalId, PatternId, Primitive, Sign, Statement, TypeId};
 use asterion_span::{NodeId, Symbol};
 use asterion_spec::SpecRule;
 
 use crate::checker::{Checker, Hole};
 use crate::code::effects::Limit;
+use crate::code::methods::MethodCall;
 use crate::matches::coverage::{Candidate, Choice, ChoiceKind};
 use crate::matches::usefulness::Counts;
 use crate::types::mismatch::{Because, Want};
 use crate::types::ty::{Ty, TyId};
 use crate::types::unify::{Origin, VariableKind};
 use crate::types::written;
+
+const BUILTIN_FN: &str = "functions of types that are built in are";
+const TRAITS: &str = "traits are";
 
 /// A pattern, and the type of the value that it is compared with.
 #[derive(Debug, Clone, Copy)]
@@ -29,6 +33,42 @@ struct Branch {
     /// For `if let`.
     fit: Option<Fit>,
     block: ExprId,
+}
+
+#[derive(Clone, Copy)]
+struct If {
+    condition: ExprId,
+    then: ExprId,
+    otherwise: Option<ExprId>,
+}
+
+impl If {
+    fn new(condition: ExprId, then: ExprId, otherwise: Option<ExprId>) -> Self {
+        Self {
+            condition,
+            then,
+            otherwise,
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+struct IfLet {
+    pattern: PatternId,
+    value: ExprId,
+    then: ExprId,
+    otherwise: Option<ExprId>,
+}
+
+impl IfLet {
+    fn new(pattern: PatternId, value: ExprId, then: ExprId, otherwise: Option<ExprId>) -> Self {
+        Self {
+            pattern,
+            value,
+            then,
+            otherwise,
+        }
+    }
 }
 
 impl Checker<'_, '_> {
@@ -53,97 +93,100 @@ impl Checker<'_, '_> {
         )
     }
 
-    fn infer(&mut self, id: ExprId, node: NodeId, want: Option<Want>) -> TyId {
-        let body = self.body;
-        match &body.expressions[id].content {
-            Expr::Error(error) => self.poison(*error),
-            Expr::Literal(literal) => self.literal(*literal, Sign::Plus, node),
-            Expr::Local(local) => match self.found.locals.get(local) {
-                Some(ty) => *ty,
-                None => self.lost_variable(node),
-            },
-            Expr::Function(_) | Expr::Const(_) | Expr::Constructor(_) | Expr::Operation { .. } => {
-                self.name(id, node, want)
+    fn infer(&mut self, id: ExprId, n: NodeId, want: Option<Want>) -> TyId {
+        use {Expr as E, SpecRule as R};
+        match &self.body.expressions[id].content {
+            E::Error(error) => self.poison(*error),
+            E::Literal(literal) => self.literal(*literal, Sign::Plus, n),
+            E::Local(local) => self.local(*local, n),
+            E::Function(_) | E::Const(_) | E::Constructor(_) | E::Operation { .. } => {
+                self.name(id, n, want)
             }
-            Expr::Try(value) => self.try_(*value, node, want),
-            Expr::Question(value) => self.question(*value, node),
-            Expr::Hole(name) => self.hole(*name, node, want),
-            Expr::Tuple(elements) => self.tuple(elements, want),
-            Expr::List { elements, rest } => self.list(elements, *rest, node, want),
-            Expr::Record {
+            E::Try(value) => self.try_(*value, n, want),
+            E::Question(value) => self.question(*value, n),
+            E::Hole(name) => self.hole(*name, n, want),
+            E::Tuple(elements) => self.tuple(elements, want),
+            E::List { elements, rest } => self.list(elements, *rest, n, want),
+            E::Record {
                 constructor,
                 fields,
             } => self.record(id, *constructor, fields, want),
-            Expr::Update { base, fields } => self.update(*base, fields),
-            Expr::Field { value, name } => self.field(*value, *name, node),
-            Expr::Element { value, position } => self.element(*value, *position, node),
-            Expr::Block { statements, value } => self.block(statements, *value, node, want),
-            Expr::If { .. } | Expr::IfLet { .. } => self.conditional(id, node, want),
-            Expr::Match { value, arms } => self.match_(*value, arms, node, want),
-            Expr::Closure(closure) => self.closure(closure, node, want),
-            Expr::Return(value) => self.return_(*value, node),
-            Expr::Binary {
+            E::Update { base, fields } => self.update(*base, fields),
+            E::Field { value, name } => self.field(*value, *name, n),
+            E::Element { value, position } => self.element(*value, *position, n),
+            E::Block { statements, value } => self.block(statements, *value, n, want),
+            E::If {
+                condition,
+                then,
+                otherwise,
+            } => self.if_expr(If::new(*condition, *then, *otherwise), n, want),
+            E::IfLet {
+                pattern,
+                value,
+                then,
+                otherwise,
+            } => self.if_let_expr(IfLet::new(*pattern, *value, *then, *otherwise), n, want),
+            E::Match { value, arms } => self.match_(*value, arms, n, want),
+            E::Closure(closure) => self.closure(closure, n, want),
+            E::Return(value) => self.return_(*value, n),
+            E::Binary {
                 operator,
                 left,
                 right,
-            } => self.binary(*operator, *left, *right, node),
-            Expr::Unary { operator, operand } => self.unary(*operator, *operand, node),
-            Expr::Call {
+            } => self.binary(*operator, *left, *right, n),
+            E::Unary { operator, operand } => self.unary(*operator, *operand, n),
+            E::Call {
                 function,
                 arguments,
             } => self.call(id, *function, arguments, want),
-            Expr::MethodCall { .. } => self.method_call(id, want),
-            Expr::Text(_)
-            | Expr::Template { .. }
-            | Expr::TraitFunction { .. }
-            | Expr::ParamFunction { .. }
-            | Expr::PrimitiveFunction { .. }
-            | Expr::Resume
-            | Expr::Handle { .. }
-            | Expr::For { .. }
-            | Expr::While { .. }
-            | Expr::WhileLet { .. }
-            | Expr::Break
-            | Expr::Continue
-            | Expr::Index { .. }
-            | Expr::Assign { .. } => {
-                let (rule, what) = unsupported(&body.expressions[id].content);
-                self.fail(rule, node, written::not_supported(what))
-            }
+            E::MethodCall {
+                receiver,
+                name,
+                arguments,
+            } => self.method_call(MethodCall::new(id, *receiver, *name, arguments), want),
+            E::For { .. } => self.no(R::EXP_19, "loops are", n),
+            E::While { .. } | E::WhileLet { .. } | E::Break | E::Continue => self.no_loop(n),
+            E::Assign { .. } => self.no(R::EXP_07, "assignments are", n),
+            E::Text(_) => self.no(R::EXP_28, "strings with `${ }` are", n),
+            E::Template { .. } => self.no(R::EXP_29, "templates are", n),
+            E::Index { .. } => self.no(R::EXP_42, "arrays are", n),
+            E::TraitFunction { .. } | E::ParamFunction { .. } => self.no(R::TYP_19, TRAITS, n),
+            E::PrimitiveFunction { .. } => self.no(R::EXP_40, BUILTIN_FN, n),
+            E::Resume | E::Handle { .. } => self.no(R::EFF_11, "`handle` is", n),
         }
     }
 
-    fn conditional(&mut self, id: ExprId, node: NodeId, want: Option<Want>) -> TyId {
-        let content = &self.body.expressions[id].content;
-        if let Expr::If {
-            condition,
-            then,
-            otherwise,
-        } = *content
-        {
-            let bool = self.want_bool(Because::Condition);
-            self.expr(condition, Some(bool));
-            let first = Branch {
-                fit: None,
-                block: then,
-            };
-            return self.branches(first, otherwise, node, want);
+    fn no(&mut self, rule: SpecRule, what: &str, node: NodeId) -> TyId {
+        self.fail(rule, node, written::not_supported(what))
+    }
+
+    fn no_loop(&mut self, node: NodeId) -> TyId {
+        self.no(SpecRule::EXP_20, "loops are", node)
+    }
+
+    fn local(&mut self, local: LocalId, node: NodeId) -> TyId {
+        match self.found.locals.get(&local) {
+            Some(ty) => *ty,
+            None => self.lost_variable(node),
         }
-        if let Expr::IfLet {
-            pattern,
-            value,
-            then,
-            otherwise,
-        } = *content
-        {
-            let first = Branch {
-                fit: Some(self.if_let(pattern, value, node)),
-                block: then,
-            };
-            return self.branches(first, otherwise, node, want);
-        }
-        let error = self.broken(node, "this is not an `if`");
-        self.poison(error)
+    }
+
+    fn if_expr(&mut self, expr: If, node: NodeId, want: Option<Want>) -> TyId {
+        let bool = self.want_bool(Because::Condition);
+        self.expr(expr.condition, Some(bool));
+        let first = Branch {
+            fit: None,
+            block: expr.then,
+        };
+        self.branches(first, expr.otherwise, node, want)
+    }
+
+    fn if_let_expr(&mut self, expr: IfLet, node: NodeId, want: Option<Want>) -> TyId {
+        let first = Branch {
+            fit: Some(self.if_let(expr.pattern, expr.value, node)),
+            block: expr.then,
+        };
+        self.branches(first, expr.otherwise, node, want)
     }
 
     /// A variable without a type can only be in code whose pattern was never reached.
@@ -419,33 +462,4 @@ impl Checker<'_, '_> {
         }
         self.unifier.types.primitive(Primitive::Never)
     }
-}
-
-/// The rule that explains a part of the language that is not supported yet, and its name (PAT-17).
-fn unsupported(expr: &Expr) -> (SpecRule, &'static str) {
-    if let Expr::For { .. } = expr {
-        return (SpecRule::EXP_19, "loops are");
-    }
-    if let Expr::While { .. } | Expr::WhileLet { .. } | Expr::Break | Expr::Continue = expr {
-        return (SpecRule::EXP_20, "loops are");
-    }
-    if let Expr::Assign { .. } = expr {
-        return (SpecRule::EXP_07, "assignments are");
-    }
-    if let Expr::Text(_) = expr {
-        return (SpecRule::EXP_28, "strings with `${ }` are");
-    }
-    if let Expr::Template { .. } = expr {
-        return (SpecRule::EXP_29, "templates are");
-    }
-    if let Expr::Index { .. } = expr {
-        return (SpecRule::EXP_42, "arrays are");
-    }
-    if let Expr::TraitFunction { .. } | Expr::ParamFunction { .. } = expr {
-        return (SpecRule::TYP_19, "traits are");
-    }
-    if let Expr::PrimitiveFunction { .. } = expr {
-        return (SpecRule::EXP_40, "functions of types that are built in are");
-    }
-    (SpecRule::EFF_11, "`handle` is")
 }

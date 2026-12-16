@@ -1,7 +1,7 @@
 //! Modules that import each other (MOD-04, MOD-05).
 
 use asterion_diag::{Diagnostics, Location, Report};
-use asterion_span::{Anchor, FileId, UnorderedMap};
+use asterion_span::{FileId, UnorderedMap};
 use asterion_spec::SpecRule;
 
 use crate::modules::names::Program;
@@ -58,10 +58,7 @@ pub fn import_cycles(program: &Program<'_>) -> Diagnostics {
                     });
                 }
                 Some(Progress::Started) => {
-                    let place = Location::Node(Anchor {
-                        item: tree.imports_id,
-                        node: import.node,
-                    });
+                    let place = Location::node(tree.imports_id, import.node);
                     diagnostics.error(cycle(&way, target, place));
                 }
                 Some(Progress::Finished) => {}

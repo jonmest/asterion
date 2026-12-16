@@ -1,0 +1,30 @@
+//! Convenience methods on generated AST enums.
+
+use super::{GenericParams, Item, Visibility};
+
+impl Item {
+    /// The visibility modifier on this declaration, if it has one.
+    #[must_use]
+    pub fn visibility(&self) -> Option<Visibility> {
+        match self {
+            Self::Fn(item) => item.visibility(),
+            Self::TypeDecl(item) => item.visibility(),
+            Self::Trait(item) => item.visibility(),
+            Self::Effect(item) => item.visibility(),
+            Self::Const(item) => item.visibility(),
+            Self::Impl(_) | Self::Extern(_) | Self::Test(_) => None,
+        }
+    }
+
+    /// The type parameters of this declaration, if it has any.
+    #[must_use]
+    pub fn generics(&self) -> Option<GenericParams> {
+        match self {
+            Self::Fn(item) => item.generics(),
+            Self::TypeDecl(item) => item.generics(),
+            Self::Effect(item) => item.generics(),
+            Self::Impl(item) => item.generics(),
+            Self::Trait(_) | Self::Extern(_) | Self::Const(_) | Self::Test(_) => None,
+        }
+    }
+}

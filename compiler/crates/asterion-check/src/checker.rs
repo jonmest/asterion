@@ -7,7 +7,7 @@ use asterion_resolve::{
     Body, Expr, ExprId, LocalId, Located, ParamId, PatternId, Primitive, Row, Signature,
     SignatureKind, TypeId, TypeRef,
 };
-use asterion_span::{Anchor, Arena, ItemId, NodeId, Symbol, UnorderedMap};
+use asterion_span::{Arena, ItemId, NodeId, Symbol, UnorderedMap};
 use asterion_spec::SpecRule;
 
 use crate::checked::{Checked, ConstantUse, Creator, Use};
@@ -152,19 +152,19 @@ impl<'program> Checker<'program, '_> {
     /// [`check_signature`](crate::check_signature).
     fn own_type(&mut self, ty: TypeId) -> TyId {
         let mut hidden = Diagnostics::default();
-        self.convert(ty, &self.signature.types, &mut hidden)
+        self.convert_and_record(ty, &self.signature.types, &mut hidden)
     }
 
     /// A type that is written in the code.
     pub(crate) fn annotation(&mut self, ty: TypeId) -> TyId {
         let mut diagnostics = Diagnostics::default();
         mem::swap(&mut diagnostics, &mut self.diagnostics);
-        let ty = self.convert(ty, &self.body.types, &mut diagnostics);
+        let ty = self.convert_and_record(ty, &self.body.types, &mut diagnostics);
         self.diagnostics = diagnostics;
         ty
     }
 
-    fn convert(
+    fn convert_and_record(
         &mut self,
         ty: TypeId,
         written: &Arena<Located<TypeRef>>,
@@ -185,10 +185,7 @@ impl<'program> Checker<'program, '_> {
         let written = types;
         let types = &mut self.unifier.types;
         let arguments = own_parameters(self.signature, types);
-        let source = Source {
-            written,
-            arguments: &arguments,
-        };
+        let source = Source::new(written, &arguments);
         let mut reader = Written::new(self.context, self.item, types, diagnostics);
         let ty = read(&mut reader, source);
         if let Ty::Error(error) = self.unifier.get(ty) {
@@ -246,8 +243,7 @@ impl<'program> Checker<'program, '_> {
     }
 
     pub(crate) fn place(&self, node: NodeId) -> Location {
-        let item = self.item;
-        Location::Node(Anchor { item, node })
+        Location::node(self.item, node)
     }
 
     pub(crate) fn node(&self, id: ExprId) -> NodeId {

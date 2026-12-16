@@ -19,6 +19,15 @@ pub(crate) struct Record {
     pub(crate) fields: Box<[TypedField]>,
 }
 
+impl Record {
+    pub(crate) fn from_content(name: Symbol, content: Content) -> Option<Self> {
+        match content {
+            Content::Labeled(fields) => Some(Self { name, fields }),
+            Content::Nothing | Content::Positional(_) => None,
+        }
+    }
+}
+
 impl Checker<'_, '_> {
     /// `Order { id: 1 }`
     pub(crate) fn record(
@@ -164,13 +173,9 @@ impl Checker<'_, '_> {
             variant: None,
         };
         let types = &mut self.unifier.types;
-        match constructors::content(creator, &arguments, self.context, types) {
-            Some(Content::Labeled(fields)) => Ok(Record {
-                name: item.name,
-                fields,
-            }),
-            _ => Err(self.no_record(ty, node)),
-        }
+        constructors::content(creator, &arguments, self.context, types)
+            .and_then(|content| Record::from_content(item.name, content))
+            .ok_or_else(|| self.no_record(ty, node))
     }
 
     fn no_record(&mut self, ty: TyId, node: NodeId) -> TyId {

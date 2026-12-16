@@ -5,7 +5,7 @@ use asterion_resolve::{
     Definition, Generic, ItemKind, Names, Program, Signature, SignatureKind, TypeDefinition,
     TypeShape,
 };
-use asterion_span::{Anchor, ItemId, NodeId, Symbol};
+use asterion_span::{ItemId, NodeId, Symbol};
 
 /// The rest of the program, as seen by the declaration that is checked.
 #[derive(Clone, Copy)]
@@ -104,7 +104,7 @@ impl<'program> Context<'program> {
     pub(crate) fn name_of(&self, item: ItemId) -> Location {
         let found = self.names.program.item(item);
         let node = found.map_or(NodeId::ROOT, |found| found.name);
-        Location::Node(Anchor { item, node })
+        Location::node(item, node)
     }
 
     /// Whether code in the file of `from` can see what the type `item` consists of (MOD-14).

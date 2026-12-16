@@ -6,14 +6,13 @@ use asterion_syntax::ast::{self, AstNode};
 use asterion_syntax::{SyntaxElement, SyntaxKind};
 
 use crate::code::body::BodyLowering;
-use crate::code::expressions;
 use crate::code::tree::{Expr, Literal, TextPart};
 use crate::modules::names::Primitive;
 
 impl BodyLowering<'_> {
     /// The value of the number, character, or `Bool` in `parent`.
     pub(crate) fn literal_token(&mut self, parent: &impl AstNode, node: NodeId) -> Expr {
-        let mut tokens = expressions::tokens(parent)
+        let mut tokens = asterion_syntax::child_tokens(parent.syntax())
             .filter(|token| !token.kind().is_trivia() && token.kind() != SyntaxKind::Minus);
         let Some(token) = tokens.next() else {
             return Expr::Error(self.base.missing(node));
@@ -105,20 +104,11 @@ fn fixed_text(element: &SyntaxElement) -> Option<String> {
 
 /// The value of a number such as `0xFF_u8`. Returns `None` if it does not fit 64 bits.
 fn integer(text: &str) -> Option<Literal> {
-    const SUFFIXES: [Primitive; 9] = [
-        Primitive::I8,
-        Primitive::I16,
-        Primitive::I32,
-        Primitive::I64,
-        Primitive::U8,
-        Primitive::U16,
-        Primitive::U32,
-        Primitive::U64,
-        Primitive::Usize,
-    ];
-    let found = SUFFIXES
+    let found = Primitive::ALL
         .iter()
-        .find_map(|ty| Some((text.strip_suffix(ty.name())?, *ty)));
+        .copied()
+        .filter(|ty| ty.integer_range().is_some())
+        .find_map(|ty| Some((text.strip_suffix(ty.name())?, ty)));
     let (digits, suffix) = found.map_or((text, None), |(digits, ty)| (digits, Some(ty)));
     let digits = digits.replace('_', "");
     let prefixes = [("0x", 16), ("0o", 8), ("0b", 2)];

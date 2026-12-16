@@ -131,6 +131,12 @@ impl Item {
         shape && self.is_open_to(from)
     }
 
+    /// Whether code in the file `from` can name this declaration (MOD-10, MOD-11).
+    #[must_use]
+    pub fn visible_to(&self, from: FileId) -> bool {
+        self.id.file == from || self.visibility != Visibility::Private
+    }
+
     /// Whether code in the file `from` can see what this type consists of (MOD-14).
     #[must_use]
     pub fn is_open_to(&self, from: FileId) -> bool {
@@ -191,10 +197,8 @@ fn lower_import(import: &ast::Import, numbers: &Numbers, symbols: &SymbolTable) 
 
 /// The name after `as`. It is the only name in an import that follows another one directly.
 fn alias(import: &ast::Import) -> Option<SyntaxToken> {
-    let tokens = import.syntax().children_with_tokens();
-    let mut tokens = tokens
-        .filter_map(SyntaxElement::into_token)
-        .filter(|token| !token.kind().is_trivia());
+    let mut tokens =
+        asterion_syntax::child_tokens(import.syntax()).filter(|token| !token.kind().is_trivia());
     let mut previous = SyntaxKind::Slash;
     let is_name = |kind| kind == SyntaxKind::LowerIdent;
     tokens.find(|token| {
@@ -214,8 +218,7 @@ fn is_as(part: &SyntaxToken, alias: Option<&SyntaxToken>) -> bool {
 
 fn lower_item(declaration: &Declaration, symbols: &SymbolTable) -> Item {
     let syntax = &declaration.syntax;
-    let tokens = syntax.syntax().children_with_tokens();
-    let name = tokens.filter_map(SyntaxElement::into_token).find(|token| {
+    let name = asterion_syntax::child_tokens(syntax.syntax()).find(|token| {
         matches!(
             token.kind(),
             SyntaxKind::LowerIdent | SyntaxKind::UpperIdent
@@ -278,15 +281,7 @@ fn type_kind(item: &ast::TypeDecl, symbols: &SymbolTable) -> ItemKind {
 }
 
 fn visibility(item: &ast::Item) -> Visibility {
-    let visibility = match item {
-        ast::Item::Fn(item) => item.visibility(),
-        ast::Item::TypeDecl(item) => item.visibility(),
-        ast::Item::Trait(item) => item.visibility(),
-        ast::Item::Effect(item) => item.visibility(),
-        ast::Item::Const(item) => item.visibility(),
-        ast::Item::Impl(_) | ast::Item::Extern(_) | ast::Item::Test(_) => None,
-    };
-    let Some(visibility) = visibility else {
+    let Some(visibility) = item.visibility() else {
         return Visibility::Private;
     };
     let mut parts = visibility.syntax().children_with_tokens();
