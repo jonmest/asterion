@@ -86,15 +86,15 @@ enum Mode {
 }
 
 /// A piece that still has to be printed.
-type Piece<'a> = (usize, Mode, &'a Doc);
+type Piece<'doc> = (usize, Mode, &'doc Doc);
 
-struct Printer<'a> {
+struct Printer<'doc> {
     out: String,
     width: usize,
     column: usize,
-    pieces: Vec<Piece<'a>>,
+    pieces: Vec<Piece<'doc>>,
     /// Comments for the end of the current line.
-    suffixes: Vec<&'a str>,
+    suffixes: Vec<&'doc str>,
 }
 
 const INDENT: usize = 2;
@@ -115,8 +115,8 @@ pub(crate) fn print(doc: &Doc, width: usize) -> String {
     printer.out
 }
 
-impl<'a> Printer<'a> {
-    fn piece(&mut self, (indent, mode, doc): Piece<'a>) {
+impl<'doc> Printer<'doc> {
+    fn piece(&mut self, (indent, mode, doc): Piece<'doc>) {
         match doc {
             Doc::Text(text) => self.text(text),
             Doc::Line if mode == Mode::Flat => self.text(" "),
@@ -181,7 +181,7 @@ impl<'a> Printer<'a> {
 
     /// Whether `content` fits on one line if it starts at `column`, together with what follows up to the next
     /// place where a line can break.
-    fn fits(&self, content: &'a Doc, column: usize) -> bool {
+    fn fits(&self, content: &'doc Doc, column: usize) -> bool {
         let mut left = self.width.saturating_sub(column);
         let mut pieces = vec![(0, Mode::Flat, content)];
         let mut following = self.pieces.iter().rev();

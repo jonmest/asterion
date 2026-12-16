@@ -14,9 +14,9 @@ enum Progress {
 }
 
 /// A module on the way from where the search started.
-struct Step<'a> {
+struct Step<'program> {
     file: FileId,
-    path: &'a str,
+    path: &'program str,
     /// How many of its imports were followed.
     followed: usize,
 }

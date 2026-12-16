@@ -10,11 +10,11 @@ pub use json::to_json;
 pub use terminal::{Color, to_terminal};
 
 /// What is needed to turn a [`Location`] into a place in a file.
-pub struct Sources<'a> {
+pub struct Sources<'sources> {
     /// The files that diagnostics refer to.
-    pub files: &'a SourceFiles,
+    pub files: &'sources SourceFiles,
     /// Finds the current position of a node.
-    pub find_node: &'a dyn Fn(Anchor) -> Option<Span>,
+    pub find_node: &'sources dyn Fn(Anchor) -> Option<Span>,
 }
 
 impl Sources<'_> {

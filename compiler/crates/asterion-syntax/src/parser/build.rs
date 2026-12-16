@@ -71,12 +71,12 @@ fn resolve_parents(mut events: Vec<Event>) -> Vec<Step> {
     steps
 }
 
-struct Builder<'a> {
+struct Builder<'input> {
     green: GreenNodeBuilder<'static>,
-    text: &'a str,
+    text: &'input str,
     /// The tokens that are not in the tree yet.
-    tokens: &'a [Token],
-    errors: &'a mut Vec<SyntaxError>,
+    tokens: &'input [Token],
+    errors: &'input mut Vec<SyntaxError>,
     depth: usize,
     /// How many nodes beyond the limit were left out and still have to be finished.
     unfinished_errors: usize,

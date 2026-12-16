@@ -19,11 +19,11 @@ use crate::types::unify::{Mismatch, Origin, Unifier, Unknown, VariableKind};
 use crate::types::written::{Source, Written};
 
 /// The state while the code of one declaration is checked.
-pub(crate) struct Checker<'a, 'b> {
-    pub(crate) context: Context<'a>,
+pub(crate) struct Checker<'program, 'body> {
+    pub(crate) context: Context<'program>,
     pub(crate) item: ItemId,
-    pub(crate) signature: &'b Signature,
-    pub(crate) body: &'b Body,
+    pub(crate) signature: &'body Signature,
+    pub(crate) body: &'body Body,
     pub(crate) unifier: Unifier,
     pub(crate) diagnostics: Diagnostics,
     /// Proof that this declaration has an error, if it does.
@@ -97,7 +97,7 @@ pub fn check_body(
     (result, checker.diagnostics)
 }
 
-impl<'a> Checker<'a, '_> {
+impl<'program> Checker<'program, '_> {
     fn declaration(&mut self) {
         let signature = self.signature;
         let want = match &signature.kind {
@@ -182,7 +182,7 @@ impl<'a> Checker<'a, '_> {
         variables.collect()
     }
 
-    pub(crate) fn writer(&self) -> Writer<'a, '_, Unifier> {
+    pub(crate) fn writer(&self) -> Writer<'program, '_, Unifier> {
         Writer {
             context: self.context,
             generics: &self.signature.generics,

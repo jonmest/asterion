@@ -15,8 +15,8 @@ use crate::source_map::{Declaration, Numbers};
 use crate::types::{ParamId, TypeRef};
 
 /// The state while one declaration is resolved.
-pub(crate) struct Lowering<'a> {
-    pub(crate) names: Names<'a>,
+pub(crate) struct Lowering<'program> {
+    pub(crate) names: Names<'program>,
     pub(crate) item: ItemId,
     pub(crate) numbers: Numbers,
     /// The type parameters in scope.
@@ -30,9 +30,9 @@ pub(crate) struct Lowering<'a> {
     syntax_error: Option<ErrorReported>,
 }
 
-impl<'a> Lowering<'a> {
+impl<'program> Lowering<'program> {
     pub(crate) fn new(
-        names: &Names<'a>,
+        names: &Names<'program>,
         declaration: &Declaration,
         syntax_error: Option<ErrorReported>,
     ) -> Self {
@@ -144,7 +144,7 @@ impl<'a> Lowering<'a> {
         token: &SyntaxToken,
         missing: &str,
         more: &[Symbol],
-    ) -> Result<&'a Item, ErrorReported> {
+    ) -> Result<&'program Item, ErrorReported> {
         let tree = (self.names.program.trees)(file);
         let place = self.place(self.node(token.clone()));
         let Some(item) = tree.named(self.symbol(token)) else {
@@ -169,7 +169,7 @@ impl<'a> Lowering<'a> {
         &mut self,
         module: &SyntaxToken,
         name: &SyntaxToken,
-    ) -> Result<&'a Item, ErrorReported> {
+    ) -> Result<&'program Item, ErrorReported> {
         let file = self.module(module)?;
         let missing = format!("`{}` does not declare `{}`", module.text(), name.text());
         self.item_of_module(file, name, &missing, &[])

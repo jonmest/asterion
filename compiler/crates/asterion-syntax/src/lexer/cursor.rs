@@ -2,13 +2,13 @@
 
 use asterion_span::TextSize;
 
-pub(super) struct Cursor<'a> {
-    rest: &'a str,
+pub(super) struct Cursor<'text> {
+    rest: &'text str,
     position: TextSize,
 }
 
-impl<'a> Cursor<'a> {
-    pub(super) fn new(text: &'a str) -> Self {
+impl<'text> Cursor<'text> {
+    pub(super) fn new(text: &'text str) -> Self {
         Self {
             rest: text,
             position: TextSize::new(0),
@@ -16,7 +16,7 @@ impl<'a> Cursor<'a> {
     }
 
     /// The text that has not been read.
-    pub(super) fn rest(&self) -> &'a str {
+    pub(super) fn rest(&self) -> &'text str {
         self.rest
     }
 
@@ -45,13 +45,13 @@ impl<'a> Cursor<'a> {
     }
 
     /// Reads while `condition` holds and returns what was read.
-    pub(super) fn eat_while(&mut self, condition: impl Fn(char) -> bool) -> &'a str {
+    pub(super) fn eat_while(&mut self, condition: impl Fn(char) -> bool) -> &'text str {
         let end = self.rest.find(|c| !condition(c)).unwrap_or(self.rest.len());
         self.advance(end)
     }
 
     /// Moves by a number of bytes that is known to end between two characters.
-    fn advance(&mut self, bytes: usize) -> &'a str {
+    fn advance(&mut self, bytes: usize) -> &'text str {
         let (read, rest) = self.rest.split_at_checked(bytes).unwrap_or((self.rest, ""));
         self.rest = rest;
         self.position += TextSize::of(read);

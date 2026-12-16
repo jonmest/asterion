@@ -12,9 +12,9 @@ fn add(left: i32, right: i32) -> i32 { left + right }
 ";
 
 /// Writes code so that every variable shows its number.
-struct Writer<'a> {
-    project: &'a Project,
-    body: &'a Body,
+struct Writer<'project> {
+    project: &'project Project,
+    body: &'project Body,
 }
 
 impl Writer<'_> {

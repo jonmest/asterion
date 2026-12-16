@@ -50,7 +50,7 @@ pub(crate) enum Head {
 /// The analysis reached its limit (ARC-20).
 pub(crate) struct TooComplex;
 
-type Row<'a> = Vec<&'a Shape>;
+type Row<'shape> = Vec<&'shape Shape>;
 
 /// The result of the analysis.
 pub(crate) struct Findings {
@@ -64,11 +64,11 @@ pub(crate) struct Findings {
 const EXAMPLES: usize = 3;
 
 /// The analysis of one [`Choice`].
-pub(crate) struct Coverage<'a, 'b> {
-    pub(crate) context: Context<'a>,
+pub(crate) struct Coverage<'program, 'types> {
+    pub(crate) context: Context<'program>,
     /// The declaration that contains the patterns.
     pub(crate) item: ItemId,
-    pub(crate) types: &'b mut Types,
+    pub(crate) types: &'types mut Types,
     pub(crate) steps: usize,
 }
 
@@ -284,7 +284,7 @@ fn heads(shape: Option<&Shape>, found: &mut Vec<Head>) {
 }
 
 /// The rest of a row that fits every first value.
-fn without_first<'a>(row: &Row<'a>) -> Option<Row<'a>> {
+fn without_first<'shape>(row: &Row<'shape>) -> Option<Row<'shape>> {
     let (first, rest) = row.split_first()?;
     fits_all(first).then(|| rest.to_vec())
 }
@@ -298,12 +298,12 @@ fn fits_all(shape: &Shape) -> bool {
 }
 
 /// Adds what a row says about the values inside of a first value that is `head`.
-fn open<'a>(
-    first: &'a Shape,
-    rest: &[&'a Shape],
+fn open<'shape>(
+    first: &'shape Shape,
+    rest: &[&'shape Shape],
     head: Head,
     count: usize,
-    rows: &mut Vec<Row<'a>>,
+    rows: &mut Vec<Row<'shape>>,
 ) {
     match first {
         Shape::Any => {

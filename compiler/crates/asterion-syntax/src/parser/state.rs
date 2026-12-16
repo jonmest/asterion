@@ -60,8 +60,8 @@ pub(crate) fn parse(entry: Entry, text: &str, tokens: &[Token]) -> (GreenNode, V
 }
 
 /// Reads tokens and writes events.
-pub(crate) struct Parser<'a> {
-    input: &'a Input<'a>,
+pub(crate) struct Parser<'input> {
+    input: &'input Input<'input>,
     pub(super) position: usize,
     pub(super) events: Vec<Event>,
     errors: Vec<SyntaxError>,

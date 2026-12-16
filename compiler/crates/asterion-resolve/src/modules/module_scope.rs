@@ -56,9 +56,9 @@ pub fn module_scope(file: FileId, program: &Program<'_>) -> (ModuleScope, Diagno
     (builder.scope, builder.diagnostics)
 }
 
-struct Builder<'a> {
+struct Builder<'program> {
     file: FileId,
-    program: Program<'a>,
+    program: Program<'program>,
     scope: ModuleScope,
     /// Where each name comes from.
     places: UnorderedMap<Symbol, Location>,

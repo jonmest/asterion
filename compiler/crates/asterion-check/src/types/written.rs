@@ -14,10 +14,10 @@ use crate::types::ty::{Ty, TyId, Types};
 ///
 /// Problems are reported only for the declaration that is checked. The types of other declarations
 /// can contain errors as well, but those are reported when it is their turn.
-pub(crate) struct Written<'a, 'b> {
-    context: Context<'a>,
-    types: &'b mut Types,
-    diagnostics: &'b mut Diagnostics,
+pub(crate) struct Written<'program, 'state> {
+    context: Context<'program>,
+    types: &'state mut Types,
+    diagnostics: &'state mut Diagnostics,
     /// The declaration that is checked.
     item: ItemId,
     /// The aliases that are being replaced, from the outside to the inside.
@@ -30,17 +30,17 @@ pub(crate) struct Written<'a, 'b> {
 
 /// A list of written types, and what its type parameters stand for.
 #[derive(Clone, Copy)]
-pub(crate) struct Source<'a> {
-    pub(crate) written: &'a Arena<Located<TypeRef>>,
-    pub(crate) arguments: &'a [TyId],
+pub(crate) struct Source<'source> {
+    pub(crate) written: &'source Arena<Located<TypeRef>>,
+    pub(crate) arguments: &'source [TyId],
 }
 
-impl<'a, 'b> Written<'a, 'b> {
+impl<'program, 'state> Written<'program, 'state> {
     pub(crate) fn new(
-        context: Context<'a>,
+        context: Context<'program>,
         item: ItemId,
-        types: &'b mut Types,
-        diagnostics: &'b mut Diagnostics,
+        types: &'state mut Types,
+        diagnostics: &'state mut Diagnostics,
     ) -> Self {
         Self {
             context,

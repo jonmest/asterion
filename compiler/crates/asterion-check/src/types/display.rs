@@ -51,11 +51,11 @@ impl Lookup for Types {
 }
 
 /// Writes types as text.
-pub(crate) struct Writer<'a, 'b, T> {
-    pub(crate) context: Context<'a>,
+pub(crate) struct Writer<'program, 'types, T> {
+    pub(crate) context: Context<'program>,
     /// The type parameters of the declaration that is checked.
-    pub(crate) generics: &'b [Generic],
-    pub(crate) types: &'b T,
+    pub(crate) generics: &'types [Generic],
+    pub(crate) types: &'types T,
 }
 
 impl<T: Lookup> Writer<'_, '_, T> {

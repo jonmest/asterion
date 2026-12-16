@@ -39,8 +39,8 @@ pub(crate) fn lex(text: &str) -> (Vec<Token>, Vec<SyntaxError>) {
     (lexer.tokens, lexer.errors)
 }
 
-pub(super) struct Lexer<'a> {
-    pub(super) cursor: Cursor<'a>,
+pub(super) struct Lexer<'text> {
+    pub(super) cursor: Cursor<'text>,
     pub(super) modes: Vec<Mode>,
     pub(super) tokens: Vec<Token>,
     errors: Vec<SyntaxError>,

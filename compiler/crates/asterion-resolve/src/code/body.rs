@@ -65,8 +65,8 @@ pub(crate) enum Surrounding {
     Defer,
 }
 
-pub(crate) struct BodyLowering<'a> {
-    pub(crate) base: Lowering<'a>,
+pub(crate) struct BodyLowering<'program> {
+    pub(crate) base: Lowering<'program>,
     pub(crate) expressions: Arena<Located<Expr>>,
     pub(crate) patterns: Arena<Located<Pattern>>,
     pub(crate) locals: Arena<Local>,

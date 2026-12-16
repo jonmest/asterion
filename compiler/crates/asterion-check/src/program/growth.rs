@@ -31,10 +31,10 @@ struct Edge {
 }
 
 /// Reports declarations in a module that refer to themselves with ever-growing type arguments.
-pub fn endless_types<'a>(
+pub fn endless_types<'program>(
     file: FileId,
-    context: &Context<'a>,
-    checked: &dyn Fn(ItemId) -> Option<&'a Checked>,
+    context: &Context<'program>,
+    checked: &dyn Fn(ItemId) -> Option<&'program Checked>,
 ) -> Diagnostics {
     let items = &(context.program().trees)(file).items;
     let items: Vec<ItemId> = items.iter().map(|item| item.id).collect();
@@ -60,8 +60,8 @@ struct Place {
     node: NodeId,
 }
 
-struct Graph<'a> {
-    items: &'a [ItemId],
+struct Graph<'program> {
+    items: &'program [ItemId],
     edges: Vec<Edge>,
 }
 

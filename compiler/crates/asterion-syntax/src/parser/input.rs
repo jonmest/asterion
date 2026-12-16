@@ -23,14 +23,14 @@ pub(super) struct InputToken {
     range: TextRange,
 }
 
-pub(super) struct Input<'a> {
-    text: &'a str,
+pub(super) struct Input<'text> {
+    text: &'text str,
     tokens: Vec<InputToken>,
     end: InputToken,
 }
 
-impl<'a> Input<'a> {
-    pub(super) fn new(text: &'a str, all: &[Token]) -> Self {
+impl<'text> Input<'text> {
+    pub(super) fn new(text: &'text str, all: &[Token]) -> Self {
         let mut tokens = Vec::with_capacity(all.len());
         let mut spacing = Spacing::NewLine;
         for &Token { kind, range } in all {
@@ -62,7 +62,7 @@ impl<'a> Input<'a> {
         self.tokens.get(position).copied().unwrap_or(self.end)
     }
 
-    pub(super) fn text(&self, position: usize) -> &'a str {
+    pub(super) fn text(&self, position: usize) -> &'text str {
         lexer::slice(self.text, self.get(position).range)
     }
 

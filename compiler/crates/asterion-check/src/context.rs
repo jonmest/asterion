@@ -8,23 +8,23 @@ use asterion_span::{Anchor, ItemId, NodeId, Symbol};
 
 /// The rest of the program, as seen by the declaration that is checked.
 #[derive(Clone, Copy)]
-pub struct Context<'a> {
+pub struct Context<'program> {
     /// The names that its module can use.
-    pub names: Names<'a>,
+    pub names: Names<'program>,
     /// The signatures of all declarations. `None` if there is no such declaration.
-    pub signatures: &'a dyn Fn(ItemId) -> Option<&'a Signature>,
+    pub signatures: &'program dyn Fn(ItemId) -> Option<&'program Signature>,
 }
 
 /// The declaration of a type.
 #[derive(Clone, Copy)]
-pub(crate) struct Declared<'a> {
-    pub(crate) generics: &'a [Generic],
-    pub(crate) definition: &'a TypeDefinition,
-    pub(crate) signature: &'a Signature,
+pub(crate) struct Declared<'program> {
+    pub(crate) generics: &'program [Generic],
+    pub(crate) definition: &'program TypeDefinition,
+    pub(crate) signature: &'program Signature,
 }
 
-impl<'a> Context<'a> {
-    pub(crate) fn program(&self) -> Program<'a> {
+impl<'program> Context<'program> {
+    pub(crate) fn program(&self) -> Program<'program> {
         self.names.program
     }
 
@@ -32,7 +32,7 @@ impl<'a> Context<'a> {
         self.names.program.symbols.text(symbol)
     }
 
-    pub(crate) fn declared(&self, item: ItemId) -> Option<Declared<'a>> {
+    pub(crate) fn declared(&self, item: ItemId) -> Option<Declared<'program>> {
         let signature = (self.signatures)(item)?;
         if let SignatureKind::Type(definition, _) = &signature.kind {
             Some(Declared {

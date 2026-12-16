@@ -30,12 +30,12 @@ impl Color {
 }
 
 /// A marked place on one line of a file.
-struct Mark<'a> {
+struct Mark<'message> {
     start: LineColumn,
     width: usize,
     symbol: char,
     color: &'static str,
-    message: &'a str,
+    message: &'message str,
 }
 
 /// Writes a diagnostic with the code it is about.
@@ -81,13 +81,13 @@ pub fn to_terminal(
 }
 
 /// Shows the marked lines, one group for each file, in the order of the first mention.
-fn write_places<'a>(
+fn write_places<'message>(
     out: &mut impl Write,
-    places: impl Iterator<Item = (Location, &'a str, char, &'static str)>,
+    places: impl Iterator<Item = (Location, &'message str, char, &'static str)>,
     sources: &Sources<'_>,
     color: Color,
 ) -> fmt::Result {
-    let mut groups: Vec<(Span, Vec<Mark<'a>>)> = Vec::new();
+    let mut groups: Vec<(Span, Vec<Mark<'message>>)> = Vec::new();
     for (location, message, symbol, mark_color) in places {
         let Some(span) = sources.span(location) else {
             continue;
@@ -103,12 +103,12 @@ fn write_places<'a>(
         .try_for_each(|(first, marks)| write_group(out, first, marks, sources, color))
 }
 
-fn mark<'a>(
+fn mark<'message>(
     span: Span,
     sources: &Sources<'_>,
     (symbol, color): (char, &'static str),
-    message: &'a str,
-) -> Mark<'a> {
+    message: &'message str,
+) -> Mark<'message> {
     let file = &sources.files[span.file];
     let start = file.line_column(span.range.start());
     let end = file.line_column(span.range.end());

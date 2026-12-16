@@ -33,18 +33,18 @@ impl Modules {
 
 /// What every step needs to know about the whole program.
 #[derive(Clone, Copy)]
-pub struct Program<'a> {
+pub struct Program<'program> {
     /// All names.
-    pub symbols: &'a SymbolTable,
+    pub symbols: &'program SymbolTable,
     /// All modules.
-    pub modules: &'a Modules,
+    pub modules: &'program Modules,
     /// The declarations of a file.
-    pub trees: &'a dyn Fn(FileId) -> &'a ItemTree,
+    pub trees: &'program dyn Fn(FileId) -> &'program ItemTree,
 }
 
-impl<'a> Program<'a> {
+impl<'program> Program<'program> {
     /// Looks up a declaration.
-    pub fn item(&self, id: ItemId) -> Option<&'a Item> {
+    pub fn item(&self, id: ItemId) -> Option<&'program Item> {
         (self.trees)(id.file).item(id)
     }
 
@@ -55,13 +55,13 @@ impl<'a> Program<'a> {
 
 /// The names that the code of one module can use.
 #[derive(Clone, Copy)]
-pub struct Names<'a> {
+pub struct Names<'program> {
     /// The whole program.
-    pub program: Program<'a>,
+    pub program: Program<'program>,
     /// The names of the module itself.
-    pub own: &'a ModuleScope,
+    pub own: &'program ModuleScope,
     /// The names that every module can use. The prelude itself has none.
-    pub prelude: Option<&'a ModuleScope>,
+    pub prelude: Option<&'program ModuleScope>,
 }
 
 /// What a name in a module refers to.
