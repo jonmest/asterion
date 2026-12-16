@@ -1,0 +1,138 @@
+//! Closures (section 7 of the expressions chapter).
+
+use asterion_resolve::{Closure, Expr, ExprId, PatternId, Primitive, TypeId};
+use asterion_span::NodeId;
+use asterion_spec::SpecRule;
+
+use crate::calls::count;
+use crate::checker::Checker;
+use crate::mismatch::{Because, Want};
+use crate::types::{Ty, TyId};
+use crate::unify::{Origin, VariableKind};
+use crate::written::not_supported;
+
+impl Checker<'_, '_> {
+    // [EXP-26], [EXP-27]
+    pub(crate) fn closure(&mut self, closure: &Closure, node: NodeId, want: Option<Want>) -> TyId {
+        let wanted = match want.map(|want| self.unifier.get(want.ty)) {
+            Some(Ty::Function(parameters, result)) => Some((parameters.clone(), *result)),
+            _ => None,
+        };
+        if let Some((parameters, _)) = &wanted
+            && parameters.len() != closure.parameters.len()
+        {
+            let (expected, found) = (parameters.len(), closure.parameters.len());
+            let message = format!(
+                "this closure should have {}, but has {found}",
+                count(expected, "parameter")
+            );
+            self.fail(SpecRule::EXP_27, node, message);
+            return want.map_or_else(|| self.lost_variable(node), |want| want.ty);
+        }
+        self.scoped(|checker| {
+            let wanted_parameters = wanted.iter().flat_map(|(types, _)| types.iter().copied());
+            let mut wanted_parameters = wanted_parameters.collect::<Vec<_>>().into_iter();
+            let parameters = closure.parameters.iter().map(|(pattern, annotation)| {
+                let wanted = wanted_parameters.next();
+                checker.closure_parameter(*pattern, *annotation, wanted)
+            });
+            let parameters = parameters.collect();
+            let result = checker.closure_result(closure, wanted.map(|(_, result)| result), node);
+            checker.unifier.types.add(Ty::Function(parameters, result))
+        })
+    }
+
+    fn closure_parameter(
+        &mut self,
+        pattern: PatternId,
+        annotation: Option<TypeId>,
+        wanted: Option<TyId>,
+    ) -> TyId {
+        let node = self.body.patterns[pattern].node;
+        let ty = match (annotation, wanted) {
+            (Some(annotation), wanted) => {
+                let ty = self.annotation(annotation);
+                if let Some(wanted) = wanted {
+                    let because = Because::ClosureParameter;
+                    let want = Want {
+                        ty: wanted,
+                        because,
+                    };
+                    self.agree(ty, want, annotation);
+                }
+                ty
+            }
+            (None, Some(wanted)) => wanted,
+            (None, None) => {
+                let kind = VariableKind::Any;
+                self.unifier.variable(kind, Origin::Parameter, node)
+            }
+        };
+        self.only_pattern(pattern, ty);
+        // If the two are different, that has been reported, so the code around it may continue.
+        wanted.unwrap_or(ty)
+    }
+
+    /// Checks a type that is written in a closure against the one that the code around it needs.
+    fn agree(&mut self, ty: TyId, want: Want, annotation: TypeId) {
+        // Unlike a value, a type that is written down has to be exactly the same, even `Never`.
+        if let Err(mismatch) = self.unifier.unify(want.ty, ty) {
+            let node = self.body.types[annotation].node;
+            let report = self.mismatch(mismatch, ty, want, node);
+            self.report(report);
+        }
+    }
+
+    fn closure_result(&mut self, closure: &Closure, wanted: Option<TyId>, node: NodeId) -> TyId {
+        if let Some(effects) = &closure.effects
+            && (effects.error.is_some()
+                || !effects.effects.is_empty()
+                || effects.variable.is_some())
+        {
+            return self.fail(SpecRule::EFF_04, node, not_supported("effects are"));
+        }
+        let want = if let Some(result) = closure.result {
+            let ty = self.annotation(result);
+            if let Some(wanted) = wanted {
+                let because = Because::ClosureResult;
+                let want = Want {
+                    ty: wanted,
+                    because,
+                };
+                self.agree(ty, want, result);
+            }
+            Want {
+                ty,
+                because: Because::Annotation(self.body.types[result].node),
+            }
+        } else {
+            let unknown = || {
+                let node = self.node(closure.value);
+                let kind = VariableKind::Any;
+                self.unifier.variable(kind, Origin::Result, node)
+            };
+            Want {
+                ty: wanted.unwrap_or_else(unknown),
+                because: Because::ClosureResult,
+            }
+        };
+        self.results.push(want);
+        self.expr(closure.value, Some(want));
+        self.results.pop();
+        if self.unifier.kind(want.ty) == Some(VariableKind::Any) && self.never_ends(closure.value) {
+            let never = self.unifier.types.primitive(Primitive::Never);
+            // An unknown type can become any other.
+            let _is_possible = self.unifier.unify(want.ty, never);
+        }
+        wanted.unwrap_or(want.ty)
+    }
+
+    /// Whether an expression that was checked has no value, because it never gets there.
+    fn never_ends(&self, id: ExprId) -> bool {
+        if let Expr::Block { value, .. } = self.body.expressions[id].content {
+            return value.is_some_and(|value| self.never_ends(value));
+        }
+        let ty = self.found.type_of(id);
+        ty.is_some_and(|ty| self.unifier.is(ty, Primitive::Never))
+    }
+}
