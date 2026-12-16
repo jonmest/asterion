@@ -3,7 +3,7 @@ source: crates/asterion-render/tests/it/diagnostics.rs
 expression: json
 ---
 {
-  "fixes": [
+  "hints": [
     {
       "edits": [
         {

@@ -3,7 +3,7 @@
 mod report;
 mod sink;
 
-pub use report::{Edit, Fix, Label, Location, Report};
+pub use report::{Edit, Hint, Label, Location, Report};
 pub use sink::{Diagnostic, Diagnostics, ErrorReported, Severity};
 
 /// Reports a broken assumption inside the compiler and returns [`ErrorReported`], so that the

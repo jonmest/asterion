@@ -32,10 +32,10 @@ pub struct Edit {
 
 /// A change that solves the problem and that an editor can apply.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Fix {
-    /// What the change does, such as "copy the value first".
+pub struct Hint {
+    /// Message of the hint, e.g. "Did you mean 'side'?"
     pub message: String,
-    /// The edits, which are applied together.
+    /// Suggested edits
     pub edits: Vec<Edit>,
 }
 
@@ -47,7 +47,7 @@ pub struct Report {
     message: String,
     labels: Vec<Label>,
     notes: Vec<String>,
-    fixes: Vec<Fix>,
+    hints: Vec<Hint>,
 }
 
 impl Report {
@@ -68,7 +68,7 @@ impl Report {
             message,
             labels: Vec::new(),
             notes: Vec::new(),
-            fixes: Vec::new(),
+            hints: Vec::new(),
         }
     }
 
@@ -91,8 +91,8 @@ impl Report {
 
     /// Suggests a change.
     #[must_use]
-    pub fn fix(mut self, fix: Fix) -> Self {
-        self.fixes.push(fix);
+    pub fn hint(mut self, hint: Hint) -> Self {
+        self.hints.push(hint);
         self
     }
 
@@ -122,7 +122,7 @@ impl Report {
     }
 
     /// Suggested changes.
-    pub fn fixes(&self) -> &[Fix] {
-        &self.fixes
+    pub fn hints(&self) -> &[Hint] {
+        &self.hints
     }
 }

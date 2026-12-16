@@ -67,7 +67,7 @@ pub fn to_terminal(
     for note in report.notes() {
         writeln!(out, "  {} note: {note}", color.paint(BLUE, "="))?;
     }
-    for fix in report.fixes() {
+    for fix in report.hints() {
         writeln!(out, "  {} help: {}", color.paint(BLUE, "="), fix.message)?;
     }
     if let Some(rule) = report.rule() {

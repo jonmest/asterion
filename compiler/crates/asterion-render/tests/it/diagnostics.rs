@@ -1,4 +1,4 @@
-use asterion_diag::{Diagnostic, Diagnostics, Edit, Fix, Location, Report};
+use asterion_diag::{Diagnostic, Diagnostics, Edit, Hint, Location, Report};
 use asterion_render::{Color, Sources, to_json, to_terminal};
 use asterion_span::{Anchor, ItemId, NodeId, SourceFiles, Span, SymbolTable, TextRange, TextSize};
 use asterion_spec::SpecRule;
@@ -28,7 +28,7 @@ fn used_twice(files: &mut SourceFiles) -> Diagnostic {
         Report::new(SpecRule::MODE_41, again, "`å` was already used")
             .label(first, "used up here")
             .note("`å` is unique, so it has one owner at a time")
-            .fix(Fix {
+            .hint(Hint {
                 message: "copy it for the first call".to_owned(),
                 edits: vec![Edit {
                     location: first,

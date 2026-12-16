@@ -13,7 +13,7 @@ pub fn to_json(diagnostic: &Diagnostic, sources: &Sources<'_>) -> Value {
     let labels: Vec<_> = (report.labels().iter())
         .map(|label| json!({ "location": place(label.location), "message": label.message }))
         .collect();
-    let fixes: Vec<_> = (report.fixes().iter())
+    let hints: Vec<_> = (report.hints().iter())
         .map(|fix| {
             let edits: Vec<_> = (fix.edits.iter())
                 .map(|edit| json!({ "location": place(edit.location), "replacement": edit.replacement }))
@@ -32,7 +32,7 @@ pub fn to_json(diagnostic: &Diagnostic, sources: &Sources<'_>) -> Value {
         "location": place(report.location()),
         "labels": labels,
         "notes": report.notes(),
-        "fixes": fixes,
+        "hints": hints,
     })
 }
 
