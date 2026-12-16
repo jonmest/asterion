@@ -14,9 +14,9 @@ pub use generated::{
     GenericParams, Guard, HandleExpr, HoleExpr, IfExpr, Impl, Import, ImportList, ImportName,
     IndexExpr, Interpolation, Item, LetCondition, LetStmt, Literal, LiteralPat, MatchArm,
     MatchArmList, MatchExpr, MemberList, ModeType, NameExpr, OrPat, Param, ParamList, ParenExpr,
-    PathType, Pattern, PatternList, PipeExpr, RecordExpr, RecordExprField, RecordExprFields,
-    RecordPat, RecordPatField, RestPat, ReturnClause, ReturnExpr, Row, SelfParam, SourceFile,
-    Stage, Statement, StringLit, TemplateExpr, Test, Trait, TryExpr, TupleExpr, TuplePat,
+    PathType, Pattern, PatternList, PipeExpr, QuestionExpr, RecordExpr, RecordExprField,
+    RecordExprFields, RecordPat, RecordPatField, RestPat, ReturnClause, ReturnExpr, Row, SelfParam,
+    SourceFile, Stage, Statement, StringLit, TemplateExpr, Test, Trait, TupleExpr, TuplePat,
     TupleType, Type, TypeArgs, TypeDecl, TypeName, UnaryExpr, UpdateExpr, Variant, VariantPat,
     Visibility, WhileExpr, WildcardPat,
 };

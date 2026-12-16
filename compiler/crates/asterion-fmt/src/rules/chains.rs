@@ -38,7 +38,7 @@ pub(super) fn chain(node: &SyntaxNode) -> Option<Doc> {
     let first = node.first_child();
     let kind = node.kind();
     let is_pipeline = kind == SyntaxKind::PipeExpr
-        || kind == SyntaxKind::TryExpr
+        || kind == SyntaxKind::QuestionExpr
             && first.is_some_and(|first| first.kind() == SyntaxKind::PipeExpr);
     let formatted = if is_pipeline {
         pipeline(node)
@@ -96,7 +96,7 @@ fn pipeline(node: &SyntaxNode) -> Option<Doc> {
     let mut current = node.clone();
     let mut questions = 0;
     loop {
-        if current.kind() == SyntaxKind::TryExpr && first_is_pipeline(&current) {
+        if current.kind() == SyntaxKind::QuestionExpr && first_is_pipeline(&current) {
             if comments::direct_comments(&current).next().is_some() {
                 return None;
             }
@@ -126,7 +126,7 @@ fn pipeline(node: &SyntaxNode) -> Option<Doc> {
 
 fn first_is_pipeline(node: &SyntaxNode) -> bool {
     let first = node.first_child().map(|child| child.kind());
-    matches!(first, Some(SyntaxKind::PipeExpr | SyntaxKind::TryExpr))
+    matches!(first, Some(SyntaxKind::PipeExpr | SyntaxKind::QuestionExpr))
 }
 
 fn token(node: &SyntaxNode, kind: SyntaxKind) -> Option<SyntaxToken> {
@@ -139,7 +139,10 @@ fn token(node: &SyntaxNode, kind: SyntaxKind) -> Option<SyntaxToken> {
 fn is_postfix(kind: SyntaxKind) -> bool {
     matches!(
         kind,
-        SyntaxKind::FieldExpr | SyntaxKind::CallExpr | SyntaxKind::IndexExpr | SyntaxKind::TryExpr
+        SyntaxKind::FieldExpr
+            | SyntaxKind::CallExpr
+            | SyntaxKind::IndexExpr
+            | SyntaxKind::QuestionExpr
     )
 }
 
@@ -215,7 +218,7 @@ fn link(field: &SyntaxNode, kind: LinkKind, suffixes: Vec<Doc>) -> Option<Link> 
 /// `(a, b)`, `[i]`, or `?`.
 fn suffix(node: &SyntaxNode) -> Option<Doc> {
     let kind = node.kind();
-    if kind == SyntaxKind::TryExpr {
+    if kind == SyntaxKind::QuestionExpr {
         return Some("?".into());
     }
     let last = super::node(&node.last_child()?);

@@ -266,7 +266,7 @@ pub enum Expr {
         position: ExprId,
     },
     /// `a?`
-    Try(ExprId),
+    Question(ExprId),
     /// `a = b`
     Assign {
         /// What is changed.

@@ -80,8 +80,8 @@ impl BodyLowering<'_> {
                 value: self.optional_expr(index.value().as_ref(), node),
                 position: self.optional_expr(index.index().as_ref(), node),
             },
-            ast::Expr::TryExpr(attempt) => {
-                Expr::Try(self.optional_expr(attempt.value().as_ref(), node))
+            ast::Expr::QuestionExpr(question) => {
+                Expr::Question(self.optional_expr(question.value().as_ref(), node))
             }
             ast::Expr::IfExpr(_)
             | ast::Expr::MatchExpr(_)

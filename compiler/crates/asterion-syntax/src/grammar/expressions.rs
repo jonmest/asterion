@@ -152,7 +152,7 @@ fn pipeline(p: &mut Parser<'_>) -> Option<Value> {
         stage(p);
         value = other(pipe.complete(p, SyntaxKind::PipeExpr));
         while p.eat_on_line(SyntaxKind::Question) {
-            value = other(value.node.precede(p).complete(p, SyntaxKind::TryExpr));
+            value = other(value.node.precede(p).complete(p, SyntaxKind::QuestionExpr));
         }
     }
     Some(value)
@@ -237,7 +237,7 @@ fn postfix(p: &mut Parser<'_>) -> Option<Value> {
         } else if p.continues_with(SyntaxKind::LBracket) {
             index(p, value)
         } else if p.eat_on_line(SyntaxKind::Question) {
-            other(value.node.precede(p).complete(p, SyntaxKind::TryExpr))
+            other(value.node.precede(p).complete(p, SyntaxKind::QuestionExpr))
         } else if p.continues_with(SyntaxKind::LBrace) && creates_record(p, value.shape) {
             let record = value.node.precede(p);
             records::fields(p);

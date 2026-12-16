@@ -94,7 +94,7 @@ impl Checker<'_, '_> {
             | Expr::Break
             | Expr::Continue
             | Expr::Index { .. }
-            | Expr::Try(_)
+            | Expr::Question(_)
             | Expr::Assign { .. } => {
                 let (rule, what) = unsupported(&body.expressions[id].content);
                 self.fail(rule, node, not_supported(what))

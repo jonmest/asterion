@@ -1670,6 +1670,29 @@ impl PipeExpr {
     }
 }
 
+/// A `QuestionExpr` node.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct QuestionExpr {
+    syntax: SyntaxNode,
+}
+
+impl AstNode for QuestionExpr {
+    fn cast(syntax: SyntaxNode) -> Option<Self> {
+        (syntax.kind() == SyntaxKind::QuestionExpr).then_some(Self { syntax })
+    }
+
+    fn syntax(&self) -> &SyntaxNode {
+        &self.syntax
+    }
+}
+
+impl QuestionExpr {
+    /// The value, if present.
+    pub fn value(&self) -> Option<Expr> {
+        support::child(&self.syntax, 0)
+    }
+}
+
 /// A `RecordExpr` node.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct RecordExpr {
@@ -2080,29 +2103,6 @@ impl Trait {
     }
 }
 
-/// A `TryExpr` node.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct TryExpr {
-    syntax: SyntaxNode,
-}
-
-impl AstNode for TryExpr {
-    fn cast(syntax: SyntaxNode) -> Option<Self> {
-        (syntax.kind() == SyntaxKind::TryExpr).then_some(Self { syntax })
-    }
-
-    fn syntax(&self) -> &SyntaxNode {
-        &self.syntax
-    }
-}
-
-impl TryExpr {
-    /// The value, if present.
-    pub fn value(&self) -> Option<Expr> {
-        support::child(&self.syntax, 0)
-    }
-}
-
 /// A `TupleExpr` node.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct TupleExpr {
@@ -2503,8 +2503,8 @@ pub enum Expr {
     CallExpr(CallExpr),
     /// A `IndexExpr` node.
     IndexExpr(IndexExpr),
-    /// A `TryExpr` node.
-    TryExpr(TryExpr),
+    /// A `QuestionExpr` node.
+    QuestionExpr(QuestionExpr),
 }
 
 impl AstNode for Expr {
@@ -2536,7 +2536,7 @@ impl AstNode for Expr {
             .or_else(|| FieldExpr::cast(syntax.clone()).map(Self::FieldExpr))
             .or_else(|| CallExpr::cast(syntax.clone()).map(Self::CallExpr))
             .or_else(|| IndexExpr::cast(syntax.clone()).map(Self::IndexExpr))
-            .or_else(|| TryExpr::cast(syntax.clone()).map(Self::TryExpr))
+            .or_else(|| QuestionExpr::cast(syntax.clone()).map(Self::QuestionExpr))
     }
 
     fn syntax(&self) -> &SyntaxNode {
@@ -2567,7 +2567,7 @@ impl AstNode for Expr {
             Self::FieldExpr(node) => node.syntax(),
             Self::CallExpr(node) => node.syntax(),
             Self::IndexExpr(node) => node.syntax(),
-            Self::TryExpr(node) => node.syntax(),
+            Self::QuestionExpr(node) => node.syntax(),
         }
     }
 }

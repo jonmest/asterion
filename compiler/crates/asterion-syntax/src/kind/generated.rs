@@ -303,6 +303,8 @@ pub enum SyntaxKind {
     /// A node.
     PipeExpr,
     /// A node.
+    QuestionExpr,
+    /// A node.
     RecordExpr,
     /// A node.
     RecordExprField,
@@ -334,8 +336,6 @@ pub enum SyntaxKind {
     Test,
     /// A node.
     Trait,
-    /// A node.
-    TryExpr,
     /// A node.
     TupleExpr,
     /// A node.
@@ -515,6 +515,7 @@ pub(crate) const KINDS: &[(SyntaxKind, &str)] = &[
     (SyntaxKind::PathType, "code"),
     (SyntaxKind::PatternList, "code"),
     (SyntaxKind::PipeExpr, "code"),
+    (SyntaxKind::QuestionExpr, "code"),
     (SyntaxKind::RecordExpr, "code"),
     (SyntaxKind::RecordExprField, "code"),
     (SyntaxKind::RecordExprFields, "code"),
@@ -531,7 +532,6 @@ pub(crate) const KINDS: &[(SyntaxKind, &str)] = &[
     (SyntaxKind::TemplateExpr, "code"),
     (SyntaxKind::Test, "code"),
     (SyntaxKind::Trait, "code"),
-    (SyntaxKind::TryExpr, "code"),
     (SyntaxKind::TupleExpr, "code"),
     (SyntaxKind::TuplePat, "code"),
     (SyntaxKind::TupleType, "code"),
