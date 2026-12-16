@@ -24,6 +24,15 @@ pub(crate) struct Callable {
     pub(crate) result: TyId,
 }
 
+/// The call site being matched against a [`Callable`].
+#[derive(Clone, Copy)]
+pub(crate) struct Call<'arguments> {
+    pub(crate) id: ExprId,
+    pub(crate) arguments: &'arguments [Argument],
+    pub(crate) want: Option<Want>,
+    pub(crate) taken: usize,
+}
+
 /// `1 argument`, `2 arguments`
 pub(crate) fn count(number: usize, what: &str) -> String {
     match number {
@@ -42,7 +51,15 @@ impl Checker<'_, '_> {
         want: Option<Want>,
     ) -> TyId {
         match self.callable(function, want) {
-            Ok(callable) => self.apply(id, &callable, arguments, want),
+            Ok(callable) => {
+                let call = Call {
+                    id,
+                    arguments,
+                    want,
+                    taken: 0,
+                };
+                self.finish_call(call, &callable)
+            }
             Err(error) => {
                 self.check_alone(arguments);
                 error
@@ -193,26 +210,22 @@ impl Checker<'_, '_> {
         })
     }
 
-    fn apply(
-        &mut self,
-        id: ExprId,
-        callable: &Callable,
-        arguments: &[Argument],
-        want: Option<Want>,
-    ) -> TyId {
-        let Some(positions) = self.positions(id, callable, arguments, 0) else {
-            self.check_alone(arguments);
+    /// Matches arguments to parameters (skipping the first `call.taken` already bound), checks
+    /// them, and returns the result type.
+    pub(crate) fn finish_call(&mut self, call: Call<'_>, callable: &Callable) -> TyId {
+        let Some(positions) = self.positions(call.id, callable, call.arguments, call.taken) else {
+            self.check_alone(call.arguments);
             return callable.result;
         };
-        self.use_result(callable, want);
-        self.check_arguments(callable, arguments, &positions);
-        self.found.arguments.insert(id, positions.into());
+        self.use_result(callable, call.want);
+        self.check_arguments(callable, call.arguments, &positions);
+        self.found.arguments.insert(call.id, positions.into());
         callable.result
     }
 
     /// What the result is used for can say what the type arguments are. If it does not fit, that is
     /// reported after the arguments.
-    pub(crate) fn use_result(&mut self, callable: &Callable, want: Option<Want>) {
+    fn use_result(&mut self, callable: &Callable, want: Option<Want>) {
         if let Some(want) = want {
             let _fits = self.unifier.unify(callable.result, want.ty);
         }
@@ -220,7 +233,7 @@ impl Checker<'_, '_> {
 
     /// Finds the parameter for each argument (EXP-08). The first `taken` parameters already have
     /// one. Returns `None` after an error.
-    pub(crate) fn positions(
+    fn positions(
         &mut self,
         call: ExprId,
         callable: &Callable,
@@ -331,12 +344,7 @@ impl Checker<'_, '_> {
         self.report(report);
     }
 
-    pub(crate) fn check_arguments(
-        &mut self,
-        callable: &Callable,
-        arguments: &[Argument],
-        at: &[usize],
-    ) {
+    fn check_arguments(&mut self, callable: &Callable, arguments: &[Argument], at: &[usize]) {
         // Closures come last, because the other arguments say what their parameters are (TYP-41).
         for are_closures in [false, true] {
             for (argument, position) in arguments.iter().zip(at) {

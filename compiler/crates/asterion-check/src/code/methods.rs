@@ -6,6 +6,7 @@ use asterion_span::{ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
 
 use crate::checker::Checker;
+use crate::code::calls::Call;
 use crate::types::mismatch::{Because, Want};
 use crate::types::ty::{Ty, TyId};
 use crate::types::unify::VariableKind;
@@ -47,14 +48,13 @@ impl Checker<'_, '_> {
             parameter: names.and_then(|names| names.first()).copied(),
         };
         self.expect(ty, Want { ty: first, because }, self.node(receiver));
-        let Some(positions) = self.positions(id, &callable, arguments, 1) else {
-            self.check_alone(arguments);
-            return callable.result;
+        let call = Call {
+            id,
+            arguments,
+            want,
+            taken: 1,
         };
-        self.use_result(&callable, want);
-        self.check_arguments(&callable, arguments, &positions);
-        self.found.arguments.insert(id, positions.into());
-        callable.result
+        self.finish_call(call, &callable)
     }
 
     /// Finds the function `name` in the module that declares the type of the receiver.
