@@ -1,0 +1,229 @@
+//! Numbers, characters, and strings.
+
+use asterion_spec::SpecRule;
+
+use super::{Lexer, Mode};
+use crate::SyntaxKind;
+
+const INTEGER_SUFFIXES: &[&str] = &[
+    "i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "usize",
+];
+const FLOAT_SUFFIXES: &[&str] = &["f32", "f64"];
+const CLOSING_LINE: &str = "the closing `\"\"\"` goes on a line of its own";
+
+impl Lexer<'_> {
+    pub(super) fn number(&mut self) -> SyntaxKind {
+        if self.follows_dot() {
+            self.cursor.eat_while(|c| c.is_ascii_digit());
+            return SyntaxKind::Integer;
+        }
+        let start = self.cursor.position();
+        for (prefix, radix) in [("0x", 16), ("0o", 8), ("0b", 2)] {
+            if self.cursor.eat(prefix) {
+                let digits = self.cursor.eat_while(|c| c.is_digit(radix) || c == '_');
+                if !digits.contains(|c| c != '_') {
+                    let message = format!("`{prefix}` needs digits after it");
+                    self.error_from(SpecRule::LEX_12, start, message);
+                }
+                self.suffix(INTEGER_SUFFIXES, SpecRule::LEX_13);
+                return SyntaxKind::Integer;
+            }
+        }
+        self.digits();
+        let has_fraction = self.fraction();
+        if self.exponent() || has_fraction {
+            self.suffix(FLOAT_SUFFIXES, SpecRule::LEX_14);
+            SyntaxKind::Float
+        } else {
+            self.suffix(INTEGER_SUFFIXES, SpecRule::LEX_13);
+            SyntaxKind::Integer
+        }
+    }
+
+    /// In `pair.0.1`, the digits are two tuple indices rather than the number `0.1`.
+    fn follows_dot(&self) -> bool {
+        self.tokens
+            .last()
+            .is_some_and(|token| token.kind == SyntaxKind::Dot)
+    }
+
+    fn digits(&mut self) {
+        self.cursor.eat_while(|c| c.is_ascii_digit() || c == '_');
+    }
+
+    /// Reads `.5` but leaves `..` and `.abs()` alone.
+    fn fraction(&mut self) -> bool {
+        let mut next = self.cursor.rest().chars();
+        let found = next.next() == Some('.') && next.next().is_some_and(|c| c.is_ascii_digit());
+        if found {
+            self.cursor.next();
+            self.digits();
+        }
+        found
+    }
+
+    fn exponent(&mut self) -> bool {
+        let rest = self.cursor.rest();
+        let Some(digits) = rest.strip_prefix(['e', 'E']) else {
+            return false;
+        };
+        let digits = digits.strip_prefix(['+', '-']).unwrap_or(digits);
+        let found = digits.starts_with(|c: char| c.is_ascii_digit());
+        if found {
+            self.cursor.next();
+            if !self.cursor.eat("+") {
+                self.cursor.eat("-");
+            }
+            self.digits();
+        }
+        found
+    }
+
+    fn suffix(&mut self, allowed: &[&str], rule: SpecRule) {
+        let start = self.cursor.position();
+        let suffix = self
+            .cursor
+            .eat_while(|c| c.is_ascii_alphanumeric() || c == '_');
+        if !suffix.is_empty() && !allowed.contains(&suffix) {
+            let message = format!("`{suffix}` cannot follow this number");
+            self.error_from(rule, start, message);
+        }
+    }
+
+    pub(super) fn character(&mut self) -> SyntaxKind {
+        let start = self.cursor.position();
+        self.cursor.next();
+        match self.cursor.peek() {
+            Some('\\') => self.escape('\''),
+            Some('\'' | '\n') | None => {
+                self.error_from(
+                    SpecRule::LEX_15,
+                    start,
+                    "a character goes between the quotes",
+                );
+            }
+            Some(_) => {
+                self.cursor.next();
+            }
+        }
+        if !self.cursor.eat("'") {
+            self.cursor.eat_while(char::is_alphanumeric);
+            self.cursor.eat("'");
+            let message = "expected `'` after one character; strings use `\"`";
+            self.error_from(SpecRule::LEX_15, start, message);
+        }
+        SyntaxKind::Char
+    }
+
+    /// Reads an escape. `quote` is the quote that can be escaped here.
+    fn escape(&mut self, quote: char) {
+        let start = self.cursor.position();
+        self.cursor.next();
+        let valid = match self.cursor.next() {
+            Some('n' | 'r' | 't' | '\\' | '$') => true,
+            Some('u') => self.unicode_escape(),
+            Some(other) => other == quote,
+            None => false,
+        };
+        if !valid {
+            let message = "unknown escape; use `\\\\` for a backslash";
+            self.error_from(SpecRule::LEX_16, start, message);
+        }
+    }
+
+    /// Reads `{1F600}`.
+    fn unicode_escape(&mut self) -> bool {
+        if !self.cursor.eat("{") {
+            return false;
+        }
+        let digits = self.cursor.eat_while(|c| c.is_ascii_hexdigit());
+        let number = u32::from_str_radix(digits, 16).ok();
+        self.cursor.eat("}") && number.and_then(char::from_u32).is_some()
+    }
+
+    pub(super) fn open_string(&mut self) -> SyntaxKind {
+        let start = self.cursor.position();
+        if !self.cursor.eat("\"\"\"") {
+            self.cursor.next();
+            self.modes.push(Mode::String(SyntaxKind::Quote));
+            return SyntaxKind::Quote;
+        }
+        let line = self.cursor.rest().split('\n').next().unwrap_or_default();
+        if !line.trim().is_empty() {
+            let message = "the text of a multiline string starts on the next line";
+            self.error_from(SpecRule::LEX_17, start, message);
+        }
+        self.modes.push(Mode::String(SyntaxKind::RawQuote));
+        SyntaxKind::RawQuote
+    }
+
+    /// Reads text, `${`, or the closing quote. Returns `None` if the string ends without a quote.
+    pub(super) fn string_part(&mut self, quote: SyntaxKind) -> Option<SyntaxKind> {
+        let closing = if quote == SyntaxKind::Quote {
+            "\""
+        } else {
+            "\"\"\""
+        };
+        let start = self.cursor.position();
+        if self.cursor.eat(closing) {
+            let previous = self.tokens.last().map(|token| token.kind);
+            if quote == SyntaxKind::RawQuote && previous == Some(SyntaxKind::InterpolationEnd) {
+                self.error_from(SpecRule::LEX_17, start, CLOSING_LINE);
+            }
+            self.modes.pop();
+            return Some(quote);
+        }
+        if self.cursor.eat("${") {
+            self.modes.push(Mode::Interpolation { open_braces: 0 });
+            return Some(SyntaxKind::InterpolationStart);
+        }
+        if quote == SyntaxKind::Quote {
+            self.string_text();
+        } else {
+            self.raw_string_text();
+        }
+        if start == self.cursor.position() {
+            self.modes.pop();
+            self.error_at(
+                SpecRule::LEX_16,
+                start,
+                "this string is not closed on its line",
+            );
+            return None;
+        }
+        Some(SyntaxKind::StringText)
+    }
+
+    fn string_text(&mut self) {
+        while let Some(next) = self.cursor.peek() {
+            match next {
+                '"' | '\n' => break,
+                '$' if self.cursor.rest().starts_with("${") => break,
+                '\\' => self.escape('"'),
+                _ => {
+                    self.cursor.next();
+                }
+            }
+        }
+    }
+
+    fn raw_string_text(&mut self) {
+        let mut line_is_blank = false;
+        while let Some(next) = self.cursor.peek() {
+            let rest = self.cursor.rest();
+            if rest.starts_with("${") {
+                return;
+            }
+            if rest.starts_with("\"\"\"") {
+                if !line_is_blank {
+                    self.error_at(SpecRule::LEX_17, self.cursor.position(), CLOSING_LINE);
+                }
+                return;
+            }
+            if !self.cursor.eat("$${") {
+                self.cursor.next();
+            }
+            line_is_blank = next == '\n' || line_is_blank && next.is_whitespace();
+        }
+    }
+}

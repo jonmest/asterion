@@ -12,9 +12,9 @@ impl SpecRule {
     /// `LEX-04`
     pub const LEX_04: Self = Self { id: "LEX-04", text: "Line comments start with `//` and extend to the next line feed or EOF." };
     /// `LEX-05`
-    pub const LEX_05: Self = Self { id: "LEX-05", text: "Doc comments start with `///`, contain Markdown, and attach to the immediately following declaration, field, variant, or operation. A doc comment at the top of a file, followed by a blank line, documents the module." };
+    pub const LEX_05: Self = Self { id: "LEX-05", text: "Doc comments start with `///`, contain Markdown, and attach to the immediately following declaration, field, variant, or operation. A doc comment at the top of a file, followed by a blank line, documents the module. Anywhere else, a doc comment is a compile-time error." };
     /// `LEX-06`
-    pub const LEX_06: Self = Self { id: "LEX-06", text: "Block comments are delimited by `/*` and `*/` and SHALL support arbitrary nesting." };
+    pub const LEX_06: Self = Self { id: "LEX-06", text: "Block comments are delimited by `/*` and `*/` and SHALL support arbitrary nesting. A line break inside one counts as a line break." };
     /// `LEX-07`
     pub const LEX_07: Self = Self { id: "LEX-07", text: "Value, field, function, and module identifiers SHALL start with a lowercase ASCII letter (`a`–`z`) or `_`, followed by zero or more ASCII alphanumerics or `_` (`[a-z_][a-zA-Z0-9_]*`)." };
     /// `LEX-08`
@@ -36,7 +36,7 @@ impl SpecRule {
     /// `LEX-16`
     pub const LEX_16: Self = Self { id: "LEX-16", text: "String literals are delimited by double quotes (`\"...\"`), are UTF-8 encoded, and support standard escapes (`\\n`, `\\r`, `\\t`, `\\\\`, `\\\"`, `\\$`, `\\u{...}`)." };
     /// `LEX-17`
-    pub const LEX_17: Self = Self { id: "LEX-17", text: "Multiline raw strings are delimited by `\"\"\"` on their own lines; leading indentation matching the closing `\"\"\"` is stripped at compile time. Escapes are not processed, but interpolation is; `$${` produces a literal `${`." };
+    pub const LEX_17: Self = Self { id: "LEX-17", text: "Multiline raw strings are delimited by `\"\"\"`: the text starts on the line after the opening quotes, and the closing quotes are on a line of their own; leading indentation matching the closing `\"\"\"` is stripped at compile time. Escapes are not processed, but interpolation is; `$${` produces a literal `${`." };
     /// `LEX-18`
     pub const LEX_18: Self = Self { id: "LEX-18", text: "Unescaped `${expr}` inside a string literal is interpolation; nested `{` and `}` inside `expr` SHALL be balanced by the lexer. `{`, `}`, and `$` on their own are ordinary characters." };
     /// `LEX-19`
@@ -603,6 +603,8 @@ impl SpecRule {
     pub const GRM_19: Self = Self { id: "GRM-19", text: "`..` may appear once in a record pattern, as its last item. The type name is optional when the type is already known: `{ id, .. }` and `Order { id, .. }` are both allowed." };
     /// `GRM-20`
     pub const GRM_20: Self = Self { id: "GRM-20", text: "An or-pattern in a closure parameter SHALL be in parentheses, because `|` ends the parameter list." };
+    /// `GRM-21`
+    pub const GRM_21: Self = Self { id: "GRM-21", text: "Text that does not follow this grammar is a compile-time error. The compiler still reads the rest of the file and reports further errors (`[ARC-02]`)." };
     /// `PRG-01`
     pub const PRG_01: Self = Self { id: "PRG-01", text: "A program starts at the function `main` in the module `main` (`src/main.ast`). A package without that module is a library.\n```ml\nimport std/console.{Console}\n\nfn main() -> Unit / {Console} {\n  Console.print(\"Hello!\")\n}\n```" };
     /// `PRG-02`
@@ -1000,6 +1002,7 @@ impl SpecRule {
         Self::GRM_18,
         Self::GRM_19,
         Self::GRM_20,
+        Self::GRM_21,
         Self::PRG_01,
         Self::PRG_02,
         Self::PRG_03,

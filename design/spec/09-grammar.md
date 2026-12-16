@@ -95,7 +95,7 @@ postfix     = primary { "." name | "." digits | arguments | "[" expr "]" | "?" }
 arguments   = "(" list([ lower ":" ] expr | lower ":" | "_") ")" ;
 name        = lower | Upper ;
 
-primary     = literal | template | name | "self" | "resume" | hole
+primary     = literal | template | name | "self" | "Self" | "resume" | hole
             | "(" list(expr) ")"
             | "[" list(expr) "]"
             | type_name "{" list(lower [ ":" expr ]) "}"
@@ -133,3 +133,4 @@ field_pats   = "{" list(lower [ ":" pattern ] | "..") "}" ;
 ```
 - **[GRM-19]** `..` may appear once in a record pattern, as its last item. The type name is optional when the type is already known: `{ id, .. }` and `Order { id, .. }` are both allowed.
 - **[GRM-20]** An or-pattern in a closure parameter SHALL be in parentheses, because `|` ends the parameter list.
+- **[GRM-21]** Text that does not follow this grammar is a compile-time error. The compiler still reads the rest of the file and reports further errors (`[ARC-02]`).
