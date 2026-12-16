@@ -1,4 +1,5 @@
 //! Pieces of the text.
+
 use std::ops::Range;
 
 use asterion_span::TextRange;

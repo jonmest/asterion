@@ -5,7 +5,7 @@ use asterion_spec::SpecRule;
 use asterion_syntax::ast;
 
 use crate::code::body::{BodyLowering, Surrounding};
-use crate::code::tree::{Arm, Clause, Expr, ExprId, Statement};
+use crate::code::tree::{Arm, Clause, Expr, ExprId, ReturnClause, Statement};
 
 impl BodyLowering<'_> {
     pub(crate) fn control(&mut self, expr: &ast::Expr, node: NodeId) -> Expr {
@@ -213,7 +213,7 @@ impl BodyLowering<'_> {
                 let assignment = clause.assignment();
                 let body = clause.body();
                 let value = this.value_or_assignment(body.as_ref(), assignment.as_ref(), node);
-                (pattern, value)
+                ReturnClause { pattern, value }
             })
         });
         Expr::Handle {

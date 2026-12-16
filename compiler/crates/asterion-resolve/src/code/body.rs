@@ -6,9 +6,8 @@ use asterion_spec::SpecRule;
 use asterion_syntax::SyntaxToken;
 use asterion_syntax::ast::{self, AstNode};
 
-use crate::code::tree::{
-    Body, Expr, ExprId, Local, LocalId, Located, Mutability, Pattern, PatternId,
-};
+use crate::code::pattern_tree::Pattern;
+use crate::code::tree::{Body, Expr, ExprId, Local, LocalId, Located, Mutability, PatternId};
 use crate::lowering::Lowering;
 use crate::modules::names::Names;
 use crate::source_map::{Declaration, Parent};
@@ -145,9 +144,9 @@ impl BodyLowering<'_> {
         result
     }
 
-    /// Warns about variables, but not about parameters, whose names belong to the interface of the
-    /// function (ARC-21).
-    /// After an error, the use may be in the code that was not understood.
+    /// Warns about variables that nothing uses (ARC-21), but not about parameters, whose names
+    /// belong to the interface of the function. After an error there are no warnings, because the
+    /// use may be in the code that was not understood.
     fn warn_about_unused(&mut self, parameters: &[LocalId]) {
         if self.base.has_syntax_error() || self.base.has_errors() {
             return;

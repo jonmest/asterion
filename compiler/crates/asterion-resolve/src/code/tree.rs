@@ -6,6 +6,7 @@
 use asterion_diag::ErrorReported;
 use asterion_span::{Arena, ArenaIndex, ItemId, NodeId, Symbol};
 
+use crate::code::pattern_tree::Pattern;
 use crate::modules::names::{Constructor, Primitive};
 use crate::types::{EffectRef, ParamId, Row, TypeId, TypeRef};
 
@@ -176,8 +177,8 @@ pub enum Expr {
         value: ExprId,
         /// The clauses for operations.
         clauses: Box<[Clause]>,
-        /// The pattern and code of the `return` clause.
-        on_return: Option<(PatternId, ExprId)>,
+        /// The `return` clause.
+        on_return: Option<ReturnClause>,
     },
     /// `for a in b { c }`
     For {
@@ -367,17 +368,35 @@ pub struct Clause {
     pub node: NodeId,
 }
 
+/// `return a => b` in a handler.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ReturnClause {
+    /// What the value of the handled code is compared with.
+    pub pattern: PatternId,
+    /// The code.
+    pub value: ExprId,
+}
+
 /// `|a, b: T| -> U { c }`
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Closure {
-    /// The parameters with their types, if those are written.
-    pub parameters: Vec<(PatternId, Option<TypeId>)>,
+    /// The parameters.
+    pub parameters: Vec<ClosureParameter>,
     /// The result type, if it is written.
     pub result: Option<TypeId>,
     /// The effects, if they are written.
     pub effects: Option<Row>,
     /// The code.
     pub value: ExprId,
+}
+
+/// `b: T` in front of the code of a closure.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ClosureParameter {
+    /// The variable, or what the argument is taken apart into.
+    pub pattern: PatternId,
+    /// The type, if it is written.
+    pub annotation: Option<TypeId>,
 }
 
 /// `from: a` in a call.
@@ -433,66 +452,4 @@ pub enum UnaryOperator {
     Negate,
     /// `!`
     Not,
-}
-
-/// What a value is compared with.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Pattern {
-    /// Code with an error that was reported.
-    Error(ErrorReported),
-    /// `_`
-    Wildcard,
-    /// `-5`
-    Literal(Sign, Literal),
-    /// `x`, or `x @ p`
-    Variable(LocalId, Option<PatternId>),
-    /// `None`, or `Some(x)`
-    Constructor {
-        /// The type or variant.
-        constructor: Constructor,
-        /// The patterns in parentheses, if there are any.
-        payload: Option<Box<[PatternId]>>,
-    },
-    /// `Order { id, .. }`
-    Record {
-        /// The type or variant, if it is written.
-        constructor: Option<Constructor>,
-        /// The fields.
-        fields: Box<[FieldPattern]>,
-        /// Whether `..` follows.
-        rest: Rest,
-    },
-    /// `(a, b)`
-    Tuple(Box<[PatternId]>),
-    /// `a | b`
-    Or(Box<[PatternId]>),
-}
-
-/// Whether a number in a pattern has a minus sign.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Sign {
-    /// It has none.
-    Plus,
-    /// It has one.
-    Minus,
-}
-
-/// Whether a record pattern ends with `..`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Rest {
-    /// All fields are listed.
-    Nothing,
-    /// Other fields do not matter.
-    Ignored,
-}
-
-/// `status: Open` in a pattern.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct FieldPattern {
-    /// The name of the field.
-    pub name: Symbol,
-    /// What it is compared with.
-    pub pattern: PatternId,
-    /// Its place.
-    pub node: NodeId,
 }

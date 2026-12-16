@@ -23,6 +23,24 @@ pub(crate) struct Segment {
     pub(crate) node: NodeId,
 }
 
+/// What the first names of a path stand for together.
+struct Start {
+    /// How many names that are. After an unknown name, it is all of them.
+    count: usize,
+    content: Expr,
+}
+
+impl Start {
+    fn new(count: usize, content: Expr) -> Self {
+        Self { count, content }
+    }
+
+    /// For a path whose other names cannot be understood either.
+    fn unknown(error: ErrorReported) -> Self {
+        Self::new(usize::MAX, Expr::Error(error))
+    }
+}
+
 /// What is in front of the parentheses of a call.
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Callee {
@@ -148,56 +166,55 @@ impl BodyLowering<'_> {
 
     /// Resolves the part of a path that is not a field, and returns the rest.
     fn start_of_path<'s>(&mut self, segments: &'s [Segment]) -> (ExprId, &'s [Segment]) {
-        let (count, content) = match segments {
+        let start = match segments {
             [] => {
                 let error = self.base.missing(NodeId::ROOT);
-                (0, Expr::Error(error))
+                Start::new(0, Expr::Error(error))
             }
             [first, rest @ ..] if !is_upper(&first.token) => self.lowercase(first, rest),
             [first, second, ..] if is_upper(&second.token) => {
                 let words = [first.token.clone(), second.token.clone()];
-                (2, constructed(self.constructor(&words)))
+                Start::new(2, constructed(self.constructor(&words)))
             }
-            [first, second, ..] => (
+            [first, second, ..] => Start::new(
                 2,
                 self.function_of(std::slice::from_ref(&first.token), &second.token),
             ),
-            [first] => (
+            [first] => Start::new(
                 1,
                 constructed(self.constructor(std::slice::from_ref(&first.token))),
             ),
         };
-        let (start, rest) = segments.split_at(count.min(segments.len()));
-        let node = start.last().map_or(NodeId::ROOT, |segment| segment.node);
-        (self.add(content, node), rest)
+        let (names, rest) = segments.split_at(start.count.min(segments.len()));
+        let node = names.last().map_or(NodeId::ROOT, |segment| segment.node);
+        (self.add(start.content, node), rest)
     }
 
     /// Resolves a path that starts with a variable, function, constant, or module.
-    fn lowercase(&mut self, first: &Segment, rest: &[Segment]) -> (usize, Expr) {
+    fn lowercase(&mut self, first: &Segment, rest: &[Segment]) -> Start {
         let token = &first.token;
         if token.kind() == SyntaxKind::ResumeKw {
-            return (1, self.resume(first.node));
+            return Start::new(1, self.resume(first.node));
         }
         let name = self.base.symbol(token);
         if let Some(local) = self.local(name) {
-            return (1, Expr::Local(local));
+            return Start::new(1, Expr::Local(local));
         }
         if token.kind() == SyntaxKind::SelfKw {
             let message = "only functions with a `self` parameter can use `self`";
             let error = self.base.error(SpecRule::TYP_19, first.node, message);
-            return (1, Expr::Error(error));
+            return Start::new(1, Expr::Error(error));
         }
         match self.base.names.find(name) {
             Some(Definition::Module(_)) => self.in_module(first, rest),
-            Some(Definition::Function(item)) => (1, Expr::Function(item)),
-            Some(Definition::Const(item)) => (1, Expr::Const(item)),
-            // Everything after an unknown module is unknown too.
-            Some(Definition::Error(error)) => (usize::MAX, Expr::Error(error)),
+            Some(Definition::Function(item)) => Start::new(1, Expr::Function(item)),
+            Some(Definition::Const(item)) => Start::new(1, Expr::Const(item)),
+            Some(Definition::Error(error)) => Start::unknown(error),
             // `i32.parse`
             Some(Definition::Primitive(_)) if !rest.is_empty() => {
                 let function = rest.first().map(|segment| segment.token.clone());
                 let function = function.unwrap_or_else(|| token.clone());
-                (2, self.function_of(std::slice::from_ref(token), &function))
+                Start::new(2, self.function_of(std::slice::from_ref(token), &function))
             }
             Some(
                 Definition::Primitive(_)
@@ -205,11 +222,11 @@ impl BodyLowering<'_> {
                 | Definition::Trait(_)
                 | Definition::Effect(_),
             )
-            | None => (usize::MAX, Expr::Error(self.unknown_value(token))),
+            | None => Start::unknown(self.unknown_value(token)),
         }
     }
 
-    fn in_module(&mut self, module: &Segment, rest: &[Segment]) -> (usize, Expr) {
+    fn in_module(&mut self, module: &Segment, rest: &[Segment]) -> Start {
         let words = |segments: &[&Segment]| -> Vec<_> {
             let tokens = segments.iter().map(|segment| segment.token.clone());
             tokens.collect()
@@ -218,7 +235,7 @@ impl BodyLowering<'_> {
             [] => {
                 let message = format!("`{}` is a module, not a value", module.token.text());
                 let error = self.base.error(SpecRule::MOD_24, module.node, message);
-                (1, Expr::Error(error))
+                Start::new(1, Expr::Error(error))
             }
             [name, ..] if !is_upper(&name.token) => {
                 let item = self.base.item_of(&module.token, &name.token);
@@ -228,17 +245,17 @@ impl BodyLowering<'_> {
                     Ok(_) => Expr::Error(self.base.missing(name.node)),
                     Err(error) => Expr::Error(error),
                 };
-                (2, content)
+                Start::new(2, content)
             }
             [owner, variant, ..] if is_upper(&variant.token) => {
                 let words = words(&[module, owner, variant]);
-                (3, constructed(self.constructor(&words)))
+                Start::new(3, constructed(self.constructor(&words)))
             }
             [owner, function, ..] => {
                 let words = words(&[module, owner]);
-                (3, self.function_of(&words, &function.token))
+                Start::new(3, self.function_of(&words, &function.token))
             }
-            [name] => (2, constructed(self.constructor(&words(&[module, name])))),
+            [name] => Start::new(2, constructed(self.constructor(&words(&[module, name])))),
         }
     }
 

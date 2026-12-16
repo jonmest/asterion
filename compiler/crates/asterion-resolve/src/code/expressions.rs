@@ -1,4 +1,5 @@
 //! Expressions without control flow (sections 3 and 6 of the expressions chapter).
+
 use asterion_span::{NodeId, Symbol};
 use asterion_spec::SpecRule;
 use asterion_syntax::ast::{self, AstNode};
@@ -6,9 +7,10 @@ use asterion_syntax::{SyntaxElement, SyntaxKind, SyntaxToken};
 
 use crate::code::body::{BodyLowering, Surrounding};
 use crate::code::paths::{Callee, Segment};
+use crate::code::pattern_tree::Pattern;
 use crate::code::tree::{
-    Argument, BinaryOperator, Closure, Expr, ExprId, FieldValue, Local, Mutability, Pattern,
-    Statement, UnaryOperator,
+    Argument, BinaryOperator, Closure, ClosureParameter, Expr, ExprId, FieldValue, Local,
+    Mutability, Statement, UnaryOperator,
 };
 use crate::types::Row;
 
@@ -298,11 +300,13 @@ impl BodyLowering<'_> {
         let closure = self.inside(Surrounding::Closure, |this| {
             let patterns = params.iter().map(ast::ClosureParam::pattern);
             let patterns = this.patterns(patterns, node);
-            let annotations = params.iter().map(|param| {
-                let annotation = param.annotation();
-                annotation.map(|ty| this.base.ty(&ty))
-            });
-            let annotations: Vec<_> = annotations.collect();
+            let mut parameters = Vec::new();
+            for (pattern, param) in patterns.into_iter().zip(&params) {
+                parameters.push(ClosureParameter {
+                    pattern,
+                    annotation: param.annotation().map(|ty| this.base.ty(&ty)),
+                });
+            }
             let effects = match (closure.effects(), closure.return_type()) {
                 (Some(row), _) => Some(this.base.row(&row)),
                 // `-> T` without effects means that there are none.
@@ -310,7 +314,7 @@ impl BodyLowering<'_> {
                 (None, None) => None,
             };
             Closure {
-                parameters: patterns.into_iter().zip(annotations).collect(),
+                parameters,
                 result: closure.return_type().map(|ty| this.base.ty(&ty)),
                 effects,
                 value: this.value_or_assignment(

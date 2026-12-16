@@ -17,9 +17,10 @@ mod source_map;
 mod types;
 
 pub use code::body::body;
+pub use code::pattern_tree::{FieldPattern, Pattern, Rest, Sign};
 pub use code::tree::{
-    Argument, Arm, BinaryOperator, Body, Clause, Closure, Expr, ExprId, FieldPattern, FieldValue,
-    Literal, Local, LocalId, Located, Mutability, Pattern, PatternId, Rest, Sign, Statement,
+    Argument, Arm, BinaryOperator, Body, Clause, Closure, ClosureParameter, Expr, ExprId,
+    FieldValue, Literal, Local, LocalId, Located, Mutability, PatternId, ReturnClause, Statement,
     TextPart, UnaryOperator,
 };
 pub use constructors::unknown_variant;

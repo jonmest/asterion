@@ -1,4 +1,5 @@
 //! Files and declarations (section 2).
+
 use asterion_spec::SpecRule;
 
 use super::{SEMICOLON, SEMICOLON_OR_COMMA, atoms, expressions, statements, types};

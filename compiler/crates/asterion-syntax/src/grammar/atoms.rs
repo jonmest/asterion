@@ -1,4 +1,5 @@
 //! Expressions without operators (section 5, `primary`).
+
 use asterion_spec::SpecRule;
 
 use super::expressions::{Shape, Value};

@@ -1,4 +1,5 @@
 //! The types of patterns and their variables (section 4 of the expressions chapter).
+
 use asterion_diag::Report;
 use asterion_resolve::{Constructor, FieldPattern, LocalId, Pattern, PatternId, Primitive, Rest};
 use asterion_span::{NodeId, Symbol};

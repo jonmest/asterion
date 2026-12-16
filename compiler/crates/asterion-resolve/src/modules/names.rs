@@ -1,6 +1,7 @@
 //! What a name can stand for, and how it is found (MOD-24).
 
 use std::collections::BTreeMap;
+use std::ops::RangeInclusive;
 
 use asterion_diag::ErrorReported;
 use asterion_span::{FileId, ItemId, Symbol, SymbolTable};
@@ -196,20 +197,20 @@ impl Primitive {
         matches!(self, Self::F32 | Self::F64)
     }
 
-    /// The smallest and largest value, if it is a type for whole numbers (TYP-01, TYP-45).
+    /// The values from the smallest to the largest, if it is a type for whole numbers (TYP-01, TYP-45).
     #[must_use]
-    pub fn integer_range(self) -> Option<(i128, i128)> {
+    pub fn integer_range(self) -> Option<RangeInclusive<i128>> {
         const LARGEST_SIZE: i128 = (1 << 53) - 1;
         Some(match self {
-            Self::I8 => (i8::MIN.into(), i8::MAX.into()),
-            Self::I16 => (i16::MIN.into(), i16::MAX.into()),
-            Self::I32 => (i32::MIN.into(), i32::MAX.into()),
-            Self::I64 => (i64::MIN.into(), i64::MAX.into()),
-            Self::U8 => (0, u8::MAX.into()),
-            Self::U16 => (0, u16::MAX.into()),
-            Self::U32 => (0, u32::MAX.into()),
-            Self::U64 => (0, u64::MAX.into()),
-            Self::Usize => (0, LARGEST_SIZE),
+            Self::I8 => i8::MIN.into()..=i8::MAX.into(),
+            Self::I16 => i16::MIN.into()..=i16::MAX.into(),
+            Self::I32 => i32::MIN.into()..=i32::MAX.into(),
+            Self::I64 => i64::MIN.into()..=i64::MAX.into(),
+            Self::U8 => 0..=u8::MAX.into(),
+            Self::U16 => 0..=u16::MAX.into(),
+            Self::U32 => 0..=u32::MAX.into(),
+            Self::U64 => 0..=u64::MAX.into(),
+            Self::Usize => 0..=LARGEST_SIZE,
             Self::F32
             | Self::F64
             | Self::Bool

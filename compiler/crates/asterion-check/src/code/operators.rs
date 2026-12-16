@@ -158,8 +158,8 @@ impl Ability {
         match self {
             Self::Arithmetic => ty.is_number(),
             Self::Negation => {
-                let is_signed = |(smallest, _)| smallest < 0;
-                ty.is_float() || ty.integer_range().is_some_and(is_signed)
+                let range = ty.integer_range();
+                ty.is_float() || range.is_some_and(|range| *range.start() < 0)
             }
             Self::Equality => ty != Primitive::Never,
             Self::Order => ty.is_number() || matches!(ty, Primitive::Char | Primitive::String),

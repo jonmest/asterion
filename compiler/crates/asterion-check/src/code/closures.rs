@@ -1,6 +1,6 @@
 //! Closures (section 7 of the expressions chapter).
 
-use asterion_resolve::{Closure, Expr, ExprId, PatternId, Primitive, TypeId};
+use asterion_resolve::{Closure, ClosureParameter, Expr, ExprId, Primitive, TypeId};
 use asterion_span::NodeId;
 use asterion_spec::SpecRule;
 
@@ -32,9 +32,9 @@ impl Checker<'_, '_> {
         self.scoped(|checker| {
             let wanted_parameters = wanted.iter().flat_map(|(types, _)| types.iter().copied());
             let mut wanted_parameters = wanted_parameters.collect::<Vec<_>>().into_iter();
-            let parameters = closure.parameters.iter().map(|(pattern, annotation)| {
+            let parameters = closure.parameters.iter().map(|parameter| {
                 let wanted = wanted_parameters.next();
-                checker.closure_parameter(*pattern, *annotation, wanted)
+                checker.closure_parameter(*parameter, wanted)
             });
             let parameters = parameters.collect();
             let result = checker.closure_result(closure, wanted.map(|(_, result)| result), node);
@@ -44,8 +44,10 @@ impl Checker<'_, '_> {
 
     fn closure_parameter(
         &mut self,
-        pattern: PatternId,
-        annotation: Option<TypeId>,
+        ClosureParameter {
+            pattern,
+            annotation,
+        }: ClosureParameter,
         wanted: Option<TyId>,
     ) -> TyId {
         let node = self.body.patterns[pattern].node;

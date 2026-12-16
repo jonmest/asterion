@@ -2,14 +2,12 @@
 
 use asterion_span::{NodeId, Symbol};
 use asterion_spec::SpecRule;
-use asterion_syntax::ast::{self};
-use asterion_syntax::{SyntaxKind, SyntaxToken};
+use asterion_syntax::{SyntaxKind, SyntaxToken, ast};
 
 use crate::code::body::BodyLowering;
 use crate::code::expressions;
-use crate::code::tree::{
-    Expr, FieldPattern, Local, LocalId, Mutability, Pattern, PatternId, Rest, Sign,
-};
+use crate::code::pattern_tree::{FieldPattern, Pattern, Rest, Sign};
+use crate::code::tree::{Expr, Local, LocalId, Mutability, PatternId};
 use crate::types;
 
 /// The variables of the pattern that is resolved right now.

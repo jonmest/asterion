@@ -58,8 +58,8 @@ impl Checker<'_, '_> {
                 continue;
             };
             let mut report = Report::new(SpecRule::LEX_13, self.place(number.node), message);
-            if let Some((smallest, largest)) = ty.integer_range() {
-                let name = ty.name();
+            if let Some(range) = ty.integer_range() {
+                let (name, smallest, largest) = (ty.name(), range.start(), range.end());
                 report = report.note(format!("`{name}` goes from {smallest} to {largest}"));
             }
             self.report(report);
@@ -70,7 +70,7 @@ impl Checker<'_, '_> {
         let name = ty.name();
         let fits = match value {
             Value::Integer(value) => match ty.integer_range() {
-                Some((smallest, largest)) => (smallest..=largest).contains(&value),
+                Some(range) => range.contains(&value),
                 None if is_exact(value, ty) => true,
                 None => return Some(format!("`{name}` cannot represent this number exactly")),
             },
