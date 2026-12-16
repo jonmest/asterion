@@ -1,0 +1,36 @@
+fn add(left: i32, right: i32) -> i32 { left + right }
+fn a() -> i32 { add(1) }
+fn b() -> i32 { add() }
+fn c() -> i32 { add(1, 2, 3) }
+fn d() -> i32 { add(1, rights: 2) }
+fn e() -> i32 { add(1, left: 2) }
+fn f() -> i32 { add("a", right: true) }
+fn g() -> i32 { let h = add; h(left: 1, right: 2) }
+fn h() -> i32 { 5(1) }
+fn i() -> i32 { add(1, 2)(3) }
+fn j() -> i32 { add(left: 1, 2) }
+----
+//! file: order
+pub type Order = { id: i32, run: fn(i32) -> i32 }
+pub fn total(order: Order) -> i32 { order.id }
+pub fn new() -> Order { Order { id: 1, run: |x| x } }
+fn secret(order: Order) -> i32 { order.id }
+//! file: main
+import order.{Order}
+fn f(x: Order) -> i32 { x.totl() }
+fn g(x: Order) -> i32 { x.secret() }
+fn h(x: Order) -> i32 { x.run(1) }
+fn i(x: Order) -> i32 { x.new() }
+fn j(x: Order) -> i32 { x.total(1) }
+fn k(x: Order) -> i32 { x.total(order: x) }
+fn m() -> i32 { let x = || 1; x(2) }
+fn l(x: (i32, i32)) -> i32 { x.sum() }
+----
+fn apply(f: fn(i32) -> String) -> String { f(1) }
+fn a() -> String { apply(|x| x) }
+fn b() -> String { apply(|x, y| "a") }
+fn c() -> String { apply(|x: String| "a") }
+fn d() -> String { apply(|x| -> i32 { 5 }) }
+fn g() -> String { apply(|_: Never| "a") }
+fn e() -> String { apply(a) }
+fn f() -> String { apply(|x| { if x > 1 { return 2 }; "a" }) }

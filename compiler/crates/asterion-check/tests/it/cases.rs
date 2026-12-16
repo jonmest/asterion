@@ -1,0 +1,65 @@
+//! Programs with and without mistakes in `tests/cases/`.
+
+use std::fmt::Write;
+
+use insta::assert_snapshot;
+
+use crate::project::Project;
+
+fn split(cases: &'static str) -> impl Iterator<Item = &'static str> {
+    cases.trim_end_matches('\n').split("\n----\n")
+}
+
+/// All programs, each with its problems.
+fn report(cases: &'static str) -> String {
+    let mut report = String::new();
+    for case in split(cases) {
+        let problems = Project::new(case).problems();
+        assert!(!problems.is_empty(), "should have a problem:\n{case}");
+        writeln!(report, "{case}\n=> {}\n", problems.join("\n=> ")).unwrap();
+    }
+    report
+}
+
+#[test]
+fn valid_programs() {
+    for case in split(include_str!("../cases/valid.txt")) {
+        let problems = Project::new(case).problems();
+        assert!(problems.is_empty(), "{case}\n{}", problems.join("\n"));
+    }
+}
+
+// [TYP-17], [TYP-41], [EXP-25], [EXP-45]
+#[test]
+fn types_that_do_not_fit() {
+    assert_snapshot!(report(include_str!("../cases/types.txt")));
+}
+
+// [EXP-08]
+#[test]
+fn calls() {
+    assert_snapshot!(report(include_str!("../cases/calls.txt")));
+}
+
+// [TYP-06], [TYP-11], [TYP-40], [MOD-14]
+#[test]
+fn data() {
+    assert_snapshot!(report(include_str!("../cases/data.txt")));
+}
+
+// [EXP-04], [EXP-15], [EXP-16]
+#[test]
+fn matches() {
+    assert_snapshot!(report(include_str!("../cases/matches.txt")));
+}
+
+// [TYP-13], [TYP-14]
+#[test]
+fn declarations() {
+    assert_snapshot!(report(include_str!("../cases/declarations.txt")));
+}
+
+#[test]
+fn not_supported_yet() {
+    assert_snapshot!(report(include_str!("../cases/unsupported.txt")));
+}

@@ -1,0 +1,61 @@
+type Point = { x: i32, y: i32 }
+fn a() -> Point { Point { x: 1 } }
+fn b() -> Point { Point { x: 1, y: 2, z: 3 } }
+fn c() -> Point { Point { x: "a", y: 2 } }
+fn d() -> Point { Point(1, 2) }
+fn e() -> Point { Point }
+fn f(p: Point) -> Point { { p with z: 1, x: true } }
+fn g(p: Point) -> i32 { p.z }
+fn h(x: i32) -> i32 { { x with y: 1 } }
+----
+type Shape = | Circle(i32) | Square { side: i32 } | Dot
+fn a() -> Shape { Circle }
+fn b() -> Shape { Circle(1, 2) }
+fn c() -> Shape { Square(1) }
+fn d() -> Shape { Dot(1) }
+fn e() -> Shape { Dot { x: 1 } }
+fn f() -> Shape { Square { } }
+fn g() -> Shape { Triangle }
+fn h() -> Shape { Shape }
+fn i() -> Shape { Squar { side: 1 } }
+----
+fn f() -> i32 { Some }
+fn g() -> i32 { Option }
+fn h() -> i32 { Soma(1) }
+fn i() -> Option[i32] { Soma(1) }
+fn j() -> i32 { let x = Less; 1 }
+----
+//! file: a
+pub type A = | Open | Other
+//! file: b
+pub type B = | Open
+pub type C = | Closed
+//! file: main
+import a.{A}
+import b
+fn f() -> A { Open }
+fn g() -> Unit { let _ = Open }
+fn h() -> Unit { let _ = Closed }
+fn i() -> b.C { Open }
+fn j() -> b.B { A.Open }
+----
+//! file: email
+pub opaque type Email = String
+pub opaque type Choice = | Left | Right
+pub opaque type Point = { x: i32 }
+//! file: main
+import email.{Choice, Email, Point}
+fn f() -> Email { Email("x") }
+fn g() -> Choice { Left }
+fn h() -> Point { Point { x: 1 } }
+fn i(x: Point) -> i32 { x.x }
+fn j(x: Point) -> Point { { x with x: 1 } }
+fn k(x: Choice) -> i32 { match x { Left => 1, Right => 2 } }
+fn l(x: Email) -> String { x }
+----
+type A = | Open | Same
+type B = | Open | Shut
+fn f() -> A { Open }
+fn g() -> Unit { let _ = Shut }
+fn h() -> Unit { let _ = Open }
+fn i(x: Option[A]) -> Unit { let _ = match x { Some(Shut) => 1, _ => 2 } }

@@ -1,0 +1,191 @@
+//! Checks small programs that are written as text.
+
+use std::fmt::Write;
+
+use asterion_check::{Checked, Context, check_body, check_signature, endless_types};
+use asterion_diag::{Diagnostics, ErrorReported, Location, Severity};
+use asterion_resolve::{
+    Body, Declaration, ItemTree, ModuleScope, Modules, Names, Program, Signature, SourceMap, body,
+    declarations, item_tree, module_scope, signature,
+};
+use asterion_span::{FileId, ItemId, SourceFiles, SymbolTable, TextRange};
+use asterion_syntax::ast::{AstNode, SourceFile};
+use asterion_syntax::parse;
+
+pub(crate) const PRELUDE: &str = include_str!("../../../../../stdlib/src/prelude.ast");
+
+struct File {
+    id: FileId,
+    map: SourceMap,
+    tree: ItemTree,
+    declarations: Vec<Declaration>,
+    syntax_error: Option<ErrorReported>,
+}
+
+/// A program and everything that was found out about it.
+pub(crate) struct Project {
+    pub(crate) symbols: SymbolTable,
+    sources: SourceFiles,
+    files: Vec<File>,
+    diagnostics: Vec<Diagnostics>,
+    pub(crate) bodies: Vec<(ItemId, Body, Checked)>,
+}
+
+impl Project {
+    /// Files start with a line such as `//! file: domain/order`. Text without one is `main`.
+    pub(crate) fn new(text: &str) -> Self {
+        let mut project = Self {
+            symbols: SymbolTable::default(),
+            sources: SourceFiles::default(),
+            files: Vec::new(),
+            diagnostics: Vec::new(),
+            bodies: Vec::new(),
+        };
+        let mut modules = Modules::default();
+        project.add_file("prelude", PRELUDE);
+        let text = if text.starts_with("//! file: ") {
+            text.to_owned()
+        } else {
+            format!("//! file: main\n{text}")
+        };
+        for file in text.split("//! file: ").skip(1) {
+            let (path, text) = file.split_once('\n').unwrap();
+            let id = project.add_file(path, text);
+            modules.insert(path, id);
+        }
+        project.check(&modules);
+        project
+    }
+
+    fn add_file(&mut self, path: &str, text: &str) -> FileId {
+        let id = self.sources.add(path, text);
+        let parsed = parse(text);
+        let mut diagnostics = Diagnostics::default();
+        let mut syntax_error = None;
+        for error in parsed.errors() {
+            syntax_error = Some(diagnostics.error(error.report(id)));
+        }
+        self.diagnostics.push(diagnostics);
+        let source = SourceFile::cast(parsed.syntax()).unwrap();
+        self.files.push(File {
+            id,
+            map: SourceMap::new(&source, id, &self.symbols),
+            tree: item_tree(&source, id, &self.symbols),
+            declarations: declarations(&source, id, &self.symbols),
+            syntax_error,
+        });
+        id
+    }
+
+    fn check(&mut self, modules: &Modules) {
+        let files = &self.files;
+        let find = |id| &files.iter().find(|file| file.id == id).unwrap().tree;
+        let program = Program {
+            symbols: &self.symbols,
+            modules,
+            trees: &find,
+        };
+        let mut scopes: Vec<ModuleScope> = Vec::new();
+        for file in files {
+            let (scope, diagnostics) = module_scope(file.id, &program);
+            scopes.push(scope);
+            self.diagnostics.push(diagnostics);
+        }
+        let names = |index: usize| Names {
+            program,
+            own: &scopes[index],
+            prelude: (index > 0).then(|| &scopes[0]),
+        };
+        let mut signatures: Vec<(ItemId, Signature)> = Vec::new();
+        let mut bodies = Vec::new();
+        for (index, file) in files.iter().enumerate() {
+            for declaration in &file.declarations {
+                let names = names(index);
+                let (signature, problems) = signature(declaration, &names, file.syntax_error);
+                let (body, more) = body(declaration, &names, file.syntax_error);
+                self.diagnostics.extend([problems, more]);
+                signatures.push((declaration.id, signature));
+                bodies.push((index, declaration.id, body));
+            }
+        }
+        let find = |item| {
+            let mut signatures = signatures.iter();
+            let (_, signature) = signatures.find(|(other, _)| *other == item)?;
+            Some(signature)
+        };
+        let context = |index| Context {
+            names: names(index),
+            signatures: &find,
+        };
+        for (index, item, body) in bodies {
+            let context = context(index);
+            let signature = find(item).unwrap();
+            self.diagnostics
+                .push(check_signature(item, signature, &context));
+            if let Some(body) = body {
+                let (checked, diagnostics) = check_body(item, signature, &body, &context);
+                self.diagnostics.push(diagnostics);
+                self.bodies.push((item, body, checked));
+            }
+        }
+        let checked = |item| {
+            let mut bodies = self.bodies.iter();
+            let (.., checked) = bodies.find(|(other, ..)| *other == item)?;
+            Some(checked)
+        };
+        for (index, file) in files.iter().enumerate() {
+            let context = context(index);
+            self.diagnostics
+                .push(endless_types(file.id, &context, &checked));
+        }
+    }
+
+    /// The diagnostics as `main:3 error[TYP-15] 5: this should be ...`, sorted by place.
+    pub(crate) fn problems(&self) -> Vec<String> {
+        let mut problems = Vec::new();
+        for diagnostic in self.diagnostics.iter().flat_map(Diagnostics::iter) {
+            let report = diagnostic.report();
+            assert!(
+                diagnostic.severity() != Severity::InternalError,
+                "{}",
+                report.message()
+            );
+            let (file, range) = self.position(report.location());
+            let source = &self.sources[file];
+            let start = source.line_column(range.start());
+            let code = source.text().get(std::ops::Range::<usize>::from(range));
+            let mut text = format!(
+                "{}[{}] `{}`: {}",
+                diagnostic.severity(),
+                report.rule().unwrap(),
+                code.unwrap().lines().next().unwrap_or_default(),
+                report.message()
+            );
+            for note in report.notes() {
+                write!(text, " ({note})").unwrap();
+            }
+            for label in report.labels() {
+                let (file, range) = self.position(label.location);
+                let line = self.sources[file].line_column(range.start()).line;
+                write!(text, " [line {line}: {}]", label.message).unwrap();
+            }
+            problems.push((source.path(), start, text));
+        }
+        problems.sort();
+        let lines = problems.into_iter();
+        lines
+            .map(|(path, start, text)| format!("{path}:{} {text}", start.line))
+            .collect()
+    }
+
+    fn position(&self, location: Location) -> (FileId, TextRange) {
+        match location {
+            Location::Text(span) => (span.file, span.range),
+            Location::Node(anchor) => {
+                let file = anchor.item.file;
+                let found = self.files.iter().find(|other| other.id == file).unwrap();
+                (file, found.map.find(anchor).unwrap())
+            }
+        }
+    }
+}

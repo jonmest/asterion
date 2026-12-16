@@ -1,0 +1,71 @@
+---
+source: crates/asterion-check/tests/it/cases.rs
+expression: "report(include_str!(\"../cases/matches.txt\"))"
+---
+fn a(x: Option[i32]) -> i32 { match x { Some(n) => n } }
+fn b(x: Option[Option[Bool]]) -> i32 { match x { None => 1, Some(Some(true)) => 2 } }
+fn c(x: i32) -> i32 { match x { 0 => 1, 1 | 2 => 2 } }
+fn d(x: (Bool, Bool)) -> i32 { match x { (true, _) => 1, (_, true) => 2 } }
+fn e(x: Option[i32]) -> i32 { match x { Some(n) if n > 1 => n, None => 1 } }
+fn f(x: Option[i32]) -> i32 { let Some(n) = x; n }
+fn g(x: f64) -> i32 { match x { 1.5 => 1, -2.5 => 2 } }
+fn h(x: i32) -> i32 { match x { } }
+=> main:1 error[EXP-15] `match x { Some(n) => n }`: this `match` does not cover `None`
+=> main:2 error[EXP-15] `match x { None => 1, Some(Some(true)) => 2 }`: this `match` does not cover `Some(None)`, `Some(Some(false))`
+=> main:3 error[EXP-15] `match x { 0 => 1, 1 | 2 => 2 }`: this `match` does not cover all values (add an arm for the rest, as in `_ => ...`)
+=> main:4 error[EXP-15] `match x { (true, _) => 1, (_, true) => 2 }`: this `match` does not cover `(false, false)`
+=> main:5 error[EXP-15] `match x { Some(n) if n > 1 => n, None => 1 }`: this `match` does not cover `Some(_)`
+=> main:6 error[EXP-04] `Some(n)`: this pattern does not fit `None` (use `match`, or `if let ... { } else { }`)
+=> main:7 error[EXP-15] `match x { 1.5 => 1, -2.5 => 2 }`: this `match` does not cover all values (add an arm for the rest, as in `_ => ...`)
+=> main:8 error[EXP-15] `match x { }`: this `match` does not cover all values (add an arm for the rest, as in `_ => ...`)
+
+type Shape = | Circle(i32) | Square { side: i32, name: String } | Dot
+fn a(x: Shape) -> i32 { match x { Circle(1) => 1 } }
+fn b(x: Shape) -> i32 { match x { Circle(_) => 1, Square { side: 1, .. } => 2, Dot => 3 } }
+fn c(f: fn(fn(Shape) -> i32) -> i32) -> i32 { f(|Circle(n)| n) }
+=> main:2 error[EXP-15] `match x { Circle(1) => 1 }`: this `match` does not cover `Square { .. }`, `Dot`, `Circle(_)`
+=> main:3 error[EXP-15] `match x { Circle(_) => 1, Square { side: 1, .. } => 2, Dot => 3 }`: this `match` does not cover `Square { .. }`
+=> main:4 error[EXP-04] `Circle(n)`: this pattern does not fit `Square { .. }`, `Dot` (use `match`, or `if let ... { } else { }`)
+
+fn a(x: Option[i32]) -> i32 { match x { Some(_) => 1, None => 2, Some(1) => 3 } }
+fn b(x: i32) -> i32 { match x { 1 => 1, _ => 2, 1 => 3 } }
+fn c(x: (i32, i32)) -> i32 { if let (a, _) = x { a } else { 2 } }
+fn d(x: Bool) -> i32 { match x { true | false => 1, _ => 2 } }
+fn e(x: i32) -> i32 { match x { 1 | 1 => 1, n if n > 1 => 2, _ if x < 0 => 3, _ => 4 } }
+=> main:1 warning[EXP-15] `Some(1)`: this arm is never used, because the arms before it cover it
+=> main:2 warning[EXP-15] `1`: this arm is never used, because the arms before it cover it
+=> main:3 warning[EXP-15] `if let (a, _) = x { a } else { 2 }`: this pattern always fits; write `let` instead of `if let`
+=> main:4 warning[EXP-15] `_`: this arm is never used, because the arms before it cover it
+
+type Point = { x: i32, y: i32 }
+fn a(x: Option[i32]) -> i32 { match x { Some => 1, None(_) => 2 } }
+fn b(x: Option[i32]) -> i32 { match x { Some(a, b) => a + b, None => 2 } }
+fn c(x: Option[i32]) -> i32 { match x { Ok(a) => a, "a" => 2, (a, b) => a } }
+fn d(p: Point) -> i32 { match p { Point { x } => x } }
+fn e(p: Point) -> i32 { match p { { z, .. } => z } }
+fn f(p: Point) -> i32 { match p { Point(x, y) => x } }
+fn g(x: Result[i32, String]) -> i32 { match x { Ok(n) | Err(n) => n } }
+fn h(x: (i32, i32)) -> i32 { match x { (a, b, c) => a } }
+fn i(x: i32) -> i32 { match x { 'a' => 1, -5 => 2, 3000000000 => 3, _ => 4 } }
+fn j(x: i32) -> i32 { let { y, .. } = x; y }
+fn k(x: i32) -> i32 { match x { 1 => 2, n if n => 3, _ => "a" } }
+=> main:2 error[TYP-11] `Some`: `Some` contains 1 value, which this pattern leaves out (write `Some(_)` to ignore what is inside)
+=> main:2 error[TYP-11] `None(_)`: `None` contains nothing; leave out the parentheses
+=> main:3 error[TYP-11] `Some(a, b)`: `Some` contains 1 value, but this pattern has 2 (write `Some(_)` to ignore what is inside)
+=> main:4 error[EXP-13] `Ok(a)`: this fits only `Result[_, _]`, but the value is `Option[i32]`
+=> main:4 error[EXP-13] `"a"`: this fits only `String`, but the value is `Option[i32]`
+=> main:4 error[EXP-13] `(a, b)`: this fits only `(_, _)`, but the value is `Option[i32]`
+=> main:4 warning[ARC-21] `b`: `b` is never used; write `_` if that is on purpose
+=> main:5 error[EXP-13] `Point { x }`: `y` is missing in this pattern (write `..` at the end if other fields do not matter)
+=> main:6 error[TYP-06] `z`: `Point` has no field called `z`
+=> main:7 error[TYP-11] `Point(x, y)`: the fields of `Point` have names (write `Point { .. }`)
+=> main:7 warning[ARC-21] `y`: `y` is never used; write `_` if that is on purpose
+=> main:8 error[EXP-13] `n`: `n` is `String` here, but `i32` before
+=> main:9 error[EXP-13] `(a, b, c)`: this fits only `(_, _, _)`, but the value is `(i32, i32)`
+=> main:9 warning[ARC-21] `b`: `b` is never used; write `_` if that is on purpose
+=> main:9 warning[ARC-21] `c`: `c` is never used; write `_` if that is on purpose
+=> main:10 error[EXP-13] `'a'`: this fits only `Char`, but the value is `i32`
+=> main:10 error[LEX-13] `3000000000`: this number does not fit `i32` (`i32` goes from -2147483648 to 2147483647)
+=> main:11 error[TYP-06] `{ y, .. }`: this is `i32`, which is not a record
+=> main:12 error[EXP-17] `n`: the condition should be `Bool`, but is `i32`
+=> main:12 error[TYP-15] `"a"`: this should be `i32`, but is `String` [line 12: the type of the result]

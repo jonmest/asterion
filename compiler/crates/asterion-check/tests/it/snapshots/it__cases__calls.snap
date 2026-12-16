@@ -1,0 +1,70 @@
+---
+source: crates/asterion-check/tests/it/cases.rs
+expression: "report(include_str!(\"../cases/calls.txt\"))"
+---
+fn add(left: i32, right: i32) -> i32 { left + right }
+fn a() -> i32 { add(1) }
+fn b() -> i32 { add() }
+fn c() -> i32 { add(1, 2, 3) }
+fn d() -> i32 { add(1, rights: 2) }
+fn e() -> i32 { add(1, left: 2) }
+fn f() -> i32 { add("a", right: true) }
+fn g() -> i32 { let h = add; h(left: 1, right: 2) }
+fn h() -> i32 { 5(1) }
+fn i() -> i32 { add(1, 2)(3) }
+fn j() -> i32 { add(left: 1, 2) }
+=> main:2 error[EXP-08] `add(1)`: `add` needs 2 arguments, but gets 1 (`right: i32` is missing)
+=> main:3 error[EXP-08] `add()`: `add` needs 2 arguments, but gets none (`left: i32` is missing) (`right: i32` is missing)
+=> main:4 error[EXP-08] `3`: `add` needs 2 arguments, but gets 3
+=> main:5 error[EXP-08] `rights: 2`: `add` has no parameter called `rights` (did you mean `right`?)
+=> main:6 error[EXP-08] `left: 2`: `left` is given twice
+=> main:7 error[TYP-15] `"a"`: `left` of `add` should be `i32`, but is `String`
+=> main:7 error[TYP-15] `true`: `right` of `add` should be `i32`, but is `Bool`
+=> main:8 error[EXP-08] `left: 1`: only functions that are declared with `fn` have names for arguments
+=> main:9 error[EXP-08] `5`: this is `i32`, not a function
+=> main:10 error[EXP-08] `add(1, 2)`: this is `i32`, not a function
+=> main:11 error[EXP-08] `2`: after an argument with a name, all others need one too
+
+//! file: order
+pub type Order = { id: i32, run: fn(i32) -> i32 }
+pub fn total(order: Order) -> i32 { order.id }
+pub fn new() -> Order { Order { id: 1, run: |x| x } }
+fn secret(order: Order) -> i32 { order.id }
+//! file: main
+import order.{Order}
+fn f(x: Order) -> i32 { x.totl() }
+fn g(x: Order) -> i32 { x.secret() }
+fn h(x: Order) -> i32 { x.run(1) }
+fn i(x: Order) -> i32 { x.new() }
+fn j(x: Order) -> i32 { x.total(1) }
+fn k(x: Order) -> i32 { x.total(order: x) }
+fn m() -> i32 { let x = || 1; x(2) }
+fn l(x: (i32, i32)) -> i32 { x.sum() }
+=> main:2 error[EXP-39] `x.totl()`: there is no function `totl` for the type `Order` (did you mean `total`?)
+=> main:3 error[EXP-39] `x.secret()`: `secret` is private to the module of `Order`
+=> main:4 error[EXP-39] `x.run(1)`: there is no function `run` for the type `Order` (to call the function in the field, write `(value.run)(...)`)
+=> main:5 error[EXP-39] `x.new()`: `new` has no parameters, so it cannot be called on a value
+=> main:6 error[EXP-08] `1`: `total` needs no arguments besides the value before the dot, but gets 1
+=> main:7 error[EXP-08] `order: x`: `order` is given twice
+=> main:8 error[EXP-08] `2`: `x` needs no arguments, but gets 1
+=> main:9 error[EXP-39] `x.sum()`: the type `(i32, i32)` has no functions
+
+fn apply(f: fn(i32) -> String) -> String { f(1) }
+fn a() -> String { apply(|x| x) }
+fn b() -> String { apply(|x, y| "a") }
+fn c() -> String { apply(|x: String| "a") }
+fn d() -> String { apply(|x| -> i32 { 5 }) }
+fn g() -> String { apply(|_: Never| "a") }
+fn e() -> String { apply(a) }
+fn f() -> String { apply(|x| { if x > 1 { return 2 }; "a" }) }
+=> main:2 error[TYP-15] `x`: this should be `String`, but is `i32` (this is the result of the closure)
+=> main:3 error[EXP-27] `|x, y| "a"`: this closure should have 1 parameter, but has 2
+=> main:3 warning[ARC-21] `x`: `x` is never used; write `_` if that is on purpose
+=> main:3 warning[ARC-21] `y`: `y` is never used; write `_` if that is on purpose
+=> main:4 warning[ARC-21] `x`: `x` is never used; write `_` if that is on purpose
+=> main:4 error[TYP-15] `String`: this parameter should be `i32`, but is `String`
+=> main:5 warning[ARC-21] `x`: `x` is never used; write `_` if that is on purpose
+=> main:5 error[TYP-15] `i32`: this should be `String`, but is `i32` (this is the result of the closure)
+=> main:6 error[TYP-15] `Never`: this parameter should be `i32`, but is `Never`
+=> main:7 error[TYP-15] `a`: `f` of `apply` should be `fn(i32) -> String`, but is `fn() -> String`
+=> main:8 error[TYP-15] `2`: this should be `String`, but is `i32` (this is the result of the closure)

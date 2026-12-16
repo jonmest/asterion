@@ -1,0 +1,130 @@
+---
+source: crates/asterion-check/tests/it/cases.rs
+expression: "report(include_str!(\"../cases/types.txt\"))"
+---
+fn f() -> i32 { "a" }
+fn g() -> String { let x: i32 = true; x }
+fn h(x: i64) -> i32 { x }
+=> main:1 error[TYP-15] `"a"`: this should be `i32`, but is `String` [line 1: the type of the result]
+=> main:2 error[TYP-15] `true`: this should be `i32`, but is `Bool` [line 2: because of this type]
+=> main:2 error[TYP-15] `x`: this should be `String`, but is `i32` [line 2: the type of the result]
+=> main:3 error[TYP-17] `x`: this should be `i32`, but is `i64` (numbers are never converted on their own) [line 3: the type of the result]
+
+fn f(x: i32) -> i32 { if x { 1 } else { "a" } }
+fn g(x: i32) -> i32 { if x > 1 { 1 } }
+fn h(x: i32) -> Unit { if x > 1 { x }; () }
+fn i(x: Bool) -> i32 { let y = if x { 1 } else { "a" }; y }
+fn j(x: Option[i32]) -> i32 { if let Some(n) = x { n } }
+fn k(x: Bool) -> Unit { if x { () } }
+=> main:1 error[EXP-17] `x`: the condition should be `Bool`, but is `i32`
+=> main:1 error[TYP-15] `"a"`: this should be `i32`, but is `String` [line 1: the type of the result]
+=> main:2 error[EXP-18] `if x > 1 { 1 }`: without `else`, this `if` has no value, but it should be `i32`
+=> main:3 error[EXP-18] `x`: this should be `Unit`, but is `i32` (an `if` without `else` has no value)
+=> main:4 error[TYP-15] `"a"`: this should be `i32`, but is `String` [line 4: this is `i32`, and all results need the same type]
+=> main:5 error[EXP-18] `if let Some(n) = x { n }`: without `else`, this `if` has no value, but it should be `i32`
+
+fn f(x: i32) -> i32 { x + 1; x }
+fn g(x: i32) -> i32 { let _ = x }
+fn h(x: i32) -> i32 { 5; x }
+fn i(x: i32) -> Option[i32] { x }
+fn j() -> i32 { f }
+fn k() -> Unit { k; () }
+=> main:1 error[EXP-45] `x + 1`: this `i32` is not used (write `let _ = ...` to ignore it on purpose)
+=> main:2 error[EXP-02] `{ let _ = x }`: this block should end with a value of type `i32`, but has none
+=> main:3 error[EXP-45] `5`: this number is not used (write `let _ = ...` to ignore it on purpose)
+=> main:4 error[TYP-15] `x`: this should be `Option[i32]`, but is `i32` (write `Some(...)` around it) [line 4: the type of the result]
+=> main:5 error[TYP-15] `f`: this should be `i32`, but is `fn(i32) -> i32` (this is a function; add `(...)` to call it) [line 5: the type of the result]
+=> main:6 error[EXP-45] `k`: this `fn() -> Unit` is not used (write `let _ = ...` to ignore it on purpose)
+
+fn f() -> i32 { 1 + "a" }
+fn g() -> Bool { (1, 2) == (1, 2) }
+fn h() -> Bool { true + false }
+fn i() -> Bool { true < false }
+fn j() -> u8 { -5u8 }
+fn k(x: i32, y: i64) -> Bool { x == y && 1 }
+fn l() -> String { -"a" }
+fn m[T](x: T) -> T { x + x }
+=> main:1 error[TYP-23] `"a"`: this should be `i32`, but is `String` [line 1: this is `i32`]
+=> main:2 error[TYP-23] `(1, 2) == (1, 2)`: operators for types such as `(i32, i32)` are not supported yet
+=> main:3 error[TYP-23] `true + false`: it is not possible to calculate with values of type `Bool`
+=> main:4 error[TYP-23] `true < false`: it is not possible to order values of type `Bool`
+=> main:5 error[LEX-13] `-5u8`: this number does not fit `u8` (`u8` goes from 0 to 255)
+=> main:6 error[TYP-17] `y`: this should be `i32`, but is `i64` (numbers are never converted on their own) [line 6: this is `i32`]
+=> main:6 error[TYP-23] `1`: this should be `Bool`, but is `i32`
+=> main:7 error[TYP-23] `-"a"`: it is not possible to negate values of type `String`
+=> main:8 error[TYP-23] `x + x`: operators for types such as `T` are not supported yet
+
+fn f() -> u8 { 256 }
+fn g() -> i8 { -129 }
+fn h() -> f32 { 16777217 }
+fn i() -> u64 { -1 }
+fn j() -> i32 { 1.5 }
+fn k() -> i32 { let x = 3000000000; x }
+fn l() -> f32 { 1e40 }
+fn m() -> usize { 9007199254740992 }
+=> main:1 error[LEX-13] `256`: this number does not fit `u8` (`u8` goes from 0 to 255)
+=> main:2 error[LEX-13] `-129`: this number does not fit `i8` (`i8` goes from -128 to 127)
+=> main:3 error[LEX-13] `16777217`: `f32` cannot represent this number exactly
+=> main:4 error[LEX-13] `-1`: this number does not fit `u64` (`u64` goes from 0 to 18446744073709551615)
+=> main:5 error[TYP-17] `1.5`: this should be `i32`, but is `f64` (numbers are never converted on their own) [line 5: the type of the result]
+=> main:6 error[LEX-13] `3000000000`: this number does not fit `i32` (`i32` goes from -2147483648 to 2147483647)
+=> main:7 error[LEX-13] `1e40`: this number does not fit `f32`
+=> main:8 error[LEX-13] `9007199254740992`: this number does not fit `usize` (`usize` goes from 0 to 9007199254740991)
+
+fn f() -> Unit { let _ = None }
+fn g() -> Unit { let _ = |x| x }
+fn h() -> Unit { let id = |x| x; let _ = id(1); let _ = id("a") }
+fn i() -> Unit { let g = |f| f(1); g(|x: i32| x) }
+fn j() -> Unit { let g = |x| x.name; let _ = g }
+fn k() -> Unit { let g = |x| x.name(); let _ = g }
+fn l() -> Unit { let g = |x| (x.0, x); let _ = g }
+=> main:1 error[TYP-41] `None`: the code does not say what the type `T` of `None` is here (write the whole type down, as in `let x: Option[i32] = ...`)
+=> main:2 error[TYP-41] `x`: the type of this parameter is not known here (write it down, as in `|x: i32| ...`)
+=> main:3 error[TYP-15] `"a"`: this argument should be `i32`, but is `String`
+=> main:4 error[TYP-41] `f`: the type of this has to be known before it is called (write down its type where it is declared)
+=> main:5 error[TYP-41] `x`: the type of this has to be known before its fields can be used (write down its type where it is declared)
+=> main:6 error[EXP-39] `x`: the type of this has to be known before `.name()` (write down its type where it is declared)
+=> main:7 error[TYP-41] `x`: the type of this has to be known before its elements can be used (write down its type where it is declared)
+
+fn f(x: i32) -> String { let y = "a"; let x = x + 1; ?rest }
+fn g() -> Unit { let _ = ? }
+fn h() -> i32 { 1 + ?more }
+=> main:1 warning[ARC-21] `y`: `y` is never used; write `_` if that is on purpose
+=> main:1 warning[ARC-21] `x`: `x` is never used; write `_` if that is on purpose
+=> main:1 warning[TYP-18] `?rest`: `?rest` still has to be written, and should be `String` (`x` is `i32`) (`y` is `String`)
+=> main:2 warning[TYP-18] `?`: `?` still has to be written
+=> main:3 warning[TYP-18] `?more`: `?more` still has to be written, and should be `i32`
+
+type Seq[T] = | Empty | Link(T, Seq[T])
+fn f[T](x: Seq[T]) -> Seq[T] { Link(x, Empty) }
+fn g() -> Unit { let grow = |x| Link(x, x); let _ = grow }
+=> main:2 error[TYP-15] `x`: this argument should be `T`, but is `Seq[T]`
+=> main:3 error[TYP-15] `x`: this argument would need a type that contains itself, because `_` would have to be the same as `Seq[_]`
+
+test "a" { 5 }
+let limit: i32 = "a"
+fn f() -> i32 { return }
+fn g() -> i32 { let x = || return 5; x("a") }
+=> main:1 error[TYP-15] `5`: this should be `Unit`, but is `i32` (a test has no result)
+=> main:2 error[TYP-15] `"a"`: this should be `i32`, but is `String` [line 2: because of this type]
+=> main:3 error[TYP-15] `return`: this should be `i32`, but is `Unit` [line 3: the type of the result]
+=> main:4 error[EXP-08] `"a"`: `x` needs no arguments, but gets 1
+
+//! file: a
+pub type Status = | Open
+//! file: b
+pub type Status = | Open
+pub fn f(x: Status) -> Unit { let _ = x }
+//! file: main
+import a
+import b
+fn g(x: a.Status) -> Unit { b.f(x) }
+=> main:3 error[TYP-15] `x`: `x` of `f` should be `b.Status`, but is `a.Status`
+
+fn f() -> i32 { let x = missing_name; x + "a" }
+fn g(x: i32) -> i32 { x.0 + x.name }
+fn h(x: (i32, i32)) -> i32 { x.2 }
+=> main:1 error[MOD-24] `missing_name`: there is no name called `missing_name` here
+=> main:2 error[EXP-25] `x`: this is `i32`, which is not a tuple
+=> main:2 error[TYP-06] `x`: this is `i32`, which is not a record
+=> main:3 error[EXP-25] `x.2`: this tuple has 2 elements, so the last one is `.1`

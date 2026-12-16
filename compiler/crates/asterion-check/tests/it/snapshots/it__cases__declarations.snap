@@ -1,0 +1,33 @@
+---
+source: crates/asterion-check/tests/it/cases.rs
+expression: "report(include_str!(\"../cases/declarations.txt\"))"
+---
+type A = B
+type B = A
+type C = A
+fn f(x: A) -> C { x }
+=> main:1 error[TYP-13] `B`: the alias `A` stands for itself
+=> main:2 error[TYP-13] `A`: the alias `B` stands for itself
+
+fn f(x: Option) -> Option[i32, i32] { x }
+type P = { x: Result[i32] }
+type Same[T] = T
+fn g(x: P[i32]) -> Same { x }
+=> main:1 error[TYP-14] `Option`: `Option` needs a type argument, as in `Option[i32]`
+=> main:1 error[TYP-14] `Option[i32, i32]`: `Option` needs 1 type argument, but gets 2
+=> main:2 error[TYP-14] `Result[i32]`: `Result` needs 2 type arguments, but gets 1
+=> main:4 error[TYP-14] `P[i32]`: `P` has no type parameters
+=> main:4 error[TYP-14] `Same`: `Same` needs a type argument, as in `Same[i32]`
+
+type Nested[T] = | End | More(T, Nested[(T, T)])
+=> main:1 error[TYP-32] `Nested[(T, T)]`: `Nested` needs itself with a larger type each time, so it would need endlessly many types
+
+type Left[T] = | End | Next(Right[Option[T]])
+type Right[T] = | Stop | Back(Left[T])
+type Fine[A, B] = | Nothing | Swapped(Fine[B, A], Fine[Option[i32], A])
+=> main:1 error[TYP-32] `Right[Option[T]]`: `Left` needs `Right` with a larger type each time, so it would need endlessly many types
+
+fn depth[T](x: T, n: i32) -> i32 { if n == 0 { 0 } else { depth(Some(x), n - 1) } }
+fn even[T](x: T, n: i32) -> Bool { if n == 0 { true } else { odd(x, n - 1) } }
+fn odd[T](x: T, n: i32) -> Bool { if n == 0 { false } else { even(x, n - 1) } }
+=> main:1 error[TYP-32] `depth`: `depth` needs itself with a larger type each time, so it would need endlessly many types

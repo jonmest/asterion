@@ -1,0 +1,103 @@
+---
+source: crates/asterion-check/tests/it/cases.rs
+expression: "report(include_str!(\"../cases/data.txt\"))"
+---
+type Point = { x: i32, y: i32 }
+fn a() -> Point { Point { x: 1 } }
+fn b() -> Point { Point { x: 1, y: 2, z: 3 } }
+fn c() -> Point { Point { x: "a", y: 2 } }
+fn d() -> Point { Point(1, 2) }
+fn e() -> Point { Point }
+fn f(p: Point) -> Point { { p with z: 1, x: true } }
+fn g(p: Point) -> i32 { p.z }
+fn h(x: i32) -> i32 { { x with y: 1 } }
+=> main:2 error[TYP-06] `Point { x: 1 }`: `y: i32` is missing in this `Point`
+=> main:3 error[TYP-06] `z`: `Point` has no field called `z`
+=> main:4 error[TYP-15] `"a"`: the field `x` should be `i32`, but is `String`
+=> main:5 error[TYP-11] `Point`: the fields of `Point` have names (write `Point { x: ..., y: ... }`)
+=> main:6 error[TYP-11] `Point`: the fields of `Point` have names (write `Point { x: ..., y: ... }`)
+=> main:7 error[TYP-06] `z`: `Point` has no field called `z`
+=> main:7 error[TYP-15] `true`: the field `x` should be `i32`, but is `Bool`
+=> main:8 error[TYP-06] `p.z`: `Point` has no field called `z`
+=> main:9 error[TYP-06] `x`: this is `i32`, which is not a record
+
+type Shape = | Circle(i32) | Square { side: i32 } | Dot
+fn a() -> Shape { Circle }
+fn b() -> Shape { Circle(1, 2) }
+fn c() -> Shape { Square(1) }
+fn d() -> Shape { Dot(1) }
+fn e() -> Shape { Dot { x: 1 } }
+fn f() -> Shape { Square { } }
+fn g() -> Shape { Triangle }
+fn h() -> Shape { Shape }
+fn i() -> Shape { Squar { side: 1 } }
+=> main:2 error[TYP-15] `Circle`: this should be `Shape`, but is `fn(i32) -> Shape` (this is a function; add `(...)` to call it) [line 2: the type of the result]
+=> main:3 error[EXP-08] `2`: `Circle` needs 1 argument, but gets 2
+=> main:4 error[TYP-11] `Square`: the fields of `Square` have names (write `Square { side: ... }`)
+=> main:5 error[TYP-11] `Dot`: `Dot` contains nothing; leave out the parentheses
+=> main:6 error[TYP-11] `Dot { x: 1 }`: `Dot` contains nothing; leave out the braces
+=> main:7 error[TYP-06] `Square { }`: `side: i32` is missing in this `Square`
+=> main:8 error[TYP-40] `Triangle`: `Shape` has no variant called `Triangle`
+=> main:9 error[MOD-24] `Shape`: `Shape` is a type, not a value
+=> main:10 error[TYP-40] `Squar { side: 1 }`: `Shape` has no variant called `Squar` (did you mean `Square`?)
+
+fn f() -> i32 { Some }
+fn g() -> i32 { Option }
+fn h() -> i32 { Soma(1) }
+fn i() -> Option[i32] { Soma(1) }
+fn j() -> i32 { let x = Less; 1 }
+=> main:1 error[TYP-15] `Some`: this should be `i32`, but is `fn(_) -> Option[_]` [line 1: the type of the result]
+=> main:2 error[MOD-24] `Option`: `Option` is a type, not a value
+=> main:3 error[MOD-24] `Soma`: there is no type or variant called `Soma` here (did you mean `Some`?)
+=> main:4 error[TYP-40] `Soma`: `Option` has no variant called `Soma` (did you mean `Some`?)
+=> main:5 warning[ARC-21] `x`: `x` is never used; write `_` if that is on purpose
+=> main:5 error[TYP-40] `Less`: it is not clear which type the variant `Less` belongs to (write `Ordering.Less`)
+
+//! file: a
+pub type A = | Open | Other
+//! file: b
+pub type B = | Open
+pub type C = | Closed
+//! file: main
+import a.{A}
+import b
+fn f() -> A { Open }
+fn g() -> Unit { let _ = Open }
+fn h() -> Unit { let _ = Closed }
+fn i() -> b.C { Open }
+fn j() -> b.B { A.Open }
+=> main:4 error[TYP-40] `Open`: it is not clear which type the variant `Open` belongs to (write `A.Open` or `b.B.Open`)
+=> main:5 error[TYP-40] `Closed`: it is not clear which type the variant `Closed` belongs to (write `b.C.Closed`)
+=> main:6 error[TYP-40] `Open`: `C` has no variant called `Open`
+=> main:7 error[TYP-15] `A.Open`: this should be `B`, but is `A` [line 7: the type of the result]
+
+//! file: email
+pub opaque type Email = String
+pub opaque type Choice = | Left | Right
+pub opaque type Point = { x: i32 }
+//! file: main
+import email.{Choice, Email, Point}
+fn f() -> Email { Email("x") }
+fn g() -> Choice { Left }
+fn h() -> Point { Point { x: 1 } }
+fn i(x: Point) -> i32 { x.x }
+fn j(x: Point) -> Point { { x with x: 1 } }
+fn k(x: Choice) -> i32 { match x { Left => 1, Right => 2 } }
+fn l(x: Email) -> String { x }
+=> main:2 error[MOD-14] `Email`: only the module that declares `Email` can create or open it
+=> main:3 error[MOD-14] `Left`: only the module that declares `Choice` can create or open it
+=> main:4 error[MOD-14] `Point { x: 1 }`: only the module that declares `Point` can create or open it
+=> main:5 error[MOD-14] `x`: only the module that declares `Point` can create or open it
+=> main:6 error[MOD-14] `x`: only the module that declares `Point` can create or open it
+=> main:7 error[MOD-14] `Left`: only the module that declares `Choice` can create or open it
+=> main:7 error[MOD-14] `Right`: only the module that declares `Choice` can create or open it
+=> main:8 error[TYP-15] `x`: this should be `String`, but is `Email` [line 8: the type of the result]
+
+type A = | Open | Same
+type B = | Open | Shut
+fn f() -> A { Open }
+fn g() -> Unit { let _ = Shut }
+fn h() -> Unit { let _ = Open }
+fn i(x: Option[A]) -> Unit { let _ = match x { Some(Shut) => 1, _ => 2 } }
+=> main:5 error[TYP-40] `Open`: it is not clear which type the variant `Open` belongs to (write `A.Open` or `B.Open`)
+=> main:6 error[EXP-13] `Shut`: this fits only `B`, but the value is `A`

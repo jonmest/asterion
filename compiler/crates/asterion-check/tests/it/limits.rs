@@ -1,0 +1,97 @@
+//! Programs that would take forever, or too much memory, without limits (ARC-20).
+
+use std::fmt::Write;
+
+use crate::project::Project;
+
+fn only_problem(program: &str) -> String {
+    let problems = Project::new(program).problems();
+    let [problem] = &problems[..] else {
+        panic!("there should be one problem:\n{}", problems.join("\n"));
+    };
+    problem.clone()
+}
+
+// [ARC-20]
+#[test]
+fn aliases_cannot_grow_without_end() {
+    // Once by putting larger and larger types into each other, once only by their number.
+    for body in ["B[B[T]]", "(B[T], B[T])"] {
+        let mut program = "type A0[T] = (T, T)\n".to_owned();
+        for number in 1..40 {
+            let body = body.replace('B', &format!("A{}", number - 1));
+            writeln!(program, "type A{number}[T] = {body}").unwrap();
+        }
+        let problems = Project::new(&program).problems();
+        assert!(!problems.is_empty());
+        let unexpected = problems
+            .iter()
+            .find(|problem| !problem.contains("[ARC-20]"));
+        assert_eq!(unexpected, None);
+    }
+
+    let mut program = "type A0 = i32\n".to_owned();
+    for number in 1..=100 {
+        writeln!(program, "type A{number} = A{}", number - 1).unwrap();
+    }
+    assert!(only_problem(&program).contains("`A0` leads to too many other aliases"));
+}
+
+// [ARC-20]
+#[test]
+fn types_cannot_grow_without_end() {
+    let mut program = "fn f() -> Unit {\n  let x = (1, 1)\n".to_owned();
+    for _ in 0..1000 {
+        program.push_str("  let x = (x, x)\n");
+    }
+    program.push_str("  let _ = x\n}");
+    assert!(only_problem(&program).contains("the type of this is too large"));
+
+    // Two large types that are equal, but not known yet.
+    let mut program =
+        "fn f() -> Unit {\n  let x = (None, None)\n  let y = (None, None)\n".to_owned();
+    for _ in 0..60 {
+        program.push_str("  let x = (x, x)\n  let y = (y, y)\n");
+    }
+    program.push_str("  let _ = if true { x } else { y }\n}");
+    let problems = Project::new(&program).problems();
+    assert!(!problems.is_empty());
+}
+
+// [ARC-20]
+#[test]
+fn matches_cannot_take_forever() {
+    // Finding out whether this covers everything is as hard as any puzzle.
+    let count = 40;
+    let types = vec!["Bool"; count].join(", ");
+    let mut program = format!("fn f(x: ({types})) -> i32 {{\n  match x {{\n");
+    for first in 0..count {
+        for second in [first + 1, first + 7, first + 19] {
+            let mut parts = vec!["_"; count];
+            parts[first] = "true";
+            parts[second % count] = "false";
+            writeln!(program, "    ({}) => 1", parts.join(", ")).unwrap();
+        }
+    }
+    program.push_str("  }\n}");
+    let problems = Project::new(&program).problems();
+    assert!(!problems.is_empty());
+}
+
+#[test]
+fn long_programs_are_fine() {
+    let sum = vec!["x"; 900].join(" + ");
+    let program = format!("fn f(x: i32) -> i32 {{ {sum} }}");
+    assert_eq!(Project::new(&program).problems(), Vec::<String>::new());
+
+    let mut program = "type Many =\n".to_owned();
+    for number in 0..250 {
+        writeln!(program, "  | V{number}(i32)").unwrap();
+    }
+    program.push_str("fn f(x: Many) -> i32 {\n  match x {\n");
+    for number in 0..250 {
+        writeln!(program, "    V{number}(n) => n").unwrap();
+    }
+    program.push_str("  }\n}");
+    assert_eq!(Project::new(&program).problems(), Vec::<String>::new());
+}

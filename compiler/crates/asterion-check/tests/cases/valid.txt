@@ -1,0 +1,155 @@
+fn add(a: i32, b: i32) -> i32 { a + b }
+fn f() -> i32 { add(b: 1, a: 2) |> add(3) |> add(b: 4, a: _) }
+----
+type Expr =
+  | Number(i64)
+  | Sum(Expr, Expr)
+  | Negative(Expr)
+
+fn value(expr: Expr) -> i64 {
+  match expr {
+    Number(n) => n
+    Sum(a, b) => value(a) + b.value()
+    Negative(Sum(a, Number(0))) => -value(a)
+    Negative(inner) => -value(inner)
+  }
+}
+
+test "values" { assert(value(Sum(Number(1), Negative(Number(3)))) == -2) }
+----
+type Seq[T] = | Empty | Link(T, Seq[T])
+
+fn map[A, B](items: Seq[A], change: fn(A) -> B) -> Seq[B] {
+  match items {
+    Empty => Empty
+    Link(first, rest) => Link(change(first), rest.map(change))
+  }
+}
+
+fn fold[A, S](items: Seq[A], start: S, step: fn(S, A) -> S) -> S {
+  match items {
+    Empty => start
+    Link(first, rest) => rest.fold(step(start, first), step)
+  }
+}
+
+fn sum(items: Seq[i64]) -> i64 { items.fold(0, |sum, item| sum + item) }
+fn doubled(items: Seq[i32]) -> Seq[i32] { items.map(|item| item * 2) }
+fn lengths(items: Seq[(String, i32)]) -> Seq[i32] { items.map(|(_, length)| length) }
+fn wrapped(items: Seq[i32]) -> Seq[Option[i32]] { items.map(Some) }
+fn some() -> Seq[Option[i32]] { Link(None, Link(Some(5), Empty)) }
+----
+//! file: order
+pub type Status = | Open | Paid { amount: i64 }
+pub type Order = { id: i32, status: Status }
+pub fn amount(order: Order) -> i64 {
+  match order.status {
+    Open => 0
+    Paid { amount } => amount
+  }
+}
+//! file: ticket
+pub type Status = | Open | Closed
+//! file: main
+import order.{Order}
+import ticket
+
+fn new(id: i32) -> Order { Order { id, status: Open } }
+fn pay(order: Order) -> Order { { order with status: Paid { amount: 5 } } }
+fn f() -> i64 { pay(new(1)).amount() }
+fn g(status: ticket.Status, order: Order) -> i32 {
+  match (status, order.status) {
+    (Open, Open) => 0
+    (Closed, _) => 1
+    (_, Paid { .. }) => 2
+  }
+}
+fn h() -> ticket.Status { let status = ticket.Status.Open; status }
+fn i() -> Option[ticket.Status] { Some(Closed) }
+----
+type Pair[A, B] = (A, B)
+type Point[T] = { x: T, y: T }
+type Corner = Point[f64]
+
+fn swap[A, B](pair: Pair[A, B]) -> Pair[B, A] { (pair.1, pair.0) }
+fn f() -> (String, i32) { swap((1, "a")) }
+fn corner() -> Corner { Corner { x: 1, y: 2.5 } }
+fn x(corner: Corner) -> f64 { let Point { x, .. } = corner; x }
+fn y(corner: Corner) -> f64 { let { y, .. } = corner; y + corner.x }
+----
+fn literals() -> u8 {
+  let a: i64 = -9223372036854775808
+  let b: f32 = 16777216
+  let c = 5
+  let d: u8 = c
+  let e = 1.5 + 2
+  let _ = (a, b, e, 'a', "text", true, (), -2147483648, 0u64)
+  d
+}
+----
+fn find(n: i32) -> Option[i32] {
+  if n == 0 { return None }
+  let half = if n % 2 == 0 { n / 2 } else { return Some(n) }
+  if let Some(found) = find(half) { Some(found) } else { panic("impossible") }
+}
+fn never() -> Never { panic("no") }
+fn g(x: Option[i32]) -> i32 {
+  match x {
+    None => never()
+    Some(n) if n > 10 || !(n != 3) => n
+    Some(n) => -n
+  }
+}
+----
+fn twice(f: fn(i32) -> i32) -> fn(i32) -> i32 { |x| f(f(x)) }
+fn f() -> i32 {
+  let add = |a: i32, b| a + b
+  let nothing = || ()
+  nothing()
+  let early = |x: i32| -> i32 { if x > 5 { return 5 }; x }
+  twice(|x| add(x, 1))(5) + early(3)
+}
+type Button = { on_click: fn(i32) -> i32 }
+fn g(button: Button) -> i32 { (button.on_click)(5) }
+----
+//! file: email
+pub opaque type Email = String
+pub opaque type Choice = | Left | Right
+pub fn parse(text: String) -> Email { Email(text) }
+pub fn text(email: Email) -> String { let Email(text) = email; text }
+pub fn left() -> Choice { Left }
+//! file: main
+import email
+fn f() -> String { email.parse("x").text() }
+fn g() -> Bool {
+  let same = email.left()
+  match same { _ => true }
+}
+----
+let limit: i64 = 10
+let names: (String, String) = ("a", "b")
+fn f() -> Bool { limit * 2 > 5 && names.0 == names.1 }
+----
+fn f(pair: (Bool, Option[Bool])) -> i32 {
+  match pair {
+    (true, None) | (false, Some(true)) => 1
+    (_, Some(x)) if x => 2
+    all @ (_, Some(_)) => { let _ = all; 3 }
+    (false, None) => 4
+  }
+}
+fn g(x: Result[i32, i32]) -> i32 { match x { Ok(n) | Err(n) => n } }
+fn h(x: Result[i32, Never]) -> i32 { let Ok(n) = x; n }
+fn i(text: String, letter: Char, n: i32) -> i32 {
+  match (text, letter, n) {
+    ("a", 'b', -1) => 1
+    (_, _, 2 | 3) => 2
+    _ => 3
+  }
+}
+----
+type Circle = { radius: f64 }
+type Shape = | Circle(Circle) | Dot
+fn f() -> Circle { let circle = Circle { radius: 1 }; circle }
+fn g() -> Shape { Shape.Circle(f()) }
+fn h() -> Shape { let dot = Dot; let _ = Some(dot); dot }

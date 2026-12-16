@@ -95,7 +95,7 @@ Measured on 2026-12-16 with Node 26.1. These are small loops on one machine, so 
 **Goal:** the first program runs.
 - Run experiment E2 first.
 - **Done:** `asterion-resolve`: `ItemTree`, imports within one package, import cycles, name lookup. The inside of effects, traits, and implementations follows with the milestones that support them.
-- `asterion-check`: bidirectional inference with unification for functions, records, sum types, tuples, closures, and generic functions; exhaustiveness; method calls; holes. Operators on numbers and `Bool` are built in until M4. Types with rows exist from the start, but only the empty row is accepted.
+- **Done, except for effect rows:** `asterion-check`: bidirectional inference with unification for functions, records, sum types, tuples, closures, and generic functions; exhaustiveness; method calls; holes. Operators on numbers and `Bool` are built in until M4. Types with rows exist from the start, but only the empty row is accepted.
 - `asterion-core`: IR, `core-lint`, text format. Lowering from checked code.
 - `asterion-interp`: evaluator for Core, with overflow checks and a limit on steps for tests.
 - `asterion-db`: Salsa queries around these passes, including the side table for positions (`[PAT-01]`).
