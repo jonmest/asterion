@@ -14,26 +14,19 @@ pub(super) const SEMICOLON_OR_COMMA: TokenSet =
 /// Parses everything.
 pub(crate) fn root(p: &mut Parser<'_>, entry: Entry) {
     let file = p.start();
-    p.repeat_until(
-        SyntaxKind::EndOfFile,
+    p.repeat_until(SyntaxKind::EndOfFile, |p| {
         match entry {
-            Entry::File => |p| {
-                items::item(p);
-                p.separator(SEMICOLON, SyntaxKind::EndOfFile);
-            },
-            Entry::Fragment => |p| {
+            Entry::File => items::item(p),
+            Entry::Fragment => {
                 if items::at_item(p) {
                     items::item(p);
                 } else {
                     statements::statement(p);
                 }
-                p.separator(SEMICOLON, SyntaxKind::EndOfFile);
-            },
-            Entry::Signatures => |p| {
-                items::signature(p);
-                p.separator(SEMICOLON, SyntaxKind::EndOfFile);
-            },
-        },
-    );
+            }
+            Entry::Signatures => items::signature(p),
+        }
+        p.separator(SEMICOLON, SyntaxKind::EndOfFile);
+    });
     file.complete(p, SyntaxKind::SourceFile);
 }
