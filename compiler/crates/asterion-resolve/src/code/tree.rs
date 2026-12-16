@@ -4,17 +4,17 @@
 //! `(x)` is `x`, and `f(from:)` is `f(from: from)`.
 
 use asterion_diag::ErrorReported;
-use asterion_span::{Arena, Idx, ItemId, NodeId, Symbol};
+use asterion_span::{Arena, ArenaIndex, ItemId, NodeId, Symbol};
 
 use crate::modules::names::{Constructor, Primitive};
 use crate::types::{EffectRef, ParamId, Row, TypeId, TypeRef};
 
 /// An expression in a [`Body`].
-pub type ExprId = Idx<Located<Expr>>;
+pub type ExprId = ArenaIndex<Located<Expr>>;
 /// A pattern in a [`Body`].
-pub type PatternId = Idx<Located<Pattern>>;
+pub type PatternId = ArenaIndex<Located<Pattern>>;
 /// A local variable in a [`Body`].
-pub type LocalId = Idx<Local>;
+pub type LocalId = ArenaIndex<Local>;
 
 /// Something, and the node it comes from.
 #[derive(Debug, Clone, PartialEq, Eq)]

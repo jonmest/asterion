@@ -2,12 +2,12 @@
 
 use asterion_diag::ErrorReported;
 use asterion_resolve::{ParamId, Primitive};
-use asterion_span::{Arena, Idx, ItemId, UnorderedMap};
+use asterion_span::{Arena, ArenaIndex, ItemId, UnorderedMap};
 
 use crate::types::unify::VariableId;
 
 /// A type in [`Types`]. Two equal types always have the same index.
-pub type TyId = Idx<Ty>;
+pub type TyId = ArenaIndex<Ty>;
 
 /// A type.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

@@ -7,15 +7,15 @@ use std::num::NonZeroU32;
 use std::ops::{Index, IndexMut};
 
 /// The position of a `T` in its [`Arena`]. Takes four bytes, also inside an `Option`.
-pub struct Idx<T> {
+pub struct ArenaIndex<T> {
     /// One more than the position, so that zero is free to mean `None`.
     number: NonZeroU32,
     node: PhantomData<fn() -> T>,
 }
 
-const _: () = assert!(size_of::<Option<Idx<String>>>() == 4, "PAT-03");
+const _: () = assert!(size_of::<Option<ArenaIndex<String>>>() == 4, "PAT-03");
 
-impl<T> Idx<T> {
+impl<T> ArenaIndex<T> {
     /// The index of the last of `count` nodes, or `None` if there are none or too many.
     fn last_of(count: usize) -> Option<Self> {
         let number = NonZeroU32::new(u32::try_from(count).ok()?)?;
@@ -31,35 +31,35 @@ impl<T> Idx<T> {
 }
 
 // Written by hand, because deriving these would require the same of `T`.
-impl<T> Clone for Idx<T> {
+impl<T> Clone for ArenaIndex<T> {
     fn clone(&self) -> Self {
         *self
     }
 }
 
-impl<T> Copy for Idx<T> {}
+impl<T> Copy for ArenaIndex<T> {}
 
-impl<T> PartialEq for Idx<T> {
+impl<T> PartialEq for ArenaIndex<T> {
     fn eq(&self, other: &Self) -> bool {
         self.number == other.number
     }
 }
 
-impl<T> Eq for Idx<T> {}
+impl<T> Eq for ArenaIndex<T> {}
 
-impl<T> Hash for Idx<T> {
+impl<T> Hash for ArenaIndex<T> {
     fn hash<H: Hasher>(&self, state: &mut H) {
         self.number.hash(state);
     }
 }
 
-impl<T> fmt::Debug for Idx<T> {
+impl<T> fmt::Debug for ArenaIndex<T> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "#{}", self.position())
     }
 }
 
-/// A growing list of nodes. Nodes are never removed, so an [`Idx`] stays valid.
+/// A growing list of nodes. Nodes are never removed, so an [`ArenaIndex`] stays valid.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Arena<T> {
     nodes: Vec<T>,
@@ -81,16 +81,16 @@ impl<T> Arena<T> {
         clippy::expect_used,
         reason = "cannot happen, as explained under Panics"
     )]
-    pub fn alloc(&mut self, node: T) -> Idx<T> {
+    pub fn alloc(&mut self, node: T) -> ArenaIndex<T> {
         self.nodes.push(node);
-        Idx::last_of(self.nodes.len()).expect("an arena holds fewer than 2^32 nodes")
+        ArenaIndex::last_of(self.nodes.len()).expect("an arena holds fewer than 2^32 nodes")
     }
 
     /// All nodes with their indices, in the order in which they were stored.
-    pub fn iter(&self) -> impl Iterator<Item = (Idx<T>, &T)> {
+    pub fn iter(&self) -> impl Iterator<Item = (ArenaIndex<T>, &T)> {
         (1..)
             .zip(&self.nodes)
-            .filter_map(|(count, node)| Some((Idx::last_of(count)?, node)))
+            .filter_map(|(count, node)| Some((ArenaIndex::last_of(count)?, node)))
     }
 
     /// The number of nodes.
@@ -111,10 +111,10 @@ impl<T> Arena<T> {
     clippy::indexing_slicing,
     reason = "arenas never shrink, so their indices stay valid"
 )]
-impl<T> Index<Idx<T>> for Arena<T> {
+impl<T> Index<ArenaIndex<T>> for Arena<T> {
     type Output = T;
 
-    fn index(&self, index: Idx<T>) -> &T {
+    fn index(&self, index: ArenaIndex<T>) -> &T {
         &self.nodes[index.position()]
     }
 }
@@ -123,8 +123,8 @@ impl<T> Index<Idx<T>> for Arena<T> {
     clippy::indexing_slicing,
     reason = "arenas never shrink, so their indices stay valid"
 )]
-impl<T> IndexMut<Idx<T>> for Arena<T> {
-    fn index_mut(&mut self, index: Idx<T>) -> &mut T {
+impl<T> IndexMut<ArenaIndex<T>> for Arena<T> {
+    fn index_mut(&mut self, index: ArenaIndex<T>) -> &mut T {
         &mut self.nodes[index.position()]
     }
 }

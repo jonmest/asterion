@@ -4,11 +4,11 @@ use std::ops::Index;
 
 use text_size::{TextRange, TextSize};
 
-use crate::{Arena, Idx};
+use crate::{Arena, ArenaIndex};
 
 /// A file in [`SourceFiles`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct FileId(Idx<SourceFile>);
+pub struct FileId(ArenaIndex<SourceFile>);
 
 /// A range of text in a file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

@@ -2,13 +2,13 @@
 
 use asterion_diag::ErrorReported;
 use asterion_resolve::Primitive;
-use asterion_span::{Arena, Idx, NodeId, Symbol, UnorderedMap, UnorderedSet};
+use asterion_span::{Arena, ArenaIndex, NodeId, Symbol, UnorderedMap, UnorderedSet};
 
 use crate::limits::{TYPE_DEPTH, TYPE_STEPS};
 use crate::types::ty::{Ty, TyId, Types};
 
 /// A type that is still to be found out.
-pub type VariableId = Idx<Variable>;
+pub type VariableId = ArenaIndex<Variable>;
 
 /// What is known about a type that is still to be found out.
 #[derive(Debug, Clone, Copy)]

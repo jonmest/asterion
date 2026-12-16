@@ -2,14 +2,14 @@
 
 use std::sync::{PoisonError, RwLock, RwLockReadGuard};
 
-use crate::{Arena, Idx, UnorderedMap};
+use crate::{Arena, ArenaIndex, UnorderedMap};
 
 /// A name in a [`SymbolTable`].
 ///
 /// Symbols have no order on purpose: their numbers depend on which file was read first. Sort by
 /// the text instead (PAT-03).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct Symbol(Idx<Box<str>>);
+pub struct Symbol(ArenaIndex<Box<str>>);
 
 /// All names of a program. The compiler's database owns the only one and passes it along.
 ///

@@ -1,7 +1,7 @@
 //! Types and effect rows as they are written, with their names resolved.
 
 use asterion_diag::ErrorReported;
-use asterion_span::{Idx, ItemId, NodeId, Symbol};
+use asterion_span::{ArenaIndex, ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
 use asterion_syntax::ast::{self, AstNode};
 use asterion_syntax::{SyntaxElement, SyntaxKind, SyntaxToken};
@@ -13,7 +13,7 @@ use crate::modules::module_scope;
 use crate::modules::names::{Definition, Primitive};
 
 /// A type in a [`Body`](crate::Body) or [`Signature`](crate::Signature).
-pub type TypeId = Idx<Located<TypeRef>>;
+pub type TypeId = ArenaIndex<Located<TypeRef>>;
 
 /// A type parameter: its position in the list of the declaration.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
