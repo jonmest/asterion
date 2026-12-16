@@ -374,7 +374,7 @@ impl SpecRule {
     /// `ARC-24`
     pub const ARC_24: Self = Self { id: "ARC-24", text: "**Formatting:** `asterion fmt` has one style and no options. Formatting SHALL NOT change the meaning of a program or lose comments, and formatting twice gives the same result as once." };
     /// `ARC-18`
-    pub const ARC_18: Self = Self { id: "ARC-18", text: "**Reference interpreter:** A small interpreter, written for clarity rather than speed, defines how programs behave. Any later way to run a program SHALL give the same results." };
+    pub const ARC_18: Self = Self { id: "ARC-18", text: "**Targets:** A target is what a program is turned into: JavaScript or machine code. The same program SHALL give the same results on every target." };
     /// `GRM-01`
     pub const GRM_01: Self = Self { id: "GRM-01", text: "Statements end at a newline or `;`. A newline does **not** end a statement when any of these holds:\n- The innermost brackets around it are `( )`, `[ ]`, or the `{ }` of a record, record update, or effect row.\n- The line is unfinished: its last token cannot end an expression, such as an operator, `,`, `=`, `=>`, `->`, or an opening bracket.\n- The next line starts with `|>`, `->`, `.`, `+`, `*`, `/`, `%`, `&&`, `==`, `!=`, `<`, `<=`, `>`, `>=`, `..`, `..=`, `else`, `with`, or `deriving`." };
     /// `GRM-02`

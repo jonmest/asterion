@@ -3,7 +3,7 @@
 **Date:** 2026-12-16
 
 ## Context
-In the first day, the design grew faster than anyone could follow it: 349 rules, with a package manager, remote calls, a debugger, and two kinds of output, before the first program ran. Jon asked for a core that is easy to understand, and for a record of what went away.
+The design had grown to 349 rules before the first program ran. They included a package manager, remote calls, a debugger, and two kinds of output. That was more than anyone could follow. This record defines a smaller core and lists what was removed from it.
 
 ## Moved to `later/`
 These ideas are kept word for word, but are not part of the language now. Each file says when to come back to it.
@@ -14,7 +14,7 @@ These ideas are kept word for word, but are not part of the language now. Each f
 | Tasks, and saving `resume` | `tasks.md` | Needs basic effects first |
 | Remote calls | `remote-calls.md` | Mostly belongs in a library. The file says how to make it smaller |
 | Packages, tools | `packages.md`, `tools.md` | Nothing to package or debug yet |
-| JavaScript and machine code, calling C and JS | `backends.md`, `foreign-code.md` | An interpreter is enough to judge the language |
+| JavaScript and machine code, calling C and JS | `backends.md`, `foreign-code.md` | An interpreter is enough to judge the language. *Changed by `0010-javascript-first.md`: there is no interpreter, and JavaScript comes first* |
 | JSON, property tests, hash collections | `data-formats.md`, `testing.md`, `collections.md` | Can be added without changing anything else |
 
 ## Changed
@@ -34,7 +34,7 @@ Everything is in the history of the repository, up to commit `a52b66f`.
 | `unboxed` in the parser | It was accepted and then ignored. The word stays reserved |
 
 ## Kept on Purpose
-- **`|>`**, because Jon likes it.
+- **`|>`**.
 - **The compiler code.** Every function in it is used. For the ideas in `later/`, it only reads a few words, such as `unique`, and says that they are not supported.
 - **All checks of the code.**
 

@@ -1,10 +1,10 @@
 # Turning Programs into JavaScript and Machine Code
 
-**What:** The steps between a checked program and code that runs without our interpreter.
+**What:** Details of how checked programs become JavaScript and machine code.
 
-**Why later:** An interpreter is enough to find out whether the language is good.
+**Why later:** None of it is built yet. JavaScript comes first (`decisions/0010-javascript-first.md`), and it needs Core, which `[ARC-07]` to `[ARC-10]` describe.
 
-**Come back when:** The language has settled, and programs written in it are worth shipping.
+**Come back when:** We build Core, JavaScript, or machine code.
 
 ## Rules
 - **[ARC-01]** The compiler is implemented in Rust as a **query-based incremental engine** (Salsa-style) shared directly by the CLI compiler (`asterion`) and the Language Server (`asterion-lsp`), separating top-level item signatures (`ItemTree`) from function bodies so body edits do not invalidate callers.
@@ -16,7 +16,7 @@
   - `loop` with `break` and `continue`, so that loops need no recursion;
   - `perform`, `handle`, `resume`, and `defer`.
 - **[ARC-09]** **Core Lint Invariant:** Core SHALL have a standalone, fast type/effect/mode verifier (`core-lint`) that can be run after every Core optimization pass (inlining, specialization, dead-code elimination) to catch compiler bugs immediately.
-- **[ARC-10]** Core Asterion is the **single shared semantic boundary**: the reference interpreter and all backends start from it. The Lean model covers a subset of Core, which `design/formal/README.md` SHALL list exactly.
+- **[ARC-10]** Core Asterion is the **single shared semantic boundary**: all backends start from it. The Lean model covers a subset of Core, which `design/formal/README.md` SHALL list exactly.
 - **[ARC-11]** MIR gives every intermediate result a name and makes evaluation order explicit. It stays structured: it has `if`, `switch`, `loop`, and labeled blocks, but no free jumps.
   - The JS backend can then emit ordinary JS control flow, and inserting reference counts works on a tree.
   - Native backends turn this structure into basic blocks themselves.

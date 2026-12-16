@@ -12,4 +12,4 @@ How the compiler is built is explained in `docs/2-compiler.md`. These are the pr
 - **[ARC-06]** Parsing a file SHALL NOT depend on any other file.
 - **[ARC-20]** **Limits:** The compiler SHALL NOT crash or run forever, whatever the program looks like. Nesting, the size of types, and checking of patterns have fixed limits, which are the same on every machine. Reaching one is reported as an error. Lowering one is a breaking change.
 - **[ARC-24]** **Formatting:** `asterion fmt` has one style and no options. Formatting SHALL NOT change the meaning of a program or lose comments, and formatting twice gives the same result as once.
-- **[ARC-18]** **Reference interpreter:** A small interpreter, written for clarity rather than speed, defines how programs behave. Any later way to run a program SHALL give the same results.
+- **[ARC-18]** **Targets:** A target is what a program is turned into: JavaScript or machine code. The same program SHALL give the same results on every target.

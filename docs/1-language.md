@@ -152,4 +152,4 @@ fn button(text: String, on_click: kept fn() -> Unit) -> Button
 ```
 
 ## What Is Missing
-Tasks that run at the same time, JSON, packages, remote calls, and JavaScript or machine code as output. They are ideas for later, in [`design/later/`](../design/later).
+Tasks that run at the same time, JSON, packages, and remote calls. They are ideas for later, in [`design/later/`](../design/later).

@@ -11,10 +11,12 @@ Each step ends with something to try.
 
 | Step | Result |
 |---|---|
-| 1. A simple interpreter, and `asterion run` | The first program runs |
+| 1. Core and JavaScript, and `asterion run` | The first program runs |
 | 2. Basic effects: `effect`, `handle`, `resume`, `Fail`, `try`, `?`, `defer` | The idea that makes Asterion different can be tried |
 | 3. Loops, arrays, text with `${...}`, traits | Programs of a few hundred lines |
-| 4. Jon writes such a program | We learn what is annoying, and change it |
+| 4. A program of that size, written in Asterion | We learn what is annoying, and change it |
+
+Machine code comes after JavaScript (`decisions/0010-javascript-first.md`).
 
 ## Then
 We decide from what we learned. `later/` contains ideas that are already worked out. None of them is promised.

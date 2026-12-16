@@ -12,7 +12,7 @@ syntax tree ───────────►   asterion-fmt: prints it again
 code with known names
    │  3. Find the types    asterion-check
    ▼
-checked code ──────────►   4. Run it: an interpreter, not written yet
+checked code ──────────►   4. Turn it into Core, then JavaScript, not written yet
 
 messages from every step ►  asterion-render: shows them in the terminal
 ```
@@ -101,8 +101,8 @@ This step also checks that a `match` covers every case:
 
 **Start reading at:** `code/expressions.rs`. There is one function for each kind of code. `types/unify.rs` is the part with the question marks, and `matches/usefulness.rs` finds forgotten cases. Those two are the hardest files in the project.
 
-## Step 4: Run It
-Not written yet. The plan is a simple interpreter: a program that walks through the checked code and does what it says. Turning programs into JavaScript or machine code can come later.
+## Step 4: Turn It Into Something That Runs
+Not written yet. Checked code becomes **Core**, a smaller form of Asterion. Core becomes JavaScript first, and machine code later. [Decision 0010](../design/decisions/0010-javascript-first.md) says why.
 
 ## The Small Crates
 | Crate | Job |

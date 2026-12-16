@@ -49,7 +49,8 @@ Every technical word we use, sorted by where you meet it.
 | **Diagnostic** | An error or a warning |
 | **Arena** | A list that holds all parts of a tree |
 | **Interning** | Storing every name once, and using its number from then on |
-| **Interpreter** | Runs a program directly, without turning it into something else first |
+| **Target** | What a program is turned into: JavaScript or machine code |
+| **Core** | A smaller form of Asterion that a program is turned into after all checks. Every target starts from it |
 
 ## In the Project
 | Word | Meaning |
