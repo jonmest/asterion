@@ -1,0 +1,119 @@
+//! file: domain/order
+pub type Status = | Open | Paid(i32)
+pub type Order = { id: i32, status: Status }
+pub let limit: i32 = 10
+pub fn total(order: Order) -> i32 { order.id }
+//! file: main
+import domain/order.{Order, Status}
+
+fn f(id: i32) -> Order {
+  let order = Order { id, status: Open }
+  let _ = order.status
+  let _ = order.total()
+  order
+}
+
+fn g(status: Status) -> i32 {
+  match status {
+    Open => order.limit
+    Paid(amount) => amount
+  }
+}
+----
+//! file: domain/order
+pub type Status = | Open | Closed
+pub(pkg) fn open() -> Status { Open }
+//! file: main
+import domain/order as orders
+import domain/order
+
+fn f() -> orders.Status {
+  match orders.open() {
+    orders.Open => order.Closed
+    orders.Closed => order.Status.Open
+  }
+}
+----
+type Shape = | Circle(Circle) | Square { side: i32 }
+type Circle = { radius: i32 }
+
+fn f() -> Shape { Shape.Circle(Circle { radius: 1 }) }
+fn g() -> Shape { Square { side: 2 } }
+fn h(shape: Shape) -> i32 {
+  match shape {
+    Shape.Circle(Circle { radius }) => radius
+    Square { side, .. } => side
+  }
+}
+----
+type Tree = | Leaf | Node(Forest)
+type Forest = { trees: List[Tree] }
+fn even(n: i32) -> Bool { if n == 0 { true } else { odd(n - 1) } }
+fn odd(n: i32) -> Bool { if n == 0 { false } else { even(n - 1) } }
+----
+type Option = | Some(i32) | Nothing
+fn f() -> Option { Some(1) }
+fn g(x: Option) -> i32 { match x { Some(n) => n, Nothing => 0 } }
+----
+fn f(x: i32) -> i32 {
+  let x = x + 1
+  let x = { let x = x * 2; x }
+  x
+}
+----
+fn add(left: i32, right: i32) -> i32 { left + right }
+fn f(left: i32) -> i32 {
+  let right = 2
+  let a = add(left:, right:)
+  a |> add(left) |> add(right: _, left: 1) |> add(3, _)
+}
+----
+type Button = { on_click: fn(i32) -> i32 }
+fn f(button: Button) -> i32 { (button.on_click)(5) }
+----
+fn swap[A, B](pair: (A, B)) -> (B, A) { (pair.1, pair.0) }
+fn f(x: Option[i32]) -> i32 {
+  if let Some(1 | 2) = x { return 1 }
+  let double = |n| n + n
+  match x {
+    Some(n) if n > 2 => double(n)
+    Some(0) | None => 0
+    all @ Some(_) => match all { Some(n) => n, None => 0 }
+  }
+}
+----
+fn f(x: Result[i32, i32]) -> i32 { match x { Ok(n) | Err(n) => n } }
+----
+fn f[E](g: local fn() -> i32 / {Fail[String] | E}) -> Option[i32] / E {
+  handle Some(g()) {
+    Fail.raise(_) => None
+    return x => x
+  }
+}
+fn fail() -> Never / {Fail[String]} { Fail.raise("no") }
+----
+fn f() -> i32 {
+  let mut n = 0
+  while n < 10 {
+    n = n + 1
+    if n == 5 { break } else { continue }
+  }
+  for _ in 0..3 { n = n + 1 }
+  n
+}
+----
+fn f() -> List[i32] { List.empty() }
+fn g(text: String) -> i32 { i32.parse(text) }
+fn h(x: i32) -> String { Show.show(x) }
+fn i[T](x: T) -> T { T.copy(x) }
+----
+test "one" { assert(true) }
+test "two" { assert(true) }
+----
+pub opaque type Email = String
+pub fn parse(text: String) -> Email { Email(text) }
+pub fn text(email: Email) -> String { let Email(text) = email; text }
+type Secret = { key: String }
+pub opaque type Vault = { secret: Secret }
+----
+fn f(_unused: i32) -> Unit { let _ = 1; let _why = 2 }

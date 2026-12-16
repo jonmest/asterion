@@ -1,0 +1,79 @@
+---
+source: crates/asterion-resolve/tests/it/cases.rs
+expression: "report(include_str!(\"../cases/names_invalid.txt\"))"
+---
+fn total(price: i32) -> i32 { prices + tax }
+=> main:1 error[MOD-24] `prices`: there is no name called `prices` here (did you mean `price`?)
+=> main:1 error[MOD-24] `tax`: there is no name called `tax` here
+
+fn f(x: Strings) -> Lisst[i32] { f(x) }
+=> main:1 error[MOD-24] `Strings`: there is no type called `Strings` here (did you mean `String`?)
+=> main:1 error[MOD-24] `Lisst`: there is no type called `Lisst` here (did you mean `List`?)
+
+fn f() -> i32 { let x = x; x }
+=> main:1 error[MOD-24] `x`: there is no name called `x` here
+
+fn f() -> i32 { if true { let y = 1 } ; y }
+=> main:1 error[MOD-24] `y`: there is no name called `y` here
+
+fn f() -> i32 { Some }
+fn g() -> i32 { Option }
+fn h() -> i32 { Fail }
+fn i() -> i32 { Soma(1) }
+=> main:2 error[MOD-24] `Option`: `Option` is a type, not a value
+=> main:3 error[MOD-24] `Fail`: `Fail` is an effect, not a value
+=> main:4 error[MOD-24] `Soma`: there is no type or variant called `Soma` here (did you mean `Some`?)
+
+type A = { x: i32, x: i32 }
+type B = | X | Y | X
+type A = i32
+fn f(a: i32, a: i32) -> i32 { a }
+fn g[T, T](a: T) -> T { a }
+effect E { fn op() -> i32, fn op() -> i32 }
+=> main:1 error[MOD-29] `x`: there are two fields called `x` [main:1: the first one]
+=> main:2 error[MOD-29] `X`: there are two variants called `X` [main:2: the first one]
+=> main:3 error[MOD-29] `A`: this module already has something called `A` [main:1: the first one]
+=> main:4 error[MOD-29] `a`: there are two parameters called `a` [main:4: the first one]
+=> main:5 error[MOD-29] `T`: there are two type parameters called `T` [main:5: the first one]
+=> main:6 error[MOD-29] `op`: there are two operations called `op` [main:6: the first one]
+
+fn f(x: Option[i32]) -> i32 { match x { (a, a) => a, Other(b) => b, Option.Some(c) => c } }
+=> main:1 error[MOD-29] `a`: this pattern already has a variable called `a`
+=> main:1 error[MOD-24] `Other`: there is no type or variant called `Other` here
+
+fn f(x: i32[String], y: Show, z: Fail[i32], w: Self) -> i32 { x }
+=> main:1 error[TYP-14] `i32[String]`: this type has no type parameters
+=> main:1 error[TYP-33] `Show`: this is a trait; use it as a bound, as in `[T: Show]`
+=> main:1 error[GRM-08] `Fail[i32]`: this is an effect; effects go after `/`
+=> main:1 error[TYP-19] `Self`: `Self` has a meaning only in traits and implementations
+
+fn f() -> i32 / {Missing, Show} { 1 }
+fn g() -> i32 / Fail { 1 }
+fn h() -> i32 / E { 1 }
+fn i[E]() -> i32 / {E} { 1 }
+=> main:1 error[MOD-24] `Missing`: there is no effect called `Missing` here
+=> main:1 error[MOD-24] `Show`: this is not an effect
+=> main:2 error[GRM-08] `Fail`: effects go in braces, as in `/ {Fail}`
+=> main:3 error[GRM-08] `E`: there is no type parameter called `E` here
+=> main:4 error[GRM-08] `E`: a type parameter for effects goes last, as in `{Http | E}`
+
+fn f[T: Option](x: T, y: Option.Some) -> T { x }
+=> main:1 error[TYP-20] `Option`: this is not a trait
+=> main:1 error[TYP-10] `Some`: a variant is not a type; write the type it belongs to
+
+fn f() -> i32 { self }
+fn g(self) -> i32 { 1 }
+fn h() -> i32 { Self.new() }
+=> main:1 error[TYP-19] `self`: only functions with a `self` parameter can use `self`
+=> main:2 error[TYP-19] `self`: only functions in traits and implementations have `self`
+=> main:3 error[TYP-19] `Self`: `Self` has a meaning only in traits and implementations
+
+fn f() -> i32 { List.size() }
+fn g() -> i32 { Fail.rise() }
+fn h() -> i32 { Option.Soma(1) }
+=> main:1 error[MOD-24] `size`: there is no function `size` for the type `List`
+=> main:2 error[MOD-24] `rise`: the effect `Fail` has no operation called `rise` (did you mean `raise`?)
+=> main:3 error[MOD-28] `Soma`: this type has no variant called `Soma` (did you mean `Some`?)
+
+fn f() -> i32 { let a = {
+=> main:1 error[GRM-21] ``: expected an expression, found the end of the file

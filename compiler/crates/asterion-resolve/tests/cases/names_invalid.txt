@@ -1,0 +1,40 @@
+fn total(price: i32) -> i32 { prices + tax }
+----
+fn f(x: Strings) -> Lisst[i32] { f(x) }
+----
+fn f() -> i32 { let x = x; x }
+----
+fn f() -> i32 { if true { let y = 1 } ; y }
+----
+fn f() -> i32 { Some }
+fn g() -> i32 { Option }
+fn h() -> i32 { Fail }
+fn i() -> i32 { Soma(1) }
+----
+type A = { x: i32, x: i32 }
+type B = | X | Y | X
+type A = i32
+fn f(a: i32, a: i32) -> i32 { a }
+fn g[T, T](a: T) -> T { a }
+effect E { fn op() -> i32, fn op() -> i32 }
+----
+fn f(x: Option[i32]) -> i32 { match x { (a, a) => a, Other(b) => b, Option.Some(c) => c } }
+----
+fn f(x: i32[String], y: Show, z: Fail[i32], w: Self) -> i32 { x }
+----
+fn f() -> i32 / {Missing, Show} { 1 }
+fn g() -> i32 / Fail { 1 }
+fn h() -> i32 / E { 1 }
+fn i[E]() -> i32 / {E} { 1 }
+----
+fn f[T: Option](x: T, y: Option.Some) -> T { x }
+----
+fn f() -> i32 { self }
+fn g(self) -> i32 { 1 }
+fn h() -> i32 { Self.new() }
+----
+fn f() -> i32 { List.size() }
+fn g() -> i32 { Fail.rise() }
+fn h() -> i32 { Option.Soma(1) }
+----
+fn f() -> i32 { let a = {

@@ -1,0 +1,125 @@
+---
+source: crates/asterion-resolve/tests/it/cases.rs
+expression: "report(include_str!(\"../cases/modules_invalid.txt\"))"
+---
+//! file: order
+import billing
+pub fn a() -> i32 { billing.b() }
+//! file: billing
+import user
+pub fn b() -> i32 { user.c() }
+//! file: user
+import order
+pub fn c() -> i32 { order.a() }
+=> order:1 error[MOD-05] `import billing`: these modules import each other: billing -> user -> order -> billing (move what both sides need into a module of its own, or join the modules)
+
+import main
+fn f() -> i32 { main.f() }
+=> main:1 error[MOD-05] `import main`: the module `main` imports itself
+
+import domain/orders.{Order}
+fn f(order: Order) -> i32 { orders.total(order) }
+//! file: domain/order
+fn f() -> i32 { 1 }
+=> main:1 error[MOD-08] `import domain/orders.{Order}`: there is no module `domain/orders` (did you mean `domain/order`?)
+
+//! file: order
+pub type Order = { id: i32 }
+fn secret() -> i32 { 1 }
+//! file: main
+import order.{Ordre, secret}
+fn f(x: Ordre) -> i32 { order.secret() + secret() + order.missing }
+=> main:1 error[MOD-08] `Ordre`: that module does not declare `Ordre` (did you mean `Order`?)
+=> main:1 error[MOD-10] `secret`: `secret` is private to its module (to use it in other modules of this package, write `pub(pkg)` before it) [order:2: declared here without `pub`]
+=> main:2 error[MOD-10] `secret`: `secret` is private to its module (to use it in other modules of this package, write `pub(pkg)` before it) [order:2: declared here without `pub`]
+=> main:2 error[MOD-24] `missing`: `order` does not declare `missing`
+
+//! file: order
+pub type Status = | Open | Closed
+//! file: main
+import order.{Open}
+fn f() -> i32 { let _ = Open; 1 }
+=> main:1 error[MOD-28] `Open`: `Open` is a variant; import its type `Status` instead
+
+//! file: a
+pub type A = | Open | Other
+//! file: b
+pub type B = | Open
+//! file: main
+import a.{A}
+import b.{B}
+fn f() -> A { Open }
+fn g() -> B { B.Open }
+fn h() -> A { A.Opens }
+=> main:3 error[MOD-28] `Open`: several types have a variant called `Open` (write `A.Open` or `B.Open`)
+=> main:5 error[MOD-28] `Opens`: this type has no variant called `Opens` (did you mean `Open`?)
+
+//! file: a/order
+pub fn f() -> i32 { 1 }
+//! file: b/order
+pub fn f() -> i32 { 2 }
+//! file: main
+import a/order
+import b/order
+fn g() -> i32 { order.f() }
+=> main:2 error[MOD-08] `import b/order`: this module already has something called `order` (give the module another name here: `import ... as my_order`) [main:1: the first one]
+
+//! file: order
+pub fn f() -> i32 { 1 }
+//! file: main
+import order.{f}
+fn f() -> i32 { order.f() }
+=> main:1 error[MOD-08] `f`: this module already has something called `f` [main:2: the first one]
+
+//! file: email
+pub opaque type Email = String
+pub opaque type Choice = | Left | Right
+pub opaque type Point = { x: i32 }
+//! file: main
+import email.{Choice, Email, Point}
+fn f() -> Email { Email("x") }
+fn g() -> Choice { Left }
+fn h() -> Point { Point { x: 1 } }
+fn i() -> Choice { Choice.Left }
+fn j() -> Email { email.Email("x") }
+=> main:2 error[MOD-14] `Email`: only the module that declares `Email` can create or open it
+=> main:3 error[MOD-24] `Left`: there is no type or variant called `Left` here
+=> main:4 error[MOD-14] `Point`: only the module that declares `Point` can create or open it
+=> main:5 error[MOD-28] `Left`: this type has no variant called `Left`
+=> main:6 error[MOD-14] `Email`: only the module that declares `Email` can create or open it
+
+type Hidden = { x: i32 }
+pub(pkg) type Internal = { x: i32 }
+pub fn f(x: Internal) -> Option[Hidden] { f(x) }
+pub type Open = { hidden: Hidden }
+pub(pkg) fn g(x: Internal) -> Hidden { g(x) }
+pub opaque type Fine = { hidden: Hidden }
+=> main:3 error[MOD-12] `Internal`: this declaration is for everyone, but `Internal` is not
+=> main:3 error[MOD-12] `Hidden`: this declaration is for everyone, but `Hidden` is not
+=> main:4 error[MOD-12] `Hidden`: this declaration is for everyone, but `Hidden` is not
+=> main:5 error[MOD-12] `Hidden`: this declaration is for the whole package, but `Hidden` is not
+
+test "same" { () }
+test "same" { () }
+=> main:2 error[MOD-22] `"same"`: another test in this file has the same name [main:1: the first one]
+
+//! file: order
+pub type Order = { id: i32 }
+pub type Status = | Open
+pub fn f() -> i32 { 1 }
+//! file: user
+pub type Name = | Short
+//! file: main
+import order
+import order as o
+import user.{Name}
+fn f() -> i32 { o.f() }
+=> main:1 warning[ARC-21] `import order`: `order` is imported but not used
+=> main:3 warning[ARC-21] `Name`: `Name` is imported but not used
+
+//! file: user
+pub type Name = | Short
+//! file: main
+import user
+fn f() -> i32 { user }
+=> main:2 error[MOD-24] `user`: `user` is a module, not a value

@@ -1,0 +1,37 @@
+fn add(a: i32, b: i32) -> i32 { a + b }
+fn f() -> i32 { add(a: 1, 2) + add(a: 1, a: 2) }
+----
+fn add(a: i32, b: i32) -> i32 { a + b }
+fn f() -> i32 { 1 |> add(_, _) }
+----
+fn f(x: Result[i32, i32]) -> i32 {
+  match x {
+    Ok(a) | Err(_) => 1
+    Ok(_) | Err(b) => b
+    Ok(c) | Err(c) => 2
+  }
+}
+----
+fn f() -> Unit { break }
+fn g() -> Unit { while true { let _ = || break } }
+fn h() -> Unit { while true { defer { continue } } }
+fn i() -> Unit { defer { return } }
+fn j() -> Unit {
+  while true { handle f() { Fail.raise(_) => break } }
+}
+fn k() -> Unit { handle f() { Fail.raise(_) => return } }
+fn l() -> Unit { resume(1) }
+----
+fn f() -> i32 { 99999999999999999999 }
+----
+fn f(x: Option[i32]) -> i32 {
+  let unused = 1
+  let mut changed = 1
+  changed = 2
+  match x { Some(n) => 1, None => 2 }
+}
+----
+fn f() -> i32 { let pair = (1, 2); pair.99999999999 + pair.Name }
+----
+type P = { x: i32 }
+fn f(p: P) -> P { let _ = P { x: 1, x: 2 }; { p with x: 1, x: 2 } }

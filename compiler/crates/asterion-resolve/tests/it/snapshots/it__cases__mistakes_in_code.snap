@@ -1,0 +1,61 @@
+---
+source: crates/asterion-resolve/tests/it/cases.rs
+expression: "report(include_str!(\"../cases/code_invalid.txt\"))"
+---
+fn add(a: i32, b: i32) -> i32 { a + b }
+fn f() -> i32 { add(a: 1, 2) + add(a: 1, a: 2) }
+=> main:2 error[EXP-08] `2`: after an argument with a name, all others need one too
+=> main:2 error[EXP-08] `a: 2`: `a` is given twice
+
+fn add(a: i32, b: i32) -> i32 { a + b }
+fn f() -> i32 { 1 |> add(_, _) }
+=> main:2 error[EXP-11] `add(_, _)`: `_` can be used only once in a call
+
+fn f(x: Result[i32, i32]) -> i32 {
+  match x {
+    Ok(a) | Err(_) => 1
+    Ok(_) | Err(b) => b
+    Ok(c) | Err(c) => 2
+  }
+}
+=> main:3 error[EXP-13] `Ok(a) | Err(_)`: `a` is missing in one alternative; all of them need the same variables
+=> main:4 error[EXP-13] `b`: `b` is missing in the first alternative; all of them need the same variables
+=> main:4 error[MOD-24] `b`: there is no name called `b` here
+
+fn f() -> Unit { break }
+fn g() -> Unit { while true { let _ = || break } }
+fn h() -> Unit { while true { defer { continue } } }
+fn i() -> Unit { defer { return } }
+fn j() -> Unit {
+  while true { handle f() { Fail.raise(_) => break } }
+}
+fn k() -> Unit { handle f() { Fail.raise(_) => return } }
+fn l() -> Unit { resume(1) }
+=> main:1 error[EXP-21] `break`: `break` can be used only in a loop
+=> main:2 error[EXP-22] `break`: `break` cannot leave a closure
+=> main:3 error[EXP-36] `continue`: `continue` cannot leave a `defer`
+=> main:4 error[EXP-36] `return`: `return` cannot leave a `defer`
+=> main:6 error[EXP-22] `break`: `break` cannot leave a handler clause
+=> main:8 error[EXP-22] `return`: `return` cannot leave a handler clause
+=> main:9 error[EFF-12] `resume`: `resume` has a meaning only in the clauses of `handle`
+
+fn f() -> i32 { 99999999999999999999 }
+=> main:1 error[LEX-13] `99999999999999999999`: this number is too large for every type
+
+fn f(x: Option[i32]) -> i32 {
+  let unused = 1
+  let mut changed = 1
+  changed = 2
+  match x { Some(n) => 1, None => 2 }
+}
+=> main:2 warning[ARC-21] `unused`: `unused` is never used; write `_` if that is on purpose
+=> main:5 warning[ARC-21] `n`: `n` is never used; write `_` if that is on purpose
+
+fn f() -> i32 { let pair = (1, 2); pair.99999999999 + pair.Name }
+=> main:1 error[EXP-25] `pair.99999999999`: no tuple has this many elements
+=> main:1 error[LEX-07] `pair.Name`: the names of fields start with a lowercase letter
+
+type P = { x: i32 }
+fn f(p: P) -> P { let _ = P { x: 1, x: 2 }; { p with x: 1, x: 2 } }
+=> main:2 error[MOD-29] `x`: there are two fields called `x` [main:2: the first one]
+=> main:2 error[MOD-29] `x`: there are two fields called `x` [main:2: the first one]
