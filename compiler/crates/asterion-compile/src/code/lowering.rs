@@ -1,9 +1,9 @@
 //! The state while the code of one declaration becomes Core.
 
-use asterion_check::{Checked, Ty};
-use asterion_core::{Pattern, PatternId, Variable, VariableId};
+use asterion_check::{Checked, Ty, TyId};
+use asterion_core::{Expr, Pattern, Step, Variable, VariableId};
 use asterion_diag::{Diagnostics, ErrorReported, Location, ice};
-use asterion_resolve::{Body, ExprId, LocalId, Primitive};
+use asterion_resolve::{Body, ExprId, LocalId, Signature, SignatureKind, TypeDefinition};
 use asterion_span::{Anchor, Arena, ItemId, NodeId, UnorderedMap};
 
 use crate::project::Project;
@@ -13,6 +13,9 @@ use crate::project::Project;
 pub(crate) struct Code<'program> {
     pub(crate) item: ItemId,
     pub(crate) project: &'program Project<'program>,
+    pub(crate) signature: &'program Signature,
+    /// The signatures of all declarations.
+    pub(crate) signatures: &'program UnorderedMap<ItemId, &'program Signature>,
     pub(crate) body: &'program Body,
     pub(crate) checked: &'program Checked,
 }
@@ -23,11 +26,22 @@ impl<'program> Code<'program> {
         let ty = self.checked.expressions.get(&id)?;
         Some(self.checked.types.get(*ty))
     }
+
+    /// What a type consists of.
+    pub(crate) fn definition(&self, ty: ItemId) -> Option<&'program TypeDefinition> {
+        match &self.signatures.get(&ty)?.kind {
+            SignatureKind::Type(definition, _) => Some(definition),
+            SignatureKind::Function(_)
+            | SignatureKind::Const(_)
+            | SignatureKind::Test
+            | SignatureKind::Unsupported => None,
+        }
+    }
 }
 
 pub(crate) struct Lowering<'program, 'diagnostics> {
     pub(crate) code: Code<'program>,
-    pub(crate) expressions: Arena<asterion_core::Expr>,
+    pub(crate) expressions: Arena<Expr>,
     pub(crate) patterns: Arena<Pattern>,
     variables: Arena<Variable>,
     /// The variables in Core for those in the code.
@@ -67,29 +81,54 @@ impl Lowering<'_, '_> {
     pub(crate) fn declare(&mut self, local: LocalId) -> Result<VariableId, ErrorReported> {
         let declared = self.code.body.locals[local];
         let name = self.code.project.text(declared.name);
-        let checked = self.code.checked;
-        let ty = checked.locals.get(&local).map(|ty| checked.types.get(*ty));
-        let variable = self.variable(name, ty, declared.node)?;
+        let ty = self.code.checked.locals.get(&local).copied();
+        let ty = self.ty(ty, declared.node)?;
+        let variable = self.variable(name, ty);
         self.known.insert(local, variable);
         Ok(variable)
     }
 
     /// Adds a variable to Core.
-    pub(crate) fn variable(
-        &mut self,
-        name: String,
-        ty: Option<&Ty>,
-        node: NodeId,
-    ) -> Result<VariableId, ErrorReported> {
-        let ty = ty.and_then(core_type);
-        let ty = ty.ok_or_else(|| self.broken(node, "a variable has no type in Core"))?;
-        Ok(self.variables.alloc(Variable { name, ty }))
+    pub(crate) fn variable(&mut self, name: String, ty: asterion_core::Ty) -> VariableId {
+        self.variables.alloc(Variable { name, ty })
     }
 
-    /// A pattern that keeps the value in a variable, if there is one.
-    pub(crate) fn keep(&mut self, variable: Option<VariableId>) -> PatternId {
-        let pattern = variable.map_or(Pattern::Any, |id| Pattern::Variable(id, None));
-        self.patterns.alloc(pattern)
+    /// A step that keeps a value in a variable.
+    pub(crate) fn keep(&mut self, variable: VariableId, value: asterion_core::ExprId) -> Step {
+        let pattern = self.patterns.alloc(Pattern::Variable(variable, None));
+        Step { pattern, value }
+    }
+
+    /// Puts steps before an expression, if there are any.
+    pub(crate) fn after(&mut self, steps: Vec<Step>, value: Expr) -> Expr {
+        if steps.is_empty() {
+            return value;
+        }
+        Expr::Block {
+            steps: steps.into(),
+            value: self.expressions.alloc(value),
+        }
+    }
+
+    /// The same type in Core.
+    pub(crate) fn ty(
+        &mut self,
+        ty: Option<TyId>,
+        node: NodeId,
+    ) -> Result<asterion_core::Ty, ErrorReported> {
+        let ty = ty.and_then(|ty| self.code.core_type(ty));
+        ty.ok_or_else(|| self.broken(node, "a type is not in Core"))
+    }
+
+    /// The type of an expression.
+    pub(crate) fn ty_of(&mut self, id: ExprId) -> Result<asterion_core::Ty, ErrorReported> {
+        let ty = self.code.checked.expressions.get(&id).copied();
+        self.ty(ty, self.node(id))
+    }
+
+    /// The variable in Core, if it was declared.
+    pub(crate) fn find(&self, local: LocalId) -> Option<VariableId> {
+        self.known.get(&local).copied()
     }
 
     pub(crate) fn known(
@@ -97,8 +136,8 @@ impl Lowering<'_, '_> {
         local: LocalId,
         node: NodeId,
     ) -> Result<VariableId, ErrorReported> {
-        let known = self.known.get(&local).copied();
-        known.ok_or_else(|| self.broken(node, "a variable is used before it is declared"))
+        self.find(local)
+            .ok_or_else(|| self.broken(node, "a variable is used before it is declared"))
     }
 
     pub(crate) fn node(&self, id: ExprId) -> NodeId {
@@ -110,54 +149,5 @@ impl Lowering<'_, '_> {
         let item = self.code.item;
         let place = Location::Node(Anchor { item, node });
         ice!(self.diagnostics, place, "{message}")
-    }
-}
-
-/// The same type in Core, if it is there already.
-fn core_type(ty: &Ty) -> Option<asterion_core::Ty> {
-    let Ty::Primitive(primitive) = ty else {
-        return None;
-    };
-    match primitive {
-        Primitive::Bool => Some(asterion_core::Ty::Bool),
-        Primitive::String => Some(asterion_core::Ty::String),
-        Primitive::Unit => Some(asterion_core::Ty::Unit),
-        Primitive::Never => Some(asterion_core::Ty::Never),
-        Primitive::I8
-        | Primitive::I16
-        | Primitive::I32
-        | Primitive::I64
-        | Primitive::U8
-        | Primitive::U16
-        | Primitive::U32
-        | Primitive::U64
-        | Primitive::Usize
-        | Primitive::F32
-        | Primitive::F64
-        | Primitive::Char => integer(*primitive).map(asterion_core::Ty::Integer),
-    }
-}
-
-/// The same type for whole numbers in Core.
-pub(crate) fn integer(primitive: Primitive) -> Option<asterion_core::Integer> {
-    use asterion_core::Integer;
-
-    match primitive {
-        Primitive::I8 => Some(Integer::I8),
-        Primitive::I16 => Some(Integer::I16),
-        Primitive::I32 => Some(Integer::I32),
-        Primitive::I64 => Some(Integer::I64),
-        Primitive::U8 => Some(Integer::U8),
-        Primitive::U16 => Some(Integer::U16),
-        Primitive::U32 => Some(Integer::U32),
-        Primitive::U64 => Some(Integer::U64),
-        Primitive::Usize => Some(Integer::Usize),
-        Primitive::F32
-        | Primitive::F64
-        | Primitive::Bool
-        | Primitive::Char
-        | Primitive::String
-        | Primitive::Unit
-        | Primitive::Never => None,
     }
 }

@@ -1,0 +1,26 @@
+type Seq[T] =
+  | Empty
+  | Link(T, Seq[T])
+
+fn map[A, B](items: Seq[A], change: fn(A) -> B) -> Seq[B] {
+  match items {
+    Empty => Empty
+    Link(first, rest) => Link(change(first), rest.map(change))
+  }
+}
+
+fn fold[A, S](items: Seq[A], start: S, step: fn(S, A) -> S) -> S {
+  match items {
+    Empty => start
+    Link(first, rest) => rest.fold(step(start, first), step)
+  }
+}
+
+fn swap[A, B](pair: (A, B)) -> (B, A) { (pair.1, pair.0) }
+
+test "one function for many types" {
+  let numbers = Link(1, Link(2, Empty))
+  assert(numbers.map(|n| n * 2).fold(0, |sum, n| sum + n) == 6)
+  assert(numbers.map(|n| n == 2).fold(false, |any, is_two| any || is_two))
+  assert(swap((5, true)).0)
+}

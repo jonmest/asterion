@@ -1,0 +1,28 @@
+type Button = { on_click: fn(i32) -> i32 }
+
+fn twice(f: fn(i32) -> i32) -> fn(i32) -> i32 { |x| f(f(x)) }
+
+fn double(x: i32) -> i32 { x * 2 }
+
+test "a closure uses the variables around it" {
+  let amount = 5
+  let add = |x: i32| x + amount
+  assert(add(1) == 6)
+  assert(twice(add)(1) == 11)
+}
+
+test "functions and variants are values" {
+  assert(twice(double)(3) == 12)
+  let wrap: fn(i32) -> Option[i32] = Some
+  assert(if let Some(5) = wrap(5) { true } else { false })
+}
+
+test "functions in fields" {
+  let button = Button { on_click: double }
+  assert((button.on_click)(4) == 8)
+}
+
+test "parameters are patterns" {
+  let subtract = |(a, b): (i32, i32), _: Bool| a - b
+  assert(subtract((5, 3), true) == 2)
+}

@@ -206,6 +206,7 @@ impl Project<'_> {
         checked: &CheckedCode,
         found: &mut Vec<Diagnostics>,
     ) -> Program {
+        let signatures = signatures(declarations);
         let mut program = Program::default();
         for declaration in declarations {
             let id = declaration.item;
@@ -215,13 +216,16 @@ impl Project<'_> {
             let code = Code {
                 item: id,
                 project: self,
+                signature: &declaration.signature,
+                signatures: &signatures,
                 body,
                 checked,
             };
-            let Some(body) = lower_code(&declaration.signature, code, found) else {
+            let Some(body) = lower_code(code, found) else {
                 continue;
             };
             let name = self.text(id.name);
+            let generics = declaration.signature.generics.iter();
             if declaration.signature.kind == SignatureKind::Test {
                 program.tests.push(Test {
                     module: declaration.module.to_owned(),
@@ -232,7 +236,7 @@ impl Project<'_> {
                 program.functions.push(Function {
                     id,
                     name,
-                    type_parameters: Vec::new(),
+                    type_parameters: generics.map(|generic| self.text(generic.name)).collect(),
                     body,
                 });
             }
@@ -255,12 +259,8 @@ impl Resolved<'_> {
 }
 
 /// Turns the code of a function or test into Core, unless there is something that is not supported.
-fn lower_code(
-    signature: &Signature,
-    code: Code<'_>,
-    found: &mut Vec<Diagnostics>,
-) -> Option<asterion_core::Body> {
-    let mut problems = unsupported::check(signature, &code);
+fn lower_code(code: Code<'_>, found: &mut Vec<Diagnostics>) -> Option<asterion_core::Body> {
+    let mut problems = unsupported::check(&code);
     let is_supported = problems.iter().next().is_none();
     let body = is_supported.then(|| lowering::body(code, &mut problems));
     found.push(problems);

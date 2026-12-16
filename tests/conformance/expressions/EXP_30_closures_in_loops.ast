@@ -1,0 +1,16 @@
+type Calls =
+  | Nothing
+  | Call(fn() -> i32, Calls)
+
+fn collect(n: i32, calls: Calls) -> Calls {
+  if n == 0 { calls } else { collect(n - 1, Call(|| n, calls)) }
+}
+
+fn digits(calls: Calls, result: i32) -> i32 {
+  match calls {
+    Nothing => result
+    Call(call, rest) => digits(rest, result * 10 + call())
+  }
+}
+
+test "each closure keeps its own variables" { assert(digits(collect(4, Nothing), 0) == 1234) }

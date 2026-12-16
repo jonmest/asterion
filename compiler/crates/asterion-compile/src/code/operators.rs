@@ -5,8 +5,8 @@ use asterion_core::{Arithmetic, Arm, Comparison, Expr, Integer, Literal, Pattern
 use asterion_diag::ErrorReported;
 use asterion_resolve::{BinaryOperator, ExprId, Primitive, UnaryOperator};
 
-use crate::code::lowering;
 use crate::code::lowering::Lowering;
+use crate::code::types;
 
 /// What an operator does in Core.
 enum Operation {
@@ -112,7 +112,7 @@ impl Lowering<'_, '_> {
             if *primitive == Primitive::Never {
                 return Ok(None);
             }
-            if let Some(integer) = lowering::integer(*primitive) {
+            if let Some(integer) = types::integer(*primitive) {
                 return Ok(Some(integer));
             }
         }

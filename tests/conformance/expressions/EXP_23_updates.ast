@@ -1,0 +1,21 @@
+type Order = { id: i32, total: i32, paid: Bool }
+
+fn order(id: i32) -> Order { Order { id, total: 5, paid: false } }
+
+fn first() -> Order { panic("first") }
+
+fn second() -> i32 { panic("second") }
+
+test "other fields stay the same, and so does the old record" {
+  let old = order(1)
+  let new = { old with paid: true, total: old.total * 2 }
+  assert(new.id == 1 && new.total == 10 && new.paid)
+  assert(old.total == 5 && !old.paid)
+}
+
+test "the record can be any expression" { assert({ order(7) with total: 0 }.id == 7) }
+
+// panics: first
+test "the record comes before the fields" {
+  let _ = { first() with total: second() }
+}

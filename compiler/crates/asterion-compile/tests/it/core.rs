@@ -71,3 +71,41 @@ test \"other modules\" { assert(price.total(1) == 2) }
 "
     ));
 }
+
+#[test]
+fn records_and_patterns() {
+    assert_snapshot!(core(
+        "
+type Order = { id: i32, total: i32 }
+type Status = | Open | Paid { amount: i32 } | Split(i32, Status)
+pub opaque type Email = String
+
+fn cheaper(order: Order) -> Order { { order with total: order.total - 5 } }
+fn amount(status: Status) -> i32 {
+  match status {
+    Open => 0
+    Paid { amount } | Split(amount, _) if amount > 1 => amount
+    all @ _ => amount(all)
+  }
+}
+fn open(email: Email) -> String { let Email(text) = email; text }
+fn create() -> (Email, Status) { (Email(\"a\"), Split(-1, Open)) }
+"
+    ));
+}
+
+#[test]
+fn functions_as_values() {
+    assert_snapshot!(core(
+        "
+fn apply[A, B](value: A, change: fn(A) -> B) -> B { change(value) }
+fn same[T](value: T) -> T { value }
+fn values() -> Unit {
+  let _ = apply(1, Some)
+  let _ = apply_to(2, same)
+  let _ = (1, true) |> apply(|(a, _)| a)
+}
+fn apply_to(value: i32, change: fn(i32) -> i32) -> i32 { apply(change: change, value: value) }
+"
+    ));
+}

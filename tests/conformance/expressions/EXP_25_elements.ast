@@ -1,0 +1,6 @@
+fn swap(pair: (i32, Bool)) -> (Bool, i32) { (pair.1, pair.0) }
+
+test "elements" {
+  assert(swap((5, true)).0)
+  assert(((1, 2), 3).0.1 == 2)
+}

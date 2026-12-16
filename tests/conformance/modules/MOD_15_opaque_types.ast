@@ -1,0 +1,13 @@
+pub opaque type Age = i32
+
+pub fn parse(years: i32) -> Option[Age] { if years < 0 { None } else { Some(Age(years)) } }
+
+pub fn years(age: Age) -> i32 {
+  let Age(years) = age
+  years
+}
+
+test "the name creates and opens it" {
+  assert(if let Some(age) = parse(5) { age.years() == 5 } else { false })
+  assert(if let None = parse(-5) { true } else { false })
+}

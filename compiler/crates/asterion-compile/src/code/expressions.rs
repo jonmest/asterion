@@ -1,11 +1,11 @@
 //! Expressions and blocks.
 
-use asterion_core::{Expr, Literal, Step};
+use asterion_check::TyId;
+use asterion_core::{Arm, Expr, Literal, Pattern, Step};
 use asterion_diag::ErrorReported;
-use asterion_resolve::{Argument, ExprId, ItemKind, Pattern, Statement};
-use asterion_span::{ItemId, NodeId};
+use asterion_resolve::{ExprId, PatternId, Statement};
+use asterion_span::NodeId;
 
-use crate::code::lowering;
 use crate::code::lowering::Lowering;
 
 impl Lowering<'_, '_> {
@@ -18,7 +18,8 @@ impl Lowering<'_, '_> {
         let node = self.node(id);
         let content = &self.code.body.expressions[id].content;
         if let asterion_resolve::Expr::Literal(literal) = content {
-            return self.literal(*literal, id).map(Expr::Literal);
+            let ty = self.code.checked.expressions.get(&id).copied();
+            return self.literal(*literal, ty, node).map(Expr::Literal);
         }
         if let asterion_resolve::Expr::Local(local) = content {
             return self.known(*local, node).map(Expr::Variable);
@@ -55,12 +56,106 @@ impl Lowering<'_, '_> {
             let otherwise = self.optional(*otherwise)?;
             return Ok(self.choice(condition, then, otherwise));
         }
-        if let asterion_resolve::Expr::Tuple(parts) = content
-            && parts.is_empty()
+        if let asterion_resolve::Expr::IfLet {
+            pattern,
+            value,
+            then,
+            otherwise,
+        } = content
         {
-            return Ok(Expr::Literal(Literal::Unit));
+            return self.if_let(*pattern, *value, *then, *otherwise);
         }
+        if let asterion_resolve::Expr::Match { value, arms } = content {
+            return self.arms(*value, arms);
+        }
+        self.value_of(id)
+    }
+
+    /// Method calls, functions, records, variants, and tuples.
+    fn value_of(&mut self, id: ExprId) -> Result<Expr, ErrorReported> {
+        let content = &self.code.body.expressions[id].content;
+        if let asterion_resolve::Expr::Function(_) = content {
+            return self.function(id);
+        }
+        if let asterion_resolve::Expr::MethodCall {
+            receiver,
+            arguments,
+            ..
+        } = content
+        {
+            return self.method_call(id, *receiver, arguments);
+        }
+        if let asterion_resolve::Expr::Closure(closure) = content {
+            return self.closure(closure);
+        }
+        if let asterion_resolve::Expr::Constructor(_) = content {
+            return self.constructor(id);
+        }
+        if let asterion_resolve::Expr::Record { fields, .. } = content {
+            return self.record(id, fields);
+        }
+        if let asterion_resolve::Expr::Update { base, fields } = content {
+            return self.update(id, *base, fields);
+        }
+        if let asterion_resolve::Expr::Field { value, name } = content {
+            return Ok(Expr::Field {
+                value: self.expr(*value)?,
+                name: self.code.project.text(*name),
+            });
+        }
+        if let asterion_resolve::Expr::Element { value, position } = content {
+            return self.element(*value, *position);
+        }
+        if let asterion_resolve::Expr::Tuple(parts) = content {
+            if parts.is_empty() {
+                return Ok(Expr::Literal(Literal::Unit));
+            }
+            let parts = parts.iter().map(|part| self.expr(*part));
+            return parts.collect::<Result<_, _>>().map(Expr::Tuple);
+        }
+        let node = self.node(id);
         Err(self.broken(node, "this code should have been reported as not supported"))
+    }
+
+    // [EXP-46]
+    fn if_let(
+        &mut self,
+        pattern: PatternId,
+        value: ExprId,
+        then: ExprId,
+        otherwise: Option<ExprId>,
+    ) -> Result<Expr, ErrorReported> {
+        let value = self.expr(value)?;
+        let fits = Arm {
+            pattern: self.pattern(pattern)?,
+            condition: None,
+            value: self.expr(then)?,
+        };
+        let others = Arm {
+            pattern: self.patterns.alloc(Pattern::Any),
+            condition: None,
+            value: self.optional(otherwise)?,
+        };
+        let arms = [fits, others].into();
+        Ok(Expr::Match { value, arms })
+    }
+
+    fn arms(
+        &mut self,
+        value: ExprId,
+        arms: &[asterion_resolve::Arm],
+    ) -> Result<Expr, ErrorReported> {
+        let value = self.expr(value)?;
+        let mut lowered = Vec::new();
+        for arm in arms {
+            lowered.push(Arm {
+                pattern: self.pattern(arm.pattern)?,
+                condition: arm.guard.map(|guard| self.expr(guard)).transpose()?,
+                value: self.expr(arm.value)?,
+            });
+        }
+        let arms = lowered.into();
+        Ok(Expr::Match { value, arms })
     }
 
     /// The value of an expression, or `()` if there is none.
@@ -71,10 +166,11 @@ impl Lowering<'_, '_> {
         }
     }
 
-    fn literal(
+    pub(crate) fn literal(
         &mut self,
         literal: asterion_resolve::Literal,
-        id: ExprId,
+        ty: Option<TyId>,
+        node: NodeId,
     ) -> Result<Literal, ErrorReported> {
         match literal {
             asterion_resolve::Literal::Bool(value) => return Ok(Literal::Bool(value)),
@@ -83,15 +179,14 @@ impl Lowering<'_, '_> {
                 return Ok(Literal::String(text));
             }
             asterion_resolve::Literal::Integer { value, .. } => {
-                if let Some(asterion_check::Ty::Primitive(ty)) = self.code.ty(id)
-                    && let Some(ty) = lowering::integer(*ty)
+                if let Some(asterion_core::Ty::Integer(ty)) =
+                    ty.and_then(|ty| self.code.core_type(ty))
                 {
                     return Ok(Literal::Integer(value.into(), ty));
                 }
             }
             asterion_resolve::Literal::Float { .. } | asterion_resolve::Literal::Char(_) => {}
         }
-        let node = self.node(id);
         Err(self.broken(
             node,
             "this value should have been reported as not supported",
@@ -118,19 +213,13 @@ impl Lowering<'_, '_> {
     fn statement(&mut self, statement: &Statement) -> Result<Step, ErrorReported> {
         match statement {
             Statement::Let { pattern, value, .. } => {
-                // The variable can only be used after this statement (EXP-06).
+                // The variables can only be used after this statement (EXP-06).
                 let value = self.expr(*value)?;
-                let pattern = &self.code.body.patterns[*pattern];
-                let variable = if let Pattern::Variable(local, None) = pattern.content {
-                    Some(self.declare(local)?)
-                } else {
-                    None
-                };
-                let pattern = self.keep(variable);
+                let pattern = self.pattern(*pattern)?;
                 Ok(Step { pattern, value })
             }
             Statement::Expression(value) => Ok(Step {
-                pattern: self.keep(None),
+                pattern: self.patterns.alloc(Pattern::Any),
                 value: self.expr(*value)?,
             }),
             Statement::Defer(value) => {
@@ -138,75 +227,5 @@ impl Lowering<'_, '_> {
                 Err(self.broken(node, "`defer` is in checked code"))
             }
         }
-    }
-
-    fn call(
-        &mut self,
-        id: ExprId,
-        function: ExprId,
-        arguments: &[Argument],
-    ) -> Result<Expr, ErrorReported> {
-        let node = self.node(function);
-        let asterion_resolve::Expr::Function(item) = self.code.body.expressions[function].content
-        else {
-            return Err(self.broken(node, "this is no function with a name"));
-        };
-        let mut values = Vec::new();
-        for argument in arguments {
-            values.push(self.expr(argument.value)?);
-        }
-        let positions = self.code.checked.arguments.get(&id);
-        let positions = positions.ok_or_else(|| self.broken(node, "a call was not checked"))?;
-        if positions.is_sorted() {
-            return self.called(item, values, node);
-        }
-        // Arguments are evaluated in the order of the code, and not of the parameters (EXP-03).
-        let mut steps = Vec::new();
-        let mut sorted = Vec::new();
-        for ((argument, value), position) in arguments.iter().zip(values).zip(positions) {
-            let label = argument.label;
-            let name = label.map(|label| self.code.project.text(label));
-            let ty = self.code.ty(argument.value);
-            let variable = self.variable(name.unwrap_or_default(), ty, argument.node)?;
-            steps.push(Step {
-                pattern: self.keep(Some(variable)),
-                value,
-            });
-            sorted.push((*position, variable));
-        }
-        sorted.sort_by_key(|(position, _)| *position);
-        let mut values = Vec::new();
-        for (_, variable) in sorted {
-            values.push(self.expressions.alloc(Expr::Variable(variable)));
-        }
-        let call = self.called(item, values, node)?;
-        Ok(Expr::Block {
-            steps: steps.into(),
-            value: self.expressions.alloc(call),
-        })
-    }
-
-    /// Calls a function, or does what a function that is built into the compiler does.
-    fn called(
-        &mut self,
-        function: ItemId,
-        arguments: Vec<asterion_core::ExprId>,
-        node: NodeId,
-    ) -> Result<Expr, ErrorReported> {
-        let project = self.code.project;
-        let item = project.item(function);
-        if item.is_none_or(|item| item.kind != ItemKind::ExternFunction) {
-            let arguments = arguments.into();
-            return Ok(Expr::Call {
-                function,
-                types: Box::default(),
-                arguments,
-            });
-        }
-        let name = project.text(function.name);
-        if let ("stop", [message]) = (name.as_str(), &arguments[..]) {
-            return Ok(Expr::Panic(*message));
-        }
-        Err(self.broken(node, "the compiler does not have this function"))
     }
 }

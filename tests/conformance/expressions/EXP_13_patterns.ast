@@ -1,0 +1,61 @@
+type Point = { x: i32, y: i32 }
+type Shape =
+  | Dot(Point)
+  | Line { from: Point, to: Point }
+
+fn literals(n: i64, text: String, flag: Bool) -> i32 {
+  match (n, text, flag) {
+    (-1, _, _) => 1
+    (_, "ok", false) => 2
+    (9223372036854775807, _, true) => 3
+    _ => 4
+  }
+}
+
+fn start(shape: Shape) -> i32 {
+  match shape {
+    Dot(Point { x, .. }) | Line { from: Point { x, .. }, .. } => x
+  }
+}
+
+fn either(value: Result[(i32, Bool), i32]) -> i32 {
+  match value {
+    Ok((n, true)) | Err(n) => n
+    Ok((1 | 2, _)) => 100
+    Ok(_) => 200
+  }
+}
+
+fn whole(value: Option[i32]) -> Option[i32] {
+  match value {
+    all @ Some(1) => all
+    _ => None
+  }
+}
+
+test "literals" {
+  assert(literals(-1, "ok", false) == 1)
+  assert(literals(0, "ok", false) == 2)
+  assert(literals(9223372036854775807, "ok", true) == 3)
+  assert(literals(0, "", true) == 4)
+}
+
+test "records in variants" {
+  let a = Point { x: 1, y: 2 }
+  let b = Point { x: 3, y: 4 }
+  assert(start(Dot(a)) == 1)
+  assert(start(Line { from: b, to: a }) == 3)
+}
+
+test "alternatives share their variables" {
+  assert(either(Ok((5, true))) == 5)
+  assert(either(Err(6)) == 6)
+  assert(either(Ok((2, false))) == 100)
+  assert(either(Ok((3, false))) == 200)
+}
+
+test "a name for the whole value" {
+  let is_one = |value: Option[i32]| if let Some(1) = whole(value) { true } else { false }
+  assert(is_one(Some(1)))
+  assert(!is_one(Some(2)))
+}

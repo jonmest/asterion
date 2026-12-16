@@ -1,0 +1,17 @@
+type Order = { id: i32, total: i32 }
+
+test "tuples" {
+  let ((a, b), c) = ((1, 2), 3)
+  assert(a == 1 && b == 2 && c == 3)
+}
+
+test "records" {
+  let Order { id, total: price } = Order { id: 1, total: 5 }
+  assert(id == 1 && price == 5)
+}
+
+test "alternatives" {
+  let value: Result[i32, i32] = Err(4)
+  let Ok(n) | Err(n) = value
+  assert(n == 4)
+}

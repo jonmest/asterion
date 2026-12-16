@@ -1,0 +1,35 @@
+type Status =
+  | Open
+  | Paid { amount: i32 }
+  | Cancelled(i32, String)
+
+fn describe(status: Status) -> i32 {
+  match status {
+    Open => 0
+    Paid { amount } => amount
+    Cancelled(code, _) => -code
+  }
+}
+
+fn failing() -> i32 { panic("evaluated") }
+
+test "the variant decides" {
+  assert(describe(Open) == 0)
+  assert(describe(Paid { amount: 5 }) == 5)
+  assert(describe(Cancelled(3, "too late")) == -3)
+}
+
+test "the first arm that fits is used" {
+  let found = match 5 {
+    5 => 1
+    n => n + failing()
+  }
+  assert(found == 1)
+}
+
+// panics: evaluated
+test "the value is evaluated even if nothing looks at it" {
+  match failing() {
+    _ => ()
+  }
+}

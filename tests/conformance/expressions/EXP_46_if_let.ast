@@ -1,0 +1,19 @@
+fn or_zero(value: Option[i32]) -> i32 {
+  if let Some(n) = value { n } else { 0 }
+}
+
+fn check(value: Option[i32]) -> Unit {
+  if let Some(n) = value {
+    assert(n == 1)
+  }
+}
+
+test "if let" {
+  assert(or_zero(Some(5)) == 5)
+  assert(or_zero(None) == 0)
+}
+
+test "without else" {
+  check(Some(1))
+  check(None)
+}

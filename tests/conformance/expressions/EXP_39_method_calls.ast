@@ -1,0 +1,10 @@
+type Order = { total: i32 }
+
+fn minus(order: Order, discount: i32, fee: i32) -> i32 { order.total - discount + fee }
+
+test "the value before the dot is the first argument" {
+  let order = Order { total: 10 }
+  assert(order.minus(3, 1) == 8)
+  assert(order.minus(fee: 1, discount: 3) == 8)
+  assert(minus(order, fee: 1, discount: 3) == 8)
+}

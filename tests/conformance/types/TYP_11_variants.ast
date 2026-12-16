@@ -1,0 +1,17 @@
+type Html =
+  | Empty
+  | Text(i32)
+  | Node { tag: i32, children: (Html, Html) }
+
+fn sum(html: Html) -> i32 {
+  match html {
+    Empty => 0
+    Text(n) => n
+    Node { tag, children: (left, right) } => tag + sum(left) + sum(right)
+  }
+}
+
+test "a field can have any name" {
+  let text = Node { tag: 2, children: (Text(3), Empty) }
+  assert(sum(Node { children: (text, Text(4)), tag: 1 }) == 10)
+}

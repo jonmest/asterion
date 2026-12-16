@@ -1,0 +1,31 @@
+fn size(n: Option[i32]) -> i32 {
+  match n {
+    Some(n) if n > 100 => 3
+    Some(n) if n > 10 => 2
+    Some(_) => 1
+    None => 0
+  }
+}
+
+fn check(n: i32) -> Unit {
+  match n {
+    n if n > 10 => panic("large")
+    _ => ()
+  }
+  match n {
+    n if n < 0 => panic("negative")
+    _ => ()
+  }
+}
+
+test "the next arm follows if the condition does not hold" {
+  assert(size(Some(101)) == 3)
+  assert(size(Some(11)) == 2)
+  assert(size(Some(1)) == 1)
+  assert(size(None) == 0)
+}
+
+test "code after a match runs" { check(5) }
+
+// panics: negative
+test "and can panic" { check(-1) }
