@@ -1,0 +1,58 @@
+test "every value fits" {
+  let small: i8 = -5
+  let byte: u8 = 200
+  let number = 70000
+  assert(small.to_i16() == -5 && small.to_i32() == -5 && small.to_i64() == -5)
+  assert(byte.to_i16() == 200 && byte.to_u64() == 200 && byte.to_usize() == 200)
+  assert(number.to_i64() == 70000)
+  let size: usize = 9007199254740991
+  assert(size.to_u64() == 9007199254740991 && size.to_i64() == 9007199254740991)
+}
+
+test "only some values fit" {
+  let number = 300
+  assert(number.try_to_u8() == None && number.try_to_i16() == Some(300))
+  assert(
+    (-1).try_to_u32() == None && (-1).try_to_usize() == None && (-128).try_to_i8() == Some(-128),
+  )
+  let large: u64 = 18446744073709551615
+  assert(large.try_to_i64() == None && large.try_to_usize() == None)
+  let fits: u64 = 9223372036854775807
+  assert(fits.try_to_i64() == Some(9223372036854775807) && fits.try_to_i32() == None)
+}
+
+test "whole numbers to floating-point numbers" {
+  let number = -70000
+  let short: i16 = 300
+  assert(number.to_f64() == -70000.0 && short.to_f32() == 300.0)
+  let size: usize = 9007199254740991
+  assert(size.to_f64() == 9007199254740991.0)
+}
+
+test "the nearest floating-point number" {
+  let large: i64 = 9007199254740993
+  assert(large.round_to_f64() == 9007199254740992.0)
+  let number = 16777217
+  assert(number.round_to_f32() == 16777216.0)
+  // Rounding to `f64` first would give 1152921504606846976.
+  let long: i64 = 1152921573326323713
+  assert(long.round_to_f32() == 1152921642045800448.0)
+}
+
+test "floating-point numbers to whole numbers" {
+  let positive = 3.9
+  let negative = -3.9
+  assert(positive.try_to_i32() == Some(3) && negative.try_to_i32() == Some(-3))
+  assert(negative.try_to_u8() == None && (-0.5).try_to_u8() == Some(0))
+  assert(255.9.try_to_u8() == Some(255) && 256.0.try_to_u8() == None)
+  assert(
+    9223372036854775808.0.try_to_i64() == None && 1e18.try_to_i64() == Some(1000000000000000000),
+  )
+  let zero = 0.0
+  assert((zero / zero).try_to_i32() == None && (1.0 / zero).try_to_i64() == None)
+}
+
+test "between floating-point numbers" {
+  let short: f32 = 1.5
+  assert(short.to_f64() == 1.5)
+}

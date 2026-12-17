@@ -237,6 +237,21 @@ pub enum Number {
 }
 
 impl Number {
+    /// All of them.
+    pub const ALL: [Self; 11] = [
+        Self::Integer(Integer::I8),
+        Self::Integer(Integer::I16),
+        Self::Integer(Integer::I32),
+        Self::Integer(Integer::I64),
+        Self::Integer(Integer::U8),
+        Self::Integer(Integer::U16),
+        Self::Integer(Integer::U32),
+        Self::Integer(Integer::U64),
+        Self::Integer(Integer::Usize),
+        Self::Float(Float::F32),
+        Self::Float(Float::F64),
+    ];
+
     /// Its name in code.
     #[must_use]
     pub fn name(self) -> &'static str {

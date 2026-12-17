@@ -429,6 +429,16 @@ fn parse(#0 text: String) / {Fail[ParseError]} {
   }
   read_i8(#0)
 }
+fn to_i16(#0 value: i8) convert_i8_to_i16(#0)
+fn to_i32(#0 value: i8) convert_i8_to_i32(#0)
+fn to_i64(#0 value: i8) convert_i8_to_i64(#0)
+fn to_f64(#0 value: i8) convert_i8_to_f64(#0)
+fn to_f32(#0 value: i8) convert_i8_to_f32(#0)
+fn try_to_u8(#0 value: i8) try_convert_i8_to_u8(#0)
+fn try_to_u16(#0 value: i8) try_convert_i8_to_u16(#0)
+fn try_to_u32(#0 value: i8) try_convert_i8_to_u32(#0)
+fn try_to_u64(#0 value: i8) try_convert_i8_to_u64(#0)
+fn try_to_usize(#0 value: i8) try_convert_i8_to_usize(#0)
 fn parse(#0 text: String) / {Fail[ParseError]} {
   match not(is_whole_number(#0)) {
     true => perform Fail[ParseError].raise(ParseError.NotANumber { })
@@ -440,6 +450,16 @@ fn parse(#0 text: String) / {Fail[ParseError]} {
   }
   read_i16(#0)
 }
+fn to_i32(#0 value: i16) convert_i16_to_i32(#0)
+fn to_i64(#0 value: i16) convert_i16_to_i64(#0)
+fn to_f64(#0 value: i16) convert_i16_to_f64(#0)
+fn to_f32(#0 value: i16) convert_i16_to_f32(#0)
+fn try_to_i8(#0 value: i16) try_convert_i16_to_i8(#0)
+fn try_to_u8(#0 value: i16) try_convert_i16_to_u8(#0)
+fn try_to_u16(#0 value: i16) try_convert_i16_to_u16(#0)
+fn try_to_u32(#0 value: i16) try_convert_i16_to_u32(#0)
+fn try_to_u64(#0 value: i16) try_convert_i16_to_u64(#0)
+fn try_to_usize(#0 value: i16) try_convert_i16_to_usize(#0)
 fn parse(#0 text: String) / {Fail[ParseError]} {
   match not(is_whole_number(#0)) {
     true => perform Fail[ParseError].raise(ParseError.NotANumber { })
@@ -451,6 +471,16 @@ fn parse(#0 text: String) / {Fail[ParseError]} {
   }
   read_i32(#0)
 }
+fn to_i64(#0 value: i32) convert_i32_to_i64(#0)
+fn to_f64(#0 value: i32) convert_i32_to_f64(#0)
+fn round_to_f32(#0 value: i32) convert_i32_to_f32(#0)
+fn try_to_i8(#0 value: i32) try_convert_i32_to_i8(#0)
+fn try_to_i16(#0 value: i32) try_convert_i32_to_i16(#0)
+fn try_to_u8(#0 value: i32) try_convert_i32_to_u8(#0)
+fn try_to_u16(#0 value: i32) try_convert_i32_to_u16(#0)
+fn try_to_u32(#0 value: i32) try_convert_i32_to_u32(#0)
+fn try_to_u64(#0 value: i32) try_convert_i32_to_u64(#0)
+fn try_to_usize(#0 value: i32) try_convert_i32_to_usize(#0)
 fn parse(#0 text: String) / {Fail[ParseError]} {
   match not(is_whole_number(#0)) {
     true => perform Fail[ParseError].raise(ParseError.NotANumber { })
@@ -462,6 +492,16 @@ fn parse(#0 text: String) / {Fail[ParseError]} {
   }
   read_i64(#0)
 }
+fn round_to_f64(#0 value: i64) convert_i64_to_f64(#0)
+fn round_to_f32(#0 value: i64) convert_i64_to_f32(#0)
+fn try_to_i8(#0 value: i64) try_convert_i64_to_i8(#0)
+fn try_to_i16(#0 value: i64) try_convert_i64_to_i16(#0)
+fn try_to_i32(#0 value: i64) try_convert_i64_to_i32(#0)
+fn try_to_u8(#0 value: i64) try_convert_i64_to_u8(#0)
+fn try_to_u16(#0 value: i64) try_convert_i64_to_u16(#0)
+fn try_to_u32(#0 value: i64) try_convert_i64_to_u32(#0)
+fn try_to_u64(#0 value: i64) try_convert_i64_to_u64(#0)
+fn try_to_usize(#0 value: i64) try_convert_i64_to_usize(#0)
 fn parse(#0 text: String) / {Fail[ParseError]} {
   match not(is_whole_number(#0)) {
     true => perform Fail[ParseError].raise(ParseError.NotANumber { })
@@ -473,6 +513,16 @@ fn parse(#0 text: String) / {Fail[ParseError]} {
   }
   read_u8(#0)
 }
+fn to_i16(#0 value: u8) convert_u8_to_i16(#0)
+fn to_i32(#0 value: u8) convert_u8_to_i32(#0)
+fn to_i64(#0 value: u8) convert_u8_to_i64(#0)
+fn to_u16(#0 value: u8) convert_u8_to_u16(#0)
+fn to_u32(#0 value: u8) convert_u8_to_u32(#0)
+fn to_u64(#0 value: u8) convert_u8_to_u64(#0)
+fn to_usize(#0 value: u8) convert_u8_to_usize(#0)
+fn to_f64(#0 value: u8) convert_u8_to_f64(#0)
+fn to_f32(#0 value: u8) convert_u8_to_f32(#0)
+fn try_to_i8(#0 value: u8) try_convert_u8_to_i8(#0)
 fn parse(#0 text: String) / {Fail[ParseError]} {
   match not(is_whole_number(#0)) {
     true => perform Fail[ParseError].raise(ParseError.NotANumber { })
@@ -484,6 +534,16 @@ fn parse(#0 text: String) / {Fail[ParseError]} {
   }
   read_u16(#0)
 }
+fn to_i32(#0 value: u16) convert_u16_to_i32(#0)
+fn to_i64(#0 value: u16) convert_u16_to_i64(#0)
+fn to_u32(#0 value: u16) convert_u16_to_u32(#0)
+fn to_u64(#0 value: u16) convert_u16_to_u64(#0)
+fn to_usize(#0 value: u16) convert_u16_to_usize(#0)
+fn to_f64(#0 value: u16) convert_u16_to_f64(#0)
+fn to_f32(#0 value: u16) convert_u16_to_f32(#0)
+fn try_to_i8(#0 value: u16) try_convert_u16_to_i8(#0)
+fn try_to_i16(#0 value: u16) try_convert_u16_to_i16(#0)
+fn try_to_u8(#0 value: u16) try_convert_u16_to_u8(#0)
 fn parse(#0 text: String) / {Fail[ParseError]} {
   match not(is_whole_number(#0)) {
     true => perform Fail[ParseError].raise(ParseError.NotANumber { })
@@ -495,6 +555,16 @@ fn parse(#0 text: String) / {Fail[ParseError]} {
   }
   read_u32(#0)
 }
+fn to_i64(#0 value: u32) convert_u32_to_i64(#0)
+fn to_u64(#0 value: u32) convert_u32_to_u64(#0)
+fn to_usize(#0 value: u32) convert_u32_to_usize(#0)
+fn to_f64(#0 value: u32) convert_u32_to_f64(#0)
+fn round_to_f32(#0 value: u32) convert_u32_to_f32(#0)
+fn try_to_i8(#0 value: u32) try_convert_u32_to_i8(#0)
+fn try_to_i16(#0 value: u32) try_convert_u32_to_i16(#0)
+fn try_to_i32(#0 value: u32) try_convert_u32_to_i32(#0)
+fn try_to_u8(#0 value: u32) try_convert_u32_to_u8(#0)
+fn try_to_u16(#0 value: u32) try_convert_u32_to_u16(#0)
 fn parse(#0 text: String) / {Fail[ParseError]} {
   match not(is_whole_number(#0)) {
     true => perform Fail[ParseError].raise(ParseError.NotANumber { })
@@ -506,6 +576,16 @@ fn parse(#0 text: String) / {Fail[ParseError]} {
   }
   read_u64(#0)
 }
+fn round_to_f64(#0 value: u64) convert_u64_to_f64(#0)
+fn round_to_f32(#0 value: u64) convert_u64_to_f32(#0)
+fn try_to_i8(#0 value: u64) try_convert_u64_to_i8(#0)
+fn try_to_i16(#0 value: u64) try_convert_u64_to_i16(#0)
+fn try_to_i32(#0 value: u64) try_convert_u64_to_i32(#0)
+fn try_to_i64(#0 value: u64) try_convert_u64_to_i64(#0)
+fn try_to_u8(#0 value: u64) try_convert_u64_to_u8(#0)
+fn try_to_u16(#0 value: u64) try_convert_u64_to_u16(#0)
+fn try_to_u32(#0 value: u64) try_convert_u64_to_u32(#0)
+fn try_to_usize(#0 value: u64) try_convert_u64_to_usize(#0)
 fn parse(#0 text: String) / {Fail[ParseError]} {
   match not(is_whole_number(#0)) {
     true => perform Fail[ParseError].raise(ParseError.NotANumber { })
@@ -517,6 +597,35 @@ fn parse(#0 text: String) / {Fail[ParseError]} {
   }
   read_usize(#0)
 }
+fn to_i64(#0 value: usize) convert_usize_to_i64(#0)
+fn to_u64(#0 value: usize) convert_usize_to_u64(#0)
+fn to_f64(#0 value: usize) convert_usize_to_f64(#0)
+fn round_to_f32(#0 value: usize) convert_usize_to_f32(#0)
+fn try_to_i8(#0 value: usize) try_convert_usize_to_i8(#0)
+fn try_to_i16(#0 value: usize) try_convert_usize_to_i16(#0)
+fn try_to_i32(#0 value: usize) try_convert_usize_to_i32(#0)
+fn try_to_u8(#0 value: usize) try_convert_usize_to_u8(#0)
+fn try_to_u16(#0 value: usize) try_convert_usize_to_u16(#0)
+fn try_to_u32(#0 value: usize) try_convert_usize_to_u32(#0)
+fn to_f64(#0 value: f32) convert_f32_to_f64(#0)
+fn try_to_i8(#0 value: f32) try_convert_f32_to_i8(#0)
+fn try_to_i16(#0 value: f32) try_convert_f32_to_i16(#0)
+fn try_to_i32(#0 value: f32) try_convert_f32_to_i32(#0)
+fn try_to_i64(#0 value: f32) try_convert_f32_to_i64(#0)
+fn try_to_u8(#0 value: f32) try_convert_f32_to_u8(#0)
+fn try_to_u16(#0 value: f32) try_convert_f32_to_u16(#0)
+fn try_to_u32(#0 value: f32) try_convert_f32_to_u32(#0)
+fn try_to_u64(#0 value: f32) try_convert_f32_to_u64(#0)
+fn try_to_usize(#0 value: f32) try_convert_f32_to_usize(#0)
+fn try_to_i8(#0 value: f64) try_convert_f64_to_i8(#0)
+fn try_to_i16(#0 value: f64) try_convert_f64_to_i16(#0)
+fn try_to_i32(#0 value: f64) try_convert_f64_to_i32(#0)
+fn try_to_i64(#0 value: f64) try_convert_f64_to_i64(#0)
+fn try_to_u8(#0 value: f64) try_convert_f64_to_u8(#0)
+fn try_to_u16(#0 value: f64) try_convert_f64_to_u16(#0)
+fn try_to_u32(#0 value: f64) try_convert_f64_to_u32(#0)
+fn try_to_u64(#0 value: f64) try_convert_f64_to_u64(#0)
+fn try_to_usize(#0 value: f64) try_convert_f64_to_usize(#0)
 impl Eq for Option[T][T: Eq] {
   eq = impl Eq for Option[T].eq[T] by {#0}
 }

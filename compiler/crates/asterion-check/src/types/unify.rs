@@ -305,6 +305,22 @@ impl Unifier {
         Ok(())
     }
 
+    /// Gives a number its usual type if nothing else has decided it (LEX-13).
+    pub(crate) fn use_number_default(&mut self, id: TyId) -> TyId {
+        let resolved = self.resolve(id);
+        let Ty::Variable(variable) = *self.types.get(resolved) else {
+            return resolved;
+        };
+        let primitive = match self.variables[variable].kind {
+            VariableKind::Integer => Primitive::I32,
+            VariableKind::Float => Primitive::F64,
+            VariableKind::Any | VariableKind::Row => return resolved,
+        };
+        let default = self.types.primitive(primitive);
+        self.bind(variable, default);
+        default
+    }
+
     /// Gives numbers their usual types (LEX-13), holes the type `Never`, because code never gets
     /// past them, and functions no more effects than they were found to have.
     pub(crate) fn use_defaults(&mut self) {

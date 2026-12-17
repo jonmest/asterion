@@ -95,11 +95,103 @@ const $ = (() => {
     return `"${text.replace(/["\\]|\$\{|\p{Cc}/gu, escape)}"`;
   };
 
+  // The range of each type for whole numbers, and whether JavaScript keeps it as a BigInt.
+  const integers = {
+    i8: { smallest: -128n, largest: 127n },
+    i16: { smallest: -32768n, largest: 32767n },
+    i32: { smallest: -2147483648n, largest: 2147483647n },
+    i64: { smallest: -9223372036854775808n, largest: 9223372036854775807n, big: true },
+    u8: { smallest: 0n, largest: 255n },
+    u16: { smallest: 0n, largest: 65535n },
+    u32: { smallest: 0n, largest: 4294967295n },
+    u64: { smallest: 0n, largest: 18446744073709551615n, big: true },
+    usize: { smallest: 0n, largest: BigInt(Number.MAX_SAFE_INTEGER) },
+  };
+
+  const asBigInt = (value) => (typeof value === "bigint" ? value : BigInt(value));
+
+  const fromBigInt = (type, value) => (integers[type].big ? value : Number(value));
+
+  const within = (type, value) => {
+    const { smallest, largest } = integers[type];
+    return value >= smallest && value <= largest;
+  };
+
   // Finds out whether the number in a text fits a type, and reads it.
-  const reading = (type, smallest, largest, convert = Number) => ({
-    [`fits_${type}`]: (text) => BigInt(text) >= smallest && BigInt(text) <= largest,
-    [`read_${type}`]: (text) => convert(BigInt(text)),
+  const reading = (type) => {
+    const { smallest, largest, big } = integers[type];
+    return {
+      [`fits_${type}`]: (text) => {
+        const value = BigInt(text);
+        return value >= smallest && value <= largest;
+      },
+      [`read_${type}`]: (text) => {
+        const value = BigInt(text);
+        return big ? value : Number(value);
+      },
+    };
+  };
+
+  // Rounds a whole number that JavaScript keeps as a BigInt to `f32` directly, without `f64`.
+  const bigToF32 = (value) => {
+    if (value === 0n) return 0;
+    const negative = value < 0n;
+    let bits = negative ? -value : value;
+    const length = bits.toString(2).length;
+    if (length > 24) {
+      const shift = BigInt(length - 24);
+      let top = bits >> shift;
+      const rest = bits & ((1n << shift) - 1n);
+      const half = 1n << (shift - 1n);
+      if (rest > half || (rest === half && (top & 1n) === 1n)) top += 1n;
+      bits = top << shift;
+    }
+    const result = Number(bits);
+    return negative ? -result : result;
+  };
+
+  const wholeToWhole = (from, to) => ({
+    [`convert_${from}_to_${to}`]: (value) => fromBigInt(to, asBigInt(value)),
+    [`try_convert_${from}_to_${to}`]: (value) => {
+      const number = asBigInt(value);
+      if (!within(to, number)) return { tag: "None" };
+      return { tag: "Some", _0: fromBigInt(to, number) };
+    },
   });
+
+  const wholeToFloat = (from, to) => ({
+    [`convert_${from}_to_${to}`]: (value) => {
+      if (to === "f64") return Number(value);
+      return typeof value === "bigint" ? bigToF32(value) : Math.fround(value);
+    },
+  });
+
+  const floatToWhole = (from, to) => ({
+    [`try_convert_${from}_to_${to}`]: (value) => {
+      if (!Number.isFinite(value)) return { tag: "None" };
+      const number = BigInt(Math.trunc(value));
+      if (!within(to, number)) return { tag: "None" };
+      return { tag: "Some", _0: fromBigInt(to, number) };
+    },
+  });
+
+  const conversions = { convert_f32_to_f64: (value) => value };
+  for (const from of Object.keys(integers)) {
+    for (const to of Object.keys(integers)) {
+      if (from !== to) Object.assign(conversions, wholeToWhole(from, to));
+    }
+    Object.assign(conversions, wholeToFloat(from, "f32"));
+    Object.assign(conversions, wholeToFloat(from, "f64"));
+  }
+  for (const to of Object.keys(integers)) {
+    Object.assign(conversions, floatToWhole("f32", to));
+    Object.assign(conversions, floatToWhole("f64", to));
+  }
+
+  const readings = {};
+  for (const type of Object.keys(integers)) {
+    Object.assign(readings, reading(type));
+  }
 
   // Says with a negative number, zero, or a positive number how two texts are ordered. JavaScript
   // has two halves for characters above U+FFFF, which are smaller than U+E000 to U+FFFF.
@@ -198,15 +290,8 @@ const $ = (() => {
     quote_character: (value) => `'${value === '"' ? value : value === "'" ? "\\'" : quote(value).slice(1, -1)}'`,
     byte_length: (text) => new TextEncoder().encode(text).length,
     is_whole_number: (text) => /^-?[0-9]+$/.test(text),
-    ...reading("i8", -128n, 127n),
-    ...reading("i16", -32768n, 32767n),
-    ...reading("i32", -2147483648n, 2147483647n),
-    ...reading("i64", -9223372036854775808n, 9223372036854775807n, BigInt),
-    ...reading("u8", 0n, 255n),
-    ...reading("u16", 0n, 65535n),
-    ...reading("u32", 0n, 4294967295n),
-    ...reading("u64", 0n, 18446744073709551615n, BigInt),
-    ...reading("usize", 0n, BigInt(Number.MAX_SAFE_INTEGER)),
+    ...readings,
+    ...conversions,
     compareText,
     compareFloats,
     f32_text: shortText,
