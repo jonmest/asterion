@@ -40,6 +40,7 @@
   - **Types:** the primitive types, `Option`, `Result`, `Ordering`, `List`, `Array`, `Map`, `Set`, and `Range`, with the variants of `Option` and `Result`.
   - **Effect:** `Fail`.
   - **Traits:** `Eq`, `Ord`, `Hash`, `Debug`, `Display`, `Iter`, and the operator traits `Add`, `Sub`, `Mul`, `Div`, `Rem`, and `Neg`.
+  - **Bound for effects:** `NoFail` (`[EFF-45]`).
   - **Functions:** `panic` and `assert`.
 
   A collection is declared together with its functions in a module of the standard library, such as `std/list`. So `items.map(f)` works without an import (`[EXP-39]`).
