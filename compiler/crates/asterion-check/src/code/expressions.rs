@@ -217,11 +217,13 @@ impl Checker<'_, '_> {
             None => self.unifier.variable(VariableKind::Any, Origin::Hole, node),
         };
         let visible = self.visible.clone();
+        let allowed = self.allowed_here();
         self.holes.push(Hole {
             name,
             ty,
             node,
             visible,
+            allowed,
         });
         ty
     }

@@ -13,7 +13,7 @@ use asterion_spec::SpecRule;
 use crate::checked::Checked;
 use crate::code::effects::bounds::Bounded;
 use crate::code::effects::resume::{Impossible, Resume};
-use crate::code::effects::scopes::{Limit, Need, Performed, Scope};
+use crate::code::effects::scopes::{Allowed, Limit, Need, Performed, Scope};
 use crate::code::literals::Number;
 use crate::code::operators::Demand;
 use crate::context::Context;
@@ -71,6 +71,8 @@ pub(crate) struct Hole {
     pub(crate) node: NodeId,
     /// The variables that can be used there.
     pub(crate) visible: Vec<LocalId>,
+    /// The effects that code there can have.
+    pub(crate) allowed: Allowed,
 }
 
 /// Checks the code of a function, a constant, or a test.
@@ -439,6 +441,9 @@ impl<'program> Checker<'program, '_> {
                     report = report.note(format!("`{name}` is `{}`", writer.text(*ty)));
                 }
                 names.push(name);
+            }
+            if let Some(effects) = self.allowed_text(&hole.allowed) {
+                report = report.note(effects);
             }
             self.diagnostics.warning(report);
         }

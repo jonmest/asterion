@@ -47,6 +47,12 @@ fn l() -> Unit { let g = |x| (x.0, x); let _ = g }
 fn f(x: i32) -> String { let y = "a"; let x = x + 1; ?rest }
 fn g() -> Unit { let _ = ? }
 fn h() -> i32 { 1 + ?more }
+effect Ask { fn ask() -> i32 }
+fn with_effects[E](f: fn() -> i32 does E) -> i32 does (Ask, Fail[String], E) { ?rest }
+fn handled() -> i32 { handle ?body { Ask.ask() => resume(1) } }
+fn tried() -> Result[i32, String] { try ?body }
+fn in_closure() -> fn() -> i32 does Ask { || ?rest }
+fn unknown() -> i32 { let f = || ?rest; f() }
 ----
 type Seq[T] = | Empty | Link(T, Seq[T])
 fn f[T](x: Seq[T]) -> Seq[T] { Link(x, Empty) }

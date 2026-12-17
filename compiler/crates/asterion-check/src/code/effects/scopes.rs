@@ -63,7 +63,66 @@ pub(crate) struct Need {
     waiting: Waiting,
 }
 
+/// The effects that code in one place can have.
+#[derive(Debug, Default)]
+pub(crate) struct Allowed {
+    /// Those that `try` and `handle` around it catch.
+    handled: Vec<Handled>,
+    /// Those of the function or closure around it.
+    row: Option<TyId>,
+    /// Whether that function or closure can have any effect, as a test can.
+    is_open: bool,
+}
+
 impl Checker<'_, '_> {
+    /// The effects that code can have here: those that are handled around it, and those of the
+    /// function or closure that it is in.
+    pub(crate) fn allowed_here(&self) -> Allowed {
+        let mut allowed = Allowed::default();
+        for scope in self.scopes.iter().rev() {
+            match scope {
+                Scope::Handler { handled, .. } => allowed.handled.extend(handled),
+                Scope::Function { row, .. } => {
+                    allowed.row = Some(*row);
+                    allowed.is_open = self.unifier.effects(*row).rest.is_some();
+                    break;
+                }
+            }
+        }
+        allowed
+    }
+
+    /// A sentence for the message of a hole (TYP-18). `None` if the effects are not known.
+    pub(crate) fn allowed_text(&self, allowed: &Allowed) -> Option<String> {
+        let writer = self.writer();
+        let mut names = Vec::new();
+        for handled in &allowed.handled {
+            let name = match handled.version {
+                Some(version) => writer.text(version),
+                None => self.text(handled.effect.name),
+            };
+            names.push(format!("`{name}`"));
+        }
+        let effects = self.unifier.effects(allowed.row?);
+        if effects.error.is_some() || (allowed.is_open && names.is_empty()) {
+            return None;
+        }
+        names.extend(
+            effects
+                .known
+                .iter()
+                .map(|effect| format!("`{}`", writer.text(*effect))),
+        );
+        names.dedup();
+        if names.is_empty() {
+            return Some("the code here can have no effects".to_owned());
+        }
+        Some(format!(
+            "the code here can have the effects {}",
+            names.join(", ")
+        ))
+    }
+
     /// Checks code whose effects have to be among those of `row`.
     pub(crate) fn in_function<T>(
         &mut self,
