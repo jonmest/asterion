@@ -218,7 +218,7 @@ impl Project<'_> {
             };
             self.add_code(declaration, &needs, body, &mut program);
         }
-        program
+        program.with_ordered_values()
     }
 
     /// The function of foreign code that this declares.
@@ -258,6 +258,9 @@ impl Project<'_> {
                 body,
             });
             return;
+        }
+        if let SignatureKind::Const(_) = signature.kind {
+            program.values.push(id);
         }
         let generics = signature.generics.iter();
         program.functions.push(Function {

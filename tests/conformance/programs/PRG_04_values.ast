@@ -1,0 +1,34 @@
+type Limits = { low: i32, high: i32 } deriving (Eq)
+
+let greeting: String = "Hello, ${name}!"
+
+let name: String = "Anna"
+
+let limits: Limits = Limits { low: 1, high: double(largest) }
+
+let largest: i32 = 50
+
+let squares: Array[i32] = [1, 2, 3].map(|number| number * number)
+
+let add: fn(i32) -> i32 = |number| number + largest
+
+fn double(number: i32) -> i32 { number * 2 + none }
+
+let none: i32 = 0
+
+fn total() -> i32 { squares.fold(0, |sum, number| sum + number) }
+
+test "values can be used before they are written" {
+  assert(greeting == "Hello, Anna!")
+  assert(limits == Limits { low: 1, high: 100 })
+}
+
+test "values are calculated with functions and closures" {
+  assert(squares == [1, 4, 9] && total() == 14)
+  assert(add(1) == 51)
+}
+
+test "a variable can have the name of a value" {
+  let largest = 3
+  assert(largest == 3 && limits.high == 100)
+}

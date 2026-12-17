@@ -48,6 +48,14 @@ impl Target {
     }
 }
 
+impl Shared {
+    /// The variable that keeps a value outside of functions.
+    pub(crate) fn value(&self, id: ItemId) -> String {
+        let function = self.functions.get(&id);
+        format!("{}$value", function.map_or("", String::as_str))
+    }
+}
+
 /// What the code of every function needs to know about the others.
 pub(crate) struct Shared {
     /// The names of all functions and implementations.
@@ -190,10 +198,7 @@ impl<'program> Code<'program> {
                 format!("{space}return;\n")
             }
             Expr::Literal(_) | Expr::Variable(_) if target == Target::Ignored => String::new(),
-            Expr::Assign { variable, value } => {
-                let assigned = self.statements(*value, Target::Variable(*variable), depth);
-                assigned + &nothing(target, depth)
-            }
+            Expr::Assign { variable, value } => self.assign(*variable, *value, target, depth),
             Expr::Loop { id, body } => self.loop_(*id, *body, depth) + &nothing(target, depth),
             Expr::Break(_) | Expr::Continue(_) | Expr::Return(_) => self.jump(id, depth),
             Expr::Literal(_)
@@ -201,6 +206,7 @@ impl<'program> Code<'program> {
             | Expr::Call { .. }
             | Expr::Apply { .. }
             | Expr::Function(_)
+            | Expr::Value(_)
             | Expr::Closure { .. }
             | Expr::Tuple(_)
             | Expr::Create { .. }
@@ -223,6 +229,11 @@ impl<'program> Code<'program> {
             | Expr::Try { .. }
             | Expr::Panic(_) => self.last(id, target, depth),
         }
+    }
+
+    fn assign(&self, variable: VariableId, value: ExprId, target: Target, depth: usize) -> String {
+        let assigned = self.statements(value, Target::Variable(variable), depth);
+        assigned + &nothing(target, depth)
     }
 
     /// A value that becomes one statement.
@@ -282,6 +293,7 @@ impl<'program> Code<'program> {
                 format!("{function}({arguments})")
             }
             Expr::Function(used) => self.shared.function_value(used, self.scope()),
+            Expr::Value(value) => self.shared.value(*value),
             Expr::Closure {
                 parameters,
                 effects,
@@ -401,6 +413,7 @@ impl<'program> Code<'program> {
             | Expr::Call { .. }
             | Expr::Apply { .. }
             | Expr::Function(_)
+            | Expr::Value(_)
             | Expr::Tuple(_)
             | Expr::Array { .. }
             | Expr::List { .. }

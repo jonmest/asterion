@@ -11,6 +11,7 @@ mod traits_display;
 mod tree;
 mod ty;
 mod used;
+mod values;
 
 pub use built_in::{BitOperation, BuiltIn, WrappingOperation};
 pub use pattern::{FieldPattern, Length, Pattern};

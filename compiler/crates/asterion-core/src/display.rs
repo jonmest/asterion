@@ -2,6 +2,8 @@
 
 use std::fmt::{self, Display, Formatter};
 
+use asterion_span::ItemId;
+
 use crate::pattern::{Length, Pattern};
 use crate::tree::{
     Arithmetic, Arm, Body, Comparison, Effects, Expr, ExprId, Field, Foreign, Handler, Literal,
@@ -24,6 +26,9 @@ impl Display for Program {
             code.write(f, function.body.value, 0)?;
             f.write_str("\n")?;
         }
+        for value in &self.values {
+            writeln!(f, "let {}", self.value(*value))?;
+        }
         for implementation in &self.implementations {
             self.implementation(f, implementation)?;
         }
@@ -37,6 +42,13 @@ impl Display for Program {
 }
 
 impl Program {
+    /// The name of a value outside of functions.
+    fn value(&self, id: ItemId) -> String {
+        let mut functions = self.functions.iter();
+        let function = functions.find(|function| function.id == id);
+        function.map_or_else(|| "?".to_owned(), |function| function.name.clone())
+    }
+
     fn code<'program>(&'program self, body: &'program Body) -> Code<'program> {
         Code {
             program: self,
@@ -59,8 +71,9 @@ impl Code<'_> {
             Expr::Variable(id) => write!(f, "{id:?}"),
             Expr::Block { steps, value } => self.block(f, steps, *value, depth),
             Expr::Match { value, arms } => self.arms(f, *value, arms, depth),
-            Expr::Call { .. } | Expr::Apply { .. } => self.any_call(f, id, depth),
-            Expr::Function(used) => f.write_str(&self.program.used(used)),
+            Expr::Call { .. } | Expr::Apply { .. } | Expr::Function(_) | Expr::Value(_) => {
+                self.named(f, id, depth)
+            }
             Expr::Closure {
                 parameters,
                 effects,
@@ -103,11 +116,8 @@ impl Code<'_> {
             Expr::Perform { .. } | Expr::Try { .. } | Expr::Handle { .. } | Expr::Resume(_) => {
                 self.effect(f, id, depth)
             }
-            Expr::Defer(value) => {
-                f.write_str("defer ")?;
-                self.write(f, *value, depth)
-            }
-            Expr::Assign { .. }
+            Expr::Defer(_)
+            | Expr::Assign { .. }
             | Expr::Loop { .. }
             | Expr::Break(_)
             | Expr::Continue(_)
@@ -116,9 +126,13 @@ impl Code<'_> {
         }
     }
 
-    /// Assignments, loops, and what leaves code.
+    /// Assignments, loops, `defer`, and what leaves code.
     fn control(&self, f: &mut Formatter<'_>, id: ExprId, depth: usize) -> fmt::Result {
         let expr = &self.body.expressions[id];
+        if let Expr::Defer(value) = expr {
+            f.write_str("defer ")?;
+            self.write(f, *value, depth)?;
+        }
         if let Expr::Assign { variable, value } = expr {
             write!(f, "{variable:?} = ")?;
             self.write(f, *value, depth)?;
@@ -140,8 +154,15 @@ impl Code<'_> {
         Ok(())
     }
 
-    fn any_call(&self, f: &mut Formatter<'_>, id: ExprId, depth: usize) -> fmt::Result {
+    /// Calls, and what is declared outside of the code.
+    fn named(&self, f: &mut Formatter<'_>, id: ExprId, depth: usize) -> fmt::Result {
         let expr = &self.body.expressions[id];
+        if let Expr::Function(used) = expr {
+            f.write_str(&self.program.used(used))?;
+        }
+        if let Expr::Value(value) = expr {
+            f.write_str(&self.program.value(*value))?;
+        }
         if let Expr::Call {
             used,
             arguments,

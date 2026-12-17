@@ -68,6 +68,9 @@ impl Lowering<'_, '_> {
     /// Functions, method calls, and effects.
     fn value_of(&mut self, id: ExprId) -> Result<Expr, ErrorReported> {
         let content = &self.code.body.expressions[id].content;
+        if let asterion_resolve::Expr::Const(value) = content {
+            return Ok(Expr::Value(*value));
+        }
         if let asterion_resolve::Expr::Function(_) | asterion_resolve::Expr::FunctionOf { .. } =
             content
         {

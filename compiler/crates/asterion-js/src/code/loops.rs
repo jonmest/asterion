@@ -298,6 +298,7 @@ impl Code<'_> {
             | Expr::Variable(_)
             | Expr::Apply { .. }
             | Expr::Function(_)
+            | Expr::Value(_)
             | Expr::Closure { .. }
             | Expr::Tuple(_)
             | Expr::Create { .. }

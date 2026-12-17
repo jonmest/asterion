@@ -38,6 +38,7 @@ impl Program {
         let used = search.finish();
         self.functions
             .retain(|function| used.contains(&function.id));
+        self.values.retain(|value| used.contains(value));
         self.foreign.retain(|foreign| used.contains(&foreign.id));
         self.implementations
             .retain(|implementation| used.contains(&implementation.id));
@@ -46,7 +47,7 @@ impl Program {
 }
 
 /// The search for everything that is used.
-struct Search<'program> {
+pub(crate) struct Search<'program> {
     functions: UnorderedMap<ItemId, &'program Function>,
     implementations: UnorderedMap<ItemId, &'program Implementation>,
     found: UnorderedSet<ItemId>,
@@ -55,7 +56,7 @@ struct Search<'program> {
 }
 
 impl<'program> Search<'program> {
-    fn new(program: &'program Program) -> Self {
+    pub(crate) fn new(program: &'program Program) -> Self {
         let mut functions = UnorderedMap::default();
         for function in &program.functions {
             functions.insert(function.id, function);
@@ -72,7 +73,7 @@ impl<'program> Search<'program> {
         }
     }
 
-    fn finish(mut self) -> UnorderedSet<ItemId> {
+    pub(crate) fn finish(mut self) -> UnorderedSet<ItemId> {
         while let Some(item) = self.left.pop() {
             if !self.found.insert(item) {
                 continue;
@@ -87,10 +88,13 @@ impl<'program> Search<'program> {
         self.found
     }
 
-    fn body(&mut self, body: &Body) {
+    pub(crate) fn body(&mut self, body: &Body) {
         for (_, expr) in body.expressions.iter() {
             if let Expr::Call { used, .. } | Expr::Function(used) = expr {
                 self.used(used);
+            }
+            if let Expr::Value(value) = expr {
+                self.left.push(*value);
             }
         }
     }

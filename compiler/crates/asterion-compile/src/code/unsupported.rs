@@ -5,7 +5,7 @@
 
 use asterion_check::{Ty, TyId, Types};
 use asterion_diag::{Diagnostics, Location, Report, ice};
-use asterion_resolve::{Body, Expr, SignatureKind};
+use asterion_resolve::{Body, Expr};
 use asterion_span::{ItemId, NodeId};
 use asterion_spec::SpecRule;
 
@@ -20,7 +20,6 @@ struct Feature {
     what: &'static str,
 }
 
-const CONSTANTS: Feature = Feature::new(SpecRule::PRG_04, "values outside of functions are");
 const HOLES: Feature = Feature::new(SpecRule::TYP_18, "running code with a hole is");
 const OTHERS: Feature = Feature::new(SpecRule::EXP_01, "this kind of code is");
 
@@ -41,12 +40,6 @@ pub(crate) fn check(code: &Code<'_, '_>) -> Diagnostics {
     let mut report = |feature: Feature, node| {
         diagnostics.error(feature.report(Location::node(code.item, node)));
     };
-    let found = code.project.item(code.item);
-    let name = found.map_or(NodeId::ROOT, |item| item.name);
-    if let SignatureKind::Const(_) = code.signature.kind {
-        report(CONSTANTS, name);
-        return diagnostics;
-    }
     for (_, expr) in code.body.expressions.iter() {
         if let Some(feature) = unsupported_expr(&expr.content) {
             report(feature, expr.node);
@@ -149,8 +142,8 @@ fn unsupported_expr(expr: &Expr) -> Option<Feature> {
         | Expr::Text(_)
         | Expr::Display(_)
         | Expr::Binary { .. }
+        | Expr::Const(_)
         | Expr::Unary { .. } => None,
-        Expr::Const(_) => Some(CONSTANTS),
         Expr::Hole(_) => Some(HOLES),
         Expr::Error(_) | Expr::Template { .. } => Some(OTHERS),
     }

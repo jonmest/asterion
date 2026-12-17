@@ -71,6 +71,7 @@ fn parts(expr: &Expr) -> Vec<ExprId> {
         Expr::Literal(_)
         | Expr::Variable(_)
         | Expr::Function(_)
+        | Expr::Value(_)
         | Expr::Break(_)
         | Expr::Continue(_)
         | Expr::Closure { .. }
@@ -159,6 +160,7 @@ impl Code<'_> {
             | Expr::Call { .. }
             | Expr::Apply { .. }
             | Expr::Function(_)
+            | Expr::Value(_)
             | Expr::Closure { .. }
             | Expr::Tuple(_)
             | Expr::Create { .. }

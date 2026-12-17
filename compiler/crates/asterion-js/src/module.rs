@@ -92,6 +92,10 @@ fn declarations(program: &Program, shared: &Shared, folder: &str) -> String {
         text.push('\n');
         text.push_str(&shared.implementation(implementation));
     }
+    // Implementations come first, because the code of a value can use them.
+    for value in &program.values {
+        text.push_str(&value_of(*value, shared));
+    }
     text
 }
 
@@ -125,6 +129,13 @@ fn identifier(name: &str) -> String {
         return format!("trait_{name}");
     }
     name
+}
+
+/// Calculates a value outside of functions, and keeps the result.
+fn value_of(value: ItemId, shared: &Shared) -> String {
+    let function = shared.functions.get(&value);
+    let function = function.map_or("", String::as_str);
+    format!("\nconst {} = {function}();\n", shared.value(value))
 }
 
 fn declaration(function: &Function, shared: &Shared) -> String {

@@ -22,6 +22,10 @@ pub type VariableId = ArenaIndex<Variable>;
 pub struct Program {
     /// All functions, in the order of the files and of the code in them.
     pub functions: Vec<Function>,
+    /// The values outside of functions, each one after those that its code needs (PRG-04). The code
+    /// of a value is the function with the same ID, which has no parameters and no effects. It runs
+    /// once, before `main` and the tests.
+    pub values: Vec<ItemId>,
     /// All functions of foreign code, in the same order.
     pub foreign: Vec<Foreign>,
     /// All traits, in the same order.
@@ -169,6 +173,8 @@ pub enum Expr {
     },
     /// A declared function as a value.
     Function(Used),
+    /// A value outside of functions.
+    Value(ItemId),
     /// A function without a name, which can use the variables around it.
     Closure {
         /// Its parameters.
