@@ -1,10 +1,19 @@
-//! Functions of traits and implementations (TYP-19).
+//! Compares the functions of an implementation with those of the trait (TYP-19).
 
-use asterion_resolve::Enclosing;
+use asterion_diag::{Diagnostics, Location, Report};
+use asterion_resolve::{
+    Enclosing, FunctionSignature, Generic, ParamId, Signature, SignatureKind, TypeId,
+};
+use asterion_span::{ItemId, NodeId, Symbol};
+use asterion_spec::SpecRule;
 
 use crate::checker;
+use crate::code::calls;
 use crate::context::{Context, Implemented};
-use crate::types::ty::Types;
+use crate::traits::declared;
+use crate::types::display::Writer;
+use crate::types::ty::{Ty, TyId, Types};
+use crate::types::unify::{Comparison, Unifier};
 use crate::types::written;
 use crate::types::written::{Source, Written};
 
@@ -29,4 +38,264 @@ pub(crate) fn is_in_broken_implementation(enclosing: Enclosing, context: &Contex
         written.ty(implementation.target, source)
     });
     types.has_error(target)
+}
+
+/// A function of an implementation, and the one in the trait that it stands for.
+struct Pair<'program, 'state> {
+    context: Context<'program>,
+    item: ItemId,
+    own: Side<'state>,
+    /// The function in the trait.
+    wanted: Side<'program>,
+    wanted_item: ItemId,
+    /// The name of the trait.
+    of: Symbol,
+    diagnostics: &'state mut Diagnostics,
+}
+
+#[derive(Clone, Copy)]
+struct Side<'signature> {
+    signature: &'signature Signature,
+    function: &'signature FunctionSignature,
+    /// How many type parameters come from the trait or implementation around the function.
+    outer: usize,
+}
+
+impl<'signature> Side<'signature> {
+    fn new(signature: &'signature Signature) -> Option<Self> {
+        let SignatureKind::Function(function) = &signature.kind else {
+            return None;
+        };
+        Some(Self {
+            signature,
+            function,
+            outer: signature.enclosing?.generics,
+        })
+    }
+
+    /// The type parameters of the function itself.
+    fn generics(&self) -> &'signature [Generic] {
+        self.signature
+            .generics
+            .get(self.outer..)
+            .unwrap_or_default()
+    }
+
+    fn is_row(&self, position: usize) -> bool {
+        written::is_row(self.signature, ParamId::new(self.outer + position))
+    }
+}
+
+/// Compares a function of an implementation with the trait. Functions of traits are always fine.
+pub(crate) fn check(
+    item: ItemId,
+    signature: &Signature,
+    context: &Context<'_>,
+    diagnostics: &mut Diagnostics,
+) {
+    let found = signature
+        .enclosing
+        .and_then(|enclosing| context.implementation(enclosing.item));
+    let Some(Implemented {
+        signature: around,
+        implementation,
+        ..
+    }) = found
+    else {
+        return;
+    };
+    let Ok(of) = implementation.of else { return };
+    let mut members = implementation.members.iter();
+    let Some(member) = members.find(|member| member.item == item) else {
+        return;
+    };
+    let Some(declared) = context.declared_trait(of) else {
+        return;
+    };
+    let mut wanted = declared.members.iter();
+    let Some(wanted) = wanted.find(|wanted| wanted.name == member.name) else {
+        let (of, name) = (context.text(of.name), context.text(member.name));
+        let message = format!("the trait `{of}` has no function called `{name}`");
+        diagnostics.error(Report::new(
+            SpecRule::TYP_19,
+            context.name_of(item),
+            message,
+        ));
+        return;
+    };
+    let other = (context.signatures)(wanted.item).and_then(Side::new);
+    if let (Some(own), Some(other)) = (Side::new(signature), other) {
+        let mut pair = Pair {
+            context: *context,
+            item,
+            own,
+            wanted: other,
+            wanted_item: wanted.item,
+            of: of.name,
+            diagnostics,
+        };
+        if pair.has_same_shape() {
+            pair.compare_types(Source::new(&around.types, &[]), implementation.target);
+        }
+    }
+}
+
+impl<'program> Pair<'program, '_> {
+    fn report(&mut self, rule: SpecRule, place: Location, message: String) {
+        let of = self.context.text(self.of);
+        let wanted = self.context.name_of(self.wanted_item);
+        let report = Report::new(rule, place, message);
+        let label = format!("the function in the trait `{of}`");
+        self.diagnostics.error(report.label(wanted, label));
+    }
+
+    /// Compares everything that does not need types.
+    fn has_same_shape(&mut self) -> bool {
+        let (own, wanted) = (self.own, self.wanted);
+        let name = self.context.name_of(self.item);
+        let count = |side: Side<'_>| side.function.parameters.len();
+        let needs_self = has_self(wanted, &self.context);
+        let problem = if needs_self != has_self(own, &self.context) {
+            let message = if needs_self {
+                "in the trait, this function has `self` as its first parameter"
+            } else {
+                "in the trait, this function has no parameter `self`"
+            };
+            Some(message.to_owned())
+        } else if count(own) != count(wanted) {
+            Some(wrong_count(count(wanted), count(own), "parameter"))
+        } else if own.generics().len() != wanted.generics().len() {
+            let (wanted, own) = (wanted.generics().len(), own.generics().len());
+            Some(wrong_count(wanted, own, "type parameter"))
+        } else {
+            None
+        };
+        if let Some(message) = problem {
+            self.report(SpecRule::TYP_19, name, message);
+            return false;
+        }
+        let mut is_same = true;
+        let pairs = own.generics().iter().zip(wanted.generics());
+        for (position, (generic, other)) in pairs.enumerate() {
+            if let Some(message) = self.problem_of_generic(position, generic, other) {
+                let place = Location::node(self.item, generic.node);
+                self.report(SpecRule::TYP_20, place, message);
+                is_same = false;
+            }
+        }
+        is_same
+    }
+
+    /// The trait decides what a type parameter can be, so an implementation cannot ask for more.
+    fn problem_of_generic(
+        &self,
+        position: usize,
+        own: &Generic,
+        wanted: &Generic,
+    ) -> Option<String> {
+        let (is_row, should_be_row) = (self.own.is_row(position), self.wanted.is_row(position));
+        if is_row != should_be_row {
+            let what = if should_be_row { "effects" } else { "a type" };
+            return Some(format!("in the trait, this stands for {what}"));
+        }
+        let known = wanted.bounds.iter().filter_map(|bound| bound.of.ok());
+        let known: Vec<_> = known
+            .flat_map(|of| declared::with_required(of, &self.context))
+            .collect();
+        let mut bounds = own.bounds.iter().filter_map(|bound| bound.of.ok());
+        let extra = bounds.find(|of| !known.contains(of))?;
+        let name = self.context.text(extra.name);
+        Some(format!("the trait does not ask for `{name}` here"))
+    }
+
+    /// Compares the types. In the trait, `Self` stands for the type of the implementation.
+    fn compare_types(&mut self, around: Source<'_>, target: TypeId) {
+        let (context, own, wanted) = (self.context, self.own, self.wanted);
+        let mut unifier = Unifier::new();
+        let parameters = checker::own_parameters(own.signature, &mut unifier.types);
+        let (outer, inner) = parameters.split_at(own.outer.min(parameters.len()));
+        let target = Written::silent(context, self.item, &mut unifier.types, |written| {
+            written.ty(
+                target,
+                Source {
+                    arguments: outer,
+                    ..around
+                },
+            )
+        });
+        let mut arguments = vec![target];
+        arguments.extend(inner);
+        let mut types = |item, side: Side<'_>, arguments: &[TyId]| {
+            Written::silent(context, item, &mut unifier.types, |all| {
+                let source = Source::new(&side.signature.types, arguments);
+                written::function_types(all, side.function, source)
+            })
+        };
+        let found = types(self.item, own, &parameters);
+        let expected = types(self.wanted_item, wanted, &arguments);
+        let nodes = own.function.parameters.iter().map(|parameter| parameter.ty);
+        let nodes = nodes.chain([own.function.result]);
+        let found_types = found.parameters.iter().chain([&found.result]);
+        let pairs = found_types.zip(expected.parameters.iter().chain([&expected.result]));
+        for ((found, expected), ty) in pairs.zip(nodes) {
+            if unifier.compare(*found, *expected) == Comparison::Different {
+                let place = Location::node(self.item, node_of(own.signature, ty));
+                let (found, expected) = self.writer(&unifier).both(*found, *expected);
+                let message = format!("the trait needs `{expected}` here, and not `{found}`");
+                self.report(SpecRule::TYP_19, place, message);
+            }
+        }
+        self.compare_effects(&unifier, found.row, expected.row);
+    }
+
+    /// An implementation can have fewer effects than the trait allows (EFF-09).
+    fn compare_effects(&mut self, unifier: &Unifier, found: TyId, expected: TyId) {
+        let (Ty::Row(found), Ty::Row(expected)) = (unifier.get(found), unifier.get(expected))
+        else {
+            return;
+        };
+        let mut effects = found.effects.iter();
+        let Some(extra) = effects.find(|effect| {
+            !unifier.types.has_error(**effect) && !expected.effects.contains(effect)
+        }) else {
+            return;
+        };
+        let name = self.writer(unifier).text(*extra);
+        let message = format!("the trait does not allow the effect `{name}` here");
+        let mut written = self.own.function.effects.effects.iter();
+        let node = written.find(|effect| {
+            matches!(unifier.types.get(*extra), Ty::Effect(item, _) if *item == effect.effect)
+        });
+        let place = match node {
+            Some(effect) => Location::node(self.item, effect.node),
+            None => self.context.name_of(self.item),
+        };
+        self.report(SpecRule::EFF_09, place, message);
+    }
+
+    fn writer<'types>(&'types self, unifier: &'types Unifier) -> Writer<'program, 'types, Unifier> {
+        Writer {
+            context: self.context,
+            generics: &self.own.signature.generics,
+            types: unifier,
+        }
+    }
+}
+
+/// The place of a written type.
+fn node_of(signature: &Signature, ty: TypeId) -> NodeId {
+    signature.types[ty].node
+}
+
+fn has_self(side: Side<'_>, context: &Context<'_>) -> bool {
+    let first = side.function.parameters.first();
+    first.is_some_and(|first| first.name == context.program().symbols.intern("self"))
+}
+
+fn wrong_count(wanted: usize, found: usize, what: &str) -> String {
+    format!(
+        "in the trait, this function has {}, but here {}",
+        calls::count(wanted, what),
+        calls::count(found, what)
+    )
 }

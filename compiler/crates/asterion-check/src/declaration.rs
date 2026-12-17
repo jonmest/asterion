@@ -55,6 +55,7 @@ pub fn check_signature(item: ItemId, signature: &Signature, context: &Context<'_
     match &signature.kind {
         SignatureKind::Function(function) => {
             written.row(&function.effects, source, NodeId::ROOT);
+            functions::check(item, signature, context, &mut diagnostics);
         }
         SignatureKind::Effect(operations) => {
             for operation in operations {

@@ -1,0 +1,43 @@
+---
+source: crates/asterion-check/tests/it/cases.rs
+expression: "report(include_str!(\"../cases/trait_functions.txt\"))"
+---
+trait Shape { fn area(self) -> i32 }
+impl Shape for i32 { fn area(self) -> i32 { 1 }; fn color(self) -> i32 { 1 } }
+=> main:2 error[TYP-19] `color`: the trait `Shape` has no function called `color`
+
+trait Shape {
+  fn one(self) -> i32
+  fn two() -> i32
+  fn three(self, x: i32) -> i32
+  fn four[A](self, x: A) -> i32
+  fn five(self, x: Self) -> Self
+  fn six[A](self, f: fn() -> i32 / A) -> i32
+  fn seven[A](self, f: A) -> i32
+}
+impl Shape for Option[i32] {
+  fn one() -> i32 { 1 }
+  fn two(self) -> i32 { 1 }
+  fn three(self) -> i32 { 1 }
+  fn four(self, x: i32) -> i32 { 1 }
+  fn five(self, x: i32) -> Option[String] { None }
+  fn six[A](self, f: A) -> i32 { 1 }
+  fn seven[A: Shape](self, f: A) -> i32 { 1 }
+}
+=> main:11 error[TYP-19] `one`: in the trait, this function has `self` as its first parameter [line 2: the function in the trait `Shape`]
+=> main:12 error[TYP-19] `two`: in the trait, this function has no parameter `self` [line 3: the function in the trait `Shape`]
+=> main:13 error[TYP-19] `three`: in the trait, this function has 2 parameters, but here 1 parameter [line 4: the function in the trait `Shape`]
+=> main:14 error[TYP-19] `four`: in the trait, this function has 1 type parameter, but here no type parameters [line 5: the function in the trait `Shape`]
+=> main:15 error[TYP-19] `i32`: the trait needs `Option[i32]` here, and not `i32` [line 6: the function in the trait `Shape`]
+=> main:15 error[TYP-19] `Option[String]`: the trait needs `Option[i32]` here, and not `Option[String]` [line 6: the function in the trait `Shape`]
+=> main:16 error[TYP-20] `A`: in the trait, this stands for effects [line 7: the function in the trait `Shape`]
+=> main:17 error[TYP-20] `A`: the trait does not ask for `Shape` here [line 8: the function in the trait `Shape`]
+=> main:17 error[TYP-20] `Shape`: bounds are not supported yet
+
+import std/console.{Console}
+trait Save { fn save(self) -> Unit / {Fail[String]}; fn load() -> Unit }
+impl Save for i32 { fn save(self) -> Unit / {Fail[i32]} { () }; fn load() -> Unit / {Console} { () } }
+impl Save for i64 { fn save(self) -> Unit / {Console, Fail[String]} { () }; fn load() -> Unit { () } }
+=> main:3 error[EFF-09] `Fail[i32]`: the trait does not allow the effect `Fail[i32]` here [line 2: the function in the trait `Save`]
+=> main:3 error[EFF-09] `Console`: the trait does not allow the effect `Console` here [line 2: the function in the trait `Save`]
+=> main:4 error[EFF-09] `Console`: the trait does not allow the effect `Console` here [line 2: the function in the trait `Save`]

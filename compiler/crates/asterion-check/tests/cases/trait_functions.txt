@@ -1,0 +1,26 @@
+trait Shape { fn area(self) -> i32 }
+impl Shape for i32 { fn area(self) -> i32 { 1 }; fn color(self) -> i32 { 1 } }
+----
+trait Shape {
+  fn one(self) -> i32
+  fn two() -> i32
+  fn three(self, x: i32) -> i32
+  fn four[A](self, x: A) -> i32
+  fn five(self, x: Self) -> Self
+  fn six[A](self, f: fn() -> i32 / A) -> i32
+  fn seven[A](self, f: A) -> i32
+}
+impl Shape for Option[i32] {
+  fn one() -> i32 { 1 }
+  fn two(self) -> i32 { 1 }
+  fn three(self) -> i32 { 1 }
+  fn four(self, x: i32) -> i32 { 1 }
+  fn five(self, x: i32) -> Option[String] { None }
+  fn six[A](self, f: A) -> i32 { 1 }
+  fn seven[A: Shape](self, f: A) -> i32 { 1 }
+}
+----
+import std/console.{Console}
+trait Save { fn save(self) -> Unit / {Fail[String]}; fn load() -> Unit }
+impl Save for i32 { fn save(self) -> Unit / {Fail[i32]} { () }; fn load() -> Unit / {Console} { () } }
+impl Save for i64 { fn save(self) -> Unit / {Console, Fail[String]} { () }; fn load() -> Unit { () } }

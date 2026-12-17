@@ -92,6 +92,12 @@ fn traits() {
     assert_snapshot!(report(include_str!("../cases/traits.txt")));
 }
 
+// [TYP-19], [TYP-20], [EFF-09]
+#[test]
+fn trait_functions() {
+    assert_snapshot!(report(include_str!("../cases/trait_functions.txt")));
+}
+
 // [PRG-02], [PRG-03]
 #[test]
 fn starting() {
