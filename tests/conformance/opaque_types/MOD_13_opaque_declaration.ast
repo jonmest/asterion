@@ -1,0 +1,8 @@
+import modules/marks
+
+test "public and package opaque declarations" {
+  let mark = marks.mark(3)
+  assert(marks.value(mark) == 3)
+  let hidden = marks.hidden(4)
+  assert(marks.hidden_value(hidden) == 4)
+}

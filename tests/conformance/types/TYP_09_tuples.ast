@@ -1,0 +1,24 @@
+type Pair = (i32, String)
+
+fn swap[A, B](pair: (A, B)) -> (B, A) { (pair.1, pair.0) }
+
+fn take(pair: Pair) -> i32 { pair.0 }
+
+fn one(value: (i32)) -> i32 { value }
+
+test "tuples are structural products of fixed length" {
+  let p: Pair = (1, "a")
+  let q = (p.0 + 1, "b")
+  assert(take(p) == 1 && take(q) == 2)
+  let (s, n) = swap(q)
+  assert(s == "b" && n == 2)
+  let nested = ((1, 2), (true, 'c'))
+  assert(nested.0.1 == 2 && nested.1.0)
+}
+
+test "a one element tuple is just its element" {
+  let (x) = 5
+  let single: i32 = (5,)
+  assert(x == 5 && single + 1 == 6 && (5,) == 5)
+  assert(one((7,)) == 7)
+}

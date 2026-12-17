@@ -1,0 +1,18 @@
+effect Ask { fn ask() -> i32 }
+
+fn broken() -> i32 / {Fail[i32]} { panic("boom") }
+
+// panics: boom
+test "a failure handler cannot catch a panic" {
+  let _: Result[i32, i32] = try broken()
+}
+
+// panics: boom
+test "a handler cannot catch a panic" {
+  let _ = handle {
+    let _ = Ask.ask()
+    panic("boom")
+  } {
+    Ask.ask() => resume(0)
+  }
+}

@@ -1,0 +1,16 @@
+pub opaque type Mark = i32
+pub(pkg) opaque type Hidden = i32
+
+pub fn mark(n: i32) -> Mark { Mark(n) }
+
+pub fn value(m: Mark) -> i32 {
+  let Mark(n) = m
+  n
+}
+
+pub(pkg) fn hidden(n: i32) -> Hidden { Hidden(n) }
+
+pub(pkg) fn hidden_value(h: Hidden) -> i32 {
+  let Hidden(n) = h
+  n
+}

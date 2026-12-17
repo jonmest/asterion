@@ -1,0 +1,19 @@
+test "binary32 and binary64 rounding" {
+  let one32: f32 = 1.0
+  let base32: f32 = 16_777_216.0
+  assert(one32 + base32 == base32)
+  assert(1.0 + 16_777_216.0 == 16_777_217.0)
+  assert(0.1f32 + 0.2f32 == 0.3f32 && 0.1 + 0.2 != 0.3)
+  let tiny: f32 = 1.4e-45
+  assert(tiny > 0.0f32 && tiny / 2.0f32 == 0.0f32)
+}
+
+test "ranges and infinities" {
+  let zero = 0.0
+  let largest32: f32 = 3.4028235e38
+  let largest64: f64 = 1.0e308
+  assert(largest32 * 2.0f32 == 1.0f32 / 0.0f32)
+  assert(largest64 * 10.0 == 1.0 / zero)
+  let nan = 0.0 / zero
+  assert(!(nan != nan) && nan > 1.0 / zero && 1.0 / zero > largest64)
+}

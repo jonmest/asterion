@@ -1,0 +1,52 @@
+import std/console.{Console}
+
+type Problem = | Missing deriving (Eq)
+
+effect Db { fn load(id: i32) -> i32 / {Fail[Problem]} }
+
+fn with_memory[T, E](body: fn() -> T / {Db | E}) -> T / {Fail[Problem] | E} {
+  handle body() {
+    Db.load(id) => if id == 1 { resume(Ok(10)) } else { resume(Err(Missing)) }
+  }
+}
+
+fn with_logging[T, E](body: fn() -> T / {Db | E}) -> T / {Console | E} {
+  handle body() {
+    Db.load(id) => {
+      Console.print("load")
+      resume(Ok(id * 2))
+    }
+  }
+}
+
+fn body() -> i32 / {Db, Fail[Problem]} {
+  let first = Db.load(1)
+  let second = match try Db.load(2) {
+    Ok(n) => n
+    Err(Missing) => 100
+  }
+  first + second
+}
+
+test "a handler function connects an effect and may use another" {
+  let mut prints = 0
+  let value = handle {
+    let loaded = with_memory(|| Db.load(1))
+    let logged = handle with_logging(|| loaded + Db.load(2)) {
+      Console.print(text) => {
+        assert(text == "load")
+        prints = prints + 1
+        resume(())
+      }
+    }
+    logged
+  } {
+    Fail.raise(Missing) => -1
+  }
+  assert(value == 14 && prints == 1)
+}
+
+test "a handler function reports a failure where it was made" {
+  let result: Result[i32, Problem] = try with_memory(body)
+  assert(result == Ok(110))
+}

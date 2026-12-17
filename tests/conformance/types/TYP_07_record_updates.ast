@@ -1,0 +1,37 @@
+type Price = { amount: i32, currency: String } deriving (Eq)
+type Order = { id: i32, price: Price, count: i32 } deriving (Eq)
+
+effect Next { fn next() -> i32 }
+
+fn make() -> Order / {Next} {
+  Order { id: Next.next(), price: Price { amount: 5, currency: "SEK" }, count: 2 }
+}
+
+test "an update copies the other fields and leaves the old record alone" {
+  let old = Order { id: 1, price: Price { amount: 5, currency: "SEK" }, count: 2 }
+  let new = { old with count: 9 }
+  assert(old.count == 2 && new.count == 9)
+  assert(new.id == old.id && new.price == old.price)
+  assert(new == Order { id: 1, price: Price { amount: 5, currency: "SEK" }, count: 9 })
+}
+
+test "nested records are not changed" {
+  let old = Order { id: 1, price: Price { amount: 5, currency: "SEK" }, count: 2 }
+  let new = { old with price: { old.price with amount: 8 } }
+  assert(old.price.amount == 5 && new.price.amount == 8)
+  assert(new.price.currency == "SEK" && new.id == 1 && new.count == 2)
+}
+
+test "the base is evaluated once and before the fields" {
+  let mut calls = 0
+  let result = handle {
+    let base = { make() with count: Next.next() }
+    base
+  } {
+    Next.next() => {
+      calls = calls + 1
+      resume(calls)
+    }
+  }
+  assert(calls == 2 && result.id == 1 && result.count == 2 && result.price.amount == 5)
+}

@@ -1,0 +1,49 @@
+effect State[S] {
+  fn get() -> S
+  fn put(value: S) -> Unit
+}
+
+fn work() -> Bool / {State[i32], State[Bool]} {
+  let n: i32 = State.get()
+  let flag: Bool = State.get()
+  State.put(n + 1)
+  flag
+}
+
+fn direct_bool() -> Bool / {State[i32], State[Bool]} { State.get() }
+
+test "the result and argument types pick the effect version" {
+  let result = handle work() {
+    State[i32].get() => resume(41)
+    State[Bool].get() => resume(true)
+    State[i32].put(value) => {
+      assert(value == 42)
+      resume(())
+    }
+    State[Bool].put(_) => resume(())
+  }
+  assert(result)
+}
+
+test "the expected type of a return picks the effect version" {
+  let result = handle direct_bool() {
+    State[i32].get() => resume(0)
+    State[Bool].get() => resume(false)
+    State[i32].put(_) => resume(())
+    State[Bool].put(_) => resume(())
+  }
+  assert(!result)
+}
+
+test "the type of an argument picks the effect version" {
+  let result = handle work() {
+    State[i32].get() => resume(41)
+    State[Bool].get() => resume(true)
+    State[i32].put(value) => {
+      assert(value == 42)
+      resume(())
+    }
+    State[Bool].put(_) => panic("wrong version")
+  }
+  assert(result)
+}

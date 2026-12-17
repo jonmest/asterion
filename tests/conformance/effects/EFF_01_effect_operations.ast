@@ -1,0 +1,28 @@
+effect Store {
+  fn load(id: i32) -> i32
+  fn save(value: i32) -> Unit
+}
+
+fn work(id: i32) -> i32 / {Store} {
+  let old = Store.load(id)
+  Store.save(old + 1)
+  old + 2
+}
+
+test "each handler decides what the operations mean" {
+  let ten = handle work(1) {
+    Store.load(id) => resume(id * 10)
+    Store.save(value) => {
+      assert(value == 11)
+      resume(())
+    }
+  }
+  let hundred = handle work(1) {
+    Store.load(id) => resume(id * 100)
+    Store.save(value) => {
+      assert(value == 101)
+      resume(())
+    }
+  }
+  assert(ten == 12 && hundred == 102)
+}

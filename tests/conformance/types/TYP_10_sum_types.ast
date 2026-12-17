@@ -1,0 +1,43 @@
+type Maybe[T] = | Nothing | Just(T)
+
+type Shape =
+  | Point
+  | Circle(i32)
+  | Box { width: i32, height: i32 }
+
+type Other =
+  | Point2
+  | Circle(i32)
+
+fn take_maybe(m: Maybe[i32]) -> i32 {
+  match m {
+    Nothing => 0
+    Just(x) => x
+  }
+}
+
+fn take_shape(s: Shape) -> i32 {
+  match s {
+    Point => 0
+    Circle(r) => r
+    Box { width, .. } => width
+  }
+}
+
+fn take_other(o: Other) -> i32 {
+  match o {
+    Point2 => 0
+    Circle(r) => r * 10
+  }
+}
+
+test "nominal sum types with type parameters and payloads" {
+  let a: Maybe[i32] = Just(2)
+  let b: Maybe[String] = Maybe.Nothing
+  let shape: Shape = Shape.Circle(3)
+  let other: Other = Other.Circle(3)
+  let boxed: Shape = Shape.Box { width: 5, height: 2 }
+  assert(take_maybe(a) == 2)
+  assert(if let Maybe.Nothing = b { true } else { false })
+  assert(take_shape(shape) == 3 && take_other(other) == 30 && take_shape(boxed) == 5)
+}

@@ -1,0 +1,44 @@
+fn never() -> Never { panic("never") }
+
+fn pick(flag: Bool) -> i32 { if flag { 7 } else { never() } }
+
+fn text(flag: Bool) -> String { if flag { "yes" } else { never() } }
+
+fn early(flag: Bool) -> String {
+  if flag { return "early" }
+  "late"
+}
+
+fn fail() -> String / {Fail[String]} { Fail.raise("boom") }
+
+fn as_function(flag: Bool) -> fn() -> i32 { if flag { || 1 } else { never() } }
+
+test "Unit and Never fit anywhere" {
+  let empty: Unit = {}
+  let unit: Unit = ()
+  let (a, b, c) = (pick(true), text(true), early(true))
+  assert(empty == unit && a == 7 && b == "yes" && c == "early")
+  let value: i32 = match Some(4) {
+    Some(n) => n
+    None => never()
+  }
+  assert(value == 4 && as_function(true)() == 1)
+}
+
+test "Never works in data" {
+  let list: List[i32] = [1]
+  if false {
+    let other: List[i32] = [never()]
+    let pair: (i32, String) = (1, never())
+    let record = Some(never())
+    let _ = (other, pair, record)
+  }
+  assert(list == [1])
+}
+
+test "a failure is a Never value" {
+  match try fail() {
+    Ok(_) => panic("expected a failure")
+    Err(message) => assert(message == "boom")
+  }
+}

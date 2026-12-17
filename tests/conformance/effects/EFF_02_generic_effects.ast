@@ -1,0 +1,37 @@
+effect Cell[T] {
+  fn get() -> T
+  fn put(value: T) -> Unit
+}
+
+fn round_trip[T](value: T) -> T / {Cell[T]} {
+  Cell.put(value)
+  Cell.get()
+}
+
+effect Convert[A, B] { fn convert(value: A) -> B }
+
+fn convert_both() -> (i32, String) / {Convert[String, i32], Convert[i32, String]} {
+  let number: i32 = Convert.convert("7")
+  let text: String = Convert.convert(8)
+  (number, text)
+}
+
+test "an effect takes a type parameter" {
+  let number = handle round_trip(7) {
+    Cell.put(_) => resume(())
+    Cell.get() => resume(99)
+  }
+  let text = handle round_trip("a") {
+    Cell.put(_) => resume(())
+    Cell.get() => resume("b")
+  }
+  assert(number == 99 && text == "b")
+}
+
+test "an effect takes several type parameters" {
+  let result = handle convert_both() {
+    Convert[String, i32].convert(_) => resume(42)
+    Convert[i32, String].convert(_) => resume("answer")
+  }
+  assert(result == (42, "answer"))
+}

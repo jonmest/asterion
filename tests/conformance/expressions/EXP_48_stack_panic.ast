@@ -1,0 +1,6 @@
+fn deep(n: i32) -> i32 { 1 + deep(n + 1) }
+
+// panics: the program ran out of stack
+test "running out of stack is a panic" { let _ = deep(0) }
+
+test "the next test still runs" { assert(true) }

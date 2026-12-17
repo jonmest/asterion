@@ -1,0 +1,43 @@
+effect Log { fn write(n: i32) -> Unit }
+
+fn with_log[E](body: fn() -> i32 / {Log | E}) -> i32 / E {
+  handle body() { Log.write(_) => resume(()) }
+}
+
+fn twice[E](f: fn() -> Unit / E) -> Unit / E {
+  f()
+  f()
+}
+
+test "effect rows of local closures are inferred" {
+  let closure = |x: i32| {
+    Log.write(x)
+    x + 1
+  }
+  let result = handle closure(3) {
+    Log.write(n) => {
+      assert(n == 3)
+      resume(())
+    }
+  }
+  assert(result == 4)
+  let via_helper = with_log(|| {
+    Log.write(5)
+    7
+  })
+  assert(via_helper == 7)
+  let pure = || 9
+  assert(pure() == 9 && with_log(|| 11) == 11)
+}
+
+test "effect rows of function calls are inferred" {
+  let steps = handle twice(|| Log.write(1)) {
+    Log.write(n) => {
+      assert(n == 1)
+      resume(())
+    }
+  }
+  assert(steps == ())
+  let nothing = twice(|| ())
+  assert(nothing == ())
+}
