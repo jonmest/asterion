@@ -1,13 +1,13 @@
 fn double(x: i32) -> i32 { x * 2 }
 
-fn one() -> i32 / {} { 1 }
+fn one() -> i32 does () { 1 }
 
-fn call(f: fn(i32) -> i32 / {}) -> i32 { f(4) }
+fn call(f: fn(i32) -> i32 does ()) -> i32 { f(4) }
 
 test "omitting the effect row denotes a pure function" {
   let f: fn(i32) -> i32 = double
-  let pure: fn(i32) -> i32 / {} = double
+  let pure: fn(i32) -> i32 does () = double
   let g: fn() -> i32 = one
-  let h: fn() -> i32 / {} = one
+  let h: fn() -> i32 does () = one
   assert(f(3) == 6 && pure(5) == 10 && call(|x| x + 1) == 5 && g() == 1 && h() == 1)
 }

@@ -1,6 +1,6 @@
 type Problem = | Negative(i32) | TooLarge
 
-fn check(number: i32) -> i32 / {Fail[Problem]} {
+fn check(number: i32) -> i32 does Fail[Problem] {
   if number < 0 { Fail.raise(Negative(number)) }
   if number > 100 { Fail.raise(TooLarge) } else { number }
 }
@@ -19,7 +19,7 @@ test "a value is in Ok, and an error in Err" {
   assert(checked(500) == 100)
 }
 
-fn both(first: i32, second: i32) -> i32 / {Fail[Problem]} { check(first) + check(second) }
+fn both(first: i32, second: i32) -> i32 does Fail[Problem] { check(first) + check(second) }
 
 test "a failure passes through functions without try" {
   match try both(1, 101) {
@@ -53,7 +53,7 @@ test "the innermost try catches" {
   }
 }
 
-fn two_kinds(number: i32) -> i32 / {Fail[i32], Fail[Bool]} {
+fn two_kinds(number: i32) -> i32 does Fail[i32], Fail[Bool] {
   if number == 1 { Fail.raise(number) }
   if number == 2 { Fail.raise(true) }
   number
@@ -79,7 +79,7 @@ test "other kinds of failure pass through" {
   assert(kind(2) == 30)
 }
 
-fn count_down(number: i32) -> i32 / {Fail[i32]} {
+fn count_down(number: i32) -> i32 does Fail[i32] {
   if number == 0 { Fail.raise(5) } else { count_down(number - 1) }
 }
 

@@ -49,7 +49,7 @@ let c = order |> discount()  // works for every function
 ```
 
 ## 3. Effects
-A function that only calculates is called **pure**. Everything else has to be written after a `/`:
+A function that only calculates is called **pure**. Everything else has to say what it does, after `does`:
 
 ```ml
 effect Store {
@@ -57,7 +57,7 @@ effect Store {
   fn save(order: Order) -> Unit
 }
 
-fn apply_discount(id: i32) -> Unit / {Store} {
+fn apply_discount(id: i32) -> Unit does Store {
   let order = Store.load(id)
   Store.save(order.discount())
 }
@@ -89,7 +89,7 @@ The real program uses a different handler, one that talks to a database. `apply_
 Failure is an effect too. It is called `Fail`:
 
 ```ml
-fn check(order: Order) -> Order / {Fail[Problem]} {
+fn check(order: Order) -> Order does Fail[Problem] {
   if order.total == 0 { Fail.raise(Empty) }
   order
 }
@@ -136,13 +136,13 @@ let saved = transaction(|tx| tx)           // error: tx ends with the transactio
 The signature of `transaction` says so: its `body` gets a `local Tx`.
 
 ```ml
-fn transaction[T, E](body: fn(local Tx) -> T / E) -> T / {Db | E}
+fn transaction[T, E](body: fn(local Tx) -> T does E) -> T does Db, E
 ```
 
 A function that you pass to another one is `local` automatically. Here, `map` uses `change`, but cannot keep it:
 
 ```ml
-fn map[A, B, E](items: List[A], change: fn(A) -> B / E) -> List[B] / E
+fn map[A, B, E](items: List[A], change: fn(A) -> B does E) -> List[B] does E
 ```
 
 Some functions have to keep it. They write `kept`:

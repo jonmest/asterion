@@ -116,6 +116,8 @@ pub enum SyntaxKind {
     DeferKw,
     /// `deriving`
     DerivingKw,
+    /// `does`
+    DoesKw,
     /// `effect`
     EffectKw,
     /// `else`
@@ -430,6 +432,7 @@ pub(crate) const KINDS: &[(SyntaxKind, &str)] = &[
     (SyntaxKind::ContinueKw, "`continue`"),
     (SyntaxKind::DeferKw, "`defer`"),
     (SyntaxKind::DerivingKw, "`deriving`"),
+    (SyntaxKind::DoesKw, "`does`"),
     (SyntaxKind::EffectKw, "`effect`"),
     (SyntaxKind::ElseKw, "`else`"),
     (SyntaxKind::ExternKw, "`extern`"),
@@ -566,6 +569,7 @@ pub(crate) const KEYWORDS: &[(&str, SyntaxKind)] = &[
     ("continue", SyntaxKind::ContinueKw),
     ("defer", SyntaxKind::DeferKw),
     ("deriving", SyntaxKind::DerivingKw),
+    ("does", SyntaxKind::DoesKw),
     ("effect", SyntaxKind::EffectKw),
     ("else", SyntaxKind::ElseKw),
     ("extern", SyntaxKind::ExternKw),

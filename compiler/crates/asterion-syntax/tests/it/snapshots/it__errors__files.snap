@@ -1,5 +1,6 @@
 ---
 source: crates/asterion-syntax/tests/it/errors.rs
+assertion_line: 85
 expression: shown
 ---
 let a: i32 = 1
@@ -25,8 +26,11 @@ fn f( -> Unit { }
 >>> 1:7 GRM-21 expected a lowercase name, found `->`
 
 fn f() -> Unit / Http { }
-fn g() -> Unit / Http.X { }
->>> 2:22 GRM-08 effects go in braces, as in `/ {Http}`
+fn g() -> Unit does {Http} { }
+fn h(x: fn() -> Unit does A, B) -> Unit { }
+>>> 1:16 EFF-04 effects go after `does`, as in `does Http`
+2:21 GRM-22 effects need no braces, as in `does Http, Log`
+3:30 GRM-21 expected a lowercase name, found `B`
 
 fn f(a: string) -> Unit { }
 >>> 1:9 LEX-08 the names of types start with an uppercase letter

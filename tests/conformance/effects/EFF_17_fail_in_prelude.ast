@@ -1,4 +1,4 @@
-fn fail(n: i32) -> String / {Fail[i32]} { Fail.raise(n) }
+fn fail(n: i32) -> String does Fail[i32] { Fail.raise(n) }
 
 test "the prelude defines Fail" {
   match try fail(3) {

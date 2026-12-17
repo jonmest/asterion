@@ -47,7 +47,7 @@ test "a bound can fix the type" {
   assert(plus_one(Some(1)) == 2)
 }
 
-fn refuse[C: Container](items: C) -> Unit / {Fail[C.Item]} {
+fn refuse[C: Container](items: C) -> Unit does Fail[C.Item] {
   match items.first() {
     Some(item) => Fail.raise(item)
     None => ()

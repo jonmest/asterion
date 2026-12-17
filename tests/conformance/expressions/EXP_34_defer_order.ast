@@ -1,6 +1,6 @@
 effect Log { fn write(step: i32) -> Unit }
 
-fn order[E](code: fn() -> Unit / {Log | E}) -> i32 / E {
+fn order[E](code: fn() -> Unit does (Log, E)) -> i32 does E {
   let (steps, _) = handle code() {
     Log.write(step) => {
       let (later, place) = resume(())
@@ -11,7 +11,7 @@ fn order[E](code: fn() -> Unit / {Log | E}) -> i32 / E {
   steps
 }
 
-fn result() -> i32 / {Log} {
+fn result() -> i32 does Log {
   Log.write(2)
   5
 }

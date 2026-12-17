@@ -2,15 +2,15 @@ import std/console.{Console}
 
 type Problem = | Missing deriving (Eq)
 
-effect Db { fn load(id: i32) -> i32 / {Fail[Problem]} }
+effect Db { fn load(id: i32) -> i32 does Fail[Problem] }
 
-fn with_memory[T, E](body: fn() -> T / {Db | E}) -> T / {Fail[Problem] | E} {
+fn with_memory[T, E](body: fn() -> T does (Db, E)) -> T does Fail[Problem], E {
   handle body() {
     Db.load(id) => if id == 1 { resume(Ok(10)) } else { resume(Err(Missing)) }
   }
 }
 
-fn with_logging[T, E](body: fn() -> T / {Db | E}) -> T / {Console | E} {
+fn with_logging[T, E](body: fn() -> T does (Db, E)) -> T does Console, E {
   handle body() {
     Db.load(id) => {
       Console.print("load")
@@ -19,7 +19,7 @@ fn with_logging[T, E](body: fn() -> T / {Db | E}) -> T / {Console | E} {
   }
 }
 
-fn body() -> i32 / {Db, Fail[Problem]} {
+fn body() -> i32 does Db, Fail[Problem] {
   let first = Db.load(1)
   let second = match try Db.load(2) {
     Ok(n) => n

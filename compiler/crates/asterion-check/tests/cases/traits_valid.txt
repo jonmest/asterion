@@ -1,16 +1,16 @@
 import std/console.{Console}
 trait Shape {
-  fn area(self) -> i32 / {Console}
+  fn area(self) -> i32 does Console
   fn scaled(self, by: i32) -> Self
   fn name() -> String { "shape" }
-  fn pair[A, B, E](self, first: A, make: fn(A) -> B / E) -> (A, B) / {Fail[A] | E}
+  fn pair[A, B, E](self, first: A, make: fn(A) -> B does E) -> (A, B) does Fail[A], E
 }
 trait Round: Shape { fn radius(self) -> i32 }
 type Circle = { radius: i32 }
 impl Shape for Circle {
   fn area(self) -> i32 { 1 }
   fn scaled(self, factor: i32) -> Circle { self }
-  fn pair[X, Y, F](self, first: X, make: fn(X) -> Y / F) -> (X, Y) / F { (first, make(first)) }
+  fn pair[X, Y, F](self, first: X, make: fn(X) -> Y does F) -> (X, Y) does F { (first, make(first)) }
 }
 impl Round for Circle { fn radius(self) -> i32 { 1 } }
 trait Show { fn show(self) -> String }
@@ -28,7 +28,7 @@ type Square = i32
 impl Shape for Square { fn area(self) -> i32 { 1 } }
 impl[T] Shape for List[T] { fn area(self) -> i32 { 1 } }
 ----
-trait Run { fn run[E](self) -> i32 / E; fn safe[E: NoFail](self) -> i32 / E }
+trait Run { fn run[E](self) -> i32 does E; fn safe[E: NoFail](self) -> i32 does E }
 impl Run for i32 { fn run[E](self) -> i32 { 1 }; fn safe[E: NoFail](self) -> i32 { 1 } }
 ----
 trait Show { fn show(self) -> String }
@@ -45,7 +45,7 @@ fn one[T: Show](x: T) -> T { x }
 fn two[T: Show + Named](x: T) -> T { one(x) }
 fn three[T: Order](x: T) -> List[T] { let list: List[T] = [two(x)]; one(list) }
 fn four(x: Item, y: i64) -> Unit { let list: List[(Item, i64)] = [(two(x), y)]; let _ = one(list); let _z: i64 = one(1) }
-fn five[E: NoFail, T: Show](x: T, f: fn(T) -> Unit / E) -> Unit / E { f(one(x)) }
+fn five[E: NoFail, T: Show](x: T, f: fn(T) -> Unit does E) -> Unit does E { f(one(x)) }
 ----
 trait Shape {
   fn area(self) -> i32
@@ -101,8 +101,8 @@ fn two[T: A](x: T) -> i32 { x.go() + T.go(x) }
 ----
 trait Check { fn check(self) -> Self }
 impl Check for Option[i32] { fn check(self) -> Self { let empty = Self.None; let _ = empty; self } }
-trait Run { fn run[E](self) -> i32 / E }
-impl Run for i32 { fn run[E](self) -> i32 { let f: fn() -> i32 / E = || 1; let _ = f; 1 } }
+trait Run { fn run[E](self) -> i32 does E }
+impl Run for i32 { fn run[E](self) -> i32 { let f: fn() -> i32 does E = || 1; let _ = f; 1 } }
 ----
 trait Show { fn show(self) -> i32 }
 impl Show for i32 { fn show(self) -> i32 { 1 } }

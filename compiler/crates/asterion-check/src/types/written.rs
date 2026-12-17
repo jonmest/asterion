@@ -183,7 +183,7 @@ impl<'program, 'state> Written<'program, 'state> {
         types.iter().map(|ty| self.ty(*ty, source)).collect()
     }
 
-    /// The effects after `/`.
+    /// The effects after `does`.
     pub(crate) fn row(&mut self, row: &Row, source: Source<'_>, node: NodeId) -> TyId {
         if let Some(error) = row.error {
             return self.types.error(error);

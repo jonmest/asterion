@@ -152,7 +152,7 @@ fn function(p: &mut Parser<'_>, function: Marker, body: Body) {
     if p.expect(SyntaxKind::Arrow) {
         types::ty(p);
     }
-    types::optional_row(p);
+    types::optional_row(p, types::Effects::Listed);
     if body == Body::Required || p.continues_with(SyntaxKind::LBrace) {
         if body == Body::Forbidden {
             p.error(
@@ -336,7 +336,7 @@ fn effect(p: &mut Parser<'_>, item: Marker) {
     p.expect(SyntaxKind::UpperIdent);
     generics(p);
     if p.eat_on_line(SyntaxKind::Eq) {
-        types::row(p);
+        types::row(p, types::Effects::Listed);
     } else {
         signatures(p);
         deriving(p);

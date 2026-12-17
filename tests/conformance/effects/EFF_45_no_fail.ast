@@ -3,15 +3,15 @@
 effect Log { fn write(step: i32) -> Unit }
 
 fn with_cleanup[T, E: NoFail, X](
-  close: fn() -> Unit / E,
-  body: fn() -> T / {Fail[X] | E},
-) -> T / {Fail[X] | E} {
+  close: fn() -> Unit does E,
+  body: fn() -> T does (Fail[X], E),
+) -> T does Fail[X], E {
   defer close()
   body()
 }
 
 // The steps in the order in which they happen, as the digits of a number.
-fn order(code: fn() -> Unit / {Log}) -> i32 {
+fn order(code: fn() -> Unit does Log) -> i32 {
   let (steps, _) = handle code() {
     Log.write(step) => {
       let (later, place) = resume(())

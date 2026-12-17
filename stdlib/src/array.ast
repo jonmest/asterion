@@ -1,9 +1,9 @@
 /// Arrays, whose elements can be read by their position.
 
 extern "intrinsic" {
-  fn array_length[T](items: Array[T]) -> usize / {}
-  fn array_element[T](items: Array[T], position: usize) -> T / {}
-  fn array_from_list[T](items: List[T]) -> Array[T] / {}
+  fn array_length[T](items: Array[T]) -> usize does ()
+  fn array_element[T](items: Array[T], position: usize) -> T does ()
+  fn array_from_list[T](items: List[T]) -> Array[T] does ()
 }
 
 /// The number of elements.
@@ -15,17 +15,17 @@ pub fn get[T](items: Array[T], position: usize) -> Option[T] {
 }
 
 /// Changes each element.
-pub fn map[A, B, E](items: Array[A], change: fn(A) -> B / E) -> Array[B] / E {
+pub fn map[A, B, E](items: Array[A], change: fn(A) -> B does E) -> Array[B] does E {
   array_from_list(items.to_list().map(change))
 }
 
 /// Keeps the elements for which `condition` is true.
-pub fn filter[T, E](items: Array[T], condition: fn(T) -> Bool / E) -> Array[T] / E {
+pub fn filter[T, E](items: Array[T], condition: fn(T) -> Bool does E) -> Array[T] does E {
   array_from_list(items.to_list().filter(condition))
 }
 
 /// Combines all elements into one value. It begins with `start`, and adds one element at a time.
-pub fn fold[T, R, E](items: Array[T], start: R, combine: fn(R, T) -> R / E) -> R / E {
+pub fn fold[T, R, E](items: Array[T], start: R, combine: fn(R, T) -> R does E) -> R does E {
   let mut result = start
   let mut position = 0
   while position < items.len() {

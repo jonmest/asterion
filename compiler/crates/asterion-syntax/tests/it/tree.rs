@@ -12,7 +12,7 @@ import domain/order.{Order}
 
 /// Adds numbers.
 /// Twice.
-pub fn add[T: Add](a: T, b: T) -> T / {Log} {
+pub fn add[T: Add](a: T, b: T) -> T does Log {
   let c = a + b
   c + b
 }

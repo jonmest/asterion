@@ -2,7 +2,7 @@
 
 effect Log { fn write(value: i32) -> Unit }
 
-fn work() -> i32 / {Log} {
+fn work() -> i32 does Log {
   Log.write(1)
   Log.write(2)
   panic("this never runs")
@@ -49,7 +49,7 @@ test "a handler for failures" {
   assert(result == 4)
 }
 
-fn logged[E](code: fn() -> i32 / {Log | E}) -> i32 / E {
+fn logged[E](code: fn() -> i32 does (Log, E)) -> i32 does E {
   handle code() { Log.write(_) => resume(()) + 1 }
 }
 

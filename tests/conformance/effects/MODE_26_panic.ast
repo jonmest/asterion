@@ -1,6 +1,6 @@
 effect Ask { fn ask() -> i32 }
 
-fn broken() -> i32 / {Fail[i32]} { panic("boom") }
+fn broken() -> i32 does Fail[i32] { panic("boom") }
 
 // panics: boom
 test "a failure handler cannot catch a panic" {

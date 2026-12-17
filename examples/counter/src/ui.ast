@@ -8,7 +8,7 @@ extern "js" from "./ui/page.js" {
     model: Model,
     update: fn(Model, Msg) -> Model,
     view: fn(Model) -> Html[Msg],
-  ) -> Unit / {IO}
+  ) -> Unit does IO
 }
 
 /// Shows `view(model)` in the page. Each message changes the model with `update`, and then the page
@@ -17,6 +17,6 @@ pub fn run[Model, Msg](
   model: Model,
   update: fn(Model, Msg) -> Model,
   view: fn(Model) -> Html[Msg],
-) -> Unit / {IO} {
+) -> Unit does IO {
   start(model, update, view)
 }

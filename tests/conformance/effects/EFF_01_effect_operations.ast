@@ -3,7 +3,7 @@ effect Store {
   fn save(value: i32) -> Unit
 }
 
-fn work(id: i32) -> i32 / {Store} {
+fn work(id: i32) -> i32 does Store {
   let old = Store.load(id)
   Store.save(old + 1)
   old + 2

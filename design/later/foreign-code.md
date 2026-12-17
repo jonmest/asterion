@@ -10,7 +10,7 @@
 - `[FFI-22]` also allows `Async` (`[FFI-12]`) and `Fail` (`[FFI-07]`) in the effect row.
 - **[FFI-05]** Raw `null` and `undefined` (JS) or null pointers (C) SHALL NOT enter Asterion value space untyped.
 - **[FFI-06]** On the JS target, an `extern "js"` return type of `Option[T]` SHALL automatically map JS `null` and `undefined` to `None`, and any other value to `Some(v)`.
-- **[FFI-07]** On the JS target, an `extern "js"` function returning `Result[T, JsError]` (or declaring `/ {Fail[JsError]}`) SHALL turn thrown exceptions and rejected promises into `Err(JsError)` or `Fail.raise(JsError)`.
+- **[FFI-07]** On the JS target, an `extern "js"` function returning `Result[T, JsError]` (or declaring `does Fail[JsError]`) SHALL turn thrown exceptions and rejected promises into `Err(JsError)` or `Fail.raise(JsError)`.
 - **[FFI-08]** An exception or rejected promise from an `extern "js"` function that did NOT declare `Result` or `Fail` is a `panic`.
 - A mismatch per `[FFI-23]` is treated like a thrown exception. Values of type `JsValue` are not checked until they are decoded.
 - **[FFI-24]** **C calls that may block:** Calls to `extern "c"` functions with a non-empty effect row SHALL NOT hold up other tasks; the runtime moves them to separate threads. Pure ones run directly. Consecutive calls may run on different threads, so libraries that require one fixed thread are not supported in v1.
@@ -34,7 +34,7 @@
   | `List`, `Map`, `Set` | Opaque types with conversion functions |
 
   `Option` and `Result` follow the rule for variants. A function with any other effect, or with `unique`, `local`, or `once` parameters, is not exported to JS.
-- **[FFI-12]** An `extern "js"` function returning a JS `Promise[T]` MAY be typed as returning `T / {Async}`; the JS backend SHALL await the promise transparently within Asterion's `Async` effect runtime.
+- **[FFI-12]** An `extern "js"` function returning a JS `Promise[T]` MAY be typed as returning `T does Async`; the JS backend SHALL await the promise transparently within Asterion's `Async` effect runtime.
 - **[FFI-13]** An opaque `JsValue` type is provided in the JS target standard library for passing untyped foreign handles (e.g., DOM nodes, third-party library instances) safely across `extern "js"` boundaries without exposing raw JS semantics to Asterion code.
 - **[FFI-14]** On native targets, `extern "c"` functions follow the platform C ABI (`cdecl` / System V / Win64).
 - **[FFI-15]** Only C-ABI-compatible types MAY cross an `extern "c"` boundary: fixed-width numeric primitives, `Bool`, `Ptr[T]`, `Option[Ptr[T]]`, `CStr`, function pointers, and `unboxed` records whose fields are C-ABI-compatible.

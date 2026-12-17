@@ -1,5 +1,6 @@
 ---
 source: crates/asterion-check/tests/it/cases.rs
+assertion_line: 128
 expression: "report(include_str!(\"../cases/trait_calls.txt\"))"
 ---
 trait Show { fn show(self) -> String; fn empty() -> Self }
@@ -56,14 +57,14 @@ impl Shape for i32 { fn unit() -> i32 { 1 } }
 fn f() -> Unit { let _ = Shape.unit() }
 => main:3 error[TYP-41] `Shape.unit`: the code does not say what the type `Self` of `Shape.unit` is here (write the whole type down, as in `let x: Option[i32] = ...`)
 
-trait Run { fn run[E](self) -> i32 / E; fn twice[E](self) -> i32 / E }
+trait Run { fn run[E](self) -> i32 does E; fn twice[E](self) -> i32 does E }
 impl Run for i32 {
   fn run[E](self) -> i32 { let _: Option[E] = None; 1 }
-  fn twice[E](self) -> i32 { let f: fn() -> i32 / E = || 1; let _ = f; 1 }
+  fn twice[E](self) -> i32 { let f: fn() -> i32 does E = || 1; let _ = f; 1 }
 }
 trait Default { fn default() -> Self }
 impl[T] Default for T { fn default() -> Self { panic("") } }
-fn one[E](f: fn() -> i32 / E) -> i32 / E { let _ = E.default(); let _ = E.missing(); f() }
+fn one[E](f: fn() -> i32 does E) -> i32 does E { let _ = E.default(); let _ = E.missing(); f() }
 => main:3 error[EFF-38] `E`: this type parameter stands for effects, so it cannot be a type
 => main:8 error[EFF-38] `E.default`: this type parameter stands for effects, so it cannot be a type
 => main:8 error[EFF-38] `E.missing`: this type parameter stands for effects, so it cannot be a type
@@ -97,7 +98,7 @@ trait Show { fn show(self) -> String }
 impl Show for i32 { fn show(self) -> String { "" } }
 fn one[T: Show](x: T) -> T { x }
 fn two() -> Unit { let _ = one(None) }
-fn three[E: Show](f: fn() -> i32 / E) -> i32 / E { f() }
+fn three[E: Show](f: fn() -> i32 does E) -> i32 does E { f() }
 fn four() -> i32 { three(|| 1) }
 trait Shape { fn debug(self) -> Unit { let _ = self.show(); let _ = one(self) } }
 => main:4 error[TYP-41] `None`: the code does not say what the type `T` of `None` is here (write the whole type down, as in `let x: Option[i32] = ...`)
@@ -148,7 +149,7 @@ fn two() -> Unit { let _ = i32.parse("1"); let _ = Circle.radius(); let _: Bool 
 => main:7 error[EXP-40] `Square.hidden`: `hidden` is private to the module of `Square`
 => main:7 error[EXP-40] `List.size`: there is no function `size` for the type `List`
 => main:7 error[EXP-40] `Circle.crcle`: there is no function `crcle` for the type `Circle` (did you mean `circle`?)
-=> main:8 error[EFF-06] `i32.parse("1")`: `parse` can fail with `ParseError`, but the type of `two` does not say so (write `/ {Fail[ParseError]}` after the type of the result)
+=> main:8 error[EFF-06] `i32.parse("1")`: `parse` can fail with `ParseError`, but the type of `two` does not say so (write `does Fail[ParseError]` after the type of the result)
 => main:8 error[EXP-40] `Circle.radius`: there is no function `radius` for the type `Circle`
 => main:8 error[TYP-15] `i32.unit()`: this should be `Bool`, but is `i32` [line 8: because of this type]
 

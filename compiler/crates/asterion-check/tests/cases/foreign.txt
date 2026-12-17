@@ -1,19 +1,19 @@
 extern "js" from "./page.js" {
   fn no_effects_written(text: String) -> Unit
-  fn handled(text: String) -> Unit / {Fail[String]}
-  fn unknown[E]() -> Unit / E
-  fn result() -> i32 / {}
-  fn created(f: fn(String) -> Unit) -> Unit / {}
-  fn created_inside(all: List[(i32, fn(i32) -> Unit)]) -> Unit / {}
-  fn effects(f: fn() -> Unit / {Fail[String]}) -> Unit / {}
-  fn fine[T, A](x: T, f: fn(T, A) -> T, g: fn(T) -> (T, i32), number: Option[f64]) -> Unit / {}
+  fn handled(text: String) -> Unit does Fail[String]
+  fn unknown[E]() -> Unit does E
+  fn result() -> i32 does ()
+  fn created(f: fn(String) -> Unit) -> Unit does ()
+  fn created_inside(all: List[(i32, fn(i32) -> Unit)]) -> Unit does ()
+  fn effects(f: fn() -> Unit does Fail[String]) -> Unit does ()
+  fn fine[T, A](x: T, f: fn(T, A) -> T, g: fn(T) -> (T, i32), number: Option[f64]) -> Unit does ()
 }
 ----
-extern "js" { fn a() -> Unit / {} }
-extern "js" from "react" { fn b() -> Unit / {} }
-extern "js" from "./../page.js" { fn c() -> Unit / {} }
-extern "js" from "./" { fn d() -> Unit / {} }
-extern "c" { fn e() -> Unit / {} }
-extern "intrinsic" { fn stop(message: String) -> Never / {} }
-extern "js" from "./inside/page.js" { fn fine() -> Unit / {} }
+extern "js" { fn a() -> Unit does () }
+extern "js" from "react" { fn b() -> Unit does () }
+extern "js" from "./../page.js" { fn c() -> Unit does () }
+extern "js" from "./" { fn d() -> Unit does () }
+extern "c" { fn e() -> Unit does () }
+extern "intrinsic" { fn stop(message: String) -> Never does () }
+extern "js" from "./inside/page.js" { fn fine() -> Unit does () }
 fn f() -> Unit { fine() }

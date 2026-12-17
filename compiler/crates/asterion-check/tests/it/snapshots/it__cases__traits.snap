@@ -1,5 +1,6 @@
 ---
 source: crates/asterion-check/tests/it/cases.rs
+assertion_line: 98
 expression: "report(include_str!(\"../cases/traits.txt\"))"
 ---
 trait Shape { fn area(self) -> i32; fn sides(self) -> i32; fn name() -> String { "" } }
@@ -34,7 +35,7 @@ impl NoFail for i32 {}
 trait Safe: NoFail {}
 trait Show { fn show(self) -> String }
 impl[T: NoFail] Show for List[T] { fn show(self) -> String { "" } }
-impl[E] Show for fn() -> i32 / E { fn show(self) -> String { "" } }
+impl[E] Show for fn() -> i32 does E { fn show(self) -> String { "" } }
 => main:1 error[EFF-45] `NoFail`: `NoFail` cannot be implemented, because it is only for effects
 => main:2 error[EFF-45] `NoFail`: `NoFail` is only for effects, and no type has it
 => main:4 error[EFF-45] `NoFail`: `NoFail` is only for effects, but `T` stands for a type
@@ -78,6 +79,6 @@ impl[T: Show[Item = i32]] Show for List[T] { fn show(self) -> String { "" } }
 => main:4 error[TYP-34] `Item`: the trait `Show` has no type called `Item`
 
 trait Show { fn show(self) -> String }
-impl[E] Show for fn() -> i32 / E { fn show(self) -> String { "" } }
+impl[E] Show for fn() -> i32 does E { fn show(self) -> String { "" } }
 impl Show for fn() -> i32 { fn show(self) -> String { "" } }
 => main:2 error[EFF-38] `Show`: implementations with effects as parameters are not supported yet

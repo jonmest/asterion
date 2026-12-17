@@ -12,7 +12,7 @@ trait Show {
 trait Named: Show {
   fn kind() -> String
   fn joined(self, others: List[Self]) -> String
-  fn run[T, E](self, action: fn(String) -> T / E) -> T / E
+  fn run[T, E](self, action: fn(String) -> T does E) -> T does E
 }
 
 impl Show for String {
@@ -24,7 +24,7 @@ impl Named for String {
   fn joined(self, others: List[Self]) -> String {
     match others { [] => self, [first, ..rest] => "${self}${first.joined(rest)}" }
   }
-  fn run[T, E](self, action: fn(String) -> T / E) -> T / E { action(self) }
+  fn run[T, E](self, action: fn(String) -> T does E) -> T does E { action(self) }
 }
 
 impl[T: Show] Show for List[T] {

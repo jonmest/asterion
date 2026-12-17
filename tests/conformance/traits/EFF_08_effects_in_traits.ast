@@ -1,9 +1,9 @@
 effect Ask { fn ask() -> i32 }
 
 trait Source {
-  fn read(self) -> i32 / {Ask}
-  fn next[A, E](self, error: A, code: fn(i32) -> i32 / E) -> i32 / {Fail[A] | E}
-  fn checked[A](self, error: A) -> i32 / {Fail[A]} { self.next(error, |number| number + 1) }
+  fn read(self) -> i32 does Ask
+  fn next[A, E](self, error: A, code: fn(i32) -> i32 does E) -> i32 does Fail[A], E
+  fn checked[A](self, error: A) -> i32 does Fail[A] { self.next(error, |number| number + 1) }
 }
 
 type Fixed = { number: i32 }
@@ -12,19 +12,19 @@ type Asking = { factor: i32 }
 // It has fewer effects than the trait allows.
 impl Source for Fixed {
   fn read(self) -> i32 { self.number }
-  fn next[A, E](self, error: A, code: fn(i32) -> i32 / E) -> i32 / E { code(self.number) }
+  fn next[A, E](self, error: A, code: fn(i32) -> i32 does E) -> i32 does E { code(self.number) }
 }
 
 impl Source for Asking {
-  fn read(self) -> i32 / {Ask} { Ask.ask() * self.factor }
-  fn next[A, E](self, error: A, code: fn(i32) -> i32 / E) -> i32 / {Fail[A] | E} {
+  fn read(self) -> i32 does Ask { Ask.ask() * self.factor }
+  fn next[A, E](self, error: A, code: fn(i32) -> i32 does E) -> i32 does Fail[A], E {
     if self.factor < 0 { Fail.raise(error) } else { code(self.factor) }
   }
 }
 
 impl[T: Source] Source for Option[T] {
-  fn read(self) -> i32 / {Ask} { if let Some(source) = self { source.read() } else { Ask.ask() } }
-  fn next[A, E](self, error: A, code: fn(i32) -> i32 / E) -> i32 / {Fail[A] | E} {
+  fn read(self) -> i32 does Ask { if let Some(source) = self { source.read() } else { Ask.ask() } }
+  fn next[A, E](self, error: A, code: fn(i32) -> i32 does E) -> i32 does Fail[A], E {
     match self {
       Some(source) => source.next(error, code)
       None => Fail.raise(error)
@@ -32,11 +32,11 @@ impl[T: Source] Source for Option[T] {
   }
 }
 
-fn twice[S: Source](source: S) -> i32 / {Ask} { source.read() + source.read() }
+fn twice[S: Source](source: S) -> i32 does Ask { source.read() + source.read() }
 
 fn with_seven[S: Source](source: S) -> i32 { handle twice(source) { Ask.ask() => resume(7) } }
 
-fn next_or[S: Source](source: S, other: i32) -> i32 / {Ask} {
+fn next_or[S: Source](source: S, other: i32) -> i32 does Ask {
   let result = try source.next(other, |number| number + Ask.ask())
   match result {
     Ok(number) => number

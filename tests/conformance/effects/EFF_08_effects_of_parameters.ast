@@ -1,10 +1,10 @@
 import std/list.{filter, fold, map}
 
-fn positive(number: i32) -> i32 / {Fail[i32]} {
+fn positive(number: i32) -> i32 does Fail[i32] {
   if number < 0 { Fail.raise(number) } else { number }
 }
 
-fn sum(numbers: List[i32]) -> i32 / {Fail[i32]} {
+fn sum(numbers: List[i32]) -> i32 does Fail[i32] {
   fold(map(numbers, positive), 0, |total, number| total + number)
 }
 

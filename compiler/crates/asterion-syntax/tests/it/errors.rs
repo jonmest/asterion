@@ -55,7 +55,7 @@ fn one_mistake_gives_one_error() {
     insta::assert_snapshot!(shown);
 }
 
-// [MOD-02], [MOD-07], [MOD-09], [LEX-05], [LEX-08], [GRM-08], [ARC-04]
+// [MOD-02], [MOD-07], [MOD-09], [LEX-05], [LEX-08], [EFF-04], [GRM-22], [ARC-04]
 #[test]
 fn files() {
     let mistakes = [
@@ -66,7 +66,7 @@ fn files() {
         "pub\nfn f() -> Unit { }",
         "fn f() { }",
         "fn f( -> Unit { }",
-        "fn f() -> Unit / Http { }\nfn g() -> Unit / Http.X { }",
+        "fn f() -> Unit / Http { }\nfn g() -> Unit does {Http} { }\nfn h(x: fn() -> Unit does A, B) -> Unit { }",
         "fn f(a: string) -> Unit { }",
         "fn f(local a: A) -> Unit { }",
         "let a = 1",

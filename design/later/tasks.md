@@ -10,24 +10,24 @@
 - **[EFF-20]** Concurrency is modeled via the standard `Async` effect rather than `async`/`await` keywords.
 - **[EFF-21]** Child tasks SHALL be spawned inside an `Async.scope(|s| ...)` call; the scope SHALL NOT exit until all its tasks have completed or been cancelled. Cancelling a task stops it, and its pending `defer` expressions SHALL finish before the scope exits.
   ```ml
-  fn scope[T, E](body: local once fn(local Scope[E]) -> T / {Async | E}) -> T / {Async | E}
-  fn spawn[T, E](scope: local Scope[E], task: once fn() -> T / {Async | E}) -> local Task[T] / {Async}
-  fn start[E](scope: local Scope[E], task: once fn() -> Unit / {Async | E}) -> Unit / {Async}
-  fn wait[T](task: local Task[T]) -> T / {Async}
+  fn scope[T, E](body: local once fn(local Scope[E]) -> T does (Async, E)) -> T does Async, E
+  fn spawn[T, E](scope: local Scope[E], task: once fn() -> T does (Async, E)) -> local Task[T] does Async
+  fn start[E](scope: local Scope[E], task: once fn() -> Unit does (Async, E)) -> Unit does Async
+  fn wait[T](task: local Task[T]) -> T does Async
   ```
   `start` is `spawn` for a task whose result nobody needs.
   A task uses the handlers around `Async.scope`, not those around the `spawn` or `start` call, because it may outlive them.
 - **[EFF-22]** Tasks that outlive every scope do not exist. Work that should run as long as the program does belongs in a scope in `main`.
 - **[EFF-41]** **Timers:** `Async.sleep(duration)` waits. `Async.timeout(limit, body)` returns `Some(result)`, or cancels `body` and returns `None` when the time is up:
   ```ml
-  fn timeout[T, E](limit: Duration, body: local once fn() -> T / {Async | E}) -> Option[T] / {Async | E}
+  fn timeout[T, E](limit: Duration, body: local once fn() -> T does (Async, E)) -> Option[T] does Async, E
   ```
 - **[EFF-23]** **Channels:** Tasks communicate through `Channel[T]` values, created for a scope with a fixed capacity:
   ```ml
-  fn channel[once T, E](scope: local Scope[E], capacity: usize) -> Channel[T] / {Async}
-  fn send[once T](channel: Channel[T], value: T) -> Result[Unit, Closed] / {Async}
-  fn receive[once T](channel: Channel[T]) -> Option[T] / {Async}
-  fn close[once T](channel: Channel[T]) -> Unit / {Async}
+  fn channel[once T, E](scope: local Scope[E], capacity: usize) -> Channel[T] does Async
+  fn send[once T](channel: Channel[T], value: T) -> Result[Unit, Closed] does Async
+  fn receive[once T](channel: Channel[T]) -> Option[T] does Async
+  fn close[once T](channel: Channel[T]) -> Unit does Async
   ```
   - `send` waits while the channel is full. Values arrive in the order they were sent, and each goes to one receiver.
   - After `close`, `send` returns `Err(Closed)`, and `receive` returns the remaining values and then `None`.
@@ -35,7 +35,7 @@
   - What can be sent is defined in `[MODE-27]`.
 - **[EFF-42]** **Replies:** `Async.reply()` returns a pair: a `once` function that sends one value, and an `Answer[T]` to wait on. If the function goes away without being called (`[EFF-28]`), waiting returns `None`. An actor can therefore never leave its caller waiting by forgetting to reply.
   ```ml
-  type Message = | Balance(once fn(Money) -> Unit / {Async}) | Deposit(Money)
+  type Message = | Balance(once fn(Money) -> Unit does Async) | Deposit(Money)
 
   let (reply, answer) = Async.reply()
   account.send(Balance(reply))?
@@ -72,14 +72,14 @@
   effect Wait { fn wait() -> Unit }
   type Step = | Paused(once fn(Unit) -> Step) | Done
 
-  fn start(task: fn() -> Unit / {Wait}) -> Step {
+  fn start(task: fn() -> Unit does Wait) -> Step {
     handle task() {
       Wait.wait() => Paused(resume)
       return _    => Done
     }
   }
 
-  fn run(task: fn() -> Unit / {Wait}) -> Unit {
+  fn run(task: fn() -> Unit does Wait) -> Unit {
     let mut step = start(task)
     while let Paused(go) = step { step = go(()) }
   }

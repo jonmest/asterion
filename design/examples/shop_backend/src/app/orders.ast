@@ -9,34 +9,34 @@ pub type StoreError = | Unavailable(String) | Conflict
 
 pub effect OrderStore {
   fn new_id() -> OrderId
-  fn load(id: OrderId) -> Array[Event] / {Fail[StoreError]}
+  fn load(id: OrderId) -> Array[Event] does Fail[StoreError]
   /// Fails with `Conflict` if other events were saved since `seen` were loaded.
-  fn append(id: OrderId, seen: usize, events: Array[Event]) -> Unit / {Fail[StoreError]}
+  fn append(id: OrderId, seen: usize, events: Array[Event]) -> Unit does Fail[StoreError]
 }
 
-pub effect Store = {OrderStore, Fail[StoreError]}
+pub effect Store = OrderStore, Fail[StoreError]
 
-pub fn place(new: NewOrder) -> OrderId / {Store, Fail[OrderError]} {
+pub fn place(new: NewOrder) -> OrderId does Store, Fail[OrderError] {
   let id = OrderStore.new_id()
   execute(id, Place(new))
   id
 }
 
-pub fn status(id: OrderId) -> OrderStatus / {Store, Fail[OrderError]} {
+pub fn status(id: OrderId) -> OrderStatus does Store, Fail[OrderError] {
   match order.replay(OrderStore.load(id)) {
     Some(found) => found.status
     None => Fail.raise(NotFound)
   }
 }
 
-pub fn execute(id: OrderId, command: Command) -> Unit / {Store, Fail[OrderError]} {
+pub fn execute(id: OrderId, command: Command) -> Unit does Store, Fail[OrderError] {
   let history = OrderStore.load(id)
   let events = order.decide(order.replay(history), command)
   OrderStore.append(id, history.len(), events)
 }
 
 /// Keeps orders in memory. Useful in tests.
-pub fn in_memory[T, E](body: fn() -> T / {OrderStore | E}) -> T / E {
+pub fn in_memory[T, E](body: fn() -> T does (OrderStore, E)) -> T does E {
   let mut saved: Map[OrderId, Array[Event]] = Map.new()
   let mut count = 0
   handle body() {

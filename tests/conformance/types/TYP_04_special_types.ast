@@ -9,7 +9,7 @@ fn early(flag: Bool) -> String {
   "late"
 }
 
-fn fail() -> String / {Fail[String]} { Fail.raise("boom") }
+fn fail() -> String does Fail[String] { Fail.raise("boom") }
 
 fn as_function(flag: Bool) -> fn() -> i32 { if flag { || 1 } else { never() } }
 

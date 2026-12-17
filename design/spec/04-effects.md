@@ -7,36 +7,36 @@
 - **[EFF-03]** Effect operations are invoked using qualified syntax (`Http.get(url)`); invoking an operation requires the corresponding effect to be present in the enclosing function's effect row. If the row contains several versions of the effect, such as `State[i32]` and `State[String]`, the argument and expected result types decide which one is meant; if they do not, it is a compile-time error.
 - **[EFF-44]** **Operations that can fail:** An operation MAY declare `Fail` in its signature. No other effect is allowed there. The caller then needs `Fail[X]` in its own row and can handle the failure of that one call. In the handler's clause, `resume` takes a `Result`: `resume(Ok(value))` returns normally, and `resume(Err(error))` raises the error where the operation was called.
   ```ml
-  effect Db { fn query(query: Query) -> Array[Row] / {Fail[DbError]} }
+  effect Db { fn query(query: Query) -> Array[Row] does Fail[DbError] }
   ```
   Without this, a clause could only stop everything inside the handler. One failed query would then end a whole server.
 
 ## 2. Effect Rows & Purity
-- **[EFF-04]** Every function type carries an effect row following `/`: `fn(A) -> B / {Eff1, Eff2}`.
-- **[EFF-05]** Omitting `/ { ... }` denotes a **pure** function (empty effect row `/ {}`).
+- **[EFF-04]** Every function type carries an effect row, written after `does`: `fn send(mail: Mail) -> Unit does Net, Log`. In a function type, several effects go in parentheses (`[GRM-22]`).
+- **[EFF-05]** Omitting `does` denotes a **pure** function, whose effect row is empty. Where an empty row has to be written, it is `does ()`.
 - **[EFF-06]** A pure function SHALL NOT invoke any effect operation, perform ambient I/O, or call an effectful function unless all of its effects are locally handled inside the function body.
   - A pure function always gives the same result for the same arguments, except that it MAY panic or run forever.
   - The compiler MAY reorder, share, or skip pure calls only if the program's effects and panics stay the same and happen in the same order.
-- **[EFF-07]** Effect rows are unordered sets: `/ {Http, Clock}` is equivalent to `/ {Clock, Http}`, and duplicate effects collapse. Type arguments are part of an effect's identity: `Fail[i32]` and `Fail[String]` are different effects, and a row MAY contain both.
+- **[EFF-07]** Effect rows are unordered sets: `does Http, Clock` is equivalent to `does Clock, Http`, and duplicate effects collapse. Type arguments are part of an effect's identity: `Fail[i32]` and `Fail[String]` are different effects, and a row MAY contain both.
 
 ## 3. Effect Polymorphism
-- **[EFF-08]** Higher-order functions MAY be polymorphic over an effect row variable `E`. A row is written either as `E` alone or as `{Eff1, Eff2 | E}`, meaning the named effects plus whatever effects `E` stands for:
+- **[EFF-08]** Higher-order functions MAY be polymorphic over an effect row variable `E`. A row is written either as `E` alone or as `Eff1, Eff2, E`, meaning the named effects plus whatever effects `E` stands for. `E` is declared among the type parameters, which tells it apart from an effect:
   ```ml
-  fn map[A, B, E](items: List[A], f: fn(A) -> B / E) -> List[B] / E
-  fn attempt[T, X, E](f: fn() -> T / {Fail[X] | E}) -> Result[T, X] / E
+  fn map[A, B, E](items: List[A], f: fn(A) -> B does E) -> List[B] does E
+  fn attempt[T, X, E](f: fn() -> T does (Fail[X], E)) -> Result[T, X] does E
   ```
-  At most one row variable MAY appear in a row, and it SHALL come last, after `|`.
+  At most one row variable MAY appear in a row, and it SHALL come last.
 - **[EFF-09]** A function MAY be passed wherever a function with more effects is expected, because it simply does not use the extra ones. In particular, a pure function fits everywhere.
 - **[EFF-10]** Effect row variables in local closures and function calls SHALL be inferred automatically by the type checker.
 - **[EFF-45]** **Effects that cannot fail:** The bound `NoFail` after a row variable allows only effects whose operations can all return. An effect with an operation that returns `Never`, such as `Fail`, is then a compile-time error where the function is used, and so is another row variable without this bound. `NoFail` cannot be implemented, and is only for row variables.
   ```ml
-  fn with_cleanup[T, E: NoFail](close: fn() -> Unit / E, body: fn() -> T / E) -> T / E {
+  fn with_cleanup[T, E: NoFail](close: fn() -> Unit does E, body: fn() -> T does E) -> T does E {
     defer close()
     body()
   }
   ```
-- **[EFF-37]** **Naming a set of effects:** `effect App = {Db, Clock, Log}` gives a row a name. In a row, `App` then stands for its members: `/ {App, Net}` means `/ {Db, Clock, Log, Net}`. Such a name cannot be handled or performed itself.
-- **[EFF-38]** **Row parameters of types:** A type MAY have a row as a parameter, as in `type Job[E] = { run: fn() -> Unit / E }`. Each type parameter is either a type or a row, decided by how it is used; using it as both is a compile-time error. A row is passed in braces: `Job[{Net}]`.
+- **[EFF-37]** **Naming a set of effects:** `effect App = Db, Clock, Log` gives a row a name. In a row, `App` then stands for its members: `does App, Net` means `does Db, Clock, Log, Net`. Such a name cannot be handled or performed itself.
+- **[EFF-38]** **Row parameters of types:** A type MAY have a row as a parameter, as in `type Job[E] = { run: fn() -> Unit does E }`. Each type parameter is either a type or a row, decided by how it is used; using it as both is a compile-time error. A row is passed like a type, with several effects in parentheses (`[GRM-22]`): `Job[Net]`, `Job[(Net, Clock)]`, and `Job[()]` for none.
 
 ## 4. Handlers & Continuations
 - **[EFF-11]** A `handle` expression intercepts all operations of one or more effects within its body and removes those effects from the resulting effect row:
@@ -58,15 +58,15 @@
   ```
 - **[EFF-16]** A `handle` block MAY omit the `return v => v` clause; when omitted, the normal return value passes through unchanged.
 - **[EFF-30]** **Which handler catches an operation:** An operation goes to the nearest enclosing handler for exactly its effect, including type arguments. A handler only catches effects that the type of its body names:
-  - Effects hidden in a row variable `E` pass through the handler, even if `E` turns out to stand for the same effect. To catch an effect of a function parameter, name it in the parameter's type, as in `{Fail[X] | E}`.
+  - Effects hidden in a row variable `E` pass through the handler, even if `E` turns out to stand for the same effect. To catch an effect of a function parameter, name it in the parameter's type, as in `fn() -> T does (Fail[X], E)`.
   - A handler for an effect that the type of its body does not name is a compile-time error.
   - If the body has several versions of the effect, the clause says which one it catches: `Fail[i32].raise(code) => ...`.
   - A function uses the handlers around the place where it is called, not where it was created.
   ```ml
-  fn attempt[T, E](f: fn() -> T / E) -> Option[T] / E {
+  fn attempt[T, E](f: fn() -> T does E) -> Option[T] does E {
     handle Some(f()) { Fail.raise(_) => None }   // error: the body does not name Fail
   }
-  fn attempt_code[T, E](f: fn() -> T / {Fail[i32] | E}) -> Option[T] / E {
+  fn attempt_code[T, E](f: fn() -> T does (Fail[i32], E)) -> Option[T] does E {
     handle Some(f()) { Fail.raise(_) => None }   // catches only the named Fail[i32]
   }
   ```
@@ -75,8 +75,8 @@
 - **[EFF-17]** The standard prelude defines `effect Fail[E] { fn raise(err: E) -> Never }`.
 - **[EFF-40]** **`Fail` or `Result`:** A function that can fail says so with `Fail` in its effect row. `Result` is for a failure that is kept as a value: stored, sent, or collected. A function SHOULD NOT return a `Result` only to report that it failed.
   ```ml
-  fn parse(text: String) -> Email / {Fail[EmailError]}      // can fail
-  fn send_all(mails: List[Mail]) -> List[Result[Unit, MailError]] / {Net}   // collects failures
+  fn parse(text: String) -> Email does Fail[EmailError]      // can fail
+  fn send_all(mails: List[Mail]) -> List[Result[Unit, MailError]] does Net   // collects failures
   ```
 - **[EFF-19]** **`try`:** `try expr` catches the failure of `expr`. It gives `Ok(value)` if `expr` succeeds, and `Err(error)` if it raises `Fail[X]`, so its type is `Result[T, X]`. All other effects pass through to the caller.
   ```ml

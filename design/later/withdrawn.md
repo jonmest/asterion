@@ -11,3 +11,4 @@ These IDs are never used again. `linear` was a mode for values that must be used
 - **[MODE-23]** *Withdrawn with `linear`.*
 - **[MODE-24]** *Withdrawn with `linear`.*
 - **[MOD-28]** *Withdrawn. See `[TYP-40]`.*
+- **[GRM-08]** *Withdrawn. Effects follow `does`, and the compiler tells a row variable from an effect by its name. See `decisions/0016-does.md`.*

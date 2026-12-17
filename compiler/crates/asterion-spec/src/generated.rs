@@ -24,7 +24,7 @@ impl SpecRule {
     /// `LEX-10`
     pub const LEX_10: Self = Self { id: "LEX-10", text: "A typed hole is written `?` or `?name`, with no whitespace before the name. `[GRM-15]` distinguishes it from the postfix operator `?`." };
     /// `LEX-11`
-    pub const LEX_11: Self = Self { id: "LEX-11", text: "The following tokens are reserved keywords and SHALL NOT be used as identifiers (`module` is reserved for future use):\n- Declarations: `module`, `import`, `pub`, `type`, `opaque`, `unboxed`, `trait`, `impl`, `effect`, `fn`, `let`, `mut`, `extern`, `test`, `deriving`\n- Control flow: `match`, `if`, `else`, `for`, `while`, `in`, `break`, `continue`, `return`, `defer`, `handle`, `resume`, `try`, `with`\n- Modes & literals: `local`, `kept`, `unique`, `once`, `true`, `false`, `self`, `Self`" };
+    pub const LEX_11: Self = Self { id: "LEX-11", text: "The following tokens are reserved keywords and SHALL NOT be used as identifiers (`module` is reserved for future use):\n- Declarations: `module`, `import`, `pub`, `type`, `opaque`, `unboxed`, `trait`, `impl`, `effect`, `fn`, `does`, `let`, `mut`, `extern`, `test`, `deriving`\n- Control flow: `match`, `if`, `else`, `for`, `while`, `in`, `break`, `continue`, `return`, `defer`, `handle`, `resume`, `try`, `with`\n- Modes & literals: `local`, `kept`, `unique`, `once`, `true`, `false`, `self`, `Self`" };
     /// `LEX-12`
     pub const LEX_12: Self = Self { id: "LEX-12", text: "Integer literals support decimal (`42`), hexadecimal (`0x2A`), octal (`0o52`), and binary (`0b101010`) forms, with optional `_` visual separators (`1_000_000`)." };
     /// `LEX-13`
@@ -196,27 +196,27 @@ impl SpecRule {
     /// `EFF-03`
     pub const EFF_03: Self = Self { id: "EFF-03", text: "Effect operations are invoked using qualified syntax (`Http.get(url)`); invoking an operation requires the corresponding effect to be present in the enclosing function's effect row. If the row contains several versions of the effect, such as `State[i32]` and `State[String]`, the argument and expected result types decide which one is meant; if they do not, it is a compile-time error." };
     /// `EFF-44`
-    pub const EFF_44: Self = Self { id: "EFF-44", text: "**Operations that can fail:** An operation MAY declare `Fail` in its signature. No other effect is allowed there. The caller then needs `Fail[X]` in its own row and can handle the failure of that one call. In the handler's clause, `resume` takes a `Result`: `resume(Ok(value))` returns normally, and `resume(Err(error))` raises the error where the operation was called.\n```ml\neffect Db { fn query(query: Query) -> Array[Row] / {Fail[DbError]} }\n```\nWithout this, a clause could only stop everything inside the handler. One failed query would then end a whole server." };
+    pub const EFF_44: Self = Self { id: "EFF-44", text: "**Operations that can fail:** An operation MAY declare `Fail` in its signature. No other effect is allowed there. The caller then needs `Fail[X]` in its own row and can handle the failure of that one call. In the handler's clause, `resume` takes a `Result`: `resume(Ok(value))` returns normally, and `resume(Err(error))` raises the error where the operation was called.\n```ml\neffect Db { fn query(query: Query) -> Array[Row] does Fail[DbError] }\n```\nWithout this, a clause could only stop everything inside the handler. One failed query would then end a whole server." };
     /// `EFF-04`
-    pub const EFF_04: Self = Self { id: "EFF-04", text: "Every function type carries an effect row following `/`: `fn(A) -> B / {Eff1, Eff2}`." };
+    pub const EFF_04: Self = Self { id: "EFF-04", text: "Every function type carries an effect row, written after `does`: `fn send(mail: Mail) -> Unit does Net, Log`. In a function type, several effects go in parentheses (`[GRM-22]`)." };
     /// `EFF-05`
-    pub const EFF_05: Self = Self { id: "EFF-05", text: "Omitting `/ { ... }` denotes a **pure** function (empty effect row `/ {}`)." };
+    pub const EFF_05: Self = Self { id: "EFF-05", text: "Omitting `does` denotes a **pure** function, whose effect row is empty. Where an empty row has to be written, it is `does ()`." };
     /// `EFF-06`
     pub const EFF_06: Self = Self { id: "EFF-06", text: "A pure function SHALL NOT invoke any effect operation, perform ambient I/O, or call an effectful function unless all of its effects are locally handled inside the function body.\n- A pure function always gives the same result for the same arguments, except that it MAY panic or run forever.\n- The compiler MAY reorder, share, or skip pure calls only if the program's effects and panics stay the same and happen in the same order." };
     /// `EFF-07`
-    pub const EFF_07: Self = Self { id: "EFF-07", text: "Effect rows are unordered sets: `/ {Http, Clock}` is equivalent to `/ {Clock, Http}`, and duplicate effects collapse. Type arguments are part of an effect's identity: `Fail[i32]` and `Fail[String]` are different effects, and a row MAY contain both." };
+    pub const EFF_07: Self = Self { id: "EFF-07", text: "Effect rows are unordered sets: `does Http, Clock` is equivalent to `does Clock, Http`, and duplicate effects collapse. Type arguments are part of an effect's identity: `Fail[i32]` and `Fail[String]` are different effects, and a row MAY contain both." };
     /// `EFF-08`
-    pub const EFF_08: Self = Self { id: "EFF-08", text: "Higher-order functions MAY be polymorphic over an effect row variable `E`. A row is written either as `E` alone or as `{Eff1, Eff2 | E}`, meaning the named effects plus whatever effects `E` stands for:\n```ml\nfn map[A, B, E](items: List[A], f: fn(A) -> B / E) -> List[B] / E\nfn attempt[T, X, E](f: fn() -> T / {Fail[X] | E}) -> Result[T, X] / E\n```\nAt most one row variable MAY appear in a row, and it SHALL come last, after `|`." };
+    pub const EFF_08: Self = Self { id: "EFF-08", text: "Higher-order functions MAY be polymorphic over an effect row variable `E`. A row is written either as `E` alone or as `Eff1, Eff2, E`, meaning the named effects plus whatever effects `E` stands for. `E` is declared among the type parameters, which tells it apart from an effect:\n```ml\nfn map[A, B, E](items: List[A], f: fn(A) -> B does E) -> List[B] does E\nfn attempt[T, X, E](f: fn() -> T does (Fail[X], E)) -> Result[T, X] does E\n```\nAt most one row variable MAY appear in a row, and it SHALL come last." };
     /// `EFF-09`
     pub const EFF_09: Self = Self { id: "EFF-09", text: "A function MAY be passed wherever a function with more effects is expected, because it simply does not use the extra ones. In particular, a pure function fits everywhere." };
     /// `EFF-10`
     pub const EFF_10: Self = Self { id: "EFF-10", text: "Effect row variables in local closures and function calls SHALL be inferred automatically by the type checker." };
     /// `EFF-45`
-    pub const EFF_45: Self = Self { id: "EFF-45", text: "**Effects that cannot fail:** The bound `NoFail` after a row variable allows only effects whose operations can all return. An effect with an operation that returns `Never`, such as `Fail`, is then a compile-time error where the function is used, and so is another row variable without this bound. `NoFail` cannot be implemented, and is only for row variables.\n```ml\nfn with_cleanup[T, E: NoFail](close: fn() -> Unit / E, body: fn() -> T / E) -> T / E {\n  defer close()\n  body()\n}\n```" };
+    pub const EFF_45: Self = Self { id: "EFF-45", text: "**Effects that cannot fail:** The bound `NoFail` after a row variable allows only effects whose operations can all return. An effect with an operation that returns `Never`, such as `Fail`, is then a compile-time error where the function is used, and so is another row variable without this bound. `NoFail` cannot be implemented, and is only for row variables.\n```ml\nfn with_cleanup[T, E: NoFail](close: fn() -> Unit does E, body: fn() -> T does E) -> T does E {\n  defer close()\n  body()\n}\n```" };
     /// `EFF-37`
-    pub const EFF_37: Self = Self { id: "EFF-37", text: "**Naming a set of effects:** `effect App = {Db, Clock, Log}` gives a row a name. In a row, `App` then stands for its members: `/ {App, Net}` means `/ {Db, Clock, Log, Net}`. Such a name cannot be handled or performed itself." };
+    pub const EFF_37: Self = Self { id: "EFF-37", text: "**Naming a set of effects:** `effect App = Db, Clock, Log` gives a row a name. In a row, `App` then stands for its members: `does App, Net` means `does Db, Clock, Log, Net`. Such a name cannot be handled or performed itself." };
     /// `EFF-38`
-    pub const EFF_38: Self = Self { id: "EFF-38", text: "**Row parameters of types:** A type MAY have a row as a parameter, as in `type Job[E] = { run: fn() -> Unit / E }`. Each type parameter is either a type or a row, decided by how it is used; using it as both is a compile-time error. A row is passed in braces: `Job[{Net}]`." };
+    pub const EFF_38: Self = Self { id: "EFF-38", text: "**Row parameters of types:** A type MAY have a row as a parameter, as in `type Job[E] = { run: fn() -> Unit does E }`. Each type parameter is either a type or a row, decided by how it is used; using it as both is a compile-time error. A row is passed like a type, with several effects in parentheses (`[GRM-22]`): `Job[Net]`, `Job[(Net, Clock)]`, and `Job[()]` for none." };
     /// `EFF-11`
     pub const EFF_11: Self = Self { id: "EFF-11", text: "A `handle` expression intercepts all operations of one or more effects within its body and removes those effects from the resulting effect row:\n```ml\nhandle expr {\n  Eff.op(arg) => resume(value)\n  return v    => v\n}\n```" };
     /// `EFF-12`
@@ -230,11 +230,11 @@ impl SpecRule {
     /// `EFF-16`
     pub const EFF_16: Self = Self { id: "EFF-16", text: "A `handle` block MAY omit the `return v => v` clause; when omitted, the normal return value passes through unchanged." };
     /// `EFF-30`
-    pub const EFF_30: Self = Self { id: "EFF-30", text: "**Which handler catches an operation:** An operation goes to the nearest enclosing handler for exactly its effect, including type arguments. A handler only catches effects that the type of its body names:\n- Effects hidden in a row variable `E` pass through the handler, even if `E` turns out to stand for the same effect. To catch an effect of a function parameter, name it in the parameter's type, as in `{Fail[X] | E}`.\n- A handler for an effect that the type of its body does not name is a compile-time error.\n- If the body has several versions of the effect, the clause says which one it catches: `Fail[i32].raise(code) => ...`.\n- A function uses the handlers around the place where it is called, not where it was created.\n```ml\nfn attempt[T, E](f: fn() -> T / E) -> Option[T] / E {\n  handle Some(f()) { Fail.raise(_) => None }   // error: the body does not name Fail\n}\nfn attempt_code[T, E](f: fn() -> T / {Fail[i32] | E}) -> Option[T] / E {\n  handle Some(f()) { Fail.raise(_) => None }   // catches only the named Fail[i32]\n}\n```" };
+    pub const EFF_30: Self = Self { id: "EFF-30", text: "**Which handler catches an operation:** An operation goes to the nearest enclosing handler for exactly its effect, including type arguments. A handler only catches effects that the type of its body names:\n- Effects hidden in a row variable `E` pass through the handler, even if `E` turns out to stand for the same effect. To catch an effect of a function parameter, name it in the parameter's type, as in `fn() -> T does (Fail[X], E)`.\n- A handler for an effect that the type of its body does not name is a compile-time error.\n- If the body has several versions of the effect, the clause says which one it catches: `Fail[i32].raise(code) => ...`.\n- A function uses the handlers around the place where it is called, not where it was created.\n```ml\nfn attempt[T, E](f: fn() -> T does E) -> Option[T] does E {\n  handle Some(f()) { Fail.raise(_) => None }   // error: the body does not name Fail\n}\nfn attempt_code[T, E](f: fn() -> T does (Fail[i32], E)) -> Option[T] does E {\n  handle Some(f()) { Fail.raise(_) => None }   // catches only the named Fail[i32]\n}\n```" };
     /// `EFF-17`
     pub const EFF_17: Self = Self { id: "EFF-17", text: "The standard prelude defines `effect Fail[E] { fn raise(err: E) -> Never }`." };
     /// `EFF-40`
-    pub const EFF_40: Self = Self { id: "EFF-40", text: "**`Fail` or `Result`:** A function that can fail says so with `Fail` in its effect row. `Result` is for a failure that is kept as a value: stored, sent, or collected. A function SHOULD NOT return a `Result` only to report that it failed.\n```ml\nfn parse(text: String) -> Email / {Fail[EmailError]}      // can fail\nfn send_all(mails: List[Mail]) -> List[Result[Unit, MailError]] / {Net}   // collects failures\n```" };
+    pub const EFF_40: Self = Self { id: "EFF-40", text: "**`Fail` or `Result`:** A function that can fail says so with `Fail` in its effect row. `Result` is for a failure that is kept as a value: stored, sent, or collected. A function SHOULD NOT return a `Result` only to report that it failed.\n```ml\nfn parse(text: String) -> Email does Fail[EmailError]      // can fail\nfn send_all(mails: List[Mail]) -> List[Result[Unit, MailError]] does Net   // collects failures\n```" };
     /// `EFF-19`
     pub const EFF_19: Self = Self { id: "EFF-19", text: "**`try`:** `try expr` catches the failure of `expr`. It gives `Ok(value)` if `expr` succeeds, and `Err(error)` if it raises `Fail[X]`, so its type is `Result[T, X]`. All other effects pass through to the caller.\n```ml\nmatch try parse(text) {\n  Ok(email) => welcome(email)\n  Err(problem) => explain(problem)\n}\n```\n- `try expr` means `handle Ok(expr) { Fail.raise(error) => Err(error) }`. So if the type of `expr` does not name a `Fail`, it is a compile-time error (`[EFF-30]`).\n- If `expr` can raise several kinds of `Fail`, the expected type decides which one is caught, and the others pass through. If it is not known, the compiler asks for an annotation.\n- `try` applies only to the call or block directly after it (`[GRM-11]`). To cover more code, use a block: `try { check(order); save(order) }`." };
     /// `EFF-18`
@@ -252,9 +252,9 @@ impl SpecRule {
     /// `MODE-05`
     pub const MODE_05: Self = Self { id: "MODE-05", text: "A `local` value MAY be used, put into a variable of the same block or one inside it, and passed to a parameter that is `local`. It SHALL NOT be:\n- returned, raised as an error, or given to `resume`\n- put into a record, variant, tuple, list, or any other value\n- used where an ordinary value is expected, such as for a parameter of type `T`" };
     /// `MODE-06`
-    pub const MODE_06: Self = Self { id: "MODE-06", text: "Because nothing contains a `local` value, anything read out of one is ordinary, and so is the result of every call. To protect what is inside, make the type `opaque` (`[MOD-14]`).\n```ml\n// fn transaction[T, E](body: fn(local Tx) -> T / E) -> T / {Db | E}\nlet order = transaction(|tx| tx.load(id))   // fine: the order is an ordinary value\nlet saved = transaction(|tx| tx)            // error: tx would outlive the transaction\nlet saved = transaction(|tx| Some(tx))      // error: an Option cannot hold it either\n```" };
+    pub const MODE_06: Self = Self { id: "MODE-06", text: "Because nothing contains a `local` value, anything read out of one is ordinary, and so is the result of every call. To protect what is inside, make the type `opaque` (`[MOD-14]`).\n```ml\n// fn transaction[T, E](body: fn(local Tx) -> T does E) -> T does Db, E\nlet order = transaction(|tx| tx.load(id))   // fine: the order is an ordinary value\nlet saved = transaction(|tx| tx)            // error: tx would outlive the transaction\nlet saved = transaction(|tx| Some(tx))      // error: an Option cannot hold it either\n```" };
     /// `MODE-41`
-    pub const MODE_41: Self = Self { id: "MODE-41", text: "**Functions as arguments:** A parameter whose type is a function type is `local` without saying so. A function that keeps its argument writes `kept`:\n```ml\nfn map[A, B, E](items: List[A], change: fn(A) -> B / E) -> List[B] / E\nfn button(text: String, on_click: kept fn() -> Unit) -> Button\n```\n- This holds for the parameters of functions, effect operations, trait functions, and function types. An alias of a function type counts as a function type.\n- Function types elsewhere, such as in a field, a result, or `List[fn() -> Unit]`, are ordinary.\n- `kept` is written only before the function type of a parameter, and `local` never is." };
+    pub const MODE_41: Self = Self { id: "MODE-41", text: "**Functions as arguments:** A parameter whose type is a function type is `local` without saying so. A function that keeps its argument writes `kept`:\n```ml\nfn map[A, B, E](items: List[A], change: fn(A) -> B does E) -> List[B] does E\nfn button(text: String, on_click: kept fn() -> Unit) -> Button\n```\n- This holds for the parameters of functions, effect operations, trait functions, and function types. An alias of a function type counts as a function type.\n- Function types elsewhere, such as in a field, a result, or `List[fn() -> Unit]`, are ordinary.\n- `kept` is written only before the function type of a parameter, and `local` never is." };
     /// `MODE-17`
     pub const MODE_17: Self = Self { id: "MODE-17", text: "The less restricted value fits where the more restricted one is expected:\n- An ordinary value MAY be passed where a `local` one is expected.\n- A function that does not keep its argument MAY be passed where one that keeps it is expected.\n- None of these works the other way around." };
     /// `MODE-20`
@@ -262,7 +262,7 @@ impl SpecRule {
     /// `MODE-30`
     pub const MODE_30: Self = Self { id: "MODE-30", text: "Closures SHALL NOT refer to themselves or to each other in a circle. Top-level functions can." };
     /// `MODE-25`
-    pub const MODE_25: Self = Self { id: "MODE-25", text: "**Scoped helpers:** A library that offers something that needs cleanup, such as a database transaction, SHOULD offer a function that passes it as a `local` value, so it cannot be kept, and releases it with `defer` (`[EXP-32]`):\n```ml\nfn transaction[T, E](body: fn(local Tx) -> T / E) -> T / {Db | E} {\n  let tx = Db.begin()\n  defer tx.rollback_if_open()\n  let result = body(tx)\n  tx.commit()\n  result\n}\n```" };
+    pub const MODE_25: Self = Self { id: "MODE-25", text: "**Scoped helpers:** A library that offers something that needs cleanup, such as a database transaction, SHOULD offer a function that passes it as a `local` value, so it cannot be kept, and releases it with `defer` (`[EXP-32]`):\n```ml\nfn transaction[T, E](body: fn(local Tx) -> T does E) -> T does Db, E {\n  let tx = Db.begin()\n  defer tx.rollback_if_open()\n  let result = body(tx)\n  tx.commit()\n  result\n}\n```" };
     /// `MODE-26`
     pub const MODE_26: Self = Self { id: "MODE-26", text: "**`panic`:** A `panic` signals a bug and cannot be caught. It ends the whole program, per `[PRG-05]`. Pending `defer` expressions are NOT guaranteed to run." };
     /// `EXP-01`
@@ -354,11 +354,11 @@ impl SpecRule {
     /// `EXP-42`
     pub const EXP_42: Self = Self { id: "EXP-42", text: "`items[i]` reads the element at index `i` of an `Array`, where `i: usize`. An index out of range is a `panic`. `items.get(i)` returns an `Option` instead." };
     /// `FFI-01`
-    pub const FFI_01: Self = Self { id: "FFI-01", text: "Foreign functions are declared inside target-tagged `extern` blocks:\n```ml\nextern \"c\" {\n  fn sqlite3_open(path: CStr, db: Ptr[Ptr[SqliteDb]]) -> i32 / {IO}\n}\n\nextern \"js\" from \"date-fns\" {\n  fn format(date: JsValue, fmt: String) -> String / {}\n}\n```\nThe text after `from` names a JavaScript module. If it starts with `./`, it is a file in the folder of the Asterion module, or further inside." };
+    pub const FFI_01: Self = Self { id: "FFI-01", text: "Foreign functions are declared inside target-tagged `extern` blocks:\n```ml\nextern \"c\" {\n  fn sqlite3_open(path: CStr, db: Ptr[Ptr[SqliteDb]]) -> i32 does IO\n}\n\nextern \"js\" from \"date-fns\" {\n  fn format(date: JsValue, fmt: String) -> String does ()\n}\n```\nThe text after `from` names a JavaScript module. If it starts with `./`, it is a file in the folder of the Asterion module, or further inside." };
     /// `FFI-02`
     pub const FFI_02: Self = Self { id: "FFI-02", text: "Every `extern` declaration SHALL specify explicit parameter types, return type, and effect row. Leaving out the row is a compile-time error." };
     /// `FFI-03`
-    pub const FFI_03: Self = Self { id: "FFI-03", text: "The empty row `/ {}` claims that a foreign function is pure (e.g., deterministic math or formatting). The compiler trusts this claim and cannot verify it." };
+    pub const FFI_03: Self = Self { id: "FFI-03", text: "The empty row `does ()` claims that a foreign function is pure (e.g., deterministic math or formatting). The compiler trusts this claim and cannot verify it." };
     /// `FFI-04`
     pub const FFI_04: Self = Self { id: "FFI-04", text: "An `extern` function is called like any other function, so calling one with effects requires those effects in the caller's row." };
     /// `FFI-22`
@@ -386,7 +386,7 @@ impl SpecRule {
     /// `ARC-18`
     pub const ARC_18: Self = Self { id: "ARC-18", text: "**Targets:** A target is what a program is turned into: JavaScript or machine code. The same program SHALL give the same results on every target." };
     /// `GRM-01`
-    pub const GRM_01: Self = Self { id: "GRM-01", text: "Statements end at a newline or `;`. A newline does **not** end a statement when any of these holds:\n- The innermost brackets around it are `( )`, `[ ]`, or the `{ }` of a record, record update, or effect row.\n- The line is unfinished: its last token cannot end an expression, such as an operator, `,`, `=`, `=>`, `->`, or an opening bracket.\n- The next line starts with `|>`, `->`, `.`, `+`, `*`, `/`, `%`, `&&`, `==`, `!=`, `<`, `<=`, `>`, `>=`, `..`, `..=`, `else`, `with`, or `deriving`." };
+    pub const GRM_01: Self = Self { id: "GRM-01", text: "Statements end at a newline or `;`. A newline does **not** end a statement when any of these holds:\n- The innermost brackets around it are `( )`, `[ ]`, or the `{ }` of a record or record update.\n- The line is unfinished: its last token cannot end an expression, such as an operator, `,`, `=`, `=>`, `->`, or an opening bracket.\n- The next line starts with `|>`, `->`, `.`, `+`, `*`, `/`, `%`, `&&`, `==`, `!=`, `<`, `<=`, `>`, `>=`, `..`, `..=`, `else`, `with`, `does`, or `deriving`." };
     /// `GRM-02`
     pub const GRM_02: Self = Self { id: "GRM-02", text: "A line starting with `-`, `||`, `(`, `[`, `{`, or `?` begins a new statement, because each of these can start an expression. To split a long expression at `-` or `||`, put the operator at the end of the line." };
     /// `GRM-03`
@@ -398,9 +398,9 @@ impl SpecRule {
     /// `GRM-06`
     pub const GRM_06: Self = Self { id: "GRM-06", text: "`as`, `from`, and `pkg` have special meaning only in the positions shown and are otherwise ordinary identifiers." };
     /// `GRM-07`
-    pub const GRM_07: Self = Self { id: "GRM-07", text: "An effect row belongs to the nearest function type on its left: in `fn(A) -> fn(B) -> C / E`, the inner function has the effects. Parentheses change this: `fn(A) -> (fn(B) -> C) / E`." };
-    /// `GRM-08`
-    pub const GRM_08: Self = Self { id: "GRM-08", text: "A row written as a bare name SHALL be a row variable. A single effect is written in braces: `/ {Http}`." };
+    pub const GRM_07: Self = Self { id: "GRM-07", text: "An effect row belongs to the nearest function type on its left: in `fn(A) -> fn(B) -> C does E`, the inner function has the effects. Parentheses change this: `fn(A) -> (fn(B) -> C) does E`." };
+    /// `GRM-22`
+    pub const GRM_22: Self = Self { id: "GRM-22", text: "**Several effects in a type:** In a function type, several effects are written in parentheses, because a list there would run into the commas around it: `body: fn() -> T does (Db, E)`. A row passed as a type argument (`[EFF-38]`) is written the same way: `Job[Net]`, `Job[(Net, Clock)]`. A row without effects is `()`. After `does` in a declaration, the list ends at the body, so it needs no parentheses." };
     /// `GRM-09`
     pub const GRM_09: Self = Self { id: "GRM-09", text: "Primitive type names (`i32`, `f64`, ...) are lowercase by exception to `[LEX-08]` and SHALL NOT be redefined." };
     /// `GRM-10`
@@ -428,7 +428,7 @@ impl SpecRule {
     /// `GRM-21`
     pub const GRM_21: Self = Self { id: "GRM-21", text: "Text that does not follow this grammar is a compile-time error. The compiler still reads the rest of the file and reports further errors (`[ARC-02]`)." };
     /// `PRG-01`
-    pub const PRG_01: Self = Self { id: "PRG-01", text: "A program starts at the function `main` in the module `main` (`src/main.ast`). A package without that module is a library.\n```ml\nimport std/console.{Console}\n\nfn main() -> Unit / {Console} {\n  Console.print(\"Hello!\")\n}\n```" };
+    pub const PRG_01: Self = Self { id: "PRG-01", text: "A program starts at the function `main` in the module `main` (`src/main.ast`). A package without that module is a library.\n```ml\nimport std/console.{Console}\n\nfn main() -> Unit does Console {\n  Console.print(\"Hello!\")\n}\n```" };
     /// `PRG-02`
     pub const PRG_02: Self = Self { id: "PRG-02", text: "`main` SHALL have no parameters and no type parameters, and SHALL return `Unit` or `ExitCode`. Command-line arguments are read with `Env.args()`." };
     /// `PRG-03`
@@ -446,7 +446,7 @@ impl SpecRule {
     /// `PRG-08`
     pub const PRG_08: Self = Self { id: "PRG-08", text: "`IO` has no operations, so it cannot be handled. It marks code that reaches the outside world through `extern`, and it stays visible in every caller's row up to `main`." };
     /// `PRG-09`
-    pub const PRG_09: Self = Self { id: "PRG-09", text: "An application effect such as `Db` or `Orders` is connected to the real world by a **handler function**: a function that takes a body using the effect and handles it, using system effects to do so. `main` combines handler functions.\n```ml\n// in an adapter module\npub fn with_postgres[T, E](url: String, body: fn() -> T / {Db | E})\n  -> T / {Net, Fail[DbError] | E} {\n  let pool = Pool.open(url)     // can fail: no database, no program\n  defer pool.close()\n  handle body() {\n    Db.query(query) => resume(try pool.run(query))\n  }\n}\n\n// in main.ast\nfn main() -> Unit / {Env, Net, Fail[StartupError], Fail[DbError]} {\n  let config = load_config()\n  postgres.with_postgres(config.db_url, || {\n    server.run(config.port, orders.handle_request)\n  })\n}\n```\nA failing query is reported where it was made (`[EFF-44]`), so it does not end the program. A test calls the same code with a different handler function, for example one that keeps its data in memory." };
+    pub const PRG_09: Self = Self { id: "PRG-09", text: "An application effect such as `Db` or `Orders` is connected to the real world by a **handler function**: a function that takes a body using the effect and handles it, using system effects to do so. `main` combines handler functions.\n```ml\n// in an adapter module\npub fn with_postgres[T, E](url: String, body: fn() -> T does (Db, E))\n  -> T does Net, Fail[DbError], E {\n  let pool = Pool.open(url)     // can fail: no database, no program\n  defer pool.close()\n  handle body() {\n    Db.query(query) => resume(try pool.run(query))\n  }\n}\n\n// in main.ast\nfn main() -> Unit does Env, Net, Fail[StartupError], Fail[DbError] {\n  let config = load_config()\n  postgres.with_postgres(config.db_url, || {\n    server.run(config.port, orders.handle_request)\n  })\n}\n```\nA failing query is reported where it was made (`[EFF-44]`), so it does not end the program. A test calls the same code with a different handler function, for example one that keeps its data in memory." };
 
     /// All rules, in the order of the specification.
     pub const ALL: &[Self] = &[
@@ -648,7 +648,7 @@ impl SpecRule {
         Self::GRM_05,
         Self::GRM_06,
         Self::GRM_07,
-        Self::GRM_08,
+        Self::GRM_22,
         Self::GRM_09,
         Self::GRM_10,
         Self::GRM_11,

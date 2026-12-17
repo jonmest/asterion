@@ -28,7 +28,7 @@ An effect can describe an API between two programs, typically a frontend and a b
 ## 2. Calling
 - **[RMT-03]** The compiler generates a handler function (`[PRG-09]`) named `client` that sends each operation to a server. The server's answer is decoded before the caller sees it.
   ```ml
-  // generated: fn client[T, E](server: Server, body: local once fn() -> T / {OrderApi | E}) -> T / {Net, Async | E}
+  // generated: fn client[T, E](server: Server, body: local once fn() -> T does (OrderApi, E)) -> T does Net, Async, E
   OrderApi.client(server, || {
     match try OrderApi.place(order) {
       Ok(Ok(id))     => show_receipt(id)
@@ -44,7 +44,7 @@ An effect can describe an API between two programs, typically a frontend and a b
 - **[RMT-06]** The compiler generates a sum type `Call` with one variant for each operation, such as `Place(NewOrder)` and `Status(OrderId)`. Incoming data SHALL be decoded, including the checks of opaque types (`[MOD-21]`), before a `Call` exists. Data that fails is refused without running application code.
 - **[RMT-07]** `call.run()` performs the operation once and returns the encoded response. The server handles it like any other effect. The operation's result is encoded:
   ```ml
-  fn answer(call: OrderApi.Call, caller: Caller) -> Response / {Orders} {
+  fn answer(call: OrderApi.Call, caller: Caller) -> Response does Orders {
     handle call.run() {
       OrderApi.place(order) => resume(Orders.place(caller, order))
       OrderApi.status(id)   => resume(Orders.status(caller, id))
@@ -55,8 +55,8 @@ An effect can describe an API between two programs, typically a frontend and a b
 - **[RMT-08]** **Access:** The generated function `serve` makes a route for a web server. Besides `answer`, it requires a function that decides who may make each call and says who the caller is. Because that function matches on `Call`, adding an operation without deciding its access is a compile-time error.
   ```ml
   // generated: fn serve[C, E](
-  //   access: fn(local Request, Call) -> Result[C, Denied] / E,
-  //   answer: fn(Call, C) -> Response / E,
+  //   access: fn(local Request, Call) -> Result[C, Denied] does E,
+  //   answer: fn(Call, C) -> Response does E,
   // ) -> Route[E]
 
   fn access(request: local Request, call: OrderApi.Call) -> Result[Caller, Denied] {

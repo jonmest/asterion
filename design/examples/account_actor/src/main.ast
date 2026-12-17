@@ -5,12 +5,12 @@ import std/console.{Console}
 
 type Message =
   | Deposit(i64)
-  | Withdraw(i64, once fn(Result[i64, Refused]) -> Unit / {Async})
-  | Balance(once fn(i64) -> Unit / {Async})
+  | Withdraw(i64, once fn(Result[i64, Refused]) -> Unit does Async)
+  | Balance(once fn(i64) -> Unit does Async)
 
 type Refused = | TooLittleMoney deriving (Eq, Debug)
 
-fn account(inbox: Channel[Message]) -> Unit / {Async} {
+fn account(inbox: Channel[Message]) -> Unit does Async {
   let mut balance: i64 = 0
   while let Some(message) = inbox.receive() {
     match message {
@@ -25,13 +25,13 @@ fn account(inbox: Channel[Message]) -> Unit / {Async} {
   }
 }
 
-fn ask_balance(inbox: Channel[Message]) -> Option[i64] / {Async} {
+fn ask_balance(inbox: Channel[Message]) -> Option[i64] does Async {
   let (reply, answer) = Async.reply()
   let _ = inbox.send(Balance(reply))
   answer.wait()
 }
 
-fn main() -> Unit / {Async, Console} {
+fn main() -> Unit does Async, Console {
   Async.scope(|s| {
     let inbox: Channel[Message] = s.channel(16)
     s.start(|| account(inbox))

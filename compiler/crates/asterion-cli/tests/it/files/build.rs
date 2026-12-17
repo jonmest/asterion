@@ -10,16 +10,16 @@ use crate::program;
 const MAIN: &str = "import std/foreign.{IO}
 import ui/page
 
-fn main() -> Unit / {IO} { page.show(20, |number, more| number + more) }
+fn main() -> Unit does IO { page.show(20, |number, more| number + more) }
 ";
 
 const PAGE: &str = "import std/foreign.{IO}
 
 extern \"js\" from \"./parts/draw.js\" {
-  fn draw[T](first: T, change: fn(T, T) -> T) -> Unit / {IO}
+  fn draw[T](first: T, change: fn(T, T) -> T) -> Unit does IO
 }
 
-pub fn show(first: i32, change: fn(i32, i32) -> i32) -> Unit / {IO} {
+pub fn show(first: i32, change: fn(i32, i32) -> i32) -> Unit does IO {
   let nothing = draw(first, change)
   assert(nothing == ())
 }
@@ -75,9 +75,9 @@ fn foreign_code_can_have_the_name_of_the_program() {
     let folder = folder::empty("build_same_name");
     let main = "import std/foreign.{IO}
 
-extern \"js\" from \"./main.js\" { fn show() -> Unit / {IO} }
+extern \"js\" from \"./main.js\" { fn show() -> Unit does IO }
 
-fn main() -> Unit / {IO} { show() }
+fn main() -> Unit does IO { show() }
 ";
     let file = folder.join("main.ast");
     fs::write(&file, main).unwrap();

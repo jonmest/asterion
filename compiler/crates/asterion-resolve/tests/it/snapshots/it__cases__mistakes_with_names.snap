@@ -1,5 +1,6 @@
 ---
 source: crates/asterion-resolve/tests/it/cases.rs
+assertion_line: 42
 expression: "report(include_str!(\"../cases/names_invalid.txt\"))"
 ---
 fn total(price: i32) -> i32 { prices + tax }
@@ -35,18 +36,21 @@ fn f(x: Option[i32]) -> i32 { match x { (a, a) => a, Other(b) => b, Option.Some(
 fn f(x: i32[String], y: Show, z: Fail[i32], w: Self) -> i32 { x }
 => main:1 error[TYP-14] `i32[String]`: this type has no type parameters
 => main:1 error[TYP-33] `Show`: this is a trait; use it as a bound, as in `[T: Show]`
-=> main:1 error[GRM-08] `Fail[i32]`: this is an effect; effects go after `/`
+=> main:1 error[EFF-04] `Fail[i32]`: this is an effect; effects go after `does`
 => main:1 error[TYP-19] `Self`: `Self` has a meaning only in traits and implementations
 
-fn f() -> i32 / {Missing, Show} { 1 }
-fn g() -> i32 / Fail { 1 }
-fn h() -> i32 / E { 1 }
-fn i[E]() -> i32 / {E} { 1 }
+fn f() -> i32 does Missing, Show { 1 }
+fn g() -> i32 does Fail { 1 }
+fn h() -> i32 does E { 1 }
+fn i[E](g: fn() -> i32 does (E, Fail[i32])) -> i32 does E { 1 }
+fn j[E, F]() -> i32 does E, F { 1 }
+fn k[E]() -> i32 does E[i32] { 1 }
 => main:1 error[MOD-24] `Missing`: there is no effect called `Missing` here
 => main:1 error[MOD-24] `Show`: this is not an effect
-=> main:2 error[GRM-08] `Fail`: effects go in braces, as in `/ {Fail}`
-=> main:3 error[GRM-08] `E`: there is no type parameter called `E` here
-=> main:4 error[GRM-08] `E`: a type parameter for effects goes last, as in `{Http | E}`
+=> main:3 error[MOD-24] `E`: there is no effect called `E` here
+=> main:4 error[EFF-08] `Fail[i32]`: the type parameter for effects comes last, and a row has only one
+=> main:5 error[EFF-08] `F`: the type parameter for effects comes last, and a row has only one
+=> main:6 error[TYP-14] `E[i32]`: a type parameter for effects has no type arguments
 
 fn f[T: Option](x: T, y: Option.Some) -> T { x }
 => main:1 error[TYP-20] `Option`: this is not a trait

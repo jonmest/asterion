@@ -6,7 +6,7 @@ import std/http.{Denied, Request, Response, Route}
 
 type Caller = | Anyone | Customer(String)
 
-pub fn route() -> Route[{Store}] {
+pub fn route() -> Route[Store] {
   OrderApi.serve(access, answer)
 }
 
@@ -24,7 +24,7 @@ fn signed_in(request: local Request) -> Result[Caller, Denied] {
   }
 }
 
-fn answer(call: OrderApi.Call, _caller: Caller) -> Response / {Store} {
+fn answer(call: OrderApi.Call, _caller: Caller) -> Response does Store {
   handle call.run() {
     OrderApi.place(new) => resume(try orders.place(new))
     OrderApi.status(id) => resume(try orders.status(id))

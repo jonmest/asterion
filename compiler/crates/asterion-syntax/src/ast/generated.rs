@@ -2126,11 +2126,6 @@ impl Row {
     pub fn effects(&self) -> Children<EffectRef> {
         support::children(&self.syntax)
     }
-    /// The variable, if present.
-    #[must_use]
-    pub fn variable(&self) -> Option<SyntaxToken> {
-        support::token(&self.syntax, SyntaxKind::UpperIdent)
-    }
 }
 
 /// A `SelfParam` node.
@@ -2436,11 +2431,6 @@ impl AstNode for TypeArgs {
 }
 
 impl TypeArgs {
-    /// The rows, if present.
-    #[must_use]
-    pub fn rows(&self) -> Children<Row> {
-        support::children(&self.syntax)
-    }
     /// The types, if present.
     #[must_use]
     pub fn types(&self) -> Children<Type> {

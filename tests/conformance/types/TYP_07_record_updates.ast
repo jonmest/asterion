@@ -3,7 +3,7 @@ type Order = { id: i32, price: Price, count: i32 } deriving (Eq)
 
 effect Next { fn next() -> i32 }
 
-fn make() -> Order / {Next} {
+fn make() -> Order does Next {
   Order { id: Next.next(), price: Price { amount: 5, currency: "SEK" }, count: 2 }
 }
 

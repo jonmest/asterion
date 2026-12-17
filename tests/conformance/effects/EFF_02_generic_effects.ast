@@ -3,14 +3,14 @@ effect Cell[T] {
   fn put(value: T) -> Unit
 }
 
-fn round_trip[T](value: T) -> T / {Cell[T]} {
+fn round_trip[T](value: T) -> T does Cell[T] {
   Cell.put(value)
   Cell.get()
 }
 
 effect Convert[A, B] { fn convert(value: A) -> B }
 
-fn convert_both() -> (i32, String) / {Convert[String, i32], Convert[i32, String]} {
+fn convert_both() -> (i32, String) does Convert[String, i32], Convert[i32, String] {
   let number: i32 = Convert.convert("7")
   let text: String = Convert.convert(8)
   (number, text)

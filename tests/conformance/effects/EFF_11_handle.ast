@@ -12,7 +12,7 @@ effect State[S] {
   fn put(state: S) -> Unit
 }
 
-fn discount(id: i32) -> i32 / {Store} {
+fn discount(id: i32) -> i32 does Store {
   let order = Store.load(id)
   Store.save({ order with total: order.total - 5 })
   Store.load(id + 1).total
@@ -30,7 +30,7 @@ test "every operation has an answer" {
   assert(total == 80)
 }
 
-fn add(first: i32, second: i32) -> i32 / {Store} { first - Store.load(second).total }
+fn add(first: i32, second: i32) -> i32 does Store { first - Store.load(second).total }
 
 test "arguments keep the order of the code" {
   let result = handle add(second: Store.load(1).total, first: Store.load(2).total) {
@@ -40,7 +40,7 @@ test "arguments keep the order of the code" {
   assert(result == 0)
 }
 
-fn swap() -> i32 / {State[i32], State[Bool]} {
+fn swap() -> i32 does State[i32], State[Bool] {
   if State.get() {
     State.put(State.get() + 1)
     1
@@ -59,7 +59,7 @@ test "one handle for several effects" {
   assert(result == 1)
 }
 
-fn load_with(load: fn(i32) -> Order / {Store}) -> i32 / {Store} { load(3).total }
+fn load_with(load: fn(i32) -> Order does Store) -> i32 does Store { load(3).total }
 
 test "an operation as a function" {
   let result = handle load_with(Store.load) {

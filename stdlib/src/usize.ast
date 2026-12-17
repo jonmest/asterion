@@ -3,31 +3,31 @@
 import std/number.{ParseError}
 
 extern "intrinsic" {
-  fn is_whole_number(text: String) -> Bool / {}
-  fn fits_usize(text: String) -> Bool / {}
-  fn read_usize(text: String) -> usize / {}
-  fn convert_usize_to_i64(value: usize) -> i64 / {}
-  fn convert_usize_to_u64(value: usize) -> u64 / {}
-  fn convert_usize_to_f64(value: usize) -> f64 / {}
-  fn convert_usize_to_f32(value: usize) -> f32 / {}
-  fn try_convert_usize_to_i8(value: usize) -> Option[i8] / {}
-  fn try_convert_usize_to_i16(value: usize) -> Option[i16] / {}
-  fn try_convert_usize_to_i32(value: usize) -> Option[i32] / {}
-  fn try_convert_usize_to_u8(value: usize) -> Option[u8] / {}
-  fn try_convert_usize_to_u16(value: usize) -> Option[u16] / {}
-  fn try_convert_usize_to_u32(value: usize) -> Option[u32] / {}
-  fn wrapping_add_usize(value: usize, other: usize) -> usize / {}
-  fn wrapping_sub_usize(value: usize, other: usize) -> usize / {}
-  fn wrapping_mul_usize(value: usize, other: usize) -> usize / {}
-  fn bit_and_usize(value: usize, other: usize) -> usize / {}
-  fn bit_or_usize(value: usize, other: usize) -> usize / {}
-  fn bit_xor_usize(value: usize, other: usize) -> usize / {}
-  fn shift_left_usize(value: usize, count: usize) -> usize / {}
-  fn shift_right_usize(value: usize, count: usize) -> usize / {}
+  fn is_whole_number(text: String) -> Bool does ()
+  fn fits_usize(text: String) -> Bool does ()
+  fn read_usize(text: String) -> usize does ()
+  fn convert_usize_to_i64(value: usize) -> i64 does ()
+  fn convert_usize_to_u64(value: usize) -> u64 does ()
+  fn convert_usize_to_f64(value: usize) -> f64 does ()
+  fn convert_usize_to_f32(value: usize) -> f32 does ()
+  fn try_convert_usize_to_i8(value: usize) -> Option[i8] does ()
+  fn try_convert_usize_to_i16(value: usize) -> Option[i16] does ()
+  fn try_convert_usize_to_i32(value: usize) -> Option[i32] does ()
+  fn try_convert_usize_to_u8(value: usize) -> Option[u8] does ()
+  fn try_convert_usize_to_u16(value: usize) -> Option[u16] does ()
+  fn try_convert_usize_to_u32(value: usize) -> Option[u32] does ()
+  fn wrapping_add_usize(value: usize, other: usize) -> usize does ()
+  fn wrapping_sub_usize(value: usize, other: usize) -> usize does ()
+  fn wrapping_mul_usize(value: usize, other: usize) -> usize does ()
+  fn bit_and_usize(value: usize, other: usize) -> usize does ()
+  fn bit_or_usize(value: usize, other: usize) -> usize does ()
+  fn bit_xor_usize(value: usize, other: usize) -> usize does ()
+  fn shift_left_usize(value: usize, count: usize) -> usize does ()
+  fn shift_right_usize(value: usize, count: usize) -> usize does ()
 }
 
 /// Reads a whole number such as `12`. Nothing else can be in the text, not even spaces.
-pub fn parse(text: String) -> usize / {Fail[ParseError]} {
+pub fn parse(text: String) -> usize does Fail[ParseError] {
   if !is_whole_number(text) {
     Fail.raise(ParseError.NotANumber)
   }

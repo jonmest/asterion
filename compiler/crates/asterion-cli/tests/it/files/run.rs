@@ -35,12 +35,12 @@ fn a_program_writes_to_the_console() {
     let folder = folder::empty("run_console");
     let greeting = "import std/console.{Console}
 
-pub fn greet(name: String) -> Unit / {Console} { Console.print(name) }
+pub fn greet(name: String) -> Unit does Console { Console.print(name) }
 ";
     let main = "import greeting
 import std/console.{Console}
 
-fn main() -> Unit / {Console} {
+fn main() -> Unit does Console {
   Console.print(\"%s \\\"hello\\\"\")
   greeting.greet(\"Anna\")
 }
@@ -62,9 +62,9 @@ fn own_handlers_come_first() {
         "run_own_handler",
         "import std/console.{Console}
 
-fn work() -> Unit / {Console} { Console.print(\"a\") }
+fn work() -> Unit does Console { Console.print(\"a\") }
 
-fn main() -> Unit / {Console} {
+fn main() -> Unit does Console {
   handle work() { Console.print(text) => { Console.print(\"before\"); Console.print(text); resume(()) } }
 }
 ",
@@ -85,7 +85,7 @@ fn a_failure_ends_the_program() {
         let program = format!(
             "import std/console.{{Console}}
 
-fn main() -> Unit / {{Console, Fail[{ty}]}} {{
+fn main() -> Unit does Console, Fail[{ty}] {{
   defer Console.print(\"closed\")
   Fail.raise({value})
 }}
@@ -115,7 +115,7 @@ impl[T: Display] Display for Wrapped[T] {
   fn display(self) -> String { \"failed: ${self.cause}\" }
 }
 
-fn main() -> Unit / {Console, Fail[Problem], Fail[Wrapped[Problem]]} {
+fn main() -> Unit does Console, Fail[Problem], Fail[Wrapped[Problem]] {
   defer Console.print(\"done\")
   if CONDITION { Fail.raise(NotFound(3)) }
   Fail.raise(Wrapped { cause: Closed })
@@ -165,7 +165,7 @@ fn an_opaque_failure_has_the_text_of_the_type_inside() {
     let program = "
 opaque type Problem = String deriving (Display)
 
-fn main() -> Unit / {Fail[Problem]} { Fail.raise(Problem(\"disk full\")) }
+fn main() -> Unit does Fail[Problem] { Fail.raise(Problem(\"disk full\")) }
 ";
     let outcome = run_main("run_opaque_failure", program);
     assert_eq!(outcome.errors, "error: disk full\n");

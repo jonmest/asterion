@@ -3,31 +3,31 @@
 import std/number.{ParseError}
 
 extern "intrinsic" {
-  fn is_whole_number(text: String) -> Bool / {}
-  fn fits_i16(text: String) -> Bool / {}
-  fn read_i16(text: String) -> i16 / {}
-  fn convert_i16_to_i32(value: i16) -> i32 / {}
-  fn convert_i16_to_i64(value: i16) -> i64 / {}
-  fn convert_i16_to_f64(value: i16) -> f64 / {}
-  fn convert_i16_to_f32(value: i16) -> f32 / {}
-  fn try_convert_i16_to_i8(value: i16) -> Option[i8] / {}
-  fn try_convert_i16_to_u8(value: i16) -> Option[u8] / {}
-  fn try_convert_i16_to_u16(value: i16) -> Option[u16] / {}
-  fn try_convert_i16_to_u32(value: i16) -> Option[u32] / {}
-  fn try_convert_i16_to_u64(value: i16) -> Option[u64] / {}
-  fn try_convert_i16_to_usize(value: i16) -> Option[usize] / {}
-  fn wrapping_add_i16(value: i16, other: i16) -> i16 / {}
-  fn wrapping_sub_i16(value: i16, other: i16) -> i16 / {}
-  fn wrapping_mul_i16(value: i16, other: i16) -> i16 / {}
-  fn bit_and_i16(value: i16, other: i16) -> i16 / {}
-  fn bit_or_i16(value: i16, other: i16) -> i16 / {}
-  fn bit_xor_i16(value: i16, other: i16) -> i16 / {}
-  fn shift_left_i16(value: i16, count: usize) -> i16 / {}
-  fn shift_right_i16(value: i16, count: usize) -> i16 / {}
+  fn is_whole_number(text: String) -> Bool does ()
+  fn fits_i16(text: String) -> Bool does ()
+  fn read_i16(text: String) -> i16 does ()
+  fn convert_i16_to_i32(value: i16) -> i32 does ()
+  fn convert_i16_to_i64(value: i16) -> i64 does ()
+  fn convert_i16_to_f64(value: i16) -> f64 does ()
+  fn convert_i16_to_f32(value: i16) -> f32 does ()
+  fn try_convert_i16_to_i8(value: i16) -> Option[i8] does ()
+  fn try_convert_i16_to_u8(value: i16) -> Option[u8] does ()
+  fn try_convert_i16_to_u16(value: i16) -> Option[u16] does ()
+  fn try_convert_i16_to_u32(value: i16) -> Option[u32] does ()
+  fn try_convert_i16_to_u64(value: i16) -> Option[u64] does ()
+  fn try_convert_i16_to_usize(value: i16) -> Option[usize] does ()
+  fn wrapping_add_i16(value: i16, other: i16) -> i16 does ()
+  fn wrapping_sub_i16(value: i16, other: i16) -> i16 does ()
+  fn wrapping_mul_i16(value: i16, other: i16) -> i16 does ()
+  fn bit_and_i16(value: i16, other: i16) -> i16 does ()
+  fn bit_or_i16(value: i16, other: i16) -> i16 does ()
+  fn bit_xor_i16(value: i16, other: i16) -> i16 does ()
+  fn shift_left_i16(value: i16, count: usize) -> i16 does ()
+  fn shift_right_i16(value: i16, count: usize) -> i16 does ()
 }
 
 /// Reads a whole number such as `12` or `-12`. Nothing else can be in the text, not even spaces.
-pub fn parse(text: String) -> i16 / {Fail[ParseError]} {
+pub fn parse(text: String) -> i16 does Fail[ParseError] {
   if !is_whole_number(text) {
     Fail.raise(ParseError.NotANumber)
   }

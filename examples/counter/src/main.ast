@@ -27,7 +27,7 @@ fn view(model: Model) -> Html[Msg] {
   ])
 }
 
-fn main() -> Unit / {IO} { ui.run(Model { count: 0 }, update, view) }
+fn main() -> Unit does IO { ui.run(Model { count: 0 }, update, view) }
 
 test "clicks change the number" {
   let model = update(update(Model { count: 0 }, Increase), Increase)

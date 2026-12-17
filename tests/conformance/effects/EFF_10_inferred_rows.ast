@@ -1,10 +1,10 @@
 effect Log { fn write(n: i32) -> Unit }
 
-fn with_log[E](body: fn() -> i32 / {Log | E}) -> i32 / E {
+fn with_log[E](body: fn() -> i32 does (Log, E)) -> i32 does E {
   handle body() { Log.write(_) => resume(()) }
 }
 
-fn twice[E](f: fn() -> Unit / E) -> Unit / E {
+fn twice[E](f: fn() -> Unit does E) -> Unit does E {
   f()
   f()
 }

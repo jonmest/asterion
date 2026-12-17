@@ -1,16 +1,16 @@
 /// Functions for `f32`.
 
 extern "intrinsic" {
-  fn convert_f32_to_f64(value: f32) -> f64 / {}
-  fn try_convert_f32_to_i8(value: f32) -> Option[i8] / {}
-  fn try_convert_f32_to_i16(value: f32) -> Option[i16] / {}
-  fn try_convert_f32_to_i32(value: f32) -> Option[i32] / {}
-  fn try_convert_f32_to_i64(value: f32) -> Option[i64] / {}
-  fn try_convert_f32_to_u8(value: f32) -> Option[u8] / {}
-  fn try_convert_f32_to_u16(value: f32) -> Option[u16] / {}
-  fn try_convert_f32_to_u32(value: f32) -> Option[u32] / {}
-  fn try_convert_f32_to_u64(value: f32) -> Option[u64] / {}
-  fn try_convert_f32_to_usize(value: f32) -> Option[usize] / {}
+  fn convert_f32_to_f64(value: f32) -> f64 does ()
+  fn try_convert_f32_to_i8(value: f32) -> Option[i8] does ()
+  fn try_convert_f32_to_i16(value: f32) -> Option[i16] does ()
+  fn try_convert_f32_to_i32(value: f32) -> Option[i32] does ()
+  fn try_convert_f32_to_i64(value: f32) -> Option[i64] does ()
+  fn try_convert_f32_to_u8(value: f32) -> Option[u8] does ()
+  fn try_convert_f32_to_u16(value: f32) -> Option[u16] does ()
+  fn try_convert_f32_to_u32(value: f32) -> Option[u32] does ()
+  fn try_convert_f32_to_u64(value: f32) -> Option[u64] does ()
+  fn try_convert_f32_to_usize(value: f32) -> Option[usize] does ()
 }
 
 pub fn to_f64(value: f32) -> f64 { convert_f32_to_f64(value) }

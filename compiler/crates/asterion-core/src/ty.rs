@@ -193,12 +193,15 @@ impl fmt::Display for Ty {
             } => {
                 write!(f, "fn({}) -> {result}{}", list(parameters), After(effects))
             }
-            Self::Row(effects) => write!(f, "{{{}}}", list(effects)),
+            Self::Row(effects) => match &effects[..] {
+                [only] => write!(f, "{only}"),
+                _ => write!(f, "({})", list(effects)),
+            },
         }
     }
 }
 
-/// ` / {Fail[i32]}`, or nothing if there are no effects.
+/// ` does Fail[i32]`, or nothing if there are no effects.
 pub(crate) struct After<'types>(pub(crate) &'types Ty);
 
 impl fmt::Display for After<'_> {
@@ -206,7 +209,7 @@ impl fmt::Display for After<'_> {
         if self.0.is_pure() {
             return Ok(());
         }
-        write!(f, " / {}", self.0)
+        write!(f, " does {}", self.0)
     }
 }
 

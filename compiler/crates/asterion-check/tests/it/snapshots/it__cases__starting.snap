@@ -1,5 +1,6 @@
 ---
 source: crates/asterion-check/tests/it/cases.rs
+assertion_line: 140
 expression: "report(include_str!(\"../cases/starting.txt\"))"
 ---
 fn main(count: i32) -> Unit { let _ = count }
@@ -15,32 +16,32 @@ import std/console.{Console}
 
 type Code = i32
 
-fn main(count: i32) -> Code / {Console} { Console.print("a"); count }
+fn main(count: i32) -> Code does Console { Console.print("a"); count }
 => main:5 error[PRG-02] `main`: `main` cannot have parameters
 => main:5 error[PRG-02] `Code`: `main` returns `Unit`, and not `i32`
 
 effect Store { fn load() -> i32 }
 
-fn main() -> Unit / {Store} { let _ = Store.load() }
+fn main() -> Unit does Store { let _ = Store.load() }
 => main:3 error[PRG-03] `Store`: nothing handles `Store` outside of `main` (the system only handles effects of the standard library, such as `Console` from `std/console`)
 
 effect Console { fn print(text: String) -> Unit }
 
-fn main() -> Unit / {Console} { Console.print("not the one of the system") }
+fn main() -> Unit does Console { Console.print("not the one of the system") }
 => main:3 error[PRG-03] `Console`: nothing handles `Console` outside of `main` (the system only handles effects of the standard library, such as `Console` from `std/console`)
 
 import std/console.{Console}
 
 type Problem = | Missing | Broken
 
-fn main() -> Unit / {Console, Fail[String], Fail[Problem]} {
+fn main() -> Unit does Console, Fail[String], Fail[Problem] {
   Console.print("a")
   if true { Fail.raise("b") }
   Fail.raise(Missing)
 }
 => main:5 error[PRG-03] `Fail[Problem]`: a failure of type `Problem` cannot end the program, because `Problem` does not implement `Display` (catch the failure in `main` with `try`)
 
-fn main() -> Unit / {Fail[List[i32]], Fail[()]} { if true { Fail.raise([1]) }; Fail.raise(()) }
+fn main() -> Unit does Fail[List[i32]], Fail[()] { if true { Fail.raise([1]) }; Fail.raise(()) }
 => main:1 error[PRG-03] `Fail[List[i32]]`: a failure of type `List[i32]` cannot end the program, because `List[i32]` does not implement `Display` (catch the failure in `main` with `try`)
 => main:1 error[PRG-03] `Fail[()]`: a failure of type `Unit` cannot end the program, because `Unit` does not implement `Display` (catch the failure in `main` with `try`)
 => main:1 error[EFF-06] `Fail.raise([1])`: this can fail with `Array[i32]`, but the type of `main` does not say so (add `Fail[Array[i32]]` to the effects of `main`)

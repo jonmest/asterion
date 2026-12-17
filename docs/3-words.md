@@ -23,8 +23,8 @@ Every technical word we use, sorted by where you meet it.
 | **Effect** | Something that a function needs from outside, such as a store or the clock |
 | **System effect** | An effect that the system handles when a program runs, such as `Console` |
 | **Operation** | One function of an effect, such as `Store.load` |
-| **Row** | The list of effects in a function's type: `/ {Store, Clock}` |
-| **Row variable** | "And whatever else": the `E` in `/ {Store \| E}` |
+| **Row** | The list of effects in a function's type, after `does`: `does Store, Clock` |
+| **Row variable** | "And whatever else": the `E` in `does Store, E` |
 | **Handler** | The code that answers the operations of an effect |
 | **Resume** | Continue the code that was waiting for an answer |
 | **Clause** | The part of a handler that answers one operation |

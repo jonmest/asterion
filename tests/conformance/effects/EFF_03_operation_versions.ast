@@ -3,14 +3,14 @@ effect State[S] {
   fn put(value: S) -> Unit
 }
 
-fn work() -> Bool / {State[i32], State[Bool]} {
+fn work() -> Bool does State[i32], State[Bool] {
   let n: i32 = State.get()
   let flag: Bool = State.get()
   State.put(n + 1)
   flag
 }
 
-fn direct_bool() -> Bool / {State[i32], State[Bool]} { State.get() }
+fn direct_bool() -> Bool does State[i32], State[Bool] { State.get() }
 
 test "the result and argument types pick the effect version" {
   let result = handle work() {

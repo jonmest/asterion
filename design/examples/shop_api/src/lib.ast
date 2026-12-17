@@ -5,14 +5,14 @@ import std/decimal.{Decimal}
 pub opaque type OrderId = String
   deriving (Eq, Ord, Debug, Display, Encode, Decode(order_id))
 
-pub fn order_id(text: String) -> OrderId / {Fail[String]} {
+pub fn order_id(text: String) -> OrderId does Fail[String] {
   if text.byte_len() == 26 { OrderId(text) } else { Fail.raise("an order ID has 26 characters") }
 }
 
 pub opaque type Quantity = i32
   deriving (Eq, Ord, Debug, Display, Encode, Decode(quantity))
 
-pub fn quantity(count: i32) -> Quantity / {Fail[String]} {
+pub fn quantity(count: i32) -> Quantity does Fail[String] {
   if count >= 1 && count <= 99 {
     Quantity(count)
   } else {
@@ -23,7 +23,7 @@ pub fn quantity(count: i32) -> Quantity / {Fail[String]} {
 pub opaque type Money = Decimal
   deriving (Eq, Ord, Debug, Display, Encode, Decode(money))
 
-pub fn money(amount: Decimal) -> Money / {Fail[String]} {
+pub fn money(amount: Decimal) -> Money does Fail[String] {
   if amount.decimal_places() <= 2 { Money(amount) } else { Fail.raise("at most two decimals") }
 }
 

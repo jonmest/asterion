@@ -10,8 +10,8 @@
 2. **Functions passed as arguments are `local` without saying so.** The rare function that keeps one writes `kept` (`[MODE-41]`). Swift does the same, with the word `@escaping`.
 
 ```ml
-fn map[A, B, E](items: local List[A], change: local fn(local A) -> B / E) -> List[B] / E   // before
-fn map[A, B, E](items: List[A], change: fn(A) -> B / E) -> List[B] / E                     // now
+fn map[A, B, E](items: local List[A], change: local fn(local A) -> B does E) -> List[B] does E   // before
+fn map[A, B, E](items: List[A], change: fn(A) -> B does E) -> List[B] does E                     // now
 ```
 
 ## What else became unnecessary

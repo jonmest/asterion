@@ -6,9 +6,9 @@ Notation: `"x"` is a literal token, `[ a ]` is optional, `{ a }` is zero or more
 
 ## 1. Newlines & Separators
 - **[GRM-01]** Statements end at a newline or `;`. A newline does **not** end a statement when any of these holds:
-  - The innermost brackets around it are `( )`, `[ ]`, or the `{ }` of a record, record update, or effect row.
+  - The innermost brackets around it are `( )`, `[ ]`, or the `{ }` of a record or record update.
   - The line is unfinished: its last token cannot end an expression, such as an operator, `,`, `=`, `=>`, `->`, or an opening bracket.
-  - The next line starts with `|>`, `->`, `.`, `+`, `*`, `/`, `%`, `&&`, `==`, `!=`, `<`, `<=`, `>`, `>=`, `..`, `..=`, `else`, `with`, or `deriving`.
+  - The next line starts with `|>`, `->`, `.`, `+`, `*`, `/`, `%`, `&&`, `==`, `!=`, `<`, `<=`, `>`, `>=`, `..`, `..=`, `else`, `with`, `does`, or `deriving`.
 - **[GRM-02]** A line starting with `-`, `||`, `(`, `[`, `{`, or `?` begins a new statement, because each of these can start an expression. To split a long expression at `-` or `||`, put the operator at the end of the line.
 - **[GRM-03]** A line starting with `|` continues the previous line only inside a sum type declaration or a pattern. Elsewhere it starts a closure.
 - **[GRM-04]** Match arms, handler clauses, and the signatures inside `effect`, `trait`, and `extern` are separated by a newline, `,`, or `;`. Record fields and arguments are separated by `,`.
@@ -24,7 +24,7 @@ declaration = [ visibility ] ( function | type_decl | trait | effect | constant 
 visibility  = "pub" [ "(" "pkg" ")" ] ;
 
 function    = signature block ;
-signature   = "fn" lower [ generics ] "(" list(param) ")" "->" type [ "/" row ] ;
+signature   = "fn" lower [ generics ] "(" list(param) ")" "->" type [ "does" row ] ;
 param       = [ "local" | "unique" | "once" ] "self" | [ "mut" ] lower ":" type ;
 generics    = "[" list([ "once" ] Upper [ ":" bounds ]) "]" ;
 bounds      = bound { "+" bound } ;
@@ -49,16 +49,17 @@ extern      = "extern" string [ "from" string ] "{" { signature } "}" ;
 ## 3. Types
 ```ebnf
 type        = { "local" | "kept" | "unique" | "once" } base_type ;
-type_args   = "[" list(type | row) "]" ;
+type_args   = "[" list(type) "]" ;
 base_type   = type_name [ type_args ]
             | "(" list(type) ")"
-            | "fn" "(" list(type) ")" "->" type [ "/" row ] ;
+            | "fn" "(" list(type) ")" "->" type [ "does" fn_row ] ;
 type_name   = { lower "." } ( Upper | "Self" | primitive ) | ( Upper | "Self" ) "." Upper ;
-row         = Upper | "{" list(effect_ref) [ "|" Upper ] "}" ;
+row         = effect_ref { "," effect_ref } | fn_row ;
+fn_row      = effect_ref | "(" [ list(effect_ref) ] ")" ;
 effect_ref  = type_name [ type_args ] ;
 ```
-- **[GRM-07]** An effect row belongs to the nearest function type on its left: in `fn(A) -> fn(B) -> C / E`, the inner function has the effects. Parentheses change this: `fn(A) -> (fn(B) -> C) / E`.
-- **[GRM-08]** A row written as a bare name SHALL be a row variable. A single effect is written in braces: `/ {Http}`.
+- **[GRM-07]** An effect row belongs to the nearest function type on its left: in `fn(A) -> fn(B) -> C does E`, the inner function has the effects. Parentheses change this: `fn(A) -> (fn(B) -> C) does E`.
+- **[GRM-22]** **Several effects in a type:** In a function type, several effects are written in parentheses, because a list there would run into the commas around it: `body: fn() -> T does (Db, E)`. A row passed as a type argument (`[EFF-38]`) is written the same way: `Job[Net]`, `Job[(Net, Clock)]`. A row without effects is `()`. After `does` in a declaration, the list ends at the body, so it needs no parentheses.
 - **[GRM-09]** Primitive type names (`i32`, `f64`, ...) are lowercase by exception to `[LEX-08]` and SHALL NOT be redefined.
 
 ## 4. Blocks & Statements
@@ -78,7 +79,7 @@ expr        = closure
             | "return" [ expr ] | "break" | "continue"
             | pipeline ;
 closure     = ( "||" | "|" list(closure_param) "|" )
-              ( body | "->" type [ "/" row ] block ) ;
+              ( body | "->" type [ "does" row ] block ) ;
 closure_param = pattern_atom [ ":" type ] ;
 
 pipeline    = or { "|>" stage } ;

@@ -36,7 +36,7 @@ fn mistakes_with_modules() {
     assert_snapshot!(report(include_str!("../cases/modules_invalid.txt")));
 }
 
-// [MOD-24], [MOD-29], [GRM-08]
+// [MOD-24], [MOD-29], [EFF-08]
 #[test]
 fn mistakes_with_names() {
     assert_snapshot!(report(include_str!("../cases/names_invalid.txt")));

@@ -3,9 +3,9 @@
 A small, strictly typed language for applications, in which **every function says what it can do**.
 
 ```ml
-fn total(order: Order) -> i32                                  // only calculates
-fn load(id: OrderId) -> Order / {Store}                        // may use the store
-fn pay(order: Order) -> Receipt / {Payments, Fail[PayError]}   // may take money, and may fail
+fn total(order: Order) -> i32                                   // only calculates
+fn load(id: OrderId) -> Order does Store                        // may use the store
+fn pay(order: Order) -> Receipt does Payments, Fail[PayError]   // may take money, and may fail
 ```
 
 **Status:** an early design. The compiler can run small programs with Node. Much of the language is still missing.

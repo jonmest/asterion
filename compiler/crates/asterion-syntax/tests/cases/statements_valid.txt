@@ -40,7 +40,7 @@ match s {
 ----
 transfer(from:, to: b, amount: 100)
 ----
-let f = |x: i32, _| -> i32 / {Fail[E] | R} { x }
+let f = |x: i32, _| -> i32 does Fail[E], R { x }
 ----
 x |> clamp(_, min: 0, max: 10)
 ----

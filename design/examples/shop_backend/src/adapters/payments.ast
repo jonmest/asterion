@@ -10,7 +10,7 @@ import std/log.{Log}
 
 type PaymentMessage = { order: OrderId, amount: Money } deriving (Debug, Decode)
 
-pub fn consume(consumer: Consumer) -> Unit / {IO, Async, Log, OrderStore, Fail[KafkaError]} {
+pub fn consume(consumer: Consumer) -> Unit does IO, Async, Log, OrderStore, Fail[KafkaError] {
   while let Some(message) = consumer.next() {
     match try record(message) {
       Ok(_) => consumer.commit(message)
@@ -24,7 +24,7 @@ pub fn consume(consumer: Consumer) -> Unit / {IO, Async, Log, OrderStore, Fail[K
 }
 
 /// Safe to run twice for the same message: a paid order refuses a second payment.
-fn record(message: Message) -> Unit / {Log, OrderStore, Fail[StoreError]} {
+fn record(message: Message) -> Unit does Log, OrderStore, Fail[StoreError] {
   let decoded: Result[PaymentMessage, DecodeError] = try Json.decode(message.body)
   match decoded {
     Err(problem) => Log.error("ignored a broken payment message: ${problem}")

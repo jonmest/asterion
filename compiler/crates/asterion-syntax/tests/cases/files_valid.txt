@@ -34,7 +34,7 @@ fn update(model: Model, msg: Msg) -> (Model, Cmd) {
     Loaded(Err(_)) => (model, Cmd.retry())
   }
 }
-fn handle_request(req: Request) -> Response / {Db, Http, Fail[AppError]} {
+fn handle_request(req: Request) -> Response does Db, Http, Fail[AppError] {
   let id = req.param("id")? |> OrderId.parse()?
   Db.transaction(|tx| {
     let order = tx.load(id)?
@@ -45,8 +45,8 @@ fn handle_request(req: Request) -> Response / {Db, Http, Fail[AppError]} {
   |> Response.json()
 }
 ----
-fn curried(a: A) -> (fn(B) -> C) / {Db} { x }
-fn run(f: once fn() -> Unit / {Fail[X] | E}) -> Unit / E { f() }
+fn curried(a: A) -> (fn(B) -> C) does Db { x }
+fn run(f: once fn() -> Unit does (Fail[X], E)) -> Unit does E { f() }
 fn button(text: String, on_click: kept fn() -> Unit) -> Button { Button { text, on_click } }
 ----
 trait Ord: Eq + Hash { fn compare(local self, other: local Self) -> Order, fn less(local self, o: local Self) -> Bool { self.compare(o) == Less } }
@@ -59,7 +59,7 @@ fn total[T: Add, I: Iter[Item = T] + Eq](items: local I) -> I.Item { items.sum()
 ----
 test "a" { assert(x == 1) }
 ----
-effect App = {Db, Clock, Log}
+effect App = Db, Clock, Log
 ----
-type Step[E] = | Paused(once fn(Unit) -> Step[E] / E) | Done
-fn f(s: Step[{Net, Fail[X]}]) -> Unit / {App, Net} { }
+type Step[E] = | Paused(once fn(Unit) -> Step[E] does E) | Done
+fn f(s: Step[(Net, Fail[X])]) -> Unit does App, Net { }

@@ -20,7 +20,7 @@ type Msg =
   | Checkout
   | Answered(Result[Result[OrderId, OrderError], RemoteError])
 
-type Command = Cmd[Msg, {OrderApi}]
+type Command = Cmd[Msg, OrderApi]
 
 fn update(model: Model, msg: Msg) -> (Model, Command) {
   match msg {
@@ -64,7 +64,7 @@ fn explain(error: OrderError) -> String {
   }
 }
 
-fn main() -> Unit / {Async, Net, IO} {
+fn main() -> Unit does Async, Net, IO {
   OrderApi.client(Server.same_origin("/api"), || {
     ui.run(Model { items: [], state: Editing }, update, view)
   })

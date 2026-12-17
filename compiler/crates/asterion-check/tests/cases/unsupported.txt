@@ -1,12 +1,12 @@
 effect Http { fn get(url: String) -> String }
 trait Show { fn show(self) -> String }
 impl Show for i32 { fn show(self) -> String { "" } }
-extern "c" { fn now() -> i64 / {} }
+extern "c" { fn now() -> i64 does () }
 type A = { x: i32 } deriving (Show)
 type B[T: Show] = { x: T }
 fn f(x: local i32) -> i32 { x }
-fn g() -> i32 / {Http} { 1 }
-fn h(f: fn() -> i32 / {Http}) -> i32 { 1 }
+fn g() -> i32 does Http { 1 }
+fn h(f: fn() -> i32 does Http) -> i32 { 1 }
 fn k(f: kept fn() -> i32) -> i32 { 1 }
 ----
 fn b() -> Unit { while true { break } }

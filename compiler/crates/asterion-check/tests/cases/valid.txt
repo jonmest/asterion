@@ -200,12 +200,12 @@ fn j() -> Empty { Empty }
 ----
 type Problem = | Empty | TooLong(i32)
 type Order = { id: i32, total: i32 }
-fn check(order: Order) -> Order / {Fail[Problem]} {
+fn check(order: Order) -> Order does Fail[Problem] {
   if order.total == 0 { Fail.raise(Empty) }
   if order.total > 9 { Fail.raise(TooLong(order.total)) }
   order
 }
-fn twice(order: Order) -> Order / {Fail[Problem]} { check(check(order)) }
+fn twice(order: Order) -> Order does Fail[Problem] { check(check(order)) }
 fn caught(order: Order) -> i32 {
   match try check(order) {
     Ok(order) => order.total
@@ -213,52 +213,52 @@ fn caught(order: Order) -> i32 {
     Err(TooLong(n)) => n
   }
 }
-fn again(result: Result[Order, Problem]) -> i32 / {Fail[Problem]} { result?.total + (try check(result?))?.id }
+fn again(result: Result[Order, Problem]) -> i32 does Fail[Problem] { result?.total + (try check(result?))?.id }
 fn block(order: Order) -> Result[Order, Problem] { try { let a = check(order); check(a) } }
 fn raised() -> Result[i32, Problem] { try Fail.raise(Empty) }
 test "failures" { let _ = check({ let o = Order { id: 1, total: 2 }; o }) }
 ----
-fn number(text: String) -> i32 / {Fail[String]} { Fail.raise(text) }
-fn small(n: i32) -> i32 / {Fail[i32]} { if n > 5 { Fail.raise(n) } else { n } }
-fn both(text: String) -> i32 / {Fail[String], Fail[i32]} { small(number(text)) }
-fn one(text: String) -> Result[i32, String] / {Fail[i32]} { try both(text) }
-fn other(text: String) -> i32 / {Fail[String]} {
+fn number(text: String) -> i32 does Fail[String] { Fail.raise(text) }
+fn small(n: i32) -> i32 does Fail[i32] { if n > 5 { Fail.raise(n) } else { n } }
+fn both(text: String) -> i32 does Fail[String], Fail[i32] { small(number(text)) }
+fn one(text: String) -> Result[i32, String] does Fail[i32] { try both(text) }
+fn other(text: String) -> i32 does Fail[String] {
   let result: Result[i32, i32] = try both(text)
   match result { Ok(n) => n, Err(n) => n }
 }
 fn nested(text: String) -> Result[Result[i32, i32], String] { try try both(text) }
-fn order() -> i32 / {Fail[i32], Fail[String]} { both("a") }
+fn order() -> i32 does Fail[i32], Fail[String] { both("a") }
 ----
-fn map[A, B, E](items: List[A], change: fn(A) -> B / E) -> List[B] / E {
+fn map[A, B, E](items: List[A], change: fn(A) -> B does E) -> List[B] does E {
   match items { [] => [], [first, ..rest] => [change(first), ..map(rest, change)] }
 }
-fn check(n: i32) -> i32 / {Fail[String]} { if n == 0 { Fail.raise("zero") } else { n } }
-fn all(items: List[i32]) -> List[i32] / {Fail[String]} { map(items, check) }
-fn closure(items: List[i32]) -> List[i32] / {Fail[String]} { map(items, |n| check(n) + 1) }
+fn check(n: i32) -> i32 does Fail[String] { if n == 0 { Fail.raise("zero") } else { n } }
+fn all(items: List[i32]) -> List[i32] does Fail[String] { map(items, check) }
+fn closure(items: List[i32]) -> List[i32] does Fail[String] { map(items, |n| check(n) + 1) }
 fn pure(items: List[i32]) -> List[i32] { map(items, |n| n + 1) }
 fn caught(items: List[i32]) -> Result[List[i32], String] { try map(items, check) }
 fn each(items: List[i32]) -> List[Result[i32, String]] { map(items, |n| try check(n)) }
-fn attempt[T, X, E](f: fn() -> T / {Fail[X] | E}) -> Result[T, X] / E { try f() }
+fn attempt[T, X, E](f: fn() -> T does (Fail[X], E)) -> Result[T, X] does E { try f() }
 fn used() -> Result[i32, String] { attempt(|| check(1)) }
-fn passes(n: i32) -> Result[i32, String] / {Fail[Bool]} {
+fn passes(n: i32) -> Result[i32, String] does Fail[Bool] {
   attempt(|| { if n == 1 { Fail.raise(true) }; check(n) })
 }
-fn run(f: fn() -> i32 / {Fail[String]}) -> i32 / {Fail[String]} { f() }
-fn fewer() -> i32 / {Fail[String]} { run(|| 1) + run(zero) }
+fn run(f: fn() -> i32 does Fail[String]) -> i32 does Fail[String] { f() }
+fn fewer() -> i32 does Fail[String] { run(|| 1) + run(zero) }
 fn zero() -> i32 { 0 }
-fn chosen(c: Bool) -> i32 / {Fail[String]} { let f = if c { |n| check(n) } else { check }; f(1) }
-fn same() -> fn(i32) -> i32 / {Fail[String]} { check }
-fn annotated() -> fn(i32) -> i32 / {Fail[String]} { |n: i32| -> i32 / {Fail[String]} { check(n) } }
-fn raise[X](error: X) -> Never / {Fail[X]} { Fail.raise(error) }
-fn raised() -> i32 / {Fail[i64]} { raise(1) }
+fn chosen(c: Bool) -> i32 does Fail[String] { let f = if c { |n| check(n) } else { check }; f(1) }
+fn same() -> fn(i32) -> i32 does Fail[String] { check }
+fn annotated() -> fn(i32) -> i32 does Fail[String] { |n: i32| -> i32 does Fail[String] { check(n) } }
+fn raise[X](error: X) -> Never does Fail[X] { Fail.raise(error) }
+fn raised() -> i32 does Fail[i64] { raise(1) }
 ----
-fn check(n: i32) -> i32 / {Fail[String]} { if n == 0 { Fail.raise("zero") } else { n } }
+fn check(n: i32) -> i32 does Fail[String] { if n == 0 { Fail.raise("zero") } else { n } }
 fn several() -> Unit {
-  let checks: List[fn(i32) -> i32 / {Fail[String], Fail[i32]}] = [check, |n| Fail.raise(n), |n| n]
+  let checks: List[fn(i32) -> i32 does (Fail[String], Fail[i32])] = [check, |n| Fail.raise(n), |n| n]
   let _ = checks
 }
-fn forever[E](f: fn() -> i32 / E) -> i32 / E { forever(f) + forever(|| f()) }
-fn retry[X](f: fn() -> i32 / {Fail[X]}) -> i32 / {Fail[X]} { match try f() { Ok(n) => n, Err(_) => f() } }
+fn forever[E](f: fn() -> i32 does E) -> i32 does E { forever(f) + forever(|| f()) }
+fn retry[X](f: fn() -> i32 does Fail[X]) -> i32 does Fail[X] { match try f() { Ok(n) => n, Err(_) => f() } }
 fn retried() -> Result[i32, String] { try retry(|| check(2)) }
 ----
 type Order = { id: i32, total: i32 }
@@ -267,8 +267,8 @@ effect Store {
   fn save(order: Order) -> Unit
 }
 effect State[S] { fn get() -> S; fn put(state: S) -> Unit }
-effect Db { fn query(text: String) -> i32 / {Fail[String]} }
-fn discount(id: i32) -> Unit / {Store} {
+effect Db { fn query(text: String) -> i32 does Fail[String] }
+fn discount(id: i32) -> Unit does Store {
   let order = Store.load(id)
   Store.save({ order with total: order.total - 1 })
 }
@@ -278,7 +278,7 @@ fn a() -> Unit {
     Store.save(_) => resume(())
   }
 }
-fn count() -> i32 / {State[i32]} { State.put(State.get() + 1); State.get() }
+fn count() -> i32 does State[i32] { State.put(State.get() + 1); State.get() }
 fn b() -> (i32, Bool) {
   handle count() {
     State.get() => { let (value, _) = resume(1); (value, true) }
@@ -286,16 +286,16 @@ fn b() -> (i32, Bool) {
     return value => (value, false)
   }
 }
-fn c[T, E](code: fn() -> T / {State[i32] | E}) -> Option[T] / E {
+fn c[T, E](code: fn() -> T does (State[i32], E)) -> Option[T] does E {
   handle Some(code()) {
     State.get() => if true { resume(1) } else { None }
     State.put(state) => match state { 0 => None, _ => resume(()) }
   }
 }
-fn d() -> i32 / {Fail[String]} {
+fn d() -> i32 does Fail[String] {
   handle Db.query("a") { Db.query(_) => if true { resume(Ok(1)) } else { resume(Err("no")) } }
 }
-fn both() -> i32 / {State[i32], State[Bool]} { if State.get() { State.get() } else { State.put(false); 1 } }
+fn both() -> i32 does State[i32], State[Bool] { if State.get() { State.get() } else { State.put(false); 1 } }
 fn e() -> i32 {
   handle both() {
     State[i32].get() => resume(1)
@@ -312,33 +312,33 @@ fn discount_all() -> Unit { handle { discount(1); discount(2) } {
   Store.save(_) => ()
 } }
 fn get_total() -> i32 { 1 }
-fn i(load: fn(i32) -> Order / {Store}) -> Unit {}
+fn i(load: fn(i32) -> Order does Store) -> Unit {}
 fn j() -> Unit { i(Store.load) }
 ----
 effect Exit { fn quit() -> Never; fn log(text: String) -> Unit }
-fn check(x: i32) -> Unit / {Fail[String]} { if x > 1 { Fail.raise("a") } }
-fn a() -> Unit / {Exit} { defer Exit.log("a"); defer { let _ = try check(1) } }
+fn check(x: i32) -> Unit does Fail[String] { if x > 1 { Fail.raise("a") } }
+fn a() -> Unit does Exit { defer Exit.log("a"); defer { let _ = try check(1) } }
 fn b() -> Unit { defer panic("a") }
-fn c() -> Unit / {Exit} { defer handle Exit.quit() { Exit.quit() => (), Exit.log(_) => resume(()) } }
-fn d() -> Unit / {Exit} {
+fn c() -> Unit does Exit { defer handle Exit.quit() { Exit.quit() => (), Exit.log(_) => resume(()) } }
+fn d() -> Unit does Exit {
   defer { let later = |x| try check(x); let _ = later(1) }
 }
 ----
 effect Log { fn write(text: String) -> Unit }
-effect Db { fn query(text: String) -> i32 / {Fail[String]} }
-fn cleanup[T, E: NoFail](close: fn() -> Unit / E, body: fn() -> T / E) -> T / E { defer close(); body() }
-fn may_fail[T, E, F: NoFail](close: fn() -> Unit / F, body: fn() -> T / E) -> T / E { body() }
-fn a() -> i32 / {Log} { cleanup(|| Log.write("a"), || 1) }
+effect Db { fn query(text: String) -> i32 does Fail[String] }
+fn cleanup[T, E: NoFail](close: fn() -> Unit does E, body: fn() -> T does E) -> T does E { defer close(); body() }
+fn may_fail[T, E, F: NoFail](close: fn() -> Unit does F, body: fn() -> T does E) -> T does E { body() }
+fn a() -> i32 does Log { cleanup(|| Log.write("a"), || 1) }
 fn b() -> i32 { cleanup(|| (), || 1) }
-fn c[E: NoFail](close: fn() -> Unit / E) -> Unit / {Log | E} { cleanup(close, || ()); cleanup(|| Log.write("a"), || ()) }
-fn d() -> i32 / {Fail[String]} { may_fail(|| (), || Fail.raise("a")) }
-fn e() -> Unit / {Db} { cleanup(|| { let _ = try Db.query("a") }, || ()) }
+fn c[E: NoFail](close: fn() -> Unit does E) -> Unit does Log, E { cleanup(close, || ()); cleanup(|| Log.write("a"), || ()) }
+fn d() -> i32 does Fail[String] { may_fail(|| (), || Fail.raise("a")) }
+fn e() -> Unit does Db { cleanup(|| { let _ = try Db.query("a") }, || ()) }
 ----
 import std/console.{Console}
 
 type Nothing = Unit
 
-fn main() -> Nothing / {Console, Fail[String], Fail[i32]} {
+fn main() -> Nothing does Console, Fail[String], Fail[i32] {
   Console.print("a")
   if true { Fail.raise("b") }
   Fail.raise(3)
