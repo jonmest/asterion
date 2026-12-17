@@ -6,8 +6,9 @@
 use asterion_core::{Body, Expr, ExprId, Step};
 use asterion_span::UnorderedMap;
 
-use crate::code;
-use crate::code::{Code, Target};
+use crate::code::loops::Around;
+use crate::code::statements;
+use crate::code::statements::{Code, Target};
 use crate::names::Names;
 
 /// Gives a name to the list of each block that needs one.
@@ -40,23 +41,31 @@ impl Code<'_> {
         target: Target,
         depth: usize,
     ) -> String {
-        let (space, inside) = (code::indent(depth), code::indent(depth + 1));
-        let mut text = format!("{space}const {list} = [];\n{space}try {{\n");
-        for step in steps {
-            if let Expr::Defer(value) = self.body.expressions[step.value] {
-                let run = self.arrow("", value, depth + 1);
-                let statement = format!("{inside}{list}.push({run});\n");
-                text.push_str(&statement);
-            } else {
-                text.push_str(&self.step(*step, depth + 1));
-            }
-        }
+        let (space, inside) = (statements::indent(depth), statements::indent(depth + 1));
         // Calling the same function again is not the last thing that happens (EXP-38).
         let target = match target {
             Target::Result => Target::Block,
-            Target::Block | Target::Clause | Target::Ignored => target,
+            Target::Block
+            | Target::Clause
+            | Target::Variable(_)
+            | Target::Named(_)
+            | Target::Ignored => target,
         };
-        text.push_str(&self.statements(value, target, depth + 1));
+        let write = || {
+            let mut text = String::new();
+            for step in steps {
+                if let Expr::Defer(value) = self.body.expressions[step.value] {
+                    let run = self.arrow("", value, depth + 1);
+                    let statement = format!("{inside}{list}.push({run});\n");
+                    text.push_str(&statement);
+                } else {
+                    text.push_str(&self.step(*step, depth + 1));
+                }
+            }
+            text + &self.statements(value, target, depth + 1)
+        };
+        let code = self.inside(Around::Cleanup, write).code;
+        let text = format!("{space}const {list} = [];\n{space}try {{\n{code}");
         let end = format!("{space}}} finally {{\n{inside}$.cleanUp({list});\n{space}}}\n");
         text + &end
     }

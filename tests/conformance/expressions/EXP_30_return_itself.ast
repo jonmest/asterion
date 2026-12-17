@@ -1,0 +1,24 @@
+fn count(number: i32, sum: i32) -> i32 {
+  if number == 0 { return sum }
+  let mut tries = 0
+  while true {
+    tries = tries + 1
+    if tries == 2 { return count(number - 1, sum + 1) }
+  }
+  0
+}
+
+fn readers(mut number: i32, all: List[fn() -> i32]) -> List[fn() -> i32] {
+  let now = number
+  if number == 0 { return all }
+  number = number - 1
+  readers(number, [|| now, ..all])
+}
+
+test "a `return` that calls the same function needs no stack" {
+  assert(count(100_000, 0) == 100_000)
+}
+
+test "a parameter that changes belongs to one call" {
+  assert(readers(3, []).map(|read| read()) == [1, 2, 3])
+}

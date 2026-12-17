@@ -29,9 +29,7 @@ fn i() -> i32 { i32.parse("1") }
 fn j(x: Option[i32]) -> Bool { x == None }
 fn k[T](x: T) -> T { x.copy() }
 fn l() -> Unit { let _ = try i32.parse("1") }
-=> main:1 error[EXP-19] `for _ in 0..3 { () }`: loops are not supported yet
-=> main:2 error[EXP-20] `while true { break }`: loops are not supported yet
-=> main:3 error[EXP-07] `x = 2`: assignments are not supported yet
+=> main:1 error[EXP-19] `for _ in 0..3 { () }`: `for` loops are not supported yet
 => main:5 error[EXP-42] `[1, 2]`: arrays are not supported yet (where a list is expected, this creates one, as in `let a: List[i32] = [1]`)
 => main:6 error[EFF-06] `x?`: this can fail with `i32`, but the type of `f` does not say so (write `/ {Fail[i32]}` after the type of the result)
 => main:7 error[EXP-39] `x.abs()`: there is no function `abs` for the type `i32`

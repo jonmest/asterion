@@ -38,6 +38,7 @@ pub(crate) enum Impossible {
     Closure,
     Guard,
     Deferred,
+    Loop,
     /// The operation never returns.
     Never(Symbol),
     /// The code is in a `try` or `handle` inside of the clause.
@@ -147,6 +148,10 @@ impl Checker<'_, '_> {
             }
             Impossible::Deferred => {
                 let message = "the code of a `defer` cannot `resume`";
+                (SpecRule::EFF_14, message.to_owned())
+            }
+            Impossible::Loop => {
+                let message = "a loop cannot `resume`, because it could do that more than once";
                 (SpecRule::EFF_14, message.to_owned())
             }
             Impossible::Never(operation) => {

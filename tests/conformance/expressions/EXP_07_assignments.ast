@@ -1,0 +1,79 @@
+type Price = { amount: i32, currency: String } deriving (Eq)
+type Order = { id: i32, price: Price, size: (i32, i32) } deriving (Eq)
+
+fn order() -> Order { Order { id: 1, price: Price { amount: 5, currency: "SEK" }, size: (1, 2) } }
+
+test "a variable gets another value" {
+  let mut count = 1
+  count = count + 1
+  count = count * 10
+  assert(count == 20)
+}
+
+fn next(mut number: i32) -> i32 {
+  number = number + 1
+  number
+}
+
+test "a parameter is the function's own variable" {
+  let number = 1
+  assert(next(number) == 2 && number == 1)
+}
+
+test "other holders of the old value do not see the change" {
+  let mut new = order()
+  let old = new
+  new.id = 2
+  new.price.amount = 7
+  new.size.1 = 9
+  assert(old == order())
+  assert(new == Order { id: 2, price: Price { amount: 7, currency: "SEK" }, size: (1, 9) })
+}
+
+test "the copy is made before the new value is calculated" {
+  let mut pair = (1, 2)
+  pair.0 = {
+    pair = (8, 9)
+    pair.1
+  }
+  assert(pair == (9, 2))
+  let mut price = Price { amount: 1, currency: "SEK" }
+  let other = { price with amount: { price.currency = "EUR"; 2 } }
+  assert(other == Price { amount: 2, currency: "SEK" } && price.currency == "EUR")
+}
+
+test "operands keep the value that they had" {
+  let mut x = 1
+  assert(x + { x = 5; x } + x == 11)
+  assert((x, { x = 2; x }, x) == (5, 2, 2))
+}
+
+test "arms and closures can assign" {
+  let mut found = 0
+  match Some(3) {
+    Some(number) => found = number
+    None => found = -1
+  }
+  if let Some(number) = Some(4) { found = found + number }
+  assert(found == 7)
+}
+
+test "deferred code and handlers share the variable" {
+  let mut log = ""
+  {
+    defer { log = "${log}b" }
+    log = "${log}a"
+  }
+  let failed = try { log = "${log}c"; if log == "abc" { Fail.raise("stop") } }
+  assert(log == "abc" && failed == Err("stop"))
+}
+
+test "a guard can change what is matched" {
+  let mut value = Some(1)
+  let result = match value {
+    Some(_) if { value = None; false } => 1
+    Some(number) => number + 10
+    None => 0
+  }
+  assert(result == 11 && value == None)
+}

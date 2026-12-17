@@ -1,0 +1,87 @@
+fn odd_numbers(until: i32) -> List[i32] {
+  let mut found: List[i32] = []
+  let mut number = 0
+  while true {
+    number = number + 1
+    if number > until { break }
+    if number % 2 == 0 { continue }
+    found = [number, ..found]
+  }
+  found
+}
+
+test "they end a loop and a round" {
+  assert(odd_numbers(6) == [5, 3, 1])
+}
+
+test "they belong to the innermost loop" {
+  let mut pairs = 0
+  let mut x = 0
+  while x < 3 {
+    x = x + 1
+    let mut y = 0
+    while true {
+      y = y + 1
+      if y > x { break }
+      pairs = pairs + 1
+    }
+  }
+  assert(pairs == 6)
+}
+
+test "they can be a part of an expression" {
+  let mut numbers: List[Option[i32]] = [Some(1), None, Some(2), Some(0), Some(9)]
+  let mut sum = 0
+  while let [first, ..rest] = numbers {
+    numbers = rest
+    let number = match first {
+      Some(number) if number > 0 => number
+      Some(_) => break
+      None => continue
+    }
+    sum = sum + number + (if number > 8 { break } else { 0 })
+  }
+  assert(sum == 3 && numbers == [Some(9)])
+}
+
+test "conditions of arms do not end the loop" {
+  let mut x = 0
+  let mut small = 0
+  while x < 5 {
+    x = x + 1
+    match x {
+      _ if x == 4 => break
+      _ if x < 3 => small = small + 1
+      _ => continue
+    }
+  }
+  assert(x == 4 && small == 2)
+}
+
+test "a condition of an inner loop can leave the outer one" {
+  let mut rounds = 0
+  while true {
+    rounds = rounds + 1
+    while if rounds == 3 { break } else { false } { panic("never") }
+  }
+  while true {
+    while { if rounds == 3 { break }; true } { panic("never") }
+  }
+  assert(rounds == 3)
+}
+
+test "they run deferred code and leave `try`" {
+  let mut log = ""
+  let mut round = 0
+  while round < 3 {
+    round = round + 1
+    defer { log = "${log}${round}" }
+    let result = try {
+      if round == 1 { continue }
+      if round == 2 { Fail.raise("failed") }
+      break
+    }
+    log = match result { Err(text) => "${log}${text}" }
+  }
+  assert(log == "1failed23")
+}

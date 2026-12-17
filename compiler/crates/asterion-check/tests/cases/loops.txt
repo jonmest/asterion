@@ -1,0 +1,35 @@
+type Order = { id: i32, size: (i32, i32) }
+fn one(x: i32) -> Unit { x = 2 }
+fn two() -> Unit { let x = 1; x = 2 }
+fn three() -> Unit { let mut x = 1; x = "a"; x = { x = 2 } }
+fn four(mut order: Order, other: Order) -> Unit { order.size.1 = 2; order.size.2 = 1; order.name = 1; other.id = 2 }
+fn five() -> Unit { five = 2 }
+fn six() -> Unit { let mut x = None; x = Some(1); x = Some("a") }
+fn seven(text: String) -> Unit { let mut x = 1; x.y = 2; x = text.byte_len() }
+----
+fn one() -> Unit { while 1 { () }; while true { 1 } }
+fn two(x: Option[i32]) -> i32 { while let Some(y) = x { y } }
+fn three(x: i32) -> Unit { while let y = x { let _ = y; break } }
+fn four() -> Unit { break; continue }
+fn five() -> Unit { while true { let f = || break; f(); defer { continue } } }
+fn six() -> i32 { while true { return "a" }; return }
+fn seven() -> fn(i32) -> i32 { |x| { if x > 0 { return true }; x } }
+----
+fn one() -> Unit { let mut x = 1; let f = || x; let _ = f(); x = 2 }
+fn two() -> Unit { let mut x = 1; let f = || x = 2; f() }
+fn three() -> fn() -> i32 { || { let mut x = 1; x = x + 1; x } }
+fn four() -> fn() -> i32 { || { let mut x = 1; let f = || x; x = 2; f() } }
+fn five(mut x: i32) -> List[i32] { [1, 2].map(|y| x + y) }
+----
+effect Ask { fn ask() -> i32 }
+fn one(f: fn() -> i32 / {Ask}) -> i32 {
+  handle f() { Ask.ask() => { while true { return 1 }; resume(1) } }
+}
+fn two(f: fn() -> i32 / {Ask}) -> i32 {
+  handle f() { Ask.ask() => { while true { let _ = resume(1) }; 2 } }
+}
+fn three(f: fn() -> i32 / {Ask}) -> i32 {
+  let mut asked = 0
+  let result = handle f() { Ask.ask() => { asked = asked + 1; while asked > 5 { break }; resume(asked) } }
+  result + asked
+}

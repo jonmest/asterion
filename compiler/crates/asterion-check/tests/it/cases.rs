@@ -86,6 +86,12 @@ fn cleanup() {
     assert_snapshot!(report(include_str!("../cases/cleanup.txt")));
 }
 
+// [EXP-05], [EXP-07], [EXP-20], [EXP-21], [EXP-22], [MODE-20]
+#[test]
+fn loops() {
+    assert_snapshot!(report(include_str!("../cases/loops.txt")));
+}
+
 // [TYP-21], [TYP-22], [TYP-36], [TYP-41]
 #[test]
 fn traits() {

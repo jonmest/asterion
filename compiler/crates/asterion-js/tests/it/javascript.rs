@@ -20,7 +20,11 @@ struct Writer {
 impl Writer {
     fn variable(&mut self, name: &str, ty: Ty) -> VariableId {
         let name = name.to_owned();
-        self.variables.alloc(Variable { name, ty })
+        self.variables.alloc(Variable {
+            name,
+            ty,
+            is_mutable: false,
+        })
     }
 
     fn add(&mut self, expr: Expr) -> ExprId {

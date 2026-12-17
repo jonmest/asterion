@@ -23,7 +23,6 @@ struct Feature {
 const CONSTANTS: Feature = Feature::new(SpecRule::PRG_04, "values outside of functions are");
 const FLOATS: Feature = Feature::new(SpecRule::TYP_02, "floating-point numbers are");
 const CHARACTERS: Feature = Feature::new(SpecRule::TYP_03, "values of type `Char` are");
-const RETURN: Feature = Feature::new(SpecRule::EXP_22, "`return` is");
 const HOLES: Feature = Feature::new(SpecRule::TYP_18, "running code with a hole is");
 const OTHERS: Feature = Feature::new(SpecRule::EXP_01, "this kind of code is");
 
@@ -182,6 +181,12 @@ fn unsupported_expr(expr: &Expr) -> Option<Feature> {
         | Expr::If { .. }
         | Expr::IfLet { .. }
         | Expr::Match { .. }
+        | Expr::While { .. }
+        | Expr::WhileLet { .. }
+        | Expr::Break
+        | Expr::Continue
+        | Expr::Return(_)
+        | Expr::Assign { .. }
         | Expr::Call { .. }
         | Expr::MethodCall { .. }
         | Expr::Text(_)
@@ -189,16 +194,9 @@ fn unsupported_expr(expr: &Expr) -> Option<Feature> {
         | Expr::Binary { .. }
         | Expr::Unary { .. } => None,
         Expr::Const(_) => Some(CONSTANTS),
-        Expr::Return(_) => Some(RETURN),
         Expr::Hole(_) => Some(HOLES),
-        Expr::Error(_)
-        | Expr::Template { .. }
-        | Expr::For { .. }
-        | Expr::While { .. }
-        | Expr::WhileLet { .. }
-        | Expr::Break
-        | Expr::Continue
-        | Expr::Index { .. }
-        | Expr::Assign { .. } => Some(OTHERS),
+        Expr::Error(_) | Expr::Template { .. } | Expr::For { .. } | Expr::Index { .. } => {
+            Some(OTHERS)
+        }
     }
 }

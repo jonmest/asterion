@@ -1,9 +1,11 @@
 //! The state while the code of one declaration becomes Core.
 
 use asterion_check::{Checked, Context, Need, Ty, TyId};
-use asterion_core::{Expr, Pattern, Step, Variable, VariableId};
+use asterion_core::{Expr, LoopId, Pattern, Step, Variable, VariableId};
 use asterion_diag::{Diagnostics, ErrorReported, Location, ice};
-use asterion_resolve::{Body, ExprId, LocalId, Signature, SignatureKind, TypeDefinition};
+use asterion_resolve::{
+    Body, ExprId, LocalId, Mutability, Signature, SignatureKind, TypeDefinition,
+};
 use asterion_span::{Arena, ItemId, NodeId, UnorderedMap};
 
 use crate::code::effects::Handler;
@@ -59,12 +61,17 @@ pub(crate) struct Lowering<'code, 'program> {
     pub(crate) code: Code<'code, 'program>,
     pub(crate) expressions: Arena<Expr>,
     pub(crate) patterns: Arena<Pattern>,
-    variables: Arena<Variable>,
+    pub(crate) variables: Arena<Variable>,
     /// The variables in Core for those in the code.
     known: UnorderedMap<LocalId, VariableId>,
     /// The handlers of `try` and `handle` around the code, in the same function or closure. The innermost is the
     /// last one.
     pub(crate) handlers: Vec<Handler>,
+    /// The loops around the code. The innermost is the last one.
+    pub(crate) loops: Vec<LoopId>,
+    pub(crate) loop_count: usize,
+    /// How many assignments there are in the code so far.
+    pub(crate) assignments: usize,
     diagnostics: &'code mut Diagnostics,
 }
 
@@ -80,6 +87,9 @@ pub(crate) fn body(
         variables: Arena::default(),
         known: UnorderedMap::default(),
         handlers: Vec::new(),
+        loops: Vec::new(),
+        loop_count: 0,
+        assignments: 0,
         diagnostics,
     };
     let mut parameters = Vec::new();
@@ -111,14 +121,26 @@ impl Lowering<'_, '_> {
         let name = self.code.project.text(declared.name);
         let ty = self.code.checked.locals.get(&local).copied();
         let ty = self.ty(ty, declared.node)?;
-        let variable = self.variable(name, ty);
+        let variable = self.variables.alloc(Variable {
+            name,
+            ty,
+            is_mutable: declared.mutability == Mutability::Mutable,
+        });
         self.known.insert(local, variable);
         Ok(variable)
     }
 
-    /// Adds a variable to Core.
+    /// Adds a variable to Core that gets its value once.
     pub(crate) fn variable(&mut self, name: String, ty: asterion_core::Ty) -> VariableId {
-        self.variables.alloc(Variable { name, ty })
+        self.variables.alloc(Variable {
+            name,
+            ty,
+            is_mutable: false,
+        })
+    }
+
+    pub(crate) fn is_mutable(&self, variable: VariableId) -> bool {
+        self.variables[variable].is_mutable
     }
 
     /// A step that keeps a value in a variable.

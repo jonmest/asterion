@@ -1,18 +1,19 @@
 //! `match`, and the variables of `let`.
 
-use asterion_core::{Arm, Body, Expr, ExprId, Literal, Pattern, PatternId, Step};
+use asterion_core::{Arm, Body, Expr, ExprId, Literal, Pattern, PatternId, Step, VariableId};
 use asterion_span::UnorderedMap;
 
-use crate::code;
-use crate::code::{Code, Target};
+use crate::code::patterns::{Condition, Meaning, Variable};
+use crate::code::statements;
+use crate::code::statements::{Code, Target};
 use crate::names::Names;
-use crate::patterns::{Condition, Meaning, Variable};
 
 /// Gives names to values that are looked at more than once.
 pub(crate) fn name_values(body: &Body, names: &mut Names) -> UnorderedMap<ExprId, String> {
     let mut result = UnorderedMap::default();
     let mut name = |value: ExprId| {
-        if !matches!(body.expressions[value], Expr::Variable(_)) {
+        let is_fixed = |id: VariableId| !body.variables[id].is_mutable;
+        if !matches!(body.expressions[value], Expr::Variable(id) if is_fixed(id)) {
             result.insert(value, names.unique("value"));
         }
     };
@@ -74,7 +75,7 @@ impl Subject {
 }
 
 fn constant(name: &str, value: &str, depth: usize) -> String {
-    format!("{}const {name} = {value};\n", code::indent(depth))
+    format!("{}const {name} = {value};\n", statements::indent(depth))
 }
 
 fn constants(variables: &[Variable], depth: usize) -> String {
@@ -88,7 +89,7 @@ fn declare(names: &[String], depth: usize) -> String {
     if names.is_empty() {
         return String::new();
     }
-    format!("{}let {};\n", code::indent(depth), names.join(", "))
+    format!("{}let {};\n", statements::indent(depth), names.join(", "))
 }
 
 /// An arm of a `match`, and whether it is the last one.
@@ -103,8 +104,14 @@ impl Code<'_> {
     fn subject(&self, value: ExprId, depth: usize) -> Subject {
         let bare = self.expr(value, depth);
         if let Some(name) = self.named_values.get(&value) {
+            let declaration = if self.jumping.contains(&value) {
+                let names = [name.clone()];
+                declare(&names, depth) + &self.statements(value, Target::Named(value), depth)
+            } else {
+                constant(name, &bare, depth)
+            };
             return Subject {
-                declaration: constant(name, &bare, depth),
+                declaration,
                 text: name.clone(),
                 bare: name.clone(),
             };
@@ -143,8 +150,17 @@ impl Code<'_> {
         match self.body.patterns[step.pattern] {
             Pattern::Any => self.statements(step.value, Target::Ignored, depth),
             Pattern::Variable(variable, None) => {
+                let name = self.variable(variable);
+                if self.jumping.contains(&step.value) {
+                    let target = Target::Variable(variable);
+                    return declare(&[name.to_owned()], depth)
+                        + &self.statements(step.value, target, depth);
+                }
                 let value = self.expr(step.value, depth);
-                constant(self.variable(variable), &value, depth)
+                if self.body.variables[variable].is_mutable {
+                    return format!("{}let {name} = {value};\n", statements::indent(depth));
+                }
+                constant(name, &value, depth)
             }
             Pattern::Variable(_, Some(_))
             | Pattern::Literal(_)
@@ -157,7 +173,7 @@ impl Code<'_> {
                 let mut text = subject.declaration + &declare(&meaning.assigned, depth);
                 if !meaning.assigned.is_empty() {
                     let condition = meaning.condition();
-                    let statement = format!("{}{condition};\n", code::indent(depth));
+                    let statement = format!("{}{condition};\n", statements::indent(depth));
                     text.push_str(&statement);
                 }
                 text + &constants(&meaning.variables, depth)
@@ -165,8 +181,9 @@ impl Code<'_> {
         }
     }
 
-    /// The arms of a `match` as statements. Arms with conditions need a target that leaves the
-    /// function, because the next arm follows if the condition does not hold.
+    /// The arms of a `match` as statements. If arms have conditions, the next arm follows if the
+    /// condition does not hold. So an arm that is used leaves the function, or a block around all
+    /// arms.
     pub(crate) fn branches(
         &self,
         value: ExprId,
@@ -183,10 +200,19 @@ impl Code<'_> {
         for case in &cases {
             code.push_str(&declare(&case.meaning.assigned, depth));
         }
-        if arms.iter().any(|arm| arm.condition.is_some()) {
+        let has_conditions = arms.iter().any(|arm| arm.condition.is_some());
+        if has_conditions && target.leaves() {
             for case in &cases {
                 code.push_str(&self.case_that_leaves(case, &subject, target, depth));
             }
+        } else if has_conditions {
+            let space = statements::indent(depth);
+            let inside = cases.iter();
+            let inside =
+                inside.map(|case| self.case_that_leaves(case, &subject, target, depth + 1));
+            let inside: String = inside.collect();
+            let block = format!("{space}arms{}: {{\n{inside}{space}}}\n", depth + 1);
+            code.push_str(&block);
         } else {
             code.push_str(&self.chain(&cases, &subject, target, depth));
         }
@@ -195,7 +221,7 @@ impl Code<'_> {
 
     /// `if (...) { ... } else if (...) { ... } else { ... }`
     fn chain(&self, cases: &[Case<'_>], subject: &Subject, target: Target, depth: usize) -> String {
-        let space = code::indent(depth);
+        let space = statements::indent(depth);
         let mut text = String::new();
         for (position, case) in cases.iter().enumerate() {
             let is_first = position == 0;
@@ -231,12 +257,17 @@ impl Code<'_> {
         target: Target,
         depth: usize,
     ) -> String {
+        let around = depth;
         let pattern = (!case.is_certain).then(|| subject.condition(&case.meaning));
         when(pattern, depth, |depth| {
             let variables = constants(&case.meaning.variables, depth);
             let condition = case.arm.condition.map(|id| self.expr(id, depth));
             let value = when(condition, depth, |depth| {
-                self.statements(case.arm.value, target, depth)
+                let code = self.statements(case.arm.value, target, depth);
+                if target.leaves() {
+                    return code;
+                }
+                code + &format!("{}break arms{around};\n", statements::indent(depth))
             });
             variables + &value
         })
@@ -275,7 +306,7 @@ fn when(condition: Option<String>, depth: usize, code: impl Fn(usize) -> String)
     match condition {
         None => code(depth),
         Some(condition) => {
-            let space = code::indent(depth);
+            let space = statements::indent(depth);
             let code = code(depth + 1);
             format!("{space}if ({condition}) {{\n{code}{space}}}\n")
         }

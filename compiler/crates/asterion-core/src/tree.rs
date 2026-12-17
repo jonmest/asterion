@@ -95,14 +95,21 @@ pub struct Body {
     pub value: ExprId,
 }
 
-/// A variable. It gets its value once.
+/// A variable.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Variable {
     /// Its name, which another variable can share.
     pub name: String,
     /// Its type.
     pub ty: Ty,
+    /// Whether [`Expr::Assign`] can change it. All others get their value once. Closures do not use
+    /// such a variable from outside.
+    pub is_mutable: bool,
 }
+
+/// A loop in a [`Body`]. Every one has its own number.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LoopId(pub usize);
 
 /// An expression.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -281,6 +288,27 @@ pub enum Expr {
         /// What can fail.
         value: ExprId,
     },
+    /// Gives a variable another value. The result is `()`.
+    Assign {
+        /// The variable.
+        variable: VariableId,
+        /// Its new value.
+        value: ExprId,
+    },
+    /// Runs the same code again and again, until a `Break` ends it. The result is `()`.
+    Loop {
+        /// What `Break` and `Continue` refer to.
+        id: LoopId,
+        /// The code, whose value is ignored.
+        body: ExprId,
+    },
+    /// Ends a loop around it. Like the other two ways to leave code, it runs what was deferred
+    /// (EXP-33), and never leaves a closure, a clause of a handler, or deferred code.
+    Break(LoopId),
+    /// Starts the next round of a loop around it.
+    Continue(LoopId),
+    /// Ends the function, test, or closure with this result (EXP-22).
+    Return(ExprId),
     /// Stops the program with a message.
     Panic(ExprId),
 }

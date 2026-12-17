@@ -7,6 +7,7 @@ pub(crate) mod effects;
 pub(crate) mod expressions;
 pub(crate) mod lists;
 pub(crate) mod literals;
+pub(crate) mod loops;
 pub(crate) mod methods;
 pub(crate) mod operators;
 pub(crate) mod patterns;

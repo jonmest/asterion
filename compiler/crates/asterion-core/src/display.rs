@@ -99,8 +99,37 @@ impl Code<'_> {
                 f.write_str("defer ")?;
                 self.write(f, *value, depth)
             }
+            Expr::Assign { .. }
+            | Expr::Loop { .. }
+            | Expr::Break(_)
+            | Expr::Continue(_)
+            | Expr::Return(_) => self.control(f, id, depth),
             Expr::Panic(message) => self.call(f, "panic!", &[*message], depth),
         }
+    }
+
+    /// Assignments, loops, and what leaves code.
+    fn control(&self, f: &mut Formatter<'_>, id: ExprId, depth: usize) -> fmt::Result {
+        let expr = &self.body.expressions[id];
+        if let Expr::Assign { variable, value } = expr {
+            write!(f, "{variable:?} = ")?;
+            self.write(f, *value, depth)?;
+        }
+        if let Expr::Loop { id, body } = expr {
+            write!(f, "loop{} ", id.0)?;
+            self.write(f, *body, depth)?;
+        }
+        if let Expr::Break(id) = expr {
+            write!(f, "break loop{}", id.0)?;
+        }
+        if let Expr::Continue(id) = expr {
+            write!(f, "continue loop{}", id.0)?;
+        }
+        if let Expr::Return(value) = expr {
+            f.write_str("return ")?;
+            self.write(f, *value, depth)?;
+        }
+        Ok(())
     }
 
     fn any_call(&self, f: &mut Formatter<'_>, id: ExprId, depth: usize) -> fmt::Result {
@@ -290,7 +319,8 @@ impl Code<'_> {
     /// A variable where it is declared.
     fn variable(&self, id: VariableId) -> String {
         let variable = &self.body.variables[id];
-        format!("{id:?} {}: {}", variable.name, variable.ty)
+        let mutable = if variable.is_mutable { "mut " } else { "" };
+        format!("{mutable}{id:?} {}: {}", variable.name, variable.ty)
     }
 
     fn pattern(&self, id: PatternId) -> String {
@@ -399,7 +429,11 @@ mod tests {
         let mut variable = |name: &str| {
             let name = name.to_owned();
             let ty = Ty::Integer(Integer::I32);
-            variables.alloc(Variable { name, ty })
+            variables.alloc(Variable {
+                name,
+                ty,
+                is_mutable: false,
+            })
         };
         let (x, double) = (variable("x"), variable("double"));
         let mut expressions = Arena::default();

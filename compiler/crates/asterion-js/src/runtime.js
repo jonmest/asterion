@@ -182,6 +182,12 @@ const $ = (() => {
     handle,
     cleanUp,
 
+    // `break`, `continue`, and `return` out of a function that only JavaScript needs.
+    leave: (end, value) => {
+      end.value = value;
+      throw end;
+    },
+
     // `try`. Gives the variants of `Result` in the prelude.
     attempt: (run) =>
       handle(

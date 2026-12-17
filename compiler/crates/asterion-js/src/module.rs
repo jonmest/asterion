@@ -3,7 +3,7 @@
 use asterion_core::{Body, Failure, Function, Program, Test, Ty};
 use asterion_span::{ItemId, UnorderedMap};
 
-use crate::code::{Code, Shared};
+use crate::code::statements::{Code, Shared};
 use crate::effects::calls::HANDLERS;
 use crate::effects::handlers::{PAUSE, STOP};
 use crate::effects::hidden::HiddenParameters;

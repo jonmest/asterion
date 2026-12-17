@@ -57,6 +57,10 @@ pub(crate) enum Because {
     Handled,
     /// It is the code of a `defer`.
     Deferred,
+    /// It is the block of a loop.
+    Loop,
+    /// It is the new value of this variable, or of a part of it.
+    Assigned(ExprId),
 }
 
 impl Checker<'_, '_> {
@@ -131,6 +135,8 @@ impl Checker<'_, '_> {
             | Because::Branch(_) => SpecRule::TYP_15,
             Because::Answer(_) => SpecRule::EFF_12,
             Because::Deferred => SpecRule::EXP_32,
+            Because::Loop => SpecRule::EXP_20,
+            Because::Assigned(_) => SpecRule::EXP_07,
         };
         let report = self.explain(Report::new(rule, place, message), want);
         if are_numbers {
@@ -170,6 +176,8 @@ impl Checker<'_, '_> {
             | Because::Rest
             | Because::NoElse
             | Because::Deferred
+            | Because::Loop
+            | Because::Assigned(_)
             | Because::Handled => "this".to_owned(),
         }
     }
@@ -189,7 +197,7 @@ impl Checker<'_, '_> {
                 report.label(self.place(self.node(id)), message)
             }
             Because::Rest => report.note("`..` adds the elements of a list"),
-            Because::Left(id) => {
+            Because::Left(id) | Because::Assigned(id) => {
                 let ty = self.writer().text(want.ty);
                 report.label(self.place(self.node(id)), format!("this is `{ty}`"))
             }
@@ -197,6 +205,7 @@ impl Checker<'_, '_> {
             Because::Test => report.note("a test has no result"),
             Because::Handled => report.note("this is the result of the whole `handle`"),
             Because::Deferred => report.note("the code of a `defer` has no value"),
+            Because::Loop => report.note("the block of a loop has no value"),
             Because::ClosureResult => report.note("this is the result of the closure"),
             Because::Argument { .. }
             | Because::ClosureParameter

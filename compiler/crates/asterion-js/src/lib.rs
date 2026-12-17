@@ -3,11 +3,8 @@
 mod code;
 mod effects;
 mod keys;
-mod loops;
-mod matches;
 mod module;
 mod names;
-mod patterns;
 mod traits;
 mod values;
 

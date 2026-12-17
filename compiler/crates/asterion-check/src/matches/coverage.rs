@@ -43,6 +43,7 @@ pub(crate) struct Candidate {
 pub(crate) enum ChoiceKind {
     Match,
     IfLet,
+    WhileLet,
     /// `let`, and the parameters of closures.
     Let,
 }
@@ -159,7 +160,12 @@ impl Checker<'_, '_> {
                 warnings.push(Report::new(SpecRule::EXP_15, place, message));
                 None
             }
-            ChoiceKind::IfLet => None,
+            ChoiceKind::WhileLet if forgotten.is_empty() => {
+                let message = "this pattern always fits, so the condition never ends the loop";
+                warnings.push(Report::new(SpecRule::EXP_15, place, message));
+                None
+            }
+            ChoiceKind::IfLet | ChoiceKind::WhileLet => None,
             ChoiceKind::Match | ChoiceKind::Let if forgotten.is_empty() => None,
             ChoiceKind::Match | ChoiceKind::Let => {
                 let examples = forgotten.iter();

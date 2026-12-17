@@ -22,9 +22,9 @@ use crate::types::written;
 
 /// A pattern, and the type of the value that it is compared with.
 #[derive(Debug, Clone, Copy)]
-struct Fit {
-    pattern: PatternId,
-    ty: TyId,
+pub(crate) struct Fit {
+    pub(crate) pattern: PatternId,
+    pub(crate) ty: TyId,
 }
 
 /// The block of an `if` that is used if its condition is true.
@@ -98,7 +98,7 @@ impl Checker<'_, '_> {
     }
 
     fn infer(&mut self, id: ExprId, n: NodeId, want: Option<Want>) -> TyId {
-        use {Expr as E, SpecRule as R};
+        use Expr as E;
         match &self.body.expressions[id].content {
             E::Error(error) => self.poison(*error),
             E::Literal(literal) => self.literal(*literal, Sign::Plus, n),
@@ -122,20 +122,16 @@ impl Checker<'_, '_> {
             E::Field { value, name } => self.field(*value, *name, n),
             E::Element { value, position } => self.element(*value, *position, n),
             E::Block { statements, value } => self.block(statements, *value, n, want),
-            E::If {
-                condition,
-                then,
-                otherwise,
-            } => self.if_expr(If::new(*condition, *then, *otherwise), n, want),
-            E::IfLet {
-                pattern,
-                value,
-                then,
-                otherwise,
-            } => self.if_let_expr(IfLet::new(*pattern, *value, *then, *otherwise), n, want),
+            E::If { .. } | E::IfLet { .. } => self.any_if(id, n, want),
             E::Match { value, arms } => self.match_(*value, arms, n, want),
             E::Closure(closure) => self.closure(closure, n, want),
-            E::Return(value) => self.return_(*value, n),
+            E::For { .. }
+            | E::While { .. }
+            | E::WhileLet { .. }
+            | E::Break
+            | E::Continue
+            | E::Return(_)
+            | E::Assign { .. } => self.control(id, n),
             E::Binary {
                 operator,
                 left,
@@ -151,21 +147,20 @@ impl Checker<'_, '_> {
                 name,
                 arguments,
             } => self.method_call(MethodCall::new(id, *receiver, *name, arguments), want),
-            E::For { .. } => self.no(R::EXP_19, "loops are", n),
-            E::While { .. } | E::WhileLet { .. } | E::Break | E::Continue => self.no_loop(n),
-            E::Assign { .. } => self.no(R::EXP_07, "assignments are", n),
             E::Text(_) | E::Display(_) => self.text_with_values(id),
-            E::Template { .. } => self.no(R::EXP_29, "templates are", n),
-            E::Index { .. } => self.no(R::EXP_42, "arrays are", n),
+            E::Template { .. } | E::Index { .. } => self.not_yet(id, n),
         }
     }
 
-    fn no(&mut self, rule: SpecRule, what: &str, node: NodeId) -> TyId {
-        self.fail(rule, node, written::not_supported(what))
+    fn not_yet(&mut self, id: ExprId, node: NodeId) -> TyId {
+        if let Expr::Index { .. } = self.body.expressions[id].content {
+            return self.no(SpecRule::EXP_42, "arrays are", node);
+        }
+        self.no(SpecRule::EXP_29, "templates are", node)
     }
 
-    fn no_loop(&mut self, node: NodeId) -> TyId {
-        self.no(SpecRule::EXP_20, "loops are", node)
+    pub(crate) fn no(&mut self, rule: SpecRule, what: &str, node: NodeId) -> TyId {
+        self.fail(rule, node, written::not_supported(what))
     }
 
     fn local(&mut self, local: LocalId, node: NodeId) -> TyId {
@@ -173,6 +168,29 @@ impl Checker<'_, '_> {
             Some(ty) => *ty,
             None => self.lost_variable(node),
         }
+    }
+
+    fn any_if(&mut self, id: ExprId, node: NodeId, want: Option<Want>) -> TyId {
+        let content = &self.body.expressions[id].content;
+        if let Expr::If {
+            condition,
+            then,
+            otherwise,
+        } = *content
+        {
+            return self.if_expr(If::new(condition, then, otherwise), node, want);
+        }
+        if let Expr::IfLet {
+            pattern,
+            value,
+            then,
+            otherwise,
+        } = *content
+        {
+            let expr = IfLet::new(pattern, value, then, otherwise);
+            return self.if_let_expr(expr, node, want);
+        }
+        self.unifier.types.primitive(Primitive::Never)
     }
 
     fn if_expr(&mut self, expr: If, node: NodeId, want: Option<Want>) -> TyId {
@@ -187,7 +205,7 @@ impl Checker<'_, '_> {
 
     fn if_let_expr(&mut self, expr: IfLet, node: NodeId, want: Option<Want>) -> TyId {
         let first = Branch {
-            fit: Some(self.if_let(expr.pattern, expr.value, node)),
+            fit: Some(self.compared(expr.pattern, expr.value, ChoiceKind::IfLet, node)),
             block: expr.then,
         };
         self.branches(first, expr.otherwise, node, want)
@@ -342,11 +360,18 @@ impl Checker<'_, '_> {
         self.report(report.note("write `let _ = ...` to ignore it on purpose"));
     }
 
-    fn if_let(&mut self, pattern: PatternId, value: ExprId, node: NodeId) -> Fit {
+    /// Checks the value that a pattern may fit.
+    pub(crate) fn compared(
+        &mut self,
+        pattern: PatternId,
+        value: ExprId,
+        kind: ChoiceKind,
+        node: NodeId,
+    ) -> Fit {
         let ty = self.expr(value, None);
         self.choices.push(Choice {
             ty,
-            kind: ChoiceKind::IfLet,
+            kind,
             options: vec![self.candidate(pattern, Counts::Always)],
             node,
         });
@@ -460,18 +485,5 @@ impl Checker<'_, '_> {
                 checker.expr(condition, Some(bool))
             })
         });
-    }
-
-    // [EXP-22]
-    fn return_(&mut self, value: Option<ExprId>, node: NodeId) -> TyId {
-        if let Some(want) = self.results.last().copied() {
-            if let Some(value) = value {
-                self.expr(value, Some(want));
-            } else {
-                let unit = self.unifier.types.primitive(Primitive::Unit);
-                self.expect(unit, want, node);
-            }
-        }
-        self.unifier.types.primitive(Primitive::Never)
     }
 }

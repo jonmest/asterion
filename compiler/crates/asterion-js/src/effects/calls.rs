@@ -2,7 +2,7 @@
 
 use asterion_core::{Effects, Expr, ExprId, Ty};
 
-use crate::code::{Code, Shared};
+use crate::code::statements::{Code, Shared};
 use crate::effects::hidden;
 use crate::effects::hidden::{Hidden, Need};
 use crate::keys;

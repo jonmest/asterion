@@ -1,0 +1,452 @@
+//! The code of functions and tests.
+//!
+//! Code is written as statements where JavaScript allows them, and otherwise as an expression.
+
+use std::cell::RefCell;
+
+use asterion_core::{Body, Expr, ExprId, Function, Literal, Ty, VariableId};
+use asterion_span::{ItemId, UnorderedMap, UnorderedSet};
+
+use crate::code::loops;
+use crate::code::loops::{Around, Frame, Written};
+use crate::code::matches;
+use crate::effects::calls::HANDLERS;
+use crate::effects::cleanup;
+use crate::effects::cleanup::Deferring;
+use crate::effects::handlers;
+use crate::effects::handlers::STOP;
+use crate::effects::hidden::HiddenParameters;
+use crate::keys::Keys;
+use crate::names::Names;
+use crate::traits::{Scope, Signatures};
+use crate::values;
+
+/// What happens to the value of a statement.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Target {
+    /// It is the result of the function.
+    Result,
+    /// It is the value of a block in the middle of an expression.
+    Block,
+    /// It is the value of a clause, which says how the code goes on.
+    Clause,
+    /// It is the value of a variable that is already declared.
+    Variable(VariableId),
+    /// It is a value that patterns look at, whose name is already declared.
+    Named(ExprId),
+    /// Nothing.
+    Ignored,
+}
+
+impl Target {
+    /// Whether nothing else runs after the statement, because it is a `return`.
+    pub(crate) fn leaves(self) -> bool {
+        match self {
+            Self::Result | Self::Block | Self::Clause => true,
+            Self::Variable(_) | Self::Named(_) | Self::Ignored => false,
+        }
+    }
+}
+
+/// What the code of every function needs to know about the others.
+pub(crate) struct Shared {
+    /// The names of all functions and implementations.
+    pub(crate) functions: UnorderedMap<ItemId, String>,
+    pub(crate) keys: Keys,
+    pub(crate) hidden: HiddenParameters,
+    /// The names of all traits.
+    pub(crate) traits: UnorderedMap<ItemId, String>,
+    pub(crate) signatures: Signatures,
+}
+
+/// The code of one function or test.
+pub(crate) struct Code<'program> {
+    pub(crate) body: &'program Body,
+    /// The function, unless it is a test.
+    pub(crate) own: Option<ItemId>,
+    pub(crate) shared: &'program Shared,
+    pub(crate) hidden_parameters: Vec<String>,
+    /// Those that are evidence, in the order of the needs.
+    evidence: Vec<String>,
+    variables: UnorderedMap<VariableId, String>,
+    /// The names of values that patterns look at more than once.
+    pub(crate) named_values: UnorderedMap<ExprId, String>,
+    /// The lists of deferred code, for the blocks that have some.
+    pub(crate) deferred: UnorderedMap<ExprId, String>,
+    /// The expressions that contain a `resume` for the clause around them.
+    pub(crate) resuming: UnorderedSet<ExprId>,
+    /// The expressions that contain a `return`, `break`, or `continue`.
+    pub(crate) jumping: UnorderedSet<ExprId>,
+    /// What the code that is being written is inside of. The innermost is the last one.
+    pub(crate) frames: RefCell<Vec<Frame>>,
+    /// If a loop repeats the function, and closures can keep its parameters: the names of the
+    /// variables that change, first those for `hidden_parameters`. Each round copies them, because a
+    /// closure keeps its own round.
+    pub(crate) changing: Option<Vec<String>>,
+}
+
+impl<'program> Code<'program> {
+    pub(crate) fn new(
+        body: &'program Body,
+        own: Option<&'program Function>,
+        shared: &'program Shared,
+    ) -> Self {
+        let mut names = Names::default();
+        let mut variables = UnorderedMap::default();
+        for (id, variable) in body.variables.iter() {
+            variables.insert(id, names.unique(&variable.name));
+        }
+        let named_values = matches::name_values(body, &mut names);
+        let deferred = cleanup::name_lists(body, &mut names);
+        let hidden_parameters = own.map_or_else(Vec::new, |own| {
+            shared.hidden_parameters(own.id, &own.type_parameters)
+        });
+        let evidence = own.map_or_else(Vec::new, |own| {
+            shared.evidence_parameters(own.id, &own.type_parameters)
+        });
+        let mut code = Self {
+            body,
+            own: own.map(|own| own.id),
+            shared,
+            hidden_parameters,
+            evidence,
+            variables,
+            named_values,
+            deferred,
+            resuming: handlers::containing(body, |expr| matches!(expr, Expr::Resume(_))),
+            jumping: handlers::containing(body, loops::is_jump),
+            frames: RefCell::default(),
+            changing: None,
+        };
+        let is_closure = |expr: &Expr| matches!(expr, Expr::Closure { .. });
+        if code.repeats() && body.expressions.iter().any(|(_, expr)| is_closure(expr)) {
+            // Other names end in a number after `$`, never in a word.
+            let keys = code.hidden_parameters.iter();
+            let keys = keys.map(|name| format!("{name}$next"));
+            let parameters = body.parameters.iter();
+            let parameters = parameters.map(|id| names.unique(&body.variables[*id].name));
+            code.changing = Some(keys.chain(parameters).collect());
+        }
+        code
+    }
+
+    /// The parameters of the function.
+    pub(crate) fn parameters(&self) -> String {
+        let mut parameters = self.inputs();
+        if !self.body.effects.is_pure() {
+            parameters.push(HANDLERS);
+        }
+        parameters.join(", ")
+    }
+
+    /// The parameters that another round of the loop changes.
+    pub(crate) fn inputs(&self) -> Vec<&str> {
+        match &self.changing {
+            Some(names) => names.iter().map(String::as_str).collect(),
+            None => self.kept_inputs(),
+        }
+    }
+
+    /// The names of the parameters inside of the loop.
+    pub(crate) fn kept_inputs(&self) -> Vec<&str> {
+        let keys = self.hidden_parameters.iter().map(String::as_str);
+        keys.chain(self.variables(&self.body.parameters)).collect()
+    }
+
+    pub(crate) fn variables(&self, ids: &[VariableId]) -> Vec<&str> {
+        ids.iter().map(|id| self.variable(*id)).collect()
+    }
+
+    /// What evidence in the code refers to.
+    fn scope(&self) -> Scope<'_> {
+        Scope::new(&self.evidence)
+    }
+
+    pub(crate) fn statements(&self, id: ExprId, target: Target, depth: usize) -> String {
+        let space = indent(depth);
+        match &self.body.expressions[id] {
+            Expr::Block { steps, value } => {
+                if let Some(list) = self.deferred.get(&id) {
+                    let value = *value;
+                    let block = Deferring { list, steps, value };
+                    return self.block_with_cleanup(block, target, depth);
+                }
+                let steps = steps.iter().map(|step| self.step(*step, depth));
+                let steps: String = steps.collect();
+                steps + &self.statements(*value, target, depth)
+            }
+            Expr::Match { value, arms } => self.branches(*value, arms, target, depth),
+            Expr::Call {
+                used,
+                arguments,
+                effects,
+            } if target == Target::Result && self.is_itself(used) => {
+                let hidden = self.shared.hidden_arguments(used, self.scope());
+                self.repeat(hidden, arguments, effects, depth)
+            }
+            Expr::Resume(value) if target == Target::Clause => {
+                self.statements(*value, Target::Block, depth)
+            }
+            Expr::Literal(Literal::Unit) if matches!(target, Target::Result | Target::Block) => {
+                format!("{space}return;\n")
+            }
+            Expr::Literal(_) | Expr::Variable(_) if target == Target::Ignored => String::new(),
+            Expr::Assign { variable, value } => {
+                let assigned = self.statements(*value, Target::Variable(*variable), depth);
+                assigned + &nothing(target, depth)
+            }
+            Expr::Loop { id, body } => self.loop_(*id, *body, depth) + &nothing(target, depth),
+            Expr::Break(_) | Expr::Continue(_) | Expr::Return(_) => self.jump(id, depth),
+            Expr::Literal(_)
+            | Expr::Variable(_)
+            | Expr::Call { .. }
+            | Expr::Apply { .. }
+            | Expr::Function(_)
+            | Expr::Closure { .. }
+            | Expr::Tuple(_)
+            | Expr::Create { .. }
+            | Expr::List { .. }
+            | Expr::Wrap { .. }
+            | Expr::Element { .. }
+            | Expr::Field { .. }
+            | Expr::Arithmetic { .. }
+            | Expr::Negate { .. }
+            | Expr::Compare { .. }
+            | Expr::Not(_)
+            | Expr::Text { .. }
+            | Expr::BuiltIn { .. }
+            | Expr::Join(_)
+            | Expr::Perform { .. }
+            | Expr::Handle { .. }
+            | Expr::Resume(_)
+            | Expr::Defer(_)
+            | Expr::Try { .. }
+            | Expr::Panic(_) => self.last(id, target, depth),
+        }
+    }
+
+    /// A value that becomes one statement.
+    fn last(&self, id: ExprId, target: Target, depth: usize) -> String {
+        let space = indent(depth);
+        match target {
+            // In parentheses, the braces of a record are not a block.
+            Target::Ignored => format!("{space}{};\n", self.operand(id, depth)),
+            Target::Variable(variable) => {
+                format!(
+                    "{space}{} = {};\n",
+                    self.variable(variable),
+                    self.expr(id, depth)
+                )
+            }
+            Target::Named(value) => {
+                let name = self
+                    .named_values
+                    .get(&value)
+                    .map_or("undefined", String::as_str);
+                format!("{space}{name} = {};\n", self.expr(id, depth))
+            }
+            Target::Clause => format!("{space}return {STOP}({});\n", self.expr(id, depth)),
+            Target::Result | Target::Block => format!("{space}return {};\n", self.expr(id, depth)),
+        }
+    }
+
+    pub(crate) fn expr(&self, id: ExprId, depth: usize) -> String {
+        match &self.body.expressions[id] {
+            Expr::Literal(value) => values::literal(value),
+            Expr::Variable(id) => self.variable(*id).to_owned(),
+            Expr::Block { .. } | Expr::Loop { .. } => self.block(id, depth),
+            Expr::Assign { .. } | Expr::Break(_) | Expr::Continue(_) | Expr::Return(_) => {
+                self.change(id, depth)
+            }
+            Expr::Match { value, arms } => {
+                let choice = self.choice(*value, arms, depth);
+                choice.unwrap_or_else(|| self.block(id, depth))
+            }
+            Expr::Call {
+                used,
+                arguments,
+                effects,
+            } => {
+                let hidden = self.shared.hidden_arguments(used, self.scope());
+                let arguments = self.arguments(hidden, arguments, effects, depth);
+                let function = self.shared.callee(used, self.scope());
+                format!("{function}({arguments})")
+            }
+            Expr::Apply {
+                function,
+                arguments,
+                effects,
+            } => {
+                let function = self.operand(*function, depth);
+                let arguments = self.arguments(Vec::new(), arguments, effects, depth);
+                format!("{function}({arguments})")
+            }
+            Expr::Function(used) => self.shared.function_value(used, self.scope()),
+            Expr::Closure {
+                parameters,
+                effects,
+                value,
+            } => self.closure(parameters, effects, *value, depth),
+            Expr::Perform { .. } | Expr::Handle { .. } | Expr::Resume(_) | Expr::Try { .. } => {
+                self.effect(id, depth)
+            }
+            Expr::Tuple(parts) => format!("[{}]", self.list(parts, depth)),
+            Expr::Create {
+                variant, fields, ..
+            } => self.create(variant.as_deref(), fields, depth),
+            Expr::List { elements, rest, .. } => self.linked_list(elements, *rest, depth),
+            Expr::Wrap { value, .. } => self.expr(*value, depth),
+            Expr::Element { .. } | Expr::Field { .. } => self.part(id, depth),
+            Expr::Arithmetic { .. } | Expr::Negate { .. } | Expr::Compare { .. } => {
+                self.calculation(id, depth)
+            }
+            // The block around it takes care of this.
+            Expr::Defer(_) => String::new(),
+            Expr::Not(operand) => format!("!{}", self.operand(*operand, depth)),
+            Expr::Text { .. } => self.template(&[id], depth),
+            Expr::BuiltIn {
+                function,
+                arguments,
+            } => format!("$.{}({})", function.name(), self.list(arguments, depth)),
+            Expr::Join(parts) => self.template(parts, depth),
+            Expr::Panic(message) => format!("$.panic({})", self.expr(*message, depth)),
+        }
+    }
+
+    /// An assignment, or what leaves code, in the middle of an expression.
+    fn change(&self, id: ExprId, depth: usize) -> String {
+        if let Expr::Assign { variable, value } = &self.body.expressions[id] {
+            let (name, value) = (self.variable(*variable), self.expr(*value, depth));
+            return format!("void ({name} = {value})");
+        }
+        self.throw(id, depth)
+    }
+
+    /// Statements in the middle of an expression.
+    fn block(&self, id: ExprId, depth: usize) -> String {
+        let code = self.inside(Around::Inner, || {
+            self.statements(id, Target::Block, depth + 1)
+        });
+        let Written { code, .. } = code;
+        let space = indent(depth);
+        if self.resuming.contains(&id) {
+            return format!("(yield* (function* () {{\n{code}{space}}})())");
+        }
+        format!("(() => {{\n{code}{space}}})()")
+    }
+
+    fn closure(
+        &self,
+        parameters: &[VariableId],
+        effects: &Ty,
+        value: ExprId,
+        depth: usize,
+    ) -> String {
+        let mut parameters = self.variables(parameters);
+        if !effects.is_pure() {
+            parameters.push(HANDLERS);
+        }
+        let around = Around::Body(Target::Block);
+        self.arrow_inside(around, &parameters.join(", "), value, depth)
+    }
+
+    /// A function that only JavaScript needs.
+    pub(crate) fn arrow(&self, parameters: &str, value: ExprId, depth: usize) -> String {
+        self.arrow_inside(Around::Inner, parameters, value, depth)
+    }
+
+    fn arrow_inside(
+        &self,
+        around: Around,
+        parameters: &str,
+        value: ExprId,
+        depth: usize,
+    ) -> String {
+        let is_statement = matches!(
+            self.body.expressions[value],
+            Expr::Block { .. } | Expr::Match { .. } | Expr::Loop { .. }
+        );
+        let needs_statements = is_statement || self.jumping.contains(&value);
+        if !needs_statements {
+            let written = self.inside(around, || self.operand(value, depth));
+            return format!("({parameters}) => {}", written.code);
+        }
+        // Its result is not the result of the function around it.
+        let write = || self.statements(value, Target::Block, depth + 1);
+        let code = self.inside(around, write).in_function("", depth + 1);
+        format!("({parameters}) => {{\n{code}{}}}", indent(depth))
+    }
+
+    /// An expression next to an operator.
+    pub(crate) fn operand(&self, id: ExprId, depth: usize) -> String {
+        let text = self.expr(id, depth);
+        self.in_parentheses(id, &text)
+    }
+
+    /// Puts parentheses around the text of an expression, if an operator next to it needs them.
+    pub(crate) fn in_parentheses(&self, id: ExprId, text: &str) -> String {
+        let needs_parentheses = match &self.body.expressions[id] {
+            Expr::Match { .. }
+            | Expr::Compare { .. }
+            | Expr::Assign { .. }
+            | Expr::Closure { .. }
+            | Expr::Create { .. } => true,
+            Expr::Literal(Literal::Integer(value, _)) => *value < 0,
+            Expr::Wrap { value, .. } => return self.in_parentheses(*value, text),
+            Expr::Literal(_)
+            | Expr::Variable(_)
+            | Expr::Block { .. }
+            | Expr::Call { .. }
+            | Expr::Apply { .. }
+            | Expr::Function(_)
+            | Expr::Tuple(_)
+            | Expr::List { .. }
+            | Expr::Element { .. }
+            | Expr::Field { .. }
+            | Expr::Arithmetic { .. }
+            | Expr::Negate { .. }
+            | Expr::Not(_)
+            | Expr::Text { .. }
+            | Expr::BuiltIn { .. }
+            | Expr::Join(_)
+            | Expr::Perform { .. }
+            | Expr::Handle { .. }
+            | Expr::Resume(_)
+            | Expr::Defer(_)
+            | Expr::Try { .. }
+            | Expr::Loop { .. }
+            | Expr::Break(_)
+            | Expr::Continue(_)
+            | Expr::Return(_)
+            | Expr::Panic(_) => false,
+        };
+        if needs_parentheses {
+            format!("({text})")
+        } else {
+            text.to_owned()
+        }
+    }
+
+    pub(crate) fn list(&self, ids: &[ExprId], depth: usize) -> String {
+        let values: Vec<_> = ids.iter().map(|id| self.expr(*id, depth)).collect();
+        values.join(", ")
+    }
+
+    pub(crate) fn variable(&self, id: VariableId) -> &str {
+        self.variables.get(&id).map_or("undefined", String::as_str)
+    }
+}
+
+pub(crate) fn indent(depth: usize) -> String {
+    "  ".repeat(depth)
+}
+
+/// What follows statements whose value is `()`.
+fn nothing(target: Target, depth: usize) -> String {
+    let space = indent(depth);
+    match target {
+        Target::Result | Target::Block => format!("{space}return;\n"),
+        Target::Clause => format!("{space}return {STOP}();\n"),
+        Target::Variable(_) | Target::Named(_) | Target::Ignored => String::new(),
+    }
+}

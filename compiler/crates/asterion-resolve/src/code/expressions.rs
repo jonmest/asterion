@@ -296,6 +296,7 @@ impl BodyLowering<'_> {
     fn closure(&mut self, closure: &ast::ClosureExpr, node: NodeId) -> Expr {
         let params = closure.params().into_iter().flat_map(|list| list.params());
         let params: Vec<_> = params.collect();
+        self.closures.push(self.visible.len());
         let closure = self.inside(Surrounding::Closure, |this| {
             let patterns = params.iter().map(ast::ClosureParam::pattern);
             let patterns = this.patterns(patterns, node);
@@ -323,6 +324,7 @@ impl BodyLowering<'_> {
                 ),
             }
         });
+        self.closures.pop();
         Expr::Closure(Box::new(closure))
     }
 

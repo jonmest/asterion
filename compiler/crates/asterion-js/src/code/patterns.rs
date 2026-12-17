@@ -4,7 +4,7 @@ use std::mem;
 
 use asterion_core::{FieldPattern, Literal, Pattern, PatternId};
 
-use crate::code::Code;
+use crate::code::statements::Code;
 use crate::values;
 
 /// What a pattern means for a value.

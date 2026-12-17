@@ -1,7 +1,7 @@
 //! Expressions and blocks.
 
 use asterion_check::TyId;
-use asterion_core::{Arm, Expr, Literal, Pattern, Step};
+use asterion_core::{Arm, Expr, Literal, LoopId, Pattern, Step};
 use asterion_diag::ErrorReported;
 use asterion_resolve::{ExprId, PatternId, Statement};
 use asterion_span::NodeId;
@@ -56,28 +56,11 @@ impl Lowering<'_, '_> {
         if let asterion_resolve::Expr::Unary { operator, operand } = content {
             return self.unary(id, *operator, *operand);
         }
-        if let asterion_resolve::Expr::If {
-            condition,
-            then,
-            otherwise,
-        } = content
-        {
-            let condition = self.expr(*condition)?;
-            let then = self.expr(*then)?;
-            let otherwise = self.optional(*otherwise)?;
-            return Ok(self.choice(condition, then, otherwise));
-        }
-        if let asterion_resolve::Expr::IfLet {
-            pattern,
-            value,
-            then,
-            otherwise,
-        } = content
-        {
-            return self.if_let(*pattern, *value, *then, *otherwise);
-        }
         if let asterion_resolve::Expr::Match { value, arms } = content {
             return self.arms(*value, arms);
+        }
+        if let Some(control) = self.control(id)? {
+            return Ok(control);
         }
         self.value_of(id)
     }
@@ -157,26 +140,41 @@ impl Lowering<'_, '_> {
     }
 
     // [EXP-46]
-    fn if_let(
+    fn if_let_else(
         &mut self,
         pattern: PatternId,
-        value: ExprId,
+        value: asterion_core::ExprId,
         then: ExprId,
         otherwise: Option<ExprId>,
     ) -> Result<Expr, ErrorReported> {
-        let value = self.expr(value)?;
-        let fits = Arm {
+        let fits = self.fitting(pattern, then)?;
+        let otherwise = self.optional(otherwise)?;
+        Ok(self.or_else(value, fits, otherwise))
+    }
+
+    /// The arm for the values that a pattern fits.
+    fn fitting(&mut self, pattern: PatternId, then: ExprId) -> Result<Arm, ErrorReported> {
+        Ok(Arm {
             pattern: self.pattern(pattern)?,
             condition: None,
             value: self.expr(then)?,
-        };
+        })
+    }
+
+    /// Compares a value with a single pattern.
+    fn or_else(
+        &mut self,
+        value: asterion_core::ExprId,
+        fits: Arm,
+        otherwise: asterion_core::ExprId,
+    ) -> Expr {
         let others = Arm {
             pattern: self.patterns.alloc(Pattern::Any),
             condition: None,
-            value: self.optional(otherwise)?,
+            value: otherwise,
         };
         let arms = [fits, others].into();
-        Ok(Expr::Match { value, arms })
+        Expr::Match { value, arms }
     }
 
     fn arms(
@@ -195,6 +193,98 @@ impl Lowering<'_, '_> {
         }
         let arms = lowered.into();
         Ok(Expr::Match { value, arms })
+    }
+
+    /// `if`, assignments, loops, and what leaves code. Returns `None` for everything else.
+    fn control(&mut self, id: ExprId) -> Result<Option<Expr>, ErrorReported> {
+        let content = &self.code.body.expressions[id].content;
+        if let asterion_resolve::Expr::If {
+            condition,
+            then,
+            otherwise,
+        } = content
+        {
+            let condition = self.expr(*condition)?;
+            let then = self.expr(*then)?;
+            let otherwise = self.optional(*otherwise)?;
+            return Ok(Some(self.choice(condition, then, otherwise)));
+        }
+        if let asterion_resolve::Expr::IfLet {
+            pattern,
+            value,
+            then,
+            otherwise,
+        } = content
+        {
+            let value = self.expr(*value)?;
+            return self
+                .if_let_else(*pattern, value, *then, *otherwise)
+                .map(Some);
+        }
+        if let asterion_resolve::Expr::Assign { place, value } = *content {
+            return self.assign(place, value).map(Some);
+        }
+        if let asterion_resolve::Expr::While { condition, body } = *content {
+            let condition = self.expr(condition)?;
+            return self
+                .loop_(|this, end| {
+                    let body = this.expr(body)?;
+                    Ok(this.choice(condition, body, end))
+                })
+                .map(Some);
+        }
+        if let asterion_resolve::Expr::WhileLet {
+            pattern,
+            value,
+            body,
+        } = *content
+        {
+            let value = self.expr(value)?;
+            return self
+                .loop_(|this, end| {
+                    let fits = this.fitting(pattern, body)?;
+                    Ok(this.or_else(value, fits, end))
+                })
+                .map(Some);
+        }
+        self.jump(id)
+    }
+
+    /// `return`, `break`, and `continue`. Returns `None` for everything else.
+    // [EXP-21], [EXP-22]
+    fn jump(&mut self, id: ExprId) -> Result<Option<Expr>, ErrorReported> {
+        let node = self.node(id);
+        let content = &self.code.body.expressions[id].content;
+        if let asterion_resolve::Expr::Return(value) = *content {
+            return Ok(Some(Expr::Return(self.optional(value)?)));
+        }
+        let is_break = matches!(content, asterion_resolve::Expr::Break);
+        if is_break || matches!(content, asterion_resolve::Expr::Continue) {
+            let around = self.loops.last().copied();
+            let around = around.ok_or_else(|| self.broken(node, "there is no loop around this"))?;
+            return Ok(Some(if is_break {
+                Expr::Break(around)
+            } else {
+                Expr::Continue(around)
+            }));
+        }
+        Ok(None)
+    }
+
+    /// Creates a loop. What `round` gets ends the loop.
+    // [EXP-20]
+    fn loop_(
+        &mut self,
+        round: impl FnOnce(&mut Self, asterion_core::ExprId) -> Result<Expr, ErrorReported>,
+    ) -> Result<Expr, ErrorReported> {
+        let id = LoopId(self.loop_count);
+        self.loop_count += 1;
+        let end = self.expressions.alloc(Expr::Break(id));
+        self.loops.push(id);
+        let round = round(self, end);
+        self.loops.pop();
+        let body = self.expressions.alloc(round?);
+        Ok(Expr::Loop { id, body })
     }
 
     /// The value of an expression, or `()` if there is none.

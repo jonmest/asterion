@@ -11,7 +11,7 @@
 use asterion_core::{Evidence, Implementation, Need, Program, Used};
 use asterion_span::{ItemId, UnorderedMap};
 
-use crate::code::Shared;
+use crate::code::statements::Shared;
 use crate::effects::hidden::Hidden;
 use crate::keys;
 use crate::names::Names;

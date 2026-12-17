@@ -7,24 +7,24 @@
 use asterion_core::{Body, Clause, Expr, ExprId, Handler, Return};
 use asterion_span::UnorderedSet;
 
-use crate::code;
-use crate::code::{Code, Target};
+use crate::code::loops::Around;
+use crate::code::statements;
+use crate::code::statements::{Code, Target};
 
 /// The functions from the runtime that clauses use.
 pub(crate) const STOP: &str = "$stop";
 pub(crate) const PAUSE: &str = "$pause";
 
-/// Finds the expressions that contain a `resume` for the clause around them.
-pub(crate) fn resuming(body: &Body) -> UnorderedSet<ExprId> {
-    let mut resuming = UnorderedSet::default();
+/// Finds the expressions that contain one like this, but not in a closure or another function.
+pub(crate) fn containing(body: &Body, is_one: impl Fn(&Expr) -> bool) -> UnorderedSet<ExprId> {
+    let mut found = UnorderedSet::default();
     // The parts of an expression come before it.
     for (id, expr) in body.expressions.iter() {
-        let is_resume = matches!(expr, Expr::Resume(_));
-        if is_resume || parts(expr).iter().any(|part| resuming.contains(part)) {
-            resuming.insert(id);
+        if is_one(expr) || parts(expr).iter().any(|part| found.contains(part)) {
+            found.insert(id);
         }
     }
-    resuming
+    found
 }
 
 /// The expressions in an expression that belong to the same clause (EFF-14).
@@ -60,10 +60,15 @@ fn parts(expr: &Expr) -> Vec<ExprId> {
         | Expr::Text { value, .. }
         | Expr::Resume(value)
         | Expr::Defer(value)
+        | Expr::Assign { value, .. }
+        | Expr::Loop { body: value, .. }
+        | Expr::Return(value)
         | Expr::Panic(value) => vec![*value],
         Expr::Literal(_)
         | Expr::Variable(_)
         | Expr::Function(_)
+        | Expr::Break(_)
+        | Expr::Continue(_)
         | Expr::Closure { .. }
         | Expr::Handle { .. }
         | Expr::Try { .. } => Vec::new(),
@@ -78,7 +83,7 @@ impl Code<'_> {
         on_return: Option<Return>,
         depth: usize,
     ) -> String {
-        let (space, inside) = (code::indent(depth), code::indent(depth + 1));
+        let (space, inside) = (statements::indent(depth), statements::indent(depth + 1));
         let names = handlers
             .iter()
             .map(|handler| self.variable(handler.variable));
@@ -101,7 +106,7 @@ impl Code<'_> {
 
     /// A handler as an object.
     fn object(&self, handler: &Handler, depth: usize) -> String {
-        let space = code::indent(depth);
+        let space = statements::indent(depth);
         let clauses = handler.clauses.iter();
         let clauses = clauses.map(|clause| self.clause(clause, depth + 1));
         let clauses: String = clauses.collect();
@@ -109,7 +114,7 @@ impl Code<'_> {
     }
 
     fn clause(&self, clause: &Clause, depth: usize) -> String {
-        let space = code::indent(depth);
+        let space = statements::indent(depth);
         let Clause {
             operation,
             parameters,
@@ -123,10 +128,12 @@ impl Code<'_> {
             operation.clone()
         };
         if self.ends_with_resume(*value) {
-            let code = self.statements(*value, Target::Clause, depth + 1);
+            let write = || self.statements(*value, Target::Clause, depth + 1);
+            let code = self.inside(Around::Inner, write).code;
             return format!("{space}{name}: ({parameters}) => {{\n{code}{space}}},\n");
         }
-        let code = self.statements(*value, Target::Block, depth + 1);
+        let write = || self.statements(*value, Target::Block, depth + 1);
+        let code = self.inside(Around::Inner, write).code;
         format!("{space}{name}: {PAUSE}(function* ({parameters}) {{\n{code}{space}}}),\n")
     }
 
@@ -166,6 +173,11 @@ impl Code<'_> {
             | Expr::Handle { .. }
             | Expr::Defer(_)
             | Expr::Try { .. }
+            | Expr::Assign { .. }
+            | Expr::Loop { .. }
+            | Expr::Break(_)
+            | Expr::Continue(_)
+            | Expr::Return(_)
             | Expr::Panic(_) => is_free(id),
         }
     }

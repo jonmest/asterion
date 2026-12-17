@@ -1,0 +1,96 @@
+effect Ask {
+  fn ask() -> i32
+}
+
+fn first_above(limit: i32, numbers: List[i32]) -> Option[i32] {
+  let mut rest = numbers
+  while let [first, ..others] = rest {
+    if first > limit { return Some(first) }
+    rest = others
+  }
+  None
+}
+
+fn size(text: Option[String]) -> usize {
+  let text = match text {
+    Some(text) => text
+    None => return 0
+  }
+  text.byte_len()
+}
+
+fn nothing(done: Bool) -> Unit {
+  if done { return }
+  panic("not done")
+}
+
+test "it ends the function" {
+  assert(first_above(2, [1, 5, 9]) == Some(5) && first_above(9, [1]) == None)
+  assert(size(Some("abc")) == 3 && size(None) == 0)
+  nothing(true)
+}
+
+fn inside_of_an_expression(x: i32) -> i32 {
+  1 + next(if x > 0 { return 100 } else { x })
+}
+
+fn next(x: i32) -> i32 { x + 1 }
+
+fn out_of_a_try(x: i32) -> i32 {
+  let result = try {
+    if x == 0 { return -1 }
+    if x == 1 { Fail.raise("one") }
+    x
+  }
+  match result { Ok(x) => x, Err(_) => 0 }
+}
+
+fn out_of_a_handle(x: i32) -> i32 {
+  let answer = handle {
+    let mut sum = 0
+    while true {
+      sum = sum + Ask.ask()
+      if sum > 5 { return sum }
+    }
+    1
+  } {
+    Ask.ask() => resume(x)
+    return _ => 7
+  }
+  answer + 1
+}
+
+test "it ends the function from anywhere inside of it" {
+  assert(inside_of_an_expression(1) == 100 && inside_of_an_expression(0) == 2)
+  assert(out_of_a_try(0) == -1 && out_of_a_try(1) == 0 && out_of_a_try(2) == 2)
+  assert(out_of_a_handle(2) == 6)
+}
+
+test "it ends only the closure that contains it" {
+  let sign = |x: i32| {
+    if x < 0 { return "minus" }
+    let text =
+      "${try { if x == 0 { return "zero" }; if x > 5 { Fail.raise("plus") }; x } == Err("plus")}"
+    text
+  }
+  assert(sign(-1) == "minus" && sign(0) == "zero" && sign(1) == "false" && sign(6) == "true")
+}
+
+fn cleaned(x: i32) -> List[i32] {
+  let mut log: List[i32] = []
+  {
+    let _ = cleaned_up(x, |number| number)
+  }
+  log = [x, ..log]
+  log
+}
+
+fn cleaned_up(x: i32, change: fn(i32) -> i32) -> i32 {
+  let mut result = x
+  defer { result = 0 }
+  return change(result)
+}
+
+test "deferred code runs after the result was calculated" {
+  assert(cleaned_up(4, |x| x + 1) == 5 && cleaned(1) == [1])
+}

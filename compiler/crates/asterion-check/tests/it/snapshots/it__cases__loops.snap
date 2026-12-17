@@ -1,0 +1,68 @@
+---
+source: crates/asterion-check/tests/it/cases.rs
+expression: "report(include_str!(\"../cases/loops.txt\"))"
+---
+type Order = { id: i32, size: (i32, i32) }
+fn one(x: i32) -> Unit { x = 2 }
+fn two() -> Unit { let x = 1; x = 2 }
+fn three() -> Unit { let mut x = 1; x = "a"; x = { x = 2 } }
+fn four(mut order: Order, other: Order) -> Unit { order.size.1 = 2; order.size.2 = 1; order.name = 1; other.id = 2 }
+fn five() -> Unit { five = 2 }
+fn six() -> Unit { let mut x = None; x = Some(1); x = Some("a") }
+fn seven(text: String) -> Unit { let mut x = 1; x.y = 2; x = text.byte_len() }
+=> main:2 error[EXP-07] `x`: `x` cannot be changed [line 2: write `mut x` to allow it]
+=> main:3 error[EXP-07] `x`: `x` cannot be changed [line 3: write `mut x` to allow it]
+=> main:4 error[EXP-07] `"a"`: this should be `i32`, but is `String` [line 4: this is `i32`]
+=> main:4 error[EXP-02] `{ x = 2 }`: this block should end with a value of type `i32`, but has none
+=> main:5 error[EXP-25] `order.size.2`: this tuple has 2 elements, so the last one is `.1`
+=> main:5 error[TYP-06] `order.name`: `Order` has no field called `name`
+=> main:5 error[EXP-07] `other.id`: `other` cannot be changed [line 5: write `mut other` to allow it]
+=> main:6 error[EXP-07] `five`: only variables can be changed
+=> main:7 error[TYP-15] `"a"`: this argument should be `i32`, but is `String`
+=> main:8 error[TYP-06] `x`: this is `i32`, which is not a record
+
+fn one() -> Unit { while 1 { () }; while true { 1 } }
+fn two(x: Option[i32]) -> i32 { while let Some(y) = x { y } }
+fn three(x: i32) -> Unit { while let y = x { let _ = y; break } }
+fn four() -> Unit { break; continue }
+fn five() -> Unit { while true { let f = || break; f(); defer { continue } } }
+fn six() -> i32 { while true { return "a" }; return }
+fn seven() -> fn(i32) -> i32 { |x| { if x > 0 { return true }; x } }
+=> main:1 error[EXP-17] `1`: the condition should be `Bool`, but is `i32`
+=> main:1 error[EXP-20] `1`: this should be `Unit`, but is `i32` (the block of a loop has no value)
+=> main:2 error[TYP-15] `while let Some(y) = x { y }`: this should be `i32`, but is `Unit` [line 2: the type of the result]
+=> main:2 error[EXP-20] `y`: this should be `Unit`, but is `i32` (the block of a loop has no value)
+=> main:3 warning[EXP-15] `while let y = x { let _ = y; break }`: this pattern always fits, so the condition never ends the loop
+=> main:4 error[EXP-21] `break`: `break` can be used only in a loop
+=> main:4 error[EXP-21] `continue`: `continue` can be used only in a loop
+=> main:5 error[EXP-22] `break`: `break` cannot leave a closure
+=> main:5 error[EXP-36] `continue`: `continue` cannot leave a `defer`
+=> main:6 error[TYP-15] `"a"`: this should be `i32`, but is `String` [line 6: the type of the result]
+=> main:6 error[TYP-15] `return`: this should be `i32`, but is `Unit` [line 6: the type of the result]
+=> main:7 error[TYP-15] `true`: this should be `i32`, but is `Bool` (this is the result of the closure)
+
+fn one() -> Unit { let mut x = 1; let f = || x; let _ = f(); x = 2 }
+fn two() -> Unit { let mut x = 1; let f = || x = 2; f() }
+fn three() -> fn() -> i32 { || { let mut x = 1; x = x + 1; x } }
+fn four() -> fn() -> i32 { || { let mut x = 1; let f = || x; x = 2; f() } }
+fn five(mut x: i32) -> List[i32] { [1, 2].map(|y| x + y) }
+=> main:1 error[MODE-20] `x`: closures that use a `mut` variable from outside are not supported yet (copy its value before the closure, as in `let now = x`)
+=> main:2 error[MODE-20] `x`: closures that use a `mut` variable from outside are not supported yet (copy its value before the closure, as in `let now = x`)
+=> main:4 error[MODE-20] `x`: closures that use a `mut` variable from outside are not supported yet (copy its value before the closure, as in `let now = x`)
+=> main:5 error[EXP-42] `[1, 2]`: arrays are not supported yet (where a list is expected, this creates one, as in `let a: List[i32] = [1]`)
+=> main:5 error[MODE-20] `x`: closures that use a `mut` variable from outside are not supported yet (copy its value before the closure, as in `let now = x`)
+
+effect Ask { fn ask() -> i32 }
+fn one(f: fn() -> i32 / {Ask}) -> i32 {
+  handle f() { Ask.ask() => { while true { return 1 }; resume(1) } }
+}
+fn two(f: fn() -> i32 / {Ask}) -> i32 {
+  handle f() { Ask.ask() => { while true { let _ = resume(1) }; 2 } }
+}
+fn three(f: fn() -> i32 / {Ask}) -> i32 {
+  let mut asked = 0
+  let result = handle f() { Ask.ask() => { asked = asked + 1; while asked > 5 { break }; resume(asked) } }
+  result + asked
+}
+=> main:3 error[EXP-22] `return 1`: `return` cannot leave a handler clause
+=> main:6 error[EFF-14] `resume`: a loop cannot `resume`, because it could do that more than once

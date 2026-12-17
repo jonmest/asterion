@@ -1,7 +1,7 @@
 //! Records, variants, tuples, and lists.
 
 use asterion_check::Creator;
-use asterion_core::{Expr, Field};
+use asterion_core::{Expr, Field, VariableId};
 use asterion_diag::ErrorReported;
 use asterion_resolve::{ExprId, FieldValue, TypeDefinition};
 use asterion_span::NodeId;
@@ -57,33 +57,172 @@ impl Lowering<'_, '_> {
             return Err(self.broken(node, "only records can be copied"));
         };
         let base = self.expr(base)?;
+        let before = self.assignments;
+        let fields = self.fields(values)?;
         let mut steps = Vec::new();
-        let record = if let Expr::Variable(variable) = self.expressions[base] {
+        // The new values could change a variable, but the copy was made before that.
+        let is_changed = self.assignments != before;
+        let record = if let Expr::Variable(variable) = self.expressions[base]
+            && !(is_changed && self.is_mutable(variable))
+        {
             variable
         } else {
             let variable = self.variable("record".to_owned(), base_ty.clone());
             steps.push(self.keep(variable, base));
             variable
         };
-        let mut fields = self.fields(values)?;
-        let is_given =
-            |field: &asterion_resolve::Field| values.iter().any(|value| value.name == field.name);
-        let others = declared.iter().filter(|field| !is_given(field));
-        for field in others {
+        let created = Expr::Create {
+            ty: base_ty,
+            variant: None,
+            fields: self.with_others(fields, declared, |this| {
+                Ok(this.expressions.alloc(Expr::Variable(record)))
+            })?,
+        };
+        Ok(self.after(steps, created))
+    }
+
+    /// Adds the fields that are copied from another record.
+    fn with_others(
+        &mut self,
+        mut fields: Vec<Field>,
+        declared: &[asterion_resolve::Field],
+        record: impl Fn(&mut Self) -> Result<asterion_core::ExprId, ErrorReported>,
+    ) -> Result<Box<[Field]>, ErrorReported> {
+        let given: Vec<_> = fields.iter().map(|field| field.name.clone()).collect();
+        for field in declared {
             let name = self.code.project.text(field.name);
-            let value = self.expressions.alloc(Expr::Variable(record));
+            if given.contains(&name) {
+                continue;
+            }
+            let value = record(self)?;
             let value = self.expressions.alloc(Expr::Field {
                 value,
                 name: name.clone(),
             });
             fields.push(Field { name, value });
         }
-        let created = Expr::Create {
-            ty: base_ty,
-            variant: None,
-            fields: fields.into(),
+        Ok(fields.into())
+    }
+
+    /// `order.total = 5` becomes `order = { order with total: 5 }`.
+    // [EXP-07]
+    pub(crate) fn assign(&mut self, place: ExprId, value: ExprId) -> Result<Expr, ErrorReported> {
+        let before = self.assignments;
+        let mut value = self.expr(value)?;
+        let mut path = vec![place];
+        let body = self.code.body;
+        let variable = loop {
+            let Some(last) = path.last().copied() else {
+                return Err(self.broken(self.node(place), "this cannot be changed"));
+            };
+            let content = &body.expressions[last].content;
+            if let asterion_resolve::Expr::Local(local) = *content {
+                path.pop();
+                break self.known(local, self.node(last))?;
+            }
+            let (asterion_resolve::Expr::Field { value, .. }
+            | asterion_resolve::Expr::Element { value, .. }) = *content
+            else {
+                return Err(self.broken(self.node(last), "this cannot be changed"));
+            };
+            path.push(value);
         };
-        Ok(self.after(steps, created))
+        // The new value could change the variable, but the copy was made before that.
+        let mut steps = Vec::new();
+        let mut old = variable;
+        if self.assignments != before && !path.is_empty() {
+            let ty = self.variables[variable].ty.clone();
+            old = self.variable("old".to_owned(), ty);
+            let current = self.expressions.alloc(Expr::Variable(variable));
+            steps.push(self.keep(old, current));
+        }
+        for part in path {
+            let changed = self.changed(part, old, value)?;
+            value = self.expressions.alloc(changed);
+        }
+        self.assignments += 1;
+        Ok(self.after(steps, Expr::Assign { variable, value }))
+    }
+
+    /// What contains the part `place` of a variable, with another value in this place.
+    fn changed(
+        &mut self,
+        place: ExprId,
+        variable: VariableId,
+        value: asterion_core::ExprId,
+    ) -> Result<Expr, ErrorReported> {
+        let node = self.node(place);
+        let content = &self.code.body.expressions[place].content;
+        if let asterion_resolve::Expr::Field {
+            value: record,
+            name,
+        } = *content
+        {
+            let ty = self.ty_of(record)?;
+            let definition = if let asterion_core::Ty::Named { id, .. } = ty {
+                self.code.definition(id)
+            } else {
+                None
+            };
+            let Some(TypeDefinition::Record(declared)) = definition else {
+                return Err(self.broken(node, "only records have fields"));
+            };
+            let name = self.code.project.text(name);
+            let fields = self.with_others(vec![Field { name, value }], declared, |this| {
+                this.read(record, variable)
+            })?;
+            return Ok(Expr::Create {
+                ty,
+                variant: None,
+                fields,
+            });
+        }
+        if let asterion_resolve::Expr::Element {
+            value: tuple,
+            position,
+        } = *content
+            && let asterion_core::Ty::Tuple(parts) = self.ty_of(tuple)?
+        {
+            let mut changed = Vec::new();
+            for index in 0..parts.len() {
+                if u32::try_from(index) == Ok(position) {
+                    changed.push(value);
+                    continue;
+                }
+                let part = Expr::Element {
+                    value: self.read(tuple, variable)?,
+                    position: index,
+                };
+                changed.push(self.expressions.alloc(part));
+            }
+            return Ok(Expr::Tuple(changed.into()));
+        }
+        Err(self.broken(node, "this cannot be changed"))
+    }
+
+    /// Reads a place such as `order.lines` from this variable.
+    fn read(
+        &mut self,
+        place: ExprId,
+        variable: VariableId,
+    ) -> Result<asterion_core::ExprId, ErrorReported> {
+        let content = &self.code.body.expressions[place].content;
+        let expr = if let asterion_resolve::Expr::Field { value, name } = *content {
+            Expr::Field {
+                value: self.read(value, variable)?,
+                name: self.code.project.text(name),
+            }
+        } else if let asterion_resolve::Expr::Element { value, position } = *content {
+            let position = usize::try_from(position);
+            Expr::Element {
+                value: self.read(value, variable)?,
+                position: position
+                    .map_err(|_| self.broken(self.node(place), "this tuple is too long"))?,
+            }
+        } else {
+            Expr::Variable(variable)
+        };
+        Ok(self.expressions.alloc(expr))
     }
 
     /// `Some`, `None`, or `Email` without arguments after it.
