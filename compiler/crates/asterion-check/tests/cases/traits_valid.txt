@@ -88,3 +88,16 @@ import order.{Order}
 trait Show { fn show(self) -> String; fn hidden(self) -> String }
 impl Show for Order { fn show(self) -> String { "" }; fn hidden(self) -> String { let _: i32 = self.show(); "" } }
 fn f(x: Order) -> (i32, String, String) { (x.show(), Show.show(x), x.hidden()) }
+----
+trait A { fn go(self) -> i32 }
+trait B { fn go(self) -> i32 }
+trait C { fn other(self) -> i32 }
+impl[T] A for List[T] { fn go(self) -> i32 { 1 } }
+impl[T: C] B for T { fn go(self) -> i32 { 2 } }
+impl[T: C] C for Option[T] { fn other(self) -> i32 { 3 } }
+impl C for Bool { fn other(self) -> i32 { 4 } }
+fn one(items: List[i32], other: Option[Bool]) -> i32 { items.go() + other.go() + Some(true).go() }
+fn two[T: A](x: T) -> i32 { x.go() + T.go(x) }
+----
+trait Run { fn run[E](self) -> i32 / E }
+impl Run for i32 { fn run[E](self) -> i32 { let f: fn() -> i32 / E = || 1; let _ = f; 1 } }

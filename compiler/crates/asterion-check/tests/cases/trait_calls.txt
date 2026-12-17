@@ -30,3 +30,35 @@ fn f(x: i32) -> i32 { x.area() }
 trait Shape { fn unit() -> Self }
 impl Shape for i32 { fn unit() -> i32 { 1 } }
 fn f() -> Unit { let _ = Shape.unit() }
+----
+trait Run { fn run[E](self) -> i32 / E; fn twice[E](self) -> i32 / E }
+impl Run for i32 {
+  fn run[E](self) -> i32 { let _: Option[E] = None; 1 }
+  fn twice[E](self) -> i32 { let f: fn() -> i32 / E = || 1; let _ = f; 1 }
+}
+trait Default { fn default() -> Self }
+impl[T] Default for T { fn default() -> Self { panic("") } }
+fn one[E](f: fn() -> i32 / E) -> i32 / E { let _ = E.default(); let _ = E.missing(); f() }
+----
+trait Show { fn show(self) -> String }
+impl[T, U: Show] Show for Option[T] { fn show(self) -> String { "" } }
+impl[T, U] Show for List[T] { fn show(self) -> String { "" } }
+fn one(x: Option[i32], y: List[i32]) -> (String, String) { (x.show(), y.show()) }
+----
+trait Shape { fn area(self) -> i32; fn area(self) -> i32 }
+impl Shape for i32 { fn area(self) -> i32 { 1 } }
+fn one(x: i32) -> i32 { x.area() }
+----
+trait Show { fn show(self) -> String }
+impl Show for i32 { fn show(self) -> String { "" } }
+fn one[T: Show](x: T) -> T { x }
+fn two() -> Unit { let _ = one(None) }
+fn three[E: Show](f: fn() -> i32 / E) -> i32 / E { f() }
+fn four() -> i32 { three(|| 1) }
+trait Shape { fn debug(self) -> Unit { let _ = self.show(); let _ = one(self) } }
+----
+//! file: shapes
+trait Shape { fn abs(self) -> i32 }
+//! file: main
+import shapes
+fn one(x: i32) -> i32 { x.abs() }

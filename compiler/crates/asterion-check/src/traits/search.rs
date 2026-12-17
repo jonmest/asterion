@@ -6,7 +6,7 @@ use asterion_span::{ItemId, UnorderedSet};
 use crate::checked::Evidence;
 use crate::context::{Context, Implemented};
 use crate::types::ty::{Ty, TyId};
-use crate::types::unify::{Comparison, Mismatch, Origin, Unifier, VariableKind};
+use crate::types::unify::{Mismatch, Origin, Unifier, VariableKind};
 use crate::types::written;
 use crate::types::written::{Source, Written};
 
@@ -19,10 +19,14 @@ pub(crate) struct Need {
     pub(crate) of: ItemId,
 }
 
-/// The traits in the bounds of a declaration, without `NoFail`, which is only for effects.
+/// The traits in the bounds of a declaration, without those of effects: only `NoFail` can be
+/// there.
 pub(crate) fn needs(signature: &Signature, context: &Context<'_>) -> Vec<Need> {
     let mut needs = Vec::new();
     for (parameter, generic) in signature.generics.iter().enumerate() {
+        if written::is_row(signature, ParamId::new(parameter)) {
+            continue;
+        }
         let traits = generic.bounds.iter().filter_map(|bound| bound.of.ok());
         let traits = traits.filter(|of| !context.is_no_fail(*of));
         needs.extend(traits.map(|of| Need { parameter, of }));
@@ -93,7 +97,8 @@ impl<'program, 'state> Search<'program, 'state> {
         let ty = self.unifier.resolve(ty);
         let missing = Missing::Implementation { ty, of };
         match *self.unifier.get(ty) {
-            Ty::Error(_) => return Ok(Evidence::Error),
+            // Only a mistake in an implementation leaves a variable.
+            Ty::Error(_) | Ty::Variable(_) => return Ok(Evidence::Error),
             Ty::Param(parameter) => {
                 if let Some(path) = self.path(parameter, of) {
                     return Ok(Evidence::Parameter { parameter, path });
@@ -104,8 +109,7 @@ impl<'program, 'state> Search<'program, 'state> {
             | Ty::Tuple(_)
             | Ty::Function(_)
             | Ty::Row(_)
-            | Ty::Effect(..)
-            | Ty::Variable(_) => {}
+            | Ty::Effect(..) => {}
         }
         // Two implementations for all types can ask for each other without end.
         if self.open.contains(&(ty, of)) {
@@ -127,6 +131,11 @@ impl<'program, 'state> Search<'program, 'state> {
             }
             match self.unifier.unify(instance.target, ty) {
                 Ok(()) => {
+                    let mut arguments = instance.arguments.iter();
+                    // Nothing decides this type parameter, which is reported there.
+                    if arguments.any(|argument| self.unifier.kind(*argument).is_some()) {
+                        return Ok(Evidence::Error);
+                    }
                     self.open.push((ty, of));
                     let evidence = self.conditions(found.signature, &instance.arguments);
                     self.open.pop();
@@ -159,25 +168,47 @@ impl<'program, 'state> Search<'program, 'state> {
             .collect()
     }
 
-    /// Whether a type implements a trait, without looking at what an implementation asks for. The
-    /// type can still contain variables.
+    /// Whether a type implements a trait, or could do so once its variables are known.
     pub(crate) fn is_possible(&mut self, ty: TyId, of: ItemId) -> bool {
+        let ty = self.unifier.resolve(ty);
+        if self.unifier.kind(ty) == Some(VariableKind::Any) {
+            return true;
+        }
         if let Ty::Param(parameter) = *self.unifier.get(ty)
             && self.path(parameter, of).is_some()
         {
             return true;
         }
+        if self.open.contains(&(ty, of)) {
+            return false;
+        }
+        // The search for the evidence reports that this takes too long.
+        if self.unifier.step(self.open.len()).is_err() {
+            return true;
+        }
+        self.open.push((ty, of));
         let mut all = self.context.implementations.of(of).iter();
-        all.any(|item| {
-            let Some(found) = self.usable(*item) else {
-                return false;
-            };
-            let instance = Instance::new(found, self.context, self.unifier);
-            let is_possible = !self.unifier.types.has_error(instance.target)
-                && self.unifier.compare(instance.target, ty) != Comparison::Different;
-            self.unifier.discard(&instance.arguments);
-            is_possible
-        })
+        let is_possible = all.any(|item| self.could_be(*item, ty));
+        self.open.pop();
+        is_possible
+    }
+
+    /// Whether an implementation could be the one for a type. Changes nothing.
+    fn could_be(&mut self, item: ItemId, ty: TyId) -> bool {
+        let Some(found) = self.usable(item) else {
+            return false;
+        };
+        let instance = Instance::new(found, self.context, self.unifier);
+        let before = self.unifier.changes();
+        let fits = !self.unifier.types.has_error(instance.target)
+            && self.unifier.attempt(instance.target, ty).is_ok()
+            && needs(found.signature, &self.context).iter().all(|need| {
+                let argument = instance.arguments.get(need.parameter);
+                argument.is_none_or(|argument| self.is_possible(*argument, need.of))
+            });
+        self.unifier.undo(before);
+        self.unifier.discard(&instance.arguments);
+        fits
     }
 
     /// An implementation, unless it has effects as parameters, which is not supported.

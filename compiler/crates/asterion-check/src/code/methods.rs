@@ -131,8 +131,7 @@ impl<'program> Checker<'program, '_> {
     /// The report about a function that a type without a module does not have.
     fn no_function(&self, ty: TyId, name: Symbol, node: NodeId) -> Report {
         let is_built_in = matches!(self.unifier.get(ty), Ty::Variable(_) | Ty::Primitive(_));
-        let message = if is_built_in && self.context.implementations.with_function(name).is_empty()
-        {
+        let message = if is_built_in && self.traits_with(name, Form::Type).is_empty() {
             written::not_supported("functions of types that are built in are")
         } else {
             let (text, ty) = (self.text(name), self.writer().text(ty));

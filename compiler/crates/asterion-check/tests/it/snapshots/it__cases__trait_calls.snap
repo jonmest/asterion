@@ -49,9 +49,52 @@ impl Shape for i32 { fn area(self) -> i32 { 1 } }
 //! file: main
 import shapes
 fn f(x: i32) -> i32 { x.area() }
-=> main:2 error[EXP-39] `x.area()`: there is no function `area` for the type `i32`
+=> main:2 error[EXP-39] `x.area()`: functions of types that are built in are not supported yet
 
 trait Shape { fn unit() -> Self }
 impl Shape for i32 { fn unit() -> i32 { 1 } }
 fn f() -> Unit { let _ = Shape.unit() }
 => main:3 error[TYP-41] `Shape.unit`: the code does not say what the type `Self` of `Shape.unit` is here (write the whole type down, as in `let x: Option[i32] = ...`)
+
+trait Run { fn run[E](self) -> i32 / E; fn twice[E](self) -> i32 / E }
+impl Run for i32 {
+  fn run[E](self) -> i32 { let _: Option[E] = None; 1 }
+  fn twice[E](self) -> i32 { let f: fn() -> i32 / E = || 1; let _ = f; 1 }
+}
+trait Default { fn default() -> Self }
+impl[T] Default for T { fn default() -> Self { panic("") } }
+fn one[E](f: fn() -> i32 / E) -> i32 / E { let _ = E.default(); let _ = E.missing(); f() }
+=> main:3 error[EFF-38] `E`: this type parameter stands for effects, so it cannot be a type
+=> main:8 error[EFF-38] `E.default`: this type parameter stands for effects, so it cannot be a type
+=> main:8 error[EFF-38] `E.missing`: this type parameter stands for effects, so it cannot be a type
+
+trait Show { fn show(self) -> String }
+impl[T, U: Show] Show for Option[T] { fn show(self) -> String { "" } }
+impl[T, U] Show for List[T] { fn show(self) -> String { "" } }
+fn one(x: Option[i32], y: List[i32]) -> (String, String) { (x.show(), y.show()) }
+=> main:2 error[TYP-41] `U`: nothing says what `U` is, because the type of this implementation does not mention it
+=> main:3 error[TYP-41] `U`: nothing says what `U` is, because the type of this implementation does not mention it
+
+trait Shape { fn area(self) -> i32; fn area(self) -> i32 }
+impl Shape for i32 { fn area(self) -> i32 { 1 } }
+fn one(x: i32) -> i32 { x.area() }
+=> main:1 error[MOD-29] `area`: there are two functions called `area` [line 1: the first one]
+
+trait Show { fn show(self) -> String }
+impl Show for i32 { fn show(self) -> String { "" } }
+fn one[T: Show](x: T) -> T { x }
+fn two() -> Unit { let _ = one(None) }
+fn three[E: Show](f: fn() -> i32 / E) -> i32 / E { f() }
+fn four() -> i32 { three(|| 1) }
+trait Shape { fn debug(self) -> Unit { let _ = self.show(); let _ = one(self) } }
+=> main:4 error[TYP-41] `None`: the code does not say what the type `T` of `None` is here (write the whole type down, as in `let x: Option[i32] = ...`)
+=> main:5 error[TYP-20] `Show`: `Show` is only for types, but `E` stands for effects
+=> main:7 error[EXP-39] `self.show()`: there is no function `show` for the type `Self` (to ask for this in all implementations, write `trait Shape: Show`) [line 1: `Show` has this function]
+=> main:7 error[TYP-20] `one`: `Self` does not implement `Show` (to ask for this in all implementations, write `trait Shape: Show`)
+
+//! file: shapes
+trait Shape { fn abs(self) -> i32 }
+//! file: main
+import shapes
+fn one(x: i32) -> i32 { x.abs() }
+=> main:2 error[EXP-39] `x.abs()`: functions of types that are built in are not supported yet

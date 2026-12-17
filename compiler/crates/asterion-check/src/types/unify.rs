@@ -149,8 +149,19 @@ impl Unifier {
         result
     }
 
+    /// Makes two types equal until [`Unifier::undo`] goes back to the number of changes before.
+    /// Changes can remain if it is impossible.
+    pub(crate) fn attempt(&mut self, left: TyId, right: TyId) -> Result<(), Mismatch> {
+        self.equal(left, right, 0)
+    }
+
+    /// The number of changes that can be undone.
+    pub(crate) fn changes(&self) -> usize {
+        self.history.len()
+    }
+
     /// Undoes all changes after the first `count`.
-    fn undo(&mut self, count: usize) {
+    pub(crate) fn undo(&mut self, count: usize) {
         while self.history.len() > count
             && let Some((id, before)) = self.history.pop()
         {
@@ -317,9 +328,26 @@ impl Unifier {
         let unit = self.types.primitive(Primitive::Unit);
         for variable in variables {
             if let Ty::Variable(variable) = *self.get(*variable) {
-                self.bind(variable, unit);
+                // This stays when an attempt around it is undone.
+                self.variables[variable].binding = Some(unit);
             }
         }
+    }
+
+    /// Whether there is a mistake in a type, also in what its variables stand for.
+    pub(crate) fn has_error(&self, ty: TyId) -> bool {
+        let mut seen = UnorderedSet::default();
+        let mut left = vec![ty];
+        while let Some(ty) = left.pop() {
+            let ty = self.resolve(ty);
+            if matches!(self.types.get(ty), Ty::Error(_)) {
+                return true;
+            }
+            if seen.insert(ty) {
+                left.extend(self.types.get(ty).parts());
+            }
+        }
+        false
     }
 
     /// All variables that do not stand for anything yet, in the order of the code.

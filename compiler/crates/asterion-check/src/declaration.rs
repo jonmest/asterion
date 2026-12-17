@@ -31,7 +31,7 @@ pub fn check_signature(item: ItemId, signature: &Signature, context: &Context<'_
     }
     check_generics(item, signature, context, &mut diagnostics);
     let mut types = Types::default();
-    let arguments = checker::own_parameters(signature, &mut types);
+    let arguments = checker::own_parameters(item, signature, context, &mut types);
     let source = Source::new(&signature.types, &arguments);
     let mut written = Written::new(*context, item, &mut types, &mut diagnostics);
     if let SignatureKind::Type(TypeDefinition::Alias(target), _) = &signature.kind {

@@ -36,7 +36,10 @@ impl Implementations {
             }
             if let SignatureKind::Trait(declared) = &signature.kind {
                 for member in &declared.members {
-                    by_function.or_default(member.name).push(item);
+                    let traits = by_function.or_default(member.name);
+                    // A trait can have two such functions by mistake.
+                    traits.retain(|other| *other != item);
+                    traits.push(item);
                 }
             }
         }
@@ -117,7 +120,7 @@ impl Check<'_, '_> {
             self.report(SpecRule::EFF_38, self.implementation.node, message);
             return None;
         }
-        let arguments = checker::own_parameters(self.signature, types);
+        let arguments = checker::own_parameters(self.item, self.signature, &self.context, types);
         let source = Source::new(&self.signature.types, &arguments);
         let mut written = Written::new(self.context, self.item, types, self.diagnostics);
         let target = written.ty(self.implementation.target, source);

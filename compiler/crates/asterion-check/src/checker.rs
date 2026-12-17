@@ -189,7 +189,7 @@ impl<'program> Checker<'program, '_> {
     ) -> TyId {
         let written = types;
         let types = &mut self.unifier.types;
-        let arguments = own_parameters(self.signature, types);
+        let arguments = own_parameters(self.item, self.signature, &self.context, types);
         let source = Source::new(written, &arguments);
         let mut reader = Written::new(self.context, self.item, types, diagnostics);
         let ty = read(&mut reader, source);
@@ -396,12 +396,17 @@ impl<'program> Checker<'program, '_> {
 }
 
 /// The type parameters of a declaration, as seen from its own code.
-pub(crate) fn own_parameters(signature: &Signature, types: &mut Types) -> Vec<TyId> {
+pub(crate) fn own_parameters(
+    item: ItemId,
+    signature: &Signature,
+    context: &Context<'_>,
+    types: &mut Types,
+) -> Vec<TyId> {
     let positions = 0..signature.generics.len();
     let parameters = positions.map(|position| {
         let id = ParamId::new(position);
         let parameter = types.add(Ty::Param(id));
-        if written::is_row(signature, id) {
+        if functions::is_row(item, signature, id, context) {
             types.add(Ty::Row(ty::Row::sorted(vec![parameter])))
         } else {
             parameter

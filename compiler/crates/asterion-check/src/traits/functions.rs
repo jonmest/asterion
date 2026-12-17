@@ -20,24 +20,62 @@ use crate::types::written::{Source, Written};
 /// Whether there is a mistake in the type of the implementation around a function. Its functions
 /// mention that type again, and the mistake should be reported once.
 pub(crate) fn is_in_broken_implementation(enclosing: Enclosing, context: &Context<'_>) -> bool {
-    let Some(Implemented {
-        signature,
-        implementation,
-        ..
-    }) = context.implementation(enclosing.item)
-    else {
+    let Some(Implemented { signature, .. }) = context.implementation(enclosing.item) else {
         return false;
     };
     if written::has_row_parameters(signature) {
         return true;
     }
     let mut types = Types::default();
-    let arguments = checker::own_parameters(signature, &mut types);
-    let source = Source::new(&signature.types, &arguments);
-    let target = Written::silent(*context, enclosing.item, &mut types, |written| {
-        written.ty(implementation.target, source)
-    });
-    types.has_error(target)
+    self_type(enclosing, context, &mut types).is_some_and(|target| types.has_error(target))
+}
+
+/// What `Self` stands for in an implementation, as seen from its functions.
+pub(crate) fn self_type(
+    enclosing: Enclosing,
+    context: &Context<'_>,
+    types: &mut Types,
+) -> Option<TyId> {
+    let found = context.implementation(enclosing.item)?;
+    let arguments = checker::own_parameters(found.item, found.signature, context, types);
+    let source = Source::new(&found.signature.types, &arguments);
+    Some(Written::silent(*context, found.item, types, |written| {
+        written.ty(found.implementation.target, source)
+    }))
+}
+
+/// The function of the trait that a function of an implementation stands for.
+fn in_trait<'program>(
+    item: ItemId,
+    signature: &Signature,
+    context: &Context<'program>,
+) -> Option<&'program Signature> {
+    let found = context.implementation(signature.enclosing?.item)?;
+    let mut members = found.implementation.members.iter();
+    let name = members.find(|member| member.item == item)?.name;
+    let declared = context.declared_trait(found.implementation.of.ok()?)?;
+    let wanted = declared.members.iter().find(|member| member.name == name)?;
+    (context.signatures)(wanted.item)
+}
+
+/// Whether a type parameter stands for effects. If a function of an implementation does not use
+/// it, the trait decides (EFF-09, EFF-38).
+pub(crate) fn is_row(
+    item: ItemId,
+    signature: &Signature,
+    parameter: ParamId,
+    context: &Context<'_>,
+) -> bool {
+    if written::is_row(signature, parameter) {
+        return true;
+    }
+    if written::is_type(signature, parameter) {
+        return false;
+    }
+    let wanted = in_trait(item, signature, context).and_then(Side::new);
+    let outer = signature.enclosing.map_or(0, |around| around.generics);
+    let position = parameter.position().checked_sub(outer);
+    wanted.is_some_and(|wanted| position.is_some_and(|position| wanted.is_row(position)))
 }
 
 /// A function of an implementation, and the one in the trait that it stands for.
@@ -218,7 +256,8 @@ impl<'program> Pair<'program, '_> {
     fn compare_types(&mut self, around: Source<'_>, target: TypeId) {
         let (context, own, wanted) = (self.context, self.own, self.wanted);
         let mut unifier = Unifier::new();
-        let parameters = checker::own_parameters(own.signature, &mut unifier.types);
+        let parameters =
+            checker::own_parameters(self.item, own.signature, &context, &mut unifier.types);
         let (outer, inner) = parameters.split_at(own.outer.min(parameters.len()));
         let target = Written::silent(context, self.item, &mut unifier.types, |written| {
             written.ty(
@@ -230,15 +269,7 @@ impl<'program> Pair<'program, '_> {
             )
         });
         let mut arguments = vec![target];
-        for (position, parameter) in inner.iter().enumerate() {
-            let is_unused_row = wanted.is_row(position) && !own.is_row(position);
-            arguments.push(if is_unused_row {
-                let row = Row::sorted(vec![*parameter]);
-                unifier.types.add(Ty::Row(row))
-            } else {
-                *parameter
-            });
-        }
+        arguments.extend(inner);
         let mut types = |item, side: Side<'_>, arguments: &[TyId]| {
             Written::silent(context, item, &mut unifier.types, |all| {
                 let source = Source::new(&side.signature.types, arguments);

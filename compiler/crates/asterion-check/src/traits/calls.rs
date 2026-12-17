@@ -67,7 +67,7 @@ impl Checker<'_, '_> {
     }
 
     /// The traits that code in this file can use and that have a function like this.
-    fn traits_with(&self, name: Symbol, form: Form) -> Vec<ItemId> {
+    pub(crate) fn traits_with(&self, name: Symbol, form: Form) -> Vec<ItemId> {
         let traits = self.context.implementations.with_function(name).iter();
         let usable = traits.filter(|of| {
             let is_visible = self.context.program().item(**of);
@@ -102,11 +102,26 @@ impl Checker<'_, '_> {
         let (ty_name, of_name) = (self.writer().text(ty), self.text(of.name));
         let label = format!("`{of_name}` has this function");
         let report = report.label(self.context.name_of(of), label);
-        report.note(if let Ty::Param(_) = self.unifier.get(ty) {
-            format!("write `{ty_name}: {of_name}` where `{ty_name}` is declared")
+        report.note(if let Ty::Param(parameter) = *self.unifier.get(ty) {
+            self.how_to_ask_for(parameter, of)
         } else {
             format!("`{ty_name}` does not implement `{of_name}`")
         })
+    }
+
+    /// What to write so that a type parameter implements the trait `of`.
+    pub(crate) fn how_to_ask_for(&self, parameter: ParamId, of: ItemId) -> String {
+        let of = self.text(of.name);
+        let around = self.signature.enclosing.map(|enclosing| enclosing.item);
+        let around = around.filter(|item| self.context.declared_trait(*item).is_some());
+        // The first type parameter in a trait is `Self` (TYP-36).
+        if let Some(declared) = around.filter(|_| parameter.position() == 0) {
+            let name = self.text(declared.name);
+            return format!("to ask for this in all implementations, write `trait {name}: {of}`");
+        }
+        let generic = self.signature.generics.get(parameter.position());
+        let name = generic.map_or_else(String::new, |generic| self.text(generic.name));
+        format!("write `{name}: {of}` where `{name}` is declared")
     }
 
     /// `Shape.area`
@@ -139,6 +154,11 @@ impl Checker<'_, '_> {
         name: Symbol,
         node: NodeId,
     ) -> Result<Callable, TyId> {
+        if functions::is_row(self.item, self.signature, of, &self.context) {
+            let message = "this type parameter stands for effects, so it cannot be a type";
+            let error = self.report(Report::new(SpecRule::EFF_38, self.place(node), message));
+            return Err(self.poison(error));
+        }
         let ty = self.unifier.types.add(Ty::Param(of));
         let Some(found) = self.trait_function(ty, name, Form::Type, node) else {
             let (ty_name, text) = (self.writer().text(ty), self.text(name));

@@ -43,6 +43,9 @@ impl Checker<'_, '_> {
         let Some(ty) = used.arguments.get(need.parameter) else {
             return Ok(Evidence::Error);
         };
+        if self.unifier.has_error(*ty) {
+            return Ok(Evidence::Error);
+        }
         let generics = &self.signature.generics;
         Search::new(self.context, generics, &mut self.unifier).find(*ty, need.of)
     }
@@ -64,10 +67,8 @@ impl Checker<'_, '_> {
             let (whole, wanted) = (writer.text(whole), self.text(need.of.name));
             report = report.note(format!("so `{whole}` does not implement `{wanted}` either"));
         }
-        if let Ty::Param(_) = self.unifier.get(ty) {
-            report = report.note(format!(
-                "write `{text}: {trait_name}` where `{text}` is declared"
-            ));
+        if let Ty::Param(parameter) = *self.unifier.get(ty) {
+            report = report.note(self.how_to_ask_for(parameter, of));
         } else if signature.enclosing.is_none()
             && let Some(generic) = signature.generics.get(need.parameter)
         {
