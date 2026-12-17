@@ -93,14 +93,8 @@ impl Checker<'_, '_> {
     fn callable(&mut self, function: ExprId, want: Option<Want>) -> Result<Callable, TyId> {
         let node = self.node(function);
         let content = &self.body.expressions[function].content;
-        if let Expr::Function(item) = *content {
-            let callable = self.function(function, item, node)?;
-            let ty = self.unifier.types.add(callable.ty());
-            self.record_expr(function, ty);
-            return Ok(callable);
-        }
-        if let Expr::Operation { effect, name } = *content {
-            let callable = self.operation(effect, name, node)?;
+        if let Some(callable) = self.declared_function(function, node) {
+            let callable = callable?;
             let ty = self.unifier.types.add(callable.ty());
             self.record_expr(function, ty);
             return Ok(callable);
@@ -141,6 +135,23 @@ impl Checker<'_, '_> {
                 let message = format!("this is `{ty}`, not a function");
                 Err(self.fail(SpecRule::EXP_08, node, message))
             }
+        }
+    }
+
+    /// The function that a name such as `add` or `Shape.area` stands for. Returns `None` if it
+    /// stands for something else.
+    fn declared_function(&mut self, id: ExprId, node: NodeId) -> Option<Result<Callable, TyId>> {
+        let content = &self.body.expressions[id].content;
+        if let Expr::Function(item) = *content {
+            Some(self.function(id, item, node))
+        } else if let Expr::Operation { effect, name } = *content {
+            Some(self.operation(effect, name, node))
+        } else if let Expr::TraitFunction { of, name } = *content {
+            Some(self.function_of_trait(id, of, name, node))
+        } else if let Expr::ParamFunction { of, name } = *content {
+            Some(self.function_of_parameter(id, of, name, node))
+        } else {
+            None
         }
     }
 
@@ -399,19 +410,12 @@ impl Checker<'_, '_> {
 
     /// The type of a function, constant, or constructor that is not called.
     pub(crate) fn name(&mut self, id: ExprId, node: NodeId, want: Option<Want>) -> TyId {
+        match self.declared_function(id, node) {
+            Some(Ok(function)) => return self.unifier.types.add(function.ty()),
+            Some(Err(error)) => return error,
+            None => {}
+        }
         let content = &self.body.expressions[id].content;
-        if let Expr::Function(item) = *content {
-            return match self.function(id, item, node) {
-                Ok(function) => self.unifier.types.add(function.ty()),
-                Err(error) => error,
-            };
-        }
-        if let Expr::Operation { effect, name } = *content {
-            return match self.operation(effect, name, node) {
-                Ok(operation) => self.unifier.types.add(operation.ty()),
-                Err(error) => error,
-            };
-        }
         if let Expr::Constructor(constructor) = *content {
             return self.uncalled(id, constructor, want.map(|want| want.ty), node);
         }

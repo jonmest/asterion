@@ -47,7 +47,7 @@ fn l(x: (i32, i32)) -> i32 { x.sum() }
 => main:6 error[EXP-08] `1`: `total` needs no arguments besides the value before the dot, but gets 1
 => main:7 error[EXP-08] `order: x`: `order` is given twice
 => main:8 error[EXP-08] `2`: `x` needs no arguments, but gets 1
-=> main:9 error[EXP-39] `x.sum()`: the type `(i32, i32)` has no functions
+=> main:9 error[EXP-39] `x.sum()`: there is no function `sum` for the type `(i32, i32)`
 
 fn apply(f: fn(i32) -> String) -> String { f(1) }
 fn a() -> String { apply(|x| x) }

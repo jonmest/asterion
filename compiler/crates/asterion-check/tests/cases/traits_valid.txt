@@ -46,3 +46,45 @@ fn two[T: Show + Named](x: T) -> T { one(x) }
 fn three[T: Order](x: T) -> List[T] { let list: List[T] = [two(x)]; one(list) }
 fn four(x: Item, y: i64) -> Unit { let list: List[(Item, i64)] = [(two(x), y)]; let _ = one(list); let _z: i64 = one(1) }
 fn five[E: NoFail, T: Show](x: T, f: fn(T) -> Unit / E) -> Unit / E { f(one(x)) }
+----
+trait Shape {
+  fn area(self) -> i32
+  fn unit() -> Self
+  fn larger(self, other: Self) -> Self { if self.area() > other.area() { self } else { other } }
+  fn both[A](self, other: A) -> (Self, A) { (self, other) }
+}
+type Square = { side: i32 }
+impl Shape for Square {
+  fn area(self) -> i32 { let Self { side } = self; side * side }
+  fn unit() -> Self { Self { side: 1 } }
+}
+impl Shape for i32 { fn area(self) -> i32 { self }; fn unit() -> i32 { 1 } }
+impl[T: Shape] Shape for List[T] {
+  fn area(self) -> i32 { self.fold(0, |sum, shape| sum + shape.area()) }
+  fn unit() -> Self { let shape: T = T.unit(); [shape, Shape.unit()] }
+}
+fn total[T: Shape](one: T, other: T) -> i32 { one.area() + Shape.area(other) + T.unit().area() }
+fn all(square: Square) -> i32 {
+  let (bigger, number) = square.larger(Shape.unit()).both(7)
+  let list: List[Square] = [square, bigger]
+  let areas = list.map(Shape.area)
+  let area: fn(Square) -> i32 = Shape.area
+  total(bigger, square) + list.area() + areas.area() + number.area() + 3.area() + area(square)
+}
+----
+trait Show { fn show(self) -> String }
+trait Named: Show { fn name(self) -> String { self.show() } }
+fn one[T: Named](x: T) -> String { let _ = x.show(); x.name() }
+impl[T: Show] Show for Option[T] { fn show(self) -> String { match self { Some(x) => x.show(), None => "" } } }
+impl Show for (i32, i32) { fn show(self) -> String { "" } }
+fn two(x: Option[(i32, i32)]) -> String { x.show() }
+----
+//! file: order
+pub type Order = { id: i32 }
+pub fn show(order: Order) -> i32 { order.id }
+fn hidden(order: Order) -> i32 { order.id }
+//! file: main
+import order.{Order}
+trait Show { fn show(self) -> String; fn hidden(self) -> String }
+impl Show for Order { fn show(self) -> String { "" }; fn hidden(self) -> String { let _: i32 = self.show(); "" } }
+fn f(x: Order) -> (i32, String, String) { (x.show(), Show.show(x), x.hidden()) }

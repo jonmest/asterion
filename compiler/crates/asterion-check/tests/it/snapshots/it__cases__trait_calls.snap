@@ -1,0 +1,57 @@
+---
+source: crates/asterion-check/tests/it/cases.rs
+expression: "report(include_str!(\"../cases/trait_calls.txt\"))"
+---
+trait Show { fn show(self) -> String; fn empty() -> Self }
+type Item = { x: i32 }
+fn one(x: Item) -> String { x.show() }
+fn two[T](x: T) -> String { x.show() }
+fn three[T]() -> T { T.empty() }
+fn four[T: Show](x: T) -> T { let _ = x.size(); x.empty() }
+fn five(x: i32) -> String { let _ = x.show(); let _ = x.size(); let _ = (x, x).show(); Show.sow(x) }
+fn six(x: Item) -> String { Show.show(x) }
+fn seven[T: Show](x: T) -> i32 { T.show(x) }
+=> main:3 error[EXP-39] `x.show()`: there is no function `show` for the type `Item` (`Item` does not implement `Show`) [line 1: `Show` has this function]
+=> main:4 error[EXP-39] `x.show()`: there is no function `show` for the type `T` (write `T: Show` where `T` is declared) [line 1: `Show` has this function]
+=> main:5 error[TYP-37] `T.empty`: there is no function `empty` for the type `T` (write `T: Show` where `T` is declared) [line 1: `Show` has this function]
+=> main:6 error[EXP-39] `x.size()`: there is no function `size` for the type `T`
+=> main:6 error[EXP-39] `x.empty()`: there is no function `empty` for the type `T` (the function `Show.empty` has no `self`, so it is called on a type)
+=> main:7 error[EXP-39] `x.show()`: there is no function `show` for the type `i32` (`i32` does not implement `Show`) [line 1: `Show` has this function]
+=> main:7 error[EXP-39] `x.size()`: functions of types that are built in are not supported yet
+=> main:7 error[EXP-39] `(x, x).show()`: there is no function `show` for the type `(i32, i32)` (`(i32, i32)` does not implement `Show`) [line 1: `Show` has this function]
+=> main:7 error[EXP-39] `Show.sow`: the trait `Show` has no function called `sow` (did you mean `show`?)
+=> main:8 error[TYP-20] `Show.show`: `Item` does not implement `Show`
+=> main:9 error[TYP-15] `T.show(x)`: this should be `i32`, but is `String` [line 9: the type of the result]
+
+trait A { fn go(self) -> i32 }
+trait B { fn go(self) -> i32 }
+impl A for i32 { fn go(self) -> i32 { 1 } }
+impl B for i32 { fn go(self) -> i32 { 2 } }
+impl B for i64 { fn go(self) -> i32 { 2 } }
+fn one(x: i32, y: i64) -> i32 { x.go() + y.go() + A.go(x) }
+fn two[T: A + B](x: T) -> i32 { x.go() + T.go(x) }
+=> main:6 error[EXP-39] `x.go()`: several traits have a function `go` for this type: `A`, `B` (say which one is meant, as in `A.go(value)`)
+=> main:7 error[EXP-39] `x.go()`: several traits have a function `go` for this type: `A`, `B` (say which one is meant, as in `A.go(value)`)
+=> main:7 error[EXP-39] `T.go`: several traits have a function `go` for this type: `A`, `B` (say which one is meant, as in `A.go`)
+
+trait Shape { fn area(self) -> i32 { "" }; fn twice(self) -> i32 { self.size() } }
+impl Shape for i32 { fn area(self) -> i32 { true }; fn twice(self) -> i32 { let x: Self = ""; x } }
+impl Shape for Option { fn area(self) -> i32 { true } }
+=> main:1 error[TYP-15] `""`: this should be `i32`, but is `String` [line 1: the type of the result]
+=> main:1 error[EXP-39] `self.size()`: there is no function `size` for the type `Self`
+=> main:2 error[TYP-15] `true`: this should be `i32`, but is `Bool` [line 2: the type of the result]
+=> main:2 error[TYP-15] `""`: this should be `i32`, but is `String` [line 2: because of this type]
+=> main:3 error[TYP-14] `Option`: `Option` needs a type argument, as in `Option[i32]`
+
+//! file: shapes
+trait Shape { fn area(self) -> i32 }
+impl Shape for i32 { fn area(self) -> i32 { 1 } }
+//! file: main
+import shapes
+fn f(x: i32) -> i32 { x.area() }
+=> main:2 error[EXP-39] `x.area()`: there is no function `area` for the type `i32`
+
+trait Shape { fn unit() -> Self }
+impl Shape for i32 { fn unit() -> i32 { 1 } }
+fn f() -> Unit { let _ = Shape.unit() }
+=> main:3 error[TYP-41] `Shape.unit`: the code does not say what the type `Self` of `Shape.unit` is here (write the whole type down, as in `let x: Option[i32] = ...`)

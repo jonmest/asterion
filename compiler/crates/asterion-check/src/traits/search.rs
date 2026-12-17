@@ -6,7 +6,7 @@ use asterion_span::{ItemId, UnorderedSet};
 use crate::checked::Evidence;
 use crate::context::{Context, Implemented};
 use crate::types::ty::{Ty, TyId};
-use crate::types::unify::{Mismatch, Origin, Unifier, VariableKind};
+use crate::types::unify::{Comparison, Mismatch, Origin, Unifier, VariableKind};
 use crate::types::written;
 use crate::types::written::{Source, Written};
 
@@ -157,6 +157,27 @@ impl<'program, 'state> Search<'program, 'state> {
         needs
             .filter_map(|need| Some(self.find(*arguments.get(need.parameter)?, need.of)))
             .collect()
+    }
+
+    /// Whether a type implements a trait, without looking at what an implementation asks for. The
+    /// type can still contain variables.
+    pub(crate) fn is_possible(&mut self, ty: TyId, of: ItemId) -> bool {
+        if let Ty::Param(parameter) = *self.unifier.get(ty)
+            && self.path(parameter, of).is_some()
+        {
+            return true;
+        }
+        let mut all = self.context.implementations.of(of).iter();
+        all.any(|item| {
+            let Some(found) = self.usable(*item) else {
+                return false;
+            };
+            let instance = Instance::new(found, self.context, self.unifier);
+            let is_possible = !self.unifier.types.has_error(instance.target)
+                && self.unifier.compare(instance.target, ty) != Comparison::Different;
+            self.unifier.discard(&instance.arguments);
+            is_possible
+        })
     }
 
     /// An implementation, unless it has effects as parameters, which is not supported.

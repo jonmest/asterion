@@ -1,0 +1,160 @@
+//! Calls of trait functions, such as `shape.area()`, `Shape.area(shape)`, and `T.unit()`.
+
+use asterion_diag::Report;
+use asterion_resolve::{ExprId, Member, ParamId};
+use asterion_span::{ItemId, NodeId, Symbol};
+use asterion_spec::SpecRule;
+
+use crate::checker::Checker;
+use crate::code::calls::Callable;
+use crate::context::Context;
+use crate::traits::functions;
+use crate::traits::search::Search;
+use crate::types::ty::{Ty, TyId};
+
+/// Which functions of traits can be called.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Form {
+    /// On a value, as in `shape.area()`.
+    Value,
+    /// On a type, as in `T.unit()`.
+    Type,
+}
+
+/// The function of a trait with this name.
+fn member(of: ItemId, name: Symbol, context: &Context<'_>) -> Option<Member> {
+    let mut members = context.declared_trait(of)?.members.iter();
+    members.find(|member| member.name == name).copied()
+}
+
+impl Checker<'_, '_> {
+    /// Finds a function that the traits of a type offer. Returns `None` if there is none.
+    // [EXP-39]
+    pub(crate) fn trait_function(
+        &mut self,
+        ty: TyId,
+        name: Symbol,
+        form: Form,
+        node: NodeId,
+    ) -> Option<Result<ItemId, TyId>> {
+        let mut found = Vec::new();
+        for of in self.traits_with(name, form) {
+            let generics = &self.signature.generics;
+            let mut search = Search::new(self.context, generics, &mut self.unifier);
+            if search.is_possible(ty, of) {
+                found.push(of);
+            }
+        }
+        let first = member(*found.first()?, name, &self.context)?;
+        if found.len() == 1 {
+            return Some(Ok(first.item));
+        }
+        let text = self.text(name);
+        let traits = found.iter().map(|of| format!("`{}`", self.text(of.name)));
+        let traits: Vec<_> = traits.collect();
+        let example = self.text(first.item.name);
+        let message = format!(
+            "several traits have a function `{text}` for this type: {}",
+            traits.join(", ")
+        );
+        let report = Report::new(SpecRule::EXP_39, self.place(node), message);
+        let call = match form {
+            Form::Value => format!("{example}(value)"),
+            Form::Type => example,
+        };
+        let error = self.report(report.note(format!("say which one is meant, as in `{call}`")));
+        Some(Err(self.poison(error)))
+    }
+
+    /// The traits that code in this file can use and that have a function like this.
+    fn traits_with(&self, name: Symbol, form: Form) -> Vec<ItemId> {
+        let traits = self.context.implementations.with_function(name).iter();
+        let usable = traits.filter(|of| {
+            let is_visible = self.context.program().item(**of);
+            let is_visible = is_visible.is_some_and(|item| item.visible_to(self.item.file));
+            let has_self = || {
+                let member = member(**of, name, &self.context);
+                member.is_some_and(|member| functions::takes_self(member.item, &self.context))
+            };
+            is_visible && (form == Form::Type || has_self())
+        });
+        usable.copied().collect()
+    }
+
+    /// Adds what could help if a type does not have the function `name`.
+    pub(crate) fn with_advice_about_traits(
+        &self,
+        report: Report,
+        ty: TyId,
+        name: Symbol,
+        form: Form,
+    ) -> Report {
+        let Some(of) = self.traits_with(name, form).first().copied() else {
+            let others = self.traits_with(name, Form::Type);
+            return match others.first() {
+                Some(of) => report.note(format!(
+                    "the function `{}` has no `self`, so it is called on a type",
+                    self.text(of.name) + "." + &self.text(name)
+                )),
+                None => report,
+            };
+        };
+        let (ty_name, of_name) = (self.writer().text(ty), self.text(of.name));
+        let label = format!("`{of_name}` has this function");
+        let report = report.label(self.context.name_of(of), label);
+        report.note(if let Ty::Param(_) = self.unifier.get(ty) {
+            format!("write `{ty_name}: {of_name}` where `{ty_name}` is declared")
+        } else {
+            format!("`{ty_name}` does not implement `{of_name}`")
+        })
+    }
+
+    /// `Shape.area`
+    pub(crate) fn function_of_trait(
+        &mut self,
+        id: ExprId,
+        of: ItemId,
+        name: Symbol,
+        node: NodeId,
+    ) -> Result<Callable, TyId> {
+        if let Some(member) = member(of, name, &self.context) {
+            return self.function(id, member.item, node);
+        }
+        let (of_name, text) = (self.text(of.name), self.text(name));
+        let message = format!("the trait `{of_name}` has no function called `{text}`");
+        let report = Report::new(SpecRule::EXP_39, self.place(node), message);
+        let declared = self.context.declared_trait(of);
+        let members = declared.iter().flat_map(|declared| &declared.members);
+        let names = members.map(|member| self.text(member.name));
+        let error = self.report(asterion_resolve::did_you_mean(report, &text, names));
+        Err(self.poison(error))
+    }
+
+    /// `T.unit`
+    // [TYP-37]
+    pub(crate) fn function_of_parameter(
+        &mut self,
+        id: ExprId,
+        of: ParamId,
+        name: Symbol,
+        node: NodeId,
+    ) -> Result<Callable, TyId> {
+        let ty = self.unifier.types.add(Ty::Param(of));
+        let Some(found) = self.trait_function(ty, name, Form::Type, node) else {
+            let (ty_name, text) = (self.writer().text(ty), self.text(name));
+            let message = format!("there is no function `{text}` for the type `{ty_name}`");
+            let report = Report::new(SpecRule::TYP_37, self.place(node), message);
+            let report = self.with_advice_about_traits(report, ty, name, Form::Type);
+            let error = self.report(report);
+            return Err(self.poison(error));
+        };
+        let callable = self.function(id, found?, node)?;
+        // The first type parameter of a trait function is `Self`.
+        if let Some(last) = self.found.functions.last()
+            && let Some(own) = last.used.arguments.first()
+        {
+            let _is_new = self.unifier.unify(*own, ty);
+        }
+        Ok(callable)
+    }
+}

@@ -317,6 +317,12 @@ fn node_of(signature: &Signature, ty: TypeId) -> NodeId {
     signature.types[ty].node
 }
 
+/// Whether the first parameter of a function is `self`.
+pub(crate) fn takes_self(item: ItemId, context: &Context<'_>) -> bool {
+    let side = (context.signatures)(item).and_then(Side::new);
+    side.is_some_and(|side| has_self(side, context))
+}
+
 fn has_self(side: Side<'_>, context: &Context<'_>) -> bool {
     let first = side.function.parameters.first();
     first.is_some_and(|first| first.name == context.program().symbols.intern("self"))

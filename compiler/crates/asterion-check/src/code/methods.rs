@@ -1,12 +1,13 @@
 //! Calls with a dot, such as `order.total()` (section 11 of the expressions chapter).
 
 use asterion_diag::Report;
-use asterion_resolve::{Argument, ExprId, ItemKind};
+use asterion_resolve::{Argument, ExprId, Item, ItemKind};
 use asterion_span::{ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
 
 use crate::checker::Checker;
 use crate::code::calls::Call;
+use crate::traits::calls::Form;
 use crate::types::mismatch::{Because, Want};
 use crate::types::ty::{Ty, TyId};
 use crate::types::unify::VariableKind;
@@ -37,7 +38,7 @@ impl<'arguments> MethodCall<'arguments> {
     }
 }
 
-impl Checker<'_, '_> {
+impl<'program> Checker<'program, '_> {
     // [EXP-39]
     pub(crate) fn method_call(&mut self, call: MethodCall<'_>, want: Option<Want>) -> TyId {
         let MethodCall {
@@ -78,7 +79,8 @@ impl Checker<'_, '_> {
         self.finish_call(call, &callable)
     }
 
-    /// Finds the function `name` in the module that declares the type of the receiver.
+    /// Finds the function `name` in the module that declares the type of the receiver, or in the
+    /// traits that the type implements.
     fn method(
         &mut self,
         ty: TyId,
@@ -87,55 +89,82 @@ impl Checker<'_, '_> {
         node: NodeId,
     ) -> Result<ItemId, TyId> {
         let text = self.text(name);
-        let owner = match self.unifier.get(ty) {
+        let mut owner = None;
+        match self.unifier.get(ty) {
             Ty::Error(_) => return Err(ty),
-            Ty::Named(owner, _) => *owner,
+            Ty::Named(item, _) => owner = Some(*item),
             Ty::Variable(_) if self.unifier.kind(ty) == Some(VariableKind::Any) => {
                 let message = format!("the type of this has to be known before `.{text}()`");
                 return Err(self.needs_type(SpecRule::EXP_39, self.node(receiver), &message));
             }
-            Ty::Variable(_) | Ty::Primitive(_) => {
-                let what = "functions of types that are built in are";
-                return Err(self.fail(SpecRule::EXP_39, node, written::not_supported(what)));
-            }
-            Ty::Param(_) => {
-                let what = "functions of type parameters are";
-                return Err(self.fail(SpecRule::EXP_39, node, written::not_supported(what)));
-            }
-            Ty::Tuple(_) | Ty::Function(_) | Ty::Row(_) | Ty::Effect(..) => {
-                let ty = self.writer().text(ty);
-                let message = format!("the type `{ty}` has no functions");
-                return Err(self.fail(SpecRule::EXP_39, node, message));
-            }
-        };
-        let tree = (self.context.program().trees)(owner.file);
-        let is_function =
-            |kind: &ItemKind| matches!(kind, ItemKind::Function | ItemKind::ExternFunction);
-        let found = tree.named(name).filter(|item| is_function(&item.kind));
-        if let Some(item) = found
+            Ty::Variable(_)
+            | Ty::Primitive(_)
+            | Ty::Param(_)
+            | Ty::Tuple(_)
+            | Ty::Function(_)
+            | Ty::Row(_)
+            | Ty::Effect(..) => {}
+        }
+        if let Some(item) = owner.and_then(|owner| self.function_of_module(owner, name))
             && item.visible_to(self.item.file)
         {
             return Ok(item.id);
         }
-        let type_name = self.text(owner.name);
-        let message = if found.is_some() {
+        if let Some(found) = self.trait_function(ty, name, Form::Value, node) {
+            return found;
+        }
+        let report = match owner {
+            Some(owner) => self.missing_function(ty, owner, name, node),
+            None => self.no_function(ty, name, node),
+        };
+        let report = self.with_advice_about_traits(report, ty, name, Form::Value);
+        let error = self.report(report);
+        Err(self.poison(error))
+    }
+
+    /// The function `name` in the module that declares a type.
+    fn function_of_module(&self, owner: ItemId, name: Symbol) -> Option<&'program Item> {
+        let tree = (self.context.program().trees)(owner.file);
+        tree.named(name).filter(|item| is_function(&item.kind))
+    }
+
+    /// The report about a function that a type without a module does not have.
+    fn no_function(&self, ty: TyId, name: Symbol, node: NodeId) -> Report {
+        let is_built_in = matches!(self.unifier.get(ty), Ty::Variable(_) | Ty::Primitive(_));
+        let message = if is_built_in && self.context.implementations.with_function(name).is_empty()
+        {
+            written::not_supported("functions of types that are built in are")
+        } else {
+            let (text, ty) = (self.text(name), self.writer().text(ty));
+            format!("there is no function `{text}` for the type `{ty}`")
+        };
+        Report::new(SpecRule::EXP_39, self.place(node), message)
+    }
+
+    fn missing_function(&self, ty: TyId, owner: ItemId, name: Symbol, node: NodeId) -> Report {
+        let (text, type_name) = (self.text(name), self.text(owner.name));
+        let is_private = self.function_of_module(owner, name).is_some();
+        let message = if is_private {
             format!("`{text}` is private to the module of `{type_name}`")
         } else {
             format!("there is no function `{text}` for the type `{type_name}`")
         };
-        let mut report = Report::new(SpecRule::EXP_39, self.place(node), message);
+        let report = Report::new(SpecRule::EXP_39, self.place(node), message);
         if self.has_field(ty, name) {
             let advice = format!("to call the function in the field, write `(value.{text})(...)`");
-            report = report.note(advice);
-        } else if found.is_none() {
-            let functions = tree
-                .items
-                .iter()
-                .filter(|item| is_function(&item.kind) && item.visible_to(self.item.file));
-            let names = functions.map(|item| self.text(item.id.name));
-            report = asterion_resolve::did_you_mean(report, &text, names);
+            return report.note(advice);
         }
-        let error = self.report(report);
-        Err(self.poison(error))
+        if is_private {
+            return report;
+        }
+        let items = (self.context.program().trees)(owner.file).items.iter();
+        let functions =
+            items.filter(|item| is_function(&item.kind) && item.visible_to(self.item.file));
+        let names = functions.map(|item| self.text(item.id.name));
+        asterion_resolve::did_you_mean(report, &text, names)
     }
+}
+
+fn is_function(kind: &ItemKind) -> bool {
+    matches!(kind, ItemKind::Function | ItemKind::ExternFunction)
 }

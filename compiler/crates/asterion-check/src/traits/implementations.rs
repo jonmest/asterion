@@ -2,7 +2,7 @@
 
 use asterion_diag::{Diagnostics, Location, Report};
 use asterion_resolve::{Generic, Implementation, ParamId, Signature, SignatureKind, Trait};
-use asterion_span::{ItemId, NodeId, UnorderedMap};
+use asterion_span::{ItemId, NodeId, Symbol, UnorderedMap};
 use asterion_spec::SpecRule;
 
 use crate::checker;
@@ -14,25 +14,41 @@ use crate::types::unify::{Comparison, Unifier};
 use crate::types::written;
 use crate::types::written::{Source, Written};
 
-/// All implementations of a program.
+/// All traits and implementations of a program.
 #[derive(Debug, Default)]
 pub struct Implementations {
     /// Those of each trait, in the order of the program.
     by_trait: UnorderedMap<ItemId, Vec<ItemId>>,
+    /// The traits that have a function with this name.
+    by_function: UnorderedMap<Symbol, Vec<ItemId>>,
 }
 
 impl Implementations {
-    /// Finds the implementations among all declarations.
+    /// Finds the traits and implementations among all declarations.
     pub fn new<'program>(
         declarations: impl Iterator<Item = (ItemId, &'program Signature)>,
     ) -> Self {
         let mut by_trait = UnorderedMap::<_, Vec<_>>::default();
+        let mut by_function = UnorderedMap::<_, Vec<_>>::default();
         for (item, signature) in declarations {
             if let SignatureKind::Impl(Implementation { of: Ok(of), .. }) = signature.kind {
                 by_trait.or_default(of).push(item);
             }
+            if let SignatureKind::Trait(declared) = &signature.kind {
+                for member in &declared.members {
+                    by_function.or_default(member.name).push(item);
+                }
+            }
         }
-        Self { by_trait }
+        Self {
+            by_trait,
+            by_function,
+        }
+    }
+
+    /// The traits that have a function with this name.
+    pub(crate) fn with_function(&self, name: Symbol) -> &[ItemId] {
+        self.by_function.get(&name).map_or(&[], |all| &all[..])
     }
 
     /// The implementations of a trait.

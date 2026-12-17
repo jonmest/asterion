@@ -19,6 +19,7 @@ use crate::code::operators::Demand;
 use crate::context::Context;
 use crate::found::Found;
 use crate::matches::coverage::Choice;
+use crate::traits::functions;
 use crate::types::display::Writer;
 use crate::types::mismatch::{Because, Want};
 use crate::types::ty::{self, Ty, TyId, Types};
@@ -95,8 +96,10 @@ pub fn check_body(
         numbers: Vec::new(),
         choices: Vec::new(),
     };
-    // The code of traits and implementations is not checked yet.
-    if signature.enclosing.is_none() {
+    let enclosing = signature.enclosing;
+    let is_broken = enclosing
+        .is_some_and(|enclosing| functions::is_in_broken_implementation(enclosing, context));
+    if !is_broken {
         checker.declaration();
     }
     let result = checker.finish();

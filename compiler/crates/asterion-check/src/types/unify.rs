@@ -312,6 +312,16 @@ impl Unifier {
         }
     }
 
+    /// Forgets variables that were only needed to compare something, so that nobody asks for them.
+    pub(crate) fn discard(&mut self, variables: &[TyId]) {
+        let unit = self.types.primitive(Primitive::Unit);
+        for variable in variables {
+            if let Ty::Variable(variable) = *self.get(*variable) {
+                self.bind(variable, unit);
+            }
+        }
+    }
+
     /// All variables that do not stand for anything yet, in the order of the code.
     pub(crate) fn unknown(&self) -> impl Iterator<Item = Unknown> {
         let unbound = self.variables.iter();

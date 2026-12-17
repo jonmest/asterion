@@ -2,15 +2,17 @@
 
 use std::fmt::Write;
 
-use asterion_check::{Checked, Ty, TyId};
+use asterion_check::{Checked, Evidence, Ty, TyId};
 use asterion_diag::Severity;
 use asterion_resolve::{Body, Expr, Pattern};
+use asterion_span::ItemId;
 use proptest::prelude::{ProptestConfig, any, proptest};
 use proptest::sample::{Index, select};
 
 use crate::project::{CheckedBody, Project};
 
 const VALID: &str = include_str!("../cases/valid.txt");
+const TRAITS: &str = include_str!("../cases/traits_valid.txt");
 
 /// A type in a short form, without the names of records and sum types.
 fn write(ty: TyId, checked: &Checked, project: &Project) -> String {
@@ -109,8 +111,14 @@ fn check_complete(body: &Body, checked: &Checked, project: &Project) {
         if matches!(content, Expr::Constructor(_) | Expr::Record { .. }) {
             assert!(checked.created.get(&id).is_some(), "{content:?}");
         }
-        if is_method || matches!(content, Expr::Function(_)) {
-            assert!(checked.functions.get(&id).is_some(), "{content:?}");
+        let is_function = matches!(
+            content,
+            Expr::Function(_) | Expr::TraitFunction { .. } | Expr::ParamFunction { .. }
+        );
+        if is_method || is_function {
+            let used = checked.functions.get(&id);
+            let used = used.unwrap_or_else(|| panic!("{content:?} should be known"));
+            assert!(!used.evidence.contains(&Evidence::Error), "{content:?}");
         }
         if is_method || matches!(content, Expr::Call { .. }) {
             assert!(checked.arguments.get(&id).is_some(), "{content:?}");
@@ -134,11 +142,66 @@ fn check_patterns(body: &Body, checked: &Checked, project: &Project) {
 
 #[test]
 fn valid_programs_have_all_types() {
-    for program in VALID.split("\n----\n") {
+    let programs = VALID.split("\n----\n").chain(TRAITS.split("\n----\n"));
+    for program in programs {
         let project = Project::new(program);
         for CheckedBody { body, checked, .. } in &project.bodies {
             check_complete(body, checked, &project);
         }
+    }
+}
+
+/// How the types in the last function implement the traits that are needed, as
+/// `trait function: evidence`.
+fn evidence(program: &str) -> Vec<String> {
+    let project = Project::new(program);
+    assert_eq!(project.problems(), Vec::<String>::new());
+    let CheckedBody { checked, .. } = project.bodies.last().unwrap();
+    let uses = checked.uses.iter().filter(|used| !used.evidence.is_empty());
+    let lines = uses.map(|used| {
+        let name = project.symbols.text(used.item.name);
+        format!("{name}: {}", write_all(&used.evidence, &project))
+    });
+    lines.collect()
+}
+
+fn write_all(evidence: &[Evidence], project: &Project) -> String {
+    let name = |item: &ItemId| project.symbols.text(item.name);
+    let texts = evidence.iter().map(|evidence| match evidence {
+        Evidence::Parameter { parameter, path } => {
+            let path: Vec<_> = path.iter().map(name).collect();
+            format!("#{} {}", parameter.position(), path.join("."))
+        }
+        Evidence::Implementation { item, evidence, .. } => {
+            format!("{} ({})", name(item), write_all(evidence, project))
+        }
+        Evidence::Error => panic!("this should be known"),
+    });
+    texts.collect::<Vec<_>>().join(", ")
+}
+
+// [TYP-20], [TYP-35], [TYP-36]
+#[test]
+fn implementations_are_found() {
+    let program = "
+trait Show { fn show(self) -> Unit }
+trait Named: Show { fn name(self) -> Unit }
+impl Show for i32 { fn show(self) -> Unit { () } }
+impl[T: Show] Show for Option[T] { fn show(self) -> Unit { () } }
+impl[A: Show, B: Show] Show for (A, B) { fn show(self) -> Unit { () } }
+fn print[T: Show](x: T) -> Unit { () }
+";
+    for (code, expected) in [
+        ("print(1)", "print: impl Show for i32 ()"),
+        ("1.show()", "Show.show: impl Show for i32 ()"),
+        ("x.show()", "Show.show: #0 Named.Show"),
+        (
+            "print((Some(x), 1))",
+            "print: impl Show for (A,B) (impl Show for Option[T] (#0 Named.Show), impl Show for i32 ())",
+        ),
+    ] {
+        let program = format!("{program}fn f[T: Named](x: T) -> Unit {{ {code} }}");
+        assert_eq!(evidence(&program), [expected], "{code}");
     }
 }
 
@@ -160,6 +223,11 @@ fn comments_and_other_functions_change_nothing() {
 fn programs() -> Vec<&'static str> {
     let files = [
         VALID,
+        TRAITS,
+        include_str!("../cases/traits.txt"),
+        include_str!("../cases/trait_functions.txt"),
+        include_str!("../cases/trait_calls.txt"),
+        include_str!("../cases/bounds.txt"),
         include_str!("../cases/types.txt"),
         include_str!("../cases/calls.txt"),
         include_str!("../cases/data.txt"),
