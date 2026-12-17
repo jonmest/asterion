@@ -26,3 +26,6 @@ fn code(x: i32) -> i32 {
   if x == 1 { return b }
   ?rest
 }
+
+trait Show { fn show(self) -> String }
+impl Show for Order { fn show(self) -> String { "" } }

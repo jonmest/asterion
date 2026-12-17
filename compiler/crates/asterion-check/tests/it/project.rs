@@ -3,7 +3,7 @@
 use std::fmt::Write;
 use std::ops::Range;
 
-use asterion_check::{Checked, Context};
+use asterion_check::{Checked, Context, Implementations};
 use asterion_diag::{Diagnostics, ErrorReported, Location, Severity};
 use asterion_resolve::{
     Body, Declaration, ItemTree, ModuleScope, Modules, Names, Program, Signature, SourceMap,
@@ -50,9 +50,9 @@ impl Project {
             bodies: Vec::new(),
         };
         let mut modules = Modules::default();
-        project.add_file("prelude", PRELUDE);
-        modules.insert("std/list", project.add_file("std/list", LIST));
-        modules.insert("std/console", project.add_file("std/console", CONSOLE));
+        modules.add_to_library(project.add_file("prelude", PRELUDE));
+        project.add_module("std/list", LIST, &mut modules);
+        project.add_module("std/console", CONSOLE, &mut modules);
         let text = if text.starts_with("//! file: ") {
             text.to_owned()
         } else {
@@ -60,11 +60,18 @@ impl Project {
         };
         for file in text.split("//! file: ").skip(1) {
             let (path, text) = file.split_once('\n').unwrap();
-            let id = project.add_file(path, text);
-            modules.insert(path, id);
+            project.add_module(path, text, &mut modules);
         }
         project.check(&modules);
         project
+    }
+
+    fn add_module(&mut self, path: &str, text: &str, modules: &mut Modules) {
+        let id = self.add_file(path, text);
+        modules.insert(path, id);
+        if path.starts_with("std/") {
+            modules.add_to_library(id);
+        }
     }
 
     fn add_file(&mut self, path: &str, text: &str) -> FileId {
@@ -115,14 +122,12 @@ impl Project {
                 bodies.push((index, declaration.id, body));
             }
         }
-        let find = |item| {
-            let mut signatures = signatures.iter();
-            let (_, signature) = signatures.find(|(other, _)| *other == item)?;
-            Some(signature)
-        };
+        let find = |item| signature_of(&signatures, item);
+        let implementations = implementations(&signatures);
         let context = |index| Context {
             names: names(index),
             signatures: &find,
+            implementations: &implementations,
         };
         for (index, item, body) in bodies {
             let context = context(index);
@@ -209,6 +214,16 @@ fn start(context: &Context<'_>) -> Option<Diagnostics> {
     let main = asterion_check::main_function(context)?;
     let signature = (context.signatures)(main)?;
     Some(asterion_check::check_main(main, signature, context))
+}
+
+fn implementations(signatures: &[(ItemId, Signature)]) -> Implementations {
+    let signatures = signatures.iter();
+    Implementations::new(signatures.map(|(item, signature)| (*item, signature)))
+}
+
+fn signature_of(signatures: &[(ItemId, Signature)], item: ItemId) -> Option<&Signature> {
+    let (_, signature) = signatures.iter().find(|(other, _)| *other == item)?;
+    Some(signature)
 }
 
 fn checked_code(bodies: &[CheckedBody], item: ItemId) -> Option<&Checked> {

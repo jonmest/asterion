@@ -2,7 +2,7 @@
 
 use std::iter;
 
-use asterion_check::{Checked, Context};
+use asterion_check::{Checked, Context, Implementations};
 use asterion_core::{Function, Program, Test};
 use asterion_diag::Diagnostics;
 use asterion_resolve::{
@@ -48,16 +48,25 @@ impl Project<'_> {
         for file in self.others.iter().chain(&self.library) {
             modules.insert(file.module.clone(), file.id);
         }
+        for file in iter::once(&self.prelude).chain(&self.library) {
+            modules.add_to_library(file.id);
+        }
         let tree = |file| &self.file(file).tree;
         let program = self.names(&modules, &tree);
         let scopes = self.scopes(program, found);
         let declarations = self.resolve(program, &scopes, found);
         let signatures = signatures(&declarations);
         let find = |item| signatures.get(&item).copied();
-        let program = self.names(&modules, &tree);
-        let checked = check_code(program, &declarations, &find, found);
-        check_files(program, &declarations, &find, &checked, found);
-        let main = check_start(program, &declarations, &find, found);
+        let all = declarations.iter();
+        let all = all.map(|declaration| (declaration.item, &declaration.signature));
+        let known = Known {
+            program: self.names(&modules, &tree),
+            signatures: &find,
+            implementations: &Implementations::new(all),
+        };
+        let checked = check_code(known, &declarations, found);
+        check_files(known, &declarations, &checked, found);
+        let main = check_start(known, &declarations, found);
         if has_errors(found) {
             return None;
         }
@@ -171,6 +180,14 @@ impl Project<'_> {
         let mut program = Program::default();
         for declaration in declarations {
             let id = declaration.item;
+            // The prelude has a trait that only the compiler uses.
+            if declaration.prelude.is_some() {
+                found.extend(unsupported::declaration(self, id, &declaration.signature));
+            }
+            // The functions of traits and implementations are not checked yet.
+            if declaration.signature.enclosing.is_some() {
+                continue;
+            }
             let (Some(body), Some(checked)) = (&declaration.body, checked.get(&id)) else {
                 continue;
             };
@@ -206,32 +223,38 @@ impl Project<'_> {
     }
 }
 
-impl Resolved<'_> {
-    fn names<'program>(
-        &'program self,
-        program: asterion_resolve::Program<'program>,
-    ) -> Names<'program> {
-        Names {
-            program,
-            own: self.own,
-            prelude: self.prelude,
+/// What the checker needs to know about the whole program.
+#[derive(Clone, Copy)]
+struct Known<'program> {
+    program: asterion_resolve::Program<'program>,
+    signatures: &'program dyn Fn(ItemId) -> Option<&'program Signature>,
+    implementations: &'program Implementations,
+}
+
+impl<'program> Known<'program> {
+    /// What the checker can ask while it looks at a declaration.
+    fn context(&self, declaration: &Resolved<'program>) -> Context<'program> {
+        Context {
+            names: Names {
+                program: self.program,
+                own: declaration.own,
+                prelude: declaration.prelude,
+            },
+            signatures: self.signatures,
+            implementations: self.implementations,
         }
     }
 }
 
 /// Checks the types of each declaration.
 fn check_code<'program>(
-    program: asterion_resolve::Program<'program>,
+    known: Known<'program>,
     declarations: &'program [Resolved<'program>],
-    signatures: &'program dyn Fn(ItemId) -> Option<&'program Signature>,
     found: &mut Vec<Diagnostics>,
 ) -> CheckedCode {
     let mut checked = CheckedCode::default();
     for declaration in declarations {
-        let context = Context {
-            names: declaration.names(program),
-            signatures,
-        };
+        let context = known.context(declaration);
         let (item, signature) = (declaration.item, &declaration.signature);
         found.push(asterion_check::check_signature(item, signature, &context));
         if let Some(body) = &declaration.body {
@@ -245,9 +268,8 @@ fn check_code<'program>(
 
 /// Checks what can only be seen by looking at all declarations of a file together.
 fn check_files<'program>(
-    program: asterion_resolve::Program<'program>,
+    known: Known<'program>,
     declarations: &'program [Resolved<'program>],
-    signatures: &'program dyn Fn(ItemId) -> Option<&'program Signature>,
     checked: &'program CheckedCode,
     found: &mut Vec<Diagnostics>,
 ) {
@@ -258,10 +280,7 @@ fn check_files<'program>(
             continue;
         };
         let file = declaration.item.file;
-        let context = Context {
-            names: declaration.names(program),
-            signatures,
-        };
+        let context = known.context(declaration);
         found.push(asterion_check::endless_types(file, &context, &code));
         found.push(asterion_check::circular_values(file, &context, &code));
     }
@@ -269,18 +288,13 @@ fn check_files<'program>(
 
 /// Finds the function that the program starts with, and checks it.
 fn check_start<'program>(
-    program: asterion_resolve::Program<'program>,
+    known: Known<'program>,
     declarations: &'program [Resolved<'program>],
-    signatures: &'program dyn Fn(ItemId) -> Option<&'program Signature>,
     found: &mut Vec<Diagnostics>,
 ) -> Option<ItemId> {
-    let mut own = declarations.iter().rev();
-    let context = Context {
-        names: own.next()?.names(program),
-        signatures,
-    };
+    let context = known.context(declarations.last()?);
     let main = asterion_check::main_function(&context)?;
-    let signature = signatures(main)?;
+    let signature = (known.signatures)(main)?;
     found.push(asterion_check::check_main(main, signature, &context));
     Some(main)
 }

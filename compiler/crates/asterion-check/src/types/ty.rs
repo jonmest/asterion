@@ -2,7 +2,7 @@
 
 use asterion_diag::ErrorReported;
 use asterion_resolve::{ParamId, Primitive};
-use asterion_span::{Arena, ArenaIndex, ItemId, UnorderedMap};
+use asterion_span::{Arena, ArenaIndex, ItemId, UnorderedMap, UnorderedSet};
 
 use crate::types::unify::VariableId;
 
@@ -90,6 +90,23 @@ impl Types {
         };
         let mut effects = self.get(found.row).parts();
         found.row != wanted.row && effects.any(|effect| matches!(self.get(effect), Ty::Param(_)))
+    }
+
+    /// Whether any part of a type is not known because of an error.
+    pub(crate) fn has_error(&self, ty: TyId) -> bool {
+        let mut seen = UnorderedSet::default();
+        let mut left = vec![ty];
+        while let Some(ty) = left.pop() {
+            if !seen.insert(ty) {
+                continue;
+            }
+            let content = self.get(ty);
+            if let Ty::Error(_) = content {
+                return true;
+            }
+            left.extend(content.parts());
+        }
+        false
     }
 
     pub(crate) fn depth(&self, id: TyId) -> usize {

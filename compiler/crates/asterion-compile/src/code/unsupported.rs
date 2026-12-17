@@ -5,11 +5,12 @@
 
 use asterion_check::{Ty, TyId};
 use asterion_diag::{Diagnostics, Location, Report};
-use asterion_resolve::{BinaryOperator, Body, Expr, Primitive, SignatureKind};
-use asterion_span::NodeId;
+use asterion_resolve::{BinaryOperator, Body, Expr, Primitive, Signature, SignatureKind};
+use asterion_span::{ItemId, NodeId};
 use asterion_spec::SpecRule;
 
 use crate::code::lowering::Code;
+use crate::project::Project;
 
 /// A part of the language, and the rule that describes it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -30,19 +31,46 @@ const RETURN: Feature = Feature::new(SpecRule::EXP_22, "`return` is");
 const HOLES: Feature = Feature::new(SpecRule::TYP_18, "running code with a hole is");
 const OTHERS: Feature = Feature::new(SpecRule::EXP_01, "this kind of code is");
 
+const TRAITS: Feature = Feature::new(SpecRule::TYP_19, "traits are");
+const IMPLEMENTATIONS: Feature = Feature::new(SpecRule::TYP_21, "implementations are");
+
 impl Feature {
     const fn new(rule: SpecRule, what: &'static str) -> Self {
         Self { rule, what }
     }
+
+    fn report(self, place: Location) -> Report {
+        let message = format!("{} not supported yet", self.what);
+        Report::new(self.rule, place, message)
+    }
+}
+
+/// Reports a trait or an implementation.
+pub(crate) fn declaration(
+    project: &Project<'_>,
+    item: ItemId,
+    signature: &Signature,
+) -> Option<Diagnostics> {
+    let (feature, node) = match &signature.kind {
+        SignatureKind::Trait(_) => (TRAITS, project.item(item)?.name),
+        SignatureKind::Impl(implementation) => (IMPLEMENTATIONS, implementation.node),
+        SignatureKind::Function(_)
+        | SignatureKind::Type(..)
+        | SignatureKind::Effect(_)
+        | SignatureKind::Const(_)
+        | SignatureKind::Test
+        | SignatureKind::Unsupported => return None,
+    };
+    let mut diagnostics = Diagnostics::default();
+    diagnostics.error(feature.report(Location::node(item, node)));
+    Some(diagnostics)
 }
 
 /// Reports everything in a declaration that is not supported yet.
 pub(crate) fn check(code: &Code<'_>) -> Diagnostics {
     let mut diagnostics = Diagnostics::default();
     let mut report = |feature: Feature, node| {
-        let place = Location::node(code.item, node);
-        let message = format!("{} not supported yet", feature.what);
-        diagnostics.error(Report::new(feature.rule, place, message));
+        diagnostics.error(feature.report(Location::node(code.item, node)));
     };
     let found = code.project.item(code.item);
     let name = found.map_or(NodeId::ROOT, |item| item.name);

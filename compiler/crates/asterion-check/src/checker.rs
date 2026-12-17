@@ -95,7 +95,8 @@ pub fn check_body(
         numbers: Vec::new(),
         choices: Vec::new(),
     };
-    if !context.is_member(item) {
+    // The code of traits and implementations is not checked yet.
+    if signature.enclosing.is_none() {
         checker.declaration();
     }
     let result = checker.finish();

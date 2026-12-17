@@ -29,6 +29,15 @@ fn valid_programs() {
     }
 }
 
+// [TYP-19], [TYP-21], [TYP-22], [TYP-36], [EFF-09]
+#[test]
+fn valid_traits() {
+    for case in split(include_str!("../cases/traits_valid.txt")) {
+        let problems = Project::new(case).problems();
+        assert!(problems.is_empty(), "{case}\n{}", problems.join("\n"));
+    }
+}
+
 // [TYP-17], [TYP-41], [EXP-25], [EXP-45]
 #[test]
 fn types_that_do_not_fit() {
@@ -75,6 +84,12 @@ fn handlers() {
 #[test]
 fn cleanup() {
     assert_snapshot!(report(include_str!("../cases/cleanup.txt")));
+}
+
+// [TYP-21], [TYP-22], [TYP-36], [TYP-41]
+#[test]
+fn traits() {
+    assert_snapshot!(report(include_str!("../cases/traits.txt")));
 }
 
 // [PRG-02], [PRG-03]

@@ -50,6 +50,5 @@ fn h() -> Unit { cleanup(|| check(1)) }
 => main:9 error[EFF-45] `cleanup`: the effects `E` of `cleanup` cannot fail, but this can fail with `String` (catch the failure with `try`)
 => main:10 error[EFF-45] `NoFail`: `NoFail` is only for effects, but `T` stands for a type
 => main:11 error[MOD-24] `Nothing`: there is no trait called `Nothing` here
-=> main:12 error[TYP-19] `Own`: traits are not supported yet
 => main:13 error[TYP-20] `Own`: bounds are not supported yet
 => main:14 error[EFF-45] `cleanup`: the effects `E` of `cleanup` cannot fail, but this can fail with `String` (catch the failure with `try`)

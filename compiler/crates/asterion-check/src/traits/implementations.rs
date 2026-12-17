@@ -1,0 +1,242 @@
+//! Checks an implementation as a whole.
+
+use asterion_diag::{Diagnostics, Location, Report};
+use asterion_resolve::{Generic, Implementation, Signature, SignatureKind, Trait, TypeRef};
+use asterion_span::{ItemId, NodeId, UnorderedMap};
+use asterion_spec::SpecRule;
+
+use crate::checker;
+use crate::context::{Context, Implemented};
+use crate::types::display::Writer;
+use crate::types::ty::{Ty, TyId, Types};
+use crate::types::unify::{Comparison, Origin, Unifier, VariableKind};
+use crate::types::written;
+use crate::types::written::{Source, Written};
+
+/// All implementations of a program.
+#[derive(Debug, Default)]
+pub struct Implementations {
+    /// Those of each trait, in the order of the program.
+    by_trait: UnorderedMap<ItemId, Vec<ItemId>>,
+}
+
+impl Implementations {
+    /// Finds the implementations among all declarations.
+    pub fn new<'program>(
+        declarations: impl Iterator<Item = (ItemId, &'program Signature)>,
+    ) -> Self {
+        let mut by_trait = UnorderedMap::<_, Vec<_>>::default();
+        for (item, signature) in declarations {
+            if let SignatureKind::Impl(Implementation { of: Ok(of), .. }) = signature.kind {
+                by_trait.or_default(of).push(item);
+            }
+        }
+        Self { by_trait }
+    }
+
+    /// The implementations of a trait.
+    pub(crate) fn of(&self, declared: ItemId) -> &[ItemId] {
+        self.by_trait.get(&declared).map_or(&[], |all| &all[..])
+    }
+}
+
+/// An implementation, while it is checked.
+struct Check<'program, 'state> {
+    context: Context<'program>,
+    item: ItemId,
+    signature: &'state Signature,
+    implementation: &'state Implementation,
+    diagnostics: &'state mut Diagnostics,
+}
+
+/// Checks everything about an implementation except for its functions.
+pub(crate) fn check(
+    item: ItemId,
+    signature: &Signature,
+    implementation: &Implementation,
+    context: &Context<'_>,
+    diagnostics: &mut Diagnostics,
+) {
+    let mut check = Check {
+        context: *context,
+        item,
+        signature,
+        implementation,
+        diagnostics,
+    };
+    let mut types = Types::default();
+    let Some(target) = check.target(&mut types) else {
+        return;
+    };
+    check.parameters();
+    let Ok(of) = implementation.of else { return };
+    if context.is_no_fail(of) {
+        let message = "`NoFail` cannot be implemented, because it is only for effects";
+        check.report(SpecRule::EFF_45, implementation.node, message);
+        return;
+    }
+    check.package(of, types.get(target));
+    check.overlap(of, &types, target);
+    if let Some(declared) = context.declared_trait(of) {
+        check.missing(of, declared);
+    }
+}
+
+impl Check<'_, '_> {
+    fn place(&self, node: NodeId) -> Location {
+        Location::node(self.item, node)
+    }
+
+    fn report(&mut self, rule: SpecRule, node: NodeId, message: impl Into<String>) {
+        let report = Report::new(rule, self.place(node), message);
+        self.diagnostics.error(report);
+    }
+
+    /// The type that the trait is implemented for, unless there is a mistake in it.
+    fn target(&mut self, types: &mut Types) -> Option<TyId> {
+        if written::has_row_parameters(self.signature) {
+            let message = written::not_supported("implementations with effects as parameters are");
+            self.report(SpecRule::EFF_38, self.implementation.node, message);
+            return None;
+        }
+        let arguments = checker::own_parameters(self.signature, types);
+        let source = Source::new(&self.signature.types, &arguments);
+        let mut written = Written::new(self.context, self.item, types, self.diagnostics);
+        let target = written.ty(self.implementation.target, source);
+        (!types.has_error(target)).then_some(target)
+    }
+
+    /// Looks for type parameters that nothing decides (TYP-41).
+    fn parameters(&mut self) {
+        let signature = self.signature;
+        for (position, generic) in signature.generics.iter().enumerate() {
+            let mut mentioned = signature.types.iter();
+            let is_mentioned = mentioned.any(|(_, ty)| {
+                matches!(&ty.content, TypeRef::Param(param) if param.position() == position)
+            });
+            if !is_mentioned && !has_namesake(generic, &signature.generics) {
+                let name = self.context.text(generic.name);
+                let message = format!(
+                    "nothing says what `{name}` is, because the type of this implementation does \
+                     not mention it"
+                );
+                self.report(SpecRule::TYP_41, generic.node, message);
+            }
+        }
+    }
+
+    /// Either the trait or the type has to belong to this package (TYP-21).
+    fn package(&mut self, of: ItemId, target: &Ty) {
+        let modules = self.context.program().modules;
+        let here = modules.is_in_library(self.item.file);
+        let is_own = |item: ItemId| modules.is_in_library(item.file) == here;
+        let is_own_type = match target {
+            Ty::Named(item, _) => is_own(*item),
+            Ty::Primitive(_) | Ty::Tuple(_) | Ty::Function(_) => here,
+            Ty::Param(_) | Ty::Error(_) | Ty::Row(_) | Ty::Effect(..) | Ty::Variable(_) => false,
+        };
+        if is_own(of) || is_own_type {
+            return;
+        }
+        let name = self.context.text(of.name);
+        let message = format!("`{name}` and this type both belong to other packages");
+        let place = self.place(self.signature.types[self.implementation.target].node);
+        let report = Report::new(SpecRule::TYP_21, place, message);
+        let note = "two packages could do this in different ways; put the value into a type of \
+                    your own, and implement the trait for that type";
+        self.diagnostics.error(report.note(note));
+    }
+
+    /// Looks for an earlier implementation that can apply to the same type (TYP-22).
+    fn overlap(&mut self, of: ItemId, types: &Types, target: TyId) {
+        let all = self.context.implementations.of(of).iter();
+        let mut earlier = all.take_while(|other| **other != self.item);
+        let Some(other) = earlier.find(|other| self.overlaps(**other)) else {
+            return;
+        };
+        let writer = Writer {
+            context: self.context,
+            generics: &self.signature.generics,
+            types,
+        };
+        let message = format!(
+            "`{}` is already implemented for `{}`, or for some of these types",
+            self.context.text(of.name),
+            writer.text(target)
+        );
+        let place = self.place(self.signature.types[self.implementation.target].node);
+        let mut report = Report::new(SpecRule::TYP_22, place, message);
+        if let Some(other) = self.context.implementation(*other) {
+            let first = Location::node(other.item, other.implementation.node);
+            report = report.label(first, "the other implementation");
+        }
+        self.diagnostics.error(report);
+    }
+
+    fn overlaps(&self, other: ItemId) -> bool {
+        let Some(other) = self.context.implementation(other) else {
+            return false;
+        };
+        let own = Implemented {
+            item: self.item,
+            signature: self.signature,
+            implementation: self.implementation,
+        };
+        let mut unifier = Unifier::new();
+        let own = any_target(self.context, own, &mut unifier);
+        let other = any_target(self.context, other, &mut unifier);
+        !unifier.types.has_error(other) && unifier.compare(own, other) != Comparison::Different
+    }
+
+    /// Looks for functions that the trait needs and the implementation does not have (TYP-36).
+    fn missing(&mut self, of: ItemId, declared: &Trait) {
+        let own = &self.implementation.members;
+        let missing = declared.members.iter().filter(|wanted| {
+            !wanted.has_body && !own.iter().any(|member| member.name == wanted.name)
+        });
+        let mut names = Vec::new();
+        for wanted in missing {
+            let name = format!("`{}`", self.context.text(wanted.name));
+            if !names.contains(&name) {
+                names.push(name);
+            }
+        }
+        if names.is_empty() {
+            return;
+        }
+        let name = self.context.text(of.name);
+        let message = format!("`{name}` also needs {}", names.join(", "));
+        self.report(SpecRule::TYP_36, self.implementation.node, message);
+    }
+}
+
+/// The type of an implementation, where its type parameters can be anything.
+fn any_target(context: Context<'_>, of: Implemented<'_>, unifier: &mut Unifier) -> TyId {
+    let Implemented {
+        item,
+        signature,
+        implementation,
+    } = of;
+    let generics = signature.generics.iter();
+    let arguments: Vec<_> = generics
+        .map(|generic| {
+            let origin = Origin::Generic {
+                name: generic.name,
+                of: item.name,
+            };
+            unifier.variable(VariableKind::Any, origin, generic.node)
+        })
+        .collect();
+    let source = Source::new(&signature.types, &arguments);
+    Written::silent(context, item, &mut unifier.types, |written| {
+        written.ty(implementation.target, source)
+    })
+}
+
+/// Whether another type parameter has the same name, which was reported already.
+fn has_namesake(generic: &Generic, all: &[Generic]) -> bool {
+    all.iter()
+        .filter(|other| other.name == generic.name)
+        .count()
+        > 1
+}

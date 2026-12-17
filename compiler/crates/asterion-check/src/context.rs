@@ -2,10 +2,12 @@
 
 use asterion_diag::Location;
 use asterion_resolve::{
-    Bound, Definition, Generic, ItemKind, Names, Operation, Program, Signature, SignatureKind,
-    TypeDefinition, TypeShape,
+    Definition, Generic, Implementation, ItemKind, Names, Operation, Program, Signature,
+    SignatureKind, Trait, TypeDefinition, TypeShape,
 };
 use asterion_span::{ItemId, NodeId, Symbol};
+
+use crate::traits::implementations::Implementations;
 
 /// The rest of the program, as seen by the declaration that is checked.
 #[derive(Clone, Copy)]
@@ -14,6 +16,8 @@ pub struct Context<'program> {
     pub names: Names<'program>,
     /// The signatures of all declarations. `None` if there is no such declaration.
     pub signatures: &'program dyn Fn(ItemId) -> Option<&'program Signature>,
+    /// The implementations of all traits.
+    pub implementations: &'program Implementations,
 }
 
 /// The effects that the system handles, and the modules that declare them (PRG-06).
@@ -42,6 +46,14 @@ pub(crate) struct List {
 pub(crate) struct DeclaredEffect<'program> {
     pub(crate) operations: &'program [Operation],
     pub(crate) signature: &'program Signature,
+}
+
+/// The declaration of an implementation.
+#[derive(Clone, Copy)]
+pub(crate) struct Implemented<'program> {
+    pub(crate) item: ItemId,
+    pub(crate) signature: &'program Signature,
+    pub(crate) implementation: &'program Implementation,
 }
 
 /// The declaration of a type.
@@ -117,15 +129,33 @@ impl<'program> Context<'program> {
 
     /// Whether a type parameter stands only for effects that cannot fail (EFF-45).
     pub(crate) fn cannot_fail(&self, generic: &Generic) -> bool {
-        generic.bounds.iter().any(|bound| self.is_no_fail(bound))
+        let mut bounds = generic.bounds.iter().filter_map(|bound| bound.of.ok());
+        bounds.any(|of| self.is_no_fail(of))
     }
 
     /// `NoFail`
-    pub(crate) fn is_no_fail(&self, bound: &Bound) -> bool {
-        let Some(Definition::Trait(item)) = self.in_prelude("NoFail") else {
-            return false;
-        };
-        bound.of == Ok(item)
+    pub(crate) fn is_no_fail(&self, of: ItemId) -> bool {
+        matches!(self.in_prelude("NoFail"), Some(Definition::Trait(item)) if item == of)
+    }
+
+    /// The declaration of a trait.
+    pub(crate) fn declared_trait(&self, item: ItemId) -> Option<&'program Trait> {
+        if let SignatureKind::Trait(declared) = &(self.signatures)(item)?.kind {
+            return Some(declared);
+        }
+        None
+    }
+
+    pub(crate) fn implementation(&self, item: ItemId) -> Option<Implemented<'program>> {
+        let signature = (self.signatures)(item)?;
+        if let SignatureKind::Impl(implementation) = &signature.kind {
+            return Some(Implemented {
+                item,
+                signature,
+                implementation,
+            });
+        }
+        None
     }
 
     /// The type of `try` (EFF-19).
@@ -152,15 +182,6 @@ impl<'program> Context<'program> {
             empty: empty.name,
             link: link.name,
         })
-    }
-
-    /// Whether a function belongs to a trait or an implementation, which are not supported yet.
-    pub(crate) fn is_member(&self, item: ItemId) -> bool {
-        let found = self.names.program.item(item).map(|item| &item.kind);
-        matches!(
-            found,
-            Some(ItemKind::TraitFunction | ItemKind::ImplFunction)
-        )
     }
 
     /// The name of a declaration, for a label.

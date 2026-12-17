@@ -10,6 +10,7 @@ use asterion_spec::SpecRule;
 
 use crate::checker;
 use crate::context::Context;
+use crate::traits::{declared, functions, implementations};
 use crate::types::ty::Types;
 use crate::types::written;
 use crate::types::written::{Source, Written};
@@ -18,7 +19,9 @@ use crate::types::written::{Source, Written};
 #[must_use]
 pub fn check_signature(item: ItemId, signature: &Signature, context: &Context<'_>) -> Diagnostics {
     let mut diagnostics = Diagnostics::default();
-    if context.is_member(item) {
+    let enclosing = signature.enclosing;
+    if enclosing.is_some_and(|enclosing| functions::is_in_broken_implementation(enclosing, context))
+    {
         return diagnostics;
     }
     if let Some((rule, what)) = unsupported(item, signature, context) {
@@ -26,9 +29,11 @@ pub fn check_signature(item: ItemId, signature: &Signature, context: &Context<'_
         diagnostics.error(Report::new(rule, place, written::not_supported(what)));
         return diagnostics;
     }
-    for (position, generic) in signature.generics.iter().enumerate() {
+    // The trait or implementation around a function checks its own type parameters.
+    let outer = enclosing.map_or(0, |enclosing| enclosing.generics);
+    for (position, generic) in signature.generics.iter().enumerate().skip(outer) {
         let is_row = written::is_row(signature, ParamId::new(position));
-        let mut problem = problem_of_generic(generic, context);
+        let mut problem = problem_of_generic(generic, &signature.kind, context);
         if problem.is_none() && !is_row {
             problem = bound_of_type(generic, context);
         }
@@ -47,16 +52,28 @@ pub fn check_signature(item: ItemId, signature: &Signature, context: &Context<'_
             written.ty(ty, source);
         }
     }
-    if let SignatureKind::Function(function) = &signature.kind {
-        written.row(&function.effects, source, NodeId::ROOT);
-    }
-    if let SignatureKind::Effect(operations) = &signature.kind {
-        for operation in operations {
-            written.row(&operation.function.effects, source, operation.node);
+    match &signature.kind {
+        SignatureKind::Function(function) => {
+            written.row(&function.effects, source, NodeId::ROOT);
         }
-        for operation in operations {
-            check_operation(item, operation, context, &mut diagnostics);
+        SignatureKind::Effect(operations) => {
+            for operation in operations {
+                written.row(&operation.function.effects, source, operation.node);
+            }
+            for operation in operations {
+                check_operation(item, operation, context, &mut diagnostics);
+            }
         }
+        SignatureKind::Trait(declared) => {
+            declared::check(item, declared, context, &mut diagnostics);
+        }
+        SignatureKind::Impl(implementation) => {
+            implementations::check(item, signature, implementation, context, &mut diagnostics);
+        }
+        SignatureKind::Type(..)
+        | SignatureKind::Const(_)
+        | SignatureKind::Test
+        | SignatureKind::Unsupported => {}
     }
     diagnostics
 }
@@ -81,14 +98,13 @@ fn unsupported(
         ItemKind::ExternFunction if !context.is_prelude() => {
             Some((SpecRule::FFI_01, "`extern` is"))
         }
-        ItemKind::Trait if !context.is_prelude() => Some((SpecRule::TYP_19, "traits are")),
-        ItemKind::Impl => Some((SpecRule::TYP_21, "implementations are")),
         ItemKind::EffectAlias => Some((SpecRule::EFF_37, written::EFFECT_NAMES)),
         ItemKind::Function
         | ItemKind::ExternFunction
         | ItemKind::TraitFunction
         | ItemKind::ImplFunction
         | ItemKind::Trait
+        | ItemKind::Impl
         | ItemKind::Effect(_)
         | ItemKind::Const
         | ItemKind::Type(..)
@@ -116,17 +132,23 @@ fn check_operation(
     diagnostics.error(report.note("what it needs to do its work belongs to its handler"));
 }
 
-/// What is not supported yet about a type parameter. `NoFail` is the only bound that is.
+/// What is not supported yet about a type parameter. `NoFail` is the only bound that is, except for
+/// the bounds of an implementation.
 fn problem_of_generic(
     generic: &Generic,
+    kind: &SignatureKind,
     context: &Context<'_>,
 ) -> Option<(NodeId, SpecRule, String)> {
     if generic.is_once {
         let message = written::not_supported("`once` is");
         return Some((generic.node, SpecRule::MODE_01, message));
     }
+    let allows_bounds = matches!(kind, SignatureKind::Impl(_));
     let is_unsupported = |bound: &&Bound| {
-        bound.of.is_ok() && (!context.is_no_fail(bound) || !bound.bindings.is_empty())
+        let is_known = |of| allows_bounds || context.is_no_fail(of);
+        bound
+            .of
+            .is_ok_and(|of| !is_known(of) || !bound.bindings.is_empty())
     };
     let bound = generic.bounds.iter().find(is_unsupported)?;
     let message = written::not_supported("bounds are");
@@ -136,7 +158,7 @@ fn problem_of_generic(
 /// `NoFail` after a type parameter that does not stand for effects (EFF-45).
 fn bound_of_type(generic: &Generic, context: &Context<'_>) -> Option<(NodeId, SpecRule, String)> {
     let mut bounds = generic.bounds.iter();
-    let bound = bounds.find(|bound| context.is_no_fail(bound))?;
+    let bound = bounds.find(|bound| bound.of.is_ok_and(|of| context.is_no_fail(of)))?;
     let name = context.text(generic.name);
     let message = format!("`NoFail` is only for effects, but `{name}` stands for a type");
     Some((bound.node, SpecRule::EFF_45, message))

@@ -16,6 +16,7 @@ mod found;
 mod limits;
 mod matches;
 mod program;
+mod traits;
 mod types;
 
 pub use checked::{Checked, ConstantUse, Creator, Use};
@@ -25,5 +26,6 @@ pub use declaration::check_signature;
 pub use program::circles::circular_values;
 pub use program::growth::endless_types;
 pub use program::start::{check_main, main_function};
+pub use traits::implementations::Implementations;
 pub use types::ty::{Function, Row, Ty, TyId, Types};
 pub use types::unify::VariableId;

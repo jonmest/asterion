@@ -1,0 +1,29 @@
+import std/console.{Console}
+trait Shape {
+  fn area(self) -> i32 / {Console}
+  fn scaled(self, by: i32) -> Self
+  fn name() -> String { "shape" }
+  fn pair[A, B, E](self, first: A, make: fn(A) -> B / E) -> (A, B) / {Fail[A] | E}
+}
+trait Round: Shape { fn radius(self) -> i32 }
+type Circle = { radius: i32 }
+impl Shape for Circle {
+  fn area(self) -> i32 { 1 }
+  fn scaled(self, factor: i32) -> Circle { self }
+  fn pair[X, Y, F](self, first: X, make: fn(X) -> Y / F) -> (X, Y) / F { (first, make(first)) }
+}
+impl Round for Circle { fn radius(self) -> i32 { 1 } }
+trait Show { fn show(self) -> String }
+impl Show for Circle { fn show(self) -> String { "" } }
+impl Show for Option[i32] { fn show(self) -> String { "" } }
+impl Show for Option[String] { fn show(self) -> String { "" } }
+impl Show for fn(i32) -> i32 { fn show(self) -> String { "" } }
+impl[A: Show, B: Show] Show for (A, B) { fn show(self) -> String { "" } }
+----
+//! file: shapes
+pub trait Shape { fn area(self) -> i32 }
+//! file: main
+import shapes.{Shape}
+type Square = i32
+impl Shape for Square { fn area(self) -> i32 { 1 } }
+impl[T] Shape for List[T] { fn area(self) -> i32 { 1 } }

@@ -12,3 +12,5 @@ main.ast:24 error[TYP-23] comparisons of anything but numbers and `Bool` are not
 main.ast:26 error[EXP-22] `return` is not supported yet
 main.ast:27 warning[TYP-18] `?rest` still has to be written, and should be `i32`
 main.ast:27 error[TYP-18] running code with a hole is not supported yet
+main.ast:30 error[TYP-19] traits are not supported yet
+main.ast:31 error[TYP-21] implementations are not supported yet
