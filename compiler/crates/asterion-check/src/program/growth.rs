@@ -152,7 +152,8 @@ impl Graph<'_> {
         };
         let node = found.implementation.node;
         let place = Place { item, node };
-        for link in links::of_evidence(&contents.required) {
+        let required = contents.required.iter().map(|required| &required.evidence);
+        for link in links::of_evidence(required) {
             self.add_link(place, &link, &contents.types);
         }
         for part in contents.functions {

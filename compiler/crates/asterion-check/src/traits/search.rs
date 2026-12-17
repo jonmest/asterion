@@ -11,12 +11,12 @@ use crate::types::written;
 use crate::types::written::{Source, Written};
 
 /// A trait that a type parameter has to implement.
-#[derive(Clone, Copy)]
-pub(crate) struct Need {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Need {
     /// The position of the type parameter.
-    pub(crate) parameter: usize,
+    pub parameter: usize,
     /// The trait.
-    pub(crate) of: ItemId,
+    pub of: ItemId,
 }
 
 /// The traits in the bounds of a declaration, without those of effects: only `NoFail` can be
@@ -29,7 +29,13 @@ pub(crate) fn needs(signature: &Signature, context: &Context<'_>) -> Vec<Need> {
         }
         let traits = generic.bounds.iter().filter_map(|bound| bound.of.ok());
         let traits = traits.filter(|of| !context.is_no_fail(*of));
-        needs.extend(traits.map(|of| Need { parameter, of }));
+        for of in traits {
+            let need = Need { parameter, of };
+            // `T: Show + Show` asks for the same twice.
+            if !needs.contains(&need) {
+                needs.push(need);
+            }
+        }
     }
     needs
 }
@@ -249,32 +255,39 @@ impl<'program, 'state> Search<'program, 'state> {
     fn path(&self, parameter: ParamId, of: ItemId) -> Option<Box<[ItemId]>> {
         let generic = self.generics.get(parameter.position())?;
         let bounds = generic.bounds.iter().filter_map(|bound| bound.of.ok());
-        let mut paths: Vec<Vec<ItemId>> = bounds.map(|bound| vec![bound]).collect();
-        let mut seen = UnorderedSet::default();
-        // The shortest path comes first.
-        while !paths.is_empty() {
-            let mut longer = Vec::new();
-            for path in paths {
-                let Some(last) = path.last().copied() else {
-                    continue;
-                };
-                if last == of {
-                    return Some(path.into());
-                }
-                if !seen.insert(last) {
-                    continue;
-                }
-                let declared = self.context.declared_trait(last);
-                let required = declared.iter().flat_map(|declared| &declared.required);
-                let required = required.filter_map(|bound| bound.of.ok());
-                longer.extend(required.map(|next| {
-                    let mut path = path.clone();
-                    path.push(next);
-                    path
-                }));
-            }
-            paths = longer;
-        }
-        None
+        path(bounds.collect(), of, &self.context)
     }
+}
+
+/// The traits that lead from one of `starts` to the trait `of`, because each of them requires the
+/// next. Both ends are included.
+#[must_use]
+pub fn path(starts: Vec<ItemId>, of: ItemId, context: &Context<'_>) -> Option<Box<[ItemId]>> {
+    let mut paths: Vec<Vec<ItemId>> = starts.into_iter().map(|start| vec![start]).collect();
+    let mut seen = UnorderedSet::default();
+    // The shortest path comes first.
+    while !paths.is_empty() {
+        let mut longer = Vec::new();
+        for path in paths {
+            let Some(last) = path.last().copied() else {
+                continue;
+            };
+            if last == of {
+                return Some(path.into());
+            }
+            if !seen.insert(last) {
+                continue;
+            }
+            let declared = context.declared_trait(last);
+            let required = declared.iter().flat_map(|declared| &declared.required);
+            let required = required.filter_map(|bound| bound.of.ok());
+            longer.extend(required.map(|next| {
+                let mut path = path.clone();
+                path.push(next);
+                path
+            }));
+        }
+        paths = longer;
+    }
+    None
 }

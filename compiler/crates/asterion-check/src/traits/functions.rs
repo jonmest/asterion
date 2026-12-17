@@ -11,6 +11,8 @@ use crate::checker;
 use crate::code::calls;
 use crate::context::{Context, Implemented};
 use crate::traits::declared;
+use crate::traits::search;
+use crate::traits::search::Need;
 use crate::types::display::Writer;
 use crate::types::ty::{Row, Ty, TyId, Types};
 use crate::types::unify::{Comparison, Unifier};
@@ -61,6 +63,29 @@ fn in_trait<'program>(
     let declared = context.declared_trait(found.implementation.of.ok()?)?;
     let wanted = declared.members.iter().find(|member| member.name == name)?;
     (context.signatures)(wanted.item)
+}
+
+/// What the type parameters of a declaration have to implement, as its callers see it. A function of
+/// an implementation gets what the trait promises, because it is called in the same way as all
+/// others.
+#[must_use]
+pub fn needs(item: ItemId, signature: &Signature, context: &Context<'_>) -> Vec<Need> {
+    let mut needs = search::needs(signature, context);
+    let Some(wanted) = in_trait(item, signature, context) else {
+        return needs;
+    };
+    let outer = |signature: &Signature| signature.enclosing.map_or(0, |around| around.generics);
+    let (outer, wanted_outer) = (outer(signature), outer(wanted));
+    needs.retain(|need| need.parameter < outer);
+    for need in search::needs(wanted, context) {
+        if let Some(position) = need.parameter.checked_sub(wanted_outer) {
+            needs.push(Need {
+                parameter: outer + position,
+                ..need
+            });
+        }
+    }
+    needs
 }
 
 /// Whether a type parameter stands for effects. If a function of an implementation does not use

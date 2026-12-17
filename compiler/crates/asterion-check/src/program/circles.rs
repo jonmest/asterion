@@ -75,7 +75,9 @@ fn steps_from(user: ItemId, context: &Context<'_>, checked: Option<&Checked>) ->
         let node = found.implementation.node;
         let functions = contents.functions.iter();
         steps.extend(functions.map(|part| step(part.item, node)));
-        let required = links::of_evidence(&contents.required).into_iter();
+        let required = contents.required.iter();
+        let required = links::of_evidence(required.map(|required| &required.evidence));
+        let required = required.into_iter();
         steps.extend(required.map(|link| step(link.item, node)));
     }
     steps
