@@ -1,0 +1,106 @@
+//! `local` and `kept` before the type of a parameter (MODE-36, MODE-41).
+
+use asterion_resolve::{Located, Mode, TypeId, TypeRef};
+use asterion_span::NodeId;
+use asterion_spec::SpecRule;
+
+use crate::types::ty::{Ty, TyId};
+use crate::types::written::{Source, Written};
+
+/// The type of a parameter.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Parameter {
+    pub(crate) ty: TyId,
+    /// Whether the function does not keep the argument.
+    pub(crate) is_local: bool,
+}
+
+/// The types of the parameters of a function.
+pub(super) struct Parameters {
+    pub(super) types: Box<[TyId]>,
+    /// For each one, whether the function does not keep the argument.
+    pub(super) local: Box<[bool]>,
+}
+
+impl Written<'_, '_> {
+    /// The type of a parameter. A function that is passed is `local` without the word (MODE-41).
+    pub(crate) fn parameter(&mut self, id: TypeId, source: Source<'_>) -> Parameter {
+        let Located { content, node } = &source.written[id];
+        let TypeRef::WithModes(modes, inner) = content else {
+            let ty = self.ty(id, source);
+            let is_local = self.is_function(id, ty, source);
+            return Parameter { ty, is_local };
+        };
+        let ty = self.ty(*inner, source);
+        let is_function = self.is_function(*inner, ty, source);
+        let is_known = !matches!(self.types.get(ty), Ty::Error(_));
+        let problem = match **modes {
+            [Mode::Local] if is_function => Some(
+                "a function that is passed is `local` already, so the word is not written here",
+            ),
+            [Mode::Kept] if !is_function && is_known => {
+                Some("`kept` is written only before the type of a function")
+            }
+            [Mode::Local | Mode::Kept] => None,
+            _ => return self.other_modes(modes, *node),
+        };
+        if let Some(problem) = problem {
+            self.error(SpecRule::MODE_41, *node, problem.to_owned());
+        }
+        let is_local = matches!(**modes, [Mode::Local]);
+        Parameter { ty, is_local }
+    }
+
+    /// The types of several parameters, and which of them are `local`.
+    pub(super) fn parameters(&mut self, ids: &[TypeId], source: Source<'_>) -> Parameters {
+        let parameters: Vec<_> = ids.iter().map(|id| self.parameter(*id, source)).collect();
+        Parameters {
+            types: parameters.iter().map(|parameter| parameter.ty).collect(),
+            local: parameters
+                .iter()
+                .map(|parameter| parameter.is_local)
+                .collect(),
+        }
+    }
+
+    /// Whether a written type is the type of a function. A type parameter is not, whatever it
+    /// stands for, and a name for a function type is.
+    fn is_function(&self, id: TypeId, ty: TyId, source: Source<'_>) -> bool {
+        let is_written = matches!(
+            source.written[id].content,
+            TypeRef::Function(_) | TypeRef::Named(..)
+        );
+        is_written && matches!(self.types.get(ty), Ty::Function(_))
+    }
+
+    /// `local` or `kept` in a place that is not the type of a parameter.
+    pub(super) fn misplaced_mode(&mut self, modes: &[Mode], node: NodeId) -> TyId {
+        let message = match modes {
+            [Mode::Local] => "`local` is written only before the type of a parameter",
+            [Mode::Kept] => "`kept` is written only before the function type of a parameter",
+            _ => return self.other_modes(modes, node).ty,
+        };
+        let rule = if modes == [Mode::Local] {
+            SpecRule::MODE_36
+        } else {
+            SpecRule::MODE_41
+        };
+        let error = self.error(rule, node, message.to_owned());
+        self.types.error(error)
+    }
+
+    fn other_modes(&mut self, modes: &[Mode], node: NodeId) -> Parameter {
+        let is_later = |mode: &Mode| matches!(mode, Mode::Unique | Mode::Once);
+        let ty = if modes.iter().any(is_later) {
+            self.unsupported(SpecRule::MODE_01, node, "`unique` and `once` are")
+        } else {
+            let message = "only one of `local` and `kept` can be written before a type";
+            let error = self.error(SpecRule::MODE_36, node, message.to_owned());
+            self.types.error(error)
+        };
+        Parameter {
+            ty,
+            is_local: false,
+        }
+    }
+}

@@ -9,6 +9,7 @@ use crate::code::calls;
 use crate::code::effects::resume::Impossible;
 use crate::code::effects::scopes::Limit;
 use crate::types::mismatch::{Because, Want};
+use crate::types::modes::Parameter;
 use crate::types::ty::{Function, Ty, TyId};
 use crate::types::unify::{Origin, VariableKind};
 
@@ -31,15 +32,29 @@ impl Checker<'_, '_> {
             return want.map_or_else(|| self.lost_variable(node), |want| want.ty);
         }
         self.scoped(|checker| {
-            let wanted_parameters = wanted.iter();
-            let wanted_parameters =
-                wanted_parameters.flat_map(|function| function.parameters.iter().copied());
+            let wanted_parameters = wanted.iter().flat_map(|function| {
+                let parameters = function.parameters.iter().zip(&function.local);
+                parameters.map(|(ty, is_local)| Parameter {
+                    ty: *ty,
+                    is_local: *is_local,
+                })
+            });
             let mut wanted_parameters = wanted_parameters.collect::<Vec<_>>().into_iter();
             let parameters = closure.parameters.iter().map(|parameter| {
                 let wanted = wanted_parameters.next();
                 checker.closure_parameter(*parameter, wanted)
             });
-            let parameters = parameters.collect();
+            let parameters: Vec<Parameter> = parameters.collect();
+            for (written, parameter) in closure.parameters.iter().zip(&parameters) {
+                if parameter.is_local {
+                    checker.found.passed.local.insert(written.pattern);
+                }
+            }
+            let local = parameters
+                .iter()
+                .map(|parameter| parameter.is_local)
+                .collect();
+            let parameters = parameters.iter().map(|parameter| parameter.ty).collect();
             let row = checker.closure_row(closure, wanted.as_ref(), node);
             let wanted = wanted.map(|function| function.result);
             let result = checker.in_function(row, Limit::Closure, |checker| {
@@ -49,6 +64,7 @@ impl Checker<'_, '_> {
             });
             let function = Function {
                 parameters,
+                local,
                 result,
                 row,
             };
@@ -62,31 +78,38 @@ impl Checker<'_, '_> {
             pattern,
             annotation,
         }: ClosureParameter,
-        wanted: Option<TyId>,
-    ) -> TyId {
+        wanted: Option<Parameter>,
+    ) -> Parameter {
         let node = self.body.patterns[pattern].node;
-        let ty = match (annotation, wanted) {
+        let own = match (annotation, wanted) {
             (Some(annotation), wanted) => {
-                let ty = self.annotation(annotation);
+                let own = self.parameter_annotation(annotation);
                 if let Some(wanted) = wanted {
                     let because = Because::ClosureParameter;
                     let want = Want {
-                        ty: wanted,
+                        ty: wanted.ty,
                         because,
                     };
-                    self.agree(ty, want, annotation);
+                    self.agree(own.ty, want, annotation);
                 }
-                ty
+                own
             }
             (None, Some(wanted)) => wanted,
             (None, None) => {
                 let kind = VariableKind::Any;
-                self.unifier.variable(kind, Origin::Parameter, node)
+                let ty = self.unifier.variable(kind, Origin::Parameter, node);
+                Parameter {
+                    ty,
+                    is_local: false,
+                }
             }
         };
-        self.only_pattern(pattern, ty);
+        self.only_pattern(pattern, own.ty);
         // If the two are different, that has been reported, so the code around it may continue.
-        wanted.unwrap_or(ty)
+        Parameter {
+            ty: wanted.map_or(own.ty, |wanted| wanted.ty),
+            is_local: own.is_local,
+        }
     }
 
     /// Checks a type that is written in a closure against the one that the code around it needs.

@@ -1,0 +1,368 @@
+//! Finds the places where a `local` value would be kept (MODE-04, MODE-05, MODE-20).
+//!
+//! A `local` value has an end: the function, closure, or block that it may not outlive. These are
+//! counted from the outside, so the one with the larger number ends first.
+
+use asterion_resolve::{
+    Body, Closure, Expr, ExprId, LocalId, Mutability, Pattern, PatternId, Statement, TextPart,
+};
+use asterion_span::{NodeId, UnorderedMap};
+
+use crate::found::Passed;
+
+/// Why a value is `local`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Reason {
+    /// It is a parameter that is `local`.
+    Parameter,
+    /// It is a closure that uses a `local` value.
+    Uses,
+    /// It is a closure that shares a variable that can change (MODE-20).
+    Shares,
+}
+
+/// How long a `local` value may be used.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Limit {
+    /// What it may not outlive.
+    pub(super) scope: usize,
+    pub(crate) reason: Reason,
+    /// The variable that the reason is about.
+    pub(crate) variable: LocalId,
+    /// Where the value is written.
+    pub(crate) node: NodeId,
+}
+
+/// What would keep a value.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Use {
+    Returned,
+    /// It becomes a part of another value.
+    Stored,
+    /// It is the argument for a parameter that may keep it.
+    Passed,
+    /// It is used where any value can be, as with `==`.
+    Ordinary,
+    Resumed,
+    /// It is put into a variable that was declared for values that may be kept.
+    Assigned(LocalId),
+    /// It is the value of a block that ends before the value may be used no more.
+    Leaves,
+}
+
+/// A `local` value that would be kept.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Problem {
+    pub(crate) limit: Limit,
+    pub(crate) how: Use,
+}
+
+pub(super) struct Variable {
+    /// The limit of the value that it holds.
+    pub(super) limit: Option<Limit>,
+    /// Where it is declared.
+    scope: usize,
+}
+
+/// A closure that is being read.
+struct Open {
+    scope: usize,
+    /// The limit of what it uses from outside.
+    limit: Option<Limit>,
+}
+
+pub(super) struct Values<'body> {
+    pub(super) body: &'body Body,
+    pub(super) passed: &'body Passed,
+    pub(super) variables: UnorderedMap<LocalId, Variable>,
+    scope: usize,
+    closures: Vec<Open>,
+    pub(super) problems: Vec<Problem>,
+}
+
+/// The places in the code of a declaration where a `local` value would be kept.
+pub(crate) fn problems(body: &Body, passed: &Passed) -> Vec<Problem> {
+    let mut values = Values {
+        body,
+        passed,
+        variables: UnorderedMap::default(),
+        scope: 0,
+        closures: Vec::new(),
+        problems: Vec::new(),
+    };
+    for parameter in &body.parameters {
+        let is_local = passed.parameters.contains(parameter);
+        let limit = is_local.then_some(Limit {
+            scope: 0,
+            reason: Reason::Parameter,
+            variable: *parameter,
+            node: body.locals[*parameter].node,
+        });
+        values.declare(*parameter, limit);
+    }
+    values.keep(body.value, Use::Returned);
+    values.problems
+}
+
+/// The limit that ends first.
+pub(super) fn shorter(one: Option<Limit>, other: Option<Limit>) -> Option<Limit> {
+    match (one, other) {
+        (Some(one), Some(other)) if other.scope > one.scope => Some(other),
+        (Some(one), _) => Some(one),
+        (None, other) => other,
+    }
+}
+
+impl Values<'_> {
+    fn declare(&mut self, local: LocalId, limit: Option<Limit>) {
+        let scope = self.scope;
+        self.variables.insert(local, Variable { limit, scope });
+    }
+
+    /// Reports the value of an expression if it is `local`.
+    pub(super) fn keep(&mut self, id: ExprId, how: Use) {
+        if let Some(limit) = self.value(id) {
+            self.problems.push(Problem { limit, how });
+        }
+    }
+
+    fn keep_all(&mut self, ids: &[ExprId], how: Use) {
+        for id in ids {
+            self.keep(*id, how);
+        }
+    }
+
+    /// The limit of the value of an expression, if it is `local`.
+    pub(super) fn value(&mut self, id: ExprId) -> Option<Limit> {
+        use Expr as E;
+        let node = self.body.expressions[id].node;
+        match &self.body.expressions[id].content {
+            E::Local(local) => self.variable(*local, node),
+            E::Closure(closure) => self.closure(closure, node),
+            E::Block { statements, value } => self.block(statements, *value),
+            E::If { .. } | E::IfLet { .. } | E::Match { .. } | E::Handle { .. } => {
+                self.branches(id)
+            }
+            E::For { .. } | E::While { .. } | E::WhileLet { .. } => self.repeated(id),
+            E::Call { .. } | E::MethodCall { .. } | E::Template { .. } => self.call(id),
+            E::Assign { place, value } => self.assign(*place, *value, node),
+            E::Error(_)
+            | E::Literal(_)
+            | E::Function(_)
+            | E::Const(_)
+            | E::Constructor(_)
+            | E::Operation { .. }
+            | E::FunctionOf { .. }
+            | E::Resume
+            | E::Hole(_)
+            | E::Break
+            | E::Continue => None,
+            E::Text(_)
+            | E::Display(_)
+            | E::Embedded(_)
+            | E::Tuple(_)
+            | E::List { .. }
+            | E::Record { .. }
+            | E::Update { .. }
+            | E::Try(_) => self.built(id),
+            E::Return(_)
+            | E::Binary { .. }
+            | E::Unary { .. }
+            | E::Field { .. }
+            | E::Element { .. }
+            | E::Index { .. }
+            | E::Question(_) => self.read(id),
+        }
+    }
+
+    /// A new value that is built from others, which become parts of it. It is never `local`.
+    fn built(&mut self, id: ExprId) -> Option<Limit> {
+        let content = &self.body.expressions[id].content;
+        if let Expr::Text(parts) = content {
+            for part in parts {
+                if let TextPart::Value(value) = part {
+                    self.keep(*value, Use::Ordinary);
+                }
+            }
+        }
+        if let Expr::Display(value) | Expr::Embedded(value) = content {
+            self.keep(*value, Use::Ordinary);
+        }
+        if let Expr::Tuple(parts) = content {
+            self.keep_all(parts, Use::Stored);
+        }
+        if let Expr::List { elements, rest } = content {
+            self.keep_all(elements, Use::Stored);
+            self.keep_all(rest.as_slice(), Use::Stored);
+        }
+        if let Expr::Update { base, .. } = content {
+            // The parts of a `local` value are ordinary values (MODE-06).
+            self.value(*base);
+        }
+        if let Expr::Record { fields, .. } | Expr::Update { fields, .. } = content {
+            for field in fields {
+                self.keep(field.value, Use::Stored);
+            }
+        }
+        if let Expr::Try(value) = content {
+            // The value becomes a part of a `Result`.
+            self.keep(*value, Use::Stored);
+        }
+        None
+    }
+
+    /// Code that reads values. What is read out of a `local` value is ordinary (MODE-06).
+    fn read(&mut self, id: ExprId) -> Option<Limit> {
+        let content = &self.body.expressions[id].content;
+        if let Expr::Return(value) = content {
+            self.keep_all(value.as_slice(), Use::Returned);
+        }
+        if let Expr::Binary { left, right, .. } = content {
+            // Operators call the functions of traits, which take ordinary values (TYP-23).
+            self.keep_all(&[*left, *right], Use::Ordinary);
+        }
+        if let Expr::Unary { operand, .. } = content {
+            self.keep(*operand, Use::Ordinary);
+        }
+        if let Expr::Field { value, .. } | Expr::Element { value, .. } | Expr::Question(value) =
+            content
+        {
+            self.value(*value);
+        }
+        if let Expr::Index { value, position } = content {
+            self.value(*value);
+            self.keep(*position, Use::Ordinary);
+        }
+        None
+    }
+
+    /// A variable that is used. Closures around it that it does not belong to get its limit, and
+    /// they share it if it can change (MODE-20).
+    pub(super) fn variable(&mut self, local: LocalId, node: NodeId) -> Option<Limit> {
+        let variable = self.variables.get(&local)?;
+        let held = variable.limit.map(|limit| Limit { node, ..limit });
+        let can_change = self.body.locals[local].mutability == Mutability::Mutable;
+        let shared = can_change.then_some(Limit {
+            scope: variable.scope,
+            reason: Reason::Shares,
+            variable: local,
+            node,
+        });
+        let used = held.map(|limit| Limit {
+            reason: match limit.reason {
+                Reason::Parameter | Reason::Uses => Reason::Uses,
+                Reason::Shares => Reason::Shares,
+            },
+            ..limit
+        });
+        for closure in &mut self.closures {
+            for limit in [used, shared].into_iter().flatten() {
+                if limit.scope < closure.scope {
+                    closure.limit = shorter(closure.limit, Some(limit));
+                }
+            }
+        }
+        held
+    }
+
+    fn closure(&mut self, closure: &Closure, node: NodeId) -> Option<Limit> {
+        self.scope += 1;
+        let scope = self.scope;
+        self.closures.push(Open { scope, limit: None });
+        for parameter in &closure.parameters {
+            self.parameter(parameter.pattern);
+        }
+        // The result of a call is an ordinary value (MODE-06).
+        self.keep(closure.value, Use::Returned);
+        self.scope -= 1;
+        let open = self.closures.pop()?;
+        open.limit.map(|limit| Limit { node, ..limit })
+    }
+
+    /// Declares the parameter of a closure, or of a clause of `handle`.
+    pub(super) fn parameter(&mut self, pattern: PatternId) {
+        let is_local = self.passed.local.contains(&pattern);
+        let located = &self.body.patterns[pattern];
+        let limit = if let Pattern::Variable(variable, _) = located.content
+            && is_local
+        {
+            Some(Limit {
+                scope: self.scope,
+                reason: Reason::Parameter,
+                variable,
+                node: located.node,
+            })
+        } else {
+            None
+        };
+        self.bind(pattern, limit);
+    }
+
+    /// Declares the variables of a pattern. Only a variable for the whole value can be `local`,
+    /// because nothing contains a `local` value (MODE-06).
+    pub(super) fn bind(&mut self, pattern: PatternId, limit: Option<Limit>) {
+        match &self.body.patterns[pattern].content {
+            Pattern::Variable(variable, inner) => {
+                self.declare(*variable, limit);
+                if let Some(inner) = inner {
+                    self.bind(*inner, None);
+                }
+            }
+            Pattern::Constructor { payload, .. } => {
+                for part in payload.iter().flatten() {
+                    self.bind(*part, None);
+                }
+            }
+            Pattern::Record { fields, .. } => {
+                for field in fields {
+                    self.bind(field.pattern, None);
+                }
+            }
+            Pattern::Tuple(parts) | Pattern::Or(parts) => {
+                for part in parts {
+                    self.bind(*part, None);
+                }
+            }
+            Pattern::List { elements, rest } => {
+                for part in elements.iter().chain(rest) {
+                    self.bind(*part, None);
+                }
+            }
+            Pattern::Error(_) | Pattern::Wildcard | Pattern::Literal(..) => {}
+        }
+    }
+
+    /// Something with its own end. A value that may not outlive it cannot be its value (MODE-04).
+    pub(super) fn scoped(
+        &mut self,
+        inside: impl FnOnce(&mut Self) -> Option<Limit>,
+    ) -> Option<Limit> {
+        self.scope += 1;
+        let limit = inside(self);
+        let leaves = limit.filter(|limit| limit.scope >= self.scope);
+        self.scope -= 1;
+        if let Some(limit) = leaves {
+            let how = Use::Leaves;
+            self.problems.push(Problem { limit, how });
+            return None;
+        }
+        limit
+    }
+
+    fn block(&mut self, statements: &[Statement], value: Option<ExprId>) -> Option<Limit> {
+        self.scoped(|values| {
+            for statement in statements {
+                match *statement {
+                    Statement::Let { pattern, value, .. } => {
+                        let limit = values.value(value);
+                        values.bind(pattern, limit);
+                    }
+                    Statement::Defer(value) | Statement::Expression(value) => {
+                        values.value(value);
+                    }
+                }
+            }
+            value.and_then(|value| values.value(value))
+        })
+    }
+}

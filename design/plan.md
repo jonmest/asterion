@@ -32,7 +32,7 @@ Step 4 has these parts, in this order:
 | 8. Floating-point numbers and `Char` | `1.5`, `'a'`, and their functions | Literals, calculations, comparisons, and text work. Functions such as `sqrt` and `f64.parse`, and the conversion from `f64` to `f32` are missing |
 | 9. `deriving` for every trait on opaque types | `opaque type Id = i32 deriving (Show)` | done |
 | 10. Templates with a tag | `sql"select ${id}"` | done |
-| 11. `local` and `kept` | The compiler checks what may be kept. Closures can then use `mut` variables from outside | |
+| 11. `local` and `kept` | The compiler checks what may be kept. Closures can then use `mut` variables from outside | done. A function type inside of another type, as in `List[fn(local Tx) -> i32]`, fits only where the same parameters are `local` |
 
 Step 5 has these parts. The rules for packages move from `later/packages.md` to the specification first.
 

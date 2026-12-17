@@ -200,7 +200,7 @@ impl BodyLowering<'_> {
             return Start::new(1, self.resume(first.node));
         }
         let name = self.base.symbol(token);
-        if let Some(local) = self.local(name, first.node) {
+        if let Some(local) = self.local(name) {
             return Start::new(1, Expr::Local(local));
         }
         if token.kind() == SyntaxKind::SelfKw {

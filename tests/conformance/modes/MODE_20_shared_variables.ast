@@ -1,0 +1,108 @@
+fn apply(change: fn(i32) -> i32, value: i32) -> i32 { change(value) }
+
+fn each(items: Array[i32], action: fn(i32) -> Unit) -> Unit {
+  for item in items { action(item) }
+}
+
+test "a closure changes a variable from outside" {
+  let mut total = 0
+  let add = |x: i32| { total = total + x }
+  add(1)
+  add(2)
+  assert(total == 3)
+  total = 10
+  add(5)
+  assert(total == 15)
+}
+
+test "a closure sees the changes that are made outside" {
+  let mut count = 1
+  let read = || count
+  count = 2
+  assert(read() == 2)
+  count = count + read()
+  assert(read() == 4)
+}
+
+test "the closure can be passed to a function that does not keep it" {
+  let mut calls = 0
+  let counted = |x| {
+    calls = calls + 1
+    x * 2
+  }
+  assert(apply(counted, 2) == 4 && apply(counted, 3) == 6 && calls == 2)
+  let mut sum = 0
+  each([1, 2, 3], |x| { sum = sum + x })
+  assert(sum == 6)
+}
+
+test "closures inside of closures share the same variable" {
+  let mut log = ""
+  let outer = |name: String| {
+    let inner = |part: String| { log = "${log}${part}" }
+    inner(name)
+    inner(".")
+  }
+  outer("a")
+  outer("b")
+  assert(log == "a.b.")
+}
+
+test "every round of a loop has its own variable" {
+  let mut total = 0
+  for i in 0..3 {
+    let mut own = i
+    let grow = || { own = own + 10 }
+    grow()
+    grow()
+    total = total + own
+  }
+  assert(total == 63)
+}
+
+fn counter(mut start: i32) -> i32 {
+  let next = || {
+    start = start + 1
+    start
+  }
+  next() + next()
+}
+
+test "a parameter with `mut` can be shared too" {
+  assert(counter(1) == 5)
+}
+
+effect Tick { fn tick() -> i32 }
+
+fn ticks() -> i32 does Tick { Tick.tick() + Tick.tick() + Tick.tick() }
+
+test "shared variables work together with handlers and failures" {
+  let mut seen = 0
+  let result = handle ticks() {
+    Tick.tick() => {
+      let bump = || { seen = seen + 1 }
+      bump()
+      resume(seen)
+    }
+  }
+  assert(result == 6 && seen == 3)
+  let mut tries = 0
+  let attempt = || {
+    tries = tries + 1
+    if tries < 3 { Fail.raise("again") }
+    tries
+  }
+  let first: Result[i32, String] = try attempt()
+  let second: Result[i32, String] = try attempt()
+  let third: Result[i32, String] = try attempt()
+  assert(first == Err("again") && second == Err("again") && third == Ok(3))
+}
+
+test "a copy keeps the value that the variable had" {
+  let mut count = 1
+  let now = count
+  let saved: fn() -> i32 = || now
+  count = 2
+  let all = [saved]
+  assert(saved() == 1 && count == 2 && all.len() == 1)
+}

@@ -8,15 +8,11 @@ impl Show for i32 { fn show(self) -> String { "" } }
 extern "c" { fn now() -> i64 does () }
 type A = { x: i32 } deriving (Show)
 type B[T: Show] = { x: T }
-fn f(x: local i32) -> i32 { x }
 fn g() -> i32 does Http { 1 }
 fn h(f: fn() -> i32 does Http) -> i32 { 1 }
-fn k(f: kept fn() -> i32) -> i32 { 1 }
 => main:4 error[FFI-01] `now`: `extern` for this target is not supported yet
 => main:5 error[TYP-24] `A`: deriving this trait is not supported yet
 => main:6 error[TYP-20] `Show`: bounds are not supported yet
-=> main:7 error[MODE-01] `local i32`: `local`, `kept`, `unique`, and `once` are not supported yet
-=> main:10 error[MODE-01] `kept fn() -> i32`: `local`, `kept`, `unique`, and `once` are not supported yet
 
 fn b() -> Unit { while true { break } }
 fn c() -> Unit { let mut x = 1; x = 2 }

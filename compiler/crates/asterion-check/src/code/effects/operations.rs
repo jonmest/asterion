@@ -72,6 +72,7 @@ impl Checker<'_, '_> {
             // "This can fail" says more than "`raise` can fail".
             name: (!is_failure).then_some(name),
             parameters: types.parameters,
+            local: types.local,
             names: Some(parameters.map(|parameter| parameter.name).collect()),
             result: types.result,
             row: self.unifier.types.add(Ty::Row(Row::sorted(effects))),

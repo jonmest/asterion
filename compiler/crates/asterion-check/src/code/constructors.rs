@@ -109,6 +109,8 @@ impl Checker<'_, '_> {
             Content::Positional(parameters) => {
                 let callable = Callable {
                     name: Some(instance.name),
+                    // What a value is made of is kept in it.
+                    local: parameters.iter().map(|_| false).collect(),
                     parameters,
                     names: None,
                     result: instance.ty,

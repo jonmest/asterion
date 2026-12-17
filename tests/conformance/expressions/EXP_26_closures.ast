@@ -1,6 +1,6 @@
 type Button = { on_click: fn(i32) -> i32 }
 
-fn twice(f: fn(i32) -> i32) -> fn(i32) -> i32 { |x| f(f(x)) }
+fn twice(f: kept fn(i32) -> i32) -> fn(i32) -> i32 { |x| f(f(x)) }
 
 fn double(x: i32) -> i32 { x * 2 }
 

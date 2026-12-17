@@ -4,7 +4,7 @@ use std::mem;
 
 use asterion_diag::{ErrorReported, Report};
 use asterion_resolve::{Expr, ExprId, LocalId, PatternId};
-use asterion_span::{NodeId, UnorderedMap};
+use asterion_span::{NodeId, UnorderedMap, UnorderedSet};
 use asterion_spec::SpecRule;
 
 use crate::checked::{Checked, ConstantUse, Creator, Evidence, Use};
@@ -50,6 +50,18 @@ pub(crate) struct Found {
     pub(crate) wanted: Vec<TypeAt>,
     /// The effects of the declaration.
     pub(crate) row: Option<TyId>,
+    pub(crate) passed: Passed,
+}
+
+/// Where values are passed, for the check of what may be kept (MODE-05).
+#[derive(Default)]
+pub(crate) struct Passed {
+    /// The arguments for parameters that may keep them.
+    pub(crate) kept: UnorderedSet<ExprId>,
+    /// The parameters of closures and of the clauses of `handle` that are `local`.
+    pub(crate) local: UnorderedSet<PatternId>,
+    /// The parameters of the declaration that are `local`.
+    pub(crate) parameters: Vec<LocalId>,
 }
 
 impl Found {

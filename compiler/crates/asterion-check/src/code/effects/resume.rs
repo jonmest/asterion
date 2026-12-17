@@ -106,6 +106,7 @@ impl Checker<'_, '_> {
         };
         let ty = Ty::Function(Function {
             parameters: Box::new([answer.value]),
+            local: Box::new([false]),
             result: answer.result,
             row: self.unifier.types.pure(),
         });

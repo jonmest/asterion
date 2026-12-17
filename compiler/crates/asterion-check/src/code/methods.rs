@@ -69,6 +69,9 @@ impl<'program> Checker<'program, '_> {
             parameter: names.and_then(|names| names.first()).copied(),
         };
         self.expect(ty, Want { ty: first, because }, self.node(receiver));
+        if callable.local.first() == Some(&false) {
+            self.found.passed.kept.insert(receiver);
+        }
         self.settle_associated_types();
         let call = Call {
             id,

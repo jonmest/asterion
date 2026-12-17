@@ -49,9 +49,7 @@ pub fn check_signature(item: ItemId, signature: &Signature, context: &Context<'_
     if let SignatureKind::Type(TypeDefinition::Alias(target), _) = &signature.kind {
         written.alias(*target, source);
     } else {
-        for ty in types_in(&signature.kind) {
-            written.ty(ty, source);
-        }
+        check_types(&mut written, &signature.kind, source);
     }
     match &signature.kind {
         SignatureKind::Function(function) => {
@@ -268,6 +266,37 @@ pub(crate) fn types_in(kind: &SignatureKind) -> Vec<TypeId> {
         }
         SignatureKind::Trait(_) | SignatureKind::Test | SignatureKind::Unsupported => Vec::new(),
     }
+}
+
+/// Reports the problems of the types that a declaration mentions directly.
+fn check_types(written: &mut Written<'_, '_>, kind: &SignatureKind, source: Source<'_>) {
+    let parameters = parameters_in(kind);
+    for ty in types_in(kind) {
+        if parameters.contains(&ty) {
+            written.parameter(ty, source);
+        } else {
+            written.ty(ty, source);
+        }
+    }
+}
+
+/// The types of the parameters of a function, or of the operations of an effect.
+fn parameters_in(kind: &SignatureKind) -> Vec<TypeId> {
+    let functions: Vec<&FunctionSignature> = match kind {
+        SignatureKind::Function(function) => vec![function],
+        SignatureKind::Effect(operations) => operations
+            .iter()
+            .map(|operation| &operation.function)
+            .collect(),
+        SignatureKind::Type(..)
+        | SignatureKind::Const(_)
+        | SignatureKind::Impl(_)
+        | SignatureKind::Trait(_)
+        | SignatureKind::Test
+        | SignatureKind::Unsupported => Vec::new(),
+    };
+    let parameters = functions.iter().flat_map(|function| &function.parameters);
+    parameters.map(|parameter| parameter.ty).collect()
 }
 
 fn types_of(function: &FunctionSignature) -> impl Iterator<Item = TypeId> {

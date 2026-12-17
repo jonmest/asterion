@@ -14,6 +14,7 @@ mod context;
 mod declaration;
 mod found;
 mod matches;
+mod modes;
 mod program;
 mod traits;
 mod types;

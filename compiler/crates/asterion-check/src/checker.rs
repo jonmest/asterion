@@ -23,6 +23,7 @@ use crate::traits::associated::{Waiting, WithoutTrait};
 use crate::traits::functions;
 use crate::types::display::Writer;
 use crate::types::mismatch::{Because, Want};
+use crate::types::modes::Parameter;
 use crate::types::ty::{self, Ty, TyId, Types};
 use crate::types::unify::{Origin, Unifier, Unknown, VariableKind};
 use crate::types::written::{self, Source, Written};
@@ -122,8 +123,11 @@ impl<'program> Checker<'program, '_> {
             SignatureKind::Function(function) => {
                 let parameters = self.body.parameters.iter().zip(&function.parameters);
                 for (local, parameter) in parameters {
-                    let ty = self.own_type(parameter.ty);
+                    let Parameter { ty, is_local } = self.own_parameter(parameter.ty);
                     self.found.locals.insert(*local, ty);
+                    if is_local {
+                        self.found.passed.parameters.push(*local);
+                    }
                     self.visible.push(*local);
                 }
                 row = self.own_row(&function.effects);
@@ -167,6 +171,18 @@ impl<'program> Checker<'program, '_> {
         self.convert_and_record(ty, &self.signature.types, &mut hidden)
     }
 
+    /// The type of a parameter of this declaration.
+    fn own_parameter(&mut self, ty: TypeId) -> Parameter {
+        let mut hidden = Diagnostics::default();
+        let mut is_local = false;
+        let ty = self.in_written(&self.signature.types, &mut hidden, |written, source| {
+            let parameter = written.parameter(ty, source);
+            is_local = parameter.is_local;
+            parameter.ty
+        });
+        Parameter { ty, is_local }
+    }
+
     /// A type that is written in the code.
     pub(crate) fn annotation(&mut self, ty: TypeId) -> TyId {
         let mut diagnostics = Diagnostics::default();
@@ -174,6 +190,19 @@ impl<'program> Checker<'program, '_> {
         let ty = self.convert_and_record(ty, &self.body.types, &mut diagnostics);
         self.diagnostics = diagnostics;
         ty
+    }
+
+    /// The type that is written for a parameter of a closure.
+    pub(crate) fn parameter_annotation(&mut self, ty: TypeId) -> Parameter {
+        let mut diagnostics = mem::take(&mut self.diagnostics);
+        let mut is_local = false;
+        let ty = self.in_written(&self.body.types, &mut diagnostics, |written, source| {
+            let parameter = written.parameter(ty, source);
+            is_local = parameter.is_local;
+            parameter.ty
+        });
+        self.diagnostics = diagnostics;
+        Parameter { ty, is_local }
     }
 
     fn convert_and_record(
@@ -332,6 +361,7 @@ impl<'program> Checker<'program, '_> {
         self.check_numbers();
         self.report_holes();
         self.check_evidence();
+        self.check_modes();
         let mut checked = self.collect();
         self.check_choices(&mut checked);
         checked

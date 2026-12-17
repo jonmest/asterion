@@ -1,6 +1,5 @@
 ---
 source: crates/asterion-check/tests/it/cases.rs
-assertion_line: 92
 expression: "report(include_str!(\"../cases/loops.txt\"))"
 ---
 type Order = { id: i32, size: (i32, i32) }
@@ -41,17 +40,6 @@ fn seven() -> fn(i32) -> i32 { |x| { if x > 0 { return true }; x } }
 => main:6 error[TYP-15] `"a"`: this should be `i32`, but is `String` [line 6: the type of the result]
 => main:6 error[TYP-15] `return`: this should be `i32`, but is `Unit` [line 6: the type of the result]
 => main:7 error[TYP-15] `true`: this should be `i32`, but is `Bool` (this is the result of the closure)
-
-fn one() -> Unit { let mut x = 1; let f = || x; let _ = f(); x = 2 }
-fn two() -> Unit { let mut x = 1; let f = || x = 2; f() }
-fn three() -> fn() -> i32 { || { let mut x = 1; x = x + 1; x } }
-fn four() -> fn() -> i32 { || { let mut x = 1; let f = || x; x = 2; f() } }
-fn five(mut x: i32) -> List[i32] { [1, 2].map(|y| x + y) }
-=> main:1 error[MODE-20] `x`: closures that use a `mut` variable from outside are not supported yet (copy its value before the closure, as in `let now = x`)
-=> main:2 error[MODE-20] `x`: closures that use a `mut` variable from outside are not supported yet (copy its value before the closure, as in `let now = x`)
-=> main:4 error[MODE-20] `x`: closures that use a `mut` variable from outside are not supported yet (copy its value before the closure, as in `let now = x`)
-=> main:5 error[TYP-15] `[1, 2].map(|y| x + y)`: this should be `List[i32]`, but is `Array[i32]` [line 5: the type of the result]
-=> main:5 error[MODE-20] `x`: closures that use a `mut` variable from outside are not supported yet (copy its value before the closure, as in `let now = x`)
 
 effect Ask { fn ask() -> i32 }
 fn one(f: fn() -> i32 does Ask) -> i32 {

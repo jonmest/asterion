@@ -311,8 +311,12 @@ impl<'program> Checker<'program, '_> {
             })
         };
         self.scoped(|checker| {
-            for (pattern, ty) in clause.parameters.iter().zip(&types.parameters) {
+            let parameters = types.parameters.iter().zip(&types.local);
+            for (pattern, (ty, is_local)) in clause.parameters.iter().zip(parameters) {
                 checker.only_pattern(*pattern, *ty);
+                if *is_local {
+                    checker.found.passed.local.insert(*pattern);
+                }
             }
             checker.with_resume(resume, |checker| checker.expr(clause.value, Some(want)));
         });

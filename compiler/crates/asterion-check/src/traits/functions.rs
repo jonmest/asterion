@@ -365,6 +365,15 @@ impl<'program> Pair<'program, '_> {
                 self.report(SpecRule::TYP_19, place, message);
             }
         }
+        let modes = found.local.iter().zip(&expected.local);
+        for ((keeps_nothing, wanted), parameter) in modes.zip(&own.function.parameters) {
+            if *wanted && !*keeps_nothing {
+                let place = Location::node(self.item, node_of(own.signature, parameter.ty));
+                let message =
+                    "the trait does not keep this argument, so this function cannot either";
+                self.report(SpecRule::MODE_17, place, message.to_owned());
+            }
+        }
         self.compare_fixed(&mut unifier, &parameters, &arguments);
         self.compare_effects(&mut unifier, &parameters, expected.row);
     }

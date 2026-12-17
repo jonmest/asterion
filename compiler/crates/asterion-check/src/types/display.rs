@@ -107,7 +107,19 @@ impl<T: Lookup> Writer<'_, '_, T> {
                     row if row == "()" => String::new(),
                     row => format!(" does {row}"),
                 };
-                format!("fn({}) -> {result}{effects}", list(&function.parameters))
+                let parameters = function.parameters.iter().zip(&function.local);
+                let parameters = parameters.map(|(parameter, is_local)| {
+                    let text = self.write(*parameter, style, depth + 1);
+                    // A function is `local` without the word, and other types with it (MODE-41).
+                    let is_function = matches!(self.types.look_up(*parameter), Ty::Function(_));
+                    match (is_function, is_local) {
+                        (true, false) => format!("kept {text}"),
+                        (false, true) => format!("local {text}"),
+                        (true, true) | (false, false) => text,
+                    }
+                });
+                let parameters = parameters.collect::<Vec<_>>().join(", ");
+                format!("fn({parameters}) -> {result}{effects}")
             }
             Ty::Row(_) => self.row(ty, style, depth),
         }

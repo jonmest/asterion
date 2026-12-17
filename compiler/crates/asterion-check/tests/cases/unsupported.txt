@@ -4,10 +4,8 @@ impl Show for i32 { fn show(self) -> String { "" } }
 extern "c" { fn now() -> i64 does () }
 type A = { x: i32 } deriving (Show)
 type B[T: Show] = { x: T }
-fn f(x: local i32) -> i32 { x }
 fn g() -> i32 does Http { 1 }
 fn h(f: fn() -> i32 does Http) -> i32 { 1 }
-fn k(f: kept fn() -> i32) -> i32 { 1 }
 ----
 fn b() -> Unit { while true { break } }
 fn c() -> Unit { let mut x = 1; x = 2 }

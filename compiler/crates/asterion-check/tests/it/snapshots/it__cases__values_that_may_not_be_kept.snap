@@ -1,0 +1,179 @@
+---
+source: crates/asterion-check/tests/it/cases.rs
+expression: "report(include_str!(\"../cases/modes.txt\"))"
+---
+type Tx = { id: i32 } deriving (Eq)
+type Holder = { tx: Tx }
+fn keep(tx: Tx) -> i32 { tx.id }
+fn id[T](value: T) -> T { value }
+fn returned(tx: local Tx) -> Tx { tx }
+fn in_record(tx: local Tx) -> Holder { Holder { tx } }
+fn in_option(tx: local Tx) -> Option[Tx] { Some(tx) }
+fn in_tuple(tx: local Tx) -> (Tx, i32) { (tx, 1) }
+fn in_list(tx: local Tx) -> List[Tx] { [tx] }
+fn in_array(tx: local Tx) -> Array[Tx] { [tx] }
+fn passed(tx: local Tx) -> i32 { keep(tx) }
+fn generic(tx: local Tx) -> i32 { id(tx).id }
+fn through_variable(tx: local Tx) -> Tx { let other = tx; other }
+fn through_if(tx: local Tx, flag: Bool) -> Tx { if flag { tx } else { Tx { id: 2 } } }
+fn through_match(tx: local Tx) -> Tx { match tx { other => other } }
+fn early(tx: local Tx) -> Tx { return tx }
+fn raised(tx: local Tx) -> i32 does Fail[Tx] { Fail.raise(tx) }
+fn tried(tx: local Tx) -> Result[Tx, String] { try { if tx.id == 0 { Fail.raise("zero") }; tx } }
+fn compared(tx: local Tx, other: local Tx) -> Bool { tx == other }
+fn in_text(count: local i32) -> String { "${count}" }
+fn changed(tx: local Tx, mut holder: Holder) -> Holder { holder.tx = tx; holder }
+fn number(count: local i32) -> i32 { count }
+=> main:5 error[MODE-05] `tx`: `tx` is `local`, so it cannot be returned
+=> main:6 error[MODE-05] `tx`: `tx` is `local`, so it cannot be put into another value
+=> main:7 error[MODE-05] `tx`: `tx` is `local`, so it cannot be put into another value
+=> main:8 error[MODE-05] `tx`: `tx` is `local`, so it cannot be put into another value
+=> main:9 error[MODE-05] `tx`: `tx` is `local`, so it cannot be put into another value
+=> main:10 error[MODE-05] `tx`: `tx` is `local`, so it cannot be put into another value
+=> main:11 error[MODE-05] `tx`: `tx` is `local`, so it cannot be passed to a parameter that may keep it
+=> main:12 error[MODE-05] `tx`: `tx` is `local`, so it cannot be passed to a parameter that may keep it
+=> main:13 error[MODE-05] `other`: `tx` is `local`, so it cannot be returned
+=> main:14 error[MODE-05] `tx`: `tx` is `local`, so it cannot be returned
+=> main:15 error[MODE-05] `other`: `tx` is `local`, so it cannot be returned
+=> main:16 error[MODE-05] `tx`: `tx` is `local`, so it cannot be returned
+=> main:17 error[MODE-05] `tx`: `tx` is `local`, so it cannot be passed to a parameter that may keep it
+=> main:18 error[MODE-05] `tx`: `tx` is `local`, so it cannot be put into another value
+=> main:19 error[MODE-05] `tx`: `tx` is `local`, so it cannot be used where any value can be kept
+=> main:19 error[MODE-05] `other`: `other` is `local`, so it cannot be used where any value can be kept
+=> main:20 error[MODE-05] `count`: `count` is `local`, so it cannot be used where any value can be kept
+=> main:21 error[MODE-05] `tx`: `tx` is `local`, so it cannot be put into another value
+=> main:22 error[MODE-05] `count`: `count` is `local`, so it cannot be returned
+
+type Tx = { id: i32 }
+type Button = { on_click: fn() -> i32 }
+fn transaction[T, E](body: fn(local Tx) -> T does E) -> T does E { body(Tx { id: 1 }) }
+fn button(on_click: kept fn() -> i32) -> Button { Button { on_click } }
+fn function_kept(make: fn() -> i32) -> Button { Button { on_click: make } }
+fn function_passed(make: fn() -> i32) -> Button { button(make) }
+fn closure_kept(make: fn() -> i32) -> Button { button(|| make() + 1) }
+fn function_returned(make: fn() -> i32) -> fn() -> i32 { make }
+fn closure_returned(tx: local Tx) -> fn() -> i32 { || tx.id }
+fn closure_in_closure(tx: local Tx) -> fn() -> fn() -> i32 { || || tx.id }
+fn from_transaction() -> Tx { transaction(|tx| tx) }
+fn wrapped() -> Option[Tx] { transaction(|tx| Some(tx)) }
+fn from_closure(tx: local Tx) -> Tx { let get = || tx; get() }
+fn assigned(make: fn() -> i32) -> i32 { let mut current = || 1; current = make; current() }
+fn in_loop(make: fn() -> i32) -> Button {
+  let mut current = || 1
+  let mut found = button(current)
+  while (found.on_click)() < 5 { found = button(current); current = make }
+  found
+}
+fn annotated() -> Tx { let get = |tx: local Tx| tx; get(Tx { id: 1 }) }
+type Handler = fn() -> i32
+fn alias_returned(make: Handler) -> Handler { make }
+fn alias_kept(make: kept Handler) -> Handler { make }
+fn of_parameter[T](make: T) -> T { make }
+fn uses_parameter(make: fn() -> i32) -> i32 { (of_parameter(make))() }
+=> main:5 error[MODE-05] `make`: `make` is `local`, so it cannot be put into another value (a function that is passed is `local`; write `kept` before the type of `make` to keep it)
+=> main:6 error[MODE-05] `make`: `make` is `local`, so it cannot be passed to a parameter that may keep it (a function that is passed is `local`; write `kept` before the type of `make` to keep it)
+=> main:7 error[MODE-05] `|| make() + 1`: this closure uses `make`, which is `local`, so it cannot be passed to a parameter that may keep it (a function that is passed is `local`; write `kept` before the type of `make` to keep it)
+=> main:8 error[MODE-05] `make`: `make` is `local`, so it cannot be returned (a function that is passed is `local`; write `kept` before the type of `make` to keep it)
+=> main:9 error[MODE-05] `|| tx.id`: this closure uses `tx`, which is `local`, so it cannot be returned
+=> main:10 error[MODE-05] `|| || tx.id`: this closure uses `tx`, which is `local`, so it cannot be returned
+=> main:10 error[MODE-05] `|| tx.id`: this closure uses `tx`, which is `local`, so it cannot be returned
+=> main:11 error[MODE-05] `tx`: `tx` is `local`, so it cannot be returned
+=> main:12 error[MODE-05] `tx`: `tx` is `local`, so it cannot be put into another value
+=> main:13 error[MODE-05] `tx`: `tx` is `local`, so it cannot be returned
+=> main:14 error[MODE-05] `make`: `make` is `local`, so it cannot be put into `current`, which holds values that may be kept (a function that is passed is `local`; write `kept` before the type of `make` to keep it)
+=> main:18 error[MODE-05] `make`: `make` is `local`, so it cannot be put into `current`, which holds values that may be kept (a function that is passed is `local`; write `kept` before the type of `make` to keep it)
+=> main:21 error[MODE-05] `tx`: `tx` is `local`, so it cannot be returned
+=> main:23 error[MODE-05] `make`: `make` is `local`, so it cannot be returned (a function that is passed is `local`; write `kept` before the type of `make` to keep it)
+=> main:26 error[MODE-05] `make`: `make` is `local`, so it cannot be passed to a parameter that may keep it (a function that is passed is `local`; write `kept` before the type of `make` to keep it)
+
+type Button = { on_click: fn() -> i32 }
+fn button(on_click: kept fn() -> i32) -> Button { Button { on_click } }
+fn shared() -> fn() -> i32 { let mut count = 0; || { count = count + 1; count } }
+fn shared_in_block() -> i32 { let next = { let mut count = 0; || count }; next() }
+fn shared_kept() -> Button { let mut count = 0; button(|| count) }
+fn shared_stored() -> List[fn() -> i32] { let mut count = 0; [|| count] }
+fn shared_parameter(mut count: i32) -> fn() -> i32 { || count }
+fn shared_inside() -> fn() -> i32 { let mut count = 0; || { let inner = || count; inner() } }
+fn shared_outer() -> i32 {
+  let mut keep = || 0
+  let result = { let mut count = 1; keep = || count; keep() }
+  result + keep()
+}
+fn copied() -> fn() -> i32 { let mut count = 0; count = 1; let now = count; || now }
+fn own() -> fn() -> i32 { || { let mut count = 0; count = count + 1; count } }
+=> main:3 error[MODE-20] `|| { count = count + 1; count }`: this closure shares the variable `count`, so it cannot leave the block of `count` (to use the value that `count` has now, copy it first, as in `let now = count`)
+=> main:4 error[MODE-20] `|| count`: this closure shares the variable `count`, so it cannot leave the block of `count` (to use the value that `count` has now, copy it first, as in `let now = count`)
+=> main:5 error[MODE-20] `|| count`: this closure shares the variable `count`, so it cannot be passed to a parameter that may keep it (to use the value that `count` has now, copy it first, as in `let now = count`)
+=> main:6 error[MODE-20] `|| count`: this closure shares the variable `count`, so it cannot be put into another value (to use the value that `count` has now, copy it first, as in `let now = count`)
+=> main:7 error[MODE-20] `|| count`: this closure shares the variable `count`, so it cannot be returned (to use the value that `count` has now, copy it first, as in `let now = count`)
+=> main:8 error[MODE-20] `|| { let inner = || count; inner() }`: this closure shares the variable `count`, so it cannot leave the block of `count` (to use the value that `count` has now, copy it first, as in `let now = count`)
+=> main:11 error[MODE-20] `|| count`: this closure shares the variable `count`, so it cannot be put into `keep`, which holds values that may be kept (to use the value that `count` has now, copy it first, as in `let now = count`)
+
+type Tx = { id: i32 }
+effect Ask { fn ask(make: fn() -> i32) -> i32 }
+effect Give { fn give(tx: local Tx) -> i32 }
+effect Take { fn take() -> Tx }
+fn kept_in_clause() -> fn() -> i32 {
+  let mut saved = || 0
+  let _ = handle Ask.ask(|| 1) { Ask.ask(make) => { saved = make; resume(make()) } }
+  saved
+}
+fn used_in_clause() -> i32 { handle Ask.ask(|| 1) { Ask.ask(make) => resume(make()) } }
+fn clause_value() -> Tx { handle { let _ = Give.give(Tx { id: 1 }); Tx { id: 2 } } { Give.give(tx) => tx } }
+fn clause_reads() -> i32 { handle Give.give(Tx { id: 1 }) { Give.give(tx) => resume(tx.id) } }
+fn answer_is_local(tx: local Tx) -> i32 { handle Take.take().id { Take.take() => resume(tx) } }
+fn value_is_local(make: fn() -> i32) -> fn() -> i32 { handle { let _ = Take.take(); make } { Take.take() => make } }
+fn value_through_return(tx: local Tx) -> Tx {
+  handle { let _ = Take.take(); tx } { Take.take() => resume(Tx { id: 1 }), return value => value }
+}
+=> main:7 error[MODE-05] `make`: `make` is `local`, so it cannot be put into `saved`, which holds values that may be kept (a function that is passed is `local`; write `kept` before the type of `make` to keep it)
+=> main:11 error[MODE-04] `tx`: `tx` is `local`, so it cannot leave the code that it was passed to
+=> main:13 error[MODE-05] `tx`: `tx` is `local`, so it cannot be given to `resume`
+=> main:14 error[MODE-05] `make`: `make` is `local`, so it cannot be returned (a function that is passed is `local`; write `kept` before the type of `make` to keep it)
+=> main:16 error[MODE-05] `value`: `tx` is `local`, so it cannot be returned
+
+type Tx = { id: i32 }
+trait Runner { fn run(self, body: fn() -> i32) -> i32 }
+trait Keeper { fn keep(self, body: kept fn() -> i32) -> i32 }
+trait Reader { fn read(local self) -> i32 }
+type A = { a: i32 }
+impl Runner for A { fn run(self, body: kept fn() -> i32) -> i32 { body() } }
+impl Keeper for A { fn keep(self, body: fn() -> i32) -> i32 { body() } }
+impl Reader for A { fn read(self) -> i32 { self.a } }
+impl Reader for Tx { fn read(local self) -> i32 { self.id } }
+fn keep(tx: Tx) -> i32 { tx.id }
+fn load(tx: local Tx) -> i32 { tx.id }
+fn transaction[T, E](body: fn(local Tx) -> T does E) -> T does E { body(Tx { id: 1 }) }
+fn ordinary[T](body: fn(Tx) -> T) -> T { body(Tx { id: 1 }) }
+fn wrong() -> i32 { transaction(keep) }
+fn right() -> i32 { transaction(load) + ordinary(load) + ordinary(keep) + transaction(|tx| tx.read()) }
+fn annotated() -> i32 { ordinary(|tx: local Tx| load(tx)) + transaction(|tx: Tx| keep(tx)) }
+fn shown(keeps: fn(kept fn() -> i32) -> i32) -> i32 { keeps }
+fn in_list(all: List[fn(local Tx) -> i32]) -> List[fn(Tx) -> i32] { all }
+=> main:6 error[MODE-17] `kept fn() -> i32`: the trait does not keep this argument, so this function cannot either [line 2: the function in the trait `Runner`]
+=> main:8 error[MODE-17] `self`: the trait does not keep this argument, so this function cannot either [line 4: the function in the trait `Reader`]
+=> main:14 error[TYP-15] `keep`: `body` of `transaction` should be `fn(local Tx) -> i32`, but is `fn(Tx) -> i32` (a function that may keep an argument does not fit where that argument is `local`)
+=> main:16 error[TYP-15] `|tx: Tx| keep(tx)`: `body` of `transaction` should be `fn(local Tx) -> i32`, but is `fn(Tx) -> i32` (a function that may keep an argument does not fit where that argument is `local`)
+=> main:17 error[TYP-15] `keeps`: this should be `i32`, but is `fn(kept fn() -> i32) -> i32` (this is a function; add `(...)` to call it) [line 17: the type of the result]
+=> main:18 error[TYP-15] `all`: this should be `List[fn(Tx) -> i32]`, but is `List[fn(local Tx) -> i32]` [line 18: the type of the result]
+
+type Tx = { id: i32 }
+fn result(tx: Tx) -> local Tx { tx }
+type Wrong = { tx: local Tx, make: kept fn() -> i32 }
+fn local_function(make: local fn() -> i32) -> i32 { make() }
+fn kept_value(tx: kept Tx) -> i32 { tx.id }
+fn both(make: local kept fn() -> i32) -> i32 { make() }
+fn in_code() -> i32 { let tx: local Tx = Tx { id: 1 }; tx.id }
+fn inside(all: List[local Tx]) -> i32 { 1 }
+fn later(tx: unique Tx) -> i32 { 1 }
+type Alias = local Tx
+=> main:2 error[MODE-36] `local Tx`: `local` is written only before the type of a parameter
+=> main:3 error[MODE-36] `local Tx`: `local` is written only before the type of a parameter
+=> main:3 error[MODE-41] `kept fn() -> i32`: `kept` is written only before the function type of a parameter
+=> main:4 error[MODE-41] `local fn() -> i32`: a function that is passed is `local` already, so the word is not written here
+=> main:5 error[MODE-41] `kept Tx`: `kept` is written only before the type of a function
+=> main:6 error[MODE-36] `local kept fn() -> i32`: only one of `local` and `kept` can be written before a type
+=> main:7 error[MODE-36] `local Tx`: `local` is written only before the type of a parameter
+=> main:8 error[MODE-36] `local Tx`: `local` is written only before the type of a parameter
+=> main:9 error[MODE-01] `unique Tx`: `unique` and `once` are not supported yet
+=> main:10 error[MODE-36] `local Tx`: `local` is written only before the type of a parameter

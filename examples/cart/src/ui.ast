@@ -11,13 +11,13 @@ pub type Cmd[Msg] =
 
 pub fn none[Msg]() -> Cmd[Msg] { Nothing }
 
-pub fn after[Msg](time: i32, message: fn() -> Msg) -> Cmd[Msg] { After { time, message } }
+pub fn after[Msg](time: i32, message: kept fn() -> Msg) -> Cmd[Msg] { After { time, message } }
 
 extern "js" from "./ui/page.js" {
   fn start[Model, Msg](
     model: Model,
-    update: fn(Model, Msg) -> (Model, Cmd[Msg]),
-    view: fn(Model) -> Html[Msg],
+    update: kept fn(Model, Msg) -> (Model, Cmd[Msg]),
+    view: kept fn(Model) -> Html[Msg],
   ) -> Unit does IO
 }
 
@@ -25,8 +25,8 @@ extern "js" from "./ui/page.js" {
 /// is shown again.
 pub fn run[Model, Msg](
   model: Model,
-  update: fn(Model, Msg) -> (Model, Cmd[Msg]),
-  view: fn(Model) -> Html[Msg],
+  update: kept fn(Model, Msg) -> (Model, Cmd[Msg]),
+  view: kept fn(Model) -> Html[Msg],
 ) -> Unit does IO {
   start(model, update, view)
 }

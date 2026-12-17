@@ -53,6 +53,9 @@ pub struct Associated {
 pub struct Function {
     /// The types of its parameters.
     pub parameters: Box<[TyId]>,
+    /// For each parameter, whether it is `local`: the function does not keep the argument
+    /// (MODE-41).
+    pub local: Box<[bool]>,
     /// The type of its result.
     pub result: TyId,
     /// Its effects.
@@ -186,6 +189,7 @@ impl Ty {
             Self::Effect(item, parts) => Self::Effect(*item, all(parts)?),
             Self::Function(function) => Self::Function(Function {
                 parameters: all(&function.parameters)?,
+                local: function.local.clone(),
                 result: change(function.result)?,
                 row: change(function.row)?,
             }),

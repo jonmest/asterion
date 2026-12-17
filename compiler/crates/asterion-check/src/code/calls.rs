@@ -19,6 +19,8 @@ pub(crate) struct Callable {
     /// Its name, if it has one.
     pub(crate) name: Option<Symbol>,
     pub(crate) parameters: Box<[TyId]>,
+    /// Which parameters do not keep their argument (MODE-41).
+    pub(crate) local: Box<[bool]>,
     /// The names of the parameters, if arguments can use them.
     pub(crate) names: Option<Vec<Symbol>>,
     pub(crate) result: TyId,
@@ -30,6 +32,7 @@ impl Callable {
     pub(crate) fn ty(&self) -> Ty {
         Ty::Function(Function {
             parameters: self.parameters.clone(),
+            local: self.local.clone(),
             result: self.result,
             row: self.row,
         })
@@ -119,6 +122,7 @@ impl Checker<'_, '_> {
             Ty::Function(function) => Ok(Callable {
                 name,
                 parameters: function.parameters,
+                local: function.local,
                 names: None,
                 result: function.result,
                 row: function.row,
@@ -218,6 +222,7 @@ impl Checker<'_, '_> {
         Ok(Callable {
             name: Some(item.name),
             parameters: types.parameters,
+            local: types.local,
             names: Some(names.collect()),
             result: types.result,
             row: types.row,
@@ -375,6 +380,9 @@ impl Checker<'_, '_> {
                     function: callable.name,
                     parameter: names.and_then(|names| names.get(*position)).copied(),
                 };
+                if callable.local.get(*position) == Some(&false) {
+                    self.found.passed.kept.insert(argument.value);
+                }
                 let ty = callable.parameters.get(*position);
                 let want = ty.map(|ty| Want { ty: *ty, because });
                 self.expr(argument.value, want);
@@ -417,6 +425,8 @@ impl Checker<'_, '_> {
             Content::Nothing => instance.ty,
             Content::Positional(parameters) => {
                 let function = Function {
+                    // What a value is made of is kept in it.
+                    local: parameters.iter().map(|_| false).collect(),
                     parameters,
                     result: instance.ty,
                     row: self.unifier.types.pure(),

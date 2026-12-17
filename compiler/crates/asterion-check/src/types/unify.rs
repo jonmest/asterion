@@ -237,6 +237,9 @@ impl Unifier {
         right: &Function,
         depth: usize,
     ) -> Result<(), Mismatch> {
+        if left.local != right.local {
+            return Err(Mismatch::Different);
+        }
         self.all_equal(&left.parameters, &right.parameters, depth)?;
         self.equal(left.result, right.result, depth + 1)?;
         self.equal(left.row, right.row, depth + 1)

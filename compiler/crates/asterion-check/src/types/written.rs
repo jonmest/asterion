@@ -13,6 +13,7 @@ use crate::context::{Context, Declared};
 use crate::traits::bounds;
 use crate::traits::bounds::Known;
 use crate::types::limits::{ALIAS_DEPTH, ALIASES, TYPE_DEPTH};
+use crate::types::modes::Parameters;
 use crate::types::ty::{self, Associated, Ty, TyId, Types};
 
 /// Turns types as they are written into complete types.
@@ -21,7 +22,7 @@ use crate::types::ty::{self, Associated, Ty, TyId, Types};
 /// can contain errors as well, but those are reported when it is their turn.
 pub(crate) struct Written<'program, 'state> {
     context: Context<'program>,
-    types: &'state mut Types,
+    pub(super) types: &'state mut Types,
     diagnostics: &'state mut Diagnostics,
     /// The declaration that is checked.
     item: ItemId,
@@ -133,20 +134,21 @@ impl<'program, 'state> Written<'program, 'state> {
                 self.add(Ty::Tuple(parts), node)
             }
             TypeRef::Function(function) => {
-                let parameters = self.all(&function.parameters, source);
+                let Parameters {
+                    types: parameters,
+                    local,
+                } = self.parameters(&function.parameters, source);
                 let result = self.ty(function.result, source);
                 let row = self.row(&function.effects, source, node);
                 let function = ty::Function {
                     parameters,
+                    local,
                     result,
                     row,
                 };
                 self.add(Ty::Function(function), node)
             }
-            TypeRef::WithModes(..) => {
-                let what = "`local`, `kept`, `unique`, and `once` are";
-                self.unsupported(SpecRule::MODE_01, node, what)
-            }
+            TypeRef::WithModes(modes, _) => self.misplaced_mode(modes, node),
             TypeRef::Associated(param, name) => self.associated(*param, *name, source, node),
             TypeRef::Row(_) => self.unsupported(SpecRule::EFF_38, node, ROW_PARAMETERS),
         }
@@ -363,7 +365,7 @@ impl<'program, 'state> Written<'program, 'state> {
         Location::node(self.item, node)
     }
 
-    fn error(&mut self, rule: SpecRule, node: NodeId, message: String) -> ErrorReported {
+    pub(super) fn error(&mut self, rule: SpecRule, node: NodeId, message: String) -> ErrorReported {
         let report = Report::new(rule, self.place(node), message);
         if self.origin.is_some() {
             // The declaration of the alias reports this.
@@ -372,7 +374,7 @@ impl<'program, 'state> Written<'program, 'state> {
         self.diagnostics.error(report)
     }
 
-    fn unsupported(&mut self, rule: SpecRule, node: NodeId, what: &str) -> TyId {
+    pub(super) fn unsupported(&mut self, rule: SpecRule, node: NodeId, what: &str) -> TyId {
         let error = self.error(rule, node, not_supported(what));
         self.types.error(error)
     }
@@ -437,6 +439,8 @@ pub(crate) fn not_supported(what: &str) -> String {
 /// The types of a function.
 pub(crate) struct FunctionTypes {
     pub(crate) parameters: Box<[TyId]>,
+    /// Which parameters do not keep their argument (MODE-41).
+    pub(crate) local: Box<[bool]>,
     pub(crate) result: TyId,
     pub(crate) row: TyId,
 }
@@ -446,6 +450,7 @@ impl FunctionTypes {
     pub(crate) fn change(self, mut change: impl FnMut(TyId) -> TyId) -> Self {
         Self {
             parameters: self.parameters.iter().map(|ty| change(*ty)).collect(),
+            local: self.local,
             result: change(self.result),
             row: change(self.row),
         }
@@ -458,10 +463,18 @@ pub(crate) fn function_types(
     function: &FunctionSignature,
     source: Source<'_>,
 ) -> FunctionTypes {
-    let parameters = function.parameters.iter();
-    let parameters = parameters.map(|parameter| written.ty(parameter.ty, source));
+    let parameters: Vec<_> = function
+        .parameters
+        .iter()
+        .map(|parameter| parameter.ty)
+        .collect();
+    let Parameters {
+        types: parameters,
+        local,
+    } = written.parameters(&parameters, source);
     FunctionTypes {
-        parameters: parameters.collect(),
+        parameters,
+        local,
         result: written.ty(function.result, source),
         row: written.row(&function.effects, source, NodeId::ROOT),
     }

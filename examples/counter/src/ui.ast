@@ -6,8 +6,8 @@ import ui/html.{Html}
 extern "js" from "./ui/page.js" {
   fn start[Model, Msg](
     model: Model,
-    update: fn(Model, Msg) -> Model,
-    view: fn(Model) -> Html[Msg],
+    update: kept fn(Model, Msg) -> Model,
+    view: kept fn(Model) -> Html[Msg],
   ) -> Unit does IO
 }
 
@@ -15,8 +15,8 @@ extern "js" from "./ui/page.js" {
 /// is shown again.
 pub fn run[Model, Msg](
   model: Model,
-  update: fn(Model, Msg) -> Model,
-  view: fn(Model) -> Html[Msg],
+  update: kept fn(Model, Msg) -> Model,
+  view: kept fn(Model) -> Html[Msg],
 ) -> Unit does IO {
   start(model, update, view)
 }

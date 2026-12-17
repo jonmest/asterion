@@ -81,15 +81,23 @@ impl Checker<'_, '_> {
     }
 
     /// Makes two types equal. A function may have fewer effects than the type that is needed
-    /// (EFF-09).
+    /// (EFF-09), and it may leave alone an argument that it would be allowed to keep (MODE-17).
     fn usable(&mut self, found: TyId, want: TyId, node: NodeId) -> Result<(), Mismatch> {
         let functions = (self.unifier.get(found), self.unifier.get(want));
         let (Ty::Function(function), Ty::Function(wanted)) = functions else {
             return self.unifier.unify(want, found);
         };
         let (from, to) = (function.row, wanted.row);
+        let mut modes = function.local.iter().zip(&wanted.local);
+        let keeps_less = modes.all(|(own, wanted)| *own || !*wanted);
+        let local = if keeps_less && function.local.len() == wanted.local.len() {
+            wanted.local.clone()
+        } else {
+            function.local.clone()
+        };
         let same_effects = Function {
             row: to,
+            local,
             ..function.clone()
         };
         let same_effects = self.unifier.types.add(Ty::Function(same_effects));
@@ -230,6 +238,14 @@ impl Checker<'_, '_> {
     fn advice(&self, want: TyId, found: TyId) -> Option<String> {
         let same =
             |left: TyId, right: TyId| self.unifier.resolve(left) == self.unifier.resolve(right);
+        if let (Ty::Function(function), Ty::Function(wanted)) =
+            (self.unifier.get(found), self.unifier.get(want))
+            && function.local != wanted.local
+        {
+            let advice = "a function that may keep an argument does not fit where that argument \
+                          is `local`";
+            return Some(advice.to_owned());
+        }
         if let Ty::Function(function) = self.unifier.get(found)
             && same(function.result, want)
         {

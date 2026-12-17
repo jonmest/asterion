@@ -4,7 +4,7 @@ let limit: i32 = 5
 
 fn same[T](x: T) -> T { x }
 
-fn parameters(a: f64, b: Char, c: Order, d: (i32, i32), e: fn() -> i32) -> Unit {
+fn parameters(a: f64, b: Char, c: Order, d: (i32, i32), e: kept fn() -> i32) -> Unit {
   let _ = (a, b, c, d, e)
 }
 

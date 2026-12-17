@@ -110,13 +110,19 @@ fn handlers() {
     assert_snapshot!(report(include_str!("../cases/handlers.txt")));
 }
 
+// [MODE-04], [MODE-05], [MODE-06], [MODE-17], [MODE-20], [MODE-36], [MODE-41]
+#[test]
+fn values_that_may_not_be_kept() {
+    assert_snapshot!(report(include_str!("../cases/modes.txt")));
+}
+
 // [EXP-32], [EXP-35], [EXP-36], [EFF-14], [EFF-45]
 #[test]
 fn cleanup() {
     assert_snapshot!(report(include_str!("../cases/cleanup.txt")));
 }
 
-// [EXP-05], [EXP-07], [EXP-20], [EXP-21], [EXP-22], [MODE-20]
+// [EXP-05], [EXP-07], [EXP-20], [EXP-21], [EXP-22]
 #[test]
 fn loops() {
     assert_snapshot!(report(include_str!("../cases/loops.txt")));

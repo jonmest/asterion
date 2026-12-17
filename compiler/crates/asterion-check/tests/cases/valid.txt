@@ -101,7 +101,7 @@ fn g(x: Option[i32]) -> i32 {
   }
 }
 ----
-fn twice(f: fn(i32) -> i32) -> fn(i32) -> i32 { |x| f(f(x)) }
+fn twice(f: kept fn(i32) -> i32) -> fn(i32) -> i32 { |x| f(f(x)) }
 fn f() -> i32 {
   let add = |a: i32, b| a + b
   let nothing = || ()

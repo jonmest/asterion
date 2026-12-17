@@ -34,7 +34,6 @@ pub fn body(
         visible: Vec::new(),
         used: UnorderedSet::default(),
         surroundings: Vec::new(),
-        closures: Vec::new(),
     };
     let mut parameters = Vec::new();
     let value = match &declaration.syntax {
@@ -91,8 +90,6 @@ pub(crate) struct BodyLowering<'program> {
     pub(crate) used: UnorderedSet<LocalId>,
     /// What the current code is inside of, from the outside to the inside.
     pub(crate) surroundings: Vec<Surrounding>,
-    /// For each closure around the current code: how many variables were visible outside of it.
-    pub(crate) closures: Vec<usize>,
 }
 
 impl BodyLowering<'_> {
@@ -139,19 +136,11 @@ impl BodyLowering<'_> {
     }
 
     /// Finds a variable and remembers that it is used.
-    pub(crate) fn local(&mut self, name: Symbol, node: NodeId) -> Option<LocalId> {
+    pub(crate) fn local(&mut self, name: Symbol) -> Option<LocalId> {
         let mut visible = self.visible.iter();
         let position = visible.rposition(|local| self.locals[*local].name == name)?;
         let found = *self.visible.get(position)?;
         self.used.insert(found);
-        let is_outside = self.closures.last().is_some_and(|count| position < *count);
-        if is_outside && self.locals[found].mutability == Mutability::Mutable {
-            let name = self.base.text(name);
-            let message = "closures that use a `mut` variable from outside are not supported yet";
-            let report = Report::new(SpecRule::MODE_20, self.base.place(node), message);
-            let advice = format!("copy its value before the closure, as in `let now = {name}`");
-            self.base.diagnostics.error(report.note(advice));
-        }
         Some(found)
     }
 

@@ -15,12 +15,6 @@ fn five() -> Unit { while true { let f = || break; f(); defer { continue } } }
 fn six() -> i32 { while true { return "a" }; return }
 fn seven() -> fn(i32) -> i32 { |x| { if x > 0 { return true }; x } }
 ----
-fn one() -> Unit { let mut x = 1; let f = || x; let _ = f(); x = 2 }
-fn two() -> Unit { let mut x = 1; let f = || x = 2; f() }
-fn three() -> fn() -> i32 { || { let mut x = 1; x = x + 1; x } }
-fn four() -> fn() -> i32 { || { let mut x = 1; let f = || x; x = 2; f() } }
-fn five(mut x: i32) -> List[i32] { [1, 2].map(|y| x + y) }
-----
 effect Ask { fn ask() -> i32 }
 fn one(f: fn() -> i32 does Ask) -> i32 {
   handle f() { Ask.ask() => { while true { return 1 }; resume(1) } }
