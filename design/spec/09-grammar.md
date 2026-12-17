@@ -82,7 +82,7 @@ closure     = ( "||" | "|" list(closure_param) "|" )
 closure_param = pattern_atom [ ":" type ] ;
 
 pipeline    = or { "|>" stage } ;
-stage       = [ "Self" "." ] { name "." } name [ arguments ] { "?" } ;
+stage       = ( name | "Self" ) { "." name } [ arguments ] { "?" } ;
 or          = and { "||" and } ;
 and         = compare { "&&" compare } ;
 compare     = range [ ( "==" | "!=" | "<" | "<=" | ">" | ">=" ) range ] ;

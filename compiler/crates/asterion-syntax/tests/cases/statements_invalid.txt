@@ -56,6 +56,4 @@ let xs = [..]
 ----
 let { a, ..rest } = x
 ----
-let a = text |> Self
-----
-let a = text |> Self()
+let a = text |> order.Self()

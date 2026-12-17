@@ -161,9 +161,7 @@ fn pipeline(p: &mut Parser<'_>) -> Option<Value> {
 /// Reads `Queue.push(_, item)` after `|>`.
 fn stage(p: &mut Parser<'_>) {
     const NAME: TokenSet = TokenSet::new(&[SyntaxKind::LowerIdent, SyntaxKind::UpperIdent]);
-    let is_in_self =
-        p.at(SyntaxKind::SelfTypeKw) && p.nth(1) == SyntaxKind::Dot && NAME.contains(p.nth(2));
-    if !p.at_any(NAME) && !is_in_self {
+    if !p.at_any(NAME) && !p.at(SyntaxKind::SelfTypeKw) {
         return p.error(
             SpecRule::GRM_21,
             "a pipeline continues with the name of a function",

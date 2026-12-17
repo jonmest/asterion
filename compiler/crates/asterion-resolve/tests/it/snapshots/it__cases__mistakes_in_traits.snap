@@ -64,3 +64,7 @@ pub trait Shape { fn area(self) -> i32 }
 import shapes.{Shape_area}
 => main:1 error[MOD-08] `Shape_area`: that module does not declare `Shape_area`
 => main:1 warning[ARC-21] `Shape_area`: `Shape_area` is imported but not used
+
+trait Shape { fn unit() -> Self }
+impl Shape for i32 { fn unit() -> Self { 1 |> Self() } }
+=> main:2 error[MOD-24] `Self`: `Self` is a type, not a value

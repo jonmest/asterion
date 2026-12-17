@@ -107,4 +107,4 @@ let Self { side } = self
 ----
 match self { Self.Open => 0, Self(inner) => inner }
 ----
-let a = text |> Self.parse()? |> Self.add(1, _) |> Self.Open()
+let a = text |> Self.parse()? |> Self.add(1, _) |> Self.Open() |> Self()

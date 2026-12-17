@@ -139,6 +139,11 @@ impl Shape for i32 {
   fn area(local self) -> i32 { self }
   fn unit() -> i32 { Self.parse("1") + ("1" |> Self.parse()) }
 }
+opaque type Side = i32
+impl Shape for Side {
+  fn area(self) -> i32 { let Self(side) = self; side * side }
+  fn unit() -> Self { 1 |> Self() }
+}
 fn area() -> i32 { 1 }
 type Box[T] = { x: T }
 trait Make { fn make[Box](self, x: Box) -> Self }

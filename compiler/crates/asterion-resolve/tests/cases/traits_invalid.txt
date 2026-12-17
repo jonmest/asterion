@@ -37,3 +37,6 @@ impl[T] Show for T { fn a(self) -> i32 { Self }; fn b(self) -> i32 { 2 } }
 pub trait Shape { fn area(self) -> i32 }
 //! file: main
 import shapes.{Shape_area}
+----
+trait Shape { fn unit() -> Self }
+impl Shape for i32 { fn unit() -> Self { 1 |> Self() } }
