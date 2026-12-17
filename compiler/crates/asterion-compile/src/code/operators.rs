@@ -78,8 +78,10 @@ impl Lowering<'_, '_> {
                 });
             }
             Operation::Range => {
-                let node = self.node(left);
-                return Err(self.broken(node, "a range is in checked code"));
+                let right = self.expr(right)?;
+                let call = self.operator_call(id, &[first, right])?;
+                let node = self.node(id);
+                return call.ok_or_else(|| self.broken(node, "a range calls nothing"));
             }
         };
         Ok(self.choice(first, when_true, when_false))

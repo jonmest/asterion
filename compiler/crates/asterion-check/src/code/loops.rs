@@ -8,9 +8,11 @@ use asterion_spec::SpecRule;
 use crate::checker::Checker;
 use crate::code::effects::resume::Impossible;
 use crate::code::expressions::Fit;
-use crate::matches::coverage::ChoiceKind;
+use crate::found::TypeAt;
+use crate::matches::coverage::{Choice, ChoiceKind};
+use crate::matches::usefulness::Counts;
 use crate::types::mismatch::{Because, Want};
-use crate::types::ty::TyId;
+use crate::types::ty::{Ty, TyId};
 
 impl Checker<'_, '_> {
     pub(crate) fn control(&mut self, id: ExprId, node: NodeId) -> TyId {
@@ -47,10 +49,69 @@ impl Checker<'_, '_> {
         if let Expr::Return(value) = *content {
             self.return_(value, node);
         }
-        if let Expr::For { .. } = content {
-            return self.no(SpecRule::EXP_19, "`for` loops are", node);
+        if let Expr::For {
+            pattern,
+            items,
+            body,
+        } = *content
+        {
+            let ty = self.item(id, items);
+            self.choices.push(Choice {
+                ty,
+                kind: ChoiceKind::Let,
+                options: vec![self.candidate(pattern, Counts::Always)],
+                node: self.body.patterns[pattern].node,
+            });
+            self.without_resume(Impossible::Loop, |checker| {
+                checker.scoped(|checker| {
+                    checker.pattern(pattern, ty);
+                    checker.round(body);
+                });
+            });
+            return unit;
         }
         self.unifier.types.primitive(Primitive::Never)
+    }
+
+    /// The type of the elements that the loop `id` goes through. Records the function for the next
+    /// one.
+    // [EXP-19]
+    fn item(&mut self, id: ExprId, items: ExprId) -> TyId {
+        let ty = self.expr(items, None);
+        let node = self.node(items);
+        // `functions` keeps the last one of an expression.
+        let mut next = None;
+        for name in ["start", "next"] {
+            let Some(item) = self.context.function_in_prelude("Iter", name) else {
+                return self.fail_broken(node, "the prelude has no `Iter`");
+            };
+            let function = match self.function(id, item, node) {
+                Ok(function) => function,
+                Err(error) => return error,
+            };
+            if let Some(of) = function.parameters.first() {
+                let because = Because::Loop;
+                self.expect(ty, Want { ty: *of, because }, node);
+            }
+            self.settle_associated_types();
+            next = Some(function);
+        }
+        let Some(next) = next else {
+            return self.fail_broken(node, "the prelude has no `Iter`");
+        };
+        self.found.rounds.push(TypeAt {
+            id,
+            ty: next.result,
+        });
+        // `Option[(Item, State)]`
+        if let Ty::Named(_, found) = self.unifier.get(next.result)
+            && let [found] = found[..]
+            && let Ty::Tuple(parts) = self.unifier.get(found)
+            && let [item, _] = parts[..]
+        {
+            return item;
+        }
+        self.fail_broken(node, "`Iter.next` has another type")
     }
 
     /// The block of a loop.

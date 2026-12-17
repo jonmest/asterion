@@ -2,12 +2,13 @@
 
 use std::mem;
 
+use asterion_check::Use;
 use asterion_core::{BuiltIn, Evidence, Expr, ExprId as CoreId, Step, Used, VariableId};
 use asterion_diag::ErrorReported;
 use asterion_resolve::{Argument, Closure, ExprId, Foreign, ItemKind, Pattern, PatternId};
 use asterion_span::{ItemId, NodeId};
 
-use crate::code::effects::Operation;
+use crate::code::effects::handlers::Operation;
 use crate::code::lowering::Lowering;
 
 /// What a variable for an argument or parameter without a name is called.
@@ -180,6 +181,11 @@ impl Lowering<'_, '_> {
         let node = self.node(id);
         let found = self.code.checked.functions.get(&id);
         let found = found.ok_or_else(|| self.broken(node, "it is not known what this calls"))?;
+        self.used(found, node)
+    }
+
+    /// A function that is used in the code, in Core.
+    pub(crate) fn used(&mut self, found: &Use, node: NodeId) -> Result<Used, ErrorReported> {
         let called = asterion_check::called(found, self.code.context);
         let called = called.ok_or_else(|| self.broken(node, "a trait has no implementation"))?;
         let translation = self.code.translation();

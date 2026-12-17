@@ -29,6 +29,8 @@ pub struct Checked {
     pub effects: UnorderedMap<ExprId, TyId>,
     /// The effect that each `try` catches.
     pub caught: UnorderedMap<ExprId, TyId>,
+    /// For each `for`, the type of what `Iter.next` returns. `functions` has that function.
+    pub rounds: UnorderedMap<ExprId, TyId>,
     /// For each `handle`, the effect of each clause, with its type arguments.
     pub handled: UnorderedMap<ExprId, Box<[TyId]>>,
     /// Functions whose effects contain a type parameter, where other effects are allowed as well:

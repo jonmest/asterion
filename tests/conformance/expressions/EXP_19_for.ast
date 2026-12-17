@@ -1,0 +1,104 @@
+type Countdown = { from: i32 }
+
+impl Iter for Countdown {
+  type Item = i32
+  type State = i32
+  fn start(self) -> i32 { self.from }
+  fn next(self, state: i32) -> Option[(i32, i32)] {
+    if state > 0 { Some((state, state - 1)) } else { None }
+  }
+}
+
+test "ranges with and without the upper end" {
+  let mut sum = 0
+  for i in 0..4 { sum = sum + i }
+  assert(sum == 6)
+  for i in 0..=4 { sum = sum + i }
+  assert(sum == 16)
+}
+
+test "a range whose start is greater than its end is empty" {
+  let mut rounds = 0
+  for _ in 4..0 { rounds = rounds + 1 }
+  for _ in 4..=3 { rounds = rounds + 1 }
+  assert(rounds == 0)
+}
+
+test "a range can end at the largest number" {
+  let mut rounds = 0
+  for _ in 254u8..=255u8 { rounds = rounds + 1 }
+  assert(rounds == 2)
+}
+
+test "arrays and lists, with patterns" {
+  let mut text = ""
+  for (name, _) in [("a", 1), ("b", 2)] { text = "${text}${name}" }
+  let more: List[String] = ["c", "d"]
+  for name in more { text = "${text}${name}" }
+  assert(text == "abcd")
+}
+
+test "own types" {
+  let mut seen: List[i32] = []
+  for i in (Countdown { from: 3 }) { seen = [i, ..seen] }
+  assert(seen == [1, 2, 3])
+}
+
+test "break and continue" {
+  let mut sum = 0
+  for i in 0..10 {
+    if i == 2 { continue }
+    if i == 5 { break }
+    sum = sum + i
+  }
+  assert(sum == 8)
+}
+
+fn count[I: Iter](items: I) -> i32 {
+  let mut count = 0
+  for _ in items { count = count + 1 }
+  count
+}
+
+fn sum[I: Iter[Item = i32]](items: I) -> i32 {
+  let mut sum = 0
+  for item in items { sum = sum + item }
+  sum
+}
+
+test "generic functions with `Iter`" {
+  assert(count(["a", "b"]) == 2)
+  assert(sum(1..=3) == 6)
+  assert(sum([4, 5]) == 9)
+}
+
+test "loops inside of loops, and closures that keep their element" {
+  let mut pairs = 0
+  for a in 0..3 {
+    for b in 0..3 {
+      if b > a { break }
+      pairs = pairs + 1
+    }
+  }
+  assert(pairs == 6)
+  let mut later: List[fn() -> i32] = []
+  for i in 0..3 { later = [|| i, ..later] }
+  let mut results: List[i32] = []
+  for get in later { results = [get(), ..results] }
+  assert(results == [0, 1, 2])
+}
+
+test "the items are evaluated once, and can fail" {
+  let wrong: Result[i32, String] = try {
+    for i in 0..3 { if i == 1 { Fail.raise("stop") } }
+    1
+  }
+  assert(wrong == Err("stop"))
+  let mut items = [1, 2]
+  let mut rounds = 0
+  for _ in items {
+    items = [1, 2, 3, 4]
+    rounds = rounds + 1
+  }
+  assert(rounds == 2)
+}

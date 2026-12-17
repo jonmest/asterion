@@ -1,0 +1,10 @@
+fn a() -> Unit { for x in 3 { () } }
+fn b() -> Unit { for (x, y) in [1, 2] { () } }
+fn c() -> Unit { for x in 0.5..2.5 { () } }
+fn d() -> Unit { for x in 0..3 { x } }
+fn e() -> Unit { for x in "a".."b" { () } }
+fn f(count: usize, n: i32) -> Unit { for _ in n..count { () } }
+fn g() -> Unit { for Some(x) in [Some(1)] { assert(x == 1) } }
+fn h[I: Iter](items: I) -> Unit { for x in items { let y: i32 = x } }
+fn i() -> Unit { for x in 0..3 { x = 2 } }
+fn j() -> Unit { for x in [] { () } }

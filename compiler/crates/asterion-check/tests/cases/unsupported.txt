@@ -9,7 +9,6 @@ fn g() -> i32 / {Http} { 1 }
 fn h(f: fn() -> i32 / {Http}) -> i32 { 1 }
 fn k(f: kept fn() -> i32) -> i32 { 1 }
 ----
-fn a() -> Unit { for _ in 0..3 { () } }
 fn b() -> Unit { while true { break } }
 fn c() -> Unit { let mut x = 1; x = 2 }
 fn d(x: i32) -> String { "a ${x}" }

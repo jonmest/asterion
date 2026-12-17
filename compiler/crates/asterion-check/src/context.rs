@@ -2,8 +2,8 @@
 
 use asterion_diag::Location;
 use asterion_resolve::{
-    Definition, Generic, Implementation, ItemKind, Names, Operation, Program, Signature,
-    SignatureKind, Trait, TypeDefinition, TypeShape,
+    BinaryOperator, Definition, Generic, Implementation, ItemKind, Names, Operation, Program,
+    Signature, SignatureKind, Trait, TypeDefinition, TypeShape,
 };
 use asterion_span::{ItemId, NodeId, Symbol};
 
@@ -129,6 +129,19 @@ impl<'program> Context<'program> {
         members
             .find(|member| member.name == name)
             .map(|member| member.item)
+    }
+
+    /// The function that an operator for ranges calls. Only the prelude can use its name.
+    pub(crate) fn range(&self, operator: BinaryOperator) -> Option<ItemId> {
+        let name = if operator == BinaryOperator::RangeInclusive {
+            "range_with_end"
+        } else {
+            "range"
+        };
+        if let Definition::Function(item) = self.in_prelude(name)? {
+            return Some(item);
+        }
+        None
     }
 
     /// The effect of functions that can fail (EFF-17).

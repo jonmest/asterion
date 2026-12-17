@@ -14,7 +14,7 @@ use crate::checker::Checker;
 use crate::context::Context;
 use crate::types::mismatch::{Because, Want};
 use crate::types::ty::{Ty, TyId};
-use crate::types::written;
+use crate::types::unify::VariableKind;
 
 /// Something that a type has to support.
 #[derive(Debug, Clone, Copy)]
@@ -65,8 +65,7 @@ impl Checker<'_, '_> {
                 return want.ty;
             }
             BinaryOperator::Range | BinaryOperator::RangeInclusive => {
-                let message = written::not_supported("ranges are");
-                return self.fail(SpecRule::EXP_19, self.node(id), message);
+                return self.range(id, operator, [left, right]);
             }
             BinaryOperator::Equal | BinaryOperator::NotEqual => Ability::Equality,
             BinaryOperator::Less
@@ -94,6 +93,44 @@ impl Checker<'_, '_> {
             Ability::Arithmetic(_) | Ability::Negation | Ability::Display => ty,
             Ability::Equality | Ability::Order => self.unifier.types.primitive(Primitive::Bool),
         }
+    }
+
+    /// `a..b` and `a..=b`, which call a function in the prelude.
+    // [EXP-19]
+    fn range(&mut self, id: ExprId, operator: BinaryOperator, [left, right]: [ExprId; 2]) -> TyId {
+        let node = self.node(id);
+        let ty = self.expr(left, None);
+        let because = Because::Left(left);
+        self.expr(right, Some(Want { ty, because }));
+        let is_possible = match self.unifier.get(ty) {
+            Ty::Primitive(primitive) => primitive.integer_range().is_some(),
+            Ty::Error(_) => true,
+            Ty::Variable(_) => self.unifier.kind(ty) != Some(VariableKind::Float),
+            Ty::Array(_)
+            | Ty::Named(..)
+            | Ty::Param(_)
+            | Ty::Associated(_)
+            | Ty::Tuple(_)
+            | Ty::Function(_)
+            | Ty::Row(_)
+            | Ty::Effect(..) => false,
+        };
+        if !is_possible {
+            let ty = self.writer().text(ty);
+            let message = format!("ranges are only for whole numbers, and not for `{ty}`");
+            return self.fail(SpecRule::EXP_19, node, message);
+        }
+        let Some(item) = self.context.range(operator) else {
+            return self.fail_broken(node, "the prelude has no ranges");
+        };
+        let function = match self.function(id, item, node) {
+            Ok(function) => function,
+            Err(error) => return error,
+        };
+        if let Some(from) = function.parameters.first() {
+            self.expect(ty, Want { ty: *from, because }, node);
+        }
+        function.result
     }
 
     /// `"${a} and ${b}"`, or one of the values in it.

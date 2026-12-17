@@ -317,7 +317,7 @@ impl Checker<'_, '_> {
         });
     }
 
-    fn candidate(&self, pattern: PatternId, counts: Counts) -> Candidate {
+    pub(crate) fn candidate(&self, pattern: PatternId, counts: Counts) -> Candidate {
         Candidate {
             pattern,
             node: self.body.patterns[pattern].node,

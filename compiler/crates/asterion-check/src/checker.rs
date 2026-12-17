@@ -307,6 +307,12 @@ impl<'program> Checker<'program, '_> {
         self.unifier.types.error(error)
     }
 
+    /// A type in the place of one that a bug in the compiler made impossible to find.
+    pub(crate) fn fail_broken(&mut self, node: NodeId, message: &str) -> TyId {
+        let error = self.broken(node, message);
+        self.poison(error)
+    }
+
     pub(crate) fn broken(&mut self, node: NodeId, message: &str) -> ErrorReported {
         let error = ice!(self.diagnostics, self.place(node), "{message}");
         self.error = Some(error);

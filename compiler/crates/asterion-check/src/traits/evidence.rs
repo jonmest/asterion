@@ -3,7 +3,7 @@
 use std::mem;
 
 use asterion_diag::Report;
-use asterion_resolve::{Expr, ExprId};
+use asterion_resolve::{BinaryOperator, Expr, ExprId};
 use asterion_span::UnorderedSet;
 use asterion_spec::SpecRule;
 
@@ -84,6 +84,14 @@ impl Checker<'_, '_> {
         } else {
             SpecRule::TYP_20
         };
+        if let Expr::Binary {
+            operator: BinaryOperator::Range | BinaryOperator::RangeInclusive,
+            ..
+        } = content
+        {
+            let message = format!("ranges are only for whole numbers, and not for `{text}`");
+            return Some(Report::new(SpecRule::EXP_19, place, message));
+        }
         let mut report = Report::new(rule, place, message);
         let whole = used.arguments.get(need.parameter);
         let whole = whole.map(|whole| self.unifier.resolve(*whole));

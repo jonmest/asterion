@@ -423,6 +423,55 @@ fn impl Debug for (A,B,C).debug[A: Debug, B: Debug, C: Debug](#0 self: (A, B, C)
 fn impl Debug for (A,B,C,D).debug[A: Debug, B: Debug, C: Debug, D: Debug](#0 self: (A, B, C, D)) join("(", debug[A] by {#0}(#0.0), ", ", debug[B] by {#1}(#0.1), ", ", debug[C] by {#2}(#0.2), ", ", debug[D] by {#3}(#0.3), ")")
 fn impl Debug for (A,B,C,D,E).debug[A: Debug, B: Debug, C: Debug, D: Debug, E: Debug](#0 self: (A, B, C, D, E)) join("(", debug[A] by {#0}(#0.0), ", ", debug[B] by {#1}(#0.1), ", ", debug[C] by {#2}(#0.2), ", ", debug[D] by {#3}(#0.3), ", ", debug[E] by {#4}(#0.4), ")")
 fn impl Debug for (A,B,C,D,E,F).debug[A: Debug, B: Debug, C: Debug, D: Debug, E: Debug, F: Debug](#0 self: (A, B, C, D, E, F)) join("(", debug[A] by {#0}(#0.0), ", ", debug[B] by {#1}(#0.1), ", ", debug[C] by {#2}(#0.2), ", ", debug[D] by {#3}(#0.3), ", ", debug[E] by {#4}(#0.4), ", ", debug[F] by {#5}(#0.5), ")")
+fn impl Step for i8.after(#0 self: i8) i8.add(#0, 1i8)
+fn impl Step for i16.after(#0 self: i16) i16.add(#0, 1i16)
+fn impl Step for i32.after(#0 self: i32) i32.add(#0, 1i32)
+fn impl Step for i64.after(#0 self: i64) i64.add(#0, 1i64)
+fn impl Step for u8.after(#0 self: u8) u8.add(#0, 1u8)
+fn impl Step for u16.after(#0 self: u16) u16.add(#0, 1u16)
+fn impl Step for u32.after(#0 self: u32) u32.add(#0, 1u32)
+fn impl Step for u64.after(#0 self: u64) u64.add(#0, 1u64)
+fn impl Step for usize.after(#0 self: usize) usize.add(#0, 1usize)
+fn range[T: Step](#0 from: T, #1 to: T) Range[T] { from: #0, to: #1, has_end: false }
+fn range_with_end[T: Step](#0 from: T, #1 to: T) Range[T] { from: #0, to: #1, has_end: true }
+fn impl Iter for Range[T].start[T: Step](#0 self: Range[T]) match match match compare[T] by {#0.Ord}(#0.from, #0.to) {
+  Less{} => true
+  _ => false
+} {
+  true => true
+  false => match #0.has_end {
+    true => eq[T] by {#0.Ord.Eq}(#0.from, #0.to)
+    false => false
+  }
+} {
+  true => Option[T].Some { _0: #0.from }
+  false => Option[T].None { }
+}
+fn impl Iter for Range[T].next[T: Step](#0 self: Range[T], #1 state: Option[T]) match #1 {
+  None{} => Option[(T, Option[T])].None { }
+  Some{_0: #2 number: T} if eq[T] by {#0.Ord.Eq}(#2, #0.to) => Option[(T, Option[T])].Some { _0: (#2, Option[T].None { }) }
+  Some{_0: #3 number: T} => {
+    let #4 after: T = after[T] by {#0}(#3)
+    let #5 is_end: Bool = match eq[T] by {#0.Ord.Eq}(#4, #0.to) {
+      true => not(#0.has_end)
+      false => false
+    }
+    Option[(T, Option[T])].Some { _0: (#3, match #5 {
+      true => Option[T].None { }
+      false => Option[T].Some { _0: #4 }
+    }) }
+  }
+}
+fn impl Iter for List[T].start[T](#0 self: List[T]) #0
+fn impl Iter for List[T].next[T](#0 self: List[T], #1 state: List[T]) match #1 {
+  Empty{} => Option[(T, List[T])].None { }
+  Link{_0: #2 first: T, _1: #3 rest: List[T]} => Option[(T, List[T])].Some { _0: (#2, #3) }
+}
+fn impl Iter for Array[T].start[T](#0 self: Array[T]) 0usize
+fn impl Iter for Array[T].next[T](#0 self: Array[T], #1 state: usize) match usize.less(#1, len[T](#0)) {
+  true => Option[(T, usize)].Some { _0: (array_element(#0, #1), usize.add(#1, 1usize)) }
+  false => Option[(T, usize)].None { }
+}
 fn map[A, B, E](#0 items: List[A], #1 change: fn(A) -> B / {E}) / {E} reverse[B](fold[A, List[B], {E}](#0, List[B].of(), |#2 done: List[B], #3 item: A| / {E} List[B].of(#1(#3)).before(#2)))
 fn filter[T, E](#0 items: List[T], #1 condition: fn(T) -> Bool / {E}) / {E} reverse[T](fold[T, List[T], {E}](#0, List[T].of(), |#2 done: List[T], #3 item: T| / {E} match #1(#3) {
   true => List[T].of(#3).before(#2)
@@ -1728,6 +1777,60 @@ impl Debug for (A,B,C,D,E)[A: Debug, B: Debug, C: Debug, D: Debug, E: Debug] {
 }
 impl Debug for (A,B,C,D,E,F)[A: Debug, B: Debug, C: Debug, D: Debug, E: Debug, F: Debug] {
   debug = impl Debug for (A,B,C,D,E,F).debug[A, B, C, D, E, F] by {#0, #1, #2, #3, #4, #5}
+}
+impl Step for i8 {
+  after = impl Step for i8.after
+  Ord = impl Ord for i8
+}
+impl Step for i16 {
+  after = impl Step for i16.after
+  Ord = impl Ord for i16
+}
+impl Step for i32 {
+  after = impl Step for i32.after
+  Ord = impl Ord for i32
+}
+impl Step for i64 {
+  after = impl Step for i64.after
+  Ord = impl Ord for i64
+}
+impl Step for u8 {
+  after = impl Step for u8.after
+  Ord = impl Ord for u8
+}
+impl Step for u16 {
+  after = impl Step for u16.after
+  Ord = impl Ord for u16
+}
+impl Step for u32 {
+  after = impl Step for u32.after
+  Ord = impl Ord for u32
+}
+impl Step for u64 {
+  after = impl Step for u64.after
+  Ord = impl Ord for u64
+}
+impl Step for usize {
+  after = impl Step for usize.after
+  Ord = impl Ord for usize
+}
+impl Iter for Range[T][T: Step] {
+  type Item = T
+  type State = Option[T]
+  start = impl Iter for Range[T].start[T] by {#0}
+  next = impl Iter for Range[T].next[T] by {#0}
+}
+impl Iter for List[T][T] {
+  type Item = T
+  type State = List[T]
+  start = impl Iter for List[T].start[T]
+  next = impl Iter for List[T].next[T]
+}
+impl Iter for Array[T][T] {
+  type Item = T
+  type State = usize
+  start = impl Iter for Array[T].start[T]
+  next = impl Iter for Array[T].next[T]
 }
 impl Eq for ParseError {
   eq = impl Eq for ParseError.eq

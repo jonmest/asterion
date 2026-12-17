@@ -8,7 +8,7 @@ use asterion_resolve::{
 };
 use asterion_span::{Arena, ItemId, NodeId, UnorderedMap};
 
-use crate::code::effects::Handler;
+use crate::code::effects::handlers::Handler;
 use crate::code::types::Translation;
 use crate::project::Project;
 

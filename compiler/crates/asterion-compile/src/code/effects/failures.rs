@@ -7,7 +7,7 @@ use asterion_resolve::ExprId;
 use asterion_span::NodeId;
 
 use crate::code::data;
-use crate::code::effects::Handler;
+use crate::code::effects::handlers::Handler;
 use crate::code::lowering::Lowering;
 
 /// `Ok(value)` or `Err(error)` as a pattern.

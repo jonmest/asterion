@@ -18,7 +18,6 @@ fn k(f: kept fn() -> i32) -> i32 { 1 }
 => main:7 error[MODE-01] `local i32`: `local`, `kept`, `unique`, and `once` are not supported yet
 => main:10 error[MODE-01] `kept fn() -> i32`: `local`, `kept`, `unique`, and `once` are not supported yet
 
-fn a() -> Unit { for _ in 0..3 { () } }
 fn b() -> Unit { while true { break } }
 fn c() -> Unit { let mut x = 1; x = 2 }
 fn d(x: i32) -> String { "a ${x}" }
@@ -29,8 +28,7 @@ fn i() -> i32 { i32.parse("1") }
 fn j(x: Option[i32]) -> Bool { x == None }
 fn k[T](x: T) -> T { x.copy() }
 fn l() -> Unit { let _ = try i32.parse("1") }
-=> main:1 error[EXP-19] `for _ in 0..3 { () }`: `for` loops are not supported yet
-=> main:6 error[EFF-06] `x?`: this can fail with `i32`, but the type of `f` does not say so (write `/ {Fail[i32]}` after the type of the result)
-=> main:7 error[EXP-39] `x.abs()`: there is no function `abs` for the type `i32`
-=> main:8 error[EFF-06] `i32.parse("1")`: `parse` can fail with `ParseError`, but the type of `i` does not say so (write `/ {Fail[ParseError]}` after the type of the result)
-=> main:10 error[EXP-39] `x.copy()`: there is no function `copy` for the type `T`
+=> main:5 error[EFF-06] `x?`: this can fail with `i32`, but the type of `f` does not say so (write `/ {Fail[i32]}` after the type of the result)
+=> main:6 error[EXP-39] `x.abs()`: there is no function `abs` for the type `i32`
+=> main:7 error[EFF-06] `i32.parse("1")`: `parse` can fail with `ParseError`, but the type of `i` does not say so (write `/ {Fail[ParseError]}` after the type of the result)
+=> main:9 error[EXP-39] `x.copy()`: there is no function `copy` for the type `T`

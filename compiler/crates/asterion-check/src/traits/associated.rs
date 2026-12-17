@@ -314,8 +314,15 @@ impl Checker<'_, '_> {
     fn no_associated_type(&mut self, missing: &Missing, node: NodeId) -> TyId {
         match *missing {
             Missing::Implementation { ty, of } => {
-                // Otherwise it would be reported again with the traits of this type.
-                self.without_trait.push(WithoutTrait { node, of });
+                // It would be reported again for other types of the trait, and with the traits of
+                // this type.
+                let known = WithoutTrait { node, of };
+                if let Some(error) = self.error
+                    && self.without_trait.contains(&known)
+                {
+                    return self.poison(error);
+                }
+                self.without_trait.push(known);
                 let (ty, of) = (self.writer().text(ty), self.text(of.name));
                 let message = format!("`{ty}` does not implement `{of}`");
                 self.fail(SpecRule::TYP_20, node, message)

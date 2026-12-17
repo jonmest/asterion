@@ -42,6 +42,8 @@ pub(crate) struct Found {
     pub(crate) arguments: UnorderedMap<ExprId, Box<[usize]>>,
     pub(crate) effects: Vec<TypeAt>,
     pub(crate) caught: Vec<TypeAt>,
+    /// For each `for`, the type of what `Iter.next` returns.
+    pub(crate) rounds: Vec<TypeAt>,
     /// For each `handle`, the effect of each clause.
     pub(crate) handled: Vec<TypesAt>,
     /// Functions, and the types that are expected of them.
@@ -153,6 +155,11 @@ impl Checker<'_, '_> {
             let node = self.node(*id);
             let effect = self.finish_type(*effect, &mut checked.types, done, node);
             checked.caught.insert(*id, effect);
+        }
+        for TypeAt { id, ty } in &found.rounds {
+            let node = self.node(*id);
+            let ty = self.finish_type(*ty, &mut checked.types, done, node);
+            checked.rounds.insert(*id, ty);
         }
         for TypesAt { id, types } in &found.handled {
             let node = self.node(*id);

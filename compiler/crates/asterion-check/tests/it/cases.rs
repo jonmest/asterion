@@ -50,6 +50,12 @@ fn foreign_code() {
     assert_snapshot!(report(include_str!("../cases/foreign.txt")));
 }
 
+// [EXP-19]
+#[test]
+fn loops_with_for() {
+    assert_snapshot!(report(include_str!("../cases/for.txt")));
+}
+
 // [TYP-34]
 #[test]
 fn associated_types() {

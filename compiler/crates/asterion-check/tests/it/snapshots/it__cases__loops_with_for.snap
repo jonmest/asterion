@@ -1,0 +1,31 @@
+---
+source: crates/asterion-check/tests/it/cases.rs
+expression: "report(include_str!(\"../cases/for.txt\"))"
+---
+fn a() -> Unit { for x in 3 { () } }
+fn b() -> Unit { for (x, y) in [1, 2] { () } }
+fn c() -> Unit { for x in 0.5..2.5 { () } }
+fn d() -> Unit { for x in 0..3 { x } }
+fn e() -> Unit { for x in "a".."b" { () } }
+fn f(count: usize, n: i32) -> Unit { for _ in n..count { () } }
+fn g() -> Unit { for Some(x) in [Some(1)] { assert(x == 1) } }
+fn h[I: Iter](items: I) -> Unit { for x in items { let y: i32 = x } }
+fn i() -> Unit { for x in 0..3 { x = 2 } }
+fn j() -> Unit { for x in [] { () } }
+=> main:1 warning[ARC-21] `x`: `x` is never used; write `_` if that is on purpose
+=> main:1 error[TYP-20] `3`: `i32` does not implement `Iter`
+=> main:2 error[EXP-13] `(x, y)`: this fits only `(_, _)`, but the value is `i32`
+=> main:2 warning[ARC-21] `x`: `x` is never used; write `_` if that is on purpose
+=> main:2 warning[ARC-21] `y`: `y` is never used; write `_` if that is on purpose
+=> main:3 warning[ARC-21] `x`: `x` is never used; write `_` if that is on purpose
+=> main:3 error[EXP-19] `0.5..2.5`: ranges are only for whole numbers, and not for `f64`
+=> main:4 error[EXP-20] `x`: this should be `Unit`, but is `i32` (the block of a loop has no value)
+=> main:5 warning[ARC-21] `x`: `x` is never used; write `_` if that is on purpose
+=> main:5 error[EXP-19] `"a".."b"`: ranges are only for whole numbers, and not for `String`
+=> main:6 error[TYP-17] `count`: this should be `i32`, but is `usize` (numbers are never converted on their own) [line 6: this is `i32`]
+=> main:7 error[EXP-04] `Some(x)`: this pattern does not fit `None` (use `match`, or `if let ... { } else { }`)
+=> main:8 warning[ARC-21] `y`: `y` is never used; write `_` if that is on purpose
+=> main:8 error[TYP-15] `x`: this should be `i32`, but is `I.Item` [line 8: because of this type]
+=> main:9 error[EXP-07] `x`: `x` cannot be changed [line 9: write `mut x` to allow it]
+=> main:10 warning[ARC-21] `x`: `x` is never used; write `_` if that is on purpose
+=> main:10 error[TYP-41] `[]`: the type of this is not known here (write it down, as in `let x: i32 = ...`)

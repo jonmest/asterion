@@ -137,6 +137,7 @@ fn unsupported_expr(expr: &Expr) -> Option<Feature> {
         | Expr::If { .. }
         | Expr::IfLet { .. }
         | Expr::Match { .. }
+        | Expr::For { .. }
         | Expr::While { .. }
         | Expr::WhileLet { .. }
         | Expr::Break
@@ -151,6 +152,6 @@ fn unsupported_expr(expr: &Expr) -> Option<Feature> {
         | Expr::Unary { .. } => None,
         Expr::Const(_) => Some(CONSTANTS),
         Expr::Hole(_) => Some(HOLES),
-        Expr::Error(_) | Expr::Template { .. } | Expr::For { .. } => Some(OTHERS),
+        Expr::Error(_) | Expr::Template { .. } => Some(OTHERS),
     }
 }
