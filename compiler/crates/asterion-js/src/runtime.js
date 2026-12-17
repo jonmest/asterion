@@ -95,6 +95,18 @@ const $ = (() => {
     return `"${text.replace(/["\\]|\$\{|\p{Cc}/gu, escape)}"`;
   };
 
+  // Says with a negative number, zero, or a positive number how two texts are ordered. JavaScript
+  // has two halves for characters above U+FFFF, which are smaller than U+E000 to U+FFFF.
+  const compareText = (left, right) => {
+    const rank = (half) => (half >= 0xe000 ? half - 0x800 : half >= 0xd800 ? half + 0x2000 : half);
+    const length = Math.min(left.length, right.length);
+    for (let index = 0; index < length; index += 1) {
+      const [first, second] = [left.charCodeAt(index), right.charCodeAt(index)];
+      if (first !== second) return rank(first) - rank(second);
+    }
+    return left.length - right.length;
+  };
+
   // A value in a message.
   const show = (value) => {
     if (value === undefined) return "()";
@@ -149,6 +161,7 @@ const $ = (() => {
       elements.reduceRight((rest, first) => ({ tag: "Link", _0: first, _1: rest }), rest),
 
     quote,
+    compareText,
     handle,
     cleanUp,
 

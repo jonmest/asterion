@@ -291,10 +291,15 @@ impl<'program> Code<'program> {
             operator,
             left,
             right,
-            // JavaScript knows which values it compares.
-            ty: _,
+            ty,
         } = expr
         {
+            let is_order = !matches!(operator, Comparison::Equal | Comparison::NotEqual);
+            if is_order && *ty == Ty::String {
+                // JavaScript compares the halves of characters such as emoji.
+                let (left, right) = (self.expr(*left, depth), self.expr(*right, depth));
+                return format!("$.compareText({left}, {right}) {} 0", symbol(*operator));
+            }
             let (left, right) = (self.operand(*left, depth), self.operand(*right, depth));
             return format!("{left} {} {right}", symbol(*operator));
         }

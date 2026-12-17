@@ -241,6 +241,18 @@ impl Ord for usize {
   }
 }
 
+impl Ord for String {
+  fn compare(self, other: Self) -> Ordering {
+    if self < other {
+      Ordering.Less
+    } else if self > other {
+      Ordering.Greater
+    } else {
+      Ordering.Equal
+    }
+  }
+}
+
 impl Add for i8 { fn add(self, other: Self) -> Self { self + other } }
 impl Add for i16 { fn add(self, other: Self) -> Self { self + other } }
 impl Add for i32 { fn add(self, other: Self) -> Self { self + other } }

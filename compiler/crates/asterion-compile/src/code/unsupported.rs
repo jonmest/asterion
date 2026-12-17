@@ -5,7 +5,7 @@
 
 use asterion_check::{Ty, TyId, Types};
 use asterion_diag::{Diagnostics, Location, Report, ice};
-use asterion_resolve::{BinaryOperator, Body, Expr, Primitive, SignatureKind};
+use asterion_resolve::{Body, Expr, Primitive, SignatureKind};
 use asterion_span::{ItemId, NodeId};
 use asterion_spec::SpecRule;
 
@@ -23,7 +23,6 @@ struct Feature {
 const CONSTANTS: Feature = Feature::new(SpecRule::PRG_04, "values outside of functions are");
 const FLOATS: Feature = Feature::new(SpecRule::TYP_02, "floating-point numbers are");
 const CHARACTERS: Feature = Feature::new(SpecRule::TYP_03, "values of type `Char` are");
-const COMPARISONS: Feature = Feature::new(SpecRule::TYP_23, "`<` for text is");
 const RETURN: Feature = Feature::new(SpecRule::EXP_22, "`return` is");
 const HOLES: Feature = Feature::new(SpecRule::TYP_18, "running code with a hole is");
 const OTHERS: Feature = Feature::new(SpecRule::EXP_01, "this kind of code is");
@@ -52,7 +51,7 @@ pub(crate) fn check(code: &Code<'_, '_>) -> Diagnostics {
         return diagnostics;
     }
     for (_, expr) in code.body.expressions.iter() {
-        if let Some(feature) = unsupported_expr(&expr.content, code) {
+        if let Some(feature) = unsupported_expr(&expr.content) {
             report(feature, expr.node);
         }
     }
@@ -160,7 +159,7 @@ fn unsupported_type(ty: &Ty) -> Option<Feature> {
 }
 
 /// Looks only at the expression itself, and not at those inside of it.
-fn unsupported_expr(expr: &Expr, code: &Code<'_, '_>) -> Option<Feature> {
+fn unsupported_expr(expr: &Expr) -> Option<Feature> {
     match expr {
         Expr::Literal(_)
         | Expr::Local(_)
@@ -187,8 +186,8 @@ fn unsupported_expr(expr: &Expr, code: &Code<'_, '_>) -> Option<Feature> {
         | Expr::MethodCall { .. }
         | Expr::Text(_)
         | Expr::Display(_)
+        | Expr::Binary { .. }
         | Expr::Unary { .. } => None,
-        Expr::Binary { operator, left, .. } => unsupported_comparison(*operator, code.ty(*left)?),
         Expr::Const(_) => Some(CONSTANTS),
         Expr::Return(_) => Some(RETURN),
         Expr::Hole(_) => Some(HOLES),
@@ -202,16 +201,4 @@ fn unsupported_expr(expr: &Expr, code: &Code<'_, '_>) -> Option<Feature> {
         | Expr::Index { .. }
         | Expr::Assign { .. } => Some(OTHERS),
     }
-}
-
-fn unsupported_comparison(operator: BinaryOperator, ty: &Ty) -> Option<Feature> {
-    let is_order = matches!(
-        operator,
-        BinaryOperator::Less
-            | BinaryOperator::LessOrEqual
-            | BinaryOperator::Greater
-            | BinaryOperator::GreaterOrEqual
-    );
-    let is_text = matches!(ty, Ty::Primitive(Primitive::String));
-    (is_text && is_order).then_some(COMPARISONS)
 }

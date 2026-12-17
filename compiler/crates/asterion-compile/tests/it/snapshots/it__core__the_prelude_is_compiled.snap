@@ -161,6 +161,13 @@ fn impl Ord for usize.compare(#0 self: usize, #1 other: usize) match usize.less(
     false => Ordering.Equal { }
   }
 }
+fn impl Ord for String.compare(#0 self: String, #1 other: String) match String.less(#0, #1) {
+  true => Ordering.Less { }
+  false => match String.greater(#0, #1) {
+    true => Ordering.Greater { }
+    false => Ordering.Equal { }
+  }
+}
 fn impl Add for i8.add(#0 self: i8, #1 other: i8) i8.add(#0, #1)
 fn impl Add for i16.add(#0 self: i16, #1 other: i16) i16.add(#0, #1)
 fn impl Add for i32.add(#0 self: i32, #1 other: i32) i32.add(#0, #1)
@@ -512,6 +519,10 @@ impl Ord for u64 {
 impl Ord for usize {
   compare = impl Ord for usize.compare
   Eq = impl Eq for usize
+}
+impl Ord for String {
+  compare = impl Ord for String.compare
+  Eq = impl Eq for String
 }
 impl Add for i8 {
   add = impl Add for i8.add

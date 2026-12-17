@@ -215,7 +215,9 @@ pub enum Expr {
         /// The number.
         operand: ExprId,
     },
-    /// Compares two values of the same type. `<` and the others work only for numbers.
+    /// Compares two values of the same type. `<` and the others work only for numbers and text. Text
+    /// is in the order of its Unicode scalar values, and comes before all longer text that starts with
+    /// it (TYP-49).
     Compare {
         /// What has to hold.
         operator: Comparison,

@@ -1,0 +1,23 @@
+test "the first character that differs decides" {
+  assert("a" < "b" && "b" > "a" && "abc" < "abd" && "Z" < "a")
+  assert("a" <= "a" && "a" >= "a" && !("a" < "a") && !("a" > "a"))
+}
+
+test "text comes before longer text that starts with it" {
+  assert("" < "a" && "a" < "ab" && "ab" < "b")
+}
+
+test "characters are compared, and not their halves" {
+  let (last_small, first_large) = ("\u{FFFF}", "\u{10000}")
+  assert("\u{D7FF}" < "\u{E000}" && "\u{E000}" < last_small && last_small < first_large)
+  assert("a\u{E000}" < "a😀" && "😀" < "😁" && "\u{D7FF}" < "😀")
+}
+
+fn smaller[T: Ord](a: T, b: T) -> T { if a <= b { a } else { b } }
+
+type User = { name: String, age: i32 } deriving (Eq, Ord)
+
+test "generic and derived code" {
+  assert(smaller("pear", "apple") == "apple" && ("a", 2) < ("b", 1))
+  assert(User { name: "Anna", age: 3 } < User { name: "Bo", age: 1 })
+}
