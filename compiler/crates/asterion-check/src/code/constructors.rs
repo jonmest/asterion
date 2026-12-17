@@ -161,8 +161,17 @@ impl Checker<'_, '_> {
         };
         let types = &mut self.unifier.types;
         let ty = Written::silent(self.context, self.item, types, |written| {
-            written.named(item, arguments, node)
+            written.named(item, arguments.clone(), node)
         });
+        // An alias such as `type Phantom[T] = Square` does not use all of them.
+        let used = self.unifier.variables_in(ty);
+        let arguments = arguments
+            .iter()
+            .map(|argument| self.unifier.resolve(*argument));
+        let unused: Vec<_> = arguments
+            .filter(|argument| !used.contains(argument))
+            .collect();
+        self.unifier.discard(&unused);
         Created { ty, variant, name }
     }
 

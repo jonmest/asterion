@@ -334,6 +334,25 @@ impl Unifier {
         }
     }
 
+    /// The variables in a type that do not stand for anything yet.
+    pub(crate) fn variables_in(&self, ty: TyId) -> Vec<TyId> {
+        let mut seen = UnorderedSet::default();
+        let mut left = vec![ty];
+        let mut found = Vec::new();
+        while let Some(ty) = left.pop() {
+            let ty = self.resolve(ty);
+            if !seen.insert(ty) {
+                continue;
+            }
+            let content = self.types.get(ty);
+            if matches!(content, Ty::Variable(_)) {
+                found.push(ty);
+            }
+            left.extend(content.parts());
+        }
+        found
+    }
+
     /// The mistake in a type, also if it is in what its variables stand for.
     pub(crate) fn error_in(&self, ty: TyId) -> Option<ErrorReported> {
         let mut seen = UnorderedSet::default();

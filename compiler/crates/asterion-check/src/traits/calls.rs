@@ -207,6 +207,10 @@ impl Checker<'_, '_> {
             return Err(self.poison(error));
         }
         if let Some(found) = self.module_function(ty, name) {
+            // The type only says where the function is. In `Queue.new()`, nobody has to know the
+            // `T` of `Queue[T]`, because `new` has type parameters of its own.
+            let open = self.unifier.variables_in(ty);
+            self.unifier.discard(&open);
             return self.function(id, found, node);
         }
         if let Some(found) = self.function_on(id, ty, name, node) {
