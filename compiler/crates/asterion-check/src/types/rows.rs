@@ -6,7 +6,7 @@
 use asterion_diag::ErrorReported;
 use asterion_span::UnorderedMap;
 
-use crate::limits::TYPE_DEPTH;
+use crate::types::limits::TYPE_DEPTH;
 use crate::types::ty::{Row, Ty, TyId, Types};
 use crate::types::unify::{Comparison, Mismatch, Origin, Unifier, VariableId, VariableKind};
 

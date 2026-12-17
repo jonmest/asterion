@@ -10,9 +10,9 @@ use asterion_spec::SpecRule;
 
 use crate::code::calls;
 use crate::context::{Context, Declared};
-use crate::limits::{ALIAS_DEPTH, ALIASES, TYPE_DEPTH};
 use crate::traits::bounds;
 use crate::traits::bounds::Known;
+use crate::types::limits::{ALIAS_DEPTH, ALIASES, TYPE_DEPTH};
 use crate::types::ty::{self, Associated, Ty, TyId, Types};
 
 /// Turns types as they are written into complete types.

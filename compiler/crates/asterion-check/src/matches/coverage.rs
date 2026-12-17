@@ -10,8 +10,8 @@ use asterion_spec::SpecRule;
 use crate::checked::{Checked, Creator};
 use crate::checker::Checker;
 use crate::context::Context;
-use crate::limits::MATCH_DEPTH;
 use crate::matches::usefulness::{Counts, Coverage, Findings, Head, Shape};
+use crate::types::limits::MATCH_DEPTH;
 use crate::types::ty::{Ty, TyId};
 
 /// Why it is not known what a pattern fits.

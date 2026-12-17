@@ -1,6 +1,7 @@
 //! Types, and how they are compared, read, and shown.
 
 pub(crate) mod display;
+pub(crate) mod limits;
 pub(crate) mod mismatch;
 pub(crate) mod rows;
 pub(crate) mod ty;

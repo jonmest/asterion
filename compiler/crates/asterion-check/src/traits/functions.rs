@@ -100,30 +100,6 @@ pub fn needs(item: ItemId, signature: &Signature, context: &Context<'_>) -> Vec<
     needs
 }
 
-/// The effects of a function, as seen from its own code.
-#[derive(Debug)]
-pub struct Effects {
-    /// All types in them.
-    pub types: Types,
-    /// The effects.
-    pub row: TyId,
-}
-
-/// The effects that a function declares. Returns `None` for other declarations.
-#[must_use]
-pub fn effects(item: ItemId, signature: &Signature, context: &Context<'_>) -> Option<Effects> {
-    let SignatureKind::Function(function) = &signature.kind else {
-        return None;
-    };
-    let mut types = Types::default();
-    let arguments = checker::own_parameters(item, signature, context, &mut types);
-    let source = Source::new(signature, &arguments);
-    let row = Written::silent(*context, item, &mut types, |written| {
-        written.row(&function.effects, source, NodeId::ROOT)
-    });
-    Some(Effects { types, row })
-}
-
 /// Whether a type parameter stands for effects. If a function of an implementation does not use
 /// it, the trait decides (EFF-09, EFF-38).
 pub(crate) fn is_row(

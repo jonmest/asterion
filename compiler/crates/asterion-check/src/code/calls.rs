@@ -7,7 +7,7 @@ use asterion_spec::SpecRule;
 
 use crate::checked::Use;
 use crate::checker::Checker;
-use crate::code::constructors::{Content, TypedField};
+use crate::code::constructors::Content;
 use crate::types::mismatch::{Because, Want};
 use crate::types::ty::{Function, Ty, TyId};
 use crate::types::unify::VariableKind;
@@ -27,7 +27,7 @@ pub(crate) struct Callable {
 }
 
 impl Callable {
-    fn ty(&self) -> Ty {
+    pub(crate) fn ty(&self) -> Ty {
         Ty::Function(Function {
             parameters: self.parameters.clone(),
             result: self.result,
@@ -182,59 +182,6 @@ impl Checker<'_, '_> {
     pub(crate) fn needs_type(&mut self, rule: SpecRule, node: NodeId, message: &str) -> TyId {
         let report = Report::new(rule, self.place(node), message);
         let error = self.report(report.note("write down its type where it is declared"));
-        self.poison(error)
-    }
-
-    fn creating(
-        &mut self,
-        function: ExprId,
-        constructor: Constructor,
-        want: Option<TyId>,
-        node: NodeId,
-    ) -> Result<Callable, TyId> {
-        let instance = match self.instance(constructor, want, node) {
-            Ok(instance) => instance,
-            Err(error) => return Err(self.poison(error)),
-        };
-        self.found.created.insert(function, instance.creator);
-        match instance.content {
-            Content::Positional(parameters) => {
-                let callable = Callable {
-                    name: Some(instance.name),
-                    parameters,
-                    names: None,
-                    result: instance.ty,
-                    row: self.unifier.types.pure(),
-                };
-                let ty = self.unifier.types.add(callable.ty());
-                self.record_expr(function, ty);
-                Ok(callable)
-            }
-            Content::Nothing => {
-                let name = self.text(instance.name);
-                let message = format!("`{name}` contains nothing; leave out the parentheses");
-                Err(self.fail(SpecRule::TYP_11, node, message))
-            }
-            Content::Labeled(fields) => Err(self.needs_fields(instance.name, &fields, node)),
-        }
-    }
-
-    /// Reports `Order(...)` where `Order { ... }` is meant.
-    pub(crate) fn needs_fields(
-        &mut self,
-        name: Symbol,
-        fields: &[TypedField],
-        node: NodeId,
-    ) -> TyId {
-        let names = fields
-            .iter()
-            .map(|field| format!("{}: ...", self.text(field.name)));
-        let names: Vec<_> = names.collect();
-        let name = self.text(name);
-        let message = format!("the fields of `{name}` have names");
-        let report = Report::new(SpecRule::TYP_11, self.place(node), message);
-        let advice = format!("write `{name} {{ {} }}`", names.join(", "));
-        let error = self.report(report.note(advice));
         self.poison(error)
     }
 

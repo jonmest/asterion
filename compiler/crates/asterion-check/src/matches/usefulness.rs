@@ -14,7 +14,7 @@ use crate::checked::Creator;
 use crate::code::constructors;
 use crate::code::constructors::Content;
 use crate::context::{Context, List};
-use crate::limits::{MATCH_DEPTH, MATCH_STEPS};
+use crate::types::limits::{MATCH_DEPTH, MATCH_STEPS};
 use crate::types::ty::{Ty, TyId, Types};
 
 /// When an arm is used.

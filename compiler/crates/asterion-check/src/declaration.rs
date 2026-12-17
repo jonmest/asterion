@@ -12,7 +12,7 @@ use crate::checker;
 use crate::context::Context;
 use crate::program::foreign;
 use crate::traits::{bounds, declared, functions, implementations};
-use crate::types::ty::Types;
+use crate::types::ty::{TyId, Types};
 use crate::types::written;
 use crate::types::written::{Source, Written};
 
@@ -273,4 +273,28 @@ pub(crate) fn types_in(kind: &SignatureKind) -> Vec<TypeId> {
 fn types_of(function: &FunctionSignature) -> impl Iterator<Item = TypeId> {
     let parameters = function.parameters.iter().map(|parameter| parameter.ty);
     parameters.chain([function.result])
+}
+
+/// The effects of a function, as seen from its own code.
+#[derive(Debug)]
+pub struct Effects {
+    /// All types in them.
+    pub types: Types,
+    /// The effects.
+    pub row: TyId,
+}
+
+/// The effects that a function declares. Returns `None` for other declarations.
+#[must_use]
+pub fn effects(item: ItemId, signature: &Signature, context: &Context<'_>) -> Option<Effects> {
+    let SignatureKind::Function(function) = &signature.kind else {
+        return None;
+    };
+    let mut types = Types::default();
+    let arguments = checker::own_parameters(item, signature, context, &mut types);
+    let source = Source::new(signature, &arguments);
+    let row = Written::silent(*context, item, &mut types, |written| {
+        written.row(&function.effects, source, NodeId::ROOT)
+    });
+    Some(Effects { types, row })
 }

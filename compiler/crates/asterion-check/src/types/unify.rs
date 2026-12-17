@@ -4,7 +4,7 @@ use asterion_diag::ErrorReported;
 use asterion_resolve::Primitive;
 use asterion_span::{Arena, ArenaIndex, NodeId, Symbol, UnorderedMap, UnorderedSet};
 
-use crate::limits::{TYPE_DEPTH, TYPE_STEPS};
+use crate::types::limits::{TYPE_DEPTH, TYPE_STEPS};
 use crate::types::ty::{Function, Ty, TyId, Types};
 
 /// A type that is still to be found out.

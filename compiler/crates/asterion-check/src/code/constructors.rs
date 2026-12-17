@@ -2,12 +2,13 @@
 //! means (TYP-40).
 
 use asterion_diag::{ErrorReported, Report};
-use asterion_resolve::{Constructor, Field, Payload, TypeDefinition};
+use asterion_resolve::{Constructor, ExprId, Field, Payload, TypeDefinition};
 use asterion_span::{Anchor, ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
 
 use crate::checked::Creator;
 use crate::checker::Checker;
+use crate::code::calls::Callable;
 use crate::context::Context;
 use crate::traits::functions;
 use crate::types::ty::{Function, Ty, TyId, Types};
@@ -91,6 +92,60 @@ pub(crate) fn content(
 }
 
 impl Checker<'_, '_> {
+    /// What a constructor with parentheses needs, as in `Some(1)`.
+    pub(crate) fn creating(
+        &mut self,
+        function: ExprId,
+        constructor: Constructor,
+        want: Option<TyId>,
+        node: NodeId,
+    ) -> Result<Callable, TyId> {
+        let instance = match self.instance(constructor, want, node) {
+            Ok(instance) => instance,
+            Err(error) => return Err(self.poison(error)),
+        };
+        self.found.created.insert(function, instance.creator);
+        match instance.content {
+            Content::Positional(parameters) => {
+                let callable = Callable {
+                    name: Some(instance.name),
+                    parameters,
+                    names: None,
+                    result: instance.ty,
+                    row: self.unifier.types.pure(),
+                };
+                let ty = self.unifier.types.add(callable.ty());
+                self.record_expr(function, ty);
+                Ok(callable)
+            }
+            Content::Nothing => {
+                let name = self.text(instance.name);
+                let message = format!("`{name}` contains nothing; leave out the parentheses");
+                Err(self.fail(SpecRule::TYP_11, node, message))
+            }
+            Content::Labeled(fields) => Err(self.needs_fields(instance.name, &fields, node)),
+        }
+    }
+
+    /// Reports `Order(...)` where `Order { ... }` is meant.
+    pub(crate) fn needs_fields(
+        &mut self,
+        name: Symbol,
+        fields: &[TypedField],
+        node: NodeId,
+    ) -> TyId {
+        let names = fields
+            .iter()
+            .map(|field| format!("{}: ...", self.text(field.name)));
+        let names: Vec<_> = names.collect();
+        let name = self.text(name);
+        let message = format!("the fields of `{name}` have names");
+        let report = Report::new(SpecRule::TYP_11, self.place(node), message);
+        let advice = format!("write `{name} {{ {} }}`", names.join(", "));
+        let error = self.report(report.note(advice));
+        self.poison(error)
+    }
+
     /// Finds out what a constructor creates. `want` is the type that is expected for its value, or
     /// for the function that creates it.
     pub(crate) fn instance(
