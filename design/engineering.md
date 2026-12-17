@@ -40,7 +40,7 @@ Our Rust code follows the [Google Rust Style Guide](https://google.github.io/sty
 ## Tests
 - **[TST-02]** Most tests run inside the process. Only a few start the `asterion` program.
 - **[TST-06]** Random code never crashes the parser, and formatting never changes what code means.
-- **[TST-13]** Libraries are optimized in test builds, because that makes tests faster.
+- **[TST-13]** Libraries are optimized in test builds, and the compiler itself a little (`opt-level = 1`), because that makes tests faster.
 - **[TST-17]** Editing one place does not change the results for others.
 - **[GRD-17]** A test names the rule it checks in a comment above it, as in `// [MOD-05]`. `cargo xtask spec-coverage` lists rules without one.
 

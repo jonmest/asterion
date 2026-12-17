@@ -30,6 +30,10 @@ serde_json = "1"
 text-size = "1"
 toml = { version = "1", default-features = false, features = ["std", "parse", "serde"] }
 
+# The tests compile the whole prelude hundreds of times, which takes five times as long without this.
+[profile.dev]
+opt-level = 1
+
 # Dependencies are rarely rebuilt, so they may as well run fast (TST-13).
 [profile.dev.package."*"]
 opt-level = 2
