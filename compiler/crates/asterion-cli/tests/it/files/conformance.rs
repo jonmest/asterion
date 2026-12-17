@@ -54,3 +54,16 @@ fn programs_do_what_the_rules_say() {
     let printed = String::from_utf8(output.stdout).unwrap();
     assert_eq!(printed.lines().collect::<Vec<_>>(), lines);
 }
+
+#[test]
+fn examples_pass_their_tests() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../examples");
+    let mut folders: Vec<_> = fs::read_dir(root).unwrap().map(Result::unwrap).collect();
+    folders.sort_by_key(fs::DirEntry::file_name);
+    assert!(!folders.is_empty());
+    for folder in folders {
+        let output = program::asterion(&["test", folder.path().to_str().unwrap()]);
+        assert_eq!(String::from_utf8(output.stderr).unwrap(), "");
+        assert_eq!(output.status.code(), Some(0), "{:?}", folder.path());
+    }
+}

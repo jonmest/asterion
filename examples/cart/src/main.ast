@@ -1,0 +1,139 @@
+import shop.{Item, OrderError, Product}
+import std/foreign.{IO}
+import ui.{Cmd}
+import ui/html.{Html}
+
+type Model = { items: Array[Item], state: State, orders: i32 }
+
+type State =
+  | Editing
+  | Sending
+  | Done(String)
+  | Failed(String)
+  deriving (Eq, Debug)
+
+type Msg =
+  | Add(Product)
+  | Remove(Product)
+  | Checkout
+  | Answered(Result[String, OrderError])
+
+fn update(model: Model, msg: Msg) -> (Model, Cmd[Msg]) {
+  match msg {
+    Add(product) => ({ model with items: add(model.items, product), state: Editing }, ui.none())
+    Remove(product) => {
+      ({ model with items: remove(model.items, product), state: Editing }, ui.none())
+    }
+    Checkout => {
+      let items = model.items
+      let number = model.orders + 1
+      let answer = ui.after(800, || Answered(shop.place(items, number)))
+      ({ model with state: Sending, orders: number }, answer)
+    }
+    Answered(Ok(id)) => ({ model with state: Done(id), items: [] }, ui.none())
+    Answered(Err(problem)) => ({ model with state: Failed(explain(problem)) }, ui.none())
+  }
+}
+
+/// One more of the product.
+fn add(items: Array[Item], product: Product) -> Array[Item] {
+  for item in items {
+    if item.product == product {
+      return items.map(|item| {
+        if item.product == product { { item with quantity: item.quantity + 1 } } else { item }
+      })
+    }
+  }
+  items.concat([Item { product, quantity: 1 }])
+}
+
+/// One less of the product. The last one removes the line.
+fn remove(items: Array[Item], product: Product) -> Array[Item] {
+  let fewer = items.map(|item| {
+    if item.product == product { { item with quantity: item.quantity - 1 } } else { item }
+  })
+  fewer.filter(|item| item.quantity > 0)
+}
+
+fn view(model: Model) -> Html[Msg] {
+  let is_sending = model.state == Sending
+  html.div([html.class("cart")], [
+    html.h1([], [html.text("Shop")]),
+    html.ul(
+      [html.class("products")],
+      shop.products().map(|product| {
+        html.li([], [
+          html.text("${product.name}, ${product.price} "),
+          html.button([html.on_click(Add(product)), html.disabled(is_sending)], [html.text("Add")]),
+        ])
+      }),
+    ),
+    html.h2([], [html.text("Cart (${model.items.len()})")]),
+    html.ul(
+      [html.class("items")],
+      model.items.map(|item| {
+        html.li([], [
+          html.text("${item.quantity} × ${item.product.name} "),
+          html.button([html.on_click(Remove(item.product)), html.disabled(is_sending)], [
+            html.text("-"),
+          ]),
+        ])
+      }),
+    ),
+    html.p([html.class("total")], [html.text("Total: ${shop.total(model.items)}")]),
+    html.button([html.on_click(Checkout), html.disabled(is_sending || model.items.len() == 0)], [
+      html.text("Pay"),
+    ]),
+    html.p([html.class("state")], [html.text(describe(model.state))]),
+  ])
+}
+
+fn describe(state: State) -> String {
+  match state {
+    Editing => ""
+    Sending => "Sending your order..."
+    Done(id) => "Thank you! Your order number is ${id}."
+    Failed(reason) => reason
+  }
+}
+
+fn explain(error: OrderError) -> String {
+  match error {
+    NoItems => "Your cart is empty."
+    TooMany(name) => "We have only ${shop.stock} of ${name}."
+  }
+}
+
+fn main() -> Unit does IO {
+  ui.run(Model { items: [], state: Editing, orders: 0 }, update, view)
+}
+
+fn start() -> Model { Model { items: [], state: Editing, orders: 0 } }
+
+fn tea() -> Product { Product { name: "Tea", price: shop.cents(450) } }
+
+test "adding a product twice gives one line" {
+  let (one, _) = update(start(), Add(tea()))
+  let (two, _) = update(one, Add(tea()))
+  assert(two.items == [Item { product: tea(), quantity: 2 }])
+  let (less, _) = update(two, Remove(tea()))
+  let (none, _) = update(less, Remove(tea()))
+  assert(less.items == [Item { product: tea(), quantity: 1 }])
+  assert(none.items == [])
+}
+
+test "checkout sends the order, and the answer empties the cart" {
+  let (filled, _) = update(start(), Add(tea()))
+  let (sending, _) = update(filled, Checkout)
+  assert(sending.state == Sending)
+  let (done, _) = update(sending, Answered(shop.place(sending.items, sending.orders)))
+  assert(done.state == Done("A-1001"))
+  assert(done.items == [])
+}
+
+test "a refused order keeps the cart" {
+  let (filled, _) = update(start(), Add(tea()))
+  let (failed, _) = update(filled, Answered(Err(TooMany("Tea"))))
+  assert(failed.state == Failed("We have only 5 of Tea."))
+  assert(failed.items == filled.items)
+}

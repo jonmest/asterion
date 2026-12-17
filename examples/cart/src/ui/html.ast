@@ -1,0 +1,47 @@
+/// What a page consists of. `Msg` is the type of the messages that it can send.
+
+pub type Html[Msg] =
+  | Text(String)
+  | Element { name: String, attributes: Array[Attribute[Msg]], children: Array[Html[Msg]] }
+
+pub type Attribute[Msg] =
+  | Property { name: String, value: String }
+  /// Something that is either there or not, such as `disabled`.
+  | Flag { name: String, is_on: Bool }
+  | OnClick(Msg)
+
+pub fn text[Msg](content: String) -> Html[Msg] { Text(content) }
+
+pub fn div[Msg](attributes: Array[Attribute[Msg]], children: Array[Html[Msg]]) -> Html[Msg] {
+  Element { name: "div", attributes, children }
+}
+
+pub fn h1[Msg](attributes: Array[Attribute[Msg]], children: Array[Html[Msg]]) -> Html[Msg] {
+  Element { name: "h1", attributes, children }
+}
+
+pub fn h2[Msg](attributes: Array[Attribute[Msg]], children: Array[Html[Msg]]) -> Html[Msg] {
+  Element { name: "h2", attributes, children }
+}
+
+pub fn ul[Msg](attributes: Array[Attribute[Msg]], children: Array[Html[Msg]]) -> Html[Msg] {
+  Element { name: "ul", attributes, children }
+}
+
+pub fn li[Msg](attributes: Array[Attribute[Msg]], children: Array[Html[Msg]]) -> Html[Msg] {
+  Element { name: "li", attributes, children }
+}
+
+pub fn p[Msg](attributes: Array[Attribute[Msg]], children: Array[Html[Msg]]) -> Html[Msg] {
+  Element { name: "p", attributes, children }
+}
+
+pub fn button[Msg](attributes: Array[Attribute[Msg]], children: Array[Html[Msg]]) -> Html[Msg] {
+  Element { name: "button", attributes, children }
+}
+
+pub fn class[Msg](name: String) -> Attribute[Msg] { Property { name: "class", value: name } }
+
+pub fn disabled[Msg](is_on: Bool) -> Attribute[Msg] { Flag { name: "disabled", is_on } }
+
+pub fn on_click[Msg](msg: Msg) -> Attribute[Msg] { OnClick(msg) }

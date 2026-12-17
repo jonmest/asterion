@@ -32,4 +32,6 @@ cd compiler
 cargo run -p asterion-cli -- build ../examples/counter
 python3 -m http.server 8000 --directory ../examples/counter
 ```
+`examples/cart` is a small shop with a cart, and is started in the same way.
+
 `just check` runs all checks and tests. `just tools` installs what they need.

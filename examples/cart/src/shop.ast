@@ -1,0 +1,75 @@
+/// A pretend shop. It answers at once, and keeps nothing.
+
+/// An amount of money, in cents.
+pub opaque type Money = i64 deriving (Eq, Ord, Debug)
+
+pub fn cents(amount: i64) -> Money { Money(amount) }
+
+pub let no_money: Money = Money(0)
+
+pub fn times(price: Money, count: i32) -> Money {
+  let Money(amount) = price
+  Money(amount * count.to_i64())
+}
+
+impl Add for Money {
+  fn add(self, other: Self) -> Self {
+    let Money(a) = self
+    let Money(b) = other
+    Money(a + b)
+  }
+}
+
+impl Display for Money {
+  fn display(self) -> String {
+    let Money(amount) = self
+    let rest = amount % 100
+    if rest < 10 { "${amount / 100}.0${rest} €" } else { "${amount / 100}.${rest} €" }
+  }
+}
+
+pub type Product = { name: String, price: Money } deriving (Eq, Debug)
+
+pub type Item = { product: Product, quantity: i32 } deriving (Eq, Debug)
+
+pub type OrderError =
+  | NoItems
+  /// The shop has fewer of this product than the order wants.
+  | TooMany(String)
+  deriving (Eq, Debug)
+
+/// The most that the shop has of each product.
+pub let stock: i32 = 5
+
+pub fn products() -> Array[Product] {
+  [
+    Product { name: "Tea", price: cents(450) },
+    Product { name: "Coffee", price: cents(705) },
+    Product { name: "Cup", price: cents(1200) },
+  ]
+}
+
+pub fn total(items: Array[Item]) -> Money {
+  items.fold(no_money, |sum, item| sum + times(item.product.price, item.quantity))
+}
+
+/// Places the order with the given number, or says why it cannot.
+pub fn place(items: Array[Item], number: i32) -> Result[String, OrderError] {
+  if items.len() == 0 { return Err(NoItems) }
+  for item in items {
+    if item.quantity > stock { return Err(TooMany(item.product.name)) }
+  }
+  Ok("A-${1000 + number}")
+}
+
+test "money is shown with two decimals" {
+  assert("${cents(705)}" == "7.05 €")
+  assert("${cents(1200)}" == "12.00 €")
+}
+
+test "the shop refuses orders that it cannot fulfil" {
+  let tea = Product { name: "Tea", price: cents(450) }
+  assert(place([], 1) == Err(NoItems))
+  assert(place([Item { product: tea, quantity: 6 }], 1) == Err(TooMany("Tea")))
+  assert(place([Item { product: tea, quantity: 5 }], 1) == Ok("A-1001"))
+}
