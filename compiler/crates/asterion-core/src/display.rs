@@ -3,13 +3,16 @@
 use std::fmt::{self, Display, Formatter};
 
 use crate::tree::{
-    Arithmetic, Arm, Body, Comparison, Effects, Expr, ExprId, Field, Handler, Literal, Pattern,
-    PatternId, Program, Return, Step, VariableId,
+    Arithmetic, Arm, Body, Comparison, Effects, Expr, ExprId, Field, Foreign, Handler, Literal,
+    Pattern, PatternId, Program, Return, Step, VariableId,
 };
 use crate::ty::After;
 
 impl Display for Program {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        for Foreign { name, file, .. } in &self.foreign {
+            writeln!(f, "extern fn {name} from {file}")?;
+        }
         for function in &self.functions {
             write!(f, "fn {}", function.name)?;
             f.write_str(&self.type_parameters(&function.type_parameters, &function.needs))?;

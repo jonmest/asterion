@@ -67,7 +67,7 @@ pub fn body(
 fn has_body(function: &ast::Fn, parent: &Parent) -> bool {
     match parent {
         Parent::File | Parent::Impl(..) => true,
-        Parent::ExternBlock | Parent::Derived(_) => false,
+        Parent::ExternBlock(_) | Parent::Derived(_) => false,
         Parent::Trait(..) => function.body().is_some(),
     }
 }

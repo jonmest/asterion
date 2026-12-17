@@ -10,6 +10,7 @@ use asterion_spec::SpecRule;
 
 use crate::checker;
 use crate::context::Context;
+use crate::program::foreign;
 use crate::traits::{declared, functions, implementations};
 use crate::types::ty::Types;
 use crate::types::written;
@@ -48,6 +49,7 @@ pub fn check_signature(item: ItemId, signature: &Signature, context: &Context<'_
         SignatureKind::Function(function) => {
             written.row(&function.effects, source, NodeId::ROOT);
             functions::check(item, signature, context, &mut diagnostics);
+            foreign::check(item, signature, context, &mut diagnostics);
         }
         SignatureKind::Effect(operations) => {
             for operation in operations {
@@ -141,12 +143,9 @@ fn unsupported(
         return is_unsupported.then_some((SpecRule::EFF_38, written::EFFECT_PARAMETERS));
     }
     match context.program().item(item)?.kind {
-        ItemKind::ExternFunction if !context.program().modules.is_in_library(item.file) => {
-            Some((SpecRule::FFI_01, "`extern` is"))
-        }
         ItemKind::EffectAlias => Some((SpecRule::EFF_37, written::EFFECT_NAMES)),
         ItemKind::Function
-        | ItemKind::ExternFunction
+        | ItemKind::ExternFunction(_)
         | ItemKind::TraitFunction
         | ItemKind::ImplFunction
         | ItemKind::Trait

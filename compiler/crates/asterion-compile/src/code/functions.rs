@@ -4,7 +4,7 @@ use std::mem;
 
 use asterion_core::{BuiltIn, Evidence, Expr, ExprId as CoreId, Step, Used, VariableId};
 use asterion_diag::ErrorReported;
-use asterion_resolve::{Argument, Closure, ExprId, ItemKind, Pattern, PatternId};
+use asterion_resolve::{Argument, Closure, ExprId, Foreign, ItemKind, Pattern, PatternId};
 use asterion_span::{ItemId, NodeId};
 
 use crate::code::effects::Operation;
@@ -215,7 +215,7 @@ impl Lowering<'_, '_> {
     /// Whether a function is built into the compiler.
     fn is_intrinsic(&self, function: ItemId) -> bool {
         let item = self.code.project.item(function);
-        item.is_some_and(|item| item.kind == ItemKind::ExternFunction)
+        item.is_some_and(|item| item.kind == ItemKind::ExternFunction(Foreign::Intrinsic))
     }
 
     fn intrinsic(

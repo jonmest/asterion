@@ -15,7 +15,7 @@ pub use built_in::BuiltIn;
 pub use traits::{Evidence, Implementation, Member, Need, Required, Trait, TraitFunction, Used};
 pub use tree::{
     Arithmetic, Arm, Body, Clause, Comparison, Effects, Expr, ExprId, Failure, Field, FieldPattern,
-    Function, Handler, Literal, LoopId, Pattern, PatternId, Program, Return, Start, Step, Test,
-    Variable, VariableId,
+    Foreign, Function, Handler, Literal, LoopId, Pattern, PatternId, Program, Return, Start, Step,
+    Test, Variable, VariableId,
 };
 pub use ty::{Float, Integer, Number, Ty};

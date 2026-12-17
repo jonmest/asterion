@@ -28,7 +28,8 @@ pub use code::tree::{
 pub use constructors::unknown_variant;
 pub use modules::cycles::{import_cycles, needed_by_prelude};
 pub use modules::item_tree::{
-    Abstraction, Import, ImportedName, Item, ItemKind, ItemTree, TypeShape, Visibility, item_tree,
+    Abstraction, Foreign, Import, ImportedName, Item, ItemKind, ItemTree, TypeShape, Visibility,
+    item_tree,
 };
 pub use modules::module_scope::{ModuleScope, module_scope};
 pub use modules::names::{Constructor, Definition, Modules, Names, Primitive, Program};

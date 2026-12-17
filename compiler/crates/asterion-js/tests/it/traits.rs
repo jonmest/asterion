@@ -171,7 +171,7 @@ fn implementations() {
         ],
         ..Program::default()
     };
-    let text = asterion_js::tests(&program);
+    let text = asterion_js::tests(&program, "./");
     let (_, code) = text.split_once("\n})();\n").unwrap();
     assert_snapshot!(code);
 }

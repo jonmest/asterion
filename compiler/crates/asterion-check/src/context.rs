@@ -21,10 +21,19 @@ pub struct Context<'program> {
 }
 
 /// The effects that the system handles, and the modules that declare them (PRG-06).
-const SYSTEM_EFFECTS: [SystemEffect; 1] = [SystemEffect {
-    module: "std/console",
-    name: "Console",
-}];
+const SYSTEM_EFFECTS: [SystemEffect; 2] = [
+    SystemEffect {
+        module: "std/console",
+        name: "Console",
+    },
+    IO,
+];
+
+/// Marks calls to foreign code (PRG-08).
+const IO: SystemEffect = SystemEffect {
+    module: "std/foreign",
+    name: "IO",
+};
 
 struct SystemEffect {
     module: &'static str,
@@ -132,13 +141,19 @@ impl<'program> Context<'program> {
 
     /// Whether the system handles an effect, so that `main` can have it (PRG-06).
     pub(crate) fn is_system_effect(&self, item: ItemId) -> bool {
+        SYSTEM_EFFECTS.iter().any(|effect| self.is(item, effect))
+    }
+
+    /// Whether this is `IO`, which marks calls to foreign code (PRG-08).
+    pub(crate) fn is_io(&self, item: ItemId) -> bool {
+        self.is(item, &IO)
+    }
+
+    fn is(&self, item: ItemId, effect: &SystemEffect) -> bool {
         let Program {
             symbols, modules, ..
         } = self.program();
-        SYSTEM_EFFECTS.iter().any(|effect| {
-            modules.find(effect.module) == Some(item.file)
-                && symbols.intern(effect.name) == item.name
-        })
+        modules.find(effect.module) == Some(item.file) && symbols.intern(effect.name) == item.name
     }
 
     /// Whether a type parameter stands only for effects that cannot fail (EFF-45).

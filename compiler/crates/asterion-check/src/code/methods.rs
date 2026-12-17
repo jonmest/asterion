@@ -206,5 +206,5 @@ impl<'program> Checker<'program, '_> {
 }
 
 fn is_function(kind: &ItemKind) -> bool {
-    matches!(kind, ItemKind::Function | ItemKind::ExternFunction)
+    matches!(kind, ItemKind::Function | ItemKind::ExternFunction(_))
 }

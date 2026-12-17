@@ -16,7 +16,7 @@ use crate::derive::signature::Derivable;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Parent {
     File,
-    ExternBlock,
+    ExternBlock(ast::Extern),
     Trait(ItemId, ast::Trait),
     Impl(ItemId, ast::Impl),
     Derived(Derivation),
@@ -114,7 +114,7 @@ pub fn declarations(
     let mut found = Vec::new();
     for item in source.items() {
         let parent = match &item {
-            Item::Extern(_) => Parent::ExternBlock,
+            Item::Extern(block) => Parent::ExternBlock(block.clone()),
             Item::Trait(block) => Parent::Trait(ids.next(&identity(&item)), block.clone()),
             Item::Impl(block) => Parent::Impl(ids.next(&identity(&item)), block.clone()),
             Item::Fn(_) | Item::TypeDecl(_) | Item::Effect(_) | Item::Const(_) | Item::Test(_) => {
@@ -130,7 +130,7 @@ pub fn declarations(
                 continue;
             }
         };
-        let functions = functions(&item, &parent, &mut ids);
+        let functions = functions(&parent, &mut ids);
         if let Parent::Trait(id, _) | Parent::Impl(id, _) = parent {
             found.push(Declaration {
                 id,
@@ -170,16 +170,12 @@ impl Ids<'_> {
 }
 
 /// The functions in a trait, an implementation, or an `extern` block.
-fn functions(block: &Item, parent: &Parent, ids: &mut Ids<'_>) -> Vec<Declaration> {
+fn functions(parent: &Parent, ids: &mut Ids<'_>) -> Vec<Declaration> {
     let (list, owner) = match parent {
         Parent::Trait(id, block) => (block.members(), Some(id)),
         Parent::Impl(id, block) => (block.members(), Some(id)),
-        Parent::File | Parent::ExternBlock | Parent::Derived(_) => {
-            let Item::Extern(block) = block else {
-                return Vec::new();
-            };
-            (block.members(), None)
-        }
+        Parent::ExternBlock(block) => (block.members(), None),
+        Parent::File | Parent::Derived(_) => return Vec::new(),
     };
     let owner = owner.map(|owner| ids.symbols.text(owner.name));
     let functions = list.into_iter().flat_map(|list| list.functions());

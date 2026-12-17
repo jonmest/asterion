@@ -1,0 +1,4 @@
+/// Code that is not written in Asterion.
+
+/// Marks functions that call foreign code. It has no operations, so a test cannot replace it.
+pub effect IO {}

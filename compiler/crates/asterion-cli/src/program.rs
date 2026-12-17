@@ -1,5 +1,6 @@
 //! Compiles the program in a folder, and runs it.
 
+use std::fmt::Write as _;
 use std::io::{self, ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
@@ -51,6 +52,33 @@ fn root(path: &Path) -> PathBuf {
     if src.is_dir() { src } else { path.to_owned() }
 }
 
+/// The folder of `path` that contains the files of foreign code.
+pub(crate) fn folder(path: &Path) -> PathBuf {
+    let root = root(path);
+    if root.is_dir() {
+        return root;
+    }
+    let parent = root
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty());
+    parent.unwrap_or(Path::new(".")).to_owned()
+}
+
+/// The address of the folder with the files of foreign code, so that Node finds them.
+pub(crate) fn address(path: &Path) -> io::Result<String> {
+    let folder = disk::full_path(&folder(path))?;
+    let mut address = "file://".to_owned();
+    for byte in folder.as_os_str().as_encoded_bytes() {
+        if byte.is_ascii_alphanumeric() || b"/-_.~".contains(byte) {
+            address.push(char::from(*byte));
+        } else {
+            write!(address, "%{byte:02X}").ok();
+        }
+    }
+    address.push('/');
+    Ok(address)
+}
+
 /// The path of the module in `file`, such as `domain/order`.
 fn module(file: &Path, root: &Path) -> String {
     let inside = file.strip_prefix(root).unwrap_or(file);
@@ -62,6 +90,28 @@ fn module(file: &Path, root: &Path) -> String {
     let path = path.with_extension("");
     let parts = path.iter().map(|part| part.to_string_lossy());
     parts.collect::<Vec<_>>().join("/")
+}
+
+/// Whether the files of foreign code are there. Reports the first one that is not. `functions` are
+/// the names of the functions, each with its file.
+pub(crate) fn has_foreign_files<'program>(
+    path: &Path,
+    functions: impl Iterator<Item = (&'program str, &'program str)>,
+    err: &mut impl Write,
+) -> io::Result<bool> {
+    let folder = folder(path);
+    for (name, file) in functions {
+        let file = folder.join(file);
+        if let Err(error) = disk::read(&file) {
+            let file = file.display();
+            writeln!(
+                err,
+                "{file}: {error}. The function `{name}` should be in it"
+            )?;
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
 /// Runs JavaScript. The exit code is that of Node.
@@ -87,4 +137,14 @@ pub(crate) fn run_with_node(code: &str, err: &mut impl Write) -> io::Result<Exit
     Ok(code
         .and_then(Result::ok)
         .map_or(ExitCode::FAILURE, ExitCode::from))
+}
+
+/// Reports that a program cannot start, because it is a library (PRG-01).
+pub(crate) fn no_main(path: &Path, err: &mut impl Write) -> io::Result<ExitCode> {
+    let path = path.display();
+    writeln!(
+        err,
+        "{path}: a program needs a function `main` in `main.ast`"
+    )?;
+    Ok(ExitCode::FAILURE)
 }

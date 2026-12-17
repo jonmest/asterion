@@ -1,0 +1,115 @@
+//! `asterion build`, and programs that call JavaScript.
+
+use std::fs;
+use std::path::PathBuf;
+use std::process::Command;
+
+use crate::files::folder;
+use crate::program;
+
+const MAIN: &str = "import std/foreign.{IO}
+import ui/page
+
+fn main() -> Unit / {IO} { page.show(20, |number, more| number + more) }
+";
+
+const PAGE: &str = "import std/foreign.{IO}
+
+extern \"js\" from \"./parts/draw.js\" {
+  fn draw[T](first: T, change: fn(T, T) -> T) -> Unit / {IO}
+}
+
+pub fn show(first: i32, change: fn(i32, i32) -> i32) -> Unit / {IO} {
+  let nothing = draw(first, change)
+  assert(nothing == ())
+}
+";
+
+const DRAW: &str = "export function draw(first, change) {
+  console.log(arguments.length, change(first, first));
+  return 5;
+}
+";
+
+/// A program whose module `ui/page` calls JavaScript.
+fn with_page(name: &str) -> PathBuf {
+    let folder = folder::empty(name);
+    fs::create_dir_all(folder.join("src/ui/parts")).unwrap();
+    fs::write(folder.join("src/main.ast"), MAIN).unwrap();
+    fs::write(folder.join("src/ui/page.ast"), PAGE).unwrap();
+    fs::write(folder.join("src/ui/parts/draw.js"), DRAW).unwrap();
+    folder
+}
+
+/// Runs a command that should work, and returns what it wrote to the standard output.
+fn succeed(arguments: &[&str]) -> String {
+    let output = program::asterion(arguments);
+    let errors = String::from_utf8(output.stderr).unwrap();
+    assert!(output.status.success(), "{errors}");
+    String::from_utf8(output.stdout).unwrap()
+}
+
+// [FFI-01], [FFI-23], [PRG-08]
+#[test]
+fn javascript_gets_only_what_is_passed() {
+    // Spaces and other characters in the path need no special care.
+    let folder = with_page("run javascript å%20");
+    assert_eq!(succeed(&["run", folder.to_str().unwrap()]), "2 40\n");
+}
+
+#[test]
+fn a_built_program_needs_only_its_folder() {
+    let folder = with_page("build_javascript");
+    succeed(&["build", folder.to_str().unwrap()]);
+    let moved = folder::empty("build_javascript_moved").join("dist");
+    fs::rename(folder.join("dist"), &moved).unwrap();
+    fs::remove_dir_all(folder.join("src")).unwrap();
+    let output = Command::new("node").arg(moved.join("main.js")).output();
+    let output = output.unwrap();
+    assert_eq!(String::from_utf8(output.stderr).unwrap(), "");
+    assert_eq!(String::from_utf8(output.stdout).unwrap(), "2 40\n");
+}
+
+#[test]
+fn foreign_code_can_have_the_name_of_the_program() {
+    let folder = folder::empty("build_same_name");
+    let main = "import std/foreign.{IO}
+
+extern \"js\" from \"./main.js\" { fn show() -> Unit / {IO} }
+
+fn main() -> Unit / {IO} { show() }
+";
+    let file = folder.join("main.ast");
+    fs::write(&file, main).unwrap();
+    let show = "export const show = () => console.log(\"shown\");\n";
+    fs::write(folder.join("main.js"), show).unwrap();
+    succeed(&["build", file.to_str().unwrap()]);
+    let program = folder.join("dist/main.js");
+    let output = Command::new("node").arg(program).output().unwrap();
+    assert_eq!(String::from_utf8(output.stderr).unwrap(), "");
+    assert_eq!(String::from_utf8(output.stdout).unwrap(), "shown\n");
+}
+
+#[test]
+fn a_missing_file_is_reported() {
+    let folder = with_page("missing_javascript");
+    fs::remove_file(folder.join("src/ui/parts/draw.js")).unwrap();
+    for command in ["build", "run"] {
+        let output = program::asterion(&[command, folder.to_str().unwrap()]);
+        let errors = String::from_utf8(output.stderr).unwrap();
+        assert!(errors.contains("draw.js: "), "{errors}");
+        assert!(errors.contains("`draw`"), "{errors}");
+        assert!(!output.status.success());
+        assert!(!folder.join("dist").exists());
+    }
+}
+
+#[test]
+fn a_library_cannot_be_built() {
+    let folder = folder::empty("build_library");
+    fs::write(folder.join("src/a.ast"), "pub fn one() -> i32 { 1 }\n").unwrap();
+    let output = program::asterion(&["build", folder.to_str().unwrap()]);
+    let errors = String::from_utf8(output.stderr).unwrap();
+    assert!(errors.contains("needs a function `main`"), "{errors}");
+    assert!(!output.status.success());
+}

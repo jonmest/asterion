@@ -4,15 +4,15 @@
 
 **Why later:** It depends on `backends.md`.
 
-**Come back when:** Step 6 of `plan.md` starts. It needs to call JavaScript.
+**Come back when:** A program needs more than `../spec/07-ffi.md` has. Step 6 of `plan.md` started with that part.
 
 ## Rules
-- **[FFI-22]** The effect row of an `extern` declaration MAY contain only `IO` (`[PRG-08]`), `Async` (`[FFI-12]`), and `Fail` (`[FFI-07]`). Foreign code cannot perform an application's own effects; a handler function connects the two, per `[PRG-09]`.
+- `[FFI-22]` also allows `Async` (`[FFI-12]`) and `Fail` (`[FFI-07]`) in the effect row.
 - **[FFI-05]** Raw `null` and `undefined` (JS) or null pointers (C) SHALL NOT enter Asterion value space untyped.
 - **[FFI-06]** On the JS target, an `extern "js"` return type of `Option[T]` SHALL automatically map JS `null` and `undefined` to `None`, and any other value to `Some(v)`.
 - **[FFI-07]** On the JS target, an `extern "js"` function returning `Result[T, JsError]` (or declaring `/ {Fail[JsError]}`) SHALL turn thrown exceptions and rejected promises into `Err(JsError)` or `Fail.raise(JsError)`.
 - **[FFI-08]** An exception or rejected promise from an `extern "js"` function that did NOT declare `Result` or `Fail` is a `panic`.
-- **[FFI-23]** **Checking values from JS:** Every value that comes from JS, as a result or as an argument to an Asterion function that JS calls, SHALL be checked against its declared type at run time, including the contents of records and arrays. For example, `3.7` is not an `i32`. Strings with broken surrogate pairs are rejected. A mismatch is treated like a thrown exception. Values of type `JsValue` are not checked until they are decoded.
+- A mismatch per `[FFI-23]` is treated like a thrown exception. Values of type `JsValue` are not checked until they are decoded.
 - **[FFI-24]** **C calls that may block:** Calls to `extern "c"` functions with a non-empty effect row SHALL NOT hold up other tasks; the runtime moves them to separate threads. Pure ones run directly. Consecutive calls may run on different threads, so libraries that require one fixed thread are not supported in v1.
 - **[FFI-09]** On the native C target, nullable C pointers SHALL be typed as `Option[Ptr[T]]` (mapping `NULL` to `None`, non-null to `Some(ptr)` with null-pointer optimization).
 - **[FFI-10]** Each Asterion module compiled to the JS target SHALL emit a standard ES module (`.js`) alongside a matching TypeScript declaration file (`.d.ts`) and source map (`.js.map`).

@@ -38,6 +38,7 @@ impl Program {
         let used = search.finish();
         self.functions
             .retain(|function| used.contains(&function.id));
+        self.foreign.retain(|foreign| used.contains(&foreign.id));
         self.implementations
             .retain(|implementation| used.contains(&implementation.id));
         self

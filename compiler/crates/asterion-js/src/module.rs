@@ -1,6 +1,6 @@
 //! Whole programs.
 
-use asterion_core::{Body, Failure, Function, Program, Test, Ty};
+use asterion_core::{Body, Failure, Foreign, Function, Program, Test, Ty};
 use asterion_span::{ItemId, UnorderedMap};
 
 use crate::code::statements::{Code, Shared};
@@ -16,11 +16,12 @@ use crate::values;
 const RUNTIME: &str = include_str!("runtime.js");
 
 /// A JavaScript module that runs all tests of a program. It prints the result of each one, and ends
-/// with an exit code other than zero if one of them fails.
+/// with an exit code other than zero if one of them fails. The files of foreign code are in `folder`,
+/// which ends with `/`.
 #[must_use]
-pub fn tests(program: &Program) -> String {
+pub fn tests(program: &Program, folder: &str) -> String {
     let shared = shared(program);
-    let mut text = declarations(program, &shared);
+    let mut text = declarations(program, &shared, folder);
     text.push_str("\n$.test([\n");
     for test in &program.tests {
         text.push_str(&entry(test, &shared));
@@ -30,16 +31,16 @@ pub fn tests(program: &Program) -> String {
 }
 
 /// A JavaScript module that runs `main`, and ends with the exit code of the program (PRG-05). `None`
-/// if the program is a library.
+/// if the program is a library. The files of foreign code are in `folder`, which ends with `/`.
 #[must_use]
-pub fn start(program: &Program) -> Option<String> {
+pub fn start(program: &Program, folder: &str) -> Option<String> {
     let mut functions = program.functions.iter();
     let start = program.main.as_ref()?;
     let main = functions.find(|function| function.id == start.function)?;
     let shared = shared(program);
     let name = shared.functions.get(&main.id)?;
     let handlers = system_handlers(&main.body, &start.failures, &shared);
-    let declarations = declarations(program, &shared);
+    let declarations = declarations(program, &shared, folder);
     Some(format!(
         "{declarations}\n$.start(($fail) => {name}({handlers}));\n"
     ))
@@ -77,8 +78,12 @@ fn shared(program: &Program) -> Shared {
 }
 
 /// The runtime, all functions, and all implementations.
-fn declarations(program: &Program, shared: &Shared) -> String {
-    let mut text = RUNTIME.to_owned();
+fn declarations(program: &Program, shared: &Shared, folder: &str) -> String {
+    let mut text = String::new();
+    for function in &program.foreign {
+        text.push_str(&foreign(function, shared, folder));
+    }
+    text.push_str(RUNTIME);
     for function in &program.functions {
         text.push('\n');
         text.push_str(&declaration(function, shared));
@@ -99,6 +104,8 @@ fn function_names(program: &Program) -> UnorderedMap<ItemId, String> {
     let mut functions = UnorderedMap::default();
     let all = program.functions.iter();
     let all = all.map(|function| (function.id, &function.name));
+    let foreign = program.foreign.iter();
+    let all = all.chain(foreign.map(|function| (function.id, &function.name)));
     let implementations = program.implementations.iter();
     let implementations = implementations.map(|all| (all.id, &all.name));
     for (id, name) in all.chain(implementations) {
@@ -126,6 +133,21 @@ fn declaration(function: &Function, shared: &Shared) -> String {
     let name = shared.functions.get(&function.id);
     let name = name.map_or("", String::as_str);
     format!("function {name}({parameters}) {{\n{}}}\n", code.body(1))
+}
+
+/// Imports a function of foreign code. The function around it keeps the handlers of the program and
+/// the result to itself, because the foreign function has neither.
+fn foreign(function: &Foreign, shared: &Shared, folder: &str) -> String {
+    let name = shared.functions.get(&function.id);
+    let name = name.map_or("", String::as_str);
+    let imported = &function.name;
+    let file = values::string(&format!("{folder}{}", function.file));
+    let parameters = (0..function.parameters).map(|position| format!("_{position}"));
+    let parameters = parameters.collect::<Vec<_>>().join(", ");
+    format!(
+        "import {{ {imported} as {name}$js }} from {file};\n\
+         function {name}({parameters}) {{ {name}$js({parameters}); }}\n"
+    )
 }
 
 fn entry(Test { module, name, body }: &Test, shared: &Shared) -> String {

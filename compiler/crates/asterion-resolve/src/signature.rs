@@ -259,7 +259,7 @@ pub fn signature(
             item,
             generics: lowering.outer_params,
         }),
-        Parent::File | Parent::ExternBlock | Parent::Derived(_) => None,
+        Parent::File | Parent::ExternBlock(_) | Parent::Derived(_) => None,
     };
     let signature = Signature {
         generics,
@@ -321,6 +321,12 @@ impl Lowering<'_> {
                 let name = self.symbol(&name);
                 parameters.push(Parameter { name, ty });
             }
+        }
+        if matches!(parent, Parent::ExternBlock(_)) && function.effects().is_none() {
+            let message =
+                "the effects of a foreign function have to be written, even if there are none";
+            let node = function.name().map_or(NodeId::ROOT, |name| self.node(name));
+            self.error(SpecRule::FFI_02, node, message);
         }
         FunctionSignature {
             parameters,

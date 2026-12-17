@@ -8,6 +8,19 @@ pub(crate) fn read(path: &Path) -> io::Result<Vec<u8>> {
     fs::read(path)
 }
 
+/// The path from the root of the file system, without links.
+pub(crate) fn full_path(path: &Path) -> io::Result<PathBuf> {
+    fs::canonicalize(path)
+}
+
+/// Writes a file, and creates the folders around it.
+pub(crate) fn write(path: &Path, content: &[u8]) -> io::Result<()> {
+    if let Some(folder) = path.parent() {
+        fs::create_dir_all(folder)?;
+    }
+    fs::write(path, content)
+}
+
 /// Replaces the file in one step, so that a crash never leaves half a file behind.
 pub(crate) fn replace(path: &Path, text: &str) -> io::Result<()> {
     // The file itself, and not a link to it, is replaced.

@@ -1,0 +1,36 @@
+---
+source: crates/asterion-check/tests/it/cases.rs
+expression: "report(include_str!(\"../cases/foreign.txt\"))"
+---
+extern "js" from "./page.js" {
+  fn no_effects_written(text: String) -> Unit
+  fn handled(text: String) -> Unit / {Fail[String]}
+  fn unknown[E]() -> Unit / E
+  fn result() -> i32 / {}
+  fn created(f: fn(String) -> Unit) -> Unit / {}
+  fn created_inside(all: List[(i32, fn(i32) -> Unit)]) -> Unit / {}
+  fn effects(f: fn() -> Unit / {Fail[String]}) -> Unit / {}
+  fn fine[T, A](x: T, f: fn(T, A) -> T, g: fn(T) -> (T, i32), number: Option[f64]) -> Unit / {}
+}
+=> main:2 error[FFI-02] `no_effects_written`: the effects of a foreign function have to be written, even if there are none
+=> main:3 error[FFI-22] `Fail[String]`: a foreign function can have only the effect `IO`
+=> main:4 error[FFI-22] `E`: a foreign function can have only the effect `IO`
+=> main:5 error[FFI-23] `i32`: foreign functions with a result are not supported yet
+=> main:6 error[FFI-23] `fn(String) -> Unit`: values that foreign code creates are not supported yet
+=> main:7 error[FFI-23] `List[(i32, fn(i32) -> Unit)]`: values that foreign code creates are not supported yet
+=> main:8 error[FFI-23] `fn() -> Unit / {Fail[String]}`: effects in functions that foreign code calls are not supported yet
+
+extern "js" { fn a() -> Unit / {} }
+extern "js" from "react" { fn b() -> Unit / {} }
+extern "js" from "./../page.js" { fn c() -> Unit / {} }
+extern "js" from "./" { fn d() -> Unit / {} }
+extern "c" { fn e() -> Unit / {} }
+extern "intrinsic" { fn stop(message: String) -> Never / {} }
+extern "js" from "./inside/page.js" { fn fine() -> Unit / {} }
+fn f() -> Unit { fine() }
+=> main:1 error[FFI-01] `a`: only files next to the module are supported yet, as in `extern "js" from "./page.js"`
+=> main:2 error[FFI-01] `b`: only files next to the module are supported yet, as in `extern "js" from "./page.js"`
+=> main:3 error[FFI-01] `c`: only files next to the module are supported yet, as in `extern "js" from "./page.js"`
+=> main:4 error[FFI-01] `d`: only files next to the module are supported yet, as in `extern "js" from "./page.js"`
+=> main:5 error[FFI-01] `e`: `extern` for this target is not supported yet
+=> main:6 error[FFI-01] `stop`: only the standard library can use this target

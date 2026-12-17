@@ -167,9 +167,15 @@ const $ = (() => {
     }
   };
 
+  // Lets Node write everything before it ends. A browser has no exit codes.
+  const setExitCode = (code) => {
+    if (globalThis.process !== undefined) process.exitCode = code;
+  };
+
   // The handlers for the effects of the system.
   const system = {
     Console: { print: (text) => console.log(text) },
+    IO: {},
   };
 
   return {
@@ -246,7 +252,7 @@ const $ = (() => {
     system,
 
     // Runs `main`, and gives it a handler for each kind of failure, which needs a function that
-    // writes the failure as text. Setting the exit code lets Node write everything before it ends.
+    // writes the failure as text.
     start: (main) => {
       const found = problem((handler) =>
         main((text) => ({ raise: (error) => handler.raise(text(error)) })),
@@ -254,10 +260,10 @@ const $ = (() => {
       if (found === undefined) return;
       if ("panic" in found) {
         console.error(`panic: ${found.panic}`);
-        process.exitCode = 101;
+        setExitCode(101);
       } else {
         console.error(`error: ${found.error}`);
-        process.exitCode = 1;
+        setExitCode(1);
       }
     },
 
@@ -275,7 +281,7 @@ const $ = (() => {
         }
       }
       console.log(`${passed} of ${tests.length} tests passed`);
-      if (passed < tests.length) process.exitCode = 1;
+      if (passed < tests.length) setExitCode(1);
     },
   };
 })();

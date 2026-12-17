@@ -1,5 +1,6 @@
 //! The `asterion` command.
 
+mod build;
 #[expect(
     clippy::disallowed_methods,
     reason = "only this module reads and writes files"
@@ -33,6 +34,9 @@ fn main() -> io::Result<ExitCode> {
         };
         return fmt::run(paths, mode, &mut io::stderr().lock());
     }
+    if let Some(("build", arguments)) = matches.subcommand() {
+        return build::run(program_path(arguments), &mut io::stderr().lock());
+    }
     if let Some(("run", arguments)) = matches.subcommand() {
         return run::run(program_path(arguments), &mut io::stderr().lock());
     }
@@ -48,6 +52,11 @@ fn command() -> Command {
         .version(env!("CARGO_PKG_VERSION"))
         .about("The Asterion compiler and tools")
         .arg_required_else_help(true)
+        .subcommand(
+            Command::new("build")
+                .about("Writes a program as JavaScript that a page can load, into `dist`")
+                .arg(program_argument()),
+        )
         .subcommand(
             Command::new("explain")
                 .about("Shows a rule of the language, such as MODE-41")

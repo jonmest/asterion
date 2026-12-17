@@ -44,6 +44,12 @@ fn types_that_do_not_fit() {
     assert_snapshot!(report(include_str!("../cases/types.txt")));
 }
 
+// [FFI-01], [FFI-02], [FFI-04], [FFI-22], [FFI-23]
+#[test]
+fn foreign_code() {
+    assert_snapshot!(report(include_str!("../cases/foreign.txt")));
+}
+
 // [EXP-08]
 #[test]
 fn calls() {

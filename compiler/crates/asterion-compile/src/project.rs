@@ -3,10 +3,11 @@
 use std::iter;
 
 use asterion_check::{Checked, Context, Implementations, Need};
-use asterion_core::{Function, Program, Test};
+use asterion_core::{Foreign, Function, Program, Test};
 use asterion_diag::Diagnostics;
+use asterion_resolve as resolve;
 use asterion_resolve::{
-    Body, Item, ItemTree, ModuleScope, Modules, Names, Signature, SignatureKind,
+    Body, Item, ItemKind, ItemTree, ModuleScope, Modules, Names, Signature, SignatureKind,
 };
 use asterion_span::{FileId, ItemId, Symbol, SymbolTable, UnorderedMap};
 
@@ -198,6 +199,7 @@ impl Project<'_> {
                     Err(problems) => found.push(problems),
                 }
             }
+            program.foreign.extend(self.foreign(declaration));
             let (Some(body), Some(checked)) = (&declaration.body, checked.get(&id)) else {
                 continue;
             };
@@ -217,6 +219,26 @@ impl Project<'_> {
             self.add_code(declaration, &needs, body, &mut program);
         }
         program
+    }
+
+    /// The function of foreign code that this declares.
+    fn foreign(&self, declaration: &Resolved<'_>) -> Option<Foreign> {
+        let id = declaration.item;
+        let SignatureKind::Function(function) = &declaration.signature.kind else {
+            return None;
+        };
+        let kind = &self.item(id)?.kind;
+        let ItemKind::ExternFunction(resolve::Foreign::JavaScript(Some(file))) = kind else {
+            return None;
+        };
+        let file = file.strip_prefix("./").unwrap_or(file);
+        let folder = declaration.module.rsplit_once('/');
+        Some(Foreign {
+            id,
+            name: self.text(id.name),
+            file: folder.map_or(file.to_owned(), |(folder, _)| format!("{folder}/{file}")),
+            parameters: function.parameters.len(),
+        })
     }
 
     /// Adds a function or test.

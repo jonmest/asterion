@@ -107,6 +107,14 @@ impl BodyLowering<'_> {
     }
 }
 
+/// The text of a string without `${ }`, such as the one after `extern`.
+pub(crate) fn plain_text(text: &ast::StringLit) -> Option<String> {
+    let mut parts = text.syntax().children_with_tokens();
+    let is_fixed = text.syntax().children().next().is_none();
+    let found = parts.find_map(|part| fixed_text(&part));
+    is_fixed.then(|| unescaped(&found.unwrap_or_default()))
+}
+
 fn fixed_text(element: &SyntaxElement) -> Option<String> {
     let token = element.as_token()?;
     (token.kind() == SyntaxKind::StringText).then(|| token.text().to_owned())

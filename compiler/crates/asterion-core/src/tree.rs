@@ -21,6 +21,8 @@ pub type VariableId = ArenaIndex<Variable>;
 pub struct Program {
     /// All functions, in the order of the files and of the code in them.
     pub functions: Vec<Function>,
+    /// All functions of foreign code, in the same order.
+    pub foreign: Vec<Foreign>,
     /// All traits, in the same order.
     pub traits: Vec<Trait>,
     /// All implementations, in the same order.
@@ -29,6 +31,20 @@ pub struct Program {
     pub tests: Vec<Test>,
     /// How the program starts. `None` if it is a library.
     pub main: Option<Start>,
+}
+
+/// A function of foreign code. Calls look like those of any other function, but it cannot use
+/// handlers. It returns nothing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Foreign {
+    /// What calls refer to.
+    pub id: ItemId,
+    /// Its name, also in the foreign code.
+    pub name: String,
+    /// The file that contains it, from the folder that the paths of modules start from.
+    pub file: String,
+    /// How many parameters it has.
+    pub parameters: usize,
 }
 
 /// How a program starts.

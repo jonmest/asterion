@@ -6,6 +6,7 @@ use asterion_span::{FileId, ItemId, NodeId, Symbol, SymbolTable};
 use asterion_syntax::ast::{self, AstNode};
 use asterion_syntax::{SyntaxElement, SyntaxKind, SyntaxToken};
 
+use crate::code::literals;
 use crate::source_map;
 use crate::source_map::{Declaration, Numbers, Parent};
 
@@ -73,8 +74,8 @@ pub enum Visibility {
 pub enum ItemKind {
     /// `fn`
     Function,
-    /// A function in an `extern` block.
-    ExternFunction,
+    /// A function in an `extern` block, and where it comes from.
+    ExternFunction(Foreign),
     /// A function in a `trait`.
     TraitFunction,
     /// A function in an `impl`.
@@ -93,6 +94,17 @@ pub enum ItemKind {
     Impl,
     /// `test`
     Test,
+}
+
+/// Where a function in an `extern` block comes from (FFI-01).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Foreign {
+    /// The compiler has it. Only the standard library can use these.
+    Intrinsic,
+    /// `extern "js" from "./page.js"`, with the text after `from`.
+    JavaScript(Option<String>),
+    /// Another target.
+    Other,
 }
 
 /// The sort of a type, with what is needed to find its constructors.
@@ -144,7 +156,7 @@ impl Item {
                 false
             }
             ItemKind::Function
-            | ItemKind::ExternFunction
+            | ItemKind::ExternFunction(_)
             | ItemKind::Const
             | ItemKind::Type(..)
             | ItemKind::Trait
@@ -256,14 +268,14 @@ fn lower_item(declaration: &Declaration, symbols: &SymbolTable) -> Item {
     };
     let derived = match &declaration.parent {
         Parent::Derived(derivation) => Some(derivation.syntax.syntax().clone()),
-        Parent::File | Parent::ExternBlock | Parent::Trait(..) | Parent::Impl(..) => None,
+        Parent::File | Parent::ExternBlock(_) | Parent::Trait(..) | Parent::Impl(..) => None,
     };
     let is_derived = derived.is_some();
     Item {
         id: declaration.id,
         visibility: match &declaration.parent {
             Parent::Trait(_, parent) => visibility(parent.visibility().as_ref()),
-            Parent::File | Parent::ExternBlock | Parent::Impl(..) => {
+            Parent::File | Parent::ExternBlock(_) | Parent::Impl(..) => {
                 visibility(syntax.visibility().as_ref())
             }
             Parent::Derived(_) => Visibility::Private,
@@ -287,9 +299,9 @@ fn kind(declaration: &Declaration, symbols: &SymbolTable) -> ItemKind {
         };
     }
     match &declaration.syntax {
-        ast::Item::Fn(_) => match declaration.parent {
+        ast::Item::Fn(_) => match &declaration.parent {
             Parent::File | Parent::Derived(_) => ItemKind::Function,
-            Parent::ExternBlock => ItemKind::ExternFunction,
+            Parent::ExternBlock(block) => ItemKind::ExternFunction(foreign(block)),
             Parent::Trait(..) => ItemKind::TraitFunction,
             Parent::Impl(..) => ItemKind::ImplFunction,
         },
@@ -307,6 +319,15 @@ fn kind(declaration: &Declaration, symbols: &SymbolTable) -> ItemKind {
         }
         ast::Item::Impl(_) => ItemKind::Impl,
         ast::Item::Test(_) => ItemKind::Test,
+    }
+}
+
+fn foreign(block: &ast::Extern) -> Foreign {
+    let text = |part: Option<ast::StringLit>| part.and_then(|text| literals::plain_text(&text));
+    match text(block.target()).as_deref() {
+        Some("intrinsic") => Foreign::Intrinsic,
+        Some("js") => Foreign::JavaScript(text(block.source())),
+        Some(_) | None => Foreign::Other,
     }
 }
 

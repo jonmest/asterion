@@ -1,6 +1,7 @@
 //! What can only be seen by looking at all declarations together.
 
 pub(crate) mod circles;
+pub(crate) mod foreign;
 pub(crate) mod growth;
 pub(crate) mod links;
 pub(crate) mod start;

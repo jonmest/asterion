@@ -354,13 +354,17 @@ impl SpecRule {
     /// `EXP-42`
     pub const EXP_42: Self = Self { id: "EXP-42", text: "`items[i]` reads the element at index `i` of an `Array`, where `i: usize`. An index out of range is a `panic`. `items.get(i)` returns an `Option` instead." };
     /// `FFI-01`
-    pub const FFI_01: Self = Self { id: "FFI-01", text: "Foreign functions are declared inside target-tagged `extern` blocks:\n```ml\nextern \"c\" {\n  fn sqlite3_open(path: CStr, db: Ptr[Ptr[SqliteDb]]) -> i32 / {IO}\n}\n\nextern \"js\" from \"date-fns\" {\n  fn format(date: JsValue, fmt: String) -> String / {}\n}\n```" };
+    pub const FFI_01: Self = Self { id: "FFI-01", text: "Foreign functions are declared inside target-tagged `extern` blocks:\n```ml\nextern \"c\" {\n  fn sqlite3_open(path: CStr, db: Ptr[Ptr[SqliteDb]]) -> i32 / {IO}\n}\n\nextern \"js\" from \"date-fns\" {\n  fn format(date: JsValue, fmt: String) -> String / {}\n}\n```\nThe text after `from` names a JavaScript module. If it starts with `./`, it is a file in the folder of the Asterion module, or further inside." };
     /// `FFI-02`
     pub const FFI_02: Self = Self { id: "FFI-02", text: "Every `extern` declaration SHALL specify explicit parameter types, return type, and effect row. Leaving out the row is a compile-time error." };
     /// `FFI-03`
     pub const FFI_03: Self = Self { id: "FFI-03", text: "The empty row `/ {}` claims that a foreign function is pure (e.g., deterministic math or formatting). The compiler trusts this claim and cannot verify it." };
     /// `FFI-04`
     pub const FFI_04: Self = Self { id: "FFI-04", text: "An `extern` function is called like any other function, so calling one with effects requires those effects in the caller's row." };
+    /// `FFI-22`
+    pub const FFI_22: Self = Self { id: "FFI-22", text: "The effect row of an `extern` declaration MAY contain only `IO` (`[PRG-08]`). Foreign code cannot perform an application's own effects; a handler function connects the two, per `[PRG-09]`." };
+    /// `FFI-23`
+    pub const FFI_23: Self = Self { id: "FFI-23", text: "**Checking values from JS:** Every value that comes from JS, as a result or as an argument to an Asterion function that JS calls, SHALL be checked against its declared type at run time, including the contents of records and arrays. For example, `3.7` is not an `i32`. Strings with broken surrogate pairs are rejected. A mismatch is a panic. If the type is a type parameter, there is nothing to check: the foreign code promises to pass on only values that it got for this type." };
     /// `ARC-02`
     pub const ARC_02: Self = Self { id: "ARC-02", text: "**All errors at once:** The compiler SHALL continue after an error and report all independent errors. Code that could not be understood is marked, so that it does not cause further messages.\n- Such a mark can only be made together with a reported error, so a program that contains one never runs." };
     /// `ARC-28`
@@ -625,6 +629,8 @@ impl SpecRule {
         Self::FFI_02,
         Self::FFI_03,
         Self::FFI_04,
+        Self::FFI_22,
+        Self::FFI_23,
         Self::ARC_02,
         Self::ARC_28,
         Self::ARC_04,

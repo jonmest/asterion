@@ -12,13 +12,14 @@ pub(crate) fn run(path: &Path, err: &mut impl Write) -> io::Result<ExitCode> {
     let Some(program) = compiled.and_then(|compilation| compilation.program) else {
         return Ok(ExitCode::FAILURE);
     };
-    if let Some(code) = asterion_js::start(&program.for_main()) {
-        return program::run_with_node(&code, err);
+    let program = program.for_main();
+    let functions = program.foreign.iter();
+    let functions = functions.map(|function| (&*function.name, &*function.file));
+    if !program::has_foreign_files(path, functions, err)? {
+        return Ok(ExitCode::FAILURE);
     }
-    let path = path.display();
-    writeln!(
-        err,
-        "{path}: a program needs a function `main` in `main.ast`"
-    )?;
-    Ok(ExitCode::FAILURE)
+    match asterion_js::start(&program, &program::address(path)?) {
+        Some(code) => program::run_with_node(&code, err),
+        None => program::no_main(path, err),
+    }
 }
