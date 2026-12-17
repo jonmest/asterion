@@ -59,6 +59,17 @@ fn endless_recursion_is_a_panic() {
     assert_eq!(outcome.results, message);
 }
 
+// [PRG-04], [PRG-05]
+#[test]
+fn a_panic_in_a_value_ends_the_tests() {
+    let file = folder::empty("test_value_panic").join("a.ast");
+    let program = "let bad: i32 = 1 / 0\n\ntest \"a\" { assert(bad == 0) }\n";
+    fs::write(&file, program).unwrap();
+    let outcome = test(&file);
+    assert_eq!(outcome.messages, "panic: division by zero\n");
+    assert_eq!((outcome.results.as_str(), outcome.code), ("", Some(101)));
+}
+
 #[test]
 fn nothing_runs_if_there_is_an_error() {
     let file = folder::empty("test_error").join("a.ast");

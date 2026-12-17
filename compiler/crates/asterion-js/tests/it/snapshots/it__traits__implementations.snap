@@ -36,4 +36,5 @@ const $impl_Show_for_Bool = {
 };
 
 $.test([
-]);
+], () => {
+});

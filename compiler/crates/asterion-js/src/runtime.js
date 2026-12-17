@@ -434,10 +434,12 @@ const $ = (() => {
 
     // Runs `main`, and gives it a handler for each kind of failure, which needs a function that
     // writes the failure as text.
-    start: (main) => {
-      const found = problem((handler) =>
-        main((text) => ({ raise: (error) => handler.raise(text(error)) })),
-      );
+    // `values` calculates the values outside of functions (PRG-04).
+    start: (main, values) => {
+      const found = problem((handler) => {
+        values();
+        return main((text) => ({ raise: (error) => handler.raise(text(error)) }));
+      });
       if (found === undefined) return;
       if ("panic" in found) {
         console.error(`panic: ${found.panic}`);
@@ -449,7 +451,14 @@ const $ = (() => {
     },
 
     // Runs all tests, also after one fails. `effects` are the ways in which a test can fail.
-    test: (tests) => {
+    // A panic in a value outside of functions ends the run, as it ends a program (PRG-05).
+    test: (tests, values) => {
+      const broken = problem(() => values());
+      if (broken !== undefined) {
+        console.error(`panic: ${broken.panic}`);
+        setExitCode(101);
+        return;
+      }
       let passed = 0;
       for (const { name, effects = [], run } of tests) {
         const found = problem((fail) => run(Object.fromEntries(effects.map((key) => [key, fail]))));

@@ -26,7 +26,9 @@ pub fn tests(program: &Program, folder: &str) -> String {
     for test in &program.tests {
         text.push_str(&entry(test, &shared));
     }
-    text.push_str("]);\n");
+    text.push_str("], ");
+    text.push_str(&values(program, &shared));
+    text.push_str(");\n");
     text
 }
 
@@ -41,8 +43,9 @@ pub fn start(program: &Program, folder: &str) -> Option<String> {
     let name = shared.functions.get(&main.id)?;
     let handlers = system_handlers(&main.body, &start.failures, &shared);
     let declarations = declarations(program, &shared, folder);
+    let values = values(program, &shared);
     Some(format!(
-        "{declarations}\n$.start(($fail) => {name}({handlers}));\n"
+        "{declarations}\n$.start(($fail) => {name}({handlers}), {values});\n"
     ))
 }
 
@@ -92,11 +95,20 @@ fn declarations(program: &Program, shared: &Shared, folder: &str) -> String {
         text.push('\n');
         text.push_str(&shared.implementation(implementation));
     }
-    // Implementations come first, because the code of a value can use them.
     for value in &program.values {
-        text.push_str(&value_of(*value, shared));
+        text.push_str("\nlet ");
+        text.push_str(&shared.value(*value));
+        text.push_str(";\n");
     }
     text
+}
+
+/// A function that calculates the values outside of functions, in their order. The runtime calls
+/// it before `main` or the tests, so that it can report a panic (PRG-04, PRG-05).
+fn values(program: &Program, shared: &Shared) -> String {
+    let values = program.values.iter();
+    let values: String = values.map(|value| value_of(*value, shared)).collect();
+    format!("() => {{\n{values}}}")
 }
 
 /// Functions and implementations start with `$`, so that no variable hides them.
@@ -135,7 +147,7 @@ fn identifier(name: &str) -> String {
 fn value_of(value: ItemId, shared: &Shared) -> String {
     let function = shared.functions.get(&value);
     let function = function.map_or("", String::as_str);
-    format!("\nconst {} = {function}();\n", shared.value(value))
+    format!("  {} = {function}();\n", shared.value(value))
 }
 
 fn declaration(function: &Function, shared: &Shared) -> String {

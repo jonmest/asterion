@@ -21,6 +21,9 @@ fn j() -> Unit {
 }
 fn k() -> Unit { handle f() { Fail.raise(_) => return } }
 fn l() -> Unit { resume(1) }
+let m: i32 = return 5
+let n: fn() -> i32 = || return 5
+let o: i32 = { break; 1 }
 ----
 fn f() -> i32 { 99999999999999999999 }
 ----

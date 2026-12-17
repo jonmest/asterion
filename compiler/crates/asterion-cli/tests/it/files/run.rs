@@ -141,6 +141,15 @@ fn a_panic_ends_the_program() {
     assert_eq!(outcome.code, Some(101));
 }
 
+// [PRG-04], [PRG-05]
+#[test]
+fn a_panic_in_a_value_ends_the_program() {
+    let program = "let bad: i32 = 1 / 0\n\nfn main() -> Unit { let _ = bad }\n";
+    let outcome = run_main("run_value_panic", program);
+    assert_eq!(outcome.errors, "panic: division by zero\n");
+    assert_eq!(outcome.code, Some(101));
+}
+
 // [PRG-01]
 #[test]
 fn a_library_cannot_run() {

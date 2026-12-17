@@ -31,6 +31,9 @@ fn j() -> Unit {
 }
 fn k() -> Unit { handle f() { Fail.raise(_) => return } }
 fn l() -> Unit { resume(1) }
+let m: i32 = return 5
+let n: fn() -> i32 = || return 5
+let o: i32 = { break; 1 }
 => main:1 error[EXP-21] `break`: `break` can be used only in a loop
 => main:2 error[EXP-22] `break`: `break` cannot leave a closure
 => main:3 error[EXP-36] `continue`: `continue` cannot leave a `defer`
@@ -38,6 +41,8 @@ fn l() -> Unit { resume(1) }
 => main:6 error[EXP-22] `break`: `break` cannot leave a handler clause
 => main:8 error[EXP-22] `return`: `return` cannot leave a handler clause
 => main:9 error[EFF-12] `resume`: `resume` has a meaning only in the clauses of `handle`
+=> main:10 error[EXP-22] `return 5`: `return` can be used only in a function or a closure
+=> main:12 error[EXP-21] `break`: `break` can be used only in a loop
 
 fn f() -> i32 { 99999999999999999999 }
 => main:1 error[LEX-13] `99999999999999999999`: this number is too large for every type

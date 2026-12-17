@@ -41,7 +41,9 @@ pub fn body(
             parameters = lowering.parameters(function, &declaration.parent);
             lowering.optional_block(function.body().as_ref(), NodeId::ROOT)
         }
-        ast::Item::Const(item) => lowering.optional_expr(item.value().as_ref(), NodeId::ROOT),
+        ast::Item::Const(item) => lowering.inside(Surrounding::Value, |lowering| {
+            lowering.optional_expr(item.value().as_ref(), NodeId::ROOT)
+        }),
         ast::Item::Test(test) => lowering.optional_block(test.body().as_ref(), NodeId::ROOT),
         ast::Item::Fn(_)
         | ast::Item::TypeDecl(_)
@@ -78,6 +80,8 @@ pub(crate) enum Surrounding {
     Closure,
     Clause,
     Defer,
+    /// A value outside of functions, which has nothing to return from.
+    Value,
 }
 
 pub(crate) struct BodyLowering<'program> {
