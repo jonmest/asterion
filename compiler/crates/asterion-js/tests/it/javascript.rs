@@ -1,8 +1,8 @@
 //! How the JavaScript looks.
 
 use asterion_core::{
-    Arithmetic, Arm, Body, Comparison, Effects, Expr, ExprId, Function, Integer, Literal, Pattern,
-    Program, Step, Test, Ty, Used, Variable, VariableId,
+    Arithmetic, Arm, Body, Comparison, Effects, Expr, ExprId, Function, Integer, Literal, Number,
+    Pattern, Program, Step, Test, Ty, Used, Variable, VariableId,
 };
 use asterion_span::{Arena, ItemId, SourceFiles, SymbolTable};
 use insta::assert_snapshot;
@@ -43,7 +43,7 @@ impl Writer {
         let ty = Integer::I64;
         self.add(Expr::Arithmetic {
             operator,
-            ty,
+            ty: Number::Integer(ty),
             left,
             right,
         })

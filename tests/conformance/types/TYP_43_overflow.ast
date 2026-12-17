@@ -28,3 +28,6 @@ test "large product" { let _ = multiply(3037000500, 3037000500) }
 
 // panics: the result does not fit `i32`
 test "no positive counterpart" { let _ = negate(-2147483648) }
+
+// panics: the result does not fit `i8`
+test "no positive counterpart of a written number" { let _: i8 = -(-128) }

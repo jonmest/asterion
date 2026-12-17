@@ -1,6 +1,6 @@
 //! Traits and implementations.
 
-use asterion_check::{Contents, Context, Effects, Need, TyId, Types};
+use asterion_check::{Contents, Context, Effects, Need};
 use asterion_core::{Evidence, Implementation, Member, Required, Trait, TraitFunction, Used};
 use asterion_diag::Diagnostics;
 use asterion_resolve::Signature;
@@ -49,12 +49,10 @@ fn wanted(
     id: ItemId,
     context: &Context<'_>,
 ) -> Result<TraitFunction, Diagnostics> {
-    let types = Types::default();
     let signature = (context.signatures)(id);
-    let signature = signature.ok_or_else(|| unsupported::outside(project, id, &types, &[]))?;
+    let signature = signature.ok_or_else(|| unsupported::outside(project, id))?;
     let effects = asterion_check::effects(id, signature, context);
-    let Effects { types, row } =
-        effects.ok_or_else(|| unsupported::outside(project, id, &types, &[]))?;
+    let Effects { types, row } = effects.ok_or_else(|| unsupported::outside(project, id))?;
     let own_needs = asterion_check::needs(id, signature, context);
     let translation = Translation {
         project,
@@ -68,7 +66,7 @@ fn wanted(
     Ok(TraitFunction {
         id,
         type_parameters: names.map(|generic| project.text(generic.name)).collect(),
-        effects: effects.ok_or_else(|| unsupported::outside(project, id, &types, &[row]))?,
+        effects: effects.ok_or_else(|| unsupported::outside(project, id))?,
         needs: needs(&own_needs),
     })
 }
@@ -81,34 +79,9 @@ pub(crate) fn implementation(
     context: &Context<'_>,
 ) -> Result<Implementation, Diagnostics> {
     let contents = asterion_check::contents(id, context);
-    let contents =
-        contents.ok_or_else(|| unsupported::outside(project, id, &Types::default(), &[]))?;
+    let contents = contents.ok_or_else(|| unsupported::outside(project, id))?;
     let found = with_contents(project, id, signature, context, &contents);
-    found.ok_or_else(|| {
-        let functions = contents.functions.iter();
-        let mut all: Vec<_> = functions
-            .flat_map(|part| &part.arguments)
-            .copied()
-            .collect();
-        for required in &contents.required {
-            add_types(&required.evidence, &mut all);
-        }
-        unsupported::outside(project, id, &contents.types, &all)
-    })
-}
-
-fn add_types(evidence: &asterion_check::Evidence, all: &mut Vec<TyId>) {
-    if let asterion_check::Evidence::Implementation {
-        arguments,
-        evidence,
-        ..
-    } = evidence
-    {
-        all.extend(arguments);
-        for evidence in evidence {
-            add_types(evidence, all);
-        }
-    }
+    found.ok_or_else(|| unsupported::outside(project, id))
 }
 
 /// Returns `None` if there are types in it that Core does not have.

@@ -1,0 +1,42 @@
+fn half(x: f64) -> f64 { x / 2.0 }
+
+test "calculations" {
+  assert(half(3.0) == 1.5 && 0.1 + 0.2 != 0.3 && 7.5 % 2.0 == 1.5 && -7.5 % 2.0 == -1.5)
+  assert(1.0 - (2.0 - 3.0) == 2.0 && 2.0 * (1.0 + 0.5) == 3.0 && 8.0 / (4.0 / 2.0) == 4.0)
+  let x = 2.0
+  assert(-(-x) == 2.0 && -(-1.5) == 1.5 && 1.0 - -x == 3.0 && half(5) == 2.5)
+}
+
+test "results of `f32` are rounded to `f32`" {
+  let x = 0.1f32
+  assert(x + 0.2 == 0.3f32 && "${x + 0.2}" == "0.3" && x * 3.0 == 0.3)
+  assert(16_777_216.0f32 + 1.0 == 16_777_216.0)
+}
+
+test "there is no panic" {
+  let zero = 0.0
+  assert(1.0 / zero > 1e308 && -1.0 / zero < -1e308 && 1e308 * 10.0 == 1.0 / zero)
+}
+
+test "`NaN` equals itself and is greater than all others" {
+  let nan = 0.0 / 0.0
+  let infinite = 1.0 / 0.0
+  assert(nan == nan && !(nan != nan) && nan <= nan && !(nan < nan) && nan != 1.0)
+  assert(nan > infinite && infinite < nan && !(nan < 1.0) && nan.compare(nan) == Equal)
+  assert(0.0 == -0.0 && !(-0.0 < 0.0) && Some(nan) == Some(nan))
+}
+
+type Point = { x: f64, y: f32 } deriving (Eq, Ord, Debug)
+
+test "traits" {
+  let point = Point { x: 1.0, y: 2.5 }
+  assert(point == point && point < { point with x: 1.5 })
+  assert(point.debug() == "Point { x: 1.0, y: 2.5 }")
+}
+
+test "patterns" {
+  let name = |x: f64| match x { 0.0 => "zero", -1.5 => "negative", 2 => "two", _ => "other" }
+  assert(
+    name(-0.0) == "zero" && name(-1.5) == "negative" && name(2.0) == "two" && name(3.0) == "other",
+  )
+}

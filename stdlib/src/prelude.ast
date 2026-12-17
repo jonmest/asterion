@@ -83,6 +83,7 @@ pub trait NoFail {}
 extern "intrinsic" {
   fn stop(message: String) -> Never / {}
   fn quote(text: String) -> String / {}
+  fn quote_character(character: Char) -> String / {}
 }
 
 /// Stops the program, because it has a bug.
@@ -104,7 +105,10 @@ impl Eq for u16 { fn eq(self, other: Self) -> Bool { self == other } }
 impl Eq for u32 { fn eq(self, other: Self) -> Bool { self == other } }
 impl Eq for u64 { fn eq(self, other: Self) -> Bool { self == other } }
 impl Eq for usize { fn eq(self, other: Self) -> Bool { self == other } }
+impl Eq for f32 { fn eq(self, other: Self) -> Bool { self == other } }
+impl Eq for f64 { fn eq(self, other: Self) -> Bool { self == other } }
 impl Eq for Bool { fn eq(self, other: Self) -> Bool { self == other } }
+impl Eq for Char { fn eq(self, other: Self) -> Bool { self == other } }
 impl Eq for String { fn eq(self, other: Self) -> Bool { self == other } }
 impl Eq for Unit { fn eq(self, other: Self) -> Bool { self == other } }
 
@@ -117,7 +121,10 @@ impl Display for u16 { fn display(self) -> String { "${self}" } }
 impl Display for u32 { fn display(self) -> String { "${self}" } }
 impl Display for u64 { fn display(self) -> String { "${self}" } }
 impl Display for usize { fn display(self) -> String { "${self}" } }
+impl Display for f32 { fn display(self) -> String { "${self}" } }
+impl Display for f64 { fn display(self) -> String { "${self}" } }
 impl Display for Bool { fn display(self) -> String { "${self}" } }
+impl Display for Char { fn display(self) -> String { "${self}" } }
 impl Display for String { fn display(self) -> String { "${self}" } }
 
 impl Debug for i8 { fn debug(self) -> String { "${self}" } }
@@ -129,7 +136,10 @@ impl Debug for u16 { fn debug(self) -> String { "${self}" } }
 impl Debug for u32 { fn debug(self) -> String { "${self}" } }
 impl Debug for u64 { fn debug(self) -> String { "${self}" } }
 impl Debug for usize { fn debug(self) -> String { "${self}" } }
+impl Debug for f32 { fn debug(self) -> String { "${self}" } }
+impl Debug for f64 { fn debug(self) -> String { "${self}" } }
 impl Debug for Bool { fn debug(self) -> String { "${self}" } }
+impl Debug for Char { fn debug(self) -> String { quote_character(self) } }
 impl Debug for String { fn debug(self) -> String { quote(self) } }
 impl Debug for Unit { fn debug(self) -> String { "()" } }
 
@@ -241,6 +251,42 @@ impl Ord for usize {
   }
 }
 
+impl Ord for f32 {
+  fn compare(self, other: Self) -> Ordering {
+    if self < other {
+      Ordering.Less
+    } else if self > other {
+      Ordering.Greater
+    } else {
+      Ordering.Equal
+    }
+  }
+}
+
+impl Ord for f64 {
+  fn compare(self, other: Self) -> Ordering {
+    if self < other {
+      Ordering.Less
+    } else if self > other {
+      Ordering.Greater
+    } else {
+      Ordering.Equal
+    }
+  }
+}
+
+impl Ord for Char {
+  fn compare(self, other: Self) -> Ordering {
+    if self < other {
+      Ordering.Less
+    } else if self > other {
+      Ordering.Greater
+    } else {
+      Ordering.Equal
+    }
+  }
+}
+
 impl Ord for String {
   fn compare(self, other: Self) -> Ordering {
     if self < other {
@@ -262,6 +308,8 @@ impl Add for u16 { fn add(self, other: Self) -> Self { self + other } }
 impl Add for u32 { fn add(self, other: Self) -> Self { self + other } }
 impl Add for u64 { fn add(self, other: Self) -> Self { self + other } }
 impl Add for usize { fn add(self, other: Self) -> Self { self + other } }
+impl Add for f32 { fn add(self, other: Self) -> Self { self + other } }
+impl Add for f64 { fn add(self, other: Self) -> Self { self + other } }
 
 impl Sub for i8 { fn sub(self, other: Self) -> Self { self - other } }
 impl Sub for i16 { fn sub(self, other: Self) -> Self { self - other } }
@@ -272,6 +320,8 @@ impl Sub for u16 { fn sub(self, other: Self) -> Self { self - other } }
 impl Sub for u32 { fn sub(self, other: Self) -> Self { self - other } }
 impl Sub for u64 { fn sub(self, other: Self) -> Self { self - other } }
 impl Sub for usize { fn sub(self, other: Self) -> Self { self - other } }
+impl Sub for f32 { fn sub(self, other: Self) -> Self { self - other } }
+impl Sub for f64 { fn sub(self, other: Self) -> Self { self - other } }
 
 impl Mul for i8 { fn mul(self, other: Self) -> Self { self * other } }
 impl Mul for i16 { fn mul(self, other: Self) -> Self { self * other } }
@@ -282,6 +332,8 @@ impl Mul for u16 { fn mul(self, other: Self) -> Self { self * other } }
 impl Mul for u32 { fn mul(self, other: Self) -> Self { self * other } }
 impl Mul for u64 { fn mul(self, other: Self) -> Self { self * other } }
 impl Mul for usize { fn mul(self, other: Self) -> Self { self * other } }
+impl Mul for f32 { fn mul(self, other: Self) -> Self { self * other } }
+impl Mul for f64 { fn mul(self, other: Self) -> Self { self * other } }
 
 impl Div for i8 { fn div(self, other: Self) -> Self { self / other } }
 impl Div for i16 { fn div(self, other: Self) -> Self { self / other } }
@@ -292,6 +344,8 @@ impl Div for u16 { fn div(self, other: Self) -> Self { self / other } }
 impl Div for u32 { fn div(self, other: Self) -> Self { self / other } }
 impl Div for u64 { fn div(self, other: Self) -> Self { self / other } }
 impl Div for usize { fn div(self, other: Self) -> Self { self / other } }
+impl Div for f32 { fn div(self, other: Self) -> Self { self / other } }
+impl Div for f64 { fn div(self, other: Self) -> Self { self / other } }
 
 impl Rem for i8 { fn rem(self, other: Self) -> Self { self % other } }
 impl Rem for i16 { fn rem(self, other: Self) -> Self { self % other } }
@@ -302,11 +356,15 @@ impl Rem for u16 { fn rem(self, other: Self) -> Self { self % other } }
 impl Rem for u32 { fn rem(self, other: Self) -> Self { self % other } }
 impl Rem for u64 { fn rem(self, other: Self) -> Self { self % other } }
 impl Rem for usize { fn rem(self, other: Self) -> Self { self % other } }
+impl Rem for f32 { fn rem(self, other: Self) -> Self { self % other } }
+impl Rem for f64 { fn rem(self, other: Self) -> Self { self % other } }
 
 impl Neg for i8 { fn neg(self) -> Self { -self } }
 impl Neg for i16 { fn neg(self) -> Self { -self } }
 impl Neg for i32 { fn neg(self) -> Self { -self } }
 impl Neg for i64 { fn neg(self) -> Self { -self } }
+impl Neg for f32 { fn neg(self) -> Self { -self } }
+impl Neg for f64 { fn neg(self) -> Self { -self } }
 
 impl[T: Eq] Eq for List[T] {
   fn eq(self, other: Self) -> Bool {

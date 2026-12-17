@@ -1,7 +1,7 @@
 //! Expressions and blocks.
 
 use asterion_check::TyId;
-use asterion_core::{Arm, Expr, Literal, LoopId, Pattern, Step};
+use asterion_core::{Arm, Expr, Float, Literal, LoopId, Pattern, Step};
 use asterion_diag::ErrorReported;
 use asterion_resolve::{ExprId, PatternId, Statement};
 use asterion_span::NodeId;
@@ -307,14 +307,30 @@ impl Lowering<'_, '_> {
                 let text = self.code.project.text(text);
                 return Ok(Literal::String(text));
             }
+            asterion_resolve::Literal::Char(value) => return Ok(Literal::Char(value)),
+            asterion_resolve::Literal::Integer { .. } | asterion_resolve::Literal::Float { .. } => {
+            }
+        }
+        let ty = ty.and_then(|ty| self.code.translation().ty(ty));
+        let digits = match literal {
+            asterion_resolve::Literal::Float { digits, .. } => self.code.project.text(digits),
             asterion_resolve::Literal::Integer { value, .. } => {
-                if let Some(asterion_core::Ty::Integer(ty)) =
-                    ty.and_then(|ty| self.code.translation().ty(ty))
-                {
+                if let Some(asterion_core::Ty::Integer(ty)) = ty {
                     return Ok(Literal::Integer(value.into(), ty));
                 }
+                value.to_string()
             }
-            asterion_resolve::Literal::Float { .. } | asterion_resolve::Literal::Char(_) => {}
+            asterion_resolve::Literal::Bool(_)
+            | asterion_resolve::Literal::String(_)
+            | asterion_resolve::Literal::Char(_) => String::new(),
+        };
+        // The exact value of an `f32` is also an `f64`.
+        let value = match ty {
+            Some(asterion_core::Ty::Float(Float::F32)) => digits.parse().map(f32::into),
+            _ => digits.parse::<f64>(),
+        };
+        if let (Ok(value), Some(asterion_core::Ty::Float(ty))) = (value, ty) {
+            return Ok(Literal::Float(format!("{value:?}"), ty));
         }
         Err(self.broken(
             node,
@@ -359,5 +375,14 @@ impl Lowering<'_, '_> {
                 })
             }
         }
+    }
+}
+
+/// The number with a `-` before it.
+pub(crate) fn negative(literal: Literal) -> Literal {
+    match literal {
+        Literal::Integer(value, ty) => Literal::Integer(-value, ty),
+        Literal::Float(digits, ty) => Literal::Float(format!("-{digits}"), ty),
+        Literal::Char(_) | Literal::Bool(_) | Literal::String(_) | Literal::Unit => literal,
     }
 }

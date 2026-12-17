@@ -7,7 +7,7 @@ use asterion_span::{Arena, ArenaIndex, ItemId};
 
 use crate::built_in::BuiltIn;
 use crate::traits::{Implementation, Need, Trait, Used};
-use crate::ty::{Integer, Ty};
+use crate::ty::{Float, Integer, Number, Ty};
 
 /// An expression in a [`Body`].
 pub type ExprId = ArenaIndex<Expr>;
@@ -204,13 +204,13 @@ pub enum Expr {
         /// The name of the field.
         name: String,
     },
-    /// Calculates with two numbers. Panics if the result does not fit the type (TYP-43), or if a
-    /// number is divided by zero (TYP-44).
+    /// Calculates with two numbers. With whole numbers, this panics if the result does not fit the
+    /// type (TYP-43), or if the right one is zero in a division (TYP-44).
     Arithmetic {
         /// What is calculated.
         operator: Arithmetic,
         /// The type of both numbers and the result.
-        ty: Integer,
+        ty: Number,
         /// The left number.
         left: ExprId,
         /// The right number.
@@ -219,17 +219,18 @@ pub enum Expr {
     /// Changes the sign of a number. Panics if the result does not fit the type.
     Negate {
         /// The type of the number and the result.
-        ty: Integer,
+        ty: Number,
         /// The number.
         operand: ExprId,
     },
-    /// Compares two values of the same type. `<` and the others work only for numbers and text. Text
+    /// Compares two values of the same type. `<` and the others work only for numbers, characters, and
+    /// text. `NaN` equals itself and is greater than all other numbers (TYP-47). Text
     /// is in the order of its Unicode scalar values, and comes before all longer text that starts with
     /// it (TYP-49).
     Compare {
         /// What has to hold.
         operator: Comparison,
-        /// The type of both values: a number, `Bool`, `String`, or `Unit`. Text is equal if it
+        /// The type of both values: a number, `Char`, `Bool`, `String`, or `Unit`. Text is equal if it
         /// consists of the same Unicode scalar values (TYP-49).
         ty: Ty,
         /// The left value.
@@ -239,7 +240,7 @@ pub enum Expr {
     },
     /// The opposite of a `Bool`.
     Not(ExprId),
-    /// The text of a whole number or `Bool` (TYP-50).
+    /// The text of a number, `Char`, or `Bool` (TYP-50).
     Text {
         /// The type of the value.
         ty: Ty,
@@ -369,6 +370,10 @@ pub struct Return {
 pub enum Literal {
     /// A whole number, which fits the type.
     Integer(i128, Integer),
+    /// A floating-point number, as digits that give exactly this value, such as `1.5` or `-2e-9`.
+    Float(String, Float),
+    /// A character.
+    Char(char),
     /// `true` or `false`
     Bool(bool),
     /// Text.

@@ -29,7 +29,7 @@ Step 4 has these parts, in this order:
 | 5. Arrays | `[1, 2]`, `items[i]`, `items[i] = x`, `map`, `filter` | |
 | 6. `for` | Ranges, arrays, lists, and all types with `Iter` | |
 | 7. `Map` and `Set` | Both, written in Asterion | |
-| 8. Floating-point numbers and `Char` | `1.5`, `'a'`, and their functions | |
+| 8. Floating-point numbers and `Char` | `1.5`, `'a'`, and their functions | Literals, calculations, comparisons, and text work. Functions such as `sqrt`, `f64.parse`, and conversions between types of numbers are missing |
 | 9. `deriving` for every trait on opaque types | `opaque type Id = i32 deriving (Show)` | |
 | 10. Templates with a tag | `sql"select ${id}"` | |
 | 11. `local` and `kept` | The compiler checks what may be kept. Closures can then use `mut` variables from outside | |

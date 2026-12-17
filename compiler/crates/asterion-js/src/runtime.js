@@ -113,6 +113,28 @@ const $ = (() => {
     return left.length - right.length;
   };
 
+  // The same for two floating-point numbers. `NaN` equals itself and is greater than all others.
+  const compareFloats = (left, right) => {
+    if (left < right) return -1;
+    if (left > right) return 1;
+    return Number(Number.isNaN(left)) - Number(Number.isNaN(right));
+  };
+
+  // The shortest text that gives the same number, as it is written in Asterion.
+  const floatText = (value) => {
+    if (!Number.isFinite(value)) return String(value);
+    const text = Object.is(value, -0) ? "-0" : String(value).replace("e+", "e");
+    return /[.e]/.test(text) ? text : `${text}.0`;
+  };
+
+  // JavaScript would write all digits of the `f64` with the same value.
+  const shortText = (value) => {
+    if (!Number.isFinite(value)) return floatText(value);
+    let digits = 1;
+    while (Math.fround(Number(value.toPrecision(digits))) !== value) digits += 1;
+    return floatText(Number(value.toPrecision(digits)));
+  };
+
   // A value in a message.
   const show = (value) => {
     if (value === undefined) return "()";
@@ -167,6 +189,7 @@ const $ = (() => {
       elements.reduceRight((rest, first) => ({ tag: "Link", _0: first, _1: rest }), rest),
 
     quote,
+    quote_character: (value) => `'${value === '"' ? value : value === "'" ? "\\'" : quote(value).slice(1, -1)}'`,
     byte_length: (text) => new TextEncoder().encode(text).length,
     is_whole_number: (text) => /^-?[0-9]+$/.test(text),
     ...reading("i8", -128n, 127n),
@@ -179,6 +202,9 @@ const $ = (() => {
     ...reading("u64", 0n, 18446744073709551615n, BigInt),
     ...reading("usize", 0n, BigInt(Number.MAX_SAFE_INTEGER)),
     compareText,
+    compareFloats,
+    f32_text: shortText,
+    f64_text: floatText,
     handle,
     cleanUp,
 

@@ -1,7 +1,7 @@
 //! Types.
 
 use asterion_check::{Context, Evidence, Need, Ty, TyId, Types};
-use asterion_core::Integer;
+use asterion_core::{Float, Integer, Number};
 use asterion_resolve::{Generic, Primitive};
 use asterion_span::ItemId;
 
@@ -113,15 +113,23 @@ fn core_primitive(primitive: Primitive) -> Option<asterion_core::Ty> {
         | Primitive::U16
         | Primitive::U32
         | Primitive::U64
-        | Primitive::Usize
-        | Primitive::F32
-        | Primitive::F64
-        | Primitive::Char => integer(primitive).map(asterion_core::Ty::Integer),
+        | Primitive::Usize => integer(primitive).map(asterion_core::Ty::Integer),
+        Primitive::F32 => Some(asterion_core::Ty::Float(Float::F32)),
+        Primitive::F64 => Some(asterion_core::Ty::Float(Float::F64)),
+        Primitive::Char => Some(asterion_core::Ty::Char),
     }
 }
 
+/// The same type for calculations in Core.
+pub(crate) fn number(primitive: Primitive) -> Option<Number> {
+    if let Some(asterion_core::Ty::Float(ty)) = core_primitive(primitive) {
+        return Some(Number::Float(ty));
+    }
+    integer(primitive).map(Number::Integer)
+}
+
 /// The same type for whole numbers in Core.
-pub(crate) fn integer(primitive: Primitive) -> Option<Integer> {
+fn integer(primitive: Primitive) -> Option<Integer> {
     match primitive {
         Primitive::I8 => Some(Integer::I8),
         Primitive::I16 => Some(Integer::I16),

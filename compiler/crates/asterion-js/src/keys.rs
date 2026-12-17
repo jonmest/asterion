@@ -114,7 +114,13 @@ impl Keys {
     fn write(&self, ty: &Ty, parts: &mut Vec<Part>) {
         let text = |text: &str| Part::Text(text.to_owned());
         match ty {
-            Ty::Integer(_) | Ty::Bool | Ty::String | Ty::Unit | Ty::Never => {
+            Ty::Integer(_)
+            | Ty::Float(_)
+            | Ty::Char
+            | Ty::Bool
+            | Ty::String
+            | Ty::Unit
+            | Ty::Never => {
                 parts.push(Part::Text(ty.to_string()));
             }
             Ty::Parameter(name) => parts.push(Part::Code(parameter(name))),

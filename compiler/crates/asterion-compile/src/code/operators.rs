@@ -1,9 +1,10 @@
 //! Operators.
 
-use asterion_core::{Arithmetic, Arm, Comparison, Effects, Expr, Integer, Literal, Pattern, Ty};
+use asterion_core::{Arithmetic, Arm, Comparison, Effects, Expr, Literal, Number, Pattern, Ty};
 use asterion_diag::ErrorReported;
 use asterion_resolve::{BinaryOperator, ExprId, Primitive, UnaryOperator};
 
+use crate::code::expressions;
 use crate::code::lowering::Lowering;
 use crate::code::types;
 
@@ -111,12 +112,14 @@ impl Lowering<'_, '_> {
     ) -> Result<Expr, ErrorReported> {
         let Some(call) = self.operator_call(id, &[left, right])? else {
             return match ty {
-                Ty::Integer(_) | Ty::Bool | Ty::String | Ty::Unit => Ok(Expr::Compare {
-                    operator,
-                    ty,
-                    left,
-                    right,
-                }),
+                Ty::Integer(_) | Ty::Float(_) | Ty::Char | Ty::Bool | Ty::String | Ty::Unit => {
+                    Ok(Expr::Compare {
+                        operator,
+                        ty,
+                        left,
+                        right,
+                    })
+                }
                 // Code that never has a value ends before anything is compared.
                 Ty::Never => Ok(self.expressions[left].clone()),
                 Ty::Parameter(_)
@@ -172,18 +175,13 @@ impl Lowering<'_, '_> {
             }
             UnaryOperator::Negate => {
                 let content = &self.code.body.expressions[operand].content;
+                let is_written = matches!(content, asterion_resolve::Expr::Literal(_));
                 let ty = self.number_type(operand)?;
-                // The smallest number of a type only fits together with its sign (GRM-17).
-                if let asterion_resolve::Expr::Literal(asterion_resolve::Literal::Integer {
-                    value,
-                    ..
-                }) = content
-                    && let Some(ty) = ty
-                {
-                    let value = -i128::from(*value);
-                    return Ok(Expr::Literal(Literal::Integer(value, ty)));
-                }
                 let operand = self.expr(operand)?;
+                // The smallest number of a type only fits together with its sign (GRM-17).
+                if is_written && let Expr::Literal(literal) = &self.expressions[operand] {
+                    return Ok(Expr::Literal(expressions::negative(literal.clone())));
+                }
                 Ok(match ty {
                     Some(ty) => Expr::Negate { ty, operand },
                     None => self.expressions[operand].clone(),
@@ -193,17 +191,17 @@ impl Lowering<'_, '_> {
     }
 
     /// The type of a number, or `None` if the code before the operator never returns.
-    fn number_type(&mut self, id: ExprId) -> Result<Option<Integer>, ErrorReported> {
+    fn number_type(&mut self, id: ExprId) -> Result<Option<Number>, ErrorReported> {
         if let Some(asterion_check::Ty::Primitive(primitive)) = self.code.ty(id) {
             if *primitive == Primitive::Never {
                 return Ok(None);
             }
-            if let Some(integer) = types::integer(*primitive) {
-                return Ok(Some(integer));
+            if let Some(number) = types::number(*primitive) {
+                return Ok(Some(number));
             }
         }
         let node = self.node(id);
-        Err(self.broken(node, "this is no whole number"))
+        Err(self.broken(node, "this is no number"))
     }
 
     pub(crate) fn value(&mut self, literal: Literal) -> asterion_core::ExprId {

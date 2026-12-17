@@ -5,7 +5,7 @@
 
 use asterion_check::{Ty, TyId, Types};
 use asterion_diag::{Diagnostics, Location, Report, ice};
-use asterion_resolve::{Body, Expr, Primitive, SignatureKind};
+use asterion_resolve::{Body, Expr, SignatureKind};
 use asterion_span::{ItemId, NodeId};
 use asterion_spec::SpecRule;
 
@@ -21,8 +21,6 @@ struct Feature {
 }
 
 const CONSTANTS: Feature = Feature::new(SpecRule::PRG_04, "values outside of functions are");
-const FLOATS: Feature = Feature::new(SpecRule::TYP_02, "floating-point numbers are");
-const CHARACTERS: Feature = Feature::new(SpecRule::TYP_03, "values of type `Char` are");
 const HOLES: Feature = Feature::new(SpecRule::TYP_18, "running code with a hole is");
 const OTHERS: Feature = Feature::new(SpecRule::EXP_01, "this kind of code is");
 
@@ -56,12 +54,9 @@ pub(crate) fn check(code: &Code<'_, '_>) -> Diagnostics {
     }
     let uses = typed_places(code);
     // A type like this usually appears in many places, so only the first one is reported.
-    for feature in [FLOATS, CHARACTERS, OTHERS] {
-        let mut uses = uses.iter();
-        let first = uses.find(|place| contains(&code.checked.types, place.ty, feature));
-        if let Some(place) = first {
-            report(feature, place.node);
-        }
+    let mut uses = uses.iter();
+    if let Some(place) = uses.find(|place| is_unknown(&code.checked.types, place.ty)) {
+        report(OTHERS, place.node);
     }
     diagnostics
 }
@@ -98,63 +93,23 @@ fn typed_places(code: &Code<'_, '_>) -> Vec<TypedPlace> {
     typed.collect()
 }
 
-/// Whether a type, or one inside of it, needs the feature.
-fn contains(types: &Types, ty: TyId, feature: Feature) -> bool {
+/// Whether a type, or one inside of it, was never found out.
+fn is_unknown(types: &Types, ty: TyId) -> bool {
     let ty = types.get(ty);
-    unsupported_type(ty) == Some(feature) || ty.parts().any(|part| contains(types, part, feature))
+    matches!(ty, Ty::Error(_) | Ty::Variable(_)) || ty.parts().any(|part| is_unknown(types, part))
 }
 
-/// Says why a trait or implementation cannot become Core: it has types that are not supported yet.
-pub(crate) fn outside(
-    project: &Project<'_>,
-    id: ItemId,
-    types: &Types,
-    all: &[TyId],
-) -> Diagnostics {
+/// Reports a trait or implementation that cannot become Core, which is a bug in the compiler.
+pub(crate) fn outside(project: &Project<'_>, id: ItemId) -> Diagnostics {
     let mut diagnostics = Diagnostics::default();
     let node = project.item(id).map_or(NodeId::ROOT, |item| item.name);
     let place = Location::node(id, node);
-    let mut features = [FLOATS, CHARACTERS, OTHERS].into_iter();
-    let found = features.find(|feature| all.iter().any(|ty| contains(types, *ty, *feature)));
-    if let Some(feature) = found {
-        diagnostics.error(feature.report(place));
-    } else {
-        let _error = ice!(
-            diagnostics,
-            place,
-            "a trait or implementation is not in Core"
-        );
-    }
+    let _error = ice!(
+        diagnostics,
+        place,
+        "a trait or implementation is not in Core"
+    );
     diagnostics
-}
-
-fn unsupported_type(ty: &Ty) -> Option<Feature> {
-    match ty {
-        Ty::Primitive(primitive) => match primitive {
-            Primitive::F32 | Primitive::F64 => Some(FLOATS),
-            Primitive::Char => Some(CHARACTERS),
-            Primitive::I8
-            | Primitive::I16
-            | Primitive::I32
-            | Primitive::I64
-            | Primitive::U8
-            | Primitive::U16
-            | Primitive::U32
-            | Primitive::U64
-            | Primitive::Usize
-            | Primitive::Bool
-            | Primitive::String
-            | Primitive::Unit
-            | Primitive::Never => None,
-        },
-        Ty::Named(..)
-        | Ty::Tuple(_)
-        | Ty::Function(_)
-        | Ty::Row(_)
-        | Ty::Effect(..)
-        | Ty::Param(_) => None,
-        Ty::Error(_) | Ty::Variable(_) => Some(OTHERS),
-    }
 }
 
 /// Looks only at the expression itself, and not at those inside of it.

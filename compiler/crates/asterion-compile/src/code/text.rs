@@ -30,7 +30,7 @@ impl Lowering<'_, '_> {
             return Ok(call);
         }
         match ty {
-            Ty::Integer(_) | Ty::Bool => Ok(Expr::Text { ty, value }),
+            Ty::Integer(_) | Ty::Float(_) | Ty::Char | Ty::Bool => Ok(Expr::Text { ty, value }),
             // Text is its own text, and code that never has a value ends before.
             Ty::String | Ty::Never => Ok(self.expressions[value].clone()),
             Ty::Unit

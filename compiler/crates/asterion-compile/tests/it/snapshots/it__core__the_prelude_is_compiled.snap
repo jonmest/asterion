@@ -72,7 +72,10 @@ fn impl Eq for u16.eq(#0 self: u16, #1 other: u16) u16.equal(#0, #1)
 fn impl Eq for u32.eq(#0 self: u32, #1 other: u32) u32.equal(#0, #1)
 fn impl Eq for u64.eq(#0 self: u64, #1 other: u64) u64.equal(#0, #1)
 fn impl Eq for usize.eq(#0 self: usize, #1 other: usize) usize.equal(#0, #1)
+fn impl Eq for f32.eq(#0 self: f32, #1 other: f32) f32.equal(#0, #1)
+fn impl Eq for f64.eq(#0 self: f64, #1 other: f64) f64.equal(#0, #1)
 fn impl Eq for Bool.eq(#0 self: Bool, #1 other: Bool) Bool.equal(#0, #1)
+fn impl Eq for Char.eq(#0 self: Char, #1 other: Char) Char.equal(#0, #1)
 fn impl Eq for String.eq(#0 self: String, #1 other: String) String.equal(#0, #1)
 fn impl Eq for Unit.eq(#0 self: Unit, #1 other: Unit) Unit.equal(#0, #1)
 fn impl Display for i8.display(#0 self: i8) join(i8.text(#0))
@@ -84,7 +87,10 @@ fn impl Display for u16.display(#0 self: u16) join(u16.text(#0))
 fn impl Display for u32.display(#0 self: u32) join(u32.text(#0))
 fn impl Display for u64.display(#0 self: u64) join(u64.text(#0))
 fn impl Display for usize.display(#0 self: usize) join(usize.text(#0))
+fn impl Display for f32.display(#0 self: f32) join(f32.text(#0))
+fn impl Display for f64.display(#0 self: f64) join(f64.text(#0))
 fn impl Display for Bool.display(#0 self: Bool) join(Bool.text(#0))
+fn impl Display for Char.display(#0 self: Char) join(Char.text(#0))
 fn impl Display for String.display(#0 self: String) join(#0)
 fn impl Debug for i8.debug(#0 self: i8) join(i8.text(#0))
 fn impl Debug for i16.debug(#0 self: i16) join(i16.text(#0))
@@ -95,7 +101,10 @@ fn impl Debug for u16.debug(#0 self: u16) join(u16.text(#0))
 fn impl Debug for u32.debug(#0 self: u32) join(u32.text(#0))
 fn impl Debug for u64.debug(#0 self: u64) join(u64.text(#0))
 fn impl Debug for usize.debug(#0 self: usize) join(usize.text(#0))
+fn impl Debug for f32.debug(#0 self: f32) join(f32.text(#0))
+fn impl Debug for f64.debug(#0 self: f64) join(f64.text(#0))
 fn impl Debug for Bool.debug(#0 self: Bool) join(Bool.text(#0))
+fn impl Debug for Char.debug(#0 self: Char) quote_character(#0)
 fn impl Debug for String.debug(#0 self: String) quote(#0)
 fn impl Debug for Unit.debug(#0 self: Unit) "()"
 fn impl Ord for i8.compare(#0 self: i8, #1 other: i8) match i8.less(#0, #1) {
@@ -161,6 +170,27 @@ fn impl Ord for usize.compare(#0 self: usize, #1 other: usize) match usize.less(
     false => Ordering.Equal { }
   }
 }
+fn impl Ord for f32.compare(#0 self: f32, #1 other: f32) match f32.less(#0, #1) {
+  true => Ordering.Less { }
+  false => match f32.greater(#0, #1) {
+    true => Ordering.Greater { }
+    false => Ordering.Equal { }
+  }
+}
+fn impl Ord for f64.compare(#0 self: f64, #1 other: f64) match f64.less(#0, #1) {
+  true => Ordering.Less { }
+  false => match f64.greater(#0, #1) {
+    true => Ordering.Greater { }
+    false => Ordering.Equal { }
+  }
+}
+fn impl Ord for Char.compare(#0 self: Char, #1 other: Char) match Char.less(#0, #1) {
+  true => Ordering.Less { }
+  false => match Char.greater(#0, #1) {
+    true => Ordering.Greater { }
+    false => Ordering.Equal { }
+  }
+}
 fn impl Ord for String.compare(#0 self: String, #1 other: String) match String.less(#0, #1) {
   true => Ordering.Less { }
   false => match String.greater(#0, #1) {
@@ -177,6 +207,8 @@ fn impl Add for u16.add(#0 self: u16, #1 other: u16) u16.add(#0, #1)
 fn impl Add for u32.add(#0 self: u32, #1 other: u32) u32.add(#0, #1)
 fn impl Add for u64.add(#0 self: u64, #1 other: u64) u64.add(#0, #1)
 fn impl Add for usize.add(#0 self: usize, #1 other: usize) usize.add(#0, #1)
+fn impl Add for f32.add(#0 self: f32, #1 other: f32) f32.add(#0, #1)
+fn impl Add for f64.add(#0 self: f64, #1 other: f64) f64.add(#0, #1)
 fn impl Sub for i8.sub(#0 self: i8, #1 other: i8) i8.subtract(#0, #1)
 fn impl Sub for i16.sub(#0 self: i16, #1 other: i16) i16.subtract(#0, #1)
 fn impl Sub for i32.sub(#0 self: i32, #1 other: i32) i32.subtract(#0, #1)
@@ -186,6 +218,8 @@ fn impl Sub for u16.sub(#0 self: u16, #1 other: u16) u16.subtract(#0, #1)
 fn impl Sub for u32.sub(#0 self: u32, #1 other: u32) u32.subtract(#0, #1)
 fn impl Sub for u64.sub(#0 self: u64, #1 other: u64) u64.subtract(#0, #1)
 fn impl Sub for usize.sub(#0 self: usize, #1 other: usize) usize.subtract(#0, #1)
+fn impl Sub for f32.sub(#0 self: f32, #1 other: f32) f32.subtract(#0, #1)
+fn impl Sub for f64.sub(#0 self: f64, #1 other: f64) f64.subtract(#0, #1)
 fn impl Mul for i8.mul(#0 self: i8, #1 other: i8) i8.multiply(#0, #1)
 fn impl Mul for i16.mul(#0 self: i16, #1 other: i16) i16.multiply(#0, #1)
 fn impl Mul for i32.mul(#0 self: i32, #1 other: i32) i32.multiply(#0, #1)
@@ -195,6 +229,8 @@ fn impl Mul for u16.mul(#0 self: u16, #1 other: u16) u16.multiply(#0, #1)
 fn impl Mul for u32.mul(#0 self: u32, #1 other: u32) u32.multiply(#0, #1)
 fn impl Mul for u64.mul(#0 self: u64, #1 other: u64) u64.multiply(#0, #1)
 fn impl Mul for usize.mul(#0 self: usize, #1 other: usize) usize.multiply(#0, #1)
+fn impl Mul for f32.mul(#0 self: f32, #1 other: f32) f32.multiply(#0, #1)
+fn impl Mul for f64.mul(#0 self: f64, #1 other: f64) f64.multiply(#0, #1)
 fn impl Div for i8.div(#0 self: i8, #1 other: i8) i8.divide(#0, #1)
 fn impl Div for i16.div(#0 self: i16, #1 other: i16) i16.divide(#0, #1)
 fn impl Div for i32.div(#0 self: i32, #1 other: i32) i32.divide(#0, #1)
@@ -204,6 +240,8 @@ fn impl Div for u16.div(#0 self: u16, #1 other: u16) u16.divide(#0, #1)
 fn impl Div for u32.div(#0 self: u32, #1 other: u32) u32.divide(#0, #1)
 fn impl Div for u64.div(#0 self: u64, #1 other: u64) u64.divide(#0, #1)
 fn impl Div for usize.div(#0 self: usize, #1 other: usize) usize.divide(#0, #1)
+fn impl Div for f32.div(#0 self: f32, #1 other: f32) f32.divide(#0, #1)
+fn impl Div for f64.div(#0 self: f64, #1 other: f64) f64.divide(#0, #1)
 fn impl Rem for i8.rem(#0 self: i8, #1 other: i8) i8.remainder(#0, #1)
 fn impl Rem for i16.rem(#0 self: i16, #1 other: i16) i16.remainder(#0, #1)
 fn impl Rem for i32.rem(#0 self: i32, #1 other: i32) i32.remainder(#0, #1)
@@ -213,10 +251,14 @@ fn impl Rem for u16.rem(#0 self: u16, #1 other: u16) u16.remainder(#0, #1)
 fn impl Rem for u32.rem(#0 self: u32, #1 other: u32) u32.remainder(#0, #1)
 fn impl Rem for u64.rem(#0 self: u64, #1 other: u64) u64.remainder(#0, #1)
 fn impl Rem for usize.rem(#0 self: usize, #1 other: usize) usize.remainder(#0, #1)
+fn impl Rem for f32.rem(#0 self: f32, #1 other: f32) f32.remainder(#0, #1)
+fn impl Rem for f64.rem(#0 self: f64, #1 other: f64) f64.remainder(#0, #1)
 fn impl Neg for i8.neg(#0 self: i8) i8.negate(#0)
 fn impl Neg for i16.neg(#0 self: i16) i16.negate(#0)
 fn impl Neg for i32.neg(#0 self: i32) i32.negate(#0)
 fn impl Neg for i64.neg(#0 self: i64) i64.negate(#0)
+fn impl Neg for f32.neg(#0 self: f32) f32.negate(#0)
+fn impl Neg for f64.neg(#0 self: f64) f64.negate(#0)
 fn impl Eq for List[T].eq[T: Eq](#0 self: List[T], #1 other: List[T]) match (#0, #1) {
   (Empty{}, Empty{}) => true
   (Link{_0: #2 first: T, _1: #3 rest: List[T]}, Link{_0: #4 other_first: T, _1: #5 other_rest: List[T]}) => match eq[T] by {#0}(#2, #4) {
@@ -524,8 +566,17 @@ impl Eq for u64 {
 impl Eq for usize {
   eq = impl Eq for usize.eq
 }
+impl Eq for f32 {
+  eq = impl Eq for f32.eq
+}
+impl Eq for f64 {
+  eq = impl Eq for f64.eq
+}
 impl Eq for Bool {
   eq = impl Eq for Bool.eq
+}
+impl Eq for Char {
+  eq = impl Eq for Char.eq
 }
 impl Eq for String {
   eq = impl Eq for String.eq
@@ -560,8 +611,17 @@ impl Display for u64 {
 impl Display for usize {
   display = impl Display for usize.display
 }
+impl Display for f32 {
+  display = impl Display for f32.display
+}
+impl Display for f64 {
+  display = impl Display for f64.display
+}
 impl Display for Bool {
   display = impl Display for Bool.display
+}
+impl Display for Char {
+  display = impl Display for Char.display
 }
 impl Display for String {
   display = impl Display for String.display
@@ -593,8 +653,17 @@ impl Debug for u64 {
 impl Debug for usize {
   debug = impl Debug for usize.debug
 }
+impl Debug for f32 {
+  debug = impl Debug for f32.debug
+}
+impl Debug for f64 {
+  debug = impl Debug for f64.debug
+}
 impl Debug for Bool {
   debug = impl Debug for Bool.debug
+}
+impl Debug for Char {
+  debug = impl Debug for Char.debug
 }
 impl Debug for String {
   debug = impl Debug for String.debug
@@ -638,6 +707,18 @@ impl Ord for usize {
   compare = impl Ord for usize.compare
   Eq = impl Eq for usize
 }
+impl Ord for f32 {
+  compare = impl Ord for f32.compare
+  Eq = impl Eq for f32
+}
+impl Ord for f64 {
+  compare = impl Ord for f64.compare
+  Eq = impl Eq for f64
+}
+impl Ord for Char {
+  compare = impl Ord for Char.compare
+  Eq = impl Eq for Char
+}
 impl Ord for String {
   compare = impl Ord for String.compare
   Eq = impl Eq for String
@@ -669,6 +750,12 @@ impl Add for u64 {
 impl Add for usize {
   add = impl Add for usize.add
 }
+impl Add for f32 {
+  add = impl Add for f32.add
+}
+impl Add for f64 {
+  add = impl Add for f64.add
+}
 impl Sub for i8 {
   sub = impl Sub for i8.sub
 }
@@ -695,6 +782,12 @@ impl Sub for u64 {
 }
 impl Sub for usize {
   sub = impl Sub for usize.sub
+}
+impl Sub for f32 {
+  sub = impl Sub for f32.sub
+}
+impl Sub for f64 {
+  sub = impl Sub for f64.sub
 }
 impl Mul for i8 {
   mul = impl Mul for i8.mul
@@ -723,6 +816,12 @@ impl Mul for u64 {
 impl Mul for usize {
   mul = impl Mul for usize.mul
 }
+impl Mul for f32 {
+  mul = impl Mul for f32.mul
+}
+impl Mul for f64 {
+  mul = impl Mul for f64.mul
+}
 impl Div for i8 {
   div = impl Div for i8.div
 }
@@ -749,6 +848,12 @@ impl Div for u64 {
 }
 impl Div for usize {
   div = impl Div for usize.div
+}
+impl Div for f32 {
+  div = impl Div for f32.div
+}
+impl Div for f64 {
+  div = impl Div for f64.div
 }
 impl Rem for i8 {
   rem = impl Rem for i8.rem
@@ -777,6 +882,12 @@ impl Rem for u64 {
 impl Rem for usize {
   rem = impl Rem for usize.rem
 }
+impl Rem for f32 {
+  rem = impl Rem for f32.rem
+}
+impl Rem for f64 {
+  rem = impl Rem for f64.rem
+}
 impl Neg for i8 {
   neg = impl Neg for i8.neg
 }
@@ -788,6 +899,12 @@ impl Neg for i32 {
 }
 impl Neg for i64 {
   neg = impl Neg for i64.neg
+}
+impl Neg for f32 {
+  neg = impl Neg for f32.neg
+}
+impl Neg for f64 {
+  neg = impl Neg for f64.neg
 }
 impl Eq for List[T][T: Eq] {
   eq = impl Eq for List[T].eq[T] by {#0}

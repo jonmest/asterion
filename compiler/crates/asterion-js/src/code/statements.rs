@@ -4,7 +4,7 @@
 
 use std::cell::RefCell;
 
-use asterion_core::{Body, Expr, ExprId, Function, Literal, Ty, VariableId};
+use asterion_core::{Body, Expr, ExprId, Float, Function, Literal, Number, Ty, VariableId};
 use asterion_span::{ItemId, UnorderedMap, UnorderedSet};
 
 use crate::code::loops;
@@ -392,6 +392,10 @@ impl<'program> Code<'program> {
             | Expr::Closure { .. }
             | Expr::Create { .. } => true,
             Expr::Literal(Literal::Integer(value, _)) => *value < 0,
+            Expr::Literal(Literal::Float(digits, _)) => digits.starts_with('-'),
+            Expr::Arithmetic { ty, .. } | Expr::Negate { ty, .. } => {
+                *ty == Number::Float(Float::F64)
+            }
             Expr::Wrap { value, .. } => return self.in_parentheses(*value, text),
             Expr::Literal(_)
             | Expr::Variable(_)
@@ -403,8 +407,6 @@ impl<'program> Code<'program> {
             | Expr::List { .. }
             | Expr::Element { .. }
             | Expr::Field { .. }
-            | Expr::Arithmetic { .. }
-            | Expr::Negate { .. }
             | Expr::Not(_)
             | Expr::Text { .. }
             | Expr::BuiltIn { .. }

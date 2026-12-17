@@ -1,0 +1,16 @@
+test "the shortest text that gives the same number" {
+  assert("${1.0} ${0.1} ${-2.5} ${100.0} ${1e20}" == "1.0 0.1 -2.5 100.0 100000000000000000000.0")
+  assert("${0.1 + 0.2}" == "0.30000000000000004" && "${1.0 / 3.0}" == "0.3333333333333333")
+  assert("${0.1f32} ${1.0f32 / 3.0} ${16_777_216.0f32}" == "0.1 0.33333334 16777216.0")
+}
+
+test "very large and very small numbers have an exponent" {
+  assert("${1e21} ${1.5e300} ${0.000_001} ${1e-7}" == "1e21 1.5e300 0.000001 1e-7")
+  assert("${3.4e38f32}" == "3.4e38")
+}
+
+test "special numbers" {
+  let zero = 0.0
+  assert("${zero / zero} ${1.0 / zero} ${-1.0 / zero} ${-0.0}" == "NaN Infinity -Infinity -0.0")
+  assert("${0.0f32 / 0.0}" == "NaN")
+}

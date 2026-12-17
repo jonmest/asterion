@@ -1,0 +1,29 @@
+fn kind(letter: Char) -> String {
+  match letter {
+    'a' | 'e' => "vowel"
+    '\n' => "line"
+    '😀' => "smile"
+    _ => "other"
+  }
+}
+
+test "characters" {
+  assert(
+    kind('a') == "vowel"
+      && kind('\n') == "line"
+      && kind('\u{1F600}') == "smile"
+      && kind('b') == "other",
+  )
+  assert('a' == 'a' && 'a' != 'b' && 'a' < 'b' && '\u{E000}' < '😀' && 'b'.compare('a') == Greater)
+}
+
+test "their text" {
+  assert("${'a'}${'😀'}" == "a😀" && 'a'.display() == "a")
+  assert(
+    'a'.debug() == "'a'"
+      && '\''.debug() == "'\\''"
+      && '"'.debug() == "'\"'"
+      && '\n'.debug() == "'\\n'",
+  )
+  assert(Some('\\').debug() == "Some('\\\\')")
+}

@@ -1,6 +1,6 @@
 //! Records, lists, text, and calculations.
 
-use asterion_core::{Arithmetic, Comparison, Expr, ExprId, Field, Literal, Ty};
+use asterion_core::{Arithmetic, Comparison, Expr, ExprId, Field, Float, Literal, Number, Ty};
 
 use crate::code::statements::Code;
 use crate::values;
@@ -27,7 +27,7 @@ impl Code<'_> {
         } = expr
         {
             let (left, right) = (self.operand(*left, depth), self.operand(*right, depth));
-            return format!("$.{}({})", ty.name(), calculation(*operator, &left, &right));
+            return checked(*ty, &calculation(*operator, *ty, &left, &right));
         }
         if let Expr::Compare {
             operator,
@@ -37,16 +37,24 @@ impl Code<'_> {
         } = expr
         {
             let is_order = !matches!(operator, Comparison::Equal | Comparison::NotEqual);
-            if is_order && *ty == Ty::String {
+            let function = if let Ty::Float(_) = ty {
+                // `NaN` is not equal to itself in JavaScript.
+                Some("compareFloats")
+            } else if is_order && matches!(ty, Ty::Char | Ty::String) {
                 // JavaScript compares the halves of characters such as emoji.
+                Some("compareText")
+            } else {
+                None
+            };
+            if let Some(function) = function {
                 let (left, right) = (self.expr(*left, depth), self.expr(*right, depth));
-                return format!("$.compareText({left}, {right}) {} 0", symbol(*operator));
+                return format!("$.{function}({left}, {right}) {} 0", symbol(*operator));
             }
             let (left, right) = (self.operand(*left, depth), self.operand(*right, depth));
             return format!("{left} {} {right}", symbol(*operator));
         }
         if let Expr::Negate { ty, operand } = expr {
-            return format!("$.{}(-{})", ty.name(), self.operand(*operand, depth));
+            return checked(*ty, &format!("-{}", self.operand(*operand, depth)));
         }
         String::new()
     }
@@ -83,26 +91,39 @@ impl Code<'_> {
         format!("{{ {} }}", parts.join(", "))
     }
 
-    /// Text with values in it. JavaScript writes whole numbers and `Bool` as Asterion does.
+    /// Text with values in it. JavaScript writes whole numbers, `Char`, and `Bool` as Asterion does.
     pub(crate) fn template(&self, parts: &[ExprId], depth: usize) -> String {
         let parts = parts.iter().map(|part| {
             let expr = &self.body.expressions[*part];
             if let Expr::Literal(Literal::String(text)) = expr {
                 return values::in_template(text);
             }
-            let value = if let Expr::Text { value, .. } = expr {
-                value
-            } else {
-                part
+            let Expr::Text { value, ty } = expr else {
+                return format!("${{{}}}", self.expr(*part, depth));
             };
+            if let Ty::Float(ty) = ty {
+                return format!("${{$.{}_text({})}}", ty.name(), self.expr(*value, depth));
+            }
             format!("${{{}}}", self.expr(*value, depth))
         });
         format!("`{}`", parts.collect::<String>())
     }
 }
 
-fn calculation(operator: Arithmetic, left: &str, right: &str) -> String {
+/// The result of a calculation, as a value of its type.
+fn checked(ty: Number, value: &str) -> String {
+    match ty {
+        Number::Float(Float::F64) => value.to_owned(),
+        Number::Float(Float::F32) => format!("Math.fround({value})"),
+        Number::Integer(ty) => format!("$.{}({value})", ty.name()),
+    }
+}
+
+fn calculation(operator: Arithmetic, ty: Number, left: &str, right: &str) -> String {
+    let is_float = matches!(ty, Number::Float(_));
     match operator {
+        Arithmetic::Divide if is_float => format!("{left} / {right}"),
+        Arithmetic::Remainder if is_float => format!("{left} % {right}"),
         Arithmetic::Add => format!("{left} + {right}"),
         Arithmetic::Subtract => format!("{left} - {right}"),
         Arithmetic::Multiply => format!("{left} * {right}"),

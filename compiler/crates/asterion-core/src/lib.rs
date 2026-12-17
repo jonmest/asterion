@@ -18,4 +18,4 @@ pub use tree::{
     Function, Handler, Literal, LoopId, Pattern, PatternId, Program, Return, Start, Step, Test,
     Variable, VariableId,
 };
-pub use ty::{Integer, Ty};
+pub use ty::{Float, Integer, Number, Ty};

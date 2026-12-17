@@ -7,6 +7,9 @@ pub(crate) fn literal(literal: &Literal) -> String {
         // Ordinary numbers cannot hold all values of these types (TYP-05).
         Literal::Integer(value, Integer::I64 | Integer::U64) => format!("{value}n"),
         Literal::Integer(value, _) => value.to_string(),
+        // This is an ordinary number in JavaScript as well.
+        Literal::Float(digits, _) => digits.clone(),
+        Literal::Char(value) => string(&value.to_string()),
         Literal::Bool(value) => value.to_string(),
         Literal::String(text) => string(text),
         Literal::Unit => "undefined".to_owned(),

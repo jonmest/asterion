@@ -385,6 +385,8 @@ impl Display for Literal {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         match self {
             Self::Integer(value, ty) => write!(f, "{value}{}", ty.name()),
+            Self::Float(digits, ty) => write!(f, "{digits}{}", ty.name()),
+            Self::Char(value) => write!(f, "{value:?}"),
             Self::Bool(value) => write!(f, "{value}"),
             Self::String(text) => write!(f, "{text:?}"),
             Self::Unit => f.write_str("()"),
@@ -421,7 +423,9 @@ impl Comparison {
 mod tests {
     use asterion_span::{Arena, ItemId, SourceFiles, SymbolTable};
 
-    use crate::{Arithmetic, Body, Expr, Function, Integer, Pattern, Program, Step, Ty, Variable};
+    use crate::{
+        Arithmetic, Body, Expr, Function, Integer, Number, Pattern, Program, Step, Ty, Variable,
+    };
 
     #[test]
     fn functions_are_readable() {
@@ -440,7 +444,7 @@ mod tests {
         let left = expressions.alloc(Expr::Variable(x));
         let sum = expressions.alloc(Expr::Arithmetic {
             operator: Arithmetic::Add,
-            ty: Integer::I32,
+            ty: Number::Integer(Integer::I32),
             left,
             right: left,
         });

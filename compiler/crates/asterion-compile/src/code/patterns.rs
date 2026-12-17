@@ -6,6 +6,7 @@ use asterion_resolve::{PatternId, Sign, TypeDefinition};
 use asterion_span::{NodeId, Symbol};
 
 use crate::code::data;
+use crate::code::expressions;
 use crate::code::lowering::Lowering;
 
 impl Lowering<'_, '_> {
@@ -128,8 +129,8 @@ impl Lowering<'_, '_> {
         let node = self.code.body.patterns[id].node;
         let literal = self.literal(literal, ty, node)?;
         Ok(match (sign, literal) {
-            (Sign::Minus, Literal::Integer(value, ty)) => Literal::Integer(-value, ty),
-            (_, literal) => literal,
+            (Sign::Minus, literal) => expressions::negative(literal),
+            (Sign::Plus, literal) => literal,
         })
     }
 

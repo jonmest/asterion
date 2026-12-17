@@ -9,6 +9,10 @@ use asterion_span::ItemId;
 pub enum Ty {
     /// A type for whole numbers.
     Integer(Integer),
+    /// A type for floating-point numbers.
+    Float(Float),
+    /// A Unicode scalar value (TYP-03).
+    Char,
     /// `Bool`
     Bool,
     /// `String`
@@ -78,6 +82,8 @@ impl Ty {
                 effects,
             } => (&parameters[..], [Some(&**result), Some(&**effects)]),
             Self::Integer(_)
+            | Self::Float(_)
+            | Self::Char
             | Self::Bool
             | Self::String
             | Self::Unit
@@ -146,6 +152,8 @@ impl fmt::Display for Ty {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Integer(integer) => f.write_str(integer.name()),
+            Self::Float(integer) => f.write_str(integer.name()),
+            Self::Char => f.write_str("Char"),
             Self::Bool => f.write_str("Bool"),
             Self::String => f.write_str("String"),
             Self::Unit => f.write_str("Unit"),
@@ -197,4 +205,44 @@ impl fmt::Display for TypeArguments<'_> {
 fn list(types: &[Ty]) -> String {
     let types: Vec<_> = types.iter().map(Ty::to_string).collect();
     types.join(", ")
+}
+
+/// The types for floating-point numbers (TYP-02).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Float {
+    /// `f32`
+    F32,
+    /// `f64`
+    F64,
+}
+
+impl Float {
+    /// Its name in code.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::F32 => "f32",
+            Self::F64 => "f64",
+        }
+    }
+}
+
+/// A type that can be used for calculations.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Number {
+    /// For whole numbers. A result that does not fit is a panic (TYP-43).
+    Integer(Integer),
+    /// For floating-point numbers. Every result is rounded as IEEE 754 says (TYP-47).
+    Float(Float),
+}
+
+impl Number {
+    /// Its name in code.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Integer(ty) => ty.name(),
+            Self::Float(ty) => ty.name(),
+        }
+    }
 }
