@@ -10,6 +10,9 @@ fn four(mut order: Order, other: Order) -> Unit { order.size.1 = 2; order.size.2
 fn five() -> Unit { five = 2 }
 fn six() -> Unit { let mut x = None; x = Some(1); x = Some("a") }
 fn seven(text: String) -> Unit { let mut x = 1; x.y = 2; x = text.byte_len() }
+fn eight(p: Option[i32]) -> Unit { match p { Some(x) => { x = 2 }, None => () } }
+fn nine() -> Unit { let (x, y) = (1, 2); x = y }
+fn ten() -> Unit { let g = |x: i32| { x = 2 }; g(1) }
 => main:2 error[EXP-07] `x`: `x` cannot be changed [line 2: write `mut x` to allow it]
 => main:3 error[EXP-07] `x`: `x` cannot be changed [line 3: write `mut x` to allow it]
 => main:4 error[EXP-07] `"a"`: this should be `i32`, but is `String` [line 4: this is `i32`]
@@ -20,6 +23,9 @@ fn seven(text: String) -> Unit { let mut x = 1; x.y = 2; x = text.byte_len() }
 => main:6 error[EXP-07] `five`: only variables can be changed
 => main:7 error[TYP-15] `"a"`: this argument should be `i32`, but is `String`
 => main:8 error[TYP-06] `x`: this is `i32`, which is not a record
+=> main:9 error[EXP-07] `x`: `x` cannot be changed [line 9: `mut` cannot be written here; copy it first, as in `let mut new = x`]
+=> main:10 error[EXP-07] `x`: `x` cannot be changed [line 10: `mut` cannot be written here; copy it first, as in `let mut new = x`]
+=> main:11 error[EXP-07] `x`: `x` cannot be changed [line 11: `mut` cannot be written here; copy it first, as in `let mut new = x`]
 
 fn one() -> Unit { while 1 { () }; while true { 1 } }
 fn two(x: Option[i32]) -> i32 { while let Some(y) = x { y } }

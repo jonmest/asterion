@@ -26,7 +26,7 @@ fn j() -> Unit { for x in [] { () } }
 => main:7 error[EXP-04] `Some(x)`: this pattern does not fit `None` (use `match`, or `if let ... { } else { }`)
 => main:8 warning[ARC-21] `y`: `y` is never used; write `_` if that is on purpose
 => main:8 error[TYP-15] `x`: this should be `i32`, but is `I.Item` [line 8: because of this type]
-=> main:9 error[EXP-07] `x`: `x` cannot be changed [line 9: write `mut x` to allow it]
+=> main:9 error[EXP-07] `x`: `x` cannot be changed [line 9: `mut` cannot be written here; copy it first, as in `let mut new = x`]
 => main:10 warning[ARC-21] `x`: `x` is never used; write `_` if that is on purpose
 => main:10 error[TYP-41] `[]`: the type of this is not known here (write it down, as in `let x: i32 = ...`)
 

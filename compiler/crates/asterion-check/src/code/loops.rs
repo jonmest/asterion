@@ -1,7 +1,9 @@
 //! Assignments, loops, and what leaves them (sections 2 and 5 of the expressions chapter).
 
 use asterion_diag::Report;
-use asterion_resolve::{Expr, ExprId, Mutability, Primitive};
+use asterion_resolve::{
+    Expr, ExprId, LocalId, Mutability, Pattern, PatternId, Primitive, Statement,
+};
 use asterion_span::NodeId;
 use asterion_spec::SpecRule;
 
@@ -157,17 +159,41 @@ impl Checker<'_, '_> {
             self.fail(SpecRule::EXP_07, self.node(place), message);
             return false;
         };
-        let local = self.body.locals[local];
-        if local.mutability == Mutability::Mutable {
+        let declared = self.body.locals[local];
+        if declared.mutability == Mutability::Mutable {
             return true;
         }
-        let name = self.text(local.name);
+        let name = self.text(declared.name);
         let message = format!("`{name}` cannot be changed");
         let report = Report::new(SpecRule::EXP_07, self.place(self.node(place)), message);
-        let advice = format!("write `mut {name}` to allow it");
-        let report = report.label(self.place(local.node), advice);
+        let advice = if self.can_be_mutable(local) {
+            format!("write `mut {name}` to allow it")
+        } else {
+            format!("`mut` cannot be written here; copy it first, as in `let mut new = {name}`")
+        };
+        let report = report.label(self.place(declared.node), advice);
         self.report(report);
         true
+    }
+
+    /// Whether `mut` can be written where a variable is declared: at a parameter of the function,
+    /// and at a `let` with only a name (EXP-05).
+    fn can_be_mutable(&self, local: LocalId) -> bool {
+        let is_whole = |pattern: PatternId| {
+            self.body.patterns[pattern].content == Pattern::Variable(local, None)
+        };
+        let mut expressions = self.body.expressions.iter();
+        let is_in_let = expressions.any(|(_, expression)| {
+            let Expr::Block { statements, .. } = &expression.content else {
+                return false;
+            };
+            let mut patterns = statements.iter().filter_map(|statement| match statement {
+                Statement::Let { pattern, .. } => Some(*pattern),
+                Statement::Defer(_) | Statement::Expression(_) => None,
+            });
+            patterns.any(is_whole)
+        });
+        is_in_let || self.body.parameters.contains(&local)
     }
 
     // [EXP-22]
