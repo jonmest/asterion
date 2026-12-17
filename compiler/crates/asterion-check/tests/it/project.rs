@@ -12,7 +12,7 @@ use asterion_span::{FileId, ItemId, SourceFiles, SymbolTable, TextRange};
 use asterion_syntax::ast::{AstNode, SourceFile};
 
 pub(crate) const PRELUDE: &str = include_str!("../../../../../stdlib/src/prelude.ast");
-const LIBRARY: [(&str, &str); 14] = [
+const LIBRARY: [(&str, &str); 16] = [
     (
         "std/array",
         include_str!("../../../../../stdlib/src/array.ast"),
@@ -21,6 +21,8 @@ const LIBRARY: [(&str, &str); 14] = [
         "std/list",
         include_str!("../../../../../stdlib/src/list.ast"),
     ),
+    ("std/map", include_str!("../../../../../stdlib/src/map.ast")),
+    ("std/set", include_str!("../../../../../stdlib/src/set.ast")),
     (
         "std/console",
         include_str!("../../../../../stdlib/src/console.ast"),
@@ -137,11 +139,10 @@ impl Project {
         };
         let (scopes, problems) = module_scopes(files, &program);
         self.diagnostics.extend(problems);
-        let without_prelude = asterion_resolve::needed_by_prelude(&program, files[0].id);
         let names = |index: usize| Names {
             program,
             own: &scopes[index],
-            prelude: (!without_prelude.contains(&files[index].id)).then(|| &scopes[0]),
+            prelude: (files[index].id != files[0].id).then(|| &scopes[0]),
         };
         let mut signatures: Vec<(ItemId, Signature)> = Vec::new();
         let mut bodies = Vec::new();

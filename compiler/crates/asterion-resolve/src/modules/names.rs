@@ -76,8 +76,7 @@ pub struct Names<'program> {
     pub program: Program<'program>,
     /// The names of the module itself.
     pub own: &'program ModuleScope,
-    /// The names that every module can use. The prelude itself and the modules that it
-    /// imports have none.
+    /// The names that every module can use. The prelude itself has none.
     pub prelude: Option<&'program ModuleScope>,
 }
 

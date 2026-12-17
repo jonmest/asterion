@@ -1,4 +1,4 @@
-//! Which modules import each other (MOD-04, MOD-05), and which ones the prelude needs.
+//! Which modules import each other (MOD-04, MOD-05).
 
 use asterion_diag::{Diagnostics, Location, Report};
 use asterion_span::{FileId, UnorderedMap};
@@ -19,22 +19,6 @@ struct Step<'program> {
     path: &'program str,
     /// How many of its imports were followed.
     followed: usize,
-}
-
-/// The prelude and all modules that it imports, directly or through others. They cannot use the
-/// prelude themselves, because it needs them first.
-#[must_use]
-pub fn needed_by_prelude(program: &Program<'_>, prelude: FileId) -> Vec<FileId> {
-    let mut found = vec![prelude];
-    let mut followed = 0;
-    while let Some(file) = found.get(followed).copied() {
-        followed += 1;
-        for import in &(program.trees)(file).imports {
-            let target = program.modules.find(&import.path);
-            found.extend(target.filter(|target| !found.contains(target)));
-        }
-    }
-    found
 }
 
 /// Reports every import that leads back to a module that is on the way to it. The search uses a

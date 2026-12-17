@@ -1,0 +1,223 @@
+/// Maps, which keep values by their keys.
+///
+/// The entries are kept in a balanced tree, so finding, adding, and removing a key take
+/// logarithmic time. Going through a map visits its entries in the order of the keys.
+
+/// A map from keys to values.
+pub opaque type Map[K, V] = { tree: Tree[K, V], count: usize }
+
+/// A balanced tree. The last part of a node is its height.
+type Tree[K, V] =
+  | Empty
+  | Node(K, V, Tree[K, V], Tree[K, V], i32)
+
+fn height[K, V](tree: Tree[K, V]) -> i32 {
+  match tree {
+    Empty => 0
+    Node(_, _, _, _, height) => height
+  }
+}
+
+fn higher(left: i32, right: i32) -> i32 { if left > right { left } else { right } }
+
+fn make[K, V](key: K, value: V, left: Tree[K, V], right: Tree[K, V]) -> Tree[K, V] {
+  Node(key, value, left, right, 1 + higher(height(left), height(right)))
+}
+
+fn balance[K, V](key: K, value: V, left: Tree[K, V], right: Tree[K, V]) -> Tree[K, V] {
+  let left_height = height(left)
+  let right_height = height(right)
+  if left_height > right_height + 1 {
+    match left {
+      Empty => make(key, value, left, right)
+      Node(left_key, left_value, left_left, left_right, _) => {
+        if height(left_left) >= height(left_right) {
+          make(left_key, left_value, left_left, make(key, value, left_right, right))
+        } else {
+          match left_right {
+            Empty => make(key, value, left, right)
+            Node(middle_key, middle_value, middle_left, middle_right, _) => make(
+              middle_key,
+              middle_value,
+              make(left_key, left_value, left_left, middle_left),
+              make(key, value, middle_right, right),
+            )
+          }
+        }
+      }
+    }
+  } else if right_height > left_height + 1 {
+    match right {
+      Empty => make(key, value, left, right)
+      Node(right_key, right_value, right_left, right_right, _) => {
+        if height(right_right) >= height(right_left) {
+          make(right_key, right_value, make(key, value, left, right_left), right_right)
+        } else {
+          match right_left {
+            Empty => make(key, value, left, right)
+            Node(middle_key, middle_value, middle_left, middle_right, _) => make(
+              middle_key,
+              middle_value,
+              make(key, value, left, middle_left),
+              make(right_key, right_value, middle_right, right_right),
+            )
+          }
+        }
+      }
+    }
+  } else {
+    make(key, value, left, right)
+  }
+}
+
+fn insert_tree[K: Ord, V](tree: Tree[K, V], key: K, value: V) -> Tree[K, V] {
+  match tree {
+    Empty => Node(key, value, Empty, Empty, 1)
+    Node(node_key, node_value, left, right, node_height) => match Ord.compare(key, node_key) {
+      Less => balance(node_key, node_value, insert_tree(left, key, value), right)
+      Greater => balance(node_key, node_value, left, insert_tree(right, key, value))
+      Equal => Node(node_key, value, left, right, node_height)
+    }
+  }
+}
+
+fn pop_min[K, V](tree: Tree[K, V]) -> Option[(K, V, Tree[K, V])] {
+  match tree {
+    Empty => None
+    Node(key, value, left, right, _) => match left {
+      Empty => Some((key, value, right))
+      _ => match pop_min(left) {
+        Some((smallest_key, smallest_value, new_left)) => {
+          Some((smallest_key, smallest_value, balance(key, value, new_left, right)))
+        }
+        None => None
+      }
+    }
+  }
+}
+
+fn remove_tree[K: Ord, V](tree: Tree[K, V], key: K) -> Tree[K, V] {
+  match tree {
+    Empty => Empty
+    Node(node_key, node_value, left, right, _) => match Ord.compare(key, node_key) {
+      Less => balance(node_key, node_value, remove_tree(left, key), right)
+      Greater => balance(node_key, node_value, left, remove_tree(right, key))
+      Equal => match (left, right) {
+        (Empty, _) => right
+        (_, Empty) => left
+        (_, _) => match pop_min(right) {
+          Some((next_key, next_value, new_right)) => balance(next_key, next_value, left, new_right)
+          None => left
+        }
+      }
+    }
+  }
+}
+
+fn entry_list[K, V](tree: Tree[K, V], done: List[(K, V)]) -> List[(K, V)] {
+  match tree {
+    Empty => done
+    Node(key, value, left, right, _) => {
+      let rest = entry_list(right, done)
+      entry_list(left, [(key, value), ..rest])
+    }
+  }
+}
+
+fn key_list[K, V](tree: Tree[K, V], done: List[K]) -> List[K] {
+  match tree {
+    Empty => done
+    Node(key, _, left, right, _) => {
+      let rest = key_list(right, done)
+      key_list(left, [key, ..rest])
+    }
+  }
+}
+
+fn value_list[K, V](tree: Tree[K, V], done: List[V]) -> List[V] {
+  match tree {
+    Empty => done
+    Node(_, value, left, right, _) => {
+      let rest = value_list(right, done)
+      value_list(left, [value, ..rest])
+    }
+  }
+}
+
+fn find[K: Ord, V](tree: Tree[K, V], key: K) -> Option[V] {
+  match tree {
+    Empty => None
+    Node(node_key, value, left, right, _) => match Ord.compare(key, node_key) {
+      Equal => Some(value)
+      Less => find(left, key)
+      Greater => find(right, key)
+    }
+  }
+}
+
+/// An empty map.
+pub fn new[K, V]() -> Map[K, V] { Map { tree: Empty, count: 0 } }
+
+/// A map with the same entries, except that `key` is now linked to `value`.
+pub fn insert[K: Ord, V](map: Map[K, V], key: K, value: V) -> Map[K, V] {
+  let count = if map.contains(key) { map.count } else { map.count + 1 }
+  Map { tree: insert_tree(map.tree, key, value), count }
+}
+
+/// The value linked to `key`, if it is in the map.
+pub fn get[K: Ord, V](map: Map[K, V], key: K) -> Option[V] { find(map.tree, key) }
+
+/// Whether the map has `key`.
+pub fn contains[K: Ord, V](map: Map[K, V], key: K) -> Bool {
+  match find(map.tree, key) {
+    Some(_) => true
+    None => false
+  }
+}
+
+/// A map without `key`, if it had it.
+pub fn remove[K: Ord, V](map: Map[K, V], key: K) -> Map[K, V] {
+  if map.contains(key) {
+    Map { tree: remove_tree(map.tree, key), count: map.count - 1 }
+  } else {
+    map
+  }
+}
+
+/// How many entries the map has.
+pub fn len[K, V](map: Map[K, V]) -> usize { map.count }
+
+/// Whether the map has no entries.
+pub fn is_empty[K, V](map: Map[K, V]) -> Bool { map.count == 0 }
+
+/// The entries of the map, in the order of the keys.
+pub fn to_array[K, V](map: Map[K, V]) -> Array[(K, V)] { entry_list(map.tree, []).to_array() }
+
+/// The keys of the map, in order.
+pub fn keys[K, V](map: Map[K, V]) -> Array[K] { key_list(map.tree, []).to_array() }
+
+/// The values of the map, in the order of their keys.
+pub fn values[K, V](map: Map[K, V]) -> Array[V] { value_list(map.tree, []).to_array() }
+
+impl[K: Eq, V: Eq] Eq for Map[K, V] {
+  fn eq(self, other: Self) -> Bool {
+    self.to_array() == other.to_array()
+  }
+}
+
+/// The state is the position of the next entry in the sorted array of entries.
+impl[K, V] Iter for Map[K, V] {
+  type Item = (K, V)
+  type State = (Array[(K, V)], usize)
+
+  fn start(self) -> (Array[(K, V)], usize) { (self.to_array(), 0) }
+
+  fn next(self, state: (Array[(K, V)], usize)) -> Option[((K, V), (Array[(K, V)], usize))] {
+    let (entries, position) = state
+    if position < entries.len() {
+      Some((entries[position], (entries, position + 1)))
+    } else {
+      None
+    }
+  }
+}

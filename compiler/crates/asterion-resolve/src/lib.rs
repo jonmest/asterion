@@ -26,7 +26,7 @@ pub use code::tree::{
     ReturnClause, Statement, TextPart, UnaryOperator,
 };
 pub use constructors::unknown_variant;
-pub use modules::cycles::{import_cycles, needed_by_prelude};
+pub use modules::cycles::import_cycles;
 pub use modules::item_tree::{
     Abstraction, Foreign, Import, ImportedName, Item, ItemKind, ItemTree, TypeShape, Visibility,
     item_tree,

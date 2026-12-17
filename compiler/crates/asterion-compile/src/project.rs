@@ -147,11 +147,8 @@ impl Project<'_> {
         found: &mut Vec<Diagnostics>,
     ) -> Vec<Resolved<'program>> {
         let mut declarations = Vec::new();
-        let without_prelude = asterion_resolve::needed_by_prelude(&program, self.prelude.id);
         for (file, own) in self.files().zip(scopes) {
-            let prelude = scopes
-                .first()
-                .filter(|_| !without_prelude.contains(&file.id));
+            let prelude = scopes.first().filter(|_| file.id != self.prelude.id);
             let names = Names {
                 program,
                 own,

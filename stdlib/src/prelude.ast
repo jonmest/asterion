@@ -1,6 +1,8 @@
 /// What every module can use without importing it.
 
 import std/list.{List}
+import std/map.{Map}
+import std/set.{Set}
 
 /// A value that may be missing.
 pub type Option[T] =

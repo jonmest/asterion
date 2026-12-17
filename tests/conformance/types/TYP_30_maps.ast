@@ -1,0 +1,84 @@
+type Point = { x: i32, y: i32 } deriving (Eq, Ord, Debug)
+
+test "a map finds the value of a key" {
+  let empty: Map[String, i32] = Map.new()
+  let ages = empty.insert("Anna", 30).insert("Ben", 25)
+  assert(ages.get("Anna") == Some(30) && ages.get("Ben") == Some(25) && ages.get("Cleo") == None)
+  assert(ages.contains("Anna") && !ages.contains("Cleo"))
+  assert(ages.len() == 2 && !ages.is_empty() && empty.len() == 0 && empty.is_empty())
+}
+
+test "inserting a key again replaces its value, and the old map stays as it was" {
+  let empty: Map[String, i32] = Map.new()
+  let first = empty.insert("Anna", 30)
+  let second = first.insert("Anna", 31)
+  assert(first.get("Anna") == Some(30) && second.get("Anna") == Some(31))
+  assert(first.len() == 1 && second.len() == 1)
+}
+
+test "removing a key" {
+  let empty: Map[i32, String] = Map.new()
+  let all = empty.insert(2, "two").insert(1, "one").insert(3, "three")
+  let fewer = all.remove(2)
+  assert(fewer.get(2) == None && fewer.get(1) == Some("one") && fewer.get(3) == Some("three"))
+  assert(fewer.len() == 2 && all.len() == 3 && fewer.remove(7).len() == 2)
+  assert(fewer.remove(1).remove(3).is_empty())
+}
+
+test "the entries of a map are in the order of its keys" {
+  let empty: Map[i32, String] = Map.new()
+  let all = empty.insert(2, "two").insert(3, "three").insert(1, "one")
+  assert(all.to_array() == [(1, "one"), (2, "two"), (3, "three")])
+  assert(all.keys() == [1, 2, 3] && all.values() == ["one", "two", "three"])
+  let mut text = ""
+  for (key, value) in all { text = "${text}${key}=${value} " }
+  assert(text == "1=one 2=two 3=three ")
+}
+
+test "maps with the same entries are equal, however they were built" {
+  let empty: Map[i32, i32] = Map.new()
+  let up = empty.insert(1, 10).insert(2, 20).insert(3, 30)
+  let down = empty.insert(3, 30).insert(2, 20).insert(1, 10).insert(4, 40).remove(4)
+  assert(up == down && up != empty && up != up.insert(1, 11))
+}
+
+test "keys can be of any type with an order" {
+  let empty: Map[Point, String] = Map.new()
+  let places = empty.insert(Point { x: 1, y: 2 }, "a").insert(Point { x: 0, y: 5 }, "b")
+  assert(places.get(Point { x: 0, y: 5 }) == Some("b"))
+  assert(places.keys() == [Point { x: 0, y: 5 }, Point { x: 1, y: 2 }])
+}
+
+test "a large map stays fast, also when the keys come in order" {
+  let mut numbers: Map[i32, i32] = Map.new()
+  for number in 0..20000 { numbers = numbers.insert(number, number * 2) }
+  assert(numbers.len() == 20000 && numbers.get(19999) == Some(39998))
+  let mut sum = 0
+  for number in 0..20000 {
+    match numbers.get(number) {
+      Some(double) => { sum = sum + double / 2 }
+      None => panic("a key is missing")
+    }
+  }
+  assert(sum == 199990000)
+  for number in 0..19990 { numbers = numbers.remove(number) }
+  assert(numbers.keys() == [19990, 19991, 19992, 19993, 19994, 19995, 19996, 19997, 19998, 19999])
+}
+
+test "a set knows what it contains" {
+  let empty: Set[String] = Set.new()
+  let names = empty.insert("Ben").insert("Anna").insert("Ben")
+  assert(names.contains("Anna") && names.contains("Ben") && !names.contains("Cleo"))
+  assert(names.len() == 2 && !names.is_empty() && empty.is_empty())
+  assert(names.to_array() == ["Anna", "Ben"])
+  assert(names.remove("Anna").to_array() == ["Ben"] && names.remove("Cleo") == names)
+}
+
+test "a set can be gone through, and compared" {
+  let empty: Set[i32] = Set.new()
+  let numbers = empty.insert(3).insert(1).insert(2)
+  let mut sum = 0
+  for number in numbers { sum = sum * 10 + number }
+  assert(sum == 123)
+  assert(numbers == empty.insert(1).insert(2).insert(3) && numbers != empty)
+}

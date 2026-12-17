@@ -28,7 +28,7 @@ Step 4 has these parts, in this order:
 | 4. Variables and loops | `let mut`, assignments, `while`, `while let`, `break`, `continue`, `return`, and `let` outside of functions | done |
 | 5. Arrays | `[1, 2]`, `items[i]`, `items[i] = x`, `map`, `filter` | Changing an element copies the array each time, which is slow in loops |
 | 6. `for` | Ranges, arrays, lists, and all types with `Iter` | done |
-| 7. `Map` and `Set` | Both, written in Asterion | |
+| 7. `Map` and `Set` | Both, written in Asterion | done |
 | 8. Floating-point numbers and `Char` | `1.5`, `'a'`, and their functions | Literals, calculations, comparisons, and text work. Functions such as `sqrt` and `f64.parse`, and the conversion from `f64` to `f32` are missing |
 | 9. `deriving` for every trait on opaque types | `opaque type Id = i32 deriving (Show)` | done |
 | 10. Templates with a tag | `sql"select ${id}"` | done |

@@ -1,0 +1,73 @@
+/// Sets, which keep values without repeats.
+///
+/// A set is a map from its elements to `()`, so its elements are kept in a balanced tree and are
+/// visited in order.
+
+import std/map.{Map}
+
+/// A collection of different values, with no order of adding.
+pub opaque type Set[T] = Map[T, Unit]
+
+/// An empty set.
+pub fn new[T]() -> Set[T] { Set(Map.new()) }
+
+/// A set with the same elements, and also `item`.
+pub fn insert[T: Ord](set: Set[T], item: T) -> Set[T] {
+  let Set(map) = set
+  Set(map.insert(item, ()))
+}
+
+/// Whether the set has `item`.
+pub fn contains[T: Ord](set: Set[T], item: T) -> Bool {
+  let Set(map) = set
+  map.contains(item)
+}
+
+/// A set without `item`, if it had it.
+pub fn remove[T: Ord](set: Set[T], item: T) -> Set[T] {
+  let Set(map) = set
+  Set(map.remove(item))
+}
+
+/// How many elements the set has.
+pub fn len[T](set: Set[T]) -> usize {
+  let Set(map) = set
+  map.len()
+}
+
+/// Whether the set has no elements.
+pub fn is_empty[T](set: Set[T]) -> Bool {
+  let Set(map) = set
+  map.is_empty()
+}
+
+/// The elements of the set, in order.
+pub fn to_array[T](set: Set[T]) -> Array[T] {
+  let Set(map) = set
+  map.keys()
+}
+
+impl[T: Eq] Eq for Set[T] {
+  fn eq(self, other: Self) -> Bool {
+    let Set(mine) = self
+    let Set(theirs) = other
+    mine == theirs
+  }
+}
+
+/// The state is the position of the next element in the sorted array of elements.
+impl[T] Iter for Set[T] {
+  type Item = T
+  type State = (Array[T], usize)
+
+  fn start(self) -> (Array[T], usize) { (self.to_array(), 0) }
+
+  fn next(self, state: (Array[T], usize)) -> Option[(T, (Array[T], usize))] {
+    let (items, position) = state
+    if position < items.len() {
+      Some((items[position], (items, position + 1)))
+    } else {
+      None
+    }
+  }
+}
