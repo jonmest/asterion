@@ -1,7 +1,7 @@
 //! `asterion build`, and programs that call JavaScript.
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use crate::files::folder;
@@ -112,4 +112,14 @@ fn a_library_cannot_be_built() {
     let errors = String::from_utf8(output.stderr).unwrap();
     assert!(errors.contains("needs a function `main`"), "{errors}");
     assert!(!output.status.success());
+}
+
+#[test]
+fn the_examples_work() {
+    let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../examples");
+    for example in fs::read_dir(examples).unwrap() {
+        let path = example.unwrap().path();
+        let results = succeed(&["test", path.to_str().unwrap()]);
+        assert!(results.starts_with("ok "), "{results}");
+    }
 }

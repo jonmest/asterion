@@ -25,4 +25,11 @@ cargo run -p asterion-cli -- fmt ../design/examples
 cargo run -p asterion-cli -- explain MOD-05
 cargo run -p asterion-cli -- test ../tests/conformance
 ```
+
+A page with a counter, which then is at `http://localhost:8000`:
+```text
+cd compiler
+cargo run -p asterion-cli -- build ../examples/counter
+python3 -m http.server 8000 --directory ../examples/counter
+```
 `just check` runs all checks and tests. `just tools` installs what they need.

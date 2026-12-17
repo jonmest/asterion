@@ -51,9 +51,9 @@ Step 6 needs three more things:
 
 | Part | What works afterwards |
 |---|---|
-| Calling JavaScript | Asterion code can use functions of the browser (`later/foreign-code.md`) |
-| Output for the browser | A page can load the program. Until then, programs run only in Node |
-| A small `ui` library | Pure `update` and `view` functions, which show a page and react to clicks |
+| Calling JavaScript (done, except for results) | Asterion code can use functions of the browser (`spec/07-ffi.md`) |
+| Output for the browser (done) | `asterion build` writes a program that a page can load |
+| A small `ui` library (started in `examples/counter`) | Pure `update` and `view` functions, which show a page and react to clicks |
 
 The cart is in memory, and paying gives a pretend answer. JSON, `Decimal`, `async`, and remote calls are not part of this step.
 
