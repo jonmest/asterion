@@ -29,21 +29,7 @@ pub fn check_signature(item: ItemId, signature: &Signature, context: &Context<'_
         diagnostics.error(Report::new(rule, place, written::not_supported(what)));
         return diagnostics;
     }
-    // The trait or implementation around a function checks its own type parameters.
-    let outer = enclosing.map_or(0, |enclosing| enclosing.generics);
-    for (position, generic) in signature.generics.iter().enumerate().skip(outer) {
-        let parameter = ParamId::new(position);
-        // The trait decides what an unused type parameter of an implementation stands for.
-        let is_row = written::is_row(signature, parameter)
-            || enclosing.is_some() && !written::is_type(signature, parameter);
-        let mut problem = problem_of_generic(generic, &signature.kind, context);
-        if problem.is_none() && !is_row {
-            problem = bound_of_type(generic, context);
-        }
-        if let Some((node, rule, message)) = problem {
-            diagnostics.error(Report::new(rule, Location::node(item, node), message));
-        }
-    }
+    check_generics(item, signature, context, &mut diagnostics);
     let mut types = Types::default();
     let arguments = checker::own_parameters(signature, &mut types);
     let source = Source::new(&signature.types, &arguments);
@@ -80,6 +66,34 @@ pub fn check_signature(item: ItemId, signature: &Signature, context: &Context<'_
         | SignatureKind::Unsupported => {}
     }
     diagnostics
+}
+
+/// Checks the bounds of type parameters.
+fn check_generics(
+    item: ItemId,
+    signature: &Signature,
+    context: &Context<'_>,
+    diagnostics: &mut Diagnostics,
+) {
+    let enclosing = signature.enclosing;
+    // The trait or implementation around a function checks its own type parameters.
+    let outer = enclosing.map_or(0, |enclosing| enclosing.generics);
+    for (position, generic) in signature.generics.iter().enumerate().skip(outer) {
+        let parameter = ParamId::new(position);
+        // The trait decides what an unused type parameter of an implementation stands for.
+        let is_row = written::is_row(signature, parameter)
+            || enclosing.is_some() && !written::is_type(signature, parameter);
+        let mut problem = problem_of_generic(generic, &signature.kind, context);
+        if problem.is_none() && !is_row {
+            problem = bound_of_type(generic, context);
+        }
+        if problem.is_none() && written::is_row(signature, parameter) {
+            problem = bound_of_effects(generic, context);
+        }
+        if let Some((node, rule, message)) = problem {
+            diagnostics.error(Report::new(rule, Location::node(item, node), message));
+        }
+    }
 }
 
 /// The part of the language that the declaration needs and that is not supported yet (PAT-17).
@@ -137,7 +151,7 @@ fn check_operation(
 }
 
 /// What is not supported yet about a type parameter. `NoFail` is the only bound that is, except for
-/// the bounds of an implementation.
+/// the bounds of functions and implementations.
 fn problem_of_generic(
     generic: &Generic,
     kind: &SignatureKind,
@@ -147,7 +161,7 @@ fn problem_of_generic(
         let message = written::not_supported("`once` is");
         return Some((generic.node, SpecRule::MODE_01, message));
     }
-    let allows_bounds = matches!(kind, SignatureKind::Impl(_));
+    let allows_bounds = matches!(kind, SignatureKind::Impl(_) | SignatureKind::Function(_));
     let is_unsupported = |bound: &&Bound| {
         let is_known = |of| allows_bounds || context.is_no_fail(of);
         bound
@@ -170,6 +184,23 @@ fn bound_of_type(generic: &Generic, context: &Context<'_>) -> Option<(NodeId, Sp
     let name = context.text(generic.name);
     let message = format!("`NoFail` is only for effects, but `{name}` stands for a type");
     Some((bound.node, SpecRule::EFF_45, message))
+}
+
+/// A trait other than `NoFail` after a type parameter that stands for effects.
+fn bound_of_effects(
+    generic: &Generic,
+    context: &Context<'_>,
+) -> Option<(NodeId, SpecRule, String)> {
+    for bound in &generic.bounds {
+        if let Ok(of) = bound.of
+            && !context.is_no_fail(of)
+        {
+            let (of, name) = (context.text(of.name), context.text(generic.name));
+            let message = format!("`{of}` is only for types, but `{name}` stands for effects");
+            return Some((bound.node, SpecRule::TYP_20, message));
+        }
+    }
+    None
 }
 
 /// The types that a declaration mentions directly.

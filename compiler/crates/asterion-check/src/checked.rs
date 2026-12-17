@@ -1,6 +1,6 @@
 //! What the checker found out about the code of a declaration.
 
-use asterion_resolve::{ExprId, LocalId, PatternId};
+use asterion_resolve::{ExprId, LocalId, ParamId, PatternId};
 use asterion_span::{ItemId, NodeId, Symbol, UnorderedMap};
 
 use crate::types::ty::{TyId, Types};
@@ -67,6 +67,33 @@ pub struct Use {
     pub item: ItemId,
     /// What its type parameters stand for.
     pub arguments: Box<[TyId]>,
+    /// How these types implement the traits that the function asks for, in the order in which its
+    /// type parameters and their bounds are written. `NoFail` is left out.
+    pub evidence: Box<[Evidence]>,
     /// The place.
     pub node: NodeId,
+}
+
+/// How a type implements a trait.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Evidence {
+    /// It is a type parameter with a bound.
+    Parameter {
+        /// The type parameter.
+        parameter: ParamId,
+        /// The trait in the bound, and the traits that lead from there to the one that is needed,
+        /// because each of them requires the next.
+        path: Box<[ItemId]>,
+    },
+    /// There is an implementation.
+    Implementation {
+        /// The implementation.
+        item: ItemId,
+        /// What its type parameters stand for.
+        arguments: Box<[TyId]>,
+        /// How these types implement the traits that it asks for.
+        evidence: Box<[Evidence]>,
+    },
+    /// This is not known because of an error, which was reported.
+    Error,
 }

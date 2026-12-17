@@ -7,7 +7,7 @@ use asterion_resolve::{Expr, ExprId, LocalId, PatternId};
 use asterion_span::{NodeId, UnorderedMap};
 use asterion_spec::SpecRule;
 
-use crate::checked::{Checked, ConstantUse, Creator, Use};
+use crate::checked::{Checked, ConstantUse, Creator, Evidence, Use};
 use crate::checker::Checker;
 use crate::types::ty::{TyId, Types};
 use crate::types::unify::Mismatch;
@@ -16,6 +16,12 @@ use crate::types::unify::Mismatch;
 pub(crate) struct TypeAt {
     pub(crate) id: ExprId,
     pub(crate) ty: TyId,
+}
+
+/// A function that an expression refers to.
+pub(crate) struct UseAt {
+    pub(crate) id: ExprId,
+    pub(crate) used: Use,
 }
 
 /// Several types that belong to an expression.
@@ -32,7 +38,7 @@ pub(crate) struct Found {
     pub(crate) locals: UnorderedMap<LocalId, TyId>,
     pub(crate) created: UnorderedMap<ExprId, Creator>,
     pub(crate) expected: UnorderedMap<PatternId, Creator>,
-    functions: Vec<(ExprId, Use)>,
+    pub(crate) functions: Vec<UseAt>,
     pub(crate) arguments: UnorderedMap<ExprId, Box<[usize]>>,
     pub(crate) effects: Vec<TypeAt>,
     pub(crate) caught: Vec<TypeAt>,
@@ -58,7 +64,7 @@ impl Checker<'_, '_> {
     }
 
     pub(crate) fn record_function(&mut self, id: ExprId, used: Use) {
-        self.found.functions.push((id, used));
+        self.found.functions.push(UseAt { id, used });
     }
 
     pub(crate) fn record_pattern(&mut self, id: PatternId, ty: TyId) {
@@ -86,9 +92,12 @@ impl Checker<'_, '_> {
                 checked.locals.insert(id, ty);
             }
         }
-        for (id, mut used) in mem::take(&mut found.functions) {
+        for UseAt { id, mut used } in mem::take(&mut found.functions) {
             for argument in &mut used.arguments {
                 *argument = self.finish_type(*argument, &mut checked.types, &mut done, used.node);
+            }
+            for evidence in &mut used.evidence {
+                self.finish_evidence(evidence, &mut checked.types, &mut done, used.node);
             }
             checked.functions.insert(id, used.clone());
             checked.uses.push(used);
@@ -104,6 +113,29 @@ impl Checker<'_, '_> {
         checked.expected = found.expected;
         checked.arguments = found.arguments;
         checked
+    }
+
+    fn finish_evidence(
+        &mut self,
+        evidence: &mut Evidence,
+        types: &mut Types,
+        done: &mut UnorderedMap<TyId, TyId>,
+        node: NodeId,
+    ) {
+        let Evidence::Implementation {
+            arguments,
+            evidence,
+            ..
+        } = evidence
+        else {
+            return;
+        };
+        for argument in arguments {
+            *argument = self.finish_type(*argument, types, done, node);
+        }
+        for evidence in evidence {
+            self.finish_evidence(evidence, types, done, node);
+        }
     }
 
     fn collect_effects(

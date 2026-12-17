@@ -310,6 +310,7 @@ impl<'program> Checker<'program, '_> {
         self.check_demands();
         self.check_numbers();
         self.report_holes();
+        self.check_evidence();
         let mut checked = self.collect();
         self.check_choices(&mut checked);
         checked

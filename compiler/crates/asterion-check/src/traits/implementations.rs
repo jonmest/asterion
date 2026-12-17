@@ -7,9 +7,10 @@ use asterion_spec::SpecRule;
 
 use crate::checker;
 use crate::context::{Context, Implemented};
+use crate::traits::search::{Instance, Missing, Search};
 use crate::types::display::Writer;
 use crate::types::ty::{Ty, TyId, Types};
-use crate::types::unify::{Comparison, Origin, Unifier, VariableKind};
+use crate::types::unify::{Comparison, Unifier};
 use crate::types::written;
 use crate::types::written::{Source, Written};
 
@@ -64,21 +65,22 @@ pub(crate) fn check(
         implementation,
         diagnostics,
     };
-    let mut types = Types::default();
-    let Some(target) = check.target(&mut types) else {
+    let mut unifier = Unifier::new();
+    let Some(target) = check.target(&mut unifier.types) else {
         return;
     };
-    check.parameters(&types, target);
+    check.parameters(&unifier.types, target);
     let Ok(of) = implementation.of else { return };
     if context.is_no_fail(of) {
         let message = "`NoFail` cannot be implemented, because it is only for effects";
         check.report(SpecRule::EFF_45, implementation.node, message);
         return;
     }
-    check.package(of, types.get(target));
-    check.overlap(of, &types, target);
+    check.package(of, unifier.types.get(target));
+    check.overlap(of, &unifier.types, target);
     if let Some(declared) = context.declared_trait(of) {
         check.missing(of, declared);
+        check.required(declared, target, &mut unifier);
     }
 }
 
@@ -185,9 +187,38 @@ impl Check<'_, '_> {
             implementation: self.implementation,
         };
         let mut unifier = Unifier::new();
-        let own = any_target(self.context, own, &mut unifier);
-        let other = any_target(self.context, other, &mut unifier);
+        let own = Instance::new(own, self.context, &mut unifier).target;
+        let other = Instance::new(other, self.context, &mut unifier).target;
         !unifier.types.has_error(other) && unifier.compare(own, other) != Comparison::Different
+    }
+
+    /// The type also has to implement the traits that the trait requires (TYP-36).
+    fn required(&mut self, declared: &Trait, target: TyId, unifier: &mut Unifier) {
+        let generics = &self.signature.generics;
+        let all = declared.required.iter();
+        let all = all.filter_map(|bound| bound.of.ok());
+        for required in all {
+            let mut search = Search::new(self.context, generics, unifier);
+            let Err(missing) = search.find(target, required) else {
+                continue;
+            };
+            let Missing::Implementation { ty, of } = missing else {
+                let message = "finding the implementations for this type takes too long";
+                self.report(SpecRule::ARC_20, self.implementation.node, message);
+                return;
+            };
+            let writer = Writer {
+                context: self.context,
+                generics,
+                types: &*unifier,
+            };
+            let message = format!(
+                "this also needs an implementation of `{}` for `{}`",
+                self.context.text(of.name),
+                writer.text(ty)
+            );
+            self.report(SpecRule::TYP_36, self.implementation.node, message);
+        }
     }
 
     /// Looks for functions that the trait needs and the implementation does not have (TYP-36).
@@ -210,29 +241,6 @@ impl Check<'_, '_> {
         let message = format!("`{name}` also needs {}", names.join(", "));
         self.report(SpecRule::TYP_36, self.implementation.node, message);
     }
-}
-
-/// The type of an implementation, where its type parameters can be anything.
-fn any_target(context: Context<'_>, of: Implemented<'_>, unifier: &mut Unifier) -> TyId {
-    let Implemented {
-        item,
-        signature,
-        implementation,
-    } = of;
-    let generics = signature.generics.iter();
-    let arguments: Vec<_> = generics
-        .map(|generic| {
-            let origin = Origin::Generic {
-                name: generic.name,
-                of: item.name,
-            };
-            unifier.variable(VariableKind::Any, origin, generic.node)
-        })
-        .collect();
-    let source = Source::new(&signature.types, &arguments);
-    Written::silent(context, item, &mut unifier.types, |written| {
-        written.ty(implementation.target, source)
-    })
 }
 
 /// Whether another type parameter has the same name, which was reported already.

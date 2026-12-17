@@ -119,6 +119,7 @@ impl Graph<'_> {
             let used = Use {
                 item: *other,
                 arguments: arguments.clone(),
+                evidence: Box::default(),
                 node: place.node,
             };
             self.add_use(place.item, &used, types);

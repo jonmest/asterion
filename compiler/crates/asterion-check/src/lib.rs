@@ -19,7 +19,7 @@ mod program;
 mod traits;
 mod types;
 
-pub use checked::{Checked, ConstantUse, Creator, Use};
+pub use checked::{Checked, ConstantUse, Creator, Evidence, Use};
 pub use checker::check_body;
 pub use context::Context;
 pub use declaration::check_signature;

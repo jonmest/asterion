@@ -30,3 +30,19 @@ impl[T] Shape for List[T] { fn area(self) -> i32 { 1 } }
 ----
 trait Run { fn run[E](self) -> i32 / E; fn safe[E: NoFail](self) -> i32 / E }
 impl Run for i32 { fn run[E](self) -> i32 { 1 }; fn safe[E: NoFail](self) -> i32 { 1 } }
+----
+trait Show { fn show(self) -> String }
+trait Named: Show { fn name(self) -> String }
+trait Order: Named {}
+type Item = { x: i32 }
+impl Show for Item { fn show(self) -> String { "" } }
+impl Named for Item { fn name(self) -> String { "" } }
+impl Show for i64 { fn show(self) -> String { "" } }
+impl[T: Show] Show for List[T] { fn show(self) -> String { "" } }
+impl[T: Named] Named for List[T] { fn name(self) -> String { "" } }
+impl[A: Show, B: Show] Show for (A, B) { fn show(self) -> String { "" } }
+fn one[T: Show](x: T) -> T { x }
+fn two[T: Show + Named](x: T) -> T { one(x) }
+fn three[T: Order](x: T) -> List[T] { let list: List[T] = [two(x)]; one(list) }
+fn four(x: Item, y: i64) -> Unit { let list: List[(Item, i64)] = [(two(x), y)]; let _ = one(list); let _z: i64 = one(1) }
+fn five[E: NoFail, T: Show](x: T, f: fn(T) -> Unit / E) -> Unit / E { f(one(x)) }

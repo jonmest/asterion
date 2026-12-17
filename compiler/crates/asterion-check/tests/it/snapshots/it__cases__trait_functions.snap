@@ -32,7 +32,6 @@ impl Shape for Option[i32] {
 => main:15 error[TYP-19] `Option[String]`: the trait needs `Option[i32]` here, and not `Option[String]` [line 6: the function in the trait `Shape`]
 => main:16 error[TYP-20] `A`: in the trait, this stands for effects [line 7: the function in the trait `Shape`]
 => main:17 error[TYP-20] `A`: the trait does not ask for `Shape` here [line 8: the function in the trait `Shape`]
-=> main:17 error[TYP-20] `Shape`: bounds are not supported yet
 
 import std/console.{Console}
 trait Save { fn save(self) -> Unit / {Fail[String]}; fn load() -> Unit }

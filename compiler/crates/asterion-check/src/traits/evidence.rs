@@ -1,0 +1,81 @@
+//! Checks that the types in the code implement the traits that functions ask for (TYP-20).
+
+use std::mem;
+
+use asterion_diag::Report;
+use asterion_span::UnorderedSet;
+use asterion_spec::SpecRule;
+
+use crate::checked::{Evidence, Use};
+use crate::checker::Checker;
+use crate::found::UseAt;
+use crate::traits::search;
+use crate::traits::search::{Missing, Need, Search};
+use crate::types::ty::Ty;
+
+impl Checker<'_, '_> {
+    /// Finds out how all type arguments implement the traits that are needed.
+    pub(crate) fn check_evidence(&mut self) {
+        let mut reported = UnorderedSet::default();
+        let mut functions = mem::take(&mut self.found.functions);
+        for UseAt { used, .. } in &mut functions {
+            let Some(signature) = (self.context.signatures)(used.item) else {
+                continue;
+            };
+            let mut evidence = Vec::new();
+            for need in search::needs(signature, &self.context) {
+                let found = self.evidence(used, need);
+                let place = (used.node, need.parameter, need.of);
+                if let Err(missing) = &found
+                    && reported.insert(place)
+                    && let Some(report) = self.missing_trait(used, need, missing)
+                {
+                    self.report(report);
+                }
+                evidence.push(found.unwrap_or(Evidence::Error));
+            }
+            used.evidence = evidence.into();
+        }
+        self.found.functions = functions;
+    }
+
+    fn evidence(&mut self, used: &Use, need: Need) -> Result<Evidence, Missing> {
+        let Some(ty) = used.arguments.get(need.parameter) else {
+            return Ok(Evidence::Error);
+        };
+        let generics = &self.signature.generics;
+        Search::new(self.context, generics, &mut self.unifier).find(*ty, need.of)
+    }
+
+    fn missing_trait(&self, used: &Use, need: Need, missing: &Missing) -> Option<Report> {
+        let signature = (self.context.signatures)(used.item)?;
+        let place = self.place(used.node);
+        let Missing::Implementation { ty, of } = *missing else {
+            let message = "finding the implementations for this type takes too long";
+            return Some(Report::new(SpecRule::ARC_20, place, message));
+        };
+        let writer = self.writer();
+        let (text, trait_name) = (writer.text(ty), self.text(of.name));
+        let message = format!("`{text}` does not implement `{trait_name}`");
+        let mut report = Report::new(SpecRule::TYP_20, place, message);
+        let whole = used.arguments.get(need.parameter);
+        let whole = whole.map(|whole| self.unifier.resolve(*whole));
+        if let Some(whole) = whole.filter(|whole| *whole != ty || need.of != of) {
+            let (whole, wanted) = (writer.text(whole), self.text(need.of.name));
+            report = report.note(format!("so `{whole}` does not implement `{wanted}` either"));
+        }
+        if let Ty::Param(_) = self.unifier.get(ty) {
+            report = report.note(format!(
+                "write `{text}: {trait_name}` where `{text}` is declared"
+            ));
+        } else if signature.enclosing.is_none()
+            && let Some(generic) = signature.generics.get(need.parameter)
+        {
+            let (function, parameter) = (self.text(used.item.name), self.text(generic.name));
+            report = report.note(format!(
+                "`{function}` needs this for its type parameter `{parameter}`"
+            ));
+        }
+        Some(report)
+    }
+}

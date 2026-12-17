@@ -286,7 +286,7 @@ impl Unifier {
         Ok(())
     }
 
-    pub(super) fn step(&mut self, depth: usize) -> Result<(), Mismatch> {
+    pub(crate) fn step(&mut self, depth: usize) -> Result<(), Mismatch> {
         self.steps += 1;
         if self.steps > TYPE_STEPS || depth > TYPE_DEPTH {
             return Err(Mismatch::TooLarge);

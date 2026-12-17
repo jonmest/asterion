@@ -1,0 +1,30 @@
+trait Show { fn show(self) -> String }
+type Item = { x: i32 }
+impl[T: Show] Show for List[T] { fn show(self) -> String { "" } }
+fn one[T: Show](x: T) -> T { x }
+fn two(x: Item) -> Unit { let _ = one(x); let list: List[Item] = [x]; let _ = one(list); let _ = one(1) }
+fn three[T](x: T) -> T { one(x) }
+fn four(x: i32) -> Unit { let _: fn(i32) -> i32 = one; let _ = x |> one() }
+----
+trait Show { fn show(self) -> String }
+trait Named: Show { fn name(self) -> String }
+type Item = { x: i32 }
+impl Named for Item { fn name(self) -> String { "" } }
+impl[T: Named] Named for List[T] { fn name(self) -> String { "" } }
+fn one[T: Show](x: T) -> T { x }
+fn two(x: Item) -> Item { one(x) }
+----
+trait A { fn a(self) -> Unit }
+trait B { fn b(self) -> Unit }
+impl[T: B] A for T { fn a(self) -> Unit { () } }
+impl[T: A] B for T { fn b(self) -> Unit { () } }
+fn one[T: A](x: T) -> T { x }
+fn two() -> i32 { one(1) }
+----
+trait Show { fn show(self) -> String }
+impl Show for Missing { fn show(self) -> String { "" } }
+fn one[T: Show](x: T) -> T { x }
+fn two() -> i32 { one(1) }
+----
+trait Show { fn show(self) -> String }
+fn one[E: Show](f: fn() -> i32 / E) -> i32 / E { f() }

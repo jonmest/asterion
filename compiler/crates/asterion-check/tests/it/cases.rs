@@ -98,6 +98,12 @@ fn trait_functions() {
     assert_snapshot!(report(include_str!("../cases/trait_functions.txt")));
 }
 
+// [TYP-20], [TYP-35], [TYP-36]
+#[test]
+fn bounds() {
+    assert_snapshot!(report(include_str!("../cases/bounds.txt")));
+}
+
 // [PRG-02], [PRG-03]
 #[test]
 fn starting() {

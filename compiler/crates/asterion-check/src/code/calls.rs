@@ -226,6 +226,7 @@ impl Checker<'_, '_> {
         let used = Use {
             item,
             arguments,
+            evidence: Box::default(),
             node,
         };
         self.record_function(id, used);

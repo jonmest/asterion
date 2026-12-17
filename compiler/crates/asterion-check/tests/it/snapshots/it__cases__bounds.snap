@@ -1,0 +1,46 @@
+---
+source: crates/asterion-check/tests/it/cases.rs
+expression: "report(include_str!(\"../cases/bounds.txt\"))"
+---
+trait Show { fn show(self) -> String }
+type Item = { x: i32 }
+impl[T: Show] Show for List[T] { fn show(self) -> String { "" } }
+fn one[T: Show](x: T) -> T { x }
+fn two(x: Item) -> Unit { let _ = one(x); let list: List[Item] = [x]; let _ = one(list); let _ = one(1) }
+fn three[T](x: T) -> T { one(x) }
+fn four(x: i32) -> Unit { let _: fn(i32) -> i32 = one; let _ = x |> one() }
+=> main:5 error[TYP-20] `one`: `Item` does not implement `Show` (`one` needs this for its type parameter `T`)
+=> main:5 error[TYP-20] `one`: `Item` does not implement `Show` (so `List[Item]` does not implement `Show` either) (`one` needs this for its type parameter `T`)
+=> main:5 error[TYP-20] `one`: `i32` does not implement `Show` (`one` needs this for its type parameter `T`)
+=> main:6 error[TYP-20] `one`: `T` does not implement `Show` (write `T: Show` where `T` is declared)
+=> main:7 error[TYP-20] `one`: `i32` does not implement `Show` (`one` needs this for its type parameter `T`)
+=> main:7 error[TYP-20] `one`: `i32` does not implement `Show` (`one` needs this for its type parameter `T`)
+
+trait Show { fn show(self) -> String }
+trait Named: Show { fn name(self) -> String }
+type Item = { x: i32 }
+impl Named for Item { fn name(self) -> String { "" } }
+impl[T: Named] Named for List[T] { fn name(self) -> String { "" } }
+fn one[T: Show](x: T) -> T { x }
+fn two(x: Item) -> Item { one(x) }
+=> main:4 error[TYP-36] `Named`: this also needs an implementation of `Show` for `Item`
+=> main:5 error[TYP-36] `Named`: this also needs an implementation of `Show` for `List[T]`
+=> main:7 error[TYP-20] `one`: `Item` does not implement `Show` (`one` needs this for its type parameter `T`)
+
+trait A { fn a(self) -> Unit }
+trait B { fn b(self) -> Unit }
+impl[T: B] A for T { fn a(self) -> Unit { () } }
+impl[T: A] B for T { fn b(self) -> Unit { () } }
+fn one[T: A](x: T) -> T { x }
+fn two() -> i32 { one(1) }
+=> main:6 error[TYP-20] `one`: `i32` does not implement `A` (`one` needs this for its type parameter `T`)
+
+trait Show { fn show(self) -> String }
+impl Show for Missing { fn show(self) -> String { "" } }
+fn one[T: Show](x: T) -> T { x }
+fn two() -> i32 { one(1) }
+=> main:2 error[MOD-24] `Missing`: there is no type called `Missing` here
+
+trait Show { fn show(self) -> String }
+fn one[E: Show](f: fn() -> i32 / E) -> i32 / E { f() }
+=> main:2 error[TYP-20] `Show`: `Show` is only for types, but `E` stands for effects
