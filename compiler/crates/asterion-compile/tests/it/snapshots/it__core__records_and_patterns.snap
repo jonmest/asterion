@@ -5,7 +5,7 @@ expression: "core(\"\ntype Order = { id: i32, total: i32 }\ntype Status = | Open
 fn cheaper(#0 order: Order) Order { total: i32.subtract(#0.total, 5i32), id: #0.id }
 fn amount(#0 status: Status) match #0 {
   Open{} => 0i32
-  (Paid{amount: #1 amount: i32} | Split{_0: #1 amount: i32, _1: _}) if greater(#1, 1i32) => #1
+  (Paid{amount: #1 amount: i32} | Split{_0: #1 amount: i32, _1: _}) if i32.greater(#1, 1i32) => #1
   #2 all: Status @ _ => amount(#2)
 }
 fn open(#0 email: Email) {

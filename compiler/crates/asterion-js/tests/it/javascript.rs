@@ -86,6 +86,7 @@ fn sum() -> Function {
     let (new, total) = (code.read(parameters[0]), code.read(parameters[1]));
     let (zero, one) = (code.number(0), code.number(1));
     let is_done = code.add(Expr::Compare {
+        ty: I64,
         operator: Comparison::Equal,
         left: new,
         right: zero,
@@ -135,6 +136,7 @@ fn test() -> Test {
     let first = code.choice(condition, block, two);
     let read_outer = code.read(outer);
     let is_minus_one = code.add(Expr::Compare {
+        ty: I64,
         operator: Comparison::Equal,
         left: read_outer,
         right: minus_one,

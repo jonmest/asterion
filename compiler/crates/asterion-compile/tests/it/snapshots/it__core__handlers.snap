@@ -13,7 +13,7 @@ fn answer() handle update() with #1 {
     save(#2 value: i32, #3 total: i32) => {
       let #4 rest: Bool = resume(())
       match #4 {
-        true => equal(#3, 1i32)
+        true => i32.equal(#3, 1i32)
         false => false
       }
     }

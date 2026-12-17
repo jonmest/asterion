@@ -21,7 +21,7 @@ fn values() -> Unit {
 
 fn code(x: i32) -> i32 {
   let (a, b) = (1, 2)
-  let _ = "a" == "b"
+  let _ = "a" < "b"
   let _ = match x { _ => a }
   if x == 1 { return b }
   ?rest

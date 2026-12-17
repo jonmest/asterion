@@ -108,6 +108,18 @@ impl<'program> Context<'program> {
         names.find(self.program().symbols.intern(name))
     }
 
+    /// A function of a trait in the prelude.
+    pub(crate) fn function_in_prelude(&self, of: &str, name: &str) -> Option<ItemId> {
+        let Definition::Trait(of) = self.in_prelude(of)? else {
+            return None;
+        };
+        let name = self.program().symbols.intern(name);
+        let mut members = self.declared_trait(of)?.members.iter();
+        members
+            .find(|member| member.name == name)
+            .map(|member| member.item)
+    }
+
     /// The effect of functions that can fail (EFF-17).
     pub(crate) fn fail(&self) -> Option<ItemId> {
         if let Definition::Effect(item) = self.in_prelude("Fail")? {

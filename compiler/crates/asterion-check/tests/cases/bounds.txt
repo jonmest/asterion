@@ -28,3 +28,17 @@ fn two() -> i32 { one(1) }
 ----
 trait Show { fn show(self) -> String }
 fn one[E: Show](f: fn() -> i32 / E) -> i32 / E { f() }
+----
+type Point = { x: i32 }
+impl Eq for Point { fn eq(self, other: Self) -> Bool { self.x == other.x } }
+type Pair[T] = { one: T }
+impl[T: Eq] Eq for Pair[T] { fn eq(self, other: Self) -> Bool { self.one == other.one } }
+type Plain = { x: i32 }
+fn a(x: Point) -> Bool { x < x }
+fn b(x: Plain) -> Bool { x != x }
+fn c[T](x: T) -> Bool { x == x }
+fn d[T: Eq](x: T) -> Bool { x == x && x >= x }
+fn e(x: Pair[Plain]) -> Bool { x == x }
+fn f(x: Pair[Point]) -> Bool { x == x }
+fn g(x: Point) -> Bool { x == 1 }
+fn h(x: Point) -> Point { x + x }

@@ -1,7 +1,7 @@
 //! Operators.
 
 use asterion_check::Ty;
-use asterion_core::{Arithmetic, Arm, Comparison, Expr, Integer, Literal, Pattern};
+use asterion_core::{Arithmetic, Arm, Comparison, Effects, Expr, Integer, Literal, Pattern};
 use asterion_diag::ErrorReported;
 use asterion_resolve::{BinaryOperator, ExprId, Primitive, UnaryOperator};
 
@@ -15,6 +15,12 @@ enum Operation {
     And,
     Or,
     Range,
+}
+
+/// How two values are compared, and their type.
+struct Compared {
+    operator: Comparison,
+    ty: asterion_core::Ty,
 }
 
 impl From<BinaryOperator> for Operation {
@@ -41,6 +47,7 @@ impl From<BinaryOperator> for Operation {
 impl Lowering<'_, '_> {
     pub(crate) fn binary(
         &mut self,
+        id: ExprId,
         operator: BinaryOperator,
         left: ExprId,
         right: ExprId,
@@ -51,11 +58,9 @@ impl Lowering<'_, '_> {
             Operation::And => (self.expr(right)?, self.value(Literal::Bool(false))),
             Operation::Or => (self.value(Literal::Bool(true)), self.expr(right)?),
             Operation::Compare(operator) => {
-                return Ok(Expr::Compare {
-                    operator,
-                    left: first,
-                    right: self.expr(right)?,
-                });
+                let right = self.expr(right)?;
+                let ty = self.ty_of(left)?;
+                return self.compare(id, Compared { operator, ty }, [first, right]);
             }
             Operation::Arithmetic(operator) => {
                 let right = self.expr(right)?;
@@ -75,6 +80,52 @@ impl Lowering<'_, '_> {
             }
         };
         Ok(self.choice(first, when_true, when_false))
+    }
+
+    /// Compares numbers directly, and calls a function of `Eq` or `Ord` for other types.
+    // [TYP-23]
+    fn compare(
+        &mut self,
+        id: ExprId,
+        Compared { operator, ty }: Compared,
+        [left, right]: [asterion_core::ExprId; 2],
+    ) -> Result<Expr, ErrorReported> {
+        if self.code.checked.functions.get(&id).is_none() {
+            return Ok(Expr::Compare {
+                operator,
+                ty,
+                left,
+                right,
+            });
+        }
+        let call = Expr::Call {
+            used: self.used_function(id)?,
+            arguments: [left, right].into(),
+            effects: Effects::none(),
+        };
+        // The result of `compare` that decides, and what it means.
+        let (variant, when_found) = match operator {
+            Comparison::Equal => return Ok(call),
+            Comparison::NotEqual => return Ok(Expr::Not(self.expressions.alloc(call))),
+            Comparison::Less => ("Less", true),
+            Comparison::LessOrEqual => ("Greater", false),
+            Comparison::Greater => ("Greater", true),
+            Comparison::GreaterOrEqual => ("Less", false),
+        };
+        let found = Pattern::Fields {
+            variant: Some(variant.to_owned()),
+            fields: Box::default(),
+        };
+        let arms = [(found, when_found), (Pattern::Any, !when_found)];
+        let arms = arms.map(|(pattern, value)| Arm {
+            pattern: self.patterns.alloc(pattern),
+            condition: None,
+            value: self.value(Literal::Bool(value)),
+        });
+        Ok(Expr::Match {
+            value: self.expressions.alloc(call),
+            arms: arms.into(),
+        })
     }
 
     pub(crate) fn unary(

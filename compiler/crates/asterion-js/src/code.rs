@@ -290,6 +290,8 @@ impl<'program> Code<'program> {
             operator,
             left,
             right,
+            // JavaScript knows which values it compares.
+            ty: _,
         } = expr
         {
             let (left, right) = (self.operand(*left, depth), self.operand(*right, depth));

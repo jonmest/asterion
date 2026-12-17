@@ -191,11 +191,13 @@ impl Code<'_> {
         }
         if let Expr::Compare {
             operator,
+            ty,
             left,
             right,
         } = expr
         {
-            self.call(f, operator.name(), &[*left, *right], depth)?;
+            let name = format!("{ty}.{}", operator.name());
+            self.call(f, &name, &[*left, *right], depth)?;
         }
         Ok(())
     }

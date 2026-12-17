@@ -176,7 +176,7 @@ impl Lowering<'_, '_> {
     }
 
     /// The function that an expression refers to.
-    fn used_function(&mut self, id: ExprId) -> Result<Used, ErrorReported> {
+    pub(crate) fn used_function(&mut self, id: ExprId) -> Result<Used, ErrorReported> {
         let node = self.node(id);
         let found = self.code.checked.functions.get(&id);
         let found = found.ok_or_else(|| self.broken(node, "it is not known what this calls"))?;

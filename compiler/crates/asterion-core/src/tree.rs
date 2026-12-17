@@ -197,10 +197,13 @@ pub enum Expr {
         /// The number.
         operand: ExprId,
     },
-    /// Compares two numbers of the same type, or two values of type `Bool`.
+    /// Compares two values of the same type. `<` and the others work only for numbers.
     Compare {
         /// What has to hold.
         operator: Comparison,
+        /// The type of both values: a number, `Bool`, or `String`. Text is equal if it consists of
+        /// the same Unicode scalar values (TYP-49).
+        ty: Ty,
         /// The left value.
         left: ExprId,
         /// The right value.

@@ -2,7 +2,7 @@
 source: crates/asterion-compile/tests/it/core.rs
 expression: "core(\"\nfn check(x: i32) -> i32 / {Fail[i32]} { if x < 0 { Fail.raise(x) } else { x } }\nfn caught(x: i32) -> Result[i32, i32] { try check(x) }\nfn passed_on(x: Result[i32, Bool]) -> i32 / {Fail[Bool]} { x? }\nfn attempt[T, E](code: fn() -> T / {Fail[i32] | E}) -> Result[T, i32] / E { try code() }\nfn hidden[E](code: fn() -> i32 / E) -> Result[i32, i32] / E { attempt(code) }\n\")"
 ---
-fn check(#0 x: i32) / {Fail[i32]} match less(#0, 0i32) {
+fn check(#0 x: i32) / {Fail[i32]} match i32.less(#0, 0i32) {
   true => perform Fail[i32].raise(#0)
   false => #0
 }

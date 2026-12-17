@@ -140,8 +140,8 @@ impl Checker<'_, '_> {
                 operator,
                 left,
                 right,
-            } => self.binary(*operator, *left, *right, n),
-            E::Unary { operator, operand } => self.unary(*operator, *operand, n),
+            } => self.binary(id, *operator, *left, *right),
+            E::Unary { operator, operand } => self.unary(id, *operator, *operand),
             E::Call {
                 function,
                 arguments,

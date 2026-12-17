@@ -5,7 +5,7 @@ expression: "core(\"\nfn larger(a: i32, b: i32) -> i32 {\n  let a = a\n  let _ =
 fn larger(#0 a: i32, #1 b: i32) {
   let #2 a: i32 = #0
   #1
-  match greater(#2, #1) {
+  match i32.greater(#2, #1) {
     true => #2
     false => #1
   }

@@ -9,6 +9,6 @@ fn logic(#0 a: Bool, #1 b: Bool) match match not(#0) {
   false => false
 } {
   true => true
-  false => not_equal(#0, #1)
+  false => Bool.not_equal(#0, #1)
 }
 fn never() panic("a")

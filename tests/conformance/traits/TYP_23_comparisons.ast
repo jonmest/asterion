@@ -1,0 +1,60 @@
+type Version = { major: i32, minor: i32 }
+
+impl Eq for Version {
+  fn eq(self, other: Self) -> Bool { self.major == other.major && self.minor == other.minor }
+}
+
+impl Ord for Version {
+  fn compare(self, other: Self) -> Ordering {
+    if self.major == other.major {
+      self.minor.compare(other.minor)
+    } else {
+      self.major.compare(other.major)
+    }
+  }
+}
+
+fn version(major: i32, minor: i32) -> Version { Version { major, minor } }
+
+test "`==` compares what `eq` compares" {
+  assert(version(1, 2) == version(1, 2))
+  assert(version(1, 2) != version(1, 3))
+  assert(!(version(1, 2) != version(1, 2)))
+}
+
+test "all four signs use `compare`" {
+  let (small, large) = (version(1, 9), version(2, 0))
+  assert(small < large && !(large < small) && !(small < small))
+  assert(small <= large && small <= small && !(large <= small))
+  assert(large > small && !(small > large) && !(small > small))
+  assert(large >= small && small >= small && !(small >= large))
+}
+
+fn max[T: Ord](a: T, b: T) -> T { if a >= b { a } else { b } }
+
+fn contains[T: Eq](list: List[T], wanted: T) -> Bool {
+  match list {
+    [] => false
+    [first, ..rest] => first == wanted || contains(rest, wanted)
+  }
+}
+
+// A bound on `Ord` is enough for `==`.
+fn is_between[T: Ord](value: T, low: T, high: T) -> Bool {
+  value == low || value == high || value > low && value < high
+}
+
+test "generic code works with numbers and other types" {
+  assert(max(3, 5) == 5)
+  let large: u64 = 18_446_744_073_709_551_615
+  assert(max(large, 1) == large)
+  assert(max(version(1, 2), version(1, 1)) == version(1, 2))
+  assert(contains([version(1, 0), version(2, 0)], version(2, 0)))
+  assert(!contains([true], false))
+  assert(is_between(2, 1, 3) && !is_between(version(4, 0), version(1, 0), version(3, 0)))
+}
+
+test "a closure can compare before its types are known" {
+  let is_same = |a, b| a == b
+  assert(is_same(version(1, 1), version(1, 1)))
+}

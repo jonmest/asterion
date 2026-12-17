@@ -1,13 +1,15 @@
-//! Operators. Until traits exist, they work only on types that are built in (TYP-23).
+//! Operators. On types that are not built in, `==` and `<` call functions of traits (TYP-23).
 
 use std::mem;
 
 use asterion_diag::{Hint, Report};
 use asterion_resolve::{BinaryOperator, Expr, ExprId, Literal, Primitive, Sign, UnaryOperator};
-use asterion_span::NodeId;
+use asterion_span::ItemId;
 use asterion_spec::SpecRule;
 
+use crate::checked::Use;
 use crate::checker::Checker;
+use crate::context::Context;
 use crate::types::mismatch::{Because, Want};
 use crate::types::ty::{Ty, TyId};
 use crate::types::written;
@@ -17,7 +19,8 @@ use crate::types::written;
 pub(crate) struct Demand {
     ability: Ability,
     ty: TyId,
-    node: NodeId,
+    /// The expression with the operator.
+    id: ExprId,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -31,10 +34,10 @@ enum Ability {
 impl Checker<'_, '_> {
     pub(crate) fn binary(
         &mut self,
+        id: ExprId,
         operator: BinaryOperator,
         left: ExprId,
         right: ExprId,
-        node: NodeId,
     ) -> TyId {
         let ability = match operator {
             BinaryOperator::Or | BinaryOperator::And => {
@@ -44,7 +47,8 @@ impl Checker<'_, '_> {
                 return want.ty;
             }
             BinaryOperator::Range | BinaryOperator::RangeInclusive => {
-                return self.fail(SpecRule::EXP_19, node, written::not_supported("ranges are"));
+                let message = written::not_supported("ranges are");
+                return self.fail(SpecRule::EXP_19, self.node(id), message);
             }
             BinaryOperator::Equal | BinaryOperator::NotEqual => Ability::Equality,
             BinaryOperator::Less
@@ -59,7 +63,7 @@ impl Checker<'_, '_> {
         };
         let ty = self.expr(left, None);
         if self.unifier.kind(ty).is_none()
-            && let Err(error) = self.demand(Demand { ability, ty, node })
+            && let Err(error) = self.demand(Demand { ability, ty, id })
         {
             // One message is enough, so the right side may be anything.
             self.expr(right, None);
@@ -67,14 +71,14 @@ impl Checker<'_, '_> {
         }
         let because = Because::Left(left);
         self.expr(right, Some(Want { ty, because }));
-        self.demands.push(Demand { ability, ty, node });
+        self.demands.push(Demand { ability, ty, id });
         match ability {
             Ability::Arithmetic | Ability::Negation => ty,
             Ability::Equality | Ability::Order => self.unifier.types.primitive(Primitive::Bool),
         }
     }
 
-    pub(crate) fn unary(&mut self, operator: UnaryOperator, operand: ExprId, node: NodeId) -> TyId {
+    pub(crate) fn unary(&mut self, id: ExprId, operator: UnaryOperator, operand: ExprId) -> TyId {
         match operator {
             UnaryOperator::Not => {
                 let want = self.want_bool(Because::Logic);
@@ -83,7 +87,7 @@ impl Checker<'_, '_> {
             UnaryOperator::Negate => {
                 // [GRM-17]
                 let ty = if let Expr::Literal(literal) = self.body.expressions[operand].content {
-                    let ty = self.literal(literal, Sign::Minus, node);
+                    let ty = self.literal(literal, Sign::Minus, self.node(id));
                     self.record_expr(operand, ty);
                     if matches!(literal, Literal::Integer { .. } | Literal::Float { .. }) {
                         // Whether the type has negative numbers is part of the range check.
@@ -94,7 +98,7 @@ impl Checker<'_, '_> {
                     self.expr(operand, None)
                 };
                 let ability = Ability::Negation;
-                self.demands.push(Demand { ability, ty, node });
+                self.demands.push(Demand { ability, ty, id });
                 ty
             }
         }
@@ -110,23 +114,40 @@ impl Checker<'_, '_> {
     /// Checks operators whose types were not known at first.
     pub(crate) fn check_demands(&mut self) {
         for demand in mem::take(&mut self.demands) {
-            let _is_reported = self.demand(demand);
+            if self.demand(demand).is_ok() {
+                self.use_trait(demand);
+            }
         }
     }
 
+    /// Notes which function of a trait an operator calls. Whether the type implements the trait is
+    /// checked together with all other calls.
+    fn use_trait(&mut self, Demand { ability, ty, id }: Demand) {
+        if !has_traits(self.unifier.get(ty)) {
+            return;
+        }
+        let Some(item) = ability.function(&self.context) else {
+            return;
+        };
+        let used = Use {
+            item,
+            arguments: [ty].into(),
+            evidence: Box::default(),
+            node: self.node(id),
+        };
+        self.record_function(id, used);
+    }
+
     /// Reports an operator that does not work for a type, and returns the type of the error.
-    fn demand(&mut self, Demand { ability, ty, node }: Demand) -> Result<(), TyId> {
+    fn demand(&mut self, Demand { ability, ty, id }: Demand) -> Result<(), TyId> {
         let content = self.unifier.get(ty);
         let is_supported = match content {
             Ty::Error(_) | Ty::Primitive(Primitive::Never) => true,
             Ty::Primitive(primitive) => ability.is_supported_by(*primitive),
-            Ty::Named(..)
-            | Ty::Param(_)
-            | Ty::Tuple(_)
-            | Ty::Function(_)
-            | Ty::Row(_)
-            | Ty::Effect(..)
-            | Ty::Variable(_) => false,
+            Ty::Named(..) | Ty::Param(_) | Ty::Tuple(_) => {
+                matches!(ability, Ability::Equality | Ability::Order)
+            }
+            Ty::Function(_) | Ty::Row(_) | Ty::Effect(..) | Ty::Variable(_) => false,
         };
         if is_supported {
             return Ok(());
@@ -146,7 +167,7 @@ impl Checker<'_, '_> {
         };
 
         let is_text = matches!(content, Ty::Primitive(Primitive::String));
-        let mut report = Report::new(SpecRule::TYP_23, self.place(node), message);
+        let mut report = Report::new(SpecRule::TYP_23, self.place(self.node(id)), message);
         if is_text && ability == Ability::Arithmetic {
             report = report.hint(Hint {
                 message: "to join text, write `\"${a}${b}\"`".to_owned(),
@@ -159,7 +180,22 @@ impl Checker<'_, '_> {
     }
 }
 
+/// Whether operators on this type call functions of traits.
+fn has_traits(ty: &Ty) -> bool {
+    matches!(ty, Ty::Named(..) | Ty::Param(_) | Ty::Tuple(_))
+}
+
 impl Ability {
+    /// The function of a trait in the prelude that the operator calls.
+    fn function(self, context: &Context<'_>) -> Option<ItemId> {
+        let (of, name) = match self {
+            Self::Equality => ("Eq", "eq"),
+            Self::Order => ("Ord", "compare"),
+            Self::Arithmetic | Self::Negation => return None,
+        };
+        context.function_in_prelude(of, name)
+    }
+
     fn is_supported_by(self, ty: Primitive) -> bool {
         match self {
             Self::Arithmetic => ty.is_number(),

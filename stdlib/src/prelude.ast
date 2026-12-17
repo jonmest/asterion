@@ -18,6 +18,16 @@ pub type Ordering =
   | Equal
   | Greater
 
+/// Types whose values can be equal. `==` and `!=` call it.
+pub trait Eq {
+  fn eq(self, other: Self) -> Bool
+}
+
+/// Types whose values have an order. `<`, `<=`, `>`, and `>=` call it.
+pub trait Ord: Eq {
+  fn compare(self, other: Self) -> Ordering
+}
+
 /// Functions with this effect can fail. `try` catches the failure.
 pub effect Fail[E] {
   fn raise(err: E) -> Never
@@ -37,5 +47,125 @@ pub fn panic(message: String) -> Never { stop(message) }
 pub fn assert(condition: Bool) -> Unit {
   if !condition {
     panic("an assertion does not hold")
+  }
+}
+
+impl Eq for i8 { fn eq(self, other: Self) -> Bool { self == other } }
+impl Eq for i16 { fn eq(self, other: Self) -> Bool { self == other } }
+impl Eq for i32 { fn eq(self, other: Self) -> Bool { self == other } }
+impl Eq for i64 { fn eq(self, other: Self) -> Bool { self == other } }
+impl Eq for u8 { fn eq(self, other: Self) -> Bool { self == other } }
+impl Eq for u16 { fn eq(self, other: Self) -> Bool { self == other } }
+impl Eq for u32 { fn eq(self, other: Self) -> Bool { self == other } }
+impl Eq for u64 { fn eq(self, other: Self) -> Bool { self == other } }
+impl Eq for usize { fn eq(self, other: Self) -> Bool { self == other } }
+impl Eq for Bool { fn eq(self, other: Self) -> Bool { self == other } }
+impl Eq for String { fn eq(self, other: Self) -> Bool { self == other } }
+
+impl Ord for i8 {
+  fn compare(self, other: Self) -> Ordering {
+    if self < other {
+      Ordering.Less
+    } else if self > other {
+      Ordering.Greater
+    } else {
+      Ordering.Equal
+    }
+  }
+}
+
+impl Ord for i16 {
+  fn compare(self, other: Self) -> Ordering {
+    if self < other {
+      Ordering.Less
+    } else if self > other {
+      Ordering.Greater
+    } else {
+      Ordering.Equal
+    }
+  }
+}
+
+impl Ord for i32 {
+  fn compare(self, other: Self) -> Ordering {
+    if self < other {
+      Ordering.Less
+    } else if self > other {
+      Ordering.Greater
+    } else {
+      Ordering.Equal
+    }
+  }
+}
+
+impl Ord for i64 {
+  fn compare(self, other: Self) -> Ordering {
+    if self < other {
+      Ordering.Less
+    } else if self > other {
+      Ordering.Greater
+    } else {
+      Ordering.Equal
+    }
+  }
+}
+
+impl Ord for u8 {
+  fn compare(self, other: Self) -> Ordering {
+    if self < other {
+      Ordering.Less
+    } else if self > other {
+      Ordering.Greater
+    } else {
+      Ordering.Equal
+    }
+  }
+}
+
+impl Ord for u16 {
+  fn compare(self, other: Self) -> Ordering {
+    if self < other {
+      Ordering.Less
+    } else if self > other {
+      Ordering.Greater
+    } else {
+      Ordering.Equal
+    }
+  }
+}
+
+impl Ord for u32 {
+  fn compare(self, other: Self) -> Ordering {
+    if self < other {
+      Ordering.Less
+    } else if self > other {
+      Ordering.Greater
+    } else {
+      Ordering.Equal
+    }
+  }
+}
+
+impl Ord for u64 {
+  fn compare(self, other: Self) -> Ordering {
+    if self < other {
+      Ordering.Less
+    } else if self > other {
+      Ordering.Greater
+    } else {
+      Ordering.Equal
+    }
+  }
+}
+
+impl Ord for usize {
+  fn compare(self, other: Self) -> Ordering {
+    if self < other {
+      Ordering.Less
+    } else if self > other {
+      Ordering.Greater
+    } else {
+      Ordering.Equal
+    }
   }
 }

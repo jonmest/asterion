@@ -4,13 +4,17 @@ use insta::assert_snapshot;
 
 use crate::program;
 
-/// The program in Core, without the prelude, which comes first.
+/// The program in Core, without the prelude.
 fn core(text: &str) -> String {
     let compilation = program::compile(text);
     assert_eq!(program::problems(&compilation), Vec::<String>::new());
     let core = compilation.program.unwrap().to_string();
     let prelude = program::compile("").program.unwrap().to_string();
-    core.strip_prefix(&prelude).unwrap().to_owned()
+    // The functions of all modules come before the first implementation.
+    let (functions, implementations) = prelude.split_at(prelude.find("\nimpl ").unwrap() + 1);
+    let rest = core.strip_prefix(functions).unwrap();
+    assert!(rest.contains(implementations));
+    rest.replacen(implementations, "", 1)
 }
 
 #[test]

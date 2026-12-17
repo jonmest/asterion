@@ -1,0 +1,13 @@
+fn is_same[T: Eq](a: T, b: T) -> Bool { a == b }
+
+test "text is equal if its characters are" {
+  assert("" == "" && "abc" == "abc")
+  assert("abc" != "abd" && "abc" != "ab" && "abc" != "Abc")
+  assert(is_same("a", "a") && !is_same("a", "b"))
+}
+
+test "characters that only look the same are different" {
+  let (one, two) = ("\u{e9}", "e\u{301}")
+  assert(one == "é" && one != two)
+  assert("\u{1f600}" == "😀")
+}
