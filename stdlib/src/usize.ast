@@ -1,0 +1,20 @@
+/// Functions for `usize`.
+
+import std/number.{ParseError}
+
+extern "intrinsic" {
+  fn is_whole_number(text: String) -> Bool / {}
+  fn fits_usize(text: String) -> Bool / {}
+  fn read_usize(text: String) -> usize / {}
+}
+
+/// Reads a whole number such as `12`. Nothing else can be in the text, not even spaces.
+pub fn parse(text: String) -> usize / {Fail[ParseError]} {
+  if !is_whole_number(text) {
+    Fail.raise(ParseError.NotANumber)
+  }
+  if !fits_usize(text) {
+    Fail.raise(ParseError.OutOfRange)
+  }
+  read_usize(text)
+}

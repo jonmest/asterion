@@ -17,7 +17,7 @@ fn seven[T: Show](x: T) -> i32 { T.show(x) }
 => main:6 error[EXP-39] `x.size()`: there is no function `size` for the type `T`
 => main:6 error[EXP-39] `x.empty()`: there is no function `empty` for the type `T` (the function `Show.empty` has no `self`, so it is called on a type)
 => main:7 error[EXP-39] `x.show()`: there is no function `show` for the type `i32` (`i32` does not implement `Show`) [line 1: `Show` has this function]
-=> main:7 error[EXP-39] `x.size()`: functions of types that are built in are not supported yet
+=> main:7 error[EXP-39] `x.size()`: there is no function `size` for the type `i32`
 => main:7 error[EXP-39] `(x, x).show()`: there is no function `show` for the type `(i32, i32)` (`(i32, i32)` does not implement `Show`) [line 1: `Show` has this function]
 => main:7 error[EXP-39] `Show.sow`: the trait `Show` has no function called `sow` (did you mean `show`?)
 => main:8 error[TYP-20] `Show.show`: `Item` does not implement `Show`
@@ -49,7 +49,7 @@ impl Shape for i32 { fn area(self) -> i32 { 1 } }
 //! file: main
 import shapes
 fn f(x: i32) -> i32 { x.area() }
-=> main:2 error[EXP-39] `x.area()`: functions of types that are built in are not supported yet
+=> main:2 error[EXP-39] `x.area()`: there is no function `area` for the type `i32`
 
 trait Shape { fn unit() -> Self }
 impl Shape for i32 { fn unit() -> i32 { 1 } }
@@ -110,7 +110,7 @@ trait Shape { fn abs(self) -> i32 }
 //! file: main
 import shapes
 fn one(x: i32) -> i32 { x.abs() }
-=> main:2 error[EXP-39] `x.abs()`: functions of types that are built in are not supported yet
+=> main:2 error[EXP-39] `x.abs()`: there is no function `abs` for the type `i32`
 
 type Num = i32
 type Maybe = Option[i32]
@@ -148,7 +148,7 @@ fn two() -> Unit { let _ = i32.parse("1"); let _ = Circle.radius(); let _: Bool 
 => main:7 error[EXP-40] `Square.hidden`: `hidden` is private to the module of `Square`
 => main:7 error[EXP-40] `List.size`: there is no function `size` for the type `List`
 => main:7 error[EXP-40] `Circle.crcle`: there is no function `crcle` for the type `Circle` (did you mean `circle`?)
-=> main:8 error[EXP-40] `i32.parse`: functions of types that are built in are not supported yet
+=> main:8 error[EFF-06] `i32.parse("1")`: `parse` can fail with `ParseError`, but the type of `two` does not say so (write `/ {Fail[ParseError]}` after the type of the result)
 => main:8 error[EXP-40] `Circle.radius`: there is no function `radius` for the type `Circle`
 => main:8 error[TYP-15] `i32.unit()`: this should be `Bool`, but is `i32` [line 8: because of this type]
 
@@ -169,7 +169,7 @@ fn two() -> Unit { let _ = i32.unit(); let _ = Id.missing(); let _ = Number.one(
 => main:5 error[TYP-40] `Self`: this type has no variants
 => main:9 error[EXP-40] `i32.unit`: several traits have a function `unit` for this type: `A`, `B` (say which one is meant, as in `A.unit`)
 => main:9 error[EXP-40] `Id.missing`: there is no function `missing` for the type `_`
-=> main:9 error[EXP-40] `Number.one`: functions of types that are built in are not supported yet
+=> main:9 error[EXP-40] `Number.one`: there is no function `one` for the type `i32`
 
 fn one(x: String) -> usize { x.byte_length() }
 fn two(x: String) -> usize { x.byte_lne() }

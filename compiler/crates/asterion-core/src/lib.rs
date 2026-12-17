@@ -3,6 +3,7 @@
 //! It contains only what can be compiled so far: whole numbers, `Bool`, text that is passed along,
 //! tuples, records, sum types, variables, functions, traits, effects, and tests.
 
+mod built_in;
 mod display;
 mod traits;
 mod traits_display;
@@ -10,10 +11,11 @@ mod tree;
 mod ty;
 mod used;
 
+pub use built_in::BuiltIn;
 pub use traits::{Evidence, Implementation, Member, Need, Required, Trait, TraitFunction, Used};
 pub use tree::{
-    Arithmetic, Arm, Body, BuiltIn, Clause, Comparison, Effects, Expr, ExprId, Failure, Field,
-    FieldPattern, Function, Handler, Literal, Pattern, PatternId, Program, Return, Start, Step,
-    Test, Variable, VariableId,
+    Arithmetic, Arm, Body, Clause, Comparison, Effects, Expr, ExprId, Failure, Field, FieldPattern,
+    Function, Handler, Literal, Pattern, PatternId, Program, Return, Start, Step, Test, Variable,
+    VariableId,
 };
 pub use ty::{Integer, Ty};

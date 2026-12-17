@@ -358,6 +358,123 @@ fn fold[T, R, E](#0 items: List[T], #1 start: R, #2 combine: fn(R, T) -> R / {E}
 }
 fn reverse[T](#0 items: List[T]) fold[T, List[T], {}](#0, List[T].of(), |#1 done: List[T], #2 item: T| List[T].of(#2).before(#1))
 fn byte_len(#0 text: String) byte_length(#0)
+fn impl Eq for ParseError.eq(#0 self: ParseError, #1 other: ParseError) match #0 {
+  NotANumber{} => match #1 {
+    NotANumber{} => true
+    _ => false
+  }
+  OutOfRange{} => match #1 {
+    OutOfRange{} => true
+    _ => false
+  }
+}
+fn impl Debug for ParseError.debug(#0 self: ParseError) match #0 {
+  NotANumber{} => join("NotANumber")
+  OutOfRange{} => join("OutOfRange")
+}
+fn impl Display for ParseError.display(#0 self: ParseError) match #0 {
+  NotANumber{} => "this is not a number"
+  OutOfRange{} => "this number is too small or too large"
+}
+fn parse(#0 text: String) / {Fail[ParseError]} {
+  match not(is_whole_number(#0)) {
+    true => perform Fail[ParseError].raise(ParseError.NotANumber { })
+    false => ()
+  }
+  match not(fits_i8(#0)) {
+    true => perform Fail[ParseError].raise(ParseError.OutOfRange { })
+    false => ()
+  }
+  read_i8(#0)
+}
+fn parse(#0 text: String) / {Fail[ParseError]} {
+  match not(is_whole_number(#0)) {
+    true => perform Fail[ParseError].raise(ParseError.NotANumber { })
+    false => ()
+  }
+  match not(fits_i16(#0)) {
+    true => perform Fail[ParseError].raise(ParseError.OutOfRange { })
+    false => ()
+  }
+  read_i16(#0)
+}
+fn parse(#0 text: String) / {Fail[ParseError]} {
+  match not(is_whole_number(#0)) {
+    true => perform Fail[ParseError].raise(ParseError.NotANumber { })
+    false => ()
+  }
+  match not(fits_i32(#0)) {
+    true => perform Fail[ParseError].raise(ParseError.OutOfRange { })
+    false => ()
+  }
+  read_i32(#0)
+}
+fn parse(#0 text: String) / {Fail[ParseError]} {
+  match not(is_whole_number(#0)) {
+    true => perform Fail[ParseError].raise(ParseError.NotANumber { })
+    false => ()
+  }
+  match not(fits_i64(#0)) {
+    true => perform Fail[ParseError].raise(ParseError.OutOfRange { })
+    false => ()
+  }
+  read_i64(#0)
+}
+fn parse(#0 text: String) / {Fail[ParseError]} {
+  match not(is_whole_number(#0)) {
+    true => perform Fail[ParseError].raise(ParseError.NotANumber { })
+    false => ()
+  }
+  match not(fits_u8(#0)) {
+    true => perform Fail[ParseError].raise(ParseError.OutOfRange { })
+    false => ()
+  }
+  read_u8(#0)
+}
+fn parse(#0 text: String) / {Fail[ParseError]} {
+  match not(is_whole_number(#0)) {
+    true => perform Fail[ParseError].raise(ParseError.NotANumber { })
+    false => ()
+  }
+  match not(fits_u16(#0)) {
+    true => perform Fail[ParseError].raise(ParseError.OutOfRange { })
+    false => ()
+  }
+  read_u16(#0)
+}
+fn parse(#0 text: String) / {Fail[ParseError]} {
+  match not(is_whole_number(#0)) {
+    true => perform Fail[ParseError].raise(ParseError.NotANumber { })
+    false => ()
+  }
+  match not(fits_u32(#0)) {
+    true => perform Fail[ParseError].raise(ParseError.OutOfRange { })
+    false => ()
+  }
+  read_u32(#0)
+}
+fn parse(#0 text: String) / {Fail[ParseError]} {
+  match not(is_whole_number(#0)) {
+    true => perform Fail[ParseError].raise(ParseError.NotANumber { })
+    false => ()
+  }
+  match not(fits_u64(#0)) {
+    true => perform Fail[ParseError].raise(ParseError.OutOfRange { })
+    false => ()
+  }
+  read_u64(#0)
+}
+fn parse(#0 text: String) / {Fail[ParseError]} {
+  match not(is_whole_number(#0)) {
+    true => perform Fail[ParseError].raise(ParseError.NotANumber { })
+    false => ()
+  }
+  match not(fits_usize(#0)) {
+    true => perform Fail[ParseError].raise(ParseError.OutOfRange { })
+    false => ()
+  }
+  read_usize(#0)
+}
 impl Eq for Option[T][T: Eq] {
   eq = impl Eq for Option[T].eq[T] by {#0}
 }
@@ -731,4 +848,13 @@ impl Debug for (A,B,C,D,E)[A: Debug, B: Debug, C: Debug, D: Debug, E: Debug] {
 }
 impl Debug for (A,B,C,D,E,F)[A: Debug, B: Debug, C: Debug, D: Debug, E: Debug, F: Debug] {
   debug = impl Debug for (A,B,C,D,E,F).debug[A, B, C, D, E, F] by {#0, #1, #2, #3, #4, #5}
+}
+impl Eq for ParseError {
+  eq = impl Eq for ParseError.eq
+}
+impl Debug for ParseError {
+  debug = impl Debug for ParseError.debug
+}
+impl Display for ParseError {
+  display = impl Display for ParseError.display
 }

@@ -5,6 +5,7 @@
 
 use asterion_span::{Arena, ArenaIndex, ItemId};
 
+use crate::built_in::BuiltIn;
 use crate::traits::{Implementation, Need, Trait, Used};
 use crate::ty::{Integer, Ty};
 
@@ -441,27 +442,4 @@ pub enum Comparison {
     Greater,
     /// `>=`
     GreaterOrEqual,
-}
-
-/// A function that every target has itself.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BuiltIn {
-    /// Text as it is written in code: in quotes, and with escapes (TYP-50).
-    Quote,
-    /// How many bytes a text needs in UTF-8, as a `usize` (TYP-49).
-    ByteLength,
-}
-
-impl BuiltIn {
-    /// All of them.
-    pub const ALL: [Self; 2] = [Self::Quote, Self::ByteLength];
-
-    /// Its name in the `extern "intrinsic"` block of the standard library.
-    #[must_use]
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Quote => "quote",
-            Self::ByteLength => "byte_length",
-        }
-    }
 }

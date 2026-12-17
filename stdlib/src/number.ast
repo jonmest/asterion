@@ -1,0 +1,18 @@
+/// What the types for numbers have in common.
+
+/// Why text could not be read as a number.
+pub type ParseError =
+  /// The text is not a number.
+  | NotANumber
+  /// The type of the number is too small for it.
+  | OutOfRange
+  deriving (Eq, Debug)
+
+impl Display for ParseError {
+  fn display(self) -> String {
+    match self {
+      NotANumber => "this is not a number"
+      OutOfRange => "this number is too small or too large"
+    }
+  }
+}

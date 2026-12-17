@@ -11,9 +11,35 @@ use crate::files::{File, Source};
 use crate::project::Project;
 
 const PRELUDE: &str = include_str!("../../../../stdlib/src/prelude.ast");
-const LIST: &str = include_str!("../../../../stdlib/src/list.ast");
-const CONSOLE: &str = include_str!("../../../../stdlib/src/console.ast");
-const STRING: &str = include_str!("../../../../stdlib/src/string.ast");
+
+/// The other modules of the standard library. `std/list` is first, because the prelude imports it.
+const LIBRARY: [(&str, &str); 13] = [
+    ("std/list", include_str!("../../../../stdlib/src/list.ast")),
+    (
+        "std/console",
+        include_str!("../../../../stdlib/src/console.ast"),
+    ),
+    (
+        "std/string",
+        include_str!("../../../../stdlib/src/string.ast"),
+    ),
+    (
+        "std/number",
+        include_str!("../../../../stdlib/src/number.ast"),
+    ),
+    ("std/i8", include_str!("../../../../stdlib/src/i8.ast")),
+    ("std/i16", include_str!("../../../../stdlib/src/i16.ast")),
+    ("std/i32", include_str!("../../../../stdlib/src/i32.ast")),
+    ("std/i64", include_str!("../../../../stdlib/src/i64.ast")),
+    ("std/u8", include_str!("../../../../stdlib/src/u8.ast")),
+    ("std/u16", include_str!("../../../../stdlib/src/u16.ast")),
+    ("std/u32", include_str!("../../../../stdlib/src/u32.ast")),
+    ("std/u64", include_str!("../../../../stdlib/src/u64.ast")),
+    (
+        "std/usize",
+        include_str!("../../../../stdlib/src/usize.ast"),
+    ),
+];
 
 /// What came out of [`compile`].
 #[derive(Debug, Default)]
@@ -85,14 +111,15 @@ fn parse<'symbols>(
         text: text.to_owned(),
     };
     let mut parse = |source| File::parse(source, files, symbols, diagnostics);
+    let prelude = parse(library("prelude", PRELUDE))?;
+    let modules = LIBRARY
+        .iter()
+        .map(|(module, text)| parse(library(module, text)));
+    let modules = modules.collect::<Result<_, _>>()?;
     Ok(Project {
         symbols,
-        prelude: parse(library("prelude", PRELUDE))?,
-        library: vec![
-            parse(library("std/list", LIST))?,
-            parse(library("std/console", CONSOLE))?,
-            parse(library("std/string", STRING))?,
-        ],
+        prelude,
+        library: modules,
         others: sources.into_iter().map(parse).collect::<Result<_, _>>()?,
     })
 }

@@ -77,6 +77,7 @@ These rules hold in every build and on every target.
 - **[TYP-45]** **`usize`:** Used for sizes and indices. It holds 0 to 2^53 - 1 on every target, so it is exact on JS as well.
 - **[TYP-46]** **Conversions:** `to_i64()` and similar functions exist only where every value fits. Otherwise the function is `try_to_i32()` and returns an `Option`. Float to integer drops the fraction. Integer to float, where precision can be lost, is `round_to_f64()`.
 - **[TYP-47]** **Floats:** Arithmetic follows IEEE 754. Comparison does not, so that `x == x` always holds and floats can be sorted and used as keys: `NaN` equals itself and is greater than every other number, and `-0.0` equals `0.0`. Functions such as `sin` MAY differ between targets in the last digits.
+- **[TYP-53]** **Reading numbers:** Each type for whole numbers has a function `parse(text: String)`, such as `i32.parse("-12")`. The text consists of an optional `-` and decimal digits, and nothing else. Other text fails with `ParseError.NotANumber`, and a number that does not fit the type with `ParseError.OutOfRange`. `ParseError` is in `std/number`.
 - **[TYP-48]** **Bits:** Bit operations are functions (`bit_and`, `bit_or`, `bit_xor`, `bit_not`, `shift_left`, `shift_right`). Shifting by the type's width or more panics.
 
 ## 10. Text

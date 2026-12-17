@@ -228,8 +228,7 @@ impl Lowering<'_, '_> {
         if let ("stop", [message]) = (name.as_str(), arguments) {
             return Ok(Expr::Panic(*message));
         }
-        let mut all = BuiltIn::ALL.into_iter();
-        if let Some(function) = all.find(|function| function.name() == name) {
+        if let Some(function) = BuiltIn::named(&name) {
             return Ok(Expr::BuiltIn {
                 function,
                 arguments: arguments.into(),

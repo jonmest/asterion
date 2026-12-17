@@ -11,7 +11,6 @@ use crate::traits::calls::Form;
 use crate::types::mismatch::{Because, Want};
 use crate::types::ty::{Ty, TyId};
 use crate::types::unify::VariableKind;
-use crate::types::written;
 
 /// The parts of a call with a dot (`receiver.name(arguments)`).
 #[derive(Clone, Copy)]
@@ -166,14 +165,8 @@ impl<'program> Checker<'program, '_> {
 
     /// The report about a function that a type without a module does not have.
     fn no_function(&self, ty: TyId, name: Symbol, rule: SpecRule, node: NodeId) -> Report {
-        let is_built_in = matches!(self.unifier.get(ty), Ty::Primitive(_))
-            || matches!(self.unifier.kind(ty), Some(kind) if kind != VariableKind::Any);
-        let message = if is_built_in && self.traits_with(name, Form::Type).is_empty() {
-            written::not_supported("functions of types that are built in are")
-        } else {
-            let (text, ty) = (self.text(name), self.writer().text(ty));
-            format!("there is no function `{text}` for the type `{ty}`")
-        };
+        let (text, ty) = (self.text(name), self.writer().text(ty));
+        let message = format!("there is no function `{text}` for the type `{ty}`");
         Report::new(rule, self.place(node), message)
     }
 

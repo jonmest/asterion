@@ -181,6 +181,8 @@ impl SpecRule {
     pub const TYP_46: Self = Self { id: "TYP-46", text: "**Conversions:** `to_i64()` and similar functions exist only where every value fits. Otherwise the function is `try_to_i32()` and returns an `Option`. Float to integer drops the fraction. Integer to float, where precision can be lost, is `round_to_f64()`." };
     /// `TYP-47`
     pub const TYP_47: Self = Self { id: "TYP-47", text: "**Floats:** Arithmetic follows IEEE 754. Comparison does not, so that `x == x` always holds and floats can be sorted and used as keys: `NaN` equals itself and is greater than every other number, and `-0.0` equals `0.0`. Functions such as `sin` MAY differ between targets in the last digits." };
+    /// `TYP-53`
+    pub const TYP_53: Self = Self { id: "TYP-53", text: "**Reading numbers:** Each type for whole numbers has a function `parse(text: String)`, such as `i32.parse(\"-12\")`. The text consists of an optional `-` and decimal digits, and nothing else. Other text fails with `ParseError.NotANumber`, and a number that does not fit the type with `ParseError.OutOfRange`. `ParseError` is in `std/number`." };
     /// `TYP-48`
     pub const TYP_48: Self = Self { id: "TYP-48", text: "**Bits:** Bit operations are functions (`bit_and`, `bit_or`, `bit_xor`, `bit_not`, `shift_left`, `shift_right`). Shifting by the type's width or more panics." };
     /// `TYP-49`
@@ -533,6 +535,7 @@ impl SpecRule {
         Self::TYP_45,
         Self::TYP_46,
         Self::TYP_47,
+        Self::TYP_53,
         Self::TYP_48,
         Self::TYP_49,
         Self::TYP_50,

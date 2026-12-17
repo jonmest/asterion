@@ -12,9 +12,36 @@ use asterion_span::{FileId, ItemId, SourceFiles, SymbolTable, TextRange};
 use asterion_syntax::ast::{AstNode, SourceFile};
 
 pub(crate) const PRELUDE: &str = include_str!("../../../../../stdlib/src/prelude.ast");
-const LIST: &str = include_str!("../../../../../stdlib/src/list.ast");
-const CONSOLE: &str = include_str!("../../../../../stdlib/src/console.ast");
-const STRING: &str = include_str!("../../../../../stdlib/src/string.ast");
+const LIBRARY: [(&str, &str); 13] = [
+    (
+        "std/list",
+        include_str!("../../../../../stdlib/src/list.ast"),
+    ),
+    (
+        "std/console",
+        include_str!("../../../../../stdlib/src/console.ast"),
+    ),
+    (
+        "std/string",
+        include_str!("../../../../../stdlib/src/string.ast"),
+    ),
+    (
+        "std/number",
+        include_str!("../../../../../stdlib/src/number.ast"),
+    ),
+    ("std/i8", include_str!("../../../../../stdlib/src/i8.ast")),
+    ("std/i16", include_str!("../../../../../stdlib/src/i16.ast")),
+    ("std/i32", include_str!("../../../../../stdlib/src/i32.ast")),
+    ("std/i64", include_str!("../../../../../stdlib/src/i64.ast")),
+    ("std/u8", include_str!("../../../../../stdlib/src/u8.ast")),
+    ("std/u16", include_str!("../../../../../stdlib/src/u16.ast")),
+    ("std/u32", include_str!("../../../../../stdlib/src/u32.ast")),
+    ("std/u64", include_str!("../../../../../stdlib/src/u64.ast")),
+    (
+        "std/usize",
+        include_str!("../../../../../stdlib/src/usize.ast"),
+    ),
+];
 
 struct File {
     id: FileId,
@@ -52,9 +79,9 @@ impl Project {
         };
         let mut modules = Modules::default();
         modules.add_to_library(project.add_file("prelude", PRELUDE));
-        project.add_module("std/list", LIST, &mut modules);
-        project.add_module("std/console", CONSOLE, &mut modules);
-        project.add_module("std/string", STRING, &mut modules);
+        for (path, text) in LIBRARY {
+            project.add_module(path, text, &mut modules);
+        }
         let text = if text.starts_with("//! file: ") {
             text.to_owned()
         } else {

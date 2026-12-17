@@ -1,0 +1,20 @@
+/// Functions for `i8`.
+
+import std/number.{ParseError}
+
+extern "intrinsic" {
+  fn is_whole_number(text: String) -> Bool / {}
+  fn fits_i8(text: String) -> Bool / {}
+  fn read_i8(text: String) -> i8 / {}
+}
+
+/// Reads a whole number such as `12` or `-12`. Nothing else can be in the text, not even spaces.
+pub fn parse(text: String) -> i8 / {Fail[ParseError]} {
+  if !is_whole_number(text) {
+    Fail.raise(ParseError.NotANumber)
+  }
+  if !fits_i8(text) {
+    Fail.raise(ParseError.OutOfRange)
+  }
+  read_i8(text)
+}

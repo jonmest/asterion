@@ -112,6 +112,19 @@ pub enum Integer {
 }
 
 impl Integer {
+    /// All of them.
+    pub const ALL: [Self; 9] = [
+        Self::I8,
+        Self::I16,
+        Self::I32,
+        Self::I64,
+        Self::U8,
+        Self::U16,
+        Self::U32,
+        Self::U64,
+        Self::Usize,
+    ];
+
     /// Its name in code.
     #[must_use]
     pub fn name(self) -> &'static str {

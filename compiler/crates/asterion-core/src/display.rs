@@ -90,7 +90,7 @@ impl Code<'_> {
             Expr::BuiltIn {
                 function,
                 arguments,
-            } => self.call(f, function.name(), arguments, depth),
+            } => self.call(f, &function.name(), arguments, depth),
             Expr::Join(parts) => self.call(f, "join", parts, depth),
             Expr::Perform { .. } | Expr::Try { .. } | Expr::Handle { .. } | Expr::Resume(_) => {
                 self.effect(f, id, depth)

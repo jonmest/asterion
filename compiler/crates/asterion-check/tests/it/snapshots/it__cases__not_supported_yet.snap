@@ -34,7 +34,6 @@ fn l() -> Unit { let _ = try i32.parse("1") }
 => main:3 error[EXP-07] `x = 2`: assignments are not supported yet
 => main:5 error[EXP-42] `[1, 2]`: arrays are not supported yet (where a list is expected, this creates one, as in `let a: List[i32] = [1]`)
 => main:6 error[EFF-06] `x?`: this can fail with `i32`, but the type of `f` does not say so (write `/ {Fail[i32]}` after the type of the result)
-=> main:7 error[EXP-39] `x.abs()`: functions of types that are built in are not supported yet
-=> main:8 error[EXP-40] `i32.parse`: functions of types that are built in are not supported yet
+=> main:7 error[EXP-39] `x.abs()`: there is no function `abs` for the type `i32`
+=> main:8 error[EFF-06] `i32.parse("1")`: `parse` can fail with `ParseError`, but the type of `i` does not say so (write `/ {Fail[ParseError]}` after the type of the result)
 => main:10 error[EXP-39] `x.copy()`: there is no function `copy` for the type `T`
-=> main:11 error[EXP-40] `i32.parse`: functions of types that are built in are not supported yet

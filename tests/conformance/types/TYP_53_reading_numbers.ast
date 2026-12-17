@@ -1,0 +1,36 @@
+import std/number.{ParseError}
+
+test "whole numbers" {
+  assert((try i32.parse("12")) == Ok(12) && (try i32.parse("-12")) == Ok(-12))
+  assert((try i32.parse("007")) == Ok(7) && (try u8.parse("-0")) == Ok(0))
+}
+
+fn is_number(text: String) -> Bool { (try i64.parse(text)) != Err(NotANumber) }
+
+test "everything else is not a number" {
+  assert(!is_number("") && !is_number("-") && !is_number("abc") && !is_number("12a"))
+  assert(!is_number(" 1") && !is_number("1 ") && !is_number("1\n") && !is_number("+1"))
+  assert(!is_number("1_000") && !is_number("0x1F") && !is_number("1.5") && !is_number("--1"))
+  assert(!is_number("١") && is_number("1"))
+}
+
+test "the smallest and largest numbers" {
+  assert((try i8.parse("-128")) == Ok(-128) && (try i8.parse("128")) == Err(OutOfRange))
+  assert((try i16.parse("32767")) == Ok(32_767) && (try i16.parse("-32769")) == Err(OutOfRange))
+  assert((try i32.parse("2147483647")) == Ok(2_147_483_647))
+  assert((try i32.parse("2147483648")) == Err(OutOfRange))
+  assert((try i64.parse("-9223372036854775808")) == Ok(-9_223_372_036_854_775_808))
+  assert((try i64.parse("9223372036854775808")) == Err(OutOfRange))
+  assert((try u8.parse("255")) == Ok(255) && (try u8.parse("-1")) == Err(OutOfRange))
+  assert(
+    (try u16.parse("65536")) == Err(OutOfRange)
+      && (try u32.parse("4294967295")) == Ok(4_294_967_295),
+  )
+  assert((try u64.parse("18446744073709551615")) == Ok(18_446_744_073_709_551_615))
+  assert((try usize.parse("9007199254740992")) == Err(OutOfRange))
+}
+
+test "the failure can be shown" {
+  assert("${ParseError.NotANumber}" == "this is not a number")
+  assert("${ParseError.OutOfRange}" == "this number is too small or too large")
+}

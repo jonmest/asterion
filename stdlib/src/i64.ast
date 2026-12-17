@@ -1,0 +1,20 @@
+/// Functions for `i64`.
+
+import std/number.{ParseError}
+
+extern "intrinsic" {
+  fn is_whole_number(text: String) -> Bool / {}
+  fn fits_i64(text: String) -> Bool / {}
+  fn read_i64(text: String) -> i64 / {}
+}
+
+/// Reads a whole number such as `12` or `-12`. Nothing else can be in the text, not even spaces.
+pub fn parse(text: String) -> i64 / {Fail[ParseError]} {
+  if !is_whole_number(text) {
+    Fail.raise(ParseError.NotANumber)
+  }
+  if !fits_i64(text) {
+    Fail.raise(ParseError.OutOfRange)
+  }
+  read_i64(text)
+}

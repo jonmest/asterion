@@ -95,6 +95,12 @@ const $ = (() => {
     return `"${text.replace(/["\\]|\$\{|\p{Cc}/gu, escape)}"`;
   };
 
+  // Finds out whether the number in a text fits a type, and reads it.
+  const reading = (type, smallest, largest, convert = Number) => ({
+    [`fits_${type}`]: (text) => BigInt(text) >= smallest && BigInt(text) <= largest,
+    [`read_${type}`]: (text) => convert(BigInt(text)),
+  });
+
   // Says with a negative number, zero, or a positive number how two texts are ordered. JavaScript
   // has two halves for characters above U+FFFF, which are smaller than U+E000 to U+FFFF.
   const compareText = (left, right) => {
@@ -162,6 +168,16 @@ const $ = (() => {
 
     quote,
     byte_length: (text) => new TextEncoder().encode(text).length,
+    is_whole_number: (text) => /^-?[0-9]+$/.test(text),
+    ...reading("i8", -128n, 127n),
+    ...reading("i16", -32768n, 32767n),
+    ...reading("i32", -2147483648n, 2147483647n),
+    ...reading("i64", -9223372036854775808n, 9223372036854775807n, BigInt),
+    ...reading("u8", 0n, 255n),
+    ...reading("u16", 0n, 65535n),
+    ...reading("u32", 0n, 4294967295n),
+    ...reading("u64", 0n, 18446744073709551615n, BigInt),
+    ...reading("usize", 0n, BigInt(Number.MAX_SAFE_INTEGER)),
     compareText,
     handle,
     cleanUp,
