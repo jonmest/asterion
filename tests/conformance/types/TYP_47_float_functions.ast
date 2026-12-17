@@ -1,0 +1,53 @@
+test "roots and powers" {
+  assert(9.0.sqrt() == 3.0 && 2.0.sqrt() * 2.0.sqrt() != 2.0 && 0.0.sqrt() == 0.0)
+  let nan = 0.0 / 0.0
+  assert((-1.0).sqrt() == nan && nan.sqrt() == nan)
+  assert(2.0.pow(10.0) == 1024.0 && 2.0.pow(-1.0) == 0.5 && 9.0.pow(0.5) == 3.0)
+  assert(5.0.pow(0.0) == 1.0)
+}
+
+test "the sign of a number" {
+  assert((-1.5).abs() == 1.5 && 1.5.abs() == 1.5 && (-0.0).abs() == 0.0)
+  let infinite = 1.0 / 0.0
+  assert((-infinite).abs() == infinite)
+}
+
+test "whole numbers near a number" {
+  assert(1.5.floor() == 1.0 && (-1.5).floor() == -2.0 && 2.0.floor() == 2.0)
+  assert(1.5.ceil() == 2.0 && (-1.5).ceil() == -1.0 && 2.0.ceil() == 2.0)
+  assert(1.7.trunc() == 1.0 && (-1.7).trunc() == -1.0)
+}
+
+test "`round` goes away from zero at a half" {
+  assert(1.5.round() == 2.0 && 2.5.round() == 3.0 && 1.4.round() == 1.0)
+  assert((-1.5).round() == -2.0 && (-2.5).round() == -3.0 && (-1.4).round() == -1.0)
+  assert(0.49999999999999994.round() == 0.0 && 4503599627370497.0.round() == 4503599627370497.0)
+}
+
+test "numbers that are no numbers" {
+  let nan = 0.0 / 0.0
+  let infinite = 1.0 / 0.0
+  assert(nan.is_nan() && !1.0.is_nan() && !infinite.is_nan())
+  assert(1.0.is_finite() && !infinite.is_finite() && !(-infinite).is_finite() && !nan.is_finite())
+  assert(nan.floor() == nan && infinite.round() == infinite && nan.abs() == nan)
+}
+
+test "angles, `exp`, and `ln`" {
+  assert(0.0.sin() == 0.0 && 0.0.cos() == 1.0 && 0.0.tan() == 0.0)
+  let pi = 3.141592653589793
+  assert((pi / 2.0).sin() == 1.0 && (pi.cos() + 1.0).abs() < 1e-12)
+  assert(0.0.exp() == 1.0 && 1.0.ln() == 0.0 && (1.0.exp().ln() - 1.0).abs() < 1e-12)
+  let nan = 0.0 / 0.0
+  assert((-1.0).ln() == nan && 0.0.ln() == -1.0 / 0.0)
+}
+
+test "the functions of `f32` give `f32`" {
+  let two = 2.0f32
+  let root: f32 = two.sqrt()
+  assert(root == 1.4142135f32 && root * root != two && "${root}" == "1.4142135")
+  assert(1.5f32.round() == 2.0f32 && (-1.5f32).abs() == 1.5f32 && 1.5f32.floor() == 1.0f32)
+  assert(two.pow(0.5f32) == root && 1.5f32.ceil() == 2.0f32 && 1.7f32.trunc() == 1.0f32)
+  let nan = 0.0f32 / 0.0f32
+  assert(nan.is_nan() && two.is_finite() && 0.0f32.sin() == 0.0f32 && 0.0f32.cos() == 1.0f32)
+  assert(0.0f32.exp() == 1.0f32 && 1.0f32.ln() == 0.0f32 && 0.0f32.tan() == 0.0f32)
+}

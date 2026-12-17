@@ -1,6 +1,6 @@
 //! Functions that every target has itself.
 
-use crate::ty::{Integer, Number};
+use crate::ty::{Float, Integer, Number};
 
 /// An arithmetic operation whose result can go around at the ends of its type (TYP-43).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -64,6 +64,79 @@ impl BitOperation {
     }
 }
 
+/// An operation on floating-point numbers (TYP-47).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FloatOperation {
+    /// The square root.
+    Sqrt,
+    /// A number raised to a power.
+    Pow,
+    /// The number without its sign.
+    Abs,
+    /// The largest whole number not above it.
+    Floor,
+    /// The smallest whole number not below it.
+    Ceil,
+    /// The number without its fraction.
+    Trunc,
+    /// The nearest whole number, with a half going away from zero.
+    Round,
+    /// Whether it is `NaN`.
+    IsNan,
+    /// Whether it is finite, which is neither infinite nor `NaN`.
+    IsFinite,
+    /// The sine of an angle in radians.
+    Sin,
+    /// The cosine of an angle in radians.
+    Cos,
+    /// The tangent of an angle in radians.
+    Tan,
+    /// `e` raised to it.
+    Exp,
+    /// Its natural logarithm.
+    Ln,
+}
+
+impl FloatOperation {
+    /// All of them.
+    const ALL: [Self; 14] = [
+        Self::Sqrt,
+        Self::Pow,
+        Self::Abs,
+        Self::Floor,
+        Self::Ceil,
+        Self::Trunc,
+        Self::Round,
+        Self::IsNan,
+        Self::IsFinite,
+        Self::Sin,
+        Self::Cos,
+        Self::Tan,
+        Self::Exp,
+        Self::Ln,
+    ];
+
+    /// Its name in code.
+    fn name(self) -> &'static str {
+        match self {
+            Self::Sqrt => "sqrt",
+            Self::Pow => "pow",
+            Self::Abs => "abs",
+            Self::Floor => "floor",
+            Self::Ceil => "ceil",
+            Self::Trunc => "trunc",
+            Self::Round => "round",
+            Self::IsNan => "is_nan",
+            Self::IsFinite => "is_finite",
+            Self::Sin => "sin",
+            Self::Cos => "cos",
+            Self::Tan => "tan",
+            Self::Exp => "exp",
+            Self::Ln => "ln",
+        }
+    }
+}
+
 /// A function that every target has itself.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BuiltIn {
@@ -93,6 +166,8 @@ pub enum BuiltIn {
     Wrapping(WrappingOperation, Integer),
     /// An operation on the bits of a whole number.
     Bits(BitOperation, Integer),
+    /// A function of a floating-point number type.
+    Float(FloatOperation, Float),
     /// How many elements an array has, as a `usize`.
     ArrayLength,
     /// The element of an array at a position. Panics if there is none (EXP-42).
@@ -125,6 +200,13 @@ impl BuiltIn {
             .map(move |operation| Self::Bits(operation, ty))
     }
 
+    /// The floating-point functions for a type.
+    fn floats(ty: Float) -> impl Iterator<Item = Self> {
+        FloatOperation::ALL
+            .into_iter()
+            .map(move |operation| Self::Float(operation, ty))
+    }
+
     /// The function with this name in an `extern "intrinsic"` block of the standard library.
     #[must_use]
     pub fn named(name: &str) -> Option<Self> {
@@ -133,6 +215,7 @@ impl BuiltIn {
         let conversions = Number::ALL.into_iter().flat_map(Self::conversions);
         let wrapping = Integer::ALL.into_iter().flat_map(Self::wrapping);
         let bits = Integer::ALL.into_iter().flat_map(Self::bits);
+        let floats = [Float::F32, Float::F64].into_iter().flat_map(Self::floats);
         let mut all = [
             Self::Quote,
             Self::QuoteCharacter,
@@ -149,7 +232,8 @@ impl BuiltIn {
         .chain(of_types)
         .chain(conversions)
         .chain(wrapping)
-        .chain(bits);
+        .chain(bits)
+        .chain(floats);
         all.find(|function| function.name() == name)
     }
 
@@ -177,6 +261,7 @@ impl BuiltIn {
                 format!("wrapping_{}_{}", operation.name(), ty.name())
             }
             Self::Bits(operation, ty) => format!("{}_{}", operation.name(), ty.name()),
+            Self::Float(operation, ty) => format!("{}_{}", operation.name(), ty.name()),
         }
     }
 }

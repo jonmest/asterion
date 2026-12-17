@@ -11,7 +11,63 @@ extern "intrinsic" {
   fn try_convert_f32_to_u32(value: f32) -> Option[u32] does ()
   fn try_convert_f32_to_u64(value: f32) -> Option[u64] does ()
   fn try_convert_f32_to_usize(value: f32) -> Option[usize] does ()
+  fn sqrt_f32(value: f32) -> f32 does ()
+  fn pow_f32(value: f32, power: f32) -> f32 does ()
+  fn abs_f32(value: f32) -> f32 does ()
+  fn floor_f32(value: f32) -> f32 does ()
+  fn ceil_f32(value: f32) -> f32 does ()
+  fn trunc_f32(value: f32) -> f32 does ()
+  fn round_f32(value: f32) -> f32 does ()
+  fn is_nan_f32(value: f32) -> Bool does ()
+  fn is_finite_f32(value: f32) -> Bool does ()
+  fn sin_f32(value: f32) -> f32 does ()
+  fn cos_f32(value: f32) -> f32 does ()
+  fn tan_f32(value: f32) -> f32 does ()
+  fn exp_f32(value: f32) -> f32 does ()
+  fn ln_f32(value: f32) -> f32 does ()
 }
+
+/// The square root. A negative number gives `NaN`.
+pub fn sqrt(value: f32) -> f32 { sqrt_f32(value) }
+
+/// `value` raised to `power`.
+pub fn pow(value: f32, power: f32) -> f32 { pow_f32(value, power) }
+
+/// `value` without its sign.
+pub fn abs(value: f32) -> f32 { abs_f32(value) }
+
+/// The largest whole number that is not above `value`.
+pub fn floor(value: f32) -> f32 { floor_f32(value) }
+
+/// The smallest whole number that is not below `value`.
+pub fn ceil(value: f32) -> f32 { ceil_f32(value) }
+
+/// `value` without its fraction.
+pub fn trunc(value: f32) -> f32 { trunc_f32(value) }
+
+/// The nearest whole number to `value`. A half goes away from zero.
+pub fn round(value: f32) -> f32 { round_f32(value) }
+
+/// Whether `value` is `NaN`.
+pub fn is_nan(value: f32) -> Bool { is_nan_f32(value) }
+
+/// Whether `value` is finite, which is neither infinite nor `NaN`.
+pub fn is_finite(value: f32) -> Bool { is_finite_f32(value) }
+
+/// The sine of `value`, in radians.
+pub fn sin(value: f32) -> f32 { sin_f32(value) }
+
+/// The cosine of `value`, in radians.
+pub fn cos(value: f32) -> f32 { cos_f32(value) }
+
+/// The tangent of `value`, in radians.
+pub fn tan(value: f32) -> f32 { tan_f32(value) }
+
+/// `e` raised to `value`.
+pub fn exp(value: f32) -> f32 { exp_f32(value) }
+
+/// The natural logarithm of `value`.
+pub fn ln(value: f32) -> f32 { ln_f32(value) }
 
 pub fn to_f64(value: f32) -> f64 { convert_f32_to_f64(value) }
 pub fn try_to_i8(value: f32) -> Option[i8] { try_convert_f32_to_i8(value) }

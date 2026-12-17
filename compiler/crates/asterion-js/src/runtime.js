@@ -227,6 +227,39 @@ const $ = (() => {
     Object.assign(conversions, floatToWhole("f64", to));
   }
 
+  // The functions of floating-point numbers (TYP-47).
+  const floatOperations = {
+    sqrt: Math.sqrt,
+    pow: Math.pow,
+    abs: Math.abs,
+    floor: Math.floor,
+    ceil: Math.ceil,
+    trunc: Math.trunc,
+    round: (value) => Math.sign(value) * Math.round(Math.abs(value)),
+    sin: Math.sin,
+    cos: Math.cos,
+    tan: Math.tan,
+    exp: Math.exp,
+    ln: Math.log,
+  };
+
+  const floatsOf = (type) => {
+    const functions = {
+      [`is_nan_${type}`]: (value) => Number.isNaN(value),
+      [`is_finite_${type}`]: (value) => Number.isFinite(value),
+    };
+    const round = type === "f32" ? Math.fround : (value) => value;
+    for (const [name, operation] of Object.entries(floatOperations)) {
+      functions[`${name}_${type}`] = (...values) => round(operation(...values));
+    }
+    return functions;
+  };
+
+  const floats = {};
+  for (const type of ["f32", "f64"]) {
+    Object.assign(floats, floatsOf(type));
+  }
+
   const operations = {};
   for (const type of Object.keys(integers)) {
     Object.assign(operations, wrappingOf(type), bitsOf(type));
@@ -353,6 +386,7 @@ const $ = (() => {
     is_whole_number: (text) => /^-?[0-9]+$/.test(text),
     ...readings,
     ...conversions,
+    ...floats,
     ...operations,
     compareText,
     compareFloats,

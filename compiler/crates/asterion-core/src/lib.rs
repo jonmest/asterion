@@ -13,7 +13,7 @@ mod ty;
 mod used;
 mod values;
 
-pub use built_in::{BitOperation, BuiltIn, WrappingOperation};
+pub use built_in::{BitOperation, BuiltIn, FloatOperation, WrappingOperation};
 pub use pattern::{FieldPattern, Length, Pattern};
 pub use traits::{
     ChosenType, Evidence, Implementation, Member, Need, Required, Trait, TraitFunction, Used,
