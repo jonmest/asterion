@@ -50,7 +50,7 @@ fn invalid_statements() {
     }
 }
 
-// [GRM-04], [GRM-05], [GRM-06], [GRM-07], [GRM-08]
+// [GRM-04], [GRM-05], [GRM-06], [GRM-07], [GRM-22]
 #[test]
 fn valid_files() {
     for code in split(include_str!("../cases/files_valid.txt")) {

@@ -5,7 +5,7 @@
   ```ml
   import std/console.{Console}
 
-  fn main() -> Unit / {Console} {
+  fn main() -> Unit does Console {
     Console.print("Hello!")
   }
   ```
@@ -43,8 +43,8 @@
 - **[PRG-09]** An application effect such as `Db` or `Orders` is connected to the real world by a **handler function**: a function that takes a body using the effect and handles it, using system effects to do so. `main` combines handler functions.
   ```ml
   // in an adapter module
-  pub fn with_postgres[T, E](url: String, body: fn() -> T / {Db | E})
-    -> T / {Net, Fail[DbError] | E} {
+  pub fn with_postgres[T, E](url: String, body: fn() -> T does (Db, E))
+    -> T does Net, Fail[DbError], E {
     let pool = Pool.open(url)     // can fail: no database, no program
     defer pool.close()
     handle body() {
@@ -53,7 +53,7 @@
   }
 
   // in main.ast
-  fn main() -> Unit / {Env, Net, Fail[StartupError], Fail[DbError]} {
+  fn main() -> Unit does Env, Net, Fail[StartupError], Fail[DbError] {
     let config = load_config()
     postgres.with_postgres(config.db_url, || {
       server.run(config.port, orders.handle_request)

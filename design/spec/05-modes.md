@@ -16,14 +16,14 @@ A `local` value may be used, but not kept. Ordinary code does not need this word
   - used where an ordinary value is expected, such as for a parameter of type `T`
 - **[MODE-06]** Because nothing contains a `local` value, anything read out of one is ordinary, and so is the result of every call. To protect what is inside, make the type `opaque` (`[MOD-14]`).
   ```ml
-  // fn transaction[T, E](body: fn(local Tx) -> T / E) -> T / {Db | E}
+  // fn transaction[T, E](body: fn(local Tx) -> T does E) -> T does Db, E
   let order = transaction(|tx| tx.load(id))   // fine: the order is an ordinary value
   let saved = transaction(|tx| tx)            // error: tx would outlive the transaction
   let saved = transaction(|tx| Some(tx))      // error: an Option cannot hold it either
   ```
 - **[MODE-41]** **Functions as arguments:** A parameter whose type is a function type is `local` without saying so. A function that keeps its argument writes `kept`:
   ```ml
-  fn map[A, B, E](items: List[A], change: fn(A) -> B / E) -> List[B] / E
+  fn map[A, B, E](items: List[A], change: fn(A) -> B does E) -> List[B] does E
   fn button(text: String, on_click: kept fn() -> Unit) -> Button
   ```
   - This holds for the parameters of functions, effect operations, trait functions, and function types. An alias of a function type counts as a function type.
@@ -43,7 +43,7 @@ A `local` value may be used, but not kept. Ordinary code does not need this word
 ## 5. Cleanup and `panic`
 - **[MODE-25]** **Scoped helpers:** A library that offers something that needs cleanup, such as a database transaction, SHOULD offer a function that passes it as a `local` value, so it cannot be kept, and releases it with `defer` (`[EXP-32]`):
   ```ml
-  fn transaction[T, E](body: fn(local Tx) -> T / E) -> T / {Db | E} {
+  fn transaction[T, E](body: fn(local Tx) -> T does E) -> T does Db, E {
     let tx = Db.begin()
     defer tx.rollback_if_open()
     let result = body(tx)

@@ -27,7 +27,7 @@ fn one[T: Show](x: T) -> T { x }
 fn two() -> i32 { one(1) }
 ----
 trait Show { fn show(self) -> String }
-fn one[E: Show](f: fn() -> i32 / E) -> i32 / E { f() }
+fn one[E: Show](f: fn() -> i32 does E) -> i32 does E { f() }
 ----
 type Point = { x: i32 }
 impl Eq for Point { fn eq(self, other: Self) -> Bool { self.x == other.x } }

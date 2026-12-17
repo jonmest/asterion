@@ -22,15 +22,10 @@ impl Display for BadPort {
   }
 }
 
-effect StartupFailures = {
-  Fail[EnvError],
-  Fail[BadPort],
-  Fail[DbError],
-  Fail[KafkaError],
-  Fail[ServerError],
-}
+effect StartupFailures =
+  Fail[EnvError], Fail[BadPort], Fail[DbError], Fail[KafkaError], Fail[ServerError]
 
-fn main() -> Unit / {Env, Net, IO, Async, Console, Random, StartupFailures} {
+fn main() -> Unit does Env, Net, IO, Async, Console, Random, StartupFailures {
   let config = load_config()
   log.to_console(|| {
     postgres.connect(config.database, || {
@@ -44,7 +39,7 @@ fn main() -> Unit / {Env, Net, IO, Async, Console, Random, StartupFailures} {
   })
 }
 
-fn load_config() -> Config / {Env, Fail[EnvError], Fail[BadPort]} {
+fn load_config() -> Config does Env, Fail[EnvError], Fail[BadPort] {
   let port = Env.read("PORT")
   Config {
     port: (try u16.parse(port)).map_err(|_| BadPort(port))?,

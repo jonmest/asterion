@@ -31,12 +31,15 @@ fn write(ty: TyId, checked: &Checked, project: &Project) -> String {
         Ty::Function(function) => {
             let result = write(function.result, checked, project);
             let effects = match write(function.row, checked, project) {
-                row if row == "{}" => String::new(),
-                row => format!(" / {row}"),
+                row if row == "()" => String::new(),
+                row => format!(" does {row}"),
             };
             format!("fn({}) -> {result}{effects}", list(&function.parameters))
         }
-        Ty::Row(row) => format!("{{{}}}", list(&row.effects)),
+        Ty::Row(row) => match &row.effects[..] {
+            [only] => write(*only, checked, project),
+            effects => format!("({})", list(effects)),
+        },
         Ty::Error(_) | Ty::Variable(_) => panic!("every type should be known"),
     }
 }

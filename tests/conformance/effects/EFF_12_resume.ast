@@ -7,7 +7,7 @@ effect Choice {
   fn done(value: i32) -> Unit
 }
 
-fn three() -> i32 / {Ask} { Ask.ask(1) + Ask.ask(2) + Ask.ask(3) }
+fn three() -> i32 does Ask { Ask.ask(1) + Ask.ask(2) + Ask.ask(3) }
 
 test "the last clause goes on first" {
   // The rest of the code gives 6, and then the clauses run in the order 3, 2, 1.
@@ -65,7 +65,7 @@ test "a clause uses the handlers further out" {
   assert(result == 70)
 }
 
-fn count(n: i32, sum: i32) -> i32 / {Ask} {
+fn count(n: i32, sum: i32) -> i32 does Ask {
   if n == 0 { sum } else { count(n - 1, sum + Ask.ask(1)) }
 }
 

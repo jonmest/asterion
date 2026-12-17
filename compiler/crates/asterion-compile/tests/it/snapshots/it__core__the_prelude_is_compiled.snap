@@ -1,5 +1,6 @@
 ---
 source: crates/asterion-compile/tests/it/core.rs
+assertion_line: 24
 expression: program.to_string()
 ---
 fn impl Eq for Option[T].eq[T: Eq](#0 self: Option[T], #1 other: Option[T]) match #0 {
@@ -389,16 +390,16 @@ fn impl Debug for (A,B,C).debug[A: Debug, B: Debug, C: Debug](#0 self: (A, B, C)
 fn impl Debug for (A,B,C,D).debug[A: Debug, B: Debug, C: Debug, D: Debug](#0 self: (A, B, C, D)) join("(", debug[A] by {#0}(#0.0), ", ", debug[B] by {#1}(#0.1), ", ", debug[C] by {#2}(#0.2), ", ", debug[D] by {#3}(#0.3), ")")
 fn impl Debug for (A,B,C,D,E).debug[A: Debug, B: Debug, C: Debug, D: Debug, E: Debug](#0 self: (A, B, C, D, E)) join("(", debug[A] by {#0}(#0.0), ", ", debug[B] by {#1}(#0.1), ", ", debug[C] by {#2}(#0.2), ", ", debug[D] by {#3}(#0.3), ", ", debug[E] by {#4}(#0.4), ")")
 fn impl Debug for (A,B,C,D,E,F).debug[A: Debug, B: Debug, C: Debug, D: Debug, E: Debug, F: Debug](#0 self: (A, B, C, D, E, F)) join("(", debug[A] by {#0}(#0.0), ", ", debug[B] by {#1}(#0.1), ", ", debug[C] by {#2}(#0.2), ", ", debug[D] by {#3}(#0.3), ", ", debug[E] by {#4}(#0.4), ", ", debug[F] by {#5}(#0.5), ")")
-fn map[A, B, E](#0 items: List[A], #1 change: fn(A) -> B / {E}) / {E} reverse[B](fold[A, List[B], {E}](#0, List[B].of(), |#2 done: List[B], #3 item: A| / {E} List[B].of(#1(#3)).before(#2)))
-fn filter[T, E](#0 items: List[T], #1 condition: fn(T) -> Bool / {E}) / {E} reverse[T](fold[T, List[T], {E}](#0, List[T].of(), |#2 done: List[T], #3 item: T| / {E} match #1(#3) {
+fn map[A, B, E](#0 items: List[A], #1 change: fn(A) -> B does E) does E reverse[B](fold[A, List[B], E](#0, List[B].of(), |#2 done: List[B], #3 item: A| does E List[B].of(#1(#3)).before(#2)))
+fn filter[T, E](#0 items: List[T], #1 condition: fn(T) -> Bool does E) does E reverse[T](fold[T, List[T], E](#0, List[T].of(), |#2 done: List[T], #3 item: T| does E match #1(#3) {
   true => List[T].of(#3).before(#2)
   false => #2
 }))
-fn fold[T, R, E](#0 items: List[T], #1 start: R, #2 combine: fn(R, T) -> R / {E}) / {E} match #0 {
+fn fold[T, R, E](#0 items: List[T], #1 start: R, #2 combine: fn(R, T) -> R does E) does E match #0 {
   Empty{} => #1
-  Link{_0: #3 first: T, _1: #4 rest: List[T]} => fold[T, R, {E}](#4, #2(#1, #3), #2)
+  Link{_0: #3 first: T, _1: #4 rest: List[T]} => fold[T, R, E](#4, #2(#1, #3), #2)
 }
-fn reverse[T](#0 items: List[T]) fold[T, List[T], {}](#0, List[T].of(), |#1 done: List[T], #2 item: T| List[T].of(#2).before(#1))
+fn reverse[T](#0 items: List[T]) fold[T, List[T], ()](#0, List[T].of(), |#1 done: List[T], #2 item: T| List[T].of(#2).before(#1))
 fn byte_len(#0 text: String) byte_length(#0)
 fn impl Eq for ParseError.eq(#0 self: ParseError, #1 other: ParseError) match #0 {
   NotANumber{} => match #1 {
@@ -418,7 +419,7 @@ fn impl Display for ParseError.display(#0 self: ParseError) match #0 {
   NotANumber{} => "this is not a number"
   OutOfRange{} => "this number is too small or too large"
 }
-fn parse(#0 text: String) / {Fail[ParseError]} {
+fn parse(#0 text: String) does Fail[ParseError] {
   match not(is_whole_number(#0)) {
     true => perform Fail[ParseError].raise(ParseError.NotANumber { })
     false => ()
@@ -429,7 +430,7 @@ fn parse(#0 text: String) / {Fail[ParseError]} {
   }
   read_i8(#0)
 }
-fn parse(#0 text: String) / {Fail[ParseError]} {
+fn parse(#0 text: String) does Fail[ParseError] {
   match not(is_whole_number(#0)) {
     true => perform Fail[ParseError].raise(ParseError.NotANumber { })
     false => ()
@@ -440,7 +441,7 @@ fn parse(#0 text: String) / {Fail[ParseError]} {
   }
   read_i16(#0)
 }
-fn parse(#0 text: String) / {Fail[ParseError]} {
+fn parse(#0 text: String) does Fail[ParseError] {
   match not(is_whole_number(#0)) {
     true => perform Fail[ParseError].raise(ParseError.NotANumber { })
     false => ()
@@ -451,7 +452,7 @@ fn parse(#0 text: String) / {Fail[ParseError]} {
   }
   read_i32(#0)
 }
-fn parse(#0 text: String) / {Fail[ParseError]} {
+fn parse(#0 text: String) does Fail[ParseError] {
   match not(is_whole_number(#0)) {
     true => perform Fail[ParseError].raise(ParseError.NotANumber { })
     false => ()
@@ -462,7 +463,7 @@ fn parse(#0 text: String) / {Fail[ParseError]} {
   }
   read_i64(#0)
 }
-fn parse(#0 text: String) / {Fail[ParseError]} {
+fn parse(#0 text: String) does Fail[ParseError] {
   match not(is_whole_number(#0)) {
     true => perform Fail[ParseError].raise(ParseError.NotANumber { })
     false => ()
@@ -473,7 +474,7 @@ fn parse(#0 text: String) / {Fail[ParseError]} {
   }
   read_u8(#0)
 }
-fn parse(#0 text: String) / {Fail[ParseError]} {
+fn parse(#0 text: String) does Fail[ParseError] {
   match not(is_whole_number(#0)) {
     true => perform Fail[ParseError].raise(ParseError.NotANumber { })
     false => ()
@@ -484,7 +485,7 @@ fn parse(#0 text: String) / {Fail[ParseError]} {
   }
   read_u16(#0)
 }
-fn parse(#0 text: String) / {Fail[ParseError]} {
+fn parse(#0 text: String) does Fail[ParseError] {
   match not(is_whole_number(#0)) {
     true => perform Fail[ParseError].raise(ParseError.NotANumber { })
     false => ()
@@ -495,7 +496,7 @@ fn parse(#0 text: String) / {Fail[ParseError]} {
   }
   read_u32(#0)
 }
-fn parse(#0 text: String) / {Fail[ParseError]} {
+fn parse(#0 text: String) does Fail[ParseError] {
   match not(is_whole_number(#0)) {
     true => perform Fail[ParseError].raise(ParseError.NotANumber { })
     false => ()
@@ -506,7 +507,7 @@ fn parse(#0 text: String) / {Fail[ParseError]} {
   }
   read_u64(#0)
 }
-fn parse(#0 text: String) / {Fail[ParseError]} {
+fn parse(#0 text: String) does Fail[ParseError] {
   match not(is_whole_number(#0)) {
     true => perform Fail[ParseError].raise(ParseError.NotANumber { })
     false => ()

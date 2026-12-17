@@ -4,7 +4,7 @@ use asterion_spec::SpecRule;
 
 use crate::SyntaxKind;
 use crate::kind::TokenSet;
-use crate::parser::{Context, Marker, Parser};
+use crate::parser::{Marker, Parser};
 
 const MODES: TokenSet = TokenSet::new(&[
     SyntaxKind::LocalKw,
@@ -67,7 +67,7 @@ fn function_type(p: &mut Parser<'_>, function: Marker) {
     if p.expect(SyntaxKind::Arrow) {
         ty(p);
     }
-    optional_row(p);
+    optional_row(p, Effects::InType);
     function.complete(p, SyntaxKind::FnType);
 }
 
@@ -110,51 +110,53 @@ pub(super) fn type_arguments(p: &mut Parser<'_>) {
     }
     let arguments = p.start();
     p.bump();
-    p.list(SyntaxKind::RBracket, |p| {
-        if p.at(SyntaxKind::LBrace) {
-            row(p);
-        } else {
-            ty(p);
-        }
-    });
+    p.list(SyntaxKind::RBracket, ty);
     arguments.complete(p, SyntaxKind::TypeArgs);
 }
 
-/// Reads `/ {Http}` if it is there.
-pub(super) fn optional_row(p: &mut Parser<'_>) {
-    if p.eat(SyntaxKind::Slash) {
-        row(p);
+/// Where a row is written, which decides whether several effects need parentheses (GRM-22).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Effects {
+    /// After a declaration or a closure, where the list ends at the body.
+    Listed,
+    /// In a function type, where commas could also belong to the code around it.
+    InType,
+}
+
+/// Reads `does Http, Log` if it is there.
+pub(super) fn optional_row(p: &mut Parser<'_>, effects: Effects) {
+    if p.eat_on_line(SyntaxKind::DoesKw) {
+        row(p, effects);
+    } else if p.at(SyntaxKind::Slash) && !p.at_new_statement() {
+        p.error(
+            SpecRule::EFF_04,
+            "effects go after `does`, as in `does Http`",
+        );
+        p.bump();
+        row(p, effects);
     }
 }
 
-pub(super) fn row(p: &mut Parser<'_>) {
+/// Reads `Http, Log`, `(Http, Log)`, or `()`.
+pub(super) fn row(p: &mut Parser<'_>, effects: Effects) {
     let row = p.start();
-    if p.eat(SyntaxKind::UpperIdent) {
-        if p.at(SyntaxKind::LBracket) || p.at(SyntaxKind::Dot) {
-            p.error(SpecRule::GRM_08, "effects go in braces, as in `/ {Http}`");
+    if p.at(SyntaxKind::LParen) {
+        p.bump();
+        p.list(SyntaxKind::RParen, effect_ref);
+    } else if p.at(SyntaxKind::LBrace) {
+        p.error(
+            SpecRule::GRM_22,
+            "effects need no braces, as in `does Http, Log`",
+        );
+        p.bump();
+        p.list(SyntaxKind::RBrace, effect_ref);
+    } else {
+        effect_ref(p);
+        while effects == Effects::Listed && p.eat_on_line(SyntaxKind::Comma) {
+            effect_ref(p);
         }
-    } else if p.expect(SyntaxKind::LBrace) {
-        p.within(Context::BRACKETS, effects);
-        p.expect_anywhere(SyntaxKind::RBrace);
     }
     row.complete(p, SyntaxKind::Row);
-}
-
-fn effects(p: &mut Parser<'_>) {
-    const ROW_END: TokenSet = TokenSet::new(&[SyntaxKind::RBrace, SyntaxKind::Pipe]);
-    while !p.at_any(ROW_END) && !p.at_end() {
-        effect_ref(p);
-        if !p.eat(SyntaxKind::Comma) {
-            break;
-        }
-    }
-    if p.eat(SyntaxKind::Pipe) {
-        p.expect(SyntaxKind::UpperIdent);
-    }
-    if !p.at(SyntaxKind::RBrace) {
-        p.expected("`,` or `}`");
-        p.skip_until(TokenSet::new(&[]));
-    }
 }
 
 pub(super) fn effect_ref(p: &mut Parser<'_>) {

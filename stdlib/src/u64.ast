@@ -3,13 +3,13 @@
 import std/number.{ParseError}
 
 extern "intrinsic" {
-  fn is_whole_number(text: String) -> Bool / {}
-  fn fits_u64(text: String) -> Bool / {}
-  fn read_u64(text: String) -> u64 / {}
+  fn is_whole_number(text: String) -> Bool does ()
+  fn fits_u64(text: String) -> Bool does ()
+  fn read_u64(text: String) -> u64 does ()
 }
 
 /// Reads a whole number such as `12`. Nothing else can be in the text, not even spaces.
-pub fn parse(text: String) -> u64 / {Fail[ParseError]} {
+pub fn parse(text: String) -> u64 does Fail[ParseError] {
   if !is_whole_number(text) {
     Fail.raise(ParseError.NotANumber)
   }

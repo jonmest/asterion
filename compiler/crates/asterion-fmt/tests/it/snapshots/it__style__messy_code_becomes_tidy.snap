@@ -1,5 +1,6 @@
 ---
 source: crates/asterion-fmt/tests/it/style.rs
+assertion_line: 12
 expression: formatted
 ---
 /// About the module.
@@ -9,7 +10,7 @@ import util/json as j
 
 // about f
 
-pub(pkg) fn f[T: Eq + Hash](a: T, mut b: local List[T]) -> T / {Http, Log | E} { a }
+pub(pkg) fn f[T: Eq + Hash](a: T, mut b: local List[T]) -> T does Http, Log, E { a }
 fn empty() -> Unit {}
 fn one_line() -> i32 { let a = 1; a + 2 }
 pub type Status = | Open | Paid deriving (Eq)
@@ -29,7 +30,7 @@ type Q = {
   x: f64,
   y: f64,
 }
-type F = fn(i32, i32) -> i32 / {Http}
+type F = fn(i32, i32) -> i32 does (Http, Log)
 effect State[S] { fn get() -> S; fn put(s: S) -> Unit }
 fn g() -> Unit {
   let x = -1 * (2 + 3) // why

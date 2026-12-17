@@ -16,7 +16,7 @@ pub type Event =
   deriving (Eq, Debug, Codec)
 
 /// Decides what happens. Does not change anything.
-pub fn decide(order: Option[Order], command: Command) -> Array[Event] / {Fail[OrderError]} {
+pub fn decide(order: Option[Order], command: Command) -> Array[Event] does Fail[OrderError] {
   match (order, command) {
     (None, Place(new)) if new.items.is_empty() => Fail.raise(NoItems)
     (None, Place(new)) => [Placed { items: new.items }]

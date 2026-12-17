@@ -3,7 +3,7 @@
 effect Log { fn write(step: i32) -> Unit }
 
 // The steps in the order in which they happen, as the digits of a number.
-fn order[E](code: fn() -> Unit / {Log | E}) -> i32 / E {
+fn order[E](code: fn() -> Unit does (Log, E)) -> i32 does E {
   let (steps, _) = handle code() {
     Log.write(step) => {
       let (later, place) = resume(())
@@ -23,7 +23,7 @@ test "deferred code runs at the end" {
   assert(steps == 123)
 }
 
-fn result() -> i32 / {Log} { Log.write(2); 5 }
+fn result() -> i32 does Log { Log.write(2); 5 }
 
 test "the result of the block comes first" {
   let steps = order(|| {
@@ -50,7 +50,7 @@ test "a block inside of another ends first" {
   assert(steps == 12345)
 }
 
-fn early(stop_early: Bool) -> Unit / {Log, Fail[i32]} {
+fn early(stop_early: Bool) -> Unit does Log, Fail[i32] {
   defer Log.write(1)
   if stop_early { Fail.raise(0) }
   defer Log.write(2)

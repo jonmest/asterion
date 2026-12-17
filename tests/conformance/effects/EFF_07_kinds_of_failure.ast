@@ -1,8 +1,8 @@
-fn check[X](is_fine: Bool, error: X) -> () / {Fail[X]} {
+fn check[X](is_fine: Bool, error: X) -> () does Fail[X] {
   if !is_fine { Fail.raise(error) }
 }
 
-fn both[X, Y](first: X, second: Y, is_first: Bool) -> () / {Fail[X], Fail[Y]} {
+fn both[X, Y](first: X, second: Y, is_first: Bool) -> () does Fail[X], Fail[Y] {
   check(!is_first, first)
   check(false, second)
 }

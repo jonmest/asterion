@@ -7,7 +7,7 @@ import shop_api.{OrderId}
 import std/json.{Json}
 import std/random.{Random}
 
-pub fn with_postgres[T, E](body: fn() -> T / {OrderStore | E}) -> T / {Db, Random | E} {
+pub fn with_postgres[T, E](body: fn() -> T does (OrderStore, E)) -> T does Db, Random, E {
   handle body() {
     OrderStore.new_id() => resume(random_id())
     OrderStore.load(id) => resume((try load(id)).map_err(explain))
@@ -15,13 +15,13 @@ pub fn with_postgres[T, E](body: fn() -> T / {OrderStore | E}) -> T / {Db, Rando
   }
 }
 
-fn load(id: OrderId) -> Array[Event] / {Db, Fail[DbError]} {
+fn load(id: OrderId) -> Array[Event] does Db, Fail[DbError] {
   Db.query(sql"select event from order_events where order_id = ${id.display()} order by position")
     |> postgres.decode_rows()
 }
 
 /// The table's primary key is (order_id, position), so two writers cannot both succeed.
-fn append(id: OrderId, seen: usize, events: Array[Event]) -> Unit / {Db, Fail[DbError]} {
+fn append(id: OrderId, seen: usize, events: Array[Event]) -> Unit does Db, Fail[DbError] {
   postgres.transaction(|tx| {
     for (index, event) in events.with_index() {
       tx.run(
@@ -31,7 +31,7 @@ fn append(id: OrderId, seen: usize, events: Array[Event]) -> Unit / {Db, Fail[Db
   })
 }
 
-fn random_id() -> OrderId / {Random} {
+fn random_id() -> OrderId does Random {
   match try shop_api.order_id(Random.text(26)) {
     Ok(id) => id
     Err(problem) => panic(problem)

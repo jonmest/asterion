@@ -8,24 +8,24 @@ import std/console.{Console}
 
 type Code = i32
 
-fn main(count: i32) -> Code / {Console} { Console.print("a"); count }
+fn main(count: i32) -> Code does Console { Console.print("a"); count }
 ----
 effect Store { fn load() -> i32 }
 
-fn main() -> Unit / {Store} { let _ = Store.load() }
+fn main() -> Unit does Store { let _ = Store.load() }
 ----
 effect Console { fn print(text: String) -> Unit }
 
-fn main() -> Unit / {Console} { Console.print("not the one of the system") }
+fn main() -> Unit does Console { Console.print("not the one of the system") }
 ----
 import std/console.{Console}
 
 type Problem = | Missing | Broken
 
-fn main() -> Unit / {Console, Fail[String], Fail[Problem]} {
+fn main() -> Unit does Console, Fail[String], Fail[Problem] {
   Console.print("a")
   if true { Fail.raise("b") }
   Fail.raise(Missing)
 }
 ----
-fn main() -> Unit / {Fail[List[i32]], Fail[()]} { if true { Fail.raise([1]) }; Fail.raise(()) }
+fn main() -> Unit does Fail[List[i32]], Fail[()] { if true { Fail.raise([1]) }; Fail.raise(()) }

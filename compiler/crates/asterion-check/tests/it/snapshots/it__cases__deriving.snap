@@ -1,5 +1,6 @@
 ---
 source: crates/asterion-check/tests/it/cases.rs
+assertion_line: 122
 expression: "report(include_str!(\"../cases/deriving.txt\"))"
 ---
 type Plain = { x: i32 }
@@ -61,7 +62,7 @@ opaque type B = i32 deriving (Eq)
 
 type A[T] = i32 deriving (Eq)
 type B[once T] = { x: T } deriving (Eq)
-type C[E] = { run: fn() -> Unit / E } deriving (Eq, Ord)
+type C[E] = { run: fn() -> Unit does E } deriving (Eq, Ord)
 type D = { x: i32 } deriving (Eq.Ord)
 => main:1 error[TYP-24] `Eq`: an alias has all implementations of its type already
 => main:2 error[MODE-01] `T`: `once` is not supported yet
@@ -71,7 +72,7 @@ type D = { x: i32 } deriving (Eq.Ord)
 trait Show { fn show(self) -> String }
 trait Make { fn make() -> Option[Self] }
 trait Each { fn each(self, f: fn(Self) -> Unit) -> Unit }
-trait Stop { fn stop(self) -> Unit / {Fail[Self]} }
+trait Stop { fn stop(self) -> Unit does Fail[Self] }
 trait Fine { fn fine(self, f: fn() -> Self) -> Unit }
 trait Sized: Show { fn size(self) -> i32 }
 impl Show for i32 { fn show(self) -> String { "" } }

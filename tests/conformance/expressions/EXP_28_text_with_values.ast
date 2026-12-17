@@ -46,7 +46,7 @@ test "characters that mean something in JavaScript" {
   assert("`\${x}` $ ${x} \\ \" $" == "`\${x}` $ 1 \\ \" $")
 }
 
-fn number(text: String, value: i32) -> i32 / {Console} {
+fn number(text: String, value: i32) -> i32 does Console {
   Console.print(text)
   value
 }

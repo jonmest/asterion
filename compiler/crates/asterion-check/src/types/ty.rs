@@ -22,9 +22,9 @@ pub enum Ty {
     Param(ParamId),
     /// `(A, B)`
     Tuple(Box<[TyId]>),
-    /// `fn(A) -> B / E`
+    /// `fn(A) -> B does E`
     Function(Function),
-    /// What code can do besides having a result, as in `{Fail[X] | E}` (EFF-07).
+    /// What code can do besides having a result, as in `Fail[X], E` (EFF-07).
     Row(Row),
     /// `Fail[X]`. Only in a row.
     Effect(ItemId, Box<[TyId]>),

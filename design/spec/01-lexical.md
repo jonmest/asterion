@@ -18,7 +18,7 @@
 
 ## 4. Keywords
 - **[LEX-11]** The following tokens are reserved keywords and SHALL NOT be used as identifiers (`module` is reserved for future use):
-  - Declarations: `module`, `import`, `pub`, `type`, `opaque`, `unboxed`, `trait`, `impl`, `effect`, `fn`, `let`, `mut`, `extern`, `test`, `deriving`
+  - Declarations: `module`, `import`, `pub`, `type`, `opaque`, `unboxed`, `trait`, `impl`, `effect`, `fn`, `does`, `let`, `mut`, `extern`, `test`, `deriving`
   - Control flow: `match`, `if`, `else`, `for`, `while`, `in`, `break`, `continue`, `return`, `defer`, `handle`, `resume`, `try`, `with`
   - Modes & literals: `local`, `kept`, `unique`, `once`, `true`, `false`, `self`, `Self`
 

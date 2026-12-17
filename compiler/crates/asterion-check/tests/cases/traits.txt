@@ -22,7 +22,7 @@ impl NoFail for i32 {}
 trait Safe: NoFail {}
 trait Show { fn show(self) -> String }
 impl[T: NoFail] Show for List[T] { fn show(self) -> String { "" } }
-impl[E] Show for fn() -> i32 / E { fn show(self) -> String { "" } }
+impl[E] Show for fn() -> i32 does E { fn show(self) -> String { "" } }
 ----
 trait A: B {}
 trait B: C {}
@@ -50,5 +50,5 @@ impl[T] Show for Number[T] { fn show(self) -> String { "" } }
 impl[T: Show[Item = i32]] Show for List[T] { fn show(self) -> String { "" } }
 ----
 trait Show { fn show(self) -> String }
-impl[E] Show for fn() -> i32 / E { fn show(self) -> String { "" } }
+impl[E] Show for fn() -> i32 does E { fn show(self) -> String { "" } }
 impl Show for fn() -> i32 { fn show(self) -> String { "" } }

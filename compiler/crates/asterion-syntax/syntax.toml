@@ -2,7 +2,7 @@
 # the typed wrappers in `ast` (PAT-08).
 
 keywords = [
-  "break", "continue", "defer", "deriving", "effect", "else", "extern", "false", "fn", "for",
+  "break", "continue", "defer", "deriving", "does", "effect", "else", "extern", "false", "fn", "for",
   "handle", "if", "impl", "import", "in", "kept", "let", "local", "match", "module", "mut", "once",
   "opaque", "pub", "resume", "return", "self", "Self", "test", "trait", "true", "try", "type",
   "unboxed", "unique", "while", "with",
@@ -102,8 +102,8 @@ PathType = { name = "TypeName", arguments = "TypeArgs" }
 TupleType = { elements = "Type*" }
 FnType = { params = "TupleType", return_type = "Type#2", effects = "Row" }
 TypeName = { modules = "LowerIdent*", name = "UpperIdent" }
-TypeArgs = { types = "Type*", rows = "Row*" }
-Row = { effects = "EffectRef*", variable = "UpperIdent" }
+TypeArgs = { types = "Type*" }
+Row = { effects = "EffectRef*" }
 EffectRef = { name = "TypeName", arguments = "TypeArgs" }
 
 Block = { statements = "Statement*" }

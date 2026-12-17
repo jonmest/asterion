@@ -130,11 +130,11 @@ fn apply_to(value: i32, change: fn(i32) -> i32) -> i32 { apply(change: change, v
 fn failures() {
     assert_snapshot!(core(
         "
-fn check(x: i32) -> i32 / {Fail[i32]} { if x < 0 { Fail.raise(x) } else { x } }
+fn check(x: i32) -> i32 does Fail[i32] { if x < 0 { Fail.raise(x) } else { x } }
 fn caught(x: i32) -> Result[i32, i32] { try check(x) }
-fn passed_on(x: Result[i32, Bool]) -> i32 / {Fail[Bool]} { x? }
-fn attempt[T, E](code: fn() -> T / {Fail[i32] | E}) -> Result[T, i32] / E { try code() }
-fn hidden[E](code: fn() -> i32 / E) -> Result[i32, i32] / E { attempt(code) }
+fn passed_on(x: Result[i32, Bool]) -> i32 does Fail[Bool] { x? }
+fn attempt[T, E](code: fn() -> T does (Fail[i32], E)) -> Result[T, i32] does E { try code() }
+fn hidden[E](code: fn() -> i32 does E) -> Result[i32, i32] does E { attempt(code) }
 "
     ));
 }
@@ -145,8 +145,8 @@ fn handlers() {
     assert_snapshot!(core(
         "
 effect Store { fn load(id: i32) -> i32; fn save(id: i32, total: i32) -> Unit }
-effect Db { fn query(table: i32) -> i32 / {Fail[Bool]} }
-fn update() -> Unit / {Store} { Store.save(total: Store.load(1), id: 2) }
+effect Db { fn query(table: i32) -> i32 does Fail[Bool] }
+fn update() -> Unit does Store { Store.save(total: Store.load(1), id: 2) }
 fn answer() -> Bool {
   handle update() {
     Store.load(id) => resume(id)
@@ -154,9 +154,9 @@ fn answer() -> Bool {
     return () => true
   }
 }
-fn query() -> i32 / {Db, Fail[Bool]} { Db.query(1) }
+fn query() -> i32 does Db, Fail[Bool] { Db.query(1) }
 fn caught() -> Result[i32, Bool] { try handle query() { Db.query(_) => resume(Err(false)) } }
-fn passed() -> fn(i32) -> i32 / {Store} { Store.load }
+fn passed() -> fn(i32) -> i32 does Store { Store.load }
 "
     ));
 }
@@ -167,7 +167,7 @@ fn deferred_code() {
     assert_snapshot!(core(
         "
 effect Log { fn write(step: i32) -> Unit }
-fn work() -> i32 / {Log} { defer Log.write(2); Log.write(1); defer { let x = 3; Log.write(x) }; 4 }
+fn work() -> i32 does Log { defer Log.write(2); Log.write(1); defer { let x = 3; Log.write(x) }; 4 }
 "
     ));
 }

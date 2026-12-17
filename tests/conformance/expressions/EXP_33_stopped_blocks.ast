@@ -4,7 +4,7 @@ effect Log { fn write(step: i32) -> Unit }
 effect Ask { fn ask() -> i32 }
 
 // The steps in the order in which they happen, as the digits of a number.
-fn order[E](code: fn() -> Unit / {Log | E}) -> i32 / E {
+fn order[E](code: fn() -> Unit does (Log, E)) -> i32 does E {
   let (steps, _) = handle code() {
     Log.write(step) => {
       let (later, place) = resume(())
@@ -15,7 +15,7 @@ fn order[E](code: fn() -> Unit / {Log | E}) -> i32 / E {
   steps
 }
 
-fn fails() -> i32 / {Log, Fail[String]} {
+fn fails() -> i32 does Log, Fail[String] {
   defer Log.write(3)
   defer Log.write(2)
   Log.write(1)
@@ -30,7 +30,7 @@ test "a failure" {
   assert(steps == 1234)
 }
 
-fn unwrap(value: Result[i32, String]) -> i32 / {Log, Fail[String]} {
+fn unwrap(value: Result[i32, String]) -> i32 does Log, Fail[String] {
   defer Log.write(1)
   value? + 1
 }

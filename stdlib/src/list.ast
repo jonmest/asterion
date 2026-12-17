@@ -8,17 +8,17 @@ pub opaque type List[T] =
   | Link(T, List[T])
 
 /// Changes each element.
-pub fn map[A, B, E](items: List[A], change: fn(A) -> B / E) -> List[B] / E {
+pub fn map[A, B, E](items: List[A], change: fn(A) -> B does E) -> List[B] does E {
   reverse(items.fold([], |done, item| [change(item), ..done]))
 }
 
 /// Keeps the elements for which `condition` is true.
-pub fn filter[T, E](items: List[T], condition: fn(T) -> Bool / E) -> List[T] / E {
+pub fn filter[T, E](items: List[T], condition: fn(T) -> Bool does E) -> List[T] does E {
   reverse(items.fold([], |done, item| if condition(item) { [item, ..done] } else { done }))
 }
 
 /// Combines all elements into one value. It begins with `start`, and adds one element at a time.
-pub fn fold[T, R, E](items: List[T], start: R, combine: fn(R, T) -> R / E) -> R / E {
+pub fn fold[T, R, E](items: List[T], start: R, combine: fn(R, T) -> R does E) -> R does E {
   match items {
     [] => start
     [first, ..rest] => fold(rest, combine(start, first), combine)

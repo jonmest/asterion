@@ -136,7 +136,7 @@ fn closure(p: &mut Parser<'_>) -> Value {
     params.complete(p, SyntaxKind::ClosureParamList);
     if p.eat(SyntaxKind::Arrow) {
         types::ty(p);
-        types::optional_row(p);
+        types::optional_row(p, types::Effects::Listed);
         statements::block(p);
     } else {
         statements::body(p);

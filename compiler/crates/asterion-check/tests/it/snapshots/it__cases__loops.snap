@@ -1,5 +1,6 @@
 ---
 source: crates/asterion-check/tests/it/cases.rs
+assertion_line: 92
 expression: "report(include_str!(\"../cases/loops.txt\"))"
 ---
 type Order = { id: i32, size: (i32, i32) }
@@ -53,13 +54,13 @@ fn five(mut x: i32) -> List[i32] { [1, 2].map(|y| x + y) }
 => main:5 error[MODE-20] `x`: closures that use a `mut` variable from outside are not supported yet (copy its value before the closure, as in `let now = x`)
 
 effect Ask { fn ask() -> i32 }
-fn one(f: fn() -> i32 / {Ask}) -> i32 {
+fn one(f: fn() -> i32 does Ask) -> i32 {
   handle f() { Ask.ask() => { while true { return 1 }; resume(1) } }
 }
-fn two(f: fn() -> i32 / {Ask}) -> i32 {
+fn two(f: fn() -> i32 does Ask) -> i32 {
   handle f() { Ask.ask() => { while true { let _ = resume(1) }; 2 } }
 }
-fn three(f: fn() -> i32 / {Ask}) -> i32 {
+fn three(f: fn() -> i32 does Ask) -> i32 {
   let mut asked = 0
   let result = handle f() { Ask.ask() => { asked = asked + 1; while asked > 5 { break }; resume(asked) } }
   result + asked

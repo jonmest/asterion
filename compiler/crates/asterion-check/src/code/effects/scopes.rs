@@ -213,10 +213,8 @@ impl Checker<'_, '_> {
             Limit::Signature => {
                 let function = self.text(self.item.name);
                 let has_none = self.unifier.effects(need.to).known.is_empty();
-                let add = if has_none && matches!(self.unifier.get(effect), Ty::Param(_)) {
-                    format!("write `/ {text}` after the type of the result")
-                } else if has_none {
-                    format!("write `/ {{{text}}}` after the type of the result")
+                let add = if has_none {
+                    format!("write `does {text}` after the type of the result")
                 } else {
                     format!("add `{text}` to the effects of `{function}`")
                 };

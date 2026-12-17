@@ -2,7 +2,7 @@
 
 effect Log { fn write(step: i32) -> Unit }
 
-fn work() -> i32 / {Log} {
+fn work() -> i32 does Log {
   defer Log.write(1)
   2
 }

@@ -81,9 +81,9 @@ pub effect Fail[E] {
 pub trait NoFail {}
 
 extern "intrinsic" {
-  fn stop(message: String) -> Never / {}
-  fn quote(text: String) -> String / {}
-  fn quote_character(character: Char) -> String / {}
+  fn stop(message: String) -> Never does ()
+  fn quote(text: String) -> String does ()
+  fn quote_character(character: Char) -> String does ()
 }
 
 /// Stops the program, because it has a bug.

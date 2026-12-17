@@ -99,8 +99,8 @@ impl<T: Lookup> Writer<'_, '_, T> {
             Ty::Function(function) => {
                 let result = self.write(function.result, style, depth + 1);
                 let effects = match self.write(function.row, style, depth + 1) {
-                    row if row == "{}" => String::new(),
-                    row => format!(" / {row}"),
+                    row if row == "()" => String::new(),
+                    row => format!(" does {row}"),
                 };
                 format!("fn({}) -> {result}{effects}", list(&function.parameters))
             }
@@ -108,7 +108,7 @@ impl<T: Lookup> Writer<'_, '_, T> {
         }
     }
 
-    /// `E`, `{Fail[X]}`, or `{Fail[X] | E}`
+    /// `E`, `Fail[X]`, `(Fail[X], E)`, or `()`, as in a type (GRM-22)
     fn row(&self, row: TyId, style: Style, depth: usize) -> String {
         let mut effects = Vec::new();
         let mut parameters = Vec::new();
@@ -126,11 +126,10 @@ impl<T: Lookup> Writer<'_, '_, T> {
             }
             next = row.rest;
         }
-        let (effects, parameters) = (effects.join(", "), parameters.join(" | "));
-        match (effects.is_empty(), parameters.is_empty()) {
-            (_, true) => format!("{{{effects}}}"),
-            (true, false) => parameters,
-            (false, false) => format!("{{{effects} | {parameters}}}"),
+        effects.append(&mut parameters);
+        match &effects[..] {
+            [only] => only.clone(),
+            _ => format!("({})", effects.join(", ")),
         }
     }
 

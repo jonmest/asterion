@@ -1,8 +1,8 @@
 trait Check {
-  fn check(self, is_fine: Bool) -> Self / {Fail[Self]} {
+  fn check(self, is_fine: Bool) -> Self does Fail[Self] {
     if is_fine { self } else { Fail.raise(self) }
   }
-  fn first(self) -> Self / {Fail[Self]}
+  fn first(self) -> Self does Fail[Self]
 }
 
 type Plain = | Plain
@@ -10,7 +10,7 @@ type Plain = | Plain
 impl Check for i32 { fn first(self) -> i32 { self } }
 impl Check for Plain { fn first(self) -> Plain { self } }
 impl[T] Check for List[T] {
-  fn first(self) -> List[T] / {Fail[List[T]]} {
+  fn first(self) -> List[T] does Fail[List[T]] {
     match self { [] => Fail.raise(self), _ => self }
   }
 }

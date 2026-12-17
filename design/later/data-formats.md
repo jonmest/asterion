@@ -32,7 +32,7 @@
   ```ml
   pub opaque type Email = String deriving (Eq, Encode, Decode(parse))
 
-  pub fn parse(text: String) -> Email / {Fail[EmailError]} {
+  pub fn parse(text: String) -> Email does Fail[EmailError] {
     if text.contains("@") { Email(text) } else { Fail.raise(MissingAt) }
   }
   ```

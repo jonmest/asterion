@@ -1,16 +1,17 @@
 ---
 source: crates/asterion-check/tests/it/cases.rs
+assertion_line: 145
 expression: "report(include_str!(\"../cases/unsupported.txt\"))"
 ---
 effect Http { fn get(url: String) -> String }
 trait Show { fn show(self) -> String }
 impl Show for i32 { fn show(self) -> String { "" } }
-extern "c" { fn now() -> i64 / {} }
+extern "c" { fn now() -> i64 does () }
 type A = { x: i32 } deriving (Show)
 type B[T: Show] = { x: T }
 fn f(x: local i32) -> i32 { x }
-fn g() -> i32 / {Http} { 1 }
-fn h(f: fn() -> i32 / {Http}) -> i32 { 1 }
+fn g() -> i32 does Http { 1 }
+fn h(f: fn() -> i32 does Http) -> i32 { 1 }
 fn k(f: kept fn() -> i32) -> i32 { 1 }
 => main:4 error[FFI-01] `now`: `extern` is not supported yet
 => main:5 error[TYP-24] `A`: deriving this trait is not supported yet
@@ -31,7 +32,7 @@ fn k[T](x: T) -> T { x.copy() }
 fn l() -> Unit { let _ = try i32.parse("1") }
 => main:1 error[EXP-19] `for _ in 0..3 { () }`: `for` loops are not supported yet
 => main:5 error[EXP-42] `[1, 2]`: arrays are not supported yet (where a list is expected, this creates one, as in `let a: List[i32] = [1]`)
-=> main:6 error[EFF-06] `x?`: this can fail with `i32`, but the type of `f` does not say so (write `/ {Fail[i32]}` after the type of the result)
+=> main:6 error[EFF-06] `x?`: this can fail with `i32`, but the type of `f` does not say so (write `does Fail[i32]` after the type of the result)
 => main:7 error[EXP-39] `x.abs()`: there is no function `abs` for the type `i32`
-=> main:8 error[EFF-06] `i32.parse("1")`: `parse` can fail with `ParseError`, but the type of `i` does not say so (write `/ {Fail[ParseError]}` after the type of the result)
+=> main:8 error[EFF-06] `i32.parse("1")`: `parse` can fail with `ParseError`, but the type of `i` does not say so (write `does Fail[ParseError]` after the type of the result)
 => main:10 error[EXP-39] `x.copy()`: there is no function `copy` for the type `T`

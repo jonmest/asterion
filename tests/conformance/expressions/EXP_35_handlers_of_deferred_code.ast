@@ -2,7 +2,7 @@
 
 effect Count { fn next() -> i32; fn stop() -> Unit }
 
-fn work() -> i32 / {Count} {
+fn work() -> i32 does Count {
   defer { let _ = Count.next() }
   Count.next()
 }
@@ -11,7 +11,7 @@ test "the handler of the block" {
   assert(handle work() { Count.next() => resume(1) * 2 + 1, Count.stop() => 0 } == 7)
 }
 
-fn stopped() -> i32 / {Count} {
+fn stopped() -> i32 does Count {
   defer { let _ = Count.next() }
   Count.stop()
   1

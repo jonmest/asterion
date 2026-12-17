@@ -1,5 +1,6 @@
 ---
 source: crates/asterion-check/tests/it/cases.rs
+assertion_line: 104
 expression: "report(include_str!(\"../cases/trait_functions.txt\"))"
 ---
 trait Shape { fn area(self) -> i32 }
@@ -12,7 +13,7 @@ trait Shape {
   fn three(self, x: i32) -> i32
   fn four[A](self, x: A) -> i32
   fn five(self, x: Self) -> Self
-  fn six[A](self, f: fn() -> i32 / A) -> i32
+  fn six[A](self, f: fn() -> i32 does A) -> i32
   fn seven[A](self, f: A) -> i32
 }
 impl Shape for Option[i32] {
@@ -34,28 +35,28 @@ impl Shape for Option[i32] {
 => main:17 error[TYP-20] `A`: the trait does not ask for `Shape` here [line 8: the function in the trait `Shape`]
 
 import std/console.{Console}
-trait Save { fn save(self) -> Unit / {Fail[String]}; fn load() -> Unit }
-impl Save for i32 { fn save(self) -> Unit / {Fail[i32]} { () }; fn load() -> Unit / {Console} { () } }
-impl Save for i64 { fn save(self) -> Unit / {Console, Fail[String]} { () }; fn load() -> Unit { () } }
+trait Save { fn save(self) -> Unit does Fail[String]; fn load() -> Unit }
+impl Save for i32 { fn save(self) -> Unit does Fail[i32] { () }; fn load() -> Unit does Console { () } }
+impl Save for i64 { fn save(self) -> Unit does Console, Fail[String] { () }; fn load() -> Unit { () } }
 => main:3 error[EFF-09] `Fail[i32]`: the trait does not allow the effect `Fail[i32]` here [line 2: the function in the trait `Save`]
 => main:3 error[EFF-09] `Console`: the trait does not allow the effect `Console` here [line 2: the function in the trait `Save`]
 => main:4 error[EFF-09] `Console`: the trait does not allow the effect `Console` here [line 2: the function in the trait `Save`]
 
 trait Run { fn run(x: Self) -> i32 }
-impl[T] Run for Option[T] { fn run(x: Option[String]) -> i32 / T { 1 } }
-=> main:2 error[EFF-38] `fn run(x: Option[String]) -> i32 / T { 1 }`: this type parameter stands for a type, and not for effects
+impl[T] Run for Option[T] { fn run(x: Option[String]) -> i32 does T { 1 } }
+=> main:2 error[EFF-38] `fn run(x: Option[String]) -> i32 does T { 1 }`: this type parameter stands for a type, and not for effects
 => main:2 error[TYP-19] `Option[String]`: the trait needs `Option[T]` here, and not `Option[String]` [line 1: the function in the trait `Run`]
 
-trait Save { fn one(self) -> Unit / {Fail[String]}; fn two(self) -> Unit / {Fail[Option]} }
+trait Save { fn one(self) -> Unit does Fail[String]; fn two(self) -> Unit does Fail[Option] }
 impl Save for i32 {
-  fn one(self) -> Unit / {Fail[String], Fail[i32]} { () }
-  fn two(self) -> Unit / {Fail[String]} { () }
+  fn one(self) -> Unit does Fail[String], Fail[i32] { () }
+  fn two(self) -> Unit does Fail[String] { () }
 }
 => main:1 error[TYP-14] `Option`: `Option` needs a type argument, as in `Option[i32]`
 => main:3 error[EFF-09] `Fail[i32]`: the trait does not allow the effect `Fail[i32]` here [line 1: the function in the trait `Save`]
 
 trait Run { fn run[E](self) -> i32 }
-impl Run for i32 { fn run[E](self) -> i32 / E { 1 } }
+impl Run for i32 { fn run[E](self) -> i32 does E { 1 } }
 => main:2 error[TYP-20] `E`: in the trait, this stands for a type [line 1: the function in the trait `Run`]
 
 trait Run { fn run[E: NoFail](self) -> i32 }

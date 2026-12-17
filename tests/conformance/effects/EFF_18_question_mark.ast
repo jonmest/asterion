@@ -2,7 +2,7 @@ fn half(number: i32) -> Result[i32, i32] {
   if number % 2 == 0 { Ok(number / 2) } else { Err(number) }
 }
 
-fn quarter(number: i32) -> i32 / {Fail[i32]} { half(half(number)?)? }
+fn quarter(number: i32) -> i32 does Fail[i32] { half(half(number)?)? }
 
 fn result(number: i32) -> i32 {
   match try quarter(number) {

@@ -12,7 +12,7 @@ trait Show { fn name(self) -> i32 { 1 } }
 impl Show for Bool {}
 
 // The type parameter is called like the function in JavaScript would be.
-fn fail[Show_name](value: Show_name, number: i32) -> i32 / {Fail[Show_name]} {
+fn fail[Show_name](value: Show_name, number: i32) -> i32 does Fail[Show_name] {
   let name = true.name()
   if name == number { Fail.raise(value) } else { name }
 }
