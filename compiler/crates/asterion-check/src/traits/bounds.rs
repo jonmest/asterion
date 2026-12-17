@@ -93,6 +93,17 @@ pub(crate) fn problem_of_generic(
             let message = format!("the trait `{of}` has no type called `{name}`");
             return Some((binding.node, SpecRule::TYP_34, message));
         }
+        for binding in &bound.bindings {
+            let mut with_name = traits.iter().filter(|of| has(**of, binding.name, context));
+            if let Some(one) = with_name.next()
+                && let Some(other) = with_name.find(|of| *of != one)
+            {
+                let name = context.text(binding.name);
+                let (one, other) = (context.text(one.name), context.text(other.name));
+                let message = format!("`{name}` can be the type of `{one}` or of `{other}`");
+                return Some((binding.node, SpecRule::TYP_34, message));
+            }
+        }
     }
     let fixed = fixed(&generic.bounds, context);
     for (position, second) in fixed.iter().enumerate() {

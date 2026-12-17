@@ -85,12 +85,13 @@ impl Search<'_, '_> {
             Ty::Error(_) => Ok(Answer::Is(of)),
             Ty::Variable(_) => Ok(Answer::Waits),
             Ty::Param(parameter) if self.has_bound(parameter, wanted.by) => {
-                Ok(self.of_parameter(parameter, wanted))
+                match self.of_parameter(parameter, wanted) {
+                    // An implementation for every type can still say it.
+                    Answer::Open => self.of_open_type(of, wanted),
+                    answer @ (Answer::Is(_) | Answer::Waits) => Ok(answer),
+                }
             }
-            Ty::Associated(_) => match self.of_type(of, wanted) {
-                Err(Missing::Implementation { .. }) => Ok(Answer::Open),
-                answer => answer,
-            },
+            Ty::Associated(_) => self.of_open_type(of, wanted),
             // For a type parameter without a bound, only an implementation for every type can say
             // it, as in `impl[T] Show for T`.
             Ty::Param(_)
@@ -101,6 +102,15 @@ impl Search<'_, '_> {
             | Ty::Function(_)
             | Ty::Row(_)
             | Ty::Effect(..) => self.of_type(of, wanted),
+        }
+    }
+
+    /// The answer for a type that is not known here. Without an implementation that fits, it stays
+    /// open.
+    fn of_open_type(&mut self, of: TyId, wanted: Associated) -> Result<Answer, Missing> {
+        match self.of_type(of, wanted) {
+            Err(Missing::Implementation { .. }) => Ok(Answer::Open),
+            answer => answer,
         }
     }
 

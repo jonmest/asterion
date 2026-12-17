@@ -29,3 +29,6 @@ fn j() -> Unit { for x in [] { () } }
 => main:9 error[EXP-07] `x`: `x` cannot be changed [line 9: write `mut x` to allow it]
 => main:10 warning[ARC-21] `x`: `x` is never used; write `_` if that is on purpose
 => main:10 error[TYP-41] `[]`: the type of this is not known here (write it down, as in `let x: i32 = ...`)
+
+fn never() -> i32 { let _ = (return 6).."not a number"; 0 }
+=> main:1 error[EXP-19] `(return 6).."not a number"`: ranges are only for whole numbers, and not for `String`

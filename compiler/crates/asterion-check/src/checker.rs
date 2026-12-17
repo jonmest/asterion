@@ -354,6 +354,8 @@ impl<'program> Checker<'program, '_> {
         self.check_effects_of_test();
         self.check_deferred();
         self.check_bounds();
+        self.unifier.use_number_defaults();
+        self.settle_associated_types();
         self.unifier.use_defaults();
         self.settle_associated_types();
         self.report_unknown();

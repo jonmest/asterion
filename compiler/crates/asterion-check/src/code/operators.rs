@@ -101,15 +101,16 @@ impl Checker<'_, '_> {
         let node = self.node(id);
         let ty = self.expr(left, None);
         // Code that never has a value fits everywhere (TYP-04), and nothing after it runs.
-        if let Ty::Primitive(Primitive::Never) = self.unifier.get(ty) {
-            self.expr(right, None);
-            return ty;
-        }
+        let never = self.unifier.is(ty, Primitive::Never).then_some(ty);
         let because = Because::Left(left);
-        self.expr(right, Some(Want { ty, because }));
+        let ty = if never.is_some() {
+            self.expr(right, None)
+        } else {
+            self.expr(right, Some(Want { ty, because }))
+        };
         let is_possible = match self.unifier.get(ty) {
+            Ty::Primitive(Primitive::Never) | Ty::Error(_) => true,
             Ty::Primitive(primitive) => primitive.integer_range().is_some(),
-            Ty::Error(_) => true,
             Ty::Variable(_) => self.unifier.kind(ty) != Some(VariableKind::Float),
             Ty::Array(_)
             | Ty::Named(..)
@@ -124,6 +125,9 @@ impl Checker<'_, '_> {
             let ty = self.writer().text(ty);
             let message = format!("ranges are only for whole numbers, and not for `{ty}`");
             return self.fail(SpecRule::EXP_19, node, message);
+        }
+        if let Some(never) = never {
+            return never;
         }
         let Some(item) = self.context.range(operator) else {
             return self.fail_broken(node, "the prelude has no ranges");

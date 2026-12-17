@@ -68,10 +68,39 @@ impl Checker<'_, '_> {
 
     /// Checks that a value of the type `ty` can look like a pattern of the type `found`.
     pub(crate) fn fit(&mut self, found: TyId, ty: TyId, node: NodeId) {
+        // There is never a value to compare with (TYP-04), so the parts are never used either.
+        if self.unifier.is(ty, Primitive::Never) {
+            self.never_used(found);
+            return;
+        }
         if self.unifier.unify(ty, found).is_err() {
             let (ty, found) = self.writer().both(ty, found);
             let message = format!("this fits only `{found}`, but the value is `{ty}`");
             self.fail(SpecRule::EXP_13, node, message);
+        }
+    }
+
+    /// Gives the unknown parts of the type of a pattern the type `Never`.
+    fn never_used(&mut self, found: TyId) {
+        let never = self.unifier.types.primitive(Primitive::Never);
+        let parts = match self.unifier.get(found) {
+            Ty::Tuple(parts) | Ty::Named(_, parts) => parts.clone(),
+            Ty::Array(element) => Box::new([*element]),
+            Ty::Variable(_) => {
+                // An unknown type can become any other.
+                let _is_possible = self.unifier.unify(found, never);
+                return;
+            }
+            Ty::Primitive(_)
+            | Ty::Param(_)
+            | Ty::Associated(_)
+            | Ty::Function(_)
+            | Ty::Row(_)
+            | Ty::Error(_)
+            | Ty::Effect(..) => return,
+        };
+        for part in parts {
+            self.never_used(part);
         }
     }
 

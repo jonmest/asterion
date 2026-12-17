@@ -144,3 +144,34 @@ test "a fixed type can have effects" {
 test "a function of an implementation can fix the same types as the trait" {
   assert(Counter { count: 1 }.take([1, 2]) == 4 && Counter { count: 0 }.take(1..=3) == 6)
 }
+
+effect Log { fn write(text: String) -> Unit }
+
+impl Runner for i32 {
+  type Action = fn() -> i32 does Log
+  fn action(self) -> fn() -> i32 does Log {
+    || {
+      Log.write("called")
+      self
+    }
+  }
+}
+
+fn logged() -> i32 does Log { run(7) }
+
+fn grown[T: Grow](value: T) -> Wrap[T] { value.grow() }
+
+test "a number gets its type before the effects of a fixed type are found" {
+  let mut written = ""
+  let found = handle logged() {
+    Log.write(text) => {
+      written = text
+      resume(())
+    }
+  }
+  assert(found == 7 && written == "called")
+}
+
+test "a bound does not hide an implementation for every type" {
+  assert(grown(1) == Wrap { inside: 1 })
+}

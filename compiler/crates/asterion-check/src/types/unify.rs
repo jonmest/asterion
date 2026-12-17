@@ -327,6 +327,20 @@ impl Unifier {
         default
     }
 
+    /// Gives numbers their usual types (LEX-13). This comes before the other defaults, because the
+    /// type of a number can say what the effects of a function are (TYP-34).
+    pub(crate) fn use_number_defaults(&mut self) {
+        let unknown: Vec<_> = self.unknown().collect();
+        for Unknown { id, .. } in unknown {
+            let default = match self.variables[id].kind {
+                VariableKind::Integer => self.types.primitive(Primitive::I32),
+                VariableKind::Float => self.types.primitive(Primitive::F64),
+                VariableKind::Row | VariableKind::Any => continue,
+            };
+            self.bind(id, default);
+        }
+    }
+
     /// Gives numbers their usual types (LEX-13), holes the type `Never`, because code never gets
     /// past them, and functions no more effects than they were found to have.
     pub(crate) fn use_defaults(&mut self) {

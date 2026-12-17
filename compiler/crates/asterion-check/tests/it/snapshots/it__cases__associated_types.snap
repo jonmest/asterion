@@ -96,3 +96,10 @@ impl Base for Foo { type Item = i32 }
 impl Sub for Foo { fn get(self) -> Self.Item { self.x } }
 => main:2 error[EFF-06] `(r.get())()`: this can have any effect of `E`, but the type of `effects` does not say so (write `does E` after the type of the result)
 => main:7 error[TYP-34] `Item`: `Self.Item` is not known here; write the type itself, or `type Item = ...` above this
+
+trait A { type Item; fn a(self) -> Self.Item }
+trait B { type Item; fn b(self) -> Self.Item }
+trait C: A + B {}
+fn unclear[T: C[Item = String]](x: T) -> String { x.b() }
+fn clear[T: C + B[Item = String]](x: T) -> String { x.b() }
+=> main:4 error[TYP-34] `Item`: `Item` can be the type of `B` or of `A`

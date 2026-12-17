@@ -8,3 +8,5 @@ fn g() -> Unit { for Some(x) in [Some(1)] { assert(x == 1) } }
 fn h[I: Iter](items: I) -> Unit { for x in items { let y: i32 = x } }
 fn i() -> Unit { for x in 0..3 { x = 2 } }
 fn j() -> Unit { for x in [] { () } }
+----
+fn never() -> i32 { let _ = (return 6).."not a number"; 0 }

@@ -66,3 +66,9 @@ trait Sub: Base { fn get(self) -> Self.Item }
 type Foo = { x: i32 }
 impl Base for Foo { type Item = i32 }
 impl Sub for Foo { fn get(self) -> Self.Item { self.x } }
+----
+trait A { type Item; fn a(self) -> Self.Item }
+trait B { type Item; fn b(self) -> Self.Item }
+trait C: A + B {}
+fn unclear[T: C[Item = String]](x: T) -> String { x.b() }
+fn clear[T: C + B[Item = String]](x: T) -> String { x.b() }

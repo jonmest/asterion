@@ -235,7 +235,8 @@ pub enum Expr {
         name: String,
     },
     /// Calculates with two numbers. With whole numbers, this panics if the result does not fit the
-    /// type (TYP-43), or if the right one is zero in a division (TYP-44).
+    /// type (TYP-43), or if the right one is zero in a division (TYP-44). The remainder of the
+    /// smallest number and `-1` is zero, which a machine has to be told: its division fails there.
     Arithmetic {
         /// What is calculated.
         operator: Arithmetic,

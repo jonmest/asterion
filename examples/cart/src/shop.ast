@@ -23,8 +23,11 @@ impl Add for Money {
 impl Display for Money {
   fn display(self) -> String {
     let Money(amount) = self
-    let rest = amount % 100
-    if rest < 10 { "${amount / 100}.0${rest} €" } else { "${amount / 100}.${rest} €" }
+    let sign = if amount < 0 { "-" } else { "" }
+    // The parts are calculated before the sign is removed, so that the smallest number works.
+    let euros = if amount < 0 { 0 - amount / 100 } else { amount / 100 }
+    let rest = if amount < 0 { 0 - amount % 100 } else { amount % 100 }
+    if rest < 10 { "${sign}${euros}.0${rest} €" } else { "${sign}${euros}.${rest} €" }
   }
 }
 
@@ -65,6 +68,7 @@ pub fn place(items: Array[Item], number: i32) -> Result[String, OrderError] {
 test "money is shown with two decimals" {
   assert("${cents(705)}" == "7.05 €")
   assert("${cents(1200)}" == "12.00 €")
+  assert("${cents(-50)}" == "-0.50 €" && "${cents(-105)}" == "-1.05 €")
 }
 
 test "the shop refuses orders that it cannot fulfil" {

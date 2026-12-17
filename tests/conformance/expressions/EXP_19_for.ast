@@ -158,3 +158,17 @@ test "a state that is not from the range ends the loop" {
   assert((0..4).next(Some(4)) == None && (0..4).next(Some(9)) == None)
   assert((0..=4).next(Some(4)) == Some((4, None)) && (0..=4).next(Some(5)) == None)
 }
+
+fn stops_with_parts() -> i32 {
+  for (a, b) in (return 7) { let _ = a + b }
+  0
+}
+
+fn stops_in_let() -> i32 {
+  let (a, b) = return 8
+  a + b
+}
+
+test "a pattern fits code that never has a value" {
+  assert(stops_with_parts() == 7 && stops_in_let() == 8)
+}
