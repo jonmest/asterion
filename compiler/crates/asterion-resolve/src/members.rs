@@ -1,0 +1,104 @@
+//! What is special about functions in traits and implementations: `self`, `Self`, and the type
+//! parameters around them (TYP-19).
+
+use asterion_diag::Report;
+use asterion_span::NodeId;
+use asterion_spec::SpecRule;
+use asterion_syntax::SyntaxToken;
+use asterion_syntax::ast::{self, AstNode};
+
+use crate::lowering::{Lowering, SELF_TYPE};
+use crate::signature::{Bound, Generic, Parameter};
+use crate::source_map::{Declaration, Parent};
+use crate::types;
+use crate::types::{ParamId, TypeRef};
+
+impl Lowering<'_> {
+    /// The type parameters of a declaration, after those of the trait or implementation around it.
+    pub(crate) fn all_generics(&mut self, declaration: &Declaration) -> Vec<Generic> {
+        let names = |list: Option<&ast::GenericParams>| -> Vec<SyntaxToken> {
+            let params = list.into_iter().flat_map(ast::GenericParams::params);
+            params.filter_map(|param| param.name()).collect()
+        };
+        let outer = declaration.outer_generics();
+        let own = declaration.syntax.generics();
+        let outer_names = names(outer.as_ref());
+        self.check_unique("type parameters", names(own.as_ref()));
+        for name in names(own.as_ref()) {
+            if let Some(first) = outer_names.iter().find(|first| first.text() == name.text()) {
+                let message = format!(
+                    "the implementation already has a type parameter called `{}`",
+                    name.text()
+                );
+                let report = Report::new(SpecRule::MOD_29, self.place(self.node(name)), message);
+                let first = self.place(self.node(first.clone()));
+                self.diagnostics.error(report.label(first, "this one"));
+            }
+        }
+        let own_params = self.type_params.split_off(self.outer_params);
+        let mut generics = self.reported_elsewhere(|lowering| lowering.generics(outer.as_ref()));
+        self.type_params.extend(own_params);
+        if let Parent::Trait(parent, _) = declaration.parent {
+            let node = NodeId::ROOT;
+            generics.push(Generic {
+                name: self.names.program.symbols.intern(SELF_TYPE),
+                is_once: false,
+                bounds: vec![Bound {
+                    of: Ok(parent),
+                    bindings: Vec::new(),
+                    node,
+                }],
+                node,
+            });
+        }
+        generics.extend(self.generics(own.as_ref()));
+        generics
+    }
+
+    /// `self`, which only the first parameter of a function in a trait or implementation can be.
+    pub(crate) fn self_parameter(
+        &mut self,
+        list: &ast::ParamList,
+        parent: &Parent,
+    ) -> Option<Parameter> {
+        let own = list.self_param()?;
+        let node = self.node(own.syntax().clone());
+        let self_type = match parent {
+            Parent::Trait(..) => TypeRef::Param(ParamId::new(0)),
+            Parent::Impl(..) => self.types[self.self_type?].content.clone(),
+            Parent::File | Parent::ExternBlock => {
+                let message = "only functions in traits and implementations have `self`";
+                self.error(SpecRule::TYP_19, node, message);
+                return None;
+            }
+        };
+        let later = list.syntax().children().skip(1);
+        for later in later.filter_map(ast::SelfParam::cast) {
+            let node = self.node(later.syntax().clone());
+            let message = "`self` is always the first parameter";
+            self.error(SpecRule::TYP_19, node, message);
+        }
+        let mut ty = self.add_type(self_type, node);
+        let modes = types::modes(own.syntax());
+        if !modes.is_empty() {
+            ty = self.add_type(TypeRef::WithModes(modes, ty), node);
+        }
+        Some(Parameter {
+            name: self.names.program.symbols.intern("self"),
+            ty,
+        })
+    }
+
+    /// Checks what can be seen without looking into the functions of a trait or implementation.
+    pub(crate) fn check_members(&mut self, list: Option<ast::MemberList>) {
+        let Some(list) = list else { return };
+        let names = list.functions().filter_map(|function| function.name());
+        let names: Vec<SyntaxToken> = names.collect();
+        self.check_unique("functions", names);
+        if let Some(ty) = list.types().next() {
+            let node = self.node(ty.syntax().clone());
+            let message = "associated types are not supported yet";
+            self.error(SpecRule::TYP_34, node, message);
+        }
+    }
+}

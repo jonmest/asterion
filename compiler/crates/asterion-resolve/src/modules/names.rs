@@ -13,6 +13,7 @@ use crate::modules::module_scope::ModuleScope;
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Modules {
     files: BTreeMap<String, FileId>,
+    library: Vec<FileId>,
 }
 
 impl Modules {
@@ -25,6 +26,18 @@ impl Modules {
     #[must_use]
     pub fn find(&self, path: &str) -> Option<FileId> {
         self.files.get(path).copied()
+    }
+
+    /// Remembers that a file belongs to the standard library, and not to the package that is
+    /// compiled.
+    pub fn add_to_library(&mut self, file: FileId) {
+        self.library.push(file);
+    }
+
+    /// Whether a file belongs to the standard library.
+    #[must_use]
+    pub fn is_in_library(&self, file: FileId) -> bool {
+        self.library.contains(&file)
     }
 
     /// All modules, sorted by path.

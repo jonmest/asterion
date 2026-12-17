@@ -38,6 +38,14 @@ impl<K: Eq + Hash, V> UnorderedMap<K, V> {
         self.inner.insert(key, value)
     }
 
+    /// The value of `key`, which is the default value if there was none.
+    pub fn or_default(&mut self, key: K) -> &mut V
+    where
+        V: Default,
+    {
+        self.inner.entry(key).or_default()
+    }
+
     /// Looks up `key`.
     pub fn get<Q>(&self, key: &Q) -> Option<&V>
     where
