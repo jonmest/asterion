@@ -2,9 +2,8 @@
 
 mod code;
 mod effects;
-mod handlers;
-mod hidden;
 mod keys;
+mod loops;
 mod matches;
 mod module;
 mod names;

@@ -8,7 +8,7 @@
 use asterion_core::{Program, Ty};
 use asterion_span::{ItemId, UnorderedMap};
 
-use crate::hidden;
+use crate::effects::hidden;
 use crate::names::Names;
 use crate::values;
 

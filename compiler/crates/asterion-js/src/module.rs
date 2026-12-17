@@ -4,9 +4,9 @@ use asterion_core::{Function, Program, Test};
 use asterion_span::{ItemId, UnorderedMap};
 
 use crate::code::{Code, Shared};
-use crate::effects::HANDLERS;
-use crate::handlers::{PAUSE, STOP};
-use crate::hidden::HiddenParameters;
+use crate::effects::calls::HANDLERS;
+use crate::effects::handlers::{PAUSE, STOP};
+use crate::effects::hidden::HiddenParameters;
 use crate::keys::Keys;
 use crate::names::Names;
 use crate::values;

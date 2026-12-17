@@ -3,14 +3,14 @@
 //! Code is written as statements where JavaScript allows them, and otherwise as an expression.
 
 use asterion_core::{
-    Arithmetic, Body, Comparison, Effects, Expr, ExprId, Field, Function, Literal, Ty, VariableId,
+    Arithmetic, Body, Comparison, Expr, ExprId, Field, Function, Literal, Ty, VariableId,
 };
 use asterion_span::{ItemId, UnorderedMap, UnorderedSet};
 
-use crate::effects::HANDLERS;
-use crate::handlers;
-use crate::handlers::STOP;
-use crate::hidden::HiddenParameters;
+use crate::effects::calls::HANDLERS;
+use crate::effects::handlers;
+use crate::effects::handlers::STOP;
+use crate::effects::hidden::HiddenParameters;
 use crate::keys::Keys;
 use crate::matches;
 use crate::names::Names;
@@ -41,7 +41,7 @@ pub(crate) struct Shared {
 pub(crate) struct Code<'program> {
     pub(crate) body: &'program Body,
     /// The function, unless it is a test.
-    own: Option<ItemId>,
+    pub(crate) own: Option<ItemId>,
     pub(crate) shared: &'program Shared,
     pub(crate) hidden_parameters: Vec<String>,
     variables: UnorderedMap<VariableId, String>,
@@ -52,7 +52,7 @@ pub(crate) struct Code<'program> {
     /// If a loop repeats the function, and closures can keep its parameters: the names of the
     /// variables that change, first those for `hidden_parameters`. Each round copies them, because a
     /// closure keeps its own round.
-    changing: Option<Vec<String>>,
+    pub(crate) changing: Option<Vec<String>>,
 }
 
 impl<'program> Code<'program> {
@@ -103,7 +103,7 @@ impl<'program> Code<'program> {
     }
 
     /// The parameters that another round of the loop changes.
-    fn inputs(&self) -> Vec<&str> {
+    pub(crate) fn inputs(&self) -> Vec<&str> {
         match &self.changing {
             Some(names) => names.iter().map(String::as_str).collect(),
             None => self.kept_inputs(),
@@ -111,7 +111,7 @@ impl<'program> Code<'program> {
     }
 
     /// The names of the parameters inside of the loop.
-    fn kept_inputs(&self) -> Vec<&str> {
+    pub(crate) fn kept_inputs(&self) -> Vec<&str> {
         let keys = self.hidden_parameters.iter().map(String::as_str);
         keys.chain(self.variables(&self.body.parameters)).collect()
     }
@@ -123,54 +123,6 @@ impl<'program> Code<'program> {
     pub(crate) fn function(&self, id: ItemId) -> &str {
         let name = self.shared.functions.get(&id);
         name.map_or("undefined", String::as_str)
-    }
-
-    /// All statements. A function that ends by calling itself becomes a loop, so that it needs no
-    /// stack (EXP-30).
-    pub(crate) fn body(&self, depth: usize) -> String {
-        let value = self.body.value;
-        if !self.ends_with_itself(value) {
-            return self.statements(value, Target::Result, depth);
-        }
-        let space = indent(depth);
-        let code = self.statements(value, Target::Result, depth + 1);
-        let mut copies = String::new();
-        if let Some(changing) = &self.changing {
-            for (name, value) in self.kept_inputs().iter().zip(changing) {
-                let copy = format!("{}const {name} = {value};\n", indent(depth + 1));
-                copies.push_str(&copy);
-            }
-        }
-        format!("{space}while (true) {{\n{copies}{code}{space}}}\n")
-    }
-
-    /// Whether calling the same function again is the last thing that can happen.
-    fn ends_with_itself(&self, id: ExprId) -> bool {
-        match &self.body.expressions[id] {
-            Expr::Block { value, .. } => self.ends_with_itself(*value),
-            Expr::Match { arms, .. } => arms.iter().any(|arm| self.ends_with_itself(arm.value)),
-            Expr::Call { function, .. } => Some(*function) == self.own,
-            Expr::Literal(_)
-            | Expr::Variable(_)
-            | Expr::Apply { .. }
-            | Expr::Function { .. }
-            | Expr::Closure { .. }
-            | Expr::Tuple(_)
-            | Expr::Create { .. }
-            | Expr::List { .. }
-            | Expr::Wrap { .. }
-            | Expr::Element { .. }
-            | Expr::Field { .. }
-            | Expr::Arithmetic { .. }
-            | Expr::Negate { .. }
-            | Expr::Compare { .. }
-            | Expr::Not(_)
-            | Expr::Perform { .. }
-            | Expr::Handle { .. }
-            | Expr::Resume(_)
-            | Expr::Try { .. }
-            | Expr::Panic(_) => false,
-        }
     }
 
     pub(crate) fn statements(&self, id: ExprId, target: Target, depth: usize) -> String {
@@ -238,36 +190,6 @@ impl<'program> Code<'program> {
             Target::Ignored => format!("{space}{};\n", self.operand(id, depth)),
             Target::Clause => format!("{space}return {STOP}({});\n", self.expr(id, depth)),
             Target::Result | Target::Block => format!("{space}return {};\n", self.expr(id, depth)),
-        }
-    }
-
-    /// Starts the function again with other arguments.
-    fn repeat(
-        &self,
-        hidden: Vec<String>,
-        arguments: &[ExprId],
-        effects: &Effects,
-        depth: usize,
-    ) -> String {
-        let space = indent(depth);
-        let mut names = self.inputs();
-        let is_same = hidden == self.hidden_parameters;
-        let mut values = hidden;
-        if is_same {
-            names.drain(..values.len());
-            values.clear();
-        }
-        values.extend(arguments.iter().map(|id| self.expr(*id, depth)));
-        // With the same types, the next round also has the same handlers.
-        if !is_same && !effects.row.is_pure() {
-            names.push(HANDLERS);
-            values.push(self.handlers(effects));
-        }
-        let (names, count, values) = (names.join(", "), values.len(), values.join(", "));
-        match count {
-            0 => format!("{space}continue;\n"),
-            1 => format!("{space}{names} = {values};\n{space}continue;\n"),
-            _ => format!("{space}[{names}] = [{values}];\n{space}continue;\n"),
         }
     }
 
