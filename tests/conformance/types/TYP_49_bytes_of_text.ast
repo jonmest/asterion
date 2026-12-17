@@ -1,0 +1,27 @@
+test "the size of text is counted in bytes" {
+  assert("".byte_len() == 0 && "abc".byte_len() == 3)
+  assert("é".byte_len() == 2 && "€".byte_len() == 3 && "😀".byte_len() == 4)
+}
+
+opaque type OrderId = String deriving (Eq)
+
+fn order_id(text: String) -> OrderId / {Fail[String]} {
+  if text.byte_len() == 3 { OrderId(text) } else { Fail.raise("an order ID has 3 characters") }
+}
+
+test "functions of built-in types work in all forms" {
+  let count = "ab" |> String.byte_len()
+  let size = String.byte_len
+  assert(count == 2 && size("abcd") == 4)
+  assert((try order_id("ab")) == Err("an order ID has 3 characters"))
+}
+
+type Wrapped = { text: String }
+
+fn byte_len(text: String) -> i32 { 7 }
+
+test "a function of the same name in this module is another one" {
+  assert(
+    "abc".byte_len() == 3 && byte_len("abc") == 7 && Wrapped { text: "a" }.text.byte_len() == 1,
+  )
+}

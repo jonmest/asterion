@@ -357,6 +357,7 @@ fn fold[T, R, E](#0 items: List[T], #1 start: R, #2 combine: fn(R, T) -> R / {E}
   Link{_0: #3 first: T, _1: #4 rest: List[T]} => fold[T, R, {E}](#4, #2(#1, #3), #2)
 }
 fn reverse[T](#0 items: List[T]) fold[T, List[T], {}](#0, List[T].of(), |#1 done: List[T], #2 item: T| List[T].of(#2).before(#1))
+fn byte_len(#0 text: String) byte_length(#0)
 impl Eq for Option[T][T: Eq] {
   eq = impl Eq for Option[T].eq[T] by {#0}
 }

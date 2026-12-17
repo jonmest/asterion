@@ -43,7 +43,9 @@ fn parts(expr: &Expr) -> Vec<ExprId> {
             arguments,
             ..
         } => arguments.iter().copied().chain([*function]).collect(),
-        Expr::Call { arguments, .. } | Expr::Perform { arguments, .. } => arguments.to_vec(),
+        Expr::Call { arguments, .. }
+        | Expr::Perform { arguments, .. }
+        | Expr::BuiltIn { arguments, .. } => arguments.to_vec(),
         Expr::Tuple(parts) | Expr::Join(parts) => parts.to_vec(),
         Expr::Create { fields, .. } => fields.iter().map(|field| field.value).collect(),
         Expr::List { elements, rest, .. } => elements.iter().copied().chain(*rest).collect(),
@@ -56,7 +58,6 @@ fn parts(expr: &Expr) -> Vec<ExprId> {
         | Expr::Negate { operand: value, .. }
         | Expr::Not(value)
         | Expr::Text { value, .. }
-        | Expr::Quote(value)
         | Expr::Resume(value)
         | Expr::Defer(value)
         | Expr::Panic(value) => vec![*value],
@@ -159,7 +160,7 @@ impl Code<'_> {
             | Expr::Compare { .. }
             | Expr::Not(_)
             | Expr::Text { .. }
-            | Expr::Quote(_)
+            | Expr::BuiltIn { .. }
             | Expr::Join(_)
             | Expr::Perform { .. }
             | Expr::Handle { .. }

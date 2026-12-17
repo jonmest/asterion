@@ -161,6 +161,7 @@ const $ = (() => {
       elements.reduceRight((rest, first) => ({ tag: "Link", _0: first, _1: rest }), rest),
 
     quote,
+    byte_length: (text) => new TextEncoder().encode(text).length,
     compareText,
     handle,
     cleanUp,

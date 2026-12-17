@@ -2,7 +2,7 @@
 
 use asterion_diag::Report;
 use asterion_resolve::{Argument, ExprId, Item, ItemKind};
-use asterion_span::{ItemId, NodeId, Symbol};
+use asterion_span::{FileId, ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
 
 use crate::checker::Checker;
@@ -117,9 +117,11 @@ impl<'program> Checker<'program, '_> {
     ) -> Report {
         let rule = form.rule();
         let report = match *self.unifier.get(ty) {
-            Ty::Named(owner, _) => self.missing_function(owner, name, rule, node),
-            Ty::Primitive(_)
-            | Ty::Param(_)
+            Ty::Named(..) | Ty::Primitive(_) => {
+                let report = self.missing_function(ty, name, rule, node);
+                report.unwrap_or_else(|| self.no_function(ty, name, rule, node))
+            }
+            Ty::Param(_)
             | Ty::Tuple(_)
             | Ty::Function(_)
             | Ty::Row(_)
@@ -137,16 +139,28 @@ impl<'program> Checker<'program, '_> {
 
     /// The function `name` in the module that declares a type, if code in this file can use it.
     pub(crate) fn module_function(&self, ty: TyId, name: Symbol) -> Option<ItemId> {
-        let Ty::Named(owner, _) = *self.unifier.get(ty) else {
-            return None;
-        };
-        let found = self.function_of_module(owner, name)?;
+        let found = self.function_of_module(self.home(ty)?, name)?;
         found.visible_to(self.item.file).then_some(found.id)
     }
 
-    /// The function `name` in the module that declares a type.
-    fn function_of_module(&self, owner: ItemId, name: Symbol) -> Option<&'program Item> {
-        let tree = (self.context.program().trees)(owner.file);
+    /// The module with the functions of a type. Types that are built into the language have one in
+    /// the standard library (MOD-19).
+    fn home(&self, ty: TyId) -> Option<FileId> {
+        match *self.unifier.get(ty) {
+            Ty::Named(owner, _) => Some(owner.file),
+            Ty::Primitive(primitive) => self.context.program().modules.find(&primitive.module()),
+            Ty::Param(_)
+            | Ty::Tuple(_)
+            | Ty::Function(_)
+            | Ty::Row(_)
+            | Ty::Effect(..)
+            | Ty::Error(_)
+            | Ty::Variable(_) => None,
+        }
+    }
+
+    fn function_of_module(&self, module: FileId, name: Symbol) -> Option<&'program Item> {
+        let tree = (self.context.program().trees)(module);
         tree.named(name).filter(|item| is_function(&item.kind))
     }
 
@@ -163,16 +177,24 @@ impl<'program> Checker<'program, '_> {
         Report::new(rule, self.place(node), message)
     }
 
+    /// The report about a function that the module of a type does not have. Returns `None` if the type
+    /// has no module.
     fn missing_function(
         &self,
-        owner: ItemId,
+        ty: TyId,
         name: Symbol,
         rule: SpecRule,
         node: NodeId,
-    ) -> Report {
-        let (text, type_name) = (self.text(name), self.text(owner.name));
+    ) -> Option<Report> {
+        let module = self.home(ty)?;
+        let text = self.text(name);
+        let type_name = if let Ty::Named(owner, _) = self.unifier.get(ty) {
+            self.text(owner.name)
+        } else {
+            self.writer().text(ty)
+        };
         // One that can be used here would have been found.
-        let is_private = self.function_of_module(owner, name).is_some();
+        let is_private = self.function_of_module(module, name).is_some();
         let message = if is_private {
             format!("`{text}` is private to the module of `{type_name}`")
         } else {
@@ -180,13 +202,13 @@ impl<'program> Checker<'program, '_> {
         };
         let report = Report::new(rule, self.place(node), message);
         if is_private {
-            return report;
+            return Some(report);
         }
-        let items = (self.context.program().trees)(owner.file).items.iter();
+        let items = (self.context.program().trees)(module).items.iter();
         let functions =
             items.filter(|item| is_function(&item.kind) && item.visible_to(self.item.file));
         let names = functions.map(|item| self.text(item.id.name));
-        asterion_resolve::did_you_mean(report, &text, names)
+        Some(asterion_resolve::did_you_mean(report, &text, names))
     }
 }
 

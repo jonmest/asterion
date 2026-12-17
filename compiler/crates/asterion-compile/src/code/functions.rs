@@ -2,7 +2,7 @@
 
 use std::mem;
 
-use asterion_core::{Evidence, Expr, ExprId as CoreId, Step, Used, VariableId};
+use asterion_core::{BuiltIn, Evidence, Expr, ExprId as CoreId, Step, Used, VariableId};
 use asterion_diag::ErrorReported;
 use asterion_resolve::{Argument, Closure, ExprId, ItemKind, Pattern, PatternId};
 use asterion_span::{ItemId, NodeId};
@@ -228,8 +228,12 @@ impl Lowering<'_, '_> {
         if let ("stop", [message]) = (name.as_str(), arguments) {
             return Ok(Expr::Panic(*message));
         }
-        if let ("quote", [text]) = (name.as_str(), arguments) {
-            return Ok(Expr::Quote(*text));
+        let mut all = BuiltIn::ALL.into_iter();
+        if let Some(function) = all.find(|function| function.name() == name) {
+            return Ok(Expr::BuiltIn {
+                function,
+                arguments: arguments.into(),
+            });
         }
         Err(self.broken(node, "the compiler does not have this function"))
     }

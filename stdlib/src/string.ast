@@ -1,0 +1,8 @@
+/// Functions for text. `text.byte_len()` finds them without an import.
+
+extern "intrinsic" {
+  fn byte_length(text: String) -> usize / {}
+}
+
+/// How many bytes the text needs in UTF-8. That is not the number of its characters.
+pub fn byte_len(text: String) -> usize { byte_length(text) }

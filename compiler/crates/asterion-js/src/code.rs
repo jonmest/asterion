@@ -193,7 +193,7 @@ impl<'program> Code<'program> {
             | Expr::Compare { .. }
             | Expr::Not(_)
             | Expr::Text { .. }
-            | Expr::Quote(_)
+            | Expr::BuiltIn { .. }
             | Expr::Join(_)
             | Expr::Perform { .. }
             | Expr::Handle { .. }
@@ -269,7 +269,10 @@ impl<'program> Code<'program> {
             Expr::Defer(_) => String::new(),
             Expr::Not(operand) => format!("!{}", self.operand(*operand, depth)),
             Expr::Text { .. } => self.template(&[id], depth),
-            Expr::Quote(text) => format!("$.quote({})", self.expr(*text, depth)),
+            Expr::BuiltIn {
+                function,
+                arguments,
+            } => format!("$.{}({})", function.name(), self.list(arguments, depth)),
             Expr::Join(parts) => self.template(parts, depth),
             Expr::Panic(message) => format!("$.panic({})", self.expr(*message, depth)),
         }
@@ -419,7 +422,7 @@ impl<'program> Code<'program> {
             | Expr::Negate { .. }
             | Expr::Not(_)
             | Expr::Text { .. }
-            | Expr::Quote(_)
+            | Expr::BuiltIn { .. }
             | Expr::Join(_)
             | Expr::Perform { .. }
             | Expr::Handle { .. }

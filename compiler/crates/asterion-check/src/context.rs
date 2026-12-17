@@ -215,10 +215,4 @@ impl<'program> Context<'program> {
         let found = self.names.program.item(item).map(|item| &item.kind);
         matches!(found, Some(ItemKind::Type(TypeShape::Sum(_), _)))
     }
-
-    /// Whether the module is the prelude or a module that the prelude imports. They may contain what
-    /// is built into the compiler.
-    pub(crate) fn is_prelude(&self) -> bool {
-        self.names.prelude.is_none()
-    }
 }

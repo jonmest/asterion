@@ -170,3 +170,12 @@ fn two() -> Unit { let _ = i32.unit(); let _ = Id.missing(); let _ = Number.one(
 => main:9 error[EXP-40] `i32.unit`: several traits have a function `unit` for this type: `A`, `B` (say which one is meant, as in `A.unit`)
 => main:9 error[EXP-40] `Id.missing`: there is no function `missing` for the type `_`
 => main:9 error[EXP-40] `Number.one`: functions of types that are built in are not supported yet
+
+fn one(x: String) -> usize { x.byte_length() }
+fn two(x: String) -> usize { x.byte_lne() }
+fn three() -> usize { String.missing("") }
+fn four(x: String) -> i32 { x.byte_len() }
+=> main:1 error[EXP-39] `x.byte_length()`: `byte_length` is private to the module of `String`
+=> main:2 error[EXP-39] `x.byte_lne()`: there is no function `byte_lne` for the type `String` (did you mean `byte_len`?)
+=> main:3 error[EXP-40] `String.missing`: there is no function `missing` for the type `String`
+=> main:4 error[TYP-17] `x.byte_len()`: this should be `i32`, but is `usize` (numbers are never converted on their own) [line 4: the type of the result]

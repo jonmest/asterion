@@ -56,7 +56,7 @@ impl Code<'_> {
             | Expr::Compare { .. }
             | Expr::Not(_)
             | Expr::Text { .. }
-            | Expr::Quote(_)
+            | Expr::BuiltIn { .. }
             | Expr::Join(_)
             | Expr::Perform { .. }
             | Expr::Handle { .. }

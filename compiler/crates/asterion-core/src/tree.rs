@@ -238,8 +238,13 @@ pub enum Expr {
         /// The value.
         value: ExprId,
     },
-    /// Text as it is written in code: in quotes, and with escapes (TYP-50).
-    Quote(ExprId),
+    /// Calls a function that every target has itself.
+    BuiltIn {
+        /// The function.
+        function: BuiltIn,
+        /// The arguments, in the order of the parameters.
+        arguments: Box<[ExprId]>,
+    },
     /// Puts several texts together, from left to right.
     Join(Box<[ExprId]>),
     /// Asks the handler of an effect to do something (EFF-03). If the operation can fail, the answer
@@ -436,4 +441,27 @@ pub enum Comparison {
     Greater,
     /// `>=`
     GreaterOrEqual,
+}
+
+/// A function that every target has itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BuiltIn {
+    /// Text as it is written in code: in quotes, and with escapes (TYP-50).
+    Quote,
+    /// How many bytes a text needs in UTF-8, as a `usize` (TYP-49).
+    ByteLength,
+}
+
+impl BuiltIn {
+    /// All of them.
+    pub const ALL: [Self; 2] = [Self::Quote, Self::ByteLength];
+
+    /// Its name in the `extern "intrinsic"` block of the standard library.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Quote => "quote",
+            Self::ByteLength => "byte_length",
+        }
+    }
 }

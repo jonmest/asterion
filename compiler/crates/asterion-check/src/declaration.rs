@@ -139,7 +139,7 @@ fn unsupported(
         return is_unsupported.then_some((SpecRule::EFF_38, written::EFFECT_PARAMETERS));
     }
     match context.program().item(item)?.kind {
-        ItemKind::ExternFunction if !context.is_prelude() => {
+        ItemKind::ExternFunction if !context.program().modules.is_in_library(item.file) => {
             Some((SpecRule::FFI_01, "`extern` is"))
         }
         ItemKind::EffectAlias => Some((SpecRule::EFF_37, written::EFFECT_NAMES)),

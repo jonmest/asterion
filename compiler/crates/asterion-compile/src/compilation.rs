@@ -13,6 +13,7 @@ use crate::project::Project;
 const PRELUDE: &str = include_str!("../../../../stdlib/src/prelude.ast");
 const LIST: &str = include_str!("../../../../stdlib/src/list.ast");
 const CONSOLE: &str = include_str!("../../../../stdlib/src/console.ast");
+const STRING: &str = include_str!("../../../../stdlib/src/string.ast");
 
 /// What came out of [`compile`].
 #[derive(Debug, Default)]
@@ -90,6 +91,7 @@ fn parse<'symbols>(
         library: vec![
             parse(library("std/list", LIST))?,
             parse(library("std/console", CONSOLE))?,
+            parse(library("std/string", STRING))?,
         ],
         others: sources.into_iter().map(parse).collect::<Result<_, _>>()?,
     })

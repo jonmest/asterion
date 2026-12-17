@@ -207,6 +207,12 @@ impl Primitive {
         }
     }
 
+    /// The module with the functions of the type, such as `std/string` (MOD-19).
+    #[must_use]
+    pub fn module(self) -> String {
+        format!("std/{}", self.name().to_lowercase())
+    }
+
     /// Whether it is `f32` or `f64`.
     #[must_use]
     pub fn is_float(self) -> bool {

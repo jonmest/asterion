@@ -112,3 +112,8 @@ type Id[T] = T
 type Number = i32
 fn one() -> Bool { true }
 fn two() -> Unit { let _ = i32.unit(); let _ = Id.missing(); let _ = Number.one() }
+----
+fn one(x: String) -> usize { x.byte_length() }
+fn two(x: String) -> usize { x.byte_lne() }
+fn three() -> usize { String.missing("") }
+fn four(x: String) -> i32 { x.byte_len() }

@@ -87,7 +87,10 @@ impl Code<'_> {
             }
             Expr::Not(operand) => self.call(f, "not", &[*operand], depth),
             Expr::Text { ty, value } => self.call(f, &format!("{ty}.text"), &[*value], depth),
-            Expr::Quote(text) => self.call(f, "quote", &[*text], depth),
+            Expr::BuiltIn {
+                function,
+                arguments,
+            } => self.call(f, function.name(), arguments, depth),
             Expr::Join(parts) => self.call(f, "join", parts, depth),
             Expr::Perform { .. } | Expr::Try { .. } | Expr::Handle { .. } | Expr::Resume(_) => {
                 self.effect(f, id, depth)

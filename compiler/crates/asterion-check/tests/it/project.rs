@@ -14,6 +14,7 @@ use asterion_syntax::ast::{AstNode, SourceFile};
 pub(crate) const PRELUDE: &str = include_str!("../../../../../stdlib/src/prelude.ast");
 const LIST: &str = include_str!("../../../../../stdlib/src/list.ast");
 const CONSOLE: &str = include_str!("../../../../../stdlib/src/console.ast");
+const STRING: &str = include_str!("../../../../../stdlib/src/string.ast");
 
 struct File {
     id: FileId,
@@ -53,6 +54,7 @@ impl Project {
         modules.add_to_library(project.add_file("prelude", PRELUDE));
         project.add_module("std/list", LIST, &mut modules);
         project.add_module("std/console", CONSOLE, &mut modules);
+        project.add_module("std/string", STRING, &mut modules);
         let text = if text.starts_with("//! file: ") {
             text.to_owned()
         } else {
@@ -107,7 +109,7 @@ impl Project {
         let names = |index: usize| Names {
             program,
             own: &scopes[index],
-            prelude: (index > 2).then(|| &scopes[0]),
+            prelude: (index > 1).then(|| &scopes[0]),
         };
         let mut signatures: Vec<(ItemId, Signature)> = Vec::new();
         let mut bodies = Vec::new();
