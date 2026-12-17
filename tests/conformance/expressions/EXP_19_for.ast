@@ -102,3 +102,59 @@ test "the items are evaluated once, and can fail" {
   }
   assert(rounds == 2)
 }
+
+fn stops_before() -> i32 {
+  for _ in (return 5) { () }
+  0
+}
+
+fn stops_in_range() -> i32 {
+  let _ = (return 6)..10
+  0
+}
+
+fn find(wanted: i32) -> Option[i32] {
+  for i in 0..10 {
+    if i * i == wanted { return Some(i) }
+  }
+  None
+}
+
+test "code that never has a value can stand where the items are" {
+  assert(stops_before() == 5 && stops_in_range() == 6)
+}
+
+test "ranges of every size, also negative ones" {
+  let mut text = ""
+  for i in -2..2 { text = "${text}${i} " }
+  assert(text == "-2 -1 0 1 ")
+  let mut count = 0
+  for _ in 3..3 { count = count + 1 }
+  for _ in 3..=3 { count = count + 10 }
+  let small: i8 = -128
+  for _ in small..=-127 { count = count + 100 }
+  let large: u64 = 18446744073709551614
+  for _ in large..=18446744073709551615 { count = count + 1000 }
+  let size: usize = 2
+  for _ in 0..size { count = count + 10000 }
+  let long: i64 = -1
+  for _ in long..1 { count = count + 100000 }
+  assert(count == 222210)
+}
+
+test "a loop can be left with `return`, and cleans up in every round" {
+  assert(find(49) == Some(7) && find(50) == None)
+  let mut text = ""
+  for i in 0..4 {
+    defer { text = "${text})" }
+    text = "${text}(${i}"
+    if i == 1 { continue }
+    if i == 2 { break }
+  }
+  assert(text == "(0)(1)(2)")
+}
+
+test "a state that is not from the range ends the loop" {
+  assert((0..4).next(Some(4)) == None && (0..4).next(Some(9)) == None)
+  assert((0..=4).next(Some(4)) == Some((4, None)) && (0..=4).next(Some(5)) == None)
+}

@@ -11,7 +11,7 @@ use asterion_spec::SpecRule;
 use crate::checker;
 use crate::context::Context;
 use crate::program::foreign;
-use crate::traits::{associated, declared, functions, implementations};
+use crate::traits::{bounds, declared, functions, implementations};
 use crate::types::ty::Types;
 use crate::types::written;
 use crate::types::written::{Source, Written};
@@ -201,8 +201,7 @@ fn problem_of_generic(
         let is_known = |of| allows_bounds || context.is_no_fail(of);
         bound.of.is_ok_and(|of| !is_known(of))
     };
-    let mut bounds = generic.bounds.iter();
-    let problem = bounds.find_map(|bound| associated::problem_of_bound(bound, context));
+    let problem = bounds::problem_of_generic(generic, context);
     if problem.is_some() {
         return problem;
     }

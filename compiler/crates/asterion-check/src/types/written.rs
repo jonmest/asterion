@@ -11,8 +11,8 @@ use asterion_spec::SpecRule;
 use crate::code::calls;
 use crate::context::{Context, Declared};
 use crate::limits::{ALIAS_DEPTH, ALIASES, TYPE_DEPTH};
-use crate::traits::associated;
-use crate::traits::associated::Known;
+use crate::traits::bounds;
+use crate::traits::bounds::Known;
 use crate::types::ty::{self, Associated, Ty, TyId, Types};
 
 /// Turns types as they are written into complete types.
@@ -41,6 +41,8 @@ pub(crate) struct Source<'source> {
     pub(crate) written: &'source Arena<Located<TypeRef>>,
     /// The type parameters.
     pub(crate) generics: &'source [Generic],
+    /// The types that the bounds of the type parameters mention.
+    pub(crate) in_bounds: &'source Arena<Located<TypeRef>>,
     pub(crate) arguments: &'source [TyId],
 }
 
@@ -50,7 +52,16 @@ impl<'source> Source<'source> {
         Self {
             written: &signature.types,
             generics: &signature.generics,
+            in_bounds: &signature.types,
             arguments,
+        }
+    }
+
+    /// The same, for a type that a bound mentions.
+    fn of_bounds(self) -> Self {
+        Self {
+            written: self.in_bounds,
+            ..self
         }
     }
 }
@@ -157,21 +168,31 @@ impl<'program, 'state> Written<'program, 'state> {
         let (Some(generic), Some(of)) = found else {
             return self.broken(node, "a type parameter has no argument");
         };
-        let known = associated::in_bounds(&generic.bounds, name, &self.context);
-        let problem = match known {
-            Some(Known::Open(by)) => {
-                let of = *of;
-                return self.add(Ty::Associated(Associated { of, by, name }), node);
+        let traits = bounds::traits_with(&generic.bounds, name, &self.context);
+        let problem = match traits[..] {
+            [] => "does not exist, because no trait of this type parameter has it".to_owned(),
+            [by] => match bounds::known(&generic.bounds, by, name, &self.context) {
+                Known::Open => {
+                    let of = *of;
+                    return self.add(Ty::Associated(Associated { of, by, name }), node);
+                }
+                // `I: Iter[Item = I.Item]`
+                Known::Fixed(_) if self.fixed.contains(&(param, name)) => {
+                    "stands for itself".to_owned()
+                }
+                Known::Fixed(ty) => {
+                    self.fixed.push((param, name));
+                    // The bounds are in the signature, also when the type is written in code.
+                    let ty = self.ty(ty, source.of_bounds());
+                    self.fixed.pop();
+                    return ty;
+                }
+            },
+            [first, second, ..] => {
+                let names = [first, second].map(|of| self.context.text(of.name));
+                let [first, second] = names;
+                format!("can be the type of `{first}` or of `{second}`")
             }
-            // `I: Iter[Item = I.Item]`
-            Some(Known::Fixed(_)) if self.fixed.contains(&(param, name)) => "stands for itself",
-            Some(Known::Fixed(ty)) => {
-                self.fixed.push((param, name));
-                let ty = self.ty(ty, source);
-                self.fixed.pop();
-                return ty;
-            }
-            None => "does not exist, because no trait of this type parameter has it",
         };
         let (of, name) = (self.context.text(generic.name), self.context.text(name));
         let message = format!("`{of}.{name}` {problem}");

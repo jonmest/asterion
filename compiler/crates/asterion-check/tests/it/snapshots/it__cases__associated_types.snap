@@ -45,7 +45,7 @@ fn wrong() -> String { Pair { items: Box { value: "a" } }.show() }
 => main:11 error[TYP-34] `Container`: `Container` also needs a type, as in `type Item = i32`
 => main:17 error[TYP-34] `Other`: the trait `Container` has no type called `Other`
 => main:18 error[TYP-19] `Option[i32]`: the trait needs `Option[String]` here, and not `Option[i32]` [line 3: the function in the trait `Container`]
-=> main:22 error[TYP-34] `Item`: `Self.Item` is not known yet; write `type Item = ...` above this
+=> main:22 error[TYP-34] `Item`: `Self.Item` is not known here; write the type itself, or `type Item = ...` above this
 => main:26 error[TYP-34] `Thing`: the trait `Container` has no type called `Thing`
 => main:27 error[TYP-34] `T.Item`: `T.Item` does not exist, because no trait of this type parameter has it
 => main:28 error[TYP-34] `C.Item`: `C.Item` stands for itself
@@ -56,4 +56,43 @@ fn wrong() -> String { Pair { items: Box { value: "a" } }.show() }
 => main:33 error[TYP-20] `get`: `i32` does not implement `Container`
 => main:34 error[TYP-15] `items.first()`: this should be `Option[i32]`, but is `Option[C.Item]` [line 34: the type of the result]
 => main:35 error[TYP-34] `Container[Item = i32]`: associated types after a required trait are not supported yet
-=> main:40 error[TYP-20] `Pair { items: Box { value: "a" } }.show()`: `Pair[Box[String]]` does not implement `Show`
+=> main:40 error[EXP-39] `Pair { items: Box { value: "a" } }.show()`: there is no function `show` for the type `Pair` (`Pair[Box[String]]` does not implement `Show`) [line 36: `Show` has this function]
+
+trait A { type Item; fn a(self) -> Self.Item }
+trait B { type Item; fn b(self) -> Self.Item }
+fn other_trait[T: A[Item = i32] + B](x: T) -> i32 { x.b() }
+fn which[T: A + B](x: T.Item) -> Unit { () }
+fn twice[I: Iter[Item = i32, Item = String]](items: I) -> i32 { 0 }
+fn two_bounds[I: Iter[Item = i32] + Iter[Item = String]](items: I) -> i32 { 0 }
+fn compared[T: A](a: T.Item, b: T.Item) -> Bool { a == b }
+fn shown[T: A](a: T.Item) -> String { "${a}" }
+=> main:3 error[TYP-15] `x.b()`: this should be `i32`, but is `T.Item` [line 3: the type of the result]
+=> main:4 error[TYP-34] `T.Item`: `T.Item` can be the type of `A` or of `B`
+=> main:5 error[TYP-34] `Item`: `Item` of `Iter` is already fixed for this type parameter
+=> main:6 error[TYP-34] `Item`: `Item` of `Iter` is already fixed for this type parameter
+=> main:7 error[TYP-23] `a == b`: `T.Item` does not implement `Eq`
+=> main:8 error[EXP-28] `a`: `T.Item` does not implement `Display`
+
+trait Consumer {
+  fn take[I: Iter](self, items: I) -> i32
+  fn other[I: Iter[Item = i32]](self, items: I) -> i32
+}
+type Adder = { base: i32 }
+impl Consumer for Adder {
+  fn take[I: Iter[Item = i32]](self, items: I) -> i32 { 0 }
+  fn other[I: Iter[Item = String]](self, items: I) -> i32 { 0 }
+}
+fn wrong_items() -> i32 { Adder { base: 1 }.other(["a"]) }
+=> main:7 error[TYP-20] `I`: the trait does not say what `Item` is here [line 2: the function in the trait `Consumer`]
+=> main:8 error[TYP-19] `Item`: the trait needs `i32` here, and not `String` [line 3: the function in the trait `Consumer`]
+=> main:10 error[TYP-34] `Adder { base: 1 }.other(["a"])`: `Item` of `Array[String]` should be `i32`, but is `String`
+
+trait Runner { type Action; fn get(self) -> Self.Action }
+fn effects[E, R: Runner[Action = fn() -> i32 does E]](r: R) -> i32 { (r.get())() }
+trait Base { type Item }
+trait Sub: Base { fn get(self) -> Self.Item }
+type Foo = { x: i32 }
+impl Base for Foo { type Item = i32 }
+impl Sub for Foo { fn get(self) -> Self.Item { self.x } }
+=> main:2 error[EFF-06] `(r.get())()`: this can have any effect of `E`, but the type of `effects` does not say so (write `does E` after the type of the result)
+=> main:7 error[TYP-34] `Item`: `Self.Item` is not known here; write the type itself, or `type Item = ...` above this

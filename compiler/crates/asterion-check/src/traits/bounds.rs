@@ -1,0 +1,107 @@
+//! What the bounds of a type parameter say about associated types, as in `I: Iter[Item = i32]`
+//! (TYP-34).
+
+use asterion_resolve::{Bound, Generic, TypeId};
+use asterion_span::{ItemId, NodeId, Symbol};
+use asterion_spec::SpecRule;
+
+use crate::context::Context;
+use crate::traits::declared;
+
+/// What the bounds of a type parameter say about an associated type of a trait.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Known {
+    /// `I: Iter[Item = i32]` fixes it.
+    Fixed(TypeId),
+    /// Nothing.
+    Open,
+}
+
+/// Looks for what the bounds fix for the associated type `name` of the trait `by`.
+pub(crate) fn known(bounds: &[Bound], by: ItemId, name: Symbol, context: &Context<'_>) -> Known {
+    let fixed = fixed(bounds, context).into_iter();
+    let mut fixed = fixed.filter(|fixed| fixed.by == by && fixed.name == name);
+    fixed
+        .next()
+        .map_or(Known::Open, |fixed| Known::Fixed(fixed.ty))
+}
+
+/// The traits in the bounds that have an associated type called `name`, with the traits that they
+/// require. Each of them once.
+pub(crate) fn traits_with(bounds: &[Bound], name: Symbol, context: &Context<'_>) -> Vec<ItemId> {
+    let mut found = Vec::new();
+    let traits = bounds.iter().filter_map(|bound| bound.of.ok());
+    let traits = traits.flat_map(|of| declared::with_required(of, context));
+    for of in traits {
+        if has(of, name, context) && !found.contains(&of) {
+            found.push(of);
+        }
+    }
+    found
+}
+
+/// Whether a trait has an associated type, not counting the traits that it requires.
+pub(crate) fn has(of: ItemId, name: Symbol, context: &Context<'_>) -> bool {
+    let declared = context.declared_trait(of);
+    declared.is_some_and(|declared| declared.types.iter().any(|ty| ty.name == name))
+}
+
+/// `Item = i32` in a bound.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Fixed {
+    /// The trait that has the type, which the trait of the bound can require.
+    pub(crate) by: ItemId,
+    pub(crate) name: Symbol,
+    pub(crate) ty: TypeId,
+    pub(crate) node: NodeId,
+}
+
+/// Everything that bounds fix, in the order in which it is written. A name that no trait has is
+/// left out, and reported by [`problem_of_generic`].
+pub(crate) fn fixed(bounds: &[Bound], context: &Context<'_>) -> Vec<Fixed> {
+    let mut all = Vec::new();
+    for bound in bounds {
+        let Ok(of) = bound.of else { continue };
+        let traits = declared::with_required(of, context);
+        for binding in &bound.bindings {
+            let mut traits = traits.iter().copied();
+            if let Some(by) = traits.find(|by| has(*by, binding.name, context)) {
+                all.push(Fixed {
+                    by,
+                    name: binding.name,
+                    ty: binding.ty,
+                    node: binding.node,
+                });
+            }
+        }
+    }
+    all
+}
+
+/// What is wrong with the types that the bounds of a type parameter fix.
+pub(crate) fn problem_of_generic(
+    generic: &Generic,
+    context: &Context<'_>,
+) -> Option<(NodeId, SpecRule, String)> {
+    for bound in &generic.bounds {
+        let Ok(of) = bound.of else { continue };
+        let traits = declared::with_required(of, context);
+        let is_unknown = |name| !traits.iter().any(|of| has(*of, name, context));
+        let mut bindings = bound.bindings.iter();
+        if let Some(binding) = bindings.find(|binding| is_unknown(binding.name)) {
+            let (of, name) = (context.text(of.name), context.text(binding.name));
+            let message = format!("the trait `{of}` has no type called `{name}`");
+            return Some((binding.node, SpecRule::TYP_34, message));
+        }
+    }
+    let fixed = fixed(&generic.bounds, context);
+    for (position, second) in fixed.iter().enumerate() {
+        let mut earlier = fixed.iter().take(position);
+        if earlier.any(|first| first.by == second.by && first.name == second.name) {
+            let (of, name) = (context.text(second.by.name), context.text(second.name));
+            let message = format!("`{name}` of `{of}` is already fixed for this type parameter");
+            return Some((second.node, SpecRule::TYP_34, message));
+        }
+    }
+    None
+}

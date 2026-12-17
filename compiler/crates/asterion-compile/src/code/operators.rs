@@ -78,6 +78,10 @@ impl Lowering<'_, '_> {
                 });
             }
             Operation::Range => {
+                // The start of the range never has a value, so nothing else runs.
+                if self.code.checked.functions.get(&id).is_none() {
+                    return Ok(self.expressions[first].clone());
+                }
                 let right = self.expr(right)?;
                 let call = self.operator_call(id, &[first, right])?;
                 let node = self.node(id);

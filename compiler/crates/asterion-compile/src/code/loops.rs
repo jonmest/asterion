@@ -82,8 +82,11 @@ impl Lowering<'_, '_> {
             body,
         } = parts;
         let node = self.node(id);
-        let next = self.code.checked.functions.get(&id);
-        let next = next.ok_or_else(|| self.broken(node, "a loop has no `Iter`"))?;
+        // The items never have a value, so the loop never starts.
+        let Some(next) = self.code.checked.functions.get(&id) else {
+            let items = self.expr(items)?;
+            return Ok(self.expressions[items].clone());
+        };
         let start = self.start_of(next, node)?;
         let Round {
             items: items_ty,
@@ -112,11 +115,14 @@ impl Lowering<'_, '_> {
                 pattern: this.patterns.alloc(Pattern::Any),
                 value: change,
             };
-            let round = this.after(vec![step], this.expressions[round].clone());
+            let steps = [step].into();
             let fits = Arm {
                 pattern: this.found_pattern(item, new),
                 condition: None,
-                value: this.expressions.alloc(round),
+                value: this.expressions.alloc(Expr::Block {
+                    steps,
+                    value: round,
+                }),
             };
             Ok(this.or_else(next, fits, end))
         })?;

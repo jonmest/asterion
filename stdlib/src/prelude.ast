@@ -621,6 +621,8 @@ impl[T: Step] Iter for Range[T] {
   fn next(self, state: Option[T]) -> Option[(T, Option[T])] {
     match state {
       None => None
+      // A state that is not from this range.
+      Some(number) if number > self.to || number == self.to && !self.has_end => None
       Some(number) if number == self.to => Some((number, None))
       Some(number) => {
         let after = number.after()

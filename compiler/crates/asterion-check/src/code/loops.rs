@@ -22,7 +22,7 @@ impl Checker<'_, '_> {
             self.without_resume(Impossible::Loop, |checker| {
                 let bool = checker.want_bool(Because::Condition);
                 checker.expr(condition, Some(bool));
-                checker.round(body);
+                checker.round(body, Because::Loop);
             });
             return unit;
         }
@@ -37,7 +37,7 @@ impl Checker<'_, '_> {
                     checker.compared(pattern, value, ChoiceKind::WhileLet, node);
                 checker.scoped(|checker| {
                     checker.pattern(pattern, ty);
-                    checker.round(body);
+                    checker.round(body, Because::Loop);
                 });
             });
             return unit;
@@ -65,7 +65,7 @@ impl Checker<'_, '_> {
             self.without_resume(Impossible::Loop, |checker| {
                 checker.scoped(|checker| {
                     checker.pattern(pattern, ty);
-                    checker.round(body);
+                    checker.round(body, Because::For);
                 });
             });
             return unit;
@@ -79,6 +79,10 @@ impl Checker<'_, '_> {
     fn item(&mut self, id: ExprId, items: ExprId) -> TyId {
         let ty = self.expr(items, None);
         let node = self.node(items);
+        // Code that never has a value fits everywhere (TYP-04), and the loop never starts.
+        if let Ty::Primitive(Primitive::Never) = self.unifier.get(ty) {
+            return ty;
+        }
         // `functions` keeps the last one of an expression.
         let mut next = None;
         for name in ["start", "next"] {
@@ -90,7 +94,7 @@ impl Checker<'_, '_> {
                 Err(error) => return error,
             };
             if let Some(of) = function.parameters.first() {
-                let because = Because::Loop;
+                let because = Because::For;
                 self.expect(ty, Want { ty: *of, because }, node);
             }
             self.settle_associated_types();
@@ -103,6 +107,10 @@ impl Checker<'_, '_> {
             id,
             ty: next.result,
         });
+        // A type that is too large was reported.
+        if let Ty::Error(_) = self.unifier.get(next.result) {
+            return next.result;
+        }
         // `Option[(Item, State)]`
         if let Ty::Named(_, found) = self.unifier.get(next.result)
             && let [found] = found[..]
@@ -116,11 +124,9 @@ impl Checker<'_, '_> {
 
     /// The block of a loop.
     // [EXP-19], [EXP-20]
-    fn round(&mut self, body: ExprId) {
-        let want = Want {
-            ty: self.unifier.types.primitive(Primitive::Unit),
-            because: Because::Loop,
-        };
+    fn round(&mut self, body: ExprId, because: Because) {
+        let ty = self.unifier.types.primitive(Primitive::Unit);
+        let want = Want { ty, because };
         self.expr(body, Some(want));
     }
 

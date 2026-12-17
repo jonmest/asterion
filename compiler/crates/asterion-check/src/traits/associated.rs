@@ -3,44 +3,21 @@
 use std::mem;
 
 use asterion_diag::{Diagnostics, Location, Report};
-use asterion_resolve::{Bound, ParamId, Signature, TypeId};
+use asterion_resolve::{ParamId, Signature, TypeId};
 use asterion_span::{ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
 
 use crate::checker::Checker;
 use crate::context::{Context, Implemented};
+use crate::traits::bounds;
+use crate::traits::bounds::Known;
 use crate::traits::declared;
 use crate::traits::search;
 use crate::traits::search::{Instance, Missing, Search};
-use crate::types::ty::{Associated, Ty, TyId};
+use crate::types::ty::{Associated, Row, Ty, TyId};
 use crate::types::unify::{Origin, VariableKind};
+use crate::types::written;
 use crate::types::written::{Source, Written};
-
-/// What the bounds of a type parameter say about an associated type.
-#[derive(Debug, Clone, Copy)]
-pub(crate) enum Known {
-    /// `I: Iter[Item = i32]` fixes it.
-    Fixed(TypeId),
-    /// This trait has it.
-    Open(ItemId),
-}
-
-/// Looks for an associated type in the bounds of a type parameter.
-pub(crate) fn in_bounds(bounds: &[Bound], name: Symbol, context: &Context<'_>) -> Option<Known> {
-    let mut bindings = bounds.iter().flat_map(|bound| &bound.bindings);
-    if let Some(binding) = bindings.find(|binding| binding.name == name) {
-        return Some(Known::Fixed(binding.ty));
-    }
-    let traits = bounds.iter().filter_map(|bound| bound.of.ok());
-    let mut traits = traits.flat_map(|of| declared::with_required(of, context));
-    traits.find(|of| has(*of, name, context)).map(Known::Open)
-}
-
-/// Whether a trait has an associated type, not counting the traits that it requires.
-pub(crate) fn has(of: ItemId, name: Symbol, context: &Context<'_>) -> bool {
-    let declared = context.declared_trait(of);
-    declared.is_some_and(|declared| declared.types.iter().any(|ty| ty.name == name))
-}
 
 /// What an associated type stands for.
 enum Answer {
@@ -107,9 +84,17 @@ impl Search<'_, '_> {
         match *self.unifier.get(of) {
             Ty::Error(_) => Ok(Answer::Is(of)),
             Ty::Variable(_) => Ok(Answer::Waits),
-            Ty::Param(parameter) => Ok(self.of_parameter(parameter, wanted)),
-            Ty::Associated(_) => Ok(Answer::Open),
-            Ty::Primitive(_)
+            Ty::Param(parameter) if self.has_bound(parameter, wanted.by) => {
+                Ok(self.of_parameter(parameter, wanted))
+            }
+            Ty::Associated(_) => match self.of_type(of, wanted) {
+                Err(Missing::Implementation { .. }) => Ok(Answer::Open),
+                answer => answer,
+            },
+            // For a type parameter without a bound, only an implementation for every type can say
+            // it, as in `impl[T] Show for T`.
+            Ty::Param(_)
+            | Ty::Primitive(_)
             | Ty::Array(_)
             | Ty::Named(..)
             | Ty::Tuple(_)
@@ -119,17 +104,33 @@ impl Search<'_, '_> {
         }
     }
 
+    /// Whether a bound of the type parameter says that it implements the trait.
+    fn has_bound(&self, parameter: ParamId, of: ItemId) -> bool {
+        let generic = self.signature.generics.get(parameter.position());
+        let bounds = generic.map_or(&[][..], |generic| &generic.bounds);
+        let mut traits = bounds.iter().filter_map(|bound| bound.of.ok());
+        traits.any(|bound| declared::with_required(bound, &self.context).contains(&of))
+    }
+
     fn of_parameter(&mut self, parameter: ParamId, wanted: Associated) -> Answer {
         let signature = self.signature;
         let generic = signature.generics.get(parameter.position());
-        let known =
-            generic.and_then(|generic| in_bounds(&generic.bounds, wanted.name, &self.context));
-        let Some(Known::Fixed(ty)) = known else {
+        let bounds = generic.map_or(&[][..], |generic| &generic.bounds);
+        let Known::Fixed(ty) = bounds::known(bounds, wanted.by, wanted.name, &self.context) else {
             return Answer::Open;
         };
         let positions = (0..signature.generics.len()).map(ParamId::new);
         let types = &mut self.unifier.types;
-        let parameters: Vec<_> = positions.map(|id| types.add(Ty::Param(id))).collect();
+        let parameters = positions.map(|id| {
+            let parameter = types.add(Ty::Param(id));
+            // A type parameter for effects stands for a row of them.
+            if written::is_row(signature, id) {
+                types.add(Ty::Row(Row::sorted(vec![parameter])))
+            } else {
+                parameter
+            }
+        });
+        let parameters: Vec<_> = parameters.collect();
         Answer::Is(self.written(wanted.by, ty, signature, &parameters))
     }
 
@@ -228,22 +229,13 @@ struct Fixed {
 fn fixed_types(signature: &Signature, arguments: &[TyId], context: &Context<'_>) -> Vec<Fixed> {
     let mut all = Vec::new();
     for (generic, of) in signature.generics.iter().zip(arguments) {
-        for bound in &generic.bounds {
-            let Ok(of_bound) = bound.of else { continue };
-            for binding in &bound.bindings {
-                let mut traits = declared::with_required(of_bound, context).into_iter();
-                let by = traits.find(|by| has(*by, binding.name, context));
-                // A trait without this type is reported at the bound.
-                let Some(by) = by else { continue };
-                all.push(Fixed {
-                    wanted: Associated {
-                        of: *of,
-                        by,
-                        name: binding.name,
-                    },
-                    ty: binding.ty,
-                });
-            }
+        for fixed in bounds::fixed(&generic.bounds, context) {
+            let (by, name) = (fixed.by, fixed.name);
+            let wanted = Associated { of: *of, by, name };
+            all.push(Fixed {
+                wanted,
+                ty: fixed.ty,
+            });
         }
     }
     all
@@ -330,19 +322,4 @@ impl Checker<'_, '_> {
             Missing::TooLarge => self.fail(SpecRule::ARC_20, node, search::TOO_LARGE),
         }
     }
-}
-
-/// What is wrong with the types that a bound fixes.
-pub(crate) fn problem_of_bound(
-    bound: &Bound,
-    context: &Context<'_>,
-) -> Option<(NodeId, SpecRule, String)> {
-    let of = bound.of.ok()?;
-    let traits = declared::with_required(of, context);
-    let is_unknown = |name| !traits.iter().any(|of| has(*of, name, context));
-    let mut bindings = bound.bindings.iter();
-    let binding = bindings.find(|binding| is_unknown(binding.name))?;
-    let (of, name) = (context.text(of.name), context.text(binding.name));
-    let message = format!("the trait `{of}` has no type called `{name}`");
-    Some((binding.node, SpecRule::TYP_34, message))
 }

@@ -10,6 +10,8 @@ use asterion_spec::SpecRule;
 use crate::checker;
 use crate::code::calls;
 use crate::context::{Context, Implemented};
+use crate::traits::bounds;
+use crate::traits::bounds::Fixed;
 use crate::traits::declared;
 use crate::traits::search;
 use crate::traits::search::{Need, Search};
@@ -310,10 +312,35 @@ impl<'program> Pair<'program, '_> {
         let known: Vec<_> = known
             .flat_map(|of| declared::with_required(of, &self.context))
             .collect();
-        let mut bounds = own.bounds.iter().filter_map(|bound| bound.of.ok());
-        let extra = bounds.find(|of| !known.contains(of))?;
+        let mut traits = own.bounds.iter().filter_map(|bound| bound.of.ok());
+        if let Some(extra) = traits.find(|of| !known.contains(of)) {
+            let name = self.context.text(extra.name);
+            return Some(format!("the trait does not ask for `{name}` here"));
+        }
+        let fixed = bounds::fixed(&wanted.bounds, &self.context);
+        let is_fixed = |own: &Fixed| {
+            let mut fixed = fixed.iter();
+            fixed.any(|other| other.by == own.by && other.name == own.name)
+        };
+        let own = bounds::fixed(&own.bounds, &self.context);
+        let extra = own.iter().find(|own| !is_fixed(own))?;
         let name = self.context.text(extra.name);
-        Some(format!("the trait does not ask for `{name}` here"))
+        Some(format!("the trait does not say what `{name}` is here"))
+    }
+
+    /// The types that the bounds of both functions fix, as in `Iter[Item = i32]`, in pairs.
+    fn fixed_types(&self) -> Vec<(Fixed, Fixed)> {
+        let mut pairs = Vec::new();
+        let generics = self.own.generics().iter().zip(self.wanted.generics());
+        for (generic, other) in generics {
+            let others = bounds::fixed(&other.bounds, &self.context);
+            for own in bounds::fixed(&generic.bounds, &self.context) {
+                let mut others = others.iter();
+                let other = others.find(|other| other.by == own.by && other.name == own.name);
+                pairs.extend(other.map(|other| (own, *other)));
+            }
+        }
+        pairs
     }
 
     /// Compares the types. In the trait, `Self` stands for the type of the implementation.
@@ -362,7 +389,32 @@ impl<'program> Pair<'program, '_> {
                 self.report(SpecRule::TYP_19, place, message);
             }
         }
+        self.compare_fixed(&mut unifier, &parameters, &arguments);
         self.compare_effects(&mut unifier, &parameters, expected.row);
+    }
+
+    /// What the bounds of both functions fix has to be the same.
+    fn compare_fixed(&mut self, unifier: &mut Unifier, parameters: &[TyId], arguments: &[TyId]) {
+        let (context, own, wanted) = (self.context, self.own, self.wanted);
+        for (found, expected) in self.fixed_types() {
+            let mut ty = |item, side: Side<'_>, ty, arguments: &[TyId]| {
+                let ty = Written::silent(context, item, &mut unifier.types, |all| {
+                    all.ty(ty, Source::new(side.signature, arguments))
+                });
+                let mut search = Search::new(context, own.signature, unifier);
+                let simple = search.simplify(ty, NodeId::ROOT, &mut Vec::new());
+                simple.unwrap_or(ty)
+            };
+            let node = found.node;
+            let found = ty(self.item, own, found.ty, parameters);
+            let expected = ty(self.wanted_item, wanted, expected.ty, arguments);
+            if unifier.compare(found, expected) == Comparison::Different {
+                let place = Location::node(self.item, node);
+                let (found, expected) = self.writer(unifier).both(found, expected);
+                let message = format!("the trait needs `{expected}` here, and not `{found}`");
+                self.report(SpecRule::TYP_19, place, message);
+            }
+        }
     }
 
     /// An implementation can have fewer effects than the trait allows (EFF-09).

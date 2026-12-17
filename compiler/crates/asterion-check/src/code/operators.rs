@@ -100,6 +100,11 @@ impl Checker<'_, '_> {
     fn range(&mut self, id: ExprId, operator: BinaryOperator, [left, right]: [ExprId; 2]) -> TyId {
         let node = self.node(id);
         let ty = self.expr(left, None);
+        // Code that never has a value fits everywhere (TYP-04), and nothing after it runs.
+        if let Ty::Primitive(Primitive::Never) = self.unifier.get(ty) {
+            self.expr(right, None);
+            return ty;
+        }
         let because = Because::Left(left);
         self.expr(right, Some(Want { ty, because }));
         let is_possible = match self.unifier.get(ty) {
@@ -268,7 +273,7 @@ impl Checker<'_, '_> {
 fn has_traits(ty: &Ty) -> bool {
     matches!(
         ty,
-        Ty::Named(..) | Ty::Param(_) | Ty::Tuple(_) | Ty::Array(_)
+        Ty::Named(..) | Ty::Param(_) | Ty::Associated(_) | Ty::Tuple(_) | Ty::Array(_)
     )
 }
 

@@ -285,6 +285,7 @@ impl Checker<'_, '_> {
             return callable.result;
         };
         self.use_result(callable, call.want);
+        self.settle_associated_types();
         self.check_arguments(callable, call.arguments, &positions);
         self.found.arguments.insert(call.id, positions.into());
         self.perform(call.id, callable.row, callable.name);

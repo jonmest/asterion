@@ -1,0 +1,146 @@
+trait Numbered { type Item; fn number(self) -> Self.Item }
+
+trait Named { type Item; fn name(self) -> Self.Item }
+
+type Both = { number: i32, name: String }
+
+impl Numbered for Both {
+  type Item = i32
+  fn number(self) -> i32 { self.number }
+}
+
+impl Named for Both {
+  type Item = String
+  fn name(self) -> String { self.name }
+}
+
+fn describe[T: Numbered[Item = i32] + Named[Item = String]](value: T) -> String {
+  "${value.name()} ${value.number() + 1}"
+}
+
+fn first[I: Iter[Item = Option[i32]]](items: I) -> i32 {
+  let nothing: I.Item = None
+  for item in items {
+    let found: I.Item = item
+    if found != nothing {
+      match found {
+        Some(number) => return number
+        None => ()
+      }
+    }
+  }
+  0
+}
+
+trait Grow { type Bigger; fn grow(self) -> Self.Bigger }
+
+type Wrap[T] = { inside: T } deriving (Eq, Debug)
+
+impl[T] Grow for T {
+  type Bigger = Wrap[T]
+  fn grow(self) -> Wrap[T] { Wrap { inside: self } }
+}
+
+fn twice[T](value: T) -> Wrap[Wrap[T]] { value.grow().grow() }
+
+opaque type Numbers = List[i32] deriving (Iter)
+
+trait Start { type Item; fn start() -> Self.Item }
+
+type Counter = { count: i32 }
+
+impl Start for Counter {
+  type Item = String
+  fn start() -> String { "zero" }
+}
+
+trait Container { type Item }
+
+type Words = { all: Array[String] }
+
+impl Container for Words { type Item = String }
+
+fn longest[C: Container](items: C, length: fn(C.Item) -> usize, example: C.Item) -> usize {
+  length(example)
+}
+
+trait Short { fn show(self) -> String }
+
+trait Long { fn show(self) -> String }
+
+type Box[T] = { value: T }
+
+impl[T] Container for Box[T] { type Item = T }
+
+type Pair[C] = { items: C }
+
+impl[C: Container[Item = i32]] Short for Pair[C] {
+  fn show(self) -> String { "numbers" }
+}
+
+impl[C: Container[Item = String]] Long for Pair[C] {
+  fn show(self) -> String { "text" }
+}
+
+effect Ask { fn ask() -> i32 }
+
+trait Runner { type Action; fn action(self) -> Self.Action }
+
+type Asker = { more: i32 }
+
+impl Runner for Asker {
+  type Action = fn() -> i32 does Ask
+  fn action(self) -> fn() -> i32 does Ask { || Ask.ask() + self.more }
+}
+
+fn run[E, R: Runner[Action = fn() -> i32 does E]](runner: R) -> i32 does E { (runner.action())() }
+
+trait Consumer { fn take[I: Iter[Item = i32]](self, items: I) -> i32 }
+
+impl Consumer for Counter {
+  fn take[I: Iter[Item = i32]](self, items: I) -> i32 {
+    let mut sum = self.count
+    for item in items { sum = sum + item }
+    sum
+  }
+}
+
+test "two traits of a type parameter can have a type with the same name" {
+  assert(describe(Both { number: 1, name: "Anna" }) == "Anna 2")
+}
+
+test "a type from a bound can be written in the code" {
+  assert(first([None, Some(4), Some(5)]) == 4)
+}
+
+test "an implementation for every type chooses the type" {
+  assert(twice(1) == Wrap { inside: Wrap { inside: 1 } })
+}
+
+test "an opaque type passes on what the type inside has chosen" {
+  let mut sum = 0
+  for number in Numbers([1, 2, 3]) { sum = sum + number }
+  assert(sum == 6)
+}
+
+test "the type before the dot decides the type of the result" {
+  assert(Counter.start().byte_len() == 4)
+  let words = Words { all: ["a"] }
+  assert(longest(words, |text| text.byte_len(), "four") == 4)
+}
+
+test "what a bound fixes decides which implementation fits" {
+  assert(Pair { items: Box { value: "a" } }.show() == "text")
+  assert(Pair { items: Box { value: 1 } }.show() == "numbers")
+}
+
+test "a fixed type can have effects" {
+  let found = handle run(Asker { more: 1 }) {
+    Ask.ask() => resume(41)
+  }
+  assert(found == 42)
+}
+
+test "a function of an implementation can fix the same types as the trait" {
+  assert(Counter { count: 1 }.take([1, 2]) == 4 && Counter { count: 0 }.take(1..=3) == 6)
+}

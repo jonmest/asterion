@@ -251,7 +251,11 @@ impl<'program, 'state> Search<'program, 'state> {
                 return Ok(false);
             }
         }
-        Ok(true)
+        // `impl[C: Container[Item = i32]]` is not for a container of text.
+        match self.has_fixed_types(found.signature, &instance.arguments) {
+            Err(Missing::Implementation { .. }) => Ok(false),
+            fits => fits,
+        }
     }
 
     /// An implementation, unless it has effects as parameters, which is not supported.

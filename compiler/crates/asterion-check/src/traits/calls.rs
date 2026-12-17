@@ -247,6 +247,8 @@ impl Checker<'_, '_> {
             && let Some(own) = last.used.arguments.first()
         {
             let _is_new = self.unifier.unify(*own, ty);
+            // `Self` can decide what `Self.Item` in the result is.
+            self.settle_associated_types();
         }
         Some(callable)
     }

@@ -133,6 +133,10 @@ fn gives(types: &Types, ty: TyId) -> bool {
             || gives(types, function.row)
             || function.parameters.iter().any(|ty| takes(types, *ty));
     }
+    // `Self.Item` is the type that the type inside has chosen, and not this type.
+    if let Ty::Associated(_) = ty {
+        return false;
+    }
     // The first type parameter in a trait is `Self`.
     *ty == Ty::Param(ParamId::new(0)) || ty.parts().any(|part| gives(types, part))
 }
@@ -146,5 +150,5 @@ fn takes(types: &Types, ty: TyId) -> bool {
             || takes(types, function.row)
             || function.parameters.iter().any(|ty| gives(types, *ty));
     }
-    ty.parts().any(|part| takes(types, part))
+    !matches!(ty, Ty::Associated(_)) && ty.parts().any(|part| takes(types, part))
 }

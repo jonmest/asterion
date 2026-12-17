@@ -38,3 +38,31 @@ type Pair[C] = { items: C }
 impl[C: Container[Item = i32]] Show for Pair[C] { fn show(self) -> String { "numbers" } }
 fn right() -> String { Pair { items: Box { value: 1 } }.show() }
 fn wrong() -> String { Pair { items: Box { value: "a" } }.show() }
+----
+trait A { type Item; fn a(self) -> Self.Item }
+trait B { type Item; fn b(self) -> Self.Item }
+fn other_trait[T: A[Item = i32] + B](x: T) -> i32 { x.b() }
+fn which[T: A + B](x: T.Item) -> Unit { () }
+fn twice[I: Iter[Item = i32, Item = String]](items: I) -> i32 { 0 }
+fn two_bounds[I: Iter[Item = i32] + Iter[Item = String]](items: I) -> i32 { 0 }
+fn compared[T: A](a: T.Item, b: T.Item) -> Bool { a == b }
+fn shown[T: A](a: T.Item) -> String { "${a}" }
+----
+trait Consumer {
+  fn take[I: Iter](self, items: I) -> i32
+  fn other[I: Iter[Item = i32]](self, items: I) -> i32
+}
+type Adder = { base: i32 }
+impl Consumer for Adder {
+  fn take[I: Iter[Item = i32]](self, items: I) -> i32 { 0 }
+  fn other[I: Iter[Item = String]](self, items: I) -> i32 { 0 }
+}
+fn wrong_items() -> i32 { Adder { base: 1 }.other(["a"]) }
+----
+trait Runner { type Action; fn get(self) -> Self.Action }
+fn effects[E, R: Runner[Action = fn() -> i32 does E]](r: R) -> i32 { (r.get())() }
+trait Base { type Item }
+trait Sub: Base { fn get(self) -> Self.Item }
+type Foo = { x: i32 }
+impl Base for Foo { type Item = i32 }
+impl Sub for Foo { fn get(self) -> Self.Item { self.x } }

@@ -19,7 +19,7 @@ fn j() -> Unit { for x in [] { () } }
 => main:2 warning[ARC-21] `y`: `y` is never used; write `_` if that is on purpose
 => main:3 warning[ARC-21] `x`: `x` is never used; write `_` if that is on purpose
 => main:3 error[EXP-19] `0.5..2.5`: ranges are only for whole numbers, and not for `f64`
-=> main:4 error[EXP-20] `x`: this should be `Unit`, but is `i32` (the block of a loop has no value)
+=> main:4 error[EXP-19] `x`: this should be `Unit`, but is `i32` (the block of a loop has no value)
 => main:5 warning[ARC-21] `x`: `x` is never used; write `_` if that is on purpose
 => main:5 error[EXP-19] `"a".."b"`: ranges are only for whole numbers, and not for `String`
 => main:6 error[TYP-17] `count`: this should be `i32`, but is `usize` (numbers are never converted on their own) [line 6: this is `i32`]

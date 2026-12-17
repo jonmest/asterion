@@ -33,7 +33,7 @@ impl Shape for Status { fn unit() -> Self { Self.Closed } }
 
 trait Shape { type Item; fn item(self) -> Self.Item }
 impl Shape for i32 { type Item = List[Self.Item]; fn item(self) -> Self.Item { self } }
-=> main:2 error[TYP-34] `Item`: `Self.Item` is not known yet; write `type Item = ...` above this
+=> main:2 error[TYP-34] `Item`: `Self.Item` is not known here; write the type itself, or `type Item = ...` above this
 
 trait Shape[T] { fn same[T](x: T) -> T }
 trait Show { fn show[T](x: T) -> T }

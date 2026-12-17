@@ -61,6 +61,8 @@ pub(crate) enum Because {
     Deferred,
     /// It is the block of a loop.
     Loop,
+    /// It is the block of a `for` loop, or what it goes through.
+    For,
     /// It is the new value of this variable, or of a part of it.
     Assigned(ExprId),
 }
@@ -139,6 +141,7 @@ impl Checker<'_, '_> {
             Because::Answer(_) => SpecRule::EFF_12,
             Because::Deferred => SpecRule::EXP_32,
             Because::Loop => SpecRule::EXP_20,
+            Because::For => SpecRule::EXP_19,
             Because::Assigned(_) => SpecRule::EXP_07,
         };
         let report = self.explain(Report::new(rule, place, message), want);
@@ -181,6 +184,7 @@ impl Checker<'_, '_> {
             | Because::NoElse
             | Because::Deferred
             | Because::Loop
+            | Because::For
             | Because::Assigned(_)
             | Because::Handled => "this".to_owned(),
         }
@@ -209,7 +213,7 @@ impl Checker<'_, '_> {
             Because::Test => report.note("a test has no result"),
             Because::Handled => report.note("this is the result of the whole `handle`"),
             Because::Deferred => report.note("the code of a `defer` has no value"),
-            Because::Loop => report.note("the block of a loop has no value"),
+            Because::Loop | Because::For => report.note("the block of a loop has no value"),
             Because::ClosureResult => report.note("this is the result of the closure"),
             Because::Argument { .. }
             | Because::ClosureParameter

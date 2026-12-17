@@ -284,8 +284,10 @@ impl Lowering<'_> {
             return Ok(Found::Own(own.ty));
         }
         let text = token.text();
-        let message =
-            format!("`Self.{text}` is not known yet; write `type {text} = ...` above this");
+        let message = format!(
+            "`Self.{text}` is not known here; write the type itself, or `type {text} = ...` above \
+             this"
+        );
         Err(self.error(SpecRule::TYP_34, self.node(token.clone()), message))
     }
 
