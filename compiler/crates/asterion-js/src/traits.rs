@@ -212,11 +212,8 @@ impl Shared {
         }
     }
 
-    /// The name under which an implementation has that of a trait which its trait requires. No
-    /// function has this name, because names in Asterion contain no `$`.
     fn part(&self, of: ItemId) -> String {
-        let name = self.traits.get(&of);
-        format!("${}", name.map_or("", String::as_str))
+        keys::part(&self.traits, of)
     }
 
     /// An object, or a function that creates it if there are hidden parameters.
@@ -224,6 +221,7 @@ impl Shared {
         let Implementation {
             id,
             type_parameters,
+            types,
             functions,
             required,
             ..
@@ -254,7 +252,12 @@ impl Shared {
             let (part, value) = (self.part(other.of), self.evidence(&other.evidence, scope));
             format!("{space}  get {part}() {{ return {value}; }},\n")
         });
-        let lines: String = functions.chain(others).collect();
+        let types = types.iter().filter(|ty| self.hidden.needs_type(&ty.name));
+        let types = types.map(|chosen| {
+            let (name, text) = (keys::chosen(&chosen.name), self.keys.text(&chosen.ty));
+            format!("{space}  {name}: {text},\n")
+        });
+        let lines: String = types.chain(functions).chain(others).collect();
         let object = format!("{space}const {own} = {{\n{lines}{space}}};\n");
         if is_constant {
             return object;

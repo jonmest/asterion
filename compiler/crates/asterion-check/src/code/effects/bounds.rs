@@ -76,6 +76,7 @@ impl Checker<'_, '_> {
             Ty::Param(parameter) => return !self.is_no_fail(*parameter),
             Ty::Primitive(_)
             | Ty::Array(_)
+            | Ty::Associated(_)
             | Ty::Named(..)
             | Ty::Tuple(_)
             | Ty::Function(_)

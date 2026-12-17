@@ -14,10 +14,12 @@ mod used;
 
 pub use built_in::{BitOperation, BuiltIn, WrappingOperation};
 pub use pattern::{FieldPattern, Length, Pattern};
-pub use traits::{Evidence, Implementation, Member, Need, Required, Trait, TraitFunction, Used};
+pub use traits::{
+    ChosenType, Evidence, Implementation, Member, Need, Required, Trait, TraitFunction, Used,
+};
 pub use tree::{
     Arithmetic, Arm, Body, Clause, Comparison, Effects, Expr, ExprId, Failure, Field, Foreign,
     Function, Handler, Literal, LoopId, PatternId, Program, Return, Start, Step, Test, Variable,
     VariableId,
 };
-pub use ty::{Float, Integer, Number, Ty};
+pub use ty::{Associated, Float, Integer, Number, Ty};

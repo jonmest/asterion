@@ -4,6 +4,18 @@ use std::fmt;
 
 use asterion_span::ItemId;
 
+/// `I.Item`, which is known only where the function is called.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Associated {
+    /// The name of the type parameter before the dot.
+    pub of: String,
+    /// The traits that lead from a need of the type parameter to the trait with this type, because
+    /// each of them requires the next. Both ends are included.
+    pub path: Box<[ItemId]>,
+    /// The name after the dot.
+    pub name: String,
+}
+
 /// A type.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Ty {
@@ -34,6 +46,8 @@ pub enum Ty {
     },
     /// Values of the same type, which can be read by their position.
     Array(Box<Ty>),
+    /// `I.Item`, which the implementation of a trait for the type before the dot chooses (TYP-34).
+    Associated(Associated),
     /// Several values together.
     Tuple(Box<[Ty]>),
     /// A function as a value.
@@ -91,6 +105,7 @@ impl Ty {
             | Self::String
             | Self::Unit
             | Self::Never
+            | Self::Associated(_)
             | Self::Parameter(_) => (&[][..], [None, None]),
         };
         parts.iter().chain(others.into_iter().flatten())
@@ -169,6 +184,7 @@ impl fmt::Display for Ty {
                 name, arguments, ..
             } => write!(f, "{name}{}", TypeArguments(arguments)),
             Self::Array(element) => write!(f, "Array[{element}]"),
+            Self::Associated(ty) => write!(f, "{}.{}", ty.of, ty.name),
             Self::Tuple(parts) => write!(f, "({})", list(parts)),
             Self::Function {
                 parameters,

@@ -17,7 +17,7 @@ trait Shape { fn unit() -> Self }
 impl Shape for Status { fn unit() -> Self { Self.Closed } }
 ----
 trait Shape { type Item; fn item(self) -> Self.Item }
-impl Shape for i32 { type Item = i32; fn item(self) -> Self.Item { self } }
+impl Shape for i32 { type Item = List[Self.Item]; fn item(self) -> Self.Item { self } }
 ----
 trait Shape[T] { fn same[T](x: T) -> T }
 trait Show { fn show[T](x: T) -> T }

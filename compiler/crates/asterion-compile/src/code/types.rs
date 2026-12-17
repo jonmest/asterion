@@ -1,6 +1,6 @@
 //! Types.
 
-use asterion_check::{Called, Context, Evidence, Need, Ty, TyId, Types};
+use asterion_check::{Associated, Called, Context, Evidence, Need, Ty, TyId, Types};
 use asterion_core::{Float, Integer, Number, Used};
 use asterion_resolve::{Generic, Primitive};
 use asterion_span::ItemId;
@@ -37,6 +37,7 @@ impl Translation<'_, '_> {
                 let element = self.ty(*element)?;
                 Some(asterion_core::Ty::Array(Box::new(element)))
             }
+            Ty::Associated(ty) => self.associated(*ty).map(asterion_core::Ty::Associated),
             Ty::Tuple(parts) => self.all(parts).map(asterion_core::Ty::Tuple),
             Ty::Function(function) => Some(asterion_core::Ty::Function {
                 parameters: self.all(&function.parameters)?,
@@ -51,6 +52,21 @@ impl Translation<'_, '_> {
             }),
             Ty::Error(_) | Ty::Variable(_) => None,
         }
+    }
+
+    // [TYP-34]
+    fn associated(&self, ty: Associated) -> Option<asterion_core::Associated> {
+        let Ty::Param(parameter) = *self.types.get(ty.of) else {
+            return None;
+        };
+        let position = parameter.position();
+        let mut needs = self.needs.iter().filter(|need| need.parameter == position);
+        let path = needs.find_map(|need| asterion_check::path(vec![need.of], ty.by, self.context));
+        Some(asterion_core::Associated {
+            of: self.project.text(self.generics.get(position)?.name),
+            path: path?,
+            name: self.project.text(ty.name),
+        })
     }
 
     pub(crate) fn all(&self, types: &[TyId]) -> Option<Box<[asterion_core::Ty]>> {

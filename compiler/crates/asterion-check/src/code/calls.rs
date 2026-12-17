@@ -129,6 +129,7 @@ impl Checker<'_, '_> {
             | Ty::Array(_)
             | Ty::Named(..)
             | Ty::Param(_)
+            | Ty::Associated(_)
             | Ty::Tuple(_)
             | Ty::Row(_)
             | Ty::Effect(..) => {
@@ -249,10 +250,12 @@ impl Checker<'_, '_> {
             return Err(self.poison(error));
         };
         let arguments = self.fresh(signature, item.name, node);
-        let source = Source::new(&signature.types, &arguments);
+        let source = Source::new(signature, &arguments);
         let types = Written::silent(self.context, item, &mut self.unifier.types, |written| {
             written::function_types(written, function, source)
         });
+        let types = types.change(|ty| self.simplify(ty, node));
+        self.fix_types(signature, &arguments, node);
         let used = Use {
             item,
             arguments,
@@ -423,6 +426,7 @@ impl Checker<'_, '_> {
                 let ty = callable.parameters.get(*position);
                 let want = ty.map(|ty| Want { ty: *ty, because });
                 self.expr(argument.value, want);
+                self.settle_associated_types();
             }
         }
     }
@@ -475,7 +479,7 @@ impl Checker<'_, '_> {
         if let Some(signature) = (self.context.signatures)(item)
             && let SignatureKind::Const(ty) = signature.kind
         {
-            let source = Source::new(&signature.types, &[]);
+            let source = Source::new(signature, &[]);
             return Written::silent(self.context, item, &mut self.unifier.types, |written| {
                 written.ty(ty, source)
             });

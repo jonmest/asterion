@@ -96,6 +96,10 @@ impl<T: Lookup> Writer<'_, '_, T> {
                 let generic = self.generics.get(param.position());
                 generic.map_or("_".to_owned(), |generic| self.symbol(generic.name))
             }
+            Ty::Associated(ty) => {
+                let of = self.write(ty.of, style, depth + 1);
+                format!("{of}.{}", self.symbol(ty.name))
+            }
             Ty::Tuple(parts) => format!("({})", list(parts)),
             Ty::Function(function) => {
                 let result = self.write(function.result, style, depth + 1);

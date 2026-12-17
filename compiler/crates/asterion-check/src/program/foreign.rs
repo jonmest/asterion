@@ -103,7 +103,7 @@ impl Check<'_, '_> {
         let generics = 0..self.signature.generics.len();
         let parameters = generics.map(|position| types.add(Ty::Param(ParamId::new(position))));
         let parameters: Vec<_> = parameters.collect();
-        let source = Source::new(&self.signature.types, &parameters);
+        let source = Source::new(self.signature, &parameters);
         let found = Written::silent(*self.context, self.item, &mut types, |written| {
             written::function_types(written, function, source)
         });

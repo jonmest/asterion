@@ -101,7 +101,7 @@ impl Graph<'_> {
         }
         let mut types = Types::default();
         let arguments = checker::own_parameters(item, signature, context, &mut types);
-        let source = Source::new(&signature.types, &arguments);
+        let source = Source::new(signature, &arguments);
         let mentioned: Vec<_> = Written::silent(*context, item, &mut types, |written| {
             declaration::types_in(&signature.kind)
                 .into_iter()

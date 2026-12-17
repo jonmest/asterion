@@ -10,6 +10,7 @@ use asterion_spec::SpecRule;
 use crate::checked::{Evidence, Use};
 use crate::checker::Checker;
 use crate::found::UseAt;
+use crate::traits::associated::WithoutTrait;
 use crate::traits::search;
 use crate::traits::search::{Missing, Need, Search};
 use crate::types::ty::Ty;
@@ -27,7 +28,12 @@ impl Checker<'_, '_> {
             for need in search::needs(signature, &self.context) {
                 let found = self.evidence(used, need);
                 let place = (used.node, need.parameter, need.of);
+                let known = WithoutTrait {
+                    node: used.node,
+                    of: need.of,
+                };
                 if let Err(missing) = &found
+                    && !self.without_trait.contains(&known)
                     && reported.insert(place)
                     && let Some(report) = self.missing_trait(*id, used, need, missing)
                 {
@@ -47,8 +53,7 @@ impl Checker<'_, '_> {
         if self.unifier.error_in(*ty).is_some() {
             return Ok(Evidence::Error);
         }
-        let generics = &self.signature.generics;
-        Search::new(self.context, generics, &mut self.unifier).find(*ty, need.of)
+        Search::new(self.context, self.signature, &mut self.unifier).find(*ty, need.of)
     }
 
     fn missing_trait(

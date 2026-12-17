@@ -1,6 +1,7 @@
 //! What an implementation consists of: a function for each one in the trait, and the implementations
 //! of the traits that its trait requires (TYP-36).
 
+use asterion_resolve::{AssociatedType, Member};
 use asterion_span::{ItemId, NodeId, Symbol, UnorderedMap};
 
 use crate::checked::{Evidence, Use};
@@ -9,7 +10,7 @@ use crate::program::links;
 use crate::program::links::Called;
 use crate::traits::functions;
 use crate::traits::search::{Missing, Search};
-use crate::types::ty::{TyId, Types};
+use crate::types::ty::{Associated, Ty, TyId, Types};
 use crate::types::unify::{Mismatch, Unifier};
 use crate::types::written;
 
@@ -20,10 +21,21 @@ pub struct Contents {
     pub types: Types,
     /// The type that it is for.
     pub target: TyId,
+    /// One for each type of the trait, in the order of the trait (TYP-34).
+    pub chosen: Vec<Chosen>,
     /// One for each function of the trait, in the order of the trait.
     pub functions: Vec<Part>,
     /// How its type implements the traits that its trait requires.
     pub required: Vec<Required>,
+}
+
+/// A type that an implementation chooses.
+#[derive(Debug, Clone, Copy)]
+pub struct Chosen {
+    /// Its name.
+    pub name: Symbol,
+    /// What it is.
+    pub ty: TyId,
 }
 
 /// How the type of an implementation implements a trait that its trait requires.
@@ -74,6 +86,7 @@ pub fn contents(item: ItemId, context: &Context<'_>) -> Option<Contents> {
     let traits = required_traits(found, context);
     let required = required(found, context, target, &mut unifier);
     let inside = inside(found, context, &mut unifier);
+    let chosen = chosen(found, context, target, &mut unifier);
     let mut types = Types::default();
     let mut done = UnorderedMap::default();
     let mut finish = |ty| unifier.finish(ty, &mut types, &mut done, 0);
@@ -84,6 +97,11 @@ pub fn contents(item: ItemId, context: &Context<'_>) -> Option<Contents> {
     });
     let required = required.collect();
     let target = finish(target).ok()?;
+    let chosen = chosen.into_iter().map(|chosen| {
+        let ty = finish(chosen.ty).ok()?;
+        Some(Chosen { ty, ..chosen })
+    });
+    let chosen = chosen.collect::<Option<_>>()?;
     let inside = match inside {
         Some(Inside { ty, evidence }) => {
             let evidence = finish_evidence(evidence.ok()?, &mut finish).ok()?;
@@ -91,9 +109,29 @@ pub fn contents(item: ItemId, context: &Context<'_>) -> Option<Contents> {
         }
         None => None,
     };
-    let own = &found.implementation.members;
-    let functions = declared.members.iter().filter_map(|wanted| {
-        let source = if let Some((ty, evidence)) = &inside {
+    let own = Own { found, inside };
+    let functions = declared.members.iter();
+    let functions = functions.filter_map(|wanted| own.part(wanted, context));
+    Some(Contents {
+        chosen,
+        functions: functions.collect(),
+        target,
+        types,
+        required,
+    })
+}
+
+/// An implementation, and the type inside of an `opaque` type with its evidence.
+struct Own<'program> {
+    found: Implemented<'program>,
+    inside: Option<(TyId, Evidence)>,
+}
+
+impl Own<'_> {
+    /// The function for one of the trait. Returns `None` if it is missing.
+    fn part(&self, wanted: &Member, context: &Context<'_>) -> Option<Part> {
+        let mut members = self.found.implementation.members.iter();
+        let source = if let Some((ty, evidence)) = &self.inside {
             let used = Use {
                 item: wanted.item,
                 arguments: [*ty].into(),
@@ -101,7 +139,7 @@ pub fn contents(item: ItemId, context: &Context<'_>) -> Option<Contents> {
                 node: NodeId::ROOT,
             };
             Source::Inside(links::called(&used, context)?)
-        } else if let Some(own) = own.iter().find(|own| own.name == wanted.name) {
+        } else if let Some(own) = members.find(|own| own.name == wanted.name) {
             Source::Own(own.item)
         } else {
             wanted.has_body.then_some(Source::Trait)?
@@ -111,13 +149,34 @@ pub fn contents(item: ItemId, context: &Context<'_>) -> Option<Contents> {
             wanted: wanted.item,
             source,
         })
+    }
+}
+
+/// The types that an implementation chooses for those of its trait.
+fn chosen(
+    found: Implemented<'_>,
+    context: &Context<'_>,
+    target: TyId,
+    unifier: &mut Unifier,
+) -> Vec<Chosen> {
+    let Some(by) = found.implementation.of.ok() else {
+        return Vec::new();
+    };
+    let declared = context.declared_trait(by).into_iter();
+    let names = declared.flat_map(|declared| &declared.types);
+    let chosen = names.map(|&AssociatedType { name, .. }| {
+        let of = target;
+        let ty = unifier
+            .types
+            .add(Ty::Associated(Associated { of, by, name }));
+        let mut search = Search::new(*context, found.signature, unifier);
+        let simple = search.simplify(ty, NodeId::ROOT, &mut Vec::new());
+        Chosen {
+            name,
+            ty: simple.unwrap_or(ty),
+        }
     });
-    Some(Contents {
-        functions: functions.collect(),
-        target,
-        types,
-        required,
-    })
+    chosen.collect()
 }
 
 /// The type inside of an `opaque` type.
@@ -139,7 +198,7 @@ pub(crate) fn inside(
     let evidence = if unifier.types.has_error(ty) {
         Ok(Evidence::Error)
     } else {
-        Search::new(*context, &found.signature.generics, unifier).find(ty, of)
+        Search::new(*context, found.signature, unifier).find(ty, of)
     };
     Some(Inside { ty, evidence })
 }
@@ -151,10 +210,9 @@ pub(crate) fn required(
     target: TyId,
     unifier: &mut Unifier,
 ) -> Vec<Result<Evidence, Missing>> {
-    let generics = &found.signature.generics;
     let required = required_traits(found, context).into_iter();
     required
-        .map(|of| Search::new(*context, generics, unifier).find(target, of))
+        .map(|of| Search::new(*context, found.signature, unifier).find(target, of))
         .collect()
 }
 

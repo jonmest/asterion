@@ -86,6 +86,7 @@ impl Names {
                 parameter: 0,
                 of: self.id("Show"),
             }],
+            types: Vec::new(),
             functions: vec![Member {
                 name: "show".to_owned(),
                 wanted: self.id("show"),
@@ -102,6 +103,7 @@ impl Names {
             name: "impl Show for Bool".to_owned(),
             type_parameters: Vec::new(),
             needs: Vec::new(),
+            types: Vec::new(),
             functions: vec![Member {
                 name: "show".to_owned(),
                 wanted: self.id("show"),
@@ -118,6 +120,7 @@ impl Names {
             name: "impl Named for Bool".to_owned(),
             type_parameters: Vec::new(),
             needs: Vec::new(),
+            types: Vec::new(),
             functions: vec![Member {
                 name: "named".to_owned(),
                 wanted: self.id("named"),

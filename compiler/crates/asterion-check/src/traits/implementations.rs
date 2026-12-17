@@ -111,6 +111,7 @@ pub(crate) fn check(
             );
         } else {
             check.missing(of, declared);
+            check.types(of, declared);
         }
         check.required(target, &mut unifier);
     }
@@ -142,7 +143,7 @@ impl<'state> Check<'_, 'state> {
             return None;
         }
         let arguments = checker::own_parameters(self.item, self.signature, &self.context, types);
-        let source = Source::new(&self.signature.types, &arguments);
+        let source = Source::new(self.signature, &arguments);
         let mut written = Written::new(self.context, self.item, types, self.diagnostics);
         let target = written.ty(self.implementation.target, source);
         (!types.has_error(target)).then_some(target)
@@ -174,7 +175,12 @@ impl<'state> Check<'_, 'state> {
         let is_own_type = match target {
             Ty::Named(item, _) => is_own(*item),
             Ty::Primitive(_) | Ty::Array(_) | Ty::Tuple(_) | Ty::Function(_) => here,
-            Ty::Param(_) | Ty::Error(_) | Ty::Row(_) | Ty::Effect(..) | Ty::Variable(_) => false,
+            Ty::Param(_)
+            | Ty::Associated(_)
+            | Ty::Error(_)
+            | Ty::Row(_)
+            | Ty::Effect(..)
+            | Ty::Variable(_) => false,
         };
         if is_own(of) || is_own_type {
             return;
@@ -251,6 +257,28 @@ impl<'state> Check<'_, 'state> {
                 writer.text(ty)
             );
             self.report(SpecRule::TYP_36, self.implementation.node, message);
+        }
+    }
+
+    /// Compares the types that the implementation chooses with those in the trait (TYP-34).
+    fn types(&mut self, of: ItemId, declared: &Trait) {
+        let own = &self.implementation.types;
+        let name = self.context.text(of.name);
+        let wanted = declared.types.iter();
+        if let Some(wanted) = wanted
+            .clone()
+            .find(|wanted| own.iter().all(|own| own.name != wanted.name))
+        {
+            let ty = self.context.text(wanted.name);
+            let message = format!("`{name}` also needs a type, as in `type {ty} = i32`");
+            self.report(SpecRule::TYP_34, self.implementation.node, message);
+        }
+        for own in own {
+            if wanted.clone().all(|wanted| wanted.name != own.name) {
+                let ty = self.context.text(own.name);
+                let message = format!("the trait `{name}` has no type called `{ty}`");
+                self.report(SpecRule::TYP_34, own.node, message);
+            }
         }
     }
 

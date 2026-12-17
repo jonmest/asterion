@@ -86,8 +86,7 @@ impl Checker<'_, '_> {
         arguments: &[TyId],
     ) -> FunctionTypes {
         let signature = self.context.effect(effect).map(|effect| effect.signature);
-        let types = signature.map_or(&self.signature.types, |signature| &signature.types);
-        let source = Source::new(types, arguments);
+        let source = Source::new(signature.unwrap_or(self.signature), arguments);
         Written::silent(self.context, effect, &mut self.unifier.types, |written| {
             written::function_types(written, operation, source)
         })

@@ -28,6 +28,10 @@ fn write(ty: TyId, checked: &Checked, project: &Project) -> String {
         }
         Ty::Param(param) => format!("#{}", param.position()),
         Ty::Array(element) => format!("Array[{}]", write(*element, checked, project)),
+        Ty::Associated(ty) => {
+            let of = write(ty.of, checked, project);
+            format!("{of}.{}", project.symbols.text(ty.name))
+        }
         Ty::Tuple(parts) => format!("({})", list(parts)),
         Ty::Function(function) => {
             let result = write(function.result, checked, project);

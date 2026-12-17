@@ -32,10 +32,8 @@ impl Shape for Status { fn unit() -> Self { Self.Closed } }
 => main:3 error[TYP-40] `Closed`: this type has no variant called `Closed`
 
 trait Shape { type Item; fn item(self) -> Self.Item }
-impl Shape for i32 { type Item = i32; fn item(self) -> Self.Item { self } }
-=> main:1 error[TYP-34] `type Item`: associated types are not supported yet
-=> main:2 error[TYP-34] `type Item = i32`: associated types are not supported yet
-=> main:2 error[TYP-34] `Self.Item`: associated types are not supported yet
+impl Shape for i32 { type Item = List[Self.Item]; fn item(self) -> Self.Item { self } }
+=> main:2 error[TYP-34] `Item`: `Self.Item` is not known yet; write `type Item = ...` above this
 
 trait Shape[T] { fn same[T](x: T) -> T }
 trait Show { fn show[T](x: T) -> T }

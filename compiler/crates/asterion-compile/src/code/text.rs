@@ -35,6 +35,7 @@ impl Lowering<'_, '_> {
             Ty::String | Ty::Never => Ok(self.expressions[value].clone()),
             Ty::Unit
             | Ty::Parameter(_)
+            | Ty::Associated(_)
             | Ty::Named { .. }
             | Ty::Array(_)
             | Ty::Tuple(_)

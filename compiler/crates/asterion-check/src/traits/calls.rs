@@ -51,8 +51,7 @@ impl Checker<'_, '_> {
     ) -> Option<Result<ItemId, TyId>> {
         let mut found = Vec::new();
         for of in self.traits_with(name, form) {
-            let generics = &self.signature.generics;
-            let mut search = Search::new(self.context, generics, &mut self.unifier);
+            let mut search = Search::new(self.context, self.signature, &mut self.unifier);
             match search.is_possible(ty, of) {
                 Ok(true) => found.push(of),
                 Ok(false) => {}

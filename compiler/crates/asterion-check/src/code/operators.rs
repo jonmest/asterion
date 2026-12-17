@@ -187,6 +187,7 @@ impl Checker<'_, '_> {
             | Ty::Primitive(Primitive::Never)
             | Ty::Named(..)
             | Ty::Param(_)
+            | Ty::Associated(_)
             | Ty::Tuple(_)
             | Ty::Array(_) => true,
             Ty::Primitive(primitive) => ability.is_supported_by(*primitive),

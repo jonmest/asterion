@@ -241,9 +241,7 @@ impl Lowering<'_> {
                 match self.simple_type_name(of, what)? {
                     Found::Param(param) => Ok(Found::Associated(param, item.clone())),
                     Found::Own(_) | Found::Definition(_) | Found::Associated(..) => {
-                        let message = "associated types are not supported yet";
-                        let node = self.node(name.syntax().clone());
-                        Err(self.error(SpecRule::TYP_34, node, message))
+                        self.chosen_type(item)
                     }
                 }
             }
@@ -269,6 +267,19 @@ impl Lowering<'_> {
                 Err(self.error(SpecRule::MOD_08, node, message))
             }
         }
+    }
+
+    /// `Self.Item` in an implementation.
+    // [TYP-34]
+    fn chosen_type(&mut self, token: &SyntaxToken) -> Result<Found, ErrorReported> {
+        let name = self.symbol(token);
+        if let Some(own) = self.own_types.iter().find(|own| own.name == name) {
+            return Ok(Found::Own(own.ty));
+        }
+        let text = token.text();
+        let message =
+            format!("`Self.{text}` is not known yet; write `type {text} = ...` above this");
+        Err(self.error(SpecRule::TYP_34, self.node(token.clone()), message))
     }
 
     fn simple_type_name(

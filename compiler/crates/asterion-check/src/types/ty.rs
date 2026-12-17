@@ -2,7 +2,7 @@
 
 use asterion_diag::ErrorReported;
 use asterion_resolve::{ParamId, Primitive};
-use asterion_span::{Arena, ArenaIndex, ItemId, UnorderedMap, UnorderedSet};
+use asterion_span::{Arena, ArenaIndex, ItemId, Symbol, UnorderedMap, UnorderedSet};
 
 use crate::types::unify::VariableId;
 
@@ -22,6 +22,8 @@ pub enum Ty {
     Named(ItemId, Box<[TyId]>),
     /// A type parameter of the declaration that is checked.
     Param(ParamId),
+    /// `I.Item`, where nobody knows yet which implementation decides it (TYP-34).
+    Associated(Associated),
     /// `(A, B)`
     Tuple(Box<[TyId]>),
     /// `fn(A) -> B / E`
@@ -33,6 +35,17 @@ pub enum Ty {
     /// A type that is still to be found out. Only while code is checked; never in
     /// [`Checked`](crate::Checked).
     Variable(VariableId),
+}
+
+/// A type that the implementation of a trait chooses.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Associated {
+    /// The type that implements the trait.
+    pub of: TyId,
+    /// The trait.
+    pub by: ItemId,
+    /// The name after the dot.
+    pub name: Symbol,
 }
 
 /// The type of a function.
@@ -143,7 +156,9 @@ impl Ty {
                 let others = [Some(function.result), Some(function.row)];
                 (&function.parameters[..], others)
             }
-            Self::Array(element) => (&[][..], [Some(*element), None]),
+            Self::Array(part) | Self::Associated(Associated { of: part, .. }) => {
+                (&[][..], [Some(*part), None])
+            }
             Self::Row(row) => (&row.effects[..], [row.rest, None]),
             Self::Error(_) | Self::Primitive(_) | Self::Param(_) | Self::Variable(_) => {
                 (&[][..], [None, None])
@@ -163,6 +178,10 @@ impl Ty {
         Ok(match self {
             Self::Named(item, parts) => Self::Named(*item, all(parts)?),
             Self::Array(element) => Self::Array(change(*element)?),
+            Self::Associated(associated) => Self::Associated(Associated {
+                of: change(associated.of)?,
+                ..*associated
+            }),
             Self::Tuple(parts) => Self::Tuple(all(parts)?),
             Self::Effect(item, parts) => Self::Effect(*item, all(parts)?),
             Self::Function(function) => Self::Function(Function {

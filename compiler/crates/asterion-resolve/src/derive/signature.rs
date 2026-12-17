@@ -120,6 +120,7 @@ pub(crate) fn signature(
             node,
             target,
             inside: lowering.inside(&declaration.syntax),
+            types: Vec::new(),
             members: declaration.members.clone(),
         })
     };

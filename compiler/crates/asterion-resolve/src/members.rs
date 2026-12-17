@@ -8,7 +8,7 @@ use asterion_syntax::SyntaxToken;
 use asterion_syntax::ast::{self, AstNode};
 
 use crate::lowering::{Lowering, SELF_TYPE};
-use crate::signature::{Bound, Generic, Parameter};
+use crate::signature::{AssociatedType, Binding, Bound, Generic, Parameter};
 use crate::source_map::{Declaration, Parent};
 use crate::types;
 use crate::types::{ParamId, TypeRef};
@@ -95,10 +95,46 @@ impl Lowering<'_> {
         let names = list.functions().filter_map(|function| function.name());
         let names: Vec<SyntaxToken> = names.collect();
         self.check_unique("functions", names);
-        if let Some(ty) = list.types().next() {
-            let node = self.node(ty.syntax().clone());
-            let message = "associated types are not supported yet";
-            self.error(SpecRule::TYP_34, node, message);
+        self.check_unique("types", list.types().filter_map(|ty| ty.name()));
+    }
+
+    /// The types in a trait, which have only a name.
+    // [TYP-34]
+    pub(crate) fn associated_types(
+        &mut self,
+        list: Option<&ast::MemberList>,
+    ) -> Vec<AssociatedType> {
+        let mut types = Vec::new();
+        for ty in list.into_iter().flat_map(ast::MemberList::types) {
+            let Some(name) = ty.name() else { continue };
+            let node = self.node(name.clone());
+            types.push(AssociatedType {
+                name: self.symbol(&name),
+                node,
+            });
         }
+        types
+    }
+
+    /// The types in an implementation. `Self.Item` can be used in those after it, so a type never
+    /// contains itself.
+    // [TYP-34]
+    pub(crate) fn chosen_types(&mut self, list: Option<&ast::MemberList>) -> Vec<Binding> {
+        self.own_types.clear();
+        for ty in list.into_iter().flat_map(ast::MemberList::types) {
+            let Some(name) = ty.name() else { continue };
+            let node = self.node(name.clone());
+            let value = self.optional_type(ty.value().as_ref(), node);
+            let name = self.symbol(&name);
+            // Two with the same name are reported, and the first one counts.
+            if self.own_types.iter().all(|own| own.name != name) {
+                self.own_types.push(Binding {
+                    name,
+                    ty: value,
+                    node,
+                });
+            }
+        }
+        self.own_types.clone()
     }
 }

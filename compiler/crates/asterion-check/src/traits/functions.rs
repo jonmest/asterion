@@ -12,7 +12,7 @@ use crate::code::calls;
 use crate::context::{Context, Implemented};
 use crate::traits::declared;
 use crate::traits::search;
-use crate::traits::search::Need;
+use crate::traits::search::{Need, Search};
 use crate::types::display::Writer;
 use crate::types::ty::{Row, Ty, TyId, Types};
 use crate::types::unify::{Comparison, Unifier};
@@ -55,7 +55,7 @@ pub(crate) fn written_in(
     types: &mut Types,
 ) -> TyId {
     let arguments = checker::own_parameters(found.item, found.signature, context, types);
-    let source = Source::new(&found.signature.types, &arguments);
+    let source = Source::new(found.signature, &arguments);
     Written::silent(*context, found.item, types, |written| {
         written.ty(ty, source)
     })
@@ -115,7 +115,7 @@ pub fn effects(item: ItemId, signature: &Signature, context: &Context<'_>) -> Op
     };
     let mut types = Types::default();
     let arguments = checker::own_parameters(item, signature, context, &mut types);
-    let source = Source::new(&signature.types, &arguments);
+    let source = Source::new(signature, &arguments);
     let row = Written::silent(*context, item, &mut types, |written| {
         written.row(&function.effects, source, NodeId::ROOT)
     });
@@ -241,7 +241,7 @@ pub(crate) fn check(
             diagnostics,
         };
         if pair.has_same_shape() {
-            pair.compare_types(Source::new(&around.types, &[]), implementation.target);
+            pair.compare_types(Source::new(around, &[]), implementation.target);
         }
     }
 }
@@ -336,12 +336,20 @@ impl<'program> Pair<'program, '_> {
         arguments.extend(inner);
         let mut types = |item, side: Side<'_>, arguments: &[TyId]| {
             Written::silent(context, item, &mut unifier.types, |all| {
-                let source = Source::new(&side.signature.types, arguments);
+                let source = Source::new(side.signature, arguments);
                 written::function_types(all, side.function, source)
             })
         };
         let found = types(self.item, own, &parameters);
         let expected = types(self.wanted_item, wanted, &arguments);
+        // The mistakes that can come up here are those of the implementation, which reports them.
+        let mut search = Search::new(context, own.signature, &mut unifier);
+        let mut simplify = |ty| {
+            let simple = search.simplify(ty, NodeId::ROOT, &mut Vec::new());
+            simple.unwrap_or(ty)
+        };
+        let found = found.change(&mut simplify);
+        let expected = expected.change(&mut simplify);
         let nodes = own.function.parameters.iter().map(|parameter| parameter.ty);
         let nodes = nodes.chain([own.function.result]);
         let found_types = found.parameters.iter().chain([&found.result]);
@@ -363,7 +371,7 @@ impl<'program> Pair<'program, '_> {
             return;
         };
         let (context, own) = (self.context, self.own);
-        let source = Source::new(&own.signature.types, parameters);
+        let source = Source::new(own.signature, parameters);
         for written in &own.function.effects.effects {
             let found = Written::silent(context, self.item, &mut unifier.types, |all| {
                 all.effect(written, source)

@@ -36,9 +36,9 @@ pub use modules::names::{Constructor, Definition, Modules, Names, Primitive, Pro
 pub use modules::suggest::did_you_mean;
 pub use modules::unused::unused_imports;
 pub use signature::{
-    Binding, Bound, Derived, Enclosing, Field, FunctionSignature, Generic, Implementation,
-    Operation, Parameter, Payload, Signature, SignatureKind, Trait, TypeDefinition, Variant,
-    signature,
+    AssociatedType, Binding, Bound, Derived, Enclosing, Field, FunctionSignature, Generic,
+    Implementation, Operation, Parameter, Payload, Signature, SignatureKind, Trait, TypeDefinition,
+    Variant, signature,
 };
 pub use source_map::{Declaration, Member, SourceMap, declarations};
 pub use types::{EffectRef, FunctionType, Mode, ParamId, Row, TypeId, TypeRef};

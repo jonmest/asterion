@@ -48,10 +48,21 @@ pub struct Implementation {
     pub type_parameters: Vec<String>,
     /// What its type parameters have to implement, in their order.
     pub needs: Vec<Need>,
+    /// The types that it chooses (TYP-34).
+    pub types: Vec<ChosenType>,
     /// All functions of the trait, in the order of the trait.
     pub functions: Vec<Member>,
     /// The traits that the trait requires (TYP-36).
     pub required: Vec<Required>,
+}
+
+/// `type Item = i32`
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChosenType {
+    /// Its name.
+    pub name: String,
+    /// What it is.
+    pub ty: Ty,
 }
 
 /// A function of an implementation.

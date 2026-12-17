@@ -1,0 +1,40 @@
+trait Container {
+  type Item
+  fn first(self) -> Option[Self.Item]
+}
+type Box[T] = { value: T }
+impl[T] Container for Box[T] {
+  type Item = T
+  fn first(self) -> Option[T] { Some(self.value) }
+}
+type A = { x: i32 }
+impl Container for A {
+  fn first(self) -> Option[i32] { None }
+}
+type B = { x: i32 }
+impl Container for B {
+  type Item = String
+  type Other = i32
+  fn first(self) -> Option[i32] { None }
+}
+type C = { x: i32 }
+impl Container for C {
+  type Item = List[Self.Item]
+  fn first(self) -> Option[Self.Item] { None }
+}
+fn number[C: Container[Item = i32]](items: C) -> Option[i32] { items.first() }
+fn wrong_name[C: Container[Thing = i32]](items: C) -> i32 { 0 }
+fn no_trait[T](item: T.Item) -> i32 { 0 }
+fn circle[C: Container[Item = C.Item]](items: C) -> i32 { 0 }
+fn unknown_type[C: Container[Item = Nothing]](items: C) -> i32 { 0 }
+fn get[C: Container](items: C) -> C.Item { items.first() }
+fn wrong_item() -> Option[i32] { number(Box { value: "a" }) }
+fn wrong_result() -> Option[i32] { Box { value: "a" }.first() }
+fn not_a_container() -> i32 { get(3) }
+fn other[C: Container](items: C) -> Option[i32] { items.first() }
+trait Sorted: Container[Item = i32] {}
+trait Show { fn show(self) -> String }
+type Pair[C] = { items: C }
+impl[C: Container[Item = i32]] Show for Pair[C] { fn show(self) -> String { "numbers" } }
+fn right() -> String { Pair { items: Box { value: 1 } }.show() }
+fn wrong() -> String { Pair { items: Box { value: "a" } }.show() }

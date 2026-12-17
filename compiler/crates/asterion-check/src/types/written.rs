@@ -2,16 +2,18 @@
 
 use asterion_diag::{Diagnostics, ErrorReported, Location, Report, ice};
 use asterion_resolve::{
-    EffectRef, FunctionSignature, Located, ParamId, Row, Signature, SignatureKind, TypeDefinition,
-    TypeId, TypeRef,
+    EffectRef, FunctionSignature, Generic, Located, ParamId, Row, Signature, SignatureKind,
+    TypeDefinition, TypeId, TypeRef,
 };
-use asterion_span::{Arena, ItemId, NodeId};
+use asterion_span::{Arena, ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
 
 use crate::code::calls;
 use crate::context::{Context, Declared};
 use crate::limits::{ALIAS_DEPTH, ALIASES, TYPE_DEPTH};
-use crate::types::ty::{self, Ty, TyId, Types};
+use crate::traits::associated;
+use crate::traits::associated::Known;
+use crate::types::ty::{self, Associated, Ty, TyId, Types};
 
 /// Turns types as they are written into complete types.
 ///
@@ -27,6 +29,8 @@ pub(crate) struct Written<'program, 'state> {
     aliases: Vec<ItemId>,
     /// How many aliases were replaced.
     count: usize,
+    /// The associated types that are being replaced by what a bound says.
+    fixed: Vec<(ParamId, Symbol)>,
     /// The node that is responsible for problems, while an alias is replaced.
     origin: Option<NodeId>,
 }
@@ -35,15 +39,19 @@ pub(crate) struct Written<'program, 'state> {
 #[derive(Clone, Copy)]
 pub(crate) struct Source<'source> {
     pub(crate) written: &'source Arena<Located<TypeRef>>,
+    /// The type parameters.
+    pub(crate) generics: &'source [Generic],
     pub(crate) arguments: &'source [TyId],
 }
 
 impl<'source> Source<'source> {
-    pub(crate) fn new(
-        written: &'source Arena<Located<TypeRef>>,
-        arguments: &'source [TyId],
-    ) -> Self {
-        Self { written, arguments }
+    /// The types in a signature.
+    pub(crate) fn new(signature: &'source Signature, arguments: &'source [TyId]) -> Self {
+        Self {
+            written: &signature.types,
+            generics: &signature.generics,
+            arguments,
+        }
     }
 }
 
@@ -61,6 +69,7 @@ impl<'program, 'state> Written<'program, 'state> {
             item,
             aliases: Vec::new(),
             count: 0,
+            fixed: Vec::new(),
             origin: None,
         }
     }
@@ -127,11 +136,47 @@ impl<'program, 'state> Written<'program, 'state> {
                 let what = "`local`, `kept`, `unique`, and `once` are";
                 self.unsupported(SpecRule::MODE_01, node, what)
             }
-            TypeRef::Associated(..) => {
-                self.unsupported(SpecRule::TYP_34, node, "associated types are")
-            }
+            TypeRef::Associated(param, name) => self.associated(*param, *name, source, node),
             TypeRef::Row(_) => self.unsupported(SpecRule::EFF_38, node, ROW_PARAMETERS),
         }
+    }
+
+    // [TYP-34]
+    fn associated(
+        &mut self,
+        param: ParamId,
+        name: Symbol,
+        source: Source<'_>,
+        node: NodeId,
+    ) -> TyId {
+        let position = param.position();
+        let found = (
+            source.generics.get(position),
+            source.arguments.get(position),
+        );
+        let (Some(generic), Some(of)) = found else {
+            return self.broken(node, "a type parameter has no argument");
+        };
+        let known = associated::in_bounds(&generic.bounds, name, &self.context);
+        let problem = match known {
+            Some(Known::Open(by)) => {
+                let of = *of;
+                return self.add(Ty::Associated(Associated { of, by, name }), node);
+            }
+            // `I: Iter[Item = I.Item]`
+            Some(Known::Fixed(_)) if self.fixed.contains(&(param, name)) => "stands for itself",
+            Some(Known::Fixed(ty)) => {
+                self.fixed.push((param, name));
+                let ty = self.ty(ty, source);
+                self.fixed.pop();
+                return ty;
+            }
+            None => "does not exist, because no trait of this type parameter has it",
+        };
+        let (of, name) = (self.context.text(generic.name), self.context.text(name));
+        let message = format!("`{of}.{name}` {problem}");
+        let error = self.error(SpecRule::TYP_34, node, message);
+        self.types.error(error)
     }
 
     fn all(&mut self, types: &[TypeId], source: Source<'_>) -> Box<[TyId]> {
@@ -167,6 +212,7 @@ impl<'program, 'state> Written<'program, 'state> {
                 | Ty::Array(_)
                 | Ty::Named(..)
                 | Ty::Param(_)
+                | Ty::Associated(_)
                 | Ty::Tuple(_)
                 | Ty::Function(_)
                 | Ty::Effect(..) => {
@@ -275,8 +321,7 @@ impl<'program, 'state> Written<'program, 'state> {
         let before = self.origin;
         self.origin = before.or(Some(node));
         self.aliases.push(alias);
-        let written = &declared.signature.types;
-        let ty = self.ty(*target, Source { written, arguments });
+        let ty = self.ty(*target, Source::new(declared.signature, arguments));
         self.aliases.pop();
         self.origin = before;
         ty
@@ -352,7 +397,10 @@ pub(crate) fn is_row(signature: &Signature, parameter: ParamId) -> bool {
 /// Whether a type parameter is used as a type.
 pub(crate) fn is_type(signature: &Signature, parameter: ParamId) -> bool {
     let mut types = signature.types.iter();
-    types.any(|(_, ty)| ty.content == TypeRef::Param(parameter))
+    types.any(|(_, ty)| {
+        let used = &ty.content;
+        matches!(used, TypeRef::Param(used) | TypeRef::Associated(used, _) if *used == parameter)
+    })
 }
 
 pub(crate) fn has_row_parameters(signature: &Signature) -> bool {
@@ -370,6 +418,17 @@ pub(crate) struct FunctionTypes {
     pub(crate) parameters: Box<[TyId]>,
     pub(crate) result: TyId,
     pub(crate) row: TyId,
+}
+
+impl FunctionTypes {
+    /// The same function with other types.
+    pub(crate) fn change(self, mut change: impl FnMut(TyId) -> TyId) -> Self {
+        Self {
+            parameters: self.parameters.iter().map(|ty| change(*ty)).collect(),
+            result: change(self.result),
+            row: change(self.row),
+        }
+    }
 }
 
 /// The types of a function or operation.

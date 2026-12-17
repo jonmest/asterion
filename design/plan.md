@@ -22,7 +22,7 @@ Step 4 has these parts, in this order:
 
 | Part | What works afterwards | Status |
 |---|---|---|
-| 1. Traits | `trait`, `impl`, `[T: Show]`, functions with a body in a trait, `trait Ord: Eq` | done |
+| 1. Traits | `trait`, `impl`, `[T: Show]`, functions with a body in a trait, `trait Ord: Eq`, `type Item` | A required trait cannot fix a type, as in `trait Numbers: Iter[Item = i32]` |
 | 2. Standard traits | `==`, `<`, and `+` on all types that implement them, `==` for text, and `deriving (Eq, Ord, Debug)` | done |
 | 3. Text | `"${order}"`, ordering text, functions such as `i32.parse`, and every failure with `Display` can leave `main` | Functions that search and split text are missing |
 | 4. Variables and loops | `let mut`, assignments, `while`, `while let`, `break`, `continue`, `return`, and `let` outside of functions | `let` outside of functions is missing |

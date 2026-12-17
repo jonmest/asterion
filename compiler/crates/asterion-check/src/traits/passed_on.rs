@@ -116,7 +116,7 @@ fn gives_out_own_type(item: ItemId, context: &Context<'_>) -> bool {
     let generics = 0..signature.generics.len();
     let parameters = generics.map(|position| types.add(Ty::Param(ParamId::new(position))));
     let parameters: Vec<_> = parameters.collect();
-    let source = Source::new(&signature.types, &parameters);
+    let source = Source::new(signature, &parameters);
     let function = Written::silent(*context, item, &mut types, |written| {
         written::function_types(written, function, source)
     });

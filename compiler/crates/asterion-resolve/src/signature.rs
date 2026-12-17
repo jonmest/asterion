@@ -61,6 +61,8 @@ pub enum SignatureKind {
 pub struct Trait {
     /// The traits that a type needs as well (TYP-36).
     pub required: Vec<Bound>,
+    /// The types that each implementation chooses (TYP-34).
+    pub types: Vec<AssociatedType>,
     /// Its functions. Their first type parameter is `Self`.
     pub members: Vec<Member>,
 }
@@ -77,6 +79,8 @@ pub struct Implementation {
     /// The type that `target` wraps, if this comes from `deriving` on an `opaque` type. All functions
     /// are then those of that type (MOD-17).
     pub inside: Option<TypeId>,
+    /// The types that it chooses (TYP-34).
+    pub types: Vec<Binding>,
     /// Its functions. Their first type parameters are those of the implementation.
     pub members: Vec<Member>,
 }
@@ -105,13 +109,24 @@ pub struct Bound {
     pub node: NodeId,
 }
 
-/// `Item = i32` in a bound.
+/// `type Item` in a trait.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AssociatedType {
+    /// Its name.
+    pub name: Symbol,
+    /// Its place.
+    pub node: NodeId,
+}
+
+/// `Item = i32` in a bound or an implementation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Binding {
     /// The associated type.
     pub name: Symbol,
-    /// What it has to be.
+    /// What it is.
     pub ty: TypeId,
+    /// Its place.
+    pub node: NodeId,
 }
 
 /// The parameters, result, and effects of a function.
@@ -232,26 +247,11 @@ pub fn signature(
             lowering.check_members(item.members());
             SignatureKind::Trait(Trait {
                 required: item.bounds().map(|bound| lowering.bound(&bound)).collect(),
+                types: lowering.associated_types(item.members().as_ref()),
                 members: declaration.members.clone(),
             })
         }
-        ast::Item::Impl(item) => {
-            lowering.check_members(item.members());
-            let name = item.trait_name();
-            let node = name
-                .as_ref()
-                .map(|name| lowering.node(name.syntax().clone()));
-            SignatureKind::Impl(Implementation {
-                node: node.unwrap_or(NodeId::ROOT),
-                of: match name {
-                    Some(name) => lowering.trait_name(&name),
-                    None => Err(lowering.missing(NodeId::ROOT)),
-                },
-                target: lowering.optional_type(item.target().as_ref(), NodeId::ROOT),
-                inside: None,
-                members: declaration.members.clone(),
-            })
-        }
+        ast::Item::Impl(item) => SignatureKind::Impl(lowering.implementation(item, declaration)),
         ast::Item::Extern(_) => SignatureKind::Unsupported,
     };
     let enclosing = match declaration.parent {
@@ -286,6 +286,25 @@ impl Lowering<'_> {
         generics
     }
 
+    fn implementation(&mut self, item: &ast::Impl, declaration: &Declaration) -> Implementation {
+        self.check_members(item.members());
+        let target = self.optional_type(item.target().as_ref(), NodeId::ROOT);
+        self.self_type = Some(target);
+        let name = item.trait_name();
+        let node = name.as_ref().map(|name| self.node(name.syntax().clone()));
+        Implementation {
+            node: node.unwrap_or(NodeId::ROOT),
+            of: match name {
+                Some(name) => self.trait_name(&name),
+                None => Err(self.missing(NodeId::ROOT)),
+            },
+            target,
+            inside: None,
+            types: self.chosen_types(item.members().as_ref()),
+            members: declaration.members.clone(),
+        }
+    }
+
     fn bound(&mut self, bound: &ast::Bound) -> Bound {
         let node = self.node(bound.syntax().clone());
         let of = match bound.name() {
@@ -299,6 +318,7 @@ impl Lowering<'_> {
                 bindings.push(Binding {
                     name: self.symbol(&name),
                     ty: value,
+                    node: self.node(name),
                 });
             }
         }

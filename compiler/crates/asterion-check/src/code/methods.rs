@@ -69,6 +69,7 @@ impl<'program> Checker<'program, '_> {
             parameter: names.and_then(|names| names.first()).copied(),
         };
         self.expect(ty, Want { ty: first, because }, self.node(receiver));
+        self.settle_associated_types();
         let call = Call {
             id,
             arguments,
@@ -122,6 +123,7 @@ impl<'program> Checker<'program, '_> {
                 report.unwrap_or_else(|| self.no_function(ty, name, rule, node))
             }
             Ty::Param(_)
+            | Ty::Associated(_)
             | Ty::Tuple(_)
             | Ty::Function(_)
             | Ty::Row(_)
@@ -151,6 +153,7 @@ impl<'program> Checker<'program, '_> {
             Ty::Primitive(primitive) => self.context.program().modules.find(&primitive.module()),
             Ty::Array(_) => self.context.program().modules.find("std/array"),
             Ty::Param(_)
+            | Ty::Associated(_)
             | Ty::Tuple(_)
             | Ty::Function(_)
             | Ty::Row(_)

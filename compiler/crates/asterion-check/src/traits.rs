@@ -1,5 +1,6 @@
 //! Traits and their implementations (TYP-19 to TYP-22).
 
+pub(crate) mod associated;
 pub(crate) mod calls;
 pub(crate) mod contents;
 pub(crate) mod declared;

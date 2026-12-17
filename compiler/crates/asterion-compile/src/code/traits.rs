@@ -1,7 +1,9 @@
 //! Traits and implementations.
 
-use asterion_check::{Contents, Context, Effects, Need, Source};
-use asterion_core::{Evidence, Implementation, Member, Required, Trait, TraitFunction, Ty, Used};
+use asterion_check::{Chosen, Contents, Context, Effects, Need, Source};
+use asterion_core::{
+    ChosenType, Evidence, Implementation, Member, Required, Trait, TraitFunction, Ty, Used,
+};
 use asterion_diag::Diagnostics;
 use asterion_resolve::Signature;
 use asterion_span::ItemId;
@@ -95,6 +97,7 @@ fn with_contents(
     let Contents {
         types,
         target,
+        chosen,
         functions,
         required,
     } = contents;
@@ -136,19 +139,39 @@ fn with_contents(
             used,
         })
     });
-    let required = required.iter().map(|required| {
-        Some(Required {
-            of: required.of,
-            evidence: translation.evidence(&required.evidence)?,
-        })
-    });
     let names = signature.generics.iter();
     Some(Implementation {
         id,
         name: project.text(id.name),
         type_parameters: names.map(|generic| project.text(generic.name)).collect(),
         needs: needs(&own_needs),
+        types: chosen_types(chosen, &translation)?,
         functions: functions.collect::<Option<_>>()?,
-        required: required.collect::<Option<_>>()?,
+        required: required_traits(required, &translation)?,
     })
+}
+
+// [TYP-34]
+fn chosen_types(all: &[Chosen], translation: &Translation<'_, '_>) -> Option<Vec<ChosenType>> {
+    let types = all.iter().map(|chosen| {
+        Some(ChosenType {
+            name: translation.project.text(chosen.name),
+            ty: translation.ty(chosen.ty)?,
+        })
+    });
+    types.collect()
+}
+
+// [TYP-36]
+fn required_traits(
+    all: &[asterion_check::Required],
+    translation: &Translation<'_, '_>,
+) -> Option<Vec<Required>> {
+    let required = all.iter().map(|required| {
+        Some(Required {
+            of: required.of,
+            evidence: translation.evidence(&required.evidence)?,
+        })
+    });
+    required.collect()
 }

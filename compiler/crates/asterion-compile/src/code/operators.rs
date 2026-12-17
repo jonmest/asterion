@@ -123,6 +123,7 @@ impl Lowering<'_, '_> {
                 // Code that never has a value ends before anything is compared.
                 Ty::Never => Ok(self.expressions[left].clone()),
                 Ty::Parameter(_)
+                | Ty::Associated(_)
                 | Ty::Named { .. }
                 | Ty::Array(_)
                 | Ty::Tuple(_)

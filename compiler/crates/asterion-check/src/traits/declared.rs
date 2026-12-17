@@ -34,7 +34,7 @@ fn problem(
         return Some((SpecRule::EFF_45, message.to_owned()));
     }
     if !bound.bindings.is_empty() {
-        let message = written::not_supported("associated types are");
+        let message = written::not_supported("associated types after a required trait are");
         return Some((SpecRule::TYP_34, message));
     }
     let name = context.text(item.name);

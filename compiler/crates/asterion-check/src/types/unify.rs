@@ -220,6 +220,7 @@ impl Unifier {
                 Ty::Primitive(_)
                 | Ty::Array(_)
                 | Ty::Param(_)
+                | Ty::Associated(_)
                 | Ty::Named(..)
                 | Ty::Tuple(_)
                 | Ty::Function(_)

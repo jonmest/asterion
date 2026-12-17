@@ -19,6 +19,7 @@ use crate::code::operators::Demand;
 use crate::context::Context;
 use crate::found::Found;
 use crate::matches::coverage::Choice;
+use crate::traits::associated::{Waiting, WithoutTrait};
 use crate::traits::functions;
 use crate::types::display::Writer;
 use crate::types::mismatch::{Because, Want};
@@ -54,6 +55,10 @@ pub(crate) struct Checker<'program, 'body> {
     pub(crate) holes: Vec<Hole>,
     /// What types have to support, which is checked once they are known.
     pub(crate) demands: Vec<Demand>,
+    /// Associated types that depend on types that are still to be found out.
+    pub(crate) waiting: Vec<Waiting>,
+    /// Where it was already reported that a type does not implement a trait.
+    pub(crate) without_trait: Vec<WithoutTrait>,
     pub(crate) numbers: Vec<Number>,
     pub(crate) choices: Vec<Choice>,
 }
@@ -93,6 +98,8 @@ pub fn check_body(
         visible: Vec::new(),
         holes: Vec::new(),
         demands: Vec::new(),
+        waiting: Vec::new(),
+        without_trait: Vec::new(),
         numbers: Vec::new(),
         choices: Vec::new(),
     };
@@ -190,7 +197,10 @@ impl<'program> Checker<'program, '_> {
         let written = types;
         let types = &mut self.unifier.types;
         let arguments = own_parameters(self.item, self.signature, &self.context, types);
-        let source = Source::new(written, &arguments);
+        let source = Source {
+            written,
+            ..Source::new(self.signature, &arguments)
+        };
         let mut reader = Written::new(self.context, self.item, types, diagnostics);
         let ty = read(&mut reader, source);
         if let Ty::Error(error) = self.unifier.get(ty) {
@@ -304,11 +314,13 @@ impl<'program> Checker<'program, '_> {
     }
 
     fn finish(&mut self) -> Checked {
+        self.settle_associated_types();
         self.settle_effects();
         self.check_effects_of_test();
         self.check_deferred();
         self.check_bounds();
         self.unifier.use_defaults();
+        self.settle_associated_types();
         self.report_unknown();
         self.check_demands();
         self.check_numbers();

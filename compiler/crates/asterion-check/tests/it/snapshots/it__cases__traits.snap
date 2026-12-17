@@ -75,7 +75,7 @@ trait Show { fn show(self) -> String }
 impl[T] Show for Number[T] { fn show(self) -> String { "" } }
 impl[T: Show[Item = i32]] Show for List[T] { fn show(self) -> String { "" } }
 => main:3 error[TYP-41] `T`: nothing says what `T` is, because the type of this implementation does not mention it
-=> main:4 error[TYP-34] `Show[Item = i32]`: associated types are not supported yet
+=> main:4 error[TYP-34] `Item`: the trait `Show` has no type called `Item`
 
 trait Show { fn show(self) -> String }
 impl[E] Show for fn() -> i32 / E { fn show(self) -> String { "" } }

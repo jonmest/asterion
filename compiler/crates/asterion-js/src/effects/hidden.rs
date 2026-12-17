@@ -3,7 +3,7 @@
 use asterion_core::{
     Body, Effects, Evidence, Expr, Function, Implementation, Member, Program, Ty, Used,
 };
-use asterion_span::{ItemId, UnorderedMap};
+use asterion_span::{ItemId, UnorderedMap, UnorderedSet};
 
 /// What a function needs to know about one of its type parameters.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -24,7 +24,12 @@ pub(crate) struct Hidden {
 
 /// The hidden parameters of all functions.
 #[derive(Debug, Default)]
-pub(crate) struct HiddenParameters(UnorderedMap<ItemId, Vec<Hidden>>);
+pub(crate) struct HiddenParameters {
+    all: UnorderedMap<ItemId, Vec<Hidden>>,
+    /// The names of the associated types that are needed as text, such as `Item`. All
+    /// implementations with such a type pass its text along.
+    types: UnorderedSet<String>,
+}
 
 /// A function or implementation that is used, and its type arguments.
 #[derive(Clone, Copy)]
@@ -58,10 +63,19 @@ impl HiddenParameters {
         while is_changed {
             is_changed = false;
             for function in &program.functions {
+                let types = result.types_in(uses_in(&function.body));
+                let types = types.into_iter().chain(keys_in(&function.body));
+                is_changed |= result.add_types(types.collect());
                 let needs = result.needs(function);
                 is_changed |= result.add(function.id, &needs);
             }
             for implementation in &program.implementations {
+                let chosen = implementation.types.iter();
+                let chosen = chosen.filter(|chosen| result.needs_type(&chosen.name));
+                let chosen = chosen.map(|chosen| &chosen.ty);
+                let types = result.types_in(uses_of(implementation).into_iter());
+                let types = types.into_iter().chain(chosen).collect();
+                is_changed |= result.add_types(types);
                 let needs = result.needs_of_implementation(implementation);
                 is_changed |= result.add(implementation.id, &needs);
                 for member in &implementation.functions {
@@ -73,7 +87,36 @@ impl HiddenParameters {
     }
 
     pub(crate) fn of(&self, function: ItemId) -> &[Hidden] {
-        self.0.get(&function).map_or(&[], Vec::as_slice)
+        self.all.get(&function).map_or(&[], Vec::as_slice)
+    }
+
+    /// Whether the text of an associated type with this name is needed while the program runs.
+    pub(crate) fn needs_type(&self, name: &str) -> bool {
+        self.types.contains(name)
+    }
+
+    /// The type arguments that are needed as text.
+    fn types_in<'program>(&self, uses: impl Iterator<Item = Use<'program>>) -> Vec<&'program Ty> {
+        let mut found = Vec::new();
+        for used in uses {
+            let hidden = self.of(used.item).iter();
+            let hidden = hidden.filter(|hidden| hidden.need == Need::Text);
+            found.extend(hidden.filter_map(|hidden| used.types.get(hidden.position)));
+        }
+        found
+    }
+
+    /// Remembers the associated types in types that are needed as text. Returns whether one of them
+    /// is new.
+    fn add_types(&mut self, mut types: Vec<&Ty>) -> bool {
+        let mut is_changed = false;
+        while let Some(ty) = types.pop() {
+            if let Ty::Associated(ty) = ty {
+                is_changed |= self.types.insert(ty.name.clone());
+            }
+            types.extend(ty.parts());
+        }
+        is_changed
     }
 
     /// Returns whether one of these is new.
@@ -87,7 +130,7 @@ impl HiddenParameters {
         }
         all.sort_by_key(|hidden| (hidden.position, hidden.need));
         let is_changed = all.len() > count;
-        self.0.insert(item, all);
+        self.all.insert(item, all);
         is_changed
     }
 
@@ -118,7 +161,9 @@ impl HiddenParameters {
         let names = implementation.type_parameters.iter().enumerate();
         let uses = uses_of(implementation);
         let needed = names.filter(|(_, name)| {
-            self.passes_on(uses.iter().copied(), Need::Text, |ty| has(ty, name))
+            let mut chosen = implementation.types.iter();
+            chosen.any(|chosen| self.needs_type(&chosen.name) && has(&chosen.ty, name))
+                || self.passes_on(uses.iter().copied(), Need::Text, |ty| has(ty, name))
         });
         let needed = needed.map(|(position, _)| Hidden {
             position,

@@ -34,12 +34,16 @@ impl Program {
             name,
             type_parameters,
             needs,
+            types,
             functions,
             required,
             ..
         } = implementation;
         let parameters = self.type_parameters(type_parameters, needs);
         writeln!(f, "{name}{parameters} {{")?;
+        for chosen in types {
+            writeln!(f, "  type {} = {}", chosen.name, chosen.ty)?;
+        }
         for member in functions {
             writeln!(f, "  {} = {}", member.name, self.used(&member.used))?;
         }

@@ -11,7 +11,7 @@ use asterion_spec::SpecRule;
 use crate::checker;
 use crate::context::Context;
 use crate::program::foreign;
-use crate::traits::{declared, functions, implementations};
+use crate::traits::{associated, declared, functions, implementations};
 use crate::types::ty::Types;
 use crate::types::written;
 use crate::types::written::{Source, Written};
@@ -36,8 +36,16 @@ pub fn check_signature(item: ItemId, signature: &Signature, context: &Context<'_
     check_generics(item, signature, context, &mut diagnostics);
     let mut types = Types::default();
     let arguments = checker::own_parameters(item, signature, context, &mut types);
-    let source = Source::new(&signature.types, &arguments);
+    let source = Source::new(signature, &arguments);
     let mut written = Written::new(*context, item, &mut types, &mut diagnostics);
+    // The trait or implementation around a function checks its own bounds.
+    let outer = enclosing.map_or(0, |enclosing| enclosing.generics);
+    let bounds = signature.generics.iter().skip(outer);
+    let bounds = bounds.flat_map(|generic| &generic.bounds);
+    let bindings = bounds.flat_map(|bound| &bound.bindings);
+    for binding in bindings {
+        written.ty(binding.ty, source);
+    }
     if let SignatureKind::Type(TypeDefinition::Alias(target), _) = &signature.kind {
         written.alias(*target, source);
     } else {
@@ -191,15 +199,14 @@ fn problem_of_generic(
     let allows_bounds = matches!(kind, SignatureKind::Impl(_) | SignatureKind::Function(_));
     let is_unsupported = |bound: &&Bound| {
         let is_known = |of| allows_bounds || context.is_no_fail(of);
-        bound
-            .of
-            .is_ok_and(|of| !is_known(of) || !bound.bindings.is_empty())
+        bound.of.is_ok_and(|of| !is_known(of))
     };
-    let bound = generic.bounds.iter().find(is_unsupported)?;
-    if !bound.bindings.is_empty() {
-        let message = written::not_supported("associated types are");
-        return Some((bound.node, SpecRule::TYP_34, message));
+    let mut bounds = generic.bounds.iter();
+    let problem = bounds.find_map(|bound| associated::problem_of_bound(bound, context));
+    if problem.is_some() {
+        return problem;
     }
+    let bound = generic.bounds.iter().find(is_unsupported)?;
     let message = written::not_supported("bounds are");
     Some((bound.node, SpecRule::TYP_20, message))
 }
@@ -256,10 +263,11 @@ pub(crate) fn types_in(kind: &SignatureKind) -> Vec<TypeId> {
             }
         },
         SignatureKind::Const(ty) => vec![*ty],
-        SignatureKind::Trait(_)
-        | SignatureKind::Impl(_)
-        | SignatureKind::Test
-        | SignatureKind::Unsupported => Vec::new(),
+        SignatureKind::Impl(implementation) => {
+            let chosen = implementation.types.iter();
+            chosen.map(|chosen| chosen.ty).collect()
+        }
+        SignatureKind::Trait(_) | SignatureKind::Test | SignatureKind::Unsupported => Vec::new(),
     }
 }
 

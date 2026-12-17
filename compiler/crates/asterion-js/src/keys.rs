@@ -7,17 +7,19 @@
 
 use std::slice;
 
-use asterion_core::{Program, Ty};
+use asterion_core::{Associated, Program, Ty};
 use asterion_span::{ItemId, UnorderedMap};
 
 use crate::effects::hidden;
 use crate::names::Names;
+use crate::traits;
 use crate::values;
 
 /// The names of types in keys. Types in different modules can have the same name in Asterion.
 #[derive(Debug, Default)]
 pub(crate) struct Keys {
     types: UnorderedMap<ItemId, String>,
+    traits: UnorderedMap<ItemId, String>,
 }
 
 /// A part of a key.
@@ -29,7 +31,10 @@ enum Part {
 
 impl Keys {
     pub(crate) fn new(program: &Program) -> Self {
-        let mut keys = Self::default();
+        let mut keys = Self {
+            traits: traits::names(program),
+            ..Self::default()
+        };
         let mut names = Names::default();
         let functions = program.functions.iter().map(|function| &function.body);
         let tests = program.tests.iter().map(|test| &test.body);
@@ -42,6 +47,8 @@ impl Keys {
         for implementation in &program.implementations {
             let uses = hidden::uses_of(implementation);
             let types = uses.iter().flat_map(|used| used.types);
+            let chosen = implementation.types.iter().map(|chosen| &chosen.ty);
+            let types = types.chain(chosen);
             for ty in types {
                 keys.name_types(ty, &mut names);
             }
@@ -132,6 +139,7 @@ impl Keys {
                     self.write_all("[", arguments, "]", parts);
                 }
             }
+            Ty::Associated(ty) => parts.push(Part::Code(self.associated(ty))),
             Ty::Array(element) => {
                 self.write_all("Array[", slice::from_ref(element), "]", parts);
             }
@@ -153,6 +161,18 @@ impl Keys {
         }
     }
 
+    /// The evidence for the type parameter knows the type (TYP-34).
+    fn associated(&self, ty: &Associated) -> String {
+        let mut code = parameter(&ty.of);
+        for (position, of) in ty.path.iter().enumerate() {
+            if position > 0 {
+                code.push('.');
+            }
+            code.push_str(&part(&self.traits, *of));
+        }
+        format!("{code}.{}", chosen(&ty.name))
+    }
+
     fn write_all(&self, start: &str, types: &[Ty], end: &str, parts: &mut Vec<Part>) {
         parts.push(Part::Text(start.to_owned()));
         for (position, ty) in types.iter().enumerate() {
@@ -163,6 +183,17 @@ impl Keys {
         }
         parts.push(Part::Text(end.to_owned()));
     }
+}
+
+/// The name under which an implementation has that of a trait which its trait requires. No function
+/// has this name, because names in Asterion contain no `$`.
+pub(crate) fn part(traits: &UnorderedMap<ItemId, String>, of: ItemId) -> String {
+    format!("${}", traits.get(&of).map_or("", String::as_str))
+}
+
+/// The name under which an implementation has the text of a type that it chooses.
+pub(crate) fn chosen(name: &str) -> String {
+    format!("$type${name}")
 }
 
 /// The variable with the text of a type parameter. Names in Asterion contain no `$`.

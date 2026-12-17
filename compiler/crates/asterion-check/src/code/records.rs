@@ -157,6 +157,7 @@ impl Checker<'_, '_> {
             Ty::Primitive(_)
             | Ty::Array(_)
             | Ty::Param(_)
+            | Ty::Associated(_)
             | Ty::Tuple(_)
             | Ty::Function(_)
             | Ty::Row(_)
@@ -211,6 +212,7 @@ impl Checker<'_, '_> {
             | Ty::Array(_)
             | Ty::Named(..)
             | Ty::Param(_)
+            | Ty::Associated(_)
             | Ty::Function(_)
             | Ty::Row(_)
             | Ty::Effect(..) => {

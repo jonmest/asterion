@@ -54,7 +54,7 @@ pub(crate) fn content(
     types: &mut Types,
 ) -> Option<Content> {
     let declared = context.declared(creator.item)?;
-    let source = Source::new(&declared.signature.types, arguments);
+    let source = Source::new(declared.signature, arguments);
     Written::silent(context, creator.item, types, |written| {
         let mut labeled = |fields: &[Field]| {
             let fields = fields.iter().map(|field| TypedField {
@@ -121,6 +121,7 @@ impl Checker<'_, '_> {
             Ty::Primitive(_)
             | Ty::Array(_)
             | Ty::Param(_)
+            | Ty::Associated(_)
             | Ty::Tuple(_)
             | Ty::Function(_)
             | Ty::Row(_)

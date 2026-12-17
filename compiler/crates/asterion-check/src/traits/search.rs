@@ -1,6 +1,6 @@
 //! Finds out how a type implements a trait (TYP-20, TYP-35).
 
-use asterion_resolve::{Generic, ParamId, Signature};
+use asterion_resolve::{ParamId, Signature};
 use asterion_span::{ItemId, UnorderedSet};
 
 use crate::checked::Evidence;
@@ -69,7 +69,7 @@ impl Instance {
             unifier.variable(VariableKind::Any, origin, generic.node)
         });
         let arguments: Box<[_]> = arguments.collect();
-        let source = Source::new(&of.signature.types, &arguments);
+        let source = Source::new(of.signature, &arguments);
         let target = Written::silent(context, of.item, &mut unifier.types, |written| {
             written.ty(of.implementation.target, source)
         });
@@ -79,10 +79,10 @@ impl Instance {
 
 /// Finds out how types implement traits, as seen from one declaration.
 pub(crate) struct Search<'program, 'state> {
-    context: Context<'program>,
-    /// The type parameters of the declaration. Their bounds say what they implement.
-    generics: &'state [Generic],
-    unifier: &'state mut Unifier,
+    pub(super) context: Context<'program>,
+    /// The declaration. The bounds of its type parameters say what they implement.
+    pub(super) signature: &'state Signature,
+    pub(super) unifier: &'state mut Unifier,
     /// What is being looked for, from the outside to the inside.
     open: Vec<(TyId, ItemId)>,
 }
@@ -90,12 +90,12 @@ pub(crate) struct Search<'program, 'state> {
 impl<'program, 'state> Search<'program, 'state> {
     pub(crate) fn new(
         context: Context<'program>,
-        generics: &'state [Generic],
+        signature: &'state Signature,
         unifier: &'state mut Unifier,
     ) -> Self {
         Self {
             context,
-            generics,
+            signature,
             unifier,
             open: Vec::new(),
         }
@@ -115,6 +115,7 @@ impl<'program, 'state> Search<'program, 'state> {
             }
             Ty::Primitive(_)
             | Ty::Array(_)
+            | Ty::Associated(_)
             | Ty::Named(..)
             | Ty::Tuple(_)
             | Ty::Function(_)
@@ -147,7 +148,7 @@ impl<'program, 'state> Search<'program, 'state> {
                         return Ok(Evidence::Error);
                     }
                     self.open.push((ty, of));
-                    let evidence = self.conditions(found.signature, &instance.arguments);
+                    let evidence = self.conditions(found.signature, &instance.arguments, missing);
                     self.open.pop();
                     return Ok(Evidence::Implementation {
                         item: *item,
@@ -166,16 +167,23 @@ impl<'program, 'state> Search<'program, 'state> {
         Err(missing)
     }
 
-    /// How types implement everything that a declaration asks for (TYP-35).
+    /// How types implement everything that a declaration asks for (TYP-35). `otherwise`
+    /// is the answer if they do, but have chosen other types than it needs (TYP-34).
     fn conditions(
         &mut self,
         signature: &Signature,
         arguments: &[TyId],
+        otherwise: Missing,
     ) -> Result<Box<[Evidence]>, Missing> {
         let needs = needs(signature, &self.context).into_iter();
-        needs
-            .filter_map(|need| Some(self.find(*arguments.get(need.parameter)?, need.of)))
-            .collect()
+        let evidence =
+            needs.filter_map(|need| Some(self.find(*arguments.get(need.parameter)?, need.of)));
+        let evidence = evidence.collect::<Result<_, _>>()?;
+        if self.has_fixed_types(signature, arguments)? {
+            Ok(evidence)
+        } else {
+            Err(otherwise)
+        }
     }
 
     /// Whether a type implements a trait, or could do so once its variables are known.
@@ -210,7 +218,7 @@ impl<'program, 'state> Search<'program, 'state> {
     }
 
     /// Whether an implementation could be the one for a type. Changes nothing.
-    fn could_be(&mut self, item: ItemId, ty: TyId) -> Result<bool, Missing> {
+    pub(super) fn could_be(&mut self, item: ItemId, ty: TyId) -> Result<bool, Missing> {
         let Some(found) = self.usable(item) else {
             return Ok(false);
         };
@@ -254,7 +262,7 @@ impl<'program, 'state> Search<'program, 'state> {
 
     /// The traits that lead from a bound of a type parameter to the trait `of` (TYP-36).
     fn path(&self, parameter: ParamId, of: ItemId) -> Option<Box<[ItemId]>> {
-        let generic = self.generics.get(parameter.position())?;
+        let generic = self.signature.generics.get(parameter.position())?;
         let bounds = generic.bounds.iter().filter_map(|bound| bound.of.ok());
         path(bounds.collect(), of, &self.context)
     }

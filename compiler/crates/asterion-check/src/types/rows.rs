@@ -81,6 +81,7 @@ impl Unifier {
                 | Ty::Array(_)
                 | Ty::Named(..)
                 | Ty::Param(_)
+                | Ty::Associated(_)
                 | Ty::Tuple(_)
                 | Ty::Function(_)
                 | Ty::Effect(..) => {}

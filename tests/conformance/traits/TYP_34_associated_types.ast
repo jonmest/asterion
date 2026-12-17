@@ -1,0 +1,68 @@
+trait Container {
+  type Item
+  fn first(self) -> Option[Self.Item]
+  fn put(self, item: Self.Item) -> Self
+}
+
+type Numbers = { all: List[i32] } deriving (Eq)
+
+impl Container for Numbers {
+  type Item = i32
+  fn first(self) -> Option[i32] {
+    match self.all {
+      [] => None
+      [first, ..] => Some(first)
+    }
+  }
+  fn put(self, item: i32) -> Numbers { Numbers { all: [item, ..self.all] } }
+}
+
+impl[T] Container for Option[T] {
+  type Item = T
+  fn first(self) -> Option[Self.Item] { self }
+  fn put(self, item: Self.Item) -> Self { Some(item) }
+}
+
+fn first_or[C: Container](items: C, other: C.Item) -> C.Item {
+  match items.first() {
+    Some(item) => item
+    None => other
+  }
+}
+
+fn plus_one[C: Container[Item = i32]](items: C) -> i32 { first_or(items, 0) + 1 }
+
+test "an implementation chooses the type" {
+  let numbers = Numbers { all: [] }
+  assert(numbers.put(3).first() == Some(3))
+}
+
+test "a generic function uses the type of its argument" {
+  assert(first_or(Numbers { all: [] }, 7) == 7)
+  assert(first_or(Some("tea"), "cake") == "tea")
+}
+
+test "a bound can fix the type" {
+  assert(plus_one(Numbers { all: [4] }) == 5)
+  assert(plus_one(Some(1)) == 2)
+}
+
+fn refuse[C: Container](items: C) -> Unit / {Fail[C.Item]} {
+  match items.first() {
+    Some(item) => Fail.raise(item)
+    None => ()
+  }
+}
+
+fn refuse_inside[C: Container](items: C) -> Option[C.Item] {
+  match try refuse(items) {
+    Ok(_) => None
+    Err(item) => Some(item)
+  }
+}
+
+test "a function can fail with a chosen type" {
+  assert((try refuse(Some("tea"))) == Err("tea"))
+  assert((try refuse(Numbers { all: [4] })) == Err(4))
+  assert(refuse_inside(Some(2)) == Some(2))
+}

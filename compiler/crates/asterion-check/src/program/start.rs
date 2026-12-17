@@ -113,7 +113,7 @@ impl Start<'_, '_> {
     fn check_types(&self, diagnostics: &mut Diagnostics) -> Failures {
         let mut unifier = Unifier::new();
         let types = &mut unifier.types;
-        let source = Source::new(&self.signature.types, &[]);
+        let source = Source::new(self.signature, &[]);
         let result = Written::silent(*self.context, self.main, types, |written| {
             written.ty(self.function.result, source)
         });
@@ -183,7 +183,7 @@ impl Start<'_, '_> {
     fn display(&self, unifier: &mut Unifier, ty: TyId) -> Option<Use> {
         let item = self.context.function_in_prelude("Display", "display")?;
         let display = (self.context.signatures)(item)?.enclosing?.item;
-        let evidence = Search::new(*self.context, &[], unifier).find(ty, display);
+        let evidence = Search::new(*self.context, self.signature, unifier).find(ty, display);
         Some(Use {
             item,
             arguments: [ty].into(),

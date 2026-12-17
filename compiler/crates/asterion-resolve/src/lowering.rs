@@ -13,6 +13,7 @@ use crate::modules::item_tree::{Item, Visibility};
 use crate::modules::module_scope::ModuleScope;
 use crate::modules::names::{Definition, Names, Primitive};
 use crate::modules::{module_scope, suggest};
+use crate::signature::Binding;
 use crate::source_map::{Declaration, Numbers, Parent};
 use crate::types::{ParamId, TypeId, TypeRef};
 
@@ -30,6 +31,8 @@ pub(crate) struct Lowering<'program> {
     pub(crate) outer_params: usize,
     /// What `Self` stands for in an implementation.
     pub(crate) self_type: Option<TypeId>,
+    /// The types that the implementation has chosen so far (TYP-34).
+    pub(crate) own_types: Vec<Binding>,
     pub(crate) types: Arena<Located<TypeRef>>,
     /// Who can see the types that are resolved right now (MOD-12).
     pub(crate) audience: Visibility,
@@ -52,6 +55,7 @@ impl<'program> Lowering<'program> {
             type_params: Vec::new(),
             outer_params: 0,
             self_type: None,
+            own_types: Vec::new(),
             types: Arena::default(),
             audience: Visibility::Private,
             diagnostics: Diagnostics::default(),
@@ -70,6 +74,8 @@ impl<'program> Lowering<'program> {
                 lowering.optional_type(target.as_ref(), NodeId::ROOT)
             });
             lowering.self_type = Some(ty);
+            lowering
+                .reported_elsewhere(|lowering| lowering.chosen_types(parent.members().as_ref()));
         }
         lowering.outer_params = lowering.type_params.len();
         lowering.add_type_params(declaration.syntax.generics().as_ref());
