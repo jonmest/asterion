@@ -1,6 +1,6 @@
 //! Functions that end by calling themselves.
 
-use asterion_core::{Effects, Expr, ExprId};
+use asterion_core::{Effects, Expr, ExprId, Used};
 
 use crate::code;
 use crate::code::{Code, Target};
@@ -26,6 +26,11 @@ impl Code<'_> {
         format!("{space}while (true) {{\n{copies}{code}{space}}}\n")
     }
 
+    /// Whether this is the function that contains the code. Through a trait, it could be another one.
+    pub(crate) fn is_itself(&self, used: &Used) -> bool {
+        Some(used.function) == self.own && used.member.is_none()
+    }
+
     /// Whether calling the same function again is the last thing that can happen.
     pub(crate) fn ends_with_itself(&self, id: ExprId) -> bool {
         match &self.body.expressions[id] {
@@ -34,11 +39,11 @@ impl Code<'_> {
                 self.deferred.get(&id).is_none() && self.ends_with_itself(*value)
             }
             Expr::Match { arms, .. } => arms.iter().any(|arm| self.ends_with_itself(arm.value)),
-            Expr::Call { function, .. } => Some(*function) == self.own,
+            Expr::Call { used, .. } => self.is_itself(used),
             Expr::Literal(_)
             | Expr::Variable(_)
             | Expr::Apply { .. }
-            | Expr::Function { .. }
+            | Expr::Function(_)
             | Expr::Closure { .. }
             | Expr::Tuple(_)
             | Expr::Create { .. }

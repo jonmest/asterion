@@ -155,3 +155,26 @@ fn work() -> i32 / {Log} { defer Log.write(2); Log.write(1); defer { let x = 3; 
 "
     ));
 }
+
+// [TYP-20] [TYP-35] [TYP-36]
+#[test]
+fn traits_and_implementations() {
+    assert_snapshot!(core(
+        "
+trait Show { fn show(self) -> String }
+trait Named: Show {
+  fn name(self) -> String { self.show() }
+  fn pair[A: Show](self, other: A) -> (String, String) { (self.name(), other.show()) }
+}
+impl Show for Bool { fn show(self) -> String { \"Bool\" } }
+impl Named for Bool {}
+impl[T: Show] Show for Option[T] {
+  fn show(self) -> String { if let Some(x) = self { x.show() } else { \"\" } }
+}
+impl[T: Named] Named for Option[T] { fn name(self) -> String { self.show() } }
+fn known() -> String { true.name() }
+fn open[T: Named](x: T) -> (String, String) { Some(x).pair(x) }
+fn value[T: Named]() -> fn(T) -> String { Show.show }
+"
+    ));
+}

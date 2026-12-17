@@ -2,7 +2,7 @@
 
 use std::mem;
 
-use asterion_core::{Expr, ExprId as CoreId, Step, VariableId};
+use asterion_core::{Expr, ExprId as CoreId, Step, Used, VariableId};
 use asterion_diag::ErrorReported;
 use asterion_resolve::{Argument, Closure, ExprId, ItemKind, Pattern, PatternId};
 use asterion_span::{ItemId, NodeId};
@@ -12,13 +12,6 @@ use crate::code::lowering::Lowering;
 
 /// What a variable for an argument or parameter without a name is called.
 const UNNAMED: &str = "value";
-
-/// A function that the code mentions.
-struct Used {
-    function: ItemId,
-    /// What its type parameters stand for.
-    types: Box<[asterion_core::Ty]>,
-}
 
 /// An argument of a call.
 struct Passed {
@@ -108,15 +101,14 @@ impl Lowering<'_, '_> {
         receiver: Option<ExprId>,
         arguments: &[Argument],
     ) -> Result<Expr, ErrorReported> {
-        let Used { function, types } = self.used_function(name)?;
+        let used = self.used_function(name)?;
         let Ordered { steps, arguments } = self.ordered(call, receiver, arguments)?;
         let effects = self.effects(call)?;
-        let call = if self.is_intrinsic(function) {
-            self.intrinsic(function, &arguments, self.node(name))?
+        let call = if self.is_intrinsic(used.function) {
+            self.intrinsic(used.function, &arguments, self.node(name))?
         } else {
             Expr::Call {
-                function,
-                types,
+                used,
                 arguments,
                 effects,
             }
@@ -188,20 +180,30 @@ impl Lowering<'_, '_> {
         let node = self.node(id);
         let found = self.code.checked.functions.get(&id);
         let found = found.ok_or_else(|| self.broken(node, "it is not known what this calls"))?;
-        let types = self.code.core_types(&found.arguments);
+        let called = asterion_check::called(found, self.code.context);
+        let called = called.ok_or_else(|| self.broken(node, "a trait has no implementation"))?;
+        let translation = self.code.translation();
+        let types = translation.all(&called.arguments);
         let types = types.ok_or_else(|| self.broken(node, "a type is not in Core"))?;
-        let function = found.item;
-        Ok(Used { function, types })
+        let evidence = translation.all_evidence(&called.evidence);
+        let evidence = evidence.ok_or_else(|| self.broken(node, "evidence is not in Core"))?;
+        let member = called.member.map(|name| self.code.project.text(name));
+        Ok(Used {
+            function: called.item,
+            types,
+            evidence,
+            member,
+        })
     }
 
     /// `f` without arguments after it.
     pub(crate) fn function(&mut self, id: ExprId) -> Result<Expr, ErrorReported> {
-        let Used { function, types } = self.used_function(id)?;
-        if self.is_intrinsic(function) {
+        let used = self.used_function(id)?;
+        if self.is_intrinsic(used.function) {
             let node = self.node(id);
             return Err(self.broken(node, "this function can only be called"));
         }
-        Ok(Expr::Function { function, types })
+        Ok(Expr::Function(used))
     }
 
     /// Whether a function is built into the compiler.

@@ -1,0 +1,76 @@
+effect Ask { fn ask() -> i32 }
+
+trait Source {
+  fn read(self) -> i32 / {Ask}
+  fn next[A, E](self, error: A, code: fn(i32) -> i32 / E) -> i32 / {Fail[A] | E}
+  fn checked[A](self, error: A) -> i32 / {Fail[A]} { self.next(error, |number| number + 1) }
+}
+
+type Fixed = { number: i32 }
+type Asking = { factor: i32 }
+
+// It has fewer effects than the trait allows.
+impl Source for Fixed {
+  fn read(self) -> i32 { self.number }
+  fn next[A, E](self, error: A, code: fn(i32) -> i32 / E) -> i32 / E { code(self.number) }
+}
+
+impl Source for Asking {
+  fn read(self) -> i32 / {Ask} { Ask.ask() * self.factor }
+  fn next[A, E](self, error: A, code: fn(i32) -> i32 / E) -> i32 / {Fail[A] | E} {
+    if self.factor < 0 { Fail.raise(error) } else { code(self.factor) }
+  }
+}
+
+impl[T: Source] Source for Option[T] {
+  fn read(self) -> i32 / {Ask} { if let Some(source) = self { source.read() } else { Ask.ask() } }
+  fn next[A, E](self, error: A, code: fn(i32) -> i32 / E) -> i32 / {Fail[A] | E} {
+    match self {
+      Some(source) => source.next(error, code)
+      None => Fail.raise(error)
+    }
+  }
+}
+
+fn twice[S: Source](source: S) -> i32 / {Ask} { source.read() + source.read() }
+
+fn with_seven[S: Source](source: S) -> i32 { handle twice(source) { Ask.ask() => resume(7) } }
+
+fn next_or[S: Source](source: S, other: i32) -> i32 / {Ask} {
+  let result = try source.next(other, |number| number + Ask.ask())
+  match result {
+    Ok(number) => number
+    Err(number) => number
+  }
+}
+
+fn checked_or[S: Source, A](source: S, error: A, read: fn(A) -> i32) -> i32 {
+  match try source.checked(error) {
+    Ok(number) => number
+    Err(error) => read(error)
+  }
+}
+
+test "implementations can have fewer effects" {
+  assert(with_seven(Fixed { number: 2 }) == 4)
+  assert(with_seven(Asking { factor: 2 }) == 28)
+  assert(with_seven(Some(Asking { factor: 3 })) == 42)
+  let nothing: Option[Fixed] = None
+  assert(with_seven(nothing) == 14)
+}
+
+test "functions of traits have effects of their own" {
+  let next = |factor: i32| handle next_or(Some(Asking { factor }), 50) { Ask.ask() => resume(100) }
+  assert(next(1) == 101)
+  assert(next(-1) == 50)
+  let fixed = handle next_or(Fixed { number: 3 }, 50) { Ask.ask() => resume(100) }
+  assert(fixed == 103)
+}
+
+test "failures of a function with a body reach the caller" {
+  assert(
+    checked_or(Asking { factor: -1 }, (5, true), |pair| { let (number, _) = pair; number }) == 5,
+  )
+  assert(checked_or(Some(Asking { factor: 1 }), "no", |_| 0) == 2)
+  assert(checked_or(Fixed { number: 4 }, "no", |_| 0) == 5)
+}

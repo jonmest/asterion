@@ -8,6 +8,7 @@ mod matches;
 mod module;
 mod names;
 mod patterns;
+mod traits;
 mod values;
 
 pub use module::{start, tests};

@@ -16,6 +16,7 @@ use crate::effects::hidden::HiddenParameters;
 use crate::keys::Keys;
 use crate::matches;
 use crate::names::Names;
+use crate::traits::{Scope, Signatures};
 use crate::values;
 
 /// What happens to the value of a statement.
@@ -33,10 +34,13 @@ pub(crate) enum Target {
 
 /// What the code of every function needs to know about the others.
 pub(crate) struct Shared {
-    /// The names of all functions.
+    /// The names of all functions and implementations.
     pub(crate) functions: UnorderedMap<ItemId, String>,
     pub(crate) keys: Keys,
     pub(crate) hidden: HiddenParameters,
+    /// The names of all traits.
+    pub(crate) traits: UnorderedMap<ItemId, String>,
+    pub(crate) signatures: Signatures,
 }
 
 /// The code of one function or test.
@@ -46,6 +50,8 @@ pub(crate) struct Code<'program> {
     pub(crate) own: Option<ItemId>,
     pub(crate) shared: &'program Shared,
     pub(crate) hidden_parameters: Vec<String>,
+    /// Those that are evidence, in the order of the needs.
+    evidence: Vec<String>,
     variables: UnorderedMap<VariableId, String>,
     /// The names of values that patterns look at more than once.
     pub(crate) named_values: UnorderedMap<ExprId, String>,
@@ -72,12 +78,18 @@ impl<'program> Code<'program> {
         }
         let named_values = matches::name_values(body, &mut names);
         let deferred = cleanup::name_lists(body, &mut names);
-        let hidden_parameters = own.map_or_else(Vec::new, |own| shared.hidden_parameters(own));
+        let hidden_parameters = own.map_or_else(Vec::new, |own| {
+            shared.hidden_parameters(own.id, &own.type_parameters)
+        });
+        let evidence = own.map_or_else(Vec::new, |own| {
+            shared.evidence_parameters(own.id, &own.type_parameters)
+        });
         let mut code = Self {
             body,
             own: own.map(|own| own.id),
             shared,
             hidden_parameters,
+            evidence,
             variables,
             named_values,
             deferred,
@@ -126,9 +138,9 @@ impl<'program> Code<'program> {
         ids.iter().map(|id| self.variable(*id)).collect()
     }
 
-    pub(crate) fn function(&self, id: ItemId) -> &str {
-        let name = self.shared.functions.get(&id);
-        name.map_or("undefined", String::as_str)
+    /// What evidence in the code refers to.
+    fn scope(&self) -> Scope<'_> {
+        Scope::new(&self.evidence)
     }
 
     pub(crate) fn statements(&self, id: ExprId, target: Target, depth: usize) -> String {
@@ -153,12 +165,11 @@ impl<'program> Code<'program> {
                 self.branches(*value, arms, target, depth)
             }
             Expr::Call {
-                function,
-                types,
+                used,
                 arguments,
                 effects,
-            } if target == Target::Result && Some(*function) == self.own => {
-                let hidden = self.shared.hidden_arguments(*function, types);
+            } if target == Target::Result && self.is_itself(used) => {
+                let hidden = self.shared.hidden_arguments(used, self.scope());
                 self.repeat(hidden, arguments, effects, depth)
             }
             Expr::Resume(value) if target == Target::Clause => {
@@ -173,7 +184,7 @@ impl<'program> Code<'program> {
             | Expr::Match { .. }
             | Expr::Call { .. }
             | Expr::Apply { .. }
-            | Expr::Function { .. }
+            | Expr::Function(_)
             | Expr::Closure { .. }
             | Expr::Tuple(_)
             | Expr::Create { .. }
@@ -215,14 +226,14 @@ impl<'program> Code<'program> {
                 choice.unwrap_or_else(|| self.block(id, depth))
             }
             Expr::Call {
-                function,
-                types,
+                used,
                 arguments,
                 effects,
             } => {
-                let hidden = self.shared.hidden_arguments(*function, types);
+                let hidden = self.shared.hidden_arguments(used, self.scope());
                 let arguments = self.arguments(hidden, arguments, effects, depth);
-                format!("{}({arguments})", self.function(*function))
+                let function = self.shared.callee(used, self.scope());
+                format!("{function}({arguments})")
             }
             Expr::Apply {
                 function,
@@ -233,7 +244,7 @@ impl<'program> Code<'program> {
                 let arguments = self.arguments(Vec::new(), arguments, effects, depth);
                 format!("{function}({arguments})")
             }
-            Expr::Function { function, types } => self.function_value(*function, types),
+            Expr::Function(used) => self.shared.function_value(used, self.scope()),
             Expr::Closure {
                 parameters,
                 effects,
@@ -373,7 +384,7 @@ impl<'program> Code<'program> {
             | Expr::Block { .. }
             | Expr::Call { .. }
             | Expr::Apply { .. }
-            | Expr::Function { .. }
+            | Expr::Function(_)
             | Expr::Tuple(_)
             | Expr::List { .. }
             | Expr::Element { .. }

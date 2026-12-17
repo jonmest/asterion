@@ -2,17 +2,17 @@
 
 use std::iter;
 
-use asterion_check::{Checked, Context, Implementations};
+use asterion_check::{Checked, Context, Implementations, Need};
 use asterion_core::{Function, Program, Test};
-use asterion_diag::Diagnostics;
+use asterion_diag::{Diagnostics, Location, ice};
 use asterion_resolve::{
-    Body, Item, ItemTree, ModuleScope, Modules, Names, Signature, SignatureKind,
+    Body, Implementation, Item, ItemTree, ModuleScope, Modules, Names, Signature, SignatureKind,
 };
 use asterion_span::{FileId, ItemId, Symbol, SymbolTable, UnorderedMap};
 
 use crate::code::lowering;
 use crate::code::lowering::Code;
-use crate::code::unsupported;
+use crate::code::{traits, unsupported};
 use crate::files::File;
 
 /// The files of a program after parsing.
@@ -72,7 +72,7 @@ impl Project<'_> {
         }
         let program = Program {
             main,
-            ..self.lower(&declarations, &checked, found)
+            ..self.lower(known, &declarations, &checked, found)
         };
         (!has_errors(found)).then_some(program)
     }
@@ -169,58 +169,85 @@ impl Project<'_> {
         declarations
     }
 
-    /// Turns all functions and tests into Core.
-    fn lower(
+    /// Turns all declarations into Core.
+    fn lower<'program>(
         &self,
-        declarations: &[Resolved<'_>],
+        known: Known<'program>,
+        declarations: &'program [Resolved<'program>],
         checked: &CheckedCode,
         found: &mut Vec<Diagnostics>,
     ) -> Program {
-        let signatures = signatures(declarations);
         let mut program = Program::default();
         for declaration in declarations {
-            let id = declaration.item;
-            // The prelude has a trait that only the compiler uses.
-            if declaration.prelude.is_some() {
-                found.extend(unsupported::declaration(self, id, &declaration.signature));
+            let (id, signature) = (declaration.item, &declaration.signature);
+            let context = known.context(declaration);
+            if let SignatureKind::Trait(declared) = &signature.kind {
+                let declared = traits::declared(self, id, declared, &context);
+                program.traits.push(declared);
             }
-            // The functions of traits and implementations are not checked yet.
-            if declaration.signature.enclosing.is_some() {
-                continue;
+            if let SignatureKind::Impl(implementation) = &signature.kind {
+                match traits::implementation(self, id, signature, &context) {
+                    Some(implementation) => program.implementations.push(implementation),
+                    None => found.push(broken(id, implementation)),
+                }
             }
             let (Some(body), Some(checked)) = (&declaration.body, checked.get(&id)) else {
                 continue;
             };
+            let needs = asterion_check::needs(id, signature, &context);
             let code = Code {
                 item: id,
                 project: self,
-                signature: &declaration.signature,
-                signatures: &signatures,
+                signature,
+                context: &context,
+                needs: &needs,
                 body,
                 checked,
             };
             let Some(body) = lower_code(code, found) else {
                 continue;
             };
-            let name = self.text(id.name);
-            let generics = declaration.signature.generics.iter();
-            if declaration.signature.kind == SignatureKind::Test {
-                program.tests.push(Test {
-                    module: declaration.module.to_owned(),
-                    name: test_name(&name).to_owned(),
-                    body,
-                });
-            } else {
-                program.functions.push(Function {
-                    id,
-                    name,
-                    type_parameters: generics.map(|generic| self.text(generic.name)).collect(),
-                    body,
-                });
-            }
+            self.add_code(declaration, &needs, body, &mut program);
         }
         program
     }
+
+    /// Adds a function or test.
+    fn add_code(
+        &self,
+        declaration: &Resolved<'_>,
+        needs: &[Need],
+        body: asterion_core::Body,
+        program: &mut Program,
+    ) {
+        let (id, signature) = (declaration.item, &declaration.signature);
+        let name = self.text(id.name);
+        if signature.kind == SignatureKind::Test {
+            program.tests.push(Test {
+                module: declaration.module.to_owned(),
+                name: test_name(&name).to_owned(),
+                body,
+            });
+            return;
+        }
+        let generics = signature.generics.iter();
+        program.functions.push(Function {
+            id,
+            name,
+            type_parameters: generics.map(|generic| self.text(generic.name)).collect(),
+            outer: signature.enclosing.map_or(0, |around| around.generics),
+            needs: traits::needs(needs),
+            body,
+        });
+    }
+}
+
+/// Reports an implementation whose parts are not known, although no mistake was found in it.
+fn broken(id: ItemId, implementation: &Implementation) -> Diagnostics {
+    let mut diagnostics = Diagnostics::default();
+    let place = Location::node(id, implementation.node);
+    let _error = ice!(diagnostics, place, "an implementation is not in Core");
+    diagnostics
 }
 
 /// What the checker needs to know about the whole program.
@@ -298,7 +325,7 @@ fn check_start<'program>(
 }
 
 /// Turns the code of a function or test into Core, unless there is something that is not supported.
-fn lower_code(code: Code<'_>, found: &mut Vec<Diagnostics>) -> Option<asterion_core::Body> {
+fn lower_code(code: Code<'_, '_>, found: &mut Vec<Diagnostics>) -> Option<asterion_core::Body> {
     let mut problems = unsupported::check(&code);
     let is_supported = problems.is_empty();
     let body = is_supported.then(|| lowering::body(code, &mut problems));

@@ -37,6 +37,13 @@ impl Keys {
                 keys.name_types(ty, &mut names);
             }
         }
+        for implementation in &program.implementations {
+            let uses = hidden::uses_of(implementation);
+            let types = uses.iter().flat_map(|used| used.types);
+            for ty in types {
+                keys.name_types(ty, &mut names);
+            }
+        }
         // The runtime provides handlers for the effects of tests and `main`.
         let mut functions = program.functions.iter();
         let main = functions.find(|function| Some(function.id) == program.main);

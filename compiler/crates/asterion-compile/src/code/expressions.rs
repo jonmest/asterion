@@ -213,7 +213,7 @@ impl Lowering<'_, '_> {
             }
             asterion_resolve::Literal::Integer { value, .. } => {
                 if let Some(asterion_core::Ty::Integer(ty)) =
-                    ty.and_then(|ty| self.code.core_type(ty))
+                    ty.and_then(|ty| self.code.translation().ty(ty))
                 {
                     return Ok(Literal::Integer(value.into(), ty));
                 }

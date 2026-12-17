@@ -1,0 +1,59 @@
+// Functions of traits can have type parameters with bounds of their own.
+
+trait Number {
+  fn number(self) -> i32
+  fn sum[B: Number](self, other: B) -> i32 { other.number() + self.number() }
+}
+
+impl Number for i32 { fn number(self) -> i32 { self } }
+
+impl[T: Number] Number for Option[T] {
+  fn number(self) -> i32 { if let Some(value) = self { value.number() } else { 0 } }
+  fn sum[C: Number](self, other: C) -> i32 {
+    if let Some(value) = self { value.sum(other) * 2 } else { other.number() }
+  }
+}
+
+fn sum_of[T: Number, U: Number](one: T, other: U) -> i32 { one.sum(Some(other)) }
+
+test "evidence for both type parameters arrives" {
+  assert(sum_of(1, 2) == 3)
+  assert(sum_of(Some(1), 2) == 6)
+  let nothing: Option[i32] = None
+  assert(sum_of(nothing, 2) == 2)
+}
+
+trait Size { fn size(self) -> i32 }
+trait Weight: Size {}
+trait Holder { fn hold[B: Weight](self, other: B) -> i32 }
+
+impl Size for i32 { fn size(self) -> i32 { self } }
+impl Weight for i32 {}
+
+fn size_of[T: Size](value: T) -> i32 { value.size() }
+
+// It asks for less than the trait promises.
+impl Holder for i32 { fn hold[B: Size](self, other: B) -> i32 { size_of(other) + other.size() } }
+
+fn hold_four[T: Holder](holder: T) -> i32 { holder.hold(4) }
+
+test "an implementation can ask for less" {
+  assert(hold_four(1) == 8)
+  assert(1.hold(4) == 8)
+}
+
+// `T: Size + Size` asks twice for the same.
+fn twice[T: Size + Size](value: T) -> i32 { value.size() * 2 }
+
+test "a bound can be repeated" { assert(twice(3) == 6) }
+
+trait Names {
+  fn constructor(self) -> i32
+  fn then(self) -> i32 { 2 }
+}
+
+impl[T] Names for Option[T] { fn constructor(self) -> i32 { 1 } }
+
+fn all_names[T: Names](value: T) -> i32 { value.constructor() + value.then() }
+
+test "functions can have names that JavaScript uses" { assert(all_names(Some("")) == 3) }

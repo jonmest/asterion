@@ -2,27 +2,26 @@
 
 use std::fmt::{self, Display, Formatter};
 
-use asterion_span::ItemId;
-
 use crate::tree::{
     Arithmetic, Arm, Body, Comparison, Effects, Expr, ExprId, Field, Handler, Literal, Pattern,
     PatternId, Program, Return, Step, VariableId,
 };
-use crate::ty::{After, TypeArguments};
+use crate::ty::After;
 
 impl Display for Program {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         for function in &self.functions {
             write!(f, "fn {}", function.name)?;
-            if !function.type_parameters.is_empty() {
-                write!(f, "[{}]", function.type_parameters.join(", "))?;
-            }
+            f.write_str(&self.type_parameters(&function.type_parameters, &function.needs))?;
             f.write_str("(")?;
             let code = self.code(&function.body);
             f.write_str(&code.parameters(&function.body.parameters))?;
             write!(f, "){} ", After(&function.body.effects))?;
             code.write(f, function.body.value, 0)?;
             f.write_str("\n")?;
+        }
+        for implementation in &self.implementations {
+            self.implementation(f, implementation)?;
         }
         for test in &self.tests {
             write!(f, "test {}: {} ", test.module, test.name)?;
@@ -57,9 +56,7 @@ impl Code<'_> {
             Expr::Block { steps, value } => self.block(f, steps, *value, depth),
             Expr::Match { value, arms } => self.arms(f, *value, arms, depth),
             Expr::Call { .. } | Expr::Apply { .. } => self.any_call(f, id, depth),
-            Expr::Function { function, types } => {
-                write!(f, "{}{}", self.name(*function), TypeArguments(types))
-            }
+            Expr::Function(used) => f.write_str(&self.program.used(used)),
             Expr::Closure {
                 parameters,
                 effects,
@@ -103,14 +100,12 @@ impl Code<'_> {
     fn any_call(&self, f: &mut Formatter<'_>, id: ExprId, depth: usize) -> fmt::Result {
         let expr = &self.body.expressions[id];
         if let Expr::Call {
-            function,
-            types,
+            used,
             arguments,
             effects,
         } = expr
         {
-            let name = format!("{}{}", self.name(*function), TypeArguments(types));
-            self.call(f, &name, arguments, depth)?;
+            self.call(f, &self.program.used(used), arguments, depth)?;
             handlers(f, effects)?;
         }
         if let Expr::Apply {
@@ -333,12 +328,6 @@ impl Code<'_> {
         }
         f.write_str(")")
     }
-
-    fn name(&self, function: ItemId) -> &str {
-        let mut functions = self.program.functions.iter();
-        let found = functions.find(|other| other.id == function);
-        found.map_or("?", |function| &function.name)
-    }
 }
 
 /// ` with #2`, or nothing if the handlers come from the caller.
@@ -431,6 +420,8 @@ mod tests {
             },
             name: "f".to_owned(),
             type_parameters: Vec::new(),
+            outer: 0,
+            needs: Vec::new(),
             body: Body {
                 expressions,
                 patterns,
@@ -442,8 +433,7 @@ mod tests {
         };
         let program = Program {
             functions: vec![function],
-            tests: Vec::new(),
-            main: None,
+            ..Program::default()
         };
         assert_eq!(
             program.to_string(),

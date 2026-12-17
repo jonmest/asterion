@@ -1,0 +1,39 @@
+---
+source: crates/asterion-js/tests/it/traits.rs
+expression: code
+---
+
+function $show_lists($T$Show) {
+  return;
+}
+
+function $show_bool() {
+  return;
+}
+
+function $named($Self$Named) {
+  return;
+}
+
+function $through($T$Named) {
+  return $T$Named.$Show.show;
+}
+
+function $impl_Show_for_List_T($T$Show) {
+  const $own = {
+    show: ((...values) => $show_lists($T$Show, ...values)),
+  };
+  return $own;
+}
+
+const $impl_Named_for_Bool = {
+  named: ((...values) => $named($impl_Named_for_Bool, ...values)),
+  get $Show() { return $impl_Show_for_Bool; },
+};
+
+const $impl_Show_for_Bool = {
+  show: $show_bool,
+};
+
+$.test([
+]);

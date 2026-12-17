@@ -1,0 +1,28 @@
+trait Count {
+  fn down(self) -> Self
+  fn is_done(self) -> Bool
+  fn run(self) -> Self { if self.is_done() { self } else { self.down().run() } }
+}
+
+impl Count for i32 {
+  fn down(self) -> i32 { self - 1 }
+  fn is_done(self) -> Bool { self == 0 }
+}
+
+impl Count for i64 {
+  fn down(self) -> i64 { self - 1 }
+  fn is_done(self) -> Bool { self == 0 }
+  fn run(self) -> i64 { if self == 0 { 5 } else { (self - 1).run() } }
+}
+
+fn repeat[T: Count](value: T) -> T { if value.is_done() { value } else { repeat(value.down()) } }
+
+test "functions with evidence call themselves in constant space" {
+  let number: i32 = 1_000_000
+  assert(repeat(number) == 0)
+}
+
+test "functions of implementations call themselves in constant space" {
+  let number: i64 = 1_000_000
+  assert(number.run() == 5)
+}

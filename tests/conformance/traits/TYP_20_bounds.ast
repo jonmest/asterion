@@ -1,0 +1,58 @@
+trait Shape {
+  fn area(self) -> i32
+  fn unit() -> Self
+  fn larger(self, other: Self) -> Self { if self.area() > other.area() { self } else { other } }
+  fn both[A](self, other: A) -> (Self, A) { (self, other) }
+}
+
+type Square = { side: i32 }
+
+impl Shape for Square {
+  fn area(self) -> i32 { self.side * self.side }
+  fn unit() -> Self { Self { side: 1 } }
+}
+
+impl Shape for i32 {
+  fn area(self) -> i32 { self }
+  fn unit() -> Self { 10 }
+  fn larger(self, other: Self) -> Self { 100 }
+}
+
+impl[T: Shape] Shape for Option[T] {
+  fn area(self) -> i32 { if let Some(shape) = self { shape.area() + 1 } else { 0 } }
+  fn unit() -> Self { Some(T.unit()) }
+}
+
+fn total[T: Shape](one: T, other: T) -> i32 { one.area() + Shape.area(other) + T.unit().area() }
+
+fn nested[T: Shape](shape: T) -> i32 { total(Some(shape), None) }
+
+test "a bound decides which functions are called" {
+  assert(total(Square { side: 2 }, Square { side: 3 }) == 14)
+  assert(total(5, 6) == 21)
+}
+
+test "evidence for a type can contain evidence for its parts" {
+  assert(Some(Some(5)).area() == 7)
+  assert(nested(Square { side: 3 }) == 12)
+  let shape: Option[Square] = Shape.unit()
+  assert(shape.larger(Some(Square { side: 2 })).area() == 5)
+}
+
+test "an implementation can replace a function with a body" {
+  assert(1.larger(2) == 100)
+  let (larger, more) = Square { side: 2 }.larger(Square { side: 3 }).both("more")
+  assert(larger.area() == 9)
+  let _: String = more
+}
+
+fn apply[A, B](value: A, function: fn(A) -> B) -> B { function(value) }
+
+fn area_of[T: Shape]() -> fn(T) -> i32 { T.area }
+
+test "functions of traits are values" {
+  let area: fn(Square) -> i32 = Shape.area
+  assert(area(Square { side: 2 }) == 4)
+  assert(apply(Some(Square { side: 4 }), Shape.area) == 17)
+  assert(apply(Some(3), area_of()) == 4)
+}

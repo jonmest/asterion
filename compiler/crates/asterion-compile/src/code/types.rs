@@ -1,44 +1,101 @@
 //! Types.
 
-use asterion_check::{Ty, TyId};
+use asterion_check::{Context, Evidence, Need, Ty, TyId, Types};
 use asterion_core::Integer;
-use asterion_resolve::Primitive;
+use asterion_resolve::{Generic, Primitive};
+use asterion_span::ItemId;
 
-use crate::code::lowering::Code;
+use crate::project::Project;
 
-impl Code<'_> {
+/// What types and evidence refer to in a declaration.
+pub(crate) struct Translation<'code, 'program> {
+    pub(crate) project: &'code Project<'code>,
+    pub(crate) context: &'code Context<'program>,
+    /// The type parameters of the declaration.
+    pub(crate) generics: &'code [Generic],
+    /// What they have to implement.
+    pub(crate) needs: &'code [Need],
+    pub(crate) types: &'code Types,
+}
+
+impl Translation<'_, '_> {
     /// The same type in Core, if it is there already.
-    pub(crate) fn core_type(&self, ty: TyId) -> Option<asterion_core::Ty> {
-        match self.checked.types.get(ty) {
+    pub(crate) fn ty(&self, ty: TyId) -> Option<asterion_core::Ty> {
+        match self.types.get(ty) {
             Ty::Primitive(primitive) => core_primitive(*primitive),
             Ty::Named(id, arguments) => Some(asterion_core::Ty::Named {
                 id: *id,
                 name: self.project.text(id.name),
-                arguments: self.core_types(arguments)?,
+                arguments: self.all(arguments)?,
             }),
             Ty::Param(parameter) => {
-                let generic = self.signature.generics.get(parameter.position())?;
+                let generic = self.generics.get(parameter.position())?;
                 let name = self.project.text(generic.name);
                 Some(asterion_core::Ty::Parameter(name))
             }
-            Ty::Tuple(parts) => self.core_types(parts).map(asterion_core::Ty::Tuple),
+            Ty::Tuple(parts) => self.all(parts).map(asterion_core::Ty::Tuple),
             Ty::Function(function) => Some(asterion_core::Ty::Function {
-                parameters: self.core_types(&function.parameters)?,
-                result: Box::new(self.core_type(function.result)?),
-                effects: Box::new(self.core_type(function.row)?),
+                parameters: self.all(&function.parameters)?,
+                result: Box::new(self.ty(function.result)?),
+                effects: Box::new(self.ty(function.row)?),
             }),
-            Ty::Row(row) => self.core_types(&row.effects).map(asterion_core::Ty::Row),
+            Ty::Row(row) => self.all(&row.effects).map(asterion_core::Ty::Row),
             Ty::Effect(id, arguments) => Some(asterion_core::Ty::Effect {
                 id: *id,
                 name: self.project.text(id.name),
-                arguments: self.core_types(arguments)?,
+                arguments: self.all(arguments)?,
             }),
             Ty::Error(_) | Ty::Variable(_) => None,
         }
     }
 
-    pub(crate) fn core_types(&self, types: &[TyId]) -> Option<Box<[asterion_core::Ty]>> {
-        types.iter().map(|ty| self.core_type(*ty)).collect()
+    pub(crate) fn all(&self, types: &[TyId]) -> Option<Box<[asterion_core::Ty]>> {
+        types.iter().map(|ty| self.ty(*ty)).collect()
+    }
+
+    /// How a type implements a trait, in Core.
+    pub(crate) fn evidence(&self, evidence: &Evidence) -> Option<asterion_core::Evidence> {
+        match evidence {
+            Evidence::Parameter { parameter, path } => {
+                self.evidence_of_parameter(parameter.position(), path)
+            }
+            Evidence::Implementation {
+                item,
+                arguments,
+                evidence,
+            } => Some(asterion_core::Evidence::Implementation {
+                id: *item,
+                types: self.all(arguments)?,
+                evidence: self.all_evidence(evidence)?,
+            }),
+            Evidence::Error => None,
+        }
+    }
+
+    pub(crate) fn all_evidence(&self, all: &[Evidence]) -> Option<Box<[asterion_core::Evidence]>> {
+        all.iter().map(|evidence| self.evidence(evidence)).collect()
+    }
+
+    /// `path` starts with a bound of the type parameter. In an implementation, the trait can promise
+    /// more than this bound asks for, so a need can be further away.
+    fn evidence_of_parameter(
+        &self,
+        parameter: usize,
+        path: &[ItemId],
+    ) -> Option<asterion_core::Evidence> {
+        let (bound, others) = path.split_first()?;
+        let mut needs = self.needs.iter().enumerate();
+        needs.find_map(|(position, need)| {
+            if need.parameter != parameter {
+                return None;
+            }
+            let before = asterion_check::path(vec![need.of], *bound, self.context)?;
+            let path = before.iter().skip(1).chain(others);
+            Some(asterion_core::Evidence::Parameter {
+                position,
+                path: path.copied().collect(),
+            })
+        })
     }
 }
 

@@ -1,0 +1,42 @@
+trait Size { fn size(self) -> i32 }
+
+trait Weight: Size {
+  fn weight(self) -> i32 { self.size() * 10 }
+}
+
+trait Cost: Weight {
+  fn cost(self) -> i32 { self.weight() + self.size() }
+}
+
+type Box = { side: i32 }
+
+impl Cost for Box {}
+impl Weight for Box {}
+impl Size for Box { fn size(self) -> i32 { self.side } }
+
+impl[T: Cost] Cost for List[T] {}
+impl[T: Weight] Weight for List[T] { fn weight(self) -> i32 { self.size() + 1 } }
+impl[T: Size] Size for List[T] {
+  fn size(self) -> i32 { match self { [first, ..rest] => first.size() + rest.size(), [] => 0 } }
+}
+
+fn size_of[T: Size](value: T) -> i32 { value.size() }
+fn through[T: Cost](value: T) -> i32 { size_of(value) + value.size() }
+fn in_list[T: Cost](value: T) -> i32 {
+  let list: List[T] = [value, value]
+  size_of(list) + list.cost()
+}
+
+test "a function with a body uses the required traits" {
+  assert(Box { side: 2 }.cost() == 22)
+}
+
+test "a bound also promises the required traits" {
+  assert(through(Box { side: 3 }) == 6)
+  let boxes: List[Box] = [Box { side: 1 }, Box { side: 2 }]
+  assert(through(boxes) == 6)
+}
+
+test "implementations with bounds find the required traits" {
+  assert(in_list(Box { side: 1 }) == 7)
+}

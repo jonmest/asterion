@@ -1,0 +1,46 @@
+trait Check {
+  fn check(self, is_fine: Bool) -> Self / {Fail[Self]} {
+    if is_fine { self } else { Fail.raise(self) }
+  }
+  fn first(self) -> Self / {Fail[Self]}
+}
+
+type Plain = | Plain
+
+impl Check for i32 { fn first(self) -> i32 { self } }
+impl Check for Plain { fn first(self) -> Plain { self } }
+impl[T] Check for List[T] {
+  fn first(self) -> List[T] / {Fail[List[T]]} {
+    match self { [] => Fail.raise(self), _ => self }
+  }
+}
+
+fn checked[T: Check](value: T, other: T, is_fine: Bool) -> T {
+  match try value.check(is_fine) {
+    Ok(_) => other
+    Err(value) => value
+  }
+}
+
+test "a trait can fail with `Self`" {
+  assert(checked(1, 2, false) == 1)
+  assert(checked(1, 2, true) == 2)
+}
+
+// The list and the value fail with different types, which have to be told apart.
+fn which[A, T: Check](list: List[A], value: T) -> i32 {
+  let result: Result[Result[T, List[A]], T] = try try { let _ = list.first(); value.check(false) }
+  match result {
+    Ok(Err(_)) => 1
+    Err(_) => 2
+    Ok(Ok(_)) => 3
+  }
+}
+
+test "each failure reaches its own `try`" {
+  let empty: List[Bool] = []
+  let full: List[Bool] = [true]
+  assert(which(empty, 5) == 1)
+  assert(which(full, 5) == 2)
+  assert(which(full, Plain) == 2)
+}

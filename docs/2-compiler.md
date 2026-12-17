@@ -100,6 +100,7 @@ This step also checks that a `match` covers every case:
 | `code/` | How each kind of code is checked, such as calls and operators |
 | `types/` | Types, and how they are compared, read, and shown |
 | `matches/` | Whether a `match` covers every case |
+| `traits/` | Which types implement a trait, and how |
 | `program/` | What can only be seen by looking at all declarations together |
 
 **Start reading at:** `code/expressions.rs`. There is one function for each kind of code. `types/unify.rs` is the part with the question marks, and `matches/usefulness.rs` finds forgotten cases. Those two are the hardest files in the project.
@@ -179,11 +180,25 @@ try {
 }
 ```
 
-Decisions [0013](../design/decisions/0013-failures-in-javascript.md) and [0014](../design/decisions/0014-handlers-in-javascript.md) say why.
+An implementation of a **trait** becomes an object with its functions. A function with a bound, such as `fn print[T: Show](x: T)`, gets this object from its caller:
+
+```js
+const $impl_Show_for_Bool = {
+  show: $impl_Show_for_Bool_show,
+};
+
+function $print($T$Show, x) {
+  return $T$Show.show(x);
+}
+```
+
+In Core, what the caller passes on is called **evidence**. The checker has already found it.
+
+Decisions [0013](../design/decisions/0013-failures-in-javascript.md) and [0014](../design/decisions/0014-handlers-in-javascript.md) say why, and [0015](../design/decisions/0015-traits-in-javascript.md) is about traits.
 
 This crate sees only Core. Machine code will start from Core as well, so nothing before it has to change. [Decision 0011](../design/decisions/0011-core-and-javascript.md) says more.
 
-**Start reading at:** `code.rs`, then the files in `effects/`.
+**Start reading at:** `code.rs`, then the files in `effects/`. `traits.rs` is about implementations.
 
 ## The Small Crates
 | Crate | Job |

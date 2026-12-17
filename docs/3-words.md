@@ -13,6 +13,8 @@ Every technical word we use, sorted by where you meet it.
 | **Opaque type** | A type whose content only its own file can see. An `Email` can then only be made by the function that checks it |
 | **Generic**, **type parameter** | Code that works for many types. In `Option[T]`, `T` stands for any type |
 | **Trait** | A list of functions that a type has to offer, such as "can be compared". Called an interface elsewhere |
+| **Implementation** | The functions of a trait for one type: `impl Show for Order { ... }` |
+| **Bound** | What a type parameter has to offer: the `Show` in `[T: Show]` |
 | **Closure** | A function without a name, written where it is needed: `\|x\| x + 1` |
 | **Callback** | A function that you give to another function, which then calls it |
 | **Module** | One file |
@@ -56,6 +58,7 @@ Every technical word we use, sorted by where you meet it.
 | **Interning** | Storing every name once, and using its number from then on |
 | **Target** | What a program is turned into: JavaScript or machine code |
 | **Core** | A smaller form of Asterion that a program is turned into after all checks. Every target starts from it |
+| **Evidence** | How a type implements a trait. A function with a bound gets it from its caller |
 | **Node** | A program that runs JavaScript outside of a browser |
 
 ## In the Project

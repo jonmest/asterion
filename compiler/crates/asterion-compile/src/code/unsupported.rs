@@ -5,12 +5,11 @@
 
 use asterion_check::{Ty, TyId};
 use asterion_diag::{Diagnostics, Location, Report};
-use asterion_resolve::{BinaryOperator, Body, Expr, Primitive, Signature, SignatureKind};
-use asterion_span::{ItemId, NodeId};
+use asterion_resolve::{BinaryOperator, Body, Expr, Primitive, SignatureKind};
+use asterion_span::NodeId;
 use asterion_spec::SpecRule;
 
 use crate::code::lowering::Code;
-use crate::project::Project;
 
 /// A part of the language, and the rule that describes it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -31,9 +30,6 @@ const RETURN: Feature = Feature::new(SpecRule::EXP_22, "`return` is");
 const HOLES: Feature = Feature::new(SpecRule::TYP_18, "running code with a hole is");
 const OTHERS: Feature = Feature::new(SpecRule::EXP_01, "this kind of code is");
 
-const TRAITS: Feature = Feature::new(SpecRule::TYP_19, "traits are");
-const IMPLEMENTATIONS: Feature = Feature::new(SpecRule::TYP_21, "implementations are");
-
 impl Feature {
     const fn new(rule: SpecRule, what: &'static str) -> Self {
         Self { rule, what }
@@ -45,29 +41,8 @@ impl Feature {
     }
 }
 
-/// Reports a trait or an implementation.
-pub(crate) fn declaration(
-    project: &Project<'_>,
-    item: ItemId,
-    signature: &Signature,
-) -> Option<Diagnostics> {
-    let (feature, node) = match &signature.kind {
-        SignatureKind::Trait(_) => (TRAITS, project.item(item)?.name),
-        SignatureKind::Impl(implementation) => (IMPLEMENTATIONS, implementation.node),
-        SignatureKind::Function(_)
-        | SignatureKind::Type(..)
-        | SignatureKind::Effect(_)
-        | SignatureKind::Const(_)
-        | SignatureKind::Test
-        | SignatureKind::Unsupported => return None,
-    };
-    let mut diagnostics = Diagnostics::default();
-    diagnostics.error(feature.report(Location::node(item, node)));
-    Some(diagnostics)
-}
-
 /// Reports everything in a declaration that is not supported yet.
-pub(crate) fn check(code: &Code<'_>) -> Diagnostics {
+pub(crate) fn check(code: &Code<'_, '_>) -> Diagnostics {
     let mut diagnostics = Diagnostics::default();
     let mut report = |feature: Feature, node| {
         diagnostics.error(feature.report(Location::node(code.item, node)));
@@ -101,7 +76,7 @@ struct TypedPlace {
     node: NodeId,
 }
 
-fn typed_places(code: &Code<'_>) -> Vec<TypedPlace> {
+fn typed_places(code: &Code<'_, '_>) -> Vec<TypedPlace> {
     let Body {
         expressions,
         patterns,
@@ -128,7 +103,7 @@ fn typed_places(code: &Code<'_>) -> Vec<TypedPlace> {
 }
 
 /// Whether a type, or one inside of it, needs the feature.
-fn contains(code: &Code<'_>, ty: TyId, feature: Feature) -> bool {
+fn contains(code: &Code<'_, '_>, ty: TyId, feature: Feature) -> bool {
     let ty = code.checked.types.get(ty);
     unsupported_type(ty) == Some(feature) || ty.parts().any(|part| contains(code, part, feature))
 }
@@ -163,7 +138,7 @@ fn unsupported_type(ty: &Ty) -> Option<Feature> {
 }
 
 /// Looks only at the expression itself, and not at those inside of it.
-fn unsupported_expr(expr: &Expr, code: &Code<'_>) -> Option<Feature> {
+fn unsupported_expr(expr: &Expr, code: &Code<'_, '_>) -> Option<Feature> {
     match expr {
         Expr::Literal(_)
         | Expr::Local(_)

@@ -9,6 +9,8 @@ use crate::effects::handlers::{PAUSE, STOP};
 use crate::effects::hidden::HiddenParameters;
 use crate::keys::Keys;
 use crate::names::Names;
+use crate::traits;
+use crate::traits::{OWN, Signatures};
 use crate::values;
 
 const RUNTIME: &str = include_str!("runtime.js");
@@ -66,37 +68,54 @@ fn shared(program: &Program) -> Shared {
         functions: function_names(program),
         keys: Keys::new(program),
         hidden: HiddenParameters::new(program),
+        traits: traits::names(program),
+        signatures: Signatures::new(program),
     }
 }
 
-/// The runtime and all functions.
+/// The runtime, all functions, and all implementations.
 fn declarations(program: &Program, shared: &Shared) -> String {
     let mut text = RUNTIME.to_owned();
     for function in &program.functions {
         text.push('\n');
         text.push_str(&declaration(function, shared));
     }
+    for implementation in &program.implementations {
+        text.push('\n');
+        text.push_str(&shared.implementation(implementation));
+    }
     text
 }
 
-/// Functions start with `$`, so that no variable hides them.
+/// Functions and implementations start with `$`, so that no variable hides them.
 fn function_names(program: &Program) -> UnorderedMap<ItemId, String> {
     let mut names = Names::default();
-    for name in [HANDLERS, STOP, PAUSE] {
+    for name in [HANDLERS, STOP, PAUSE, OWN] {
         names.unique(name);
     }
     let mut functions = UnorderedMap::default();
-    for function in &program.functions {
-        let name = names.unique(&format!("${}", function.name));
-        functions.insert(function.id, name);
+    let all = program.functions.iter();
+    let all = all.map(|function| (function.id, &function.name));
+    let implementations = program.implementations.iter();
+    let implementations = implementations.map(|all| (all.id, &all.name));
+    for (id, name) in all.chain(implementations) {
+        functions.insert(id, names.unique(&format!("${}", identifier(name))));
     }
     functions
+}
+
+/// `impl_Show_for_List_T_show` for `impl Show for List[T].show`
+fn identifier(name: &str) -> String {
+    let parts = name.split(|character: char| !character.is_alphanumeric() && character != '_');
+    let parts: Vec<_> = parts.filter(|part| !part.is_empty()).collect();
+    parts.join("_")
 }
 
 fn declaration(function: &Function, shared: &Shared) -> String {
     let code = Code::new(&function.body, Some(function), shared);
     let parameters = code.parameters();
-    let name = code.function(function.id);
+    let name = shared.functions.get(&function.id);
+    let name = name.map_or("", String::as_str);
     format!("function {name}({parameters}) {{\n{}}}\n", code.body(1))
 }
 

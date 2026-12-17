@@ -1,36 +1,48 @@
 //! The state while the code of one declaration becomes Core.
 
-use asterion_check::{Checked, Ty, TyId};
+use asterion_check::{Checked, Context, Need, Ty, TyId};
 use asterion_core::{Expr, Pattern, Step, Variable, VariableId};
 use asterion_diag::{Diagnostics, ErrorReported, Location, ice};
 use asterion_resolve::{Body, ExprId, LocalId, Signature, SignatureKind, TypeDefinition};
 use asterion_span::{Arena, ItemId, NodeId, UnorderedMap};
 
 use crate::code::effects::Handler;
+use crate::code::types::Translation;
 use crate::project::Project;
 
 /// The code of a declaration, and what is known about it.
 #[derive(Clone, Copy)]
-pub(crate) struct Code<'program> {
+pub(crate) struct Code<'code, 'program> {
     pub(crate) item: ItemId,
-    pub(crate) project: &'program Project<'program>,
-    pub(crate) signature: &'program Signature,
-    /// The signatures of all declarations.
-    pub(crate) signatures: &'program UnorderedMap<ItemId, &'program Signature>,
-    pub(crate) body: &'program Body,
-    pub(crate) checked: &'program Checked,
+    pub(crate) project: &'code Project<'code>,
+    pub(crate) signature: &'code Signature,
+    pub(crate) context: &'code Context<'program>,
+    /// What its type parameters have to implement.
+    pub(crate) needs: &'code [Need],
+    pub(crate) body: &'code Body,
+    pub(crate) checked: &'code Checked,
 }
 
-impl<'program> Code<'program> {
+impl<'code, 'program> Code<'code, 'program> {
     /// The type of an expression.
-    pub(crate) fn ty(&self, id: ExprId) -> Option<&'program Ty> {
+    pub(crate) fn ty(&self, id: ExprId) -> Option<&'code Ty> {
         let ty = self.checked.expressions.get(&id)?;
         Some(self.checked.types.get(*ty))
     }
 
+    pub(crate) fn translation(&self) -> Translation<'code, 'program> {
+        Translation {
+            project: self.project,
+            context: self.context,
+            generics: &self.signature.generics,
+            needs: self.needs,
+            types: &self.checked.types,
+        }
+    }
+
     /// What a type consists of.
     pub(crate) fn definition(&self, ty: ItemId) -> Option<&'program TypeDefinition> {
-        match &self.signatures.get(&ty)?.kind {
+        match &(self.context.signatures)(ty)?.kind {
             SignatureKind::Type(definition, _) => Some(definition),
             SignatureKind::Function(_)
             | SignatureKind::Effect(_)
@@ -43,8 +55,8 @@ impl<'program> Code<'program> {
     }
 }
 
-pub(crate) struct Lowering<'program, 'diagnostics> {
-    pub(crate) code: Code<'program>,
+pub(crate) struct Lowering<'code, 'program> {
+    pub(crate) code: Code<'code, 'program>,
     pub(crate) expressions: Arena<Expr>,
     pub(crate) patterns: Arena<Pattern>,
     variables: Arena<Variable>,
@@ -53,12 +65,12 @@ pub(crate) struct Lowering<'program, 'diagnostics> {
     /// The handlers of `try` and `handle` around the code, in the same function or closure. The innermost is the
     /// last one.
     pub(crate) handlers: Vec<Handler>,
-    diagnostics: &'diagnostics mut Diagnostics,
+    diagnostics: &'code mut Diagnostics,
 }
 
 /// Turns the code of a function or test into Core. Fails only if there is a bug in the compiler.
 pub(crate) fn body(
-    code: Code<'_>,
+    code: Code<'_, '_>,
     diagnostics: &mut Diagnostics,
 ) -> Result<asterion_core::Body, ErrorReported> {
     let mut lowering = Lowering {
@@ -164,7 +176,7 @@ impl Lowering<'_, '_> {
         ty: Option<TyId>,
         node: NodeId,
     ) -> Result<asterion_core::Ty, ErrorReported> {
-        let ty = ty.and_then(|ty| self.code.core_type(ty));
+        let ty = ty.and_then(|ty| self.code.translation().ty(ty));
         ty.ok_or_else(|| self.broken(node, "a type is not in Core"))
     }
 

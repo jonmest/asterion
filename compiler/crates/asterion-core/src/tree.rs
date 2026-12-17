@@ -5,6 +5,7 @@
 
 use asterion_span::{Arena, ArenaIndex, ItemId};
 
+use crate::traits::{Implementation, Need, Trait, Used};
 use crate::ty::{Integer, Ty};
 
 /// An expression in a [`Body`].
@@ -19,6 +20,10 @@ pub type VariableId = ArenaIndex<Variable>;
 pub struct Program {
     /// All functions, in the order of the files and of the code in them.
     pub functions: Vec<Function>,
+    /// All traits, in the same order.
+    pub traits: Vec<Trait>,
+    /// All implementations, in the same order.
+    pub implementations: Vec<Implementation>,
     /// All tests, in the same order.
     pub tests: Vec<Test>,
     /// The function that the program starts with. It has no parameters and returns `Unit`. Its only
@@ -33,8 +38,12 @@ pub struct Function {
     pub id: ItemId,
     /// Its name, which a function in another module can share.
     pub name: String,
-    /// The names of its type parameters.
+    /// The names of its type parameters. Those of the trait or implementation around it come first.
     pub type_parameters: Vec<String>,
+    /// How many of them come from around it. In a trait, that is only `Self`.
+    pub outer: usize,
+    /// What its type parameters have to implement, in their order. Calls have evidence for each.
+    pub needs: Vec<Need>,
     /// Its code.
     pub body: Body,
 }
@@ -100,9 +109,7 @@ pub enum Expr {
     /// Calls a function with one argument for each of its parameters.
     Call {
         /// The function.
-        function: ItemId,
-        /// What its type parameters stand for.
-        types: Box<[Ty]>,
+        used: Used,
         /// The arguments, in the order of the parameters.
         arguments: Box<[ExprId]>,
         /// Its effects.
@@ -118,12 +125,7 @@ pub enum Expr {
         effects: Effects,
     },
     /// A declared function as a value.
-    Function {
-        /// The function.
-        function: ItemId,
-        /// What its type parameters stand for.
-        types: Box<[Ty]>,
-    },
+    Function(Used),
     /// A function without a name, which can use the variables around it.
     Closure {
         /// Its parameters.

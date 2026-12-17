@@ -1,11 +1,10 @@
 //! Calls with effects, operations, and `try`.
 
-use asterion_core::{Effects, Expr, ExprId, Function, Ty};
-use asterion_span::ItemId;
+use asterion_core::{Effects, Expr, ExprId, Ty};
 
 use crate::code::{Code, Shared};
 use crate::effects::hidden;
-use crate::effects::hidden::Need;
+use crate::effects::hidden::{Hidden, Need};
 use crate::keys;
 
 /// The variable with the handlers that a function was called with.
@@ -16,32 +15,26 @@ fn mark(name: &str) -> String {
     format!("${name}$mark")
 }
 
-impl Shared {
-    /// The names of the hidden parameters of a function.
-    pub(crate) fn hidden_parameters(&self, function: &Function) -> Vec<String> {
-        let hidden = self.hidden.of(function.id).iter();
-        let names = hidden.filter_map(|hidden| {
-            let name = function.type_parameters.get(hidden.position)?;
-            Some(match hidden.need {
-                Need::Text => keys::parameter(name),
-                Need::Mark => mark(name),
-            })
-        });
-        names.collect()
+impl Hidden {
+    /// The name of the parameter, if the type parameters of the function have these names.
+    pub(crate) fn parameter(self, names: &[String]) -> Option<String> {
+        let name = names.get(self.position)?;
+        Some(match self.need {
+            Need::Text => keys::parameter(name),
+            Need::Mark => mark(name),
+        })
     }
+}
 
-    /// The arguments for these parameters.
-    pub(crate) fn hidden_arguments(&self, function: ItemId, types: &[Ty]) -> Vec<String> {
-        let hidden = self.hidden.of(function).iter();
-        let values = hidden.filter_map(|hidden| {
-            let ty = types.get(hidden.position)?;
-            Some(match (hidden.need, hidden::single_parameter(ty)) {
-                (Need::Text, _) => self.keys.argument(ty),
-                (Need::Mark, Some(name)) => mark(name),
-                (Need::Mark, None) => "Symbol()".to_owned(),
-            })
-        });
-        values.collect()
+impl Shared {
+    /// The argument for this parameter.
+    pub(crate) fn hidden_argument(&self, hidden: Hidden, types: &[Ty]) -> Option<String> {
+        let ty = types.get(hidden.position)?;
+        Some(match (hidden.need, hidden::single_parameter(ty)) {
+            (Need::Text, _) => self.keys.argument(ty),
+            (Need::Mark, Some(name)) => mark(name),
+            (Need::Mark, None) => "Symbol()".to_owned(),
+        })
     }
 }
 
@@ -146,15 +139,5 @@ impl Code<'_> {
         });
         let handler = handler.unwrap_or_else(|| "undefined".to_owned());
         format!("{handler}.{operation}({})", self.list(arguments, depth))
-    }
-
-    /// A function that is not called.
-    pub(crate) fn function_value(&self, function: ItemId, types: &[Ty]) -> String {
-        let name = self.function(function);
-        let hidden = self.shared.hidden_arguments(function, types);
-        if hidden.is_empty() {
-            return name.to_owned();
-        }
-        format!("((...values) => {name}({}, ...values))", hidden.join(", "))
     }
 }

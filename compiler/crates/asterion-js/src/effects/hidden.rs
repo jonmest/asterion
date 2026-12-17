@@ -1,10 +1,12 @@
 //! The parameters of generic functions that only exist in JavaScript.
 
-use asterion_core::{Body, Effects, Expr, Function, Program, Ty};
+use asterion_core::{
+    Body, Effects, Evidence, Expr, Function, Implementation, Member, Program, Ty, Used,
+};
 use asterion_span::{ItemId, UnorderedMap};
 
 /// What a function needs to know about one of its type parameters.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Need {
     /// The type as text, for the keys of handlers.
     Text,
@@ -24,15 +26,20 @@ pub(crate) struct Hidden {
 #[derive(Debug, Default)]
 pub(crate) struct HiddenParameters(UnorderedMap<ItemId, Vec<Hidden>>);
 
-/// A function that is used, and its type arguments.
+/// A function or implementation that is used, and its type arguments.
+#[derive(Clone, Copy)]
 pub(crate) struct Use<'program> {
-    function: ItemId,
+    item: ItemId,
     pub(crate) types: &'program [Ty],
+    /// Whether the implementation already knows about the first type argument, because the function
+    /// is called through it.
+    is_member: bool,
 }
 
 impl HiddenParameters {
-    /// A function needs what its own code needs, and what the functions it uses need. This goes on
-    /// until nothing changes, because functions can use each other in circles.
+    /// A function needs what its own code needs, and what the functions it uses need. An
+    /// implementation passes on what its functions need. This goes on until nothing changes, because
+    /// functions can use each other in circles.
     pub(crate) fn new(program: &Program) -> Self {
         let mut result = Self::default();
         let mut is_changed = true;
@@ -40,9 +47,13 @@ impl HiddenParameters {
             is_changed = false;
             for function in &program.functions {
                 let needs = result.needs(function);
-                if needs.len() > result.of(function.id).len() {
-                    result.0.insert(function.id, needs);
-                    is_changed = true;
+                is_changed |= result.add(function.id, &needs);
+            }
+            for implementation in &program.implementations {
+                let needs = result.needs_of_implementation(implementation);
+                is_changed |= result.add(implementation.id, &needs);
+                for member in &implementation.functions {
+                    is_changed |= result.share(member);
                 }
             }
         }
@@ -51,6 +62,57 @@ impl HiddenParameters {
 
     pub(crate) fn of(&self, function: ItemId) -> &[Hidden] {
         self.0.get(&function).map_or(&[], Vec::as_slice)
+    }
+
+    /// Returns whether one of these is new.
+    fn add(&mut self, item: ItemId, needs: &[Hidden]) -> bool {
+        let mut all = self.of(item).to_vec();
+        let count = all.len();
+        for need in needs {
+            if !all.contains(need) {
+                all.push(*need);
+            }
+        }
+        all.sort_by_key(|hidden| (hidden.position, hidden.need));
+        let is_changed = all.len() > count;
+        self.0.insert(item, all);
+        is_changed
+    }
+
+    /// A call through a trait does not know which implementation it reaches. So all of them have the
+    /// same hidden parameters for the type parameters of the function itself.
+    fn share(&mut self, member: &Member) -> bool {
+        let own = member.used.function;
+        if own == member.wanted {
+            return false;
+        }
+        // In a trait, only `Self` comes from around the function.
+        let (outer, wanted_outer) = (member.used.types.len(), 1);
+        let moved = |needs: &[Hidden], from: usize, to: usize| -> Vec<Hidden> {
+            let inner = needs.iter().filter(|hidden| hidden.position >= from);
+            let inner = inner.map(|hidden| Hidden {
+                position: hidden.position - from + to,
+                ..*hidden
+            });
+            inner.collect()
+        };
+        let for_trait = moved(self.of(own), outer, wanted_outer);
+        let is_changed = self.add(member.wanted, &for_trait);
+        let for_own = moved(self.of(member.wanted), wanted_outer, outer);
+        self.add(own, &for_own) || is_changed
+    }
+
+    fn needs_of_implementation(&self, implementation: &Implementation) -> Vec<Hidden> {
+        let names = implementation.type_parameters.iter().enumerate();
+        let uses = uses_of(implementation);
+        let needed = names.filter(|(_, name)| {
+            self.passes_on(uses.iter().copied(), Need::Text, |ty| has(ty, name))
+        });
+        let needed = needed.map(|(position, _)| Hidden {
+            position,
+            need: Need::Text,
+        });
+        needed.collect()
     }
 
     fn needs(&self, function: &Function) -> Vec<Hidden> {
@@ -70,7 +132,7 @@ impl HiddenParameters {
 
     fn needs_text(&self, body: &Body, name: &str) -> bool {
         keys_in(body).any(|ty| has(ty, name))
-            || self.passes_on(body, Need::Text, |ty| has(ty, name))
+            || self.passes_on(uses_in(body), Need::Text, |ty| has(ty, name))
     }
 
     fn needs_mark(&self, body: &Body, name: &str) -> bool {
@@ -86,15 +148,25 @@ impl HiddenParameters {
                     !effects.handlers.is_empty() && has_effect(&effects.row, name)
                 })
             })
-            || self.passes_on(body, Need::Mark, |ty| single_parameter(ty) == Some(name))
+            || self.passes_on(uses_in(body), Need::Mark, |ty| {
+                single_parameter(ty) == Some(name)
+            })
     }
 
-    /// Whether the code uses a function that has this need for a type that `is_wanted`.
-    fn passes_on(&self, body: &Body, need: Need, is_wanted: impl Fn(&Ty) -> bool) -> bool {
-        uses_in(body).any(|used| {
-            let mut hidden = self.of(used.function).iter();
+    /// Whether something that is used has this need for a type that `is_wanted`.
+    fn passes_on<'program>(
+        &self,
+        mut uses: impl Iterator<Item = Use<'program>>,
+        need: Need,
+        is_wanted: impl Fn(&Ty) -> bool,
+    ) -> bool {
+        uses.any(|used| {
+            let first = usize::from(used.is_member);
+            let mut hidden = self.of(used.item).iter();
             hidden.any(|hidden| {
-                hidden.need == need && used.types.get(hidden.position).is_some_and(&is_wanted)
+                hidden.need == need
+                    && hidden.position >= first
+                    && used.types.get(hidden.position).is_some_and(&is_wanted)
             })
         })
     }
@@ -112,19 +184,56 @@ pub(crate) fn keys_in(body: &Body) -> impl Iterator<Item = &Ty> {
     effects.filter(|effect| matches!(effect, Ty::Effect { .. }))
 }
 
-/// The functions that the code uses.
+/// The functions and implementations that the code uses.
 pub(crate) fn uses_in(body: &Body) -> impl Iterator<Item = Use<'_>> {
-    body.expressions.iter().filter_map(|(_, expr)| {
-        if let Expr::Call {
-            function, types, ..
+    body.expressions.iter().flat_map(|(_, expr)| {
+        if let Expr::Call { used, .. } | Expr::Function(used) = expr {
+            return uses_of_function(used);
         }
-        | Expr::Function { function, types } = expr
-        {
-            let function = *function;
-            return Some(Use { function, types });
-        }
-        None
+        Vec::new()
     })
+}
+
+/// The functions that an implementation consists of, and other implementations that it needs.
+pub(crate) fn uses_of(implementation: &Implementation) -> Vec<Use<'_>> {
+    let functions = implementation.functions.iter();
+    let mut uses: Vec<_> = functions
+        .flat_map(|member| uses_of_function(&member.used))
+        .collect();
+    for required in &implementation.required {
+        add_uses(&required.evidence, &mut uses);
+    }
+    uses
+}
+
+fn uses_of_function(used: &Used) -> Vec<Use<'_>> {
+    let mut all = vec![Use {
+        item: used.function,
+        types: &used.types,
+        is_member: used.member.is_some(),
+    }];
+    for evidence in &used.evidence {
+        add_uses(evidence, &mut all);
+    }
+    all
+}
+
+fn add_uses<'program>(evidence: &'program Evidence, uses: &mut Vec<Use<'program>>) {
+    if let Evidence::Implementation {
+        id,
+        types,
+        evidence,
+    } = evidence
+    {
+        uses.push(Use {
+            item: *id,
+            types,
+            is_member: false,
+        });
+        for evidence in evidence {
+            add_uses(evidence, uses);
+        }
+    }
 }
 
 /// The name of the type parameter in `{E}`.

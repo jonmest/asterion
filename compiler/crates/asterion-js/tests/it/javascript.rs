@@ -2,7 +2,7 @@
 
 use asterion_core::{
     Arithmetic, Arm, Body, Comparison, Effects, Expr, ExprId, Function, Integer, Literal, Pattern,
-    Program, Step, Test, Ty, Variable, VariableId,
+    Program, Step, Test, Ty, Used, Variable, VariableId,
 };
 use asterion_span::{Arena, ItemId, SourceFiles, SymbolTable};
 use insta::assert_snapshot;
@@ -95,8 +95,12 @@ fn sum() -> Function {
         code.arithmetic(Arithmetic::Add, total, new),
     ];
     let again = code.add(Expr::Call {
-        function: function_id(),
-        types: Box::default(),
+        used: Used {
+            function: function_id(),
+            types: Box::default(),
+            evidence: Box::default(),
+            member: None,
+        },
         arguments: arguments.into(),
         effects: Effects::none(),
     });
@@ -105,6 +109,8 @@ fn sum() -> Function {
         id: function_id(),
         name: "sum".to_owned(),
         type_parameters: Vec::new(),
+        outer: 0,
+        needs: Vec::new(),
         body: code.finish(parameters, value),
     }
 }
@@ -157,7 +163,7 @@ fn functions_and_tests() {
     let program = Program {
         functions: vec![sum()],
         tests: vec![test()],
-        main: None,
+        ..Program::default()
     };
     let text = asterion_js::tests(&program);
     // What comes before is the same for every program.

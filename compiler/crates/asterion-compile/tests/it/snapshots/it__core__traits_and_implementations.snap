@@ -1,0 +1,31 @@
+---
+source: crates/asterion-compile/tests/it/core.rs
+expression: "core(\"\ntrait Show { fn show(self) -> String }\ntrait Named: Show {\n  fn name(self) -> String { self.show() }\n  fn pair[A: Show](self, other: A) -> (String, String) { (self.name(), other.show()) }\n}\nimpl Show for Bool { fn show(self) -> String { \\\"Bool\\\" } }\nimpl Named for Bool {}\nimpl[T: Show] Show for Option[T] {\n  fn show(self) -> String { if let Some(x) = self { x.show() } else { \\\"\\\" } }\n}\nimpl[T: Named] Named for Option[T] { fn name(self) -> String { self.show() } }\nfn known() -> String { true.name() }\nfn open[T: Named](x: T) -> (String, String) { Some(x).pair(x) }\nfn value[T: Named]() -> fn(T) -> String { Show.show }\n\")"
+---
+fn Named.name[Self: Named](#0 self: Self) show[Self] by {#0.Show}(#0)
+fn Named.pair[Self: Named, A: Show](#0 self: Self, #1 other: A) (name[Self] by {#0}(#0), show[A] by {#1}(#1))
+fn impl Show for Bool.show(#0 self: Bool) "Bool"
+fn impl Show for Option[T].show[T: Show](#0 self: Option[T]) match #0 {
+  Some{_0: #1 x: T} => show[T] by {#0}(#1)
+  _ => ""
+}
+fn impl Named for Option[T].name[T: Named](#0 self: Option[T]) impl Show for Option[T].show[T] by {#0.Show}(#0)
+fn known() Named.name[Bool] by {impl Named for Bool}(true)
+fn open[T: Named](#0 x: T) Named.pair[Option[T], T] by {impl Named for Option[T][T] by {#0}, #0.Show}(Option[T].Some { _0: #0 }, #0)
+fn value[T: Named]() show[T] by {#0.Show}
+impl Show for Bool {
+  show = impl Show for Bool.show
+}
+impl Named for Bool {
+  name = Named.name[Bool] by {own}
+  pair = Named.pair[Bool] by {own}
+  Show = impl Show for Bool
+}
+impl Show for Option[T][T: Show] {
+  show = impl Show for Option[T].show[T] by {#0}
+}
+impl Named for Option[T][T: Named] {
+  name = impl Named for Option[T].name[T] by {#0}
+  pair = Named.pair[Option[T]] by {own}
+  Show = impl Show for Option[T][T] by {#0.Show}
+}

@@ -60,7 +60,7 @@ fn parts(expr: &Expr) -> Vec<ExprId> {
         | Expr::Panic(value) => vec![*value],
         Expr::Literal(_)
         | Expr::Variable(_)
-        | Expr::Function { .. }
+        | Expr::Function(_)
         | Expr::Closure { .. }
         | Expr::Handle { .. }
         | Expr::Try { .. } => Vec::new(),
@@ -144,7 +144,7 @@ impl Code<'_> {
             | Expr::Variable(_)
             | Expr::Call { .. }
             | Expr::Apply { .. }
-            | Expr::Function { .. }
+            | Expr::Function(_)
             | Expr::Closure { .. }
             | Expr::Tuple(_)
             | Expr::Create { .. }
