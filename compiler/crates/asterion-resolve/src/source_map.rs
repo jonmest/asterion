@@ -5,15 +5,17 @@
 
 use std::iter;
 
-use asterion_span::{Anchor, FileId, ItemId, NodeId, SymbolTable, TextRange, UnorderedMap};
+use asterion_span::{Anchor, FileId, ItemId, NodeId, Symbol, SymbolTable, TextRange, UnorderedMap};
 use asterion_syntax::ast::{self, AstNode, Item};
 use asterion_syntax::{SyntaxElement, SyntaxKind, SyntaxNode, SyntaxToken};
 
 /// What a declaration is written in.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Parent {
     File,
     ExternBlock,
+    Trait(ItemId, ast::Trait),
+    Impl(ItemId, ast::Impl),
 }
 
 /// A declaration and its name in the program.
@@ -21,9 +23,49 @@ pub(crate) enum Parent {
 pub struct Declaration {
     /// Its identity.
     pub id: ItemId,
-    /// Its code. Each function in an `extern` block is a declaration of its own.
+    /// Its code. Each function in a trait, an implementation, or an `extern` block is a declaration
+    /// of its own.
     pub syntax: Item,
     pub(crate) parent: Parent,
+    /// The functions of a trait or an implementation.
+    pub(crate) members: Vec<Member>,
+}
+
+/// A function of a trait or an implementation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Member {
+    /// Its name.
+    pub name: Symbol,
+    /// The function, which is a declaration of its own.
+    pub item: ItemId,
+    /// Whether it has code. A function of a trait without code has to be in every implementation.
+    pub has_body: bool,
+}
+
+impl Declaration {
+    /// Everything whose nodes belong to the declaration. A function of an implementation can also
+    /// mention the type parameters and the type of the implementation.
+    fn roots(&self) -> impl Iterator<Item = SyntaxNode> + use<> {
+        let mut roots = vec![self.syntax.syntax().clone()];
+        if let Parent::Impl(_, parent) = &self.parent {
+            let generics = parent.generics().map(|generics| generics.syntax().clone());
+            let target = parent.target().map(|target| target.syntax().clone());
+            roots.extend(generics.into_iter().chain(target));
+        }
+        roots.into_iter()
+    }
+
+    /// The type parameters of the implementation around a function.
+    pub(crate) fn outer_generics(&self) -> Option<ast::GenericParams> {
+        if let Parent::Impl(_, parent) = &self.parent {
+            return parent.generics();
+        }
+        None
+    }
+
+    pub(crate) fn numbers(&self) -> Numbers {
+        Numbers::new(self.roots())
+    }
 }
 
 /// All declarations of a file, in the order of the text.
@@ -32,33 +74,106 @@ pub fn declarations(
     file: FileId,
     symbols: &SymbolTable,
 ) -> Vec<Declaration> {
-    let mut counts = UnorderedMap::<_, u32>::default();
-    let mut found = Vec::new();
-    let mut add = |syntax: Item, parent| {
-        let name = symbols.intern(&identity(&syntax));
-        let earlier_duplicates = counts.get(&name).copied().unwrap_or(0);
-        counts.insert(name, earlier_duplicates.saturating_add(1));
-        let id = ItemId {
-            file,
-            name,
-            earlier_duplicates,
-        };
-        found.push(Declaration { id, syntax, parent });
+    let mut ids = Ids {
+        file,
+        symbols,
+        counts: UnorderedMap::default(),
     };
+    let mut found = Vec::new();
     for item in source.items() {
-        if let Item::Extern(block) = &item {
-            let functions = block
-                .members()
-                .into_iter()
-                .flat_map(|list| list.functions());
-            for function in functions {
-                add(Item::Fn(function), Parent::ExternBlock);
+        let parent = match &item {
+            Item::Extern(_) => Parent::ExternBlock,
+            Item::Trait(block) => Parent::Trait(ids.next(&identity(&item)), block.clone()),
+            Item::Impl(block) => Parent::Impl(ids.next(&identity(&item)), block.clone()),
+            Item::Fn(_) | Item::TypeDecl(_) | Item::Effect(_) | Item::Const(_) | Item::Test(_) => {
+                found.push(Declaration {
+                    id: ids.next(&identity(&item)),
+                    syntax: item,
+                    parent: Parent::File,
+                    members: Vec::new(),
+                });
+                continue;
             }
-        } else {
-            add(item, Parent::File);
+        };
+        let functions = functions(&item, &parent, &mut ids);
+        if let Parent::Trait(id, _) | Parent::Impl(id, _) = parent {
+            found.push(Declaration {
+                id,
+                syntax: item,
+                parent: Parent::File,
+                members: functions
+                    .iter()
+                    .filter_map(|function| member(function, symbols))
+                    .collect(),
+            });
         }
+        found.extend(functions);
     }
     found
+}
+
+/// Gives each declaration of a file its identity.
+struct Ids<'symbols> {
+    file: FileId,
+    symbols: &'symbols SymbolTable,
+    /// How often each name occurred.
+    counts: UnorderedMap<Symbol, u32>,
+}
+
+impl Ids<'_> {
+    fn next(&mut self, name: &str) -> ItemId {
+        let name = self.symbols.intern(name);
+        let earlier_duplicates = self.counts.get(&name).copied().unwrap_or(0);
+        self.counts
+            .insert(name, earlier_duplicates.saturating_add(1));
+        ItemId {
+            file: self.file,
+            name,
+            earlier_duplicates,
+        }
+    }
+}
+
+/// The functions in a trait, an implementation, or an `extern` block.
+fn functions(block: &Item, parent: &Parent, ids: &mut Ids<'_>) -> Vec<Declaration> {
+    let (list, owner) = match parent {
+        Parent::Trait(id, block) => (block.members(), Some(id)),
+        Parent::Impl(id, block) => (block.members(), Some(id)),
+        Parent::File | Parent::ExternBlock => {
+            let Item::Extern(block) = block else {
+                return Vec::new();
+            };
+            (block.members(), None)
+        }
+    };
+    let owner = owner.map(|owner| ids.symbols.text(owner.name));
+    let functions = list.into_iter().flat_map(|list| list.functions());
+    let functions = functions.map(Item::Fn).map(|syntax| {
+        let name = identity(&syntax);
+        Declaration {
+            // Only tests have a dot in their name as well, so no other code finds these.
+            id: ids.next(
+                &owner
+                    .as_ref()
+                    .map_or(name.clone(), |owner| format!("{owner}.{name}")),
+            ),
+            syntax,
+            parent: parent.clone(),
+            members: Vec::new(),
+        }
+    });
+    functions.collect()
+}
+
+fn member(function: &Declaration, symbols: &SymbolTable) -> Option<Member> {
+    let Item::Fn(syntax) = &function.syntax else {
+        return None;
+    };
+    Some(Member {
+        name: symbols.intern(syntax.name()?.text()),
+        item: function.id,
+        has_body: syntax.body().is_some(),
+    })
 }
 
 /// Stands for the imports of a file, which belong to no declaration. `import` is a keyword, so no
@@ -163,8 +278,7 @@ impl SourceMap {
         let imports = source.imports().map(|import| import.syntax().clone());
         items.insert(imports_id(file, symbols), ranges(imports));
         for declaration in declarations(source, file, symbols) {
-            let root = declaration.syntax.syntax().clone();
-            items.insert(declaration.id, ranges(iter::once(root)));
+            items.insert(declaration.id, ranges(declaration.roots()));
         }
         Self { items }
     }

@@ -18,6 +18,9 @@ use crate::types::written::{Source, Written};
 #[must_use]
 pub fn check_signature(item: ItemId, signature: &Signature, context: &Context<'_>) -> Diagnostics {
     let mut diagnostics = Diagnostics::default();
+    if context.is_member(item) {
+        return diagnostics;
+    }
     if let Some((rule, what)) = unsupported(item, signature, context) {
         let place = context.name_of(item);
         diagnostics.error(Report::new(rule, place, written::not_supported(what)));
@@ -83,6 +86,8 @@ fn unsupported(
         ItemKind::EffectAlias => Some((SpecRule::EFF_37, written::EFFECT_NAMES)),
         ItemKind::Function
         | ItemKind::ExternFunction
+        | ItemKind::TraitFunction
+        | ItemKind::ImplFunction
         | ItemKind::Trait
         | ItemKind::Effect(_)
         | ItemKind::Const
@@ -163,7 +168,10 @@ pub(crate) fn types_in(kind: &SignatureKind) -> Vec<TypeId> {
             }
         },
         SignatureKind::Const(ty) => vec![*ty],
-        SignatureKind::Test | SignatureKind::Unsupported => Vec::new(),
+        SignatureKind::Trait(_)
+        | SignatureKind::Impl(_)
+        | SignatureKind::Test
+        | SignatureKind::Unsupported => Vec::new(),
     }
 }
 

@@ -73,6 +73,10 @@ pub enum ItemKind {
     Function,
     /// A function in an `extern` block.
     ExternFunction,
+    /// A function in a `trait`.
+    TraitFunction,
+    /// A function in an `impl`.
+    ImplFunction,
     /// A top-level `let`.
     Const,
     /// `type`
@@ -232,7 +236,12 @@ fn lower_item(declaration: &Declaration, symbols: &SymbolTable) -> Item {
     };
     Item {
         id: declaration.id,
-        visibility: visibility(syntax),
+        visibility: match &declaration.parent {
+            Parent::Trait(_, parent) => visibility(parent.visibility().as_ref()),
+            Parent::File | Parent::ExternBlock | Parent::Impl(..) => {
+                visibility(syntax.visibility().as_ref())
+            }
+        },
         kind: kind(declaration, symbols),
         name: match (name, text) {
             (Some(name), _) => number(name.into()),
@@ -244,8 +253,13 @@ fn lower_item(declaration: &Declaration, symbols: &SymbolTable) -> Item {
 
 fn kind(declaration: &Declaration, symbols: &SymbolTable) -> ItemKind {
     match &declaration.syntax {
-        ast::Item::Fn(_) if declaration.parent == Parent::ExternBlock => ItemKind::ExternFunction,
-        ast::Item::Fn(_) | ast::Item::Extern(_) => ItemKind::Function,
+        ast::Item::Fn(_) => match declaration.parent {
+            Parent::File => ItemKind::Function,
+            Parent::ExternBlock => ItemKind::ExternFunction,
+            Parent::Trait(..) => ItemKind::TraitFunction,
+            Parent::Impl(..) => ItemKind::ImplFunction,
+        },
+        ast::Item::Extern(_) => ItemKind::Function,
         ast::Item::Const(_) => ItemKind::Const,
         ast::Item::TypeDecl(item) => type_kind(item, symbols),
         ast::Item::Trait(_) => ItemKind::Trait,
@@ -280,8 +294,8 @@ fn type_kind(item: &ast::TypeDecl, symbols: &SymbolTable) -> ItemKind {
     ItemKind::Type(shape, abstraction)
 }
 
-fn visibility(item: &ast::Item) -> Visibility {
-    let Some(visibility) = item.visibility() else {
+fn visibility(visibility: Option<&ast::Visibility>) -> Visibility {
+    let Some(visibility) = visibility else {
         return Visibility::Private;
     };
     let mut parts = visibility.syntax().children_with_tokens();

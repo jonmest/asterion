@@ -35,6 +35,8 @@ impl<'program> Code<'program> {
             SignatureKind::Function(_)
             | SignatureKind::Effect(_)
             | SignatureKind::Const(_)
+            | SignatureKind::Trait(_)
+            | SignatureKind::Impl(_)
             | SignatureKind::Test
             | SignatureKind::Unsupported => None,
         }

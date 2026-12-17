@@ -72,7 +72,7 @@ impl Builder<'_> {
         let name = item.id.name;
         if item.kind == ItemKind::Test {
             self.check_test_name(item, place);
-        } else if item.kind != ItemKind::Impl && item.name != NodeId::ROOT {
+        } else if has_own_name(&item.kind) && item.name != NodeId::ROOT {
             self.add(name, definition(item), place, SpecRule::MOD_29);
             self.add_variants(item);
         }
@@ -212,6 +212,20 @@ pub(crate) fn private(item: &Item, name: &str, place: Location) -> Report {
     .note("to use it in other modules of this package, write `pub(pkg)` before it")
 }
 
+/// Whether other code can refer to a declaration by its name alone.
+fn has_own_name(kind: &ItemKind) -> bool {
+    match kind {
+        ItemKind::Impl | ItemKind::TraitFunction | ItemKind::ImplFunction | ItemKind::Test => false,
+        ItemKind::Function
+        | ItemKind::ExternFunction
+        | ItemKind::Const
+        | ItemKind::Type(..)
+        | ItemKind::Trait
+        | ItemKind::Effect(_)
+        | ItemKind::EffectAlias => true,
+    }
+}
+
 /// What the name of a declaration stands for.
 pub(crate) fn definition(item: &Item) -> Definition {
     let id = item.id;
@@ -220,9 +234,12 @@ pub(crate) fn definition(item: &Item) -> Definition {
         ItemKind::Trait => Definition::Trait(id),
         ItemKind::Effect(_) | ItemKind::EffectAlias => Definition::Effect(id),
         ItemKind::Const => Definition::Const(id),
+        ItemKind::Function
+        | ItemKind::ExternFunction
+        | ItemKind::TraitFunction
+        | ItemKind::ImplFunction
         // The names of tests and implementations cannot be written in code.
-        ItemKind::Function | ItemKind::ExternFunction | ItemKind::Impl | ItemKind::Test => {
-            Definition::Function(id)
-        }
+        | ItemKind::Impl
+        | ItemKind::Test => Definition::Function(id),
     }
 }

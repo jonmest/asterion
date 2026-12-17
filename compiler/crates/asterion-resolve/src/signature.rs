@@ -7,11 +7,12 @@ use asterion_syntax::SyntaxToken;
 use asterion_syntax::ast::{self, AstNode};
 
 use crate::code::tree::Located;
-use crate::lowering::Lowering;
+use crate::lowering::{Lowering, SELF_TYPE};
 use crate::modules::item_tree::Visibility;
 use crate::modules::names::Names;
-use crate::source_map::Declaration;
-use crate::types::{Row, TypeId, TypeRef};
+use crate::source_map::{Declaration, Member, Parent};
+use crate::types;
+use crate::types::{ParamId, Row, TypeId, TypeRef};
 
 /// A declaration without its code.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -37,9 +38,32 @@ pub enum SignatureKind {
     Test,
     /// `effect`
     Effect(Vec<Operation>),
-    /// Traits, implementations, and names for several effects, which the checker does not support
-    /// yet.
+    /// `trait`
+    Trait(Trait),
+    /// `impl`
+    Impl(Implementation),
+    /// Names for several effects, which the checker does not support yet.
     Unsupported,
+}
+
+/// A trait.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Trait {
+    /// The traits that a type needs as well (TYP-36).
+    pub required: Vec<Bound>,
+    /// Its functions. Their first type parameter is `Self`.
+    pub members: Vec<Member>,
+}
+
+/// An implementation.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Implementation {
+    /// The trait.
+    pub of: Result<ItemId, ErrorReported>,
+    /// The type.
+    pub target: TypeId,
+    /// Its functions. Their first type parameters are those of the implementation.
+    pub members: Vec<Member>,
 }
 
 /// A type parameter.
@@ -174,9 +198,11 @@ pub fn signature(
     let mut lowering = Lowering::new(names, declaration, syntax_error);
     let item = names.program.item(declaration.id);
     lowering.audience = item.map_or(Visibility::Private, |item| item.visibility);
-    let generics = lowering.generics(declaration.syntax.generics().as_ref());
+    let generics = lowering.all_generics(declaration);
     let kind = match &declaration.syntax {
-        ast::Item::Fn(function) => SignatureKind::Function(lowering.function(function)),
+        ast::Item::Fn(function) => {
+            SignatureKind::Function(lowering.function(function, &declaration.parent))
+        }
         ast::Item::TypeDecl(item) => lowering.type_declaration(item),
         ast::Item::Const(item) => {
             SignatureKind::Const(lowering.optional_type(item.annotation().as_ref(), NodeId::ROOT))
@@ -184,8 +210,24 @@ pub fn signature(
         ast::Item::Test(_) => SignatureKind::Test,
         ast::Item::Effect(item) if item.alias().is_some() => SignatureKind::Unsupported,
         ast::Item::Effect(item) => SignatureKind::Effect(lowering.operations(item.members())),
-        ast::Item::Trait(item) => lowering.members("functions", item.members()),
-        ast::Item::Impl(item) => lowering.members("functions", item.members()),
+        ast::Item::Trait(item) => {
+            lowering.check_members(item.members());
+            SignatureKind::Trait(Trait {
+                required: item.bounds().map(|bound| lowering.bound(&bound)).collect(),
+                members: declaration.members.clone(),
+            })
+        }
+        ast::Item::Impl(item) => {
+            lowering.check_members(item.members());
+            SignatureKind::Impl(Implementation {
+                of: match item.trait_name() {
+                    Some(name) => lowering.trait_name(&name),
+                    None => Err(lowering.missing(NodeId::ROOT)),
+                },
+                target: lowering.optional_type(item.target().as_ref(), NodeId::ROOT),
+                members: declaration.members.clone(),
+            })
+        }
         ast::Item::Extern(_) => SignatureKind::Unsupported,
     };
     let signature = Signature {
@@ -197,9 +239,33 @@ pub fn signature(
 }
 
 impl Lowering<'_> {
+    /// The type parameters of a declaration, after those of the trait or implementation around it.
+    fn all_generics(&mut self, declaration: &Declaration) -> Vec<Generic> {
+        let outer = declaration.outer_generics();
+        let own = declaration.syntax.generics();
+        let lists = outer.iter().chain(&own);
+        let params = lists.flat_map(ast::GenericParams::params);
+        self.check_unique("type parameters", params.filter_map(|param| param.name()));
+        let mut generics = self.reported_elsewhere(|lowering| lowering.generics(outer.as_ref()));
+        if let Parent::Trait(parent, _) = declaration.parent {
+            let node = NodeId::ROOT;
+            generics.push(Generic {
+                name: self.names.program.symbols.intern(SELF_TYPE),
+                is_once: false,
+                bounds: vec![Bound {
+                    of: Ok(parent),
+                    bindings: Vec::new(),
+                    node,
+                }],
+                node,
+            });
+        }
+        generics.extend(self.generics(own.as_ref()));
+        generics
+    }
+
     fn generics(&mut self, list: Option<&ast::GenericParams>) -> Vec<Generic> {
         let params = || list.into_iter().flat_map(ast::GenericParams::params);
-        self.check_unique("type parameters", params().filter_map(|param| param.name()));
         let mut generics = Vec::new();
         for param in params() {
             let Some(name) = param.name() else { continue };
@@ -232,16 +298,15 @@ impl Lowering<'_> {
         Bound { of, bindings, node }
     }
 
-    fn function(&mut self, function: &ast::Fn) -> FunctionSignature {
+    fn function(&mut self, function: &ast::Fn, parent: &Parent) -> FunctionSignature {
         let list = function.params();
         let params = || list.iter().flat_map(ast::ParamList::params);
         self.check_unique("parameters", params().filter_map(|param| param.name()));
-        if let Some(param) = list.as_ref().and_then(ast::ParamList::self_param) {
-            let node = self.node(param.syntax().clone());
-            let message = "only functions in traits and implementations have `self`";
-            self.error(SpecRule::TYP_19, node, message);
-        }
         let mut parameters = Vec::new();
+        parameters.extend(
+            list.as_ref()
+                .and_then(|list| self.self_parameter(list, parent)),
+        );
         for param in params() {
             let node = self.node(param.syntax().clone());
             let ty = self.optional_type(param.annotation().as_ref(), node);
@@ -255,6 +320,39 @@ impl Lowering<'_> {
             result: self.optional_type(function.return_type().as_ref(), NodeId::ROOT),
             effects: self.optional_row(function.effects().as_ref()),
         }
+    }
+
+    /// `self`, which only the first parameter of a function in a trait or implementation can be.
+    fn self_parameter(&mut self, list: &ast::ParamList, parent: &Parent) -> Option<Parameter> {
+        let own = list.self_param()?;
+        let node = self.node(own.syntax().clone());
+        let self_type = match parent {
+            Parent::Trait(..) => TypeRef::Param(ParamId::new(0)),
+            Parent::Impl(..) => self.types[self.self_type?].content.clone(),
+            Parent::File | Parent::ExternBlock => {
+                let message = "only functions in traits and implementations have `self`";
+                self.error(SpecRule::TYP_19, node, message);
+                return None;
+            }
+        };
+        let mut later = list.syntax().children().skip(1);
+        if let Some(later) = later.find_map(ast::SelfParam::cast) {
+            let node = self.node(later.syntax().clone());
+            self.error(
+                SpecRule::TYP_19,
+                node,
+                "`self` is always the first parameter",
+            );
+        }
+        let mut ty = self.add_type(self_type, node);
+        let modes = types::modes(own.syntax());
+        if !modes.is_empty() {
+            ty = self.add_type(TypeRef::WithModes(modes, ty), node);
+        }
+        Some(Parameter {
+            name: self.names.program.symbols.intern("self"),
+            ty,
+        })
     }
 
     fn type_declaration(&mut self, item: &ast::TypeDecl) -> SignatureKind {
@@ -347,17 +445,23 @@ impl Lowering<'_> {
             }
             operations.push(Operation {
                 name: self.symbol(&name),
-                function: self.function(function),
+                function: self.function(function, &Parent::File),
                 node,
             });
         }
         operations
     }
 
-    fn members(&mut self, what: &str, list: Option<ast::MemberList>) -> SignatureKind {
-        let functions = list.into_iter().flat_map(|list| list.functions());
-        let names: Vec<SyntaxToken> = functions.filter_map(|function| function.name()).collect();
-        self.check_unique(what, names);
-        SignatureKind::Unsupported
+    /// Checks what can be seen without looking into the functions of a trait or implementation.
+    fn check_members(&mut self, list: Option<ast::MemberList>) {
+        let Some(list) = list else { return };
+        let names = list.functions().filter_map(|function| function.name());
+        let names: Vec<SyntaxToken> = names.collect();
+        self.check_unique("functions", names);
+        if let Some(ty) = list.types().next() {
+            let node = self.node(ty.syntax().clone());
+            let message = "associated types are not supported yet";
+            self.error(SpecRule::TYP_34, node, message);
+        }
     }
 }

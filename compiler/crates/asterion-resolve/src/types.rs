@@ -4,7 +4,7 @@ use asterion_diag::ErrorReported;
 use asterion_span::{ArenaIndex, ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
 use asterion_syntax::ast::{self, AstNode};
-use asterion_syntax::{SyntaxKind, SyntaxToken};
+use asterion_syntax::{SyntaxKind, SyntaxNode, SyntaxToken};
 
 use crate::code::tree::Located;
 use crate::lowering::Lowering;
@@ -107,6 +107,8 @@ enum Found {
     Definition(Definition),
     Param(ParamId),
     Associated(ParamId, SyntaxToken),
+    /// `Self` in an implementation.
+    Own(TypeId),
 }
 
 /// The words of a name, without the dots between them.
@@ -143,8 +145,7 @@ impl Lowering<'_> {
                 }
             }
             ast::Type::ModeType(with_modes) => {
-                let tokens = with_modes.syntax().children_with_tokens();
-                let modes = tokens.filter_map(|token| mode(token.kind())).collect();
+                let modes = modes(with_modes.syntax());
                 let inner = self.optional_type(with_modes.inner().as_ref(), node);
                 TypeRef::WithModes(modes, inner)
             }
@@ -183,6 +184,7 @@ impl Lowering<'_> {
             }
             Ok(Found::Param(param)) => TypeRef::Param(param),
             Ok(Found::Associated(of, name)) => TypeRef::Associated(of, self.symbol(&name)),
+            Ok(Found::Own(ty)) => self.types[ty].content.clone(),
             Ok(Found::Definition(other)) => {
                 let (what, rule) = if matches!(other, Definition::Trait(_)) {
                     let what = "a trait; use it as a bound, as in `[T: Show]`";
@@ -223,7 +225,16 @@ impl Lowering<'_> {
         let is_lower = |token: &SyntaxToken| token.kind() == SyntaxKind::LowerIdent;
         match &words[..] {
             [only] => self.simple_type_name(only, what),
-            [of, _] if of.kind() == SyntaxKind::SelfTypeKw => self.simple_type_name(of, what),
+            [of, item] if of.kind() == SyntaxKind::SelfTypeKw => {
+                match self.simple_type_name(of, what)? {
+                    Found::Param(param) => Ok(Found::Associated(param, item.clone())),
+                    Found::Own(_) | Found::Definition(_) | Found::Associated(..) => {
+                        let message = "associated types are not supported yet";
+                        let node = self.node(name.syntax().clone());
+                        Err(self.error(SpecRule::TYP_34, node, message))
+                    }
+                }
+            }
             [module, name] if is_lower(module) => {
                 let item = self.item_of(module, name)?;
                 self.check_audience(item, name);
@@ -253,14 +264,15 @@ impl Lowering<'_> {
         token: &SyntaxToken,
         what: &str,
     ) -> Result<Found, ErrorReported> {
-        // Traits and implementations are not supported yet, so there is no place for `Self`.
-        if token.kind() == SyntaxKind::SelfTypeKw {
-            let message = "`Self` has a meaning only in traits and implementations";
-            return Err(self.error(SpecRule::TYP_19, self.node(token.clone()), message));
-        }
         let name = self.symbol(token);
         if let Some(param) = self.type_param(name) {
             return Ok(Found::Param(param));
+        }
+        if token.kind() == SyntaxKind::SelfTypeKw {
+            return self.self_type.map(Found::Own).ok_or_else(|| {
+                let message = "`Self` has a meaning only in traits and implementations";
+                self.error(SpecRule::TYP_19, self.node(token.clone()), message)
+            });
         }
         match self.names.find(name) {
             // Functions, constants, and modules are not types, even if they are called `i32`.
@@ -368,7 +380,7 @@ impl Lowering<'_> {
                 let message = "a type parameter for effects goes last, as in `{Http | E}`";
                 Err(self.error(SpecRule::GRM_08, node, message))
             }
-            Found::Definition(_) | Found::Associated(..) => {
+            Found::Definition(_) | Found::Associated(..) | Found::Own(_) => {
                 let message = "this is not an effect";
                 Err(self.error(SpecRule::MOD_24, node, message))
             }
@@ -381,7 +393,7 @@ impl Lowering<'_> {
         match self.type_name(name, "trait")? {
             Found::Definition(Definition::Trait(item)) => Ok(item),
             Found::Definition(Definition::Error(error)) => Err(error),
-            Found::Definition(_) | Found::Param(_) | Found::Associated(..) => {
+            Found::Definition(_) | Found::Param(_) | Found::Associated(..) | Found::Own(_) => {
                 Err(self.error(SpecRule::TYP_20, node, "this is not a trait"))
             }
         }
@@ -399,6 +411,25 @@ impl Lowering<'_> {
         match found {
             Found::Definition(definition) => Ok(Owner::Definition(definition)),
             Found::Param(param) | Found::Associated(param, _) => Ok(Owner::Param(param)),
+            Found::Own(ty) => match &self.types[ty].content {
+                TypeRef::Named(item, _) => Ok(Owner::Definition(Definition::Type(*item))),
+                TypeRef::Primitive(primitive) => {
+                    Ok(Owner::Definition(Definition::Primitive(*primitive)))
+                }
+                TypeRef::Param(param) => Ok(Owner::Param(*param)),
+                TypeRef::Error(error) => Err(*error),
+                TypeRef::Associated(..)
+                | TypeRef::Tuple(_)
+                | TypeRef::Function(_)
+                | TypeRef::WithModes(..)
+                | TypeRef::Row(_) => {
+                    let message = "this `Self` is not a type with a name, so nothing belongs to it";
+                    let node = words
+                        .last()
+                        .map_or(NodeId::ROOT, |word| self.node(word.clone()));
+                    Err(self.error(SpecRule::EXP_40, node, message))
+                }
+            },
         }
     }
 }
@@ -407,6 +438,12 @@ impl Lowering<'_> {
 pub(crate) enum Owner {
     Definition(Definition),
     Param(ParamId),
+}
+
+/// The words before a type or before `self`.
+pub(crate) fn modes(syntax: &SyntaxNode) -> Box<[Mode]> {
+    let tokens = syntax.children_with_tokens();
+    tokens.filter_map(|token| mode(token.kind())).collect()
 }
 
 fn mode(kind: SyntaxKind) -> Option<Mode> {

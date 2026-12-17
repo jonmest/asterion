@@ -154,6 +154,15 @@ impl<'program> Context<'program> {
         })
     }
 
+    /// Whether a function belongs to a trait or an implementation, which are not supported yet.
+    pub(crate) fn is_member(&self, item: ItemId) -> bool {
+        let found = self.names.program.item(item).map(|item| &item.kind);
+        matches!(
+            found,
+            Some(ItemKind::TraitFunction | ItemKind::ImplFunction)
+        )
+    }
+
     /// The name of a declaration, for a label.
     pub(crate) fn name_of(&self, item: ItemId) -> Location {
         let found = self.names.program.item(item);

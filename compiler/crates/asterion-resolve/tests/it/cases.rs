@@ -42,6 +42,12 @@ fn mistakes_with_names() {
     assert_snapshot!(report(include_str!("../cases/names_invalid.txt")));
 }
 
+// [TYP-19], [TYP-38]
+#[test]
+fn mistakes_in_traits() {
+    assert_snapshot!(report(include_str!("../cases/traits_invalid.txt")));
+}
+
 #[test]
 fn mistakes_in_code() {
     assert_snapshot!(report(include_str!("../cases/code_invalid.txt")));

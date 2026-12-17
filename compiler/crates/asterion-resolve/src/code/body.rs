@@ -31,8 +31,8 @@ pub fn body(
     };
     let mut parameters = Vec::new();
     let value = match &declaration.syntax {
-        ast::Item::Fn(function) if declaration.parent == Parent::File => {
-            parameters = lowering.parameters(function);
+        ast::Item::Fn(function) if has_body(function, &declaration.parent) => {
+            parameters = lowering.parameters(function, &declaration.parent);
             lowering.optional_block(function.body().as_ref(), NodeId::ROOT)
         }
         ast::Item::Const(item) => lowering.optional_expr(item.value().as_ref(), NodeId::ROOT),
@@ -54,6 +54,15 @@ pub fn body(
         value,
     };
     (Some(body), lowering.base.diagnostics)
+}
+
+/// Whether a function needs code here, or has some.
+fn has_body(function: &ast::Fn, parent: &Parent) -> bool {
+    match parent {
+        Parent::File | Parent::Impl(..) => true,
+        Parent::ExternBlock => false,
+        Parent::Trait(..) => function.body().is_some(),
+    }
 }
 
 /// Code that `return`, `break`, `continue`, or `resume` can refer to or must not leave.
@@ -78,8 +87,19 @@ pub(crate) struct BodyLowering<'program> {
 }
 
 impl BodyLowering<'_> {
-    fn parameters(&mut self, function: &ast::Fn) -> Vec<LocalId> {
-        let params = function.params().into_iter().flat_map(|list| list.params());
+    fn parameters(&mut self, function: &ast::Fn, parent: &Parent) -> Vec<LocalId> {
+        let list = function.params();
+        let own = list.as_ref().and_then(ast::ParamList::self_param);
+        let is_member = matches!(parent, Parent::Trait(..) | Parent::Impl(..));
+        if let Some(own) = own.filter(|_| is_member) {
+            let local = self.locals.alloc(Local {
+                name: self.base.names.program.symbols.intern("self"),
+                mutability: Mutability::Fixed,
+                node: self.node(&own),
+            });
+            self.visible.push(local);
+        }
+        let params = list.into_iter().flat_map(|list| list.params());
         for param in params {
             if let Some(name) = param.name() {
                 let mutability = match param.mutable() {

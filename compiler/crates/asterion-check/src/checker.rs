@@ -95,7 +95,9 @@ pub fn check_body(
         numbers: Vec::new(),
         choices: Vec::new(),
     };
-    checker.declaration();
+    if !context.is_member(item) {
+        checker.declaration();
+    }
     let result = checker.finish();
     (result, checker.diagnostics)
 }
@@ -127,6 +129,8 @@ impl<'program> Checker<'program, '_> {
             SignatureKind::Test
             | SignatureKind::Type(..)
             | SignatureKind::Effect(_)
+            | SignatureKind::Trait(_)
+            | SignatureKind::Impl(_)
             | SignatureKind::Unsupported => {
                 limit = Limit::Test;
                 // A test may fail in any way (MOD-23).

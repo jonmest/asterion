@@ -324,6 +324,8 @@ pub(crate) fn is_row(signature: &Signature, parameter: ParamId) -> bool {
         SignatureKind::Type(..)
         | SignatureKind::Effect(_)
         | SignatureKind::Const(_)
+        | SignatureKind::Trait(_)
+        | SignatureKind::Impl(_)
         | SignatureKind::Test
         | SignatureKind::Unsupported => None,
     };

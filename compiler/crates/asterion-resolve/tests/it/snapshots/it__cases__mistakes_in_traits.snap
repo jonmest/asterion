@@ -1,0 +1,53 @@
+---
+source: crates/asterion-resolve/tests/it/cases.rs
+expression: "report(include_str!(\"../cases/traits_invalid.txt\"))"
+---
+trait Shape { fn area(self) -> i32; fn area(self) -> i32 }
+impl Shape for i32 { fn unit() -> i32 { 1 }; fn unit() -> i32 { 2 } }
+=> main:1 error[MOD-29] `area`: there are two functions called `area` [main:1: the first one]
+=> main:2 error[MOD-29] `unit`: there are two functions called `unit` [main:2: the first one]
+
+trait Shape { fn larger(other: Self, self) -> Self; fn both(self, self) -> Self }
+=> main:1 error[TYP-19] `self`: `self` is always the first parameter
+=> main:1 error[TYP-19] `self`: `self` is always the first parameter
+
+impl[T: Missing] Shape for List[Lost] { fn area(self, other: Self) -> T { other } }
+=> main:1 error[MOD-24] `Missing`: there is no trait called `Missing` here
+=> main:1 error[MOD-24] `Shape`: there is no trait called `Shape` here
+=> main:1 error[MOD-24] `Lost`: there is no type called `Lost` here (did you mean `List`?)
+
+type Square = { side: i32 }
+impl Option for Square { fn area(self) -> i32 { 1 } }
+=> main:2 error[TYP-20] `Option`: this is not a trait
+
+trait Shape { fn unit() -> Self { Self } }
+impl Shape for (i32, i32) { fn unit() -> Self { Self.new() } }
+impl Shape for i32 { fn unit() -> Self { Self } }
+=> main:1 error[TYP-19] `Self`: a trait does not know what `Self` consists of
+=> main:2 error[EXP-40] `Self`: this `Self` is not a type with a name, so nothing belongs to it
+=> main:3 error[MOD-24] `Self`: `Self` is a type, not a value
+
+type Status = | Open
+trait Shape { fn unit() -> Self }
+impl Shape for Status { fn unit() -> Self { Self.Closed } }
+=> main:3 error[TYP-40] `Closed`: this type has no variant called `Closed`
+
+trait Shape { type Item; fn item(self) -> Self.Item }
+impl Shape for i32 { type Item = i32; fn item(self) -> Self.Item { self } }
+=> main:1 error[TYP-34] `type Item`: associated types are not supported yet
+=> main:2 error[TYP-34] `type Item = i32`: associated types are not supported yet
+=> main:2 error[TYP-34] `Self.Item`: associated types are not supported yet
+
+trait Shape[T] { fn same[T](x: T) -> T }
+trait Show { fn show[T](x: T) -> T }
+impl[T] Show for Option[T] { fn show[T](x: T) -> T { x } }
+=> main:1 error[TYP-38] `[`: traits cannot have type parameters; use an associated type
+=> main:3 error[MOD-29] `T`: there are two type parameters called `T` [main:3: the first one]
+
+type Hidden = { x: i32 }
+pub trait Shape { fn make(self) -> Hidden }
+=> main:2 error[MOD-12] `Hidden`: this declaration is for everyone, but `Hidden` is not
+
+trait Shape { fn area(self) -> i32 }
+fn f() -> i32 { area(1) }
+=> main:2 error[MOD-24] `area`: there is no name called `area` here

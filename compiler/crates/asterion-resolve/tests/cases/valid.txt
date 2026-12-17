@@ -120,3 +120,23 @@ fn f(_unused: i32) -> Unit { let _ = 1; let _why = 2 }
 ----
 fn i32(x: i32) -> i32 { x }
 fn f(u8: i32) -> i32 { i32(u8) }
+----
+pub trait Shape: Debug {
+  fn area(self) -> i32
+  fn larger(self, other: Self) -> Self { if self.area() > other.area() { self } else { other } }
+  fn unit() -> Self
+}
+pub type Square = { side: i32 }
+impl Shape for Square {
+  fn area(self) -> i32 { let Square { side } = self; side * side }
+  fn unit() -> Self { Self { side: 1 } }
+}
+impl[T: Shape] Shape for Option[T] {
+  fn area(self) -> i32 { match self { Some(shape) => shape.area(), None => 0 } }
+  fn unit() -> Self { let shape: T = T.unit(); Some(shape) }
+}
+impl Shape for i32 {
+  fn area(local self) -> i32 { self }
+  fn unit() -> i32 { Self.parse("1") }
+}
+fn area() -> i32 { 1 }

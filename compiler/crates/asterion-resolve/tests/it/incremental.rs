@@ -58,11 +58,40 @@ fn new_code_in_a_function_changes_only_that_function() {
     assert_eq!(changed, ["first"]);
 }
 
+#[test]
+fn new_code_in_an_implementation_changes_only_that_function() {
+    let before = "
+trait Shape { fn area(self) -> i32; fn sides(self) -> i32 { 4 } }
+type Square = { side: i32 }
+impl[T: Shape] Shape for Option[T] {
+  fn area(self) -> i32 { 1 }
+  fn sides(self) -> i32 { 2 }
+}
+";
+    for (old, new, function) in [
+        ("{ 4 }", "{ 4 + 4 }", "Shape.sides"),
+        ("{ 1 }", "{ 1 + 1 }", "impl Shape for Option[T].area"),
+    ] {
+        let after = before.replace(old, new);
+        let (before, after) = (Project::new(before), Project::new(&after));
+        assert_eq!(before.scopes, after.scopes);
+        let mut changed = Vec::new();
+        for (old, new) in before.results.iter().zip(&after.results) {
+            assert_eq!(old.id, new.id);
+            if old.signature != new.signature || old.body != new.body {
+                changed.push(before.symbols.text(old.id.name));
+            }
+        }
+        assert_eq!(changed, [function]);
+    }
+}
+
 fn programs() -> Vec<&'static str> {
     let valid = include_str!("../cases/valid.txt").split("\n----\n");
     let names = include_str!("../cases/names_invalid.txt").split("\n----\n");
     let code = include_str!("../cases/code_invalid.txt").split("\n----\n");
-    valid.chain(names).chain(code).collect()
+    let traits = include_str!("../cases/traits_invalid.txt").split("\n----\n");
+    valid.chain(names).chain(code).chain(traits).collect()
 }
 
 proptest! {

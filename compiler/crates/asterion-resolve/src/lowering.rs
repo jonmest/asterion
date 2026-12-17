@@ -1,11 +1,10 @@
 //! What resolving signatures and resolving code have in common.
 
-use std::iter;
+use std::mem;
 
 use asterion_diag::{Diagnostics, ErrorReported, Location, Report, ice};
 use asterion_span::{Arena, FileId, ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
-use asterion_syntax::ast::AstNode;
 use asterion_syntax::{SyntaxElement, SyntaxToken};
 
 use crate::code::tree::Located;
@@ -13,16 +12,21 @@ use crate::modules::item_tree::{Item, Visibility};
 use crate::modules::module_scope::ModuleScope;
 use crate::modules::names::{Definition, Names, Primitive};
 use crate::modules::{module_scope, suggest};
-use crate::source_map::{Declaration, Numbers};
-use crate::types::{ParamId, TypeRef};
+use crate::source_map::{Declaration, Numbers, Parent};
+use crate::types::{ParamId, TypeId, TypeRef};
+
+/// The type that has a trait.
+pub(crate) const SELF_TYPE: &str = "Self";
 
 /// The state while one declaration is resolved.
 pub(crate) struct Lowering<'program> {
     pub(crate) names: Names<'program>,
     pub(crate) item: ItemId,
     pub(crate) numbers: Numbers,
-    /// The type parameters in scope.
+    /// The type parameters in scope. In a trait, the first one is `Self`.
     pub(crate) type_params: Vec<Symbol>,
+    /// What `Self` stands for in an implementation.
+    pub(crate) self_type: Option<TypeId>,
     pub(crate) types: Arena<Located<TypeRef>>,
     /// Who can see the types that are resolved right now (MOD-12).
     pub(crate) audience: Visibility,
@@ -38,22 +42,42 @@ impl<'program> Lowering<'program> {
         declaration: &Declaration,
         syntax_error: Option<ErrorReported>,
     ) -> Self {
-        let root = declaration.syntax.syntax().clone();
-        let generics = declaration.syntax.generics();
-        let params = generics.into_iter().flat_map(|list| list.params());
-        let type_params = params.filter_map(|param| param.name());
-        Self {
+        let outer = declaration.outer_generics();
+        let own = declaration.syntax.generics();
+        let lists = outer.into_iter().chain(own);
+        let params = lists.flat_map(|list| list.params());
+        let symbols = names.program.symbols;
+        let names_of_params = params.filter_map(|param| param.name());
+        let names_of_params = names_of_params.map(|name| symbols.intern(name.text()));
+        let is_in_trait = matches!(declaration.parent, Parent::Trait(..));
+        let self_param = is_in_trait.then(|| symbols.intern(SELF_TYPE));
+        let mut lowering = Self {
             names: *names,
             item: declaration.id,
-            numbers: Numbers::new(iter::once(root)),
-            type_params: type_params
-                .map(|name| names.program.symbols.intern(name.text()))
-                .collect(),
+            numbers: declaration.numbers(),
+            type_params: self_param.into_iter().chain(names_of_params).collect(),
+            self_type: None,
             types: Arena::default(),
             audience: Visibility::Private,
             diagnostics: Diagnostics::default(),
             syntax_error,
+        };
+        if let Parent::Impl(_, parent) = &declaration.parent {
+            let target = parent.target();
+            let ty = lowering.reported_elsewhere(|lowering| {
+                lowering.optional_type(target.as_ref(), NodeId::ROOT)
+            });
+            lowering.self_type = Some(ty);
         }
+        lowering
+    }
+
+    /// Resolves a part of the implementation around a function, which reports its own problems.
+    pub(crate) fn reported_elsewhere<T>(&mut self, lower: impl FnOnce(&mut Self) -> T) -> T {
+        let own = mem::take(&mut self.diagnostics);
+        let result = lower(self);
+        self.diagnostics = own;
+        result
     }
 
     pub(crate) fn node(&self, element: impl Into<SyntaxElement>) -> NodeId {

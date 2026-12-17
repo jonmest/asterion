@@ -1,5 +1,7 @@
 //! What creates a value, such as `Order`, `Open`, or `order.Status.Open` (TYP-40).
 
+use std::slice;
+
 use asterion_diag::{ErrorReported, Location, Report};
 use asterion_span::{Anchor, FileId, NodeId, Symbol};
 use asterion_spec::SpecRule;
@@ -25,10 +27,33 @@ impl Lowering<'_> {
                 let owner = self.owner(owner)?;
                 self.variant_of(&owner, name)
             }
-            _ => self
-                .owner(words)
-                .and_then(|_| Err(self.missing(NodeId::ROOT))),
+            [name] => self.own_type(name),
+            _ => Err(self.missing(NodeId::ROOT)),
         }
+    }
+
+    /// Resolves `Self` as the name of a record, or of an `opaque` type that wraps another.
+    fn own_type(&mut self, name: &SyntaxToken) -> Result<Constructor, ErrorReported> {
+        let place = self.place(self.node(name.clone()));
+        let definition = match self.owner(slice::from_ref(name))? {
+            Owner::Definition(definition) => definition,
+            Owner::Param(_) => {
+                let message = "a trait does not know what `Self` consists of";
+                let report = Report::new(SpecRule::TYP_19, place, message);
+                return Err(self.diagnostics.error(report));
+            }
+        };
+        if let Definition::Type(id) = definition
+            && let Some(item) = self.names.program.item(id)
+            && item.is_created_by_name(self.item.file)
+        {
+            return Ok(Constructor::Type(id));
+        }
+        let report = creates_nothing(definition, name.text(), &self.names, place);
+        Err(match report {
+            Some(report) => self.diagnostics.error(report),
+            None => self.missing(self.node(name.clone())),
+        })
     }
 
     fn one_name(&self, name: &SyntaxToken) -> Result<Constructor, ErrorReported> {
