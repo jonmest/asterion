@@ -1,7 +1,7 @@
 import shop.{Item, OrderError, Product}
 import std/foreign.{IO}
 import ui.{Cmd}
-import ui/html.{Html}
+import ui/html.{Html, button, class, disabled, div, h1, h2, li, on_click, p, text, ul}
 
 type Model = { items: Array[Item], state: State, orders: i32 }
 
@@ -20,18 +20,18 @@ type Msg =
 
 fn update(model: Model, msg: Msg) -> (Model, Cmd[Msg]) {
   match msg {
-    Add(product) => ({ model with items: add(model.items, product), state: Editing }, ui.none())
+    Add(product) => ({ model with items: add(model.items, product), state: Editing }, Cmd.none())
     Remove(product) => {
-      ({ model with items: remove(model.items, product), state: Editing }, ui.none())
+      ({ model with items: remove(model.items, product), state: Editing }, Cmd.none())
     }
     Checkout => {
       let items = model.items
       let number = model.orders + 1
-      let answer = ui.after(800, || Answered(shop.place(items, number)))
+      let answer = Cmd.after(800, || Answered(shop.place(items, number)))
       ({ model with state: Sending, orders: number }, answer)
     }
-    Answered(Ok(id)) => ({ model with state: Done(id), items: [] }, ui.none())
-    Answered(Err(problem)) => ({ model with state: Failed(explain(problem)) }, ui.none())
+    Answered(Ok(id)) => ({ model with state: Done(id), items: [] }, Cmd.none())
+    Answered(Err(problem)) => ({ model with state: Failed(explain(problem)) }, Cmd.none())
   }
 }
 
@@ -57,34 +57,34 @@ fn remove(items: Array[Item], product: Product) -> Array[Item] {
 
 fn view(model: Model) -> Html[Msg] {
   let is_sending = model.state == Sending
-  html.div([html.class("cart")], [
-    html.h1([], [html.text("Shop")]),
-    html.ul(
-      [html.class("products")],
+  div([class("cart")], [
+    h1([], [text("Shop")]),
+    ul(
+      [class("products")],
       shop.products().map(|product| {
-        html.li([], [
-          html.text("${product.name}, ${product.price} "),
-          html.button([html.on_click(Add(product)), html.disabled(is_sending)], [html.text("Add")]),
+        li([], [
+          text("${product.name}, ${product.price} "),
+          button([on_click(Add(product)), disabled(is_sending)], [text("Add")]),
         ])
       }),
     ),
-    html.h2([], [html.text("Cart (${model.items.len()})")]),
-    html.ul(
-      [html.class("items")],
+    h2([], [text("Cart (${model.items.len()})")]),
+    ul(
+      [class("items")],
       model.items.map(|item| {
-        html.li([], [
-          html.text("${item.quantity} × ${item.product.name} "),
-          html.button([html.on_click(Remove(item.product)), html.disabled(is_sending)], [
-            html.text("-"),
+        li([], [
+          text("${item.quantity} × ${item.product.name} "),
+          button([on_click(Remove(item.product)), disabled(is_sending)], [
+            text("-"),
           ]),
         ])
       }),
     ),
-    html.p([html.class("total")], [html.text("Total: ${shop.total(model.items)}")]),
-    html.button([html.on_click(Checkout), html.disabled(is_sending || model.items.len() == 0)], [
-      html.text("Pay"),
+    p([class("total")], [text("Total: ${shop.total(model.items)}")]),
+    button([on_click(Checkout), disabled(is_sending || model.items.len() == 0)], [
+      text("Pay"),
     ]),
-    html.p([html.class("state")], [html.text(describe(model.state))]),
+    p([class("state")], [text(describe(model.state))]),
   ])
 }
 
