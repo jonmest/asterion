@@ -19,6 +19,7 @@ Every technical word we use, sorted by where you meet it.
 | **Prelude** | What every file can use without an import, such as `Option` |
 | **Pure** | Only calculates. The same input always gives the same output |
 | **Effect** | Something that a function needs from outside, such as a store or the clock |
+| **System effect** | An effect that the system handles when a program runs, such as `Console` |
 | **Operation** | One function of an effect, such as `Store.load` |
 | **Row** | The list of effects in a function's type: `/ {Store, Clock}` |
 | **Row variable** | "And whatever else": the `E` in `/ {Store \| E}` |

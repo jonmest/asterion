@@ -16,6 +16,17 @@ pub struct Context<'program> {
     pub signatures: &'program dyn Fn(ItemId) -> Option<&'program Signature>,
 }
 
+/// The effects that the system handles, and the modules that declare them (PRG-06).
+const SYSTEM_EFFECTS: [SystemEffect; 1] = [SystemEffect {
+    module: "std/console",
+    name: "Console",
+}];
+
+struct SystemEffect {
+    module: &'static str,
+    name: &'static str,
+}
+
 /// The type `List`, which the prelude declares.
 #[derive(Clone, Copy)]
 pub(crate) struct List {
@@ -91,6 +102,17 @@ impl<'program> Context<'program> {
             return Some(item);
         }
         None
+    }
+
+    /// Whether the system handles an effect, so that `main` can have it (PRG-06).
+    pub(crate) fn is_system_effect(&self, item: ItemId) -> bool {
+        let Program {
+            symbols, modules, ..
+        } = self.program();
+        SYSTEM_EFFECTS.iter().any(|effect| {
+            modules.find(effect.module) == Some(item.file)
+                && symbols.intern(effect.name) == item.name
+        })
     }
 
     /// Whether a type parameter stands only for effects that cannot fail (EFF-45).

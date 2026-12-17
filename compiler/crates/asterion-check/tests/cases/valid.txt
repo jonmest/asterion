@@ -333,3 +333,16 @@ fn b() -> i32 { cleanup(|| (), || 1) }
 fn c[E: NoFail](close: fn() -> Unit / E) -> Unit / {Log | E} { cleanup(close, || ()); cleanup(|| Log.write("a"), || ()) }
 fn d() -> i32 / {Fail[String]} { may_fail(|| (), || Fail.raise("a")) }
 fn e() -> Unit / {Db} { cleanup(|| { let _ = try Db.query("a") }, || ()) }
+----
+import std/console.{Console}
+
+type Nothing = Unit
+
+fn main() -> Nothing / {Console, Fail[String], Fail[i32]} {
+  Console.print("a")
+  if true { Fail.raise("b") }
+  Fail.raise(3)
+}
+----
+//! file: other
+fn main(count: i32) -> i32 { count }

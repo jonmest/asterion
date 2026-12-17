@@ -8,7 +8,7 @@ fn load(id: OrderId) -> Order / {Store}                        // may use the st
 fn pay(order: Order) -> Receipt / {Payments, Fail[PayError]}   // may take money, and may fail
 ```
 
-**Status:** an early design. The compiler can read, format, and check part of the language. It cannot run programs yet.
+**Status:** an early design. The compiler can run small programs with Node. Much of the language is still missing.
 
 ## Read in This Order
 1. [The language](docs/1-language.md): what you write, with examples
@@ -23,5 +23,6 @@ The exact rules are in [`design/spec/`](design/spec/00-conventions.md). You do n
 cd compiler
 cargo run -p asterion-cli -- fmt ../design/examples
 cargo run -p asterion-cli -- explain MOD-05
+cargo run -p asterion-cli -- test ../tests/conformance
 ```
 `just check` runs all checks and tests. `just tools` installs what they need.

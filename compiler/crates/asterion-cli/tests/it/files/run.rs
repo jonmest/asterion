@@ -1,0 +1,130 @@
+//! `asterion run`.
+
+use std::fs;
+use std::path::Path;
+
+use crate::files::folder;
+use crate::program;
+
+/// The exit code, and what was written to the standard output and the standard error.
+struct Outcome {
+    code: Option<i32>,
+    output: String,
+    errors: String,
+}
+
+fn run(path: &Path) -> Outcome {
+    let output = program::asterion(&["run", path.to_str().unwrap()]);
+    Outcome {
+        code: output.status.code(),
+        output: String::from_utf8(output.stdout).unwrap(),
+        errors: String::from_utf8(output.stderr).unwrap(),
+    }
+}
+
+/// Runs a program that consists of the module `main`.
+fn run_main(folder: &str, text: &str) -> Outcome {
+    let folder = folder::empty(folder);
+    fs::write(folder.join("src/main.ast"), text).unwrap();
+    run(&folder)
+}
+
+// [PRG-01], [PRG-05], [PRG-06]
+#[test]
+fn a_program_writes_to_the_console() {
+    let folder = folder::empty("run_console");
+    let greeting = "import std/console.{Console}
+
+pub fn greet(name: String) -> Unit / {Console} { Console.print(name) }
+";
+    let main = "import greeting
+import std/console.{Console}
+
+fn main() -> Unit / {Console} {
+  Console.print(\"%s \\\"hello\\\"\")
+  greeting.greet(\"Anna\")
+}
+
+test \"is left out\" { assert(false) }
+";
+    fs::write(folder.join("src/greeting.ast"), greeting).unwrap();
+    fs::write(folder.join("src/main.ast"), main).unwrap();
+    let outcome = run(&folder);
+    assert_eq!(outcome.errors, "");
+    assert_eq!(outcome.output, "%s \"hello\"\nAnna\n");
+    assert_eq!(outcome.code, Some(0));
+}
+
+// [PRG-07]
+#[test]
+fn own_handlers_come_first() {
+    let outcome = run_main(
+        "run_own_handler",
+        "import std/console.{Console}
+
+fn work() -> Unit / {Console} { Console.print(\"a\") }
+
+fn main() -> Unit / {Console} {
+  handle work() { Console.print(text) => { Console.print(\"before\"); Console.print(text); resume(()) } }
+}
+",
+    );
+    assert_eq!(outcome.errors, "");
+    assert_eq!(outcome.output, "before\na\n");
+}
+
+// [PRG-05]
+#[test]
+fn a_failure_ends_the_program() {
+    for (ty, value, shown) in [
+        ("String", "\"disk full\"", "disk full"),
+        ("i32", "3", "3"),
+        ("i64", "-3", "-3"),
+        ("Bool", "true", "true"),
+    ] {
+        let program = format!(
+            "import std/console.{{Console}}
+
+fn main() -> Unit / {{Console, Fail[{ty}]}} {{
+  defer Console.print(\"closed\")
+  Fail.raise({value})
+}}
+"
+        );
+        let outcome = run_main("run_failure", &program);
+        assert_eq!(outcome.errors, format!("error: {shown}\n"));
+        assert_eq!(outcome.output, "closed\n");
+        assert_eq!(outcome.code, Some(1));
+    }
+}
+
+// [PRG-05]
+#[test]
+fn a_panic_ends_the_program() {
+    let outcome = run_main("run_panic", "fn main() -> Unit { panic(\"a bug\") }\n");
+    assert_eq!(outcome.errors, "panic: a bug\n");
+    assert_eq!(outcome.code, Some(101));
+
+    let endless = "fn f(x: i32) -> i32 { 1 + f(x) }\n\nfn main() -> Unit { let _ = f(1) }\n";
+    let outcome = run_main("run_recursion", endless);
+    assert_eq!(outcome.errors, "panic: the program ran out of stack\n");
+    assert_eq!(outcome.code, Some(101));
+}
+
+// [PRG-01]
+#[test]
+fn a_library_cannot_run() {
+    let folder = folder::empty("run_library");
+    fs::write(folder.join("src/other.ast"), "fn main() -> Unit {}\n").unwrap();
+    let outcome = run(&folder);
+    let message = "a program needs a function `main` in `main.ast`\n";
+    assert!(outcome.errors.ends_with(message), "{}", outcome.errors);
+    assert_eq!(outcome.code, Some(1));
+}
+
+#[test]
+fn nothing_runs_if_there_is_an_error() {
+    let outcome = run_main("run_error", "fn main() -> i32 { 1 }\n");
+    assert!(outcome.errors.contains("PRG-02"), "{}", outcome.errors);
+    assert_eq!((outcome.output.as_str(), outcome.code), ("", Some(1)));
+}

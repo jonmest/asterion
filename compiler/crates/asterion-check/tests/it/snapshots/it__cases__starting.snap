@@ -1,0 +1,41 @@
+---
+source: crates/asterion-check/tests/it/cases.rs
+expression: "report(include_str!(\"../cases/starting.txt\"))"
+---
+fn main(count: i32) -> Unit { let _ = count }
+=> main:1 error[PRG-02] `main`: `main` cannot have parameters
+
+fn main[T]() -> Unit {}
+=> main:1 error[PRG-02] `main`: `main` cannot have type parameters
+
+fn main() -> i32 { 0 }
+=> main:1 error[PRG-02] `i32`: `main` returns `Unit`, and not `i32`
+
+import std/console.{Console}
+
+type Code = i32
+
+fn main(count: i32) -> Code / {Console} { Console.print("a"); count }
+=> main:5 error[PRG-02] `main`: `main` cannot have parameters
+=> main:5 error[PRG-02] `Code`: `main` returns `Unit`, and not `i32`
+
+effect Store { fn load() -> i32 }
+
+fn main() -> Unit / {Store} { let _ = Store.load() }
+=> main:3 error[PRG-03] `Store`: nothing handles `Store` outside of `main` (the system only handles effects of the standard library, such as `Console` from `std/console`)
+
+effect Console { fn print(text: String) -> Unit }
+
+fn main() -> Unit / {Console} { Console.print("not the one of the system") }
+=> main:3 error[PRG-03] `Console`: nothing handles `Console` outside of `main` (the system only handles effects of the standard library, such as `Console` from `std/console`)
+
+import std/console.{Console}
+
+type Problem = | Missing | Broken
+
+fn main() -> Unit / {Console, Fail[String], Fail[Problem]} {
+  Console.print("a")
+  if true { Fail.raise("b") }
+  Fail.raise(Missing)
+}
+=> main:5 error[PRG-03] `Fail[Problem]`: ending the program with a failure of type `Problem` is not supported yet (catch the failure in `main` with `try`)

@@ -19,7 +19,7 @@ use crate::files::File;
 pub(crate) struct Project<'symbols> {
     pub(crate) symbols: &'symbols SymbolTable,
     pub(crate) prelude: File,
-    /// The modules of the standard library that the prelude imports.
+    /// The other modules of the standard library.
     pub(crate) library: Vec<File>,
     /// The files of the program itself.
     pub(crate) others: Vec<File>,
@@ -44,7 +44,7 @@ impl Project<'_> {
     /// them is an error.
     pub(crate) fn compile(&self, found: &mut Vec<Diagnostics>) -> Option<Program> {
         let mut modules = Modules::default();
-        // The prelude needs its own modules, so they replace others with the same path.
+        // The standard library needs its own modules, so they replace others with the same path.
         for file in self.others.iter().chain(&self.library) {
             modules.insert(file.module.clone(), file.id);
         }
@@ -57,10 +57,14 @@ impl Project<'_> {
         let program = self.names(&modules, &tree);
         let checked = check_code(program, &declarations, &find, found);
         check_files(program, &declarations, &find, &checked, found);
+        let main = check_start(program, &declarations, &find, found);
         if has_errors(found) {
             return None;
         }
-        let program = self.lower(&declarations, &checked, found);
+        let program = Program {
+            main,
+            ..self.lower(&declarations, &checked, found)
+        };
         (!has_errors(found)).then_some(program)
     }
 
@@ -261,6 +265,24 @@ fn check_files<'program>(
         found.push(asterion_check::endless_types(file, &context, &code));
         found.push(asterion_check::circular_values(file, &context, &code));
     }
+}
+
+/// Finds the function that the program starts with, and checks it.
+fn check_start<'program>(
+    program: asterion_resolve::Program<'program>,
+    declarations: &'program [Resolved<'program>],
+    signatures: &'program dyn Fn(ItemId) -> Option<&'program Signature>,
+    found: &mut Vec<Diagnostics>,
+) -> Option<ItemId> {
+    let mut own = declarations.iter().rev();
+    let context = Context {
+        names: own.next()?.names(program),
+        signatures,
+    };
+    let main = asterion_check::main_function(&context)?;
+    let signature = signatures(main)?;
+    found.push(asterion_check::check_main(main, signature, &context));
+    Some(main)
 }
 
 /// Turns the code of a function or test into Core, unless there is something that is not supported.

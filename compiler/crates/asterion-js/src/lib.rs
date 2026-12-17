@@ -10,4 +10,4 @@ mod names;
 mod patterns;
 mod values;
 
-pub use module::tests;
+pub use module::{start, tests};

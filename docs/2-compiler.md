@@ -20,7 +20,7 @@ Core ──────────────────►   asterion-js: tu
 messages from every step ►  asterion-render: shows them in the terminal
 ```
 
-`asterion test` runs all steps, and then the tests of a program with Node. So far, it supports whole numbers, `Bool`, tuples, records, sum types, lists, `let`, `if`, `match`, functions, including closures and generic ones, and effects with `handle`, `resume`, `try`, `?`, and `defer`. The steps before it understand more.
+`asterion run` runs all steps, and then the program with Node. `asterion test` runs its tests instead. So far, it supports whole numbers, `Bool`, tuples, records, sum types, lists, `let`, `if`, `match`, functions, including closures and generic ones, and effects with `handle`, `resume`, `try`, `?`, and `defer`. The steps before it understand more.
 
 We will follow this line through the steps:
 
@@ -158,6 +158,14 @@ $.handle(
 ```
 
 What a clause returns is the answer. A clause without `resume` calls `$stop` instead, which leaves the code in the `handle`. A clause that does something after `resume` is written with `$pause`. It becomes a **generator**, and continues when the code in the `handle` is done.
+
+The handlers for the effects of `main` are part of `runtime.js`. The last line of a program passes them on, so `Console.print("hello")` ends up in `console.log`:
+
+```js
+$.start(($fail) => $main({ "Console": $.system.Console }));
+```
+
+`$.start` also sets the exit code. A failure that reaches the end of `main` goes to `$fail`.
 
 If the code stops, JavaScript must still run what `defer` prepared. A block with `defer` keeps a list of functions, and calls them in `finally`. This is `{ defer close(); read() }`:
 

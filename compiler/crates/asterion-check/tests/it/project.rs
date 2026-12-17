@@ -13,6 +13,7 @@ use asterion_syntax::ast::{AstNode, SourceFile};
 
 pub(crate) const PRELUDE: &str = include_str!("../../../../../stdlib/src/prelude.ast");
 const LIST: &str = include_str!("../../../../../stdlib/src/list.ast");
+const CONSOLE: &str = include_str!("../../../../../stdlib/src/console.ast");
 
 struct File {
     id: FileId,
@@ -51,6 +52,7 @@ impl Project {
         let mut modules = Modules::default();
         project.add_file("prelude", PRELUDE);
         modules.insert("std/list", project.add_file("std/list", LIST));
+        modules.insert("std/console", project.add_file("std/console", CONSOLE));
         let text = if text.starts_with("//! file: ") {
             text.to_owned()
         } else {
@@ -98,7 +100,7 @@ impl Project {
         let names = |index: usize| Names {
             program,
             own: &scopes[index],
-            prelude: (index > 1).then(|| &scopes[0]),
+            prelude: (index > 2).then(|| &scopes[0]),
         };
         let mut signatures: Vec<(ItemId, Signature)> = Vec::new();
         let mut bodies = Vec::new();
@@ -145,6 +147,7 @@ impl Project {
             let circular = asterion_check::circular_values(file.id, &context, &checked);
             self.diagnostics.extend([endless, circular]);
         }
+        self.diagnostics.extend(start(&context(files.len() - 1)));
     }
 
     /// The diagnostics as `main:3 error[TYP-15] 5: this should be ...`, sorted by place.
@@ -199,6 +202,13 @@ impl Project {
             }
         }
     }
+}
+
+/// The problems with the function that the program starts with.
+fn start(context: &Context<'_>) -> Option<Diagnostics> {
+    let main = asterion_check::main_function(context)?;
+    let signature = (context.signatures)(main)?;
+    Some(asterion_check::check_main(main, signature, context))
 }
 
 fn checked_code(bodies: &[CheckedBody], item: ItemId) -> Option<&Checked> {

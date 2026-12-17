@@ -21,6 +21,9 @@ pub struct Program {
     pub functions: Vec<Function>,
     /// All tests, in the same order.
     pub tests: Vec<Test>,
+    /// The function that the program starts with. It has no parameters and returns `Unit`. Its only
+    /// effects are `Fail` and those of the system (PRG-03). `None` if the program is a library.
+    pub main: Option<ItemId>,
 }
 
 /// A function.

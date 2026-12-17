@@ -443,6 +443,7 @@ mod tests {
         let program = Program {
             functions: vec![function],
             tests: Vec::new(),
+            main: None,
         };
         assert_eq!(
             program.to_string(),

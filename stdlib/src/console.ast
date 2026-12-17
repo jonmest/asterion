@@ -1,0 +1,7 @@
+//! The text that a program writes.
+
+/// Standard input and output.
+pub effect Console {
+  /// Writes a line to the standard output.
+  fn print(text: String) -> Unit
+}

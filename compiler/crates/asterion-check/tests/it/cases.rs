@@ -77,6 +77,12 @@ fn cleanup() {
     assert_snapshot!(report(include_str!("../cases/cleanup.txt")));
 }
 
+// [PRG-02], [PRG-03]
+#[test]
+fn starting() {
+    assert_snapshot!(report(include_str!("../cases/starting.txt")));
+}
+
 #[test]
 fn not_supported_yet() {
     assert_snapshot!(report(include_str!("../cases/unsupported.txt")));

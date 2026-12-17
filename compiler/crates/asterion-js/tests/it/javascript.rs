@@ -157,6 +157,7 @@ fn functions_and_tests() {
     let program = Program {
         functions: vec![sum()],
         tests: vec![test()],
+        main: None,
     };
     let text = asterion_js::tests(&program);
     // What comes before is the same for every program.

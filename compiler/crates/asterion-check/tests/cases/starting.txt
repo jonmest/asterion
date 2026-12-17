@@ -1,0 +1,29 @@
+fn main(count: i32) -> Unit { let _ = count }
+----
+fn main[T]() -> Unit {}
+----
+fn main() -> i32 { 0 }
+----
+import std/console.{Console}
+
+type Code = i32
+
+fn main(count: i32) -> Code / {Console} { Console.print("a"); count }
+----
+effect Store { fn load() -> i32 }
+
+fn main() -> Unit / {Store} { let _ = Store.load() }
+----
+effect Console { fn print(text: String) -> Unit }
+
+fn main() -> Unit / {Console} { Console.print("not the one of the system") }
+----
+import std/console.{Console}
+
+type Problem = | Missing | Broken
+
+fn main() -> Unit / {Console, Fail[String], Fail[Problem]} {
+  Console.print("a")
+  if true { Fail.raise("b") }
+  Fail.raise(Missing)
+}

@@ -1,0 +1,25 @@
+import std/console.{Console}
+
+fn greet(name: String) -> Unit / {Console} {
+  Console.print("hello")
+  Console.print(name)
+}
+
+fn count_lines(code: fn() -> Unit / {Console}) -> i32 {
+  handle code() {
+    Console.print(_) => { let rest = resume(()); rest + 1 }
+    return _ => 0
+  }
+}
+
+test "a test handles an effect of the system" {
+  assert(count_lines(|| greet("Anna")) == 2)
+}
+
+test "a handler can stop the code" {
+  let is_stopped = handle greet("Anna") {
+    Console.print(_) => true
+    return _ => false
+  }
+  assert(is_stopped)
+}

@@ -1,6 +1,6 @@
 //! Whole programs.
 
-use asterion_core::{Function, Program, Test};
+use asterion_core::{Body, Function, Program, Test, Ty};
 use asterion_span::{ItemId, UnorderedMap};
 
 use crate::code::{Code, Shared};
@@ -17,21 +17,65 @@ const RUNTIME: &str = include_str!("runtime.js");
 /// with an exit code other than zero if one of them fails.
 #[must_use]
 pub fn tests(program: &Program) -> String {
-    let shared = Shared {
-        functions: function_names(program),
-        keys: Keys::new(program),
-        hidden: HiddenParameters::new(program),
-    };
-    let mut text = RUNTIME.to_owned();
-    for function in &program.functions {
-        text.push('\n');
-        text.push_str(&declaration(function, &shared));
-    }
+    let shared = shared(program);
+    let mut text = declarations(program, &shared);
     text.push_str("\n$.test([\n");
     for test in &program.tests {
         text.push_str(&entry(test, &shared));
     }
     text.push_str("]);\n");
+    text
+}
+
+/// A JavaScript module that runs `main`, and ends with the exit code of the program (PRG-05). `None`
+/// if the program is a library.
+#[must_use]
+pub fn start(program: &Program) -> Option<String> {
+    let mut functions = program.functions.iter();
+    let main = functions.find(|function| Some(function.id) == program.main)?;
+    let shared = shared(program);
+    let name = shared.functions.get(&main.id)?;
+    let handlers = system_handlers(&main.body, &shared);
+    let declarations = declarations(program, &shared);
+    Some(format!(
+        "{declarations}\n$.start(($fail) => {name}({handlers}));\n"
+    ))
+}
+
+/// The handlers for the effects of `main`, which the runtime provides.
+fn system_handlers(main: &Body, shared: &Shared) -> String {
+    if main.effects.is_pure() {
+        return String::new();
+    }
+    let handlers = main.effects.parts().filter_map(|effect| {
+        let Ty::Effect { name, .. } = effect else {
+            return None;
+        };
+        let key = shared.keys.text(effect);
+        Some(if name == "Fail" {
+            format!("{key}: $fail")
+        } else {
+            format!("{key}: $.system.{name}")
+        })
+    });
+    format!("{{ {} }}", handlers.collect::<Vec<_>>().join(", "))
+}
+
+fn shared(program: &Program) -> Shared {
+    Shared {
+        functions: function_names(program),
+        keys: Keys::new(program),
+        hidden: HiddenParameters::new(program),
+    }
+}
+
+/// The runtime and all functions.
+fn declarations(program: &Program, shared: &Shared) -> String {
+    let mut text = RUNTIME.to_owned();
+    for function in &program.functions {
+        text.push('\n');
+        text.push_str(&declaration(function, shared));
+    }
     text
 }
 

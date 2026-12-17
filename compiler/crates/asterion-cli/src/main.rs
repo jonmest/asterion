@@ -7,6 +7,8 @@
 mod disk;
 mod explain;
 mod fmt;
+mod program;
+mod run;
 mod test;
 mod text;
 
@@ -14,7 +16,7 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use clap::{Arg, ArgAction, Command, value_parser};
+use clap::{Arg, ArgAction, ArgMatches, Command, value_parser};
 
 fn main() -> io::Result<ExitCode> {
     let matches = command().get_matches();
@@ -31,10 +33,11 @@ fn main() -> io::Result<ExitCode> {
         };
         return fmt::run(paths, mode, &mut io::stderr().lock());
     }
+    if let Some(("run", arguments)) = matches.subcommand() {
+        return run::run(program_path(arguments), &mut io::stderr().lock());
+    }
     if let Some(("test", arguments)) = matches.subcommand() {
-        let path = arguments.get_one::<PathBuf>("path");
-        let path = path.map_or(Path::new("."), PathBuf::as_path);
-        return test::run(path, &mut io::stderr().lock());
+        return test::run(program_path(arguments), &mut io::stderr().lock());
     }
     write!(io::stderr().lock(), "{}", command().render_help())?;
     Ok(ExitCode::from(2))
@@ -72,13 +75,25 @@ fn command() -> Command {
                 ),
         )
         .subcommand(
+            Command::new("run")
+                .about("Runs a program")
+                .arg(program_argument()),
+        )
+        .subcommand(
             Command::new("test")
                 .about("Runs the tests of a program")
-                .arg(
-                    Arg::new("path")
-                        .default_value(".")
-                        .value_parser(value_parser!(PathBuf))
-                        .help("The folder of the program, or a single file"),
-                ),
+                .arg(program_argument()),
         )
+}
+
+fn program_argument() -> Arg {
+    Arg::new("path")
+        .default_value(".")
+        .value_parser(value_parser!(PathBuf))
+        .help("The folder of the program, or a single file")
+}
+
+fn program_path(arguments: &ArgMatches) -> &Path {
+    let path = arguments.get_one::<PathBuf>("path");
+    path.map_or(Path::new("."), PathBuf::as_path)
 }

@@ -37,8 +37,13 @@ impl Keys {
                 keys.name_types(ty, &mut names);
             }
         }
-        for test in &program.tests {
-            keys.name_types(&test.body.effects, &mut names);
+        // The runtime provides handlers for the effects of tests and `main`.
+        let mut functions = program.functions.iter();
+        let main = functions.find(|function| Some(function.id) == program.main);
+        let main = main.map(|function| &function.body);
+        let tests = program.tests.iter().map(|test| &test.body);
+        for body in tests.chain(main) {
+            keys.name_types(&body.effects, &mut names);
         }
         keys
     }

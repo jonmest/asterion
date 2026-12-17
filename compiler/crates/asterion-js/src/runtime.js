@@ -103,20 +103,25 @@ const $ = (() => {
     return `${tag === undefined ? "" : `${tag} `}{ ${parts.join(", ")} }`;
   };
 
-  // Why a test fails, or nothing if it passes. `effects` are the ways in which it can fail.
-  const problem = (run, effects) => {
+  // Runs `main` or a test, and gives it a handler for failures. Returns the failure or the message
+  // of the panic that ended it, or nothing if it came to its end.
+  const problem = (run) => {
     hasPanicked = false;
-    const fail = (stop) => [{ raise: (error) => stop(`it failed with ${show(error)}`) }];
-    const start = (handler) => {
-      run(Object.fromEntries(effects.map((name) => [name, handler])));
-    };
+    const fail = (stop) => [{ raise: (error) => stop({ error }) }];
     try {
-      return handle(fail, start);
+      return handle(fail, (handler) => {
+        run(handler);
+      });
     } catch (error) {
-      if (error instanceof Panic) return error.message;
-      if (error instanceof RangeError) return "the program ran out of stack";
+      if (error instanceof Panic) return { panic: error.message };
+      if (error instanceof RangeError) return { panic: "the program ran out of stack" };
       throw error;
     }
+  };
+
+  // The handlers for the effects of the system.
+  const system = {
+    Console: { print: (text) => console.log(text) },
   };
 
   return {
@@ -167,13 +172,34 @@ const $ = (() => {
       return left % right;
     },
 
-    // Runs all tests, also after one fails.
+    system,
+
+    // Runs `main`. Setting the exit code lets Node write everything before it ends.
+    start: (main) => {
+      const found = problem(main);
+      if (found === undefined) return;
+      if ("panic" in found) {
+        console.error(`panic: ${found.panic}`);
+        process.exitCode = 101;
+      } else {
+        const { error } = found;
+        console.error(`error: ${typeof error === "string" ? error : show(error)}`);
+        process.exitCode = 1;
+      }
+    },
+
+    // Runs all tests, also after one fails. `effects` are the ways in which a test can fail.
     test: (tests) => {
       let passed = 0;
       for (const { name, effects = [], run } of tests) {
-        const message = problem(run, effects);
-        if (message === undefined) passed += 1;
-        console.log(message === undefined ? `ok ${name}` : `failed ${name}: ${message}`);
+        const found = problem((fail) => run(Object.fromEntries(effects.map((key) => [key, fail]))));
+        if (found === undefined) {
+          passed += 1;
+          console.log(`ok ${name}`);
+        } else {
+          const message = found.panic ?? `it failed with ${show(found.error)}`;
+          console.log(`failed ${name}: ${message}`);
+        }
       }
       console.log(`${passed} of ${tests.length} tests passed`);
       if (passed < tests.length) process.exitCode = 1;

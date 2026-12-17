@@ -5,6 +5,7 @@
 //!    change inside of a function never affects others (PAT-02).
 //! 3. [`endless_types`] finds types and functions that would need endlessly many types.
 //! 4. [`circular_values`] finds top-level values that need themselves.
+//! 5. [`check_main`] checks that the program can start.
 
 mod checked;
 mod checker;
@@ -23,5 +24,6 @@ pub use context::Context;
 pub use declaration::check_signature;
 pub use program::circles::circular_values;
 pub use program::growth::endless_types;
+pub use program::start::{check_main, main_function};
 pub use types::ty::{Function, Row, Ty, TyId, Types};
 pub use types::unify::VariableId;
