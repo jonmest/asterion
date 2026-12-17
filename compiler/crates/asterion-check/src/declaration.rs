@@ -2,8 +2,8 @@
 
 use asterion_diag::{Diagnostics, Location, Report};
 use asterion_resolve::{
-    Bound, Derived, FunctionSignature, Generic, ItemKind, Operation, ParamId, Payload, Signature,
-    SignatureKind, TypeDefinition, TypeId,
+    Bound, Derived, Enclosing, FunctionSignature, Generic, ItemKind, Operation, ParamId, Payload,
+    Signature, SignatureKind, TypeDefinition, TypeId,
 };
 use asterion_span::{ItemId, NodeId};
 use asterion_spec::SpecRule;
@@ -22,6 +22,9 @@ pub fn check_signature(item: ItemId, signature: &Signature, context: &Context<'_
     let enclosing = signature.enclosing;
     if enclosing.is_some_and(|enclosing| functions::is_in_broken_implementation(enclosing, context))
     {
+        return diagnostics;
+    }
+    if is_derived_from_mistake(item, signature, context) {
         return diagnostics;
     }
     if let Some((rule, what)) = unsupported(item, signature, context) {
@@ -68,6 +71,19 @@ pub fn check_signature(item: ItemId, signature: &Signature, context: &Context<'_
     diagnostics
 }
 
+/// Whether the compiler wrote an implementation for a type or trait with a mistake, which has a
+/// message already.
+fn is_derived_from_mistake(item: ItemId, signature: &Signature, context: &Context<'_>) -> bool {
+    let is_derived = context.program().item(item);
+    let SignatureKind::Impl(implementation) = &signature.kind else {
+        return false;
+    };
+    let generics = signature.generics.len();
+    let itself = Enclosing { item, generics };
+    is_derived.is_some_and(|item| item.is_derived)
+        && (implementation.of.is_err() || functions::is_in_broken_implementation(itself, context))
+}
+
 /// Checks the bounds of type parameters.
 fn check_generics(
     item: ItemId,
@@ -110,9 +126,9 @@ fn unsupported(
         }
         // The resolver writes the implementations that it can.
         let can_derive = |derived: &Derived| {
-            let is_written = derived
-                .of
-                .is_ok_and(|of| ["Eq", "Ord"].contains(&context.text(of.name).as_str()));
+            let is_written = derived.of.is_ok_and(|of| {
+                ["Eq", "Ord", "Debug", "Display"].contains(&context.text(of.name).as_str())
+            });
             derived.of.is_err() || is_written && derived.function.is_none()
         };
         let is_supported = derived.iter().all(can_derive);

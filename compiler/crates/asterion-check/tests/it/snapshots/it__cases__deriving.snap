@@ -8,7 +8,7 @@ type B[T] = | One(T) | Two(List[Plain], Plain) | Three { plain: Plain } deriving
 type C = { x: Bool } deriving (Ord)
 fn f[T](x: B[T]) -> Bool { x == x }
 => main:2 error[TYP-25] `two`: `Plain` does not implement `Eq`
-=> main:2 error[TYP-23] `three`: it is not possible to compare values of type `fn() -> i32`
+=> main:2 error[TYP-25] `three`: it is not possible to compare values of type `fn() -> i32`
 => main:3 error[TYP-25] `List[Plain]`: `Plain` does not implement `Eq` (so `List[Plain]` does not implement `Eq` either)
 => main:3 error[TYP-25] `List[Plain]`: `Plain` does not implement `Ord` (so `List[Plain]` does not implement `Ord` either)
 => main:3 error[TYP-25] `Plain`: `Plain` does not implement `Eq`
@@ -44,3 +44,26 @@ type F = { x: i32 } deriving (Ord)
 => main:4 error[TYP-22] `Eq`: `Eq` is already implemented for `D`, or for some of these types [line 4: the other implementation]
 => main:6 error[TYP-22] `E`: `Eq` is already implemented for `E`, or for some of these types [line 5: the other implementation]
 => main:7 error[TYP-36] `Ord`: this also needs an implementation of `Eq` for `F`
+
+type A = { x: i32 } deriving (Display)
+type Plain = | Plain
+type B = | One(Plain) deriving (Debug)
+opaque type C = Plain deriving (Display)
+=> main:1 error[TYP-24] `Display`: text for people cannot be generated, so write `impl Display for ...`
+=> main:3 error[TYP-25] `Plain`: `Plain` does not implement `Debug`
+=> main:4 error[TYP-25] `Plain`: `Plain` does not implement `Display`
+
+trait Eq { fn same(self) -> Bool }
+type A[T] = { x: T } deriving (Eq)
+opaque type B = i32 deriving (Eq)
+=> main:2 error[TYP-24] `Eq`: only the trait `Eq` of the prelude can be derived, and this is another one
+=> main:3 error[TYP-24] `Eq`: deriving this trait is not supported yet
+
+type A[T] = i32 deriving (Eq)
+type B[once T] = { x: T } deriving (Eq)
+type C[E] = { run: fn() -> Unit / E } deriving (Eq, Ord)
+type D = { x: i32 } deriving (Eq.Ord)
+=> main:1 error[TYP-24] `Eq`: an alias has all implementations of its type already
+=> main:2 error[MODE-01] `T`: `once` is not supported yet
+=> main:3 error[EFF-38] `C`: types with effects as arguments are not supported yet
+=> main:4 error[TYP-10] `Ord`: a variant is not a type; write the type it belongs to

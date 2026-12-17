@@ -228,6 +228,9 @@ impl Lowering<'_, '_> {
         if let ("stop", [message]) = (name.as_str(), arguments) {
             return Ok(Expr::Panic(*message));
         }
+        if let ("quote", [text]) = (name.as_str(), arguments) {
+            return Ok(Expr::Quote(*text));
+        }
         Err(self.broken(node, "the compiler does not have this function"))
     }
 

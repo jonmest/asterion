@@ -1,0 +1,22 @@
+---
+source: crates/asterion-compile/tests/it/core.rs
+expression: program.to_string()
+---
+fn Named.name[Self: Named](#0 self: Self) show[Self] by {#0.Show}(#0)
+fn impl Show for Bool.show(#0 self: Bool) shown()
+fn shown() ""
+fn named[T: Named](#0 x: T) name[T] by {#0}(#0)
+fn value(#0 x: i32) #0
+fn call(#0 f: fn(i32) -> i32) #0(1i32)
+fn main() {
+  named[Bool] by {impl Named for Bool}(true)
+  call(value)
+  ()
+}
+impl Show for Bool {
+  show = impl Show for Bool.show
+}
+impl Named for Bool {
+  name = Named.name[Bool] by {own}
+  Show = impl Show for Bool
+}

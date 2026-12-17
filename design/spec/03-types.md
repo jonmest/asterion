@@ -81,4 +81,4 @@ These rules hold in every build and on every target.
 
 ## 10. Text
 - **[TYP-49]** `String` has no `len()` and cannot be indexed, because both are ambiguous for Unicode text. It offers `byte_len()`, `chars()`, and search and split functions. Strings are compared by Unicode scalar values, on JS as well.
-- **[TYP-50]** `Display` produces text for people and `Debug` for developers. The `Display` text of a whole number is its decimal digits, with `-` before a negative one. That of a `Bool` is `true` or `false`, and a `String` is its own text.
+- **[TYP-50]** `Display` produces text for people and `Debug` for developers. The `Display` text of a whole number is its decimal digits, with `-` before a negative one. That of a `Bool` is `true` or `false`, and a `String` is its own text. `Debug` text looks like the code that creates the value, such as `Order { id: 1, name: "a" }`, `Circle(1)`, or `[1, 2]`. Text is in quotes there, with the escapes of `[LEX-16]`.

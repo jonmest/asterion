@@ -248,9 +248,10 @@ fn derivable(syntax: &ast::DerivedTrait) -> Option<Derivable> {
         return None;
     }
     let name = syntax.name()?;
-    let mut tokens = asterion_syntax::child_tokens(name.syntax());
-    let name = tokens.find(|token| token.kind() == SyntaxKind::UpperIdent)?;
-    Derivable::named(name.text())
+    let tokens = asterion_syntax::child_tokens(name.syntax());
+    let mut names = tokens.filter(|token| token.kind() == SyntaxKind::UpperIdent);
+    let (first, second) = (names.next()?, names.next());
+    second.is_none().then(|| Derivable::named(first.text()))?
 }
 
 fn member(function: &Declaration, symbols: &SymbolTable) -> Option<Member> {

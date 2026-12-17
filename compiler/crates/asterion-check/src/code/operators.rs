@@ -195,7 +195,10 @@ impl Checker<'_, '_> {
             return Ok(());
         }
         let name = self.writer().text(ty);
-        let rule = if ability == Ability::Display {
+        let own = self.context.program().item(self.item);
+        let rule = if own.is_some_and(|item| item.is_derived) {
+            SpecRule::TYP_25
+        } else if ability == Ability::Display {
             SpecRule::EXP_28
         } else {
             SpecRule::TYP_23

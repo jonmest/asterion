@@ -87,10 +87,18 @@ const $ = (() => {
     }
   };
 
+  const escapes = { "\n": "\\n", "\r": "\\r", "\t": "\\t", '"': '\\"', "\\": "\\\\", "${": "\\${" };
+
+  // Text as it is written in Asterion.
+  const quote = (text) => {
+    const escape = (found) => escapes[found] ?? `\\u{${found.codePointAt(0).toString(16)}}`;
+    return `"${text.replace(/["\\]|\$\{|\p{Cc}/gu, escape)}"`;
+  };
+
   // A value in a message.
   const show = (value) => {
     if (value === undefined) return "()";
-    if (typeof value === "string") return JSON.stringify(value);
+    if (typeof value === "string") return quote(value);
     if (typeof value === "function") return "a function";
     if (typeof value !== "object") return String(value);
     if (Array.isArray(value)) return `(${value.map(show).join(", ")})`;
@@ -140,6 +148,7 @@ const $ = (() => {
     list: (elements, rest = { tag: "Empty" }) =>
       elements.reduceRight((rest, first) => ({ tag: "Link", _0: first, _1: rest }), rest),
 
+    quote,
     handle,
     cleanUp,
 

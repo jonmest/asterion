@@ -1,4 +1,6 @@
-//! Implementations that the compiler writes, because of `deriving (Eq, Ord)` (TYP-24).
+//! Implementations that the compiler writes, because of `deriving (Eq, Ord, Debug)` (TYP-24).
 
 pub(crate) mod code;
+mod compare;
 pub(crate) mod signature;
+mod text;

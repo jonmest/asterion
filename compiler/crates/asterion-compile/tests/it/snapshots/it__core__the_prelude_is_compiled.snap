@@ -12,6 +12,10 @@ fn impl Eq for Option[T].eq[T: Eq](#0 self: Option[T], #1 other: Option[T]) matc
     _ => false
   }
 }
+fn impl Debug for Option[T].debug[T: Debug](#0 self: Option[T]) match #0 {
+  Some{_0: #1 part_0: T} => join("Some(", debug[T] by {#0}(#1), ")")
+  None{} => join("None")
+}
 fn impl Eq for Result[T,E].eq[T: Eq, E: Eq](#0 self: Result[T, E], #1 other: Result[T, E]) match #0 {
   Ok{_0: #2 left_0: T} => match #1 {
     Ok{_0: #3 right_0: T} => eq[T] by {#0}(#2, #3)
@@ -21,6 +25,10 @@ fn impl Eq for Result[T,E].eq[T: Eq, E: Eq](#0 self: Result[T, E], #1 other: Res
     Err{_0: #5 right_0: E} => eq[E] by {#1}(#4, #5)
     _ => false
   }
+}
+fn impl Debug for Result[T,E].debug[T: Debug, E: Debug](#0 self: Result[T, E]) match #0 {
+  Ok{_0: #1 part_0: T} => join("Ok(", debug[T] by {#0}(#1), ")")
+  Err{_0: #2 part_0: E} => join("Err(", debug[E] by {#1}(#2), ")")
 }
 fn impl Eq for Ordering.eq(#0 self: Ordering, #1 other: Ordering) match #0 {
   Less{} => match #1 {
@@ -36,7 +44,7 @@ fn impl Eq for Ordering.eq(#0 self: Ordering, #1 other: Ordering) match #0 {
     _ => false
   }
 }
-fn impl Ord for Ordering.compare(#0 self: Ordering, #1 other: Ordering) match impl Ord for i32.compare(match #0 {
+fn impl Ord for Ordering.compare(#0 self: Ordering, #1 other: Ordering) impl Ord for i32.compare(match #0 {
   Less{} => 0i32
   Equal{} => 1i32
   Greater{} => 2i32
@@ -44,11 +52,11 @@ fn impl Ord for Ordering.compare(#0 self: Ordering, #1 other: Ordering) match im
   Less{} => 0i32
   Equal{} => 1i32
   Greater{} => 2i32
-}) {
-  Equal{} => match #0 {
-    _ => Ordering.Equal { }
-  }
-  #2 result: Ordering => #2
+})
+fn impl Debug for Ordering.debug(#0 self: Ordering) match #0 {
+  Less{} => join("Less")
+  Equal{} => join("Equal")
+  Greater{} => join("Greater")
 }
 fn panic(#0 message: String) panic!(#0)
 fn assert(#0 condition: Bool) match not(#0) {
@@ -78,6 +86,18 @@ fn impl Display for u64.display(#0 self: u64) join(u64.text(#0))
 fn impl Display for usize.display(#0 self: usize) join(usize.text(#0))
 fn impl Display for Bool.display(#0 self: Bool) join(Bool.text(#0))
 fn impl Display for String.display(#0 self: String) join(#0)
+fn impl Debug for i8.debug(#0 self: i8) join(i8.text(#0))
+fn impl Debug for i16.debug(#0 self: i16) join(i16.text(#0))
+fn impl Debug for i32.debug(#0 self: i32) join(i32.text(#0))
+fn impl Debug for i64.debug(#0 self: i64) join(i64.text(#0))
+fn impl Debug for u8.debug(#0 self: u8) join(u8.text(#0))
+fn impl Debug for u16.debug(#0 self: u16) join(u16.text(#0))
+fn impl Debug for u32.debug(#0 self: u32) join(u32.text(#0))
+fn impl Debug for u64.debug(#0 self: u64) join(u64.text(#0))
+fn impl Debug for usize.debug(#0 self: usize) join(usize.text(#0))
+fn impl Debug for Bool.debug(#0 self: Bool) join(Bool.text(#0))
+fn impl Debug for String.debug(#0 self: String) quote(#0)
+fn impl Debug for Unit.debug(#0 self: Unit) "()"
 fn impl Ord for i8.compare(#0 self: i8, #1 other: i8) match i8.less(#0, #1) {
   true => Ordering.Less { }
   false => match i8.greater(#0, #1) {
@@ -307,6 +327,19 @@ fn impl Ord for (A,B,C,D,E,F).compare[A: Ord, B: Ord, C: Ord, D: Ord, E: Ord, F:
   }
   #6 result: Ordering => #6
 }
+fn impl Debug for List[T].debug[T: Debug](#0 self: List[T]) match #0 {
+  Empty{} => "[]"
+  Link{_0: #1 first: T, _1: #2 rest: List[T]} => debug_rest[T] by {#0}(join("[", debug[T] by {#0}(#1)), #2)
+}
+fn debug_rest[T: Debug](#0 before: String, #1 list: List[T]) match #1 {
+  Empty{} => join(#0, "]")
+  Link{_0: #2 first: T, _1: #3 rest: List[T]} => debug_rest[T] by {#0}(join(#0, ", ", debug[T] by {#0}(#2)), #3)
+}
+fn impl Debug for (A,B).debug[A: Debug, B: Debug](#0 self: (A, B)) join("(", debug[A] by {#0}(#0.0), ", ", debug[B] by {#1}(#0.1), ")")
+fn impl Debug for (A,B,C).debug[A: Debug, B: Debug, C: Debug](#0 self: (A, B, C)) join("(", debug[A] by {#0}(#0.0), ", ", debug[B] by {#1}(#0.1), ", ", debug[C] by {#2}(#0.2), ")")
+fn impl Debug for (A,B,C,D).debug[A: Debug, B: Debug, C: Debug, D: Debug](#0 self: (A, B, C, D)) join("(", debug[A] by {#0}(#0.0), ", ", debug[B] by {#1}(#0.1), ", ", debug[C] by {#2}(#0.2), ", ", debug[D] by {#3}(#0.3), ")")
+fn impl Debug for (A,B,C,D,E).debug[A: Debug, B: Debug, C: Debug, D: Debug, E: Debug](#0 self: (A, B, C, D, E)) join("(", debug[A] by {#0}(#0.0), ", ", debug[B] by {#1}(#0.1), ", ", debug[C] by {#2}(#0.2), ", ", debug[D] by {#3}(#0.3), ", ", debug[E] by {#4}(#0.4), ")")
+fn impl Debug for (A,B,C,D,E,F).debug[A: Debug, B: Debug, C: Debug, D: Debug, E: Debug, F: Debug](#0 self: (A, B, C, D, E, F)) join("(", debug[A] by {#0}(#0.0), ", ", debug[B] by {#1}(#0.1), ", ", debug[C] by {#2}(#0.2), ", ", debug[D] by {#3}(#0.3), ", ", debug[E] by {#4}(#0.4), ", ", debug[F] by {#5}(#0.5), ")")
 fn map[A, B, E](#0 items: List[A], #1 change: fn(A) -> B / {E}) / {E} reverse[B](fold[A, List[B], {E}](#0, List[B].of(), |#2 done: List[B], #3 item: A| / {E} List[B].of(#1(#3)).before(#2)))
 fn filter[T, E](#0 items: List[T], #1 condition: fn(T) -> Bool / {E}) / {E} reverse[T](fold[T, List[T], {E}](#0, List[T].of(), |#2 done: List[T], #3 item: T| / {E} match #1(#3) {
   true => List[T].of(#3).before(#2)
@@ -320,8 +353,14 @@ fn reverse[T](#0 items: List[T]) fold[T, List[T], {}](#0, List[T].of(), |#1 done
 impl Eq for Option[T][T: Eq] {
   eq = impl Eq for Option[T].eq[T] by {#0}
 }
+impl Debug for Option[T][T: Debug] {
+  debug = impl Debug for Option[T].debug[T] by {#0}
+}
 impl Eq for Result[T,E][T: Eq, E: Eq] {
   eq = impl Eq for Result[T,E].eq[T, E] by {#0, #1}
+}
+impl Debug for Result[T,E][T: Debug, E: Debug] {
+  debug = impl Debug for Result[T,E].debug[T, E] by {#0, #1}
 }
 impl Eq for Ordering {
   eq = impl Eq for Ordering.eq
@@ -329,6 +368,9 @@ impl Eq for Ordering {
 impl Ord for Ordering {
   compare = impl Ord for Ordering.compare
   Eq = impl Eq for Ordering
+}
+impl Debug for Ordering {
+  debug = impl Debug for Ordering.debug
 }
 impl Eq for i8 {
   eq = impl Eq for i8.eq
@@ -398,6 +440,42 @@ impl Display for Bool {
 }
 impl Display for String {
   display = impl Display for String.display
+}
+impl Debug for i8 {
+  debug = impl Debug for i8.debug
+}
+impl Debug for i16 {
+  debug = impl Debug for i16.debug
+}
+impl Debug for i32 {
+  debug = impl Debug for i32.debug
+}
+impl Debug for i64 {
+  debug = impl Debug for i64.debug
+}
+impl Debug for u8 {
+  debug = impl Debug for u8.debug
+}
+impl Debug for u16 {
+  debug = impl Debug for u16.debug
+}
+impl Debug for u32 {
+  debug = impl Debug for u32.debug
+}
+impl Debug for u64 {
+  debug = impl Debug for u64.debug
+}
+impl Debug for usize {
+  debug = impl Debug for usize.debug
+}
+impl Debug for Bool {
+  debug = impl Debug for Bool.debug
+}
+impl Debug for String {
+  debug = impl Debug for String.debug
+}
+impl Debug for Unit {
+  debug = impl Debug for Unit.debug
 }
 impl Ord for i8 {
   compare = impl Ord for i8.compare
@@ -623,4 +701,22 @@ impl Eq for (A,B,C,D,E,F)[A: Eq, B: Eq, C: Eq, D: Eq, E: Eq, F: Eq] {
 impl Ord for (A,B,C,D,E,F)[A: Ord, B: Ord, C: Ord, D: Ord, E: Ord, F: Ord] {
   compare = impl Ord for (A,B,C,D,E,F).compare[A, B, C, D, E, F] by {#0, #1, #2, #3, #4, #5}
   Eq = impl Eq for (A,B,C,D,E,F)[A, B, C, D, E, F] by {#0.Eq, #1.Eq, #2.Eq, #3.Eq, #4.Eq, #5.Eq}
+}
+impl Debug for List[T][T: Debug] {
+  debug = impl Debug for List[T].debug[T] by {#0}
+}
+impl Debug for (A,B)[A: Debug, B: Debug] {
+  debug = impl Debug for (A,B).debug[A, B] by {#0, #1}
+}
+impl Debug for (A,B,C)[A: Debug, B: Debug, C: Debug] {
+  debug = impl Debug for (A,B,C).debug[A, B, C] by {#0, #1, #2}
+}
+impl Debug for (A,B,C,D)[A: Debug, B: Debug, C: Debug, D: Debug] {
+  debug = impl Debug for (A,B,C,D).debug[A, B, C, D] by {#0, #1, #2, #3}
+}
+impl Debug for (A,B,C,D,E)[A: Debug, B: Debug, C: Debug, D: Debug, E: Debug] {
+  debug = impl Debug for (A,B,C,D,E).debug[A, B, C, D, E] by {#0, #1, #2, #3, #4}
+}
+impl Debug for (A,B,C,D,E,F)[A: Debug, B: Debug, C: Debug, D: Debug, E: Debug, F: Debug] {
+  debug = impl Debug for (A,B,C,D,E,F).debug[A, B, C, D, E, F] by {#0, #1, #2, #3, #4, #5}
 }

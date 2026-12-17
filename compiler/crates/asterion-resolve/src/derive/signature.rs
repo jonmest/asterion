@@ -18,10 +18,13 @@ use crate::types::{ParamId, Row, TypeRef};
 pub(crate) enum Derivable {
     Eq,
     Ord,
+    Debug,
+    /// Only for `opaque` types.
+    Display,
 }
 
 impl Derivable {
-    const ALL: [Self; 2] = [Self::Eq, Self::Ord];
+    const ALL: [Self; 4] = [Self::Eq, Self::Ord, Self::Debug, Self::Display];
 
     /// The trait with this name.
     pub(crate) fn named(name: &str) -> Option<Self> {
@@ -32,6 +35,8 @@ impl Derivable {
         match self {
             Self::Eq => "Eq",
             Self::Ord => "Ord",
+            Self::Debug => "Debug",
+            Self::Display => "Display",
         }
     }
 
@@ -40,13 +45,19 @@ impl Derivable {
         match self {
             Self::Eq => "eq",
             Self::Ord => "compare",
+            Self::Debug => "debug",
+            Self::Display => "display",
         }
     }
 }
 
-/// The names of the parameters of both functions.
-pub(crate) fn parameters(symbols: &SymbolTable) -> [Symbol; 2] {
-    ["self", "other"].map(|name| symbols.intern(name))
+/// The names of the parameters of the function.
+pub(crate) fn parameters(of: Derivable, symbols: &SymbolTable) -> Vec<Symbol> {
+    let names: &[&str] = match of {
+        Derivable::Eq | Derivable::Ord => &["self", "other"],
+        Derivable::Debug | Derivable::Display => &["self"],
+    };
+    names.iter().map(|name| symbols.intern(name)).collect()
 }
 
 /// A type or trait of the prelude, even if the module hides it.
@@ -75,11 +86,12 @@ pub(crate) fn signature(
     let mut generics = lowering.reported_elsewhere(|lowering| lowering.generics(list.as_ref()));
     for generic in &mut generics {
         // [TYP-35]
-        generic.bounds.push(Bound {
+        generic.is_once = false;
+        generic.bounds = vec![Bound {
             of,
             bindings: Vec::new(),
             node,
-        });
+        }];
     }
     let parameters = (0..generics.len()).map(|position| TypeRef::Param(ParamId::new(position)));
     let parameters = parameters.map(|parameter| lowering.add_type(parameter, node));
@@ -88,13 +100,14 @@ pub(crate) fn signature(
     let kind = if derivation.implementation.is_some() {
         let result = match derivation.of {
             Derivable::Eq => TypeRef::Primitive(Primitive::Bool),
+            Derivable::Debug | Derivable::Display => TypeRef::Primitive(Primitive::String),
             Derivable::Ord => match (in_prelude(&lowering.names, "Ordering"), of) {
                 (Some(ordering), _) => TypeRef::Named(ordering, Box::default()),
                 (None, Err(error)) => TypeRef::Error(error),
                 (None, Ok(_)) => TypeRef::Error(lowering.missing(node)),
             },
         };
-        let names = self::parameters(lowering.names.program.symbols).into_iter();
+        let names = self::parameters(derivation.of, lowering.names.program.symbols).into_iter();
         SignatureKind::Function(FunctionSignature {
             parameters: names.map(|name| Parameter { name, ty: target }).collect(),
             result: lowering.add_type(result, node),
@@ -124,7 +137,7 @@ pub(crate) fn signature(
 
 impl Lowering<'_> {
     /// The trait, which has to be the one of the prelude.
-    fn derived_trait(
+    pub(crate) fn derived_trait(
         &mut self,
         declaration: &Declaration,
         derivation: &Derivation,
@@ -136,12 +149,18 @@ impl Lowering<'_> {
             None => Err(lowering.missing(node)),
         })?;
         let name = derivation.of.name();
-        let problem = if in_prelude(&self.names, name) != Some(of) {
+        let is_opaque = is_opaque(&declaration.syntax);
+        let is_other = in_prelude(&self.names, name) != Some(of);
+        let problem = if is_other && is_opaque {
+            "deriving this trait is not supported yet".to_owned()
+        } else if is_other {
             format!(
                 "only the trait `{name}` of the prelude can be derived, and this is another one"
             )
         } else if is_alias(&declaration.syntax) {
             "an alias has all implementations of its type already".to_owned()
+        } else if derivation.of == Derivable::Display && !is_opaque {
+            "text for people cannot be generated, so write `impl Display for ...`".to_owned()
         } else {
             return Ok(of);
         };
@@ -152,6 +171,14 @@ impl Lowering<'_> {
         }
         Err(error)
     }
+}
+
+/// Whether the type wraps another: `opaque type A = B`
+fn is_opaque(syntax: &ast::Item) -> bool {
+    let ast::Item::TypeDecl(item) = syntax else {
+        return false;
+    };
+    item.opaque().is_some() && item.fields().is_none() && item.variants().next().is_none()
 }
 
 /// `type A = B`

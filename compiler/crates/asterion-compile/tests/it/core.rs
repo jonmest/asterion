@@ -196,6 +196,23 @@ fn value[T: Named]() -> fn(T) -> String { Show.show }
 }
 
 #[test]
+fn what_is_used_indirectly_stays() {
+    let code = "
+trait Show { fn show(self) -> String }
+trait Named: Show { fn name(self) -> String { self.show() } }
+impl Show for Bool { fn show(self) -> String { shown() } }
+impl Named for Bool {}
+fn shown() -> String { \"\" }
+fn named[T: Named](x: T) -> String { x.name() }
+fn value(x: i32) -> i32 { x }
+fn call(f: fn(i32) -> i32) -> i32 { f(1) }
+fn main() -> Unit { let _ = named(true); let _ = call(value) }
+";
+    let program = program::compile(code).program.unwrap().for_main();
+    assert_snapshot!(program.to_string());
+}
+
+#[test]
 fn what_is_never_used_is_removed() {
     let code = "
 trait Show { fn show(self) -> String { \"\" }; fn name() -> String { name() } }

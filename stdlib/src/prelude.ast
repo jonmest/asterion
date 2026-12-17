@@ -6,20 +6,20 @@ import std/list.{List}
 pub type Option[T] =
   | Some(T)
   | None
-  deriving (Eq)
+  deriving (Eq, Debug)
 
 /// The result of something that can fail.
 pub type Result[T, E] =
   | Ok(T)
   | Err(E)
-  deriving (Eq)
+  deriving (Eq, Debug)
 
 /// How two values compare.
 pub type Ordering =
   | Less
   | Equal
   | Greater
-  deriving (Eq, Ord)
+  deriving (Eq, Ord, Debug)
 
 /// Types whose values can be equal. `==` and `!=` call it.
 pub trait Eq {
@@ -66,6 +66,12 @@ pub trait Display {
   fn display(self) -> String
 }
 
+/// Types whose values can be written as text for developers. It looks like the code that creates
+/// the value.
+pub trait Debug {
+  fn debug(self) -> String
+}
+
 /// Functions with this effect can fail. `try` catches the failure.
 pub effect Fail[E] {
   fn raise(err: E) -> Never
@@ -76,6 +82,7 @@ pub trait NoFail {}
 
 extern "intrinsic" {
   fn stop(message: String) -> Never / {}
+  fn quote(text: String) -> String / {}
 }
 
 /// Stops the program, because it has a bug.
@@ -112,6 +119,19 @@ impl Display for u64 { fn display(self) -> String { "${self}" } }
 impl Display for usize { fn display(self) -> String { "${self}" } }
 impl Display for Bool { fn display(self) -> String { "${self}" } }
 impl Display for String { fn display(self) -> String { "${self}" } }
+
+impl Debug for i8 { fn debug(self) -> String { "${self}" } }
+impl Debug for i16 { fn debug(self) -> String { "${self}" } }
+impl Debug for i32 { fn debug(self) -> String { "${self}" } }
+impl Debug for i64 { fn debug(self) -> String { "${self}" } }
+impl Debug for u8 { fn debug(self) -> String { "${self}" } }
+impl Debug for u16 { fn debug(self) -> String { "${self}" } }
+impl Debug for u32 { fn debug(self) -> String { "${self}" } }
+impl Debug for u64 { fn debug(self) -> String { "${self}" } }
+impl Debug for usize { fn debug(self) -> String { "${self}" } }
+impl Debug for Bool { fn debug(self) -> String { "${self}" } }
+impl Debug for String { fn debug(self) -> String { quote(self) } }
+impl Debug for Unit { fn debug(self) -> String { "()" } }
 
 impl Ord for i8 {
   fn compare(self, other: Self) -> Ordering {
@@ -408,5 +428,49 @@ impl[A: Ord, B: Ord, C: Ord, D: Ord, E: Ord, F: Ord] Ord for (A, B, C, D, E, F) 
       }
       result => result
     }
+  }
+}
+
+impl[T: Debug] Debug for List[T] {
+  fn debug(self) -> String {
+    match self {
+      [] => "[]"
+      [first, ..rest] => debug_rest("[${Debug.debug(first)}", rest)
+    }
+  }
+}
+
+fn debug_rest[T: Debug](before: String, list: List[T]) -> String {
+  match list {
+    [] => "${before}]"
+    [first, ..rest] => debug_rest("${before}, ${Debug.debug(first)}", rest)
+  }
+}
+
+impl[A: Debug, B: Debug] Debug for (A, B) {
+  fn debug(self) -> String { "(${Debug.debug(self.0)}, ${Debug.debug(self.1)})" }
+}
+
+impl[A: Debug, B: Debug, C: Debug] Debug for (A, B, C) {
+  fn debug(self) -> String {
+    "(${Debug.debug(self.0)}, ${Debug.debug(self.1)}, ${Debug.debug(self.2)})"
+  }
+}
+
+impl[A: Debug, B: Debug, C: Debug, D: Debug] Debug for (A, B, C, D) {
+  fn debug(self) -> String {
+    "(${Debug.debug(self.0)}, ${Debug.debug(self.1)}, ${Debug.debug(self.2)}, ${Debug.debug(self.3)})"
+  }
+}
+
+impl[A: Debug, B: Debug, C: Debug, D: Debug, E: Debug] Debug for (A, B, C, D, E) {
+  fn debug(self) -> String {
+    "(${Debug.debug(self.0)}, ${Debug.debug(self.1)}, ${Debug.debug(self.2)}, ${Debug.debug(self.3)}, ${Debug.debug(self.4)})"
+  }
+}
+
+impl[A: Debug, B: Debug, C: Debug, D: Debug, E: Debug, F: Debug] Debug for (A, B, C, D, E, F) {
+  fn debug(self) -> String {
+    "(${Debug.debug(self.0)}, ${Debug.debug(self.1)}, ${Debug.debug(self.2)}, ${Debug.debug(self.3)}, ${Debug.debug(self.4)}, ${Debug.debug(self.5)})"
   }
 }

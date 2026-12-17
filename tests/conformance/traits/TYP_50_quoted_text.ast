@@ -1,0 +1,6 @@
+test "text for developers is written as in code" {
+  assert("a\"b\\c".debug() == "\"a\\\"b\\\\c\"")
+  assert("\n\r\t".debug() == "\"\\n\\r\\t\"")
+  assert("\${x} $ {".debug() == "\"\\\${x} $ {\"")
+  assert("\u{0}\u{7F} é 😀".debug() == "\"\\u{0}\\u{7f} é 😀\"")
+}

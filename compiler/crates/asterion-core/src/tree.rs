@@ -218,6 +218,8 @@ pub enum Expr {
         /// The value.
         value: ExprId,
     },
+    /// Text as it is written in code: in quotes, and with escapes (TYP-50).
+    Quote(ExprId),
     /// Puts several texts together, from left to right.
     Join(Box<[ExprId]>),
     /// Asks the handler of an effect to do something (EFF-03). If the operation can fail, the answer

@@ -22,7 +22,7 @@ Step 4 has these parts, in this order:
 | Part | What works afterwards | Status |
 |---|---|---|
 | 1. Traits | `trait`, `impl`, `[T: Show]`, functions with a body in a trait, `trait Ord: Eq` | done |
-| 2. Standard traits | `==`, `<`, and `+` on all types that implement them, `==` for text, and `deriving (Eq, Ord, Debug)` | |
+| 2. Standard traits | `==`, `<`, and `+` on all types that implement them, `==` for text, and `deriving (Eq, Ord, Debug)` | done |
 | 3. Text | `"${order}"`, ordering text, functions such as `i32.parse`, and every failure with `Display` can leave `main` | |
 | 4. Variables and loops | `let mut`, assignments, `while`, `while let`, `break`, `continue`, `return`, and `let` outside of functions | |
 | 5. Arrays | `[1, 2]`, `items[i]`, `items[i] = x`, `map`, `filter` | |
@@ -36,6 +36,7 @@ Step 4 leaves these out. Those with a rule are part of the language. `effects.md
 |---|---|---|
 | Floating-point numbers | `TYP-02`, `TYP-47` | A program needs them |
 | `Char` | `TYP-03` | A program needs them |
+| `deriving` for other traits on opaque types, such as `opaque type Id = i32 deriving (Show)` | `MOD-17` | A program needs them. `Eq`, `Ord`, `Debug`, and `Display` work |
 | Templates with a tag, such as `sql"..."` | `EXP-29` | A program needs them |
 | Closures that use a `mut` variable from outside | `MODE-20` | The compiler checks `local`, because such a closure must not be kept |
 | Checking `local` and `kept` | `MODE-01` to `MODE-06`, `MODE-17`, `MODE-20`, `MODE-25`, `MODE-36`, `MODE-41` | After step 4 |

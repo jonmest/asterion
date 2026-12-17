@@ -18,3 +18,17 @@ type D = { x: i32 } deriving (Eq, Eq)
 type E = { x: i32 } deriving (Eq)
 impl Eq for E { fn eq(self, other: Self) -> Bool { true } }
 type F = { x: i32 } deriving (Ord)
+----
+type A = { x: i32 } deriving (Display)
+type Plain = | Plain
+type B = | One(Plain) deriving (Debug)
+opaque type C = Plain deriving (Display)
+----
+trait Eq { fn same(self) -> Bool }
+type A[T] = { x: T } deriving (Eq)
+opaque type B = i32 deriving (Eq)
+----
+type A[T] = i32 deriving (Eq)
+type B[once T] = { x: T } deriving (Eq)
+type C[E] = { run: fn() -> Unit / E } deriving (Eq, Ord)
+type D = { x: i32 } deriving (Eq.Ord)

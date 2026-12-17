@@ -1,0 +1,10 @@
+import opaque_types/ids
+
+test "other modules can use what an opaque type derives" {
+  assert(ids.id(1) == ids.id(1) && ids.id(1) < ids.id(2))
+  assert("${ids.id(7)}" == "7" && ids.id(7).debug() == "7")
+  assert(ids.range(1, 2) < ids.range(1, 3) && ids.range(1, 2) != ids.range(2, 2))
+  assert(ids.range(1, 2).debug() == "Range { low: 1, high: 2 }")
+  let (small, large) = ids.sizes()
+  assert(small < large && small != large)
+}

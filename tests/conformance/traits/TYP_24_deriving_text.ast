@@ -1,0 +1,50 @@
+type Order = { id: i32, note: Option[String], lines: List[Line] } deriving (Debug)
+type Line = { product: String, is_paid: Bool } deriving (Debug)
+
+test "records" {
+  let order = Order {
+    id: 1,
+    note: Some("a"),
+    lines: [Line { product: "pen", is_paid: true }],
+  }
+  let expected =
+    "Order { id: 1, note: Some(\"a\"), lines: [Line { product: \"pen\", is_paid: true }] }"
+  assert(order.debug() == expected)
+}
+
+type Shape =
+  | Nothing
+  | Circle(i32)
+  | Line3(i32, i32, i32)
+  | Rectangle { width: i32, height: i32 }
+  deriving (Debug)
+
+test "variants" {
+  assert(Shape.Nothing.debug() == "Nothing" && Shape.Circle(-1).debug() == "Circle(-1)")
+  assert(Line3(1, 2, 3).debug() == "Line3(1, 2, 3)")
+  assert(Rectangle { width: 1, height: 2 }.debug() == "Rectangle { width: 1, height: 2 }")
+}
+
+type Tree[T] = | Leaf | Node(Tree[T], T, Tree[T]) deriving (Debug)
+
+test "type parameters" {
+  let tree: Tree[i32] = Node(Leaf, 1, Leaf)
+  assert(tree.debug() == "Node(Leaf, 1, Leaf)")
+}
+
+// The type inside decides.
+opaque type Email = String deriving (Debug, Display)
+opaque type Age = i32 deriving (Debug, Display)
+
+test "opaque types pass on the text of the type inside" {
+  assert("${Email("a@b.c")} ${Age(3)}" == "a@b.c 3")
+  assert(Email("a@b.c").debug() == "\"a@b.c\"" && Age(3).debug() == "3")
+}
+
+test "types of the prelude" {
+  assert((1, "a", ()).debug() == "(1, \"a\", ())")
+  let list: List[List[i32]] = [[1, 2], [], [3]]
+  assert(list.debug() == "[[1, 2], [], [3]]")
+  let result: Result[i32, String] = Err("no")
+  assert(result.debug() == "Err(\"no\")" && Ordering.Less.debug() == "Less")
+}

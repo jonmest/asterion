@@ -87,3 +87,11 @@ fn compare(special: Special, other: Special) -> i32 { 0 }
 test "names in the module do not change derived code" {
   assert(Special { eq: 1, compare: 1, self_: 1 } < Special { eq: 1, compare: 1, self_: 2 })
 }
+
+type Near = { value: i32 } deriving (Ord)
+
+impl Eq for Near { fn eq(self, other: Self) -> Bool { self.value / 10 == other.value / 10 } }
+
+test "one trait can be derived and the other written by hand" {
+  assert(Near { value: 11 } == Near { value: 12 } && Near { value: 11 } < Near { value: 12 })
+}

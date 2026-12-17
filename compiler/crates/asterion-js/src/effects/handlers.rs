@@ -56,6 +56,7 @@ fn parts(expr: &Expr) -> Vec<ExprId> {
         | Expr::Negate { operand: value, .. }
         | Expr::Not(value)
         | Expr::Text { value, .. }
+        | Expr::Quote(value)
         | Expr::Resume(value)
         | Expr::Defer(value)
         | Expr::Panic(value) => vec![*value],
@@ -158,6 +159,7 @@ impl Code<'_> {
             | Expr::Compare { .. }
             | Expr::Not(_)
             | Expr::Text { .. }
+            | Expr::Quote(_)
             | Expr::Join(_)
             | Expr::Perform { .. }
             | Expr::Handle { .. }
