@@ -22,7 +22,9 @@ pub(crate) struct Contents {
 
 /// A function of an implementation.
 pub(crate) struct Part {
-    /// Its own function, or the one with a body in the trait.
+    /// The function in the trait.
+    pub(crate) wanted: ItemId,
+    /// Its own function. If it has none, this is the one in the trait, which has a body.
     pub(crate) item: ItemId,
     /// What the type parameters stand for that come from around the function.
     pub(crate) arguments: Box<[TyId]>,
@@ -57,11 +59,13 @@ pub(crate) fn contents(item: ItemId, context: &Context<'_>) -> Option<Contents> 
     let functions = declared.members.iter().filter_map(|wanted| {
         if let Some(own) = own.iter().find(|own| own.name == wanted.name) {
             return Some(Part {
+                wanted: wanted.item,
                 item: own.item,
                 arguments: parameters.clone(),
             });
         }
         wanted.has_body.then(|| Part {
+            wanted: wanted.item,
             item: wanted.item,
             arguments: [target].into(),
         })

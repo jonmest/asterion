@@ -51,14 +51,17 @@ pub(crate) fn of_use(used: &Use, context: &Context<'_>) -> Vec<Link> {
                 links.extend(of_evidence(evidence));
             } else {
                 // The function in the trait can call all others.
-                links.extend(own.into_iter().flat_map(|own| of_evidence([own])));
+                links.extend(of_evidence(own));
             }
         }
         Some(Evidence::Parameter { .. }) => link.is_open = true,
         Some(Evidence::Error) | None => {}
     }
-    links.push(link);
     links.extend(of_evidence(others));
+    // After a mistake, it is not known which function this is.
+    if own != Some(&Evidence::Error) {
+        links.push(link);
+    }
     links
 }
 

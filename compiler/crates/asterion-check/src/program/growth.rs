@@ -155,29 +155,20 @@ impl Graph<'_> {
         for link in links::of_evidence(&contents.required) {
             self.add_link(place, &link, &contents.types);
         }
-        for Part { item, arguments } in contents.functions {
-            self.add_link(place, &Link::new(item, arguments), &contents.types);
-        }
-        let declared = found.implementation.of.ok();
-        let declared = declared.and_then(|of| context.declared_trait(of));
-        let wanted = declared.iter().flat_map(|declared| &declared.members);
-        for wanted in wanted {
-            let mut own = found.implementation.members.iter();
-            if let Some(own) = own.find(|own| own.name == wanted.name) {
-                self.add_own_function(place, wanted.item, own.item, context);
+        for part in contents.functions {
+            // Every use of a function that only the trait has leads to it already.
+            if part.item != part.wanted {
+                self.add_own_function(&part, context);
+                let link = Link::new(part.item, part.arguments);
+                self.add_link(place, &link, &contents.types);
             }
         }
     }
 
     /// The type parameters of the function in the trait stand for the same types as those of the
     /// function in the implementation.
-    fn add_own_function(
-        &mut self,
-        place: Place,
-        wanted: ItemId,
-        own: ItemId,
-        context: &Context<'_>,
-    ) {
+    fn add_own_function(&mut self, part: &Part, context: &Context<'_>) {
+        let (wanted, own) = (part.wanted, part.item);
         let inner = |item| {
             let signature = (context.signatures)(item)?;
             let outer = signature.enclosing?.generics;
@@ -198,7 +189,7 @@ impl Graph<'_> {
                     parameter: other,
                 },
                 grows: false,
-                place: Location::node(place.item, place.node),
+                place: context.name_of(own),
             });
         }
     }

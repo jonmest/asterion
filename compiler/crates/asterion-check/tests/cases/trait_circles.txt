@@ -7,6 +7,8 @@ fn print[T: Show](x: T) -> i32 { x.show() }
 let direct: i32 = 1.show()
 let through: i32 = print(Some(true))
 let own: i32 = "".twice()
+let inherited: i32 = (1, 1).twice()
+impl Show for (i32, i32) { fn show(self) -> i32 { inherited } }
 let fine: i32 = "".show()
 ----
 trait Show { fn show(self) -> i32 }
@@ -41,3 +43,19 @@ fn go[T: Show, A](x: T, other: A) -> i32 { x.show(Some(other)) }
 ----
 trait Show { fn show(self) -> i32; fn twice(self) -> i32 { Some(self).twice() } }
 impl[T: Show] Show for Option[T] { fn show(self) -> i32 { 1 } }
+----
+//! file: show
+pub trait Show { fn show[A](self, other: A) -> i32 }
+pub fn go[T: Show, A](x: T, other: A) -> i32 { x.show(Some(other)) }
+//! file: main
+import show.{Show, go}
+impl Show for i32 { fn show[A](self, other: A) -> i32 { go(self, other) } }
+----
+trait Show { fn show(self) -> i32 }
+trait Named: Show { fn name(self) -> i32 }
+impl[T: Named] Show for Option[T] { fn show(self) -> i32 { go(Some(self)) } }
+impl[T: Named] Named for Option[T] { fn name(self) -> i32 { 1 } }
+fn go[T: Named](x: T) -> i32 { x.show() }
+----
+trait Show { fn show(self) -> i32; fn twice(self) -> i32 { value } }
+let value: i32 = Show.twice(1)

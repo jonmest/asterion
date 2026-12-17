@@ -125,3 +125,12 @@ impl Shape for (i32, i32) { fn unit() -> Self { (1, 1) }; fn area(self) -> i32 {
 impl[T: Shape] Shape for Option[T] { fn unit() -> Self { Some(T.unit()) }; fn area(self) -> i32 { 1 } }
 fn one() -> (Bool, i32, i32) { (Square.count(), Number.unit(), Square.area(Square.unit())) }
 fn two() -> i32 { let x: Option[Square] = Option.unit(); let unit: fn() -> Square = Square.unit; x.area() + unit().side }
+----
+trait Show {
+  fn show(self) -> i32
+  fn a(self) -> i32 { Some(self).b() }
+  fn b(self) -> i32 { 1 }
+  fn wrapped(self) -> i32 { print(Some(self)) }
+}
+impl[T: Show] Show for Option[T] { fn show(self) -> i32 { 1 } }
+fn print[T: Show](x: T) -> i32 { x.show() }
