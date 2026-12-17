@@ -7,7 +7,7 @@ The rules are in `spec/04-effects.md` and `spec/10-programs.md`. This page lists
 | **done** | Works in JavaScript, and has tests |
 | **partial** | Works, but something is missing |
 | **planned** | Has a rule in `spec/`, but does not work yet |
-| **deferred** | Comes later. The last column says what it waits for |
+| **deferred** | Comes later. The last column says what it waits for. Steps are in `plan.md` |
 | **open** | Only an idea. There is no rule, and it needs a decision first |
 
 ## 1. Effects in the Language
@@ -43,11 +43,11 @@ The system handles these effects when a program runs. "Yes" means that the effec
 
 | Effect | Purpose | Server-side JS | Browser | Machine code | Status | Waits for |
 |---|---|---|---|---|---|---|
-| `Console` | Standard input and output | yes | output only | yes | partial | A program that reads input |
-| `Env` | Arguments and environment variables | yes | no | yes | deferred | A program that needs it |
-| `Clock` | Current time | yes | yes | yes | deferred | A type for times, and a program that needs it |
-| `Random` | Secure random numbers | yes | yes | yes | deferred | A program that needs it |
-| `Files` | File system | yes | no | yes | deferred | Arrays, for content that is not text, and a program that needs it |
+| `Console` | Standard input and output | yes | output only | yes | partial | Step 5: reading input |
+| `Env` | Arguments and environment variables | yes | no | yes | deferred | Step 5 |
+| `Clock` | Current time | yes | yes | yes | deferred | Step 5, and a type for times |
+| `Random` | Secure random numbers | yes | yes | yes | deferred | Step 5 |
+| `Files` | File system | yes | no | yes | deferred | Step 5, and arrays for content that is not text |
 | `Net` | Network connections | yes | HTTP and WebSocket only | yes | deferred | `Async`, because an answer takes time (`decisions/0014-handlers-in-javascript.md`) |
 | `Process` | Starting other programs | yes | no | yes | deferred | `Async` |
 | `Async` | Tasks, channels, and timers | yes | yes | yes | deferred | `later/tasks.md` |
@@ -66,7 +66,7 @@ The system handles these effects when a program runs. "Yes" means that the effec
 | | Read a line | | `PRG-06` | deferred | Another way to give Node the program, which now takes the place of the input |
 | | Read the whole input | | `PRG-06` | deferred | The same |
 | | Colors, size of the window, single keys | | | open | |
-| `Env` | Arguments of the program | `args()` | `PRG-02` | deferred | A program that needs it |
+| `Env` | Arguments of the program | `args()` | `PRG-02` | deferred | Step 5 |
 | | Read a variable, or fail | `read(name)` | `examples/shop_backend` | deferred | The same |
 | | Read a variable that may be missing | | | open | |
 | | Current folder | | | open | |
@@ -74,7 +74,7 @@ The system handles these effects when a program runs. "Yes" means that the effec
 | `Clock` | Current time | | `PRG-06` | deferred | A type for times |
 | | Measure how long something takes | | | open | The current time can jump, so this needs its own operation |
 | | Time zone of the system | | | open | |
-| `Random` | Random text | `text(length)` | `examples/shop_backend` | deferred | A program that needs it |
+| `Random` | Random text | `text(length)` | `examples/shop_backend` | deferred | Step 5 |
 | | Random number in a range | | | open | |
 | | Random bytes | | | open | Arrays |
 | | The same numbers again, from a start value | | | open | An own handler can do this, so the system does not have to |
@@ -105,7 +105,7 @@ These are ordinary effects. A handler function connects them to a system effect 
 | Effect | Purpose | Source | Status | Waits for |
 |---|---|---|---|---|
 | `Fail` | Failures | `EFF-17` | done | |
-| `Log` | Messages about what a program does | `examples/shop_backend` | deferred | Text with `${...}`, and a decision on levels and fields |
+| `Log` | Messages about what a program does | `examples/shop_backend` | deferred | A decision on levels and fields |
 
 ## 6. Open Questions
 1. **One `Console`, or two effects for reading and writing?** A handler needs a clause for every operation (`EFF-39`). Each new operation therefore changes all tests that handle `Console`, and a browser has no input.

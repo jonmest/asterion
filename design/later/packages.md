@@ -2,9 +2,9 @@
 
 **What:** Dependencies, versions, layers, and what a dependency may do.
 
-**Why later:** There are no packages yet.
+**Why later:** Step 5 of `plan.md` starts with packages in folders next to each other. Only the rules for those move to the specification then.
 
-**Come back when:** Someone wants to share code between two projects.
+**Come back when:** Step 5 starts.
 
 ## 1. The Manifest
 - **[PKG-01]** A package is a directory with a file `asterion.toml`, and its modules are in `src/`.

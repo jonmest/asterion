@@ -4,7 +4,7 @@
 
 **Why later:** It depends on `backends.md`.
 
-**Come back when:** The JavaScript output works.
+**Come back when:** Step 6 of `plan.md` starts. It needs to call JavaScript.
 
 ## Rules
 - **[FFI-22]** The effect row of an `extern` declaration MAY contain only `IO` (`[PRG-08]`), `Async` (`[FFI-12]`), and `Fail` (`[FFI-07]`). Foreign code cannot perform an application's own effects; a handler function connects the two, per `[PRG-09]`.

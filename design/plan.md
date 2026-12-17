@@ -15,7 +15,8 @@ Each step ends with something to try.
 | Step | Result |
 |---|---|
 | 4. Loops, arrays, text with `${...}`, traits | Programs of a few hundred lines |
-| 5. The cart page of `examples/shop_frontend`, without a server | It runs in the browser. We learn what is annoying, and change it |
+| 5. What every program needs: packages, arguments, input, files, time, random numbers | Programs in several packages that read and write something |
+| 6. The cart page of `examples/shop_frontend`, without a server | It runs in the browser. We learn what is annoying, and change it |
 
 Step 4 has these parts, in this order:
 
@@ -28,21 +29,25 @@ Step 4 has these parts, in this order:
 | 5. Arrays | `[1, 2]`, `items[i]`, `items[i] = x`, `map`, `filter` | |
 | 6. `for` | Ranges, arrays, lists, and all types with `Iter` | |
 | 7. `Map` and `Set` | Both, written in Asterion | |
+| 8. Floating-point numbers and `Char` | `1.5`, `'a'`, and their functions | |
+| 9. `deriving` for every trait on opaque types | `opaque type Id = i32 deriving (Show)` | |
+| 10. Templates with a tag | `sql"select ${id}"` | |
+| 11. `local` and `kept` | The compiler checks what may be kept. Closures can then use `mut` variables from outside | |
 
-## Deferred
-Step 4 leaves these out. Those with a rule are part of the language. `effects.md` has its own list for effects.
+Step 5 has these parts. The rules for packages move from `later/packages.md` to the specification first.
 
-| What | Rules | Until |
-|---|---|---|
-| Floating-point numbers | `TYP-02`, `TYP-47` | A program needs them |
-| `Char` | `TYP-03` | A program needs them |
-| `deriving` for other traits on opaque types, such as `opaque type Id = i32 deriving (Show)` | `MOD-17` | A program needs them. `Eq`, `Ord`, `Debug`, and `Display` work |
-| Templates with a tag, such as `sql"..."` | `EXP-29` | A program needs them |
-| Closures that use a `mut` variable from outside | `MODE-20` | The compiler checks `local`, because such a closure must not be kept |
-| Checking `local` and `kept` | `MODE-01` to `MODE-06`, `MODE-17`, `MODE-20`, `MODE-25`, `MODE-36`, `MODE-41` | After step 4 |
-| Functions inside of functions | No rule yet | A program needs them. Closures do most of their work |
+| Part | What works afterwards |
+|---|---|
+| 1. Packages | `asterion.toml` with a name and dependencies by path. Only what is `pub` can be used from another package |
+| 2. `Env` and input | Arguments, environment variables, and reading lines |
+| 3. `Files` | Reading and writing text files |
+| 4. `Clock` and `Random` | The current time, and random numbers |
 
-Step 5 needs three more things:
+Layers, versions, and downloading packages build on this, and stay in `later/packages.md`.
+
+Functions inside of functions are not part of a step. They have no rule yet, and closures do most of their work.
+
+Step 6 needs three more things:
 
 | Part | What works afterwards |
 |---|---|
@@ -50,9 +55,9 @@ Step 5 needs three more things:
 | Output for the browser | A page can load the program. Until then, programs run only in Node |
 | A small `ui` library | Pure `update` and `view` functions, which show a page and react to clicks |
 
-The cart is in memory, and paying gives a pretend answer. Packages, JSON, `Decimal`, `async`, and remote calls are not part of this step.
+The cart is in memory, and paying gives a pretend answer. JSON, `Decimal`, `async`, and remote calls are not part of this step.
 
 Machine code comes after JavaScript (`decisions/0010-javascript-first.md`).
 
 ## Then
-We decide from what we learned. `later/` contains ideas that are already worked out. None of them is promised. The trait `Hash` is there as well, because only hash collections need it.
+We decide from what we learned. `later/` contains ideas that are already worked out. None of them is promised, so nothing that ordinary programs need may be only there: it has a step in this plan. The trait `Hash` is there as well, because only hash collections need it.
