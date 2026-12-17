@@ -35,9 +35,17 @@ pub fn fold[T, R, E](items: Array[T], start: R, combine: fn(R, T) -> R does E) -
   result
 }
 
+/// An array with the elements of `items`, and then those of `others`.
+pub fn concat[T](items: Array[T], others: Array[T]) -> Array[T] {
+  array_from_list(before(items, others.to_list()))
+}
+
 /// A list with the same elements.
-pub fn to_list[T](items: Array[T]) -> List[T] {
-  let mut list: List[T] = []
+pub fn to_list[T](items: Array[T]) -> List[T] { before(items, []) }
+
+/// The elements of `items`, and then `list`.
+fn before[T](items: Array[T], list: List[T]) -> List[T] {
+  let mut list = list
   let mut position = items.len()
   while position > 0 {
     position = position - 1

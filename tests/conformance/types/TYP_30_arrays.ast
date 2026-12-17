@@ -35,3 +35,9 @@ test "many elements" {
   items = list.to_array()
   assert(items.len() == 100000 && items[0] == 99999 && items.map(|item| item + 1)[99999] == 1)
 }
+
+test "arrays can be joined" {
+  let empty: Array[i32] = []
+  assert([1, 2].concat([3]) == [1, 2, 3])
+  assert(empty.concat([1]) == [1] && [1].concat(empty) == [1] && empty.concat(empty) == empty)
+}
