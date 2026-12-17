@@ -41,3 +41,18 @@ test "wrapping functions go on at the other end" {
   assert(large.wrapping_mul(2147483647) == 1 && (123456789).wrapping_mul(987654321) == -67153019)
   assert(size.wrapping_add(1) == 0 && size.wrapping_mul(3) == 9007199254740989)
 }
+
+test "checked division gives `None` for zero, and if the result does not fit" {
+  let small: i8 = -128
+  let byte: u8 = 200
+  let long: i64 = -9223372036854775808
+  let size: usize = 7
+  assert(7.checked_div(0) == None && 7.checked_div(2) == Some(3) && (-7).checked_div(2) == Some(-3))
+  assert(small.checked_div(-1) == None && small.checked_div(1) == Some(-128))
+  assert(long.checked_div(-1) == None && long.checked_div(0) == None)
+  assert(byte.checked_div(0) == None && byte.checked_div(7) == Some(28))
+  assert(size.checked_div(0) == None && size.checked_div(2) == Some(3))
+  assert(7.checked_rem(0) == None && 7.checked_rem(2) == Some(1) && (-7).checked_rem(2) == Some(-1))
+  assert(small.checked_rem(-1) == Some(0) && long.checked_rem(-1) == Some(0))
+  assert(byte.checked_rem(0) == None && byte.checked_rem(7) == Some(4))
+}

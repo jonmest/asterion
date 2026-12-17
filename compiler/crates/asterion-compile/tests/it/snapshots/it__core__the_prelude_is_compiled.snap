@@ -620,6 +620,23 @@ fn checked_mul(#0 value: i8, #1 other: i8) {
   }
 }
 fn checked_neg(#0 value: i8) checked_sub(0i8, #0)
+fn checked_div(#0 value: i8, #1 other: i8) {
+  let #2 min: i8 = -128i8
+  match match i8.equal(#1, 0i8) {
+    true => true
+    false => match i8.equal(#0, #2) {
+      true => i8.equal(#1, -1i8)
+      false => false
+    }
+  } {
+    true => Option[i8].None { }
+    false => Option[i8].Some { _0: i8.divide(#0, #1) }
+  }
+}
+fn checked_rem(#0 value: i8, #1 other: i8) match i8.equal(#1, 0i8) {
+  true => Option[i8].None { }
+  false => Option[i8].Some { _0: i8.remainder(#0, #1) }
+}
 fn saturating_add(#0 value: i8, #1 other: i8) match checked_add(#0, #1) {
   Some{_0: #2 result: i8} => #2
   None{} => match i8.greater(#1, 0i8) {
@@ -740,6 +757,23 @@ fn checked_mul(#0 value: i16, #1 other: i16) {
   }
 }
 fn checked_neg(#0 value: i16) checked_sub(0i16, #0)
+fn checked_div(#0 value: i16, #1 other: i16) {
+  let #2 min: i16 = -32768i16
+  match match i16.equal(#1, 0i16) {
+    true => true
+    false => match i16.equal(#0, #2) {
+      true => i16.equal(#1, -1i16)
+      false => false
+    }
+  } {
+    true => Option[i16].None { }
+    false => Option[i16].Some { _0: i16.divide(#0, #1) }
+  }
+}
+fn checked_rem(#0 value: i16, #1 other: i16) match i16.equal(#1, 0i16) {
+  true => Option[i16].None { }
+  false => Option[i16].Some { _0: i16.remainder(#0, #1) }
+}
 fn saturating_add(#0 value: i16, #1 other: i16) match checked_add(#0, #1) {
   Some{_0: #2 result: i16} => #2
   None{} => match i16.greater(#1, 0i16) {
@@ -860,6 +894,23 @@ fn checked_mul(#0 value: i32, #1 other: i32) {
   }
 }
 fn checked_neg(#0 value: i32) checked_sub(0i32, #0)
+fn checked_div(#0 value: i32, #1 other: i32) {
+  let #2 min: i32 = -2147483648i32
+  match match i32.equal(#1, 0i32) {
+    true => true
+    false => match i32.equal(#0, #2) {
+      true => i32.equal(#1, -1i32)
+      false => false
+    }
+  } {
+    true => Option[i32].None { }
+    false => Option[i32].Some { _0: i32.divide(#0, #1) }
+  }
+}
+fn checked_rem(#0 value: i32, #1 other: i32) match i32.equal(#1, 0i32) {
+  true => Option[i32].None { }
+  false => Option[i32].Some { _0: i32.remainder(#0, #1) }
+}
 fn saturating_add(#0 value: i32, #1 other: i32) match checked_add(#0, #1) {
   Some{_0: #2 result: i32} => #2
   None{} => match i32.greater(#1, 0i32) {
@@ -980,6 +1031,23 @@ fn checked_mul(#0 value: i64, #1 other: i64) {
   }
 }
 fn checked_neg(#0 value: i64) checked_sub(0i64, #0)
+fn checked_div(#0 value: i64, #1 other: i64) {
+  let #2 min: i64 = -9223372036854775808i64
+  match match i64.equal(#1, 0i64) {
+    true => true
+    false => match i64.equal(#0, #2) {
+      true => i64.equal(#1, -1i64)
+      false => false
+    }
+  } {
+    true => Option[i64].None { }
+    false => Option[i64].Some { _0: i64.divide(#0, #1) }
+  }
+}
+fn checked_rem(#0 value: i64, #1 other: i64) match i64.equal(#1, 0i64) {
+  true => Option[i64].None { }
+  false => Option[i64].Some { _0: i64.remainder(#0, #1) }
+}
 fn saturating_add(#0 value: i64, #1 other: i64) match checked_add(#0, #1) {
   Some{_0: #2 result: i64} => #2
   None{} => match i64.greater(#1, 0i64) {
@@ -1051,6 +1119,14 @@ fn checked_mul(#0 value: u8, #1 other: u8) match u8.equal(#1, 0u8) {
     false => Option[u8].Some { _0: u8.multiply(#0, #1) }
   }
 }
+fn checked_div(#0 value: u8, #1 other: u8) match u8.equal(#1, 0u8) {
+  true => Option[u8].None { }
+  false => Option[u8].Some { _0: u8.divide(#0, #1) }
+}
+fn checked_rem(#0 value: u8, #1 other: u8) match u8.equal(#1, 0u8) {
+  true => Option[u8].None { }
+  false => Option[u8].Some { _0: u8.remainder(#0, #1) }
+}
 fn saturating_add(#0 value: u8, #1 other: u8) match checked_add(#0, #1) {
   Some{_0: #2 result: u8} => #2
   None{} => 255u8
@@ -1107,6 +1183,14 @@ fn checked_mul(#0 value: u16, #1 other: u16) match u16.equal(#1, 0u16) {
     true => Option[u16].None { }
     false => Option[u16].Some { _0: u16.multiply(#0, #1) }
   }
+}
+fn checked_div(#0 value: u16, #1 other: u16) match u16.equal(#1, 0u16) {
+  true => Option[u16].None { }
+  false => Option[u16].Some { _0: u16.divide(#0, #1) }
+}
+fn checked_rem(#0 value: u16, #1 other: u16) match u16.equal(#1, 0u16) {
+  true => Option[u16].None { }
+  false => Option[u16].Some { _0: u16.remainder(#0, #1) }
 }
 fn saturating_add(#0 value: u16, #1 other: u16) match checked_add(#0, #1) {
   Some{_0: #2 result: u16} => #2
@@ -1165,6 +1249,14 @@ fn checked_mul(#0 value: u32, #1 other: u32) match u32.equal(#1, 0u32) {
     false => Option[u32].Some { _0: u32.multiply(#0, #1) }
   }
 }
+fn checked_div(#0 value: u32, #1 other: u32) match u32.equal(#1, 0u32) {
+  true => Option[u32].None { }
+  false => Option[u32].Some { _0: u32.divide(#0, #1) }
+}
+fn checked_rem(#0 value: u32, #1 other: u32) match u32.equal(#1, 0u32) {
+  true => Option[u32].None { }
+  false => Option[u32].Some { _0: u32.remainder(#0, #1) }
+}
 fn saturating_add(#0 value: u32, #1 other: u32) match checked_add(#0, #1) {
   Some{_0: #2 result: u32} => #2
   None{} => 4294967295u32
@@ -1222,6 +1314,14 @@ fn checked_mul(#0 value: u64, #1 other: u64) match u64.equal(#1, 0u64) {
     false => Option[u64].Some { _0: u64.multiply(#0, #1) }
   }
 }
+fn checked_div(#0 value: u64, #1 other: u64) match u64.equal(#1, 0u64) {
+  true => Option[u64].None { }
+  false => Option[u64].Some { _0: u64.divide(#0, #1) }
+}
+fn checked_rem(#0 value: u64, #1 other: u64) match u64.equal(#1, 0u64) {
+  true => Option[u64].None { }
+  false => Option[u64].Some { _0: u64.remainder(#0, #1) }
+}
 fn saturating_add(#0 value: u64, #1 other: u64) match checked_add(#0, #1) {
   Some{_0: #2 result: u64} => #2
   None{} => 18446744073709551615u64
@@ -1278,6 +1378,14 @@ fn checked_mul(#0 value: usize, #1 other: usize) match usize.equal(#1, 0usize) {
     true => Option[usize].None { }
     false => Option[usize].Some { _0: usize.multiply(#0, #1) }
   }
+}
+fn checked_div(#0 value: usize, #1 other: usize) match usize.equal(#1, 0usize) {
+  true => Option[usize].None { }
+  false => Option[usize].Some { _0: usize.divide(#0, #1) }
+}
+fn checked_rem(#0 value: usize, #1 other: usize) match usize.equal(#1, 0usize) {
+  true => Option[usize].None { }
+  false => Option[usize].Some { _0: usize.remainder(#0, #1) }
 }
 fn saturating_add(#0 value: usize, #1 other: usize) match checked_add(#0, #1) {
   Some{_0: #2 result: usize} => #2

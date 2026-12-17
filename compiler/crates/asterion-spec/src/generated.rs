@@ -172,7 +172,7 @@ impl SpecRule {
     /// `TYP-33`
     pub const TYP_33: Self = Self { id: "TYP-33", text: "**No Trait Objects in v1:** Dynamic trait dispatch (`dyn Trait`) is NOT included in v1; runtime polymorphism SHALL be expressed using closures or algebraic effects." };
     /// `TYP-43`
-    pub const TYP_43: Self = Self { id: "TYP-43", text: "**Overflow:** Integer arithmetic whose result does not fit its type panics. The functions `wrapping_add`, `saturating_add`, and `checked_add` (which returns an `Option`), and their equivalents for the other operators, choose a different behavior." };
+    pub const TYP_43: Self = Self { id: "TYP-43", text: "**Overflow:** Integer arithmetic whose result does not fit its type panics. The functions `wrapping_add`, `saturating_add`, and `checked_add` (which returns an `Option`), and their equivalents for the other operators, choose a different behavior. `checked_div` and `checked_rem` also return `None` if the divisor is zero. Division and remainder have no wrapping or saturating function." };
     /// `TYP-44`
     pub const TYP_44: Self = Self { id: "TYP-44", text: "**Division:** Integer `/` rounds toward zero, and the result of `%` has the sign of the left operand. Dividing by zero panics." };
     /// `TYP-45`

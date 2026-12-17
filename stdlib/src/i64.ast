@@ -94,6 +94,17 @@ pub fn checked_mul(value: i64, other: i64) -> Option[i64] {
 
 pub fn checked_neg(value: i64) -> Option[i64] { checked_sub(0, value) }
 
+/// `None` if `other` is zero, or if the result does not fit.
+pub fn checked_div(value: i64, other: i64) -> Option[i64] {
+  let min: i64 = -9223372036854775808
+  if other == 0 || (value == min && other == -1) { None } else { Some(value / other) }
+}
+
+/// `None` if `other` is zero.
+pub fn checked_rem(value: i64, other: i64) -> Option[i64] {
+  if other == 0 { None } else { Some(value % other) }
+}
+
 pub fn saturating_add(value: i64, other: i64) -> i64 {
   match checked_add(value, other) {
     Some(result) => result

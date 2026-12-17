@@ -74,6 +74,16 @@ pub fn checked_mul(value: usize, other: usize) -> Option[usize] {
   }
 }
 
+/// `None` if `other` is zero.
+pub fn checked_div(value: usize, other: usize) -> Option[usize] {
+  if other == 0 { None } else { Some(value / other) }
+}
+
+/// `None` if `other` is zero.
+pub fn checked_rem(value: usize, other: usize) -> Option[usize] {
+  if other == 0 { None } else { Some(value % other) }
+}
+
 pub fn saturating_add(value: usize, other: usize) -> usize {
   match checked_add(value, other) {
     Some(result) => result

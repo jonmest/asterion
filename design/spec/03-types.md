@@ -72,7 +72,7 @@
 
 ## 9. Numbers
 These rules hold in every build and on every target.
-- **[TYP-43]** **Overflow:** Integer arithmetic whose result does not fit its type panics. The functions `wrapping_add`, `saturating_add`, and `checked_add` (which returns an `Option`), and their equivalents for the other operators, choose a different behavior.
+- **[TYP-43]** **Overflow:** Integer arithmetic whose result does not fit its type panics. The functions `wrapping_add`, `saturating_add`, and `checked_add` (which returns an `Option`), and their equivalents for the other operators, choose a different behavior. `checked_div` and `checked_rem` also return `None` if the divisor is zero. Division and remainder have no wrapping or saturating function.
 - **[TYP-44]** **Division:** Integer `/` rounds toward zero, and the result of `%` has the sign of the left operand. Dividing by zero panics.
 - **[TYP-45]** **`usize`:** Used for sizes and indices. It holds 0 to 2^53 - 1 on every target, so it is exact on JS as well.
 - **[TYP-46]** **Conversions:** `to_i64()` and similar functions exist only where every value fits. Otherwise the function is `try_to_i32()` and returns an `Option`. Float to integer drops the fraction. Integer to float, where precision can be lost, is `round_to_f64()`.

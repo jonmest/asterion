@@ -74,6 +74,16 @@ pub fn checked_mul(value: u8, other: u8) -> Option[u8] {
   }
 }
 
+/// `None` if `other` is zero.
+pub fn checked_div(value: u8, other: u8) -> Option[u8] {
+  if other == 0 { None } else { Some(value / other) }
+}
+
+/// `None` if `other` is zero.
+pub fn checked_rem(value: u8, other: u8) -> Option[u8] {
+  if other == 0 { None } else { Some(value % other) }
+}
+
 pub fn saturating_add(value: u8, other: u8) -> u8 {
   match checked_add(value, other) {
     Some(result) => result
