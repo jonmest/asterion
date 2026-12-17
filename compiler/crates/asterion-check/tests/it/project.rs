@@ -133,10 +133,11 @@ impl Project {
         };
         let (scopes, problems) = module_scopes(files, &program);
         self.diagnostics.extend(problems);
+        let without_prelude = asterion_resolve::needed_by_prelude(&program, files[0].id);
         let names = |index: usize| Names {
             program,
             own: &scopes[index],
-            prelude: (index > 1).then(|| &scopes[0]),
+            prelude: (!without_prelude.contains(&files[index].id)).then(|| &scopes[0]),
         };
         let mut signatures: Vec<(ItemId, Signature)> = Vec::new();
         let mut bodies = Vec::new();

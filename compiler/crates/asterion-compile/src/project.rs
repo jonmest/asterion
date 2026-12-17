@@ -16,9 +16,6 @@ use crate::code::{traits, unsupported};
 use crate::files::File;
 use crate::start;
 
-/// How many modules cannot use the prelude: the prelude itself and `std/list`, which it imports.
-const WITHOUT_PRELUDE: usize = 2;
-
 /// The files of a program after parsing.
 pub(crate) struct Project<'symbols> {
     pub(crate) symbols: &'symbols SymbolTable,
@@ -149,8 +146,11 @@ impl Project<'_> {
         found: &mut Vec<Diagnostics>,
     ) -> Vec<Resolved<'program>> {
         let mut declarations = Vec::new();
-        for (index, (file, own)) in self.files().zip(scopes).enumerate() {
-            let prelude = scopes.first().filter(|_| index >= WITHOUT_PRELUDE);
+        let without_prelude = asterion_resolve::needed_by_prelude(&program, self.prelude.id);
+        for (file, own) in self.files().zip(scopes) {
+            let prelude = scopes
+                .first()
+                .filter(|_| !without_prelude.contains(&file.id));
             let names = Names {
                 program,
                 own,

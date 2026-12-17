@@ -12,7 +12,7 @@ use crate::project::Project;
 
 const PRELUDE: &str = include_str!("../../../../stdlib/src/prelude.ast");
 
-/// The other modules of the standard library. `std/list` is first, because the prelude imports it.
+/// The other modules of the standard library.
 const LIBRARY: [(&str, &str); 13] = [
     ("std/list", include_str!("../../../../stdlib/src/list.ast")),
     (
