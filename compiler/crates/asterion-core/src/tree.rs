@@ -226,6 +226,9 @@ pub enum Expr {
     /// clause for it, and not in closures or other handlers inside of the clause. The value is the
     /// result of the whole `Handle`.
     Resume(ExprId),
+    /// Runs this code when the block ends, however it ends except by a panic (EXP-33). The code that
+    /// was deferred last runs first. This is only the value of a step whose pattern is `Any`.
+    Defer(ExprId),
     /// Catches a failure. The result is `Ok` or `Err` (EFF-19).
     Try {
         /// The handler, whose type is the effect that it catches. Only the code in `value` uses it.

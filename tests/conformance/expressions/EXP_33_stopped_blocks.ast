@@ -1,0 +1,117 @@
+// Deferred code runs when a handler stops the block, and before the code around the handler goes on.
+
+effect Log { fn write(step: i32) -> Unit }
+effect Ask { fn ask() -> i32 }
+
+// The steps in the order in which they happen, as the digits of a number.
+fn order[E](code: fn() -> Unit / {Log | E}) -> i32 / E {
+  let (steps, _) = handle code() {
+    Log.write(step) => {
+      let (later, place) = resume(())
+      (step * place + later, place * 10)
+    }
+    return () => (0, 1)
+  }
+  steps
+}
+
+fn fails() -> i32 / {Log, Fail[String]} {
+  defer Log.write(3)
+  defer Log.write(2)
+  Log.write(1)
+  Fail.raise("no")
+}
+
+test "a failure" {
+  let steps = order(|| {
+    let result = try fails()
+    Log.write(match result { Ok(_) => 8, Err(_) => 4 })
+  })
+  assert(steps == 1234)
+}
+
+fn unwrap(value: Result[i32, String]) -> i32 / {Log, Fail[String]} {
+  defer Log.write(1)
+  value? + 1
+}
+
+test "a question mark" {
+  assert(order(|| { let _ = try unwrap(Err("no")) }) == 1)
+  assert(order(|| { let _ = try unwrap(Ok(1)) }) == 1)
+}
+
+test "all blocks up to the handler" {
+  let steps = order(|| {
+    let _ = try {
+      defer Log.write(4)
+      { defer Log.write(9); () }
+      fails()
+    }
+    Log.write(5)
+  })
+  assert(steps == 912345)
+}
+
+test "a clause without resume" {
+  let steps = order(|| {
+    let value = handle {
+      defer Log.write(2)
+      Ask.ask()
+    } {
+      Ask.ask() => { Log.write(1); 3 }
+    }
+    Log.write(value)
+  })
+  assert(steps == 123)
+}
+
+test "a clause that waits for the rest of the code" {
+  let steps = order(|| {
+    let _: Result[i32, Bool] = try {
+      handle {
+        let x = Ask.ask()
+        defer Log.write(1)
+        if x == 1 { Fail.raise(true) }
+        x
+      } {
+        Ask.ask() => {
+          defer Log.write(2)
+          let rest = resume(1)
+          Log.write(9)
+          rest
+        }
+      }
+    }
+    Log.write(3)
+  })
+  assert(steps == 123)
+}
+
+test "clauses that wait stop from the last to the first" {
+  let steps = order(|| {
+    let _: Result[i32, Bool] = try {
+      handle {
+        Ask.ask() + Ask.ask()
+      } {
+        Ask.ask() => {
+          defer Log.write(1)
+          let rest = resume(1)
+          if rest == 2 { Fail.raise(true) }
+          rest
+        }
+      }
+    }
+    Log.write(3)
+  })
+  assert(steps == 113)
+}
+
+test "a clause with deferred code after resume" {
+  let steps = order(|| {
+    let value = handle { Log.write(1); Ask.ask() + 1 } {
+      Ask.ask() => { defer Log.write(2); resume(2) }
+    }
+    Log.write(value)
+  })
+  assert(steps == 123)
+}

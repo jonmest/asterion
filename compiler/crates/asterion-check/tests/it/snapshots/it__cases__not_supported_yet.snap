@@ -27,7 +27,6 @@ fn d(x: i32) -> String { "a ${x}" }
 fn e() -> Unit { let _ = [1, 2] }
 fn f(x: Result[i32, i32]) -> i32 { x? }
 fn g(x: i32) -> i32 { x.abs() }
-fn h() -> Unit { defer assert(true) }
 fn i() -> i32 { i32.parse("1") }
 fn j(x: Option[i32]) -> Bool { x == None }
 fn k[T](x: T) -> T { x.copy() }
@@ -39,8 +38,7 @@ fn l() -> Unit { let _ = try i32.parse("1") }
 => main:5 error[EXP-42] `[1, 2]`: arrays are not supported yet (where a list is expected, this creates one, as in `let a: List[i32] = [1]`)
 => main:6 error[EFF-06] `x?`: this can fail with `i32`, but the type of `f` does not say so (write `/ {Fail[i32]}` after the type of the result)
 => main:7 error[EXP-39] `x.abs()`: functions of types that are built in are not supported yet
-=> main:8 error[EXP-32] `assert(true)`: `defer` is not supported yet
-=> main:9 error[EXP-40] `i32.parse`: functions of types that are built in are not supported yet
-=> main:10 error[TYP-23] `x == None`: operators for types such as `Option[i32]` are not supported yet
-=> main:11 error[EXP-39] `x.copy()`: functions of type parameters are not supported yet
-=> main:12 error[EXP-40] `i32.parse`: functions of types that are built in are not supported yet
+=> main:8 error[EXP-40] `i32.parse`: functions of types that are built in are not supported yet
+=> main:9 error[TYP-23] `x == None`: operators for types such as `Option[i32]` are not supported yet
+=> main:10 error[EXP-39] `x.copy()`: functions of type parameters are not supported yet
+=> main:11 error[EXP-40] `i32.parse`: functions of types that are built in are not supported yet

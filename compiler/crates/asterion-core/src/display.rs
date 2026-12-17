@@ -92,6 +92,10 @@ impl Code<'_> {
             Expr::Perform { .. } | Expr::Try { .. } | Expr::Handle { .. } | Expr::Resume(_) => {
                 self.effect(f, id, depth)
             }
+            Expr::Defer(value) => {
+                f.write_str("defer ")?;
+                self.write(f, *value, depth)
+            }
             Expr::Panic(message) => self.call(f, "panic!", &[*message], depth),
         }
     }

@@ -2,7 +2,11 @@
 const $ = (() => {
   class Panic extends Error {}
 
+  // Whether the program has a bug, so that nothing else should run.
+  let hasPanicked = false;
+
   const panic = (message) => {
+    hasPanicked = true;
     throw new Panic(message);
   };
 
@@ -26,7 +30,8 @@ const $ = (() => {
 
   // Runs code with handlers. A clause that returns a value continues the code with it, and one that
   // calls `stop` does not. A clause that does something after `resume` is a generator. It waits here
-  // until the code is done, and then gets the result.
+  // until the code is done, and then gets the result. If a handler further out stops the code, the
+  // clauses that wait are stopped as well.
   const handle = (handlers, run, finish = (value) => value) => {
     const owner = {};
     const waiting = [];
@@ -52,9 +57,34 @@ const $ = (() => {
       }
       return finish(value);
     };
-    let result = start();
-    while (waiting.length > 0) result = waiting.pop().next(result).value;
-    return result;
+    let next = () => start();
+    while (true) {
+      let result;
+      let stopped;
+      try {
+        result = next();
+      } catch (error) {
+        stopped = error;
+      }
+      const clause = waiting.pop();
+      if (clause === undefined) {
+        if (stopped !== undefined) throw stopped;
+        return result;
+      }
+      next = () => (stopped === undefined ? clause.next(result) : clause.throw(stopped)).value;
+    }
+  };
+
+  // Runs the deferred code of a block, the last one first. A handler further out cannot stop it.
+  const cleanUp = (deferred) => {
+    while (deferred.length > 0 && !hasPanicked) {
+      try {
+        deferred.pop()();
+      } catch (error) {
+        if (error instanceof Stop) panic("a handler stopped the code of a `defer`");
+        throw error;
+      }
+    }
   };
 
   // A value in a message.
@@ -75,6 +105,7 @@ const $ = (() => {
 
   // Why a test fails, or nothing if it passes. `effects` are the ways in which it can fail.
   const problem = (run, effects) => {
+    hasPanicked = false;
     const fail = (stop) => [{ raise: (error) => stop(`it failed with ${show(error)}`) }];
     const start = (handler) => {
       run(Object.fromEntries(effects.map((name) => [name, handler])));
@@ -105,6 +136,7 @@ const $ = (() => {
       elements.reduceRight((rest, first) => ({ tag: "Link", _0: first, _1: rest }), rest),
 
     handle,
+    cleanUp,
 
     // `try`. Gives the variants of `Result` in the prelude.
     attempt: (run) =>

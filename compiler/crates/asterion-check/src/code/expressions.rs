@@ -279,10 +279,7 @@ impl Checker<'_, '_> {
                 annotation,
                 value,
             } => self.let_(pattern, annotation, value),
-            Statement::Defer(value) => {
-                let node = self.node(value);
-                self.fail(SpecRule::EXP_32, node, written::not_supported("`defer` is"));
-            }
+            Statement::Defer(value) => self.defer(value),
             Statement::Expression(value) => {
                 let ty = self.expr(value, None);
                 self.check_not_ignored(value, ty);

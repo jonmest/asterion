@@ -55,6 +55,8 @@ pub(crate) enum Because {
     Answer(Symbol),
     /// It is the result of a `handle`.
     Handled,
+    /// It is the code of a `defer`.
+    Deferred,
 }
 
 impl Checker<'_, '_> {
@@ -128,6 +130,7 @@ impl Checker<'_, '_> {
             | Because::Handled
             | Because::Branch(_) => SpecRule::TYP_15,
             Because::Answer(_) => SpecRule::EFF_12,
+            Because::Deferred => SpecRule::EXP_32,
         };
         let report = self.explain(Report::new(rule, place, message), want);
         if are_numbers {
@@ -166,6 +169,7 @@ impl Checker<'_, '_> {
             | Because::Left(_)
             | Because::Rest
             | Because::NoElse
+            | Because::Deferred
             | Because::Handled => "this".to_owned(),
         }
     }
@@ -192,6 +196,7 @@ impl Checker<'_, '_> {
             Because::NoElse => report.note("an `if` without `else` has no value"),
             Because::Test => report.note("a test has no result"),
             Because::Handled => report.note("this is the result of the whole `handle`"),
+            Because::Deferred => report.note("the code of a `defer` has no value"),
             Because::ClosureResult => report.note("this is the result of the closure"),
             Because::Argument { .. }
             | Because::ClosureParameter

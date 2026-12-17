@@ -20,7 +20,7 @@ Core ──────────────────►   asterion-js: tu
 messages from every step ►  asterion-render: shows them in the terminal
 ```
 
-`asterion test` runs all steps, and then the tests of a program with Node. So far, it supports whole numbers, `Bool`, tuples, records, sum types, lists, `let`, `if`, `match`, functions, including closures and generic ones, and effects with `handle`, `resume`, `try`, and `?`. The steps before it understand more.
+`asterion test` runs all steps, and then the tests of a program with Node. So far, it supports whole numbers, `Bool`, tuples, records, sum types, lists, `let`, `if`, `match`, functions, including closures and generic ones, and effects with `handle`, `resume`, `try`, `?`, and `defer`. The steps before it understand more.
 
 We will follow this line through the steps:
 
@@ -159,11 +159,23 @@ $.handle(
 
 What a clause returns is the answer. A clause without `resume` calls `$stop` instead, which leaves the code in the `handle`. A clause that does something after `resume` is written with `$pause`. It becomes a **generator**, and continues when the code in the `handle` is done.
 
+If the code stops, JavaScript must still run what `defer` prepared. A block with `defer` keeps a list of functions, and calls them in `finally`. This is `{ defer close(); read() }`:
+
+```js
+const deferred = [];
+try {
+  deferred.push(() => $close());
+  return $read();
+} finally {
+  $.cleanUp(deferred);
+}
+```
+
 Decisions [0013](../design/decisions/0013-failures-in-javascript.md) and [0014](../design/decisions/0014-handlers-in-javascript.md) say why.
 
 This crate sees only Core. Machine code will start from Core as well, so nothing before it has to change. [Decision 0011](../design/decisions/0011-core-and-javascript.md) says more.
 
-**Start reading at:** `code.rs`, then `effects.rs` and `handlers.rs`.
+**Start reading at:** `code.rs`, then the files in `effects/`.
 
 ## The Small Crates
 | Crate | Job |

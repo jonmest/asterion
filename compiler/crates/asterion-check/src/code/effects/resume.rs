@@ -37,6 +37,7 @@ pub(crate) enum Impossible {
     Outside,
     Closure,
     Guard,
+    Deferred,
     /// The operation never returns.
     Never(Symbol),
     /// The code is in a `try` or `handle` inside of the clause.
@@ -142,6 +143,10 @@ impl Checker<'_, '_> {
             }
             Impossible::Guard => {
                 let message = "the condition of an arm cannot `resume`";
+                (SpecRule::EFF_14, message.to_owned())
+            }
+            Impossible::Deferred => {
+                let message = "the code of a `defer` cannot `resume`";
                 (SpecRule::EFF_14, message.to_owned())
             }
             Impossible::Never(operation) => {

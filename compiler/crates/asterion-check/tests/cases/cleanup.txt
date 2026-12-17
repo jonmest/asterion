@@ -1,0 +1,15 @@
+effect Exit { fn quit() -> Never; fn log(text: String) -> Unit }
+effect Log { fn write(text: String) -> Unit }
+fn check(x: i32) -> Unit / {Fail[String]} { if x > 1 { Fail.raise("a") } }
+fn leave() -> Unit / {Exit} { Exit.quit() }
+fn a() -> Unit { defer 1 }
+fn b() -> Unit / {Fail[String]} { defer check(1) }
+fn c() -> Unit { defer check(1) }
+fn d(x: Result[Unit, i32]) -> Unit / {Fail[i32]} { defer x? }
+fn e() -> Unit / {Exit} { defer Exit.quit() }
+fn g() -> Unit / {Exit} { defer leave() }
+fn h[E](code: fn() -> Unit / E) -> Unit / E { defer code() }
+fn i() -> Unit { defer try check(1) }
+fn k() -> Unit { defer Log.write("a") }
+fn l() -> i32 / {Log} { handle { Log.write("a"); 1 } { Log.write(_) => { defer { let _ = resume(()) }; 2 } } }
+fn o() -> Unit { defer { let later = |x| check(x); later(1) } }

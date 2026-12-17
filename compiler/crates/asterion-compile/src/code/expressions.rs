@@ -254,8 +254,11 @@ impl Lowering<'_, '_> {
                 value: self.expr(*value)?,
             }),
             Statement::Defer(value) => {
-                let node = self.node(*value);
-                Err(self.broken(node, "`defer` is in checked code"))
+                let value = self.expr(*value)?;
+                Ok(Step {
+                    pattern: self.patterns.alloc(Pattern::Any),
+                    value: self.expressions.alloc(Expr::Defer(value)),
+                })
             }
         }
     }

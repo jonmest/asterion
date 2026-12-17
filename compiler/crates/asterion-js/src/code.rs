@@ -8,6 +8,8 @@ use asterion_core::{
 use asterion_span::{ItemId, UnorderedMap, UnorderedSet};
 
 use crate::effects::calls::HANDLERS;
+use crate::effects::cleanup;
+use crate::effects::cleanup::Deferring;
 use crate::effects::handlers;
 use crate::effects::handlers::STOP;
 use crate::effects::hidden::HiddenParameters;
@@ -47,6 +49,8 @@ pub(crate) struct Code<'program> {
     variables: UnorderedMap<VariableId, String>,
     /// The names of values that patterns look at more than once.
     pub(crate) named_values: UnorderedMap<ExprId, String>,
+    /// The lists of deferred code, for the blocks that have some.
+    pub(crate) deferred: UnorderedMap<ExprId, String>,
     /// The expressions that contain a `resume` for the clause around them.
     pub(crate) resuming: UnorderedSet<ExprId>,
     /// If a loop repeats the function, and closures can keep its parameters: the names of the
@@ -67,6 +71,7 @@ impl<'program> Code<'program> {
             variables.insert(id, names.unique(&variable.name));
         }
         let named_values = matches::name_values(body, &mut names);
+        let deferred = cleanup::name_lists(body, &mut names);
         let hidden_parameters = own.map_or_else(Vec::new, |own| shared.hidden_parameters(own));
         let mut code = Self {
             body,
@@ -75,6 +80,7 @@ impl<'program> Code<'program> {
             hidden_parameters,
             variables,
             named_values,
+            deferred,
             resuming: handlers::resuming(body),
             changing: None,
         };
@@ -129,6 +135,11 @@ impl<'program> Code<'program> {
         let space = indent(depth);
         match &self.body.expressions[id] {
             Expr::Block { steps, value } => {
+                if let Some(list) = self.deferred.get(&id) {
+                    let value = *value;
+                    let block = Deferring { list, steps, value };
+                    return self.block_with_cleanup(block, target, depth);
+                }
                 let mut text = String::new();
                 for step in steps {
                     text.push_str(&self.step(*step, depth));
@@ -177,6 +188,7 @@ impl<'program> Code<'program> {
             | Expr::Perform { .. }
             | Expr::Handle { .. }
             | Expr::Resume(_)
+            | Expr::Defer(_)
             | Expr::Try { .. }
             | Expr::Panic(_) => self.last(id, target, depth),
         }
@@ -243,6 +255,8 @@ impl<'program> Code<'program> {
             Expr::Arithmetic { .. } | Expr::Negate { .. } | Expr::Compare { .. } => {
                 self.calculation(id, depth)
             }
+            // The block around it takes care of this.
+            Expr::Defer(_) => String::new(),
             Expr::Not(operand) => format!("!{}", self.operand(*operand, depth)),
             Expr::Panic(message) => format!("$.panic({})", self.expr(*message, depth)),
         }
@@ -370,6 +384,7 @@ impl<'program> Code<'program> {
             | Expr::Perform { .. }
             | Expr::Handle { .. }
             | Expr::Resume(_)
+            | Expr::Defer(_)
             | Expr::Try { .. }
             | Expr::Panic(_) => false,
         };

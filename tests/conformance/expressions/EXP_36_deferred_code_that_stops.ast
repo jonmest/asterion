@@ -1,0 +1,37 @@
+// A handler cannot stop deferred code. That is a bug in the program, and nothing runs after a bug.
+
+effect Log { fn write(step: i32) -> Unit }
+
+fn work() -> i32 / {Log} {
+  defer Log.write(1)
+  2
+}
+
+// panics: a handler stopped the code of a `defer`
+test "a handler around the block" {
+  assert(handle work() { Log.write(_) => 3 } == 3)
+}
+
+// panics: a handler stopped the code of a `defer`
+test "a handler further out" {
+  let _: Result[i32, Bool] = try {
+    handle work() { Log.write(_) => { Fail.raise(true); resume(()) } }
+  }
+}
+
+// panics: first
+test "a panic does not run deferred code" {
+  defer panic("second")
+  panic("first")
+}
+
+// panics: second
+test "the code that was deferred last panics first" {
+  defer panic("first")
+  defer panic("second")
+}
+
+test "the next test runs its deferred code again" {
+  let result = handle work() { Log.write(step) => resume(()) + step }
+  assert(result == 3)
+}

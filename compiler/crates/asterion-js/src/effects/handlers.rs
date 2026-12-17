@@ -56,6 +56,7 @@ fn parts(expr: &Expr) -> Vec<ExprId> {
         | Expr::Negate { operand: value, .. }
         | Expr::Not(value)
         | Expr::Resume(value)
+        | Expr::Defer(value)
         | Expr::Panic(value) => vec![*value],
         Expr::Literal(_)
         | Expr::Variable(_)
@@ -130,6 +131,7 @@ impl Code<'_> {
     fn ends_with_resume(&self, id: ExprId) -> bool {
         let is_free = |id: ExprId| !self.resuming.contains(&id);
         match &self.body.expressions[id] {
+            Expr::Block { .. } if self.deferred.get(&id).is_some() => is_free(id),
             Expr::Block { steps, value } => {
                 steps.iter().all(|step| is_free(step.value)) && self.ends_with_resume(*value)
             }
@@ -156,6 +158,7 @@ impl Code<'_> {
             | Expr::Not(_)
             | Expr::Perform { .. }
             | Expr::Handle { .. }
+            | Expr::Defer(_)
             | Expr::Try { .. }
             | Expr::Panic(_) => is_free(id),
         }

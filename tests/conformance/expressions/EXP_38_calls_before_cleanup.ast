@@ -1,0 +1,19 @@
+// A function that calls itself in a block with deferred code still has to run that code.
+
+effect Add { fn add(n: i32) -> Unit }
+
+fn count(n: i32) -> Unit / {Add} {
+  if n > 0 {
+    defer Add.add(n)
+    count(n - 1)
+  }
+}
+
+fn skip(n: i32) -> Unit / {Add} {
+  if n > 100 { skip(n - 1) } else if n > 0 { defer Add.add(1); skip(n - 1) }
+}
+
+test "each call runs its own deferred code" {
+  assert(handle count(4) { Add.add(n) => resume(()) + n, return () => 0 } == 10)
+  assert(handle skip(100000) { Add.add(n) => resume(()) + n, return () => 0 } == 100)
+}

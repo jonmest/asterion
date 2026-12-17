@@ -71,6 +71,12 @@ fn handlers() {
     assert_snapshot!(report(include_str!("../cases/handlers.txt")));
 }
 
+// [EXP-32], [EXP-35], [EXP-36], [EFF-14]
+#[test]
+fn cleanup() {
+    assert_snapshot!(report(include_str!("../cases/cleanup.txt")));
+}
+
 #[test]
 fn not_supported_yet() {
     assert_snapshot!(report(include_str!("../cases/unsupported.txt")));

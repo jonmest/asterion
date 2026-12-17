@@ -29,7 +29,10 @@ impl Code<'_> {
     /// Whether calling the same function again is the last thing that can happen.
     pub(crate) fn ends_with_itself(&self, id: ExprId) -> bool {
         match &self.body.expressions[id] {
-            Expr::Block { value, .. } => self.ends_with_itself(*value),
+            // Deferred code still has to run after the call (EXP-38).
+            Expr::Block { value, .. } => {
+                self.deferred.get(&id).is_none() && self.ends_with_itself(*value)
+            }
             Expr::Match { arms, .. } => arms.iter().any(|arm| self.ends_with_itself(arm.value)),
             Expr::Call { function, .. } => Some(*function) == self.own,
             Expr::Literal(_)
@@ -50,6 +53,7 @@ impl Code<'_> {
             | Expr::Perform { .. }
             | Expr::Handle { .. }
             | Expr::Resume(_)
+            | Expr::Defer(_)
             | Expr::Try { .. }
             | Expr::Panic(_) => false,
         }

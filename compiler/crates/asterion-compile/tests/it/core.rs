@@ -144,3 +144,14 @@ fn passed() -> fn(i32) -> i32 / {Store} { Store.load }
 "
     ));
 }
+
+// [EXP-32]
+#[test]
+fn deferred_code() {
+    assert_snapshot!(core(
+        "
+effect Log { fn write(step: i32) -> Unit }
+fn work() -> i32 / {Log} { defer Log.write(2); Log.write(1); defer { let x = 3; Log.write(x) }; 4 }
+"
+    ));
+}

@@ -3,8 +3,8 @@
 use std::mem;
 
 use asterion_diag::Report;
-use asterion_resolve::{ExprId, SignatureKind};
-use asterion_span::{NodeId, Symbol};
+use asterion_resolve::{Expr, ExprId, SignatureKind};
+use asterion_span::{ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
 
 use crate::checker::Checker;
@@ -49,8 +49,10 @@ pub(crate) struct Performed {
     /// Effects that were caught.
     pub(crate) caught: Vec<TyId>,
     /// What was called.
-    name: Option<Symbol>,
-    node: NodeId,
+    pub(crate) name: Option<Symbol>,
+    /// The effect that it belongs to, if it is an operation.
+    pub(crate) operation: Option<ItemId>,
+    pub(crate) node: NodeId,
 }
 
 /// Effects that have to be among others.
@@ -84,9 +86,20 @@ impl Checker<'_, '_> {
                 row,
                 caught: Vec::new(),
                 name,
+                operation: self.called_effect(id),
                 node: self.node(id),
             });
         }
+    }
+
+    /// The effect of the operation that an expression calls, if it calls one.
+    fn called_effect(&self, id: ExprId) -> Option<ItemId> {
+        if let Expr::Call { function, .. } = self.body.expressions[id].content
+            && let Expr::Operation { effect, .. } = self.body.expressions[function].content
+        {
+            return Some(effect);
+        }
+        None
     }
 
     pub(crate) fn pass_on(&mut self, mut new: Performed) {
@@ -129,6 +142,7 @@ impl Checker<'_, '_> {
                     row: from,
                     caught: Vec::new(),
                     name: None,
+                    operation: None,
                     node,
                 },
                 to,
@@ -237,7 +251,7 @@ impl Checker<'_, '_> {
     }
 
     /// What code can do, as the start of a message.
-    fn can(&self, effect: TyId, name: Option<Symbol>) -> String {
+    pub(crate) fn can(&self, effect: TyId, name: Option<Symbol>) -> String {
         let text = self.writer().text(effect);
         let subject = match name {
             Some(name) => format!("`{}`", self.text(name)),
@@ -282,6 +296,7 @@ impl Checker<'_, '_> {
                 row,
                 caught: Vec::new(),
                 name: None,
+                operation: None,
                 node: self.node(self.body.value),
             });
         }

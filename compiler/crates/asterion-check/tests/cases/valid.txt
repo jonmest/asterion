@@ -314,3 +314,12 @@ fn discount_all() -> Unit { handle { discount(1); discount(2) } {
 fn get_total() -> i32 { 1 }
 fn i(load: fn(i32) -> Order / {Store}) -> Unit {}
 fn j() -> Unit { i(Store.load) }
+----
+effect Exit { fn quit() -> Never; fn log(text: String) -> Unit }
+fn check(x: i32) -> Unit / {Fail[String]} { if x > 1 { Fail.raise("a") } }
+fn a() -> Unit / {Exit} { defer Exit.log("a"); defer { let _ = try check(1) } }
+fn b() -> Unit { defer panic("a") }
+fn c() -> Unit / {Exit} { defer handle Exit.quit() { Exit.quit() => (), Exit.log(_) => resume(()) } }
+fn d() -> Unit / {Exit} {
+  defer { let later = |x| try check(x); let _ = later(1) }
+}

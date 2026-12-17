@@ -12,7 +12,7 @@ use asterion_spec::SpecRule;
 
 use crate::checked::Checked;
 use crate::code::effects::resume::{Impossible, Resume};
-use crate::code::effects::scopes::{Limit, Need, Scope};
+use crate::code::effects::scopes::{Limit, Need, Performed, Scope};
 use crate::code::literals::Number;
 use crate::code::operators::Demand;
 use crate::context::Context;
@@ -41,6 +41,8 @@ pub(crate) struct Checker<'program, 'body> {
     pub(crate) scopes: Vec<Scope>,
     /// Effects that can only be compared once more is known.
     pub(crate) needs: Vec<Need>,
+    /// The effects of deferred code.
+    pub(crate) deferred: Vec<Performed>,
     /// Whether `resume` can be called.
     pub(crate) resume: Resume,
     /// The variables that can be used right now.
@@ -81,6 +83,7 @@ pub fn check_body(
         results: Vec::new(),
         scopes: Vec::new(),
         needs: Vec::new(),
+        deferred: Vec::new(),
         resume: Resume::Impossible(Impossible::Outside),
         visible: Vec::new(),
         holes: Vec::new(),
@@ -282,6 +285,7 @@ impl<'program> Checker<'program, '_> {
     fn finish(&mut self) -> Checked {
         self.settle_effects();
         self.check_effects_of_test();
+        self.check_deferred();
         self.unifier.use_defaults();
         self.report_unknown();
         self.check_demands();

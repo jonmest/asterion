@@ -1,0 +1,30 @@
+---
+source: crates/asterion-check/tests/it/cases.rs
+expression: "report(include_str!(\"../cases/cleanup.txt\"))"
+---
+effect Exit { fn quit() -> Never; fn log(text: String) -> Unit }
+effect Log { fn write(text: String) -> Unit }
+fn check(x: i32) -> Unit / {Fail[String]} { if x > 1 { Fail.raise("a") } }
+fn leave() -> Unit / {Exit} { Exit.quit() }
+fn a() -> Unit { defer 1 }
+fn b() -> Unit / {Fail[String]} { defer check(1) }
+fn c() -> Unit { defer check(1) }
+fn d(x: Result[Unit, i32]) -> Unit / {Fail[i32]} { defer x? }
+fn e() -> Unit / {Exit} { defer Exit.quit() }
+fn g() -> Unit / {Exit} { defer leave() }
+fn h[E](code: fn() -> Unit / E) -> Unit / E { defer code() }
+fn i() -> Unit { defer try check(1) }
+fn k() -> Unit { defer Log.write("a") }
+fn l() -> i32 / {Log} { handle { Log.write("a"); 1 } { Log.write(_) => { defer { let _ = resume(()) }; 2 } } }
+fn o() -> Unit { defer { let later = |x| check(x); later(1) } }
+=> main:5 error[EXP-32] `1`: this should be `Unit`, but is `i32` (the code of a `defer` has no value)
+=> main:6 error[EXP-36] `check(1)`: `check` can fail with `String`, but the code of a `defer` cannot fail (catch the failure with `try`)
+=> main:7 error[EXP-36] `check(1)`: `check` can fail with `String`, but the code of a `defer` cannot fail (catch the failure with `try`)
+=> main:8 error[EXP-36] `x?`: this can fail with `i32`, but the code of a `defer` cannot fail (catch the failure with `try`)
+=> main:9 error[EXP-36] `Exit.quit()`: `quit` can use the effect `Exit`, but the code of a `defer` has to finish (handle the effect with `handle`)
+=> main:10 error[EXP-36] `leave()`: `leave` can use the effect `Exit`, but the code of a `defer` has to finish (handle the effect with `handle`)
+=> main:11 error[EXP-36] `code()`: `code` can have any effect of `E`, but the code of a `defer` has to finish (a failure could be among them, and the code here cannot catch it)
+=> main:12 error[EXP-32] `try check(1)`: this should be `Unit`, but is `Result[Unit, String]` (the code of a `defer` has no value)
+=> main:13 error[EFF-06] `Log.write("a")`: `write` can use the effect `Log`, but the type of `k` does not say so (write `/ {Log}` after the type of the result)
+=> main:14 error[EFF-14] `resume`: the code of a `defer` cannot `resume`
+=> main:15 error[EXP-36] `later(1)`: `later` can fail with `String`, but the code of a `defer` cannot fail (catch the failure with `try`)

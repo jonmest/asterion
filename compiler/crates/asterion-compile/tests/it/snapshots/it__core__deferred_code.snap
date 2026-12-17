@@ -1,0 +1,13 @@
+---
+source: crates/asterion-compile/tests/it/core.rs
+expression: "core(\"\neffect Log { fn write(step: i32) -> Unit }\nfn work() -> i32 / {Log} { defer Log.write(2); Log.write(1); defer { let x = 3; Log.write(x) }; 4 }\n\")"
+---
+fn work() / {Log} {
+  defer perform Log.write(2i32)
+  perform Log.write(1i32)
+  defer {
+    let #0 x: i32 = 3i32
+    perform Log.write(#0)
+  }
+  4i32
+}
