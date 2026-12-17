@@ -1,7 +1,7 @@
 //! Checks an implementation as a whole.
 
 use asterion_diag::{Diagnostics, Location, Report};
-use asterion_resolve::{Generic, Implementation, Signature, SignatureKind, Trait, TypeRef};
+use asterion_resolve::{Generic, Implementation, ParamId, Signature, SignatureKind, Trait};
 use asterion_span::{ItemId, NodeId, UnorderedMap};
 use asterion_spec::SpecRule;
 
@@ -68,7 +68,7 @@ pub(crate) fn check(
     let Some(target) = check.target(&mut types) else {
         return;
     };
-    check.parameters();
+    check.parameters(&types, target);
     let Ok(of) = implementation.of else { return };
     if context.is_no_fail(of) {
         let message = "`NoFail` cannot be implemented, because it is only for effects";
@@ -107,13 +107,12 @@ impl Check<'_, '_> {
     }
 
     /// Looks for type parameters that nothing decides (TYP-41).
-    fn parameters(&mut self) {
+    fn parameters(&mut self, types: &Types, target: TyId) {
         let signature = self.signature;
+        let mentioned = types.all_parts(target);
         for (position, generic) in signature.generics.iter().enumerate() {
-            let mut mentioned = signature.types.iter();
-            let is_mentioned = mentioned.any(|(_, ty)| {
-                matches!(&ty.content, TypeRef::Param(param) if param.position() == position)
-            });
+            let parameter = Ty::Param(ParamId::new(position));
+            let is_mentioned = mentioned.iter().any(|ty| *types.get(*ty) == parameter);
             if !is_mentioned && !has_namesake(generic, &signature.generics) {
                 let name = self.context.text(generic.name);
                 let message = format!(
@@ -177,6 +176,9 @@ impl Check<'_, '_> {
         let Some(other) = self.context.implementation(other) else {
             return false;
         };
+        if written::has_row_parameters(other.signature) {
+            return false;
+        }
         let own = Implemented {
             item: self.item,
             signature: self.signature,

@@ -24,3 +24,15 @@ import std/console.{Console}
 trait Save { fn save(self) -> Unit / {Fail[String]}; fn load() -> Unit }
 impl Save for i32 { fn save(self) -> Unit / {Fail[i32]} { () }; fn load() -> Unit / {Console} { () } }
 impl Save for i64 { fn save(self) -> Unit / {Console, Fail[String]} { () }; fn load() -> Unit { () } }
+----
+trait Run { fn run(x: Self) -> i32 }
+impl[T] Run for Option[T] { fn run(x: Option[String]) -> i32 / T { 1 } }
+----
+trait Save { fn one(self) -> Unit / {Fail[String]}; fn two(self) -> Unit / {Fail[Option]} }
+impl Save for i32 {
+  fn one(self) -> Unit / {Fail[String], Fail[i32]} { () }
+  fn two(self) -> Unit / {Fail[String]} { () }
+}
+----
+trait Run { fn run[E](self) -> i32 }
+impl Run for i32 { fn run[E](self) -> i32 / E { 1 } }

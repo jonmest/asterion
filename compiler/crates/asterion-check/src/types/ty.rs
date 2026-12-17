@@ -94,19 +94,22 @@ impl Types {
 
     /// Whether any part of a type is not known because of an error.
     pub(crate) fn has_error(&self, ty: TyId) -> bool {
+        let parts = self.all_parts(ty);
+        parts.iter().any(|ty| matches!(self.get(*ty), Ty::Error(_)))
+    }
+
+    /// A type and everything inside of it, each of them once.
+    pub(crate) fn all_parts(&self, ty: TyId) -> Vec<TyId> {
         let mut seen = UnorderedSet::default();
+        let mut found = Vec::new();
         let mut left = vec![ty];
         while let Some(ty) = left.pop() {
-            if !seen.insert(ty) {
-                continue;
+            if seen.insert(ty) {
+                found.push(ty);
+                left.extend(self.get(ty).parts());
             }
-            let content = self.get(ty);
-            if let Ty::Error(_) = content {
-                return true;
-            }
-            left.extend(content.parts());
         }
-        false
+        found
     }
 
     pub(crate) fn depth(&self, id: TyId) -> usize {

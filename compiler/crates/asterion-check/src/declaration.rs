@@ -32,7 +32,10 @@ pub fn check_signature(item: ItemId, signature: &Signature, context: &Context<'_
     // The trait or implementation around a function checks its own type parameters.
     let outer = enclosing.map_or(0, |enclosing| enclosing.generics);
     for (position, generic) in signature.generics.iter().enumerate().skip(outer) {
-        let is_row = written::is_row(signature, ParamId::new(position));
+        let parameter = ParamId::new(position);
+        // The trait decides what an unused type parameter of an implementation stands for.
+        let is_row = written::is_row(signature, parameter)
+            || enclosing.is_some() && !written::is_type(signature, parameter);
         let mut problem = problem_of_generic(generic, &signature.kind, context);
         if problem.is_none() && !is_row {
             problem = bound_of_type(generic, context);
@@ -152,6 +155,10 @@ fn problem_of_generic(
             .is_ok_and(|of| !is_known(of) || !bound.bindings.is_empty())
     };
     let bound = generic.bounds.iter().find(is_unsupported)?;
+    if !bound.bindings.is_empty() {
+        let message = written::not_supported("associated types are");
+        return Some((bound.node, SpecRule::TYP_34, message));
+    }
     let message = written::not_supported("bounds are");
     Some((bound.node, SpecRule::TYP_20, message))
 }

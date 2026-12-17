@@ -27,3 +27,6 @@ import shapes.{Shape}
 type Square = i32
 impl Shape for Square { fn area(self) -> i32 { 1 } }
 impl[T] Shape for List[T] { fn area(self) -> i32 { 1 } }
+----
+trait Run { fn run[E](self) -> i32 / E; fn safe[E: NoFail](self) -> i32 / E }
+impl Run for i32 { fn run[E](self) -> i32 { 1 }; fn safe[E: NoFail](self) -> i32 { 1 } }

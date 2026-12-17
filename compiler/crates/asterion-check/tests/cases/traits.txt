@@ -43,3 +43,12 @@ impl Show for Own { fn show(self) -> String { "" } }
 impl Show for List[Own] { fn show(self) -> String { "" } }
 impl Show for i32 { fn show(self) -> String { "" } }
 impl[T] Show for T { fn show(self) -> String { "" } }
+----
+type Number[T] = i32
+trait Show { fn show(self) -> String }
+impl[T] Show for Number[T] { fn show(self) -> String { "" } }
+impl[T: Show[Item = i32]] Show for List[T] { fn show(self) -> String { "" } }
+----
+trait Show { fn show(self) -> String }
+impl[E] Show for fn() -> i32 / E { fn show(self) -> String { "" } }
+impl Show for fn() -> i32 { fn show(self) -> String { "" } }

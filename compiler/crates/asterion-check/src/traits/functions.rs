@@ -12,7 +12,7 @@ use crate::code::calls;
 use crate::context::{Context, Implemented};
 use crate::traits::declared;
 use crate::types::display::Writer;
-use crate::types::ty::{Ty, TyId, Types};
+use crate::types::ty::{Row, Ty, TyId, Types};
 use crate::types::unify::{Comparison, Unifier};
 use crate::types::written;
 use crate::types::written::{Source, Written};
@@ -83,6 +83,10 @@ impl<'signature> Side<'signature> {
 
     fn is_row(&self, position: usize) -> bool {
         written::is_row(self.signature, ParamId::new(self.outer + position))
+    }
+
+    fn is_type(&self, position: usize) -> bool {
+        written::is_type(self.signature, ParamId::new(self.outer + position))
     }
 }
 
@@ -194,7 +198,9 @@ impl<'program> Pair<'program, '_> {
         wanted: &Generic,
     ) -> Option<String> {
         let (is_row, should_be_row) = (self.own.is_row(position), self.wanted.is_row(position));
-        if is_row != should_be_row {
+        // A function without effects does not need to mention the parameter for them (EFF-09).
+        let is_unused = !is_row && !self.own.is_type(position);
+        if is_row != should_be_row && !(should_be_row && is_unused) {
             let what = if should_be_row { "effects" } else { "a type" };
             return Some(format!("in the trait, this stands for {what}"));
         }
@@ -224,7 +230,15 @@ impl<'program> Pair<'program, '_> {
             )
         });
         let mut arguments = vec![target];
-        arguments.extend(inner);
+        for (position, parameter) in inner.iter().enumerate() {
+            let is_unused_row = wanted.is_row(position) && !own.is_row(position);
+            arguments.push(if is_unused_row {
+                let row = Row::sorted(vec![*parameter]);
+                unifier.types.add(Ty::Row(row))
+            } else {
+                *parameter
+            });
+        }
         let mut types = |item, side: Side<'_>, arguments: &[TyId]| {
             Written::silent(context, item, &mut unifier.types, |all| {
                 let source = Source::new(&side.signature.types, arguments);
@@ -245,31 +259,47 @@ impl<'program> Pair<'program, '_> {
                 self.report(SpecRule::TYP_19, place, message);
             }
         }
-        self.compare_effects(&unifier, found.row, expected.row);
+        self.compare_effects(&mut unifier, &parameters, expected.row);
     }
 
     /// An implementation can have fewer effects than the trait allows (EFF-09).
-    fn compare_effects(&mut self, unifier: &Unifier, found: TyId, expected: TyId) {
-        let (Ty::Row(found), Ty::Row(expected)) = (unifier.get(found), unifier.get(expected))
-        else {
+    fn compare_effects(&mut self, unifier: &mut Unifier, parameters: &[TyId], expected: TyId) {
+        let Ty::Row(expected) = unifier.get(expected).clone() else {
             return;
         };
-        let mut effects = found.effects.iter();
-        let Some(extra) = effects.find(|effect| {
-            !unifier.types.has_error(**effect) && !expected.effects.contains(effect)
-        }) else {
+        let (context, own) = (self.context, self.own);
+        let source = Source::new(&own.signature.types, parameters);
+        for written in &own.function.effects.effects {
+            let found = Written::silent(context, self.item, &mut unifier.types, |all| {
+                all.effect(written, source)
+            });
+            let place = Location::node(self.item, written.node);
+            self.compare_effect(unifier, found, &expected, place);
+        }
+        // Anything else was reported as a type in the place of effects.
+        let variable = own.function.effects.variable;
+        if let Some(variable) = variable.filter(|id| written::is_row(own.signature, *id)) {
+            let found = unifier.types.add(Ty::Param(variable));
+            let place = self.context.name_of(self.item);
+            self.compare_effect(unifier, found, &expected, place);
+        }
+    }
+
+    fn compare_effect(
+        &mut self,
+        unifier: &mut Unifier,
+        found: TyId,
+        expected: &Row,
+        place: Location,
+    ) {
+        let mut expected = expected.effects.iter();
+        if expected.any(|other| unifier.compare(found, *other) != Comparison::Different)
+            || unifier.types.has_error(found)
+        {
             return;
-        };
-        let name = self.writer(unifier).text(*extra);
+        }
+        let name = self.writer(unifier).text(found);
         let message = format!("the trait does not allow the effect `{name}` here");
-        let mut written = self.own.function.effects.effects.iter();
-        let node = written.find(|effect| {
-            matches!(unifier.types.get(*extra), Ty::Effect(item, _) if *item == effect.effect)
-        });
-        let place = match node {
-            Some(effect) => Location::node(self.item, effect.node),
-            None => self.context.name_of(self.item),
-        };
         self.report(SpecRule::EFF_09, place, message);
     }
 

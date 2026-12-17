@@ -69,3 +69,15 @@ impl[T] Show for T { fn show(self) -> String { "" } }
 => main:5 error[TYP-21] `i32`: `Show` and this type both belong to other packages (two packages could do this in different ways; put the value into a type of your own, and implement the trait for that type)
 => main:6 error[TYP-21] `T`: `Show` and this type both belong to other packages (two packages could do this in different ways; put the value into a type of your own, and implement the trait for that type)
 => main:6 error[TYP-22] `T`: `Show` is already implemented for `T`, or for some of these types [line 3: the other implementation]
+
+type Number[T] = i32
+trait Show { fn show(self) -> String }
+impl[T] Show for Number[T] { fn show(self) -> String { "" } }
+impl[T: Show[Item = i32]] Show for List[T] { fn show(self) -> String { "" } }
+=> main:3 error[TYP-41] `T`: nothing says what `T` is, because the type of this implementation does not mention it
+=> main:4 error[TYP-34] `Show[Item = i32]`: associated types are not supported yet
+
+trait Show { fn show(self) -> String }
+impl[E] Show for fn() -> i32 / E { fn show(self) -> String { "" } }
+impl Show for fn() -> i32 { fn show(self) -> String { "" } }
+=> main:2 error[EFF-38] `Show`: implementations with effects as parameters are not supported yet
