@@ -78,11 +78,13 @@ fn check_generics(
     let enclosing = signature.enclosing;
     // The trait or implementation around a function checks its own type parameters.
     let outer = enclosing.map_or(0, |enclosing| enclosing.generics);
+    let around = enclosing.and_then(|enclosing| context.implementation(enclosing.item));
+    let is_in_implementation = around.is_some();
     for (position, generic) in signature.generics.iter().enumerate().skip(outer) {
         let parameter = ParamId::new(position);
         // The trait decides what an unused type parameter of an implementation stands for.
-        let is_row = written::is_row(signature, parameter)
-            || enclosing.is_some() && !written::is_type(signature, parameter);
+        let is_unused = is_in_implementation && !written::is_type(signature, parameter);
+        let is_row = written::is_row(signature, parameter) || is_unused;
         let mut problem = problem_of_generic(generic, &signature.kind, context);
         if problem.is_none() && !is_row {
             problem = bound_of_type(generic, context);

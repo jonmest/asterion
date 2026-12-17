@@ -36,3 +36,6 @@ impl Save for i32 {
 ----
 trait Run { fn run[E](self) -> i32 }
 impl Run for i32 { fn run[E](self) -> i32 / E { 1 } }
+----
+trait Run { fn run[E: NoFail](self) -> i32 }
+impl Run for i32 { fn run[E: NoFail](self) -> i32 { 1 } }
