@@ -122,3 +122,25 @@ fn hidden[E](code: fn() -> i32 / E) -> Result[i32, i32] / E { attempt(code) }
 "
     ));
 }
+
+// [EFF-11], [EFF-44]
+#[test]
+fn handlers() {
+    assert_snapshot!(core(
+        "
+effect Store { fn load(id: i32) -> i32; fn save(id: i32, total: i32) -> Unit }
+effect Db { fn query(table: i32) -> i32 / {Fail[Bool]} }
+fn update() -> Unit / {Store} { Store.save(total: Store.load(1), id: 2) }
+fn answer() -> Bool {
+  handle update() {
+    Store.load(id) => resume(id)
+    Store.save(_, total) => { let rest = resume(()); rest && total == 1 }
+    return () => true
+  }
+}
+fn query() -> i32 / {Db, Fail[Bool]} { Db.query(1) }
+fn caught() -> Result[i32, Bool] { try handle query() { Db.query(_) => resume(Err(false)) } }
+fn passed() -> fn(i32) -> i32 / {Store} { Store.load }
+"
+    ));
+}

@@ -1,0 +1,33 @@
+---
+source: crates/asterion-compile/tests/it/core.rs
+expression: "core(\"\neffect Store { fn load(id: i32) -> i32; fn save(id: i32, total: i32) -> Unit }\neffect Db { fn query(table: i32) -> i32 / {Fail[Bool]} }\nfn update() -> Unit / {Store} { Store.save(total: Store.load(1), id: 2) }\nfn answer() -> Bool {\n  handle update() {\n    Store.load(id) => resume(id)\n    Store.save(_, total) => { let rest = resume(()); rest && total == 1 }\n    return () => true\n  }\n}\nfn query() -> i32 / {Db, Fail[Bool]} { Db.query(1) }\nfn caught() -> Result[i32, Bool] { try handle query() { Db.query(_) => resume(Err(false)) } }\nfn passed() -> fn(i32) -> i32 / {Store} { Store.load }\n\")"
+---
+fn update() / {Store} {
+  let #0 total: i32 = perform Store.load(1i32)
+  let #1 id: i32 = 2i32
+  perform Store.save(#1, #0)
+}
+fn answer() handle update() with #1 {
+  #1 handler: Store
+    load(#0 id: i32) => resume(#0)
+    save(#2 value: i32, #3 total: i32) => {
+      let #4 rest: Bool = resume(())
+      match #4 {
+        true => equal(#3, 1i32)
+        false => false
+      }
+    }
+  return #5 value: Unit => {
+    let () = #5
+    true
+  }
+}
+fn query() / {Db, Fail[Bool]} match perform Db.query(1i32) {
+  Ok{_0: #0 value: i32} => #0
+  Err{_0: #1 error: Bool} => perform Fail[Bool].raise(#1)
+}
+fn caught() try #0 handler: Fail[Bool] handle query() with #0, #2 {
+  #2 handler: Db
+    query(#1 value: i32) => resume(Result[i32, Bool].Err { _0: false })
+}
+fn passed() |#0 value: i32| / {Store} perform Store.load(#0)

@@ -24,4 +24,4 @@ When code fails with `Fail.raise`, all calls up to the matching `try` end. `[ARC
 
 ## Reconsider if
 - Programs fail so often that `throw` takes a large part of their time.
-- Handlers that use `resume` need a method that could replace this one.
+- Handlers that use `resume` need a method that could replace this one. They do not: `0014-handlers-in-javascript.md` builds on it.

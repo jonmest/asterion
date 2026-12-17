@@ -24,6 +24,8 @@ Every technical word we use, sorted by where you meet it.
 | **Row variable** | "And whatever else": the `E` in `/ {Store \| E}` |
 | **Handler** | The code that answers the operations of an effect |
 | **Resume** | Continue the code that was waiting for an answer |
+| **Clause** | The part of a handler that answers one operation |
+| **Generator** | A JavaScript function that can wait in the middle and go on later |
 | **`Fail`** | The effect of functions that can fail. `try` catches the failure |
 | **Panic** | The program ends because of a bug |
 | **Mode** | A restriction on how a value is used. There is one: `local`, which means "do not keep it" |

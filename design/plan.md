@@ -13,7 +13,7 @@ Each step ends with something to try.
 |---|---|
 | 1. Core and JavaScript, and `asterion test` | The first tests run |
 | 2. Records, `match`, closures, and patterns for lists | Programs with their own types run |
-| 3. Basic effects: `effect`, `handle`, `resume`, `Fail`, `try`, `?`, `defer`, and `asterion run` | The idea that makes Asterion different can be tried |
+| 3. Basic effects: `effect`, `handle`, `resume`, `Fail`, `try`, and `?` work. Missing: `defer` and `asterion run` | The idea that makes Asterion different can be tried |
 | 4. Loops, arrays, text with `${...}`, traits | Programs of a few hundred lines |
 | 5. A program of that size, written in Asterion | We learn what is annoying, and change it |
 
