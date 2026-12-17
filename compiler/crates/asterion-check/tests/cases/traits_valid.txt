@@ -110,3 +110,18 @@ impl[T: Show] Show for Option[T] { fn show(self) -> i32 { match self { Some(x) =
 fn fine() -> i32 { Some(Some(Some(1))).show() }
 let first: i32 = 1.show() + second
 let second: i32 = Some(2).show()
+----
+trait Shape { fn unit() -> Self; fn area(self) -> i32; fn count() -> i32 { 1 } }
+type Square = { side: i32 }
+type Number = i32
+fn count() -> Bool { true }
+impl Shape for Square {
+  fn unit() -> Self { Self { side: i32.unit() } }
+  fn area(self) -> i32 { Self.unit().side + Self.sides() }
+}
+fn sides() -> i32 { 4 }
+impl Shape for i32 { fn unit() -> Self { 1 }; fn area(self) -> i32 { Self.count() } }
+impl Shape for (i32, i32) { fn unit() -> Self { (1, 1) }; fn area(self) -> i32 { Self.unit().area() } }
+impl[T: Shape] Shape for Option[T] { fn unit() -> Self { Some(T.unit()) }; fn area(self) -> i32 { 1 } }
+fn one() -> (Bool, i32, i32) { (Square.count(), Number.unit(), Square.area(Square.unit())) }
+fn two() -> i32 { let x: Option[Square] = Option.unit(); let unit: fn() -> Square = Square.unit; x.area() + unit().side }

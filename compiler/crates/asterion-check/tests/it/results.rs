@@ -111,10 +111,7 @@ fn check_complete(body: &Body, checked: &Checked, project: &Project) {
         if matches!(content, Expr::Constructor(_) | Expr::Record { .. }) {
             assert!(checked.created.get(&id).is_some(), "{content:?}");
         }
-        let is_function = matches!(
-            content,
-            Expr::Function(_) | Expr::TraitFunction { .. } | Expr::ParamFunction { .. }
-        );
+        let is_function = matches!(content, Expr::Function(_) | Expr::FunctionOf { .. });
         if is_method || is_function {
             let used = checked.functions.get(&id);
             let used = used.unwrap_or_else(|| panic!("{content:?} should be known"));

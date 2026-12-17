@@ -62,7 +62,6 @@ fn h() -> i32 { Self.new() }
 fn f() -> i32 { List.size() }
 fn g() -> i32 { Fail.rise() }
 fn h() -> i32 { Option.Soma(1) }
-=> main:1 error[MOD-24] `size`: there is no function `size` for the type `List`
 => main:2 error[MOD-24] `rise`: the effect `Fail` has no operation called `rise` (did you mean `raise`?)
 => main:3 error[TYP-40] `Soma`: this type has no variant called `Soma` (did you mean `Some`?)
 

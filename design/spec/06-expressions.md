@@ -90,6 +90,6 @@
 - **[EXP-39]** `value.name(args)` calls the function `name` from the module that defines the type of `value`, passing `value` as the first argument. If that module has no visible function `name`, it calls the trait method `name` implemented for the type. If several traits offer one, the call is a compile-time error; write `Trait.name(value, args)` instead. `tx.commit()` and `Tx.commit(tx)` are therefore the same call.
   - The type of `value` SHALL be known at that point; otherwise the compiler asks for an annotation.
   - The module does not need to be imported.
-- **[EXP-40]** `Type.name(args)` calls the function `name` from the module that defines `Type`. `Effect.name(args)` performs an effect operation; if the effect has no operation `name`, it calls the function `name` from the module that defines the effect.
+- **[EXP-40]** `Type.name(args)` calls the function `name` from the module that defines `Type`. If that module has no visible function `name`, it calls the one of a trait that `Type` implements, as in `[EXP-39]`. `Effect.name(args)` performs an effect operation; if the effect has no operation `name`, it calls the function `name` from the module that defines the effect.
 - **[EXP-41]** To call a function stored in a record field, put the field access in parentheses: `(button.on_click)(event)`.
 - **[EXP-42]** `items[i]` reads the element at index `i` of an `Array`, where `i: usize`. An index out of range is a `panic`. `items.get(i)` returns an `Option` instead.

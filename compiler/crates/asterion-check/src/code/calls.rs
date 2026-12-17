@@ -1,7 +1,7 @@
 //! Calls of functions, closures, and constructors (section 3 of the expressions chapter).
 
 use asterion_diag::Report;
-use asterion_resolve::{Argument, Constructor, Expr, ExprId, SignatureKind};
+use asterion_resolve::{Argument, Constructor, Expr, ExprId, FunctionOwner, SignatureKind};
 use asterion_span::{ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
 
@@ -146,10 +146,23 @@ impl Checker<'_, '_> {
             Some(self.function(id, item, node))
         } else if let Expr::Operation { effect, name } = *content {
             Some(self.operation(effect, name, node))
-        } else if let Expr::TraitFunction { of, name } = *content {
-            Some(self.function_of_trait(id, of, name, node))
-        } else if let Expr::ParamFunction { of, name } = *content {
-            Some(self.function_of_parameter(id, of, name, node))
+        } else if let Expr::FunctionOf { of, name } = *content {
+            Some(match of {
+                FunctionOwner::Trait(of) => self.function_of_trait(id, of, name, node),
+                FunctionOwner::Param(of) => self.function_of_parameter(id, of, name, node),
+                FunctionOwner::Primitive(of) => {
+                    let ty = self.unifier.types.primitive(of);
+                    self.function_of_type(id, ty, name, node)
+                }
+                FunctionOwner::Declared(item) => {
+                    let ty = self.created(item, None, node).ty;
+                    self.function_of_type(id, ty, name, node)
+                }
+                FunctionOwner::Own => match self.created_by_self(None, node) {
+                    Ok(created) => self.function_of_type(id, created.ty, name, node),
+                    Err(error) => Err(self.poison(error)),
+                },
+            })
         } else {
             None
         }

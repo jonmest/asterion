@@ -113,13 +113,40 @@ impl<'program> Checker<'program, '_> {
         if let Some(found) = self.trait_function(ty, name, Form::Value, node) {
             return found;
         }
-        let report = match owner {
-            Some(owner) => self.missing_function(ty, owner, name, node),
-            None => self.no_function(ty, name, node),
-        };
-        let report = self.with_advice_about_traits(report, ty, name, Form::Value);
+        let report = self.no_such_function(ty, name, Form::Value, node);
         let error = self.report(report);
         Err(self.poison(error))
+    }
+
+    /// The report about a function that neither the module of a type nor its traits have.
+    pub(crate) fn no_such_function(
+        &self,
+        ty: TyId,
+        name: Symbol,
+        form: Form,
+        node: NodeId,
+    ) -> Report {
+        let rule = match form {
+            Form::Value => SpecRule::EXP_39,
+            Form::Type => SpecRule::EXP_40,
+        };
+        let report = match *self.unifier.get(ty) {
+            Ty::Named(owner, _) => self.missing_function(owner, name, rule, node),
+            Ty::Primitive(_)
+            | Ty::Param(_)
+            | Ty::Tuple(_)
+            | Ty::Function(_)
+            | Ty::Row(_)
+            | Ty::Effect(..)
+            | Ty::Error(_)
+            | Ty::Variable(_) => self.no_function(ty, name, rule, node),
+        };
+        if form == Form::Value && self.has_field(ty, name) {
+            let text = self.text(name);
+            let advice = format!("to call the function in the field, write `(value.{text})(...)`");
+            return report.note(advice);
+        }
+        self.with_advice_about_traits(report, ty, name, form)
     }
 
     /// The function `name` in the module that declares a type.
@@ -129,7 +156,7 @@ impl<'program> Checker<'program, '_> {
     }
 
     /// The report about a function that a type without a module does not have.
-    fn no_function(&self, ty: TyId, name: Symbol, node: NodeId) -> Report {
+    fn no_function(&self, ty: TyId, name: Symbol, rule: SpecRule, node: NodeId) -> Report {
         let is_built_in = matches!(self.unifier.get(ty), Ty::Variable(_) | Ty::Primitive(_));
         let message = if is_built_in && self.traits_with(name, Form::Type).is_empty() {
             written::not_supported("functions of types that are built in are")
@@ -137,10 +164,16 @@ impl<'program> Checker<'program, '_> {
             let (text, ty) = (self.text(name), self.writer().text(ty));
             format!("there is no function `{text}` for the type `{ty}`")
         };
-        Report::new(SpecRule::EXP_39, self.place(node), message)
+        Report::new(rule, self.place(node), message)
     }
 
-    fn missing_function(&self, ty: TyId, owner: ItemId, name: Symbol, node: NodeId) -> Report {
+    fn missing_function(
+        &self,
+        owner: ItemId,
+        name: Symbol,
+        rule: SpecRule,
+        node: NodeId,
+    ) -> Report {
         let (text, type_name) = (self.text(name), self.text(owner.name));
         let is_private = self.function_of_module(owner, name).is_some();
         let message = if is_private {
@@ -148,11 +181,7 @@ impl<'program> Checker<'program, '_> {
         } else {
             format!("there is no function `{text}` for the type `{type_name}`")
         };
-        let report = Report::new(SpecRule::EXP_39, self.place(node), message);
-        if self.has_field(ty, name) {
-            let advice = format!("to call the function in the field, write `(value.{text})(...)`");
-            return report.note(advice);
-        }
+        let report = Report::new(rule, self.place(node), message);
         if is_private {
             return report;
         }

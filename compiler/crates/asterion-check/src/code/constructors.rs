@@ -24,8 +24,8 @@ pub(crate) struct Instance {
 }
 
 /// The type that a constructor creates a value of.
-struct Created {
-    ty: TyId,
+pub(crate) struct Created {
+    pub(crate) ty: TyId,
     variant: Option<Symbol>,
     /// The name of the constructor.
     name: Symbol,
@@ -148,7 +148,12 @@ impl Checker<'_, '_> {
     }
 
     /// A type whose type arguments are still to be found out.
-    fn created(&mut self, item: ItemId, variant: Option<Symbol>, node: NodeId) -> Created {
+    pub(crate) fn created(
+        &mut self,
+        item: ItemId,
+        variant: Option<Symbol>,
+        node: NodeId,
+    ) -> Created {
         let name = variant.unwrap_or(item.name);
         let arguments = match self.context.declared(item) {
             Some(declared) => self.fresh(declared.signature, name, node),
@@ -162,7 +167,7 @@ impl Checker<'_, '_> {
     }
 
     /// `Self` in an implementation, with the type arguments that the implementation is for.
-    fn created_by_self(
+    pub(crate) fn created_by_self(
         &mut self,
         variant: Option<Symbol>,
         node: NodeId,

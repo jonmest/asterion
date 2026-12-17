@@ -85,3 +85,20 @@ impl[T: C] A for List[T] { fn go(self) -> i32 { 1 } }
 impl A for Option[i32] { fn go(self) -> i32 { 1 } }
 impl B for Option[String] { fn go(self) -> i32 { 2 } }
 fn one(x: List[Missing]) -> i32 { Some(missing).go() + x.go() }
+----
+//! file: shapes
+pub type Square = { side: i32 }
+fn hidden() -> i32 { 1 }
+//! file: main
+import shapes.{Square}
+trait Shape { fn unit() -> Self; fn area(self) -> i32 }
+type Circle = { radius: i32 }
+impl Shape for i32 { fn unit() -> Self { 1 }; fn area(self) -> i32 { self } }
+impl Shape for (i32, i32) { fn unit() -> Self { Self.new() }; fn area(self) -> i32 { Self.unit() } }
+fn circle() -> Circle { Circle { radius: 1 } }
+fn one() -> Unit { let _ = Circle.unit(); let _ = Square.hidden(); let _ = List.size(); let _ = Circle.crcle() }
+fn two() -> Unit { let _ = i32.parse("1"); let _ = Circle.radius(); let _: Bool = i32.unit() }
+----
+trait Empty { fn empty() -> Self }
+impl[T] Empty for Option[T] { fn empty() -> Self { None } }
+fn one() -> Unit { let _ = Option.empty() }

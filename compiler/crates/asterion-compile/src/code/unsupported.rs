@@ -195,9 +195,7 @@ fn unsupported_expr(expr: &Expr, code: &Code<'_>) -> Option<Feature> {
         Expr::Error(_)
         | Expr::Text(_)
         | Expr::Template { .. }
-        | Expr::TraitFunction { .. }
-        | Expr::ParamFunction { .. }
-        | Expr::PrimitiveFunction { .. }
+        | Expr::FunctionOf { .. }
         | Expr::For { .. }
         | Expr::While { .. }
         | Expr::WhileLet { .. }

@@ -20,8 +20,6 @@ use crate::types::ty::{Ty, TyId};
 use crate::types::unify::{Origin, VariableKind};
 use crate::types::written;
 
-const BUILTIN_FN: &str = "functions of types that are built in are";
-
 /// A pattern, and the type of the value that it is compared with.
 #[derive(Debug, Clone, Copy)]
 struct Fit {
@@ -105,10 +103,11 @@ impl Checker<'_, '_> {
             E::Error(error) => self.poison(*error),
             E::Literal(literal) => self.literal(*literal, Sign::Plus, n),
             E::Local(local) => self.local(*local, n),
-            E::Function(_) | E::Const(_) | E::Constructor(_) => self.name(id, n, want),
-            E::Operation { .. } | E::TraitFunction { .. } | E::ParamFunction { .. } => {
-                self.name(id, n, want)
-            }
+            E::Function(_)
+            | E::Const(_)
+            | E::Constructor(_)
+            | E::Operation { .. }
+            | E::FunctionOf { .. } => self.name(id, n, want),
             E::Try(_) | E::Question(_) | E::Resume | E::Handle { .. } => {
                 self.with_effects(id, want)
             }
@@ -158,7 +157,6 @@ impl Checker<'_, '_> {
             E::Text(_) => self.no(R::EXP_28, "strings with `${ }` are", n),
             E::Template { .. } => self.no(R::EXP_29, "templates are", n),
             E::Index { .. } => self.no(R::EXP_42, "arrays are", n),
-            E::PrimitiveFunction { .. } => self.no(R::EXP_40, BUILTIN_FN, n),
         }
     }
 

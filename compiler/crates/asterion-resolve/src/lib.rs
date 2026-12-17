@@ -21,8 +21,8 @@ pub use code::body::body;
 pub use code::pattern_tree::{FieldPattern, Pattern, Rest, Sign};
 pub use code::tree::{
     Argument, Arm, BinaryOperator, Body, Clause, Closure, ClosureParameter, Expr, ExprId,
-    FieldValue, Literal, Local, LocalId, Located, Mutability, PatternId, ReturnClause, Statement,
-    TextPart, UnaryOperator,
+    FieldValue, FunctionOwner, Literal, Local, LocalId, Located, Mutability, PatternId,
+    ReturnClause, Statement, TextPart, UnaryOperator,
 };
 pub use constructors::unknown_variant;
 pub use modules::cycles::import_cycles;

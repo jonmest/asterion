@@ -1,4 +1,5 @@
-//! Calls of trait functions, such as `shape.area()`, `Shape.area(shape)`, and `T.unit()`.
+//! Calls of trait functions, such as `shape.area()`, `Shape.area(shape)`, `T.unit()`, and
+//! `Square.unit()`.
 
 use asterion_diag::Report;
 use asterion_resolve::{ExprId, Member, ParamId};
@@ -172,21 +173,54 @@ impl Checker<'_, '_> {
             return Err(self.poison(error));
         }
         let ty = self.unifier.types.add(Ty::Param(of));
-        let Some(found) = self.trait_function(ty, name, Form::Type, node) else {
-            let (ty_name, text) = (self.writer().text(ty), self.text(name));
-            let message = format!("there is no function `{text}` for the type `{ty_name}`");
-            let report = Report::new(SpecRule::TYP_37, self.place(node), message);
-            let report = self.with_advice_about_traits(report, ty, name, Form::Type);
-            let error = self.report(report);
+        if let Some(found) = self.function_on(id, ty, name, node) {
+            return found;
+        }
+        let (ty_name, text) = (self.writer().text(ty), self.text(name));
+        let message = format!("there is no function `{text}` for the type `{ty_name}`");
+        let report = Report::new(SpecRule::TYP_37, self.place(node), message);
+        let report = self.with_advice_about_traits(report, ty, name, Form::Type);
+        let error = self.report(report);
+        Err(self.poison(error))
+    }
+
+    /// `Square.unit`, if the module of `Square` has no such function.
+    // [EXP-40], [TYP-37]
+    pub(crate) fn function_of_type(
+        &mut self,
+        id: ExprId,
+        ty: TyId,
+        name: Symbol,
+        node: NodeId,
+    ) -> Result<Callable, TyId> {
+        if let Some(error) = self.unifier.error_in(ty) {
             return Err(self.poison(error));
-        };
-        let callable = self.function(id, found?, node)?;
+        }
+        if let Some(found) = self.function_on(id, ty, name, node) {
+            return found;
+        }
+        let report = self.no_such_function(ty, name, Form::Type, node);
+        let error = self.report(report);
+        Err(self.poison(error))
+    }
+
+    /// A function of a trait that is called on a type. Returns `None` if no trait has it.
+    fn function_on(
+        &mut self,
+        id: ExprId,
+        ty: TyId,
+        name: Symbol,
+        node: NodeId,
+    ) -> Option<Result<Callable, TyId>> {
+        let found = self.trait_function(ty, name, Form::Type, node)?;
+        let callable = found.and_then(|found| self.function(id, found, node));
         // The first type parameter of a trait function is `Self`.
-        if let Some(last) = self.found.functions.last()
+        if callable.is_ok()
+            && let Some(last) = self.found.functions.last()
             && let Some(own) = last.used.arguments.first()
         {
             let _is_new = self.unifier.unify(*own, ty);
         }
-        Ok(callable)
+        Some(callable)
     }
 }

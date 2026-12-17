@@ -6,17 +6,17 @@
 use std::slice;
 
 use asterion_diag::ErrorReported;
-use asterion_span::{NodeId, Symbol};
+use asterion_span::{ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
 use asterion_syntax::ast::{self, AstNode};
 use asterion_syntax::{SyntaxKind, SyntaxToken};
 
 use crate::code::body::{BodyLowering, Surrounding};
-use crate::code::tree::{Expr, ExprId};
+use crate::code::tree::{Expr, ExprId, FunctionOwner};
 use crate::modules::item_tree::ItemKind;
 use crate::modules::module_scope;
 use crate::modules::names::{Constructor, Definition};
-use crate::types::Owner;
+use crate::types::{Owner, TypeRef};
 
 /// A name in a path, and the node that ends with it.
 #[derive(Debug, Clone)]
@@ -265,21 +265,63 @@ impl BodyLowering<'_> {
     /// Resolves `Type.name`, `Effect.name`, or `Trait.name` (EXP-39, EXP-40).
     fn function_of(&mut self, owner: &[SyntaxToken], function: &SyntaxToken) -> Expr {
         let name = self.base.symbol(function);
+        let is_own = matches!(owner, [name] if name.kind() == SyntaxKind::SelfTypeKw);
+        let own = self.base.self_type.filter(|_| is_own);
+        let own = own.map(|ty| &self.base.types[ty].content);
+        // Every type can have functions from traits, also one without a name.
+        let is_nameless = own.is_some_and(|own| {
+            !matches!(
+                own,
+                TypeRef::Named(..) | TypeRef::Param(_) | TypeRef::Error(_)
+            )
+        });
+        if is_nameless {
+            let of = FunctionOwner::Own;
+            return Expr::FunctionOf { of, name };
+        }
+        let is_own = own.is_some();
         let definition = match self.base.owner(owner) {
-            Ok(Owner::Param(of)) => return Expr::ParamFunction { of, name },
+            Ok(Owner::Param(of)) => {
+                let of = FunctionOwner::Param(of);
+                return Expr::FunctionOf { of, name };
+            }
             Ok(Owner::Definition(definition)) => definition,
             Err(error) => return Expr::Error(error),
         };
         let item = match definition {
-            Definition::Primitive(of) => return Expr::PrimitiveFunction { of, name },
-            Definition::Trait(of) => return Expr::TraitFunction { of, name },
+            Definition::Primitive(of) => {
+                let of = FunctionOwner::Primitive(of);
+                return Expr::FunctionOf { of, name };
+            }
+            Definition::Trait(of) => {
+                let of = FunctionOwner::Trait(of);
+                return Expr::FunctionOf { of, name };
+            }
             Definition::Error(error) => return Expr::Error(error),
-            Definition::Effect(item) | Definition::Type(item) => item,
+            Definition::Effect(item) => item,
+            Definition::Type(item) => {
+                let declared = (self.base.names.program.trees)(item.file).named(name);
+                if declared.is_none_or(|found| !found.visible_to(self.base.item.file)) {
+                    let of = if is_own {
+                        FunctionOwner::Own
+                    } else {
+                        FunctionOwner::Declared(item)
+                    };
+                    return Expr::FunctionOf { of, name };
+                }
+                item
+            }
             Definition::Module(_) | Definition::Function(_) | Definition::Const(_) => {
                 let node = self.base.node(function.clone());
                 return Expr::Error(self.base.missing(node));
             }
         };
+        self.declared_function(item, function)
+    }
+
+    /// Resolves `name` in the module that declares the type or effect `item`.
+    fn declared_function(&mut self, item: ItemId, function: &SyntaxToken) -> Expr {
+        let name = self.base.symbol(function);
         let kind = self.base.names.program.item(item).map(|item| &item.kind);
         let (text, owner) = (function.text(), self.base.text(item.name));
         let mut missing = format!("there is no function `{text}` for the type `{owner}`");

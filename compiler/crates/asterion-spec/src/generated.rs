@@ -346,7 +346,7 @@ impl SpecRule {
     /// `EXP-39`
     pub const EXP_39: Self = Self { id: "EXP-39", text: "`value.name(args)` calls the function `name` from the module that defines the type of `value`, passing `value` as the first argument. If that module has no visible function `name`, it calls the trait method `name` implemented for the type. If several traits offer one, the call is a compile-time error; write `Trait.name(value, args)` instead. `tx.commit()` and `Tx.commit(tx)` are therefore the same call.\n- The type of `value` SHALL be known at that point; otherwise the compiler asks for an annotation.\n- The module does not need to be imported." };
     /// `EXP-40`
-    pub const EXP_40: Self = Self { id: "EXP-40", text: "`Type.name(args)` calls the function `name` from the module that defines `Type`. `Effect.name(args)` performs an effect operation; if the effect has no operation `name`, it calls the function `name` from the module that defines the effect." };
+    pub const EXP_40: Self = Self { id: "EXP-40", text: "`Type.name(args)` calls the function `name` from the module that defines `Type`. If that module has no visible function `name`, it calls the one of a trait that `Type` implements, as in `[EXP-39]`. `Effect.name(args)` performs an effect operation; if the effect has no operation `name`, it calls the function `name` from the module that defines the effect." };
     /// `EXP-41`
     pub const EXP_41: Self = Self { id: "EXP-41", text: "To call a function stored in a record field, put the field access in parentheses: `(button.on_click)(event)`." };
     /// `EXP-42`

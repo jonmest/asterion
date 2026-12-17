@@ -63,6 +63,21 @@ pub enum Mutability {
     Mutable,
 }
 
+/// What is before the dot in `Square.unit`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FunctionOwner {
+    /// A type that a module declares.
+    Declared(ItemId),
+    /// A type that is built into the language.
+    Primitive(Primitive),
+    /// A type parameter.
+    Param(ParamId),
+    /// `Self` in an implementation.
+    Own,
+    /// A trait.
+    Trait(ItemId),
+}
+
 /// An expression.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Expr {
@@ -94,24 +109,11 @@ pub enum Expr {
         /// The name of the operation.
         name: Symbol,
     },
-    /// `Display.show`
-    TraitFunction {
-        /// The trait.
-        of: ItemId,
-        /// The name of the function.
-        name: Symbol,
-    },
-    /// `T.decode`
-    ParamFunction {
-        /// The type parameter.
-        of: ParamId,
-        /// The name of the function.
-        name: Symbol,
-    },
-    /// `String.from`
-    PrimitiveFunction {
-        /// The type.
-        of: Primitive,
+    /// `Square.unit`, if the module of the type has no such function that can be used here. A
+    /// trait can have it.
+    FunctionOf {
+        /// What is before the dot.
+        of: FunctionOwner,
         /// The name of the function.
         name: Symbol,
     },

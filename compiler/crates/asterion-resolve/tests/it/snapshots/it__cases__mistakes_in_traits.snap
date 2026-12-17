@@ -24,7 +24,6 @@ trait Shape { fn unit() -> Self { Self } }
 impl Shape for (i32, i32) { fn unit() -> Self { Self.new() } }
 impl Shape for i32 { fn unit() -> Self { Self } }
 => main:1 error[TYP-19] `Self`: it is not known here what `Self` consists of
-=> main:2 error[EXP-40] `Self`: this `Self` is not a type with a name, so nothing belongs to it
 => main:3 error[MOD-24] `Self`: `Self` is a type, not a value
 
 type Status = | Open
