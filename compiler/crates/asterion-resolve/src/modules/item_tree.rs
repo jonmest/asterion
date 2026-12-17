@@ -135,6 +135,22 @@ impl Item {
         shape && self.is_open_to(from)
     }
 
+    /// Whether code can refer to this declaration by its name alone.
+    pub(crate) fn has_own_name(&self) -> bool {
+        match self.kind {
+            ItemKind::Impl | ItemKind::TraitFunction | ItemKind::ImplFunction | ItemKind::Test => {
+                false
+            }
+            ItemKind::Function
+            | ItemKind::ExternFunction
+            | ItemKind::Const
+            | ItemKind::Type(..)
+            | ItemKind::Trait
+            | ItemKind::Effect(_)
+            | ItemKind::EffectAlias => true,
+        }
+    }
+
     /// Whether code in the file `from` can name this declaration (MOD-10, MOD-11).
     #[must_use]
     pub fn visible_to(&self, from: FileId) -> bool {
@@ -164,7 +180,9 @@ impl ItemTree {
 
 /// Lists the imports and declarations of a file.
 pub fn item_tree(source: &ast::SourceFile, file: FileId, symbols: &SymbolTable) -> ItemTree {
-    let numbers = Numbers::new(source.imports().map(|import| import.syntax().clone()));
+    let imports = source.imports();
+    let imports = imports.flat_map(|import| import.syntax().descendants_with_tokens());
+    let numbers = Numbers::new(imports);
     let imports = source
         .imports()
         .map(|import| lower_import(&import, &numbers, symbols));

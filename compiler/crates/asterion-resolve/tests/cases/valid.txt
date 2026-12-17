@@ -128,7 +128,7 @@ pub trait Shape: Debug {
 }
 pub type Square = { side: i32 }
 impl Shape for Square {
-  fn area(self) -> i32 { let Square { side } = self; side * side }
+  fn area(self) -> i32 { let Self { side } = self; side * side }
   fn unit() -> Self { Self { side: 1 } }
 }
 impl[T: Shape] Shape for Option[T] {
@@ -140,3 +140,6 @@ impl Shape for i32 {
   fn unit() -> i32 { Self.parse("1") }
 }
 fn area() -> i32 { 1 }
+type Box[T] = { x: T }
+trait Make { fn make[Box](self, x: Box) -> Self }
+impl Make for Box[i32] { fn make[Box](self, _x: Box) -> Self { Self { x: 1 } } }

@@ -28,3 +28,12 @@ pub trait Shape { fn make(self) -> Hidden }
 ----
 trait Shape { fn area(self) -> i32 }
 fn f() -> i32 { area(1) }
+----
+trait Show { fn a(self) -> i32; fn b(self) -> i32 }
+impl[T, T] Show for Option[T] { fn a(self) -> i32 { 1 }; fn b(self) -> i32 { 2 } }
+impl[T] Show for T { fn a(self) -> i32 { Self }; fn b(self) -> i32 { 2 } }
+----
+//! file: shapes
+pub trait Shape { fn area(self) -> i32 }
+//! file: main
+import shapes.{Shape_area}

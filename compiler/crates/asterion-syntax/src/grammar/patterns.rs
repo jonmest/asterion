@@ -14,6 +14,11 @@ const LITERALS: TokenSet = TokenSet::new(&[
     SyntaxKind::TrueKw,
     SyntaxKind::FalseKw,
 ]);
+const NAMES: TokenSet = TokenSet::new(&[
+    SyntaxKind::UpperIdent,
+    SyntaxKind::LowerIdent,
+    SyntaxKind::SelfTypeKw,
+]);
 const NUMBERS: TokenSet = TokenSet::new(&[SyntaxKind::Integer, SyntaxKind::Float]);
 
 /// Reads alternatives separated by `|`, also on new lines (GRM-03).
@@ -65,7 +70,7 @@ pub(super) fn atom(p: &mut Parser<'_>) {
         } else if p.at(SyntaxKind::LBrace) {
             fields(p);
             SyntaxKind::RecordPat
-        } else if p.at(SyntaxKind::UpperIdent) || p.at(SyntaxKind::LowerIdent) {
+        } else if p.at_any(NAMES) {
             named(p)
         } else {
             p.expected("a pattern");

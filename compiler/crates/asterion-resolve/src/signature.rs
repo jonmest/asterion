@@ -1,6 +1,6 @@
 //! What other code needs to know about a declaration (TYP-16).
 
-use asterion_diag::{Diagnostics, ErrorReported};
+use asterion_diag::{Diagnostics, ErrorReported, Report};
 use asterion_span::{Arena, ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
 use asterion_syntax::SyntaxToken;
@@ -241,12 +241,28 @@ pub fn signature(
 impl Lowering<'_> {
     /// The type parameters of a declaration, after those of the trait or implementation around it.
     fn all_generics(&mut self, declaration: &Declaration) -> Vec<Generic> {
+        let names = |list: Option<&ast::GenericParams>| -> Vec<SyntaxToken> {
+            let params = list.into_iter().flat_map(ast::GenericParams::params);
+            params.filter_map(|param| param.name()).collect()
+        };
         let outer = declaration.outer_generics();
         let own = declaration.syntax.generics();
-        let lists = outer.iter().chain(&own);
-        let params = lists.flat_map(ast::GenericParams::params);
-        self.check_unique("type parameters", params.filter_map(|param| param.name()));
+        let outer_names = names(outer.as_ref());
+        self.check_unique("type parameters", names(own.as_ref()));
+        for name in names(own.as_ref()) {
+            if let Some(first) = outer_names.iter().find(|first| first.text() == name.text()) {
+                let message = format!(
+                    "the implementation already has a type parameter called `{}`",
+                    name.text()
+                );
+                let report = Report::new(SpecRule::MOD_29, self.place(self.node(name)), message);
+                let first = self.place(self.node(first.clone()));
+                self.diagnostics.error(report.label(first, "this one"));
+            }
+        }
+        let own_params = self.type_params.split_off(self.outer_params);
         let mut generics = self.reported_elsewhere(|lowering| lowering.generics(outer.as_ref()));
+        self.type_params.extend(own_params);
         if let Parent::Trait(parent, _) = declaration.parent {
             let node = NodeId::ROOT;
             generics.push(Generic {
@@ -335,14 +351,11 @@ impl Lowering<'_> {
                 return None;
             }
         };
-        let mut later = list.syntax().children().skip(1);
-        if let Some(later) = later.find_map(ast::SelfParam::cast) {
+        let later = list.syntax().children().skip(1);
+        for later in later.filter_map(ast::SelfParam::cast) {
             let node = self.node(later.syntax().clone());
-            self.error(
-                SpecRule::TYP_19,
-                node,
-                "`self` is always the first parameter",
-            );
+            let message = "`self` is always the first parameter";
+            self.error(SpecRule::TYP_19, node, message);
         }
         let mut ty = self.add_type(self_type, node);
         let modes = types::modes(own.syntax());

@@ -72,7 +72,7 @@ impl Builder<'_> {
         let name = item.id.name;
         if item.kind == ItemKind::Test {
             self.check_test_name(item, place);
-        } else if has_own_name(&item.kind) && item.name != NodeId::ROOT {
+        } else if item.has_own_name() && item.name != NodeId::ROOT {
             self.add(name, definition(item), place, SpecRule::MOD_29);
             self.add_variants(item);
         }
@@ -191,7 +191,8 @@ impl Builder<'_> {
         let message = format!("that module does not declare `{text}`");
         let report = Report::new(SpecRule::MOD_08, place, message);
         let visible = tree.items.iter();
-        let visible = visible.filter(|item| item.visibility != Visibility::Private);
+        let visible =
+            visible.filter(|item| item.has_own_name() && item.visibility != Visibility::Private);
         suggest::did_you_mean(
             report,
             &text,
@@ -210,20 +211,6 @@ pub(crate) fn private(item: &Item, name: &str, place: Location) -> Report {
     )
     .label(declared, "declared here without `pub`")
     .note("to use it in other modules of this package, write `pub(pkg)` before it")
-}
-
-/// Whether other code can refer to a declaration by its name alone.
-fn has_own_name(kind: &ItemKind) -> bool {
-    match kind {
-        ItemKind::Impl | ItemKind::TraitFunction | ItemKind::ImplFunction | ItemKind::Test => false,
-        ItemKind::Function
-        | ItemKind::ExternFunction
-        | ItemKind::Const
-        | ItemKind::Type(..)
-        | ItemKind::Trait
-        | ItemKind::Effect(_)
-        | ItemKind::EffectAlias => true,
-    }
 }
 
 /// What the name of a declaration stands for.

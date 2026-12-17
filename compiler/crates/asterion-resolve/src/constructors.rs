@@ -13,7 +13,7 @@ use crate::modules::item_tree::Item;
 use crate::modules::module_scope::ModuleScope;
 use crate::modules::names::{Constructor, Definition, Names};
 use crate::modules::{module_scope, suggest};
-use crate::types::Owner;
+use crate::types::{Owner, TypeRef};
 
 impl Lowering<'_> {
     pub(crate) fn constructor(
@@ -34,26 +34,40 @@ impl Lowering<'_> {
 
     /// Resolves `Self` as the name of a record, or of an `opaque` type that wraps another.
     fn own_type(&mut self, name: &SyntaxToken) -> Result<Constructor, ErrorReported> {
-        let place = self.place(self.node(name.clone()));
-        let definition = match self.owner(slice::from_ref(name))? {
-            Owner::Definition(definition) => definition,
-            Owner::Param(_) => {
-                let message = "a trait does not know what `Self` consists of";
-                let report = Report::new(SpecRule::TYP_19, place, message);
-                return Err(self.diagnostics.error(report));
-            }
+        let node = self.node(name.clone());
+        let Some(ty) = self.self_type else {
+            // In a trait, or where `Self` has no meaning.
+            self.owner(slice::from_ref(name))?;
+            return Err(self.unknown_self(node));
         };
-        if let Definition::Type(id) = definition
-            && let Some(item) = self.names.program.item(id)
-            && item.is_created_by_name(self.item.file)
-        {
-            return Ok(Constructor::Type(id));
-        }
-        let report = creates_nothing(definition, name.text(), &self.names, place);
-        Err(match report {
-            Some(report) => self.diagnostics.error(report),
-            None => self.missing(self.node(name.clone())),
-        })
+        let report = match self.types[ty].content {
+            TypeRef::Error(error) => return Err(error),
+            TypeRef::Param(_) => return Err(self.unknown_self(node)),
+            TypeRef::Named(id, _) => {
+                let item = self.names.program.item(id);
+                if item.is_some_and(|item| item.is_created_by_name(self.item.file)) {
+                    return Ok(Constructor::Type(id));
+                }
+                let place = self.place(node);
+                creates_nothing(Definition::Type(id), name.text(), &self.names, place)
+            }
+            TypeRef::Primitive(_)
+            | TypeRef::Associated(..)
+            | TypeRef::Tuple(_)
+            | TypeRef::Function(_)
+            | TypeRef::WithModes(..)
+            | TypeRef::Row(_) => None,
+        };
+        let report = report.unwrap_or_else(|| {
+            let message = "`Self` is a type, not a value";
+            Report::new(SpecRule::MOD_24, self.place(node), message)
+        });
+        Err(self.diagnostics.error(report))
+    }
+
+    fn unknown_self(&mut self, node: NodeId) -> ErrorReported {
+        let message = "it is not known here what `Self` consists of";
+        self.error(SpecRule::TYP_19, node, message)
     }
 
     fn one_name(&self, name: &SyntaxToken) -> Result<Constructor, ErrorReported> {

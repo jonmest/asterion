@@ -23,7 +23,7 @@ impl Option for Square { fn area(self) -> i32 { 1 } }
 trait Shape { fn unit() -> Self { Self } }
 impl Shape for (i32, i32) { fn unit() -> Self { Self.new() } }
 impl Shape for i32 { fn unit() -> Self { Self } }
-=> main:1 error[TYP-19] `Self`: a trait does not know what `Self` consists of
+=> main:1 error[TYP-19] `Self`: it is not known here what `Self` consists of
 => main:2 error[EXP-40] `Self`: this `Self` is not a type with a name, so nothing belongs to it
 => main:3 error[MOD-24] `Self`: `Self` is a type, not a value
 
@@ -42,7 +42,7 @@ trait Shape[T] { fn same[T](x: T) -> T }
 trait Show { fn show[T](x: T) -> T }
 impl[T] Show for Option[T] { fn show[T](x: T) -> T { x } }
 => main:1 error[TYP-38] `[`: traits cannot have type parameters; use an associated type
-=> main:3 error[MOD-29] `T`: there are two type parameters called `T` [main:3: the first one]
+=> main:3 error[MOD-29] `T`: the implementation already has a type parameter called `T` [main:3: this one]
 
 type Hidden = { x: i32 }
 pub trait Shape { fn make(self) -> Hidden }
@@ -51,3 +51,16 @@ pub trait Shape { fn make(self) -> Hidden }
 trait Shape { fn area(self) -> i32 }
 fn f() -> i32 { area(1) }
 => main:2 error[MOD-24] `area`: there is no name called `area` here
+
+trait Show { fn a(self) -> i32; fn b(self) -> i32 }
+impl[T, T] Show for Option[T] { fn a(self) -> i32 { 1 }; fn b(self) -> i32 { 2 } }
+impl[T] Show for T { fn a(self) -> i32 { Self }; fn b(self) -> i32 { 2 } }
+=> main:2 error[MOD-29] `T`: there are two type parameters called `T` [main:2: the first one]
+=> main:3 error[TYP-19] `Self`: it is not known here what `Self` consists of
+
+//! file: shapes
+pub trait Shape { fn area(self) -> i32 }
+//! file: main
+import shapes.{Shape_area}
+=> main:1 error[MOD-08] `Shape_area`: that module does not declare `Shape_area`
+=> main:1 warning[ARC-21] `Shape_area`: `Shape_area` is imported but not used

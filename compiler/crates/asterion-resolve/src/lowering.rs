@@ -5,6 +5,7 @@ use std::mem;
 use asterion_diag::{Diagnostics, ErrorReported, Location, Report, ice};
 use asterion_span::{Arena, FileId, ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
+use asterion_syntax::ast;
 use asterion_syntax::{SyntaxElement, SyntaxToken};
 
 use crate::code::tree::Located;
@@ -25,6 +26,8 @@ pub(crate) struct Lowering<'program> {
     pub(crate) numbers: Numbers,
     /// The type parameters in scope. In a trait, the first one is `Self`.
     pub(crate) type_params: Vec<Symbol>,
+    /// How many of them belong to the trait or implementation around the declaration.
+    pub(crate) outer_params: usize,
     /// What `Self` stands for in an implementation.
     pub(crate) self_type: Option<TypeId>,
     pub(crate) types: Arena<Located<TypeRef>>,
@@ -42,26 +45,25 @@ impl<'program> Lowering<'program> {
         declaration: &Declaration,
         syntax_error: Option<ErrorReported>,
     ) -> Self {
-        let outer = declaration.outer_generics();
-        let own = declaration.syntax.generics();
-        let lists = outer.into_iter().chain(own);
-        let params = lists.flat_map(|list| list.params());
-        let symbols = names.program.symbols;
-        let names_of_params = params.filter_map(|param| param.name());
-        let names_of_params = names_of_params.map(|name| symbols.intern(name.text()));
-        let is_in_trait = matches!(declaration.parent, Parent::Trait(..));
-        let self_param = is_in_trait.then(|| symbols.intern(SELF_TYPE));
         let mut lowering = Self {
             names: *names,
             item: declaration.id,
             numbers: declaration.numbers(),
-            type_params: self_param.into_iter().chain(names_of_params).collect(),
+            type_params: Vec::new(),
+            outer_params: 0,
             self_type: None,
             types: Arena::default(),
             audience: Visibility::Private,
             diagnostics: Diagnostics::default(),
             syntax_error,
         };
+        if let Parent::Trait(..) = declaration.parent {
+            lowering
+                .type_params
+                .push(names.program.symbols.intern(SELF_TYPE));
+        }
+        lowering.add_type_params(declaration.outer_generics().as_ref());
+        // The type parameters of the function have no meaning in the type of the implementation.
         if let Parent::Impl(_, parent) = &declaration.parent {
             let target = parent.target();
             let ty = lowering.reported_elsewhere(|lowering| {
@@ -69,7 +71,17 @@ impl<'program> Lowering<'program> {
             });
             lowering.self_type = Some(ty);
         }
+        lowering.outer_params = lowering.type_params.len();
+        lowering.add_type_params(declaration.syntax.generics().as_ref());
         lowering
+    }
+
+    fn add_type_params(&mut self, generics: Option<&ast::GenericParams>) {
+        let params = generics.into_iter().flat_map(ast::GenericParams::params);
+        let names = params.filter_map(|param| param.name());
+        let symbols = self.names.program.symbols;
+        self.type_params
+            .extend(names.map(|name| symbols.intern(name.text())));
     }
 
     /// Resolves a part of the implementation around a function, which reports its own problems.
@@ -175,7 +187,7 @@ impl<'program> Lowering<'program> {
             let visible = tree
                 .items
                 .iter()
-                .filter(|item| item.visible_to(self.item.file));
+                .filter(|item| item.has_own_name() && item.visible_to(self.item.file));
             let names = visible.map(|item| &item.id.name).chain(more);
             let names = names.map(|name| self.text(*name));
             let report = Report::new(SpecRule::MOD_24, place, missing);

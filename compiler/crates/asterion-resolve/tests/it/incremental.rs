@@ -78,7 +78,8 @@ impl[T: Shape] Shape for Option[T] {
         let mut changed = Vec::new();
         for (old, new) in before.results.iter().zip(&after.results) {
             assert_eq!(old.id, new.id);
-            if old.signature != new.signature || old.body != new.body {
+            assert_eq!(old.signature, new.signature);
+            if old.body != new.body {
                 changed.push(before.symbols.text(old.id.name));
             }
         }

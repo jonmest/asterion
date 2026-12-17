@@ -102,3 +102,7 @@ let saved = try {
 (try load(id)).map_err(explain)?
 ----
 match xs { [] => [], [a] => [a], [1, b, ..] => [b, ..xs], [_, ..rest] => [..rest], [(a, b) | (b, a), ..,] => [a,] }
+----
+let Self { side } = self
+----
+match self { Self.Open => 0, Self(inner) => inner }

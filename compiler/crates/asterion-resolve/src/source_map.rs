@@ -43,16 +43,29 @@ pub struct Member {
 }
 
 impl Declaration {
-    /// Everything whose nodes belong to the declaration. A function of an implementation can also
-    /// mention the type parameters and the type of the implementation.
-    fn roots(&self) -> impl Iterator<Item = SyntaxNode> + use<> {
-        let mut roots = vec![self.syntax.syntax().clone()];
-        if let Parent::Impl(_, parent) = &self.parent {
+    /// All elements that have a number. A function of an implementation can also mention the type
+    /// parameters and the type of the implementation. Those come before the code of the function, so
+    /// that editing the code does not change their numbers (PAT-02).
+    fn elements(&self) -> impl Iterator<Item = SyntaxElement> + use<> {
+        let mut roots = Vec::new();
+        let mut body = None;
+        if let (Item::Fn(function), Parent::Impl(_, parent)) = (&self.syntax, &self.parent) {
             let generics = parent.generics().map(|generics| generics.syntax().clone());
             let target = parent.target().map(|target| target.syntax().clone());
             roots.extend(generics.into_iter().chain(target));
+            body = function.body().map(|body| body.syntax().clone());
         }
-        roots.into_iter()
+        roots.extend(body.clone());
+        let body = body.map(|body| body.text_range());
+        let own = self.syntax.syntax().descendants_with_tokens();
+        let own = own.filter(move |element| {
+            !body.is_some_and(|body| body.contains_range(element.text_range()))
+        });
+        own.chain(
+            roots
+                .into_iter()
+                .flat_map(|root| root.descendants_with_tokens()),
+        )
     }
 
     /// The type parameters of the implementation around a function.
@@ -64,7 +77,7 @@ impl Declaration {
     }
 
     pub(crate) fn numbers(&self) -> Numbers {
-        Numbers::new(self.roots())
+        Numbers::new(self.elements())
     }
 }
 
@@ -218,11 +231,10 @@ fn impl_header(item: &ast::Impl) -> String {
     format!("{trait_name} for {target}")
 }
 
-/// Everything in `roots` that has a number.
+/// Those of the elements that have a number.
 fn numbered(
-    roots: impl Iterator<Item = SyntaxNode>,
+    elements: impl Iterator<Item = SyntaxElement>,
 ) -> impl Iterator<Item = (NodeId, SyntaxElement)> {
-    let elements = roots.flat_map(|root| root.descendants_with_tokens());
     let named = elements.filter(|element| match element {
         SyntaxElement::Node(_) => true,
         SyntaxElement::Token(token) => {
@@ -238,7 +250,7 @@ fn numbered(
 
 /// The number of one element of a declaration. Reads the declaration only up to there.
 pub(crate) fn number_in(root: &SyntaxNode, element: &SyntaxElement) -> NodeId {
-    let found = numbered(iter::once(root.clone())).find(|(_, other)| other == element);
+    let found = numbered(root.descendants_with_tokens()).find(|(_, other)| other == element);
     found.map_or(NodeId::ROOT, |(node, _)| node)
 }
 
@@ -249,9 +261,9 @@ pub(crate) struct Numbers {
 }
 
 impl Numbers {
-    pub(crate) fn new(roots: impl Iterator<Item = SyntaxNode>) -> Self {
+    pub(crate) fn new(elements: impl Iterator<Item = SyntaxElement>) -> Self {
         let mut nodes = UnorderedMap::default();
-        for (node, element) in numbered(roots) {
+        for (node, element) in numbered(elements) {
             nodes.insert(element, node);
         }
         Self { nodes }
@@ -275,10 +287,11 @@ impl SourceMap {
     /// Finds all nodes of `source`.
     pub fn new(source: &ast::SourceFile, file: FileId, symbols: &SymbolTable) -> Self {
         let mut items = UnorderedMap::default();
-        let imports = source.imports().map(|import| import.syntax().clone());
+        let imports = source.imports();
+        let imports = imports.flat_map(|import| import.syntax().descendants_with_tokens());
         items.insert(imports_id(file, symbols), ranges(imports));
         for declaration in declarations(source, file, symbols) {
-            items.insert(declaration.id, ranges(declaration.roots()));
+            items.insert(declaration.id, ranges(declaration.elements()));
         }
         Self { items }
     }
@@ -291,8 +304,8 @@ impl SourceMap {
     }
 }
 
-fn ranges(roots: impl Iterator<Item = SyntaxNode>) -> Vec<TextRange> {
-    numbered(roots)
+fn ranges(elements: impl Iterator<Item = SyntaxElement>) -> Vec<TextRange> {
+    numbered(elements)
         .map(|(_, element)| trimmed(&element))
         .collect()
 }
