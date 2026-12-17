@@ -15,6 +15,9 @@ pub(crate) fn node(node: &SyntaxNode) -> Doc {
     if kind == SyntaxKind::TypeDecl {
         return declarations::type_declaration(node);
     }
+    if kind == SyntaxKind::Fn {
+        return declarations::function(node);
+    }
     if kind == SyntaxKind::UpdateExpr {
         return lists::update(node);
     }

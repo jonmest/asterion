@@ -72,4 +72,5 @@ fn g() -> Unit {
 test "adds" { assert(1+1==2) }
 impl[T:Eq]Eq for List[T]{fn eq(self,other:Self)->Bool{true}}
 extern "js" { fn now()->f64 }
+fn main()->Unit does Env,Net,ForeignCode,Async,Console,Random,Clock,Files,StartupFailures{ run() }
 // the end

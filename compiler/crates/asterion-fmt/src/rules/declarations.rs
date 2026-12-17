@@ -37,6 +37,31 @@ fn line(entry: Entry) -> Doc {
     [content, Doc::Concat(entry.trailing)].into()
 }
 
+/// Formats a function declaration. If its signature does not fit on one line, `does` and the
+/// effects go on the next one (GRM-01).
+pub(super) fn function(function: &SyntaxNode) -> Doc {
+    let kind = function.kind();
+    if comments::direct_comments(function).next().is_some() {
+        return comments::verbatim(function);
+    }
+    let mut head: Vec<SyntaxElement> = function.children_with_tokens().collect();
+    let Some(does) = head
+        .iter()
+        .position(|child| child.kind() == SyntaxKind::DoesKw)
+    else {
+        return super::spaced(function);
+    };
+    let mut effects = head.split_off(does);
+    let rest = effects.split_off(effects.len().min(2));
+    let effects = Doc::from([Doc::Line, super::join(kind, effects)]);
+    let mut parts = vec![super::join(kind, head), effects.indent().group()];
+    if !rest.is_empty() {
+        parts.push(" ".into());
+        parts.push(super::join(kind, rest));
+    }
+    Doc::Concat(parts)
+}
+
 /// Formats a type declaration. Variants are either all on one line or each on its own.
 pub(super) fn type_declaration(declaration: &SyntaxNode) -> Doc {
     let kind = declaration.kind();
