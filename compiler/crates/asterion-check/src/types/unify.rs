@@ -334,20 +334,20 @@ impl Unifier {
         }
     }
 
-    /// Whether there is a mistake in a type, also in what its variables stand for.
-    pub(crate) fn has_error(&self, ty: TyId) -> bool {
+    /// The mistake in a type, also if it is in what its variables stand for.
+    pub(crate) fn error_in(&self, ty: TyId) -> Option<ErrorReported> {
         let mut seen = UnorderedSet::default();
         let mut left = vec![ty];
         while let Some(ty) = left.pop() {
             let ty = self.resolve(ty);
-            if matches!(self.types.get(ty), Ty::Error(_)) {
-                return true;
+            if let Ty::Error(error) = self.types.get(ty) {
+                return Some(*error);
             }
             if seen.insert(ty) {
                 left.extend(self.types.get(ty).parts());
             }
         }
-        false
+        None
     }
 
     /// All variables that do not stand for anything yet, in the order of the code.

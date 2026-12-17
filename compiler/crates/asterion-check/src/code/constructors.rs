@@ -168,18 +168,15 @@ impl Checker<'_, '_> {
         node: NodeId,
     ) -> Result<Created, ErrorReported> {
         let enclosing = self.signature.enclosing;
-        let found = enclosing.and_then(|enclosing| {
-            let ty = functions::self_type(enclosing, &self.context, &mut self.unifier.types)?;
-            let name = variant.unwrap_or(enclosing.item.name);
-            Some(Created { ty, variant, name })
+        let ty = enclosing.and_then(|enclosing| {
+            functions::self_type(enclosing, &self.context, &mut self.unifier.types)
         });
-        let Some(mut created) = found else {
+        let Some(ty) = ty else {
             return Err(self.broken(node, "`Self` creates a value outside of an implementation"));
         };
-        if let (None, Ty::Named(item, _)) = (variant, self.unifier.get(created.ty)) {
-            created.name = item.name;
-        }
-        Ok(created)
+        let symbols = self.context.program().symbols;
+        let name = variant.unwrap_or_else(|| symbols.intern("Self"));
+        Ok(Created { ty, variant, name })
     }
 
     fn not_by_name(&mut self, name: Symbol, ty: TyId, node: NodeId) -> ErrorReported {

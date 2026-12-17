@@ -8,6 +8,7 @@ use asterion_spec::SpecRule;
 use crate::checker;
 use crate::context::{Context, Implemented};
 use crate::traits::contents;
+use crate::traits::search;
 use crate::traits::search::{Instance, Missing};
 use crate::types::display::Writer;
 use crate::types::ty::{Ty, TyId, Types};
@@ -223,8 +224,11 @@ impl Check<'_, '_> {
         for found in contents::required(own, &self.context, target, unifier) {
             let Err(missing) = found else { continue };
             let Missing::Implementation { ty, of } = missing else {
-                let message = "finding the implementations for this type takes too long";
-                self.report(SpecRule::ARC_20, self.implementation.node, message);
+                self.report(
+                    SpecRule::ARC_20,
+                    self.implementation.node,
+                    search::TOO_LARGE,
+                );
                 return;
             };
             let writer = Writer {

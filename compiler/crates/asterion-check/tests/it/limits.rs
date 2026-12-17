@@ -105,3 +105,30 @@ fn patterns_for_lists_cannot_be_endless() {
     let problems = Project::new(&program).problems();
     assert!(problems[0].contains("ARC-20"), "{problems:?}");
 }
+
+// [ARC-20]
+#[test]
+fn looking_for_implementations_ends() {
+    let mut program = "
+trait Other { fn go(self) -> i32 }
+impl Other for i32 { fn go(self) -> i32 { 1 } }
+trait T0 { fn go(self) -> i32 }
+fn f() -> i32 { let x: i32 = 1; x.go() }
+"
+    .to_owned();
+    for number in 1..=300 {
+        let before = number - 1;
+        writeln!(program, "trait T{number} {{ }}").unwrap();
+        let function = if before == 0 {
+            "fn go(self) -> i32 { 2 }"
+        } else {
+            ""
+        };
+        writeln!(
+            program,
+            "impl[T: T{number}] T{before} for T {{ {function} }}"
+        )
+        .unwrap();
+    }
+    assert!(only_problem(&program).contains("takes too long"));
+}

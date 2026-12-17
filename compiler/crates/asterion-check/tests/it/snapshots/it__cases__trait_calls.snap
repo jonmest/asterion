@@ -111,3 +111,21 @@ trait Shape { fn abs(self) -> i32 }
 import shapes
 fn one(x: i32) -> i32 { x.abs() }
 => main:2 error[EXP-39] `x.abs()`: functions of types that are built in are not supported yet
+
+type Num = i32
+type Maybe = Option[i32]
+trait Wrap { fn wrap(self) -> i32 }
+impl Wrap for Num { fn wrap(self) -> i32 { let _ = Self(1); 1 } }
+impl Wrap for Maybe { fn wrap(self) -> i32 { let _ = Self(1); 1 } }
+=> main:4 error[MOD-24] `Self`: `Self` stands for `i32`, whose values are not created by name
+=> main:5 error[MOD-24] `Self`: `Self` stands for `Option[i32]`, whose values are not created by name
+
+trait A { fn go(self) -> i32 }
+trait B { fn go(self) -> i32 }
+trait C { fn other(self) -> i32 }
+impl[T: C] A for List[T] { fn go(self) -> i32 { 1 } }
+impl A for Option[i32] { fn go(self) -> i32 { 1 } }
+impl B for Option[String] { fn go(self) -> i32 { 2 } }
+fn one(x: List[Missing]) -> i32 { Some(missing).go() + x.go() }
+=> main:7 error[MOD-24] `Missing`: there is no type called `Missing` here
+=> main:7 error[MOD-24] `missing`: there is no name called `missing` here

@@ -43,7 +43,7 @@ impl Checker<'_, '_> {
         let Some(ty) = used.arguments.get(need.parameter) else {
             return Ok(Evidence::Error);
         };
-        if self.unifier.has_error(*ty) {
+        if self.unifier.error_in(*ty).is_some() {
             return Ok(Evidence::Error);
         }
         let generics = &self.signature.generics;
@@ -54,8 +54,7 @@ impl Checker<'_, '_> {
         let signature = (self.context.signatures)(used.item)?;
         let place = self.place(used.node);
         let Missing::Implementation { ty, of } = *missing else {
-            let message = "finding the implementations for this type takes too long";
-            return Some(Report::new(SpecRule::ARC_20, place, message));
+            return Some(Report::new(SpecRule::ARC_20, place, search::TOO_LARGE));
         };
         let writer = self.writer();
         let (text, trait_name) = (writer.text(ty), self.text(of.name));

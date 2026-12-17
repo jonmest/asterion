@@ -9,6 +9,7 @@ use crate::checker::Checker;
 use crate::code::calls::Callable;
 use crate::context::Context;
 use crate::traits::functions;
+use crate::traits::search;
 use crate::traits::search::Search;
 use crate::types::ty::{Ty, TyId};
 
@@ -41,13 +42,24 @@ impl Checker<'_, '_> {
         for of in self.traits_with(name, form) {
             let generics = &self.signature.generics;
             let mut search = Search::new(self.context, generics, &mut self.unifier);
-            if search.is_possible(ty, of) {
-                found.push(of);
+            match search.is_possible(ty, of) {
+                Ok(true) => found.push(of),
+                Ok(false) => {}
+                Err(_) => {
+                    let place = self.place(node);
+                    let report = Report::new(SpecRule::ARC_20, place, search::TOO_LARGE);
+                    let error = self.report(report);
+                    return Some(Err(self.poison(error)));
+                }
             }
         }
         let first = member(*found.first()?, name, &self.context)?;
         if found.len() == 1 {
             return Some(Ok(first.item));
+        }
+        // With the mistake fixed, only one of them may fit.
+        if let Some(error) = self.unifier.error_in(ty) {
+            return Some(Err(self.poison(error)));
         }
         let text = self.text(name);
         let traits = found.iter().map(|of| format!("`{}`", self.text(of.name)));

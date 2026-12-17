@@ -34,6 +34,9 @@ pub(crate) fn needs(signature: &Signature, context: &Context<'_>) -> Vec<Need> {
     needs
 }
 
+/// The message for [`Missing::TooLarge`].
+pub(crate) const TOO_LARGE: &str = "finding the implementations for this type takes too long";
+
 /// Why a type does not implement a trait.
 pub(crate) enum Missing {
     /// This type does not. It can be a part of the type that was asked for.
@@ -169,46 +172,71 @@ impl<'program, 'state> Search<'program, 'state> {
     }
 
     /// Whether a type implements a trait, or could do so once its variables are known.
-    pub(crate) fn is_possible(&mut self, ty: TyId, of: ItemId) -> bool {
+    pub(crate) fn is_possible(&mut self, ty: TyId, of: ItemId) -> Result<bool, Missing> {
         let ty = self.unifier.resolve(ty);
-        if self.unifier.kind(ty) == Some(VariableKind::Any) {
-            return true;
+        let is_unknown = matches!(self.unifier.get(ty), Ty::Error(_))
+            || self.unifier.kind(ty) == Some(VariableKind::Any);
+        if is_unknown {
+            return Ok(true);
         }
         if let Ty::Param(parameter) = *self.unifier.get(ty)
             && self.path(parameter, of).is_some()
         {
-            return true;
+            return Ok(true);
         }
         if self.open.contains(&(ty, of)) {
-            return false;
+            return Ok(false);
         }
-        // The search for the evidence reports that this takes too long.
-        if self.unifier.step(self.open.len()).is_err() {
-            return true;
-        }
+        self.unifier
+            .step(self.open.len())
+            .map_err(|_| Missing::TooLarge)?;
         self.open.push((ty, of));
-        let mut all = self.context.implementations.of(of).iter();
-        let is_possible = all.any(|item| self.could_be(*item, ty));
+        let mut is_possible = Ok(false);
+        for item in self.context.implementations.of(of) {
+            is_possible = self.could_be(*item, ty);
+            if !matches!(is_possible, Ok(false)) {
+                break;
+            }
+        }
         self.open.pop();
         is_possible
     }
 
     /// Whether an implementation could be the one for a type. Changes nothing.
-    fn could_be(&mut self, item: ItemId, ty: TyId) -> bool {
+    fn could_be(&mut self, item: ItemId, ty: TyId) -> Result<bool, Missing> {
         let Some(found) = self.usable(item) else {
-            return false;
+            return Ok(false);
         };
         let instance = Instance::new(found, self.context, self.unifier);
         let before = self.unifier.changes();
-        let fits = !self.unifier.types.has_error(instance.target)
-            && self.unifier.attempt(instance.target, ty).is_ok()
-            && needs(found.signature, &self.context).iter().all(|need| {
-                let argument = instance.arguments.get(need.parameter);
-                argument.is_none_or(|argument| self.is_possible(*argument, need.of))
-            });
+        let fits = self.fits(found, &instance, ty);
         self.unifier.undo(before);
         self.unifier.discard(&instance.arguments);
         fits
+    }
+
+    fn fits(
+        &mut self,
+        found: Implemented<'_>,
+        instance: &Instance,
+        ty: TyId,
+    ) -> Result<bool, Missing> {
+        if self.unifier.types.has_error(instance.target) {
+            return Ok(false);
+        }
+        match self.unifier.attempt(instance.target, ty) {
+            Ok(()) => {}
+            Err(Mismatch::TooLarge) => return Err(Missing::TooLarge),
+            Err(_) => return Ok(false),
+        }
+        for need in needs(found.signature, &self.context) {
+            if let Some(argument) = instance.arguments.get(need.parameter)
+                && !self.is_possible(*argument, need.of)?
+            {
+                return Ok(false);
+            }
+        }
+        Ok(true)
     }
 
     /// An implementation, unless it has effects as parameters, which is not supported.
