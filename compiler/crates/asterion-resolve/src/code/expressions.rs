@@ -231,7 +231,7 @@ impl BodyLowering<'_> {
         let names = asterion_syntax::child_tokens(stage.syntax()).filter(|token| {
             matches!(
                 token.kind(),
-                SyntaxKind::LowerIdent | SyntaxKind::UpperIdent
+                SyntaxKind::LowerIdent | SyntaxKind::UpperIdent | SyntaxKind::SelfTypeKw
             )
         });
         let mut segments = Vec::new();

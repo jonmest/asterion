@@ -137,7 +137,7 @@ impl[T: Shape] Shape for Option[T] {
 }
 impl Shape for i32 {
   fn area(local self) -> i32 { self }
-  fn unit() -> i32 { Self.parse("1") }
+  fn unit() -> i32 { Self.parse("1") + ("1" |> Self.parse()) }
 }
 fn area() -> i32 { 1 }
 type Box[T] = { x: T }
