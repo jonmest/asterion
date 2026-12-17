@@ -1,0 +1,17 @@
+type Sql = | Number(i32) deriving (Eq)
+trait ToSql { fn to_sql(self) -> Sql }
+impl ToSql for i32 { fn to_sql(self) -> Sql { Number(self) } }
+fn embed[T: ToSql](value: T) -> Sql { value.to_sql() }
+fn sql(text: Array[String], values: Array[Sql]) -> i32 { 1 }
+fn numbers(text: Array[String], values: Array[i32]) -> i32 { 1 }
+fn one(text: Array[String]) -> i32 { 1 }
+fn lists(text: List[String], values: Array[i32]) -> i32 { 1 }
+fn wrong(text: Array[i32], values: Array[i32]) -> i32 { 1 }
+fn a() -> i32 { sql"${"text"}" }
+fn b() -> i32 { numbers"${1} ${"text"}" }
+fn c() -> i32 { one"${1}" }
+fn d() -> i32 { let x = 1; x"${1}" }
+fn e() -> i32 { wrong"a" }
+fn f() -> String { numbers"${1}" }
+fn g() -> i32 { missing"a" }
+fn h() -> i32 { lists"a" }

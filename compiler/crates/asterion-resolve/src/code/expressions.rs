@@ -104,18 +104,6 @@ impl BodyLowering<'_> {
         expressions.map(|expr| self.expr(&expr)).collect()
     }
 
-    fn template(&mut self, template: &ast::TemplateExpr, node: NodeId) -> Expr {
-        let (Some(tag), Some(text)) = (template.tag(), template.text()) else {
-            return Expr::Error(self.base.missing(node));
-        };
-        let node = self.base.node(tag.clone());
-        let tag = self.path(&[Segment { token: tag, node }]);
-        Expr::Template {
-            tag,
-            text: self.text_parts(&text),
-        }
-    }
-
     fn record(&mut self, record: &ast::RecordExpr, node: NodeId) -> Expr {
         let fields = record.fields().into_iter().flat_map(|list| list.fields());
         let fields = self.fields(fields);

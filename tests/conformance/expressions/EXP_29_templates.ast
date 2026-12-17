@@ -1,0 +1,74 @@
+type SqlValue =
+  | Number(i64)
+  | Text(String)
+  deriving (Eq, Debug)
+
+trait ToSql { fn to_sql(self) -> SqlValue }
+
+impl ToSql for i32 {
+  fn to_sql(self) -> SqlValue { Number(self.to_i64()) }
+}
+
+impl ToSql for String {
+  fn to_sql(self) -> SqlValue { Text(self) }
+}
+
+fn embed[T: ToSql](value: T) -> SqlValue { value.to_sql() }
+
+type Query = { text: Array[String], values: Array[SqlValue] } deriving (Eq, Debug)
+
+fn sql(text: Array[String], values: Array[SqlValue]) -> Query { Query { text, values } }
+
+/// Joins the text, with every number doubled.
+fn doubled(text: Array[String], numbers: Array[i32]) -> String {
+  let mut result = ""
+  let mut position = 0
+  for part in text {
+    result = "${result}${part}"
+    match numbers.get(position) {
+      Some(number) => { result = "${result}${number * 2}" }
+      None => ()
+    }
+    position = position + 1
+  }
+  result
+}
+
+fn count[T](text: Array[String], values: Array[T]) -> (usize, usize) { (text.len(), values.len()) }
+
+effect Log { fn write(text: String) -> Unit }
+
+fn logged(text: Array[String], numbers: Array[i32]) -> usize does Log {
+  for part in text { Log.write(part) }
+  numbers.len()
+}
+
+test "a template gives its text and its values to the function before it" {
+  let id = 7
+  let query = sql"select * from users where id = ${id} and name = ${"Anna"}"
+  assert(query.text == ["select * from users where id = ", " and name = ", ""])
+  assert(query.values == [Number(7), Text("Anna")])
+}
+
+test "there is always one more piece of text than there are values" {
+  assert(sql"".text == [""] && sql"".values == [])
+  assert(sql"a".text == ["a"])
+  assert(sql"${1}${2}".text == ["", "", ""] && sql"${1}${2}".values == [Number(1), Number(2)])
+  assert(count"${1}${2}" == (3, 2) && count"a${"b"}c" == (2, 1))
+}
+
+test "values stay as they are if their type has no `embed`" {
+  assert(doubled"${1} and ${2 + 1}!" == "2 and 6!")
+}
+
+test "escapes are replaced, and the function can have effects" {
+  assert(sql"a\n\${b}".text == ["a\n\${b}"])
+  let mut seen = ""
+  let found = handle logged"x${1}y" {
+    Log.write(text) => {
+      seen = "${seen}[${text}]"
+      resume(())
+    }
+  }
+  assert(found == 1 && seen == "[x][y]")
+}

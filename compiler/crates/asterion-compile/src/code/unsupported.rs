@@ -141,10 +141,12 @@ fn unsupported_expr(expr: &Expr) -> Option<Feature> {
         | Expr::MethodCall { .. }
         | Expr::Text(_)
         | Expr::Display(_)
+        | Expr::Embedded(_)
+        | Expr::Template { .. }
         | Expr::Binary { .. }
         | Expr::Const(_)
         | Expr::Unary { .. } => None,
         Expr::Hole(_) => Some(HOLES),
-        Expr::Error(_) | Expr::Template { .. } => Some(OTHERS),
+        Expr::Error(_) => Some(OTHERS),
     }
 }

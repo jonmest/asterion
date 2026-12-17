@@ -32,6 +32,16 @@ impl Lowering<'_, '_> {
         if let asterion_resolve::Expr::Display(value) = content {
             return self.display(id, *value);
         }
+        if let asterion_resolve::Expr::Template {
+            function,
+            arguments,
+        } = content
+        {
+            return self.call(id, *function, arguments);
+        }
+        if let asterion_resolve::Expr::Embedded(value) = content {
+            return self.embedded(id, *value);
+        }
         if let asterion_resolve::Expr::Local(local) = content {
             return self.known(*local, node).map(Expr::Variable);
         }

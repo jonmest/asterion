@@ -6,7 +6,8 @@ use asterion_syntax::ast::{self, AstNode};
 use asterion_syntax::{SyntaxElement, SyntaxKind};
 
 use crate::code::body::BodyLowering;
-use crate::code::tree::{Expr, Literal, Located, TextPart};
+use crate::code::paths::Segment;
+use crate::code::tree::{Argument, Expr, Literal, Located, TextPart};
 use crate::modules::names::Primitive;
 
 impl BodyLowering<'_> {
@@ -57,6 +58,58 @@ impl BodyLowering<'_> {
             [] => Expr::Literal(Literal::String(self.base.names.program.symbols.intern(""))),
             [TextPart::Fixed(text)] => Expr::Literal(Literal::String(text)),
             _ => Expr::Text(parts.iter().map(|part| self.displayed(*part)).collect()),
+        }
+    }
+
+    /// The pieces of text of `sql"a ${x} b"`, and the values between them.
+    // [EXP-29]
+    pub(crate) fn template(&mut self, template: &ast::TemplateExpr, node: NodeId) -> Expr {
+        let (Some(tag), Some(text)) = (template.tag(), template.text()) else {
+            return Expr::Error(self.base.missing(node));
+        };
+        let tag_node = self.base.node(tag.clone());
+        let function = self.path(&[Segment {
+            token: tag,
+            node: tag_node,
+        }]);
+        let mut fragments = vec![String::new()];
+        let mut values = Vec::new();
+        for part in self.text_parts(&text) {
+            match part {
+                TextPart::Fixed(text) => {
+                    let text = self.base.text(text);
+                    if let Some(last) = fragments.last_mut() {
+                        last.push_str(&text);
+                    }
+                }
+                TextPart::Value(value) => {
+                    let node = self.expressions[value].node;
+                    values.push(self.add(Expr::Embedded(value), node));
+                    fragments.push(String::new());
+                }
+            }
+        }
+        let symbols = self.base.names.program.symbols;
+        let fragments = fragments
+            .iter()
+            .map(|text| Literal::String(symbols.intern(text)));
+        let fragments: Vec<_> = fragments.collect();
+        let fragments = fragments
+            .into_iter()
+            .map(|text| self.add(Expr::Literal(text), node));
+        let fragments = fragments.collect();
+        let lists = [fragments, values.into()].map(|elements| {
+            let rest = None;
+            self.add(Expr::List { elements, rest }, node)
+        });
+        let arguments = lists.map(|value| Argument {
+            label: None,
+            value,
+            node,
+        });
+        Expr::Template {
+            function,
+            arguments: arguments.into(),
         }
     }
 

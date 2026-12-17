@@ -1,0 +1,29 @@
+---
+source: crates/asterion-check/tests/it/cases.rs
+expression: "report(include_str!(\"../cases/templates.txt\"))"
+---
+type Sql = | Number(i32) deriving (Eq)
+trait ToSql { fn to_sql(self) -> Sql }
+impl ToSql for i32 { fn to_sql(self) -> Sql { Number(self) } }
+fn embed[T: ToSql](value: T) -> Sql { value.to_sql() }
+fn sql(text: Array[String], values: Array[Sql]) -> i32 { 1 }
+fn numbers(text: Array[String], values: Array[i32]) -> i32 { 1 }
+fn one(text: Array[String]) -> i32 { 1 }
+fn lists(text: List[String], values: Array[i32]) -> i32 { 1 }
+fn wrong(text: Array[i32], values: Array[i32]) -> i32 { 1 }
+fn a() -> i32 { sql"${"text"}" }
+fn b() -> i32 { numbers"${1} ${"text"}" }
+fn c() -> i32 { one"${1}" }
+fn d() -> i32 { let x = 1; x"${1}" }
+fn e() -> i32 { wrong"a" }
+fn f() -> String { numbers"${1}" }
+fn g() -> i32 { missing"a" }
+fn h() -> i32 { lists"a" }
+=> main:10 error[TYP-20] `"text"`: `String` does not implement `ToSql` (`embed` needs this for its type parameter `T`)
+=> main:11 error[TYP-15] `"text"`: this element should be `i32`, but is `String`
+=> main:12 error[EXP-29] `one`: the function before a text takes the pieces of text and the values, as in `fn sql(text: Array[String], values: Array[SqlValue])`
+=> main:13 error[EXP-08] `x`: this is `i32`, not a function
+=> main:14 error[EXP-29] `wrong`: the function before a text takes the pieces of text and the values, as in `fn sql(text: Array[String], values: Array[SqlValue])`
+=> main:15 error[TYP-15] `numbers"${1}"`: this should be `String`, but is `i32` [line 15: the type of the result]
+=> main:16 error[MOD-24] `missing`: there is no name called `missing` here
+=> main:17 error[EXP-29] `lists`: the function before a text takes the pieces of text and the values, as in `fn sql(text: Array[String], values: Array[SqlValue])`

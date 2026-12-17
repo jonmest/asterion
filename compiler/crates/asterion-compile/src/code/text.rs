@@ -23,6 +23,20 @@ impl Lowering<'_, '_> {
     }
 
     /// The text of a value. Types that are not built in have a function for it.
+    /// A value in `sql"${id}"`, which goes through `embed` if the checker found one.
+    // [EXP-29]
+    pub(crate) fn embedded(&mut self, id: ExprId, value: ExprId) -> Result<Expr, ErrorReported> {
+        let value = self.expr(value)?;
+        if self.code.checked.functions.get(&id).is_none() {
+            return Ok(self.expressions[value].clone());
+        }
+        Ok(Expr::Call {
+            used: self.used_function(id)?,
+            arguments: [value].into(),
+            effects: self.effects(id)?,
+        })
+    }
+
     pub(crate) fn display(&mut self, id: ExprId, value: ExprId) -> Result<Expr, ErrorReported> {
         let ty = self.ty_of(value)?;
         let value = self.expr(value)?;

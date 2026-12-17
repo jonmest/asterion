@@ -18,7 +18,6 @@ use crate::matches::usefulness::Counts;
 use crate::types::mismatch::{Because, Want};
 use crate::types::ty::{Ty, TyId};
 use crate::types::unify::{Origin, VariableKind};
-use crate::types::written;
 
 /// A pattern, and the type of the value that it is compared with.
 #[derive(Debug, Clone, Copy)]
@@ -149,12 +148,12 @@ impl Checker<'_, '_> {
             } => self.method_call(MethodCall::new(id, *receiver, *name, arguments), want),
             E::Text(_) | E::Display(_) => self.text_with_values(id),
             E::Index { value, position } => self.index(*value, *position, n),
-            E::Template { .. } => self.no(SpecRule::EXP_29, "templates are", n),
+            E::Embedded(value) => self.embedded(id, *value, want),
+            E::Template {
+                function,
+                arguments,
+            } => self.template(id, *function, arguments, want),
         }
-    }
-
-    pub(crate) fn no(&mut self, rule: SpecRule, what: &str, node: NodeId) -> TyId {
-        self.fail(rule, node, written::not_supported(what))
     }
 
     fn local(&mut self, local: LocalId, node: NodeId) -> TyId {

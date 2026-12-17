@@ -1,7 +1,7 @@
 //! Calls with a dot, such as `order.total()` (section 11 of the expressions chapter).
 
 use asterion_diag::Report;
-use asterion_resolve::{Argument, ExprId, Item, ItemKind};
+use asterion_resolve::{Argument, ExprId, Item, ItemKind, Primitive};
 use asterion_span::{FileId, ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
 
@@ -137,6 +137,75 @@ impl<'program> Checker<'program, '_> {
             return report.note(advice);
         }
         self.with_advice_about_traits(report, ty, name, form)
+    }
+
+    /// `sql"a ${x}"`, which calls `sql` with the pieces of text and the values.
+    // [EXP-29]
+    pub(crate) fn template(
+        &mut self,
+        id: ExprId,
+        function: ExprId,
+        arguments: &[Argument],
+        want: Option<Want>,
+    ) -> TyId {
+        let callable = match self.callable(function, want) {
+            Ok(callable) => callable,
+            Err(error) => {
+                self.check_alone(arguments);
+                return error;
+            }
+        };
+        let node = self.node(function);
+        let string = self.unifier.types.primitive(Primitive::String);
+        let text = self.unifier.types.add(Ty::Array(string));
+        let value = self.unknown_element(node);
+        let values = self.unifier.types.add(Ty::Array(value));
+        let fits = if let [first, second] = callable.parameters[..] {
+            self.unifier.unify(first, text).is_ok() && self.unifier.unify(second, values).is_ok()
+        } else {
+            false
+        };
+        if !fits {
+            self.check_alone(arguments);
+            let message = "the function before a text takes the pieces of text and the values, as \
+                           in `fn sql(text: Array[String], values: Array[SqlValue])`";
+            return self.fail(SpecRule::EXP_29, node, message);
+        }
+        let call = Call {
+            id,
+            arguments,
+            want,
+            taken: 0,
+        };
+        self.finish_call(call, &callable)
+    }
+
+    /// A value in `sql"${id}"`. It goes through the function `embed` of the type that is wanted, if
+    /// the module of that type has one.
+    // [EXP-29]
+    pub(crate) fn embedded(&mut self, id: ExprId, value: ExprId, want: Option<Want>) -> TyId {
+        let name = self.context.program().symbols.intern("embed");
+        let embed = want.and_then(|want| self.module_function(want.ty, name));
+        let Some(embed) = embed else {
+            return self.expr(value, want);
+        };
+        let node = self.node(id);
+        let callable = match self.function(id, embed, node) {
+            Ok(callable) => callable,
+            Err(error) => {
+                self.expr(value, None);
+                return error;
+            }
+        };
+        let label = None;
+        let arguments = [Argument { label, value, node }];
+        let call = Call {
+            id,
+            arguments: &arguments,
+            want,
+            taken: 0,
+        };
+        self.finish_call(call, &callable)
     }
 
     /// The function `name` in the module that declares a type, if code in this file can use it.

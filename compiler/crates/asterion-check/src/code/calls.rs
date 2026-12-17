@@ -90,7 +90,11 @@ impl Checker<'_, '_> {
     }
 
     /// Finds out what is called. Returns the type of an error if it cannot be called.
-    fn callable(&mut self, function: ExprId, want: Option<Want>) -> Result<Callable, TyId> {
+    pub(crate) fn callable(
+        &mut self,
+        function: ExprId,
+        want: Option<Want>,
+    ) -> Result<Callable, TyId> {
         let node = self.node(function);
         let content = &self.body.expressions[function].content;
         if let Some(callable) = self.declared_function(function, node) {

@@ -91,13 +91,16 @@ pub enum Expr {
     Text(Box<[TextPart]>),
     /// The text of a value in `"${order}"`, which `Display` produces (EXP-28).
     Display(ExprId),
-    /// `sql"..."`
+    /// `sql"a ${x} b"`, which calls `sql(["a ", " b"], [x])` (EXP-29).
     Template {
         /// The function before the string.
-        tag: ExprId,
-        /// The string.
-        text: Box<[TextPart]>,
+        function: ExprId,
+        /// The pieces of text, and the values between them.
+        arguments: Box<[Argument]>,
     },
+    /// A value in `sql"${id}"`. If the type that the function takes has a function `embed`, the
+    /// value goes through it (EXP-29).
+    Embedded(ExprId),
     /// A local variable or parameter.
     Local(LocalId),
     /// A function declared with `fn`.
