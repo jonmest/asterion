@@ -50,6 +50,12 @@ fn foreign_code() {
     assert_snapshot!(report(include_str!("../cases/foreign.txt")));
 }
 
+// [EXP-42], [EXP-49]
+#[test]
+fn arrays() {
+    assert_snapshot!(report(include_str!("../cases/arrays.txt")));
+}
+
 // [EXP-08]
 #[test]
 fn calls() {

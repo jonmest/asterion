@@ -6,6 +6,7 @@
 use asterion_span::{Arena, ArenaIndex, ItemId};
 
 use crate::built_in::BuiltIn;
+use crate::pattern::Pattern;
 use crate::traits::{Implementation, Need, Trait, Used};
 use crate::ty::{Float, Integer, Number, Ty};
 
@@ -187,6 +188,13 @@ pub enum Expr {
         variant: Option<String>,
         /// What it contains. All fields are there, in the order of the code.
         fields: Box<[Field]>,
+    },
+    /// Creates an array.
+    Array {
+        /// Its type.
+        ty: Ty,
+        /// Its elements.
+        elements: Box<[ExprId]>,
     },
     /// Creates a list. It consists of the variants of `List` in the prelude: `Link` for each element,
     /// and `Empty` at the end.
@@ -425,40 +433,6 @@ pub struct Arm {
     pub condition: Option<ExprId>,
     /// The result.
     pub value: ExprId,
-}
-
-/// What a value is compared with.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Pattern {
-    /// Fits everything.
-    Any,
-    /// Keeps the value in a variable, if it fits the pattern inside.
-    Variable(VariableId, Option<PatternId>),
-    /// Fits a single value.
-    Literal(Literal),
-    /// Looks into a tuple.
-    Tuple(Box<[PatternId]>),
-    /// Looks into a record, or fits one variant of a sum type.
-    Fields {
-        /// The name of the variant, if the type is a sum type.
-        variant: Option<String>,
-        /// The fields that matter.
-        fields: Box<[FieldPattern]>,
-    },
-    /// Looks at what an `opaque` type wraps.
-    Wrapped(PatternId),
-    /// Fits if one of the patterns does. All of them have the same variables, which get their
-    /// values from the first one that fits.
-    Or(Box<[PatternId]>),
-}
-
-/// What a field is compared with.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct FieldPattern {
-    /// Its name.
-    pub name: String,
-    /// The pattern.
-    pub pattern: PatternId,
 }
 
 /// A calculation with two numbers.

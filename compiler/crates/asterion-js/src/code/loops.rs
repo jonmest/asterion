@@ -301,6 +301,7 @@ impl Code<'_> {
             | Expr::Closure { .. }
             | Expr::Tuple(_)
             | Expr::Create { .. }
+            | Expr::Array { .. }
             | Expr::List { .. }
             | Expr::Wrap { .. }
             | Expr::Element { .. }

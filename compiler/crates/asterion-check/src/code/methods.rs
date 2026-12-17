@@ -117,7 +117,7 @@ impl<'program> Checker<'program, '_> {
     ) -> Report {
         let rule = form.rule();
         let report = match *self.unifier.get(ty) {
-            Ty::Named(..) | Ty::Primitive(_) => {
+            Ty::Named(..) | Ty::Primitive(_) | Ty::Array(_) => {
                 let report = self.missing_function(ty, name, rule, node);
                 report.unwrap_or_else(|| self.no_function(ty, name, rule, node))
             }
@@ -149,6 +149,7 @@ impl<'program> Checker<'program, '_> {
         match *self.unifier.get(ty) {
             Ty::Named(owner, _) => Some(owner.file),
             Ty::Primitive(primitive) => self.context.program().modules.find(&primitive.module()),
+            Ty::Array(_) => self.context.program().modules.find("std/array"),
             Ty::Param(_)
             | Ty::Tuple(_)
             | Ty::Function(_)

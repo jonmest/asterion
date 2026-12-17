@@ -165,6 +165,7 @@ impl Code<'_> {
             Pattern::Variable(_, Some(_))
             | Pattern::Literal(_)
             | Pattern::Tuple(_)
+            | Pattern::Array { .. }
             | Pattern::Fields { .. }
             | Pattern::Wrapped(_)
             | Pattern::Or(_) => {

@@ -119,6 +119,7 @@ impl Checker<'_, '_> {
             Ty::Named(item, arguments) => (item, arguments),
             Ty::Error(error) => return Err(error),
             Ty::Primitive(_)
+            | Ty::Array(_)
             | Ty::Param(_)
             | Ty::Tuple(_)
             | Ty::Function(_)

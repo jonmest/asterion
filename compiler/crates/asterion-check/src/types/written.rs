@@ -91,6 +91,10 @@ impl<'program, 'state> Written<'program, 'state> {
         match content {
             TypeRef::Error(error) => self.types.error(*error),
             TypeRef::Primitive(primitive) => self.types.primitive(*primitive),
+            TypeRef::Array(element) => {
+                let element = self.ty(*element, source);
+                self.add(Ty::Array(element), node)
+            }
             TypeRef::Param(param) => match source.arguments.get(param.position()) {
                 Some(argument) if matches!(self.types.get(*argument), Ty::Row(_)) => {
                     let message = "this type parameter stands for effects, so it cannot be a type";
@@ -160,6 +164,7 @@ impl<'program, 'state> Written<'program, 'state> {
                 Ty::Variable(_) => rest = Some(*argument),
                 Ty::Error(_) => return *argument,
                 Ty::Primitive(_)
+                | Ty::Array(_)
                 | Ty::Named(..)
                 | Ty::Param(_)
                 | Ty::Tuple(_)

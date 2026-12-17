@@ -1,7 +1,7 @@
-//! Records, variants, tuples, and lists.
+//! Records, variants, tuples, lists, and arrays.
 
 use asterion_check::Creator;
-use asterion_core::{Expr, Field, VariableId};
+use asterion_core::{BuiltIn, Expr, Field, Step, VariableId};
 use asterion_diag::ErrorReported;
 use asterion_resolve::{ExprId, FieldValue, TypeDefinition};
 use asterion_span::NodeId;
@@ -12,6 +12,34 @@ use crate::code::lowering::Lowering;
 pub(crate) fn field_name(position: usize) -> String {
     format!("_{position}")
 }
+
+/// The position of an element, which is calculated only once.
+struct Position {
+    /// The element, such as `rows[i]`.
+    element: ExprId,
+    /// Contains the position.
+    variable: VariableId,
+}
+
+/// What an assignment changes.
+struct Old {
+    /// Contains the value from before.
+    variable: VariableId,
+    /// The positions in a place such as `rows[i][j]`.
+    positions: Vec<Position>,
+}
+
+impl Old {
+    /// The variable with the position of an element.
+    fn position(&self, place: ExprId) -> Option<VariableId> {
+        let mut positions = self.positions.iter();
+        let found = positions.find(|position| position.element == place);
+        found.map(|position| position.variable)
+    }
+}
+
+/// For a bug in the compiler.
+const NO_POSITION: &str = "the position of an element was not kept";
 
 impl Lowering<'_, '_> {
     /// `Order { id: 1 }`
@@ -107,28 +135,12 @@ impl Lowering<'_, '_> {
     /// `order.total = 5` becomes `order = { order with total: 5 }`.
     // [EXP-07]
     pub(crate) fn assign(&mut self, place: ExprId, value: ExprId) -> Result<Expr, ErrorReported> {
+        let (variable, path) = self.path(place)?;
+        let mut steps = Vec::new();
+        let positions = self.positions(&path, &mut steps)?;
         let before = self.assignments;
         let mut value = self.expr(value)?;
-        let mut path = vec![place];
-        let body = self.code.body;
-        let variable = loop {
-            let Some(last) = path.last().copied() else {
-                return Err(self.broken(self.node(place), "this cannot be changed"));
-            };
-            let content = &body.expressions[last].content;
-            if let asterion_resolve::Expr::Local(local) = *content {
-                path.pop();
-                break self.known(local, self.node(last))?;
-            }
-            let (asterion_resolve::Expr::Field { value, .. }
-            | asterion_resolve::Expr::Element { value, .. }) = *content
-            else {
-                return Err(self.broken(self.node(last), "this cannot be changed"));
-            };
-            path.push(value);
-        };
         // The new value could change the variable, but the copy was made before that.
-        let mut steps = Vec::new();
         let mut old = variable;
         if self.assignments != before && !path.is_empty() {
             let ty = self.variables[variable].ty.clone();
@@ -136,19 +148,68 @@ impl Lowering<'_, '_> {
             let current = self.expressions.alloc(Expr::Variable(variable));
             steps.push(self.keep(old, current));
         }
+        let old = Old {
+            variable: old,
+            positions,
+        };
         for part in path {
-            let changed = self.changed(part, old, value)?;
+            let changed = self.changed(part, &old, value)?;
             value = self.expressions.alloc(changed);
         }
         self.assignments += 1;
         Ok(self.after(steps, Expr::Assign { variable, value }))
     }
 
+    /// The variable that a place such as `order.lines[0]` starts with, and the parts of the place.
+    /// The whole place comes first.
+    fn path(&mut self, place: ExprId) -> Result<(VariableId, Vec<ExprId>), ErrorReported> {
+        let mut path = Vec::new();
+        let mut part = place;
+        loop {
+            let content = &self.code.body.expressions[part].content;
+            if let asterion_resolve::Expr::Local(local) = *content {
+                return Ok((self.known(local, self.node(part))?, path));
+            }
+            let (asterion_resolve::Expr::Field { value, .. }
+            | asterion_resolve::Expr::Element { value, .. }
+            | asterion_resolve::Expr::Index { value, .. }) = *content
+            else {
+                return Err(self.broken(self.node(part), "this cannot be changed"));
+            };
+            path.push(part);
+            part = value;
+        }
+    }
+
+    /// Keeps the positions in a place such as `rows[i()][j()]`, so that they are calculated once,
+    /// from left to right, and before the new value.
+    fn positions(
+        &mut self,
+        path: &[ExprId],
+        steps: &mut Vec<Step>,
+    ) -> Result<Vec<Position>, ErrorReported> {
+        let mut positions = Vec::new();
+        for part in path.iter().rev() {
+            let content = &self.code.body.expressions[*part].content;
+            if let asterion_resolve::Expr::Index { position, .. } = *content {
+                let ty = self.ty_of(position)?;
+                let value = self.expr(position)?;
+                let variable = self.variable("position".to_owned(), ty);
+                steps.push(self.keep(variable, value));
+                positions.push(Position {
+                    element: *part,
+                    variable,
+                });
+            }
+        }
+        Ok(positions)
+    }
+
     /// What contains the part `place` of a variable, with another value in this place.
     fn changed(
         &mut self,
         place: ExprId,
-        variable: VariableId,
+        old: &Old,
         value: asterion_core::ExprId,
     ) -> Result<Expr, ErrorReported> {
         let node = self.node(place);
@@ -169,7 +230,7 @@ impl Lowering<'_, '_> {
             };
             let name = self.code.project.text(name);
             let fields = self.with_others(vec![Field { name, value }], declared, |this| {
-                this.read(record, variable)
+                this.read(record, old)
             })?;
             return Ok(Expr::Create {
                 ty,
@@ -190,37 +251,52 @@ impl Lowering<'_, '_> {
                     continue;
                 }
                 let part = Expr::Element {
-                    value: self.read(tuple, variable)?,
+                    value: self.read(tuple, old)?,
                     position: index,
                 };
                 changed.push(self.expressions.alloc(part));
             }
             return Ok(Expr::Tuple(changed.into()));
         }
+        if let asterion_resolve::Expr::Index { value: array, .. } = *content {
+            let position = old.position(place);
+            let position = position.ok_or_else(|| self.broken(node, NO_POSITION))?;
+            let position = self.expressions.alloc(Expr::Variable(position));
+            let arguments = [self.read(array, old)?, position, value];
+            return Ok(Expr::BuiltIn {
+                function: BuiltIn::ArrayWith,
+                arguments: arguments.into(),
+            });
+        }
         Err(self.broken(node, "this cannot be changed"))
     }
 
-    /// Reads a place such as `order.lines` from this variable.
-    fn read(
-        &mut self,
-        place: ExprId,
-        variable: VariableId,
-    ) -> Result<asterion_core::ExprId, ErrorReported> {
+    /// Reads a place such as `order.lines` from the old value of the variable.
+    fn read(&mut self, place: ExprId, old: &Old) -> Result<asterion_core::ExprId, ErrorReported> {
         let content = &self.code.body.expressions[place].content;
         let expr = if let asterion_resolve::Expr::Field { value, name } = *content {
             Expr::Field {
-                value: self.read(value, variable)?,
+                value: self.read(value, old)?,
                 name: self.code.project.text(name),
             }
         } else if let asterion_resolve::Expr::Element { value, position } = *content {
             let position = usize::try_from(position);
             Expr::Element {
-                value: self.read(value, variable)?,
+                value: self.read(value, old)?,
                 position: position
                     .map_err(|_| self.broken(self.node(place), "this tuple is too long"))?,
             }
+        } else if let asterion_resolve::Expr::Index { value, .. } = *content {
+            let position = old.position(place);
+            let node = self.node(place);
+            let position = position.ok_or_else(|| self.broken(node, NO_POSITION))?;
+            let position = self.expressions.alloc(Expr::Variable(position));
+            Expr::BuiltIn {
+                function: BuiltIn::ArrayElement,
+                arguments: [self.read(value, old)?, position].into(),
+            }
         } else {
-            Expr::Variable(variable)
+            Expr::Variable(old.variable)
         };
         Ok(self.expressions.alloc(expr))
     }
@@ -290,12 +366,14 @@ impl Lowering<'_, '_> {
         elements: &[ExprId],
         rest: Option<ExprId>,
     ) -> Result<Expr, ErrorReported> {
+        let ty = self.ty_of(id)?;
         let elements = elements.iter().map(|element| self.expr(*element));
-        Ok(Expr::List {
-            elements: elements.collect::<Result<_, _>>()?,
-            rest: rest.map(|rest| self.expr(rest)).transpose()?,
-            ty: self.ty_of(id)?,
-        })
+        let elements = elements.collect::<Result<_, _>>()?;
+        if let asterion_core::Ty::Array(_) = ty {
+            return Ok(Expr::Array { ty, elements });
+        }
+        let rest = rest.map(|rest| self.expr(rest)).transpose()?;
+        Ok(Expr::List { ty, elements, rest })
     }
 
     /// `a.0`

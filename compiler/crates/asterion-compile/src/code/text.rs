@@ -36,6 +36,7 @@ impl Lowering<'_, '_> {
             Ty::Unit
             | Ty::Parameter(_)
             | Ty::Named { .. }
+            | Ty::Array(_)
             | Ty::Tuple(_)
             | Ty::Function { .. }
             | Ty::Row(_)

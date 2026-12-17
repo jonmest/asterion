@@ -1,4 +1,4 @@
-//! Records, lists, text, and calculations.
+//! Records, lists, arrays, text, and calculations.
 
 use asterion_core::{Arithmetic, Comparison, Expr, ExprId, Field, Float, Literal, Number, Ty};
 
@@ -13,6 +13,24 @@ impl Code<'_> {
         }
         if let Expr::Field { value, name } = expr {
             return format!("{}.{name}", self.operand(*value, depth));
+        }
+        String::new()
+    }
+
+    /// A tuple, array, record, variant, or list.
+    pub(crate) fn created(&self, id: ExprId, depth: usize) -> String {
+        let expr = &self.body.expressions[id];
+        if let Expr::Tuple(elements) | Expr::Array { elements, .. } = expr {
+            return format!("[{}]", self.list(elements, depth));
+        }
+        if let Expr::Create {
+            variant, fields, ..
+        } = expr
+        {
+            return self.create(variant.as_deref(), fields, depth);
+        }
+        if let Expr::List { elements, rest, .. } = expr {
+            return self.linked_list(elements, *rest, depth);
         }
         String::new()
     }
@@ -60,12 +78,7 @@ impl Code<'_> {
     }
 
     /// The runtime puts the elements together, because a long list would be deeply nested here.
-    pub(crate) fn linked_list(
-        &self,
-        elements: &[ExprId],
-        rest: Option<ExprId>,
-        depth: usize,
-    ) -> String {
+    fn linked_list(&self, elements: &[ExprId], rest: Option<ExprId>, depth: usize) -> String {
         let elements = self.list(elements, depth);
         match rest {
             Some(rest) => format!("$.list([{elements}], {})", self.expr(rest, depth)),
@@ -74,7 +87,7 @@ impl Code<'_> {
     }
 
     /// An object. What kind of variant it is stands in `tag`.
-    pub(crate) fn create(&self, variant: Option<&str>, fields: &[Field], depth: usize) -> String {
+    fn create(&self, variant: Option<&str>, fields: &[Field], depth: usize) -> String {
         let tag = variant.map(|variant| format!("tag: {}", values::string(variant)));
         let fields = fields.iter().map(|Field { name, value }| {
             let value = self.expr(*value, depth);

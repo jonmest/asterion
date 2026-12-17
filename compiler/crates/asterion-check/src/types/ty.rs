@@ -16,6 +16,8 @@ pub enum Ty {
     Error(ErrorReported),
     /// A type that is built into the language.
     Primitive(Primitive),
+    /// `Array[T]`, by the type of its elements.
+    Array(TyId),
     /// A record, sum type, or `opaque` type, and its type arguments.
     Named(ItemId, Box<[TyId]>),
     /// A type parameter of the declaration that is checked.
@@ -141,6 +143,7 @@ impl Ty {
                 let others = [Some(function.result), Some(function.row)];
                 (&function.parameters[..], others)
             }
+            Self::Array(element) => (&[][..], [Some(*element), None]),
             Self::Row(row) => (&row.effects[..], [row.rest, None]),
             Self::Error(_) | Self::Primitive(_) | Self::Param(_) | Self::Variable(_) => {
                 (&[][..], [None, None])
@@ -159,6 +162,7 @@ impl Ty {
         };
         Ok(match self {
             Self::Named(item, parts) => Self::Named(*item, all(parts)?),
+            Self::Array(element) => Self::Array(change(*element)?),
             Self::Tuple(parts) => Self::Tuple(all(parts)?),
             Self::Effect(item, parts) => Self::Effect(*item, all(parts)?),
             Self::Function(function) => Self::Function(Function {

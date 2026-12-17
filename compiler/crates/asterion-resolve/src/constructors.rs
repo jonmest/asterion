@@ -58,6 +58,7 @@ impl Lowering<'_> {
                 creates_nothing(Definition::Type(id), name.text(), &self.names, place)
             }
             TypeRef::Primitive(_)
+            | TypeRef::Array(_)
             | TypeRef::Associated(..)
             | TypeRef::Tuple(_)
             | TypeRef::Function(_)
@@ -252,7 +253,7 @@ fn creates_nothing(
             let message = format!("only the module that declares `{text}` can create or open it");
             return Some(Report::new(SpecRule::MOD_14, place, message));
         }
-        Definition::Type(_) | Definition::Primitive(_) => "a type",
+        Definition::Type(_) | Definition::Primitive(_) | Definition::Array => "a type",
         Definition::Trait(_) => "a trait",
         Definition::Effect(_) => "an effect",
         Definition::Module(_)

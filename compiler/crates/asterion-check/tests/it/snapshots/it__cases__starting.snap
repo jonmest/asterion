@@ -43,4 +43,4 @@ fn main() -> Unit / {Console, Fail[String], Fail[Problem]} {
 fn main() -> Unit / {Fail[List[i32]], Fail[()]} { if true { Fail.raise([1]) }; Fail.raise(()) }
 => main:1 error[PRG-03] `Fail[List[i32]]`: a failure of type `List[i32]` cannot end the program, because `List[i32]` does not implement `Display` (catch the failure in `main` with `try`)
 => main:1 error[PRG-03] `Fail[()]`: a failure of type `Unit` cannot end the program, because `Unit` does not implement `Display` (catch the failure in `main` with `try`)
-=> main:1 error[EXP-42] `[1]`: arrays are not supported yet (where a list is expected, this creates one, as in `let a: List[i32] = [1]`)
+=> main:1 error[EFF-06] `Fail.raise([1])`: this can fail with `Array[i32]`, but the type of `main` does not say so (add `Fail[Array[i32]]` to the effects of `main`)

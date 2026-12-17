@@ -46,7 +46,11 @@ fn parts(expr: &Expr) -> Vec<ExprId> {
         Expr::Call { arguments, .. }
         | Expr::Perform { arguments, .. }
         | Expr::BuiltIn { arguments, .. } => arguments.to_vec(),
-        Expr::Tuple(parts) | Expr::Join(parts) => parts.to_vec(),
+        Expr::Tuple(parts)
+        | Expr::Join(parts)
+        | Expr::Array {
+            elements: parts, ..
+        } => parts.to_vec(),
         Expr::Create { fields, .. } => fields.iter().map(|field| field.value).collect(),
         Expr::List { elements, rest, .. } => elements.iter().copied().chain(*rest).collect(),
         Expr::Arithmetic { left, right, .. } | Expr::Compare { left, right, .. } => {
@@ -158,6 +162,7 @@ impl Code<'_> {
             | Expr::Closure { .. }
             | Expr::Tuple(_)
             | Expr::Create { .. }
+            | Expr::Array { .. }
             | Expr::List { .. }
             | Expr::Wrap { .. }
             | Expr::Element { .. }

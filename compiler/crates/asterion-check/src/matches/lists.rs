@@ -1,4 +1,4 @@
-//! Patterns for lists, seen as the variants of `List`.
+//! Patterns for lists and arrays, seen as the variants of `List`.
 
 use crate::checked::Creator;
 use crate::checker::Checker;

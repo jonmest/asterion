@@ -1,6 +1,6 @@
 //! Patterns.
 
-use asterion_core::{FieldPattern, Literal, Pattern};
+use asterion_core::{FieldPattern, Length, Literal, Pattern};
 use asterion_diag::ErrorReported;
 use asterion_resolve::{PatternId, Sign, TypeDefinition};
 use asterion_span::{NodeId, Symbol};
@@ -72,7 +72,7 @@ impl Lowering<'_, '_> {
         ids.iter().map(|id| self.pattern(*id)).collect()
     }
 
-    /// `[a, ..rest]` becomes `Link(a, rest)`, and `[a]` becomes `Link(a, Empty)`.
+    /// For a list, `[a, ..rest]` becomes `Link(a, rest)`, and `[a]` becomes `Link(a, Empty)`.
     fn list_pattern(
         &mut self,
         id: PatternId,
@@ -81,7 +81,13 @@ impl Lowering<'_, '_> {
     ) -> Result<asterion_core::PatternId, ErrorReported> {
         let node = self.code.body.patterns[id].node;
         let ty = self.code.checked.patterns.get(&id).copied();
-        let definition = if let asterion_core::Ty::Named { id, .. } = self.ty(ty, node)? {
+        let ty = self.ty(ty, node)?;
+        if let asterion_core::Ty::Array(_) = ty {
+            let elements = self.patterns_of(elements)?;
+            let length = rest.map_or(Length::Same, |_| Length::SameOrMore);
+            return Ok(self.patterns.alloc(Pattern::Array { elements, length }));
+        }
+        let definition = if let asterion_core::Ty::Named { id, .. } = ty {
             self.code.definition(id)
         } else {
             None

@@ -13,7 +13,7 @@ use asterion_span::{ItemId, Symbol};
 use crate::checked::Creator;
 use crate::code::constructors;
 use crate::code::constructors::Content;
-use crate::context::Context;
+use crate::context::{Context, List};
 use crate::limits::{MATCH_DEPTH, MATCH_STEPS};
 use crate::types::ty::{Ty, TyId, Types};
 
@@ -265,6 +265,15 @@ impl Coverage<'_, '_> {
             Ty::Primitive(Primitive::Bool) => Some(vec![Head::Bool(true), Head::Bool(false)]),
             Ty::Primitive(Primitive::Never) => Some(Vec::new()),
             Ty::Tuple(_) => Some(vec![Head::Tuple]),
+            // Patterns look at an array as if it were a list.
+            Ty::Array(_) => {
+                let List { item, empty, link } = self.context.list()?;
+                let creator = |variant| {
+                    let variant = Some(variant);
+                    Head::Creator(Creator { item, variant })
+                };
+                Some(vec![creator(empty), creator(link)])
+            }
             Ty::Named(item, _) if self.is_open(*item) => {
                 let creator = |variant| {
                     let item = *item;
@@ -296,6 +305,15 @@ impl Coverage<'_, '_> {
     fn parts(&mut self, head: Head, ty: TyId) -> Vec<TyId> {
         match (head, self.types.get(ty).clone()) {
             (Head::Tuple, Ty::Tuple(parts)) => parts.into(),
+            (Head::Creator(creator), Ty::Array(element)) => {
+                let list = self.context.list();
+                let is_link = list.is_some_and(|list| creator.variant == Some(list.link));
+                if is_link {
+                    vec![element, ty]
+                } else {
+                    Vec::new()
+                }
+            }
             (Head::Creator(creator), Ty::Named(_, arguments)) => {
                 match constructors::content(creator, &arguments, self.context, self.types) {
                     Some(Content::Positional(parts)) => parts.into(),

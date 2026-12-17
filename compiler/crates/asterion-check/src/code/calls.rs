@@ -126,6 +126,7 @@ impl Checker<'_, '_> {
             }
             Ty::Variable(_)
             | Ty::Primitive(_)
+            | Ty::Array(_)
             | Ty::Named(..)
             | Ty::Param(_)
             | Ty::Tuple(_)
@@ -152,6 +153,11 @@ impl Checker<'_, '_> {
                 FunctionOwner::Param(of) => self.function_of_parameter(id, of, name, node),
                 FunctionOwner::Primitive(of) => {
                     let ty = self.unifier.types.primitive(of);
+                    self.function_of_type(id, ty, name, node)
+                }
+                FunctionOwner::Array => {
+                    let element = self.unknown_element(node);
+                    let ty = self.unifier.types.add(Ty::Array(element));
                     self.function_of_type(id, ty, name, node)
                 }
                 FunctionOwner::Declared(item) => {

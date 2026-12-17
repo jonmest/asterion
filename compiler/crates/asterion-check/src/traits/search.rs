@@ -114,6 +114,7 @@ impl<'program, 'state> Search<'program, 'state> {
                 }
             }
             Ty::Primitive(_)
+            | Ty::Array(_)
             | Ty::Named(..)
             | Ty::Tuple(_)
             | Ty::Function(_)

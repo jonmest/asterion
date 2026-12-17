@@ -33,6 +33,10 @@ impl Translation<'_, '_> {
                 let name = self.project.text(generic.name);
                 Some(asterion_core::Ty::Parameter(name))
             }
+            Ty::Array(element) => {
+                let element = self.ty(*element)?;
+                Some(asterion_core::Ty::Array(Box::new(element)))
+            }
             Ty::Tuple(parts) => self.all(parts).map(asterion_core::Ty::Tuple),
             Ty::Function(function) => Some(asterion_core::Ty::Function {
                 parameters: self.all(&function.parameters)?,

@@ -1,0 +1,47 @@
+/// Arrays, whose elements can be read by their position.
+
+extern "intrinsic" {
+  fn array_length[T](items: Array[T]) -> usize / {}
+  fn array_element[T](items: Array[T], position: usize) -> T / {}
+  fn array_from_list[T](items: List[T]) -> Array[T] / {}
+}
+
+/// The number of elements.
+pub fn len[T](items: Array[T]) -> usize { array_length(items) }
+
+/// The element at a position, which is counted from zero.
+pub fn get[T](items: Array[T], position: usize) -> Option[T] {
+  if position < items.len() { Some(array_element(items, position)) } else { None }
+}
+
+/// Changes each element.
+pub fn map[A, B, E](items: Array[A], change: fn(A) -> B / E) -> Array[B] / E {
+  array_from_list(items.to_list().map(change))
+}
+
+/// Keeps the elements for which `condition` is true.
+pub fn filter[T, E](items: Array[T], condition: fn(T) -> Bool / E) -> Array[T] / E {
+  array_from_list(items.to_list().filter(condition))
+}
+
+/// Combines all elements into one value. It begins with `start`, and adds one element at a time.
+pub fn fold[T, R, E](items: Array[T], start: R, combine: fn(R, T) -> R / E) -> R / E {
+  let mut result = start
+  let mut position = 0
+  while position < items.len() {
+    result = combine(result, items[position])
+    position = position + 1
+  }
+  result
+}
+
+/// A list with the same elements.
+pub fn to_list[T](items: Array[T]) -> List[T] {
+  let mut list: List[T] = []
+  let mut position = items.len()
+  while position > 0 {
+    position = position - 1
+    list = [items[position], ..list]
+  }
+  list
+}

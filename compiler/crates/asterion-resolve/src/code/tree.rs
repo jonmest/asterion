@@ -70,6 +70,8 @@ pub enum FunctionOwner {
     Declared(ItemId),
     /// A type that is built into the language.
     Primitive(Primitive),
+    /// `Array`
+    Array,
     /// A type parameter.
     Param(ParamId),
     /// `Self` in an implementation.

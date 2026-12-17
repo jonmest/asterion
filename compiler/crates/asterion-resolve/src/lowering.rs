@@ -163,6 +163,7 @@ impl<'program> Lowering<'program> {
         let candidates = names
             .map(|name| self.text(*name))
             .chain(primitives)
+            .chain(["Array".to_owned()])
             .filter(|name| is_upper(name) == is_upper(text));
         let report = suggest::did_you_mean(
             Report::new(SpecRule::MOD_24, place, message),

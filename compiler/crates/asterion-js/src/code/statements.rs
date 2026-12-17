@@ -172,8 +172,7 @@ impl<'program> Code<'program> {
                     return self.block_with_cleanup(block, target, depth);
                 }
                 let steps = steps.iter().map(|step| self.step(*step, depth));
-                let steps: String = steps.collect();
-                steps + &self.statements(*value, target, depth)
+                steps.collect::<String>() + &self.statements(*value, target, depth)
             }
             Expr::Match { value, arms } => self.branches(*value, arms, target, depth),
             Expr::Call {
@@ -205,6 +204,7 @@ impl<'program> Code<'program> {
             | Expr::Closure { .. }
             | Expr::Tuple(_)
             | Expr::Create { .. }
+            | Expr::Array { .. }
             | Expr::List { .. }
             | Expr::Wrap { .. }
             | Expr::Element { .. }
@@ -290,11 +290,9 @@ impl<'program> Code<'program> {
             Expr::Perform { .. } | Expr::Handle { .. } | Expr::Resume(_) | Expr::Try { .. } => {
                 self.effect(id, depth)
             }
-            Expr::Tuple(parts) => format!("[{}]", self.list(parts, depth)),
-            Expr::Create {
-                variant, fields, ..
-            } => self.create(variant.as_deref(), fields, depth),
-            Expr::List { elements, rest, .. } => self.linked_list(elements, *rest, depth),
+            Expr::Tuple(_) | Expr::Array { .. } | Expr::Create { .. } | Expr::List { .. } => {
+                self.created(id, depth)
+            }
             Expr::Wrap { value, .. } => self.expr(*value, depth),
             Expr::Element { .. } | Expr::Field { .. } => self.part(id, depth),
             Expr::Arithmetic { .. } | Expr::Negate { .. } | Expr::Compare { .. } => {
@@ -404,6 +402,7 @@ impl<'program> Code<'program> {
             | Expr::Apply { .. }
             | Expr::Function(_)
             | Expr::Tuple(_)
+            | Expr::Array { .. }
             | Expr::List { .. }
             | Expr::Element { .. }
             | Expr::Field { .. }

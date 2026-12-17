@@ -1,7 +1,8 @@
-//! `[a, ..rest]` in expressions and patterns (EXP-49). The prelude declares `List`.
+//! `[a, b]` and `[a, ..rest]` in expressions and patterns, and `items[i]` (EXP-49, EXP-42). The
+//! prelude declares `List`.
 
 use asterion_diag::Report;
-use asterion_resolve::{ExprId, Pattern, PatternId};
+use asterion_resolve::{ExprId, Pattern, PatternId, Primitive};
 use asterion_span::NodeId;
 use asterion_spec::SpecRule;
 
@@ -9,7 +10,6 @@ use crate::checker::Checker;
 use crate::types::mismatch::{Because, Want};
 use crate::types::ty::{Ty, TyId};
 use crate::types::unify::{Origin, VariableKind};
-use crate::types::written;
 
 impl Checker<'_, '_> {
     /// `[a, b]` or `[a, ..rest]`
@@ -21,29 +21,67 @@ impl Checker<'_, '_> {
         want: Option<Want>,
     ) -> TyId {
         let wanted = want.and_then(|want| self.element_of(want.ty));
-        let is_list = wanted.is_some() || rest.is_some();
-        if !is_list {
-            let message = written::not_supported("arrays are");
-            let report = Report::new(SpecRule::EXP_42, self.place(node), message);
-            let advice =
-                "where a list is expected, this creates one, as in `let a: List[i32] = [1]`";
-            let error = self.report(report.note(advice));
-            return self.poison(error);
+        if wanted.is_none() && rest.is_none() {
+            return self.array(elements, node, want);
         }
-        let element = wanted.unwrap_or_else(|| self.unknown_element(node));
-        let first = elements.first().filter(|_| wanted.is_none());
-        for id in elements {
-            let before = first.filter(|first| *first != id);
-            let because = Because::Element(before.copied());
-            let ty = element;
-            self.expr(*id, Some(Want { ty, because }));
-        }
+        let element = self.elements(elements, wanted, node);
         let list = self.list_of(element, node);
         if let Some(rest) = rest {
             let because = Because::Rest;
             self.expr(rest, Some(Want { ty: list, because }));
         }
         list
+    }
+
+    /// `[a, b]` where no list is expected.
+    fn array(&mut self, elements: &[ExprId], node: NodeId, want: Option<Want>) -> TyId {
+        let wanted = want.and_then(|want| match *self.unifier.get(want.ty) {
+            Ty::Array(element) => Some(element),
+            Ty::Error(_)
+            | Ty::Primitive(_)
+            | Ty::Named(..)
+            | Ty::Param(_)
+            | Ty::Tuple(_)
+            | Ty::Function(_)
+            | Ty::Row(_)
+            | Ty::Effect(..)
+            | Ty::Variable(_) => None,
+        });
+        let element = self.elements(elements, wanted, node);
+        self.unifier.types.add(Ty::Array(element))
+    }
+
+    /// Checks elements, and returns their type. If nothing else says what it is, the first one does.
+    fn elements(&mut self, elements: &[ExprId], wanted: Option<TyId>, node: NodeId) -> TyId {
+        let ty = wanted.unwrap_or_else(|| self.unknown_element(node));
+        let first = elements.first().filter(|_| wanted.is_none());
+        for id in elements {
+            let before = first.filter(|first| *first != id);
+            let because = Because::Element(before.copied());
+            self.expr(*id, Some(Want { ty, because }));
+        }
+        ty
+    }
+
+    // [EXP-42]
+    pub(crate) fn index(&mut self, value: ExprId, position: ExprId, node: NodeId) -> TyId {
+        let array = self.expr(value, None);
+        let ty = self.unifier.types.primitive(Primitive::Usize);
+        let because = Because::Position;
+        self.expr(position, Some(Want { ty, because }));
+        if let Ty::Array(element) = *self.unifier.get(array) {
+            return element;
+        }
+        if let Ty::Error(_) = self.unifier.get(array) {
+            return array;
+        }
+        if self.unifier.kind(array) == Some(VariableKind::Any) {
+            let message = "the type of this has to be known before `[`";
+            return self.needs_type(SpecRule::EXP_42, self.node(value), message);
+        }
+        let found = self.writer().text(array);
+        let message = format!("only an `Array` has elements with positions, and this is `{found}`");
+        self.fail(SpecRule::EXP_42, node, message)
     }
 
     pub(crate) fn list_pattern(
@@ -53,15 +91,32 @@ impl Checker<'_, '_> {
         ty: TyId,
         node: NodeId,
     ) {
-        let element = match self.element_of(ty) {
-            Some(element) => element,
-            None => self.element_of_unknown(rest, ty, node),
+        let element = if let Ty::Array(element) = *self.unifier.get(ty) {
+            self.no_rest_of_array(rest);
+            element
+        } else if let Some(element) = self.element_of(ty) {
+            element
+        } else {
+            self.element_of_unknown(rest, ty, node)
         };
         for pattern in elements {
             self.pattern(*pattern, element);
         }
         if let Some(rest) = rest {
             self.pattern(rest, ty);
+        }
+    }
+
+    /// Reports `..rest` for an array, which would copy all elements.
+    fn no_rest_of_array(&mut self, rest: Option<PatternId>) {
+        let Some(rest) = rest.map(|rest| &self.body.patterns[rest]) else {
+            return;
+        };
+        if let Pattern::Variable(..) = rest.content {
+            let message = "the rest of an array cannot be a variable, because it would be a copy";
+            let report = Report::new(SpecRule::EXP_49, self.place(rest.node), message);
+            let advice = "write `..` to ignore it, or use a `List`, as in `items.to_list()`";
+            self.report(report.note(advice));
         }
     }
 
@@ -91,7 +146,7 @@ impl Checker<'_, '_> {
         arguments.first().copied().filter(|_| is_list)
     }
 
-    fn unknown_element(&mut self, node: NodeId) -> TyId {
+    pub(crate) fn unknown_element(&mut self, node: NodeId) -> TyId {
         let kind = VariableKind::Any;
         self.unifier.variable(kind, Origin::Element, node)
     }

@@ -49,7 +49,7 @@ fn five(mut x: i32) -> List[i32] { [1, 2].map(|y| x + y) }
 => main:1 error[MODE-20] `x`: closures that use a `mut` variable from outside are not supported yet (copy its value before the closure, as in `let now = x`)
 => main:2 error[MODE-20] `x`: closures that use a `mut` variable from outside are not supported yet (copy its value before the closure, as in `let now = x`)
 => main:4 error[MODE-20] `x`: closures that use a `mut` variable from outside are not supported yet (copy its value before the closure, as in `let now = x`)
-=> main:5 error[EXP-42] `[1, 2]`: arrays are not supported yet (where a list is expected, this creates one, as in `let a: List[i32] = [1]`)
+=> main:5 error[TYP-15] `[1, 2].map(|y| x + y)`: this should be `List[i32]`, but is `Array[i32]` [line 5: the type of the result]
 => main:5 error[MODE-20] `x`: closures that use a `mut` variable from outside are not supported yet (copy its value before the closure, as in `let now = x`)
 
 effect Ask { fn ask() -> i32 }

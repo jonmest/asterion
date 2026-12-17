@@ -214,13 +214,14 @@ impl BodyLowering<'_> {
             Some(Definition::Const(item)) => Start::new(1, Expr::Const(item)),
             Some(Definition::Error(error)) => Start::unknown(error),
             // `i32.parse`
-            Some(Definition::Primitive(_)) if !rest.is_empty() => {
+            Some(Definition::Primitive(_) | Definition::Array) if !rest.is_empty() => {
                 let function = rest.first().map(|segment| segment.token.clone());
                 let function = function.unwrap_or_else(|| token.clone());
                 Start::new(2, self.function_of(slice::from_ref(token), &function))
             }
             Some(
                 Definition::Primitive(_)
+                | Definition::Array
                 | Definition::Type(_)
                 | Definition::Trait(_)
                 | Definition::Effect(_),
@@ -272,6 +273,7 @@ impl BodyLowering<'_> {
             match self.base.owner(owner) {
                 Ok(Owner::Param(of)) => FunctionOwner::Param(of),
                 Ok(Owner::Definition(Definition::Primitive(of))) => FunctionOwner::Primitive(of),
+                Ok(Owner::Definition(Definition::Array)) => FunctionOwner::Array,
                 Ok(Owner::Definition(Definition::Trait(of))) => FunctionOwner::Trait(of),
                 Ok(Owner::Definition(Definition::Type(of))) => FunctionOwner::Declared(of),
                 Ok(Owner::Definition(Definition::Effect(of))) => {

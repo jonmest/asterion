@@ -98,6 +98,8 @@ pub enum Definition {
     Effect(ItemId),
     /// A type that is built into the language.
     Primitive(Primitive),
+    /// `Array`, which is built into the language as well, but has a type parameter.
+    Array,
     /// Something that could not be found, which was reported where it was imported.
     Error(ErrorReported),
 }
@@ -270,13 +272,17 @@ impl Names<'_> {
                 | Definition::Type(item)
                 | Definition::Trait(item)
                 | Definition::Effect(item) => self.program.item(item)?,
-                Definition::Module(_) | Definition::Primitive(_) | Definition::Error(_) => {
-                    return None;
-                }
+                Definition::Module(_)
+                | Definition::Primitive(_)
+                | Definition::Array
+                | Definition::Error(_) => return None,
             };
             (item.visibility != Visibility::Private).then_some(found)
         };
-        let built_in = || Primitive::named(&self.program.text(name)).map(Definition::Primitive);
+        let built_in = || match &*self.program.text(name) {
+            "Array" => Some(Definition::Array),
+            name => Primitive::named(name).map(Definition::Primitive),
+        };
         (self.own.find(name)).or_else(in_prelude).or_else(built_in)
     }
 

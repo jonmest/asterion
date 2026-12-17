@@ -12,7 +12,11 @@ use asterion_span::{FileId, ItemId, SourceFiles, SymbolTable, TextRange};
 use asterion_syntax::ast::{AstNode, SourceFile};
 
 pub(crate) const PRELUDE: &str = include_str!("../../../../../stdlib/src/prelude.ast");
-const LIBRARY: [(&str, &str); 13] = [
+const LIBRARY: [(&str, &str); 14] = [
+    (
+        "std/array",
+        include_str!("../../../../../stdlib/src/array.ast"),
+    ),
     (
         "std/list",
         include_str!("../../../../../stdlib/src/list.ast"),

@@ -69,6 +69,7 @@ pub(crate) fn in_prelude(names: &Names<'_>, name: &str) -> Option<ItemId> {
         | Definition::Const(_)
         | Definition::Effect(_)
         | Definition::Primitive(_)
+        | Definition::Array
         | Definition::Error(_) => None,
     }
 }

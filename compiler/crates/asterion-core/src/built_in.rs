@@ -89,6 +89,15 @@ pub enum BuiltIn {
     Wrapping(WrappingOperation, Integer),
     /// An operation on the bits of a whole number.
     Bits(BitOperation, Integer),
+    /// How many elements an array has, as a `usize`.
+    ArrayLength,
+    /// The element of an array at a position. Panics if there is none (EXP-42).
+    ArrayElement,
+    /// A copy of an array with another element at a position. Panics if there is none. The target
+    /// may change the array itself if nobody can tell the difference (EXP-07).
+    ArrayWith,
+    /// An array with the elements of a list.
+    ArrayFromList,
 }
 
 impl BuiltIn {
@@ -125,6 +134,10 @@ impl BuiltIn {
             Self::QuoteCharacter,
             Self::ByteLength,
             Self::IsWholeNumber,
+            Self::ArrayLength,
+            Self::ArrayElement,
+            Self::ArrayWith,
+            Self::ArrayFromList,
         ]
         .into_iter()
         .chain(of_types)
@@ -142,6 +155,10 @@ impl BuiltIn {
             Self::QuoteCharacter => "quote_character".to_owned(),
             Self::ByteLength => "byte_length".to_owned(),
             Self::IsWholeNumber => "is_whole_number".to_owned(),
+            Self::ArrayLength => "array_length".to_owned(),
+            Self::ArrayElement => "array_element".to_owned(),
+            Self::ArrayWith => "array_with".to_owned(),
+            Self::ArrayFromList => "array_from_list".to_owned(),
             Self::Fits(ty) => format!("fits_{}", ty.name()),
             Self::Read(ty) => format!("read_{}", ty.name()),
             Self::Convert(from, to) => format!("convert_{}_to_{}", from.name(), to.name()),

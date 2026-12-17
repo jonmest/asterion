@@ -271,6 +271,12 @@ const $ = (() => {
     return floatText(Number(value.toPrecision(digits)));
   };
 
+  const inside = (array, position) => {
+    if (position < array.length) return position;
+    const count = array.length === 1 ? "1 element" : `${array.length} elements`;
+    return panic(`there is no element at position ${position} in an array with ${count}`);
+  };
+
   // A value in a message.
   const show = (value) => {
     if (value === undefined) return "()";
@@ -329,6 +335,15 @@ const $ = (() => {
     // A list consists of the variants of `List` in the prelude.
     list: (elements, rest = { tag: "Empty" }) =>
       elements.reduceRight((rest, first) => ({ tag: "Link", _0: first, _1: rest }), rest),
+
+    array_length: (array) => array.length,
+    array_element: (array, position) => array[inside(array, position)],
+    array_with: (array, position, value) => array.with(inside(array, position), value),
+    array_from_list: (list) => {
+      const array = [];
+      for (let rest = list; rest.tag === "Link"; rest = rest._1) array.push(rest._0);
+      return array;
+    },
 
     quote,
     quote_character: (value) => `'${value === '"' ? value : value === "'" ? "\\'" : quote(value).slice(1, -1)}'`,

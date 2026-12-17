@@ -28,3 +28,10 @@ pub fn fold[T, R, E](items: List[T], start: R, combine: fn(R, T) -> R / E) -> R 
 fn reverse[T](items: List[T]) -> List[T] {
   items.fold([], |done, item| [item, ..done])
 }
+
+extern "intrinsic" {
+  fn array_from_list[T](items: List[T]) -> Array[T] / {}
+}
+
+/// An array with the same elements.
+pub fn to_array[T](items: List[T]) -> Array[T] { array_from_list(items) }

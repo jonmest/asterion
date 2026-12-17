@@ -129,6 +129,7 @@ fn unsupported_expr(expr: &Expr) -> Option<Feature> {
         | Expr::Tuple(_)
         | Expr::List { .. }
         | Expr::Element { .. }
+        | Expr::Index { .. }
         | Expr::Record { .. }
         | Expr::Update { .. }
         | Expr::Field { .. }
@@ -150,8 +151,6 @@ fn unsupported_expr(expr: &Expr) -> Option<Feature> {
         | Expr::Unary { .. } => None,
         Expr::Const(_) => Some(CONSTANTS),
         Expr::Hole(_) => Some(HOLES),
-        Expr::Error(_) | Expr::Template { .. } | Expr::For { .. } | Expr::Index { .. } => {
-            Some(OTHERS)
-        }
+        Expr::Error(_) | Expr::Template { .. } | Expr::For { .. } => Some(OTHERS),
     }
 }

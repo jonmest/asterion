@@ -1,0 +1,9 @@
+fn a(items: Array[i32]) -> i32 { match items { [first, ..rest] => first, [] => 0 } }
+fn b(items: Array[i32]) -> i32 { match items { [] => 0, [_, _, ..] => 1 } }
+fn c(items: Array[i32]) -> i32 { items[1i32] }
+fn d(items: List[i32]) -> i32 { items[0] }
+fn e() -> Array { [1] }
+fn f() -> Array[i32] { [1, "a"] }
+fn g(items: Array[i32]) -> Unit { items[0] = 1 }
+fn h() -> List[i32] { let items = [1]; items }
+fn i() -> Unit { let items = []; assert(items.len() == 0) }

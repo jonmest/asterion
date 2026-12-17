@@ -213,10 +213,12 @@ impl Unifier {
             {
                 self.all_equal(&left, &right, depth)
             }
+            (Ty::Array(left), Ty::Array(right)) => self.equal(left, right, depth + 1),
             (Ty::Tuple(left), Ty::Tuple(right)) => self.all_equal(&left, &right, depth),
             (Ty::Function(left), Ty::Function(right)) => self.equal_functions(&left, &right, depth),
             (
                 Ty::Primitive(_)
+                | Ty::Array(_)
                 | Ty::Param(_)
                 | Ty::Named(..)
                 | Ty::Tuple(_)

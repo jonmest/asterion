@@ -5,6 +5,7 @@
 
 mod built_in;
 mod display;
+mod pattern;
 mod traits;
 mod traits_display;
 mod tree;
@@ -12,10 +13,11 @@ mod ty;
 mod used;
 
 pub use built_in::{BitOperation, BuiltIn, WrappingOperation};
+pub use pattern::{FieldPattern, Length, Pattern};
 pub use traits::{Evidence, Implementation, Member, Need, Required, Trait, TraitFunction, Used};
 pub use tree::{
-    Arithmetic, Arm, Body, Clause, Comparison, Effects, Expr, ExprId, Failure, Field, FieldPattern,
-    Foreign, Function, Handler, Literal, LoopId, Pattern, PatternId, Program, Return, Start, Step,
-    Test, Variable, VariableId,
+    Arithmetic, Arm, Body, Clause, Comparison, Effects, Expr, ExprId, Failure, Field, Foreign,
+    Function, Handler, Literal, LoopId, PatternId, Program, Return, Start, Step, Test, Variable,
+    VariableId,
 };
 pub use ty::{Float, Integer, Number, Ty};

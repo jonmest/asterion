@@ -145,6 +145,7 @@ impl Checker<'_, '_> {
                 return self.needs_type(SpecRule::EFF_18, node, message);
             }
             Ty::Primitive(_)
+            | Ty::Array(_)
             | Ty::Named(..)
             | Ty::Param(_)
             | Ty::Tuple(_)

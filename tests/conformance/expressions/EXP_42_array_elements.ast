@@ -1,0 +1,26 @@
+test "elements have positions from zero" {
+  let items = [10, 20, 30]
+  let position: usize = 2
+  assert(items[0] == 10 && items[position] == 30 && items[position - 1] == 20)
+  assert(items.get(2) == Some(30) && items.get(3) == None && items.len() == 3)
+  let nested = [[1], [2, 3]]
+  assert(nested[1][0] == 2 && (nested[0], 1).0[0] == 1)
+}
+
+// panics: there is no element at position 3 in an array with 3 elements
+test "a position after the end" {
+  let items = [1, 2, 3]
+  assert(items[3] == 0)
+}
+
+// panics: there is no element at position 0 in an array with 0 elements
+test "an empty array has no first element" {
+  let items: Array[String] = []
+  assert(items[0] == "")
+}
+
+// panics: there is no element at position 1 in an array with 1 element
+test "changing an element that is not there" {
+  let mut items = [1]
+  items[1] = 2
+}

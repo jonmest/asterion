@@ -85,6 +85,7 @@ impl<T: Lookup> Writer<'_, '_, T> {
         match self.types.look_up(ty) {
             Ty::Error(_) | Ty::Variable(_) => self.types.default_name(ty).to_owned(),
             Ty::Primitive(primitive) => primitive.name().to_owned(),
+            Ty::Array(element) => format!("Array[{}]", list(&[*element])),
             Ty::Named(item, arguments) | Ty::Effect(item, arguments) if arguments.is_empty() => {
                 self.name(*item, style)
             }

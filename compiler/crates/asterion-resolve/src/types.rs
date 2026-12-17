@@ -40,6 +40,8 @@ pub enum TypeRef {
     Error(ErrorReported),
     /// A type that is built in.
     Primitive(Primitive),
+    /// `Array[i32]`
+    Array(TypeId),
     /// `List[i32]`
     Named(ItemId, Box<[TypeId]>),
     /// A type parameter. It can also stand for a row, which depends on where it is used.
@@ -182,6 +184,7 @@ impl Lowering<'_> {
             Ok(Found::Definition(Definition::Primitive(primitive))) => {
                 TypeRef::Primitive(primitive)
             }
+            Ok(Found::Definition(Definition::Array)) => return self.array_type(&arguments, node),
             Ok(Found::Param(param)) => TypeRef::Param(param),
             Ok(Found::Associated(of, name)) => TypeRef::Associated(of, self.symbol(&name)),
             Ok(Found::Own(ty)) => self.types[ty].content.clone(),
@@ -200,6 +203,15 @@ impl Lowering<'_> {
             return TypeRef::Error(self.error(SpecRule::TYP_14, node, message));
         }
         content
+    }
+
+    // [TYP-30]
+    fn array_type(&mut self, arguments: &[TypeId], node: NodeId) -> TypeRef {
+        if let [element] = arguments {
+            return TypeRef::Array(*element);
+        }
+        let message = "`Array` needs the type of its elements, as in `Array[i32]`";
+        TypeRef::Error(self.error(SpecRule::TYP_14, node, message))
     }
 
     pub(crate) fn type_arguments(&mut self, arguments: Option<&ast::TypeArgs>) -> Box<[TypeId]> {
@@ -417,6 +429,7 @@ impl Lowering<'_> {
                 TypeRef::Primitive(primitive) => {
                     Ok(Owner::Definition(Definition::Primitive(*primitive)))
                 }
+                TypeRef::Array(_) => Ok(Owner::Definition(Definition::Array)),
                 TypeRef::Param(param) => Ok(Owner::Param(*param)),
                 TypeRef::Error(error) => Err(*error),
                 TypeRef::Associated(..)

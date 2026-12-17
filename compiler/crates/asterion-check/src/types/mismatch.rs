@@ -47,6 +47,8 @@ pub(crate) enum Because {
     /// It is an element of a list. If nothing around the list says its type, the first element
     /// does.
     Element(Option<ExprId>),
+    /// It is the position of an element in an array.
+    Position,
     /// It is the rest of a list.
     Rest,
     /// It belongs to an `if` without `else`.
@@ -133,6 +135,7 @@ impl Checker<'_, '_> {
             | Because::Rest
             | Because::Handled
             | Because::Branch(_) => SpecRule::TYP_15,
+            Because::Position => SpecRule::EXP_42,
             Because::Answer(_) => SpecRule::EFF_12,
             Because::Deferred => SpecRule::EXP_32,
             Because::Loop => SpecRule::EXP_20,
@@ -166,6 +169,7 @@ impl Checker<'_, '_> {
             Because::ClosureParameter => "this parameter".to_owned(),
             Because::Answer(name) => format!("the answer of `{}`", self.text(name)),
             Because::Element(_) => "this element".to_owned(),
+            Because::Position => "the position".to_owned(),
             Because::Result(_)
             | Because::ClosureResult
             | Because::Annotation(_)
@@ -212,6 +216,7 @@ impl Checker<'_, '_> {
             | Because::Field(_)
             | Because::Condition
             | Because::Answer(_)
+            | Because::Position
             | Because::Element(None)
             | Because::Logic => report,
         }

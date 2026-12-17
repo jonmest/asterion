@@ -2,9 +2,10 @@
 
 use std::fmt::{self, Display, Formatter};
 
+use crate::pattern::{Length, Pattern};
 use crate::tree::{
     Arithmetic, Arm, Body, Comparison, Effects, Expr, ExprId, Field, Foreign, Handler, Literal,
-    Pattern, PatternId, Program, Return, Step, VariableId,
+    PatternId, Program, Return, Step, VariableId,
 };
 use crate::ty::After;
 
@@ -77,6 +78,10 @@ impl Code<'_> {
                 let variant = variant.iter().map(|variant| format!(".{variant}"));
                 write!(f, "{ty}{}", variant.collect::<String>())?;
                 self.fields(f, fields, depth)
+            }
+            Expr::Array { ty, elements } => {
+                write!(f, "{ty}")?;
+                self.list(f, elements, None, depth)
             }
             Expr::List { ty, elements, rest } => {
                 write!(f, "{ty}")?;
@@ -335,6 +340,14 @@ impl Code<'_> {
             }
             Pattern::Literal(literal) => literal.to_string(),
             Pattern::Tuple(parts) => format!("({})", self.patterns(parts, ", ")),
+            Pattern::Array { elements, length } => {
+                let more = match length {
+                    Length::Same => "",
+                    Length::SameOrMore if elements.is_empty() => "..",
+                    Length::SameOrMore => ", ..",
+                };
+                format!("[{}{more}]", self.patterns(elements, ", "))
+            }
             Pattern::Fields { variant, fields } => {
                 let fields = fields.iter();
                 let fields =

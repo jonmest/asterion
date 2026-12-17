@@ -148,15 +148,9 @@ impl Checker<'_, '_> {
                 arguments,
             } => self.method_call(MethodCall::new(id, *receiver, *name, arguments), want),
             E::Text(_) | E::Display(_) => self.text_with_values(id),
-            E::Template { .. } | E::Index { .. } => self.not_yet(id, n),
+            E::Index { value, position } => self.index(*value, *position, n),
+            E::Template { .. } => self.no(SpecRule::EXP_29, "templates are", n),
         }
-    }
-
-    fn not_yet(&mut self, id: ExprId, node: NodeId) -> TyId {
-        if let Expr::Index { .. } = self.body.expressions[id].content {
-            return self.no(SpecRule::EXP_42, "arrays are", node);
-        }
-        self.no(SpecRule::EXP_29, "templates are", node)
     }
 
     pub(crate) fn no(&mut self, rule: SpecRule, what: &str, node: NodeId) -> TyId {
@@ -340,6 +334,7 @@ impl Checker<'_, '_> {
                 self.unifier.unify(ty, unit).is_ok()
             }
             Ty::Primitive(_)
+            | Ty::Array(_)
             | Ty::Named(..)
             | Ty::Param(_)
             | Ty::Tuple(_)

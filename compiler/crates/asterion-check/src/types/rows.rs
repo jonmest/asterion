@@ -78,6 +78,7 @@ impl Unifier {
                 Ty::Variable(variable) => effects.rest = Some(*variable),
                 Ty::Error(error) => effects.error = Some(*error),
                 Ty::Primitive(_)
+                | Ty::Array(_)
                 | Ty::Named(..)
                 | Ty::Param(_)
                 | Ty::Tuple(_)

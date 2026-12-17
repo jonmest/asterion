@@ -173,7 +173,7 @@ impl<'state> Check<'_, 'state> {
         let is_own = |item: ItemId| modules.is_in_library(item.file) == here;
         let is_own_type = match target {
             Ty::Named(item, _) => is_own(*item),
-            Ty::Primitive(_) | Ty::Tuple(_) | Ty::Function(_) => here,
+            Ty::Primitive(_) | Ty::Array(_) | Ty::Tuple(_) | Ty::Function(_) => here,
             Ty::Param(_) | Ty::Error(_) | Ty::Row(_) | Ty::Effect(..) | Ty::Variable(_) => false,
         };
         if is_own(of) || is_own_type {

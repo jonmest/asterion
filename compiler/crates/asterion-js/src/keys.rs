@@ -5,6 +5,8 @@
 //! different effects (EFF-07). A generic function does not know what its type parameters stand for,
 //! so if it needs one for a key, its caller passes the text along.
 
+use std::slice;
+
 use asterion_core::{Program, Ty};
 use asterion_span::{ItemId, UnorderedMap};
 
@@ -129,6 +131,9 @@ impl Keys {
                 if !arguments.is_empty() {
                     self.write_all("[", arguments, "]", parts);
                 }
+            }
+            Ty::Array(element) => {
+                self.write_all("Array[", slice::from_ref(element), "]", parts);
             }
             Ty::Tuple(types) => self.write_all("(", types, ")", parts),
             Ty::Function {

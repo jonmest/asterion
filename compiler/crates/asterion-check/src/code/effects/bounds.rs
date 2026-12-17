@@ -75,6 +75,7 @@ impl Checker<'_, '_> {
             Ty::Effect(item, arguments) => (*item, arguments.clone()),
             Ty::Param(parameter) => return !self.is_no_fail(*parameter),
             Ty::Primitive(_)
+            | Ty::Array(_)
             | Ty::Named(..)
             | Ty::Tuple(_)
             | Ty::Function(_)

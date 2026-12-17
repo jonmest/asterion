@@ -124,6 +124,7 @@ impl Lowering<'_, '_> {
                 Ty::Never => Ok(self.expressions[left].clone()),
                 Ty::Parameter(_)
                 | Ty::Named { .. }
+                | Ty::Array(_)
                 | Ty::Tuple(_)
                 | Ty::Function { .. }
                 | Ty::Row(_)

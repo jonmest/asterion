@@ -155,6 +155,7 @@ impl Checker<'_, '_> {
                 return Err(self.needs_type(SpecRule::TYP_41, node, message));
             }
             Ty::Primitive(_)
+            | Ty::Array(_)
             | Ty::Param(_)
             | Ty::Tuple(_)
             | Ty::Function(_)
@@ -207,6 +208,7 @@ impl Checker<'_, '_> {
             }
             Ty::Variable(_)
             | Ty::Primitive(_)
+            | Ty::Array(_)
             | Ty::Named(..)
             | Ty::Param(_)
             | Ty::Function(_)

@@ -1,0 +1,36 @@
+fn describe(items: Array[i32]) -> String {
+  match items {
+    [] => "none"
+    [0, ..] => "starts with zero"
+    [only] => "only ${only}"
+    [first, second] if first == second => "twice ${first}"
+    [first, _, ..] => "${first} and more"
+  }
+}
+
+test "patterns look at the length and the first elements" {
+  assert(
+    describe([]) == "none"
+      && describe([0, 1, 2]) == "starts with zero"
+      && describe([0]) == "starts with zero",
+  )
+  assert(describe([5]) == "only 5" && describe([3, 3]) == "twice 3")
+  assert(describe([3, 4]) == "3 and more" && describe([3, 3, 3]) == "3 and more")
+}
+
+test "arrays inside of other patterns" {
+  let value = Some(([1, 2], "a"))
+  let found = match value {
+    Some(([_, 2 | 3], name)) => name
+    Some(([..], _)) | None => "other"
+  }
+  assert(found == "a")
+  if let [[first], ..] = [["x"], ["y", "z"]] { assert(first == "x") } else { assert(false) }
+}
+
+test "what is expected decides between lists and arrays" {
+  let array = [1, 2]
+  let list: List[i32] = [1, 2]
+  let nested: Array[List[i32]] = [[1], []]
+  assert(array.to_list() == list && nested[0] == [1] && nested.len() == 2)
+}

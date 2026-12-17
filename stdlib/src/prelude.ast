@@ -391,6 +391,32 @@ impl[T: Ord] Ord for List[T] {
   }
 }
 
+impl[T: Eq] Eq for Array[T] {
+  fn eq(self, other: Self) -> Bool {
+    if self.len() != other.len() { return false }
+    let mut position = 0
+    while position < self.len() {
+      if self[position] != other[position] { return false }
+      position = position + 1
+    }
+    true
+  }
+}
+
+/// The same order as that of lists.
+impl[T: Ord] Ord for Array[T] {
+  fn compare(self, other: Self) -> Ordering {
+    let mut position = 0
+    while position < self.len() && position < other.len() {
+      match Ord.compare(self[position], other[position]) {
+        Equal => position = position + 1
+        result => return result
+      }
+    }
+    Ord.compare(self.len(), other.len())
+  }
+}
+
 impl[A: Eq, B: Eq] Eq for (A, B) {
   fn eq(self, other: Self) -> Bool { self.0 == other.0 && self.1 == other.1 }
 }
@@ -515,6 +541,10 @@ fn debug_rest[T: Debug](before: String, list: List[T]) -> String {
     [] => "${before}]"
     [first, ..rest] => debug_rest("${before}, ${Debug.debug(first)}", rest)
   }
+}
+
+impl[T: Debug] Debug for Array[T] {
+  fn debug(self) -> String { Debug.debug(self.to_list()) }
 }
 
 impl[A: Debug, B: Debug] Debug for (A, B) {

@@ -32,6 +32,8 @@ pub enum Ty {
         /// What its type parameters stand for.
         arguments: Box<[Ty]>,
     },
+    /// Values of the same type, which can be read by their position.
+    Array(Box<Ty>),
     /// Several values together.
     Tuple(Box<[Ty]>),
     /// A function as a value.
@@ -75,6 +77,7 @@ impl Ty {
             Self::Named { arguments, .. } | Self::Effect { arguments, .. } => {
                 (&arguments[..], [None, None])
             }
+            Self::Array(element) => (&[][..], [Some(&**element), None]),
             Self::Tuple(parts) | Self::Row(parts) => (&parts[..], [None, None]),
             Self::Function {
                 parameters,
@@ -165,6 +168,7 @@ impl fmt::Display for Ty {
             | Self::Effect {
                 name, arguments, ..
             } => write!(f, "{name}{}", TypeArguments(arguments)),
+            Self::Array(element) => write!(f, "Array[{element}]"),
             Self::Tuple(parts) => write!(f, "({})", list(parts)),
             Self::Function {
                 parameters,

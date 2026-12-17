@@ -2,7 +2,7 @@
 
 use std::mem;
 
-use asterion_core::{FieldPattern, Literal, Pattern, PatternId};
+use asterion_core::{FieldPattern, Length, Literal, Pattern, PatternId};
 
 use crate::code::statements::Code;
 use crate::values;
@@ -97,6 +97,17 @@ impl Code<'_> {
             Pattern::Tuple(parts) => {
                 for (position, part) in parts.iter().enumerate() {
                     self.compare(*part, &format!("{value}[{position}]"), meaning);
+                }
+            }
+            Pattern::Array { elements, length } => {
+                let count = elements.len();
+                match length {
+                    Length::Same => meaning.expect(format!("{value}.length === {count}")),
+                    Length::SameOrMore if count == 0 => {}
+                    Length::SameOrMore => meaning.expect(format!("{value}.length >= {count}")),
+                }
+                for (position, element) in elements.iter().enumerate() {
+                    self.compare(*element, &format!("{value}[{position}]"), meaning);
                 }
             }
             Pattern::Fields { variant, fields } => {
