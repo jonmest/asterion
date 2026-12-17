@@ -126,7 +126,7 @@ RecordExpr = { name = "Expr", fields = "RecordExprFields" }
 RecordExprFields = { fields = "RecordExprField*" }
 RecordExprField = { name = "LowerIdent", value = "Expr" }
 UpdateExpr = { base = "Expr", fields = "RecordExprField*" }
-IfExpr = { condition = "Expr", let_condition = "LetCondition", then_block = "Block", else_block = "Block#2", else_if = "IfExpr" }
+IfExpr = { condition = "Expr", let_condition = "LetCondition", then_block = "Block@1", else_block = "Block#2@1", else_if = "IfExpr@1" }
 LetCondition = { pattern = "Pattern", value = "Expr" }
 MatchExpr = { value = "Expr", arms = "MatchArmList" }
 MatchArmList = { arms = "MatchArm*" }
@@ -136,8 +136,8 @@ HandleExpr = { body = "Expr", clauses = "ClauseList" }
 ClauseList = { clauses = "Clause*", return_clause = "ReturnClause" }
 Clause = { effect = "EffectRef", operation = "LowerIdent", params = "PatternList", body = "Expr", assignment = "Assignment" }
 ReturnClause = { pattern = "Pattern", body = "Expr", assignment = "Assignment" }
-ForExpr = { pattern = "Pattern", items = "Expr", body = "Block" }
-WhileExpr = { condition = "Expr", let_condition = "LetCondition", body = "Block" }
+ForExpr = { pattern = "Pattern", items = "Expr", body = "Block@2" }
+WhileExpr = { condition = "Expr", let_condition = "LetCondition", body = "Block@1" }
 ClosureExpr = { params = "ClosureParamList", return_type = "Type", effects = "Row", body = "Expr", assignment = "Assignment" }
 ClosureParamList = { params = "ClosureParam*" }
 ClosureParam = { pattern = "Pattern", annotation = "Type" }

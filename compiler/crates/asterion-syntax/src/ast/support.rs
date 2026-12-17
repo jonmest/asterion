@@ -32,6 +32,16 @@ pub(super) fn child<N: AstNode>(parent: &SyntaxNode, skip: usize) -> Option<N> {
     children(parent).nth(skip)
 }
 
+/// The same, but without looking at the first nodes of the parent.
+pub(super) fn child_after<N: AstNode>(
+    parent: &SyntaxNode,
+    before: usize,
+    skip: usize,
+) -> Option<N> {
+    let nodes = parent.children().skip(before);
+    nodes.filter_map(N::cast).nth(skip)
+}
+
 pub(super) fn tokens(
     parent: &SyntaxNode,
     kind: SyntaxKind,

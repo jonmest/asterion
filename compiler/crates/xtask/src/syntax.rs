@@ -144,9 +144,14 @@ impl Schema {
 
     /// A method that finds one part of a node.
     fn accessor(&self, name: &str, part: &str) -> Result<String> {
-        let (kind, position) = match part.split_once('#') {
+        // `Block#2@1` is the second block after the first node, which could be a block as well.
+        let (which, before) = match part.split_once('@') {
+            Some((which, before)) => (which, before.parse::<usize>()?),
+            None => (part, 0),
+        };
+        let (kind, position) = match which.split_once('#') {
             Some((kind, number)) => (kind, number.parse::<usize>()? - 1),
-            None => (part.trim_end_matches('*'), 0),
+            None => (which.trim_end_matches('*'), 0),
         };
         let is_node = self.nodes.iter().any(|(node, _)| node == kind)
             || self.groups.iter().any(|(group, _)| group == kind);
@@ -157,7 +162,11 @@ impl Schema {
             ),
             (true, false) => (
                 format!("Option<{kind}>"),
-                format!("support::child(&self.syntax, {position})"),
+                if before == 0 {
+                    format!("support::child(&self.syntax, {position})")
+                } else {
+                    format!("support::child_after(&self.syntax, {before}, {position})")
+                },
             ),
             (false, true) => (
                 "impl Iterator<Item = SyntaxToken> + use<>".to_owned(),

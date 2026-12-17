@@ -972,7 +972,7 @@ impl ForExpr {
     /// The body, if present.
     #[must_use]
     pub fn body(&self) -> Option<Block> {
-        support::child(&self.syntax, 0)
+        support::child_after(&self.syntax, 2, 0)
     }
     /// The items, if present.
     #[must_use]
@@ -1146,12 +1146,12 @@ impl IfExpr {
     /// The else block, if present.
     #[must_use]
     pub fn else_block(&self) -> Option<Block> {
-        support::child(&self.syntax, 1)
+        support::child_after(&self.syntax, 1, 1)
     }
     /// The else if, if present.
     #[must_use]
     pub fn else_if(&self) -> Option<IfExpr> {
-        support::child(&self.syntax, 0)
+        support::child_after(&self.syntax, 1, 0)
     }
     /// The let condition, if present.
     #[must_use]
@@ -1161,7 +1161,7 @@ impl IfExpr {
     /// The then block, if present.
     #[must_use]
     pub fn then_block(&self) -> Option<Block> {
-        support::child(&self.syntax, 0)
+        support::child_after(&self.syntax, 1, 0)
     }
 }
 
@@ -2687,7 +2687,7 @@ impl WhileExpr {
     /// The body, if present.
     #[must_use]
     pub fn body(&self) -> Option<Block> {
-        support::child(&self.syntax, 0)
+        support::child_after(&self.syntax, 1, 0)
     }
     /// The condition, if present.
     #[must_use]
