@@ -24,8 +24,14 @@ impl Lowering<'_> {
             [name] if name.kind() != SyntaxKind::SelfTypeKw => self.one_name(name),
             [module, name] if !paths::is_upper(module) => self.in_other_module(module, name),
             [owner @ .., name] if !owner.is_empty() => {
+                let is_own = matches!(owner, [name] if name.kind() == SyntaxKind::SelfTypeKw);
                 let owner = self.owner(owner)?;
-                self.variant_of(&owner, name)
+                let found = self.variant_of(&owner, name)?;
+                Ok(if is_own {
+                    Constructor::Own(Some(self.symbol(name)))
+                } else {
+                    found
+                })
             }
             [name] => self.own_type(name),
             _ => Err(self.missing(NodeId::ROOT)),
@@ -46,7 +52,7 @@ impl Lowering<'_> {
             TypeRef::Named(id, _) => {
                 let item = self.names.program.item(id);
                 if item.is_some_and(|item| item.is_created_by_name(self.item.file)) {
-                    return Ok(Constructor::Type(id));
+                    return Ok(Constructor::Own(None));
                 }
                 let place = self.place(node);
                 creates_nothing(Definition::Type(id), name.text(), &self.names, place)

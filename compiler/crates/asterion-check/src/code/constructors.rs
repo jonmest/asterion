@@ -9,6 +9,7 @@ use asterion_spec::SpecRule;
 use crate::checked::Creator;
 use crate::checker::Checker;
 use crate::context::Context;
+use crate::traits::functions;
 use crate::types::ty::{Function, Ty, TyId, Types};
 use crate::types::written::{Source, Written};
 
@@ -20,6 +21,14 @@ pub(crate) struct Instance {
     /// The type of what it creates.
     pub(crate) ty: TyId,
     pub(crate) content: Content,
+}
+
+/// The type that a constructor creates a value of.
+struct Created {
+    ty: TyId,
+    variant: Option<Symbol>,
+    /// The name of the constructor.
+    name: Symbol,
 }
 
 /// What a value contains.
@@ -97,24 +106,15 @@ impl Checker<'_, '_> {
                 want
             }
         });
-        let (item, variant) = match constructor {
-            Constructor::Type(item) => (item, None),
-            Constructor::Variant { of, name } => (of, Some(name)),
+        let Created { ty, variant, name } = match constructor {
+            Constructor::Type(item) => self.created(item, None, node),
+            Constructor::Variant { of, name } => self.created(of, Some(name), node),
+            Constructor::Own(variant) => self.created_by_self(variant, node)?,
             Constructor::Unqualified { name, fallback } => {
-                (self.owner(name, fallback, want, node)?, Some(name))
+                let owner = self.owner(name, fallback, want, node)?;
+                self.created(owner, Some(name), node)
             }
         };
-        let name = variant.unwrap_or(item.name);
-        let arguments = match self.context.declared(item) {
-            Some(declared) => self.fresh(declared.signature, name, node),
-            None => Box::default(),
-        };
-        let ty = Written::silent(
-            self.context,
-            self.item,
-            &mut self.unifier.types,
-            |written| written.named(item, arguments, node),
-        );
         let (item, arguments) = match self.unifier.get(ty).clone() {
             Ty::Named(item, arguments) => (item, arguments),
             Ty::Error(error) => return Err(error),
@@ -145,6 +145,41 @@ impl Checker<'_, '_> {
             }),
             None => Err(self.not_by_name(name, ty, node)),
         }
+    }
+
+    /// A type whose type arguments are still to be found out.
+    fn created(&mut self, item: ItemId, variant: Option<Symbol>, node: NodeId) -> Created {
+        let name = variant.unwrap_or(item.name);
+        let arguments = match self.context.declared(item) {
+            Some(declared) => self.fresh(declared.signature, name, node),
+            None => Box::default(),
+        };
+        let types = &mut self.unifier.types;
+        let ty = Written::silent(self.context, self.item, types, |written| {
+            written.named(item, arguments, node)
+        });
+        Created { ty, variant, name }
+    }
+
+    /// `Self` in an implementation, with the type arguments that the implementation is for.
+    fn created_by_self(
+        &mut self,
+        variant: Option<Symbol>,
+        node: NodeId,
+    ) -> Result<Created, ErrorReported> {
+        let enclosing = self.signature.enclosing;
+        let found = enclosing.and_then(|enclosing| {
+            let ty = functions::self_type(enclosing, &self.context, &mut self.unifier.types)?;
+            let name = variant.unwrap_or(enclosing.item.name);
+            Some(Created { ty, variant, name })
+        });
+        let Some(mut created) = found else {
+            return Err(self.broken(node, "`Self` creates a value outside of an implementation"));
+        };
+        if let (None, Ty::Named(item, _)) = (variant, self.unifier.get(created.ty)) {
+            created.name = item.name;
+        }
+        Ok(created)
     }
 
     fn not_by_name(&mut self, name: Symbol, ty: TyId, node: NodeId) -> ErrorReported {

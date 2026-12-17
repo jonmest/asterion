@@ -75,6 +75,19 @@ fn one(x: Option[i32], y: List[i32]) -> (String, String) { (x.show(), y.show()) 
 => main:2 error[TYP-41] `U`: nothing says what `U` is, because the type of this implementation does not mention it
 => main:3 error[TYP-41] `U`: nothing says what `U` is, because the type of this implementation does not mention it
 
+opaque type Wrapper[T] = T
+trait Wrap { fn wrap(self) -> i32 }
+impl Wrap for Wrapper[i32] {
+  fn wrap(self) -> i32 { let _ = "hello" |> Self(); let _ = Self(true); let Self(x) = self; x }
+}
+type Pair[T] = { one: T }
+impl Wrap for Pair[i32] { fn wrap(self) -> i32 { let _ = Self { one: "" }; 1 } }
+impl Wrap for Option[i32] { fn wrap(self) -> i32 { let _ = Self.Some(""); 1 } }
+=> main:4 error[TYP-15] `"hello"`: this argument should be `i32`, but is `String`
+=> main:4 error[TYP-15] `true`: this argument should be `i32`, but is `Bool`
+=> main:7 error[TYP-15] `""`: the field `one` should be `i32`, but is `String`
+=> main:8 error[TYP-15] `""`: this argument should be `i32`, but is `String`
+
 trait Shape { fn area(self) -> i32; fn area(self) -> i32 }
 impl Shape for i32 { fn area(self) -> i32 { 1 } }
 fn one(x: i32) -> i32 { x.area() }

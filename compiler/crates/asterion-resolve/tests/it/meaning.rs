@@ -179,6 +179,7 @@ fn constructor(program: &str) -> String {
     };
     match found {
         Constructor::Type(item) => format!("type {}", project.symbols.text(item.name)),
+        Constructor::Own(_) => "Self".to_owned(),
         Constructor::Variant { of, .. } => format!("{}.", project.symbols.text(of.name)),
         Constructor::Unqualified { fallback, .. } => {
             let owner = fallback.map(|item| project.symbols.text(item.name));

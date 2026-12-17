@@ -114,6 +114,8 @@ pub enum Constructor {
         /// The name of the variant.
         name: Symbol,
     },
+    /// `Self` in an implementation, or the variant with this name, as in `Self.Open`.
+    Own(Option<Symbol>),
     /// A variant that is written by name alone. If the expected type has such a variant, that is
     /// the one (TYP-40).
     Unqualified {

@@ -99,5 +99,7 @@ impl C for Bool { fn other(self) -> i32 { 4 } }
 fn one(items: List[i32], other: Option[Bool]) -> i32 { items.go() + other.go() + Some(true).go() }
 fn two[T: A](x: T) -> i32 { x.go() + T.go(x) }
 ----
+trait Check { fn check(self) -> Self }
+impl Check for Option[i32] { fn check(self) -> Self { let empty = Self.None; let _ = empty; self } }
 trait Run { fn run[E](self) -> i32 / E }
 impl Run for i32 { fn run[E](self) -> i32 { let f: fn() -> i32 / E = || 1; let _ = f; 1 } }
