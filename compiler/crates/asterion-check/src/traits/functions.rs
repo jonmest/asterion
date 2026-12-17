@@ -37,11 +37,16 @@ pub(crate) fn self_type(
     types: &mut Types,
 ) -> Option<TyId> {
     let found = context.implementation(enclosing.item)?;
+    Some(target(found, context, types))
+}
+
+/// The type that an implementation is for.
+pub(crate) fn target(found: Implemented<'_>, context: &Context<'_>, types: &mut Types) -> TyId {
     let arguments = checker::own_parameters(found.item, found.signature, context, types);
     let source = Source::new(&found.signature.types, &arguments);
-    Some(Written::silent(*context, found.item, types, |written| {
+    Written::silent(*context, found.item, types, |written| {
         written.ty(found.implementation.target, source)
-    }))
+    })
 }
 
 /// The function of the trait that a function of an implementation stands for.

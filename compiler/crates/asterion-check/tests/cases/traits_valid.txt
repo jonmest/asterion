@@ -103,3 +103,10 @@ trait Check { fn check(self) -> Self }
 impl Check for Option[i32] { fn check(self) -> Self { let empty = Self.None; let _ = empty; self } }
 trait Run { fn run[E](self) -> i32 / E }
 impl Run for i32 { fn run[E](self) -> i32 { let f: fn() -> i32 / E = || 1; let _ = f; 1 } }
+----
+trait Show { fn show(self) -> i32 }
+impl Show for i32 { fn show(self) -> i32 { 1 } }
+impl[T: Show] Show for Option[T] { fn show(self) -> i32 { match self { Some(x) => x.show(), None => 0 } } }
+fn fine() -> i32 { Some(Some(Some(1))).show() }
+let first: i32 = 1.show() + second
+let second: i32 = Some(2).show()

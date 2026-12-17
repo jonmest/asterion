@@ -1,0 +1,56 @@
+---
+source: crates/asterion-check/tests/it/cases.rs
+expression: "report(include_str!(\"../cases/trait_circles.txt\"))"
+---
+trait Show { fn show(self) -> i32; fn twice(self) -> i32 { self.show() + 1 } }
+impl Show for i32 { fn show(self) -> i32 { direct } }
+impl Show for Bool { fn show(self) -> i32 { through } }
+impl Show for String { fn show(self) -> i32 { 1 }; fn twice(self) -> i32 { own } }
+impl[T: Show] Show for Option[T] { fn show(self) -> i32 { 1 } }
+fn print[T: Show](x: T) -> i32 { x.show() }
+let direct: i32 = 1.show()
+let through: i32 = print(Some(true))
+let own: i32 = "".twice()
+let fine: i32 = "".show()
+=> main:7 error[PRG-04] `1.show()`: `direct` needs its own value [line 7: `direct` uses `impl Show for i32.show`] [line 2: `impl Show for i32.show` uses `direct`]
+=> main:8 error[PRG-04] `print`: `through` needs its own value [line 8: `through` uses `impl Show for Bool`] [line 3: `impl Show for Bool` uses `impl Show for Bool.show`] [line 3: `impl Show for Bool.show` uses `through`]
+=> main:9 error[PRG-04] `"".twice()`: `own` needs its own value [line 9: `own` uses `impl Show for String.twice`] [line 4: `impl Show for String.twice` uses `own`]
+
+trait Show { fn show(self) -> i32 }
+trait Named: Show { fn name(self) -> i32 }
+impl Show for i32 { fn show(self) -> i32 { value } }
+impl Named for i32 { fn name(self) -> i32 { 1 } }
+fn print[T: Named](x: T) -> i32 { x.show() }
+let value: i32 = print(1)
+=> main:6 error[PRG-04] `print`: `value` needs its own value [line 6: `value` uses `impl Named for i32`] [line 4: `impl Named for i32` uses `impl Show for i32`] [line 3: `impl Show for i32` uses `impl Show for i32.show`] [line 3: `impl Show for i32.show` uses `value`]
+
+//! file: show
+pub trait Show { fn show(self) -> i32 }
+pub type Item = { x: i32 }
+//! file: values
+import show.{Item, Show}
+pub let value: i32 = Item { x: 1 }.show()
+//! file: main
+import show.{Item, Show}
+import values
+impl Show for Item { fn show(self) -> i32 { values.value } }
+=> values:2 error[PRG-04] `Item { x: 1 }.show()`: `value` needs its own value [line 2: `value` uses `impl Show for Item.show`] [line 3: `impl Show for Item.show` uses `value`]
+
+trait Show { fn show(self) -> i32 }
+impl Show for i32 { fn show(self) -> i32 { 1 } }
+impl[T: Show] Show for Option[T] { fn show(self) -> i32 { Some(self).show() } }
+=> main:3 error[TYP-32] `Some(self).show()`: `impl Show for Option[T].show` needs itself with a larger type each time, so it would need endlessly many types
+
+trait Show { fn show(self) -> i32 }
+impl[T: Show] Show for Option[T] { fn show(self) -> i32 { go(Some(self)) } }
+fn go[T: Show](x: T) -> i32 { x.show() }
+=> main:2 error[TYP-32] `go`: `impl Show for Option[T].show` needs `impl Show for Option[T]` with a larger type each time, so it would need endlessly many types
+
+trait Show { fn show[A](self, other: A) -> i32 }
+impl Show for i32 { fn show[A](self, other: A) -> i32 { go(self, other) } }
+fn go[T: Show, A](x: T, other: A) -> i32 { x.show(Some(other)) }
+=> main:3 error[TYP-32] `x.show(Some(other))`: `go` needs `Show.show` with a larger type each time, so it would need endlessly many types
+
+trait Show { fn show(self) -> i32; fn twice(self) -> i32 { Some(self).twice() } }
+impl[T: Show] Show for Option[T] { fn show(self) -> i32 { 1 } }
+=> main:1 error[TYP-32] `Some(self).twice()`: `Show.twice` needs itself with a larger type each time, so it would need endlessly many types

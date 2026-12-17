@@ -3,19 +3,23 @@
 //! Every type parameter is a point in a graph. There is an edge from a parameter `T` of `f` to a
 //! parameter `U` of `g` if `f` uses `g` and the argument for `U` mentions `T`. If `T` is only a
 //! part of that argument, as in `List[T]`, the edge grows. Types grow without end exactly if there
-//! is a cycle with an edge that grows. Such a cycle never leaves a module, because modules do not
-//! import each other in cycles (MOD-05).
+//! is a cycle with an edge that grows. Such a cycle can contain several modules, because a type can
+//! have its implementation in a module that others do not import.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::slice;
 
 use asterion_diag::{Diagnostics, Location, Report};
 use asterion_resolve::SignatureKind;
-use asterion_span::{FileId, ItemId, NodeId, UnorderedSet};
+use asterion_span::{ItemId, NodeId, UnorderedMap, UnorderedSet};
 use asterion_spec::SpecRule;
 
-use crate::checked::{Checked, Use};
+use crate::checked::Checked;
 use crate::context::Context;
+use crate::program::links;
+use crate::program::links::Link;
+use crate::traits::contents;
+use crate::traits::contents::Part;
 use crate::types::ty::{Ty, TyId, Types};
 use crate::types::written::{Source, Written};
 use crate::{checker, declaration};
@@ -23,7 +27,7 @@ use crate::{checker, declaration};
 /// A type parameter.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 struct Point {
-    /// The position of its declaration in the module.
+    /// The position of its declaration in the program.
     item: usize,
     /// Its own position in the declaration.
     parameter: usize,
@@ -46,25 +50,31 @@ struct Edge {
     place: Location,
 }
 
-/// Reports declarations in a module that refer to themselves with ever-growing type arguments.
+/// Reports declarations that refer to themselves with ever-growing type arguments. `items` are all
+/// declarations of the program.
 pub fn endless_types<'program>(
-    file: FileId,
+    items: &[ItemId],
     context: &Context<'program>,
     checked: &dyn Fn(ItemId) -> Option<&'program Checked>,
 ) -> Diagnostics {
-    let items = &(context.program().trees)(file).items;
-    let items: Vec<ItemId> = items.iter().map(|item| item.id).collect();
+    let mut positions = UnorderedMap::default();
+    for (position, item) in items.iter().enumerate() {
+        positions.insert(*item, position);
+    }
     let mut graph = Graph {
-        items: &items,
+        items,
+        positions,
         edges: Vec::new(),
     };
-    for item in &items {
+    for item in items {
         graph.add_type(*item, context);
         if let Some(checked) = checked(*item) {
-            for used in &checked.uses {
-                graph.add_use(*item, used, &checked.types);
-            }
+            graph.add_code(*item, checked, context);
         }
+    }
+    // Places in code come first, because they are easier to understand in a message.
+    for item in items {
+        graph.add_implementation(*item, context);
     }
     graph.report(context)
 }
@@ -78,6 +88,7 @@ struct Place {
 
 struct Graph<'program> {
     items: &'program [ItemId],
+    positions: UnorderedMap<ItemId, usize>,
     edges: Vec<Edge>,
 }
 
@@ -116,26 +127,88 @@ impl Graph<'_> {
         }
         let content = types.get(ty);
         if let Ty::Named(other, arguments) = content {
-            let used = Use {
-                item: *other,
-                arguments: arguments.clone(),
-                evidence: Box::default(),
-                node: place.node,
-            };
-            self.add_use(place.item, &used, types);
+            self.add_link(place, &Link::new(*other, arguments.clone()), types);
         }
         for part in content.parts() {
             self.add_types_inside(place, part, types, seen);
         }
     }
 
-    fn add_use(&mut self, item: ItemId, used: &Use, types: &Types) {
-        let position = |item| self.items.iter().position(|other| *other == item);
-        let (Some(index), Some(target)) = (position(item), position(used.item)) else {
+    fn add_code(&mut self, item: ItemId, checked: &Checked, context: &Context<'_>) {
+        for used in &checked.uses {
+            let node = used.node;
+            for link in links::of_use(used, context) {
+                self.add_link(Place { item, node }, &link, &checked.types);
+            }
+        }
+    }
+
+    /// An implementation uses its functions. A call of a function in the trait can lead to them.
+    fn add_implementation(&mut self, item: ItemId, context: &Context<'_>) {
+        let found = context.implementation(item);
+        let contents = contents::contents(item, context);
+        let (Some(found), Some(contents)) = (found, contents) else {
             return;
         };
-        let node = used.node;
-        for (position, argument) in used.arguments.iter().enumerate() {
+        let node = found.implementation.node;
+        let place = Place { item, node };
+        for link in links::of_evidence(&contents.required) {
+            self.add_link(place, &link, &contents.types);
+        }
+        for Part { item, arguments } in contents.functions {
+            self.add_link(place, &Link::new(item, arguments), &contents.types);
+        }
+        let declared = found.implementation.of.ok();
+        let declared = declared.and_then(|of| context.declared_trait(of));
+        let wanted = declared.iter().flat_map(|declared| &declared.members);
+        for wanted in wanted {
+            let mut own = found.implementation.members.iter();
+            if let Some(own) = own.find(|own| own.name == wanted.name) {
+                self.add_own_function(place, wanted.item, own.item, context);
+            }
+        }
+    }
+
+    /// The type parameters of the function in the trait stand for the same types as those of the
+    /// function in the implementation.
+    fn add_own_function(
+        &mut self,
+        place: Place,
+        wanted: ItemId,
+        own: ItemId,
+        context: &Context<'_>,
+    ) {
+        let inner = |item| {
+            let signature = (context.signatures)(item)?;
+            let outer = signature.enclosing?.generics;
+            Some(outer..signature.generics.len())
+        };
+        let (Some(from), Some(to)) = (self.positions.get(&wanted), self.positions.get(&own)) else {
+            return;
+        };
+        let pairs = inner(wanted).into_iter().flatten();
+        for (parameter, other) in pairs.zip(inner(own).into_iter().flatten()) {
+            self.edges.push(Edge {
+                from: Point {
+                    item: *from,
+                    parameter,
+                },
+                to: Point {
+                    item: *to,
+                    parameter: other,
+                },
+                grows: false,
+                place: Location::node(place.item, place.node),
+            });
+        }
+    }
+
+    fn add_link(&mut self, place: Place, link: &Link, types: &Types) {
+        let position = |item| self.positions.get(&item).copied();
+        let (Some(index), Some(target)) = (position(place.item), position(link.item)) else {
+            return;
+        };
+        for (position, argument) in link.arguments.iter().enumerate() {
             let mut found: BTreeMap<usize, Mention> = BTreeMap::new();
             let mut seen = UnorderedSet::default();
             parameters_in(*argument, types, &mut seen, &mut found);
@@ -161,7 +234,7 @@ impl Graph<'_> {
                         parameter: position,
                     },
                     grows: mention == Mention::Part,
-                    place: Location::node(item, node),
+                    place: Location::node(place.item, place.node),
                 });
             }
         }
@@ -173,13 +246,17 @@ impl Graph<'_> {
             next.entry(edge.from).or_default().insert(edge.to);
         }
         let mut diagnostics = Diagnostics::default();
-        let mut reported = BTreeSet::new();
+        let mut reported: Vec<Point> = Vec::new();
         let growing = self.edges.iter().filter(|edge| edge.grows);
         for edge in growing {
             let is_cycle = leads_to(edge.to, edge.from, &next);
-            if !is_cycle || !reported.insert(edge.from.item) {
+            let is_same = |other: &Point| {
+                leads_to(edge.from, *other, &next) && leads_to(*other, edge.from, &next)
+            };
+            if !is_cycle || reported.iter().any(is_same) {
                 continue;
             }
+            reported.push(edge.from);
             let name = |index: usize| {
                 let item = self.items.get(index);
                 item.map_or(String::new(), |item| context.text(item.name))

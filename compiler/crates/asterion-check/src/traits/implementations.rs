@@ -7,7 +7,8 @@ use asterion_spec::SpecRule;
 
 use crate::checker;
 use crate::context::{Context, Implemented};
-use crate::traits::search::{Instance, Missing, Search};
+use crate::traits::contents;
+use crate::traits::search::{Instance, Missing};
 use crate::types::display::Writer;
 use crate::types::ty::{Ty, TyId, Types};
 use crate::types::unify::{Comparison, Unifier};
@@ -99,7 +100,7 @@ pub(crate) fn check(
     check.overlap(of, &unifier.types, target);
     if let Some(declared) = context.declared_trait(of) {
         check.missing(of, declared);
-        check.required(declared, target, &mut unifier);
+        check.required(target, &mut unifier);
     }
 }
 
@@ -212,15 +213,15 @@ impl Check<'_, '_> {
     }
 
     /// The type also has to implement the traits that the trait requires (TYP-36).
-    fn required(&mut self, declared: &Trait, target: TyId, unifier: &mut Unifier) {
+    fn required(&mut self, target: TyId, unifier: &mut Unifier) {
+        let own = Implemented {
+            item: self.item,
+            signature: self.signature,
+            implementation: self.implementation,
+        };
         let generics = &self.signature.generics;
-        let all = declared.required.iter();
-        let all = all.filter_map(|bound| bound.of.ok());
-        for required in all {
-            let mut search = Search::new(self.context, generics, unifier);
-            let Err(missing) = search.find(target, required) else {
-                continue;
-            };
+        for found in contents::required(own, &self.context, target, unifier) {
+            let Err(missing) = found else { continue };
             let Missing::Implementation { ty, of } = missing else {
                 let message = "finding the implementations for this type takes too long";
                 self.report(SpecRule::ARC_20, self.implementation.node, message);

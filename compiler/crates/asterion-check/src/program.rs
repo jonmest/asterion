@@ -2,4 +2,5 @@
 
 pub(crate) mod circles;
 pub(crate) mod growth;
+pub(crate) mod links;
 pub(crate) mod start;

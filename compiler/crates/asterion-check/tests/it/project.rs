@@ -146,13 +146,12 @@ impl Project {
             }
         }
         let checked = |item| checked_code(&self.bodies, item);
-        for (index, file) in files.iter().enumerate() {
-            let context = context(index);
-            let endless = asterion_check::endless_types(file.id, &context, &checked);
-            let circular = asterion_check::circular_values(file.id, &context, &checked);
-            self.diagnostics.extend([endless, circular]);
-        }
-        self.diagnostics.extend(start(&context(files.len() - 1)));
+        let items: Vec<_> = signatures.iter().map(|(item, _)| *item).collect();
+        let context = context(files.len() - 1);
+        let endless = asterion_check::endless_types(&items, &context, &checked);
+        let circular = asterion_check::circular_values(&items, &context, &checked);
+        self.diagnostics.extend([endless, circular]);
+        self.diagnostics.extend(start(&context));
     }
 
     /// The diagnostics as `main:3 error[TYP-15] 5: this should be ...`, sorted by place.

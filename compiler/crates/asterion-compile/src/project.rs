@@ -65,7 +65,7 @@ impl Project<'_> {
             implementations: &Implementations::new(all),
         };
         let checked = check_code(known, &declarations, found);
-        check_files(known, &declarations, &checked, found);
+        check_together(known, &declarations, &checked, found);
         let main = check_start(known, &declarations, found);
         if has_errors(found) {
             return None;
@@ -266,24 +266,22 @@ fn check_code<'program>(
     checked
 }
 
-/// Checks what can only be seen by looking at all declarations of a file together.
-fn check_files<'program>(
+/// Checks what can only be seen by looking at all declarations together.
+fn check_together<'program>(
     known: Known<'program>,
     declarations: &'program [Resolved<'program>],
     checked: &'program CheckedCode,
     found: &mut Vec<Diagnostics>,
 ) {
+    let Some(last) = declarations.last() else {
+        return;
+    };
+    let context = known.context(last);
     let code = |item| checked.get(&item);
-    let of_same_file = |one: &Resolved<'_>, other: &Resolved<'_>| one.item.file == other.item.file;
-    for declarations in declarations.chunk_by(of_same_file) {
-        let Some(declaration) = declarations.first() else {
-            continue;
-        };
-        let file = declaration.item.file;
-        let context = known.context(declaration);
-        found.push(asterion_check::endless_types(file, &context, &code));
-        found.push(asterion_check::circular_values(file, &context, &code));
-    }
+    let items = declarations.iter().map(|declaration| declaration.item);
+    let items: Vec<_> = items.collect();
+    found.push(asterion_check::endless_types(&items, &context, &code));
+    found.push(asterion_check::circular_values(&items, &context, &code));
 }
 
 /// Finds the function that the program starts with, and checks it.

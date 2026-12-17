@@ -110,6 +110,12 @@ fn trait_calls() {
     assert_snapshot!(report(include_str!("../cases/trait_calls.txt")));
 }
 
+// [PRG-04], [TYP-32]
+#[test]
+fn circles_through_traits() {
+    assert_snapshot!(report(include_str!("../cases/trait_circles.txt")));
+}
+
 // [PRG-02], [PRG-03]
 #[test]
 fn starting() {
