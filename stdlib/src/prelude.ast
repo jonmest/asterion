@@ -61,6 +61,11 @@ pub trait Neg {
   fn neg(self) -> Self
 }
 
+/// Types whose values can be written as text for people. `"${value}"` calls it.
+pub trait Display {
+  fn display(self) -> String
+}
+
 /// Functions with this effect can fail. `try` catches the failure.
 pub effect Fail[E] {
   fn raise(err: E) -> Never
@@ -95,6 +100,18 @@ impl Eq for usize { fn eq(self, other: Self) -> Bool { self == other } }
 impl Eq for Bool { fn eq(self, other: Self) -> Bool { self == other } }
 impl Eq for String { fn eq(self, other: Self) -> Bool { self == other } }
 impl Eq for Unit { fn eq(self, other: Self) -> Bool { self == other } }
+
+impl Display for i8 { fn display(self) -> String { "${self}" } }
+impl Display for i16 { fn display(self) -> String { "${self}" } }
+impl Display for i32 { fn display(self) -> String { "${self}" } }
+impl Display for i64 { fn display(self) -> String { "${self}" } }
+impl Display for u8 { fn display(self) -> String { "${self}" } }
+impl Display for u16 { fn display(self) -> String { "${self}" } }
+impl Display for u32 { fn display(self) -> String { "${self}" } }
+impl Display for u64 { fn display(self) -> String { "${self}" } }
+impl Display for usize { fn display(self) -> String { "${self}" } }
+impl Display for Bool { fn display(self) -> String { "${self}" } }
+impl Display for String { fn display(self) -> String { "${self}" } }
 
 impl Ord for i8 {
   fn compare(self, other: Self) -> Ordering {

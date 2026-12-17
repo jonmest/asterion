@@ -44,7 +44,7 @@ fn parts(expr: &Expr) -> Vec<ExprId> {
             ..
         } => arguments.iter().copied().chain([*function]).collect(),
         Expr::Call { arguments, .. } | Expr::Perform { arguments, .. } => arguments.to_vec(),
-        Expr::Tuple(parts) => parts.to_vec(),
+        Expr::Tuple(parts) | Expr::Join(parts) => parts.to_vec(),
         Expr::Create { fields, .. } => fields.iter().map(|field| field.value).collect(),
         Expr::List { elements, rest, .. } => elements.iter().copied().chain(*rest).collect(),
         Expr::Arithmetic { left, right, .. } | Expr::Compare { left, right, .. } => {
@@ -55,6 +55,7 @@ fn parts(expr: &Expr) -> Vec<ExprId> {
         | Expr::Field { value, .. }
         | Expr::Negate { operand: value, .. }
         | Expr::Not(value)
+        | Expr::Text { value, .. }
         | Expr::Resume(value)
         | Expr::Defer(value)
         | Expr::Panic(value) => vec![*value],
@@ -156,6 +157,8 @@ impl Code<'_> {
             | Expr::Negate { .. }
             | Expr::Compare { .. }
             | Expr::Not(_)
+            | Expr::Text { .. }
+            | Expr::Join(_)
             | Expr::Perform { .. }
             | Expr::Handle { .. }
             | Expr::Defer(_)

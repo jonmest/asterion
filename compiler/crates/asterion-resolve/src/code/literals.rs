@@ -6,7 +6,7 @@ use asterion_syntax::ast::{self, AstNode};
 use asterion_syntax::{SyntaxElement, SyntaxKind};
 
 use crate::code::body::BodyLowering;
-use crate::code::tree::{Expr, Literal, TextPart};
+use crate::code::tree::{Expr, Literal, Located, TextPart};
 use crate::modules::names::Primitive;
 
 impl BodyLowering<'_> {
@@ -56,8 +56,18 @@ impl BodyLowering<'_> {
         match parts[..] {
             [] => Expr::Literal(Literal::String(self.base.names.program.symbols.intern(""))),
             [TextPart::Fixed(text)] => Expr::Literal(Literal::String(text)),
-            _ => Expr::Text(parts),
+            _ => Expr::Text(parts.iter().map(|part| self.displayed(*part)).collect()),
         }
+    }
+
+    /// Turns a value in a string into its text.
+    fn displayed(&mut self, part: TextPart) -> TextPart {
+        let TextPart::Value(value) = part else {
+            return part;
+        };
+        let node = self.expressions[value].node;
+        let content = Expr::Display(value);
+        TextPart::Value(self.expressions.alloc(Located { content, node }))
     }
 
     pub(crate) fn text_parts(&mut self, text: &ast::StringLit) -> Box<[TextPart]> {

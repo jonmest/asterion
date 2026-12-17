@@ -1,0 +1,20 @@
+---
+source: crates/asterion-check/tests/it/cases.rs
+expression: "report(include_str!(\"../cases/text.txt\"))"
+---
+type Point = { x: i32 }
+fn a(x: Point) -> String { "at ${x}" }
+fn b[T](x: T) -> String { "${x}" }
+fn c(x: List[i32]) -> String { "${x}" }
+fn d() -> String { "${()}" }
+fn e(f: fn() -> i32) -> String { "${f}" }
+fn f() -> String { "${missing} and ${1 + true}" }
+fn g() -> i32 { "${1}" }
+=> main:2 error[EXP-28] `x`: `Point` does not implement `Display`
+=> main:3 error[EXP-28] `x`: `T` does not implement `Display` (write `T: Display` where `T` is declared)
+=> main:4 error[EXP-28] `x`: `List[i32]` does not implement `Display`
+=> main:5 error[EXP-28] `()`: it is not possible to turn values of type `Unit` into text
+=> main:6 error[EXP-28] `f`: it is not possible to turn values of type `fn() -> i32` into text
+=> main:7 error[MOD-24] `missing`: there is no name called `missing` here
+=> main:7 error[TYP-23] `true`: this should be `i32`, but is `Bool` [line 7: this is `i32`]
+=> main:8 error[TYP-15] `"${1}"`: this should be `i32`, but is `String` [line 8: the type of the result]

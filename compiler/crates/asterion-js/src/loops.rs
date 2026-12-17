@@ -55,6 +55,8 @@ impl Code<'_> {
             | Expr::Negate { .. }
             | Expr::Compare { .. }
             | Expr::Not(_)
+            | Expr::Text { .. }
+            | Expr::Join(_)
             | Expr::Perform { .. }
             | Expr::Handle { .. }
             | Expr::Resume(_)

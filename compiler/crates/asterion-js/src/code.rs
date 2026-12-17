@@ -151,12 +151,9 @@ impl<'program> Code<'program> {
                     let block = Deferring { list, steps, value };
                     return self.block_with_cleanup(block, target, depth);
                 }
-                let mut text = String::new();
-                for step in steps {
-                    text.push_str(&self.step(*step, depth));
-                }
-                text.push_str(&self.statements(*value, target, depth));
-                text
+                let steps = steps.iter().map(|step| self.step(*step, depth));
+                let steps: String = steps.collect();
+                steps + &self.statements(*value, target, depth)
             }
             Expr::Match { value, arms }
                 if target != Target::Ignored || arms.iter().all(|arm| arm.condition.is_none()) =>
@@ -195,6 +192,8 @@ impl<'program> Code<'program> {
             | Expr::Negate { .. }
             | Expr::Compare { .. }
             | Expr::Not(_)
+            | Expr::Text { .. }
+            | Expr::Join(_)
             | Expr::Perform { .. }
             | Expr::Handle { .. }
             | Expr::Resume(_)
@@ -268,6 +267,8 @@ impl<'program> Code<'program> {
             // The block around it takes care of this.
             Expr::Defer(_) => String::new(),
             Expr::Not(operand) => format!("!{}", self.operand(*operand, depth)),
+            Expr::Text { .. } => self.template(&[id], depth),
+            Expr::Join(parts) => self.template(parts, depth),
             Expr::Panic(message) => format!("$.panic({})", self.expr(*message, depth)),
         }
     }
@@ -365,6 +366,23 @@ impl<'program> Code<'program> {
         format!("{{ {} }}", parts.join(", "))
     }
 
+    /// Text with values in it. JavaScript writes whole numbers and `Bool` as Asterion does.
+    fn template(&self, parts: &[ExprId], depth: usize) -> String {
+        let parts = parts.iter().map(|part| {
+            let expr = &self.body.expressions[*part];
+            if let Expr::Literal(Literal::String(text)) = expr {
+                return values::in_template(text);
+            }
+            let value = if let Expr::Text { value, .. } = expr {
+                value
+            } else {
+                part
+            };
+            format!("${{{}}}", self.expr(*value, depth))
+        });
+        format!("`{}`", parts.collect::<String>())
+    }
+
     /// An expression next to an operator.
     pub(crate) fn operand(&self, id: ExprId, depth: usize) -> String {
         let text = self.expr(id, depth);
@@ -393,6 +411,8 @@ impl<'program> Code<'program> {
             | Expr::Arithmetic { .. }
             | Expr::Negate { .. }
             | Expr::Not(_)
+            | Expr::Text { .. }
+            | Expr::Join(_)
             | Expr::Perform { .. }
             | Expr::Handle { .. }
             | Expr::Resume(_)

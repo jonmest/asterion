@@ -186,7 +186,7 @@ impl SpecRule {
     /// `TYP-49`
     pub const TYP_49: Self = Self { id: "TYP-49", text: "`String` has no `len()` and cannot be indexed, because both are ambiguous for Unicode text. It offers `byte_len()`, `chars()`, and search and split functions. Strings are compared by Unicode scalar values, on JS as well." };
     /// `TYP-50`
-    pub const TYP_50: Self = Self { id: "TYP-50", text: "`Display` produces text for people and `Debug` for developers." };
+    pub const TYP_50: Self = Self { id: "TYP-50", text: "`Display` produces text for people and `Debug` for developers. The `Display` text of a whole number is its decimal digits, with `-` before a negative one. That of a `Bool` is `true` or `false`, and a `String` is its own text." };
     /// `EFF-01`
     pub const EFF_01: Self = Self { id: "EFF-01", text: "An effect defines a named set of abstract operations:\n`effect Http { fn get(url: String) -> String }`" };
     /// `EFF-02`

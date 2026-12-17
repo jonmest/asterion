@@ -67,6 +67,17 @@ fn impl Eq for usize.eq(#0 self: usize, #1 other: usize) usize.equal(#0, #1)
 fn impl Eq for Bool.eq(#0 self: Bool, #1 other: Bool) Bool.equal(#0, #1)
 fn impl Eq for String.eq(#0 self: String, #1 other: String) String.equal(#0, #1)
 fn impl Eq for Unit.eq(#0 self: Unit, #1 other: Unit) Unit.equal(#0, #1)
+fn impl Display for i8.display(#0 self: i8) join(i8.text(#0))
+fn impl Display for i16.display(#0 self: i16) join(i16.text(#0))
+fn impl Display for i32.display(#0 self: i32) join(i32.text(#0))
+fn impl Display for i64.display(#0 self: i64) join(i64.text(#0))
+fn impl Display for u8.display(#0 self: u8) join(u8.text(#0))
+fn impl Display for u16.display(#0 self: u16) join(u16.text(#0))
+fn impl Display for u32.display(#0 self: u32) join(u32.text(#0))
+fn impl Display for u64.display(#0 self: u64) join(u64.text(#0))
+fn impl Display for usize.display(#0 self: usize) join(usize.text(#0))
+fn impl Display for Bool.display(#0 self: Bool) join(Bool.text(#0))
+fn impl Display for String.display(#0 self: String) join(#0)
 fn impl Ord for i8.compare(#0 self: i8, #1 other: i8) match i8.less(#0, #1) {
   true => Ordering.Less { }
   false => match i8.greater(#0, #1) {
@@ -354,6 +365,39 @@ impl Eq for String {
 }
 impl Eq for Unit {
   eq = impl Eq for Unit.eq
+}
+impl Display for i8 {
+  display = impl Display for i8.display
+}
+impl Display for i16 {
+  display = impl Display for i16.display
+}
+impl Display for i32 {
+  display = impl Display for i32.display
+}
+impl Display for i64 {
+  display = impl Display for i64.display
+}
+impl Display for u8 {
+  display = impl Display for u8.display
+}
+impl Display for u16 {
+  display = impl Display for u16.display
+}
+impl Display for u32 {
+  display = impl Display for u32.display
+}
+impl Display for u64 {
+  display = impl Display for u64.display
+}
+impl Display for usize {
+  display = impl Display for usize.display
+}
+impl Display for Bool {
+  display = impl Display for Bool.display
+}
+impl Display for String {
+  display = impl Display for String.display
 }
 impl Ord for i8 {
   compare = impl Ord for i8.compare

@@ -86,6 +86,8 @@ impl Code<'_> {
                 self.calculation(f, id, depth)
             }
             Expr::Not(operand) => self.call(f, "not", &[*operand], depth),
+            Expr::Text { ty, value } => self.call(f, &format!("{ty}.text"), &[*value], depth),
+            Expr::Join(parts) => self.call(f, "join", parts, depth),
             Expr::Perform { .. } | Expr::Try { .. } | Expr::Handle { .. } | Expr::Resume(_) => {
                 self.effect(f, id, depth)
             }

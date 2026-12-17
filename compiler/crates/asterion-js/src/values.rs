@@ -15,10 +15,20 @@ pub(crate) fn literal(literal: &Literal) -> String {
 
 /// Text in quotes.
 pub(crate) fn string(text: &str) -> String {
-    let mut quoted = "\"".to_owned();
+    format!("\"{}\"", escaped(text, &['"', '\\']))
+}
+
+/// Text between the values of a template, which is in backquotes.
+pub(crate) fn in_template(text: &str) -> String {
+    escaped(text, &['`', '$', '\\'])
+}
+
+/// Text with a `\` before the characters that mean something else.
+fn escaped(text: &str, special: &[char]) -> String {
+    let mut quoted = String::new();
     for character in text.chars() {
         match character {
-            '"' | '\\' => quoted.extend(['\\', character]),
+            _ if special.contains(&character) => quoted.extend(['\\', character]),
             '\n' => quoted.push_str("\\n"),
             _ if character.is_control() => {
                 quoted.extend(character.escape_unicode());
@@ -26,7 +36,6 @@ pub(crate) fn string(text: &str) -> String {
             _ => quoted.push(character),
         }
     }
-    quoted.push('"');
     quoted
 }
 

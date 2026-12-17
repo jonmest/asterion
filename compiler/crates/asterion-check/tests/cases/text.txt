@@ -1,0 +1,8 @@
+type Point = { x: i32 }
+fn a(x: Point) -> String { "at ${x}" }
+fn b[T](x: T) -> String { "${x}" }
+fn c(x: List[i32]) -> String { "${x}" }
+fn d() -> String { "${()}" }
+fn e(f: fn() -> i32) -> String { "${f}" }
+fn f() -> String { "${missing} and ${1 + true}" }
+fn g() -> i32 { "${1}" }

@@ -211,6 +211,15 @@ pub enum Expr {
     },
     /// The opposite of a `Bool`.
     Not(ExprId),
+    /// The text of a whole number or `Bool` (TYP-50).
+    Text {
+        /// The type of the value.
+        ty: Ty,
+        /// The value.
+        value: ExprId,
+    },
+    /// Puts several texts together, from left to right.
+    Join(Box<[ExprId]>),
     /// Asks the handler of an effect to do something (EFF-03). If the operation can fail, the answer
     /// is a `Result` (EFF-44).
     Perform {

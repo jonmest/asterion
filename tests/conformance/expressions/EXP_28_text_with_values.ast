@@ -1,0 +1,62 @@
+import std/console.{Console}
+
+type Money = { euros: i64, cents: i64 }
+
+impl Display for Money {
+  fn display(self) -> String { "${self.euros}.${self.cents} €" }
+}
+
+type Wrapped[T] = { value: T }
+
+impl[T: Display] Display for Wrapped[T] {
+  fn display(self) -> String { "<${self.value}>" }
+}
+
+test "numbers, truth, and text" {
+  let (name, count, is_paid) = ("Anna", -3, true)
+  assert("${name} has ${count}" == "Anna has -3")
+  assert("${is_paid}${!is_paid}" == "truefalse")
+  let large: u64 = 18_446_744_073_709_551_615
+  assert("${large}" == "18446744073709551615")
+  assert("${name}" == name && "" == "${""}")
+}
+
+test "code in text" {
+  assert("${1 + 2 * 3} ${if 1 < 2 { "yes" } else { "no" }} ${"in ${"in"}"}" == "7 yes in in")
+  assert("${-(1)} ${{ let x = 4; x }}" == "-1 4")
+}
+
+test "types with their own text" {
+  let price = Money { euros: 3, cents: 50 }
+  assert("Total: ${price}!" == "Total: 3.50 €!")
+  assert("${Wrapped { value: price }} ${Wrapped { value: 1 }}" == "<3.50 €> <1>")
+}
+
+fn label[T: Display](value: T) -> String { "[${value}]" }
+
+test "generic code" {
+  assert(label(1) == "[1]" && label("a") == "[a]" && label(false) == "[false]")
+  assert(label(Wrapped { value: true }) == "[<true>]")
+  let shown = |value| "${value}?"
+  assert(shown(Money { euros: 1, cents: 99 }) == "1.99 €?")
+}
+
+test "characters that mean something in JavaScript" {
+  let x = 1
+  assert("`\${x}` $ ${x} \\ \" $" == "`\${x}` $ 1 \\ \" $")
+}
+
+fn number(text: String, value: i32) -> i32 / {Console} {
+  Console.print(text)
+  value
+}
+
+test "values are evaluated from left to right" {
+  let (text, order) = handle ("${number("a", 1)}${number("b", 2)}", "") {
+    Console.print(text) => {
+      let (result, after) = resume(())
+      (result, "${text}${after}")
+    }
+  }
+  assert(text == "12" && order == "ab")
+}

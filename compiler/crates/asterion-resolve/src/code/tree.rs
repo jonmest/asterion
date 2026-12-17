@@ -87,6 +87,8 @@ pub enum Expr {
     Literal(Literal),
     /// A string with `${ }`.
     Text(Box<[TextPart]>),
+    /// The text of a value in `"${order}"`, which `Display` produces (EXP-28).
+    Display(ExprId),
     /// `sql"..."`
     Template {
         /// The function before the string.

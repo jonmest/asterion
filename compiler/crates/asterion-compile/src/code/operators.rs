@@ -86,7 +86,7 @@ impl Lowering<'_, '_> {
 
     /// The call that an operator stands for, unless its type is built in.
     // [TYP-23]
-    fn operator_call(
+    pub(crate) fn operator_call(
         &mut self,
         id: ExprId,
         arguments: &[asterion_core::ExprId],

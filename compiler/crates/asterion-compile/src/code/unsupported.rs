@@ -185,13 +185,14 @@ fn unsupported_expr(expr: &Expr, code: &Code<'_, '_>) -> Option<Feature> {
         | Expr::Match { .. }
         | Expr::Call { .. }
         | Expr::MethodCall { .. }
+        | Expr::Text(_)
+        | Expr::Display(_)
         | Expr::Unary { .. } => None,
         Expr::Binary { operator, left, .. } => unsupported_comparison(*operator, code.ty(*left)?),
         Expr::Const(_) => Some(CONSTANTS),
         Expr::Return(_) => Some(RETURN),
         Expr::Hole(_) => Some(HOLES),
         Expr::Error(_)
-        | Expr::Text(_)
         | Expr::Template { .. }
         | Expr::For { .. }
         | Expr::While { .. }

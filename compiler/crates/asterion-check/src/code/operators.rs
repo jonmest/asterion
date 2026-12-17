@@ -3,7 +3,9 @@
 use std::mem;
 
 use asterion_diag::{Hint, Report};
-use asterion_resolve::{BinaryOperator, Expr, ExprId, Literal, Primitive, Sign, UnaryOperator};
+use asterion_resolve::{
+    BinaryOperator, Expr, ExprId, Literal, Primitive, Sign, TextPart, UnaryOperator,
+};
 use asterion_span::ItemId;
 use asterion_spec::SpecRule;
 
@@ -30,6 +32,8 @@ enum Ability {
     Negation,
     Equality,
     Order,
+    /// Being written as text for people.
+    Display,
 }
 
 /// A function of a trait in the prelude.
@@ -87,9 +91,27 @@ impl Checker<'_, '_> {
         self.expr(right, Some(Want { ty, because }));
         self.demands.push(Demand { ability, ty, id });
         match ability {
-            Ability::Arithmetic(_) | Ability::Negation => ty,
+            Ability::Arithmetic(_) | Ability::Negation | Ability::Display => ty,
             Ability::Equality | Ability::Order => self.unifier.types.primitive(Primitive::Bool),
         }
+    }
+
+    /// `"${a} and ${b}"`, or one of the values in it.
+    // [EXP-28]
+    pub(crate) fn text_with_values(&mut self, id: ExprId) -> TyId {
+        let content = &self.body.expressions[id].content;
+        if let Expr::Text(parts) = content {
+            for part in parts {
+                if let TextPart::Value(value) = part {
+                    self.expr(*value, None);
+                }
+            }
+        }
+        if let Expr::Display(value) = content {
+            let (ability, ty) = (Ability::Display, self.expr(*value, None));
+            self.demands.push(Demand { ability, ty, id });
+        }
+        self.unifier.types.primitive(Primitive::String)
     }
 
     pub(crate) fn unary(&mut self, id: ExprId, operator: UnaryOperator, operand: ExprId) -> TyId {
@@ -173,15 +195,21 @@ impl Checker<'_, '_> {
             return Ok(());
         }
         let name = self.writer().text(ty);
-        let what = match ability {
-            Ability::Arithmetic(_) => "calculate with",
-            Ability::Negation => "negate",
-            Ability::Equality => "compare",
-            Ability::Order => "order",
+        let rule = if ability == Ability::Display {
+            SpecRule::EXP_28
+        } else {
+            SpecRule::TYP_23
         };
-        let message = format!("it is not possible to {what} values of type `{name}`");
+        let (before, after) = match ability {
+            Ability::Arithmetic(_) => ("calculate with", ""),
+            Ability::Negation => ("negate", ""),
+            Ability::Equality => ("compare", ""),
+            Ability::Order => ("order", ""),
+            Ability::Display => ("turn", " into text"),
+        };
+        let message = format!("it is not possible to {before} values of type `{name}`{after}");
         let is_text = matches!(content, Ty::Primitive(Primitive::String));
-        let mut report = Report::new(SpecRule::TYP_23, self.place(self.node(id)), message);
+        let mut report = Report::new(rule, self.place(self.node(id)), message);
         if is_text && matches!(ability, Ability::Arithmetic(_)) {
             report = report.hint(Hint {
                 message: "to join text, write `\"${a}${b}\"`".to_owned(),
@@ -206,6 +234,7 @@ impl Ability {
             Self::Equality => TraitFunction::new("Eq", "eq"),
             Self::Order => TraitFunction::new("Ord", "compare"),
             Self::Negation => TraitFunction::new("Neg", "neg"),
+            Self::Display => TraitFunction::new("Display", "display"),
             Self::Arithmetic(function) => function,
         };
         context.function_in_prelude(of, name)
@@ -219,6 +248,7 @@ impl Ability {
                 ty.is_float() || range.is_some_and(|range| *range.start() < 0)
             }
             Self::Equality => ty != Primitive::Never,
+            Self::Display => !matches!(ty, Primitive::Never | Primitive::Unit),
             Self::Order => ty.is_number() || matches!(ty, Primitive::Char | Primitive::String),
         }
     }

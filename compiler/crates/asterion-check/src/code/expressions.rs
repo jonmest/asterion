@@ -154,7 +154,7 @@ impl Checker<'_, '_> {
             E::For { .. } => self.no(R::EXP_19, "loops are", n),
             E::While { .. } | E::WhileLet { .. } | E::Break | E::Continue => self.no_loop(n),
             E::Assign { .. } => self.no(R::EXP_07, "assignments are", n),
-            E::Text(_) => self.no(R::EXP_28, "strings with `${ }` are", n),
+            E::Text(_) | E::Display(_) => self.text_with_values(id),
             E::Template { .. } => self.no(R::EXP_29, "templates are", n),
             E::Index { .. } => self.no(R::EXP_42, "arrays are", n),
         }

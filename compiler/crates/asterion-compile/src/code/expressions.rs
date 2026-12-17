@@ -26,6 +26,12 @@ impl Lowering<'_, '_> {
             let ty = self.code.checked.expressions.get(&id).copied();
             return self.literal(*literal, ty, node).map(Expr::Literal);
         }
+        if let asterion_resolve::Expr::Text(parts) = content {
+            return self.text(parts);
+        }
+        if let asterion_resolve::Expr::Display(value) = content {
+            return self.display(id, *value);
+        }
         if let asterion_resolve::Expr::Local(local) = content {
             return self.known(*local, node).map(Expr::Variable);
         }
