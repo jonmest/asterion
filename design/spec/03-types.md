@@ -30,7 +30,7 @@
 
 ## 5. Traits & Coherence
 - **[TYP-19]** Traits define ad-hoc polymorphic interfaces: `trait Eq { fn eq(self, other: Self) -> Bool }`.
-- **[TYP-20]** Generic type parameters MAY carry trait bounds: `fn dedup[T: Eq + Hash](xs: List[T]) -> List[T]`.
+- **[TYP-20]** Generic type parameters MAY carry trait bounds: `fn dedup[T: Ord + Debug](xs: List[T]) -> List[T]`.
 - **[TYP-21]** Trait implementations (`impl Trait for Type { ... }`) SHALL obey the **orphan rule** to preserve global coherence: either `Trait` or `Type` SHALL be defined in the current package.
 - **[TYP-22]** Two implementations of the same trait SHALL NOT be able to apply to the same type. This includes generic ones: `impl[T] Show for List[T]` and `impl Show for List[i32]` conflict.
 - **[TYP-23]** Operators call prelude traits: `+ - * / %` call `Add`, `Sub`, `Mul`, `Div`, and `Rem`; unary `-` calls `Neg`; `==` and `!=` call `Eq`; `<`, `<=`, `>`, and `>=` call `Ord`. Both operands SHALL have the same type. `&&`, `||`, and `!` work only on `Bool`.
@@ -49,7 +49,7 @@
 - **[TYP-38]** Traits SHALL NOT have type parameters of their own, and type parameters SHALL stand for complete types, not for generic types such as `List` without its argument. Both MAY be reconsidered after v1.
 
 ## 6. Built-In Deriving
-- **[TYP-24]** Types MAY automatically generate implementations for standard traits via `deriving (Eq, Ord, Hash, Debug)`. `Display` is written by hand, because text for people cannot be generated, but an opaque type MAY forward it.
+- **[TYP-24]** Types MAY automatically generate implementations for standard traits via `deriving (Eq, Ord, Debug)`. `Display` is written by hand, because text for people cannot be generated, but an opaque type MAY forward it.
 - **[TYP-25]** Deriving a trait on a record or sum type succeeds if and only if all of its field and payload types implement that trait. Derived `Ord` compares fields in declaration order, and variants by their position.
 - **[TYP-27]** Opaque types MAY forward traits via `deriving (...)` per `[MOD-17]` without exposing their underlying representation.
 
@@ -81,4 +81,4 @@ These rules hold in every build and on every target.
 
 ## 10. Text
 - **[TYP-49]** `String` has no `len()` and cannot be indexed, because both are ambiguous for Unicode text. It offers `byte_len()`, `chars()`, and search and split functions. Strings are compared by Unicode scalar values, on JS as well.
-- **[TYP-50]** `Display` produces text for people and `Debug` for developers. `Hash` feeds a value into a hasher that the caller provides, so it gives the same result for the same hasher.
+- **[TYP-50]** `Display` produces text for people and `Debug` for developers.

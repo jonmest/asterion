@@ -94,7 +94,7 @@ impl SpecRule {
     /// `MOD-18`
     pub const MOD_18: Self = Self { id: "MOD-18", text: "Opaque types SHALL NOT implicitly coerce to or from their underlying type across module boundaries." };
     /// `MOD-19`
-    pub const MOD_19: Self = Self { id: "MOD-19", text: "A small prelude is imported into every module. It contains exactly:\n- **Types:** the primitive types, `Option`, `Result`, `Ordering`, `List`, `Array`, `Map`, `Set`, and `Range`, with the variants of `Option` and `Result`.\n- **Effect:** `Fail`.\n- **Traits:** `Eq`, `Ord`, `Hash`, `Debug`, `Display`, `Iter`, and the operator traits `Add`, `Sub`, `Mul`, `Div`, `Rem`, and `Neg`.\n- **Bound for effects:** `NoFail` (`[EFF-45]`).\n- **Functions:** `panic` and `assert`.\n\nA collection is declared together with its functions in a module of the standard library, such as `std/list`. So `items.map(f)` works without an import (`[EXP-39]`)." };
+    pub const MOD_19: Self = Self { id: "MOD-19", text: "A small prelude is imported into every module. It contains exactly:\n- **Types:** the primitive types, `Option`, `Result`, `Ordering`, `List`, `Array`, `Map`, `Set`, and `Range`, with the variants of `Option` and `Result`.\n- **Effect:** `Fail`.\n- **Traits:** `Eq`, `Ord`, `Debug`, `Display`, `Iter`, and the operator traits `Add`, `Sub`, `Mul`, `Div`, `Rem`, and `Neg`.\n- **Bound for effects:** `NoFail` (`[EFF-45]`).\n- **Functions:** `panic` and `assert`.\n\nThe standard library has a module for each type and its functions, such as `std/list` and `std/option`. So `items.map(f)` works without an import (`[EXP-39]`). Types that are built into the language have one as well, such as `std/i32`, `std/string`, and `std/array`." };
     /// `MOD-20`
     pub const MOD_20: Self = Self { id: "MOD-20", text: "No I/O, clock, randomness, or environment effects SHALL exist in the prelude or as ambient globals." };
     /// `MOD-22`
@@ -138,7 +138,7 @@ impl SpecRule {
     /// `TYP-19`
     pub const TYP_19: Self = Self { id: "TYP-19", text: "Traits define ad-hoc polymorphic interfaces: `trait Eq { fn eq(self, other: Self) -> Bool }`." };
     /// `TYP-20`
-    pub const TYP_20: Self = Self { id: "TYP-20", text: "Generic type parameters MAY carry trait bounds: `fn dedup[T: Eq + Hash](xs: List[T]) -> List[T]`." };
+    pub const TYP_20: Self = Self { id: "TYP-20", text: "Generic type parameters MAY carry trait bounds: `fn dedup[T: Ord + Debug](xs: List[T]) -> List[T]`." };
     /// `TYP-21`
     pub const TYP_21: Self = Self { id: "TYP-21", text: "Trait implementations (`impl Trait for Type { ... }`) SHALL obey the **orphan rule** to preserve global coherence: either `Trait` or `Type` SHALL be defined in the current package." };
     /// `TYP-22`
@@ -156,7 +156,7 @@ impl SpecRule {
     /// `TYP-38`
     pub const TYP_38: Self = Self { id: "TYP-38", text: "Traits SHALL NOT have type parameters of their own, and type parameters SHALL stand for complete types, not for generic types such as `List` without its argument. Both MAY be reconsidered after v1." };
     /// `TYP-24`
-    pub const TYP_24: Self = Self { id: "TYP-24", text: "Types MAY automatically generate implementations for standard traits via `deriving (Eq, Ord, Hash, Debug)`. `Display` is written by hand, because text for people cannot be generated, but an opaque type MAY forward it." };
+    pub const TYP_24: Self = Self { id: "TYP-24", text: "Types MAY automatically generate implementations for standard traits via `deriving (Eq, Ord, Debug)`. `Display` is written by hand, because text for people cannot be generated, but an opaque type MAY forward it." };
     /// `TYP-25`
     pub const TYP_25: Self = Self { id: "TYP-25", text: "Deriving a trait on a record or sum type succeeds if and only if all of its field and payload types implement that trait. Derived `Ord` compares fields in declaration order, and variants by their position." };
     /// `TYP-27`
@@ -186,7 +186,7 @@ impl SpecRule {
     /// `TYP-49`
     pub const TYP_49: Self = Self { id: "TYP-49", text: "`String` has no `len()` and cannot be indexed, because both are ambiguous for Unicode text. It offers `byte_len()`, `chars()`, and search and split functions. Strings are compared by Unicode scalar values, on JS as well." };
     /// `TYP-50`
-    pub const TYP_50: Self = Self { id: "TYP-50", text: "`Display` produces text for people and `Debug` for developers. `Hash` feeds a value into a hasher that the caller provides, so it gives the same result for the same hasher." };
+    pub const TYP_50: Self = Self { id: "TYP-50", text: "`Display` produces text for people and `Debug` for developers." };
     /// `EFF-01`
     pub const EFF_01: Self = Self { id: "EFF-01", text: "An effect defines a named set of abstract operations:\n`effect Http { fn get(url: String) -> String }`" };
     /// `EFF-02`

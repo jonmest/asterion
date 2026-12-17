@@ -17,7 +17,31 @@ Each step ends with something to try.
 | 4. Loops, arrays, text with `${...}`, traits | Programs of a few hundred lines |
 | 5. A program of that size, written in Asterion | We learn what is annoying, and change it |
 
+Step 4 has these parts, in this order:
+
+| Part | What works afterwards | Status |
+|---|---|---|
+| 1. Traits | `trait`, `impl`, `[T: Show]`, functions with a body in a trait, `trait Ord: Eq` | |
+| 2. Standard traits | `==`, `<`, and `+` on all types that implement them, and `deriving (Eq, Ord, Debug)` | |
+| 3. Text | `"${order}"`, comparing text, functions such as `i32.parse`, and every failure with `Display` can leave `main` | |
+| 4. Variables and loops | `let mut`, assignments, `while`, `while let`, `break`, `continue`, `return`, and `let` outside of functions | |
+| 5. Arrays | `[1, 2]`, `items[i]`, `items[i] = x`, `map`, `filter` | |
+| 6. `for` | Ranges, arrays, lists, and all types with `Iter` | |
+| 7. `Map` and `Set` | Both, written in Asterion | |
+
+## Deferred
+Step 4 leaves these out. Those with a rule are part of the language. `effects.md` has its own list for effects.
+
+| What | Rules | Until |
+|---|---|---|
+| Floating-point numbers | `TYP-02`, `TYP-47` | A program needs them |
+| `Char` | `TYP-03` | A program needs them |
+| Templates with a tag, such as `sql"..."` | `EXP-29` | A program needs them |
+| Closures that use a `mut` variable from outside | `MODE-20` | The compiler checks `local`, because such a closure must not be kept |
+| Checking `local` and `kept` | `MODE-01` to `MODE-06`, `MODE-17`, `MODE-20`, `MODE-25`, `MODE-36`, `MODE-41` | After step 4 |
+| Functions inside of functions | No rule yet | A program needs them. Closures do most of their work |
+
 Machine code comes after JavaScript (`decisions/0010-javascript-first.md`).
 
 ## Then
-We decide from what we learned. `later/` contains ideas that are already worked out. None of them is promised.
+We decide from what we learned. `later/` contains ideas that are already worked out. None of them is promised. The trait `Hash` is there as well, because only hash collections need it.
