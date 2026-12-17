@@ -6,6 +6,7 @@ use asterion_spec::SpecRule;
 use asterion_syntax::ast::{self, AstNode};
 
 use crate::code::tree::Located;
+use crate::derive;
 use crate::lowering::Lowering;
 use crate::modules::item_tree::Visibility;
 use crate::modules::names::Names;
@@ -207,6 +208,9 @@ pub fn signature(
     syntax_error: Option<ErrorReported>,
 ) -> (Signature, Diagnostics) {
     let mut lowering = Lowering::new(names, declaration, syntax_error);
+    if let Parent::Derived(derivation) = &declaration.parent {
+        return derive::signature::signature(declaration, derivation, lowering);
+    }
     let item = names.program.item(declaration.id);
     lowering.audience = item.map_or(Visibility::Private, |item| item.visibility);
     let generics = lowering.all_generics(declaration);
@@ -251,7 +255,7 @@ pub fn signature(
             item,
             generics: lowering.outer_params,
         }),
-        Parent::File | Parent::ExternBlock => None,
+        Parent::File | Parent::ExternBlock | Parent::Derived(_) => None,
     };
     let signature = Signature {
         generics,
@@ -321,7 +325,7 @@ impl Lowering<'_> {
         }
     }
 
-    fn type_declaration(&mut self, item: &ast::TypeDecl) -> SignatureKind {
+    pub(crate) fn type_declaration(&mut self, item: &ast::TypeDecl) -> SignatureKind {
         let is_opaque = item.opaque().is_some();
         if is_opaque {
             // What it consists of is nobody else's business (MOD-14).

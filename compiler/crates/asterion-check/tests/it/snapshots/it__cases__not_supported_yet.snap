@@ -13,7 +13,7 @@ fn g() -> i32 / {Http} { 1 }
 fn h(f: fn() -> i32 / {Http}) -> i32 { 1 }
 fn k(f: kept fn() -> i32) -> i32 { 1 }
 => main:4 error[FFI-01] `now`: `extern` is not supported yet
-=> main:5 error[TYP-24] `A`: `deriving` is not supported yet
+=> main:5 error[TYP-24] `A`: deriving this trait is not supported yet
 => main:6 error[TYP-20] `Show`: bounds are not supported yet
 => main:7 error[MODE-01] `local i32`: `local`, `kept`, `unique`, and `once` are not supported yet
 => main:10 error[MODE-01] `kept fn() -> i32`: `local`, `kept`, `unique`, and `once` are not supported yet

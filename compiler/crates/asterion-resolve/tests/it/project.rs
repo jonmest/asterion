@@ -19,6 +19,7 @@ pub effect Fail[X] { fn raise(error: X) -> Never }
 pub type Array[T] = | Elements
 pub trait Eq {}
 pub trait Ord {}
+pub type Ordering = | Less | Equal | Greater
 pub trait Debug {}
 pub trait Display {}
 pub trait Encode {}

@@ -1,0 +1,46 @@
+---
+source: crates/asterion-check/tests/it/cases.rs
+expression: "report(include_str!(\"../cases/deriving.txt\"))"
+---
+type Plain = { x: i32 }
+type A = { one: i32, two: Plain, three: fn() -> i32 } deriving (Eq)
+type B[T] = | One(T) | Two(List[Plain], Plain) | Three { plain: Plain } deriving (Eq, Ord)
+type C = { x: Bool } deriving (Ord)
+fn f[T](x: B[T]) -> Bool { x == x }
+=> main:2 error[TYP-25] `two`: `Plain` does not implement `Eq`
+=> main:2 error[TYP-23] `three`: it is not possible to compare values of type `fn() -> i32`
+=> main:3 error[TYP-25] `List[Plain]`: `List[Plain]` does not implement `Eq`
+=> main:3 error[TYP-25] `List[Plain]`: `List[Plain]` does not implement `Ord`
+=> main:3 error[TYP-25] `Plain`: `Plain` does not implement `Eq`
+=> main:3 error[TYP-25] `Plain`: `Plain` does not implement `Ord`
+=> main:3 error[TYP-25] `plain`: `Plain` does not implement `Eq`
+=> main:3 error[TYP-25] `plain`: `Plain` does not implement `Ord`
+=> main:4 error[TYP-25] `x`: `Bool` does not implement `Ord`
+=> main:4 error[TYP-36] `Ord`: this also needs an implementation of `Eq` for `C`
+=> main:5 error[TYP-23] `x == x`: `T` does not implement `Eq` (so `B[T]` does not implement `Eq` either) (write `T: Eq` where `T` is declared)
+
+trait Eq { fn same(self) -> Bool }
+trait Show { fn show(self) -> String }
+type A = { x: i32 } deriving (Eq)
+type B = { x: i32 } deriving (Show)
+type C = { x: i32 } deriving (Missing)
+type D = { x: i32 } deriving (Ord(check))
+=> main:3 error[TYP-24] `Eq`: only the trait `Eq` of the prelude can be derived, and this is another one
+=> main:4 error[TYP-24] `B`: deriving this trait is not supported yet
+=> main:5 error[MOD-24] `Missing`: there is no trait called `Missing` here
+=> main:6 error[TYP-24] `D`: deriving this trait is not supported yet
+
+type A = i32 deriving (Eq)
+type B = { x: i32, x: i32, y: Missing } deriving (Eq)
+type C = | X | X deriving (Eq)
+type D = { x: i32 } deriving (Eq, Eq)
+type E = { x: i32 } deriving (Eq)
+impl Eq for E { fn eq(self, other: Self) -> Bool { true } }
+type F = { x: i32 } deriving (Ord)
+=> main:1 error[TYP-24] `Eq`: an alias has all implementations of its type already
+=> main:2 error[MOD-29] `x`: there are two fields called `x` [line 2: the first one]
+=> main:2 error[MOD-24] `Missing`: there is no type called `Missing` here
+=> main:3 error[MOD-29] `X`: there are two variants called `X` [line 3: the first one]
+=> main:4 error[TYP-22] `Eq`: `Eq` is already implemented for `D`, or for some of these types [line 4: the other implementation]
+=> main:6 error[TYP-22] `E`: `Eq` is already implemented for `E`, or for some of these types [line 5: the other implementation]
+=> main:7 error[TYP-36] `Ord`: this also needs an implementation of `Eq` for `F`

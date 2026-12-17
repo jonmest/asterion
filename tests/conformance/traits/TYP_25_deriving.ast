@@ -1,0 +1,89 @@
+type Order = { id: i32, name: String, is_paid: Bool } deriving (Eq)
+
+test "records are equal if all fields are" {
+  let order = Order { id: 1, name: "a", is_paid: true }
+  assert(order == Order { id: 1, name: "a", is_paid: true })
+  assert(order != { order with id: 2 })
+  assert(order != { order with name: "b" })
+  assert(order != { order with is_paid: false })
+}
+
+type Version = { major: i32, minor: i32, patch: i32 } deriving (Eq, Ord)
+
+fn version(major: i32, minor: i32, patch: i32) -> Version { Version { major, minor, patch } }
+
+test "earlier fields decide first" {
+  assert(version(1, 9, 9) < version(2, 0, 0))
+  assert(version(1, 1, 9) < version(1, 2, 0))
+  assert(version(1, 1, 1) < version(1, 1, 2))
+  assert(version(1, 1, 1) <= version(1, 1, 1) && !(version(1, 1, 1) < version(1, 1, 1)))
+}
+
+type Shape =
+  | Nothing
+  | Circle(i32)
+  | Rectangle { width: i32, height: i32 }
+  | Everything
+  deriving (Eq, Ord)
+
+test "variants are equal if they and their content are" {
+  assert(Nothing == Nothing && Nothing != Everything)
+  assert(Circle(1) == Circle(1) && Circle(1) != Circle(2) && Circle(1) != Nothing)
+  assert(Rectangle { width: 1, height: 2 } == Rectangle { width: 1, height: 2 })
+  assert(Rectangle { width: 1, height: 2 } != Rectangle { width: 1, height: 3 })
+}
+
+test "variants are in the order of the type" {
+  assert(Nothing < Circle(1) && Circle(9) < Rectangle { width: 0, height: 0 })
+  assert(Rectangle { width: 9, height: 9 } < Everything)
+  assert(Circle(1) < Circle(2) && !(Circle(2) < Circle(2)))
+  assert(Rectangle { width: 1, height: 9 } < Rectangle { width: 2, height: 0 })
+  assert(Nothing <= Nothing && Everything >= Everything)
+}
+
+type Level = | Low | High deriving (Eq, Ord)
+type Only = | Only(i32) deriving (Eq, Ord)
+type Empty = | Empty deriving (Eq, Ord)
+
+test "small types" {
+  assert(Low < High && Low == Low && High > Low)
+  assert(Only(1) < Only(2) && Only(1) == Only(1))
+  assert(Empty == Empty && Empty <= Empty && !(Empty < Empty))
+}
+
+type Tree[T] =
+  | Leaf
+  | Node(Tree[T], T, Tree[T])
+  deriving (Eq, Ord)
+
+fn leaf[T](value: T) -> Tree[T] { Node(Leaf, value, Leaf) }
+
+test "types with type parameters, and types that contain themselves" {
+  let tree = Node(leaf(1), 2, leaf(3))
+  assert(tree == Node(leaf(1), 2, leaf(3)))
+  assert(tree != Node(leaf(1), 2, leaf(4)))
+  assert(tree < Node(leaf(1), 2, leaf(4)) && Leaf < tree)
+}
+
+type Pair[A, B] = { first: A, second: B } deriving (Eq)
+
+test "each type parameter needs the trait" {
+  let pair = Pair { first: leaf(1), second: "a" }
+  assert(pair == pair && pair != { pair with second: "b" })
+}
+
+opaque type Email = String deriving (Eq)
+opaque type Age = i32 deriving (Eq, Ord)
+
+test "opaque types compare what they wrap" {
+  assert(Email("a") == Email("a") && Email("a") != Email("b"))
+  assert(Age(3) < Age(4) && Age(3) == Age(3))
+}
+
+type Special = { eq: i32, compare: i32, self_: i32 } deriving (Eq, Ord)
+
+fn compare(special: Special, other: Special) -> i32 { 0 }
+
+test "names in the module do not change derived code" {
+  assert(Special { eq: 1, compare: 1, self_: 1 } < Special { eq: 1, compare: 1, self_: 2 })
+}

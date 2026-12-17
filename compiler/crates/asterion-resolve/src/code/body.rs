@@ -8,6 +8,7 @@ use asterion_syntax::ast::{self, AstNode};
 
 use crate::code::pattern_tree::Pattern;
 use crate::code::tree::{Body, Expr, ExprId, Local, LocalId, Located, Mutability, PatternId};
+use crate::derive;
 use crate::lowering::Lowering;
 use crate::modules::names::Names;
 use crate::source_map::{Declaration, Parent};
@@ -20,8 +21,13 @@ pub fn body(
     names: &Names<'_>,
     syntax_error: Option<ErrorReported>,
 ) -> (Option<Body>, Diagnostics) {
+    let base = Lowering::new(names, declaration, syntax_error);
+    if let Parent::Derived(derivation) = &declaration.parent {
+        let body = derive::code::body(declaration, derivation, base);
+        return (body, Diagnostics::default());
+    }
     let mut lowering = BodyLowering {
-        base: Lowering::new(names, declaration, syntax_error),
+        base,
         expressions: Arena::default(),
         patterns: Arena::default(),
         locals: Arena::default(),
@@ -60,7 +66,7 @@ pub fn body(
 fn has_body(function: &ast::Fn, parent: &Parent) -> bool {
     match parent {
         Parent::File | Parent::Impl(..) => true,
-        Parent::ExternBlock => false,
+        Parent::ExternBlock | Parent::Derived(_) => false,
         Parent::Trait(..) => function.body().is_some(),
     }
 }

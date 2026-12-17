@@ -10,6 +10,7 @@
 
 mod code;
 mod constructors;
+mod derive;
 mod lowering;
 mod members;
 mod modules;

@@ -53,6 +53,8 @@ pub struct Item {
     pub kind: ItemKind,
     /// The place of its name.
     pub name: NodeId,
+    /// Whether the compiler writes it, because of `deriving` (TYP-24).
+    pub is_derived: bool,
 }
 
 /// Who can use a declaration (MOD-11). Sorted from few to many.
@@ -252,6 +254,11 @@ fn lower_item(declaration: &Declaration, symbols: &SymbolTable) -> Item {
     } else {
         None
     };
+    let derived = match &declaration.parent {
+        Parent::Derived(derivation) => Some(derivation.syntax.syntax().clone()),
+        Parent::File | Parent::ExternBlock | Parent::Trait(..) | Parent::Impl(..) => None,
+    };
+    let is_derived = derived.is_some();
     Item {
         id: declaration.id,
         visibility: match &declaration.parent {
@@ -259,20 +266,29 @@ fn lower_item(declaration: &Declaration, symbols: &SymbolTable) -> Item {
             Parent::File | Parent::ExternBlock | Parent::Impl(..) => {
                 visibility(syntax.visibility().as_ref())
             }
+            Parent::Derived(_) => Visibility::Private,
         },
         kind: kind(declaration, symbols),
-        name: match (name, text) {
-            (Some(name), _) => number(name.into()),
-            (None, Some(text)) => number(text.into()),
-            (None, None) => NodeId::ROOT,
+        name: match (derived, name, text) {
+            (Some(derived), _, _) => number(derived.into()),
+            (None, Some(name), _) => number(name.into()),
+            (None, None, Some(text)) => number(text.into()),
+            (None, None, None) => NodeId::ROOT,
         },
+        is_derived,
     }
 }
 
 fn kind(declaration: &Declaration, symbols: &SymbolTable) -> ItemKind {
+    if let Parent::Derived(derivation) = &declaration.parent {
+        return match derivation.implementation {
+            Some(_) => ItemKind::ImplFunction,
+            None => ItemKind::Impl,
+        };
+    }
     match &declaration.syntax {
         ast::Item::Fn(_) => match declaration.parent {
-            Parent::File => ItemKind::Function,
+            Parent::File | Parent::Derived(_) => ItemKind::Function,
             Parent::ExternBlock => ItemKind::ExternFunction,
             Parent::Trait(..) => ItemKind::TraitFunction,
             Parent::Impl(..) => ItemKind::ImplFunction,

@@ -1,0 +1,179 @@
+//! How a derived implementation looks from outside.
+
+use asterion_diag::{Diagnostics, ErrorReported};
+use asterion_span::{ItemId, NodeId, Symbol, SymbolTable};
+use asterion_spec::SpecRule;
+use asterion_syntax::ast::{self, AstNode};
+
+use crate::lowering::Lowering;
+use crate::modules::names::{Definition, Names, Primitive};
+use crate::signature::{
+    Bound, Enclosing, FunctionSignature, Implementation, Parameter, Signature, SignatureKind,
+};
+use crate::source_map::{Declaration, Derivation};
+use crate::types::{ParamId, Row, TypeRef};
+
+/// A trait that can be derived.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Derivable {
+    Eq,
+    Ord,
+}
+
+impl Derivable {
+    const ALL: [Self; 2] = [Self::Eq, Self::Ord];
+
+    /// The trait with this name.
+    pub(crate) fn named(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|this| this.name() == name)
+    }
+
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Self::Eq => "Eq",
+            Self::Ord => "Ord",
+        }
+    }
+
+    /// The name of its only function.
+    pub(crate) fn function(self) -> &'static str {
+        match self {
+            Self::Eq => "eq",
+            Self::Ord => "compare",
+        }
+    }
+}
+
+/// The names of the parameters of both functions.
+pub(crate) fn parameters(symbols: &SymbolTable) -> [Symbol; 2] {
+    ["self", "other"].map(|name| symbols.intern(name))
+}
+
+/// What a name means in the prelude, even if the module hides it.
+pub(crate) fn in_prelude(names: &Names<'_>, name: &str) -> Option<ItemId> {
+    let prelude = Names {
+        own: names.prelude.unwrap_or(names.own),
+        prelude: None,
+        ..*names
+    };
+    match prelude.find(names.program.symbols.intern(name))? {
+        Definition::Type(item) | Definition::Trait(item) => Some(item),
+        Definition::Module(_)
+        | Definition::Function(_)
+        | Definition::Const(_)
+        | Definition::Effect(_)
+        | Definition::Primitive(_)
+        | Definition::Error(_) => None,
+    }
+}
+
+/// The signature of a derived implementation, or of the function in it.
+pub(crate) fn signature(
+    declaration: &Declaration,
+    derivation: &Derivation,
+    mut lowering: Lowering<'_>,
+) -> (Signature, Diagnostics) {
+    let node = lowering.node(derivation.syntax.syntax().clone());
+    let of = lowering.derived_trait(declaration, derivation, node);
+    // The type itself reports what is wrong with its type parameters.
+    let list = declaration.syntax.generics();
+    let mut generics = lowering.reported_elsewhere(|lowering| lowering.generics(list.as_ref()));
+    for generic in &mut generics {
+        // [TYP-35]
+        generic.bounds.push(Bound {
+            of,
+            bindings: Vec::new(),
+            node,
+        });
+    }
+    let parameters = (0..generics.len()).map(|position| TypeRef::Param(ParamId::new(position)));
+    let parameters = parameters.map(|parameter| lowering.add_type(parameter, node));
+    let target = TypeRef::Named(derivation.ty, parameters.collect());
+    let target = lowering.add_type(target, node);
+    let kind = if derivation.implementation.is_some() {
+        let result = match derivation.of {
+            Derivable::Eq => TypeRef::Primitive(Primitive::Bool),
+            Derivable::Ord => match (in_prelude(&lowering.names, "Ordering"), of) {
+                (Some(ordering), _) => TypeRef::Named(ordering, Box::default()),
+                (None, Err(error)) => TypeRef::Error(error),
+                (None, Ok(_)) => TypeRef::Error(lowering.missing(node)),
+            },
+        };
+        let names = self::parameters(lowering.names.program.symbols).into_iter();
+        SignatureKind::Function(FunctionSignature {
+            parameters: names.map(|name| Parameter { name, ty: target }).collect(),
+            result: lowering.add_type(result, node),
+            effects: Row::default(),
+        })
+    } else {
+        SignatureKind::Impl(Implementation {
+            of,
+            node,
+            target,
+            members: declaration.members.clone(),
+        })
+    };
+    let outer = generics.len();
+    let enclosing = derivation.implementation.map(|item| Enclosing {
+        item,
+        generics: outer,
+    });
+    let signature = Signature {
+        generics,
+        enclosing,
+        types: lowering.types,
+        kind,
+    };
+    (signature, lowering.diagnostics)
+}
+
+impl Lowering<'_> {
+    /// The trait, which has to be the one of the prelude.
+    fn derived_trait(
+        &mut self,
+        declaration: &Declaration,
+        derivation: &Derivation,
+        node: NodeId,
+    ) -> Result<ItemId, ErrorReported> {
+        let name = derivation.syntax.name();
+        let of = self.reported_elsewhere(|lowering| match name {
+            Some(name) => lowering.trait_name(&name),
+            None => Err(lowering.missing(node)),
+        })?;
+        let name = derivation.of.name();
+        let problem = if in_prelude(&self.names, name) != Some(of) {
+            format!(
+                "only the trait `{name}` of the prelude can be derived, and this is another one"
+            )
+        } else if is_alias(&declaration.syntax) {
+            "an alias has all implementations of its type already".to_owned()
+        } else {
+            return Ok(of);
+        };
+        let error = self.error(SpecRule::TYP_24, node, problem);
+        if derivation.implementation.is_some() {
+            // The implementation reports it.
+            self.diagnostics = Diagnostics::default();
+        }
+        Err(error)
+    }
+}
+
+/// `type A = B`
+fn is_alias(syntax: &ast::Item) -> bool {
+    let ast::Item::TypeDecl(item) = syntax else {
+        return false;
+    };
+    item.opaque().is_none() && item.fields().is_none() && item.variants().next().is_none()
+}
+
+/// The type parameters in the name of an implementation: `[A, B]`.
+pub(crate) fn names_of(generics: Option<&ast::GenericParams>) -> String {
+    let params = generics.into_iter().flat_map(ast::GenericParams::params);
+    let names = params.filter_map(|param| param.name());
+    let names: Vec<_> = names.map(|name| name.text().to_owned()).collect();
+    if names.is_empty() {
+        return String::new();
+    }
+    format!("[{}]", names.join(","))
+}

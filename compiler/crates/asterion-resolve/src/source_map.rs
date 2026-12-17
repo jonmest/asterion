@@ -9,6 +9,9 @@ use asterion_span::{Anchor, FileId, ItemId, NodeId, Symbol, SymbolTable, TextRan
 use asterion_syntax::ast::{self, AstNode, Item};
 use asterion_syntax::{SyntaxElement, SyntaxKind, SyntaxNode, SyntaxToken};
 
+use crate::derive::signature;
+use crate::derive::signature::Derivable;
+
 /// What a declaration is written in.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Parent {
@@ -16,6 +19,19 @@ pub(crate) enum Parent {
     ExternBlock,
     Trait(ItemId, ast::Trait),
     Impl(ItemId, ast::Impl),
+    Derived(Derivation),
+}
+
+/// `Eq` after `deriving`. It stands for an implementation and its function, which the compiler
+/// writes. Their code is that of the type, so the places in messages are right.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Derivation {
+    pub(crate) syntax: ast::DerivedTrait,
+    pub(crate) of: Derivable,
+    /// The type.
+    pub(crate) ty: ItemId,
+    /// The implementation, if this is the function in it.
+    pub(crate) implementation: Option<ItemId>,
 }
 
 /// A declaration and its name in the program.
@@ -99,12 +115,15 @@ pub fn declarations(
             Item::Trait(block) => Parent::Trait(ids.next(&identity(&item)), block.clone()),
             Item::Impl(block) => Parent::Impl(ids.next(&identity(&item)), block.clone()),
             Item::Fn(_) | Item::TypeDecl(_) | Item::Effect(_) | Item::Const(_) | Item::Test(_) => {
+                let id = ids.next(&identity(&item));
+                let derived = derived(&item, id, &mut ids);
                 found.push(Declaration {
-                    id: ids.next(&identity(&item)),
+                    id,
                     syntax: item,
                     parent: Parent::File,
                     members: Vec::new(),
                 });
+                found.extend(derived);
                 continue;
             }
         };
@@ -152,7 +171,7 @@ fn functions(block: &Item, parent: &Parent, ids: &mut Ids<'_>) -> Vec<Declaratio
     let (list, owner) = match parent {
         Parent::Trait(id, block) => (block.members(), Some(id)),
         Parent::Impl(id, block) => (block.members(), Some(id)),
-        Parent::File | Parent::ExternBlock => {
+        Parent::File | Parent::ExternBlock | Parent::Derived(_) => {
             let Item::Extern(block) = block else {
                 return Vec::new();
             };
@@ -176,6 +195,62 @@ fn functions(block: &Item, parent: &Parent, ids: &mut Ids<'_>) -> Vec<Declaratio
         }
     });
     functions.collect()
+}
+
+/// The implementations after `deriving`, each with its function.
+fn derived(item: &Item, ty: ItemId, ids: &mut Ids<'_>) -> Vec<Declaration> {
+    let Item::TypeDecl(declared) = item else {
+        return Vec::new();
+    };
+    let target = identity(item) + &signature::names_of(declared.generics().as_ref());
+    let mut found = Vec::new();
+    let lists = declared.deriving().into_iter();
+    let traits = lists.flat_map(|list| list.traits());
+    for syntax in traits {
+        let Some(of) = derivable(&syntax) else {
+            continue;
+        };
+        let name = format!("impl {} for {target}", of.name());
+        let implementation = ids.next(&name);
+        let function = ids.next(&format!("{name}.{}", of.function()));
+        let derivation = Derivation {
+            syntax,
+            of,
+            ty,
+            implementation: None,
+        };
+        found.push(Declaration {
+            id: implementation,
+            syntax: item.clone(),
+            parent: Parent::Derived(derivation.clone()),
+            members: vec![Member {
+                name: ids.symbols.intern(of.function()),
+                item: function,
+                has_body: true,
+            }],
+        });
+        found.push(Declaration {
+            id: function,
+            syntax: item.clone(),
+            parent: Parent::Derived(Derivation {
+                implementation: Some(implementation),
+                ..derivation
+            }),
+            members: Vec::new(),
+        });
+    }
+    found
+}
+
+/// The trait, if the compiler can write its functions. The checker reports all others.
+fn derivable(syntax: &ast::DerivedTrait) -> Option<Derivable> {
+    if syntax.function().is_some() {
+        return None;
+    }
+    let name = syntax.name()?;
+    let mut tokens = asterion_syntax::child_tokens(name.syntax());
+    let name = tokens.find(|token| token.kind() == SyntaxKind::UpperIdent)?;
+    Derivable::named(name.text())
 }
 
 fn member(function: &Declaration, symbols: &SymbolTable) -> Option<Member> {

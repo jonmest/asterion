@@ -2,7 +2,7 @@
 
 use asterion_diag::{Diagnostics, Location, Report};
 use asterion_resolve::{
-    Bound, FunctionSignature, Generic, ItemKind, Operation, ParamId, Payload, Signature,
+    Bound, Derived, FunctionSignature, Generic, ItemKind, Operation, ParamId, Payload, Signature,
     SignatureKind, TypeDefinition, TypeId,
 };
 use asterion_span::{ItemId, NodeId};
@@ -108,7 +108,15 @@ fn unsupported(
         if written::has_row_parameters(signature) {
             return Some((SpecRule::EFF_38, written::ROW_PARAMETERS));
         }
-        return (!derived.is_empty()).then_some((SpecRule::TYP_24, "`deriving` is"));
+        // The resolver writes the implementations that it can.
+        let can_derive = |derived: &Derived| {
+            let is_written = derived
+                .of
+                .is_ok_and(|of| ["Eq", "Ord"].contains(&context.text(of.name).as_str()));
+            derived.of.is_err() || is_written && derived.function.is_none()
+        };
+        let is_supported = derived.iter().all(can_derive);
+        return (!is_supported).then_some((SpecRule::TYP_24, "deriving this trait is"));
     }
     if let SignatureKind::Effect(_) = &signature.kind {
         let is_unsupported = written::has_row_parameters(signature);

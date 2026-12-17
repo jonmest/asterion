@@ -104,6 +104,12 @@ fn bounds() {
     assert_snapshot!(report(include_str!("../cases/bounds.txt")));
 }
 
+// [TYP-24], [TYP-25], [TYP-35]
+#[test]
+fn deriving() {
+    assert_snapshot!(report(include_str!("../cases/deriving.txt")));
+}
+
 // [EXP-39], [EXP-40], [TYP-13], [TYP-19], [TYP-20], [TYP-37]
 #[test]
 fn trait_calls() {

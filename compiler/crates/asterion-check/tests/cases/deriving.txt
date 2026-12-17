@@ -1,0 +1,20 @@
+type Plain = { x: i32 }
+type A = { one: i32, two: Plain, three: fn() -> i32 } deriving (Eq)
+type B[T] = | One(T) | Two(List[Plain], Plain) | Three { plain: Plain } deriving (Eq, Ord)
+type C = { x: Bool } deriving (Ord)
+fn f[T](x: B[T]) -> Bool { x == x }
+----
+trait Eq { fn same(self) -> Bool }
+trait Show { fn show(self) -> String }
+type A = { x: i32 } deriving (Eq)
+type B = { x: i32 } deriving (Show)
+type C = { x: i32 } deriving (Missing)
+type D = { x: i32 } deriving (Ord(check))
+----
+type A = i32 deriving (Eq)
+type B = { x: i32, x: i32, y: Missing } deriving (Eq)
+type C = | X | X deriving (Eq)
+type D = { x: i32 } deriving (Eq, Eq)
+type E = { x: i32 } deriving (Eq)
+impl Eq for E { fn eq(self, other: Self) -> Bool { true } }
+type F = { x: i32 } deriving (Ord)

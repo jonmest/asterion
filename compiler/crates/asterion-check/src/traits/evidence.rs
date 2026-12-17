@@ -70,7 +70,11 @@ impl Checker<'_, '_> {
             self.body.expressions[id].content,
             Expr::Binary { .. } | Expr::Unary { .. }
         );
-        let rule = if is_operator {
+        let own = self.context.program().item(self.item);
+        let is_derived = own.is_some_and(|item| item.is_derived);
+        let rule = if is_derived {
+            SpecRule::TYP_25
+        } else if is_operator {
             SpecRule::TYP_23
         } else {
             SpecRule::TYP_20
