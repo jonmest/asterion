@@ -81,6 +81,55 @@ fn impl Ord for usize.compare(#0 self: usize, #1 other: usize) match usize.less(
     false => Ordering.Equal { }
   }
 }
+fn impl Add for i8.add(#0 self: i8, #1 other: i8) i8.add(#0, #1)
+fn impl Add for i16.add(#0 self: i16, #1 other: i16) i16.add(#0, #1)
+fn impl Add for i32.add(#0 self: i32, #1 other: i32) i32.add(#0, #1)
+fn impl Add for i64.add(#0 self: i64, #1 other: i64) i64.add(#0, #1)
+fn impl Add for u8.add(#0 self: u8, #1 other: u8) u8.add(#0, #1)
+fn impl Add for u16.add(#0 self: u16, #1 other: u16) u16.add(#0, #1)
+fn impl Add for u32.add(#0 self: u32, #1 other: u32) u32.add(#0, #1)
+fn impl Add for u64.add(#0 self: u64, #1 other: u64) u64.add(#0, #1)
+fn impl Add for usize.add(#0 self: usize, #1 other: usize) usize.add(#0, #1)
+fn impl Sub for i8.sub(#0 self: i8, #1 other: i8) i8.subtract(#0, #1)
+fn impl Sub for i16.sub(#0 self: i16, #1 other: i16) i16.subtract(#0, #1)
+fn impl Sub for i32.sub(#0 self: i32, #1 other: i32) i32.subtract(#0, #1)
+fn impl Sub for i64.sub(#0 self: i64, #1 other: i64) i64.subtract(#0, #1)
+fn impl Sub for u8.sub(#0 self: u8, #1 other: u8) u8.subtract(#0, #1)
+fn impl Sub for u16.sub(#0 self: u16, #1 other: u16) u16.subtract(#0, #1)
+fn impl Sub for u32.sub(#0 self: u32, #1 other: u32) u32.subtract(#0, #1)
+fn impl Sub for u64.sub(#0 self: u64, #1 other: u64) u64.subtract(#0, #1)
+fn impl Sub for usize.sub(#0 self: usize, #1 other: usize) usize.subtract(#0, #1)
+fn impl Mul for i8.mul(#0 self: i8, #1 other: i8) i8.multiply(#0, #1)
+fn impl Mul for i16.mul(#0 self: i16, #1 other: i16) i16.multiply(#0, #1)
+fn impl Mul for i32.mul(#0 self: i32, #1 other: i32) i32.multiply(#0, #1)
+fn impl Mul for i64.mul(#0 self: i64, #1 other: i64) i64.multiply(#0, #1)
+fn impl Mul for u8.mul(#0 self: u8, #1 other: u8) u8.multiply(#0, #1)
+fn impl Mul for u16.mul(#0 self: u16, #1 other: u16) u16.multiply(#0, #1)
+fn impl Mul for u32.mul(#0 self: u32, #1 other: u32) u32.multiply(#0, #1)
+fn impl Mul for u64.mul(#0 self: u64, #1 other: u64) u64.multiply(#0, #1)
+fn impl Mul for usize.mul(#0 self: usize, #1 other: usize) usize.multiply(#0, #1)
+fn impl Div for i8.div(#0 self: i8, #1 other: i8) i8.divide(#0, #1)
+fn impl Div for i16.div(#0 self: i16, #1 other: i16) i16.divide(#0, #1)
+fn impl Div for i32.div(#0 self: i32, #1 other: i32) i32.divide(#0, #1)
+fn impl Div for i64.div(#0 self: i64, #1 other: i64) i64.divide(#0, #1)
+fn impl Div for u8.div(#0 self: u8, #1 other: u8) u8.divide(#0, #1)
+fn impl Div for u16.div(#0 self: u16, #1 other: u16) u16.divide(#0, #1)
+fn impl Div for u32.div(#0 self: u32, #1 other: u32) u32.divide(#0, #1)
+fn impl Div for u64.div(#0 self: u64, #1 other: u64) u64.divide(#0, #1)
+fn impl Div for usize.div(#0 self: usize, #1 other: usize) usize.divide(#0, #1)
+fn impl Rem for i8.rem(#0 self: i8, #1 other: i8) i8.remainder(#0, #1)
+fn impl Rem for i16.rem(#0 self: i16, #1 other: i16) i16.remainder(#0, #1)
+fn impl Rem for i32.rem(#0 self: i32, #1 other: i32) i32.remainder(#0, #1)
+fn impl Rem for i64.rem(#0 self: i64, #1 other: i64) i64.remainder(#0, #1)
+fn impl Rem for u8.rem(#0 self: u8, #1 other: u8) u8.remainder(#0, #1)
+fn impl Rem for u16.rem(#0 self: u16, #1 other: u16) u16.remainder(#0, #1)
+fn impl Rem for u32.rem(#0 self: u32, #1 other: u32) u32.remainder(#0, #1)
+fn impl Rem for u64.rem(#0 self: u64, #1 other: u64) u64.remainder(#0, #1)
+fn impl Rem for usize.rem(#0 self: usize, #1 other: usize) usize.remainder(#0, #1)
+fn impl Neg for i8.neg(#0 self: i8) i8.negate(#0)
+fn impl Neg for i16.neg(#0 self: i16) i16.negate(#0)
+fn impl Neg for i32.neg(#0 self: i32) i32.negate(#0)
+fn impl Neg for i64.neg(#0 self: i64) i64.negate(#0)
 fn map[A, B, E](#0 items: List[A], #1 change: fn(A) -> B / {E}) / {E} reverse[B](fold[A, List[B], {E}](#0, List[B].of(), |#2 done: List[B], #3 item: A| / {E} List[B].of(#1(#3)).before(#2)))
 fn filter[T, E](#0 items: List[T], #1 condition: fn(T) -> Bool / {E}) / {E} reverse[T](fold[T, List[T], {E}](#0, List[T].of(), |#2 done: List[T], #3 item: T| / {E} match #1(#3) {
   true => List[T].of(#3).before(#2)
@@ -159,4 +208,151 @@ impl Ord for u64 {
 impl Ord for usize {
   compare = impl Ord for usize.compare
   Eq = impl Eq for usize
+}
+impl Add for i8 {
+  add = impl Add for i8.add
+}
+impl Add for i16 {
+  add = impl Add for i16.add
+}
+impl Add for i32 {
+  add = impl Add for i32.add
+}
+impl Add for i64 {
+  add = impl Add for i64.add
+}
+impl Add for u8 {
+  add = impl Add for u8.add
+}
+impl Add for u16 {
+  add = impl Add for u16.add
+}
+impl Add for u32 {
+  add = impl Add for u32.add
+}
+impl Add for u64 {
+  add = impl Add for u64.add
+}
+impl Add for usize {
+  add = impl Add for usize.add
+}
+impl Sub for i8 {
+  sub = impl Sub for i8.sub
+}
+impl Sub for i16 {
+  sub = impl Sub for i16.sub
+}
+impl Sub for i32 {
+  sub = impl Sub for i32.sub
+}
+impl Sub for i64 {
+  sub = impl Sub for i64.sub
+}
+impl Sub for u8 {
+  sub = impl Sub for u8.sub
+}
+impl Sub for u16 {
+  sub = impl Sub for u16.sub
+}
+impl Sub for u32 {
+  sub = impl Sub for u32.sub
+}
+impl Sub for u64 {
+  sub = impl Sub for u64.sub
+}
+impl Sub for usize {
+  sub = impl Sub for usize.sub
+}
+impl Mul for i8 {
+  mul = impl Mul for i8.mul
+}
+impl Mul for i16 {
+  mul = impl Mul for i16.mul
+}
+impl Mul for i32 {
+  mul = impl Mul for i32.mul
+}
+impl Mul for i64 {
+  mul = impl Mul for i64.mul
+}
+impl Mul for u8 {
+  mul = impl Mul for u8.mul
+}
+impl Mul for u16 {
+  mul = impl Mul for u16.mul
+}
+impl Mul for u32 {
+  mul = impl Mul for u32.mul
+}
+impl Mul for u64 {
+  mul = impl Mul for u64.mul
+}
+impl Mul for usize {
+  mul = impl Mul for usize.mul
+}
+impl Div for i8 {
+  div = impl Div for i8.div
+}
+impl Div for i16 {
+  div = impl Div for i16.div
+}
+impl Div for i32 {
+  div = impl Div for i32.div
+}
+impl Div for i64 {
+  div = impl Div for i64.div
+}
+impl Div for u8 {
+  div = impl Div for u8.div
+}
+impl Div for u16 {
+  div = impl Div for u16.div
+}
+impl Div for u32 {
+  div = impl Div for u32.div
+}
+impl Div for u64 {
+  div = impl Div for u64.div
+}
+impl Div for usize {
+  div = impl Div for usize.div
+}
+impl Rem for i8 {
+  rem = impl Rem for i8.rem
+}
+impl Rem for i16 {
+  rem = impl Rem for i16.rem
+}
+impl Rem for i32 {
+  rem = impl Rem for i32.rem
+}
+impl Rem for i64 {
+  rem = impl Rem for i64.rem
+}
+impl Rem for u8 {
+  rem = impl Rem for u8.rem
+}
+impl Rem for u16 {
+  rem = impl Rem for u16.rem
+}
+impl Rem for u32 {
+  rem = impl Rem for u32.rem
+}
+impl Rem for u64 {
+  rem = impl Rem for u64.rem
+}
+impl Rem for usize {
+  rem = impl Rem for usize.rem
+}
+impl Neg for i8 {
+  neg = impl Neg for i8.neg
+}
+impl Neg for i16 {
+  neg = impl Neg for i16.neg
+}
+impl Neg for i32 {
+  neg = impl Neg for i32.neg
+}
+impl Neg for i64 {
+  neg = impl Neg for i64.neg
 }

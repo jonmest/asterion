@@ -28,6 +28,36 @@ pub trait Ord: Eq {
   fn compare(self, other: Self) -> Ordering
 }
 
+/// Types whose values can be added. `+` calls it.
+pub trait Add {
+  fn add(self, other: Self) -> Self
+}
+
+/// Types whose values can be subtracted. `-` calls it.
+pub trait Sub {
+  fn sub(self, other: Self) -> Self
+}
+
+/// Types whose values can be multiplied. `*` calls it.
+pub trait Mul {
+  fn mul(self, other: Self) -> Self
+}
+
+/// Types whose values can be divided. `/` calls it.
+pub trait Div {
+  fn div(self, other: Self) -> Self
+}
+
+/// Types whose values can be divided with a remainder. `%` calls it, and returns the remainder.
+pub trait Rem {
+  fn rem(self, other: Self) -> Self
+}
+
+/// Types whose values can be negated. `-` in front of a value calls it.
+pub trait Neg {
+  fn neg(self) -> Self
+}
+
 /// Functions with this effect can fail. `try` catches the failure.
 pub effect Fail[E] {
   fn raise(err: E) -> Never
@@ -169,3 +199,58 @@ impl Ord for usize {
     }
   }
 }
+
+impl Add for i8 { fn add(self, other: Self) -> Self { self + other } }
+impl Add for i16 { fn add(self, other: Self) -> Self { self + other } }
+impl Add for i32 { fn add(self, other: Self) -> Self { self + other } }
+impl Add for i64 { fn add(self, other: Self) -> Self { self + other } }
+impl Add for u8 { fn add(self, other: Self) -> Self { self + other } }
+impl Add for u16 { fn add(self, other: Self) -> Self { self + other } }
+impl Add for u32 { fn add(self, other: Self) -> Self { self + other } }
+impl Add for u64 { fn add(self, other: Self) -> Self { self + other } }
+impl Add for usize { fn add(self, other: Self) -> Self { self + other } }
+
+impl Sub for i8 { fn sub(self, other: Self) -> Self { self - other } }
+impl Sub for i16 { fn sub(self, other: Self) -> Self { self - other } }
+impl Sub for i32 { fn sub(self, other: Self) -> Self { self - other } }
+impl Sub for i64 { fn sub(self, other: Self) -> Self { self - other } }
+impl Sub for u8 { fn sub(self, other: Self) -> Self { self - other } }
+impl Sub for u16 { fn sub(self, other: Self) -> Self { self - other } }
+impl Sub for u32 { fn sub(self, other: Self) -> Self { self - other } }
+impl Sub for u64 { fn sub(self, other: Self) -> Self { self - other } }
+impl Sub for usize { fn sub(self, other: Self) -> Self { self - other } }
+
+impl Mul for i8 { fn mul(self, other: Self) -> Self { self * other } }
+impl Mul for i16 { fn mul(self, other: Self) -> Self { self * other } }
+impl Mul for i32 { fn mul(self, other: Self) -> Self { self * other } }
+impl Mul for i64 { fn mul(self, other: Self) -> Self { self * other } }
+impl Mul for u8 { fn mul(self, other: Self) -> Self { self * other } }
+impl Mul for u16 { fn mul(self, other: Self) -> Self { self * other } }
+impl Mul for u32 { fn mul(self, other: Self) -> Self { self * other } }
+impl Mul for u64 { fn mul(self, other: Self) -> Self { self * other } }
+impl Mul for usize { fn mul(self, other: Self) -> Self { self * other } }
+
+impl Div for i8 { fn div(self, other: Self) -> Self { self / other } }
+impl Div for i16 { fn div(self, other: Self) -> Self { self / other } }
+impl Div for i32 { fn div(self, other: Self) -> Self { self / other } }
+impl Div for i64 { fn div(self, other: Self) -> Self { self / other } }
+impl Div for u8 { fn div(self, other: Self) -> Self { self / other } }
+impl Div for u16 { fn div(self, other: Self) -> Self { self / other } }
+impl Div for u32 { fn div(self, other: Self) -> Self { self / other } }
+impl Div for u64 { fn div(self, other: Self) -> Self { self / other } }
+impl Div for usize { fn div(self, other: Self) -> Self { self / other } }
+
+impl Rem for i8 { fn rem(self, other: Self) -> Self { self % other } }
+impl Rem for i16 { fn rem(self, other: Self) -> Self { self % other } }
+impl Rem for i32 { fn rem(self, other: Self) -> Self { self % other } }
+impl Rem for i64 { fn rem(self, other: Self) -> Self { self % other } }
+impl Rem for u8 { fn rem(self, other: Self) -> Self { self % other } }
+impl Rem for u16 { fn rem(self, other: Self) -> Self { self % other } }
+impl Rem for u32 { fn rem(self, other: Self) -> Self { self % other } }
+impl Rem for u64 { fn rem(self, other: Self) -> Self { self % other } }
+impl Rem for usize { fn rem(self, other: Self) -> Self { self % other } }
+
+impl Neg for i8 { fn neg(self) -> Self { -self } }
+impl Neg for i16 { fn neg(self) -> Self { -self } }
+impl Neg for i32 { fn neg(self) -> Self { -self } }
+impl Neg for i64 { fn neg(self) -> Self { -self } }

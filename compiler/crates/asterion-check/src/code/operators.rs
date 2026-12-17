@@ -1,4 +1,4 @@
-//! Operators. On types that are not built in, `==` and `<` call functions of traits (TYP-23).
+//! Operators. On types that are not built in, they call functions of traits (TYP-23).
 
 use std::mem;
 
@@ -25,10 +25,24 @@ pub(crate) struct Demand {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Ability {
-    Arithmetic,
+    /// With the function of a trait in the prelude that does it.
+    Arithmetic(TraitFunction),
     Negation,
     Equality,
     Order,
+}
+
+/// A function of a trait in the prelude.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct TraitFunction {
+    of: &'static str,
+    name: &'static str,
+}
+
+impl TraitFunction {
+    const fn new(of: &'static str, name: &'static str) -> Self {
+        Self { of, name }
+    }
 }
 
 impl Checker<'_, '_> {
@@ -55,11 +69,11 @@ impl Checker<'_, '_> {
             | BinaryOperator::LessOrEqual
             | BinaryOperator::Greater
             | BinaryOperator::GreaterOrEqual => Ability::Order,
-            BinaryOperator::Add
-            | BinaryOperator::Subtract
-            | BinaryOperator::Multiply
-            | BinaryOperator::Divide
-            | BinaryOperator::Remainder => Ability::Arithmetic,
+            BinaryOperator::Add => Ability::Arithmetic(TraitFunction::new("Add", "add")),
+            BinaryOperator::Subtract => Ability::Arithmetic(TraitFunction::new("Sub", "sub")),
+            BinaryOperator::Multiply => Ability::Arithmetic(TraitFunction::new("Mul", "mul")),
+            BinaryOperator::Divide => Ability::Arithmetic(TraitFunction::new("Div", "div")),
+            BinaryOperator::Remainder => Ability::Arithmetic(TraitFunction::new("Rem", "rem")),
         };
         let ty = self.expr(left, None);
         if self.unifier.kind(ty).is_none()
@@ -73,7 +87,7 @@ impl Checker<'_, '_> {
         self.expr(right, Some(Want { ty, because }));
         self.demands.push(Demand { ability, ty, id });
         match ability {
-            Ability::Arithmetic | Ability::Negation => ty,
+            Ability::Arithmetic(_) | Ability::Negation => ty,
             Ability::Equality | Ability::Order => self.unifier.types.primitive(Primitive::Bool),
         }
     }
@@ -142,33 +156,29 @@ impl Checker<'_, '_> {
     fn demand(&mut self, Demand { ability, ty, id }: Demand) -> Result<(), TyId> {
         let content = self.unifier.get(ty);
         let is_supported = match content {
-            Ty::Error(_) | Ty::Primitive(Primitive::Never) => true,
+            // Whether a type of the program implements the trait is checked later.
+            Ty::Error(_)
+            | Ty::Primitive(Primitive::Never)
+            | Ty::Named(..)
+            | Ty::Param(_)
+            | Ty::Tuple(_) => true,
             Ty::Primitive(primitive) => ability.is_supported_by(*primitive),
-            Ty::Named(..) | Ty::Param(_) | Ty::Tuple(_) => {
-                matches!(ability, Ability::Equality | Ability::Order)
-            }
             Ty::Function(_) | Ty::Row(_) | Ty::Effect(..) | Ty::Variable(_) => false,
         };
         if is_supported {
             return Ok(());
         }
-        let is_built_in = matches!(content, Ty::Primitive(_) | Ty::Function(_));
         let name = self.writer().text(ty);
         let what = match ability {
-            Ability::Arithmetic => "calculate with",
+            Ability::Arithmetic(_) => "calculate with",
             Ability::Negation => "negate",
             Ability::Equality => "compare",
             Ability::Order => "order",
         };
-        let message = if is_built_in {
-            format!("it is not possible to {what} values of type `{name}`")
-        } else {
-            written::not_supported(&format!("operators for types such as `{name}` are"))
-        };
-
+        let message = format!("it is not possible to {what} values of type `{name}`");
         let is_text = matches!(content, Ty::Primitive(Primitive::String));
         let mut report = Report::new(SpecRule::TYP_23, self.place(self.node(id)), message);
-        if is_text && ability == Ability::Arithmetic {
+        if is_text && matches!(ability, Ability::Arithmetic(_)) {
             report = report.hint(Hint {
                 message: "to join text, write `\"${a}${b}\"`".to_owned(),
                 edits: Vec::new(),
@@ -188,17 +198,18 @@ fn has_traits(ty: &Ty) -> bool {
 impl Ability {
     /// The function of a trait in the prelude that the operator calls.
     fn function(self, context: &Context<'_>) -> Option<ItemId> {
-        let (of, name) = match self {
-            Self::Equality => ("Eq", "eq"),
-            Self::Order => ("Ord", "compare"),
-            Self::Arithmetic | Self::Negation => return None,
+        let TraitFunction { of, name } = match self {
+            Self::Equality => TraitFunction::new("Eq", "eq"),
+            Self::Order => TraitFunction::new("Ord", "compare"),
+            Self::Negation => TraitFunction::new("Neg", "neg"),
+            Self::Arithmetic(function) => function,
         };
         context.function_in_prelude(of, name)
     }
 
     fn is_supported_by(self, ty: Primitive) -> bool {
         match self {
-            Self::Arithmetic => ty.is_number(),
+            Self::Arithmetic(_) => ty.is_number(),
             Self::Negation => {
                 let range = ty.integer_range();
                 ty.is_float() || range.is_some_and(|range| *range.start() < 0)

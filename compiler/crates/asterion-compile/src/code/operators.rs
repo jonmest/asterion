@@ -64,6 +64,9 @@ impl Lowering<'_, '_> {
             }
             Operation::Arithmetic(operator) => {
                 let right = self.expr(right)?;
+                if let Some(call) = self.operator_call(id, &[first, right])? {
+                    return Ok(call);
+                }
                 return Ok(match self.number_type(left)? {
                     Some(ty) => Expr::Arithmetic {
                         operator,
@@ -82,6 +85,23 @@ impl Lowering<'_, '_> {
         Ok(self.choice(first, when_true, when_false))
     }
 
+    /// The call that an operator stands for, unless its type is built in.
+    // [TYP-23]
+    fn operator_call(
+        &mut self,
+        id: ExprId,
+        arguments: &[asterion_core::ExprId],
+    ) -> Result<Option<Expr>, ErrorReported> {
+        if self.code.checked.functions.get(&id).is_none() {
+            return Ok(None);
+        }
+        Ok(Some(Expr::Call {
+            used: self.used_function(id)?,
+            arguments: arguments.into(),
+            effects: Effects::none(),
+        }))
+    }
+
     /// Compares numbers directly, and calls a function of `Eq` or `Ord` for other types.
     // [TYP-23]
     fn compare(
@@ -90,18 +110,13 @@ impl Lowering<'_, '_> {
         Compared { operator, ty }: Compared,
         [left, right]: [asterion_core::ExprId; 2],
     ) -> Result<Expr, ErrorReported> {
-        if self.code.checked.functions.get(&id).is_none() {
+        let Some(call) = self.operator_call(id, &[left, right])? else {
             return Ok(Expr::Compare {
                 operator,
                 ty,
                 left,
                 right,
             });
-        }
-        let call = Expr::Call {
-            used: self.used_function(id)?,
-            arguments: [left, right].into(),
-            effects: Effects::none(),
         };
         // The result of `compare` that decides, and what it means.
         let (variant, when_found) = match operator {
@@ -130,11 +145,20 @@ impl Lowering<'_, '_> {
 
     pub(crate) fn unary(
         &mut self,
+        id: ExprId,
         operator: UnaryOperator,
         operand: ExprId,
     ) -> Result<Expr, ErrorReported> {
         match operator {
             UnaryOperator::Not => Ok(Expr::Not(self.expr(operand)?)),
+            UnaryOperator::Negate if self.code.checked.functions.get(&id).is_some() => {
+                let operand = self.expr(operand)?;
+                Ok(Expr::Call {
+                    used: self.used_function(id)?,
+                    arguments: [operand].into(),
+                    effects: Effects::none(),
+                })
+            }
             UnaryOperator::Negate => {
                 let content = &self.code.body.expressions[operand].content;
                 let ty = self.number_type(operand)?;

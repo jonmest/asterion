@@ -48,7 +48,7 @@ impl Lowering<'_, '_> {
             return self.binary(id, *operator, *left, *right);
         }
         if let asterion_resolve::Expr::Unary { operator, operand } = content {
-            return self.unary(*operator, *operand);
+            return self.unary(id, *operator, *operand);
         }
         if let asterion_resolve::Expr::If {
             condition,

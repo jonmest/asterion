@@ -66,7 +66,10 @@ impl Checker<'_, '_> {
         let writer = self.writer();
         let (text, trait_name) = (writer.text(ty), self.text(of.name));
         let message = format!("`{text}` does not implement `{trait_name}`");
-        let is_operator = matches!(self.body.expressions[id].content, Expr::Binary { .. });
+        let is_operator = matches!(
+            self.body.expressions[id].content,
+            Expr::Binary { .. } | Expr::Unary { .. }
+        );
         let rule = if is_operator {
             SpecRule::TYP_23
         } else {

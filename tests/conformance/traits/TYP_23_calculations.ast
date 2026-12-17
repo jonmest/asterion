@@ -1,0 +1,70 @@
+opaque type Money = i64
+
+impl Add for Money {
+  fn add(self, other: Self) -> Self {
+    let (Money(a), Money(b)) = (self, other)
+    Money(a + b)
+  }
+}
+
+impl Eq for Money {
+  fn eq(self, other: Self) -> Bool {
+    let (Money(a), Money(b)) = (self, other)
+    a == b
+  }
+}
+
+type Vector = { x: i32, y: i32 }
+
+impl Add for Vector {
+  fn add(self, other: Self) -> Self { Self { x: self.x + other.x, y: self.y + other.y } }
+}
+impl Sub for Vector { fn sub(self, other: Self) -> Self { self + -other } }
+impl Mul for Vector {
+  fn mul(self, other: Self) -> Self { Self { x: self.x * other.x, y: self.y * other.y } }
+}
+impl Div for Vector {
+  fn div(self, other: Self) -> Self { Self { x: self.x / other.x, y: self.y / other.y } }
+}
+impl Rem for Vector {
+  fn rem(self, other: Self) -> Self { Self { x: self.x % other.x, y: self.y % other.y } }
+}
+impl Neg for Vector { fn neg(self) -> Self { Self { x: -self.x, y: -self.y } } }
+impl Eq for Vector { fn eq(self, other: Self) -> Bool { self.x == other.x && self.y == other.y } }
+
+fn vector(x: i32, y: i32) -> Vector { Vector { x, y } }
+
+test "every sign calls its own function" {
+  let (a, b) = (vector(7, 9), vector(2, 4))
+  assert(a + b == vector(9, 13))
+  assert(a - b == vector(5, 5))
+  assert(a * b == vector(14, 36))
+  assert(a / b == vector(3, 2))
+  assert(a % b == vector(1, 1))
+  assert(-a == vector(-7, -9))
+}
+
+test "products come before sums" {
+  assert(vector(1, 1) + vector(2, 2) * vector(3, 3) == vector(7, 7))
+}
+
+fn sum[T: Add](list: List[T], start: T) -> T {
+  match list {
+    [] => start
+    [first, ..rest] => sum(rest, start + first)
+  }
+}
+
+fn distance[T: Sub + Neg + Ord](a: T, b: T) -> T { if a < b { -(a - b) } else { a - b } }
+
+test "generic code calculates with numbers and other types" {
+  assert(sum([1, 2, 3], 0) == 6)
+  assert(sum([Money(1), Money(2)], Money(0)) == Money(3))
+  assert(distance(3, 5) == 2 && distance(5, 3) == 2)
+}
+
+// panics: the result does not fit `i8`
+test "generic code finds numbers that are too large" {
+  let large: i8 = 127
+  let _ = sum([large], 1)
+}

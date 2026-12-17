@@ -54,7 +54,7 @@ fn m[T](x: T) -> T { x + x }
 => main:7 error[TYP-17] `y`: this should be `i32`, but is `i64` (numbers are never converted on their own) [line 7: this is `i32`]
 => main:7 error[TYP-23] `1`: this should be `Bool`, but is `i32`
 => main:8 error[TYP-23] `-"a"`: it is not possible to negate values of type `String`
-=> main:9 error[TYP-23] `x + x`: operators for types such as `T` are not supported yet
+=> main:9 error[TYP-23] `x + x`: `T` does not implement `Add` (write `T: Add` where `T` is declared)
 
 fn f() -> u8 { 256 }
 fn g() -> i8 { -129 }
