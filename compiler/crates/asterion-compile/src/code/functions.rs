@@ -2,7 +2,7 @@
 
 use std::mem;
 
-use asterion_core::{Expr, ExprId as CoreId, Step, Used, VariableId};
+use asterion_core::{Evidence, Expr, ExprId as CoreId, Step, Used, VariableId};
 use asterion_diag::ErrorReported;
 use asterion_resolve::{Argument, Closure, ExprId, ItemKind, Pattern, PatternId};
 use asterion_span::{ItemId, NodeId};
@@ -187,7 +187,13 @@ impl Lowering<'_, '_> {
         let types = types.ok_or_else(|| self.broken(node, "a type is not in Core"))?;
         let evidence = translation.all_evidence(&called.evidence);
         let evidence = evidence.ok_or_else(|| self.broken(node, "evidence is not in Core"))?;
-        let member = called.member.map(|name| self.code.project.text(name));
+        // If a function of a trait runs, the implementation has none of its own. So when it calls
+        // itself on `Self`, it is clear which one is meant (EXP-30).
+        let is_itself = called.item == self.code.item
+            && matches!(&evidence[..], [Evidence::Parameter { position: 0, path }, ..]
+                if path.is_empty());
+        let member = called.member.filter(|_| !is_itself);
+        let member = member.map(|name| self.code.project.text(name));
         Ok(Used {
             function: called.item,
             types,

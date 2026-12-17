@@ -40,3 +40,8 @@ test "a bound also promises the required traits" {
 test "implementations with bounds find the required traits" {
   assert(in_list(Box { side: 1 }) == 7)
 }
+
+trait Twice: Size + Size { fn twice(self) -> i32 { self.size() * 2 } }
+impl Twice for Box {}
+
+test "a trait can be required twice" { assert(Box { side: 2 }.twice() == 4) }

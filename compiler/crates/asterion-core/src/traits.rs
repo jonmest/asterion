@@ -20,6 +20,10 @@ pub struct Trait {
 pub struct TraitFunction {
     /// What members of implementations and calls refer to.
     pub id: ItemId,
+    /// The names of its type parameters. The first one is `Self`.
+    pub type_parameters: Vec<String>,
+    /// Its effects. An implementation can have fewer, but its callers do not know that.
+    pub effects: Ty,
     /// What its type parameters have to implement. The first one is the trait itself, for `Self`.
     pub needs: Vec<Need>,
 }

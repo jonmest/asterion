@@ -114,7 +114,14 @@ fn required_traits(found: Implemented<'_>, context: &Context<'_>) -> Vec<ItemId>
     let declared = found.implementation.of.ok();
     let declared = declared.and_then(|of| context.declared_trait(of));
     let required = declared.iter().flat_map(|declared| &declared.required);
-    required.filter_map(|bound| bound.of.ok()).collect()
+    let mut traits = Vec::new();
+    let required = required.filter_map(|bound| bound.of.ok());
+    for of in required {
+        if !traits.contains(&of) {
+            traits.push(of);
+        }
+    }
+    traits
 }
 
 fn finish_evidence(

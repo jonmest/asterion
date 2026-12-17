@@ -4,9 +4,9 @@ use std::iter;
 
 use asterion_check::{Checked, Context, Implementations, Need};
 use asterion_core::{Function, Program, Test};
-use asterion_diag::{Diagnostics, Location, ice};
+use asterion_diag::Diagnostics;
 use asterion_resolve::{
-    Body, Implementation, Item, ItemTree, ModuleScope, Modules, Names, Signature, SignatureKind,
+    Body, Item, ItemTree, ModuleScope, Modules, Names, Signature, SignatureKind,
 };
 use asterion_span::{FileId, ItemId, Symbol, SymbolTable, UnorderedMap};
 
@@ -182,13 +182,15 @@ impl Project<'_> {
             let (id, signature) = (declaration.item, &declaration.signature);
             let context = known.context(declaration);
             if let SignatureKind::Trait(declared) = &signature.kind {
-                let declared = traits::declared(self, id, declared, &context);
-                program.traits.push(declared);
+                match traits::declared(self, id, declared, &context) {
+                    Ok(declared) => program.traits.push(declared),
+                    Err(problems) => found.push(problems),
+                }
             }
-            if let SignatureKind::Impl(implementation) = &signature.kind {
+            if let SignatureKind::Impl(_) = &signature.kind {
                 match traits::implementation(self, id, signature, &context) {
-                    Some(implementation) => program.implementations.push(implementation),
-                    None => found.push(broken(id, implementation)),
+                    Ok(implementation) => program.implementations.push(implementation),
+                    Err(problems) => found.push(problems),
                 }
             }
             let (Some(body), Some(checked)) = (&declaration.body, checked.get(&id)) else {
@@ -240,14 +242,6 @@ impl Project<'_> {
             body,
         });
     }
-}
-
-/// Reports an implementation whose parts are not known, although no mistake was found in it.
-fn broken(id: ItemId, implementation: &Implementation) -> Diagnostics {
-    let mut diagnostics = Diagnostics::default();
-    let place = Location::node(id, implementation.node);
-    let _error = ice!(diagnostics, place, "an implementation is not in Core");
-    diagnostics
 }
 
 /// What the checker needs to know about the whole program.

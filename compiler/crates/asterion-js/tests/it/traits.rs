@@ -64,6 +64,8 @@ impl Names {
             name: name.to_owned(),
             functions: vec![TraitFunction {
                 id: self.id(&name.to_lowercase()),
+                type_parameters: vec!["Self".to_owned()],
+                effects: Ty::pure(),
                 needs: vec![Need { parameter: 0, of }],
             }],
         }

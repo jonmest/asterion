@@ -20,7 +20,7 @@ Core ──────────────────►   asterion-js: tu
 messages from every step ►  asterion-render: shows them in the terminal
 ```
 
-`asterion run` runs all steps, and then the program with Node. `asterion test` runs its tests instead. So far, it supports whole numbers, `Bool`, tuples, records, sum types, lists, `let`, `if`, `match`, functions, including closures and generic ones, and effects with `handle`, `resume`, `try`, `?`, and `defer`. The steps before it understand more.
+`asterion run` runs all steps, and then the program with Node. `asterion test` runs its tests instead. So far, it supports whole numbers, `Bool`, tuples, records, sum types, lists, `let`, `if`, `match`, functions, including closures and generic ones, traits, and effects with `handle`, `resume`, `try`, `?`, and `defer`. The steps before it understand more.
 
 We will follow this line through the steps:
 

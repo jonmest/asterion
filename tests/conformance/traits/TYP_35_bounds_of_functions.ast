@@ -57,3 +57,25 @@ impl[T] Names for Option[T] { fn constructor(self) -> i32 { 1 } }
 fn all_names[T: Names](value: T) -> i32 { value.constructor() + value.then() }
 
 test "functions can have names that JavaScript uses" { assert(all_names(Some("")) == 3) }
+
+trait First { fn first(self) -> i32 }
+trait Second { fn second(self) -> i32 }
+impl First for i32 { fn first(self) -> i32 { 1 } }
+impl Second for i32 { fn second(self) -> i32 { 2 } }
+
+trait Order {
+  fn swapped[A: First + Second](self, value: A) -> i32
+  fn without[A: First, B: Second](self, one: A, other: B) -> i32
+}
+
+impl Order for Bool {
+  fn swapped[A: Second + First](self, value: A) -> i32 { value.first() * 10 + value.second() }
+  fn without[A, B: Second](self, one: A, other: B) -> i32 { other.second() }
+}
+
+fn in_order[T: Order](value: T) -> i32 { value.swapped(5) * 10 + value.without(5, 5) }
+
+test "bounds can be in another order or missing" {
+  assert(true.swapped(5) * 10 + true.without(5, 5) == 122)
+  assert(in_order(true) == 122)
+}

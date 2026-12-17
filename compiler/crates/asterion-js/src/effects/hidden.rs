@@ -42,6 +42,18 @@ impl HiddenParameters {
     /// functions can use each other in circles.
     pub(crate) fn new(program: &Program) -> Self {
         let mut result = Self::default();
+        let wanted = program.traits.iter().flat_map(|of| &of.functions);
+        for function in wanted {
+            // Whoever catches one of these effects marks the others, whatever the implementation
+            // does (EFF-30).
+            let names = function.type_parameters.iter().enumerate();
+            let marked = names.filter(|(_, name)| is_mixed(&function.effects, name));
+            let marked = marked.map(|(position, _)| Hidden {
+                position,
+                need: Need::Mark,
+            });
+            result.add(function.id, &marked.collect::<Vec<_>>());
+        }
         let mut is_changed = true;
         while is_changed {
             is_changed = false;
@@ -137,11 +149,10 @@ impl HiddenParameters {
 
     fn needs_mark(&self, body: &Body, name: &str) -> bool {
         let mut expressions = body.expressions.iter();
-        let is_mixed = |row: &Ty| has_effect(row, name) && row.parts().count() > 1;
-        is_mixed(&body.effects)
+        is_mixed(&body.effects, name)
             || expressions.any(|(_, expr)| {
                 if let Expr::Closure { effects, .. } = expr {
-                    return is_mixed(effects);
+                    return is_mixed(effects, name);
                 }
                 let effects = effects_of(expr);
                 effects.is_some_and(|effects| {
@@ -170,6 +181,11 @@ impl HiddenParameters {
             })
         })
     }
+}
+
+/// Whether effects consist of those that a type parameter stands for, and others.
+fn is_mixed(row: &Ty, name: &str) -> bool {
+    has_effect(row, name) && row.parts().count() > 1
 }
 
 /// The effects that the code of a function needs keys for.

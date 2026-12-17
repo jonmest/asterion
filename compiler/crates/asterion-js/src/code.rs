@@ -103,7 +103,8 @@ impl<'program> Code<'program> {
             let keys = code
                 .hidden_parameters
                 .iter()
-                .map(|name| format!("{name}$2"));
+                // Other names end in a number after `$`, never in a word.
+.map(|name| format!("{name}$next"));
             let parameters = body.parameters.iter();
             let parameters = parameters.map(|id| names.unique(&body.variables[*id].name));
             code.changing = Some(keys.chain(parameters).collect());

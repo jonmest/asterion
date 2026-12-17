@@ -7,11 +7,11 @@ In `fn print[T: Show](x: T)`, the code calls `x.show()` without knowing the type
 
 ## Choice
 - An implementation becomes an object with its functions. A function gets one such object for each bound of its type parameters, as a hidden parameter: `print(5)` becomes `$print($impl_Show_for_i32, 5)`. In Core, this is called evidence.
-- `impl[T: Show] Show for List[T]` becomes a function. It gets the object for `T` and returns the one for `List[T]`.
+- `impl[T: Show] Show for List[T]` becomes a function. It gets the object for `T` and returns the one for `List[T]`. The same happens to `impl[T] Check for List[T]` if one of its functions needs to know what `T` is, because it can fail with `Fail[T]`.
 - The object of an implementation also leads to those of the traits that its trait requires. With `trait Ord: Eq`, the object for `Ord` is enough to call functions of `Eq`.
 - If the type is known, the call goes directly to the function of the implementation, without the object.
-- A function with a body in a trait exists once. Its first parameter is the object of the implementation that uses it.
-- Some functions need more hidden parameters because of their effects (`0013-failures-in-javascript.md`). All implementations of a function have the same ones, because a caller does not know which implementation it calls.
+- A function with a body in a trait exists once. One of its hidden parameters is the object of the implementation that uses it.
+- Some functions need more hidden parameters because of their effects (`0013-failures-in-javascript.md`). All implementations of a function have the same ones, because a caller does not know which implementation it calls. What the trait says about effects counts as well, even if every implementation has fewer.
 
 The checker finds the evidence. The steps after it never search for an implementation.
 

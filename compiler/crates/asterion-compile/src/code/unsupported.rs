@@ -3,13 +3,14 @@
 //! This looks at every part of a declaration on its own, so all of them are reported at once. The
 //! steps after it only see code that is supported.
 
-use asterion_check::{Ty, TyId};
-use asterion_diag::{Diagnostics, Location, Report};
+use asterion_check::{Ty, TyId, Types};
+use asterion_diag::{Diagnostics, Location, Report, ice};
 use asterion_resolve::{BinaryOperator, Body, Expr, Primitive, SignatureKind};
-use asterion_span::NodeId;
+use asterion_span::{ItemId, NodeId};
 use asterion_spec::SpecRule;
 
 use crate::code::lowering::Code;
+use crate::project::Project;
 
 /// A part of the language, and the rule that describes it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -62,7 +63,7 @@ pub(crate) fn check(code: &Code<'_, '_>) -> Diagnostics {
     // A type like this usually appears in many places, so only the first one is reported.
     for feature in [FLOATS, CHARACTERS, OTHERS] {
         let mut uses = uses.iter();
-        let first = uses.find(|place| contains(code, place.ty, feature));
+        let first = uses.find(|place| contains(&code.checked.types, place.ty, feature));
         if let Some(place) = first {
             report(feature, place.node);
         }
@@ -103,9 +104,33 @@ fn typed_places(code: &Code<'_, '_>) -> Vec<TypedPlace> {
 }
 
 /// Whether a type, or one inside of it, needs the feature.
-fn contains(code: &Code<'_, '_>, ty: TyId, feature: Feature) -> bool {
-    let ty = code.checked.types.get(ty);
-    unsupported_type(ty) == Some(feature) || ty.parts().any(|part| contains(code, part, feature))
+fn contains(types: &Types, ty: TyId, feature: Feature) -> bool {
+    let ty = types.get(ty);
+    unsupported_type(ty) == Some(feature) || ty.parts().any(|part| contains(types, part, feature))
+}
+
+/// Says why a trait or implementation cannot become Core: it has types that are not supported yet.
+pub(crate) fn outside(
+    project: &Project<'_>,
+    id: ItemId,
+    types: &Types,
+    all: &[TyId],
+) -> Diagnostics {
+    let mut diagnostics = Diagnostics::default();
+    let node = project.item(id).map_or(NodeId::ROOT, |item| item.name);
+    let place = Location::node(id, node);
+    let mut features = [FLOATS, CHARACTERS, OTHERS].into_iter();
+    let found = features.find(|feature| all.iter().any(|ty| contains(types, *ty, *feature)));
+    if let Some(feature) = found {
+        diagnostics.error(feature.report(place));
+    } else {
+        let _error = ice!(
+            diagnostics,
+            place,
+            "a trait or implementation is not in Core"
+        );
+    }
+    diagnostics
 }
 
 fn unsupported_type(ty: &Ty) -> Option<Feature> {

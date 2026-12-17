@@ -1,0 +1,22 @@
+import same_names/left
+import same_names/right
+
+fn run[T: left.Show + right.Show](times: i32, value: T) -> i32 {
+  let sum = || left.Show.show(value) + right.Show.show(value)
+  if times == 0 { sum() } else { run(times - 1, value) }
+}
+
+test "both traits are found, also in a loop" { assert(run(3, 2) == 22) }
+
+trait Show { fn name(self) -> i32 { 1 } }
+impl Show for Bool {}
+
+// The type parameter is called like the function in JavaScript would be.
+fn fail[Show_name](value: Show_name, number: i32) -> i32 / {Fail[Show_name]} {
+  let name = true.name()
+  if name == number { Fail.raise(value) } else { name }
+}
+
+test "a type parameter does not hide a function" {
+  assert(match try fail("a", 1) { Ok(_) => false, Err(_) => true })
+}

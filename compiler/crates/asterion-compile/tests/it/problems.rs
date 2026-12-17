@@ -16,6 +16,21 @@ fn not_supported_yet() {
     assert_snapshot!(problems(include_str!("../cases/unsupported.ast")));
 }
 
+// [TYP-02] [TYP-03]
+#[test]
+fn implementations_for_types_that_are_not_supported() {
+    let code = "
+trait Show { fn show(self) -> i32 { 1 } }
+trait Named: Show {}
+trait Read { fn read(self) -> i32 / {Fail[f64]} }
+impl Show for f64 {}
+impl[T] Show for Option[T] {}
+impl Show for (i32, Char) {}
+impl Named for Option[f64] {}
+";
+    assert_snapshot!(problems(code));
+}
+
 #[test]
 fn every_step_reports_its_errors() {
     for (code, rule) in [

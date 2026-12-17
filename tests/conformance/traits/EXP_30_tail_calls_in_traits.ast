@@ -26,3 +26,8 @@ test "functions of implementations call themselves in constant space" {
   let number: i64 = 1_000_000
   assert(number.run() == 5)
 }
+
+test "functions with a body in a trait call themselves in constant space" {
+  let number: i32 = 1_000_000
+  assert(number.run() == 0)
+}

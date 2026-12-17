@@ -104,11 +104,17 @@ fn function_names(program: &Program) -> UnorderedMap<ItemId, String> {
     functions
 }
 
-/// `impl_Show_for_List_T_show` for `impl Show for List[T].show`
+/// `impl_Show_for_List_T_show` for `impl Show for List[T].show`, and `trait_Show_show` for
+/// `Show.show`
 fn identifier(name: &str) -> String {
     let parts = name.split(|character: char| !character.is_alphanumeric() && character != '_');
     let parts: Vec<_> = parts.filter(|part| !part.is_empty()).collect();
-    parts.join("_")
+    let name = parts.join("_");
+    if name.starts_with(char::is_uppercase) {
+        // `$Show_show` could also be the hidden parameter for a type parameter `Show_show`.
+        return format!("trait_{name}");
+    }
+    name
 }
 
 fn declaration(function: &Function, shared: &Shared) -> String {

@@ -1,0 +1,8 @@
+---
+source: crates/asterion-compile/tests/it/problems.rs
+expression: problems(code)
+---
+main.ast:4 error[TYP-02] floating-point numbers are not supported yet
+main.ast:5 error[TYP-02] floating-point numbers are not supported yet
+main.ast:7 error[TYP-03] values of type `Char` are not supported yet
+main.ast:8 error[TYP-02] floating-point numbers are not supported yet

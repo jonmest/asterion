@@ -1,0 +1,20 @@
+trait Runner { fn run[E](self, code: fn() -> i32 / E) -> i32 / {Fail[i32] | E} }
+
+// Nothing in this file has the effects of the trait, so only the trait says that callers catch one
+// of them.
+impl Runner for i32 { fn run[E](self, code: fn() -> i32 / E) -> i32 / E { code() } }
+
+fn caught[T: Runner, E](runner: T, code: fn() -> i32 / E) -> Result[i32, i32] / E {
+  try runner.run(code)
+}
+
+fn caught_directly[E](code: fn() -> i32 / E) -> Result[i32, i32] / E { try 1.run(code) }
+
+fn is_outside(result: Result[Result[i32, i32], i32]) -> Bool {
+  match result { Err(99) => true, _ => false }
+}
+
+test "`try` does not catch a failure that a type parameter hides" {
+  assert(is_outside(try caught(1, || Fail.raise(99))))
+  assert(is_outside(try caught_directly(|| Fail.raise(99))))
+}
