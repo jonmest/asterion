@@ -123,8 +123,8 @@ pub struct Variable {
     pub name: String,
     /// Its type.
     pub ty: Ty,
-    /// Whether [`Expr::Assign`] can change it. All others get their value once. Closures do not use
-    /// such a variable from outside.
+    /// Whether [`Expr::Assign`] can change it. All others get their value once. A closure can change
+    /// such a variable from outside, so a call can change it too.
     pub is_mutable: bool,
 }
 

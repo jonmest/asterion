@@ -70,8 +70,6 @@ pub(crate) struct Lowering<'code, 'program> {
     /// The loops around the code. The innermost is the last one.
     pub(crate) loops: Vec<LoopId>,
     pub(crate) loop_count: usize,
-    /// How many assignments there are in the code so far.
-    pub(crate) assignments: usize,
     diagnostics: &'code mut Diagnostics,
 }
 
@@ -89,7 +87,6 @@ pub(crate) fn body(
         handlers: Vec::new(),
         loops: Vec::new(),
         loop_count: 0,
-        assignments: 0,
         diagnostics,
     };
     let mut parameters = Vec::new();

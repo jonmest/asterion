@@ -85,11 +85,10 @@ impl Lowering<'_, '_> {
             return Err(self.broken(node, "only records can be copied"));
         };
         let base = self.expr(base)?;
-        let before = self.assignments;
         let fields = self.fields(values)?;
         let mut steps = Vec::new();
         // The new values could change a variable, but the copy was made before that.
-        let is_changed = self.assignments != before;
+        let is_changed = fields.iter().any(|field| self.can_change(field.value));
         let record = if let Expr::Variable(variable) = self.expressions[base]
             && !(is_changed && self.is_mutable(variable))
         {
@@ -138,11 +137,10 @@ impl Lowering<'_, '_> {
         let (variable, path) = self.path(place)?;
         let mut steps = Vec::new();
         let positions = self.positions(&path, &mut steps)?;
-        let before = self.assignments;
         let mut value = self.expr(value)?;
         // The new value could change the variable, but the copy was made before that.
         let mut old = variable;
-        if self.assignments != before && !path.is_empty() {
+        if self.can_change(value) && !path.is_empty() {
             let ty = self.variables[variable].ty.clone();
             old = self.variable("old".to_owned(), ty);
             let current = self.expressions.alloc(Expr::Variable(variable));
@@ -156,8 +154,17 @@ impl Lowering<'_, '_> {
             let changed = self.changed(part, &old, value)?;
             value = self.expressions.alloc(changed);
         }
-        self.assignments += 1;
         Ok(self.after(steps, Expr::Assign { variable, value }))
+    }
+
+    /// Whether code could change a variable. Every call could, because a closure can share a
+    /// variable with the code around it (MODE-20), so only the simplest code is known not to.
+    fn can_change(&self, value: asterion_core::ExprId) -> bool {
+        let simple = matches!(
+            self.expressions[value],
+            Expr::Literal(_) | Expr::Variable(_) | Expr::Function(_) | Expr::Value(_)
+        );
+        !simple
     }
 
     /// The variable that a place such as `order.lines[0]` starts with, and the parts of the place.

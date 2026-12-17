@@ -106,3 +106,53 @@ test "a copy keeps the value that the variable had" {
   let all = [saved]
   assert(saved() == 1 && count == 2 && all.len() == 1)
 }
+
+type Both = { a: i32, b: i32 }
+
+test "a closure changes the record while it is copied" {
+  let mut pair = Both { a: 1, b: 2 }
+  let change = || {
+    pair = Both { a: 10, b: 20 }
+    5
+  }
+  let copy = { pair with a: change() }
+  assert(copy.a == 5 && copy.b == 2 && pair.b == 20)
+}
+
+test "a closure changes the value of a match" {
+  let mut count = 1
+  let grow = || {
+    count = count + 1
+    true
+  }
+  let found = match count {
+    1 if grow() => count
+    _ => 0
+  }
+  assert(found == 2)
+}
+
+test "a closure changes an operand" {
+  let mut count = 1
+  let grow = || {
+    count = count + 10
+    count
+  }
+  assert(count + grow() == 12)
+  let mut items = [1, 2]
+  let more = || {
+    items = [7, 8]
+    1
+  }
+  assert(items[more()] == 2)
+}
+
+test "a closure changes the record while a field is assigned" {
+  let mut pair = Both { a: 1, b: 2 }
+  let change = || {
+    pair = Both { a: 10, b: 20 }
+    5
+  }
+  pair.a = change()
+  assert(pair.a == 5 && pair.b == 2)
+}
