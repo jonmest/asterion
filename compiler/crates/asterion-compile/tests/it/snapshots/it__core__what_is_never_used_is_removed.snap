@@ -1,0 +1,18 @@
+---
+source: crates/asterion-compile/tests/it/core.rs
+expression: "format!(\"for tests:\\n{}\\n\\nfor main:\\n{}\", names(compile().for_tests()),\nnames(compile().for_main()))"
+---
+for tests:
+Show.show
+Show.name
+impl Show for Option[T].show
+name
+shown
+through
+only_in_test
+impl Show for Bool
+impl Show for Option[T]
+
+for main:
+in_circles
+main

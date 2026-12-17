@@ -8,6 +8,7 @@ mod traits;
 mod traits_display;
 mod tree;
 mod ty;
+mod used;
 
 pub use traits::{Evidence, Implementation, Member, Need, Required, Trait, TraitFunction, Used};
 pub use tree::{

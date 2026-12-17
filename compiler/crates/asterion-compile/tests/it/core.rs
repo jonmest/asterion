@@ -1,5 +1,6 @@
 //! What code becomes in Core.
 
+use asterion_core::Program;
 use insta::assert_snapshot;
 
 use crate::program;
@@ -180,5 +181,36 @@ fn known() -> String { true.name() }
 fn open[T: Named](x: T) -> (String, String) { Some(x).pair(x) }
 fn value[T: Named]() -> fn(T) -> String { Show.show }
 "
+    ));
+}
+
+#[test]
+fn what_is_never_used_is_removed() {
+    let code = "
+trait Show { fn show(self) -> String { \"\" }; fn name() -> String { name() } }
+impl Show for Bool {}
+impl Show for i32 {}
+impl[T: Show] Show for Option[T] { fn show(self) -> String { shown() } }
+fn name() -> String { \"\" }
+fn shown() -> String { \"\" }
+fn through[T: Show](x: T) -> String { x.show() }
+fn only_in_test() -> Unit { let _ = through(Some(true)) }
+fn never_used() -> i32 { max_of(1, 2) }
+fn max_of(a: i32, b: i32) -> i32 { if a < b { b } else { a } }
+fn in_circles(x: i32) -> Unit { if x > 0 { in_circles(x - 1) } }
+fn main() -> Unit { in_circles(3) }
+test \"a\" { only_in_test() }
+";
+    let names = |program: Program| {
+        let functions = program.functions.iter().map(|function| &function.name);
+        let implementations = program.implementations.iter().map(|all| &all.name);
+        let names: Vec<_> = functions.chain(implementations).cloned().collect();
+        names.join("\n")
+    };
+    let compile = || program::compile(code).program.unwrap();
+    assert_snapshot!(format!(
+        "for tests:\n{}\n\nfor main:\n{}",
+        names(compile().for_tests()),
+        names(compile().for_main())
     ));
 }

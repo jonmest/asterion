@@ -116,6 +116,8 @@ fn double(#0 x: i32) i32.multiply(#0, 2i32)
 
 An `if` becomes a `match` with the cases `true` and `false`, and so do `&&` and `||`. Every calculation says which type of number it uses.
 
+Before a target gets the program, everything that it never uses is removed (`asterion-core/src/used.rs`). Otherwise, every program would contain the whole prelude.
+
 This crate also runs all the steps before it. Code that cannot become Core yet is reported in `code/unsupported.rs`.
 
 **Start reading at:** `asterion-core/src/tree.rs`, then `code/expressions.rs`.

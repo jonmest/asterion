@@ -12,7 +12,7 @@ pub(crate) fn run(path: &Path, err: &mut impl Write) -> io::Result<ExitCode> {
     let Some(program) = compiled.and_then(|compilation| compilation.program) else {
         return Ok(ExitCode::FAILURE);
     };
-    if let Some(code) = asterion_js::start(&program) {
+    if let Some(code) = asterion_js::start(&program.for_main()) {
         return program::run_with_node(&code, err);
     }
     let path = path.display();
