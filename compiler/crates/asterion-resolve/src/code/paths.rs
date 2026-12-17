@@ -16,7 +16,7 @@ use crate::code::tree::{Expr, ExprId, FunctionOwner};
 use crate::modules::item_tree::ItemKind;
 use crate::modules::module_scope;
 use crate::modules::names::{Constructor, Definition};
-use crate::types::{Owner, TypeRef};
+use crate::types::Owner;
 
 /// A name in a path, and the node that ends with it.
 #[derive(Debug, Clone)]
@@ -266,75 +266,46 @@ impl BodyLowering<'_> {
     fn function_of(&mut self, owner: &[SyntaxToken], function: &SyntaxToken) -> Expr {
         let name = self.base.symbol(function);
         let is_own = matches!(owner, [name] if name.kind() == SyntaxKind::SelfTypeKw);
-        let own = self.base.self_type.filter(|_| is_own);
-        let own = own.map(|ty| &self.base.types[ty].content);
-        // Every type can have functions from traits, also one without a name.
-        let is_nameless = own.is_some_and(|own| {
-            !matches!(
-                own,
-                TypeRef::Named(..) | TypeRef::Param(_) | TypeRef::Error(_)
-            )
-        });
-        if is_nameless {
-            let of = FunctionOwner::Own;
-            return Expr::FunctionOf { of, name };
-        }
-        let is_own = own.is_some();
-        let definition = match self.base.owner(owner) {
-            Ok(Owner::Param(of)) => {
-                let of = FunctionOwner::Param(of);
-                return Expr::FunctionOf { of, name };
-            }
-            Ok(Owner::Definition(definition)) => definition,
-            Err(error) => return Expr::Error(error),
-        };
-        let item = match definition {
-            Definition::Primitive(of) => {
-                let of = FunctionOwner::Primitive(of);
-                return Expr::FunctionOf { of, name };
-            }
-            Definition::Trait(of) => {
-                let of = FunctionOwner::Trait(of);
-                return Expr::FunctionOf { of, name };
-            }
-            Definition::Error(error) => return Expr::Error(error),
-            Definition::Effect(item) => item,
-            Definition::Type(item) => {
-                let declared = (self.base.names.program.trees)(item.file).named(name);
-                if declared.is_none_or(|found| !found.visible_to(self.base.item.file)) {
-                    let of = if is_own {
-                        FunctionOwner::Own
-                    } else {
-                        FunctionOwner::Declared(item)
-                    };
-                    return Expr::FunctionOf { of, name };
+        let of = if is_own && self.base.self_type.is_some() {
+            FunctionOwner::Own
+        } else {
+            match self.base.owner(owner) {
+                Ok(Owner::Param(of)) => FunctionOwner::Param(of),
+                Ok(Owner::Definition(Definition::Primitive(of))) => FunctionOwner::Primitive(of),
+                Ok(Owner::Definition(Definition::Trait(of))) => FunctionOwner::Trait(of),
+                Ok(Owner::Definition(Definition::Type(of))) => FunctionOwner::Declared(of),
+                Ok(Owner::Definition(Definition::Effect(of))) => {
+                    return self.function_of_effect(of, function);
                 }
-                item
-            }
-            Definition::Module(_) | Definition::Function(_) | Definition::Const(_) => {
-                let node = self.base.node(function.clone());
-                return Expr::Error(self.base.missing(node));
+                Ok(Owner::Definition(Definition::Error(error))) | Err(error) => {
+                    return Expr::Error(error);
+                }
+                Ok(Owner::Definition(
+                    Definition::Module(_) | Definition::Function(_) | Definition::Const(_),
+                )) => {
+                    let node = self.base.node(function.clone());
+                    return Expr::Error(self.base.missing(node));
+                }
             }
         };
-        self.declared_function(item, function)
+        Expr::FunctionOf { of, name }
     }
 
-    /// Resolves `name` in the module that declares the type or effect `item`.
-    fn declared_function(&mut self, item: ItemId, function: &SyntaxToken) -> Expr {
+    /// Resolves an operation, or a function in the module that declares the effect.
+    fn function_of_effect(&mut self, effect: ItemId, function: &SyntaxToken) -> Expr {
         let name = self.base.symbol(function);
-        let kind = self.base.names.program.item(item).map(|item| &item.kind);
-        let (text, owner) = (function.text(), self.base.text(item.name));
-        let mut missing = format!("there is no function `{text}` for the type `{owner}`");
-        let mut operations: &[Symbol] = &[];
-        if let Some(ItemKind::Effect(known)) = kind {
-            if known.contains(&name) {
-                return Expr::Operation { effect: item, name };
-            }
-            missing = format!("the effect `{owner}` has no operation called `{text}`");
-            operations = known;
+        let item = self.base.names.program.item(effect);
+        let operations = match item.map(|item| &item.kind) {
+            Some(ItemKind::Effect(operations)) => &operations[..],
+            _ => &[],
+        };
+        if operations.contains(&name) {
+            return Expr::Operation { effect, name };
         }
+        let (text, owner) = (function.text(), self.base.text(effect.name));
+        let missing = format!("the effect `{owner}` has no operation called `{text}`");
         let base = &mut self.base;
-        let found = base.item_of_module(item.file, function, &missing, operations);
+        let found = base.item_of_module(effect.file, function, &missing, operations);
         match found.map(module_scope::definition) {
             Ok(Definition::Function(item)) => Expr::Function(item),
             Ok(_) => {

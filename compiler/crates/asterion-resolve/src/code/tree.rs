@@ -109,8 +109,7 @@ pub enum Expr {
         /// The name of the operation.
         name: Symbol,
     },
-    /// `Square.unit`, if the module of the type has no such function that can be used here. A
-    /// trait can have it.
+    /// `Square.unit`. The module of the type has this function, or a trait.
     FunctionOf {
         /// What is before the dot.
         of: FunctionOwner,

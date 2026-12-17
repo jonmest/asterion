@@ -23,6 +23,16 @@ pub(crate) enum Form {
     Type,
 }
 
+impl Form {
+    /// The rule that says which function is called.
+    pub(crate) fn rule(self) -> SpecRule {
+        match self {
+            Self::Value => SpecRule::EXP_39,
+            Self::Type => SpecRule::EXP_40,
+        }
+    }
+}
+
 /// The function of a trait with this name.
 fn member(of: ItemId, name: Symbol, context: &Context<'_>) -> Option<Member> {
     let mut members = context.declared_trait(of)?.members.iter();
@@ -70,7 +80,7 @@ impl Checker<'_, '_> {
             "several traits have a function `{text}` for this type: {}",
             traits.join(", ")
         );
-        let report = Report::new(SpecRule::EXP_39, self.place(node), message);
+        let report = Report::new(form.rule(), self.place(node), message);
         let call = match form {
             Form::Value => format!("{example}(value)"),
             Form::Type => example,
@@ -184,7 +194,7 @@ impl Checker<'_, '_> {
         Err(self.poison(error))
     }
 
-    /// `Square.unit`, if the module of `Square` has no such function.
+    /// `Square.unit`
     // [EXP-40], [TYP-37]
     pub(crate) fn function_of_type(
         &mut self,
@@ -195,6 +205,9 @@ impl Checker<'_, '_> {
     ) -> Result<Callable, TyId> {
         if let Some(error) = self.unifier.error_in(ty) {
             return Err(self.poison(error));
+        }
+        if let Some(found) = self.module_function(ty, name) {
+            return self.function(id, found, node);
         }
         if let Some(found) = self.function_on(id, ty, name, node) {
             return found;

@@ -168,6 +168,7 @@ fn unsupported_expr(expr: &Expr, code: &Code<'_>) -> Option<Feature> {
         Expr::Literal(_)
         | Expr::Local(_)
         | Expr::Function(_)
+        | Expr::FunctionOf { .. }
         | Expr::Operation { .. }
         | Expr::Resume
         | Expr::Handle { .. }
@@ -195,7 +196,6 @@ fn unsupported_expr(expr: &Expr, code: &Code<'_>) -> Option<Feature> {
         Expr::Error(_)
         | Expr::Text(_)
         | Expr::Template { .. }
-        | Expr::FunctionOf { .. }
         | Expr::For { .. }
         | Expr::While { .. }
         | Expr::WhileLet { .. }

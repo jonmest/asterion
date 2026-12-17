@@ -399,7 +399,8 @@ impl Lowering<'_> {
         }
     }
 
-    /// Resolves the part of `Order.new` or `OrderStatus.Open` before the dot.
+    /// Resolves the part of `Order.new` or `OrderStatus.Open` before the dot. The first is never
+    /// `Self` in an implementation.
     pub(crate) fn owner(&mut self, words: &[SyntaxToken]) -> Result<Owner, ErrorReported> {
         let found = match words {
             [module, name] => {
@@ -423,11 +424,11 @@ impl Lowering<'_> {
                 | TypeRef::Function(_)
                 | TypeRef::WithModes(..)
                 | TypeRef::Row(_) => {
-                    let message = "this `Self` is not a type with a name, so nothing belongs to it";
+                    let message = "this type has no variants";
                     let node = words
                         .last()
                         .map_or(NodeId::ROOT, |word| self.node(word.clone()));
-                    Err(self.error(SpecRule::EXP_40, node, message))
+                    Err(self.error(SpecRule::TYP_40, node, message))
                 }
             },
         }

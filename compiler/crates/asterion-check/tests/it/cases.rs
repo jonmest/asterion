@@ -104,7 +104,7 @@ fn bounds() {
     assert_snapshot!(report(include_str!("../cases/bounds.txt")));
 }
 
-// [EXP-39], [TYP-19], [TYP-20], [TYP-37]
+// [EXP-39], [EXP-40], [TYP-13], [TYP-19], [TYP-20], [TYP-37]
 #[test]
 fn trait_calls() {
     assert_snapshot!(report(include_str!("../cases/trait_calls.txt")));

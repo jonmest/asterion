@@ -134,3 +134,20 @@ trait Show {
 }
 impl[T: Show] Show for Option[T] { fn show(self) -> i32 { 1 } }
 fn print[T: Show](x: T) -> i32 { x.show() }
+----
+//! file: shapes
+pub type Square = { side: i32 }
+pub fn make() -> Square { Square { side: 1 } }
+//! file: main
+import shapes.{Square}
+trait Shape { fn unit() -> Self; fn area(self) -> i32 }
+type Alias = Square
+type Number = i32
+type Circle = { radius: i32 }
+let unit: Bool = true
+let area: Bool = true
+fn make() -> Bool { true }
+impl Shape for Alias { fn unit() -> Self { Self.make() }; fn area(self) -> i32 { 1 } }
+impl Shape for Number { fn unit() -> Self { Number.unit() }; fn area(self) -> i32 { 1 } }
+impl Shape for Circle { fn unit() -> Self { Self { radius: 1 } }; fn area(self) -> i32 { 1 } }
+fn one() -> (Square, Circle, i32) { (Alias.make(), Circle.unit(), Circle.area(Circle.unit())) }

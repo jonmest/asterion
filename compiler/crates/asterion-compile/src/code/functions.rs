@@ -65,7 +65,10 @@ impl Lowering<'_, '_> {
             };
             return Ok(Expr::Resume(value));
         }
-        if let asterion_resolve::Expr::Function(_) = self.code.body.expressions[function].content {
+        let content = &self.code.body.expressions[function].content;
+        if let asterion_resolve::Expr::Function(_) | asterion_resolve::Expr::FunctionOf { .. } =
+            content
+        {
             return self.direct_call(function, id, None, arguments);
         }
         if let asterion_resolve::Expr::Constructor(_) = self.code.body.expressions[function].content

@@ -32,7 +32,7 @@ fn one(x: i32, y: i64) -> i32 { x.go() + y.go() + A.go(x) }
 fn two[T: A + B](x: T) -> i32 { x.go() + T.go(x) }
 => main:6 error[EXP-39] `x.go()`: several traits have a function `go` for this type: `A`, `B` (say which one is meant, as in `A.go(value)`)
 => main:7 error[EXP-39] `x.go()`: several traits have a function `go` for this type: `A`, `B` (say which one is meant, as in `A.go(value)`)
-=> main:7 error[EXP-39] `T.go`: several traits have a function `go` for this type: `A`, `B` (say which one is meant, as in `A.go`)
+=> main:7 error[EXP-40] `T.go`: several traits have a function `go` for this type: `A`, `B` (say which one is meant, as in `A.go`)
 
 trait Shape { fn area(self) -> i32 { "" }; fn twice(self) -> i32 { self.size() } }
 impl Shape for i32 { fn area(self) -> i32 { true }; fn twice(self) -> i32 { let x: Self = ""; x } }
@@ -156,3 +156,17 @@ trait Empty { fn empty() -> Self }
 impl[T] Empty for Option[T] { fn empty() -> Self { None } }
 fn one() -> Unit { let _ = Option.empty() }
 => main:3 error[TYP-41] `Option.empty`: the code does not say what the type `T` of `Option` is here (write the whole type down, as in `let x: Option[i32] = ...`)
+
+trait A { fn unit() -> Self }
+trait B { fn unit() -> Self }
+impl A for i32 { fn unit() -> Self { 1 } }
+impl B for i32 { fn unit() -> Self { 2 } }
+impl A for (i32, i32) { fn unit() -> Self { Self.None } }
+type Id[T] = T
+type Number = i32
+fn one() -> Bool { true }
+fn two() -> Unit { let _ = i32.unit(); let _ = Id.missing(); let _ = Number.one() }
+=> main:5 error[TYP-40] `Self`: this type has no variants
+=> main:9 error[EXP-40] `i32.unit`: several traits have a function `unit` for this type: `A`, `B` (say which one is meant, as in `A.unit`)
+=> main:9 error[EXP-40] `Id.missing`: there is no function `missing` for the type `_`
+=> main:9 error[EXP-40] `Number.one`: functions of types that are built in are not supported yet

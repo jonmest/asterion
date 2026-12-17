@@ -89,26 +89,15 @@ impl<'program> Checker<'program, '_> {
         node: NodeId,
     ) -> Result<ItemId, TyId> {
         let text = self.text(name);
-        let mut owner = None;
-        match self.unifier.get(ty) {
-            Ty::Error(_) => return Err(ty),
-            Ty::Named(item, _) => owner = Some(*item),
-            Ty::Variable(_) if self.unifier.kind(ty) == Some(VariableKind::Any) => {
-                let message = format!("the type of this has to be known before `.{text}()`");
-                return Err(self.needs_type(SpecRule::EXP_39, self.node(receiver), &message));
-            }
-            Ty::Variable(_)
-            | Ty::Primitive(_)
-            | Ty::Param(_)
-            | Ty::Tuple(_)
-            | Ty::Function(_)
-            | Ty::Row(_)
-            | Ty::Effect(..) => {}
+        if let Ty::Error(_) = self.unifier.get(ty) {
+            return Err(ty);
         }
-        if let Some(item) = owner.and_then(|owner| self.function_of_module(owner, name))
-            && item.visible_to(self.item.file)
-        {
-            return Ok(item.id);
+        if self.unifier.kind(ty) == Some(VariableKind::Any) {
+            let message = format!("the type of this has to be known before `.{text}()`");
+            return Err(self.needs_type(SpecRule::EXP_39, self.node(receiver), &message));
+        }
+        if let Some(found) = self.module_function(ty, name) {
+            return Ok(found);
         }
         if let Some(found) = self.trait_function(ty, name, Form::Value, node) {
             return found;
@@ -126,10 +115,7 @@ impl<'program> Checker<'program, '_> {
         form: Form,
         node: NodeId,
     ) -> Report {
-        let rule = match form {
-            Form::Value => SpecRule::EXP_39,
-            Form::Type => SpecRule::EXP_40,
-        };
+        let rule = form.rule();
         let report = match *self.unifier.get(ty) {
             Ty::Named(owner, _) => self.missing_function(owner, name, rule, node),
             Ty::Primitive(_)
@@ -149,6 +135,15 @@ impl<'program> Checker<'program, '_> {
         self.with_advice_about_traits(report, ty, name, form)
     }
 
+    /// The function `name` in the module that declares a type, if code in this file can use it.
+    pub(crate) fn module_function(&self, ty: TyId, name: Symbol) -> Option<ItemId> {
+        let Ty::Named(owner, _) = *self.unifier.get(ty) else {
+            return None;
+        };
+        let found = self.function_of_module(owner, name)?;
+        found.visible_to(self.item.file).then_some(found.id)
+    }
+
     /// The function `name` in the module that declares a type.
     fn function_of_module(&self, owner: ItemId, name: Symbol) -> Option<&'program Item> {
         let tree = (self.context.program().trees)(owner.file);
@@ -157,7 +152,8 @@ impl<'program> Checker<'program, '_> {
 
     /// The report about a function that a type without a module does not have.
     fn no_function(&self, ty: TyId, name: Symbol, rule: SpecRule, node: NodeId) -> Report {
-        let is_built_in = matches!(self.unifier.get(ty), Ty::Variable(_) | Ty::Primitive(_));
+        let is_built_in = matches!(self.unifier.get(ty), Ty::Primitive(_))
+            || matches!(self.unifier.kind(ty), Some(kind) if kind != VariableKind::Any);
         let message = if is_built_in && self.traits_with(name, Form::Type).is_empty() {
             written::not_supported("functions of types that are built in are")
         } else {
@@ -175,6 +171,7 @@ impl<'program> Checker<'program, '_> {
         node: NodeId,
     ) -> Report {
         let (text, type_name) = (self.text(name), self.text(owner.name));
+        // One that can be used here would have been found.
         let is_private = self.function_of_module(owner, name).is_some();
         let message = if is_private {
             format!("`{text}` is private to the module of `{type_name}`")

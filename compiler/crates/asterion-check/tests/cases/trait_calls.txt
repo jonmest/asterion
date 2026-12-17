@@ -102,3 +102,13 @@ fn two() -> Unit { let _ = i32.parse("1"); let _ = Circle.radius(); let _: Bool 
 trait Empty { fn empty() -> Self }
 impl[T] Empty for Option[T] { fn empty() -> Self { None } }
 fn one() -> Unit { let _ = Option.empty() }
+----
+trait A { fn unit() -> Self }
+trait B { fn unit() -> Self }
+impl A for i32 { fn unit() -> Self { 1 } }
+impl B for i32 { fn unit() -> Self { 2 } }
+impl A for (i32, i32) { fn unit() -> Self { Self.None } }
+type Id[T] = T
+type Number = i32
+fn one() -> Bool { true }
+fn two() -> Unit { let _ = i32.unit(); let _ = Id.missing(); let _ = Number.one() }
