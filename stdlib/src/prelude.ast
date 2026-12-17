@@ -6,17 +6,20 @@ import std/list.{List}
 pub type Option[T] =
   | Some(T)
   | None
+  deriving (Eq)
 
 /// The result of something that can fail.
 pub type Result[T, E] =
   | Ok(T)
   | Err(E)
+  deriving (Eq)
 
 /// How two values compare.
 pub type Ordering =
   | Less
   | Equal
   | Greater
+  deriving (Eq, Ord)
 
 /// Types whose values can be equal. `==` and `!=` call it.
 pub trait Eq {
@@ -91,6 +94,7 @@ impl Eq for u64 { fn eq(self, other: Self) -> Bool { self == other } }
 impl Eq for usize { fn eq(self, other: Self) -> Bool { self == other } }
 impl Eq for Bool { fn eq(self, other: Self) -> Bool { self == other } }
 impl Eq for String { fn eq(self, other: Self) -> Bool { self == other } }
+impl Eq for Unit { fn eq(self, other: Self) -> Bool { self == other } }
 
 impl Ord for i8 {
   fn compare(self, other: Self) -> Ordering {
@@ -254,3 +258,138 @@ impl Neg for i8 { fn neg(self) -> Self { -self } }
 impl Neg for i16 { fn neg(self) -> Self { -self } }
 impl Neg for i32 { fn neg(self) -> Self { -self } }
 impl Neg for i64 { fn neg(self) -> Self { -self } }
+
+impl[T: Eq] Eq for List[T] {
+  fn eq(self, other: Self) -> Bool {
+    match (self, other) {
+      ([], []) => true
+      ([first, ..rest], [other_first, ..other_rest]) => first == other_first && rest == other_rest
+      _ => false
+    }
+  }
+}
+
+/// The first elements that differ decide. A list comes before all longer ones that start with it.
+impl[T: Ord] Ord for List[T] {
+  fn compare(self, other: Self) -> Ordering {
+    match (self, other) {
+      ([], []) => Ordering.Equal
+      ([], _) => Ordering.Less
+      (_, []) => Ordering.Greater
+      ([first, ..rest], [other_first, ..other_rest]) => match Ord.compare(first, other_first) {
+        Equal => Ord.compare(rest, other_rest)
+        result => result
+      }
+    }
+  }
+}
+
+impl[A: Eq, B: Eq] Eq for (A, B) {
+  fn eq(self, other: Self) -> Bool { self.0 == other.0 && self.1 == other.1 }
+}
+
+impl[A: Ord, B: Ord] Ord for (A, B) {
+  fn compare(self, other: Self) -> Ordering {
+    match Ord.compare(self.0, other.0) {
+      Equal => Ord.compare(self.1, other.1)
+      result => result
+    }
+  }
+}
+
+impl[A: Eq, B: Eq, C: Eq] Eq for (A, B, C) {
+  fn eq(self, other: Self) -> Bool { self.0 == other.0 && self.1 == other.1 && self.2 == other.2 }
+}
+
+impl[A: Ord, B: Ord, C: Ord] Ord for (A, B, C) {
+  fn compare(self, other: Self) -> Ordering {
+    match Ord.compare(self.0, other.0) {
+      Equal => match Ord.compare(self.1, other.1) {
+        Equal => Ord.compare(self.2, other.2)
+        result => result
+      }
+      result => result
+    }
+  }
+}
+
+impl[A: Eq, B: Eq, C: Eq, D: Eq] Eq for (A, B, C, D) {
+  fn eq(self, other: Self) -> Bool {
+    self.0 == other.0 && self.1 == other.1 && self.2 == other.2 && self.3 == other.3
+  }
+}
+
+impl[A: Ord, B: Ord, C: Ord, D: Ord] Ord for (A, B, C, D) {
+  fn compare(self, other: Self) -> Ordering {
+    match Ord.compare(self.0, other.0) {
+      Equal => match Ord.compare(self.1, other.1) {
+        Equal => match Ord.compare(self.2, other.2) {
+          Equal => Ord.compare(self.3, other.3)
+          result => result
+        }
+        result => result
+      }
+      result => result
+    }
+  }
+}
+
+impl[A: Eq, B: Eq, C: Eq, D: Eq, E: Eq] Eq for (A, B, C, D, E) {
+  fn eq(self, other: Self) -> Bool {
+    self.0 == other.0
+      && self.1 == other.1
+      && self.2 == other.2
+      && self.3 == other.3
+      && self.4 == other.4
+  }
+}
+
+impl[A: Ord, B: Ord, C: Ord, D: Ord, E: Ord] Ord for (A, B, C, D, E) {
+  fn compare(self, other: Self) -> Ordering {
+    match Ord.compare(self.0, other.0) {
+      Equal => match Ord.compare(self.1, other.1) {
+        Equal => match Ord.compare(self.2, other.2) {
+          Equal => match Ord.compare(self.3, other.3) {
+            Equal => Ord.compare(self.4, other.4)
+            result => result
+          }
+          result => result
+        }
+        result => result
+      }
+      result => result
+    }
+  }
+}
+
+impl[A: Eq, B: Eq, C: Eq, D: Eq, E: Eq, F: Eq] Eq for (A, B, C, D, E, F) {
+  fn eq(self, other: Self) -> Bool {
+    self.0 == other.0
+      && self.1 == other.1
+      && self.2 == other.2
+      && self.3 == other.3
+      && self.4 == other.4
+      && self.5 == other.5
+  }
+}
+
+impl[A: Ord, B: Ord, C: Ord, D: Ord, E: Ord, F: Ord] Ord for (A, B, C, D, E, F) {
+  fn compare(self, other: Self) -> Ordering {
+    match Ord.compare(self.0, other.0) {
+      Equal => match Ord.compare(self.1, other.1) {
+        Equal => match Ord.compare(self.2, other.2) {
+          Equal => match Ord.compare(self.3, other.3) {
+            Equal => match Ord.compare(self.4, other.4) {
+              Equal => Ord.compare(self.5, other.5)
+              result => result
+            }
+            result => result
+          }
+          result => result
+        }
+        result => result
+      }
+      result => result
+    }
+  }
+}

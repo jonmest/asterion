@@ -23,8 +23,7 @@ struct Feature {
 const CONSTANTS: Feature = Feature::new(SpecRule::PRG_04, "values outside of functions are");
 const FLOATS: Feature = Feature::new(SpecRule::TYP_02, "floating-point numbers are");
 const CHARACTERS: Feature = Feature::new(SpecRule::TYP_03, "values of type `Char` are");
-const COMPARISONS: Feature =
-    Feature::new(SpecRule::TYP_23, "`<` for text and comparisons of `()` are");
+const COMPARISONS: Feature = Feature::new(SpecRule::TYP_23, "`<` for text is");
 const RETURN: Feature = Feature::new(SpecRule::EXP_22, "`return` is");
 const HOLES: Feature = Feature::new(SpecRule::TYP_18, "running code with a hole is");
 const OTHERS: Feature = Feature::new(SpecRule::EXP_01, "this kind of code is");
@@ -205,7 +204,6 @@ fn unsupported_expr(expr: &Expr, code: &Code<'_, '_>) -> Option<Feature> {
 }
 
 fn unsupported_comparison(operator: BinaryOperator, ty: &Ty) -> Option<Feature> {
-    let is_equality = matches!(operator, BinaryOperator::Equal | BinaryOperator::NotEqual);
     let is_order = matches!(
         operator,
         BinaryOperator::Less
@@ -214,7 +212,5 @@ fn unsupported_comparison(operator: BinaryOperator, ty: &Ty) -> Option<Feature> 
             | BinaryOperator::GreaterOrEqual
     );
     let is_text = matches!(ty, Ty::Primitive(Primitive::String));
-    let is_unit = matches!(ty, Ty::Primitive(Primitive::Unit));
-    let is_unsupported = is_text && is_order || is_unit && (is_order || is_equality);
-    is_unsupported.then_some(COMPARISONS)
+    (is_text && is_order).then_some(COMPARISONS)
 }

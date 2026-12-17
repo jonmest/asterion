@@ -8,7 +8,7 @@ main.ast:7 error[TYP-03] values of type `Char` are not supported yet
 main.ast:12 error[TYP-02] floating-point numbers are not supported yet
 main.ast:13 error[TYP-03] values of type `Char` are not supported yet
 main.ast:17 error[PRG-04] values outside of functions are not supported yet
-main.ast:24 error[TYP-23] `<` for text and comparisons of `()` are not supported yet
+main.ast:24 error[TYP-23] `<` for text is not supported yet
 main.ast:26 error[EXP-22] `return` is not supported yet
 main.ast:27 warning[TYP-18] `?rest` still has to be written, and should be `i32`
 main.ast:27 error[TYP-18] running code with a hole is not supported yet

@@ -2,6 +2,54 @@
 source: crates/asterion-compile/tests/it/core.rs
 expression: program.to_string()
 ---
+fn impl Eq for Option[T].eq[T: Eq](#0 self: Option[T], #1 other: Option[T]) match #0 {
+  Some{_0: #2 left_0: T} => match #1 {
+    Some{_0: #3 right_0: T} => eq[T] by {#0}(#2, #3)
+    _ => false
+  }
+  None{} => match #1 {
+    None{} => true
+    _ => false
+  }
+}
+fn impl Eq for Result[T,E].eq[T: Eq, E: Eq](#0 self: Result[T, E], #1 other: Result[T, E]) match #0 {
+  Ok{_0: #2 left_0: T} => match #1 {
+    Ok{_0: #3 right_0: T} => eq[T] by {#0}(#2, #3)
+    _ => false
+  }
+  Err{_0: #4 left_0: E} => match #1 {
+    Err{_0: #5 right_0: E} => eq[E] by {#1}(#4, #5)
+    _ => false
+  }
+}
+fn impl Eq for Ordering.eq(#0 self: Ordering, #1 other: Ordering) match #0 {
+  Less{} => match #1 {
+    Less{} => true
+    _ => false
+  }
+  Equal{} => match #1 {
+    Equal{} => true
+    _ => false
+  }
+  Greater{} => match #1 {
+    Greater{} => true
+    _ => false
+  }
+}
+fn impl Ord for Ordering.compare(#0 self: Ordering, #1 other: Ordering) match impl Ord for i32.compare(match #0 {
+  Less{} => 0i32
+  Equal{} => 1i32
+  Greater{} => 2i32
+}, match #1 {
+  Less{} => 0i32
+  Equal{} => 1i32
+  Greater{} => 2i32
+}) {
+  Equal{} => match #0 {
+    _ => Ordering.Equal { }
+  }
+  #2 result: Ordering => #2
+}
 fn panic(#0 message: String) panic!(#0)
 fn assert(#0 condition: Bool) match not(#0) {
   true => panic("an assertion does not hold")
@@ -18,6 +66,7 @@ fn impl Eq for u64.eq(#0 self: u64, #1 other: u64) u64.equal(#0, #1)
 fn impl Eq for usize.eq(#0 self: usize, #1 other: usize) usize.equal(#0, #1)
 fn impl Eq for Bool.eq(#0 self: Bool, #1 other: Bool) Bool.equal(#0, #1)
 fn impl Eq for String.eq(#0 self: String, #1 other: String) String.equal(#0, #1)
+fn impl Eq for Unit.eq(#0 self: Unit, #1 other: Unit) Unit.equal(#0, #1)
 fn impl Ord for i8.compare(#0 self: i8, #1 other: i8) match i8.less(#0, #1) {
   true => Ordering.Less { }
   false => match i8.greater(#0, #1) {
@@ -130,6 +179,123 @@ fn impl Neg for i8.neg(#0 self: i8) i8.negate(#0)
 fn impl Neg for i16.neg(#0 self: i16) i16.negate(#0)
 fn impl Neg for i32.neg(#0 self: i32) i32.negate(#0)
 fn impl Neg for i64.neg(#0 self: i64) i64.negate(#0)
+fn impl Eq for List[T].eq[T: Eq](#0 self: List[T], #1 other: List[T]) match (#0, #1) {
+  (Empty{}, Empty{}) => true
+  (Link{_0: #2 first: T, _1: #3 rest: List[T]}, Link{_0: #4 other_first: T, _1: #5 other_rest: List[T]}) => match eq[T] by {#0}(#2, #4) {
+    true => impl Eq for List[T].eq[T] by {#0}(#3, #5)
+    false => false
+  }
+  _ => false
+}
+fn impl Ord for List[T].compare[T: Ord](#0 self: List[T], #1 other: List[T]) match (#0, #1) {
+  (Empty{}, Empty{}) => Ordering.Equal { }
+  (Empty{}, _) => Ordering.Less { }
+  (_, Empty{}) => Ordering.Greater { }
+  (Link{_0: #2 first: T, _1: #3 rest: List[T]}, Link{_0: #4 other_first: T, _1: #5 other_rest: List[T]}) => match compare[T] by {#0}(#2, #4) {
+    Equal{} => impl Ord for List[T].compare[T] by {#0}(#3, #5)
+    #6 result: Ordering => #6
+  }
+}
+fn impl Eq for (A,B).eq[A: Eq, B: Eq](#0 self: (A, B), #1 other: (A, B)) match eq[A] by {#0}(#0.0, #1.0) {
+  true => eq[B] by {#1}(#0.1, #1.1)
+  false => false
+}
+fn impl Ord for (A,B).compare[A: Ord, B: Ord](#0 self: (A, B), #1 other: (A, B)) match compare[A] by {#0}(#0.0, #1.0) {
+  Equal{} => compare[B] by {#1}(#0.1, #1.1)
+  #2 result: Ordering => #2
+}
+fn impl Eq for (A,B,C).eq[A: Eq, B: Eq, C: Eq](#0 self: (A, B, C), #1 other: (A, B, C)) match match eq[A] by {#0}(#0.0, #1.0) {
+  true => eq[B] by {#1}(#0.1, #1.1)
+  false => false
+} {
+  true => eq[C] by {#2}(#0.2, #1.2)
+  false => false
+}
+fn impl Ord for (A,B,C).compare[A: Ord, B: Ord, C: Ord](#0 self: (A, B, C), #1 other: (A, B, C)) match compare[A] by {#0}(#0.0, #1.0) {
+  Equal{} => match compare[B] by {#1}(#0.1, #1.1) {
+    Equal{} => compare[C] by {#2}(#0.2, #1.2)
+    #2 result: Ordering => #2
+  }
+  #3 result: Ordering => #3
+}
+fn impl Eq for (A,B,C,D).eq[A: Eq, B: Eq, C: Eq, D: Eq](#0 self: (A, B, C, D), #1 other: (A, B, C, D)) match match match eq[A] by {#0}(#0.0, #1.0) {
+  true => eq[B] by {#1}(#0.1, #1.1)
+  false => false
+} {
+  true => eq[C] by {#2}(#0.2, #1.2)
+  false => false
+} {
+  true => eq[D] by {#3}(#0.3, #1.3)
+  false => false
+}
+fn impl Ord for (A,B,C,D).compare[A: Ord, B: Ord, C: Ord, D: Ord](#0 self: (A, B, C, D), #1 other: (A, B, C, D)) match compare[A] by {#0}(#0.0, #1.0) {
+  Equal{} => match compare[B] by {#1}(#0.1, #1.1) {
+    Equal{} => match compare[C] by {#2}(#0.2, #1.2) {
+      Equal{} => compare[D] by {#3}(#0.3, #1.3)
+      #2 result: Ordering => #2
+    }
+    #3 result: Ordering => #3
+  }
+  #4 result: Ordering => #4
+}
+fn impl Eq for (A,B,C,D,E).eq[A: Eq, B: Eq, C: Eq, D: Eq, E: Eq](#0 self: (A, B, C, D, E), #1 other: (A, B, C, D, E)) match match match match eq[A] by {#0}(#0.0, #1.0) {
+  true => eq[B] by {#1}(#0.1, #1.1)
+  false => false
+} {
+  true => eq[C] by {#2}(#0.2, #1.2)
+  false => false
+} {
+  true => eq[D] by {#3}(#0.3, #1.3)
+  false => false
+} {
+  true => eq[E] by {#4}(#0.4, #1.4)
+  false => false
+}
+fn impl Ord for (A,B,C,D,E).compare[A: Ord, B: Ord, C: Ord, D: Ord, E: Ord](#0 self: (A, B, C, D, E), #1 other: (A, B, C, D, E)) match compare[A] by {#0}(#0.0, #1.0) {
+  Equal{} => match compare[B] by {#1}(#0.1, #1.1) {
+    Equal{} => match compare[C] by {#2}(#0.2, #1.2) {
+      Equal{} => match compare[D] by {#3}(#0.3, #1.3) {
+        Equal{} => compare[E] by {#4}(#0.4, #1.4)
+        #2 result: Ordering => #2
+      }
+      #3 result: Ordering => #3
+    }
+    #4 result: Ordering => #4
+  }
+  #5 result: Ordering => #5
+}
+fn impl Eq for (A,B,C,D,E,F).eq[A: Eq, B: Eq, C: Eq, D: Eq, E: Eq, F: Eq](#0 self: (A, B, C, D, E, F), #1 other: (A, B, C, D, E, F)) match match match match match eq[A] by {#0}(#0.0, #1.0) {
+  true => eq[B] by {#1}(#0.1, #1.1)
+  false => false
+} {
+  true => eq[C] by {#2}(#0.2, #1.2)
+  false => false
+} {
+  true => eq[D] by {#3}(#0.3, #1.3)
+  false => false
+} {
+  true => eq[E] by {#4}(#0.4, #1.4)
+  false => false
+} {
+  true => eq[F] by {#5}(#0.5, #1.5)
+  false => false
+}
+fn impl Ord for (A,B,C,D,E,F).compare[A: Ord, B: Ord, C: Ord, D: Ord, E: Ord, F: Ord](#0 self: (A, B, C, D, E, F), #1 other: (A, B, C, D, E, F)) match compare[A] by {#0}(#0.0, #1.0) {
+  Equal{} => match compare[B] by {#1}(#0.1, #1.1) {
+    Equal{} => match compare[C] by {#2}(#0.2, #1.2) {
+      Equal{} => match compare[D] by {#3}(#0.3, #1.3) {
+        Equal{} => match compare[E] by {#4}(#0.4, #1.4) {
+          Equal{} => compare[F] by {#5}(#0.5, #1.5)
+          #2 result: Ordering => #2
+        }
+        #3 result: Ordering => #3
+      }
+      #4 result: Ordering => #4
+    }
+    #5 result: Ordering => #5
+  }
+  #6 result: Ordering => #6
+}
 fn map[A, B, E](#0 items: List[A], #1 change: fn(A) -> B / {E}) / {E} reverse[B](fold[A, List[B], {E}](#0, List[B].of(), |#2 done: List[B], #3 item: A| / {E} List[B].of(#1(#3)).before(#2)))
 fn filter[T, E](#0 items: List[T], #1 condition: fn(T) -> Bool / {E}) / {E} reverse[T](fold[T, List[T], {E}](#0, List[T].of(), |#2 done: List[T], #3 item: T| / {E} match #1(#3) {
   true => List[T].of(#3).before(#2)
@@ -140,6 +306,19 @@ fn fold[T, R, E](#0 items: List[T], #1 start: R, #2 combine: fn(R, T) -> R / {E}
   Link{_0: #3 first: T, _1: #4 rest: List[T]} => fold[T, R, {E}](#4, #2(#1, #3), #2)
 }
 fn reverse[T](#0 items: List[T]) fold[T, List[T], {}](#0, List[T].of(), |#1 done: List[T], #2 item: T| List[T].of(#2).before(#1))
+impl Eq for Option[T][T: Eq] {
+  eq = impl Eq for Option[T].eq[T] by {#0}
+}
+impl Eq for Result[T,E][T: Eq, E: Eq] {
+  eq = impl Eq for Result[T,E].eq[T, E] by {#0, #1}
+}
+impl Eq for Ordering {
+  eq = impl Eq for Ordering.eq
+}
+impl Ord for Ordering {
+  compare = impl Ord for Ordering.compare
+  Eq = impl Eq for Ordering
+}
 impl Eq for i8 {
   eq = impl Eq for i8.eq
 }
@@ -172,6 +351,9 @@ impl Eq for Bool {
 }
 impl Eq for String {
   eq = impl Eq for String.eq
+}
+impl Eq for Unit {
+  eq = impl Eq for Unit.eq
 }
 impl Ord for i8 {
   compare = impl Ord for i8.compare
@@ -355,4 +537,46 @@ impl Neg for i32 {
 }
 impl Neg for i64 {
   neg = impl Neg for i64.neg
+}
+impl Eq for List[T][T: Eq] {
+  eq = impl Eq for List[T].eq[T] by {#0}
+}
+impl Ord for List[T][T: Ord] {
+  compare = impl Ord for List[T].compare[T] by {#0}
+  Eq = impl Eq for List[T][T] by {#0.Eq}
+}
+impl Eq for (A,B)[A: Eq, B: Eq] {
+  eq = impl Eq for (A,B).eq[A, B] by {#0, #1}
+}
+impl Ord for (A,B)[A: Ord, B: Ord] {
+  compare = impl Ord for (A,B).compare[A, B] by {#0, #1}
+  Eq = impl Eq for (A,B)[A, B] by {#0.Eq, #1.Eq}
+}
+impl Eq for (A,B,C)[A: Eq, B: Eq, C: Eq] {
+  eq = impl Eq for (A,B,C).eq[A, B, C] by {#0, #1, #2}
+}
+impl Ord for (A,B,C)[A: Ord, B: Ord, C: Ord] {
+  compare = impl Ord for (A,B,C).compare[A, B, C] by {#0, #1, #2}
+  Eq = impl Eq for (A,B,C)[A, B, C] by {#0.Eq, #1.Eq, #2.Eq}
+}
+impl Eq for (A,B,C,D)[A: Eq, B: Eq, C: Eq, D: Eq] {
+  eq = impl Eq for (A,B,C,D).eq[A, B, C, D] by {#0, #1, #2, #3}
+}
+impl Ord for (A,B,C,D)[A: Ord, B: Ord, C: Ord, D: Ord] {
+  compare = impl Ord for (A,B,C,D).compare[A, B, C, D] by {#0, #1, #2, #3}
+  Eq = impl Eq for (A,B,C,D)[A, B, C, D] by {#0.Eq, #1.Eq, #2.Eq, #3.Eq}
+}
+impl Eq for (A,B,C,D,E)[A: Eq, B: Eq, C: Eq, D: Eq, E: Eq] {
+  eq = impl Eq for (A,B,C,D,E).eq[A, B, C, D, E] by {#0, #1, #2, #3, #4}
+}
+impl Ord for (A,B,C,D,E)[A: Ord, B: Ord, C: Ord, D: Ord, E: Ord] {
+  compare = impl Ord for (A,B,C,D,E).compare[A, B, C, D, E] by {#0, #1, #2, #3, #4}
+  Eq = impl Eq for (A,B,C,D,E)[A, B, C, D, E] by {#0.Eq, #1.Eq, #2.Eq, #3.Eq, #4.Eq}
+}
+impl Eq for (A,B,C,D,E,F)[A: Eq, B: Eq, C: Eq, D: Eq, E: Eq, F: Eq] {
+  eq = impl Eq for (A,B,C,D,E,F).eq[A, B, C, D, E, F] by {#0, #1, #2, #3, #4, #5}
+}
+impl Ord for (A,B,C,D,E,F)[A: Ord, B: Ord, C: Ord, D: Ord, E: Ord, F: Ord] {
+  compare = impl Ord for (A,B,C,D,E,F).compare[A, B, C, D, E, F] by {#0, #1, #2, #3, #4, #5}
+  Eq = impl Eq for (A,B,C,D,E,F)[A, B, C, D, E, F] by {#0.Eq, #1.Eq, #2.Eq, #3.Eq, #4.Eq, #5.Eq}
 }

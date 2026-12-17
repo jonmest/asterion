@@ -37,6 +37,5 @@ fn l() -> Unit { let _ = try i32.parse("1") }
 => main:6 error[EFF-06] `x?`: this can fail with `i32`, but the type of `f` does not say so (write `/ {Fail[i32]}` after the type of the result)
 => main:7 error[EXP-39] `x.abs()`: functions of types that are built in are not supported yet
 => main:8 error[EXP-40] `i32.parse`: functions of types that are built in are not supported yet
-=> main:9 error[TYP-23] `x == None`: `Option[i32]` does not implement `Eq`
 => main:10 error[EXP-39] `x.copy()`: there is no function `copy` for the type `T`
 => main:11 error[EXP-40] `i32.parse`: functions of types that are built in are not supported yet

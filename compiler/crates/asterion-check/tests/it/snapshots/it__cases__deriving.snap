@@ -9,8 +9,8 @@ type C = { x: Bool } deriving (Ord)
 fn f[T](x: B[T]) -> Bool { x == x }
 => main:2 error[TYP-25] `two`: `Plain` does not implement `Eq`
 => main:2 error[TYP-23] `three`: it is not possible to compare values of type `fn() -> i32`
-=> main:3 error[TYP-25] `List[Plain]`: `List[Plain]` does not implement `Eq`
-=> main:3 error[TYP-25] `List[Plain]`: `List[Plain]` does not implement `Ord`
+=> main:3 error[TYP-25] `List[Plain]`: `Plain` does not implement `Eq` (so `List[Plain]` does not implement `Eq` either)
+=> main:3 error[TYP-25] `List[Plain]`: `Plain` does not implement `Ord` (so `List[Plain]` does not implement `Ord` either)
 => main:3 error[TYP-25] `Plain`: `Plain` does not implement `Eq`
 => main:3 error[TYP-25] `Plain`: `Plain` does not implement `Ord`
 => main:3 error[TYP-25] `plain`: `Plain` does not implement `Eq`
