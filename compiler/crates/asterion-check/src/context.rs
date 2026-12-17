@@ -2,7 +2,7 @@
 
 use asterion_diag::Location;
 use asterion_resolve::{
-    Definition, Generic, ItemKind, Names, Operation, Program, Signature, SignatureKind,
+    Bound, Definition, Generic, ItemKind, Names, Operation, Program, Signature, SignatureKind,
     TypeDefinition, TypeShape,
 };
 use asterion_span::{ItemId, NodeId, Symbol};
@@ -91,6 +91,19 @@ impl<'program> Context<'program> {
             return Some(item);
         }
         None
+    }
+
+    /// Whether a type parameter stands only for effects that cannot fail (EFF-45).
+    pub(crate) fn cannot_fail(&self, generic: &Generic) -> bool {
+        generic.bounds.iter().any(|bound| self.is_no_fail(bound))
+    }
+
+    /// `NoFail`
+    pub(crate) fn is_no_fail(&self, bound: &Bound) -> bool {
+        let Some(Definition::Trait(item)) = self.in_prelude("NoFail") else {
+            return false;
+        };
+        bound.of == Ok(item)
     }
 
     /// The type of `try` (EFF-19).

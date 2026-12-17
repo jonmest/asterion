@@ -3,7 +3,7 @@
 use std::mem;
 
 use asterion_diag::Report;
-use asterion_resolve::{ExprId, Operation, Primitive};
+use asterion_resolve::{ExprId, Primitive};
 use asterion_spec::SpecRule;
 
 use crate::checker::Checker;
@@ -52,49 +52,26 @@ impl Checker<'_, '_> {
     fn has_to_finish(&mut self, performed: &mut Performed) {
         for effect in self.unifier.effects(performed.row).known {
             let is_same = |other: &TyId| self.unifier.compare(effect, *other) == Comparison::Equal;
-            if performed.caught.iter().any(is_same) || !self.can_end_code(effect, performed) {
+            if performed.caught.iter().any(is_same) || !self.can_end_code(effect, Some(performed)) {
                 continue;
             }
             let can = self.can(effect, performed.name);
             let (but, advice) = match (self.error_of(effect), self.unifier.get(effect)) {
-                (Some(_), _) => ("cannot fail", "catch the failure with `try`"),
-                (None, Ty::Param(_)) => (
+                (Some(_), _) => ("cannot fail", "catch the failure with `try`".to_owned()),
+                (None, Ty::Param(_)) => {
+                    let name = self.writer().text(effect);
+                    let advice = format!("write `{name}: NoFail` where `{name}` is declared");
+                    ("has to finish", advice)
+                }
+                (None, _) => (
                     "has to finish",
-                    "a failure could be among them, and the code here cannot catch it",
+                    "handle the effect with `handle`".to_owned(),
                 ),
-                (None, _) => ("has to finish", "handle the effect with `handle`"),
             };
             let message = format!("{can}, but the code of a `defer` {but}");
             let place = self.place(performed.node);
             self.report(Report::new(SpecRule::EXP_36, place, message).note(advice));
             performed.caught.push(effect);
         }
-    }
-
-    /// Whether an effect has an operation that never returns. If an operation is called directly,
-    /// only that one matters. A type parameter can stand for any effect.
-    fn can_end_code(&mut self, effect: TyId, performed: &Performed) -> bool {
-        let (item, arguments) = match self.unifier.get(effect) {
-            Ty::Effect(item, arguments) => (*item, arguments.clone()),
-            Ty::Param(_) => return true,
-            Ty::Primitive(_)
-            | Ty::Named(..)
-            | Ty::Tuple(_)
-            | Ty::Function(_)
-            | Ty::Row(_)
-            | Ty::Variable(_)
-            | Ty::Error(_) => return false,
-        };
-        let Some(declared) = self.context.effect(item) else {
-            return false;
-        };
-        let is_called = |operation: &&Operation| {
-            performed.operation != Some(item) || performed.name == Some(operation.name)
-        };
-        let mut called = declared.operations.iter().filter(is_called);
-        called.any(|operation| {
-            let types = self.operation_types(item, &operation.function, &arguments);
-            self.unifier.is(types.result, Primitive::Never)
-        })
     }
 }

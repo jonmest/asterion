@@ -71,7 +71,7 @@ fn handlers() {
     assert_snapshot!(report(include_str!("../cases/handlers.txt")));
 }
 
-// [EXP-32], [EXP-35], [EXP-36], [EFF-14]
+// [EXP-32], [EXP-35], [EXP-36], [EFF-14], [EFF-45]
 #[test]
 fn cleanup() {
     assert_snapshot!(report(include_str!("../cases/cleanup.txt")));

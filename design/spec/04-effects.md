@@ -28,6 +28,13 @@
   At most one row variable MAY appear in a row, and it SHALL come last, after `|`.
 - **[EFF-09]** A function MAY be passed wherever a function with more effects is expected, because it simply does not use the extra ones. In particular, a pure function fits everywhere.
 - **[EFF-10]** Effect row variables in local closures and function calls SHALL be inferred automatically by the type checker.
+- **[EFF-45]** **Effects that cannot fail:** The bound `NoFail` after a row variable allows only effects whose operations can all return. An effect with an operation that returns `Never`, such as `Fail`, is then a compile-time error where the function is used, and so is another row variable without this bound. `NoFail` cannot be implemented, and is only for row variables.
+  ```ml
+  fn with_cleanup[T, E: NoFail](close: fn() -> Unit / E, body: fn() -> T / E) -> T / E {
+    defer close()
+    body()
+  }
+  ```
 - **[EFF-37]** **Naming a set of effects:** `effect App = {Db, Clock, Log}` gives a row a name. In a row, `App` then stands for its members: `/ {App, Net}` means `/ {Db, Clock, Log, Net}`. Such a name cannot be handled or performed itself.
 - **[EFF-38]** **Row parameters of types:** A type MAY have a row as a parameter, as in `type Job[E] = { run: fn() -> Unit / E }`. Each type parameter is either a type or a row, decided by how it is used; using it as both is a compile-time error. A row is passed in braces: `Job[{Net}]`.
 

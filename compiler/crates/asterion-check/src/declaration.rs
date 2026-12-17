@@ -2,8 +2,8 @@
 
 use asterion_diag::{Diagnostics, Location, Report};
 use asterion_resolve::{
-    FunctionSignature, Generic, ItemKind, Operation, Payload, Signature, SignatureKind,
-    TypeDefinition, TypeId,
+    Bound, FunctionSignature, Generic, ItemKind, Operation, ParamId, Payload, Signature,
+    SignatureKind, TypeDefinition, TypeId,
 };
 use asterion_span::{ItemId, NodeId};
 use asterion_spec::SpecRule;
@@ -23,8 +23,15 @@ pub fn check_signature(item: ItemId, signature: &Signature, context: &Context<'_
         diagnostics.error(Report::new(rule, place, written::not_supported(what)));
         return diagnostics;
     }
-    for generic in &signature.generics {
-        check_generic(item, generic, &mut diagnostics);
+    for (position, generic) in signature.generics.iter().enumerate() {
+        let is_row = written::is_row(signature, ParamId::new(position));
+        let mut problem = problem_of_generic(generic, context);
+        if problem.is_none() && !is_row {
+            problem = bound_of_type(generic, context);
+        }
+        if let Some((node, rule, message)) = problem {
+            diagnostics.error(Report::new(rule, Location::node(item, node), message));
+        }
     }
     let mut types = Types::default();
     let arguments = checker::own_parameters(signature, &mut types);
@@ -71,11 +78,12 @@ fn unsupported(
         ItemKind::ExternFunction if !context.is_prelude() => {
             Some((SpecRule::FFI_01, "`extern` is"))
         }
-        ItemKind::Trait => Some((SpecRule::TYP_19, "traits are")),
+        ItemKind::Trait if !context.is_prelude() => Some((SpecRule::TYP_19, "traits are")),
         ItemKind::Impl => Some((SpecRule::TYP_21, "implementations are")),
         ItemKind::EffectAlias => Some((SpecRule::EFF_37, written::EFFECT_NAMES)),
         ItemKind::Function
         | ItemKind::ExternFunction
+        | ItemKind::Trait
         | ItemKind::Effect(_)
         | ItemKind::Const
         | ItemKind::Type(..)
@@ -103,17 +111,30 @@ fn check_operation(
     diagnostics.error(report.note("what it needs to do its work belongs to its handler"));
 }
 
-fn check_generic(item: ItemId, generic: &Generic, diagnostics: &mut Diagnostics) {
-    let problem = if generic.is_once {
-        Some((generic.node, SpecRule::MODE_01, "`once` is"))
-    } else {
-        let bound = generic.bounds.iter().find(|bound| bound.of.is_ok());
-        bound.map(|bound| (bound.node, SpecRule::TYP_20, "bounds are"))
-    };
-    if let Some((node, rule, what)) = problem {
-        let place = Location::node(item, node);
-        diagnostics.error(Report::new(rule, place, written::not_supported(what)));
+/// What is not supported yet about a type parameter. `NoFail` is the only bound that is.
+fn problem_of_generic(
+    generic: &Generic,
+    context: &Context<'_>,
+) -> Option<(NodeId, SpecRule, String)> {
+    if generic.is_once {
+        let message = written::not_supported("`once` is");
+        return Some((generic.node, SpecRule::MODE_01, message));
     }
+    let is_unsupported = |bound: &&Bound| {
+        bound.of.is_ok() && (!context.is_no_fail(bound) || !bound.bindings.is_empty())
+    };
+    let bound = generic.bounds.iter().find(is_unsupported)?;
+    let message = written::not_supported("bounds are");
+    Some((bound.node, SpecRule::TYP_20, message))
+}
+
+/// `NoFail` after a type parameter that does not stand for effects (EFF-45).
+fn bound_of_type(generic: &Generic, context: &Context<'_>) -> Option<(NodeId, SpecRule, String)> {
+    let mut bounds = generic.bounds.iter();
+    let bound = bounds.find(|bound| context.is_no_fail(bound))?;
+    let name = context.text(generic.name);
+    let message = format!("`NoFail` is only for effects, but `{name}` stands for a type");
+    Some((bound.node, SpecRule::EFF_45, message))
 }
 
 /// The types that a declaration mentions directly.

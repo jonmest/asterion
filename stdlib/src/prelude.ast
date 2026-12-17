@@ -23,6 +23,9 @@ pub effect Fail[E] {
   fn raise(err: E) -> Never
 }
 
+/// In `[E: NoFail]`, the effects that `E` stands for cannot fail.
+pub trait NoFail {}
+
 extern "intrinsic" {
   fn stop(message: String) -> Never / {}
 }

@@ -1,0 +1,40 @@
+// `NoFail` lets a function defer code that it is given, because that code cannot fail.
+
+effect Log { fn write(step: i32) -> Unit }
+
+fn with_cleanup[T, E: NoFail, X](
+  close: fn() -> Unit / E,
+  body: fn() -> T / {Fail[X] | E},
+) -> T / {Fail[X] | E} {
+  defer close()
+  body()
+}
+
+// The steps in the order in which they happen, as the digits of a number.
+fn order(code: fn() -> Unit / {Log}) -> i32 {
+  let (steps, _) = handle code() {
+    Log.write(step) => {
+      let (later, place) = resume(())
+      (step * place + later, place * 10)
+    }
+    return () => (0, 1)
+  }
+  steps
+}
+
+test "cleanup with effects" {
+  let steps = order(|| {
+    let result: Result[i32, String] = try with_cleanup(|| Log.write(2), || { Log.write(1); 3 })
+    Log.write(match result { Ok(n) => n, Err(_) => 9 })
+  })
+  assert(steps == 123)
+}
+
+test "cleanup after a failure" {
+  let steps = order(|| {
+    let result: Result[i32, i32] =
+      try with_cleanup(|| Log.write(2), || { Log.write(1); Fail.raise(3) })
+    Log.write(match result { Ok(_) => 9, Err(n) => n })
+  })
+  assert(steps == 123)
+}

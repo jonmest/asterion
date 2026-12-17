@@ -81,7 +81,7 @@
 - **[EXP-34]** Deferred expressions in a block run in reverse order, last declared first, after the block's result has been computed. In a loop body they run at the end of each iteration.
 - **[EXP-35]** A deferred expression runs with the same effect handlers in scope as its block, and its effects count toward the enclosing function's effect row.
 - **[EXP-36]** A deferred expression SHALL NOT fail outward:
-  - An operation returning `Never` (e.g., `Fail.raise`) SHALL be handled inside the deferred expression; otherwise it is a compile-time error.
+  - An operation returning `Never` (e.g., `Fail.raise`) SHALL be handled inside the deferred expression; otherwise it is a compile-time error. The same holds for calling a function with such an effect, or with a row variable that does not have the bound `NoFail` (`[EFF-45]`).
   - `return`, `break`, `continue`, and `?` SHALL NOT exit the deferred expression.
   - If a handler outside the deferred expression stops any other operation it performs, the program panics.
 - **[EXP-38]** A call made while its function has pending deferred expressions is not a tail call, so `[EXP-30]` does not apply to it.

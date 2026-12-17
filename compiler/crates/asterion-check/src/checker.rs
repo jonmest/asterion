@@ -11,6 +11,7 @@ use asterion_span::{Arena, ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
 
 use crate::checked::Checked;
+use crate::code::effects::bounds::Bounded;
 use crate::code::effects::resume::{Impossible, Resume};
 use crate::code::effects::scopes::{Limit, Need, Performed, Scope};
 use crate::code::literals::Number;
@@ -41,6 +42,8 @@ pub(crate) struct Checker<'program, 'body> {
     pub(crate) scopes: Vec<Scope>,
     /// Effects that can only be compared once more is known.
     pub(crate) needs: Vec<Need>,
+    /// Effects that cannot fail.
+    pub(crate) bounded: Vec<Bounded>,
     /// The effects of deferred code.
     pub(crate) deferred: Vec<Performed>,
     /// Whether `resume` can be called.
@@ -83,6 +86,7 @@ pub fn check_body(
         results: Vec::new(),
         scopes: Vec::new(),
         needs: Vec::new(),
+        bounded: Vec::new(),
         deferred: Vec::new(),
         resume: Resume::Impossible(Impossible::Outside),
         visible: Vec::new(),
@@ -229,7 +233,16 @@ impl<'program> Checker<'program, '_> {
             } else {
                 VariableKind::Any
             };
-            self.unifier.variable(kind, origin, node)
+            let ty = self.unifier.variable(kind, origin, node);
+            if self.context.cannot_fail(generic) {
+                self.bounded.push(Bounded {
+                    row: ty,
+                    parameter: name,
+                    function: of,
+                    node,
+                });
+            }
+            ty
         });
         variables.collect()
     }
@@ -286,6 +299,7 @@ impl<'program> Checker<'program, '_> {
         self.settle_effects();
         self.check_effects_of_test();
         self.check_deferred();
+        self.check_bounds();
         self.unifier.use_defaults();
         self.report_unknown();
         self.check_demands();

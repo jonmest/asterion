@@ -13,3 +13,18 @@ fn i() -> Unit { defer try check(1) }
 fn k() -> Unit { defer Log.write("a") }
 fn l() -> i32 / {Log} { handle { Log.write("a"); 1 } { Log.write(_) => { defer { let _ = resume(()) }; 2 } } }
 fn o() -> Unit { defer { let later = |x| check(x); later(1) } }
+----
+effect Exit { fn quit() -> Never }
+effect Log { fn write(text: String) -> Unit }
+fn cleanup[E: NoFail](close: fn() -> Unit / E) -> Unit / E { defer close() }
+fn both[X, E: NoFail](close: fn() -> Unit / {Fail[X] | E}) -> Unit / {Fail[X] | E} { defer close() }
+fn check(x: i32) -> Unit / {Fail[String]} { if x > 1 { Fail.raise("a") } }
+fn a() -> Unit / {Fail[String]} { cleanup(|| check(1)) }
+fn b() -> Unit / {Exit} { cleanup(|| Exit.quit()) }
+fn c[F](close: fn() -> Unit / F) -> Unit / F { cleanup(close) }
+fn d() -> Unit / {Log, Fail[String]} { let run = cleanup; run(|| { Log.write("a"); check(1) }) }
+fn e[T: NoFail](value: T) -> T { value }
+fn f[E: NoFail + Nothing](close: fn() -> Unit / E) -> Unit / E { close() }
+trait Own {}
+fn g[E: Own](close: fn() -> Unit / E) -> Unit / E { close() }
+fn h() -> Unit { cleanup(|| check(1)) }

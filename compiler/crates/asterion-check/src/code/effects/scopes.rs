@@ -166,7 +166,10 @@ impl Checker<'_, '_> {
             return;
         };
         for effect in included.missing {
-            self.report_missing_effect(effect, &need);
+            // It is reported for the bound, and adding it to the signature would not help.
+            if !self.breaks_bound(effect) {
+                self.report_missing_effect(effect, &need);
+            }
             // Once is enough.
             need.performed.caught.push(effect);
         }

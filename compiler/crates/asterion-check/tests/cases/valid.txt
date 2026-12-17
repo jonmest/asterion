@@ -323,3 +323,13 @@ fn c() -> Unit / {Exit} { defer handle Exit.quit() { Exit.quit() => (), Exit.log
 fn d() -> Unit / {Exit} {
   defer { let later = |x| try check(x); let _ = later(1) }
 }
+----
+effect Log { fn write(text: String) -> Unit }
+effect Db { fn query(text: String) -> i32 / {Fail[String]} }
+fn cleanup[T, E: NoFail](close: fn() -> Unit / E, body: fn() -> T / E) -> T / E { defer close(); body() }
+fn may_fail[T, E, F: NoFail](close: fn() -> Unit / F, body: fn() -> T / E) -> T / E { body() }
+fn a() -> i32 / {Log} { cleanup(|| Log.write("a"), || 1) }
+fn b() -> i32 { cleanup(|| (), || 1) }
+fn c[E: NoFail](close: fn() -> Unit / E) -> Unit / {Log | E} { cleanup(close, || ()); cleanup(|| Log.write("a"), || ()) }
+fn d() -> i32 / {Fail[String]} { may_fail(|| (), || Fail.raise("a")) }
+fn e() -> Unit / {Db} { cleanup(|| { let _ = try Db.query("a") }, || ()) }

@@ -209,6 +209,8 @@ impl SpecRule {
     pub const EFF_09: Self = Self { id: "EFF-09", text: "A function MAY be passed wherever a function with more effects is expected, because it simply does not use the extra ones. In particular, a pure function fits everywhere." };
     /// `EFF-10`
     pub const EFF_10: Self = Self { id: "EFF-10", text: "Effect row variables in local closures and function calls SHALL be inferred automatically by the type checker." };
+    /// `EFF-45`
+    pub const EFF_45: Self = Self { id: "EFF-45", text: "**Effects that cannot fail:** The bound `NoFail` after a row variable allows only effects whose operations can all return. An effect with an operation that returns `Never`, such as `Fail`, is then a compile-time error where the function is used, and so is another row variable without this bound. `NoFail` cannot be implemented, and is only for row variables.\n```ml\nfn with_cleanup[T, E: NoFail](close: fn() -> Unit / E, body: fn() -> T / E) -> T / E {\n  defer close()\n  body()\n}\n```" };
     /// `EFF-37`
     pub const EFF_37: Self = Self { id: "EFF-37", text: "**Naming a set of effects:** `effect App = {Db, Clock, Log}` gives a row a name. In a row, `App` then stands for its members: `/ {App, Net}` means `/ {Db, Clock, Log, Net}`. Such a name cannot be handled or performed itself." };
     /// `EFF-38`
@@ -338,7 +340,7 @@ impl SpecRule {
     /// `EXP-35`
     pub const EXP_35: Self = Self { id: "EXP-35", text: "A deferred expression runs with the same effect handlers in scope as its block, and its effects count toward the enclosing function's effect row." };
     /// `EXP-36`
-    pub const EXP_36: Self = Self { id: "EXP-36", text: "A deferred expression SHALL NOT fail outward:\n- An operation returning `Never` (e.g., `Fail.raise`) SHALL be handled inside the deferred expression; otherwise it is a compile-time error.\n- `return`, `break`, `continue`, and `?` SHALL NOT exit the deferred expression.\n- If a handler outside the deferred expression stops any other operation it performs, the program panics." };
+    pub const EXP_36: Self = Self { id: "EXP-36", text: "A deferred expression SHALL NOT fail outward:\n- An operation returning `Never` (e.g., `Fail.raise`) SHALL be handled inside the deferred expression; otherwise it is a compile-time error. The same holds for calling a function with such an effect, or with a row variable that does not have the bound `NoFail` (`[EFF-45]`).\n- `return`, `break`, `continue`, and `?` SHALL NOT exit the deferred expression.\n- If a handler outside the deferred expression stops any other operation it performs, the program panics." };
     /// `EXP-38`
     pub const EXP_38: Self = Self { id: "EXP-38", text: "A call made while its function has pending deferred expressions is not a tail call, so `[EXP-30]` does not apply to it." };
     /// `EXP-39`
@@ -545,6 +547,7 @@ impl SpecRule {
         Self::EFF_08,
         Self::EFF_09,
         Self::EFF_10,
+        Self::EFF_45,
         Self::EFF_37,
         Self::EFF_38,
         Self::EFF_11,

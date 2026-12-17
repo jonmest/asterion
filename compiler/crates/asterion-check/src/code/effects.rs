@@ -1,5 +1,6 @@
 //! How effects are checked.
 
+pub(crate) mod bounds;
 pub(crate) mod cleanup;
 pub(crate) mod failures;
 pub(crate) mod handlers;
