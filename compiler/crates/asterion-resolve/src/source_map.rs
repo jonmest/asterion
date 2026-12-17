@@ -22,12 +22,15 @@ pub(crate) enum Parent {
     Derived(Derivation),
 }
 
-/// `Eq` after `deriving`. It stands for an implementation and its function, which the compiler
-/// writes. Their code is that of the type, so the places in messages are right.
+/// `Eq` after `deriving`. It stands for an implementation and, except for `opaque` types, its
+/// function, which the compiler writes. Their code is that of the type, so the places in messages
+/// are right.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Derivation {
     pub(crate) syntax: ast::DerivedTrait,
-    pub(crate) of: Derivable,
+    /// The trait whose function the compiler writes. An `opaque` type that wraps another has none,
+    /// because it passes on the functions of the type inside, whatever the trait is (MOD-17).
+    pub(crate) of: Option<Derivable>,
     /// The type.
     pub(crate) ty: ItemId,
     /// The implementation, if this is the function in it.
@@ -197,22 +200,33 @@ fn functions(block: &Item, parent: &Parent, ids: &mut Ids<'_>) -> Vec<Declaratio
     functions.collect()
 }
 
-/// The implementations after `deriving`, each with its function.
+/// The implementations after `deriving`, each with its function if it has one.
 fn derived(item: &Item, ty: ItemId, ids: &mut Ids<'_>) -> Vec<Declaration> {
     let Item::TypeDecl(declared) = item else {
         return Vec::new();
     };
+    let is_wrapper = signature::is_wrapper(declared);
     let target = identity(item) + &signature::names_of(declared.generics().as_ref());
     let mut found = Vec::new();
     let lists = declared.deriving().into_iter();
+    // The checker reports a function in parentheses.
     let traits = lists.flat_map(|list| list.traits());
+    let traits = traits.filter(|syntax| syntax.function().is_none());
     for syntax in traits {
-        let Some(of) = derivable(&syntax) else {
+        let Some(name) = syntax.name() else { continue };
+        let name = without_spaces(name.syntax());
+        // The checker reports other traits that the compiler cannot write.
+        let of = Derivable::named(&name).filter(|_| !is_wrapper);
+        if of.is_none() && !is_wrapper {
             continue;
-        };
-        let name = format!("impl {} for {target}", of.name());
+        }
+        let name = format!("impl {name} for {target}");
         let implementation = ids.next(&name);
-        let function = ids.next(&format!("{name}.{}", of.function()));
+        let function = of.map(|of| Member {
+            name: ids.symbols.intern(of.function()),
+            item: ids.next(&format!("{name}.{}", of.function())),
+            has_body: true,
+        });
         let derivation = Derivation {
             syntax,
             of,
@@ -223,35 +237,27 @@ fn derived(item: &Item, ty: ItemId, ids: &mut Ids<'_>) -> Vec<Declaration> {
             id: implementation,
             syntax: item.clone(),
             parent: Parent::Derived(derivation.clone()),
-            members: vec![Member {
-                name: ids.symbols.intern(of.function()),
-                item: function,
-                has_body: true,
-            }],
+            members: function.into_iter().collect(),
         });
-        found.push(Declaration {
-            id: function,
+        found.extend(function.map(|function| Declaration {
+            id: function.item,
             syntax: item.clone(),
             parent: Parent::Derived(Derivation {
                 implementation: Some(implementation),
                 ..derivation
             }),
             members: Vec::new(),
-        });
+        }));
     }
     found
 }
 
-/// The trait, if the compiler can write its functions. The checker reports all others.
-fn derivable(syntax: &ast::DerivedTrait) -> Option<Derivable> {
-    if syntax.function().is_some() {
-        return None;
-    }
-    let name = syntax.name()?;
-    let tokens = asterion_syntax::child_tokens(name.syntax());
-    let mut names = tokens.filter(|token| token.kind() == SyntaxKind::UpperIdent);
-    let (first, second) = (names.next()?, names.next());
-    second.is_none().then(|| Derivable::named(first.text()))?
+/// The text of a node without comments and spaces.
+fn without_spaces(node: &SyntaxNode) -> String {
+    asterion_syntax::descendant_tokens(node)
+        .filter(|token| !token.kind().is_trivia())
+        .map(|token| token.text().to_owned())
+        .collect()
 }
 
 fn member(function: &Declaration, symbols: &SymbolTable) -> Option<Member> {

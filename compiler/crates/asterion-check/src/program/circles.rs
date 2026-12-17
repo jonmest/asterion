@@ -15,6 +15,7 @@ use crate::checked::Checked;
 use crate::context::Context;
 use crate::program::links;
 use crate::traits::contents;
+use crate::traits::contents::Source;
 
 /// A declaration that mentions another one.
 #[derive(Debug, Clone, Copy)]
@@ -73,8 +74,17 @@ fn steps_from(user: ItemId, context: &Context<'_>, checked: Option<&Checked>) ->
         && let Some(contents) = contents::contents(user, context)
     {
         let node = found.implementation.node;
-        let functions = contents.functions.iter();
-        steps.extend(functions.map(|part| step(part.item, node)));
+        for part in &contents.functions {
+            match &part.source {
+                Source::Own(own) => steps.push(step(*own, node)),
+                Source::Trait => steps.push(step(part.wanted, node)),
+                Source::Inside(called) => {
+                    let links = links::of_called(called).into_iter();
+                    let links = links.filter(|link| !link.is_open);
+                    steps.extend(links.map(|link| step(link.item, node)));
+                }
+            }
+        }
         let required = contents.required.iter();
         let required = links::of_evidence(required.map(|required| &required.evidence));
         let required = required.into_iter();

@@ -1,7 +1,7 @@
 //! Traits and implementations.
 
-use asterion_check::{Contents, Context, Effects, Need};
-use asterion_core::{Evidence, Implementation, Member, Required, Trait, TraitFunction, Used};
+use asterion_check::{Contents, Context, Effects, Need, Source};
+use asterion_core::{Evidence, Implementation, Member, Required, Trait, TraitFunction, Ty, Used};
 use asterion_diag::Diagnostics;
 use asterion_resolve::Signature;
 use asterion_span::ItemId;
@@ -94,6 +94,7 @@ fn with_contents(
 ) -> Option<Implementation> {
     let Contents {
         types,
+        target,
         functions,
         required,
     } = contents;
@@ -110,21 +111,29 @@ fn with_contents(
         path: Box::default(),
     });
     let passed_on: Box<[_]> = passed_on.collect();
+    let parameters = signature.generics.iter();
+    let parameters = parameters.map(|generic| Ty::Parameter(project.text(generic.name)));
+    let parameters: Box<[_]> = parameters.collect();
     let functions = functions.iter().map(|part| {
-        let is_own = part.item != part.wanted;
+        let used = match &part.source {
+            Source::Own(own) => Used {
+                function: *own,
+                types: parameters.clone(),
+                evidence: passed_on.clone(),
+                member: None,
+            },
+            Source::Trait => Used {
+                function: part.wanted,
+                types: [translation.ty(*target)?].into(),
+                evidence: [Evidence::Own].into(),
+                member: None,
+            },
+            Source::Inside(called) => translation.called(called)?,
+        };
         Some(Member {
             name: project.text(part.name),
             wanted: part.wanted,
-            used: Used {
-                function: part.item,
-                types: translation.all(&part.arguments)?,
-                evidence: if is_own {
-                    passed_on.clone()
-                } else {
-                    [Evidence::Own].into()
-                },
-                member: None,
-            },
+            used,
         })
     });
     let required = required.iter().map(|required| {

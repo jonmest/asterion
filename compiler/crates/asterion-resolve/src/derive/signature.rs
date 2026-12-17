@@ -11,7 +11,7 @@ use crate::signature::{
     Bound, Enclosing, FunctionSignature, Implementation, Parameter, Signature, SignatureKind,
 };
 use crate::source_map::{Declaration, Derivation};
-use crate::types::{ParamId, Row, TypeRef};
+use crate::types::{ParamId, Row, TypeId, TypeRef};
 
 /// A trait that can be derived.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -19,7 +19,7 @@ pub(crate) enum Derivable {
     Eq,
     Ord,
     Debug,
-    /// Only for `opaque` types.
+    /// Only for `opaque` types, which do not need a function for it. For others, this is a mistake.
     Display,
 }
 
@@ -97,8 +97,8 @@ pub(crate) fn signature(
     let parameters = parameters.map(|parameter| lowering.add_type(parameter, node));
     let target = TypeRef::Named(derivation.ty, parameters.collect());
     let target = lowering.add_type(target, node);
-    let kind = if derivation.implementation.is_some() {
-        let result = match derivation.of {
+    let kind = if let (Some(written), Some(_)) = (derivation.of, derivation.implementation) {
+        let result = match written {
             Derivable::Eq => TypeRef::Primitive(Primitive::Bool),
             Derivable::Debug | Derivable::Display => TypeRef::Primitive(Primitive::String),
             Derivable::Ord => match (in_prelude(&lowering.names, "Ordering"), of) {
@@ -107,7 +107,7 @@ pub(crate) fn signature(
                 (None, Ok(_)) => TypeRef::Error(lowering.missing(node)),
             },
         };
-        let names = self::parameters(derivation.of, lowering.names.program.symbols).into_iter();
+        let names = self::parameters(written, lowering.names.program.symbols).into_iter();
         SignatureKind::Function(FunctionSignature {
             parameters: names.map(|name| Parameter { name, ty: target }).collect(),
             result: lowering.add_type(result, node),
@@ -118,6 +118,7 @@ pub(crate) fn signature(
             of,
             node,
             target,
+            inside: lowering.inside(&declaration.syntax),
             members: declaration.members.clone(),
         })
     };
@@ -148,18 +149,18 @@ impl Lowering<'_> {
             Some(name) => lowering.trait_name(&name),
             None => Err(lowering.missing(node)),
         })?;
-        let name = derivation.of.name();
-        let is_opaque = is_opaque(&declaration.syntax);
-        let is_other = in_prelude(&self.names, name) != Some(of);
-        let problem = if is_other && is_opaque {
-            "deriving this trait is not supported yet".to_owned()
-        } else if is_other {
+        // An `opaque` type can pass on every trait (MOD-17).
+        let Some(written) = derivation.of else {
+            return Ok(of);
+        };
+        let name = written.name();
+        let problem = if in_prelude(&self.names, name) != Some(of) {
             format!(
                 "only the trait `{name}` of the prelude can be derived, and this is another one"
             )
         } else if is_alias(&declaration.syntax) {
             "an alias has all implementations of its type already".to_owned()
-        } else if derivation.of == Derivable::Display && !is_opaque {
+        } else if written == Derivable::Display {
             "text for people cannot be generated, so write `impl Display for ...`".to_owned()
         } else {
             return Ok(of);
@@ -171,13 +172,27 @@ impl Lowering<'_> {
         }
         Err(error)
     }
+
+    /// The type that an `opaque` type wraps.
+    fn inside(&mut self, syntax: &ast::Item) -> Option<TypeId> {
+        let ast::Item::TypeDecl(item) = syntax else {
+            return None;
+        };
+        if !is_wrapper(item) {
+            return None;
+        }
+        let inside = item.alias();
+        // The type itself reports what is wrong with it.
+        Some(
+            self.reported_elsewhere(|lowering| {
+                lowering.optional_type(inside.as_ref(), NodeId::ROOT)
+            }),
+        )
+    }
 }
 
 /// Whether the type wraps another: `opaque type A = B`
-fn is_opaque(syntax: &ast::Item) -> bool {
-    let ast::Item::TypeDecl(item) = syntax else {
-        return false;
-    };
+pub(crate) fn is_wrapper(item: &ast::TypeDecl) -> bool {
     item.opaque().is_some() && item.fields().is_none() && item.variants().next().is_none()
 }
 

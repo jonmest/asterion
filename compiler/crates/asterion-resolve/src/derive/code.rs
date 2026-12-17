@@ -36,7 +36,7 @@ pub(crate) fn body(
         return None;
     };
     let symbols = lowering.names.program.symbols;
-    let of = derivation.of;
+    let of = derivation.of?;
     let mut writer = Writer {
         symbols,
         ty: derivation.ty,
@@ -70,7 +70,7 @@ pub(crate) fn body(
 pub(super) enum Definition {
     /// The fields of a record, each with its place.
     Record(Vec<(Symbol, NodeId)>),
-    /// The variants of a sum type. An `opaque` type that wraps another has one without a name.
+    /// The variants of a sum type.
     Variants(Vec<Parts>),
 }
 
@@ -92,21 +92,16 @@ impl Definition {
                 }
                 Self::Variants(all)
             }
-            TypeDefinition::Wrapper(ty) => Self::Variants(vec![Parts {
-                variant: None,
-                labels: None,
-                nodes: vec![lowering.types[*ty].node],
-            }]),
-            // The implementation reports this.
-            TypeDefinition::Alias(_) => Self::Record(Vec::new()),
+            // The implementation reports an alias. An `opaque` type around another has no function.
+            TypeDefinition::Alias(_) | TypeDefinition::Wrapper(_) => Self::Record(Vec::new()),
         }
     }
 }
 
-/// What a variant contains, or a type that wraps another.
+/// What a variant contains.
 pub(super) struct Parts {
     /// The name of the variant.
-    pub(super) variant: Option<Symbol>,
+    pub(super) variant: Symbol,
     /// The names of the parts, if they have any.
     pub(super) labels: Option<Vec<Symbol>>,
     /// The place of each part.
@@ -127,7 +122,7 @@ impl Parts {
             ),
         };
         Self {
-            variant: Some(variant.name),
+            variant: variant.name,
             labels,
             nodes,
         }
@@ -232,9 +227,9 @@ impl Writer<'_> {
 
     /// The pattern for a variant with these patterns inside.
     pub(super) fn fitting(&mut self, parts: &Parts, inside: Vec<PatternId>) -> PatternId {
-        let constructor = match parts.variant {
-            Some(name) => Constructor::Variant { of: self.ty, name },
-            None => Constructor::Type(self.ty),
+        let constructor = Constructor::Variant {
+            of: self.ty,
+            name: parts.variant,
         };
         let Some(labels) = &parts.labels else {
             let payload = (!inside.is_empty()).then(|| inside.into());

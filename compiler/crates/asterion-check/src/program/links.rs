@@ -11,8 +11,7 @@ pub(crate) struct Link {
     pub(crate) item: ItemId,
     /// What its type parameters stand for.
     pub(crate) arguments: Box<[TyId]>,
-    /// Whether this is a function of a trait, and a type parameter decides which implementation
-    /// it comes from.
+    /// Whether this is a function of a trait that has to be looked up in an implementation.
     pub(crate) is_open: bool,
 }
 
@@ -36,8 +35,9 @@ pub struct Called {
     pub arguments: Box<[TyId]>,
     /// How these types implement what the function asks for.
     pub evidence: Box<[Evidence]>,
-    /// The name of the function if it belongs to a trait, and a type parameter decides which
-    /// implementation it comes from.
+    /// The name of the function if it has to be looked up in the implementation that the first
+    /// evidence describes. Either a type parameter decides which one that is, or it passes on the
+    /// functions of the type inside of an `opaque` type.
     pub member: Option<Symbol>,
 }
 
@@ -57,23 +57,27 @@ pub fn called(used: &Use, context: &Context<'_>) -> Option<Called> {
     };
     // The first evidence for a function of a trait is about the trait itself.
     let (own, others) = used.evidence.split_first()?;
+    let mut members = declared.members.iter();
+    let name = members.find(|member| member.item == used.item)?.name;
     match own {
         Evidence::Implementation {
             item,
             arguments,
             evidence,
         } => {
-            if let Some(own) = own_function(*item, used.item, context) {
+            let found = context.implementation(*item)?.implementation;
+            let mut members = found.members.iter();
+            if found.inside.is_some() {
+                called.member = Some(name);
+            } else if let Some(own) = members.find(|member| member.name == name) {
                 let inner = used.arguments.iter().skip(1);
-                called.item = own;
+                called.item = own.item;
                 called.arguments = arguments.iter().chain(inner).copied().collect();
                 called.evidence = evidence.iter().chain(others).cloned().collect();
             }
         }
         Evidence::Parameter { .. } => {
-            let mut members = declared.members.iter();
-            let found = members.find(|member| member.item == used.item)?;
-            called.member = Some(found.name);
+            called.member = Some(name);
         }
         Evidence::Error => return None,
     }
@@ -82,13 +86,18 @@ pub fn called(used: &Use, context: &Context<'_>) -> Option<Called> {
 
 /// Everything that a place needs where a function is used.
 pub(crate) fn of_use(used: &Use, context: &Context<'_>) -> Vec<Link> {
-    let Some(called) = called(used, context) else {
-        return of_evidence(&used.evidence);
-    };
+    match called(used, context) {
+        Some(called) => of_called(&called),
+        None => of_evidence(&used.evidence),
+    }
+}
+
+/// Everything that a place needs where this is called.
+pub(crate) fn of_called(called: &Called) -> Vec<Link> {
     let mut links = of_evidence(&called.evidence);
     links.push(Link {
         item: called.item,
-        arguments: called.arguments,
+        arguments: called.arguments.clone(),
         is_open: called.member.is_some(),
     });
     links
@@ -110,14 +119,4 @@ pub(crate) fn of_evidence<'all>(all: impl IntoIterator<Item = &'all Evidence>) -
         }
     }
     links
-}
-
-/// The function that an implementation has in the place of `wanted`, a function of its trait.
-fn own_function(implementation: ItemId, wanted: ItemId, context: &Context<'_>) -> Option<ItemId> {
-    let implementation = context.implementation(implementation)?.implementation;
-    let declared = context.declared_trait(implementation.of.ok()?)?;
-    let mut members = declared.members.iter();
-    let wanted = members.find(|member| member.item == wanted)?;
-    let mut own = implementation.members.iter();
-    Some(own.find(|member| member.name == wanted.name)?.item)
 }

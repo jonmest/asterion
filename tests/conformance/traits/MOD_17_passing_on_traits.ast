@@ -1,0 +1,71 @@
+opaque type Name = Text deriving (Named, Show, Eq)
+opaque type Text = String deriving (Show, Named, Eq, Debug)
+opaque type Box[T] = T deriving (Show, Eq)
+opaque type Many[T] = List[T] deriving (Show, Eq, Debug)
+opaque type Tree = List[Tree] deriving (Show, Eq)
+
+trait Show {
+  fn show(self) -> String
+  fn twice(self) -> String { "${self.show()}${self.show()}" }
+}
+
+trait Named: Show {
+  fn kind() -> String
+  fn joined(self, others: List[Self]) -> String
+  fn run[T, E](self, action: fn(String) -> T / E) -> T / E
+}
+
+impl Show for String {
+  fn show(self) -> String { "<${self}>" }
+}
+
+impl Named for String {
+  fn kind() -> String { "text" }
+  fn joined(self, others: List[Self]) -> String {
+    match others { [] => self, [first, ..rest] => "${self}${first.joined(rest)}" }
+  }
+  fn run[T, E](self, action: fn(String) -> T / E) -> T / E { action(self) }
+}
+
+impl[T: Show] Show for List[T] {
+  fn show(self) -> String {
+    match self { [] => ".", [first, ..rest] => "${first.show()}${rest.show()}" }
+  }
+}
+
+fn shown[T: Show](value: T) -> String { value.twice() }
+fn described[T: Named](value: T) -> String {
+  "${T.kind()} ${value.joined([value])} ${value.show()}"
+}
+
+test "calls use the functions of the type inside" {
+  let name = Name(Text("a"))
+  assert(name.show() == "<a>" && name.twice() == "<a><a>" && Name.kind() == "text")
+  assert(name.joined([Name(Text("b"))]) == "ab")
+}
+
+test "generic functions do as well" {
+  assert(shown(Name(Text("a"))) == "<a><a>" && described(Name(Text("a"))) == "text aa <a>")
+}
+
+test "types with parameters" {
+  assert(shown(Box("a")) == "<a><a>" && shown(Box(Name(Text("a")))) == "<a><a>")
+  assert(Many(["a", "b"]).show() == "<a><b>." && Many(["a"]).debug() == "[\"a\"]")
+  assert(Many(["a"]) == Many(["a"]) && Many(["a"]) != Many([]) && Box(1) == Box(1))
+}
+
+test "a type that contains itself" {
+  let tree = Tree([Tree([]), Tree([Tree([])])])
+  assert(tree.show() == "...." && tree == tree && tree != Tree([]))
+}
+
+test "effects and other type parameters of the function" {
+  let name = Name(Text("a"))
+  let found: Result[i32, String] = try name.run(|text| Fail.raise(text))
+  assert(found == Err("a") && name.run(|_| 5) == 5)
+}
+
+test "functions as values" {
+  let show = Name.show
+  assert(show(Name(Text("a"))) == "<a>")
+}

@@ -51,13 +51,13 @@ type B = | One(Plain) deriving (Debug)
 opaque type C = Plain deriving (Display)
 => main:1 error[TYP-24] `Display`: text for people cannot be generated, so write `impl Display for ...`
 => main:3 error[TYP-25] `Plain`: `Plain` does not implement `Debug`
-=> main:4 error[TYP-25] `Plain`: `Plain` does not implement `Display`
+=> main:4 error[MOD-17] `Display`: `Plain` does not implement `Display` (an `opaque` type passes on what the type inside of it has)
 
 trait Eq { fn same(self) -> Bool }
 type A[T] = { x: T } deriving (Eq)
 opaque type B = i32 deriving (Eq)
 => main:2 error[TYP-24] `Eq`: only the trait `Eq` of the prelude can be derived, and this is another one
-=> main:3 error[TYP-24] `Eq`: deriving this trait is not supported yet
+=> main:3 error[MOD-17] `Eq`: `i32` does not implement `Eq` (an `opaque` type passes on what the type inside of it has)
 
 type A[T] = i32 deriving (Eq)
 type B[once T] = { x: T } deriving (Eq)
@@ -67,3 +67,39 @@ type D = { x: i32 } deriving (Eq.Ord)
 => main:2 error[MODE-01] `T`: `once` is not supported yet
 => main:3 error[EFF-38] `C`: types with effects as arguments are not supported yet
 => main:4 error[TYP-10] `Ord`: a variant is not a type; write the type it belongs to
+
+trait Show { fn show(self) -> String }
+trait Make { fn make() -> Option[Self] }
+trait Each { fn each(self, f: fn(Self) -> Unit) -> Unit }
+trait Stop { fn stop(self) -> Unit / {Fail[Self]} }
+trait Fine { fn fine(self, f: fn() -> Self) -> Unit }
+trait Sized: Show { fn size(self) -> i32 }
+impl Show for i32 { fn show(self) -> String { "" } }
+impl Sized for i32 { fn size(self) -> i32 { self } }
+impl Fine for i32 { fn fine(self, f: fn() -> Self) -> Unit {} }
+impl[T: Show] Show for List[T] { fn show(self) -> String { "" } }
+opaque type A = i32 deriving (Add, Make, Each, Stop, Fine, Show)
+opaque type B = String deriving (Show)
+opaque type C = List[String] deriving (Show)
+opaque type D = i32 deriving (Sized)
+opaque type E = Missing deriving (Show)
+opaque type F = i32 deriving (Missing, i32, Show, Show)
+opaque type G = G deriving (Show)
+opaque type H = I deriving (Show)
+opaque type I = H deriving (Show)
+opaque type J = { x: i32 } deriving (Show)
+=> main:11 error[MOD-17] `Add`: `Add` cannot be derived, because of its function `add` (it could create values of this type that this module never checked; write `impl Add for ...`, so that the module can check them)
+=> main:11 error[MOD-17] `Make`: `Make` cannot be derived, because of its function `make` (it could create values of this type that this module never checked; write `impl Make for ...`, so that the module can check them)
+=> main:11 error[MOD-17] `Each`: `Each` cannot be derived, because of its function `each` (it could create values of this type that this module never checked; write `impl Each for ...`, so that the module can check them)
+=> main:11 error[MOD-17] `Stop`: `Stop` cannot be derived, because of its function `stop` (it could create values of this type that this module never checked; write `impl Stop for ...`, so that the module can check them)
+=> main:12 error[MOD-17] `Show`: `String` does not implement `Show` (an `opaque` type passes on what the type inside of it has)
+=> main:13 error[MOD-17] `Show`: `String` does not implement `Show` (so `List[String]` does not implement `Show` either) (an `opaque` type passes on what the type inside of it has)
+=> main:14 error[TYP-36] `Sized`: this also needs an implementation of `Show` for `D`
+=> main:15 error[MOD-24] `Missing`: there is no type called `Missing` here
+=> main:16 error[MOD-24] `Missing`: there is no trait called `Missing` here
+=> main:16 error[TYP-20] `i32`: this is not a trait
+=> main:16 error[TYP-22] `Show`: `Show` is already implemented for `F`, or for some of these types [line 16: the other implementation]
+=> main:17 error[MOD-17] `Show`: nothing here has the functions of `Show`, because this type only contains itself
+=> main:18 error[MOD-17] `Show`: nothing here has the functions of `Show`, because this type only contains itself
+=> main:19 error[MOD-17] `Show`: nothing here has the functions of `Show`, because this type only contains itself
+=> main:20 error[TYP-24] `J`: deriving this trait is not supported yet

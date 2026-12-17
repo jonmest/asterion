@@ -158,3 +158,16 @@ fn nothing_runs_if_there_is_an_error() {
     assert!(outcome.errors.contains("PRG-02"), "{}", outcome.errors);
     assert_eq!((outcome.output.as_str(), outcome.code), ("", Some(1)));
 }
+
+// [MOD-17], [PRG-05]
+#[test]
+fn an_opaque_failure_has_the_text_of_the_type_inside() {
+    let program = "
+opaque type Problem = String deriving (Display)
+
+fn main() -> Unit / {Fail[Problem]} { Fail.raise(Problem(\"disk full\")) }
+";
+    let outcome = run_main("run_opaque_failure", program);
+    assert_eq!(outcome.errors, "error: disk full\n");
+    assert_eq!(outcome.code, Some(1));
+}

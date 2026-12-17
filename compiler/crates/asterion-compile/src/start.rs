@@ -1,7 +1,7 @@
 //! How a program starts.
 
 use asterion_check::{Context, Failures};
-use asterion_core::{Failure, Start, Used};
+use asterion_core::{Failure, Start};
 use asterion_diag::{Diagnostics, Location, ice};
 use asterion_span::{ItemId, NodeId};
 
@@ -56,12 +56,7 @@ fn in_core(
         let text = asterion_check::called(&failure.text, context)?;
         Some(Failure {
             effect: translation.ty(failure.effect)?,
-            text: Used {
-                function: text.item,
-                types: translation.all(&text.arguments)?,
-                evidence: translation.all_evidence(&text.evidence)?,
-                member: None,
-            },
+            text: translation.called(&text)?,
         })
     });
     Some(Start {

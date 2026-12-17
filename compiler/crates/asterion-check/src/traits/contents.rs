@@ -1,14 +1,15 @@
 //! What an implementation consists of: a function for each one in the trait, and the implementations
 //! of the traits that its trait requires (TYP-36).
 
-use asterion_resolve::ParamId;
-use asterion_span::{ItemId, Symbol, UnorderedMap};
+use asterion_span::{ItemId, NodeId, Symbol, UnorderedMap};
 
-use crate::checked::Evidence;
+use crate::checked::{Evidence, Use};
 use crate::context::{Context, Implemented};
+use crate::program::links;
+use crate::program::links::Called;
 use crate::traits::functions;
 use crate::traits::search::{Missing, Search};
-use crate::types::ty::{Ty, TyId, Types};
+use crate::types::ty::{TyId, Types};
 use crate::types::unify::{Mismatch, Unifier};
 use crate::types::written;
 
@@ -17,6 +18,8 @@ use crate::types::written;
 pub struct Contents {
     /// All types in it.
     pub types: Types,
+    /// The type that it is for.
+    pub target: TyId,
     /// One for each function of the trait, in the order of the trait.
     pub functions: Vec<Part>,
     /// How its type implements the traits that its trait requires.
@@ -39,14 +42,24 @@ pub struct Part {
     pub name: Symbol,
     /// The function in the trait.
     pub wanted: ItemId,
-    /// Its own function. If it has none, this is the one in the trait, which has a body.
-    pub item: ItemId,
-    /// What the type parameters stand for that come from around the function.
-    pub arguments: Box<[TyId]>,
+    /// Where it comes from.
+    pub source: Source,
+}
+
+/// Where a function of an implementation comes from.
+#[derive(Debug)]
+pub enum Source {
+    /// The implementation has it. Its first type parameters are those of the implementation.
+    Own(ItemId),
+    /// The function in the trait has a body.
+    Trait,
+    /// The type inside of an `opaque` type has it (MOD-17).
+    Inside(Called),
 }
 
 /// Finds the parts of an implementation. Returns `None` for everything else, and for an
 /// implementation whose mistakes make them unknown.
+#[must_use]
 pub fn contents(item: ItemId, context: &Context<'_>) -> Option<Contents> {
     let found = context.implementation(item)?;
     let declared = context.declared_trait(found.implementation.of.ok()?)?;
@@ -60,6 +73,7 @@ pub fn contents(item: ItemId, context: &Context<'_>) -> Option<Contents> {
     }
     let traits = required_traits(found, context);
     let required = required(found, context, target, &mut unifier);
+    let inside = inside(found, context, &mut unifier);
     let mut types = Types::default();
     let mut done = UnorderedMap::default();
     let mut finish = |ty| unifier.finish(ty, &mut types, &mut done, 0);
@@ -70,30 +84,64 @@ pub fn contents(item: ItemId, context: &Context<'_>) -> Option<Contents> {
     });
     let required = required.collect();
     let target = finish(target).ok()?;
-    let parameters = (0..found.signature.generics.len()).map(ParamId::new);
-    let parameters: Box<[_]> = parameters.map(|id| types.add(Ty::Param(id))).collect();
+    let inside = match inside {
+        Some(Inside { ty, evidence }) => {
+            let evidence = finish_evidence(evidence.ok()?, &mut finish).ok()?;
+            Some((finish(ty).ok()?, evidence))
+        }
+        None => None,
+    };
     let own = &found.implementation.members;
     let functions = declared.members.iter().filter_map(|wanted| {
-        if let Some(own) = own.iter().find(|own| own.name == wanted.name) {
-            return Some(Part {
-                name: wanted.name,
-                wanted: wanted.item,
-                item: own.item,
-                arguments: parameters.clone(),
-            });
-        }
-        wanted.has_body.then(|| Part {
+        let source = if let Some((ty, evidence)) = &inside {
+            let used = Use {
+                item: wanted.item,
+                arguments: [*ty].into(),
+                evidence: [evidence.clone()].into(),
+                node: NodeId::ROOT,
+            };
+            Source::Inside(links::called(&used, context)?)
+        } else if let Some(own) = own.iter().find(|own| own.name == wanted.name) {
+            Source::Own(own.item)
+        } else {
+            wanted.has_body.then_some(Source::Trait)?
+        };
+        Some(Part {
             name: wanted.name,
             wanted: wanted.item,
-            item: wanted.item,
-            arguments: [target].into(),
+            source,
         })
     });
     Some(Contents {
         functions: functions.collect(),
+        target,
         types,
         required,
     })
+}
+
+/// The type inside of an `opaque` type.
+pub(crate) struct Inside {
+    pub(crate) ty: TyId,
+    /// How it implements the trait.
+    pub(crate) evidence: Result<Evidence, Missing>,
+}
+
+/// The type whose functions an implementation passes on. Returns
+/// `None` if the implementation has functions of its own.
+pub(crate) fn inside(
+    found: Implemented<'_>,
+    context: &Context<'_>,
+    unifier: &mut Unifier,
+) -> Option<Inside> {
+    let (inside, of) = (found.implementation.inside?, found.implementation.of.ok()?);
+    let ty = functions::written_in(found, inside, context, &mut unifier.types);
+    let evidence = if unifier.types.has_error(ty) {
+        Ok(Evidence::Error)
+    } else {
+        Search::new(*context, &found.signature.generics, unifier).find(ty, of)
+    };
+    Some(Inside { ty, evidence })
 }
 
 /// How the type of an implementation implements each trait that its trait requires.

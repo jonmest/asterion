@@ -1,4 +1,4 @@
-//! The code of derived `Debug`, and of `Display` for an `opaque` type.
+//! The code of derived `Debug`.
 
 use asterion_span::NodeId;
 
@@ -39,11 +39,6 @@ impl Writer<'_> {
     }
 
     fn variant(&mut self, parts: &Parts, values: &[ExprId]) -> ExprId {
-        let Some(variant) = parts.variant else {
-            // An `opaque` type passes on what the type inside does (MOD-17).
-            let node = parts.nodes.first().copied().unwrap_or(self.node);
-            return self.call(values, node);
-        };
         let mut all = Vec::new();
         for (position, (value, node)) in values.iter().zip(&parts.nodes).enumerate() {
             let labels = parts.labels.as_ref();
@@ -54,7 +49,7 @@ impl Writer<'_> {
                 node: *node,
             });
         }
-        let name = self.symbols.text(variant);
+        let name = self.symbols.text(parts.variant);
         self.with_parts(&name, all)
     }
 

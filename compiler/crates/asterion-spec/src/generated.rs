@@ -90,7 +90,7 @@ impl SpecRule {
     /// `MOD-16`
     pub const MOD_16: Self = Self { id: "MOD-16", text: "At runtime, an opaque type wrapping a single underlying type SHALL have zero representation overhead (erased to the underlying layout)." };
     /// `MOD-17`
-    pub const MOD_17: Self = Self { id: "MOD-17", text: "An opaque type MAY selectively forward trait implementations from its underlying type via `deriving (Trait1, Trait2)`, provided the underlying type implements those traits. A trait with a function that returns a `Self` value, alone or inside another type, SHALL NOT be forwarded, because it could create values that skip the module's checks (e.g., `Add`)." };
+    pub const MOD_17: Self = Self { id: "MOD-17", text: "An opaque type MAY selectively forward trait implementations from its underlying type via `deriving (Trait1, Trait2)`, provided the underlying type implements those traits. A trait with a function that gives out a `Self` value SHALL NOT be forwarded, because it could create values that skip the module's checks. Such a function returns one, alone or inside another type (e.g., `Add`), fails with one, or calls a function that it was given with one." };
     /// `MOD-18`
     pub const MOD_18: Self = Self { id: "MOD-18", text: "Opaque types SHALL NOT implicitly coerce to or from their underlying type across module boundaries." };
     /// `MOD-19`

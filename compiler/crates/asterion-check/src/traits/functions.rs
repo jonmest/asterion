@@ -44,10 +44,20 @@ pub(crate) fn self_type(
 
 /// The type that an implementation is for.
 pub(crate) fn target(found: Implemented<'_>, context: &Context<'_>, types: &mut Types) -> TyId {
+    written_in(found, found.implementation.target, context, types)
+}
+
+/// A type that is written in the signature of an implementation.
+pub(crate) fn written_in(
+    found: Implemented<'_>,
+    ty: TypeId,
+    context: &Context<'_>,
+    types: &mut Types,
+) -> TyId {
     let arguments = checker::own_parameters(found.item, found.signature, context, types);
     let source = Source::new(&found.signature.types, &arguments);
     Written::silent(*context, found.item, types, |written| {
-        written.ty(found.implementation.target, source)
+        written.ty(ty, source)
     })
 }
 

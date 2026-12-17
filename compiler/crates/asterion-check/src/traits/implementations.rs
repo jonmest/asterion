@@ -8,6 +8,7 @@ use asterion_spec::SpecRule;
 use crate::checker;
 use crate::context::{Context, Implemented};
 use crate::traits::contents;
+use crate::traits::passed_on;
 use crate::traits::search;
 use crate::traits::search::{Instance, Missing};
 use crate::types::display::Writer;
@@ -100,12 +101,30 @@ pub(crate) fn check(
     check.package(of, unifier.types.get(target));
     check.overlap(of, &unifier.types, target);
     if let Some(declared) = context.declared_trait(of) {
-        check.missing(of, declared);
+        if implementation.inside.is_some() {
+            passed_on::check(
+                check.implemented(),
+                of,
+                declared,
+                context,
+                check.diagnostics,
+            );
+        } else {
+            check.missing(of, declared);
+        }
         check.required(target, &mut unifier);
     }
 }
 
-impl Check<'_, '_> {
+impl<'state> Check<'_, 'state> {
+    fn implemented(&self) -> Implemented<'state> {
+        Implemented {
+            item: self.item,
+            signature: self.signature,
+            implementation: self.implementation,
+        }
+    }
+
     fn place(&self, node: NodeId) -> Location {
         Location::node(self.item, node)
     }
@@ -202,26 +221,16 @@ impl Check<'_, '_> {
         if written::has_row_parameters(other.signature) {
             return false;
         }
-        let own = Implemented {
-            item: self.item,
-            signature: self.signature,
-            implementation: self.implementation,
-        };
         let mut unifier = Unifier::new();
-        let own = Instance::new(own, self.context, &mut unifier).target;
+        let own = Instance::new(self.implemented(), self.context, &mut unifier).target;
         let other = Instance::new(other, self.context, &mut unifier).target;
         !unifier.types.has_error(other) && unifier.compare(own, other) != Comparison::Different
     }
 
     /// The type also has to implement the traits that the trait requires (TYP-36).
     fn required(&mut self, target: TyId, unifier: &mut Unifier) {
-        let own = Implemented {
-            item: self.item,
-            signature: self.signature,
-            implementation: self.implementation,
-        };
         let generics = &self.signature.generics;
-        for found in contents::required(own, &self.context, target, unifier) {
+        for found in contents::required(self.implemented(), &self.context, target, unifier) {
             let Err(missing) = found else { continue };
             let Missing::Implementation { ty, of } = missing else {
                 self.report(

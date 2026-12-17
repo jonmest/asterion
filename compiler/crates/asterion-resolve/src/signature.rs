@@ -74,6 +74,9 @@ pub struct Implementation {
     pub node: NodeId,
     /// The type.
     pub target: TypeId,
+    /// The type that `target` wraps, if this comes from `deriving` on an `opaque` type. All functions
+    /// are then those of that type (MOD-17).
+    pub inside: Option<TypeId>,
     /// Its functions. Their first type parameters are those of the implementation.
     pub members: Vec<Member>,
 }
@@ -245,6 +248,7 @@ pub fn signature(
                     None => Err(lowering.missing(NodeId::ROOT)),
                 },
                 target: lowering.optional_type(item.target().as_ref(), NodeId::ROOT),
+                inside: None,
                 members: declaration.members.clone(),
             })
         }

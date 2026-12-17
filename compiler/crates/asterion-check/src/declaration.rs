@@ -120,16 +120,18 @@ fn unsupported(
     signature: &Signature,
     context: &Context<'_>,
 ) -> Option<(SpecRule, &'static str)> {
-    if let SignatureKind::Type(_, derived) = &signature.kind {
+    if let SignatureKind::Type(definition, derived) = &signature.kind {
         if written::has_row_parameters(signature) {
             return Some((SpecRule::EFF_38, written::ROW_PARAMETERS));
         }
-        // The resolver writes the implementations that it can.
+        // The resolver writes the implementations that it can. An `opaque` type around another passes
+        // on all others (MOD-17).
+        let is_wrapper = matches!(definition, TypeDefinition::Wrapper(_));
         let can_derive = |derived: &Derived| {
             let is_written = derived.of.is_ok_and(|of| {
                 ["Eq", "Ord", "Debug", "Display"].contains(&context.text(of.name).as_str())
             });
-            derived.of.is_err() || is_written && derived.function.is_none()
+            derived.of.is_err() || (is_written || is_wrapper) && derived.function.is_none()
         };
         let is_supported = derived.iter().all(can_derive);
         return (!is_supported).then_some((SpecRule::TYP_24, "deriving this trait is"));

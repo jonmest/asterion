@@ -61,8 +61,9 @@ pub struct Member {
     pub name: String,
     /// The function in the trait.
     pub wanted: ItemId,
-    /// The function of the implementation, or the one with a body in the trait. The types and the
-    /// evidence are only for what comes from around the function.
+    /// The function of the implementation, the one with a body in the trait, or, for an `opaque`
+    /// type, the one of the type inside (MOD-17). The types and the evidence are only for what comes
+    /// from around the function.
     pub used: Used,
 }
 

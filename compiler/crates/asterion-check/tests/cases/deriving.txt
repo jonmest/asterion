@@ -32,3 +32,24 @@ type A[T] = i32 deriving (Eq)
 type B[once T] = { x: T } deriving (Eq)
 type C[E] = { run: fn() -> Unit / E } deriving (Eq, Ord)
 type D = { x: i32 } deriving (Eq.Ord)
+----
+trait Show { fn show(self) -> String }
+trait Make { fn make() -> Option[Self] }
+trait Each { fn each(self, f: fn(Self) -> Unit) -> Unit }
+trait Stop { fn stop(self) -> Unit / {Fail[Self]} }
+trait Fine { fn fine(self, f: fn() -> Self) -> Unit }
+trait Sized: Show { fn size(self) -> i32 }
+impl Show for i32 { fn show(self) -> String { "" } }
+impl Sized for i32 { fn size(self) -> i32 { self } }
+impl Fine for i32 { fn fine(self, f: fn() -> Self) -> Unit {} }
+impl[T: Show] Show for List[T] { fn show(self) -> String { "" } }
+opaque type A = i32 deriving (Add, Make, Each, Stop, Fine, Show)
+opaque type B = String deriving (Show)
+opaque type C = List[String] deriving (Show)
+opaque type D = i32 deriving (Sized)
+opaque type E = Missing deriving (Show)
+opaque type F = i32 deriving (Missing, i32, Show, Show)
+opaque type G = G deriving (Show)
+opaque type H = I deriving (Show)
+opaque type I = H deriving (Show)
+opaque type J = { x: i32 } deriving (Show)

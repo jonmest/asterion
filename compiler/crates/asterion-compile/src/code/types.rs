@@ -1,7 +1,7 @@
 //! Types.
 
-use asterion_check::{Context, Evidence, Need, Ty, TyId, Types};
-use asterion_core::{Float, Integer, Number};
+use asterion_check::{Called, Context, Evidence, Need, Ty, TyId, Types};
+use asterion_core::{Float, Integer, Number, Used};
 use asterion_resolve::{Generic, Primitive};
 use asterion_span::ItemId;
 
@@ -74,6 +74,17 @@ impl Translation<'_, '_> {
 
     pub(crate) fn all_evidence(&self, all: &[Evidence]) -> Option<Box<[asterion_core::Evidence]>> {
         all.iter().map(|evidence| self.evidence(evidence)).collect()
+    }
+
+    /// A function that is called, in Core.
+    pub(crate) fn called(&self, called: &Called) -> Option<Used> {
+        let member = called.member.map(|name| self.project.text(name));
+        Some(Used {
+            function: called.item,
+            types: self.all(&called.arguments)?,
+            evidence: self.all_evidence(&called.evidence)?,
+            member,
+        })
     }
 
     /// `path` starts with a bound of the type parameter. In an implementation, the trait can promise

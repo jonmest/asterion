@@ -32,7 +32,7 @@
   - If it wraps another type, as in `opaque type Email = String`, its name creates and opens it: `Email(text)`, and `let Email(text) = email`.
   - If it is a record or sum type, its fields and variants can be used as usual.
 - **[MOD-16]** At runtime, an opaque type wrapping a single underlying type SHALL have zero representation overhead (erased to the underlying layout).
-- **[MOD-17]** An opaque type MAY selectively forward trait implementations from its underlying type via `deriving (Trait1, Trait2)`, provided the underlying type implements those traits. A trait with a function that returns a `Self` value, alone or inside another type, SHALL NOT be forwarded, because it could create values that skip the module's checks (e.g., `Add`).
+- **[MOD-17]** An opaque type MAY selectively forward trait implementations from its underlying type via `deriving (Trait1, Trait2)`, provided the underlying type implements those traits. A trait with a function that gives out a `Self` value SHALL NOT be forwarded, because it could create values that skip the module's checks. Such a function returns one, alone or inside another type (e.g., `Add`), fails with one, or calls a function that it was given with one.
 - **[MOD-18]** Opaque types SHALL NOT implicitly coerce to or from their underlying type across module boundaries.
 
 ## 6. Prelude

@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::slice;
 
 use asterion_diag::{Diagnostics, Location, Report};
-use asterion_resolve::SignatureKind;
+use asterion_resolve::{ParamId, SignatureKind};
 use asterion_span::{ItemId, NodeId, UnorderedMap, UnorderedSet};
 use asterion_spec::SpecRule;
 
@@ -19,7 +19,7 @@ use crate::context::Context;
 use crate::program::links;
 use crate::program::links::Link;
 use crate::traits::contents;
-use crate::traits::contents::Part;
+use crate::traits::contents::Source as Contained;
 use crate::types::ty::{Ty, TyId, Types};
 use crate::types::written::{Source, Written};
 use crate::{checker, declaration};
@@ -156,20 +156,28 @@ impl Graph<'_> {
         for link in links::of_evidence(required) {
             self.add_link(place, &link, &contents.types);
         }
+        let mut types = contents.types;
+        let parameters = (0..found.signature.generics.len()).map(ParamId::new);
+        let parameters: Box<[_]> = parameters.map(|id| types.add(Ty::Param(id))).collect();
         for part in contents.functions {
-            // Every use of a function that only the trait has leads to it already.
-            if part.item != part.wanted {
-                self.add_own_function(&part, context);
-                let link = Link::new(part.item, part.arguments);
-                self.add_link(place, &link, &contents.types);
+            let links = match part.source {
+                Contained::Own(own) => {
+                    self.add_own_function(part.wanted, own, context);
+                    vec![Link::new(own, parameters.clone())]
+                }
+                // Every use of a function that only the trait has leads to it already.
+                Contained::Trait => Vec::new(),
+                Contained::Inside(called) => links::of_called(&called),
+            };
+            for link in links {
+                self.add_link(place, &link, &types);
             }
         }
     }
 
     /// The type parameters of the function in the trait stand for the same types as those of the
     /// function in the implementation.
-    fn add_own_function(&mut self, part: &Part, context: &Context<'_>) {
-        let (wanted, own) = (part.wanted, part.item);
+    fn add_own_function(&mut self, wanted: ItemId, own: ItemId, context: &Context<'_>) {
         let inner = |item| {
             let signature = (context.signatures)(item)?;
             let outer = signature.enclosing?.generics;

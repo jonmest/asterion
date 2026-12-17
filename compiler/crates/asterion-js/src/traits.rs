@@ -243,6 +243,10 @@ impl Shared {
             } else {
                 &member.name
             };
+            if member.used.member.is_some() {
+                // This comes from another object, which can be further down in the file.
+                return format!("{space}  get {key}() {{ return {value}; }},\n");
+            }
             format!("{space}  {key}: {value},\n")
         });
         // The other object can be further down in the file, so it is looked up later.
