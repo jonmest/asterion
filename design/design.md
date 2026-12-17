@@ -40,6 +40,7 @@ Effects do the work of several features in other languages:
 | `spec/` | Exactly what the language does |
 | `later/` | Ideas that are worked out but not part of the language now |
 | `plan.md` | What happens next |
+| `effects.md` | Which effects there are, and which work |
 | `engineering.md` | How we build the compiler |
 | `decisions/` | Why things are the way they are |
 | `examples/` | Larger programs. Some use ideas from `later/` |

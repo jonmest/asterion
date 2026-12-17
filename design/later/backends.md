@@ -59,14 +59,4 @@
   - A module without a file for the platform being built is a compile-time error only if something imports it.
 
 ## Which System Effects Exist Where
-| Effect | Purpose | Native | Browser | Server-side JS |
-|---|---|---|---|---|
-| `Async` | Tasks, channels, and timers | yes | yes | yes |
-| `Console` | Standard input and output | yes | output only | yes |
-| `Clock` | Current time | yes | yes | yes |
-| `Random` | Secure random numbers | yes | yes | yes |
-| `Env` | Arguments and environment variables | yes | no | yes |
-| `Files` | File system | yes | no | yes |
-| `Process` | Starting other programs | yes | no | yes |
-| `Net` | Network connections | yes | HTTP and WebSocket only | yes |
-| `IO` | Calls to foreign code | yes | yes | yes |
+The table in `../effects.md` says it for each target.
