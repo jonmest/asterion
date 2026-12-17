@@ -27,3 +27,5 @@ fn main() -> Unit / {Console, Fail[String], Fail[Problem]} {
   if true { Fail.raise("b") }
   Fail.raise(Missing)
 }
+----
+fn main() -> Unit / {Fail[List[i32]], Fail[()]} { if true { Fail.raise([1]) }; Fail.raise(()) }

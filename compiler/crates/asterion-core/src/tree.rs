@@ -26,9 +26,27 @@ pub struct Program {
     pub implementations: Vec<Implementation>,
     /// All tests, in the same order.
     pub tests: Vec<Test>,
-    /// The function that the program starts with. It has no parameters and returns `Unit`. Its only
-    /// effects are `Fail` and those of the system (PRG-03). `None` if the program is a library.
-    pub main: Option<ItemId>,
+    /// How the program starts. `None` if it is a library.
+    pub main: Option<Start>,
+}
+
+/// How a program starts.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Start {
+    /// The function `main`. It has no parameters and returns `Unit`. Its only effects are `Fail` and
+    /// those of the system (PRG-03).
+    pub function: ItemId,
+    /// The failures that can end the program.
+    pub failures: Vec<Failure>,
+}
+
+/// A failure that can end the program.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Failure {
+    /// The effect, such as `Fail[String]`.
+    pub effect: Ty,
+    /// The function that writes the failure as text (PRG-05).
+    pub text: Used,
 }
 
 /// A function.

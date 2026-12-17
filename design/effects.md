@@ -33,7 +33,7 @@ The rules are in `spec/04-effects.md` and `spec/10-programs.md`. This page lists
 |---|---|---|---|
 | `asterion run`, starting at `main` | `PRG-01` | done | |
 | What `main` returns | `PRG-02` | partial | `ExitCode`, which no rule defines yet |
-| Effects of `main` | `PRG-03` | partial | `Fail[X]` works only for whole numbers, `Bool`, `String`, and `Unit`. Other types wait for the trait `Display` |
+| Effects of `main` | `PRG-03` | done | |
 | Exit codes after a failure or a panic | `PRG-05` | done | |
 | Running `defer` after Ctrl-C | `PRG-05` | deferred | Tasks. Until then, the program ends at once, because Node cannot interrupt running code |
 | Own handlers for system effects, as in tests | `PRG-07` | done | |

@@ -29,7 +29,12 @@ impl Program {
         for test in &self.tests {
             search.body(&test.body);
         }
-        search.left.extend(self.main);
+        if let Some(start) = &self.main {
+            search.left.push(start.function);
+            for failure in &start.failures {
+                search.used(&failure.text);
+            }
+        }
         let used = search.finish();
         self.functions
             .retain(|function| used.contains(&function.id));

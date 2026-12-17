@@ -7,6 +7,7 @@ mod code;
 mod compilation;
 mod files;
 mod project;
+mod start;
 
 pub use compilation::{Compilation, compile};
 pub use files::Source;

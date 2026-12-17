@@ -1,6 +1,6 @@
 //! Whole programs.
 
-use asterion_core::{Body, Function, Program, Test, Ty};
+use asterion_core::{Body, Failure, Function, Program, Test, Ty};
 use asterion_span::{ItemId, UnorderedMap};
 
 use crate::code::{Code, Shared};
@@ -10,7 +10,7 @@ use crate::effects::hidden::HiddenParameters;
 use crate::keys::Keys;
 use crate::names::Names;
 use crate::traits;
-use crate::traits::{OWN, Signatures};
+use crate::traits::{OWN, Scope, Signatures};
 use crate::values;
 
 const RUNTIME: &str = include_str!("runtime.js");
@@ -34,10 +34,11 @@ pub fn tests(program: &Program) -> String {
 #[must_use]
 pub fn start(program: &Program) -> Option<String> {
     let mut functions = program.functions.iter();
-    let main = functions.find(|function| Some(function.id) == program.main)?;
+    let start = program.main.as_ref()?;
+    let main = functions.find(|function| function.id == start.function)?;
     let shared = shared(program);
     let name = shared.functions.get(&main.id)?;
-    let handlers = system_handlers(&main.body, &shared);
+    let handlers = system_handlers(&main.body, &start.failures, &shared);
     let declarations = declarations(program, &shared);
     Some(format!(
         "{declarations}\n$.start(($fail) => {name}({handlers}));\n"
@@ -45,7 +46,7 @@ pub fn start(program: &Program) -> Option<String> {
 }
 
 /// The handlers for the effects of `main`, which the runtime provides.
-fn system_handlers(main: &Body, shared: &Shared) -> String {
+fn system_handlers(main: &Body, failures: &[Failure], shared: &Shared) -> String {
     if main.effects.is_pure() {
         return String::new();
     }
@@ -54,8 +55,10 @@ fn system_handlers(main: &Body, shared: &Shared) -> String {
             return None;
         };
         let key = shared.keys.text(effect);
-        Some(if name == "Fail" {
-            format!("{key}: $fail")
+        let failure = failures.iter().find(|failure| failure.effect == *effect);
+        Some(if let Some(Failure { text, .. }) = failure {
+            let text = shared.function_value(text, Scope::new(&[]));
+            format!("{key}: $fail({text})")
         } else {
             format!("{key}: $.system.{name}")
         })

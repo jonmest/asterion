@@ -183,16 +183,18 @@ const $ = (() => {
 
     system,
 
-    // Runs `main`. Setting the exit code lets Node write everything before it ends.
+    // Runs `main`, and gives it a handler for each kind of failure, which needs a function that
+    // writes the failure as text. Setting the exit code lets Node write everything before it ends.
     start: (main) => {
-      const found = problem(main);
+      const found = problem((handler) =>
+        main((text) => ({ raise: (error) => handler.raise(text(error)) })),
+      );
       if (found === undefined) return;
       if ("panic" in found) {
         console.error(`panic: ${found.panic}`);
         process.exitCode = 101;
       } else {
-        const { error } = found;
-        console.error(`error: ${typeof error === "string" ? error : show(error)}`);
+        console.error(`error: ${found.error}`);
         process.exitCode = 1;
       }
     },

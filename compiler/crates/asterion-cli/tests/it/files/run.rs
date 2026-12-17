@@ -98,6 +98,36 @@ fn main() -> Unit / {{Console, Fail[{ty}]}} {{
     }
 }
 
+// [PRG-03], [PRG-05]
+#[test]
+fn every_failure_with_display_can_end_the_program() {
+    let program = "import std/console.{Console}
+
+type Problem = | NotFound(i32) | Closed
+type Wrapped[T] = { cause: T }
+
+impl Display for Problem {
+  fn display(self) -> String {
+    match self { NotFound(id) => \"there is no order ${id}\", Closed => \"closed\" }
+  }
+}
+impl[T: Display] Display for Wrapped[T] {
+  fn display(self) -> String { \"failed: ${self.cause}\" }
+}
+
+fn main() -> Unit / {Console, Fail[Problem], Fail[Wrapped[Problem]]} {
+  defer Console.print(\"done\")
+  if CONDITION { Fail.raise(NotFound(3)) }
+  Fail.raise(Wrapped { cause: Closed })
+}
+";
+    for (condition, shown) in [("true", "there is no order 3"), ("false", "failed: closed")] {
+        let outcome = run_main("run_display", &program.replace("CONDITION", condition));
+        assert_eq!(outcome.errors, format!("error: {shown}\n"));
+        assert_eq!((outcome.output.as_str(), outcome.code), ("done\n", Some(1)));
+    }
+}
+
 // [PRG-05]
 #[test]
 fn a_panic_ends_the_program() {

@@ -212,7 +212,8 @@ impl Project {
 fn start(context: &Context<'_>) -> Option<Diagnostics> {
     let main = asterion_check::main_function(context)?;
     let signature = (context.signatures)(main)?;
-    Some(asterion_check::check_main(main, signature, context))
+    let (_, problems) = asterion_check::check_main(main, signature, context);
+    Some(problems)
 }
 
 fn implementations(signatures: &[(ItemId, Signature)]) -> Implementations {

@@ -124,7 +124,8 @@ fn required_traits(found: Implemented<'_>, context: &Context<'_>) -> Vec<ItemId>
     traits
 }
 
-fn finish_evidence(
+/// Replaces the variables that are left in evidence after a search.
+pub(crate) fn finish_evidence(
     evidence: Evidence,
     finish: &mut dyn FnMut(TyId) -> Result<TyId, Mismatch>,
 ) -> Result<Evidence, Mismatch> {

@@ -46,7 +46,8 @@ impl Keys {
         }
         // The runtime provides handlers for the effects of tests and `main`.
         let mut functions = program.functions.iter();
-        let main = functions.find(|function| Some(function.id) == program.main);
+        let start = program.main.as_ref().map(|start| start.function);
+        let main = functions.find(|function| Some(function.id) == start);
         let main = main.map(|function| &function.body);
         let tests = program.tests.iter().map(|test| &test.body);
         for body in tests.chain(main) {

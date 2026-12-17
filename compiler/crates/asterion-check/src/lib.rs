@@ -26,7 +26,7 @@ pub use declaration::check_signature;
 pub use program::circles::circular_values;
 pub use program::growth::endless_types;
 pub use program::links::{Called, called};
-pub use program::start::{check_main, main_function};
+pub use program::start::{Failure, Failures, check_main, main_function};
 pub use traits::contents::{Contents, Part, Required, contents};
 pub use traits::functions::{Effects, effects, needs};
 pub use traits::implementations::Implementations;

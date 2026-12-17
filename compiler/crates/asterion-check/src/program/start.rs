@@ -2,13 +2,17 @@
 
 use asterion_diag::{Diagnostics, Location, Report};
 use asterion_resolve::{FunctionSignature, ItemKind, Primitive, Signature, SignatureKind};
-use asterion_span::{ItemId, NodeId};
+use asterion_span::{ItemId, NodeId, UnorderedMap};
 use asterion_spec::SpecRule;
 
+use crate::checked::Use;
 use crate::context::Context;
+use crate::traits::contents;
+use crate::traits::search;
+use crate::traits::search::Search;
 use crate::types::display::Writer;
 use crate::types::ty::{Ty, TyId, Types};
-use crate::types::written;
+use crate::types::unify::Unifier;
 use crate::types::written::{Source, Written};
 
 /// The module that a program starts in, and the name of the function in it (PRG-01).
@@ -23,18 +27,40 @@ pub fn main_function(context: &Context<'_>) -> Option<ItemId> {
     (item.kind == ItemKind::Function).then_some(item.id)
 }
 
+/// The failures that can leave `main`.
+#[derive(Debug, Default)]
+pub struct Failures {
+    /// The types in them.
+    pub types: Types,
+    /// All of them, in the order of the code.
+    pub all: Vec<Failure>,
+}
+
+/// A failure that can leave `main`.
+#[derive(Debug)]
+pub struct Failure {
+    /// The effect, such as `Fail[String]`.
+    pub effect: TyId,
+    /// The function that writes the failure as text.
+    pub text: Use,
+}
+
 /// Checks that the program can start with `main`, which nobody calls (PRG-02, PRG-03).
 #[must_use]
-pub fn check_main(main: ItemId, signature: &Signature, context: &Context<'_>) -> Diagnostics {
+pub fn check_main(
+    main: ItemId,
+    signature: &Signature,
+    context: &Context<'_>,
+) -> (Failures, Diagnostics) {
     let mut diagnostics = Diagnostics::default();
     let SignatureKind::Function(function) = &signature.kind else {
-        return diagnostics;
+        return (Failures::default(), diagnostics);
     };
     let place = context.name_of(main);
     if !signature.generics.is_empty() {
         let message = "`main` cannot have type parameters";
         diagnostics.error(Report::new(SpecRule::PRG_02, place, message));
-        return diagnostics;
+        return (Failures::default(), diagnostics);
     }
     if !function.parameters.is_empty() {
         let message = "`main` cannot have parameters";
@@ -46,8 +72,32 @@ pub fn check_main(main: ItemId, signature: &Signature, context: &Context<'_>) ->
         signature,
         function,
     };
-    start.check_types(&mut diagnostics);
-    diagnostics
+    let failures = start.check_types(&mut diagnostics);
+    (failures, diagnostics)
+}
+
+/// Replaces the variables that are left after the search for `Display`. Returns `None` if a type is
+/// too large for that.
+fn finished(unifier: &Unifier, failures: Vec<Failure>) -> Option<Failures> {
+    let mut types = Types::default();
+    let mut done = UnorderedMap::default();
+    let mut finish = |ty| unifier.finish(ty, &mut types, &mut done, 0);
+    let mut all = Vec::new();
+    for Failure { effect, text } in failures {
+        let arguments = text.arguments.iter().map(|ty| finish(*ty));
+        let arguments = arguments.collect::<Result<_, _>>().ok()?;
+        let evidence = text.evidence.into_iter();
+        let evidence = evidence.map(|evidence| contents::finish_evidence(evidence, &mut finish));
+        let evidence = evidence.collect::<Result<_, _>>().ok()?;
+        let effect = finish(effect).ok()?;
+        let text = Use {
+            arguments,
+            evidence,
+            ..text
+        };
+        all.push(Failure { effect, text });
+    }
+    Some(Failures { types, all })
 }
 
 /// The signature of `main`.
@@ -60,10 +110,11 @@ struct Start<'program, 'context> {
 
 impl Start<'_, '_> {
     /// Checks the result and the effects.
-    fn check_types(&self, diagnostics: &mut Diagnostics) {
-        let mut types = Types::default();
+    fn check_types(&self, diagnostics: &mut Diagnostics) -> Failures {
+        let mut unifier = Unifier::new();
+        let types = &mut unifier.types;
         let source = Source::new(&self.signature.types, &[]);
-        let result = Written::silent(*self.context, self.main, &mut types, |written| {
+        let result = Written::silent(*self.context, self.main, types, |written| {
             written.ty(self.function.result, source)
         });
         if !matches!(
@@ -71,44 +122,74 @@ impl Start<'_, '_> {
             Ty::Primitive(Primitive::Unit) | Ty::Error(_)
         ) {
             let node = self.signature.types[self.function.result].node;
-            let name = self.text(&types, result);
+            let name = self.text(types, result);
             let message = format!("`main` returns `Unit`, and not `{name}`");
             diagnostics.error(Report::new(SpecRule::PRG_02, self.place(node), message));
         }
+        let mut all = Vec::new();
         for written in &self.function.effects.effects {
-            let effect = Written::silent(*self.context, self.main, &mut types, |all| {
+            let types = &mut unifier.types;
+            let effect = Written::silent(*self.context, self.main, types, |all| {
                 all.effect(written, source)
             });
-            if let Some(report) = self.problem(&types, effect, self.place(written.node)) {
-                diagnostics.error(report);
-            }
+            let place = self.place(written.node);
+            all.extend(self.leaves(&mut unifier, effect, place, diagnostics));
         }
+        finished(&unifier, all).unwrap_or_else(|| {
+            let place = self.context.name_of(self.main);
+            diagnostics.error(Report::new(SpecRule::ARC_20, place, search::TOO_LARGE));
+            Failures::default()
+        })
     }
 
-    /// Why `main` cannot have an effect.
-    fn problem(&self, types: &Types, effect: TyId, place: Location) -> Option<Report> {
-        let Ty::Effect(item, arguments) = types.get(effect) else {
+    /// How an effect leaves `main` if it is a failure. Reports effects that `main` cannot have.
+    fn leaves(
+        &self,
+        unifier: &mut Unifier,
+        effect: TyId,
+        place: Location,
+        diagnostics: &mut Diagnostics,
+    ) -> Option<Failure> {
+        let Ty::Effect(item, arguments) = unifier.types.get(effect).clone() else {
             return None;
         };
-        if self.context.is_system_effect(*item) {
+        if self.context.is_system_effect(item) {
             return None;
         }
-        if self.context.fail() != Some(*item) {
-            let name = self.text(types, effect);
+        if self.context.fail() != Some(item) {
+            let name = self.text(&unifier.types, effect);
             let message = format!("nothing handles `{name}` outside of `main`");
             let report = Report::new(SpecRule::PRG_03, place, message);
-            let note = "the system only handles effects of the standard library, such as `Console` \
+            let help = "the system only handles effects of the standard library, such as `Console` \
                         from `std/console`";
-            return Some(report.note(note));
-        }
-        let error = arguments.first()?;
-        if is_shown(types.get(*error)) {
+            diagnostics.error(report.note(help));
             return None;
         }
-        let name = self.text(types, *error);
-        let what = format!("ending the program with a failure of type `{name}` is");
-        let report = Report::new(SpecRule::PRG_03, place, written::not_supported(&what));
-        Some(report.note("catch the failure in `main` with `try`"))
+        let error = arguments.first().copied()?;
+        if let Some(text) = self.display(unifier, error) {
+            return Some(Failure { effect, text });
+        }
+        let name = self.text(&unifier.types, error);
+        let message = format!(
+            "a failure of type `{name}` cannot end the program, because `{name}` does not implement \
+             `Display`"
+        );
+        let report = Report::new(SpecRule::PRG_03, place, message);
+        diagnostics.error(report.note("catch the failure in `main` with `try`"));
+        None
+    }
+
+    /// The function that writes a value as text.
+    fn display(&self, unifier: &mut Unifier, ty: TyId) -> Option<Use> {
+        let item = self.context.function_in_prelude("Display", "display")?;
+        let display = (self.context.signatures)(item)?.enclosing?.item;
+        let evidence = Search::new(*self.context, &[], unifier).find(ty, display);
+        Some(Use {
+            item,
+            arguments: [ty].into(),
+            evidence: [evidence.ok()?].into(),
+            node: NodeId::ROOT,
+        })
     }
 
     fn place(&self, node: NodeId) -> Location {
@@ -122,19 +203,5 @@ impl Start<'_, '_> {
             types,
         };
         writer.text(ty)
-    }
-}
-
-/// Whether it is clear how to write a value of this type, even without `Display`.
-fn is_shown(ty: &Ty) -> bool {
-    match ty {
-        Ty::Primitive(_) | Ty::Error(_) => true,
-        Ty::Named(..)
-        | Ty::Param(_)
-        | Ty::Tuple(_)
-        | Ty::Function(_)
-        | Ty::Row(_)
-        | Ty::Effect(..)
-        | Ty::Variable(_) => false,
     }
 }

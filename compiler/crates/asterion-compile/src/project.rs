@@ -14,6 +14,7 @@ use crate::code::lowering;
 use crate::code::lowering::Code;
 use crate::code::{traits, unsupported};
 use crate::files::File;
+use crate::start;
 
 /// The files of a program after parsing.
 pub(crate) struct Project<'symbols> {
@@ -66,10 +67,12 @@ impl Project<'_> {
         };
         let checked = check_code(known, &declarations, found);
         check_together(known, &declarations, &checked, found);
-        let main = check_start(known, &declarations, found);
+        let context = known.context(declarations.last()?);
+        let main = start::check(&context, found);
         if has_errors(found) {
             return None;
         }
+        let main = main.and_then(|main| start::lower(self, &main, &context, found));
         let program = Program {
             main,
             ..self.lower(known, &declarations, &checked, found)
@@ -303,19 +306,6 @@ fn check_together<'program>(
     let items: Vec<_> = items.collect();
     found.push(asterion_check::endless_types(&items, &context, &code));
     found.push(asterion_check::circular_values(&items, &context, &code));
-}
-
-/// Finds the function that the program starts with, and checks it.
-fn check_start<'program>(
-    known: Known<'program>,
-    declarations: &'program [Resolved<'program>],
-    found: &mut Vec<Diagnostics>,
-) -> Option<ItemId> {
-    let context = known.context(declarations.last()?);
-    let main = asterion_check::main_function(&context)?;
-    let signature = (known.signatures)(main)?;
-    found.push(asterion_check::check_main(main, signature, &context));
-    Some(main)
 }
 
 /// Turns the code of a function or test into Core, unless there is something that is not supported.
