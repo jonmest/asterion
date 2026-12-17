@@ -132,8 +132,19 @@ impl Checker<'_, '_> {
         })
     }
 
+    /// Says that a trait is not the one that has its name here.
+    pub(crate) fn hidden(&self, of: ItemId) -> String {
+        let of = self.text(of.name);
+        format!(
+            "something else is called `{of}` in this module, and it hides the trait that is meant"
+        )
+    }
+
     /// What to write so that a type parameter implements the trait `of`.
     pub(crate) fn how_to_ask_for(&self, parameter: ParamId, of: ItemId) -> String {
+        if self.context.is_hidden(of) {
+            return self.hidden(of);
+        }
         let of = self.text(of.name);
         let around = self.signature.enclosing.map(|enclosing| enclosing.item);
         let around = around.filter(|item| self.context.declared_trait(*item).is_some());

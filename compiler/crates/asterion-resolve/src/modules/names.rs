@@ -274,6 +274,17 @@ impl Names<'_> {
         (self.own.find(name)).or_else(in_prelude).or_else(built_in)
     }
 
+    /// What `name` stands for in the prelude, even if the module hides it.
+    #[must_use]
+    pub fn find_in_prelude(&self, name: Symbol) -> Option<Definition> {
+        let prelude = Names {
+            own: self.prelude.unwrap_or(self.own),
+            prelude: None,
+            ..*self
+        };
+        prelude.find(name)
+    }
+
     /// The type of the variant `name` where the expected type is not known (TYP-40, MOD-19).
     pub(crate) fn owner_of_variant(&self, name: Symbol) -> Option<ItemId> {
         if let [first, others @ ..] = self.own.owners(name) {

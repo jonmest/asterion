@@ -1,0 +1,19 @@
+import same_names/left.{Point}
+
+trait Eq { fn eq(self, other: Self) -> Bool { false } }
+trait Ord { fn compare(self, other: Self) -> i32 { 0 } }
+type Ordering = | Less | Greater
+
+impl Eq for Point {}
+impl Ord for Point {}
+
+test "operators use the traits of the prelude" {
+  let (small, large) = (Point { x: 1 }, Point { x: 2 })
+  assert(small == small && small != large)
+  assert(small < large && large >= small)
+  assert(!Eq.eq(small, small) && Ord.compare(small, large) == 0)
+}
+
+test "an opaque type is compared with its own implementation" {
+  assert(left.name("a") == left.name("b"))
+}

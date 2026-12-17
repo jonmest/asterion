@@ -100,11 +100,9 @@ impl<'program> Code<'program> {
         if code.ends_with_itself(body.value)
             && body.expressions.iter().any(|(_, expr)| is_closure(expr))
         {
-            let keys = code
-                .hidden_parameters
-                .iter()
-                // Other names end in a number after `$`, never in a word.
-.map(|name| format!("{name}$next"));
+            // Other names end in a number after `$`, never in a word.
+            let keys = code.hidden_parameters.iter();
+            let keys = keys.map(|name| format!("{name}$next"));
             let parameters = body.parameters.iter();
             let parameters = parameters.map(|id| names.unique(&body.variables[*id].name));
             code.changing = Some(keys.chain(parameters).collect());

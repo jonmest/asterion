@@ -100,12 +100,14 @@ impl<'program> Context<'program> {
 
     /// A declaration of the prelude.
     fn in_prelude(&self, name: &str) -> Option<Definition> {
-        let names = Names {
-            own: self.names.prelude.unwrap_or(self.names.own),
-            prelude: None,
-            ..self.names
-        };
-        names.find(self.program().symbols.intern(name))
+        self.names
+            .find_in_prelude(self.program().symbols.intern(name))
+    }
+
+    /// Whether the name of a trait means something else in this module.
+    pub(crate) fn is_hidden(&self, of: ItemId) -> bool {
+        let found = self.names.find(of.name);
+        found.is_some_and(|found| found != Definition::Trait(of))
     }
 
     /// A function of a trait in the prelude.

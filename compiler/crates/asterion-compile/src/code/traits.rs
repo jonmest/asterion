@@ -25,10 +25,17 @@ pub(crate) fn declared(
     id: ItemId,
     declared: &asterion_resolve::Trait,
     context: &Context<'_>,
-) -> Result<Trait, Diagnostics> {
+) -> Result<Trait, Vec<Diagnostics>> {
     let mut functions = Vec::new();
+    let mut problems = Vec::new();
     for member in &declared.members {
-        functions.push(wanted(project, member.item, context)?);
+        match wanted(project, member.item, context) {
+            Ok(function) => functions.push(function),
+            Err(more) => problems.push(more),
+        }
+    }
+    if !problems.is_empty() {
+        return Err(problems);
     }
     Ok(Trait {
         id,

@@ -184,7 +184,7 @@ impl Project<'_> {
             if let SignatureKind::Trait(declared) = &signature.kind {
                 match traits::declared(self, id, declared, &context) {
                     Ok(declared) => program.traits.push(declared),
-                    Err(problems) => found.push(problems),
+                    Err(problems) => found.extend(problems),
                 }
             }
             if let SignatureKind::Impl(_) = &signature.kind {

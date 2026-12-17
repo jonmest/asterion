@@ -1,2 +1,8 @@
 pub trait Show { fn show(self) -> i32 }
 impl Show for i32 { fn show(self) -> i32 { self } }
+
+pub type Point = { x: i32 } deriving (Eq, Ord)
+pub opaque type Name = String
+pub fn name(text: String) -> Name { Name(text) }
+
+impl Eq for Name { fn eq(self, other: Self) -> Bool { true } }

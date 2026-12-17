@@ -31,3 +31,21 @@ test "functions with a body in a trait call themselves in constant space" {
   let number: i32 = 1_000_000
   assert(number.run() == 0)
 }
+
+trait Named {
+  fn name(self) -> String
+  fn last_name[U: Named](self, other: U, count: i32) -> String {
+    if count == 0 { self.name() } else { other.last_name(self, count - 1) }
+  }
+}
+
+impl Named for i32 { fn name(self) -> String { "number" } }
+impl Named for Bool {
+  fn name(self) -> String { "truth" }
+  fn last_name[U: Named](self, other: U, count: i32) -> String { "own" }
+}
+
+test "a call on another type uses the implementation of that type" {
+  assert(1.last_name(2, 3) == "number")
+  assert(1.last_name(true, 1) == "own")
+}

@@ -1,7 +1,6 @@
 //! Operators.
 
-use asterion_check::Ty;
-use asterion_core::{Arithmetic, Arm, Comparison, Effects, Expr, Integer, Literal, Pattern};
+use asterion_core::{Arithmetic, Arm, Comparison, Effects, Expr, Integer, Literal, Pattern, Ty};
 use asterion_diag::ErrorReported;
 use asterion_resolve::{BinaryOperator, ExprId, Primitive, UnaryOperator};
 
@@ -20,7 +19,7 @@ enum Operation {
 /// How two values are compared, and their type.
 struct Compared {
     operator: Comparison,
-    ty: asterion_core::Ty,
+    ty: Ty,
 }
 
 impl From<BinaryOperator> for Operation {
@@ -111,12 +110,24 @@ impl Lowering<'_, '_> {
         [left, right]: [asterion_core::ExprId; 2],
     ) -> Result<Expr, ErrorReported> {
         let Some(call) = self.operator_call(id, &[left, right])? else {
-            return Ok(Expr::Compare {
-                operator,
-                ty,
-                left,
-                right,
-            });
+            return match ty {
+                Ty::Integer(_) | Ty::Bool | Ty::String | Ty::Unit => Ok(Expr::Compare {
+                    operator,
+                    ty,
+                    left,
+                    right,
+                }),
+                // Code that never has a value ends before anything is compared.
+                Ty::Never => Ok(self.expressions[left].clone()),
+                Ty::Parameter(_)
+                | Ty::Named { .. }
+                | Ty::Tuple(_)
+                | Ty::Function { .. }
+                | Ty::Row(_)
+                | Ty::Effect { .. } => {
+                    Err(self.broken(self.node(id), "it is not known how to compare this"))
+                }
+            };
         };
         // The result of `compare` that decides, and what it means.
         let (variant, when_found) = match operator {
@@ -183,7 +194,7 @@ impl Lowering<'_, '_> {
 
     /// The type of a number, or `None` if the code before the operator never returns.
     fn number_type(&mut self, id: ExprId) -> Result<Option<Integer>, ErrorReported> {
-        if let Some(Ty::Primitive(primitive)) = self.code.ty(id) {
+        if let Some(asterion_check::Ty::Primitive(primitive)) = self.code.ty(id) {
             if *primitive == Primitive::Never {
                 return Ok(None);
             }

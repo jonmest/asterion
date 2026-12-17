@@ -65,3 +65,18 @@ fn h(x: Point) -> Point { x + x }
 => main:10 error[TYP-23] `x == x`: `Plain` does not implement `Eq` (so `Pair[Plain]` does not implement `Eq` either)
 => main:12 error[TYP-23] `1`: this should be `Point`, but is `i32` [line 12: this is `Point`]
 => main:13 error[TYP-23] `x + x`: `Point` does not implement `Add`
+
+trait Eq { fn eq(self, other: Self) -> Bool }
+type Point = { x: i32 }
+impl Eq for Point { fn eq(self, other: Self) -> Bool { self.x == other.x } }
+fn f[T: Eq](a: T, b: T) -> Bool { a == b }
+fn g(a: Point, b: Point) -> Bool { a == b }
+=> main:4 error[TYP-23] `a == b`: `T` does not implement `Eq` (something else is called `Eq` in this module, and it hides the trait that is meant)
+=> main:5 error[TYP-23] `a == b`: `Point` does not implement `Eq` (something else is called `Eq` in this module, and it hides the trait that is meant)
+
+//! file: email
+pub opaque type Email = String
+//! file: main
+import email.{Email}
+fn f(a: Email, b: Email) -> Bool { a == b }
+=> main:2 error[TYP-23] `a == b`: `Email` does not implement `Eq`

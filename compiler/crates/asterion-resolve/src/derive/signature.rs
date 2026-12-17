@@ -49,14 +49,9 @@ pub(crate) fn parameters(symbols: &SymbolTable) -> [Symbol; 2] {
     ["self", "other"].map(|name| symbols.intern(name))
 }
 
-/// What a name means in the prelude, even if the module hides it.
+/// A type or trait of the prelude, even if the module hides it.
 pub(crate) fn in_prelude(names: &Names<'_>, name: &str) -> Option<ItemId> {
-    let prelude = Names {
-        own: names.prelude.unwrap_or(names.own),
-        prelude: None,
-        ..*names
-    };
-    match prelude.find(names.program.symbols.intern(name))? {
+    match names.find_in_prelude(names.program.symbols.intern(name))? {
         Definition::Type(item) | Definition::Trait(item) => Some(item),
         Definition::Module(_)
         | Definition::Function(_)

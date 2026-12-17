@@ -31,6 +31,18 @@ impl Named for Option[f64] {}
     assert_snapshot!(problems(code));
 }
 
+// [ARC-02]
+#[test]
+fn every_function_of_a_trait_is_checked() {
+    let code = "
+trait Read {
+  fn number(self) -> i32 / {Fail[f64]}
+  fn letter(self) -> i32 / {Fail[Char]}
+}
+";
+    assert_snapshot!(problems(code));
+}
+
 #[test]
 fn every_step_reports_its_errors() {
     for (code, rule) in [

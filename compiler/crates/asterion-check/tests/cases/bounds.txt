@@ -42,3 +42,15 @@ fn e(x: Pair[Plain]) -> Bool { x == x }
 fn f(x: Pair[Point]) -> Bool { x == x }
 fn g(x: Point) -> Bool { x == 1 }
 fn h(x: Point) -> Point { x + x }
+----
+trait Eq { fn eq(self, other: Self) -> Bool }
+type Point = { x: i32 }
+impl Eq for Point { fn eq(self, other: Self) -> Bool { self.x == other.x } }
+fn f[T: Eq](a: T, b: T) -> Bool { a == b }
+fn g(a: Point, b: Point) -> Bool { a == b }
+----
+//! file: email
+pub opaque type Email = String
+//! file: main
+import email.{Email}
+fn f(a: Email, b: Email) -> Bool { a == b }

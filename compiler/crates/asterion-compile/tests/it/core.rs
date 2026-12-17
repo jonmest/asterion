@@ -54,6 +54,17 @@ fn never() -> i32 { panic(\"a\") + panic(\"b\") }
     ));
 }
 
+// [TYP-23]
+#[test]
+fn comparisons_of_code_that_never_has_a_value() {
+    assert_snapshot!(core(
+        "
+fn equal() -> Bool { panic(\"a\") == panic(\"b\") }
+fn less() -> Bool { panic(\"a\") < panic(\"b\") }
+"
+    ));
+}
+
 #[test]
 fn labeled_arguments_are_evaluated_in_the_order_of_the_code() {
     assert_snapshot!(core(

@@ -141,6 +141,10 @@ impl Checker<'_, '_> {
             return;
         }
         let Some(item) = ability.function(&self.context) else {
+            self.broken(
+                self.node(id),
+                "the trait of this operator is not known here",
+            );
             return;
         };
         let used = Use {

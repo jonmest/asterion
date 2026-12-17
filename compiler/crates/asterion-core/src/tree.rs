@@ -201,8 +201,8 @@ pub enum Expr {
     Compare {
         /// What has to hold.
         operator: Comparison,
-        /// The type of both values: a number, `Bool`, `String`, or `Unit`. Text is equal if it consists of
-        /// the same Unicode scalar values (TYP-49).
+        /// The type of both values: a number, `Bool`, `String`, or `Unit`. Text is equal if it
+        /// consists of the same Unicode scalar values (TYP-49).
         ty: Ty,
         /// The left value.
         left: ExprId,
