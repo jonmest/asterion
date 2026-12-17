@@ -1,0 +1,48 @@
+test "text can be taken apart into characters, and built from them" {
+  assert("añ😀".chars() == ['a', 'ñ', '😀'])
+  assert("".chars() == [] && String.from_chars([]) == "")
+  assert(String.from_chars(['h', 'i', '😀']) == "hi😀")
+  assert("añ😀".chars().len() == 3 && "añ😀".byte_len() == 7)
+}
+
+test "searching in text" {
+  assert("hello world".contains("o w") && !"hello".contains("world") && "hello".contains(""))
+  assert("hello".starts_with("he") && !"hello".starts_with("lo") && "hello".starts_with(""))
+  assert("hello".ends_with("lo") && !"hello".ends_with("he") && "hello".ends_with(""))
+  assert(!"he".starts_with("hello") && !"lo".ends_with("hello") && !"".contains("a"))
+  assert("".is_empty() && !" ".is_empty())
+}
+
+test "splitting text" {
+  assert("a,b,,c".split(",") == ["a", "b", "", "c"])
+  assert("a".split(",") == ["a"] && "".split(",") == [""] && ",".split(",") == ["", ""])
+  assert("one, two, three".split(", ") == ["one", "two", "three"])
+  assert("aaa".split("aa") == ["", "a"])
+  assert("key=value=more".split_once("=") == Some(("key", "value=more")))
+  assert("key".split_once("=") == None && "=".split_once("=") == Some(("", "")))
+  assert("a\nb\r\nc\n".lines() == ["a", "b", "c"] && "".lines() == [] && "a".lines() == ["a"])
+  assert("\n\na".lines() == ["", "", "a"])
+}
+
+// panics: text cannot be split at an empty separator
+test "an empty separator is a bug" {
+  let _ = "abc".split("")
+}
+
+test "removing space around text" {
+  assert("  a b \t\n".trim() == "a b" && "a".trim() == "a" && "  ".trim() == "")
+  assert("  a ".trim_start() == "a " && "  a ".trim_end() == "  a")
+}
+
+test "changing text" {
+  assert("a-b-c".replace("-", "+") == "a+b+c" && "aaa".replace("aa", "b") == "ba")
+  assert("abc".replace("x", "y") == "abc" && "abc".replace("b", "") == "ac")
+  assert(", ".join(["a", "b", "c"]) == "a, b, c" && ", ".join([]) == "" && "-".join(["a"]) == "a")
+  assert("ab".repeat(3) == "ababab" && "ab".repeat(0) == "" && "".repeat(5) == "")
+  assert("añ😀".reverse() == "😀ña")
+}
+
+// panics: text cannot be replaced at an empty part
+test "replacing an empty part is a bug" {
+  let _ = "abc".replace("", "x")
+}

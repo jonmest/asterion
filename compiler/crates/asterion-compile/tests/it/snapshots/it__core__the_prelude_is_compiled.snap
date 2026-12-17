@@ -698,6 +698,262 @@ fn before[T](#0 items: Array[T], #1 list: List[T]) {
   #2
 }
 fn byte_len(#0 text: String) byte_length(#0)
+fn chars(#0 text: String) text_chars(#0)
+fn from_chars(#0 characters: Array[Char]) text_from_chars(#0)
+fn is_empty(#0 text: String) usize.equal(byte_len(#0), 0usize)
+fn contains(#0 text: String, #1 part: String) match find_from(chars(#0), chars(#1), 0usize) {
+  Some{_0: _} => true
+  None{} => false
+}
+fn starts_with(#0 text: String, #1 start: String) matches_at(chars(#0), chars(#1), 0usize)
+fn ends_with(#0 text: String, #1 end: String) {
+  let #2 characters: Array[Char] = chars(#0)
+  let #3 ending: Array[Char] = chars(#1)
+  match usize.greater(len[Char](#3), len[Char](#2)) {
+    true => return false
+    false => ()
+  }
+  matches_at(#2, #3, usize.subtract(len[Char](#2), len[Char](#3)))
+}
+fn split(#0 text: String, #1 separator: String) {
+  let #2 separator_chars: Array[Char] = chars(#1)
+  match usize.equal(len[Char](#2), 0usize) {
+    true => panic("text cannot be split at an empty separator")
+    false => ()
+  }
+  let #3 characters: Array[Char] = chars(#0)
+  let mut #4 parts: Array[String] = Array[String].of()
+  let mut #5 start: usize = 0usize
+  let mut #6 position: usize = 0usize
+  loop0 match usize.less_or_equal(usize.add(#6, len[Char](#2)), len[Char](#3)) {
+    true => match matches_at(#3, #2, #6) {
+      true => {
+        #4 = concat[String](#4, Array[String].of(slice(#3, #5, #6)))
+        #5 = usize.add(#6, len[Char](#2))
+        #6 = #5
+        ()
+      }
+      false => {
+        #6 = usize.add(#6, 1usize)
+        ()
+      }
+    }
+    false => break loop0
+  }
+  concat[String](#4, Array[String].of(slice(#3, #5, len[Char](#3))))
+}
+fn split_once(#0 text: String, #1 separator: String) {
+  let #2 separator_chars: Array[Char] = chars(#1)
+  match usize.equal(len[Char](#2), 0usize) {
+    true => panic("text cannot be split at an empty separator")
+    false => ()
+  }
+  let #3 characters: Array[Char] = chars(#0)
+  match find_from(#3, #2, 0usize) {
+    Some{_0: #4 position: usize} => Option[(String, String)].Some { _0: (slice(#3, 0usize, #4), slice(#3, usize.add(#4, len[Char](#2)), len[Char](#3))) }
+    None{} => Option[(String, String)].None { }
+  }
+}
+fn lines(#0 text: String) {
+  let #1 characters: Array[Char] = chars(#0)
+  let mut #2 result: Array[String] = Array[String].of()
+  let mut #3 start: usize = 0usize
+  let mut #4 position: usize = 0usize
+  loop0 match usize.less(#4, len[Char](#1)) {
+    true => {
+      match Char.equal(array_element(#1, #4), '\n') {
+        true => {
+          let #5 end: usize = match match usize.greater(#4, #3) {
+            true => Char.equal(array_element(#1, usize.subtract(#4, 1usize)), '\r')
+            false => false
+          } {
+            true => usize.subtract(#4, 1usize)
+            false => #4
+          }
+          #2 = concat[String](#2, Array[String].of(slice(#1, #3, #5)))
+          #3 = usize.add(#4, 1usize)
+          ()
+        }
+        false => ()
+      }
+      #4 = usize.add(#4, 1usize)
+      ()
+    }
+    false => break loop0
+  }
+  match usize.less(#3, len[Char](#1)) {
+    true => {
+      #2 = concat[String](#2, Array[String].of(slice(#1, #3, len[Char](#1))))
+      ()
+    }
+    false => ()
+  }
+  #2
+}
+fn trim(#0 text: String) trim_end(trim_start(#0))
+fn trim_start(#0 text: String) {
+  let #1 characters: Array[Char] = chars(#0)
+  let mut #2 start: usize = 0usize
+  loop0 match match usize.less(#2, len[Char](#1)) {
+    true => is_trim_character(array_element(#1, #2))
+    false => false
+  } {
+    true => {
+      #2 = usize.add(#2, 1usize)
+      ()
+    }
+    false => break loop0
+  }
+  slice(#1, #2, len[Char](#1))
+}
+fn trim_end(#0 text: String) {
+  let #1 characters: Array[Char] = chars(#0)
+  let mut #2 end: usize = len[Char](#1)
+  loop0 match match usize.greater(#2, 0usize) {
+    true => is_trim_character(array_element(#1, usize.subtract(#2, 1usize)))
+    false => false
+  } {
+    true => {
+      #2 = usize.subtract(#2, 1usize)
+      ()
+    }
+    false => break loop0
+  }
+  slice(#1, 0usize, #2)
+}
+fn replace(#0 text: String, #1 part: String, #2 new: String) {
+  let #3 part_chars: Array[Char] = chars(#1)
+  match usize.equal(len[Char](#3), 0usize) {
+    true => panic("text cannot be replaced at an empty part")
+    false => ()
+  }
+  let #4 characters: Array[Char] = chars(#0)
+  let mut #5 result: String = ""
+  let mut #6 position: usize = 0usize
+  loop0 match usize.less(#6, len[Char](#4)) {
+    true => match matches_at(#4, #3, #6) {
+      true => {
+        #5 = join(#5, #2)
+        #6 = usize.add(#6, len[Char](#3))
+        ()
+      }
+      false => {
+        let #7 character: Char = array_element(#4, #6)
+        #5 = join(#5, Char.text(#7))
+        #6 = usize.add(#6, 1usize)
+        ()
+      }
+    }
+    false => break loop0
+  }
+  #5
+}
+fn join(#0 separator: String, #1 parts: Array[String]) {
+  let mut #2 result: String = ""
+  let mut #3 position: usize = 0usize
+  loop0 match usize.less(#3, len[String](#1)) {
+    true => {
+      match usize.greater(#3, 0usize) {
+        true => {
+          #2 = join(#2, #0)
+          ()
+        }
+        false => ()
+      }
+      #2 = join(#2, array_element(#1, #3))
+      #3 = usize.add(#3, 1usize)
+      ()
+    }
+    false => break loop0
+  }
+  #2
+}
+fn repeat(#0 text: String, #1 count: usize) {
+  let mut #2 result: String = ""
+  let mut #3 round: usize = 0usize
+  loop0 match usize.less(#3, #1) {
+    true => {
+      #2 = join(#2, #0)
+      #3 = usize.add(#3, 1usize)
+      ()
+    }
+    false => break loop0
+  }
+  #2
+}
+fn reverse(#0 text: String) {
+  let #1 characters: Array[Char] = chars(#0)
+  let mut #2 result: String = ""
+  let mut #3 position: usize = len[Char](#1)
+  loop0 match usize.greater(#3, 0usize) {
+    true => {
+      #3 = usize.subtract(#3, 1usize)
+      let #4 character: Char = array_element(#1, #3)
+      #2 = join(#2, Char.text(#4))
+      ()
+    }
+    false => break loop0
+  }
+  #2
+}
+fn is_trim_character(#0 character: Char) match match match Char.equal(#0, ' ') {
+  true => true
+  false => Char.equal(#0, '\t')
+} {
+  true => true
+  false => Char.equal(#0, '\n')
+} {
+  true => true
+  false => Char.equal(#0, '\r')
+}
+fn matches_at(#0 text: Array[Char], #1 part: Array[Char], #2 position: usize) {
+  match usize.greater(usize.add(#2, len[Char](#1)), len[Char](#0)) {
+    true => return false
+    false => ()
+  }
+  let mut #3 offset: usize = 0usize
+  loop0 match usize.less(#3, len[Char](#1)) {
+    true => {
+      match Char.not_equal(array_element(#0, usize.add(#2, #3)), array_element(#1, #3)) {
+        true => return false
+        false => ()
+      }
+      #3 = usize.add(#3, 1usize)
+      ()
+    }
+    false => break loop0
+  }
+  true
+}
+fn find_from(#0 text: Array[Char], #1 part: Array[Char], #2 start: usize) {
+  let mut #3 position: usize = #2
+  loop0 match usize.less_or_equal(usize.add(#3, len[Char](#1)), len[Char](#0)) {
+    true => {
+      match matches_at(#0, #1, #3) {
+        true => return Option[usize].Some { _0: #3 }
+        false => ()
+      }
+      #3 = usize.add(#3, 1usize)
+      ()
+    }
+    false => break loop0
+  }
+  Option[usize].None { }
+}
+fn slice(#0 characters: Array[Char], #1 from: usize, #2 to: usize) {
+  let mut #3 result: String = ""
+  let mut #4 position: usize = #1
+  loop0 match usize.less(#4, #2) {
+    true => {
+      let #5 character: Char = array_element(#0, #4)
+      #3 = join(#3, Char.text(#5))
+      #4 = usize.add(#4, 1usize)
+      ()
+    }
+    false => break loop0
+  }
+  #3
+}
 fn impl Eq for ParseError.eq(#0 self: ParseError, #1 other: ParseError) match #0 {
   NotANumber{} => match #1 {
     NotANumber{} => true

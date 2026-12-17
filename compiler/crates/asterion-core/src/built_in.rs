@@ -73,6 +73,10 @@ pub enum BuiltIn {
     QuoteCharacter,
     /// How many bytes a text needs in UTF-8, as a `usize` (TYP-49).
     ByteLength,
+    /// The Unicode scalar values of a text, each as a `Char` (TYP-49).
+    Chars,
+    /// A text with the given `Char` values (TYP-49).
+    FromChars,
     /// Whether text consists of an optional `-` and at least one of the digits `0` to `9` (TYP-53).
     IsWholeNumber,
     /// Whether the number in such a text fits a type.
@@ -133,6 +137,8 @@ impl BuiltIn {
             Self::Quote,
             Self::QuoteCharacter,
             Self::ByteLength,
+            Self::Chars,
+            Self::FromChars,
             Self::IsWholeNumber,
             Self::ArrayLength,
             Self::ArrayElement,
@@ -154,6 +160,8 @@ impl BuiltIn {
             Self::Quote => "quote".to_owned(),
             Self::QuoteCharacter => "quote_character".to_owned(),
             Self::ByteLength => "byte_length".to_owned(),
+            Self::Chars => "text_chars".to_owned(),
+            Self::FromChars => "text_from_chars".to_owned(),
             Self::IsWholeNumber => "is_whole_number".to_owned(),
             Self::ArrayLength => "array_length".to_owned(),
             Self::ArrayElement => "array_element".to_owned(),

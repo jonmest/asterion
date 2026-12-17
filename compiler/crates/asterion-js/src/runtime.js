@@ -348,6 +348,8 @@ const $ = (() => {
     quote,
     quote_character: (value) => `'${value === '"' ? value : value === "'" ? "\\'" : quote(value).slice(1, -1)}'`,
     byte_length: (text) => new TextEncoder().encode(text).length,
+    text_chars: (text) => Array.from(text),
+    text_from_chars: (characters) => characters.join(""),
     is_whole_number: (text) => /^-?[0-9]+$/.test(text),
     ...readings,
     ...conversions,
