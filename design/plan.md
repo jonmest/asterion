@@ -15,7 +15,7 @@ Each step ends with something to try.
 | Step | Result |
 |---|---|
 | 4. Loops, arrays, text with `${...}`, traits | Programs of a few hundred lines |
-| 5. A program of that size, written in Asterion | We learn what is annoying, and change it |
+| 5. The cart page of `examples/shop_frontend`, without a server | It runs in the browser. We learn what is annoying, and change it |
 
 Step 4 has these parts, in this order:
 
@@ -40,6 +40,16 @@ Step 4 leaves these out. Those with a rule are part of the language. `effects.md
 | Closures that use a `mut` variable from outside | `MODE-20` | The compiler checks `local`, because such a closure must not be kept |
 | Checking `local` and `kept` | `MODE-01` to `MODE-06`, `MODE-17`, `MODE-20`, `MODE-25`, `MODE-36`, `MODE-41` | After step 4 |
 | Functions inside of functions | No rule yet | A program needs them. Closures do most of their work |
+
+Step 5 needs three more things:
+
+| Part | What works afterwards |
+|---|---|
+| Calling JavaScript | Asterion code can use functions of the browser (`later/foreign-code.md`) |
+| Output for the browser | A page can load the program. Until then, programs run only in Node |
+| A small `ui` library | Pure `update` and `view` functions, which show a page and react to clicks |
+
+The cart is in memory, and paying gives a pretend answer. Packages, JSON, `Decimal`, `async`, and remote calls are not part of this step.
 
 Machine code comes after JavaScript (`decisions/0010-javascript-first.md`).
 
