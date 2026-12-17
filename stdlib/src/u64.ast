@@ -16,6 +16,14 @@ extern "intrinsic" {
   fn try_convert_u64_to_u16(value: u64) -> Option[u16] / {}
   fn try_convert_u64_to_u32(value: u64) -> Option[u32] / {}
   fn try_convert_u64_to_usize(value: u64) -> Option[usize] / {}
+  fn wrapping_add_u64(value: u64, other: u64) -> u64 / {}
+  fn wrapping_sub_u64(value: u64, other: u64) -> u64 / {}
+  fn wrapping_mul_u64(value: u64, other: u64) -> u64 / {}
+  fn bit_and_u64(value: u64, other: u64) -> u64 / {}
+  fn bit_or_u64(value: u64, other: u64) -> u64 / {}
+  fn bit_xor_u64(value: u64, other: u64) -> u64 / {}
+  fn shift_left_u64(value: u64, count: usize) -> u64 / {}
+  fn shift_right_u64(value: u64, count: usize) -> u64 / {}
 }
 
 /// Reads a whole number such as `12`. Nothing else can be in the text, not even spaces.
@@ -39,3 +47,61 @@ pub fn try_to_u8(value: u64) -> Option[u8] { try_convert_u64_to_u8(value) }
 pub fn try_to_u16(value: u64) -> Option[u16] { try_convert_u64_to_u16(value) }
 pub fn try_to_u32(value: u64) -> Option[u32] { try_convert_u64_to_u32(value) }
 pub fn try_to_usize(value: u64) -> Option[usize] { try_convert_u64_to_usize(value) }
+
+pub fn checked_add(value: u64, other: u64) -> Option[u64] {
+  if value > 18446744073709551615 - other {
+    None
+  } else {
+    Some(value + other)
+  }
+}
+
+pub fn checked_sub(value: u64, other: u64) -> Option[u64] {
+  if value < other {
+    None
+  } else {
+    Some(value - other)
+  }
+}
+
+pub fn checked_mul(value: u64, other: u64) -> Option[u64] {
+  if other == 0 {
+    Some(0)
+  } else if value > 18446744073709551615 / other {
+    None
+  } else {
+    Some(value * other)
+  }
+}
+
+pub fn saturating_add(value: u64, other: u64) -> u64 {
+  match checked_add(value, other) {
+    Some(result) => result
+    None => 18446744073709551615
+  }
+}
+
+pub fn saturating_sub(value: u64, other: u64) -> u64 {
+  match checked_sub(value, other) {
+    Some(result) => result
+    None => 0
+  }
+}
+
+pub fn saturating_mul(value: u64, other: u64) -> u64 {
+  match checked_mul(value, other) {
+    Some(result) => result
+    None => 18446744073709551615
+  }
+}
+
+pub fn wrapping_add(value: u64, other: u64) -> u64 { wrapping_add_u64(value, other) }
+pub fn wrapping_sub(value: u64, other: u64) -> u64 { wrapping_sub_u64(value, other) }
+pub fn wrapping_mul(value: u64, other: u64) -> u64 { wrapping_mul_u64(value, other) }
+
+pub fn bit_and(value: u64, other: u64) -> u64 { bit_and_u64(value, other) }
+pub fn bit_or(value: u64, other: u64) -> u64 { bit_or_u64(value, other) }
+pub fn bit_xor(value: u64, other: u64) -> u64 { bit_xor_u64(value, other) }
+pub fn bit_not(value: u64) -> u64 { bit_xor(value, 18446744073709551615) }
+pub fn shift_left(value: u64, count: usize) -> u64 { shift_left_u64(value, count) }
+pub fn shift_right(value: u64, count: usize) -> u64 { shift_right_u64(value, count) }

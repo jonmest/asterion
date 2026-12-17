@@ -16,6 +16,14 @@ extern "intrinsic" {
   fn try_convert_usize_to_u8(value: usize) -> Option[u8] / {}
   fn try_convert_usize_to_u16(value: usize) -> Option[u16] / {}
   fn try_convert_usize_to_u32(value: usize) -> Option[u32] / {}
+  fn wrapping_add_usize(value: usize, other: usize) -> usize / {}
+  fn wrapping_sub_usize(value: usize, other: usize) -> usize / {}
+  fn wrapping_mul_usize(value: usize, other: usize) -> usize / {}
+  fn bit_and_usize(value: usize, other: usize) -> usize / {}
+  fn bit_or_usize(value: usize, other: usize) -> usize / {}
+  fn bit_xor_usize(value: usize, other: usize) -> usize / {}
+  fn shift_left_usize(value: usize, count: usize) -> usize / {}
+  fn shift_right_usize(value: usize, count: usize) -> usize / {}
 }
 
 /// Reads a whole number such as `12`. Nothing else can be in the text, not even spaces.
@@ -39,3 +47,61 @@ pub fn try_to_i32(value: usize) -> Option[i32] { try_convert_usize_to_i32(value)
 pub fn try_to_u8(value: usize) -> Option[u8] { try_convert_usize_to_u8(value) }
 pub fn try_to_u16(value: usize) -> Option[u16] { try_convert_usize_to_u16(value) }
 pub fn try_to_u32(value: usize) -> Option[u32] { try_convert_usize_to_u32(value) }
+
+pub fn checked_add(value: usize, other: usize) -> Option[usize] {
+  if value > 9007199254740991 - other {
+    None
+  } else {
+    Some(value + other)
+  }
+}
+
+pub fn checked_sub(value: usize, other: usize) -> Option[usize] {
+  if value < other {
+    None
+  } else {
+    Some(value - other)
+  }
+}
+
+pub fn checked_mul(value: usize, other: usize) -> Option[usize] {
+  if other == 0 {
+    Some(0)
+  } else if value > 9007199254740991 / other {
+    None
+  } else {
+    Some(value * other)
+  }
+}
+
+pub fn saturating_add(value: usize, other: usize) -> usize {
+  match checked_add(value, other) {
+    Some(result) => result
+    None => 9007199254740991
+  }
+}
+
+pub fn saturating_sub(value: usize, other: usize) -> usize {
+  match checked_sub(value, other) {
+    Some(result) => result
+    None => 0
+  }
+}
+
+pub fn saturating_mul(value: usize, other: usize) -> usize {
+  match checked_mul(value, other) {
+    Some(result) => result
+    None => 9007199254740991
+  }
+}
+
+pub fn wrapping_add(value: usize, other: usize) -> usize { wrapping_add_usize(value, other) }
+pub fn wrapping_sub(value: usize, other: usize) -> usize { wrapping_sub_usize(value, other) }
+pub fn wrapping_mul(value: usize, other: usize) -> usize { wrapping_mul_usize(value, other) }
+
+pub fn bit_and(value: usize, other: usize) -> usize { bit_and_usize(value, other) }
+pub fn bit_or(value: usize, other: usize) -> usize { bit_or_usize(value, other) }
+pub fn bit_xor(value: usize, other: usize) -> usize { bit_xor_usize(value, other) }
+pub fn bit_not(value: usize) -> usize { bit_xor(value, 9007199254740991) }
+pub fn shift_left(value: usize, count: usize) -> usize { shift_left_usize(value, count) }
+pub fn shift_right(value: usize, count: usize) -> usize { shift_right_usize(value, count) }

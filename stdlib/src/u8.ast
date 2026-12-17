@@ -16,6 +16,14 @@ extern "intrinsic" {
   fn convert_u8_to_f64(value: u8) -> f64 / {}
   fn convert_u8_to_f32(value: u8) -> f32 / {}
   fn try_convert_u8_to_i8(value: u8) -> Option[i8] / {}
+  fn wrapping_add_u8(value: u8, other: u8) -> u8 / {}
+  fn wrapping_sub_u8(value: u8, other: u8) -> u8 / {}
+  fn wrapping_mul_u8(value: u8, other: u8) -> u8 / {}
+  fn bit_and_u8(value: u8, other: u8) -> u8 / {}
+  fn bit_or_u8(value: u8, other: u8) -> u8 / {}
+  fn bit_xor_u8(value: u8, other: u8) -> u8 / {}
+  fn shift_left_u8(value: u8, count: usize) -> u8 / {}
+  fn shift_right_u8(value: u8, count: usize) -> u8 / {}
 }
 
 /// Reads a whole number such as `12`. Nothing else can be in the text, not even spaces.
@@ -39,3 +47,61 @@ pub fn to_usize(value: u8) -> usize { convert_u8_to_usize(value) }
 pub fn to_f64(value: u8) -> f64 { convert_u8_to_f64(value) }
 pub fn to_f32(value: u8) -> f32 { convert_u8_to_f32(value) }
 pub fn try_to_i8(value: u8) -> Option[i8] { try_convert_u8_to_i8(value) }
+
+pub fn checked_add(value: u8, other: u8) -> Option[u8] {
+  if value > 255 - other {
+    None
+  } else {
+    Some(value + other)
+  }
+}
+
+pub fn checked_sub(value: u8, other: u8) -> Option[u8] {
+  if value < other {
+    None
+  } else {
+    Some(value - other)
+  }
+}
+
+pub fn checked_mul(value: u8, other: u8) -> Option[u8] {
+  if other == 0 {
+    Some(0)
+  } else if value > 255 / other {
+    None
+  } else {
+    Some(value * other)
+  }
+}
+
+pub fn saturating_add(value: u8, other: u8) -> u8 {
+  match checked_add(value, other) {
+    Some(result) => result
+    None => 255
+  }
+}
+
+pub fn saturating_sub(value: u8, other: u8) -> u8 {
+  match checked_sub(value, other) {
+    Some(result) => result
+    None => 0
+  }
+}
+
+pub fn saturating_mul(value: u8, other: u8) -> u8 {
+  match checked_mul(value, other) {
+    Some(result) => result
+    None => 255
+  }
+}
+
+pub fn wrapping_add(value: u8, other: u8) -> u8 { wrapping_add_u8(value, other) }
+pub fn wrapping_sub(value: u8, other: u8) -> u8 { wrapping_sub_u8(value, other) }
+pub fn wrapping_mul(value: u8, other: u8) -> u8 { wrapping_mul_u8(value, other) }
+
+pub fn bit_and(value: u8, other: u8) -> u8 { bit_and_u8(value, other) }
+pub fn bit_or(value: u8, other: u8) -> u8 { bit_or_u8(value, other) }
+pub fn bit_xor(value: u8, other: u8) -> u8 { bit_xor_u8(value, other) }
+pub fn bit_not(value: u8) -> u8 { bit_xor(value, 255) }
+pub fn shift_left(value: u8, count: usize) -> u8 { shift_left_u8(value, count) }
+pub fn shift_right(value: u8, count: usize) -> u8 { shift_right_u8(value, count) }

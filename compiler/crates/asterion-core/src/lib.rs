@@ -11,7 +11,7 @@ mod tree;
 mod ty;
 mod used;
 
-pub use built_in::BuiltIn;
+pub use built_in::{BitOperation, BuiltIn, WrappingOperation};
 pub use traits::{Evidence, Implementation, Member, Need, Required, Trait, TraitFunction, Used};
 pub use tree::{
     Arithmetic, Arm, Body, Clause, Comparison, Effects, Expr, ExprId, Failure, Field, FieldPattern,

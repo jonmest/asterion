@@ -1,0 +1,35 @@
+test "bit operations" {
+  let left: u8 = 0b1100
+  assert(left.bit_and(0b1010) == 0b1000 && left.bit_or(0b1010) == 0b1110)
+  assert(left.bit_xor(0b1010) == 0b0110 && left.bit_not() == 0b1111_0011)
+  let negative = -1
+  assert(negative.bit_and(255) == 255 && negative.bit_not() == 0 && 5.bit_not() == -6)
+}
+
+test "numbers with more than 31 bits" {
+  let word: u32 = 4294967295
+  assert(word.bit_and(4294967295) == 4294967295 && word.bit_not() == 0 && word.shift_right(31) == 1)
+  let size: usize = 9007199254740991
+  assert(size.bit_and(size) == 9007199254740991 && size.bit_not() == 0 && size.shift_right(52) == 1)
+  let long: i64 = -1
+  assert(long.bit_xor(1) == -2 && long.shift_left(63) == -9223372036854775808)
+}
+
+test "shifts" {
+  assert(1.shift_left(31) == -2147483648 && 3.shift_left(31) == -2147483648)
+  // The sign stays.
+  assert((-8).shift_right(1) == -4 && (-1).shift_right(31) == -1)
+  let byte: u8 = 0b1000_0001
+  assert(byte.shift_left(1) == 2 && byte.shift_right(7) == 1 && byte.shift_left(0) == byte)
+}
+
+// panics: cannot shift an `i32` by 32 bits
+test "a shift by the width" {
+  assert(1.shift_left(32) == 0)
+}
+
+// panics: cannot shift a `u8` by 9 bits
+test "a shift by more than the width" {
+  let byte: u8 = 1
+  assert(byte.shift_right(9) == 0)
+}

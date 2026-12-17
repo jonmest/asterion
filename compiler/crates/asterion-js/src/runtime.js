@@ -95,17 +95,22 @@ const $ = (() => {
     return `"${text.replace(/["\\]|\$\{|\p{Cc}/gu, escape)}"`;
   };
 
-  // The range of each type for whole numbers, and whether JavaScript keeps it as a BigInt.
+  // The range and width of each type for whole numbers, and whether JavaScript keeps it as a BigInt.
   const integers = {
-    i8: { smallest: -128n, largest: 127n },
-    i16: { smallest: -32768n, largest: 32767n },
-    i32: { smallest: -2147483648n, largest: 2147483647n },
-    i64: { smallest: -9223372036854775808n, largest: 9223372036854775807n, big: true },
-    u8: { smallest: 0n, largest: 255n },
-    u16: { smallest: 0n, largest: 65535n },
-    u32: { smallest: 0n, largest: 4294967295n },
-    u64: { smallest: 0n, largest: 18446744073709551615n, big: true },
-    usize: { smallest: 0n, largest: BigInt(Number.MAX_SAFE_INTEGER) },
+    i8: { smallest: -128n, largest: 127n, bits: 8 },
+    i16: { smallest: -32768n, largest: 32767n, bits: 16 },
+    i32: { smallest: -2147483648n, largest: 2147483647n, bits: 32 },
+    i64: {
+      smallest: -9223372036854775808n,
+      largest: 9223372036854775807n,
+      bits: 64,
+      big: true,
+    },
+    u8: { smallest: 0n, largest: 255n, bits: 8 },
+    u16: { smallest: 0n, largest: 65535n, bits: 16 },
+    u32: { smallest: 0n, largest: 4294967295n, bits: 32 },
+    u64: { smallest: 0n, largest: 18446744073709551615n, bits: 64, big: true },
+    usize: { smallest: 0n, largest: BigInt(Number.MAX_SAFE_INTEGER), bits: 53 },
   };
 
   const asBigInt = (value) => (typeof value === "bigint" ? value : BigInt(value));
@@ -115,6 +120,40 @@ const $ = (() => {
   const within = (type, value) => {
     const { smallest, largest } = integers[type];
     return value >= smallest && value <= largest;
+  };
+
+  // Keeps a value within its type by going around at the ends (TYP-43).
+  const wrap = (type, value) => {
+    const { largest, bits } = integers[type];
+    const modulus = 1n << BigInt(bits);
+    let result = value % modulus;
+    if (result < 0n) result += modulus;
+    if (result > largest) result -= modulus;
+    return fromBigInt(type, result);
+  };
+
+  const wrappingOf = (type) => ({
+    [`wrapping_add_${type}`]: (value, other) => wrap(type, asBigInt(value) + asBigInt(other)),
+    [`wrapping_sub_${type}`]: (value, other) => wrap(type, asBigInt(value) - asBigInt(other)),
+    [`wrapping_mul_${type}`]: (value, other) => wrap(type, asBigInt(value) * asBigInt(other)),
+  });
+
+  // The operations on the bits of a whole number (TYP-48).
+  const bitsOf = (type) => {
+    const { bits } = integers[type];
+    const article = type.startsWith("i") ? "an" : "a";
+    const checked = (count) => {
+      if (count >= bits) panic(`cannot shift ${article} \`${type}\` by ${count} bits`);
+      return BigInt(count);
+    };
+    return {
+      [`bit_and_${type}`]: (value, other) => fromBigInt(type, asBigInt(value) & asBigInt(other)),
+      [`bit_or_${type}`]: (value, other) => fromBigInt(type, asBigInt(value) | asBigInt(other)),
+      [`bit_xor_${type}`]: (value, other) => fromBigInt(type, asBigInt(value) ^ asBigInt(other)),
+      [`shift_left_${type}`]: (value, count) => wrap(type, asBigInt(value) << checked(count)),
+      [`shift_right_${type}`]: (value, count) =>
+        fromBigInt(type, asBigInt(value) >> checked(count)),
+    };
   };
 
   // Finds out whether the number in a text fits a type, and reads it.
@@ -186,6 +225,11 @@ const $ = (() => {
   for (const to of Object.keys(integers)) {
     Object.assign(conversions, floatToWhole("f32", to));
     Object.assign(conversions, floatToWhole("f64", to));
+  }
+
+  const operations = {};
+  for (const type of Object.keys(integers)) {
+    Object.assign(operations, wrappingOf(type), bitsOf(type));
   }
 
   const readings = {};
@@ -292,6 +336,7 @@ const $ = (() => {
     is_whole_number: (text) => /^-?[0-9]+$/.test(text),
     ...readings,
     ...conversions,
+    ...operations,
     compareText,
     compareFloats,
     f32_text: shortText,

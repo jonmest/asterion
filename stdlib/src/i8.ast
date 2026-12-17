@@ -16,6 +16,14 @@ extern "intrinsic" {
   fn try_convert_i8_to_u32(value: i8) -> Option[u32] / {}
   fn try_convert_i8_to_u64(value: i8) -> Option[u64] / {}
   fn try_convert_i8_to_usize(value: i8) -> Option[usize] / {}
+  fn wrapping_add_i8(value: i8, other: i8) -> i8 / {}
+  fn wrapping_sub_i8(value: i8, other: i8) -> i8 / {}
+  fn wrapping_mul_i8(value: i8, other: i8) -> i8 / {}
+  fn bit_and_i8(value: i8, other: i8) -> i8 / {}
+  fn bit_or_i8(value: i8, other: i8) -> i8 / {}
+  fn bit_xor_i8(value: i8, other: i8) -> i8 / {}
+  fn shift_left_i8(value: i8, count: usize) -> i8 / {}
+  fn shift_right_i8(value: i8, count: usize) -> i8 / {}
 }
 
 /// Reads a whole number such as `12` or `-12`. Nothing else can be in the text, not even spaces.
@@ -39,3 +47,89 @@ pub fn try_to_u16(value: i8) -> Option[u16] { try_convert_i8_to_u16(value) }
 pub fn try_to_u32(value: i8) -> Option[u32] { try_convert_i8_to_u32(value) }
 pub fn try_to_u64(value: i8) -> Option[u64] { try_convert_i8_to_u64(value) }
 pub fn try_to_usize(value: i8) -> Option[usize] { try_convert_i8_to_usize(value) }
+
+pub fn checked_add(value: i8, other: i8) -> Option[i8] {
+  let max: i8 = 127
+  let min: i8 = -128
+  if other > 0 {
+    if value > max - other { None } else { Some(value + other) }
+  } else if other < 0 {
+    if value < min - other { None } else { Some(value + other) }
+  } else {
+    Some(value)
+  }
+}
+
+pub fn checked_sub(value: i8, other: i8) -> Option[i8] {
+  let max: i8 = 127
+  let min: i8 = -128
+  if other > 0 {
+    if value < min + other { None } else { Some(value - other) }
+  } else if other < 0 {
+    if value > max + other { None } else { Some(value - other) }
+  } else {
+    Some(value)
+  }
+}
+
+pub fn checked_mul(value: i8, other: i8) -> Option[i8] {
+  let max: i8 = 127
+  let min: i8 = -128
+  if value > 0 {
+    if other > 0 {
+      if value > max / other { None } else { Some(value * other) }
+    } else {
+      if other < min / value { None } else { Some(value * other) }
+    }
+  } else if value < 0 {
+    if other > 0 {
+      if value < min / other { None } else { Some(value * other) }
+    } else {
+      if other < max / value { None } else { Some(value * other) }
+    }
+  } else {
+    Some(0)
+  }
+}
+
+pub fn checked_neg(value: i8) -> Option[i8] { checked_sub(0, value) }
+
+pub fn saturating_add(value: i8, other: i8) -> i8 {
+  match checked_add(value, other) {
+    Some(result) => result
+    None => if other > 0 { 127 } else { -128 }
+  }
+}
+
+pub fn saturating_sub(value: i8, other: i8) -> i8 {
+  match checked_sub(value, other) {
+    Some(result) => result
+    None => if other > 0 { -128 } else { 127 }
+  }
+}
+
+pub fn saturating_mul(value: i8, other: i8) -> i8 {
+  match checked_mul(value, other) {
+    Some(result) => result
+    None => if (value > 0) == (other > 0) { 127 } else { -128 }
+  }
+}
+
+pub fn saturating_neg(value: i8) -> i8 {
+  match checked_neg(value) {
+    Some(result) => result
+    None => 127
+  }
+}
+
+pub fn wrapping_add(value: i8, other: i8) -> i8 { wrapping_add_i8(value, other) }
+pub fn wrapping_sub(value: i8, other: i8) -> i8 { wrapping_sub_i8(value, other) }
+pub fn wrapping_mul(value: i8, other: i8) -> i8 { wrapping_mul_i8(value, other) }
+pub fn wrapping_neg(value: i8) -> i8 { wrapping_sub(0, value) }
+
+pub fn bit_and(value: i8, other: i8) -> i8 { bit_and_i8(value, other) }
+pub fn bit_or(value: i8, other: i8) -> i8 { bit_or_i8(value, other) }
+pub fn bit_xor(value: i8, other: i8) -> i8 { bit_xor_i8(value, other) }
+pub fn bit_not(value: i8) -> i8 { bit_xor(value, -1) }
+pub fn shift_left(value: i8, count: usize) -> i8 { shift_left_i8(value, count) }
+pub fn shift_right(value: i8, count: usize) -> i8 { shift_right_i8(value, count) }

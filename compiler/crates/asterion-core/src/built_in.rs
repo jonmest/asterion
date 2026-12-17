@@ -2,6 +2,68 @@
 
 use crate::ty::{Integer, Number};
 
+/// An arithmetic operation whose result can go around at the ends of its type (TYP-43).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WrappingOperation {
+    /// Addition.
+    Add,
+    /// Subtraction.
+    Subtract,
+    /// Multiplication.
+    Multiply,
+}
+
+impl WrappingOperation {
+    /// All of them.
+    const ALL: [Self; 3] = [Self::Add, Self::Subtract, Self::Multiply];
+
+    /// Its name in code.
+    fn name(self) -> &'static str {
+        match self {
+            Self::Add => "add",
+            Self::Subtract => "sub",
+            Self::Multiply => "mul",
+        }
+    }
+}
+
+/// An operation on the bits of a whole number (TYP-48).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BitOperation {
+    /// And.
+    And,
+    /// Or.
+    Or,
+    /// Exclusive or.
+    Xor,
+    /// Shift to the left.
+    ShiftLeft,
+    /// Shift to the right.
+    ShiftRight,
+}
+
+impl BitOperation {
+    /// All of them.
+    const ALL: [Self; 5] = [
+        Self::And,
+        Self::Or,
+        Self::Xor,
+        Self::ShiftLeft,
+        Self::ShiftRight,
+    ];
+
+    /// Its name in code.
+    fn name(self) -> &'static str {
+        match self {
+            Self::And => "bit_and",
+            Self::Or => "bit_or",
+            Self::Xor => "bit_xor",
+            Self::ShiftLeft => "shift_left",
+            Self::ShiftRight => "shift_right",
+        }
+    }
+}
+
 /// A function that every target has itself.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BuiltIn {
@@ -23,6 +85,10 @@ pub enum BuiltIn {
     /// Drops the fraction of a number and converts it to another type, or gives `None` if it does
     /// not fit.
     TryConvert(Number, Number),
+    /// Arithmetic on a whole number that goes around at the ends of its type.
+    Wrapping(WrappingOperation, Integer),
+    /// An operation on the bits of a whole number.
+    Bits(BitOperation, Integer),
 }
 
 impl BuiltIn {
@@ -32,12 +98,28 @@ impl BuiltIn {
         others.flat_map(move |to| [Self::Convert(from, to), Self::TryConvert(from, to)])
     }
 
+    /// The wrapping operations for a type.
+    fn wrapping(ty: Integer) -> impl Iterator<Item = Self> {
+        WrappingOperation::ALL
+            .into_iter()
+            .map(move |operation| Self::Wrapping(operation, ty))
+    }
+
+    /// The bit operations for a type.
+    fn bits(ty: Integer) -> impl Iterator<Item = Self> {
+        BitOperation::ALL
+            .into_iter()
+            .map(move |operation| Self::Bits(operation, ty))
+    }
+
     /// The function with this name in an `extern "intrinsic"` block of the standard library.
     #[must_use]
     pub fn named(name: &str) -> Option<Self> {
         let of_types = Integer::ALL.into_iter();
         let of_types = of_types.flat_map(|ty| [Self::Fits(ty), Self::Read(ty)]);
         let conversions = Number::ALL.into_iter().flat_map(Self::conversions);
+        let wrapping = Integer::ALL.into_iter().flat_map(Self::wrapping);
+        let bits = Integer::ALL.into_iter().flat_map(Self::bits);
         let mut all = [
             Self::Quote,
             Self::QuoteCharacter,
@@ -46,7 +128,9 @@ impl BuiltIn {
         ]
         .into_iter()
         .chain(of_types)
-        .chain(conversions);
+        .chain(conversions)
+        .chain(wrapping)
+        .chain(bits);
         all.find(|function| function.name() == name)
     }
 
@@ -64,6 +148,10 @@ impl BuiltIn {
             Self::TryConvert(from, to) => {
                 format!("try_convert_{}_to_{}", from.name(), to.name())
             }
+            Self::Wrapping(operation, ty) => {
+                format!("wrapping_{}_{}", operation.name(), ty.name())
+            }
+            Self::Bits(operation, ty) => format!("{}_{}", operation.name(), ty.name()),
         }
     }
 }
