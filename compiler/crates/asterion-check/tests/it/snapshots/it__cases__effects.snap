@@ -64,6 +64,3 @@ fn d(job: Job[Fail[i32]]) -> Unit {}
 => main:1 error[EFF-38] `E`: this type parameter stands for effects, so it cannot be a type
 => main:2 error[EFF-02] `Fail`: `Fail` needs the type of the error, as in `Fail[String]`
 => main:3 error[EFF-02] `Fail[i32, i32]`: `Fail` needs the type of the error, as in `Fail[String]`
-=> main:4 error[EFF-38] `Job`: types with effects as arguments are not supported yet
-=> main:5 error[EFF-38] `Job[Fail[i32]]`: types with effects as arguments are not supported yet
-=> main:5 error[EFF-38] `Fail[i32]`: types with effects as arguments are not supported yet

@@ -46,7 +46,7 @@ impl Checker<'_, '_> {
             let error = self.broken(node, "an effect has no declaration");
             return Err(self.poison(error));
         };
-        if parameters::has_row_parameters(declared.signature) {
+        if parameters::has_row_parameters_in(declared.signature, &self.context) {
             let message = written::not_supported(written::EFFECT_PARAMETERS);
             return Err(self.fail(SpecRule::EFF_38, node, message));
         }
@@ -70,6 +70,7 @@ impl Checker<'_, '_> {
         let parameters = operation.function.parameters.iter();
         let is_failure = self.context.fail() == Some(effect);
         Ok(Callable {
+            item: None,
             // "This can fail" says more than "`raise` can fail".
             name: (!is_failure).then_some(name),
             parameters: types.parameters,

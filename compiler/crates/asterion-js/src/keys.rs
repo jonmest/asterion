@@ -7,7 +7,7 @@
 
 use std::slice;
 
-use asterion_core::{Associated, Program, Ty};
+use asterion_core::{Associated, BuiltIn, Expr, Program, Ty};
 use asterion_span::{ItemId, UnorderedMap};
 
 use crate::effects::hidden;
@@ -62,7 +62,22 @@ impl Keys {
         for body in tests.chain(main) {
             keys.name_types(&body.effects, &mut names);
         }
+        if let Some(id) = program.async_effect
+            && uses_async_built_in(program)
+        {
+            let effect = Ty::Effect {
+                id,
+                name: "Async".to_owned(),
+                arguments: Box::default(),
+            };
+            keys.name_types(&effect, &mut names);
+        }
         keys
+    }
+
+    /// The quoted key for an unparameterized effect such as `std/async.Async`.
+    pub(crate) fn effect_key(&self, id: ItemId) -> String {
+        values::string(self.types.get(&id).map_or("", String::as_str))
     }
 
     fn name_types(&mut self, ty: &Ty, names: &mut Names) {
@@ -194,6 +209,28 @@ pub(crate) fn part(traits: &UnorderedMap<ItemId, String>, of: ItemId) -> String 
 /// The name under which an implementation has the text of a type that it chooses.
 pub(crate) fn chosen(name: &str) -> String {
     format!("$type${name}")
+}
+
+/// Whether any function or test calls an async runtime built-in.
+fn uses_async_built_in(program: &Program) -> bool {
+    let functions = program.functions.iter().map(|function| &function.body);
+    let tests = program.tests.iter().map(|test| &test.body);
+    for body in functions.chain(tests) {
+        let mut expressions = body.expressions.iter();
+        let found = expressions.any(|(_, expr)| {
+            matches!(
+                expr,
+                Expr::BuiltIn {
+                    function: BuiltIn::Async(_),
+                    ..
+                }
+            )
+        });
+        if found {
+            return true;
+        }
+    }
+    false
 }
 
 /// The variable with the text of a type parameter. Names in Asterion contain no `$`.

@@ -76,7 +76,7 @@ pub enum Source {
 pub fn contents(item: ItemId, context: &Context<'_>) -> Option<Contents> {
     let found = context.implementation(item)?;
     let declared = context.declared_trait(found.implementation.of.ok()?)?;
-    if parameters::has_row_parameters(found.signature) {
+    if parameters::has_row_parameters_in(found.signature, context) {
         return None;
     }
     let mut unifier = Unifier::new();

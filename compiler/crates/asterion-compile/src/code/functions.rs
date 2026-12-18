@@ -3,7 +3,7 @@
 use std::mem;
 
 use asterion_check::Use;
-use asterion_core::{BuiltIn, Evidence, Expr, ExprId as CoreId, Step, Used, VariableId};
+use asterion_core::{BuiltIn, Effects, Evidence, Expr, ExprId as CoreId, Step, Used, VariableId};
 use asterion_diag::ErrorReported;
 use asterion_resolve::{Argument, Closure, ExprId, Foreign, ItemKind, Pattern, PatternId};
 use asterion_span::{ItemId, NodeId};
@@ -106,7 +106,7 @@ impl Lowering<'_, '_> {
         let Ordered { steps, arguments } = self.ordered(call, receiver, arguments)?;
         let effects = self.effects(call)?;
         let call = if self.is_intrinsic(used.function) {
-            self.intrinsic(used.function, &arguments, self.node(name))?
+            self.intrinsic(used.function, &arguments, effects, self.node(name))?
         } else {
             Expr::Call {
                 used,
@@ -228,6 +228,7 @@ impl Lowering<'_, '_> {
         &mut self,
         function: ItemId,
         arguments: &[CoreId],
+        effects: Effects,
         node: NodeId,
     ) -> Result<Expr, ErrorReported> {
         let name = self.code.project.text(function.name);
@@ -238,6 +239,7 @@ impl Lowering<'_, '_> {
             return Ok(Expr::BuiltIn {
                 function,
                 arguments: arguments.into(),
+                effects,
             });
         }
         Err(self.broken(node, "the compiler does not have this function"))

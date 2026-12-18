@@ -16,6 +16,8 @@ use crate::types::written::{Source, Written};
 
 /// Something that can be called.
 pub(crate) struct Callable {
+    /// Its declaration, if it is a declared function.
+    pub(crate) item: Option<ItemId>,
     /// Its name, if it has one.
     pub(crate) name: Option<Symbol>,
     pub(crate) parameters: Box<[TyId]>,
@@ -120,6 +122,7 @@ impl Checker<'_, '_> {
         };
         match self.unifier.get(ty).clone() {
             Ty::Function(function) => Ok(Callable {
+                item: None,
                 name,
                 parameters: function.parameters,
                 local: function.local,
@@ -220,6 +223,7 @@ impl Checker<'_, '_> {
         self.record_function(id, used);
         let names = function.parameters.iter().map(|parameter| parameter.name);
         Ok(Callable {
+            item: Some(item),
             name: Some(item.name),
             parameters: types.parameters,
             local: types.local,
@@ -382,6 +386,13 @@ impl Checker<'_, '_> {
                 };
                 if callable.local.get(*position) == Some(&false) {
                     self.found.passed.kept.insert(argument.value);
+                }
+                let is_task = *position == 1
+                    && callable
+                        .item
+                        .is_some_and(|item| self.context.is_task_starter(item));
+                if is_task {
+                    self.found.passed.tasks.insert(argument.value);
                 }
                 let ty = callable.parameters.get(*position);
                 let want = ty.map(|ty| Want { ty: *ty, because });

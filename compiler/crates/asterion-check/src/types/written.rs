@@ -5,7 +5,7 @@ use asterion_resolve::{
     EffectRef, FunctionSignature, Generic, Located, ParamId, Row, Signature, TypeDefinition,
     TypeId, TypeRef,
 };
-use asterion_span::{Arena, ItemId, NodeId, Symbol};
+use asterion_span::{Arena, ItemId, NodeId, Symbol, UnorderedMap};
 use asterion_spec::SpecRule;
 
 use crate::code::calls;
@@ -34,7 +34,9 @@ pub(crate) struct Written<'program, 'state> {
     /// The associated types that are being replaced by what a bound says.
     fixed: Vec<(ParamId, Symbol)>,
     /// The node that is responsible for problems, while an alias is replaced.
-    origin: Option<NodeId>,
+    pub(super) origin: Option<NodeId>,
+    /// For the types seen so far, which of their type parameters stand for effects.
+    pub(super) rows: UnorderedMap<ItemId, Box<[bool]>>,
 }
 
 /// A list of written types, and what its type parameters stand for.
@@ -84,6 +86,7 @@ impl<'program, 'state> Written<'program, 'state> {
             count: 0,
             fixed: Vec::new(),
             origin: None,
+            rows: UnorderedMap::default(),
         }
     }
 
@@ -127,7 +130,7 @@ impl<'program, 'state> Written<'program, 'state> {
                 None => self.broken(node, "a type parameter has no argument"),
             },
             TypeRef::Named(item, arguments) => {
-                let arguments = self.all(arguments, source);
+                let arguments = self.named_arguments(*item, arguments, source);
                 self.named(*item, arguments, node)
             }
             TypeRef::Tuple(parts) => {
@@ -162,7 +165,7 @@ impl<'program, 'state> Written<'program, 'state> {
                 let of = self.ty(*of, source);
                 self.chosen(of, *implementation, *name, node)
             }
-            TypeRef::Row(_) => self.unsupported(SpecRule::EFF_38, node, ROW_PARAMETERS),
+            TypeRef::Row(_) => self.unexpected_row(node),
         }
     }
 
@@ -284,7 +287,7 @@ impl<'program, 'state> Written<'program, 'state> {
         let Some(declared) = self.context.effect(item) else {
             return self.effect_name(effect);
         };
-        if parameters::has_row_parameters(declared.signature) {
+        if parameters::has_row_parameters_in(declared.signature, &self.context) {
             return self.unsupported(SpecRule::EFF_38, node, EFFECT_PARAMETERS);
         }
         let arguments = self.all(&effect.arguments, source);
@@ -354,9 +357,6 @@ impl<'program, 'state> Written<'program, 'state> {
             let message = self.wrong_arguments(item, expected, found);
             let error = self.error(SpecRule::TYP_14, node, message);
             return self.types.error(error);
-        }
-        if parameters::has_row_parameters(declared.signature) {
-            return self.unsupported(SpecRule::EFF_38, node, ROW_PARAMETERS);
         }
         if let TypeDefinition::Alias(_) = declared.definition {
             return self.replace(item, &declared, &arguments, node);

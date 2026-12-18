@@ -40,12 +40,24 @@ impl Lowering<'_> {
             }
             ast::Type::ModeType(_) | ast::Type::FnType(_) => return None,
         };
-        if !paths.iter().all(|path| self.names_effect(path)) {
+        let variable = if paths.len() >= 2 {
+            paths.last().and_then(|last| self.row_param(last))
+        } else {
+            None
+        };
+        let effect_paths = match (variable, paths.split_last()) {
+            (Some(_), Some((_, init))) => init,
+            _ => &paths[..],
+        };
+        if !effect_paths.iter().all(|path| self.names_effect(path)) {
             return None;
         }
-        let mut row = Row::default();
+        let mut row = Row {
+            variable,
+            ..Row::default()
+        };
         let mut effects = Vec::new();
-        for path in &paths {
+        for path in effect_paths {
             let node = self.node(path.syntax().clone());
             match self.effect_named(path.name(), path.arguments().as_ref(), node) {
                 Ok(effect) => effects.push(effect),
@@ -54,6 +66,18 @@ impl Lowering<'_> {
         }
         row.effects = effects.into();
         Some(row)
+    }
+
+    /// A bare type parameter at the end of a row argument such as `(Net, E)`.
+    fn row_param(&self, path: &ast::PathType) -> Option<ParamId> {
+        if path.arguments().is_some() {
+            return None;
+        }
+        let name = path.name()?;
+        match &words(&name)[..] {
+            [only] if only.kind() == SyntaxKind::UpperIdent => self.type_param(self.symbol(only)),
+            _ => None,
+        }
     }
 
     /// Whether `path` is the name of an effect, found without reporting anything.

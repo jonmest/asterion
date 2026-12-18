@@ -58,6 +58,8 @@ pub(crate) struct Found {
 pub(crate) struct Passed {
     /// The arguments for parameters that may keep them.
     pub(crate) kept: UnorderedSet<ExprId>,
+    /// The task arguments passed to `async.spawn` or `async.start` (EFF-31).
+    pub(crate) tasks: UnorderedSet<ExprId>,
     /// The values in a text with a function before it that go into the array as they are.
     pub(crate) stored: UnorderedSet<ExprId>,
     /// The operators that call a function of a trait which gives back a value of the type of its

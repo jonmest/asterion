@@ -246,7 +246,10 @@ fn join(items: Array[String], separator: String) -> String
 ```
 
 ## `std/async`
-Waiting without using the processor.
+Waiting and running tasks without using the processor.
+
+- `Scope[E]`, an opaque type. A scope that runs tasks with the handlers for `E` and ends only after all of them do.
+- `Task[T]`, an opaque type. A task whose result has type `T`.
 
 ```ml
 /// Waiting for a timer.
@@ -254,6 +257,36 @@ pub effect Async {
   /// Waits for at least `duration`. A negative duration is as long as none.
   fn sleep(duration: Duration) -> Unit
 }
+```
+
+```ml
+/// Runs `body` with a new scope, and waits until `body` and every task in the scope have ended.
+fn scope[T, E](body: fn(local Scope[E]) -> T does (Async, E)) -> T does (Async, E)
+
+/// Starts `task` in `scope` and gives a `Task` to wait for its result.
+fn spawn[T, E](
+  scope: local Scope[E],
+  task: kept fn() -> T does (Async, E),
+) -> Task[T] does Async
+
+/// Starts `task` in `scope` without returning a value to wait on.
+fn start[E](scope: local Scope[E], task: kept fn() -> Unit does (Async, E)) -> Unit does Async
+
+/// Waits until `task` ends and gives its result.
+fn wait[T](task: Task[T]) -> T does Async
+
+/// Stops the task if it has been cancelled, and lets other tasks take a turn.
+fn check() -> Unit does Async
+
+/// Runs `body` and gives `Some` with its result, or cancels `body` and gives `None` when `limit`
+/// is up.
+fn timeout[T, E](
+  limit: Duration,
+  body: fn() -> T does (Async, E),
+) -> Option[T] does (Async, E)
+
+/// Runs `body` with tasks taking turns in start order and a clock that jumps to the next timer.
+fn simulate[T, E](body: fn() -> T does (Async, E)) -> T does E
 ```
 
 ## `std/char`

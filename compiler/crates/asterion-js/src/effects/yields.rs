@@ -1,6 +1,6 @@
 //! Finds which expressions in a body emit `yield*` and which local handlers wait (EFF-26).
 
-use asterion_core::{Body, Effects, Expr, ExprId, Handler, Return, Ty, Used, VariableId};
+use asterion_core::{Body, BuiltIn, Effects, Expr, ExprId, Handler, Return, Ty, Used, VariableId};
 use asterion_span::{ItemId, UnorderedSet};
 
 use crate::effects::handlers;
@@ -140,19 +140,19 @@ impl Analyzer<'_, '_> {
             effects,
         } = expr
         {
-            let fn_yields = self.visit(*function, env, mode);
-            let args_yield = self.visit_all(arguments, env, mode);
-            let site = CallSite {
-                body: self.body,
-                effects,
-                env,
-            };
-            self.index.effect_is_now(&effects.row, site) || fn_yields || args_yield
+            self.visit_apply(*function, arguments, effects, Scan { env, mode })
         } else if let Expr::Perform {
             arguments, effects, ..
         } = expr
         {
             self.visit_perform(arguments, effects, env, mode)
+        } else if let Expr::BuiltIn {
+            function,
+            arguments,
+            effects,
+        } = expr
+        {
+            self.visit_built_in(*function, arguments, effects, Scan { env, mode })
         } else if let Expr::Function(used) = expr {
             self.record_function(used, env);
             false
@@ -163,6 +163,23 @@ impl Analyzer<'_, '_> {
             self.yields.yielding.insert((id, env.branch()));
         }
         yields
+    }
+
+    fn visit_apply(
+        &mut self,
+        function: ExprId,
+        arguments: &[ExprId],
+        effects: &Effects,
+        scan: Scan<'_>,
+    ) -> bool {
+        let fn_yields = self.visit(function, scan.env, scan.mode);
+        let args_yield = self.visit_all(arguments, scan.env, scan.mode);
+        let site = CallSite {
+            body: self.body,
+            effects,
+            env: scan.env,
+        };
+        self.index.effect_is_now(&effects.row, site) || fn_yields || args_yield
     }
 
     fn visit_all(&mut self, ids: &[ExprId], env: &WaitEnv, mode: Mode) -> bool {
@@ -254,6 +271,25 @@ impl Analyzer<'_, '_> {
             push_used(used, callee, recorded);
         }
         yields
+    }
+
+    fn visit_built_in(
+        &mut self,
+        function: BuiltIn,
+        arguments: &[ExprId],
+        effects: &Effects,
+        scan: Scan<'_>,
+    ) -> bool {
+        let args_yield = self.visit_all(arguments, scan.env, scan.mode);
+        if !function.has_effects() {
+            return args_yield;
+        }
+        let site = CallSite {
+            body: self.body,
+            effects,
+            env: scan.env,
+        };
+        self.index.effect_is_now(&effects.row, site) || args_yield
     }
 
     fn visit_perform(

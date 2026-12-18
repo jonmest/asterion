@@ -1,0 +1,209 @@
+//! Waiting handlers for application effects.
+
+use std::fs;
+use std::process::Command;
+
+use crate::files::folder;
+
+const WAITING_EFFECT_HANDLER: &str = r#"import std/async with Async
+import std/clock with Duration
+import std/console with Console
+
+effect Db { fn load(id: i32) -> String }
+
+effect Cache { fn get(id: i32) -> String }
+
+effect Net2 { fn fetch(id: i32) -> String }
+
+fn find(id: i32) -> String does Db { Db.load(id) }
+
+fn with_db[T, E](body: fn() -> T does (Db, E)) -> T does (Async, E) {
+  handle body() {
+    Db.load(id) => {
+      Async.sleep(Duration.millis(2))
+      resume("row ${id}")
+    }
+  }
+}
+
+fn with_sync_db[T, E](body: fn() -> T does (Db, E)) -> T does E {
+  handle body() { Db.load(id) => resume("mem ${id}") }
+}
+
+fn with_cache[T, E](body: fn() -> T does (Cache, E)) -> T does E {
+  handle body() { Cache.get(id) => resume("cache ${id}") }
+}
+
+fn with_net_db[T, E](body: fn() -> T does (Db, E)) -> T does (Net2, E) {
+  handle body() { Db.load(id) => resume(Net2.fetch(id)) }
+}
+
+fn with_net[T, E](body: fn() -> T does (Net2, E)) -> T does (Async, E) {
+  handle body() {
+    Net2.fetch(id) => {
+      Async.sleep(Duration.millis(2))
+      resume("net ${id}")
+    }
+  }
+}
+
+type Loader = { load: fn(i32) -> String does Db }
+
+trait Repo {
+  fn fetch(self, id: i32) -> String does Db
+}
+
+type LiveRepo = {}
+
+type FixedRepo = {}
+
+impl Repo for LiveRepo {
+  fn fetch(self, id: i32) -> String does Db { find(id) }
+}
+
+impl Repo for FixedRepo {
+  fn fetch(self, _id: i32) -> String { "fixed" }
+}
+
+fn read_repo[T: Repo](repo: T, id: i32) -> String does Db { repo.fetch(id) }
+
+fn find_or_fail(id: i32) -> String does Db, Fail[String] {
+  let row = find(id)
+  if id < 0 { Fail.raise("bad ${id}") }
+  row
+}
+
+fn count_db(left: i32) -> i32 does Db {
+  if left == 0 {
+    0
+  } else {
+    let _ = Db.load(left)
+    count_db(left - 1)
+  }
+}
+
+fn main() -> Unit does Async, Console {
+  let loader = Loader { load: find }
+  let plain = with_sync_db(fn() find(0))
+  let direct = with_db(fn() find(1))
+  let mapped = with_db(fn() [2, 3].map(find))
+  let rec = with_db(fn() (loader.load)(4))
+  let trait_live = with_db(fn() read_repo(LiveRepo {}, 5))
+  let trait_fixed = with_db(fn() read_repo(FixedRepo {}, 6))
+  let nest_a = with_db(fn() with_cache(fn() "${Cache.get(1)}+${find(1)}"))
+  let nest_b = with_cache(fn() with_db(fn() "${Cache.get(2)}+${find(2)}"))
+  let err_in: Result[String, String] = with_db(fn() try find_or_fail(-1))
+  let err_out: Result[String, String] = try with_db(fn() find_or_fail(-2))
+  let after_resume = handle find(7) {
+    Db.load(id) => {
+      let answer = resume("ok ${id}")
+      Async.sleep(Duration.millis(2))
+      "${answer}!"
+    }
+  }
+  let stopped = handle find(8) {
+    Db.load(_) => {
+      Async.sleep(Duration.millis(2))
+      "stopped"
+    }
+  }
+  let two_level = with_net(fn() with_net_db(fn() find(9)))
+  let deferred = with_db(fn() {
+    defer Console.print_line("defer_outer")
+    defer Console.print_line("defer_${find(10)}")
+    Console.print_line("body_${find(11)}")
+    "done"
+  })
+  let mut calls = 0
+  let deep = handle count_db(100000) {
+    Db.load(id) => {
+      calls = calls + 1
+      if id == 50000 { Async.sleep(Duration.millis(2)) }
+      resume("")
+    }
+  }
+  Console.print_line("${plain}|${direct}|${mapped.join(",")}|${rec}|${trait_live}|${trait_fixed}")
+  Console.print_line("${nest_a}|${nest_b}")
+  let in_text = match err_in {
+    Ok(v) => v
+    Err(e) => e
+  }
+  let out_text = match err_out {
+    Ok(v) => v
+    Err(e) => e
+  }
+  Console.print_line("${in_text}|${out_text}|${after_resume}|${stopped}|${two_level}|${deferred}")
+  Console.print_line("${deep}|${calls}")
+}
+"#;
+
+// [EFF-26], [PRG-09]
+#[test]
+fn waiting_handler_for_application_effect_runs_with_real_runtime() {
+    let folder = folder::empty("system_waiting_db");
+    fs::write(folder.join("src/main.ast"), WAITING_EFFECT_HANDLER).unwrap();
+    let built = Command::new(env!("CARGO_BIN_EXE_asterion"))
+        .args(["build", folder.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+    let js = fs::read_to_string(folder.join("dist/main.js")).unwrap();
+    let (_, code) = js.split_once("\n})();\n").unwrap();
+    assert!(code.contains("function $find("), "{code}");
+    assert!(code.contains("function* $find$wait("), "{code}");
+    let node = Command::new("node")
+        .arg(folder.join("dist/main.js"))
+        .output()
+        .unwrap();
+    assert_eq!(String::from_utf8(node.stderr).unwrap(), "");
+    assert_eq!(node.status.code(), Some(0));
+    let expected = "\
+        body_row 11\n\
+        defer_row 10\n\
+        defer_outer\n\
+        mem 0|row 1|row 2,row 3|row 4|row 5|fixed\n\
+        cache 1+row 1|cache 2+row 2\n\
+        bad -1|bad -2|ok 7!|stopped|net 9|done\n\
+        0|100000\n";
+    assert_eq!(String::from_utf8(node.stdout).unwrap(), expected);
+}
+
+// [EFF-26]
+#[test]
+fn plain_handler_for_application_effect_stays_ordinary_javascript() {
+    let source = r#"import std/console with Console
+
+effect Db { fn load(id: i32) -> String }
+
+fn find(id: i32) -> String does Db { Db.load(id) }
+
+fn with_sync_db[T, E](body: fn() -> T does (Db, E)) -> T does E {
+  handle body() { Db.load(id) => resume("mem ${id}") }
+}
+
+fn main() -> Unit does Console {
+  Console.print_line(with_sync_db(fn() [1, 2].map(find).join(",")))
+}
+"#;
+    let folder = folder::empty("system_plain_db");
+    fs::write(folder.join("src/main.ast"), source).unwrap();
+    let built = Command::new(env!("CARGO_BIN_EXE_asterion"))
+        .args(["build", folder.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(built.status.success());
+    let js = fs::read_to_string(folder.join("dist/main.js")).unwrap();
+    let (_, code) = js.split_once("\n})();\n").unwrap();
+    assert!(!code.contains("function*"), "{code}");
+    assert!(!code.contains("$.dual"), "{code}");
+    assert!(!code.contains("$.pair"), "{code}");
+    let node = Command::new("node")
+        .arg(folder.join("dist/main.js"))
+        .output()
+        .unwrap();
+    assert_eq!(String::from_utf8(node.stdout).unwrap(), "mem 1,mem 2\n");
+}

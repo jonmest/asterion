@@ -48,6 +48,8 @@ pub(crate) enum Use {
     Stored,
     /// It is the argument for a parameter that may keep it.
     Passed,
+    /// It is the function of a task (EFF-31).
+    Task,
     /// It is used where any value can be, as with `==`.
     Ordinary,
     Resumed,

@@ -6,6 +6,8 @@ const $ = (() => {
   let hasPanicked = false;
   // Whether code of the program runs now, and not only foreign code that it has passed functions to.
   let isRunning = false;
+  // The task currently being stepped by a scheduler, or `null` outside of a scheduler.
+  let currentTask = null;
 
   const panic = (message) => {
     hasPanicked = true;
@@ -91,10 +93,31 @@ const $ = (() => {
 
   // A request from a generator to wait for `millis` milliseconds.
   class Wait {
-    constructor(millis) {
+    constructor(millis, scheduler = undefined) {
       this.millis = millis;
+      this.scheduler = scheduler;
     }
   }
+
+  // Identifies which scheduler owns an `Async` handler object.
+  const schedulerOf = Symbol("scheduler");
+  const REAL = {};
+  const OP_SCOPE = 0;
+  const OP_SPAWN = 1;
+  const OP_WAIT = 2;
+  const OP_CHECK = 3;
+  const OP_TIMEOUT = 4;
+  const OP_CANCEL = 5;
+
+  // A request from a task generator to its scheduler.
+  class TaskOp {
+    constructor(kind, scheduler, data) {
+      this.kind = kind;
+      this.scheduler = scheduler;
+      this.data = data;
+    }
+  }
+  const CANCEL_CHECK = new TaskOp(OP_CANCEL, undefined, undefined);
 
   // Wraps the value passed to `resume` inside `handleWaiting`, apart from `Wait` requests.
   class Resume {
@@ -138,9 +161,30 @@ const $ = (() => {
   // Runs a generator that handles `Async` inside code without `Async`.
   const drain = (generator) => {
     const step = generator.next();
-    if (!step.done) panic("code waited without a handler for `Async`");
+    if (!step.done) {
+      if (step.value instanceof TaskOp) {
+        panic("tasks cannot run under a handler for `Async` alone");
+      }
+      panic("code waited without a handler for `Async`");
+    }
     return step.value;
   };
+
+  // Finishes a stopped generator when its `finally` block itself waits.
+  function* finishClosed(running, first) {
+    let step = first;
+    while (!step.done) {
+      let value;
+      let throwing = false;
+      try {
+        value = yield step.value;
+      } catch (error) {
+        value = error;
+        throwing = true;
+      }
+      step = throwing ? running.throw(value) : running.next(value);
+    }
+  }
 
   // Steps a paused clause generator, forwarding `Wait` requests until it ends or hits `Resume`.
   function* drive(running, input, isThrow, stopOnResume) {
@@ -167,7 +211,10 @@ const $ = (() => {
         }
       }
     } finally {
-      if (!kept && !hasPanicked) running.return();
+      if (!kept && !hasPanicked) {
+        const closed = running.return();
+        if (!closed.done) yield* finishClosed(running, closed);
+      }
     }
   }
 
@@ -229,20 +276,32 @@ const $ = (() => {
       }
     } finally {
       while (waitingClauses.length > 0 && !hasPanicked) {
-        waitingClauses.pop().return();
+        const clause = waitingClauses.pop();
+        const closed = clause.return();
+        if (!closed.done) yield* finishClosed(clause, closed);
       }
     }
   }
 
-  // Like `cleanUp`, when any deferred expression can wait.
+  // Like `cleanUp`, when any deferred expression can wait. Keeps `deferDepth` on the current task
+  // so cancellation waits for pending `defer` expressions to finish (EFF-36, EXP-36).
   function* cleanUpWaiting(deferred) {
-    while (deferred.length > 0 && !hasPanicked) {
-      try {
-        yield* call(deferred.pop());
-      } catch (error) {
-        if (error instanceof Stop) panic("a handler stopped the code of a `defer`");
-        throw error;
+    const task = currentTask;
+    if (task !== null) task.deferDepth += 1;
+    try {
+      while (deferred.length > 0 && !hasPanicked) {
+        try {
+          yield* call(deferred.pop());
+        } catch (error) {
+          if (error instanceof Stop) panic("a handler stopped the code of a `defer`");
+          throw error;
+        }
       }
+    } finally {
+      if (task !== null) task.deferDepth -= 1;
+    }
+    if (task !== null && task.cancelRequested && !task.unwinding && task.deferDepth === 0) {
+      yield CANCEL_CHECK;
     }
   }
 
@@ -670,10 +729,10 @@ const $ = (() => {
   // Turns a caught failure or panic into a value for `report`, or `undefined` to rethrow.
   const catchOutcome = (error, owner) => {
     if (error instanceof Stop && error.owner === owner) return error.value;
-    if (error instanceof Panic) return { panic: error.message };
-    if (error instanceof RangeError) {
+    const message = panicText(error);
+    if (message !== undefined) {
       hasPanicked = true;
-      return { panic: "the program ran out of stack" };
+      return { panic: message };
     }
     return undefined;
   };
@@ -689,6 +748,752 @@ const $ = (() => {
       globalThis.setTimeout(done, Number(millis));
     }
   };
+
+  const sleepCancelable = (millis, done) => {
+    const handle = { timer: undefined, cancelled: false };
+    const schedule = (left) => {
+      if (handle.cancelled) return;
+      if (left <= 0n) {
+        handle.timer = globalThis.setTimeout(done, 0);
+      } else if (left > MAX_WAIT) {
+        handle.timer = globalThis.setTimeout(() => schedule(left - MAX_WAIT), Number(MAX_WAIT));
+      } else {
+        handle.timer = globalThis.setTimeout(done, Number(left));
+      }
+    };
+    schedule(millis);
+    return () => {
+      handle.cancelled = true;
+      globalThis.clearTimeout(handle.timer);
+    };
+  };
+
+  // Two-stack deque with amortized O(1) push and pop at the front and back.
+  const makeQueue = () => ({ front: [], back: [] });
+  const pushBack = (queue, item) => queue.back.push(item);
+  const pushFront = (queue, item) => queue.front.push(item);
+  const popFront = (queue) => {
+    if (queue.front.length === 0) {
+      while (queue.back.length > 0) queue.front.push(queue.back.pop());
+    }
+    return queue.front.pop();
+  };
+
+  // Binary min-heap of simulated timers ordered by `(due, seq)` (EFF-24).
+  const earlierTimer = (left, right) =>
+    left.due < right.due || (left.due === right.due && left.seq < right.seq);
+  const heapPush = (heap, item) => {
+    let index = heap.length;
+    heap.push(item);
+    while (index > 0) {
+      const parent = (index - 1) >> 1;
+      if (!earlierTimer(heap[index], heap[parent])) break;
+      [heap[index], heap[parent]] = [heap[parent], heap[index]];
+      index = parent;
+    }
+  };
+  const heapPop = (heap) => {
+    const top = heap[0];
+    const last = heap.pop();
+    if (heap.length > 0) {
+      heap[0] = last;
+      let index = 0;
+      while (true) {
+        const left = index * 2 + 1;
+        const right = left + 1;
+        let best = index;
+        if (left < heap.length && earlierTimer(heap[left], heap[best])) best = left;
+        if (right < heap.length && earlierTimer(heap[right], heap[best])) best = right;
+        if (best === index) break;
+        [heap[index], heap[best]] = [heap[best], heap[index]];
+        index = best;
+      }
+    }
+    return top;
+  };
+  const heapPeek = (heap) => {
+    while (heap.length > 0 && heap[0].cancelled) heapPop(heap);
+    return heap[0];
+  };
+
+  // Returns an unstarted generator for `fn`, whether `fn` is plain, waiting, or dual.
+  const startGenerator = (fn, ...values) => {
+    const marker = fn[waits];
+    if (marker === undefined) {
+      return (function* () {
+        return fn(...values);
+      })();
+    }
+    return (marker === true ? fn : marker)(...values);
+  };
+
+  const createScheduler = (isSim) => ({
+    isSim,
+    now: 0n,
+    nextSeq: 0,
+    ready: makeQueue(),
+    timers: isSim ? [] : null,
+    activeTimers: 0,
+    onTimer: null,
+    rootTask: null,
+    done: false,
+    outcome: null,
+  });
+
+  const createTask = (scheduler, gen, scope) => ({
+    scheduler,
+    gen,
+    scope,
+    state: "waiting",
+    started: false,
+    cancelRequested: false,
+    unwinding: false,
+    deferDepth: 0,
+    nextKind: "next",
+    nextInput: undefined,
+    nextIsPanic: false,
+    onCancelWait: null,
+    childScope: null,
+    waiters: null,
+    status: null,
+    result: undefined,
+    error: undefined,
+    isPanic: false,
+  });
+
+  const createScope = (scheduler, parentTask, handlers, isTimeout) => ({
+    scheduler,
+    parentTask,
+    handlers,
+    isTimeout,
+    tasks: new Set(),
+    bodyTask: null,
+    bodyResult: undefined,
+    suspended: false,
+    cancelling: false,
+    timedOut: false,
+    hasFailure: false,
+    failure: undefined,
+    failureIsPanic: false,
+    cancelTimer: null,
+    closed: false,
+  });
+
+  const scheduleTimer = (scheduler, millis, fire) => {
+    const delay = millis < 0n ? 0n : millis;
+    if (scheduler.isSim) {
+      const entry = { due: scheduler.now + delay, seq: scheduler.nextSeq, cancelled: false, fire };
+      scheduler.nextSeq += 1;
+      heapPush(scheduler.timers, entry);
+      return () => {
+        entry.cancelled = true;
+      };
+    }
+    scheduler.activeTimers += 1;
+    let active = true;
+    const stop = sleepCancelable(delay, () => {
+      if (!active) return;
+      active = false;
+      scheduler.activeTimers -= 1;
+      fire();
+      scheduler.onTimer();
+    });
+    return () => {
+      if (!active) return;
+      active = false;
+      scheduler.activeTimers -= 1;
+      stop();
+    };
+  };
+
+  const enqueueNext = (scheduler, task, value, front = false) => {
+    if (task.state !== "waiting") return;
+    task.state = "ready";
+    task.nextKind = "next";
+    task.nextInput = value;
+    task.nextIsPanic = false;
+    if (front) pushFront(scheduler.ready, task);
+    else pushBack(scheduler.ready, task);
+  };
+
+  const enqueueThrow = (scheduler, task, error, isPanic) => {
+    if (task.state !== "waiting") return;
+    task.state = "ready";
+    task.nextKind = "throw";
+    task.nextInput = error;
+    task.nextIsPanic = isPanic;
+    pushBack(scheduler.ready, task);
+  };
+
+  const enqueueReturn = (scheduler, task) => {
+    if (task.state !== "waiting") return;
+    if (!task.started) {
+      finishTask(scheduler, task, "cancelled", undefined, false);
+      return;
+    }
+    task.state = "ready";
+    task.nextKind = "return";
+    task.nextInput = undefined;
+    task.nextIsPanic = false;
+    pushBack(scheduler.ready, task);
+  };
+
+  const cancelTask = (scheduler, task) => {
+    if (task.state === "done" || task.unwinding) return;
+    task.cancelRequested = true;
+    if (task.deferDepth > 0) return;
+    if (task.state === "waiting") {
+      if (task.childScope !== null) {
+        cancelScope(scheduler, task.childScope);
+        return;
+      }
+      if (task.onCancelWait !== null) {
+        const stop = task.onCancelWait;
+        task.onCancelWait = null;
+        stop();
+      }
+      enqueueReturn(scheduler, task);
+    } else if (task.state === "ready") {
+      if (!task.started) {
+        finishTask(scheduler, task, "cancelled", undefined, false);
+        return;
+      }
+      if (!(task.nextKind === "throw" && task.nextIsPanic)) {
+        task.nextKind = "return";
+        task.nextInput = undefined;
+        task.nextIsPanic = false;
+      }
+    }
+  };
+
+  const cancelScope = (scheduler, scope) => {
+    if (scope.closed || scope.cancelling) return;
+    scope.cancelling = true;
+    if (scope.cancelTimer !== null) {
+      const stop = scope.cancelTimer;
+      scope.cancelTimer = null;
+      stop();
+    }
+    for (const task of [...scope.tasks]) {
+      cancelTask(scheduler, task);
+    }
+  };
+
+  const finishScope = (scheduler, scope) => {
+    if (scope.closed) return;
+    scope.closed = true;
+    if (scope.cancelTimer !== null) {
+      const stop = scope.cancelTimer;
+      scope.cancelTimer = null;
+      stop();
+    }
+    const parent = scope.parentTask;
+    parent.childScope = null;
+    const cancelParent = parent.cancelRequested && !parent.unwinding && parent.deferDepth === 0;
+    if (scope.hasFailure) {
+      if (cancelParent && !scope.failureIsPanic) {
+        enqueueReturn(scheduler, parent);
+      } else {
+        enqueueThrow(scheduler, parent, scope.failure, scope.failureIsPanic);
+      }
+    } else if (cancelParent) {
+      enqueueReturn(scheduler, parent);
+    } else if (scope.isTimeout) {
+      const value = scope.timedOut ? { tag: "None" } : { tag: "Some", _0: scope.bodyResult };
+      enqueueNext(scheduler, parent, value, !scope.suspended);
+    } else {
+      enqueueNext(scheduler, parent, scope.bodyResult, !scope.suspended);
+    }
+  };
+
+  const finishTask = (scheduler, task, status, valueOrError, isPanic) => {
+    if (task.state === "done") return;
+    task.state = "done";
+    task.gen = null;
+    task.onCancelWait = null;
+    task.childScope = null;
+    task.status = status;
+    if (status === "ok") {
+      task.result = valueOrError;
+    } else if (status === "failed") {
+      task.error = valueOrError;
+      task.isPanic = isPanic;
+    }
+    const scope = task.scope;
+    if (scope !== null) {
+      scope.tasks.delete(task);
+      if (task === scope.bodyTask && status === "ok") {
+        scope.bodyResult = valueOrError;
+        if (scope.tasks.size > 0) scope.suspended = true;
+      }
+      if (status === "failed") {
+        // The first failure wins (EFF-35); a panic that actually fires during cleanup overrides a
+        // `Fail` so a panic is never caught (MODE-26, EXP-36).
+        if (!scope.hasFailure || (isPanic && !scope.failureIsPanic)) {
+          scope.hasFailure = true;
+          scope.failure = valueOrError;
+          scope.failureIsPanic = isPanic;
+        }
+        cancelScope(scheduler, scope);
+      }
+    }
+    if (task.waiters !== null) {
+      const waiters = task.waiters;
+      task.waiters = null;
+      for (const waiter of waiters) {
+        if (waiter.state !== "waiting") continue;
+        waiter.onCancelWait = null;
+        if (status === "ok") {
+          if (waiter.cancelRequested && !waiter.unwinding && waiter.deferDepth === 0) {
+            enqueueReturn(scheduler, waiter);
+          } else {
+            enqueueNext(scheduler, waiter, valueOrError);
+          }
+        } else if (waiter.deferDepth === 0 && !waiter.unwinding) {
+          cancelTask(scheduler, waiter);
+        } else {
+          enqueueThrow(scheduler, waiter, new Panic("waited on a task that was cancelled"), true);
+        }
+      }
+    }
+    if (scope !== null && scope.tasks.size === 0) {
+      finishScope(scheduler, scope);
+    }
+    if (task === scheduler.rootTask) {
+      scheduler.done = true;
+      scheduler.outcome =
+        status === "failed"
+          ? { kind: "error", error: valueOrError, isPanic }
+          : { kind: "ok", value: status === "ok" ? valueOrError : undefined };
+    }
+  };
+
+  const handleRequest = (scheduler, task, req) => {
+    if (task.cancelRequested && !task.unwinding && task.deferDepth === 0) {
+      task.state = "ready";
+      task.nextKind = "return";
+      task.nextInput = undefined;
+      task.nextIsPanic = false;
+      return task;
+    }
+    if (req instanceof Wait) {
+      if (task.scope !== null) task.scope.suspended = true;
+      task.state = "waiting";
+      task.onCancelWait = scheduleTimer(scheduler, req.millis, () => {
+        task.onCancelWait = null;
+        enqueueNext(scheduler, task, undefined);
+      });
+      return null;
+    }
+    if (!(req instanceof TaskOp)) {
+      finishTask(scheduler, task, "failed", new Panic("the program waited for something unknown"), true);
+      return null;
+    }
+    switch (req.kind) {
+      case OP_CANCEL:
+        task.state = "ready";
+        return task;
+      case OP_CHECK:
+        if (task.scope !== null) task.scope.suspended = true;
+        task.state = "waiting";
+        enqueueNext(scheduler, task, undefined);
+        return null;
+      case OP_SPAWN: {
+        const { scope, fn } = req.data;
+        if (scope.closed) {
+          finishTask(scheduler, task, "failed", new Panic("the scope has already ended"), true);
+          return null;
+        }
+        if (scope.cancelling) {
+          const cancelled = createTask(scheduler, null, scope);
+          cancelled.state = "done";
+          cancelled.status = "cancelled";
+          task.state = "ready";
+          task.nextInput = cancelled;
+          return task;
+        }
+        const child = createTask(scheduler, startGenerator(fn, scope.handlers), scope);
+        scope.tasks.add(child);
+        enqueueNext(scheduler, child, undefined);
+        task.state = "ready";
+        task.nextInput = child;
+        return task;
+      }
+      case OP_WAIT: {
+        const target = req.data.task;
+        if (target.state === "done") {
+          if (target.status === "ok") {
+            task.state = "ready";
+            task.nextInput = target.result;
+            return task;
+          }
+          task.state = "ready";
+          if (task.deferDepth > 0 || task.unwinding) {
+            task.nextKind = "throw";
+            task.nextInput = new Panic("waited on a task that was cancelled");
+            task.nextIsPanic = true;
+          } else {
+            task.cancelRequested = true;
+            task.nextKind = "return";
+          }
+          return task;
+        }
+        if (task.scope !== null) task.scope.suspended = true;
+        task.state = "waiting";
+        if (target.waiters === null) target.waiters = [];
+        target.waiters.push(task);
+        task.onCancelWait = () => {
+          if (target.waiters === null) return;
+          const index = target.waiters.indexOf(task);
+          if (index >= 0) target.waiters.splice(index, 1);
+        };
+        return null;
+      }
+      case OP_SCOPE: {
+        const { body, handlers } = req.data;
+        const scope = createScope(scheduler, task, handlers, false);
+        const bodyTask = createTask(scheduler, startGenerator(body, scope, handlers), scope);
+        scope.bodyTask = bodyTask;
+        scope.tasks.add(bodyTask);
+        task.state = "waiting";
+        task.childScope = scope;
+        bodyTask.state = "ready";
+        return bodyTask;
+      }
+      case OP_TIMEOUT: {
+        const { millis, body, handlers } = req.data;
+        const scope = createScope(scheduler, task, handlers, true);
+        // Register the deadline before starting `body` so ties at the same time fire it first.
+        scope.cancelTimer = scheduleTimer(scheduler, millis, () => {
+          scope.cancelTimer = null;
+          if (!scope.closed && !scope.cancelling) {
+            scope.timedOut = true;
+            scope.suspended = true;
+            cancelScope(scheduler, scope);
+          }
+        });
+        const bodyTask = createTask(scheduler, startGenerator(body, handlers), scope);
+        scope.bodyTask = bodyTask;
+        scope.tasks.add(bodyTask);
+        task.state = "waiting";
+        task.childScope = scope;
+        bodyTask.state = "ready";
+        return bodyTask;
+      }
+      default:
+        finishTask(scheduler, task, "failed", new Panic("the program waited for something unknown"), true);
+        return null;
+    }
+  };
+
+  // Steps `initialTask` until it suspends, ends, or yields a request meant for an outer scheduler.
+  const stepTask = (scheduler, initialTask) => {
+    let task = initialTask;
+    while (task !== null) {
+      if (task.state !== "ready") return null;
+      task.state = "running";
+      task.started = true;
+      const kind = task.nextKind;
+      const input = task.nextInput;
+      const inputIsPanic = task.nextIsPanic;
+      task.nextKind = "next";
+      task.nextInput = undefined;
+      task.nextIsPanic = false;
+      if (kind === "return") task.unwinding = true;
+      const prevTask = currentTask;
+      currentTask = task;
+      hasPanicked = kind === "throw" && inputIsPanic;
+      let step;
+      let threw = false;
+      let thrown;
+      try {
+        if (kind === "return") step = task.gen.return();
+        else if (kind === "throw") step = task.gen.throw(input);
+        else step = task.gen.next(input);
+      } catch (error) {
+        threw = true;
+        thrown = error;
+      } finally {
+        currentTask = prevTask;
+      }
+      if (threw) {
+        const isPanic = hasPanicked || thrown instanceof Panic || thrown instanceof RangeError;
+        if (isPanic) hasPanicked = true;
+        finishTask(scheduler, task, "failed", thrown, isPanic);
+        return null;
+      }
+      if (step.done) {
+        finishTask(scheduler, task, task.unwinding ? "cancelled" : "ok", step.value, false);
+        return null;
+      }
+      const req = step.value;
+      if (task.cancelRequested && !task.unwinding && task.deferDepth === 0) {
+        task.state = "ready";
+        task.nextKind = "return";
+        continue;
+      }
+      if (scheduler.isSim && req?.scheduler !== undefined && req.scheduler !== scheduler) {
+        const doneWait =
+          req instanceof TaskOp &&
+          req.kind === OP_WAIT &&
+          req.data.task.state === "done" &&
+          req.data.task.status === "ok";
+        if (!doneWait) {
+          task.state = "waiting";
+          return { task, req };
+        }
+      }
+      task = handleRequest(scheduler, task, req);
+    }
+    return null;
+  };
+
+  const advanceSimClock = (scheduler) => {
+    const earliest = heapPeek(scheduler.timers);
+    if (earliest === undefined) return false;
+    scheduler.now = earliest.due;
+    while (true) {
+      const timer = heapPeek(scheduler.timers);
+      if (timer === undefined || timer.due > scheduler.now) break;
+      heapPop(scheduler.timers);
+      if (!timer.cancelled) timer.fire();
+    }
+    return true;
+  };
+
+  const startSimulation = (body, handlers, asyncKey) => {
+    const scheduler = createScheduler(true);
+    const simAsync = {
+      sleep: waiting(function* (millis) {
+        yield new Wait(millis, scheduler);
+      }),
+      [schedulerOf]: scheduler,
+    };
+    const innerHandlers =
+      handlers === undefined ? { [asyncKey]: simAsync } : { ...handlers, [asyncKey]: simAsync };
+    const root = createTask(scheduler, startGenerator(body, innerHandlers), null);
+    scheduler.rootTask = root;
+    enqueueNext(scheduler, root, undefined);
+    return scheduler;
+  };
+
+  const SIM_DEADLOCK =
+    "`async.simulate` cannot go on: every task is waiting for another that will never end";
+
+  const asyncSimulate = (body, handlers, asyncKey) => {
+    const scheduler = startSimulation(body, handlers, asyncKey);
+    const prevHasPanicked = hasPanicked;
+    while (!scheduler.done) {
+      const next = popFront(scheduler.ready);
+      if (next !== undefined) {
+        const forwarded = stepTask(scheduler, next);
+        if (forwarded !== null) {
+          panic("code inside `async.simulate` waited on a task or handler from outside");
+        }
+        continue;
+      }
+      if (!advanceSimClock(scheduler)) panic(SIM_DEADLOCK);
+    }
+    if (scheduler.outcome.kind === "error") {
+      hasPanicked = scheduler.outcome.isPanic || prevHasPanicked;
+      throw scheduler.outcome.error;
+    }
+    hasPanicked = prevHasPanicked;
+    return scheduler.outcome.value;
+  };
+
+  const resumeForwarded = (scheduler, task, value, throwing) => {
+    task.state = "ready";
+    if (throwing) {
+      task.nextKind = "throw";
+      task.nextInput = value;
+      task.nextIsPanic = hasPanicked || value instanceof Panic || value instanceof RangeError;
+    } else {
+      task.nextKind = "next";
+      task.nextInput = value;
+      task.nextIsPanic = false;
+    }
+    pushFront(scheduler.ready, task);
+  };
+
+  function* asyncSimulateWaiting(body, handlers, asyncKey) {
+    const scheduler = startSimulation(body, handlers, asyncKey);
+    const prevHasPanicked = hasPanicked;
+    let deadlocked = false;
+    let suspended = null;
+    try {
+      while (!scheduler.done) {
+        const next = popFront(scheduler.ready);
+        if (next === undefined) {
+          if (!advanceSimClock(scheduler)) {
+            deadlocked = true;
+            panic(SIM_DEADLOCK);
+          }
+          continue;
+        }
+        const forwarded = stepTask(scheduler, next);
+        if (forwarded === null) continue;
+        suspended = forwarded;
+        const outer = currentTask;
+        const protect = outer !== null && (forwarded.task.deferDepth > 0 || forwarded.task.unwinding);
+        if (protect) outer.deferDepth += 1;
+        let value;
+        let throwing = false;
+        try {
+          value = yield forwarded.req;
+        } catch (error) {
+          value = error;
+          throwing = true;
+        } finally {
+          if (protect) outer.deferDepth -= 1;
+        }
+        suspended = null;
+        resumeForwarded(scheduler, forwarded.task, value, throwing);
+        if (outer !== null && outer.cancelRequested && !outer.unwinding && outer.deferDepth === 0) {
+          yield CANCEL_CHECK;
+        }
+      }
+    } finally {
+      if (!scheduler.done && !deadlocked) {
+        if (suspended !== null) {
+          const { task } = suspended;
+          suspended = null;
+          enqueueReturn(scheduler, task);
+        }
+        cancelTask(scheduler, scheduler.rootTask);
+        while (!scheduler.done) {
+          const next = popFront(scheduler.ready);
+          if (next === undefined) {
+            if (!advanceSimClock(scheduler)) {
+              deadlocked = true;
+              panic(SIM_DEADLOCK);
+            }
+            continue;
+          }
+          const forwarded = stepTask(scheduler, next);
+          if (forwarded === null) continue;
+          let value;
+          let throwing = false;
+          try {
+            value = yield forwarded.req;
+          } catch (error) {
+            value = error;
+            throwing = true;
+          }
+          resumeForwarded(scheduler, forwarded.task, value, throwing);
+        }
+      }
+      if (!deadlocked) {
+        hasPanicked =
+          scheduler.done && scheduler.outcome.kind === "error"
+            ? scheduler.outcome.isPanic || prevHasPanicked
+            : prevHasPanicked;
+      }
+    }
+    if (scheduler.outcome.kind === "error") throw scheduler.outcome.error;
+    return scheduler.outcome.value;
+  }
+
+  // Starts the real-time task scheduler when `main` executes its first task operation.
+  const runRealScheduler = (running, firstOp, owner) => {
+    const scheduler = createScheduler(false);
+    const root = createTask(scheduler, running, null);
+    root.started = true;
+    root.state = "running";
+    scheduler.rootTask = root;
+    let pumping = false;
+    let reported = false;
+    const finish = () => {
+      if (reported) return;
+      reported = true;
+      if (scheduler.outcome.kind === "ok") {
+        report(undefined);
+        return;
+      }
+      const { error, isPanic } = scheduler.outcome;
+      hasPanicked = isPanic;
+      const outcome = catchOutcome(error, owner);
+      if (outcome === undefined) throw error;
+      report(outcome);
+    };
+    const pump = (initial = undefined) => {
+      if (pumping || reported) return;
+      pumping = true;
+      isRunning = true;
+      let steps = 0;
+      try {
+        let next = initial;
+        while (!scheduler.done) {
+          if (next === undefined) {
+            if (steps >= 256 && scheduler.activeTimers > 0) {
+              const pending = popFront(scheduler.ready);
+              if (pending !== undefined) {
+                pushFront(scheduler.ready, pending);
+                globalThis.setTimeout(() => pump(), 0);
+                return;
+              }
+              break;
+            }
+            next = popFront(scheduler.ready);
+            if (next === undefined) break;
+          }
+          const task = next;
+          next = undefined;
+          if (task.state !== "ready") continue;
+          steps += 1;
+          const forwarded = stepTask(scheduler, task);
+          if (forwarded !== null) {
+            panic("the program waited for something unknown");
+          }
+        }
+        if (scheduler.done) {
+          finish();
+        } else if (scheduler.activeTimers === 0) {
+          hasPanicked = true;
+          reported = true;
+          report({
+            panic: "the program cannot go on: every task is waiting for another that will never end",
+          });
+        }
+      } finally {
+        isRunning = false;
+        pumping = false;
+      }
+    };
+    scheduler.onTimer = () => pump();
+    isRunning = true;
+    let first;
+    try {
+      first = handleRequest(scheduler, root, firstOp);
+    } catch (error) {
+      isRunning = false;
+      const outcome = catchOutcome(error, owner);
+      if (outcome === undefined) throw error;
+      report(outcome);
+      return;
+    }
+    isRunning = false;
+    pump(first ?? undefined);
+  };
+
+  function* asyncScope(body, handlers, asyncKey) {
+    const scheduler = handlers?.[asyncKey]?.[schedulerOf];
+    return yield new TaskOp(OP_SCOPE, scheduler, { body, handlers });
+  }
+  function* asyncSpawn(scope, fn) {
+    return yield new TaskOp(OP_SPAWN, scope.scheduler, { scope, fn });
+  }
+  function* asyncWait(task) {
+    return yield new TaskOp(OP_WAIT, task.scheduler, { task });
+  }
+  function* asyncCheck(handlers, asyncKey) {
+    const scheduler = handlers?.[asyncKey]?.[schedulerOf];
+    return yield new TaskOp(OP_CHECK, scheduler, undefined);
+  }
+  function* asyncTimeout(millis, body, handlers, asyncKey) {
+    const scheduler = handlers?.[asyncKey]?.[schedulerOf];
+    return yield new TaskOp(OP_TIMEOUT, scheduler, { millis, body, handlers });
+  }
 
   // What happens with a panic in a function that foreign code calls later. A test run replaces it.
   let reportLate = (message) => {
@@ -1067,8 +1872,9 @@ const $ = (() => {
     },
     Async: {
       sleep: waiting(function* (millis) {
-        yield new Wait(millis);
+        yield new Wait(millis, REAL);
       }),
+      [schedulerOf]: REAL,
     },
     IO: {},
   };
@@ -1220,6 +2026,13 @@ const $ = (() => {
     partial,
     drain,
     resume: (value) => new Resume(value),
+    async_scope: asyncScope,
+    async_spawn: asyncSpawn,
+    async_wait: asyncWait,
+    async_check: asyncCheck,
+    async_timeout: asyncTimeout,
+    async_simulate: asyncSimulate,
+    async_simulateWaiting: asyncSimulateWaiting,
 
     // `break`, `continue`, and `return` out of a function that only JavaScript needs.
     leave: (end, value) => {
@@ -1301,6 +2114,7 @@ const $ = (() => {
         if (hasPanicked) return;
         isRunning = true;
         let outcome;
+        let handoff;
         try {
           const next = running.next();
           if (!next.done) {
@@ -1308,13 +2122,21 @@ const $ = (() => {
               sleepFor(next.value.millis, step);
               return;
             }
-            panic("the program waited for something unknown");
+            if (next.value instanceof TaskOp) {
+              handoff = next.value;
+            } else {
+              panic("the program waited for something unknown");
+            }
           }
         } catch (error) {
           outcome = catchOutcome(error, owner);
           if (outcome === undefined) throw error;
         } finally {
           isRunning = false;
+        }
+        if (handoff !== undefined) {
+          runRealScheduler(running, handoff, owner);
+          return;
         }
         report(outcome);
       };

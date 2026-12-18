@@ -286,7 +286,7 @@ impl<'program> Checker<'program, '_> {
         let variables = variables.map(|(position, generic)| {
             let name = generic.name;
             let origin = Origin::Generic { name, of };
-            let kind = if parameters::is_row(signature, ParamId::new(position)) {
+            let kind = if parameters::is_row_in(signature, ParamId::new(position), &self.context) {
                 VariableKind::Row
             } else {
                 VariableKind::Any

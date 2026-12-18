@@ -151,6 +151,10 @@ impl Values<'_> {
     /// An argument may be `local` if its parameter is. `how` is given for what always keeps its
     /// arguments.
     fn argument(&mut self, value: ExprId, how: Option<Use>) -> Option<Limit> {
+        if how.is_none() && self.passed.tasks.contains(&value) {
+            self.keep(value, Use::Task);
+            return None;
+        }
         let is_kept = how.is_some() || self.passed.kept.contains(&value);
         if is_kept {
             self.keep(value, how.unwrap_or(Use::Passed));

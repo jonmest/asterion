@@ -316,7 +316,8 @@ pub(crate) fn parameter(row: &Ty) -> Option<&str> {
 fn effects_of(expr: &Expr) -> Option<&Effects> {
     if let Expr::Call { effects, .. }
     | Expr::Apply { effects, .. }
-    | Expr::Perform { effects, .. } = expr
+    | Expr::Perform { effects, .. }
+    | Expr::BuiltIn { effects, .. } = expr
     {
         return Some(effects);
     }

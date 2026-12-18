@@ -343,7 +343,8 @@ impl<'program> Code<'program> {
             Expr::BuiltIn {
                 function,
                 arguments,
-            } => format!("$.{}({})", function.name(), self.list(arguments, depth)),
+                effects,
+            } => self.built_in_expr(*function, arguments, effects, depth),
             Expr::Join(parts) => self.template(parts, depth),
             Expr::Panic(message) => format!("$.panic({})", self.expr(*message, depth)),
         }

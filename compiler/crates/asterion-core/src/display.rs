@@ -73,9 +73,11 @@ impl Code<'_> {
             Expr::Variable(id) => write!(f, "{id:?}"),
             Expr::Block { steps, value } => self.block(f, steps, *value, depth),
             Expr::Match { value, arms } => self.arms(f, *value, arms, depth),
-            Expr::Call { .. } | Expr::Apply { .. } | Expr::Function(_) | Expr::Value(_) => {
-                self.named(f, id, depth)
-            }
+            Expr::Call { .. }
+            | Expr::Apply { .. }
+            | Expr::Function(_)
+            | Expr::Value(_)
+            | Expr::BuiltIn { .. } => self.named(f, id, depth),
             Expr::Closure {
                 parameters,
                 effects,
@@ -110,10 +112,6 @@ impl Code<'_> {
             }
             Expr::Not(operand) => self.call(f, "not", &[*operand], depth),
             Expr::Text { ty, value } => self.call(f, &format!("{ty}.text"), &[*value], depth),
-            Expr::BuiltIn {
-                function,
-                arguments,
-            } => self.call(f, &function.name(), arguments, depth),
             Expr::Join(parts) => self.call(f, "join", parts, depth),
             Expr::Perform { .. } | Expr::Try { .. } | Expr::Handle { .. } | Expr::Resume(_) => {
                 self.effect(f, id, depth)
@@ -182,6 +180,15 @@ impl Code<'_> {
         {
             self.write(f, *function, depth)?;
             self.call(f, "", arguments, depth)?;
+            handlers(f, effects)?;
+        }
+        if let Expr::BuiltIn {
+            function,
+            arguments,
+            effects,
+        } = expr
+        {
+            self.call(f, &function.name(), arguments, depth)?;
             handlers(f, effects)?;
         }
         Ok(())

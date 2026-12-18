@@ -273,6 +273,8 @@ pub enum Expr {
         function: BuiltIn,
         /// The arguments, in the order of the parameters.
         arguments: Box<[ExprId]>,
+        /// Its effects, empty for pure built-in functions.
+        effects: Effects,
     },
     /// Puts several texts together, from left to right.
     Join(Box<[ExprId]>),

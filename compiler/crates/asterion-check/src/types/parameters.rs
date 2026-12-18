@@ -1,9 +1,15 @@
 //! What a type parameter is used as: a type, or effects.
 
-use asterion_resolve::{ParamId, Signature, SignatureKind, TypeRef};
+use asterion_resolve::{Located, ParamId, Primitive, Signature, SignatureKind, TypeId, TypeRef};
+use asterion_span::{ItemId, NodeId, UnorderedSet};
+use asterion_spec::SpecRule;
 
-/// Whether a type parameter stands for effects, which depends on how it is used (EFF-38). Those of
-/// the trait or implementation around a function always stand for types.
+use crate::context::Context;
+use crate::types::ty::{Ty, TyId};
+use crate::types::written::{Source, Written};
+
+/// Whether a type parameter stands for effects directly in `signature` (EFF-38). Those of the trait
+/// or implementation around a function always stand for types.
 pub(crate) fn is_row(signature: &Signature, parameter: ParamId) -> bool {
     let outer = signature
         .enclosing
@@ -24,10 +30,81 @@ pub(crate) fn is_row(signature: &Signature, parameter: ParamId) -> bool {
     };
     let mut types = signature.types.iter();
     own == Some(parameter)
-        || types.any(|(_, ty)| {
-            matches!(&ty.content, TypeRef::Function(function)
-                if function.effects.variable == Some(parameter))
+        || types.any(|(_, ty)| match &ty.content {
+            TypeRef::Function(function) => function.effects.variable == Some(parameter),
+            TypeRef::Row(row) => row.variable == Some(parameter),
+            TypeRef::Error(_)
+            | TypeRef::Primitive(_)
+            | TypeRef::Array(_)
+            | TypeRef::Named(..)
+            | TypeRef::Param(_)
+            | TypeRef::Associated(..)
+            | TypeRef::Own(_)
+            | TypeRef::Chosen(..)
+            | TypeRef::Tuple(_)
+            | TypeRef::WithModes(..) => false,
         })
+}
+
+/// Whether a type parameter stands for effects, including when passed to a type's row parameter
+/// such as `Scope[E]` (EFF-38).
+pub(crate) fn is_row_in(signature: &Signature, parameter: ParamId, context: &Context<'_>) -> bool {
+    let mut seen = UnorderedSet::default();
+    is_row_checked(signature, parameter, context, &mut seen)
+}
+
+fn is_row_checked(
+    signature: &Signature,
+    parameter: ParamId,
+    context: &Context<'_>,
+    seen: &mut UnorderedSet<(ItemId, ParamId)>,
+) -> bool {
+    if is_row(signature, parameter) {
+        return true;
+    }
+    let outer = signature
+        .enclosing
+        .map_or(0, |enclosing| enclosing.generics);
+    if parameter.position() < outer {
+        return false;
+    }
+    for (_, ty) in signature.types.iter() {
+        let TypeRef::Named(item, arguments) = &ty.content else {
+            continue;
+        };
+        let Some(declared) = context.declared(*item) else {
+            continue;
+        };
+        for (position, argument) in arguments.iter().enumerate() {
+            if !is_param_argument(&signature.types[*argument].content, parameter) {
+                continue;
+            }
+            let target = ParamId::new(position);
+            if seen.insert((*item, target))
+                && is_row_checked(declared.signature, target, context, seen)
+            {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn is_param_argument(content: &TypeRef, parameter: ParamId) -> bool {
+    match content {
+        TypeRef::Param(used) => *used == parameter,
+        TypeRef::Row(row) => row.variable == Some(parameter),
+        TypeRef::Error(_)
+        | TypeRef::Primitive(_)
+        | TypeRef::Array(_)
+        | TypeRef::Named(..)
+        | TypeRef::Associated(..)
+        | TypeRef::Own(_)
+        | TypeRef::Chosen(..)
+        | TypeRef::Tuple(_)
+        | TypeRef::Function(_)
+        | TypeRef::WithModes(..) => false,
+    }
 }
 
 /// Whether a type parameter is used as a type.
@@ -39,7 +116,112 @@ pub(crate) fn is_type(signature: &Signature, parameter: ParamId) -> bool {
     })
 }
 
-pub(crate) fn has_row_parameters(signature: &Signature) -> bool {
+/// Whether any type parameter stands for effects directly or through a referenced type.
+pub(crate) fn has_row_parameters_in(signature: &Signature, context: &Context<'_>) -> bool {
     let mut parameters = (0..signature.generics.len()).map(ParamId::new);
-    parameters.any(|parameter| is_row(signature, parameter))
+    parameters.any(|parameter| is_row_in(signature, parameter, context))
+}
+
+impl Written<'_, '_> {
+    /// Converts the type arguments of `item`, reading arguments for row parameters as rows (EFF-38).
+    pub(super) fn named_arguments(
+        &mut self,
+        item: ItemId,
+        arguments: &[TypeId],
+        source: Source<'_>,
+    ) -> Box<[TyId]> {
+        if arguments.is_empty() {
+            return Box::default();
+        }
+        if self.rows.get(&item).is_none() {
+            let rows = self.row_parameters(item);
+            self.rows.insert(item, rows);
+        }
+        let mut lowered = Vec::with_capacity(arguments.len());
+        for (position, argument) in arguments.iter().enumerate() {
+            let rows = self.rows.get(&item);
+            let expects_row = arguments.len() == rows.map_or(0, |rows| rows.len())
+                && rows.and_then(|rows| rows.get(position)) == Some(&true);
+            if expects_row {
+                lowered.push(self.row_argument(*argument, source));
+            } else {
+                lowered.push(self.ty(*argument, source));
+            }
+        }
+        lowered.into()
+    }
+
+    /// For each type parameter of `item`, whether it stands for effects.
+    fn row_parameters(&self, item: ItemId) -> Box<[bool]> {
+        let Some(declared) = self.context.declared(item) else {
+            return Box::default();
+        };
+        let positions = 0..declared.generics.len();
+        let is_row =
+            |position| is_row_in(declared.signature, ParamId::new(position), &self.context);
+        positions.map(is_row).collect()
+    }
+
+    /// Reports a row written where a type is expected (EFF-38).
+    pub(super) fn unexpected_row(&mut self, node: NodeId) -> TyId {
+        let error = self.error(
+            SpecRule::EFF_38,
+            node,
+            "effects cannot be used as a type".to_owned(),
+        );
+        self.types.error(error)
+    }
+
+    fn row_argument(&mut self, id: TypeId, source: Source<'_>) -> TyId {
+        let Located { content, node } = &source.written[id];
+        let node = *node;
+        match content {
+            TypeRef::Error(error) => self.types.error(*error),
+            TypeRef::Row(row) => self.row(row, source, node),
+            TypeRef::Primitive(Primitive::Unit) => self.types.pure(),
+            TypeRef::Param(param) => self.row_variable(*param, source, node),
+            TypeRef::Own(inner) => {
+                let before = self.origin;
+                self.origin = before.or(Some(node));
+                let ty = self.row_argument(*inner, source);
+                self.origin = before;
+                ty
+            }
+            TypeRef::Primitive(_)
+            | TypeRef::Array(_)
+            | TypeRef::Named(..)
+            | TypeRef::Associated(..)
+            | TypeRef::Chosen(..)
+            | TypeRef::Tuple(_)
+            | TypeRef::Function(_)
+            | TypeRef::WithModes(..) => {
+                let message = "this should be effects, not a type";
+                let error = self.error(SpecRule::EFF_38, node, message.to_owned());
+                self.types.error(error)
+            }
+        }
+    }
+
+    fn row_variable(&mut self, param: ParamId, source: Source<'_>, node: NodeId) -> TyId {
+        let Some(argument) = source.arguments.get(param.position()).copied() else {
+            let message = "this type parameter has no argument";
+            let error = self.error(SpecRule::EFF_38, node, message.to_owned());
+            return self.types.error(error);
+        };
+        match self.types.get(argument) {
+            Ty::Row(_) | Ty::Variable(_) | Ty::Error(_) => argument,
+            Ty::Primitive(_)
+            | Ty::Array(_)
+            | Ty::Named(..)
+            | Ty::Param(_)
+            | Ty::Associated(_)
+            | Ty::Tuple(_)
+            | Ty::Function(_)
+            | Ty::Effect(..) => {
+                let message = "this type parameter stands for a type, and not for effects";
+                let error = self.error(SpecRule::EFF_38, node, message.to_owned());
+                self.types.error(error)
+            }
+        }
+    }
 }

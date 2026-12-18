@@ -1,6 +1,6 @@
 //! Calls with effects, operations, and `try`.
 
-use asterion_core::{Effects, Expr, ExprId, Ty, Used, VariableId};
+use asterion_core::{AsyncOperation, BuiltIn, Effects, Expr, ExprId, Ty, Used, VariableId};
 
 use crate::code::loops::{Around, FrameState};
 use crate::code::statements;
@@ -50,6 +50,65 @@ impl Shared {
 }
 
 impl Code<'_> {
+    /// Calls a built-in runtime function, passing handlers and `yield*` for waiting async ones.
+    pub(crate) fn built_in_expr(
+        &self,
+        function: BuiltIn,
+        arguments: &[ExprId],
+        effects: &Effects,
+        depth: usize,
+    ) -> String {
+        let args = self.list(arguments, depth);
+        let BuiltIn::Async(operation) = function else {
+            return format!("$.{}({args})", function.name());
+        };
+        let async_key = || {
+            self.shared.waiting.async_effect().map_or_else(
+                || "\"Async\"".to_owned(),
+                |id| self.shared.keys.effect_key(id),
+            )
+        };
+        let handlers = || self.handlers(effects);
+        match operation {
+            AsyncOperation::Scope => {
+                format!(
+                    "yield* $.async_scope({args}, {}, {})",
+                    handlers(),
+                    async_key()
+                )
+            }
+            AsyncOperation::Spawn => format!("yield* $.async_spawn({args})"),
+            AsyncOperation::Wait => format!("yield* $.async_wait({args})"),
+            AsyncOperation::Check => {
+                format!("yield* $.async_check({}, {})", handlers(), async_key())
+            }
+            AsyncOperation::Timeout => {
+                format!(
+                    "yield* $.async_timeout({args}, {}, {})",
+                    handlers(),
+                    async_key()
+                )
+            }
+            AsyncOperation::Simulate => {
+                let env = self.env();
+                let site = CallSite {
+                    body: self.body,
+                    effects,
+                    env: &env,
+                };
+                if self.shared.waiting.effects_are_now(site) {
+                    format!(
+                        "yield* $.async_simulateWaiting({args}, {}, {})",
+                        handlers(),
+                        async_key()
+                    )
+                } else {
+                    format!("$.async_simulate({args}, {}, {})", handlers(), async_key())
+                }
+            }
+        }
+    }
+
     /// Calls a declared function or trait function.
     pub(crate) fn call_expr(
         &self,

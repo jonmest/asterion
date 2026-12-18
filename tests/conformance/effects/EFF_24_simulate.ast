@@ -1,0 +1,177 @@
+import std/async with Async, Task
+import std/clock with Duration
+
+effect Log {
+  fn write(entry: String) -> Unit
+}
+
+fn scenario() -> Array[String] {
+  let mut events: Array[String] = []
+  handle async.simulate(fn() {
+    async.scope(fn(s) {
+      s.start(fn() {
+        Log.write("start-1")
+        Async.sleep(Duration.millis(10))
+        Log.write("wake-1")
+      })
+      s.start(fn() {
+        Log.write("start-2")
+        Async.sleep(Duration.millis(10))
+        Log.write("wake-2")
+      })
+      s.start(fn() {
+        Log.write("start-3")
+        Async.sleep(Duration.millis(5))
+        Log.write("wake-3a")
+        Async.sleep(Duration.millis(5))
+        Log.write("wake-3b")
+      })
+    })
+  }) {
+    Log.write(entry) => {
+      events = events.push(entry)
+      resume(())
+    }
+  }
+  events
+}
+
+test "simulate runs tasks in start order and equal timers in set order, twice the same" {
+  let first = scenario()
+  let second = scenario()
+  assert(first == ["start-1", "start-2", "start-3", "wake-3a", "wake-1", "wake-2", "wake-3b"])
+  assert(first == second)
+}
+
+test "simulate inside simulate has its own independent clock" {
+  let mut events: Array[String] = []
+  handle async.simulate(fn() {
+    async.scope(fn(outer) {
+      outer.start(fn() {
+        Async.sleep(Duration.millis(10))
+        Log.write("outer-10-before")
+        let inner_value = async.simulate(fn() {
+          Async.sleep(Duration.seconds(100))
+          Log.write("inner-done")
+          42
+        })
+        assert(inner_value == 42)
+        Log.write("outer-10-after")
+      })
+      outer.start(fn() {
+        Async.sleep(Duration.millis(20))
+        Log.write("outer-20")
+      })
+    })
+  }) {
+    Log.write(entry) => {
+      events = events.push(entry)
+      resume(())
+    }
+  }
+  assert(events == ["outer-10-before", "inner-done", "outer-10-after", "outer-20"])
+}
+
+effect OuterWait {
+  fn pause(label: String) -> Unit
+}
+
+test "simulate inside simulate works with a waiting outer handler" {
+  let mut events: Array[String] = []
+  handle async.simulate(fn() {
+    handle async.simulate(fn() {
+      Log.write("inner-start")
+      OuterWait.pause("mid")
+      Async.sleep(Duration.millis(1000))
+      Log.write("inner-end")
+    }) {
+      OuterWait.pause(label) => {
+        Log.write("outer-wait-start:${label}")
+        Async.sleep(Duration.millis(5))
+        Log.write("outer-wait-end:${label}")
+        resume(())
+      }
+    }
+  }) {
+    Log.write(entry) => {
+      events = events.push(entry)
+      resume(())
+    }
+  }
+  assert(events == ["inner-start", "outer-wait-start:mid", "outer-wait-end:mid", "inner-end"])
+}
+
+test "simulate with a waiting outer handler runs inner defer when cancelled" {
+  let mut events: Array[String] = []
+  let result = handle async.simulate(fn() {
+    async.timeout(Duration.millis(10), fn() {
+      handle async.simulate(fn() {
+        defer {
+          Async.sleep(Duration.millis(5))
+          Log.write("inner-defer")
+        }
+        Log.write("inner-before")
+        OuterWait.pause("slow")
+        Log.write("inner-after")
+        1
+      }) {
+        OuterWait.pause(_) => {
+          Async.sleep(Duration.millis(50))
+          resume(())
+        }
+      }
+    })
+  }) {
+    Log.write(entry) => {
+      events = events.push(entry)
+      resume(())
+    }
+  }
+  assert(result == None)
+  assert(events == ["inner-before", "inner-defer"])
+}
+
+test "failure raised inside simulate can be caught outside simulate" {
+  let result: Result[i32, String] = try async.simulate(fn() {
+    Async.sleep(Duration.millis(10))
+    Fail.raise("escaped")
+  })
+  assert(result == Err("escaped"))
+}
+
+test "simulate handles large sleeps without waiting in real time" {
+  let value = async.simulate(fn() {
+    Async.sleep(Duration.seconds(86400))
+    123
+  })
+  assert(value == 123)
+}
+
+effect Slot {
+  fn put(task: Task[Unit]) -> Unit
+  fn get() -> Task[Unit]
+}
+
+// panics: `async.simulate` cannot go on: every task is waiting for another that will never end
+test "simulate panics when tasks deadlock" {
+  let mut saved: Option[Task[Unit]] = None
+  handle async.simulate(fn() {
+    async.scope(fn(s) {
+      let task = s.spawn(fn() {
+        async.check()
+        Slot.get().wait()
+      })
+      Slot.put(task)
+      task.wait()
+    })
+  }) {
+    Slot.put(task) => {
+      saved = Some(task)
+      resume(())
+    }
+    Slot.get() => match saved {
+      Some(task) => resume(task)
+      None => panic("missing task")
+    }
+  }
+}

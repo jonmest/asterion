@@ -1,4 +1,4 @@
-//! Waiting without using the processor.
+//! Waiting and running tasks without using the processor.
 
 import std/clock with Duration
 
@@ -7,3 +7,61 @@ pub effect Async {
   /// Waits for at least `duration`. A negative duration is as long as none.
   fn sleep(duration: Duration) -> Unit
 }
+
+/// A scope that runs tasks with the handlers for `E` and ends only after all of them do.
+pub opaque type Scope[E] = fn() -> Unit does E
+
+/// A task whose result has type `T`.
+pub opaque type Task[T] = fn() -> T
+
+extern "intrinsic" {
+  fn async_scope[T, E](body: fn(local Scope[E]) -> T does (Async, E)) -> T does (Async, E)
+  fn async_spawn[T, E](
+    scope: local Scope[E],
+    task: kept fn() -> T does (Async, E),
+  ) -> Task[T] does Async
+  fn async_wait[T](task: Task[T]) -> T does Async
+  fn async_check() -> Unit does Async
+  fn async_timeout[T, E](
+    limit: Duration,
+    body: fn() -> T does (Async, E),
+  ) -> Option[T] does (Async, E)
+  fn async_simulate[T, E](body: fn() -> T does (Async, E)) -> T does E
+}
+
+/// Runs `body` with a new scope, and waits until `body` and every task in the scope have ended.
+pub fn scope[T, E](body: fn(local Scope[E]) -> T does (Async, E)) -> T does (Async, E) {
+  async_scope(body)
+}
+
+/// Starts `task` in `scope` and gives a `Task` to wait for its result.
+pub fn spawn[T, E](
+  scope: local Scope[E],
+  task: kept fn() -> T does (Async, E),
+) -> Task[T] does Async {
+  async_spawn(scope, task)
+}
+
+/// Starts `task` in `scope` without returning a value to wait on.
+pub fn start[E](scope: local Scope[E], task: kept fn() -> Unit does (Async, E)) -> Unit does Async {
+  let _ = async_spawn(scope, task)
+  ()
+}
+
+/// Waits until `task` ends and gives its result.
+pub fn wait[T](task: Task[T]) -> T does Async { async_wait(task) }
+
+/// Stops the task if it has been cancelled, and lets other tasks take a turn.
+pub fn check() -> Unit does Async { async_check() }
+
+/// Runs `body` and gives `Some` with its result, or cancels `body` and gives `None` when `limit`
+/// is up.
+pub fn timeout[T, E](
+  limit: Duration,
+  body: fn() -> T does (Async, E),
+) -> Option[T] does (Async, E) {
+  async_timeout(limit, body)
+}
+
+/// Runs `body` with tasks taking turns in start order and a clock that jumps to the next timer.
+pub fn simulate[T, E](body: fn() -> T does (Async, E)) -> T does E { async_simulate(body) }

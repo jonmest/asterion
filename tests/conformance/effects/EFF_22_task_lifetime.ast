@@ -1,0 +1,39 @@
+import std/async with Async
+import std/clock with Duration
+
+effect Log {
+  fn write(entry: String) -> Unit
+}
+
+test "no task outlives its scope" {
+  let mut events: Array[String] = []
+  handle async.simulate(fn() {
+    async.scope(fn(outer) {
+      outer.start(fn() {
+        async.scope(fn(inner) {
+          inner.start(fn() {
+            Async.sleep(Duration.millis(15))
+            Log.write("inner-task")
+          })
+          Log.write("inner-body")
+        })
+        Log.write("after-inner")
+      })
+      outer.start(fn() {
+        Async.sleep(Duration.millis(25))
+        Log.write("outer-task")
+      })
+      Log.write("outer-body")
+    })
+    Log.write("after-outer")
+  }) {
+    Log.write(entry) => {
+      events = events.push(entry)
+      resume(())
+    }
+  }
+  assert(
+    events
+      == ["outer-body", "inner-body", "inner-task", "after-inner", "outer-task", "after-outer"],
+  )
+}

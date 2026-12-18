@@ -1,0 +1,213 @@
+import std/async with Async, Scope, Task
+import std/clock with Duration
+
+effect Log {
+  fn write(entry: String) -> Unit
+}
+
+fn record[T](body: fn() -> T does (Async, Log)) -> (T, Array[String]) {
+  let mut events: Array[String] = []
+  let value = handle async.simulate(body) {
+    Log.write(entry) => {
+      events = events.push(entry)
+      resume(())
+    }
+  }
+  (value, events)
+}
+
+fn spawn_with_scope(s: local Scope[Log], label: String) -> Task[String] does Async {
+  s.spawn(fn() {
+    Log.write(label)
+    "done:${label}"
+  })
+}
+
+test "scope returns body result after all spawned and started tasks end" {
+  let (value, events) = record(fn() {
+    let result = async.scope(fn(s) {
+      let a = s.spawn(fn() {
+        Async.sleep(Duration.millis(20))
+        Log.write("a")
+        10
+      })
+      s.start(fn() {
+        Async.sleep(Duration.millis(30))
+        Log.write("bg")
+      })
+      let b = s.spawn(fn() {
+        Async.sleep(Duration.millis(10))
+        Log.write("b")
+        32
+      })
+      let sum = a.wait() + b.wait()
+      Log.write("body:${sum}")
+      sum
+    })
+    Log.write("after")
+    result
+  })
+  assert(value == 42)
+  assert(events == ["b", "a", "body:42", "bg", "after"])
+}
+
+test "results of several spawns and mapping wait" {
+  let (values, events) = record(fn() {
+    async.scope(fn(s) {
+      let t1 = spawn_with_scope(s, "one")
+      let t2 = spawn_with_scope(s, "two")
+      let t3 = spawn_with_scope(s, "three")
+      [t1, t2, t3].map(async.wait)
+    })
+  })
+  assert(values == ["done:one", "done:two", "done:three"])
+  assert(events == ["one", "two", "three"])
+}
+
+test "waiting on a task that already ended works twice" {
+  let (pair, events) = record(fn() {
+    let outer = async.scope(fn(s) {
+      let task = s.spawn(fn() {
+        Log.write("ran")
+        99
+      })
+      Async.sleep(Duration.millis(5))
+      let first = task.wait()
+      let second = task.wait()
+      assert(first == 99)
+      assert(second == 99)
+      task
+    })
+    (outer.wait(), outer.wait())
+  })
+  assert(pair == (99, 99))
+  assert(events == ["ran"])
+}
+
+test "a task runs until it waits and tasks take turns" {
+  let (_, events) = record(fn() {
+    async.scope(fn(s) {
+      s.start(fn() {
+        Log.write("1a")
+        Log.write("1b")
+        Async.sleep(Duration.millis(10))
+        Log.write("1c")
+      })
+      s.start(fn() {
+        Log.write("2a")
+        Async.sleep(Duration.millis(5))
+        Log.write("2b")
+      })
+      Log.write("body")
+    })
+  })
+  assert(events == ["body", "1a", "1b", "2a", "2b", "1c"])
+}
+
+test "1000 tasks in one scope all run and return their values" {
+  let total = async.simulate(fn() {
+    async.scope(fn(s) {
+      let mut tasks: Array[Task[i32]] = []
+      let mut index = 0
+      while index < 1000 {
+        let current = index
+        tasks = tasks.push(
+          s.spawn(fn() {
+            Async.sleep(Duration.millis(current.to_i64() % 7))
+            current + 1
+          }),
+        )
+        index = index + 1
+      }
+      let mut sum = 0
+      let mut i = 0
+      while i < 1000 {
+        sum = sum + tasks[i].wait()
+        i = i + 1
+      }
+      sum
+    })
+  })
+  assert(total == 500500)
+}
+
+test "a task starts tasks in an inner scope" {
+  let (total, events) = record(fn() {
+    async.scope(fn(outer) {
+      let parent = outer.spawn(fn() {
+        Log.write("parent-start")
+        let inner_sum = async.scope(fn(inner) {
+          let x = inner.spawn(fn() {
+            Async.sleep(Duration.millis(10))
+            Log.write("x")
+            3
+          })
+          let y = inner.spawn(fn() {
+            Async.sleep(Duration.millis(20))
+            Log.write("y")
+            4
+          })
+          x.wait() + y.wait()
+        })
+        Log.write("parent-end:${inner_sum}")
+        inner_sum
+      })
+      parent.wait()
+    })
+  })
+  assert(total == 7)
+  assert(events == ["parent-start", "x", "y", "parent-end:7"])
+}
+
+test "tasks use handlers around scope and not around spawn" {
+  let (_, events) = record(fn() {
+    async.scope(fn(s) {
+      let task = handle {
+        Log.write("direct")
+        s.spawn(fn() {
+          Log.write("from-task")
+          ()
+        })
+      } {
+        Log.write(entry) => {
+          Log.write("inner:${entry}")
+          resume(())
+        }
+      }
+      task.wait()
+    })
+  })
+  assert(events == ["inner:direct", "from-task"])
+}
+
+effect Db {
+  fn load(id: i32) -> String
+}
+
+test "an application effect whose handler waits works from tasks" {
+  let (result, events) = record(fn() {
+    handle async.scope(fn(s) {
+      let a = s.spawn(fn() Db.load(2))
+      let b = s.spawn(fn() Db.load(1))
+      "${a.wait()},${b.wait()}"
+    }) {
+      Db.load(id) => {
+        Log.write("start:${id}")
+        Async.sleep(Duration.millis(id.to_i64() * 10))
+        Log.write("end:${id}")
+        resume("row:${id}")
+      }
+    }
+  })
+  assert(result == "row:2,row:1")
+  assert(events == ["start:2", "start:1", "end:1", "end:2"])
+}
+
+fn run_pure_scope(s: local Scope[()]) -> i32 does Async {
+  s.spawn(fn() 7).wait()
+}
+
+test "empty scope row annotation works" {
+  let value = async.simulate(fn() async.scope(fn(s) run_pure_scope(s)))
+  assert(value == 7)
+}

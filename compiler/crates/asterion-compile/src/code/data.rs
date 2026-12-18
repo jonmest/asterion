@@ -1,7 +1,7 @@
 //! Records, variants, tuples, lists, and arrays.
 
 use asterion_check::Creator;
-use asterion_core::{BuiltIn, Expr, Field, Step, VariableId};
+use asterion_core::{BuiltIn, Effects, Expr, Field, Step, VariableId};
 use asterion_diag::ErrorReported;
 use asterion_resolve::{ExprId, FieldValue, TypeDefinition};
 use asterion_span::NodeId;
@@ -278,6 +278,7 @@ impl Lowering<'_, '_> {
             return Ok(Expr::BuiltIn {
                 function: BuiltIn::ArrayWith,
                 arguments: arguments.into(),
+                effects: Effects::none(),
             });
         }
         Err(self.broken(node, "this cannot be changed"))
@@ -306,6 +307,7 @@ impl Lowering<'_, '_> {
             Expr::BuiltIn {
                 function: BuiltIn::ArrayElement,
                 arguments: [self.read(value, old)?, position].into(),
+                effects: Effects::none(),
             }
         } else {
             Expr::Variable(old.variable)

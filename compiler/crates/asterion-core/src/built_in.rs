@@ -243,6 +243,48 @@ impl TextOperation {
     }
 }
 
+/// A runtime function for tasks, scopes, time limits, and simulation (EFF-21, EFF-24, EFF-36,
+/// EFF-46).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AsyncOperation {
+    /// Runs a body with a new scope and waits for all of its tasks.
+    Scope,
+    /// Starts a task in a scope and returns its handle.
+    Spawn,
+    /// Waits for a task and returns its result.
+    Wait,
+    /// Stops a cancelled task and lets other tasks run.
+    Check,
+    /// Runs a body with a time limit.
+    Timeout,
+    /// Runs waiting code to the end with a deterministic clock.
+    Simulate,
+}
+
+impl AsyncOperation {
+    /// All of them.
+    const ALL: [Self; 6] = [
+        Self::Scope,
+        Self::Spawn,
+        Self::Wait,
+        Self::Check,
+        Self::Timeout,
+        Self::Simulate,
+    ];
+
+    /// Its name in code.
+    fn name(self) -> &'static str {
+        match self {
+            Self::Scope => "async_scope",
+            Self::Spawn => "async_spawn",
+            Self::Wait => "async_wait",
+            Self::Check => "async_check",
+            Self::Timeout => "async_timeout",
+            Self::Simulate => "async_simulate",
+        }
+    }
+}
+
 /// A function that every target has itself.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BuiltIn {
@@ -314,6 +356,8 @@ pub enum BuiltIn {
     /// A copy of an array ordered by a pure function that gives an `Ordering`. Equal elements
     /// keep their order (TYP-60).
     ArraySortBy,
+    /// Starting and waiting on tasks, time limits, and simulation.
+    Async(AsyncOperation),
 }
 
 impl BuiltIn {
@@ -380,6 +424,7 @@ impl BuiltIn {
         ]
         .into_iter()
         .chain(TextOperation::ALL.into_iter().map(Self::Text))
+        .chain(AsyncOperation::ALL.into_iter().map(Self::Async))
         .chain(of_types)
         .chain(conversions)
         .chain(wrapping)
@@ -415,6 +460,7 @@ impl BuiltIn {
             Self::ArrayReverse => "array_reverse".to_owned(),
             Self::ArraySlice => "array_slice".to_owned(),
             Self::ArraySortBy => "array_sort_by".to_owned(),
+            Self::Async(operation) => operation.name().to_owned(),
             Self::Fits(ty) => format!("fits_{}", ty.name()),
             Self::Read(ty) => format!("read_{}", ty.name()),
             Self::Convert(from, to) => format!("convert_{}_to_{}", from.name(), to.name()),
@@ -427,5 +473,11 @@ impl BuiltIn {
             Self::Bits(operation, ty) => format!("{}_{}", operation.name(), ty.name()),
             Self::Float(operation, ty) => format!("{}_{}", operation.name(), ty.name()),
         }
+    }
+
+    /// Whether this built-in function uses effects and receives handlers from its caller.
+    #[must_use]
+    pub fn has_effects(self) -> bool {
+        matches!(self, Self::Async(_))
     }
 }

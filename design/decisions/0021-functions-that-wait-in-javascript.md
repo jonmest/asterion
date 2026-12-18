@@ -26,6 +26,8 @@
 - A trait function that uses a waiting effect or row variable gets an extra entry on each implementation for each waiting copy that the program uses, and using a declared function with such an effect as a value wraps its two copies in a small function.
 - A call in code that waits is slower than an ordinary call.
 - Calls between functions that wait can be about 4,000 deep before the stack is full, which is less than for ordinary functions. A function that calls itself as its last step becomes a loop and has no such limit.
+- The scheduler for tasks is in the runtime of every program, also of one without tasks: about 27,000 bytes more. Leaving out the parts of the runtime that a program does not use would remove this.
+- A task that never reaches an operation of `Async` cannot be cancelled, and no other task runs meanwhile.
 - Foreign code cannot call a function that waits, because it would get a generator. Such a function cannot be passed to it.
 
 ## Reconsider if

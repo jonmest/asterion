@@ -133,7 +133,7 @@ impl Search<'_, '_> {
         let parameters = positions.map(|id| {
             let parameter = types.add(Ty::Param(id));
             // A type parameter for effects stands for a row of them.
-            if parameters::is_row(signature, id) {
+            if parameters::is_row_in(signature, id, &self.context) {
                 types.add(Ty::Row(Row::sorted(vec![parameter])))
             } else {
                 parameter

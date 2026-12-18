@@ -166,7 +166,7 @@ impl<'state> Check<'_, 'state> {
 
     /// The type that the trait is implemented for, unless there is a mistake in it.
     fn target(&mut self, types: &mut Types) -> Option<TyId> {
-        if parameters::has_row_parameters(self.signature) {
+        if parameters::has_row_parameters_in(self.signature, &self.context) {
             let message = written::not_supported("implementations with effects as parameters are");
             self.report(SpecRule::EFF_38, self.implementation.node, message);
             return None;
@@ -254,7 +254,7 @@ impl<'state> Check<'_, 'state> {
         let Some(other) = self.context.implementation(other) else {
             return false;
         };
-        if parameters::has_row_parameters(other.signature) {
+        if parameters::has_row_parameters_in(other.signature, &self.context) {
             return false;
         }
         let mut unifier = Unifier::new();

@@ -1,7 +1,7 @@
 //! Expressions and blocks.
 
 use asterion_check::TyId;
-use asterion_core::{Arm, BuiltIn, Expr, Float, Literal, Pattern, Step};
+use asterion_core::{Arm, BuiltIn, Effects, Expr, Float, Literal, Pattern, Step};
 use asterion_diag::ErrorReported;
 use asterion_resolve::{ExprId, PatternId, Statement};
 use asterion_span::NodeId;
@@ -143,6 +143,7 @@ impl Lowering<'_, '_> {
             return Ok(Expr::BuiltIn {
                 function: BuiltIn::ArrayElement,
                 arguments: arguments.into(),
+                effects: Effects::none(),
             });
         }
         if let asterion_resolve::Expr::List { elements, rest } = content {

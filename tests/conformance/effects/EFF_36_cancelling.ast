@@ -1,0 +1,218 @@
+import std/async with Async
+import std/clock with Duration
+
+effect Log {
+  fn write(entry: String) -> Unit
+}
+
+effect Abort {
+  fn stop() -> Unit
+}
+
+fn record[T](body: fn() -> T does (Async, Log)) -> (T, Array[String]) {
+  let mut events: Array[String] = []
+  let value = handle async.simulate(body) {
+    Log.write(entry) => {
+      events = events.push(entry)
+      resume(())
+    }
+  }
+  (value, events)
+}
+
+test "defer runs last one first on cancelling, including a defer that waits" {
+  let (result, events) = record(fn() {
+    let outcome: Result[Unit, String] = try async.scope(fn(s) {
+      s.start(fn() {
+        defer Log.write("first")
+        defer {
+          Log.write("wait-start")
+          async.check()
+          Async.sleep(Duration.millis(15))
+          async.check()
+          Log.write("wait-end")
+        }
+        defer Log.write("third")
+        Log.write("running")
+        Async.sleep(Duration.millis(100))
+        Log.write("after-sleep")
+      })
+      Async.sleep(Duration.millis(10))
+      Log.write("cancel")
+      Fail.raise("stop")
+    })
+    Log.write("done")
+    outcome
+  })
+  assert(result == Err("stop"))
+  assert(events == ["running", "cancel", "third", "wait-start", "wait-end", "first", "done"])
+}
+
+test "a waiting defer already in progress finishes when cancelled" {
+  let (result, events) = record(fn() {
+    let outcome: Result[Unit, String] = try async.scope(fn(s) {
+      s.start(fn() {
+        defer Log.write("outer-defer")
+        {
+          defer {
+            Log.write("inner-defer-start")
+            Async.sleep(Duration.millis(20))
+            Log.write("inner-defer-end")
+          }
+          ()
+        }
+        Log.write("after-inner-block")
+      })
+      s.start(fn() {
+        Async.sleep(Duration.millis(5))
+        Log.write("fail")
+        Fail.raise("stop")
+      })
+    })
+    Log.write("done")
+    outcome
+  })
+  assert(result == Err("stop"))
+  assert(events == ["inner-defer-start", "fail", "inner-defer-end", "outer-defer", "done"])
+}
+
+test "check lets other tasks run and stops a long loop when cancelled" {
+  let (result, events) = record(fn() {
+    let mut turns = 0
+    let outcome: Result[Unit, String] = try async.scope(fn(s) {
+      s.start(fn() {
+        defer Log.write("loop-defer")
+        let mut i = 0
+        while i < 100000 {
+          i = i + 1
+          Log.write("tick:${i}")
+          async.check()
+        }
+        Log.write("loop-finished")
+      })
+      s.start(fn() {
+        Log.write("stopper-1")
+        async.check()
+        Log.write("stopper-2")
+        Fail.raise("enough")
+      })
+      turns = 1
+      ()
+    })
+    assert(turns == 1)
+    outcome
+  })
+  assert(result == Err("enough"))
+  assert(events == ["tick:1", "stopper-1", "tick:2", "stopper-2", "loop-defer"])
+}
+
+test "cancelling a waiting task cancels inner scopes and tasks inside it" {
+  let (result, events) = record(fn() {
+    let outcome: Result[Unit, String] = try async.scope(fn(outer) {
+      outer.start(fn() {
+        defer Log.write("parent-defer")
+        async.scope(fn(inner) {
+          defer Log.write("inner-body-defer")
+          inner.start(fn() {
+            defer {
+              Async.sleep(Duration.millis(5))
+              Log.write("child-defer")
+            }
+            Async.sleep(Duration.millis(100))
+            Log.write("child-after")
+          })
+          Async.sleep(Duration.millis(100))
+        })
+        Log.write("parent-after")
+      })
+      Async.sleep(Duration.millis(10))
+      Fail.raise("abort")
+    })
+    Log.write("outside")
+    outcome
+  })
+  assert(result == Err("abort"))
+  assert(events == ["inner-body-defer", "child-defer", "parent-defer", "outside"])
+}
+
+test "cancelling a task cancels another task waiting on it" {
+  let (result, events) = record(fn() {
+    let outcome: Result[Unit, String] = try async.scope(fn(s) {
+      let slow = s.spawn(fn() {
+        defer Log.write("slow-defer")
+        Async.sleep(Duration.millis(100))
+        1
+      })
+      s.start(fn() {
+        defer Log.write("waiter-defer")
+        let _ = slow.wait()
+        Log.write("waiter-after")
+      })
+      Async.sleep(Duration.millis(10))
+      Fail.raise("cut")
+    })
+    outcome
+  })
+  assert(result == Err("cut"))
+  assert(events == ["slow-defer", "waiter-defer"])
+}
+
+test "waiting task is cancelled at once without waiting for its sleep" {
+  let (result, events) = record(fn() {
+    async.scope(fn(outer) {
+      let inner_result = outer.spawn(fn() {
+        let outcome: Result[Unit, String] = try async.scope(fn(s) {
+          s.start(fn() {
+            defer Log.write("cancelled-at-10")
+            Async.sleep(Duration.millis(100))
+          })
+          Async.sleep(Duration.millis(10))
+          Fail.raise("now")
+        })
+        outcome
+      })
+      outer.start(fn() {
+        Async.sleep(Duration.millis(20))
+        Log.write("clock-20")
+      })
+      inner_result.wait()
+    })
+  })
+  assert(result == Err("now"))
+  assert(events == ["cancelled-at-10", "clock-20"])
+}
+
+// panics: a handler stopped the code of a `defer`
+test "a handler stopping a defer of a cancelled task panics" {
+  let _ = handle async.simulate(fn() {
+    async.timeout(Duration.millis(10), fn() {
+      defer Abort.stop()
+      Async.sleep(Duration.millis(50))
+      1
+    })
+  }) {
+    Abort.stop() => None
+  }
+  ()
+}
+
+// panics: a handler stopped the code of a `defer`
+test "a handler stopping a defer during sibling failure panics even inside try" {
+  let _ = handle async.simulate(fn() {
+    let _: Result[Unit, String] = try async.scope(fn(s) {
+      s.start(fn() {
+        defer {
+          Async.sleep(Duration.millis(5))
+          Abort.stop()
+        }
+        Async.sleep(Duration.millis(50))
+      })
+      Async.sleep(Duration.millis(10))
+      Fail.raise("first")
+    })
+    ()
+  }) {
+    Abort.stop() => ()
+  }
+  ()
+}

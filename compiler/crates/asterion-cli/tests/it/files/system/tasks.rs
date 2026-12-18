@@ -1,0 +1,267 @@
+//! Tasks, cancellation, timeouts, and `simulate` with the real runtime.
+
+use std::fs;
+use std::process::Command;
+
+use crate::files::folder;
+
+fn run_and_build(name: &str, source: &str, code: i32, stdout: &str, stderr: &str) {
+    let dir = folder::empty(name);
+    fs::write(dir.join("src/main.ast"), source).unwrap();
+    let ran = Command::new(env!("CARGO_BIN_EXE_asterion"))
+        .args(["run", dir.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert_eq!(ran.status.code(), Some(code), "{name} run");
+    assert_eq!(
+        String::from_utf8(ran.stdout).unwrap(),
+        stdout,
+        "{name} run stdout"
+    );
+    assert_eq!(
+        String::from_utf8(ran.stderr).unwrap(),
+        stderr,
+        "{name} run stderr"
+    );
+
+    let built = Command::new(env!("CARGO_BIN_EXE_asterion"))
+        .args(["build", dir.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(
+        built.status.success(),
+        "{name} build: {}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+    let node = Command::new("node")
+        .arg(dir.join("dist/main.js"))
+        .output()
+        .unwrap();
+    assert_eq!(node.status.code(), Some(code), "{name} node");
+    assert_eq!(
+        String::from_utf8(node.stdout).unwrap(),
+        stdout,
+        "{name} node stdout"
+    );
+    assert_eq!(
+        String::from_utf8(node.stderr).unwrap(),
+        stderr,
+        "{name} node stderr"
+    );
+}
+
+// [EFF-21], [EFF-41], [PRG-05]
+#[test]
+fn two_sleeping_tasks_run_concurrently() {
+    let source = r#"import std/async with Async
+import std/clock with Clock, Duration
+import std/console with Console
+
+fn main() -> Unit does Async, Clock, Console {
+  let start = Clock.now().unix_millis()
+  let total = async.scope(fn(s) {
+    let a = s.spawn(fn() {
+      Async.sleep(Duration.millis(40))
+      1
+    })
+    let b = s.spawn(fn() {
+      Async.sleep(Duration.millis(40))
+      2
+    })
+    a.wait() + b.wait()
+  })
+  let elapsed = Clock.now().unix_millis() - start
+  Console.print_line("${total} ${elapsed >= 30 && elapsed < 75}")
+}
+"#;
+    run_and_build("system_tasks_parallel_sleep", source, 0, "3 true\n", "");
+}
+
+// [EFF-46], [EFF-36], [PRG-05]
+#[test]
+fn timeout_really_cancels_and_runs_defer() {
+    let source = r#"import std/async with Async
+import std/clock with Clock, Duration
+import std/console with Console
+
+fn main() -> Unit does Async, Clock, Console {
+  let start = Clock.now().unix_millis()
+  let result = async.timeout(Duration.millis(25), fn() {
+    async.scope(fn(s) {
+      s.start(fn() {
+        defer Console.print_line("cancelled")
+        Async.sleep(Duration.seconds(5))
+        Console.print_line("late")
+      })
+      Async.sleep(Duration.seconds(5))
+      99
+    })
+  })
+  let elapsed = Clock.now().unix_millis() - start
+  Console.print_line("${result == None} ${elapsed < 500}")
+}
+"#;
+    run_and_build(
+        "system_tasks_timeout",
+        source,
+        0,
+        "cancelled\ntrue true\n",
+        "",
+    );
+}
+
+// [EFF-35], [PRG-05]
+#[test]
+fn panic_in_a_task_runs_other_defer_and_exits_101() {
+    let source = r#"import std/async with Async
+import std/clock with Duration
+import std/console with Console
+
+fn main() -> Unit does Async, Console {
+  async.scope(fn(s) {
+    s.start(fn() {
+      defer Console.print_line("cleaned")
+      Async.sleep(Duration.seconds(5))
+    })
+    s.start(fn() {
+      Async.sleep(Duration.millis(15))
+      panic("broken task")
+    })
+  })
+}
+"#;
+    run_and_build(
+        "system_tasks_panic",
+        source,
+        101,
+        "cleaned\n",
+        "panic: broken task\n",
+    );
+
+    let body_panic = r#"import std/async with Async
+import std/clock with Duration
+import std/console with Console
+
+fn main() -> Unit does Async, Console {
+  async.scope(fn(s) {
+    s.start(fn() {
+      defer {
+        Async.sleep(Duration.millis(10))
+        Console.print_line("waiting-defer")
+      }
+      Async.sleep(Duration.seconds(5))
+    })
+    Async.sleep(Duration.millis(10))
+    panic("body boom")
+  })
+}
+"#;
+    run_and_build(
+        "system_tasks_body_panic",
+        body_panic,
+        101,
+        "waiting-defer\n",
+        "panic: body boom\n",
+    );
+}
+
+// [EFF-35], [PRG-05]
+#[test]
+fn failure_in_a_task_exits_1_after_defer() {
+    let source = r#"import std/async with Async
+import std/clock with Duration
+import std/console with Console
+
+fn main() -> Unit does Async, Console, Fail[String] {
+  defer Console.print_line("main-defer")
+  async.scope(fn(s) {
+    s.start(fn() {
+      defer Console.print_line("task-defer")
+      Async.sleep(Duration.seconds(5))
+    })
+    s.start(fn() {
+      Async.sleep(Duration.millis(15))
+      Fail.raise("disk full")
+    })
+  })
+}
+"#;
+    run_and_build(
+        "system_tasks_fail",
+        source,
+        1,
+        "task-defer\nmain-defer\n",
+        "error: disk full\n",
+    );
+}
+
+// [EFF-24], [PRG-05]
+#[test]
+fn simulate_runs_inside_waiting_main_without_real_delay() {
+    let source = r#"import std/async with Async
+import std/clock with Clock, Duration
+import std/console with Console
+
+effect Outer {
+  fn tag() -> String
+}
+
+fn main() -> Unit does Async, Clock, Console {
+  let start = Clock.now().unix_millis()
+  let pure_sim = async.simulate(fn() {
+    Async.sleep(Duration.seconds(60))
+    21
+  })
+  let waiting_sim = handle async.simulate(fn() {
+    let label = Outer.tag()
+    Async.sleep(Duration.seconds(60))
+    "${label}:${pure_sim * 2}"
+  }) {
+    Outer.tag() => {
+      Async.sleep(Duration.millis(5))
+      resume("ok")
+    }
+  }
+  let elapsed = Clock.now().unix_millis() - start
+  Console.print_line("${waiting_sim} ${elapsed < 500}")
+}
+"#;
+    run_and_build(
+        "system_tasks_simulate_in_main",
+        source,
+        0,
+        "ok:42 true\n",
+        "",
+    );
+}
+
+// [EFF-36], [EFF-46], [PRG-05]
+#[test]
+fn timeout_cancels_loop_calling_check_in_real_runtime() {
+    let source = r#"import std/async with Async
+import std/clock with Clock, Duration
+import std/console with Console
+
+fn main() -> Unit does Async, Clock, Console {
+  let start = Clock.now().unix_millis()
+  let result = async.timeout(Duration.millis(20), fn() {
+    defer Console.print_line("stopped")
+    let mut i = 0
+    while i < 100000000 {
+      i = i + 1
+      async.check()
+    }
+    i
+  })
+  let elapsed = Clock.now().unix_millis() - start
+  Console.print_line("${result == None} ${elapsed < 500}")
+}
+"#;
+    run_and_build(
+        "system_tasks_check_timeout",
+        source,
+        0,
+        "stopped\ntrue true\n",
+        "",
+    );
+}

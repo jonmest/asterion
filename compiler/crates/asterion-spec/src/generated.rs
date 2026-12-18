@@ -271,6 +271,20 @@ impl SpecRule {
     pub const EFF_41: Self = Self { id: "EFF-41", text: "**Timers:** `Async.sleep(duration)` waits for at least that long, and gives `Unit`. While a program waits, it uses no processor time. A `Duration` is a length of time, from `std/clock`: `Duration.millis(n)` and `Duration.seconds(n)` make one from an `i64`, and a negative one is as long as none. Durations are compared, and added with `+`.\n```ml\nimport std/async with Async\nimport std/clock with Duration\n\nfn retry[T, X](attempts: i32, action: fn() -> T does (Async, Fail[X])) -> T does (Async, Fail[X]) {\n  match try action() {\n    Ok(value) => value\n    Err(error) => if attempts <= 1 {\n      Fail.raise(error)\n    } else {\n      Async.sleep(Duration.seconds(1))\n      retry(attempts - 1, action)\n    }\n  }\n}\n```" };
     /// `EFF-26`
     pub const EFF_26: Self = Self { id: "EFF-26", text: "On the JS target, a function whose effects include `Async` is compiled to a generator that the runtime continues, and a clause that ends in `resume(x)` becomes a direct call. All other functions remain ordinary JS functions, so code that does not wait is no slower. None of this is visible in Asterion source: a function with a row variable, such as `map`, works with a function that waits and with one that does not." };
+    /// `EFF-21`
+    pub const EFF_21: Self = Self { id: "EFF-21", text: "**Scopes and tasks:** A task is code that runs while other code goes on. Tasks are started inside `async.scope(fn(s) ...)`, and the scope does not end until all of its tasks have ended or been cancelled. `std/async` has:\n```ml\nfn scope[T, E](body: fn(local Scope[E]) -> T does (Async, E)) -> T does (Async, E)\nfn spawn[T, E](scope: local Scope[E], task: kept fn() -> T does (Async, E)) -> Task[T] does Async\nfn start[E](scope: local Scope[E], task: kept fn() -> Unit does (Async, E)) -> Unit does Async\nfn wait[T](task: Task[T]) -> T does Async\n```\n- `spawn` starts a task and gives a `Task[T]`, and `wait` waits for its result. `start` is `spawn` for a task whose result nobody needs.\n- The result of `body` is the result of the scope, once all tasks have ended.\n- A task uses the handlers around `async.scope`, not those around the `spawn` or `start` call.\n- A scope needs the handler of `Async` that the runtime gives to `main`, or the one of `async.simulate`. Under a `handle` for `Async` that the program wrote, `async.scope`, `async.timeout`, and `async.check` panic, because such a handler can only answer `sleep`.\n- Tasks take turns: a task runs until it waits, and then another one runs. Programs SHALL NOT rely on which task goes on first, except where `wait` fixes it." };
+    /// `EFF-22`
+    pub const EFF_22: Self = Self { id: "EFF-22", text: "Tasks that outlive every scope do not exist. Work that should run as long as the program does belongs in a scope in `main`." };
+    /// `EFF-31`
+    pub const EFF_31: Self = Self { id: "EFF-31", text: "**What a task may use:** The function of a task SHALL NOT be `local`. A task therefore cannot use `mut` variables or `local` values from outside. Tasks share results by returning them.\n```ml\nlet mut total = 0\nasync.scope(fn(s) {\n  s.start(fn() { total = total + 1 })   // error: total is a mut variable from outside\n})\n```" };
+    /// `EFF-35`
+    pub const EFF_35: Self = Self { id: "EFF-35", text: "**When a task fails:** If a task raises a `Fail` that is handled outside of the scope, or panics, every other task of the scope is cancelled. Once all of them have run their pending `defer` expressions, the failure goes on from `async.scope` as if the scope had raised it. If several tasks fail, the first failure is the one that goes on. A panic in a `defer` of a task that is being cancelled goes on in place of a `Fail`, because a panic is never dropped. To keep the failure of one task from the others, handle it inside the task, for example with `try`." };
+    /// `EFF-36`
+    pub const EFF_36: Self = Self { id: "EFF-36", text: "**When cancelling takes effect:** A task that waits is cancelled at once. A task that runs is cancelled at its next operation of `Async`. A long calculation can call `async.check()` to allow it. Cancelling a task stops it as a handler that does not call `resume` stops code (`[EFF-13]`): its pending `defer` expressions run, last one first, and `[EXP-36]` still protects them. A task that is cancelled while another one waits for it makes that `wait` be cancelled too." };
+    /// `EFF-46`
+    pub const EFF_46: Self = Self { id: "EFF-46", text: "**Time limits:** `async.timeout(limit, body)` gives `Some(result)`, or cancels `body` and gives `None` when the time is up:\n```ml\nfn timeout[T, E](limit: Duration, body: fn() -> T does (Async, E)) -> Option[T] does (Async, E)\n```" };
+    /// `EFF-24`
+    pub const EFF_24: Self = Self { id: "EFF-24", text: "**Tests:** A test has no effects. `async.simulate(body)` runs code that waits inside of one: tasks take turns in a fixed order, the one that was started first goes first, and `sleep` takes no time, because the clock of the simulation jumps to the next timer. Two runs of the same test therefore do the same.\n```ml\nfn simulate[T, E](body: fn() -> T does (Async, E)) -> T does E\n```" };
     /// `MODE-01`
     pub const MODE_01: Self = Self { id: "MODE-01", text: "**The two modes:** A value is either ordinary or `local`. A mode does not change what a value is; it only restricts what may be done with it." };
     /// `MODE-02`
@@ -656,6 +670,13 @@ impl SpecRule {
         Self::EFF_20,
         Self::EFF_41,
         Self::EFF_26,
+        Self::EFF_21,
+        Self::EFF_22,
+        Self::EFF_31,
+        Self::EFF_35,
+        Self::EFF_36,
+        Self::EFF_46,
+        Self::EFF_24,
         Self::MODE_01,
         Self::MODE_02,
         Self::MODE_03,

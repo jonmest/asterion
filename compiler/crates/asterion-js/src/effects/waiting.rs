@@ -270,6 +270,11 @@ impl WaitingPlan {
         self.index.as_ref()
     }
 
+    /// The standard `Async` effect identifier, if present in the program.
+    pub(crate) fn async_effect(&self) -> Option<ItemId> {
+        self.index.as_ref().map(|index| index.async_effect)
+    }
+
     /// The versions to emit for a function, in canonical order.
     pub(crate) fn function_versions(&self, id: ItemId) -> &[Waiting] {
         self.function_copies

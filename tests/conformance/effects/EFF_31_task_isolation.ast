@@ -1,0 +1,29 @@
+import std/async with Async
+
+fn launch_kept(work: kept fn() -> i32 does Async) -> i32 does Async {
+  async.scope(fn(s) {
+    let task = s.spawn(work)
+    task.wait()
+  })
+}
+
+test "tasks can copy a mutable value, keep their own mutable state, and return results" {
+  let mut outside = 10
+  let first_snapshot = outside
+  outside = 25
+  let second_snapshot = outside
+  let sum = async.simulate(fn() {
+    async.scope(fn(s) {
+      let a = s.spawn(fn() {
+        let mut local_count = first_snapshot
+        local_count = local_count + 1
+        local_count
+      })
+      let b = s.spawn(fn() second_snapshot * 2)
+      let c = launch_kept(fn() 5)
+      a.wait() + b.wait() + c
+    })
+  })
+  assert(outside == 25)
+  assert(sum == 66)
+}

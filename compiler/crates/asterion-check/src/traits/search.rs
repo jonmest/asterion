@@ -25,7 +25,7 @@ pub struct Need {
 pub(crate) fn needs(signature: &Signature, context: &Context<'_>) -> Vec<Need> {
     let mut needs = Vec::new();
     for (parameter, generic) in signature.generics.iter().enumerate() {
-        if parameters::is_row(signature, ParamId::new(parameter)) {
+        if parameters::is_row_in(signature, ParamId::new(parameter), context) {
             continue;
         }
         let traits = generic.bounds.iter().filter_map(|bound| bound.of.ok());
@@ -290,7 +290,7 @@ impl<'program, 'state> Search<'program, 'state> {
     /// An implementation, unless it has effects as parameters, which is not supported.
     fn usable(&self, item: ItemId) -> Option<Implemented<'program>> {
         let found = self.context.implementation(item);
-        found.filter(|found| !parameters::has_row_parameters(found.signature))
+        found.filter(|found| !parameters::has_row_parameters_in(found.signature, &self.context))
     }
 
     /// The traits that lead from a bound of a type parameter to the trait `of` (TYP-36).

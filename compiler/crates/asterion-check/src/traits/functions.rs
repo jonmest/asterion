@@ -28,7 +28,7 @@ pub(crate) fn is_in_broken_implementation(enclosing: Enclosing, context: &Contex
     let Some(Implemented { signature, .. }) = context.implementation(enclosing.item) else {
         return false;
     };
-    if parameters::has_row_parameters(signature) {
+    if parameters::has_row_parameters_in(signature, context) {
         return true;
     }
     let mut types = Types::default();
@@ -109,7 +109,7 @@ pub(crate) fn is_row(
     parameter: ParamId,
     context: &Context<'_>,
 ) -> bool {
-    if parameters::is_row(signature, parameter) {
+    if parameters::is_row_in(signature, parameter, context) {
         return true;
     }
     if parameters::is_type(signature, parameter) {
@@ -118,7 +118,7 @@ pub(crate) fn is_row(
     let wanted = in_trait(item, signature, context).and_then(Side::new);
     let outer = signature.enclosing.map_or(0, |around| around.generics);
     let position = parameter.position().checked_sub(outer);
-    wanted.is_some_and(|wanted| position.is_some_and(|position| wanted.is_row(position)))
+    wanted.is_some_and(|wanted| position.is_some_and(|position| wanted.is_row(position, context)))
 }
 
 /// A function of an implementation, and the one in the trait that it stands for.
@@ -162,8 +162,8 @@ impl<'signature> Side<'signature> {
             .unwrap_or_default()
     }
 
-    fn is_row(&self, position: usize) -> bool {
-        parameters::is_row(self.signature, ParamId::new(self.outer + position))
+    fn is_row(&self, position: usize, context: &Context<'_>) -> bool {
+        parameters::is_row_in(self.signature, ParamId::new(self.outer + position), context)
     }
 
     fn is_type(&self, position: usize) -> bool {
@@ -278,7 +278,10 @@ impl<'program> Pair<'program, '_> {
         own: &Generic,
         wanted: &Generic,
     ) -> Option<String> {
-        let (is_row, should_be_row) = (self.own.is_row(position), self.wanted.is_row(position));
+        let (is_row, should_be_row) = (
+            self.own.is_row(position, &self.context),
+            self.wanted.is_row(position, &self.context),
+        );
         // A function without effects does not need to mention the parameter for them (EFF-09).
         let is_unused = !is_row && !self.own.is_type(position);
         if is_row != should_be_row && !(should_be_row && is_unused) {
@@ -423,7 +426,9 @@ impl<'program> Pair<'program, '_> {
         }
         // Anything else was reported as a type in the place of effects.
         let variable = own.function.effects.variable;
-        if let Some(variable) = variable.filter(|id| parameters::is_row(own.signature, *id)) {
+        if let Some(variable) =
+            variable.filter(|id| parameters::is_row_in(own.signature, *id, &self.context))
+        {
             let found = unifier.types.add(Ty::Param(variable));
             let place = self.context.name_of(self.item);
             self.compare_effect(unifier, found, &expected, place);

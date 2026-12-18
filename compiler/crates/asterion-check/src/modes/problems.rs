@@ -37,6 +37,7 @@ impl Checker<'_, '_> {
             Use::Returned => "it cannot be returned".to_owned(),
             Use::Stored => "it cannot be put into another value".to_owned(),
             Use::Passed => "it cannot be passed to a parameter that may keep it".to_owned(),
+            Use::Task => "it cannot run as a task".to_owned(),
             Use::Ordinary => "it cannot be used where any value can be kept".to_owned(),
             Use::Resumed => "it cannot be given to `resume`".to_owned(),
             Use::Assigned(variable) => {
@@ -64,6 +65,7 @@ impl Checker<'_, '_> {
             }
         };
         let rule = match (limit.reason, how) {
+            (_, Use::Task) => SpecRule::EFF_31,
             (_, Use::Circle(_)) => SpecRule::MODE_30,
             (Reason::Shares, _) => SpecRule::MODE_20,
             (_, Use::Leaves | Use::Outlived(_) | Use::AfterResume) => SpecRule::MODE_04,

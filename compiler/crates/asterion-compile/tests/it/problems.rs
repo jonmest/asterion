@@ -189,3 +189,123 @@ fn system_effects_are_not_in_the_prelude() {
         assert!(found.contains("error[MOD-24]"), "{code}\n{found}");
     }
 }
+
+// [EFF-31]
+#[test]
+fn tasks_cannot_use_outer_mut_or_local_values() {
+    let cases = [
+        (
+            "import std/async with Async\n\
+             fn run() -> Unit does Async {\n  \
+               let mut total = 0\n  \
+               async.scope(fn(s) { s.start(fn() { total = total + 1 }) })\n\
+             }\n",
+            "EFF-31",
+            "total",
+        ),
+        (
+            "import std/async with Async\n\
+             fn run() -> i32 does Async {\n  \
+               let mut total = 0\n  \
+               async.scope(fn(s) { let t = s.spawn(fn() total); t.wait() })\n\
+             }\n",
+            "EFF-31",
+            "total",
+        ),
+        (
+            "import std/async with Async\n\
+             fn run() -> i32 does Async {\n  \
+               let mut total = 0\n  \
+               async.scope(fn(s) { async.spawn(s, fn() total).wait() })\n\
+             }\n",
+            "EFF-31",
+            "total",
+        ),
+        (
+            "import std/async with Async\n\
+             type Tx = { id: i32 }\n\
+             fn run(tx: local Tx) -> Unit does Async {\n  \
+               async.scope(fn(s) { s.start(fn() { let _ = tx.id }) })\n\
+             }\n",
+            "EFF-31",
+            "tx",
+        ),
+        (
+            "import std/async with Async\n\
+             fn run(work: fn() -> Unit does Async) -> Unit does Async {\n  \
+               async.scope(fn(s) { s.start(work) })\n\
+             }\n",
+            "EFF-31",
+            "work",
+        ),
+        (
+            "import std/async with Async\n\
+             fn run() -> Unit does Async {\n  \
+               async.scope(fn(s) { s.start(fn() { s.start(fn() ()) }) })\n\
+             }\n",
+            "EFF-31",
+            "s",
+        ),
+    ];
+    for (code, rule, name) in cases {
+        let found = problems(code);
+        assert!(found.contains(&format!("error[{rule}]")), "{code}\n{found}");
+        assert!(found.contains(&format!("`{name}`")), "{code}\n{found}");
+        assert!(found.contains("task"), "{code}\n{found}");
+    }
+}
+
+// [EFF-21], [EFF-22]
+#[test]
+fn scopes_cannot_escape_or_use_inner_only_effects() {
+    let escaped = problems(
+        "import std/async with Async, Scope\n\
+         fn run() -> Scope[()] does Async { async.scope(fn(s) s) }\n",
+    );
+    assert!(escaped.contains("error[MODE-05]"), "{escaped}");
+
+    let inner_only = problems(
+        "import std/async with Async\n\
+         effect Inner { fn ping() -> Unit }\n\
+         fn run() -> Unit does Async {\n  \
+           async.scope(fn(s) {\n    \
+             handle {\n      \
+               Inner.ping()\n      \
+               s.start(fn() Inner.ping())\n    \
+             } { Inner.ping() => resume(()) }\n  \
+           })\n\
+         }\n",
+    );
+    assert!(inner_only.contains("error[EFF-06]"), "{inner_only}");
+    assert!(inner_only.contains("`Inner`"), "{inner_only}");
+}
+
+// [EFF-38]
+#[test]
+fn scope_and_type_row_arguments_are_checked() {
+    for code in [
+        "import std/async with Async, Scope\nfn f(_s: local Scope[i32]) -> Unit does Async {}\n",
+        "fn f(_x: Option[Fail[i32]]) -> Unit {}\n",
+        "import std/async with Async, Scope\nfn f[T](_x: T, _s: local Scope[T]) -> Unit does Async {}\n",
+    ] {
+        let found = problems(code);
+        assert!(found.contains("error[EFF-38]"), "{code}\n{found}");
+    }
+    let valid = program::compile(
+        "import std/async with Async, Scope\n\
+         effect Log { fn write(msg: String) -> Unit }\n\
+         fn helper[E](s: local Scope[(Log, E)]) -> Unit does Async {\n  \
+           s.start(fn() Log.write(\"ok\"))\n\
+         }\n\
+         fn only_scope[E](s: local Scope[E]) -> Unit does Async {\n  \
+           s.start(fn() ())\n\
+         }\n\
+         fn run() -> Unit does Async, Log {\n  \
+           async.scope(fn(s) {\n    \
+             helper(s)\n    \
+             only_scope(s)\n  \
+           })\n\
+         }\n",
+    );
+    assert_eq!(program::problems(&valid), Vec::<String>::new());
+}

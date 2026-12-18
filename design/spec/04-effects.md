@@ -112,3 +112,34 @@
   }
   ```
 - **[EFF-26]** On the JS target, a function whose effects include `Async` is compiled to a generator that the runtime continues, and a clause that ends in `resume(x)` becomes a direct call. All other functions remain ordinary JS functions, so code that does not wait is no slower. None of this is visible in Asterion source: a function with a row variable, such as `map`, works with a function that waits and with one that does not.
+- **[EFF-21]** **Scopes and tasks:** A task is code that runs while other code goes on. Tasks are started inside `async.scope(fn(s) ...)`, and the scope does not end until all of its tasks have ended or been cancelled. `std/async` has:
+  ```ml
+  fn scope[T, E](body: fn(local Scope[E]) -> T does (Async, E)) -> T does (Async, E)
+  fn spawn[T, E](scope: local Scope[E], task: kept fn() -> T does (Async, E)) -> Task[T] does Async
+  fn start[E](scope: local Scope[E], task: kept fn() -> Unit does (Async, E)) -> Unit does Async
+  fn wait[T](task: Task[T]) -> T does Async
+  ```
+  - `spawn` starts a task and gives a `Task[T]`, and `wait` waits for its result. `start` is `spawn` for a task whose result nobody needs.
+  - The result of `body` is the result of the scope, once all tasks have ended.
+  - A task uses the handlers around `async.scope`, not those around the `spawn` or `start` call.
+  - A scope needs the handler of `Async` that the runtime gives to `main`, or the one of `async.simulate`. Under a `handle` for `Async` that the program wrote, `async.scope`, `async.timeout`, and `async.check` panic, because such a handler can only answer `sleep`.
+  - Tasks take turns: a task runs until it waits, and then another one runs. Programs SHALL NOT rely on which task goes on first, except where `wait` fixes it.
+- **[EFF-22]** Tasks that outlive every scope do not exist. Work that should run as long as the program does belongs in a scope in `main`.
+- **[EFF-31]** **What a task may use:** The function of a task SHALL NOT be `local`. A task therefore cannot use `mut` variables or `local` values from outside. Tasks share results by returning them.
+  ```ml
+  let mut total = 0
+  async.scope(fn(s) {
+    s.start(fn() { total = total + 1 })   // error: total is a mut variable from outside
+  })
+  ```
+- **[EFF-35]** **When a task fails:** If a task raises a `Fail` that is handled outside of the scope, or panics, every other task of the scope is cancelled. Once all of them have run their pending `defer` expressions, the failure goes on from `async.scope` as if the scope had raised it. If several tasks fail, the first failure is the one that goes on. A panic in a `defer` of a task that is being cancelled goes on in place of a `Fail`, because a panic is never dropped. To keep the failure of one task from the others, handle it inside the task, for example with `try`.
+- **[EFF-36]** **When cancelling takes effect:** A task that waits is cancelled at once. A task that runs is cancelled at its next operation of `Async`. A long calculation can call `async.check()` to allow it. Cancelling a task stops it as a handler that does not call `resume` stops code (`[EFF-13]`): its pending `defer` expressions run, last one first, and `[EXP-36]` still protects them. A task that is cancelled while another one waits for it makes that `wait` be cancelled too.
+- **[EFF-46]** **Time limits:** `async.timeout(limit, body)` gives `Some(result)`, or cancels `body` and gives `None` when the time is up:
+  ```ml
+  fn timeout[T, E](limit: Duration, body: fn() -> T does (Async, E)) -> Option[T] does (Async, E)
+  ```
+- **[EFF-24]** **Tests:** A test has no effects. `async.simulate(body)` runs code that waits inside of one: tasks take turns in a fixed order, the one that was started first goes first, and `sleep` takes no time, because the clock of the simulation jumps to the next timer. Two runs of the same test therefore do the same.
+  ```ml
+  fn simulate[T, E](body: fn() -> T does (Async, E)) -> T does E
+  ```
+

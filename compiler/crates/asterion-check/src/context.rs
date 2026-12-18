@@ -199,6 +199,15 @@ impl<'program> Context<'program> {
         matches!(item.kind, ItemKind::Effect(_)).then_some(item.id)
     }
 
+    /// Whether `item` is `spawn` or `start` from `std/async` (EFF-31).
+    pub(crate) fn is_task_starter(&self, item: ItemId) -> bool {
+        let Program {
+            symbols, modules, ..
+        } = self.program();
+        modules.find(ASYNC.module) == Some(item.file)
+            && (symbols.intern("spawn") == item.name || symbols.intern("start") == item.name)
+    }
+
     fn is(&self, item: ItemId, effect: &SystemEffect) -> bool {
         let Program {
             symbols, modules, ..

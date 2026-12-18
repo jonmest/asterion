@@ -14,7 +14,7 @@ mod ty;
 mod used;
 mod values;
 
-pub use built_in::{BitOperation, BuiltIn, FloatOperation, WrappingOperation};
+pub use built_in::{AsyncOperation, BitOperation, BuiltIn, FloatOperation, WrappingOperation};
 pub use foreign::{FieldShape, Foreign, Shape};
 pub use pattern::{FieldPattern, Length, Pattern};
 pub use traits::{
