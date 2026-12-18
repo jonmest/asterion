@@ -17,7 +17,7 @@
 - **[EFF-06]** A pure function SHALL NOT invoke any effect operation, perform ambient I/O, or call an effectful function unless all of its effects are locally handled inside the function body.
   - A pure function always gives the same result for the same arguments, except that it MAY panic or run forever.
   - The compiler MAY reorder, share, or skip pure calls only if the program's effects and panics stay the same and happen in the same order.
-- **[EFF-07]** Effect rows are unordered sets: `does Http, Clock` is equivalent to `does Clock, Http`, and duplicate effects collapse. Type arguments are part of an effect's identity: `Fail[i32]` and `Fail[String]` are different effects, and a row MAY contain both.
+- **[EFF-07]** Effect rows are unordered sets: `does Http, Clock` is equivalent to `does Clock, Http`, and duplicate effects collapse. Type arguments are part of an effect's identity: `Fail[i32]` and `Fail[String]` are different effects, and a row MAY contain both. When two rows are compared, and one of them has an effect several times with type arguments that are not known, as in `Fail[A], Fail[B]`, the effects of the other row decide which is which. If they fit in several ways, it is a compile-time error where the two rows meet, as in [EFF-03]. An implementation for a type with such a row is valid, and the compiler SHALL warn that a type which has the effects with different type arguments cannot use it.
 
 ## 3. Effect Polymorphism
 - **[EFF-08]** Higher-order functions MAY be polymorphic over an effect row variable `E`. A row is written either as `E` alone or as `Eff1, Eff2, E`, meaning the named effects plus whatever effects `E` stands for. `E` is declared among the type parameters, which tells it apart from an effect:

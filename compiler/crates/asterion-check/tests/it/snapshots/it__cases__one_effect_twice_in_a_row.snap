@@ -1,0 +1,20 @@
+---
+source: crates/asterion-check/tests/it/cases.rs
+expression: "report(include_str!(\"../cases/effects_twice.txt\"))"
+---
+trait Pick { type Out; fn go(self) -> i32 }
+impl[A, B] Pick for fn() -> Unit does (Fail[A], Fail[B]) { type Out = A; fn go(self) -> i32 { 1 } }
+fn both() -> Unit does (Fail[i32], Fail[String]) { () }
+fn one() -> Unit does Fail[i32] { () }
+fn out[T: Pick](value: T) -> Option[T.Out] { None }
+fn make[A, B]() -> Array[fn() -> Unit does (Fail[A], Fail[B])] { [] }
+fn a() -> i32 { both.go() }
+fn b() -> Option[i32] { out(both) }
+fn c() -> i32 { one.go() }
+fn d() -> Option[i32] { out(one) }
+fn e() -> Array[fn() -> Unit does (Fail[i32], Fail[String])] { make() }
+fn f() -> Array[fn() -> Unit does Fail[i32]] { make() }
+=> main:2 warning[EFF-03] `fn() -> Unit does (Fail[A], Fail[B])`: `fn() -> Unit does (Fail[A], Fail[B])` has one effect several times, and nothing says which of them is which: a type that has them with different type arguments cannot use this implementation
+=> main:7 error[EFF-03] `both.go()`: this type has one effect several times, and it is not clear which of them is which one in the implementation of the trait
+=> main:8 error[EFF-03] `out`: this type has one effect several times, and it is not clear which of them is which one in the implementation of the trait
+=> main:11 error[EFF-03] `make()`: this is `Array[fn() -> Unit does (Fail[_], Fail[_])]`, and it is not clear which of its effects is which one in `Array[fn() -> Unit does (Fail[i32], Fail[String])]`

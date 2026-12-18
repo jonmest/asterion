@@ -12,11 +12,10 @@ use crate::context::{Context, Implemented};
 use crate::traits::bounds;
 use crate::traits::bounds::Known;
 use crate::traits::declared;
-use crate::traits::search;
 use crate::traits::search::{Instance, Missing, Search};
 use crate::types::parameters;
 use crate::types::ty::{Associated, Row, Ty, TyId};
-use crate::types::unify::{Origin, VariableKind};
+use crate::types::unify::{Mismatch, Origin, VariableKind};
 use crate::types::written::{Source, Written};
 
 /// What an associated type stands for.
@@ -163,8 +162,25 @@ impl Search<'_, '_> {
         let instance = Instance::new(found, self.context, self.unifier);
         self.unifier
             .unify(instance.target, of)
-            .map_err(|_| Missing::TooLarge)?;
+            .map_err(|mismatch| match mismatch {
+                Mismatch::Unclear => Missing::Unclear { of: by },
+                Mismatch::Different | Mismatch::Endless | Mismatch::TooLarge => Missing::TooLarge,
+            })?;
         Ok(self.chosen(found, &instance, wanted.by, name))
+    }
+
+    /// The type that an implementation chooses for `wanted`, with the type arguments of
+    /// `instance`.
+    pub(super) fn chosen_by(
+        &mut self,
+        found: Implemented<'_>,
+        instance: &Instance,
+        wanted: Associated,
+    ) -> TyId {
+        match self.chosen(found, instance, wanted.by, wanted.name) {
+            Answer::Is(ty) => ty,
+            Answer::Open | Answer::Waits => self.unifier.types.add(Ty::Associated(wanted)),
+        }
     }
 
     fn chosen(
@@ -314,22 +330,26 @@ impl Checker<'_, '_> {
     }
 
     fn no_associated_type(&mut self, missing: &Missing, node: NodeId) -> TyId {
+        // It would be reported again for other types of the trait, and with the traits of
+        // this type.
+        if let Missing::Implementation { of, .. } | Missing::Unclear { of } = *missing {
+            let known = WithoutTrait { node, of };
+            if let Some(error) = self.error
+                && self.without_trait.contains(&known)
+            {
+                return self.poison(error);
+            }
+            self.without_trait.push(known);
+        }
         match *missing {
             Missing::Implementation { ty, of } => {
-                // It would be reported again for other types of the trait, and with the traits of
-                // this type.
-                let known = WithoutTrait { node, of };
-                if let Some(error) = self.error
-                    && self.without_trait.contains(&known)
-                {
-                    return self.poison(error);
-                }
-                self.without_trait.push(known);
                 let (ty, of) = (self.writer().text(ty), self.text(of.name));
                 let message = format!("`{ty}` does not implement `{of}`");
                 self.fail(SpecRule::TYP_20, node, message)
             }
-            Missing::TooLarge => self.fail(SpecRule::ARC_20, node, search::TOO_LARGE),
+            Missing::TooLarge | Missing::Unclear { .. } => {
+                self.fail(missing.rule(), node, missing.message())
+            }
         }
     }
 }

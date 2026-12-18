@@ -66,7 +66,7 @@ impl Checker<'_, '_> {
         let signature = (self.context.signatures)(used.item)?;
         let place = self.place(used.node);
         let Missing::Implementation { ty, of } = *missing else {
-            return Some(Report::new(SpecRule::ARC_20, place, search::TOO_LARGE));
+            return Some(Report::new(missing.rule(), place, missing.message()));
         };
         let writer = self.writer();
         let (text, trait_name) = (writer.text(ty), self.text(of.name));

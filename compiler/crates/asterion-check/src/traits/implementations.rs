@@ -9,12 +9,11 @@ use crate::checker;
 use crate::context::{Context, Implemented};
 use crate::traits::contents;
 use crate::traits::passed_on;
-use crate::traits::search;
 use crate::traits::search::{Instance, Missing};
 use crate::types::display::Writer;
 use crate::types::parameters;
 use crate::types::ty::{Ty, TyId, Types};
-use crate::types::unify::{Comparison, Unifier};
+use crate::types::unify::{Comparison, Mismatch, Unifier};
 use crate::types::written;
 use crate::types::written::{Source, Written};
 
@@ -101,6 +100,7 @@ pub(crate) fn check(
     }
     check.package(of, unifier.types.get(target));
     check.overlap(of, &unifier.types, target);
+    check.effects_twice(target, &mut unifier);
     if let Some(declared) = context.declared_trait(of) {
         if implementation.inside.is_some() {
             passed_on::check(
@@ -134,6 +134,34 @@ impl<'state> Check<'_, 'state> {
     fn report(&mut self, rule: SpecRule, node: NodeId, message: impl Into<String>) {
         let report = Report::new(rule, self.place(node), message);
         self.diagnostics.error(report);
+    }
+
+    /// Warns about a type that has one effect several times in a way that leaves open which of
+    /// them is which, as in `Fail[A], Fail[B]`: a row has no order, so a type with
+    /// `Fail[i32], Fail[String]` fits in two ways, and using the implementation for it is an
+    /// error (EFF-03). The implementation is compared with itself to find that out.
+    fn effects_twice(&mut self, target: TyId, unifier: &mut Unifier) {
+        let instance = Instance::new(self.implemented(), self.context, unifier);
+        let before = unifier.changes();
+        let result = unifier.attempt(instance.target, target);
+        unifier.undo(before);
+        unifier.discard(&instance.arguments);
+        if result != Err(Mismatch::Unclear) {
+            return;
+        }
+        let writer = Writer {
+            context: self.context,
+            generics: &self.signature.generics,
+            types: &*unifier,
+        };
+        let message = format!(
+            "`{}` has one effect several times, and nothing says which of them is which: a type \
+             that has them with different type arguments cannot use this implementation",
+            writer.text(target)
+        );
+        let node = self.signature.types[self.implementation.target].node;
+        let report = Report::new(SpecRule::EFF_03, self.place(node), message);
+        self.diagnostics.warning(report);
     }
 
     /// The type that the trait is implemented for, unless there is a mistake in it.
@@ -241,11 +269,7 @@ impl<'state> Check<'_, 'state> {
         for found in contents::required(self.implemented(), &self.context, target, unifier) {
             let Err(missing) = found else { continue };
             let Missing::Implementation { ty, of } = missing else {
-                self.report(
-                    SpecRule::ARC_20,
-                    self.implementation.node,
-                    search::TOO_LARGE,
-                );
+                self.report(missing.rule(), self.implementation.node, missing.message());
                 return;
             };
             let writer = Writer {

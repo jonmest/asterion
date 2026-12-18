@@ -1,0 +1,12 @@
+trait Pick { type Out; fn go(self) -> i32 }
+impl[A, B] Pick for fn() -> Unit does (Fail[A], Fail[B]) { type Out = A; fn go(self) -> i32 { 1 } }
+fn both() -> Unit does (Fail[i32], Fail[String]) { () }
+fn one() -> Unit does Fail[i32] { () }
+fn out[T: Pick](value: T) -> Option[T.Out] { None }
+fn make[A, B]() -> Array[fn() -> Unit does (Fail[A], Fail[B])] { [] }
+fn a() -> i32 { both.go() }
+fn b() -> Option[i32] { out(both) }
+fn c() -> i32 { one.go() }
+fn d() -> Option[i32] { out(one) }
+fn e() -> Array[fn() -> Unit does (Fail[i32], Fail[String])] { make() }
+fn f() -> Array[fn() -> Unit does Fail[i32]] { make() }

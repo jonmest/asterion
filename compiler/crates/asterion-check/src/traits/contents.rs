@@ -5,13 +5,14 @@ use asterion_resolve::{AssociatedType, Member};
 use asterion_span::{ItemId, NodeId, Symbol, UnorderedMap};
 
 use crate::checked::{Evidence, Use};
+use crate::checker;
 use crate::context::{Context, Implemented};
 use crate::program::links;
 use crate::program::links::Called;
 use crate::traits::functions;
-use crate::traits::search::{Missing, Search};
+use crate::traits::search::{Instance, Missing, Search};
 use crate::types::parameters;
-use crate::types::ty::{Associated, Ty, TyId, Types};
+use crate::types::ty::{Associated, TyId, Types};
 use crate::types::unify::{Mismatch, Unifier};
 
 /// The parts of an implementation, as seen from the implementation.
@@ -164,12 +165,25 @@ fn chosen(
     };
     let declared = context.declared_trait(by).into_iter();
     let names = declared.flat_map(|declared| &declared.types);
+    // The implementation is not searched for: its type parameters stand for themselves here,
+    // and a search could find several ways in which its type is the one of itself.
+    let types = &mut unifier.types;
+    let arguments = checker::own_parameters(found.item, found.signature, context, types);
+    let own = Instance {
+        arguments: arguments.into(),
+        target,
+    };
     let chosen = names.map(|&AssociatedType { name, .. }| {
-        let of = target;
-        let ty = unifier
-            .types
-            .add(Ty::Associated(Associated { of, by, name }));
         let mut search = Search::new(*context, found.signature, unifier);
+        let ty = search.chosen_by(
+            found,
+            &own,
+            Associated {
+                of: target,
+                by,
+                name,
+            },
+        );
         let simple = search.simplify(ty, NodeId::ROOT, &mut Vec::new());
         Chosen {
             name,

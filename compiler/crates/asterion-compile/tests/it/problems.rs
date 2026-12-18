@@ -37,6 +37,28 @@ fn warnings_do_not_stop_the_program() {
     assert!(compilation.program.is_some());
 }
 
+// [EFF-07]
+#[test]
+fn an_implementation_with_one_effect_twice_is_only_warned_about() {
+    let compilation = program::compile(
+        "trait Pick { type Out; fn go(self) -> i32 }\n\
+         impl[A, B] Pick for fn() -> Unit does (Fail[A], Fail[B]) {\n\
+           type Out = A\n\
+           fn go(self) -> i32 { 1 }\n\
+         }\n\
+         fn one() -> Unit does Fail[i32] { () }\n\
+         fn main() -> Unit { let _ = one.go() }\n",
+    );
+    let problems = program::problems(&compilation);
+    assert_eq!(problems.len(), 1, "{problems:?}");
+    assert!(
+        problems
+            .iter()
+            .all(|problem| problem.contains("warning[EFF-03]"))
+    );
+    assert!(compilation.program.is_some());
+}
+
 #[test]
 fn problems_are_sorted_by_their_place() {
     let problems = problems(

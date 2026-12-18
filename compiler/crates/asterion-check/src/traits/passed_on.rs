@@ -9,7 +9,6 @@ use crate::checked::Evidence;
 use crate::context::{Context, Implemented};
 use crate::traits::contents;
 use crate::traits::contents::Inside;
-use crate::traits::search;
 use crate::traits::search::Missing;
 use crate::types::display::Writer;
 use crate::types::ty::{Ty, TyId, Types};
@@ -55,7 +54,7 @@ pub(crate) fn check(
         return;
     };
     let Missing::Implementation { ty, of: missing } = missing else {
-        diagnostics.error(Report::new(SpecRule::ARC_20, place, search::TOO_LARGE));
+        diagnostics.error(Report::new(missing.rule(), place, missing.message()));
         return;
     };
     let writer = Writer {

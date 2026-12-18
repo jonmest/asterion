@@ -100,6 +100,7 @@ impl Unifier {
         if !is_possible(left) || !is_possible(right) {
             return Err(Mismatch::Different);
         }
+        let (left_row, right_row) = (left, right);
         let (left, right) = (self.effects(left), self.effects(right));
         if let Some(error) = left.error.or(right.error) {
             let error = self.types.error(error);
@@ -108,8 +109,9 @@ impl Unifier {
             }
             return Ok(());
         }
-        let only_left = self.only_in(&left, &right, depth)?;
-        let only_right = self.only_in(&right, &left, depth)?;
+        let whole = [left_row, right_row];
+        let only_left = self.only_in(&left, &right, Trying { whole, depth })?;
+        let only_right = self.only_in(&right, &left, Trying { whole, depth })?;
         match (left.rest, right.rest) {
             (None, None) if only_left.is_empty() && only_right.is_empty() => Ok(()),
             (Some(rest), None) if only_left.is_empty() => self.extend(rest, only_right, None),
@@ -136,18 +138,47 @@ impl Unifier {
         &mut self,
         one: &Effects,
         other: &Effects,
-        depth: usize,
+        trying: Trying,
     ) -> Result<Vec<TyId>, Mismatch> {
+        let depth = trying.depth;
         let mut missing = Vec::new();
         for effect in &one.known {
             self.step(depth)?;
             match self.best(*effect, &other.known) {
                 Found::Equal => {}
-                Found::Possible(first, _) => self.equal(*effect, first, depth + 1)?,
+                Found::Possible(only, Number::One) => self.equal(*effect, only, depth + 1)?,
+                Found::Possible(_, Number::Several) => {
+                    self.choose(*effect, &other.known, trying)?;
+                }
                 Found::Nothing => missing.push(*effect),
             }
         }
         Ok(missing)
+    }
+
+    /// Makes `effect` equal to the one of `others` with which the two rows can be equal. A row
+    /// has no order, so every one is tried: `Fail[A], Fail[B]` is `Fail[i32], Fail[String]` in
+    /// two ways, and then nothing says which one is meant.
+    fn choose(&mut self, effect: TyId, others: &[TyId], trying: Trying) -> Result<(), Mismatch> {
+        let Trying {
+            whole: [left, right],
+            depth,
+        } = trying;
+        let mut fitting = None;
+        for other in others {
+            self.step(depth)?;
+            let before = self.changes();
+            let with_it = self.equal(effect, *other, depth + 1);
+            let result = with_it.and_then(|()| self.equal_rows(left, right, depth + 1));
+            self.undo(before);
+            match (result, fitting) {
+                (Err(Mismatch::TooLarge), _) => return Err(Mismatch::TooLarge),
+                (Err(Mismatch::Unclear), _) | (Ok(()), Some(_)) => return Err(Mismatch::Unclear),
+                (Err(Mismatch::Different | Mismatch::Endless), _) => {}
+                (Ok(()), None) => fitting = Some(*other),
+            }
+        }
+        self.equal(effect, fitting.ok_or(Mismatch::Different)?, depth + 1)
     }
 
     /// Looks for an effect among others.
@@ -247,6 +278,13 @@ impl Unifier {
         }
         Ok(target.add(Ty::Row(Row::sorted(known))))
     }
+}
+
+/// Two rows that are being made equal, and how deep inside of types they are.
+#[derive(Debug, Clone, Copy)]
+struct Trying {
+    whole: [TyId; 2],
+    depth: usize,
 }
 
 /// Where an effect is among others.

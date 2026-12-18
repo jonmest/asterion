@@ -2,6 +2,7 @@
 
 use asterion_resolve::{ParamId, Signature};
 use asterion_span::{ItemId, UnorderedSet};
+use asterion_spec::SpecRule;
 
 use crate::checked::Evidence;
 use crate::context::{Context, Implemented};
@@ -43,12 +44,37 @@ pub(crate) fn needs(signature: &Signature, context: &Context<'_>) -> Vec<Need> {
 /// The message for [`Missing::TooLarge`].
 pub(crate) const TOO_LARGE: &str = "finding the implementations for this type takes too long";
 
+/// The message for [`Missing::Unclear`].
+const UNCLEAR: &str = "this type has one effect several times, and it is not clear which of them \
+                       is which one in the implementation of the trait";
+
 /// Why a type does not implement a trait.
 pub(crate) enum Missing {
     /// This type does not. It can be a part of the type that was asked for.
     Implementation { ty: TyId, of: ItemId },
     /// The answer takes too long to find.
     TooLarge,
+    /// The type has one effect several times, and there are several ways in which they can be
+    /// those of an implementation of this trait (EFF-03).
+    Unclear { of: ItemId },
+}
+
+impl Missing {
+    /// The rule that says so, when it is not an implementation that is missing.
+    pub(crate) fn rule(&self) -> SpecRule {
+        match self {
+            Self::Implementation { .. } | Self::TooLarge => SpecRule::ARC_20,
+            Self::Unclear { .. } => SpecRule::EFF_03,
+        }
+    }
+
+    /// The message, when it is not an implementation that is missing.
+    pub(crate) fn message(&self) -> &'static str {
+        match self {
+            Self::Implementation { .. } | Self::TooLarge => TOO_LARGE,
+            Self::Unclear { .. } => UNCLEAR,
+        }
+    }
 }
 
 /// An implementation whose type parameters are variables.
@@ -157,7 +183,8 @@ impl<'program, 'state> Search<'program, 'state> {
                     });
                 }
                 Err(Mismatch::TooLarge) => return Err(Missing::TooLarge),
-                Err(_) => {}
+                Err(Mismatch::Unclear) => return Err(Missing::Unclear { of }),
+                Err(Mismatch::Different | Mismatch::Endless) => {}
             }
         }
         // The implementation with the mistake could be the one for this type.
@@ -242,7 +269,9 @@ impl<'program, 'state> Search<'program, 'state> {
         match self.unifier.attempt(instance.target, ty) {
             Ok(()) => {}
             Err(Mismatch::TooLarge) => return Err(Missing::TooLarge),
-            Err(_) => return Ok(false),
+            // It is one of them, and which one is asked when it is used.
+            Err(Mismatch::Unclear) => return Ok(true),
+            Err(Mismatch::Different | Mismatch::Endless) => return Ok(false),
         }
         for need in needs(found.signature, &self.context) {
             if let Some(argument) = instance.arguments.get(need.parameter)

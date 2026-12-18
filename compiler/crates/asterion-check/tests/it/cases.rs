@@ -124,6 +124,29 @@ fn a_name_for_several_effects_stands_for_them() {
     assert_eq!(Project::new(code).problems(), Vec::<String>::new());
 }
 
+// [EFF-03], [EFF-07]
+#[test]
+fn one_effect_twice_in_a_row() {
+    assert_snapshot!(report(include_str!("../cases/effects_twice.txt")));
+}
+
+// [EFF-03], [EFF-07]
+#[test]
+fn one_effect_twice_in_a_row_is_found_when_only_one_way_fits() {
+    let code = "trait Pick { type Out; fn go(self) -> i32 }\n\
+         impl[A] Pick for fn() -> Unit does (Fail[A], Fail[i32]) {\n\
+           type Out = A\n\
+           fn go(self) -> i32 { 1 }\n\
+         }\n\
+         fn both() -> Unit does (Fail[i32], Fail[String]) { () }\n\
+         fn out[T: Pick](value: T) -> Option[T.Out] { None }\n\
+         fn make[A]() -> Array[fn() -> Unit does (Fail[A], Fail[i32])] { [] }\n\
+         fn a() -> i32 { both.go() }\n\
+         fn b() -> Option[String] { out(both) }\n\
+         fn c() -> Array[fn() -> Unit does (Fail[String], Fail[i32])] { make() }\n";
+    assert_eq!(Project::new(code).problems(), Vec::<String>::new());
+}
+
 // [EFF-37]
 #[test]
 fn names_for_several_effects() {

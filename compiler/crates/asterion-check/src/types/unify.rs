@@ -77,6 +77,9 @@ pub(crate) enum Mismatch {
     Endless,
     /// They are too large to compare (ARC-20).
     TooLarge,
+    /// A row has one effect several times, and there are several ways in which they can be
+    /// those of the other row (EFF-03).
+    Unclear,
 }
 
 /// Types, some of which are still to be found out.

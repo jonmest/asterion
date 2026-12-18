@@ -1,0 +1,27 @@
+trait Pick {
+  type Out
+  fn kind(self) -> String
+}
+
+impl[A] Pick for fn() -> i32 does (Fail[A], Fail[i32]) {
+  type Out = A
+  fn kind(self) -> String { "a failure and a number" }
+}
+
+fn one() -> i32 does Fail[i32] { 1 }
+
+fn mixed() -> i32 does (Fail[i32], Fail[String]) { 1 }
+
+fn nothing[T: Pick](value: T) -> Option[T.Out] { None }
+
+test "two effects that are the same one fit an implementation with two" {
+  assert(one.kind() == "a failure and a number")
+  let chosen: Option[i32] = nothing(one)
+  assert(chosen == None)
+}
+
+test "the effect that an implementation names decides the other one" {
+  assert(mixed.kind() == "a failure and a number")
+  let chosen: Option[String] = nothing(mixed)
+  assert(chosen == None)
+}

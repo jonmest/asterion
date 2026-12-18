@@ -127,6 +127,13 @@ impl Checker<'_, '_> {
                 let message = "the types here are too large to compare";
                 return Report::new(SpecRule::ARC_20, place, message);
             }
+            Mismatch::Unclear => {
+                let message = format!(
+                    "{subject} is `{actual}`, and it is not clear which of its effects is which \
+                     one in `{expected}`"
+                );
+                return Report::new(SpecRule::EFF_03, place, message);
+            }
         };
         let are_numbers = self.is_number(want.ty) && self.is_number(found);
         let rule = match want.because {
