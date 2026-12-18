@@ -44,17 +44,7 @@ Versions follow Semantic Versioning. Until then, each of these keys is an error,
 - **[PKG-15]** **Updates choose versions:** `asterion update` moves dependencies to the newest compatible versions, and says when a newer version that is not compatible exists (`asterion update json@2`). That an update compares the versions itself, and what it lists, is `[PKG-17]` in the specification.
 
 ## 3. Layers
-- **[PKG-09]** A package MAY declare layers. The compiler then rejects imports that cross them in the wrong direction, so the intended architecture cannot erode:
-  ```toml
-  [layers]
-  domain = { modules = ["domain"], uses = [], packages = ["shop_api"] }
-  app = { modules = ["app"], uses = ["domain"] }
-  adapters = { modules = ["adapters"], uses = ["domain", "app"], foreign = true }
-  ```
-  - A name in `modules` covers that module and everything below it. Every module except `main`, `lib`, and test files SHALL be in exactly one layer.
-  - A module may import from its own layer and the layers listed in `uses`. `main`, `lib`, and test files may import from all of them.
-  - `packages` lists the dependencies a layer may import, besides the standard library. Without it, all are allowed.
-  - Only layers with `foreign = true` may contain `extern` declarations.
+`[PKG-09]` is in the specification.
 
 ## 4. Trust
 `[PKG-10]`, `[PKG-11]`, and `[PKG-12]` are in the specification: nothing from a package runs when it is fetched or built, a program lists the dependencies whose foreign code it trusts, and `asterion audit` shows what each dependency can do.

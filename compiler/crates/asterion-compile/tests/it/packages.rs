@@ -44,6 +44,7 @@ fn compile(text: &str) -> Compilation {
             sources: sources.collect(),
             name: Some(name),
             line: None,
+            layers: Vec::new(),
         }
     });
     asterion_compile::compile_packages(packages.collect())

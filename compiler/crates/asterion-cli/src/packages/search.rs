@@ -5,7 +5,7 @@ use std::fmt::{self, Display, Formatter};
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
-use asterion_compile::{Dependency, Used};
+use asterion_compile::{Dependency, Layer, Used};
 
 use crate::disk;
 use crate::packages::git::{self, GitError};
@@ -22,6 +22,8 @@ pub(crate) struct Found {
     pub(crate) dependencies: Vec<Dependency>,
     /// The packages that may contain foreign code (PKG-11).
     pub(crate) trusted: Vec<String>,
+    /// The layers of the package (PKG-09).
+    pub(crate) layers: Vec<Layer>,
 }
 
 /// Why the packages of a program cannot be used.
@@ -169,6 +171,7 @@ impl Search {
         let manifest = read(&file)?;
         let name = manifest.as_ref().map(|manifest| manifest.name.clone());
         let trusted = manifest.as_ref().map(|manifest| manifest.trusted.clone());
+        let layers = manifest.as_ref().map(|manifest| manifest.layers.clone());
         let version = manifest
             .as_ref()
             .and_then(|manifest| manifest.version.clone());
@@ -181,6 +184,7 @@ impl Search {
             version,
             dependencies: Vec::new(),
             trusted: trusted.unwrap_or_default(),
+            layers: layers.unwrap_or_default(),
         });
         self.way.push(index);
         let mut dependencies = Vec::new();

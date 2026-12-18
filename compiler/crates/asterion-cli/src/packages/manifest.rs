@@ -1,9 +1,12 @@
 //! What `asterion.toml` says about a package (PKG-01).
 
+use std::collections::BTreeSet;
 use std::fmt::{self, Display, Formatter};
 
+use asterion_compile::Layer;
 use toml::de::Error;
 
+use crate::packages::layers;
 use crate::packages::version::Version;
 use toml::{Table, Value};
 
@@ -11,7 +14,7 @@ use toml::{Table, Value};
 pub(crate) const FILE: &str = "asterion.toml";
 
 /// Keys of rules that are not part of the language yet.
-const LATER: [&str; 4] = ["asterion", "targets", "layers", "workspace"];
+const LATER: [&str; 3] = ["asterion", "targets", "workspace"];
 
 /// The content of an `asterion.toml`.
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -23,6 +26,8 @@ pub(crate) struct Manifest {
     pub(crate) dev_dependencies: Vec<Dependency>,
     /// The packages under `[trust]` that may contain foreign code (PKG-11).
     pub(crate) trusted: Vec<String>,
+    /// The layers of the package (PKG-09).
+    pub(crate) layers: Vec<Layer>,
 }
 
 /// A line of `[dependencies]`.
@@ -76,6 +81,31 @@ pub(crate) enum ManifestError {
     Twice(String),
     /// A key whose value has the wrong type.
     Value(String),
+    /// A layer in `uses` that the package does not declare (PKG-09).
+    UnknownLayer {
+        /// The layer that has `uses`.
+        layer: String,
+        /// The name in `uses`.
+        uses: String,
+    },
+    /// A name in `packages` that is not a dependency (PKG-09).
+    NotDependency {
+        /// The layer that has `packages`.
+        layer: String,
+        /// The name in `packages`.
+        package: String,
+    },
+    /// Two layers that cover the same module, or one inside another (PKG-09).
+    OverlappingModules {
+        /// One of the layers.
+        layer: String,
+        /// Its module.
+        module: String,
+        /// The other layer.
+        other_layer: String,
+        /// Its module.
+        other_module: String,
+    },
 }
 
 impl Display for ManifestError {
@@ -118,7 +148,54 @@ impl Display for ManifestError {
                 "`{name}` is in `[dependencies]` and in `[dev_dependencies]`: remove one of them"
             ),
             Self::Value(key) => write!(f, "`{key}` has a value of the wrong type"),
+            Self::UnknownLayer { layer, uses } => unknown_layer(f, layer, uses),
+            Self::NotDependency { layer, package } => not_dependency(f, layer, package),
+            Self::OverlappingModules { .. } => overlap(f, self),
         }
+    }
+}
+
+/// Writes the error about a layer in `uses` that does not exist.
+fn unknown_layer(f: &mut Formatter<'_>, layer: &str, uses: &str) -> fmt::Result {
+    write!(
+        f,
+        "the layer `{layer}` uses `{uses}`, but there is no layer called `{uses}`: add it under \
+         `[layers]` in `{FILE}` or remove it from `uses`"
+    )
+}
+
+/// Writes the error about a name in `packages` that is not a dependency.
+fn not_dependency(f: &mut Formatter<'_>, layer: &str, package: &str) -> fmt::Result {
+    write!(
+        f,
+        "the layer `{layer}` lists `{package}` in `packages`, but `{package}` is not a \
+         dependency: add it under `[dependencies]` in `{FILE}` or remove it from `packages`"
+    )
+}
+
+/// Writes the error about two layers that cover the same modules.
+fn overlap(f: &mut Formatter<'_>, error: &ManifestError) -> fmt::Result {
+    let ManifestError::OverlappingModules {
+        layer,
+        module,
+        other_layer,
+        other_module,
+    } = error
+    else {
+        return Ok(());
+    };
+    if module == other_module {
+        write!(
+            f,
+            "the module `{module}` is in the layers `{other_layer}` and `{layer}`: a module can \
+             only be in one layer"
+        )
+    } else {
+        write!(
+            f,
+            "the module `{module}` of the layer `{layer}` lies inside `{other_module}` of the \
+             layer `{other_layer}`: a module can only be in one layer"
+        )
     }
 }
 
@@ -129,7 +206,13 @@ pub(crate) fn parse(text: &str) -> Result<Manifest, ManifestError> {
         .map_err(|error: Error| ManifestError::Syntax(error.to_string()))?;
     only_keys(
         &table,
-        &["package", "dependencies", "dev_dependencies", "trust"],
+        &[
+            "package",
+            "dependencies",
+            "dev_dependencies",
+            "trust",
+            "layers",
+        ],
     )?;
     let package = section(&table, "package")?.ok_or(ManifestError::NoName)?;
     only_keys(package, &["name", "version"])?;
@@ -154,12 +237,19 @@ pub(crate) fn parse(text: &str) -> Result<Manifest, ManifestError> {
     if let Some(name) = twice {
         return Err(ManifestError::Twice(name.clone()));
     }
+    let dependencies_of_package: BTreeSet<String> = dependencies
+        .iter()
+        .chain(&dev_dependencies)
+        .map(|dependency| dependency.name.clone())
+        .collect();
+    let layers = layers::parse(&table, &dependencies_of_package)?;
     Ok(Manifest {
         name,
         version,
         dependencies,
         dev_dependencies,
         trusted: trusted(&table)?,
+        layers,
     })
 }
 
@@ -297,6 +387,7 @@ mod tests {
             }],
             dev_dependencies: Vec::new(),
             trusted: Vec::new(),
+            layers: Vec::new(),
         };
         assert_eq!(parse(text), Ok(expected));
     }
@@ -306,7 +397,10 @@ mod tests {
     fn what_is_not_part_of_the_language_yet_is_an_error() {
         let later = |key: &str| Err(ManifestError::NotYet(key.to_owned()));
         let package = "[package]\nname = \"shop\"\n";
-        assert_eq!(parse(&format!("{package}[layers]\n")), later("layers"));
+        assert_eq!(
+            parse(&format!("{package}asterion = \"1.0\"\n")),
+            later("asterion")
+        );
         assert_eq!(
             parse(&format!("{package}[dependencies]\npostgres = \"2.1\"\n")),
             Err(ManifestError::Version("postgres".to_owned()))

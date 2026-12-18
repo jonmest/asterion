@@ -257,12 +257,14 @@ fn with_dependency(code: &str, line: &str) -> Surface {
             package: 1,
             used: Used::Everywhere,
         }],
+        layers: Vec::new(),
         sources: vec![source("lib", code)],
     };
     let money = Package {
         name: Some("money".to_owned()),
         line: Some(line.to_owned()),
         dependencies: Vec::new(),
+        layers: Vec::new(),
         sources: vec![source("lib", "pub type Money = { cents: i32 }\n")],
     };
     let compilation = asterion_compile::compile_packages(vec![shop, money]);

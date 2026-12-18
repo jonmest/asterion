@@ -481,6 +481,8 @@ impl SpecRule {
     pub const PKG_05: Self = Self { id: "PKG-05", text: "The first part of an import path may be the name of a dependency. `import postgres/pool` is the module `src/pool.ast` of `postgres`, and `import postgres` is its `src/lib.ast`. `std` is the standard library and always available. A dependency and a top-level module with the same name are a compile-time error." };
     /// `PKG-06`
     pub const PKG_06: Self = Self { id: "PKG-06", text: "Only `pub` declarations can be imported from another package, and only from packages listed as dependencies. Dependencies of dependencies are not available. The tests of a dependency do not run with the tests of the package that uses it." };
+    /// `PKG-09`
+    pub const PKG_09: Self = Self { id: "PKG-09", text: "A package MAY declare layers. The compiler then rejects imports that cross them in the wrong direction, so the intended architecture cannot erode:\n```toml\n[layers]\ndomain = { modules = [\"domain\"], uses = [], packages = [\"shop_api\"] }\napp = { modules = [\"app\"], uses = [\"domain\"] }\nadapters = { modules = [\"adapters\"], uses = [\"domain\", \"app\"], foreign = true }\n```\n- A name in `modules` covers that module and everything below it. Every module except `main`, `lib`, and test files SHALL be in exactly one layer.\n- A module may import from its own layer and the layers listed in `uses`. `main`, `lib`, and test files may import from all of them.\n- `packages` lists the dependencies a layer may import, besides the standard library. Without it, all are allowed.\n- Only layers with `foreign = true` may contain `extern` declarations. `main`, `lib`, and test files are in no layer, so they have none in a package with layers." };
     /// `PKG-13`
     pub const PKG_13: Self = Self { id: "PKG-13", text: "A dependency comes from a directory (`path`) or from a Git repository with a fixed commit (`git`, `commit`):\n```toml\n[dependencies]\nui   = { path = \"../ui\" }\njson = { git = \"https://example.com/json.git\", commit = \"4f2a9c0d4f2a9c0d4f2a9c0d4f2a9c0d4f2a9c0d\" }\n```\nThe commit is given by its full ID. The name of a branch or a short ID is an error, because it can mean other content later. If the package is not the repository itself, `path` gives its directory in the repository. Fetching a package runs nothing from it. A package from Git SHALL have a version." };
     /// `PKG-08`
@@ -737,6 +739,7 @@ impl SpecRule {
         Self::PKG_02,
         Self::PKG_05,
         Self::PKG_06,
+        Self::PKG_09,
         Self::PKG_13,
         Self::PKG_08,
         Self::PKG_10,

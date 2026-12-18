@@ -31,6 +31,7 @@ pub use modules::item_tree::{
     Abstraction, Foreign, Import, ImportedName, Item, ItemKind, ItemTree, TypeShape, Visibility,
     item_tree,
 };
+pub use modules::layers::{Foreign as LayerForeign, Layer, LayerDenial};
 pub use modules::module_scope::{ModuleScope, module_scope};
 pub use modules::names::{Constructor, Definition, Names, Primitive, Program};
 pub use modules::packages::{Modules, OnlyForTests, PackageId};

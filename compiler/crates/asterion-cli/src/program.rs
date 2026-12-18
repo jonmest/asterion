@@ -96,6 +96,7 @@ fn compile_files(
             name: package.name,
             line: package.version.as_ref().map(Version::line),
             dependencies: package.dependencies,
+            layers: package.layers,
             sources,
         });
     }

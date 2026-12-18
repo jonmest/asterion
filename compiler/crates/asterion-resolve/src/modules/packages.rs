@@ -4,6 +4,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use asterion_span::{FileId, UnorderedMap};
 
+use crate::modules::layers::Layer;
+
 /// The module that `import name` stands for, if `name` is a dependency (PKG-05).
 const LIB: &str = "lib";
 
@@ -37,6 +39,8 @@ pub struct Modules {
     dependencies: BTreeMap<(PackageId, String), PackageId>,
     /// The dependencies that only test files may import (PKG-18).
     for_tests: BTreeSet<(PackageId, String)>,
+    /// The layers of each package (PKG-09).
+    pub(super) layers: BTreeMap<PackageId, Vec<Layer>>,
 }
 
 /// Why a module that is not a test file cannot import something.
@@ -49,7 +53,7 @@ pub enum OnlyForTests {
 }
 
 /// Whether a module with this path in its package is a test file (MOD-03).
-fn is_test_path(path: &str) -> bool {
+pub(super) fn is_test_path(path: &str) -> bool {
     let name = path.rsplit_once('/').map_or(path, |(_, name)| name);
     path.starts_with("tests/") || name.ends_with("_test")
 }
@@ -204,6 +208,19 @@ impl Modules {
                 self.shown(*other, path)
             }
         })
+    }
+
+    /// Whether the package depends on a package with this name (PKG-05).
+    pub(super) fn has_dependency(&self, package: PackageId, name: &str) -> bool {
+        self.dependencies.contains_key(&(package, name.to_owned()))
+    }
+
+    /// The path of the module in `file`, as imports write it.
+    pub(super) fn module_path(&self, file: FileId) -> Option<&str> {
+        let package = self.package_of(file);
+        let files = self.files.iter();
+        let mut files = files.filter(|((other, _), found)| *other == package && **found == file);
+        files.next().map(|((_, path), _)| path.as_str())
     }
 
     /// The path of the module in `file`, as messages show it.

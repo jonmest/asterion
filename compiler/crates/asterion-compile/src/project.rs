@@ -9,7 +9,7 @@ use asterion_core::{Foreign, Function, Program, Shape, Test};
 use asterion_diag::{Diagnostics, Location, Report};
 use asterion_resolve as resolve;
 use asterion_resolve::{
-    Body, Item, ItemKind, ItemTree, ModuleScope, Modules, Names, PackageId, Signature,
+    Body, Item, ItemKind, ItemTree, Layer, ModuleScope, Modules, Names, PackageId, Signature,
     SignatureKind,
 };
 use asterion_span::{FileId, ItemId, Span, Symbol, SymbolTable, TextRange, UnorderedMap};
@@ -40,6 +40,7 @@ pub(crate) struct Link {
     pub(crate) name: Option<String>,
     pub(crate) line: Option<String>,
     pub(crate) dependencies: Vec<Dependency>,
+    pub(crate) layers: Vec<Layer>,
 }
 
 /// What a project without errors becomes.
@@ -137,6 +138,9 @@ impl Project<'_> {
         for link in &self.packages {
             if let Some(name) = &link.name {
                 modules.name(link.package, name.clone());
+            }
+            if !link.layers.is_empty() {
+                modules.set_layers(link.package, link.layers.clone());
             }
             for dependency in &link.dependencies {
                 let on = PackageId::at(dependency.package);

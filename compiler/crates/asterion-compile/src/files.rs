@@ -1,7 +1,7 @@
 //! The files of a program, and what can be found out about each one alone.
 
 use asterion_diag::{Diagnostics, ErrorReported, Location, ice};
-use asterion_resolve::{Declaration, ItemTree, PackageId, SourceMap};
+use asterion_resolve::{Declaration, ItemTree, Layer, PackageId, SourceMap};
 use asterion_span::{FileId, SourceFiles, Span, SymbolTable, TextRange};
 use asterion_syntax::ast::{AstNode, SourceFile};
 
@@ -26,6 +26,8 @@ pub struct Package {
     pub line: Option<String>,
     /// The packages that it may import.
     pub dependencies: Vec<Dependency>,
+    /// The layers that its modules belong to (PKG-09).
+    pub layers: Vec<Layer>,
     /// Its files.
     pub sources: Vec<Source>,
 }

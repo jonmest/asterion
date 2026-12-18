@@ -1,10 +1,11 @@
 //! The names that a module declares and imports (section 3 of the modules chapter).
 
 use asterion_diag::{Diagnostics, Location, Report};
-use asterion_span::{FileId, ItemId, NodeId, Symbol, UnorderedMap};
+use asterion_span::{FileId, ItemId, NodeId, Span, Symbol, TextRange, UnorderedMap};
 use asterion_spec::SpecRule;
 
 use crate::modules::item_tree::{Import, Item, ItemKind, ItemTree, Visibility};
+use crate::modules::layers::LayerDenial;
 use crate::modules::names::{Definition, Program};
 use crate::modules::packages::OnlyForTests;
 use crate::modules::suggest;
@@ -49,6 +50,7 @@ pub fn module_scope(file: FileId, program: &Program<'_>) -> (ModuleScope, Diagno
         diagnostics: Diagnostics::default(),
     };
     let tree = (program.trees)(file);
+    builder.check_layers();
     for item in &tree.items {
         builder.declare(item);
     }
@@ -68,8 +70,26 @@ struct Builder<'program> {
 }
 
 impl Builder<'_> {
+    fn check_layers(&mut self) {
+        let modules = self.program.modules;
+        if let Some(denial) = modules.unlayered(self.file) {
+            let range = TextRange::default();
+            let place = Location::Text(Span {
+                file: self.file,
+                range,
+            });
+            self.diagnostics.error(layer_denial(denial, place));
+        }
+    }
+
     fn declare(&mut self, item: &Item) {
         let place = Location::node(item.id, item.name);
+        if let ItemKind::ExternFunction(_) = &item.kind {
+            let modules = self.program.modules;
+            if let Some(denial) = modules.forbidden_foreign(self.file) {
+                self.diagnostics.error(layer_denial(denial, place));
+            }
+        }
         let name = item.id.name;
         if item.kind == ItemKind::Test {
             self.check_test_name(item, place);
@@ -138,16 +158,13 @@ impl Builder<'_> {
         let only_for_tests = module.and_then(|_| modules.only_for_tests(self.file, &import.path));
         if let Some(why) = only_for_tests {
             let report = for_tests(why, &import.path, at(import.node));
-            let definition = Definition::Error(self.diagnostics.error(report));
-            self.add(binding, definition, at(import.node), SpecRule::MOD_08);
-            for imported in &import.names {
-                self.add(
-                    imported.name,
-                    definition,
-                    at(imported.node),
-                    SpecRule::MOD_08,
-                );
-            }
+            self.error_import(import, binding, report, tree);
+            return;
+        }
+        let denied = module.and_then(|_| modules.forbidden_import(self.file, &import.path));
+        if let Some(denial) = denied {
+            let report = layer_denial(denial, at(import.node));
+            self.error_import(import, binding, report, tree);
             return;
         }
         let definition = match module {
@@ -167,6 +184,20 @@ impl Builder<'_> {
                 None => definition,
             };
             self.add(imported.name, definition, place, SpecRule::MOD_08);
+        }
+    }
+
+    fn error_import(&mut self, import: &Import, binding: Symbol, report: Report, tree: &ItemTree) {
+        let at = |node| Location::node(tree.imports_id, node);
+        let definition = Definition::Error(self.diagnostics.error(report));
+        self.add(binding, definition, at(import.node), SpecRule::MOD_08);
+        for imported in &import.names {
+            self.add(
+                imported.name,
+                definition,
+                at(imported.node),
+                SpecRule::MOD_08,
+            );
         }
     }
 
@@ -293,5 +324,50 @@ fn for_tests(why: OnlyForTests, path: &str, place: Location) -> Report {
                  `[dependencies]` in `asterion.toml`"
             ))
         }
+    }
+}
+
+/// An error about the layers of a package (PKG-09).
+fn layer_denial(denial: LayerDenial, place: Location) -> Report {
+    match denial {
+        LayerDenial::Unlayered { module } => Report::new(
+            SpecRule::PKG_09,
+            place,
+            format!("the module `{module}` is in no layer"),
+        )
+        .note(format!(
+            "add `{module}` to `modules` of a layer under `[layers]` in `asterion.toml`"
+        )),
+        LayerDenial::Uses { layer, target } => Report::new(
+            SpecRule::PKG_09,
+            place,
+            format!("the layer `{layer}` cannot import from the layer `{target}`"),
+        )
+        .note(format!(
+            "add `{target}` to `uses` of `{layer}` in `[layers]` in `asterion.toml`"
+        )),
+        LayerDenial::Package { layer, package } => Report::new(
+            SpecRule::PKG_09,
+            place,
+            format!("the layer `{layer}` cannot import the dependency `{package}`"),
+        )
+        .note(format!(
+            "add `{package}` to `packages` of `{layer}` in `[layers]` in `asterion.toml`"
+        )),
+        LayerDenial::ForeignOutside => Report::new(
+            SpecRule::PKG_09,
+            place,
+            "this module is in no layer, so it cannot contain `extern` declarations",
+        )
+        .note("move the declaration to a module of a layer with `foreign = true`"),
+        LayerDenial::Foreign { layer } => Report::new(
+            SpecRule::PKG_09,
+            place,
+            format!("the layer `{layer}` cannot contain `extern` declarations"),
+        )
+        .note(format!(
+            "set `foreign = true` on `{layer}` in `[layers]` in `asterion.toml`, or move the \
+             declaration to a layer that has it"
+        )),
     }
 }

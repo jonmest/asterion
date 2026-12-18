@@ -12,6 +12,7 @@ mod start;
 mod surface;
 mod trust;
 
+pub use asterion_resolve::{Layer, LayerForeign};
 pub use changes::{Change, Number, number};
 pub use compilation::{Compilation, compile, compile_packages};
 pub use files::{Dependency, Package, Source, Used};
