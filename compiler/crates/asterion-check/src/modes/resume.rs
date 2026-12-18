@@ -28,9 +28,13 @@ impl Clauses {
         Self { parameter, ..self }
     }
 
-    /// Whether a value that needs these can hold one that needs `other`.
-    pub(super) fn covers(self, other: Self) -> bool {
-        other.clauses & !self.clauses == 0
+    /// Whether a variable whose value needs these can hold a value that needs `other`. The
+    /// variable was declared inside of `inside` clauses. Only the innermost of them can call
+    /// `resume` before the variable ends, so the parameters of the others do not count.
+    pub(super) fn covers(self, other: Self, inside: usize) -> bool {
+        let innermost = inside.saturating_sub(1);
+        let outer = Self::bit(innermost) - 1;
+        other.clauses & !self.clauses & !outer == 0
     }
 
     pub(super) fn with(self, other: Self) -> Self {
@@ -68,13 +72,16 @@ impl Values<'_> {
         // `resume` gives the value of the whole `handle`, which another clause can decide. So if
         // the clauses make the limit shorter, they are read again with that limit.
         let problems = self.problems.len();
-        let with_clauses = self.clauses(clauses, limit);
-        let scope = |limit: Option<Limit>| limit.map(|limit| limit.scope);
-        if scope(with_clauses) == scope(limit) {
-            return with_clauses;
+        let end = |limit: Option<Limit>| limit.map(|limit| (limit.scope, limit.passed.clauses));
+        loop {
+            let with_clauses = self.clauses(clauses, limit);
+            if end(with_clauses) == end(limit) {
+                return with_clauses;
+            }
+            // It only gets shorter, so this ends.
+            self.problems.truncate(problems);
+            limit = with_clauses;
         }
-        self.problems.truncate(problems);
-        self.clauses(clauses, with_clauses)
     }
 
     fn clauses(&mut self, clauses: &[Clause], result: Option<Limit>) -> Option<Limit> {

@@ -140,8 +140,8 @@ impl Values<'_> {
     fn arguments(&mut self, first: Option<Limit>, arguments: &[Argument], how: Option<Use>) {
         let mut read = vec![(first, self.resumed())];
         for argument in arguments {
-            let before = self.resumed();
-            read.push((self.argument(argument.value, how), before));
+            let limit = self.argument(argument.value, how);
+            read.push((limit, self.resumed()));
         }
         for (limit, before) in read {
             self.check_resumed_since(limit, &before);
@@ -164,8 +164,8 @@ impl Values<'_> {
         let Expr::Local(local) = self.body.expressions[place].content else {
             // A part of a value is changed. The positions in the place are calculated first, and
             // the other parts are read last.
-            let before = self.resumed();
             self.value(place);
+            let before = self.resumed();
             self.keep(value, Use::Stored);
             let whole = self
                 .start_of(place)
@@ -179,7 +179,9 @@ impl Values<'_> {
         let limit = limit?;
         // A value that ends at a `resume` does not go into a variable whose value does not: a
         // closure can share the variable.
-        let fits = |own: Limit| limit.scope <= own.scope && own.passed.covers(limit.passed);
+        let variable = self.variables.get(&local);
+        let inside = variable.map_or(0, |variable| variable.clauses);
+        let fits = |own: Limit| limit.scope <= own.scope && own.passed.covers(limit.passed, inside);
         if !own.is_some_and(fits) {
             let how = match own {
                 Some(_) => Use::Outlived(local),

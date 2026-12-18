@@ -346,9 +346,40 @@ fn shared_before() -> i32 {
 }
 fn copied_after() -> i32 { handle runs() { Run.run(tx) => { let copy = { tx with id: resume(0) }; copy.id } } }
 fn changed_after() -> i32 { handle runs() { Run.run(tx) => { let mut copy = tx; copy.id = resume(0); 0 } } }
+effect Outer { fn outer(body: fn(i32) -> i32) -> i32 }
+effect Inner { fn a() -> Unit, fn b() -> Unit }
+fn run_outer() -> i32 does Outer { Outer.outer(|n| n) }
+fn run_inner() -> Unit does Inner { Inner.a(); Inner.b() }
+fn through_another_clause() -> i32 {
+  handle run_outer() {
+    Outer.outer(body) => {
+      let mut count = 0
+      let mut saved = |n| n + count
+      let _ = handle { run_inner(); |n| n + count } {
+        Inner.a() => { saved = resume(()); |n| n + count }
+        Inner.b() => body
+      }
+      let _ = resume(0)
+      saved(1)
+    }
+  }
+}
+fn outer_parameter_is_fine() -> i32 {
+  handle run_outer() {
+    Outer.outer(f) => {
+      let found = handle work() { Ask.ask(g) => { let mut x = g; let one = x(1); x = f; resume(one + x(2)) } }
+      resume(found)
+    }
+  }
+}
+fn reported_once() -> i32 { handle runs() { Run.run(tx) => { let copy = { { let _ = resume(0); tx } with id: 1 }; copy.id } } }
 effect Pick { fn pick(items: local Array[i32]) -> i32 }
 fn picks() -> i32 does Pick { Pick.pick([1, 2]) }
 fn index_after() -> i32 { handle picks() { Pick.pick(items) => items[first(resume(0))] } }
+fn element_after() -> i32 { handle picks() { Pick.pick(items) => { let mut copy = items; copy[0] = resume(0); 0 } } }
+effect Both { fn both(pair: local (i32, i32)) -> i32 }
+fn pairs() -> i32 does Both { Both.both((1, 2)) }
+fn part_after() -> i32 { handle pairs() { Both.both(pair) => { let mut copy = pair; copy.0 = resume(0); 0 } } }
 fn own_parameter_is_fine() -> i32 {
   handle work() {
     Ask.ask(body) => {
@@ -368,10 +399,14 @@ fn other_of_two(n: local Node) -> Node { match n { Wrap(all) | all @ Leaf => all
 => main:49 error[MODE-04] `body`: `body` is `local`, so it cannot be put into `f`, which can be used for longer
 => main:55 error[MODE-04] `tx`: `tx` is `local`, so it cannot be used after `resume`, when the code that passed it has gone on
 => main:56 error[MODE-04] `copy.id = resume(0)`: `tx` is `local`, so it cannot be used after `resume`, when the code that passed it has gone on
-=> main:59 error[MODE-04] `items`: `items` is `local`, so it cannot be used after `resume`, when the code that passed it has gone on
-=> main:62 warning[ARC-21] `body`: `body` is never used; write `_` if that is on purpose
-=> main:69 error[MODE-05] `all`: `n` is `local`, so it cannot be returned
-=> main:70 error[MODE-05] `all`: `n` is `local`, so it cannot be returned
+=> main:67 error[MODE-20] `resume(())`: this closure shares the variable `count`, so it cannot be put into `saved`, which can be used for longer (to use the value that `count` has now, copy it first, as in `let now = count`)
+=> main:83 error[MODE-04] `tx`: `tx` is `local`, so it cannot be used after `resume`, when the code that passed it has gone on
+=> main:86 error[MODE-04] `items`: `items` is `local`, so it cannot be used after `resume`, when the code that passed it has gone on
+=> main:87 error[MODE-04] `copy[0] = resume(0)`: `items` is `local`, so it cannot be used after `resume`, when the code that passed it has gone on
+=> main:90 error[MODE-04] `copy.0 = resume(0)`: `pair` is `local`, so it cannot be used after `resume`, when the code that passed it has gone on
+=> main:93 warning[ARC-21] `body`: `body` is never used; write `_` if that is on purpose
+=> main:100 error[MODE-05] `all`: `n` is `local`, so it cannot be returned
+=> main:101 error[MODE-05] `all`: `n` is `local`, so it cannot be returned
 
 trait Reader { fn read(local self) -> fn() -> i32 }
 impl Reader for fn() -> i32 { fn read(local self) -> fn() -> i32 { self } }

@@ -253,9 +253,40 @@ fn shared_before() -> i32 {
 }
 fn copied_after() -> i32 { handle runs() { Run.run(tx) => { let copy = { tx with id: resume(0) }; copy.id } } }
 fn changed_after() -> i32 { handle runs() { Run.run(tx) => { let mut copy = tx; copy.id = resume(0); 0 } } }
+effect Outer { fn outer(body: fn(i32) -> i32) -> i32 }
+effect Inner { fn a() -> Unit, fn b() -> Unit }
+fn run_outer() -> i32 does Outer { Outer.outer(|n| n) }
+fn run_inner() -> Unit does Inner { Inner.a(); Inner.b() }
+fn through_another_clause() -> i32 {
+  handle run_outer() {
+    Outer.outer(body) => {
+      let mut count = 0
+      let mut saved = |n| n + count
+      let _ = handle { run_inner(); |n| n + count } {
+        Inner.a() => { saved = resume(()); |n| n + count }
+        Inner.b() => body
+      }
+      let _ = resume(0)
+      saved(1)
+    }
+  }
+}
+fn outer_parameter_is_fine() -> i32 {
+  handle run_outer() {
+    Outer.outer(f) => {
+      let found = handle work() { Ask.ask(g) => { let mut x = g; let one = x(1); x = f; resume(one + x(2)) } }
+      resume(found)
+    }
+  }
+}
+fn reported_once() -> i32 { handle runs() { Run.run(tx) => { let copy = { { let _ = resume(0); tx } with id: 1 }; copy.id } } }
 effect Pick { fn pick(items: local Array[i32]) -> i32 }
 fn picks() -> i32 does Pick { Pick.pick([1, 2]) }
 fn index_after() -> i32 { handle picks() { Pick.pick(items) => items[first(resume(0))] } }
+fn element_after() -> i32 { handle picks() { Pick.pick(items) => { let mut copy = items; copy[0] = resume(0); 0 } } }
+effect Both { fn both(pair: local (i32, i32)) -> i32 }
+fn pairs() -> i32 does Both { Both.both((1, 2)) }
+fn part_after() -> i32 { handle pairs() { Both.both(pair) => { let mut copy = pair; copy.0 = resume(0); 0 } } }
 fn own_parameter_is_fine() -> i32 {
   handle work() {
     Ask.ask(body) => {

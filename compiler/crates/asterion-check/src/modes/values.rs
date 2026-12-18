@@ -69,6 +69,8 @@ pub(super) struct Variable {
     pub(super) limit: Option<Limit>,
     /// Where it is declared.
     scope: usize,
+    /// How many clauses of `handle` are around its declaration.
+    pub(super) clauses: usize,
 }
 
 /// A closure that is being read.
@@ -134,7 +136,13 @@ impl Values<'_> {
         // In `all @ Leaf | Wrap(all)`, the variable is as `local` as in any of the two.
         let before = self.variables.get(&local).filter(|_| self.is_alternative);
         let limit = shorter(before.and_then(|before| before.limit), limit);
-        self.variables.insert(local, Variable { limit, scope });
+        let clauses = self.resumable.len();
+        let variable = Variable {
+            limit,
+            scope,
+            clauses,
+        };
+        self.variables.insert(local, variable);
     }
 
     /// Reports the value of an expression if it is `local`.
@@ -224,19 +232,21 @@ impl Values<'_> {
             self.keep_all(elements, Use::Stored);
             self.keep_all(rest.as_slice(), Use::Stored);
         }
-        let before = self.resumed();
-        let mut copied = None;
-        if let Expr::Update { base, .. } = content {
-            // The parts of a `local` value are ordinary values (MODE-06).
-            copied = self.value(*base);
-        }
-        if let Expr::Record { fields, .. } | Expr::Update { fields, .. } = content {
+        if let Expr::Record { fields, .. } = content {
             for field in fields {
                 self.keep(field.value, Use::Stored);
             }
         }
-        // The other fields are read after the new ones are known.
-        self.check_resumed_since(copied, &before);
+        if let Expr::Update { base, fields, .. } = content {
+            // The parts of a `local` value are ordinary values (MODE-06).
+            let copied = self.value(*base);
+            let before = self.resumed();
+            for field in fields {
+                self.keep(field.value, Use::Stored);
+            }
+            // The other fields are read after the new ones are known.
+            self.check_resumed_since(copied, &before);
+        }
         if let Expr::Try(value) = content {
             // The value becomes a part of a `Result`.
             self.keep(*value, Use::Stored);
@@ -263,8 +273,8 @@ impl Values<'_> {
             self.value(*value);
         }
         if let Expr::Index { value, position } = content {
-            let before = self.resumed();
             let indexed = self.value(*value);
+            let before = self.resumed();
             self.keep(*position, Use::Ordinary);
             // The value is read after the position is known.
             self.check_resumed_since(indexed, &before);
