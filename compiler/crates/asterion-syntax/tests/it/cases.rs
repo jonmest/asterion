@@ -116,3 +116,14 @@ fn line_breaks_end_statements() {
         assert_eq!(found.to_string(), count, "{code}");
     }
 }
+
+// [TYP-33]
+#[test]
+fn there_is_no_type_for_any_value_with_a_trait() {
+    assert_invalid(Entry::File, "fn total(shape: dyn Shape) -> f64 { 1.0 }");
+    assert_invalid(
+        Entry::File,
+        "fn all(shapes: List[dyn Shape]) -> f64 { 1.0 }",
+    );
+    assert_valid(Entry::File, "fn total[T: Shape](shape: T) -> f64 { 1.0 }");
+}

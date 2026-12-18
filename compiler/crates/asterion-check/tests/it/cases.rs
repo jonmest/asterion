@@ -243,3 +243,15 @@ fn starting() {
 fn not_supported_yet() {
     assert_snapshot!(report(include_str!("../cases/unsupported.txt")));
 }
+
+// [MODE-01], [MODE-02]
+#[test]
+fn only_a_local_value_is_limited_in_what_may_be_done_with_it() {
+    let code = "fn back(number: local i32) -> i32 { number }\n\
+         fn ordinary(number: i32) -> i32 { number }\n\
+         fn stored(change: fn(i32) -> i32) -> Option[fn(i32) -> i32] { Some(change) }\n\
+         fn saved(change: kept fn(i32) -> i32) -> Option[fn(i32) -> i32] { Some(change) }\n";
+    let problems = Project::new(code).problems();
+    let lines = problems.iter().map(|problem| problem.split(' ').next());
+    assert_eq!(lines.collect::<Vec<_>>(), [Some("main:1"), Some("main:3")]);
+}

@@ -454,3 +454,28 @@ fn a_test_with_timers_that_never_end_fails() {
     assert_eq!(String::from_utf8(output.stdout).unwrap(), expected);
     assert_eq!(output.status.code(), Some(1));
 }
+
+// [MOD-16]
+#[test]
+fn an_opaque_type_around_one_type_is_that_type_when_the_program_runs() {
+    let main = r#"import std/console with Console
+
+opaque type Email = String
+
+opaque type Id = i32
+
+extern "js" from "./page.js" {
+  fn kind[T](value: T) -> String does ()
+}
+
+fn main() -> Unit does Console {
+  Console.print_line("${kind(Email("a@b.c"))} ${kind("a@b.c")} ${kind(Id(1))} ${kind(1)}")
+}
+"#;
+    let page = "export const kind = (value) => typeof value + ' ' + String(value);\n";
+    let outcome = run_with_page("opaque_is_the_type_inside", main, page);
+    assert_eq!(
+        outcome.output,
+        "string a@b.c string a@b.c number 1 number 1\n"
+    );
+}

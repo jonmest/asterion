@@ -1,0 +1,21 @@
+type Point = { x: i32, y: i32 } deriving (Eq)
+
+fn sum(point: local Point) -> i32 { point.x + point.y }
+
+fn moved(point: local Point, by: i32) -> Point { { point with x: point.x + by } }
+
+fn first(pair: local (i32, String)) -> i32 {
+  let (number, _) = pair
+  number + 1
+}
+
+test "a local value is read like any other value of its type" {
+  assert(sum(Point { x: 1, y: 2 }) == 3 && first((1, "a")) == 2)
+  assert(moved(Point { x: 1, y: 2 }, 3) == Point { x: 4, y: 2 })
+}
+
+test "an ordinary value fits where a local one is expected, and stays ordinary" {
+  let point = Point { x: 3, y: 4 }
+  let points = [point, point]
+  assert(sum(point) == 7 && points == [Point { x: 3, y: 4 }, Point { x: 3, y: 4 }])
+}

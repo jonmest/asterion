@@ -1,0 +1,19 @@
+type Kept = { number: i32, text: String }
+
+fn keep(number: i32, text: String) -> Kept { Kept { number, text } }
+
+fn in_a_list(number: i32) -> List[i32] { [number, number] }
+
+fn later(number: i32) -> fn() -> i32 { fn() number + 1 }
+
+fn call(change: fn(i32) -> i32) -> i32 { change(1) }
+
+test "a value without a word for its mode can be stored and returned" {
+  let record = keep(1, "a")
+  let add = later(record.number)
+  assert(record.text == "a" && in_a_list(2) == [2, 2] && add() == 2)
+}
+
+test "a function that is passed can be called" {
+  assert(call(fn(x) x + 1) == 2)
+}
