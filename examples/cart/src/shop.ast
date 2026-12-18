@@ -14,13 +14,11 @@ pub type Refusal =
   | Refused(OrderError)
   deriving (Eq, Debug)
 
-pub fn products() -> Array[Product] {
-  [
-    Product { name: "Tea", price: price("4.50") },
-    Product { name: "Coffee", price: price("7.05") },
-    Product { name: "Cup", price: price("12") },
-  ]
-}
+pub let products: Array[Product] = [
+  Product { name: "Tea", price: price("4.50") },
+  Product { name: "Coffee", price: price("7.05") },
+  Product { name: "Cup", price: price("12") },
+]
 
 /// The amount that the text says, or nothing if it is not an amount of money.
 pub fn price(text: String) -> Money {

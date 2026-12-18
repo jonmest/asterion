@@ -9,3 +9,4 @@ pub(crate) mod search;
 pub(crate) mod update;
 pub(crate) mod version;
 pub(crate) mod workspace;
+pub(crate) mod workspace_edit;

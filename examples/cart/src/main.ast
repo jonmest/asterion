@@ -84,7 +84,7 @@ fn view(model: Model) -> Html[Msg] {
     h1([], [text("Shop")]),
     ul(
       [class("products")],
-      shop.products().map(fn(product) {
+      shop.products.map(fn(product) {
         li([], [
           text("${product.name}, ${shop.shown(product.price)} "),
           button([on_click(Add(product)), disabled(is_sending)], [text("Add")]),
@@ -130,26 +130,26 @@ fn explain(refusal: Refusal) -> String {
 }
 
 fn main() -> Unit does IO, Http, Async {
-  ui.run(start(), Cmd.none(), update, view)
+  ui.run(start, Cmd.none(), update, view)
 }
 
-fn start() -> Model { Model { lines: [], state: Editing, orders: 0 } }
+let start: Model = Model { lines: [], state: Editing, orders: 0 }
 
-fn tea() -> Product { Product { name: "Tea", price: shop.price("4.50") } }
+let tea: Product = Product { name: "Tea", price: shop.price("4.50") }
 
 test "adding a product twice gives one line" {
-  let (one, _) = update(start(), Add(tea()))
-  let (two, _) = update(one, Add(tea()))
-  assert(two.lines == [Line { product: tea(), count: 2 }])
+  let (one, _) = update(start, Add(tea))
+  let (two, _) = update(one, Add(tea))
+  assert(two.lines == [Line { product: tea, count: 2 }])
   assert(shop.shown(total(two.lines)) == "9.00 €")
-  let (less, _) = update(two, Remove(tea()))
-  let (none, _) = update(less, Remove(tea()))
-  assert(less.lines == [Line { product: tea(), count: 1 }])
+  let (less, _) = update(two, Remove(tea))
+  let (none, _) = update(less, Remove(tea))
+  assert(less.lines == [Line { product: tea, count: 1 }])
   assert(none.lines == [])
 }
 
 test "checkout sends the order as JSON, and the answer empties the cart" {
-  let (filled, _) = update(start(), Add(tea()))
+  let (filled, _) = update(start, Add(tea))
   let (sending, _) = update(filled, Checkout)
   assert(sending.state == Sending)
   let text = match try order(sending.lines) {
@@ -165,14 +165,14 @@ test "checkout sends the order as JSON, and the answer empties the cart" {
 }
 
 test "a count that the shop does not take is not sent" {
-  let cart = { start() with lines: [Line { product: tea(), count: 100 }] }
+  let cart = { start with lines: [Line { product: tea, count: 100 }] }
   let (failed, _) = update(cart, Checkout)
   assert(failed.state == Failed("This cannot be ordered: the quantity must be 1 to 99."))
   assert(failed.lines == cart.lines)
 }
 
 test "a refused order keeps the cart" {
-  let (filled, _) = update(start(), Add(tea()))
+  let (filled, _) = update(start, Add(tea))
   let (failed, _) = update(filled, Answered(Err(Refused(NoItems))))
   assert(failed.state == Failed("Your cart is empty."))
   assert(failed.lines == filled.lines)

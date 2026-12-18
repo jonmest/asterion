@@ -277,6 +277,13 @@ fn a_bad_name_is_refused() {
         keyword.errors,
         format!("`std` cannot be the name of a package: {ALLOWED}\n")
     );
+    let type_keyword = asterion_in(&base, &["new", "type"]);
+    assert_eq!(type_keyword.code, Some(1));
+    assert_eq!(type_keyword.output, "");
+    assert_eq!(
+        type_keyword.errors,
+        format!("`type` cannot be the name of a package: {ALLOWED}; `type_` would be one\n")
+    );
     assert_eq!(listed(&base), Vec::<String>::new());
 }
 
@@ -340,4 +347,45 @@ fn init_makes_a_library_in_an_empty_folder() {
     );
     let tested = asterion_in(&base, &["test"]);
     assert_eq!(tested.code, Some(0), "{}", tested.output);
+}
+
+// [PKG-20], [PKG-04]
+#[test]
+fn a_package_made_by_new_inside_a_workspace_is_listed() {
+    let base = empty_for_new("workspace_new");
+    let workspace =
+        "# the workspace\n[workspace]\n# keep this comment\npackages = [\"shop\"] # and this\n";
+    fs::write(base.join("asterion.toml"), workspace).unwrap();
+    let made = asterion_in(&base, &["new", "hello"]);
+    assert_eq!(made.code, Some(0), "{}", made.errors);
+    assert_eq!(made.errors, "");
+    assert_eq!(
+        fs::read_to_string(base.join("asterion.toml")).unwrap(),
+        "# the workspace\n[workspace]\n# keep this comment\npackages = [\"shop\", \"hello\"] # and this\n"
+    );
+    assert_eq!(
+        fs::read_to_string(base.join("hello/asterion.toml")).unwrap(),
+        "[package]\nname = \"hello\"\nversion = \"0.1.0\"\n"
+    );
+}
+
+// [PKG-20], [PKG-04]
+#[test]
+fn a_package_made_by_init_inside_a_workspace_is_listed_with_its_path() {
+    let base = empty_for_new("workspace_init");
+    let workspace = "[workspace]\npackages = [\n  \"shop\",  # first\n]  # list\n";
+    fs::write(base.join("asterion.toml"), workspace).unwrap();
+    let check = base.join("tools/check");
+    fs::create_dir_all(&check).unwrap();
+    let made = asterion_in(&check, &["init", "--library"]);
+    assert_eq!(made.code, Some(0), "{}", made.errors);
+    assert_eq!(made.errors, "");
+    assert_eq!(
+        fs::read_to_string(base.join("asterion.toml")).unwrap(),
+        "[workspace]\npackages = [\n  \"shop\",  # first\n  \"tools/check\",\n]  # list\n"
+    );
+    assert_eq!(
+        listed(&check),
+        [".gitignore", "asterion.toml", "src/lib.ast"]
+    );
 }

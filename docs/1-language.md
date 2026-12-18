@@ -25,6 +25,16 @@ fn discount(order: Order) -> Order {
 }
 ```
 
+At the top level of a module, `let name: Type = value` makes a value that every function in it can use. Such a value must be **pure**: it cannot use an effect, and it is made before `main` runs.
+
+```ml
+let empty_order: Order = Order { id: 0, total: 0 }
+
+fn is_empty(order: Order) -> Bool {
+  order.id == empty_order.id
+}
+```
+
 ## 2. Functions and `match`
 The last line of a function is its result. `match` looks at which case a value is.
 

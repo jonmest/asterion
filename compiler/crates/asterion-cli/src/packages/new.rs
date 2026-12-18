@@ -7,6 +7,7 @@ use std::process::ExitCode;
 
 use crate::disk;
 use crate::packages::manifest::{self, FILE, ManifestError};
+use crate::packages::workspace_edit;
 
 /// What the new package is.
 #[derive(Clone, Copy)]
@@ -207,6 +208,7 @@ pub(crate) fn new(
         Err(error) => return Err(error),
     }
     write(folder, &files(name, kind), Some(name), out)?;
+    workspace_edit::add(folder)?;
     next(kind, Some(name), out)?;
     Ok(ExitCode::SUCCESS)
 }
@@ -224,6 +226,7 @@ pub(crate) fn init(kind: Kind, out: &mut impl Write, err: &mut impl Write) -> io
         return refuse(&NewError::FolderName(error, suggestion(name)), err);
     }
     write(&folder, &files(name, kind), None, out)?;
+    workspace_edit::add(&folder)?;
     next(kind, None, out)?;
     Ok(ExitCode::SUCCESS)
 }
@@ -306,7 +309,7 @@ fn next(kind: Kind, shown: Option<&str>, out: &mut impl Write) -> io::Result<()>
 /// A name of a package like `name`, with small letters, and `_` for what a name cannot have, if
 /// that makes one.
 fn suggestion(name: &str) -> Option<String> {
-    let suggested: String = name
+    let mut suggested: String = name
         .chars()
         .map(|character| {
             if character.is_ascii_alphanumeric() {
@@ -316,6 +319,9 @@ fn suggestion(name: &str) -> Option<String> {
             }
         })
         .collect();
+    if asterion_compile::is_keyword(&suggested) {
+        suggested.push('_');
+    }
     let is_name = manifest::check_name(&suggested).is_ok();
     (is_name && suggested != name).then_some(suggested)
 }
@@ -332,5 +338,7 @@ mod tests {
         assert_eq!(suggestion("2048"), None);
         assert_eq!(suggestion("std"), None);
         assert_eq!(suggestion("hello"), None);
+        assert_eq!(suggestion("type").as_deref(), Some("type_"));
+        assert_eq!(suggestion("Type").as_deref(), Some("type_"));
     }
 }

@@ -31,7 +31,7 @@
   - `src/main.ast` with a `main` that prints a greeting, and a test. With `--library`, `src/lib.ast` with a public function and a test instead, and no `main`. With `--page`, a page (`[PKG-21]`) instead: `src/main.ast` with a `main` that puts text on the page and counts the clicks on a button, through foreign functions in `src/page.js` (`[FFI-12]`), and a test that needs no browser;
   - `.gitignore` with `dist/`, which `asterion build` writes (`[PKG-19]`).
 
-  A name that is not the name of a package (`[PKG-02]`) is an error, and so is a `<name>` that exists, or an `asterion.toml` in the directory of `asterion init`. Then nothing is written. `asterion init` keeps every file that exists. Neither command uses the network or writes outside the directory.
+  A name that is not the name of a package (`[PKG-02]`) is an error, and so is a `<name>` that exists, or an `asterion.toml` in the directory of `asterion init`. Then nothing is written. `asterion init` keeps every file that exists. Inside a workspace folder, `asterion new` and `asterion init` add the package's path to `packages` in the workspace's `asterion.toml`, keeping the file's formatting and comments (`[PKG-04]`). Neither command uses the network, and neither writes outside the directory except for that workspace file.
 
 ## 2. Importing from Packages
 - **[PKG-05]** The first part of an import path may be the name of a dependency. `import postgres/pool` is the module `src/pool.ast` of `postgres`, and `import postgres` is its `src/lib.ast`. `std` is the standard library and always available. A dependency and a top-level module with the same name are a compile-time error.
