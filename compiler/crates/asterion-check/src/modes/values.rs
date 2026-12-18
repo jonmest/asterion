@@ -9,7 +9,7 @@ use asterion_resolve::{
 use asterion_span::{NodeId, UnorderedMap};
 
 use crate::found::Passed;
-use crate::modes::resume::Resumable;
+use crate::modes::resume::{Clauses, Resumable};
 
 /// Why a value is `local`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -32,6 +32,8 @@ pub(crate) struct Limit {
     pub(crate) variable: LocalId,
     /// Where the value is written.
     pub(crate) node: NodeId,
+    /// The parameters of clauses of `handle` that it needs, which end at `resume` (MODE-04).
+    pub(super) passed: Clauses,
 }
 
 /// What would keep a value.
@@ -69,6 +71,22 @@ pub(super) struct Variable {
     scope: usize,
 }
 
+impl Values<'_> {
+    /// A variable gets another value. From then on it needs the parameters of clauses that this
+    /// value needs.
+    pub(super) fn add_to_variable(&mut self, local: LocalId, value: Limit) {
+        let Some(variable) = self.variables.get(&local) else {
+            return;
+        };
+        let scope = variable.scope;
+        let limit = variable.limit.map(|limit| Limit {
+            passed: limit.passed.with(value.passed),
+            ..limit
+        });
+        self.variables.insert(local, Variable { limit, scope });
+    }
+}
+
 /// A closure that is being read.
 struct Open {
     scope: usize,
@@ -85,6 +103,8 @@ pub(super) struct Values<'body> {
     /// The clauses of `handle` around the code.
     pub(super) resumable: Vec<Resumable>,
     pub(super) problems: Vec<Problem>,
+    /// Whether a pattern after `|` is read, whose variables were declared by the one before.
+    is_alternative: bool,
 }
 
 /// The places in the code of a declaration where a `local` value would be kept.
@@ -97,6 +117,7 @@ pub(crate) fn problems(body: &Body, passed: &Passed) -> Vec<Problem> {
         closures: Vec::new(),
         resumable: Vec::new(),
         problems: Vec::new(),
+        is_alternative: false,
     };
     for parameter in &body.parameters {
         let is_local = passed.parameters.contains(parameter);
@@ -105,6 +126,7 @@ pub(crate) fn problems(body: &Body, passed: &Passed) -> Vec<Problem> {
             reason: Reason::Parameter,
             variable: *parameter,
             node: body.locals[*parameter].node,
+            passed: Clauses::default(),
         });
         values.declare(*parameter, limit);
     }
@@ -112,22 +134,22 @@ pub(crate) fn problems(body: &Body, passed: &Passed) -> Vec<Problem> {
     values.problems
 }
 
-/// The limit that ends first.
+/// The limit that ends first. It needs what both need.
 pub(super) fn shorter(one: Option<Limit>, other: Option<Limit>) -> Option<Limit> {
-    match (one, other) {
-        (Some(one), Some(other)) if other.scope > one.scope => Some(other),
-        (Some(one), _) => Some(one),
-        (None, other) => other,
-    }
+    let (Some(one), Some(other)) = (one, other) else {
+        return one.or(other);
+    };
+    let passed = one.passed.with(other.passed);
+    let shorter = if other.scope > one.scope { other } else { one };
+    Some(Limit { passed, ..shorter })
 }
 
 impl Values<'_> {
-    pub(super) fn scope(&self) -> usize {
-        self.scope
-    }
-
     fn declare(&mut self, local: LocalId, limit: Option<Limit>) {
         let scope = self.scope;
+        // In `all @ Leaf | Wrap(all)`, the variable is as `local` as in any of the two.
+        let before = self.variables.get(&local).filter(|_| self.is_alternative);
+        let limit = shorter(before.and_then(|before| before.limit), limit);
         self.variables.insert(local, Variable { limit, scope });
     }
 
@@ -251,8 +273,11 @@ impl Values<'_> {
             self.value(*value);
         }
         if let Expr::Index { value, position } = content {
-            self.value(*value);
+            let before = self.resumed();
+            let indexed = self.value(*value);
             self.keep(*position, Use::Ordinary);
+            // The value is read after the position is known.
+            self.check_resumed_since(indexed, &before);
         }
         None
     }
@@ -260,18 +285,25 @@ impl Values<'_> {
     /// A variable that is used. Closures around it that it does not belong to get its limit, and
     /// they share it if it can change (MODE-20).
     pub(super) fn variable(&mut self, local: LocalId, node: NodeId) -> Option<Limit> {
-        let variable = self.variables.get(&local)?;
-        let held = variable.limit.map(|limit| Limit { node, ..limit });
-        let scope = variable.scope;
+        let held = self.used(local, node);
         if let Some(held) = held {
             self.check_resumed(held);
         }
+        held
+    }
+
+    /// A variable that is read or assigned.
+    pub(super) fn used(&mut self, local: LocalId, node: NodeId) -> Option<Limit> {
+        let variable = self.variables.get(&local)?;
+        let held = variable.limit.map(|limit| Limit { node, ..limit });
+        let scope = variable.scope;
         let can_change = self.body.locals[local].mutability == Mutability::Mutable;
         let shared = can_change.then_some(Limit {
             scope,
             reason: Reason::Shares,
             variable: local,
             node,
+            passed: Clauses::default(),
         });
         let used = held.map(|limit| Limit {
             reason: match limit.reason {
@@ -313,6 +345,7 @@ impl Values<'_> {
             reason: Reason::Parameter,
             variable,
             node: self.body.locals[variable].node,
+            passed: self.passed_here(variable),
         });
         self.bind(pattern, limit);
     }
@@ -321,8 +354,8 @@ impl Values<'_> {
     fn whole(&self, pattern: PatternId) -> Option<LocalId> {
         match &self.body.patterns[pattern].content {
             Pattern::Variable(variable, _) => Some(*variable),
-            // All alternatives have the same variables (EXP-13).
-            Pattern::Or(parts) => parts.first().and_then(|part| self.whole(*part)),
+            // All alternatives have the same variables (EXP-13), but not at the same places.
+            Pattern::Or(parts) => parts.iter().find_map(|part| self.whole(*part)),
             Pattern::Constructor { .. }
             | Pattern::Record { .. }
             | Pattern::Tuple(_)
@@ -345,9 +378,12 @@ impl Values<'_> {
                 }
             }
             Pattern::Or(parts) => {
+                let was_alternative = self.is_alternative;
                 for part in parts {
                     self.bind(*part, limit);
+                    self.is_alternative = true;
                 }
+                self.is_alternative = was_alternative;
             }
             Pattern::Constructor { payload, .. } => {
                 for part in payload.iter().flatten() {

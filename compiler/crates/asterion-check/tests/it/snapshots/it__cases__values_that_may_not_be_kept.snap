@@ -289,3 +289,52 @@ fn wrong(items: Array[i32], index: local usize) -> i32 { items[index] }
 type Tx = { id: i32 }
 fn wrong(tx: once Tx) -> i32 { tx.id }
 => main:2 error[MODE-01] `once Tx`: `once` is not supported yet
+
+effect Ask { fn ask(body: fn(i32) -> i32) -> i32 }
+type Node = | Leaf | Wrap(Node)
+fn both(f: fn(i32) -> i32, n: i32) -> i32 { f(n) }
+fn work() -> i32 does Ask { Ask.ask(|n| n) }
+fn in_a_closure_that_shares() -> i32 {
+  handle work() {
+    Ask.ask(body) => {
+      let mut count = 0
+      let f = || { count = count + 1; body(count) }
+      let _ = resume(1)
+      f()
+    }
+  }
+}
+fn assigned_later() -> i32 {
+  handle work() {
+    Ask.ask(body) => {
+      let mut count = 0
+      let mut f = |n| n + count
+      f = body
+      let _ = resume(1)
+      f(1)
+    }
+  }
+}
+fn called_with_resume() -> i32 { handle work() { Ask.ask(body) => body(resume(1)) } }
+fn passed_before_resume() -> i32 { handle work() { Ask.ask(body) => both(body, resume(1)) } }
+fn first(n: i32) -> usize { 0 }
+fn place_comes_first() -> i32 {
+  let mut all = [10, 20]
+  handle work() { Ask.ask(body) => { all[first(body(1))] = resume(body(1)); 0 } }
+}
+fn value_comes_last() -> i32 {
+  let mut all = [10, 20]
+  handle work() { Ask.ask(body) => { all[first(resume(0))] = body(1); 0 } }
+}
+fn replaced() -> i32 {
+  handle work() { Ask.ask(body) => { let mut f = body; let _ = f(1); let _ = resume(0); f = |n| n; 0 } }
+}
+fn one_of_two(n: local Node) -> Node { match n { all @ Leaf | Wrap(all) => all } }
+fn other_of_two(n: local Node) -> Node { match n { Wrap(all) | all @ Leaf => all } }
+=> main:11 error[MODE-04] `f`: this closure uses `body`, which is `local`, so it cannot be used after `resume`, when the code that passed it has gone on
+=> main:22 error[MODE-04] `f`: this closure uses `body`, which is `local`, so it cannot be used after `resume`, when the code that passed it has gone on
+=> main:26 error[MODE-04] `body`: `body` is `local`, so it cannot be used after `resume`, when the code that passed it has gone on
+=> main:27 error[MODE-04] `body`: `body` is `local`, so it cannot be used after `resume`, when the code that passed it has gone on
+=> main:35 error[MODE-04] `body`: `body` is `local`, so it cannot be used after `resume`, when the code that passed it has gone on
+=> main:40 error[MODE-05] `all`: `n` is `local`, so it cannot be returned
+=> main:41 error[MODE-05] `all`: `n` is `local`, so it cannot be returned

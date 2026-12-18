@@ -1,15 +1,37 @@
 //! `handle` and `resume`: what a clause may do with what it gets (MODE-04).
 
-use asterion_resolve::{Clause, Expr, ExprId};
+use asterion_resolve::{Clause, Expr, ExprId, LocalId};
 use asterion_span::NodeId;
 
 use crate::modes::values;
-use crate::modes::values::{Limit, Problem, Use, Values};
+use crate::modes::values::{Limit, Problem, Reason, Use, Values};
+
+/// Parameters of the clauses of `handle` around the code: for each clause, one of its `local`
+/// parameters, if a value needs it. Such a value ends when the clause calls `resume`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct Clauses {
+    /// One bit for each clause, counted from the outside.
+    clauses: u64,
+    /// One of the parameters, for a message.
+    parameter: Option<LocalId>,
+}
+
+impl Clauses {
+    /// The clauses whose number is too large for a bit share the last one, which is only stricter.
+    fn bit(clause: usize) -> u64 {
+        1 << clause.min(63)
+    }
+
+    pub(super) fn with(self, other: Self) -> Self {
+        Self {
+            clauses: self.clauses | other.clauses,
+            parameter: self.parameter.or(other.parameter),
+        }
+    }
+}
 
 /// A clause of `handle` that is being read.
 pub(super) struct Resumable {
-    /// What its `local` parameters may not outlive.
-    scope: usize,
     /// Whether `resume` can have been called by now. The code that passed the arguments has then
     /// gone on, so the `local` ones are used no more.
     is_resumed: bool,
@@ -49,7 +71,6 @@ impl Values<'_> {
         for clause in clauses {
             let answer = self.scoped(|values| {
                 values.resumable.push(Resumable {
-                    scope: values.scope(),
                     is_resumed: false,
                     result,
                 });
@@ -72,13 +93,49 @@ impl Values<'_> {
         clause.result.map(|limit| Limit { node, ..limit })
     }
 
+    /// What a value needs that is the parameter `variable` of the clause that is being read.
+    pub(super) fn passed_here(&self, variable: LocalId) -> Clauses {
+        let Some(clause) = self.resumable.len().checked_sub(1) else {
+            return Clauses::default();
+        };
+        Clauses {
+            clauses: Clauses::bit(clause),
+            parameter: Some(variable),
+        }
+    }
+
     /// Reports the use of a value that a clause got, if `resume` can have been called before.
     pub(super) fn check_resumed(&mut self, limit: Limit) {
-        let mut clauses = self.resumable.iter();
-        if clauses.any(|clause| clause.is_resumed && clause.scope == limit.scope) {
-            let how = Use::AfterResume;
-            self.problems.push(Problem { limit, how });
+        self.check_resumed_since(Some(limit), &[]);
+    }
+
+    /// The same for a value that was read when the clauses were as far as `before` says, and is
+    /// used only now. What was a problem then was reported then.
+    pub(super) fn check_resumed_since(&mut self, limit: Option<Limit>, before: &[bool]) {
+        let Some(limit) = limit else {
+            return;
+        };
+        let mut clauses = self.resumable.iter().enumerate();
+        let is_late = clauses.any(|(position, clause)| {
+            let was_resumed = before.get(position).is_some_and(|before| *before);
+            let is_needed = limit.passed.clauses & Clauses::bit(position) != 0;
+            clause.is_resumed && is_needed && !was_resumed
+        });
+        if !is_late {
+            return;
         }
+        // The message names the parameter of the clause, also if the value is a closure that is
+        // `local` for one more reason.
+        let limit = match limit.passed.parameter {
+            Some(parameter) if parameter != limit.variable => Limit {
+                reason: Reason::Uses,
+                variable: parameter,
+                ..limit
+            },
+            _ => limit,
+        };
+        let how = Use::AfterResume;
+        self.problems.push(Problem { limit, how });
     }
 
     /// For each clause around the code, whether `resume` can have been called.

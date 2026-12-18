@@ -109,9 +109,9 @@ impl Values<'_> {
             } else {
                 None
             };
-            self.value(*function);
-            self.arguments(arguments, how);
-            if *called == Expr::Resume {
+            let called = self.value(*function);
+            self.arguments(called, arguments, how);
+            if self.body.expressions[*function].content == Expr::Resume {
                 return self.resume(*node);
             }
         }
@@ -121,62 +121,64 @@ impl Values<'_> {
             ..
         } = content
         {
-            self.argument(*receiver, None);
-            self.arguments(arguments, None);
+            let receiver = self.argument(*receiver, None);
+            self.arguments(receiver, arguments, None);
         }
         if let Expr::Template {
             function,
             arguments,
         } = content
         {
-            self.value(*function);
-            self.arguments(arguments, None);
+            let called = self.value(*function);
+            self.arguments(called, arguments, None);
         }
         None
     }
 
-    fn arguments(&mut self, arguments: &[Argument], how: Option<Use>) {
+    /// The arguments of a call, which runs after all of them are known. So what was read first,
+    /// starting with `first`, is used after a `resume` in a later argument.
+    fn arguments(&mut self, first: Option<Limit>, arguments: &[Argument], how: Option<Use>) {
+        let mut read = vec![(first, self.resumed())];
         for argument in arguments {
-            self.argument(argument.value, how);
+            let before = self.resumed();
+            read.push((self.argument(argument.value, how), before));
+        }
+        for (limit, before) in read {
+            self.check_resumed_since(limit, &before);
         }
     }
 
     /// An argument may be `local` if its parameter is. `how` is given for what always keeps its
     /// arguments.
-    fn argument(&mut self, value: ExprId, how: Option<Use>) {
+    fn argument(&mut self, value: ExprId, how: Option<Use>) -> Option<Limit> {
         let is_kept = how.is_some() || self.passed.kept.contains(&value);
         if is_kept {
             self.keep(value, how.unwrap_or(Use::Passed));
-        } else {
-            self.value(value);
+            return None;
         }
+        self.value(value)
     }
 
     /// A variable keeps the limit of its first value, so it gets no value that ends earlier.
     pub(super) fn assign(&mut self, place: ExprId, value: ExprId, node: NodeId) -> Option<Limit> {
-        let limit = self.value(value);
         let Expr::Local(local) = self.body.expressions[place].content else {
-            // A part of a value is changed.
+            // A part of a value is changed. The positions in the place are calculated first.
             self.value(place);
-            self.problems.extend(limit.map(|limit| Problem {
-                limit,
-                how: Use::Stored,
-            }));
+            self.keep(value, Use::Stored);
             return None;
         };
-        self.variable(local, node);
-        let own = self
-            .variables
-            .get(&local)
-            .and_then(|variable| variable.limit);
-        if let Some(limit) = limit
-            && own.is_none_or(|own| limit.scope > own.scope)
-        {
+        let limit = self.value(value);
+        // The value that the variable had is not used.
+        let own = self.used(local, node);
+        let limit = limit?;
+        if own.is_none_or(|own| limit.scope > own.scope) {
             let how = match own {
                 Some(_) => Use::Outlived(local),
                 None => Use::Assigned(local),
             };
             self.problems.push(Problem { limit, how });
+        } else {
+            self.add_to_variable(local, limit);
         }
         None
     }
