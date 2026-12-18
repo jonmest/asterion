@@ -30,7 +30,9 @@ impl Comparison {
         let number = asterion_compile::number(&self.changes);
         let (before, now) = (self.before.as_ref()?, self.now.as_ref()?);
         let least = before.least_after(number, now)?;
-        let too_low = (!self.changes.is_empty() && now <= before) || !now.at_least(least);
+        // A version with a tag counts as its numbers, but comes before the one without it.
+        let is_behind = now < before || (now == before && !self.changes.is_empty());
+        let too_low = is_behind || !now.at_least(least);
         too_low.then_some(least)
     }
 

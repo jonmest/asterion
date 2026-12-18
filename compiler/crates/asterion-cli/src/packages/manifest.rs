@@ -370,7 +370,8 @@ fn source(name: &str, value: &Value) -> Result<Source, ManifestError> {
 fn is_address(url: &str) -> bool {
     // Git reads `name::rest` as the program `git-remote-name`.
     let names_program = url.split_once("::").is_some_and(|(name, _)| {
-        !name.is_empty() && name.chars().all(|letter| letter.is_ascii_alphanumeric())
+        let is_part = |letter: char| letter.is_ascii_alphanumeric() || "+-._".contains(letter);
+        !name.is_empty() && name.chars().all(is_part)
     });
     !url.is_empty() && !url.starts_with('-') && !names_program
 }
@@ -532,6 +533,7 @@ mod tests {
             "ext::sh -c touch ran",
             "hg::https://example.com/json",
             "a::b",
+            "my-helper::payload",
         ] {
             assert_eq!(
                 dependency(&format!("git = \"{address}\", commit = \"{id}\"")),

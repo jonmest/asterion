@@ -6,7 +6,9 @@ use std::process::ExitCode;
 
 use crate::build::record::{self, Build, File};
 use crate::disk;
-use crate::packages::{lock, workspace};
+use crate::packages::lock::{self, Entry};
+use crate::packages::search::{self, PackageError};
+use crate::packages::workspace;
 use crate::program::{self, Compiled, Place, Wanted};
 
 /// Writes the program at `path` as a JavaScript module that a page or Node can load: `dist/main.js`,
@@ -75,10 +77,7 @@ fn write(
             content: package,
         },
     ];
-    let locked = workspace::lock_folder(path).map_err(|error| error.to_string());
-    let locked =
-        locked.and_then(|folder| lock::entries(&folder).map_err(|error| error.to_string()));
-    let locked = match locked {
+    let locked = match locked(path) {
         Ok(locked) => locked,
         Err(error) => {
             writeln!(err, "{error}")?;
@@ -99,6 +98,21 @@ fn write(
     disk::write(&to.join(record::FILE), build.written().as_bytes())?;
     writeln!(err, "wrote {}", to.join("main.js").display())?;
     Ok(ExitCode::SUCCESS)
+}
+
+/// What `asterion.lock` says about the packages from Git that the program at `path` uses. An
+/// entry for a package that now comes from a folder, or from another commit, says nothing about
+/// this build.
+fn locked(path: &Path) -> Result<Vec<Entry>, PackageError> {
+    let fetched = search::find(path)?.fetched;
+    let folder = workspace::lock_folder(path).map_err(PackageError::Workspace)?;
+    let mut entries = lock::entries(&folder).map_err(PackageError::Lock)?;
+    let is_used = |entry: &Entry| {
+        let mut fetched = fetched.iter();
+        fetched.any(|package| package.name == entry.name && package.commit == entry.commit)
+    };
+    entries.retain(is_used);
+    Ok(entries)
 }
 
 /// The folder in `dist` for the foreign code of the package at `index`.

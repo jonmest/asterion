@@ -64,10 +64,10 @@ impl Version {
         Some(self.numbers.least_after(number))
     }
 
-    /// Whether this version is the same as or higher than a version with `least` and no tag.
+    /// Whether the numbers of this version are `least` or higher. A tag does not count: compared
+    /// with other versions, a version counts as its three numbers (PKG-14).
     pub(crate) fn at_least(&self, least: Numbers) -> bool {
-        let numbers = self.numbers();
-        numbers > least || (numbers == least && self.tag.is_empty())
+        self.numbers() >= least
     }
 
     /// The versions that this one is compatible with, such as `1.x`, or `0.4.x` before `1.0.0`.
@@ -256,6 +256,15 @@ mod tests {
         assert!(free("2.0.0-beta.2", "2.0.0"));
         assert!(!free("2.0.0", "2.0.0-beta.2"));
         assert!(!free("2.0.0-beta.1", "2.0.1"));
+    }
+
+    // [PKG-14]
+    #[test]
+    fn a_version_with_a_tag_counts_as_its_numbers() {
+        let least = version("1.0.0").numbers().least_after(Number::First);
+        assert!(version("2.0.0-beta.1").at_least(least));
+        assert!(version("2.0.0").at_least(least));
+        assert!(!version("1.9.0").at_least(least));
     }
 
     // [PKG-14]

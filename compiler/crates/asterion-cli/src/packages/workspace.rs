@@ -161,23 +161,25 @@ pub(crate) fn at(folder: &Path) -> Result<Option<Workspace>, WorkspaceError> {
     let Some(listed) = listed(&file)? else {
         return Ok(None);
     };
+    let root = disk::full_path(folder).unwrap_or_else(|_| folder.to_owned());
     let mut members = Vec::new();
-    for (index, member) in listed.iter().enumerate() {
-        let problem = |member: &String| (file.clone(), member.clone());
-        if !is_inside(member) {
-            let (path, member) = problem(member);
+    let mut seen = Vec::new();
+    for member in listed {
+        let path = file.clone();
+        let inside = folder.join(&member);
+        // A link could lead out of the workspace, to a package with another `asterion.lock`.
+        let full = disk::full_path(&inside).ok();
+        let Some(full) = full.filter(|full| is_inside(&member) && full.starts_with(&root)) else {
             return Err(WorkspaceError::Outside { path, member });
-        }
-        if listed.iter().take(index).any(|other| other == member) {
-            let (path, member) = problem(member);
+        };
+        if seen.contains(&full) {
             return Err(WorkspaceError::Twice { path, member });
         }
-        let inside = folder.join(member);
         let is_workspace = listed_in(&inside)?.is_some();
         if is_workspace || !disk::is_file(&inside.join(FILE)) {
-            let (path, member) = problem(member);
             return Err(WorkspaceError::NoPackage { path, member });
         }
+        seen.push(full);
         members.push(inside);
     }
     Ok(Some(Workspace {
@@ -197,11 +199,22 @@ fn above(path: &Path) -> Result<Option<Workspace>, WorkspaceError> {
         return Ok(None);
     };
     for folder in full.ancestors().skip(1) {
-        let Some(workspace) = at(folder)? else {
-            continue;
+        let listed = match listed_in(folder) {
+            Ok(Some(listed)) => listed,
+            // A file further up that cannot be read says nothing about this package.
+            Ok(None) | Err(WorkspaceError::Read { .. }) => continue,
+            Err(error) => return Err(error),
         };
-        let is_this = |member: &PathBuf| disk::full_path(member).is_ok_and(|member| member == full);
-        return Ok(Some(workspace).filter(|workspace| workspace.members.iter().any(is_this)));
+        let is_this = |member: &String| {
+            let member = disk::full_path(&folder.join(member));
+            member.is_ok_and(|member| member == full)
+        };
+        // Only a workspace that lists the package is checked: a mistake in another one does not
+        // concern it.
+        if !listed.iter().any(is_this) {
+            return Ok(None);
+        }
+        return at(folder);
     }
     Ok(None)
 }

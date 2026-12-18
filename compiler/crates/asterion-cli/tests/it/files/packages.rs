@@ -840,9 +840,11 @@ fn a_command_in_a_workspace_runs_for_each_of_its_packages() {
     let output = program::asterion(&["test", folder.to_str().unwrap()]);
     let errors = String::from_utf8(output.stderr).unwrap();
     assert!(output.status.success(), "{errors}");
-    let errors = errors.replace(&format!("{}/", folder.display()), "");
-    assert_eq!(errors, "shop:\ntools/check:\n");
+    assert_eq!(errors, "");
     let results = String::from_utf8(output.stdout).unwrap();
+    let results = results.replace(&format!("{}/", folder.display()), "");
+    let (first, second) = (results.find("shop:\n"), results.find("tools/check:\n"));
+    assert!(first.is_some() && first < second, "{results}");
     assert_eq!(
         results.matches("1 of 1 tests passed").count(),
         2,
@@ -890,4 +892,35 @@ fn a_workspace_lists_folders_with_packages_and_nothing_else() {
     assert!(problem("workspace_no_list", "\"shop\"").contains("`[workspace]` needs the folders"));
     let mixed = problem("workspace_mixed", "[\"shop\"]\n[package]\nname = \"all\"");
     assert!(mixed.contains("so `package` cannot be in it"), "{mixed}");
+}
+
+// [PKG-04]
+#[test]
+fn a_mistake_in_a_workspace_does_not_concern_a_package_that_it_does_not_list() {
+    let folder = workspace("workspace_unrelated", "[\"missing\"]");
+    assert_eq!(run(&folder.join("tools/check")).output, "here\n");
+    assert!(!folder.join("asterion.lock").exists());
+}
+
+#[cfg(unix)]
+// [PKG-04]
+#[test]
+fn a_package_of_a_workspace_is_not_a_link_out_of_it() {
+    use std::os::unix::fs::symlink;
+
+    let folder = workspace("workspace_link/inside", "[\"shop\", \"away\"]");
+    let outside = folder.parent().unwrap().join("outside");
+    fs::create_dir_all(outside.join("src")).unwrap();
+    fs::write(outside.join("asterion.toml"), manifest("away", &[])).unwrap();
+    fs::write(outside.join("src/main.ast"), MEMBER).unwrap();
+    symlink(&outside, folder.join("away")).unwrap();
+    let output = program::asterion(&["test", folder.to_str().unwrap()]);
+    assert_eq!(output.status.code(), Some(1));
+    let errors = String::from_utf8(output.stderr).unwrap();
+    assert!(
+        errors.ends_with(
+            "the package `away` has to be a folder inside the workspace, without `..`\n"
+        ),
+        "{errors}"
+    );
 }

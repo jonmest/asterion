@@ -97,7 +97,10 @@ fn each(
     let mut all = ExitCode::SUCCESS;
     for program in &programs {
         if is_workspace {
-            writeln!(err, "{}:", program.display())?;
+            // On the standard output, where the results of tests and of `audit` are.
+            let mut out = io::stdout().lock();
+            writeln!(out, "{}:", program.display())?;
+            out.flush()?;
         }
         let code = run(program, err)?;
         // The first failure is the one that the command ends with.

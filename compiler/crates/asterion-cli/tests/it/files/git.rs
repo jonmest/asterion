@@ -636,6 +636,17 @@ fn a_build_names_the_commit_and_the_hash_of_a_package_from_git() {
         record.contains("\"effects\": [\"Console\"],\n  \"foreign\": false"),
         "{record}"
     );
+    // The file still names the commit, but the package now comes from a folder.
+    let local = "[package]\nname = \"shop\"\n\n[dependencies]\n\
+                 json = { path = \"../repository\" }\n";
+    fs::write(world.folder.join("shop/asterion.toml"), local).unwrap();
+    assert!(world.asterion("build").status.success());
+    let record = fs::read_to_string(world.folder.join("shop/dist/build.json")).unwrap();
+    assert!(record.contains("\"name\": \"json\""), "{record}");
+    assert!(
+        !record.contains("\"commit\"") && world.lock().contains(&id),
+        "{record}"
+    );
 }
 
 // [PKG-08], [PKG-17]

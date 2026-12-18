@@ -13,9 +13,18 @@ use crate::packages::manifest::Commit;
 /// Settings for every call of Git: no program that a repository names runs, a link in a
 /// repository becomes an ordinary file, so that it cannot point out of its folder, and the ends of
 /// lines stay as they are, so that the content is the same on every system.
-const SAFE: [&str; 12] = [
+const SAFE: [&str; 20] = [
+    // Only these ways to reach a repository. For every other one, Git would run a program.
     "-c",
-    "protocol.ext.allow=never",
+    "protocol.allow=never",
+    "-c",
+    "protocol.https.allow=always",
+    "-c",
+    "protocol.ssh.allow=always",
+    "-c",
+    "protocol.git.allow=always",
+    "-c",
+    "protocol.file.allow=always",
     "-c",
     "core.hooksPath=/dev/null",
     "-c",
@@ -26,6 +35,17 @@ const SAFE: [&str; 12] = [
     "core.fsmonitor=false",
     "-c",
     "submodule.recurse=false",
+];
+
+/// What Git reads from its surroundings about another repository.
+const OUTSIDE: [&str; 7] = [
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_INDEX_FILE",
+    "GIT_COMMON_DIR",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    "GIT_NAMESPACE",
 ];
 
 /// What Git does with the files of every repository: nothing.
@@ -132,6 +152,11 @@ fn git(folder: &Path, arguments: &[&str]) -> Result<(), GitError> {
     command.args(SAFE).arg("-C").arg(folder).args(arguments);
     // Git fails instead of asking for a password in the middle of a build.
     command.env("GIT_TERMINAL_PROMPT", "0");
+    // Git may run inside of another call of Git, such as a hook, which tells it where its
+    // repository is. The one here is always the folder that it gets.
+    for name in OUTSIDE {
+        command.env_remove(name);
+    }
     let output = match command.output() {
         Ok(output) => output,
         Err(error) if error.kind() == ErrorKind::NotFound => return Err(GitError::NoGit),
