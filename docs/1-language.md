@@ -81,6 +81,8 @@ test "a discount is saved" {
 }
 ```
 
+`asterion test` runs every `test` of a package. A test can stand next to the code it checks, or in a module of its own whose name ends in `_test`, such as `order_test.ast`; such a module is left out when the program is built.
+
 `resume(x)` means: go back to where `Store.load` was called, and continue there with `x`. A handler can do this only once for each call, because continuing the same code twice would also run its cleanup twice.
 
 The real program uses a different handler, one that talks to a database. `apply_discount` stays the same. This is why Asterion needs no mocks and no dependency injection.
@@ -401,6 +403,8 @@ let item: Item = json.decode_text(text)                        // or Fail[Decode
 
 A `DecodeError` says where the JSON does not fit, such as `items[3].price`.
 
+An `i64` or `u64` is written as text, as in `"5"`, because a number in JSON cannot hold all of them exactly. The smaller number types are written as numbers.
+
 An `opaque` type checks its values, so reading must not skip the check. It names the function that checks:
 
 ```ml
@@ -419,6 +423,15 @@ A package is a folder with `asterion.toml` and the modules in `src/`. Names come
 ```ml
 import shop_api with Item, Money   // the package `shop_api`, and two names from it
 import std/json                    // used as `json.parse(...)`
+```
+
+`import` brings in modules, types, effects, and functions, but not the variants of a type. Import the type, and write the variant alone where the type is expected, or with its type elsewhere:
+
+```ml
+import std/http with Method
+
+fn is_read(method: Method) -> Bool { method == Get || method == Head }
+let first = Method.Get
 ```
 
 `asterion.toml` names the package and what it uses:
