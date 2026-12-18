@@ -91,6 +91,33 @@ fn main() -> Unit does IO { show() }
 }
 
 #[test]
+fn a_package_of_node_around_the_program_changes_nothing() {
+    let around = folder::empty("build_in_a_package");
+    fs::write(around.join("package.json"), "{}\n").unwrap();
+    let folder = around.join("program");
+    fs::create_dir_all(folder.join("src")).unwrap();
+    let main = "import std/foreign.{IO}
+
+extern \"js\" from \"./page.js\" { fn show() -> Unit does IO }
+
+fn main() -> Unit does IO { show() }
+";
+    fs::write(folder.join("src/main.ast"), main).unwrap();
+    let show = "export const show = () => console.log(\"shown\");\n";
+    fs::write(folder.join("src/page.js"), show).unwrap();
+    let ran = program::asterion(&["run", folder.to_str().unwrap()]);
+    assert_eq!(String::from_utf8(ran.stderr).unwrap(), "");
+    assert_eq!(String::from_utf8(ran.stdout).unwrap(), "shown\n");
+    succeed(&["build", folder.to_str().unwrap()]);
+    let built = Command::new("node")
+        .arg(folder.join("dist/main.js"))
+        .output();
+    let built = built.unwrap();
+    assert_eq!(String::from_utf8(built.stderr).unwrap(), "");
+    assert_eq!(String::from_utf8(built.stdout).unwrap(), "shown\n");
+}
+
+#[test]
 fn a_missing_file_is_reported() {
     let folder = with_page("missing_javascript");
     fs::remove_file(folder.join("src/ui/parts/draw.js")).unwrap();

@@ -117,7 +117,11 @@ pub(crate) fn has_foreign_files<'program>(
 /// Runs JavaScript. The exit code is that of Node.
 pub(crate) fn run_with_node(code: &str, err: &mut impl Write) -> io::Result<ExitCode> {
     let mut command = Command::new("node");
-    command.arg("--input-type=module").stdin(Stdio::piped());
+    command.arg("--input-type=module");
+    // Foreign code is always a module. Node would guess that, and warn about it, if a
+    // folder above has a `package.json` that does not say so.
+    command.arg("--disable-warning=MODULE_TYPELESS_PACKAGE_JSON");
+    command.stdin(Stdio::piped());
     let mut node = match command.spawn() {
         Ok(node) => node,
         Err(error) if error.kind() == ErrorKind::NotFound => {
