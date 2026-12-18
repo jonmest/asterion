@@ -88,6 +88,50 @@ Each effect is in the module of the standard library with its name, such as `std
   ```
   - `args` returns the arguments of the program, without the name of the program itself.
   - `var` returns the value of an environment variable. If there is none with this name, it fails with `Missing(name)`. `EnvError` implements `Display`.
+- **[PRG-13]** **`Files`:**
+  ```ml
+  pub effect Files {
+    fn open(path: String, mode: Mode) -> File does Fail[FileError]
+    fn read(file: local File, count: usize) -> Array[u8] does Fail[FileError]
+    fn read_line(file: local File) -> Option[String] does Fail[FileError]
+    fn write(file: local File, bytes: Array[u8]) -> Unit does Fail[FileError]
+    fn seek(file: local File, position: u64) -> Unit does Fail[FileError]
+    fn close(file: File) -> Unit
+    fn info(path: String) -> Info does Fail[FileError]
+    fn list(path: String) -> Array[String] does Fail[FileError]
+    fn create_folder(path: String) -> Unit does Fail[FileError]
+    fn rename(from: String, to: String) -> Unit does Fail[FileError]
+    fn remove(path: String) -> Unit does Fail[FileError]
+  }
+
+  pub opaque type File = i32
+  pub type Mode = | Read | Write | Append | CreateNew
+  pub type Info = { size: u64, changed: Time, is_folder: Bool }
+  pub type FileError = { path: String, problem: FileProblem }
+  pub type FileProblem = | NotFound | NotAllowed | IsFolder | Exists | NotText | Other(String)
+  ```
+
+  | Function | Type |
+  |---|---|
+  | `with_file[T, E]` | `fn(String, Mode, fn(local File) -> T does (Files, E)) -> T does (Files, Fail[FileError], E)` |
+  | `read_text` | `fn(String) -> String does (Files, Fail[FileError])` |
+  | `write_text` | `fn(local File, String) -> Unit does (Files, Fail[FileError])` |
+  | `file` | `fn(i32) -> File` |
+  | `number` | `fn(local File) -> i32` |
+
+  - **Paths** are text. `/` separates folders on every system. A path that does not start at the root starts at the folder that the program was started in.
+  - **`open`:** `Read` needs a file that exists. `Write` creates the file, or empties it. `Append` creates the file if needed, and everything is written at its end. `CreateNew` creates the file, and fails with `Exists` if it is there. A file that was opened with `Read` cannot be written, and one that was opened with another mode cannot be read: both fail with `NotAllowed`. Opening a folder fails with `IsFolder`.
+  - **`read`** returns the next bytes, at most `count`, and at least one unless the file has ended. At the end, it returns an empty array. **`read_line`** returns the next line without its line end, and `None` at the end. It fails with `NotText` if the line is not UTF-8. Both go on where the last one stopped.
+  - **`write`** writes all bytes. **`seek`** sets the place of the next `read` or `write`, counted in bytes from the start of the file.
+  - **`close`** ends the use of the file. Using a file after `close`, or closing it twice, is a panic. A program SHOULD close a file with `defer`, or use `with_file`, which passes the file as a `local` value and closes it however `body` ends (`[MODE-25]`):
+    ```ml
+    let file = Files.open("orders.csv", Read)
+    defer Files.close(file)
+    while let Some(line) = Files.read_line(file) { add(line) }
+    ```
+  - **`info`** describes a file or folder. **`list`** returns the names in a folder, without the path, in the order of `Ord` for `String`. **`create_folder`** also creates the folders above it that are missing, and does nothing if the folder exists. **`rename`** replaces a file that has the new name. **`remove`** deletes a file, or a folder that is empty.
+  - **Errors:** `path` is the path that was passed, or the one that the file was opened with. `Other` holds the message of the system. `FileError` implements `Display`.
+  - `with_file` takes a path, a mode, and the code that uses the file. `read_text` takes a path, returns the whole file, and fails with `NotText` if it is not UTF-8. `write_text` writes the text as UTF-8. `file(number)` makes a `File` and `number(file)` returns its number, so that a test can handle `Files`.
 - **[PRG-14]** **`Clock`:**
   ```ml
   pub effect Clock {

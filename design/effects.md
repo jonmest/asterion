@@ -47,7 +47,7 @@ The system handles these effects when a program runs. "Yes" means that the effec
 | `Env` | Arguments and environment variables | yes | no | yes | done | |
 | `Clock` | Current time | yes | yes | yes | done | |
 | `Random` | Secure random numbers | yes | yes | yes | done | |
-| `Files` | File system | yes | no | yes | deferred | Step 5, and arrays for content that is not text |
+| `Files` | File system | yes | no | yes | done | |
 | `Net` | Network connections | yes | HTTP and WebSocket only | yes | deferred | `Async`, because an answer takes time (`decisions/0014-handlers-in-javascript.md`) |
 | `Process` | Starting other programs | yes | no | yes | deferred | `Async` |
 | `Async` | Tasks, channels, and timers | yes | yes | yes | deferred | `later/tasks.md` |
@@ -76,11 +76,11 @@ The system handles these effects when a program runs. "Yes" means that the effec
 | `Random` | Random bytes | `bytes(count)` | `PRG-15` | done | |
 | | Numbers, text, and one of several values | functions of `std/random` | `PRG-15` | done | |
 | | The same numbers again, from a start value | | | open | An own handler can do this, so the system does not have to |
-| `Files` | Read and write a whole text file | | `PRG-06` | deferred | A type for errors |
-| | Read and write bytes | | `PRG-06` | deferred | Arrays |
-| | List, create, rename, and delete files and folders | | `PRG-06` | deferred | A type for paths |
-| | Size and date of a file | | | open | A type for times |
-| | Large files in parts | | | open | Closing the file reliably |
+| `Files` | Open, read, write, and close a file | `open`, `read`, `read_line`, `write`, `seek`, `close` | `PRG-13` | done | |
+| | Read and write a whole text | `read_text`, `write_text` of `std/files` | `PRG-13` | done | |
+| | Size and date of a file | `info(path)` | `PRG-13` | done | |
+| | List, create, rename, and delete files and folders | `list`, `create_folder`, `rename`, `remove` | `PRG-13` | done | |
+| | A type for paths | | | open | Paths are text until then |
 | | Temporary files | | | open | |
 | | Notice changes to files | | | open | `Async` |
 | `Net` | Connect and listen (TCP) | | `PRG-06` | deferred | `Async`, arrays |
@@ -108,6 +108,7 @@ These are ordinary effects. A handler function connects them to a system effect 
 ## 6. Open Questions
 1. **Which operations that are "open" above are worth having?** An operation is added when a program needs it.
 2. **Can a function be limited to a part of an effect,** such as only reading files? Today, it needs its own smaller effect, and a handler that uses `Files`.
-3. **Does `Files` wait for `Async`?** Without it, a program can use files earlier, but a large file holds up everything else.
 
 `Console` is one effect for reading and writing (`PRG-11`). A handler needs a clause for every operation (`EFF-39`), so a test that handles `Console` has four clauses.
+
+`Files` does not wait for `Async` (`PRG-13`). Until tasks exist, reading a large part of a file holds up everything else.

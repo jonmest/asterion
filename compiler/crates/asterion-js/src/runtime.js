@@ -572,12 +572,157 @@ const $ = (() => {
     return takeText(input.bytes.length);
   };
 
+  // The file system, which only Node has. An open file has a number, which is never used again,
+  // so that a closed file is always noticed. `bytes` were read for `read_line`, and not used yet.
+  // `position` is where the system reads or writes next, and `undefined` if it writes at the end.
+  const openFiles = new Map();
+  let lastFile = 0;
+  const fileProblems = {
+    ENOENT: "NotFound",
+    ENOTDIR: "NotFound",
+    EACCES: "NotAllowed",
+    EPERM: "NotAllowed",
+    EBADF: "NotAllowed",
+    EISDIR: "IsFolder",
+    EEXIST: "Exists",
+  };
+  const fileError = (path, problem) => ({ tag: "Err", _0: { path, problem } });
+  // Runs something with the file system, and answers as an operation that can fail does.
+  const withFiles = (path, run) => {
+    const files = globalThis.process?.getBuiltinModule?.("node:fs");
+    if (files === undefined) return fileError(path, { tag: "Other", _0: "there are no files here" });
+    try {
+      return run(files);
+    } catch (error) {
+      if (error instanceof Panic || typeof error.code !== "string") throw error;
+      const tag = fileProblems[error.code];
+      return fileError(path, tag === undefined ? { tag: "Other", _0: error.message } : { tag });
+    }
+  };
+  const withFile = (id, run) => {
+    const file = openFiles.get(id);
+    if (file === undefined) panic("the file was closed");
+    return withFiles(file.path, (files) => run(file, files));
+  };
+  const fileFlags = { Read: "r", Write: "w", Append: "a", CreateNew: "wx" };
+  const openFile = (path, mode) =>
+    withFiles(path, (files) => {
+      const handle = files.openSync(path, fileFlags[mode.tag]);
+      if (files.fstatSync(handle).isDirectory()) {
+        files.closeSync(handle);
+        return fileError(path, { tag: "IsFolder" });
+      }
+      lastFile += 1;
+      const position = mode.tag === "Append" ? undefined : 0;
+      const canRead = mode.tag === "Read";
+      openFiles.set(lastFile, { handle, path, canRead, position, bytes: new Uint8Array(0) });
+      return ok(lastFile);
+    });
+  // Reads up to `count` bytes from the system into the bytes that wait. Returns how many came.
+  const fillFile = (file, files, count) => {
+    if (!file.canRead) throw Object.assign(new Error(), { code: "EBADF" });
+    const part = new Uint8Array(Math.min(count, 1048576));
+    const found = files.readSync(file.handle, part, 0, part.length, file.position);
+    file.position += found;
+    const all = new Uint8Array(file.bytes.length + found);
+    all.set(file.bytes);
+    all.set(part.subarray(0, found), file.bytes.length);
+    file.bytes = all;
+    return found;
+  };
+  const takeBytes = (file, count) => {
+    const bytes = file.bytes.subarray(0, count);
+    file.bytes = file.bytes.subarray(count);
+    return bytes;
+  };
+  const readFile = (id, count) =>
+    withFile(id, (file, files) => {
+      if (file.bytes.length === 0 && count > 0) fillFile(file, files, count);
+      return ok(Array.from(takeBytes(file, count)));
+    });
+  const readFileLine = (id) =>
+    withFile(id, (file, files) => {
+      let end = file.bytes.indexOf(10);
+      while (end < 0) {
+        const from = file.bytes.length;
+        if (fillFile(file, files, 65536) === 0) break;
+        end = file.bytes.indexOf(10, from);
+      }
+      if (end < 0 && file.bytes.length === 0) return ok({ tag: "None" });
+      let line = takeBytes(file, end < 0 ? file.bytes.length : end + 1);
+      if (end >= 0) line = line.subarray(0, line.at(-2) === 13 ? -2 : -1);
+      try {
+        const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(line);
+        return ok({ tag: "Some", _0: text });
+      } catch {
+        return fileError(file.path, { tag: "NotText" });
+      }
+    });
+  const writeFile = (id, bytes) =>
+    withFile(id, (file, files) => {
+      if (file.canRead) throw Object.assign(new Error(), { code: "EBADF" });
+      const all = Uint8Array.from(bytes);
+      let written = 0;
+      while (written < all.length) {
+        const count = files.writeSync(file.handle, all, written, all.length - written, file.position);
+        written += count;
+        if (file.position !== undefined) file.position += count;
+      }
+      return ok(undefined);
+    });
+  const seekFile = (id, position) =>
+    withFile(id, (file) => {
+      file.bytes = new Uint8Array(0);
+      if (file.position !== undefined) file.position = Number(position);
+      return ok(undefined);
+    });
+  const closeFile = (id) => {
+    const file = openFiles.get(id);
+    if (file === undefined) panic("the file was closed");
+    openFiles.delete(id);
+    // A file that cannot be closed is a problem of the system, which a program cannot handle.
+    globalThis.process.getBuiltinModule("node:fs").closeSync(file.handle);
+  };
+  const fileInfo = (path) =>
+    withFiles(path, (files) => {
+      const found = files.statSync(path);
+      const changed = BigInt(Math.floor(found.mtimeMs));
+      return ok({ size: BigInt(found.size), changed, is_folder: found.isDirectory() });
+    });
+  const removeFile = (path) =>
+    withFiles(path, (files) => {
+      if (files.lstatSync(path).isDirectory()) files.rmdirSync(path);
+      else files.unlinkSync(path);
+      return ok(undefined);
+    });
+  const systemFiles = {
+    open: openFile,
+    read: readFile,
+    read_line: readFileLine,
+    write: writeFile,
+    seek: seekFile,
+    close: closeFile,
+    info: fileInfo,
+    list: (path) =>
+      withFiles(path, (files) => {
+        if (!files.statSync(path).isDirectory()) {
+          return fileError(path, { tag: "Other", _0: "it is not a folder" });
+        }
+        return ok(files.readdirSync(path).sort(compareText));
+      }),
+    create_folder: (path) =>
+      withFiles(path, (files) => ok(void files.mkdirSync(path, { recursive: true }))),
+    rename: (from, to) => withFiles(from, (files) => ok(void files.renameSync(from, to))),
+    remove: removeFile,
+  };
+
   // The handlers for the effects of the system. A browser has no arguments and no environment.
   const system = {
     // An `i64` is a BigInt.
     Clock: { now: () => BigInt(Date.now()) },
     Console: { print, print_line: printLine, read_line: readLine, read_all: readAll },
     Random: { bytes: randomBytes },
+    Files: systemFiles,
     Env: {
       args: () => (globalThis.process?.argv ?? []).slice(2),
       var: (name) => {

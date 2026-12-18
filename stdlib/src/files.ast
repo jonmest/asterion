@@ -1,0 +1,122 @@
+//! Files and folders.
+
+import std/clock.{Time}
+
+/// A file that is open. `Files.close` ends its use.
+pub opaque type File = i32
+
+/// The file with a number. An own handler of `Files` makes its files with it.
+pub fn file(number: i32) -> File { File(number) }
+
+/// The number of a file, which the handler of `Files` gave it.
+pub fn number(file: local File) -> i32 {
+  let File(number) = file
+  number
+}
+
+/// What a file is opened for.
+pub type Mode =
+  /// Reads a file that exists.
+  | Read
+  /// Creates the file, or empties it.
+  | Write
+  /// Creates the file if needed, and writes everything at its end.
+  | Append
+  /// Creates the file, and fails with `Exists` if it is there.
+  | CreateNew
+  deriving (Eq, Debug)
+
+/// What is known about a file or folder.
+pub type Info = { size: u64, changed: Time, is_folder: Bool }
+  deriving (Eq, Debug)
+
+/// Why something could not be done with a file or folder.
+pub type FileError = { path: String, problem: FileProblem }
+  deriving (Eq, Debug)
+
+pub type FileProblem =
+  | NotFound
+  | NotAllowed
+  | IsFolder
+  | Exists
+  /// The content is not UTF-8.
+  | NotText
+  /// Another problem, with the message of the system.
+  | Other(String)
+  deriving (Eq, Debug)
+
+impl Display for FileError {
+  fn display(self) -> String {
+    let path = self.path
+    match self.problem {
+      NotFound => "`${path}` does not exist"
+      NotAllowed => "`${path}` cannot be used in this way"
+      IsFolder => "`${path}` is a folder"
+      Exists => "`${path}` exists already"
+      NotText => "`${path}` is not text in UTF-8"
+      Other(message) => "`${path}`: ${message}"
+    }
+  }
+}
+
+/// The file system. A path is text with `/` between folders. If it does not start at the root, it
+/// starts at the folder that the program was started in.
+pub effect Files {
+  /// Opens a file.
+  fn open(path: String, mode: Mode) -> File does Fail[FileError]
+  /// The next bytes, at most `count`, and at least one unless the file has ended. At the end, the
+  /// array is empty.
+  fn read(file: local File, count: usize) -> Array[u8] does Fail[FileError]
+  /// The next line without its line end, and `None` at the end. Fails with `NotText` if the line
+  /// is not UTF-8.
+  fn read_line(file: local File) -> Option[String] does Fail[FileError]
+  /// Writes all bytes.
+  fn write(file: local File, bytes: Array[u8]) -> Unit does Fail[FileError]
+  /// Sets the place of the next `read` or `write`, counted in bytes from the start of the file.
+  fn seek(file: local File, position: u64) -> Unit does Fail[FileError]
+  /// Ends the use of the file. Using it afterwards, or closing it twice, is a panic.
+  fn close(file: File) -> Unit
+  /// Describes a file or folder.
+  fn info(path: String) -> Info does Fail[FileError]
+  /// The names in a folder, without the path, in the order of `Ord` for `String`.
+  fn list(path: String) -> Array[String] does Fail[FileError]
+  /// Creates a folder, and the folders above it that are missing. Does nothing if it exists.
+  fn create_folder(path: String) -> Unit does Fail[FileError]
+  /// Gives a file or folder a new path, and replaces a file that has this path.
+  fn rename(from: String, to: String) -> Unit does Fail[FileError]
+  /// Deletes a file, or a folder that is empty.
+  fn remove(path: String) -> Unit does Fail[FileError]
+}
+
+/// Opens a file, runs `body` with it, and closes it however `body` ends. The file cannot be kept.
+pub fn with_file[T, E](
+  path: String,
+  mode: Mode,
+  body: fn(local File) -> T does (Files, E),
+) -> T does Files, Fail[FileError], E {
+  let file = Files.open(path, mode)
+  defer Files.close(file)
+  body(file)
+}
+
+/// The whole content of a file. Fails with `NotText` if it is not UTF-8.
+pub fn read_text(path: String) -> String does Files, Fail[FileError] {
+  let bytes = with_file(path, Read, |file| {
+    let mut all: Array[u8] = []
+    let mut part = Files.read(file, 1048576)
+    while part.len() > 0 {
+      all = all.concat(part)
+      part = Files.read(file, 1048576)
+    }
+    all
+  })
+  match String.from_bytes(bytes) {
+    Some(text) => text
+    None => Fail.raise(FileError { path, problem: NotText })
+  }
+}
+
+/// Writes text to a file as UTF-8.
+pub fn write_text(file: local File, text: String) -> Unit does Files, Fail[FileError] {
+  Files.write(file, text.to_bytes())
+}

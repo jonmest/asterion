@@ -2,6 +2,7 @@
 
 mod build;
 mod conformance;
+mod file_system;
 mod fmt;
 mod folder;
 mod foreign;

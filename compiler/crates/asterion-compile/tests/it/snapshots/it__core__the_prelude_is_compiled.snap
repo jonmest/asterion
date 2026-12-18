@@ -713,6 +713,130 @@ fn impl Debug for EnvError.debug(#0 self: EnvError) match #0 {
 fn impl Display for EnvError.display(#0 self: EnvError) match #0 {
   Missing{_0: #1 name: String} => join("the environment variable `", #1, "` is not set")
 }
+fn file(#0 number: i32) File(#0)
+fn number(#0 file: File) {
+  let wrapped(#1 number: i32) = #0
+  #1
+}
+fn impl Eq for Mode.eq(#0 self: Mode, #1 other: Mode) match #0 {
+  Read{} => match #1 {
+    Read{} => true
+    _ => false
+  }
+  Write{} => match #1 {
+    Write{} => true
+    _ => false
+  }
+  Append{} => match #1 {
+    Append{} => true
+    _ => false
+  }
+  CreateNew{} => match #1 {
+    CreateNew{} => true
+    _ => false
+  }
+}
+fn impl Debug for Mode.debug(#0 self: Mode) match #0 {
+  Read{} => join("Read")
+  Write{} => join("Write")
+  Append{} => join("Append")
+  CreateNew{} => join("CreateNew")
+}
+fn impl Eq for Info.eq(#0 self: Info, #1 other: Info) match u64.equal(#0.size, #1.size) {
+  true => match eq[Time] by {impl Eq for Time}(#0.changed, #1.changed) {
+    true => Bool.equal(#0.is_folder, #1.is_folder)
+    false => false
+  }
+  false => false
+}
+fn impl Debug for Info.debug(#0 self: Info) join("Info { size: ", impl Debug for u64.debug(#0.size), ", changed: ", debug[Time] by {impl Debug for Time}(#0.changed), ", is_folder: ", impl Debug for Bool.debug(#0.is_folder), " }")
+fn impl Eq for FileError.eq(#0 self: FileError, #1 other: FileError) match String.equal(#0.path, #1.path) {
+  true => impl Eq for FileProblem.eq(#0.problem, #1.problem)
+  false => false
+}
+fn impl Debug for FileError.debug(#0 self: FileError) join("FileError { path: ", impl Debug for String.debug(#0.path), ", problem: ", impl Debug for FileProblem.debug(#0.problem), " }")
+fn impl Eq for FileProblem.eq(#0 self: FileProblem, #1 other: FileProblem) match #0 {
+  NotFound{} => match #1 {
+    NotFound{} => true
+    _ => false
+  }
+  NotAllowed{} => match #1 {
+    NotAllowed{} => true
+    _ => false
+  }
+  IsFolder{} => match #1 {
+    IsFolder{} => true
+    _ => false
+  }
+  Exists{} => match #1 {
+    Exists{} => true
+    _ => false
+  }
+  NotText{} => match #1 {
+    NotText{} => true
+    _ => false
+  }
+  Other{_0: #2 left_0: String} => match #1 {
+    Other{_0: #3 right_0: String} => String.equal(#2, #3)
+    _ => false
+  }
+}
+fn impl Debug for FileProblem.debug(#0 self: FileProblem) match #0 {
+  NotFound{} => join("NotFound")
+  NotAllowed{} => join("NotAllowed")
+  IsFolder{} => join("IsFolder")
+  Exists{} => join("Exists")
+  NotText{} => join("NotText")
+  Other{_0: #1 part_0: String} => join("Other(", impl Debug for String.debug(#1), ")")
+}
+fn impl Display for FileError.display(#0 self: FileError) {
+  let #1 path: String = #0.path
+  match #0.problem {
+    NotFound{} => join("`", #1, "` does not exist")
+    NotAllowed{} => join("`", #1, "` cannot be used in this way")
+    IsFolder{} => join("`", #1, "` is a folder")
+    Exists{} => join("`", #1, "` exists already")
+    NotText{} => join("`", #1, "` is not text in UTF-8")
+    Other{_0: #2 message: String} => join("`", #1, "`: ", #2)
+  }
+}
+fn with_file[T, E](#0 path: String, #1 mode: Mode, #2 body: fn(File) -> T does (Files, E)) does (Files, Fail[FileError], E) {
+  let #5 file: File = match perform Files.open(#0, #1) {
+    Ok{_0: #3 value: File} => #3
+    Err{_0: #4 error: FileError} => perform Fail[FileError].raise(#4)
+  }
+  defer perform Files.close(#5)
+  #2(#5)
+}
+fn read_text(#0 path: String) does (Files, Fail[FileError]) {
+  let #8 bytes: Array[u8] = with_file[Array[u8], Fail[FileError]](#0, Mode.Read { }, |#1 file: File| does (Files, Fail[FileError]) {
+    let mut #2 all: Array[u8] = Array[u8].of()
+    let mut #5 part: Array[u8] = match perform Files.read(#1, 1048576usize) {
+      Ok{_0: #3 value: Array[u8]} => #3
+      Err{_0: #4 error: FileError} => perform Fail[FileError].raise(#4)
+    }
+    loop0 match usize.greater(len[u8](#5), 0usize) {
+      true => {
+        #2 = concat[u8](#2, #5)
+        #5 = match perform Files.read(#1, 1048576usize) {
+          Ok{_0: #6 value: Array[u8]} => #6
+          Err{_0: #7 error: FileError} => perform Fail[FileError].raise(#7)
+        }
+        ()
+      }
+      false => break loop0
+    }
+    #2
+  })
+  match from_bytes(#8) {
+    Some{_0: #9 text: String} => #9
+    None{} => perform Fail[FileError].raise(FileError { path: #0, problem: FileProblem.NotText { } })
+  }
+}
+fn write_text(#0 file: File, #1 text: String) does (Files, Fail[FileError]) match perform Files.write(#0, to_bytes(#1)) {
+  Ok{_0: #2 value: Unit} => #2
+  Err{_0: #3 error: FileError} => perform Fail[FileError].raise(#3)
+}
 fn between(#0 low: i32, #1 high: i32) does Random {
   match i32.greater(#0, #1) {
     true => panic(join("there is no number from ", i32.text(#0), " to ", i32.text(#1)))
@@ -2519,6 +2643,33 @@ impl Debug for EnvError {
 }
 impl Display for EnvError {
   display = impl Display for EnvError.display
+}
+impl Eq for Mode {
+  eq = impl Eq for Mode.eq
+}
+impl Debug for Mode {
+  debug = impl Debug for Mode.debug
+}
+impl Eq for Info {
+  eq = impl Eq for Info.eq
+}
+impl Debug for Info {
+  debug = impl Debug for Info.debug
+}
+impl Eq for FileError {
+  eq = impl Eq for FileError.eq
+}
+impl Debug for FileError {
+  debug = impl Debug for FileError.debug
+}
+impl Eq for FileProblem {
+  eq = impl Eq for FileProblem.eq
+}
+impl Debug for FileProblem {
+  debug = impl Debug for FileProblem.debug
+}
+impl Display for FileError {
+  display = impl Display for FileError.display
 }
 impl Eq for ParseError {
   eq = impl Eq for ParseError.eq
