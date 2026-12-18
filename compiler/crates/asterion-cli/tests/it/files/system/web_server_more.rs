@@ -6,6 +6,8 @@ use std::process::{Command, Stdio};
 use std::thread::sleep;
 use std::time::Duration as Time;
 
+use super::browser;
+use super::deadline::DEADLINE;
 use super::web_server::{Client, Server, build_folder, run, run_folder, run_within, write_program};
 
 // [PRG-18]
@@ -128,7 +130,7 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
 }
 "#;
     let place = write_program("system_web_timeout", source);
-    let output = run_within(&place, Time::from_millis(2500));
+    let output = run_within(&place, DEADLINE);
     assert_eq!(String::from_utf8(output.stderr).unwrap(), "");
     let printed = String::from_utf8(output.stdout).unwrap();
     let mut lines = printed.lines();
@@ -152,6 +154,18 @@ fn handler(request: Request) -> Response {
   http.response(200, "self ${http.path(request)} ${http.query(request, "x") == Some("1")}")
 }
 
+fn get_when_ready(url: String, tries: i32) -> String does Async, Http, Fail[HttpError] {
+  match try http.get(url) {
+    Ok(response) => response.text()
+    Err(error) => if tries == 0 {
+      Fail.raise(error)
+    } else {
+      Async.sleep(Duration.millis(10))
+      get_when_ready(url, tries - 1)
+    }
+  }
+}
+
 fn main() -> Unit does Async, Console, Http, HttpServer, Fail[HttpError] {
   let probe = HttpServer.listen("127.0.0.1:0")
   let address = http.address(probe)
@@ -159,16 +173,15 @@ fn main() -> Unit does Async, Console, Http, HttpServer, Fail[HttpError] {
   Console.print_line(address)
   let answer = async.scope(fn(scope) {
     scope.start(fn() {
-      let _ = async.timeout(Duration.millis(250), fn() http.serve(address, handler))
+      let _ = async.timeout(Duration.seconds(3), fn() http.serve(address, handler))
     })
-    Async.sleep(Duration.millis(50))
-    http.get("http://${address}/self?x=1").text()
+    get_when_ready("http://${address}/self?x=1", 1000)
   })
   Console.print_line(answer)
 }
 "#;
     let place = write_program("system_web_self", source);
-    let ran = run_within(&place, Time::from_millis(2500));
+    let ran = run_within(&place, DEADLINE);
     assert_eq!(String::from_utf8(ran.stderr).unwrap(), "");
     let printed = String::from_utf8(ran.stdout).unwrap();
     let mut lines = printed.lines();
@@ -189,6 +202,18 @@ fn handler(request: Request) -> Response {
   http.response(200, "same ${http.path(request)} ${http.query(request, "x") == Some("a b")}")
 }
 
+fn get_when_ready(url: String, tries: i32) -> String does Async, Http, Fail[HttpError] {
+  match try http.get(url) {
+    Ok(response) => response.text()
+    Err(error) => if tries == 0 {
+      Fail.raise(error)
+    } else {
+      Async.sleep(Duration.millis(10))
+      get_when_ready(url, tries - 1)
+    }
+  }
+}
+
 fn main() -> Unit does Async, Console, Http, HttpServer, Fail[HttpError] {
   let probe = HttpServer.listen("127.0.0.1:0")
   let address = http.address(probe)
@@ -196,10 +221,9 @@ fn main() -> Unit does Async, Console, Http, HttpServer, Fail[HttpError] {
   Console.print_line(address)
   let answer = async.scope(fn(scope) {
     scope.start(fn() {
-      let _ = async.timeout(Duration.millis(250), fn() http.serve(address, handler))
+      let _ = async.timeout(Duration.seconds(3), fn() http.serve(address, handler))
     })
-    Async.sleep(Duration.millis(50))
-    http.get("http://${address}/same?x=a%20b").text()
+    get_when_ready("http://${address}/same?x=a%20b", 1000)
   })
   Console.print_line(answer)
 }
@@ -254,7 +278,8 @@ fn main() -> Unit does Console, HttpServer {
         "const logs = [];\nconst errors = [];\nconst saved = globalThis.process;\n\
          globalThis.process = undefined;\nconsole.log = (line) => logs.push(line);\n\
          console.error = (line) => errors.push(line);\n{js}\n\
-         setTimeout(() => saved.stdout.write(logs.join('|') + '::' + errors.join('|')), 150);\n"
+         {}\n",
+        browser::capture(1)
     );
     let file = place.join("dist/browser.mjs");
     fs::write(&file, wrapper).unwrap();
@@ -304,7 +329,7 @@ fn main() -> Unit does Async, Console, HttpServer, IO, Fail[HttpError] {
         .stderr(Stdio::piped())
         .spawn()
         .unwrap();
-    for _ in 0..100 {
+    for _ in 0..300 {
         if child.try_wait().unwrap().is_some() {
             let output = child.wait_with_output().unwrap();
             assert_eq!(output.status.code(), Some(101));
@@ -396,7 +421,7 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
   let address = http.address(probe)
   HttpServer.stop(probe)
   Console.print_line(address)
-  let _ = handle async.timeout(Duration.millis(500), fn() http.serve(address, handler)) {
+  let _ = handle async.timeout(Duration.seconds(60), fn() http.serve(address, handler)) {
     Fail[String].raise(message) => {
       Console.print_line("caught ${message}")
       None

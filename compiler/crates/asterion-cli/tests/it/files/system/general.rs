@@ -5,6 +5,7 @@ use std::io::Write;
 use std::path::Path;
 use std::process::{Command, Output, Stdio};
 
+use super::browser;
 use crate::files::folder;
 
 const STARTED: &str = r#"import std/console with Console
@@ -275,7 +276,8 @@ fn main() -> Unit does Async, Console, Fail[String] {
         "const errors = [];\nconst logs = [];\nconst saved = globalThis.process;\n\
          globalThis.process = undefined;\nconsole.log = (s) => logs.push(s);\n\
          console.error = (s) => errors.push(s);\n{js}\n\
-         setTimeout(() => {{ saved.stdout.write(logs.join('|') + '::' + errors.join('|')); }}, 150);\n"
+         {}\n",
+        browser::capture(2)
     );
     let browser_file = folder.join("dist/browser.mjs");
     fs::write(&browser_file, browser).unwrap();

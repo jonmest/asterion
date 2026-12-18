@@ -1,7 +1,7 @@
 //! The real `Net` handler on TCP connections.
 
 use std::fs;
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -9,6 +9,8 @@ use std::process::{Command, Output, Stdio};
 use std::thread::{self, sleep};
 use std::time::Duration as Time;
 
+use super::browser;
+use super::deadline::DEADLINE;
 use crate::files::folder;
 
 fn write_program(name: &str, source: &str) -> PathBuf {
@@ -70,10 +72,24 @@ fn unused_address() -> SocketAddr {
     address
 }
 
+/// Connects to a server that may not listen yet: it is a program that has just started, and a
+/// busy machine can be slow.
 fn connect_stream(address: SocketAddr) -> TcpStream {
-    let stream = TcpStream::connect(address).unwrap();
-    stream.set_read_timeout(Some(Time::from_secs(5))).unwrap();
-    stream.set_write_timeout(Some(Time::from_secs(5))).unwrap();
+    let step = Time::from_millis(20);
+    let mut waited = Time::ZERO;
+    let stream = loop {
+        match TcpStream::connect(address) {
+            Ok(stream) => break stream,
+            Err(error) if error.kind() == ErrorKind::ConnectionRefused => {
+                assert!(waited < DEADLINE, "{address} does not listen: {error}");
+                sleep(step);
+                waited += step;
+            }
+            Err(error) => panic!("cannot connect to {address}: {error}"),
+        }
+    };
+    stream.set_read_timeout(Some(DEADLINE)).unwrap();
+    stream.set_write_timeout(Some(DEADLINE)).unwrap();
     stream
 }
 
@@ -112,10 +128,10 @@ fn check_echo_server(command: &mut Command) {
     slow.write_all(b"slow one\nslow two\n").unwrap();
     let fast = thread::spawn(move || send_and_read(first, b"first line\n", 1));
     let second = thread::spawn(move || send_and_read(second, b"second line\nsecond more\n", 2));
-    sleep(Time::from_millis(100));
-    let slow_lines = read_lines(slow, 2);
+    // The two fast clients are served while the slow one has read nothing yet.
     let first_lines = fast.join().unwrap();
     let second_lines = second.join().unwrap();
+    let slow_lines = read_lines(slow, 2);
     drop(
         Command::new("kill")
             .args(["-KILL", "--", &format!("-{}", child.id())])
@@ -287,10 +303,7 @@ fn main() -> Unit does Console, Net, Fail[NetError] {
 }
 "#
     .replace("__ADDRESS__", &address.to_string());
-    let output = run_within(
-        &write_program("system_net_five_mb", &source),
-        Time::from_secs(10),
-    );
+    let output = run_within(&write_program("system_net_five_mb", &source), DEADLINE);
     assert_eq!(String::from_utf8(output.stderr).unwrap(), "");
     assert_eq!(String::from_utf8(output.stdout).unwrap(), "true\n");
     let (total, sum) = server.join().unwrap();
@@ -397,10 +410,7 @@ fn main() -> Unit does Console, Net, Fail[NetError] {
 }
 "#
     .replace("__ADDRESS__", &address.to_string());
-    let output = run_within(
-        &write_program("system_net_closed", &source),
-        Time::from_secs(10),
-    );
+    let output = run_within(&write_program("system_net_closed", &source), DEADLINE);
     assert_eq!(String::from_utf8(output.stderr).unwrap(), "");
     assert_eq!(String::from_utf8(output.stdout).unwrap(), "Closed\n");
     server.join().unwrap();
@@ -423,13 +433,13 @@ fn main() -> Unit does Async, Clock, Console, Net, Fail[NetError] {
     Some(_) => false
   }
   let elapsed = Clock.now().unix_millis() - start
-  Console.print_line("${missed} ${elapsed < 1000}")
+  Console.print_line("${missed} ${elapsed < 30000}")
   Net.stop(listener)
 }
 "#;
     let output = run_within(
         &write_program("system_net_accept_timeout", source),
-        Time::from_millis(2500),
+        DEADLINE,
     );
     assert_eq!(String::from_utf8(output.stderr).unwrap(), "");
     assert_eq!(String::from_utf8(output.stdout).unwrap(), "true true\n");
@@ -447,7 +457,7 @@ fn main() -> Unit does Console, Net, Fail[NetError] {
 }
 "#;
     let place = write_program("system_net_open_listener", source);
-    let output = run_within(&place, Time::from_millis(2500));
+    let output = run_within(&place, DEADLINE);
     assert_eq!(String::from_utf8(output.stderr).unwrap(), "");
     assert_eq!(output.status.code(), Some(0));
     let printed = String::from_utf8(output.stdout).unwrap();
@@ -462,7 +472,7 @@ fn main() -> Unit does Console, Net, Fail[NetError] {
         .stderr(Stdio::piped())
         .spawn()
         .unwrap();
-    for _ in 0..100 {
+    for _ in 0..750 {
         if child.try_wait().unwrap().is_some() {
             let output = child.wait_with_output().unwrap();
             assert_eq!(String::from_utf8(output.stderr).unwrap(), "");
@@ -504,7 +514,8 @@ fn main() -> Unit does Console, Net {
         "const logs = [];\nconst errors = [];\nconst saved = globalThis.process;\n\
          globalThis.process = undefined;\nconsole.log = (line) => logs.push(line);\n\
          console.error = (line) => errors.push(line);\n{js}\n\
-         setTimeout(() => saved.stdout.write(logs.join('|') + '::' + errors.join('|')), 150);\n"
+         {}\n",
+        browser::capture(1)
     );
     let file = place.join("dist/browser.mjs");
     fs::write(&file, wrapper).unwrap();
@@ -550,7 +561,7 @@ fn main() -> Unit does Async, Console, Net, IO, Fail[NetError] {
         .stderr(Stdio::piped())
         .spawn()
         .unwrap();
-    for _ in 0..100 {
+    for _ in 0..300 {
         if child.try_wait().unwrap().is_some() {
             let output = child.wait_with_output().unwrap();
             assert_eq!(output.status.code(), Some(101));

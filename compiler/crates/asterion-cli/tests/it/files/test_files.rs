@@ -10,7 +10,7 @@ use crate::program;
 // [MOD-03]
 #[test]
 fn a_module_in_src_tests_is_an_ordinary_module() {
-    let folder = packages::folder_with(
+    let folder = packages::helpers::folder_with(
         "test_files_src_tests",
         &[
             (
@@ -30,7 +30,7 @@ fn a_module_in_src_tests_is_an_ordinary_module() {
 // [MOD-03]
 #[test]
 fn a_package_cannot_have_tests_both_beside_and_inside_src() {
-    let folder = packages::folder_with(
+    let folder = packages::helpers::folder_with(
         "test_files_both_folders",
         &[
             ("shop/src/main.ast", "fn main() -> Unit {}\n"),
@@ -57,12 +57,15 @@ fn audit_lists_an_untrusted_foreign_dependency_and_then_fails() {
               pub fn show(text: String) -> Unit does IO { draw(text) }\n";
     let main = "import std/foreign with IO\nimport ui\n\n\
                 fn main() -> Unit does IO { ui.show(\"hi\") }\n";
-    let folder = packages::folder_with(
+    let folder = packages::helpers::folder_with(
         "test_files_audit_untrusted",
         &[
-            ("shop/asterion.toml", &packages::manifest("shop", &["ui"])),
+            (
+                "shop/asterion.toml",
+                &packages::helpers::manifest("shop", &["ui"]),
+            ),
             ("shop/src/main.ast", main),
-            ("ui/asterion.toml", &packages::manifest("ui", &[])),
+            ("ui/asterion.toml", &packages::helpers::manifest("ui", &[])),
             ("ui/src/lib.ast", ui),
             ("ui/src/page.js", "export const draw = () => {};\n"),
         ],
@@ -96,13 +99,16 @@ const DEV_FAKE: &str = "import std/foreign with IO\n\n\
 
 /// A program with a dependency for tests `fake`, which has `extern` declarations.
 fn with_foreign_dev_dependency(name: &str) -> PathBuf {
-    packages::folder_with(
+    packages::helpers::folder_with(
         name,
         &[
             ("shop/asterion.toml", DEV_TOML),
             ("shop/src/main.ast", DEV_MAIN),
             ("shop/src/shop_test.ast", DEV_TEST),
-            ("fake/asterion.toml", &packages::manifest("fake", &[])),
+            (
+                "fake/asterion.toml",
+                &packages::helpers::manifest("fake", &[]),
+            ),
             ("fake/src/lib.ast", DEV_FAKE),
             ("fake/src/page.js", "export const now = () => 1;\n"),
         ],
@@ -161,7 +167,7 @@ fn audit_marks_dependencies_for_tests() {
 // [PKG-02]
 #[test]
 fn a_package_cannot_be_named_underscore() {
-    let folder = packages::folder_with(
+    let folder = packages::helpers::folder_with(
         "test_files_underscore_name",
         &[
             ("shop/asterion.toml", "[package]\nname = \"_\"\n"),
@@ -180,7 +186,7 @@ fn a_package_cannot_be_named_underscore() {
 // [PKG-05]
 #[test]
 fn a_module_named_std_is_reported() {
-    let file = packages::problem(
+    let file = packages::helpers::problem(
         "test_files_std_file",
         &[
             ("shop/src/main.ast", "fn main() -> Unit {}\n"),
@@ -189,7 +195,7 @@ fn a_module_named_std_is_reported() {
     );
     assert!(file.contains("error[PKG-05]"), "{file}");
     assert!(file.contains("same name as the standard library"), "{file}");
-    let folder = packages::problem(
+    let folder = packages::helpers::problem(
         "test_files_std_folder",
         &[
             ("shop/src/main.ast", "fn main() -> Unit {}\n"),
@@ -206,7 +212,7 @@ fn a_module_named_std_is_reported() {
 // [MOD-03], [PKG-18]
 #[test]
 fn suggestions_leave_out_test_files_and_dependencies_for_tests() {
-    let folder = packages::folder_with(
+    let folder = packages::helpers::folder_with(
         "test_files_suggestions",
         &[
             ("shop/asterion.toml", DEV_TOML),
@@ -215,7 +221,10 @@ fn suggestions_leave_out_test_files_and_dependencies_for_tests() {
                 "import order_testt\nimport fakee\n\nfn main() -> Unit {}\n",
             ),
             ("shop/src/order_test.ast", "test \"x\" { assert(true) }\n"),
-            ("fake/asterion.toml", &packages::manifest("fake", &[])),
+            (
+                "fake/asterion.toml",
+                &packages::helpers::manifest("fake", &[]),
+            ),
             ("fake/src/lib.ast", "pub fn one() -> i32 { 1 }\n"),
         ],
     );
@@ -235,7 +244,7 @@ fn suggestions_leave_out_test_files_and_dependencies_for_tests() {
 // [MOD-03]
 #[test]
 fn suggestions_keep_test_files_for_test_files() {
-    let folder = packages::folder_with(
+    let folder = packages::helpers::folder_with(
         "test_files_suggestions_for_tests",
         &[
             (

@@ -6,11 +6,13 @@ use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::str;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::Duration as Time;
 
+use super::browser;
+use super::deadline::DEADLINE;
 use crate::files::folder;
 
 #[derive(Clone, Debug)]
@@ -112,8 +114,8 @@ fn serve(
     mut stream: TcpStream,
     handler: &(dyn Fn(Request) -> Reply + Send + Sync),
 ) -> io::Result<()> {
-    drop(stream.set_read_timeout(Some(Time::from_secs(5))));
-    drop(stream.set_write_timeout(Some(Time::from_secs(5))));
+    drop(stream.set_read_timeout(Some(DEADLINE)));
+    drop(stream.set_write_timeout(Some(DEADLINE)));
     let Some(request) = read_request(&mut stream) else {
         return Ok(());
     };
@@ -185,7 +187,8 @@ fn reason(status: u16) -> &'static str {
 fn wait_for_close(stream: &mut TcpStream, closed: &AtomicBool) {
     drop(stream.set_read_timeout(Some(Time::from_millis(100))));
     let mut buffer = [0u8; 64];
-    for _ in 0..80 {
+    // Up to 30 seconds: only a program that is broken runs into it.
+    for _ in 0..300 {
         match stream.read(&mut buffer) {
             Ok(0) => {
                 closed.store(true, Ordering::SeqCst);
@@ -456,31 +459,47 @@ fn main() -> Unit does Console, Http, Fail[HttpError] {
 // [PRG-16], [EFF-21]
 #[test]
 fn two_tasks_with_two_requests_run_concurrently() {
-    let server = Server::start(|request| {
-        thread::sleep(Time::from_millis(300));
+    // Each request waits until the other one has arrived. Only requests that are open at the
+    // same moment on the server can both go on, so no clock decides the result.
+    let arrived = Arc::new(AtomicUsize::new(0));
+    let together = Arc::new(AtomicBool::new(true));
+    let (server_arrived, server_together) = (Arc::clone(&arrived), Arc::clone(&together));
+    let server = Server::start(move |request| {
+        server_arrived.fetch_add(1, Ordering::SeqCst);
+        let step = Time::from_millis(2);
+        let mut waited = Time::ZERO;
+        while server_arrived.load(Ordering::SeqCst) < 2 {
+            if waited > DEADLINE {
+                server_together.store(false, Ordering::SeqCst);
+                break;
+            }
+            thread::sleep(step);
+            waited += step;
+        }
         let name = if request.path == "/one" { "one" } else { "two" };
         response(200, name)
     });
     let source = r#"import std/async with Async
-import std/clock with Clock
 import std/console with Console
 import std/http with Http, HttpError
 
-fn main() -> Unit does Async, Clock, Console, Http, Fail[HttpError] {
-  let start = Clock.now().unix_millis()
+fn main() -> Unit does Async, Console, Http, Fail[HttpError] {
   let total = async.scope(fn(scope) {
     let a = scope.spawn(fn() http.get("__BASE__/one").body.len())
     let b = scope.spawn(fn() http.get("__BASE__/two").body.len())
     a.wait() + b.wait()
   })
-  let elapsed = Clock.now().unix_millis() - start
-  Console.print_line("${total} ${elapsed < 500}")
+  Console.print_line("${total}")
 }
 "#
     .replace("__BASE__", &server.base());
     let output = run("system_http_parallel", &source);
     assert_eq!(String::from_utf8(output.stderr).unwrap(), "");
-    assert_eq!(String::from_utf8(output.stdout).unwrap(), "6 true\n");
+    assert_eq!(String::from_utf8(output.stdout).unwrap(), "6\n");
+    assert!(
+        together.load(Ordering::SeqCst),
+        "the two requests were never open on the server at the same moment"
+    );
 }
 
 // [PRG-16], [EFF-36], [EFF-46], [PRG-05]
@@ -488,8 +507,13 @@ fn main() -> Unit does Async, Clock, Console, Http, Fail[HttpError] {
 fn timeout_cancels_a_request_and_closes_its_connection() {
     let closed = Arc::new(AtomicBool::new(false));
     let server_closed = Arc::clone(&closed);
-    let server = Server::start(move |_| Reply::Never {
-        closed: Arc::clone(&server_closed),
+    let arrived = Arc::new(AtomicBool::new(false));
+    let server_arrived = Arc::clone(&arrived);
+    let server = Server::start(move |_| {
+        server_arrived.store(true, Ordering::SeqCst);
+        Reply::Never {
+            closed: Arc::clone(&server_closed),
+        }
     });
     let source = r#"import std/async with Async
 import std/clock with Clock, Duration
@@ -498,18 +522,22 @@ import std/http with Http, HttpError
 
 fn main() -> Unit does Async, Clock, Console, Http, Fail[HttpError] {
   let start = Clock.now().unix_millis()
-  let result = async.timeout(Duration.millis(100), fn() http.get("__BASE__/never"))
+  let result = async.timeout(Duration.seconds(3), fn() http.get("__BASE__/never"))
   let elapsed = Clock.now().unix_millis() - start
-  Console.print_line("${result == None} ${elapsed < 500}")
+  Console.print_line("${result == None} ${elapsed < 30000}")
 }
 "#
     .replace("__BASE__", &server.base());
     let place = write_program("system_http_timeout", &source);
-    let output = run_within(&place, Time::from_millis(2500));
+    let output = run_within(&place, DEADLINE);
     assert_eq!(String::from_utf8(output.stderr).unwrap(), "");
     assert_eq!(String::from_utf8(output.stdout).unwrap(), "true true\n");
     assert!(
-        wait_until_closed(&closed, Time::from_secs(4)),
+        arrived.load(Ordering::SeqCst),
+        "the request did not reach the server before the program ended"
+    );
+    assert!(
+        wait_until_closed(&closed, DEADLINE),
         "the server did not see the connection close"
     );
 }
@@ -519,10 +547,15 @@ fn main() -> Unit does Async, Clock, Console, Http, Fail[HttpError] {
 fn timeout_cancels_a_slow_read_and_runs_the_deferred_close() {
     let closed = Arc::new(AtomicBool::new(false));
     let server_closed = Arc::clone(&closed);
-    let server = Server::start(move |_| Reply::Partial {
-        total: 1_048_576,
-        first: b"abcd".to_vec(),
-        closed: Arc::clone(&server_closed),
+    let arrived = Arc::new(AtomicBool::new(false));
+    let server_arrived = Arc::clone(&arrived);
+    let server = Server::start(move |_| {
+        server_arrived.store(true, Ordering::SeqCst);
+        Reply::Partial {
+            total: 1_048_576,
+            first: b"abcd".to_vec(),
+            closed: Arc::clone(&server_closed),
+        }
     });
     let source = r#"import std/async with Async
 import std/clock with Duration
@@ -530,7 +563,7 @@ import std/console with Console
 import std/http with Http, HttpError
 
 fn main() -> Unit does Async, Console, Http, Fail[HttpError] {
-  let result = async.timeout(Duration.millis(100), fn() {
+  let result = async.timeout(Duration.seconds(3), fn() {
     http.with_stream(http.request(Get, "__BASE__/open"), fn(stream) {
       let first = Http.read(stream, 4)
       let second = Http.read(stream, 65536)
@@ -542,11 +575,15 @@ fn main() -> Unit does Async, Console, Http, Fail[HttpError] {
 "#
     .replace("__BASE__", &server.base());
     let place = write_program("system_http_timeout_read", &source);
-    let output = run_within(&place, Time::from_millis(2500));
+    let output = run_within(&place, DEADLINE);
     assert_eq!(String::from_utf8(output.stderr).unwrap(), "");
     assert_eq!(String::from_utf8(output.stdout).unwrap(), "true\n");
     assert!(
-        wait_until_closed(&closed, Time::from_secs(4)),
+        arrived.load(Ordering::SeqCst),
+        "the request did not reach the server before the program ended"
+    );
+    assert!(
+        wait_until_closed(&closed, DEADLINE),
         "the timeout did not stop the transfer"
     );
 }
@@ -644,7 +681,7 @@ fn main() -> Unit does Console, Http, Fail[HttpError] {
         "200 true\n"
     );
     assert!(
-        wait_until_closed(&closed, Time::from_secs(4)),
+        wait_until_closed(&closed, DEADLINE),
         "close did not stop the transfer"
     );
 
@@ -666,7 +703,7 @@ fn main() -> Unit does Console, Http, Fail[HttpError] {
 "#
     .replace("__BASE__", &second.base());
     let place = write_program("system_http_stream_left_open", &open_source);
-    let open_output = run_within(&place, Time::from_millis(2500));
+    let open_output = run_within(&place, DEADLINE);
     assert_eq!(String::from_utf8(open_output.stderr).unwrap(), "");
     assert_eq!(String::from_utf8(open_output.stdout).unwrap(), "200 true\n");
 }
@@ -799,8 +836,13 @@ fn build_with_page(name: &str, source: &str, page: &str) -> PathBuf {
 fn a_late_panic_aborts_a_waiting_request() {
     let closed = Arc::new(AtomicBool::new(false));
     let server_closed = Arc::clone(&closed);
-    let server = Server::start(move |_| Reply::Never {
-        closed: Arc::clone(&server_closed),
+    let arrived = Arc::new(AtomicBool::new(false));
+    let server_arrived = Arc::clone(&arrived);
+    let server = Server::start(move |_| {
+        server_arrived.store(true, Ordering::SeqCst);
+        Reply::Never {
+            closed: Arc::clone(&server_closed),
+        }
     });
     let source = r#"import std/async with Async
 import std/console with Console
@@ -813,7 +855,7 @@ extern "js" from "./native.js" {
 
 fn main() -> Unit does Async, Console, Http, IO {
   Console.print("buffered:")
-  later(100, fn() panic("cb_boom"))
+  later(3000, fn() panic("cb_boom"))
   async.scope(fn(scope) {
     scope.start(fn() {
       let _ = try http.get("__BASE__/never")
@@ -824,12 +866,16 @@ fn main() -> Unit does Async, Console, Http, IO {
     .replace("__BASE__", &server.base());
     let page = "export const later = (ms, f) => { setTimeout(f, ms); };\n";
     let place = build_with_page("system_http_late_panic", &source, page);
-    let ran = run_within(&place, Time::from_millis(2500));
+    let ran = run_within(&place, DEADLINE);
     assert_eq!(ran.status.code(), Some(101));
     assert_eq!(String::from_utf8(ran.stdout).unwrap(), "buffered:");
     assert_eq!(String::from_utf8(ran.stderr).unwrap(), "panic: cb_boom\n");
     assert!(
-        wait_until_closed(&closed, Time::from_secs(4)),
+        arrived.load(Ordering::SeqCst),
+        "the request did not reach the server before the program ended"
+    );
+    assert!(
+        wait_until_closed(&closed, DEADLINE),
         "the late panic did not abort the request"
     );
 }
@@ -858,7 +904,8 @@ fn main() -> Unit does Console, Http, Fail[HttpError] {
         "const logs = [];\nconst errors = [];\nconst saved = globalThis.process;\n\
          globalThis.process = undefined;\nconsole.log = (line) => logs.push(line);\n\
          console.error = (line) => errors.push(line);\n{js}\n\
-         setTimeout(() => saved.stdout.write(logs.join('|') + '::' + errors.join('|')), 300);\n"
+         {}\n",
+        browser::capture(1)
     );
     let file = place.join("dist/browser.mjs");
     fs::write(&file, wrapper).unwrap();

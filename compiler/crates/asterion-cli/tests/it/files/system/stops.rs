@@ -6,6 +6,7 @@ use std::process::{Command, Output, Stdio};
 use std::thread::sleep;
 use std::time::Duration as Time;
 
+use super::browser;
 use crate::files::folder;
 use crate::program;
 
@@ -110,21 +111,22 @@ extern "js" from "./native.js" {
 fn main() -> Unit does Async, Console, IO {
   Console.print("buffered:")
   later(5, fn() panic("cb_boom"))
-  Async.sleep(Duration.millis(2000))
+  Async.sleep(Duration.millis(120000))
   Console.print_line("after")
 }
 "#;
 
 const LATE_PAGE: &str = "export const later = (ms, f) => { setTimeout(f, ms); };\n";
 
-fn run_node_within_a_second(folder: &Path) -> Output {
+fn run_node_quickly(folder: &Path) -> Output {
     let mut running = Command::new("node")
         .arg(folder.join("dist/main.js"))
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
         .unwrap();
-    for _ in 0..20 {
+    // The timers of the program last for minutes, so only a stopped program ends in time.
+    for _ in 0..300 {
         if running.try_wait().unwrap().is_some() {
             return running.wait_with_output().unwrap();
         }
@@ -142,7 +144,7 @@ fn run_node_within_a_second(folder: &Path) -> Output {
 #[test]
 fn a_foreign_callback_panic_stops_the_sleep_timer() {
     let folder = build_with_page("waits_late_panic", LATE_PANIC, LATE_PAGE);
-    let output = run_node_within_a_second(&folder);
+    let output = run_node_quickly(&folder);
     assert_eq!(output.status.code(), Some(101));
     assert_eq!(String::from_utf8(output.stdout).unwrap(), "buffered:");
     assert_eq!(
@@ -154,13 +156,13 @@ fn a_foreign_callback_panic_stops_the_sleep_timer() {
 // [EFF-21], [FFI-23], [PRG-05]
 #[test]
 fn a_foreign_callback_panic_stops_the_timers_of_tasks() {
-    let one_sleep = "  Async.sleep(Duration.millis(2000))\n";
-    let tasks = "  async.scope(fn(s) {\n    s.start(fn() Async.sleep(Duration.millis(2000)))\n    \
-                 Async.sleep(Duration.millis(3000))\n  })\n";
+    let one_sleep = "  Async.sleep(Duration.millis(120000))\n";
+    let tasks = "  async.scope(fn(s) {\n    s.start(fn() Async.sleep(Duration.millis(120000)))\n    \
+                 Async.sleep(Duration.millis(180000))\n  })\n";
     assert!(LATE_PANIC.contains(one_sleep));
     let main = LATE_PANIC.replace(one_sleep, tasks);
     let folder = build_with_page("waits_late_panic_tasks", &main, LATE_PAGE);
-    let output = run_node_within_a_second(&folder);
+    let output = run_node_quickly(&folder);
     assert_eq!(output.status.code(), Some(101));
     assert_eq!(String::from_utf8(output.stdout).unwrap(), "buffered:");
     assert_eq!(
@@ -177,16 +179,11 @@ console.log = (line) => logs.push(line);
 console.error = (line) => errors.push(line);
 ";
 
-const BROWSER_CAPTURE: &str = r#"setTimeout(() => {
-  saved.stdout.write(logs.join("|") + "::" + errors.join("|"));
-}, 150);
-"#;
-
 // [EFF-20], [FFI-23], [PRG-05], [PRG-11]
 #[test]
 fn a_foreign_callback_panic_flushes_output_in_a_browser() {
     let folder = build_with_page("waits_browser_panic", LATE_PANIC, LATE_PAGE);
-    let ran = run_browser(&folder, BROWSER_LATE, BROWSER_CAPTURE);
+    let ran = run_browser(&folder, BROWSER_LATE, &browser::capture(2));
     assert_eq!(String::from_utf8(ran.stderr).unwrap(), "");
     assert_eq!(
         String::from_utf8(ran.stdout).unwrap(),

@@ -61,20 +61,27 @@ fn main() -> Unit does Async, Clock, Console {
   let start = Clock.now().unix_millis()
   let total = async.scope(fn(s) {
     let a = s.spawn(fn() {
-      Async.sleep(Duration.millis(40))
+      Console.print_line("a starts")
+      Async.sleep(Duration.millis(200))
+      Console.print_line("a ends")
       1
     })
     let b = s.spawn(fn() {
-      Async.sleep(Duration.millis(40))
+      Console.print_line("b starts")
+      Async.sleep(Duration.millis(400))
+      Console.print_line("b ends")
       2
     })
     a.wait() + b.wait()
   })
   let elapsed = Clock.now().unix_millis() - start
-  Console.print_line("${total} ${elapsed >= 30 && elapsed < 75}")
+  Console.print_line("${total} ${elapsed >= 300}")
 }
 "#;
-    run_and_build("system_tasks_parallel_sleep", source, 0, "3 true\n", "");
+    // Both tasks have started before the first one ends: the order shows that they run
+    // together, so no upper limit on the time is needed.
+    let printed = "a starts\nb starts\na ends\nb ends\n3 true\n";
+    run_and_build("system_tasks_parallel_sleep", source, 0, printed, "");
 }
 
 // [EFF-46], [EFF-36], [PRG-05]
@@ -90,15 +97,15 @@ fn main() -> Unit does Async, Clock, Console {
     async.scope(fn(s) {
       s.start(fn() {
         defer Console.print_line("cancelled")
-        Async.sleep(Duration.seconds(5))
+        Async.sleep(Duration.seconds(60))
         Console.print_line("late")
       })
-      Async.sleep(Duration.seconds(5))
+      Async.sleep(Duration.seconds(60))
       99
     })
   })
   let elapsed = Clock.now().unix_millis() - start
-  Console.print_line("${result == None} ${elapsed < 500}")
+  Console.print_line("${result == None} ${elapsed < 30000}")
 }
 "#;
     run_and_build(
@@ -223,7 +230,7 @@ fn main() -> Unit does Async, Clock, Console {
     }
   }
   let elapsed = Clock.now().unix_millis() - start
-  Console.print_line("${waiting_sim} ${elapsed < 500}")
+  Console.print_line("${waiting_sim} ${elapsed < 30000}")
 }
 "#;
     run_and_build(
@@ -254,7 +261,7 @@ fn main() -> Unit does Async, Clock, Console {
     i
   })
   let elapsed = Clock.now().unix_millis() - start
-  Console.print_line("${result == None} ${elapsed < 500}")
+  Console.print_line("${result == None} ${elapsed < 30000}")
 }
 "#;
     run_and_build(

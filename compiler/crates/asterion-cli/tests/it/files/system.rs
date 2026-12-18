@@ -1,5 +1,7 @@
 //! The effects that the system handles.
 
+mod browser;
+mod deadline;
 mod files_waiting;
 mod general;
 mod http;

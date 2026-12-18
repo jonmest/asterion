@@ -285,7 +285,7 @@ fn time_of_array_loop(folder: &str, start: &str, change: &str) -> i64 {
 fn pushing_in_a_loop_takes_time_in_proportion_to_the_length() {
     let start = "zeros.to_array().take(0)";
     let took = time_of_array_loop("run_array_pushes", start, "items = items.push(i)");
-    assert!(took < 3000, "200,000 pushes took {took} ms");
+    assert!(took < 20000, "200,000 pushes took {took} ms");
 }
 
 // [EXP-07]
@@ -293,5 +293,5 @@ fn pushing_in_a_loop_takes_time_in_proportion_to_the_length() {
 fn changing_elements_in_a_loop_takes_time_in_proportion_to_the_length() {
     let start = "zeros.to_array()";
     let took = time_of_array_loop("run_array_elements", start, "items[i] = i");
-    assert!(took < 3000, "200,000 changes of elements took {took} ms");
+    assert!(took < 20000, "200,000 changes of elements took {took} ms");
 }

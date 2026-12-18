@@ -7,6 +7,7 @@ use std::process::{Command, Output, Stdio};
 use std::thread::sleep;
 use std::time::Duration as Time;
 
+use super::browser;
 use crate::files::folder;
 
 fn write_program(name: &str, source: &str) -> PathBuf {
@@ -141,7 +142,16 @@ fn a_task_keeps_printing_while_another_waits_for_a_line() {
     let mut ready = String::new();
     out.read_line(&mut ready).unwrap();
     assert_eq!(ready, "ready\n");
-    sleep(Time::from_millis(200));
+    // Five ticks come while the other task waits for its line. Then the line comes.
+    let mut ticks = String::new();
+    loop {
+        let mut line = String::new();
+        assert!(out.read_line(&mut line).unwrap() > 0, "{ticks}");
+        ticks.push_str(&line);
+        if line == "tick 5\n" {
+            break;
+        }
+    }
     let mut input = child.stdin.take().unwrap();
     input.write_all(b"hello\n").unwrap();
     drop(input);
@@ -157,7 +167,7 @@ fn a_task_keeps_printing_while_another_waits_for_a_line() {
     let status = child.wait().unwrap();
     assert_eq!(errors, "");
     assert_eq!(status.code(), Some(0));
-    let stdout = format!("{ready}{rest}");
+    let stdout = format!("{ready}{ticks}{rest}");
     let lines: Vec<&str> = stdout.lines().collect();
     let line_at = lines.iter().position(|line| *line == "line hello").unwrap();
     let before = lines[..line_at]
@@ -197,7 +207,7 @@ fn the_program_ends_when_main_ends_while_input_is_still_awaited() {
         .spawn()
         .unwrap();
     let mut output = None;
-    for _ in 0..150 {
+    for _ in 0..750 {
         if let Some(status) = child.try_wait().unwrap() {
             output = Some(status);
             break;
@@ -392,7 +402,8 @@ fn console_input_and_files_stay_as_they_are_in_a_browser() {
         "const logs = [];\nconst errors = [];\nconst saved = globalThis.process;\n\
          globalThis.process = undefined;\nconsole.log = (line) => logs.push(line);\n\
          console.error = (line) => errors.push(line);\n{js}\n\
-         setTimeout(() => saved.stdout.write(logs.join('|') + '::' + errors.join('|')), 150);\n"
+         {}\n",
+        browser::capture(1)
     );
     let file = folder.join("dist/browser.mjs");
     fs::write(&file, wrapper).unwrap();
@@ -438,7 +449,8 @@ fn cancelling_a_file_operation_lets_it_finish_and_then_stops_the_task() {
     let mut first = String::new();
     out.read_line(&mut first).unwrap();
     assert_eq!(first, "start\n");
-    sleep(Time::from_millis(120));
+    // The timeout of 30 ms is over long before this. Only a stopped task can end the program.
+    sleep(Time::from_millis(1000));
     assert!(
         child.try_wait().unwrap().is_none(),
         "the task stopped before its file operation finished"

@@ -11,6 +11,7 @@ use std::sync::mpsc;
 use std::thread::{self, sleep};
 use std::time::Duration as Time;
 
+use super::deadline::DEADLINE;
 use crate::files::folder;
 
 pub(super) fn write_program(name: &str, source: &str) -> PathBuf {
@@ -156,11 +157,12 @@ pub(super) struct Client {
 impl Client {
     pub(super) fn connect(address: SocketAddr) -> Self {
         let mut last = None;
-        for _ in 0..250 {
+        // Up to 15 seconds: the program may be slow to listen on a busy machine.
+        for _ in 0..750 {
             match TcpStream::connect(address) {
                 Ok(stream) => {
-                    stream.set_read_timeout(Some(Time::from_secs(15))).unwrap();
-                    stream.set_write_timeout(Some(Time::from_secs(15))).unwrap();
+                    stream.set_read_timeout(Some(DEADLINE)).unwrap();
+                    stream.set_write_timeout(Some(DEADLINE)).unwrap();
                     return Self {
                         stream,
                         pending: Vec::new(),
@@ -383,7 +385,7 @@ import std/http with HttpError, HttpServer, Request, Response
 
 fn handler(request: Request) -> Response does Async {
   let _ = request
-  Async.sleep(Duration.millis(200))
+  Async.sleep(Duration.millis(1500))
   http.response(200, "slow")
 }
 
@@ -413,9 +415,9 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
         }
         done.send(()).unwrap();
     });
-    finished
-        .recv_timeout(Time::from_millis(600))
-        .expect("twenty slow requests did not all end within 600 ms");
+    finished.recv_timeout(Time::from_secs(15)).expect(
+        "twenty slow requests did not all end within 15 s, one after the other they take 30 s",
+    );
     assert_eq!(server.stop(), "");
 }
 
