@@ -20,7 +20,7 @@ Core ──────────────────►   asterion-js: tu
 messages from every step ►  asterion-render: shows them in the terminal
 ```
 
-`asterion run` runs all steps, and then the program with Node. `asterion test` runs its tests instead. `asterion build` writes the JavaScript into the folder `dist`, where a page can load it, and a file `build.json` that says what went into the build and what the program can do. `asterion new` and `asterion init` make a new package. `asterion fmt` formats code, `asterion audit` lists what the dependencies of a program can do, and `asterion publish --check` and `asterion update` compare two states of a package. The commands for packages are in `asterion-cli`, which also reads `asterion.toml` and fetches dependencies.
+`asterion run` runs all steps, and then the program with Node. `asterion test` runs its tests instead. `asterion build` writes the JavaScript into the folder `dist`, where a page can load it, and a file `build.json` that says what went into the build and what the program can do. `asterion dev` builds a page, serves it, and builds it again after each change. `asterion new` and `asterion init` make a new package. `asterion fmt` formats code, `asterion audit` lists what the dependencies of a program can do, and `asterion publish --check` and `asterion update` compare two states of a package. The commands for packages are in `asterion-cli`, which also reads `asterion.toml` and fetches dependencies.
 
 We will follow this line through the steps:
 

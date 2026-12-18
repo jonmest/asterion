@@ -452,14 +452,24 @@ fixtures = { path = "../fixtures" }
 foreign = ["ui"]
 ```
 
-- `asterion new shop` makes the folder `shop` with an `asterion.toml`, a small program, and its test. `asterion init` does the same in the current folder, and keeps the files there. With `--library`, the package has a public function in `src/lib.ast` instead of `main`.
+- `asterion new shop` makes the folder `shop` with an `asterion.toml`, a small program, and its test. `asterion init` does the same in the current folder, and keeps the files there. With `--library`, the package has a public function in `src/lib.ast` instead of `main`. With `--page`, it is a page for a browser, with its JavaScript in `src/page.js`.
 - A dependency is a folder, or one commit of a Git repository. `asterion.lock` records the content hash of each one from Git, and a build stops if the content is different.
 - `[dev_dependencies]` are only for test files: modules whose names end in `_test`, and those in `tests/` next to `src/`.
 - A folder whose `asterion.toml` has `[workspace]` with `packages = ["shop", "shop_api"]` is a **workspace**. Its packages share one `asterion.lock`, and `asterion test` there runs the tests of each.
 - Nothing from a package runs when it is fetched or built.
 - A package with `extern` declarations can do what its types do not show. The program has to name it under `[trust]`. `asterion audit` lists what each dependency can do.
-- `asterion build` writes `dist/build.json` next to the program. It lists the system effects of `main`, which is everything the program can do, every package with its commit and content hash, one hash of all that the build read, and the hash of each file that it wrote. The same input gives the same bytes on every machine, so a build can be checked by building it again.
+- `asterion build` writes the program into `dist`, where a browser or Node can load it, with a `dist/index.html` if the package has no `index.html` of its own. It also writes `dist/build.json` next to the program. It lists the system effects of `main`, which is everything the program can do, every package with its commit and content hash, one hash of all that the build read, and the hash of each file that it wrote. The same input gives the same bytes on every machine, so a build can be checked by building it again.
 - `asterion publish --check --against <folder>` compares a package with an earlier state of it, and says which number of the version has to rise. `asterion update` does the same before it moves a dependency to another commit.
+
+A page is a program that runs in a browser. Three commands make one and show it:
+
+```text
+asterion new --page hello
+cd hello
+asterion dev
+```
+
+`asterion dev` prints an address such as `http://127.0.0.1:8080/` to open in the browser. After each change to a file of the package, it builds the page again and the browser loads it again. If the build fails, the messages are in the terminal and over the page, until the next good build. A page that asks its own server, as `examples/notes_web` asks `examples/notes_api`, names it with `--api http://127.0.0.1:8082`: what is not a file goes there. Ctrl-C ends it.
 
 A package can sort its modules into **layers**. A module then imports only from its own layer and from the layers that its layer uses:
 

@@ -3,6 +3,7 @@
 use std::fs::OpenOptions;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, UNIX_EPOCH};
 use std::{env, fs, io, process};
 
 pub(crate) fn read(path: &Path) -> io::Result<Vec<u8>> {
@@ -204,6 +205,37 @@ pub(crate) fn all_files(folder: &Path) -> io::Result<Vec<PathBuf>> {
     }
     found.sort();
     Ok(found)
+}
+
+/// The files directly in `folder`, in a fixed order, without those in the folders in it.
+pub(crate) fn files_in(folder: &Path) -> io::Result<Vec<PathBuf>> {
+    let mut found = Vec::new();
+    for entry in fs::read_dir(folder)? {
+        let entry = entry?;
+        if entry.file_type()?.is_file() {
+            found.push(entry.path());
+        }
+    }
+    found.sort();
+    Ok(found)
+}
+
+/// When a file was changed last, and its size: what tells a watcher that it changed.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Stamp {
+    /// The time of the last change, from the start of 1970.
+    changed: Duration,
+    size: u64,
+}
+
+/// The stamp of the file at `path`.
+pub(crate) fn stamp(path: &Path) -> io::Result<Stamp> {
+    let metadata = fs::metadata(path)?;
+    let changed = metadata.modified()?.duration_since(UNIX_EPOCH);
+    Ok(Stamp {
+        changed: changed.unwrap_or_default(),
+        size: metadata.len(),
+    })
 }
 
 #[cfg(test)]

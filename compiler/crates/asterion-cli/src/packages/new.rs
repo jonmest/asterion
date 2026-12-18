@@ -15,6 +15,8 @@ pub(crate) enum Kind {
     Program,
     /// A package for other packages, without `main`.
     Library,
+    /// A program for a browser, with its foreign code (PKG-21).
+    Page,
 }
 
 /// Where the text of a template has the name of the package.
@@ -55,6 +57,74 @@ pub fn greeting(name: String) -> String {
 test \"the greeting names who it greets\" {
   assert(greeting(\"Anna\") == \"Hello, Anna!\")
 }
+";
+
+const PAGE: &str = "/// The page `PACKAGE_NAME`.
+///
+/// `asterion dev` serves it at an address that it prints, and builds and loads it again after
+/// each change. `asterion test` runs the tests at the end of this file, and `asterion build`
+/// writes the page into the folder `dist`.
+
+import std/async with Async
+import std/foreign with IO
+
+extern \"js\" from \"./page.js\" {
+  /// Puts `text` on the page, in place of the text that was there.
+  fn show(text: String) -> Unit does IO
+  /// Waits until someone clicks the button of the page.
+  fn next_click() -> Unit does IO, Async
+}
+
+/// What the page says after `clicks` clicks.
+fn message(clicks: i32) -> String {
+  match clicks {
+    0 => \"Hello! Nobody has clicked yet.\"
+    1 => \"One click.\"
+    _ => \"${clicks} clicks.\"
+  }
+}
+
+fn main() -> Unit does IO, Async {
+  let mut clicks = 0
+  show(message(clicks))
+  while true {
+    next_click()
+    clicks = clicks + 1
+    show(message(clicks))
+  }
+}
+
+test \"the page counts the clicks\" {
+  assert(message(0) == \"Hello! Nobody has clicked yet.\")
+  assert(message(1) == \"One click.\")
+  assert(message(3) == \"3 clicks.\")
+}
+";
+
+/// The foreign code of a page. It touches the page only when `main` calls it, so a test can
+/// load it without a browser.
+const PAGE_JS: &str = "// The foreign code of the page: the functions that `extern \"js\"` in `main.ast` declares.
+
+let text = null;
+let button = null;
+
+// Makes the text and the button, the first time that the program needs them.
+const parts = () => {
+  if (text === null) {
+    text = document.createElement(\"p\");
+    button = document.createElement(\"button\");
+    button.textContent = \"Click\";
+    document.body.append(text, button);
+  }
+  return { text, button };
+};
+
+export const show = (words) => {
+  parts().text.textContent = words;
+};
+
+export const next_click = () =>
+  new Promise((resolve) => parts().button.addEventListener(\"click\", () => resolve(), { once: true }));
 ";
 
 /// What `asterion build` writes, which is made again from the code (PKG-19).
@@ -164,13 +234,14 @@ fn refuse(error: &NewError, err: &mut impl Write) -> io::Result<ExitCode> {
 }
 
 /// The files of a new package called `name`, in the order in which they are written.
-fn files(name: &str, kind: Kind) -> [File; 3] {
+fn files(name: &str, kind: Kind) -> Vec<File> {
     let manifest = format!("[package]\nname = \"{name}\"\nversion = \"0.1.0\"\n");
     let (path, template) = match kind {
         Kind::Program => ("src/main.ast", MAIN),
         Kind::Library => ("src/lib.ast", LIBRARY),
+        Kind::Page => ("src/main.ast", PAGE),
     };
-    [
+    let mut files = vec![
         File {
             path: FILE,
             text: manifest,
@@ -183,7 +254,17 @@ fn files(name: &str, kind: Kind) -> [File; 3] {
             path: ".gitignore",
             text: IGNORED.to_owned(),
         },
-    ]
+    ];
+    if let Kind::Page = kind {
+        files.insert(
+            2,
+            File {
+                path: "src/page.js",
+                text: PAGE_JS.to_owned(),
+            },
+        );
+    }
+    files
 }
 
 /// Writes the files that are not there yet into `folder`, and says which it wrote and which it
@@ -210,6 +291,7 @@ fn next(kind: Kind, shown: Option<&str>, out: &mut impl Write) -> io::Result<()>
     let commands: &[&str] = match kind {
         Kind::Program => &["run", "test", "build"],
         Kind::Library => &["test"],
+        Kind::Page => &["dev", "test", "build"],
     };
     writeln!(out, "\ntry:")?;
     for command in commands {

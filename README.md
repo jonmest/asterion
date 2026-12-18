@@ -39,13 +39,13 @@ cargo run -p asterion-cli -- explain MOD-05
 cargo run -p asterion-cli -- test ../tests/conformance
 ```
 
-A page with a counter, which then is at `http://localhost:8000`:
+A first page, which `asterion dev` shows at the address it prints, and loads again after each change:
 ```text
-cd compiler
-cargo run -p asterion-cli -- build ../examples/counter
-python3 -m http.server 8000 --directory ../examples/counter
+asterion new --page hello
+cd hello
+asterion dev
 ```
-`examples/cart` is a small shop with a cart, and is started in the same way.
+`asterion dev examples/counter` serves a page with a counter from the root of the repository, and `examples/cart`, a small shop with a cart, is started in the same way.
 
 A web server, which then answers `curl 'http://127.0.0.1:8081/hello?name=Ada'` with `hello Ada`:
 ```text

@@ -50,6 +50,9 @@ fn main() -> io::Result<ExitCode> {
             audit::run(path, out, err)
         });
     }
+    if let Some(("dev", arguments)) = matches.subcommand() {
+        return dev(arguments);
+    }
     if let Some(("build", arguments)) = matches.subcommand() {
         return each(program_path(arguments), Heading::Errors, |path, _, err| {
             build::run(path, err)
@@ -91,6 +94,8 @@ fn start(matches: &ArgMatches) -> io::Result<Option<ExitCode>> {
     let kind = |arguments: &ArgMatches| {
         if arguments.get_flag("library") {
             Kind::Library
+        } else if arguments.get_flag("page") {
+            Kind::Page
         } else {
             Kind::Program
         }
@@ -104,6 +109,16 @@ fn start(matches: &ArgMatches) -> io::Result<Option<ExitCode>> {
         Some(("init", arguments)) => new::init(kind(arguments), out, err).map(Some),
         _ => Ok(None),
     }
+}
+
+/// Runs `asterion dev` (PKG-22).
+fn dev(arguments: &ArgMatches) -> io::Result<ExitCode> {
+    let options = build::dev::Options {
+        port: arguments.get_one::<u16>("port").copied(),
+        api: arguments.get_one::<String>("api").map(String::as_str),
+    };
+    let (out, err) = (&mut io::stdout().lock(), &mut io::stderr().lock());
+    build::dev::run(program_path(arguments), &options, out, err)
 }
 
 /// Where the folder of each package of a workspace is written: where the command writes what it
@@ -170,6 +185,7 @@ fn command() -> Command {
             "build",
             "Writes a program as JavaScript that a page can load, into `dist`",
         ))
+        .subcommand(dev_command())
         .subcommand(
             Command::new("explain")
                 .about("Shows a rule of the language, such as MODE-41")
@@ -252,6 +268,7 @@ fn init_command() -> Command {
     Command::new("init")
         .about("Makes a new program in this folder, named after it, and keeps its files")
         .arg(library_flag())
+        .arg(page_flag())
 }
 
 fn new_command() -> Command {
@@ -262,6 +279,37 @@ fn new_command() -> Command {
         .about("Makes a new program in a new folder")
         .arg(name)
         .arg(library_flag())
+        .arg(page_flag())
+}
+
+fn page_flag() -> Arg {
+    Arg::new("page")
+        .long("page")
+        .action(ArgAction::SetTrue)
+        .conflicts_with("library")
+        .help("Makes a page for a browser, which `asterion dev` serves")
+}
+
+fn dev_command() -> Command {
+    Command::new("dev")
+        .about("Serves a page, and builds and loads it again after each change")
+        .arg(
+            Arg::new("path")
+                .default_value(".")
+                .value_parser(value_parser!(PathBuf))
+                .help("The folder of the package"),
+        )
+        .arg(
+            Arg::new("port")
+                .long("port")
+                .value_parser(value_parser!(u16))
+                .help("The port to listen on; otherwise 8080, or the next free one"),
+        )
+        .arg(
+            Arg::new("api")
+                .long("api")
+                .help("A server, such as http://127.0.0.1:8082, for what no file answers"),
+        )
 }
 
 fn library_flag() -> Arg {

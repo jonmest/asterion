@@ -4,6 +4,7 @@ use std::io::{self, Write};
 use std::path::Path;
 use std::process::ExitCode;
 
+use crate::build::page;
 use crate::build::record::{self, Build, Earlier, File};
 use crate::disk;
 use crate::packages::lock::{self, Entry};
@@ -12,7 +13,8 @@ use crate::packages::workspace;
 use crate::program::{self, Compiled, Place, Wanted};
 
 /// Writes the program at `path` as a JavaScript module that a page or Node can load: `dist/main.js`,
-/// with the files of foreign code in `dist/foreign`, and a `dist/package.json` for Node. The
+/// with the files of foreign code in `dist/foreign`, a `dist/package.json` for Node, and a
+/// `dist/index.html` for a browser if the package has no page of its own (PKG-21). The
 /// foreign code of a dependency `ui` is in `dist/foreign-ui`. `dist/build.json` says what went into
 /// the build (PKG-19). If `path` is a single file, `dist` is next to it.
 pub(crate) fn run(path: &Path, err: &mut impl Write) -> io::Result<ExitCode> {
@@ -65,18 +67,13 @@ fn write(
     code: String,
     err: &mut impl Write,
 ) -> io::Result<ExitCode> {
-    // Tells Node that the files are modules, whatever a `package.json` further up says.
-    let package = b"{ \"type\": \"module\" }\n".to_vec();
-    let made = [
-        File {
-            name: "main.js".to_owned(),
-            content: code.into_bytes(),
-        },
-        File {
-            name: "package.json".to_owned(),
-            content: package,
-        },
-    ];
+    let next_to = compiled.places.first().map_or(path, |place| &place.foreign);
+    let folder = if path.is_dir() { path } else { next_to };
+    let name = compiled
+        .places
+        .first()
+        .and_then(|place| place.name.as_deref());
+    let made = made(folder, name, code);
     let locked = match locked(path) {
         Ok(locked) => locked,
         Err(error) => {
@@ -90,8 +87,7 @@ fn write(
         foreign,
         made: &made,
     };
-    let next_to = compiled.places.first().map_or(path, |place| &place.foreign);
-    let to = if path.is_dir() { path } else { next_to }.join("dist");
+    let to = folder.join("dist");
     remove_old(&to, foreign.iter().chain(&made))?;
     for file in foreign.iter().chain(&made) {
         disk::write(&to.join(&file.name), &file.content)?;
@@ -99,6 +95,31 @@ fn write(
     disk::write(&to.join(record::FILE), build.written().as_bytes())?;
     writeln!(err, "wrote {}", to.join("main.js").display())?;
     Ok(ExitCode::SUCCESS)
+}
+
+/// The files that the build makes besides the foreign code, for the package in `folder` with the
+/// name `name`.
+fn made(folder: &Path, name: Option<&str>, code: String) -> Vec<File> {
+    // Tells Node that the files are modules, whatever a `package.json` further up says.
+    let package = b"{ \"type\": \"module\" }\n".to_vec();
+    let mut made = vec![
+        File {
+            name: "main.js".to_owned(),
+            content: code.into_bytes(),
+        },
+        File {
+            name: "package.json".to_owned(),
+            content: package,
+        },
+    ];
+    // A package with its own page keeps it (PKG-21).
+    if !disk::is_file(&folder.join("index.html")) {
+        made.push(File {
+            name: "index.html".to_owned(),
+            content: page::index(name).into_bytes(),
+        });
+    }
+    made
 }
 
 /// Removes the files that an earlier build wrote into `to` and that this one does not write, so

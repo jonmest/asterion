@@ -1,0 +1,214 @@
+//! Answers a request with a file of the folder that `asterion dev` serves (PKG-22).
+
+use std::path::Path;
+use std::str;
+
+use crate::build::dev::request::Request;
+use crate::build::page;
+use crate::disk;
+
+/// What to do with a request.
+pub(crate) enum Answer {
+    /// Send this response, and close the connection.
+    Response(Vec<u8>),
+    /// Keep the connection open for the events of the builds.
+    Events,
+    /// Pass the request on to the server of `--api`, as there is no file for it.
+    Forward,
+}
+
+/// Whether requests that no file answers go to the server of `--api`.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Api {
+    Given,
+    None,
+}
+
+/// What answers `request`, in the folder `root`, which is a full path.
+pub(crate) fn answer(request: &Request, root: &Path, api: Api) -> Answer {
+    let path = request.target.split(['?', '#']).next().unwrap_or_default();
+    let is_read = matches!(request.method.as_str(), "GET" | "HEAD");
+    if path == page::EVENTS && is_read {
+        return Answer::Events;
+    }
+    let Some(parts) = parts(path) else {
+        return Answer::Response(status("403 Forbidden", "this path leaves the folder"));
+    };
+    if !is_read {
+        return match api {
+            Api::Given => Answer::Forward,
+            Api::None => Answer::Response(status("405 Method Not Allowed", "only files are here")),
+        };
+    }
+    let mut file = parts
+        .iter()
+        .fold(root.to_owned(), |file, part| file.join(part));
+    if disk::is_folder(&file) {
+        if !path.ends_with('/') {
+            return Answer::Response(moved(&format!("{path}/")));
+        }
+        if path == "/" && !disk::is_file(&file.join("index.html")) {
+            return Answer::Response(moved("/dist/"));
+        }
+        file.push("index.html");
+    }
+    match read(&file, root) {
+        Found::File(content) => Answer::Response(file_response(&file, content, &request.method)),
+        Found::Outside => {
+            Answer::Response(status("403 Forbidden", "this file is outside the folder"))
+        }
+        Found::Missing if api == Api::Given => Answer::Forward,
+        Found::Missing => {
+            let page = page::not_found(path).into_bytes();
+            Answer::Response(response(
+                "404 Not Found",
+                "text/html; charset=utf-8",
+                "",
+                &page,
+            ))
+        }
+    }
+}
+
+/// The parts of `path` after decoding, or `None` if one is `..` or `.`, or could lead elsewhere.
+/// The hidden ones are kept, and are not found.
+fn parts(path: &str) -> Option<Vec<String>> {
+    let decoded = decode(path)?;
+    let mut parts = Vec::new();
+    let named = decoded.split('/').filter(|part| !part.is_empty());
+    for part in named {
+        let is_odd = part.contains(['\\', '\0', ':']);
+        if part == "." || part == ".." || is_odd {
+            return None;
+        }
+        parts.push(part.to_owned());
+    }
+    Some(parts)
+}
+
+/// `path` with each `%` and two hexadecimal digits replaced by that byte. `None` if it is not
+/// UTF-8 then, or a `%` is not followed by two digits.
+fn decode(path: &str) -> Option<String> {
+    let mut bytes = Vec::new();
+    let mut rest = path.as_bytes();
+    while let Some((&byte, after)) = rest.split_first() {
+        if byte == b'%' {
+            let digits = str::from_utf8(after.get(..2)?).ok()?;
+            bytes.push(u8::from_str_radix(digits, 16).ok()?);
+            rest = after.get(2..)?;
+        } else {
+            bytes.push(byte);
+            rest = after;
+        }
+    }
+    String::from_utf8(bytes).ok()
+}
+
+/// What is at a path.
+enum Found {
+    File(Vec<u8>),
+    /// A link leads out of the folder.
+    Outside,
+    /// There is no file, or it is hidden.
+    Missing,
+}
+
+/// The file at `file`, if it is inside `root` without the links, and not hidden.
+fn read(file: &Path, root: &Path) -> Found {
+    let Ok(full) = disk::full_path(file) else {
+        return Found::Missing;
+    };
+    let Ok(inside) = full.strip_prefix(root) else {
+        return Found::Outside;
+    };
+    let is_hidden = inside
+        .iter()
+        .any(|part| part.as_encoded_bytes().starts_with(b"."));
+    match disk::read(&full) {
+        Ok(content) if !is_hidden && disk::is_file(&full) => Found::File(content),
+        Ok(_) | Err(_) => Found::Missing,
+    }
+}
+
+/// The response with a file. A page gets the script of `asterion dev`.
+fn file_response(file: &Path, content: Vec<u8>, method: &str) -> Vec<u8> {
+    let extension = file.extension().and_then(|extension| extension.to_str());
+    let kind = kind(&extension.unwrap_or_default().to_ascii_lowercase());
+    let content = if kind.starts_with("text/html") {
+        page::with_script(&String::from_utf8_lossy(&content)).into_bytes()
+    } else {
+        content
+    };
+    let mut response = response("200 OK", kind, "", &content);
+    if method == "HEAD" {
+        response.truncate(response.len().saturating_sub(content.len()));
+    }
+    response
+}
+
+/// The type of a file with the extension `extension`, in small letters.
+fn kind(extension: &str) -> &'static str {
+    match extension {
+        "html" | "htm" => "text/html; charset=utf-8",
+        "js" | "mjs" => "text/javascript; charset=utf-8",
+        "css" => "text/css; charset=utf-8",
+        "json" | "map" => "application/json",
+        "txt" | "ast" => "text/plain; charset=utf-8",
+        "svg" => "image/svg+xml",
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "ico" => "image/x-icon",
+        "wasm" => "application/wasm",
+        "woff2" => "font/woff2",
+        _ => "application/octet-stream",
+    }
+}
+
+/// A response that sends the browser to `to`.
+fn moved(to: &str) -> Vec<u8> {
+    response(
+        "302 Found",
+        "text/plain; charset=utf-8",
+        &format!("location: {to}\r\n"),
+        b"",
+    )
+}
+
+/// A response with a status and a short text that says why.
+pub(crate) fn status(status: &str, why: &str) -> Vec<u8> {
+    let body = format!("{why}\n");
+    response(status, "text/plain; charset=utf-8", "", body.as_bytes())
+}
+
+/// A whole response, which the browser does not keep. `more` are more lines of headers.
+fn response(status: &str, kind: &str, more: &str, body: &[u8]) -> Vec<u8> {
+    let length = body.len();
+    let head = format!(
+        "HTTP/1.1 {status}\r\ncontent-type: {kind}\r\ncontent-length: {length}\r\n\
+         cache-control: no-store\r\nconnection: close\r\n{more}\r\n"
+    );
+    let mut response = head.into_bytes();
+    response.extend_from_slice(body);
+    response
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parts;
+
+    // [PKG-22]
+    #[test]
+    fn a_path_that_leaves_the_folder_has_no_parts() {
+        assert_eq!(
+            parts("/dist/main.js"),
+            Some(vec!["dist".to_owned(), "main.js".to_owned()])
+        );
+        assert_eq!(parts("/a%20b"), Some(vec!["a b".to_owned()]));
+        assert_eq!(parts("/"), Some(Vec::new()));
+        for path in ["/../x", "/a/%2e%2e/x", "/a/./b", "/a%5c..", "/c:", "/%zz"] {
+            assert_eq!(parts(path), None, "{path}");
+        }
+    }
+}
