@@ -764,6 +764,11 @@ const $ = (() => {
 
     quote,
     quote_character: (value) => `'${value === '"' ? value : value === "'" ? "\\'" : quote(value).slice(1, -1)}'`,
+    char_code: (character) => character.codePointAt(0),
+    char_from_code: (code) =>
+      code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff)
+        ? { tag: "None" }
+        : { tag: "Some", _0: String.fromCodePoint(code) },
     byte_length: (text) => new TextEncoder().encode(text).length,
     text_chars: (text) => Array.from(text),
     text_from_chars: (characters) => characters.join(""),

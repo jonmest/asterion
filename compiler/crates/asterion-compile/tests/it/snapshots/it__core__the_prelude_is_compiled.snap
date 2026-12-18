@@ -1843,6 +1843,12 @@ fn bit_xor(#0 value: i16, #1 other: i16) bit_xor_i16(#0, #1)
 fn bit_not(#0 value: i16) bit_xor(#0, -1i16)
 fn shift_left(#0 value: i16, #1 count: usize) shift_left_i16(#0, #1)
 fn shift_right(#0 value: i16, #1 count: usize) shift_right_i16(#0, #1)
+fn code(#0 character: Char) char_code(#0)
+fn from_code(#0 code: u32) char_from_code(#0)
+fn is_digit(#0 character: Char) match Char.greater_or_equal(#0, '0') {
+  true => Char.less_or_equal(#0, '9')
+  false => false
+}
 fn parse(#0 text: String) does Fail[ParseError] {
   match not(is_whole_number(#0)) {
     true => perform Fail[ParseError].raise(ParseError.NotANumber { })

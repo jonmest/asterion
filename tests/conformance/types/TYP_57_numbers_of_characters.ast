@@ -1,0 +1,15 @@
+test "a character has a number" {
+  assert('a'.code() == 97 && '0'.code() == 48 && 'é'.code() == 233 && '😀'.code() == 0x1F600)
+  assert(Char.from_code(97) == Some('a') && Char.from_code(0x1F600) == Some('😀'))
+  assert(Char.from_code(0) == Some('\u{0}') && Char.from_code(0x10FFFF) != None)
+}
+
+test "not every number is a character" {
+  assert(Char.from_code(0x110000) == None && Char.from_code(0xD800) == None)
+  assert(Char.from_code(0xDFFF) == None && Char.from_code(0xD7FF) != None)
+  assert(Char.from_code(0xE000) != None)
+}
+
+test "digits" {
+  assert('0'.is_digit() && '9'.is_digit() && !'a'.is_digit() && !'٣'.is_digit())
+}
