@@ -79,7 +79,11 @@ fn items(text: &str) -> Items {
     let parsed = asterion_syntax::parse(text);
     let is_public = |node: &SyntaxNode| {
         let mut children = node.children();
-        children.any(|child| child.kind() == SyntaxKind::Visibility)
+        children.any(|child| {
+            child.kind() == SyntaxKind::Visibility
+                && !asterion_syntax::child_tokens(&child)
+                    .any(|token| token.kind() == SyntaxKind::LParen)
+        })
     };
     let mut items = Items::default();
     for node in parsed.syntax().children().filter(is_public) {
@@ -154,6 +158,7 @@ mod tests {
     #[test]
     fn a_function_is_shown_without_its_code() {
         let text = "/// Adds one.\npub fn next(number: i32) -> i32 { number + 1 }\n\n\
+                    /// Package helper.\npub(pkg) fn inside() -> i32 { 1 }\n\n\
                     fn hidden() -> i32 { 1 }\n";
         let expected = ["/// Adds one.\nfn next(number: i32) -> i32"];
         assert_eq!(items(text).functions, expected);

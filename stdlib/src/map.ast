@@ -3,6 +3,11 @@
 /// The entries are kept in a balanced tree, so finding, adding, and removing a key take
 /// logarithmic time. Going through a map visits its entries in the order of the keys.
 
+extern "intrinsic" {
+  fn array_from_list[T](items: List[T]) -> Array[T] does ()
+  fn array_grow[T](items: Array[T], item: T) -> Array[T] does ()
+}
+
 /// A map from keys to values.
 pub opaque type Map[K, V] = { tree: Tree[K, V], count: usize }
 
@@ -70,13 +75,112 @@ fn balance[K, V](key: K, value: V, left: Tree[K, V], right: Tree[K, V]) -> Tree[
   }
 }
 
-fn insert_tree[K: Ord, V](tree: Tree[K, V], key: K, value: V) -> Tree[K, V] {
+fn build_tree[K, V](entries: Array[(K, V)], from: usize, to: usize) -> Tree[K, V] {
+  if from >= to {
+    Empty
+  } else {
+    let middle = from + (to - from) / 2
+    let (key, value) = entries[middle]
+    make(key, value, build_tree(entries, from, middle), build_tree(entries, middle + 1, to))
+  }
+}
+
+fn from_sorted_array[K, V](entries: Array[(K, V)]) -> Map[K, V] {
+  Map { tree: build_tree(entries, 0, entries.len()), count: entries.len() }
+}
+
+fn build_unit_tree[K](keys: Array[K], from: usize, to: usize) -> Tree[K, Unit] {
+  if from >= to {
+    Empty
+  } else {
+    let middle = from + (to - from) / 2
+    make(
+      keys[middle],
+      (),
+      build_unit_tree(keys, from, middle),
+      build_unit_tree(keys, middle + 1, to),
+    )
+  }
+}
+
+/// Builds a map from keys that are already sorted and unique by `Ord`.
+pub(pkg) fn from_sorted_keys[K](keys: Array[K]) -> Map[K, Unit] {
+  Map { tree: build_unit_tree(keys, 0, keys.len()), count: keys.len() }
+}
+
+fn insert_tree[K: Ord, V](tree: Tree[K, V], key: K, value: V) -> (Tree[K, V], Bool) {
   match tree {
-    Empty => Node(key, value, Empty, Empty, 1)
+    Empty => (Node(key, value, Empty, Empty, 1), true)
     Node(node_key, node_value, left, right, node_height) => match Ord.compare(key, node_key) {
-      Less => balance(node_key, node_value, insert_tree(left, key, value), right)
-      Greater => balance(node_key, node_value, left, insert_tree(right, key, value))
-      Equal => Node(node_key, value, left, right, node_height)
+      Less => {
+        let (new_left, added) = insert_tree(left, key, value)
+        (balance(node_key, node_value, new_left, right), added)
+      }
+      Greater => {
+        let (new_right, added) = insert_tree(right, key, value)
+        (balance(node_key, node_value, left, new_right), added)
+      }
+      Equal => (Node(node_key, value, left, right, node_height), false)
+    }
+  }
+}
+
+fn insert_left_key_tree[K: Ord, V](tree: Tree[K, V], key: K, value: V) -> (Tree[K, V], Bool) {
+  match tree {
+    Empty => (Node(key, value, Empty, Empty, 1), true)
+    Node(node_key, node_value, left, right, node_height) => match Ord.compare(key, node_key) {
+      Less => {
+        let (new_left, added) = insert_left_key_tree(left, key, value)
+        (balance(node_key, node_value, new_left, right), added)
+      }
+      Greater => {
+        let (new_right, added) = insert_left_key_tree(right, key, value)
+        (balance(node_key, node_value, left, new_right), added)
+      }
+      Equal => (Node(key, node_value, left, right, node_height), false)
+    }
+  }
+}
+
+fn update_tree[K: Ord, V, E](
+  tree: Tree[K, V],
+  key: K,
+  change: fn(Option[V]) -> V does E,
+) -> (Tree[K, V], Bool) does E {
+  match tree {
+    Empty => (Node(key, change(None), Empty, Empty, 1), true)
+    Node(node_key, node_value, left, right, node_height) => match Ord.compare(key, node_key) {
+      Less => {
+        let (new_left, added) = update_tree(left, key, change)
+        (balance(node_key, node_value, new_left, right), added)
+      }
+      Greater => {
+        let (new_right, added) = update_tree(right, key, change)
+        (balance(node_key, node_value, left, new_right), added)
+      }
+      Equal => (Node(node_key, change(Some(node_value)), left, right, node_height), false)
+    }
+  }
+}
+
+fn update_left_key_tree[K: Ord, V, E](
+  tree: Tree[K, V],
+  key: K,
+  value: V,
+  combine: fn(V, V) -> V does E,
+) -> (Tree[K, V], Bool) does E {
+  match tree {
+    Empty => (Node(key, value, Empty, Empty, 1), true)
+    Node(node_key, node_value, left, right, node_height) => match Ord.compare(key, node_key) {
+      Less => {
+        let (new_left, added) = update_left_key_tree(left, key, value, combine)
+        (balance(node_key, node_value, new_left, right), added)
+      }
+      Greater => {
+        let (new_right, added) = update_left_key_tree(right, key, value, combine)
+        (balance(node_key, node_value, left, new_right), added)
+      }
+      Equal => (Node(key, combine(value, node_value), left, right, node_height), false)
     }
   }
 }
@@ -114,32 +218,35 @@ fn remove_tree[K: Ord, V](tree: Tree[K, V], key: K) -> Tree[K, V] {
   }
 }
 
-fn entry_list[K, V](tree: Tree[K, V], done: List[(K, V)]) -> List[(K, V)] {
+fn collect_entries[K, V](tree: Tree[K, V], entries: Array[(K, V)]) -> Array[(K, V)] {
   match tree {
-    Empty => done
+    Empty => entries
     Node(key, value, left, right, _) => {
-      let rest = entry_list(right, done)
-      entry_list(left, [(key, value), ..rest])
+      let after_left = collect_entries(left, entries)
+      let after_node = array_grow(after_left, (key, value))
+      collect_entries(right, after_node)
     }
   }
 }
 
-fn key_list[K, V](tree: Tree[K, V], done: List[K]) -> List[K] {
+fn collect_keys[K, V](tree: Tree[K, V], items: Array[K]) -> Array[K] {
   match tree {
-    Empty => done
+    Empty => items
     Node(key, _, left, right, _) => {
-      let rest = key_list(right, done)
-      key_list(left, [key, ..rest])
+      let after_left = collect_keys(left, items)
+      let after_node = array_grow(after_left, key)
+      collect_keys(right, after_node)
     }
   }
 }
 
-fn value_list[K, V](tree: Tree[K, V], done: List[V]) -> List[V] {
+fn collect_values[K, V](tree: Tree[K, V], items: Array[V]) -> Array[V] {
   match tree {
-    Empty => done
+    Empty => items
     Node(_, value, left, right, _) => {
-      let rest = value_list(right, done)
-      value_list(left, [value, ..rest])
+      let after_left = collect_values(left, items)
+      let after_node = array_grow(after_left, value)
+      collect_values(right, after_node)
     }
   }
 }
@@ -153,6 +260,36 @@ fn find[K: Ord, V](tree: Tree[K, V], key: K) -> Option[V] {
       Greater => find(right, key)
     }
   }
+}
+
+fn find_key_tree[K: Ord, V](tree: Tree[K, V], key: K) -> Option[K] {
+  match tree {
+    Empty => None
+    Node(node_key, _, left, right, _) => match Ord.compare(key, node_key) {
+      Equal => Some(node_key)
+      Less => find_key_tree(left, key)
+      Greater => find_key_tree(right, key)
+    }
+  }
+}
+
+/// The stored key equal to `key` by `Ord`, if it is in the map.
+pub(pkg) fn find_key[K: Ord, V](map: Map[K, V], key: K) -> Option[K] {
+  find_key_tree(map.tree, key)
+}
+
+fn all_keys_tree[K, V, E](tree: Tree[K, V], condition: fn(K) -> Bool does E) -> Bool does E {
+  match tree {
+    Empty => true
+    Node(key, _, left, right, _) => {
+      all_keys_tree(left, condition) && condition(key) && all_keys_tree(right, condition)
+    }
+  }
+}
+
+/// Whether `condition` is true for every key in the map, in order.
+pub(pkg) fn all_keys[K, V, E](map: Map[K, V], condition: fn(K) -> Bool does E) -> Bool does E {
+  all_keys_tree(map.tree, condition)
 }
 
 fn first_entry[K, V](tree: Tree[K, V]) -> Option[(K, V)] {
@@ -201,29 +338,102 @@ fn fold_tree[K, V, R, E](
   }
 }
 
-fn filter_tree[K: Ord, V, E](
+fn collect_filtered[K, V, E](
   tree: Tree[K, V],
-  result: Map[K, V],
+  chosen: Array[(K, V)],
   condition: fn(K, V) -> Bool does E,
-) -> Map[K, V] does E {
+) -> Array[(K, V)] does E {
   match tree {
-    Empty => result
+    Empty => chosen
     Node(key, value, left, right, _) => {
-      let after_left = filter_tree(left, result, condition)
+      let after_left = collect_filtered(left, chosen, condition)
       let after_node = if condition(key, value) {
-        Map { tree: insert_tree(after_left.tree, key, value), count: after_left.count + 1 }
+        array_grow(after_left, (key, value))
       } else {
         after_left
       }
-      filter_tree(right, after_node, condition)
+      collect_filtered(right, after_node, condition)
     }
   }
+}
+
+fn merge_sorted[K: Ord, V](left: Array[(K, V)], right: Array[(K, V)]) -> Map[K, V] {
+  let mut merged: Array[(K, V)] = array_from_list([])
+  let mut i: usize = 0
+  let mut j: usize = 0
+  while i < left.len() && j < right.len() {
+    let (left_key, left_value) = left[i]
+    let (right_key, right_value) = right[j]
+    match Ord.compare(left_key, right_key) {
+      Less => {
+        merged = array_grow(merged, (left_key, left_value))
+        i = i + 1
+      }
+      Greater => {
+        merged = array_grow(merged, (right_key, right_value))
+        j = j + 1
+      }
+      Equal => {
+        merged = array_grow(merged, (left_key, right_value))
+        i = i + 1
+        j = j + 1
+      }
+    }
+  }
+  while i < left.len() {
+    merged = array_grow(merged, left[i])
+    i = i + 1
+  }
+  while j < right.len() {
+    merged = array_grow(merged, right[j])
+    j = j + 1
+  }
+  from_sorted_array(merged)
+}
+
+fn merge_sorted_with[K: Ord, V, E](
+  left: Array[(K, V)],
+  right: Array[(K, V)],
+  combine: fn(V, V) -> V does E,
+) -> Map[K, V] does E {
+  let mut merged: Array[(K, V)] = array_from_list([])
+  let mut i: usize = 0
+  let mut j: usize = 0
+  while i < left.len() && j < right.len() {
+    let (left_key, left_value) = left[i]
+    let (right_key, right_value) = right[j]
+    match Ord.compare(left_key, right_key) {
+      Less => {
+        merged = array_grow(merged, (left_key, left_value))
+        i = i + 1
+      }
+      Greater => {
+        merged = array_grow(merged, (right_key, right_value))
+        j = j + 1
+      }
+      Equal => {
+        merged = array_grow(merged, (left_key, combine(left_value, right_value)))
+        i = i + 1
+        j = j + 1
+      }
+    }
+  }
+  while i < left.len() {
+    merged = array_grow(merged, left[i])
+    i = i + 1
+  }
+  while j < right.len() {
+    merged = array_grow(merged, right[j])
+    j = j + 1
+  }
+  from_sorted_array(merged)
 }
 
 /// An empty map.
 pub fn new[K, V]() -> Map[K, V] { Map { tree: Empty, count: 0 } }
 
-/// A map built from `(key, value)` pairs. A later pair with the same key wins.
+/// A map built from `(key, value)` pairs. For keys that are equal by `Ord`, the first key stays
+/// and the last value wins.
 pub fn from_array[K: Ord, V](pairs: Array[(K, V)]) -> Map[K, V] {
   let mut map: Map[K, V] = new()
   let mut position = 0
@@ -235,10 +445,11 @@ pub fn from_array[K: Ord, V](pairs: Array[(K, V)]) -> Map[K, V] {
   map
 }
 
-/// A map with the same entries, except that `key` is now linked to `value`.
+/// A map with the same entries, except that `key` is now linked to `value`. If an equal key
+/// by `Ord` is already in the map, that earlier key stays and its value is replaced.
 pub fn insert[K: Ord, V](map: Map[K, V], key: K, value: V) -> Map[K, V] {
-  let count = if map.contains(key) { map.count } else { map.count + 1 }
-  Map { tree: insert_tree(map.tree, key, value), count }
+  let (tree, added) = insert_tree(map.tree, key, value)
+  Map { tree, count: if added { map.count + 1 } else { map.count } }
 }
 
 /// The value linked to `key`, if it is in the map.
@@ -250,6 +461,25 @@ pub fn get_or[K: Ord, V](map: Map[K, V], key: K, default: V) -> V {
     Some(value) => value
     None => default
   }
+}
+
+/// The value linked to `key`, or what `make` gives if `key` is not in the map.
+pub fn get_or_else[K: Ord, V, E](map: Map[K, V], key: K, make: fn() -> V does E) -> V does E {
+  match find(map.tree, key) {
+    Some(value) => value
+    None => make()
+  }
+}
+
+/// A map where the value for `key` is replaced by calling `change` on the old value, if there
+/// was one, or `None`. If an equal key by `Ord` is already in the map, that earlier key stays.
+pub fn update[K: Ord, V, E](
+  map: Map[K, V],
+  key: K,
+  change: fn(Option[V]) -> V does E,
+) -> Map[K, V] does E {
+  let (tree, added) = update_tree(map.tree, key, change)
+  Map { tree, count: if added { map.count + 1 } else { map.count } }
 }
 
 /// Whether the map has `key`.
@@ -287,9 +517,8 @@ pub fn map_values[K, V, B, E](map: Map[K, V], change: fn(K, V) -> B does E) -> M
 }
 
 /// Keeps the entries for which `condition` is true, in the order of the keys.
-pub fn filter[K: Ord, V, E](map: Map[K, V], condition: fn(K, V) -> Bool does E) -> Map[K, V]
-  does E {
-  filter_tree(map.tree, new(), condition)
+pub fn filter[K, V, E](map: Map[K, V], condition: fn(K, V) -> Bool does E) -> Map[K, V] does E {
+  from_sorted_array(collect_filtered(map.tree, array_from_list([]), condition))
 }
 
 /// Combines all entries into one value, in the order of the keys. It begins with `start`, and
@@ -302,23 +531,63 @@ pub fn fold[K, V, R, E](
   fold_tree(map.tree, start, combine)
 }
 
-/// A map with the entries of both maps. Where both have a key, `other` wins.
+/// A map with the entries of both maps. Where both have a key that is equal by `Ord`, the key
+/// of this map stays and the value from `other` wins.
 pub fn merge[K: Ord, V](map: Map[K, V], other: Map[K, V]) -> Map[K, V] {
   if map.is_empty() {
     other
-  } else {
+  } else if other.is_empty() {
+    map
+  } else if other.len() <= map.len() / 16 {
     other.fold(map, fn(combined, key, value) combined.insert(key, value))
+  } else if map.len() <= other.len() / 16 {
+    map.fold(other, fn(combined, key, value) {
+      let (tree, added) = insert_left_key_tree(combined.tree, key, value)
+      Map { tree, count: if added { combined.count + 1 } else { combined.count } }
+    })
+  } else {
+    merge_sorted(map.to_array(), other.to_array())
+  }
+}
+
+/// A map with the entries of both maps, calling `combine(mine, theirs)` for a key that both
+/// have. If two keys are equal by `Ord`, the key of this map stays.
+pub fn merge_with[K: Ord, V, E](
+  map: Map[K, V],
+  other: Map[K, V],
+  combine: fn(V, V) -> V does E,
+) -> Map[K, V] does E {
+  if map.is_empty() {
+    other
+  } else if other.is_empty() {
+    map
+  } else if other.len() <= map.len() / 16 {
+    other.fold(map, fn(combined, key, value) {
+      combined.update(key, fn(existing) match existing {
+        Some(mine) => combine(mine, value)
+        None => value
+      })
+    })
+  } else if map.len() <= other.len() / 16 {
+    map.fold(other, fn(combined, key, value) {
+      let (tree, added) = update_left_key_tree(combined.tree, key, value, combine)
+      Map { tree, count: if added { combined.count + 1 } else { combined.count } }
+    })
+  } else {
+    merge_sorted_with(map.to_array(), other.to_array(), combine)
   }
 }
 
 /// The entries of the map, in the order of the keys.
-pub fn to_array[K, V](map: Map[K, V]) -> Array[(K, V)] { entry_list(map.tree, []).to_array() }
+pub fn to_array[K, V](map: Map[K, V]) -> Array[(K, V)] {
+  collect_entries(map.tree, array_from_list([]))
+}
 
 /// The keys of the map, in order.
-pub fn keys[K, V](map: Map[K, V]) -> Array[K] { key_list(map.tree, []).to_array() }
+pub fn keys[K, V](map: Map[K, V]) -> Array[K] { collect_keys(map.tree, array_from_list([])) }
 
 /// The values of the map, in the order of their keys.
-pub fn values[K, V](map: Map[K, V]) -> Array[V] { value_list(map.tree, []).to_array() }
+pub fn values[K, V](map: Map[K, V]) -> Array[V] { collect_values(map.tree, array_from_list([])) }
 
 impl[K: Eq, V: Eq] Eq for Map[K, V] {
   fn eq(self, other: Self) -> Bool {

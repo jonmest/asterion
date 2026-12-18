@@ -1023,10 +1023,12 @@ Maps, which keep values by their keys.  The entries are kept in a balanced tree,
 /// An empty map.
 fn new[K, V]() -> Map[K, V]
 
-/// A map built from `(key, value)` pairs. A later pair with the same key wins.
+/// A map built from `(key, value)` pairs. For keys that are equal by `Ord`, the first key stays
+/// and the last value wins.
 fn from_array[K: Ord, V](pairs: Array[(K, V)]) -> Map[K, V]
 
-/// A map with the same entries, except that `key` is now linked to `value`.
+/// A map with the same entries, except that `key` is now linked to `value`. If an equal key
+/// by `Ord` is already in the map, that earlier key stays and its value is replaced.
 fn insert[K: Ord, V](map: Map[K, V], key: K, value: V) -> Map[K, V]
 
 /// The value linked to `key`, if it is in the map.
@@ -1034,6 +1036,17 @@ fn get[K: Ord, V](map: Map[K, V], key: K) -> Option[V]
 
 /// The value linked to `key`, or `default` if `key` is not in the map.
 fn get_or[K: Ord, V](map: Map[K, V], key: K, default: V) -> V
+
+/// The value linked to `key`, or what `make` gives if `key` is not in the map.
+fn get_or_else[K: Ord, V, E](map: Map[K, V], key: K, make: fn() -> V does E) -> V does E
+
+/// A map where the value for `key` is replaced by calling `change` on the old value, if there
+/// was one, or `None`. If an equal key by `Ord` is already in the map, that earlier key stays.
+fn update[K: Ord, V, E](
+  map: Map[K, V],
+  key: K,
+  change: fn(Option[V]) -> V does E,
+) -> Map[K, V] does E
 
 /// Whether the map has `key`.
 fn contains[K: Ord, V](map: Map[K, V], key: K) -> Bool
@@ -1057,8 +1070,7 @@ fn last[K, V](map: Map[K, V]) -> Option[(K, V)]
 fn map_values[K, V, B, E](map: Map[K, V], change: fn(K, V) -> B does E) -> Map[K, B] does E
 
 /// Keeps the entries for which `condition` is true, in the order of the keys.
-fn filter[K: Ord, V, E](map: Map[K, V], condition: fn(K, V) -> Bool does E) -> Map[K, V]
-  does E
+fn filter[K, V, E](map: Map[K, V], condition: fn(K, V) -> Bool does E) -> Map[K, V] does E
 
 /// Combines all entries into one value, in the order of the keys. It begins with `start`, and
 /// adds one entry at a time.
@@ -1068,8 +1080,17 @@ fn fold[K, V, R, E](
   combine: fn(R, K, V) -> R does E,
 ) -> R does E
 
-/// A map with the entries of both maps. Where both have a key, `other` wins.
+/// A map with the entries of both maps. Where both have a key that is equal by `Ord`, the key
+/// of this map stays and the value from `other` wins.
 fn merge[K: Ord, V](map: Map[K, V], other: Map[K, V]) -> Map[K, V]
+
+/// A map with the entries of both maps, calling `combine(mine, theirs)` for a key that both
+/// have. If two keys are equal by `Ord`, the key of this map stays.
+fn merge_with[K: Ord, V, E](
+  map: Map[K, V],
+  other: Map[K, V],
+  combine: fn(V, V) -> V does E,
+) -> Map[K, V] does E
 
 /// The entries of the map, in the order of the keys.
 fn to_array[K, V](map: Map[K, V]) -> Array[(K, V)]
@@ -1216,10 +1237,12 @@ Sets, which keep values without repeats.  A set is a map from its elements to `(
 /// An empty set.
 fn new[T]() -> Set[T]
 
-/// A set built from `items`, without repeats.
+/// A set built from `items`, without repeats. For elements that are equal by `Ord`, the first
+/// element stays.
 fn from_array[T: Ord](items: Array[T]) -> Set[T]
 
-/// A set with the same elements, and also `item`.
+/// A set with the same elements, and also `item`. If an equal element by `Ord` is already in
+/// the set, that earlier element stays.
 fn insert[T: Ord](set: Set[T], item: T) -> Set[T]
 
 /// Whether the set has `item`.
@@ -1240,10 +1263,12 @@ fn first[T](set: Set[T]) -> Option[T]
 /// The largest element, if the set is not empty.
 fn last[T](set: Set[T]) -> Option[T]
 
-/// The elements that are in either set, or in both.
+/// The elements that are in either set, or in both. If an element is equal by `Ord` to one in
+/// `other`, the element of this set stays.
 fn union[T: Ord](set: Set[T], other: Set[T]) -> Set[T]
 
-/// The elements that are in both sets.
+/// The elements that are in both sets. If an element is equal by `Ord` to one in `other`, the
+/// element of this set stays.
 fn intersection[T: Ord](set: Set[T], other: Set[T]) -> Set[T]
 
 /// The elements of the set that `other` does not have.
@@ -1252,8 +1277,14 @@ fn difference[T: Ord](set: Set[T], other: Set[T]) -> Set[T]
 /// Whether every element of the set is also in `other`.
 fn is_subset[T: Ord](set: Set[T], other: Set[T]) -> Bool
 
+/// Whether the two sets have no elements in common.
+fn is_disjoint[T: Ord](set: Set[T], other: Set[T]) -> Bool
+
+/// Changes each element, keeping the first of any results that are equal by `Ord`.
+fn map[T, B: Ord, E](set: Set[T], change: fn(T) -> B does E) -> Set[B] does E
+
 /// Keeps the elements for which `condition` is true, in order.
-fn filter[T: Ord, E](set: Set[T], condition: fn(T) -> Bool does E) -> Set[T] does E
+fn filter[T, E](set: Set[T], condition: fn(T) -> Bool does E) -> Set[T] does E
 
 /// Combines all elements into one value, in order. It begins with `start`, and adds one element
 /// at a time.

@@ -249,3 +249,299 @@ test "first and last elements of a set" {
   for number in 0..20000 { big = big.insert(number) }
   assert(big.first() == Some(0) && big.last() == Some(19999))
 }
+
+type UnorderedKey = { id: i32 } deriving (Eq)
+
+type TagKey = { key: i32, tag: String }
+
+impl Eq for TagKey {
+  fn eq(self, other: Self) -> Bool { self.key == other.key }
+}
+
+impl Ord for TagKey {
+  fn compare(self, other: Self) -> Ordering { Ord.compare(self.key, other.key) }
+}
+
+test "filtering an empty map or set does not need Ord" {
+  let empty_map: Map[UnorderedKey, i32] = Map.new()
+  assert(empty_map.filter(fn(_, _) true).is_empty())
+  let empty_set: Set[UnorderedKey] = Set.new()
+  assert(empty_set.filter(fn(_) true).is_empty())
+}
+
+test "equal keys by Ord keep the earlier key across operations" {
+  let first = TagKey { key: 1, tag: "first" }
+  let second = TagKey { key: 1, tag: "second" }
+
+  let from_arr = Map.from_array([(first, 10), (second, 20)])
+  assert(from_arr.to_array()[0].0.tag == "first")
+  assert(from_arr.to_array()[0].1 == 20)
+
+  let small_map = Map.from_array([(first, 10)])
+  let mut large_map = Map.from_array([(second, 20)])
+  for n in 2..40 {
+    large_map = large_map.insert(TagKey { key: n, tag: "large" }, n)
+  }
+  let merged_small_left = small_map.merge(large_map)
+  assert(merged_small_left.to_array()[0].0.tag == "first")
+  assert(merged_small_left.to_array()[0].1 == 20)
+
+  let merged_large_left = large_map.merge(small_map)
+  assert(merged_large_left.to_array()[0].0.tag == "second")
+  assert(merged_large_left.to_array()[0].1 == 10)
+
+  let small_set = Set.from_array([first])
+  let mut large_set = Set.from_array([second])
+  for n in 2..40 {
+    large_set = large_set.insert(TagKey { key: n, tag: "large" })
+  }
+  assert(small_set.union(large_set).to_array()[0].tag == "first")
+  assert(large_set.union(small_set).to_array()[0].tag == "second")
+  assert(small_set.intersection(large_set).to_array()[0].tag == "first")
+  assert(large_set.intersection(small_set).to_array()[0].tag == "second")
+
+  let equal_left_map = Map.from_array([(first, 1), (TagKey { key: 2, tag: "l2" }, 2)])
+  let equal_right_map = Map.from_array([(second, 10), (TagKey { key: 3, tag: "r3" }, 30)])
+  let merged_equal = equal_left_map.merge(equal_right_map)
+  assert(merged_equal.to_array()[0].0.tag == "first")
+  assert(merged_equal.to_array()[0].1 == 10)
+
+  let updated_map = equal_left_map.update(second, fn(old) match old {
+    Some(v) => v + 100
+    None => 0
+  })
+  assert(updated_map.len() == 2)
+  assert(updated_map.to_array()[0].0.tag == "first")
+  assert(updated_map.to_array()[0].1 == 101)
+
+  let set_from_arr = Set.from_array([first, second])
+  assert(set_from_arr.len() == 1)
+  assert(set_from_arr.to_array()[0].tag == "first")
+
+  let inserted_set = set_from_arr.insert(second)
+  assert(inserted_set.len() == 1)
+  assert(inserted_set.to_array()[0].tag == "first")
+
+  let equal_left_set = Set.from_array([first, TagKey { key: 2, tag: "l2" }])
+  let equal_right_set = Set.from_array([second, TagKey { key: 3, tag: "r3" }])
+  assert(equal_left_set.union(equal_right_set).to_array()[0].tag == "first")
+  assert(equal_left_set.intersection(equal_right_set).to_array()[0].tag == "first")
+}
+
+test "filtering large maps and sets keeps balance and order" {
+  let mut map: Map[i32, i32] = Map.new()
+  let mut set: Set[i32] = Set.new()
+  for n in 0..500 {
+    map = map.insert(n, n * 10)
+    set = set.insert(n)
+  }
+  let even_map = map.filter(fn(k, _) k % 2 == 0)
+  assert(even_map.len() == 250)
+  assert(even_map.first() == Some((0, 0)) && even_map.last() == Some((498, 4980)))
+
+  let even_set = set.filter(fn(x) x % 2 == 0)
+  assert(even_set.len() == 250)
+  assert(even_set.first() == Some(0) && even_set.last() == Some(498))
+}
+
+test "merging, union, intersection, and difference across asymmetric and large sizes" {
+  let mut large_map: Map[i32, i32] = Map.new()
+  let mut other_large_map: Map[i32, i32] = Map.new()
+  for n in 0..100 {
+    large_map = large_map.insert(n * 2, n)
+    other_large_map = other_large_map.insert(n * 2 + 1, n + 1000)
+  }
+  let small_map = Map.from_array([(0, -1), (201, -2)])
+  assert(small_map.merge(large_map).get(0) == Some(0))
+  assert(small_map.merge(large_map).get(201) == Some(-2))
+  assert(small_map.merge(large_map).len() == 101)
+  assert(large_map.merge(small_map).get(0) == Some(-1))
+  assert(large_map.merge(small_map).len() == 101)
+  assert(large_map.merge(other_large_map).len() == 200)
+
+  let mut large_set: Set[i32] = Set.new()
+  let mut other_large_set: Set[i32] = Set.new()
+  for n in 0..100 {
+    large_set = large_set.insert(n)
+    other_large_set = other_large_set.insert(n + 50)
+  }
+  let small_set = Set.from_array([0, 99, 200])
+  assert(small_set.union(large_set).len() == 101)
+  assert(large_set.union(small_set).len() == 101)
+  assert(small_set.intersection(large_set).to_array() == [0, 99])
+  assert(large_set.intersection(small_set).to_array() == [0, 99])
+  assert(small_set.difference(large_set).to_array() == [200])
+  assert(large_set.difference(small_set).len() == 98)
+  assert(!large_set.difference(small_set).contains(0))
+  assert(!large_set.difference(small_set).contains(99))
+
+  assert(large_set.union(other_large_set).len() == 150)
+  assert(large_set.intersection(other_large_set).len() == 50)
+  assert(large_set.difference(other_large_set).len() == 50)
+}
+
+test "getting a value with a fallback function" {
+  let scores = Map.from_array([("Anna", 30), ("Ben", 20)])
+  let mut calls = 0
+  let found = handle scores.get_or_else("Anna", fn() {
+    calls = calls + 1
+    Order.next()
+  }) {
+    Order.next() => resume(99)
+  }
+  assert(found == 30 && calls == 0)
+
+  let missing = handle scores.get_or_else("Cleo", fn() {
+    calls = calls + 1
+    Order.next()
+  }) {
+    Order.next() => resume(99)
+  }
+  assert(missing == 99 && calls == 1)
+
+  let ok_existing = try scores.get_or_else("Ben", fn() Fail.raise("missing"))
+  assert(ok_existing == Ok(20))
+  let failed_missing = try scores.get_or_else("Cleo", fn() Fail.raise("missing"))
+  assert(failed_missing == Err("missing"))
+}
+
+test "updating a map entry" {
+  let empty: Map[String, i32] = Map.new()
+  let first_insert = empty.update("a", fn(old) match old {
+    Some(n) => n + 1
+    None => 1
+  })
+  assert(first_insert.to_array() == [("a", 1)])
+
+  let bumped = first_insert.update("a", fn(old) match old {
+    Some(n) => n + 1
+    None => 1
+  })
+  assert(bumped.len() == 1 && bumped.to_array() == [("a", 2)])
+
+  let mut step = 0
+  let with_effect = handle bumped.update("b", fn(old) {
+    let base = old.unwrap_or(0)
+    base + Order.next()
+  }) {
+    Order.next() => {
+      step = step + 1
+      resume(step * 10)
+    }
+  }
+  assert(with_effect.to_array() == [("a", 2), ("b", 10)])
+
+  let failed = try bumped.update("a", fn(old) {
+    if old.is_some() { Fail.raise("exists") }
+    0
+  })
+  assert(failed == Err("exists"))
+}
+
+test "merging maps with a combining function" {
+  let empty: Map[i32, i32] = Map.new()
+  assert(empty.merge_with(empty, fn(a, b) a + b) == empty)
+  let small = Map.from_array([(1, 10), (2, 20)])
+  assert(empty.merge_with(small, fn(a, b) a + b) == small)
+  assert(small.merge_with(empty, fn(a, b) a + b) == small)
+
+  let left = Map.from_array([(1, 10), (2, 20), (3, 30)])
+  let right = Map.from_array([(2, 2), (3, 3), (4, 4)])
+  let combined = left.merge_with(right, fn(mine, theirs) mine - theirs)
+  assert(combined.to_array() == [(1, 10), (2, 18), (3, 27), (4, 4)])
+
+  let mut step = 0
+  let mut seen: Array[i32] = []
+  let ordered = handle left.merge_with(right, fn(mine, theirs) {
+    seen = seen.push(mine)
+    mine + theirs + Order.next()
+  }) {
+    Order.next() => {
+      step = step + 1
+      resume(step)
+    }
+  }
+  assert(seen == [20, 30])
+  assert(ordered.to_array() == [(1, 10), (2, 23), (3, 35), (4, 4)])
+
+  let mut big: Map[i32, i32] = Map.new()
+  for n in 0..100 { big = big.insert(n, n) }
+  let small_overlap = Map.from_array([(0, 5), (99, 10), (200, 1)])
+  assert(small_overlap.merge_with(big, fn(mine, theirs) mine * 1000 + theirs).get(0) == Some(5000))
+  assert(
+    small_overlap.merge_with(big, fn(mine, theirs) mine * 1000 + theirs).get(99) == Some(10099),
+  )
+  assert(
+    big.merge_with(small_overlap, fn(mine, theirs) mine * 1000 + theirs).get(99) == Some(99010),
+  )
+
+  let first = TagKey { key: 1, tag: "first" }
+  let second = TagKey { key: 1, tag: "second" }
+  let tag_small = Map.from_array([(first, 5)])
+  let mut tag_big = Map.from_array([(second, 7)])
+  for n in 2..40 { tag_big = tag_big.insert(TagKey { key: n, tag: "big" }, n) }
+  let merged_tag = tag_small.merge_with(tag_big, fn(mine, theirs) mine + theirs)
+  assert(merged_tag.to_array()[0].0.tag == "first")
+  assert(merged_tag.to_array()[0].1 == 12)
+
+  let failed = try left.merge_with(right, fn(mine, theirs) {
+    if mine == 30 { Fail.raise("boom") }
+    mine + theirs
+  })
+  assert(failed == Err("boom"))
+}
+
+test "mapping a set visits elements in order and keeps the first equal result" {
+  let empty: Set[UnorderedKey] = Set.new()
+  let mapped_empty: Set[i32] = empty.map(fn(item) item.id)
+  assert(mapped_empty.is_empty())
+
+  let set = Set.from_array([1, 2, 3, 4])
+  let doubled = set.map(fn(n) n * 2)
+  assert(doubled.to_array() == [2, 4, 6, 8])
+
+  let collapsed = set.map(fn(n) TagKey { key: n / 2, tag: "${n}" })
+  assert(collapsed.to_array().map(fn(t) t.tag) == ["1", "2", "4"])
+
+  let mut step = 0
+  let mut order_seen: Array[(i32, i32)] = []
+  let with_effect = handle set.map(fn(n) {
+    let k = Order.next()
+    order_seen = order_seen.push((k, n))
+    n + k
+  }) {
+    Order.next() => {
+      step = step + 1
+      resume(step)
+    }
+  }
+  assert(order_seen == [(1, 1), (2, 2), (3, 3), (4, 4)])
+  assert(with_effect.to_array() == [2, 4, 6, 8])
+
+  let failed = try set.map(fn(n) {
+    if n == 3 { Fail.raise("bad") }
+    n
+  })
+  assert(failed == Err("bad"))
+}
+
+test "checking whether two sets are disjoint" {
+  let empty: Set[i32] = Set.new()
+  let left = Set.from_array([1, 3, 5])
+  let right = Set.from_array([2, 4, 6])
+  let overlap_first = Set.from_array([1, 8, 9])
+  let overlap_last = Set.from_array([0, 5])
+
+  assert(empty.is_disjoint(empty))
+  assert(empty.is_disjoint(left) && left.is_disjoint(empty))
+  assert(left.is_disjoint(right) && right.is_disjoint(left))
+  assert(!left.is_disjoint(overlap_first) && !overlap_first.is_disjoint(left))
+  assert(!left.is_disjoint(overlap_last) && !overlap_last.is_disjoint(left))
+
+  let mut large: Set[i32] = Set.new()
+  for n in 0..100 { large = large.insert(n * 2) }
+  assert(Set.from_array([1, 3, 5]).is_disjoint(large))
+  assert(large.is_disjoint(Set.from_array([1, 3, 5])))
+  assert(!Set.from_array([1, 50, 5]).is_disjoint(large))
+  assert(!large.is_disjoint(Set.from_array([1, 50, 5])))
+}

@@ -3,7 +3,12 @@
 /// A set is a map from its elements to `()`, so its elements are kept in a balanced tree and are
 /// visited in order.
 
-import std/map with Map
+import std/map as map_mod with Map
+
+extern "intrinsic" {
+  fn array_from_list[T](items: List[T]) -> Array[T] does ()
+  fn array_grow[T](items: Array[T], item: T) -> Array[T] does ()
+}
 
 /// A collection of different values, with no order of adding.
 pub opaque type Set[T] = Map[T, Unit]
@@ -11,7 +16,8 @@ pub opaque type Set[T] = Map[T, Unit]
 /// An empty set.
 pub fn new[T]() -> Set[T] { Set(Map.new()) }
 
-/// A set built from `items`, without repeats.
+/// A set built from `items`, without repeats. For elements that are equal by `Ord`, the first
+/// element stays.
 pub fn from_array[T: Ord](items: Array[T]) -> Set[T] {
   let mut set: Set[T] = new()
   let mut position = 0
@@ -22,7 +28,8 @@ pub fn from_array[T: Ord](items: Array[T]) -> Set[T] {
   set
 }
 
-/// A set with the same elements, and also `item`.
+/// A set with the same elements, and also `item`. If an equal element by `Ord` is already in
+/// the set, that earlier element stays.
 pub fn insert[T: Ord](set: Set[T], item: T) -> Set[T] {
   let Set(map) = set
   Set(map.insert(item, ()))
@@ -70,35 +77,84 @@ pub fn last[T](set: Set[T]) -> Option[T] {
   }
 }
 
-/// The elements that are in either set, or in both.
+/// The elements that are in either set, or in both. If an element is equal by `Ord` to one in
+/// `other`, the element of this set stays.
 pub fn union[T: Ord](set: Set[T], other: Set[T]) -> Set[T] {
   let Set(mine) = set
   let Set(theirs) = other
-  if mine.len() <= theirs.len() {
-    Set(theirs.merge(mine))
-  } else {
-    Set(mine.merge(theirs))
-  }
+  Set(mine.merge(theirs))
 }
 
-/// The elements that are in both sets.
+/// The elements that are in both sets. If an element is equal by `Ord` to one in `other`, the
+/// element of this set stays.
 pub fn intersection[T: Ord](set: Set[T], other: Set[T]) -> Set[T] {
   if set.is_empty() || other.is_empty() {
-    new()
-  } else if set.len() <= other.len() {
-    set.filter(fn(item) other.contains(item))
-  } else {
-    other.filter(fn(item) set.contains(item))
+    return new()
   }
+  if set.len() <= other.len() / 16 {
+    return set.filter(fn(item) other.contains(item))
+  }
+  let Set(mine) = set
+  if other.len() <= set.len() / 16 {
+    let chosen = other.fold(array_from_list([]), fn(acc, item) match mine.find_key(item) {
+      Some(my_item) => array_grow(acc, my_item)
+      None => acc
+    })
+    return Set(map_mod.from_sorted_keys(chosen))
+  }
+  let left = set.to_array()
+  let right = other.to_array()
+  let mut chosen: Array[T] = array_from_list([])
+  let mut i: usize = 0
+  let mut j: usize = 0
+  while i < left.len() && j < right.len() {
+    match Ord.compare(left[i], right[j]) {
+      Less => i = i + 1
+      Greater => j = j + 1
+      Equal => {
+        chosen = array_grow(chosen, left[i])
+        i = i + 1
+        j = j + 1
+      }
+    }
+  }
+  Set(map_mod.from_sorted_keys(chosen))
 }
 
 /// The elements of the set that `other` does not have.
 pub fn difference[T: Ord](set: Set[T], other: Set[T]) -> Set[T] {
-  if other.is_empty() {
-    set
-  } else {
-    set.filter(fn(item) !other.contains(item))
+  if set.is_empty() || other.is_empty() {
+    return set
   }
+  if set.len() <= other.len() / 16 {
+    return set.filter(fn(item) !other.contains(item))
+  }
+  if other.len() <= set.len() / 16 {
+    return other.fold(set, fn(acc, item) acc.remove(item))
+  }
+  let left = set.to_array()
+  let right = other.to_array()
+  let mut chosen: Array[T] = array_from_list([])
+  let mut i: usize = 0
+  let mut j: usize = 0
+  while i < left.len() && j < right.len() {
+    match Ord.compare(left[i], right[j]) {
+      Less => {
+        chosen = array_grow(chosen, left[i])
+        i = i + 1
+      }
+      Greater => j = j + 1
+      Equal => {
+        i = i + 1
+        j = j + 1
+      }
+    }
+  }
+  while i < left.len() {
+    chosen = array_grow(chosen, left[i])
+    i = i + 1
+  }
+  Set(map_mod.from_sorted_keys(chosen))
 }
 
 /// Whether every element of the set is also in `other`.
@@ -106,19 +162,31 @@ pub fn is_subset[T: Ord](set: Set[T], other: Set[T]) -> Bool {
   if set.len() > other.len() {
     return false
   }
-  let items = set.to_array()
-  let mut position = 0
-  while position < items.len() {
-    if !other.contains(items[position]) {
-      return false
-    }
-    position = position + 1
+  let Set(mine) = set
+  mine.all_keys(fn(item) other.contains(item))
+}
+
+/// Whether the two sets have no elements in common.
+pub fn is_disjoint[T: Ord](set: Set[T], other: Set[T]) -> Bool {
+  if set.is_empty() || other.is_empty() {
+    return true
   }
-  true
+  let Set(mine) = set
+  let Set(theirs) = other
+  if set.len() <= other.len() {
+    mine.all_keys(fn(item) !other.contains(item))
+  } else {
+    theirs.all_keys(fn(item) !set.contains(item))
+  }
+}
+
+/// Changes each element, keeping the first of any results that are equal by `Ord`.
+pub fn map[T, B: Ord, E](set: Set[T], change: fn(T) -> B does E) -> Set[B] does E {
+  set.fold(new(), fn(acc, item) acc.insert(change(item)))
 }
 
 /// Keeps the elements for which `condition` is true, in order.
-pub fn filter[T: Ord, E](set: Set[T], condition: fn(T) -> Bool does E) -> Set[T] does E {
+pub fn filter[T, E](set: Set[T], condition: fn(T) -> Bool does E) -> Set[T] does E {
   let Set(map) = set
   Set(map.filter(fn(item, _) condition(item)))
 }
