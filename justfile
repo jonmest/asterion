@@ -37,6 +37,11 @@ formal:
 advisories:
     cargo deny check advisories
 
+# Installs `asterion` for this user, and `ast` as a short name for it.
+install:
+    cargo install --locked --path crates/asterion-cli
+    ln -sf asterion "${CARGO_HOME:-$HOME/.cargo}/bin/ast"
+
 # Installs the tools that the other commands need.
 tools:
     cargo install --locked ast-grep@0.51.4 cargo-deny@0.19.4 cargo-insta cargo-machete@0.9.2 cargo-nextest@0.9.128 typos-cli@1.45.1
