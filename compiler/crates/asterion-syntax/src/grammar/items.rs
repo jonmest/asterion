@@ -97,9 +97,19 @@ fn import(p: &mut Parser<'_>) {
     while p.eat(SyntaxKind::Slash) {
         p.expect(SyntaxKind::LowerIdent);
     }
-    if p.eat(SyntaxKind::Dot) {
-        import_list(p);
-    } else if p.at_word("as") && !p.at_new_statement() {
+    if p.at(SyntaxKind::Dot) && p.nth(1) == SyntaxKind::Star {
+        p.error(
+            SpecRule::MOD_09,
+            "list the names to import, as in `with Order, confirm`",
+        );
+    } else if p.at(SyntaxKind::Dot) {
+        // The form that the language had before.
+        p.error(
+            SpecRule::MOD_08,
+            "the names of an import go after `with`, as in `import domain/order with Order`",
+        );
+    }
+    if p.at_word("as") && !p.at_new_statement() {
         p.bump();
         p.expect(SyntaxKind::LowerIdent);
     }
@@ -129,26 +139,6 @@ fn imported_names(p: &mut Parser<'_>) {
         if !is_name || !p.eat(SyntaxKind::Comma) {
             break;
         }
-    }
-    list.complete(p, SyntaxKind::ImportList);
-}
-
-fn import_list(p: &mut Parser<'_>) {
-    if p.at(SyntaxKind::Star) {
-        return p.error(
-            SpecRule::MOD_09,
-            "list the names to import, as in `.{Order, confirm}`",
-        );
-    }
-    let list = p.start();
-    if p.expect(SyntaxKind::LBrace) {
-        p.list(SyntaxKind::RBrace, |p| {
-            let name = p.start();
-            if !p.eat(SyntaxKind::UpperIdent) && !p.expect(SyntaxKind::LowerIdent) {
-                return;
-            }
-            name.complete(p, SyntaxKind::ImportName);
-        });
     }
     list.complete(p, SyntaxKind::ImportList);
 }

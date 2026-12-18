@@ -7,7 +7,10 @@ import b
 >>> 2:1 MOD-07 imports go before all declarations
 
 import domain/order.*
->>> 1:21 MOD-09 list the names to import, as in `.{Order, confirm}`
+>>> 1:20 MOD-09 list the names to import, as in `with Order, confirm`
+
+import domain/order.{Order}
+>>> 1:20 MOD-08 the names of an import go after `with`, as in `import domain/order with Order`
 
 import domain/order with *
 >>> 1:26 MOD-09 list the names to import, as in `with Order, confirm`

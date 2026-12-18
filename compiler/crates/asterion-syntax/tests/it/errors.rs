@@ -61,6 +61,7 @@ fn files() {
     let mistakes = [
         "let a: i32 = 1\nimport b",
         "import domain/order.*",
+        "import domain/order.{Order}",
         "import domain/order with *",
         "import domain/order with Order,",
         "import domain/order with",

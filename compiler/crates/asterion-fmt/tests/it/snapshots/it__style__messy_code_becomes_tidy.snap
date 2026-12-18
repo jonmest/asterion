@@ -4,7 +4,7 @@ expression: formatted
 ---
 /// About the module.
 
-import domain/order.{Order, confirm}
+import domain/order with Order, confirm
 import util/json as j
 
 // about f
