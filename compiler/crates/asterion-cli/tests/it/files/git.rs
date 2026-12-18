@@ -191,6 +191,33 @@ fn a_package_whose_files_were_changed_is_rejected() {
     );
 }
 
+#[cfg(target_os = "linux")]
+// [PKG-13]
+#[test]
+fn a_commit_with_files_whose_names_differ_only_in_case_is_rejected() {
+    let world = World::new("git_case_clash");
+    commit(&world.repository, 1);
+    fs::write(
+        world.repository.join("src/Order.ast"),
+        "pub fn upper() -> i32 { 1 }\n",
+    )
+    .unwrap();
+    fs::write(
+        world.repository.join("src/order.ast"),
+        "pub fn lower() -> i32 { 2 }\n",
+    )
+    .unwrap();
+    git(&world.repository, &["add", "."]);
+    git(&world.repository, &["commit", "--quiet", "-m", "case"]);
+    let id = git(&world.repository, &["rev-parse", "HEAD"]);
+    world.depend_on(&id);
+    assert_eq!(
+        world.problem(),
+        "the package `json` has the files `src/Order.ast` and `src/order.ast`, whose names \
+         differ only in upper and lower case: not every system can hold both\n"
+    );
+}
+
 // [PKG-13]
 #[test]
 fn a_commit_that_does_not_exist_is_reported() {

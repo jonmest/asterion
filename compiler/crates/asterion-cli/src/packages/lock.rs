@@ -1,5 +1,6 @@
 //! `asterion.lock`, which says exactly what each package from Git consists of (PKG-08).
 
+use std::collections::BTreeMap;
 use std::fmt::{self, Display, Formatter, Write as _};
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
@@ -73,6 +74,12 @@ pub(crate) enum LockError {
         locked: Option<String>,
         actual: String,
     },
+    /// Two files of a package have paths that differ only in upper and lower case.
+    CaseClash {
+        name: String,
+        first: String,
+        second: String,
+    },
 }
 
 impl Display for LockError {
@@ -109,6 +116,15 @@ impl Display for LockError {
                      {actual}. Run `asterion update` to write it anew"
                 ),
             },
+            Self::CaseClash {
+                name,
+                first,
+                second,
+            } => write!(
+                f,
+                "the package `{name}` has the files `{first}` and `{second}`, whose names differ \
+                 only in upper and lower case: not every system can hold both"
+            ),
         }
     }
 }
@@ -131,7 +147,7 @@ pub(crate) fn check(folder: &Path, fetched: &[Fetched], mode: Mode) -> Result<()
     fetched.sort();
     fetched.dedup();
     for package in fetched {
-        let sha256 = hash_of_folder(&package.checkout).map_err(failed)?;
+        let sha256 = hash_of_folder(&package.checkout, &package.name, &path)?;
         let version = package.version.to_string();
         match entries.iter().find(|entry| entry.name == package.name) {
             Some(entry) if entry.commit != package.commit => {
@@ -182,13 +198,10 @@ pub(crate) fn check_checkout(
     checkout: &Path,
 ) -> Result<(), LockError> {
     let has_commit = |entry: &Entry| same_commit(&entry.commit, commit);
-    if !entries.iter().any(has_commit) {
+    let Some(first) = entries.iter().find(|entry| has_commit(entry)) else {
         return Ok(());
-    }
-    let sha256 = hash_of_folder(checkout).map_err(|error| LockError::Disk {
-        path: folder.join(FILE),
-        error,
-    })?;
+    };
+    let sha256 = hash_of_folder(checkout, &first.name, &folder.join(FILE))?;
     for entry in entries {
         if same_commit(&entry.commit, commit) && entry.sha256 != sha256 {
             return Err(LockError::Content {
@@ -320,19 +333,35 @@ pub(crate) fn hash(bytes: &[u8]) -> String {
 }
 
 /// The SHA-256 of all files in a folder: the path, the length, and the content of each, in the
-/// order of the paths.
-fn hash_of_folder(folder: &Path) -> io::Result<String> {
+/// order of the paths. Two paths that differ only in upper and lower case are an error (PKG-13).
+fn hash_of_folder(folder: &Path, package: &str, lock_file: &Path) -> Result<String, LockError> {
+    let failed = |error| LockError::Disk {
+        path: lock_file.to_owned(),
+        error,
+    };
     let mut files = Vec::new();
-    for file in disk::all_files(folder)? {
+    for file in disk::all_files(folder).map_err(failed)? {
         let inside = file.strip_prefix(folder).unwrap_or(&file);
         let parts = inside.iter().map(|part| part.to_string_lossy());
         files.push((parts.collect::<Vec<_>>().join("/"), file));
     }
     // The same on every system, whatever it separates the parts of a path with.
     files.sort();
+    let mut seen: BTreeMap<String, String> = BTreeMap::new();
+    for (path, _) in &files {
+        let lower = path.to_lowercase();
+        if let Some(first) = seen.get(&lower) {
+            return Err(LockError::CaseClash {
+                name: package.to_owned(),
+                first: first.clone(),
+                second: path.clone(),
+            });
+        }
+        seen.insert(lower, path.clone());
+    }
     let mut all = Sha256::new();
     for (name, file) in files {
-        let content = disk::read(&file)?;
+        let content = disk::read(&file).map_err(failed)?;
         let length = u64::try_from(content.len()).unwrap_or(u64::MAX);
         all.update(name.as_bytes());
         all.update([0]);
