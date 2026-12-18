@@ -264,6 +264,46 @@ fn javascript_cannot_catch_a_panic() {
     assert_eq!(outcome.code, Some(101));
 }
 
+const CAUGHT_DEEP: &str = r#"import std/console.{Console}
+
+type Point = { x: i32 }
+
+extern "js" from "./page.js" {
+  fn swallow(run: fn() -> Unit) -> i32 does ()
+  fn hidden(run: fn() -> Unit) -> Point does ()
+}
+
+fn deep(number: i32) -> i32 { 1 + deep(number) }
+
+fn main() -> Unit does Console {
+  Console.print("${swallow(|| { let _ = deep(0) })}")
+}
+
+test "in a field" {
+  assert(hidden(|| assert(false)).x == 1)
+}
+"#;
+
+// [FFI-23], [PRG-05]
+#[test]
+fn javascript_cannot_catch_a_panic_in_other_ways() {
+    let page = "export const swallow = (run) => {\n  try {\n    run();\n  } catch {}\n  return \
+                42;\n};\nexport const hidden = (run) => ({\n  get x() {\n    return \
+                swallow(run) - 41;\n  },\n});\n";
+    let folder = folder::empty("foreign_caught_deep");
+    fs::write(folder.join("src/main.ast"), CAUGHT_DEEP).unwrap();
+    fs::write(folder.join("src/page.js"), page).unwrap();
+    let outcome = run(&folder);
+    assert_eq!(outcome.output, "");
+    let message = "panic: foreign code went on after a panic\n";
+    assert_eq!(outcome.errors, message);
+    assert_eq!(outcome.code, Some(101));
+    let tested = program::asterion(&["test", folder.to_str().unwrap()]);
+    let expected = "failed main: in a field: foreign code went on after a panic\n0 of 1 tests \
+                    passed\n";
+    assert_eq!(String::from_utf8(tested.stdout).unwrap(), expected);
+}
+
 const DEEP: &str = r#"import std/foreign.{IO}
 
 extern "js" from "./page.js" {

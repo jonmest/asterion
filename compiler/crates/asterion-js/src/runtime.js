@@ -385,7 +385,13 @@ const $ = (() => {
     (...values) => {
       if (isRunning) {
         back();
-        return run(...values);
+        try {
+          return run(...values);
+        } catch (error) {
+          // Foreign code can catch this too.
+          if (error instanceof RangeError) hasPanicked = true;
+          throw error;
+        }
       }
       if (hasPanicked) return undefined;
       isRunning = true;
@@ -450,11 +456,14 @@ const $ = (() => {
   for (const type of Object.keys(integers)) foreign[type] = foreignInteger(type);
   const fromForeign = (name, check, value, isPassed = false) => {
     if (!isPassed) back();
-    return check(value, (type) => {
+    const checked = check(value, (type) => {
       const what = type === "a record" ? type : `\`${type}\``;
       const did = isPassed ? "called a function with" : "returned";
       panic(`the foreign function \`${name}\` ${did} a value that is not ${what}`);
     });
+    // Reading a field can run foreign code, which can call the program and catch its panic.
+    back();
+    return checked;
   };
 
   // The handlers for the effects of the system.
