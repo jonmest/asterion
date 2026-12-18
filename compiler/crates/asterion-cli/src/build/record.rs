@@ -165,19 +165,38 @@ impl Build<'_> {
     }
 }
 
-/// The names of the files that the build with this file wrote, with `/` between the parts. A
-/// name that does not stay inside the folder is left out, because the file can come from anyone.
-pub(crate) fn files_of(record: &str) -> Vec<String> {
+/// A file that an earlier build says it wrote.
+pub(crate) struct Earlier {
+    /// Its path in the folder of the build, with `/` between the parts.
+    pub(crate) name: String,
+    /// The SHA-256 that the file had.
+    pub(crate) sha256: String,
+}
+
+/// The files that the build with this file wrote. A name that does not stay inside the folder
+/// is left out, because the file can come from anyone.
+pub(crate) fn files_of(record: &str) -> Vec<Earlier> {
     let Some((_, output)) = record.split_once("\"output\": {") else {
         return Vec::new();
     };
     let lines = output.lines().map(str::trim);
-    let names = lines.filter_map(|line| Some(line.strip_prefix('"')?.split_once("\": \"")?.0));
-    let is_inside = |name: &&str| {
+    let lines = lines.take_while(|line| !line.starts_with('}'));
+    let files = lines.filter_map(|line| {
+        let (name, sha256) = line.strip_prefix('"')?.split_once("\": \"")?;
+        let sha256 = sha256.trim_end_matches(',').strip_suffix('"')?;
+        Some((name, sha256))
+    });
+    let is_inside = |name: &str| {
         let mut parts = Path::new(name).components();
-        !name.contains('\\') && parts.all(|part| matches!(part, Component::Normal(_)))
+        let is_plain = !name.is_empty() && !name.contains('\\');
+        is_plain && parts.all(|part| matches!(part, Component::Normal(_)))
     };
-    names.filter(is_inside).map(str::to_owned).collect()
+    let files = files.filter(|(name, _)| is_inside(name));
+    let files = files.map(|(name, sha256)| Earlier {
+        name: name.to_owned(),
+        sha256: sha256.to_owned(),
+    });
+    files.collect()
 }
 
 /// Lines between brackets, each on its own line.
@@ -223,8 +242,14 @@ mod tests {
     #[test]
     fn only_files_inside_the_folder_are_taken_from_an_earlier_build() {
         let record = "{\n  \"input\": \"1\",\n  \"output\": {\n    \"foreign/a.js\": \"2\",\n    \
-                      \"../away.js\": \"3\",\n    \"/etc/passwd\": \"4\",\n    \"main.js\": \"5\"\n  }\n}\n";
-        assert_eq!(files_of(record), ["foreign/a.js", "main.js"]);
+                      \"../away.js\": \"3\",\n    \"/etc/passwd\": \"4\",\n    \"\": \"6\",\n    \
+                      \"main.js\": \"5\"\n  },\n  \"after\": \"7\"\n}\n";
+        let files = files_of(record);
+        let files: Vec<_> = files
+            .iter()
+            .map(|file| (&*file.name, &*file.sha256))
+            .collect();
+        assert_eq!(files, [("foreign/a.js", "2"), ("main.js", "5")]);
         assert!(files_of("{}").is_empty());
     }
 

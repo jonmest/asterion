@@ -4,7 +4,7 @@ use std::io::{self, Write};
 use std::path::Path;
 use std::process::ExitCode;
 
-use crate::build::record::{self, Build, File};
+use crate::build::record::{self, Build, Earlier, File};
 use crate::disk;
 use crate::packages::lock::{self, Entry};
 use crate::packages::search::{self, PackageError};
@@ -108,9 +108,14 @@ fn remove_old<'build>(to: &Path, files: impl Iterator<Item = &'build File>) -> i
         return Ok(());
     };
     let kept: Vec<_> = files.map(|file| file.name.as_str()).collect();
-    for name in record::files_of(&String::from_utf8_lossy(&before)) {
+    for Earlier { name, sha256 } in record::files_of(&String::from_utf8_lossy(&before)) {
         // The earlier file can come from anyone. A link in its path would lead out of the folder.
         if kept.contains(&name.as_str()) || goes_through_link(to, &name) {
+            continue;
+        }
+        // Only a file that is still what the earlier build wrote is removed.
+        let is_written = disk::read(&to.join(&name)).is_ok_and(|now| lock::hash(&now) == sha256);
+        if !is_written {
             continue;
         }
         match disk::remove(&to.join(&name)) {

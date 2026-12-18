@@ -9,6 +9,7 @@ use std::process::ExitCode;
 use std::slice;
 
 use crate::packages::lock::{self, Entry, Fetched, Mode};
+use crate::packages::manifest::Commit;
 use crate::packages::search::PackageError;
 use crate::packages::workspace::{self, WorkspaceError};
 use crate::packages::{git, manifest, search};
@@ -94,6 +95,20 @@ pub(crate) fn two_commits(path: &Path) -> Option<PackageError> {
     is_this.then_some(problem)
 }
 
+/// How two commits that differ are written. The same commit can be named with another address
+/// or folder, and then those are shown too.
+fn written_apart(one: &Commit, other: &Commit) -> [String; 2] {
+    let is_same_id = one.id == other.id;
+    [one, other].map(|commit| {
+        let folder = commit.folder.as_deref().unwrap_or(".");
+        if is_same_id {
+            format!("{} of {}, folder `{folder}`", commit.id, commit.url)
+        } else {
+            commit.id.clone()
+        }
+    })
+}
+
 /// Finds the packages from Git of the program at `path`. In a workspace, those of all its
 /// packages are found, because they share one `asterion.lock` and one commit of each (PKG-04).
 fn scope(path: &Path) -> Result<Scope, PackageError> {
@@ -107,7 +122,7 @@ fn scope(path: &Path) -> Result<Scope, PackageError> {
                 return Err(PackageError::Workspace(WorkspaceError::TwoCommits {
                     path: lock.join(manifest::FILE),
                     name: package.name,
-                    commits: [other.commit.id.clone(), package.commit.id],
+                    commits: written_apart(&other.commit, &package.commit),
                 }));
             }
             fetched.push(package);
@@ -131,7 +146,8 @@ fn refuse(name: &str, too_low: &TooLow, err: &mut impl Write) -> io::Result<()> 
         ),
         Ordering::Greater => format!(
             "`{name}` changed more than its version says: with these changes, {now} after \
-             {before} has to be at least {least}"
+             {before} has to be {}",
+            before.needs_after(*least)
         ),
     };
     writeln!(

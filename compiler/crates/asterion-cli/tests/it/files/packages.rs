@@ -1019,7 +1019,40 @@ fn the_message_about_a_low_version_fits_a_version_with_a_tag() {
         "the version is 2.0.0-beta.1, and the earlier one is 2.0.0: it has to be 2.0.0 or higher\n"
     );
     assert_eq!(
+        problem("version_tag_other", ("2.0.0-beta.1", old), ("2.0.1", new)),
+        "the version is 2.0.1, and the earlier one is 2.0.0-beta.1: it has to be a later \
+         version with the numbers 2.0.0, or at least 3.0.0\n"
+    );
+    assert_eq!(
         problem("version_same_changed", ("2.0.0", old), ("2.0.0", new)),
         "the version is 2.0.0, and the earlier one is 2.0.0: it has to be at least 3.0.0\n"
+    );
+}
+
+#[cfg(unix)]
+// [PKG-04]
+#[test]
+fn a_link_to_a_package_of_another_workspace_is_not_a_package_of_this_one() {
+    use std::os::unix::fs::symlink;
+
+    let folder = workspace("workspace_link_nested", "[\"shop\", \"link\"]");
+    let inner = "[workspace]\npackages = [\"check\"]\n";
+    fs::write(folder.join("tools/asterion.toml"), inner).unwrap();
+    symlink(folder.join("tools/check"), folder.join("link")).unwrap();
+    let output = program::asterion(&["test", folder.to_str().unwrap()]);
+    assert_eq!(output.status.code(), Some(1));
+    let errors = String::from_utf8(output.stderr).unwrap();
+    assert!(
+        errors.contains("the package `link` is inside of another workspace, tools,"),
+        "{errors}"
+    );
+    // A link that leads out is outside, whatever is there.
+    let folder = workspace("workspace_link_away/inside", "[\"shop\", \"away\"]");
+    symlink(folder.parent().unwrap(), folder.join("away")).unwrap();
+    let output = program::asterion(&["test", folder.to_str().unwrap()]);
+    let errors = String::from_utf8(output.stderr).unwrap();
+    assert!(
+        errors.contains("`away` has to be a folder inside the workspace"),
+        "{errors}"
     );
 }

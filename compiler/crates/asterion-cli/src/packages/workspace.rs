@@ -202,19 +202,24 @@ pub(crate) fn at(folder: &Path) -> Result<Option<Workspace>, WorkspaceError> {
     for member in listed {
         let path = file.clone();
         let inside = folder.join(&member);
-        let is_workspace = is_inside(&member) && listed_in(&inside)?.is_some();
-        if is_workspace || (is_inside(&member) && !disk::is_file(&inside.join(FILE))) {
+        if !is_inside(&member) {
+            return Err(WorkspaceError::Outside { path, member });
+        }
+        let Ok(full) = disk::full_path(&inside) else {
+            return Err(WorkspaceError::NoPackage { path, member });
+        };
+        // A link could lead out of the workspace, to a package with another `asterion.lock`.
+        // Nothing is read there.
+        if !full.starts_with(&root) {
+            return Err(WorkspaceError::Outside { path, member });
+        }
+        if listed_in(&inside)?.is_some() || !disk::is_file(&inside.join(FILE)) {
             return Err(WorkspaceError::NoPackage { path, member });
         }
-        // A link could lead out of the workspace, to a package with another `asterion.lock`.
-        let full = disk::full_path(&inside).ok();
-        let Some(full) = full.filter(|full| is_inside(&member) && full.starts_with(&root)) else {
-            return Err(WorkspaceError::Outside { path, member });
-        };
         if seen.contains(&full) {
             return Err(WorkspaceError::Twice { path, member });
         }
-        if let Some(inner) = between(folder, &member) {
+        if let Some(inner) = between(&root, &full) {
             return Err(WorkspaceError::Nested {
                 path,
                 member,
@@ -234,14 +239,15 @@ fn listed_in(folder: &Path) -> Result<Option<Vec<String>>, WorkspaceError> {
     listed(&folder.join(FILE))
 }
 
-/// The folder of a workspace between `folder` and its package `member`, if there is one. The
-/// package would belong to that one, and use its `asterion.lock`.
-fn between(folder: &Path, member: &str) -> Option<PathBuf> {
-    let member = folder.join(member);
+/// The folder of a workspace between the workspace in `root` and its package in `member`, if
+/// there is one. The package would belong to that one, and use its `asterion.lock`. Both paths
+/// are without links, and the result is inside `root`.
+fn between(root: &Path, member: &Path) -> Option<PathBuf> {
     let above = member.ancestors().skip(1);
-    let inner = above.take_while(|inner| *inner != folder);
+    let mut inner = above.take_while(|inner| *inner != root);
     let has_workspace = |inner: &&Path| matches!(table(&inner.join(FILE)), Ok(Some(_)));
-    inner.into_iter().find(has_workspace).map(Path::to_owned)
+    let inner = inner.find(has_workspace)?;
+    Some(inner.strip_prefix(root).unwrap_or(inner).to_owned())
 }
 
 /// The workspace that the package in the folder `path` belongs to: the nearest folder above it

@@ -154,10 +154,9 @@ pub(crate) fn check(
     };
     if let Some(least) = comparison.needed() {
         let needs = match now.cmp(before) {
-            Ordering::Greater => format!("at least {least}"),
             // Nothing changed, so the same version would do.
             Ordering::Less if comparison.changes.is_empty() => format!("{before} or higher"),
-            Ordering::Less | Ordering::Equal => before.needs_after(least),
+            Ordering::Less | Ordering::Equal | Ordering::Greater => before.needs_after(least),
         };
         writeln!(
             err,

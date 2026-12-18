@@ -230,6 +230,20 @@ fn a_build_removes_what_an_earlier_build_wrote_and_it_does_not() {
     assert!(!dist.join("foreign").exists());
 }
 
+// [ARC-25]
+#[test]
+fn a_build_keeps_a_file_of_an_earlier_build_that_was_changed_since() {
+    let folder = with_page("build_changed");
+    built(&folder);
+    let draw = folder.join("dist/foreign/ui/parts/draw.js");
+    fs::write(&draw, "mine").unwrap();
+    let main = "import std/console with Console\n\n\
+                fn main() -> Unit does Console { Console.print_line(\"plain\") }\n";
+    fs::write(folder.join("src/main.ast"), main).unwrap();
+    succeed(&["build", folder.to_str().unwrap()]);
+    assert_eq!(fs::read_to_string(&draw).unwrap(), "mine");
+}
+
 #[cfg(unix)]
 // [ARC-25]
 #[test]
