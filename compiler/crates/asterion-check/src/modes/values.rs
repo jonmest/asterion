@@ -225,7 +225,9 @@ impl Values<'_> {
         if let Expr::Embedded(value) = content {
             // The function `embed` can take a `local` value. Without one, the value itself goes
             // into the array.
-            if self.passed.kept.contains(value) {
+            if self.passed.stored.contains(value) {
+                self.keep(*value, Use::Stored);
+            } else if self.passed.kept.contains(value) {
                 self.keep(*value, Use::Passed);
             } else {
                 self.value(*value);

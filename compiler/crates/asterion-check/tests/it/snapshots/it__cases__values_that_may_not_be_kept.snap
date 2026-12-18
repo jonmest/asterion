@@ -338,3 +338,23 @@ fn other_of_two(n: local Node) -> Node { match n { Wrap(all) | all @ Leaf => all
 => main:35 error[MODE-04] `body`: `body` is `local`, so it cannot be used after `resume`, when the code that passed it has gone on
 => main:40 error[MODE-05] `all`: `n` is `local`, so it cannot be returned
 => main:41 error[MODE-05] `all`: `n` is `local`, so it cannot be returned
+
+trait Reader { fn read(local self) -> fn() -> i32 }
+impl Reader for fn() -> i32 { fn read(local self) -> fn() -> i32 { self } }
+fn advised(f: fn() -> i32) -> fn() -> i32 { f }
+=> main:2 error[MODE-05] `self`: `self` is `local`, so it cannot be returned
+=> main:3 error[MODE-05] `f`: `f` is `local`, so it cannot be returned (a function that is passed is `local`; write `kept` before the type of `f` to keep it)
+
+type Tx = { id: i32 }
+type Value = | Number(i32) | Whole(Tx)
+fn embed(tx: Tx) -> Value { Whole(tx) }
+fn sql(text: Array[String], values: local Array[Value]) -> usize { 0 }
+fn kept_by_embed(tx: local Tx) -> usize { sql"x = ${tx}" }
+fn fine(tx: Tx) -> usize { sql"x = ${tx}" }
+=> main:5 error[MODE-05] `tx`: `tx` is `local`, so it cannot be passed to a parameter that may keep it
+
+type Tx = { id: i32 }
+fn plain(text: Array[String], values: local Array[Tx]) -> usize { 0 }
+fn stored_as_it_is(tx: local Tx) -> usize { plain"x = ${tx}" }
+fn fine(tx: Tx) -> usize { plain"x = ${tx}" }
+=> main:3 error[MODE-05] `tx`: `tx` is `local`, so it cannot be put into another value

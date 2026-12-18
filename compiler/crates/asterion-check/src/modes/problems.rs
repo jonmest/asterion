@@ -1,7 +1,7 @@
 //! The reports about `local` values that would be kept.
 
 use asterion_diag::{Location, Report};
-use asterion_resolve::LocalId;
+use asterion_resolve::{LocalId, SignatureKind, TypeRef};
 use asterion_spec::SpecRule;
 
 use crate::checker::Checker;
@@ -79,8 +79,18 @@ impl Checker<'_, '_> {
         }
         let ty = self.found.locals.get(&limit.variable)?;
         // The parameter of a closure or of a clause has its type from somewhere else.
-        let is_own = self.body.parameters.contains(&limit.variable);
-        if !is_own || !matches!(self.unifier.get(*ty), Ty::Function(_)) {
+        let mut own = self.body.parameters.iter();
+        let position = own.position(|parameter| *parameter == limit.variable)?;
+        let SignatureKind::Function(function) = &self.signature.kind else {
+            return None;
+        };
+        // `kept` can be written only where the type of a function is written without a mode.
+        let written = function.parameters.get(position)?.ty;
+        let has_mode = matches!(
+            self.signature.types[written].content,
+            TypeRef::WithModes(..) | TypeRef::Own(_)
+        );
+        if has_mode || !matches!(self.unifier.get(*ty), Ty::Function(_)) {
             return None;
         }
         let advice = format!(

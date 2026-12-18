@@ -23,6 +23,7 @@ impl Checker<'_, '_> {
         self.scopes.push(Scope::Handler {
             performed: Vec::new(),
             handled: Vec::new(),
+            is_deferred: true,
         });
         self.without_resume(Impossible::Deferred, |checker| {
             checker.expr(value, Some(unit))

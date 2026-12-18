@@ -30,3 +30,6 @@ fn three(f: fn() -> i32 does Ask) -> i32 {
   let result = handle f() { Ask.ask() => { asked = asked + 1; while asked > 5 { break }; resume(asked) } }
   result + asked
 }
+----
+trait Counter { fn grow(self) -> Unit }
+impl Counter for i32 { fn grow(self) -> Unit { self = 1 } }

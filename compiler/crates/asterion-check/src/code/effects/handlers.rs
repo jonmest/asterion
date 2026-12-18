@@ -87,6 +87,7 @@ impl<'program> Checker<'program, '_> {
         self.scopes.push(Scope::Handler {
             performed: Vec::new(),
             handled: handled.collect(),
+            is_deferred: false,
         });
         let wanted = want.filter(|_| handle.on_return.is_none());
         let value = self.without_resume(Impossible::Nested, |checker| {

@@ -238,3 +238,19 @@ fn replaced() -> i32 {
 }
 fn one_of_two(n: local Node) -> Node { match n { all @ Leaf | Wrap(all) => all } }
 fn other_of_two(n: local Node) -> Node { match n { Wrap(all) | all @ Leaf => all } }
+----
+trait Reader { fn read(local self) -> fn() -> i32 }
+impl Reader for fn() -> i32 { fn read(local self) -> fn() -> i32 { self } }
+fn advised(f: fn() -> i32) -> fn() -> i32 { f }
+----
+type Tx = { id: i32 }
+type Value = | Number(i32) | Whole(Tx)
+fn embed(tx: Tx) -> Value { Whole(tx) }
+fn sql(text: Array[String], values: local Array[Value]) -> usize { 0 }
+fn kept_by_embed(tx: local Tx) -> usize { sql"x = ${tx}" }
+fn fine(tx: Tx) -> usize { sql"x = ${tx}" }
+----
+type Tx = { id: i32 }
+fn plain(text: Array[String], values: local Array[Tx]) -> usize { 0 }
+fn stored_as_it_is(tx: local Tx) -> usize { plain"x = ${tx}" }
+fn fine(tx: Tx) -> usize { plain"x = ${tx}" }

@@ -193,7 +193,10 @@ impl Checker<'_, '_> {
             });
             patterns.any(is_whole)
         });
-        is_in_let || self.body.parameters.contains(&local)
+        // `mut` cannot be written before `self`.
+        let name = self.body.locals[local].name;
+        let is_self = name == self.context.program().symbols.intern("self");
+        is_in_let || (self.body.parameters.contains(&local) && !is_self)
     }
 
     // [EXP-22]

@@ -61,3 +61,8 @@ fn three(f: fn() -> i32 does Ask) -> i32 {
 }
 => main:3 error[EXP-22] `return 1`: `return` cannot leave a handler clause
 => main:6 error[EFF-14] `resume`: a loop cannot `resume`, because it could do that more than once
+
+trait Counter { fn grow(self) -> Unit }
+impl Counter for i32 { fn grow(self) -> Unit { self = 1 } }
+=> main:2 error[EXP-07] `self`: `self` cannot be changed [line 2: `mut` cannot be written here; copy it first, as in `let mut new = self`]
+=> main:2 error[GRM-10] `=`: only variables and their fields and elements can be assigned

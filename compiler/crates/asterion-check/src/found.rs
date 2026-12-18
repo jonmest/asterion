@@ -58,6 +58,8 @@ pub(crate) struct Found {
 pub(crate) struct Passed {
     /// The arguments for parameters that may keep them.
     pub(crate) kept: UnorderedSet<ExprId>,
+    /// The values in a text with a function before it that go into the array as they are.
+    pub(crate) stored: UnorderedSet<ExprId>,
     /// The parameters of closures and of the clauses of `handle` that are `local`.
     pub(crate) local: UnorderedSet<PatternId>,
     /// The parameters of the declaration that are `local`.

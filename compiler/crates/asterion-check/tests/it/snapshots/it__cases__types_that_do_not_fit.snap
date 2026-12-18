@@ -95,6 +95,10 @@ fn h() -> i32 { 1 + ?more }
 effect Ask { fn ask() -> i32 }
 fn with_effects[E](f: fn() -> i32 does E) -> i32 does (Ask, Fail[String], E) { ?rest }
 fn handled() -> i32 { handle ?body { Ask.ask() => resume(1) } }
+effect Log { fn write(x: i32) -> Unit }
+fn twice() -> i32 does Ask, Log { handle ?body { Log.write(_) => resume(0), Ask.ask() => resume(1) } }
+fn open() -> i32 { let run = || handle ?body { Ask.ask() => resume(1) }; run() }
+fn deferred() -> Unit does Fail[String] { defer ?later; () }
 fn tried() -> Result[i32, String] { try ?body }
 fn in_closure() -> fn() -> i32 does Ask { || ?rest }
 fn unknown() -> i32 { let f = || ?rest; f() }
@@ -106,10 +110,15 @@ fn unknown() -> i32 { let f = || ?rest; f() }
 => main:5 warning[TYP-18] `?rest`: `?rest` still has to be written, and should be `i32` (`f` is `fn() -> i32 does E`) (the code here can have the effects `E`, `Ask`, `Fail[String]`)
 => main:6 warning[TYP-18] `?body`: `?body` still has to be written, and should be `i32` (the code here can have the effects `Ask`)
 => main:6 error[EFF-30] `ask`: the code does not have the effect `Ask`, so this never runs
-=> main:7 error[EFF-19] `try ?body`: nothing here can fail with `String`
-=> main:7 warning[TYP-18] `?body`: `?body` still has to be written, and should be `i32` (the code here can have the effects `Fail[String]`)
-=> main:8 warning[TYP-18] `?rest`: `?rest` still has to be written, and should be `i32` (the code here can have the effects `Ask`)
-=> main:9 warning[TYP-18] `?rest`: `?rest` still has to be written, and should be `i32`
+=> main:8 warning[TYP-18] `?body`: `?body` still has to be written, and should be `i32` (the code here can have the effects `Log`, `Ask`)
+=> main:8 error[EFF-30] `write`: the code does not have the effect `Log`, so this never runs
+=> main:9 warning[TYP-18] `?body`: `?body` still has to be written, and should be `_`
+=> main:9 error[EFF-30] `ask`: the code does not have the effect `Ask`, so this never runs
+=> main:10 warning[TYP-18] `?later`: `?later` still has to be written, and should be `Unit`
+=> main:11 error[EFF-19] `try ?body`: nothing here can fail with `String`
+=> main:11 warning[TYP-18] `?body`: `?body` still has to be written, and should be `i32` (the code here can have the effects `Fail[String]`)
+=> main:12 warning[TYP-18] `?rest`: `?rest` still has to be written, and should be `i32` (the code here can have the effects `Ask`)
+=> main:13 warning[TYP-18] `?rest`: `?rest` still has to be written, and should be `i32`
 
 type Seq[T] = | Empty | Link(T, Seq[T])
 fn f[T](x: Seq[T]) -> Seq[T] { Link(x, Empty) }

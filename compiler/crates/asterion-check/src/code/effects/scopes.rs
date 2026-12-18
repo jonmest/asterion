@@ -22,6 +22,9 @@ pub(crate) enum Scope {
     Handler {
         performed: Vec<Performed>,
         handled: Vec<Handled>,
+        /// Whether this is the code of a `defer`, which catches nothing but cannot be stopped
+        /// (EXP-36).
+        is_deferred: bool,
     },
 }
 
@@ -70,8 +73,9 @@ pub(crate) struct Allowed {
     handled: Vec<Handled>,
     /// Those of the function or closure around it.
     row: Option<TyId>,
-    /// Whether that function or closure can have any effect, as a test can.
-    is_open: bool,
+    /// Whether the effects cannot be listed: the function or closure can have any effect, as a
+    /// test can, or the code is in a `defer`, which can have only some of them.
+    is_unclear: bool,
 }
 
 impl Checker<'_, '_> {
@@ -81,10 +85,17 @@ impl Checker<'_, '_> {
         let mut allowed = Allowed::default();
         for scope in self.scopes.iter().rev() {
             match scope {
-                Scope::Handler { handled, .. } => allowed.handled.extend(handled),
+                Scope::Handler {
+                    handled,
+                    is_deferred,
+                    ..
+                } => {
+                    allowed.handled.extend(handled);
+                    allowed.is_unclear |= *is_deferred;
+                }
                 Scope::Function { row, .. } => {
                     allowed.row = Some(*row);
-                    allowed.is_open = self.unifier.effects(*row).rest.is_some();
+                    allowed.is_unclear |= self.unifier.effects(*row).rest.is_some();
                     break;
                 }
             }
@@ -104,16 +115,16 @@ impl Checker<'_, '_> {
             names.push(format!("`{name}`"));
         }
         let effects = self.unifier.effects(allowed.row?);
-        if effects.error.is_some() || (allowed.is_open && names.is_empty()) {
+        // A list of only some of the effects would say that the others are not allowed.
+        if effects.error.is_some() || allowed.is_unclear {
             return None;
         }
-        names.extend(
-            effects
-                .known
-                .iter()
-                .map(|effect| format!("`{}`", writer.text(*effect))),
-        );
-        names.dedup();
+        for effect in &effects.known {
+            let name = format!("`{}`", writer.text(*effect));
+            if !names.contains(&name) {
+                names.push(name);
+            }
+        }
         if names.is_empty() {
             return Some("the code here can have no effects".to_owned());
         }

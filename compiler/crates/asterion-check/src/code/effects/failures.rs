@@ -49,6 +49,7 @@ impl Checker<'_, '_> {
         self.scopes.push(Scope::Handler {
             performed: Vec::new(),
             handled: vec![handled],
+            is_deferred: false,
         });
         let ok = self.without_resume(Impossible::Nested, |checker| {
             checker.expr(value, wanted.map(|(ok, _)| ok))
