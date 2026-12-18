@@ -1,0 +1,55 @@
+effect Count { fn next() -> i32 }
+
+fn numbered(items: Array[String]) -> Array[String] does Count {
+  items.map(fn(item) "${Count.next()}:${item}")
+}
+
+fn positive(number: i32) -> i32 does Fail[String] {
+  if number < 0 { Fail.raise("negative") }
+  number
+}
+
+test "map, filter, and concat give new arrays" {
+  let items = [1, 2, 3, 4]
+  let doubled = items.map(fn(x) x * 2)
+  let even = items.filter(fn(x) x % 2 == 0)
+  let both = doubled.concat(even)
+  assert(items == [1, 2, 3, 4] && doubled == [2, 4, 6, 8] && even == [2, 4])
+  assert(both == [2, 4, 6, 8, 2, 4] && doubled.len() == 4 && even.len() == 2)
+  let again = doubled.map(fn(x) x + 1)
+  assert(doubled == [2, 4, 6, 8] && again == [3, 5, 7, 9])
+}
+
+test "empty arrays" {
+  let none: Array[i32] = []
+  assert(none.map(fn(x) x + 1) == [] && none.filter(fn(x) x > 0) == [])
+  assert(none.concat(none) == [] && none.concat([1]) == [1] && [1].concat(none) == [1])
+  assert([1, 2].filter(fn(x) x > 5) == [])
+}
+
+test "two results of one function do not share anything" {
+  let first = [1, 2].map(fn(x) x)
+  let second = [1, 2].map(fn(x) x)
+  let longer = first.concat([3])
+  assert(first == [1, 2] && second == [1, 2] && longer == [1, 2, 3])
+  let nested = [[1], [2, 3]].map(fn(inner) inner.map(fn(x) x * 10))
+  assert(nested == [[10], [20, 30]])
+}
+
+test "the function can use effects, in the order of the elements" {
+  let mut number = 0
+  let result = handle numbered(["a", "b", "c"]) {
+    Count.next() => {
+      number = number + 1
+      resume(number)
+    }
+  }
+  assert(result == ["1:a", "2:b", "3:c"])
+}
+
+test "a failure in the middle leaves the array as it was" {
+  let items = [1, -2, 3]
+  let result = try items.map(positive)
+  assert(result == Err("negative") && items == [1, -2, 3])
+  assert(try [1, 2].map(positive) == Ok([1, 2]))
+}

@@ -260,6 +260,12 @@ pub enum BuiltIn {
     ArrayWith,
     /// An array with the elements of a list.
     ArrayFromList,
+    /// An array with the elements of one array, and then those of another.
+    ArrayConcat,
+    /// Adds an element at the end of an array that only the caller has: one that it made itself
+    /// and has not given to anyone. The array itself is changed, and is the result. Only the
+    /// standard library uses this, to build an array in a loop.
+    ArrayGrow,
 }
 
 impl BuiltIn {
@@ -317,6 +323,8 @@ impl BuiltIn {
             Self::ArrayElement,
             Self::ArrayWith,
             Self::ArrayFromList,
+            Self::ArrayConcat,
+            Self::ArrayGrow,
         ]
         .into_iter()
         .chain(TextOperation::ALL.into_iter().map(Self::Text))
@@ -349,6 +357,8 @@ impl BuiltIn {
             Self::ArrayElement => "array_element".to_owned(),
             Self::ArrayWith => "array_with".to_owned(),
             Self::ArrayFromList => "array_from_list".to_owned(),
+            Self::ArrayConcat => "array_concat".to_owned(),
+            Self::ArrayGrow => "array_grow".to_owned(),
             Self::Fits(ty) => format!("fits_{}", ty.name()),
             Self::Read(ty) => format!("read_{}", ty.name()),
             Self::Convert(from, to) => format!("convert_{}_to_{}", from.name(), to.name()),

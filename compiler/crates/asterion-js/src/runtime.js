@@ -852,6 +852,11 @@ const $ = (() => {
     array_length: (array) => array.length,
     array_element: (array, position) => array[inside(array, position)],
     array_with: (array, position, value) => array.with(inside(array, position), value),
+    array_concat: (array, others) => array.concat(others),
+    array_grow: (array, element) => {
+      array.push(element);
+      return array;
+    },
     array_from_list: (list) => {
       const array = [];
       for (let rest = list; rest.tag === "Link"; rest = rest._1) array.push(rest._0);

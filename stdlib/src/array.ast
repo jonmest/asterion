@@ -4,6 +4,8 @@ extern "intrinsic" {
   fn array_length[T](items: Array[T]) -> usize does ()
   fn array_element[T](items: Array[T], position: usize) -> T does ()
   fn array_from_list[T](items: List[T]) -> Array[T] does ()
+  fn array_concat[T](items: Array[T], others: Array[T]) -> Array[T] does ()
+  fn array_grow[T](items: Array[T], item: T) -> Array[T] does ()
 }
 
 /// The number of elements.
@@ -16,12 +18,28 @@ pub fn get[T](items: Array[T], position: usize) -> Option[T] {
 
 /// Changes each element.
 pub fn map[A, B, E](items: Array[A], change: fn(A) -> B does E) -> Array[B] does E {
-  array_from_list(items.to_list().map(change))
+  // Nobody else has `result` before it is returned, so it can grow in place.
+  let mut result: Array[B] = array_from_list([])
+  let mut position = 0
+  while position < items.len() {
+    result = array_grow(result, change(items[position]))
+    position = position + 1
+  }
+  result
 }
 
 /// Keeps the elements for which `condition` is true.
 pub fn filter[T, E](items: Array[T], condition: fn(T) -> Bool does E) -> Array[T] does E {
-  array_from_list(items.to_list().filter(condition))
+  let mut result: Array[T] = array_from_list([])
+  let mut position = 0
+  while position < items.len() {
+    let item = items[position]
+    if condition(item) {
+      result = array_grow(result, item)
+    }
+    position = position + 1
+  }
+  result
 }
 
 /// Combines all elements into one value. It begins with `start`, and adds one element at a time.
@@ -37,7 +55,7 @@ pub fn fold[T, R, E](items: Array[T], start: R, combine: fn(R, T) -> R does E) -
 
 /// An array with the elements of `items`, and then those of `others`.
 pub fn concat[T](items: Array[T], others: Array[T]) -> Array[T] {
-  array_from_list(before(items, others.to_list()))
+  array_concat(items, others)
 }
 
 /// A list with the same elements.

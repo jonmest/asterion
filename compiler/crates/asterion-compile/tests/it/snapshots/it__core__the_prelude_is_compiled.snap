@@ -1072,8 +1072,39 @@ fn get[T](#0 items: Array[T], #1 position: usize) match usize.less(#1, len[T](#0
   true => Option[T].Some { _0: array_element(#0, #1) }
   false => Option[T].None { }
 }
-fn map[A, B, E](#0 items: Array[A], #1 change: fn(A) -> B does E) does E array_from_list(map[A, B, E](to_list[A](#0), #1))
-fn filter[T, E](#0 items: Array[T], #1 condition: fn(T) -> Bool does E) does E array_from_list(filter[T, E](to_list[T](#0), #1))
+fn map[A, B, E](#0 items: Array[A], #1 change: fn(A) -> B does E) does E {
+  let mut #2 result: Array[B] = array_from_list(List[B].of())
+  let mut #3 position: usize = 0usize
+  loop0 match usize.less(#3, len[A](#0)) {
+    true => {
+      #2 = array_grow(#2, #1(array_element(#0, #3)))
+      #3 = usize.add(#3, 1usize)
+      ()
+    }
+    false => break loop0
+  }
+  #2
+}
+fn filter[T, E](#0 items: Array[T], #1 condition: fn(T) -> Bool does E) does E {
+  let mut #2 result: Array[T] = array_from_list(List[T].of())
+  let mut #3 position: usize = 0usize
+  loop0 match usize.less(#3, len[T](#0)) {
+    true => {
+      let #4 item: T = array_element(#0, #3)
+      match #1(#4) {
+        true => {
+          #2 = array_grow(#2, #4)
+          ()
+        }
+        false => ()
+      }
+      #3 = usize.add(#3, 1usize)
+      ()
+    }
+    false => break loop0
+  }
+  #2
+}
 fn fold[T, R, E](#0 items: Array[T], #1 start: R, #2 combine: fn(R, T) -> R does E) does E {
   let mut #3 result: R = #1
   let mut #4 position: usize = 0usize
@@ -1087,7 +1118,7 @@ fn fold[T, R, E](#0 items: Array[T], #1 start: R, #2 combine: fn(R, T) -> R does
   }
   #3
 }
-fn concat[T](#0 items: Array[T], #1 others: Array[T]) array_from_list(before[T](#0, to_list[T](#1)))
+fn concat[T](#0 items: Array[T], #1 others: Array[T]) array_concat(#0, #1)
 fn to_list[T](#0 items: Array[T]) before[T](#0, List[T].of())
 fn before[T](#0 items: Array[T], #1 list: List[T]) {
   let mut #2 list: List[T] = #1
