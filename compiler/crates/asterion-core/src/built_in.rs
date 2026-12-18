@@ -356,6 +356,18 @@ pub enum BuiltIn {
     /// A copy of an array ordered by a pure function that gives an `Ordering`. Equal elements
     /// keep their order (TYP-60).
     ArraySortBy,
+    /// The array itself, which someone else can reach from now on. An array that only one
+    /// variable could reach before is no longer changed in place (EXP-07).
+    ArrayShare,
+    /// Like [`Self::ArrayPush`], for `items = items.push(item)`. If only the variable can reach
+    /// the array, the array itself is changed. Otherwise, the result is a copy that only the
+    /// variable can reach. The compiler adds this, and no library can use it (EXP-07).
+    ArrayPushOwned,
+    /// Like [`Self::ArrayWith`], for `items[i] = item`, in the same way as [`Self::ArrayPushOwned`].
+    ArrayWithOwned,
+    /// Like [`Self::ArrayConcat`], for `items = items.concat(others)`, in the same way as
+    /// [`Self::ArrayPushOwned`].
+    ArrayConcatOwned,
     /// Starting and waiting on tasks, time limits, and simulation.
     Async(AsyncOperation),
 }
@@ -460,6 +472,10 @@ impl BuiltIn {
             Self::ArrayReverse => "array_reverse".to_owned(),
             Self::ArraySlice => "array_slice".to_owned(),
             Self::ArraySortBy => "array_sort_by".to_owned(),
+            Self::ArrayShare => "array_share".to_owned(),
+            Self::ArrayPushOwned => "array_push_owned".to_owned(),
+            Self::ArrayWithOwned => "array_with_owned".to_owned(),
+            Self::ArrayConcatOwned => "array_concat_owned".to_owned(),
             Self::Async(operation) => operation.name().to_owned(),
             Self::Fits(ty) => format!("fits_{}", ty.name()),
             Self::Read(ty) => format!("read_{}", ty.name()),

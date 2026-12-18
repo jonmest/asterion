@@ -1,0 +1,194 @@
+//! How the expressions of a body are nested.
+
+use asterion_span::{UnorderedMap, UnorderedSet};
+
+use crate::pattern::Pattern;
+use crate::tree::{Body, Expr, ExprId, Handler, Return, Step, VariableId};
+
+/// The expressions that a body runs, and the one around each. The arena of a body can also hold
+/// expressions that nothing refers to, which never run.
+pub(super) struct Tree {
+    /// Every expression that runs, in the order of the arena, except the body itself.
+    parents: UnorderedMap<ExprId, Link>,
+    /// The expressions that more than one other refers to.
+    repeated: UnorderedSet<ExprId>,
+    /// The expressions that run, in the order of the arena.
+    all: Vec<ExprId>,
+}
+
+impl Tree {
+    pub(super) fn of(body: &Body) -> Self {
+        let mut tree = Self {
+            parents: UnorderedMap::default(),
+            repeated: UnorderedSet::default(),
+            all: Vec::new(),
+        };
+        let mut found = UnorderedSet::default();
+        found.insert(body.value);
+        let mut left = vec![body.value];
+        while let Some(expr) = left.pop() {
+            for child in children(&body.expressions[expr]) {
+                let link = Link {
+                    expr,
+                    reach: child.reach,
+                };
+                if tree.parents.insert(child.expr, link).is_some() || !found.insert(child.expr) {
+                    tree.repeated.insert(child.expr);
+                    continue;
+                }
+                left.push(child.expr);
+            }
+        }
+        let runs = body.expressions.iter().map(|(id, _)| id);
+        tree.all = runs.filter(|id| found.contains(id)).collect();
+        tree
+    }
+
+    /// The expressions that run, in the order of the arena.
+    pub(super) fn all(&self) -> &[ExprId] {
+        &self.all
+    }
+
+    /// The link to the expression around one.
+    pub(super) fn link(&self, expr: ExprId) -> Option<Link> {
+        self.parents.get(&expr).copied()
+    }
+
+    /// The expression around one.
+    pub(super) fn parent(&self, expr: ExprId) -> Option<ExprId> {
+        self.link(expr).map(|link| link.expr)
+    }
+
+    /// Whether more than one expression refers to this one, so that it has no single place.
+    pub(super) fn is_repeated(&self, expr: ExprId) -> bool {
+        self.repeated.contains(&expr)
+    }
+
+    /// The expressions that run and read a variable, in the order of the arena.
+    pub(super) fn reads(&self, body: &Body, variable: VariableId) -> Vec<ExprId> {
+        let reads = self.all.iter().copied();
+        let reads = reads.filter(|id| body.expressions[*id] == Expr::Variable(variable));
+        reads.collect()
+    }
+}
+
+/// Whether code runs where it is written, or maybe later, from somewhere else.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Reach {
+    /// Where it is written, such as an argument.
+    Here,
+    /// Later, such as the body of a closure.
+    Later,
+}
+
+/// An expression inside of another, or the one around it.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Link {
+    pub(super) expr: ExprId,
+    pub(super) reach: Reach,
+}
+
+/// The variables that the patterns of steps declare.
+pub(super) fn declared(body: &Body, steps: &[Step]) -> Vec<VariableId> {
+    let mut found = Vec::new();
+    let mut left: Vec<_> = steps.iter().map(|step| step.pattern).collect();
+    while let Some(pattern) = left.pop() {
+        match &body.patterns[pattern] {
+            Pattern::Any | Pattern::Literal(_) => {}
+            Pattern::Variable(variable, inner) => {
+                found.push(*variable);
+                left.extend(inner);
+            }
+            Pattern::Tuple(parts) | Pattern::Or(parts) => left.extend(parts.iter()),
+            Pattern::Array { elements, .. } => left.extend(elements.iter()),
+            Pattern::Fields { fields, .. } => left.extend(fields.iter().map(|field| field.pattern)),
+            Pattern::Wrapped(inner) => left.push(*inner),
+        }
+    }
+    found
+}
+
+/// Links to code that runs where it is written.
+fn here(ids: impl IntoIterator<Item = ExprId>) -> Vec<Link> {
+    let links = ids.into_iter().map(|expr| Link {
+        expr,
+        reach: Reach::Here,
+    });
+    links.collect()
+}
+
+/// The expressions directly inside of one.
+fn children(expr: &Expr) -> Vec<Link> {
+    match expr {
+        Expr::Literal(_)
+        | Expr::Variable(_)
+        | Expr::Function(_)
+        | Expr::Value(_)
+        | Expr::Break(_)
+        | Expr::Continue(_) => Vec::new(),
+        Expr::Block { steps, value } => here(steps.iter().map(|step| step.value).chain([*value])),
+        Expr::Match { value, arms } => {
+            let arms = arms
+                .iter()
+                .flat_map(|arm| arm.condition.into_iter().chain([arm.value]));
+            here([*value].into_iter().chain(arms))
+        }
+        Expr::Call { arguments, .. }
+        | Expr::BuiltIn { arguments, .. }
+        | Expr::Perform { arguments, .. }
+        | Expr::Tuple(arguments)
+        | Expr::Array {
+            elements: arguments,
+            ..
+        }
+        | Expr::Join(arguments) => here(arguments.iter().copied()),
+        Expr::Apply {
+            function,
+            arguments,
+            ..
+        } => here([*function].into_iter().chain(arguments.iter().copied())),
+        Expr::Create { fields, .. } => here(fields.iter().map(|field| field.value)),
+        Expr::List { elements, rest, .. } => here(elements.iter().copied().chain(*rest)),
+        Expr::Wrap { value, .. }
+        | Expr::Element { value, .. }
+        | Expr::Field { value, .. }
+        | Expr::Negate { operand: value, .. }
+        | Expr::Not(value)
+        | Expr::Text { value, .. }
+        | Expr::Resume(value)
+        | Expr::Try { value, .. }
+        | Expr::Assign { value, .. }
+        | Expr::Loop { body: value, .. }
+        | Expr::Return(value)
+        | Expr::Panic(value) => here([*value]),
+        Expr::Arithmetic { left, right, .. } | Expr::Compare { left, right, .. } => {
+            here([*left, *right])
+        }
+        Expr::Closure { value, .. } | Expr::Defer(value) => vec![later(*value)],
+        Expr::Handle {
+            handlers,
+            value,
+            on_return,
+        } => handled(handlers, *value, on_return.as_ref()),
+    }
+}
+
+/// The code that a handler handles runs where it is written, and its clauses later.
+fn handled(handlers: &[Handler], value: ExprId, on_return: Option<&Return>) -> Vec<Link> {
+    let clauses = handlers.iter().flat_map(|handler| handler.clauses.iter());
+    let clauses = clauses.map(|clause| later(clause.value));
+    let finish = on_return.map(|finish| later(finish.value));
+    here([value])
+        .into_iter()
+        .chain(clauses)
+        .chain(finish)
+        .collect()
+}
+
+/// A link to code that may run later, from somewhere else.
+fn later(expr: ExprId) -> Link {
+    Link {
+        expr,
+        reach: Reach::Later,
+    }
+}

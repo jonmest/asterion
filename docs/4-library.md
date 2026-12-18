@@ -192,13 +192,14 @@ fn sort[T: Ord](items: Array[T]) -> Array[T]
 /// The elements ordered by `compare`. Equal elements keep their order.
 fn sort_by[T](items: Array[T], compare: fn(T, T) -> Ordering) -> Array[T]
 
-/// An array with the same elements, and `item` at the end. This copies the array, so a loop that
-/// pushes takes time that grows with the square of the length. `map`, `filter`, and `flat_map` do
-/// not have that cost, because each builds its result in one pass.
+/// An array with the same elements, and `item` at the end. Others that have the array keep it as
+/// it was. `items = items.push(item)` in a loop takes time in proportion to the length: when
+/// nothing but the variable can reach the array, it gets longer in place instead of being copied.
 fn push[T](items: Array[T], item: T) -> Array[T]
 
-/// An array with `item` at `position`, and the other elements as they are. This copies the array.
-/// Panics if the position is not in the array.
+/// An array with `item` at `position`, and the other elements as they are. Others that have the
+/// array keep it as it was, but `items = items.set(i, item)` and `items[i] = item` change it in
+/// place when nothing but the variable can reach it. Panics if the position is not in the array.
 fn set[T](items: Array[T], position: usize, item: T) -> Array[T]
 
 /// The elements from `from` up to, but not including, `to`. Panics if `from` is larger than `to`,

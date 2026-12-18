@@ -312,7 +312,7 @@ impl Project<'_> {
             };
             self.add_code(declaration, &needs, body, &mut program);
         }
-        program.with_ordered_values()
+        program.with_ordered_values().with_arrays_changed_in_place()
     }
 
     /// The function of foreign code that this declares.

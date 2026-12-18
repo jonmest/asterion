@@ -1,0 +1,49 @@
+# 0022 — Arrays Changed in Place
+
+**Date:** 2026-12-18
+
+## Context
+Arrays are values: `items[i] = x` and `items = items.push(x)` give the variable a new array, and everyone else who has the old one keeps it as it was (`[EXP-07]`). The compiler made a copy each time, so this ordinary code took time that grows with the square of the length:
+
+```ml
+let mut total: Array[i32] = []
+for i in 0..100000 { total = total.push(i) }
+```
+
+Measured under Node 26, with the same loop for `items[i] = x`:
+
+| Elements | `push` before | `items[i] = x` before | `push` now | `items[i] = x` now |
+|---|---|---|---|---|
+| 10,000 | 87 ms | 65 ms | 7 ms | 4 ms |
+| 100,000 | 29,476 ms | 10,717 ms | 14 ms | 16 ms |
+| 1,000,000 | about 50 minutes (not run) | about 18 minutes (not run) | 138 ms | 140 ms |
+
+`[EXP-07]` already allows a change in place where nobody can tell the difference.
+
+## Choice
+The program marks, while it runs, the arrays that only one variable can reach, and changes only those in place. The compiler decides where the mark can be trusted:
+- **Which variables:** a `let mut` variable that holds an array, and that no closure, clause of a handler, `return` clause, or `defer` uses. Only the code of its own function then reads and changes it, one step after another. No call can reach it, and no other task.
+- **Which changes:** `x = x.push(v)`, `x = x.set(i, v)`, `x = x.concat(other)`, and `x[i] = v`, where nothing inside changes `x` again. They become `array_push_owned` and the others like it: if the old array has the mark, it is changed and kept; otherwise the result is a copy with the mark.
+- **Every other read** of such a variable goes through `array_share`, which takes the mark away: passing it to a function, putting it into a record or another array, giving it to foreign code or to `resume`, `let a = x`, and returning it. A read that only gives the array to `items[i]`, `len`, or a function that only reads elements or the length of its first parameter, such as `get` and `contains`, keeps nothing and leaves the mark.
+- An array starts without the mark, so the first change after the variable gets an array, from wherever, makes one copy.
+- The mark is membership in a `WeakSet` of the runtime: a set of JavaScript that does not keep its members alive. The arrays themselves get no extra field, so foreign code sees ordinary JavaScript arrays (`[FFI-23]`).
+
+This is in `asterion-core/src/in_place/`, after a program becomes Core, so every target gets it. The tests in `tests/conformance/expressions/EXP_07_changes_in_place.ast` and `tests/conformance/ffi/FFI_23_arrays_that_javascript_keeps.ast` change an array after it went to each kind of place, and two tests in `asterion-cli` fail if 200,000 changes take more than 3 seconds.
+
+## What we did not choose
+- **Only at compile time:** a change happens in place only where the compiler can prove that the array is fresh and nobody has it. That needs the order of all reads and changes through loops, `break`, and handlers, and a variable that gets its array from a call, as in `let mut grid = zeros.to_array()`, could never be changed in place, because nothing says that the result is fresh. The mark gets both with less code: the compiler only finds the reads that give the array away.
+- **A mark per variable instead of per array:** a second hidden variable would have to change at every read that gives the array away. Core has no expression for "do this, then read", and a block in an argument becomes a function in JavaScript.
+- **A count of the names for each array:** JavaScript cannot see when a name goes away, so the count would need code at every assignment of every array, also those that never change.
+- **Another structure behind `Array`,** such as a tree with 32 elements in each node, whose old versions stay as they were: a change copies only one path of the tree, also when the array has many names. But reading an element gets slower, patterns over arrays and the generated code would change everywhere, and foreign code would need a conversion each time an array crosses (`[FFI-23]`).
+- **Leaving it to `map` and `filter`:** a loop that builds an array is ordinary code, and many programs cannot be written with those.
+
+## Costs
+- An array that is never changed in this way costs nothing: no mark, and no code.
+- A variable that is changed in place pays a look into the set for each change, and a removal from it for each read that gives the array away.
+- A loop that gives the array away in each round, as in `for i in 0..n { items = items.push(i); log(items) }`, still copies in each round. So does a variable that a closure or a handler uses, and a change inside of a record, as in `order.lines[i] = x`, where only the outer value is a variable.
+- The compiler knows the functions that only read their first parameter by looking at their Core, not at their type. A function of another kind, such as one that takes a `local` array, is treated as one that keeps it.
+- Core has four more built-in functions, which only this step makes. Every target needs them.
+
+## Reconsider if
+- A target for machine code arrives, which can count names exactly. It could keep the same built-in functions and decide differently inside them.
+- Changes inside of records, or variables that closures use, turn out to matter in real programs.

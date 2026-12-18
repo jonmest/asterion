@@ -1,0 +1,26 @@
+// An array that JavaScript keeps does not change when the program changes its variable, and one
+// that comes from JavaScript does not change for JavaScript (FFI-23, EXP-07).
+
+extern "js" from "./page.js" {
+  fn keep_array(items: Array[i32]) -> Unit does ()
+  fn kept_array() -> Array[i32] does ()
+}
+
+test "an array that went to JavaScript" {
+  let mut items: Array[i32] = []
+  items = items.push(1)
+  items = items.push(2)
+  keep_array(items)
+  items = items.push(3)
+  items[0] = 10
+  assert(kept_array() == [1, 2] && items == [10, 2, 3])
+}
+
+test "an array that came from JavaScript" {
+  keep_array([1, 2])
+  let mut items = kept_array()
+  items = items.push(3)
+  items[0] = 10
+  items = items.push(4)
+  assert(kept_array() == [1, 2] && items == [10, 2, 3, 4])
+}

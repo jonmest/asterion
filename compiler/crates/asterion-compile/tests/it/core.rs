@@ -161,6 +161,34 @@ fn passed() -> fn(i32) -> i32 does Store { Store.load }
     ));
 }
 
+// [EXP-07]
+#[test]
+fn arrays_that_only_one_variable_has_change_in_place() {
+    assert_snapshot!(core(
+        "
+fn grown(count: usize) -> Array[usize] {
+  let mut items: Array[usize] = []
+  let mut i = 0
+  while i < items.len() + count {
+    items = items.push(i)
+    items[i] = items[i] + items.get(0).unwrap_or(0)
+    i = i + 1
+  }
+  let copy = items
+  items = items.concat(copy)
+  items
+}
+fn shared() -> Array[i32] {
+  let mut items = [1]
+  let read = fn() items
+  items = items.push(2)
+  items[0] = { items[1] = 3; 4 }
+  read()
+}
+"
+    ));
+}
+
 // [EXP-32]
 #[test]
 fn deferred_code() {

@@ -252,3 +252,46 @@ fn main() -> Unit {}
         outcome.errors
     );
 }
+
+/// Changes the array `items` 200,000 times in a loop with `CHANGE`, and prints how many
+/// milliseconds that took. Copying the array for each change would take minutes.
+const ARRAY_LOOP: &str = "import std/clock with Clock
+import std/console with Console
+
+fn main() -> Unit does Clock, Console {
+  let count: usize = 200000
+  let mut zeros: List[usize] = []
+  for _ in 0..count { zeros = [0, ..zeros] }
+  let mut items = START
+  let start = Clock.now().unix_millis()
+  for i in 0..count { CHANGE }
+  let took = Clock.now().unix_millis() - start
+  assert(items.len() == count && items[count - 1] == count - 1)
+  Console.print_line(\"${took}\")
+}
+";
+
+/// How many milliseconds the loop of [`ARRAY_LOOP`] took, with `items` at the start and this
+/// change.
+fn time_of_array_loop(folder: &str, start: &str, change: &str) -> i64 {
+    let program = ARRAY_LOOP.replace("START", start).replace("CHANGE", change);
+    let outcome = run_main(folder, &program);
+    assert_eq!((outcome.errors.as_str(), outcome.code), ("", Some(0)));
+    outcome.output.trim().parse().unwrap()
+}
+
+// [TYP-60], [EXP-07]
+#[test]
+fn pushing_in_a_loop_takes_time_in_proportion_to_the_length() {
+    let start = "zeros.to_array().take(0)";
+    let took = time_of_array_loop("run_array_pushes", start, "items = items.push(i)");
+    assert!(took < 3000, "200,000 pushes took {took} ms");
+}
+
+// [EXP-07]
+#[test]
+fn changing_elements_in_a_loop_takes_time_in_proportion_to_the_length() {
+    let start = "zeros.to_array()";
+    let took = time_of_array_loop("run_array_elements", start, "items[i] = i");
+    assert!(took < 3000, "200,000 changes of elements took {took} ms");
+}

@@ -17,3 +17,8 @@ export const shown = (pair, shape, missing) => JSON.stringify([pair, shape, miss
 export const call = (handlers) =>
   `${handlers.on_shape({ tag: "Circle", _0: 3 })} ${handlers.on_pair([4, "x"])} ${handlers.on_pair([4, "none"])}`;
 export const same = (value) => value;
+let keptArray = [];
+export const keep_array = (items) => {
+  keptArray = items;
+};
+export const kept_array = () => keptArray;

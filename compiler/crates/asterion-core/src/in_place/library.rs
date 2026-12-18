@@ -1,0 +1,200 @@
+//! What the functions of a program do with an array that they get.
+
+use asterion_span::{ItemId, UnorderedMap, UnorderedSet};
+
+use crate::built_in::BuiltIn;
+use crate::in_place::tree::Tree;
+use crate::tree::{Body, Expr, ExprId, Function, Program};
+
+/// What calls do with an array that is their first argument.
+pub(super) struct Library {
+    /// The functions that only call a built-in function with their parameters, such as `push` of
+    /// the standard library, which only calls `array_push`.
+    wrappers: UnorderedMap<ItemId, BuiltIn>,
+    /// The functions that only read elements or the length of their first parameter, directly or
+    /// through others like them, such as `len` and `get`.
+    readers: UnorderedSet<ItemId>,
+}
+
+/// The built-in function that a call runs, directly or through a function that only calls it.
+struct Called<'body> {
+    /// `None` for a function that does more.
+    function: Option<BuiltIn>,
+    arguments: &'body [ExprId],
+}
+
+/// A call that makes a changed array.
+pub(super) struct Changing {
+    /// What changes the array in place where it can.
+    pub(super) owned: BuiltIn,
+    /// The argument with the old array.
+    pub(super) array: ExprId,
+}
+
+impl Library {
+    pub(super) fn new(program: &Program) -> Self {
+        let mut wrappers = UnorderedMap::default();
+        for function in &program.functions {
+            if let Some(built_in) = only_calls(&function.body) {
+                wrappers.insert(function.id, built_in);
+            }
+        }
+        Self {
+            wrappers,
+            readers: readers(&program.functions),
+        }
+    }
+
+    /// The call `push`, `set`, or `concat` of an array, or `array_with` of `items[i] = x`.
+    pub(super) fn changing(&self, body: &Body, call: ExprId) -> Option<Changing> {
+        let called = self.called(body, call)?;
+        Some(Changing {
+            owned: owned(called.function?)?,
+            array: *called.arguments.first()?,
+        })
+    }
+
+    /// Whether a call only reads elements or the length of its first argument, and that is `read`.
+    pub(super) fn only_reads(&self, body: &Body, call: ExprId, read: ExprId) -> bool {
+        let Some(Called {
+            function,
+            arguments,
+        }) = self.called(body, call)
+        else {
+            return false;
+        };
+        let is_reader = match function {
+            Some(function) => only_reads(function),
+            None => matches!(
+                &body.expressions[call],
+                Expr::Call { used, .. } if self.readers.contains(&used.function)
+            ),
+        };
+        is_reader && arguments.first() == Some(&read)
+    }
+
+    /// What a call runs, if it calls a function or a built-in function.
+    fn called<'body>(&self, body: &'body Body, call: ExprId) -> Option<Called<'body>> {
+        let expr = &body.expressions[call];
+        if let Expr::Call {
+            used, arguments, ..
+        } = expr
+            && used.member.is_none()
+        {
+            return Some(Called {
+                function: self.wrappers.get(&used.function).copied(),
+                arguments,
+            });
+        }
+        if let Expr::BuiltIn {
+            function,
+            arguments,
+            ..
+        } = expr
+        {
+            return Some(Called {
+                function: Some(*function),
+                arguments,
+            });
+        }
+        None
+    }
+}
+
+/// The built-in function that a body only calls, with its parameters in their order.
+fn only_calls(body: &Body) -> Option<BuiltIn> {
+    let mut value = body.value;
+    while let Expr::Block {
+        steps,
+        value: inner,
+    } = &body.expressions[value]
+        && steps.is_empty()
+    {
+        value = *inner;
+    }
+    let Expr::BuiltIn {
+        function,
+        arguments,
+        ..
+    } = &body.expressions[value]
+    else {
+        return None;
+    };
+    let is_parameter = |(argument, parameter): (&ExprId, &_)| {
+        body.expressions[*argument] == Expr::Variable(*parameter)
+    };
+    let all = arguments.len() == body.parameters.len()
+        && arguments.iter().zip(&body.parameters).all(is_parameter);
+    all.then_some(*function)
+}
+
+/// The built-in function that changes an array in place where it can, instead of this one.
+fn owned(function: BuiltIn) -> Option<BuiltIn> {
+    let pairs = [
+        [BuiltIn::ArrayPush, BuiltIn::ArrayPushOwned],
+        [BuiltIn::ArrayWith, BuiltIn::ArrayWithOwned],
+        [BuiltIn::ArrayConcat, BuiltIn::ArrayConcatOwned],
+    ];
+    let found = pairs.into_iter().find(|[copying, _]| *copying == function);
+    found.map(|[_, owned]| owned)
+}
+
+/// Whether a built-in function only reads from an array that is its first argument, and keeps
+/// nothing.
+fn only_reads(function: BuiltIn) -> bool {
+    matches!(function, BuiltIn::ArrayElement | BuiltIn::ArrayLength)
+}
+
+/// The functions that only read elements or the length of their first parameter. One that passes
+/// it on as the first argument of another function counts once that one is known to.
+fn readers(functions: &[Function]) -> UnorderedSet<ItemId> {
+    let passing: Vec<_> = functions
+        .iter()
+        .filter_map(|function| Some((function.id, passed_to(&function.body)?)))
+        .collect();
+    let mut readers = UnorderedSet::default();
+    let mut has_grown = true;
+    while has_grown {
+        has_grown = false;
+        for (function, others) in &passing {
+            if !readers.contains(function) && others.iter().all(|other| readers.contains(other)) {
+                readers.insert(*function);
+                has_grown = true;
+            }
+        }
+    }
+    readers
+}
+
+/// The functions that a body passes its first parameter to, if it otherwise only reads elements
+/// or the length of it.
+fn passed_to(body: &Body) -> Option<Vec<ItemId>> {
+    let parameter = *body.parameters.first()?;
+    let tree = Tree::of(body);
+    let mut others = Vec::new();
+    for read in tree.reads(body, parameter) {
+        let parent = tree.parent(read)?;
+        let (Expr::BuiltIn { arguments, .. } | Expr::Call { arguments, .. }) =
+            &body.expressions[parent]
+        else {
+            return None;
+        };
+        if arguments.first() != Some(&read) || tree.is_repeated(read) {
+            return None;
+        }
+        let expr = &body.expressions[parent];
+        if let Expr::BuiltIn { function, .. } = expr
+            && only_reads(*function)
+        {
+            continue;
+        }
+        let Expr::Call { used, .. } = expr else {
+            return None;
+        };
+        if used.member.is_some() {
+            return None;
+        }
+        others.push(used.function);
+    }
+    Some(others)
+}

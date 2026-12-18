@@ -692,6 +692,15 @@ const $ = (() => {
     return panic(`there is no element at position ${position} in an array with ${count}`);
   };
 
+  // The arrays that only one variable can reach, which may therefore be changed in place
+  // (EXP-07). The compiler takes an array out with `array_share` whenever the variable gives it to
+  // someone else. The arrays themselves stay as they are, so foreign code sees nothing of this.
+  const owned = new WeakSet();
+  const owning = (copy) => {
+    owned.add(copy);
+    return copy;
+  };
+
   // A value in a message.
   const show = (value) => {
     if (value === undefined) return "()";
@@ -2978,6 +2987,26 @@ const $ = (() => {
     },
     array_reverse: (array) => array.slice().reverse(),
     array_slice: (array, from, to) => array.slice(from, to),
+    array_share: (array) => {
+      owned.delete(array);
+      return array;
+    },
+    array_push_owned: (array, element) => {
+      if (!owned.has(array)) return owning([...array, element]);
+      array.push(element);
+      return array;
+    },
+    array_with_owned: (array, position, value) => {
+      const at = inside(array, position);
+      if (!owned.has(array)) return owning(array.with(at, value));
+      array[at] = value;
+      return array;
+    },
+    array_concat_owned: (array, others) => {
+      if (!owned.has(array)) return owning(array.concat(others));
+      for (const element of others) array.push(element);
+      return array;
+    },
     array_sort_by: (array, compare) =>
       array.slice().sort((left, right) => {
         const order = compare(left, right).tag;

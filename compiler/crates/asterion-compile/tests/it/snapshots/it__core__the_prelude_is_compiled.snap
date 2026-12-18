@@ -2435,7 +2435,7 @@ fn read_text(#0 path: String) does (Files, Fail[FileError]) {
     }
     loop0 match usize.greater(len[u8](#5), 0usize) {
       true => {
-        #2 = concat[u8](#2, #5)
+        #2 = array_concat_owned(#2, #5)
         #5 = match perform Files.read(#1, 1048576usize) {
           Ok{_0: #6 value: Array[u8]} => #6
           Err{_0: #7 error: FileError} => perform Fail[FileError].raise(#7)
@@ -2444,7 +2444,7 @@ fn read_text(#0 path: String) does (Files, Fail[FileError]) {
       }
       false => break loop0
     }
-    #2
+    array_share(#2)
   })
   match from_bytes(#8) {
     Some{_0: #9 text: String} => #9
@@ -2704,7 +2704,7 @@ fn read_line(#0 connection: Connection) does (Net, Fail[NetError]) {
             true => return Option[String].None { }
             false => ()
           }
-          return Option[String].Some { _0: line_text(#0, #1) }
+          return Option[String].Some { _0: line_text(#0, array_share(#1)) }
         }
         false => ()
       }
@@ -2715,14 +2715,14 @@ fn read_line(#0 connection: Connection) does (Net, Fail[NetError]) {
             true => u8.equal(array_element(#1, usize.subtract(len[u8](#1), 1usize)), 13u8)
             false => false
           } {
-            true => take[u8](#1, usize.subtract(len[u8](#1), 1usize))
-            false => #1
+            true => take[u8](array_share(#1), usize.subtract(len[u8](#1), 1usize))
+            false => array_share(#1)
           }
           return Option[String].Some { _0: line_text(#0, #6) }
         }
         false => ()
       }
-      #1 = push[u8](#1, #5)
+      #1 = array_push_owned(#1, #5)
       ()
     }
     false => break loop0

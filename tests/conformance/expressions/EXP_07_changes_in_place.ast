@@ -1,0 +1,246 @@
+// An array that only one variable can reach may be changed in place, but nobody else may see the
+// change (EXP-07). Each test changes an array a few times, so that the later changes could happen
+// in place, and then looks at every other name that had it.
+
+import std/async with Async
+import std/clock with Duration
+
+type Box = { items: Array[i32] }
+
+effect Keep {
+  fn keep(items: Array[i32]) -> Unit
+}
+
+effect Ask {
+  fn number() -> i32
+}
+
+let start: Array[i32] = [1, 2]
+
+fn boxed(items: Array[i32]) -> Box { Box { items: items } }
+
+fn same(items: Array[i32]) -> Array[i32] { items }
+
+fn changed(items: Array[i32]) -> Array[i32] {
+  let mut mine = items
+  mine[0] = 99
+  mine = mine.push(100)
+  mine
+}
+
+fn numbers(count: i32) -> Array[i32] {
+  let mut items: Array[i32] = []
+  for i in 0..count { items = items.push(i) }
+  items
+}
+
+fn stopped(items: Array[i32]) -> Unit does Fail[Array[i32]] {
+  Fail.raise(items.push(0))
+}
+
+test "two names for one array, and either changes" {
+  let mut first: Array[i32] = []
+  first = first.push(1)
+  first = first.push(2)
+  let mut second = first
+  first = first.push(3)
+  first[0] = 10
+  second = second.push(4)
+  second[1] = 20
+  let third = second
+  second[0] = 30
+  second = second.set(2, 40)
+  assert(first == [10, 2, 3] && second == [30, 20, 40] && third == [1, 20, 4])
+}
+
+test "passed to a function before and after the change" {
+  let mut items = numbers(3)
+  items = items.push(3)
+  let before = boxed(items)
+  let alias = same(items)
+  items = items.push(4)
+  items[0] = 5
+  let other = changed(items)
+  items = items.push(6)
+  items[1] = 7
+  assert(before.items == [0, 1, 2, 3] && alias == [0, 1, 2, 3])
+  assert(other == [99, 1, 2, 3, 4, 100] && items == [5, 7, 2, 3, 4, 6])
+  let fresh = numbers(2)
+  assert(fresh == [0, 1] && numbers(2) == [0, 1])
+}
+
+test "a closure that uses the variable" {
+  let mut items = [1]
+  items = items.push(2)
+  let read = fn() items
+  let grow = fn(item: i32) { items = items.push(item) }
+  let seen = read()
+  grow(3)
+  items[0] = 9
+  let later = read()
+  grow(4)
+  items[1] = 8
+  assert(seen == [1, 2] && later == [9, 2, 3] && items == [9, 8, 3, 4])
+  let now = items
+  let saved = fn() now
+  items = items.push(5)
+  assert(saved() == [9, 8, 3, 4])
+}
+
+test "in a record, in another array, and in a tuple" {
+  let mut items = [1]
+  items = items.push(2)
+  let boxed = Box { items: items }
+  let rows = [items, items]
+  let pair = (items, 0)
+  items[0] = 7
+  items = items.push(3)
+  assert(boxed.items == [1, 2] && rows == [[1, 2], [1, 2]] && pair.0 == [1, 2])
+  assert(items == [7, 2, 3])
+  let mut grid = rows
+  grid[0][1] = 8
+  grid = grid.push(items)
+  items[2] = 4
+  assert(rows == [[1, 2], [1, 2]] && grid == [[1, 8], [1, 2], [7, 2, 3]])
+}
+
+test "an element of the array itself in the new value" {
+  let mut items = [1, 1, 0, 0, 0]
+  items = items.push(0)
+  let before = items
+  for i in 2..6 { items[i] = items[i - 1] + items[i - 2] }
+  items = items.push(items[5] + items[items.len() - 1] + 6)
+  assert(items == [1, 1, 2, 3, 5, 8, 22] && before == [1, 1, 0, 0, 0, 0])
+}
+
+test "functions that only read the array" {
+  let mut items = [1]
+  for i in 2..5 {
+    items = items.push(i * 10 + items.get(items.len() - 1).unwrap_or(0))
+    if items.contains(51) { items[0] = 0 }
+  }
+  let saved = items
+  items[1] = 5
+  assert(saved == [0, 21, 51, 91] && items == [0, 5, 51, 91] && items.first() == Some(0))
+}
+
+test "a handler keeps the array and resumes later" {
+  let mut seen: Array[Array[i32]] = []
+  let result = handle {
+    let mut items = [1]
+    items = items.push(2)
+    Keep.keep(items)
+    items[0] = 5
+    items = items.push(3)
+    Keep.keep(items)
+    items = items.push(4)
+    items[1] = 6
+    items
+  } {
+    Keep.keep(items) => {
+      let after = resume(())
+      seen = seen.push(items)
+      after
+    }
+  }
+  assert(result == [5, 6, 3, 4] && seen == [[5, 2, 3], [1, 2]])
+}
+
+test "a handler that changes the variable while a change waits" {
+  let mut items = [1, 2]
+  items = items.push(3)
+  handle {
+    items[0] = Ask.number()
+  } {
+    Ask.number() => {
+      items[1] = 20
+      resume(7)
+    }
+  }
+  assert(items == [7, 2, 3])
+}
+
+test "a closure that changes the variable while a change waits" {
+  let mut items = [1, 2]
+  items = items.push(3)
+  let change = fn() {
+    items[1] = 20
+    7
+  }
+  items[0] = change()
+  items = items.push(change())
+  assert(items == [7, 2, 3, 7])
+}
+
+test "a task keeps the array while the variable changes" {
+  let (from_task, after) = async.simulate(fn() {
+    async.scope(fn(s) {
+      let mut items = [1]
+      items = items.push(2)
+      let now = items
+      let task = s.spawn(fn() {
+        Async.sleep(Duration.millis(10))
+        now
+      })
+      items[0] = 9
+      items = items.push(3)
+      let grown = s.spawn(fn() {
+        let mut own = now
+        own = own.push(4)
+        own[0] = 0
+        own
+      })
+      assert(grown.wait() == [0, 2, 4])
+      (task.wait(), items)
+    })
+  })
+  assert(from_task == [1, 2] && after == [9, 2, 3])
+}
+
+test "a value outside of functions" {
+  let mut items = start
+  items[0] = 5
+  items = items.push(3)
+  let mut again = start
+  again = again.push(4)
+  again[1] = 6
+  assert(start == [1, 2] && items == [5, 2, 3] && again == [1, 6, 4])
+}
+
+test "a loop that stops half way" {
+  let mut items: Array[i32] = []
+  let mut saved: Array[Array[i32]] = []
+  for i in 0..10 {
+    if i == 5 { break }
+    items = items.push(i)
+    if i == 2 { saved = saved.push(items) }
+  }
+  items[0] = 9
+  assert(items == [9, 1, 2, 3, 4] && saved == [[0, 1, 2]])
+}
+
+test "a failure half way" {
+  let mut items: Array[i32] = []
+  let mut saved: Array[i32] = []
+  let result = try {
+    for i in 0..10 {
+      items = items.push(i)
+      if i == 3 {
+        saved = items
+        stopped(items)
+      }
+    }
+  }
+  items = items.push(10)
+  items[1] = 11
+  assert(result == Err([0, 1, 2, 3, 0]) && saved == [0, 1, 2, 3] && items == [0, 11, 2, 3, 10])
+}
+
+test "joined arrays" {
+  let mut items = [1]
+  items = items.concat([2, 3])
+  let before = items
+  items = items.concat([4])
+  items = items.concat(items)
+  assert(before == [1, 2, 3] && items == [1, 2, 3, 4, 1, 2, 3, 4])
+}
