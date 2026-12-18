@@ -51,7 +51,7 @@ pub fn amount(order: Order) -> i64 {
 //! file: ticket
 pub type Status = | Open | Closed
 //! file: main
-import order.{Order}
+import order with Order
 import ticket
 
 fn new(id: i32) -> Order { Order { id, status: Open } }
@@ -334,7 +334,7 @@ fn c[E: NoFail](close: fn() -> Unit does E) -> Unit does Log, E { cleanup(close,
 fn d() -> i32 does Fail[String] { may_fail(fn() (), fn() Fail.raise("a")) }
 fn e() -> Unit does Db { cleanup(fn() { let _ = try Db.query("a") }, fn() ()) }
 ----
-import std/console.{Console}
+import std/console with Console
 
 type Nothing = Unit
 

@@ -1,6 +1,6 @@
 // A test gives the program its input, and collects what it writes.
 
-import std/console.{Console}
+import std/console with Console
 
 fn ask() -> Unit does Console {
   Console.print("Name: ")

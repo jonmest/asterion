@@ -3,7 +3,7 @@
 ## 1. The `main` Function
 - **[PRG-01]** A program starts at the function `main` in the module `main` (`src/main.ast`). A package without that module is a library.
   ```ml
-  import std/console.{Console}
+  import std/console with Console
 
   fn main() -> Unit does Console {
     Console.print_line("Hello!")
@@ -35,7 +35,7 @@
   | `Net` | Network connections |
   | `IO` | Calls to foreign code |
 
-  They are imported from the standard library, e.g. `import std/net.{Net}`.
+  They are imported from the standard library, e.g. `import std/net with Net`.
 - **[PRG-07]** System effects other than `IO` are ordinary effects: any part of a program, such as a test, MAY handle them itself instead of using the real implementation. The program's own handler takes priority per `[EFF-30]`.
 - **[PRG-08]** `IO` has no operations, so it cannot be handled. It marks code that reaches the outside world through `extern`, and it stays visible in every caller's row up to `main`.
 

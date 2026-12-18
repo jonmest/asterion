@@ -41,7 +41,7 @@ fn problem(name: &str, files: &[(&str, &str)]) -> String {
 const MAIN: &str = "import money
 import money/rates
 import numbers
-import std/console.{Console}
+import std/console with Console
 
 fn main() -> Unit does Console {
   Console.print_line(\"${money.euros(2).cents + rates.standard() + numbers.one()}\")
@@ -254,14 +254,14 @@ fn a_mistake_in_the_file_of_a_package_is_reported() {
 
 /// A program and a dependency `ui`, which both call JavaScript in a file called `page.js`.
 fn with_foreign_code(name: &str) -> PathBuf {
-    let main = "import std/foreign.{IO}
+    let main = "import std/foreign with IO
 import ui
 
 extern \"js\" from \"./page.js\" { fn own() -> String does IO }
 
 fn main() -> Unit does IO { ui.show(own()) }
 ";
-    let ui = "import std/foreign.{IO}
+    let ui = "import std/foreign with IO
 
 extern \"js\" from \"./parts/page.js\" { fn draw(text: String) -> Unit does IO }
 
@@ -439,17 +439,17 @@ fn a_dependency_with_foreign_code_has_to_be_trusted() {
 // [PKG-11]
 #[test]
 fn foreign_code_of_a_dependency_of_a_dependency_has_to_be_trusted_too() {
-    let ui = "import std/foreign.{IO}\n\nextern \"js\" from \"./page.js\" { fn draw() -> Unit does IO }\n\n\
+    let ui = "import std/foreign with IO\n\nextern \"js\" from \"./page.js\" { fn draw() -> Unit does IO }\n\n\
               pub fn show() -> Unit does IO { draw() }\n";
     let files = [
         (
             "shop/src/main.ast",
-            "import pages\nimport std/foreign.{IO}\n\nfn main() -> Unit does IO { pages.first() }\n",
+            "import pages\nimport std/foreign with IO\n\nfn main() -> Unit does IO { pages.first() }\n",
         ),
         ("pages/asterion.toml", &*manifest("pages", &["ui"])),
         (
             "pages/src/lib.ast",
-            "import std/foreign.{IO}\nimport ui\n\npub fn first() -> Unit does IO { ui.show() }\n",
+            "import std/foreign with IO\nimport ui\n\npub fn first() -> Unit does IO { ui.show() }\n",
         ),
         ("ui/asterion.toml", &*manifest("ui", &[])),
         ("ui/src/lib.ast", ui),
@@ -483,13 +483,13 @@ fn foreign_code_of_a_dependency_of_a_dependency_has_to_be_trusted_too() {
 // [PKG-12]
 #[test]
 fn audit_lists_what_each_dependency_can_do() {
-    let numbers = "import std/console.{Console}\nimport std/clock.{Clock}\n\n\
+    let numbers = "import std/console with Console\nimport std/clock with Clock\n\n\
                    pub fn one() -> i32 { 1 }\n\
                    pub fn show() -> Unit does Console, Clock { let _ = Clock.now()\n Console.print_line(\"1\") }\n\
                    fn hidden() -> Unit does Console { Console.print(\"\") }\n";
-    let main = "import numbers\nimport plain\nimport ui\nimport std/foreign.{IO}\n\n\
+    let main = "import numbers\nimport plain\nimport ui\nimport std/foreign with IO\n\n\
                 fn main() -> Unit does IO { ui.show(\"${numbers.one() + plain.two()}\") }\n";
-    let ui = "import std/foreign.{IO}\n\nextern \"js\" from \"./page.js\" { fn draw(text: String) -> Unit does IO }\n\n\
+    let ui = "import std/foreign with IO\n\nextern \"js\" from \"./page.js\" { fn draw(text: String) -> Unit does IO }\n\n\
               pub fn show(text: String) -> Unit does IO { draw(text) }\n";
     let trusting = format!(
         "{}\n[trust]\nforeign = [\"ui\"]\n",
@@ -523,7 +523,7 @@ fn audit_lists_what_each_dependency_can_do() {
 #[test]
 fn test_files_and_dependencies_for_tests_are_only_for_tests() {
     let toml = "[package]\nname = \"shop\"\n\n[dev_dependencies]\nfake_clock = { path = \"../fake_clock\" }\n";
-    let main = "import std/console.{Console}\n\npub(pkg) fn inside() -> i32 { 1 }\n\n\
+    let main = "import std/console with Console\n\npub(pkg) fn inside() -> i32 { 1 }\n\n\
                 fn main() -> Unit does Console { Console.print_line(\"runs\") }\n";
     let beside = "import main\nimport fake_clock\n\n\
                   test \"beside the code\" { assert(main.inside() + fake_clock.now() == 8) }\n";

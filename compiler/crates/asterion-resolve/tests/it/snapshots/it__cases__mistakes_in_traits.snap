@@ -58,7 +58,7 @@ impl[T] Show for T { fn a(self) -> i32 { Self }; fn b(self) -> i32 { 2 } }
 //! file: shapes
 pub trait Shape { fn area(self) -> i32 }
 //! file: main
-import shapes.{Shape_area}
+import shapes with Shape_area
 => main:1 error[MOD-08] `Shape_area`: that module does not declare `Shape_area`
 => main:1 warning[ARC-21] `Shape_area`: `Shape_area` is imported but not used
 

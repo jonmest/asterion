@@ -60,7 +60,7 @@ trait Wrong { fn wrong(self) -> Option }
 //! file: std/show
 pub trait Show { fn show(self) -> String }
 //! file: main
-import std/show.{Show}
+import std/show with Show
 type Own = { x: i32 }
 impl Show for Own { fn show(self) -> String { "" } }
 impl Show for List[Own] { fn show(self) -> String { "" } }

@@ -1,11 +1,11 @@
-import shop_api.{Item, Money, NewOrder, OrderApi, OrderError, OrderId}
-import std/async.{Async}
-import std/foreign.{IO}
-import std/http.{Server}
-import std/net.{Net}
-import std/remote.{RemoteError}
-import ui.{Cmd, Html}
-import ui/html.{button, class, disabled, div, h1, li, on_click, p, text, ul}
+import shop_api with Item, Money, NewOrder, OrderApi, OrderError, OrderId
+import std/async with Async
+import std/foreign with IO
+import std/http with Server
+import std/net with Net
+import std/remote with RemoteError
+import ui with Cmd, Html
+import ui/html with button, class, disabled, div, h1, li, on_click, p, text, ul
 
 type Model = { items: Array[Item], state: State }
 

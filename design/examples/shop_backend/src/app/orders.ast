@@ -1,8 +1,8 @@
 /// What the shop can do with orders, independent of database and network.
 
-import domain/order.{Command, Event}
-import shop_api.{Item, NewOrder, OrderError, OrderId, OrderStatus}
-import std/decimal.{Decimal}
+import domain/order with Command, Event
+import shop_api with Item, NewOrder, OrderError, OrderId, OrderStatus
+import std/decimal with Decimal
 
 pub type StoreError = | Unavailable(String) | Conflict
   deriving (Eq, Debug)

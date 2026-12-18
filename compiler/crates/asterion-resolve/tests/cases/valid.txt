@@ -4,7 +4,7 @@ pub type Order = { id: i32, status: Status }
 pub let limit: i32 = 10
 pub fn total(order: Order) -> i32 { order.id }
 //! file: main
-import domain/order.{Order, Status}
+import domain/order with Order, Status
 
 fn f(id: i32) -> Order {
   let order = Order { id, status: Open }

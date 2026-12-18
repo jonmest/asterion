@@ -3,7 +3,7 @@
 /// A set is a map from its elements to `()`, so its elements are kept in a balanced tree and are
 /// visited in order.
 
-import std/map.{Map}
+import std/map with Map
 
 /// A collection of different values, with no order of adding.
 pub opaque type Set[T] = Map[T, Unit]

@@ -1,4 +1,4 @@
-import std/console.{Console}
+import std/console with Console
 
 pub type Logged = | Logged(i32)
 

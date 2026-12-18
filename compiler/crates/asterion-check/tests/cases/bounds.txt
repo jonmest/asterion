@@ -52,5 +52,5 @@ fn g(a: Point, b: Point) -> Bool { a == b }
 //! file: email
 pub opaque type Email = String
 //! file: main
-import email.{Email}
+import email with Email
 fn f(a: Email, b: Email) -> Bool { a == b }

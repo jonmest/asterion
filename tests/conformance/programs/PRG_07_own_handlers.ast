@@ -1,4 +1,4 @@
-import std/console.{Console}
+import std/console with Console
 
 fn greet(name: String) -> Unit does Console {
   Console.print_line("hello")

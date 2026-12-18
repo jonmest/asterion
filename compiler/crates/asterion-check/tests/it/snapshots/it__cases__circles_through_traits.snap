@@ -31,10 +31,10 @@ let value: i32 = print(1)
 pub trait Show { fn show(self) -> i32 }
 pub type Item = { x: i32 }
 //! file: values
-import show.{Item, Show}
+import show with Item, Show
 pub let value: i32 = Item { x: 1 }.show()
 //! file: main
-import show.{Item, Show}
+import show with Item, Show
 import values
 impl Show for Item { fn show(self) -> i32 { values.value } }
 => values:2 error[PRG-04] `Item { x: 1 }.show()`: `value` needs its own value [line 2: `value` uses `impl Show for Item.show`] [line 3: `impl Show for Item.show` uses `value`]
@@ -62,7 +62,7 @@ impl[T: Show] Show for Option[T] { fn show(self) -> i32 { 1 } }
 pub trait Show { fn show[A](self, other: A) -> i32 }
 pub fn go[T: Show, A](x: T, other: A) -> i32 { x.show(Some(other)) }
 //! file: main
-import show.{Show, go}
+import show with Show, go
 impl Show for i32 { fn show[A](self, other: A) -> i32 { go(self, other) } }
 => show:2 error[TYP-32] `x.show(Some(other))`: `go` needs `Show.show` with a larger type each time, so it would need endlessly many types
 

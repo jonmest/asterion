@@ -1,4 +1,4 @@
-import std/console.{Console}
+import std/console with Console
 trait Shape {
   fn area(self) -> i32 does Console
   fn scaled(self, by: i32) -> Self
@@ -23,7 +23,7 @@ impl[A: Show, B: Show] Show for (A, B) { fn show(self) -> String { "" } }
 //! file: shapes
 pub trait Shape { fn area(self) -> i32 }
 //! file: main
-import shapes.{Shape}
+import shapes with Shape
 type Square = i32
 impl Shape for Square { fn area(self) -> i32 { 1 } }
 impl[T] Shape for List[T] { fn area(self) -> i32 { 1 } }
@@ -84,7 +84,7 @@ pub type Order = { id: i32 }
 pub fn show(order: Order) -> i32 { order.id }
 fn hidden(order: Order) -> i32 { order.id }
 //! file: main
-import order.{Order}
+import order with Order
 trait Show { fn show(self) -> String; fn hidden(self) -> String }
 impl Show for Order { fn show(self) -> String { "" }; fn hidden(self) -> String { let _: i32 = self.show(); "" } }
 fn f(x: Order) -> (i32, String, String) { (x.show(), Show.show(x), x.hidden()) }
@@ -139,7 +139,7 @@ fn print[T: Show](x: T) -> i32 { x.show() }
 pub type Square = { side: i32 }
 pub fn make() -> Square { Square { side: 1 } }
 //! file: main
-import shapes.{Square}
+import shapes with Square
 trait Shape { fn unit() -> Self; fn area(self) -> i32 }
 type Alias = Square
 type Number = i32

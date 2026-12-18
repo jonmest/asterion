@@ -1,6 +1,6 @@
 // A test decides which bytes the program gets.
 
-import std/random.{Random}
+import std/random with Random
 
 fn with_bytes[T, E](all: Array[Array[u8]], code: fn() -> T does (Random, E)) -> T does E {
   let mut calls = 0

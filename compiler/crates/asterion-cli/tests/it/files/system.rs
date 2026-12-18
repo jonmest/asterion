@@ -7,8 +7,8 @@ use std::process::{Command, Output, Stdio};
 
 use crate::files::folder;
 
-const STARTED: &str = r#"import std/console.{Console}
-import std/env.{Env, EnvError}
+const STARTED: &str = r#"import std/console with Console
+import std/env with Env, EnvError
 
 fn main() -> Unit does Console, Env, Fail[EnvError] {
   for argument in Env.args() { Console.print_line(argument) }
@@ -22,8 +22,8 @@ fn main() -> Unit does Console, Env, Fail[EnvError] {
 }
 "#;
 
-const TIMED: &str = r#"import std/clock.{Clock}
-import std/console.{Console}
+const TIMED: &str = r#"import std/clock with Clock
+import std/console with Console
 
 fn main() -> Unit does Clock, Console {
   let now = Clock.now().unix_millis()
@@ -46,8 +46,8 @@ fn a_program_reads_the_clock() {
     assert_eq!(String::from_utf8(output.stdout).unwrap(), "true\n");
 }
 
-const DRAWN: &str = r#"import std/console.{Console}
-import std/random.{Random}
+const DRAWN: &str = r#"import std/console with Console
+import std/random with Random
 
 fn main() -> Unit does Console, Random {
   let number = random.between(1, 6)
@@ -74,7 +74,7 @@ fn a_program_gets_random_values() {
     assert_eq!(String::from_utf8(output.stdout).unwrap(), printed);
 }
 
-const ASKED: &str = r#"import std/console.{Console}
+const ASKED: &str = r#"import std/console with Console
 
 fn main() -> Unit does Console {
   Console.print("Lines: ")

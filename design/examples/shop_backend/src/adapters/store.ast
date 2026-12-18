@@ -1,11 +1,11 @@
 /// Stores orders in Postgres.
 
-import app/orders.{OrderStore, StoreError}
-import domain/order.{Event}
-import postgres.{Db, DbError, sql}
-import shop_api.{OrderId}
-import std/json.{Json}
-import std/random.{Random}
+import app/orders with OrderStore, StoreError
+import domain/order with Event
+import postgres with Db, DbError, sql
+import shop_api with OrderId
+import std/json with Json
+import std/random with Random
 
 pub fn with_postgres[T, E](body: fn() -> T does (OrderStore, E)) -> T does Db, Random, E {
   handle body() {

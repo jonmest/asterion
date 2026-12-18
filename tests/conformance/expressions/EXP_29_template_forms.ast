@@ -1,4 +1,4 @@
-import std/console.{Console}
+import std/console with Console
 import expressions/template_log
 
 type SqlValue =

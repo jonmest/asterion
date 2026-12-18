@@ -1,6 +1,6 @@
 /// The rules for orders. Nothing here uses anything from outside, such as a database.
 
-import shop_api.{Item, Money, NewOrder, OrderError, OrderStatus}
+import shop_api with Item, Money, NewOrder, OrderError, OrderStatus
 
 pub type Order = { items: Array[Item], status: OrderStatus, paid: Money }
 

@@ -22,10 +22,10 @@ let value: i32 = print(1)
 pub trait Show { fn show(self) -> i32 }
 pub type Item = { x: i32 }
 //! file: values
-import show.{Item, Show}
+import show with Item, Show
 pub let value: i32 = Item { x: 1 }.show()
 //! file: main
-import show.{Item, Show}
+import show with Item, Show
 import values
 impl Show for Item { fn show(self) -> i32 { values.value } }
 ----
@@ -48,7 +48,7 @@ impl[T: Show] Show for Option[T] { fn show(self) -> i32 { 1 } }
 pub trait Show { fn show[A](self, other: A) -> i32 }
 pub fn go[T: Show, A](x: T, other: A) -> i32 { x.show(Some(other)) }
 //! file: main
-import show.{Show, go}
+import show with Show, go
 impl Show for i32 { fn show[A](self, other: A) -> i32 { go(self, other) } }
 ----
 trait Show { fn show(self) -> i32 }

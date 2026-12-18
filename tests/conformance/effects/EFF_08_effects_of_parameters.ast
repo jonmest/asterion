@@ -1,4 +1,4 @@
-import std/list.{filter, fold, map}
+import std/list with filter, fold, map
 
 fn positive(number: i32) -> i32 does Fail[i32] {
   if number < 0 { Fail.raise(number) } else { number }

@@ -33,12 +33,12 @@ fn run_main(folder: &str, text: &str) -> Outcome {
 #[test]
 fn a_program_writes_to_the_console() {
     let folder = folder::empty("run_console");
-    let greeting = "import std/console.{Console}
+    let greeting = "import std/console with Console
 
 pub fn greet(name: String) -> Unit does Console { Console.print_line(name) }
 ";
     let main = "import greeting
-import std/console.{Console}
+import std/console with Console
 
 fn main() -> Unit does Console {
   Console.print_line(\"%s \\\"hello\\\"\")
@@ -60,7 +60,7 @@ test \"is left out\" { assert(false) }
 fn own_handlers_come_first() {
     let outcome = run_main(
         "run_own_handler",
-        "import std/console.{Console}
+        "import std/console with Console
 
 fn work() -> Unit does Console { Console.print_line(\"a\") }
 
@@ -88,7 +88,7 @@ fn a_failure_ends_the_program() {
         ("Bool", "true", "true"),
     ] {
         let program = format!(
-            "import std/console.{{Console}}
+            "import std/console with Console
 
 fn main() -> Unit does Console, Fail[{ty}] {{
   defer Console.print_line(\"closed\")
@@ -106,7 +106,7 @@ fn main() -> Unit does Console, Fail[{ty}] {{
 // [PRG-03], [PRG-05]
 #[test]
 fn every_failure_with_display_can_end_the_program() {
-    let program = "import std/console.{Console}
+    let program = "import std/console with Console
 
 type Problem = | NotFound(i32) | Closed
 type Wrapped[T] = { cause: T }

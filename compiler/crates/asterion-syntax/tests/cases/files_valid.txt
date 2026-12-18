@@ -1,4 +1,4 @@
-import domain/order.{Order, confirm}
+import domain/order with Order, confirm
 import util/json as j
 pub(pkg) opaque type Email = String deriving (Eq, Debug)
 type Point = { x: f64, y: f64 }

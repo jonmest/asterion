@@ -78,6 +78,6 @@ fn g(a: Point, b: Point) -> Bool { a == b }
 //! file: email
 pub opaque type Email = String
 //! file: main
-import email.{Email}
+import email with Email
 fn f(a: Email, b: Email) -> Bool { a == b }
 => main:2 error[TYP-23] `a == b`: `Email` does not implement `Eq`

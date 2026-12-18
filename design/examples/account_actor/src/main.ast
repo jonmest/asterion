@@ -1,7 +1,7 @@
 /// A bank account as an actor: one task owns the balance, others send it messages.
 
-import std/async.{Async, Channel}
-import std/console.{Console}
+import std/async with Async, Channel
+import std/console with Console
 
 type Message =
   | Deposit(i64)

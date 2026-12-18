@@ -116,7 +116,7 @@ fn adding_to_what_others_have_to_handle_needs_the_first_number() {
             ),
             (
                 "pub fn f() -> i32 { 1 }",
-                "import std/foreign.{IO}\nextern \"js\" from \"./a.js\" { fn g() -> Unit does IO }\n\
+                "import std/foreign with IO\nextern \"js\" from \"./a.js\" { fn g() -> Unit does IO }\n\
                  pub fn f() -> i32 { 1 }",
             ),
         ],
@@ -189,7 +189,7 @@ fn everything_else_needs_the_third_number() {
                 "type Hidden = { a: i64 } deriving (Eq)\npub fn f() -> i32 { 1 }",
             ),
             (
-                "//! file: main\nimport other.{A}\npub fn f(a: A) -> A { a }\n//! file: other\npub type A = { a: i32 }\n",
+                "//! file: main\nimport other with A\npub fn f(a: A) -> A { a }\n//! file: other\npub type A = { a: i32 }\n",
                 "//! file: main\nimport other\npub fn f(a: other.A) -> other.A { a }\n//! file: other\npub type A = { a: i32 }\n",
             ),
         ],
@@ -199,9 +199,9 @@ fn everything_else_needs_the_third_number() {
 // [PKG-14]
 #[test]
 fn a_type_with_the_same_name_from_another_module_is_a_change() {
-    let old = "//! file: main\nimport a.{Id}\npub fn f(id: Id) -> Id { id }\n\
+    let old = "//! file: main\nimport a with Id\npub fn f(id: Id) -> Id { id }\n\
                //! file: a\npub type Id = { a: i32 }\n//! file: b\npub type Id = { a: i32 }\n";
-    let new = old.replace("import a.{Id}", "import b.{Id}");
+    let new = old.replace("import a with Id", "import b with Id");
     let (number, reasons) = changes(old, &new);
     assert_eq!(number, Number::First);
     assert_eq!(
@@ -225,7 +225,7 @@ fn the_reasons_name_what_changed() {
 #[test]
 fn using_a_system_effect_for_the_first_time_is_listed() {
     let old = "pub fn f() -> i32 { 1 }";
-    let new = "import std/console.{Console}\n\npub fn f() -> i32 { 1 }\n\
+    let new = "import std/console with Console\n\npub fn f() -> i32 { 1 }\n\
                pub fn show() -> Unit does Console { Console.print_line(\"a\") }";
     let (number, reasons) = changes(old, new);
     assert_eq!(number, Number::Second);
@@ -237,7 +237,7 @@ fn using_a_system_effect_for_the_first_time_is_listed() {
         ]
     );
     // A private function shows nothing.
-    let hidden = "import std/console.{Console}\n\npub fn f() -> i32 { 1 }\n\
+    let hidden = "import std/console with Console\n\npub fn f() -> i32 { 1 }\n\
                   fn show() -> Unit does Console { Console.print_line(\"a\") }";
     assert_eq!(changes(old, hidden), (Number::Third, Vec::new()));
 }
@@ -275,7 +275,7 @@ fn with_dependency(code: &str, line: &str) -> Surface {
 // [PKG-14]
 #[test]
 fn a_dependency_in_public_declarations_cannot_move_to_an_incompatible_version() {
-    let public = "import money.{Money}\n\npub fn price() -> Money { Money { cents: 1 } }\n";
+    let public = "import money with Money\n\npub fn price() -> Money { Money { cents: 1 } }\n";
     let changes = with_dependency(public, "2.x").changes_since(&with_dependency(public, "1.x"));
     assert_eq!(asterion_compile::number(&changes), Number::First);
     let reasons: Vec<_> = changes.into_iter().map(|change| change.reason).collect();
@@ -284,7 +284,7 @@ fn a_dependency_in_public_declarations_cannot_move_to_an_incompatible_version() 
         ["`money`, whose declarations are part of the public ones, moved from 1.x to 2.x"]
     );
     // Other packages do not see a dependency that is only used inside.
-    let inside = "import money.{Money}\n\npub fn price() -> i32 { Money { cents: 1 }.cents }\n";
+    let inside = "import money with Money\n\npub fn price() -> i32 { Money { cents: 1 }.cents }\n";
     let changes = with_dependency(inside, "2.x").changes_since(&with_dependency(inside, "1.x"));
     assert_eq!(changes, []);
 }

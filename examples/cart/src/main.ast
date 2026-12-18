@@ -1,7 +1,7 @@
-import shop.{Item, OrderError, Product}
-import std/foreign.{IO}
-import ui.{Cmd}
-import ui/html.{Html, button, class, disabled, div, h1, h2, li, on_click, p, text, ul}
+import shop with Item, OrderError, Product
+import std/foreign with IO
+import ui with Cmd
+import ui/html with Html, button, class, disabled, div, h1, h2, li, on_click, p, text, ul
 
 type Model = { items: Array[Item], state: State, orders: i32 }
 

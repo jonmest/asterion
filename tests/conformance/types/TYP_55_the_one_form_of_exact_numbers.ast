@@ -1,5 +1,5 @@
-import std/decimal.{Decimal, DecimalError}
-import std/number.{ParseError}
+import std/decimal with Decimal, DecimalError
+import std/number with ParseError
 
 fn exact(text: String) -> Decimal {
   match try Decimal.parse(text) {

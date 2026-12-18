@@ -1,7 +1,7 @@
-import std/decimal.{Decimal}
-import std/json.{Encode, Decode}
-import std/map.{Map}
-import std/set.{Set}
+import std/decimal with Decimal
+import std/json with Encode, Decode
+import std/map with Map
+import std/set with Set
 
 fn text[T: Encode](value: T) -> String { json.encode_text(value) }
 

@@ -1,8 +1,8 @@
 /// Connects the shared API to the application.
 
-import app/orders.{Store}
-import shop_api.{OrderApi}
-import std/http.{Denied, Request, Response, Route}
+import app/orders with Store
+import shop_api with OrderApi
+import std/http with Denied, Request, Response, Route
 
 type Caller = | Anyone | Customer(String)
 

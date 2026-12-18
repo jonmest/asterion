@@ -12,7 +12,7 @@ fn main[T]() -> Unit {}
 fn main() -> i32 { 0 }
 => main:1 error[PRG-02] `i32`: `main` returns `Unit`, and not `i32`
 
-import std/console.{Console}
+import std/console with Console
 
 type Code = i32
 
@@ -30,7 +30,7 @@ effect Console { fn print_line(text: String) -> Unit }
 fn main() -> Unit does Console { Console.print_line("not the one of the system") }
 => main:3 error[PRG-03] `Console`: nothing handles `Console` outside of `main` (the system only handles effects of the standard library, such as `Console` from `std/console`)
 
-import std/console.{Console}
+import std/console with Console
 
 type Problem = | Missing | Broken
 

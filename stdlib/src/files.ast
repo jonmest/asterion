@@ -1,6 +1,6 @@
 //! Files and folders.
 
-import std/clock.{Time}
+import std/clock with Time
 
 /// A file that is open. `Files.close` ends its use.
 pub opaque type File = i32

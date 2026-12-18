@@ -1,6 +1,6 @@
-import std/foreign.{IO}
-import ui.{Cmd}
-import ui/html.{Html}
+import std/foreign with IO
+import ui with Cmd
+import ui/html with Html
 
 type Model = { count: i32 } deriving (Eq, Debug)
 

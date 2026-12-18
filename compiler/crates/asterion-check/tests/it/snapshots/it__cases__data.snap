@@ -59,7 +59,7 @@ pub type A = | Open | Other
 pub type B = | Open
 pub type C = | Closed
 //! file: main
-import a.{A}
+import a with A
 import b
 fn f() -> A { Open }
 fn g() -> Unit { let _ = Open }
@@ -76,7 +76,7 @@ pub opaque type Email = String
 pub opaque type Choice = | Left | Right
 pub opaque type Point = { x: i32 }
 //! file: main
-import email.{Choice, Email, Point}
+import email with Choice, Email, Point
 fn f() -> Email { Email("x") }
 fn g() -> Choice { Left }
 fn h() -> Point { Point { x: 1 } }

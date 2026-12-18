@@ -31,7 +31,7 @@ pub fn total(order: Order) -> i32 { order.id }
 pub fn new() -> Order { Order { id: 1, run: fn(x) x } }
 fn secret(order: Order) -> i32 { order.id }
 //! file: main
-import order.{Order}
+import order with Order
 fn f(x: Order) -> i32 { x.totl() }
 fn g(x: Order) -> i32 { x.secret() }
 fn h(x: Order) -> i32 { x.run(1) }

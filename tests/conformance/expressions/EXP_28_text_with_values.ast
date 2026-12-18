@@ -1,4 +1,4 @@
-import std/console.{Console}
+import std/console with Console
 
 type Money = { euros: i64, cents: i64 }
 

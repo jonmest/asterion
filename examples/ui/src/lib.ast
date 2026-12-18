@@ -1,7 +1,7 @@
 /// Shows a page, and reacts to what people do with it.
 
-import std/foreign.{IO}
-import html.{Html}
+import std/foreign with IO
+import html with Html
 
 /// What should happen after a message was handled.
 pub type Cmd[Msg] =

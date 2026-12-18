@@ -1,4 +1,4 @@
-import std/number.{ParseError}
+import std/number with ParseError
 
 test "whole numbers" {
   assert((try i32.parse("12")) == Ok(12) && (try i32.parse("-12")) == Ok(-12))

@@ -438,7 +438,7 @@ impl SpecRule {
     /// `GRM-21`
     pub const GRM_21: Self = Self { id: "GRM-21", text: "Text that does not follow this grammar is a compile-time error. The compiler still reads the rest of the file and reports further errors (`[ARC-02]`)." };
     /// `PRG-01`
-    pub const PRG_01: Self = Self { id: "PRG-01", text: "A program starts at the function `main` in the module `main` (`src/main.ast`). A package without that module is a library.\n```ml\nimport std/console.{Console}\n\nfn main() -> Unit does Console {\n  Console.print_line(\"Hello!\")\n}\n```" };
+    pub const PRG_01: Self = Self { id: "PRG-01", text: "A program starts at the function `main` in the module `main` (`src/main.ast`). A package without that module is a library.\n```ml\nimport std/console with Console\n\nfn main() -> Unit does Console {\n  Console.print_line(\"Hello!\")\n}\n```" };
     /// `PRG-02`
     pub const PRG_02: Self = Self { id: "PRG-02", text: "`main` SHALL have no parameters and no type parameters, and SHALL return `Unit` or `ExitCode`. Command-line arguments are read with `Env.args()`." };
     /// `PRG-03`
@@ -450,7 +450,7 @@ impl SpecRule {
     /// `PRG-05`
     pub const PRG_05: Self = Self { id: "PRG-05", text: "The program ends when `main` ends:\n- If `main` returns `Unit`, the exit code is 0. If it returns an `ExitCode`, that code is used.\n- If a `Fail` reaches the end of `main`, the error is written to standard error and the exit code is 1.\n- If the program panics, the message is written to standard error and the exit code is 101.\n- If the operating system asks the program to stop (Ctrl-C or `SIGTERM`), `main` is stopped and pending `defer` expressions run per `[EXP-33]`. A second request ends the program immediately.\n- There is no function that exits the program directly, because it would skip pending `defer` expressions." };
     /// `PRG-06`
-    pub const PRG_06: Self = Self { id: "PRG-06", text: "System effects are the standard effects whose real implementation comes from the runtime:\n\n| Effect | Purpose |\n|---|---|\n| `Console` | Standard input and output |\n| `Clock` | Current time |\n| `Random` | Secure random numbers |\n| `Env` | Arguments and environment variables |\n| `Files` | File system |\n| `Net` | Network connections |\n| `IO` | Calls to foreign code |\n\nThey are imported from the standard library, e.g. `import std/net.{Net}`." };
+    pub const PRG_06: Self = Self { id: "PRG-06", text: "System effects are the standard effects whose real implementation comes from the runtime:\n\n| Effect | Purpose |\n|---|---|\n| `Console` | Standard input and output |\n| `Clock` | Current time |\n| `Random` | Secure random numbers |\n| `Env` | Arguments and environment variables |\n| `Files` | File system |\n| `Net` | Network connections |\n| `IO` | Calls to foreign code |\n\nThey are imported from the standard library, e.g. `import std/net with Net`." };
     /// `PRG-07`
     pub const PRG_07: Self = Self { id: "PRG-07", text: "System effects other than `IO` are ordinary effects: any part of a program, such as a test, MAY handle them itself instead of using the real implementation. The program's own handler takes priority per `[EFF-30]`." };
     /// `PRG-08`

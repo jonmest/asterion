@@ -1,9 +1,9 @@
 /// JSON values, how they are read from text and written as text, and how values of other types
 /// become JSON and back.
 
-import std/decimal.{Decimal}
-import std/map.{Map}
-import std/set.{Set}
+import std/decimal with Decimal
+import std/map with Map
+import std/set with Set
 
 /// A JSON value. The fields of an object keep their order.
 pub type Json =
@@ -116,7 +116,9 @@ pub fn expected[T](what: String, found: Json) -> T does Fail[DecodeError] {
 
 /// Runs `decode`. If it fails, the place of the failure is inside of `part`, which is the name of
 /// a field, or the position in a list such as `[3]`.
-pub fn inside[T](part: String, decode: fn() -> T does Fail[DecodeError]) -> T does Fail[DecodeError] {
+pub fn inside[T](part: String, decode: fn() -> T does Fail[DecodeError]) -> T does Fail[
+  DecodeError,
+] {
   match try decode() {
     Ok(value) => value
     Err(error) => {
@@ -335,7 +337,11 @@ impl Decode for Char {
       Text(text) => text.chars()
       other => expected("a string with one character", other)
     }
-    if characters.len() == 1 { characters[0] } else { expected("a string with one character", json) }
+    if characters.len() == 1 {
+      characters[0]
+    } else {
+      expected("a string with one character", json)
+    }
   }
 }
 
@@ -454,14 +460,16 @@ impl[T: Decode + Ord] Decode for Set[T] {
 impl[K: Encode, V: Encode] Encode for Map[K, V] {
   fn encode(self) -> Json {
     if K.is_text() {
-      Object(self.to_array().map(fn(entry) {
-        let (key, value) = entry
-        let name = match key.encode() {
-          Text(name) => name
-          Null | Boolean(_) | Number(_) | List(_) | Object(_) => ""
-        }
-        (name, value.encode())
-      }))
+      Object(
+        self.to_array().map(fn(entry) {
+          let (key, value) = entry
+          let name = match key.encode() {
+            Text(name) => name
+            Null | Boolean(_) | Number(_) | List(_) | Object(_) => ""
+          }
+          (name, value.encode())
+        }),
+      )
     } else {
       self.to_array().encode()
     }
@@ -499,7 +507,8 @@ impl[A: Encode, B: Encode] Encode for (A, B) {
 impl[A: Decode, B: Decode] Decode for (A, B) {
   fn decode(json: Json) -> Self does Fail[DecodeError] {
     match json {
-      List([first, second]) => (inside("[0]", fn() A.decode(first)), inside("[1]", fn() B.decode(second)))
+      List([first, second]) =>
+        (inside("[0]", fn() A.decode(first)), inside("[1]", fn() B.decode(second)))
       other => expected("a list with 2 values", other)
     }
   }
@@ -532,7 +541,8 @@ fn wrong[T](at: usize, problem: String) -> T does Fail[DecodeError] {
 /// The position of the first character from `at` on that is not space.
 fn space(text: Array[Char], at: usize) -> usize {
   let mut at = at
-  while at < text.len() && (text[at] == ' ' || text[at] == '\n' || text[at] == '\r' || text[at] == '\t') {
+  while at < text.len()
+    && (text[at] == ' ' || text[at] == '\n' || text[at] == '\r' || text[at] == '\t') {
     at = at + 1
   }
   at
@@ -579,7 +589,8 @@ fn number(text: Array[Char], at: usize) -> (Json, usize) does Fail[DecodeError] 
     end = end + 1
   }
   let digits = if text.get(at) == Some('-') { at + 1 } else { at }
-  let has_zero_in_front = text.get(digits) == Some('0') && end > digits + 1 && text[digits + 1].is_digit()
+  let has_zero_in_front =
+    text.get(digits) == Some('0') && end > digits + 1 && text[digits + 1].is_digit()
   let written = String.from_chars(reversed(characters))
   match try f64.parse(written) {
     Ok(number) if !has_zero_in_front => (Number(number), end)
@@ -590,8 +601,12 @@ fn number(text: Array[Char], at: usize) -> (Json, usize) does Fail[DecodeError] 
 }
 
 fn is_part_of_number(character: Char) -> Bool {
-  character.is_digit() || character == '-' || character == '+' || character == '.'
-    || character == 'e' || character == 'E'
+  character.is_digit() ||
+    character == '-' ||
+    character == '+' ||
+    character == '.' ||
+    character == 'e' ||
+    character == 'E'
 }
 
 /// Reads the text whose first character after the `"` is at `at`.

@@ -7,13 +7,13 @@ use std::process::Command;
 use crate::files::folder;
 use crate::program;
 
-const MAIN: &str = "import std/foreign.{IO}
+const MAIN: &str = "import std/foreign with IO
 import ui/page
 
 fn main() -> Unit does IO { page.show(20, fn(number, more) number + more) }
 ";
 
-const PAGE: &str = "import std/foreign.{IO}
+const PAGE: &str = "import std/foreign with IO
 
 extern \"js\" from \"./parts/draw.js\" {
   fn draw[T](first: T, change: fn(T, T) -> T) -> Unit does IO
@@ -73,7 +73,7 @@ fn a_built_program_needs_only_its_folder() {
 #[test]
 fn foreign_code_can_have_the_name_of_the_program() {
     let folder = folder::empty("build_same_name");
-    let main = "import std/foreign.{IO}
+    let main = "import std/foreign with IO
 
 extern \"js\" from \"./main.js\" { fn show() -> Unit does IO }
 
@@ -96,7 +96,7 @@ fn a_package_of_node_around_the_program_changes_nothing() {
     fs::write(around.join("package.json"), "{}\n").unwrap();
     let folder = around.join("program");
     fs::create_dir_all(folder.join("src")).unwrap();
-    let main = "import std/foreign.{IO}
+    let main = "import std/foreign with IO
 
 extern \"js\" from \"./page.js\" { fn show() -> Unit does IO }
 

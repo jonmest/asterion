@@ -1,16 +1,16 @@
 import adapters/api
 import adapters/payments
 import adapters/store
-import kafka.{KafkaError}
-import postgres.{DbError}
-import std/async.{Async}
-import std/console.{Console}
-import std/env.{Env, EnvError}
-import std/foreign.{IO}
-import std/http.{ServerError}
+import kafka with KafkaError
+import postgres with DbError
+import std/async with Async
+import std/console with Console
+import std/env with Env, EnvError
+import std/foreign with IO
+import std/http with ServerError
 import std/log
-import std/net.{Net}
-import std/random.{Random}
+import std/net with Net
+import std/random with Random
 
 type Config = { port: u16, database: Secret[String], brokers: String }
 

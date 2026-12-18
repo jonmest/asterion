@@ -11,7 +11,7 @@ pub fn c() -> i32 { order.a() }
 import main
 fn f() -> i32 { main.f() }
 ----
-import domain/orders.{Order}
+import domain/orders with Order
 fn f(order: Order) -> i32 { orders.total(order) }
 //! file: domain/order
 fn f() -> i32 { 1 }
@@ -20,13 +20,13 @@ fn f() -> i32 { 1 }
 pub type Order = { id: i32 }
 fn secret() -> i32 { 1 }
 //! file: main
-import order.{Ordre, secret}
+import order with Ordre, secret
 fn f(x: Ordre) -> i32 { order.secret() + secret() + order.missing }
 ----
 //! file: order
 pub type Status = | Open | Closed
 //! file: main
-import order.{Open}
+import order with Open
 fn f() -> i32 { let _ = Open; 1 }
 ----
 //! file: a
@@ -34,8 +34,8 @@ pub type A = | Open | Other
 //! file: b
 pub type B = | Open
 //! file: main
-import a.{A}
-import b.{B}
+import a with A
+import b with B
 fn g() -> B { B.Open }
 fn h() -> A { A.Opens }
 fn i() -> A { a.Open }
@@ -52,7 +52,7 @@ fn g() -> i32 { order.f() }
 //! file: order
 pub fn f() -> i32 { 1 }
 //! file: main
-import order.{f}
+import order with f
 fn f() -> i32 { order.f() }
 ----
 //! file: email
@@ -60,7 +60,7 @@ pub opaque type Email = String
 pub opaque type Choice = | Left | Right
 pub opaque type Point = { x: i32 }
 //! file: main
-import email.{Choice, Email, Point}
+import email with Choice, Email, Point
 fn f() -> Email { Email("x") }
 fn h() -> Point { Point { x: 1 } }
 fn i() -> Choice { Choice.Left }
@@ -85,7 +85,7 @@ pub type Name = | Short
 //! file: main
 import order
 import order as o
-import user.{Name}
+import user with Name
 fn f() -> i32 { o.f() }
 ----
 //! file: user

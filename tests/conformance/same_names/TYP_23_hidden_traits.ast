@@ -1,4 +1,4 @@
-import same_names/left.{Point}
+import same_names/left with Point
 
 trait Eq { fn eq(self, other: Self) -> Bool { false } }
 trait Ord { fn compare(self, other: Self) -> i32 { 0 } }

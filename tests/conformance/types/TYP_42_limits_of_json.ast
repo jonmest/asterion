@@ -1,4 +1,4 @@
-import std/json.{Json}
+import std/json with Json
 
 fn problem(text: String) -> String {
   match try Json.parse(text) {

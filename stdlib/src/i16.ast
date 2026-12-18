@@ -1,6 +1,6 @@
 /// Functions for `i16`.
 
-import std/number.{ParseError}
+import std/number with ParseError
 
 extern "intrinsic" {
   fn is_whole_number(text: String) -> Bool does ()

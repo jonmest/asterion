@@ -14,8 +14,8 @@ fn run_with_page(name: &str, main: &str, page: &str) -> Outcome {
     run(&folder)
 }
 
-const RESULTS: &str = r#"import std/console.{Console}
-import std/foreign.{IO}
+const RESULTS: &str = r#"import std/console with Console
+import std/foreign with IO
 
 type Point = { x: i32, inside: Inside[String] }
 
@@ -128,7 +128,7 @@ fn a_wrong_result_of_javascript_is_a_panic() {
     }
 }
 
-const CALLED: &str = r#"import std/console.{Console}
+const CALLED: &str = r#"import std/console with Console
 
 type Event = { key: String, count: i32 }
 
@@ -161,7 +161,7 @@ fn what_javascript_passes_to_a_function_is_checked() {
     );
 }
 
-const KEPT: &str = r#"import std/console.{Console}
+const KEPT: &str = r#"import std/console with Console
 
 type Boxed[T] = { value: T }
 
@@ -203,8 +203,8 @@ fn javascript_cannot_change_a_value_later() {
     assert_eq!(outcome.output, "3 true true\n7 t true\n");
 }
 
-const LATER: &str = r#"import std/console.{Console}
-import std/foreign.{IO}
+const LATER: &str = r#"import std/console with Console
+import std/foreign with IO
 
 extern "js" from "./page.js" {
   fn later(run: kept fn(i32) -> Unit does ()) -> Unit does IO
@@ -239,7 +239,7 @@ fn a_panic_in_a_function_that_javascript_calls_later_ends_the_program() {
     assert_eq!(outcome.code, Some(101));
 }
 
-const CAUGHT: &str = r#"import std/console.{Console}
+const CAUGHT: &str = r#"import std/console with Console
 
 extern "js" from "./page.js" {
   fn swallow(run: fn() -> Unit) -> i32 does ()
@@ -264,7 +264,7 @@ fn javascript_cannot_catch_a_panic() {
     assert_eq!(outcome.code, Some(101));
 }
 
-const CAUGHT_DEEP: &str = r#"import std/console.{Console}
+const CAUGHT_DEEP: &str = r#"import std/console with Console
 
 type Point = { x: i32 }
 
@@ -304,7 +304,7 @@ fn javascript_cannot_catch_a_panic_in_other_ways() {
     assert_eq!(String::from_utf8(tested.stdout).unwrap(), expected);
 }
 
-const DEEP: &str = r#"import std/foreign.{IO}
+const DEEP: &str = r#"import std/foreign with IO
 
 extern "js" from "./page.js" {
   fn later[T](value: T, run: kept fn(T, Unit) -> T) -> Unit does IO
@@ -329,7 +329,7 @@ fn nothing_runs_after_the_stack_ran_out() {
     assert_eq!(outcome.code, Some(101));
 }
 
-const PASSED: &str = r#"import std/console.{Console}
+const PASSED: &str = r#"import std/console with Console
 
 extern "js" from "./page.js" {
   fn twice[T](value: T, change: fn(T) -> T) -> T does ()

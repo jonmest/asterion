@@ -59,7 +59,7 @@ const SHOP: &str = "\
 //! package: shop -> money
 //! file: main
 import money
-import money/rates.{Rate, double}
+import money/rates with Rate, double
 import util
 
 fn main() -> Unit {
@@ -112,12 +112,12 @@ fn a_module_cannot_have_the_name_of_a_dependency() {
 #[test]
 fn only_pub_declarations_leave_a_package() {
     let problems = problems(
-        "//! package: shop -> money\n//! file: main\nimport money.{hidden, private}\n\
+        "//! package: shop -> money\n//! file: main\nimport money with hidden, private\n\
          fn f() -> i32 { money.hidden() + hidden() + private() + money.Coin { cents: 1 }.cents() }\n\
          //! package: money\n//! file: lib\npub type Coin = { cents: i32 }\n\
          pub(pkg) fn cents(coin: Coin) -> i32 { coin.cents }\n\
          pub(pkg) fn hidden() -> i32 { 1 }\nfn private() -> i32 { 1 }\n\
-         //! file: user\nimport lib.{hidden}\npub fn f() -> i32 { hidden() }\n",
+         //! file: user\nimport lib with hidden\npub fn f() -> i32 { hidden() }\n",
     );
     assert_eq!(
         problems,
@@ -168,7 +168,7 @@ fn the_tests_of_a_dependency_are_not_those_of_the_program() {
 #[test]
 fn a_trait_of_another_package_is_not_implemented_for_a_type_of_another_package() {
     let problems = problems(
-        "//! package: shop -> money\n//! file: main\nimport money.{Coin, Named}\n\
+        "//! package: shop -> money\n//! file: main\nimport money with Coin, Named\n\
          type Own = { id: i32 }\n\
          impl Named for Own { fn name(self) -> String { \"own\" } }\n\
          impl Named for Coin { fn name(self) -> String { \"coin\" } }\n\
@@ -219,7 +219,7 @@ fn errors(text: &str) -> Vec<String> {
 fn only_a_test_file_imports_a_test_file() {
     let text = WITH_TESTS.replace(
         "//! file: tests/helpers",
-        "//! file: util\nimport order_test\nimport tests/helpers.{one}\n//! file: tests/helpers",
+        "//! file: util\nimport order_test\nimport tests/helpers with one\n//! file: tests/helpers",
     );
     assert_eq!(
         errors(&text),

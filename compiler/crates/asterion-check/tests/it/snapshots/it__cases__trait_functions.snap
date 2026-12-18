@@ -34,7 +34,7 @@ impl Shape for Option[i32] {
 => main:16 error[TYP-20] `A`: in the trait, this stands for effects [line 7: the function in the trait `Shape`]
 => main:17 error[TYP-20] `A`: the trait does not ask for `Shape` here [line 8: the function in the trait `Shape`]
 
-import std/console.{Console}
+import std/console with Console
 trait Save { fn save(self) -> Unit does Fail[String]; fn load() -> Unit }
 impl Save for i32 { fn save(self) -> Unit does Fail[i32] { () }; fn load() -> Unit does Console { () } }
 impl Save for i64 { fn save(self) -> Unit does Console, Fail[String] { () }; fn load() -> Unit { () } }

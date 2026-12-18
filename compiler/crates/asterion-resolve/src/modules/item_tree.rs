@@ -22,7 +22,7 @@ pub struct ItemTree {
     pub items: Vec<Item>,
 }
 
-/// `import domain/order.{Order}`
+/// `import domain/order with Order`
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Import {
     /// The path as it is written, such as `domain/order`.

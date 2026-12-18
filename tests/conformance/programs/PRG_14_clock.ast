@@ -1,6 +1,6 @@
 // A test sets the clock, and compares moments.
 
-import std/clock.{Clock}
+import std/clock with Clock
 
 fn passed() -> i64 does Clock {
   let before = Clock.now()

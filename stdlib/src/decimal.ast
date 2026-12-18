@@ -1,6 +1,6 @@
 /// Exact numbers with decimal places.
 
-import std/number.{ParseError}
+import std/number with ParseError
 
 /// A number with decimal places that is exact: `0.1 + 0.2 == 0.3`. It has no largest value.
 ///
@@ -191,8 +191,7 @@ fn digit(character: Char) -> Option[i32] {
 fn is_empty(digits: List[i32]) -> Bool {
   match digits {
     [] => true
-    [_, ..others] => { let _ = others
-      false }
+    [_, ..others] => { let _ = others; false }
   }
 }
 
@@ -200,8 +199,7 @@ fn is_empty(digits: List[i32]) -> Bool {
 fn first(digits: List[i32]) -> i32 {
   match digits {
     [] => 0
-    [first, ..others] => { let _ = others
-      first }
+    [first, ..others] => { let _ = others; first }
   }
 }
 

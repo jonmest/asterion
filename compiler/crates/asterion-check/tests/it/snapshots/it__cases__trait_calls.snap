@@ -134,7 +134,7 @@ fn one(x: List[Missing]) -> i32 { Some(missing).go() + x.go() }
 pub type Square = { side: i32 }
 fn hidden() -> i32 { 1 }
 //! file: main
-import shapes.{Square}
+import shapes with Square
 trait Shape { fn unit() -> Self; fn area(self) -> i32 }
 type Circle = { radius: i32 }
 impl Shape for i32 { fn unit() -> Self { 1 }; fn area(self) -> i32 { self } }
