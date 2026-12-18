@@ -1,0 +1,252 @@
+//! Programs that consist of several packages.
+
+use std::fs;
+use std::path::PathBuf;
+
+use crate::files::folder;
+use crate::files::run::run;
+use crate::program;
+
+/// Creates the folder `name` with `files` in it: the path of each, and its content.
+fn folder_with(name: &str, files: &[(&str, &str)]) -> PathBuf {
+    let folder = folder::empty(name);
+    for (path, content) in files {
+        let path = folder.join(path);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, content).unwrap();
+    }
+    folder
+}
+
+/// An `asterion.toml` with a name and dependencies in folders next to the package.
+fn manifest(name: &str, dependencies: &[&str]) -> String {
+    let lines = dependencies
+        .iter()
+        .map(|dependency| format!("{dependency} = {{ path = \"../{dependency}\" }}\n"));
+    let lines: String = lines.collect();
+    format!("[package]\nname = \"{name}\"\n\n[dependencies]\n{lines}")
+}
+
+/// What `asterion run` says about packages that cannot be used.
+fn problem(name: &str, files: &[(&str, &str)]) -> String {
+    let folder = folder_with(name, files);
+    let outcome = run(&folder.join("shop"));
+    assert_eq!(outcome.code, Some(1), "{}", outcome.errors);
+    assert_eq!(outcome.output, "");
+    let folder = format!("{}/", folder.display());
+    outcome.errors.replace(&folder, "")
+}
+
+const MAIN: &str = "import money
+import money/rates
+import numbers
+import std/console.{Console}
+
+fn main() -> Unit does Console {
+  Console.print_line(\"${money.euros(2).cents + rates.standard() + numbers.one()}\")
+}
+
+test \"of the program\" { assert(money.euros(1).cents == 100) }
+";
+
+const MONEY: &str = "import numbers
+import rates
+
+pub type Money = { cents: i32 }
+
+pub fn euros(count: i32) -> Money { Money { cents: numbers.hundred() * count * rates.one() } }
+
+test \"of the dependency\" { assert(false) }
+";
+
+// [PKG-01], [PKG-05]
+#[test]
+fn a_program_uses_packages_in_folders_next_to_it() {
+    let folder = folder_with(
+        "packages_run",
+        &[
+            (
+                "shop/asterion.toml",
+                &manifest("shop", &["money", "numbers"]),
+            ),
+            ("shop/src/main.ast", MAIN),
+            ("money/asterion.toml", &manifest("money", &["numbers"])),
+            ("money/src/lib.ast", MONEY),
+            (
+                "money/src/rates.ast",
+                "pub fn standard() -> i32 { 25 }\npub(pkg) fn one() -> i32 { 1 }\n",
+            ),
+            ("numbers/asterion.toml", &manifest("numbers", &[])),
+            (
+                "numbers/src/lib.ast",
+                "pub fn one() -> i32 { 1 }\npub fn hundred() -> i32 { 100 }\n",
+            ),
+        ],
+    );
+    let outcome = run(&folder.join("shop"));
+    assert_eq!(outcome.errors, "");
+    assert_eq!(outcome.output, "226\n");
+    assert_eq!(outcome.code, Some(0));
+}
+
+// [PKG-06]
+#[test]
+fn only_the_tests_of_the_package_itself_run() {
+    let folder = folder_with(
+        "packages_test",
+        &[
+            (
+                "shop/asterion.toml",
+                &manifest("shop", &["money", "numbers"]),
+            ),
+            ("shop/src/main.ast", MAIN),
+            ("money/asterion.toml", &manifest("money", &["numbers"])),
+            ("money/src/lib.ast", MONEY),
+            (
+                "money/src/rates.ast",
+                "pub fn standard() -> i32 { 25 }\npub(pkg) fn one() -> i32 { 1 }\n",
+            ),
+            ("numbers/asterion.toml", &manifest("numbers", &[])),
+            (
+                "numbers/src/lib.ast",
+                "pub fn one() -> i32 { 1 }\npub fn hundred() -> i32 { 100 }\n",
+            ),
+        ],
+    );
+    let shop = folder.join("shop");
+    let output = program::asterion(&["test", shop.to_str().unwrap()]);
+    assert_eq!(String::from_utf8(output.stderr).unwrap(), "");
+    assert_eq!(
+        String::from_utf8(output.stdout).unwrap(),
+        "ok main: of the program\n1 of 1 tests passed\n"
+    );
+}
+
+// [PKG-01]
+#[test]
+fn a_dependency_has_to_be_a_package_with_that_name() {
+    let main = ("shop/src/main.ast", "fn main() -> Unit {}\n");
+    let missing = problem(
+        "packages_missing",
+        &[("shop/asterion.toml", &manifest("shop", &["money"])), main],
+    );
+    assert_eq!(
+        missing,
+        "shop/asterion.toml: the dependency `money` is not a package: there is no \
+         `asterion.toml` in shop/../money\n"
+    );
+    let unnamed = problem(
+        "packages_unnamed",
+        &[
+            ("shop/asterion.toml", &manifest("shop", &["money"])),
+            main,
+            ("money/src/lib.ast", ""),
+        ],
+    );
+    assert_eq!(unnamed, missing);
+    let renamed = problem(
+        "packages_renamed",
+        &[
+            ("shop/asterion.toml", &manifest("shop", &["money"])),
+            main,
+            ("money/asterion.toml", &manifest("coins", &[])),
+        ],
+    );
+    assert_eq!(
+        renamed,
+        "shop/asterion.toml: the dependency `money` is the package `coins`. A dependency has \
+         the name of its package\n"
+    );
+}
+
+// [PKG-01]
+#[test]
+fn two_packages_cannot_have_one_name() {
+    let errors = problem(
+        "packages_same_name",
+        &[
+            (
+                "shop/asterion.toml",
+                "[package]\nname = \"shop\"\n[dependencies]\nmoney = { path = \"../money\" }\n\
+                 numbers = { path = \"../numbers\" }\n",
+            ),
+            ("shop/src/main.ast", "fn main() -> Unit {}\n"),
+            (
+                "money/asterion.toml",
+                "[package]\nname = \"money\"\n[dependencies]\nnumbers = { path = \"../other\" }\n",
+            ),
+            ("numbers/asterion.toml", &manifest("numbers", &[])),
+            ("other/asterion.toml", &manifest("numbers", &[])),
+        ],
+    );
+    assert_eq!(
+        errors,
+        "two packages are called `numbers`: shop/../money/../other and shop/../numbers\n"
+    );
+}
+
+// [PKG-01]
+#[test]
+fn packages_cannot_depend_on_each_other_in_a_circle() {
+    let main = ("shop/src/main.ast", "fn main() -> Unit {}\n");
+    let circle = problem(
+        "packages_circle",
+        &[
+            ("shop/asterion.toml", &manifest("shop", &["money"])),
+            main,
+            ("money/asterion.toml", &manifest("money", &["numbers"])),
+            ("numbers/asterion.toml", &manifest("numbers", &["money"])),
+        ],
+    );
+    assert_eq!(
+        circle,
+        "these packages depend on each other: money -> numbers -> money\n"
+    );
+    let itself = problem(
+        "packages_itself",
+        &[("shop/asterion.toml", &manifest("shop", &["shop"])), main],
+    );
+    assert_eq!(itself, "the package `shop` depends on itself\n");
+}
+
+// [PKG-01]
+#[test]
+fn a_mistake_in_the_file_of_a_package_is_reported() {
+    let main = ("shop/src/main.ast", "fn main() -> Unit {}\n");
+    let layers = problem(
+        "packages_layers",
+        &[
+            (
+                "shop/asterion.toml",
+                "[package]\nname = \"shop\"\n[layers]\n",
+            ),
+            main,
+        ],
+    );
+    assert_eq!(
+        layers,
+        "shop/asterion.toml: `layers` is not supported yet\n"
+    );
+    let version = problem(
+        "packages_version",
+        &[
+            (
+                "shop/asterion.toml",
+                "[package]\nname = \"shop\"\n[dependencies]\njson = \"1.8\"\n",
+            ),
+            main,
+        ],
+    );
+    assert_eq!(
+        version,
+        "shop/asterion.toml: versions are not supported yet: write `json = { path = \"...\" }`\n"
+    );
+    let syntax = problem(
+        "packages_syntax",
+        &[("shop/asterion.toml", "[package\nname = 1\n"), main],
+    );
+    assert!(
+        syntax.starts_with("shop/asterion.toml: TOML parse error at line 1"),
+        "{syntax}"
+    );
+}

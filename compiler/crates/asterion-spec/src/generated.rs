@@ -455,6 +455,10 @@ impl SpecRule {
     pub const PRG_14: Self = Self { id: "PRG-14", text: "**`Clock`:**\n```ml\npub effect Clock {\n  fn now() -> Time\n}\n\npub opaque type Time = i64\n```\nA `Time` is a moment: the milliseconds since the start of 1970 in UTC, which the function `unix_millis(time)` returns as an `i64`. `from_unix_millis(millis)` makes a `Time`, so that a test can handle `Clock`. `Time` implements `Eq`, `Ord`, and `Debug`. The clock of the system can be set, so a later call of `now` can return an earlier time." };
     /// `PRG-15`
     pub const PRG_15: Self = Self { id: "PRG-15", text: "**`Random`:**\n```ml\npub effect Random {\n  fn bytes(count: usize) -> Array[u8]\n}\n```\n\n| Function | Type |\n|---|---|\n| `between` | `fn(i32, i32) -> i32 does Random` |\n| `float` | `fn() -> f64 does Random` |\n| `pick[T]` | `fn(Array[T]) -> Option[T] does Random` |\n| `text` | `fn(usize, String) -> String does Random` |\n\n- `bytes` returns bytes from the secure source of the system. Each byte has every value with the same chance.\n- `between(low, high)` returns a number from `low` to `high`, both included, each with the same chance. It panics if `low` is larger than `high`.\n- `float` returns a number that is at least 0 and less than 1.\n- `pick(items)` returns one of the elements, or `None` for an empty array.\n- `text(length, characters)` returns `length` characters, each one picked from `characters`. It panics if `characters` is empty." };
+    /// `PKG-01`
+    pub const PKG_01: Self = Self { id: "PKG-01", text: "A package is a directory with a file `asterion.toml`, and its modules are in `src/`.\n```toml\n[package]\nname = \"shop\"\n\n[dependencies]\nshop_api = { path = \"../shop_api\" }\n```\nA path is relative to the directory of the file. The name of a dependency SHALL be the `name` of the package at its path. A directory without `asterion.toml` is a package without a name and without dependencies. A package that is reached by two paths is one package. Two different packages with the same name in one program are an error, and so are packages that depend on each other in a circle. Every other key in the file is an error." };
+    /// `PKG-02`
+    pub const PKG_02: Self = Self { id: "PKG-02", text: "Package names follow the rules for module names (`[LEX-07]`). `std` is not a name for a package." };
     /// `PKG-05`
     pub const PKG_05: Self = Self { id: "PKG-05", text: "The first part of an import path may be the name of a dependency. `import postgres/pool` is the module `src/pool.ast` of `postgres`, and `import postgres` is its `src/lib.ast`. `std` is the standard library and always available. A dependency and a top-level module with the same name are a compile-time error." };
     /// `PKG-06`
@@ -688,6 +692,8 @@ impl SpecRule {
         Self::PRG_13,
         Self::PRG_14,
         Self::PRG_15,
+        Self::PKG_01,
+        Self::PKG_02,
         Self::PKG_05,
         Self::PKG_06,
     ];

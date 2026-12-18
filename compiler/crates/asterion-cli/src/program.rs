@@ -5,13 +5,48 @@ use std::io::{self, ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
-use asterion_compile::{Compilation, Source};
+use asterion_compile::{Compilation, Package, Source};
 use asterion_render::Sources;
 
-use crate::{disk, text};
+use crate::{disk, packages, text};
 
 /// Compiles the program at `path`, and shows its problems. `None` if its files cannot be read.
 pub(crate) fn compile(path: &Path, err: &mut impl Write) -> io::Result<Option<Compilation>> {
+    let found = match packages::find(path) {
+        Ok(found) => found,
+        Err(error) => {
+            writeln!(err, "{error}")?;
+            return Ok(None);
+        }
+    };
+    let mut packages = Vec::new();
+    for package in found {
+        let Some(sources) = sources(&package.folder, err)? else {
+            return Ok(None);
+        };
+        packages.push(Package {
+            name: package.name,
+            dependencies: package.dependencies,
+            sources,
+        });
+    }
+    let is_empty = |package: &Package| package.sources.is_empty();
+    if packages.first().is_none_or(is_empty) {
+        let root = root(path);
+        writeln!(err, "{}: there are no `.ast` files here", root.display())?;
+        return Ok(None);
+    }
+    let compilation = asterion_compile::compile_packages(packages);
+    let places = Sources {
+        files: &compilation.files,
+        find_node: &|node| compilation.find(node),
+    };
+    text::show_all(compilation.diagnostics.iter(), &places, err)?;
+    Ok(Some(compilation))
+}
+
+/// Reads the source files of the package at `path`. `None` if one of them cannot be read.
+fn sources(path: &Path, err: &mut impl Write) -> io::Result<Option<Vec<Source>>> {
     let root = root(path);
     let files = match disk::source_files(&root) {
         Ok(files) => files,
@@ -20,10 +55,6 @@ pub(crate) fn compile(path: &Path, err: &mut impl Write) -> io::Result<Option<Co
             return Ok(None);
         }
     };
-    if files.is_empty() {
-        writeln!(err, "{}: there are no `.ast` files here", root.display())?;
-        return Ok(None);
-    }
     let mut sources = Vec::new();
     for file in &files {
         if let Some(text) = text::read(file, err)? {
@@ -34,16 +65,7 @@ pub(crate) fn compile(path: &Path, err: &mut impl Write) -> io::Result<Option<Co
             });
         }
     }
-    if sources.len() < files.len() {
-        return Ok(None);
-    }
-    let compilation = asterion_compile::compile(sources);
-    let places = Sources {
-        files: &compilation.files,
-        find_node: &|node| compilation.find(node),
-    };
-    text::show_all(compilation.diagnostics.iter(), &places, err)?;
-    Ok(Some(compilation))
+    Ok((sources.len() == files.len()).then_some(sources))
 }
 
 /// The folder that the paths of modules start from (MOD-01), or a single file.

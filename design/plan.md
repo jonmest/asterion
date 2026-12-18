@@ -34,7 +34,7 @@ Step 4 has these parts, in this order:
 | 10. Templates with a tag | `sql"select ${id}"` | done |
 | 11. `local` and `kept` | The compiler checks what may be kept. Closures can then use `mut` variables from outside | done. A function type inside of another type, as in `List[fn(local Tx) -> i32]`, fits only where the same parameters are `local` |
 
-Step 5 has these parts. The rules for packages move from `later/packages.md` to the specification first.
+Step 5 has these parts. All of them are done.
 
 | Part | What works afterwards |
 |---|---|

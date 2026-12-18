@@ -8,6 +8,8 @@ mod build;
 mod disk;
 mod explain;
 mod fmt;
+mod manifest;
+mod packages;
 mod program;
 mod run;
 mod test;

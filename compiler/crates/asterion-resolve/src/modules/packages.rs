@@ -104,7 +104,8 @@ impl Modules {
     #[must_use]
     pub fn is_other_package(&self, from: FileId, name: &str) -> bool {
         let package = self.package_of(from);
-        let is_known = self.names.iter().any(|(_, known)| known == name);
+        let mut others = self.names.iter().filter(|(other, _)| **other != package);
+        let is_known = others.any(|(_, known)| known == name);
         is_known && !self.dependencies.contains_key(&(package, name.to_owned()))
     }
 

@@ -33,6 +33,7 @@ dependencies = [
  "asterion-span",
  "asterion-spec",
  "clap",
+ "toml",
 ]
 
 [[package]]

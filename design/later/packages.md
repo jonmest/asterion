@@ -7,22 +7,23 @@
 **Come back when:** Programs use packages that they did not write themselves.
 
 ## 1. The Manifest
-- **[PKG-01]** A package is a directory with a file `asterion.toml`, and its modules are in `src/`.
-  ```toml
-  [package]
-  name = "shop"
-  version = "1.4.0"
-  asterion = "1.0"              # language version the code is written for
-  targets = ["native"]          # any of: native, browser, node
+`[PKG-01]` and `[PKG-02]` are in the specification, with a name and dependencies by path. These keys would be added:
+```toml
+[package]
+name = "shop"
+version = "1.4.0"
+asterion = "1.0"              # language version the code is written for
+targets = ["native"]          # any of: native, browser, node
 
-  [dependencies]
-  postgres = "2.1"
-  shop_api = { path = "../shop_api" }
+[dependencies]
+postgres = "2.1"
+shop_api = { path = "../shop_api" }
 
-  [dev_dependencies]            # only for tests
-  fake_clock = "1.0"
-  ```
-- **[PKG-02]** Package names follow the rules for module names (`[LEX-07]`). Versions follow Semantic Versioning.
+[dev_dependencies]            # only for tests
+fake_clock = "1.0"
+```
+Versions follow Semantic Versioning. Until then, each of these keys is an error, so that nobody takes a key for a check that is not there.
+
 - **[PKG-03]** Every module of a package SHALL compile for each of its targets. Using a system effect that a target does not provide is an error when the package is checked, not when someone uses it.
 - **[PKG-04]** A **workspace** is a directory whose `asterion.toml` lists several packages. They share one lock file and one set of dependency versions.
 

@@ -1,0 +1,232 @@
+//! Finds the packages of a program on the disk (PKG-01).
+
+use std::collections::BTreeMap;
+use std::fmt::{self, Display, Formatter};
+use std::io::{self, ErrorKind};
+use std::path::{Path, PathBuf};
+
+use asterion_compile::Dependency;
+
+use crate::disk;
+use crate::manifest::{self, Manifest, ManifestError};
+
+/// A package on the disk.
+#[derive(Debug)]
+pub(crate) struct Found {
+    pub(crate) folder: PathBuf,
+    pub(crate) name: Option<String>,
+    pub(crate) dependencies: Vec<Dependency>,
+}
+
+/// Why the packages of a program cannot be used.
+#[derive(Debug)]
+pub(crate) enum PackageError {
+    Read {
+        path: PathBuf,
+        error: io::Error,
+    },
+    Manifest {
+        path: PathBuf,
+        error: ManifestError,
+    },
+    /// The folder of a dependency is not a package.
+    NoPackage {
+        /// The `asterion.toml` that names the dependency.
+        from: PathBuf,
+        name: String,
+        folder: PathBuf,
+    },
+    /// The package of a dependency has another name than the dependency.
+    WrongName {
+        from: PathBuf,
+        name: String,
+        found: String,
+    },
+    TwoWithOneName {
+        name: String,
+        first: PathBuf,
+        second: PathBuf,
+    },
+    /// Packages that depend on each other. The first name is also the last one.
+    Circle(Vec<String>),
+}
+
+impl Display for PackageError {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Read { path, error } => write!(f, "{}: {error}", path.display()),
+            Self::Manifest { path, error } => write!(f, "{}: {error}", path.display()),
+            Self::NoPackage { from, name, folder } => write!(
+                f,
+                "{}: the dependency `{name}` is not a package: there is no `{}` in {}",
+                from.display(),
+                manifest::FILE,
+                folder.display()
+            ),
+            Self::WrongName { from, name, found } => write!(
+                f,
+                "{}: the dependency `{name}` is the package `{found}`. A dependency has the name \
+                 of its package",
+                from.display()
+            ),
+            Self::TwoWithOneName {
+                name,
+                first,
+                second,
+            } => write!(
+                f,
+                "two packages are called `{name}`: {} and {}",
+                first.display(),
+                second.display()
+            ),
+            Self::Circle(names) => match names.as_slice() {
+                [only, _] => write!(f, "the package `{only}` depends on itself"),
+                _ => write!(
+                    f,
+                    "these packages depend on each other: {}",
+                    names.join(" -> ")
+                ),
+            },
+        }
+    }
+}
+
+/// The package at `path` and all packages that it needs. The first one is the package at `path`.
+/// A single file, or a folder without `asterion.toml`, is a package without a name and without
+/// dependencies.
+pub(crate) fn find(path: &Path) -> Result<Vec<Found>, PackageError> {
+    let mut search = Search::default();
+    let folder = disk::full_path(path).map_err(|error| PackageError::Read {
+        path: path.to_owned(),
+        error,
+    })?;
+    search.load(path, &folder)?;
+    Ok(search.packages)
+}
+
+#[derive(Default)]
+struct Search {
+    packages: Vec<Found>,
+    /// The place of each package in `packages`, by its full path. A package that is reached by two
+    /// paths is one package.
+    known: BTreeMap<PathBuf, usize>,
+    /// The packages whose dependencies are being read right now.
+    way: Vec<usize>,
+}
+
+impl Search {
+    /// Adds the package in `folder` and what it needs. `shown` is the path that messages show, and
+    /// `folder` is the same without links. Returns its place in `packages`.
+    fn load(&mut self, shown: &Path, folder: &Path) -> Result<usize, PackageError> {
+        if let Some(index) = self.known.get(folder).copied() {
+            return match self.way.iter().position(|other| *other == index) {
+                Some(start) => Err(self.circle(start)),
+                None => Ok(index),
+            };
+        }
+        let file = shown.join(manifest::FILE);
+        let manifest = read(&file)?;
+        let name = manifest.as_ref().map(|manifest| manifest.name.clone());
+        self.check_name(name.as_deref(), shown)?;
+        let index = self.packages.len();
+        self.known.insert(folder.to_owned(), index);
+        self.packages.push(Found {
+            folder: shown.to_owned(),
+            name,
+            dependencies: Vec::new(),
+        });
+        self.way.push(index);
+        let mut dependencies = Vec::new();
+        let wanted = manifest.map(|manifest| manifest.dependencies);
+        for wanted in wanted.unwrap_or_default() {
+            let package = self.dependency(&file, shown, &wanted)?;
+            dependencies.push(Dependency {
+                name: wanted.name,
+                package,
+            });
+        }
+        self.way.pop();
+        if let Some(package) = self.packages.get_mut(index) {
+            package.dependencies = dependencies;
+        }
+        Ok(index)
+    }
+
+    /// Adds the package that the file `from` in the folder `around` names as a dependency.
+    fn dependency(
+        &mut self,
+        from: &Path,
+        around: &Path,
+        wanted: &manifest::Dependency,
+    ) -> Result<usize, PackageError> {
+        let shown = around.join(&wanted.path);
+        let missing = || PackageError::NoPackage {
+            from: from.to_owned(),
+            name: wanted.name.clone(),
+            folder: shown.clone(),
+        };
+        let folder = disk::full_path(&shown).map_err(|_| missing())?;
+        let index = self.load(&shown, &folder)?;
+        let found = self
+            .packages
+            .get(index)
+            .and_then(|package| package.name.clone());
+        match found {
+            Some(found) if found == wanted.name => Ok(index),
+            Some(found) => Err(PackageError::WrongName {
+                from: from.to_owned(),
+                name: wanted.name.clone(),
+                found,
+            }),
+            None => Err(missing()),
+        }
+    }
+
+    /// Two different packages with the same name cannot be in one program.
+    fn check_name(&self, name: Option<&str>, folder: &Path) -> Result<(), PackageError> {
+        let mut others = self.packages.iter();
+        let same = others.find(|other| name.is_some() && other.name.as_deref() == name);
+        match (same, name) {
+            (Some(first), Some(name)) => Err(PackageError::TwoWithOneName {
+                name: name.to_owned(),
+                first: first.folder.clone(),
+                second: folder.to_owned(),
+            }),
+            (Some(_) | None, _) => Ok(()),
+        }
+    }
+
+    /// The packages on the way from the one at `start`, which is reached again.
+    fn circle(&self, start: usize) -> PackageError {
+        let way = self.way.iter().skip(start);
+        let names = way.chain(self.way.get(start));
+        let name = |index: &usize| {
+            let package = self.packages.get(*index);
+            package.and_then(|package| package.name.clone())
+        };
+        PackageError::Circle(names.filter_map(name).collect())
+    }
+}
+
+/// Reads an `asterion.toml`. `None` if there is none.
+fn read(file: &Path) -> Result<Option<Manifest>, PackageError> {
+    let failed = |error| PackageError::Read {
+        path: file.to_owned(),
+        error,
+    };
+    let bytes = match disk::read(file) {
+        Ok(bytes) => bytes,
+        // A single file is a package too, and has no folder for the file.
+        Err(error) if matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => {
+            return Ok(None);
+        }
+        Err(error) => return Err(failed(error)),
+    };
+    let text = String::from_utf8(bytes)
+        .map_err(|error| failed(io::Error::new(ErrorKind::InvalidData, error)))?;
+    let manifest = manifest::parse(&text).map_err(|error| PackageError::Manifest {
+        path: file.to_owned(),
+        error,
+    })?;
+    Ok(Some(manifest))
+}
