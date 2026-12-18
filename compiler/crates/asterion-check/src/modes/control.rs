@@ -1,6 +1,6 @@
 //! Code that chooses, repeats, calls, and assigns.
 
-use asterion_resolve::{Argument, Expr, ExprId, Located};
+use asterion_resolve::{Argument, Expr, ExprId, LocalId, Located};
 use asterion_span::NodeId;
 
 use crate::modes::values;
@@ -162,24 +162,49 @@ impl Values<'_> {
     /// A variable keeps the limit of its first value, so it gets no value that ends earlier.
     pub(super) fn assign(&mut self, place: ExprId, value: ExprId, node: NodeId) -> Option<Limit> {
         let Expr::Local(local) = self.body.expressions[place].content else {
-            // A part of a value is changed. The positions in the place are calculated first.
+            // A part of a value is changed. The positions in the place are calculated first, and
+            // the other parts are read last.
+            let before = self.resumed();
             self.value(place);
             self.keep(value, Use::Stored);
+            let whole = self
+                .start_of(place)
+                .and_then(|local| self.used(local, node));
+            self.check_resumed_since(whole, &before);
             return None;
         };
         let limit = self.value(value);
         // The value that the variable had is not used.
         let own = self.used(local, node);
         let limit = limit?;
-        if own.is_none_or(|own| limit.scope > own.scope) {
+        // A value that ends at a `resume` does not go into a variable whose value does not: a
+        // closure can share the variable.
+        let fits = |own: Limit| limit.scope <= own.scope && own.passed.covers(limit.passed);
+        if !own.is_some_and(fits) {
             let how = match own {
                 Some(_) => Use::Outlived(local),
                 None => Use::Assigned(local),
             };
             self.problems.push(Problem { limit, how });
-        } else {
-            self.add_to_variable(local, limit);
         }
         None
+    }
+
+    /// The variable that a place such as `order.lines[0]` starts with.
+    fn start_of(&self, place: ExprId) -> Option<LocalId> {
+        let mut part = place;
+        loop {
+            let content = &self.body.expressions[part].content;
+            if let Expr::Local(local) = *content {
+                return Some(local);
+            }
+            let (Expr::Field { value, .. }
+            | Expr::Element { value, .. }
+            | Expr::Index { value, .. }) = *content
+            else {
+                return None;
+            };
+            part = value;
+        }
     }
 }

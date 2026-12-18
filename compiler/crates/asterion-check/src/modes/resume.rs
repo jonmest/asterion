@@ -22,6 +22,17 @@ impl Clauses {
         1 << clause.min(63)
     }
 
+    /// The same for the parameter `variable`.
+    pub(super) fn of(self, variable: LocalId) -> Self {
+        let parameter = Some(variable).filter(|_| self.clauses != 0);
+        Self { parameter, ..self }
+    }
+
+    /// Whether a value that needs these can hold one that needs `other`.
+    pub(super) fn covers(self, other: Self) -> bool {
+        other.clauses & !self.clauses == 0
+    }
+
     pub(super) fn with(self, other: Self) -> Self {
         Self {
             clauses: self.clauses | other.clauses,
@@ -74,8 +85,9 @@ impl Values<'_> {
                     is_resumed: false,
                     result,
                 });
+                let ends = values.this_clause();
                 for parameter in &clause.parameters {
-                    values.parameter(*parameter);
+                    values.parameter_of(*parameter, ends);
                 }
                 let answer = values.value(clause.value);
                 values.resumable.pop();
@@ -93,14 +105,14 @@ impl Values<'_> {
         clause.result.map(|limit| Limit { node, ..limit })
     }
 
-    /// What a value needs that is the parameter `variable` of the clause that is being read.
-    pub(super) fn passed_here(&self, variable: LocalId) -> Clauses {
+    /// What a `local` parameter of the clause that is being read needs.
+    fn this_clause(&self) -> Clauses {
         let Some(clause) = self.resumable.len().checked_sub(1) else {
             return Clauses::default();
         };
         Clauses {
             clauses: Clauses::bit(clause),
-            parameter: Some(variable),
+            parameter: None,
         }
     }
 

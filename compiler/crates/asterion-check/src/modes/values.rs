@@ -71,22 +71,6 @@ pub(super) struct Variable {
     scope: usize,
 }
 
-impl Values<'_> {
-    /// A variable gets another value. From then on it needs the parameters of clauses that this
-    /// value needs.
-    pub(super) fn add_to_variable(&mut self, local: LocalId, value: Limit) {
-        let Some(variable) = self.variables.get(&local) else {
-            return;
-        };
-        let scope = variable.scope;
-        let limit = variable.limit.map(|limit| Limit {
-            passed: limit.passed.with(value.passed),
-            ..limit
-        });
-        self.variables.insert(local, Variable { limit, scope });
-    }
-}
-
 /// A closure that is being read.
 struct Open {
     scope: usize,
@@ -240,15 +224,19 @@ impl Values<'_> {
             self.keep_all(elements, Use::Stored);
             self.keep_all(rest.as_slice(), Use::Stored);
         }
+        let before = self.resumed();
+        let mut copied = None;
         if let Expr::Update { base, .. } = content {
             // The parts of a `local` value are ordinary values (MODE-06).
-            self.value(*base);
+            copied = self.value(*base);
         }
         if let Expr::Record { fields, .. } | Expr::Update { fields, .. } = content {
             for field in fields {
                 self.keep(field.value, Use::Stored);
             }
         }
+        // The other fields are read after the new ones are known.
+        self.check_resumed_since(copied, &before);
         if let Expr::Try(value) = content {
             // The value becomes a part of a `Result`.
             self.keep(*value, Use::Stored);
@@ -338,8 +326,14 @@ impl Values<'_> {
         open.limit.map(|limit| Limit { node, ..limit })
     }
 
-    /// Declares the parameter of a closure, or of a clause of `handle`.
-    pub(super) fn parameter(&mut self, pattern: PatternId) {
+    /// Declares the parameter of a closure.
+    fn parameter(&mut self, pattern: PatternId) {
+        self.parameter_of(pattern, Clauses::default());
+    }
+
+    /// Declares the parameter of a closure, or of a clause of `handle`. A `local` one of a clause
+    /// ends at `resume`, which `ends` says.
+    pub(super) fn parameter_of(&mut self, pattern: PatternId, ends: Clauses) {
         let is_local = self.passed.local.contains(&pattern);
         let limit = self.whole(pattern).filter(|_| is_local);
         let limit = limit.map(|variable| Limit {
@@ -347,7 +341,7 @@ impl Values<'_> {
             reason: Reason::Parameter,
             variable,
             node: self.body.locals[variable].node,
-            passed: self.passed_here(variable),
+            passed: ends.of(variable),
         });
         self.bind(pattern, limit);
     }

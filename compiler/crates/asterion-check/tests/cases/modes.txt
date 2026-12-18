@@ -236,6 +236,35 @@ fn value_comes_last() -> i32 {
 fn replaced() -> i32 {
   handle work() { Ask.ask(body) => { let mut f = body; let _ = f(1); let _ = resume(0); f = |n| n; 0 } }
 }
+type Tx = { id: i32, name: String }
+effect Run { fn run(tx: local Tx) -> i32 }
+fn runs() -> i32 does Run { Run.run(Tx { id: 1, name: "a" }) }
+fn shared_before() -> i32 {
+  handle work() {
+    Ask.ask(body) => {
+      let mut count = 0
+      let mut f = |n| n + count
+      let call = || f(1)
+      f = body
+      let _ = resume(1)
+      call()
+    }
+  }
+}
+fn copied_after() -> i32 { handle runs() { Run.run(tx) => { let copy = { tx with id: resume(0) }; copy.id } } }
+fn changed_after() -> i32 { handle runs() { Run.run(tx) => { let mut copy = tx; copy.id = resume(0); 0 } } }
+effect Pick { fn pick(items: local Array[i32]) -> i32 }
+fn picks() -> i32 does Pick { Pick.pick([1, 2]) }
+fn index_after() -> i32 { handle picks() { Pick.pick(items) => items[first(resume(0))] } }
+fn own_parameter_is_fine() -> i32 {
+  handle work() {
+    Ask.ask(body) => {
+      let value = resume(1)
+      let apply = |f: fn(i32) -> i32| f(value)
+      apply(|n| n + 1)
+    }
+  }
+}
 fn one_of_two(n: local Node) -> Node { match n { all @ Leaf | Wrap(all) => all } }
 fn other_of_two(n: local Node) -> Node { match n { Wrap(all) | all @ Leaf => all } }
 ----
