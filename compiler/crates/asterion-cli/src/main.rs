@@ -16,13 +16,13 @@ mod run;
 mod test;
 mod text;
 
-use std::io::{self, Write};
+use std::io::{self, StderrLock, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{Arg, ArgAction, ArgMatches, Command, value_parser};
 
-use crate::packages::update;
+use crate::packages::{update, workspace};
 
 fn main() -> io::Result<ExitCode> {
     let matches = command().get_matches();
@@ -40,11 +40,13 @@ fn main() -> io::Result<ExitCode> {
         return fmt::run(paths, mode, &mut io::stderr().lock());
     }
     if let Some(("audit", arguments)) = matches.subcommand() {
-        let (out, err) = (&mut io::stdout().lock(), &mut io::stderr().lock());
-        return audit::run(program_path(arguments), out, err);
+        let out = &mut io::stdout().lock();
+        return each(program_path(arguments), |path, err| {
+            audit::run(path, out, err)
+        });
     }
     if let Some(("build", arguments)) = matches.subcommand() {
-        return build::run(program_path(arguments), &mut io::stderr().lock());
+        return each(program_path(arguments), build::run);
     }
     if let Some(("run", arguments)) = matches.subcommand() {
         let passed = arguments.get_many::<String>("arguments");
@@ -65,7 +67,7 @@ fn main() -> io::Result<ExitCode> {
         };
     }
     if let Some(("test", arguments)) = matches.subcommand() {
-        return test::run(program_path(arguments), &mut io::stderr().lock());
+        return each(program_path(arguments), test::run);
     }
     if let Some(("update", arguments)) = matches.subcommand() {
         let accepted = arguments.get_many::<String>("accept");
@@ -75,6 +77,35 @@ fn main() -> io::Result<ExitCode> {
     }
     write!(io::stderr().lock(), "{}", command().render_help())?;
     Ok(ExitCode::from(2))
+}
+
+/// Runs a command for the program at `path`, or for every package of the workspace there, each
+/// under its folder (PKG-04). Ends like the first one that fails.
+fn each(
+    path: &Path,
+    mut run: impl FnMut(&Path, &mut StderrLock<'static>) -> io::Result<ExitCode>,
+) -> io::Result<ExitCode> {
+    let err = &mut io::stderr().lock();
+    let programs = match workspace::programs(path) {
+        Ok(programs) => programs,
+        Err(error) => {
+            writeln!(err, "{error}")?;
+            return Ok(ExitCode::FAILURE);
+        }
+    };
+    let is_workspace = programs.first().is_some_and(|program| program != path);
+    let mut all = ExitCode::SUCCESS;
+    for program in &programs {
+        if is_workspace {
+            writeln!(err, "{}:", program.display())?;
+        }
+        let code = run(program, err)?;
+        // The first failure is the one that the command ends with.
+        if all == ExitCode::SUCCESS {
+            all = code;
+        }
+    }
+    Ok(all)
 }
 
 fn command() -> Command {

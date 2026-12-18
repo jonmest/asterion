@@ -15,6 +15,17 @@
   A version is three numbers. Which of them a change to the package raises is in `[PKG-14]`. A version that is not finished MAY have a tag after `-`, such as `2.0.0-beta.1`. It comes before the version without the tag. Tags are compared part by part, numbers by their value and before text. The version MAY be left out, except in a package that comes from Git (`[PKG-13]`).
 - **[PKG-18]** **Dependencies for tests:** `[dev_dependencies]` lists packages in the same way as `[dependencies]`. Only test files (`[MOD-03]`) MAY import them. A name SHALL NOT be in both tables. The `[dev_dependencies]` of a dependency are ignored.
 - **[PKG-02]** Package names follow the rules for module names (`[LEX-07]`). `std` is not a name for a package or for a top-level module of one.
+- **[PKG-04]** A **workspace** is a directory whose `asterion.toml` lists several packages. They share one lock file and one set of dependency versions.
+  ```toml
+  [workspace]
+  packages = ["shop", "shop_api", "tools/check"]
+  ```
+  - Each entry is a directory inside the workspace that holds a package. The file of a workspace has this list and nothing else, so a workspace is not a package, and a workspace is not in the list of another one.
+  - A package belongs to the nearest workspace above it, if that one lists it. The `asterion.lock` of all packages of a workspace is the one next to the file of the workspace (`[PKG-08]`); they have none of their own.
+  - A package from Git has one commit in the whole workspace. Packages of the workspace that name different commits of it are an error.
+  - `asterion update` writes the lock file for all packages of the workspace, wherever it is started.
+  - `asterion test`, `asterion build`, and `asterion audit` for the directory of the workspace run for each of its packages, in the order of the list. The other commands need one package.
+  - The packages of a workspace use each other by `path`, like other packages. `[trust]` stays with each program (`[PKG-11]`).
 
 ## 2. Importing from Packages
 - **[PKG-05]** The first part of an import path may be the name of a dependency. `import postgres/pool` is the module `src/pool.ast` of `postgres`, and `import postgres` is its `src/lib.ast`. `std` is the standard library and always available. A dependency and a top-level module with the same name are a compile-time error.

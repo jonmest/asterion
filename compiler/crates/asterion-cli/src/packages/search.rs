@@ -12,6 +12,7 @@ use crate::packages::git::{self, GitError};
 use crate::packages::lock::{self, Fetched};
 use crate::packages::manifest::{self, Manifest, ManifestError, Source};
 use crate::packages::version::Version;
+use crate::packages::workspace::{self, WorkspaceError};
 
 /// A package on the disk.
 #[derive(Debug)]
@@ -45,6 +46,7 @@ pub(crate) enum PackageError {
     },
     /// `asterion.lock` cannot be used.
     Lock(lock::LockError),
+    Workspace(WorkspaceError),
     /// A path dependency of a package from Git leaves the fetched commit.
     Outside {
         from: PathBuf,
@@ -94,6 +96,7 @@ impl Display for PackageError {
                 from.display()
             ),
             Self::Lock(error) => write!(f, "{error}"),
+            Self::Workspace(error) => write!(f, "{error}"),
             Self::Outside { from, name } => write!(
                 f,
                 "{}: the dependency `{name}` of a package from Git has to stay inside its commit",
@@ -150,8 +153,9 @@ impl Display for PackageError {
 /// A single file, or a folder without `asterion.toml`, is a package without a name and without
 /// dependencies.
 pub(crate) fn find(path: &Path) -> Result<Packages, PackageError> {
+    let lock = workspace::lock_folder(path).map_err(PackageError::Workspace)?;
     let mut search = Search {
-        lock_folder: path.to_owned(),
+        lock_folder: lock.clone(),
         ..Search::default()
     };
     let folder = disk::full_path(path).map_err(|error| PackageError::Read {
@@ -162,6 +166,7 @@ pub(crate) fn find(path: &Path) -> Result<Packages, PackageError> {
     Ok(Packages {
         found: search.packages,
         fetched: search.fetched,
+        lock,
     })
 }
 
@@ -172,6 +177,8 @@ pub(crate) struct Packages {
     pub(crate) found: Vec<Found>,
     /// Those that come from Git.
     pub(crate) fetched: Vec<Fetched>,
+    /// The folder with the `asterion.lock` of the program: its workspace, or itself (PKG-04).
+    pub(crate) lock: PathBuf,
 }
 
 #[derive(Default)]

@@ -1,0 +1,229 @@
+//! Workspaces: several packages that share one `asterion.lock` (PKG-04).
+
+use std::fmt::{self, Display, Formatter};
+use std::io::{self, ErrorKind};
+use std::path::{Component, Path, PathBuf};
+
+use toml::{Table, Value};
+
+use crate::disk;
+use crate::packages::manifest::FILE;
+
+/// A workspace.
+#[derive(Debug)]
+pub(crate) struct Workspace {
+    /// The folder with its `asterion.toml`, and with the `asterion.lock` of all its packages.
+    pub(crate) root: PathBuf,
+    /// The folders of its packages, in the order of the list.
+    pub(crate) members: Vec<PathBuf>,
+}
+
+/// Why a workspace cannot be used.
+#[derive(Debug)]
+pub(crate) enum WorkspaceError {
+    Read {
+        path: PathBuf,
+        error: io::Error,
+    },
+    /// The file has more than `[workspace]`.
+    Mixed {
+        path: PathBuf,
+        key: String,
+    },
+    /// `packages` is missing, or is not a list of texts.
+    NoList(PathBuf),
+    /// A package that is not a folder inside the workspace.
+    Outside {
+        path: PathBuf,
+        member: String,
+    },
+    /// A package that is in the list twice.
+    Twice {
+        path: PathBuf,
+        member: String,
+    },
+    /// A folder in the list without an `asterion.toml` of a package.
+    NoPackage {
+        path: PathBuf,
+        member: String,
+    },
+    /// Two packages of the workspace need different commits of a package.
+    TwoCommits {
+        path: PathBuf,
+        name: String,
+        commits: [String; 2],
+    },
+}
+
+impl Display for WorkspaceError {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Read { path, error } => write!(f, "{}: {error}", path.display()),
+            Self::Mixed { path, key } => write!(
+                f,
+                "{}: a file with `[workspace]` describes no package, so `{key}` cannot be in it: \
+                 move the package into a folder of its own",
+                path.display()
+            ),
+            Self::NoList(path) => write!(
+                f,
+                "{}: `[workspace]` needs the folders of its packages, such as `packages = \
+                 [\"shop\", \"shop_api\"]`, and nothing else",
+                path.display()
+            ),
+            Self::Outside { path, member } => write!(
+                f,
+                "{}: the package `{member}` has to be a folder inside the workspace, without `..`",
+                path.display()
+            ),
+            Self::Twice { path, member } => write!(
+                f,
+                "{}: the package `{member}` is in the list twice",
+                path.display()
+            ),
+            Self::TwoCommits {
+                path,
+                name,
+                commits: [one, other],
+            } => write!(
+                f,
+                "{}: the packages of this workspace need `{name}` at two commits, {one} and \
+                 {other}. A workspace has one commit of each package: write the same one \
+                 everywhere",
+                path.display()
+            ),
+            Self::NoPackage { path, member } => write!(
+                f,
+                "{}: the folder `{member}` has no `{FILE}` of a package",
+                path.display()
+            ),
+        }
+    }
+}
+
+/// The folders that `[workspace]` in this file lists. `None` if the file is not there, or is the
+/// file of a package.
+fn listed(file: &Path) -> Result<Option<Vec<String>>, WorkspaceError> {
+    let failed = |error| WorkspaceError::Read {
+        path: file.to_owned(),
+        error,
+    };
+    let bytes = match disk::read(file) {
+        Ok(bytes) => bytes,
+        Err(error) if matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => {
+            return Ok(None);
+        }
+        Err(error) => return Err(failed(error)),
+    };
+    let text = String::from_utf8(bytes)
+        .map_err(|error| failed(io::Error::new(ErrorKind::InvalidData, error)))?;
+    // A file that is not TOML is reported where it is read as the file of a package.
+    let Ok(table) = text.parse::<Table>() else {
+        return Ok(None);
+    };
+    let Some(workspace) = table.get("workspace") else {
+        return Ok(None);
+    };
+    if let Some(key) = table.keys().find(|key| *key != "workspace") {
+        return Err(WorkspaceError::Mixed {
+            path: file.to_owned(),
+            key: key.clone(),
+        });
+    }
+    let no_list = || WorkspaceError::NoList(file.to_owned());
+    let Value::Table(workspace) = workspace else {
+        return Err(no_list());
+    };
+    let Some(Value::Array(packages)) = workspace.get("packages").filter(|_| workspace.len() == 1)
+    else {
+        return Err(no_list());
+    };
+    let mut members = Vec::new();
+    for package in packages {
+        let Value::String(member) = package else {
+            return Err(no_list());
+        };
+        members.push(member.clone());
+    }
+    Ok(Some(members))
+}
+
+/// Whether the text is a folder below the workspace.
+fn is_inside(member: &str) -> bool {
+    let mut parts = Path::new(member).components();
+    let is_name = |part| matches!(part, Component::Normal(_));
+    !member.is_empty() && parts.all(is_name)
+}
+
+/// The workspace whose file is in `folder`. `None` if there is no such file there.
+pub(crate) fn at(folder: &Path) -> Result<Option<Workspace>, WorkspaceError> {
+    let file = folder.join(FILE);
+    let Some(listed) = listed(&file)? else {
+        return Ok(None);
+    };
+    let mut members = Vec::new();
+    for (index, member) in listed.iter().enumerate() {
+        let problem = |member: &String| (file.clone(), member.clone());
+        if !is_inside(member) {
+            let (path, member) = problem(member);
+            return Err(WorkspaceError::Outside { path, member });
+        }
+        if listed.iter().take(index).any(|other| other == member) {
+            let (path, member) = problem(member);
+            return Err(WorkspaceError::Twice { path, member });
+        }
+        let inside = folder.join(member);
+        let is_workspace = listed_in(&inside)?.is_some();
+        if is_workspace || !disk::is_file(&inside.join(FILE)) {
+            let (path, member) = problem(member);
+            return Err(WorkspaceError::NoPackage { path, member });
+        }
+        members.push(inside);
+    }
+    Ok(Some(Workspace {
+        root: folder.to_owned(),
+        members,
+    }))
+}
+
+fn listed_in(folder: &Path) -> Result<Option<Vec<String>>, WorkspaceError> {
+    listed(&folder.join(FILE))
+}
+
+/// The workspace that the package in the folder `path` belongs to: the nearest folder above it
+/// with a workspace. `None` if that one does not list the package, or if there is none.
+fn above(path: &Path) -> Result<Option<Workspace>, WorkspaceError> {
+    let Ok(full) = disk::full_path(path) else {
+        return Ok(None);
+    };
+    for folder in full.ancestors().skip(1) {
+        let Some(workspace) = at(folder)? else {
+            continue;
+        };
+        let is_this = |member: &PathBuf| disk::full_path(member).is_ok_and(|member| member == full);
+        return Ok(Some(workspace).filter(|workspace| workspace.members.iter().any(is_this)));
+    }
+    Ok(None)
+}
+
+/// The folder with the `asterion.lock` for the program at `path`: its workspace, or itself.
+pub(crate) fn lock_folder(path: &Path) -> Result<PathBuf, WorkspaceError> {
+    if let Some(workspace) = at(path)? {
+        return Ok(workspace.root);
+    }
+    Ok(above(path)?.map_or_else(|| path.to_owned(), |workspace| workspace.root))
+}
+
+/// The programs that a command for `path` is about: the packages of the workspace there, or
+/// `path` itself.
+pub(crate) fn programs(path: &Path) -> Result<Vec<PathBuf>, WorkspaceError> {
+    Ok(at(path)?.map_or_else(|| vec![path.to_owned()], |workspace| workspace.members))
+}
+
+/// All packages that share an `asterion.lock` with the program at `path`, itself included.
+pub(crate) fn sharing(path: &Path) -> Result<Vec<PathBuf>, WorkspaceError> {
+    if let Some(workspace) = at(path)? {
+        return Ok(workspace.members);
+    }
+    Ok(above(path)?.map_or_else(|| vec![path.to_owned()], |workspace| workspace.members))
+}

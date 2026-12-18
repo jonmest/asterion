@@ -4,11 +4,13 @@
 use std::cmp::Ordering;
 use std::collections::BTreeSet;
 use std::io::{self, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::slice;
 
 use crate::packages::lock::{self, Entry, Fetched, Mode};
+use crate::packages::search::PackageError;
+use crate::packages::workspace::{self, WorkspaceError};
 use crate::packages::{git, manifest, search};
 use crate::publish::{self, Comparison, TooLow};
 
@@ -21,14 +23,14 @@ pub(crate) fn run(
     out: &mut impl Write,
     err: &mut impl Write,
 ) -> io::Result<ExitCode> {
-    let packages = match search::find(path) {
-        Ok(packages) => packages,
+    let Scope { lock, fetched } = match scope(path) {
+        Ok(scope) => scope,
         Err(error) => {
             writeln!(err, "{error}")?;
             return Ok(ExitCode::FAILURE);
         }
     };
-    let locked = match lock::entries(path) {
+    let locked = match lock::entries(&lock) {
         Ok(locked) => locked,
         Err(error) => {
             writeln!(err, "{error}")?;
@@ -37,7 +39,7 @@ pub(crate) fn run(
     };
     let mut seen = BTreeSet::new();
     let mut refused = Vec::new();
-    for package in &packages.fetched {
+    for package in &fetched {
         let is_moved =
             |entry: &&Entry| entry.name == package.name && entry.commit != package.commit;
         let Some(before) = locked.iter().find(is_moved) else {
@@ -49,7 +51,7 @@ pub(crate) fn run(
         let Some(Moved {
             comparison,
             too_low,
-        }) = moved(path, package, before, err)?
+        }) = moved(&lock, package, before, err)?
         else {
             return Ok(ExitCode::FAILURE);
         };
@@ -66,11 +68,41 @@ pub(crate) fn run(
     if !refused.is_empty() {
         return Ok(ExitCode::FAILURE);
     }
-    if let Err(error) = lock::check(path, &packages.fetched, Mode::Renew) {
+    if let Err(error) = lock::check(&lock, &fetched, Mode::Renew) {
         writeln!(err, "{error}")?;
         return Ok(ExitCode::FAILURE);
     }
     Ok(ExitCode::SUCCESS)
+}
+
+/// What an update is about.
+struct Scope {
+    /// The folder with `asterion.lock`.
+    lock: PathBuf,
+    /// The packages from Git of every program that uses this file.
+    fetched: Vec<Fetched>,
+}
+
+/// Finds the packages from Git of the program at `path`. In a workspace, those of all its
+/// packages are found, because they share one `asterion.lock` and one commit of each (PKG-04).
+fn scope(path: &Path) -> Result<Scope, PackageError> {
+    let lock = workspace::lock_folder(path).map_err(PackageError::Workspace)?;
+    let programs = workspace::sharing(path).map_err(PackageError::Workspace)?;
+    let mut fetched: Vec<Fetched> = Vec::new();
+    for program in programs {
+        for package in search::find(&program)?.fetched {
+            let other = fetched.iter().find(|other| other.name == package.name);
+            if let Some(other) = other.filter(|other| other.commit != package.commit) {
+                return Err(PackageError::Workspace(WorkspaceError::TwoCommits {
+                    path: lock.join(manifest::FILE),
+                    name: package.name,
+                    commits: [other.commit.id.clone(), package.commit.id],
+                }));
+            }
+            fetched.push(package);
+        }
+    }
+    Ok(Scope { lock, fetched })
 }
 
 /// Tells the user that a package changed more than its two versions say.
@@ -138,7 +170,7 @@ fn moved(
     let too_low = match publish::too_low(&now, &before) {
         Ok(too_low) => too_low,
         Err(publish::CompareError::NoVersion) => {
-            let problem = search::PackageError::NoVersion {
+            let problem = PackageError::NoVersion {
                 from: program.join(manifest::FILE),
                 name: package.name.clone(),
             };

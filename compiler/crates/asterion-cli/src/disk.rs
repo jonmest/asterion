@@ -125,6 +125,10 @@ pub(crate) fn is_folder(path: &Path) -> bool {
     path.is_dir()
 }
 
+pub(crate) fn is_file(path: &Path) -> bool {
+    path.is_file()
+}
+
 pub(crate) fn create_folder(path: &Path) -> io::Result<()> {
     fs::create_dir_all(path)
 }

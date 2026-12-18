@@ -21,7 +21,6 @@ shop_api = { path = "../shop_api" }
 Versions follow Semantic Versioning. Until then, each of these keys is an error, so that nobody takes a key for a check that is not there.
 
 - **[PKG-03]** Every module of a package SHALL compile for each of its targets. Using a system effect that a target does not provide is an error when the package is checked, not when someone uses it.
-- **[PKG-04]** A **workspace** is a directory whose `asterion.toml` lists several packages. They share one lock file and one set of dependency versions.
 
 ## 2. Versions
 - **[PKG-07]** **One version of everything a package can see:** Versions are compatible if they have the same first number (for `0.x` versions, the same first two). Of compatible versions, a program contains only one. Versions that are not compatible MAY exist side by side, as long as no package can see two of them. Their types, effects, and traits are then unrelated and can never meet.

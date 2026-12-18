@@ -15,7 +15,7 @@ use toml::{Table, Value};
 pub(crate) const FILE: &str = "asterion.toml";
 
 /// Keys of rules that are not part of the language yet.
-const LATER: [&str; 3] = ["asterion", "targets", "workspace"];
+const LATER: [&str; 2] = ["asterion", "targets"];
 
 /// The content of an `asterion.toml`.
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -66,6 +66,8 @@ pub(crate) enum ManifestError {
     /// A key of a rule that is not part of the language yet.
     NotYet(String),
     UnknownKey(String),
+    /// The file of a workspace, where the file of a package is needed (PKG-04).
+    Workspace,
     NoName,
     /// A name that does not follow the rules for names of modules (PKG-02).
     Name(String),
@@ -117,6 +119,10 @@ impl Display for ManifestError {
             Self::Syntax(problem) => write!(f, "{}", problem.trim_end()),
             Self::NotYet(key) => write!(f, "`{key}` is not supported yet"),
             Self::UnknownKey(key) => write!(f, "`{key}` is not a key of `{FILE}`"),
+            Self::Workspace => write!(
+                f,
+                "this file describes a workspace, not a package: name one of its packages"
+            ),
             Self::NoName => write!(
                 f,
                 "a package needs a name: `[package]` with `name = \"...\"`"
@@ -212,6 +218,9 @@ pub(crate) fn parse(text: &str) -> Result<Manifest, ManifestError> {
     let table: Table = text
         .parse()
         .map_err(|error: Error| ManifestError::Syntax(error.to_string()))?;
+    if table.contains_key("workspace") {
+        return Err(ManifestError::Workspace);
+    }
     only_keys(
         &table,
         &[

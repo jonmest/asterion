@@ -808,3 +808,86 @@ fn main_and_test_files_import_from_every_layer() {
     assert_eq!(outcome.errors, "");
     assert_eq!(outcome.code, Some(0));
 }
+
+const MEMBER: &str = "import std/console with Console
+
+fn main() -> Unit does Console { Console.print_line(\"here\") }
+
+test \"of a member\" { assert(true) }
+";
+
+/// A workspace with the packages `shop` and `tools/check`, and `more` in its `asterion.toml`.
+fn workspace(name: &str, list: &str) -> PathBuf {
+    folder_with(
+        name,
+        &[
+            (
+                "asterion.toml",
+                &format!("[workspace]\npackages = {list}\n"),
+            ),
+            ("shop/asterion.toml", &manifest("shop", &[])),
+            ("shop/src/main.ast", MEMBER),
+            ("tools/check/asterion.toml", &manifest("check", &[])),
+            ("tools/check/src/main.ast", MEMBER),
+        ],
+    )
+}
+
+// [PKG-04]
+#[test]
+fn a_command_in_a_workspace_runs_for_each_of_its_packages() {
+    let folder = workspace("workspace_commands", "[\"shop\", \"tools/check\"]");
+    let output = program::asterion(&["test", folder.to_str().unwrap()]);
+    let errors = String::from_utf8(output.stderr).unwrap();
+    assert!(output.status.success(), "{errors}");
+    let errors = errors.replace(&format!("{}/", folder.display()), "");
+    assert_eq!(errors, "shop:\ntools/check:\n");
+    let results = String::from_utf8(output.stdout).unwrap();
+    assert_eq!(
+        results.matches("1 of 1 tests passed").count(),
+        2,
+        "{results}"
+    );
+    let built = program::asterion(&["build", folder.to_str().unwrap()]);
+    assert!(built.status.success());
+    assert!(folder.join("shop/dist/main.js").is_file());
+    assert!(folder.join("tools/check/dist/main.js").is_file());
+    // A single package of it is used as before.
+    assert_eq!(run(&folder.join("shop")).output, "here\n");
+    let whole = run(&folder);
+    assert_eq!(whole.code, Some(1));
+    assert!(
+        whole.errors.ends_with(
+            "this file describes a workspace, not a package: name one of its packages\n"
+        ),
+        "{}",
+        whole.errors
+    );
+}
+
+// [PKG-04]
+#[test]
+fn a_workspace_lists_folders_with_packages_and_nothing_else() {
+    let problem = |name: &str, list: &str| {
+        let folder = workspace(name, list);
+        let output = program::asterion(&["test", folder.to_str().unwrap()]);
+        assert_eq!(output.status.code(), Some(1));
+        let errors = String::from_utf8(output.stderr).unwrap();
+        errors.replace(&format!("{}/", folder.display()), "")
+    };
+    assert_eq!(
+        problem("workspace_outside", "[\"../shop\"]"),
+        "asterion.toml: the package `../shop` has to be a folder inside the workspace, without `..`\n"
+    );
+    assert_eq!(
+        problem("workspace_twice", "[\"shop\", \"shop\"]"),
+        "asterion.toml: the package `shop` is in the list twice\n"
+    );
+    assert_eq!(
+        problem("workspace_no_package", "[\"tools\"]"),
+        "asterion.toml: the folder `tools` has no `asterion.toml` of a package\n"
+    );
+    assert!(problem("workspace_no_list", "\"shop\"").contains("`[workspace]` needs the folders"));
+    let mixed = problem("workspace_mixed", "[\"shop\"]\n[package]\nname = \"all\"");
+    assert!(mixed.contains("so `package` cannot be in it"), "{mixed}");
+}

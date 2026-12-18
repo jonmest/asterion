@@ -226,7 +226,7 @@ pub(crate) fn find(
             return Ok(None);
         }
     };
-    if let Err(error) = lock::check(path, &packages.fetched, mode) {
+    if let Err(error) = lock::check(&packages.lock, &packages.fetched, mode) {
         writeln!(err, "{error}")?;
         return Ok(None);
     }

@@ -6,7 +6,7 @@ use std::process::ExitCode;
 
 use crate::build::record::{self, Build, File};
 use crate::disk;
-use crate::packages::lock;
+use crate::packages::{lock, workspace};
 use crate::program::{self, Compiled, Place, Wanted};
 
 /// Writes the program at `path` as a JavaScript module that a page or Node can load: `dist/main.js`,
@@ -75,7 +75,10 @@ fn write(
             content: package,
         },
     ];
-    let locked = match lock::entries(path) {
+    let locked = workspace::lock_folder(path).map_err(|error| error.to_string());
+    let locked =
+        locked.and_then(|folder| lock::entries(&folder).map_err(|error| error.to_string()));
+    let locked = match locked {
         Ok(locked) => locked,
         Err(error) => {
             writeln!(err, "{error}")?;

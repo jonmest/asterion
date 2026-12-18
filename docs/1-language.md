@@ -205,6 +205,7 @@ foreign = ["ui"]
 
 - A dependency is a folder, or one commit of a Git repository. `asterion.lock` records the content hash of each one from Git, and a build stops if the content is different.
 - `[dev_dependencies]` are only for test files: modules whose names end in `_test`, and those in `tests/` next to `src/`.
+- A folder whose `asterion.toml` has `[workspace]` with `packages = ["shop", "shop_api"]` is a **workspace**. Its packages share one `asterion.lock`, and `asterion test` there runs the tests of each.
 - Nothing from a package runs when it is fetched or built.
 - A package with `extern` declarations can do what its types do not show. The program has to name it under `[trust]`. `asterion audit` lists what each dependency can do.
 - `asterion publish --check --against <folder>` compares a package with an earlier state of it, and says which number of the version has to rise. `asterion update` does the same before it moves a dependency to another commit.

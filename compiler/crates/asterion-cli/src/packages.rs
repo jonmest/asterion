@@ -7,3 +7,4 @@ pub(crate) mod manifest;
 pub(crate) mod search;
 pub(crate) mod update;
 pub(crate) mod version;
+pub(crate) mod workspace;
