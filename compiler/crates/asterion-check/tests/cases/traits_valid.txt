@@ -151,3 +151,14 @@ impl Shape for Alias { fn unit() -> Self { Self.make() }; fn area(self) -> i32 {
 impl Shape for Number { fn unit() -> Self { Number.unit() }; fn area(self) -> i32 { 1 } }
 impl Shape for Circle { fn unit() -> Self { Self { radius: 1 } }; fn area(self) -> i32 { 1 } }
 fn one() -> (Square, Circle, i32) { (Alias.make(), Circle.unit(), Circle.area(Circle.unit())) }
+----
+trait Numbers: Iter[Item = i32] {}
+trait Takes { fn take[I: Numbers](items: I) -> i32 }
+impl Takes for String {
+  fn take[I: Numbers + Iter[Item = i32]](items: I) -> i32 {
+    let mut total = 0
+    for item in items { total = total + item }
+    total
+  }
+}
+impl Takes for i32 { fn take[I: Iter[Item = i32]](items: I) -> i32 { 0 } }

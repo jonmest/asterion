@@ -39,3 +39,16 @@ impl Run for i32 { fn run[E](self) -> i32 does E { 1 } }
 ----
 trait Run { fn run[E: NoFail](self) -> i32 }
 impl Run for i32 { fn run[E: NoFail](self) -> i32 { 1 } }
+----
+effect Log { fn write(text: String) -> Unit }
+trait Runs { fn go(self) -> Unit; fn log(self) -> Unit does Log }
+type Job[E] = { run: fn() -> Unit does E }
+impl[E] Runs for Job[E] { fn go(self) -> Unit { (self.run)() }; fn log(self) -> Unit { () } }
+impl Runs for String {
+  fn go(self) -> Unit { Log.write(self) }
+  fn log(self) -> Unit { Log.write(self) }
+}
+impl Runs for i32 {
+  fn go(self) -> Unit { Fail.raise("no") }
+  fn log(self) -> Unit { () }
+}

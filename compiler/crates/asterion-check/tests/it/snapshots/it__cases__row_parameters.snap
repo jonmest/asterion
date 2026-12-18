@@ -52,3 +52,9 @@ type Step[E] = | Wait | Work(Job[E]) deriving (Eq)
 type Job[E] = { run: fn() -> Unit does E }
 fn a(job: Job[log.Log]) -> Unit {}
 => main:2 error[MOD-24] `log`: there is no module called `log` here
+
+effect Many[E] { fn run(code: fn() -> Unit does E) -> Unit }
+fn a() -> Unit does Many[()] { Many.run(fn() ()) }
+=> main:1 error[EFF-38] `E`: `E` stands for effects, but the parameters of an effect are types (only a type can have a parameter that stands for effects)
+=> main:2 error[EFF-38] `Many[()]`: `Many` cannot be used, because an effect cannot have a parameter that stands for effects
+=> main:2 error[EFF-38] `Many.run`: `Many` cannot be used, because an effect cannot have a parameter that stands for effects

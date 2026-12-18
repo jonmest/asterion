@@ -80,6 +80,6 @@ fn a() -> i32 does Db { Db.query("a") }
 fn b() -> i32 does Fail[String] { handle Db.query("a") { Db.query(_) => resume(1) } }
 fn c() -> Unit does Both {}
 => main:1 error[EFF-44] `Log`: an operation can have only the effect `Fail` (what it needs to do its work belongs to its handler)
-=> main:2 error[EFF-38] `Many`: effects with effects as arguments are not supported yet
+=> main:2 error[EFF-38] `E`: `E` stands for effects, but the parameters of an effect are types (only a type can have a parameter that stands for effects)
 => main:6 error[EFF-06] `Db.query("a")`: `query` can fail with `String`, but the type of `a` does not say so (add `Fail[String]` to the effects of `a`)
 => main:7 error[EFF-12] `1`: the answer of `query` should be `Result[i32, String]`, but is `i32`

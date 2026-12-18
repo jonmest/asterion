@@ -1,6 +1,5 @@
 ---
 source: crates/asterion-check/tests/it/cases.rs
-assertion_line: 104
 expression: "report(include_str!(\"../cases/trait_functions.txt\"))"
 ---
 trait Shape { fn area(self) -> i32 }
@@ -62,3 +61,20 @@ impl Run for i32 { fn run[E](self) -> i32 does E { 1 } }
 trait Run { fn run[E: NoFail](self) -> i32 }
 impl Run for i32 { fn run[E: NoFail](self) -> i32 { 1 } }
 => main:1 error[EFF-45] `NoFail`: `NoFail` is only for effects, but `E` stands for a type
+
+effect Log { fn write(text: String) -> Unit }
+trait Runs { fn go(self) -> Unit; fn log(self) -> Unit does Log }
+type Job[E] = { run: fn() -> Unit does E }
+impl[E] Runs for Job[E] { fn go(self) -> Unit { (self.run)() }; fn log(self) -> Unit { () } }
+impl Runs for String {
+  fn go(self) -> Unit { Log.write(self) }
+  fn log(self) -> Unit { Log.write(self) }
+}
+impl Runs for i32 {
+  fn go(self) -> Unit { Fail.raise("no") }
+  fn log(self) -> Unit { () }
+}
+=> main:4 error[EFF-06] `(self.run)()`: `run` can have any effect of `E`, but the type of `impl Runs for Job[E].go` does not say so (a function of an implementation can have only the effects that the trait allows, and `Runs.go` does not allow `E`)
+=> main:6 error[EFF-06] `Log.write(self)`: `write` can use the effect `Log`, but the type of `impl Runs for String.go` does not say so (handle the effect with `handle`, or first allow it in the trait, in `Runs.go`: a function of an implementation can have only the effects that the trait allows)
+=> main:7 error[EFF-06] `Log.write(self)`: `write` can use the effect `Log`, but the type of `impl Runs for String.log` does not say so (write `does Log` after the type of the result)
+=> main:10 error[EFF-06] `Fail.raise("no")`: this can fail with `String`, but the type of `impl Runs for i32.go` does not say so (catch the failure with `try`, or first allow it in the trait, in `Runs.go`: a function of an implementation can have only the effects that the trait allows)

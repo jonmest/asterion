@@ -231,7 +231,9 @@ impl<'program, 'state> Written<'program, 'state> {
             return self.effect_name(effect);
         };
         if parameters::has_row_parameters_in(declared.signature, &self.context) {
-            return self.unsupported(SpecRule::EFF_38, node, EFFECT_PARAMETERS);
+            let message = effect_with_row(&self.context.text(item.name));
+            let error = self.error(SpecRule::EFF_38, node, message);
+            return self.types.error(error);
         }
         let arguments = self.all(&effect.arguments, source);
         let expected = declared.signature.generics.len();
@@ -255,7 +257,8 @@ impl<'program, 'state> Written<'program, 'state> {
         } = *effect;
         let signature = (self.context.signatures)(item);
         if signature.is_some_and(|signature| !signature.generics.is_empty()) {
-            return self.unsupported(SpecRule::EFF_37, node, EFFECT_NAMES);
+            let error = self.error(SpecRule::EFF_37, node, EFFECT_NAMES.to_owned());
+            return self.types.error(error);
         }
         let name = self.context.text(item.name);
         let stands_for_itself = signature.is_some_and(|signature| {
@@ -388,8 +391,16 @@ impl<'program, 'state> Written<'program, 'state> {
     }
 }
 
-pub(crate) const EFFECT_PARAMETERS: &str = "effects with effects as arguments are";
-pub(crate) const EFFECT_NAMES: &str = "type parameters of a name for several effects are";
+/// The message about using an effect that has a parameter for effects, which only a type can have
+/// (EFF-38). Its declaration says what is wrong.
+pub(crate) fn effect_with_row(name: &str) -> String {
+    format!(
+        "`{name}` cannot be used, because an effect cannot have a parameter that stands for effects"
+    )
+}
+
+/// A name for several effects with type parameters, which no rule gives it (EFF-37).
+pub(crate) const EFFECT_NAMES: &str = "a name for several effects has no type parameters";
 
 /// The message about a part of the language that the compiler does not know yet (PAT-17).
 pub(crate) fn not_supported(what: &str) -> String {

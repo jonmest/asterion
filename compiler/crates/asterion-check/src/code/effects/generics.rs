@@ -122,6 +122,8 @@ pub(crate) fn clause_types(
             }
             found.push(ClauseTypes {
                 node: clause.node,
+                effect: effect.effect,
+                operation: clause.operation,
                 first,
                 generics,
             });

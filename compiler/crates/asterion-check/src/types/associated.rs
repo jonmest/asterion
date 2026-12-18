@@ -46,7 +46,13 @@ impl Written<'_, '_> {
             return self.broken(node, "a type parameter has no argument");
         };
         let traits = bounds::traits_with(&generic.bounds, name, &self.context);
+        let (of_name, text) = (self.context.text(generic.name), self.context.text(name));
         let problem = match traits[..] {
+            // In a trait, `Self` has the trait itself and those that it requires.
+            [] if of_name == "Self" => format!(
+                "does not exist, because the trait has no `type {text}`, and neither have the \
+                 traits that it requires"
+            ),
             [] => "does not exist, because no trait of this type parameter has it".to_owned(),
             [by] => match bounds::known(&generic.bounds, by, name, &self.context) {
                 Known::Open => {
@@ -70,8 +76,7 @@ impl Written<'_, '_> {
                 format!("can be the type of `{first}` or of `{second}`")
             }
         };
-        let (of, name) = (self.context.text(generic.name), self.context.text(name));
-        let message = format!("`{of}.{name}` {problem}");
+        let message = format!("`{of_name}.{text}` {problem}");
         let error = self.error(SpecRule::TYP_34, node, message);
         self.types.error(error)
     }

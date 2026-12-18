@@ -10,6 +10,7 @@ use asterion_spec::SpecRule;
 use crate::checker::Checker;
 use crate::code::effects::operations::Handled;
 use crate::found::TypeAt;
+use crate::traits::functions;
 use crate::types::rows::{Inclusion, Waiting, When};
 use crate::types::ty::{Ty, TyId};
 use crate::types::unify::{Comparison, Mismatch, VariableKind};
@@ -293,7 +294,9 @@ impl Checker<'_, '_> {
             Limit::Signature => {
                 let function = self.text(self.item.name);
                 let has_none = self.unifier.effects(need.to).known.is_empty();
-                let add = if has_none {
+                let add = if let Some(advice) = self.advice_in_implementation(effect, handle) {
+                    advice
+                } else if has_none {
                     format!("write `does {text}` after the type of the result")
                 } else {
                     format!("add `{text}` to the effects of `{function}`")
@@ -329,6 +332,34 @@ impl Checker<'_, '_> {
         };
         let place = self.place(need.performed.node);
         self.report(Report::new(rule, place, format!("{can}, but {but}")).note(advice));
+    }
+
+    /// What helps when a function of an implementation has an effect that the function of the trait
+    /// does not allow: writing it in the implementation alone is a mistake too (EFF-09). `None`
+    /// if this is no such function, or if the trait allows the effect.
+    fn advice_in_implementation(&self, effect: TyId, handle: &str) -> Option<String> {
+        let wanted = functions::trait_function(self.item, self.signature, &self.context)?;
+        let signature = (self.context.signatures)(wanted)?;
+        let SignatureKind::Function(function) = &signature.kind else {
+            return None;
+        };
+        let name = self.text(wanted.name);
+        if let Ty::Effect(item, _) = self.unifier.get(effect) {
+            let mut allowed = function.effects.effects.iter();
+            if allowed.any(|allowed| allowed.effect == *item) {
+                return None;
+            }
+            let advice = format!(
+                "{handle}, or first allow it in the trait, in `{name}`: a function of an \
+                 implementation can have only the effects that the trait allows"
+            );
+            return Some(advice);
+        }
+        let text = self.writer().text(effect);
+        Some(format!(
+            "a function of an implementation can have only the effects that the trait allows, and \
+             `{name}` does not allow `{text}`"
+        ))
     }
 
     /// What code can do, as the start of a message.

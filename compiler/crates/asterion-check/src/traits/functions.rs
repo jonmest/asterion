@@ -13,6 +13,7 @@ use crate::context::{Context, Implemented};
 use crate::traits::bounds;
 use crate::traits::bounds::Fixed;
 use crate::traits::declared;
+use crate::traits::required;
 use crate::traits::search;
 use crate::traits::search::{Need, Search};
 use crate::types::display::Writer;
@@ -64,12 +65,21 @@ fn in_trait<'program>(
     signature: &Signature,
     context: &Context<'program>,
 ) -> Option<&'program Signature> {
+    (context.signatures)(trait_function(item, signature, context)?)
+}
+
+/// The declaration of the function of the trait that a function of an implementation stands for.
+pub(crate) fn trait_function(
+    item: ItemId,
+    signature: &Signature,
+    context: &Context<'_>,
+) -> Option<ItemId> {
     let found = context.implementation(signature.enclosing?.item)?;
     let mut members = found.implementation.members.iter();
     let name = members.find(|member| member.item == item)?.name;
     let declared = context.declared_trait(found.implementation.of.ok()?)?;
     let wanted = declared.members.iter().find(|member| member.name == name)?;
-    (context.signatures)(wanted.item)
+    Some(wanted.item)
 }
 
 /// What the type parameters of a declaration have to implement, as its callers see it. A function of
@@ -291,7 +301,8 @@ impl<'program> Pair<'program, '_> {
             let name = self.context.text(extra.name);
             return Some(format!("the trait does not ask for `{name}` here"));
         }
-        let fixed = bounds::fixed(&wanted.bounds, &self.context);
+        // A trait in the bounds fixes types in the traits that it requires as well (TYP-36).
+        let fixed = required::with_required(&wanted.bounds, &self.context);
         let is_fixed = |own: &Fixed| {
             let mut fixed = fixed.iter();
             fixed.any(|other| other.by == own.by && other.name == own.name)
@@ -300,21 +311,6 @@ impl<'program> Pair<'program, '_> {
         let extra = own.iter().find(|own| !is_fixed(own))?;
         let name = self.context.text(extra.name);
         Some(format!("the trait does not say what `{name}` is here"))
-    }
-
-    /// The types that the bounds of both functions fix, as in `Iter[Item = i32]`, in pairs.
-    fn fixed_types(&self) -> Vec<(Fixed, Fixed)> {
-        let mut pairs = Vec::new();
-        let generics = self.own.generics().iter().zip(self.wanted.generics());
-        for (generic, other) in generics {
-            let others = bounds::fixed(&other.bounds, &self.context);
-            for own in bounds::fixed(&generic.bounds, &self.context) {
-                let mut others = others.iter();
-                let other = others.find(|other| other.by == own.by && other.name == own.name);
-                pairs.extend(other.map(|other| (own, *other)));
-            }
-        }
-        pairs
     }
 
     /// Compares the types. In the trait, `Self` stands for the type of the implementation.
@@ -376,26 +372,45 @@ impl<'program> Pair<'program, '_> {
         self.compare_effects(&mut unifier, &parameters, expected.row);
     }
 
-    /// What the bounds of both functions fix has to be the same.
+    /// What the bounds of both functions fix has to be the same. In the trait, a trait that a bound
+    /// requires can fix it too (TYP-36).
     fn compare_fixed(&mut self, unifier: &mut Unifier, parameters: &[TyId], arguments: &[TyId]) {
         let (context, own, wanted) = (self.context, self.own, self.wanted);
-        for (found, expected) in self.fixed_types() {
-            let mut ty = |item, side: Side<'_>, ty, arguments: &[TyId]| {
-                let ty = Written::silent(context, item, &mut unifier.types, |all| {
-                    all.ty(ty, Source::new(side.signature, arguments))
+        let generics = own.generics().iter().zip(wanted.generics());
+        for (position, (generic, other)) in generics.enumerate() {
+            // Bounds that fix a type in two ways are reported with the declaration.
+            let parameter = ParamId::new(own.outer + position);
+            let bounds = &generic.bounds;
+            if required::conflict(self.item, own.signature, bounds, parameter, &context).is_some() {
+                continue;
+            }
+            let ty = |unifier: &mut Unifier, item, side: Side<'_>, fixed: Fixed, all: &[TyId]| {
+                let of = *all.get(side.outer + position)?;
+                let ty = Written::silent(context, item, &mut unifier.types, |written| {
+                    written.fixed(fixed, of, Source::new(side.signature, all), fixed.node)
                 });
                 let mut search = Search::new(context, own.signature, unifier);
                 let simple = search.simplify(ty, NodeId::ROOT, &mut Vec::new());
-                simple.unwrap_or(ty)
+                Some(simple.unwrap_or(ty))
             };
-            let node = found.node;
-            let found = ty(self.item, own, found.ty, parameters);
-            let expected = ty(self.wanted_item, wanted, expected.ty, arguments);
-            if unifier.compare(found, expected) == Comparison::Different {
-                let place = Location::node(self.item, node);
-                let (found, expected) = self.writer(unifier).both(found, expected);
-                let message = format!("the trait needs `{expected}` here, and not `{found}`");
-                self.report(SpecRule::TYP_19, place, message);
+            let others = required::with_required(&other.bounds, &context);
+            for fixed in bounds::fixed(bounds, &context) {
+                let mut others = others.iter();
+                let is_same = |other: &&Fixed| other.by == fixed.by && other.name == fixed.name;
+                let Some(other) = others.find(is_same) else {
+                    continue;
+                };
+                let found = ty(unifier, self.item, own, fixed, parameters);
+                let expected = ty(unifier, self.wanted_item, wanted, *other, arguments);
+                let (Some(found), Some(expected)) = (found, expected) else {
+                    continue;
+                };
+                if unifier.compare(found, expected) == Comparison::Different {
+                    let place = Location::node(self.item, fixed.node);
+                    let (found, expected) = self.writer(unifier).both(found, expected);
+                    let message = format!("the trait needs `{expected}` here, and not `{found}`");
+                    self.report(SpecRule::TYP_19, place, message);
+                }
             }
         }
     }

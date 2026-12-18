@@ -30,9 +30,12 @@ pub fn check_signature(item: ItemId, signature: &Signature, context: &Context<'_
     if is_derived_from_mistake(item, signature, context) {
         return diagnostics;
     }
-    if let Some((rule, what)) = unsupported(item, signature, context) {
-        let place = context.name_of(item);
-        diagnostics.error(Report::new(rule, place, written::not_supported(what)));
+    if let Some(report) = effect_with_row(item, signature, context) {
+        diagnostics.error(report);
+        return diagnostics;
+    }
+    if let Some(report) = not_allowed(item, signature, context) {
+        diagnostics.error(report);
         return diagnostics;
     }
     check_generics(item, signature, context, &mut diagnostics);
@@ -174,37 +177,23 @@ fn check_generics(
     }
 }
 
-/// The part of the language that the declaration needs and that is not supported yet (PAT-17).
-fn unsupported(
-    item: ItemId,
-    signature: &Signature,
-    context: &Context<'_>,
-) -> Option<(SpecRule, &'static str)> {
+/// What a declaration asks for that no rule allows: deriving a trait that cannot be derived
+/// (TYP-24), or type parameters of a name for several effects (EFF-37).
+fn not_allowed(item: ItemId, signature: &Signature, context: &Context<'_>) -> Option<Report> {
     if let SignatureKind::Type(definition, derived) = &signature.kind {
-        // The resolver writes the implementations that it can. An `opaque` type around another passes
-        // on all others (MOD-17).
-        let is_wrapper = matches!(definition, TypeDefinition::Wrapper(_));
-        let can_derive = |derived: &Derived| {
-            let Ok(of) = derived.of else { return true };
-            let name = context.text(of.name);
-            let is_written =
-                ["Eq", "Ord", "Debug", "Display", "Encode", "Decode"].contains(&name.as_str());
-            // Only `Decode` has a function in parentheses (MOD-21).
-            let fits = derived.function.is_none() || name == "Decode";
-            (is_written || is_wrapper) && fits
-        };
-        let is_supported = derived.iter().all(can_derive);
-        return (!is_supported).then_some((SpecRule::TYP_24, "deriving this trait is"));
-    }
-    if let SignatureKind::Effect(_) = &signature.kind {
-        let is_unsupported = parameters::has_row_parameters_in(signature, context);
-        return is_unsupported.then_some((SpecRule::EFF_38, written::EFFECT_PARAMETERS));
+        let mut problems = derived.iter().filter_map(|derived| {
+            let (message, note) = problem_of_derived(derived, definition, context)?;
+            let place = Location::node(item, derived.node);
+            Some(Report::new(SpecRule::TYP_24, place, message).note(note))
+        });
+        return problems.next();
     }
     match context.program().item(item)?.kind {
-        // The rule gives such a name no type parameters.
         ItemKind::EffectAlias => {
             let has_parameters = !signature.generics.is_empty();
-            has_parameters.then_some((SpecRule::EFF_37, written::EFFECT_NAMES))
+            let message = written::EFFECT_NAMES.to_owned();
+            let place = context.name_of(item);
+            has_parameters.then(|| Report::new(SpecRule::EFF_37, place, message))
         }
         ItemKind::Function
         | ItemKind::ExternFunction(_)
@@ -217,6 +206,52 @@ fn unsupported(
         | ItemKind::Type(..)
         | ItemKind::Test => None,
     }
+}
+
+/// Why a trait after `deriving` cannot be derived (TYP-24). The resolver writes the
+/// implementations that it can, and an `opaque` type around another passes on all others
+/// (MOD-17).
+fn problem_of_derived(
+    derived: &Derived,
+    definition: &TypeDefinition,
+    context: &Context<'_>,
+) -> Option<(String, &'static str)> {
+    let Ok(of) = derived.of else { return None };
+    let name = context.text(of.name);
+    // Only `Decode` has a function in parentheses (MOD-21).
+    let (message, note) = if derived.function.is_some() && name != "Decode" {
+        let message = format!("`{name}` cannot have a function in parentheses");
+        (message, "only `Decode` has one, as in `Decode(parse)`")
+    } else {
+        let is_written =
+            ["Eq", "Ord", "Debug", "Display", "Encode", "Decode"].contains(&name.as_str());
+        if is_written || matches!(definition, TypeDefinition::Wrapper(_)) {
+            return None;
+        }
+        let note = "`deriving` writes only `Eq`, `Ord`, `Debug`, `Encode`, and `Decode`, and an \
+                    `opaque` type around another type passes on the other traits of that type";
+        (format!("`{name}` cannot be derived"), note)
+    };
+    Some((message, note))
+}
+
+/// A parameter of an effect that stands for effects. No rule allows one: only types have such
+/// parameters (EFF-02, EFF-38).
+fn effect_with_row(item: ItemId, signature: &Signature, context: &Context<'_>) -> Option<Report> {
+    let SignatureKind::Effect(_) = &signature.kind else {
+        return None;
+    };
+    let mut generics = signature.generics.iter().enumerate();
+    let (_, generic) = generics
+        .find(|(position, _)| parameters::is_row_in(signature, ParamId::new(*position), context))?;
+    let name = context.text(generic.name);
+    let message = format!("`{name}` stands for effects, but the parameters of an effect are types");
+    let report = Report::new(
+        SpecRule::EFF_38,
+        Location::node(item, generic.node),
+        message,
+    );
+    Some(report.note("only a type can have a parameter that stands for effects"))
 }
 
 /// An operation can fail, but has no other effects (EFF-44).

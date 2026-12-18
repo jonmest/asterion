@@ -54,3 +54,13 @@ fn a() -> Unit {
 ----
 effect Store { fn put[T](value: T) -> Unit }
 fn a() -> Unit { handle Store.put(1) { Store.put(value) => resume(value) } }
+----
+effect Store { fn put[T](key: String, value: T) -> Unit }
+fn a() -> Unit {
+  handle Store.put("a", 1) {
+    Store.put(_, value) => {
+      let _ = value == value
+      resume(())
+    }
+  }
+}

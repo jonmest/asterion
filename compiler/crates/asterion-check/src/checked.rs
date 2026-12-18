@@ -65,6 +65,10 @@ pub struct Performed {
 pub struct ClauseTypes {
     /// The place of the clause.
     pub node: NodeId,
+    /// The effect of the operation.
+    pub effect: ItemId,
+    /// The name of the operation.
+    pub operation: Symbol,
     /// The position of the first one among the type parameters of the declaration.
     pub first: usize,
     /// The type parameters, without the types that their bounds fix.

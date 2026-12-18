@@ -37,3 +37,8 @@ fn text[T: Numbers](items: T) -> String {
   for item in items { return item }
   ""
 }
+----
+trait Numbers: Iter[Item = i32] {}
+trait Takes { fn take[I: Numbers](items: I) -> Unit }
+impl Takes for String { fn take[I: Numbers + Iter[Item = String]](items: I) -> Unit { () } }
+impl Takes for i32 { fn take[I: Iter[Item = String]](items: I) -> Unit { () } }

@@ -154,8 +154,21 @@ impl Checker<'_, '_> {
             let name = self.text(declared.name);
             return format!("to ask for this in all implementations, write `trait {name}: {of}`");
         }
-        let generic = self.signature.generics.get(parameter.position());
+        let position = parameter.position();
+        let generic = self.signature.generics.get(position);
         let name = generic.map_or_else(String::new, |generic| self.text(generic.name));
+        // A type parameter of an operation in a clause is declared with the operation (EFF-02).
+        let mut clauses = self.clause_types.iter();
+        let clause = clauses.find(|clause| {
+            (clause.first..clause.first + clause.generics.len()).contains(&position)
+        });
+        if let Some(clause) = clause {
+            let (operation, effect) = (self.text(clause.operation), self.text(clause.effect.name));
+            return format!(
+                "write `{name}: {of}` where `{name}` is declared, at the operation `{operation}` \
+                 of the effect `{effect}`"
+            );
+        }
         format!("write `{name}: {of}` where `{name}` is declared")
     }
 

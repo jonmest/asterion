@@ -50,7 +50,7 @@ impl Checker<'_, '_> {
             return Err(self.poison(error));
         };
         if parameters::has_row_parameters_in(declared.signature, &self.context) {
-            let message = written::not_supported(written::EFFECT_PARAMETERS);
+            let message = written::effect_with_row(&self.text(effect.name));
             return Err(self.fail(SpecRule::EFF_38, node, message));
         }
         let arguments = match self.only_version(effect) {

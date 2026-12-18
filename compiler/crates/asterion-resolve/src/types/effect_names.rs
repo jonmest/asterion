@@ -45,7 +45,7 @@ impl EffectNames {
             let SignatureKind::EffectName(row) = &signature.kind else {
                 continue;
             };
-            // A name with type parameters is not supported yet.
+            // A name has no type parameters (EFF-37). One with them is reported by the checker.
             if signature.generics.is_empty() {
                 let (types, row) = (signature.types.clone(), row.clone());
                 named.push(Named { item, types, row });

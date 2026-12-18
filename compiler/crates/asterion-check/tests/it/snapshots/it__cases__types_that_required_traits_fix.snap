@@ -46,7 +46,7 @@ trait NoKey: Iter[Item = Self.Key] {}
 => main:2 error[TYP-34] `Item`: `Item` of `Iter` is already fixed for this type parameter
 => main:3 error[TYP-34] `Self.Item`: `Self.Item` stands for itself
 => main:4 error[MOD-24] `Nothing`: there is no type called `Nothing` here
-=> main:5 error[TYP-34] `Self.Key`: `Self.Key` does not exist, because no trait of this type parameter has it
+=> main:5 error[TYP-34] `Self.Key`: `Self.Key` does not exist, because the trait has no `type Key`, and neither have the traits that it requires
 
 trait Numbers: Iter[Item = i32] {}
 fn text[T: Numbers](items: T) -> String {
@@ -54,3 +54,10 @@ fn text[T: Numbers](items: T) -> String {
   ""
 }
 => main:3 error[TYP-15] `item`: this should be `String`, but is `i32` [line 2: the type of the result]
+
+trait Numbers: Iter[Item = i32] {}
+trait Takes { fn take[I: Numbers](items: I) -> Unit }
+impl Takes for String { fn take[I: Numbers + Iter[Item = String]](items: I) -> Unit { () } }
+impl Takes for i32 { fn take[I: Iter[Item = String]](items: I) -> Unit { () } }
+=> main:3 error[TYP-36] `Iter[Item = String]`: `Item` of `Iter` cannot be both `i32` and `String`
+=> main:4 error[TYP-19] `Item`: the trait needs `i32` here, and not `String` [line 2: the function in the trait `Takes`]
