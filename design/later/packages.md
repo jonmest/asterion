@@ -82,4 +82,12 @@ Versions follow Semantic Versioning. Until then, each of these keys is an error,
 - **[PKG-12]** `asterion audit` lists each dependency with the system effects its public functions use and whether it contains `extern` declarations.
 
 ## 5. Sources
-- **[PKG-13]** In v1, a dependency comes from a directory (`path`), a Git repository with a fixed commit (`git`, `commit`), or the package registry (a version number). A published version SHALL never change. How the registry itself works is outside this specification.
+- **[PKG-13]** In v1, a dependency comes from a directory (`path`), a Git repository with a fixed commit (`git`, `commit`), or the package registry (a version number). A published version SHALL never change. How the registry itself works is outside this specification, except for `[PKG-16]`.
+- **[PKG-16]** **The registry checks every release:** The registry SHALL compare the public declarations of each release that is uploaded with the releases it already has, by the table of `[PKG-14]`, and SHALL refuse a release whose version number is too low. It does the comparison itself, and does not trust the program that uploads. So every package in the registry follows `[PKG-14]`, whichever tool published it.
+  - A release is compared with the nearest lower release that has the same first number. What it removes or changes compared to that one needs a new first number.
+  - A release that is not the highest one with its first number, such as `1.3.5` after `1.4.0`, is also compared with the nearest higher release in the same way. Otherwise a step from `1.3.5` to `1.4.0` could remove something.
+  - The first release of a package, and the first release with a new first number, are not compared.
+  - The registry SHALL refuse a release that does not compile for each of its targets (`[PKG-03]`), because it cannot be compared.
+  - The check reads and compiles the package, and never runs code from it (`[PKG-10]`).
+
+  The check covers what the compiler sees: declarations, types, and effect rows. A change in behavior with the same signature is not found, and stays with the author.
