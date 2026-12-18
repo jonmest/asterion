@@ -22,10 +22,7 @@ pub struct Context<'program> {
 
 /// The effects that the system handles, and the modules that declare them (PRG-06).
 const SYSTEM_EFFECTS: [SystemEffect; 8] = [
-    SystemEffect {
-        module: "std/files",
-        name: "Files",
-    },
+    FILES,
     HTTP,
     SystemEffect {
         module: "std/random",
@@ -35,10 +32,7 @@ const SYSTEM_EFFECTS: [SystemEffect; 8] = [
         module: "std/clock",
         name: "Clock",
     },
-    SystemEffect {
-        module: "std/console",
-        name: "Console",
-    },
+    CONSOLE,
     SystemEffect {
         module: "std/env",
         name: "Env",
@@ -46,6 +40,18 @@ const SYSTEM_EFFECTS: [SystemEffect; 8] = [
     ASYNC,
     IO,
 ];
+
+/// Files and folders (PRG-13).
+const FILES: SystemEffect = SystemEffect {
+    module: "std/files",
+    name: "Files",
+};
+
+/// Standard input and output (PRG-11).
+const CONSOLE: SystemEffect = SystemEffect {
+    module: "std/console",
+    name: "Console",
+};
 
 /// Waiting without using the processor (EFF-20).
 const ASYNC: SystemEffect = SystemEffect {
@@ -197,6 +203,18 @@ impl<'program> Context<'program> {
     #[must_use]
     pub fn async_effect(&self) -> Option<ItemId> {
         self.effect_item(&ASYNC)
+    }
+
+    /// The standard effect `Files` from `std/files`, if loaded (PRG-13).
+    #[must_use]
+    pub fn files_effect(&self) -> Option<ItemId> {
+        self.effect_item(&FILES)
+    }
+
+    /// The standard effect `Console` from `std/console`, if loaded (PRG-11).
+    #[must_use]
+    pub fn console_effect(&self) -> Option<ItemId> {
+        self.effect_item(&CONSOLE)
     }
 
     /// The standard effect `Http` from `std/http`, if loaded (PRG-16).

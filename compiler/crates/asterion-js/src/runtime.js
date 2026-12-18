@@ -127,9 +127,10 @@ const $ = (() => {
 
   // A request from a generator to wait until `promise` is settled.
   class PromiseWait {
-    constructor(promise, cancel = undefined) {
+    constructor(promise, cancel = undefined, waitsForFinish = false) {
       this.promise = promise;
       this.cancel = cancel;
+      this.waitsForFinish = waitsForFinish;
       this.scheduler = REAL;
     }
   }
@@ -738,6 +739,8 @@ const $ = (() => {
   // Finishes `main` with the output and exit code required by PRG-05.
   const report = (found) => {
     abortAllStreams();
+    closeOpenFiles();
+    stopInput();
     printRest();
     if (found === undefined) return;
     if ("panic" in found) {
@@ -969,12 +972,13 @@ const $ = (() => {
         cancelScope(scheduler, task.childScope);
         return;
       }
+      let finishLater = false;
       if (task.onCancelWait !== null) {
         const stop = task.onCancelWait;
         task.onCancelWait = null;
-        stop();
+        finishLater = stop() === true;
       }
-      enqueueReturn(scheduler, task);
+      if (!finishLater) enqueueReturn(scheduler, task);
     } else if (task.state === "ready") {
       if (!task.started) {
         finishTask(scheduler, task, "cancelled", undefined, false);
@@ -1118,7 +1122,11 @@ const $ = (() => {
         scheduler.stops.delete(stop);
         if (req.cancel !== undefined) req.cancel();
       };
-      task.onCancelWait = stop;
+      task.onCancelWait = () => {
+        if (req.waitsForFinish) return true;
+        stop();
+        return false;
+      };
       scheduler.activePromises += 1;
       scheduler.stops.add(stop);
       const settle = (succeeded, value) => {
@@ -1127,8 +1135,13 @@ const $ = (() => {
         scheduler.activePromises -= 1;
         scheduler.stops.delete(stop);
         task.onCancelWait = null;
-        if (succeeded) enqueueNext(scheduler, task, value);
-        else enqueueThrow(scheduler, task, value, false);
+        if (task.cancelRequested && !task.unwinding && task.deferDepth === 0) {
+          enqueueReturn(scheduler, task);
+        } else if (succeeded) {
+          enqueueNext(scheduler, task, value);
+        } else {
+          enqueueThrow(scheduler, task, value, false);
+        }
         if (scheduler.onTimer !== null) scheduler.onTimer();
       };
       req.promise.then(
@@ -1475,6 +1488,8 @@ const $ = (() => {
       reported = true;
       for (const stop of [...scheduler.stops]) stop();
       abortAllStreams();
+      closeOpenFiles();
+      stopInput();
     };
     const pump = (initial = undefined) => {
       if (pumping || reported) return;
@@ -1563,6 +1578,8 @@ const $ = (() => {
   let reportLate = (message) => {
     cancelWait();
     abortAllStreams();
+    closeOpenFiles();
+    stopInput();
     printRest();
     console.error(`panic: ${message}`);
     setExitCode(101);
@@ -1778,6 +1795,107 @@ const $ = (() => {
     while (!input.isDone) readMore();
     return takeText(input.bytes.length);
   };
+  // Waiting for input on the stream of the system, without blocking the processor.
+  let inputFailure = undefined;
+  const inputSource = {
+    started: false,
+    waiters: [],
+    onData: null,
+    onEnd: null,
+    onError: null,
+  };
+  const wakeInput = () => {
+    const waiters = inputSource.waiters;
+    inputSource.waiters = [];
+    for (const wake of waiters) wake();
+  };
+  const appendInput = (chunk) => {
+    const part = chunk instanceof Uint8Array ? chunk : Uint8Array.from(chunk);
+    const all = new Uint8Array(input.bytes.length + part.length);
+    all.set(input.bytes);
+    all.set(part, input.bytes.length);
+    input.bytes = all;
+  };
+  const startInput = () => {
+    if (inputSource.started) return;
+    const stdin = globalThis.process?.stdin;
+    if (stdin === undefined) {
+      input.isDone = true;
+      return;
+    }
+    inputSource.started = true;
+    if (stdin.readableEnded) {
+      input.isDone = true;
+      return;
+    }
+    inputSource.onData = (chunk) => {
+      appendInput(chunk);
+      wakeInput();
+    };
+    inputSource.onEnd = () => {
+      input.isDone = true;
+      wakeInput();
+    };
+    inputSource.onError = (error) => {
+      inputFailure = error;
+      input.isDone = true;
+      wakeInput();
+    };
+    stdin.on("data", inputSource.onData);
+    stdin.on("end", inputSource.onEnd);
+    stdin.on("error", inputSource.onError);
+  };
+  const stopInput = () => {
+    if (!inputSource.started) return;
+    inputSource.started = false;
+    const stdin = globalThis.process?.stdin;
+    if (stdin !== undefined) {
+      if (inputSource.onData !== null) stdin.off?.("data", inputSource.onData);
+      if (inputSource.onEnd !== null) stdin.off?.("end", inputSource.onEnd);
+      if (inputSource.onError !== null) stdin.off?.("error", inputSource.onError);
+      stdin.pause?.();
+      stdin.unref?.();
+    }
+    inputSource.onData = null;
+    inputSource.onEnd = null;
+    inputSource.onError = null;
+    wakeInput();
+  };
+  const waitInput = () => new Promise((resolve) => inputSource.waiters.push(resolve));
+  const lineText = (end) => {
+    if (end < 0 && input.bytes.length === 0) return { tag: "None" };
+    const line = end < 0 ? takeText(input.bytes.length) : takeText(end + 1).slice(0, -1);
+    return {
+      tag: "Some",
+      _0: line.endsWith("\r") && end >= 0 ? line.slice(0, -1) : line,
+    };
+  };
+  const readLineWaiting = waiting(function* () {
+    while (true) {
+      const end = input.bytes.indexOf(10);
+      if (end >= 0) return lineText(end);
+      if (inputFailure !== undefined) throw inputFailure;
+      if (input.isDone) return lineText(-1);
+      startInput();
+      if (input.isDone || inputFailure !== undefined) continue;
+      yield new PromiseWait(waitInput());
+    }
+  });
+  const readAllWaiting = waiting(function* () {
+    startInput();
+    while (!input.isDone) {
+      if (inputFailure !== undefined) throw inputFailure;
+      yield new PromiseWait(waitInput());
+    }
+    if (inputFailure !== undefined) throw inputFailure;
+    return takeText(input.bytes.length);
+  });
+  const systemConsoleWaiting = {
+    print,
+    print_line: printLine,
+    read_line: readLineWaiting,
+    read_all: readAllWaiting,
+  };
 
   // The file system, which only Node has. An open file has a number, which is never used again,
   // so that a closed file is always noticed. `bytes` were read for `read_line`, and not used yet.
@@ -1921,6 +2039,205 @@ const $ = (() => {
       withFiles(path, (files) => ok(void files.mkdirSync(path, { recursive: true }))),
     rename: (from, to) => withFiles(from, (files) => ok(void files.renameSync(from, to))),
     remove: removeFile,
+  };
+
+  // The same file system with operations that wait for promises, so other tasks run meanwhile.
+  const filePromises = () => globalThis.process?.getBuiltinModule?.("node:fs/promises");
+  let filesClosing = false;
+  const closeOpenFiles = () => {
+    filesClosing = true;
+    for (const [id, file] of [...openFiles]) {
+      if (!file.isAsync) continue;
+      openFiles.delete(id);
+      const closing = file.handle.close();
+      if (closing !== undefined && typeof closing.catch === "function") closing.catch(() => {});
+    }
+  };
+  const fileOperation = async (path, run) => {
+    const files = filePromises();
+    if (files === undefined) {
+      return fileError(path, { tag: "Other", _0: "there are no files here" });
+    }
+    try {
+      return await run(files);
+    } catch (error) {
+      if (error instanceof Panic || typeof error.code !== "string") throw error;
+      const tag = fileProblems[error.code];
+      return fileError(path, tag === undefined ? { tag: "Other", _0: error.message } : { tag });
+    }
+  };
+  const withFileOperation = (id, run) => {
+    const file = openFiles.get(id);
+    if (file === undefined) panic("the file was closed");
+    return fileOperation(file.path, (files) => run(file, files));
+  };
+  const waitForFile = (promise) => new PromiseWait(promise, undefined, true);
+  const fillFileAsync = async (file, count) => {
+    if (!file.canRead) throw Object.assign(new Error(), { code: "EBADF" });
+    const part = new Uint8Array(Math.min(count, 1048576));
+    const { bytesRead } = await file.handle.read(part, 0, part.length, file.position);
+    file.position += bytesRead;
+    const all = new Uint8Array(file.bytes.length + bytesRead);
+    all.set(file.bytes);
+    all.set(part.subarray(0, bytesRead), file.bytes.length);
+    file.bytes = all;
+    return bytesRead;
+  };
+  const openFileWaiting = waiting(function* (path, mode) {
+    return yield waitForFile(
+      fileOperation(path, async (files) => {
+        const handle = await files.open(path, fileFlags[mode.tag]);
+        let info;
+        try {
+          info = await handle.stat();
+        } catch (error) {
+          await handle.close().catch(() => {});
+          throw error;
+        }
+        if (info.isDirectory()) {
+          await handle.close();
+          return fileError(path, { tag: "IsFolder" });
+        }
+        if (filesClosing) {
+          await handle.close();
+          return fileError(path, { tag: "Other", _0: "the program ended" });
+        }
+        lastFile += 1;
+        const position = mode.tag === "Append" ? undefined : 0;
+        const canRead = mode.tag === "Read";
+        openFiles.set(lastFile, {
+          handle,
+          path,
+          canRead,
+          position,
+          bytes: new Uint8Array(0),
+          isAsync: true,
+        });
+        return ok(lastFile);
+      }),
+    );
+  });
+  const readFileWaiting = waiting(function* (id, count) {
+    return yield waitForFile(
+      withFileOperation(id, async (file) => {
+        if (file.bytes.length === 0 && count > 0) await fillFileAsync(file, count);
+        return ok(Array.from(takeBytes(file, count)));
+      }),
+    );
+  });
+  const readFileLineWaiting = waiting(function* (id) {
+    return yield waitForFile(
+      withFileOperation(id, async (file) => {
+        let end = file.bytes.indexOf(10);
+        while (end < 0) {
+          const from = file.bytes.length;
+          if ((await fillFileAsync(file, 65536)) === 0) break;
+          end = file.bytes.indexOf(10, from);
+        }
+        if (end < 0 && file.bytes.length === 0) return ok({ tag: "None" });
+        let line = takeBytes(file, end < 0 ? file.bytes.length : end + 1);
+        if (end >= 0) line = line.subarray(0, line.at(-2) === 13 ? -2 : -1);
+        try {
+          const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(line);
+          return ok({ tag: "Some", _0: text });
+        } catch {
+          return fileError(file.path, { tag: "NotText" });
+        }
+      }),
+    );
+  });
+  const writeFileWaiting = waiting(function* (id, bytes) {
+    return yield waitForFile(
+      withFileOperation(id, async (file) => {
+        if (file.canRead) throw Object.assign(new Error(), { code: "EBADF" });
+        const all = Uint8Array.from(bytes);
+        let written = 0;
+        while (written < all.length) {
+          const position = file.position === undefined ? null : file.position;
+          const result = await file.handle.write(all, written, all.length - written, position);
+          written += result.bytesWritten;
+          if (file.position !== undefined) file.position += result.bytesWritten;
+        }
+        return ok(undefined);
+      }),
+    );
+  });
+  const seekFileWaiting = waiting(function* (id, position) {
+    return yield waitForFile(
+      withFileOperation(id, async (file) => {
+        file.bytes = new Uint8Array(0);
+        if (file.position !== undefined) file.position = Number(position);
+        return ok(undefined);
+      }),
+    );
+  });
+  const closeFileWaiting = waiting(function* (id) {
+    return yield waitForFile(
+      (async () => {
+        const file = openFiles.get(id);
+        if (file === undefined) panic("the file was closed");
+        openFiles.delete(id);
+        if (file.isAsync) await file.handle.close();
+        else globalThis.process.getBuiltinModule("node:fs").closeSync(file.handle);
+      })(),
+    );
+  });
+  const fileInfoWaiting = waiting(function* (path) {
+    return yield waitForFile(
+      fileOperation(path, async (files) => {
+        const found = await files.stat(path);
+        const changed = BigInt(Math.floor(found.mtimeMs));
+        return ok({ size: BigInt(found.size), changed, is_folder: found.isDirectory() });
+      }),
+    );
+  });
+  const fileListWaiting = waiting(function* (path) {
+    return yield waitForFile(
+      fileOperation(path, async (files) => {
+        if (!(await files.stat(path)).isDirectory()) {
+          return fileError(path, { tag: "Other", _0: "it is not a folder" });
+        }
+        return ok((await files.readdir(path)).sort(compareText));
+      }),
+    );
+  });
+  const createFolderWaiting = waiting(function* (path) {
+    return yield waitForFile(
+      fileOperation(path, async (files) => {
+        await files.mkdir(path, { recursive: true });
+        return ok(undefined);
+      }),
+    );
+  });
+  const renameWaiting = waiting(function* (from, to) {
+    return yield waitForFile(
+      fileOperation(from, async (files) => {
+        await files.rename(from, to);
+        return ok(undefined);
+      }),
+    );
+  });
+  const removeWaiting = waiting(function* (path) {
+    return yield waitForFile(
+      fileOperation(path, async (files) => {
+        if ((await files.lstat(path)).isDirectory()) await files.rmdir(path);
+        else await files.rm(path);
+        return ok(undefined);
+      }),
+    );
+  });
+  const systemFilesWaiting = {
+    open: openFileWaiting,
+    read: readFileWaiting,
+    read_line: readFileLineWaiting,
+    write: writeFileWaiting,
+    seek: seekFileWaiting,
+    close: closeFileWaiting,
+    info: fileInfoWaiting,
+    list: fileListWaiting,
+    create_folder: createFolderWaiting,
+    rename: renameWaiting,
+    remove: removeWaiting,
   };
 
   // The web client, which uses the `fetch` of the platform. A stream is a request whose answer is
@@ -2283,6 +2600,7 @@ const $ = (() => {
     },
 
     system,
+    systemWaiting: { Console: systemConsoleWaiting, Files: systemFilesWaiting },
 
     // Runs `main`, and gives it a handler for each kind of failure, which needs a function that
     // writes the failure as text.

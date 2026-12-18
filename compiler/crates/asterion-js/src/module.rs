@@ -52,7 +52,12 @@ pub fn start(program: &Program, folders: &[String]) -> Option<String> {
     let name = shared
         .waiting
         .function_name(&shared.functions, main.id, &waiting);
-    let handlers = system_handlers(&main.body, &start.failures, &shared);
+    let handlers = system_handlers(
+        &main.body,
+        &start.failures,
+        &shared,
+        &program.waiting_effects,
+    );
     let declarations = declarations(program, &shared, folders);
     let values = values(program, &shared);
     let runner = if shared.waiting.is_generator(main.id, &waiting) {
@@ -66,12 +71,17 @@ pub fn start(program: &Program, folders: &[String]) -> Option<String> {
 }
 
 /// The handlers for the effects of `main`, which the runtime provides.
-fn system_handlers(main: &Body, failures: &[Failure], shared: &Shared) -> String {
+fn system_handlers(
+    main: &Body,
+    failures: &[Failure],
+    shared: &Shared,
+    waiting_effects: &[ItemId],
+) -> String {
     if main.effects.is_pure() {
         return String::new();
     }
     let handlers = main.effects.parts().filter_map(|effect| {
-        let Ty::Effect { name, .. } = effect else {
+        let Ty::Effect { id, name, .. } = effect else {
             return None;
         };
         let key = shared.keys.text(effect);
@@ -79,6 +89,8 @@ fn system_handlers(main: &Body, failures: &[Failure], shared: &Shared) -> String
         Some(if let Some(Failure { text, .. }) = failure {
             let text = shared.function_value(text, Scope::new(&[]), &Waiting::default());
             format!("{key}: $fail({text})")
+        } else if waiting_effects.contains(id) && name != "Http" {
+            format!("{key}: $.systemWaiting.{name}")
         } else {
             format!("{key}: $.system.{name}")
         })

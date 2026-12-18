@@ -1,7 +1,7 @@
 //! How a program starts.
 
 use asterion_check::{Context, Failures};
-use asterion_core::{Failure, Start};
+use asterion_core::{Failure, Program, Start, Ty};
 use asterion_diag::{Diagnostics, Location, ice};
 use asterion_span::{ItemId, NodeId};
 
@@ -70,4 +70,48 @@ fn in_core(
         function: *function,
         failures: failures.collect::<Option<_>>()?,
     })
+}
+
+/// The system effects whose real handler in `main` waits (PRG-11, PRG-13, PRG-16).
+pub(crate) fn waiting_effects(program: &Program, context: &Context<'_>) -> Vec<ItemId> {
+    let Some(start) = &program.main else {
+        return Vec::new();
+    };
+    let Some(main) = program
+        .functions
+        .iter()
+        .find(|function| function.id == start.function)
+    else {
+        return Vec::new();
+    };
+    let named: Vec<ItemId> = main
+        .body
+        .effects
+        .parts()
+        .filter_map(|effect| {
+            if let Ty::Effect { id, .. } = effect {
+                Some(*id)
+            } else {
+                None
+            }
+        })
+        .collect();
+    let waits_with_async = context.async_effect().is_some_and(|id| named.contains(&id));
+    let mut effects = Vec::new();
+    if let Some(http) = context.http_effect()
+        && named.contains(&http)
+    {
+        effects.push(http);
+    }
+    if waits_with_async {
+        for effect in [context.files_effect(), context.console_effect()]
+            .into_iter()
+            .flatten()
+        {
+            if named.contains(&effect) {
+                effects.push(effect);
+            }
+        }
+    }
+    effects
 }

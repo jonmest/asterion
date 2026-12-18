@@ -122,12 +122,10 @@ impl Project<'_> {
             .as_ref()
             .map(|main| trust::of_main(self, &context, main.function()));
         let main = main.and_then(|main| start::lower(self, &main, &context, found));
-        let program = Program {
-            main,
-            async_effect: context.async_effect(),
-            http_effect: context.http_effect(),
-            ..self.lower(known, &declarations, &checked, found)
-        };
+        let mut program = self.lower(known, &declarations, &checked, found);
+        program.main = main;
+        program.async_effect = context.async_effect();
+        program.waiting_effects = start::waiting_effects(&program, &context);
         (!has_errors(found)).then_some(Compiled {
             program,
             surface,

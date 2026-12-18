@@ -114,4 +114,4 @@ These are ordinary effects. A handler function connects them to a system effect 
 
 `Console` is one effect for reading and writing (`PRG-11`). A handler needs a clause for every operation (`EFF-39`), so a test that handles `Console` has four clauses.
 
-`Files` does not wait for `Async` (`PRG-13`). Until tasks exist, reading a large part of a file holds up everything else.
+`Files` waits for `Async` only when `main` names both effects (`PRG-13`); otherwise it blocks.

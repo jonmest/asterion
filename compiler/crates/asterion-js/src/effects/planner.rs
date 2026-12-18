@@ -20,7 +20,7 @@ pub(crate) fn build(program: &Program) -> WaitingPlan {
             None,
         );
     };
-    let mut planner = Planner::new(program, async_effect, program.http_effect);
+    let mut planner = Planner::new(program, async_effect, &program.waiting_effects);
     planner.run();
     planner.finish()
 }
@@ -48,7 +48,7 @@ struct Planner<'program> {
 }
 
 impl<'program> Planner<'program> {
-    fn new(program: &'program Program, async_effect: ItemId, http_effect: Option<ItemId>) -> Self {
+    fn new(program: &'program Program, async_effect: ItemId, waiting_effects: &[ItemId]) -> Self {
         let mut functions = UnorderedMap::default();
         let mut function_sigs = UnorderedMap::default();
         for function in &program.functions {
@@ -79,13 +79,14 @@ impl<'program> Planner<'program> {
             waiting_handled: UnorderedSet::default(),
         };
         index.waiting_handled.insert(async_effect);
-        let main_waiting = main_waiting(program, &index, http_effect);
-        if let Some(http) = http_effect
-            && main_waiting
-                .as_ref()
-                .is_some_and(|(_, waiting)| !waiting.is_empty())
+        let main_waiting = main_waiting(program, &index, waiting_effects);
+        if main_waiting
+            .as_ref()
+            .is_some_and(|(_, waiting)| !waiting.is_empty())
         {
-            index.waiting_handled.insert(http);
+            for effect in waiting_effects {
+                index.waiting_handled.insert(*effect);
+            }
         }
         compute_later_params(program, &mut index);
         Self {
@@ -249,24 +250,37 @@ impl<'program> Planner<'program> {
     }
 }
 
-/// The waiting copy of `main` when its real `Http` handler must wait (PRG-16).
+/// The waiting copy of `main` when any of its real system handlers must wait (PRG-11, PRG-13,
+/// PRG-16).
 fn main_waiting(
     program: &Program,
     index: &WaitingIndex,
-    http_effect: Option<ItemId>,
+    waiting_effects: &[ItemId],
 ) -> Option<(ItemId, Waiting)> {
-    let http = http_effect?;
     let start = program.main.as_ref()?;
     let signature = index.functions.get(&start.function)?;
-    let position = signature
+    let effects: Vec<usize> = signature
         .named_effects
         .iter()
-        .position(|effect| matches!(effect, Ty::Effect { id, .. } if *id == http))?;
+        .enumerate()
+        .filter_map(|(position, effect)| {
+            if let Ty::Effect { id, .. } = effect
+                && waiting_effects.contains(id)
+            {
+                Some(position)
+            } else {
+                None
+            }
+        })
+        .collect();
+    if effects.is_empty() {
+        return None;
+    }
     Some((
         start.function,
         Waiting {
             params: Vec::new(),
-            effects: vec![position],
+            effects,
         },
     ))
 }
