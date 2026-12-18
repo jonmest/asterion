@@ -17,7 +17,7 @@ mod trust;
 pub use asterion_resolve::{Layer, LayerForeign};
 pub use asterion_syntax::is_keyword;
 pub use changes::{Change, Number, number};
-pub use compilation::{Compilation, compile, compile_packages};
+pub use compilation::{Compilation, compile, compile_packages, library};
 pub use files::{Dependency, Origin, Package, Source, Used};
 pub use surface::Surface;
 pub use trust::Audited;

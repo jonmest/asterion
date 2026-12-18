@@ -188,10 +188,11 @@ fn a_build_says_what_the_program_can_do_and_what_went_in() {
     let folder = with_page("build_record");
     let files = built(&folder);
     let record = files.first().unwrap().1.clone();
-    let start = "{\n  \"compiler\": \"0.0.0\",\n  \"target\": \"js\",\n  \"name\": null,\n  \
-                 \"version\": null,\n  \"effects\": [\"IO\"],\n  \"foreign\": true,\n  \
-                 \"packages\": [],\n  \"input\": \"";
+    let start = "{\n  \"compiler\": \"0.0.0\",\n  \"target\": \"js\",\n  \"library\": \"";
     assert!(record.starts_with(start), "{record}");
+    let rest = "\",\n  \"name\": null,\n  \"version\": null,\n  \"effects\": [\"IO\"],\n  \
+                \"foreign\": true,\n  \"packages\": [],\n  \"input\": \"";
+    assert!(record.contains(rest), "{record}");
     for name in ["foreign/ui/parts/draw.js", "main.js", "package.json"] {
         assert!(record.contains(&format!("    \"{name}\": \"")), "{record}");
     }
@@ -206,4 +207,23 @@ fn a_build_says_what_the_program_can_do_and_what_went_in() {
     };
     assert_ne!(input(&record), input(&changed));
     assert!(input(&record).is_some());
+}
+
+// [ARC-25]
+#[test]
+fn a_build_removes_what_an_earlier_build_wrote_and_it_does_not() {
+    let folder = with_page("build_again");
+    built(&folder);
+    let dist = folder.join("dist");
+    fs::write(dist.join("notes.txt"), "mine").unwrap();
+    let main = "import std/console with Console\n\n\
+                fn main() -> Unit does Console { Console.print_line(\"plain\") }\n";
+    fs::write(folder.join("src/main.ast"), main).unwrap();
+    succeed(&["build", folder.to_str().unwrap()]);
+    assert!(!dist.join("foreign/ui/parts/draw.js").exists());
+    assert!(dist.join("main.js").is_file());
+    // A file that no build wrote stays.
+    assert_eq!(fs::read_to_string(dist.join("notes.txt")).unwrap(), "mine");
+    let record = fs::read_to_string(dist.join("build.json")).unwrap();
+    assert!(!record.contains("draw.js"), "{record}");
 }

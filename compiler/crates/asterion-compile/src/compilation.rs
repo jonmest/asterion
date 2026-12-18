@@ -128,6 +128,12 @@ pub fn compile(sources: impl IntoIterator<Item = Source>) -> Compilation {
     }])
 }
 
+/// The standard library that the compiler brings: the path and the text of each module, in a
+/// fixed order.
+pub fn library() -> impl Iterator<Item = (&'static str, &'static str)> {
+    [("prelude", PRELUDE)].into_iter().chain(LIBRARY)
+}
+
 /// Compiles a program. The first package is the program itself, and the others are the packages
 /// that it needs.
 #[must_use]

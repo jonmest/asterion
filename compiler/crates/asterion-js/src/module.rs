@@ -15,6 +15,12 @@ use crate::values;
 
 const RUNTIME: &str = include_str!("runtime.js");
 
+/// The JavaScript that every program gets from the compiler.
+#[must_use]
+pub fn runtime() -> &'static str {
+    RUNTIME
+}
+
 /// A JavaScript module that runs all tests of a program. It prints the result of each one, and ends
 /// with an exit code other than zero if one of them fails. `folders` says where the files of foreign
 /// code are: one folder for each package, in the order of the packages, each ending with `/`.

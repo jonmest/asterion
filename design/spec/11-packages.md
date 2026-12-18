@@ -64,12 +64,12 @@
   The standard library is trusted. Only the list of the program that is built counts, not those of its dependencies. A name in the list that is not a dependency with `extern` declarations is an error, so that a package is not trusted before it needs it.
 - **[PKG-12]** `asterion audit` lists each dependency with the system effects its public functions use and whether it contains `extern` declarations.
 - **[PKG-19]** **A build says what went into it:** `asterion build` writes the file `dist/build.json` next to what it built. The file names:
-  - the version of the compiler, and the target;
+  - the version of the compiler, the target, and `library`: the SHA-256 of the standard library and of the code that the compiler adds to every program;
   - the name and the version of the program;
   - `effects`: the system effects in the row of `main`, which is everything the program can do to the outside world (`[PRG-03]`), and `foreign`: whether the build contains foreign code, which can do more (`[PKG-11]`);
   - every package in the program, with its version, the system effects that its public functions use, whether it has `extern` declarations, and whether only tests use it. A package from Git also has its address, its commit, and its hash (`[PKG-08]`);
-  - `input`: one SHA-256 of everything that the build read, which is the version of the compiler, the target, and the name and the content of every source file and every file of foreign code;
-  - `output`: the SHA-256 of every file that the build wrote into `dist`, except this one.
+  - `input`: one SHA-256 of everything that the build read, which is the version of the compiler, its `library`, the target, and the name and the content of every source file and every file of foreign code;
+  - `output`: the SHA-256 of every file that the build wrote into `dist`, except this one. A build removes the files that an earlier build wrote there and that it does not write itself, so `dist` is the same after the first build and after a later one.
 
   Two builds with the same `input` SHALL have the same `output` (`[ARC-25]`). So anyone can check a build that someone else made, by building it again and comparing. The file itself is the same for the same build, and contains no time and no path of the machine.
 

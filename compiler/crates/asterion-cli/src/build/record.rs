@@ -1,6 +1,7 @@
 //! The file that says what went into a build, and what came out of it (PKG-19).
 
 use std::fmt::Write as _;
+use std::path::{Component, Path};
 
 use asterion_compile::{Audited, Package};
 use sha2::{Digest, Sha256};
@@ -55,6 +56,18 @@ pub(crate) fn sources(packages: &[Package]) -> String {
     lock::hex(&all.finalize())
 }
 
+/// The hash of what the compiler itself adds to every program: its standard library and its
+/// JavaScript. Two compilers with the same version can differ in them.
+fn library() -> String {
+    let mut all = Sha256::new();
+    for (module, text) in asterion_compile::library() {
+        part(&mut all, module);
+        part(&mut all, text);
+    }
+    part(&mut all, asterion_js::runtime());
+    lock::hex(&all.finalize())
+}
+
 /// Adds text with its length, so that two texts in a row are never read as other two.
 fn part(all: &mut Sha256, text: impl AsRef<[u8]>) {
     count(all, text.as_ref().len());
@@ -66,12 +79,13 @@ fn count(all: &mut Sha256, number: usize) {
 }
 
 impl Build<'_> {
-    /// The hash of everything that the build read: the compiler, the target, the source files, and
-    /// the files of foreign code.
+    /// The hash of everything that the build read: the compiler with its library, the target, the
+    /// source files, and the files of foreign code.
     fn input(&self) -> String {
         let mut all = Sha256::new();
         part(&mut all, COMPILER);
         part(&mut all, TARGET);
+        part(&mut all, library());
         part(&mut all, &self.compiled.read);
         for file in self.foreign {
             part(&mut all, &file.name);
@@ -103,6 +117,7 @@ impl Build<'_> {
         };
         line("compiler", text(COMPILER));
         line("target", text(TARGET));
+        line("library", text(&library()));
         line("name", optional(name));
         line("version", optional(version.as_deref()));
         line("effects", list(&compilation.effects));
@@ -150,6 +165,21 @@ impl Build<'_> {
     }
 }
 
+/// The names of the files that the build with this file wrote, with `/` between the parts. A
+/// name that does not stay inside the folder is left out, because the file can come from anyone.
+pub(crate) fn files_of(record: &str) -> Vec<String> {
+    let Some((_, output)) = record.split_once("\"output\": {") else {
+        return Vec::new();
+    };
+    let lines = output.lines().map(str::trim);
+    let names = lines.filter_map(|line| Some(line.strip_prefix('"')?.split_once("\": \"")?.0));
+    let is_inside = |name: &&str| {
+        let mut parts = Path::new(name).components();
+        !name.contains('\\') && parts.all(|part| matches!(part, Component::Normal(_)))
+    };
+    names.filter(is_inside).map(str::to_owned).collect()
+}
+
 /// Lines between brackets, each on its own line.
 fn block(open: char, lines: &[String], close: char) -> String {
     if lines.is_empty() {
@@ -187,7 +217,16 @@ fn text(value: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{block, list, optional, text};
+    use super::{block, files_of, list, optional, text};
+
+    // [ARC-25]
+    #[test]
+    fn only_files_inside_the_folder_are_taken_from_an_earlier_build() {
+        let record = "{\n  \"input\": \"1\",\n  \"output\": {\n    \"foreign/a.js\": \"2\",\n    \
+                      \"../away.js\": \"3\",\n    \"/etc/passwd\": \"4\",\n    \"main.js\": \"5\"\n  }\n}\n";
+        assert_eq!(files_of(record), ["foreign/a.js", "main.js"]);
+        assert!(files_of("{}").is_empty());
+    }
 
     // [PKG-19]
     #[test]

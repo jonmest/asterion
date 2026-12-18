@@ -92,12 +92,32 @@ fn write(
     };
     let next_to = compiled.places.first().map_or(path, |place| &place.foreign);
     let to = if path.is_dir() { path } else { next_to }.join("dist");
+    remove_old(&to, foreign.iter().chain(&made))?;
     for file in foreign.iter().chain(&made) {
         disk::write(&to.join(&file.name), &file.content)?;
     }
     disk::write(&to.join(record::FILE), build.written().as_bytes())?;
     writeln!(err, "wrote {}", to.join("main.js").display())?;
     Ok(ExitCode::SUCCESS)
+}
+
+/// Removes the files that an earlier build wrote into `to` and that this one does not write, so
+/// that the folder is what a first build would give (ARC-25). Other files there are left alone.
+fn remove_old<'build>(to: &Path, files: impl Iterator<Item = &'build File>) -> io::Result<()> {
+    let Ok(before) = disk::read(&to.join(record::FILE)) else {
+        return Ok(());
+    };
+    let kept: Vec<_> = files.map(|file| file.name.as_str()).collect();
+    for name in record::files_of(&String::from_utf8_lossy(&before)) {
+        if kept.contains(&name.as_str()) {
+            continue;
+        }
+        match disk::remove(&to.join(&name)) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+            Ok(()) | Err(_) => {}
+        }
+    }
+    Ok(())
 }
 
 /// What `asterion.lock` says about the packages from Git that the program at `path` uses. An

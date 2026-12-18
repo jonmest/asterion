@@ -8,4 +8,4 @@ mod names;
 mod traits;
 mod values;
 
-pub use module::{start, tests};
+pub use module::{runtime, start, tests};
