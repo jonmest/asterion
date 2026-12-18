@@ -364,13 +364,40 @@ const $ = (() => {
   // Waits until the timers that foreign code has started are done, so that what they call belongs
   // to the test that started them. Only Node says which timers there are. What waits for a promise
   // that is ready, as the code after an `await`, runs before the first look at the timers.
-  const timersAreDone = async () => {
+  // A timer that repeats is never done. After `limit` milliseconds, the timers are stopped, and the
+  // answer is `false`.
+  const { setTimeout: wait, setImmediate: waitShortly = wait } = globalThis;
+  const started = new Set();
+  const timersAreDone = async (limit) => {
     const waits = () => {
       const active = globalThis.process?.getActiveResourcesInfo?.() ?? [];
       return active.includes("Timeout") || active.includes("Immediate");
     };
-    await new Promise((done) => (globalThis.setImmediate ?? setTimeout)(done));
-    while (waits()) await new Promise((done) => setTimeout(done, 1));
+    const end = Date.now() + limit;
+    await new Promise((done) => waitShortly(done));
+    while (waits()) {
+      if (Date.now() > end) {
+        for (const stop of started) stop();
+        started.clear();
+        return false;
+      }
+      await new Promise((done) => wait(done, 1));
+    }
+    started.clear();
+    return true;
+  };
+
+  // Remembers the timers that foreign code starts from now on, and how to stop each.
+  const watchTimers = () => {
+    const kinds = { setTimeout: "clearTimeout", setInterval: "clearInterval" };
+    for (const [start, stop] of Object.entries(kinds)) {
+      const original = globalThis[start];
+      globalThis[start] = (...values) => {
+        const timer = original(...values);
+        started.add(() => globalThis[stop](timer));
+        return timer;
+      };
+    }
   };
 
   // Foreign code that catches a panic does not let the program go on.
@@ -586,13 +613,17 @@ const $ = (() => {
         setExitCode(101);
         return;
       }
+      watchTimers();
       let passed = 0;
       for (const { name, effects = [], run } of tests) {
         let found = problem((fail) => run(Object.fromEntries(effects.map((key) => [key, fail]))));
         reportLate = (message) => {
           found ??= { panic: message };
         };
-        await timersAreDone();
+        const seconds = 5;
+        if (!(await timersAreDone(seconds * 1000))) {
+          found ??= { panic: `its timers did not end after ${seconds} seconds` };
+        }
         if (found === undefined) {
           passed += 1;
           console.log(`ok ${name}`);

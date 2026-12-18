@@ -414,3 +414,30 @@ fn a_test_waits_for_promises_that_are_ready() {
                     not hold\nok main: the next test passes\n1 of 2 tests passed\n";
     assert_eq!(String::from_utf8(output.stdout).unwrap(), expected);
 }
+
+const REPEATED: &str = r#"extern "js" from "./page.js" {
+  fn repeat(run: kept fn() -> Unit) -> Unit does ()
+}
+
+test "a timer that repeats" {
+  repeat(|| assert(true))
+}
+
+test "the next test runs" {
+  assert(true)
+}
+"#;
+
+// [MOD-23]
+#[test]
+fn a_test_with_timers_that_never_end_fails() {
+    let folder = folder::empty("foreign_repeated");
+    fs::write(folder.join("src/main.ast"), REPEATED).unwrap();
+    let page = "export const repeat = (run) => {\n  setInterval(run, 10);\n};\n";
+    fs::write(folder.join("src/page.js"), page).unwrap();
+    let output = program::asterion(&["test", folder.to_str().unwrap()]);
+    let expected = "failed main: a timer that repeats: its timers did not end after 5 seconds\nok \
+                    main: the next test runs\n1 of 2 tests passed\n";
+    assert_eq!(String::from_utf8(output.stdout).unwrap(), expected);
+    assert_eq!(output.status.code(), Some(1));
+}
