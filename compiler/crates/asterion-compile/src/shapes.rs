@@ -30,19 +30,65 @@ pub(crate) fn alias_of<'program>(
     })
 }
 
-/// The type parameters of an implementation in the order in which they first appear in `target`,
-/// followed by those that do not appear there.
-pub(crate) fn parameter_order(
+/// How many orders of the type parameters are tried at most.
+const ORDERS: usize = 24;
+
+/// The type parameters that were found, in their order.
+struct Order {
+    found: Vec<ParamId>,
+    /// Which of the ways to order effects that look the same is taken. What is left of it after
+    /// all of them is not zero if there are fewer ways.
+    choice: usize,
+}
+
+impl Order {
+    /// Puts effects that look the same into the order that `choice` says.
+    fn arrange(&mut self, same: &mut [&EffectRef]) {
+        // More would be more orders than are tried.
+        if same.len() > 4 {
+            return;
+        }
+        let ways: usize = (1..=same.len()).product();
+        let mut pick = self.choice % ways;
+        self.choice /= ways;
+        for first in 0..same.len() {
+            let rest: usize = (1..same.len() - first).product();
+            if let Some(moved) = same.get_mut(first..=first + pick / rest) {
+                moved.rotate_right(1);
+            }
+            pick %= rest;
+        }
+    }
+}
+
+/// The orders that the type parameters of an implementation can be written in: the order in
+/// which they first appear in `target`, followed by those that do not appear there. There are
+/// several when a row has one effect twice and the arguments look the same, as in
+/// `Fail[A], Fail[B]`, because a row has no order. At most [`ORDERS`] are given.
+pub(crate) fn parameter_orders(
     signature: &Signature,
     target: TypeId,
     name_of: &dyn Fn(ItemId) -> String,
-) -> Vec<ParamId> {
-    let mut order = Vec::new();
-    collect_type_parameters(signature, target, name_of, &mut order);
-    for position in 0..signature.generics.len() {
-        remember_parameter(ParamId::new(position), &mut order);
+) -> Vec<Vec<ParamId>> {
+    let mut orders = Vec::new();
+    for choice in 0..ORDERS {
+        let mut order = Order {
+            found: Vec::new(),
+            choice,
+        };
+        collect_type_parameters(signature, target, name_of, &mut order);
+        // Every way was tried.
+        if order.choice != 0 {
+            break;
+        }
+        for position in 0..signature.generics.len() {
+            remember_parameter(ParamId::new(position), &mut order);
+        }
+        if !orders.contains(&order.found) {
+            orders.push(order.found);
+        }
     }
-    order
+    orders
 }
 
 /// Adds the type parameters in `ty` to `order` when they are not there yet.
@@ -50,7 +96,7 @@ fn collect_type_parameters(
     signature: &Signature,
     ty: TypeId,
     name_of: &dyn Fn(ItemId) -> String,
-    order: &mut Vec<ParamId>,
+    order: &mut Order,
 ) {
     match &signature.types[ty].content {
         TypeRef::Error(_) | TypeRef::Primitive(_) => {}
@@ -89,7 +135,7 @@ fn collect_row_parameters(
     signature: &Signature,
     row: &Row,
     name_of: &dyn Fn(ItemId) -> String,
-    order: &mut Vec<ParamId>,
+    order: &mut Order,
 ) {
     let mut effects: Vec<_> = row.effects.iter().collect();
     // The same effect can be there twice, with other arguments.
@@ -101,6 +147,10 @@ fn collect_row_parameters(
         format!("{}[{}]", name_of(effect.effect), arguments.join(", "))
     };
     effects.sort_by_cached_key(key);
+    let groups = effects.chunk_by_mut(|one, other| key(one) == key(other));
+    for same in groups {
+        order.arrange(same);
+    }
     for effect in effects {
         for argument in &effect.arguments {
             collect_type_parameters(signature, *argument, name_of, order);
@@ -160,9 +210,9 @@ fn row_names(row: &Row, name_of: &dyn Fn(ItemId) -> String) -> String {
     names.join(", ")
 }
 
-fn remember_parameter(parameter: ParamId, order: &mut Vec<ParamId>) {
-    if !order.contains(&parameter) {
-        order.push(parameter);
+fn remember_parameter(parameter: ParamId, order: &mut Order) {
+    if !order.found.contains(&parameter) {
+        order.found.push(parameter);
     }
 }
 

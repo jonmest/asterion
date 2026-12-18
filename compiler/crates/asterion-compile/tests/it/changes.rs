@@ -284,6 +284,22 @@ fn an_alias_that_others_cannot_name_is_the_type_that_it_stands_for() {
         "pub type Box[T] = { value: T }\n\
          impl[I: Iter[Item = i32]] Run for Box[I] { fn run(self) -> i32 { 1 } }\n",
     );
+    // A row has no order, also when one effect is there twice.
+    let twice = |row: &str, chosen: &str| {
+        format!(
+            "pub trait Pick {{ type Out }}\n\
+             impl[A, B] Pick for fn() -> Unit does ({row}) {{ type Out = {chosen} }}\n\
+             impl Run for i32 {{ fn run(self) -> i32 {{ 1 }} }}\n"
+        )
+    };
+    same(
+        &twice("Fail[A], Fail[B]", "A"),
+        &twice("Fail[B], Fail[A]", "A"),
+    );
+    same(
+        &twice("Fail[A], Fail[B]", "A"),
+        &twice("Fail[A], Fail[B]", "B"),
+    );
     // The type parameters are counted in the type itself.
     same(
         "type Flip[A, B] = (B, A)\n\

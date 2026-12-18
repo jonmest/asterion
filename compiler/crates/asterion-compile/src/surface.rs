@@ -376,26 +376,28 @@ impl Writer<'_, '_> {
             return None;
         }
         let name_of = |id| self.view.name(id);
-        let order = shapes::parameter_order(&signature, target, &name_of);
-        let writer = Writer {
-            view: self.view,
-            signature: &signature,
-            params: positions(&order),
+        let write = |order: &Vec<ParamId>| {
+            let writer = Writer {
+                view: self.view,
+                signature: &signature,
+                params: positions(order),
+            };
+            let name = format!("impl {} for {}", self.view.name(of), writer.ty(target));
+            let types = chosen.iter().map(|(name, ty)| {
+                let name = self.view.project.text(*name);
+                format!("type {name} = {}", writer.ty(*ty))
+            });
+            let generics = order.iter();
+            let generics: Vec<Generic> = generics
+                .filter_map(|old| signature.generics.get(old.position()).cloned())
+                .collect();
+            let generics = writer.generics(&generics);
+            let types = sorted(types).join("; ");
+            (name, format!("impl{generics} {{ {types} }}"))
         };
-        let name = format!("impl {} for {}", self.view.name(of), writer.ty(target));
-        let types = chosen.iter().map(|(name, ty)| {
-            let name = self.view.project.text(*name);
-            format!("type {name} = {}", writer.ty(*ty))
-        });
-        let generics: Vec<Generic> = order
-            .iter()
-            .filter_map(|old| signature.generics.get(old.position()).cloned())
-            .collect();
-        let generics = writer.generics(&generics);
-        Some((
-            name,
-            format!("impl{generics} {{ {} }}", sorted(types).join("; ")),
-        ))
+        // Of the orders that mean the same, the one with the first text is taken.
+        let orders = shapes::parameter_orders(&signature, target, &name_of);
+        orders.iter().map(write).min()
     }
 }
 
