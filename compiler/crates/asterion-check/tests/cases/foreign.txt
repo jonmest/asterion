@@ -6,7 +6,7 @@ extern "js" from "./page.js" {
   fn created(f: fn(String) -> Unit) -> Unit does ()
   fn created_inside(all: List[(i32, fn(i32) -> Unit)]) -> Unit does ()
   fn effects(f: fn() -> Unit does Fail[String]) -> Unit does ()
-  fn fine[T, A](x: T, f: fn(T, A) -> T, g: fn(T) -> (T, i32), number: Option[f64]) -> Unit does ()
+  fn fine[T, A](x: T, y: A, f: fn(T, A) -> T, g: fn(T) -> (T, i32), number: Option[f64]) -> Unit does ()
 }
 ----
 extern "js" { fn a() -> Unit does () }

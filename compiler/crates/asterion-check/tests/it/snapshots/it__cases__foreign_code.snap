@@ -10,14 +10,13 @@ extern "js" from "./page.js" {
   fn created(f: fn(String) -> Unit) -> Unit does ()
   fn created_inside(all: List[(i32, fn(i32) -> Unit)]) -> Unit does ()
   fn effects(f: fn() -> Unit does Fail[String]) -> Unit does ()
-  fn fine[T, A](x: T, f: fn(T, A) -> T, g: fn(T) -> (T, i32), number: Option[f64]) -> Unit does ()
+  fn fine[T, A](x: T, y: A, f: fn(T, A) -> T, g: fn(T) -> (T, i32), number: Option[f64]) -> Unit does ()
 }
 => main:2 error[FFI-02] `no_effects_written`: the effects of a foreign function have to be written, even if there are none
 => main:3 error[FFI-22] `Fail[String]`: a foreign function can have only the effect `IO`
 => main:4 error[FFI-22] `E`: a foreign function can have only the effect `IO`
 => main:7 error[FFI-23] `List[(i32, fn(i32) -> Unit)]`: values that foreign code creates are not supported yet
 => main:8 error[FFI-23] `fn() -> Unit does Fail[String]`: effects in functions that foreign code calls are not supported yet
-=> main:9 error[FFI-23] `fn(T, A) -> T`: foreign code never gets a value of this type parameter, so it cannot give one to the program
 
 extern "js" { fn a() -> Unit does () }
 extern "js" from "react" { fn b() -> Unit does () }
