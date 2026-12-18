@@ -230,15 +230,25 @@ impl Project<'_> {
         };
         let file = file.strip_prefix("./").unwrap_or(file);
         let folder = declaration.module.rsplit_once('/');
+        let text = |name| self.text(name);
+        let shapes = asterion_check::shapes_of_foreign(id, &declaration.signature, context);
+        // Without them, the declaration has a mistake, and the program is not built.
+        let (parameters, result) = match shapes {
+            Some(shapes) => {
+                let callbacks = shapes.callbacks.iter().map(|callback| {
+                    let shapes = callback.as_ref()?.iter();
+                    Some(shapes.map(|shape| types::shape(shape, &text)).collect())
+                });
+                (callbacks.collect(), types::shape(&shapes.result, &text))
+            }
+            None => (vec![None; function.parameters.len()], Shape::Unchecked),
+        };
         Some(Foreign {
             id,
             name: self.text(id.name),
             file: folder.map_or(file.to_owned(), |(folder, _)| format!("{folder}/{file}")),
-            parameters: function.parameters.len(),
-            result: match asterion_check::result_of_foreign(id, &declaration.signature, context) {
-                Some(shape) => types::shape(&shape, &|name| self.text(name)),
-                None => Shape::Unchecked,
-            },
+            parameters,
+            result,
         })
     }
 

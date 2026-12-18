@@ -6,10 +6,10 @@ use asterion_span::{ItemId, NodeId};
 use asterion_spec::SpecRule;
 
 use crate::context::Context;
-use crate::program::shapes::{Shape, Shapes};
+use crate::program::shapes::{NoShape, Shape, Shapes};
 use crate::types::ty::{Ty, TyId, Types};
 use crate::types::written;
-use crate::types::written::{Source, Written};
+use crate::types::written::{FunctionTypes, Source, Written};
 
 /// Checks a function in an `extern` block. All others are fine.
 pub(crate) fn check(
@@ -99,14 +99,7 @@ impl Check<'_, '_> {
     /// Values that come from foreign code are checked while the program runs, which works only for
     /// some types (FFI-23).
     fn types(&mut self, function: &FunctionSignature) {
-        let mut types = Types::default();
-        let generics = 0..self.signature.generics.len();
-        let parameters = generics.map(|position| types.add(Ty::Param(ParamId::new(position))));
-        let parameters: Vec<_> = parameters.collect();
-        let source = Source::new(self.signature, &parameters);
-        let found = Written::silent(*self.context, self.item, &mut types, |written| {
-            written::function_types(written, function, source)
-        });
+        let (mut types, found) = read(self.item, self.signature, function, self.context);
         let mut shapes = Shapes {
             context: self.context,
             types: &mut types,
@@ -120,59 +113,105 @@ impl Check<'_, '_> {
             self.report(SpecRule::FFI_23, node, written::not_supported(what));
         }
         for (parameter, ty) in function.parameters.iter().zip(&found.parameters) {
-            if let Some(problem) = problem_of_callback(&types, *ty) {
+            if let Err(problem) = callback(&mut shapes, *ty)
+                && let Some(what) = problem.what()
+            {
                 let node = self.signature.types[parameter.ty].node;
-                let message = written::not_supported(problem);
-                self.report(SpecRule::FFI_23, node, message);
+                self.report(SpecRule::FFI_23, node, written::not_supported(what));
             }
         }
     }
 }
 
-/// What the result of a foreign function has to look like, which the program checks while it runs
-/// (FFI-23). `None` if the declaration has a mistake.
-#[must_use]
-pub fn result_of_foreign(
+/// The types of a foreign function, in which its type parameters stand for themselves.
+fn read(
     item: ItemId,
     signature: &Signature,
+    function: &FunctionSignature,
     context: &Context<'_>,
-) -> Option<Shape> {
-    let SignatureKind::Function(function) = &signature.kind else {
-        return None;
-    };
+) -> (Types, FunctionTypes) {
     let mut types = Types::default();
     let generics = 0..signature.generics.len();
     let parameters = generics.map(|position| types.add(Ty::Param(ParamId::new(position))));
     let parameters: Vec<_> = parameters.collect();
     let source = Source::new(signature, &parameters);
-    let result = Written::silent(*context, item, &mut types, |written| {
-        written.ty(function.result, source)
+    let found = Written::silent(*context, item, &mut types, |written| {
+        written::function_types(written, function, source)
     });
+    (types, found)
+}
+
+/// What the program checks about a foreign function while it runs (FFI-23).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ForeignShapes {
+    /// For each parameter that is a function: what the values have to look like that foreign code
+    /// calls it with. `None` for the other parameters.
+    pub callbacks: Vec<Option<Vec<Shape>>>,
+    /// What the result has to look like.
+    pub result: Shape,
+}
+
+/// What the program checks about a foreign function while it runs. `None` if the declaration has a
+/// mistake.
+#[must_use]
+pub fn shapes_of_foreign(
+    item: ItemId,
+    signature: &Signature,
+    context: &Context<'_>,
+) -> Option<ForeignShapes> {
+    let SignatureKind::Function(function) = &signature.kind else {
+        return None;
+    };
+    let (mut types, found) = read(item, signature, function, context);
     let mut shapes = Shapes {
         context,
         types: &mut types,
         item,
         inside: Vec::new(),
     };
-    shapes.of(result).ok()
+    let result = shapes.of(found.result).ok()?;
+    let mut callbacks = Vec::new();
+    for parameter in &found.parameters {
+        callbacks.push(callback(&mut shapes, *parameter).ok()?);
+    }
+    Some(ForeignShapes { callbacks, result })
 }
 
-/// What is not supported yet about a function that foreign code can call. It can only pass on values
-/// that it got, because their type is a type parameter, so it cannot look into them.
-fn problem_of_callback(types: &Types, ty: TyId) -> Option<&'static str> {
+/// What foreign code has to pass to a parameter that is a function. `None` for other parameters.
+fn callback(shapes: &mut Shapes<'_, '_>, ty: TyId) -> Result<Option<Vec<Shape>>, NoShape> {
+    let Ty::Function(function) = shapes.types.get(ty).clone() else {
+        return problem_of_callback(shapes.types, ty).map_or(Ok(None), Err);
+    };
+    if !is_pure(shapes.types, function.row) {
+        return Err(NoShape::Effects);
+    }
+    let mut parameters = Vec::new();
+    for parameter in &function.parameters {
+        parameters.push(shapes.of(*parameter)?);
+    }
+    problem_of_callback(shapes.types, function.result).map_or(Ok(Some(parameters)), Err)
+}
+
+fn is_pure(types: &Types, row: TyId) -> bool {
+    matches!(types.get(row), Ty::Row(row) if row.effects.is_empty())
+}
+
+/// What is not supported yet about a function inside of a value that foreign code gets. Such a
+/// function can only get values that were passed to the foreign code, because nothing checks what
+/// it is called with.
+fn problem_of_callback(types: &Types, ty: TyId) -> Option<NoShape> {
     let content = types.get(ty);
     let Ty::Function(function) = content else {
         let mut parts = content.parts();
         return parts.find_map(|part| problem_of_callback(types, part));
     };
-    let is_pure = matches!(types.get(function.row), Ty::Row(row) if row.effects.is_empty());
-    if !is_pure {
-        return Some("effects in functions that foreign code calls are");
+    if !is_pure(types, function.row) {
+        return Some(NoShape::Effects);
     }
     let mut parameters = function.parameters.iter();
     let is_passed_on = parameters.all(|ty| matches!(types.get(*ty), Ty::Param(_) | Ty::Error(_)));
     if !is_passed_on {
-        return Some("values that foreign code creates are");
+        return Some(NoShape::NotChecked);
     }
     problem_of_callback(types, function.result)
 }

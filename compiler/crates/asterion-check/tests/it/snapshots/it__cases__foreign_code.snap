@@ -15,7 +15,6 @@ extern "js" from "./page.js" {
 => main:2 error[FFI-02] `no_effects_written`: the effects of a foreign function have to be written, even if there are none
 => main:3 error[FFI-22] `Fail[String]`: a foreign function can have only the effect `IO`
 => main:4 error[FFI-22] `E`: a foreign function can have only the effect `IO`
-=> main:6 error[FFI-23] `fn(String) -> Unit`: values that foreign code creates are not supported yet
 => main:7 error[FFI-23] `List[(i32, fn(i32) -> Unit)]`: values that foreign code creates are not supported yet
 => main:8 error[FFI-23] `fn() -> Unit does Fail[String]`: effects in functions that foreign code calls are not supported yet
 
@@ -62,3 +61,15 @@ extern "js" from "./page.js" {
 => main:17 error[FFI-23] `Array[Color]`: types with variants from foreign code are not supported yet
 => main:18 error[FFI-23] `Id`: `opaque` types from foreign code are not supported yet
 => main:19 error[MOD-24] `Nothing`: there is no type called `Nothing` here
+
+type Event = { key: String }
+type Color = | Red | Green
+extern "js" from "./page.js" {
+  fn listen[M](on_key: fn(Event) -> M, on_time: fn(f64, M) -> M) -> Unit does ()
+  fn colors(on_color: fn(Color) -> Unit) -> Unit does ()
+  fn inside(all: Array[fn(Event) -> Unit]) -> Unit does ()
+  fn twice(make: fn(i32) -> fn(i32) -> i32) -> Unit does ()
+}
+=> main:5 error[FFI-23] `fn(Color) -> Unit`: types with variants from foreign code are not supported yet
+=> main:6 error[FFI-23] `Array[fn(Event) -> Unit]`: values that foreign code creates are not supported yet
+=> main:7 error[FFI-23] `fn(i32) -> fn(i32) -> i32`: values that foreign code creates are not supported yet

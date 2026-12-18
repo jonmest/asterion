@@ -38,3 +38,12 @@ extern "js" from "./page.js" {
   fn id() -> Id does ()
   fn unknown() -> Nothing does ()
 }
+----
+type Event = { key: String }
+type Color = | Red | Green
+extern "js" from "./page.js" {
+  fn listen[M](on_key: fn(Event) -> M, on_time: fn(f64, M) -> M) -> Unit does ()
+  fn colors(on_color: fn(Color) -> Unit) -> Unit does ()
+  fn inside(all: Array[fn(Event) -> Unit]) -> Unit does ()
+  fn twice(make: fn(i32) -> fn(i32) -> i32) -> Unit does ()
+}

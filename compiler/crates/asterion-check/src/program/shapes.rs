@@ -34,6 +34,10 @@ pub(crate) enum NoShape {
     Opaque,
     /// A record that contains itself.
     Endless,
+    /// A function that foreign code calls has effects.
+    Effects,
+    /// A function inside of a value would get values that nothing checks.
+    NotChecked,
     /// The type has a mistake, which is reported there.
     Broken,
 }
@@ -48,6 +52,8 @@ impl NoShape {
             Self::Sum => Some("types with variants from foreign code are"),
             Self::Opaque => Some("`opaque` types from foreign code are"),
             Self::Endless => Some("records from foreign code that contain themselves are"),
+            Self::Effects => Some("effects in functions that foreign code calls are"),
+            Self::NotChecked => Some("values that foreign code creates are"),
             Self::Broken => None,
         }
     }

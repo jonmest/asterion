@@ -385,10 +385,11 @@ const $ = (() => {
     any: (value) => value,
   };
   for (const type of Object.keys(integers)) foreign[type] = foreignInteger(type);
-  const fromForeign = (name, check, value) =>
+  const fromForeign = (name, check, value, isPassed = false) =>
     check(value, (type) => {
       const what = type === "a record" ? type : `\`${type}\``;
-      panic(`the foreign function \`${name}\` returned a value that is not ${what}`);
+      const did = isPassed ? "called a function with" : "returned";
+      panic(`the foreign function \`${name}\` ${did} a value that is not ${what}`);
     });
 
   // The handlers for the effects of the system.

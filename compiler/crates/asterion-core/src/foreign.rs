@@ -16,8 +16,9 @@ pub struct Foreign {
     pub name: String,
     /// The file that contains it, from the folder that the paths of modules start from.
     pub file: String,
-    /// How many parameters it has.
-    pub parameters: usize,
+    /// Its parameters. For one that is a function: what the values have to be that foreign code
+    /// calls it with, which the program checks at each call. `None` for the others.
+    pub parameters: Vec<Option<Vec<Shape>>>,
     /// What its result has to be. The program checks that when the function returns (FFI-23).
     pub result: Shape,
 }

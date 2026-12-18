@@ -165,22 +165,44 @@ fn foreign(function: &Foreign, shared: &Shared, folder: &str) -> String {
     let name = name.map_or("", String::as_str);
     let imported = &function.name;
     let file = values::string(&format!("{folder}{}", function.file));
-    let parameters = (0..function.parameters).map(|position| format!("_{position}"));
-    let parameters = parameters.collect::<Vec<_>>().join(", ");
-    let call = format!("{name}$js({parameters})");
+    let text = values::string(imported);
+    let names = (0..function.parameters.len()).map(|position| format!("_{position}"));
+    let parameters = names.clone().collect::<Vec<_>>().join(", ");
+    let passed = names.zip(&function.parameters).map(|(name, called_with)| {
+        let called_with = called_with.as_deref().unwrap_or_default();
+        callback(&text, name, called_with)
+    });
+    let call = format!("{name}$js({})", passed.collect::<Vec<_>>().join(", "));
+    // What foreign code returns is checked before the program uses it (FFI-23).
     let body = if function.result == Shape::Unit {
         format!("{call};")
     } else {
-        // What foreign code returns is checked before the program uses it (FFI-23).
-        let imported = values::string(imported);
         let check = check(&function.result);
-        format!("return $.from_foreign({imported}, {check}, {call});")
+        format!("return $.from_foreign({text}, {check}, {call});")
     };
     format!(
         "import {{ {imported} as {name}$js }} from {file};\n\
          function {name}({parameters}) {{ {body} }}\n",
         imported = function.name
     )
+}
+
+/// A function that is passed to foreign code. What the foreign code calls it with is checked first,
+/// except for values that it can only pass on.
+fn callback(foreign: &str, name: String, called_with: &[Shape]) -> String {
+    if called_with.iter().all(|shape| *shape == Shape::Unchecked) {
+        return name;
+    }
+    let names = (0..called_with.len()).map(|position| format!("${position}"));
+    let parameters = names.clone().collect::<Vec<_>>().join(", ");
+    let checked = names.zip(called_with).map(|(name, shape)| {
+        if *shape == Shape::Unchecked {
+            return name;
+        }
+        format!("$.from_foreign({foreign}, {}, {name}, true)", check(shape))
+    });
+    let checked = checked.collect::<Vec<_>>().join(", ");
+    format!("({parameters}) => {name}({checked})")
 }
 
 /// The function of the runtime that checks a value from foreign code.

@@ -112,3 +112,36 @@ fn a_wrong_result_of_javascript_is_a_panic() {
         assert_eq!((outcome.output.as_str(), outcome.code), ("", Some(101)));
     }
 }
+
+const CALLED: &str = r#"import std/console.{Console}
+
+type Event = { key: String, count: i32 }
+
+extern "js" from "./page.js" {
+  fn each[T](first: T, change: fn(T, Event) -> T, show: fn(T) -> String) -> String does ()
+  fn wrong(change: fn(i32) -> i32) -> i32 does ()
+}
+
+fn main() -> Unit does Console {
+  Console.print(each(1, |sum, event| sum + event.count, |sum| "${sum}"))
+  Console.print("${wrong(|number| number)}")
+}
+"#;
+
+const CALLING: &str = r#"export const each = (first, change, show) =>
+  show(change(change(first, { key: "ab", count: 10 }), { key: "", count: 100 }));
+export const wrong = (change) => change("1");
+"#;
+
+// [FFI-23]
+#[test]
+fn what_javascript_passes_to_a_function_is_checked() {
+    let outcome = run_with_page("foreign_called", CALLED, CALLING);
+    assert_eq!(outcome.output, "111\n");
+    let message = "panic: the foreign function `wrong` called a function with a value that is not \
+                   `i32`\n";
+    assert_eq!(
+        (outcome.errors.as_str(), outcome.code),
+        (message, Some(101))
+    );
+}
