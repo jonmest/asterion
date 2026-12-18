@@ -169,7 +169,8 @@ impl<'program> Context<'program> {
     }
 
     /// Whether the system handles an effect, so that `main` can have it (PRG-06).
-    pub(crate) fn is_system_effect(&self, item: ItemId) -> bool {
+    #[must_use]
+    pub fn is_system_effect(&self, item: ItemId) -> bool {
         SYSTEM_EFFECTS.iter().any(|effect| self.is(item, effect))
     }
 

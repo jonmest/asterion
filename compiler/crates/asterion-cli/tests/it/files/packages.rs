@@ -267,10 +267,14 @@ extern \"js\" from \"./parts/page.js\" { fn draw(text: String) -> Unit does IO }
 
 pub fn show(text: String) -> Unit does IO { draw(text) }
 ";
+    let trusting = format!(
+        "{}\n[trust]\nforeign = [\"ui\"]\n",
+        manifest("shop", &["ui"])
+    );
     folder_with(
         name,
         &[
-            ("shop/asterion.toml", &manifest("shop", &["ui"])),
+            ("shop/asterion.toml", &trusting),
             ("shop/src/main.ast", main),
             (
                 "shop/src/page.js",
@@ -364,5 +368,115 @@ fn a_change_to_a_package_is_compared_with_an_earlier_state() {
     assert!(
         errors.starts_with("packages cannot be published yet"),
         "{errors}"
+    );
+}
+
+// [PKG-11]
+#[test]
+fn a_dependency_with_foreign_code_has_to_be_trusted() {
+    let folder = with_foreign_code("packages_trust");
+    let file = folder.join("shop/asterion.toml");
+    let problem = |trust: &str| {
+        fs::write(&file, format!("{}{trust}", manifest("shop", &["ui"]))).unwrap();
+        let outcome = run(&folder.join("shop"));
+        assert_eq!(outcome.code, Some(1));
+        assert_eq!(outcome.output, "", "the program does not run");
+        outcome
+            .errors
+            .replace(&format!("{}/", folder.display()), "")
+    };
+    assert_eq!(
+        problem(""),
+        "shop/asterion.toml: the dependency `ui` has `extern` declarations, which can do what \
+         no effect shows. To allow that, add it to `foreign` under `[trust]`\n"
+    );
+    assert_eq!(problem("\n[trust]\nforeign = []\n"), problem(""));
+    assert_eq!(
+        problem("\n[trust]\nforeign = [\"ui\", \"numbers\"]\n"),
+        "shop/asterion.toml: `[trust]` lists `numbers`, which is not a dependency with \
+         `extern` declarations. Remove it, so that it is not trusted by mistake later\n"
+    );
+}
+
+// [PKG-11]
+#[test]
+fn foreign_code_of_a_dependency_of_a_dependency_has_to_be_trusted_too() {
+    let ui = "import std/foreign.{IO}\n\nextern \"js\" from \"./page.js\" { fn draw() -> Unit does IO }\n\n\
+              pub fn show() -> Unit does IO { draw() }\n";
+    let files = [
+        (
+            "shop/src/main.ast",
+            "import pages\nimport std/foreign.{IO}\n\nfn main() -> Unit does IO { pages.first() }\n",
+        ),
+        ("pages/asterion.toml", &*manifest("pages", &["ui"])),
+        (
+            "pages/src/lib.ast",
+            "import std/foreign.{IO}\nimport ui\n\npub fn first() -> Unit does IO { ui.show() }\n",
+        ),
+        ("ui/asterion.toml", &*manifest("ui", &[])),
+        ("ui/src/lib.ast", ui),
+        (
+            "ui/src/page.js",
+            "export const draw = () => console.log(\"drawn\");\n",
+        ),
+    ];
+    let folder = folder_with("packages_trust_indirect", &files);
+    let file = folder.join("shop/asterion.toml");
+    fs::write(&file, manifest("shop", &["pages"])).unwrap();
+    let outcome = run(&folder.join("shop"));
+    assert!(
+        outcome
+            .errors
+            .contains("the dependency `ui` has `extern` declarations"),
+        "{}",
+        outcome.errors
+    );
+    assert_eq!(outcome.code, Some(1));
+    let trusting = format!(
+        "{}\n[trust]\nforeign = [\"ui\"]\n",
+        manifest("shop", &["pages"])
+    );
+    fs::write(&file, trusting).unwrap();
+    let outcome = run(&folder.join("shop"));
+    assert_eq!(outcome.errors, "");
+    assert_eq!(outcome.output, "drawn\n");
+}
+
+// [PKG-12]
+#[test]
+fn audit_lists_what_each_dependency_can_do() {
+    let numbers = "import std/console.{Console}\nimport std/clock.{Clock}\n\n\
+                   pub fn one() -> i32 { 1 }\n\
+                   pub fn show() -> Unit does Console, Clock { let _ = Clock.now()\n Console.print_line(\"1\") }\n\
+                   fn hidden() -> Unit does Console { Console.print(\"\") }\n";
+    let main = "import numbers\nimport plain\nimport ui\nimport std/foreign.{IO}\n\n\
+                fn main() -> Unit does IO { ui.show(\"${numbers.one() + plain.two()}\") }\n";
+    let ui = "import std/foreign.{IO}\n\nextern \"js\" from \"./page.js\" { fn draw(text: String) -> Unit does IO }\n\n\
+              pub fn show(text: String) -> Unit does IO { draw(text) }\n";
+    let trusting = format!(
+        "{}\n[trust]\nforeign = [\"ui\"]\n",
+        manifest("shop", &["numbers", "plain", "ui"])
+    );
+    let folder = folder_with(
+        "packages_audit",
+        &[
+            ("shop/asterion.toml", &trusting),
+            ("shop/src/main.ast", main),
+            ("numbers/asterion.toml", &manifest("numbers", &[])),
+            ("numbers/src/lib.ast", numbers),
+            ("plain/asterion.toml", &manifest("plain", &[])),
+            ("plain/src/lib.ast", "pub fn two() -> i32 { 2 }\n"),
+            ("ui/asterion.toml", &manifest("ui", &[])),
+            ("ui/src/lib.ast", ui),
+        ],
+    );
+    let shop = folder.join("shop");
+    let output = program::asterion(&["audit", shop.to_str().unwrap()]);
+    assert_eq!(String::from_utf8(output.stderr).unwrap(), "");
+    assert_eq!(
+        String::from_utf8(output.stdout).unwrap(),
+        "numbers  uses Clock, Console\n\
+         plain    uses no system effects\n\
+         ui       uses IO, and has `extern` declarations\n"
     );
 }

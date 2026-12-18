@@ -69,13 +69,7 @@ Versions follow Semantic Versioning. Until then, each of these keys is an error,
 
 ## 4. Trust
 - **[PKG-10]** Fetching, checking, or building a package SHALL NOT run any code from it. There are no build scripts or install hooks.
-- **[PKG-11]** A package that contains `extern` declarations can do things its effect rows do not show. The program being built SHALL list every such dependency, including indirect ones; otherwise the build fails:
-  ```toml
-  [trust]
-  foreign = ["postgres", "kafka"]
-  ```
-  The standard library is trusted.
-- **[PKG-12]** `asterion audit` lists each dependency with the system effects its public functions use and whether it contains `extern` declarations.
+`[PKG-11]` and `[PKG-12]` are in the specification: a program lists the dependencies whose foreign code it trusts, and `asterion audit` shows what each dependency can do.
 
 ## 5. Sources
 - **[PKG-13]** In v1, a dependency comes from a directory (`path`), a Git repository with a fixed commit (`git`, `commit`), or the package registry (a version number). A published version SHALL never change. How the registry itself works is outside this specification, except for `[PKG-16]`.

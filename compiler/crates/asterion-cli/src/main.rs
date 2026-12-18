@@ -1,5 +1,6 @@
 //! The `asterion` command.
 
+mod audit;
 mod build;
 #[expect(
     clippy::disallowed_methods,
@@ -8,7 +9,6 @@ mod build;
 mod disk;
 mod explain;
 mod fmt;
-mod manifest;
 mod packages;
 mod program;
 mod publish;
@@ -36,6 +36,10 @@ fn main() -> io::Result<ExitCode> {
             fmt::Mode::Write
         };
         return fmt::run(paths, mode, &mut io::stderr().lock());
+    }
+    if let Some(("audit", arguments)) = matches.subcommand() {
+        let (out, err) = (&mut io::stdout().lock(), &mut io::stderr().lock());
+        return audit::run(program_path(arguments), out, err);
     }
     if let Some(("build", arguments)) = matches.subcommand() {
         return build::run(program_path(arguments), &mut io::stderr().lock());
@@ -70,6 +74,11 @@ fn command() -> Command {
         .version(env!("CARGO_PKG_VERSION"))
         .about("The Asterion compiler and tools")
         .arg_required_else_help(true)
+        .subcommand(
+            Command::new("audit")
+                .about("Lists what each dependency of a program can do")
+                .arg(program_argument()),
+        )
         .subcommand(
             Command::new("build")
                 .about("Writes a program as JavaScript that a page can load, into `dist`")

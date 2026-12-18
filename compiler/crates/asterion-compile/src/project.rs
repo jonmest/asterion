@@ -19,6 +19,7 @@ use crate::code::{traits, types, unsupported};
 use crate::files::{Dependency, File};
 use crate::start;
 use crate::surface::{Surface, View};
+use crate::trust::{self, Audited};
 
 /// The files of a program after parsing.
 pub(crate) struct Project<'symbols> {
@@ -42,6 +43,7 @@ pub(crate) struct Link {
 pub(crate) struct Compiled {
     pub(crate) program: Program,
     pub(crate) surface: Surface,
+    pub(crate) audit: Vec<Audited>,
 }
 
 /// A declaration with all names resolved.
@@ -93,12 +95,19 @@ impl Project<'_> {
         for declaration in &declarations {
             view.add(declaration.item, &declaration.signature, &mut surface);
         }
+        let all = declarations.iter();
+        let all = all.map(|declaration| (declaration.item, &declaration.signature));
+        let audit = trust::audit(self, &modules, &context, all);
         let main = main.and_then(|main| start::lower(self, &main, &context, found));
         let program = Program {
             main,
             ..self.lower(known, &declarations, &checked, found)
         };
-        (!has_errors(found)).then_some(Compiled { program, surface })
+        (!has_errors(found)).then_some(Compiled {
+            program,
+            surface,
+            audit,
+        })
     }
 
     /// Which module is where, and which package may import which.

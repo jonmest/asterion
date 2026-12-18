@@ -9,13 +9,12 @@ use toml::{Table, Value};
 pub(crate) const FILE: &str = "asterion.toml";
 
 /// Keys of rules that are not part of the language yet.
-const LATER: [&str; 9] = [
+const LATER: [&str; 8] = [
     "version",
     "asterion",
     "targets",
     "dev_dependencies",
     "layers",
-    "trust",
     "workspace",
     "git",
     "commit",
@@ -26,6 +25,8 @@ const LATER: [&str; 9] = [
 pub(crate) struct Manifest {
     pub(crate) name: String,
     pub(crate) dependencies: Vec<Dependency>,
+    /// The packages under `[trust]` that may contain foreign code (PKG-11).
+    pub(crate) trusted: Vec<String>,
 }
 
 /// A line of `[dependencies]`.
@@ -87,7 +88,7 @@ pub(crate) fn parse(text: &str) -> Result<Manifest, ManifestError> {
     let table: Table = text
         .parse()
         .map_err(|error: Error| ManifestError::Syntax(error.to_string()))?;
-    only_keys(&table, &["package", "dependencies"])?;
+    only_keys(&table, &["package", "dependencies", "trust"])?;
     let package = section(&table, "package")?.ok_or(ManifestError::NoName)?;
     only_keys(package, &["name"])?;
     let name = match package.get("name") {
@@ -105,7 +106,35 @@ pub(crate) fn parse(text: &str) -> Result<Manifest, ManifestError> {
             path: path(name, value)?,
         });
     }
-    Ok(Manifest { name, dependencies })
+    Ok(Manifest {
+        name,
+        dependencies,
+        trusted: trusted(&table)?,
+    })
+}
+
+/// The names after `foreign` under `[trust]`.
+fn trusted(table: &Table) -> Result<Vec<String>, ManifestError> {
+    let Some(trust) = section(table, "trust")? else {
+        return Ok(Vec::new());
+    };
+    only_keys(trust, &["foreign"])?;
+    let wrong = || ManifestError::Value("foreign".to_owned());
+    let names = match trust.get("foreign") {
+        Some(Value::Array(names)) => names,
+        Some(_) => return Err(wrong()),
+        None => return Ok(Vec::new()),
+    };
+    let names = names.iter().map(|name| match name {
+        Value::String(name) => Ok(name.clone()),
+        Value::Integer(_)
+        | Value::Float(_)
+        | Value::Boolean(_)
+        | Value::Datetime(_)
+        | Value::Array(_)
+        | Value::Table(_) => Err(wrong()),
+    });
+    names.collect()
 }
 
 /// The table `key`, if it is there.
@@ -181,6 +210,7 @@ mod tests {
                 name: "shop_api".to_owned(),
                 path: "../shop_api".to_owned(),
             }],
+            trusted: Vec::new(),
         };
         assert_eq!(parse(text), Ok(expected));
     }
@@ -196,10 +226,6 @@ mod tests {
         );
         assert_eq!(parse(&format!("{package}[layers]\n")), later("layers"));
         assert_eq!(
-            parse(&format!("{package}[trust]\nforeign = []\n")),
-            later("trust")
-        );
-        assert_eq!(
             parse(&format!("{package}[dependencies]\npostgres = \"2.1\"\n")),
             Err(ManifestError::Version("postgres".to_owned()))
         );
@@ -213,6 +239,30 @@ mod tests {
         );
         assert_eq!(parse("[dependencies]\n"), Err(ManifestError::NoName));
         assert!(matches!(parse("[package\n"), Err(ManifestError::Syntax(_))));
+    }
+
+    // [PKG-11]
+    #[test]
+    fn the_packages_that_may_contain_foreign_code() {
+        let package = "[package]\nname = \"shop\"\n[trust]\n";
+        let trusted = |text: &str| parse(&format!("{package}{text}")).map(|file| file.trusted);
+        assert_eq!(
+            trusted("foreign = [\"ui\", \"postgres\"]\n"),
+            Ok(vec!["ui".to_owned(), "postgres".to_owned()])
+        );
+        assert_eq!(trusted(""), Ok(Vec::new()));
+        assert_eq!(
+            trusted("foreign = \"ui\"\n"),
+            Err(ManifestError::Value("foreign".to_owned()))
+        );
+        assert_eq!(
+            trusted("foreign = [1]\n"),
+            Err(ManifestError::Value("foreign".to_owned()))
+        );
+        assert_eq!(
+            trusted("everything = true\n"),
+            Err(ManifestError::UnknownKey("everything".to_owned()))
+        );
     }
 
     // [PKG-02]

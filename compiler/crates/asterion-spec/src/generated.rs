@@ -456,13 +456,17 @@ impl SpecRule {
     /// `PRG-15`
     pub const PRG_15: Self = Self { id: "PRG-15", text: "**`Random`:**\n```ml\npub effect Random {\n  fn bytes(count: usize) -> Array[u8]\n}\n```\n\n| Function | Type |\n|---|---|\n| `between` | `fn(i32, i32) -> i32 does Random` |\n| `float` | `fn() -> f64 does Random` |\n| `pick[T]` | `fn(Array[T]) -> Option[T] does Random` |\n| `text` | `fn(usize, String) -> String does Random` |\n\n- `bytes` returns bytes from the secure source of the system. Each byte has every value with the same chance.\n- `between(low, high)` returns a number from `low` to `high`, both included, each with the same chance. It panics if `low` is larger than `high`.\n- `float` returns a number that is at least 0 and less than 1.\n- `pick(items)` returns one of the elements, or `None` for an empty array.\n- `text(length, characters)` returns `length` characters, each one picked from `characters`. It panics if `characters` is empty." };
     /// `PKG-01`
-    pub const PKG_01: Self = Self { id: "PKG-01", text: "A package is a directory with a file `asterion.toml`, and its modules are in `src/`.\n```toml\n[package]\nname = \"shop\"\n\n[dependencies]\nshop_api = { path = \"../shop_api\" }\n```\nA path is relative to the directory of the file. The name of a dependency SHALL be the `name` of the package at its path. A directory without `asterion.toml` is a package without a name and without dependencies. A package that is reached by two paths is one package. Two different packages with the same name in one program are an error, and so are packages that depend on each other in a circle. Every other key in the file is an error." };
+    pub const PKG_01: Self = Self { id: "PKG-01", text: "A package is a directory with a file `asterion.toml`, and its modules are in `src/`.\n```toml\n[package]\nname = \"shop\"\n\n[dependencies]\nshop_api = { path = \"../shop_api\" }\n```\nA path is relative to the directory of the file. The name of a dependency SHALL be the `name` of the package at its path. A directory without `asterion.toml` is a package without a name and without dependencies. A package that is reached by two paths is one package. Two different packages with the same name in one program are an error, and so are packages that depend on each other in a circle. A key that no rule describes is an error." };
     /// `PKG-02`
     pub const PKG_02: Self = Self { id: "PKG-02", text: "Package names follow the rules for module names (`[LEX-07]`). `std` is not a name for a package." };
     /// `PKG-05`
     pub const PKG_05: Self = Self { id: "PKG-05", text: "The first part of an import path may be the name of a dependency. `import postgres/pool` is the module `src/pool.ast` of `postgres`, and `import postgres` is its `src/lib.ast`. `std` is the standard library and always available. A dependency and a top-level module with the same name are a compile-time error." };
     /// `PKG-06`
     pub const PKG_06: Self = Self { id: "PKG-06", text: "Only `pub` declarations can be imported from another package, and only from packages listed as dependencies. Dependencies of dependencies are not available. The tests of a dependency do not run with the tests of the package that uses it." };
+    /// `PKG-11`
+    pub const PKG_11: Self = Self { id: "PKG-11", text: "A package that contains `extern` declarations can do things its effect rows do not show. The program being built SHALL list every such dependency, including indirect ones; otherwise the build fails:\n```toml\n[trust]\nforeign = [\"postgres\", \"kafka\"]\n```\nThe standard library is trusted. Only the list of the program that is built counts, not those of its dependencies. A name in the list that is not a dependency with `extern` declarations is an error, so that a package is not trusted before it needs it." };
+    /// `PKG-12`
+    pub const PKG_12: Self = Self { id: "PKG-12", text: "`asterion audit` lists each dependency with the system effects its public functions use and whether it contains `extern` declarations." };
     /// `PKG-14`
     pub const PKG_14: Self = Self { id: "PKG-14", text: "**Changes are compared:** `asterion publish --check --against <folder>` compares the public declarations of a package with those of an earlier state of it in `<folder>`. It reports which number of a version the change needs, and why, and publishes nothing.\n\n| Change | Number |\n|---|---|\n| Removing or changing a public declaration, including any change to an effect row | first |\n| Adding a variant, a field of a record that is not `opaque`, an effect operation, or a trait function without a default | first |\n| Containing `extern` declarations for the first time | first |\n| Adding a public declaration | second |\n| Everything else | third |\n\nA change that the compiler cannot show to be harmless counts as a change of the first number. The names of parameters are part of a function, because a call can use them (`[EXP-08]`). The names of type parameters and the order of the effects in a row are not. An implementation is a public declaration if other packages can name its trait and its type." };
 
@@ -698,6 +702,8 @@ impl SpecRule {
         Self::PKG_02,
         Self::PKG_05,
         Self::PKG_06,
+        Self::PKG_11,
+        Self::PKG_12,
         Self::PKG_14,
     ];
 }

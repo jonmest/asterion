@@ -8,7 +8,7 @@ use std::process::{Command, ExitCode};
 use asterion_compile::{Compilation, Package, Source};
 use asterion_render::Sources;
 
-use crate::{disk, packages, text};
+use crate::{audit, disk, packages, text};
 
 /// A program after compiling.
 pub(crate) struct Compiled {
@@ -27,7 +27,7 @@ pub(crate) struct Place {
 
 /// Compiles the program at `path`, and shows its problems. `None` if its files cannot be read.
 pub(crate) fn compile(path: &Path, err: &mut impl Write) -> io::Result<Option<Compiled>> {
-    let found = match packages::find(path) {
+    let found = match packages::search::find(path) {
         Ok(found) => found,
         Err(error) => {
             writeln!(err, "{error}")?;
@@ -36,6 +36,7 @@ pub(crate) fn compile(path: &Path, err: &mut impl Write) -> io::Result<Option<Co
     };
     let mut packages = Vec::new();
     let mut places = Vec::new();
+    let trusted = found.first().map(|package| package.trusted.clone());
     for package in found {
         let Some(sources) = sources(&package.folder, err)? else {
             return Ok(None);
@@ -62,6 +63,14 @@ pub(crate) fn compile(path: &Path, err: &mut impl Write) -> io::Result<Option<Co
         find_node: &|node| compilation.find(node),
     };
     text::show_all(compilation.diagnostics.iter(), &sources, err)?;
+    let problems = audit::problems(&compilation.audit, &trusted.unwrap_or_default());
+    if compilation.program.is_some() && !problems.is_empty() {
+        let file = path.join(packages::manifest::FILE);
+        for problem in problems {
+            writeln!(err, "{}: {problem}", file.display())?;
+        }
+        return Ok(None);
+    }
     Ok(Some(Compiled {
         compilation,
         places,

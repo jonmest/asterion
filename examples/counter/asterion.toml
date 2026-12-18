@@ -3,3 +3,6 @@ name = "counter"
 
 [dependencies]
 ui = { path = "../ui" }
+
+[trust]
+foreign = ["ui"]
