@@ -3,6 +3,8 @@
 #[cfg(test)]
 mod core;
 #[cfg(test)]
+mod packages;
+#[cfg(test)]
 mod problems;
 #[cfg(test)]
 mod program;

@@ -4,17 +4,19 @@ use std::iter;
 
 use asterion_check::{Checked, Context, Implementations, Need};
 use asterion_core::{Foreign, Function, Program, Shape, Test};
-use asterion_diag::Diagnostics;
+use asterion_diag::{Diagnostics, Location, Report};
 use asterion_resolve as resolve;
 use asterion_resolve::{
-    Body, Item, ItemKind, ItemTree, ModuleScope, Modules, Names, Signature, SignatureKind,
+    Body, Item, ItemKind, ItemTree, ModuleScope, Modules, Names, PackageId, Signature,
+    SignatureKind,
 };
-use asterion_span::{FileId, ItemId, Symbol, SymbolTable, UnorderedMap};
+use asterion_span::{FileId, ItemId, Span, Symbol, SymbolTable, TextRange, UnorderedMap};
+use asterion_spec::SpecRule;
 
 use crate::code::lowering;
 use crate::code::lowering::Code;
 use crate::code::{traits, types, unsupported};
-use crate::files::File;
+use crate::files::{Dependency, File};
 use crate::start;
 
 /// The files of a program after parsing.
@@ -23,8 +25,16 @@ pub(crate) struct Project<'symbols> {
     pub(crate) prelude: File,
     /// The other modules of the standard library.
     pub(crate) library: Vec<File>,
-    /// The files of the program itself.
+    /// The files of the program itself, and of the packages that it needs.
     pub(crate) others: Vec<File>,
+    pub(crate) packages: Vec<Link>,
+}
+
+/// What a package is called, and what it may import.
+pub(crate) struct Link {
+    pub(crate) package: PackageId,
+    pub(crate) name: Option<String>,
+    pub(crate) dependencies: Vec<Dependency>,
 }
 
 /// A declaration with all names resolved.
@@ -45,14 +55,8 @@ impl Project<'_> {
     /// Runs all steps after parsing. Adds problems to `found`, and returns the program if none of
     /// them is an error.
     pub(crate) fn compile(&self, found: &mut Vec<Diagnostics>) -> Option<Program> {
-        let mut modules = Modules::default();
-        // The standard library needs its own modules, so they replace others with the same path.
-        for file in self.others.iter().chain(&self.library) {
-            modules.insert(file.module.clone(), file.id);
-        }
-        for file in iter::once(&self.prelude).chain(&self.library) {
-            modules.add_to_library(file.id);
-        }
+        let modules = self.modules();
+        found.push(self.clashes());
         let tree = |file| &self.file(file).tree;
         let program = self.names(&modules, &tree);
         let scopes = self.scopes(program, found);
@@ -79,6 +83,52 @@ impl Project<'_> {
             ..self.lower(known, &declarations, &checked, found)
         };
         (!has_errors(found)).then_some(program)
+    }
+
+    /// Which module is where, and which package may import which.
+    fn modules(&self) -> Modules {
+        let mut modules = Modules::default();
+        for file in self.others.iter().chain(&self.library) {
+            modules.insert_into(file.package, file.module.clone(), file.id);
+        }
+        modules.add_to_library(self.prelude.id);
+        for link in &self.packages {
+            if let Some(name) = &link.name {
+                modules.name(link.package, name.clone());
+            }
+            for dependency in &link.dependencies {
+                let on = PackageId::at(dependency.package);
+                modules.depend(link.package, dependency.name.clone(), on);
+            }
+        }
+        modules
+    }
+
+    /// Reports every module that an import could not tell from a dependency (PKG-05).
+    fn clashes(&self) -> Diagnostics {
+        let mut diagnostics = Diagnostics::default();
+        for link in &self.packages {
+            let files = self.others.iter();
+            let files = files.filter(|file| file.package == link.package);
+            for file in files {
+                let first = file.module.split_once('/');
+                let first = first.map_or(&*file.module, |(first, _)| first);
+                let mut dependencies = link.dependencies.iter();
+                if dependencies.any(|dependency| dependency.name == first) {
+                    let range = TextRange::default();
+                    let place = Location::Text(Span {
+                        file: file.id,
+                        range,
+                    });
+                    let message = format!(
+                        "the module `{first}` has the same name as the dependency `{first}`"
+                    );
+                    let report = Report::new(SpecRule::PKG_05, place, message);
+                    diagnostics.error(report.note("give one of the two another name"));
+                }
+            }
+        }
+        diagnostics
     }
 
     pub(crate) fn into_files(self) -> impl Iterator<Item = File> {
@@ -263,6 +313,10 @@ impl Project<'_> {
         let (id, signature) = (declaration.item, &declaration.signature);
         let name = self.text(id.name);
         if signature.kind == SignatureKind::Test {
+            // The tests of a dependency are not those of the program (PKG-06).
+            if self.file(id.file).package != PackageId::PROGRAM {
+                return;
+            }
             program.tests.push(Test {
                 module: declaration.module.to_owned(),
                 name: test_name(&name).to_owned(),

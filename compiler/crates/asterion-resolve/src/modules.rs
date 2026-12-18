@@ -4,5 +4,6 @@ pub(crate) mod cycles;
 pub(crate) mod item_tree;
 pub(crate) mod module_scope;
 pub(crate) mod names;
+pub(crate) mod packages;
 pub(crate) mod suggest;
 pub(crate) mod unused;

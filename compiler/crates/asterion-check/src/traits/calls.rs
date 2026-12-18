@@ -93,7 +93,9 @@ impl Checker<'_, '_> {
         let traits = self.context.implementations.with_function(name).iter();
         let usable = traits.filter(|of| {
             let is_visible = self.context.program().item(**of);
-            let is_visible = is_visible.is_some_and(|item| item.visible_to(self.item.file));
+            let modules = self.context.program().modules;
+            let is_visible =
+                is_visible.is_some_and(|item| item.visible_to(self.item.file, modules));
             let has_self = || {
                 let member = member(**of, name, &self.context);
                 member.is_some_and(|member| functions::takes_self(member.item, &self.context))

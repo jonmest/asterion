@@ -4,11 +4,11 @@ use std::mem;
 
 use asterion_core::Program;
 use asterion_diag::{Diagnostic, Diagnostics, ErrorReported, Location};
-use asterion_resolve::SourceMap;
+use asterion_resolve::{PackageId, SourceMap};
 use asterion_span::{Anchor, FileId, SourceFiles, Span, SymbolTable, TextSize, UnorderedMap};
 
-use crate::files::{File, Source};
-use crate::project::Project;
+use crate::files::{File, Package, Source};
+use crate::project::{Link, Project};
 
 const PRELUDE: &str = include_str!("../../../../stdlib/src/prelude.ast");
 
@@ -104,13 +104,23 @@ impl Compilation {
     }
 }
 
-/// Compiles the files of a program.
+/// Compiles the files of a program that is one package without dependencies.
 #[must_use]
 pub fn compile(sources: impl IntoIterator<Item = Source>) -> Compilation {
+    compile_packages(vec![Package {
+        sources: sources.into_iter().collect(),
+        ..Package::default()
+    }])
+}
+
+/// Compiles a program. The first package is the program itself, and the others are the packages
+/// that it needs.
+#[must_use]
+pub fn compile_packages(packages: Vec<Package>) -> Compilation {
     let symbols = SymbolTable::default();
     let mut compilation = Compilation::default();
     let mut syntax = Diagnostics::default();
-    let project = parse(sources, &symbols, &mut compilation.files, &mut syntax);
+    let project = parse(packages, &symbols, &mut compilation.files, &mut syntax);
     let mut found = vec![syntax];
     if let Ok(project) = project {
         compilation.program = project.compile(&mut found);
@@ -125,7 +135,7 @@ pub fn compile(sources: impl IntoIterator<Item = Source>) -> Compilation {
 }
 
 fn parse<'symbols>(
-    sources: impl IntoIterator<Item = Source>,
+    packages: Vec<Package>,
     symbols: &'symbols SymbolTable,
     files: &mut SourceFiles,
     diagnostics: &mut Diagnostics,
@@ -135,16 +145,30 @@ fn parse<'symbols>(
         module: module.to_owned(),
         text: text.to_owned(),
     };
-    let mut parse = |source| File::parse(source, files, symbols, diagnostics);
-    let prelude = parse(library("prelude", PRELUDE))?;
+    let mut parse = |source, package| File::parse(source, package, files, symbols, diagnostics);
+    let prelude = parse(library("prelude", PRELUDE), PackageId::LIBRARY)?;
     let modules = LIBRARY
         .iter()
-        .map(|(module, text)| parse(library(module, text)));
+        .map(|(module, text)| parse(library(module, text), PackageId::LIBRARY));
     let modules = modules.collect::<Result<_, _>>()?;
+    let mut others = Vec::new();
+    let mut links = Vec::new();
+    for (index, package) in packages.into_iter().enumerate() {
+        let id = PackageId::at(index);
+        for source in package.sources {
+            others.push(parse(source, id)?);
+        }
+        links.push(Link {
+            package: id,
+            name: package.name,
+            dependencies: package.dependencies,
+        });
+    }
     Ok(Project {
         symbols,
         prelude,
         library: modules,
-        others: sources.into_iter().map(parse).collect::<Result<_, _>>()?,
+        others,
+        packages: links,
     })
 }

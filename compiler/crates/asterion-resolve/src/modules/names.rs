@@ -1,6 +1,5 @@
 //! What a name can stand for, and how it is found (MOD-24).
 
-use std::collections::BTreeMap;
 use std::ops::RangeInclusive;
 
 use asterion_diag::ErrorReported;
@@ -8,43 +7,7 @@ use asterion_span::{FileId, ItemId, Symbol, SymbolTable};
 
 use crate::modules::item_tree::{Item, ItemTree, Visibility};
 use crate::modules::module_scope::ModuleScope;
-
-/// The modules of a program, by path.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Modules {
-    files: BTreeMap<String, FileId>,
-    library: Vec<FileId>,
-}
-
-impl Modules {
-    /// Adds the module `path`, such as `domain/order`. Returns the file it had before.
-    pub fn insert(&mut self, path: impl Into<String>, file: FileId) -> Option<FileId> {
-        self.files.insert(path.into(), file)
-    }
-
-    /// The file of a module.
-    #[must_use]
-    pub fn find(&self, path: &str) -> Option<FileId> {
-        self.files.get(path).copied()
-    }
-
-    /// Remembers that a file belongs to the standard library, and not to the package that is
-    /// compiled.
-    pub fn add_to_library(&mut self, file: FileId) {
-        self.library.push(file);
-    }
-
-    /// Whether a file belongs to the standard library.
-    #[must_use]
-    pub fn is_in_library(&self, file: FileId) -> bool {
-        self.library.contains(&file)
-    }
-
-    /// All modules, sorted by path.
-    pub fn iter(&self) -> impl Iterator<Item = (&str, FileId)> {
-        self.files.iter().map(|(path, file)| (path.as_str(), *file))
-    }
-}
+use crate::modules::packages::Modules;
 
 /// What every step needs to know about the whole program.
 #[derive(Clone, Copy)]

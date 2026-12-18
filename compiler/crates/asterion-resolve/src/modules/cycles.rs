@@ -14,9 +14,9 @@ enum Progress {
 }
 
 /// A module on the way from where the search started.
-struct Step<'program> {
+struct Step {
     file: FileId,
-    path: &'program str,
+    path: String,
     /// How many of its imports were followed.
     followed: usize,
 }
@@ -45,7 +45,7 @@ pub fn import_cycles(program: &Program<'_>) -> Diagnostics {
                 continue;
             };
             step.followed += 1;
-            let Some(target) = program.modules.find(&import.path) else {
+            let Some(target) = program.modules.find_from(step.file, &import.path) else {
                 continue;
             };
             match progress.get(&target) {
@@ -53,7 +53,7 @@ pub fn import_cycles(program: &Program<'_>) -> Diagnostics {
                     progress.insert(target, Progress::Started);
                     way.push(Step {
                         file: target,
-                        path: &import.path,
+                        path: import.path.clone(),
                         followed: 0,
                     });
                 }
@@ -68,9 +68,9 @@ pub fn import_cycles(program: &Program<'_>) -> Diagnostics {
     diagnostics
 }
 
-fn cycle(way: &[Step<'_>], target: FileId, place: Location) -> Report {
+fn cycle(way: &[Step], target: FileId, place: Location) -> Report {
     let cycle = way.iter().skip_while(|step| step.file != target);
-    let mut paths: Vec<_> = cycle.map(|step| step.path).collect();
+    let mut paths: Vec<_> = cycle.map(|step| &*step.path).collect();
     if let [only] = paths[..] {
         let message = format!("the module `{only}` imports itself");
         return Report::new(SpecRule::MOD_05, place, message);

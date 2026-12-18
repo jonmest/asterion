@@ -196,20 +196,25 @@ impl<'program> Lowering<'program> {
         more: &[Symbol],
     ) -> Result<&'program Item, ErrorReported> {
         let tree = (self.names.program.trees)(file);
+        let modules = self.names.program.modules;
         let place = self.place(self.node(token.clone()));
         let Some(item) = tree.named(self.symbol(token)) else {
             let visible = tree
                 .items
                 .iter()
-                .filter(|item| item.has_own_name() && item.visible_to(self.item.file));
+                .filter(|item| item.has_own_name() && item.visible_to(self.item.file, modules));
             let names = visible.map(|item| &item.id.name).chain(more);
             let names = names.map(|name| self.text(*name));
             let report = Report::new(SpecRule::MOD_24, place, missing);
             let report = suggest::did_you_mean(report, token.text(), names);
             return Err(self.diagnostics.error(report));
         };
-        if !item.visible_to(self.item.file) {
-            let report = module_scope::private(item, token.text(), place);
+        if !item.visible_to(self.item.file, modules) {
+            let report = if item.visibility == Visibility::Private {
+                module_scope::private(item, token.text(), place)
+            } else {
+                module_scope::other_package(item, token.text(), place)
+            };
             return Err(self.diagnostics.error(report));
         }
         Ok(item)

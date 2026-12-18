@@ -165,9 +165,7 @@ impl<T: Lookup> Writer<'_, '_, T> {
         }
     }
 
-    fn module(&self, file: FileId) -> Option<&str> {
-        let mut modules = self.context.program().modules.iter();
-        let (path, _) = modules.find(|(_, other)| *other == file)?;
-        Some(path)
+    fn module(&self, file: FileId) -> Option<String> {
+        self.context.program().modules.path_of(file)
     }
 }

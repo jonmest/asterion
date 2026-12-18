@@ -132,7 +132,7 @@ impl Builder<'_> {
         let Some(binding) = import.binding else {
             return;
         };
-        let module = self.program.modules.find(&import.path);
+        let module = self.program.modules.find_from(self.file, &import.path);
         let definition = match module {
             Some(file) => Definition::Module(file),
             None => Definition::Error(
@@ -160,8 +160,15 @@ impl Builder<'_> {
             place,
             format!("there is no module `{path}`"),
         );
-        let paths = self.program.modules.iter().map(|(path, _)| path.to_owned());
-        suggest::did_you_mean(report, path, paths)
+        let modules = self.program.modules;
+        let first = path.split_once('/').map_or(&**path, |(first, _)| first);
+        if modules.is_other_package(self.file, first) {
+            let message = format!("this package does not depend on `{first}`");
+            return Report::new(SpecRule::PKG_06, place, message).note(format!(
+                "add `{first}` to the dependencies in `asterion.toml`"
+            ));
+        }
+        suggest::did_you_mean(report, path, modules.importable_from(self.file))
     }
 
     /// Finds `name` in the module `file`, if this module may use it.
@@ -173,6 +180,11 @@ impl Builder<'_> {
         };
         if item.visibility == Visibility::Private {
             return Err(Box::new(private(item, &text, place)));
+        }
+        let modules = self.program.modules;
+        let is_same_package = modules.package_of(file) == modules.package_of(self.file);
+        if item.visibility == Visibility::Package && !is_same_package {
+            return Err(Box::new(other_package(item, &text, place)));
         }
         Ok(item.clone())
     }
@@ -211,6 +223,18 @@ pub(crate) fn private(item: &Item, name: &str, place: Location) -> Report {
     )
     .label(declared, "declared here without `pub`")
     .note("to use it in other modules of this package, write `pub(pkg)` before it")
+}
+
+/// The report about using a declaration that belongs to another package alone (PKG-06).
+pub(crate) fn other_package(item: &Item, name: &str, place: Location) -> Report {
+    let declared = Location::node(item.id, item.name);
+    Report::new(
+        SpecRule::PKG_06,
+        place,
+        format!("`{name}` can only be used inside of its package"),
+    )
+    .label(declared, "declared here with `pub(pkg)`")
+    .note("to use it in other packages, write `pub` before it")
 }
 
 /// What the name of a declaration stands for.

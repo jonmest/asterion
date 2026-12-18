@@ -9,5 +9,5 @@ mod files;
 mod project;
 mod start;
 
-pub use compilation::{Compilation, compile};
-pub use files::Source;
+pub use compilation::{Compilation, compile, compile_packages};
+pub use files::{Dependency, Package, Source};

@@ -2,9 +2,9 @@
 
 **What:** Dependencies, versions, layers, and what a dependency may do.
 
-**Why later:** Step 5 of `plan.md` starts with packages in folders next to each other. Only the rules for those move to the specification then.
+**Why later:** Programs first need packages in folders next to each other. The rules for importing from them are in `spec/11-packages.md`. What is here builds on them.
 
-**Come back when:** Step 5 starts.
+**Come back when:** Programs use packages that they did not write themselves.
 
 ## 1. The Manifest
 - **[PKG-01]** A package is a directory with a file `asterion.toml`, and its modules are in `src/`.
@@ -26,11 +26,7 @@
 - **[PKG-03]** Every module of a package SHALL compile for each of its targets. Using a system effect that a target does not provide is an error when the package is checked, not when someone uses it.
 - **[PKG-04]** A **workspace** is a directory whose `asterion.toml` lists several packages. They share one lock file and one set of dependency versions.
 
-## 2. Importing from Packages
-- **[PKG-05]** The first part of an import path may be the name of a dependency. `import postgres/pool` is the module `src/pool.ast` of `postgres`, and `import postgres` is its `src/lib.ast`. `std` is the standard library and always available. A dependency and a top-level module with the same name are a compile-time error.
-- **[PKG-06]** Only `pub` declarations can be imported from another package, and only from packages listed as dependencies. Dependencies of dependencies are not available.
-
-## 3. Versions
+## 2. Versions
 - **[PKG-07]** **One version of everything a package can see:** Versions are compatible if they have the same first number (for `0.x` versions, the same first two). Of compatible versions, a program contains only one. Versions that are not compatible MAY exist side by side, as long as no package can see two of them. Their types, effects, and traits are then unrelated and can never meet.
   - A package **sees** its own dependencies, and any package named in the public declarations of a package it sees. Public declarations include signatures, public types, and trait implementations for public types, but not what an `opaque` type wraps.
   - Packages that contain `extern` declarations SHALL NOT exist in two versions, because foreign code can have global state and names that collide.
@@ -61,7 +57,7 @@
   ```
   It compares the versions itself instead of trusting the version number, and rejects a release that breaks `[PKG-14]`.
 
-## 4. Layers
+## 3. Layers
 - **[PKG-09]** A package MAY declare layers. The compiler then rejects imports that cross them in the wrong direction, so the intended architecture cannot erode:
   ```toml
   [layers]
@@ -74,7 +70,7 @@
   - `packages` lists the dependencies a layer may import, besides the standard library. Without it, all are allowed.
   - Only layers with `foreign = true` may contain `extern` declarations.
 
-## 5. Trust
+## 4. Trust
 - **[PKG-10]** Fetching, checking, or building a package SHALL NOT run any code from it. There are no build scripts or install hooks.
 - **[PKG-11]** A package that contains `extern` declarations can do things its effect rows do not show. The program being built SHALL list every such dependency, including indirect ones; otherwise the build fails:
   ```toml
@@ -84,5 +80,5 @@
   The standard library is trusted.
 - **[PKG-12]** `asterion audit` lists each dependency with the system effects its public functions use and whether it contains `extern` declarations.
 
-## 6. Sources
+## 5. Sources
 - **[PKG-13]** In v1, a dependency comes from a directory (`path`), a Git repository with a fixed commit (`git`, `commit`), or the package registry (a version number). A published version SHALL never change. How the registry itself works is outside this specification.

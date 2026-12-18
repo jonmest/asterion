@@ -1,0 +1,176 @@
+//! Which modules a program has, and which package each one belongs to.
+
+use std::collections::BTreeMap;
+
+use asterion_span::{FileId, UnorderedMap};
+
+/// The module that `import name` stands for, if `name` is a dependency (PKG-05).
+const LIB: &str = "lib";
+
+/// A package of a program.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct PackageId(u32);
+
+impl PackageId {
+    /// The package that is compiled. Its `main` starts the program, and its tests run.
+    pub const PROGRAM: Self = Self(0);
+    /// The standard library.
+    pub const LIBRARY: Self = Self(1);
+
+    /// The package at `index` in a list that starts with the program itself.
+    #[must_use]
+    pub fn at(index: usize) -> Self {
+        match u32::try_from(index) {
+            Ok(0) => Self::PROGRAM,
+            Ok(index) => Self(index.saturating_add(1)),
+            Err(_) => Self(u32::MAX),
+        }
+    }
+}
+
+/// The modules of a program, by package and path.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Modules {
+    files: BTreeMap<(PackageId, String), FileId>,
+    owners: UnorderedMap<FileId, PackageId>,
+    names: BTreeMap<PackageId, String>,
+    dependencies: BTreeMap<(PackageId, String), PackageId>,
+}
+
+impl Modules {
+    /// Adds the module `path`, such as `domain/order`, to the program itself. Returns the file it
+    /// had before.
+    pub fn insert(&mut self, path: impl Into<String>, file: FileId) -> Option<FileId> {
+        self.insert_into(PackageId::PROGRAM, path, file)
+    }
+
+    /// Adds the module `path` to a package. Returns the file it had before.
+    pub fn insert_into(
+        &mut self,
+        package: PackageId,
+        path: impl Into<String>,
+        file: FileId,
+    ) -> Option<FileId> {
+        self.owners.insert(file, package);
+        self.files.insert((package, path.into()), file)
+    }
+
+    /// Gives a package its name.
+    pub fn name(&mut self, package: PackageId, name: impl Into<String>) {
+        self.names.insert(package, name.into());
+    }
+
+    /// Lets the modules of `package` import those of `on` under `name`.
+    pub fn depend(&mut self, package: PackageId, name: impl Into<String>, on: PackageId) {
+        self.dependencies.insert((package, name.into()), on);
+    }
+
+    /// The file of a module of the standard library or of the program itself.
+    #[must_use]
+    pub fn find(&self, path: &str) -> Option<FileId> {
+        // The standard library needs its own modules, so they come before others with the same
+        // path.
+        let library = self.find_in(PackageId::LIBRARY, path);
+        library.or_else(|| self.find_in(PackageId::PROGRAM, path))
+    }
+
+    /// The file that `import path` means in the file `from` (PKG-05).
+    #[must_use]
+    pub fn find_from(&self, from: FileId, path: &str) -> Option<FileId> {
+        if let Some(file) = self.find_in(PackageId::LIBRARY, path) {
+            return Some(file);
+        }
+        let package = self.package_of(from);
+        let (first, rest) = path.split_once('/').unwrap_or((path, LIB));
+        match self.dependencies.get(&(package, first.to_owned())) {
+            Some(dependency) => self.find_in(*dependency, rest),
+            None => self.find_in(package, path),
+        }
+    }
+
+    fn find_in(&self, package: PackageId, path: &str) -> Option<FileId> {
+        self.files.get(&(package, path.to_owned())).copied()
+    }
+
+    /// The package of a file. A file that was never added belongs to the program itself.
+    #[must_use]
+    pub fn package_of(&self, file: FileId) -> PackageId {
+        let owner = self.owners.get(&file).copied();
+        owner.unwrap_or(PackageId::PROGRAM)
+    }
+
+    /// Whether `name` is a package of the program that the package of `from` does not depend on
+    /// (PKG-06).
+    #[must_use]
+    pub fn is_other_package(&self, from: FileId, name: &str) -> bool {
+        let package = self.package_of(from);
+        let is_known = self.names.iter().any(|(_, known)| known == name);
+        is_known && !self.dependencies.contains_key(&(package, name.to_owned()))
+    }
+
+    /// Remembers that a file belongs to the standard library, and not to the package that is
+    /// compiled.
+    pub fn add_to_library(&mut self, file: FileId) {
+        let before = self.owners.insert(file, PackageId::LIBRARY);
+        let Some(before) = before.filter(|before| *before != PackageId::LIBRARY) else {
+            return;
+        };
+        let paths = self.files.iter();
+        let mut paths = paths.filter(|((package, _), other)| *package == before && **other == file);
+        if let Some(((_, path), _)) = paths.next() {
+            let path = path.clone();
+            self.files.remove(&(before, path.clone()));
+            self.files.insert((PackageId::LIBRARY, path), file);
+        }
+    }
+
+    /// Whether a file belongs to the standard library.
+    #[must_use]
+    pub fn is_in_library(&self, file: FileId) -> bool {
+        self.package_of(file) == PackageId::LIBRARY
+    }
+
+    /// All modules with the path that messages show, sorted by package and path.
+    pub fn iter(&self) -> impl Iterator<Item = (String, FileId)> {
+        let files = self.files.iter();
+        files.map(|((package, path), file)| (self.shown(*package, path), *file))
+    }
+
+    /// The paths that the file `from` can import, sorted.
+    pub fn importable_from(&self, from: FileId) -> impl Iterator<Item = String> {
+        let package = self.package_of(from);
+        let visible = move |other: PackageId| {
+            let mut dependencies = self.dependencies.iter();
+            other == package
+                || other == PackageId::LIBRARY
+                || dependencies.any(|((user, _), used)| *user == package && *used == other)
+        };
+        let files = self.files.iter();
+        let files = files.filter(move |((other, _), _)| visible(*other));
+        files.map(move |((other, path), _)| {
+            if *other == package {
+                path.clone()
+            } else {
+                self.shown(*other, path)
+            }
+        })
+    }
+
+    /// The path of the module in `file`, as messages show it.
+    #[must_use]
+    pub fn path_of(&self, file: FileId) -> Option<String> {
+        let package = self.package_of(file);
+        let files = self.files.iter();
+        let mut files = files.filter(|((other, _), found)| *other == package && **found == file);
+        files.next().map(|((_, path), _)| self.shown(package, path))
+    }
+
+    /// A module of a dependency is shown as it is imported: `postgres/pool`, or `postgres`.
+    fn shown(&self, package: PackageId, path: &str) -> String {
+        match self.names.get(&package) {
+            Some(name) if package != PackageId::PROGRAM && path == LIB => name.clone(),
+            Some(name) if package != PackageId::PROGRAM => format!("{name}/{path}"),
+            Some(_) | None => path.to_owned(),
+        }
+    }
+}

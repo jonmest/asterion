@@ -1,7 +1,7 @@
 //! The files of a program, and what can be found out about each one alone.
 
 use asterion_diag::{Diagnostics, ErrorReported, Location, ice};
-use asterion_resolve::{Declaration, ItemTree, SourceMap};
+use asterion_resolve::{Declaration, ItemTree, PackageId, SourceMap};
 use asterion_span::{FileId, SourceFiles, Span, SymbolTable, TextRange};
 use asterion_syntax::ast::{AstNode, SourceFile};
 
@@ -16,9 +16,30 @@ pub struct Source {
     pub text: String,
 }
 
+/// A package: a program, or code that programs and other packages use (PKG-01).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Package {
+    /// The name that other packages import it with.
+    pub name: Option<String>,
+    /// The packages that it may import.
+    pub dependencies: Vec<Dependency>,
+    /// Its files.
+    pub sources: Vec<Source>,
+}
+
+/// A package that another one may import (PKG-05).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Dependency {
+    /// The name that imports start with.
+    pub name: String,
+    /// Its place in the list of all packages.
+    pub package: usize,
+}
+
 /// A file after parsing.
 pub(crate) struct File {
     pub(crate) id: FileId,
+    pub(crate) package: PackageId,
     pub(crate) module: String,
     pub(crate) syntax: SourceFile,
     pub(crate) map: SourceMap,
@@ -32,6 +53,7 @@ impl File {
     /// Adds a file to `files` and parses it.
     pub(crate) fn parse(
         source: Source,
+        package: PackageId,
         files: &mut SourceFiles,
         symbols: &SymbolTable,
         diagnostics: &mut Diagnostics,
@@ -49,6 +71,7 @@ impl File {
         };
         Ok(Self {
             id: file,
+            package,
             module: source.module,
             map: SourceMap::new(&syntax, file, symbols),
             tree: asterion_resolve::item_tree(&syntax, file, symbols),

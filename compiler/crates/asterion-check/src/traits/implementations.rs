@@ -171,8 +171,9 @@ impl<'state> Check<'_, 'state> {
     /// Either the trait or the type has to belong to this package (TYP-21).
     fn package(&mut self, of: ItemId, target: &Ty) {
         let modules = self.context.program().modules;
+        let package = modules.package_of(self.item.file);
         let here = modules.is_in_library(self.item.file);
-        let is_own = |item: ItemId| modules.is_in_library(item.file) == here;
+        let is_own = |item: ItemId| modules.package_of(item.file) == package;
         let is_own_type = match target {
             Ty::Named(item, _) => is_own(*item),
             Ty::Primitive(_) | Ty::Array(_) | Ty::Tuple(_) | Ty::Function(_) => here,

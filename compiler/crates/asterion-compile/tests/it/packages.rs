@@ -1,0 +1,174 @@
+//! Programs that consist of several packages.
+
+use asterion_compile::{Compilation, Dependency, Package, Source};
+
+use crate::program;
+
+/// Packages start with a line such as `//! package: shop -> shop_api, money`, which names the
+/// package and its dependencies. The first one is the program. Files start with `//! file: `.
+fn compile(text: &str) -> Compilation {
+    let texts: Vec<_> = text.split("//! package: ").skip(1).collect();
+    let name = |text: &str| {
+        let line = text.lines().next().unwrap();
+        let name = line.split_once(" -> ").map_or(line, |(name, _)| name);
+        name.trim().to_owned()
+    };
+    let names: Vec<_> = texts.iter().map(|text| name(text)).collect();
+    let packages = texts.iter().map(|text| {
+        let (line, files) = text.split_once('\n').unwrap();
+        let dependencies = line.split_once(" -> ").map_or("", |(_, names)| names);
+        let dependencies = dependencies.split(", ").filter(|name| !name.is_empty());
+        let place = |name: &str| names.iter().position(|other| other == name).unwrap();
+        let name = name(text);
+        let sources = files.split("//! file: ").skip(1).map(|file| {
+            let (module, text) = file.split_once('\n').unwrap();
+            Source {
+                path: format!("{name}/{module}.ast"),
+                module: module.to_owned(),
+                text: text.to_owned(),
+            }
+        });
+        Package {
+            dependencies: dependencies
+                .map(|name| Dependency {
+                    name: name.to_owned(),
+                    package: place(name),
+                })
+                .collect(),
+            sources: sources.collect(),
+            name: Some(name),
+        }
+    });
+    asterion_compile::compile_packages(packages.collect())
+}
+
+fn problems(text: &str) -> Vec<String> {
+    let compilation = compile(text);
+    assert!(compilation.program.is_none());
+    program::problems(&compilation)
+}
+
+const SHOP: &str = "\
+//! package: shop -> money
+//! file: main
+import money
+import money/rates.{Rate, double}
+import util
+
+fn main() -> Unit {
+  let price = money.euros(2)
+  let rate: Rate = rates.standard()
+  assert(double(rate).percent == 50 && util.own() == 1 && price.cents == 200)
+}
+//! file: util
+pub fn own() -> i32 { 1 }
+//! package: money
+//! file: lib
+import util
+
+pub type Money = { cents: i32 }
+pub fn euros(count: i32) -> Money { Money { cents: util.hundred() * count } }
+//! file: rates
+pub type Rate = { percent: i32 }
+pub fn standard() -> Rate { Rate { percent: 25 } }
+pub fn double(rate: Rate) -> Rate { Rate { percent: rate.percent * 2 } }
+//! file: util
+pub(pkg) fn hundred() -> i32 { 100 }
+";
+
+// [PKG-05]
+#[test]
+fn a_package_imports_the_modules_of_a_dependency() {
+    let compilation = compile(SHOP);
+    assert_eq!(program::problems(&compilation), [""; 0]);
+    assert!(compilation.program.unwrap().main.is_some());
+}
+
+// [PKG-05]
+#[test]
+fn a_module_cannot_have_the_name_of_a_dependency() {
+    let problems = problems(
+        "//! package: shop -> money\n//! file: main\nfn main() -> Unit {}\n\
+         //! file: money/rates\npub fn f() -> i32 { 1 }\n\
+         //! package: money\n//! file: lib\npub fn g() -> i32 { 1 }\n",
+    );
+    assert_eq!(
+        problems,
+        [
+            "shop/money/rates.ast:1 error[PKG-05] the module `money` has the same name as the \
+             dependency `money`"
+        ]
+    );
+}
+
+// [PKG-06]
+#[test]
+fn only_pub_declarations_leave_a_package() {
+    let problems = problems(
+        "//! package: shop -> money\n//! file: main\nimport money.{hidden, private}\n\
+         fn f() -> i32 { money.hidden() + hidden() + private() + money.Coin { cents: 1 }.cents() }\n\
+         //! package: money\n//! file: lib\npub type Coin = { cents: i32 }\n\
+         pub(pkg) fn cents(coin: Coin) -> i32 { coin.cents }\n\
+         pub(pkg) fn hidden() -> i32 { 1 }\nfn private() -> i32 { 1 }\n\
+         //! file: user\nimport lib.{hidden}\npub fn f() -> i32 { hidden() }\n",
+    );
+    assert_eq!(
+        problems,
+        [
+            "shop/main.ast:1 error[PKG-06] `hidden` can only be used inside of its package",
+            "shop/main.ast:1 error[MOD-10] `private` is private to its module",
+            "shop/main.ast:2 error[PKG-06] `hidden` can only be used inside of its package",
+            "shop/main.ast:2 error[EXP-39] `cents` can only be used inside of the package of `Coin`",
+        ]
+    );
+}
+
+// [PKG-06]
+#[test]
+fn a_dependency_of_a_dependency_cannot_be_imported() {
+    let problems = problems(
+        "//! package: shop -> money\n//! file: main\nimport numbers\nimport numbers/big\nimport money\n\
+         fn f() -> i32 { money.one() + numbers.one() + big.many() }\n\
+         //! package: money -> numbers\n//! file: lib\nimport numbers\n\
+         pub fn one() -> i32 { numbers.one() }\n\
+         //! package: numbers\n//! file: lib\npub fn one() -> i32 { 1 }\n\
+         //! file: big\npub fn many() -> i32 { 1000 }\n",
+    );
+    assert_eq!(
+        problems,
+        [
+            "shop/main.ast:1 error[PKG-06] this package does not depend on `numbers`",
+            "shop/main.ast:2 error[PKG-06] this package does not depend on `numbers`",
+        ]
+    );
+}
+
+// [PKG-06]
+#[test]
+fn the_tests_of_a_dependency_are_not_those_of_the_program() {
+    let compilation = compile(
+        "//! package: shop -> money\n//! file: main\nimport money\n\
+         test \"own\" { assert(money.one() == 1) }\n\
+         //! package: money\n//! file: lib\npub fn one() -> i32 { 1 }\n\
+         test \"other\" { assert(one() == 1) }\n",
+    );
+    let program = compilation.program.unwrap();
+    let names: Vec<_> = program.tests.iter().map(|test| &*test.name).collect();
+    assert_eq!(names, ["own"]);
+}
+
+// [TYP-21]
+#[test]
+fn a_trait_of_another_package_is_not_implemented_for_a_type_of_another_package() {
+    let problems = problems(
+        "//! package: shop -> money\n//! file: main\nimport money.{Coin, Named}\n\
+         type Own = { id: i32 }\n\
+         impl Named for Own { fn name(self) -> String { \"own\" } }\n\
+         impl Named for Coin { fn name(self) -> String { \"coin\" } }\n\
+         fn main() -> Unit {}\n\
+         //! package: money\n//! file: lib\npub type Coin = { cents: i32 }\n\
+         pub trait Named { fn name(self) -> String }\n",
+    );
+    assert_eq!(problems.len(), 1, "{problems:?}");
+    assert!(problems[0].starts_with("shop/main.ast:4 error[TYP-21]"));
+}

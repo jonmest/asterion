@@ -169,7 +169,8 @@ fn visible_types<'a>(
     from: FileId,
 ) -> impl Iterator<Item = &'a Item> + use<'a> {
     let items = (names.program.trees)(file).items.iter();
-    items.filter(move |item| item.visible_to(from))
+    let modules = names.program.modules;
+    items.filter(move |item| item.visible_to(from, modules))
 }
 
 /// The report about [`Constructor::Unqualified`] if neither the expected type nor the module says

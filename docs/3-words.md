@@ -18,6 +18,8 @@ Every technical word we use, sorted by where you meet it.
 | **Closure** | A function without a name, written where it is needed: `fn(x) x + 1` |
 | **Callback** | A function that you give to another function, which then calls it |
 | **Module** | One file |
+| **Package** | A folder with the modules of one program or one library |
+| **Dependency** | A package that another package uses |
 | **Prelude** | What every file can use without an import, such as `Option` |
 | **Pure** | Only calculates. The same input always gives the same output |
 | **Effect** | Something that a function needs from outside, such as a store or the clock |

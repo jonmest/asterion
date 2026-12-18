@@ -7,6 +7,7 @@ use asterion_syntax::ast::{self, AstNode};
 use asterion_syntax::{SyntaxElement, SyntaxKind, SyntaxToken};
 
 use crate::code::literals;
+use crate::modules::packages::Modules;
 use crate::source_map;
 use crate::source_map::{Declaration, Numbers, Parent};
 
@@ -165,10 +166,14 @@ impl Item {
         }
     }
 
-    /// Whether code in the file `from` can name this declaration (MOD-10, MOD-11).
+    /// Whether code in the file `from` can name this declaration (MOD-10, MOD-11, PKG-06).
     #[must_use]
-    pub fn visible_to(&self, from: FileId) -> bool {
-        self.id.file == from || self.visibility != Visibility::Private
+    pub fn visible_to(&self, from: FileId, modules: &Modules) -> bool {
+        match self.visibility {
+            Visibility::Private => self.id.file == from,
+            Visibility::Package => modules.package_of(self.id.file) == modules.package_of(from),
+            Visibility::Public => true,
+        }
     }
 
     /// Whether code in the file `from` can see what this type consists of (MOD-14).

@@ -1,7 +1,7 @@
 //! Calls with a dot, such as `order.total()` (section 11 of the expressions chapter).
 
 use asterion_diag::Report;
-use asterion_resolve::{Argument, ExprId, Item, ItemKind, Primitive};
+use asterion_resolve::{Argument, ExprId, Item, ItemKind, Primitive, Visibility};
 use asterion_span::{FileId, ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
 
@@ -215,7 +215,10 @@ impl<'program> Checker<'program, '_> {
     /// The function `name` in the module that declares a type, if code in this file can use it.
     pub(crate) fn module_function(&self, ty: TyId, name: Symbol) -> Option<ItemId> {
         let found = self.function_of_module(self.home(ty)?, name)?;
-        found.visible_to(self.item.file).then_some(found.id)
+        let modules = self.context.program().modules;
+        found
+            .visible_to(self.item.file, modules)
+            .then_some(found.id)
     }
 
     /// The module with the functions of a type. Types that are built into the language have one in
@@ -265,8 +268,11 @@ impl<'program> Checker<'program, '_> {
             self.writer().text(ty)
         };
         // One that can be used here would have been found.
-        let is_private = self.function_of_module(module, name).is_some();
-        let message = if is_private {
+        let hidden = self.function_of_module(module, name);
+        let is_private = hidden.is_some();
+        let message = if hidden.is_some_and(|item| item.visibility == Visibility::Package) {
+            format!("`{text}` can only be used inside of the package of `{type_name}`")
+        } else if is_private {
             format!("`{text}` is private to the module of `{type_name}`")
         } else {
             format!("there is no function `{text}` for the type `{type_name}`")
@@ -276,8 +282,9 @@ impl<'program> Checker<'program, '_> {
             return Some(report);
         }
         let items = (self.context.program().trees)(module).items.iter();
-        let functions =
-            items.filter(|item| is_function(&item.kind) && item.visible_to(self.item.file));
+        let modules = self.context.program().modules;
+        let functions = items
+            .filter(|item| is_function(&item.kind) && item.visible_to(self.item.file, modules));
         let names = functions.map(|item| self.text(item.id.name));
         Some(asterion_resolve::did_you_mean(report, &text, names))
     }
