@@ -41,3 +41,22 @@ test "the failure can leave the handle" { assert(seconds(try run(|| Db.query(4))
 test "nothing catches the failure" {
   let _ = run(|| Db.query(3))
 }
+
+effect Log { fn log(text: String) -> Unit }
+
+fn logged() -> i32 does Db, Log, Fail[Problem] {
+  Log.log("query")
+  Db.query(3)
+}
+
+fn quiet[T, E](code: fn() -> T does (Log, E)) -> T does E {
+  handle code() { Log.log(_) => resume(()) }
+}
+
+fn answered() -> i32 does Log, Fail[Problem] {
+  handle logged() { Db.query(_) => resume(Err(NoTable)) }
+}
+
+test "the failure leaves a handle that passes on two other effects" {
+  assert(seconds(try quiet(answered)) == 100)
+}

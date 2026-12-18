@@ -70,12 +70,13 @@ impl Code<'_> {
             return all;
         }
         let mut parts = Vec::new();
-        if hidden::parameter(&effects.row).is_some() {
+        let has_all = hidden::parameter(&effects.row).is_some();
+        if has_all {
             parts.push(format!("...{all}"));
         }
         for effect in effects.row.parts() {
             let caught = self.handler(effects, effect);
-            if caught.is_none() && !parts.is_empty() || matches!(effect, Ty::Parameter(_)) {
+            if caught.is_none() && has_all || matches!(effect, Ty::Parameter(_)) {
                 // It is among all handlers already.
                 continue;
             }
