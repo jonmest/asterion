@@ -69,6 +69,19 @@ fn results_of_javascript_are_values() {
     assert_eq!(outcome.output, expected);
 }
 
+// [FFI-03]
+#[test]
+fn a_foreign_function_with_no_effects_is_pure() {
+    let main = "extern \"js\" from \"./page.js\" {\n  fn twice(n: i32) -> i32 does ()\n}\n\n\
+                fn pure(n: i32) -> i32 { twice(n) }\n\n\
+                fn main() -> Unit { assert(pure(2) == 4) }\n";
+    let page = "export const twice = (n) => n * 2;\n";
+    let outcome = run_with_page("foreign_pure", main, page);
+    assert_eq!(outcome.errors, "");
+    assert_eq!(outcome.output, "");
+    assert_eq!(outcome.code, Some(0));
+}
+
 /// A type, a value of JavaScript that does not have it, and the type that the message names.
 const WRONG: [(&str, &str, &str); 34] = [
     ("Char", "\"\\ud800\"", "`Char`"),

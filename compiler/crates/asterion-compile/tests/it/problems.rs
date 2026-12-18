@@ -48,3 +48,122 @@ fn problems_are_sorted_by_their_place() {
         ["a.ast:1", "b.ast:1", "b.ast:2"]
     );
 }
+
+// [MOD-18]
+#[test]
+fn opaque_types_do_not_coerce_across_modules() {
+    let into = problems(
+        "//! file: id\npub opaque type Id = i32\npub fn make(n: i32) -> Id { Id(n) }\n\
+         //! file: main\nimport id\nfn to_id(n: i32) -> id.Id { n }\n",
+    );
+    assert!(into.contains("error[TYP-15]"), "{into}");
+    assert!(into.contains("this should be `Id`, but is `i32`"), "{into}");
+    let from = problems(
+        "//! file: id\npub opaque type Id = i32\npub fn make(n: i32) -> Id { Id(n) }\n\
+         //! file: main\nimport id\nfn from_id(value: id.Id) -> i32 { value }\n",
+    );
+    assert!(from.contains("error[TYP-15]"), "{from}");
+    assert!(from.contains("this should be `i32`, but is `Id`"), "{from}");
+}
+
+// [TYP-16]
+#[test]
+fn top_level_bindings_need_their_types() {
+    for (code, rule) in [
+        ("fn f(x) -> i32 { x }\n", "GRM-21"),
+        ("fn f(x: i32) { x }\n", "GRM-21"),
+        ("fn f(x: i32) does () { () }\n", "GRM-21"),
+        ("let limit = 10\n", "TYP-16"),
+    ] {
+        let found = problems(code);
+        assert!(found.contains("error"), "{code}\n{found}");
+        assert!(found.contains(rule), "{code}\n{found}");
+    }
+}
+
+// [TYP-18]
+#[test]
+fn a_hole_reports_its_type_and_checking_goes_on() {
+    let found = problems("fn f(x: i32) -> String {\n  let _: String = ?rest\n  x + 1\n}\n");
+    assert!(found.contains("warning[TYP-18]"), "{found}");
+    assert!(found.contains("`?rest`"), "{found}");
+    assert!(found.contains("should be `String`"), "{found}");
+    assert!(found.contains("error[TYP-15]"), "{found}");
+}
+
+// [MODE-30]
+#[test]
+fn closures_cannot_form_circles() {
+    let self_loop = problems("let f: fn() -> i32 = fn() f()\n");
+    assert!(self_loop.contains("error[PRG-04]"), "{self_loop}");
+    let mutual = problems("let f: fn() -> i32 = fn() g()\nlet g: fn() -> i32 = fn() f()\n");
+    assert!(mutual.contains("error[PRG-04]"), "{mutual}");
+    let local = problems("fn run() -> Unit {\n  let mut f = fn() 0\n  f = fn() f()\n  ()\n}\n");
+    assert!(local.contains("error[MODE-20]"), "{local}");
+    // A parameter for a function holds `local` values, so the closure would fit into it.
+    let parameter = problems("fn run(mut f: fn() -> i32) -> i32 {\n  f = fn() f()\n  f()\n}\n");
+    assert!(parameter.contains("error[MODE-30]"), "{parameter}");
+    let two = problems(
+        "fn run(mut f: fn() -> i32, mut g: fn() -> i32) -> i32 {\n  \
+         f = fn() g()\n  g = fn() f()\n  f()\n}\n",
+    );
+    assert!(two.contains("error[MODE-30]"), "{two}");
+    // A closure that shares no variable can go into one.
+    let other = program::compile(
+        "fn run(mut f: fn() -> i32, g: fn() -> i32) -> i32 {\n  f = fn() g() + 1\n  f()\n}\n",
+    );
+    assert_eq!(program::problems(&other), Vec::<String>::new());
+    let functions = "fn f(n: i32) -> i32 { if n <= 0 { 0 } else { g(n - 1) } }\n\
+                     fn g(n: i32) -> i32 { if n <= 0 { 1 } else { f(n - 1) } }\n";
+    let compilation = program::compile(functions);
+    assert!(program::problems(&compilation).is_empty());
+    assert!(compilation.program.is_some());
+}
+
+// [ARC-28]
+#[test]
+fn errors_in_one_function_do_not_stop_the_others() {
+    let both = problems(
+        "type Tx = { id: i32 }\n\
+         fn bad(tx: local Tx) -> i32 { tx }\n\
+         fn other() -> i32 { true }\n",
+    );
+    let errors = both.lines().filter(|line| line.contains("error[TYP-15]"));
+    assert_eq!(errors.count(), 2, "{both}");
+    assert!(!both.contains("MODE-05"), "{both}");
+    let modes = problems(
+        "type Tx = { id: i32 }\n\
+         fn saves(tx: local Tx) -> Tx { tx }\n\
+         fn other() -> i32 { true }\n",
+    );
+    assert!(modes.contains("error[MODE-05]"), "{modes}");
+    assert!(modes.contains("error[TYP-15]"), "{modes}");
+}
+
+// [ARC-21]
+#[test]
+fn warnings_do_not_stop_the_program_but_errors_do() {
+    let warning = program::compile("fn f() -> Unit { let x = 1 }\n");
+    let found = program::problems(&warning);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(found[0].contains("warning[ARC-21]"), "{found:?}");
+    assert!(warning.program.is_some());
+    let error = program::compile("fn f() -> Unit { let x: i32 = true }\n");
+    assert!(!program::problems(&error).is_empty());
+    assert!(error.program.is_none());
+}
+
+// [MOD-20]
+#[test]
+fn system_effects_are_not_in_the_prelude() {
+    for code in [
+        "fn main() -> Unit does Console { Console.print_line(\"a\") }\n",
+        "fn main() -> Unit does Clock { let _ = Clock.now() }\n",
+        "fn main() -> Unit does Random { let _ = Random.bytes(1) }\n",
+        "fn main() -> Unit does Env { let _ = Env.args() }\n",
+        "fn main() -> Unit does Files { Files.remove(\"a\") }\n",
+    ] {
+        let found = problems(code);
+        assert!(found.contains("error[MOD-24]"), "{code}\n{found}");
+    }
+}
