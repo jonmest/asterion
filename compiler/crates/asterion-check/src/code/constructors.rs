@@ -422,6 +422,36 @@ impl Checker<'_, '_> {
         Err(self.report(report))
     }
 
+    /// The type of a constructor that is not called: a function if it has positional fields.
+    pub(crate) fn uncalled(
+        &mut self,
+        id: ExprId,
+        constructor: Constructor,
+        want: Option<TyId>,
+        node: NodeId,
+    ) -> TyId {
+        let instance = match self.instance(constructor, want, node) {
+            Ok(instance) => instance,
+            Err(error) => return self.poison(error),
+        };
+        self.found.created.insert(id, instance.creator);
+        self.found.named.extend(instance.with_bounds);
+        match instance.content {
+            Content::Nothing => instance.ty,
+            Content::Positional(parameters) => {
+                let function = Function {
+                    // What a value is made of is kept in it.
+                    local: parameters.iter().map(|_| false).collect(),
+                    parameters,
+                    result: instance.ty,
+                    row: self.unifier.types.pure(),
+                };
+                self.unifier.types.add(Ty::Function(function))
+            }
+            Content::Labeled(fields) => self.needs_fields(instance.name, &fields, node),
+        }
+    }
+
     /// Adds to a report that the type of a variant is not clear that a type written in the `let`
     /// around it can say it, if the type is not known at all there (TYP-40). Later code that uses
     /// the variable does not decide it.

@@ -151,6 +151,12 @@ fn variants_that_wait_for_their_type() {
     assert_snapshot!(report(include_str!("../cases/variants_later.txt")));
 }
 
+// [TYP-40]
+#[test]
+fn variants_that_effects_place() {
+    assert_snapshot!(report(include_str!("../cases/variants_from_effects.txt")));
+}
+
 // [TYP-13]
 #[test]
 fn messages_name_aliases_as_they_are_written() {

@@ -1,13 +1,12 @@
 //! Calls of functions, closures, and constructors (section 3 of the expressions chapter).
 
 use asterion_diag::Report;
-use asterion_resolve::{Argument, Constructor, Expr, ExprId, FunctionOwner, SignatureKind};
+use asterion_resolve::{Argument, Expr, ExprId, FunctionOwner, SignatureKind};
 use asterion_span::{ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
 
 use crate::checked::Use;
 use crate::checker::Checker;
-use crate::code::constructors::Content;
 use crate::types::mismatch::{Because, Want};
 use crate::types::ty::{Function, Ty, TyId};
 use crate::types::unify::VariableKind;
@@ -246,7 +245,9 @@ impl Checker<'_, '_> {
         };
         self.use_result(callable, call.want);
         self.settle_associated_types();
+        let within = self.within.len();
         self.check_arguments(callable, call.arguments, &positions);
+        self.within.truncate(within);
         self.found.arguments.insert(call.id, positions.into());
         self.perform(call.id, callable.row, callable.name);
         callable.result
@@ -394,6 +395,7 @@ impl Checker<'_, '_> {
         for turn in [Turn::First, Turn::Variants, Turn::Closures] {
             if turn == Turn::Variants {
                 self.use_written_parameters(&callable.parameters, arguments, at);
+                self.decide_effects(callable.row);
             }
             for ((argument, position), when) in arguments.iter().zip(at).zip(&turns) {
                 if *when != turn {
@@ -426,7 +428,8 @@ impl Checker<'_, '_> {
 
     /// When an argument is checked. Closures come last, because the other arguments say what their
     /// parameters are (TYP-41). Variants that are written by name alone come before them, but
-    /// after the other arguments if those say what type they belong to (TYP-40).
+    /// after the other arguments and the effects of the call if those say what type they belong to
+    /// (TYP-40).
     fn turn(&self, argument: ExprId, parameter: Option<TyId>) -> Turn {
         if matches!(self.body.expressions[argument].content, Expr::Closure(_)) {
             return Turn::Closures;
@@ -454,35 +457,6 @@ impl Checker<'_, '_> {
         }
         let error = self.broken(node, "this is not a name");
         self.poison(error)
-    }
-
-    fn uncalled(
-        &mut self,
-        id: ExprId,
-        constructor: Constructor,
-        want: Option<TyId>,
-        node: NodeId,
-    ) -> TyId {
-        let instance = match self.instance(constructor, want, node) {
-            Ok(instance) => instance,
-            Err(error) => return self.poison(error),
-        };
-        self.found.created.insert(id, instance.creator);
-        self.found.named.extend(instance.with_bounds);
-        match instance.content {
-            Content::Nothing => instance.ty,
-            Content::Positional(parameters) => {
-                let function = Function {
-                    // What a value is made of is kept in it.
-                    local: parameters.iter().map(|_| false).collect(),
-                    parameters,
-                    result: instance.ty,
-                    row: self.unifier.types.pure(),
-                };
-                self.unifier.types.add(Ty::Function(function))
-            }
-            Content::Labeled(fields) => self.needs_fields(instance.name, &fields, node),
-        }
     }
 
     fn constant(&mut self, item: ItemId, node: NodeId) -> TyId {

@@ -13,6 +13,7 @@ use asterion_spec::SpecRule;
 use crate::checked::{Checked, ClauseTypes};
 use crate::code::effects::bounds::Bounded;
 use crate::code::effects::generics;
+use crate::code::effects::operations::Within;
 use crate::code::effects::resume::{Impossible, Resume};
 use crate::code::effects::scopes::{Allowed, Limit, Need, Performed, Scope};
 use crate::code::literals::Number;
@@ -69,6 +70,8 @@ pub(crate) struct Checker<'program, 'body> {
     pub(crate) clause_types: Vec<ClauseTypes>,
     /// For each `let` whose value is being checked, its pattern if no type is written for it.
     pub(crate) lets: Vec<Option<PatternId>>,
+    /// The calls whose closures are being checked, from the outermost to the innermost.
+    pub(crate) within: Vec<Within>,
 }
 
 /// `?name`
@@ -117,6 +120,7 @@ pub fn check_body(
         choices: Vec::new(),
         clause_types,
         lets: Vec::new(),
+        within: Vec::new(),
     };
     let enclosing = signature.enclosing;
     let is_broken = enclosing

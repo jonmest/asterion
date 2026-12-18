@@ -180,9 +180,6 @@ pub fn unknown_variant(name: Symbol, names: &Names<'_>, place: Anchor) -> Report
     let text = names.program.text(name);
     let found = names.find(name);
     let location = Location::Node(place);
-    if let Some(report) = found.and_then(|found| creates_nothing(found, &text, names, location)) {
-        return report;
-    }
     let variants = variants_in_scope(names, place.item.file);
     let mut options: Vec<String> = Vec::new();
     for (owner, variant) in &variants {
@@ -192,8 +189,16 @@ pub fn unknown_variant(name: Symbol, names: &Names<'_>, place: Anchor) -> Report
     }
     if !options.is_empty() {
         let message = format!("it is not clear which type the variant `{text}` belongs to");
-        return Report::new(SpecRule::TYP_40, location, message)
+        let report = Report::new(SpecRule::TYP_40, location, message)
             .note(format!("write {}", options.join(" or ")));
+        // A trait, an effect, or a type is not a value, so it does not hide the variant.
+        return match found.and_then(kind) {
+            Some(what) => report.note(format!("`{text}` is also {what}, which is not a value")),
+            None => report,
+        };
+    }
+    if let Some(report) = found.and_then(|found| creates_nothing(found, &text, names, location)) {
+        return report;
     }
     let own = names.own.names().iter();
     let prelude = names.prelude.into_iter().flat_map(ModuleScope::names);
@@ -252,19 +257,26 @@ fn creates_nothing(
         Location::Node(anchor) => !item.is_open_to(anchor.item.file),
         Location::Text(_) => false,
     };
-    let what = match definition {
-        Definition::Type(id) if names.program.item(id).is_some_and(is_hidden) => {
-            let message = format!("only the module that declares `{text}` can create or open it");
-            return Some(Report::new(SpecRule::MOD_14, place, message));
-        }
-        Definition::Type(_) | Definition::Primitive(_) | Definition::Array => "a type",
-        Definition::Trait(_) => "a trait",
-        Definition::Effect(_) => "an effect",
+    if let Definition::Type(id) = definition
+        && names.program.item(id).is_some_and(is_hidden)
+    {
+        let message = format!("only the module that declares `{text}` can create or open it");
+        return Some(Report::new(SpecRule::MOD_14, place, message));
+    }
+    let what = kind(definition)?;
+    let message = format!("`{text}` is {what}, not a value");
+    Some(Report::new(SpecRule::MOD_24, place, message))
+}
+
+/// What a name that is not a value is: `a trait`.
+fn kind(definition: Definition) -> Option<&'static str> {
+    match definition {
+        Definition::Type(_) | Definition::Primitive(_) | Definition::Array => Some("a type"),
+        Definition::Trait(_) => Some("a trait"),
+        Definition::Effect(_) => Some("an effect"),
         Definition::Module(_)
         | Definition::Function(_)
         | Definition::Const(_)
-        | Definition::Error(_) => return None,
-    };
-    let message = format!("`{text}` is {what}, not a value");
-    Some(Report::new(SpecRule::MOD_24, place, message))
+        | Definition::Error(_) => None,
+    }
 }

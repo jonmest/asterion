@@ -1,0 +1,125 @@
+// The effects of a call say which type a variant among its arguments belongs to, when the code
+// around the call can have only one effect of that name.
+
+import types/messages with Level, Msg
+
+effect Page[M] {
+  fn click(message: M) -> Unit
+  fn typed(make: fn(String) -> M) -> Unit
+}
+
+effect Note[N] {
+  fn note(value: N) -> Unit
+}
+
+effect Tick {
+  fn tick() -> Unit
+}
+
+fn on_click[M](message: M) -> Unit does Page[M] { Page.click(message) }
+
+fn on_input[M](make: fn(String) -> M) -> Unit does Page[M] { Page.typed(make) }
+
+fn note[N](value: N) -> Unit does Note[N] { Note.note(value) }
+
+fn section[M, E](title: String, body: fn() -> Unit does (Page[M], E)) -> Unit does Page[M], E {
+  if !title.is_empty() { body() }
+}
+
+/// The messages that `body` gives, in order.
+fn collect[M, E](body: fn() -> Unit does (Page[M], E)) -> Array[M] does E {
+  let mut found = []
+  handle body() {
+    Page.click(message) => {
+      found = found.push(message)
+      resume(())
+    }
+    Page.typed(make) => {
+      found = found.push(make("ab"))
+      resume(())
+    }
+  }
+  found
+}
+
+fn values(body: fn() -> Unit does Page[Msg]) -> Array[i32] { collect(body).map(messages.value) }
+
+fn ticks() -> Unit does Tick {
+  Tick.tick()
+  Tick.tick()
+}
+
+fn view() -> Unit does Page[Msg] {
+  on_click(Go)
+  on_click(Add(2))
+  on_click(Times { by: 3 })
+}
+
+fn nested() -> Unit does Page[Msg] {
+  section("outer") {
+    on_click(Go)
+    section("inner") { on_click(Add(4)) }
+  }
+}
+
+fn typing() -> Unit does Page[Msg] { on_input(Title) }
+
+fn in_a_clause() -> Unit does Page[Msg] {
+  handle ticks() {
+    Tick.tick() => {
+      on_click(Add(5))
+      resume(())
+    }
+  }
+}
+
+fn two_effects() -> Unit does Page[Msg], Note[Level] {
+  on_click(Stop)
+  note(High)
+}
+
+test "the effect of a function says which type the variants of its call belong to" {
+  assert(values(view) == [1, 2, 0])
+}
+
+test "a block after a call has the effects of the parameter, two levels deep" {
+  assert(values(nested) == [1, 4])
+}
+
+test "a variant can stand for the function that creates it" {
+  assert(values(typing) == [2])
+}
+
+test "the clause of a handler has the effects of the code around the handler" {
+  assert(values(in_a_clause) == [5, 5])
+}
+
+test "each effect of a row decides the type of its own variants" {
+  let mut levels = []
+  let shown = handle collect(two_effects) {
+    Note[Level].note(level) => {
+      levels = levels.push(messages.level(level))
+      resume(())
+    }
+  }
+  assert(shown.map(messages.value) == [0])
+  assert(levels == [2])
+}
+
+test "a handler with written type arguments says which type is meant" {
+  let mut found = []
+  handle on_click(Go) {
+    Page[Msg].click(message) => {
+      found = found.push(messages.value(message))
+      resume(())
+    }
+    Page[Msg].typed(_) => resume(())
+  }
+  assert(found == [1])
+}
+
+test "what a closure finds out is known in the next statement" {
+  let shown = collect(fn() view())
+  let more = shown.push(Add(7))
+  assert(more.map(messages.value) == [1, 2, 0, 7])
+}

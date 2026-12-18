@@ -16,3 +16,14 @@ pub fn step(total: i32, msg: Msg) -> i32 {
 }
 
 pub fn value(msg: Msg) -> i32 { step(0, msg) }
+
+pub type Level =
+  | Low
+  | High
+
+pub fn level(level: Level) -> i32 {
+  match level {
+    Low => 1
+    High => 2
+  }
+}

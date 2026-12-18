@@ -1,0 +1,27 @@
+//! file: a
+pub type A = | Go | Stop
+pub type B = | Go | Halt
+//! file: main
+import a with A, B
+effect Page[M] { fn click(message: M) -> Unit }
+fn on_click[M](message: M) -> Unit does Page[M] { Page.click(message) }
+fn run[E](body: fn() -> Unit does E) -> Unit does E { body() }
+fn f() -> Unit does Page[A], Page[B] { on_click(Stop) }
+fn g() -> Unit does Page[A] { let click = fn() on_click(Stop); click() }
+fn h() -> Unit does Page[A] { handle on_click(Stop) { Page.click(_) => resume(()) } }
+fn i() -> Unit { on_click(Stop) }
+fn j() -> Unit does Page[A] { on_click(Halt) }
+fn k() -> Unit does Page[A] { run { on_click(Stop) } }
+fn l() -> Unit does Page[A], Page[B] { run { on_click(Stop) } }
+----
+//! file: a
+pub type Msg = | Add | Fail | Option | Go
+//! file: main
+import a with Msg
+fn f() -> Unit { let _ = Add }
+fn g() -> Unit { let _ = Fail }
+fn h() -> Unit { let _ = Option }
+fn i() -> Msg { Add }
+fn j() -> Array[Msg] { [Fail, Option] }
+----
+fn f() -> Unit { let _ = Add }

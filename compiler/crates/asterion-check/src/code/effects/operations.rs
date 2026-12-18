@@ -7,13 +7,13 @@ use asterion_spec::SpecRule;
 use crate::checker::Checker;
 use crate::code::calls::Callable;
 use crate::code::effects::generics;
-use crate::code::effects::scopes::{Performed, Scope};
+use crate::code::effects::scopes::{Limit, Performed, Scope};
 use crate::found::OperationUse;
 use crate::traits::named;
 use crate::types::parameters;
 use crate::types::rows::Effects;
 use crate::types::ty::{Row, Ty, TyId};
-use crate::types::unify::Comparison;
+use crate::types::unify::{Comparison, VariableId};
 use crate::types::written;
 use crate::types::written::{FunctionTypes, WithBounds, Written};
 
@@ -23,6 +23,13 @@ pub(crate) struct Handled {
     pub(crate) effect: ItemId,
     /// The effect with its type arguments, if they are known.
     pub(crate) version: Option<TyId>,
+}
+
+/// The effects of a call whose closures are being checked. The variable for more effects of `row`
+/// stands for effects among those of the first `scopes` scopes.
+pub(crate) struct Within {
+    row: TyId,
+    scopes: usize,
 }
 
 /// Which version of an effect some code has, such as `State[i32]`.
@@ -138,35 +145,88 @@ impl Checker<'_, '_> {
 
     /// The type arguments of an effect, if the code here can only have one version of it.
     fn only_version(&mut self, effect: ItemId) -> Option<Box<[TyId]>> {
+        let only = self.only_effect(effect)?;
+        if let Ty::Effect(_, arguments) = self.unifier.get(only) {
+            return Some(arguments.clone());
+        }
+        None
+    }
+
+    /// The version of an effect that the code here can have, if it can have only one.
+    fn only_effect(&mut self, effect: ItemId) -> Option<TyId> {
+        let versions = self.versions_here(effect)?;
+        let first = versions.first().copied()?;
+        let is_same = |other: TyId| self.unifier.compare(first, other) == Comparison::Equal;
+        versions.into_iter().all(is_same).then_some(first)
+    }
+
+    /// The versions of an effect that the code here can have, or `None` if they are not all known
+    /// (EFF-03, TYP-40).
+    fn versions_here(&self, effect: ItemId) -> Option<Vec<TyId>> {
         let mut versions = Vec::new();
-        for scope in self.scopes.iter().rev() {
-            match scope {
+        let mut end = self.scopes.len();
+        while let Some(index) = end.checked_sub(1) {
+            end = index;
+            match self.scopes.get(index)? {
                 Scope::Handler { handled, .. } => {
                     let handled = handled.iter().filter(|handled| handled.effect == effect);
                     for handled in handled {
                         versions.push(handled.version?);
                     }
                 }
-                Scope::Function { row, .. } => {
+                Scope::Function { row, limit } => {
                     let effects = self.unifier.effects(*row);
-                    if effects.rest.is_some() || effects.error.is_some() {
+                    if effects.error.is_some() {
                         return None;
                     }
                     let is_version = |ty: &TyId| self.is_version(*ty, effect);
                     versions.extend(effects.known.into_iter().filter(is_version));
-                    break;
+                    if *limit == Limit::Test {
+                        // A test can only fail besides (MOD-23).
+                        return (self.context.fail() != Some(effect)).then_some(versions);
+                    }
+                    let Some(rest) = effects.rest else {
+                        return Some(versions);
+                    };
+                    end = self.scopes_around(rest, index)?;
                 }
             }
         }
-        let first = versions.first().copied()?;
-        let is_same = |other: TyId| self.unifier.compare(first, other) == Comparison::Equal;
-        if !versions.into_iter().all(is_same) {
-            return None;
-        }
-        if let Ty::Effect(_, arguments) = self.unifier.get(first) {
-            return Some(arguments.clone());
-        }
         None
+    }
+
+    /// For the variable for more effects of a closure that is an argument, the number of scopes
+    /// around the call, among whose effects they are.
+    fn scopes_around(&self, rest: VariableId, below: usize) -> Option<usize> {
+        let rows = self.within.iter().rev();
+        let mut rows = rows.filter(|within| within.scopes <= below);
+        let found = rows.find(|within| self.unifier.effects(within.row).rest == Some(rest))?;
+        Some(found.scopes)
+    }
+
+    /// Makes each effect of a call the version of it that the code here can have, if it can have
+    /// only one, so that the variants among the arguments and the code in the closures know their
+    /// types (TYP-40). Then the effects that the variable for more effects of the call stands for
+    /// are known to be among those that the code here can have. What does not fit is reported
+    /// when the effects of the call are added to those of the code here.
+    pub(crate) fn decide_effects(&mut self, row: TyId) {
+        let effects = self.unifier.effects(row);
+        for effect in effects.known {
+            let Ty::Effect(item, _) = self.unifier.get(effect) else {
+                continue;
+            };
+            let only = self.only_effect(*item);
+            if let Some(only) = only
+                && self.unifier.compare(effect, only) == Comparison::Possible
+            {
+                // They can be the same.
+                let _fits = self.unifier.unify(effect, only);
+            }
+        }
+        if effects.rest.is_some() {
+            let scopes = self.scopes.len();
+            self.within.push(Within { row, scopes });
+        }
     }
 
     fn is_version(&self, ty: TyId, effect: ItemId) -> bool {
