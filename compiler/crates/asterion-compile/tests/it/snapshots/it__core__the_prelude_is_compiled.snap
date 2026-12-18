@@ -1374,6 +1374,21 @@ fn replace(#0 text: String, #1 part: String, #2 new: String) {
 fn join(#0 separator: String, #1 parts: Array[String]) text_join(#0, #1)
 fn repeat(#0 text: String, #1 count: usize) text_repeat(#0, #1)
 fn reverse(#0 text: String) text_reverse(#0)
+fn to_upper(#0 text: String) text_to_upper(#0)
+fn to_lower(#0 text: String) text_to_lower(#0)
+fn strip_prefix(#0 text: String, #1 start: String) match starts_with(#0, #1) {
+  true => Option[String].Some { _0: skip(#0, char_count(#1)) }
+  false => Option[String].None { }
+}
+fn strip_suffix(#0 text: String, #1 end: String) match ends_with(#0, #1) {
+  true => Option[String].Some { _0: take(#0, usize.subtract(char_count(#0), char_count(#1))) }
+  false => Option[String].None { }
+}
+fn char_count(#0 text: String) text_char_count(#0)
+fn take(#0 text: String, #1 count: usize) text_take(#0, #1)
+fn skip(#0 text: String, #1 count: usize) text_skip(#0, #1)
+fn pad_start(#0 text: String, #1 count: usize, #2 fill: Char) text_pad_start(#0, #1, #2)
+fn pad_end(#0 text: String, #1 count: usize, #2 fill: Char) text_pad_end(#0, #1, #2)
 fn impl Eq for ParseError.eq(#0 self: ParseError, #1 other: ParseError) match #0 {
   NotANumber{} => match #1 {
     NotANumber{} => true
@@ -1671,6 +1686,30 @@ fn from_code(#0 code: u32) char_from_code(#0)
 fn is_digit(#0 character: Char) match Char.greater_or_equal(#0, '0') {
   true => Char.less_or_equal(#0, '9')
   false => false
+}
+fn is_whitespace(#0 character: Char) match match match Char.equal(#0, ' ') {
+  true => true
+  false => Char.equal(#0, '\t')
+} {
+  true => true
+  false => Char.equal(#0, '\n')
+} {
+  true => true
+  false => Char.equal(#0, '\r')
+}
+fn is_ascii_letter(#0 character: Char) match match Char.greater_or_equal(#0, 'a') {
+  true => Char.less_or_equal(#0, 'z')
+  false => false
+} {
+  true => true
+  false => match Char.greater_or_equal(#0, 'A') {
+    true => Char.less_or_equal(#0, 'Z')
+    false => false
+  }
+}
+fn to_digit(#0 character: Char) match is_digit(#0) {
+  true => Option[u32].Some { _0: u32.subtract(code(#0), 48u32) }
+  false => Option[u32].None { }
 }
 fn impl Eq for Json.eq(#0 self: Json, #1 other: Json) match #0 {
   Null{} => match #1 {

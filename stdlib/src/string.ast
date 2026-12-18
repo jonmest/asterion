@@ -18,6 +18,13 @@ extern "intrinsic" {
   fn text_join(separator: String, parts: Array[String]) -> String does ()
   fn text_repeat(text: String, count: usize) -> String does ()
   fn text_reverse(text: String) -> String does ()
+  fn text_to_upper(text: String) -> String does ()
+  fn text_to_lower(text: String) -> String does ()
+  fn text_char_count(text: String) -> usize does ()
+  fn text_take(text: String, count: usize) -> String does ()
+  fn text_skip(text: String, count: usize) -> String does ()
+  fn text_pad_start(text: String, count: usize, fill: Char) -> String does ()
+  fn text_pad_end(text: String, count: usize, fill: Char) -> String does ()
 }
 
 /// How many bytes the text needs in UTF-8. That is not the number of its characters.
@@ -92,3 +99,36 @@ pub fn repeat(text: String, count: usize) -> String { text_repeat(text, count) }
 
 /// The text with its characters in the opposite order.
 pub fn reverse(text: String) -> String { text_reverse(text) }
+
+/// The text in capital letters, by the rules of Unicode that do not depend on a language.
+pub fn to_upper(text: String) -> String { text_to_upper(text) }
+
+/// The text in small letters, by the rules of Unicode that do not depend on a language.
+pub fn to_lower(text: String) -> String { text_to_lower(text) }
+
+/// The text without `start` at the beginning, or `None` if it does not begin with `start`.
+pub fn strip_prefix(text: String, start: String) -> Option[String] {
+  if text.starts_with(start) { Some(text.skip(start.char_count())) } else { None }
+}
+
+/// The text without `end` at the end, or `None` if it does not end with `end`.
+pub fn strip_suffix(text: String, end: String) -> Option[String] {
+  if text.ends_with(end) { Some(text.take(text.char_count() - end.char_count())) } else { None }
+}
+
+/// The number of characters in the text.
+pub fn char_count(text: String) -> usize { text_char_count(text) }
+
+/// The first `count` characters, or the whole text if it has fewer.
+pub fn take(text: String, count: usize) -> String { text_take(text, count) }
+
+/// The text without its first `count` characters, or empty text if it has fewer.
+pub fn skip(text: String, count: usize) -> String { text_skip(text, count) }
+
+/// The text with `fill` added at the start until it has `count` characters. It is unchanged if it
+/// already has them.
+pub fn pad_start(text: String, count: usize, fill: Char) -> String { text_pad_start(text, count, fill) }
+
+/// The text with `fill` added at the end until it has `count` characters. It is unchanged if it
+/// already has them.
+pub fn pad_end(text: String, count: usize, fill: Char) -> String { text_pad_end(text, count, fill) }

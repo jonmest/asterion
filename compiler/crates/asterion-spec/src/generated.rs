@@ -205,6 +205,8 @@ impl SpecRule {
     pub const TYP_48: Self = Self { id: "TYP-48", text: "**Bits:** Bit operations are functions (`bit_and`, `bit_or`, `bit_xor`, `bit_not`, `shift_left`, `shift_right`). Shifting by the type's width or more panics." };
     /// `TYP-49`
     pub const TYP_49: Self = Self { id: "TYP-49", text: "`String` has no `len()` and cannot be indexed, because both are ambiguous for Unicode text. It offers `byte_len()`, `chars()`, `to_bytes()` for its bytes in UTF-8, and search and split functions. `String.from_bytes(bytes)` returns the text for bytes that are UTF-8, and `None` for others. Strings are compared by Unicode scalar values, on JS as well." };
+    /// `TYP-62`
+    pub const TYP_62: Self = Self { id: "TYP-62", text: "**More functions of text and characters:**\n- `to_upper()` and `to_lower()` give the text in capital and in small letters, by the rules of Unicode that do not depend on a language. One character can become several: `\"ß\".to_upper()` is `\"SS\"`.\n- `strip_prefix(start)` and `strip_suffix(end)` give the text without that part, or `None` if it is not there.\n- `char_count()` is the number of characters. `take(count)` and `skip(count)` give the first characters and the rest. `pad_start(count, fill)` and `pad_end(count, fill)` add the character `fill` until the text has `count` characters, and change nothing if it already has them.\n- A `Char` has `is_whitespace()`, which is true for what `trim` removes, `is_ascii_letter()` for `a` to `z` and `A` to `Z`, and `to_digit()`, which gives `Some` with the number for `0` to `9`." };
     /// `TYP-50`
     pub const TYP_50: Self = Self { id: "TYP-50", text: "`Display` produces text for people and `Debug` for developers. The `Display` text of a whole number is its decimal digits, with `-` before a negative one. That of a floating-point number is the shortest one that gives the same number and has a `.` or an exponent, such as `1.0`, `0.1`, or `1e21`. Numbers of 10^21 and more, and those below 10^-6, have an exponent. The others are `NaN`, `Infinity`, and `-Infinity`. That of a `Bool` is `true` or `false`, and a `Char` or `String` is its own text. `Debug` text looks like the code that creates the value, such as `Order { id: 1, name: \"a\" }`, `Circle(1)`, or `[1, 2]`. A `String` is in quotes there, with the escapes of `[LEX-16]`, and a `Char` as in `[LEX-15]`." };
     /// `EFF-01`
@@ -609,6 +611,7 @@ impl SpecRule {
         Self::TYP_39,
         Self::TYP_48,
         Self::TYP_49,
+        Self::TYP_62,
         Self::TYP_50,
         Self::EFF_01,
         Self::EFF_02,

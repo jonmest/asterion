@@ -1,0 +1,51 @@
+test "text in capital and small letters" {
+  assert("abc".to_upper() == "ABC" && "ABC".to_lower() == "abc")
+  assert("ß".to_upper() == "SS" && "é".to_upper() == "É" && "É".to_lower() == "é")
+  assert("".to_upper() == "" && "".to_lower() == "" && "aBc".to_lower() == "abc")
+}
+
+test "stripping a part at the start or end" {
+  assert("abc".strip_prefix("ab") == Some("c") && "abc".strip_suffix("bc") == Some("a"))
+  assert("abc".strip_prefix("bc") == None && "abc".strip_suffix("ab") == None)
+  assert("abc".strip_prefix("") == Some("abc") && "abc".strip_suffix("") == Some("abc"))
+  assert("abc".strip_prefix("abcd") == None && "abc".strip_suffix("abcd") == None)
+  assert("".strip_prefix("") == Some("") && "".strip_suffix("") == Some(""))
+  assert("abc".strip_prefix("abc") == Some("") && "abc".strip_suffix("abc") == Some(""))
+}
+
+test "counting and cutting characters" {
+  assert("".char_count() == 0 && "a😀é".char_count() == 3 && "aé".char_count() == 2)
+  assert("a😀é".take(0) == "" && "a😀é".take(2) == "a😀" && "a😀é".take(3) == "a😀é")
+  assert("a😀é".take(10) == "a😀é" && "aé".take(2) == "aé" && "".take(4) == "")
+  assert("a😀é".skip(0) == "a😀é" && "a😀é".skip(2) == "é" && "a😀é".skip(3) == "")
+  assert("a😀é".skip(10) == "" && "aé".skip(1) == "é" && "".skip(4) == "")
+}
+
+test "padding text at the start or end" {
+  assert("ab".pad_start(4, '0') == "00ab" && "ab".pad_end(4, '0') == "ab00")
+  assert("ab".pad_start(2, '0') == "ab" && "ab".pad_end(2, '0') == "ab")
+  assert("ab".pad_start(1, '0') == "ab" && "ab".pad_end(1, '0') == "ab")
+  assert("".pad_start(3, 'x') == "xxx" && "".pad_end(3, 'x') == "xxx")
+  assert("😀".pad_start(2, 'é') == "é😀" && "😀".pad_end(2, 'é') == "😀é")
+}
+
+test "spaces, letters, and digits of a character" {
+  assert(
+    ' '.is_whitespace() && '\t'.is_whitespace() && '\n'.is_whitespace() && '\r'.is_whitespace(),
+  )
+  assert(!'\u{A0}'.is_whitespace() && !'\u{2003}'.is_whitespace() && !'a'.is_whitespace())
+  assert(
+    'a'.is_ascii_letter()
+      && 'z'.is_ascii_letter()
+      && 'A'.is_ascii_letter()
+      && 'Z'.is_ascii_letter(),
+  )
+  assert(
+    !'é'.is_ascii_letter()
+      && !'0'.is_ascii_letter()
+      && !'_'.is_ascii_letter()
+      && !'😀'.is_ascii_letter(),
+  )
+  assert('0'.to_digit() == Some(0) && '7'.to_digit() == Some(7) && '9'.to_digit() == Some(9))
+  assert('a'.to_digit() == None && '٣'.to_digit() == None && ' '.to_digit() == None)
+}

@@ -167,11 +167,25 @@ pub enum TextOperation {
     Repeat,
     /// The text with its Unicode scalar values in the opposite order.
     Reverse,
+    /// The text in capital letters, by the rules of Unicode that do not depend on a language (TYP-62).
+    ToUpper,
+    /// The text in small letters, by the rules of Unicode that do not depend on a language (TYP-62).
+    ToLower,
+    /// How many Unicode scalar values the text has, as a `usize` (TYP-62).
+    CharCount,
+    /// The first few Unicode scalar values of the text, as text (TYP-62).
+    Take,
+    /// The text without its first few Unicode scalar values (TYP-62).
+    Skip,
+    /// The text with a character added at the start until it has a number of characters (TYP-62).
+    PadStart,
+    /// The same for the end (TYP-62).
+    PadEnd,
 }
 
 impl TextOperation {
     /// All of them.
-    const ALL: [Self; 12] = [
+    const ALL: [Self; 19] = [
         Self::Contains,
         Self::StartsWith,
         Self::EndsWith,
@@ -184,6 +198,13 @@ impl TextOperation {
         Self::Join,
         Self::Repeat,
         Self::Reverse,
+        Self::ToUpper,
+        Self::ToLower,
+        Self::CharCount,
+        Self::Take,
+        Self::Skip,
+        Self::PadStart,
+        Self::PadEnd,
     ];
 
     /// Its name in code.
@@ -201,6 +222,13 @@ impl TextOperation {
             Self::Join => "text_join",
             Self::Repeat => "text_repeat",
             Self::Reverse => "text_reverse",
+            Self::ToUpper => "text_to_upper",
+            Self::ToLower => "text_to_lower",
+            Self::CharCount => "text_char_count",
+            Self::Take => "text_take",
+            Self::Skip => "text_skip",
+            Self::PadStart => "text_pad_start",
+            Self::PadEnd => "text_pad_end",
         }
     }
 }

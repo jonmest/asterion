@@ -914,6 +914,19 @@ const $ = (() => {
     text_join: (separator, parts) => parts.join(separator),
     text_repeat: (text, count) => text.repeat(count),
     text_reverse: (text) => Array.from(text).reverse().join(""),
+    text_to_upper: (text) => text.toUpperCase(),
+    text_to_lower: (text) => text.toLowerCase(),
+    text_char_count: (text) => Array.from(text).length,
+    text_take: (text, count) => Array.from(text).slice(0, count).join(""),
+    text_skip: (text, count) => Array.from(text).slice(count).join(""),
+    text_pad_start: (text, count, fill) => {
+      const length = Array.from(text).length;
+      return length >= count ? text : fill.repeat(count - length) + text;
+    },
+    text_pad_end: (text, count, fill) => {
+      const length = Array.from(text).length;
+      return length >= count ? text : text + fill.repeat(count - length);
+    },
     is_whole_number: (text) => /^-?[0-9]+$/.test(text),
     is_decimal_number: (text) => /^-?[0-9]+(\.[0-9]+)?([eE][+-]?[0-9]+)?$/.test(text),
     read_f64: (text) => Number(text),

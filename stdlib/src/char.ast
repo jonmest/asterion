@@ -14,3 +14,18 @@ pub fn from_code(code: u32) -> Option[Char] { char_from_code(code) }
 
 /// Whether the character is one of `0` to `9`.
 pub fn is_digit(character: Char) -> Bool { character >= '0' && character <= '9' }
+
+/// Whether the character is one of the spaces, tabs, and line ends that `trim` removes.
+pub fn is_whitespace(character: Char) -> Bool {
+  character == ' ' || character == '\t' || character == '\n' || character == '\r'
+}
+
+/// Whether the character is one of `a` to `z` or `A` to `Z`.
+pub fn is_ascii_letter(character: Char) -> Bool {
+  (character >= 'a' && character <= 'z') || (character >= 'A' && character <= 'Z')
+}
+
+/// The number of the character when it is one of `0` to `9`, or `None` otherwise.
+pub fn to_digit(character: Char) -> Option[u32] {
+  if character.is_digit() { Some(character.code() - 48) } else { None }
+}
