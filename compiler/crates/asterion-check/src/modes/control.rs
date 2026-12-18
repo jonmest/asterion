@@ -199,6 +199,13 @@ impl Values<'_> {
                 Some(_) => Use::Outlived(local),
                 None => Use::Assigned(local),
             };
+            // If only the parameter of a clause is in the way, the message is about it.
+            let is_long_enough = own.is_some_and(|own| limit.scope <= own.scope);
+            let limit = if is_long_enough {
+                limit.of_clause()
+            } else {
+                limit
+            };
             self.problems.push(Problem { limit, how });
         }
         None

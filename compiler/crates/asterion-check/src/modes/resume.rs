@@ -45,6 +45,21 @@ impl Clauses {
     }
 }
 
+impl Limit {
+    /// The same limit for a message about the parameter of a clause that the value needs, also if
+    /// the value is a closure that is `local` for one more reason.
+    pub(super) fn of_clause(self) -> Self {
+        match self.passed.parameter {
+            Some(parameter) if parameter != self.variable => Self {
+                reason: Reason::Uses,
+                variable: parameter,
+                ..self
+            },
+            _ => self,
+        }
+    }
+}
+
 /// A clause of `handle` that is being read.
 pub(super) struct Resumable {
     /// Whether `resume` can have been called by now. The code that passed the arguments has then
@@ -156,16 +171,7 @@ impl Values<'_> {
         if !is_late {
             return;
         }
-        // The message names the parameter of the clause, also if the value is a closure that is
-        // `local` for one more reason.
-        let limit = match limit.passed.parameter {
-            Some(parameter) if parameter != limit.variable => Limit {
-                reason: Reason::Uses,
-                variable: parameter,
-                ..limit
-            },
-            _ => limit,
-        };
+        let limit = limit.of_clause();
         let how = Use::AfterResume;
         self.problems.push(Problem { limit, how });
     }

@@ -417,7 +417,7 @@ fn index_in_a_field_before() -> i32 { handle fills() { Fill.fill(shelf) => { let
 => main:49 error[MODE-04] `body`: `body` is `local`, so it cannot be put into `f`, which can be used for longer
 => main:55 error[MODE-04] `tx`: `tx` is `local`, so it cannot be used after `resume`, when the code that passed it has gone on
 => main:56 error[MODE-04] `copy.id = resume(0)`: `tx` is `local`, so it cannot be used after `resume`, when the code that passed it has gone on
-=> main:67 error[MODE-20] `resume(())`: this closure shares the variable `count`, so it cannot be put into `saved`, which can be used for longer (to use the value that `count` has now, copy it first, as in `let now = count`)
+=> main:67 error[MODE-04] `resume(())`: this closure uses `body`, which is `local`, so it cannot be put into `saved`, which can be used for longer
 => main:83 error[MODE-04] `tx`: `tx` is `local`, so it cannot be used after `resume`, when the code that passed it has gone on
 => main:86 error[MODE-04] `items`: `items` is `local`, so it cannot be used after `resume`, when the code that passed it has gone on
 => main:87 error[MODE-04] `copy[0] = resume(0)`: `items` is `local`, so it cannot be used after `resume`, when the code that passed it has gone on
