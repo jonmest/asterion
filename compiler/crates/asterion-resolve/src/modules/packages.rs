@@ -261,6 +261,28 @@ impl Modules {
         })
     }
 
+    /// The names of the dependencies that the file `from` can import, sorted.
+    #[must_use]
+    pub fn dependency_names(&self, from: FileId) -> Vec<String> {
+        let package = self.package_of(from);
+        let is_test = self.is_test_file(from);
+        let names = self.dependencies.keys();
+        let names = names.filter(|(user, name)| {
+            *user == package && (is_test || !self.for_tests.contains(&(*user, name.clone())))
+        });
+        names.map(|(_, name)| name.clone()).collect()
+    }
+
+    /// Whether `first` begins the path of a module that the file `from` can import, or names a
+    /// dependency of its package.
+    #[must_use]
+    pub fn starts_an_import(&self, from: FileId, first: &str) -> bool {
+        let names = self.dependency_names(from);
+        let mut paths = self.importable_from(from);
+        let begins = |path: &String| path.split('/').next() == Some(first);
+        names.iter().any(|name| name == first) || paths.any(|path| begins(&path))
+    }
+
     /// Whether the package depends on a package with this name (PKG-05).
     pub(super) fn has_dependency(&self, package: PackageId, name: &str) -> bool {
         self.dependencies.contains_key(&(package, name.to_owned()))

@@ -20,8 +20,10 @@ pub fn map[A, B, E](option: local Option[A], change: fn(A) -> B does E) -> Optio
 }
 
 /// Uses `next` to make the next step from the value, if there is one.
-pub fn and_then[A, B, E](option: local Option[A], next: fn(A) -> Option[B] does E) -> Option[B]
-  does E {
+pub fn and_then[A, B, E](
+  option: local Option[A],
+  next: fn(A) -> Option[B] does E,
+) -> Option[B] does E {
   match option {
     Some(value) => next(value)
     None => None

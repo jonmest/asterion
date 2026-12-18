@@ -218,7 +218,38 @@ impl Builder<'_> {
                 None => format!("add `{first}` to the dependencies in `asterion.toml`"),
             });
         }
-        suggest::did_you_mean(report, path, modules.importable_from(self.file))
+        let report = suggest::did_you_mean(report, path, modules.importable_from(self.file));
+        if modules.starts_an_import(self.file, first) {
+            return report;
+        }
+        self.explain_first_part(report, first)
+    }
+
+    /// Says what the first part of an import names, and suggests a close name for it.
+    fn explain_first_part(&self, report: Report, first: &str) -> Report {
+        let modules = self.program.modules;
+        let had_suggestion = !report.notes().is_empty();
+        let mut report = report.note(
+            "the first part of an import names a module of this package, a dependency listed \
+             under `[dependencies]` in `asterion.toml`, or `std`",
+        );
+        let dependencies = modules.dependency_names(self.file);
+        if !dependencies.is_empty() {
+            report = report.note(format!(
+                "this package depends on: {}",
+                dependencies.join(", ")
+            ));
+        }
+        if had_suggestion {
+            return report;
+        }
+        let mut names = dependencies;
+        names.extend(
+            modules
+                .importable_from(self.file)
+                .filter_map(|path| path.split('/').next().map(str::to_owned)),
+        );
+        suggest::did_you_mean(report, first, names.into_iter())
     }
 
     /// Finds `name` in the module `file`, if this module may use it.

@@ -40,10 +40,14 @@ fn line(entry: Entry) -> Doc {
     [content, Doc::Concat(entry.trailing)].into()
 }
 
-/// Formats a function declaration. If its signature does not fit on one line, `does` and the
-/// effects go on the next one (GRM-01), and effects that do not fit there either fill the lines
-/// after it. If the signature without them does not fit either, the parameters break, each on its
-/// own line, before anything in the type of the result does.
+/// How many parameters a signature needs for them to go on lines of their own.
+const MIN_BROKEN_PARAMS: usize = 1;
+
+/// Formats a function declaration (ARC-24). A signature that does not fit on one line puts each
+/// parameter on its own line, and the result and the effects after the closing bracket. If that
+/// line is too long, or there are too few parameters, `does` and the effects go on the next line
+/// instead, and effects that do not fit there either fill the lines after it. The parameters break
+/// before anything in the type of the result does.
 pub(super) fn function(function: &SyntaxNode) -> Doc {
     let kind = function.kind();
     if comments::direct_comments(function).next().is_some() {
@@ -53,19 +57,46 @@ pub(super) fn function(function: &SyntaxNode) -> Doc {
     let body = split_at(&mut head, SyntaxKind::Block);
     let effects = split_at(&mut head, SyntaxKind::DoesKw);
     let signature = split_at(&mut head, SyntaxKind::ParamList);
-    let mut parts = vec![super::join(kind, head), self::signature(kind, signature)];
+    let breaks_params = parameters(&signature) >= MIN_BROKEN_PARAMS;
+    let start = head
+        .iter()
+        .rposition(|child| child.kind() == SyntaxKind::DocComment)
+        .map_or(0, |index| index + 1);
+    let name = head.split_off(start);
+    let docs = super::join(kind, head);
+    let mut signature = self::signature(kind, signature);
+    if !breaks_params {
+        signature = signature.group();
+    }
+    let mut parts = vec![super::join(kind, name), signature];
     if !effects.is_empty() {
         let effects = Doc::from([Doc::Line, super::join(kind, effects)]);
         parts.push(effects.indent().group());
     }
-    if !body.is_empty() {
-        parts.extend([" ".into(), super::join(kind, body)]);
+    let mut whole = Doc::Concat(parts);
+    if breaks_params {
+        whole = whole.group();
     }
-    Doc::Concat(parts)
+    let mut whole = vec![docs, whole];
+    if !body.is_empty() {
+        whole.extend([" ".into(), super::join(kind, body)]);
+    }
+    Doc::Concat(whole)
+}
+
+/// The number of parameters in the list at the start of `signature`.
+fn parameters(signature: &[SyntaxElement]) -> usize {
+    let list = signature.iter().find_map(SyntaxElement::as_node);
+    let list = list.filter(|list| list.kind() == SyntaxKind::ParamList);
+    list.map_or(0, |list| {
+        list.children()
+            .filter(|child| child.kind() == SyntaxKind::Param)
+            .count()
+    })
 }
 
 /// Formats `(a: A, b: B) -> T`. The parameters break together with the type of the result, so that
-/// brackets in that type never break while the parameters could.
+/// brackets in that type never break while the parameters could. The caller groups the result.
 fn signature(kind: SyntaxKind, mut children: Vec<SyntaxElement>) -> Doc {
     let rest = children.split_off(children.len().min(1));
     let params = children.into_iter().find_map(SyntaxElement::into_node);
@@ -77,9 +108,9 @@ fn signature(kind: SyntaxKind, mut children: Vec<SyntaxElement>) -> Doc {
         |style| lists::ungrouped(&params, style),
     );
     if rest.is_empty() {
-        return params.group();
+        return params;
     }
-    Doc::from([params, " ".into(), super::join(kind, rest)]).group()
+    Doc::from([params, " ".into(), super::join(kind, rest)])
 }
 
 /// Splits `children` before the first one of the given kind, and returns the second part.

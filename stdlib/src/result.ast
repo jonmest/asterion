@@ -12,8 +12,10 @@ pub fn is_ok[T, E](result: local Result[T, E]) -> Bool {
 pub fn is_err[T, E](result: local Result[T, E]) -> Bool { !result.is_ok() }
 
 /// Changes the value if it is `Ok`.
-pub fn map[T, U, E, X](result: local Result[T, E], change: fn(T) -> U does X) -> Result[U, E]
-  does X {
+pub fn map[T, U, E, X](
+  result: local Result[T, E],
+  change: fn(T) -> U does X,
+) -> Result[U, E] does X {
   match result {
     Ok(value) => Ok(change(value))
     Err(error) => Err(error)
@@ -21,8 +23,10 @@ pub fn map[T, U, E, X](result: local Result[T, E], change: fn(T) -> U does X) ->
 }
 
 /// Changes the error if it is `Err`.
-pub fn map_err[T, E, F, X](result: local Result[T, E], change: fn(E) -> F does X) -> Result[T, F]
-  does X {
+pub fn map_err[T, E, F, X](
+  result: local Result[T, E],
+  change: fn(E) -> F does X,
+) -> Result[T, F] does X {
   match result {
     Ok(value) => Ok(value)
     Err(error) => Err(change(error))

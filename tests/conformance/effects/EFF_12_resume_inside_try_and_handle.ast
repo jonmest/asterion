@@ -482,8 +482,9 @@ fn fill_store() -> Option[String] does Store {
   Store.pick(["x", "y"])
 }
 
-fn keep_store[E](code: fn() -> Option[String] does (Store, E)) -> (Option[String], Array[String])
-  does E {
+fn keep_store[E](
+  code: fn() -> Option[String] does (Store, E),
+) -> (Option[String], Array[String]) does E {
   let mut seen: Array[String] = []
   let result = handle code() {
     Store.put(key, value) => match try {

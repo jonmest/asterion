@@ -82,8 +82,10 @@ pub effect Net {
 
 /// Listens at `address`, and runs `handler` in a task for each connection, each in a scope of
 /// its own. A failure in a task that `handler` does not handle ends `serve`.
-pub fn serve[E](address: String, handler: kept fn(Connection) -> Unit does (Net, Async, E)) -> Unit
-  does Net, Async, Fail[NetError], E {
+pub fn serve[E](
+  address: String,
+  handler: kept fn(Connection) -> Unit does (Net, Async, E),
+) -> Unit does Net, Async, Fail[NetError], E {
   async.scope(fn(scope) {
     let listener = Net.listen(address)
     defer Net.stop(listener)
@@ -95,8 +97,10 @@ pub fn serve[E](address: String, handler: kept fn(Connection) -> Unit does (Net,
 }
 
 /// Connects to `address`, runs `body` with the connection, and closes it however `body` ends.
-pub fn with_connection[T, E](address: String, body: fn(local Connection) -> T does (Net, E)) -> T
-  does Net, Fail[NetError], E {
+pub fn with_connection[T, E](
+  address: String,
+  body: fn(local Connection) -> T does (Net, E),
+) -> T does Net, Fail[NetError], E {
   let connection = Net.connect(address)
   defer Net.close(connection)
   body(connection)
@@ -138,7 +142,9 @@ fn line_text(connection: local Connection, bytes: local Array[u8]) -> String doe
 }
 
 /// Writes text to a connection as UTF-8.
-pub fn write_text(connection: local Connection, text: local String) -> Unit
-  does Net, Fail[NetError] {
+pub fn write_text(
+  connection: local Connection,
+  text: local String,
+) -> Unit does Net, Fail[NetError] {
   Net.write(connection, text.to_bytes())
 }

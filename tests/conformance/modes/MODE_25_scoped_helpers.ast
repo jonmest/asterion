@@ -31,8 +31,11 @@ fn transaction[T, E](body: fn(local Tx) -> T does E) -> T does Db, Fail[String],
 
 type Outcome[T] = { result: T, events: List[String] }
 
-fn with_db[T, E](fail_begin: Bool, fail_commit: Bool, body: fn() -> T does (Db, E)) -> Outcome[T]
-  does E {
+fn with_db[T, E](
+  fail_begin: Bool,
+  fail_commit: Bool,
+  body: fn() -> T does (Db, E),
+) -> Outcome[T] does E {
   let mut next_id = 0
   let mut open: List[i32] = []
   let mut events: List[String] = []

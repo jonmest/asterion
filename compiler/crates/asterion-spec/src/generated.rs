@@ -440,7 +440,7 @@ impl SpecRule {
     /// `ARC-25`
     pub const ARC_25: Self = Self { id: "ARC-25", text: "**Reproducible builds:** The same source, lock file, and compiler version SHALL give byte-for-byte the same output, on every machine and in every directory. The output contains no time, no name of a machine or a user, and no path outside of the program." };
     /// `ARC-24`
-    pub const ARC_24: Self = Self { id: "ARC-24", text: "**Formatting:** `asterion fmt` has one style and no options. Formatting SHALL NOT change the meaning of a program or lose comments, and formatting twice gives the same result as once." };
+    pub const ARC_24: Self = Self { id: "ARC-24", text: "**Formatting:** `asterion fmt` has one style and no options. Formatting SHALL NOT change the meaning of a program or lose comments, and formatting twice gives the same result as once. A function signature is written on one line if it fits. If it does not and it has parameters, each parameter goes on its own line, and the result and the effects follow the closing bracket: `) -> Option[T] does E {`. If that line is too long, or there are no parameters, `does` and the effects go on a line of their own, indented, and effects that do not fit there fill the lines after it." };
     /// `ARC-18`
     pub const ARC_18: Self = Self { id: "ARC-18", text: "**Targets:** A target is what a program is turned into: JavaScript or machine code. The same program SHALL give the same results on every target." };
     /// `GRM-01`

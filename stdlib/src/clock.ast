@@ -318,8 +318,11 @@ fn written_year(characters: local Array[Char]) -> (i64, usize) does Fail[TimePro
 }
 
 /// One of `marks`, and then two digits.
-fn field(characters: local Array[Char], at: usize, marks: local Array[Char]) -> i64
-  does Fail[TimeProblem] {
+fn field(
+  characters: local Array[Char],
+  at: usize,
+  marks: local Array[Char],
+) -> i64 does Fail[TimeProblem] {
   match characters.get(at) {
     Some(mark) if marks.contains(mark) => digits(characters, at + 1, 2)
     Some(_) | None => Fail.raise(NotATime)

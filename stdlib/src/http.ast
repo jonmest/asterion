@@ -264,8 +264,10 @@ pub fn with_text(request: local Request, text: local String) -> Request {
 
 /// Opens a stream for `request`, runs `body` with it, and closes it however `body` ends. The
 /// stream cannot be kept.
-pub fn with_stream[T, E](request: Request, body: fn(local Stream) -> T does (Http, E)) -> T
-  does Http, Fail[HttpError], E {
+pub fn with_stream[T, E](
+  request: Request,
+  body: fn(local Stream) -> T does (Http, E),
+) -> T does Http, Fail[HttpError], E {
   let stream = Http.open(request)
   defer Http.close(stream)
   body(stream)

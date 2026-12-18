@@ -26,8 +26,10 @@ fn with_clock[T, E](start_ms: i64, body: fn() -> T does (Clock, E)) -> T does E 
   }
 }
 
-fn with_fake_http[T, E](table: Array[FakeRoute], body: fn() -> T does (Http, E)) -> T
-  does (Async, E) {
+fn with_fake_http[T, E](
+  table: Array[FakeRoute],
+  body: fn() -> T does (Http, E),
+) -> T does (Async, E) {
   let mut next_stream = 0
   let mut streams: Array[FakeStream] = []
   handle body() {

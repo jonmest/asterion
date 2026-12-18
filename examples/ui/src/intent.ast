@@ -65,8 +65,10 @@ pub fn screen[Msg, E](title: String, body: fn() -> Unit does (Ui[Msg], E)) -> Un
   part(Screen(title), body)
 }
 
-pub fn section[Msg, E](title: String, body: fn() -> Unit does (Ui[Msg], E)) -> Unit
-  does Ui[Msg], E {
+pub fn section[Msg, E](
+  title: String,
+  body: fn() -> Unit does (Ui[Msg], E),
+) -> Unit does Ui[Msg], E {
   part(Section(title), body)
 }
 
@@ -74,8 +76,11 @@ pub fn list[Msg, E](body: fn() -> Unit does (Ui[Msg], E)) -> Unit does Ui[Msg], 
   part(List, body)
 }
 
-pub fn row[Msg, E](key: String, title: String, body: fn() -> Unit does (Ui[Msg], E)) -> Unit
-  does Ui[Msg], E {
+pub fn row[Msg, E](
+  key: String,
+  title: String,
+  body: fn() -> Unit does (Ui[Msg], E),
+) -> Unit does Ui[Msg], E {
   part(Row { key, title }, body)
 }
 
@@ -83,13 +88,19 @@ pub fn actions[Msg, E](body: fn() -> Unit does (Ui[Msg], E)) -> Unit does Ui[Msg
   part(Actions, body)
 }
 
-pub fn field[Msg](label: String, value: String, on_change: kept fn(String) -> Msg) -> Unit
-  does Ui[Msg] {
+pub fn field[Msg](
+  label: String,
+  value: String,
+  on_change: kept fn(String) -> Msg,
+) -> Unit does Ui[Msg] {
   Ui.show(Field { label, value, size: OneLine, on_change })
 }
 
-pub fn long_field[Msg](label: String, value: String, on_change: kept fn(String) -> Msg) -> Unit
-  does Ui[Msg] {
+pub fn long_field[Msg](
+  label: String,
+  value: String,
+  on_change: kept fn(String) -> Msg,
+) -> Unit does Ui[Msg] {
   Ui.show(Field { label, value, size: Long, on_change })
 }
 

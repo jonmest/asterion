@@ -58,8 +58,10 @@ pub fn find[T, E](items: local List[T], condition: fn(T) -> Bool does E) -> Opti
 
 /// The position of the first element for which `condition` is true, counted from zero, or `None`
 /// if none fits.
-pub fn position[T, E](items: local List[T], condition: fn(T) -> Bool does E) -> Option[usize]
-  does E {
+pub fn position[T, E](
+  items: local List[T],
+  condition: fn(T) -> Bool does E,
+) -> Option[usize] does E {
   position_from(items, condition, 0)
 }
 
@@ -272,8 +274,10 @@ extern "intrinsic" {
 pub fn to_array[T](items: local List[T]) -> Array[T] { array_from_list(items) }
 
 /// The first value that `change` gives as `Some`, or `None` if it never does.
-pub fn find_map[A, B, E](items: local List[A], change: fn(A) -> Option[B] does E) -> Option[B]
-  does E {
+pub fn find_map[A, B, E](
+  items: local List[A],
+  change: fn(A) -> Option[B] does E,
+) -> Option[B] does E {
   match items {
     [] => None
     [head, ..rest] => match change(head) {
@@ -284,8 +288,10 @@ pub fn find_map[A, B, E](items: local List[A], change: fn(A) -> Option[B] does E
 }
 
 /// Changes each element into an `Option`, and keeps the values of the `Some` ones.
-pub fn filter_map[A, B, E](items: local List[A], change: fn(A) -> Option[B] does E) -> List[B]
-  does E {
+pub fn filter_map[A, B, E](
+  items: local List[A],
+  change: fn(A) -> Option[B] does E,
+) -> List[B] does E {
   reverse(filter_map_into(items, change, []))
 }
 
@@ -317,8 +323,10 @@ fn flatten_into[T](items: local List[List[T]], done: List[T]) -> List[T] {
 
 /// A pair of the elements for which `condition` is true and those for which it is false, each in
 /// order.
-pub fn partition[T, E](items: local List[T], condition: fn(T) -> Bool does E) -> (List[T], List[T])
-  does E {
+pub fn partition[T, E](
+  items: local List[T],
+  condition: fn(T) -> Bool does E,
+) -> (List[T], List[T]) does E {
   let (fitting, others) = partition_into(items, condition, [], [])
   (reverse(fitting), reverse(others))
 }

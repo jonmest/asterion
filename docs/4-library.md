@@ -135,8 +135,10 @@ fn find[T, E](items: local Array[T], condition: fn(T) -> Bool does E) -> Option[
 
 /// The position of the first element for which `condition` is true, counted from zero, or `None`
 /// if none fits.
-fn position[T, E](items: local Array[T], condition: fn(T) -> Bool does E) -> Option[usize]
-  does E
+fn position[T, E](
+  items: local Array[T],
+  condition: fn(T) -> Bool does E,
+) -> Option[usize] does E
 
 /// Whether `condition` is true for at least one element.
 fn any[T, E](items: local Array[T], condition: fn(T) -> Bool does E) -> Bool does E
@@ -165,8 +167,10 @@ fn map[A, B, E](items: local Array[A], change: fn(A) -> B does E) -> Array[B] do
 fn filter[T, E](items: local Array[T], condition: fn(T) -> Bool does E) -> Array[T] does E
 
 /// Changes each element into an array, and joins the results in order.
-fn flat_map[A, B, E](items: local Array[A], change: fn(A) -> Array[B] does E) -> Array[B]
-  does E
+fn flat_map[A, B, E](
+  items: local Array[A],
+  change: fn(A) -> Array[B] does E,
+) -> Array[B] does E
 
 /// Combines all elements into one value. It begins with `start`, and adds one element at a time.
 fn fold[T, R, E](items: local Array[T], start: R, combine: fn(R, T) -> R does E) -> R does E
@@ -213,12 +217,16 @@ fn slice[T](items: local Array[T], from: usize, to: usize) -> Array[T]
 fn to_list[T](items: local Array[T]) -> List[T]
 
 /// The first value that `change` gives as `Some`, or `None` if it never does.
-fn find_map[A, B, E](items: local Array[A], change: fn(A) -> Option[B] does E) -> Option[B]
-  does E
+fn find_map[A, B, E](
+  items: local Array[A],
+  change: fn(A) -> Option[B] does E,
+) -> Option[B] does E
 
 /// Changes each element into an `Option`, and keeps the values of the `Some` ones.
-fn filter_map[A, B, E](items: local Array[A], change: fn(A) -> Option[B] does E) -> Array[B]
-  does E
+fn filter_map[A, B, E](
+  items: local Array[A],
+  change: fn(A) -> Option[B] does E,
+) -> Array[B] does E
 
 /// An array with the elements of each inner array, in order.
 fn flatten[T](items: local Array[Array[T]]) -> Array[T]
@@ -268,8 +276,10 @@ pub effect Async {
 fn scope[T, E](body: fn(local Scope[E]) -> T does (Async, E)) -> T does (Async, E)
 
 /// Starts `task` in `scope` and gives a `Task` to wait for its result.
-fn spawn[T, E](scope: local Scope[E], task: kept fn() -> T does (Async, E)) -> Task[T]
-  does Async
+fn spawn[T, E](
+  scope: local Scope[E],
+  task: kept fn() -> T does (Async, E),
+) -> Task[T] does Async
 
 /// Starts `task` in `scope` without returning a value to wait on.
 fn start[E](scope: local Scope[E], task: kept fn() -> Unit does (Async, E)) -> Unit does Async
@@ -282,8 +292,10 @@ fn check() -> Unit does Async
 
 /// Runs `body` and gives `Some` with its result, or cancels `body` and gives `None` when `limit`
 /// is up.
-fn timeout[T, E](limit: Duration, body: fn() -> T does (Async, E)) -> Option[T]
-  does (Async, E)
+fn timeout[T, E](
+  limit: Duration,
+  body: fn() -> T does (Async, E),
+) -> Option[T] does (Async, E)
 
 /// Runs `body` with tasks taking turns in start order and a clock that jumps to the next timer.
 fn simulate[T, E](body: fn() -> T does (Async, E)) -> T does E
@@ -703,8 +715,11 @@ fn file(number: i32) -> File
 fn number(file: local File) -> i32
 
 /// Opens a file, runs `body` with it, and closes it however `body` ends. The file cannot be kept.
-fn with_file[T, E](path: String, mode: Mode, body: fn(local File) -> T does (Files, E)) -> T
-  does Files, Fail[FileError], E
+fn with_file[T, E](
+  path: String,
+  mode: Mode,
+  body: fn(local File) -> T does (Files, E),
+) -> T does Files, Fail[FileError], E
 
 /// The whole content of a file.
 fn read_bytes(path: String) -> Array[u8] does Files, Fail[FileError]
@@ -910,8 +925,10 @@ fn with_text(request: local Request, text: local String) -> Request
 
 /// Opens a stream for `request`, runs `body` with it, and closes it however `body` ends. The
 /// stream cannot be kept.
-fn with_stream[T, E](request: Request, body: fn(local Stream) -> T does (Http, E)) -> T
-  does Http, Fail[HttpError], E
+fn with_stream[T, E](
+  request: Request,
+  body: fn(local Stream) -> T does (Http, E),
+) -> T does Http, Fail[HttpError], E
 
 /// Sends `request`, reads its whole body, and closes the stream.
 fn send(request: Request) -> Response does Http, Fail[HttpError]
@@ -1351,13 +1368,17 @@ fn expected[T](what: local String, found: local Json) -> T does Fail[DecodeError
 
 /// Runs `decode`. If it fails, the place of the failure is inside of the field `name`. A name that
 /// is not a plain word is shown as `["the name"]`, so that it cannot be taken for something else.
-fn inside[T](name: local String, decode: fn() -> T does Fail[DecodeError]) -> T
-  does Fail[DecodeError]
+fn inside[T](
+  name: local String,
+  decode: fn() -> T does Fail[DecodeError],
+) -> T does Fail[DecodeError]
 
 /// Runs `decode`. If it fails, the place of the failure is inside of the element at `position` of
 /// a list: `[3]`.
-fn inside_element[T](position: usize, decode: fn() -> T does Fail[DecodeError]) -> T
-  does Fail[DecodeError]
+fn inside_element[T](
+  position: usize,
+  decode: fn() -> T does Fail[DecodeError],
+) -> T does Fail[DecodeError]
 
 /// Reads the field `name` of an object. A field that is not there is read as `null`, which only
 /// fits a type that has `null` (TYP-39).
@@ -1367,13 +1388,18 @@ fn decode_field[T: Decode](json: Json, name: local String) -> T does Fail[Decode
 fn decode_variant(json: Json) -> String does Fail[DecodeError]
 
 /// Reads the value at `position` of a variant that has `count` values without names (TYP-26).
-fn decode_value[T: Decode](json: local Json, position: usize, count: usize) -> T
-  does Fail[DecodeError]
+fn decode_value[T: Decode](
+  json: local Json,
+  position: usize,
+  count: usize,
+) -> T does Fail[DecodeError]
 
 /// Passes a value that was read to the function that checks the values of an opaque type. If the
 /// function fails, reading fails with the text of its error (MOD-21).
-fn checked[A, T, X: Display](value: A, check: fn(A) -> T does Fail[X]) -> T
-  does Fail[DecodeError]
+fn checked[A, T, X: Display](
+  value: A,
+  check: fn(A) -> T does Fail[X],
+) -> T does Fail[DecodeError]
 
 /// Fails because a sum type has no variant with this name (TYP-39).
 fn unknown_variant[T](name: local String) -> T does Fail[DecodeError]
@@ -1402,8 +1428,10 @@ fn find[T, E](items: local List[T], condition: fn(T) -> Bool does E) -> Option[T
 
 /// The position of the first element for which `condition` is true, counted from zero, or `None`
 /// if none fits.
-fn position[T, E](items: local List[T], condition: fn(T) -> Bool does E) -> Option[usize]
-  does E
+fn position[T, E](
+  items: local List[T],
+  condition: fn(T) -> Bool does E,
+) -> Option[usize] does E
 
 /// Whether `condition` is true for at least one element.
 fn any[T, E](items: local List[T], condition: fn(T) -> Bool does E) -> Bool does E
@@ -1465,20 +1493,26 @@ fn sort_by[T](items: local List[T], compare: fn(T, T) -> Ordering) -> List[T]
 fn to_array[T](items: local List[T]) -> Array[T]
 
 /// The first value that `change` gives as `Some`, or `None` if it never does.
-fn find_map[A, B, E](items: local List[A], change: fn(A) -> Option[B] does E) -> Option[B]
-  does E
+fn find_map[A, B, E](
+  items: local List[A],
+  change: fn(A) -> Option[B] does E,
+) -> Option[B] does E
 
 /// Changes each element into an `Option`, and keeps the values of the `Some` ones.
-fn filter_map[A, B, E](items: local List[A], change: fn(A) -> Option[B] does E) -> List[B]
-  does E
+fn filter_map[A, B, E](
+  items: local List[A],
+  change: fn(A) -> Option[B] does E,
+) -> List[B] does E
 
 /// A list with the elements of each inner list, in order.
 fn flatten[T](items: local List[List[T]]) -> List[T]
 
 /// A pair of the elements for which `condition` is true and those for which it is false, each in
 /// order.
-fn partition[T, E](items: local List[T], condition: fn(T) -> Bool does E) -> (List[T], List[T])
-  does E
+fn partition[T, E](
+  items: local List[T],
+  condition: fn(T) -> Bool does E,
+) -> (List[T], List[T]) does E
 
 /// The elements ordered by the key that `key` gives. Elements with equal keys keep their order.
 fn sort_by_key[T, K: Ord](items: local List[T], key: fn(T) -> K) -> List[T]
@@ -1551,17 +1585,24 @@ fn first[K, V](map: local Map[K, V]) -> Option[(K, V)]
 fn last[K, V](map: local Map[K, V]) -> Option[(K, V)]
 
 /// Changes the value of each entry, in the order of the keys.
-fn map_values[K, V, B, E](map: local Map[K, V], change: fn(K, V) -> B does E) -> Map[K, B]
-  does E
+fn map_values[K, V, B, E](
+  map: local Map[K, V],
+  change: fn(K, V) -> B does E,
+) -> Map[K, B] does E
 
 /// Keeps the entries for which `condition` is true, in the order of the keys.
-fn filter[K, V, E](map: local Map[K, V], condition: fn(K, V) -> Bool does E) -> Map[K, V]
-  does E
+fn filter[K, V, E](
+  map: local Map[K, V],
+  condition: fn(K, V) -> Bool does E,
+) -> Map[K, V] does E
 
 /// Combines all entries into one value, in the order of the keys. It begins with `start`, and
 /// adds one entry at a time.
-fn fold[K, V, R, E](map: local Map[K, V], start: R, combine: fn(R, K, V) -> R does E) -> R
-  does E
+fn fold[K, V, R, E](
+  map: local Map[K, V],
+  start: R,
+  combine: fn(R, K, V) -> R does E,
+) -> R does E
 
 /// A map with the entries of both maps. Where both have a key that is equal by `Ord`, the key
 /// of this map stays and the value from `other` wins.
@@ -1652,19 +1693,25 @@ fn peer(connection: local Connection) -> String
 
 /// Listens at `address`, and runs `handler` in a task for each connection, each in a scope of
 /// its own. A failure in a task that `handler` does not handle ends `serve`.
-fn serve[E](address: String, handler: kept fn(Connection) -> Unit does (Net, Async, E)) -> Unit
-  does Net, Async, Fail[NetError], E
+fn serve[E](
+  address: String,
+  handler: kept fn(Connection) -> Unit does (Net, Async, E),
+) -> Unit does Net, Async, Fail[NetError], E
 
 /// Connects to `address`, runs `body` with the connection, and closes it however `body` ends.
-fn with_connection[T, E](address: String, body: fn(local Connection) -> T does (Net, E)) -> T
-  does Net, Fail[NetError], E
+fn with_connection[T, E](
+  address: String,
+  body: fn(local Connection) -> T does (Net, E),
+) -> T does Net, Fail[NetError], E
 
 /// The next line of a connection without its line end, or `None` when the other side has ended.
 fn read_line(connection: local Connection) -> Option[String] does Net, Fail[NetError]
 
 /// Writes text to a connection as UTF-8.
-fn write_text(connection: local Connection, text: local String) -> Unit
-  does Net, Fail[NetError]
+fn write_text(
+  connection: local Connection,
+  text: local String,
+) -> Unit does Net, Fail[NetError]
 ```
 
 ## `std/number`
@@ -1695,8 +1742,10 @@ fn is_none[T](option: local Option[T]) -> Bool
 fn map[A, B, E](option: local Option[A], change: fn(A) -> B does E) -> Option[B] does E
 
 /// Uses `next` to make the next step from the value, if there is one.
-fn and_then[A, B, E](option: local Option[A], next: fn(A) -> Option[B] does E) -> Option[B]
-  does E
+fn and_then[A, B, E](
+  option: local Option[A],
+  next: fn(A) -> Option[B] does E,
+) -> Option[B] does E
 
 /// Keeps the value only if `condition` is true.
 fn filter[A, E](option: local Option[A], condition: fn(A) -> Bool does E) -> Option[A] does E
@@ -1776,12 +1825,16 @@ fn is_ok[T, E](result: local Result[T, E]) -> Bool
 fn is_err[T, E](result: local Result[T, E]) -> Bool
 
 /// Changes the value if it is `Ok`.
-fn map[T, U, E, X](result: local Result[T, E], change: fn(T) -> U does X) -> Result[U, E]
-  does X
+fn map[T, U, E, X](
+  result: local Result[T, E],
+  change: fn(T) -> U does X,
+) -> Result[U, E] does X
 
 /// Changes the error if it is `Err`.
-fn map_err[T, E, F, X](result: local Result[T, E], change: fn(E) -> F does X) -> Result[T, F]
-  does X
+fn map_err[T, E, F, X](
+  result: local Result[T, E],
+  change: fn(E) -> F does X,
+) -> Result[T, F] does X
 
 /// Uses `next` to make the next step from the value if it is `Ok`.
 fn and_then[T, U, E, X](

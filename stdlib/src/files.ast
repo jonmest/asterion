@@ -94,8 +94,11 @@ pub effect Files {
 }
 
 /// Opens a file, runs `body` with it, and closes it however `body` ends. The file cannot be kept.
-pub fn with_file[T, E](path: String, mode: Mode, body: fn(local File) -> T does (Files, E)) -> T
-  does Files, Fail[FileError], E {
+pub fn with_file[T, E](
+  path: String,
+  mode: Mode,
+  body: fn(local File) -> T does (Files, E),
+) -> T does Files, Fail[FileError], E {
   let file = Files.open(path, mode)
   defer Files.close(file)
   body(file)

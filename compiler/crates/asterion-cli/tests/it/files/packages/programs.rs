@@ -289,6 +289,50 @@ fn an_import_of_a_dependency_of_a_dependency_says_which_line_to_add() {
     );
 }
 
+// [MOD-08]
+#[test]
+fn an_import_of_an_unknown_first_part_says_what_the_first_part_names() {
+    let shop = |import: &str| {
+        let main = format!("import {import}\n\nfn main() -> Unit {{ }}\n");
+        helpers::problem(
+            "packages_first_part",
+            &[
+                ("shop/asterion.toml", &manifest("shop", &["money"])),
+                ("shop/src/main.ast", &main),
+                ("money/asterion.toml", &manifest("money", &[])),
+                ("money/src/lib.ast", "pub fn one() -> i32 { 100 }\n"),
+            ],
+        )
+    };
+    let unknown = shop("ui/page");
+    assert!(
+        unknown.contains("error[MOD-08]: there is no module `ui/page`"),
+        "{unknown}"
+    );
+    assert!(
+        unknown.contains(
+            "note: the first part of an import names a module of this package, a dependency \
+             listed under `[dependencies]` in `asterion.toml`, or `std`"
+        ),
+        "{unknown}"
+    );
+    assert!(
+        unknown.contains("note: this package depends on: money"),
+        "{unknown}"
+    );
+    assert!(!unknown.contains("did you mean"), "{unknown}");
+    // A first part with a small mistake is matched to the dependency.
+    let close = shop("mony/rates");
+    assert!(close.contains("note: did you mean `money`?"), "{close}");
+    // The first part exists, so the rest is what is wrong, and the note would not help.
+    let known = shop("money/rates");
+    assert!(
+        known.contains("error[MOD-08]: there is no module `money/rates`"),
+        "{known}"
+    );
+    assert!(!known.contains("the first part of an import"), "{known}");
+}
+
 // [MOD-30]
 #[test]
 fn a_package_can_test_that_a_function_panics() {

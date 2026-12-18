@@ -39,8 +39,10 @@ fn read_file(path: String) -> Option[String] does Files {
   (try files.read_text(path)).ok()
 }
 
-fn log_request(folder: Option[String], request: Request) -> Response
-  does Requests, Notes, Http, Async, Clock, Console, Files {
+fn log_request(
+  folder: Option[String],
+  request: Request,
+) -> Response does Requests, Notes, Http, Async, Clock, Console, Files {
   let started = Clock.now().unix_millis()
   let response = match page.answer(
     folder,

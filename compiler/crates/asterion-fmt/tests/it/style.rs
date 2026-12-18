@@ -138,18 +138,33 @@ fn effects_that_do_not_fit_fill_the_next_lines() {
 
 // [ARC-24]
 #[test]
-fn a_signature_breaks_at_does_then_at_the_parameters() {
-    let moved = "fn with_items[T, E](first_item: Array[Item], body: fn() -> T does (Http, E)) -> \
-                 Option[T]\n  does (Async, E) {\n  body()\n}\n";
+fn a_long_signature_puts_each_parameter_on_a_line() {
+    let code = "fn with_items[T, E](first_item: Array[Item], body: fn() -> T does (Http, E)) -> \
+                Option[T] does (Async, E) {\n  body()\n}\n";
     let written = "fn with_items[T, E](\n  first_item: Array[Item],\n  body: fn() -> T does (Http, \
                    E),\n) -> Option[T] does (Async, E) {\n  body()\n}\n";
-    assert_eq!(tidy(written), moved);
+    assert_eq!(tidy(code), written);
+    assert_eq!(tidy(written), written);
     // The brackets in the type of the result break only after the parameters.
     let code = "fn position_from[T, E](items: List[T], condition: fn(T) -> Bool does E, start_index: \
                 usize) -> Option[usize] does E { f() }\n";
     let broken = "fn position_from[T, E](\n  items: List[T],\n  condition: fn(T) -> Bool does E,\n  \
                   start_index: usize,\n) -> Option[usize] does E { f() }\n";
     assert_eq!(tidy(code), broken);
+}
+
+// [ARC-24]
+#[test]
+fn effects_hang_when_the_closing_line_is_too_long() {
+    let effects = "Env, Console, Clock, Files, Http, HttpServer, Async, Fail[String], Fail[FileError], Fail[HttpError]";
+    let effects_first = effects.trim_end_matches(", Fail[HttpError]");
+    let code = format!(
+        "fn serve_all_of_them(first_item: Array[Item], second_item: Array[Item]) -> Unit does {effects} {{ f() }}\n"
+    );
+    let hung = format!(
+        "fn serve_all_of_them(\n  first_item: Array[Item],\n  second_item: Array[Item],\n) -> Unit\n  does {effects_first},\n    Fail[HttpError] {{ f() }}\n"
+    );
+    assert_eq!(tidy(&code), hung);
 }
 
 // [ARC-24]

@@ -5,8 +5,10 @@ import std/clock with Duration
 import std/http with HttpError, HttpServer, Request, Response
 
 /// Answers `HttpServer` with `requests`, and gives the statuses of the answers in order.
-fn statuses_of[E](requests: Array[Request], body: fn() -> Unit does (HttpServer, E)) -> Array[u16]
-  does Async, E {
+fn statuses_of[E](
+  requests: Array[Request],
+  body: fn() -> Unit does (HttpServer, E),
+) -> Array[u16] does Async, E {
   let mut index = 0
   let mut number = 0
   let mut statuses: Array[u16] = []

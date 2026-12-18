@@ -34,8 +34,10 @@ pub effect Page[Msg] {
 }
 
 /// The element `name` with what `body` emits inside it.
-pub fn element[Msg, E](name: String, body: fn() -> Unit does (Page[Msg], E)) -> Unit
-  does Page[Msg], E {
+pub fn element[Msg, E](
+  name: String,
+  body: fn() -> Unit does (Page[Msg], E),
+) -> Unit does Page[Msg], E {
   Page.open(name)
   body()
   Page.close()
@@ -135,8 +137,10 @@ fn changed[A, B](attribute: Attribute[A], change: kept fn(A) -> B) -> Attribute[
 /// Uses a part with messages of its own type in a page of another one: each message of `body`
 /// becomes a message of the page through `change`, such as `wrap(Msg.Cart) { cart.view(c) }`.
 /// This is a handler, not an operation: it passes everything on to the `Page` around it.
-pub fn wrap[A, B, E](change: kept fn(A) -> B, body: fn() -> Unit does (Page[A], E)) -> Unit
-  does Page[B], E {
+pub fn wrap[A, B, E](
+  change: kept fn(A) -> B,
+  body: fn() -> Unit does (Page[A], E),
+) -> Unit does Page[B], E {
   handle body() {
     Page[A].open(name) => resume(Page.open(name))
     Page[A].close() => resume(Page.close())
