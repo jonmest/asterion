@@ -170,6 +170,30 @@ pub(crate) fn find(path: &Path) -> Result<Packages, PackageError> {
     })
 }
 
+/// The package from Git at `shown`, which is inside `checkout`, and all packages that it needs.
+/// `lock` is the folder with the `asterion.lock` of the program that uses it. Its
+/// `[dev_dependencies]` are not read (PKG-18).
+pub(crate) fn find_fetched(
+    shown: &Path,
+    checkout: &Path,
+    lock: &Path,
+) -> Result<Packages, PackageError> {
+    let mut search = Search {
+        lock_folder: lock.to_owned(),
+        ..Search::default()
+    };
+    let folder = disk::full_path(shown).map_err(|error| PackageError::Read {
+        path: shown.to_owned(),
+        error,
+    })?;
+    search.load(shown, &folder, Some(checkout))?;
+    Ok(Packages {
+        found: search.packages,
+        fetched: search.fetched,
+        lock: lock.to_owned(),
+    })
+}
+
 /// The packages of a program.
 #[derive(Debug)]
 pub(crate) struct Packages {
@@ -235,8 +259,12 @@ impl Search {
             (manifest.dependencies, manifest.dev_dependencies)
         });
         // Only the tests of the program itself run, so only its dependencies for tests are
-        // needed (PKG-18).
-        let for_tests = if index == 0 { for_tests } else { Vec::new() };
+        // needed (PKG-18). A package from Git is never the program.
+        let for_tests = if index == 0 && fetched_from.is_none() {
+            for_tests
+        } else {
+            Vec::new()
+        };
         let always = always.into_iter().map(|wanted| (wanted, Used::Everywhere));
         let for_tests = for_tests.into_iter().map(|wanted| (wanted, Used::InTests));
         let all: Vec<_> = always.chain(for_tests).collect();
@@ -280,7 +308,7 @@ impl Search {
                 let locked = lock::entries(&self.lock_folder).map_err(PackageError::Lock)?;
                 lock::check_checkout(&self.lock_folder, &locked, commit, &checkout)
                     .map_err(PackageError::Lock)?;
-                let folder = git::folder_in(&checkout, commit);
+                let folder = git_folder(from, &wanted.name, &checkout, commit)?;
                 fetched = Some((commit, checkout));
                 folder
             }
@@ -391,6 +419,20 @@ fn inside_checkout(checkout: &Path, around: &Path, path: &str) -> Result<PathBuf
         }
     }
     Ok(checkout.join(current))
+}
+
+/// The folder of a package from Git in `commit`, inside `checkout`. A `path` has to stay inside
+/// the checkout and go through no link.
+fn git_folder(
+    from: &Path,
+    name: &str,
+    checkout: &Path,
+    commit: &manifest::Commit,
+) -> Result<PathBuf, PackageError> {
+    let Some(path) = commit.folder.as_deref() else {
+        return Ok(checkout.to_owned());
+    };
+    inside_checkout(checkout, checkout, path).map_err(|problem| path_problem(from, name, problem))
 }
 
 /// The package error for a path dependency of a package from Git that cannot be used.

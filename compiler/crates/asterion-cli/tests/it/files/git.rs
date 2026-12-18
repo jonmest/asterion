@@ -724,3 +724,170 @@ fn global_git_settings_do_not_run_programs() {
         "a program from the user's Git settings ran"
     );
 }
+
+// [PKG-13]
+#[test]
+fn an_update_to_a_commit_with_a_path_dependency_outside_its_commit_fails() {
+    let world = World::new("git_update_path_outside");
+    let first = commit(&world.repository, 1);
+    let outside = world.folder.join("outside");
+    fs::create_dir_all(outside.join("src")).unwrap();
+    fs::write(outside.join("asterion.toml"), "[package]\nname = \"sub\"\n").unwrap();
+    fs::write(
+        outside.join("src/lib.ast"),
+        "pub fn number() -> i32 { 7 }\n",
+    )
+    .unwrap();
+    let manifest = "[package]\nname = \"json\"\nversion = \"1.0.2\"\n\n\
+                    [dependencies]\nsub = { path = \"../../../../outside\" }\n";
+    fs::write(world.repository.join("asterion.toml"), manifest).unwrap();
+    fs::write(
+        world.repository.join("src/lib.ast"),
+        "import sub\npub fn answer() -> i32 { sub.number() }\n",
+    )
+    .unwrap();
+    git(&world.repository, &["add", "."]);
+    git(&world.repository, &["commit", "--quiet", "-m", "outside"]);
+    let second = git(&world.repository, &["rev-parse", "HEAD"]);
+    world.depend_on(&first);
+    assert_eq!(world.run(), "1\n");
+    world.depend_on(&second);
+    let update = world.asterion("update");
+    assert_eq!(update.status.code(), Some(1));
+    let errors = String::from_utf8(update.stderr).unwrap();
+    assert!(
+        errors.contains("the dependency `sub` of a package from Git has to stay inside its commit"),
+        "{errors}"
+    );
+}
+
+// [PKG-18]
+#[test]
+fn an_update_ignores_the_dev_dependencies_of_a_fetched_package() {
+    let world = World::new("git_update_dev_dependency");
+    let first = commit(&world.repository, 1);
+    let manifest = "[package]\nname = \"json\"\nversion = \"1.0.2\"\n\n\
+                    [dev_dependencies]\nmissing = { path = \"missing\" }\n";
+    fs::write(world.repository.join("asterion.toml"), manifest).unwrap();
+    fs::write(
+        world.repository.join("src/lib.ast"),
+        "pub fn answer() -> i32 { 2 }\n",
+    )
+    .unwrap();
+    git(&world.repository, &["add", "."]);
+    git(
+        &world.repository,
+        &["commit", "--quiet", "-m", "dev dependency"],
+    );
+    let second = git(&world.repository, &["rev-parse", "HEAD"]);
+    world.depend_on(&first);
+    assert_eq!(world.run(), "1\n");
+    world.depend_on(&second);
+    let update = world.asterion("update");
+    assert_eq!(String::from_utf8(update.stderr).unwrap(), "");
+    assert!(update.status.success());
+    assert_eq!(world.run(), "2\n");
+}
+
+#[cfg(unix)]
+// [PKG-13]
+#[test]
+fn a_git_dependency_does_not_follow_a_link_in_its_path() {
+    use std::os::unix::fs::symlink;
+
+    let world = World::new("git_git_path_link");
+    let package = world.repository.join("packages/json");
+    fs::create_dir_all(package.join("src")).unwrap();
+    fs::write(
+        package.join("asterion.toml"),
+        "[package]\nname = \"json\"\nversion = \"1.0.1\"\n",
+    )
+    .unwrap();
+    fs::write(
+        package.join("src/lib.ast"),
+        "pub fn answer() -> i32 { 1 }\n",
+    )
+    .unwrap();
+    git(&world.repository, &["add", "."]);
+    git(&world.repository, &["commit", "--quiet", "-m", "json"]);
+    let id = git(&world.repository, &["rev-parse", "HEAD"]);
+    let repository = world.repository.display();
+    let manifest = format!(
+        "[package]\nname = \"shop\"\n\n[dependencies]\n\
+         json = {{ git = \"{repository}\", commit = \"{id}\", path = \"packages/json\" }}\n"
+    );
+    fs::write(world.folder.join("shop/asterion.toml"), manifest).unwrap();
+    assert_eq!(world.run(), "1\n");
+    let fetched = world.cached(&id);
+    fs::remove_file(world.folder.join("shop/asterion.lock")).unwrap();
+    let outside = world.folder.join("outside");
+    fs::create_dir_all(outside.join("src")).unwrap();
+    fs::write(
+        outside.join("asterion.toml"),
+        "[package]\nname = \"json\"\nversion = \"1.0.1\"\n",
+    )
+    .unwrap();
+    fs::write(
+        outside.join("src/lib.ast"),
+        "pub fn answer() -> i32 { 7 }\n",
+    )
+    .unwrap();
+    let link = fetched.join("packages/json");
+    fs::remove_dir_all(&link).unwrap();
+    symlink(&outside, &link).unwrap();
+    let problem = world.problem();
+    assert!(problem.contains("goes through a link"), "{problem}");
+}
+
+// [PKG-08]
+#[test]
+fn a_changed_folder_of_the_same_commit_is_rejected_for_another_package() {
+    let world = World::new("git_changed_other_package");
+    for (folder, number) in [("a", 1), ("b", 2)] {
+        let package = world.repository.join(folder);
+        fs::create_dir_all(package.join("src")).unwrap();
+        fs::write(
+            package.join("asterion.toml"),
+            format!("[package]\nname = \"{folder}\"\nversion = \"1.0.1\"\n"),
+        )
+        .unwrap();
+        fs::write(
+            package.join("src/lib.ast"),
+            format!("pub fn answer() -> i32 {{ {number} }}\n"),
+        )
+        .unwrap();
+    }
+    git(&world.repository, &["add", "."]);
+    git(
+        &world.repository,
+        &["commit", "--quiet", "-m", "two packages"],
+    );
+    let id = git(&world.repository, &["rev-parse", "HEAD"]);
+    let repository = world.repository.display();
+    let use_package = |name: &str| {
+        let manifest = format!(
+            "[package]\nname = \"shop\"\n\n[dependencies]\n\
+             {name} = {{ git = \"{repository}\", commit = \"{id}\", path = \"{name}\" }}\n"
+        );
+        fs::write(world.folder.join("shop/asterion.toml"), manifest).unwrap();
+        let main = format!(
+            "import {name}\nimport std/console with Console\n\n\
+             fn main() -> Unit does Console {{ Console.print_line(\"${{{name}.answer()}}\") }}\n"
+        );
+        fs::write(world.folder.join("shop/src/main.ast"), main).unwrap();
+    };
+    use_package("a");
+    assert_eq!(world.run(), "1\n");
+    let fetched = world.cached(&id);
+    let changed = fs::read_to_string(fetched.join("b/asterion.toml"))
+        .unwrap()
+        .replace("1.0.1", "1.0.2");
+    fs::write(fetched.join("b/asterion.toml"), changed).unwrap();
+    use_package("b");
+    let problem = world.problem();
+    assert!(
+        problem.starts_with("the files of `")
+            && problem.contains("` are not those that `asterion.lock` was written for"),
+        "{problem}"
+    );
+}

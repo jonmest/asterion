@@ -162,8 +162,14 @@ fn moved(
         return Ok(None);
     }
     let earlier = git::folder_in(&checkout, &before.commit);
-    let now = publish::state(&package.folder, Mode::Leave, err)?;
-    let before = publish::state(&earlier, Mode::Leave, err)?;
+    let now = publish::state_fetched(
+        &package.folder,
+        &package.checkout,
+        program,
+        Mode::Leave,
+        err,
+    )?;
+    let before = publish::state_fetched(&earlier, &checkout, program, Mode::Leave, err)?;
     let (Some(now), Some(before)) = (now, before) else {
         return Ok(None);
     };

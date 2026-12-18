@@ -46,12 +46,46 @@ pub(crate) fn compile(path: &Path, err: &mut impl Write) -> io::Result<Option<Co
 
 /// Compiles the program at `path` for `asterion audit`, without checking `[trust]` (PKG-11).
 pub(crate) fn compile_for_audit(path: &Path, err: &mut impl Write) -> io::Result<Option<Compiled>> {
-    compile_files(path, Mode::Keep, Files::Program, Trust::Skipped, err)
+    compile_files(
+        &Target::Program(path),
+        Mode::Keep,
+        Files::Program,
+        Trust::Skipped,
+        err,
+    )
 }
 
 /// Compiles the program at `path` together with its test files (MOD-03).
 pub(crate) fn compile_tests(path: &Path, err: &mut impl Write) -> io::Result<Option<Compiled>> {
-    compile_files(path, Mode::Keep, Files::WithTests, Trust::Checked, err)
+    compile_files(
+        &Target::Program(path),
+        Mode::Keep,
+        Files::WithTests,
+        Trust::Checked,
+        err,
+    )
+}
+
+/// Where the package to compile is.
+enum Target<'disk> {
+    /// A program or package in this folder of the user.
+    Program(&'disk Path),
+    /// A package from Git in `folder`, which is inside `checkout`, with the lock folder `lock`.
+    Fetched {
+        folder: &'disk Path,
+        checkout: &'disk Path,
+        lock: &'disk Path,
+    },
+}
+
+impl Target<'_> {
+    /// The folder that holds the files of the package.
+    fn folder(&self) -> &Path {
+        match self {
+            Self::Program(path) => path,
+            Self::Fetched { folder, .. } => folder,
+        }
+    }
 }
 
 /// Which files of a package are read.
@@ -85,17 +119,45 @@ pub(crate) fn compile_as(
     mode: Mode,
     err: &mut impl Write,
 ) -> io::Result<Option<Compiled>> {
-    compile_files(path, mode, Files::Program, Trust::Checked, err)
+    compile_files(
+        &Target::Program(path),
+        mode,
+        Files::Program,
+        Trust::Checked,
+        err,
+    )
+}
+
+/// Compiles the package from Git in `folder`, which is inside `checkout`, with the lock file of
+/// the program in `lock`. With `Mode::Leave`, its list of trusted packages is not looked at.
+pub(crate) fn compile_fetched(
+    folder: &Path,
+    checkout: &Path,
+    lock: &Path,
+    mode: Mode,
+    err: &mut impl Write,
+) -> io::Result<Option<Compiled>> {
+    compile_files(
+        &Target::Fetched {
+            folder,
+            checkout,
+            lock,
+        },
+        mode,
+        Files::Program,
+        Trust::Checked,
+        err,
+    )
 }
 
 fn compile_files(
-    path: &Path,
+    target: &Target<'_>,
     mode: Mode,
     files: Files,
     trust: Trust,
     err: &mut impl Write,
 ) -> io::Result<Option<Compiled>> {
-    let Some(found) = find(path, mode, err)? else {
+    let Some(found) = find(target, mode, err)? else {
         return Ok(None);
     };
     let mut packages = Vec::new();
@@ -128,7 +190,7 @@ fn compile_files(
     }
     let is_empty = |package: &Package| package.sources.is_empty();
     if packages.first().is_none_or(is_empty) {
-        let root = root(path);
+        let root = root(target.folder());
         writeln!(err, "{}: there are no `.ast` files here", root.display())?;
         return Ok(None);
     }
@@ -145,7 +207,7 @@ fn compile_files(
         audit::problems(&compilation.audit, &trusted, &only_for_tests, files)
     };
     if compilation.program.is_some() && !problems.is_empty() {
-        reject_problems(path, problems, err)?;
+        reject_problems(target.folder(), problems, err)?;
         return Ok(None);
     }
     Ok(Some(Compiled {
@@ -212,14 +274,18 @@ fn reachable(found: &[Found], starts: impl IntoIterator<Item = usize>) -> BTreeS
     seen
 }
 
-/// Finds the packages of the program at `path`, and compares those from Git with `asterion.lock`
-/// (PKG-08). `None` if something is wrong with them, which is then reported.
-pub(crate) fn find(
-    path: &Path,
-    mode: Mode,
-    err: &mut impl Write,
-) -> io::Result<Option<Vec<Found>>> {
-    let packages = match packages::search::find(path) {
+/// Finds the packages of `target`, and compares those from Git with `asterion.lock` (PKG-08).
+/// `None` if something is wrong with them, which is then reported.
+fn find(target: &Target<'_>, mode: Mode, err: &mut impl Write) -> io::Result<Option<Vec<Found>>> {
+    let packages = match target {
+        Target::Program(path) => packages::search::find(path),
+        Target::Fetched {
+            folder,
+            checkout,
+            lock,
+        } => packages::search::find_fetched(folder, checkout, lock),
+    };
+    let packages = match packages {
         Ok(packages) => packages,
         Err(error) => {
             writeln!(err, "{error}")?;

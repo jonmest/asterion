@@ -168,6 +168,11 @@ pub(crate) fn check(folder: &Path, fetched: &[Fetched], mode: Mode) -> Result<()
     Ok(())
 }
 
+/// Whether two commits are in the same repository at the same commit, whatever their `folder`.
+fn same_commit(one: &Commit, other: &Commit) -> bool {
+    one.url == other.url && one.id == other.id
+}
+
 /// Compares the files of a checkout with what the file says about this commit, if it has an entry
 /// for it (PKG-08).
 pub(crate) fn check_checkout(
@@ -176,7 +181,7 @@ pub(crate) fn check_checkout(
     commit: &Commit,
     checkout: &Path,
 ) -> Result<(), LockError> {
-    let has_commit = |entry: &Entry| entry.commit == *commit;
+    let has_commit = |entry: &Entry| same_commit(&entry.commit, commit);
     if !entries.iter().any(has_commit) {
         return Ok(());
     }
@@ -185,7 +190,7 @@ pub(crate) fn check_checkout(
         error,
     })?;
     for entry in entries {
-        if entry.commit == *commit && entry.sha256 != sha256 {
+        if same_commit(&entry.commit, commit) && entry.sha256 != sha256 {
             return Err(LockError::Content {
                 name: entry.name.clone(),
                 checkout: checkout.to_owned(),

@@ -55,6 +55,23 @@ pub(crate) fn state(path: &Path, mode: Mode, err: &mut impl Write) -> io::Result
     Ok(surface.map(|surface| State { surface, version }))
 }
 
+/// The state of the package from Git in `folder`, which is inside `checkout`, using the lock file
+/// in `lock`. `None` if it has errors, which are then shown.
+pub(crate) fn state_fetched(
+    folder: &Path,
+    checkout: &Path,
+    lock: &Path,
+    mode: Mode,
+    err: &mut impl Write,
+) -> io::Result<Option<State>> {
+    let Some(compiled) = program::compile_fetched(folder, checkout, lock, mode, err)? else {
+        return Ok(None);
+    };
+    let version = compiled.version.clone();
+    let surface = compiled.compilation.surface;
+    Ok(surface.map(|surface| State { surface, version }))
+}
+
 /// What changed from the state `before` to the state `now`.
 pub(crate) fn compare(now: &State, before: &State) -> Comparison {
     Comparison {
