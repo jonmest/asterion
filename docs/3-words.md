@@ -22,6 +22,8 @@ Every technical word we use, sorted by where you meet it.
 | **Dependency** | A package that another package uses |
 | **Content hash** | A short text that is calculated from the content of files. If one byte changes, the text is different |
 | **Lock file** | The file `asterion.lock`, which records exactly which content each dependency has |
+| **Layer** | A group of modules of a package. `asterion.toml` says which layers a layer may import from |
+| **JSON** | A common text format for data, such as `{"name": "Tea", "count": 2}` |
 | **Prelude** | What every file can use without an import, such as `Option` |
 | **Pure** | Only calculates. The same input always gives the same output |
 | **Effect** | Something that a function needs from outside, such as a store or the clock |

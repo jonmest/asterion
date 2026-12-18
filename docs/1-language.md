@@ -2,7 +2,7 @@
 
 What Asterion looks like, from simple to special. Most programs need only parts 1 to 4.
 
-The compiler can already check parts 1 and 2. Parts 3 to 5 are designed, but the compiler only reads them.
+The compiler checks and runs all of it.
 
 ## 1. Data
 A **record** has several values together. A **sum type** is one of several cases, called variants.
@@ -151,5 +151,72 @@ Some functions have to keep it. They write `kept`:
 fn button(text: String, on_click: kept fn() -> Unit) -> Button
 ```
 
+## 6. JSON
+`deriving (Encode, Decode)` lets values of a type be written as JSON and read from it. `Codec` stands for both.
+
+```ml
+import std/json
+
+type Item = { name: String, count: i32 } deriving (Eq, Codec)
+
+let text = json.encode_text(Item { name: "Tea", count: 2 })   // {"name":"Tea","count":2}
+let item: Item = json.decode_text(text)                        // or Fail[DecodeError]
+```
+
+A `DecodeError` says where the JSON does not fit, such as `items[3].price`.
+
+An `opaque` type checks its values, so reading must not skip the check. It names the function that checks:
+
+```ml
+pub opaque type Email = String deriving (Eq, Encode, Decode(parse))
+
+pub fn parse(text: String) -> Email does Fail[String] {
+  if text.contains("@") { Email(text) } else { Fail.raise("an address needs an `@`") }
+}
+```
+
+Money is calculated with `Decimal` from `std/decimal`, which is exact: `0.1 + 0.2 == 0.3`.
+
+## 7. Packages
+A package is a folder with `asterion.toml` and the modules in `src/`. Names come from other modules with `import`:
+
+```ml
+import shop_api with Item, Money   // the package `shop_api`, and two names from it
+import std/json                    // used as `json.parse(...)`
+```
+
+`asterion.toml` names the package and what it uses:
+
+```toml
+[package]
+name = "cart"
+version = "1.0.0"
+
+[dependencies]
+shop_api = { path = "../shop_api" }
+ui = { git = "https://example.com/ui.git", commit = "<the full ID of a commit>" }
+
+[dev_dependencies]
+fixtures = { path = "../fixtures" }
+
+[trust]
+foreign = ["ui"]
+```
+
+- A dependency is a folder, or one commit of a Git repository. `asterion.lock` records the content hash of each one from Git, and a build stops if the content is different.
+- `[dev_dependencies]` are only for test files: modules whose names end in `_test`, and those in `tests/` next to `src/`.
+- Nothing from a package runs when it is fetched or built.
+- A package with `extern` declarations can do what its types do not show. The program has to name it under `[trust]`. `asterion audit` lists what each dependency can do.
+- `asterion publish --check --against <folder>` compares a package with an earlier state of it, and says which number of the version has to rise. `asterion update` does the same before it moves a dependency to another commit.
+
+A package can sort its modules into **layers**. A module then imports only from its own layer and from the layers that its layer uses:
+
+```toml
+[layers]
+domain = { modules = ["domain"], uses = [] }
+app = { modules = ["app"], uses = ["domain"] }
+adapters = { modules = ["adapters"], uses = ["domain", "app"], foreign = true }
+```
+
 ## What Is Missing
-Tasks that run at the same time, JSON, packages, and remote calls. They are ideas for later, in [`design/later/`](../design/later).
+Tasks that run at the same time, remote calls, and a place that all packages are published to. They are ideas for later, in [`design/later/`](../design/later).
