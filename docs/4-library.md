@@ -649,6 +649,113 @@ Code that is not written in Asterion.
 pub effect IO {}
 ```
 
+## `std/http`
+Requests to web servers.
+
+- `Stream`, an opaque type. An answer whose body is read in parts. `Http.close` ends its use.
+
+```ml
+/// The kind of an HTTP request.
+pub type Method =
+  | Get
+  | Head
+  | Post
+  | Put
+  | Patch
+  | Delete
+  | Options
+  deriving (Eq, Debug)
+
+/// One name and value sent with a request or an answer.
+pub type Header = { name: String, value: String }
+  deriving (Eq, Debug)
+
+/// A request to send to a web server.
+pub type Request = { method: Method, url: String, headers: Array[Header], body: Array[u8] }
+  deriving (Eq, Debug)
+
+/// An answer from a web server, with its whole body.
+pub type Response = { status: u16, headers: Array[Header], body: Array[u8] }
+  deriving (Eq, Debug)
+
+/// Why an HTTP request or reading its answer failed.
+pub type HttpError = { url: String, problem: HttpProblem }
+  deriving (Eq, Debug)
+
+/// What went wrong with an HTTP request or answer.
+pub type HttpProblem =
+  /// The URL could not be read, or does not start with `http` or `https`.
+  | BadUrl
+  /// No answer came back, with the message of the system.
+  | NoAnswer(String)
+  /// The body of the answer is not UTF-8.
+  | NotText
+  deriving (Eq, Debug)
+
+/// Requests to web servers. Its operations wait, so other tasks can run meanwhile.
+pub effect Http {
+  /// Sends a request and waits for the status and headers of the answer.
+  fn open(request: Request) -> Stream does Fail[HttpError]
+  /// The next bytes of the body, at most `count`, and at least one unless the body has ended. At
+  /// the end, the array is empty.
+  fn read(stream: local Stream, count: usize) -> Array[u8] does Fail[HttpError]
+  /// Ends the use of a stream, and stops the transfer if the body has not ended. Using it
+  /// afterwards, or closing it twice, is a panic.
+  fn close(stream: Stream) -> Unit
+}
+```
+
+```ml
+/// Makes a stream from its number, status, and headers, so an own handler of `Http` can return one.
+fn stream(number: i32, status: u16, headers: Array[Header]) -> Stream
+
+/// The number of a stream, which the handler of `Http` gave it.
+fn number(stream: local Stream) -> i32
+
+/// The status code of a stream's answer, such as 200 or 404.
+fn status(stream: local Stream) -> u16
+
+/// The headers of a stream's answer.
+fn headers(stream: local Stream) -> Array[Header]
+
+/// A request with no headers and an empty body.
+fn request(method: Method, url: String) -> Request
+
+/// The request with one more header at the end.
+fn with_header(request: Request, name: String, value: String) -> Request
+
+/// The request with `body` as its bytes.
+fn with_body(request: Request, body: Array[u8]) -> Request
+
+/// The request with `text` as its body, written in UTF-8.
+fn with_text(request: Request, text: String) -> Request
+
+/// Opens a stream for `request`, runs `body` with it, and closes it however `body` ends. The
+/// stream cannot be kept.
+fn with_stream[T, E](
+  request: Request,
+  body: fn(local Stream) -> T does (Http, E),
+) -> T does Http, Fail[HttpError], E
+
+/// Sends `request`, reads its whole body, and closes the stream.
+fn send(request: Request) -> Response does Http, Fail[HttpError]
+
+/// Sends a `Get` request to `url` and reads its whole answer.
+fn get(url: String) -> Response does Http, Fail[HttpError]
+
+/// Sends a `Post` request to `url` with `text` as UTF-8 and reads its whole answer.
+fn post(url: String, text: String) -> Response does Http, Fail[HttpError]
+
+/// Whether the status of `response` is from 200 to 299.
+fn is_ok(response: Response) -> Bool
+
+/// The value of the first header of `response` with `name`, ignoring upper and lower case.
+fn header(response: Response, name: String) -> Option[String]
+
+/// The body of `response` as UTF-8 text. Fails with `NotText` if it is not UTF-8.
+fn text(response: Response) -> String does Fail[HttpError]
+```
+
 ## `std/i16`
 Functions for `i16`.
 

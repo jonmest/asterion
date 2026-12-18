@@ -48,11 +48,14 @@ pub fn start(program: &Program, folders: &[String]) -> Option<String> {
     let start = program.main.as_ref()?;
     let main = functions.find(|function| function.id == start.function)?;
     let shared = shared(program);
-    let name = shared.functions.get(&main.id)?;
+    let waiting = shared.waiting.main_waiting(main.id);
+    let name = shared
+        .waiting
+        .function_name(&shared.functions, main.id, &waiting);
     let handlers = system_handlers(&main.body, &start.failures, &shared);
     let declarations = declarations(program, &shared, folders);
     let values = values(program, &shared);
-    let runner = if shared.waiting.is_generator(main.id, &Waiting::default()) {
+    let runner = if shared.waiting.is_generator(main.id, &waiting) {
         "startWaiting"
     } else {
         "start"

@@ -125,6 +125,15 @@ const $ = (() => {
   }
   const CANCEL_CHECK = new TaskOp(OP_CANCEL, undefined, undefined);
 
+  // A request from a generator to wait until `promise` is settled.
+  class PromiseWait {
+    constructor(promise, cancel = undefined) {
+      this.promise = promise;
+      this.cancel = cancel;
+      this.scheduler = REAL;
+    }
+  }
+
   // Wraps the value passed to `resume` inside `handleWaiting`, apart from `Wait` requests.
   class Resume {
     constructor(value) {
@@ -728,6 +737,7 @@ const $ = (() => {
 
   // Finishes `main` with the output and exit code required by PRG-05.
   const report = (found) => {
+    abortAllStreams();
     printRest();
     if (found === undefined) return;
     if ("panic" in found) {
@@ -837,7 +847,8 @@ const $ = (() => {
     ready: makeQueue(),
     timers: isSim ? [] : null,
     activeTimers: 0,
-    // The real timers that are set, so that a late panic can stop them all.
+    activePromises: 0,
+    // The real timers and promise waits that are set, so that a late panic can stop them all.
     stops: new Set(),
     onTimer: null,
     rootTask: null,
@@ -860,6 +871,7 @@ const $ = (() => {
     onCancelWait: null,
     childScope: null,
     waiters: null,
+    streams: null,
     status: null,
     result: undefined,
     error: undefined,
@@ -951,6 +963,7 @@ const $ = (() => {
     if (task.state === "done" || task.unwinding) return;
     task.cancelRequested = true;
     if (task.deferDepth > 0) return;
+    abortTaskStreams(task);
     if (task.state === "waiting") {
       if (task.childScope !== null) {
         cancelScope(scheduler, task.childScope);
@@ -1092,6 +1105,36 @@ const $ = (() => {
         task.onCancelWait = null;
         enqueueNext(scheduler, task, undefined);
       });
+      return null;
+    }
+    if (req instanceof PromiseWait) {
+      if (task.scope !== null) task.scope.suspended = true;
+      task.state = "waiting";
+      let active = true;
+      const stop = () => {
+        if (!active) return;
+        active = false;
+        scheduler.activePromises -= 1;
+        scheduler.stops.delete(stop);
+        if (req.cancel !== undefined) req.cancel();
+      };
+      task.onCancelWait = stop;
+      scheduler.activePromises += 1;
+      scheduler.stops.add(stop);
+      const settle = (succeeded, value) => {
+        if (!active) return;
+        active = false;
+        scheduler.activePromises -= 1;
+        scheduler.stops.delete(stop);
+        task.onCancelWait = null;
+        if (succeeded) enqueueNext(scheduler, task, value);
+        else enqueueThrow(scheduler, task, value, false);
+        if (scheduler.onTimer !== null) scheduler.onTimer();
+      };
+      req.promise.then(
+        (value) => settle(true, value),
+        (error) => settle(false, error),
+      );
       return null;
     }
     if (!(req instanceof TaskOp)) {
@@ -1431,6 +1474,7 @@ const $ = (() => {
     cancelWait = () => {
       reported = true;
       for (const stop of [...scheduler.stops]) stop();
+      abortAllStreams();
     };
     const pump = (initial = undefined) => {
       if (pumping || reported) return;
@@ -1441,7 +1485,8 @@ const $ = (() => {
         let next = initial;
         while (!scheduler.done) {
           if (next === undefined) {
-            if (steps >= 256 && scheduler.activeTimers > 0) {
+            const waiting = scheduler.activeTimers > 0 || scheduler.activePromises > 0;
+            if (steps >= 256 && waiting) {
               const pending = popFront(scheduler.ready);
               if (pending !== undefined) {
                 pushFront(scheduler.ready, pending);
@@ -1464,7 +1509,7 @@ const $ = (() => {
         }
         if (scheduler.done) {
           finish();
-        } else if (scheduler.activeTimers === 0) {
+        } else if (scheduler.activeTimers === 0 && scheduler.activePromises === 0) {
           hasPanicked = true;
           reported = true;
           report({
@@ -1517,6 +1562,7 @@ const $ = (() => {
   // What happens with a panic in a function that foreign code calls later. A test run replaces it.
   let reportLate = (message) => {
     cancelWait();
+    abortAllStreams();
     printRest();
     console.error(`panic: ${message}`);
     setExitCode(101);
@@ -1877,6 +1923,144 @@ const $ = (() => {
     remove: removeFile,
   };
 
+  // The web client, which uses the `fetch` of the platform. A stream is a request whose answer is
+  // read in parts. An open stream has a number, which is never used again, like a file.
+  const openStreams = new Map();
+  let lastStream = 0;
+  const httpError = (url, problem) => ({ tag: "Err", _0: { url, problem } });
+  const systemMessage = (error) => {
+    const cause = error?.cause;
+    if (typeof cause?.message === "string" && cause.message !== "") return cause.message;
+    if (typeof error?.message === "string" && error.message !== "") return error.message;
+    return "the request failed";
+  };
+  const httpUrl = (text) => {
+    try {
+      const parsed = new URL(text);
+      return parsed.protocol === "http:" || parsed.protocol === "https:" ? text : null;
+    } catch {
+      return null;
+    }
+  };
+  const stopStream = (stream) => {
+    if (stream.owner !== null && stream.owner.streams !== null) {
+      stream.owner.streams.delete(stream);
+    }
+    const wasEnded = stream.ended;
+    stream.closed = true;
+    stream.ended = true;
+    stream.buffered = new Uint8Array(0);
+    if (!wasEnded) {
+      stream.controller.abort();
+      if (stream.reader !== null) {
+        const canceling = stream.reader.cancel();
+        if (canceling !== undefined && typeof canceling.catch === "function") {
+          canceling.catch(() => {});
+        }
+      }
+    }
+  };
+  const abortTaskStreams = (task) => {
+    if (task.streams === null) return;
+    const streams = [...task.streams];
+    task.streams = null;
+    for (const stream of streams) stopStream(stream);
+  };
+  const abortAllStreams = () => {
+    for (const stream of openStreams.values()) stopStream(stream);
+    openStreams.clear();
+  };
+  const takeBuffered = (stream, count) => {
+    const part = stream.buffered.subarray(0, count);
+    stream.buffered = stream.buffered.subarray(count);
+    return ok(Array.from(part));
+  };
+  const openStream = waiting(function* (request) {
+    const url = request.url;
+    const target = httpUrl(url);
+    if (target === null) return httpError(url, { tag: "BadUrl" });
+    if (typeof globalThis.fetch !== "function") {
+      return httpError(url, { tag: "NoAnswer", _0: "there is no fetch on this platform" });
+    }
+    const controller = new globalThis.AbortController();
+    const method = request.method.tag.toUpperCase();
+    const options = {
+      method,
+      headers: request.headers.map((header) => [header.name, header.value]),
+      redirect: "follow",
+      signal: controller.signal,
+    };
+    if (request.body.length > 0 && method !== "GET" && method !== "HEAD") {
+      options.body = Uint8Array.from(request.body);
+    }
+    let response;
+    try {
+      response = yield new PromiseWait(globalThis.fetch(target, options), () => controller.abort());
+    } catch (error) {
+      return httpError(url, { tag: "NoAnswer", _0: systemMessage(error) });
+    }
+    lastStream += 1;
+    const number = lastStream;
+    const headers = [];
+    response.headers.forEach((value, name) => headers.push({ name, value }));
+    const body = response.body;
+    const owner = currentTask;
+    const state = {
+      number,
+      owner,
+      closed: false,
+      controller,
+      reader: body === null ? null : body.getReader(),
+      status: response.status,
+      headers,
+      url,
+      buffered: new Uint8Array(0),
+      ended: body === null,
+    };
+    if (owner !== null) {
+      if (owner.streams === null) owner.streams = new Set();
+      owner.streams.add(state);
+    }
+    openStreams.set(number, state);
+    return ok({ number, status: response.status, headers });
+  });
+  const readStream = waiting(function* (stream, count) {
+    const state = openStreams.get(stream.number);
+    if (state === undefined || state.closed) panic("the stream was closed");
+    if (count === 0) return ok([]);
+    if (state.buffered.length > 0) return takeBuffered(state, count);
+    if (state.ended) return ok([]);
+    while (true) {
+      let step;
+      try {
+        step = yield new PromiseWait(state.reader.read(), () => state.controller.abort());
+      } catch (error) {
+        state.ended = true;
+        return httpError(state.url, { tag: "NoAnswer", _0: systemMessage(error) });
+      }
+      if (step.done) {
+        state.ended = true;
+        return ok([]);
+      }
+      const chunk = step.value;
+      if (chunk.length === 0) continue;
+      if (chunk.length <= count) return ok(Array.from(chunk));
+      state.buffered = chunk.slice(count);
+      return ok(Array.from(chunk.subarray(0, count)));
+    }
+  });
+  const closeStream = (stream) => {
+    const state = openStreams.get(stream.number);
+    if (state === undefined) panic("the stream was closed");
+    openStreams.delete(stream.number);
+    stopStream(state);
+  };
+  const systemHttp = {
+    open: openStream,
+    read: readStream,
+    close: closeStream,
+  };
+
   // The handlers for the effects of the system. A browser has no arguments and no environment.
   const system = {
     // An `i64` is a BigInt.
@@ -1884,6 +2068,7 @@ const $ = (() => {
     Console: { print, print_line: printLine, read_line: readLine, read_all: readAll },
     Random: { bytes: randomBytes },
     Files: systemFiles,
+    Http: systemHttp,
     Env: {
       args: () => (globalThis.process?.argv ?? []).slice(2),
       var: (name) => {
@@ -2135,16 +2320,41 @@ const $ = (() => {
         return;
       }
       isRunning = false;
-      const step = () => {
+      const step = (input, isThrow = false) => {
         if (hasPanicked) return;
         isRunning = true;
         let outcome;
         let handoff;
         try {
-          const next = running.next();
+          const next = isThrow ? running.throw(input) : running.next(input);
           if (!next.done) {
             if (next.value instanceof Wait) {
-              cancelWait = sleepCancelable(next.value.millis, step);
+              cancelWait = sleepCancelable(next.value.millis, () => step());
+              return;
+            }
+            if (next.value instanceof PromiseWait) {
+              const wait = next.value;
+              let active = true;
+              const stop = () => {
+                if (!active) return;
+                active = false;
+                if (wait.cancel !== undefined) wait.cancel();
+              };
+              cancelWait = stop;
+              wait.promise.then(
+                (value) => {
+                  if (!active) return;
+                  active = false;
+                  cancelWait = () => {};
+                  step(value);
+                },
+                (error) => {
+                  if (!active) return;
+                  active = false;
+                  cancelWait = () => {};
+                  step(error, true);
+                },
+              );
               return;
             }
             if (next.value instanceof TaskOp) {

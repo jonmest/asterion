@@ -243,6 +243,7 @@ pub(crate) struct WaitingPlan {
     function_copies: UnorderedMap<ItemId, Vec<Waiting>>,
     trait_copies: UnorderedMap<ItemId, Vec<Waiting>>,
     plain: Vec<Waiting>,
+    main: Option<(ItemId, Waiting)>,
 }
 
 impl WaitingPlan {
@@ -256,13 +257,23 @@ impl WaitingPlan {
         index: Option<WaitingIndex>,
         function_copies: UnorderedMap<ItemId, Vec<Waiting>>,
         trait_copies: UnorderedMap<ItemId, Vec<Waiting>>,
+        main: Option<(ItemId, Waiting)>,
     ) -> Self {
         Self {
             index,
             function_copies,
             trait_copies,
             plain: vec![Waiting::default()],
+            main,
         }
+    }
+
+    /// The copy of `main` that the runtime calls.
+    pub(crate) fn main_waiting(&self, id: ItemId) -> Waiting {
+        self.main
+            .as_ref()
+            .filter(|(main, _)| *main == id)
+            .map_or_else(Waiting::default, |(_, waiting)| waiting.clone())
     }
 
     /// The underlying index, or `None` when the program has no standard `Async` effect.

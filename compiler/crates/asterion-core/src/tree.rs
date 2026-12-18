@@ -39,6 +39,8 @@ pub struct Program {
     pub main: Option<Start>,
     /// The standard effect `Async` from `std/async`, if the program was compiled with it (EFF-20).
     pub async_effect: Option<ItemId>,
+    /// The standard effect `Http` from `std/http`, if the program was compiled with it (PRG-16).
+    pub http_effect: Option<ItemId>,
 }
 
 /// How a program starts.

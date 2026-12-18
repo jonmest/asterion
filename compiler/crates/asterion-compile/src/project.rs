@@ -125,6 +125,7 @@ impl Project<'_> {
         let program = Program {
             main,
             async_effect: context.async_effect(),
+            http_effect: context.http_effect(),
             ..self.lower(known, &declarations, &checked, found)
         };
         (!has_errors(found)).then_some(Compiled {

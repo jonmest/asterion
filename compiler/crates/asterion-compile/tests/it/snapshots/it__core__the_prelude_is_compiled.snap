@@ -2455,6 +2455,161 @@ fn write_text(#0 file: File, #1 text: String) does (Files, Fail[FileError]) matc
   Ok{_0: #2 value: Unit} => #2
   Err{_0: #3 error: FileError} => perform Fail[FileError].raise(#3)
 }
+fn stream(#0 number: i32, #1 status: u16, #2 headers: Array[Header]) Stream { number: #0, status: #1, headers: #2 }
+fn number(#0 stream: Stream) #0.number
+fn status(#0 stream: Stream) #0.status
+fn headers(#0 stream: Stream) #0.headers
+fn impl Eq for Method.eq(#0 self: Method, #1 other: Method) match #0 {
+  Get{} => match #1 {
+    Get{} => true
+    _ => false
+  }
+  Head{} => match #1 {
+    Head{} => true
+    _ => false
+  }
+  Post{} => match #1 {
+    Post{} => true
+    _ => false
+  }
+  Put{} => match #1 {
+    Put{} => true
+    _ => false
+  }
+  Patch{} => match #1 {
+    Patch{} => true
+    _ => false
+  }
+  Delete{} => match #1 {
+    Delete{} => true
+    _ => false
+  }
+  Options{} => match #1 {
+    Options{} => true
+    _ => false
+  }
+}
+fn impl Debug for Method.debug(#0 self: Method) match #0 {
+  Get{} => join("Get")
+  Head{} => join("Head")
+  Post{} => join("Post")
+  Put{} => join("Put")
+  Patch{} => join("Patch")
+  Delete{} => join("Delete")
+  Options{} => join("Options")
+}
+fn impl Eq for Header.eq(#0 self: Header, #1 other: Header) match String.equal(#0.name, #1.name) {
+  true => String.equal(#0.value, #1.value)
+  false => false
+}
+fn impl Debug for Header.debug(#0 self: Header) join("Header { name: ", impl Debug for String.debug(#0.name), ", value: ", impl Debug for String.debug(#0.value), " }")
+fn impl Eq for Request.eq(#0 self: Request, #1 other: Request) match match impl Eq for Method.eq(#0.method, #1.method) {
+  true => String.equal(#0.url, #1.url)
+  false => false
+} {
+  true => match impl Eq for Array[T].eq[Header] by {impl Eq for Header}(#0.headers, #1.headers) {
+    true => impl Eq for Array[T].eq[u8] by {impl Eq for u8}(#0.body, #1.body)
+    false => false
+  }
+  false => false
+}
+fn impl Debug for Request.debug(#0 self: Request) join("Request { method: ", impl Debug for Method.debug(#0.method), ", url: ", impl Debug for String.debug(#0.url), ", headers: ", impl Debug for Array[T].debug[Header] by {impl Debug for Header}(#0.headers), ", body: ", impl Debug for Array[T].debug[u8] by {impl Debug for u8}(#0.body), " }")
+fn impl Eq for Response.eq(#0 self: Response, #1 other: Response) match u16.equal(#0.status, #1.status) {
+  true => match impl Eq for Array[T].eq[Header] by {impl Eq for Header}(#0.headers, #1.headers) {
+    true => impl Eq for Array[T].eq[u8] by {impl Eq for u8}(#0.body, #1.body)
+    false => false
+  }
+  false => false
+}
+fn impl Debug for Response.debug(#0 self: Response) join("Response { status: ", impl Debug for u16.debug(#0.status), ", headers: ", impl Debug for Array[T].debug[Header] by {impl Debug for Header}(#0.headers), ", body: ", impl Debug for Array[T].debug[u8] by {impl Debug for u8}(#0.body), " }")
+fn impl Eq for HttpError.eq(#0 self: HttpError, #1 other: HttpError) match String.equal(#0.url, #1.url) {
+  true => impl Eq for HttpProblem.eq(#0.problem, #1.problem)
+  false => false
+}
+fn impl Debug for HttpError.debug(#0 self: HttpError) join("HttpError { url: ", impl Debug for String.debug(#0.url), ", problem: ", impl Debug for HttpProblem.debug(#0.problem), " }")
+fn impl Eq for HttpProblem.eq(#0 self: HttpProblem, #1 other: HttpProblem) match #0 {
+  BadUrl{} => match #1 {
+    BadUrl{} => true
+    _ => false
+  }
+  NoAnswer{_0: #2 left_0: String} => match #1 {
+    NoAnswer{_0: #3 right_0: String} => String.equal(#2, #3)
+    _ => false
+  }
+  NotText{} => match #1 {
+    NotText{} => true
+    _ => false
+  }
+}
+fn impl Debug for HttpProblem.debug(#0 self: HttpProblem) match #0 {
+  BadUrl{} => join("BadUrl")
+  NoAnswer{_0: #1 part_0: String} => join("NoAnswer(", impl Debug for String.debug(#1), ")")
+  NotText{} => join("NotText")
+}
+fn impl Display for HttpError.display(#0 self: HttpError) {
+  let #1 url: String = #0.url
+  match #0.problem {
+    BadUrl{} => join("`", #1, "` is not a valid URL")
+    NoAnswer{_0: #2 message: String} => join("`", #1, "`: ", #2)
+    NotText{} => match is_empty(#1) {
+      true => "the answer is not text in UTF-8"
+      false => join("`", #1, "` is not text in UTF-8")
+    }
+  }
+}
+fn request(#0 method: Method, #1 url: String) Request { method: #0, url: #1, headers: Array[Header].of(), body: Array[u8].of() }
+fn with_header(#0 request: Request, #1 name: String, #2 value: String) Request { headers: push[Header](#0.headers, Header { name: #1, value: #2 }), method: #0.method, url: #0.url, body: #0.body }
+fn with_body(#0 request: Request, #1 body: Array[u8]) Request { body: #1, method: #0.method, url: #0.url, headers: #0.headers }
+fn with_text(#0 request: Request, #1 text: String) Request { body: to_bytes(#1), method: #0.method, url: #0.url, headers: #0.headers }
+fn with_stream[T, E](#0 request: Request, #1 body: fn(Stream) -> T does (Http, E)) does (Http, Fail[HttpError], E) {
+  let #4 stream: Stream = match perform Http.open(#0) {
+    Ok{_0: #2 value: Stream} => #2
+    Err{_0: #3 error: HttpError} => perform Fail[HttpError].raise(#3)
+  }
+  defer perform Http.close(#4)
+  #1(#4)
+}
+fn send(#0 request: Request) does (Http, Fail[HttpError]) with_stream[Response, Fail[HttpError]](#0, fn(#1 stream: Stream) does (Http, Fail[HttpError]) {
+  let mut #2 parts: List[Array[u8]] = List[Array[u8]].of()
+  let mut #5 part: Array[u8] = match perform Http.read(#1, 1048576usize) {
+    Ok{_0: #3 value: Array[u8]} => #3
+    Err{_0: #4 error: HttpError} => perform Fail[HttpError].raise(#4)
+  }
+  loop0 match usize.greater(len[u8](#5), 0usize) {
+    true => {
+      #2 = List[Array[u8]].of(#5).before(#2)
+      #5 = match perform Http.read(#1, 1048576usize) {
+        Ok{_0: #6 value: Array[u8]} => #6
+        Err{_0: #7 error: HttpError} => perform Fail[HttpError].raise(#7)
+      }
+      ()
+    }
+    false => break loop0
+  }
+  let #9 body: Array[u8] = match #2 {
+    Empty{} => Array[u8].of()
+    Link{_0: #8 only: Array[u8], _1: Empty{}} => #8
+    _ => flatten[u8](to_array[Array[u8]](reverse[Array[u8]](#2)))
+  }
+  Response { status: status(#1), headers: headers(#1), body: #9 }
+})
+fn get(#0 url: String) does (Http, Fail[HttpError]) send(request(Method.Get { }, #0))
+fn post(#0 url: String, #1 text: String) does (Http, Fail[HttpError]) send(with_text(request(Method.Post { }, #0), #1))
+fn is_ok(#0 response: Response) match u16.greater_or_equal(#0.status, 200u16) {
+  true => u16.less_or_equal(#0.status, 299u16)
+  false => false
+}
+fn header(#0 response: Response, #1 name: String) {
+  let #2 wanted: String = to_lower(#1)
+  match find[Header, ()](#0.headers, fn(#3 entry: Header) String.equal(to_lower(#3.name), #2)) {
+    Some{_0: #4 found: Header} => Option[String].Some { _0: #4.value }
+    None{} => Option[String].None { }
+  }
+}
+fn text(#0 response: Response) does Fail[HttpError] match from_bytes(#0.body) {
+  Some{_0: #1 text: String} => #1
+  None{} => perform Fail[HttpError].raise(HttpError { url: "", problem: HttpProblem.NotText { } })
+}
 fn between(#0 low: i32, #1 high: i32) does Random {
   match i32.greater(#0, #1) {
     true => panic(join("there is no number from ", i32.text(#0), " to ", i32.text(#1)))
@@ -5002,6 +5157,45 @@ impl Debug for FileProblem {
 }
 impl Display for FileError {
   display = impl Display for FileError.display
+}
+impl Eq for Method {
+  eq = impl Eq for Method.eq
+}
+impl Debug for Method {
+  debug = impl Debug for Method.debug
+}
+impl Eq for Header {
+  eq = impl Eq for Header.eq
+}
+impl Debug for Header {
+  debug = impl Debug for Header.debug
+}
+impl Eq for Request {
+  eq = impl Eq for Request.eq
+}
+impl Debug for Request {
+  debug = impl Debug for Request.debug
+}
+impl Eq for Response {
+  eq = impl Eq for Response.eq
+}
+impl Debug for Response {
+  debug = impl Debug for Response.debug
+}
+impl Eq for HttpError {
+  eq = impl Eq for HttpError.eq
+}
+impl Debug for HttpError {
+  debug = impl Debug for HttpError.debug
+}
+impl Eq for HttpProblem {
+  eq = impl Eq for HttpProblem.eq
+}
+impl Debug for HttpProblem {
+  debug = impl Debug for HttpProblem.debug
+}
+impl Display for HttpError {
+  display = impl Display for HttpError.display
 }
 impl Eq for ParseError {
   eq = impl Eq for ParseError.eq

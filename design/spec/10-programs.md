@@ -33,6 +33,7 @@
   | `Env` | Arguments and environment variables |
   | `Files` | File system |
   | `Net` | Network connections |
+  | `Http` | Requests to web servers |
   | `Async` | Waiting |
   | `IO` | Calls to foreign code |
 
@@ -161,3 +162,51 @@ Each effect is in the module of the standard library with its name, such as `std
   - `float` returns a number that is at least 0 and less than 1.
   - `pick(items)` returns one of the elements, or `None` for an empty array.
   - `text(length, characters)` returns `length` characters, each one picked from `characters`. It panics if `characters` is empty.
+- **[PRG-16]** **`Http`:**
+  ```ml
+  pub effect Http {
+    fn open(request: Request) -> Stream does Fail[HttpError]
+    fn read(stream: local Stream, count: usize) -> Array[u8] does Fail[HttpError]
+    fn close(stream: Stream) -> Unit
+  }
+
+  pub type Method = Get | Head | Post | Put | Patch | Delete | Options
+  pub type Header = { name: String, value: String }
+  pub type Request = { method: Method, url: String, headers: Array[Header], body: Array[u8] }
+  pub type Response = { status: u16, headers: Array[Header], body: Array[u8] }
+  pub opaque type Stream = { number: i32, status: u16, headers: Array[Header] }
+
+  pub type HttpError = { url: String, problem: HttpProblem }
+  pub type HttpProblem = BadUrl | NoAnswer(String) | NotText
+  ```
+
+  | Function | Type |
+  |---|---|
+  | `request` | `fn(Method, String) -> Request` |
+  | `with_header` | `fn(Request, String, String) -> Request` |
+  | `with_body` | `fn(Request, Array[u8]) -> Request` |
+  | `with_text` | `fn(Request, String) -> Request` |
+  | `send` | `fn(Request) -> Response does (Http, Fail[HttpError])` |
+  | `get` | `fn(String) -> Response does (Http, Fail[HttpError])` |
+  | `post` | `fn(String, String) -> Response does (Http, Fail[HttpError])` |
+  | `with_stream[T, E]` | `fn(Request, fn(local Stream) -> T does (Http, E)) -> T does (Http, Fail[HttpError], E)` |
+  | `is_ok` | `fn(Response) -> Bool` |
+  | `header` | `fn(Response, String) -> Option[String]` |
+  | `text` | `fn(Response) -> String does Fail[HttpError]` |
+  | `stream` | `fn(i32, u16, Array[Header]) -> Stream` |
+  | `number`, `status`, `headers` | Of a `local Stream`: its number, its status, and its headers |
+
+  ```ml
+  fn title(id: i32) -> String does Http, Fail[HttpError] {
+    let response = http.get("https://example.com/books/${id}")
+    if response.is_ok() { response.text() } else { "no title" }
+  }
+  ```
+  - `open` sends the request and waits for the status and the headers of the answer. The body of the answer is then read in parts: `read` gives the next bytes, at most `count`, and at least one unless the body has ended; at the end, the array is empty. `close` ends the use of the stream, and stops the transfer if the body has not ended. Using a stream afterwards, or closing it twice, is a panic.
+  - `send` is `open`, reading to the end, and `close`. `get(url)` and `post(url, text)` are `send` for the common cases; `post` sends the text as UTF-8. `with_stream` opens a stream, runs the code with it, and closes it however the code ends.
+  - A status that says the server refused or failed, such as 404 or 500, is an answer and not a failure: `is_ok` says whether the status is from 200 to 299. `open` fails with `BadUrl` if the URL cannot be read or is not `http` or `https`, and with `NoAnswer` and the message of the system if no answer came: the name was not found, the connection was refused or lost, or the certificate was not accepted.
+  - Answers that point to another address are followed. The names of headers are compared without regard to upper and lower case, and `header` gives the first one with a name. `text` fails with `NotText` if the body is not UTF-8.
+  - The operations wait (`[EFF-20]`): other tasks run meanwhile, a request ends when its task is cancelled, and `async.timeout` gives a request a time limit.
+  - The target decides the version of HTTP, the encryption, and compression, and takes them from the platform or a library that others maintain. A target MAY refuse or add headers, as a browser does.
+  - `stream`, `number`, `status`, and `headers` let an own handler of `Http` make and read its streams, as a test does.
+

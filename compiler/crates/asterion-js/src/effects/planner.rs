@@ -13,9 +13,14 @@ use crate::effects::yields::{Recorded, Yields};
 /// Builds the [`WaitingPlan`] for `program`.
 pub(crate) fn build(program: &Program) -> WaitingPlan {
     let Some(async_effect) = program.async_effect else {
-        return WaitingPlan::from_parts(None, UnorderedMap::default(), UnorderedMap::default());
+        return WaitingPlan::from_parts(
+            None,
+            UnorderedMap::default(),
+            UnorderedMap::default(),
+            None,
+        );
     };
-    let mut planner = Planner::new(program, async_effect);
+    let mut planner = Planner::new(program, async_effect, program.http_effect);
     planner.run();
     planner.finish()
 }
@@ -39,10 +44,11 @@ struct Planner<'program> {
     function_sets: UnorderedMap<ItemId, BTreeSet<Waiting>>,
     trait_sets: UnorderedMap<ItemId, BTreeSet<Waiting>>,
     worklist: Vec<Work>,
+    main_waiting: Option<(ItemId, Waiting)>,
 }
 
 impl<'program> Planner<'program> {
-    fn new(program: &'program Program, async_effect: ItemId) -> Self {
+    fn new(program: &'program Program, async_effect: ItemId, http_effect: Option<ItemId>) -> Self {
         let mut functions = UnorderedMap::default();
         let mut function_sigs = UnorderedMap::default();
         for function in &program.functions {
@@ -73,6 +79,14 @@ impl<'program> Planner<'program> {
             waiting_handled: UnorderedSet::default(),
         };
         index.waiting_handled.insert(async_effect);
+        let main_waiting = main_waiting(program, &index, http_effect);
+        if let Some(http) = http_effect
+            && main_waiting
+                .as_ref()
+                .is_some_and(|(_, waiting)| !waiting.is_empty())
+        {
+            index.waiting_handled.insert(http);
+        }
         compute_later_params(program, &mut index);
         Self {
             program,
@@ -82,6 +96,7 @@ impl<'program> Planner<'program> {
             function_sets: UnorderedMap::default(),
             trait_sets: UnorderedMap::default(),
             worklist: Vec::new(),
+            main_waiting,
         }
     }
 
@@ -108,7 +123,12 @@ impl<'program> Planner<'program> {
             self.visit_body(&test.body, &root_env, Mode::Plain);
         }
         if let Some(start) = &self.program.main {
-            self.add_function(start.function, Waiting::default());
+            let waiting = self
+                .main_waiting
+                .as_ref()
+                .filter(|(id, _)| *id == start.function)
+                .map_or_else(Waiting::default, |(_, waiting)| waiting.clone());
+            self.add_function(start.function, waiting);
             for failure in &start.failures {
                 if failure.text.member.is_some() {
                     self.add_trait(failure.text.function, Waiting::default());
@@ -220,8 +240,35 @@ impl<'program> Planner<'program> {
                 trait_copies.insert(wanted.id, copies_for(&self.trait_sets, wanted.id));
             }
         }
-        WaitingPlan::from_parts(Some(self.index), function_copies, trait_copies)
+        WaitingPlan::from_parts(
+            Some(self.index),
+            function_copies,
+            trait_copies,
+            self.main_waiting,
+        )
     }
+}
+
+/// The waiting copy of `main` when its real `Http` handler must wait (PRG-16).
+fn main_waiting(
+    program: &Program,
+    index: &WaitingIndex,
+    http_effect: Option<ItemId>,
+) -> Option<(ItemId, Waiting)> {
+    let http = http_effect?;
+    let start = program.main.as_ref()?;
+    let signature = index.functions.get(&start.function)?;
+    let position = signature
+        .named_effects
+        .iter()
+        .position(|effect| matches!(effect, Ty::Effect { id, .. } if *id == http))?;
+    Some((
+        start.function,
+        Waiting {
+            params: Vec::new(),
+            effects: vec![position],
+        },
+    ))
 }
 
 fn copies_for(sets: &UnorderedMap<ItemId, BTreeSet<Waiting>>, id: ItemId) -> Vec<Waiting> {

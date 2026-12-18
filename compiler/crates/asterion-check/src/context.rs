@@ -21,11 +21,12 @@ pub struct Context<'program> {
 }
 
 /// The effects that the system handles, and the modules that declare them (PRG-06).
-const SYSTEM_EFFECTS: [SystemEffect; 7] = [
+const SYSTEM_EFFECTS: [SystemEffect; 8] = [
     SystemEffect {
         module: "std/files",
         name: "Files",
     },
+    HTTP,
     SystemEffect {
         module: "std/random",
         name: "Random",
@@ -50,6 +51,12 @@ const SYSTEM_EFFECTS: [SystemEffect; 7] = [
 const ASYNC: SystemEffect = SystemEffect {
     module: "std/async",
     name: "Async",
+};
+
+/// Requests to web servers (PRG-16).
+const HTTP: SystemEffect = SystemEffect {
+    module: "std/http",
+    name: "Http",
 };
 
 /// Marks calls to foreign code (PRG-08).
@@ -189,13 +196,24 @@ impl<'program> Context<'program> {
     /// The standard effect `Async` from `std/async`, if loaded (EFF-20).
     #[must_use]
     pub fn async_effect(&self) -> Option<ItemId> {
+        self.effect_item(&ASYNC)
+    }
+
+    /// The standard effect `Http` from `std/http`, if loaded (PRG-16).
+    #[must_use]
+    pub fn http_effect(&self) -> Option<ItemId> {
+        self.effect_item(&HTTP)
+    }
+
+    /// The declaration of a standard effect, if its module is loaded.
+    fn effect_item(&self, effect: &SystemEffect) -> Option<ItemId> {
         let Program {
             symbols,
             modules,
             trees,
         } = self.program();
-        let file = modules.find(ASYNC.module)?;
-        let item = trees(file).named(symbols.intern(ASYNC.name))?;
+        let file = modules.find(effect.module)?;
+        let item = trees(file).named(symbols.intern(effect.name))?;
         matches!(item.kind, ItemKind::Effect(_)).then_some(item.id)
     }
 
