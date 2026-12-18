@@ -78,7 +78,7 @@ internal = [
   "asterion-js",
   "asterion-render",
 ]
-external = ["clap", "toml"]
+external = ["clap", "sha2", "toml"]
 
 [crates.xtask]
 internal = ["asterion-syntax"]

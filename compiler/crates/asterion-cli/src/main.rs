@@ -22,6 +22,8 @@ use std::process::ExitCode;
 
 use clap::{Arg, ArgAction, ArgMatches, Command, value_parser};
 
+use crate::packages::lock::Mode;
+
 fn main() -> io::Result<ExitCode> {
     let matches = command().get_matches();
     if let Some(("explain", arguments)) = matches.subcommand() {
@@ -65,6 +67,11 @@ fn main() -> io::Result<ExitCode> {
     if let Some(("test", arguments)) = matches.subcommand() {
         return test::run(program_path(arguments), &mut io::stderr().lock());
     }
+    if let Some(("update", arguments)) = matches.subcommand() {
+        let err = &mut io::stderr().lock();
+        let found = program::find(program_path(arguments), Mode::Renew, err)?;
+        return Ok(found.map_or(ExitCode::FAILURE, |_| ExitCode::SUCCESS));
+    }
     write!(io::stderr().lock(), "{}", command().render_help())?;
     Ok(ExitCode::from(2))
 }
@@ -74,16 +81,14 @@ fn command() -> Command {
         .version(env!("CARGO_PKG_VERSION"))
         .about("The Asterion compiler and tools")
         .arg_required_else_help(true)
-        .subcommand(
-            Command::new("audit")
-                .about("Lists what each dependency of a program can do")
-                .arg(program_argument()),
-        )
-        .subcommand(
-            Command::new("build")
-                .about("Writes a program as JavaScript that a page can load, into `dist`")
-                .arg(program_argument()),
-        )
+        .subcommand(about_program(
+            "audit",
+            "Lists what each dependency of a program can do",
+        ))
+        .subcommand(about_program(
+            "build",
+            "Writes a program as JavaScript that a page can load, into `dist`",
+        ))
         .subcommand(
             Command::new("explain")
                 .about("Shows a rule of the language, such as MODE-41")
@@ -123,11 +128,16 @@ fn command() -> Command {
                         .help("What the program gets as its arguments"),
                 ),
         )
-        .subcommand(
-            Command::new("test")
-                .about("Runs the tests of a program")
-                .arg(program_argument()),
-        )
+        .subcommand(about_program("test", "Runs the tests of a program"))
+        .subcommand(about_program(
+            "update",
+            "Writes `asterion.lock` anew from the `asterion.toml` files",
+        ))
+}
+
+/// A command that gets only the folder of a program.
+fn about_program(name: &'static str, about: &'static str) -> Command {
+    Command::new(name).about(about).arg(program_argument())
 }
 
 fn publish_command() -> Command {

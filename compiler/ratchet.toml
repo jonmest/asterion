@@ -6,4 +6,4 @@
 "suppressed clippy::disallowed_types" = 1
 "suppressed clippy::expect_used" = 1
 "suppressed clippy::indexing_slicing" = 2
-"third-party packages" = 54
+"third-party packages" = 61

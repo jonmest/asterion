@@ -20,6 +20,8 @@ Every technical word we use, sorted by where you meet it.
 | **Module** | One file |
 | **Package** | A folder with the modules of one program or one library |
 | **Dependency** | A package that another package uses |
+| **Content hash** | A short text that is calculated from the content of files. If one byte changes, the text is different |
+| **Lock file** | The file `asterion.lock`, which records exactly which content each dependency has |
 | **Prelude** | What every file can use without an import, such as `Option` |
 | **Pure** | Only calculates. The same input always gives the same output |
 | **Effect** | Something that a function needs from outside, such as a store or the clock |

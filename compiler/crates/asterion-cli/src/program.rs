@@ -8,6 +8,8 @@ use std::process::{Command, ExitCode};
 use asterion_compile::{Compilation, Package, Source};
 use asterion_render::Sources;
 
+use crate::packages::lock::{self, Mode};
+use crate::packages::search::Found;
 use crate::{audit, disk, packages, text};
 
 /// A program after compiling.
@@ -27,12 +29,8 @@ pub(crate) struct Place {
 
 /// Compiles the program at `path`, and shows its problems. `None` if its files cannot be read.
 pub(crate) fn compile(path: &Path, err: &mut impl Write) -> io::Result<Option<Compiled>> {
-    let found = match packages::search::find(path) {
-        Ok(found) => found,
-        Err(error) => {
-            writeln!(err, "{error}")?;
-            return Ok(None);
-        }
+    let Some(found) = find(path, Mode::Keep, err)? else {
+        return Ok(None);
     };
     let mut packages = Vec::new();
     let mut places = Vec::new();
@@ -75,6 +73,27 @@ pub(crate) fn compile(path: &Path, err: &mut impl Write) -> io::Result<Option<Co
         compilation,
         places,
     }))
+}
+
+/// Finds the packages of the program at `path`, and compares those from Git with `asterion.lock`
+/// (PKG-08). `None` if something is wrong with them, which is then reported.
+pub(crate) fn find(
+    path: &Path,
+    mode: Mode,
+    err: &mut impl Write,
+) -> io::Result<Option<Vec<Found>>> {
+    let packages = match packages::search::find(path) {
+        Ok(packages) => packages,
+        Err(error) => {
+            writeln!(err, "{error}")?;
+            return Ok(None);
+        }
+    };
+    if let Err(error) = lock::check(path, &packages.fetched, mode) {
+        writeln!(err, "{error}")?;
+        return Ok(None);
+    }
+    Ok(Some(packages.found))
 }
 
 /// Reads the source files of the package at `path`. `None` if one of them cannot be read.

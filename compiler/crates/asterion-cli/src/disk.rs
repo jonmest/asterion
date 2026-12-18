@@ -74,3 +74,53 @@ pub(crate) fn source_files(path: &Path) -> io::Result<Vec<PathBuf>> {
     found.sort();
     Ok(found)
 }
+
+/// The folder of the user for packages that were fetched: `ASTERION_CACHE`, or `asterion` in the
+/// folder of the system for files that can be made again.
+pub(crate) fn cache() -> Option<PathBuf> {
+    let folder = |name| env::var_os(name).filter(|value| !value.is_empty());
+    if let Some(cache) = folder("ASTERION_CACHE") {
+        return Some(PathBuf::from(cache));
+    }
+    let system = folder("XDG_CACHE_HOME").map(PathBuf::from);
+    let system = system.or_else(|| Some(PathBuf::from(folder("HOME")?).join(".cache")));
+    Some(system?.join("asterion"))
+}
+
+pub(crate) fn is_folder(path: &Path) -> bool {
+    path.is_dir()
+}
+
+pub(crate) fn create_folder(path: &Path) -> io::Result<()> {
+    fs::create_dir_all(path)
+}
+
+/// Removes a folder with all that is in it. It is no error if the folder is not there.
+pub(crate) fn remove_folder(path: &Path) -> io::Result<()> {
+    match fs::remove_dir_all(path) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+        Ok(()) | Err(_) => Ok(()),
+    }
+}
+
+pub(crate) fn rename(from: &Path, to: &Path) -> io::Result<()> {
+    fs::rename(from, to)
+}
+
+/// All files in `folder` and the folders in it, in a fixed order. Links are not followed.
+pub(crate) fn all_files(folder: &Path) -> io::Result<Vec<PathBuf>> {
+    let mut found = Vec::new();
+    let mut folders = vec![folder.to_owned()];
+    while let Some(folder) = folders.pop() {
+        for entry in fs::read_dir(&folder)? {
+            let entry = entry?;
+            if entry.file_type()?.is_dir() {
+                folders.push(entry.path());
+            } else {
+                found.push(entry.path());
+            }
+        }
+    }
+    found.sort();
+    Ok(found)
+}

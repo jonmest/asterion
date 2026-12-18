@@ -16,7 +16,17 @@
 - **[PKG-05]** The first part of an import path may be the name of a dependency. `import postgres/pool` is the module `src/pool.ast` of `postgres`, and `import postgres` is its `src/lib.ast`. `std` is the standard library and always available. A dependency and a top-level module with the same name are a compile-time error.
 - **[PKG-06]** Only `pub` declarations can be imported from another package, and only from packages listed as dependencies. Dependencies of dependencies are not available. The tests of a dependency do not run with the tests of the package that uses it.
 
-## 3. Trust
+## 3. Where a Package Comes From
+- **[PKG-13]** A dependency comes from a directory (`path`) or from a Git repository with a fixed commit (`git`, `commit`):
+  ```toml
+  [dependencies]
+  ui   = { path = "../ui" }
+  json = { git = "https://example.com/json.git", commit = "4f2a9c0d4f2a9c0d4f2a9c0d4f2a9c0d4f2a9c0d" }
+  ```
+  The commit is given by its full ID. The name of a branch or a short ID is an error, because it can mean other content later. If the package is not the repository itself, `path` gives its directory in the repository. Fetching a package runs nothing from it.
+- **[PKG-08]** `asterion.lock`, next to the `asterion.toml` of the program that is built, records the commit and the content hash of every package from Git, including indirect ones. Builds use it unchanged, and only add packages that it does not have yet; only `asterion update` changes what it says about a package. A package whose content does not match its hash is rejected. The hash is SHA-256.
+
+## 4. Trust
 - **[PKG-11]** A package that contains `extern` declarations can do things its effect rows do not show. The program being built SHALL list every such dependency, including indirect ones; otherwise the build fails:
   ```toml
   [trust]
@@ -25,7 +35,7 @@
   The standard library is trusted. Only the list of the program that is built counts, not those of its dependencies. A name in the list that is not a dependency with `extern` declarations is an error, so that a package is not trusted before it needs it.
 - **[PKG-12]** `asterion audit` lists each dependency with the system effects its public functions use and whether it contains `extern` declarations.
 
-## 4. Changes to a Package
+## 5. Changes to a Package
 - **[PKG-14]** **Changes are compared:** `asterion publish --check --against <folder>` compares the public declarations of a package with those of an earlier state of it in `<folder>`. It reports which number of a version the change needs, and why, and publishes nothing.
 
   | Change | Number |

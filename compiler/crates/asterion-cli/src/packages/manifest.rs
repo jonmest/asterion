@@ -9,15 +9,13 @@ use toml::{Table, Value};
 pub(crate) const FILE: &str = "asterion.toml";
 
 /// Keys of rules that are not part of the language yet.
-const LATER: [&str; 8] = [
+const LATER: [&str; 6] = [
     "version",
     "asterion",
     "targets",
     "dev_dependencies",
     "layers",
     "workspace",
-    "git",
-    "commit",
 ];
 
 /// The content of an `asterion.toml`.
@@ -33,8 +31,27 @@ pub(crate) struct Manifest {
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Dependency {
     pub(crate) name: String,
-    /// Where its folder is, from the folder of the file.
-    pub(crate) path: String,
+    pub(crate) source: Source,
+}
+
+/// Where a dependency comes from (PKG-13).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Source {
+    /// A folder, from the folder of the file.
+    Path(String),
+    /// A commit of a Git repository.
+    Git(Commit),
+}
+
+/// A commit of a Git repository, and a package in it.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct Commit {
+    /// The address of the repository.
+    pub(crate) url: String,
+    /// The full ID of the commit.
+    pub(crate) id: String,
+    /// The folder of the package in the repository, if it is not the repository itself.
+    pub(crate) folder: Option<String>,
 }
 
 /// Why an `asterion.toml` cannot be used.
@@ -50,8 +67,11 @@ pub(crate) enum ManifestError {
     Name(String),
     /// A dependency that is given by a version and not by a path.
     Version(String),
-    /// A dependency that is neither.
+    /// A dependency that is neither a path nor a commit.
     NoPath(String),
+    /// A dependency from Git without the full ID of a commit, or with an address that Git would
+    /// read as something else.
+    Commit(String),
     /// A key whose value has the wrong type.
     Value(String),
 }
@@ -75,9 +95,17 @@ impl Display for ManifestError {
                 f,
                 "versions are not supported yet: write `{name} = {{ path = \"...\" }}`"
             ),
-            Self::NoPath(name) => {
-                write!(f, "the dependency `{name}` needs `{{ path = \"...\" }}`")
-            }
+            Self::NoPath(name) => write!(
+                f,
+                "the dependency `{name}` needs `{{ path = \"...\" }}` or `{{ git = \"...\", commit \
+                 = \"...\" }}`"
+            ),
+            Self::Commit(name) => write!(
+                f,
+                "the dependency `{name}` needs the address of a repository after `git`, and the \
+                 full ID of a commit after `commit`: 40 or 64 of the characters `0` to `9` and \
+                 `a` to `f`"
+            ),
             Self::Value(key) => write!(f, "`{key}` has a value of the wrong type"),
         }
     }
@@ -103,7 +131,7 @@ pub(crate) fn parse(text: &str) -> Result<Manifest, ManifestError> {
         check_name(name)?;
         dependencies.push(Dependency {
             name: name.clone(),
-            path: path(name, value)?,
+            source: source(name, value)?,
         });
     }
     Ok(Manifest {
@@ -163,8 +191,8 @@ fn only_keys(table: &Table, allowed: &[&str]) -> Result<(), ManifestError> {
     Ok(())
 }
 
-/// The path of a dependency.
-fn path(name: &str, value: &Value) -> Result<String, ManifestError> {
+/// Where a dependency comes from.
+fn source(name: &str, value: &Value) -> Result<Source, ManifestError> {
     let table = match value {
         Value::Table(table) => table,
         Value::String(_) => return Err(ManifestError::Version(name.to_owned())),
@@ -174,11 +202,32 @@ fn path(name: &str, value: &Value) -> Result<String, ManifestError> {
         | Value::Datetime(_)
         | Value::Array(_) => return Err(ManifestError::NoPath(name.to_owned())),
     };
-    only_keys(table, &["path"])?;
-    match table.get("path") {
-        Some(Value::String(path)) => Ok(path.clone()),
-        Some(_) | None => Err(ManifestError::NoPath(name.to_owned())),
+    only_keys(table, &["path", "git", "commit"])?;
+    let text = |key: &str| match table.get(key) {
+        Some(Value::String(text)) => Ok(Some(text.clone())),
+        Some(_) => Err(ManifestError::Value(key.to_owned())),
+        None => Ok(None),
+    };
+    match (text("git")?, text("commit")?, text("path")?) {
+        (None, None, Some(path)) => Ok(Source::Path(path)),
+        (Some(url), Some(id), folder) if is_address(&url) && is_commit(&id) => {
+            Ok(Source::Git(Commit { url, id, folder }))
+        }
+        (Some(_), _, _) | (_, Some(_), _) => Err(ManifestError::Commit(name.to_owned())),
+        (None, None, None) => Err(ManifestError::NoPath(name.to_owned())),
     }
+}
+
+/// Whether Git reads the text as the address of a repository, and not as an option.
+fn is_address(url: &str) -> bool {
+    !url.is_empty() && !url.starts_with('-')
+}
+
+/// Whether the text is the full ID of a commit, which always means the same content. A branch or
+/// a short ID could mean something else tomorrow.
+fn is_commit(id: &str) -> bool {
+    let is_hex = |character: char| character.is_ascii_digit() || ('a'..='f').contains(&character);
+    matches!(id.len(), 40 | 64) && id.chars().all(is_hex)
 }
 
 /// Names of packages follow the rules for names of modules (PKG-02). `std` is the standard library.
@@ -197,7 +246,7 @@ fn check_name(name: &str) -> Result<(), ManifestError> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Dependency, Manifest, ManifestError, parse};
+    use super::{Commit, Dependency, Manifest, ManifestError, Source, parse};
 
     // [PKG-01]
     #[test]
@@ -208,7 +257,7 @@ mod tests {
             name: "shop".to_owned(),
             dependencies: vec![Dependency {
                 name: "shop_api".to_owned(),
-                path: "../shop_api".to_owned(),
+                source: Source::Path("../shop_api".to_owned()),
             }],
             trusted: Vec::new(),
         };
@@ -230,15 +279,51 @@ mod tests {
             Err(ManifestError::Version("postgres".to_owned()))
         );
         assert_eq!(
-            parse(&format!("{package}[dependencies]\na = {{ git = \"x\" }}\n")),
-            later("git")
-        );
-        assert_eq!(
             parse(&format!("{package}[colors]\n")),
             Err(ManifestError::UnknownKey("colors".to_owned()))
         );
         assert_eq!(parse("[dependencies]\n"), Err(ManifestError::NoName));
         assert!(matches!(parse("[package\n"), Err(ManifestError::Syntax(_))));
+    }
+
+    // [PKG-13]
+    #[test]
+    fn a_dependency_from_git_needs_a_full_commit() {
+        let id = "4f2a9c0d".repeat(5);
+        let dependency = |text: &str| {
+            let text = format!("[package]\nname = \"shop\"\n[dependencies]\njson = {{ {text} }}\n");
+            parse(&text).map(|file| file.dependencies)
+        };
+        let commit = |folder: Option<&str>| {
+            Ok(vec![Dependency {
+                name: "json".to_owned(),
+                source: Source::Git(Commit {
+                    url: "https://example.com/json.git".to_owned(),
+                    id: id.clone(),
+                    folder: folder.map(str::to_owned),
+                }),
+            }])
+        };
+        let git = "git = \"https://example.com/json.git\"";
+        assert_eq!(
+            dependency(&format!("{git}, commit = \"{id}\"")),
+            commit(None)
+        );
+        assert_eq!(
+            dependency(&format!(
+                "{git}, commit = \"{id}\", path = \"packages/json\""
+            )),
+            commit(Some("packages/json"))
+        );
+        let wrong = Err(ManifestError::Commit("json".to_owned()));
+        assert_eq!(dependency(git), wrong);
+        assert_eq!(dependency(&format!("{git}, commit = \"main\"")), wrong);
+        assert_eq!(dependency(&format!("{git}, commit = \"4f2a9c0\"")), wrong);
+        assert_eq!(dependency(&format!("commit = \"{id}\"")), wrong);
+        assert_eq!(
+            dependency(&format!("git = \"--upload-pack=x\", commit = \"{id}\"")),
+            wrong
+        );
     }
 
     // [PKG-11]

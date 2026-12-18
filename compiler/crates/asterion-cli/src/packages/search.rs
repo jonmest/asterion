@@ -8,7 +8,9 @@ use std::path::{Path, PathBuf};
 use asterion_compile::Dependency;
 
 use crate::disk;
-use crate::packages::manifest::{self, Manifest, ManifestError};
+use crate::packages::git::{self, GitError};
+use crate::packages::lock::Fetched;
+use crate::packages::manifest::{self, Manifest, ManifestError, Source};
 
 /// A package on the disk.
 #[derive(Debug)]
@@ -30,6 +32,12 @@ pub(crate) enum PackageError {
     Manifest {
         path: PathBuf,
         error: ManifestError,
+    },
+    /// A dependency cannot be fetched with Git.
+    Git {
+        from: PathBuf,
+        name: String,
+        error: GitError,
     },
     /// The folder of a dependency is not a package.
     NoPackage {
@@ -58,6 +66,11 @@ impl Display for PackageError {
         match self {
             Self::Read { path, error } => write!(f, "{}: {error}", path.display()),
             Self::Manifest { path, error } => write!(f, "{}: {error}", path.display()),
+            Self::Git { from, name, error } => write!(
+                f,
+                "{}: the dependency `{name}` cannot be fetched: {error}",
+                from.display()
+            ),
             Self::NoPackage { from, name, folder } => write!(
                 f,
                 "{}: the dependency `{name}` is not a package: there is no `{}` in {}",
@@ -96,14 +109,26 @@ impl Display for PackageError {
 /// The package at `path` and all packages that it needs. The first one is the package at `path`.
 /// A single file, or a folder without `asterion.toml`, is a package without a name and without
 /// dependencies.
-pub(crate) fn find(path: &Path) -> Result<Vec<Found>, PackageError> {
+pub(crate) fn find(path: &Path) -> Result<Packages, PackageError> {
     let mut search = Search::default();
     let folder = disk::full_path(path).map_err(|error| PackageError::Read {
         path: path.to_owned(),
         error,
     })?;
     search.load(path, &folder)?;
-    Ok(search.packages)
+    Ok(Packages {
+        found: search.packages,
+        fetched: search.fetched,
+    })
+}
+
+/// The packages of a program.
+#[derive(Debug)]
+pub(crate) struct Packages {
+    /// All of them. The first one is the program itself.
+    pub(crate) found: Vec<Found>,
+    /// Those that come from Git.
+    pub(crate) fetched: Vec<Fetched>,
 }
 
 #[derive(Default)]
@@ -114,6 +139,7 @@ struct Search {
     known: BTreeMap<PathBuf, usize>,
     /// The packages whose dependencies are being read right now.
     way: Vec<usize>,
+    fetched: Vec<Fetched>,
 }
 
 impl Search {
@@ -163,7 +189,25 @@ impl Search {
         around: &Path,
         wanted: &manifest::Dependency,
     ) -> Result<usize, PackageError> {
-        let shown = around.join(&wanted.path);
+        let shown = match &wanted.source {
+            Source::Path(path) => around.join(path),
+            Source::Git(commit) => {
+                let checkout = git::checkout(commit).map_err(|error| PackageError::Git {
+                    from: from.to_owned(),
+                    name: wanted.name.clone(),
+                    error,
+                })?;
+                self.fetched.push(Fetched {
+                    name: wanted.name.clone(),
+                    commit: commit.clone(),
+                    checkout: checkout.clone(),
+                });
+                commit
+                    .folder
+                    .iter()
+                    .fold(checkout, |folder, inside| folder.join(inside))
+            }
+        };
         let missing = || PackageError::NoPackage {
             from: from.to_owned(),
             name: wanted.name.clone(),

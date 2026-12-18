@@ -37,7 +37,7 @@ Versions follow Semantic Versioning. Until then, each of these keys is an error,
   shop ─┬─ invoices ── json 1.8    used only inside invoices
         └─ reports ─── json 2.3    used only inside reports: both versions are allowed
   ```
-- **[PKG-08]** `asterion.lock` records the exact version and content hash of every package. Builds use it unchanged; only `asterion update` changes it. A package whose content does not match its hash is rejected.
+- **The lock file:** `[PKG-08]` is in the specification for packages from Git. With versions, `asterion.lock` would also record the exact version of every package.
 - **Version numbers are checked:** `[PKG-14]` is in the specification, as a comparison of a package with an earlier state of it. `asterion publish` would compare with the previous release in the same way, and determine the smallest version number allowed. The author MAY choose a higher one, for example when behavior changes, but not a lower one. These rows would be added to its table:
 
   | Change | Number |
@@ -72,7 +72,7 @@ Versions follow Semantic Versioning. Until then, each of these keys is an error,
 `[PKG-11]` and `[PKG-12]` are in the specification: a program lists the dependencies whose foreign code it trusts, and `asterion audit` shows what each dependency can do.
 
 ## 5. Sources
-- **[PKG-13]** In v1, a dependency comes from a directory (`path`), a Git repository with a fixed commit (`git`, `commit`), or the package registry (a version number). A published version SHALL never change. How the registry itself works is outside this specification, except for `[PKG-16]`.
+- **The registry:** `[PKG-13]` is in the specification for directories and Git repositories. A dependency would also come from the package registry (a version number). A published version SHALL never change. How the registry itself works is outside this specification, except for `[PKG-16]`.
 - **[PKG-16]** **The registry checks every release:** The registry SHALL compare the public declarations of each release that is uploaded with the releases it already has, by the table of `[PKG-14]`, and SHALL refuse a release whose version number is too low. It does the comparison itself, and does not trust the program that uploads. So every package in the registry follows `[PKG-14]`, whichever tool published it.
   - A release is compared with the nearest lower release that has the same first number. What it removes or changes compared to that one needs a new first number.
   - A release that is not the highest one with its first number, such as `1.3.5` after `1.4.0`, is also compared with the nearest higher release in the same way. Otherwise a step from `1.3.5` to `1.4.0` could remove something.
