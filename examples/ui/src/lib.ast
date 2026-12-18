@@ -1,7 +1,7 @@
 /// Shows a page, and reacts to what people do with it.
 
 import std/foreign.{IO}
-import ui/html.{Html}
+import html.{Html}
 
 /// What should happen after a message was handled.
 pub type Cmd[Msg] =
@@ -13,7 +13,7 @@ pub fn none[Msg]() -> Cmd[Msg] { Nothing }
 
 pub fn after[Msg](time: i32, message: kept fn() -> Msg) -> Cmd[Msg] { After { time, message } }
 
-extern "js" from "./ui/page.js" {
+extern "js" from "./page.js" {
   fn start[Model, Msg](
     model: Model,
     update: kept fn(Model, Msg) -> (Model, Cmd[Msg]),

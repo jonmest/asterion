@@ -45,3 +45,15 @@ pub fn class[Msg](name: String) -> Attribute[Msg] { Property { name: "class", va
 pub fn disabled[Msg](is_on: Bool) -> Attribute[Msg] { Flag { name: "disabled", is_on } }
 
 pub fn on_click[Msg](msg: Msg) -> Attribute[Msg] { OnClick(msg) }
+
+test "a button is an element with its attributes and its text" {
+  let page: Html[i32] = button([class("add"), on_click(5), disabled(false)], [text("Add")])
+  match page {
+    Element { name, attributes, children } => {
+      assert(name == "button" && attributes.len() == 3 && children.len() == 1)
+      assert(match attributes[1] { OnClick(message) => message == 5, _ => false })
+      assert(match children[0] { Text(content) => content == "Add", _ => false })
+    }
+    Text(_) => assert(false)
+  }
+}

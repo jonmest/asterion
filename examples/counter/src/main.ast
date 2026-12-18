@@ -1,5 +1,5 @@
 import std/foreign.{IO}
-import ui
+import ui.{Cmd}
 import ui/html.{Html}
 
 type Model = { count: i32 } deriving (Eq, Debug)
@@ -9,13 +9,15 @@ type Msg =
   | Decrease
   | Reset
 
-fn update(model: Model, msg: Msg) -> Model {
+fn change(model: Model, msg: Msg) -> Model {
   match msg {
     Increase => { model with count: model.count + 1 }
     Decrease => { model with count: model.count - 1 }
     Reset => Model { count: 0 }
   }
 }
+
+fn update(model: Model, msg: Msg) -> (Model, Cmd[Msg]) { (change(model, msg), ui.none()) }
 
 fn view(model: Model) -> Html[Msg] {
   html.div([html.class("counter")], [
@@ -30,8 +32,8 @@ fn view(model: Model) -> Html[Msg] {
 fn main() -> Unit does IO { ui.run(Model { count: 0 }, update, view) }
 
 test "clicks change the number" {
-  let model = update(update(Model { count: 0 }, Increase), Increase)
+  let model = change(change(Model { count: 0 }, Increase), Increase)
   assert(model == Model { count: 2 })
-  assert(update(model, Decrease) == Model { count: 1 })
-  assert(update(model, Reset) == Model { count: 0 })
+  assert(change(model, Decrease) == Model { count: 1 })
+  assert(change(model, Reset) == Model { count: 0 })
 }

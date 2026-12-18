@@ -1,0 +1,5 @@
+[package]
+name = "cart"
+
+[dependencies]
+ui = { path = "../ui" }

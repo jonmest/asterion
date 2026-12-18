@@ -53,7 +53,7 @@ Step 6 needs three more things:
 |---|---|
 | Calling JavaScript (done, except for some types) | Asterion code can use functions of the browser (`spec/07-ffi.md`). A result can be a number, `Bool`, `Char`, text, an array, or a record. JavaScript can call a function that it got with such values too. Types with variants, tuples, and functions cannot come from JavaScript yet |
 | Output for the browser (done) | `asterion build` writes a program that a page can load |
-| A small `ui` library (in `examples/counter` and `examples/cart`, until packages can share it) | Pure `update` and `view` functions, which show a page and react to clicks. `update` can also ask for a message after some time |
+| A small `ui` library (the package `examples/ui`, which `examples/counter` and `examples/cart` depend on) | Pure `update` and `view` functions, which show a page and react to clicks. `update` can also ask for a message after some time |
 
 `examples/cart` is a first version: the cart is in memory, and paying gives a pretend answer after a short time. It does not use the types of `shop_api` yet, which need `Decimal` and JSON. JSON, `Decimal`, `async`, and remote calls are not part of this step.
 
