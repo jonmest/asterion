@@ -198,6 +198,144 @@ fn everything_else_needs_the_third_number() {
 
 // [PKG-14]
 #[test]
+fn giving_a_trait_function_a_default_body_breaks_nobody() {
+    let required = "pub trait Show { fn show(self) -> String }";
+    let default = "pub trait Show { fn show(self) -> String { \"\" } }";
+    assert_eq!(changes(required, default), (Number::Third, Vec::new()));
+    let (number, _) = changes(default, required);
+    assert_eq!(number, Number::First);
+}
+
+// [PKG-14]
+#[test]
+fn an_implementation_that_contains_a_private_type_is_not_public() {
+    let trait_only = "pub trait Show { fn show(self) -> String }\ntype Hidden = { a: i32 }\n";
+    let list = format!(
+        "{trait_only}impl Show for List[Hidden] {{ fn show(self) -> String {{ \"\" }} }}\n"
+    );
+    let tuple = format!(
+        "{trait_only}impl Show for (Hidden, i32) {{ fn show(self) -> String {{ \"\" }} }}\n"
+    );
+    for implementation in [list, tuple] {
+        let (number, reasons) = changes(trait_only, &implementation);
+        assert_eq!(number, Number::Third, "{reasons:?}");
+        let (number, reasons) = changes(&implementation, trait_only);
+        assert_eq!(number, Number::Third, "{reasons:?}");
+    }
+}
+
+// [PKG-14]
+#[test]
+fn the_order_of_the_type_parameters_of_an_implementation_does_not_matter() {
+    let base = "pub trait Show { fn show(self) -> String }\n\
+                pub type Pair[A, B] = { a: A, b: B }\n";
+    let plain = [
+        "impl[A, B] Show for Pair[A, B] { fn show(self) -> String { \"\" } }",
+        "impl[B, A] Show for Pair[A, B] { fn show(self) -> String { \"\" } }",
+    ];
+    let bounded = [
+        "impl[A: Eq, B: Eq] Show for Pair[A, B] { fn show(self) -> String { \"\" } }",
+        "impl[B: Eq, A: Eq] Show for Pair[A, B] { fn show(self) -> String { \"\" } }",
+    ];
+    for [one, other] in [plain, bounded] {
+        let old = format!("{base}{one}\n");
+        let new = format!("{base}{other}\n");
+        let (number, reasons) = changes(&old, &new);
+        assert_eq!(number, Number::Third, "{reasons:?}");
+    }
+}
+
+// [PKG-14]
+#[test]
+fn system_effects_inside_the_types_of_public_declarations_are_noticed() {
+    let old = "pub fn f() -> i32 { 1 }";
+    let cases = [
+        (
+            "Files",
+            "import std/files with Files\n\npub fn f() -> i32 { 1 }\n\
+             pub fn g() -> fn() -> String does Files { fn() -> String does Files { \"\" } }",
+        ),
+        (
+            "IO",
+            "import std/foreign with IO\n\npub fn f() -> i32 { 1 }\n\
+             pub fn g(run: fn() -> Unit does IO) -> Unit { () }",
+        ),
+        (
+            "Files",
+            "import std/files with Files\n\npub fn f() -> i32 { 1 }\n\
+             pub let g: fn() -> String does Files = fn() -> String does Files { \"\" }",
+        ),
+        (
+            "IO",
+            "import std/foreign with IO\n\npub fn f() -> i32 { 1 }\n\
+             pub trait Run { fn run(self, work: fn() -> Unit does IO) -> Unit }\n\
+             pub type A = { a: i32 }\n\
+             impl Run for A {\n\
+               fn run(self, work: fn() -> Unit does IO) -> Unit { () }\n\
+             }",
+        ),
+    ];
+    for (effect, new) in cases {
+        let (_, reasons) = changes(old, new);
+        let expected = format!("the public functions use `{effect}` for the first time");
+        assert!(reasons.contains(&expected), "{reasons:?}");
+    }
+}
+
+// [PKG-14]
+#[test]
+fn a_type_of_a_dependency_and_a_type_of_an_own_module_are_different() {
+    let own = program::compile(
+        "//! file: main\nimport util with T\npub fn f() -> T { T { a: 1 } }\n\
+         //! file: util\npub type T = { a: i32 }\n",
+    );
+    let own = own
+        .surface
+        .unwrap_or_else(|| panic!("own module did not compile"));
+    let source = |module: &str, text: &str| Source {
+        path: format!("{module}.ast"),
+        module: module.to_owned(),
+        text: text.to_owned(),
+    };
+    let shop = Package {
+        name: Some("shop".to_owned()),
+        line: None,
+        dependencies: vec![Dependency {
+            name: "util".to_owned(),
+            package: 1,
+            used: Used::Everywhere,
+        }],
+        layers: Vec::new(),
+        sources: vec![source(
+            "main",
+            "import util with T\npub fn f() -> T { T { a: 1 } }\n",
+        )],
+    };
+    let util = Package {
+        name: Some("util".to_owned()),
+        line: None,
+        dependencies: Vec::new(),
+        layers: Vec::new(),
+        sources: vec![source("lib", "pub type T = { a: i32 }\n")],
+    };
+    let compilation = asterion_compile::compile_packages(vec![shop, util]);
+    let problems = program::problems(&compilation);
+    let dependency = compilation
+        .surface
+        .unwrap_or_else(|| panic!("{problems:?}"));
+    let changes = dependency.changes_since(&own);
+    assert_eq!(asterion_compile::number(&changes), Number::First);
+    let reasons: Vec<_> = changes.into_iter().map(|change| change.reason).collect();
+    assert!(
+        reasons
+            .iter()
+            .any(|reason| reason.starts_with("`main.f` changed")),
+        "{reasons:?}"
+    );
+}
+
+// [PKG-14]
+#[test]
 fn a_type_with_the_same_name_from_another_module_is_a_change() {
     let old = "//! file: main\nimport a with Id\npub fn f(id: Id) -> Id { id }\n\
                //! file: a\npub type Id = { a: i32 }\n//! file: b\npub type Id = { a: i32 }\n";

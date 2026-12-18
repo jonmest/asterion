@@ -6,12 +6,13 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use asterion_resolve::{
     Abstraction, Bound, FunctionSignature, Generic, Implementation, ItemKind, Mode, Modules,
-    PackageId, Payload, Row, Signature, SignatureKind, Trait, TypeDefinition, TypeId, TypeRef,
-    Visibility,
+    PackageId, ParamId, Payload, Row, Signature, SignatureKind, Trait, TypeDefinition, TypeId,
+    TypeRef, Visibility,
 };
 use asterion_span::ItemId;
 
 use crate::project::Project;
+use crate::shapes;
 
 /// The public declarations of a package. Names of type parameters and the order of effects are
 /// left out, because they do not matter to code that uses the package.
@@ -27,6 +28,9 @@ pub struct Surface {
     /// The dependencies whose declarations appear in its public declarations, each with the
     /// versions that it is compatible with, such as `1.x`.
     pub(crate) dependencies: BTreeMap<String, String>,
+    /// The functions of public traits that have no default body, by their names with their
+    /// traits, such as `domain.T.show`.
+    pub(crate) required_trait_functions: BTreeSet<String>,
 }
 
 /// What is needed to write out a declaration.
@@ -54,6 +58,7 @@ impl View<'_> {
         let writer = Writer {
             view: *self,
             signature,
+            params: Vec::new(),
         };
         if let SignatureKind::Impl(implementation) = &signature.kind {
             let written = writer.implementation(implementation);
@@ -87,8 +92,11 @@ impl View<'_> {
                 format!("effect{generics} {{ {} }}", sorted(operations).join("; "))
             }
             SignatureKind::Trait(declared) => {
-                let defaults = writer.defaults(&name, declared);
-                surface.declarations.extend(defaults);
+                surface
+                    .declarations
+                    .extend(writer.trait_functions(&name, declared));
+                let required = writer.required_trait_functions(&name, declared);
+                surface.required_trait_functions.extend(required);
                 format!("trait{generics}{}", writer.declared_trait(declared))
             }
             SignatureKind::Impl(_) | SignatureKind::Test | SignatureKind::Unsupported => return,
@@ -96,13 +104,14 @@ impl View<'_> {
         surface.declarations.insert(name, text);
     }
 
-    /// The name of a declaration with its module, such as `domain/order.Order`.
+    /// The name of a declaration with its module, such as `domain/order.Order`. A declaration of
+    /// another package starts with `@`, so that its name cannot be confused with an own module.
     fn name(&self, id: ItemId) -> String {
         let name = self.project.text(id.name);
-        self.named
-            .borrow_mut()
-            .insert(self.modules.package_of(id.file));
+        let package = self.modules.package_of(id.file);
+        self.named.borrow_mut().insert(package);
         match self.modules.path_of(id.file) {
+            Some(module) if package != PackageId::PROGRAM => format!("@{module}.{name}"),
             Some(module) => format!("{module}.{name}"),
             None => name,
         }
@@ -120,6 +129,9 @@ impl View<'_> {
 struct Writer<'program, 'view> {
     view: View<'program>,
     signature: &'view Signature,
+    /// Where each type parameter goes after the type parameters are put in the order of the
+    /// target type of an implementation. Empty when they stay where they are.
+    params: Vec<ParamId>,
 }
 
 impl Writer<'_, '_> {
@@ -131,13 +143,10 @@ impl Writer<'_, '_> {
             TypeRef::Named(item, arguments) => {
                 format!("{}{}", self.view.name(*item), self.arguments(arguments))
             }
-            TypeRef::Param(parameter) => format!("#{}", parameter.position()),
+            TypeRef::Param(parameter) => format!("#{}", self.param(*parameter).position()),
             TypeRef::Associated(parameter, name) => {
-                format!(
-                    "#{}.{}",
-                    parameter.position(),
-                    self.view.project.text(*name)
-                )
+                let position = self.param(*parameter).position();
+                format!("#{position}.{}", self.view.project.text(*name))
             }
             TypeRef::Own(own) => self.ty(*own),
             TypeRef::Chosen(own, _, name) => {
@@ -180,8 +189,16 @@ impl Writer<'_, '_> {
             format!("{}{arguments}", self.view.name(effect.effect))
         });
         let variable = row.variable.iter();
-        let variable = variable.map(|variable| format!("#{}", variable.position()));
+        let variable = variable.map(|variable| format!("#{}", self.param(*variable).position()));
         sorted(effects.chain(variable))
+    }
+
+    /// Where a type parameter goes in the written declaration.
+    fn param(&self, parameter: ParamId) -> ParamId {
+        self.params
+            .get(parameter.position())
+            .copied()
+            .unwrap_or(parameter)
     }
 
     fn row(&self, row: &Row) -> String {
@@ -263,8 +280,8 @@ impl Writer<'_, '_> {
         }
     }
 
-    /// A trait without its functions that have code. A new function without code has to be in
-    /// every implementation, so it changes the trait itself.
+    /// A trait without its functions, which are declarations of their own. Its bounds and
+    /// associated types are part of the trait itself.
     fn declared_trait(&self, declared: &Trait) -> String {
         let required: Vec<_> = declared
             .required
@@ -273,9 +290,7 @@ impl Writer<'_, '_> {
             .collect();
         let types = declared.types.iter();
         let types = types.map(|ty| format!("type {}", self.view.project.text(ty.name)));
-        let members = declared.members.iter().filter(|member| !member.has_body);
-        let members = members.filter_map(|member| self.member(member.item));
-        let parts = sorted(types.chain(members));
+        let parts = sorted(types);
         let required = if required.is_empty() {
             String::new()
         } else {
@@ -284,15 +299,24 @@ impl Writer<'_, '_> {
         format!("{required} {{ {} }}", parts.join("; "))
     }
 
-    /// The functions of a trait that have code, each as a declaration of its own: adding one
-    /// breaks nothing.
-    fn defaults(&self, name: &str, declared: &Trait) -> Vec<(String, String)> {
-        let members = declared.members.iter().filter(|member| member.has_body);
-        let written = members.filter_map(|member| {
+    /// The functions of a trait, each as a declaration of its own. A function with a default
+    /// body is still a declaration, but implementations do not have to provide it.
+    fn trait_functions(&self, name: &str, declared: &Trait) -> Vec<(String, String)> {
+        let written = declared.members.iter().filter_map(|member| {
             let own = self.view.project.text(member.name);
             Some((format!("{name}.{own}"), self.member(member.item)?))
         });
         written.collect()
+    }
+
+    /// The names of the functions of a trait that have no default body.
+    fn required_trait_functions(&self, name: &str, declared: &Trait) -> Vec<String> {
+        let members = declared.members.iter().filter(|member| !member.has_body);
+        let names = members.map(|member| {
+            let own = self.view.project.text(member.name);
+            format!("{name}.{own}")
+        });
+        names.collect()
     }
 
     /// A function of a trait, with its own signature.
@@ -304,6 +328,7 @@ impl Writer<'_, '_> {
         let writer = Writer {
             view: self.view,
             signature,
+            params: Vec::new(),
         };
         let name = self.view.project.text(item.name);
         let generics = writer.generics(&signature.generics);
@@ -313,34 +338,47 @@ impl Writer<'_, '_> {
     /// An implementation, if other packages can name both its trait and its type.
     fn implementation(&self, implementation: &Implementation) -> Option<(String, String)> {
         let of = implementation.of.ok()?;
-        let is_public_type = match &self.signature.types[implementation.target].content {
-            TypeRef::Named(item, _) => self.view.is_public(*item),
-            TypeRef::Error(_) => false,
-            TypeRef::Primitive(_)
-            | TypeRef::Array(_)
-            | TypeRef::Param(_)
-            | TypeRef::Associated(..)
-            | TypeRef::Own(_)
-            | TypeRef::Chosen(..)
-            | TypeRef::Tuple(_)
-            | TypeRef::Function(_)
-            | TypeRef::WithModes(..)
-            | TypeRef::Row(_) => true,
-        };
-        if !self.view.is_public(of) || !is_public_type {
+        let is_public = |id| self.view.is_public(id);
+        let target_is_public =
+            shapes::nameable_type(self.signature, implementation.target, &is_public);
+        if !self.view.is_public(of) || !target_is_public {
             return None;
         }
-        let target = self.ty(implementation.target);
+        let writer = self.canonical_writer(implementation);
+        let target = writer.ty(implementation.target);
         let name = format!("impl {} for {target}", self.view.name(of));
         let types = implementation.types.iter().map(|binding| {
             let name = self.view.project.text(binding.name);
-            format!("type {name} = {}", self.ty(binding.ty))
+            format!("type {name} = {}", writer.ty(binding.ty))
         });
-        let generics = self.generics(&self.signature.generics);
+        let order = shapes::parameter_order(self.signature, implementation.target);
+        let generics: Vec<Generic> = order
+            .iter()
+            .filter_map(|old| self.signature.generics.get(old.position()).cloned())
+            .collect();
+        let generics = writer.generics(&generics);
         Some((
             name,
             format!("impl{generics} {{ {} }}", sorted(types).join("; ")),
         ))
+    }
+
+    /// The same writer, with the type parameters of an implementation put in the order in which
+    /// they first appear in its target type.
+    fn canonical_writer(&self, implementation: &Implementation) -> Self {
+        let order = shapes::parameter_order(self.signature, implementation.target);
+        let mut params = vec![ParamId::new(0); order.len()];
+        for (new, old) in order.iter().enumerate() {
+            let Some(slot) = params.get_mut(old.position()) else {
+                continue;
+            };
+            *slot = ParamId::new(new);
+        }
+        Self {
+            view: self.view,
+            signature: self.signature,
+            params,
+        }
     }
 }
 

@@ -245,3 +245,60 @@ fn only_a_test_file_imports_a_dependency_for_tests() {
         ]
     );
 }
+
+// [PKG-12]
+#[test]
+fn audit_finds_system_effects_inside_the_types_of_public_declarations() {
+    let compilation = compile(
+        "//! package: shop -> numbers\n\
+         //! file: main\nfn main() -> Unit {}\n\
+         //! package: numbers\n\
+         //! file: lib\n\
+         import std/files with Files\n\
+         import std/foreign with IO\n\
+         import std/console with Console\n\n\
+         pub fn returns() -> fn() -> String does Files {\n\
+           fn() -> String does Files { \"\" }\n\
+         }\n\
+         pub fn takes(run: fn() -> Unit does IO) -> Unit { () }\n\
+         pub let global: fn() -> String does Files = fn() -> String does Files { \"\" }\n\
+         fn hidden(run: fn() -> Unit does Console) -> Unit { () }\n",
+    );
+    assert_eq!(program::problems(&compilation), Vec::<String>::new());
+    assert_eq!(compilation.audit.len(), 1);
+    assert_eq!(compilation.audit[0].name, "numbers");
+    assert_eq!(compilation.audit[0].effects, ["Files", "IO"]);
+}
+
+// [PKG-12]
+#[test]
+fn audit_includes_functions_of_public_implementations() {
+    let compilation = compile(
+        "//! package: shop -> numbers\n\
+         //! file: main\nimport numbers\nfn main() -> Unit { numbers.work() }\n\
+         //! package: numbers -> base\n\
+         //! file: lib\n\
+         import base with Run\n\
+         import std/files with Files\n\
+         import std/foreign with IO\n\n\
+         pub type Work = { value: i32 }\n\
+         impl Run for Work {\n\
+           fn run(self, work: fn() -> Unit does IO) -> Unit does Files { () }\n\
+         }\n\
+         pub fn work() -> Unit { () }\n\
+         //! package: base\n\
+         //! file: lib\n\
+         import std/files with Files\n\
+         import std/foreign with IO\n\n\
+         pub trait Run {\n\
+           fn run(self, work: fn() -> Unit does IO) -> Unit does Files\n\
+         }\n",
+    );
+    assert_eq!(program::problems(&compilation), Vec::<String>::new());
+    let numbers = compilation
+        .audit
+        .iter()
+        .find(|package| package.name == "numbers")
+        .unwrap();
+    assert_eq!(numbers.effects, ["Files", "IO"]);
+}

@@ -57,6 +57,12 @@ impl Surface {
                 Some(_) => {}
             }
         }
+        let newly_required = self
+            .required_trait_functions
+            .difference(&old.required_trait_functions);
+        changes.extend(
+            newly_required.map(|name| first(format!("`{name}` now needs an implementation"))),
+        );
         for (name, before) in &old.dependencies {
             let now = self.dependencies.get(name).filter(|now| *now != before);
             changes.extend(now.map(|now| {

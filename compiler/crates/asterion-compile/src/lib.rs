@@ -8,6 +8,7 @@ mod code;
 mod compilation;
 mod files;
 mod project;
+mod shapes;
 mod start;
 mod surface;
 mod trust;
