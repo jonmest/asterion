@@ -58,3 +58,8 @@ foo()
 let s = { r with a: 1,
  b: 2 }
 let (a, _) = t
+----
+2
+====
+a
+fn(b) b

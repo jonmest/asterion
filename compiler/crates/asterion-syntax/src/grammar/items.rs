@@ -44,12 +44,12 @@ enum AssociatedType {
     NameAndValue,
 }
 
-/// Whether a declaration starts here. A `let` is a statement in a fragment.
+/// Whether a declaration starts here. A `let` is a statement in a fragment, and so is a closure.
 pub(super) fn at_item(p: &Parser<'_>) -> bool {
     let starts_item = |kind| DECLARATIONS.iter().any(|(start, _)| *start == kind);
     p.at(SyntaxKind::ImportKw)
         || p.at(SyntaxKind::PubKw)
-        || starts_item(p.current()) && !p.at(SyntaxKind::LetKw)
+        || starts_item(p.current()) && !p.at(SyntaxKind::LetKw) && !p.at_closure()
 }
 
 pub(super) fn item(p: &mut Parser<'_>) {
