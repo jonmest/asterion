@@ -17,3 +17,20 @@ test "lists and objects are at most 128 deep" {
   let deeper = problem("${"[".repeat(129)}${"]".repeat(129)}")
   assert(deeper == "character 129: lists and objects are more than 128 deep")
 }
+
+test "the place of an error shows a name that is not a plain word in `[\"...\"]`" {
+  let place = fn(text: String) {
+    let result: Result[
+      Map[String, Map[String, Array[i32]]],
+      json.DecodeError,
+    ] = try json.decode_text(text)
+    match result {
+      Ok(_) => "no problem"
+      Err(error) => error.place
+    }
+  }
+  assert(place("{\"a\":{\"b\":[1,\"x\"]}}") == "a.b[1]")
+  assert(place("{\"a\":{\"[0]\":[\"x\"]}}") == "a[\"[0]\"][0]")
+  assert(place("{\"a\":{\"\":[\"x\"]}}") == "a[\"\"][0]")
+  assert(place("{\"a\":{\"two words\":3}}") == "a[\"two words\"]")
+}

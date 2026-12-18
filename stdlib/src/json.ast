@@ -120,11 +120,24 @@ pub fn expected[T](what: String, found: Json) -> T does Fail[DecodeError] {
   Fail.raise(DecodeError { place: "", problem: "expected ${what}, found ${kind}" })
 }
 
-/// Runs `decode`. If it fails, the place of the failure is inside of `part`, which is the name of
-/// a field, or the position in a list such as `[3]`.
-pub fn inside[T](part: String, decode: fn() -> T does Fail[DecodeError]) -> T does Fail[
+/// Runs `decode`. If it fails, the place of the failure is inside of the field `name`. A name that
+/// is not a plain word is shown as `["the name"]`, so that it cannot be taken for something else.
+pub fn inside[T](name: String, decode: fn() -> T does Fail[DecodeError]) -> T does Fail[
   DecodeError,
 ] {
+  let part = if is_plain(name) { name } else { "[${quoted(name)}]" }
+  within(part, decode)
+}
+
+/// Runs `decode`. If it fails, the place of the failure is inside of the element at `position` of
+/// a list: `[3]`.
+pub fn inside_element[T](position: usize, decode: fn() -> T does Fail[DecodeError]) -> T does Fail[
+  DecodeError,
+] {
+  within("[${position}]", decode)
+}
+
+fn within[T](part: String, decode: fn() -> T does Fail[DecodeError]) -> T does Fail[DecodeError] {
   match try decode() {
     Ok(value) => value
     Err(error) => {
@@ -136,6 +149,19 @@ pub fn inside[T](part: String, decode: fn() -> T does Fail[DecodeError]) -> T do
       Fail.raise(DecodeError { place, problem: error.problem })
     }
   }
+}
+
+/// Whether a name consists of letters of English, digits, and `_`, and has at least one of them.
+fn is_plain(name: String) -> Bool {
+  let mut is_plain = !name.is_empty()
+  for character in name.chars() {
+    let code = character.code()
+    let is_letter = code >= 97 && code <= 122 || code >= 65 && code <= 90
+    if !is_letter && !character.is_digit() && character != '_' {
+      is_plain = false
+    }
+  }
+  is_plain
 }
 
 /// Reads the field `name` of an object. A field that is not there is read as `null`, which only
@@ -159,7 +185,7 @@ pub fn decode_value[T: Decode](json: Json, position: usize, count: usize) -> T d
 ] {
   match json.field("values") {
     Some(List(values)) if values.len() == count =>
-      inside("values[${position}]", fn() T.decode(values[position]))
+      inside("values", fn() inside_element(position, fn() T.decode(values[position])))
     Some(other) => inside("values", fn() expected("a list with ${count} values", other))
     None => Fail.raise(DecodeError { place: "", problem: "the field `values` is missing" })
   }
@@ -460,7 +486,7 @@ impl[T: Decode] Decode for Array[T] {
         let mut position = 0
         while position < items.len() {
           let item = items[position]
-          decoded = [inside("[${position}]", fn() T.decode(item)), ..decoded]
+          decoded = [inside_element(position, fn() T.decode(item)), ..decoded]
           position = position + 1
         }
         reversed(decoded)
@@ -548,7 +574,7 @@ impl[A: Decode, B: Decode] Decode for (A, B) {
   fn decode(json: Json) -> Self does Fail[DecodeError] {
     match json {
       List([first, second]) =>
-        (inside("[0]", fn() A.decode(first)), inside("[1]", fn() B.decode(second)))
+        (inside_element(0, fn() A.decode(first)), inside_element(1, fn() B.decode(second)))
       other => expected("a list with 2 values", other)
     }
   }
@@ -565,9 +591,9 @@ impl[A: Decode, B: Decode, C: Decode] Decode for (A, B, C) {
   fn decode(json: Json) -> Self does Fail[DecodeError] {
     match json {
       List([first, second, third]) => (
-        inside("[0]", fn() A.decode(first)),
-        inside("[1]", fn() B.decode(second)),
-        inside("[2]", fn() C.decode(third)),
+        inside_element(0, fn() A.decode(first)),
+        inside_element(1, fn() B.decode(second)),
+        inside_element(2, fn() C.decode(third)),
       )
       other => expected("a list with 3 values", other)
     }
