@@ -4,7 +4,7 @@ import app/orders with OrderStore, StoreError
 import domain/order with Event
 import postgres with Db, DbError, sql
 import shop_api with OrderId
-import std/json with Json
+import std/json
 import std/random with Random
 
 pub fn with_postgres[T, E](body: fn() -> T does (OrderStore, E)) -> T does Db, Random, E {
@@ -23,9 +23,9 @@ fn load(id: OrderId) -> Array[Event] does Db, Fail[DbError] {
 /// The table's primary key is (order_id, position), so two writers cannot both succeed.
 fn append(id: OrderId, seen: usize, events: Array[Event]) -> Unit does Db, Fail[DbError] {
   postgres.transaction(fn(tx) {
-    for (index, event) in events.with_index() {
+    for (index, event) in events.enumerate() {
       tx.run(
-        sql"insert into order_events values (${id.display()}, ${seen + index}, ${Json.encode(event)})",
+        sql"insert into order_events values (${id.display()}, ${seen + index}, ${json.encode_text(event)})",
       )
     }
   })

@@ -1,6 +1,6 @@
 # The Language
 
-What Asterion looks like, from simple to special. Most programs need only parts 1 to 4.
+What Asterion looks like, from simple to special. Most programs need only parts 1 to 5.
 
 The compiler checks and runs all of it.
 
@@ -136,7 +136,66 @@ defer file.close()
 
 A bug in the program, such as dividing by zero, is not a failure but a **panic**. It ends the program and cannot be caught.
 
-## 5. `local` and `kept`
+## 5. The Standard Library
+Common tasks are functions in the standard library. Call them on a value, such as `items.map(...)`.
+
+`Option` and `Result` hold a value that may be missing or may be an error. `map` changes the value, `and_then` goes on to the next step, and `unwrap_or` gives a default. `ok_or` makes a `Result`, and `or_fail` gives the value or fails:
+
+```ml
+fn half(n: i32) -> Result[i32, String] { if n % 2 == 0 { Ok(n / 2) } else { Err("odd") } }
+let some: Option[i32] = Some(8)
+some.map(fn(n) n + 1).unwrap_or(0)  // 9
+some.and_then(fn(n) if n > 0 { Some(n) } else { None })  // Some(8)
+let none: Option[i32] = None
+none.unwrap_or(0)   // 0
+none.ok_or("missing")   // Err("missing")
+let good: Result[i32, String] = Ok(8)
+good.map(fn(n) n * 2).unwrap_or(0)   // 16
+good.and_then(half)   // Ok(4)
+fn need(value: Option[i32]) -> i32 does Fail[String] { value.or_fail("missing") }
+fn need_result(result: Result[i32, String]) -> i32 does Fail[String] { result.or_fail() }
+```
+
+Arrays and lists have the same functions, and each gives its kind back:
+
+```ml
+let items = [3, 1, 2]
+items.map(fn(n) n * 2)   // [6, 2, 4]
+items.filter(fn(n) n > 1)   // [3, 2]
+items.find(fn(n) n > 1)   // Some(3)
+items.any(fn(n) n == 2)   // true
+items.sort()   // [1, 2, 3]
+items.sort_by(fn(a, b) Ord.compare(b, a))   // [3, 2, 1]
+items.zip(["a", "b"])   // [(3, "a"), (1, "b")]
+items.enumerate()   // [(0, 3), (1, 1), (2, 2)]
+items.take(2)   // [3, 1]
+let list: List[i32] = [3, 1, 2]
+list.map(fn(n) n * 2)   // [6, 2, 4]
+```
+
+`Map` keeps values by key, and `Set` keeps different values in order:
+
+```ml
+let scores = Map.from_array([("Ada", 10), ("Ben", 20)])
+scores.get_or("Ada", 0)   // 10
+scores.get_or("Cleo", 0)   // 0
+scores.merge(Map.from_array([("Ben", 30)])).get_or("Ben", 0)   // 30
+Set.from_array([2, 1, 2]).union(Set.from_array([3])).to_array()   // [1, 2, 3]
+```
+
+Text has functions too:
+
+```ml
+"  Ada  ".trim()   // "Ada"
+"Ada".to_upper()   // "ADA"
+"Ada".strip_prefix("A")   // Some("da")
+"7".pad_start(3, '0')   // "007"
+"a,b,c".split(",")   // ["a", "b", "c"]
+```
+
+Every function that the standard library has is in [`4-library.md`](4-library.md).
+
+## 6. `local` and `kept`
 You may never write these words yourself, but you will see them in libraries.
 
 **`local` means: use it, but do not keep it.**
@@ -164,7 +223,7 @@ Some functions have to keep it. They write `kept`:
 fn button(text: String, on_click: kept fn() -> Unit) -> Button
 ```
 
-## 6. JSON
+## 7. JSON
 `deriving (Encode, Decode)` lets values of a type be written as JSON and read from it. `Codec` stands for both.
 
 ```ml
@@ -190,7 +249,7 @@ pub fn parse(text: String) -> Email does Fail[String] {
 
 Money is calculated with `Decimal` from `std/decimal`, which is exact: `0.1 + 0.2 == 0.3`.
 
-## 7. Packages
+## 8. Packages
 A package is a folder with `asterion.toml` and the modules in `src/`. Names come from other modules with `import`:
 
 ```ml

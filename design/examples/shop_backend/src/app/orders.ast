@@ -23,10 +23,7 @@ pub fn place(new: NewOrder) -> OrderId does Store, Fail[OrderError] {
 }
 
 pub fn status(id: OrderId) -> OrderStatus does Store, Fail[OrderError] {
-  match order.replay(OrderStore.load(id)) {
-    Some(found) => found.status
-    None => Fail.raise(NotFound)
-  }
+  order.replay(OrderStore.load(id)).or_fail(OrderError.NotFound).status
 }
 
 pub fn execute(id: OrderId, command: Command) -> Unit does Store, Fail[OrderError] {
@@ -44,9 +41,9 @@ pub fn in_memory[T, E](body: fn() -> T does (OrderStore, E)) -> T does E {
       count = count + 1
       resume(test_id(count))
     }
-    OrderStore.load(id) => resume(Ok(saved.get(id).or_else([])))
+    OrderStore.load(id) => resume(Ok(saved.get(id).unwrap_or([])))
     OrderStore.append(id, seen, events) => {
-      let history = saved.get(id).or_else([])
+      let history = saved.get(id).unwrap_or([])
       if history.len() == seen {
         saved = saved.insert(id, history.concat(events))
         resume(Ok(()))

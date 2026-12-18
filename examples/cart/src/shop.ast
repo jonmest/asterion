@@ -24,14 +24,8 @@ pub fn products() -> Array[Product] {
 
 /// The amount that the text says, or nothing if it is not an amount of money.
 pub fn price(text: String) -> Money {
-  let amount = match try Decimal.parse(text) {
-    Ok(amount) => amount
-    Err(_) => Decimal.zero()
-  }
-  match try money(amount) {
-    Ok(price) => price
-    Err(_) => no_money
-  }
+  let amount = (try Decimal.parse(text)).unwrap_or(Decimal.zero())
+  (try money(amount)).unwrap_or(no_money)
 }
 
 /// `count` times the price.
@@ -64,10 +58,8 @@ pub fn place(text: String, number: i32) -> Result[OrderId, Refusal] {
   if order.items.len() == 0 { return Err(Refused(NoItems)) }
   // An order ID has 26 characters.
   let digits = "${1000 + number}"
-  match try order_id("ORDER-${"0".repeat(20 - digits.byte_len())}${digits}") {
-    Ok(id) => Ok(id)
-    Err(problem) => Err(Unreadable(problem))
-  }
+  let id = "ORDER-${"0".repeat(20 - digits.byte_len())}${digits}"
+  (try order_id(id)).map_err(fn(problem) Unreadable(problem))
 }
 
 test "money is shown with two decimals" {
