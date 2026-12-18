@@ -102,8 +102,7 @@ impl Checker<'_, '_> {
         }
     }
 
-    /// Finds out what is called with `arguments`. Returns the type of an error if it cannot be
-    /// called.
+    /// Finds out what is called with `arguments`, or returns the type of an error.
     pub(crate) fn callable(
         &mut self,
         function: ExprId,
@@ -157,8 +156,7 @@ impl Checker<'_, '_> {
         }
     }
 
-    /// The function that a name such as `add` or `Shape.area` stands for. Returns `None` if it
-    /// stands for something else.
+    /// The function that a name such as `add` or `Shape.area` stands for, if it is one.
     fn declared_function(&mut self, id: ExprId, node: NodeId) -> Option<Result<Callable, TyId>> {
         let content = &self.body.expressions[id].content;
         if let Expr::Function(item) = *content {
@@ -394,6 +392,9 @@ impl Checker<'_, '_> {
             })
             .collect();
         for turn in [Turn::First, Turn::Variants, Turn::Closures] {
+            if turn == Turn::Variants {
+                self.use_written_parameters(&callable.parameters, arguments, at);
+            }
             for ((argument, position), when) in arguments.iter().zip(at).zip(&turns) {
                 if *when != turn {
                     continue;
@@ -402,6 +403,8 @@ impl Checker<'_, '_> {
                 let because = Because::Argument {
                     function: callable.name,
                     parameter: names.and_then(|names| names.get(*position)).copied(),
+                    callee: callable.item,
+                    position: *position,
                 };
                 if callable.local.get(*position) == Some(&false) {
                     self.found.passed.kept.insert(argument.value);

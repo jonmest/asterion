@@ -4,7 +4,7 @@
 use std::mem;
 
 use asterion_diag::{ErrorReported, Report};
-use asterion_resolve::{Constructor, Expr, ExprId, Field, Payload, TypeDefinition};
+use asterion_resolve::{Constructor, Expr, ExprId, Field, Pattern, Payload, TypeDefinition};
 use asterion_span::{Anchor, ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
 
@@ -14,6 +14,7 @@ use crate::code::calls::Callable;
 use crate::context::Context;
 use crate::traits::functions;
 use crate::types::ty::{Function, Ty, TyId, Types};
+use crate::types::unify::VariableKind;
 use crate::types::written::{Source, WithBounds, Written};
 
 /// A constructor with its type arguments.
@@ -413,8 +414,33 @@ impl Checker<'_, '_> {
             Some(item) if variants.is_empty() && self.context.is_sum(item) => {
                 return Err(self.closed(item, node));
             }
-            _ => asterion_resolve::unknown_variant(name, &self.context.names, anchor),
+            _ => {
+                let report = asterion_resolve::unknown_variant(name, &self.context.names, anchor);
+                self.advice_for_let(report, want)
+            }
         };
         Err(self.report(report))
+    }
+
+    /// Adds to a report that the type of a variant is not clear that a type written in the `let`
+    /// around it can say it, if the type is not known at all there (TYP-40). Later code that uses
+    /// the variable does not decide it.
+    fn advice_for_let(&self, report: Report, want: Option<TyId>) -> Report {
+        let is_unknown =
+            want.is_some_and(|want| self.unifier.kind(want) == Some(VariableKind::Any));
+        let Some(Some(pattern)) = self.lets.last() else {
+            return report;
+        };
+        if report.rule() != Some(SpecRule::TYP_40) || !is_unknown {
+            return report;
+        }
+        let Pattern::Variable(local, _) = self.body.patterns[*pattern].content else {
+            return report.note("or write the type of the `let` around it");
+        };
+        let name = self.text(self.body.locals[local].name);
+        report.note(format!(
+            "or write the type of `{name}` in its `let`, as in `let {name}: ... = ...`: code \
+             after the `let` does not decide it"
+        ))
     }
 }

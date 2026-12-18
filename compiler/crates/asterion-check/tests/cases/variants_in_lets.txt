@@ -1,0 +1,25 @@
+//! file: a
+pub type Msg = | Title(String) | Clear | Moved { x: i32 }
+pub type Html[M] = { messages: Array[M] }
+pub fn input[M](messages: Array[M]) -> Html[M] { Html { messages } }
+pub fn on_input[M](make: fn(String) -> M) -> M { make("x") }
+pub fn div[M](children: Array[Html[M]]) -> Html[M] { Html { messages: [] } }
+//! file: main
+import a with Msg
+fn page() -> a.Html[Msg] {
+  let input = a.input([a.on_input(fn(t) Title(t))])
+  let clear = a.input([Clear])
+  let moved = a.input([Moved { x: 1 }])
+  let (first, _) = (a.input([Clear]), 1)
+  a.div([input, clear, moved, first])
+}
+----
+//! file: a
+pub type Msg = | Title(String) | Clear
+pub fn count[M](messages: Array[M]) -> i32 { 0 }
+//! file: main
+import a with Msg
+fn f() -> i32 {
+  let n: i32 = a.count([Clear])
+  n
+}

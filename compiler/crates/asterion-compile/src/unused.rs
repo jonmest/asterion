@@ -1,7 +1,7 @@
 //! Parameters that nothing uses (ARC-21).
 
 use asterion_diag::{Diagnostics, Location, Report};
-use asterion_resolve::{Body, Expr, ItemKind};
+use asterion_resolve::{Body, Expr, FunctionOwner, ItemKind};
 use asterion_span::{ItemId, UnorderedSet};
 use asterion_spec::SpecRule;
 
@@ -58,10 +58,25 @@ fn used_as_values(declarations: &[Resolved<'_>]) -> UnorderedSet<ItemId> {
             }
         }
         for (id, expr) in body.expressions.iter() {
-            if let Expr::Function(item) = expr.content
-                && !called.contains(&id)
-            {
+            if called.contains(&id) {
+                continue;
+            }
+            if let Expr::Function(item) = expr.content {
                 values.insert(item);
+            }
+            // `Point.shifted` is the function `shifted` of the module of `Point`.
+            if let Expr::FunctionOf {
+                of: FunctionOwner::Declared(owner),
+                name,
+            } = expr.content
+            {
+                let earlier_duplicates = 0;
+                let file = owner.file;
+                values.insert(ItemId {
+                    file,
+                    name,
+                    earlier_duplicates,
+                });
             }
         }
     }

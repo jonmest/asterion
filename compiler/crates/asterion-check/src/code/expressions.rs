@@ -302,7 +302,9 @@ impl Checker<'_, '_> {
             ty: self.annotation(annotation),
             because: Because::Annotation(self.body.types[annotation].node),
         });
+        self.lets.push(annotation.is_none().then_some(pattern));
         let ty = self.expr(value, want);
+        self.lets.pop();
         self.only_pattern(pattern, ty);
     }
 

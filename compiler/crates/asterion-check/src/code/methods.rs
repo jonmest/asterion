@@ -67,6 +67,8 @@ impl<'program> Checker<'program, '_> {
         let because = Because::Argument {
             function: callable.name,
             parameter: names.and_then(|names| names.first()).copied(),
+            callee: callable.item,
+            position: 0,
         };
         self.expect(ty, Want { ty: first, because }, self.node(receiver));
         if callable.local.first() == Some(&false) {

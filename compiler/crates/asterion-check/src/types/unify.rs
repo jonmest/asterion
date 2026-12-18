@@ -16,7 +16,7 @@ pub type VariableId = ArenaIndex<Variable>;
 pub struct Variable {
     kind: VariableKind,
     pub(super) binding: Option<TyId>,
-    origin: Origin,
+    pub(super) origin: Origin,
     pub(super) node: NodeId,
 }
 
@@ -52,7 +52,7 @@ pub(crate) enum Origin {
     Generic { name: Symbol, of: Symbol },
     /// A type parameter that only names the type of an effect of a function parameter. It is
     /// `Never` if the function that is passed does not have that effect (EFF-09).
-    OnlyInEffects,
+    OnlyInEffects { name: Symbol, of: Symbol },
 }
 
 /// A variable whose type was never found out.
@@ -393,7 +393,7 @@ impl Unifier {
                 VariableKind::Integer => self.types.primitive(Primitive::I32),
                 VariableKind::Float => self.types.primitive(Primitive::F64),
                 VariableKind::Row => self.types.pure(),
-                VariableKind::Any if matches!(origin, Origin::Hole | Origin::OnlyInEffects) => {
+                VariableKind::Any if origin.is_never_by_default() => {
                     self.types.primitive(Primitive::Never)
                 }
                 VariableKind::Any => continue,

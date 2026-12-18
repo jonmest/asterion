@@ -1,0 +1,21 @@
+// A closure whose parameter types are all written says what its parameter is before the
+// variants among the other arguments are checked. Its body is still checked last.
+
+import types/messages with Msg
+
+fn one[M](message: M, value: fn(M) -> i32) -> i32 { value(message) }
+
+fn play[Model, M](model: Model, messages: Array[M], update: fn(Model, M) -> Model) -> Model {
+  messages.fold(model, update)
+}
+
+test "a closure with a written parameter type places a variant" {
+  assert(one(Go, fn(msg: Msg) messages.value(msg)) == 1)
+  assert(one(Add(3), fn(_: Msg) 7) == 7)
+}
+
+test "the variants can have fields, and be in an array" {
+  let step = fn(total: i32, msg: Msg) messages.step(total, msg)
+  assert(play(0, [Go, Add(2), Times { by: 3 }], step) == 9)
+  assert(play(0, [Go, Add(2)], fn(total: i32, msg: Msg) messages.step(total, msg)) == 3)
+}

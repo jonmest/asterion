@@ -1,0 +1,68 @@
+// A row with `Fail[X]` and a variable for more effects takes a function whose effects fit it in
+// only one way. With two failures that could each be `Fail[X]`, it is an error instead.
+
+effect Log {
+  fn write(text: String) -> Unit
+}
+
+effect Put[T] {
+  fn put(value: T) -> Unit
+}
+
+/// Catches the failure of `f` and gives its `Display` text.
+fn serve[X: Display, E](f: fn() -> i32 does (Fail[X], E)) -> String does E {
+  match try f() {
+    Ok(value) => value.display()
+    Err(error) => "failed: ${error.display()}"
+  }
+}
+
+/// Catches the failure of `f`, and leaves out what it puts.
+fn quiet[X: Display, Y, E](f: fn() -> i32 does (Fail[X], Put[Y], E)) -> String does E {
+  let result = handle try f() {
+    Put.put(_) => resume(())
+  }
+  match result {
+    Ok(value) => value.display()
+    Err(error) => "failed: ${error.display()}"
+  }
+}
+
+fn one() -> i32 does Fail[String] { Fail.raise("no") }
+
+fn none() -> i32 { 2 }
+
+fn logged() -> i32 does Fail[i32], Log {
+  Log.write("x")
+  Fail.raise(3)
+}
+
+fn puts() -> i32 does Fail[String], Put[i32] {
+  Put.put(4)
+  5
+}
+
+test "one failure decides the type of the failure" {
+  assert(serve(one) == "failed: no")
+  assert(serve(fn() -> i32 does Fail[String] { Fail.raise("closure") }) == "failed: closure")
+}
+
+test "a function without a failure fits" {
+  assert(serve(none) == "2")
+}
+
+test "other effects go on with the variable" {
+  let mut lines = 0
+  let text = handle serve(logged) {
+    Log.write(_) => {
+      lines = lines + 1
+      resume(())
+    }
+  }
+  assert(text == "failed: 3")
+  assert(lines == 1)
+}
+
+test "two different effects each have their own type" {
+  assert(quiet(puts) == "5")
+}

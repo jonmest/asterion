@@ -4,7 +4,7 @@
 //! none if nothing needs any.
 
 use asterion_diag::ErrorReported;
-use asterion_span::UnorderedMap;
+use asterion_span::{Symbol, UnorderedMap};
 
 use crate::types::limits::TYPE_DEPTH;
 use crate::types::ty::{Row, Ty, TyId, Types};
@@ -58,6 +58,26 @@ pub(crate) struct Included {
     /// The effects that do not fit.
     pub(crate) missing: Vec<TyId>,
     pub(crate) waiting: Waiting,
+    /// Two effects that could each be the same one of the other effects, while the other one goes
+    /// on with the rest (EFF-07). Nothing was decided.
+    pub(crate) unclear: Option<Unclear>,
+}
+
+/// The type parameter `name` of the function `of`, where `of` is used.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct UsedParameter {
+    pub(crate) name: Symbol,
+    pub(crate) of: Symbol,
+}
+
+/// Two effects of a row that fit one effect of another row equally well, as `Fail[String]` and
+/// `Fail[i32]` fit `Fail[X]` in `Fail[X], E`.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Unclear {
+    pub(crate) first: TyId,
+    pub(crate) second: TyId,
+    /// The effect that both fit.
+    pub(crate) target: TyId,
 }
 
 impl Unifier {
@@ -146,7 +166,17 @@ impl Unifier {
             self.step(depth)?;
             match self.best(*effect, &other.known) {
                 Found::Equal => {}
-                Found::Possible(only, Number::One) => self.equal(*effect, only, depth + 1)?,
+                Found::Possible(only, Number::One) => {
+                    let is_open = other.rest.is_some();
+                    if is_open
+                        && self
+                            .rival(*effect, only, &one.known, &other.known)
+                            .is_some()
+                    {
+                        return Err(Mismatch::Unclear);
+                    }
+                    self.equal(*effect, only, depth + 1)?;
+                }
                 Found::Possible(_, Number::Several) => {
                     self.choose(*effect, &other.known, trying)?;
                 }
@@ -181,6 +211,36 @@ impl Unifier {
         self.equal(effect, fitting.ok_or(Mismatch::Different)?, depth + 1)
     }
 
+    /// Another effect of `all` than `effect` that could be `target` as well, and is not already
+    /// one of `taken`. With a variable for more effects beside `target`, either one could then be
+    /// `target` while the other is among the more effects, and nothing says which (EFF-07).
+    fn rival(&mut self, effect: TyId, target: TyId, all: &[TyId], taken: &[TyId]) -> Option<TyId> {
+        for other in all {
+            if self.compare(*other, effect) == Comparison::Equal
+                || self.compare(*other, target) != Comparison::Possible
+            {
+                continue;
+            }
+            let is_taken = |known: &TyId| self.compare(*other, *known) == Comparison::Equal;
+            if !taken.iter().any(is_taken) {
+                return Some(*other);
+            }
+        }
+        None
+    }
+
+    /// The effects that are not among `except`.
+    fn without(&mut self, effects: &[TyId], except: &[TyId]) -> Vec<TyId> {
+        let mut left = Vec::new();
+        for effect in effects {
+            let is_exception = |other: &TyId| self.compare(*effect, *other) == Comparison::Equal;
+            if !except.iter().any(is_exception) {
+                left.push(*effect);
+            }
+        }
+        left
+    }
+
     /// Looks for an effect among others.
     fn best(&mut self, effect: TyId, others: &[TyId]) -> Found {
         let mut found = Found::Nothing;
@@ -197,6 +257,19 @@ impl Unifier {
             }
         }
         found
+    }
+
+    /// The first type parameter of a used function that a variable in `ty` stands for.
+    pub(crate) fn parameter_in(&self, ty: TyId) -> Option<UsedParameter> {
+        for variable in self.variables_in(ty) {
+            if let Ty::Variable(id) = self.get(variable)
+                && let Origin::Generic { name, of } | Origin::OnlyInEffects { name, of } =
+                    self.variables[*id].origin
+            {
+                return Some(UsedParameter { name, of });
+            }
+        }
+        None
     }
 
     fn more_effects(&mut self, like: VariableId) -> TyId {
@@ -223,7 +296,7 @@ impl Unifier {
         } = inclusion;
         let mut included = Included::default();
         let from = self.effects(from);
-        for effect in from.known {
+        for effect in from.known.iter().copied() {
             let is_exception = |other: &TyId| self.compare(effect, *other) == Comparison::Equal;
             if except.iter().any(is_exception) {
                 continue;
@@ -239,6 +312,16 @@ impl Unifier {
                     self.unify(effect, only)?;
                 }
                 (Found::Possible(first, Number::One), Some(_)) if inclusion.when == When::Last => {
+                    let others = self.without(&from.known, except);
+                    if let Some(second) = self.rival(effect, first, &others, &target.known) {
+                        let unclear = Unclear {
+                            first: effect,
+                            second,
+                            target: first,
+                        };
+                        included.unclear = Some(unclear);
+                        return Ok(included);
+                    }
                     self.unify(effect, first)?;
                 }
                 (Found::Possible(..), _) => included.waiting = Waiting::ForTypes,

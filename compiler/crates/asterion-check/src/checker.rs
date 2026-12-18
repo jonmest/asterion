@@ -4,8 +4,8 @@ use std::mem;
 
 use asterion_diag::{Diagnostics, ErrorReported, Location, Report, ice};
 use asterion_resolve::{
-    Body, EffectRef, ExprId, LocalId, Located, ParamId, Primitive, Row, Signature, SignatureKind,
-    TypeId, TypeRef,
+    Body, EffectRef, ExprId, LocalId, Located, ParamId, PatternId, Primitive, Row, Signature,
+    SignatureKind, TypeId, TypeRef,
 };
 use asterion_span::{Arena, ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
@@ -28,7 +28,7 @@ use crate::types::modes::Parameter;
 use crate::types::parameters;
 use crate::types::rows::When;
 use crate::types::ty::{self, Ty, TyId, Types};
-use crate::types::unify::{Origin, Unifier, Unknown, VariableKind};
+use crate::types::unify::{Origin, Unifier, VariableKind};
 use crate::types::written::{Source, Written};
 
 /// The state while the code of one declaration is checked.
@@ -67,6 +67,8 @@ pub(crate) struct Checker<'program, 'body> {
     pub(crate) choices: Vec<Choice>,
     /// The type parameters of the operations of clauses, which `signature` has after its own.
     pub(crate) clause_types: Vec<ClauseTypes>,
+    /// For each `let` whose value is being checked, its pattern if no type is written for it.
+    pub(crate) lets: Vec<Option<PatternId>>,
 }
 
 /// `?name`
@@ -114,6 +116,7 @@ pub fn check_body(
         numbers: Vec::new(),
         choices: Vec::new(),
         clause_types,
+        lets: Vec::new(),
     };
     let enclosing = signature.enclosing;
     let is_broken = enclosing
@@ -418,34 +421,6 @@ impl<'program> Checker<'program, '_> {
         }
         let error = error.unwrap_or_else(|| self.broken(first.node, "an unknown type is lost"));
         self.unifier.give_up(error);
-    }
-
-    fn unknown_type(&mut self, unknown: &Unknown) -> ErrorReported {
-        let (what, note) = match unknown.origin {
-            Origin::Parameter => (
-                "the type of this parameter is not known here".to_owned(),
-                "write it down, as in `|x: i32| ...`",
-            ),
-            Origin::Generic { name, of } => (
-                format!(
-                    "the code does not say what the type `{}` of `{}` is here",
-                    self.text(name),
-                    self.text(of)
-                ),
-                "write the whole type down, as in `let x: Option[i32] = ...`",
-            ),
-            Origin::Literal
-            | Origin::Result
-            | Origin::Element
-            | Origin::Effects
-            | Origin::Hole
-            | Origin::OnlyInEffects => (
-                "the type of this is not known here".to_owned(),
-                "write it down, as in `let x: i32 = ...`",
-            ),
-        };
-        let place = self.place(unknown.node);
-        self.report(Report::new(SpecRule::TYP_41, place, what).note(note))
     }
 
     fn report_holes(&mut self) {

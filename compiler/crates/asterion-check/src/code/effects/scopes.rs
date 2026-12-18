@@ -11,7 +11,7 @@ use crate::checker::Checker;
 use crate::code::effects::operations::Handled;
 use crate::found::TypeAt;
 use crate::traits::functions;
-use crate::types::rows::{Inclusion, Waiting, When};
+use crate::types::rows::{Inclusion, Unclear, UsedParameter, Waiting, When};
 use crate::types::ty::{Ty, TyId};
 use crate::types::unify::{Comparison, Mismatch, VariableKind};
 
@@ -238,6 +238,10 @@ impl Checker<'_, '_> {
             self.fail(SpecRule::ARC_20, need.performed.node, message);
             return;
         };
+        if let Some(unclear) = included.unclear {
+            self.report_unclear(unclear, &need);
+            return;
+        }
         for effect in included.missing {
             // It is reported for the bound, and adding it to the signature would not help.
             if !self.breaks_bound(effect) {
@@ -281,6 +285,40 @@ impl Checker<'_, '_> {
                 let message = "it is not clear which of the effects of this function is meant";
                 self.fail(SpecRule::EFF_03, need.performed.node, message);
             }
+        }
+    }
+
+    /// Reports two effects of which either one could be a certain effect of the row they go to,
+    /// while the other one goes on with its other effects (EFF-07).
+    fn report_unclear(&mut self, unclear: Unclear, need: &Need) {
+        let performed = &need.performed;
+        let writer = self.writer();
+        let (first, second) = (writer.text(unclear.first), writer.text(unclear.second));
+        let subject = match performed.name {
+            Some(name) => format!("`{}`", self.text(name)),
+            None => "this function".to_owned(),
+        };
+        let which = match self.unifier.parameter_in(unclear.target) {
+            Some(UsedParameter { name, of }) => {
+                format!("decides `{}` of `{}`", self.text(name), self.text(of))
+            }
+            None => format!("is `{}` here", writer.text(unclear.target)),
+        };
+        let message = format!(
+            "{subject} has the effects `{first}` and `{second}`, and it is not clear which one \
+             {which} and which one goes on with the other effects"
+        );
+        let note = "nothing here decides it, and a call cannot be given type arguments: let the \
+                    function that is passed here have only one of the two, for example with a \
+                    closure that catches the other one with `try` or `handle`";
+        let place = self.place(performed.node);
+        let error = self.report(Report::new(SpecRule::EFF_07, place, message).note(note));
+        // What the effects would have decided is not known, which is reported once.
+        let error = self.unifier.types.error(error);
+        let undecided = self.unifier.variables_in(unclear.target);
+        for ty in undecided.into_iter().chain([need.to]) {
+            // An error fits every type.
+            let _is_possible = self.unifier.unify(ty, error);
         }
     }
 

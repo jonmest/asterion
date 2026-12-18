@@ -1,5 +1,7 @@
 //! Closures (section 7 of the expressions chapter).
 
+use std::mem;
+
 use asterion_diag::Report;
 use asterion_resolve::{
     Argument, Closure, ClosureForm, ClosureParameter, Expr, ExprId, Primitive, TypeId,
@@ -154,6 +156,62 @@ impl Checker<'_, '_> {
         let report = report.note("a block after a call is a function without parameters");
         self.report(report);
         Some(want.ty)
+    }
+
+    /// Lets the types that are written for all parameters of a closure that is an argument decide
+    /// the types of its parameter in `parameters` before the body of the closure is checked, so
+    /// that the other arguments of the call can use them (TYP-40). `at` is the position of the
+    /// parameter of each argument.
+    pub(crate) fn use_written_parameters(
+        &mut self,
+        parameters: &[TyId],
+        arguments: &[Argument],
+        at: &[usize],
+    ) {
+        for (argument, position) in arguments.iter().zip(at) {
+            if let Some(parameter) = parameters.get(*position) {
+                self.use_written_signature(argument.value, *parameter);
+            }
+        }
+    }
+
+    /// The same for one argument. The closure itself is checked later, and reports what does not
+    /// fit.
+    fn use_written_signature(&mut self, argument: ExprId, want: TyId) {
+        let body = self.body;
+        let Expr::Closure(closure) = &body.expressions[argument].content else {
+            return;
+        };
+        let Ty::Function(wanted) = self.unifier.get(want) else {
+            return;
+        };
+        let wanted = wanted.parameters.clone();
+        let written: Option<Vec<TypeId>> = closure
+            .parameters
+            .iter()
+            .map(|parameter| parameter.annotation)
+            .collect();
+        let Some(written) = written.filter(|written| written.len() == wanted.len()) else {
+            return;
+        };
+        for (annotation, wanted) in written.into_iter().zip(wanted) {
+            let ty = self.quiet_parameter_annotation(annotation);
+            // If they do not fit, checking the closure reports it.
+            let _is_possible = self.unifier.unify(wanted, ty);
+        }
+    }
+
+    /// The type that is written for a parameter of a closure, without reporting anything: that
+    /// happens when the closure is checked.
+    fn quiet_parameter_annotation(&mut self, annotation: TypeId) -> TyId {
+        let diagnostics = mem::take(&mut self.diagnostics);
+        let (error, named, waiting) = (self.error, self.found.named.len(), self.waiting.len());
+        let ty = self.parameter_annotation(annotation).ty;
+        self.diagnostics = diagnostics;
+        self.error = error;
+        self.found.named.truncate(named);
+        self.waiting.truncate(waiting);
+        ty
     }
 
     fn closure_parameter(

@@ -131,9 +131,17 @@ pub(crate) fn origin(
     of: Symbol,
 ) -> Origin {
     if is_only_in_effects(signature, parameter) {
-        Origin::OnlyInEffects
+        Origin::OnlyInEffects { name, of }
     } else {
         Origin::Generic { name, of }
+    }
+}
+
+impl Origin {
+    /// Whether a variable with this origin is `Never` if nothing decides its type: a hole, because
+    /// code never gets past it, and a type that only an absent effect names (EFF-09).
+    pub(crate) fn is_never_by_default(self) -> bool {
+        matches!(self, Self::Hole | Self::OnlyInEffects { .. })
     }
 }
 

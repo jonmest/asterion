@@ -197,6 +197,21 @@ fn unused_parameters_and_variables_that_only_get_values() {
     assert_eq!(program::problems(&compilation), expected);
 }
 
+// [ARC-21]
+#[test]
+fn a_function_used_as_a_value_through_its_type_has_no_unused_parameters() {
+    let compilation = program::compile(
+        "type Point = { x: i32 }\n\
+         fn apply(f: fn(Point, i32) -> i32, p: Point) -> i32 { f(p, 1) }\n\
+         fn shifted(p: Point, extra: i32) -> i32 { p.x }\n\
+         fn called(p: Point, extra: i32) -> i32 { p.x }\n\
+         fn k() -> i32 { apply(Point.shifted, Point { x: 1 }) + Point.called(Point { x: 2 }, 3) }\n",
+    );
+    let expected =
+        ["main.ast:4 warning[ARC-21] `extra` is never used; write `_extra` if that is on purpose"];
+    assert_eq!(program::problems(&compilation), expected);
+}
+
 // [MOD-20]
 #[test]
 fn system_effects_are_not_in_the_prelude() {

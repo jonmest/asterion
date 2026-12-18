@@ -1,0 +1,34 @@
+---
+source: crates/asterion-check/tests/it/cases.rs
+expression: "report(include_str!(\"../cases/variants_in_lets.txt\"))"
+---
+//! file: a
+pub type Msg = | Title(String) | Clear | Moved { x: i32 }
+pub type Html[M] = { messages: Array[M] }
+pub fn input[M](messages: Array[M]) -> Html[M] { Html { messages } }
+pub fn on_input[M](make: fn(String) -> M) -> M { make("x") }
+pub fn div[M](children: Array[Html[M]]) -> Html[M] { Html { messages: [] } }
+//! file: main
+import a with Msg
+fn page() -> a.Html[Msg] {
+  let input = a.input([a.on_input(fn(t) Title(t))])
+  let clear = a.input([Clear])
+  let moved = a.input([Moved { x: 1 }])
+  let (first, _) = (a.input([Clear]), 1)
+  a.div([input, clear, moved, first])
+}
+=> main:3 error[TYP-40] `Title`: it is not clear which type the variant `Title` belongs to (write `Msg.Title`) (or write the type of `input` in its `let`, as in `let input: ... = ...`: code after the `let` does not decide it)
+=> main:4 error[TYP-40] `Clear`: it is not clear which type the variant `Clear` belongs to (write `Msg.Clear`) (or write the type of `clear` in its `let`, as in `let clear: ... = ...`: code after the `let` does not decide it)
+=> main:5 error[TYP-40] `Moved { x: 1 }`: it is not clear which type the variant `Moved` belongs to (write `Msg.Moved`) (or write the type of `moved` in its `let`, as in `let moved: ... = ...`: code after the `let` does not decide it)
+=> main:6 error[TYP-40] `Clear`: it is not clear which type the variant `Clear` belongs to (write `Msg.Clear`) (or write the type of the `let` around it)
+
+//! file: a
+pub type Msg = | Title(String) | Clear
+pub fn count[M](messages: Array[M]) -> i32 { 0 }
+//! file: main
+import a with Msg
+fn f() -> i32 {
+  let n: i32 = a.count([Clear])
+  n
+}
+=> main:3 error[TYP-40] `Clear`: it is not clear which type the variant `Clear` belongs to (write `Msg.Clear`)

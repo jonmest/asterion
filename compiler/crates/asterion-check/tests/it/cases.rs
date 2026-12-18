@@ -151,6 +151,18 @@ fn variants_that_wait_for_their_type() {
     assert_snapshot!(report(include_str!("../cases/variants_later.txt")));
 }
 
+// [TYP-13]
+#[test]
+fn messages_name_aliases_as_they_are_written() {
+    assert_snapshot!(report(include_str!("../cases/alias_names.txt")));
+}
+
+// [TYP-40]
+#[test]
+fn variants_that_only_later_statements_place() {
+    assert_snapshot!(report(include_str!("../cases/variants_in_lets.txt")));
+}
+
 // [EXP-04], [EXP-15], [EXP-16]
 #[test]
 fn matches() {
@@ -199,6 +211,12 @@ fn a_name_for_several_effects_stands_for_them() {
 #[test]
 fn one_effect_twice_in_a_row() {
     assert_snapshot!(report(include_str!("../cases/effects_twice.txt")));
+}
+
+// [EFF-07]
+#[test]
+fn a_row_that_fits_in_several_ways() {
+    assert_snapshot!(report(include_str!("../cases/effects_several_ways.txt")));
 }
 
 // [EFF-03], [EFF-07]

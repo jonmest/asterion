@@ -1,13 +1,16 @@
 //! What type code should have, and the messages if it has another one.
 
-use asterion_diag::Report;
-use asterion_resolve::{ClosureForm, Expr, ExprId, Primitive};
-use asterion_span::{NodeId, Symbol};
+use asterion_diag::{ErrorReported, Report};
+use asterion_resolve::{
+    ClosureForm, Expr, ExprId, Primitive, SignatureKind, TypeDefinition, TypeRef,
+};
+use asterion_span::{ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
 
 use crate::checker::Checker;
 use crate::types::ty::{Function, Ty, TyId};
-use crate::types::unify::{Mismatch, VariableId, VariableKind};
+use crate::types::unify::{Comparison, Mismatch, Origin, Unknown, VariableId, VariableKind};
+use crate::types::written::Written;
 
 /// The type that code should have.
 #[derive(Debug, Clone, Copy)]
@@ -31,6 +34,9 @@ pub(crate) enum Because {
     Argument {
         function: Option<Symbol>,
         parameter: Option<Symbol>,
+        /// The declared function, whose parameter at `position` has the type.
+        callee: Option<ItemId>,
+        position: usize,
     },
     /// It is a parameter of a closure, as far as the code around the closure says.
     ClosureParameter,
@@ -161,12 +167,100 @@ impl Checker<'_, '_> {
         self.pass(from, to, node)
     }
 
+    /// Reports a type that could not be found out (TYP-41).
+    pub(crate) fn unknown_type(&mut self, unknown: &Unknown) -> ErrorReported {
+        let (what, note) = match unknown.origin {
+            Origin::Parameter => (
+                "the type of this parameter is not known here".to_owned(),
+                "write it down, as in `|x: i32| ...`",
+            ),
+            Origin::Generic { name, of } => (
+                format!(
+                    "the code does not say what the type `{}` of `{}` is here",
+                    self.text(name),
+                    self.text(of)
+                ),
+                "write the whole type down, as in `let x: Option[i32] = ...`",
+            ),
+            Origin::Literal
+            | Origin::Result
+            | Origin::Element
+            | Origin::Effects
+            | Origin::Hole
+            | Origin::OnlyInEffects { .. } => (
+                "the type of this is not known here".to_owned(),
+                "write it down, as in `let x: i32 = ...`",
+            ),
+        };
+        let place = self.place(unknown.node);
+        self.report(Report::new(SpecRule::TYP_41, place, what).note(note))
+    }
+
+    /// The name of the alias that is written for the type that is wanted, if one without type
+    /// arguments is, in the type of a result, a parameter, or an annotation. Types forget their
+    /// aliases (TYP-13), but a message names the type as the code writes it.
+    fn written_alias(&mut self, want: Want) -> Option<String> {
+        let content = match want.because {
+            Because::Result(node) | Because::Annotation(node) => {
+                let in_body = self.body.types.iter().map(|(_, ty)| ty);
+                let mut all = in_body.chain(self.signature.types.iter().map(|(_, ty)| ty));
+                &all.find(|ty| ty.node == node)?.content
+            }
+            Because::Argument {
+                callee: Some(callee),
+                position,
+                ..
+            } => {
+                let signature = (self.context.signatures)(callee)?;
+                let SignatureKind::Function(function) = &signature.kind else {
+                    return None;
+                };
+                let parameter = function.parameters.get(position)?;
+                &signature.types[parameter.ty].content
+            }
+            Because::Argument { .. }
+            | Because::ClosureResult(_)
+            | Because::Test
+            | Because::ClosureParameter
+            | Because::Field(_)
+            | Because::Condition
+            | Because::Logic
+            | Because::Branch(_)
+            | Because::Left(_)
+            | Because::Element(_)
+            | Because::Position
+            | Because::Rest
+            | Because::NoElse
+            | Because::Answer(_)
+            | Because::Handled
+            | Because::Deferred
+            | Because::Loop
+            | Because::For
+            | Because::Assigned(_) => return None,
+        };
+        let TypeRef::Named(alias, arguments) = content else {
+            return None;
+        };
+        let (alias, node) = (*alias, self.node(self.body.value));
+        let declared = self.context.declared(alias)?;
+        if !arguments.is_empty() || !matches!(declared.definition, TypeDefinition::Alias(_)) {
+            return None;
+        }
+        let types = &mut self.unifier.types;
+        let target = Written::silent(self.context, self.item, types, |written| {
+            written.named(alias, Box::new([]), node)
+        });
+        let is_same = self.unifier.compare(target, want.ty) == Comparison::Equal;
+        is_same.then(|| self.text(alias.name))
+    }
+
     /// Why the type of a number was decided where it was.
     fn reason(&self, because: Because) -> String {
         match because {
             Because::Argument {
                 function: Some(function),
                 parameter: Some(parameter),
+                ..
             } => {
                 let (function, parameter) = (self.text(function), self.text(parameter));
                 format!("it is passed here as `{parameter}` of `{function}`")
@@ -196,7 +290,7 @@ impl Checker<'_, '_> {
     }
 
     pub(crate) fn mismatch(
-        &self,
+        &mut self,
         mismatch: Mismatch,
         found: TyId,
         want: Want,
@@ -205,12 +299,16 @@ impl Checker<'_, '_> {
         let place = self.place(node);
         let (expected, actual) = self.writer().both(want.ty, found);
         let subject = self.subject(want.because);
+        let written = match self.written_alias(want) {
+            Some(alias) if alias != expected => format!("`{alias}` (which is `{expected}`)"),
+            Some(_) | None => format!("`{expected}`"),
+        };
         let message = match mismatch {
-            Mismatch::Different => format!("{subject} should be `{expected}`, but is `{actual}`"),
+            Mismatch::Different => format!("{subject} should be {written}, but is `{actual}`"),
             Mismatch::Endless => {
                 format!(
                     "{subject} would need a type that contains itself, because `{actual}` would \
-                     have to be the same as `{expected}`"
+                     have to be the same as {written}"
                 )
             }
             Mismatch::TooLarge => {
@@ -265,6 +363,7 @@ impl Checker<'_, '_> {
             Because::Argument {
                 function,
                 parameter: Some(parameter),
+                ..
             } => match function {
                 Some(function) => {
                     let (function, parameter) = (self.text(function), self.text(parameter));

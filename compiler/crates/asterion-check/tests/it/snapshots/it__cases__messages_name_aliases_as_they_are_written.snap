@@ -1,0 +1,30 @@
+---
+source: crates/asterion-check/tests/it/cases.rs
+expression: "report(include_str!(\"../cases/alias_names.txt\"))"
+---
+//! file: shared
+pub type View = { tag: String }
+pub type Pair[A] = (A, A)
+//! file: main
+import shared
+pub type Card = shared.View
+type Cards = Array[Card]
+type Twice = shared.Pair[i32]
+type Same[A] = Option[A]
+fn show(card: Card) -> String { card.tag }
+fn e() -> Card { 5 }
+fn p() -> String { show(5) }
+fn l() -> Unit { let _: Card = 5 }
+fn m() -> Cards { 5 }
+fn t() -> Twice { 5 }
+fn s() -> Same[i32] { 5 }
+fn n() -> Unit { let _: Option[Card] = Some(5) }
+fn v() -> shared.View { 5 }
+=> main:7 error[TYP-15] `5`: this should be `Card` (which is `View`), but is `i32` [line 7: the type of the result]
+=> main:8 error[TYP-15] `5`: `card` of `show` should be `Card` (which is `View`), but is `i32`
+=> main:9 error[TYP-15] `5`: this should be `Card` (which is `View`), but is `i32` [line 9: because of this type]
+=> main:10 error[TYP-15] `5`: this should be `Cards` (which is `Array[View]`), but is `i32` [line 10: the type of the result]
+=> main:11 error[TYP-15] `5`: this should be `Twice` (which is `(i32, i32)`), but is `i32` [line 11: the type of the result]
+=> main:12 error[TYP-15] `5`: this should be `Option[i32]`, but is `i32` [line 12: the type of the result]
+=> main:13 error[TYP-15] `5`: this argument should be `View`, but is `i32`
+=> main:14 error[TYP-15] `5`: this should be `View`, but is `i32` [line 14: the type of the result]

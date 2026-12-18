@@ -1,0 +1,18 @@
+//! file: shared
+pub type View = { tag: String }
+pub type Pair[A] = (A, A)
+//! file: main
+import shared
+pub type Card = shared.View
+type Cards = Array[Card]
+type Twice = shared.Pair[i32]
+type Same[A] = Option[A]
+fn show(card: Card) -> String { card.tag }
+fn e() -> Card { 5 }
+fn p() -> String { show(5) }
+fn l() -> Unit { let _: Card = 5 }
+fn m() -> Cards { 5 }
+fn t() -> Twice { 5 }
+fn s() -> Same[i32] { 5 }
+fn n() -> Unit { let _: Option[Card] = Some(5) }
+fn v() -> shared.View { 5 }

@@ -1,0 +1,32 @@
+---
+source: crates/asterion-check/tests/it/cases.rs
+expression: "report(include_str!(\"../cases/effects_several_ways.txt\"))"
+---
+fn serve[X: Display, E](f: fn() -> i32 does (Fail[X], E)) -> i32 does E { 1 }
+fn both() -> i32 does Fail[String], Fail[i32] { 1 }
+fn a() -> i32 does Fail[i32] { serve(both) }
+=> main:3 error[EFF-07] `both`: this function has the effects `Fail[i32]` and `Fail[String]`, and it is not clear which one decides `X` of `serve` and which one goes on with the other effects (nothing here decides it, and a call cannot be given type arguments: let the function that is passed here have only one of the two, for example with a closure that catches the other one with `try` or `handle`)
+
+fn serve[X: Display, E](f: fn() -> i32 does (Fail[X], E)) -> i32 does E { 1 }
+fn both() -> i32 does Fail[String], Fail[i32] { 1 }
+fn a() -> i32 does Fail[String] { serve(both) }
+=> main:3 error[EFF-07] `both`: this function has the effects `Fail[String]` and `Fail[i32]`, and it is not clear which one decides `X` of `serve` and which one goes on with the other effects (nothing here decides it, and a call cannot be given type arguments: let the function that is passed here have only one of the two, for example with a closure that catches the other one with `try` or `handle`)
+
+fn serve[X: Display, E](f: fn() -> i32 does (Fail[X], E)) -> i32 does E { 1 }
+fn both() -> i32 does Fail[String], Fail[i32] { 1 }
+fn a() -> i32 does Fail[i32] { serve(fn() { both() }) }
+=> main:3 error[EFF-07] `both()`: `both` has the effects `Fail[i32]` and `Fail[String]`, and it is not clear which one decides `X` of `serve` and which one goes on with the other effects (nothing here decides it, and a call cannot be given type arguments: let the function that is passed here have only one of the two, for example with a closure that catches the other one with `try` or `handle`)
+
+effect State[T] { fn get() -> T }
+fn run[T, E](f: fn() -> i32 does (State[T], E)) -> i32 does E { 1 }
+fn both() -> i32 does State[String], State[i32] { 1 }
+fn a() -> i32 does State[i32] { run(both) }
+=> main:4 error[EFF-07] `both`: this function has the effects `State[i32]` and `State[String]`, and it is not clear which one decides `T` of `run` and which one goes on with the other effects (nothing here decides it, and a call cannot be given type arguments: let the function that is passed here have only one of the two, for example with a closure that catches the other one with `try` or `handle`)
+
+fn serve[X: Display, E](f: fn() -> i32 does (Fail[X], E)) -> i32 does E { 1 }
+fn both() -> i32 does Fail[String], Fail[i32] { 1 }
+fn a() -> i32 does Fail[i32] {
+  let s: fn(fn() -> i32 does (Fail[String], Fail[i32])) -> i32 does Fail[i32] = serve
+  s(both)
+}
+=> main:4 error[EFF-03] `serve`: this is `fn(fn() -> i32 does Fail[_]) -> i32`, and it is not clear which of its effects is which one in `fn(fn() -> i32 does (Fail[i32], Fail[String])) -> i32 does Fail[i32]`
