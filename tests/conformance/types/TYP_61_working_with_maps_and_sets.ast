@@ -1,0 +1,251 @@
+effect Order { fn next() -> i32 }
+
+fn positive_entry(key: i32, value: i32) -> i32 does Fail[String] {
+  if value < 0 { Fail.raise("negative") }
+  key + value
+}
+
+fn non_negative_entry(key: i32, value: i32) -> Bool does Fail[String] {
+  if value < 0 { Fail.raise("negative") }
+  key + value > 0
+}
+
+fn positive_item(item: i32) -> Bool does Fail[String] {
+  if item < 0 { Fail.raise("negative") }
+  item % 2 == 0
+}
+
+test "building a map from pairs keeps the last value for each key" {
+  let empty: Map[i32, String] = Map.from_array([])
+  assert(empty.is_empty() && empty.to_array() == [])
+
+  let pairs = [(3, "three"), (1, "one"), (2, "two"), (1, "uno"), (3, "tres")]
+  let map = Map.from_array(pairs)
+  assert(map.len() == 3)
+  assert(map.to_array() == [(1, "uno"), (2, "two"), (3, "tres")])
+  assert(map.get(1) == Some("uno") && map.get(3) == Some("tres"))
+}
+
+test "getting a value with a default" {
+  let empty: Map[String, i32] = Map.new()
+  assert(empty.get_or("Anna", 99) == 99)
+
+  let scores = Map.from_array([("Ben", 20), ("Anna", 30)])
+  assert(scores.get_or("Anna", 0) == 30)
+  assert(scores.get_or("Cleo", 0) == 0)
+}
+
+test "mapping map values passes keys and values in key order" {
+  let empty: Map[i32, i32] = Map.new()
+  assert(empty.map_values(fn(key, value) key + value) == empty)
+
+  let map = Map.from_array([(3, 30), (1, 10), (2, 20)])
+  let labeled = map.map_values(fn(key, value) "${key}:${value}")
+  assert(labeled.to_array() == [(1, "1:10"), (2, "2:20"), (3, "3:30")])
+  assert(map.to_array() == [(1, 10), (2, 20), (3, 30)])
+
+  let mut step = 0
+  let ordered = handle map.map_values(fn(key, value) "${Order.next()}:${key}=${value}") {
+    Order.next() => {
+      step = step + 1
+      resume(step)
+    }
+  }
+  assert(ordered.to_array() == [(1, "1:1=10"), (2, "2:2=20"), (3, "3:3=30")])
+  assert(try Map.from_array([(1, 10), (2, -1)]).map_values(positive_entry) == Err("negative"))
+}
+
+test "filtering a map visits entries in key order" {
+  let empty: Map[i32, i32] = Map.new()
+  assert(empty.filter(fn(_, _) true) == empty)
+
+  let map = Map.from_array([(4, 1), (1, 10), (3, 2), (2, 20)])
+  assert(map.filter(fn(key, value) key + value > 10).to_array() == [(1, 10), (2, 20)])
+  assert(map.filter(fn(_, _) false).is_empty())
+  assert(map.filter(fn(_, _) true) == map)
+  assert(map.len() == 4)
+
+  let mut step = 0
+  let mut visited: Array[(i32, i32)] = []
+  let matching = handle map.filter(fn(key, value) {
+    let n = Order.next()
+    visited = visited.concat([(n, key)])
+    value >= 10
+  }) {
+    Order.next() => {
+      step = step + 1
+      resume(step)
+    }
+  }
+  assert(visited == [(1, 1), (2, 2), (3, 3), (4, 4)])
+  assert(matching.to_array() == [(1, 10), (2, 20)])
+  assert(try Map.from_array([(1, 1), (2, -1)]).filter(non_negative_entry) == Err("negative"))
+}
+
+test "folding a map combines entries in key order" {
+  let empty: Map[i32, String] = Map.new()
+  assert(empty.fold("start", fn(acc, key, value) "${acc},${key}=${value}") == "start")
+
+  let map = Map.from_array([(3, "c"), (1, "a"), (2, "b")])
+  let summary = map.fold("", fn(acc, key, value) "${acc}${key}:${value};")
+  assert(summary == "1:a;2:b;3:c;")
+
+  let mut step = 0
+  let with_effect = handle map.fold(
+    "",
+    fn(acc, key, value) "${acc}${Order.next()}(${key}=${value})",
+  ) {
+    Order.next() => {
+      step = step + 1
+      resume(step)
+    }
+  }
+  assert(with_effect == "1(1=a)2(2=b)3(3=c)")
+
+  let failed = try map.fold(0, fn(acc, key, value) {
+    if value == "b" { Fail.raise("stop") }
+    acc + key
+  })
+  assert(failed == Err("stop"))
+}
+
+test "merging maps lets the other map win on shared keys" {
+  let empty: Map[String, i32] = Map.new()
+  let left = Map.from_array([("b", 2), ("a", 1), ("c", 3)])
+  let right = Map.from_array([("d", 4), ("b", 20), ("a", 10)])
+
+  assert(empty.merge(empty) == empty)
+  assert(empty.merge(left) == left && left.merge(empty) == left)
+
+  let merged = left.merge(right)
+  assert(merged.to_array() == [("a", 10), ("b", 20), ("c", 3), ("d", 4)])
+  assert(right.merge(left).to_array() == [("a", 1), ("b", 2), ("c", 3), ("d", 4)])
+  assert(left.get("a") == Some(1) && right.get("c") == None)
+}
+
+test "first and last entries of a map" {
+  let empty: Map[i32, String] = Map.new()
+  assert(empty.first() == None && empty.last() == None)
+
+  let single = Map.from_array([(5, "five")])
+  assert(single.first() == Some((5, "five")) && single.last() == Some((5, "five")))
+
+  let map = Map.from_array([(4, "d"), (2, "b"), (8, "h"), (1, "a"), (6, "f")])
+  assert(map.first() == Some((1, "a")) && map.last() == Some((8, "h")))
+
+  let trimmed = map.remove(1).remove(8)
+  assert(trimmed.first() == Some((2, "b")) && trimmed.last() == Some((6, "f")))
+
+  let mut big: Map[i32, i32] = Map.new()
+  for number in 0..20000 { big = big.insert(number, number * 2) }
+  assert(big.first() == Some((0, 0)) && big.last() == Some((19999, 39998)))
+}
+
+test "building a set from an array deduplicates and orders items" {
+  let empty: Set[i32] = Set.from_array([])
+  assert(empty.is_empty() && empty.to_array() == [])
+
+  let set = Set.from_array([4, 1, 3, 1, 2, 4])
+  assert(set.len() == 4)
+  assert(set.to_array() == [1, 2, 3, 4])
+}
+
+test "set union, intersection, and difference" {
+  let empty: Set[i32] = Set.new()
+  let left = Set.from_array([3, 1, 2])
+  let right = Set.from_array([4, 2, 3, 5])
+  let disjoint = Set.from_array([7, 8])
+
+  assert(empty.union(empty) == empty)
+  assert(empty.union(left) == left && left.union(empty) == left)
+  assert(left.union(right).to_array() == [1, 2, 3, 4, 5])
+  assert(right.union(left).to_array() == [1, 2, 3, 4, 5])
+
+  assert(empty.intersection(left) == empty && left.intersection(empty) == empty)
+  assert(left.intersection(disjoint) == empty)
+  assert(left.intersection(right).to_array() == [2, 3])
+  assert(right.intersection(left).to_array() == [2, 3])
+
+  assert(empty.difference(left) == empty && left.difference(empty) == left)
+  assert(left.difference(right).to_array() == [1])
+  assert(right.difference(left).to_array() == [4, 5])
+  assert(left.difference(left) == empty)
+  assert(left.difference(disjoint) == left)
+
+  assert(left.to_array() == [1, 2, 3] && right.to_array() == [2, 3, 4, 5])
+}
+
+test "checking whether one set is a subset of another" {
+  let empty: Set[i32] = Set.new()
+  let small = Set.from_array([1, 3])
+  let big = Set.from_array([1, 2, 3, 4])
+  let other = Set.from_array([1, 5])
+
+  assert(empty.is_subset(empty))
+  assert(empty.is_subset(small))
+  assert(!small.is_subset(empty))
+  assert(small.is_subset(small))
+  assert(small.is_subset(big))
+  assert(!big.is_subset(small))
+  assert(!other.is_subset(big))
+  assert(!small.is_subset(other))
+}
+
+test "filtering and folding a set visit elements in order" {
+  let empty: Set[i32] = Set.new()
+  assert(empty.filter(fn(_) true) == empty)
+  assert(empty.fold("start", fn(acc, item) "${acc},${item}") == "start")
+
+  let set = Set.from_array([4, 1, 3, 2])
+  assert(set.filter(fn(item) item % 2 == 0).to_array() == [2, 4])
+  assert(set.filter(fn(_) false) == empty)
+  assert(set.filter(fn(_) true) == set)
+  assert(set.fold("", fn(acc, item) "${acc}${item}") == "1234")
+
+  let mut step = 0
+  let mut order_seen: Array[(i32, i32)] = []
+  let matching = handle set.filter(fn(item) {
+    order_seen = order_seen.concat([(Order.next(), item)])
+    item > 2
+  }) {
+    Order.next() => {
+      step = step + 1
+      resume(step)
+    }
+  }
+  assert(order_seen == [(1, 1), (2, 2), (3, 3), (4, 4)])
+  assert(matching.to_array() == [3, 4])
+
+  let mut fold_step = 0
+  let folded = handle set.fold("", fn(acc, item) "${acc}${Order.next()}:${item};") {
+    Order.next() => {
+      fold_step = fold_step + 1
+      resume(fold_step)
+    }
+  }
+  assert(folded == "1:1;2:2;3:3;4:4;")
+
+  assert(try Set.from_array([2, -1]).filter(positive_item) == Err("negative"))
+  let fold_failed = try set.fold(0, fn(acc, item) {
+    if item == 3 { Fail.raise("stop") }
+    acc + item
+  })
+  assert(fold_failed == Err("stop"))
+}
+
+test "first and last elements of a set" {
+  let empty: Set[i32] = Set.new()
+  assert(empty.first() == None && empty.last() == None)
+
+  let single = Set.from_array([7])
+  assert(single.first() == Some(7) && single.last() == Some(7))
+
+  let set = Set.from_array([40, 10, 30, 20])
+  assert(set.first() == Some(10) && set.last() == Some(40))
+  assert(set.remove(10).remove(40).first() == Some(20))
+  assert(set.remove(10).remove(40).last() == Some(30))
+
+  let mut big: Set[i32] = Set.new()
+  for number in 0..20000 { big = big.insert(number) }
+  assert(big.first() == Some(0) && big.last() == Some(19999))
+}

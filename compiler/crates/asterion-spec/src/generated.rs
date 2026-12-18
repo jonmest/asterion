@@ -191,6 +191,8 @@ impl SpecRule {
     pub const TYP_58: Self = Self { id: "TYP-58", text: "`Option` has the functions `is_some()` and `is_none()`, and `Result` has `is_ok()` and `is_err()`. Each gives a `Bool`." };
     /// `TYP-59`
     pub const TYP_59: Self = Self { id: "TYP-59", text: "**Working with options and results:** A function that takes a function passes on its effects.\n- `Option[T]` has `map(change)`, `and_then(next)` for a function that gives an `Option` itself, `filter(condition)`, `or(other)` for another `Option` if this one is `None`, `unwrap_or(default)`, `unwrap_or_else(make)`, `ok_or(error)`, which gives a `Result`, and `to_array()` with no element or one.\n- `Result[T, E]` has `map(change)`, `map_err(change)`, `and_then(next)`, `unwrap_or(default)`, `unwrap_or_else(make)`, where `make` gets the error, `ok()` and `err()`, which give an `Option`, and `or_fail()`, which gives the value or fails with the error (`does Fail[E]`): it is the opposite of `try`.\n- `expect(message)` of both gives the value, and panics with the message if there is none. It is for a value that can only be missing through a bug." };
+    /// `TYP-61`
+    pub const TYP_61: Self = Self { id: "TYP-61", text: "**Working with maps and sets:** The elements of a `Map` and of a `Set` are in the order of their keys, in every function and when they are iterated.\n- `Map[K, V]` has `Map.from_array(pairs)`, where a later pair with the same key wins, `get_or(key, default)`, `map_values(change)`, `filter(condition)` and `fold(start, combine)`, whose functions get the key and the value, `merge(other)`, where `other` wins for a key that both have, and `first()` and `last()` for the pair with the smallest and the largest key.\n- `Set[T]` has `Set.from_array(items)`, `union(other)`, `intersection(other)`, `difference(other)` for the elements that `other` does not have, `is_subset(other)`, `filter(condition)`, `fold(start, combine)`, `first()`, and `last()`." };
     /// `TYP-54`
     pub const TYP_54: Self = Self { id: "TYP-54", text: "**Exact numbers:** `Decimal` in `std/decimal` is a number with decimal places that is exact: `0.1 + 0.2 == 0.3`. It has no largest value. It implements `Add`, `Sub`, `Mul`, `Neg`, `Eq`, `Ord`, `Display`, and `Debug`, and not `Div`, because a division such as `1 / 3` has no exact result." };
     /// `TYP-55`
@@ -606,6 +608,7 @@ impl SpecRule {
         Self::TYP_57,
         Self::TYP_58,
         Self::TYP_59,
+        Self::TYP_61,
         Self::TYP_54,
         Self::TYP_55,
         Self::TYP_56,

@@ -155,8 +155,85 @@ fn find[K: Ord, V](tree: Tree[K, V], key: K) -> Option[V] {
   }
 }
 
+fn first_entry[K, V](tree: Tree[K, V]) -> Option[(K, V)] {
+  match tree {
+    Empty => None
+    Node(key, value, Empty, _, _) => Some((key, value))
+    Node(_, _, left, _, _) => first_entry(left)
+  }
+}
+
+fn last_entry[K, V](tree: Tree[K, V]) -> Option[(K, V)] {
+  match tree {
+    Empty => None
+    Node(key, value, _, Empty, _) => Some((key, value))
+    Node(_, _, _, right, _) => last_entry(right)
+  }
+}
+
+fn map_tree[K, V, B, E](
+  tree: Tree[K, V],
+  change: fn(K, V) -> B does E,
+) -> Tree[K, B] does E {
+  match tree {
+    Empty => Empty
+    Node(key, value, left, right, node_height) => {
+      let new_left = map_tree(left, change)
+      let new_value = change(key, value)
+      let new_right = map_tree(right, change)
+      Node(key, new_value, new_left, new_right, node_height)
+    }
+  }
+}
+
+fn fold_tree[K, V, R, E](
+  tree: Tree[K, V],
+  start: R,
+  combine: fn(R, K, V) -> R does E,
+) -> R does E {
+  match tree {
+    Empty => start
+    Node(key, value, left, right, _) => {
+      let after_left = fold_tree(left, start, combine)
+      let after_node = combine(after_left, key, value)
+      fold_tree(right, after_node, combine)
+    }
+  }
+}
+
+fn filter_tree[K: Ord, V, E](
+  tree: Tree[K, V],
+  result: Map[K, V],
+  condition: fn(K, V) -> Bool does E,
+) -> Map[K, V] does E {
+  match tree {
+    Empty => result
+    Node(key, value, left, right, _) => {
+      let after_left = filter_tree(left, result, condition)
+      let after_node = if condition(key, value) {
+        Map { tree: insert_tree(after_left.tree, key, value), count: after_left.count + 1 }
+      } else {
+        after_left
+      }
+      filter_tree(right, after_node, condition)
+    }
+  }
+}
+
 /// An empty map.
 pub fn new[K, V]() -> Map[K, V] { Map { tree: Empty, count: 0 } }
+
+/// A map built from `(key, value)` pairs. A later pair with the same key wins.
+pub fn from_array[K: Ord, V](pairs: Array[(K, V)]) -> Map[K, V] {
+  let mut map: Map[K, V] = new()
+  let mut position = 0
+  while position < pairs.len() {
+    let (key, value) = pairs[position]
+    map = map.insert(key, value)
+    position = position + 1
+  }
+  map
+}
 
 /// A map with the same entries, except that `key` is now linked to `value`.
 pub fn insert[K: Ord, V](map: Map[K, V], key: K, value: V) -> Map[K, V] {
@@ -166,6 +243,14 @@ pub fn insert[K: Ord, V](map: Map[K, V], key: K, value: V) -> Map[K, V] {
 
 /// The value linked to `key`, if it is in the map.
 pub fn get[K: Ord, V](map: Map[K, V], key: K) -> Option[V] { find(map.tree, key) }
+
+/// The value linked to `key`, or `default` if `key` is not in the map.
+pub fn get_or[K: Ord, V](map: Map[K, V], key: K, default: V) -> V {
+  match find(map.tree, key) {
+    Some(value) => value
+    None => default
+  }
+}
 
 /// Whether the map has `key`.
 pub fn contains[K: Ord, V](map: Map[K, V], key: K) -> Bool {
@@ -189,6 +274,42 @@ pub fn len[K, V](map: Map[K, V]) -> usize { map.count }
 
 /// Whether the map has no entries.
 pub fn is_empty[K, V](map: Map[K, V]) -> Bool { map.count == 0 }
+
+/// The entry with the smallest key, if the map is not empty.
+pub fn first[K, V](map: Map[K, V]) -> Option[(K, V)] { first_entry(map.tree) }
+
+/// The entry with the largest key, if the map is not empty.
+pub fn last[K, V](map: Map[K, V]) -> Option[(K, V)] { last_entry(map.tree) }
+
+/// Changes the value of each entry, in the order of the keys.
+pub fn map_values[K, V, B, E](map: Map[K, V], change: fn(K, V) -> B does E) -> Map[K, B] does E {
+  Map { tree: map_tree(map.tree, change), count: map.count }
+}
+
+/// Keeps the entries for which `condition` is true, in the order of the keys.
+pub fn filter[K: Ord, V, E](map: Map[K, V], condition: fn(K, V) -> Bool does E) -> Map[K, V]
+  does E {
+  filter_tree(map.tree, new(), condition)
+}
+
+/// Combines all entries into one value, in the order of the keys. It begins with `start`, and
+/// adds one entry at a time.
+pub fn fold[K, V, R, E](
+  map: Map[K, V],
+  start: R,
+  combine: fn(R, K, V) -> R does E,
+) -> R does E {
+  fold_tree(map.tree, start, combine)
+}
+
+/// A map with the entries of both maps. Where both have a key, `other` wins.
+pub fn merge[K: Ord, V](map: Map[K, V], other: Map[K, V]) -> Map[K, V] {
+  if map.is_empty() {
+    other
+  } else {
+    other.fold(map, fn(combined, key, value) combined.insert(key, value))
+  }
+}
 
 /// The entries of the map, in the order of the keys.
 pub fn to_array[K, V](map: Map[K, V]) -> Array[(K, V)] { entry_list(map.tree, []).to_array() }
