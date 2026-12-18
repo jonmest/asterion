@@ -207,3 +207,116 @@ fn main() -> Unit does Console {
         .unwrap();
     assert_eq!(String::from_utf8(node.stdout).unwrap(), "mem 1,mem 2\n");
 }
+
+/// Writes `source` as a program, builds it, and returns the code after the runtime and what Node
+/// prints when it runs it.
+fn build_and_run(name: &str, source: &str) -> (String, String) {
+    let folder = folder::empty(name);
+    fs::write(folder.join("src/main.ast"), source).unwrap();
+    let built = Command::new(env!("CARGO_BIN_EXE_asterion"))
+        .args(["build", folder.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(built.status.success(), "{built:?}");
+    let js = fs::read_to_string(folder.join("dist/main.js")).unwrap();
+    let (_, code) = js.split_once("\n})();\n").unwrap();
+    let node = Command::new("node")
+        .arg(folder.join("dist/main.js"))
+        .output()
+        .unwrap();
+    (code.to_owned(), String::from_utf8(node.stdout).unwrap())
+}
+
+// [EFF-26]
+#[test]
+fn a_waiting_handler_that_nothing_calls_leaves_function_values_alone() {
+    // Nothing calls `slow`, so its handler that waits makes no function value with `Db` a pair.
+    let source = r#"import std/async with Async
+import std/clock with Duration
+import std/console with Console
+
+effect Db { fn load(id: i32) -> String }
+
+fn find(id: i32) -> String does Db { Db.load(id) }
+
+trait Store {
+  fn name(self) -> String
+  fn slow(self) -> String does Async
+}
+
+type Disk = {}
+
+impl Store for Disk {
+  fn name(self) -> String { "disk" }
+  fn slow(self) -> String does Async {
+    handle find(1) {
+      Db.load(id) => {
+        Async.sleep(Duration.millis(1))
+        resume("slow ${id}")
+      }
+    }
+  }
+}
+
+fn label[T: Store](store: T) -> String { store.name() }
+
+fn main() -> Unit does Async, Console {
+  let found = handle [1, 2].map(find) { Db.load(id) => resume("p${id}") }
+  Console.print_line("${label(Disk {})} ${found.join(",")}")
+}
+"#;
+    let (code, printed) = build_and_run("system_unused_waiting_handler", source);
+    assert!(code.contains("$map([1, 2], $find, "), "{code}");
+    assert!(!code.contains("$.pair"), "{code}");
+    assert!(!code.contains("$.dual"), "{code}");
+    assert_eq!(printed, "disk p1,p2\n");
+}
+
+// [EFF-26], [TYP-34]
+#[test]
+fn a_waiting_handler_for_one_type_argument_leaves_the_other_plain() {
+    // Only `BoxCell[i32]` waits. `T.Item` is `String` here, so `read_item` stays ordinary.
+    let source = r#"import std/async with Async
+import std/clock with Duration
+import std/console with Console
+
+effect BoxCell[T] { fn read() -> T }
+
+trait Reader {
+  type Item
+  fn read_item(self) -> Self.Item does BoxCell[Self.Item]
+}
+
+type StrReader = {}
+
+impl Reader for StrReader {
+  type Item = String
+  fn read_item(self) -> String does BoxCell[String] { BoxCell.read() }
+}
+
+fn read_with_int[T: Reader](r: T) -> (i32, T.Item) does (BoxCell[i32], BoxCell[T.Item]) {
+  let a: i32 = BoxCell.read()
+  (a, r.read_item())
+}
+
+fn main() -> Unit does Async, Console {
+  let (a, b) = handle {
+    handle read_with_int(StrReader {}) { BoxCell[String].read() => resume("plain") }
+  } {
+    BoxCell[i32].read() => {
+      Async.sleep(Duration.millis(1))
+      resume(42)
+    }
+  }
+  Console.print_line("${a}:${b}")
+}
+"#;
+    let (code, printed) = build_and_run("system_waiting_type_argument", source);
+    assert!(
+        code.contains("function $impl_Reader_for_StrReader_read_item("),
+        "{code}"
+    );
+    assert!(!code.contains("read_item$wait"), "{code}");
+    assert!(code.contains("$T$Reader.read_item(r, $handlers)"), "{code}");
+    assert_eq!(printed, "42:plain\n");
+}

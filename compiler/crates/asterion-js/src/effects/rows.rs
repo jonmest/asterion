@@ -2,7 +2,7 @@
 
 use std::slice;
 
-use asterion_core::{ChosenType, Ty};
+use asterion_core::{Associated, ChosenType, Need, Ty};
 use asterion_span::ItemId;
 
 /// How a row or row parameter can wait.
@@ -66,11 +66,13 @@ pub(crate) struct SignatureInfo {
     row_params: Vec<usize>,
     /// Positions in `type_parameters` that influence closures or function values.
     pub(crate) later_params: Vec<usize>,
+    /// What the type parameters have to implement, in the order of the evidence of a call.
+    pub(crate) needs: Vec<Need>,
 }
 
 impl SignatureInfo {
-    /// Builds a summary from a function's or trait function's type parameters and row.
-    pub(crate) fn new(type_parameters: &[String], effects: &Ty) -> Self {
+    /// Builds a summary from a function's or trait function's type parameters, row, and needs.
+    pub(crate) fn new(type_parameters: &[String], effects: &Ty, needs: &[Need]) -> Self {
         let mut named_effects = Vec::new();
         let mut row_params = Vec::new();
         for effect in parts(effects) {
@@ -102,6 +104,7 @@ impl SignatureInfo {
             named_effects,
             row_params,
             later_params: Vec::new(),
+            needs: needs.to_vec(),
         }
     }
 
@@ -276,6 +279,23 @@ pub(crate) fn has_param(ty: &Ty, name: &str) -> bool {
 
 /// Substitutes `parameters` with `arguments` throughout `ty`.
 pub(crate) fn substitute(ty: &Ty, parameters: &[String], arguments: &[Ty]) -> Ty {
+    substitute_with(ty, parameters, arguments, &|_, _| None)
+}
+
+/// Substitutes `parameters` with `arguments` throughout `ty`. An associated type of a parameter
+/// becomes that of the parameter that it stands for, or what `chosen` knows for the parameter at
+/// that position (TYP-34). Otherwise it stays as it is, which only matches by the effect.
+pub(crate) fn substitute_with<F>(ty: &Ty, parameters: &[String], arguments: &[Ty], chosen: &F) -> Ty
+where
+    F: Fn(&Associated, usize) -> Option<Ty>,
+{
+    let all = |items: &[Ty]| -> Box<[Ty]> {
+        items
+            .iter()
+            .map(|item| substitute_with(item, parameters, arguments, chosen))
+            .collect()
+    };
+    let one = |item: &Ty| Box::new(substitute_with(item, parameters, arguments, chosen));
     match ty {
         Ty::Parameter(name) => parameters
             .iter()
@@ -283,6 +303,9 @@ pub(crate) fn substitute(ty: &Ty, parameters: &[String], arguments: &[Ty]) -> Ty
             .and_then(|position| arguments.get(position))
             .cloned()
             .unwrap_or_else(|| ty.clone()),
+        Ty::Associated(associated) => {
+            associate(associated, parameters, arguments, chosen).unwrap_or_else(|| ty.clone())
+        }
         Ty::Named {
             id,
             name,
@@ -290,7 +313,7 @@ pub(crate) fn substitute(ty: &Ty, parameters: &[String], arguments: &[Ty]) -> Ty
         } => Ty::Named {
             id: *id,
             name: name.clone(),
-            arguments: substitute_all(inner, parameters, arguments),
+            arguments: all(inner),
         },
         Ty::Effect {
             id,
@@ -299,36 +322,44 @@ pub(crate) fn substitute(ty: &Ty, parameters: &[String], arguments: &[Ty]) -> Ty
         } => Ty::Effect {
             id: *id,
             name: name.clone(),
-            arguments: substitute_all(inner, parameters, arguments),
+            arguments: all(inner),
         },
-        Ty::Array(element) => Ty::Array(Box::new(substitute(element, parameters, arguments))),
-        Ty::Tuple(items) => Ty::Tuple(substitute_all(items, parameters, arguments)),
-        Ty::Row(items) => Ty::Row(substitute_all(items, parameters, arguments)),
+        Ty::Array(element) => Ty::Array(one(element)),
+        Ty::Tuple(items) => Ty::Tuple(all(items)),
+        Ty::Row(items) => Ty::Row(all(items)),
         Ty::Function {
             parameters: inputs,
             result,
             effects,
         } => Ty::Function {
-            parameters: substitute_all(inputs, parameters, arguments),
-            result: Box::new(substitute(result, parameters, arguments)),
-            effects: Box::new(substitute(effects, parameters, arguments)),
+            parameters: all(inputs),
+            result: one(result),
+            effects: one(effects),
         },
-        Ty::Integer(_)
-        | Ty::Float(_)
-        | Ty::Char
-        | Ty::Bool
-        | Ty::String
-        | Ty::Unit
-        | Ty::Never
-        | Ty::Associated(_) => ty.clone(),
+        Ty::Integer(_) | Ty::Float(_) | Ty::Char | Ty::Bool | Ty::String | Ty::Unit | Ty::Never => {
+            ty.clone()
+        }
     }
 }
 
-fn substitute_all(items: &[Ty], parameters: &[String], arguments: &[Ty]) -> Box<[Ty]> {
-    items
-        .iter()
-        .map(|item| substitute(item, parameters, arguments))
-        .collect()
+/// What `associated` is at a use where `parameters` stand for `arguments`, if that is known.
+fn associate<F>(
+    associated: &Associated,
+    parameters: &[String],
+    arguments: &[Ty],
+    chosen: &F,
+) -> Option<Ty>
+where
+    F: Fn(&Associated, usize) -> Option<Ty>,
+{
+    let position = parameters.iter().position(|name| *name == associated.of)?;
+    if let Ty::Parameter(name) = arguments.get(position)? {
+        return Some(Ty::Associated(Associated {
+            of: name.clone(),
+            ..associated.clone()
+        }));
+    }
+    chosen(associated, position)
 }
 
 /// Whether two types can refer to the same runtime effect, treating unnormalized `Self` and

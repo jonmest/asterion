@@ -5,6 +5,8 @@
 //! Each compiled copy is keyed by [`Waiting`]: its waiting row parameters and the indices of its
 //! waiting named effects (excluding `Async`, which always waits).
 
+use std::rc::Rc;
+
 use asterion_core::{Body, Effects, Implementation, Member, Program, Ty, Used, VariableId};
 use asterion_span::{ItemId, UnorderedMap};
 
@@ -107,16 +109,33 @@ struct NamedWait {
     wait: RowWait,
 }
 
-/// Waiting state active at one point inside a function or closure body.
+/// Waiting state active at one point inside a function or closure body. Code generation keeps one
+/// for every place that it is inside of, so copies share what they have (`Rc`).
 #[derive(Debug, Clone, Default)]
 pub(crate) struct WaitEnv {
-    params: Vec<NamedWait>,
-    active_effects: Vec<Ty>,
-    waiting_handlers: Vec<VariableId>,
+    parts: Rc<EnvParts>,
     branch: Branch,
 }
 
+#[derive(Debug, Clone, Default)]
+struct EnvParts {
+    params: Vec<NamedWait>,
+    active_effects: Vec<Ty>,
+    waiting_handlers: Vec<VariableId>,
+}
+
 impl WaitEnv {
+    fn new(params: Vec<NamedWait>, active_effects: Vec<Ty>, branch: Branch) -> Self {
+        Self {
+            parts: Rc::new(EnvParts {
+                params,
+                active_effects,
+                waiting_handlers: Vec::new(),
+            }),
+            branch,
+        }
+    }
+
     /// Root environment for `signature` compiled in copy `waiting`.
     pub(crate) fn for_signature(signature: &SignatureInfo, waiting: &Waiting) -> Self {
         let mut params = Vec::new();
@@ -134,12 +153,7 @@ impl WaitEnv {
                 active_effects.push(effect.clone());
             }
         }
-        Self {
-            params,
-            active_effects,
-            waiting_handlers: Vec::new(),
-            branch: Branch::Root,
-        }
+        Self::new(params, active_effects, Branch::Root)
     }
 
     /// Which closure branch (or function root) this environment describes.
@@ -149,7 +163,8 @@ impl WaitEnv {
 
     /// Waiting state of an enclosing row parameter named `name`.
     pub(crate) fn param_wait(&self, name: &str) -> RowWait {
-        self.params
+        self.parts
+            .params
             .iter()
             .find(|entry| entry.name == name)
             .map_or(RowWait::Never, |entry| entry.wait)
@@ -157,25 +172,27 @@ impl WaitEnv {
 
     /// Whether a local handler variable's clauses can yield in this scope.
     pub(crate) fn is_handler_waiting(&self, handler: VariableId) -> bool {
-        self.waiting_handlers.contains(&handler)
+        self.parts.waiting_handlers.contains(&handler)
     }
 
     /// Whether an enclosing named effect from `$handlers` waits in this scope.
     pub(crate) fn is_effect_active(&self, effect: &Ty) -> bool {
-        self.active_effects.iter().any(|item| item == effect)
+        self.parts.active_effects.iter().any(|item| item == effect)
     }
 
     /// Records a local `handle` variable whose clauses can yield in this scope.
     pub(crate) fn add_waiting_handler(&mut self, variable: VariableId) {
-        if !self.waiting_handlers.contains(&variable) {
-            self.waiting_handlers.push(variable);
+        if !self.is_handler_waiting(variable) {
+            Rc::make_mut(&mut self.parts)
+                .waiting_handlers
+                .push(variable);
         }
     }
 
     /// Environment for the plain branch of a closure.
     pub(crate) fn closure_plain(&self) -> Self {
         let mut params = Vec::new();
-        for entry in &self.params {
+        for entry in &self.parts.params {
             let wait = entry.wait.as_value();
             if wait != RowWait::Never {
                 params.push(NamedWait {
@@ -184,18 +201,13 @@ impl WaitEnv {
                 });
             }
         }
-        Self {
-            params,
-            active_effects: Vec::new(),
-            waiting_handlers: Vec::new(),
-            branch: Branch::Plain,
-        }
+        Self::new(params, Vec::new(), Branch::Plain)
     }
 
     /// Environment for the waiting branch of a closure with `effects`.
     pub(crate) fn closure_waiting(&self, effects: &Ty, index: &WaitingIndex) -> Self {
         let mut params = Vec::new();
-        for entry in &self.params {
+        for entry in &self.parts.params {
             let in_row = rows::has_param(effects, &entry.name);
             let wait = match entry.wait {
                 RowWait::Never => RowWait::Never,
@@ -219,12 +231,7 @@ impl WaitEnv {
                 active_effects.push(effect.clone());
             }
         }
-        Self {
-            params,
-            active_effects,
-            waiting_handlers: Vec::new(),
-            branch: Branch::Waiting,
-        }
+        Self::new(params, active_effects, Branch::Waiting)
     }
 }
 

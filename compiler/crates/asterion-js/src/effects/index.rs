@@ -1,6 +1,6 @@
 //! Program-wide waiting-handler index shared by the planner and code generator (EFF-26).
 
-use asterion_core::{Implementation, Member, Ty, Used};
+use asterion_core::{Associated, ChosenType, Evidence, Implementation, Member, Ty, Used};
 use asterion_span::{ItemId, UnorderedMap, UnorderedSet};
 
 use crate::effects::rows::{self, MemberMap, ParamWait, RowWait, SignatureInfo};
@@ -19,6 +19,15 @@ pub(crate) struct WaitingIndex {
     pub(crate) functions: UnorderedMap<ItemId, SignatureInfo>,
     pub(crate) traits: UnorderedMap<ItemId, SignatureInfo>,
     pub(crate) waiting_handled: UnorderedSet<ItemId>,
+    /// The implementations that choose types.
+    pub(crate) chosen: UnorderedMap<ItemId, ChosenTypes>,
+}
+
+/// The type parameters of an implementation and the types that it chooses (TYP-34).
+#[derive(Debug)]
+pub(crate) struct ChosenTypes {
+    pub(crate) type_parameters: Vec<String>,
+    pub(crate) types: Vec<ChosenType>,
 }
 
 impl WaitingIndex {
@@ -186,14 +195,45 @@ impl WaitingIndex {
                 params.push(ParamWait { position, wait });
             }
         }
+        let chosen = |associated: &Associated, position: usize| {
+            self.chosen_type(signature, used, associated, position)
+        };
         let mut effects = Vec::new();
         for (position, effect) in signature.named_effects.iter().enumerate() {
-            let instantiated = rows::substitute(effect, &signature.type_parameters, &used.types);
+            let parameters = &signature.type_parameters;
+            let instantiated = rows::substitute_with(effect, parameters, &used.types, &chosen);
             if self.instantiated_effect_is_now(&instantiated, site) {
                 effects.push(position);
             }
         }
         Waiting { params, effects }
+    }
+
+    /// The type that the evidence of `used` chooses for `associated` of its type parameter at
+    /// `position`, when an implementation that the call names chooses it itself (TYP-34).
+    fn chosen_type(
+        &self,
+        signature: &SignatureInfo,
+        used: &Used,
+        associated: &Associated,
+        position: usize,
+    ) -> Option<Ty> {
+        let [of] = associated.path.as_ref() else {
+            return None;
+        };
+        let mut needs = signature.needs.iter();
+        let need = needs.position(|need| need.parameter == position && need.of == *of)?;
+        let Evidence::Implementation { id, types, .. } = used.evidence.get(need)? else {
+            return None;
+        };
+        let implementation = self.chosen.get(id)?;
+        let mut chosen = implementation.types.iter();
+        let chosen = chosen.find(|chosen| chosen.name == associated.name)?;
+        Some(rows::substitute(
+            &chosen.ty,
+            &implementation.type_parameters,
+            types,
+        ))
     }
 
     /// Computes the copy key (or plain/waiting pair) for an unapplied `Expr::Function`.
