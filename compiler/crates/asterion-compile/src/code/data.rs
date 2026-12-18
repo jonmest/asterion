@@ -136,15 +136,17 @@ impl Lowering<'_, '_> {
     pub(crate) fn assign(&mut self, place: ExprId, value: ExprId) -> Result<Expr, ErrorReported> {
         let (variable, path) = self.path(place)?;
         let mut steps = Vec::new();
-        let positions = self.positions(&path, &mut steps)?;
+        let (positions, mut can_change) = self.positions(&path, &mut steps)?;
         let mut value = self.expr(value)?;
-        // The new value could change the variable, but the copy was made before that.
+        can_change |= self.can_change(value);
+        // A position or the new value could change the variable, but the copy is made before
+        // that.
         let mut old = variable;
-        if self.can_change(value) && !path.is_empty() {
+        if can_change && !path.is_empty() {
             let ty = self.variables[variable].ty.clone();
             old = self.variable("old".to_owned(), ty);
             let current = self.expressions.alloc(Expr::Variable(variable));
-            steps.push(self.keep(old, current));
+            steps.insert(0, self.keep(old, current));
         }
         let old = Old {
             variable: old,
@@ -189,18 +191,21 @@ impl Lowering<'_, '_> {
     }
 
     /// Keeps the positions in a place such as `rows[i()][j()]`, so that they are calculated once,
-    /// from left to right, and before the new value.
+    /// from left to right, and before the new value. Also says whether one of them could change a
+    /// variable.
     fn positions(
         &mut self,
         path: &[ExprId],
         steps: &mut Vec<Step>,
-    ) -> Result<Vec<Position>, ErrorReported> {
+    ) -> Result<(Vec<Position>, bool), ErrorReported> {
         let mut positions = Vec::new();
+        let mut can_change = false;
         for part in path.iter().rev() {
             let content = &self.code.body.expressions[*part].content;
             if let asterion_resolve::Expr::Index { position, .. } = *content {
                 let ty = self.ty_of(position)?;
                 let value = self.expr(position)?;
+                can_change |= self.can_change(value);
                 let variable = self.variable("position".to_owned(), ty);
                 steps.push(self.keep(variable, value));
                 positions.push(Position {
@@ -209,7 +214,7 @@ impl Lowering<'_, '_> {
                 });
             }
         }
-        Ok(positions)
+        Ok((positions, can_change))
     }
 
     /// What contains the part `place` of a variable, with another value in this place.

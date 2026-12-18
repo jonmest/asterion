@@ -156,3 +156,40 @@ test "a closure changes the record while a field is assigned" {
   pair.a = change()
   assert(pair.a == 5 && pair.b == 2)
 }
+
+test "a closure changes the tuple while an element is assigned" {
+  let mut pair = (1, 2)
+  let change = || {
+    pair = (10, 20)
+    5
+  }
+  pair.0 = change()
+  assert(pair.0 == 5 && pair.1 == 2)
+}
+
+test "a closure changes the array while an element is assigned" {
+  let mut items = [1, 2]
+  let change = || {
+    items = [7, 8]
+    5
+  }
+  items[0] = change()
+  assert(items == [5, 2])
+}
+
+test "a closure changes the array while the position is calculated" {
+  let mut items = [1, 2]
+  let change = || {
+    items = [7, 8]
+    0
+  }
+  items[change()] = 99
+  assert(items == [99, 2])
+  let mut rows = [[1, 2], [3, 4]]
+  let other = || {
+    rows = [[0, 0], [0, 0]]
+    1
+  }
+  rows[other()][0] = other()
+  assert(rows == [[1, 2], [1, 4]])
+}
