@@ -73,3 +73,16 @@ extern "js" from "./page.js" {
 => main:5 error[FFI-23] `fn(Color) -> Unit`: types with variants from foreign code are not supported yet
 => main:6 error[FFI-23] `Array[fn(Event) -> Unit]`: values that foreign code creates are not supported yet
 => main:7 error[FFI-23] `fn(i32) -> fn(i32) -> i32`: values that foreign code creates are not supported yet
+
+type Handler = { run: fn(String) -> String }
+type Wrapped[T] = | One(T) | Other { inside: List[Wrapped[T]] }
+type Later[M] = { time: i32, message: fn() -> M }
+extern "js" from "./page.js" {
+  fn in_a_record(handler: Handler) -> Unit does ()
+  fn in_a_variant(wrapped: Wrapped[fn(i32) -> i32]) -> Unit does ()
+  fn in_a_result(make: fn() -> Array[Handler]) -> Unit does ()
+  fn fine[M](wrapped: Wrapped[i32], later: Later[M], make: fn(M) -> Later[M]) -> Unit does ()
+}
+=> main:5 error[FFI-23] `Handler`: values that foreign code creates are not supported yet
+=> main:6 error[FFI-23] `Wrapped[fn(i32) -> i32]`: values that foreign code creates are not supported yet
+=> main:7 error[FFI-23] `fn() -> Array[Handler]`: values that foreign code creates are not supported yet

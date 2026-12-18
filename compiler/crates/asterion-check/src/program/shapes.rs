@@ -1,6 +1,6 @@
 //! What a value that comes from foreign code has to look like (FFI-23).
 
-use asterion_resolve::{Primitive, TypeDefinition};
+use asterion_resolve::{Payload, Primitive, TypeDefinition, TypeId};
 use asterion_span::{ItemId, Symbol};
 
 use crate::context::Context;
@@ -114,4 +114,76 @@ impl Shapes<'_, '_> {
         self.inside.pop();
         Ok(Shape::Record(shapes))
     }
+
+    /// What is not supported yet about a function inside of a value that foreign code gets. Such a
+    /// function can only get values that were passed to the foreign code, because nothing checks
+    /// what it is called with. The fields and variants of the types in the value are looked at too.
+    pub(crate) fn function_inside(&mut self, ty: TyId) -> Option<NoShape> {
+        let content = self.types.get(ty).clone();
+        if let Ty::Function(function) = &content {
+            if !is_pure(self.types, function.row) {
+                return Some(NoShape::Effects);
+            }
+            let types = &*self.types;
+            let mut parameters = function.parameters.iter();
+            let is_passed_on =
+                parameters.all(|ty| matches!(types.get(*ty), Ty::Param(_) | Ty::Error(_)));
+            if !is_passed_on {
+                return Some(NoShape::NotChecked);
+            }
+            return self.function_inside(function.result);
+        }
+        // A function in a type argument counts, wherever the type uses the argument.
+        let in_parts = content.parts().find_map(|part| self.function_inside(part));
+        if in_parts.is_some() {
+            return in_parts;
+        }
+        let Ty::Named(item, arguments) = &content else {
+            return None;
+        };
+        self.function_in_declared(*item, arguments)
+    }
+
+    fn function_in_declared(&mut self, item: ItemId, arguments: &[TyId]) -> Option<NoShape> {
+        if self.inside.contains(&item) {
+            return None;
+        }
+        let declared = self.context.declared(item)?;
+        let written: Vec<TypeId> = match declared.definition {
+            TypeDefinition::Record(fields) => fields.iter().map(|field| field.ty).collect(),
+            TypeDefinition::Sum(variants) => {
+                let payloads = variants.iter().map(|variant| &variant.payload);
+                payloads.flat_map(types_in).collect()
+            }
+            TypeDefinition::Alias(ty) | TypeDefinition::Wrapper(ty) => vec![*ty],
+        };
+        self.inside.push(item);
+        let source = Source::new(declared.signature, arguments);
+        let mut found = None;
+        for ty in written {
+            let ty = Written::silent(*self.context, self.item, self.types, |written| {
+                written.ty(ty, source)
+            });
+            found = self.function_inside(ty);
+            if found.is_some() {
+                break;
+            }
+        }
+        self.inside.pop();
+        found
+    }
+}
+
+/// The types that a variant is written with.
+fn types_in(payload: &Payload) -> Vec<TypeId> {
+    match payload {
+        Payload::Nothing => Vec::new(),
+        Payload::Positional(types) => types.clone(),
+        Payload::Labeled(fields) => fields.iter().map(|field| field.ty).collect(),
+    }
+}
+
+/// Whether a function with these effects has none.
+pub(crate) fn is_pure(types: &Types, row: TyId) -> bool {
+    matches!(types.get(row), Ty::Row(row) if row.effects.is_empty())
 }

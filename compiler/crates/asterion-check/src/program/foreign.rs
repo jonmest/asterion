@@ -6,6 +6,7 @@ use asterion_span::{ItemId, NodeId};
 use asterion_spec::SpecRule;
 
 use crate::context::Context;
+use crate::program::shapes;
 use crate::program::shapes::{NoShape, Shape, Shapes};
 use crate::types::ty::{Ty, TyId, Types};
 use crate::types::written;
@@ -180,38 +181,15 @@ pub fn shapes_of_foreign(
 /// What foreign code has to pass to a parameter that is a function. `None` for other parameters.
 fn callback(shapes: &mut Shapes<'_, '_>, ty: TyId) -> Result<Option<Vec<Shape>>, NoShape> {
     let Ty::Function(function) = shapes.types.get(ty).clone() else {
-        return problem_of_callback(shapes.types, ty).map_or(Ok(None), Err);
+        return shapes.function_inside(ty).map_or(Ok(None), Err);
     };
-    if !is_pure(shapes.types, function.row) {
+    if !shapes::is_pure(shapes.types, function.row) {
         return Err(NoShape::Effects);
     }
     let mut parameters = Vec::new();
     for parameter in &function.parameters {
         parameters.push(shapes.of(*parameter)?);
     }
-    problem_of_callback(shapes.types, function.result).map_or(Ok(Some(parameters)), Err)
-}
-
-fn is_pure(types: &Types, row: TyId) -> bool {
-    matches!(types.get(row), Ty::Row(row) if row.effects.is_empty())
-}
-
-/// What is not supported yet about a function inside of a value that foreign code gets. Such a
-/// function can only get values that were passed to the foreign code, because nothing checks what
-/// it is called with.
-fn problem_of_callback(types: &Types, ty: TyId) -> Option<NoShape> {
-    let content = types.get(ty);
-    let Ty::Function(function) = content else {
-        let mut parts = content.parts();
-        return parts.find_map(|part| problem_of_callback(types, part));
-    };
-    if !is_pure(types, function.row) {
-        return Some(NoShape::Effects);
-    }
-    let mut parameters = function.parameters.iter();
-    let is_passed_on = parameters.all(|ty| matches!(types.get(*ty), Ty::Param(_) | Ty::Error(_)));
-    if !is_passed_on {
-        return Some(NoShape::NotChecked);
-    }
-    problem_of_callback(types, function.result)
+    let inside = shapes.function_inside(function.result);
+    inside.map_or(Ok(Some(parameters)), Err)
 }
