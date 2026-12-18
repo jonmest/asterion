@@ -50,6 +50,9 @@ pub(crate) enum Origin {
     Effects,
     /// The type parameter `name` of `of`, where `of` is used.
     Generic { name: Symbol, of: Symbol },
+    /// A type parameter that only names the type of an effect of a function parameter. It is
+    /// `Never` if the function that is passed does not have that effect (EFF-09).
+    OnlyInEffects,
 }
 
 /// A variable whose type was never found out.
@@ -381,7 +384,8 @@ impl Unifier {
     }
 
     /// Gives numbers their usual types (LEX-13), holes the type `Never`, because code never gets
-    /// past them, and functions no more effects than they were found to have.
+    /// past them, and functions no more effects than they were found to have. A type that only an
+    /// effect that is not there names is `Never` too, because no value of it is made (EFF-09).
     pub(crate) fn use_defaults(&mut self) {
         let unknown: Vec<_> = self.unknown().collect();
         for Unknown { id, origin, .. } in unknown {
@@ -389,7 +393,7 @@ impl Unifier {
                 VariableKind::Integer => self.types.primitive(Primitive::I32),
                 VariableKind::Float => self.types.primitive(Primitive::F64),
                 VariableKind::Row => self.types.pure(),
-                VariableKind::Any if origin == Origin::Hole => {
+                VariableKind::Any if matches!(origin, Origin::Hole | Origin::OnlyInEffects) => {
                     self.types.primitive(Primitive::Never)
                 }
                 VariableKind::Any => continue,

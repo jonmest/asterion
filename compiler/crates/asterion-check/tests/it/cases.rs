@@ -44,6 +44,33 @@ fn types_that_do_not_fit() {
     assert_snapshot!(report(include_str!("../cases/types.txt")));
 }
 
+// [EFF-09], [TYP-41]
+#[test]
+fn a_type_that_only_an_absent_effect_names_is_never() {
+    let only_in_effects = "
+fn guard[X: Display](f: fn() -> i32 does Fail[X]) -> String {
+  match try f() { Ok(_) => \"ok\", Err(error) => error.display() }
+}
+fn a() -> String { guard(fn() 1) }
+";
+    assert_eq!(
+        Project::new(only_in_effects).problems(),
+        Vec::<String>::new()
+    );
+    let also_in_result = "
+fn attempt[T, X](f: fn() -> T does Fail[X]) -> Result[T, X] { try f() }
+fn a() -> Unit { let _ = attempt(fn() 1) }
+";
+    let problems = Project::new(also_in_result).problems();
+    assert_eq!(problems.len(), 1, "{problems:?}");
+    assert!(
+        problems
+            .iter()
+            .all(|problem| problem.contains("`X` of `attempt`")),
+        "{problems:?}"
+    );
+}
+
 // [FFI-01], [FFI-02], [FFI-04], [FFI-22], [FFI-23]
 #[test]
 fn foreign_code() {

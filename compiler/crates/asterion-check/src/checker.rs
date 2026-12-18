@@ -299,7 +299,7 @@ impl<'program> Checker<'program, '_> {
         let variables = signature.generics.iter().enumerate();
         let variables = variables.map(|(position, generic)| {
             let name = generic.name;
-            let origin = Origin::Generic { name, of };
+            let origin = parameters::origin(signature, ParamId::new(position), name, of);
             let kind = if parameters::is_row_in(signature, ParamId::new(position), &self.context) {
                 VariableKind::Row
             } else {
@@ -434,12 +434,15 @@ impl<'program> Checker<'program, '_> {
                 ),
                 "write the whole type down, as in `let x: Option[i32] = ...`",
             ),
-            Origin::Literal | Origin::Result | Origin::Element | Origin::Effects | Origin::Hole => {
-                (
-                    "the type of this is not known here".to_owned(),
-                    "write it down, as in `let x: i32 = ...`",
-                )
-            }
+            Origin::Literal
+            | Origin::Result
+            | Origin::Element
+            | Origin::Effects
+            | Origin::Hole
+            | Origin::OnlyInEffects => (
+                "the type of this is not known here".to_owned(),
+                "write it down, as in `let x: i32 = ...`",
+            ),
         };
         let place = self.place(unknown.node);
         self.report(Report::new(SpecRule::TYP_41, place, what).note(note))

@@ -17,8 +17,6 @@ pub type Editing = { id: i32, title: String, text: String, error: Option[String]
   deriving (Eq, Debug)
 
 pub type Model = {
-  /// The address of the service, such as `http://127.0.0.1:8082`.
-  base: String,
   notes: Notes,
   /// The text in the search box. The list shows only notes that contain it.
   query: String,
@@ -60,9 +58,8 @@ pub type Msg =
   deriving (Eq, Debug)
 
 /// The page before anything is loaded, and the request that loads the list.
-pub fn start(base: String) -> (Model, Cmd[Msg]) {
+pub fn start() -> (Model, Cmd[Msg]) {
   let model = Model {
-    base,
     notes: Loading,
     query: "",
     draft: NoteInput { title: "", text: "" },
@@ -79,11 +76,11 @@ pub fn start(base: String) -> (Model, Cmd[Msg]) {
 /// Asks for the list for the current query. The stats are loaded when it comes.
 fn load(model: Model) -> Cmd[Msg] {
   let query = model.query
-  ui.send(api.list(model.base, query), fn(answer) Listed(query, api.read(answer)))
+  ui.send(api.list(query), fn(answer) Listed(query, api.read(answer)))
 }
 
 fn count(model: Model) -> Cmd[Msg] {
-  ui.send(api.stats(model.base), fn(answer) Counted(api.read(answer)))
+  ui.send(api.stats(), fn(answer) Counted(api.read(answer)))
 }
 
 fn only(model: Model) -> (Model, Cmd[Msg]) { (model, ui.none()) }
@@ -104,7 +101,7 @@ pub fn update(model: Model, msg: Msg) -> (Model, Cmd[Msg]) {
     DraftText(text) => only({ model with draft: { model.draft with text: text } })
     Add => {
       let adding = { model with is_adding: true, draft_error: None }
-      (adding, ui.send(api.create(model.base, model.draft), fn(answer) Added(api.read(answer))))
+      (adding, ui.send(api.create(model.draft), fn(answer) Added(api.read(answer))))
     }
     Added(Ok(_)) => {
       let added = {
@@ -135,7 +132,7 @@ fn change(model: Model, msg: Msg) -> (Model, Cmd[Msg]) {
       only({ model with editing: Some({ editing with text: text }) })
     (Save, Some(editing)) => {
       let input = NoteInput { title: editing.title, text: editing.text }
-      let request = api.change(model.base, editing.id, input)
+      let request = api.change(editing.id, input)
       (model, ui.send(request, fn(answer) Saved(api.read(answer))))
     }
     (CancelEdit, _) => only({ model with editing: None })
@@ -150,7 +147,7 @@ fn change(model: Model, msg: Msg) -> (Model, Cmd[Msg]) {
     (CancelDelete, _) => only({ model with confirming: None })
     (Delete(id), _) => {
       let deleting = { model with confirming: None }
-      (deleting, ui.send(api.remove(model.base, id), fn(answer) Deleted(api.read(answer))))
+      (deleting, ui.send(api.remove(id), fn(answer) Deleted(api.read(answer))))
     }
     (Deleted(Ok(_)), _) => {
       let deleted = { model with problem: None }

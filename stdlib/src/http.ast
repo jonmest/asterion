@@ -5,7 +5,7 @@ import std/async with Async
 extern "intrinsic" {
   fn http_call_handler[E](
     request: Request,
-    handler: kept fn(Request) -> Response does (Async, E),
+    handler: kept fn(Request) -> Result[Response, String] does (Async, E),
   ) -> Response does (Async, E)
 }
 
@@ -95,7 +95,15 @@ pub type HttpError = { url: String, problem: HttpProblem }
 pub type HttpProblem =
   /// The URL could not be read, or does not start with `http` or `https`.
   | BadUrl
-  /// No answer came back, with the message of the system.
+  /// The server refused the connection, with the message of the system.
+  | Refused(String)
+  /// The name of the server was not found, with the message of the system.
+  | NameNotFound(String)
+  /// The platform stopped waiting for an answer, with the message of the system.
+  | TimedOut(String)
+  /// The connection was closed before the answer was whole, with the message of the system.
+  | Closed(String)
+  /// No answer came back for another reason, with the message of the system.
   | NoAnswer(String)
   /// The body of the answer is not UTF-8.
   | NotText
@@ -105,11 +113,24 @@ pub type HttpProblem =
   | NotAllowed
   deriving (Eq, Debug)
 
+/// Whether `url` is relative to the address of a page, as `/notes` is.
+fn needs_page(url: String) -> Bool {
+  url.starts_with("/") || url.starts_with(".") || url.starts_with("?") || url.starts_with("#")
+}
+
 impl Display for HttpError {
   fn display(self) -> String {
     let url = self.url
     match self.problem {
-      BadUrl => "`${url}` is not a valid URL"
+      BadUrl => if needs_page(url) {
+        "`${url}` is not a whole URL: a URL without `http://` or `https://` can only be used in a page in a browser"
+      } else {
+        "`${url}` is not a valid URL"
+      }
+      Refused(message) => "`${url}`: the server refused the connection (${message})"
+      NameNotFound(message) => "`${url}`: the name of the server was not found (${message})"
+      TimedOut(message) => "`${url}`: the time to wait for an answer ran out (${message})"
+      Closed(message) => "`${url}`: the connection was closed before the answer was whole (${message})"
       NoAnswer(message) => "`${url}`: ${message}"
       NotText => if url.is_empty() {
         "the answer is not text in UTF-8"
@@ -152,46 +173,48 @@ pub fn request(method: Method, url: String) -> Request {
   Request { method, url, headers: [], body: [] }
 }
 
-/// A value with a header of this name replaced, or a request with one more header at the end.
-pub trait WithHeader {
-  fn put_header(self, name: String, value: String) -> Self
+/// A request or an answer, which has headers.
+pub trait HasHeaders {
+  /// The headers, in order.
+  fn header_list(self) -> Array[Header]
+  /// The same value with `headers` in place of its headers.
+  fn with_header_list(self, headers: Array[Header]) -> Self
 }
 
-impl WithHeader for Request {
-  fn put_header(self, name: String, value: String) -> Request {
-    { self with headers: self.headers.push(Header { name, value }) }
-  }
+impl HasHeaders for Request {
+  fn header_list(self) -> Array[Header] { self.headers }
+  fn with_header_list(self, headers: Array[Header]) -> Request { { self with headers: headers } }
 }
 
-impl WithHeader for Response {
-  fn put_header(self, name: String, value: String) -> Response {
-    let wanted = name.to_lower()
-    let mut replaced = false
-    let mut result_headers: Array[Header] = []
-    let mut index = 0
-    while index < self.headers.len() {
-      let entry = self.headers[index]
-      if entry.name.to_lower() == wanted {
-        if !replaced {
-          result_headers = result_headers.push(Header { name, value })
-          replaced = true
-        }
-      } else {
-        result_headers = result_headers.push(entry)
-      }
-      index = index + 1
+impl HasHeaders for Response {
+  fn header_list(self) -> Array[Header] { self.headers }
+  fn with_header_list(self, headers: Array[Header]) -> Response { { self with headers: headers } }
+}
+
+/// `message` with one header `name`, in place of the first one with this name without regard to
+/// case, or at the end. Other headers with this name are left out.
+pub fn with_header[T: HasHeaders](message: T, name: String, value: String) -> T {
+  let wanted = name.to_lower()
+  let mut is_replaced = false
+  let mut chosen: Array[Header] = []
+  for entry in message.header_list() {
+    if entry.name.to_lower() != wanted {
+      chosen = chosen.push(entry)
+    } else if !is_replaced {
+      chosen = chosen.push(Header { name, value })
+      is_replaced = true
     }
-    if !replaced {
-      result_headers = result_headers.push(Header { name, value })
-    }
-    { self with headers: result_headers }
   }
+  if !is_replaced {
+    chosen = chosen.push(Header { name, value })
+  }
+  message.with_header_list(chosen)
 }
 
-/// A request or response with the header `name`, replacing one that has this name without regard
-/// to case. A request instead gets one more header at the end.
-pub fn with_header[T: WithHeader](request: T, name: String, value: String) -> T {
-  request.put_header(name, value)
+/// `message` with one more header at the end, also if it has one with this name already, as for
+/// `set-cookie`.
+pub fn add_header[T: HasHeaders](message: T, name: String, value: String) -> T {
+  message.with_header_list(message.header_list().push(Header { name, value }))
 }
 
 /// The request with `body` as its bytes.
@@ -244,13 +267,20 @@ pub fn post(url: String, text: String) -> Response does Http, Fail[HttpError] {
 /// Whether the status of `response` is from 200 to 299.
 pub fn is_ok(response: Response) -> Bool { response.status >= 200 && response.status <= 299 }
 
-/// The value of the first header of `response` with `name`, ignoring upper and lower case.
-pub fn header(response: Response, name: String) -> Option[String] {
+/// The value of the first header of `message` with `name`, without regard to case.
+pub fn header[T: HasHeaders](message: T, name: String) -> Option[String] {
   let wanted = name.to_lower()
-  match response.headers.find(fn(entry) entry.name.to_lower() == wanted) {
+  match message.header_list().find(fn(entry) entry.name.to_lower() == wanted) {
     Some(found) => Some(found.value)
     None => None
   }
+}
+
+/// The values of all headers of `message` with `name`, without regard to case, in order.
+pub fn header_values[T: HasHeaders](message: T, name: String) -> Array[String] {
+  let wanted = name.to_lower()
+  let found = message.header_list().filter(fn(entry) entry.name.to_lower() == wanted)
+  found.map(fn(entry) entry.value)
 }
 
 /// The body of `response` as UTF-8 text. Fails with `NotText` if it is not UTF-8.
@@ -270,7 +300,7 @@ pub fn response(status: u16, text: String) -> Response {
   }
 }
 
-/// The path of `request`, before its `?`.
+/// The path of `request`, before its `?`, with its `%` codes as they came.
 pub fn path(request: Request) -> String {
   match request.url.split_once("?") {
     Some((before, _)) => before
@@ -316,14 +346,21 @@ fn hex_value(character: Char) -> Option[u8] {
   }
 }
 
-fn decode_query_part(text: String) -> String {
+fn decode_query_part(text: String) -> String { decode_codes(text, 32) }
+
+/// One segment of a path with its `%` codes read. `+` stays as it is. A `%` code that cannot be
+/// read stays as it is, and so does the whole text if its bytes are not UTF-8.
+pub fn decode_segment(text: String) -> String { decode_codes(text, 43) }
+
+/// `text` with its `%` codes read, and `+` read as the byte `plus`.
+fn decode_codes(text: String, plus: u8) -> String {
   let characters = text.chars()
   let mut bytes: Array[u8] = []
   let mut index = 0
   while index < characters.len() {
     let character = characters[index]
     if character == '+' {
-      bytes = bytes.push(32)
+      bytes = bytes.push(plus)
       index = index + 1
     } else if character == '%' && index + 2 < characters.len() {
       match (hex_value(characters[index + 1]), hex_value(characters[index + 2])) {
@@ -347,11 +384,42 @@ fn decode_query_part(text: String) -> String {
   }
 }
 
+/// Whether a byte stays as it is in a query or a segment: a letter of English, a digit, `-`, `_`,
+/// `.`, or `~`.
+fn is_unreserved(byte: u8) -> Bool {
+  let is_letter = byte >= 65 && byte <= 90 || byte >= 97 && byte <= 122
+  let is_digit = byte >= 48 && byte <= 57
+  is_letter || is_digit || byte == 45 || byte == 95 || byte == 46 || byte == 126
+}
+
+/// One segment of a path with `%` codes: every byte of its UTF-8 other than a letter of English, a
+/// digit, `-`, `_`, `.`, and `~` becomes `%` and two hex digits, so `/` is `%2F`.
+pub fn encode_segment(text: String) -> String {
+  let digits = "0123456789ABCDEF".to_bytes()
+  let mut out: Array[u8] = []
+  for byte in text.to_bytes() {
+    if is_unreserved(byte) {
+      out = out.push(byte)
+    } else {
+      out = out.push(37).push(digits[(byte / 16).to_usize()]).push(digits[(byte % 16).to_usize()])
+    }
+  }
+  String.from_bytes(out).unwrap_or("")
+}
+
+/// A query without its `?`, as in `q=tea%20%26%20cake&page=2`: names and values with `%` codes
+/// as `encode_segment` writes them, `=` between a name and its value, and `&` between pairs.
+pub fn encode_query(pairs: Array[(String, String)]) -> String {
+  let written = pairs.map(fn(pair) "${encode_segment(pair.0)}=${encode_segment(pair.1)}")
+  written.join("&")
+}
+
 /// Listens at `address` and answers each request with `handler` in a task of its own. A failure of
-/// `handler` gives that request a 500 and the server goes on.
-pub fn serve[E](
+/// `handler` gives that request a 500, its `Display` text goes to the standard error output, and
+/// the server goes on. So the failure is not one of the effects of `serve`.
+pub fn serve[X: Display, E](
   address: String,
-  handler: kept fn(Request) -> Response does (Async, E),
+  handler: kept fn(Request) -> Response does (Async, Fail[X], E),
 ) -> Unit does HttpServer, Async, Fail[HttpError], E {
   async.scope(fn(scope) {
     let server = HttpServer.listen(address)
@@ -359,7 +427,9 @@ pub fn serve[E](
     while true {
       let asked = HttpServer.next(server)
       async.start(scope, fn() {
-        let response = http_call_handler(request_of(asked), handler)
+        let response = http_call_handler(request_of(asked), fn(request) {
+          (try handler(request)).map_err(fn(error) error.display())
+        })
         let _ = try HttpServer.answer(asked, response)
       })
     }

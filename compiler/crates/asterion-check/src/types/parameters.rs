@@ -1,12 +1,15 @@
 //! What a type parameter is used as: a type, or effects.
 
 use asterion_diag::{Diagnostics, Report};
-use asterion_resolve::{Located, ParamId, Primitive, Signature, SignatureKind, TypeId, TypeRef};
-use asterion_span::{ItemId, NodeId, UnorderedSet};
+use asterion_resolve::{
+    Located, ParamId, Primitive, Row, Signature, SignatureKind, TypeId, TypeRef,
+};
+use asterion_span::{ItemId, NodeId, Symbol, UnorderedSet};
 use asterion_spec::SpecRule;
 
 use crate::context::Context;
 use crate::types::ty::{Ty, TyId};
+use crate::types::unify::Origin;
 use crate::types::written::{Source, Written};
 
 /// Whether a type parameter stands for effects directly in `signature` (EFF-38). Those of the trait
@@ -118,6 +121,83 @@ pub(crate) fn is_type(signature: &Signature, parameter: ParamId) -> bool {
         let used = &ty.content;
         matches!(used, TypeRef::Param(used) | TypeRef::Associated(used, _) if *used == parameter)
     })
+}
+
+/// Why there is a variable for the type parameter `name` of `of`, which is used.
+pub(crate) fn origin(
+    signature: &Signature,
+    parameter: ParamId,
+    name: Symbol,
+    of: Symbol,
+) -> Origin {
+    if is_only_in_effects(signature, parameter) {
+        Origin::OnlyInEffects
+    } else {
+        Origin::Generic { name, of }
+    }
+}
+
+/// Whether a type parameter of a function appears only as a type argument of effects in the types
+/// of its parameters, as `X` in `fn guard[X](f: fn() -> i32 does Fail[X])` (EFF-09).
+fn is_only_in_effects(signature: &Signature, parameter: ParamId) -> bool {
+    let SignatureKind::Function(function) = &signature.kind else {
+        return false;
+    };
+    let outer = signature
+        .enclosing
+        .map_or(0, |enclosing| enclosing.generics);
+    if parameter.position() < outer {
+        return false;
+    }
+    let mut in_effects = 0;
+    for written in &function.parameters {
+        count_in_effects(signature, written.ty, parameter, &mut in_effects);
+    }
+    let types = signature.types.iter();
+    let uses = types.filter(|(_, ty)| {
+        let used = &ty.content;
+        matches!(used, TypeRef::Param(used) | TypeRef::Associated(used, _) if *used == parameter)
+    });
+    in_effects > 0 && uses.count() == in_effects
+}
+
+/// Counts where `parameter` is a type argument of an effect inside `ty`.
+fn count_in_effects(signature: &Signature, ty: TypeId, parameter: ParamId, count: &mut usize) {
+    let inner: Vec<TypeId> = match &signature.types[ty].content {
+        TypeRef::Function(function) => {
+            count_in_row(signature, &function.effects, parameter, count);
+            let mut inner = function.parameters.clone();
+            inner.push(function.result);
+            inner
+        }
+        TypeRef::Row(row) => {
+            count_in_row(signature, row, parameter, count);
+            Vec::new()
+        }
+        TypeRef::Array(inner) | TypeRef::Own(inner) | TypeRef::WithModes(_, inner) => {
+            vec![*inner]
+        }
+        TypeRef::Chosen(inner, ..) => vec![*inner],
+        TypeRef::Named(_, arguments) | TypeRef::Tuple(arguments) => arguments.to_vec(),
+        TypeRef::Error(_) | TypeRef::Primitive(_) | TypeRef::Param(_) | TypeRef::Associated(..) => {
+            Vec::new()
+        }
+    };
+    for ty in inner {
+        count_in_effects(signature, ty, parameter, count);
+    }
+}
+
+fn count_in_row(signature: &Signature, row: &Row, parameter: ParamId, count: &mut usize) {
+    for effect in &row.effects {
+        for argument in &effect.arguments {
+            if signature.types[*argument].content == TypeRef::Param(parameter) {
+                *count += 1;
+            } else {
+                count_in_effects(signature, *argument, parameter, count);
+            }
+        }
+    }
 }
 
 /// Whether any type parameter stands for effects directly or through a referenced type.

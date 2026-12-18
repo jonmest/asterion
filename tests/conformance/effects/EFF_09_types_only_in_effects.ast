@@ -1,0 +1,50 @@
+// A type parameter that only names the type of an effect of a parameter is `Never` when the
+// function that is passed does not have that effect.
+
+/// Catches the failure of `body` and gives its `Display` text.
+fn guard[X: Display, E](body: fn() -> i32 does (Fail[X], E)) -> Result[i32, String] does E {
+  match try body() {
+    Ok(value) => Ok(value)
+    Err(error) => Err(error.display())
+  }
+}
+
+/// Catches the failure of `body` and gives its `Debug` text.
+fn guard_debug[X: Debug](body: fn() -> i32 does Fail[X]) -> Result[i32, String] {
+  match try body() {
+    Ok(value) => Ok(value)
+    Err(error) => Err(error.debug())
+  }
+}
+
+fn pure() -> i32 { 3 }
+
+fn failing() -> i32 does Fail[String] { Fail.raise("no") }
+
+fn failing_number() -> i32 does Fail[i32] { Fail.raise(7) }
+
+effect Count {
+  fn next() -> i32
+}
+
+fn counted() -> i32 does Count { Count.next() + Count.next() }
+
+test "a function without the effect fits, and one with it is caught" {
+  assert(guard(pure) == Ok(3))
+  assert(guard(fn() 4) == Ok(4))
+  assert(guard(failing) == Err("no"))
+  assert(guard(failing_number) == Err("7"))
+  assert(guard_debug(pure) == Ok(3))
+  assert(guard_debug(failing) == Err("\"no\""))
+}
+
+test "other effects of the function still go through the row variable" {
+  let mut count = 0
+  let result = handle guard(counted) {
+    Count.next() => {
+      count = count + 1
+      resume(count)
+    }
+  }
+  assert(result == Ok(3))
+}

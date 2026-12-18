@@ -759,12 +759,12 @@ pub type Header = { name: String, value: String }
 /// A request to send to a web server.
 pub type Request = { method: Method, url: String, headers: Array[Header], body: Array[u8] }
   deriving (Eq, Debug)
-// Traits: Eq, Debug, WithHeader
+// Traits: Eq, Debug, HasHeaders
 
 /// An answer from a web server, with its whole body.
 pub type Response = { status: u16, headers: Array[Header], body: Array[u8] }
   deriving (Eq, Debug)
-// Traits: Eq, Debug, WithHeader
+// Traits: Eq, Debug, HasHeaders
 
 /// Why an HTTP request or reading its answer failed.
 pub type HttpError = { url: String, problem: HttpProblem }
@@ -775,7 +775,15 @@ pub type HttpError = { url: String, problem: HttpProblem }
 pub type HttpProblem =
   /// The URL could not be read, or does not start with `http` or `https`.
   | BadUrl
-  /// No answer came back, with the message of the system.
+  /// The server refused the connection, with the message of the system.
+  | Refused(String)
+  /// The name of the server was not found, with the message of the system.
+  | NameNotFound(String)
+  /// The platform stopped waiting for an answer, with the message of the system.
+  | TimedOut(String)
+  /// The connection was closed before the answer was whole, with the message of the system.
+  | Closed(String)
+  /// No answer came back for another reason, with the message of the system.
   | NoAnswer(String)
   /// The body of the answer is not UTF-8.
   | NotText
@@ -811,9 +819,12 @@ pub effect HttpServer {
   fn stop(server: Server) -> Unit
 }
 
-/// A value with a header of this name replaced, or a request with one more header at the end.
-pub trait WithHeader {
-  fn put_header(self, name: String, value: String) -> Self
+/// A request or an answer, which has headers.
+pub trait HasHeaders {
+  /// The headers, in order.
+  fn header_list(self) -> Array[Header]
+  /// The same value with `headers` in place of its headers.
+  fn with_header_list(self, headers: Array[Header]) -> Self
 }
 ```
 
@@ -848,9 +859,13 @@ fn address(server: local Server) -> String
 /// A request with no headers and an empty body.
 fn request(method: Method, url: String) -> Request
 
-/// A request or response with the header `name`, replacing one that has this name without regard
-/// to case. A request instead gets one more header at the end.
-fn with_header[T: WithHeader](request: T, name: String, value: String) -> T
+/// `message` with one header `name`, in place of the first one with this name without regard to
+/// case, or at the end. Other headers with this name are left out.
+fn with_header[T: HasHeaders](message: T, name: String, value: String) -> T
+
+/// `message` with one more header at the end, also if it has one with this name already, as for
+/// `set-cookie`.
+fn add_header[T: HasHeaders](message: T, name: String, value: String) -> T
 
 /// The request with `body` as its bytes.
 fn with_body(request: Request, body: Array[u8]) -> Request
@@ -877,8 +892,11 @@ fn post(url: String, text: String) -> Response does Http, Fail[HttpError]
 /// Whether the status of `response` is from 200 to 299.
 fn is_ok(response: Response) -> Bool
 
-/// The value of the first header of `response` with `name`, ignoring upper and lower case.
-fn header(response: Response, name: String) -> Option[String]
+/// The value of the first header of `message` with `name`, without regard to case.
+fn header[T: HasHeaders](message: T, name: String) -> Option[String]
+
+/// The values of all headers of `message` with `name`, without regard to case, in order.
+fn header_values[T: HasHeaders](message: T, name: String) -> Array[String]
 
 /// The body of `response` as UTF-8 text. Fails with `NotText` if it is not UTF-8.
 fn text(response: Response) -> String does Fail[HttpError]
@@ -886,18 +904,31 @@ fn text(response: Response) -> String does Fail[HttpError]
 /// Makes a response with `text` as UTF-8 and a `text/plain` content type.
 fn response(status: u16, text: String) -> Response
 
-/// The path of `request`, before its `?`.
+/// The path of `request`, before its `?`, with its `%` codes as they came.
 fn path(request: Request) -> String
 
 /// The first value in the query of `request` with `name`, with `%` codes and `+` read as the
 /// characters they stand for.
 fn query(request: Request, name: String) -> Option[String]
 
+/// One segment of a path with its `%` codes read. `+` stays as it is. A `%` code that cannot be
+/// read stays as it is, and so does the whole text if its bytes are not UTF-8.
+fn decode_segment(text: String) -> String
+
+/// One segment of a path with `%` codes: every byte of its UTF-8 other than a letter of English, a
+/// digit, `-`, `_`, `.`, and `~` becomes `%` and two hex digits, so `/` is `%2F`.
+fn encode_segment(text: String) -> String
+
+/// A query without its `?`, as in `q=tea%20%26%20cake&page=2`: names and values with `%` codes
+/// as `encode_segment` writes them, `=` between a name and its value, and `&` between pairs.
+fn encode_query(pairs: Array[(String, String)]) -> String
+
 /// Listens at `address` and answers each request with `handler` in a task of its own. A failure of
-/// `handler` gives that request a 500 and the server goes on.
-fn serve[E](
+/// `handler` gives that request a 500, its `Display` text goes to the standard error output, and
+/// the server goes on. So the failure is not one of the effects of `serve`.
+fn serve[X: Display, E](
   address: String,
-  handler: kept fn(Request) -> Response does (Async, E),
+  handler: kept fn(Request) -> Response does (Async, Fail[X], E),
 ) -> Unit does HttpServer, Async, Fail[HttpError], E
 ```
 

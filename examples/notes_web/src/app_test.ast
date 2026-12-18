@@ -8,14 +8,12 @@ import std/http with Header, HttpError, Request, Response
 import std/json
 import ui with Cmd
 
-fn base() -> String { "http://notes.test" }
-
 fn note(id: i32, title: String, text: String) -> NoteView {
   NoteView { id, title, text, created_ms: 1000.0 }
 }
 
 fn first() -> Model {
-  let (model, _) = app.start(base())
+  let (model, _) = app.start()
   model
 }
 
@@ -59,15 +57,15 @@ fn down(url: String) -> Result[Response, HttpError] {
 fn json_body(input: NoteInput) -> Array[u8] { json.encode_text(input).to_bytes() }
 
 test "the page starts by loading the list, and the list loads the stats" {
-  let (model, cmd) = app.start(base())
+  let (model, cmd) = app.start()
   assert(model.notes == Loading && model.stats == None)
-  assert(request_of(cmd) == http.request(Get, "http://notes.test/notes"))
+  assert(request_of(cmd) == http.request(Get, "/notes"))
   let notes = [note(2, "B", "b"), note(1, "A", "a")]
   let listed = answer_of(cmd, json_answer(200, json.encode_text(notes)))
   assert(listed == Listed("", Ok(notes)))
   let (with_list, stats_cmd) = app.update(model, listed)
   assert(with_list.notes == Shown(notes))
-  assert(request_of(stats_cmd) == http.request(Get, "http://notes.test/stats"))
+  assert(request_of(stats_cmd) == http.request(Get, "/stats"))
   let counted = answer_of(stats_cmd, json_answer(200, "{\"notes\":2,\"requests\":5}"))
   let (with_stats, last) = app.update(with_list, counted)
   assert(with_stats.stats == Some(Stats { notes: 2, requests: 5 }))
@@ -75,15 +73,12 @@ test "the page starts by loading the list, and the list loads the stats" {
 }
 
 test "a list that cannot be loaded says why, and Reload asks again" {
-  let (model, cmd) = app.start(base())
-  let failed = answer_of(cmd, down("http://notes.test/notes"))
+  let (model, cmd) = app.start()
+  let failed = answer_of(cmd, down("/notes"))
   let (missing, none) = app.update(model, failed)
   assert(is_nothing(none))
   assert(
-    missing.notes
-      == Missing(
-        "The notes service cannot be reached (`http://notes.test/notes`: connection refused).",
-      ),
+    missing.notes == Missing("The notes service cannot be reached (`/notes`: connection refused)."),
   )
   let (garbled, _) = app.update(model, answer_of(cmd, json_answer(200, "{")))
   assert(match garbled.notes {
@@ -92,7 +87,7 @@ test "a list that cannot be loaded says why, and Reload asks again" {
   })
   let (reloading, again) = app.update(missing, Reload)
   assert(reloading.notes == Loading)
-  assert(request_of(again) == http.request(Get, "http://notes.test/notes"))
+  assert(request_of(again) == http.request(Get, "/notes"))
 }
 
 test "stats that cannot be loaded are not shown" {
@@ -103,7 +98,7 @@ test "stats that cannot be loaded are not shown" {
 test "searching asks with ?q= and drops answers for an older query" {
   let (searching, cmd) = app.update(shown([]), Search("tea & cake"))
   assert(searching.query == "tea & cake")
-  assert(request_of(cmd) == http.request(Get, "http://notes.test/notes?q=tea%20%26%20cake"))
+  assert(request_of(cmd) == http.request(Get, "/notes?q=tea%20%26%20cake"))
   let hit = [note(1, "Tea", "and cake")]
   let (found, _) = app.update(searching, answer_of(cmd, json_answer(200, json.encode_text(hit))))
   assert(found.notes == Shown(hit))
@@ -123,7 +118,7 @@ test "adding posts the draft as JSON, and the new note reloads the list" {
   let (adding, cmd) = app.update(filled, Add)
   assert(adding.is_adding)
   let request = request_of(cmd)
-  assert(request.method == Post && request.url == "http://notes.test/notes")
+  assert(request.method == Post && request.url == "/notes")
   assert(request.body == json_body(filled.draft))
   assert(request.headers == [Header { name: "content-type", value: "application/json" }])
   let created = note(1, "Shopping", "tea")
@@ -131,7 +126,7 @@ test "adding posts the draft as JSON, and the new note reloads the list" {
   assert(added == Added(Ok(created)))
   let (done, reload) = app.update(adding, added)
   assert(!done.is_adding && done.draft == NoteInput { title: "", text: "" })
-  assert(request_of(reload) == http.request(Get, "http://notes.test/notes"))
+  assert(request_of(reload) == http.request(Get, "/notes"))
 }
 
 test "a 400 for a new note shows the server's text next to the form and keeps the draft" {
@@ -144,7 +139,7 @@ test "a 400 for a new note shows the server's text next to the form and keeps th
   assert(is_nothing(none))
   let (again, _) = app.update(refused_model, Add)
   assert(again.draft_error == None)
-  let (lost, _) = app.update(adding, answer_of(cmd, down("http://notes.test/notes")))
+  let (lost, _) = app.update(adding, answer_of(cmd, down("/notes")))
   assert(lost.draft_error.unwrap_or("").contains("cannot be reached"))
   let (bare, _) = app.update(adding, answer_of(cmd, json_answer(500, "")))
   assert(bare.draft_error == Some("The service answered 500."))
@@ -159,13 +154,13 @@ test "editing changes the note in place with PUT, and Cancel leaves it" {
   let (texted, _) = app.update(titled, EditText("strong"))
   let (saving, cmd) = app.update(texted, Save)
   let request = request_of(cmd)
-  assert(request.method == Put && request.url == "http://notes.test/notes/1")
+  assert(request.method == Put && request.url == "/notes/1")
   assert(request.body == json_body(NoteInput { title: "Black tea", text: "strong" }))
   let changed = note(1, "Black tea", "strong")
   let (saved, reload) =
     app.update(saving, answer_of(cmd, json_answer(200, json.encode_text(changed))))
   assert(saved.editing == None)
-  assert(request_of(reload) == http.request(Get, "http://notes.test/notes"))
+  assert(request_of(reload) == http.request(Get, "/notes"))
   let (cancelled, none) = app.update(texted, CancelEdit)
   assert(cancelled.editing == None && is_nothing(none))
 }
@@ -201,11 +196,11 @@ test "deleting asks first, then sends DELETE and reloads" {
   assert(left.confirming == None && is_nothing(b))
   let (deleting, cmd) = app.update(asking, Delete(1))
   assert(deleting.confirming == None)
-  assert(request_of(cmd) == http.request(Delete, "http://notes.test/notes/1"))
+  assert(request_of(cmd) == http.request(Delete, "/notes/1"))
   let (deleted, reload) =
     app.update(deleting, answer_of(cmd, json_answer(200, json.encode_text(tea))))
   assert(deleted.problem == None)
-  assert(request_of(reload) == http.request(Get, "http://notes.test/notes"))
+  assert(request_of(reload) == http.request(Get, "/notes"))
 }
 
 test "a delete that fails says why above the list" {

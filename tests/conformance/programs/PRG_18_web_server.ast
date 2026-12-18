@@ -178,16 +178,13 @@ test "a failing request function gives 500 and the next request is still answere
     (http.request(Get, "/fail"), "10.0.0.1:1"),
     (http.request(Get, "/ok"), "10.0.0.2:2"),
   ]
-  let outcome = handle async.simulate(fn() {
-    let result: Result[(Option[Unit], FakeLog), HttpError] = try with_fake_server(requests, fn() {
+  let outcome: Result[(Option[Unit], FakeLog), HttpError] = async.simulate(fn() {
+    try with_fake_server(requests, fn() {
       async.timeout(Duration.millis(50), fn() {
         http.serve("127.0.0.1:0", failing)
       })
     })
-    result
-  }) {
-    Fail.raise(message) => panic("the failure of a request escaped: ${message}")
-  }
+  })
   match outcome {
     Err(_) => assert(false)
     Ok((timed_out, log)) => {

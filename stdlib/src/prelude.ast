@@ -138,6 +138,7 @@ impl Display for f64 { fn display(self) -> String { "${self}" } }
 impl Display for Bool { fn display(self) -> String { "${self}" } }
 impl Display for Char { fn display(self) -> String { "${self}" } }
 impl Display for String { fn display(self) -> String { "${self}" } }
+impl Display for Never { fn display(self) -> String { self } }
 
 impl Debug for i8 { fn debug(self) -> String { "${self}" } }
 impl Debug for i16 { fn debug(self) -> String { "${self}" } }
@@ -154,6 +155,7 @@ impl Debug for Bool { fn debug(self) -> String { "${self}" } }
 impl Debug for Char { fn debug(self) -> String { quote_character(self) } }
 impl Debug for String { fn debug(self) -> String { quote(self) } }
 impl Debug for Unit { fn debug(self) -> String { "()" } }
+impl Debug for Never { fn debug(self) -> String { self } }
 
 impl Ord for i8 {
   fn compare(self, other: Self) -> Ordering {

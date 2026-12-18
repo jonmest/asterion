@@ -2481,10 +2481,43 @@ const $ = (() => {
     if (typeof error?.message === "string" && error.message !== "") return error.message;
     return "the request failed";
   };
+  // What went wrong with a request, from the code that the platform gives. A browser gives none.
+  const httpProblem = (error) => {
+    const cause = error?.cause;
+    const first = cause?.errors?.[0];
+    const message =
+      typeof first?.message === "string" && first.message !== ""
+        ? first.message
+        : systemMessage(error);
+    switch (cause?.code ?? error?.code) {
+      case "ECONNREFUSED":
+        return { tag: "Refused", _0: message };
+      case "ENOTFOUND":
+      case "EAI_AGAIN":
+      case "EAI_NONAME":
+      case "EAI_NODATA":
+        return { tag: "NameNotFound", _0: message };
+      case "ETIMEDOUT":
+      case "UND_ERR_CONNECT_TIMEOUT":
+      case "UND_ERR_HEADERS_TIMEOUT":
+      case "UND_ERR_BODY_TIMEOUT":
+        return { tag: "TimedOut", _0: message };
+      case "ECONNRESET":
+      case "EPIPE":
+      case "UND_ERR_SOCKET":
+      case "UND_ERR_CLOSED":
+        return { tag: "Closed", _0: message };
+      default:
+        return { tag: "NoAnswer", _0: `no answer came (${message})` };
+    }
+  };
+  // A URL with `http` or `https`. In a browser, one without a scheme is relative to the page, as
+  // for `fetch`; elsewhere there is no page, so it cannot be read.
   const httpUrl = (text) => {
+    const page = globalThis.location?.href;
     try {
-      const parsed = new URL(text);
-      return parsed.protocol === "http:" || parsed.protocol === "https:" ? text : null;
+      const parsed = new URL(text, typeof page === "string" ? page : undefined);
+      return parsed.protocol === "http:" || parsed.protocol === "https:" ? parsed.href : null;
     } catch {
       return null;
     }
@@ -2527,7 +2560,10 @@ const $ = (() => {
     const target = httpUrl(url);
     if (target === null) return httpError(url, { tag: "BadUrl" });
     if (typeof globalThis.fetch !== "function") {
-      return httpError(url, { tag: "NoAnswer", _0: "there is no fetch on this platform" });
+      return httpError(url, {
+        tag: "NoAnswer",
+        _0: "no answer came, because there is no fetch on this platform",
+      });
     }
     const controller = new globalThis.AbortController();
     const method = request.method.tag.toUpperCase();
@@ -2544,7 +2580,7 @@ const $ = (() => {
     try {
       response = yield new PromiseWait(globalThis.fetch(target, options), () => controller.abort());
     } catch (error) {
-      return httpError(url, { tag: "NoAnswer", _0: systemMessage(error) });
+      return httpError(url, httpProblem(error));
     }
     lastStream += 1;
     const number = lastStream;
@@ -2583,7 +2619,7 @@ const $ = (() => {
         step = yield new PromiseWait(state.reader.read(), () => state.controller.abort());
       } catch (error) {
         state.ended = true;
-        return httpError(state.url, { tag: "NoAnswer", _0: systemMessage(error) });
+        return httpError(state.url, httpProblem(error));
       }
       if (step.done) {
         state.ended = true;
@@ -3392,8 +3428,9 @@ const $ = (() => {
     }
   }
 
-  // Calls a request function of a web server. A failure gives a 500 answer and the server goes on;
-  // a panic goes on as every panic does.
+  // Calls a request function of a web server, which gives `Err` with the text of its own failure.
+  // That failure, or another one, gives a 500 answer and the server goes on; a panic goes on as
+  // every panic does.
   function* httpCallHandler(request, handler, handlers) {
     const wrapped = { ...handlers };
     for (const key of Object.keys(handlers)) {
@@ -3406,17 +3443,21 @@ const $ = (() => {
         };
       }
     }
+    const failed = (text) => {
+      if (!isTesting) console.error(`error: ${text}`);
+      return { status: 500, headers: [], body: [] };
+    };
     try {
-      return yield* call(handler, request, wrapped);
+      const result = yield* call(handler, request, wrapped);
+      return result.tag === "Ok" ? result._0 : failed(result._0);
     } catch (error) {
       if (error instanceof HttpFailure) {
         const original = error.original;
-        const text =
+        return failed(
           typeof original?.format === "function"
             ? original.format(error.error)
-            : `a request failed: ${request.url}`;
-        if (!isTesting) console.error(`error: ${text}`);
-        return { status: 500, headers: [], body: [] };
+            : `a request failed: ${request.url}`,
+        );
       }
       throw error;
     }

@@ -34,31 +34,29 @@ fn json_request(request: Request, body: NoteInput) -> Request {
   )
 }
 
-/// `GET /notes`, with `?q=` if `query` is not empty. `base` is the address of the service, such
-/// as `http://127.0.0.1:8082`.
-pub fn list(base: String, query: String) -> Request {
+/// `GET /notes`, with `?q=` if `query` is not empty. The page and the service have the same
+/// address, so the URL is relative to the page.
+pub fn list(query: String) -> Request {
   if query.is_empty() {
-    http.request(Get, "${base}/notes")
+    http.request(Get, "/notes")
   } else {
-    http.request(Get, "${base}/notes?q=${encode(query)}")
+    http.request(Get, "/notes?${http.encode_query([("q", query)])}")
   }
 }
 
 /// `GET /stats`.
-pub fn stats(base: String) -> Request { http.request(Get, "${base}/stats") }
+pub fn stats() -> Request { http.request(Get, "/stats") }
 
 /// `POST /notes`.
-pub fn create(base: String, input: NoteInput) -> Request {
-  json_request(http.request(Post, "${base}/notes"), input)
-}
+pub fn create(input: NoteInput) -> Request { json_request(http.request(Post, "/notes"), input) }
 
 /// `PUT /notes/<id>`.
-pub fn change(base: String, id: i32, input: NoteInput) -> Request {
-  json_request(http.request(Put, "${base}/notes/${id}"), input)
+pub fn change(id: i32, input: NoteInput) -> Request {
+  json_request(http.request(Put, "/notes/${id}"), input)
 }
 
 /// `DELETE /notes/<id>`.
-pub fn remove(base: String, id: i32) -> Request { http.request(Delete, "${base}/notes/${id}") }
+pub fn remove(id: i32) -> Request { http.request(Delete, "/notes/${id}") }
 
 fn decoded[T: Decode](text: String) -> Result[T, Problem] {
   let result: Result[T, DecodeError] = try json.decode_text(text)
@@ -86,30 +84,8 @@ pub fn read[T: Decode](answer: Result[Response, HttpError]) -> Result[T, Problem
   }
 }
 
-/// Writes text so that it can be a value in the query of a URL: every byte other than a letter
-/// of English, a digit, `-`, `_`, `.`, and `~` becomes `%` and two hex digits.
-///
-/// `std/http` reads such a query (`http.query`) but has nothing to write one.
-pub fn encode(text: String) -> String {
-  let digits = "0123456789ABCDEF".to_bytes()
-  let mut out: Array[u8] = []
-  for byte in text.to_bytes() {
-    let is_letter = byte >= 65 && byte <= 90 || byte >= 97 && byte <= 122
-    let is_digit = byte >= 48 && byte <= 57
-    let is_mark = byte == 45 || byte == 95 || byte == 46 || byte == 126
-    if is_letter || is_digit || is_mark {
-      out = out.push(byte)
-    } else {
-      out = out.push(37).push(digits[(byte / 16).to_usize()]).push(digits[(byte % 16).to_usize()])
-    }
-  }
-  String.from_bytes(out).unwrap_or("")
-}
-
 test "a query is written with percent codes" {
-  assert(encode("tea & cake") == "tea%20%26%20cake")
-  assert(encode("a-b_c.d~e") == "a-b_c.d~e")
-  assert(encode("smörgås") == "sm%C3%B6rg%C3%A5s")
-  assert(list("http://h", "") == http.request(Get, "http://h/notes"))
-  assert(list("http://h", "a b") == http.request(Get, "http://h/notes?q=a%20b"))
+  assert(list("") == http.request(Get, "/notes"))
+  assert(list("a b") == http.request(Get, "/notes?q=a%20b"))
+  assert(list("smörgås & tea") == http.request(Get, "/notes?q=sm%C3%B6rg%C3%A5s%20%26%20tea"))
 }

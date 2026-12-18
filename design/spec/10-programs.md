@@ -204,13 +204,21 @@ Each effect is in the module of the standard library with its name, such as `std
   pub opaque type Stream = { number: i32, status: u16, headers: Array[Header] }
 
   pub type HttpError = { url: String, problem: HttpProblem }
-  pub type HttpProblem = BadUrl | NoAnswer(String) | NotText | InUse | NotAllowed
+  pub type HttpProblem =
+    | BadUrl | Refused(String) | NameNotFound(String) | TimedOut(String) | Closed(String)
+    | NoAnswer(String) | NotText | InUse | NotAllowed
+
+  pub trait HasHeaders {
+    fn header_list(self) -> Array[Header]
+    fn with_header_list(self, headers: Array[Header]) -> Self
+  }
   ```
 
   | Function | Type |
   |---|---|
   | `request` | `fn(Method, String) -> Request` |
-  | `with_header` | `fn(Request, String, String) -> Request` |
+  | `with_header[T: HasHeaders]` | `fn(T, String, String) -> T` |
+  | `add_header[T: HasHeaders]` | `fn(T, String, String) -> T` |
   | `with_body` | `fn(Request, Array[u8]) -> Request` |
   | `with_text` | `fn(Request, String) -> Request` |
   | `send` | `fn(Request) -> Response does (Http, Fail[HttpError])` |
@@ -218,7 +226,10 @@ Each effect is in the module of the standard library with its name, such as `std
   | `post` | `fn(String, String) -> Response does (Http, Fail[HttpError])` |
   | `with_stream[T, E]` | `fn(Request, fn(local Stream) -> T does (Http, E)) -> T does (Http, Fail[HttpError], E)` |
   | `is_ok` | `fn(Response) -> Bool` |
-  | `header` | `fn(Response, String) -> Option[String]` |
+  | `header[T: HasHeaders]` | `fn(T, String) -> Option[String]` |
+  | `header_values[T: HasHeaders]` | `fn(T, String) -> Array[String]` |
+  | `encode_query` | `fn(Array[(String, String)]) -> String` |
+  | `encode_segment`, `decode_segment` | `fn(String) -> String` |
   | `text` | `fn(Response) -> String does Fail[HttpError]` |
   | `stream` | `fn(i32, u16, Array[Header]) -> Stream` |
   | `number`, `status`, `headers` | Of a `local Stream`: its number, its status, and its headers |
@@ -231,11 +242,13 @@ Each effect is in the module of the standard library with its name, such as `std
   ```
   - `open` sends the request and waits for the status and the headers of the answer. The body of the answer is then read in parts: `read` gives the next bytes, at most `count`, and at least one unless the body has ended; at the end, the array is empty. `close` ends the use of the stream, and stops the transfer if the body has not ended. Using a stream afterwards, or closing it twice, is a panic.
   - `send` is `open`, reading to the end, and `close`. `get(url)` and `post(url, text)` are `send` for the common cases; `post` sends the text as UTF-8. `with_stream` opens a stream, runs the code with it, and closes it however the code ends.
-  - A status that says the server refused or failed, such as 404 or 500, is an answer and not a failure: `is_ok` says whether the status is from 200 to 299. `open` fails with `BadUrl` if the URL cannot be read or is not `http` or `https`, and with `NoAnswer` and the message of the system if no answer came: the name was not found, the connection was refused or lost, or the certificate was not accepted.
-  - Answers that point to another address are followed. The names of headers are compared without regard to upper and lower case, and `header` gives the first one with a name. `text` fails with `NotText` if the body is not UTF-8.
+  - A status that says the server refused or failed, such as 404 or 500, is an answer and not a failure: `is_ok` says whether the status is from 200 to 299. `open` fails with `BadUrl` if the URL cannot be read or is not `http` or `https`. If no answer came, `open` fails with `Refused` if the server refused the connection, `NameNotFound` if the name of the server was not found, `TimedOut` if the platform stopped waiting for an answer, and `Closed` if the connection was closed before the answer was whole; `read` fails with `Closed` and `TimedOut` in the same way. Another reason, such as a certificate that was not accepted, or a browser that does not say why, gives `NoAnswer`. Each of these holds the message of the system; that of `NoAnswer` starts with the words `no answer came`. The `Display` text of such an `HttpError` starts with the URL and words that say what happened, and gives the message of the system after them in parentheses.
+  - In a browser, a URL without a scheme, such as `/notes`, is read relative to the address of the page, as `fetch` does. Where there is no page, as under Node, it fails with `BadUrl`, and the `Display` text of a URL that starts with `/`, `.`, `?`, or `#` says that it needs a page.
+  - Answers that point to another address are followed. The names of headers are compared without regard to upper and lower case. `header` gives the value of the first header with a name, and `header_values` the values of all of them, in order. `with_header` replaces all headers with the name by one, at the place of the first one or at the end; `add_header` adds one at the end and keeps those with the same name, for a header that HTTP allows several times. `Request` and `Response` implement `HasHeaders`, which these four functions use. `text` fails with `NotText` if the body is not UTF-8.
   - The operations wait (`[EFF-20]`): other tasks run meanwhile, a request ends when its task is cancelled, and `async.timeout` gives a request a time limit.
   - The target decides the version of HTTP, the encryption, and compression, and takes them from the platform or a library that others maintain. A target MAY refuse or add headers, as a browser does.
   - `stream`, `number`, `status`, and `headers` let an own handler of `Http` make and read its streams, as a test does.
+  - `encode_query(pairs)` writes a query without its `?`, as in `q=tea%20%26%20cake&page=2`: each name and value is written in UTF-8, and every byte other than a letter of English, a digit, `-`, `_`, `.`, and `~` becomes `%` and two hex digits in upper case, so a space is `%20` and `+` is `%2B`. `=` comes between a name and its value, and `&` between pairs. `encode_segment` writes one segment of a path in the same way, so `/` is `%2F`. `decode_segment` reads `%` codes and leaves `+` as it is; a `%` code that cannot be read stays as it is, and if the bytes are not UTF-8, the whole text stays as it is.
   - `Method` implements `Display` with the name that HTTP uses: `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE`, and `OPTIONS`.
 - **[PRG-17]** **`Net`:**
   ```ml
@@ -296,9 +309,8 @@ Each effect is in the module of the standard library with its name, such as `std
 
   | Function | Type |
   |---|---|
-  | `serve[E]` | `fn(String, kept fn(Request) -> Response does (Async, E)) -> Unit does (HttpServer, Async, Fail[HttpError], E)` |
+  | `serve[X: Display, E]` | `fn(String, kept fn(Request) -> Response does (Async, Fail[X], E)) -> Unit does (HttpServer, Async, Fail[HttpError], E)` |
   | `response` | `fn(u16, String) -> Response` |
-  | `with_header` | Also of a `Response`: `fn(Response, String, String) -> Response` |
   | `path`, `query` | `fn(Request) -> String`, and `fn(Request, String) -> Option[String]` |
   | `request_of`, `from`, `address` | `fn(local Asked) -> Request`, `fn(local Asked) -> String`, `fn(local Server) -> String` |
   | `server`, `asked` | For an own handler of `HttpServer`: make a server from a number and an address, and a waiting request from a number, a request, and the address it came from |
@@ -312,9 +324,9 @@ Each effect is in the module of the standard library with its name, such as `std
   ```
   - These four operations are operations of the effect `HttpServer` in `std/http`; `Http` of `[PRG-16]` is the client. The address is written as for `Net` (`[PRG-17]`), and port 0 lets the system choose; `address(server)` says which.
   - `listen` starts to take requests. `next` waits for the next request, with its whole body. A request body is read whole, at most 16 MB; a larger one is answered with status 413 and an empty body without reaching the program. A request with a method other than the seven of `Method` is answered with status 501 and an empty body without reaching the program. `answer` sends the response for it; each request is answered once, and answering twice is a panic. `stop` ends the server: requests that are not answered yet get no answer, and using the server afterwards is a panic. An `answer` after `stop` does nothing.
-  - In a `Request` that came in, `url` is the path with the query, as in `/books?id=7`. `path` gives the part before `?`, and `query(request, name)` the first value with that name, with `%` codes and `+` read as the characters they stand for; a `%` code in the query that cannot be read stays as it is.
-  - `serve` listens, and starts a task for each request (`[EFF-21]`) that calls the function and answers with its result. If the function fails or panics, that request is answered with status 500 and an empty body; a failure is written to the standard error output with its `Display` text when that is known, and otherwise saying that a request failed and giving the path of the request; the server goes on; a panic ends the program as every panic does. `serve` ends only by being cancelled or when `listen` or `next` fails, and then stops the server.
-  - `response(status, text)` makes a response with the text as UTF-8 and the header `content-type: text/plain; charset=utf-8`; `with_header` replaces a header with the same name.
+  - In a `Request` that came in, `url` is the path with the query, as in `/books?id=7`. `path` gives the part before `?` as it came, with its `%` codes, so that `%2F` in a segment is not taken for `/`; `decode_segment` reads a segment after the path is split at `/`. `query(request, name)` gives the first value with that name, with `%` codes and `+` read as the characters they stand for; a `%` code in the query that cannot be read stays as it is, and a name or value whose bytes are not UTF-8 stays as it is.
+  - `serve` listens, and starts a task for each request (`[EFF-21]`) that calls the function and answers with its result. The failure `Fail[X]` of the function is handled by `serve`, so it is not one of the effects of `serve`; a function without `Fail` fits too, and `X` is then `Never` (`[EFF-09]`). If the function fails or panics, that request is answered with status 500 and an empty body; a failure is written to the standard error output with its `Display` text when that is known, and otherwise saying that a request failed and giving the path of the request; the server goes on; a panic ends the program as every panic does. `serve` ends only by being cancelled or when `listen` or `next` fails, and then stops the server.
+  - `response(status, text)` makes a response with the text as UTF-8 and the header `content-type: text/plain; charset=utf-8`. The functions for headers of `[PRG-16]` work on a `Response` as on a `Request`.
   - `listen` fails with `InUse` if the port is taken, `NotAllowed` if the program may not listen, as in a browser, `BadUrl` if the address cannot be read, and `NoAnswer` with the message of the system for another reason. `HttpProblem` has these variants for it.
   - The target takes the reading of requests, the versions of HTTP, and connections that stay open from the platform or a library that others maintain. Encryption is not part of this rule: a server that the world can reach stands behind a program that does it.
 

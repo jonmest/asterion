@@ -43,6 +43,40 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError], Fail[String]
     assert_eq!(server.stop(), "error: boom\n");
 }
 
+// [PRG-18], [EFF-09]
+#[test]
+fn main_does_not_name_the_failure_of_the_request_function() {
+    let source = r#"import std/async with Async
+import std/console with Console
+import std/http with HttpError, HttpServer, Request, Response
+
+type Missing = { id: i32 }
+
+impl Display for Missing {
+  fn display(self) -> String { "there is no note ${self.id}" }
+}
+
+fn handler(request: Request) -> Response does Fail[Missing] {
+  if request.path() == "/fail" { Fail.raise(Missing { id: 7 }) }
+  http.response(200, "ok")
+}
+
+fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
+  let probe = HttpServer.listen("127.0.0.1:0")
+  let address = http.address(probe)
+  HttpServer.stop(probe)
+  Console.print_line(address)
+  http.serve(address, handler)
+}
+"#;
+    let server = Server::start("system_web_failure_inside", source);
+    let mut client = Client::connect(server.address);
+    assert_eq!(client.get("/fail").status, 500);
+    assert_eq!(client.get("/ok").status, 200);
+    drop(client);
+    assert_eq!(server.stop(), "error: there is no note 7\n");
+}
+
 // [PRG-18], [PRG-05]
 #[test]
 fn a_body_over_sixteen_megabytes_gives_413_without_reaching_the_program() {
@@ -411,9 +445,18 @@ import std/clock with Duration
 import std/console with Console
 import std/http with HttpError, HttpServer, Request, Response
 
-fn handler(request: Request) -> Response does Fail[String] {
-  if request.path() == "/fail" { Fail.raise("boom") }
+fn handler(request: Request) -> Response does Fail[String], Fail[i32] {
+  if request.path() == "/fail" { Fail.raise(7) }
+  if request.path() == "/other" { Fail.raise("boom") }
   http.response(200, "ok")
+}
+
+/// `serve` handles `Fail[String]` of the function, and the others go on.
+fn serve_texts[E](
+  address: String,
+  answer: kept fn(Request) -> Response does (Async, Fail[String], E),
+) -> Unit does Async, HttpServer, Fail[HttpError], E {
+  http.serve(address, answer)
 }
 
 fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
@@ -421,9 +464,9 @@ fn main() -> Unit does Async, Console, HttpServer, Fail[HttpError] {
   let address = http.address(probe)
   HttpServer.stop(probe)
   Console.print_line(address)
-  let _ = handle async.timeout(Duration.seconds(60), fn() http.serve(address, handler)) {
-    Fail[String].raise(message) => {
-      Console.print_line("caught ${message}")
+  let _ = handle async.timeout(Duration.seconds(60), fn() serve_texts(address, handler)) {
+    Fail[i32].raise(code) => {
+      Console.print_line("caught ${code}")
       None
     }
   }

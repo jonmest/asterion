@@ -50,6 +50,9 @@ Every technical word we use, sorted by where you meet it.
 | **Server** | A program that waits for others to ask it something, and answers |
 | **HTTP** | How browsers and web servers ask and answer. `Http` is the effect that asks, and `HttpServer` the one that answers |
 | **URL** | The address of a page or file on the web: `https://example.com/books/1` |
+| **Scheme** | The start of a URL before `:`, such as `https`. A URL without one, such as `/books/1`, is relative to the page that uses it |
+| **Path**, **segment**, **query** | The parts of a URL after the computer: in `/books/a%20b?id=7`, the path is `/books/a%20b`, its segments are `books` and `a%20b`, and the query is `id=7` |
+| **`%` code** | A byte written as `%` and two hex digits in a URL, such as `%20` for a space, so that a character that has a meaning there can be part of a name or value |
 | **Request** | What a program sends to a server: a kind such as `Get`, a URL, headers, and a body |
 | **Response** | What a server sends back: a status, headers, and a body |
 | **Status** | The number in a response that says how it went: 200 is fine, 404 is "not found", 500 is "the server failed" |

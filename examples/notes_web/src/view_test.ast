@@ -11,7 +11,7 @@ fn note(id: i32, title: String, text: String) -> NoteView {
 }
 
 fn first() -> Model {
-  let (model, _) = app.start("http://notes.test")
+  let (model, _) = app.start()
   model
 }
 

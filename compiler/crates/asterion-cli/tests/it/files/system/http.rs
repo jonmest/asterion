@@ -600,7 +600,7 @@ fn describe(url: String) -> String does Http {
     Ok(_) => "answered"
     Err(error) => match error.problem {
       HttpProblem.BadUrl => "BadUrl ${error.url == url}"
-      HttpProblem.NoAnswer(message) => "NoAnswer ${error.url == url} ${!message.is_empty()}"
+      HttpProblem.Refused(message) => "Refused ${error.url == url} ${!message.is_empty()}"
       _ => "other"
     }
   }
@@ -617,7 +617,7 @@ fn main() -> Unit does Console, Http {
     assert_eq!(String::from_utf8(output.stderr).unwrap(), "");
     assert_eq!(
         String::from_utf8(output.stdout).unwrap(),
-        "NoAnswer true true\nBadUrl true\nBadUrl true\n"
+        "Refused true true\nBadUrl true\nBadUrl true\n"
     );
 
     let no_fetch = r#"import std/console with Console

@@ -9,8 +9,6 @@ import std/http with Http, HttpError, Request
 import std/json with DecodeError
 import ui
 
-fn base() -> String { "http://notes.test" }
-
 /// What the pretend service keeps.
 type Service = { notes: Array[NoteView], requests: i32 }
 
@@ -111,15 +109,16 @@ fn answer(service: Service, request: Request) -> (Service, u16, String) {
   }
 }
 
-/// Runs `body` with `Http` answered by a pretend notes API at `base()` that starts with `notes`.
+/// Runs `body` with `Http` answered by a pretend notes API at the address of the page, which
+/// starts with `notes`.
 fn with_api[T, E](notes: Array[NoteView], body: fn() -> T does (Http, E)) -> T does E {
   let mut service = Service { notes, requests: 0 }
   let mut bodies: Array[Body] = []
   handle body() {
-    Http.open(request) => match request.url.strip_prefix(base()) {
+    Http.open(request) => match request.url.strip_prefix("/") {
       None => resume(Err(HttpError { url: request.url, problem: NoAnswer("unknown host") }))
-      Some(rest) => {
-        let (changed, status, text) = answer(service, { request with url: rest })
+      Some(_) => {
+        let (changed, status, text) = answer(service, request)
         service = changed
         let stream = bodies.fold(0, fn(count, _) count + 1) + 1
         bodies = bodies.push(Body { stream, bytes: text.to_bytes(), is_read: false })
@@ -154,7 +153,7 @@ fn with_service_down[T, E](body: fn() -> T does (Http, E)) -> T does E {
 
 /// The page after it started and handled `messages`, with all requests answered.
 fn after(messages: Array[Msg]) -> Model does Http, Async {
-  let (model, first) = app.start(base())
+  let (model, first) = app.start()
   let started = match ui.perform(first) {
     Some(message) => ui.play(model, [message], app.update)
     None => model
@@ -215,10 +214,7 @@ test "the API's 400 reaches the form, and a missing note reaches the line above 
 test "a service that is down gives the reason, and Try again loads the list once it is up" {
   let down = async.simulate(fn() with_service_down(fn() after([DraftTitle("Lost"), Add])))
   assert(
-    down.notes
-      == Missing(
-        "The notes service cannot be reached (`http://notes.test/notes`: connection refused).",
-      ),
+    down.notes == Missing("The notes service cannot be reached (`/notes`: connection refused)."),
   )
   assert(down.draft_error.unwrap_or("").contains("cannot be reached"))
   let up = async.simulate(fn() with_api(saved(), fn() ui.play(down, [Msg.Reload], app.update)))

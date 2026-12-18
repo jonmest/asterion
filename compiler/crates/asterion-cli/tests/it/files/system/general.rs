@@ -2,6 +2,7 @@
 
 use std::fs;
 use std::io::Write;
+use std::net::TcpListener;
 use std::path::Path;
 use std::process::{Command, Output, Stdio};
 
@@ -354,4 +355,62 @@ fn main() -> Unit does Console {
         .output()
         .unwrap();
     assert_eq!(String::from_utf8(node.stdout).unwrap(), "11\n");
+}
+
+const REFUSED_AND_UNKNOWN: &str = r#"import std/console with Console
+import std/http with Http, HttpProblem
+
+fn show(url: String) -> Unit does Console, Http {
+  match try http.get(url) {
+    Ok(response) => Console.print_line("answered ${response.status}")
+    Err(error) => {
+      let kind = match error.problem {
+        HttpProblem.Refused(_) => "Refused"
+        HttpProblem.NameNotFound(_) => "NameNotFound"
+        HttpProblem.BadUrl => "BadUrl"
+        _ => "other"
+      }
+      Console.print_line("${kind} ${error.display()}")
+    }
+  }
+}
+
+fn main() -> Unit does Console, Http {
+  show("http://__CLOSED__/notes")
+  show("http://notes.invalid/notes")
+  show("/notes")
+}
+"#;
+
+// [PRG-16]
+#[test]
+fn a_closed_port_and_an_unknown_name_fail_with_words_of_the_language() {
+    let closed = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = closed.local_addr().unwrap();
+    drop(closed);
+    let folder = folder::empty("system_http_refused_and_unknown");
+    let source = REFUSED_AND_UNKNOWN.replace("__CLOSED__", &address.to_string());
+    fs::write(folder.join("src/main.ast"), source).unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_asterion"))
+        .args(["run", folder.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert_eq!(String::from_utf8(output.stderr).unwrap(), "");
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    let lines: Vec<&str> = stdout.lines().collect();
+    assert_eq!(lines.len(), 3, "{stdout}");
+    let refused = format!(
+        "Refused `http://{address}/notes`: the server refused the connection (connect \
+         ECONNREFUSED {address})"
+    );
+    assert_eq!(lines[0], refused);
+    let unknown =
+        "NameNotFound `http://notes.invalid/notes`: the name of the server was not found (";
+    assert!(lines[1].starts_with(unknown), "{stdout}");
+    assert!(lines[1].contains("notes.invalid)"), "{stdout}");
+    assert_eq!(
+        lines[2],
+        "BadUrl `/notes` is not a whole URL: a URL without `http://` or `https://` can only be \
+         used in a page in a browser"
+    );
 }

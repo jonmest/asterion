@@ -6,7 +6,7 @@
 - **[TYP-03]** Scalar & text primitives: `Bool` (`true | false`), `Char` (Unicode scalar value), `String` (immutable UTF-8).
 - **[TYP-04]** Special types:
   - `Unit` (written `()`): single-inhabitant type for expressions that produce no value.
-  - `Never`: uninhabited bottom type for diverging expressions (`panic`, `return`, `break`, effect operations returning `Never`); `Never` unifies with any expected type.
+  - `Never`: uninhabited bottom type for diverging expressions (`panic`, `return`, `break`, effect operations returning `Never`); `Never` unifies with any expected type. It implements `Display` and `Debug`, whose functions are never called, because there is no value of it.
 
 ## 2. Records & Tuples
 - **[TYP-06]** Record types are nominal and declared with `type Name = { field: Type, ... }`.

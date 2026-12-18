@@ -34,7 +34,7 @@
   fn attempt[T, X, E](f: fn() -> T does (Fail[X], E)) -> Result[T, X] does E
   ```
   At most one row variable MAY appear in a row, and it SHALL come last.
-- **[EFF-09]** A function MAY be passed wherever a function with more effects is expected, because it simply does not use the extra ones. In particular, a pure function fits everywhere.
+- **[EFF-09]** A function MAY be passed wherever a function with more effects is expected, because it simply does not use the extra ones. In particular, a pure function fits everywhere. A type parameter of the called function that appears only as a type argument of effects in the types of its parameters, as `X` in `fn guard[X: Display, E](f: fn() -> i32 does (Fail[X], E))`, and that the passed function does not decide because it does not have that effect, is `Never`: no value of it is ever made.
 - **[EFF-10]** Effect row variables in local closures and function calls SHALL be inferred automatically by the type checker.
 - **[EFF-45]** **Effects that cannot fail:** The bound `NoFail` after a row variable allows only effects whose operations can all return. An effect with an operation that returns `Never`, such as `Fail`, is then a compile-time error where the function is used, and so is another row variable without this bound. `NoFail` cannot be implemented, and is only for row variables.
   ```ml
