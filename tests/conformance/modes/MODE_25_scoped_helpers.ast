@@ -1,0 +1,213 @@
+// A scoped helper passes a resource as `local` and releases it with `defer`.
+
+opaque type Tx = i32
+
+effect Db {
+  fn begin() -> Tx does Fail[String]
+  fn load(tx: local Tx, id: i32) -> String
+  fn commit(tx: local Tx) -> Unit does Fail[String]
+  fn rollback_if_open(tx: local Tx) -> Unit
+}
+
+effect Abort { fn stop() -> Never }
+effect Note { fn add(text: String) -> Unit }
+
+fn id_of(tx: local Tx) -> i32 {
+  let Tx(number) = tx
+  number
+}
+
+fn load(tx: local Tx, id: i32) -> String does Db { Db.load(tx, id) }
+fn commit(tx: local Tx) -> Unit does Db, Fail[String] { Db.commit(tx) }
+fn rollback_if_open(tx: local Tx) -> Unit does Db { Db.rollback_if_open(tx) }
+
+fn transaction[T, E](body: fn(local Tx) -> T does E) -> T does Db, Fail[String], E {
+  let tx = Db.begin()
+  defer tx.rollback_if_open()
+  let result = body(tx)
+  tx.commit()
+  result
+}
+
+type Outcome[T] = { result: T, events: List[String] }
+
+fn with_db[T, E](fail_begin: Bool, fail_commit: Bool, body: fn() -> T does (Db, E)) -> Outcome[T]
+  does E {
+  let mut next_id = 0
+  let mut open: List[i32] = []
+  let mut events: List[String] = []
+  handle body() {
+    Db.begin() => {
+      if fail_begin {
+        events = ["begin-fail", ..events]
+        resume(Err("begin failed"))
+      } else {
+        next_id = next_id + 1
+        let id = next_id
+        open = [id, ..open]
+        events = ["begin ${id}", ..events]
+        resume(Ok(Tx(id)))
+      }
+    }
+    Db.load(tx, key) => {
+      let id = id_of(tx)
+      events = ["load ${id}:${key}", ..events]
+      resume("row-${id}-${key}")
+    }
+    Db.commit(tx) => {
+      let id = id_of(tx)
+      if fail_commit {
+        events = ["commit-fail ${id}", ..events]
+        resume(Err("commit failed"))
+      } else {
+        open = open.filter(fn(entry) entry != id)
+        events = ["commit ${id}", ..events]
+        resume(Ok(()))
+      }
+    }
+    Db.rollback_if_open(tx) => {
+      let id = id_of(tx)
+      if open.any(fn(entry) entry == id) {
+        open = open.filter(fn(entry) entry != id)
+        events = ["rollback ${id}", ..events]
+      } else {
+        events = ["noop ${id}", ..events]
+      }
+      resume(())
+    }
+    return value => Outcome { result: value, events: events.reverse() }
+  }
+}
+
+test "a normal body commits before deferred rollback_if_open runs" {
+  let outcome = with_db(false, false, fn() {
+    try transaction(fn(tx) {
+      let read = fn() tx.load(7)
+      read()
+    })
+  })
+  assert(outcome.result == Ok("row-1-7"))
+  let expected: List[String] = ["begin 1", "load 1:7", "commit 1", "noop 1"]
+  assert(outcome.events == expected)
+}
+
+test "a failing body skips commit and rolls back via defer" {
+  let outcome = with_db(false, false, fn() {
+    try transaction(fn(tx) {
+      let loaded = tx.load(1)
+      if loaded != "" { Fail.raise("boom") }
+      loaded
+    })
+  })
+  let expected_result: Result[String, String] = Err("boom")
+  assert(outcome.result == expected_result)
+  let expected: List[String] = ["begin 1", "load 1:1", "rollback 1"]
+  assert(outcome.events == expected)
+}
+
+test "a stopping effect in body rolls back via defer" {
+  let outcome = with_db(false, false, fn() {
+    handle try transaction(fn(tx) {
+      let loaded = tx.load(2)
+      if loaded != "" { Abort.stop() }
+      loaded
+    }) { Abort.stop() => Ok("stopped") }
+  })
+  let expected_result: Result[String, String] = Ok("stopped")
+  assert(outcome.result == expected_result)
+  let expected: List[String] = ["begin 1", "load 1:2", "rollback 1"]
+  assert(outcome.events == expected)
+}
+
+test "a failing commit still triggers deferred rollback_if_open" {
+  let outcome = with_db(false, true, fn() { try transaction(fn(tx) tx.load(3)) })
+  let expected_result: Result[String, String] = Err("commit failed")
+  assert(outcome.result == expected_result)
+  let expected: List[String] = ["begin 1", "load 1:3", "commit-fail 1", "rollback 1"]
+  assert(outcome.events == expected)
+}
+
+test "a failing begin does not run rollback_if_open" {
+  let outcome = with_db(true, false, fn() { try transaction(fn(tx) tx.load(4)) })
+  let expected_result: Result[String, String] = Err("begin failed")
+  assert(outcome.result == expected_result)
+  let expected: List[String] = ["begin-fail"]
+  assert(outcome.events == expected)
+}
+
+fn record_notes[T, E](body: fn() -> T does (Note, E)) -> (T, List[String]) does E {
+  handle body() {
+    Note.add(text) => {
+      let (out, rest) = resume(())
+      (out, [text, ..rest])
+    }
+    return out => (out, [])
+  }
+}
+
+test "a defer inside body runs before commit and before the helper's defer" {
+  let (outcome, notes) = record_notes(fn() {
+    with_db(false, false, fn() {
+      try transaction(fn(tx) {
+        defer Note.add("inner")
+        let value = tx.load(5)
+        Note.add(value)
+        value
+      })
+    })
+  })
+  assert(outcome.result == Ok("row-1-5"))
+  let expected_events: List[String] = ["begin 1", "load 1:5", "commit 1", "noop 1"]
+  assert(outcome.events == expected_events)
+  let expected_notes: List[String] = ["row-1-5", "inner"]
+  assert(notes == expected_notes)
+}
+
+test "nested transactions roll back inner first and isolate inner failures when caught" {
+  let caught = with_db(false, false, fn() {
+    try transaction(fn(outer) {
+      let first = outer.load(1)
+      let inner: Result[String, String] = try transaction(fn(inner) {
+        let _ = inner.load(2)
+        Fail.raise("inner")
+      })
+      match inner {
+        Ok(value) => "${first},${value}"
+        Err(reason) => "${first},${reason}"
+      }
+    })
+  })
+  assert(caught.result == Ok("row-1-1,inner"))
+  let expected_caught: List[String] = [
+    "begin 1",
+    "load 1:1",
+    "begin 2",
+    "load 2:2",
+    "rollback 2",
+    "commit 1",
+    "noop 1",
+  ]
+  assert(caught.events == expected_caught)
+
+  let uncaught = with_db(false, false, fn() {
+    try transaction(fn(outer) {
+      let _ = outer.load(1)
+      transaction(fn(inner) {
+        let loaded = inner.load(2)
+        if loaded != "" { Fail.raise("both") }
+        loaded
+      })
+    })
+  })
+  let expected_uncaught_result: Result[String, String] = Err("both")
+  assert(uncaught.result == expected_uncaught_result)
+  let expected_uncaught: List[String] = [
+    "begin 1",
+    "load 1:1",
+    "begin 2",
+    "load 2:2",
+    "rollback 2",
+    "rollback 1",
+  ]
+  assert(uncaught.events == expected_uncaught)
+}

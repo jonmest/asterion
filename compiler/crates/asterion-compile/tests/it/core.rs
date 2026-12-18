@@ -271,6 +271,49 @@ test \"a\" { only_in_test() }
     ));
 }
 
+// [MODE-03]
+#[test]
+fn modes_cost_nothing_in_core() {
+    let with_modes = "
+type Tx = { id: i32 }
+trait Reader { fn read(local self) -> i32 }
+impl Reader for Tx { fn read(local self) -> i32 { self.id } }
+effect Give { fn give(tx: local Tx) -> i32 }
+fn load(tx: local Tx) -> i32 { tx.read() }
+fn bump(count: local i32) -> i32 { count + 1 }
+fn apply(body: fn(local Tx) -> i32) -> i32 { body(Tx { id: 1 }) }
+fn call_kept(body: kept fn() -> i32) -> i32 { body() }
+fn run(tx: local Tx) -> i32 {
+  let read = fn() tx.id
+  handle Give.give(tx) { Give.give(given) => resume(given.id) } + load(tx) + bump(2)
+    + apply(fn(inner) inner.id) + read() + call_kept(fn() 3)
+}
+";
+    let without_modes = "
+type Tx = { id: i32 }
+trait Reader { fn read(self) -> i32 }
+impl Reader for Tx { fn read(self) -> i32 { self.id } }
+effect Give { fn give(tx: Tx) -> i32 }
+fn load(tx: Tx) -> i32 { tx.read() }
+fn bump(count: i32) -> i32 { count + 1 }
+fn apply(body: fn(Tx) -> i32) -> i32 { body(Tx { id: 1 }) }
+fn call_kept(body: fn() -> i32) -> i32 { body() }
+fn run(tx: Tx) -> i32 {
+  let read = fn() tx.id
+  handle Give.give(tx) { Give.give(given) => resume(given.id) } + load(tx) + bump(2)
+    + apply(fn(inner) inner.id) + read() + call_kept(fn() 3)
+}
+";
+    assert_eq!(core(with_modes), core(without_modes));
+
+    let rejected = program::compile("type Tx = { id: i32 }\nfn leak(tx: local Tx) -> Tx { tx }");
+    let problems = program::problems(&rejected);
+    assert!(
+        problems.iter().any(|problem| problem.contains("MODE-05")),
+        "{problems:?}"
+    );
+}
+
 // [TYP-46]
 #[test]
 fn each_number_type_converts_to_each_other_one_in_one_way() {

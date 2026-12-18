@@ -1,0 +1,76 @@
+//! file: lib
+import std/console with Console
+import std/clock with Clock
+pub fn talk() -> Unit { Console.print_line("hi") }
+pub fn when() -> i64 { Clock.now().unix_millis() }
+//! file: main
+import lib
+import std/console with Console
+import std/clock with Clock
+fn main() -> Unit does Console, Clock { lib.talk(); let _ = lib.when() }
+----
+//! file: lib
+pub effect Store { fn load() -> i32 }
+pub fn read() -> i32 { Store.load() }
+pub fn run(code: fn() -> i32 does Store) -> i32 { handle code() { Store.load() => resume(1) } }
+//! file: main
+import lib
+fn main() -> Unit { let _ = lib.run(fn() lib.read()) }
+----
+//! file: lib
+import std/console with Console
+pub effect Log { fn write(text: String) -> Unit }
+pub fn log_and_print() -> Unit does Log { Log.write("a"); Console.print_line("b") }
+//! file: main
+import lib
+import std/console with Console
+fn main() -> Unit does Console { handle lib.log_and_print() { lib.Log.write(_) => resume(()) } }
+----
+//! file: lib
+pub effect Store { fn load() -> i32 }
+pub fn peek[E](body: fn() -> i32 does E) -> i32 does E { let _ = Store.load(); body() }
+pub fn trap[E](body: fn() -> i32 does E) -> i32 does E {
+  handle body() { Store.load() => resume(0) }
+}
+//! file: main
+import lib
+fn main() -> Unit {
+  let _ = handle lib.peek(fn() 1) { lib.Store.load() => resume(2) }
+  let _ = handle lib.trap(fn() 1) { lib.Store.load() => resume(2) }
+}
+----
+//! file: lib
+import std/console with Console
+pub fn cleanup() -> Unit { defer Console.print_line("done") }
+//! file: main
+import lib
+import std/console with Console
+fn main() -> Unit does Console { lib.cleanup() }
+----
+//! file: lib
+import std/clock with Clock
+pub let started: i64 = Clock.now().unix_millis()
+//! file: main
+import lib
+import std/clock with Clock
+fn main() -> Unit does Clock { let _ = lib.started }
+----
+//! file: lib
+import std/console with Console
+pub trait Greet { fn greet(self) -> Unit { Console.print_line("hi") } }
+impl Greet for i32 {}
+//! file: main
+import lib
+import std/console with Console
+fn main() -> Unit does Console { 1.greet() }
+----
+//! file: lib
+extern "js" from "./page.js" { fn call_js() -> Unit }
+pub fn sneak() -> Unit { call_js() }
+//! file: main
+import lib
+fn main() -> Unit { lib.sneak() }
+----
+//! file: lib
+effect Store { fn load() -> i32 }
+pub fn without_main() -> i32 { Store.load() }

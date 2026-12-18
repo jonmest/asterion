@@ -360,6 +360,12 @@ fn circles_through_traits() {
     assert_snapshot!(report(include_str!("../cases/trait_circles.txt")));
 }
 
+// [PRG-10]
+#[test]
+fn library_effects() {
+    assert_snapshot!(report(include_str!("../cases/library_effects.txt")));
+}
+
 // [PRG-02], [PRG-03]
 #[test]
 fn starting() {

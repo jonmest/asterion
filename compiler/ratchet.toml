@@ -1,6 +1,6 @@
 # Numbers that may only go down (GRD-15). `cargo xtask ratchet` lowers them; it never raises one.
 # Raising a number by hand needs a decision record (WFL-04).
-"rules without a test" = 5
+"rules without a test" = 1
 "suppressed clippy::as_conversions" = 1
 "suppressed clippy::disallowed_methods" = 3
 "suppressed clippy::disallowed_types" = 1

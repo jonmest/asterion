@@ -1,0 +1,113 @@
+// Functions that can fail declare `Fail` in their effect row; `Result` keeps a failure as a value.
+
+import std/map
+
+type Email = { address: String } deriving (Eq)
+type EmailError = Empty | MissingAt deriving (Eq)
+type Mail = { to: String }
+type MailError = | Rejected(String) deriving (Eq)
+
+fn parse_email(text: String) -> Email does Fail[EmailError] {
+  if text == "" {
+    Fail.raise(Empty)
+  } else if !text.contains("@") {
+    Fail.raise(MissingAt)
+  } else {
+    Email { address: text }
+  }
+}
+
+fn parse_with_limit(text: String, limit: usize) -> Email does Fail[EmailError], Fail[i32] {
+  if text.byte_len() > limit { Fail.raise(1) }
+  parse_email(text)
+}
+
+effect Net { fn send(mail: Mail) -> Unit does Fail[MailError] }
+effect Queue { fn push(item: Result[Email, EmailError]) -> Unit }
+
+fn send_all(mails: List[Mail]) -> List[Result[Unit, MailError]] does Net {
+  mails.map(fn(mail) try Net.send(mail))
+}
+
+fn collect_queue[E](body: fn() -> Unit does (Queue, E)) -> List[Result[Email, EmailError]] does E {
+  handle body() {
+    Queue.push(item) => [item, ..resume(())]
+    return () => []
+  }
+}
+
+fn parse_from_result(raw: Result[String, EmailError]) -> Email does Fail[EmailError] {
+  parse_email(raw?)
+}
+
+test "a function that can fail declares Fail and works with try and handle" {
+  let ok: Result[Email, EmailError] = try parse_email("a@b.test")
+  let empty: Result[Email, EmailError] = try parse_email("")
+  let missing: Result[Email, EmailError] = try parse_email("abc")
+  assert(ok == Ok(Email { address: "a@b.test" }))
+  assert(empty == Err(Empty))
+  assert(missing == Err(MissingAt))
+
+  let fallback = handle parse_email("nope") { Fail.raise(_) => Email { address: "none@b.test" } }
+  assert(fallback == Email { address: "none@b.test" })
+}
+
+test "try catches only the matching Fail and passes other Fail errors through" {
+  let outer: Result[Result[Email, EmailError], i32] = try {
+    let inner: Result[Email, EmailError] = try parse_with_limit("long@b.test", 4)
+    inner
+  }
+  assert(outer == Err(1))
+
+  let inner_err: Result[Result[Email, EmailError], i32] = try {
+    let inner: Result[Email, EmailError] = try parse_with_limit("bad", 10)
+    inner
+  }
+  assert(inner_err == Ok(Err(MissingAt)))
+}
+
+test "Result collects failures without stopping later items" {
+  let mails: List[Mail] = [Mail { to: "a@b.test" }, Mail { to: "bad" }, Mail { to: "c@b.test" }]
+  let mut sent: List[String] = []
+  let results = handle send_all(mails) {
+    Net.send(mail) => {
+      if mail.to.contains("@") {
+        sent = [mail.to, ..sent]
+        resume(Ok(()))
+      } else {
+        resume(Err(Rejected(mail.to)))
+      }
+    }
+  }
+  let expected: List[Result[Unit, MailError]] = [Ok(()), Err(Rejected("bad")), Ok(())]
+  assert(results == expected)
+  let expected_sent: List[String] = ["c@b.test", "a@b.test"]
+  assert(sent == expected_sent)
+}
+
+type Stored = { primary: Result[Email, EmailError], cache: Map[String, Result[Email, EmailError]] }
+
+test "Result can be stored, sent through effects, and turned back into Fail" {
+  let first: Result[Email, EmailError] = try parse_email("ok@b.test")
+  let second: Result[Email, EmailError] = try parse_email("")
+  let cache = map.new().insert("ok", first).insert("bad", second)
+  let stored = Stored { primary: second, cache }
+  assert(stored.primary == Err(Empty))
+  assert(stored.cache.get("ok") == Some(Ok(Email { address: "ok@b.test" })))
+  assert(stored.cache.get("bad") == Some(Err(Empty)))
+
+  let queued = collect_queue(fn() {
+    Queue.push(try parse_email("x@b.test"))
+    Queue.push(try parse_email("nope"))
+  })
+  let expected: List[Result[Email, EmailError]] =
+    [Ok(Email { address: "x@b.test" }), Err(MissingAt)]
+  assert(queued == expected)
+
+  let ok: Result[Email, EmailError] = try parse_from_result(Ok("y@b.test"))
+  let err: Result[Email, EmailError] = try parse_from_result(Err(Empty))
+  let bad: Result[Email, EmailError] = try parse_from_result(Ok("no-at"))
+  assert(ok == Ok(Email { address: "y@b.test" }))
+  assert(err == Err(Empty))
+  assert(bad == Err(MissingAt))
+}

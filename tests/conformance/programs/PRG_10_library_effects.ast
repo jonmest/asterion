@@ -1,0 +1,81 @@
+// Library code uses only the effects named in its signature and follows whichever handler is
+// installed around its call.
+
+import std/clock with Clock, Time
+import std/console with Console
+
+effect Store { fn load(key: String) -> String }
+
+fn greet(name: String) -> Unit does Console { Console.print_line("hello, ${name}") }
+
+fn stamp(label: String) -> String does Clock { "${label}@${Clock.now().display()}" }
+
+fn read_pair(a: String, b: String) -> String does Store { "${Store.load(a)}:${Store.load(b)}" }
+
+fn run_with_store[T, E](body: fn() -> T does (Store, E)) -> T does E {
+  handle body() { Store.load(key) => resume("lib:${key}") }
+}
+
+fn capture_console[T, E](body: fn() -> T does (Console, E)) -> (T, List[String]) does E {
+  handle body() {
+    Console.print(text) => {
+      let (result, rest) = resume(())
+      (result, [text, ..rest])
+    }
+    Console.print_line(line) => {
+      let (result, rest) = resume(())
+      (result, [line, ..rest])
+    }
+    Console.read_line() => resume(None)
+    Console.read_all() => resume("")
+    return value => (value, [])
+  }
+}
+
+fn with_fixed_clock[T, E](millis: i64, body: fn() -> T does (Clock, E)) -> T does E {
+  handle body() { Clock.now() => resume(Time.from_unix_millis(millis)) }
+}
+
+test "library code using Console works with any handler installed by its caller" {
+  let ((), first) = capture_console(fn() greet("Ada"))
+  let ((), second) = capture_console(fn() greet("Bob"))
+  let expected_first: List[String] = ["hello, Ada"]
+  let expected_second: List[String] = ["hello, Bob"]
+  assert(first == expected_first)
+  assert(second == expected_second)
+}
+
+test "library code using Clock sees the caller's handler, not the real clock" {
+  let a = with_fixed_clock(0, fn() stamp("start"))
+  let b = with_fixed_clock(1000, fn() stamp("next"))
+  assert(a == "start@1970-01-01T00:00:00.000Z")
+  assert(b == "next@1970-01-01T00:00:01.000Z")
+}
+
+test "a library function sees the nearest handler installed around its call" {
+  let outer = run_with_store(fn() read_pair("x", "y"))
+  let inner = run_with_store(fn() {
+    handle read_pair("x", "y") { Store.load(key) => resume("caller:${key}") }
+  })
+  assert(outer == "lib:x:lib:y")
+  assert(inner == "caller:x:caller:y")
+}
+
+test "effects hidden in a row variable pass through a library handler untouched" {
+  let passed_through = handle {
+    run_with_store(fn() {
+      let from_store = Store.load("a")
+      "${from_store},${stamp("t")}"
+    })
+  } { Clock.now() => resume(Time.from_unix_millis(0)) }
+  assert(passed_through == "lib:a,t@1970-01-01T00:00:00.000Z")
+}
+
+fn call_twice[T, E](f: fn() -> T does (Store, E)) -> (T, T) does E {
+  (run_with_store(f), handle f() { Store.load(key) => resume("second:${key}") })
+}
+
+test "a callback sees the handlers around the call site, not where it was created" {
+  let pair = call_twice(fn() Store.load("k"))
+  assert(pair == ("lib:k", "second:k"))
+}
