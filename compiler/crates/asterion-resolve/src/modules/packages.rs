@@ -1,6 +1,6 @@
 //! Which modules a program has, and which package each one belongs to.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use asterion_span::{FileId, UnorderedMap};
 
@@ -35,6 +35,23 @@ pub struct Modules {
     owners: UnorderedMap<FileId, PackageId>,
     names: BTreeMap<PackageId, String>,
     dependencies: BTreeMap<(PackageId, String), PackageId>,
+    /// The dependencies that only test files may import (PKG-18).
+    for_tests: BTreeSet<(PackageId, String)>,
+}
+
+/// Why a module that is not a test file cannot import something.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OnlyForTests {
+    /// It is a test file (MOD-03).
+    TestFile,
+    /// It is in a dependency for tests (PKG-18).
+    Dependency,
+}
+
+/// Whether a module with this path in its package is a test file (MOD-03).
+fn is_test_path(path: &str) -> bool {
+    let name = path.rsplit_once('/').map_or(path, |(_, name)| name);
+    path.starts_with("tests/") || name.ends_with("_test")
 }
 
 impl Modules {
@@ -63,6 +80,38 @@ impl Modules {
     /// Lets the modules of `package` import those of `on` under `name`.
     pub fn depend(&mut self, package: PackageId, name: impl Into<String>, on: PackageId) {
         self.dependencies.insert((package, name.into()), on);
+    }
+
+    /// Lets only the test files of `package` import the modules of `on` under `name`.
+    pub fn depend_for_tests(&mut self, package: PackageId, name: impl Into<String>, on: PackageId) {
+        let name = name.into();
+        self.for_tests.insert((package, name.clone()));
+        self.depend(package, name, on);
+    }
+
+    /// Whether a file is a test file (MOD-03).
+    #[must_use]
+    pub fn is_test_file(&self, file: FileId) -> bool {
+        let package = self.package_of(file);
+        let files = self.files.iter();
+        let mut files = files.filter(|((other, _), found)| *other == package && **found == file);
+        files.any(|((_, path), _)| is_test_path(path))
+    }
+
+    /// Why the file `from` cannot use `import path`, although the module exists: only test files
+    /// can import it.
+    #[must_use]
+    pub fn only_for_tests(&self, from: FileId, path: &str) -> Option<OnlyForTests> {
+        if self.is_test_file(from) || self.find_in(PackageId::LIBRARY, path).is_some() {
+            return None;
+        }
+        let package = self.package_of(from);
+        let first = path.split_once('/').map_or(path, |(first, _)| first);
+        if self.for_tests.contains(&(package, first.to_owned())) {
+            return Some(OnlyForTests::Dependency);
+        }
+        let is_dependency = self.dependencies.contains_key(&(package, first.to_owned()));
+        (!is_dependency && is_test_path(path)).then_some(OnlyForTests::TestFile)
     }
 
     /// The file of a module of the standard library or of the program itself.

@@ -35,11 +35,40 @@ pub(crate) fn compile(path: &Path, err: &mut impl Write) -> io::Result<Option<Co
     compile_as(path, Mode::Keep, err)
 }
 
+/// Compiles the program at `path` together with its test files (MOD-03).
+pub(crate) fn compile_tests(path: &Path, err: &mut impl Write) -> io::Result<Option<Compiled>> {
+    compile_files(path, Mode::Keep, Files::WithTests, err)
+}
+
+/// Which files of a package are read.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Files {
+    /// Those of a normal build.
+    Program,
+    /// Also its test files.
+    WithTests,
+}
+
+/// Whether the module with this path is a test file (MOD-03).
+fn is_test_file(module: &str) -> bool {
+    let name = module.rsplit_once('/').map_or(module, |(_, name)| name);
+    module.starts_with("tests/") || name.ends_with("_test")
+}
+
 /// Compiles the program at `path`. With `Mode::Leave`, its `asterion.lock` and its list of trusted
 /// packages are not looked at, which is for a package that is only compared and never runs.
 pub(crate) fn compile_as(
     path: &Path,
     mode: Mode,
+    err: &mut impl Write,
+) -> io::Result<Option<Compiled>> {
+    compile_files(path, mode, Files::Program, err)
+}
+
+fn compile_files(
+    path: &Path,
+    mode: Mode,
+    files: Files,
     err: &mut impl Write,
 ) -> io::Result<Option<Compiled>> {
     let Some(found) = find(path, mode, err)? else {
@@ -50,7 +79,13 @@ pub(crate) fn compile_as(
     let mut places = Vec::new();
     let trusted = found.first().map(|package| package.trusted.clone());
     for package in found {
-        let Some(sources) = sources(&package.folder, err)? else {
+        // Only the test files of the program itself are read.
+        let files = if packages.is_empty() {
+            files
+        } else {
+            Files::Program
+        };
+        let Some(sources) = sources(&package.folder, files, err)? else {
             return Ok(None);
         };
         places.push(Place {
@@ -118,26 +153,41 @@ pub(crate) fn find(
 }
 
 /// Reads the source files of the package at `path`. `None` if one of them cannot be read.
-fn sources(path: &Path, err: &mut impl Write) -> io::Result<Option<Vec<Source>>> {
+fn sources(path: &Path, files: Files, err: &mut impl Write) -> io::Result<Option<Vec<Source>>> {
     let root = root(path);
-    let files = match disk::source_files(&root) {
-        Ok(files) => files,
-        Err(error) => {
-            writeln!(err, "{}: {error}", root.display())?;
-            return Ok(None);
-        }
-    };
+    // The modules in `tests/` next to `src/` have paths that start with `tests/`.
+    let tests = path.join("tests");
+    let has_tests = files == Files::WithTests && root != path && disk::is_folder(&tests);
+    let folders = [(root.clone(), root), (tests, path.to_owned())];
+    let count = if has_tests { 2 } else { 1 };
     let mut sources = Vec::new();
-    for file in &files {
-        if let Some(text) = text::read(file, err)? {
+    for (folder, root) in folders.iter().take(count) {
+        let found = match disk::source_files(folder) {
+            Ok(found) => found,
+            Err(error) => {
+                writeln!(err, "{}: {error}", folder.display())?;
+                return Ok(None);
+            }
+        };
+        for file in &found {
+            let module = module(file, root);
+            // A single file is the program, whatever it is called.
+            let is_left_out =
+                files == Files::Program && disk::is_folder(folder) && is_test_file(&module);
+            if is_left_out {
+                continue;
+            }
+            let Some(text) = text::read(file, err)? else {
+                return Ok(None);
+            };
             sources.push(Source {
                 path: file.to_string_lossy().into_owned(),
-                module: module(file, &root),
+                module,
                 text,
             });
         }
     }
-    Ok((sources.len() == files.len()).then_some(sources))
+    Ok(Some(sources))
 }
 
 /// The folder that the paths of modules start from (MOD-01), or a single file.

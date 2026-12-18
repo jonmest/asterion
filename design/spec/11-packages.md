@@ -13,6 +13,7 @@
   A path is relative to the directory of the file. The name of a dependency SHALL be the `name` of the package at its path. A directory without `asterion.toml` is a package without a name and without dependencies. A package that is reached by two paths is one package. Two different packages with the same name in one program are an error, and so are packages that depend on each other in a circle. A key that no rule describes is an error.
 
   A version is three numbers. Which of them a change to the package raises is in `[PKG-14]`. A version that is not finished MAY have a tag after `-`, such as `2.0.0-beta.1`. It comes before the version without the tag. Tags are compared part by part, numbers by their value and before text. The version MAY be left out, except in a package that comes from Git (`[PKG-13]`).
+- **[PKG-18]** **Dependencies for tests:** `[dev_dependencies]` lists packages in the same way as `[dependencies]`. Only test files (`[MOD-03]`) MAY import them. A name SHALL NOT be in both tables. The `[dev_dependencies]` of a dependency are ignored.
 - **[PKG-02]** Package names follow the rules for module names (`[LEX-07]`). `std` is not a name for a package.
 
 ## 2. Importing from Packages

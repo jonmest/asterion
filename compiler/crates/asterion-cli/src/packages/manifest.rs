@@ -11,13 +11,7 @@ use toml::{Table, Value};
 pub(crate) const FILE: &str = "asterion.toml";
 
 /// Keys of rules that are not part of the language yet.
-const LATER: [&str; 5] = [
-    "asterion",
-    "targets",
-    "dev_dependencies",
-    "layers",
-    "workspace",
-];
+const LATER: [&str; 4] = ["asterion", "targets", "layers", "workspace"];
 
 /// The content of an `asterion.toml`.
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -25,6 +19,8 @@ pub(crate) struct Manifest {
     pub(crate) name: String,
     pub(crate) version: Option<Version>,
     pub(crate) dependencies: Vec<Dependency>,
+    /// The dependencies that only test files may import (PKG-18).
+    pub(crate) dev_dependencies: Vec<Dependency>,
     /// The packages under `[trust]` that may contain foreign code (PKG-11).
     pub(crate) trusted: Vec<String>,
 }
@@ -76,6 +72,8 @@ pub(crate) enum ManifestError {
     /// A dependency from Git without the full ID of a commit, or with an address that Git would
     /// read as something else.
     Commit(String),
+    /// A package that is both a dependency and a dependency for tests.
+    Twice(String),
     /// A key whose value has the wrong type.
     Value(String),
 }
@@ -115,6 +113,10 @@ impl Display for ManifestError {
                  full ID of a commit after `commit`: 40 or 64 of the characters `0` to `9` and \
                  `a` to `f`"
             ),
+            Self::Twice(name) => write!(
+                f,
+                "`{name}` is in `[dependencies]` and in `[dev_dependencies]`: remove one of them"
+            ),
             Self::Value(key) => write!(f, "`{key}` has a value of the wrong type"),
         }
     }
@@ -125,7 +127,10 @@ pub(crate) fn parse(text: &str) -> Result<Manifest, ManifestError> {
     let table: Table = text
         .parse()
         .map_err(|error: Error| ManifestError::Syntax(error.to_string()))?;
-    only_keys(&table, &["package", "dependencies", "trust"])?;
+    only_keys(
+        &table,
+        &["package", "dependencies", "dev_dependencies", "trust"],
+    )?;
     let package = section(&table, "package")?.ok_or(ManifestError::NoName)?;
     only_keys(package, &["name", "version"])?;
     let version = match package.get("version") {
@@ -142,21 +147,33 @@ pub(crate) fn parse(text: &str) -> Result<Manifest, ManifestError> {
         None => return Err(ManifestError::NoName),
     };
     check_name(&name)?;
+    let dependencies = listed(&table, "dependencies")?;
+    let dev_dependencies = listed(&table, "dev_dependencies")?;
+    let mut names = dependencies.iter().map(|dependency| &dependency.name);
+    let twice = names.find(|name| dev_dependencies.iter().any(|other| other.name == **name));
+    if let Some(name) = twice {
+        return Err(ManifestError::Twice(name.clone()));
+    }
+    Ok(Manifest {
+        name,
+        version,
+        dependencies,
+        dev_dependencies,
+        trusted: trusted(&table)?,
+    })
+}
+
+/// The dependencies in the table `key`.
+fn listed(table: &Table, key: &str) -> Result<Vec<Dependency>, ManifestError> {
     let mut dependencies = Vec::new();
-    let listed = section(&table, "dependencies")?;
-    for (name, value) in listed.into_iter().flatten() {
+    for (name, value) in section(table, key)?.into_iter().flatten() {
         check_name(name)?;
         dependencies.push(Dependency {
             name: name.clone(),
             source: source(name, value)?,
         });
     }
-    Ok(Manifest {
-        name,
-        version,
-        dependencies,
-        trusted: trusted(&table)?,
-    })
+    Ok(dependencies)
 }
 
 /// The names after `foreign` under `[trust]`.
@@ -278,6 +295,7 @@ mod tests {
                 name: "shop_api".to_owned(),
                 source: Source::Path("../shop_api".to_owned()),
             }],
+            dev_dependencies: Vec::new(),
             trusted: Vec::new(),
         };
         assert_eq!(parse(text), Ok(expected));
@@ -316,6 +334,23 @@ mod tests {
         assert_eq!(
             version("1"),
             Err(ManifestError::Value("version".to_owned()))
+        );
+    }
+
+    // [PKG-18]
+    #[test]
+    fn dependencies_for_tests_are_listed_on_their_own() {
+        let package = "[package]\nname = \"shop\"\n";
+        let file = parse(&format!(
+            "{package}[dev_dependencies]\nfake_clock = {{ path = \"../fake_clock\" }}\n"
+        ));
+        let file = file.unwrap();
+        assert_eq!(file.dependencies, []);
+        assert_eq!(file.dev_dependencies.len(), 1);
+        let both = "[dependencies]\na = { path = \"../a\" }\n[dev_dependencies]\na = { path = \"../a\" }\n";
+        assert_eq!(
+            parse(&format!("{package}{both}")),
+            Err(ManifestError::Twice("a".to_owned()))
         );
     }
 

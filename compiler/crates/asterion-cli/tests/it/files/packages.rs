@@ -518,3 +518,39 @@ fn audit_lists_what_each_dependency_can_do() {
          ui       uses IO, and has `extern` declarations\n"
     );
 }
+
+// [MOD-03], [PKG-18]
+#[test]
+fn test_files_and_dependencies_for_tests_are_only_for_tests() {
+    let toml = "[package]\nname = \"shop\"\n\n[dev_dependencies]\nfake_clock = { path = \"../fake_clock\" }\n";
+    let main = "import std/console.{Console}\n\npub(pkg) fn inside() -> i32 { 1 }\n\n\
+                fn main() -> Unit does Console { Console.print_line(\"runs\") }\n";
+    let beside = "import main\nimport fake_clock\n\n\
+                  test \"beside the code\" { assert(main.inside() + fake_clock.now() == 8) }\n";
+    let apart = "import main\n\ntest \"in its own folder\" { assert(main.inside() == 1) }\n";
+    let folder = folder_with(
+        "packages_test_files",
+        &[
+            ("shop/asterion.toml", toml),
+            ("shop/src/main.ast", main),
+            ("shop/src/order_test.ast", beside),
+            ("shop/tests/more.ast", apart),
+            ("fake_clock/asterion.toml", &manifest("fake_clock", &[])),
+            ("fake_clock/src/lib.ast", "pub fn now() -> i32 { 7 }\n"),
+            // A test file of a dependency is not read, so its mistakes do not matter.
+            ("fake_clock/src/broken_test.ast", "this is not code\n"),
+        ],
+    );
+    let shop = folder.join("shop");
+    let output = program::asterion(&["test", shop.to_str().unwrap()]);
+    assert_eq!(String::from_utf8(output.stderr).unwrap(), "");
+    assert_eq!(
+        String::from_utf8(output.stdout).unwrap(),
+        "ok order_test: beside the code\nok tests/more: in its own folder\n2 of 2 tests passed\n"
+    );
+    // A normal build leaves the test files out, also when they have mistakes.
+    fs::write(shop.join("src/order_test.ast"), "this is not code\n").unwrap();
+    let outcome = run(&shop);
+    assert_eq!(outcome.errors, "");
+    assert_eq!(outcome.output, "runs\n");
+}

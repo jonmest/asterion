@@ -5,7 +5,7 @@ use std::fmt::{self, Display, Formatter};
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
-use asterion_compile::Dependency;
+use asterion_compile::{Dependency, Used};
 
 use crate::disk;
 use crate::packages::git::{self, GitError};
@@ -184,12 +184,21 @@ impl Search {
         });
         self.way.push(index);
         let mut dependencies = Vec::new();
-        let wanted = manifest.map(|manifest| manifest.dependencies);
-        for wanted in wanted.unwrap_or_default() {
+        let (always, for_tests) = manifest.map_or_else(Default::default, |manifest| {
+            (manifest.dependencies, manifest.dev_dependencies)
+        });
+        // Only the tests of the program itself run, so only its dependencies for tests are
+        // needed (PKG-18).
+        let for_tests = if index == 0 { for_tests } else { Vec::new() };
+        let always = always.into_iter().map(|wanted| (wanted, Used::Everywhere));
+        let for_tests = for_tests.into_iter().map(|wanted| (wanted, Used::InTests));
+        let all: Vec<_> = always.chain(for_tests).collect();
+        for (wanted, used) in all {
             let package = self.dependency(&file, shown, &wanted)?;
             dependencies.push(Dependency {
                 name: wanted.name,
                 package,
+                used,
             });
         }
         self.way.pop();

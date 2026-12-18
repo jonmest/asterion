@@ -8,7 +8,7 @@ use crate::program::{self, Wanted};
 
 /// Runs all tests of the program at `path`. They print their results themselves.
 pub(crate) fn run(path: &Path, err: &mut impl Write) -> io::Result<ExitCode> {
-    let compiled = program::compile(path, err)?;
+    let compiled = program::compile_tests(path, err)?;
     let Some((Some(program), places)) =
         compiled.map(|compiled| (compiled.compilation.program, compiled.places))
     else {

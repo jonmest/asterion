@@ -1,6 +1,6 @@
 //! Which changes to a package other packages can see.
 
-use asterion_compile::{Dependency, Number, Package, Source, Surface};
+use asterion_compile::{Dependency, Number, Package, Source, Surface, Used};
 
 use crate::program;
 
@@ -255,6 +255,7 @@ fn with_dependency(code: &str, line: &str) -> Surface {
         dependencies: vec![Dependency {
             name: "money".to_owned(),
             package: 1,
+            used: Used::Everywhere,
         }],
         sources: vec![source("lib", code)],
     };

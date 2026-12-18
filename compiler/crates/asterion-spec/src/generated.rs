@@ -58,7 +58,7 @@ impl SpecRule {
     /// `MOD-02`
     pub const MOD_02: Self = Self { id: "MOD-02", text: "Nested inline `module { ... }` blocks inside a file are NOT permitted in v1; file boundaries are module boundaries." };
     /// `MOD-03`
-    pub const MOD_03: Self = Self { id: "MOD-03", text: "Test files MAY live alongside source files (e.g., `order_test.ast`) or in a dedicated `tests/` directory; test modules MAY import internal (`pub(pkg)`) or public items per `[MOD-10]`." };
+    pub const MOD_03: Self = Self { id: "MOD-03", text: "Test files MAY live alongside source files (e.g., `order_test.ast`) or in a dedicated `tests/` directory; test modules MAY import internal (`pub(pkg)`) or public items per `[MOD-10]`. A test file is a module whose name ends in `_test`, or one in the directory `tests/` next to `src/`, whose path starts with `tests/`. Test files are left out of normal builds, and only test files MAY import them. Those of a dependency are not read." };
     /// `MOD-04`
     pub const MOD_04: Self = Self { id: "MOD-04", text: "Module imports SHALL form a directed acyclic graph (DAG) across the entire workspace." };
     /// `MOD-05`
@@ -457,6 +457,8 @@ impl SpecRule {
     pub const PRG_15: Self = Self { id: "PRG-15", text: "**`Random`:**\n```ml\npub effect Random {\n  fn bytes(count: usize) -> Array[u8]\n}\n```\n\n| Function | Type |\n|---|---|\n| `between` | `fn(i32, i32) -> i32 does Random` |\n| `float` | `fn() -> f64 does Random` |\n| `pick[T]` | `fn(Array[T]) -> Option[T] does Random` |\n| `text` | `fn(usize, String) -> String does Random` |\n\n- `bytes` returns bytes from the secure source of the system. Each byte has every value with the same chance.\n- `between(low, high)` returns a number from `low` to `high`, both included, each with the same chance. It panics if `low` is larger than `high`.\n- `float` returns a number that is at least 0 and less than 1.\n- `pick(items)` returns one of the elements, or `None` for an empty array.\n- `text(length, characters)` returns `length` characters, each one picked from `characters`. It panics if `characters` is empty." };
     /// `PKG-01`
     pub const PKG_01: Self = Self { id: "PKG-01", text: "A package is a directory with a file `asterion.toml`, and its modules are in `src/`.\n```toml\n[package]\nname = \"shop\"\nversion = \"1.4.0\"\n\n[dependencies]\nshop_api = { path = \"../shop_api\" }\n```\nA path is relative to the directory of the file. The name of a dependency SHALL be the `name` of the package at its path. A directory without `asterion.toml` is a package without a name and without dependencies. A package that is reached by two paths is one package. Two different packages with the same name in one program are an error, and so are packages that depend on each other in a circle. A key that no rule describes is an error.\n\nA version is three numbers. Which of them a change to the package raises is in `[PKG-14]`. A version that is not finished MAY have a tag after `-`, such as `2.0.0-beta.1`. It comes before the version without the tag. Tags are compared part by part, numbers by their value and before text. The version MAY be left out, except in a package that comes from Git (`[PKG-13]`)." };
+    /// `PKG-18`
+    pub const PKG_18: Self = Self { id: "PKG-18", text: "**Dependencies for tests:** `[dev_dependencies]` lists packages in the same way as `[dependencies]`. Only test files (`[MOD-03]`) MAY import them. A name SHALL NOT be in both tables. The `[dev_dependencies]` of a dependency are ignored." };
     /// `PKG-02`
     pub const PKG_02: Self = Self { id: "PKG-02", text: "Package names follow the rules for module names (`[LEX-07]`). `std` is not a name for a package." };
     /// `PKG-05`
@@ -707,6 +709,7 @@ impl SpecRule {
         Self::PRG_14,
         Self::PRG_15,
         Self::PKG_01,
+        Self::PKG_18,
         Self::PKG_02,
         Self::PKG_05,
         Self::PKG_06,

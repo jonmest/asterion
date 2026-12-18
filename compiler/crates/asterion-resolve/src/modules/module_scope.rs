@@ -6,6 +6,7 @@ use asterion_spec::SpecRule;
 
 use crate::modules::item_tree::{Import, Item, ItemKind, ItemTree, Visibility};
 use crate::modules::names::{Definition, Program};
+use crate::modules::packages::OnlyForTests;
 use crate::modules::suggest;
 
 /// The names that a module declares and imports.
@@ -132,7 +133,23 @@ impl Builder<'_> {
         let Some(binding) = import.binding else {
             return;
         };
-        let module = self.program.modules.find_from(self.file, &import.path);
+        let modules = self.program.modules;
+        let module = modules.find_from(self.file, &import.path);
+        let only_for_tests = module.and_then(|_| modules.only_for_tests(self.file, &import.path));
+        if let Some(why) = only_for_tests {
+            let report = for_tests(why, &import.path, at(import.node));
+            let definition = Definition::Error(self.diagnostics.error(report));
+            self.add(binding, definition, at(import.node), SpecRule::MOD_08);
+            for imported in &import.names {
+                self.add(
+                    imported.name,
+                    definition,
+                    at(imported.node),
+                    SpecRule::MOD_08,
+                );
+            }
+            return;
+        }
         let definition = match module {
             Some(file) => Definition::Module(file),
             None => Definition::Error(
@@ -252,5 +269,29 @@ pub(crate) fn definition(item: &Item) -> Definition {
         // The names of tests and implementations cannot be written in code.
         | ItemKind::Impl
         | ItemKind::Test => Definition::Function(id),
+    }
+}
+
+/// An import that only a test file can have.
+fn for_tests(why: OnlyForTests, path: &str, place: Location) -> Report {
+    match why {
+        OnlyForTests::TestFile => Report::new(
+            SpecRule::MOD_03,
+            place,
+            format!("`{path}` is a test file, and only test files can import it"),
+        )
+        .note("a test file has a name that ends in `_test`, or is in `tests/`"),
+        OnlyForTests::Dependency => {
+            let first = path.split_once('/').map_or(path, |(first, _)| first);
+            Report::new(
+                SpecRule::PKG_18,
+                place,
+                format!("`{first}` is a dependency for tests, and only test files can import it"),
+            )
+            .note(format!(
+                "to use it everywhere, move `{first}` from `[dev_dependencies]` to \
+                 `[dependencies]` in `asterion.toml`"
+            ))
+        }
     }
 }

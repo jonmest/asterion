@@ -17,9 +17,6 @@ targets = ["native"]          # any of: native, browser, node
 [dependencies]
 postgres = "2.1"
 shop_api = { path = "../shop_api" }
-
-[dev_dependencies]            # only for tests
-fake_clock = "1.0"
 ```
 Versions follow Semantic Versioning. Until then, each of these keys is an error, so that nobody takes a key for a check that is not there.
 

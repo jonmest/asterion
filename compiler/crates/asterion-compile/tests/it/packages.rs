@@ -1,11 +1,12 @@
 //! Programs that consist of several packages.
 
-use asterion_compile::{Compilation, Dependency, Package, Source};
+use asterion_compile::{Compilation, Dependency, Package, Source, Used};
 
 use crate::program;
 
 /// Packages start with a line such as `//! package: shop -> shop_api, money`, which names the
-/// package and its dependencies. The first one is the program. Files start with `//! file: `.
+/// package and its dependencies. A dependency for tests ends in ` (tests)`. The first one is the
+/// program. Files start with `//! file: `.
 fn compile(text: &str) -> Compilation {
     let texts: Vec<_> = text.split("//! package: ").skip(1).collect();
     let name = |text: &str| {
@@ -19,6 +20,10 @@ fn compile(text: &str) -> Compilation {
         let dependencies = line.split_once(" -> ").map_or("", |(_, names)| names);
         let dependencies = dependencies.split(", ").filter(|name| !name.is_empty());
         let place = |name: &str| names.iter().position(|other| other == name).unwrap();
+        let dependencies = dependencies.map(|name| match name.strip_suffix(" (tests)") {
+            Some(name) => (name, Used::InTests),
+            None => (name, Used::Everywhere),
+        });
         let name = name(text);
         let sources = files.split("//! file: ").skip(1).map(|file| {
             let (module, text) = file.split_once('\n').unwrap();
@@ -30,9 +35,10 @@ fn compile(text: &str) -> Compilation {
         });
         Package {
             dependencies: dependencies
-                .map(|name| Dependency {
+                .map(|(name, used)| Dependency {
                     name: name.to_owned(),
                     package: place(name),
+                    used,
                 })
                 .collect(),
             sources: sources.collect(),
@@ -172,4 +178,69 @@ fn a_trait_of_another_package_is_not_implemented_for_a_type_of_another_package()
     );
     assert_eq!(problems.len(), 1, "{problems:?}");
     assert!(problems[0].starts_with("shop/main.ast:4 error[TYP-21]"));
+}
+
+const WITH_TESTS: &str = "\
+//! package: shop -> fake_clock (tests)
+//! file: main
+fn main() -> Unit {}
+pub(pkg) fn inside() -> i32 { 1 }
+//! file: order_test
+import main
+import fake_clock
+import tests/helpers
+
+test \"a test file sees what the package sees\" {
+  assert(main.inside() + fake_clock.now() + helpers.one() == 9)
+}
+//! file: tests/helpers
+pub fn one() -> i32 { 1 }
+//! package: fake_clock
+//! file: lib
+pub fn now() -> i32 { 7 }
+";
+
+// [MOD-03], [PKG-18]
+#[test]
+fn a_test_file_imports_test_files_and_dependencies_for_tests() {
+    let compilation = compile(WITH_TESTS);
+    assert_eq!(program::problems(&compilation), Vec::<String>::new());
+    assert_eq!(compilation.program.unwrap().tests.len(), 1);
+}
+
+/// The errors of a program, without its warnings.
+fn errors(text: &str) -> Vec<String> {
+    let all = problems(text).into_iter();
+    all.filter(|problem| problem.contains(" error[")).collect()
+}
+
+// [MOD-03]
+#[test]
+fn only_a_test_file_imports_a_test_file() {
+    let text = WITH_TESTS.replace(
+        "//! file: tests/helpers",
+        "//! file: util\nimport order_test\nimport tests/helpers.{one}\n//! file: tests/helpers",
+    );
+    assert_eq!(
+        errors(&text),
+        [
+            "shop/util.ast:1 error[MOD-03] `order_test` is a test file, and only test files can import it",
+            "shop/util.ast:2 error[MOD-03] `tests/helpers` is a test file, and only test files can import it",
+        ]
+    );
+}
+
+// [PKG-18]
+#[test]
+fn only_a_test_file_imports_a_dependency_for_tests() {
+    let text = WITH_TESTS.replace(
+        "fn main() -> Unit {}",
+        "import fake_clock\n\nfn main() -> Unit {}",
+    );
+    assert_eq!(
+        errors(&text),
+        [
+            "shop/main.ast:1 error[PKG-18] `fake_clock` is a dependency for tests, and only test files can import it",
+        ]
+    );
 }

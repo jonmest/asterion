@@ -18,7 +18,7 @@ use asterion_spec::SpecRule;
 use crate::code::lowering;
 use crate::code::lowering::Code;
 use crate::code::{traits, types, unsupported};
-use crate::files::{Dependency, File};
+use crate::files::{Dependency, File, Used};
 use crate::start;
 use crate::surface::{Surface, View};
 use crate::trust::{self, Audit, Audited};
@@ -140,7 +140,11 @@ impl Project<'_> {
             }
             for dependency in &link.dependencies {
                 let on = PackageId::at(dependency.package);
-                modules.depend(link.package, dependency.name.clone(), on);
+                let name = dependency.name.clone();
+                match dependency.used {
+                    Used::Everywhere => modules.depend(link.package, name, on),
+                    Used::InTests => modules.depend_for_tests(link.package, name, on),
+                }
             }
         }
         modules

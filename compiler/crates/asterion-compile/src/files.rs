@@ -37,6 +37,18 @@ pub struct Dependency {
     pub name: String,
     /// Its place in the list of all packages.
     pub package: usize,
+    /// Which modules may import it.
+    pub used: Used,
+}
+
+/// Which modules of a package may import a dependency.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Used {
+    /// All of them.
+    #[default]
+    Everywhere,
+    /// Only in test files (PKG-18).
+    InTests,
 }
 
 /// A file after parsing.

@@ -33,7 +33,7 @@ pub use modules::item_tree::{
 };
 pub use modules::module_scope::{ModuleScope, module_scope};
 pub use modules::names::{Constructor, Definition, Names, Primitive, Program};
-pub use modules::packages::{Modules, PackageId};
+pub use modules::packages::{Modules, OnlyForTests, PackageId};
 pub use modules::suggest::did_you_mean;
 pub use modules::unused::unused_imports;
 pub use signature::{
