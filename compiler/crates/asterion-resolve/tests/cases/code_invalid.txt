@@ -24,6 +24,10 @@ fn l() -> Unit { resume(1) }
 let m: i32 = return 5
 let n: fn() -> i32 = || return 5
 let o: i32 = { break; 1 }
+fn p() -> Unit { handle f() { Fail.raise(_) => (), return v => return v } }
+fn q() -> Unit { while true { handle f() { Fail.raise(_) => (), return _ => break } } }
+fn r() -> Unit { handle f() { Fail.raise(_) => (), return _ => resume(1) } }
+let s: Unit = handle f() { Fail.raise(_) => (), return v => return v }
 ----
 fn f() -> i32 { 99999999999999999999 }
 ----

@@ -79,6 +79,8 @@ pub(crate) enum Surrounding {
     Loop,
     Closure,
     Clause,
+    /// The `return` clause of a `handle`. It is a handler clause without `resume`.
+    ReturnClause,
     Defer,
     /// A value outside of functions, which has nothing to return from.
     Value,

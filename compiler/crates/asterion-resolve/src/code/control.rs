@@ -207,7 +207,7 @@ impl BodyLowering<'_> {
         let clauses = list.iter().flat_map(ast::ClauseList::clauses);
         let clauses = clauses.filter_map(|clause| self.clause(&clause)).collect();
         let on_return = list.and_then(|list| list.return_clause()).map(|clause| {
-            self.inside(Surrounding::Closure, |this| {
+            self.inside(Surrounding::ReturnClause, |this| {
                 let node = this.node(&clause);
                 let pattern = this.pattern(clause.pattern().as_ref(), node);
                 let assignment = clause.assignment();
@@ -252,7 +252,9 @@ impl BodyLowering<'_> {
             Some(Surrounding::Loop) => return jump,
             None | Some(Surrounding::Value) => (SpecRule::EXP_21, "can be used only in a loop"),
             Some(Surrounding::Closure) => (SpecRule::EXP_22, "cannot leave a closure"),
-            Some(Surrounding::Clause) => (SpecRule::EXP_22, "cannot leave a handler clause"),
+            Some(Surrounding::Clause | Surrounding::ReturnClause) => {
+                (SpecRule::EXP_22, "cannot leave a handler clause")
+            }
             Some(Surrounding::Defer) => (SpecRule::EXP_36, "cannot leave a `defer`"),
         };
         Expr::Error(self.base.error(rule, node, format!("`{word}` {what}")))
@@ -263,7 +265,9 @@ impl BodyLowering<'_> {
         let around = self.surroundings.iter().rev();
         let mut around = around.filter(|surrounding| **surrounding != Surrounding::Loop);
         let (rule, problem) = match around.next() {
-            Some(Surrounding::Clause) => (SpecRule::EXP_22, "cannot leave a handler clause"),
+            Some(Surrounding::Clause | Surrounding::ReturnClause) => {
+                (SpecRule::EXP_22, "cannot leave a handler clause")
+            }
             Some(Surrounding::Defer) => (SpecRule::EXP_36, "cannot leave a `defer`"),
             Some(Surrounding::Value) => (
                 SpecRule::EXP_22,
