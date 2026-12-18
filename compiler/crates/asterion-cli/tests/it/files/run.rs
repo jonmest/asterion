@@ -167,6 +167,11 @@ fn a_text_that_is_too_long_panics() {
         "fn main() -> Unit { let _ = \"a\".pad_start(1000000000, 'x') }\n",
         "fn main() -> Unit { let _ = \"a\".pad_end(1000000000, 'x') }\n",
         "fn main() -> Unit { let _ = \"ab\".repeat(1000000000) }\n",
+        // Just above what a text can have, which every engine could still make.
+        "fn main() -> Unit { let _ = \"ab\".repeat(134217729) }\n",
+        "fn main() -> Unit { let part = \"ab\".repeat(100000000)\n  let _ = String.join(\"\", [part, part]) }\n",
+        // A text that gets too long piece by piece.
+        "fn main() -> Unit {\n  let mut text = \"ab\"\n  while true { text = \"${text}${text}\" }\n}\n",
     ] {
         let outcome = run_main("run_too_long_text", program);
         assert_eq!(outcome.errors, "panic: the text is too long\n");

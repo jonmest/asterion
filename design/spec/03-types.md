@@ -122,7 +122,7 @@ These rules hold in every build and on every target.
 
 ## 10. Text
 - **[TYP-49]** `String` has no `len()` and cannot be indexed, because both are ambiguous for Unicode text. It offers `byte_len()`, `chars()`, `to_bytes()` for its bytes in UTF-8, and search and split functions. `String.from_bytes(bytes)` returns the text for bytes that are UTF-8, and `None` for others. Strings are compared by Unicode scalar values, on JS as well.
-- **[TYP-62]** **More functions of text and characters:**
+- **[TYP-62]** **More functions of text and characters:** `repeat`, `pad_start`, `pad_end`, and `join` panic, and say that the text is too long, if the result would have more than 2^28 units of its encoding on the target. A text that gets too long in another way, such as with `${...}` in a loop, panics with the same words, at a length that depends on the target.
   - `to_upper()` and `to_lower()` give the text in capital and in small letters, by the rules of Unicode that do not depend on a language. One character can become several: `"ß".to_upper()` is `"SS"`.
   - `strip_prefix(start)` and `strip_suffix(end)` give the text without that part, or `None` if it is not there.
   - `char_count()` is the number of characters. `take(count)` and `skip(count)` give the first characters and the rest. `pad_start(count, fill)` and `pad_end(count, fill)` add the character `fill` until the text has `count` characters, and change nothing if it already has them.

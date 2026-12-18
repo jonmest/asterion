@@ -407,9 +407,22 @@ const $ = (() => {
   const panicText = (error) => {
     if (error instanceof Panic) return error.message;
     if (!(error instanceof RangeError)) return undefined;
-    if (error.message === "Invalid string length") return "the text is too long";
-    if (error.message === "Invalid array length") return "the array is too large";
+    // The functions that can make a very long text check its length themselves (`sized`), so this
+    // is only for a text that grows too long piece by piece. The words differ between engines.
+    if (/string length|allocation size|Out of memory/i.test(error.message)) {
+      return "the text is too long";
+    }
+    if (/array length/i.test(error.message)) return "the array is too large";
     return "the program ran out of stack";
+  };
+
+  // The most UTF-16 units that a text can have. Every engine allows more, so a text that is too
+  // long is refused in the same way on all of them.
+  const TEXT_LIMIT = 2 ** 28;
+
+  // Stops the program if a text of `length` units would be too long, before it is made.
+  const sized = (length) => {
+    if (length > TEXT_LIMIT) throw new Panic("the text is too long");
   };
 
   // The position in `text` after `count` characters, starting at `from`. A character above U+FFFF
@@ -956,8 +969,16 @@ const $ = (() => {
     },
     // A function, because `$&` in a text would stand for what was found.
     text_replace: (text, part, replacement) => text.replaceAll(part, () => replacement),
-    text_join: (separator, parts) => parts.join(separator),
-    text_repeat: (text, count) => text.repeat(count),
+    text_join: (separator, parts) => {
+      let length = separator.length * Math.max(parts.length - 1, 0);
+      for (const part of parts) length += part.length;
+      sized(length);
+      return parts.join(separator);
+    },
+    text_repeat: (text, count) => {
+      sized(text.length * count);
+      return text.repeat(count);
+    },
     text_reverse: (text) => Array.from(text).reverse().join(""),
     text_to_upper: (text) => text.toUpperCase(),
     text_to_lower: (text) => text.toLowerCase(),
@@ -966,11 +987,15 @@ const $ = (() => {
     text_skip: (text, count) => text.slice(textPosition(text, 0, count)),
     text_pad_start: (text, count, fill) => {
       const length = textCount(text);
-      return length >= count ? text : fill.repeat(count - length) + text;
+      if (length >= count) return text;
+      sized(text.length + fill.length * (count - length));
+      return fill.repeat(count - length) + text;
     },
     text_pad_end: (text, count, fill) => {
       const length = textCount(text);
-      return length >= count ? text : text + fill.repeat(count - length);
+      if (length >= count) return text;
+      sized(text.length + fill.length * (count - length));
+      return text + fill.repeat(count - length);
     },
     text_without_start: (text, start) => text.slice(start.length),
     text_without_end: (text, end) => text.slice(0, text.length - end.length),
