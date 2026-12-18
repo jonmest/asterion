@@ -96,7 +96,40 @@ pub(crate) fn content(
     })
 }
 
+impl Content {
+    /// The same, with other types.
+    pub(crate) fn map(self, mut change: impl FnMut(TyId) -> TyId) -> Self {
+        match self {
+            Self::Nothing => Self::Nothing,
+            Self::Positional(parts) => {
+                Self::Positional(parts.iter().map(|ty| change(*ty)).collect())
+            }
+            Self::Labeled(fields) => Self::Labeled(
+                fields
+                    .iter()
+                    .map(|field| TypedField {
+                        ty: change(field.ty),
+                        ..*field
+                    })
+                    .collect(),
+            ),
+        }
+    }
+}
+
 impl Checker<'_, '_> {
+    /// What a value that was created by `creator` contains, where types that a trait chooses,
+    /// as in `I.Item`, are what the implementation for the type argument chooses (TYP-34).
+    pub(crate) fn content(
+        &mut self,
+        creator: Creator,
+        arguments: &[TyId],
+        node: NodeId,
+    ) -> Option<Content> {
+        let found = content(creator, arguments, self.context, &mut self.unifier.types)?;
+        Some(found.map(|ty| self.simplify_field(ty, node)))
+    }
+
     /// What a constructor with parentheses needs, as in `Some(1)`.
     pub(crate) fn creating(
         &mut self,
@@ -207,7 +240,7 @@ impl Checker<'_, '_> {
             let _fits = self.unifier.unify(ty, want);
         }
         let creator = Creator { item, variant };
-        match content(creator, &arguments, self.context, &mut self.unifier.types) {
+        match self.content(creator, &arguments, node) {
             Some(content) => Ok(Instance {
                 creator,
                 name,

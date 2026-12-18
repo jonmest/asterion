@@ -83,9 +83,3 @@ fn get() -> Option[String] { handle Cache.get(fn() 1) { Cache.get(_) => resume(N
 type Sorted[T: Ord] = { items: Array[T] }
 effect Store { fn put[T](items: Sorted[T]) -> Unit }
 => main:2 error[TYP-20] `Sorted[T]`: `T` does not implement `Ord` (write `T: Ord` where `T` is declared)
-
-type Firsts[I: Iter] = { first: Option[I.Item] }
-type Opt[I: Iter] = Option[I.Item]
-type Wrapped[I: Iter] = One(Opt[I]) | Other
-=> main:1 error[TYP-34] `I.Item`: types of type parameters in records and variants are not supported yet
-=> main:3 error[TYP-34] `Opt[I]`: types of type parameters in records and variants are not supported yet

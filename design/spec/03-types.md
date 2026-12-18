@@ -35,7 +35,7 @@
 - **[TYP-21]** Trait implementations (`impl Trait for Type { ... }`) SHALL obey the **orphan rule** to preserve global coherence: either `Trait` or `Type` SHALL be defined in the current package.
 - **[TYP-22]** Two implementations of the same trait SHALL NOT be able to apply to the same type. This includes generic ones: `impl[T] Show for List[T]` and `impl Show for List[i32]` conflict.
 - **[TYP-23]** Operators call prelude traits: `+ - * / %` call `Add`, `Sub`, `Mul`, `Div`, and `Rem`; unary `-` calls `Neg`; `==` and `!=` call `Eq`; `<`, `<=`, `>`, and `>=` call `Ord`. Both operands SHALL have the same type. `&&`, `||`, and `!` work only on `Bool`.
-- **[TYP-34]** **Associated types:** A trait MAY declare types that each implementation chooses. They are written `Self.Item` inside the trait and `I.Item` for a type parameter `I`. A bound MAY fix one: `fn total[I: Iter[Item = i32]](items: I) -> i32`.
+- **[TYP-34]** **Associated types:** A trait MAY declare types that each implementation chooses. They are written `Self.Item` inside the trait and `I.Item` for a type parameter `I`. A bound MAY fix one: `fn total[I: Iter[Item = i32]](items: I) -> i32`. The fields of a record, a type with variants, or an `opaque` type MAY have such types, as in `type Firsts[I: Iter] = { first: Option[I.Item] }`. Where the type argument is known, the field has the type that its implementation chooses, so a `Firsts[Array[i32]]` has a `first` of type `Option[i32]`.
   ```ml
   trait Iter {
     type Item
@@ -44,7 +44,7 @@
     fn next(self, state: Self.State) -> Option[(Self.Item, Self.State)]
   }
   ```
-- **[TYP-35]** **Conditional implementations:** An implementation MAY put bounds on its type parameters: `impl[T: Eq] Eq for List[T] { ... }`. `deriving` adds these bounds automatically. Bounds apply only to type parameters, so looking for an implementation always ends.
+- **[TYP-35]** **Conditional implementations:** An implementation MAY put bounds on its type parameters: `impl[T: Eq] Eq for List[T] { ... }`. `deriving` adds these bounds automatically. Bounds apply only to type parameters, so looking for an implementation always ends. For the same reason, `deriving` cannot ask for a trait of a type such as `I.Item`: a field of such a type needs a bound that fixes it, as in `type Totals[I: Iter[Item = i32]]`, or the implementation is written by hand for the types that need it.
 - **[TYP-36]** **Required traits and default methods:** `trait Ord: Eq { ... }` requires every type that implements `Ord` to implement `Eq`. A trait function MAY have a body, which is used when an implementation leaves the function out. A required trait MAY fix an associated type, as a bound does (`[TYP-34]`): with `trait Numbers: Iter[Item = i32]`, a type implements `Numbers` only if its `Item` is `i32`, and for `T: Numbers`, `T.Item` is `i32`. The type MAY contain `Self` and its associated types, as in `trait Pairs: Iter[Item = (Self.Key, Self.Key)]`. Two bounds SHALL NOT fix the same type differently, also through the traits that they require.
 - **[TYP-37]** **Functions without `self`:** A trait MAY contain functions without a `self` parameter. They are called on the type: `T.decode(input)`.
 - **[TYP-38]** Traits SHALL NOT have type parameters of their own, and type parameters SHALL stand for complete types, not for generic types such as `List` without its argument. Both MAY be reconsidered after v1.

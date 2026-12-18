@@ -68,6 +68,14 @@ fn associated_types() {
     assert_snapshot!(report(include_str!("../cases/associated.txt")));
 }
 
+// [TYP-34], [TYP-25], [TYP-32], [TYP-41]
+#[test]
+fn fields_of_associated_types() {
+    assert_snapshot!(report(include_str!(
+        "../cases/fields_of_associated_types.txt"
+    )));
+}
+
 // [TYP-36]
 #[test]
 fn types_that_required_traits_fix() {

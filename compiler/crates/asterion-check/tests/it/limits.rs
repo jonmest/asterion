@@ -39,6 +39,26 @@ fn aliases_cannot_grow_without_end() {
 
 // [ARC-20]
 #[test]
+fn a_type_that_an_implementation_chooses_can_stand_for_itself() {
+    let program = "trait Source { type Item }
+trait Marked: Source {}
+impl Marked for i32 {}
+impl[T: Marked] Source for T { type Item = T.Item }
+type Firsts[S: Source] = { first: Option[S.Item] }
+fn make() -> Unit {
+  let firsts: Firsts[i32] = Firsts { first: None }
+  match firsts.first { Some(_) => (), None => () }
+}";
+    let problems = Project::new(program).problems();
+    assert!(!problems.is_empty());
+    let unexpected = problems
+        .iter()
+        .find(|problem| !problem.contains("[ARC-20]"));
+    assert_eq!(unexpected, None);
+}
+
+// [ARC-20]
+#[test]
 fn a_type_with_few_levels_and_many_parts_is_too_large() {
     // Each alias doubles the type. `D14` is the last one that is small enough.
     let mut program = "type D0[T] = (T, T)\n".to_owned();

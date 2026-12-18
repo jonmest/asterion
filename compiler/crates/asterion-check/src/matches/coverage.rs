@@ -13,6 +13,7 @@ use crate::context::Context;
 use crate::matches::usefulness::{Counts, Coverage, Findings, Head, Shape};
 use crate::types::limits::MATCH_DEPTH;
 use crate::types::ty::{Ty, TyId};
+use crate::types::unify::Unifier;
 
 /// Why it is not known what a pattern fits.
 enum NoShape {
@@ -67,13 +68,18 @@ impl Checker<'_, '_> {
             if let Err(NoShape::Mistake) = shapes {
                 continue;
             }
+            let mut unifier = Unifier::new();
+            unifier.types = mem::take(&mut checked.types);
             let mut coverage = Coverage {
                 context: self.context,
                 item: self.item,
-                types: &mut checked.types,
+                signature: self.signature,
+                unifier: &mut unifier,
+                simplified: UnorderedMap::default(),
                 steps: 0,
             };
             let findings = shapes.map(|shapes| coverage.examine(&shapes, ty));
+            checked.types = unifier.types;
             let Ok(Ok(findings)) = findings else {
                 let message = "these patterns are too complex to check";
                 let place = self.place(choice.node);

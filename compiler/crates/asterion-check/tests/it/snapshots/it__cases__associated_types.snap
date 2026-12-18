@@ -69,8 +69,8 @@ fn shown[T: A](a: T.Item) -> String { "${a}" }
 => main:4 error[TYP-34] `T.Item`: `T.Item` can be the type of `A` or of `B`
 => main:5 error[TYP-34] `Item`: `Item` of `Iter` is already fixed for this type parameter
 => main:6 error[TYP-34] `Item`: `Item` of `Iter` is already fixed for this type parameter
-=> main:7 error[TYP-23] `a == b`: `T.Item` does not implement `Eq`
-=> main:8 error[EXP-28] `a`: `T.Item` does not implement `Display`
+=> main:7 error[TYP-23] `a == b`: `T.Item` does not implement `Eq` (write `U: Eq` and `T: A[Item = U]` where `T` is declared)
+=> main:8 error[EXP-28] `a`: `T.Item` does not implement `Display` (write `U: Display` and `T: A[Item = U]` where `T` is declared)
 
 trait Consumer {
   fn take[I: Iter](self, items: I) -> i32

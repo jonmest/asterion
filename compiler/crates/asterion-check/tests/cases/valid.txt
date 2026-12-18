@@ -346,3 +346,7 @@ fn main() -> Nothing does Console, Fail[String], Fail[i32] {
 ----
 //! file: other
 fn main(count: i32) -> i32 { count }
+----
+type Firsts[I: Iter] = { first: Option[I.Item] }
+type Opt[I: Iter] = Option[I.Item]
+type Wrapped[I: Iter] = One(Opt[I]) | Other

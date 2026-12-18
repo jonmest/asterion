@@ -3,8 +3,8 @@
 use std::mem;
 
 use asterion_diag::Report;
-use asterion_resolve::{BinaryOperator, Expr, ExprId};
-use asterion_span::{NodeId, Symbol, UnorderedSet};
+use asterion_resolve::{BinaryOperator, Expr, ExprId, Signature};
+use asterion_span::{ItemId, NodeId, Symbol, UnorderedSet};
 use asterion_spec::SpecRule;
 
 use crate::checked::{Evidence, Use};
@@ -16,7 +16,7 @@ use crate::traits::calls::Within;
 use crate::traits::named;
 use crate::traits::search;
 use crate::traits::search::{Missing, Need, Search};
-use crate::types::ty::Ty;
+use crate::types::ty::{Associated, Ty};
 
 impl Checker<'_, '_> {
     /// Finds out how all type arguments implement the traits that are needed.
@@ -176,18 +176,86 @@ impl Checker<'_, '_> {
             let (whole, wanted) = (writer.text(whole), self.text(need.of.name));
             report = report.note(format!("so `{whole}` does not implement `{wanted}` either"));
         }
-        if let Ty::Param(parameter) = *self.unifier.get(ty) {
-            report = report.note(self.how_to_ask_for(parameter, of));
-        } else if self.context.is_hidden(of) {
-            report = report.note(self.hidden(of));
-        } else if signature.enclosing.is_none()
-            && let Some(generic) = signature.generics.get(need.parameter)
-        {
-            let (function, parameter) = (self.text(used.item.name), self.text(generic.name));
-            report = report.note(format!(
-                "`{function}` needs this for its type parameter `{parameter}`"
+        let note = match *self.unifier.get(ty) {
+            Ty::Param(parameter) => Some(self.how_to_ask_for(parameter, of)),
+            Ty::Associated(associated) => self.how_to_ask_for_associated(associated, of),
+            Ty::Primitive(_)
+            | Ty::Array(_)
+            | Ty::Named(..)
+            | Ty::Tuple(_)
+            | Ty::Function(_)
+            | Ty::Row(_)
+            | Ty::Effect(..)
+            | Ty::Variable(_)
+            | Ty::Error(_) => self.what_needs(used.item, signature, need, of),
+        };
+        Some(match note {
+            Some(note) => report.note(note),
+            None => report,
+        })
+    }
+
+    /// Why a type that is not a type parameter has to implement a trait.
+    fn what_needs(
+        &self,
+        function: ItemId,
+        signature: &Signature,
+        need: Need,
+        of: ItemId,
+    ) -> Option<String> {
+        if self.context.is_hidden(of) {
+            return Some(self.hidden(of));
+        }
+        if signature.enclosing.is_some() {
+            return None;
+        }
+        let generic = signature.generics.get(need.parameter)?;
+        let (function, parameter) = (self.text(function.name), self.text(generic.name));
+        Some(format!(
+            "`{function}` needs this for its type parameter `{parameter}`"
+        ))
+    }
+
+    /// How to ask for a trait of a type such as `I.Item`. A bound asks only of a type parameter,
+    /// which a function can declare for it, but an implementation cannot (TYP-35).
+    fn how_to_ask_for_associated(&self, associated: Associated, of: ItemId) -> Option<String> {
+        if self.context.is_hidden(of) {
+            return Some(self.hidden(of));
+        }
+        let Ty::Param(parameter) = *self.unifier.get(associated.of) else {
+            return None;
+        };
+        let generic = self.signature.generics.get(parameter.position())?;
+        let (name, by) = (self.text(generic.name), self.text(associated.by.name));
+        let (item, of) = (self.text(associated.name), self.text(of.name));
+        let own = self.context.program().item(self.item);
+        if own.is_some_and(|item| item.is_derived) {
+            return Some(format!(
+                "`deriving` asks for traits only of type parameters, not of `{name}.{item}`; fix \
+                 the type with a bound such as `{name}: {by}[{item} = i32]`, or write the \
+                 implementation by hand for the types that need it"
             ));
         }
-        Some(report)
+        // The type parameters of an implementation are those of its type (TYP-41).
+        let outer = self
+            .signature
+            .enclosing
+            .map_or(0, |enclosing| enclosing.generics);
+        if parameter.position() < outer {
+            return None;
+        }
+        // A name for the new type parameter that the declaration does not have yet.
+        let taken: Vec<_> = self
+            .signature
+            .generics
+            .iter()
+            .map(|generic| self.text(generic.name))
+            .collect();
+        let free = ["T", "U", "V", "W", "X", "Y", "Z"]
+            .into_iter()
+            .find(|free| !taken.iter().any(|taken| taken == free))?;
+        Some(format!(
+            "write `{free}: {of}` and `{name}: {by}[{item} = {free}]` where `{name}` is declared"
+        ))
     }
 }

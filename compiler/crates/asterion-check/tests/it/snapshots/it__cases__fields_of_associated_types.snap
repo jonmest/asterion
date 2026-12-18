@@ -1,0 +1,51 @@
+---
+source: crates/asterion-check/tests/it/cases.rs
+expression: "report(include_str!(\"../cases/fields_of_associated_types.txt\"))"
+---
+type Firsts[I: Iter] = { first: Option[I.Item] }
+fn make() -> Unit { let _: Firsts[Array[i32]] = Firsts { first: Some("one") } }
+=> main:2 error[TYP-15] `"one"`: this argument should be `i32`, but is `String`
+
+type Firsts[I: Iter] = { first: Option[I.Item] }
+fn make() -> Unit { let _ = Firsts { first: Some(1) } }
+=> main:2 error[TYP-41] `Firsts { first: Some(1) }`: the code does not say what the type `I` of `Firsts` is here (write the whole type down, as in `let x: Option[i32] = ...`)
+
+type Firsts[I: Iter] = { first: Option[I.Item] }
+fn make() -> Unit {
+  let firsts: Firsts[i32] = Firsts { first: None }
+  let _ = firsts.first
+}
+=> main:3 error[TYP-20] `Firsts[i32]`: `i32` does not implement `Iter` (`Firsts` needs this for its type parameter `I`)
+=> main:3 error[TYP-20] `Firsts { first: None }`: `i32` does not implement `Iter` (`Firsts` needs this for its type parameter `I`)
+
+type Firsts[I: Iter] = { first: Option[I.Item] }
+fn first_of[I](firsts: Firsts[I]) -> Unit { let _ = firsts.first }
+=> main:2 error[TYP-20] `Firsts[I]`: `I` does not implement `Iter` (write `I: Iter` where `I` is declared)
+
+type Step[I: Iter] = Done | Item(I.Item)
+fn name(step: Step[Array[Bool]]) -> String {
+  match step {
+    Done => "done"
+    Item(true) => "yes"
+  }
+}
+=> main:3 error[EXP-15] `match step {`: this `match` does not cover `Item(false)`
+
+type Firsts[I: Iter] = { first: Option[I.Item] }
+fn same[I: Iter](one: Firsts[I], other: Firsts[I]) -> Bool { one.first == other.first }
+=> main:2 error[TYP-23] `one.first == other.first`: `I.Item` does not implement `Eq` (so `Option[I.Item]` does not implement `Eq` either) (write `T: Eq` and `I: Iter[Item = T]` where `I` is declared)
+
+type Firsts[I: Iter] = { first: Option[I.Item] } deriving (Eq, Debug)
+=> main:1 error[TYP-25] `first`: `I.Item` does not implement `Debug` (so `Option[I.Item]` does not implement `Debug` either) (`deriving` asks for traits only of type parameters, not of `I.Item`; fix the type with a bound such as `I: Iter[Item = i32]`, or write the implementation by hand for the types that need it)
+=> main:1 error[TYP-25] `first`: `I.Item` does not implement `Eq` (so `Option[I.Item]` does not implement `Eq` either) (`deriving` asks for traits only of type parameters, not of `I.Item`; fix the type with a bound such as `I: Iter[Item = i32]`, or write the implementation by hand for the types that need it)
+
+type Keep[I: Iter] = { keep: fn(I.Item) -> Bool }
+fn hold[I: Iter](check: fn(I.Item) -> Bool) -> Keep[I] { Keep { keep: check } }
+=> main:2 error[MODE-05] `check`: `check` is `local`, so it cannot be put into another value (a function that is passed is `local`; write `kept` before the type of `check` to keep it)
+
+type Sorted[T: Ord] = { items: Array[T] }
+type Outer[I: Iter] = { inner: Sorted[I.Item] }
+=> main:2 error[TYP-20] `Sorted[I.Item]`: `I.Item` does not implement `Ord` (`Sorted` needs this for its type parameter `T`)
+
+type Grow[I: Iter] = { next: Option[Grow[Array[Array[I.Item]]]] }
+=> main:1 error[TYP-32] `Option[Grow[Array[Array[I.Item]]]]`: `Grow` needs itself with a larger type each time, so it would need endlessly many types

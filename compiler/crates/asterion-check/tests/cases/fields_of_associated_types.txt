@@ -1,0 +1,35 @@
+type Firsts[I: Iter] = { first: Option[I.Item] }
+fn make() -> Unit { let _: Firsts[Array[i32]] = Firsts { first: Some("one") } }
+----
+type Firsts[I: Iter] = { first: Option[I.Item] }
+fn make() -> Unit { let _ = Firsts { first: Some(1) } }
+----
+type Firsts[I: Iter] = { first: Option[I.Item] }
+fn make() -> Unit {
+  let firsts: Firsts[i32] = Firsts { first: None }
+  let _ = firsts.first
+}
+----
+type Firsts[I: Iter] = { first: Option[I.Item] }
+fn first_of[I](firsts: Firsts[I]) -> Unit { let _ = firsts.first }
+----
+type Step[I: Iter] = Done | Item(I.Item)
+fn name(step: Step[Array[Bool]]) -> String {
+  match step {
+    Done => "done"
+    Item(true) => "yes"
+  }
+}
+----
+type Firsts[I: Iter] = { first: Option[I.Item] }
+fn same[I: Iter](one: Firsts[I], other: Firsts[I]) -> Bool { one.first == other.first }
+----
+type Firsts[I: Iter] = { first: Option[I.Item] } deriving (Eq, Debug)
+----
+type Keep[I: Iter] = { keep: fn(I.Item) -> Bool }
+fn hold[I: Iter](check: fn(I.Item) -> Bool) -> Keep[I] { Keep { keep: check } }
+----
+type Sorted[T: Ord] = { items: Array[T] }
+type Outer[I: Iter] = { inner: Sorted[I.Item] }
+----
+type Grow[I: Iter] = { next: Option[Grow[Array[Array[I.Item]]]] }

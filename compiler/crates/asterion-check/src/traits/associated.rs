@@ -52,18 +52,31 @@ impl Search<'_, '_> {
         node: NodeId,
         waiting: &mut Vec<Waiting>,
     ) -> Result<TyId, Missing> {
+        self.simplify_within(ty, node, waiting, 0)
+    }
+
+    /// The same, inside of `depth` other types or answers. An implementation can choose a type
+    /// that stands for itself, as in `impl[T: Marked] Source for T { type Item = T.Item }`.
+    fn simplify_within(
+        &mut self,
+        ty: TyId,
+        node: NodeId,
+        waiting: &mut Vec<Waiting>,
+        depth: usize,
+    ) -> Result<TyId, Missing> {
         let types = &self.unifier.types;
         let mut parts = types.all_parts(ty).into_iter();
         if !parts.any(|part| matches!(types.get(part), Ty::Associated(_))) {
             return Ok(ty);
         }
         let content = types.get(ty).clone();
-        let content = content.with_parts(|part| self.simplify(part, node, waiting))?;
+        let content =
+            content.with_parts(|part| self.simplify_within(part, node, waiting, depth + 1))?;
         let Ty::Associated(wanted) = content else {
             return Ok(self.unifier.types.add(content));
         };
-        match self.answer(wanted)? {
-            Answer::Is(ty) => self.simplify(ty, node, waiting),
+        match self.answer(wanted, depth)? {
+            Answer::Is(ty) => self.simplify_within(ty, node, waiting, depth + 1),
             // Types are compared by number, so a variable that is known has to be replaced.
             Answer::Open => {
                 let of = self.unifier.resolve(wanted.of);
@@ -82,8 +95,8 @@ impl Search<'_, '_> {
         }
     }
 
-    fn answer(&mut self, wanted: Associated) -> Result<Answer, Missing> {
-        self.unifier.step(0).map_err(|_| Missing::TooLarge)?;
+    fn answer(&mut self, wanted: Associated, depth: usize) -> Result<Answer, Missing> {
+        self.unifier.step(depth).map_err(|_| Missing::TooLarge)?;
         let of = self.unifier.resolve(wanted.of);
         match *self.unifier.get(of) {
             Ty::Error(_) => Ok(Answer::Is(of)),
@@ -352,6 +365,26 @@ impl Checker<'_, '_> {
         simple.unwrap_or_else(|missing| self.no_associated_type(&missing, node))
     }
 
+    /// Replaces the associated types in the type of a field (TYP-34). That a type argument does
+    /// not implement the trait is reported where the type is named, or where the value is
+    /// created (TYP-20).
+    pub(crate) fn simplify_field(&mut self, ty: TyId, node: NodeId) -> TyId {
+        let mut waiting = mem::take(&mut self.waiting);
+        let mut search = Search::new(self.context, self.signature, &mut self.unifier);
+        let simple = search.simplify(ty, node, &mut waiting);
+        self.waiting = waiting;
+        match simple {
+            Ok(simple) => simple,
+            Err(Missing::Implementation { .. }) => {
+                let message = "a type argument does not fit the bounds";
+                let report = Report::new(SpecRule::TYP_20, self.place(node), message);
+                let error = Diagnostics::default().error(report);
+                self.poison(error)
+            }
+            Err(missing) => self.no_associated_type(&missing, node),
+        }
+    }
+
     /// Remembers that the type arguments have to fit bounds such as `Iter[Item = i32]`.
     pub(crate) fn fix_types(&mut self, signature: &Signature, arguments: &[TyId], node: NodeId) {
         for Fixed { wanted, ty } in fixed_types(signature, arguments, &self.context) {
@@ -383,7 +416,7 @@ impl Checker<'_, '_> {
     fn settle(&mut self, waiting: Waiting) {
         let Waiting { wanted, ty, node } = waiting;
         let mut search = Search::new(self.context, self.signature, &mut self.unifier);
-        let found = match search.answer(wanted) {
+        let found = match search.answer(wanted, 0) {
             Ok(Answer::Waits) => {
                 self.waiting.push(waiting);
                 return;

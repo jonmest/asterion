@@ -1,14 +1,12 @@
 //! Associated types as they are written, as in `I.Item` (TYP-34).
 
-use asterion_diag::Report;
-use asterion_resolve::{ParamId, TypeDefinition};
+use asterion_resolve::ParamId;
 use asterion_span::{ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
 
 use crate::traits::bounds;
 use crate::traits::bounds::{Fixed, Known, WrittenIn};
 use crate::types::ty::{Associated, Ty, TyId};
-use crate::types::written;
 use crate::types::written::{Replaced, Source, Written};
 
 impl Written<'_, '_> {
@@ -57,13 +55,6 @@ impl Written<'_, '_> {
             ),
             [] => "does not exist, because no trait of this type parameter has it".to_owned(),
             [by] => match bounds::known(&generic.bounds, by, name, &self.context) {
-                Known::Open if self.is_in_type_definition() => {
-                    let what = "types of type parameters in records and variants are";
-                    let place = self.place(self.origin.unwrap_or(node));
-                    let report = Report::new(SpecRule::TYP_34, place, written::not_supported(what));
-                    let error = self.report(report);
-                    return self.types.error(error);
-                }
                 Known::Open => {
                     let of = *of;
                     return self.add(Ty::Associated(Associated { of, by, name }), node);
@@ -88,13 +79,6 @@ impl Written<'_, '_> {
         let message = format!("`{of_name}.{text}` {problem}");
         let error = self.error(SpecRule::TYP_34, node, message);
         self.types.error(error)
-    }
-
-    /// Whether the declaration is a record, a sum type, or an `opaque` type. Their values would
-    /// have to find out what such a type stands for wherever they are taken apart.
-    fn is_in_type_definition(&self) -> bool {
-        let declared = self.context.declared(self.item);
-        declared.is_some_and(|declared| !matches!(declared.definition, TypeDefinition::Alias(_)))
     }
 
     /// The type that a bound of `of` fixes.

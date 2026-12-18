@@ -57,7 +57,3 @@ fn get() -> Option[String] { handle Cache.get(fn() 1) { Cache.get(_) => resume(N
 ----
 type Sorted[T: Ord] = { items: Array[T] }
 effect Store { fn put[T](items: Sorted[T]) -> Unit }
-----
-type Firsts[I: Iter] = { first: Option[I.Item] }
-type Opt[I: Iter] = Option[I.Item]
-type Wrapped[I: Iter] = One(Opt[I]) | Other

@@ -7,8 +7,8 @@ use asterion_spec::SpecRule;
 
 use crate::checked::Creator;
 use crate::checker::Checker;
+use crate::code::calls;
 use crate::code::constructors::{Content, TypedField};
-use crate::code::{calls, constructors};
 use crate::types::mismatch::{Because, Want};
 use crate::types::ty::{Ty, TyId};
 use crate::types::unify::VariableKind;
@@ -175,8 +175,7 @@ impl Checker<'_, '_> {
             item,
             variant: None,
         };
-        let types = &mut self.unifier.types;
-        constructors::content(creator, &arguments, self.context, types)
+        self.content(creator, &arguments, node)
             .and_then(|content| Record::from_content(item.name, content))
             .ok_or_else(|| self.no_record(ty, node))
     }

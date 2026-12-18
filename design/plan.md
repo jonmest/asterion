@@ -23,7 +23,7 @@ Step 4 has these parts, in this order:
 
 | Part | What works afterwards | Status |
 |---|---|---|
-| 1. Traits | `trait`, `impl`, `[T: Show]`, functions with a body in a trait, `trait Ord: Eq`, `type Item` | done |
+| 1. Traits | `trait`, `impl`, `[T: Show]`, functions with a body in a trait, `trait Ord: Eq`, `type Item`, and `I.Item` in the fields of types | done. `deriving` cannot ask for a trait of `I.Item`, so such a field needs a bound that fixes the type, or an implementation by hand |
 | 2. Standard traits | `==`, `<`, and `+` on all types that implement them, `==` for text, and `deriving (Eq, Ord, Debug)` | done |
 | 3. Text | `"${order}"`, ordering text, functions such as `i32.parse`, and every failure with `Display` can leave `main` | done |
 | 4. Variables and loops | `let mut`, assignments, `while`, `while let`, `break`, `continue`, `return`, and `let` outside of functions | done |

@@ -5,17 +5,20 @@
 //! useful if it fits values that no row before it fits. A `match` forgets a value if `_` after its
 //! last arm would be useful. (Maranget, "Warnings for pattern matching", 2007)
 
+use std::convert::Infallible;
 use std::iter;
 
-use asterion_resolve::{Primitive, Sign, TypeDefinition};
-use asterion_span::{ItemId, Symbol};
+use asterion_resolve::{Primitive, Sign, Signature, TypeDefinition};
+use asterion_span::{ItemId, NodeId, Symbol, UnorderedMap};
 
 use crate::checked::Creator;
 use crate::code::constructors;
 use crate::code::constructors::Content;
 use crate::context::{Context, List};
+use crate::traits::search::Search;
 use crate::types::limits::{MATCH_DEPTH, MATCH_STEPS};
-use crate::types::ty::{Ty, TyId, Types};
+use crate::types::ty::{Ty, TyId};
+use crate::types::unify::Unifier;
 
 /// When an arm is used.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -70,7 +73,13 @@ pub(crate) struct Coverage<'program, 'types> {
     pub(crate) context: Context<'program>,
     /// The declaration that contains the patterns.
     pub(crate) item: ItemId,
-    pub(crate) types: &'types mut Types,
+    /// The declaration's own signature, which says what its type parameters implement.
+    pub(crate) signature: &'types Signature,
+    /// Holds the types, which contain no variables.
+    pub(crate) unifier: &'types mut Unifier,
+    /// The types of [`Coverage::simplified`] that were already found, because the same parts are
+    /// asked for again and again.
+    pub(crate) simplified: UnorderedMap<TyId, TyId>,
     pub(crate) steps: usize,
 }
 
@@ -242,6 +251,30 @@ impl Coverage<'_, '_> {
         }))
     }
 
+    /// The type with what types such as `I.Item` stand for, where an implementation says it
+    /// (TYP-34). Problems with them were reported while the types were found out.
+    fn simplified(&mut self, ty: TyId) -> TyId {
+        if let Some(simple) = self.simplified.get(&ty) {
+            return *simple;
+        }
+        let mut search = Search::new(self.context, self.signature, self.unifier);
+        let simple = match search.simplify(ty, NodeId::ROOT, &mut Vec::new()) {
+            Ok(simple) if simple != ty => self.known(simple),
+            Ok(_) | Err(_) => ty,
+        };
+        self.simplified.insert(ty, simple);
+        simple
+    }
+
+    /// The type with what its variables stand for. Implementations that were looked at for a
+    /// type such as `Array[Bool].Item` leave them behind.
+    fn known(&mut self, ty: TyId) -> TyId {
+        let ty = self.unifier.resolve(ty);
+        let content = self.unifier.types.get(ty).clone();
+        let Ok(content) = content.with_parts(|part| Ok::<_, Infallible>(self.known(part)));
+        self.unifier.types.add(content)
+    }
+
     /// Whether patterns here can look into a type. Every module can look into lists.
     fn is_open(&self, item: ItemId) -> bool {
         let list = self.context.list().map(|list| list.item);
@@ -254,14 +287,14 @@ impl Coverage<'_, '_> {
         // Nothing can contain a value that does not exist, such as the `Err` of `Result[T, Never]`.
         heads.retain(|head| {
             let parts = self.parts(*head, ty);
-            let mut parts = parts.iter().map(|part| self.types.get(*part));
+            let mut parts = parts.iter().map(|part| self.unifier.types.get(*part));
             !parts.any(|part| *part == Ty::Primitive(Primitive::Never))
         });
         Some(heads)
     }
 
     fn declared_heads(&self, ty: TyId) -> Option<Vec<Head>> {
-        match self.types.get(ty) {
+        match self.unifier.types.get(ty) {
             Ty::Primitive(Primitive::Bool) => Some(vec![Head::Bool(true), Head::Bool(false)]),
             Ty::Primitive(Primitive::Never) => Some(Vec::new()),
             Ty::Tuple(_) => Some(vec![Head::Tuple]),
@@ -304,7 +337,7 @@ impl Coverage<'_, '_> {
 
     /// The types of the values inside of a value.
     fn parts(&mut self, head: Head, ty: TyId) -> Vec<TyId> {
-        match (head, self.types.get(ty).clone()) {
+        match (head, self.unifier.types.get(ty).clone()) {
             (Head::Tuple, Ty::Tuple(parts)) => parts.into(),
             (Head::Creator(creator), Ty::Array(element)) => {
                 let list = self.context.list();
@@ -316,11 +349,17 @@ impl Coverage<'_, '_> {
                 }
             }
             (Head::Creator(creator), Ty::Named(_, arguments)) => {
-                match constructors::content(creator, &arguments, self.context, self.types) {
+                let types = &mut self.unifier.types;
+                let content = constructors::content(creator, &arguments, self.context, types);
+                let parts = match content {
                     Some(Content::Positional(parts)) => parts.into(),
                     Some(Content::Labeled(fields)) => fields.iter().map(|field| field.ty).collect(),
                     Some(Content::Nothing) | None => Vec::new(),
-                }
+                };
+                parts
+                    .into_iter()
+                    .map(|part| self.simplified(part))
+                    .collect()
             }
             _ => Vec::new(),
         }

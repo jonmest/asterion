@@ -399,11 +399,6 @@ impl<'program, 'state> Written<'program, 'state> {
         Location::node(self.item, node)
     }
 
-    /// Reports a problem of the declaration that is checked.
-    pub(super) fn report(&mut self, report: Report) -> ErrorReported {
-        self.diagnostics.error(report)
-    }
-
     pub(super) fn error(&mut self, rule: SpecRule, node: NodeId, message: String) -> ErrorReported {
         let report = Report::new(rule, self.place(node), message);
         if self.origin.is_some() {
