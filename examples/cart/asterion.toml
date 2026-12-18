@@ -2,6 +2,7 @@
 name = "cart"
 
 [dependencies]
+shop_api = { path = "../shop_api" }
 ui = { path = "../ui" }
 
 [trust]

@@ -1,79 +1,93 @@
-/// A pretend shop. It answers at once, and keeps nothing.
+/// A pretend shop. It answers at once, and keeps nothing. Orders reach it as JSON text, as they
+/// would over a network.
 
-/// An amount of money, in cents.
-pub opaque type Money = i64 deriving (Eq, Ord, Debug)
-
-pub fn cents(amount: i64) -> Money { Money(amount) }
-
-pub let no_money: Money = Money(0)
-
-pub fn times(price: Money, count: i32) -> Money {
-  let Money(amount) = price
-  Money(amount * count.to_i64())
-}
-
-impl Add for Money {
-  fn add(self, other: Self) -> Self {
-    let Money(a) = self
-    let Money(b) = other
-    Money(a + b)
-  }
-}
-
-impl Display for Money {
-  fn display(self) -> String {
-    let Money(amount) = self
-    let sign = if amount < 0 { "-" } else { "" }
-    // The parts are calculated before the sign is removed, so that the smallest number works.
-    let euros = if amount < 0 { 0 - amount / 100 } else { amount / 100 }
-    let rest = if amount < 0 { 0 - amount % 100 } else { amount % 100 }
-    if rest < 10 { "${sign}${euros}.0${rest} €" } else { "${sign}${euros}.${rest} €" }
-  }
-}
+import shop_api with Money, NewOrder, OrderError, OrderId, money, no_money, order_id
+import std/decimal with Decimal
+import std/json
 
 pub type Product = { name: String, price: Money } deriving (Eq, Debug)
 
-pub type Item = { product: Product, quantity: i32 } deriving (Eq, Debug)
-
-pub type OrderError =
-  | NoItems
-  /// The shop has fewer of this product than the order wants.
-  | TooMany(String)
+/// Why the shop did not take an order.
+pub type Refusal =
+  /// The text was not the JSON of an order.
+  | Unreadable(String)
+  | Refused(OrderError)
   deriving (Eq, Debug)
-
-/// The most that the shop has of each product.
-pub let stock: i32 = 5
 
 pub fn products() -> Array[Product] {
   [
-    Product { name: "Tea", price: cents(450) },
-    Product { name: "Coffee", price: cents(705) },
-    Product { name: "Cup", price: cents(1200) },
+    Product { name: "Tea", price: price("4.50") },
+    Product { name: "Coffee", price: price("7.05") },
+    Product { name: "Cup", price: price("12") },
   ]
 }
 
-pub fn total(items: Array[Item]) -> Money {
-  items.fold(no_money, fn(sum, item) sum + times(item.product.price, item.quantity))
+/// The amount that the text says, or nothing if it is not an amount of money.
+pub fn price(text: String) -> Money {
+  let amount = match try Decimal.parse(text) {
+    Ok(amount) => amount
+    Err(_) => Decimal.zero()
+  }
+  match try money(amount) {
+    Ok(price) => price
+    Err(_) => no_money
+  }
 }
 
-/// Places the order with the given number, or says why it cannot.
-pub fn place(items: Array[Item], number: i32) -> Result[String, OrderError] {
-  if items.len() == 0 { return Err(NoItems) }
-  for item in items {
-    if item.quantity > stock { return Err(TooMany(item.product.name)) }
+/// `count` times the price.
+pub fn times(price: Money, count: i32) -> Money {
+  let mut sum = no_money
+  let mut done = 0
+  while done < count {
+    sum = sum + price
+    done = done + 1
   }
-  Ok("A-${1000 + number}")
+  sum
+}
+
+/// The amount with two decimals, such as `4.50 €`.
+pub fn shown(amount: Money) -> String {
+  let text = "${amount}"
+  match text.split_once(".") {
+    None => "${text}.00 €"
+    Some((whole, cents)) if cents.byte_len() == 1 => "${whole}.${cents}0 €"
+    Some(_) => "${text} €"
+  }
+}
+
+/// Places the order that `text` is the JSON of, with the given number, or says why it cannot.
+pub fn place(text: String, number: i32) -> Result[OrderId, Refusal] {
+  let order: NewOrder = match try json.decode_text(text) {
+    Ok(order) => order
+    Err(error) => return Err(Unreadable("${error}"))
+  }
+  if order.items.len() == 0 { return Err(Refused(NoItems)) }
+  // An order ID has 26 characters.
+  let digits = "${1000 + number}"
+  match try order_id("ORDER-${"0".repeat(20 - digits.byte_len())}${digits}") {
+    Ok(id) => Ok(id)
+    Err(problem) => Err(Unreadable(problem))
+  }
 }
 
 test "money is shown with two decimals" {
-  assert("${cents(705)}" == "7.05 €")
-  assert("${cents(1200)}" == "12.00 €")
-  assert("${cents(-50)}" == "-0.50 €" && "${cents(-105)}" == "-1.05 €")
+  assert(shown(price("7.05")) == "7.05 €")
+  assert(shown(price("4.50")) == "4.50 €")
+  assert(shown(price("12")) == "12.00 €")
+  assert(shown(times(price("4.50"), 3)) == "13.50 €")
 }
 
-test "the shop refuses orders that it cannot fulfil" {
-  let tea = Product { name: "Tea", price: cents(450) }
-  assert(place([], 1) == Err(NoItems))
-  assert(place([Item { product: tea, quantity: 6 }], 1) == Err(TooMany("Tea")))
-  assert(place([Item { product: tea, quantity: 5 }], 1) == Ok("A-1001"))
+test "the shop reads an order from JSON" {
+  let order = "{\"items\":[{\"product\":\"Tea\",\"quantity\":2,\"price\":\"4.5\"}],\"note\":null}"
+  assert((place(order, 1)).is_ok())
+  assert(place("{\"items\":[],\"note\":null}", 1) == Err(Refused(NoItems)))
+}
+
+test "the shop refuses what is not an order" {
+  let too_many =
+    "{\"items\":[{\"product\":\"Tea\",\"quantity\":100,\"price\":\"4.5\"}],\"note\":null}"
+  assert(
+    place(too_many, 1) == Err(Unreadable("items[0].quantity: the quantity must be 1 to 99")),
+  )
+  assert(place("{}", 1) == Err(Unreadable("the field `items` is missing")))
 }

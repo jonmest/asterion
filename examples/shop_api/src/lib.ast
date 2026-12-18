@@ -1,0 +1,63 @@
+/// Types and API shared by the shop's frontend and backend.
+
+import std/decimal with Decimal
+
+pub opaque type OrderId = String
+  deriving (Eq, Ord, Debug, Display, Encode, Decode(order_id))
+
+pub fn order_id(text: String) -> OrderId does Fail[String] {
+  if text.byte_len() == 26 { OrderId(text) } else { Fail.raise("an order ID has 26 characters") }
+}
+
+pub opaque type Quantity = i32
+  deriving (Eq, Ord, Debug, Display, Encode, Decode(quantity))
+
+pub fn quantity(count: i32) -> Quantity does Fail[String] {
+  if count >= 1 && count <= 99 {
+    Quantity(count)
+  } else {
+    Fail.raise("the quantity must be 1 to 99")
+  }
+}
+
+pub opaque type Money = Decimal
+  deriving (Eq, Ord, Debug, Display, Encode, Decode(money))
+
+pub fn money(amount: Decimal) -> Money does Fail[String] {
+  if amount.decimal_places() <= 2 { Money(amount) } else { Fail.raise("at most two decimals") }
+}
+
+pub let no_money: Money = Money(Decimal.zero())
+
+impl Add for Money {
+  fn add(self, other: Self) -> Self {
+    let Money(a) = self
+    let Money(b) = other
+    Money(a + b)
+  }
+}
+
+pub type Item = { product: String, quantity: Quantity, price: Money }
+  deriving (Eq, Debug, Codec)
+
+pub type NewOrder = { items: Array[Item], note: Option[String] }
+  deriving (Eq, Debug, Codec)
+
+pub type OrderError =
+  | NoItems
+  | AlreadyPaid
+  | NotFound
+  deriving (Eq, Debug, Codec)
+
+pub type OrderStatus = | Open | Paid | Cancelled
+  deriving (Eq, Debug, Codec)
+
+/// The answers are sent over the network, so a refused order is a value and not a `Fail`.
+pub effect OrderApi {
+  fn place(order: NewOrder) -> Result[OrderId, OrderError]
+  fn status(id: OrderId) -> Result[OrderStatus, OrderError]
+} deriving (Remote)
+
+test "a quantity is never zero" {
+  assert((try quantity(0)).is_err())
+}
