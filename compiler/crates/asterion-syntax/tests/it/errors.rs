@@ -99,3 +99,14 @@ fn declarations_after_a_mistake_are_still_found() {
         [SyntaxKind::Fn, SyntaxKind::Fn, SyntaxKind::TypeDecl]
     );
 }
+
+// [GRM-12]
+#[test]
+fn a_closure_as_an_operand_needs_parentheses() {
+    let shown = errors(Entry::Fragment, "let a = 1 + fn(x) x");
+    assert_eq!(
+        shown,
+        "1:13 GRM-12 put parentheses around code that starts with `fn`\n"
+    );
+    assert_eq!(errors(Entry::Fragment, "let a = 1 + (fn(x) x)(2)"), "");
+}

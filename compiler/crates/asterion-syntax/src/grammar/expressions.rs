@@ -226,7 +226,7 @@ fn unary(p: &mut Parser<'_>) -> Option<Value> {
 }
 
 fn postfix(p: &mut Parser<'_>) -> Option<Value> {
-    if p.at_any(GREEDY) {
+    if p.at_any(GREEDY) || p.at_closure() {
         let what = p.current().description();
         p.error(
             SpecRule::GRM_12,
