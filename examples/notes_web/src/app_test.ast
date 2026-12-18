@@ -137,10 +137,8 @@ test "adding posts the draft as JSON, and the new note reloads the list" {
 test "a 400 for a new note shows the server's text next to the form and keeps the draft" {
   let filled = { shown([]) with draft: NoteInput { title: " ", text: "tea" } }
   let (adding, cmd) = app.update(filled, Add)
-  let (refused_model, none) = app.update(
-    adding,
-    answer_of(cmd, refused(400, "a note needs a title")),
-  )
+  let (refused_model, none) =
+    app.update(adding, answer_of(cmd, refused(400, "a note needs a title")))
   assert(refused_model.draft_error == Some("a note needs a title"))
   assert(refused_model.draft == filled.draft && !refused_model.is_adding)
   assert(is_nothing(none))
@@ -164,10 +162,8 @@ test "editing changes the note in place with PUT, and Cancel leaves it" {
   assert(request.method == Put && request.url == "http://notes.test/notes/1")
   assert(request.body == json_body(NoteInput { title: "Black tea", text: "strong" }))
   let changed = note(1, "Black tea", "strong")
-  let (saved, reload) = app.update(
-    saving,
-    answer_of(cmd, json_answer(200, json.encode_text(changed))),
-  )
+  let (saved, reload) =
+    app.update(saving, answer_of(cmd, json_answer(200, json.encode_text(changed))))
   assert(saved.editing == None)
   assert(request_of(reload) == http.request(Get, "http://notes.test/notes"))
   let (cancelled, none) = app.update(texted, CancelEdit)
@@ -206,10 +202,8 @@ test "deleting asks first, then sends DELETE and reloads" {
   let (deleting, cmd) = app.update(asking, Delete(1))
   assert(deleting.confirming == None)
   assert(request_of(cmd) == http.request(Delete, "http://notes.test/notes/1"))
-  let (deleted, reload) = app.update(
-    deleting,
-    answer_of(cmd, json_answer(200, json.encode_text(tea))),
-  )
+  let (deleted, reload) =
+    app.update(deleting, answer_of(cmd, json_answer(200, json.encode_text(tea))))
   assert(deleted.problem == None)
   assert(request_of(reload) == http.request(Get, "http://notes.test/notes"))
 }

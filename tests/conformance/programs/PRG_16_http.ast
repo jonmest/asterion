@@ -178,10 +178,7 @@ test "with_stream exposes stream fields and closes on return and Fail" {
     })
     let failed: Result[Unit, String] = try {
       let _: Result[Unit, HttpError] = try http.with_stream(
-        http.request(
-          Get,
-          "https://example.test/parts",
-        ),
+        http.request(Get, "https://example.test/parts"),
         fn(stream) {
           let _ = stream.status()
           Fail.raise("stop early")

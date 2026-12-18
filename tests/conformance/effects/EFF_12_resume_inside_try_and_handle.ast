@@ -266,9 +266,7 @@ test "defer around resume runs in order" {
     }
   })
   assert(result == 10)
-  assert(
-    steps == ["try start", "after resume 10", "try defer", "clause end 10", "clause defer"],
-  )
+  assert(steps == ["try start", "after resume 10", "try defer", "clause end 10", "clause defer"])
 }
 
 test "defer order around resume while waiting" {

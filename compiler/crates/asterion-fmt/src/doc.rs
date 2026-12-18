@@ -2,6 +2,7 @@
 //! them do.
 
 use std::iter;
+use std::rc::Rc;
 
 /// Text with optional line breaks.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -31,6 +32,15 @@ pub(crate) enum Doc {
     Value(Box<Doc>),
     /// A comment that goes to the end of the current line.
     LineSuffix(String),
+    /// `before` on one line and the start of `last` right after it, as in `f(a, fn() {`, if that
+    /// fits. Otherwise `otherwise`.
+    Hug {
+        before: Box<Doc>,
+        last: Box<Doc>,
+        otherwise: Box<Doc>,
+    },
+    /// A piece that is also used somewhere else, such as in both ways of writing a [`Self::Hug`].
+    Shared(Rc<Doc>),
 }
 
 impl Doc {
@@ -62,6 +72,8 @@ impl Doc {
             Self::Group { broken, .. } => *broken,
             Self::Concat(parts) => parts.iter().any(Self::forces_break),
             Self::Indent(content) | Self::Value(content) => content.forces_break(),
+            Self::Hug { otherwise, .. } => otherwise.forces_break(),
+            Self::Shared(content) => content.forces_break(),
             Self::Text(text) => text.contains('\n'),
             Self::Line | Self::SoftLine | Self::Blank | Self::IfBroken { .. } => false,
         }
@@ -150,6 +162,7 @@ impl<'doc> Printer<'doc> {
                 self.end_line();
                 self.out.push('\n');
             }
+            Doc::Shared(content) => self.pieces.push(piece.with(content)),
             Doc::Concat(parts) => {
                 let parts = parts.iter().rev();
                 self.pieces.extend(parts.map(|part| piece.with(part)));
@@ -168,28 +181,51 @@ impl<'doc> Printer<'doc> {
                     doc: content,
                 });
             }
-            Doc::Value(content) => {
-                let next_line = indent + INDENT;
-                let moves = mode == Mode::Broken
-                    && !content.forces_break()
-                    && !self.fits(content, self.column + 1)
-                    && self.fits(content, next_line);
-                if moves {
-                    let piece = Piece {
-                        indent: next_line,
-                        ..piece
-                    };
-                    self.pieces.push(piece.with(content));
-                    self.piece(piece.with(&Doc::HardLine));
-                } else {
-                    self.pieces.push(piece.with(content));
-                    self.text(" ");
-                }
-            }
+            Doc::Value(content) => self.value(piece, content),
             Doc::IfBroken { broken, flat } => {
                 self.text(if mode == Mode::Broken { broken } else { flat });
             }
             Doc::LineSuffix(comment) => self.suffixes.push(comment),
+            Doc::Hug {
+                before,
+                last,
+                otherwise,
+            } => self.hug(piece, [before, last, otherwise]),
+        }
+    }
+
+    /// Prints `content` after `=` or `=>`, on the next line if it fits there in one piece but not
+    /// on this line.
+    fn value(&mut self, piece: Piece<'doc>, content: &'doc Doc) {
+        let next_line = piece.indent + INDENT;
+        let moves = piece.mode == Mode::Broken
+            && !content.forces_break()
+            && !self.fits(content, self.column + 1)
+            && self.fits(content, next_line);
+        if moves {
+            let piece = Piece {
+                indent: next_line,
+                ..piece
+            };
+            self.pieces.push(piece.with(content));
+            self.piece(piece.with(&Doc::HardLine));
+        } else {
+            self.pieces.push(piece.with(content));
+            self.text(" ");
+        }
+    }
+
+    /// Prints a [`Doc::Hug`].
+    fn hug(&mut self, piece: Piece<'doc>, [before, last, otherwise]: [&'doc Doc; 3]) {
+        let pieces = vec![(Mode::Flat, before), (piece.mode, last)];
+        if self.fits_all(pieces, self.column, &self.pieces) {
+            self.pieces.push(piece.with(last));
+            self.pieces.push(Piece {
+                mode: Mode::Flat,
+                ..piece.with(before)
+            });
+        } else {
+            self.pieces.push(piece.with(otherwise));
         }
     }
 
@@ -213,14 +249,30 @@ impl<'doc> Printer<'doc> {
     /// Whether `content` fits on one line if it starts at `column`, together with what follows up to
     /// the next place where a line can break.
     fn fits(&self, content: &'doc Doc, column: usize) -> bool {
+        self.fits_all(vec![(Mode::Flat, content)], column, &self.pieces)
+    }
+
+    /// Like [`Self::fits`], for several pieces, each with its own mode. The first is printed first.
+    /// `following` is what comes after them, the next piece last.
+    fn fits_all(
+        &self,
+        mut pieces: Vec<(Mode, &'doc Doc)>,
+        column: usize,
+        following: &[Piece<'doc>],
+    ) -> bool {
         let mut left = self.width.saturating_sub(column);
-        let mut pieces = vec![(Mode::Flat, content)];
-        let mut following = self.pieces.iter().rev();
-        let mut next = |pieces: &mut Vec<_>| {
-            let next = pieces.pop();
-            next.or_else(|| following.next().map(|piece| (piece.mode, piece.doc)))
-        };
-        while let Some((mode, doc)) = next(&mut pieces) {
+        pieces.reverse();
+        let mut following = following.iter().enumerate().rev();
+        loop {
+            let (mode, doc) = match pieces.pop() {
+                Some(next) => next,
+                None => match following.next() {
+                    // A value that would go on the next line ends this one.
+                    Some((index, piece)) if self.moves(*piece, index) => return true,
+                    Some((_, piece)) => (piece.mode, piece.doc),
+                    None => return true,
+                },
+            };
             let text = match doc {
                 Doc::Text(text) => text.as_str(),
                 Doc::Line if mode == Mode::Flat => " ",
@@ -237,7 +289,14 @@ impl<'doc> Printer<'doc> {
                     pieces.extend(parts.iter().rev().map(|part| (mode, part)));
                     ""
                 }
-                Doc::Indent(content) => {
+                Doc::Indent(content)
+                | Doc::Hug {
+                    otherwise: content, ..
+                } => {
+                    pieces.push((mode, content));
+                    ""
+                }
+                Doc::Shared(content) => {
                     pieces.push((mode, content));
                     ""
                 }
@@ -262,7 +321,18 @@ impl<'doc> Printer<'doc> {
             }
             left = rest;
         }
-        true
+    }
+
+    /// Whether `piece`, at `index` in the pieces that are still to be printed, is a value that
+    /// would go on the next line because it fits there in one piece.
+    fn moves(&self, piece: Piece<'doc>, index: usize) -> bool {
+        let Doc::Value(content) = piece.doc else {
+            return false;
+        };
+        let after = self.pieces.get(..index).unwrap_or_default();
+        piece.mode == Mode::Broken
+            && !content.forces_break()
+            && self.fits_all(vec![(Mode::Flat, content)], piece.indent + INDENT, after)
     }
 }
 

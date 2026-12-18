@@ -88,3 +88,82 @@ fn the_names_of_an_import_follow_with() {
     let commented = "import ui/html with\n  // the page\n  Html,\n  button // a button\n";
     assert_eq!(format(commented), commented);
 }
+
+fn tidy(code: &str) -> String {
+    let formatted = asterion_fmt::format(code).unwrap();
+    assert_eq!(asterion_fmt::format(&formatted).unwrap(), formatted);
+    formatted
+}
+
+// [ARC-24]
+#[test]
+fn effects_that_do_not_fit_fill_the_next_lines() {
+    let effects = "Env, Console, Clock, Files, Http, HttpServer, Async, Fail[String], Fail[FileError], \
+                   Fail[HttpError]";
+    let code = format!("fn main() -> Unit does {effects} {{\n  run()\n}}\n");
+    let filled = "fn main() -> Unit\n  does Env, Console, Clock, Files, Http, HttpServer, Async, \
+                  Fail[String], Fail[FileError],\n    Fail[HttpError] {\n  run()\n}\n";
+    assert_eq!(tidy(&code), filled);
+    let short = "fn main() -> Unit does Env, Fail[FileError], Fail[HttpError] { run() }\n";
+    assert_eq!(tidy(short), short);
+}
+
+// [ARC-24]
+#[test]
+fn a_signature_breaks_at_does_then_at_the_parameters() {
+    let moved = "fn with_items[T, E](first_item: Array[Item], body: fn() -> T does (Http, E)) -> \
+                 Option[T]\n  does (Async, E) {\n  body()\n}\n";
+    let written = "fn with_items[T, E](\n  first_item: Array[Item],\n  body: fn() -> T does (Http, \
+                   E),\n) -> Option[T] does (Async, E) {\n  body()\n}\n";
+    assert_eq!(tidy(written), moved);
+    // The brackets in the type of the result break only after the parameters.
+    let code = "fn position_from[T, E](items: List[T], condition: fn(T) -> Bool does E, start_index: \
+                usize) -> Option[usize] does E { f() }\n";
+    let broken = "fn position_from[T, E](\n  items: List[T],\n  condition: fn(T) -> Bool does E,\n  \
+                  start_index: usize,\n) -> Option[usize] does E { f() }\n";
+    assert_eq!(tidy(code), broken);
+}
+
+// [ARC-24]
+#[test]
+fn calls_are_on_one_line_when_they_fit() {
+    let one_line = "let list: Response = routes.route(http.request(Get, \"/notes\"))\n";
+    // Written on several lines, for example before a rename made it shorter.
+    let spread =
+        "let list: Response = routes.route(\n  http.request(\n    Get,\n    \"/notes\",\n  ),\n)\n";
+    assert_eq!(tidy(spread), one_line);
+    let inner = "let list: Response = routes.route(http.request(\n  Get, \"/notes\"))\n";
+    assert_eq!(tidy(inner), one_line);
+    let commas = "let list: Response = routes.route(http.request(Get, \"/notes\",),)\n";
+    assert_eq!(tidy(commas), one_line);
+    let params = "fn f(\n  a: i32,\n  b: i32,\n) -> i32 { a }\n";
+    assert_eq!(tidy(params), "fn f(a: i32, b: i32) -> i32 { a }\n");
+    // Data written on several lines stays there.
+    let data = "let a: Array[i32] = [\n  1,\n  2,\n]\nlet p: P = P {\n  x: 1,\n  y: 2,\n}\n";
+    assert_eq!(tidy(data), data);
+}
+
+// [ARC-24]
+#[test]
+fn the_last_argument_hugs_the_call_only_if_the_others_fit() {
+    let code = "fn g() -> Unit {\n  let failed: Result[Unit, HttpError] = try http.with_stream(\
+                http.request(Get, \"https://example.test/parts\"), fn(stream) {\n    \
+                stream.status()\n    done()\n  })\n}\n";
+    let broken = "fn g() -> Unit {\n  let failed: Result[Unit, HttpError] = try http.with_stream(\n    \
+                  http.request(Get, \"https://example.test/parts\"),\n    fn(stream) {\n      \
+                  stream.status()\n      done()\n    },\n  )\n}\n";
+    assert_eq!(tidy(code), broken);
+    let hugged = "fn g() -> Unit {\n  Async.scope(fn(s) {\n    s.spawn(fn() work(1))\n    \
+                  s.join_everything()\n  })\n}\n";
+    assert_eq!(tidy(hugged), hugged);
+}
+
+// [ARC-24]
+#[test]
+fn a_value_moves_to_the_next_line_before_its_type_breaks() {
+    let code = "let result: Result[Map[String, Map[String, Array[i32]]], json.DecodeError] = try \
+                json.decode_text_of_an_answer(text)\n";
+    let moved = "let result: Result[Map[String, Map[String, Array[i32]]], json.DecodeError] =\n  \
+                 try json.decode_text_of_an_answer(text)\n";
+    assert_eq!(tidy(code), moved);
+}

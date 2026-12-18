@@ -28,11 +28,7 @@ type NetworkLog = {
   stopped: Array[i32],
 }
 
-fn connection_at(
-  connections: Array[FakeConnection],
-  id: i32,
-  name: String,
-) -> usize {
+fn connection_at(connections: Array[FakeConnection], id: i32, name: String) -> usize {
   match connections.position(fn(entry) entry.id == id) {
     Some(pos) => pos
     None => panic(name)
@@ -46,11 +42,7 @@ fn listener_at(listeners: Array[FakeListener], address: String) -> usize {
   }
 }
 
-fn make_connection(
-  id: i32,
-  peer: String,
-  parts: Array[String],
-) -> FakeConnection {
+fn make_connection(id: i32, peer: String, parts: Array[String]) -> FakeConnection {
   FakeConnection {
     id,
     peer,

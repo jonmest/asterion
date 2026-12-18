@@ -1,5 +1,7 @@
 //! Everything between brackets.
 
+use std::rc::Rc;
+
 use asterion_syntax::{SyntaxElement, SyntaxKind, SyntaxNode, SyntaxToken};
 
 use crate::comments::{self, Content, Entry};
@@ -17,6 +19,8 @@ pub(crate) struct Style {
     broken: &'static str,
     /// What follows the last element on several lines.
     last: &'static str,
+    /// Whether a line break after the opening bracket is kept.
+    written: Written,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -25,17 +29,34 @@ enum Edge {
     Spaced,
 }
 
+/// What a line break after the opening bracket in the code means.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Written {
+    /// The list stays on several lines. Lists of data, such as records, arrays, and statements,
+    /// often are on several lines on purpose.
+    Kept,
+    /// Nothing: the list is on one line if it fits. Otherwise a break that the formatter once
+    /// needed for a longer line would stay forever, and would break every bracket around it too.
+    Ignored,
+}
+
 /// `(a, b)`
 const COMMAS: Style = Style {
     edge: Edge::Tight,
     flat: ",",
     broken: ",",
     last: ",",
+    written: Written::Ignored,
+};
+/// `[a, b]`
+const ITEMS: Style = Style {
+    written: Written::Kept,
+    ..COMMAS
 };
 /// `{ a, b }`
 const FIELDS: Style = Style {
     edge: Edge::Spaced,
-    ..COMMAS
+    ..ITEMS
 };
 /// `{ a; b }`
 const STATEMENTS: Style = Style {
@@ -43,6 +64,7 @@ const STATEMENTS: Style = Style {
     flat: ";",
     broken: "",
     last: "",
+    written: Written::Kept,
 };
 /// `{ a => b, c => d }`
 const ARMS: Style = Style {
@@ -64,14 +86,13 @@ pub(crate) fn style(kind: SyntaxKind) -> Option<Style> {
                 SyntaxKind::PatternList,
                 SyntaxKind::TuplePat,
                 SyntaxKind::TupleExpr,
-                SyntaxKind::ArrayExpr,
-                SyntaxKind::ListPat,
                 SyntaxKind::ArgList,
                 SyntaxKind::ImportList,
                 SyntaxKind::Row,
                 SyntaxKind::ClosureParamList,
             ],
         ),
+        (ITEMS, &[SyntaxKind::ArrayExpr, SyntaxKind::ListPat]),
         (
             FIELDS,
             &[
@@ -132,7 +153,9 @@ pub(crate) fn ungrouped(node: &SyntaxNode, style: Style) -> Doc {
         if node.kind() == SyntaxKind::ImportList {
             return names(node);
         }
-        // A row such as `E` has no brackets.
+        if node.kind() == SyntaxKind::Row {
+            return effects(node);
+        }
         return rules::spaced(node);
     };
     let has_comment = before.iter().any(|child| child.kind().is_comment());
@@ -148,7 +171,7 @@ pub(crate) fn ungrouped(node: &SyntaxNode, style: Style) -> Doc {
         return row(&open, &inside, &variable);
     }
     let entries = comments::entries(inside.into_iter());
-    let content = elements(entries, style);
+    let content = elements(entries, style, &rules::node);
     [prefix, brackets(&open, content, &close, style)].into()
 }
 
@@ -156,7 +179,7 @@ pub(crate) fn ungrouped(node: &SyntaxNode, style: Style) -> Doc {
 fn names(node: &SyntaxNode) -> Doc {
     let style = Style { last: "", ..COMMAS };
     let entries = comments::entries(node.children_with_tokens());
-    match elements(entries, style) {
+    match elements(entries, style, &rules::node) {
         Some(content) => Doc::from([Doc::Line, content]).indent(),
         None => Doc::nothing(),
     }
@@ -167,7 +190,7 @@ fn brackets(open: &SyntaxToken, content: Option<Doc>, close: &SyntaxToken, style
         return [Doc::text(open.text()), Doc::text(close.text())].into();
     };
     let edge = || match style.edge {
-        _ if comments::breaks_after(open) => Doc::HardLine,
+        _ if style.written == Written::Kept && comments::breaks_after(open) => Doc::HardLine,
         Edge::Tight => Doc::SoftLine,
         Edge::Spaced => Doc::Line,
     };
@@ -181,7 +204,7 @@ fn brackets(open: &SyntaxToken, content: Option<Doc>, close: &SyntaxToken, style
 }
 
 /// Formats the elements between brackets, or returns `None` if there are none.
-fn elements(entries: Vec<Entry>, style: Style) -> Option<Doc> {
+fn elements(entries: Vec<Entry>, style: Style, format: &dyn Fn(&SyntaxNode) -> Doc) -> Option<Doc> {
     let count = entries
         .iter()
         .filter(|entry| matches!(entry.content, Content::Element(_)))
@@ -202,7 +225,7 @@ fn elements(entries: Vec<Entry>, style: Style) -> Option<Doc> {
             }
             Content::Element(node) => {
                 position += 1;
-                parts.push(rules::node(&node));
+                parts.push(format(&node));
                 parts.push(if position == count {
                     after_last(&node, count, style)
                 } else {
@@ -229,6 +252,26 @@ fn after_last(node: &SyntaxNode, count: usize, style: Style) -> Doc {
         broken: style.last,
         flat: "",
     }
+}
+
+/// Formats `Http, Log` after `does`. Effects that do not fit on the line go on the next one,
+/// together with as many of the following ones as fit. A line never breaks inside an effect while
+/// the next one still fits.
+fn effects(row: &SyntaxNode) -> Doc {
+    if comments::direct_comments(row).next().is_some() {
+        return comments::verbatim(row);
+    }
+    let mut parts = Vec::new();
+    for effect in row.children() {
+        let effect = rules::node(&effect);
+        if parts.is_empty() {
+            parts.push(effect);
+        } else {
+            let next = Doc::from([Doc::Line, effect]).indent().group();
+            parts.extend([",".into(), next]);
+        }
+    }
+    Doc::Concat(parts)
 }
 
 /// The variable in `{Http | E}`.
@@ -289,7 +332,7 @@ pub(crate) fn update(node: &SyntaxNode) -> Doc {
     }
     let base = rules::join(node.kind(), inside);
     let entries = comments::entries(fields.into_iter().skip(1));
-    let fields = elements(entries, FIELDS).unwrap_or_else(Doc::nothing);
+    let fields = elements(entries, FIELDS, &rules::node).unwrap_or_else(Doc::nothing);
     let content = [
         base,
         " with".into(),
@@ -298,7 +341,8 @@ pub(crate) fn update(node: &SyntaxNode) -> Doc {
     brackets(&open, Some(content.into()), &close, FIELDS).group()
 }
 
-/// Formats arguments. If the last one has its own brackets, only that one breaks:
+/// Formats arguments. If the last one has its own brackets and the others fit on the line before
+/// it, only that one breaks:
 /// ```text
 /// Async.scope(|s| {
 ///   ...
@@ -317,15 +361,45 @@ pub(crate) fn arguments(node: &SyntaxNode) -> Doc {
     {
         return list(node, COMMAS);
     }
-    let mut parts = vec!["(".into()];
+    // Both ways to write the arguments share them, so that nested calls are not formatted twice.
+    let shared: Vec<_> = arguments
+        .iter()
+        .map(|argument| (argument, Rc::new(rules::node(argument))))
+        .collect();
+    let format = |argument: &SyntaxNode| {
+        let found = shared.iter().find(|(node, _)| *node == argument);
+        found.map_or_else(
+            || rules::node(argument),
+            |(_, doc)| Doc::Shared(Rc::clone(doc)),
+        )
+    };
+    let mut before = vec!["(".into()];
     for other in others {
-        parts.extend([rules::node(other), ", ".into()]);
+        before.extend([format(other), ", ".into()]);
     }
-    if parts.iter().any(Doc::forces_break) {
+    if before.iter().any(Doc::forces_break) {
         return list(node, COMMAS);
     }
-    parts.extend([rules::node(last), ")".into()]);
-    Doc::Concat(parts)
+    Doc::Hug {
+        before: Box::new(Doc::Concat(before)),
+        last: Box::new([format(last), ")".into()].into()),
+        otherwise: Box::new(listed(node, &format)),
+    }
+}
+
+/// Formats the arguments all on one line or each on its own, with `format` for each.
+fn listed(node: &SyntaxNode, format: &dyn Fn(&SyntaxNode) -> Doc) -> Doc {
+    let Some(Parts {
+        open,
+        inside,
+        close,
+        ..
+    }) = split(node)
+    else {
+        return list(node, COMMAS);
+    };
+    let content = elements(comments::entries(inside.into_iter()), COMMAS, format);
+    brackets(&open, content, &close, COMMAS).group()
 }
 
 fn is_text(kind: SyntaxKind) -> bool {

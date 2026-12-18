@@ -14,9 +14,7 @@ pub effect Pages {
 
 /// Answers `Pages.load` with a small page after 50 ms, as a real network would. A page called
 /// `missing` does not exist.
-pub fn with_pages[T, E](
-  body: fn() -> T does (Pages, E),
-) -> T does (Async, Fail[String], E) {
+pub fn with_pages[T, E](body: fn() -> T does (Pages, E)) -> T does (Async, Fail[String], E) {
   handle body() {
     Pages.load(name) => {
       Async.sleep(Duration.millis(50))

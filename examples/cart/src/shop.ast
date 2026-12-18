@@ -78,8 +78,6 @@ test "the shop reads an order from JSON" {
 test "the shop refuses what is not an order" {
   let too_many =
     "{\"items\":[{\"product\":\"Tea\",\"quantity\":100,\"price\":\"4.5\"}],\"note\":null}"
-  assert(
-    place(too_many, 1) == Err(Unreadable("items[0].quantity: the quantity must be 1 to 99")),
-  )
+  assert(place(too_many, 1) == Err(Unreadable("items[0].quantity: the quantity must be 1 to 99")))
   assert(place("{}", 1) == Err(Unreadable("the field `items` is missing")))
 }

@@ -6,6 +6,7 @@ use asterion_syntax::{SyntaxElement, SyntaxKind, SyntaxNode};
 
 use crate::comments::{self, Content, Entry};
 use crate::doc::Doc;
+use crate::lists;
 
 /// Formats a whole file. Imports are followed by a blank line.
 pub(crate) fn file(root: &SyntaxNode) -> Doc {
@@ -40,28 +41,51 @@ fn line(entry: Entry) -> Doc {
 }
 
 /// Formats a function declaration. If its signature does not fit on one line, `does` and the
-/// effects go on the next one (GRM-01).
+/// effects go on the next one (GRM-01), and effects that do not fit there either fill the lines
+/// after it. If the signature without them does not fit either, the parameters break, each on its
+/// own line, before anything in the type of the result does.
 pub(super) fn function(function: &SyntaxNode) -> Doc {
     let kind = function.kind();
     if comments::direct_comments(function).next().is_some() {
         return comments::verbatim(function);
     }
     let mut head: Vec<SyntaxElement> = function.children_with_tokens().collect();
-    let Some(does) = head
-        .iter()
-        .position(|child| child.kind() == SyntaxKind::DoesKw)
-    else {
-        return super::spaced(function);
-    };
-    let mut effects = head.split_off(does);
-    let rest = effects.split_off(effects.len().min(2));
-    let effects = Doc::from([Doc::Line, super::join(kind, effects)]);
-    let mut parts = vec![super::join(kind, head), effects.indent().group()];
-    if !rest.is_empty() {
-        parts.push(" ".into());
-        parts.push(super::join(kind, rest));
+    let body = split_at(&mut head, SyntaxKind::Block);
+    let effects = split_at(&mut head, SyntaxKind::DoesKw);
+    let signature = split_at(&mut head, SyntaxKind::ParamList);
+    let mut parts = vec![super::join(kind, head), self::signature(kind, signature)];
+    if !effects.is_empty() {
+        let effects = Doc::from([Doc::Line, super::join(kind, effects)]);
+        parts.push(effects.indent().group());
+    }
+    if !body.is_empty() {
+        parts.extend([" ".into(), super::join(kind, body)]);
     }
     Doc::Concat(parts)
+}
+
+/// Formats `(a: A, b: B) -> T`. The parameters break together with the type of the result, so that
+/// brackets in that type never break while the parameters could.
+fn signature(kind: SyntaxKind, mut children: Vec<SyntaxElement>) -> Doc {
+    let rest = children.split_off(children.len().min(1));
+    let params = children.into_iter().find_map(SyntaxElement::into_node);
+    let Some(params) = params.filter(|params| params.kind() == SyntaxKind::ParamList) else {
+        return super::join(kind, rest);
+    };
+    let params = lists::style(SyntaxKind::ParamList).map_or_else(
+        || super::node(&params),
+        |style| lists::ungrouped(&params, style),
+    );
+    if rest.is_empty() {
+        return params.group();
+    }
+    Doc::from([params, " ".into(), super::join(kind, rest)]).group()
+}
+
+/// Splits `children` before the first one of the given kind, and returns the second part.
+fn split_at(children: &mut Vec<SyntaxElement>, kind: SyntaxKind) -> Vec<SyntaxElement> {
+    let position = children.iter().position(|child| child.kind() == kind);
+    position.map_or_else(Vec::new, |index| children.split_off(index))
 }
 
 /// Formats a type declaration. Variants are either all on one line or each on its own.

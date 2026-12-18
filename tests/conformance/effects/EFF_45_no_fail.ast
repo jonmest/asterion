@@ -2,10 +2,8 @@
 
 effect Log { fn write(step: i32) -> Unit }
 
-fn with_cleanup[T, E: NoFail, X](
-  close: fn() -> Unit does E,
-  body: fn() -> T does (Fail[X], E),
-) -> T does Fail[X], E {
+fn with_cleanup[T, E: NoFail, X](close: fn() -> Unit does E, body: fn() -> T does (Fail[X], E)) -> T
+  does Fail[X], E {
   defer close()
   body()
 }

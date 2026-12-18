@@ -44,11 +44,7 @@ pub fn method_name(method: Method) -> String {
 }
 
 fn json_response(status: u16, body: String) -> Response {
-  http.with_header(
-    http.response(status, body),
-    "content-type",
-    "application/json; charset=utf-8",
-  )
+  http.with_header(http.response(status, body), "content-type", "application/json; charset=utf-8")
 }
 
 fn error_response(status: u16, message: String) -> Response {

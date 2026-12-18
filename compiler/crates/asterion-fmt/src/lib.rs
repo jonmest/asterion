@@ -1,8 +1,9 @@
 //! Formats Asterion code in the one official style (ARC-24).
 //!
 //! Short code stays on one line and long code is split at the outermost brackets first. Three things
-//! are kept as they were written: single blank lines, a line break after an opening bracket, and
-//! line breaks before `|>`, `.call()`, and `| Variant`.
+//! are kept as they were written: single blank lines, a line break after the opening bracket of a
+//! block, record, array, or `match`, and line breaks before `|>`, `.call()`, and `| Variant`. Other
+//! brackets, such as those of calls, parameters, and types, break only if the line is too long.
 
 mod comments;
 mod doc;
