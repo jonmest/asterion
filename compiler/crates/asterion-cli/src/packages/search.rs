@@ -423,7 +423,7 @@ fn inside_checkout(checkout: &Path, around: &Path, path: &str) -> Result<PathBuf
 
 /// The folder of a package from Git in `commit`, inside `checkout`. A `path` has to stay inside
 /// the checkout and go through no link.
-fn git_folder(
+pub(crate) fn git_folder(
     from: &Path,
     name: &str,
     checkout: &Path,

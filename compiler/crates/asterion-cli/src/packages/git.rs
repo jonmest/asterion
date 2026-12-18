@@ -13,18 +13,7 @@ use crate::packages::manifest::Commit;
 /// Settings for every call of Git: no program that a repository names runs, a link in a
 /// repository becomes an ordinary file, so that it cannot point out of its folder, and the ends of
 /// lines stay as they are, so that the content is the same on every system.
-const SAFE: [&str; 20] = [
-    // Only these ways to reach a repository. For every other one, Git would run a program.
-    "-c",
-    "protocol.allow=never",
-    "-c",
-    "protocol.https.allow=always",
-    "-c",
-    "protocol.ssh.allow=always",
-    "-c",
-    "protocol.git.allow=always",
-    "-c",
-    "protocol.file.allow=always",
+const SAFE: [&str; 10] = [
     "-c",
     "core.hooksPath=/dev/null",
     "-c",
@@ -36,6 +25,10 @@ const SAFE: [&str; 20] = [
     "-c",
     "submodule.recurse=false",
 ];
+
+/// The only ways to reach a repository. For every other one, Git would run a program. This
+/// variable counts more than every setting of Git, also those of the user.
+const PROTOCOLS: &str = "http:https:ssh:git:file";
 
 /// What Git reads from its surroundings about another repository.
 const OUTSIDE: [&str; 7] = [
@@ -116,12 +109,6 @@ pub(crate) fn checkout(commit: &Commit) -> Result<PathBuf, GitError> {
     finished.map(|()| folder)
 }
 
-/// The folder of the package in the files of a commit.
-pub(crate) fn folder_in(checkout: &Path, commit: &Commit) -> PathBuf {
-    let inside = commit.folder.iter();
-    inside.fold(checkout.to_owned(), |folder, inside| folder.join(inside))
-}
-
 fn fetch(commit: &Commit, work: &Path) -> Result<(), GitError> {
     git(work, &["init", "--quiet", "--template="])?;
     // A repository can name a filter from the settings of the user for its files, which is a
@@ -152,6 +139,7 @@ fn git(folder: &Path, arguments: &[&str]) -> Result<(), GitError> {
     command.args(SAFE).arg("-C").arg(folder).args(arguments);
     // Git fails instead of asking for a password in the middle of a build.
     command.env("GIT_TERMINAL_PROMPT", "0");
+    command.env("GIT_ALLOW_PROTOCOL", PROTOCOLS);
     // Git may run inside of another call of Git, such as a hook, which tells it where its
     // repository is. The one here is always the folder that it gets.
     for name in OUTSIDE {

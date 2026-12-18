@@ -64,6 +64,20 @@ impl Version {
         Some(self.numbers.least_after(number))
     }
 
+    /// What a version after this one has to be, when its changes need `least`, as words after
+    /// "it has to be". A version with a tag promises nothing, so a later one with the same
+    /// numbers is always enough (PKG-14).
+    pub(crate) fn needs_after(&self, least: Numbers) -> String {
+        match (self.tag.is_empty(), least > self.numbers) {
+            (false, true) => format!(
+                "a later version with the numbers {}, or at least {least}",
+                self.numbers
+            ),
+            (true, true) => format!("at least {least}"),
+            (true | false, false) => format!("higher than {self}"),
+        }
+    }
+
     /// Whether the numbers of this version are `least` or higher. A tag does not count: compared
     /// with other versions, a version counts as its three numbers (PKG-14).
     pub(crate) fn at_least(&self, least: Numbers) -> bool {

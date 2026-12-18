@@ -42,6 +42,12 @@ pub(crate) enum WorkspaceError {
         path: PathBuf,
         member: String,
     },
+    /// A package in the list that is below another workspace inside of this one.
+    Nested {
+        path: PathBuf,
+        member: String,
+        inner: PathBuf,
+    },
     /// A folder in the list without an `asterion.toml` of a package.
     NoPackage {
         path: PathBuf,
@@ -76,6 +82,17 @@ impl Display for WorkspaceError {
                 "{}: the package `{member}` has to be a folder inside the workspace, without `..`",
                 path.display()
             ),
+            Self::Nested {
+                path,
+                member,
+                inner,
+            } => write!(
+                f,
+                "{}: the package `{member}` is inside of another workspace, {}, and a package \
+                 belongs to the nearest workspace above it: list it there, or move it",
+                path.display(),
+                inner.display()
+            ),
             Self::Twice { path, member } => write!(
                 f,
                 "{}: the package `{member}` is in the list twice",
@@ -101,9 +118,9 @@ impl Display for WorkspaceError {
     }
 }
 
-/// The folders that `[workspace]` in this file lists. `None` if the file is not there, or is the
+/// The content of this file, if it has `[workspace]`. `None` if the file is not there, or is the
 /// file of a package.
-fn listed(file: &Path) -> Result<Option<Vec<String>>, WorkspaceError> {
+fn table(file: &Path) -> Result<Option<Table>, WorkspaceError> {
     let failed = |error| WorkspaceError::Read {
         path: file.to_owned(),
         error,
@@ -119,6 +136,24 @@ fn listed(file: &Path) -> Result<Option<Vec<String>>, WorkspaceError> {
         .map_err(|error| failed(io::Error::new(ErrorKind::InvalidData, error)))?;
     // A file that is not TOML is reported where it is read as the file of a package.
     let Ok(table) = text.parse::<Table>() else {
+        return Ok(None);
+    };
+    Ok(Some(table).filter(|table| table.contains_key("workspace")))
+}
+
+/// The texts in the list of a workspace, also if the file has mistakes.
+fn named(table: &Table) -> Vec<&str> {
+    let packages = table
+        .get("workspace")
+        .and_then(|workspace| workspace.get("packages"));
+    let packages = packages.and_then(Value::as_array).into_iter().flatten();
+    packages.filter_map(Value::as_str).collect()
+}
+
+/// The folders that `[workspace]` in this file lists. `None` if the file is not there, or is the
+/// file of a package.
+fn listed(file: &Path) -> Result<Option<Vec<String>>, WorkspaceError> {
+    let Some(table) = table(file)? else {
         return Ok(None);
     };
     let Some(workspace) = table.get("workspace") else {
@@ -167,6 +202,10 @@ pub(crate) fn at(folder: &Path) -> Result<Option<Workspace>, WorkspaceError> {
     for member in listed {
         let path = file.clone();
         let inside = folder.join(&member);
+        let is_workspace = is_inside(&member) && listed_in(&inside)?.is_some();
+        if is_workspace || (is_inside(&member) && !disk::is_file(&inside.join(FILE))) {
+            return Err(WorkspaceError::NoPackage { path, member });
+        }
         // A link could lead out of the workspace, to a package with another `asterion.lock`.
         let full = disk::full_path(&inside).ok();
         let Some(full) = full.filter(|full| is_inside(&member) && full.starts_with(&root)) else {
@@ -175,9 +214,12 @@ pub(crate) fn at(folder: &Path) -> Result<Option<Workspace>, WorkspaceError> {
         if seen.contains(&full) {
             return Err(WorkspaceError::Twice { path, member });
         }
-        let is_workspace = listed_in(&inside)?.is_some();
-        if is_workspace || !disk::is_file(&inside.join(FILE)) {
-            return Err(WorkspaceError::NoPackage { path, member });
+        if let Some(inner) = between(folder, &member) {
+            return Err(WorkspaceError::Nested {
+                path,
+                member,
+                inner,
+            });
         }
         seen.push(full);
         members.push(inside);
@@ -192,6 +234,16 @@ fn listed_in(folder: &Path) -> Result<Option<Vec<String>>, WorkspaceError> {
     listed(&folder.join(FILE))
 }
 
+/// The folder of a workspace between `folder` and its package `member`, if there is one. The
+/// package would belong to that one, and use its `asterion.lock`.
+fn between(folder: &Path, member: &str) -> Option<PathBuf> {
+    let member = folder.join(member);
+    let above = member.ancestors().skip(1);
+    let inner = above.take_while(|inner| *inner != folder);
+    let has_workspace = |inner: &&Path| matches!(table(&inner.join(FILE)), Ok(Some(_)));
+    inner.into_iter().find(has_workspace).map(Path::to_owned)
+}
+
 /// The workspace that the package in the folder `path` belongs to: the nearest folder above it
 /// with a workspace. `None` if that one does not list the package, or if there is none.
 fn above(path: &Path) -> Result<Option<Workspace>, WorkspaceError> {
@@ -199,19 +251,17 @@ fn above(path: &Path) -> Result<Option<Workspace>, WorkspaceError> {
         return Ok(None);
     };
     for folder in full.ancestors().skip(1) {
-        let listed = match listed_in(folder) {
-            Ok(Some(listed)) => listed,
-            // A file further up that cannot be read says nothing about this package.
-            Ok(None) | Err(WorkspaceError::Read { .. }) => continue,
-            Err(error) => return Err(error),
+        // A file further up that cannot be read says nothing about this package.
+        let Ok(Some(table)) = table(&folder.join(FILE)) else {
+            continue;
         };
-        let is_this = |member: &String| {
+        let is_this = |member: &&str| {
             let member = disk::full_path(&folder.join(member));
             member.is_ok_and(|member| member == full)
         };
         // Only a workspace that lists the package is checked: a mistake in another one does not
         // concern it.
-        if !listed.iter().any(is_this) {
+        if !named(&table).iter().any(is_this) {
             return Ok(None);
         }
         return at(folder);

@@ -367,7 +367,7 @@ fn source(name: &str, value: &Value) -> Result<Source, ManifestError> {
 
 /// Whether Git reads the text as the address of a repository, and not as an option or a remote
 /// helper such as `ext::`.
-fn is_address(url: &str) -> bool {
+pub(crate) fn is_address(url: &str) -> bool {
     // Git reads `name::rest` as the program `git-remote-name`.
     let names_program = url.split_once("::").is_some_and(|(name, _)| {
         let is_part = |letter: char| letter.is_ascii_alphanumeric() || "+-._".contains(letter);
@@ -377,7 +377,7 @@ fn is_address(url: &str) -> bool {
 }
 
 /// Whether a `path` of a dependency from Git is relative and stays inside the repository.
-fn is_inside_repository(path: &str) -> bool {
+pub(crate) fn is_inside_repository(path: &str) -> bool {
     Path::new(path).components().all(is_relative_part)
 }
 
@@ -391,7 +391,7 @@ fn is_relative_part(part: Component<'_>) -> bool {
 
 /// Whether the text is the full ID of a commit, which always means the same content. A branch or
 /// a short ID could mean something else tomorrow.
-fn is_commit(id: &str) -> bool {
+pub(crate) fn is_commit(id: &str) -> bool {
     let is_hex = |character: char| character.is_ascii_digit() || ('a'..='f').contains(&character);
     matches!(id.len(), 40 | 64) && id.chars().all(is_hex)
 }

@@ -126,7 +126,8 @@ fn refuse(name: &str, too_low: &TooLow, err: &mut impl Write) -> io::Result<()> 
         ),
         Ordering::Equal => format!(
             "`{name}` changed, but its version is still {now}: with these changes it has to be \
-             at least {least}"
+             {}",
+            before.needs_after(*least)
         ),
         Ordering::Greater => format!(
             "`{name}` changed more than its version says: with these changes, {now} after \
@@ -172,7 +173,13 @@ fn moved(
         writeln!(err, "{problem}")?;
         return Ok(None);
     }
-    let earlier = git::folder_in(&checkout, &before.commit);
+    let earlier = match search::git_folder(program, &package.name, &checkout, &before.commit) {
+        Ok(earlier) => earlier,
+        Err(problem) => {
+            writeln!(err, "{problem}")?;
+            return Ok(None);
+        }
+    };
     let now = publish::state_fetched(
         &package.folder,
         &package.checkout,

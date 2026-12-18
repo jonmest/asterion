@@ -1,7 +1,7 @@
 //! Programs that consist of several packages.
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use crate::files::folder;
@@ -922,5 +922,104 @@ fn a_package_of_a_workspace_is_not_a_link_out_of_it() {
             "the package `away` has to be a folder inside the workspace, without `..`\n"
         ),
         "{errors}"
+    );
+}
+
+// [PKG-04]
+#[test]
+fn a_package_of_a_workspace_is_not_below_another_workspace() {
+    let problem = |folder: &Path| {
+        let output = program::asterion(&["test", folder.to_str().unwrap()]);
+        assert_eq!(output.status.code(), Some(1));
+        let errors = String::from_utf8(output.stderr).unwrap();
+        errors.replace(&format!("{}/", folder.display()), "")
+    };
+    let folder = workspace("workspace_nested", "[\"shop\", \"tools/check\"]");
+    let inner = "[workspace]\npackages = [\"other\"]\n";
+    fs::write(folder.join("tools/asterion.toml"), inner).unwrap();
+    assert_eq!(
+        problem(&folder),
+        "asterion.toml: the package `tools/check` is inside of another workspace, tools, and a \
+         package belongs to the nearest workspace above it: list it there, or move it\n"
+    );
+    // A folder that is not there has no package. It is not outside.
+    let folder = workspace("workspace_missing", "[\"missing\"]");
+    assert_eq!(
+        problem(&folder),
+        "asterion.toml: the folder `missing` has no `asterion.toml` of a package\n"
+    );
+}
+
+// [PKG-04]
+#[test]
+fn a_broken_workspace_does_not_concern_a_package_that_it_does_not_list() {
+    let list = "[\"shop\"]\n[package]\nname = \"all\"";
+    let folder = workspace("workspace_broken_above", list);
+    assert_eq!(run(&folder.join("tools/check")).output, "here\n");
+    // The package that it lists is told.
+    let listed = run(&folder.join("shop"));
+    assert!(
+        listed.errors.contains("so `package` cannot be in it"),
+        "{}",
+        listed.errors
+    );
+}
+
+// [PKG-04]
+#[test]
+fn a_build_of_a_workspace_names_each_package_above_what_it_wrote() {
+    let folder = workspace("workspace_build_headings", "[\"shop\", \"tools/check\"]");
+    let built = program::asterion(&["build", folder.to_str().unwrap()]);
+    assert!(built.status.success());
+    assert_eq!(String::from_utf8(built.stdout).unwrap(), "");
+    let errors = String::from_utf8(built.stderr).unwrap();
+    let errors = errors.replace(&format!("{}/", folder.display()), "");
+    assert_eq!(
+        errors,
+        "shop:\nwrote shop/dist/main.js\ntools/check:\nwrote tools/check/dist/main.js\n"
+    );
+}
+
+// [PKG-14]
+#[test]
+fn the_message_about_a_low_version_fits_a_version_with_a_tag() {
+    let old = "pub fn euros(count: i32) -> i32 { count * 100 }\n";
+    let new = "pub fn cents(count: i32) -> i32 { count }\n";
+    let versioned =
+        |version: &str| format!("[package]\nname = \"money\"\nversion = \"{version}\"\n");
+    let problem = |name: &str, before: (&str, &str), now: (&str, &str)| {
+        let files = [
+            ("old/asterion.toml", &*versioned(before.0)),
+            ("old/src/lib.ast", before.1),
+            ("new/asterion.toml", &*versioned(now.0)),
+            ("new/src/lib.ast", now.1),
+        ];
+        let folder = folder_with(name, &files);
+        let (old, new) = (folder.join("old"), folder.join("new"));
+        let (now, before) = (new.to_str().unwrap(), old.to_str().unwrap());
+        let output = program::asterion(&["publish", "--check", "--against", before, now]);
+        assert_eq!(output.status.code(), Some(1));
+        String::from_utf8(output.stderr).unwrap()
+    };
+    assert_eq!(
+        problem(
+            "version_tag_same",
+            ("2.0.0-beta.1", old),
+            ("2.0.0-beta.1", new)
+        ),
+        "the version is 2.0.0-beta.1, and the earlier one is 2.0.0-beta.1: it has to be a later \
+         version with the numbers 2.0.0, or at least 3.0.0\n"
+    );
+    assert_eq!(
+        problem(
+            "version_back_unchanged",
+            ("2.0.0", old),
+            ("2.0.0-beta.1", old)
+        ),
+        "the version is 2.0.0-beta.1, and the earlier one is 2.0.0: it has to be 2.0.0 or higher\n"
+    );
+    assert_eq!(
+        problem("version_same_changed", ("2.0.0", old), ("2.0.0", new)),
+        "the version is 2.0.0, and the earlier one is 2.0.0: it has to be at least 3.0.0\n"
     );
 }

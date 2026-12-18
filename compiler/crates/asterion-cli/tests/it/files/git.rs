@@ -894,3 +894,78 @@ fn a_changed_folder_of_the_same_commit_is_rejected_for_another_package() {
         "{problem}"
     );
 }
+
+#[cfg(unix)]
+// [PKG-10]
+#[test]
+fn settings_of_the_user_do_not_add_ways_to_reach_a_repository() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let world = World::new("git_other_protocol");
+    let (marker, home) = (world.folder.join("marker"), world.folder.join("home"));
+    let programs = world.folder.join("programs");
+    fs::create_dir_all(&home).unwrap();
+    fs::create_dir_all(&programs).unwrap();
+    // Git runs `git-remote-evil` for an address that starts with `evil://`, if it is allowed.
+    let helper = programs.join("git-remote-evil");
+    fs::write(
+        &helper,
+        format!("#!/bin/sh\ntouch '{}'\n", marker.display()),
+    )
+    .unwrap();
+    fs::set_permissions(&helper, fs::Permissions::from_mode(0o755)).unwrap();
+    fs::write(
+        home.join(".gitconfig"),
+        "[protocol \"evil\"]\n\tallow = always\n",
+    )
+    .unwrap();
+    let id = "4f2a9c0d4f2a9c0d4f2a9c0d4f2a9c0d4f2a9c0d";
+    let text = format!(
+        "[package]\nname = \"shop\"\n\n[dependencies]\n\
+         json = {{ git = \"evil://example.com/json\", commit = \"{id}\" }}\n"
+    );
+    fs::write(world.folder.join("shop/asterion.toml"), text).unwrap();
+    let path = format!("{}:{}", programs.display(), env!("PATH"));
+    let output = world
+        .command("run")
+        .env("HOME", &home)
+        .env("XDG_CONFIG_HOME", &home)
+        .env("PATH", path)
+        .env("GIT_ALLOW_PROTOCOL", "evil")
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    assert!(!marker.exists(), "a program for another protocol ran");
+}
+
+// [PKG-13]
+#[test]
+fn a_lock_file_names_only_what_asterion_toml_can_name() {
+    let world = World::new("git_lock_fields");
+    let id = commit(&world.repository, 1);
+    world.depend_on(&id);
+    assert_eq!(world.run(), "1\n");
+    let lock = world.lock();
+    let commit_line = format!("commit = \"{id}\"\n");
+    let changed = [
+        lock.replace(&commit_line, "commit = \"../../outside\"\n"),
+        lock.replace(
+            &commit_line,
+            &format!("{commit_line}path = \"../../outside\"\n"),
+        ),
+        lock.replace("git = \"", "git = \"ext::sh -c true "),
+    ];
+    for text in changed {
+        assert_ne!(text, lock);
+        fs::write(world.folder.join("shop/asterion.lock"), text).unwrap();
+        for command in ["run", "update"] {
+            let output = world.asterion(command);
+            assert_eq!(output.status.code(), Some(1));
+            let problem = String::from_utf8(output.stderr).unwrap();
+            assert!(
+                problem.contains("that no `asterion.toml` can name"),
+                "{problem}"
+            );
+        }
+    }
+}

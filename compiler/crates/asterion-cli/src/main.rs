@@ -41,12 +41,12 @@ fn main() -> io::Result<ExitCode> {
     }
     if let Some(("audit", arguments)) = matches.subcommand() {
         let out = &mut io::stdout().lock();
-        return each(program_path(arguments), |path, err| {
+        return each(program_path(arguments), Heading::Output, |path, err| {
             audit::run(path, out, err)
         });
     }
     if let Some(("build", arguments)) = matches.subcommand() {
-        return each(program_path(arguments), build::run);
+        return each(program_path(arguments), Heading::Errors, build::run);
     }
     if let Some(("run", arguments)) = matches.subcommand() {
         let passed = arguments.get_many::<String>("arguments");
@@ -67,7 +67,7 @@ fn main() -> io::Result<ExitCode> {
         };
     }
     if let Some(("test", arguments)) = matches.subcommand() {
-        return each(program_path(arguments), test::run);
+        return each(program_path(arguments), Heading::Output, test::run);
     }
     if let Some(("update", arguments)) = matches.subcommand() {
         let accepted = arguments.get_many::<String>("accept");
@@ -79,10 +79,21 @@ fn main() -> io::Result<ExitCode> {
     Ok(ExitCode::from(2))
 }
 
+/// Where the folder of each package of a workspace is written: where the command writes what it
+/// did.
+#[derive(Clone, Copy)]
+enum Heading {
+    /// The standard output, as for the results of tests and of `audit`.
+    Output,
+    /// The standard error, as for the files that a build wrote.
+    Errors,
+}
+
 /// Runs a command for the program at `path`, or for every package of the workspace there, each
 /// under its folder (PKG-04). Ends like the first one that fails.
 fn each(
     path: &Path,
+    heading: Heading,
     mut run: impl FnMut(&Path, &mut StderrLock<'static>) -> io::Result<ExitCode>,
 ) -> io::Result<ExitCode> {
     let err = &mut io::stderr().lock();
@@ -96,11 +107,14 @@ fn each(
     let is_workspace = programs.first().is_some_and(|program| program != path);
     let mut all = ExitCode::SUCCESS;
     for program in &programs {
-        if is_workspace {
-            // On the standard output, where the results of tests and of `audit` are.
-            let mut out = io::stdout().lock();
-            writeln!(out, "{}:", program.display())?;
-            out.flush()?;
+        match (is_workspace, heading) {
+            (false, _) => {}
+            (true, Heading::Errors) => writeln!(err, "{}:", program.display())?,
+            (true, Heading::Output) => {
+                let mut out = io::stdout().lock();
+                writeln!(out, "{}:", program.display())?;
+                out.flush()?;
+            }
         }
         let code = run(program, err)?;
         // The first failure is the one that the command ends with.

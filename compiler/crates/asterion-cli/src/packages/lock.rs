@@ -8,7 +8,7 @@ use sha2::{Digest, Sha256};
 use toml::{Table, Value, de};
 
 use crate::disk;
-use crate::packages::manifest::Commit;
+use crate::packages::manifest::{self, Commit};
 use crate::packages::version::Version;
 
 /// The name of the file.
@@ -232,24 +232,44 @@ fn read(path: &Path) -> Result<Option<Vec<Entry>>, LockError> {
         Some(_) => return Err(wrong("`package` is not a list".to_owned())),
         None => &[],
     };
-    let entries = packages.iter().map(|package| {
-        let text = |key: &str| match package.get(key) {
-            Some(Value::String(text)) => Some(text.clone()),
-            Some(_) | None => None,
-        };
-        let missing = |key: &str| wrong(format!("a package has no `{key}`"));
-        Ok(Entry {
-            name: text("name").ok_or_else(|| missing("name"))?,
-            version: text("version"),
-            commit: Commit {
-                url: text("git").ok_or_else(|| missing("git"))?,
-                id: text("commit").ok_or_else(|| missing("commit"))?,
-                folder: text("path"),
-            },
-            sha256: text("sha256").ok_or_else(|| missing("sha256"))?,
-        })
-    });
+    let entries = packages.iter().map(|package| entry(package, path));
     entries.collect::<Result<_, _>>().map(Some)
+}
+
+/// One package of the file. What it says about the commit is used like the words of an
+/// `asterion.toml`, so it has to be what such a file can say (PKG-13).
+fn entry(package: &Value, path: &Path) -> Result<Entry, LockError> {
+    let wrong = |problem: String| LockError::Syntax {
+        path: path.to_owned(),
+        problem,
+    };
+    let text = |key: &str| match package.get(key) {
+        Some(Value::String(text)) => Some(text.clone()),
+        Some(_) | None => None,
+    };
+    let missing = |key: &str| wrong(format!("a package has no `{key}`"));
+    let name = text("name").ok_or_else(|| missing("name"))?;
+    let commit = Commit {
+        url: text("git").ok_or_else(|| missing("git"))?,
+        id: text("commit").ok_or_else(|| missing("commit"))?,
+        folder: text("path"),
+    };
+    let folder = commit.folder.as_deref();
+    let is_possible = manifest::is_address(&commit.url)
+        && manifest::is_commit(&commit.id)
+        && folder.is_none_or(manifest::is_inside_repository);
+    if !is_possible {
+        return Err(wrong(format!(
+            "the package `{name}` has a `git`, `commit`, or `path` that no `asterion.toml` can \
+             name, so `asterion` did not write this: delete the file, and run the command again"
+        )));
+    }
+    Ok(Entry {
+        name,
+        version: text("version"),
+        commit,
+        sha256: text("sha256").ok_or_else(|| missing("sha256"))?,
+    })
 }
 
 /// The text of the file.

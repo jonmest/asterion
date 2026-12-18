@@ -1,5 +1,6 @@
 //! `asterion publish`
 
+use std::cmp::Ordering;
 use std::io::{self, Write};
 use std::path::Path;
 use std::process::ExitCode;
@@ -152,19 +153,16 @@ pub(crate) fn check(
         return Ok(ExitCode::SUCCESS);
     };
     if let Some(least) = comparison.needed() {
-        if now <= before {
-            writeln!(
-                err,
-                "the version is {now}, and the earlier one is {before}: it has to be higher than \
-                 {before}, and at least {least}"
-            )?;
-        } else {
-            writeln!(
-                err,
-                "the version is {now}, and the earlier one is {before}: it has to be at least \
-                 {least}"
-            )?;
-        }
+        let needs = match now.cmp(before) {
+            Ordering::Greater => format!("at least {least}"),
+            // Nothing changed, so the same version would do.
+            Ordering::Less if comparison.changes.is_empty() => format!("{before} or higher"),
+            Ordering::Less | Ordering::Equal => before.needs_after(least),
+        };
+        writeln!(
+            err,
+            "the version is {now}, and the earlier one is {before}: it has to be {needs}"
+        )?;
         return Ok(ExitCode::FAILURE);
     }
     writeln!(out, "the version {now} is high enough after {before}")?;
