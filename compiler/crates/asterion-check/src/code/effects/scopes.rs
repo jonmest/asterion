@@ -239,7 +239,8 @@ impl Checker<'_, '_> {
     }
 
     /// Compares the effects that had to wait. Adding effects to one function can add them to others,
-    /// so this goes on until nothing changes.
+    /// so this goes on until nothing changes. This runs twice: before the numbers get their types,
+    /// so that a number does not decide which effect is meant (EFF-03), and after.
     pub(crate) fn settle_effects(&mut self) {
         for when in [When::Early, When::Last] {
             loop {
@@ -253,7 +254,11 @@ impl Checker<'_, '_> {
             }
         }
         for need in mem::take(&mut self.needs) {
-            if need.waiting == Waiting::ForTypes && self.error.is_none() {
+            if need.waiting != Waiting::ForTypes {
+                // More effects can be found when the numbers have their types, so it is
+                // compared once more then.
+                self.needs.push(need);
+            } else if self.error.is_none() {
                 let message = "it is not clear which of the effects of this function is meant";
                 self.fail(SpecRule::EFF_03, need.performed.node, message);
             }

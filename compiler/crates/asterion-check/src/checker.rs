@@ -358,11 +358,14 @@ impl<'program> Checker<'program, '_> {
     fn finish(&mut self) -> Checked {
         self.settle_associated_types();
         self.settle_effects();
+        // A number decides its type before the other checks, because an associated type of that
+        // type can have effects, which they have to see.
+        self.unifier.use_number_defaults();
+        self.settle_associated_types();
+        self.settle_effects();
         self.check_effects_of_test();
         self.check_deferred();
         self.check_bounds();
-        self.unifier.use_number_defaults();
-        self.settle_associated_types();
         self.unifier.use_defaults();
         self.settle_associated_types();
         self.report_unknown();
