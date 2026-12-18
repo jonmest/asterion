@@ -4,6 +4,8 @@ const $ = (() => {
 
   // Whether the program has a bug, so that nothing else should run.
   let hasPanicked = false;
+  // Whether code of the program runs now, and not only foreign code that it has passed functions to.
+  let isRunning = false;
 
   const panic = (message) => {
     hasPanicked = true;
@@ -330,6 +332,7 @@ const $ = (() => {
   // of the panic that ended it, or nothing if it came to its end.
   const problem = (run) => {
     hasPanicked = false;
+    isRunning = true;
     const fail = (stop) => [{ raise: (error) => stop({ error }) }];
     try {
       return handle(fail, (handler) => {
@@ -339,6 +342,8 @@ const $ = (() => {
       if (error instanceof Panic) return { panic: error.message };
       if (error instanceof RangeError) return { panic: "the program ran out of stack" };
       throw error;
+    } finally {
+      isRunning = false;
     }
   };
 
@@ -346,6 +351,33 @@ const $ = (() => {
   const setExitCode = (code) => {
     if (globalThis.process !== undefined) process.exitCode = code;
   };
+
+  // A function of the program that is passed to foreign code. Foreign code can call it later, from
+  // a timer or when a person clicks, when nothing of the program runs. A panic then ends the
+  // program as any other does: it is reported, and what foreign code calls afterwards does
+  // nothing.
+  const called =
+    (run) =>
+    (...values) => {
+      if (isRunning) {
+        if (hasPanicked) panic("foreign code went on after a panic");
+        return run(...values);
+      }
+      if (hasPanicked) return undefined;
+      isRunning = true;
+      try {
+        return run(...values);
+      } catch (error) {
+        const isOutOfStack = error instanceof RangeError;
+        if (!(error instanceof Panic) && !isOutOfStack) throw error;
+        hasPanicked = true;
+        console.error(`panic: ${isOutOfStack ? "the program ran out of stack" : error.message}`);
+        setExitCode(101);
+        return undefined;
+      } finally {
+        isRunning = false;
+      }
+    };
 
   // Checks for values that come from foreign code. Each returns the value, or calls `wrong` with
   // the type that the value should have, which is a panic. Arrays and records are copied, so that
@@ -360,7 +392,7 @@ const $ = (() => {
   };
   const isText = (value) => typeof value === "string" && value.isWellFormed();
   const foreign = {
-    unit: () => undefined,
+    unit: (value, wrong) => (value === undefined ? value : wrong("Unit")),
     bool: (value, wrong) => (typeof value === "boolean" ? value : wrong("Bool")),
     f32: (value, wrong) => {
       const fits = typeof value === "number" && (Number.isNaN(value) || Math.fround(value) === value);
@@ -371,12 +403,20 @@ const $ = (() => {
     string: (value, wrong) => (isText(value) ? value : wrong("String")),
     array: (element) => (value, wrong) => {
       if (!Array.isArray(value)) wrong("Array");
-      return Array.from(value, (item) => element(item, wrong));
+      const array = [];
+      for (let position = 0; position < value.length; position += 1) {
+        // An array can have holes.
+        if (!Object.hasOwn(value, position)) wrong("Array");
+        array.push(element(value[position], wrong));
+      }
+      return array;
     },
     record: (fields) => (value, wrong) => {
       if (typeof value !== "object" || value === null || Array.isArray(value)) wrong("a record");
       const record = {};
       for (const [name, field] of fields) {
+        // What an object inherits is not a field of it.
+        if (!Object.hasOwn(value, name)) wrong("a record");
         const checked = field(value[name], wrong);
         Object.defineProperty(record, name, { value: checked, enumerable: true, writable: true });
       }
@@ -400,6 +440,7 @@ const $ = (() => {
 
   return {
     panic,
+    called,
     foreign,
     from_foreign: fromForeign,
     i8: integer("i8", -128, 127),

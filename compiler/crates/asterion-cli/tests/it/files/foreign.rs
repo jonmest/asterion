@@ -69,7 +69,21 @@ fn results_of_javascript_are_values() {
 }
 
 /// A type, a value of JavaScript that does not have it, and the type that the message names.
-const WRONG: [(&str, &str, &str); 24] = [
+const WRONG: [(&str, &str, &str); 34] = [
+    ("Char", "\"\\ud800\"", "`Char`"),
+    ("f32", "1e300", "`f32`"),
+    ("Array[i32]", "({ length: 1, 0: 1 })", "`Array`"),
+    ("Array[i32]", "[1, , 3].slice(1, 2)", "`Array`"),
+    ("Array[Unit]", "[1]", "`Unit`"),
+    ("Point", "Object.create({ x: 1, name: \"a\" })", "a record"),
+    ("Point", "({ x: 1 })", "a record"),
+    ("Boxed[Boxed[i32]]", "({ value: { value: 1.5 } })", "`i32`"),
+    ("Boxed[Unit]", "({})", "a record"),
+    (
+        "Boxed[Array[Point]]",
+        "({ value: [{ x: 1, name: null }] })",
+        "`String`",
+    ),
     ("i32", "3.7", "`i32`"),
     ("i32", "\"1\"", "`i32`"),
     ("i32", "2147483648", "`i32`"),
@@ -89,10 +103,10 @@ const WRONG: [(&str, &str, &str); 24] = [
     ("Char", "\"\"", "`Char`"),
     ("Array[i32]", "\"no\"", "`Array`"),
     ("Array[i32]", "[1, \"x\"]", "`i32`"),
-    ("Array[i32]", "[1, , 3]", "`i32`"),
+    ("Array[i32]", "[1, , 3]", "`Array`"),
     ("Point", "null", "a record"),
     ("Point", "[1]", "a record"),
-    ("Point", "({})", "`i32`"),
+    ("Point", "({})", "a record"),
     ("Point", "({ x: 1, name: 2 })", "`String`"),
 ];
 
@@ -101,7 +115,7 @@ const WRONG: [(&str, &str, &str); 24] = [
 fn a_wrong_result_of_javascript_is_a_panic() {
     for (position, (ty, value, named)) in WRONG.iter().enumerate() {
         let main = format!(
-            "type Point = {{ x: i32, name: String }}\n\nextern \"js\" from \"./page.js\" {{\n  fn \
+            "type Point = {{ x: i32, name: String }}\n\ntype Boxed[T] = {{ value: T }}\n\nextern \"js\" from \"./page.js\" {{\n  fn \
              value() -> {ty} does ()\n}}\n\nfn main() -> Unit {{ let _ = value() }}\n"
         );
         let page = format!("export const value = () => {value};\n");
@@ -144,4 +158,82 @@ fn what_javascript_passes_to_a_function_is_checked() {
         (outcome.errors.as_str(), outcome.code),
         (message, Some(101))
     );
+}
+
+const KEPT: &str = r#"import std/console.{Console}
+
+type Boxed[T] = { value: T }
+
+opaque type Secret = { __proto__: i32, tag: String }
+
+extern "js" from "./page.js" {
+  fn rows() -> Boxed[Array[Boxed[f32]]] does ()
+  fn change() -> Unit does ()
+  fn secret() -> Secret does ()
+  fn unit() -> Boxed[Unit] does ()
+}
+
+fn main() -> Unit does Console {
+  let found = rows()
+  change()
+  let hidden = secret()
+  let nothing = unit()
+  Console.print("${found.value.len()} ${found.value[0].value > 1.0} ${found.value[2].value == 0.0}")
+  Console.print("${hidden.__proto__} ${hidden.tag} ${nothing.value == ()}")
+}
+"#;
+
+const CHANGING: &str = r#"const all = { value: [{ value: Infinity }, { value: NaN }, { value: -0 }] };
+export const rows = () => all;
+export const change = () => {
+  all.value[0].value = "changed";
+  all.value.push(1);
+  all.value = null;
+};
+export const secret = () => JSON.parse('{ "__proto__": 7, "tag": "t" }');
+export const unit = () => ({ value: undefined });
+"#;
+
+// [FFI-23], [MOD-14]
+#[test]
+fn javascript_cannot_change_a_value_later() {
+    let outcome = run_with_page("foreign_kept", KEPT, CHANGING);
+    assert_eq!(outcome.errors, "");
+    assert_eq!(outcome.output, "3 true true\n7 t true\n");
+}
+
+const LATER: &str = r#"import std/console.{Console}
+import std/foreign.{IO}
+
+extern "js" from "./page.js" {
+  fn later(run: kept fn(i32) -> Unit does ()) -> Unit does IO
+}
+
+fn check(number: i32) -> Unit {
+  assert(number < 2)
+}
+
+fn main() -> Unit does Console, IO {
+  later(check)
+  Console.print("main is done")
+}
+"#;
+
+const TIMERS: &str = r#"export const later = (run) => {
+  setTimeout(() => console.log("first", run(1)), 0);
+  setTimeout(() => console.log("second", run(2)), 1);
+  setTimeout(() => console.log("third", run(1)), 2);
+  setTimeout(() => console.log("fourth", run("no")), 3);
+};
+"#;
+
+// [FFI-23], [PRG-05]
+#[test]
+fn a_panic_in_a_function_that_javascript_calls_later_ends_the_program() {
+    let outcome = run_with_page("foreign_later", LATER, TIMERS);
+    let output = "main is done\nfirst undefined\nsecond undefined\nthird undefined\nfourth \
+                  undefined\n";
+    assert_eq!(outcome.output, output);
+    assert_eq!(outcome.errors, "panic: an assertion does not hold\n");
+    assert_eq!(outcome.code, Some(101));
 }

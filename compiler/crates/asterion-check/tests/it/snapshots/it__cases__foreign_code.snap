@@ -56,7 +56,7 @@ extern "js" from "./page.js" {
 => main:12 error[FFI-23] `Option[i32]`: types with variants from foreign code are not supported yet
 => main:13 error[FFI-23] `(i32, i32)`: tuples from foreign code are not supported yet
 => main:14 error[FFI-23] `fn() -> i32 does ()`: functions from foreign code are not supported yet
-=> main:15 error[FFI-23] `Never`: foreign functions that never return are not supported yet
+=> main:15 error[FFI-23] `Never`: values of the type `Never` from foreign code are not supported yet
 => main:16 error[FFI-23] `Tree`: records from foreign code that contain themselves are not supported yet
 => main:17 error[FFI-23] `Array[Color]`: types with variants from foreign code are not supported yet
 => main:18 error[FFI-23] `Id`: `opaque` types from foreign code are not supported yet
@@ -86,3 +86,22 @@ extern "js" from "./page.js" {
 => main:5 error[FFI-23] `Handler`: values that foreign code creates are not supported yet
 => main:6 error[FFI-23] `Wrapped[fn(i32) -> i32]`: values that foreign code creates are not supported yet
 => main:7 error[FFI-23] `fn() -> Array[Handler]`: values that foreign code creates are not supported yet
+
+trait Source { type Item }
+type Boxed[T] = { value: T }
+opaque type Secret = { key: String }
+extern "js" from "./page.js" {
+  fn chosen[T: Source](value: T, f: fn(T.Item) -> Unit) -> T.Item does ()
+  fn nested() -> Boxed[Boxed[i32]] does ()
+  fn after_a_problem(f: fn(Boxed[Never]) -> Unit) -> Boxed[Boxed[String]] does ()
+  fn in_the_same_module() -> Secret does ()
+  fn unknown_effect(f: fn() -> Unit does Unknown) -> Unit does ()
+  fn any_effect[E](f: fn() -> Unit does E) -> Unit does ()
+  fn no_values() -> Array[Never] does ()
+}
+=> main:5 error[FFI-23] `fn(T.Item) -> Unit`: types of traits in what comes from foreign code are not supported yet
+=> main:5 error[FFI-23] `T.Item`: types of traits in what comes from foreign code are not supported yet
+=> main:7 error[FFI-23] `fn(Boxed[Never]) -> Unit`: values of the type `Never` from foreign code are not supported yet
+=> main:9 error[MOD-24] `Unknown`: there is no effect called `Unknown` here
+=> main:10 error[FFI-23] `fn() -> Unit does E`: effects in functions that foreign code calls are not supported yet
+=> main:11 error[FFI-23] `Array[Never]`: values of the type `Never` from foreign code are not supported yet

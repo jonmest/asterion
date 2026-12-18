@@ -27,7 +27,7 @@ pub use program::circles::circular_values;
 pub use program::foreign::{ForeignShapes, shapes_of_foreign};
 pub use program::growth::endless_types;
 pub use program::links::{Called, called};
-pub use program::shapes::Shape;
+pub use program::shapes::{FieldShape, Shape};
 pub use program::start::{Failure, Failures, check_main, main_function};
 pub use traits::contents::{Chosen, Contents, Part, Required, Source, contents};
 pub use traits::functions::needs;

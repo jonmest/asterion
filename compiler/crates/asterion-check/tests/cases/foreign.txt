@@ -57,3 +57,16 @@ extern "js" from "./page.js" {
   fn in_a_result(make: fn() -> Array[Handler]) -> Unit does ()
   fn fine[M](wrapped: Wrapped[i32], later: Later[M], make: fn(M) -> Later[M]) -> Unit does ()
 }
+----
+trait Source { type Item }
+type Boxed[T] = { value: T }
+opaque type Secret = { key: String }
+extern "js" from "./page.js" {
+  fn chosen[T: Source](value: T, f: fn(T.Item) -> Unit) -> T.Item does ()
+  fn nested() -> Boxed[Boxed[i32]] does ()
+  fn after_a_problem(f: fn(Boxed[Never]) -> Unit) -> Boxed[Boxed[String]] does ()
+  fn in_the_same_module() -> Secret does ()
+  fn unknown_effect(f: fn() -> Unit does Unknown) -> Unit does ()
+  fn any_effect[E](f: fn() -> Unit does E) -> Unit does ()
+  fn no_values() -> Array[Never] does ()
+}

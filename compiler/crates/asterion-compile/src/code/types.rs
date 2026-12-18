@@ -146,12 +146,11 @@ pub(crate) fn shape(shape: &Shape, text: &dyn Fn(Symbol) -> String) -> asterion_
         },
         Shape::Array(element) => Core::Array(Box::new(self::shape(element, text))),
         Shape::Record(fields) => {
-            let fields = fields.iter();
-            Core::Record(
-                fields
-                    .map(|(name, field)| (text(*name), self::shape(field, text)))
-                    .collect(),
-            )
+            let fields = fields.iter().map(|field| asterion_core::FieldShape {
+                name: text(field.name),
+                shape: self::shape(&field.shape, text),
+            });
+            Core::Record(fields.collect())
         }
         Shape::Unchecked => Core::Unchecked,
     }

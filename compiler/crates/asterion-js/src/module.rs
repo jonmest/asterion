@@ -1,6 +1,6 @@
 //! Whole programs.
 
-use asterion_core::{Body, Failure, Foreign, Function, Program, Shape, Test, Ty};
+use asterion_core::{Body, Failure, FieldShape, Foreign, Function, Program, Shape, Test, Ty};
 use asterion_span::{ItemId, UnorderedMap};
 
 use crate::code::statements::{Code, Shared};
@@ -168,10 +168,12 @@ fn foreign(function: &Foreign, shared: &Shared, folder: &str) -> String {
     let text = values::string(imported);
     let names = (0..function.parameters.len()).map(|position| format!("_{position}"));
     let parameters = names.clone().collect::<Vec<_>>().join(", ");
-    let passed = names.zip(&function.parameters).map(|(name, called_with)| {
-        let called_with = called_with.as_deref().unwrap_or_default();
-        callback(&text, name, called_with)
-    });
+    let passed = names
+        .zip(&function.parameters)
+        .map(|(name, called_with)| match called_with {
+            Some(called_with) => callback(&text, &name, called_with),
+            None => name,
+        });
     let call = format!("{name}$js({})", passed.collect::<Vec<_>>().join(", "));
     // What foreign code returns is checked before the program uses it (FFI-23).
     let body = if function.result == Shape::Unit {
@@ -188,10 +190,10 @@ fn foreign(function: &Foreign, shared: &Shared, folder: &str) -> String {
 }
 
 /// A function that is passed to foreign code. What the foreign code calls it with is checked first,
-/// except for values that it can only pass on.
-fn callback(foreign: &str, name: String, called_with: &[Shape]) -> String {
+/// except for values that it can only pass on. The runtime takes care of a panic in it.
+fn callback(foreign: &str, name: &str, called_with: &[Shape]) -> String {
     if called_with.iter().all(|shape| *shape == Shape::Unchecked) {
-        return name;
+        return format!("$.called({name})");
     }
     let names = (0..called_with.len()).map(|position| format!("${position}"));
     let parameters = names.clone().collect::<Vec<_>>().join(", ");
@@ -202,7 +204,7 @@ fn callback(foreign: &str, name: String, called_with: &[Shape]) -> String {
         format!("$.from_foreign({foreign}, {}, {name}, true)", check(shape))
     });
     let checked = checked.collect::<Vec<_>>().join(", ");
-    format!("({parameters}) => {name}({checked})")
+    format!("$.called(({parameters}) => {name}({checked}))")
 }
 
 /// The function of the runtime that checks a value from foreign code.
@@ -216,9 +218,9 @@ fn check(shape: &Shape) -> String {
         Shape::String => "$.foreign.string".to_owned(),
         Shape::Array(element) => format!("$.foreign.array({})", check(element)),
         Shape::Record(fields) => {
-            let fields = fields.iter();
-            let fields =
-                fields.map(|(name, field)| format!("[{}, {}]", values::string(name), check(field)));
+            let fields = fields.iter().map(|FieldShape { name, shape }| {
+                format!("[{}, {}]", values::string(name), check(shape))
+            });
             format!(
                 "$.foreign.record([{}])",
                 fields.collect::<Vec<_>>().join(", ")

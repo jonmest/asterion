@@ -1,10 +1,11 @@
 //! Checks functions of foreign code, which the compiler cannot look into.
 
 use asterion_diag::{Diagnostics, Location, Report};
-use asterion_resolve::{Foreign, FunctionSignature, ItemKind, ParamId, Signature, SignatureKind};
+use asterion_resolve::{Foreign, FunctionSignature, ItemKind, Signature, SignatureKind};
 use asterion_span::{ItemId, NodeId};
 use asterion_spec::SpecRule;
 
+use crate::checker;
 use crate::context::Context;
 use crate::program::shapes;
 use crate::program::shapes::{NoShape, Shape, Shapes};
@@ -106,6 +107,7 @@ impl Check<'_, '_> {
             types: &mut types,
             item: self.item,
             inside: Vec::new(),
+            visited: Vec::new(),
         };
         if let Err(problem) = shapes.of(found.result)
             && let Some(what) = problem.what()
@@ -132,9 +134,7 @@ fn read(
     context: &Context<'_>,
 ) -> (Types, FunctionTypes) {
     let mut types = Types::default();
-    let generics = 0..signature.generics.len();
-    let parameters = generics.map(|position| types.add(Ty::Param(ParamId::new(position))));
-    let parameters: Vec<_> = parameters.collect();
+    let parameters = checker::own_parameters(item, signature, context, &mut types);
     let source = Source::new(signature, &parameters);
     let found = Written::silent(*context, item, &mut types, |written| {
         written::function_types(written, function, source)
@@ -169,6 +169,7 @@ pub fn shapes_of_foreign(
         types: &mut types,
         item,
         inside: Vec::new(),
+        visited: Vec::new(),
     };
     let result = shapes.of(found.result).ok()?;
     let mut callbacks = Vec::new();
@@ -183,8 +184,8 @@ fn callback(shapes: &mut Shapes<'_, '_>, ty: TyId) -> Result<Option<Vec<Shape>>,
     let Ty::Function(function) = shapes.types.get(ty).clone() else {
         return shapes.function_inside(ty).map_or(Ok(None), Err);
     };
-    if !shapes::is_pure(shapes.types, function.row) {
-        return Err(NoShape::Effects);
+    if let Some(problem) = shapes::problem_of_effects(shapes.types, function.row) {
+        return Err(problem);
     }
     let mut parameters = Vec::new();
     for parameter in &function.parameters {

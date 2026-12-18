@@ -16,10 +16,19 @@ pub enum Shape {
     /// An array of values with this shape.
     Array(Box<Shape>),
     /// A record with these fields.
-    Record(Vec<(Symbol, Shape)>),
+    Record(Vec<FieldShape>),
     /// A type parameter. Foreign code only passes on the values that it got for it, so there is
     /// nothing to check.
     Unchecked,
+}
+
+/// A field of a record from foreign code.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FieldShape {
+    /// Its name.
+    pub name: Symbol,
+    /// What its value has to look like.
+    pub shape: Shape,
 }
 
 /// A type whose values foreign code cannot create yet.
@@ -34,6 +43,8 @@ pub(crate) enum NoShape {
     Opaque,
     /// A record that contains itself.
     Endless,
+    /// A type that a trait chooses, as `T.Item`.
+    Associated,
     /// A function that foreign code calls has effects.
     Effects,
     /// A function inside of a value would get values that nothing checks.
@@ -46,7 +57,8 @@ impl NoShape {
     /// The start of a message that ends with "not supported yet". `None` if nothing is to report.
     pub(crate) fn what(self) -> Option<&'static str> {
         match self {
-            Self::Never => Some("foreign functions that never return are"),
+            Self::Never => Some("values of the type `Never` from foreign code are"),
+            Self::Associated => Some("types of traits in what comes from foreign code are"),
             Self::Tuple => Some("tuples from foreign code are"),
             Self::Function => Some("functions from foreign code are"),
             Self::Sum => Some("types with variants from foreign code are"),
@@ -66,8 +78,14 @@ pub(crate) struct Shapes<'program, 'state> {
     /// The declaration with the foreign function.
     pub(crate) item: ItemId,
     /// The records around the type that is looked at.
-    pub(crate) inside: Vec<ItemId>,
+    pub(crate) inside: Vec<TyId>,
+    /// The declared types around the one in which functions are looked for.
+    pub(crate) visited: Vec<ItemId>,
 }
+
+/// How many records can be inside of each other. A type that grows without end, which is reported
+/// elsewhere (TYP-32), stops here.
+const DEPTH: usize = 64;
 
 impl Shapes<'_, '_> {
     pub(crate) fn of(&mut self, ty: TyId) -> Result<Shape, NoShape> {
@@ -76,12 +94,19 @@ impl Shapes<'_, '_> {
             Ty::Primitive(primitive) => Ok(Shape::Primitive(primitive)),
             Ty::Array(element) => Ok(Shape::Array(Box::new(self.of(element)?))),
             Ty::Param(_) => Ok(Shape::Unchecked),
-            Ty::Named(item, arguments) => self.named(item, &arguments),
+            Ty::Named(item, arguments) => {
+                if self.inside.contains(&ty) || self.inside.len() > DEPTH {
+                    return Err(NoShape::Endless);
+                }
+                self.inside.push(ty);
+                let shape = self.named(item, &arguments);
+                self.inside.pop();
+                shape
+            }
             Ty::Tuple(_) => Err(NoShape::Tuple),
             Ty::Function(_) => Err(NoShape::Function),
-            Ty::Error(_) | Ty::Associated(_) | Ty::Row(_) | Ty::Effect(..) | Ty::Variable(_) => {
-                Err(NoShape::Broken)
-            }
+            Ty::Associated(_) => Err(NoShape::Associated),
+            Ty::Error(_) | Ty::Row(_) | Ty::Effect(..) | Ty::Variable(_) => Err(NoShape::Broken),
         }
     }
 
@@ -99,19 +124,15 @@ impl Shapes<'_, '_> {
         if !self.context.is_open(item, self.item) {
             return Err(NoShape::Opaque);
         }
-        if self.inside.contains(&item) {
-            return Err(NoShape::Endless);
-        }
-        self.inside.push(item);
         let source = Source::new(declared.signature, arguments);
         let mut shapes = Vec::new();
         for field in fields {
             let ty = Written::silent(*self.context, self.item, self.types, |written| {
                 written.ty(field.ty, source)
             });
-            shapes.push((field.name, self.of(ty)?));
+            let (name, shape) = (field.name, self.of(ty)?);
+            shapes.push(FieldShape { name, shape });
         }
-        self.inside.pop();
         Ok(Shape::Record(shapes))
     }
 
@@ -121,8 +142,8 @@ impl Shapes<'_, '_> {
     pub(crate) fn function_inside(&mut self, ty: TyId) -> Option<NoShape> {
         let content = self.types.get(ty).clone();
         if let Ty::Function(function) = &content {
-            if !is_pure(self.types, function.row) {
-                return Some(NoShape::Effects);
+            if let Some(problem) = problem_of_effects(self.types, function.row) {
+                return Some(problem);
             }
             let types = &*self.types;
             let mut parameters = function.parameters.iter();
@@ -145,7 +166,7 @@ impl Shapes<'_, '_> {
     }
 
     fn function_in_declared(&mut self, item: ItemId, arguments: &[TyId]) -> Option<NoShape> {
-        if self.inside.contains(&item) {
+        if self.visited.contains(&item) {
             return None;
         }
         let declared = self.context.declared(item)?;
@@ -157,7 +178,7 @@ impl Shapes<'_, '_> {
             }
             TypeDefinition::Alias(ty) | TypeDefinition::Wrapper(ty) => vec![*ty],
         };
-        self.inside.push(item);
+        self.visited.push(item);
         let source = Source::new(declared.signature, arguments);
         let mut found = None;
         for ty in written {
@@ -169,7 +190,7 @@ impl Shapes<'_, '_> {
                 break;
             }
         }
-        self.inside.pop();
+        self.visited.pop();
         found
     }
 }
@@ -183,7 +204,14 @@ fn types_in(payload: &Payload) -> Vec<TypeId> {
     }
 }
 
-/// Whether a function with these effects has none.
-pub(crate) fn is_pure(types: &Types, row: TyId) -> bool {
-    matches!(types.get(row), Ty::Row(row) if row.effects.is_empty())
+/// A function that foreign code calls can have no effects. Effects with a mistake were reported.
+pub(crate) fn problem_of_effects(types: &Types, row: TyId) -> Option<NoShape> {
+    let row = types.get(row);
+    if matches!(row, Ty::Row(row) if row.effects.is_empty()) {
+        return None;
+    }
+    if matches!(row, Ty::Error(_)) {
+        return Some(NoShape::Broken);
+    }
+    Some(NoShape::Effects)
 }

@@ -23,6 +23,15 @@ pub struct Foreign {
     pub result: Shape,
 }
 
+/// A field of a record from foreign code.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FieldShape {
+    /// Its name.
+    pub name: String,
+    /// What its value has to look like.
+    pub shape: Shape,
+}
+
 /// What a value from foreign code has to look like.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Shape {
@@ -41,7 +50,7 @@ pub enum Shape {
     /// An array, whose elements all have this shape.
     Array(Box<Shape>),
     /// A record with these fields. Other fields are dropped.
-    Record(Box<[(String, Shape)]>),
+    Record(Box<[FieldShape]>),
     /// Any value. Its type is a type parameter, so the foreign code only passes it on.
     Unchecked,
 }
@@ -57,12 +66,9 @@ impl Display for Shape {
             Self::String => f.write_str("String"),
             Self::Array(element) => write!(f, "Array[{element}]"),
             Self::Record(fields) => {
-                f.write_str("{")?;
-                for (position, (name, field)) in fields.iter().enumerate() {
-                    let before = if position == 0 { " " } else { ", " };
-                    write!(f, "{before}{name}: {field}")?;
-                }
-                f.write_str(" }")
+                let fields = fields.iter();
+                let fields = fields.map(|FieldShape { name, shape }| format!("{name}: {shape}"));
+                write!(f, "{{ {} }}", fields.collect::<Vec<_>>().join(", "))
             }
             Self::Unchecked => f.write_str("?"),
         }
