@@ -59,6 +59,7 @@ pub(crate) fn compile_as(
         });
         packages.push(Package {
             name: package.name,
+            line: package.version.as_ref().map(Version::line),
             dependencies: package.dependencies,
             sources,
         });

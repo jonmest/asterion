@@ -64,6 +64,16 @@ impl Version {
         Some(self.numbers.least_after(number))
     }
 
+    /// The versions that this one is compatible with, such as `1.x`, or `0.4.x` before `1.0.0`.
+    pub(crate) fn line(&self) -> String {
+        match self.numbers {
+            Numbers {
+                first: 0, second, ..
+            } => format!("0.{second}.x"),
+            Numbers { first, .. } => format!("{first}.x"),
+        }
+    }
+
     pub(crate) fn numbers(&self) -> Numbers {
         self.numbers
     }

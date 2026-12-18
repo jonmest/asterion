@@ -37,6 +37,7 @@ fn compile(text: &str) -> Compilation {
                 .collect(),
             sources: sources.collect(),
             name: Some(name),
+            line: None,
         }
     });
     asterion_compile::compile_packages(packages.collect())

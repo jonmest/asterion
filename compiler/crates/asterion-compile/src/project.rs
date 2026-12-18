@@ -1,5 +1,7 @@
 //! All files of a program together.
 
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet};
 use std::iter;
 
 use asterion_check::{Checked, Context, Implementations, Need};
@@ -19,7 +21,7 @@ use crate::code::{traits, types, unsupported};
 use crate::files::{Dependency, File};
 use crate::start;
 use crate::surface::{Surface, View};
-use crate::trust::{self, Audited};
+use crate::trust::{self, Audit, Audited};
 
 /// The files of a program after parsing.
 pub(crate) struct Project<'symbols> {
@@ -36,6 +38,7 @@ pub(crate) struct Project<'symbols> {
 pub(crate) struct Link {
     pub(crate) package: PackageId,
     pub(crate) name: Option<String>,
+    pub(crate) line: Option<String>,
     pub(crate) dependencies: Vec<Dependency>,
 }
 
@@ -61,6 +64,16 @@ struct Resolved<'program> {
 type CheckedCode = UnorderedMap<ItemId, Checked>;
 
 impl Project<'_> {
+    /// The names of these packages with the versions that they are compatible with. The program
+    /// itself, the standard library, and packages without a version are left out.
+    fn lines_of(&self, packages: &BTreeSet<PackageId>) -> BTreeMap<String, String> {
+        let all = self.packages.iter();
+        let named = all
+            .filter(|link| link.package != PackageId::PROGRAM && packages.contains(&link.package));
+        let lines = named.filter_map(|link| Some((link.name.clone()?, link.line.clone()?)));
+        lines.collect()
+    }
+
     /// Runs all steps after parsing. Adds problems to `found`, and returns the program if none of
     /// them is an error.
     pub(crate) fn compile(&self, found: &mut Vec<Diagnostics>) -> Option<Compiled> {
@@ -86,8 +99,10 @@ impl Project<'_> {
         if has_errors(found) {
             return None;
         }
+        let named = RefCell::default();
         let view = View {
             project: self,
+            named: &named,
             modules: &modules,
             signatures: &find,
         };
@@ -95,9 +110,11 @@ impl Project<'_> {
         for declaration in &declarations {
             view.add(declaration.item, &declaration.signature, &mut surface);
         }
+        surface.dependencies = self.lines_of(&named.take());
         let all = declarations.iter();
         let all = all.map(|declaration| (declaration.item, &declaration.signature));
-        let audit = trust::audit(self, &modules, &context, all);
+        let Audit { own, audit } = trust::audit(self, &modules, &context, all);
+        surface.system_effects = own;
         let main = main.and_then(|main| start::lower(self, &main, &context, found));
         let program = Program {
             main,

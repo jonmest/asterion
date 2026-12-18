@@ -171,6 +171,7 @@ fn parse<'symbols>(
         links.push(Link {
             package: id,
             name: package.name,
+            line: package.line,
             dependencies: package.dependencies,
         });
     }

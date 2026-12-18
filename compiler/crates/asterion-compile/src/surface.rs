@@ -1,7 +1,8 @@
 //! What other packages can see of a package, written out so that two versions can be compared
 //! (PKG-14).
 
-use std::collections::BTreeMap;
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet};
 
 use asterion_resolve::{
     Abstraction, Bound, FunctionSignature, Generic, Implementation, ItemKind, Mode, Modules,
@@ -21,12 +22,19 @@ pub struct Surface {
     pub(crate) declarations: BTreeMap<String, String>,
     /// Whether the package contains `extern` declarations.
     pub(crate) has_foreign_code: bool,
+    /// The system effects that its public functions use.
+    pub(crate) system_effects: BTreeSet<String>,
+    /// The dependencies whose declarations appear in its public declarations, each with the
+    /// versions that it is compatible with, such as `1.x`.
+    pub(crate) dependencies: BTreeMap<String, String>,
 }
 
 /// What is needed to write out a declaration.
 #[derive(Clone, Copy)]
 pub(crate) struct View<'program> {
     pub(crate) project: &'program Project<'program>,
+    /// The packages whose declarations were written out so far.
+    pub(crate) named: &'program RefCell<BTreeSet<PackageId>>,
     pub(crate) modules: &'program Modules,
     pub(crate) signatures: &'program dyn Fn(ItemId) -> Option<&'program Signature>,
 }
@@ -91,6 +99,9 @@ impl View<'_> {
     /// The name of a declaration with its module, such as `domain/order.Order`.
     fn name(&self, id: ItemId) -> String {
         let name = self.project.text(id.name);
+        self.named
+            .borrow_mut()
+            .insert(self.modules.package_of(id.file));
         match self.modules.path_of(id.file) {
             Some(module) => format!("{module}.{name}"),
             None => name,

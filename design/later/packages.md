@@ -42,16 +42,9 @@ Versions follow Semantic Versioning. Until then, each of these keys is an error,
   | Change | Number |
   |---|---|
   | Dropping a target, or requiring a newer language version | first |
-  | Moving to an incompatible version of a dependency that appears in public declarations | first |
 
   In `0.x` versions, the second number takes the place of the first, and the third that of the second.
-- **[PKG-15]** **Updates explain themselves:** `asterion update` moves dependencies to the newest compatible versions and shows for each what was added, whether new functions use system effects that the package did not use before, and whether new `extern` declarations appeared:
-  ```text
-  postgres 2.1.0 → 2.2.0    3 new functions, no new effects
-  kafka    1.4.2 → 1.5.0    1 new function, which uses Net for the first time
-  json     1.8.3            2.0.0 is available: 2 breaking changes (asterion update json@2)
-  ```
-  It compares the versions itself instead of trusting the version number, and rejects a release that breaks `[PKG-14]`.
+- **[PKG-15]** **Updates choose versions:** `asterion update` moves dependencies to the newest compatible versions, and says when a newer version that is not compatible exists (`asterion update json@2`). That an update compares the versions itself, and what it lists, is `[PKG-17]` in the specification.
 
 ## 3. Layers
 - **[PKG-09]** A package MAY declare layers. The compiler then rejects imports that cross them in the wrong direction, so the intended architecture cannot erode:

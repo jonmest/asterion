@@ -1,6 +1,6 @@
 //! Which changes to a package other packages can see.
 
-use asterion_compile::Number;
+use asterion_compile::{Dependency, Number, Package, Source, Surface};
 
 use crate::program;
 
@@ -219,4 +219,71 @@ fn the_reasons_name_what_changed() {
     );
     assert_eq!(number, Number::First);
     assert_eq!(reasons, ["`main.f` is gone", "`main.h` is new"]);
+}
+
+// [PKG-17]
+#[test]
+fn using_a_system_effect_for_the_first_time_is_listed() {
+    let old = "pub fn f() -> i32 { 1 }";
+    let new = "import std/console.{Console}\n\npub fn f() -> i32 { 1 }\n\
+               pub fn show() -> Unit does Console { Console.print_line(\"a\") }";
+    let (number, reasons) = changes(old, new);
+    assert_eq!(number, Number::Second);
+    assert_eq!(
+        reasons,
+        [
+            "the public functions use `Console` for the first time",
+            "`main.show` is new"
+        ]
+    );
+    // A private function shows nothing.
+    let hidden = "import std/console.{Console}\n\npub fn f() -> i32 { 1 }\n\
+                  fn show() -> Unit does Console { Console.print_line(\"a\") }";
+    assert_eq!(changes(old, hidden), (Number::Third, Vec::new()));
+}
+
+/// What a package `shop` shows that uses the package `money` with these compatible versions.
+fn with_dependency(code: &str, line: &str) -> Surface {
+    let source = |module: &str, text: &str| Source {
+        path: format!("{module}.ast"),
+        module: module.to_owned(),
+        text: text.to_owned(),
+    };
+    let shop = Package {
+        name: Some("shop".to_owned()),
+        line: None,
+        dependencies: vec![Dependency {
+            name: "money".to_owned(),
+            package: 1,
+        }],
+        sources: vec![source("lib", code)],
+    };
+    let money = Package {
+        name: Some("money".to_owned()),
+        line: Some(line.to_owned()),
+        dependencies: Vec::new(),
+        sources: vec![source("lib", "pub type Money = { cents: i32 }\n")],
+    };
+    let compilation = asterion_compile::compile_packages(vec![shop, money]);
+    let problems = program::problems(&compilation);
+    compilation
+        .surface
+        .unwrap_or_else(|| panic!("{problems:?}"))
+}
+
+// [PKG-14]
+#[test]
+fn a_dependency_in_public_declarations_cannot_move_to_an_incompatible_version() {
+    let public = "import money.{Money}\n\npub fn price() -> Money { Money { cents: 1 } }\n";
+    let changes = with_dependency(public, "2.x").changes_since(&with_dependency(public, "1.x"));
+    assert_eq!(asterion_compile::number(&changes), Number::First);
+    let reasons: Vec<_> = changes.into_iter().map(|change| change.reason).collect();
+    assert_eq!(
+        reasons,
+        ["`money`, whose declarations are part of the public ones, moved from 1.x to 2.x"]
+    );
+    // Other packages do not see a dependency that is only used inside.
+    let inside = "import money.{Money}\n\npub fn price() -> i32 { Money { cents: 1 }.cents }\n";
+    let changes = with_dependency(inside, "2.x").changes_since(&with_dependency(inside, "1.x"));
+    assert_eq!(changes, []);
 }

@@ -21,6 +21,9 @@ pub struct Source {
 pub struct Package {
     /// The name that other packages import it with.
     pub name: Option<String>,
+    /// The versions that its version is compatible with, such as `1.x`, if it has a version.
+    /// Two packages with different texts here cannot stand in for each other (PKG-14).
+    pub line: Option<String>,
     /// The packages that it may import.
     pub dependencies: Vec<Dependency>,
     /// Its files.

@@ -57,6 +57,20 @@ impl Surface {
                 Some(_) => {}
             }
         }
+        for (name, before) in &old.dependencies {
+            let now = self.dependencies.get(name).filter(|now| *now != before);
+            changes.extend(now.map(|now| {
+                first(format!(
+                    "`{name}`, whose declarations are part of the public ones, moved from \
+                     {before} to {now}"
+                ))
+            }));
+        }
+        let used = self.system_effects.difference(&old.system_effects);
+        changes.extend(used.map(|effect| Change {
+            number: Number::Second,
+            reason: format!("the public functions use `{effect}` for the first time"),
+        }));
         let names = self.declarations.keys();
         let added = names.filter(|name| !old.declarations.contains_key(*name));
         changes.extend(added.map(|name| Change {
