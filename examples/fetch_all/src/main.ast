@@ -1,0 +1,101 @@
+/// Loads five pages at once, each as a task, and joins what they say in order.
+///
+/// The pages come from an application effect, `Pages`. In a real program the handler would use
+/// the network.
+
+import std/async with Async
+import std/clock with Duration
+import std/console with Console
+
+/// Where pages come from.
+pub effect Pages {
+  fn load(name: String) -> String
+}
+
+/// Answers `Pages.load` with a small page after 50 ms, as a real network would. A page called
+/// `missing` does not exist.
+pub fn with_pages[T, E](
+  body: fn() -> T does (Pages, E),
+) -> T does (Async, Fail[String], E) {
+  handle body() {
+    Pages.load(name) => {
+      Async.sleep(Duration.millis(50))
+      if name == "missing" {
+        Fail.raise("there is no page called `${name}`")
+      } else {
+        resume("<h1>${name}</h1>")
+      }
+    }
+  }
+}
+
+/// Loads five pages in five tasks, and joins the results in the order of the pages.
+pub fn load_five() -> String does (Pages, Async) {
+  let names = ["start", "install", "learn", "reference", "about"]
+  async.scope(fn(s) {
+    let tasks = names.map(fn(name) s.spawn(fn() Pages.load(name)))
+    tasks.map(fn(task) task.wait()).join(", ")
+  })
+}
+
+fn main() -> Unit does Console, Async, Fail[String] {
+  let pages = with_pages(fn() {
+    async.timeout(Duration.millis(500), fn() load_five())
+  })
+  match pages {
+    Some(text) => Console.print_line(text)
+    None => Console.print_line("The pages took too long to load.")
+  }
+}
+
+effect Trace {
+  fn add(entry: String) -> Unit
+}
+
+test "five pages are loaded in five tasks and joined in order" {
+  let result: Result[Option[String], String] = async.simulate(fn() {
+    try with_pages(fn() async.timeout(Duration.millis(100), fn() load_five()))
+  })
+  assert(
+    result
+      == Ok(
+        Some(
+          "<h1>start</h1>, <h1>install</h1>, <h1>learn</h1>, <h1>reference</h1>, <h1>about</h1>",
+        ),
+      ),
+  )
+}
+
+test "a time limit gives None when a page takes too long" {
+  let result: Result[Option[String], String] = async.simulate(fn() {
+    try with_pages(fn() async.timeout(Duration.millis(20), fn() load_five()))
+  })
+  assert(result == Ok(None))
+}
+
+test "a page that fails cancels the other tasks, and their defer expressions run" {
+  let mut events: Array[String] = []
+  let outcome: Result[String, String] = handle async.simulate(fn() {
+    try with_pages(fn() {
+      async.scope(fn(s) {
+        s.start(fn() {
+          defer Trace.add("slow-cancelled")
+          Async.sleep(Duration.millis(100))
+          Trace.add("slow-finished")
+        })
+        s.start(fn() {
+          Async.sleep(Duration.millis(10))
+          let _ = Pages.load("missing")
+        })
+        "done"
+      })
+    })
+  }) {
+    Trace.add(entry) => {
+      events = events.push(entry)
+      resume(())
+    }
+  }
+  assert(outcome == Err("there is no page called `missing`"))
+  assert(events == ["slow-cancelled"])
+}

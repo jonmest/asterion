@@ -1,6 +1,6 @@
 # The Language
 
-What Asterion looks like, from simple to special. Most programs need only parts 1 to 5.
+What Asterion looks like, from simple to special. Most programs need only parts 1 to 6.
 
 The compiler checks and runs all of it.
 
@@ -195,7 +195,81 @@ Text has functions too:
 
 Every function that the standard library has is in [`4-library.md`](4-library.md).
 
-## 6. `local` and `kept`
+## 6. Waiting and Tasks
+Waiting is an effect too, called `Async`. A function that waits says so in its type, like every other effect:
+
+```ml
+import std/async with Async
+import std/clock with Duration
+
+fn main() -> Unit does Async {
+  Async.sleep(Duration.millis(500))
+}
+```
+
+Tasks run while other code goes on. `async.scope` gives you a place to start them. `spawn` starts a task and gives a `Task`; `wait` waits for the task and gives its result. Two pages load at once here, so it takes about 50 ms instead of 100 ms. `start` is `spawn` for a task whose result nobody needs:
+
+```ml
+import std/async with Async
+
+effect Pages {
+  fn load(name: String) -> String
+}
+
+fn fetch_two() -> String does Pages, Async {
+  async.scope(fn(s) {
+    let first = s.spawn(fn() Pages.load("intro"))
+    let second = s.spawn(fn() Pages.load("guide"))
+    "${first.wait()} ${second.wait()}"
+  })
+}
+```
+
+A scope ends only when all of its tasks have ended. If a task fails and nothing inside it handles the failure, the other tasks of the scope are cancelled: their `defer` expressions run, and then the failure leaves `async.scope`.
+
+`async.timeout(limit, body)` gives `Some(result)`, or cancels `body` and gives `None` when the time is up:
+
+```ml
+let pages = async.timeout(Duration.millis(100), fn() fetch_two())
+```
+
+A task cannot change a `mut` variable from outside; copy the value before you start the task. Tasks share values by returning them, which `wait` gives back. The compiler reports this attempt:
+
+```ml
+fn fail_to_add() -> Unit does Async {
+  let mut total = 0
+  async.scope(fn(s) {
+    s.start(fn() {
+      total = total + 1
+    })
+  })
+}
+```
+
+```text
+error[EFF-31]: this closure shares the variable `total`, so it cannot run as a task
+  = note: to use the value that `total` has now, copy it first, as in `let now = total`
+```
+
+A test has no effects, so it runs waiting code with `async.simulate`. No real time passes, and tasks take turns in a fixed order:
+
+```ml
+test "two pages" {
+  let pages = async.simulate(fn() {
+    handle fetch_two() {
+      Pages.load(name) => {
+        Async.sleep(Duration.millis(1000))
+        resume("<h1>${name}</h1>")
+      }
+    }
+  })
+  assert(pages == "<h1>intro</h1> <h1>guide</h1>")
+}
+```
+
+There are no channels between tasks yet.
+
+## 7. `local` and `kept`
 You may never write these words yourself, but you will see them in libraries.
 
 **`local` means: use it, but do not keep it.**
@@ -223,7 +297,7 @@ Some functions have to keep it. They write `kept`:
 fn button(text: String, on_click: kept fn() -> Unit) -> Button
 ```
 
-## 7. JSON
+## 8. JSON
 `deriving (Encode, Decode)` lets values of a type be written as JSON and read from it. `Codec` stands for both.
 
 ```ml
@@ -249,7 +323,7 @@ pub fn parse(text: String) -> Email does Fail[String] {
 
 Money is calculated with `Decimal` from `std/decimal`, which is exact: `0.1 + 0.2 == 0.3`.
 
-## 8. Packages
+## 9. Packages
 A package is a folder with `asterion.toml` and the modules in `src/`. Names come from other modules with `import`:
 
 ```ml
@@ -293,4 +367,4 @@ adapters = { modules = ["adapters"], uses = ["domain", "app"], foreign = true }
 ```
 
 ## What Is Missing
-Tasks that run at the same time, remote calls, and a place that all packages are published to. They are ideas for later, in [`design/later/`](../design/later).
+Remote calls and a place that all packages are published to. They are ideas for later, in [`design/later/`](../design/later).

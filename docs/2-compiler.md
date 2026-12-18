@@ -182,6 +182,12 @@ try {
 }
 ```
 
+Code that waits is compiled to a **generator**, a JavaScript function that can stop in the middle and go on later.
+A function whose effects include `Async` becomes a generator, and the runtime continues it; every other function remains an ordinary function.
+A function with a row variable, such as `map`, is compiled both ways, and each call uses the version that fits.
+A `handle` or `try` around code that waits is a generator too, and `defer` becomes `finally`, so a task that is cancelled from outside still runs it.
+Decision [0021](../design/decisions/0021-functions-that-wait-in-javascript.md) says why.
+
 An implementation of a **trait** becomes an object with its functions. A function with a bound, such as `fn print[T: Show](x: T)`, gets this object from its caller:
 
 ```js

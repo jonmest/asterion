@@ -38,6 +38,10 @@ Every technical word we use, sorted by where you meet it.
 | **Generator** | A JavaScript function that can wait in the middle and go on later |
 | **`Fail`** | The effect of functions that can fail. `try` catches the failure |
 | **Panic** | The program ends because of a bug |
+| **Task** | Code that runs while other code goes on |
+| **Scope** | A place where tasks run, which ends only when all of them have ended or been cancelled |
+| **Cancelled** | Stopped from outside before it ended, so its pending `defer` expressions run and the rest does not |
+| **Channel** | A way for tasks to send values to each other, which the language does not have yet |
 | **Mode** | A restriction on how a value is used. There is one: `local`, which means "do not keep it" |
 | **Kept** | A function argument that is still used after the call, such as what happens on a click |
 
