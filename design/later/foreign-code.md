@@ -44,3 +44,31 @@
 - **[FFI-19]** Foreign resources requiring explicit cleanup (e.g., file descriptors, database handles, manual allocations) SHOULD be wrapped in an opaque type per `[MOD-13]` and exposed through a scoped helper per `[MODE-25]`.
 - **[FFI-20]** `extern "c"` blocks are compiled only on native targets; `extern "js"` blocks are compiled only on the JS target. "The JS target" covers both browsers and server-side JS such as Node.
 - **[FFI-21]** `extern` declarations SHOULD be kept in dedicated adapter modules, with one file per platform (`[MOD-26]`). A package can enforce this with layers (`[PKG-09]`).
+
+## Building C
+A plan for the native target. Nothing of it is decided.
+
+**The problem:** `[PKG-10]` says that building a package runs no code from it, so there are no build scripts. On JS that costs nothing, because foreign code is a file that is copied. A package that wraps a C library needs someone to compile the C. Other languages leave that to a build script, which can do anything on the machine of whoever builds.
+
+**The plan:** A package says which C files it has, and the Asterion compiler compiles them itself.
+
+- **[FFI-25]** **C files of a package:** `extern "c" from "./sqlite/sqlite3.c"` names a C file in the folder of the Asterion module, or further inside, as `extern "js"` names a JavaScript file (`[FFI-01]`). The compiler compiles every named file with the `clang` that it already runs at a fixed version (`[ARC-15]`), and puts the result into the program. The package MAY set two things, and nothing else:
+  ```toml
+  [c]
+  include = ["sqlite"]                          # folders of the package with header files
+  define = { SQLITE_OMIT_LOAD_EXTENSION = "1" } # names that the C code can ask for
+  ```
+  There are no other options, no commands, and no scripts. Header files are found only in the package and in the C library that comes with the compiler, never on the machine. So a build runs nothing from the package (`[PKG-10]`), gives the same bytes everywhere (`[ARC-25]`), and can build for another kind of machine without preparation.
+- **[FFI-26]** **Libraries of the machine:** `extern "c"` without `from` calls a library that is not in any package, such as the one of the operating system. The package names it under `[c] system = ["ssl"]`. Such a program depends on what is installed where it runs, so `[ARC-25]` holds only for its own files. The program that is built SHALL allow each such library under `[trust] system = [...]`, and `build.json` lists them (`[PKG-19]`). A program without them needs nothing from the machine, and can run in a container that holds nothing else.
+- The C files are part of the hash of a package (`[PKG-08]`) and of `input` (`[PKG-19]`), like its other files.
+- `asterion audit` (`[PKG-12]`) says for each package whether it has C files, and which libraries of the machine it asks for.
+
+**What it does not cover:**
+- C code that has to be prepared first, for example with `configure` or a generator. The prepared files are committed to the package.
+- C++, assembly, and other languages.
+- A library that exists only in compiled form.
+
+**Open questions:**
+- Whether `define` may differ by operating system, and how (`[MOD-26]` has file names per platform, which C files could use as well).
+- Whether the compiler brings its own C library for every kind of machine, as Zig does, or needs one installed.
+- Whether optimisation of C code follows the kind of build, or is fixed.
