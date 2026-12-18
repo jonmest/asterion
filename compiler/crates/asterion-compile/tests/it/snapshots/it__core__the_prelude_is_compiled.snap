@@ -530,6 +530,25 @@ fn expect[A](#0 option: Option[A], #1 message: String) match #0 {
   Some{_0: #2 value: A} => #2
   None{} => panic(#1)
 }
+fn or_else[A, E](#0 option: Option[A], #1 make: fn() -> Option[A] does E) does E match #0 {
+  Some{_0: #2 value: A} => Option[A].Some { _0: #2 }
+  None{} => #1()
+}
+fn ok_or_else[A, E, X](#0 option: Option[A], #1 make: fn() -> E does X) does X match #0 {
+  Some{_0: #2 value: A} => Result[A, E].Ok { _0: #2 }
+  None{} => Result[A, E].Err { _0: #1() }
+}
+fn flatten[T](#0 option: Option[Option[T]]) match #0 {
+  Some{_0: #1 inner: Option[T]} => #1
+  None{} => Option[T].None { }
+}
+fn zip[A, B](#0 option: Option[A], #1 other: Option[B]) match #0 {
+  Some{_0: #2 first: A} => match #1 {
+    Some{_0: #3 second: B} => Option[(A, B)].Some { _0: (#2, #3) }
+    None{} => Option[(A, B)].None { }
+  }
+  None{} => Option[(A, B)].None { }
+}
 fn is_ok[T, E](#0 result: Result[T, E]) match #0 {
   Ok{_0: _} => true
   Err{_0: _} => false
@@ -570,6 +589,14 @@ fn or_fail[T, E](#0 result: Result[T, E]) does Fail[E] match #0 {
 fn expect[T, E](#0 result: Result[T, E], #1 message: String) match #0 {
   Ok{_0: #2 value: T} => #2
   Err{_0: _} => panic(#1)
+}
+fn or[T, E](#0 result: Result[T, E], #1 other: Result[T, E]) match #0 {
+  Ok{_0: #2 value: T} => Result[T, E].Ok { _0: #2 }
+  Err{_0: _} => #1
+}
+fn or_else[T, E, F, X](#0 result: Result[T, E], #1 next: fn(E) -> Result[T, F] does X) does X match #0 {
+  Ok{_0: #2 value: T} => Result[T, F].Ok { _0: #2 }
+  Err{_0: #3 error: E} => #1(#3)
 }
 fn len[T](#0 items: List[T]) count_all[T](#0, 0usize)
 fn count_all[T](#0 items: List[T], #1 total: usize) match #0 {
@@ -721,6 +748,75 @@ fn enumerate_into[T](#0 items: List[T], #1 index: usize, #2 done: List[(usize, T
 fn sort[T: Ord](#0 items: List[T]) to_list[T](sort[T] by {#0}(to_array[T](#0)))
 fn sort_by[T](#0 items: List[T], #1 compare: fn(T, T) -> Ordering) to_list[T](sort_by[T](to_array[T](#0), #1))
 fn to_array[T](#0 items: List[T]) array_from_list(#0)
+fn find_map[A, B, E](#0 items: List[A], #1 change: fn(A) -> Option[B] does E) does E match #0 {
+  Empty{} => Option[B].None { }
+  Link{_0: #2 head: A, _1: #3 rest: List[A]} => match #1(#2) {
+    Some{_0: #4 value: B} => Option[B].Some { _0: #4 }
+    None{} => find_map[A, B, E](#3, #1)
+  }
+}
+fn filter_map[A, B, E](#0 items: List[A], #1 change: fn(A) -> Option[B] does E) does E reverse[B](filter_map_into[A, B, E](#0, #1, List[B].of()))
+fn filter_map_into[A, B, E](#0 items: List[A], #1 change: fn(A) -> Option[B] does E, #2 done: List[B]) does E match #0 {
+  Empty{} => #2
+  Link{_0: #3 head: A, _1: #4 rest: List[A]} => match #1(#3) {
+    Some{_0: #5 value: B} => filter_map_into[A, B, E](#4, #1, List[B].of(#5).before(#2))
+    None{} => filter_map_into[A, B, E](#4, #1, #2)
+  }
+}
+fn flatten[T](#0 items: List[List[T]]) reverse[T](flatten_into[T](#0, List[T].of()))
+fn flatten_into[T](#0 items: List[List[T]], #1 done: List[T]) match #0 {
+  Empty{} => #1
+  Link{_0: #2 head: List[T], _1: #3 rest: List[List[T]]} => flatten_into[T](#3, prepend_reversed[T](#2, #1))
+}
+fn partition[T, E](#0 items: List[T], #1 condition: fn(T) -> Bool does E) does E {
+  let (#2 fitting: List[T], #3 others: List[T]) = partition_into[T, E](#0, #1, List[T].of(), List[T].of())
+  (reverse[T](#2), reverse[T](#3))
+}
+fn partition_into[T, E](#0 items: List[T], #1 condition: fn(T) -> Bool does E, #2 fitting: List[T], #3 others: List[T]) does E match #0 {
+  Empty{} => (#2, #3)
+  Link{_0: #4 head: T, _1: #5 rest: List[T]} => match #1(#4) {
+    true => partition_into[T, E](#5, #1, List[T].of(#4).before(#2), #3)
+    false => partition_into[T, E](#5, #1, #2, List[T].of(#4).before(#3))
+  }
+}
+fn sort_by_key[T, K: Ord](#0 items: List[T], #1 key: fn(T) -> K) to_list[T](sort_by_key[T, K] by {#0}(to_array[T](#0), #1))
+fn min_by[T](#0 items: List[T], #1 compare: fn(T, T) -> Ordering) match #0 {
+  Empty{} => Option[T].None { }
+  Link{_0: #2 head: T, _1: #3 rest: List[T]} => Option[T].Some { _0: min_by_with[T](#3, #2, #1) }
+}
+fn min_by_with[T](#0 items: List[T], #1 best: T, #2 compare: fn(T, T) -> Ordering) match #0 {
+  Empty{} => #1
+  Link{_0: #3 head: T, _1: #4 rest: List[T]} => {
+    let #5 next: T = match impl Eq for Ordering.eq(#2(#3, #1), Ordering.Less { }) {
+      true => #3
+      false => #1
+    }
+    min_by_with[T](#4, #5, #2)
+  }
+}
+fn max_by[T](#0 items: List[T], #1 compare: fn(T, T) -> Ordering) match #0 {
+  Empty{} => Option[T].None { }
+  Link{_0: #2 head: T, _1: #3 rest: List[T]} => Option[T].Some { _0: max_by_with[T](#3, #2, #1) }
+}
+fn max_by_with[T](#0 items: List[T], #1 best: T, #2 compare: fn(T, T) -> Ordering) match #0 {
+  Empty{} => #1
+  Link{_0: #3 head: T, _1: #4 rest: List[T]} => {
+    let #5 next: T = match impl Eq for Ordering.eq(#2(#3, #1), Ordering.Greater { }) {
+      true => #3
+      false => #1
+    }
+    max_by_with[T](#4, #5, #2)
+  }
+}
+fn sum[T: Add](#0 items: List[T]) match #0 {
+  Empty{} => Option[T].None { }
+  Link{_0: #1 head: T, _1: #2 rest: List[T]} => Option[T].Some { _0: sum_with[T] by {#0}(#2, #1) }
+}
+fn sum_with[T: Add](#0 items: List[T], #1 total: T) match #0 {
+  Empty{} => #1
+  Link{_0: #2 head: T, _1: #3 rest: List[T]} => sum_with[T] by {#0}(#3, add[T] by {#0}(#1, #2))
+}
+fn join(#0 items: List[String], #1 separator: String) join(#1, to_array[String](#0))
 fn height[K, V](#0 tree: Tree[K, V]) match #0 {
   Empty{} => 0i32
   Node{_0: _, _1: _, _2: _, _3: _, _4: #1 height: i32} => #1
@@ -2026,6 +2122,7 @@ fn enumerate[T](#0 items: Array[T]) {
 fn sort[T: Ord](#0 items: Array[T]) sort_by[T](#0, fn(#1 left: T, #2 right: T) compare[T] by {#0}(#1, #2))
 fn sort_by[T](#0 items: Array[T], #1 compare: fn(T, T) -> Ordering) array_sort_by(#0, #1)
 fn push[T](#0 items: Array[T], #1 item: T) array_push(#0, #1)
+fn set[T](#0 items: Array[T], #1 position: usize, #2 item: T) array_with(#0, #1, #2)
 fn slice[T](#0 items: Array[T], #1 from: usize, #2 to: usize) {
   match usize.greater(#1, #2) {
     true => panic(join("slice start ", usize.text(#1), " is larger than end ", usize.text(#2)))
@@ -2051,6 +2148,150 @@ fn before[T](#0 items: Array[T], #1 list: List[T]) {
   }
   #2
 }
+fn find_map[A, B, E](#0 items: Array[A], #1 change: fn(A) -> Option[B] does E) does E {
+  let mut #2 index: usize = 0usize
+  loop0 match usize.less(#2, len[A](#0)) {
+    true => {
+      match #1(array_element(#0, #2)) {
+        Some{_0: #3 value: B} => return Option[B].Some { _0: #3 }
+        None{} => ()
+      }
+      #2 = usize.add(#2, 1usize)
+      ()
+    }
+    false => break loop0
+  }
+  Option[B].None { }
+}
+fn filter_map[A, B, E](#0 items: Array[A], #1 change: fn(A) -> Option[B] does E) does E {
+  let mut #2 result: Array[B] = array_from_list(List[B].of())
+  let mut #3 position: usize = 0usize
+  loop0 match usize.less(#3, len[A](#0)) {
+    true => {
+      match #1(array_element(#0, #3)) {
+        Some{_0: #4 value: B} => #2 = array_grow(#2, #4)
+        None{} => ()
+      }
+      #3 = usize.add(#3, 1usize)
+      ()
+    }
+    false => break loop0
+  }
+  #2
+}
+fn flatten[T](#0 items: Array[Array[T]]) {
+  let mut #1 result: Array[T] = array_from_list(List[T].of())
+  let mut #2 index: usize = 0usize
+  loop0 match usize.less(#2, len[Array[T]](#0)) {
+    true => {
+      let #3 inner: Array[T] = array_element(#0, #2)
+      let mut #4 position: usize = 0usize
+      loop1 match usize.less(#4, len[T](#3)) {
+        true => {
+          #1 = array_grow(#1, array_element(#3, #4))
+          #4 = usize.add(#4, 1usize)
+          ()
+        }
+        false => break loop1
+      }
+      #2 = usize.add(#2, 1usize)
+      ()
+    }
+    false => break loop0
+  }
+  #1
+}
+fn partition[T, E](#0 items: Array[T], #1 condition: fn(T) -> Bool does E) does E {
+  let mut #2 fitting: Array[T] = array_from_list(List[T].of())
+  let mut #3 others: Array[T] = array_from_list(List[T].of())
+  let mut #4 position: usize = 0usize
+  loop0 match usize.less(#4, len[T](#0)) {
+    true => {
+      let #5 item: T = array_element(#0, #4)
+      match #1(#5) {
+        true => {
+          #2 = array_grow(#2, #5)
+          ()
+        }
+        false => {
+          #3 = array_grow(#3, #5)
+          ()
+        }
+      }
+      #4 = usize.add(#4, 1usize)
+      ()
+    }
+    false => break loop0
+  }
+  (#2, #3)
+}
+fn sort_by_key[T, K: Ord](#0 items: Array[T], #1 key: fn(T) -> K) sort_by[T](#0, fn(#2 left: T, #3 right: T) compare[K] by {#0}(#1(#2), #1(#3)))
+fn min_by[T](#0 items: Array[T], #1 compare: fn(T, T) -> Ordering) {
+  match usize.equal(len[T](#0), 0usize) {
+    true => return Option[T].None { }
+    false => ()
+  }
+  let mut #2 best: T = array_element(#0, 0usize)
+  let mut #3 index: usize = 1usize
+  loop0 match usize.less(#3, len[T](#0)) {
+    true => {
+      let #4 item: T = array_element(#0, #3)
+      match impl Eq for Ordering.eq(#1(#4, #2), Ordering.Less { }) {
+        true => {
+          #2 = #4
+          ()
+        }
+        false => ()
+      }
+      #3 = usize.add(#3, 1usize)
+      ()
+    }
+    false => break loop0
+  }
+  Option[T].Some { _0: #2 }
+}
+fn max_by[T](#0 items: Array[T], #1 compare: fn(T, T) -> Ordering) {
+  match usize.equal(len[T](#0), 0usize) {
+    true => return Option[T].None { }
+    false => ()
+  }
+  let mut #2 best: T = array_element(#0, 0usize)
+  let mut #3 index: usize = 1usize
+  loop0 match usize.less(#3, len[T](#0)) {
+    true => {
+      let #4 item: T = array_element(#0, #3)
+      match impl Eq for Ordering.eq(#1(#4, #2), Ordering.Greater { }) {
+        true => {
+          #2 = #4
+          ()
+        }
+        false => ()
+      }
+      #3 = usize.add(#3, 1usize)
+      ()
+    }
+    false => break loop0
+  }
+  Option[T].Some { _0: #2 }
+}
+fn sum[T: Add](#0 items: Array[T]) {
+  match usize.equal(len[T](#0), 0usize) {
+    true => return Option[T].None { }
+    false => ()
+  }
+  let mut #1 total: T = array_element(#0, 0usize)
+  let mut #2 index: usize = 1usize
+  loop0 match usize.less(#2, len[T](#0)) {
+    true => {
+      #1 = add[T] by {#0}(#1, array_element(#0, #2))
+      #2 = usize.add(#2, 1usize)
+      ()
+    }
+    false => break loop0
+  }
+  Option[T].Some { _0: #1 }
+}
+fn join(#0 items: Array[String], #1 separator: String) join(#1, #0)
 fn unix_millis(#0 time: Time) {
   let wrapped(#1 millis: i64) = #0
   #1

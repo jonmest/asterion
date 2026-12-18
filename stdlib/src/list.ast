@@ -265,3 +265,137 @@ extern "intrinsic" {
 
 /// An array with the same elements.
 pub fn to_array[T](items: List[T]) -> Array[T] { array_from_list(items) }
+
+/// The first value that `change` gives as `Some`, or `None` if it never does.
+pub fn find_map[A, B, E](items: List[A], change: fn(A) -> Option[B] does E) -> Option[B] does E {
+  match items {
+    [] => None
+    [head, ..rest] => match change(head) {
+      Some(value) => Some(value)
+      None => find_map(rest, change)
+    }
+  }
+}
+
+/// Changes each element into an `Option`, and keeps the values of the `Some` ones.
+pub fn filter_map[A, B, E](
+  items: List[A],
+  change: fn(A) -> Option[B] does E,
+) -> List[B] does E {
+  reverse(filter_map_into(items, change, []))
+}
+
+fn filter_map_into[A, B, E](
+  items: List[A],
+  change: fn(A) -> Option[B] does E,
+  done: List[B],
+) -> List[B] does E {
+  match items {
+    [] => done
+    [head, ..rest] => match change(head) {
+      Some(value) => filter_map_into(rest, change, [value, ..done])
+      None => filter_map_into(rest, change, done)
+    }
+  }
+}
+
+/// A list with the elements of each inner list, in order.
+pub fn flatten[T](items: List[List[T]]) -> List[T] {
+  reverse(flatten_into(items, []))
+}
+
+fn flatten_into[T](items: List[List[T]], done: List[T]) -> List[T] {
+  match items {
+    [] => done
+    [head, ..rest] => flatten_into(rest, prepend_reversed(head, done))
+  }
+}
+
+/// A pair of the elements for which `condition` is true and those for which it is false, each in
+/// order.
+pub fn partition[T, E](
+  items: List[T],
+  condition: fn(T) -> Bool does E,
+) -> (List[T], List[T]) does E {
+  let (fitting, others) = partition_into(items, condition, [], [])
+  (reverse(fitting), reverse(others))
+}
+
+fn partition_into[T, E](
+  items: List[T],
+  condition: fn(T) -> Bool does E,
+  fitting: List[T],
+  others: List[T],
+) -> (List[T], List[T]) does E {
+  match items {
+    [] => (fitting, others)
+    [head, ..rest] => if condition(head) {
+      partition_into(rest, condition, [head, ..fitting], others)
+    } else {
+      partition_into(rest, condition, fitting, [head, ..others])
+    }
+  }
+}
+
+/// The elements ordered by the key that `key` gives. Elements with equal keys keep their order.
+pub fn sort_by_key[T, K: Ord](items: List[T], key: fn(T) -> K) -> List[T] {
+  items.to_array().sort_by_key(key).to_list()
+}
+
+/// The smallest element by `compare`, whose function has no effects, or `None` if the list is
+/// empty. If several are equal, it gives the first one.
+pub fn min_by[T](items: List[T], compare: fn(T, T) -> Ordering) -> Option[T] {
+  match items {
+    [] => None
+    [head, ..rest] => Some(min_by_with(rest, head, compare))
+  }
+}
+
+fn min_by_with[T](items: List[T], best: T, compare: fn(T, T) -> Ordering) -> T {
+  match items {
+    [] => best
+    [head, ..rest] => {
+      let next = if compare(head, best) == Ordering.Less { head } else { best }
+      min_by_with(rest, next, compare)
+    }
+  }
+}
+
+/// The largest element by `compare`, whose function has no effects, or `None` if the list is
+/// empty. If several are equal, it gives the first one.
+pub fn max_by[T](items: List[T], compare: fn(T, T) -> Ordering) -> Option[T] {
+  match items {
+    [] => None
+    [head, ..rest] => Some(max_by_with(rest, head, compare))
+  }
+}
+
+fn max_by_with[T](items: List[T], best: T, compare: fn(T, T) -> Ordering) -> T {
+  match items {
+    [] => best
+    [head, ..rest] => {
+      let next = if compare(head, best) == Ordering.Greater { head } else { best }
+      max_by_with(rest, next, compare)
+    }
+  }
+}
+
+/// The total of all elements with `+`, or `None` if there are no elements.
+pub fn sum[T: Add](items: List[T]) -> Option[T] {
+  match items {
+    [] => None
+    [head, ..rest] => Some(sum_with(rest, head))
+  }
+}
+
+fn sum_with[T: Add](items: List[T], total: T) -> T {
+  match items {
+    [] => total
+    [head, ..rest] => sum_with(rest, total + head)
+  }
+}
+
+/// The elements joined with `separator` between them.
+pub fn join(items: List[String], separator: String) -> String {
+  String.join(separator, items.to_array())
+}

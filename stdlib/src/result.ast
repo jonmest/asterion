@@ -87,3 +87,23 @@ pub fn expect[T, E](result: Result[T, E], message: String) -> T {
     Err(_) => panic(message)
   }
 }
+
+/// This result, or `other` if this one is `Err`.
+pub fn or[T, E](result: Result[T, E], other: Result[T, E]) -> Result[T, E] {
+  match result {
+    Ok(value) => Ok(value)
+    Err(_) => other
+  }
+}
+
+/// Uses `next` for the error if this is `Err`. The result that `next` gives may have another
+/// error type.
+pub fn or_else[T, E, F, X](
+  result: Result[T, E],
+  next: fn(E) -> Result[T, F] does X
+) -> Result[T, F] does X {
+  match result {
+    Ok(value) => Ok(value)
+    Err(error) => next(error)
+  }
+}

@@ -212,3 +212,84 @@ test "option or_fail gives the value of `Some` and fails with the error for `Non
   let missing: Result[i32, String] = try needed(None)
   assert(found == Ok(2) && missing == Err("missing"))
 }
+
+test "option or_else makes another option only for `None`" {
+  let some: Option[i32] = Some(1)
+  let other: Option[i32] = Some(2)
+  let none: Option[i32] = None
+  assert(some.or_else(fn() panic("not called")) == Some(1))
+  assert(none.or_else(fn() other) == Some(2))
+  assert(none.or_else(fn() none) == None)
+  let made: Result[Option[i32], String] = try some.or_else(fn() Some(fail_if_odd(3)))
+  assert(made == Ok(Some(1)))
+  let missing: Result[Option[i32], String] = try none.or_else(fn() Some(fail_if_odd(3)))
+  assert(missing == Err("odd"))
+}
+
+test "option ok_or_else makes the error only for `None`" {
+  let some: Option[i32] = Some(5)
+  let none: Option[i32] = None
+  let present: Result[i32, String] = some.ok_or_else(fn() panic("not called"))
+  assert(present == Ok(5))
+  assert(none.ok_or_else(fn() "missing") == Err("missing"))
+  let present_result: Result[Result[i32, String], String] =
+    try some.ok_or_else(fn() describe_if_even(3))
+  assert(present_result == Ok(Ok(5)))
+  let missing: Result[Result[i32, String], String] = try none.ok_or_else(fn() describe_if_even(3))
+  assert(missing == Err("odd"))
+}
+
+test "option flatten removes one layer" {
+  let both: Option[Option[i32]] = Some(Some(4))
+  let inner_none: Option[Option[i32]] = Some(None)
+  let outer_none: Option[Option[i32]] = None
+  assert(both.flatten() == Some(4))
+  assert(inner_none.flatten() == None)
+  assert(outer_none.flatten() == None)
+}
+
+test "option zip gives a pair only when both are `Some`" {
+  let first: Option[i32] = Some(1)
+  let second: Option[String] = Some("a")
+  let missing_number: Option[i32] = None
+  let missing_text: Option[String] = None
+  assert(first.zip(second) == Some((1, "a")))
+  assert(first.zip(missing_text) == None)
+  assert(missing_number.zip(second) == None)
+  assert(missing_number.zip(missing_text) == None)
+}
+
+test "result or takes the other only from `Err`" {
+  let good: Result[i32, String] = Ok(1)
+  let other: Result[i32, String] = Ok(2)
+  let bad: Result[i32, String] = Err("no")
+  assert(good.or(other) == Ok(1))
+  assert(good.or(Err("other")) == Ok(1))
+  assert(bad.or(other) == Ok(2))
+  assert(bad.or(Err("other")) == Err("other"))
+}
+
+test "result or_else gets the error and may change its type" {
+  let good: Result[i32, String] = Ok(5)
+  let bad: Result[i32, String] = Err("no")
+  let present: Result[i32, String] = good.or_else(fn(_) panic("not called"))
+  assert(present == Ok(5))
+  let recovered: Result[i32, usize] = bad.or_else(fn(error) if error == "no" {
+    Ok(42)
+  } else {
+    Err(0)
+  })
+  assert(recovered == Ok(42))
+  let failed: Result[i32, usize] = bad.or_else(fn(error) if error == "yes" {
+    Ok(42)
+  } else {
+    Err(error.byte_len())
+  })
+  assert(failed == Err(2))
+  let raised: Result[Result[i32, String], String] = try bad.or_else(fn(error) if error == "no" {
+    checked_double(3)
+  } else {
+    Ok(0)
+  })
+  assert(raised == Err("odd"))
+}

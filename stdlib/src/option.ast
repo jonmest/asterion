@@ -96,3 +96,39 @@ pub fn expect[A](option: Option[A], message: String) -> A {
 extern "intrinsic" {
   fn array_from_list[T](items: List[T]) -> Array[T] does ()
 }
+
+/// This option, or what `make` gives if this one is `None`.
+pub fn or_else[A, E](option: Option[A], make: fn() -> Option[A] does E) -> Option[A] does E {
+  match option {
+    Some(value) => Some(value)
+    None => make()
+  }
+}
+
+/// The value as `Ok`, or `make()` as `Err` if there is none.
+pub fn ok_or_else[A, E, X](option: Option[A], make: fn() -> E does X) -> Result[A, E] does X {
+  match option {
+    Some(value) => Ok(value)
+    None => Err(make())
+  }
+}
+
+/// Removes one layer of `Option`: the inner option if this one is `Some`, and `None` if it is
+/// `None`.
+pub fn flatten[T](option: Option[Option[T]]) -> Option[T] {
+  match option {
+    Some(inner) => inner
+    None => None
+  }
+}
+
+/// A pair of both values if both are `Some`, and `None` otherwise.
+pub fn zip[A, B](option: Option[A], other: Option[B]) -> Option[(A, B)] {
+  match option {
+    Some(first) => match other {
+      Some(second) => Some((first, second))
+      None => None
+    }
+    None => None
+  }
+}

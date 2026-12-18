@@ -1,6 +1,7 @@
 /// Arrays, whose elements can be read by their position.
 
 extern "intrinsic" {
+  fn array_with[T](items: Array[T], position: usize, item: T) -> Array[T] does ()
   fn array_length[T](items: Array[T]) -> usize does ()
   fn array_element[T](items: Array[T], position: usize) -> T does ()
   fn array_from_list[T](items: List[T]) -> Array[T] does ()
@@ -240,6 +241,12 @@ pub fn push[T](items: Array[T], item: T) -> Array[T] {
   array_push(items, item)
 }
 
+/// An array with `item` at `position`, and the other elements as they are. This copies the array.
+/// Panics if the position is not in the array.
+pub fn set[T](items: Array[T], position: usize, item: T) -> Array[T] {
+  array_with(items, position, item)
+}
+
 /// The elements from `from` up to, but not including, `to`. Panics if `from` is larger than `to`,
 /// or `to` is larger than the length.
 pub fn slice[T](items: Array[T], from: usize, to: usize) -> Array[T] {
@@ -264,4 +271,121 @@ fn before[T](items: Array[T], list: List[T]) -> List[T] {
     list = [items[position], ..list]
   }
   list
+}
+
+/// The first value that `change` gives as `Some`, or `None` if it never does.
+pub fn find_map[A, B, E](items: Array[A], change: fn(A) -> Option[B] does E) -> Option[B] does E {
+  let mut index = 0
+  while index < items.len() {
+    match change(items[index]) {
+      Some(value) => return Some(value)
+      None => ()
+    }
+    index = index + 1
+  }
+  None
+}
+
+/// Changes each element into an `Option`, and keeps the values of the `Some` ones.
+pub fn filter_map[A, B, E](
+  items: Array[A],
+  change: fn(A) -> Option[B] does E,
+) -> Array[B] does E {
+  let mut result: Array[B] = array_from_list([])
+  let mut position = 0
+  while position < items.len() {
+    match change(items[position]) {
+      Some(value) => result = array_grow(result, value)
+      None => ()
+    }
+    position = position + 1
+  }
+  result
+}
+
+/// An array with the elements of each inner array, in order.
+pub fn flatten[T](items: Array[Array[T]]) -> Array[T] {
+  let mut result: Array[T] = array_from_list([])
+  let mut index = 0
+  while index < items.len() {
+    let inner = items[index]
+    let mut position = 0
+    while position < inner.len() {
+      result = array_grow(result, inner[position])
+      position = position + 1
+    }
+    index = index + 1
+  }
+  result
+}
+
+/// A pair of the elements for which `condition` is true and those for which it is false, each in
+/// order.
+pub fn partition[T, E](
+  items: Array[T],
+  condition: fn(T) -> Bool does E,
+) -> (Array[T], Array[T]) does E {
+  let mut fitting: Array[T] = array_from_list([])
+  let mut others: Array[T] = array_from_list([])
+  let mut position = 0
+  while position < items.len() {
+    let item = items[position]
+    if condition(item) {
+      fitting = array_grow(fitting, item)
+    } else {
+      others = array_grow(others, item)
+    }
+    position = position + 1
+  }
+  (fitting, others)
+}
+
+/// The elements ordered by the key that `key` gives. Elements with equal keys keep their order.
+pub fn sort_by_key[T, K: Ord](items: Array[T], key: fn(T) -> K) -> Array[T] {
+  items.sort_by(fn(left, right) Ord.compare(key(left), key(right)))
+}
+
+/// The smallest element by `compare`, whose function has no effects, or `None` if the array is
+/// empty. If several are equal, it gives the first one.
+pub fn min_by[T](items: Array[T], compare: fn(T, T) -> Ordering) -> Option[T] {
+  if items.len() == 0 { return None }
+  let mut best = items[0]
+  let mut index = 1
+  while index < items.len() {
+    let item = items[index]
+    if compare(item, best) == Ordering.Less { best = item }
+    index = index + 1
+  }
+  Some(best)
+}
+
+/// The largest element by `compare`, whose function has no effects, or `None` if the array is
+/// empty. If several are equal, it gives the first one.
+pub fn max_by[T](items: Array[T], compare: fn(T, T) -> Ordering) -> Option[T] {
+  if items.len() == 0 { return None }
+  let mut best = items[0]
+  let mut index = 1
+  while index < items.len() {
+    let item = items[index]
+    if compare(item, best) == Ordering.Greater { best = item }
+    index = index + 1
+  }
+  Some(best)
+}
+
+/// The total of all elements with `+`, or `None` if there are no elements.
+pub fn sum[T: Add](items: Array[T]) -> Option[T] {
+  if items.len() == 0 { return None }
+  let mut total = items[0]
+  let mut index = 1
+  while index < items.len() {
+    total = total + items[index]
+    index = index + 1
+  }
+  Some(total)
+}
+
+/// The elements joined with `separator` between them.
+pub fn join(items: Array[String], separator: String) -> String {
+  String.join(separator, items)
 }

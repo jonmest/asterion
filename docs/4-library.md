@@ -197,12 +197,52 @@ fn sort_by[T](items: Array[T], compare: fn(T, T) -> Ordering) -> Array[T]
 /// not have that cost, because each builds its result in one pass.
 fn push[T](items: Array[T], item: T) -> Array[T]
 
+/// An array with `item` at `position`, and the other elements as they are. This copies the array.
+/// Panics if the position is not in the array.
+fn set[T](items: Array[T], position: usize, item: T) -> Array[T]
+
 /// The elements from `from` up to, but not including, `to`. Panics if `from` is larger than `to`,
 /// or `to` is larger than the length.
 fn slice[T](items: Array[T], from: usize, to: usize) -> Array[T]
 
 /// A list with the same elements.
 fn to_list[T](items: Array[T]) -> List[T]
+
+/// The first value that `change` gives as `Some`, or `None` if it never does.
+fn find_map[A, B, E](items: Array[A], change: fn(A) -> Option[B] does E) -> Option[B] does E
+
+/// Changes each element into an `Option`, and keeps the values of the `Some` ones.
+fn filter_map[A, B, E](
+  items: Array[A],
+  change: fn(A) -> Option[B] does E,
+) -> Array[B] does E
+
+/// An array with the elements of each inner array, in order.
+fn flatten[T](items: Array[Array[T]]) -> Array[T]
+
+/// A pair of the elements for which `condition` is true and those for which it is false, each in
+/// order.
+fn partition[T, E](
+  items: Array[T],
+  condition: fn(T) -> Bool does E,
+) -> (Array[T], Array[T]) does E
+
+/// The elements ordered by the key that `key` gives. Elements with equal keys keep their order.
+fn sort_by_key[T, K: Ord](items: Array[T], key: fn(T) -> K) -> Array[T]
+
+/// The smallest element by `compare`, whose function has no effects, or `None` if the array is
+/// empty. If several are equal, it gives the first one.
+fn min_by[T](items: Array[T], compare: fn(T, T) -> Ordering) -> Option[T]
+
+/// The largest element by `compare`, whose function has no effects, or `None` if the array is
+/// empty. If several are equal, it gives the first one.
+fn max_by[T](items: Array[T], compare: fn(T, T) -> Ordering) -> Option[T]
+
+/// The total of all elements with `+`, or `None` if there are no elements.
+fn sum[T: Add](items: Array[T]) -> Option[T]
+
+/// The elements joined with `separator` between them.
+fn join(items: Array[String], separator: String) -> String
 ```
 
 ## `std/char`
@@ -1014,6 +1054,42 @@ fn sort_by[T](items: List[T], compare: fn(T, T) -> Ordering) -> List[T]
 
 /// An array with the same elements.
 fn to_array[T](items: List[T]) -> Array[T]
+
+/// The first value that `change` gives as `Some`, or `None` if it never does.
+fn find_map[A, B, E](items: List[A], change: fn(A) -> Option[B] does E) -> Option[B] does E
+
+/// Changes each element into an `Option`, and keeps the values of the `Some` ones.
+fn filter_map[A, B, E](
+  items: List[A],
+  change: fn(A) -> Option[B] does E,
+) -> List[B] does E
+
+/// A list with the elements of each inner list, in order.
+fn flatten[T](items: List[List[T]]) -> List[T]
+
+/// A pair of the elements for which `condition` is true and those for which it is false, each in
+/// order.
+fn partition[T, E](
+  items: List[T],
+  condition: fn(T) -> Bool does E,
+) -> (List[T], List[T]) does E
+
+/// The elements ordered by the key that `key` gives. Elements with equal keys keep their order.
+fn sort_by_key[T, K: Ord](items: List[T], key: fn(T) -> K) -> List[T]
+
+/// The smallest element by `compare`, whose function has no effects, or `None` if the list is
+/// empty. If several are equal, it gives the first one.
+fn min_by[T](items: List[T], compare: fn(T, T) -> Ordering) -> Option[T]
+
+/// The largest element by `compare`, whose function has no effects, or `None` if the list is
+/// empty. If several are equal, it gives the first one.
+fn max_by[T](items: List[T], compare: fn(T, T) -> Ordering) -> Option[T]
+
+/// The total of all elements with `+`, or `None` if there are no elements.
+fn sum[T: Add](items: List[T]) -> Option[T]
+
+/// The elements joined with `separator` between them.
+fn join(items: List[String], separator: String) -> String
 ```
 
 ## `std/map`
@@ -1158,6 +1234,19 @@ fn to_array[A](option: Option[A]) -> Array[A]
 ///
 /// Only for a value that can be missing because of a bug.
 fn expect[A](option: Option[A], message: String) -> A
+
+/// This option, or what `make` gives if this one is `None`.
+fn or_else[A, E](option: Option[A], make: fn() -> Option[A] does E) -> Option[A] does E
+
+/// The value as `Ok`, or `make()` as `Err` if there is none.
+fn ok_or_else[A, E, X](option: Option[A], make: fn() -> E does X) -> Result[A, E] does X
+
+/// Removes one layer of `Option`: the inner option if this one is `Some`, and `None` if it is
+/// `None`.
+fn flatten[T](option: Option[Option[T]]) -> Option[T]
+
+/// A pair of both values if both are `Some`, and `None` otherwise.
+fn zip[A, B](option: Option[A], other: Option[B]) -> Option[(A, B)]
 ```
 
 ## `std/random`
@@ -1228,6 +1317,16 @@ fn or_fail[T, E](result: Result[T, E]) -> T does Fail[E]
 ///
 /// Only for a result that can fail because of a bug.
 fn expect[T, E](result: Result[T, E], message: String) -> T
+
+/// This result, or `other` if this one is `Err`.
+fn or[T, E](result: Result[T, E], other: Result[T, E]) -> Result[T, E]
+
+/// Uses `next` for the error if this is `Err`. The result that `next` gives may have another
+/// error type.
+fn or_else[T, E, F, X](
+  result: Result[T, E],
+  next: fn(E) -> Result[T, F] does X
+) -> Result[T, F] does X
 ```
 
 ## `std/set`
