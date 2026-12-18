@@ -152,6 +152,20 @@ fn text_with_values() {
     assert_snapshot!(report(include_str!("../cases/text.txt")));
 }
 
+// [TYP-23]
+#[test]
+fn the_hint_to_join_text_is_only_for_adding_text() {
+    let has_hint = |code: &str| {
+        Project::new(code)
+            .problems()
+            .iter()
+            .any(|problem| problem.contains("hint: to join text"))
+    };
+    assert!(has_hint("fn f() -> String { \"a\" + \"b\" }"));
+    assert!(!has_hint("fn f(x: f64) -> f64 { \"3\" * x }"));
+    assert!(!has_hint("fn f() -> String { \"a\" - \"b\" }"));
+}
+
 // [TYP-24], [TYP-25], [TYP-35]
 #[test]
 fn deriving() {

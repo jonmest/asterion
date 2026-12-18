@@ -260,8 +260,9 @@ impl Checker<'_, '_> {
         };
         let message = format!("it is not possible to {before} values of type `{name}`{after}");
         let is_text = matches!(content, Ty::Primitive(Primitive::String));
+        let adds = ability == Ability::Arithmetic(TraitFunction::new("Add", "add"));
         let mut report = Report::new(rule, self.place(self.node(id)), message);
-        if is_text && matches!(ability, Ability::Arithmetic(_)) {
+        if is_text && adds {
             report = report.hint(Hint {
                 message: "to join text, write `\"${a}${b}\"`".to_owned(),
                 edits: Vec::new(),
