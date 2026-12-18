@@ -34,7 +34,7 @@ pub(crate) struct Entry {
     pub(crate) version: Option<String>,
     pub(crate) commit: Commit,
     /// The hash of all files of the commit.
-    sha256: String,
+    pub(crate) sha256: String,
 }
 
 /// What to do with what the file already says.
@@ -317,7 +317,7 @@ fn hash_of_folder(folder: &Path) -> io::Result<String> {
     Ok(hex(&all.finalize()))
 }
 
-fn hex(bytes: &[u8]) -> String {
+pub(crate) fn hex(bytes: &[u8]) -> String {
     let mut text = String::new();
     for byte in bytes {
         write!(text, "{byte:02x}").ok();

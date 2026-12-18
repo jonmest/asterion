@@ -14,6 +14,13 @@ pub(crate) struct Main {
     failures: Failures,
 }
 
+impl Main {
+    /// The function `main`.
+    pub(crate) fn function(&self) -> ItemId {
+        self.function
+    }
+}
+
 /// Finds the function that the program starts with, and checks it. Returns `None` if there is none.
 pub(crate) fn check(context: &Context<'_>, found: &mut Vec<Diagnostics>) -> Option<Main> {
     let function = asterion_check::main_function(context)?;

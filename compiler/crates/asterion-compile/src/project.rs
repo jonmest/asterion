@@ -6,15 +6,15 @@ use std::iter;
 
 use asterion_check::{Checked, Context, Implementations, Need};
 use asterion_core::{Foreign, Function, Program, Shape, Test};
-use asterion_diag::{Diagnostics, Location, Report};
+use asterion_diag::Diagnostics;
 use asterion_resolve as resolve;
 use asterion_resolve::{
     Body, Item, ItemKind, ItemTree, Layer, ModuleScope, Modules, Names, PackageId, Signature,
     SignatureKind,
 };
-use asterion_span::{FileId, ItemId, Span, Symbol, SymbolTable, TextRange, UnorderedMap};
-use asterion_spec::SpecRule;
+use asterion_span::{FileId, ItemId, Symbol, SymbolTable, UnorderedMap};
 
+use crate::clashes;
 use crate::code::lowering;
 use crate::code::lowering::Code;
 use crate::code::{traits, types, unsupported};
@@ -48,6 +48,8 @@ pub(crate) struct Compiled {
     pub(crate) program: Program,
     pub(crate) surface: Surface,
     pub(crate) audit: Vec<Audited>,
+    /// The system effects in the row of `main` (PRG-03).
+    pub(crate) effects: Vec<String>,
 }
 
 /// A declaration with all names resolved.
@@ -79,7 +81,7 @@ impl Project<'_> {
     /// them is an error.
     pub(crate) fn compile(&self, found: &mut Vec<Diagnostics>) -> Option<Compiled> {
         let modules = self.modules();
-        found.push(self.clashes());
+        found.push(clashes::of(self));
         let tree = |file| &self.file(file).tree;
         let program = self.names(&modules, &tree);
         let scopes = self.scopes(program, found);
@@ -116,6 +118,9 @@ impl Project<'_> {
         let all = all.map(|declaration| (declaration.item, &declaration.signature));
         let Audit { own, audit } = trust::audit(self, &modules, &context, all);
         surface.system_effects = own;
+        let effects = main
+            .as_ref()
+            .map(|main| trust::of_main(self, &context, main.function()));
         let main = main.and_then(|main| start::lower(self, &main, &context, found));
         let program = Program {
             main,
@@ -125,6 +130,7 @@ impl Project<'_> {
             program,
             surface,
             audit,
+            effects: effects.unwrap_or_default(),
         })
     }
 
@@ -157,42 +163,6 @@ impl Project<'_> {
             }
         }
         modules
-    }
-
-    /// Reports every module that an import could not tell from a dependency or the standard
-    /// library (PKG-05).
-    fn clashes(&self) -> Diagnostics {
-        let mut diagnostics = Diagnostics::default();
-        for link in &self.packages {
-            let files = self.others.iter();
-            let files = files.filter(|file| file.package == link.package);
-            for file in files {
-                let first = file.module.split_once('/');
-                let first = first.map_or(&*file.module, |(first, _)| first);
-                let mut dependencies = link.dependencies.iter();
-                let dependency = dependencies.any(|dependency| dependency.name == first);
-                if !dependency && first != "std" {
-                    continue;
-                }
-                let place = Location::Text(Span {
-                    file: file.id,
-                    range: TextRange::default(),
-                });
-                let (message, note) = if dependency {
-                    let message = format!(
-                        "the module `{first}` has the same name as the dependency `{first}`"
-                    );
-                    (message, "give one of the two another name")
-                } else {
-                    let message =
-                        format!("the module `{first}` has the same name as the standard library");
-                    (message, "give the module another name")
-                };
-                let report = Report::new(SpecRule::PKG_05, place, message);
-                diagnostics.error(report.note(note));
-            }
-        }
-        diagnostics
     }
 
     pub(crate) fn into_files(self) -> impl Iterator<Item = File> {

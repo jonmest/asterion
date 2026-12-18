@@ -150,3 +150,60 @@ fn the_examples_work() {
         assert!(results.starts_with("ok "), "{results}");
     }
 }
+
+/// The files in the `dist` of a program, with their content, sorted.
+fn built(folder: &Path) -> Vec<(String, String)> {
+    succeed(&["build", folder.to_str().unwrap()]);
+    let dist = folder.join("dist");
+    let mut files = Vec::new();
+    for name in [
+        "build.json",
+        "main.js",
+        "package.json",
+        "foreign/ui/parts/draw.js",
+    ] {
+        files.push((
+            name.to_owned(),
+            fs::read_to_string(dist.join(name)).unwrap(),
+        ));
+    }
+    files
+}
+
+// [ARC-25], [PKG-19]
+#[test]
+fn the_same_program_builds_to_the_same_bytes_in_another_folder() {
+    let one = built(&with_page("build_same_one"));
+    let nested = with_page("build_same_other/deep/down");
+    assert_eq!(one, built(&nested));
+    let record = &one.first().unwrap().1;
+    assert!(!record.contains("build_same_one"), "{record}");
+    // The record itself is not one of the files that it lists.
+    assert!(!record.contains("\"build.json\""), "{record}");
+}
+
+// [PKG-19]
+#[test]
+fn a_build_says_what_the_program_can_do_and_what_went_in() {
+    let folder = with_page("build_record");
+    let files = built(&folder);
+    let record = files.first().unwrap().1.clone();
+    let start = "{\n  \"compiler\": \"0.0.0\",\n  \"target\": \"js\",\n  \"name\": null,\n  \
+                 \"version\": null,\n  \"effects\": [\"IO\"],\n  \"foreign\": true,\n  \
+                 \"packages\": [],\n  \"input\": \"";
+    assert!(record.starts_with(start), "{record}");
+    for name in ["foreign/ui/parts/draw.js", "main.js", "package.json"] {
+        assert!(record.contains(&format!("    \"{name}\": \"")), "{record}");
+    }
+    // Another input gives another hash, also when only foreign code changed.
+    fs::write(folder.join("src/ui/parts/draw.js"), format!("{DRAW}\n")).unwrap();
+    let changed = built(&folder).first().unwrap().1.clone();
+    let input = |record: &str| {
+        record
+            .lines()
+            .find(|line| line.contains("\"input\""))
+            .map(str::to_owned)
+    };
+    assert_ne!(input(&record), input(&changed));
+    assert!(input(&record).is_some());
+}

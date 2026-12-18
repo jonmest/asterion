@@ -170,6 +170,17 @@ fn add_row_effects(
     effects.extend(used.map(|effect| project.text(effect.effect.name)));
 }
 
+/// The system effects in the row of `main`, sorted. They are everything that the program can do to
+/// the outside world (PRG-03).
+pub(crate) fn of_main(project: &Project<'_>, context: &Context<'_>, main: ItemId) -> Vec<String> {
+    let mut effects = BTreeSet::new();
+    let signature = (context.signatures)(main);
+    if let Some(SignatureKind::Function(function)) = signature.map(|signature| &signature.kind) {
+        add_row_effects(project, context, &function.effects, &mut effects);
+    }
+    effects.into_iter().collect()
+}
+
 /// What the packages of a program can do.
 pub(crate) struct Audit {
     /// The system effects that the public functions of the program itself use.

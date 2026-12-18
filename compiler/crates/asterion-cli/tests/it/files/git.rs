@@ -558,6 +558,27 @@ fn a_changed_commit_is_rejected_before_its_manifest_is_read() {
     );
 }
 
+// [PKG-19]
+#[test]
+fn a_build_names_the_commit_and_the_hash_of_a_package_from_git() {
+    let world = World::new("git_build_record");
+    let id = commit(&world.repository, 1);
+    world.depend_on(&id);
+    assert!(world.asterion("build").status.success());
+    let record = fs::read_to_string(world.folder.join("shop/dist/build.json")).unwrap();
+    let lock = world.lock();
+    let hash = lock.lines().find_map(|line| line.strip_prefix("sha256 = "));
+    let hash = hash.unwrap();
+    assert!(
+        record.contains(&format!("\"commit\": \"{id}\", \"sha256\": {hash} }}")),
+        "{record}"
+    );
+    assert!(
+        record.contains("\"effects\": [\"Console\"],\n  \"foreign\": false"),
+        "{record}"
+    );
+}
+
 // [PKG-08], [PKG-17]
 #[test]
 fn an_update_does_not_compare_with_a_changed_copy_of_the_earlier_commit() {

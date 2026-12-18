@@ -1,0 +1,107 @@
+//! `asterion build`
+
+use std::io::{self, Write};
+use std::path::Path;
+use std::process::ExitCode;
+
+use crate::build::record::{self, Build, File};
+use crate::disk;
+use crate::packages::lock;
+use crate::program::{self, Compiled, Place, Wanted};
+
+/// Writes the program at `path` as a JavaScript module that a page or Node can load: `dist/main.js`,
+/// with the files of foreign code in `dist/foreign`, and a `dist/package.json` for Node. The
+/// foreign code of a dependency `ui` is in `dist/foreign-ui`. `dist/build.json` says what went into
+/// the build (PKG-19). If `path` is a single file, `dist` is next to it.
+pub(crate) fn run(path: &Path, err: &mut impl Write) -> io::Result<ExitCode> {
+    let Some(mut compiled) = program::compile(path, err)? else {
+        return Ok(ExitCode::FAILURE);
+    };
+    let Some(program) = compiled.compilation.program.take() else {
+        return Ok(ExitCode::FAILURE);
+    };
+    let program = program.for_main();
+    let places = &compiled.places;
+    let folders = places.iter().enumerate();
+    let folders: Vec<_> = folders.map(|(index, place)| folder(index, place)).collect();
+    let addresses: Vec<_> = folders
+        .iter()
+        .map(|folder| format!("./{folder}/"))
+        .collect();
+    let Some(code) = asterion_js::start(&program, &addresses) else {
+        return program::no_main(path, err);
+    };
+    let functions = program.foreign.iter().map(|function| Wanted {
+        name: &function.name,
+        file: &function.file,
+        package: function.package,
+    });
+    if !program::has_foreign_files(functions.clone(), places, err)? {
+        return Ok(ExitCode::FAILURE);
+    }
+    let mut foreign = Vec::new();
+    for function in functions {
+        let content = disk::read(&function.path(places))?;
+        let folder = folders.get(function.package).or(folders.first());
+        let folder = folder.map_or("foreign", String::as_str);
+        foreign.push(File {
+            name: format!("{folder}/{}", function.file),
+            content,
+        });
+    }
+    foreign.sort();
+    foreign.dedup();
+    write(path, &compiled, &foreign, code, err)
+}
+
+/// Writes the files of a build into `dist`. `foreign` are the files of foreign code, by their
+/// names there, and `code` is the program.
+fn write(
+    path: &Path,
+    compiled: &Compiled,
+    foreign: &[File],
+    code: String,
+    err: &mut impl Write,
+) -> io::Result<ExitCode> {
+    // Tells Node that the files are modules, whatever a `package.json` further up says.
+    let package = b"{ \"type\": \"module\" }\n".to_vec();
+    let made = [
+        File {
+            name: "main.js".to_owned(),
+            content: code.into_bytes(),
+        },
+        File {
+            name: "package.json".to_owned(),
+            content: package,
+        },
+    ];
+    let locked = match lock::entries(path) {
+        Ok(locked) => locked,
+        Err(error) => {
+            writeln!(err, "{error}")?;
+            return Ok(ExitCode::FAILURE);
+        }
+    };
+    let build = Build {
+        compiled,
+        locked: &locked,
+        foreign,
+        made: &made,
+    };
+    let next_to = compiled.places.first().map_or(path, |place| &place.foreign);
+    let to = if path.is_dir() { path } else { next_to }.join("dist");
+    for file in foreign.iter().chain(&made) {
+        disk::write(&to.join(&file.name), &file.content)?;
+    }
+    disk::write(&to.join(record::FILE), build.written().as_bytes())?;
+    writeln!(err, "wrote {}", to.join("main.js").display())?;
+    Ok(ExitCode::SUCCESS)
+}
+
+/// The folder in `dist` for the foreign code of the package at `index`.
+fn folder(index: usize, place: &Place) -> String {
+    match &place.name {
+        Some(name) if index > 0 => format!("foreign-{name}"),
+        Some(_) | None => "foreign".to_owned(),
+    }
+}

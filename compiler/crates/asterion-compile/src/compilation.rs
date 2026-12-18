@@ -83,6 +83,9 @@ pub struct Compilation {
     pub surface: Option<Surface>,
     /// What each dependency of the program can do, unless the program has errors (PKG-12).
     pub audit: Vec<Audited>,
+    /// The system effects in the row of `main`, sorted: everything that the program can do to the
+    /// outside world (PRG-03). Empty if there is no `main`, or if the program has errors.
+    pub effects: Vec<String>,
     /// Errors and warnings, sorted by their place.
     pub diagnostics: Vec<Diagnostic>,
     /// The files that the diagnostics refer to.
@@ -139,6 +142,7 @@ pub fn compile_packages(packages: Vec<Package>) -> Compilation {
             compilation.program = Some(compiled.program);
             compilation.surface = Some(compiled.surface);
             compilation.audit = compiled.audit;
+            compilation.effects = compiled.effects;
         }
         for file in project.into_files() {
             compilation.maps.insert(file.id, file.map);

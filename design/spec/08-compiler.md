@@ -11,5 +11,6 @@ How the compiler is built is explained in `docs/2-compiler.md`. These are the pr
 - **[ARC-05]** The syntax tree SHALL contain the whole text of a file, including spaces and comments.
 - **[ARC-06]** Parsing a file SHALL NOT depend on any other file.
 - **[ARC-20]** **Limits:** The compiler SHALL NOT crash or run forever, whatever the program looks like. Nesting, the size of types, and checking of patterns have fixed limits, which are the same on every machine. Reaching one is reported as an error. Lowering one is a breaking change.
+- **[ARC-25]** **Reproducible builds:** The same source, lock file, and compiler version SHALL give byte-for-byte the same output, on every machine and in every directory. The output contains no time, no name of a machine or a user, and no path outside of the program.
 - **[ARC-24]** **Formatting:** `asterion fmt` has one style and no options. Formatting SHALL NOT change the meaning of a program or lose comments, and formatting twice gives the same result as once.
 - **[ARC-18]** **Targets:** A target is what a program is turned into: JavaScript or machine code. The same program SHALL give the same results on every target.

@@ -4,6 +4,7 @@
 //! function and test into Core.
 
 mod changes;
+mod clashes;
 mod code;
 mod compilation;
 mod files;

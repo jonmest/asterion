@@ -9,6 +9,7 @@ use std::process::{Command, ExitCode};
 use asterion_compile::{Compilation, Origin, Package, Source, Used};
 use asterion_render::Sources;
 
+use crate::build::record;
 use crate::packages::lock::{self, Mode};
 use crate::packages::search::Found;
 use crate::packages::version::Version;
@@ -26,6 +27,8 @@ pub(crate) struct Compiled {
     pub(crate) trusted: Vec<String>,
     /// The packages that only its tests can reach (PKG-18).
     pub(crate) only_for_tests: Vec<String>,
+    /// The hash of the source files that were read (PKG-19).
+    pub(crate) read: String,
 }
 
 /// Where a package is.
@@ -33,6 +36,7 @@ pub(crate) struct Place {
     pub(crate) name: Option<String>,
     /// The folder with its files of foreign code.
     pub(crate) foreign: PathBuf,
+    pub(crate) version: Option<Version>,
 }
 
 /// Compiles the program at `path`, and shows its problems. `None` if its files cannot be read.
@@ -94,13 +98,10 @@ fn compile_files(
     let Some(found) = find(path, mode, err)? else {
         return Ok(None);
     };
-    let version = found.first().and_then(|package| package.version.clone());
     let mut packages = Vec::new();
     let mut places = Vec::new();
-    let trusted = found
-        .first()
-        .map(|package| package.trusted.clone())
-        .unwrap_or_default();
+    let trusted = found.first().map(|package| package.trusted.clone());
+    let trusted = trusted.unwrap_or_default();
     let only_for_tests = only_for_tests(&found);
     for package in found {
         // Only the test files of the program itself are read.
@@ -115,6 +116,7 @@ fn compile_files(
         places.push(Place {
             name: package.name.clone(),
             foreign: folder(&package.folder),
+            version: package.version.clone(),
         });
         packages.push(Package {
             name: package.name,
@@ -130,6 +132,7 @@ fn compile_files(
         writeln!(err, "{}: there are no `.ast` files here", root.display())?;
         return Ok(None);
     }
+    let read = record::sources(&packages);
     let compilation = asterion_compile::compile_packages(packages);
     let sources = Sources {
         files: &compilation.files,
@@ -147,10 +150,11 @@ fn compile_files(
     }
     Ok(Some(Compiled {
         compilation,
+        version: places.first().and_then(|place| place.version.clone()),
         places,
-        version,
         trusted,
         only_for_tests,
+        read,
     }))
 }
 

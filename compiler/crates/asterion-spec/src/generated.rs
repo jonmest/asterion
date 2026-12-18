@@ -399,6 +399,8 @@ impl SpecRule {
     pub const ARC_06: Self = Self { id: "ARC-06", text: "Parsing a file SHALL NOT depend on any other file." };
     /// `ARC-20`
     pub const ARC_20: Self = Self { id: "ARC-20", text: "**Limits:** The compiler SHALL NOT crash or run forever, whatever the program looks like. Nesting, the size of types, and checking of patterns have fixed limits, which are the same on every machine. Reaching one is reported as an error. Lowering one is a breaking change." };
+    /// `ARC-25`
+    pub const ARC_25: Self = Self { id: "ARC-25", text: "**Reproducible builds:** The same source, lock file, and compiler version SHALL give byte-for-byte the same output, on every machine and in every directory. The output contains no time, no name of a machine or a user, and no path outside of the program." };
     /// `ARC-24`
     pub const ARC_24: Self = Self { id: "ARC-24", text: "**Formatting:** `asterion fmt` has one style and no options. Formatting SHALL NOT change the meaning of a program or lose comments, and formatting twice gives the same result as once." };
     /// `ARC-18`
@@ -495,6 +497,8 @@ impl SpecRule {
     pub const PKG_11: Self = Self { id: "PKG-11", text: "A package that contains `extern` declarations can do things its effect rows do not show. The program being built SHALL list every such dependency, including indirect ones; otherwise the build fails:\n```toml\n[trust]\nforeign = [\"postgres\", \"kafka\"]\n```\nThe standard library is trusted. Only the list of the program that is built counts, not those of its dependencies. A name in the list that is not a dependency with `extern` declarations is an error, so that a package is not trusted before it needs it." };
     /// `PKG-12`
     pub const PKG_12: Self = Self { id: "PKG-12", text: "`asterion audit` lists each dependency with the system effects its public functions use and whether it contains `extern` declarations." };
+    /// `PKG-19`
+    pub const PKG_19: Self = Self { id: "PKG-19", text: "**A build says what went into it:** `asterion build` writes the file `dist/build.json` next to what it built. The file names:\n- the version of the compiler, and the target;\n- the name and the version of the program;\n- `effects`: the system effects in the row of `main`, which is everything the program can do to the outside world (`[PRG-03]`), and `foreign`: whether the build contains foreign code, which can do more (`[PKG-11]`);\n- every package in the program, with its version, the system effects that its public functions use, whether it has `extern` declarations, and whether only tests use it. A package from Git also has its address, its commit, and its hash (`[PKG-08]`);\n- `input`: one SHA-256 of everything that the build read, which is the version of the compiler, the target, and the name and the content of every source file and every file of foreign code;\n- `output`: the SHA-256 of every other file in `dist`.\n\nTwo builds with the same `input` SHALL have the same `output` (`[ARC-25]`). So anyone can check a build that someone else made, by building it again and comparing. The file itself is the same for the same build, and contains no time and no path of the machine." };
     /// `PKG-14`
     pub const PKG_14: Self = Self { id: "PKG-14", text: "**Changes are compared:** `asterion publish --check --against <folder>` compares the public declarations of a package with those of an earlier state of it in `<folder>`. It reports which number of a version the change needs, and why, and publishes nothing. If both states have a version, it fails when the version of the package is lower than the change needs.\n\n| Change | Number |\n|---|---|\n| Removing or changing a public declaration, including any change to an effect row | first |\n| Adding a variant, a field of a record that is not `opaque`, an effect operation, or a trait function without a default | first |\n| Taking the default away from a trait function | first |\n| Containing `extern` declarations for the first time | first |\n| Moving to an incompatible version of a dependency whose declarations appear in the public ones | first |\n| Public functions use a system effect for the first time | second |\n| Adding a public declaration | second |\n| Everything else | third |\n\nA change that the compiler cannot show to be harmless counts as a change of the first number. The names of parameters are part of a function, because a call can use them (`[EXP-08]`). The names of type parameters and the order of the effects in a row are not. An implementation is a public declaration if other packages can name its trait and its type.\n\nAfter a change of the first number, the first number goes up, and the other two are 0. After a change of the second number, the second one goes up, and the third is 0. Two versions are compatible if they have the same first number, and before `1.0.0` the same first two. Before `1.0.0`, each number does the work of the one in front of it: `0.4.2` becomes `0.5.0` after a change of the first number, and `0.4.3` after one of the second. A version with a tag promises nothing until it is finished: from `2.0.0-beta.1` to another version with the numbers `2.0.0`, every change is allowed. Compared with other versions, it counts as its three numbers." };
     /// `PKG-17`
@@ -700,6 +704,7 @@ impl SpecRule {
         Self::ARC_05,
         Self::ARC_06,
         Self::ARC_20,
+        Self::ARC_25,
         Self::ARC_24,
         Self::ARC_18,
         Self::GRM_01,
@@ -748,6 +753,7 @@ impl SpecRule {
         Self::PKG_10,
         Self::PKG_11,
         Self::PKG_12,
+        Self::PKG_19,
         Self::PKG_14,
         Self::PKG_17,
     ];
