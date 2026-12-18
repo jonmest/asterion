@@ -1,6 +1,6 @@
 //! Whole programs.
 
-use asterion_core::{Body, Failure, Foreign, Function, Program, Test, Ty};
+use asterion_core::{Body, Failure, Foreign, Function, Program, Shape, Test, Ty};
 use asterion_span::{ItemId, UnorderedMap};
 
 use crate::code::statements::{Code, Shared};
@@ -167,10 +167,43 @@ fn foreign(function: &Foreign, shared: &Shared, folder: &str) -> String {
     let file = values::string(&format!("{folder}{}", function.file));
     let parameters = (0..function.parameters).map(|position| format!("_{position}"));
     let parameters = parameters.collect::<Vec<_>>().join(", ");
+    let call = format!("{name}$js({parameters})");
+    let body = if function.result == Shape::Unit {
+        format!("{call};")
+    } else {
+        // What foreign code returns is checked before the program uses it (FFI-23).
+        let imported = values::string(imported);
+        let check = check(&function.result);
+        format!("return $.from_foreign({imported}, {check}, {call});")
+    };
     format!(
         "import {{ {imported} as {name}$js }} from {file};\n\
-         function {name}({parameters}) {{ {name}$js({parameters}); }}\n"
+         function {name}({parameters}) {{ {body} }}\n",
+        imported = function.name
     )
+}
+
+/// The function of the runtime that checks a value from foreign code.
+fn check(shape: &Shape) -> String {
+    match shape {
+        Shape::Unit => "$.foreign.unit".to_owned(),
+        Shape::Bool => "$.foreign.bool".to_owned(),
+        Shape::Integer(ty) => format!("$.foreign.{}", ty.name()),
+        Shape::Float(ty) => format!("$.foreign.{}", ty.name()),
+        Shape::Char => "$.foreign.char".to_owned(),
+        Shape::String => "$.foreign.string".to_owned(),
+        Shape::Array(element) => format!("$.foreign.array({})", check(element)),
+        Shape::Record(fields) => {
+            let fields = fields.iter();
+            let fields =
+                fields.map(|(name, field)| format!("[{}, {}]", values::string(name), check(field)));
+            format!(
+                "$.foreign.record([{}])",
+                fields.collect::<Vec<_>>().join(", ")
+            )
+        }
+        Shape::Unchecked => "$.foreign.any".to_owned(),
+    }
 }
 
 fn entry(Test { module, name, body }: &Test, shared: &Shared) -> String {

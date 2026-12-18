@@ -17,3 +17,24 @@ extern "c" { fn e() -> Unit does () }
 extern "intrinsic" { fn stop(message: String) -> Never does () }
 extern "js" from "./inside/page.js" { fn fine() -> Unit does () }
 fn f() -> Unit { fine() }
+----
+type Point = { x: i32, inside: Inside[String] }
+type Inside[T] = { all: Array[T] }
+type Tree = { children: Array[Tree] }
+type Color = | Red | Green
+opaque type Id = i32
+type Name = String
+extern "js" from "./page.js" {
+  fn number() -> u64 does ()
+  fn point() -> Point does ()
+  fn names() -> Array[Name] does ()
+  fn same[T](value: T) -> Array[T] does ()
+  fn maybe() -> Option[i32] does ()
+  fn pair() -> (i32, i32) does ()
+  fn function() -> fn() -> i32 does () does ()
+  fn never() -> Never does ()
+  fn tree() -> Tree does ()
+  fn color() -> Array[Color] does ()
+  fn id() -> Id does ()
+  fn unknown() -> Nothing does ()
+}

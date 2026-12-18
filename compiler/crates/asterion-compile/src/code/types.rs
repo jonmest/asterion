@@ -1,9 +1,9 @@
 //! Types.
 
-use asterion_check::{Associated, Called, Context, Evidence, Need, Ty, TyId, Types};
+use asterion_check::{Associated, Called, Context, Evidence, Need, Shape, Ty, TyId, Types};
 use asterion_core::{Float, Integer, Number, Used};
 use asterion_resolve::{Generic, Primitive};
-use asterion_span::ItemId;
+use asterion_span::{ItemId, Symbol};
 
 use crate::project::Project;
 
@@ -127,6 +127,33 @@ impl Translation<'_, '_> {
                 path: path.copied().collect(),
             })
         })
+    }
+}
+
+/// What a value from foreign code has to look like, in Core. A type that cannot come from there
+/// was reported by the checker, and nothing is checked for it.
+pub(crate) fn shape(shape: &Shape, text: &dyn Fn(Symbol) -> String) -> asterion_core::Shape {
+    use asterion_core::Shape as Core;
+    match shape {
+        Shape::Primitive(primitive) => match core_primitive(*primitive) {
+            Some(asterion_core::Ty::Integer(ty)) => Core::Integer(ty),
+            Some(asterion_core::Ty::Float(ty)) => Core::Float(ty),
+            Some(asterion_core::Ty::Bool) => Core::Bool,
+            Some(asterion_core::Ty::Char) => Core::Char,
+            Some(asterion_core::Ty::String) => Core::String,
+            Some(asterion_core::Ty::Unit) => Core::Unit,
+            _ => Core::Unchecked,
+        },
+        Shape::Array(element) => Core::Array(Box::new(self::shape(element, text))),
+        Shape::Record(fields) => {
+            let fields = fields.iter();
+            Core::Record(
+                fields
+                    .map(|(name, field)| (text(*name), self::shape(field, text)))
+                    .collect(),
+            )
+        }
+        Shape::Unchecked => Core::Unchecked,
     }
 }
 

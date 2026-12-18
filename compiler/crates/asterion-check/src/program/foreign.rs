@@ -1,13 +1,12 @@
 //! Checks functions of foreign code, which the compiler cannot look into.
 
 use asterion_diag::{Diagnostics, Location, Report};
-use asterion_resolve::{
-    Foreign, FunctionSignature, ItemKind, ParamId, Primitive, Signature, SignatureKind,
-};
+use asterion_resolve::{Foreign, FunctionSignature, ItemKind, ParamId, Signature, SignatureKind};
 use asterion_span::{ItemId, NodeId};
 use asterion_spec::SpecRule;
 
 use crate::context::Context;
+use crate::program::shapes::{Shape, Shapes};
 use crate::types::ty::{Ty, TyId, Types};
 use crate::types::written;
 use crate::types::written::{Source, Written};
@@ -97,7 +96,8 @@ impl Check<'_, '_> {
         }
     }
 
-    /// Values that come from foreign code would have to be checked while the program runs (FFI-23).
+    /// Values that come from foreign code are checked while the program runs, which works only for
+    /// some types (FFI-23).
     fn types(&mut self, function: &FunctionSignature) {
         let mut types = Types::default();
         let generics = 0..self.signature.generics.len();
@@ -107,10 +107,17 @@ impl Check<'_, '_> {
         let found = Written::silent(*self.context, self.item, &mut types, |written| {
             written::function_types(written, function, source)
         });
-        if !is_nothing(&types, found.result) {
+        let mut shapes = Shapes {
+            context: self.context,
+            types: &mut types,
+            item: self.item,
+            inside: Vec::new(),
+        };
+        if let Err(problem) = shapes.of(found.result)
+            && let Some(what) = problem.what()
+        {
             let node = self.signature.types[function.result].node;
-            let message = written::not_supported("foreign functions with a result are");
-            self.report(SpecRule::FFI_23, node, message);
+            self.report(SpecRule::FFI_23, node, written::not_supported(what));
         }
         for (parameter, ty) in function.parameters.iter().zip(&found.parameters) {
             if let Some(problem) = problem_of_callback(&types, *ty) {
@@ -122,8 +129,32 @@ impl Check<'_, '_> {
     }
 }
 
-fn is_nothing(types: &Types, ty: TyId) -> bool {
-    matches!(types.get(ty), Ty::Primitive(Primitive::Unit) | Ty::Error(_))
+/// What the result of a foreign function has to look like, which the program checks while it runs
+/// (FFI-23). `None` if the declaration has a mistake.
+#[must_use]
+pub fn result_of_foreign(
+    item: ItemId,
+    signature: &Signature,
+    context: &Context<'_>,
+) -> Option<Shape> {
+    let SignatureKind::Function(function) = &signature.kind else {
+        return None;
+    };
+    let mut types = Types::default();
+    let generics = 0..signature.generics.len();
+    let parameters = generics.map(|position| types.add(Ty::Param(ParamId::new(position))));
+    let parameters: Vec<_> = parameters.collect();
+    let source = Source::new(signature, &parameters);
+    let result = Written::silent(*context, item, &mut types, |written| {
+        written.ty(function.result, source)
+    });
+    let mut shapes = Shapes {
+        context,
+        types: &mut types,
+        item,
+        inside: Vec::new(),
+    };
+    shapes.of(result).ok()
 }
 
 /// What is not supported yet about a function that foreign code can call. It can only pass on values

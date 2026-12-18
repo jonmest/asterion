@@ -4,17 +4,19 @@ use std::fmt::{self, Display, Formatter};
 
 use asterion_span::ItemId;
 
+use crate::foreign::Foreign;
 use crate::pattern::{Length, Pattern};
 use crate::tree::{
-    Arithmetic, Arm, Body, Comparison, Effects, Expr, ExprId, Field, Foreign, Handler, Literal,
-    PatternId, Program, Return, Step, VariableId,
+    Arithmetic, Arm, Body, Comparison, Effects, Expr, ExprId, Field, Handler, Literal, PatternId,
+    Program, Return, Step, VariableId,
 };
 use crate::ty::After;
 
 impl Display for Program {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        for Foreign { name, file, .. } in &self.foreign {
-            writeln!(f, "extern fn {name} from {file}")?;
+        for foreign in &self.foreign {
+            let Foreign { name, file, .. } = foreign;
+            writeln!(f, "extern fn {name} from {file} -> {}", foreign.result)?;
         }
         for function in &self.functions {
             write!(f, "fn {}", function.name)?;

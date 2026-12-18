@@ -15,7 +15,6 @@ extern "js" from "./page.js" {
 => main:2 error[FFI-02] `no_effects_written`: the effects of a foreign function have to be written, even if there are none
 => main:3 error[FFI-22] `Fail[String]`: a foreign function can have only the effect `IO`
 => main:4 error[FFI-22] `E`: a foreign function can have only the effect `IO`
-=> main:5 error[FFI-23] `i32`: foreign functions with a result are not supported yet
 => main:6 error[FFI-23] `fn(String) -> Unit`: values that foreign code creates are not supported yet
 => main:7 error[FFI-23] `List[(i32, fn(i32) -> Unit)]`: values that foreign code creates are not supported yet
 => main:8 error[FFI-23] `fn() -> Unit does Fail[String]`: effects in functions that foreign code calls are not supported yet
@@ -34,3 +33,32 @@ fn f() -> Unit { fine() }
 => main:4 error[FFI-01] `d`: only files next to the module are supported yet, as in `extern "js" from "./page.js"`
 => main:5 error[FFI-01] `e`: `extern` for this target is not supported yet
 => main:6 error[FFI-01] `stop`: only the standard library can use this target
+
+type Point = { x: i32, inside: Inside[String] }
+type Inside[T] = { all: Array[T] }
+type Tree = { children: Array[Tree] }
+type Color = | Red | Green
+opaque type Id = i32
+type Name = String
+extern "js" from "./page.js" {
+  fn number() -> u64 does ()
+  fn point() -> Point does ()
+  fn names() -> Array[Name] does ()
+  fn same[T](value: T) -> Array[T] does ()
+  fn maybe() -> Option[i32] does ()
+  fn pair() -> (i32, i32) does ()
+  fn function() -> fn() -> i32 does () does ()
+  fn never() -> Never does ()
+  fn tree() -> Tree does ()
+  fn color() -> Array[Color] does ()
+  fn id() -> Id does ()
+  fn unknown() -> Nothing does ()
+}
+=> main:12 error[FFI-23] `Option[i32]`: types with variants from foreign code are not supported yet
+=> main:13 error[FFI-23] `(i32, i32)`: tuples from foreign code are not supported yet
+=> main:14 error[FFI-23] `fn() -> i32 does ()`: functions from foreign code are not supported yet
+=> main:15 error[FFI-23] `Never`: foreign functions that never return are not supported yet
+=> main:16 error[FFI-23] `Tree`: records from foreign code that contain themselves are not supported yet
+=> main:17 error[FFI-23] `Array[Color]`: types with variants from foreign code are not supported yet
+=> main:18 error[FFI-23] `Id`: `opaque` types from foreign code are not supported yet
+=> main:19 error[MOD-24] `Nothing`: there is no type called `Nothing` here

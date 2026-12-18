@@ -347,6 +347,50 @@ const $ = (() => {
     if (globalThis.process !== undefined) process.exitCode = code;
   };
 
+  // Checks for values that come from foreign code. Each returns the value, or calls `wrong` with
+  // the type that the value should have, which is a panic. Arrays and records are copied, so that
+  // foreign code cannot change them later.
+  const foreignInteger = (type) => {
+    const { smallest, largest, big } = integers[type];
+    return (value, wrong) => {
+      const fits = big ? typeof value === "bigint" : Number.isInteger(value);
+      if (!fits || value < smallest || value > largest) wrong(type);
+      return value === 0 ? 0 : value;
+    };
+  };
+  const isText = (value) => typeof value === "string" && value.isWellFormed();
+  const foreign = {
+    unit: () => undefined,
+    bool: (value, wrong) => (typeof value === "boolean" ? value : wrong("Bool")),
+    f32: (value, wrong) => {
+      const fits = typeof value === "number" && (Number.isNaN(value) || Math.fround(value) === value);
+      return fits ? value : wrong("f32");
+    },
+    f64: (value, wrong) => (typeof value === "number" ? value : wrong("f64")),
+    char: (value, wrong) => (isText(value) && Array.from(value).length === 1 ? value : wrong("Char")),
+    string: (value, wrong) => (isText(value) ? value : wrong("String")),
+    array: (element) => (value, wrong) => {
+      if (!Array.isArray(value)) wrong("Array");
+      return Array.from(value, (item) => element(item, wrong));
+    },
+    record: (fields) => (value, wrong) => {
+      if (typeof value !== "object" || value === null || Array.isArray(value)) wrong("a record");
+      const record = {};
+      for (const [name, field] of fields) {
+        const checked = field(value[name], wrong);
+        Object.defineProperty(record, name, { value: checked, enumerable: true, writable: true });
+      }
+      return record;
+    },
+    any: (value) => value,
+  };
+  for (const type of Object.keys(integers)) foreign[type] = foreignInteger(type);
+  const fromForeign = (name, check, value) =>
+    check(value, (type) => {
+      const what = type === "a record" ? type : `\`${type}\``;
+      panic(`the foreign function \`${name}\` returned a value that is not ${what}`);
+    });
+
   // The handlers for the effects of the system.
   const system = {
     Console: { print: (text) => console.log(text) },
@@ -355,6 +399,8 @@ const $ = (() => {
 
   return {
     panic,
+    foreign,
+    from_foreign: fromForeign,
     i8: integer("i8", -128, 127),
     i16: integer("i16", -32768, 32767),
     i32: integer("i32", -2147483648, 2147483647),

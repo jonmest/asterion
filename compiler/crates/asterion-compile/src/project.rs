@@ -3,7 +3,7 @@
 use std::iter;
 
 use asterion_check::{Checked, Context, Implementations, Need};
-use asterion_core::{Foreign, Function, Program, Test};
+use asterion_core::{Foreign, Function, Program, Shape, Test};
 use asterion_diag::Diagnostics;
 use asterion_resolve as resolve;
 use asterion_resolve::{
@@ -13,7 +13,7 @@ use asterion_span::{FileId, ItemId, Symbol, SymbolTable, UnorderedMap};
 
 use crate::code::lowering;
 use crate::code::lowering::Code;
-use crate::code::{traits, unsupported};
+use crate::code::{traits, types, unsupported};
 use crate::files::File;
 use crate::start;
 
@@ -196,7 +196,7 @@ impl Project<'_> {
                     Err(problems) => found.push(problems),
                 }
             }
-            program.foreign.extend(self.foreign(declaration));
+            program.foreign.extend(self.foreign(declaration, &context));
             let (Some(body), Some(checked)) = (&declaration.body, checked.get(&id)) else {
                 continue;
             };
@@ -219,7 +219,7 @@ impl Project<'_> {
     }
 
     /// The function of foreign code that this declares.
-    fn foreign(&self, declaration: &Resolved<'_>) -> Option<Foreign> {
+    fn foreign(&self, declaration: &Resolved<'_>, context: &Context<'_>) -> Option<Foreign> {
         let id = declaration.item;
         let SignatureKind::Function(function) = &declaration.signature.kind else {
             return None;
@@ -235,6 +235,10 @@ impl Project<'_> {
             name: self.text(id.name),
             file: folder.map_or(file.to_owned(), |(folder, _)| format!("{folder}/{file}")),
             parameters: function.parameters.len(),
+            result: match asterion_check::result_of_foreign(id, &declaration.signature, context) {
+                Some(shape) => types::shape(&shape, &|name| self.text(name)),
+                None => Shape::Unchecked,
+            },
         })
     }
 

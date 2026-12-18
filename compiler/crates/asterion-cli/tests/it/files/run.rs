@@ -7,13 +7,13 @@ use crate::files::folder;
 use crate::program;
 
 /// The exit code, and what was written to the standard output and the standard error.
-struct Outcome {
-    code: Option<i32>,
-    output: String,
-    errors: String,
+pub(super) struct Outcome {
+    pub(super) code: Option<i32>,
+    pub(super) output: String,
+    pub(super) errors: String,
 }
 
-fn run(path: &Path) -> Outcome {
+pub(super) fn run(path: &Path) -> Outcome {
     let output = program::asterion(&["run", path.to_str().unwrap()]);
     Outcome {
         code: output.status.code(),
