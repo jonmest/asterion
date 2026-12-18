@@ -22,7 +22,7 @@ impl Display for DecimalError {
 pub fn zero() -> Decimal { Decimal { negative: false, digits: [], places: 0 } }
 
 /// A whole number.
-pub fn from(number: i64) -> Decimal {
+pub fn from(number: local i64) -> Decimal {
   match try parse("${number}") {
     Ok(decimal) => decimal
     Err(_) => zero()
@@ -31,7 +31,7 @@ pub fn from(number: i64) -> Decimal {
 
 /// Reads a number such as `12`, `-12`, or `12.50`. Nothing else can be in the text, not even
 /// spaces, and there are digits on both sides of a `.`.
-pub fn parse(text: String) -> Decimal does Fail[ParseError] {
+pub fn parse(text: local String) -> Decimal does Fail[ParseError] {
   let characters = text.chars()
   let negative = characters.len() > 0 && characters[0] == '-'
   let mut position = if negative { 1 } else { 0 }
@@ -68,10 +68,10 @@ pub fn parse(text: String) -> Decimal does Fail[ParseError] {
 }
 
 /// How many digits the number has after the `.`. Zeros at the end do not count: `1.50` has one.
-pub fn decimal_places(value: Decimal) -> usize { value.places }
+pub fn decimal_places(value: local Decimal) -> usize { value.places }
 
 /// The number with exactly `places` digits after the `.`, such as `1.50`.
-pub fn with_places(value: Decimal, places: usize) -> String does Fail[DecimalError] {
+pub fn with_places(value: local Decimal, places: local usize) -> String does Fail[DecimalError] {
   if value.places > places {
     Fail.raise(DecimalError.TooManyPlaces)
   }
@@ -136,7 +136,7 @@ impl Debug for Decimal {
 }
 
 /// The number as text with `places` digits after the `.`, which are at least as many as it has.
-fn text(value: Decimal, places: usize) -> String {
+fn text(value: local Decimal, places: local usize) -> String {
   let mut digits = reverse(with_zeros(value.digits, places - value.places))
   let mut count = length(digits)
   // There is at least one digit before the `.`.
@@ -172,7 +172,7 @@ fn normal(negative: Bool, digits: List[i32], places: usize) -> Decimal {
   }
 }
 
-fn digit(character: Char) -> Option[i32] {
+fn digit(character: local Char) -> Option[i32] {
   match character {
     '0' => Some(0)
     '1' => Some(1)
@@ -188,7 +188,7 @@ fn digit(character: Char) -> Option[i32] {
   }
 }
 
-fn is_empty(digits: List[i32]) -> Bool {
+fn is_empty(digits: local List[i32]) -> Bool {
   match digits {
     [] => true
     [_, ..others] => { let _ = others; false }
@@ -196,14 +196,14 @@ fn is_empty(digits: List[i32]) -> Bool {
 }
 
 /// The first digit, or 0 if there is none.
-fn first(digits: List[i32]) -> i32 {
+fn first(digits: local List[i32]) -> i32 {
   match digits {
     [] => 0
     [first, ..others] => { let _ = others; first }
   }
 }
 
-fn rest(digits: List[i32]) -> List[i32] {
+fn rest(digits: local List[i32]) -> List[i32] {
   match digits {
     [] => []
     [_, ..rest] => rest
@@ -236,7 +236,7 @@ fn without_zeros(digits: List[i32]) -> List[i32] {
 }
 
 /// The digits of a number times 10 to the power of `count`. Zero keeps its one form.
-fn with_zeros(digits: List[i32], count: usize) -> List[i32] {
+fn with_zeros(digits: List[i32], count: local usize) -> List[i32] {
   let mut digits = digits
   let mut left = if is_empty(digits) { 0 } else { count }
   while left > 0 {
@@ -246,7 +246,7 @@ fn with_zeros(digits: List[i32], count: usize) -> List[i32] {
   digits
 }
 
-fn add_digits(one: List[i32], other: List[i32]) -> List[i32] {
+fn add_digits(one: local List[i32], other: local List[i32]) -> List[i32] {
   let mut one = one
   let mut other = other
   let mut carry = 0
@@ -262,7 +262,7 @@ fn add_digits(one: List[i32], other: List[i32]) -> List[i32] {
 }
 
 /// `large - small`, where `large` is not the smaller one.
-fn subtract_digits(large: List[i32], small: List[i32]) -> List[i32] {
+fn subtract_digits(large: local List[i32], small: local List[i32]) -> List[i32] {
   let mut large = large
   let mut small = small
   let mut borrowed = 0
@@ -277,7 +277,7 @@ fn subtract_digits(large: List[i32], small: List[i32]) -> List[i32] {
   reverse(without_zeros(result))
 }
 
-fn multiply_digits(one: List[i32], other: List[i32]) -> List[i32] {
+fn multiply_digits(one: local List[i32], other: List[i32]) -> List[i32] {
   let mut result: List[i32] = []
   let mut shift = 0
   for digit in other {
@@ -288,7 +288,7 @@ fn multiply_digits(one: List[i32], other: List[i32]) -> List[i32] {
 }
 
 /// The digits of a number times one digit.
-fn times(digits: List[i32], digit: i32) -> List[i32] {
+fn times(digits: local List[i32], digit: local i32) -> List[i32] {
   let mut digits = digits
   let mut carry = 0
   let mut result: List[i32] = []

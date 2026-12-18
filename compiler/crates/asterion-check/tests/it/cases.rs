@@ -403,3 +403,24 @@ fn an_operator_that_could_give_a_local_value_back_is_refused() {
     let expected = [Some("main:3"), Some("main:4"), Some("main:5")];
     assert_eq!(lines.collect::<Vec<_>>(), expected);
 }
+
+// [MODE-05]
+#[test]
+fn the_reading_functions_of_the_library_still_do_not_keep_a_local_value() {
+    let code = "type Holder = { items: Array[i32] }\n\
+         fn pushed(items: Array[i32], item: local i32) -> Array[i32] { items.push(item) }\n\
+         fn returned(items: local Array[i32]) -> Array[i32] { if items.is_empty() { [] } else { items } }\n\
+         fn stored(items: local Array[i32]) -> Holder { Holder { items: items.reverse() } }\n\
+         fn stored_whole(items: local Array[i32]) -> Holder { Holder { items: if items.len() > 0 { items } else { [] } } }\n\
+         fn inserted(map: Map[i32, String], text: local String) -> Map[i32, String] { map.insert(1, text) }\n\
+         fn read(items: local Array[i32], text: local String) -> usize { items.len() + text.byte_len() }\n";
+    let problems = Project::new(code).problems();
+    let lines = problems.iter().map(|problem| problem.split(' ').next());
+    let expected = [
+        Some("main:2"),
+        Some("main:3"),
+        Some("main:5"),
+        Some("main:6"),
+    ];
+    assert_eq!(lines.collect::<Vec<_>>(), expected, "{problems:#?}");
+}

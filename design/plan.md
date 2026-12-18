@@ -33,7 +33,7 @@ Step 4 has these parts, in this order:
 | 8. Floating-point numbers and `Char` | `1.5`, `'a'`, and their functions | done |
 | 9. `deriving` for every trait on opaque types | `opaque type Id = i32 deriving (Show)` | done |
 | 10. Templates with a tag | `sql"select ${id}"` | done |
-| 11. `local` and `kept` | The compiler checks what may be kept. Closures can then use `mut` variables from outside | done. A function type inside of another type, as in `List[fn(local Tx) -> i32]`, fits only where the same parameters are `local` |
+| 11. `local` and `kept` | The compiler checks what may be kept. Closures can then use `mut` variables from outside | done. A function type inside of another type, as in `List[fn(local Tx) -> i32]`, fits only where the same parameters are `local`. The functions of the library that only read a value take it as `local`. The functions of traits, such as `Debug.debug` and `Iter.start`, do not, so `x.debug()` and `for` over a `local` value are refused |
 
 Step 5 has these parts. All of them are done.
 

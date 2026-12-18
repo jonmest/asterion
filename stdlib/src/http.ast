@@ -114,7 +114,7 @@ pub type HttpProblem =
   deriving (Eq, Debug)
 
 /// Whether `url` is relative to the address of a page, as `/notes` is.
-fn needs_page(url: String) -> Bool {
+fn needs_page(url: local String) -> Bool {
   url.starts_with("/") || url.starts_with(".") || url.starts_with("?") || url.starts_with("#")
 }
 
@@ -218,12 +218,12 @@ pub fn add_header[T: HasHeaders](message: T, name: String, value: String) -> T {
 }
 
 /// The request with `body` as its bytes.
-pub fn with_body(request: Request, body: Array[u8]) -> Request {
+pub fn with_body(request: local Request, body: Array[u8]) -> Request {
   { request with body: body }
 }
 
 /// The request with `text` as its body, written in UTF-8.
-pub fn with_text(request: Request, text: String) -> Request {
+pub fn with_text(request: local Request, text: local String) -> Request {
   { request with body: text.to_bytes() }
 }
 
@@ -260,15 +260,15 @@ pub fn send(request: Request) -> Response does Http, Fail[HttpError] {
 pub fn get(url: String) -> Response does Http, Fail[HttpError] { send(request(Get, url)) }
 
 /// Sends a `Post` request to `url` with `text` as UTF-8 and reads its whole answer.
-pub fn post(url: String, text: String) -> Response does Http, Fail[HttpError] {
+pub fn post(url: String, text: local String) -> Response does Http, Fail[HttpError] {
   send(request(Post, url).with_text(text))
 }
 
 /// Whether the status of `response` is from 200 to 299.
-pub fn is_ok(response: Response) -> Bool { response.status >= 200 && response.status <= 299 }
+pub fn is_ok(response: local Response) -> Bool { response.status >= 200 && response.status <= 299 }
 
 /// The value of the first header of `message` with `name`, without regard to case.
-pub fn header[T: HasHeaders](message: T, name: String) -> Option[String] {
+pub fn header[T: HasHeaders](message: T, name: local String) -> Option[String] {
   let wanted = name.to_lower()
   match message.header_list().find(fn(entry) entry.name.to_lower() == wanted) {
     Some(found) => Some(found.value)
@@ -277,14 +277,14 @@ pub fn header[T: HasHeaders](message: T, name: String) -> Option[String] {
 }
 
 /// The values of all headers of `message` with `name`, without regard to case, in order.
-pub fn header_values[T: HasHeaders](message: T, name: String) -> Array[String] {
+pub fn header_values[T: HasHeaders](message: T, name: local String) -> Array[String] {
   let wanted = name.to_lower()
   let found = message.header_list().filter(fn(entry) entry.name.to_lower() == wanted)
   found.map(fn(entry) entry.value)
 }
 
 /// The body of `response` as UTF-8 text. Fails with `NotText` if it is not UTF-8.
-pub fn text(response: Response) -> String does Fail[HttpError] {
+pub fn text(response: local Response) -> String does Fail[HttpError] {
   match String.from_bytes(response.body) {
     Some(text) => text
     None => Fail.raise(HttpError { url: "", problem: NotText })
@@ -292,7 +292,7 @@ pub fn text(response: Response) -> String does Fail[HttpError] {
 }
 
 /// Makes a response with `text` as UTF-8 and a `text/plain` content type.
-pub fn response(status: u16, text: String) -> Response {
+pub fn response(status: u16, text: local String) -> Response {
   Response {
     status,
     headers: [Header { name: "content-type", value: "text/plain; charset=utf-8" }],
@@ -301,7 +301,7 @@ pub fn response(status: u16, text: String) -> Response {
 }
 
 /// The path of `request`, before its `?`, with its `%` codes as they came.
-pub fn path(request: Request) -> String {
+pub fn path(request: local Request) -> String {
   match request.url.split_once("?") {
     Some((before, _)) => before
     None => request.url
@@ -310,7 +310,7 @@ pub fn path(request: Request) -> String {
 
 /// The first value in the query of `request` with `name`, with `%` codes and `+` read as the
 /// characters they stand for.
-pub fn query(request: Request, name: String) -> Option[String] {
+pub fn query(request: local Request, name: local String) -> Option[String] {
   match request.url.split_once("?") {
     None => None
     Some((_, rest)) => {
@@ -333,7 +333,7 @@ pub fn query(request: Request, name: String) -> Option[String] {
   }
 }
 
-fn hex_value(character: Char) -> Option[u8] {
+fn hex_value(character: local Char) -> Option[u8] {
   let code = character.code()
   if character >= '0' && character <= '9' {
     (code - 48).try_to_u8()
@@ -386,7 +386,7 @@ fn decode_codes(text: String, plus: u8) -> String {
 
 /// Whether a byte stays as it is in a query or a segment: a letter of English, a digit, `-`, `_`,
 /// `.`, or `~`.
-fn is_unreserved(byte: u8) -> Bool {
+fn is_unreserved(byte: local u8) -> Bool {
   let is_letter = byte >= 65 && byte <= 90 || byte >= 97 && byte <= 122
   let is_digit = byte >= 48 && byte <= 57
   is_letter || is_digit || byte == 45 || byte == 95 || byte == 46 || byte == 126
@@ -394,7 +394,7 @@ fn is_unreserved(byte: u8) -> Bool {
 
 /// One segment of a path with `%` codes: every byte of its UTF-8 other than a letter of English, a
 /// digit, `-`, `_`, `.`, and `~` becomes `%` and two hex digits, so `/` is `%2F`.
-pub fn encode_segment(text: String) -> String {
+pub fn encode_segment(text: local String) -> String {
   let digits = "0123456789ABCDEF".to_bytes()
   let mut out: Array[u8] = []
   for byte in text.to_bytes() {
@@ -409,7 +409,7 @@ pub fn encode_segment(text: String) -> String {
 
 /// A query without its `?`, as in `q=tea%20%26%20cake&page=2`: names and values with `%` codes
 /// as `encode_segment` writes them, `=` between a name and its value, and `&` between pairs.
-pub fn encode_query(pairs: Array[(String, String)]) -> String {
+pub fn encode_query(pairs: local Array[(String, String)]) -> String {
   let written = pairs.map(fn(pair) "${encode_segment(pair.0)}=${encode_segment(pair.1)}")
   written.join("&")
 }

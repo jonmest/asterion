@@ -1,7 +1,7 @@
 /// Functions of `Option`. `value.is_some()` finds them without an import.
 
 /// Whether the value is `Some`.
-pub fn is_some[T](option: Option[T]) -> Bool {
+pub fn is_some[T](option: local Option[T]) -> Bool {
   match option {
     Some(_) => true
     None => false
@@ -9,10 +9,10 @@ pub fn is_some[T](option: Option[T]) -> Bool {
 }
 
 /// Whether the value is `None`.
-pub fn is_none[T](option: Option[T]) -> Bool { !option.is_some() }
+pub fn is_none[T](option: local Option[T]) -> Bool { !option.is_some() }
 
 /// Changes the value, if there is one.
-pub fn map[A, B, E](option: Option[A], change: fn(A) -> B does E) -> Option[B] does E {
+pub fn map[A, B, E](option: local Option[A], change: fn(A) -> B does E) -> Option[B] does E {
   match option {
     Some(value) => Some(change(value))
     None => None
@@ -20,7 +20,7 @@ pub fn map[A, B, E](option: Option[A], change: fn(A) -> B does E) -> Option[B] d
 }
 
 /// Uses `next` to make the next step from the value, if there is one.
-pub fn and_then[A, B, E](option: Option[A], next: fn(A) -> Option[B] does E) -> Option[B] does E {
+pub fn and_then[A, B, E](option: local Option[A], next: fn(A) -> Option[B] does E) -> Option[B] does E {
   match option {
     Some(value) => next(value)
     None => None
@@ -28,7 +28,7 @@ pub fn and_then[A, B, E](option: Option[A], next: fn(A) -> Option[B] does E) -> 
 }
 
 /// Keeps the value only if `condition` is true.
-pub fn filter[A, E](option: Option[A], condition: fn(A) -> Bool does E) -> Option[A] does E {
+pub fn filter[A, E](option: local Option[A], condition: fn(A) -> Bool does E) -> Option[A] does E {
   match option {
     Some(value) => if condition(value) { Some(value) } else { None }
     None => None
@@ -36,7 +36,7 @@ pub fn filter[A, E](option: Option[A], condition: fn(A) -> Bool does E) -> Optio
 }
 
 /// This option, or `other` if this one is `None`.
-pub fn or[A](option: Option[A], other: Option[A]) -> Option[A] {
+pub fn or[A](option: local Option[A], other: Option[A]) -> Option[A] {
   match option {
     Some(value) => Some(value)
     None => other
@@ -44,7 +44,7 @@ pub fn or[A](option: Option[A], other: Option[A]) -> Option[A] {
 }
 
 /// The value, or `default` if there is none.
-pub fn unwrap_or[A](option: Option[A], default: A) -> A {
+pub fn unwrap_or[A](option: local Option[A], default: A) -> A {
   match option {
     Some(value) => value
     None => default
@@ -52,7 +52,7 @@ pub fn unwrap_or[A](option: Option[A], default: A) -> A {
 }
 
 /// The value, or what `make` gives if there is none.
-pub fn unwrap_or_else[A, E](option: Option[A], make: fn() -> A does E) -> A does E {
+pub fn unwrap_or_else[A, E](option: local Option[A], make: fn() -> A does E) -> A does E {
   match option {
     Some(value) => value
     None => make()
@@ -60,7 +60,7 @@ pub fn unwrap_or_else[A, E](option: Option[A], make: fn() -> A does E) -> A does
 }
 
 /// The value as `Ok`, or `error` as `Err` if there is none.
-pub fn ok_or[A, E](option: Option[A], error: E) -> Result[A, E] {
+pub fn ok_or[A, E](option: local Option[A], error: E) -> Result[A, E] {
   match option {
     Some(value) => Ok(value)
     None => Err(error)
@@ -68,7 +68,7 @@ pub fn ok_or[A, E](option: Option[A], error: E) -> Result[A, E] {
 }
 
 /// The value, or fails with `error` if there is none.
-pub fn or_fail[A, E](option: Option[A], error: E) -> A does Fail[E] {
+pub fn or_fail[A, E](option: local Option[A], error: E) -> A does Fail[E] {
   match option {
     Some(value) => value
     None => Fail.raise(error)
@@ -76,7 +76,7 @@ pub fn or_fail[A, E](option: Option[A], error: E) -> A does Fail[E] {
 }
 
 /// An array with the value if there is one, and no elements otherwise.
-pub fn to_array[A](option: Option[A]) -> Array[A] {
+pub fn to_array[A](option: local Option[A]) -> Array[A] {
   match option {
     Some(value) => array_from_list([value])
     None => array_from_list([])
@@ -86,7 +86,7 @@ pub fn to_array[A](option: Option[A]) -> Array[A] {
 /// The value, or stops the program with `message` if there is none.
 ///
 /// Only for a value that can be missing because of a bug.
-pub fn expect[A](option: Option[A], message: String) -> A {
+pub fn expect[A](option: local Option[A], message: local String) -> A {
   match option {
     Some(value) => value
     None => panic(message)
@@ -94,11 +94,11 @@ pub fn expect[A](option: Option[A], message: String) -> A {
 }
 
 extern "intrinsic" {
-  fn array_from_list[T](items: List[T]) -> Array[T] does ()
+  fn array_from_list[T](items: local List[T]) -> Array[T] does ()
 }
 
 /// This option, or what `make` gives if this one is `None`.
-pub fn or_else[A, E](option: Option[A], make: fn() -> Option[A] does E) -> Option[A] does E {
+pub fn or_else[A, E](option: local Option[A], make: fn() -> Option[A] does E) -> Option[A] does E {
   match option {
     Some(value) => Some(value)
     None => make()
@@ -106,7 +106,7 @@ pub fn or_else[A, E](option: Option[A], make: fn() -> Option[A] does E) -> Optio
 }
 
 /// The value as `Ok`, or `make()` as `Err` if there is none.
-pub fn ok_or_else[A, E, X](option: Option[A], make: fn() -> E does X) -> Result[A, E] does X {
+pub fn ok_or_else[A, E, X](option: local Option[A], make: fn() -> E does X) -> Result[A, E] does X {
   match option {
     Some(value) => Ok(value)
     None => Err(make())
@@ -115,7 +115,7 @@ pub fn ok_or_else[A, E, X](option: Option[A], make: fn() -> E does X) -> Result[
 
 /// Removes one layer of `Option`: the inner option if this one is `Some`, and `None` if it is
 /// `None`.
-pub fn flatten[T](option: Option[Option[T]]) -> Option[T] {
+pub fn flatten[T](option: local Option[Option[T]]) -> Option[T] {
   match option {
     Some(inner) => inner
     None => None
@@ -123,7 +123,7 @@ pub fn flatten[T](option: Option[Option[T]]) -> Option[T] {
 }
 
 /// A pair of both values if both are `Some`, and `None` otherwise.
-pub fn zip[A, B](option: Option[A], other: Option[B]) -> Option[(A, B)] {
+pub fn zip[A, B](option: local Option[A], other: local Option[B]) -> Option[(A, B)] {
   match option {
     Some(first) => match other {
       Some(second) => Some((first, second))

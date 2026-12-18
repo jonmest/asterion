@@ -387,6 +387,8 @@ The signature of `transaction` says so: its `body` gets a `local Tx`.
 fn transaction[T, E](body: fn(local Tx) -> T does E) -> T does Db, E
 ```
 
+The functions of the library that only read a value, such as `len`, `get`, `contains`, and `fold`, take it as `local`, so you can call them with a `local` value.
+
 A function that you pass to another one is `local` automatically. Here, `map` uses `change`, but cannot keep it:
 
 ```ml

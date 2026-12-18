@@ -1,63 +1,63 @@
 /// Functions for text. `text.byte_len()` finds them without an import.
 
 extern "intrinsic" {
-  fn byte_length(text: String) -> usize does ()
-  fn text_chars(text: String) -> Array[Char] does ()
-  fn text_from_chars(characters: Array[Char]) -> String does ()
-  fn text_bytes(text: String) -> Array[u8] does ()
-  fn text_from_bytes(bytes: Array[u8]) -> Option[String] does ()
-  fn text_contains(text: String, part: String) -> Bool does ()
-  fn text_starts_with(text: String, start: String) -> Bool does ()
-  fn text_ends_with(text: String, end: String) -> Bool does ()
-  fn text_split(text: String, separator: String) -> Array[String] does ()
-  fn text_split_first(text: String, separator: String) -> Array[String] does ()
-  fn text_lines(text: String) -> Array[String] does ()
-  fn text_trim_start(text: String) -> String does ()
-  fn text_trim_end(text: String) -> String does ()
-  fn text_replace(text: String, part: String, new: String) -> String does ()
-  fn text_join(separator: String, parts: Array[String]) -> String does ()
-  fn text_repeat(text: String, count: usize) -> String does ()
-  fn text_reverse(text: String) -> String does ()
-  fn text_to_upper(text: String) -> String does ()
-  fn text_to_lower(text: String) -> String does ()
-  fn text_char_count(text: String) -> usize does ()
-  fn text_take(text: String, count: usize) -> String does ()
-  fn text_skip(text: String, count: usize) -> String does ()
-  fn text_pad_start(text: String, count: usize, fill: Char) -> String does ()
-  fn text_pad_end(text: String, count: usize, fill: Char) -> String does ()
-  fn text_without_start(text: String, start: String) -> String does ()
-  fn text_without_end(text: String, end: String) -> String does ()
+  fn byte_length(text: local String) -> usize does ()
+  fn text_chars(text: local String) -> Array[Char] does ()
+  fn text_from_chars(characters: local Array[Char]) -> String does ()
+  fn text_bytes(text: local String) -> Array[u8] does ()
+  fn text_from_bytes(bytes: local Array[u8]) -> Option[String] does ()
+  fn text_contains(text: local String, part: local String) -> Bool does ()
+  fn text_starts_with(text: local String, start: local String) -> Bool does ()
+  fn text_ends_with(text: local String, end: local String) -> Bool does ()
+  fn text_split(text: local String, separator: local String) -> Array[String] does ()
+  fn text_split_first(text: local String, separator: local String) -> Array[String] does ()
+  fn text_lines(text: local String) -> Array[String] does ()
+  fn text_trim_start(text: local String) -> String does ()
+  fn text_trim_end(text: local String) -> String does ()
+  fn text_replace(text: local String, part: local String, new: local String) -> String does ()
+  fn text_join(separator: local String, parts: local Array[String]) -> String does ()
+  fn text_repeat(text: local String, count: local usize) -> String does ()
+  fn text_reverse(text: local String) -> String does ()
+  fn text_to_upper(text: local String) -> String does ()
+  fn text_to_lower(text: local String) -> String does ()
+  fn text_char_count(text: local String) -> usize does ()
+  fn text_take(text: local String, count: local usize) -> String does ()
+  fn text_skip(text: local String, count: local usize) -> String does ()
+  fn text_pad_start(text: local String, count: local usize, fill: local Char) -> String does ()
+  fn text_pad_end(text: local String, count: local usize, fill: local Char) -> String does ()
+  fn text_without_start(text: local String, start: local String) -> String does ()
+  fn text_without_end(text: local String, end: local String) -> String does ()
 }
 
 /// How many bytes the text needs in UTF-8. That is not the number of its characters.
-pub fn byte_len(text: String) -> usize { byte_length(text) }
+pub fn byte_len(text: local String) -> usize { byte_length(text) }
 
 /// The characters of the text, each as a Unicode scalar value.
-pub fn chars(text: String) -> Array[Char] { text_chars(text) }
+pub fn chars(text: local String) -> Array[Char] { text_chars(text) }
 
 /// A text made of the characters, in order.
-pub fn from_chars(characters: Array[Char]) -> String { text_from_chars(characters) }
+pub fn from_chars(characters: local Array[Char]) -> String { text_from_chars(characters) }
 
 /// The bytes of the text in UTF-8.
-pub fn to_bytes(text: String) -> Array[u8] { text_bytes(text) }
+pub fn to_bytes(text: local String) -> Array[u8] { text_bytes(text) }
 
 /// The text that the bytes are in UTF-8. `None` if they are not UTF-8.
-pub fn from_bytes(bytes: Array[u8]) -> Option[String] { text_from_bytes(bytes) }
+pub fn from_bytes(bytes: local Array[u8]) -> Option[String] { text_from_bytes(bytes) }
 
 /// Whether the text has no characters.
-pub fn is_empty(text: String) -> Bool { text.byte_len() == 0 }
+pub fn is_empty(text: local String) -> Bool { text.byte_len() == 0 }
 
 /// Whether `part` appears in the text.
-pub fn contains(text: String, part: String) -> Bool { text_contains(text, part) }
+pub fn contains(text: local String, part: local String) -> Bool { text_contains(text, part) }
 
 /// Whether the text begins with `start`.
-pub fn starts_with(text: String, start: String) -> Bool { text_starts_with(text, start) }
+pub fn starts_with(text: local String, start: local String) -> Bool { text_starts_with(text, start) }
 
 /// Whether the text ends with `end`.
-pub fn ends_with(text: String, end: String) -> Bool { text_ends_with(text, end) }
+pub fn ends_with(text: local String, end: local String) -> Bool { text_ends_with(text, end) }
 
 /// The pieces of the text between the separators, from the left.
-pub fn split(text: String, separator: String) -> Array[String] {
+pub fn split(text: local String, separator: local String) -> Array[String] {
   if separator.is_empty() {
     panic("text cannot be split at an empty separator")
   }
@@ -65,7 +65,7 @@ pub fn split(text: String, separator: String) -> Array[String] {
 }
 
 /// The two pieces around the first separator, or `None` if there is no separator.
-pub fn split_once(text: String, separator: String) -> Option[(String, String)] {
+pub fn split_once(text: local String, separator: local String) -> Option[(String, String)] {
   if separator.is_empty() {
     panic("text cannot be split at an empty separator")
   }
@@ -74,19 +74,19 @@ pub fn split_once(text: String, separator: String) -> Option[(String, String)] {
 }
 
 /// The lines of the text. Each line ends with `\n` or `\r\n`.
-pub fn lines(text: String) -> Array[String] { text_lines(text) }
+pub fn lines(text: local String) -> Array[String] { text_lines(text) }
 
 /// The text without spaces, tabs, and line ends at both ends.
-pub fn trim(text: String) -> String { text.trim_start().trim_end() }
+pub fn trim(text: local String) -> String { text.trim_start().trim_end() }
 
 /// The text without spaces, tabs, and line ends at the start.
-pub fn trim_start(text: String) -> String { text_trim_start(text) }
+pub fn trim_start(text: local String) -> String { text_trim_start(text) }
 
 /// The text without spaces, tabs, and line ends at the end.
-pub fn trim_end(text: String) -> String { text_trim_end(text) }
+pub fn trim_end(text: local String) -> String { text_trim_end(text) }
 
 /// The text with every `part` changed to `new`, from the left.
-pub fn replace(text: String, part: String, new: String) -> String {
+pub fn replace(text: local String, part: local String, new: local String) -> String {
   if part.is_empty() {
     panic("text cannot be replaced at an empty part")
   }
@@ -94,43 +94,43 @@ pub fn replace(text: String, part: String, new: String) -> String {
 }
 
 /// The parts with `separator` between them.
-pub fn join(separator: String, parts: Array[String]) -> String { text_join(separator, parts) }
+pub fn join(separator: local String, parts: local Array[String]) -> String { text_join(separator, parts) }
 
 /// The text repeated `count` times.
-pub fn repeat(text: String, count: usize) -> String { text_repeat(text, count) }
+pub fn repeat(text: local String, count: local usize) -> String { text_repeat(text, count) }
 
 /// The text with its characters in the opposite order.
-pub fn reverse(text: String) -> String { text_reverse(text) }
+pub fn reverse(text: local String) -> String { text_reverse(text) }
 
 /// The text in capital letters, by the rules of Unicode that do not depend on a language.
-pub fn to_upper(text: String) -> String { text_to_upper(text) }
+pub fn to_upper(text: local String) -> String { text_to_upper(text) }
 
 /// The text in small letters, by the rules of Unicode that do not depend on a language.
-pub fn to_lower(text: String) -> String { text_to_lower(text) }
+pub fn to_lower(text: local String) -> String { text_to_lower(text) }
 
 /// The text without `start` at the beginning, or `None` if it does not begin with `start`.
-pub fn strip_prefix(text: String, start: String) -> Option[String] {
+pub fn strip_prefix(text: local String, start: local String) -> Option[String] {
   if text.starts_with(start) { Some(text_without_start(text, start)) } else { None }
 }
 
 /// The text without `end` at the end, or `None` if it does not end with `end`.
-pub fn strip_suffix(text: String, end: String) -> Option[String] {
+pub fn strip_suffix(text: local String, end: local String) -> Option[String] {
   if text.ends_with(end) { Some(text_without_end(text, end)) } else { None }
 }
 
 /// The number of characters in the text.
-pub fn char_count(text: String) -> usize { text_char_count(text) }
+pub fn char_count(text: local String) -> usize { text_char_count(text) }
 
 /// The first `count` characters, or the whole text if it has fewer.
-pub fn take(text: String, count: usize) -> String { text_take(text, count) }
+pub fn take(text: local String, count: local usize) -> String { text_take(text, count) }
 
 /// The text without its first `count` characters, or empty text if it has fewer.
-pub fn skip(text: String, count: usize) -> String { text_skip(text, count) }
+pub fn skip(text: local String, count: local usize) -> String { text_skip(text, count) }
 
 /// The text with `fill` added at the start until it has `count` characters. It is unchanged if it
 /// already has them.
-pub fn pad_start(text: String, count: usize, fill: Char) -> String { text_pad_start(text, count, fill) }
+pub fn pad_start(text: local String, count: local usize, fill: local Char) -> String { text_pad_start(text, count, fill) }
 
 /// The text with `fill` added at the end until it has `count` characters. It is unchanged if it
 /// already has them.
-pub fn pad_end(text: String, count: usize, fill: Char) -> String { text_pad_end(text, count, fill) }
+pub fn pad_end(text: local String, count: local usize, fill: local Char) -> String { text_pad_end(text, count, fill) }

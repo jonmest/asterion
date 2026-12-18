@@ -33,7 +33,7 @@ impl Display for DecodeError {
 fn deepest() -> usize { 128 }
 
 /// Reads a JSON value from text.
-pub fn parse(text: String) -> Json does Fail[DecodeError] {
+pub fn parse(text: local String) -> Json does Fail[DecodeError] {
   let characters = text.chars()
   let (json, end) = value(characters, space(characters, 0), 0)
   let end = space(characters, end)
@@ -44,7 +44,7 @@ pub fn parse(text: String) -> Json does Fail[DecodeError] {
 }
 
 /// The value as text, without spaces.
-pub fn to_text(json: Json) -> String {
+pub fn to_text(json: local Json) -> String {
   match json {
     Null => "null"
     Boolean(true) => "true"
@@ -63,7 +63,7 @@ pub fn to_text(json: Json) -> String {
 }
 
 /// The value of the field `name` of an object.
-pub fn field(json: Json, name: String) -> Option[Json] {
+pub fn field(json: local Json, name: local String) -> Option[Json] {
   match json {
     Object(fields) => {
       let mut found: Option[Json] = None
@@ -106,10 +106,10 @@ pub trait Decode {
 pub fn encode_text[T: Encode](value: T) -> String { value.encode().to_text() }
 
 /// Reads a value from JSON text.
-pub fn decode_text[T: Decode](text: String) -> T does Fail[DecodeError] { T.decode(parse(text)) }
+pub fn decode_text[T: Decode](text: local String) -> T does Fail[DecodeError] { T.decode(parse(text)) }
 
 /// Fails because the JSON is not what a type needs.
-pub fn expected[T](what: String, found: Json) -> T does Fail[DecodeError] {
+pub fn expected[T](what: local String, found: local Json) -> T does Fail[DecodeError] {
   let kind = match found {
     Null => "null"
     Boolean(_) => "true or false"
@@ -123,7 +123,7 @@ pub fn expected[T](what: String, found: Json) -> T does Fail[DecodeError] {
 
 /// Runs `decode`. If it fails, the place of the failure is inside of the field `name`. A name that
 /// is not a plain word is shown as `["the name"]`, so that it cannot be taken for something else.
-pub fn inside[T](name: String, decode: fn() -> T does Fail[DecodeError]) -> T does Fail[
+pub fn inside[T](name: local String, decode: fn() -> T does Fail[DecodeError]) -> T does Fail[
   DecodeError,
 ] {
   let part = if is_plain(name) { name } else { "[${quoted(name)}]" }
@@ -132,13 +132,13 @@ pub fn inside[T](name: String, decode: fn() -> T does Fail[DecodeError]) -> T do
 
 /// Runs `decode`. If it fails, the place of the failure is inside of the element at `position` of
 /// a list: `[3]`.
-pub fn inside_element[T](position: usize, decode: fn() -> T does Fail[DecodeError]) -> T does Fail[
+pub fn inside_element[T](position: local usize, decode: fn() -> T does Fail[DecodeError]) -> T does Fail[
   DecodeError,
 ] {
   within("[${position}]", decode)
 }
 
-fn within[T](part: String, decode: fn() -> T does Fail[DecodeError]) -> T does Fail[DecodeError] {
+fn within[T](part: local String, decode: fn() -> T does Fail[DecodeError]) -> T does Fail[DecodeError] {
   match try decode() {
     Ok(value) => value
     Err(error) => {
@@ -153,7 +153,7 @@ fn within[T](part: String, decode: fn() -> T does Fail[DecodeError]) -> T does F
 }
 
 /// Whether a name consists of letters of English, digits, and `_`, and has at least one of them.
-fn is_plain(name: String) -> Bool {
+fn is_plain(name: local String) -> Bool {
   let mut is_plain = !name.is_empty()
   for character in name.chars() {
     let code = character.code()
@@ -167,7 +167,7 @@ fn is_plain(name: String) -> Bool {
 
 /// Reads the field `name` of an object. A field that is not there is read as `null`, which only
 /// fits a type that has `null` (TYP-39).
-pub fn decode_field[T: Decode](json: Json, name: String) -> T does Fail[DecodeError] {
+pub fn decode_field[T: Decode](json: Json, name: local String) -> T does Fail[DecodeError] {
   match (json, json.field(name)) {
     (_, Some(value)) => inside(name, fn() T.decode(value))
     (Object(_), None) if T.can_be_null() => inside(name, fn() T.decode(Null))
@@ -181,7 +181,7 @@ pub fn decode_field[T: Decode](json: Json, name: String) -> T does Fail[DecodeEr
 pub fn decode_variant(json: Json) -> String does Fail[DecodeError] { decode_field(json, "type") }
 
 /// Reads the value at `position` of a variant that has `count` values without names (TYP-26).
-pub fn decode_value[T: Decode](json: Json, position: usize, count: usize) -> T does Fail[
+pub fn decode_value[T: Decode](json: local Json, position: usize, count: local usize) -> T does Fail[
   DecodeError,
 ] {
   match json.field("values") {
@@ -204,18 +204,18 @@ pub fn checked[A, T, X: Display](value: A, check: fn(A) -> T does Fail[X]) -> T 
 }
 
 /// Fails because a sum type has no variant with this name (TYP-39).
-pub fn unknown_variant[T](name: String) -> T does Fail[DecodeError] {
+pub fn unknown_variant[T](name: local String) -> T does Fail[DecodeError] {
   Fail.raise(DecodeError { place: "type", problem: "there is no variant `${name}`" })
 }
 
-fn whole(json: Json) -> f64 does Fail[DecodeError] {
+fn whole(json: local Json) -> f64 does Fail[DecodeError] {
   match json {
     Number(number) if number == number.trunc() => number
     other => expected("a whole number", other)
   }
 }
 
-fn does_not_fit[T](name: String) -> T does Fail[DecodeError] {
+fn does_not_fit[T](name: local String) -> T does Fail[DecodeError] {
   Fail.raise(DecodeError { place: "", problem: "the number does not fit `${name}`" })
 }
 
@@ -297,7 +297,7 @@ impl Decode for usize {
 }
 
 /// A whole number that every reader of JSON keeps exactly, for an `i64` or a `u64` (TYP-26).
-fn exact(json: Json) -> i64 does Fail[DecodeError] {
+fn exact(json: local Json) -> i64 does Fail[DecodeError] {
   let largest = 9007199254740991.0
   match json {
     Number(number) if number == number.trunc() => match number.try_to_i64() {
@@ -630,12 +630,12 @@ impl[A: Decode, B: Decode, C: Decode] Decode for (A, B, C) {
   }
 }
 
-fn wrong[T](at: usize, problem: String) -> T does Fail[DecodeError] {
+fn wrong[T](at: local usize, problem: String) -> T does Fail[DecodeError] {
   Fail.raise(DecodeError { place: "character ${at + 1}", problem })
 }
 
 /// The position of the first character from `at` on that is not space.
-fn space(text: Array[Char], at: usize) -> usize {
+fn space(text: local Array[Char], at: usize) -> usize {
   let mut at = at
   while at < text.len()
     && (text[at] == ' ' || text[at] == '\n' || text[at] == '\r' || text[at] == '\t') {
@@ -645,7 +645,7 @@ fn space(text: Array[Char], at: usize) -> usize {
 }
 
 /// Reads the value that starts at `at`, and says where it ends.
-fn value(text: Array[Char], at: usize, depth: usize) -> (Json, usize) does Fail[DecodeError] {
+fn value(text: local Array[Char], at: usize, depth: local usize) -> (Json, usize) does Fail[DecodeError] {
   let is_open = text.get(at) == Some('[') || text.get(at) == Some('{')
   if is_open && depth >= deepest() {
     wrong(at, "lists and objects are more than ${deepest()} deep")
@@ -666,7 +666,7 @@ fn value(text: Array[Char], at: usize, depth: usize) -> (Json, usize) does Fail[
 }
 
 /// Checks that `expected` is at `at`, and gives the position after it.
-fn word(text: Array[Char], at: usize, expected: String) -> usize does Fail[DecodeError] {
+fn word(text: local Array[Char], at: local usize, expected: local String) -> usize does Fail[DecodeError] {
   let characters = expected.chars()
   let mut position = 0
   while position < characters.len() {
@@ -678,7 +678,7 @@ fn word(text: Array[Char], at: usize, expected: String) -> usize does Fail[Decod
   at + characters.len()
 }
 
-fn number(text: Array[Char], at: usize) -> (Json, usize) does Fail[DecodeError] {
+fn number(text: local Array[Char], at: usize) -> (Json, usize) does Fail[DecodeError] {
   let mut end = at
   let mut characters: List[Char] = []
   while end < text.len() && is_part_of_number(text[end]) {
@@ -697,7 +697,7 @@ fn number(text: Array[Char], at: usize) -> (Json, usize) does Fail[DecodeError] 
   }
 }
 
-fn is_part_of_number(character: Char) -> Bool {
+fn is_part_of_number(character: local Char) -> Bool {
   character.is_digit() ||
     character == '-' ||
     character == '+' ||
@@ -707,7 +707,7 @@ fn is_part_of_number(character: Char) -> Bool {
 }
 
 /// Reads the text whose first character after the `"` is at `at`.
-fn string(text: Array[Char], at: usize) -> (String, usize) does Fail[DecodeError] {
+fn string(text: local Array[Char], at: usize) -> (String, usize) does Fail[DecodeError] {
   let mut at = at
   let mut characters: List[Char] = []
   let mut is_open = true
@@ -736,7 +736,7 @@ fn string(text: Array[Char], at: usize) -> (String, usize) does Fail[DecodeError
 }
 
 /// Reads what comes after a `\` in a string.
-fn escape(text: Array[Char], at: usize) -> (Char, usize) does Fail[DecodeError] {
+fn escape(text: local Array[Char], at: local usize) -> (Char, usize) does Fail[DecodeError] {
   match text.get(at) {
     Some('"') => ('"', at + 1)
     Some('\\') => ('\\', at + 1)
@@ -766,14 +766,14 @@ fn escape(text: Array[Char], at: usize) -> (Char, usize) does Fail[DecodeError] 
   }
 }
 
-fn character(at: usize, code: u32) -> Char does Fail[DecodeError] {
+fn character(at: local usize, code: local u32) -> Char does Fail[DecodeError] {
   match Char.from_code(code) {
     Some(character) => character
     None => wrong(at, "half of a character, without its other half")
   }
 }
 
-fn four_hex_digits(text: Array[Char], at: usize) -> u32 does Fail[DecodeError] {
+fn four_hex_digits(text: local Array[Char], at: local usize) -> u32 does Fail[DecodeError] {
   let mut number = 0
   let mut position = at
   while position < at + 4 {
@@ -792,7 +792,7 @@ fn four_hex_digits(text: Array[Char], at: usize) -> u32 does Fail[DecodeError] {
   number
 }
 
-fn hex_digit(character: Char) -> Option[u32] {
+fn hex_digit(character: local Char) -> Option[u32] {
   let code = character.code()
   if character.is_digit() {
     Some(code - 48)
@@ -806,7 +806,7 @@ fn hex_digit(character: Char) -> Option[u32] {
 }
 
 /// Reads the list whose first character after the `[` is at `at`.
-fn list(text: Array[Char], at: usize, depth: usize) -> (Json, usize) does Fail[DecodeError] {
+fn list(text: local Array[Char], at: usize, depth: local usize) -> (Json, usize) does Fail[DecodeError] {
   let mut at = space(text, at)
   let mut items: List[Json] = []
   let mut is_open = text.get(at) != Some(']')
@@ -828,7 +828,7 @@ fn list(text: Array[Char], at: usize, depth: usize) -> (Json, usize) does Fail[D
 }
 
 /// Reads the object whose first character after the `{` is at `at`.
-fn object(text: Array[Char], at: usize, depth: usize) -> (Json, usize) does Fail[DecodeError] {
+fn object(text: local Array[Char], at: usize, depth: local usize) -> (Json, usize) does Fail[DecodeError] {
   let mut at = space(text, at)
   let mut fields: List[(String, Json)] = []
   let mut names: Set[String] = Set.new()
@@ -872,7 +872,7 @@ fn reversed[T](items: List[T]) -> Array[T] {
 }
 
 /// A whole number is written without `.`, and a number that JSON does not have as `null`.
-fn number_text(number: f64) -> String {
+fn number_text(number: local f64) -> String {
   if !number.is_finite() {
     "null"
   } else if number == 0.0 && 1.0 / number < 0.0 {
@@ -888,7 +888,7 @@ fn number_text(number: f64) -> String {
 }
 
 /// The text in `"`, with escapes for what JSON does not allow in a string.
-fn quoted(text: String) -> String {
+fn quoted(text: local String) -> String {
   let mut parts: List[String] = []
   for character in text.chars() {
     let part = if character == '"' {
@@ -911,7 +911,7 @@ fn quoted(text: String) -> String {
   "\"${"".join(reversed(parts))}\""
 }
 
-fn hex(digit: u32) -> String {
+fn hex(digit: local u32) -> String {
   match Char.from_code(if digit < 10 { digit + 48 } else { digit + 87 }) {
     Some(character) => "${character}"
     None => ""

@@ -1,7 +1,7 @@
 /// Functions of `Result`. `value.is_ok()` finds them without an import.
 
 /// Whether the value is `Ok`.
-pub fn is_ok[T, E](result: Result[T, E]) -> Bool {
+pub fn is_ok[T, E](result: local Result[T, E]) -> Bool {
   match result {
     Ok(_) => true
     Err(_) => false
@@ -9,10 +9,10 @@ pub fn is_ok[T, E](result: Result[T, E]) -> Bool {
 }
 
 /// Whether the value is `Err`.
-pub fn is_err[T, E](result: Result[T, E]) -> Bool { !result.is_ok() }
+pub fn is_err[T, E](result: local Result[T, E]) -> Bool { !result.is_ok() }
 
 /// Changes the value if it is `Ok`.
-pub fn map[T, U, E, X](result: Result[T, E], change: fn(T) -> U does X) -> Result[U, E] does X {
+pub fn map[T, U, E, X](result: local Result[T, E], change: fn(T) -> U does X) -> Result[U, E] does X {
   match result {
     Ok(value) => Ok(change(value))
     Err(error) => Err(error)
@@ -20,7 +20,7 @@ pub fn map[T, U, E, X](result: Result[T, E], change: fn(T) -> U does X) -> Resul
 }
 
 /// Changes the error if it is `Err`.
-pub fn map_err[T, E, F, X](result: Result[T, E], change: fn(E) -> F does X) -> Result[T, F] does X {
+pub fn map_err[T, E, F, X](result: local Result[T, E], change: fn(E) -> F does X) -> Result[T, F] does X {
   match result {
     Ok(value) => Ok(value)
     Err(error) => Err(change(error))
@@ -29,7 +29,7 @@ pub fn map_err[T, E, F, X](result: Result[T, E], change: fn(E) -> F does X) -> R
 
 /// Uses `next` to make the next step from the value if it is `Ok`.
 pub fn and_then[T, U, E, X](
-  result: Result[T, E],
+  result: local Result[T, E],
   next: fn(T) -> Result[U, E] does X
 ) -> Result[U, E] does X {
   match result {
@@ -39,7 +39,7 @@ pub fn and_then[T, U, E, X](
 }
 
 /// The value, or `default` if it is `Err`.
-pub fn unwrap_or[T, E](result: Result[T, E], default: T) -> T {
+pub fn unwrap_or[T, E](result: local Result[T, E], default: T) -> T {
   match result {
     Ok(value) => value
     Err(_) => default
@@ -47,7 +47,7 @@ pub fn unwrap_or[T, E](result: Result[T, E], default: T) -> T {
 }
 
 /// The value, or what `make` gives for the error if it is `Err`.
-pub fn unwrap_or_else[T, E, X](result: Result[T, E], make: fn(E) -> T does X) -> T does X {
+pub fn unwrap_or_else[T, E, X](result: local Result[T, E], make: fn(E) -> T does X) -> T does X {
   match result {
     Ok(value) => value
     Err(error) => make(error)
@@ -55,7 +55,7 @@ pub fn unwrap_or_else[T, E, X](result: Result[T, E], make: fn(E) -> T does X) ->
 }
 
 /// The value as `Some` if it is `Ok`, and `None` otherwise.
-pub fn ok[T, E](result: Result[T, E]) -> Option[T] {
+pub fn ok[T, E](result: local Result[T, E]) -> Option[T] {
   match result {
     Ok(value) => Some(value)
     Err(_) => None
@@ -63,7 +63,7 @@ pub fn ok[T, E](result: Result[T, E]) -> Option[T] {
 }
 
 /// The error as `Some` if it is `Err`, and `None` otherwise.
-pub fn err[T, E](result: Result[T, E]) -> Option[E] {
+pub fn err[T, E](result: local Result[T, E]) -> Option[E] {
   match result {
     Ok(_) => None
     Err(error) => Some(error)
@@ -71,7 +71,7 @@ pub fn err[T, E](result: Result[T, E]) -> Option[E] {
 }
 
 /// The value if it is `Ok`, and fails with the error if it is `Err`.
-pub fn or_fail[T, E](result: Result[T, E]) -> T does Fail[E] {
+pub fn or_fail[T, E](result: local Result[T, E]) -> T does Fail[E] {
   match result {
     Ok(value) => value
     Err(error) => Fail.raise(error)
@@ -81,7 +81,7 @@ pub fn or_fail[T, E](result: Result[T, E]) -> T does Fail[E] {
 /// The value, or stops the program with `message` if it is `Err`.
 ///
 /// Only for a result that can fail because of a bug.
-pub fn expect[T, E](result: Result[T, E], message: String) -> T {
+pub fn expect[T, E](result: local Result[T, E], message: local String) -> T {
   match result {
     Ok(value) => value
     Err(_) => panic(message)
@@ -89,7 +89,7 @@ pub fn expect[T, E](result: Result[T, E], message: String) -> T {
 }
 
 /// This result, or `other` if this one is `Err`.
-pub fn or[T, E](result: Result[T, E], other: Result[T, E]) -> Result[T, E] {
+pub fn or[T, E](result: local Result[T, E], other: Result[T, E]) -> Result[T, E] {
   match result {
     Ok(value) => Ok(value)
     Err(_) => other
@@ -99,7 +99,7 @@ pub fn or[T, E](result: Result[T, E], other: Result[T, E]) -> Result[T, E] {
 /// Uses `next` for the error if this is `Err`. The result that `next` gives may have another
 /// error type.
 pub fn or_else[T, E, F, X](
-  result: Result[T, E],
+  result: local Result[T, E],
   next: fn(E) -> Result[T, F] does X
 ) -> Result[T, F] does X {
   match result {

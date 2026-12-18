@@ -131,7 +131,7 @@ pub fn read_line(connection: local Connection) -> Option[String] does Net, Fail[
   panic("the loop does not end")
 }
 
-fn line_text(connection: local Connection, bytes: Array[u8]) -> String does Fail[NetError] {
+fn line_text(connection: local Connection, bytes: local Array[u8]) -> String does Fail[NetError] {
   match String.from_bytes(bytes) {
     Some(text) => text
     None => Fail.raise(NetError {
@@ -142,6 +142,6 @@ fn line_text(connection: local Connection, bytes: Array[u8]) -> String does Fail
 }
 
 /// Writes text to a connection as UTF-8.
-pub fn write_text(connection: local Connection, text: String) -> Unit does Net, Fail[NetError] {
+pub fn write_text(connection: local Connection, text: local String) -> Unit does Net, Fail[NetError] {
   Net.write(connection, text.to_bytes())
 }

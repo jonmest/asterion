@@ -1,31 +1,31 @@
 /// Functions for `Char`.
 
 extern "intrinsic" {
-  fn char_code(character: Char) -> u32 does ()
-  fn char_from_code(code: u32) -> Option[Char] does ()
+  fn char_code(character: local Char) -> u32 does ()
+  fn char_from_code(code: local u32) -> Option[Char] does ()
 }
 
 /// The number of the character in Unicode: `'a'.code()` is 97.
-pub fn code(character: Char) -> u32 { char_code(character) }
+pub fn code(character: local Char) -> u32 { char_code(character) }
 
 /// The character with a number in Unicode. There is none for numbers above `0x10FFFF`, and for
 /// those from `0xD800` to `0xDFFF`, which are halves of a character.
-pub fn from_code(code: u32) -> Option[Char] { char_from_code(code) }
+pub fn from_code(code: local u32) -> Option[Char] { char_from_code(code) }
 
 /// Whether the character is one of `0` to `9`.
-pub fn is_digit(character: Char) -> Bool { character >= '0' && character <= '9' }
+pub fn is_digit(character: local Char) -> Bool { character >= '0' && character <= '9' }
 
 /// Whether the character is one of the spaces, tabs, and line ends that `trim` removes.
-pub fn is_whitespace(character: Char) -> Bool {
+pub fn is_whitespace(character: local Char) -> Bool {
   character == ' ' || character == '\t' || character == '\n' || character == '\r'
 }
 
 /// Whether the character is one of `a` to `z` or `A` to `Z`.
-pub fn is_ascii_letter(character: Char) -> Bool {
+pub fn is_ascii_letter(character: local Char) -> Bool {
   (character >= 'a' && character <= 'z') || (character >= 'A' && character <= 'Z')
 }
 
 /// The number of the character when it is one of `0` to `9`, or `None` otherwise.
-pub fn to_digit(character: Char) -> Option[u32] {
+pub fn to_digit(character: local Char) -> Option[u32] {
   if character.is_digit() { Some(character.code() - 48) } else { None }
 }

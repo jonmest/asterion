@@ -4,7 +4,7 @@
 /// logarithmic time. Going through a map visits its entries in the order of the keys.
 
 extern "intrinsic" {
-  fn array_from_list[T](items: List[T]) -> Array[T] does ()
+  fn array_from_list[T](items: local List[T]) -> Array[T] does ()
   fn array_grow[T](items: Array[T], item: T) -> Array[T] does ()
 }
 
@@ -16,7 +16,7 @@ type Tree[K, V] =
   | Empty
   | Node(K, V, Tree[K, V], Tree[K, V], i32)
 
-fn height[K, V](tree: Tree[K, V]) -> i32 {
+fn height[K, V](tree: local Tree[K, V]) -> i32 {
   match tree {
     Empty => 0
     Node(_, _, _, _, height) => height
@@ -75,7 +75,7 @@ fn balance[K, V](key: K, value: V, left: Tree[K, V], right: Tree[K, V]) -> Tree[
   }
 }
 
-fn build_tree[K, V](entries: Array[(K, V)], from: usize, to: usize) -> Tree[K, V] {
+fn build_tree[K, V](entries: local Array[(K, V)], from: local usize, to: local usize) -> Tree[K, V] {
   if from >= to {
     Empty
   } else {
@@ -85,11 +85,11 @@ fn build_tree[K, V](entries: Array[(K, V)], from: usize, to: usize) -> Tree[K, V
   }
 }
 
-fn from_sorted_array[K, V](entries: Array[(K, V)]) -> Map[K, V] {
+fn from_sorted_array[K, V](entries: local Array[(K, V)]) -> Map[K, V] {
   Map { tree: build_tree(entries, 0, entries.len()), count: entries.len() }
 }
 
-fn build_unit_tree[K](keys: Array[K], from: usize, to: usize) -> Tree[K, Unit] {
+fn build_unit_tree[K](keys: local Array[K], from: local usize, to: local usize) -> Tree[K, Unit] {
   if from >= to {
     Empty
   } else {
@@ -108,7 +108,7 @@ pub(pkg) fn from_sorted_keys[K](keys: Array[K]) -> Map[K, Unit] {
   Map { tree: build_unit_tree(keys, 0, keys.len()), count: keys.len() }
 }
 
-fn insert_tree[K: Ord, V](tree: Tree[K, V], key: K, value: V) -> (Tree[K, V], Bool) {
+fn insert_tree[K: Ord, V](tree: local Tree[K, V], key: K, value: V) -> (Tree[K, V], Bool) {
   match tree {
     Empty => (Node(key, value, Empty, Empty, 1), true)
     Node(node_key, node_value, left, right, node_height) => match Ord.compare(key, node_key) {
@@ -125,7 +125,7 @@ fn insert_tree[K: Ord, V](tree: Tree[K, V], key: K, value: V) -> (Tree[K, V], Bo
   }
 }
 
-fn insert_left_key_tree[K: Ord, V](tree: Tree[K, V], key: K, value: V) -> (Tree[K, V], Bool) {
+fn insert_left_key_tree[K: Ord, V](tree: local Tree[K, V], key: K, value: V) -> (Tree[K, V], Bool) {
   match tree {
     Empty => (Node(key, value, Empty, Empty, 1), true)
     Node(node_key, node_value, left, right, node_height) => match Ord.compare(key, node_key) {
@@ -143,7 +143,7 @@ fn insert_left_key_tree[K: Ord, V](tree: Tree[K, V], key: K, value: V) -> (Tree[
 }
 
 fn update_tree[K: Ord, V, E](
-  tree: Tree[K, V],
+  tree: local Tree[K, V],
   key: K,
   change: fn(Option[V]) -> V does E,
 ) -> (Tree[K, V], Bool) does E {
@@ -164,7 +164,7 @@ fn update_tree[K: Ord, V, E](
 }
 
 fn update_left_key_tree[K: Ord, V, E](
-  tree: Tree[K, V],
+  tree: local Tree[K, V],
   key: K,
   value: V,
   combine: fn(V, V) -> V does E,
@@ -185,7 +185,7 @@ fn update_left_key_tree[K: Ord, V, E](
   }
 }
 
-fn pop_min[K, V](tree: Tree[K, V]) -> Option[(K, V, Tree[K, V])] {
+fn pop_min[K, V](tree: local Tree[K, V]) -> Option[(K, V, Tree[K, V])] {
   match tree {
     Empty => None
     Node(key, value, left, right, _) => match left {
@@ -200,7 +200,7 @@ fn pop_min[K, V](tree: Tree[K, V]) -> Option[(K, V, Tree[K, V])] {
   }
 }
 
-fn remove_tree[K: Ord, V](tree: Tree[K, V], key: K) -> Tree[K, V] {
+fn remove_tree[K: Ord, V](tree: local Tree[K, V], key: K) -> Tree[K, V] {
   match tree {
     Empty => Empty
     Node(node_key, node_value, left, right, _) => match Ord.compare(key, node_key) {
@@ -218,7 +218,7 @@ fn remove_tree[K: Ord, V](tree: Tree[K, V], key: K) -> Tree[K, V] {
   }
 }
 
-fn collect_entries[K, V](tree: Tree[K, V], entries: Array[(K, V)]) -> Array[(K, V)] {
+fn collect_entries[K, V](tree: local Tree[K, V], entries: Array[(K, V)]) -> Array[(K, V)] {
   match tree {
     Empty => entries
     Node(key, value, left, right, _) => {
@@ -229,7 +229,7 @@ fn collect_entries[K, V](tree: Tree[K, V], entries: Array[(K, V)]) -> Array[(K, 
   }
 }
 
-fn collect_keys[K, V](tree: Tree[K, V], items: Array[K]) -> Array[K] {
+fn collect_keys[K, V](tree: local Tree[K, V], items: Array[K]) -> Array[K] {
   match tree {
     Empty => items
     Node(key, _, left, right, _) => {
@@ -240,7 +240,7 @@ fn collect_keys[K, V](tree: Tree[K, V], items: Array[K]) -> Array[K] {
   }
 }
 
-fn collect_values[K, V](tree: Tree[K, V], items: Array[V]) -> Array[V] {
+fn collect_values[K, V](tree: local Tree[K, V], items: Array[V]) -> Array[V] {
   match tree {
     Empty => items
     Node(_, value, left, right, _) => {
@@ -251,7 +251,7 @@ fn collect_values[K, V](tree: Tree[K, V], items: Array[V]) -> Array[V] {
   }
 }
 
-fn find[K: Ord, V](tree: Tree[K, V], key: K) -> Option[V] {
+fn find[K: Ord, V](tree: local Tree[K, V], key: K) -> Option[V] {
   match tree {
     Empty => None
     Node(node_key, value, left, right, _) => match Ord.compare(key, node_key) {
@@ -262,7 +262,7 @@ fn find[K: Ord, V](tree: Tree[K, V], key: K) -> Option[V] {
   }
 }
 
-fn find_key_tree[K: Ord, V](tree: Tree[K, V], key: K) -> Option[K] {
+fn find_key_tree[K: Ord, V](tree: local Tree[K, V], key: K) -> Option[K] {
   match tree {
     Empty => None
     Node(node_key, _, left, right, _) => match Ord.compare(key, node_key) {
@@ -278,7 +278,7 @@ pub(pkg) fn find_key[K: Ord, V](map: Map[K, V], key: K) -> Option[K] {
   find_key_tree(map.tree, key)
 }
 
-fn all_keys_tree[K, V, E](tree: Tree[K, V], condition: fn(K) -> Bool does E) -> Bool does E {
+fn all_keys_tree[K, V, E](tree: local Tree[K, V], condition: fn(K) -> Bool does E) -> Bool does E {
   match tree {
     Empty => true
     Node(key, _, left, right, _) => {
@@ -292,7 +292,7 @@ pub(pkg) fn all_keys[K, V, E](map: Map[K, V], condition: fn(K) -> Bool does E) -
   all_keys_tree(map.tree, condition)
 }
 
-fn first_entry[K, V](tree: Tree[K, V]) -> Option[(K, V)] {
+fn first_entry[K, V](tree: local Tree[K, V]) -> Option[(K, V)] {
   match tree {
     Empty => None
     Node(key, value, Empty, _, _) => Some((key, value))
@@ -300,7 +300,7 @@ fn first_entry[K, V](tree: Tree[K, V]) -> Option[(K, V)] {
   }
 }
 
-fn last_entry[K, V](tree: Tree[K, V]) -> Option[(K, V)] {
+fn last_entry[K, V](tree: local Tree[K, V]) -> Option[(K, V)] {
   match tree {
     Empty => None
     Node(key, value, _, Empty, _) => Some((key, value))
@@ -309,7 +309,7 @@ fn last_entry[K, V](tree: Tree[K, V]) -> Option[(K, V)] {
 }
 
 fn map_tree[K, V, B, E](
-  tree: Tree[K, V],
+  tree: local Tree[K, V],
   change: fn(K, V) -> B does E,
 ) -> Tree[K, B] does E {
   match tree {
@@ -324,7 +324,7 @@ fn map_tree[K, V, B, E](
 }
 
 fn fold_tree[K, V, R, E](
-  tree: Tree[K, V],
+  tree: local Tree[K, V],
   start: R,
   combine: fn(R, K, V) -> R does E,
 ) -> R does E {
@@ -339,7 +339,7 @@ fn fold_tree[K, V, R, E](
 }
 
 fn collect_filtered[K, V, E](
-  tree: Tree[K, V],
+  tree: local Tree[K, V],
   chosen: Array[(K, V)],
   condition: fn(K, V) -> Bool does E,
 ) -> Array[(K, V)] does E {
@@ -357,7 +357,7 @@ fn collect_filtered[K, V, E](
   }
 }
 
-fn merge_sorted[K: Ord, V](left: Array[(K, V)], right: Array[(K, V)]) -> Map[K, V] {
+fn merge_sorted[K: Ord, V](left: local Array[(K, V)], right: local Array[(K, V)]) -> Map[K, V] {
   let mut merged: Array[(K, V)] = array_from_list([])
   let mut i: usize = 0
   let mut j: usize = 0
@@ -392,8 +392,8 @@ fn merge_sorted[K: Ord, V](left: Array[(K, V)], right: Array[(K, V)]) -> Map[K, 
 }
 
 fn merge_sorted_with[K: Ord, V, E](
-  left: Array[(K, V)],
-  right: Array[(K, V)],
+  left: local Array[(K, V)],
+  right: local Array[(K, V)],
   combine: fn(V, V) -> V does E,
 ) -> Map[K, V] does E {
   let mut merged: Array[(K, V)] = array_from_list([])
@@ -434,7 +434,7 @@ pub fn new[K, V]() -> Map[K, V] { Map { tree: Empty, count: 0 } }
 
 /// A map built from `(key, value)` pairs. For keys that are equal by `Ord`, the first key stays
 /// and the last value wins.
-pub fn from_array[K: Ord, V](pairs: Array[(K, V)]) -> Map[K, V] {
+pub fn from_array[K: Ord, V](pairs: local Array[(K, V)]) -> Map[K, V] {
   let mut map: Map[K, V] = new()
   let mut position = 0
   while position < pairs.len() {
@@ -447,16 +447,16 @@ pub fn from_array[K: Ord, V](pairs: Array[(K, V)]) -> Map[K, V] {
 
 /// A map with the same entries, except that `key` is now linked to `value`. If an equal key
 /// by `Ord` is already in the map, that earlier key stays and its value is replaced.
-pub fn insert[K: Ord, V](map: Map[K, V], key: K, value: V) -> Map[K, V] {
+pub fn insert[K: Ord, V](map: local Map[K, V], key: K, value: V) -> Map[K, V] {
   let (tree, added) = insert_tree(map.tree, key, value)
   Map { tree, count: if added { map.count + 1 } else { map.count } }
 }
 
 /// The value linked to `key`, if it is in the map.
-pub fn get[K: Ord, V](map: Map[K, V], key: K) -> Option[V] { find(map.tree, key) }
+pub fn get[K: Ord, V](map: local Map[K, V], key: K) -> Option[V] { find(map.tree, key) }
 
 /// The value linked to `key`, or `default` if `key` is not in the map.
-pub fn get_or[K: Ord, V](map: Map[K, V], key: K, default: V) -> V {
+pub fn get_or[K: Ord, V](map: local Map[K, V], key: K, default: V) -> V {
   match find(map.tree, key) {
     Some(value) => value
     None => default
@@ -464,7 +464,7 @@ pub fn get_or[K: Ord, V](map: Map[K, V], key: K, default: V) -> V {
 }
 
 /// The value linked to `key`, or what `make` gives if `key` is not in the map.
-pub fn get_or_else[K: Ord, V, E](map: Map[K, V], key: K, make: fn() -> V does E) -> V does E {
+pub fn get_or_else[K: Ord, V, E](map: local Map[K, V], key: K, make: fn() -> V does E) -> V does E {
   match find(map.tree, key) {
     Some(value) => value
     None => make()
@@ -474,7 +474,7 @@ pub fn get_or_else[K: Ord, V, E](map: Map[K, V], key: K, make: fn() -> V does E)
 /// A map where the value for `key` is replaced by calling `change` on the old value, if there
 /// was one, or `None`. If an equal key by `Ord` is already in the map, that earlier key stays.
 pub fn update[K: Ord, V, E](
-  map: Map[K, V],
+  map: local Map[K, V],
   key: K,
   change: fn(Option[V]) -> V does E,
 ) -> Map[K, V] does E {
@@ -483,7 +483,7 @@ pub fn update[K: Ord, V, E](
 }
 
 /// Whether the map has `key`.
-pub fn contains[K: Ord, V](map: Map[K, V], key: K) -> Bool {
+pub fn contains[K: Ord, V](map: local Map[K, V], key: K) -> Bool {
   match find(map.tree, key) {
     Some(_) => true
     None => false
@@ -500,31 +500,31 @@ pub fn remove[K: Ord, V](map: Map[K, V], key: K) -> Map[K, V] {
 }
 
 /// How many entries the map has.
-pub fn len[K, V](map: Map[K, V]) -> usize { map.count }
+pub fn len[K, V](map: local Map[K, V]) -> usize { map.count }
 
 /// Whether the map has no entries.
-pub fn is_empty[K, V](map: Map[K, V]) -> Bool { map.count == 0 }
+pub fn is_empty[K, V](map: local Map[K, V]) -> Bool { map.count == 0 }
 
 /// The entry with the smallest key, if the map is not empty.
-pub fn first[K, V](map: Map[K, V]) -> Option[(K, V)] { first_entry(map.tree) }
+pub fn first[K, V](map: local Map[K, V]) -> Option[(K, V)] { first_entry(map.tree) }
 
 /// The entry with the largest key, if the map is not empty.
-pub fn last[K, V](map: Map[K, V]) -> Option[(K, V)] { last_entry(map.tree) }
+pub fn last[K, V](map: local Map[K, V]) -> Option[(K, V)] { last_entry(map.tree) }
 
 /// Changes the value of each entry, in the order of the keys.
-pub fn map_values[K, V, B, E](map: Map[K, V], change: fn(K, V) -> B does E) -> Map[K, B] does E {
+pub fn map_values[K, V, B, E](map: local Map[K, V], change: fn(K, V) -> B does E) -> Map[K, B] does E {
   Map { tree: map_tree(map.tree, change), count: map.count }
 }
 
 /// Keeps the entries for which `condition` is true, in the order of the keys.
-pub fn filter[K, V, E](map: Map[K, V], condition: fn(K, V) -> Bool does E) -> Map[K, V] does E {
+pub fn filter[K, V, E](map: local Map[K, V], condition: fn(K, V) -> Bool does E) -> Map[K, V] does E {
   from_sorted_array(collect_filtered(map.tree, array_from_list([]), condition))
 }
 
 /// Combines all entries into one value, in the order of the keys. It begins with `start`, and
 /// adds one entry at a time.
 pub fn fold[K, V, R, E](
-  map: Map[K, V],
+  map: local Map[K, V],
   start: R,
   combine: fn(R, K, V) -> R does E,
 ) -> R does E {
@@ -579,15 +579,15 @@ pub fn merge_with[K: Ord, V, E](
 }
 
 /// The entries of the map, in the order of the keys.
-pub fn to_array[K, V](map: Map[K, V]) -> Array[(K, V)] {
+pub fn to_array[K, V](map: local Map[K, V]) -> Array[(K, V)] {
   collect_entries(map.tree, array_from_list([]))
 }
 
 /// The keys of the map, in order.
-pub fn keys[K, V](map: Map[K, V]) -> Array[K] { collect_keys(map.tree, array_from_list([])) }
+pub fn keys[K, V](map: local Map[K, V]) -> Array[K] { collect_keys(map.tree, array_from_list([])) }
 
 /// The values of the map, in the order of their keys.
-pub fn values[K, V](map: Map[K, V]) -> Array[V] { collect_values(map.tree, array_from_list([])) }
+pub fn values[K, V](map: local Map[K, V]) -> Array[V] { collect_values(map.tree, array_from_list([])) }
 
 impl[K: Eq, V: Eq] Eq for Map[K, V] {
   fn eq(self, other: Self) -> Bool {

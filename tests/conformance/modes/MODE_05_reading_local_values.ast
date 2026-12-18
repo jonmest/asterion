@@ -1,0 +1,76 @@
+// The functions of the library that only read a value take it as `local`, so a `local` value can
+// be passed to them.
+
+fn arrays(items: local Array[i32], other: local Array[i32]) -> Bool {
+  let mut total = 0
+  for position in 0..items.len() {
+    total = total + items[position]
+  }
+  items.len() == 3
+    && !items.is_empty()
+    && items.get(1) == Some(20)
+    && items.first() == Some(10)
+    && items.last() == Some(30)
+    && items.contains(20)
+    && items.find(fn(item) item > 15) == Some(20)
+    && items.any(fn(item) item == 30)
+    && items.fold(0, fn(sum, item) sum + item) == 60
+    && items.map(fn(item) item + 1) == [11, 21, 31]
+    && items.max() == Some(30)
+    && items == other
+    && "${items.len()}" == "3"
+    && total == 60
+}
+
+fn texts(text: local String, part: local String) -> Bool {
+  text.byte_len() == 11
+    && !text.is_empty()
+    && text.contains(part)
+    && text.starts_with("hello")
+    && text.split(" ") == ["hello", "world"]
+    && text.to_upper() == "HELLO WORLD"
+    && text.trim() == "hello world"
+    && text == "hello world"
+    && "${text}!" == "hello world!"
+}
+
+fn options(option: local Option[i32], result: local Result[i32, String]) -> Bool {
+  option.is_some()
+    && option.unwrap_or(0) == 4
+    && option.map(fn(value) value * 2) == Some(8)
+    && option == Some(4)
+    && result.is_ok()
+    && result.unwrap_or(0) == 5
+    && result.ok() == Some(5)
+    && result == Ok(5)
+}
+
+fn lists(items: local List[i32]) -> Bool {
+  items.len() == 3
+    && items.first() == Some(1)
+    && items.contains(2)
+    && items.fold(0, fn(sum, item) sum + item) == 6
+    && items.reverse() == [3, 2, 1]
+    && items == [1, 2, 3]
+}
+
+fn maps(ages: local Map[String, i32], names: local Set[String]) -> Bool {
+  ages.len() == 2
+    && !ages.is_empty()
+    && ages.first() == Some(("ann", 30))
+    && ages.keys() == ["ann", "bob"]
+    && ages.fold(0, fn(sum, _, age) sum + age) == 70
+    && names.len() == 2
+    && names.to_array() == ["ann", "bob"]
+    && names.fold(0, fn(count, _) count + 1) == 2
+}
+
+// [MODE-05]
+test "a local value can be passed to the reading functions of the library" {
+  assert(arrays([10, 20, 30], [10, 20, 30]))
+  assert(texts("hello world", "lo w"))
+  assert(options(Some(4), Ok(5)))
+  assert(lists([1, 2, 3]))
+  let ages = Map.new().insert("bob", 40).insert("ann", 30)
+  assert(maps(ages, Set.from_array(["bob", "ann"])))
+}

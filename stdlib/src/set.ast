@@ -6,7 +6,7 @@
 import std/map as map_mod with Map
 
 extern "intrinsic" {
-  fn array_from_list[T](items: List[T]) -> Array[T] does ()
+  fn array_from_list[T](items: local List[T]) -> Array[T] does ()
   fn array_grow[T](items: Array[T], item: T) -> Array[T] does ()
 }
 
@@ -18,7 +18,7 @@ pub fn new[T]() -> Set[T] { Set(Map.new()) }
 
 /// A set built from `items`, without repeats. For elements that are equal by `Ord`, the first
 /// element stays.
-pub fn from_array[T: Ord](items: Array[T]) -> Set[T] {
+pub fn from_array[T: Ord](items: local Array[T]) -> Set[T] {
   let mut set: Set[T] = new()
   let mut position = 0
   while position < items.len() {
@@ -30,37 +30,37 @@ pub fn from_array[T: Ord](items: Array[T]) -> Set[T] {
 
 /// A set with the same elements, and also `item`. If an equal element by `Ord` is already in
 /// the set, that earlier element stays.
-pub fn insert[T: Ord](set: Set[T], item: T) -> Set[T] {
+pub fn insert[T: Ord](set: local Set[T], item: T) -> Set[T] {
   let Set(map) = set
   Set(map.insert(item, ()))
 }
 
 /// Whether the set has `item`.
-pub fn contains[T: Ord](set: Set[T], item: T) -> Bool {
+pub fn contains[T: Ord](set: local Set[T], item: T) -> Bool {
   let Set(map) = set
   map.contains(item)
 }
 
 /// A set without `item`, if it had it.
-pub fn remove[T: Ord](set: Set[T], item: T) -> Set[T] {
+pub fn remove[T: Ord](set: local Set[T], item: T) -> Set[T] {
   let Set(map) = set
   Set(map.remove(item))
 }
 
 /// How many elements the set has.
-pub fn len[T](set: Set[T]) -> usize {
+pub fn len[T](set: local Set[T]) -> usize {
   let Set(map) = set
   map.len()
 }
 
 /// Whether the set has no elements.
-pub fn is_empty[T](set: Set[T]) -> Bool {
+pub fn is_empty[T](set: local Set[T]) -> Bool {
   let Set(map) = set
   map.is_empty()
 }
 
 /// The smallest element, if the set is not empty.
-pub fn first[T](set: Set[T]) -> Option[T] {
+pub fn first[T](set: local Set[T]) -> Option[T] {
   let Set(map) = set
   match map.first() {
     Some((item, _)) => Some(item)
@@ -69,7 +69,7 @@ pub fn first[T](set: Set[T]) -> Option[T] {
 }
 
 /// The largest element, if the set is not empty.
-pub fn last[T](set: Set[T]) -> Option[T] {
+pub fn last[T](set: local Set[T]) -> Option[T] {
   let Set(map) = set
   match map.last() {
     Some((item, _)) => Some(item)
@@ -79,7 +79,7 @@ pub fn last[T](set: Set[T]) -> Option[T] {
 
 /// The elements that are in either set, or in both. If an element is equal by `Ord` to one in
 /// `other`, the element of this set stays.
-pub fn union[T: Ord](set: Set[T], other: Set[T]) -> Set[T] {
+pub fn union[T: Ord](set: local Set[T], other: local Set[T]) -> Set[T] {
   let Set(mine) = set
   let Set(theirs) = other
   Set(mine.merge(theirs))
@@ -87,7 +87,7 @@ pub fn union[T: Ord](set: Set[T], other: Set[T]) -> Set[T] {
 
 /// The elements that are in both sets. If an element is equal by `Ord` to one in `other`, the
 /// element of this set stays.
-pub fn intersection[T: Ord](set: Set[T], other: Set[T]) -> Set[T] {
+pub fn intersection[T: Ord](set: local Set[T], other: local Set[T]) -> Set[T] {
   if set.is_empty() || other.is_empty() {
     return new()
   }
@@ -122,7 +122,7 @@ pub fn intersection[T: Ord](set: Set[T], other: Set[T]) -> Set[T] {
 }
 
 /// The elements of the set that `other` does not have.
-pub fn difference[T: Ord](set: Set[T], other: Set[T]) -> Set[T] {
+pub fn difference[T: Ord](set: Set[T], other: local Set[T]) -> Set[T] {
   if set.is_empty() || other.is_empty() {
     return set
   }
@@ -158,7 +158,7 @@ pub fn difference[T: Ord](set: Set[T], other: Set[T]) -> Set[T] {
 }
 
 /// Whether every element of the set is also in `other`.
-pub fn is_subset[T: Ord](set: Set[T], other: Set[T]) -> Bool {
+pub fn is_subset[T: Ord](set: local Set[T], other: local Set[T]) -> Bool {
   if set.len() > other.len() {
     return false
   }
@@ -167,7 +167,7 @@ pub fn is_subset[T: Ord](set: Set[T], other: Set[T]) -> Bool {
 }
 
 /// Whether the two sets have no elements in common.
-pub fn is_disjoint[T: Ord](set: Set[T], other: Set[T]) -> Bool {
+pub fn is_disjoint[T: Ord](set: local Set[T], other: local Set[T]) -> Bool {
   if set.is_empty() || other.is_empty() {
     return true
   }
@@ -181,25 +181,25 @@ pub fn is_disjoint[T: Ord](set: Set[T], other: Set[T]) -> Bool {
 }
 
 /// Changes each element, keeping the first of any results that are equal by `Ord`.
-pub fn map[T, B: Ord, E](set: Set[T], change: fn(T) -> B does E) -> Set[B] does E {
+pub fn map[T, B: Ord, E](set: local Set[T], change: fn(T) -> B does E) -> Set[B] does E {
   set.fold(new(), fn(acc, item) acc.insert(change(item)))
 }
 
 /// Keeps the elements for which `condition` is true, in order.
-pub fn filter[T, E](set: Set[T], condition: fn(T) -> Bool does E) -> Set[T] does E {
+pub fn filter[T, E](set: local Set[T], condition: fn(T) -> Bool does E) -> Set[T] does E {
   let Set(map) = set
   Set(map.filter(fn(item, _) condition(item)))
 }
 
 /// Combines all elements into one value, in order. It begins with `start`, and adds one element
 /// at a time.
-pub fn fold[T, R, E](set: Set[T], start: R, combine: fn(R, T) -> R does E) -> R does E {
+pub fn fold[T, R, E](set: local Set[T], start: R, combine: fn(R, T) -> R does E) -> R does E {
   let Set(map) = set
   map.fold(start, fn(total, item, _) combine(total, item))
 }
 
 /// The elements of the set, in order.
-pub fn to_array[T](set: Set[T]) -> Array[T] {
+pub fn to_array[T](set: local Set[T]) -> Array[T] {
   let Set(map) = set
   map.keys()
 }

@@ -93,28 +93,28 @@ pub effect Fail[E] {
 pub trait NoFail {}
 
 extern "intrinsic" {
-  fn stop(message: String) -> Never does ()
-  fn quote(text: String) -> String does ()
-  fn quote_character(character: Char) -> String does ()
-  fn byte_length(text: String) -> usize does ()
-  fn text_contains(text: String, part: String) -> Bool does ()
-  fn text_replace(text: String, part: String, new: String) -> String does ()
+  fn stop(message: local String) -> Never does ()
+  fn quote(text: local String) -> String does ()
+  fn quote_character(character: local Char) -> String does ()
+  fn byte_length(text: local String) -> usize does ()
+  fn text_contains(text: local String, part: local String) -> Bool does ()
+  fn text_replace(text: local String, part: local String, new: local String) -> String does ()
 }
 
 // Outside of the standard library, the compiler calls `panic_at` in place of `panic` (MODE-26).
 
 /// Stops the program, because it has a bug. The message also says where the call is.
-pub fn panic(message: String) -> Never { stop(message) }
+pub fn panic(message: local String) -> Never { stop(message) }
 
 /// Stops the program with a message, and then the path of the file and the line at `place`.
-fn panic_at(place: String, message: String) -> Never { stop("${message}\n  ${place}") }
+fn panic_at(place: local String, message: local String) -> Never { stop("${message}\n  ${place}") }
 
 // The compiler calls `assertion_failed` or `comparison_failed` when the condition of `assert` is
 // false (MOD-23).
 
 /// Stops the program if `condition` is false. The message says where the call is and how it is
 /// written, and for a comparison of values with `Debug`, what the values are.
-pub fn assert(condition: Bool) -> Unit {
+pub fn assert(condition: local Bool) -> Unit {
   if !condition {
     panic("an assertion does not hold")
   }
@@ -122,11 +122,11 @@ pub fn assert(condition: Bool) -> Unit {
 
 /// Stops the program because the assertion at `place` does not hold: the path of its file, its
 /// line, and its code.
-fn assertion_failed(place: String) -> Never { stop("an assertion does not hold\n  ${place}") }
+fn assertion_failed(place: local String) -> Never { stop("an assertion does not hold\n  ${place}") }
 
 /// The same for a comparison, with the two values that it compared. If one of them is long, both
 /// are on lines of their own.
-fn comparison_failed[T: Debug](place: String, left: T, right: T) -> Never {
+fn comparison_failed[T: Debug](place: local String, left: T, right: T) -> Never {
   let (left, right) = (left.debug(), right.debug())
   let values = if is_long(left) || is_long(right) {
     "    left:\n      ${indented(left)}\n    right:\n      ${indented(right)}"
@@ -137,9 +137,9 @@ fn comparison_failed[T: Debug](place: String, left: T, right: T) -> Never {
 }
 
 /// Whether a value in the message of an assertion goes on lines of its own.
-fn is_long(value: String) -> Bool { byte_length(value) > 50 || text_contains(value, "\n") }
+fn is_long(value: local String) -> Bool { byte_length(value) > 50 || text_contains(value, "\n") }
 
-fn indented(value: String) -> String { text_replace(value, "\n", "\n      ") }
+fn indented(value: local String) -> String { text_replace(value, "\n", "\n      ") }
 
 impl Eq for i8 { fn eq(self, other: Self) -> Bool { self == other } }
 impl Eq for i16 { fn eq(self, other: Self) -> Bool { self == other } }
@@ -583,7 +583,7 @@ impl[T: Debug] Debug for List[T] {
   }
 }
 
-fn debug_rest[T: Debug](before: String, list: List[T]) -> String {
+fn debug_rest[T: Debug](before: local String, list: local List[T]) -> String {
   match list {
     [] => "${before}]"
     [first, ..rest] => debug_rest("${before}, ${Debug.debug(first)}", rest)

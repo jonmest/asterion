@@ -121,13 +121,13 @@ pub fn read_text(path: String) -> String does Files, Fail[FileError] {
 }
 
 /// Writes text to a file as UTF-8.
-pub fn write_text(file: local File, text: String) -> Unit does Files, Fail[FileError] {
+pub fn write_text(file: local File, text: local String) -> Unit does Files, Fail[FileError] {
   Files.write(file, text.to_bytes())
 }
 
 /// Replaces the whole file at `path` with text in UTF-8, or creates it. A crash or a failure leaves
 /// the whole old file or the whole new one: see `save_bytes`.
-pub fn save_text(path: String, text: String) -> Unit does Files, Fail[FileError] {
+pub fn save_text(path: String, text: local String) -> Unit does Files, Fail[FileError] {
   save_bytes(path, text.to_bytes())
 }
 

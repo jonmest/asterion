@@ -47,7 +47,7 @@ impl Display for TimeError {
 }
 
 /// The milliseconds from the start of 1970 in UTC to a moment.
-pub fn unix_millis(time: Time) -> i64 {
+pub fn unix_millis(time: local Time) -> i64 {
   let Time(millis) = time
   millis
 }
@@ -59,10 +59,10 @@ pub fn from_unix_millis(millis: i64) -> Time { Time(millis) }
 pub fn millis(count: i64) -> Duration { Duration(if count < 0 { 0 } else { count }) }
 
 /// A length of time of this many seconds. A negative number gives zero.
-pub fn seconds(count: i64) -> Duration { Duration(if count < 0 { 0 } else { count * 1000 }) }
+pub fn seconds(count: local i64) -> Duration { Duration(if count < 0 { 0 } else { count * 1000 }) }
 
 /// The length of time in milliseconds.
-pub fn to_millis(duration: Duration) -> i64 {
+pub fn to_millis(duration: local Duration) -> i64 {
   let Duration(count) = duration
   count
 }
@@ -72,35 +72,35 @@ impl Add for Duration {
 }
 
 /// The moment that is `duration` later.
-pub fn plus(time: Time, duration: Duration) -> Time {
+pub fn plus(time: local Time, duration: local Duration) -> Time {
   Time(time.unix_millis() + duration.to_millis())
 }
 
 /// The length of time from `earlier` to `later`, which is zero if `earlier` is the later one.
-pub fn since(later: Time, earlier: Time) -> Duration {
+pub fn since(later: local Time, earlier: local Time) -> Duration {
   millis(later.unix_millis() - earlier.unix_millis())
 }
 
 /// The year in UTC. The year before 1 is 0.
-pub fn year(time: Time) -> i32 { small(date(days_of(time)).year) }
+pub fn year(time: local Time) -> i32 { small(date(days_of(time)).year) }
 
 /// The month in UTC, from 1 to 12.
-pub fn month(time: Time) -> i32 { small(date(days_of(time)).month) }
+pub fn month(time: local Time) -> i32 { small(date(days_of(time)).month) }
 
 /// The day of the month in UTC, from 1 to 31.
-pub fn day(time: Time) -> i32 { small(date(days_of(time)).day) }
+pub fn day(time: local Time) -> i32 { small(date(days_of(time)).day) }
 
 /// The hour in UTC, from 0 to 23.
-pub fn hour(time: Time) -> i32 { small(millis_of_day(time) / 3600000) }
+pub fn hour(time: local Time) -> i32 { small(millis_of_day(time) / 3600000) }
 
 /// The minute, from 0 to 59.
-pub fn minute(time: Time) -> i32 { small(millis_of_day(time) / 60000 % 60) }
+pub fn minute(time: local Time) -> i32 { small(millis_of_day(time) / 60000 % 60) }
 
 /// The second, from 0 to 59.
-pub fn second(time: Time) -> i32 { small(millis_of_day(time) / 1000 % 60) }
+pub fn second(time: local Time) -> i32 { small(millis_of_day(time) / 1000 % 60) }
 
 /// The day of the week in UTC.
-pub fn weekday(time: Time) -> Weekday {
+pub fn weekday(time: local Time) -> Weekday {
   // The first day of 1970 was a Thursday.
   match floor_rem(days_of(time) + 3, 7) {
     0 => Monday
@@ -150,7 +150,7 @@ type Written = {
   offset: i64,
 }
 
-fn small(number: i64) -> i32 {
+fn small(number: local i64) -> i32 {
   // Every part of a `Time` fits.
   match number.try_to_i32() {
     Some(part) => part
@@ -159,24 +159,24 @@ fn small(number: i64) -> i32 {
 }
 
 /// Division that rounds down, for a positive divisor.
-fn floor_div(value: i64, divisor: i64) -> i64 {
+fn floor_div(value: local i64, divisor: local i64) -> i64 {
   let quotient = value / divisor
   if value % divisor < 0 { quotient - 1 } else { quotient }
 }
 
 /// The remainder of `floor_div`, which is never negative.
-fn floor_rem(value: i64, divisor: i64) -> i64 {
+fn floor_rem(value: local i64, divisor: local i64) -> i64 {
   let rest = value % divisor
   if rest < 0 { rest + divisor } else { rest }
 }
 
-fn days_of(time: Time) -> i64 { floor_div(time.unix_millis(), day_millis()) }
+fn days_of(time: local Time) -> i64 { floor_div(time.unix_millis(), day_millis()) }
 
-fn millis_of_day(time: Time) -> i64 { floor_rem(time.unix_millis(), day_millis()) }
+fn millis_of_day(time: local Time) -> i64 { floor_rem(time.unix_millis(), day_millis()) }
 
 /// The date of a day, counted from the start of 1970. The years are counted in eras of 400 years,
 /// which start on the first of March, so that the leap day is the last day of a year.
-fn date(days: i64) -> Date {
+fn date(days: local i64) -> Date {
   let shifted = days + 719468
   let era = floor_div(shifted, 146097)
   let of_era = shifted - era * 146097
@@ -190,7 +190,7 @@ fn date(days: i64) -> Date {
 }
 
 /// The day of a date, counted from the start of 1970: the reverse of `date`.
-fn days_from(on: Date) -> i64 {
+fn days_from(on: local Date) -> i64 {
   let year = if on.month <= 2 { on.year - 1 } else { on.year }
   let era = floor_div(year, 400)
   let year_of_era = year - era * 400
@@ -200,9 +200,9 @@ fn days_from(on: Date) -> i64 {
   era * 146097 + of_era - 719468
 }
 
-fn is_leap(year: i64) -> Bool { year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) }
+fn is_leap(year: local i64) -> Bool { year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) }
 
-fn days_in_month(year: i64, month: i64) -> i64 {
+fn days_in_month(year: local i64, month: local i64) -> i64 {
   if month == 2 {
     if is_leap(year) { 29 } else { 28 }
   } else if month == 4 || month == 6 || month == 9 || month == 11 {
@@ -212,10 +212,10 @@ fn days_in_month(year: i64, month: i64) -> i64 {
   }
 }
 
-fn padded(number: i64, count: usize) -> String { "${number}".pad_start(count, '0') }
+fn padded(number: local i64, count: local usize) -> String { "${number}".pad_start(count, '0') }
 
 /// Four digits, or a sign and at least six digits for the years that four digits cannot hold.
-fn year_text(year: i64) -> String {
+fn year_text(year: local i64) -> String {
   if year < 0 {
     "-${padded(-year, 6)}"
   } else if year > 9999 {
@@ -226,7 +226,7 @@ fn year_text(year: i64) -> String {
 }
 
 /// The parts of the text, which has to have the form of RFC 3339.
-fn written(characters: Array[Char]) -> Written does Fail[TimeProblem] {
+fn written(characters: local Array[Char]) -> Written does Fail[TimeProblem] {
   let (year, at) = written_year(characters)
   let month = field(characters, at, ['-'])
   let day = field(characters, at + 3, ['-'])
@@ -242,7 +242,7 @@ fn written(characters: Array[Char]) -> Written does Fail[TimeProblem] {
 }
 
 /// The year, and where the text goes on after it. A year with a sign has six to nine digits.
-fn written_year(characters: Array[Char]) -> (i64, usize) does Fail[TimeProblem] {
+fn written_year(characters: local Array[Char]) -> (i64, usize) does Fail[TimeProblem] {
   match characters.get(0) {
     Some(sign) if sign == '+' || sign == '-' => {
       let mut end = 1
@@ -258,7 +258,7 @@ fn written_year(characters: Array[Char]) -> (i64, usize) does Fail[TimeProblem] 
 }
 
 /// One of `marks`, and then two digits.
-fn field(characters: Array[Char], at: usize, marks: Array[Char]) -> i64 does Fail[TimeProblem] {
+fn field(characters: local Array[Char], at: local usize, marks: local Array[Char]) -> i64 does Fail[TimeProblem] {
   match characters.get(at) {
     Some(mark) if marks.contains(mark) => digits(characters, at + 1, 2)
     Some(_) | None => Fail.raise(NotATime)
@@ -266,7 +266,7 @@ fn field(characters: Array[Char], at: usize, marks: Array[Char]) -> i64 does Fai
 }
 
 /// A number of `count` digits.
-fn digits(characters: Array[Char], at: usize, count: usize) -> i64 does Fail[TimeProblem] {
+fn digits(characters: local Array[Char], at: usize, count: local usize) -> i64 does Fail[TimeProblem] {
   let mut number: i64 = 0
   for position in at..at + count {
     match characters.get(position) {
@@ -281,7 +281,7 @@ fn digits(characters: Array[Char], at: usize, count: usize) -> i64 does Fail[Tim
 }
 
 /// The milliseconds of `.` and digits, if they are there, and where the text goes on after them.
-fn fraction(characters: Array[Char], at: usize) -> (i64, usize) does Fail[TimeProblem] {
+fn fraction(characters: local Array[Char], at: usize) -> (i64, usize) does Fail[TimeProblem] {
   if characters.get(at) != Some('.') {
     return (0, at)
   }
@@ -300,7 +300,7 @@ fn fraction(characters: Array[Char], at: usize) -> (i64, usize) does Fail[TimePr
 }
 
 /// The minutes of `Z`, or of an offset such as `+02:00`, and where the text goes on after it.
-fn written_offset(characters: Array[Char], at: usize) -> (i64, usize) does Fail[TimeProblem] {
+fn written_offset(characters: local Array[Char], at: local usize) -> (i64, usize) does Fail[TimeProblem] {
   match characters.get(at) {
     Some(zone) if zone == 'Z' || zone == 'z' => (0, at + 1)
     Some(sign) if sign == '+' || sign == '-' => {
@@ -317,7 +317,7 @@ fn written_offset(characters: Array[Char], at: usize) -> (i64, usize) does Fail[
 }
 
 /// The moment of the parts, if each of them is in its range.
-fn moment(parts: Written) -> Time does Fail[TimeProblem] {
+fn moment(parts: local Written) -> Time does Fail[TimeProblem] {
   let on = parts.date
   let date_fits = on.month >= 1 && on.month <= 12 && on.day >= 1
   if !date_fits || on.day > days_in_month(on.year, on.month) {
