@@ -2,6 +2,7 @@
 
 use std::fs;
 use std::path::PathBuf;
+use std::process::Command;
 
 use crate::files::folder;
 use crate::files::run::run;
@@ -248,5 +249,77 @@ fn a_mistake_in_the_file_of_a_package_is_reported() {
     assert!(
         syntax.starts_with("shop/asterion.toml: TOML parse error at line 1"),
         "{syntax}"
+    );
+}
+
+/// A program and a dependency `ui`, which both call JavaScript in a file called `page.js`.
+fn with_foreign_code(name: &str) -> PathBuf {
+    let main = "import std/foreign.{IO}
+import ui
+
+extern \"js\" from \"./page.js\" { fn own() -> String does IO }
+
+fn main() -> Unit does IO { ui.show(own()) }
+";
+    let ui = "import std/foreign.{IO}
+
+extern \"js\" from \"./parts/page.js\" { fn draw(text: String) -> Unit does IO }
+
+pub fn show(text: String) -> Unit does IO { draw(text) }
+";
+    folder_with(
+        name,
+        &[
+            ("shop/asterion.toml", &manifest("shop", &["ui"])),
+            ("shop/src/main.ast", main),
+            (
+                "shop/src/page.js",
+                "export const own = () => \"from the shop\";\n",
+            ),
+            ("ui/asterion.toml", &manifest("ui", &[])),
+            ("ui/src/lib.ast", ui),
+            (
+                "ui/src/parts/page.js",
+                "export const draw = (text) => console.log(\"ui:\", text);\n",
+            ),
+        ],
+    )
+}
+
+// [PKG-05], [FFI-01]
+#[test]
+fn a_dependency_calls_its_own_foreign_code() {
+    let folder = with_foreign_code("packages_foreign");
+    let shop = folder.join("shop");
+    let outcome = run(&shop);
+    assert_eq!(outcome.errors, "");
+    assert_eq!(outcome.output, "ui: from the shop\n");
+    fs::remove_file(folder.join("ui/src/parts/page.js")).unwrap();
+    let missing = run(&shop).errors.replace(folder.to_str().unwrap(), "");
+    assert!(
+        missing.starts_with("/shop/../ui/src/parts/page.js: ")
+            && missing.ends_with("The function `draw` should be in it\n"),
+        "{missing}"
+    );
+}
+
+// [PKG-05], [FFI-01]
+#[test]
+fn a_built_program_has_the_foreign_code_of_its_dependencies() {
+    let folder = with_foreign_code("packages_build");
+    let shop = folder.join("shop");
+    let built = program::asterion(&["build", shop.to_str().unwrap()]);
+    assert!(built.status.success());
+    let moved = folder::empty("packages_build_moved").join("dist");
+    fs::rename(shop.join("dist"), &moved).unwrap();
+    fs::remove_dir_all(folder).unwrap();
+    assert!(moved.join("foreign/page.js").is_file());
+    assert!(moved.join("foreign-ui/parts/page.js").is_file());
+    let output = Command::new("node").arg(moved.join("main.js")).output();
+    let output = output.unwrap();
+    assert_eq!(String::from_utf8(output.stderr).unwrap(), "");
+    assert_eq!(
+        String::from_utf8(output.stdout).unwrap(),
+        "ui: from the shop\n"
     );
 }

@@ -4,20 +4,25 @@ use std::io::{self, Write};
 use std::path::Path;
 use std::process::ExitCode;
 
-use crate::program;
+use crate::program::{self, Wanted};
 
 /// Runs all tests of the program at `path`. They print their results themselves.
 pub(crate) fn run(path: &Path, err: &mut impl Write) -> io::Result<ExitCode> {
     let compiled = program::compile(path, err)?;
-    let Some(program) = compiled.and_then(|compilation| compilation.program) else {
+    let Some((Some(program), places)) =
+        compiled.map(|compiled| (compiled.compilation.program, compiled.places))
+    else {
         return Ok(ExitCode::FAILURE);
     };
     let program = program.for_tests();
-    let functions = program.foreign.iter();
-    let functions = functions.map(|function| (&*function.name, &*function.file));
-    if !program::has_foreign_files(path, functions, err)? {
+    let functions = program.foreign.iter().map(|function| Wanted {
+        name: &function.name,
+        file: &function.file,
+        package: function.package,
+    });
+    if !program::has_foreign_files(functions, &places, err)? {
         return Ok(ExitCode::FAILURE);
     }
-    let code = asterion_js::tests(&program, &program::address(path)?);
+    let code = asterion_js::tests(&program, &program::addresses(&places)?);
     program::run_with_node(&code, &[], err)
 }

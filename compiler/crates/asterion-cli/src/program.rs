@@ -10,8 +10,23 @@ use asterion_render::Sources;
 
 use crate::{disk, packages, text};
 
+/// A program after compiling.
+pub(crate) struct Compiled {
+    /// What the compiler made of it. There is no program if it has errors.
+    pub(crate) compilation: Compilation,
+    /// Its packages, in the order that the compiler got them in.
+    pub(crate) places: Vec<Place>,
+}
+
+/// Where a package is.
+pub(crate) struct Place {
+    pub(crate) name: Option<String>,
+    /// The folder with its files of foreign code.
+    pub(crate) foreign: PathBuf,
+}
+
 /// Compiles the program at `path`, and shows its problems. `None` if its files cannot be read.
-pub(crate) fn compile(path: &Path, err: &mut impl Write) -> io::Result<Option<Compilation>> {
+pub(crate) fn compile(path: &Path, err: &mut impl Write) -> io::Result<Option<Compiled>> {
     let found = match packages::find(path) {
         Ok(found) => found,
         Err(error) => {
@@ -20,10 +35,15 @@ pub(crate) fn compile(path: &Path, err: &mut impl Write) -> io::Result<Option<Co
         }
     };
     let mut packages = Vec::new();
+    let mut places = Vec::new();
     for package in found {
         let Some(sources) = sources(&package.folder, err)? else {
             return Ok(None);
         };
+        places.push(Place {
+            name: package.name.clone(),
+            foreign: folder(&package.folder),
+        });
         packages.push(Package {
             name: package.name,
             dependencies: package.dependencies,
@@ -37,12 +57,15 @@ pub(crate) fn compile(path: &Path, err: &mut impl Write) -> io::Result<Option<Co
         return Ok(None);
     }
     let compilation = asterion_compile::compile_packages(packages);
-    let places = Sources {
+    let sources = Sources {
         files: &compilation.files,
         find_node: &|node| compilation.find(node),
     };
-    text::show_all(compilation.diagnostics.iter(), &places, err)?;
-    Ok(Some(compilation))
+    text::show_all(compilation.diagnostics.iter(), &sources, err)?;
+    Ok(Some(Compiled {
+        compilation,
+        places,
+    }))
 }
 
 /// Reads the source files of the package at `path`. `None` if one of them cannot be read.
@@ -74,8 +97,8 @@ fn root(path: &Path) -> PathBuf {
     if src.is_dir() { src } else { path.to_owned() }
 }
 
-/// The folder of `path` that contains the files of foreign code.
-pub(crate) fn folder(path: &Path) -> PathBuf {
+/// The folder of the package at `path` that contains its files of foreign code.
+fn folder(path: &Path) -> PathBuf {
     let root = root(path);
     if root.is_dir() {
         return root;
@@ -86,9 +109,14 @@ pub(crate) fn folder(path: &Path) -> PathBuf {
     parent.unwrap_or(Path::new(".")).to_owned()
 }
 
-/// The address of the folder with the files of foreign code, so that Node finds them.
-pub(crate) fn address(path: &Path) -> io::Result<String> {
-    let folder = disk::full_path(&folder(path))?;
+/// The addresses of the folders with the files of foreign code, one for each package, so that Node
+/// finds them.
+pub(crate) fn addresses(places: &[Place]) -> io::Result<Vec<String>> {
+    places.iter().map(|place| address(&place.foreign)).collect()
+}
+
+fn address(folder: &Path) -> io::Result<String> {
+    let folder = disk::full_path(folder)?;
     let mut address = "file://".to_owned();
     for byte in folder.as_os_str().as_encoded_bytes() {
         if byte.is_ascii_alphanumeric() || b"/-_.~".contains(byte) {
@@ -114,18 +142,35 @@ fn module(file: &Path, root: &Path) -> String {
     parts.collect::<Vec<_>>().join("/")
 }
 
-/// Whether the files of foreign code are there. Reports the first one that is not. `functions` are
-/// the names of the functions, each with its file.
+/// A function of foreign code that a program uses.
+#[derive(Clone, Copy)]
+pub(crate) struct Wanted<'program> {
+    pub(crate) name: &'program str,
+    /// The file that it should be in, from the folder of its package.
+    pub(crate) file: &'program str,
+    /// The place of its package in the list of packages.
+    pub(crate) package: usize,
+}
+
+impl Wanted<'_> {
+    /// The file of the function.
+    pub(crate) fn path(&self, places: &[Place]) -> PathBuf {
+        let place = places.get(self.package).or(places.first());
+        let folder = place.map_or(Path::new("."), |place| &place.foreign);
+        folder.join(self.file)
+    }
+}
+
+/// Whether the files of foreign code are there. Reports the first one that is not.
 pub(crate) fn has_foreign_files<'program>(
-    path: &Path,
-    functions: impl Iterator<Item = (&'program str, &'program str)>,
+    functions: impl Iterator<Item = Wanted<'program>>,
+    places: &[Place],
     err: &mut impl Write,
 ) -> io::Result<bool> {
-    let folder = folder(path);
-    for (name, file) in functions {
-        let file = folder.join(file);
+    for function in functions {
+        let file = function.path(places);
         if let Err(error) = disk::read(&file) {
-            let file = file.display();
+            let (file, name) = (file.display(), function.name);
             writeln!(
                 err,
                 "{file}: {error}. The function `{name}` should be in it"

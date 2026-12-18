@@ -293,8 +293,11 @@ impl Project<'_> {
             }
             None => (vec![None; function.parameters.len()], Shape::Unchecked),
         };
+        let package = self.file(id.file).package;
+        let mut packages = self.packages.iter();
         Some(Foreign {
             id,
+            package: (packages.position(|link| link.package == package)).unwrap_or_default(),
             name: self.text(id.name),
             file: folder.map_or(file.to_owned(), |(folder, _)| format!("{folder}/{file}")),
             parameters,

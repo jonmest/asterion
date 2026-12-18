@@ -171,7 +171,7 @@ fn functions_and_tests() {
         tests: vec![test()],
         ..Program::default()
     };
-    let text = asterion_js::tests(&program, "./");
+    let text = asterion_js::tests(&program, &["./".to_owned()]);
     // What comes before is the same for every program.
     let (_, code) = text.split_once("\n})();\n").unwrap();
     assert_snapshot!(code);

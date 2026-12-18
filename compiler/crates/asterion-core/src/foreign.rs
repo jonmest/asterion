@@ -14,7 +14,10 @@ pub struct Foreign {
     pub id: ItemId,
     /// Its name, also in the foreign code.
     pub name: String,
-    /// The file that contains it, from the folder that the paths of modules start from.
+    /// The place of its package in the list of all packages. The program itself is the first one.
+    pub package: usize,
+    /// The file that contains it, from the folder that the paths of modules of its package start
+    /// from.
     pub file: String,
     /// Its parameters. For one that is a function: what the values have to be that foreign code
     /// calls it with, which the program checks at each call. `None` for the others.

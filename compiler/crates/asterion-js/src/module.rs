@@ -16,12 +16,12 @@ use crate::values;
 const RUNTIME: &str = include_str!("runtime.js");
 
 /// A JavaScript module that runs all tests of a program. It prints the result of each one, and ends
-/// with an exit code other than zero if one of them fails. The files of foreign code are in `folder`,
-/// which ends with `/`.
+/// with an exit code other than zero if one of them fails. `folders` says where the files of foreign
+/// code are: one folder for each package, in the order of the packages, each ending with `/`.
 #[must_use]
-pub fn tests(program: &Program, folder: &str) -> String {
+pub fn tests(program: &Program, folders: &[String]) -> String {
     let shared = shared(program);
-    let mut text = declarations(program, &shared, folder);
+    let mut text = declarations(program, &shared, folders);
     text.push_str("\n$.test([\n");
     for test in &program.tests {
         text.push_str(&entry(test, &shared));
@@ -33,16 +33,17 @@ pub fn tests(program: &Program, folder: &str) -> String {
 }
 
 /// A JavaScript module that runs `main`, and ends with the exit code of the program (PRG-05). `None`
-/// if the program is a library. The files of foreign code are in `folder`, which ends with `/`.
+/// if the program is a library. `folders` says where the files of foreign code are: one folder for
+/// each package, in the order of the packages, each ending with `/`.
 #[must_use]
-pub fn start(program: &Program, folder: &str) -> Option<String> {
+pub fn start(program: &Program, folders: &[String]) -> Option<String> {
     let mut functions = program.functions.iter();
     let start = program.main.as_ref()?;
     let main = functions.find(|function| function.id == start.function)?;
     let shared = shared(program);
     let name = shared.functions.get(&main.id)?;
     let handlers = system_handlers(&main.body, &start.failures, &shared);
-    let declarations = declarations(program, &shared, folder);
+    let declarations = declarations(program, &shared, folders);
     let values = values(program, &shared);
     Some(format!(
         "{declarations}\n$.start(($fail) => {name}({handlers}), {values});\n"
@@ -81,9 +82,11 @@ fn shared(program: &Program) -> Shared {
 }
 
 /// The runtime, all functions, and all implementations.
-fn declarations(program: &Program, shared: &Shared, folder: &str) -> String {
+fn declarations(program: &Program, shared: &Shared, folders: &[String]) -> String {
     let mut text = String::new();
     for function in &program.foreign {
+        let folder = folders.get(function.package).or(folders.first());
+        let folder = folder.map_or("./", String::as_str);
         text.push_str(&foreign(function, shared, folder));
     }
     text.push_str(RUNTIME);
