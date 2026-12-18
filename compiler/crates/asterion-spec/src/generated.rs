@@ -517,6 +517,8 @@ impl SpecRule {
     pub const PKG_02: Self = Self { id: "PKG-02", text: "Package names follow the rules for module names (`[LEX-07]`). `std` is not a name for a package or for a top-level module of one." };
     /// `PKG-04`
     pub const PKG_04: Self = Self { id: "PKG-04", text: "A **workspace** is a directory whose `asterion.toml` lists several packages. They share one lock file and one set of dependency versions.\n```toml\n[workspace]\npackages = [\"shop\", \"shop_api\", \"tools/check\"]\n```\n- Each entry is a directory inside the workspace that holds a package. The file of a workspace has this list and nothing else, so a workspace is not a package, and a workspace is not in the list of another one. A package in the list is not below another workspace inside of this one, because it would belong to that one.\n- A package belongs to the nearest workspace above it, if that one lists it. The `asterion.lock` of all packages of a workspace is the one next to the file of the workspace (`[PKG-08]`); they have none of their own.\n- A package from Git has one commit in the whole workspace. Packages of the workspace that name different commits of it are an error.\n- `asterion update` writes the lock file for all packages of the workspace, wherever it is started.\n- `asterion test`, `asterion build`, and `asterion audit` for the directory of the workspace run for each of its packages, in the order of the list. The other commands need one package.\n- The packages of a workspace use each other by `path`, like other packages. `[trust]` stays with each program (`[PKG-11]`)." };
+    /// `PKG-20`
+    pub const PKG_20: Self = Self { id: "PKG-20", text: "**A new package:** `asterion new <name>` makes the directory `<name>` with a package of that name in it. `asterion init` makes one in the current directory, and the name of the directory is the name of the package. Either writes:\n- `asterion.toml` with `name` and the version `0.1.0`, and no dependencies;\n- `src/main.ast` with a `main` that prints a greeting, and a test. With `--library`, `src/lib.ast` with a public function and a test instead, and no `main`;\n- `.gitignore` with `dist/`, which `asterion build` writes (`[PKG-19]`).\n\nA name that is not the name of a package (`[PKG-02]`) is an error, and so is a `<name>` that exists, or an `asterion.toml` in the directory of `asterion init`. Then nothing is written. `asterion init` keeps every file that exists. Neither command uses the network or writes outside the directory." };
     /// `PKG-05`
     pub const PKG_05: Self = Self { id: "PKG-05", text: "The first part of an import path may be the name of a dependency. `import postgres/pool` is the module `src/pool.ast` of `postgres`, and `import postgres` is its `src/lib.ast`. `std` is the standard library and always available. A dependency and a top-level module with the same name are a compile-time error." };
     /// `PKG-06`
@@ -799,6 +801,7 @@ impl SpecRule {
         Self::PKG_18,
         Self::PKG_02,
         Self::PKG_04,
+        Self::PKG_20,
         Self::PKG_05,
         Self::PKG_06,
         Self::PKG_09,

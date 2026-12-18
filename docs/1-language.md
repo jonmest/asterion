@@ -349,6 +349,7 @@ fixtures = { path = "../fixtures" }
 foreign = ["ui"]
 ```
 
+- `asterion new shop` makes the folder `shop` with an `asterion.toml`, a small program, and its test. `asterion init` does the same in the current folder, and keeps the files there. With `--library`, the package has a public function in `src/lib.ast` instead of `main`.
 - A dependency is a folder, or one commit of a Git repository. `asterion.lock` records the content hash of each one from Git, and a build stops if the content is different.
 - `[dev_dependencies]` are only for test files: modules whose names end in `_test`, and those in `tests/` next to `src/`.
 - A folder whose `asterion.toml` has `[workspace]` with `packages = ["shop", "shop_api"]` is a **workspace**. Its packages share one `asterion.lock`, and `asterion test` there runs the tests of each.

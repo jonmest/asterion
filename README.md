@@ -20,6 +20,19 @@ fn pay(order: Order) -> Receipt does Payments, Fail[PayError]   // may take mone
 The exact rules are in [`design/spec/`](design/spec/00-conventions.md). You do not need them to follow along.
 
 ## Try It
+Build the compiler, and make a first program in a folder of your own:
+```text
+cd compiler
+cargo build
+export PATH="$PWD/target/debug:$PATH"
+cd ~
+asterion new hello
+asterion run hello
+asterion test hello
+```
+`asterion new hello --library` makes a package without `main` for other packages, and `asterion init` makes a program in the current folder.
+
+More, from the root of the repository:
 ```text
 cd compiler
 cargo run -p asterion-cli -- fmt ../design/examples

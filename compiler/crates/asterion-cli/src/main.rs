@@ -22,6 +22,7 @@ use std::process::ExitCode;
 
 use clap::{Arg, ArgAction, ArgMatches, Command, value_parser};
 
+use crate::packages::new::{self, Kind};
 use crate::packages::{update, workspace};
 
 fn main() -> io::Result<ExitCode> {
@@ -38,6 +39,9 @@ fn main() -> io::Result<ExitCode> {
             fmt::Mode::Write
         };
         return fmt::run(paths, mode, &mut io::stderr().lock());
+    }
+    if let Some(code) = start(&matches)? {
+        return Ok(code);
     }
     if let Some(("audit", arguments)) = matches.subcommand() {
         let out = &mut io::stdout().lock();
@@ -77,6 +81,26 @@ fn main() -> io::Result<ExitCode> {
     }
     write!(io::stderr().lock(), "{}", command().render_help())?;
     Ok(ExitCode::from(2))
+}
+
+/// Runs `asterion new` or `asterion init`, if it is one of them (PKG-20).
+fn start(matches: &ArgMatches) -> io::Result<Option<ExitCode>> {
+    let kind = |arguments: &ArgMatches| {
+        if arguments.get_flag("library") {
+            Kind::Library
+        } else {
+            Kind::Program
+        }
+    };
+    let (out, err) = (&mut io::stdout().lock(), &mut io::stderr().lock());
+    match matches.subcommand() {
+        Some(("new", arguments)) => {
+            let name = (arguments.get_one::<String>("name")).map_or("", String::as_str);
+            new::new(name, kind(arguments), out, err).map(Some)
+        }
+        Some(("init", arguments)) => new::init(kind(arguments), out, err).map(Some),
+        _ => Ok(None),
+    }
 }
 
 /// Where the folder of each package of a workspace is written: where the command writes what it
@@ -164,6 +188,8 @@ fn command() -> Command {
                         .help("Changes nothing, and fails if a file is not formatted"),
                 ),
         )
+        .subcommand(init_command())
+        .subcommand(new_command())
         .subcommand(publish_command())
         .subcommand(
             Command::new("run")
@@ -212,6 +238,29 @@ fn publish_command() -> Command {
                 .value_parser(value_parser!(PathBuf))
                 .help("A folder with an earlier state of the package"),
         )
+}
+
+fn init_command() -> Command {
+    Command::new("init")
+        .about("Makes a new program in this folder, named after it, and keeps its files")
+        .arg(library_flag())
+}
+
+fn new_command() -> Command {
+    let name = Arg::new("name")
+        .required(true)
+        .help("The name of the package and of its folder");
+    Command::new("new")
+        .about("Makes a new program in a new folder")
+        .arg(name)
+        .arg(library_flag())
+}
+
+fn library_flag() -> Arg {
+    Arg::new("library")
+        .long("library")
+        .action(ArgAction::SetTrue)
+        .help("Makes a package for other packages, without `main`")
 }
 
 fn program_argument() -> Arg {

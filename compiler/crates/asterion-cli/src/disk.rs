@@ -1,5 +1,7 @@
 //! Reading and writing source files.
 
+use std::fs::OpenOptions;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::{env, fs, io, process};
 
@@ -27,6 +29,42 @@ pub(crate) fn temporary(name: &str, content: &[u8]) -> io::Result<PathBuf> {
     let path = env::temp_dir().join(name);
     fs::write(&path, content)?;
     Ok(path)
+}
+
+/// Makes one folder, whose parent exists. An error of the kind `AlreadyExists` if something is
+/// there already, even if it came a moment ago.
+pub(crate) fn create_new_folder(path: &Path) -> io::Result<()> {
+    fs::create_dir(path)
+}
+
+/// Writes a file that is not there yet, and creates the folders around it. `false` if something
+/// is there already, which is kept as it is.
+pub(crate) fn write_new(path: &Path, content: &[u8]) -> io::Result<bool> {
+    if let Some(folder) = path.parent() {
+        fs::create_dir_all(folder)?;
+    }
+    let opened = OpenOptions::new().write(true).create_new(true).open(path);
+    match opened {
+        Ok(mut file) => file.write_all(content).map(|()| true),
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => Ok(false),
+        Err(error) => Err(error),
+    }
+}
+
+/// Whether there is anything at `path`, without following a link.
+pub(crate) fn exists(path: &Path) -> io::Result<bool> {
+    fs::symlink_metadata(path).map(|_| true).or_else(|error| {
+        if error.kind() == io::ErrorKind::NotFound {
+            Ok(false)
+        } else {
+            Err(error)
+        }
+    })
+}
+
+/// The folder that the command was started in.
+pub(crate) fn current_folder() -> io::Result<PathBuf> {
+    env::current_dir()
 }
 
 pub(crate) fn remove(path: &Path) -> io::Result<()> {

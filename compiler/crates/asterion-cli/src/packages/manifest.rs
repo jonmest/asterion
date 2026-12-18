@@ -397,7 +397,7 @@ pub(crate) fn is_commit(id: &str) -> bool {
 }
 
 /// Names of packages follow the rules for names of modules (PKG-02). `std` is the standard library.
-fn check_name(name: &str) -> Result<(), ManifestError> {
+pub(crate) fn check_name(name: &str) -> Result<(), ManifestError> {
     let mut characters = name.chars();
     let starts_well = characters
         .next()

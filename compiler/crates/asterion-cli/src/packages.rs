@@ -4,6 +4,7 @@ pub(crate) mod git;
 pub(crate) mod layers;
 pub(crate) mod lock;
 pub(crate) mod manifest;
+pub(crate) mod new;
 pub(crate) mod search;
 pub(crate) mod update;
 pub(crate) mod version;
