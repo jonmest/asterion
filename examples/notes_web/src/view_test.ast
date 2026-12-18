@@ -141,7 +141,7 @@ test "the compact design shows the same view with labels inside the fields" {
     ),
   )
   assert(written.contains("<strong class=\"c-problem\">a note needs a title</strong></fieldset>"))
-  assert(html.click(compact, "Add") == Some(Msg.Add))
+  assert(html.click(compact, "Add") == Some(Add))
   assert(html.click(compact, "Delete") == Some(AskDelete(1)))
   assert(html.type_into(compact, "search", "tea") == Some(Search("tea")))
 }

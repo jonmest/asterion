@@ -47,15 +47,15 @@ fn search_box(query: String) -> Unit does Page[Msg] {
     page.class("search")
     page.placeholder("Search")
     page.value(query)
-    page.on_input(Msg.Search)
+    page.on_input(Search)
   }
 }
 
 pub fn add_form(model: Model) -> Unit does Ui[Msg] {
   intent.section("New note") {
-    intent.field("Title", model.draft.title, Msg.DraftTitle)
-    intent.long_field("Text", model.draft.text, Msg.DraftText)
-    if model.is_adding { intent.waiting("Add", Main) } else { intent.action("Add", Main, Msg.Add) }
+    intent.field("Title", model.draft.title, DraftTitle)
+    intent.long_field("Text", model.draft.text, DraftText)
+    if model.is_adding { intent.waiting("Add", Main) } else { intent.action("Add", Main, Add) }
     if let Some(message) = model.draft_error { intent.problem(message) }
   }
 }
@@ -65,7 +65,7 @@ pub fn notes_part(model: Model) -> Unit does Ui[Msg] {
     Loading => intent.state("Loading notes...")
     Missing(message) => {
       intent.problem(message)
-      intent.action("Try again", Plain, Msg.Reload)
+      intent.action("Try again", Plain, Reload)
     }
     Shown(notes) if notes.is_empty() && model.query.is_empty() => intent.state("No notes yet.")
     Shown(notes) if notes.is_empty() => intent.state("No note contains \"${model.query}\".")
@@ -91,23 +91,23 @@ fn note_actions(model: Model, note: NoteView) -> Unit does Ui[Msg] {
   if model.confirming == Some(note.id) {
     intent.line("Delete this note?")
     intent.actions {
-      intent.action("Yes, delete", Danger, Msg.Delete(note.id))
-      intent.action("Keep it", Plain, Msg.CancelDelete)
+      intent.action("Yes, delete", Danger, Delete(note.id))
+      intent.action("Keep it", Plain, CancelDelete)
     }
   } else {
     intent.actions {
-      intent.action("Edit", Plain, Msg.Edit(note))
-      intent.action("Delete", Danger, Msg.AskDelete(note.id))
+      intent.action("Edit", Plain, Edit(note))
+      intent.action("Delete", Danger, AskDelete(note.id))
     }
   }
 }
 
 fn edit_form(editing: Editing) -> Unit does Ui[Msg] {
-  intent.field("Title", editing.title, Msg.EditTitle)
-  intent.long_field("Text", editing.text, Msg.EditText)
+  intent.field("Title", editing.title, EditTitle)
+  intent.long_field("Text", editing.text, EditText)
   intent.actions {
-    intent.action("Save", Main, Msg.Save)
-    intent.action("Cancel", Plain, Msg.CancelEdit)
+    intent.action("Save", Main, Save)
+    intent.action("Cancel", Plain, CancelEdit)
   }
   if let Some(message) = editing.error { intent.problem(message) }
 }

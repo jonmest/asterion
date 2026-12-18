@@ -18,7 +18,7 @@ type Msg =
 /// Only words of intent, so every handler of `Ui` can show it.
 fn form(name: String, rows: Array[i32]) -> Unit does Ui[Msg] {
   intent.section("Person") {
-    intent.field("Name", name, Msg.Named)
+    intent.field("Name", name, Named)
     if name.is_empty() { intent.problem("a person needs a name") }
     intent.list {
       for id in rows {
