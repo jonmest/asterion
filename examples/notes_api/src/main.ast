@@ -63,6 +63,7 @@ fn main() -> Unit
     Fail[HttpError] {
   let folder = notes_folder()
   let page_folder = page_folder()
+  Console.print_line("the notes service is at http://${address()}")
   storage.with_file_notes(folder, fn() {
     routes.with_requests(fn() {
       http.serve(address(), fn(request) log_request(page_folder, request))
