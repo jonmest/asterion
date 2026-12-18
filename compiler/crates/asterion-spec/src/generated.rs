@@ -189,6 +189,8 @@ impl SpecRule {
     pub const TYP_57: Self = Self { id: "TYP-57", text: "**Numbers of characters:** `code()` gives the Unicode scalar value of a `Char` as a `u32`: `'a'.code()` is 97. `Char.from_code(n)` gives the character with that value, or `None` if there is none: for numbers above `0x10FFFF`, and for those from `0xD800` to `0xDFFF`. `is_digit()` says whether a character is one of `0` to `9`." };
     /// `TYP-58`
     pub const TYP_58: Self = Self { id: "TYP-58", text: "`Option` has the functions `is_some()` and `is_none()`, and `Result` has `is_ok()` and `is_err()`. Each gives a `Bool`." };
+    /// `TYP-59`
+    pub const TYP_59: Self = Self { id: "TYP-59", text: "**Working with options and results:** A function that takes a function passes on its effects.\n- `Option[T]` has `map(change)`, `and_then(next)` for a function that gives an `Option` itself, `filter(condition)`, `or(other)` for another `Option` if this one is `None`, `unwrap_or(default)`, `unwrap_or_else(make)`, `ok_or(error)`, which gives a `Result`, and `to_array()` with no element or one.\n- `Result[T, E]` has `map(change)`, `map_err(change)`, `and_then(next)`, `unwrap_or(default)`, `unwrap_or_else(make)`, where `make` gets the error, `ok()` and `err()`, which give an `Option`, and `or_fail()`, which gives the value or fails with the error (`does Fail[E]`): it is the opposite of `try`.\n- `expect(message)` of both gives the value, and panics with the message if there is none. It is for a value that can only be missing through a bug." };
     /// `TYP-54`
     pub const TYP_54: Self = Self { id: "TYP-54", text: "**Exact numbers:** `Decimal` in `std/decimal` is a number with decimal places that is exact: `0.1 + 0.2 == 0.3`. It has no largest value. It implements `Add`, `Sub`, `Mul`, `Neg`, `Eq`, `Ord`, `Display`, and `Debug`, and not `Div`, because a division such as `1 / 3` has no exact result." };
     /// `TYP-55`
@@ -603,6 +605,7 @@ impl SpecRule {
         Self::TYP_53,
         Self::TYP_57,
         Self::TYP_58,
+        Self::TYP_59,
         Self::TYP_54,
         Self::TYP_55,
         Self::TYP_56,

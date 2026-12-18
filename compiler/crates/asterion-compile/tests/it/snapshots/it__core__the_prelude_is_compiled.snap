@@ -487,11 +487,86 @@ fn is_some[T](#0 option: Option[T]) match #0 {
   None{} => false
 }
 fn is_none[T](#0 option: Option[T]) not(is_some[T](#0))
+fn map[A, B, E](#0 option: Option[A], #1 change: fn(A) -> B does E) does E match #0 {
+  Some{_0: #2 value: A} => Option[B].Some { _0: #1(#2) }
+  None{} => Option[B].None { }
+}
+fn and_then[A, B, E](#0 option: Option[A], #1 next: fn(A) -> Option[B] does E) does E match #0 {
+  Some{_0: #2 value: A} => #1(#2)
+  None{} => Option[B].None { }
+}
+fn filter[A, E](#0 option: Option[A], #1 condition: fn(A) -> Bool does E) does E match #0 {
+  Some{_0: #2 value: A} => match #1(#2) {
+    true => Option[A].Some { _0: #2 }
+    false => Option[A].None { }
+  }
+  None{} => Option[A].None { }
+}
+fn or[A](#0 option: Option[A], #1 other: Option[A]) match #0 {
+  Some{_0: #2 value: A} => Option[A].Some { _0: #2 }
+  None{} => #1
+}
+fn unwrap_or[A](#0 option: Option[A], #1 default: A) match #0 {
+  Some{_0: #2 value: A} => #2
+  None{} => #1
+}
+fn unwrap_or_else[A, E](#0 option: Option[A], #1 make: fn() -> A does E) does E match #0 {
+  Some{_0: #2 value: A} => #2
+  None{} => #1()
+}
+fn ok_or[A, E](#0 option: Option[A], #1 error: E) match #0 {
+  Some{_0: #2 value: A} => Result[A, E].Ok { _0: #2 }
+  None{} => Result[A, E].Err { _0: #1 }
+}
+fn to_array[A](#0 option: Option[A]) match #0 {
+  Some{_0: #1 value: A} => array_from_list(List[A].of(#1))
+  None{} => array_from_list(List[A].of())
+}
+fn expect[A](#0 option: Option[A], #1 message: String) match #0 {
+  Some{_0: #2 value: A} => #2
+  None{} => panic(#1)
+}
 fn is_ok[T, E](#0 result: Result[T, E]) match #0 {
   Ok{_0: _} => true
   Err{_0: _} => false
 }
 fn is_err[T, E](#0 result: Result[T, E]) not(is_ok[T, E](#0))
+fn map[T, U, E, X](#0 result: Result[T, E], #1 change: fn(T) -> U does X) does X match #0 {
+  Ok{_0: #2 value: T} => Result[U, E].Ok { _0: #1(#2) }
+  Err{_0: #3 error: E} => Result[U, E].Err { _0: #3 }
+}
+fn map_err[T, E, F, X](#0 result: Result[T, E], #1 change: fn(E) -> F does X) does X match #0 {
+  Ok{_0: #2 value: T} => Result[T, F].Ok { _0: #2 }
+  Err{_0: #3 error: E} => Result[T, F].Err { _0: #1(#3) }
+}
+fn and_then[T, U, E, X](#0 result: Result[T, E], #1 next: fn(T) -> Result[U, E] does X) does X match #0 {
+  Ok{_0: #2 value: T} => #1(#2)
+  Err{_0: #3 error: E} => Result[U, E].Err { _0: #3 }
+}
+fn unwrap_or[T, E](#0 result: Result[T, E], #1 default: T) match #0 {
+  Ok{_0: #2 value: T} => #2
+  Err{_0: _} => #1
+}
+fn unwrap_or_else[T, E, X](#0 result: Result[T, E], #1 make: fn(E) -> T does X) does X match #0 {
+  Ok{_0: #2 value: T} => #2
+  Err{_0: #3 error: E} => #1(#3)
+}
+fn ok[T, E](#0 result: Result[T, E]) match #0 {
+  Ok{_0: #1 value: T} => Option[T].Some { _0: #1 }
+  Err{_0: _} => Option[T].None { }
+}
+fn err[T, E](#0 result: Result[T, E]) match #0 {
+  Ok{_0: _} => Option[E].None { }
+  Err{_0: #1 error: E} => Option[E].Some { _0: #1 }
+}
+fn or_fail[T, E](#0 result: Result[T, E]) does Fail[E] match #0 {
+  Ok{_0: #1 value: T} => #1
+  Err{_0: #2 error: E} => perform Fail[E].raise(#2)
+}
+fn expect[T, E](#0 result: Result[T, E], #1 message: String) match #0 {
+  Ok{_0: #2 value: T} => #2
+  Err{_0: _} => panic(#1)
+}
 fn map[A, B, E](#0 items: List[A], #1 change: fn(A) -> B does E) does E reverse[B](fold[A, List[B], E](#0, List[B].of(), fn(#2 done: List[B], #3 item: A) does E List[B].of(#1(#3)).before(#2)))
 fn filter[T, E](#0 items: List[T], #1 condition: fn(T) -> Bool does E) does E reverse[T](fold[T, List[T], E](#0, List[T].of(), fn(#2 done: List[T], #3 item: T) does E match #1(#3) {
   true => List[T].of(#3).before(#2)

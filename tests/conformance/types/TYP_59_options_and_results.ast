@@ -1,0 +1,206 @@
+fn half_if_even(number: i32) -> Option[i32] {
+  if number % 2 == 0 { Some(number / 2) } else { None }
+}
+
+fn fail_if_odd(number: i32) -> i32 does Fail[String] {
+  if number % 2 == 0 { number } else { Fail.raise("odd") }
+}
+
+fn checked_double(number: i32) -> Result[i32, String] does Fail[String] {
+  if number % 2 == 0 { Ok(number * 2) } else { Fail.raise("odd") }
+}
+
+fn describe_if_even(number: i32) -> String does Fail[String] {
+  if number % 2 == 0 { "even ${number}" } else { Fail.raise("odd") }
+}
+
+fn value_or_failure(result: Result[i32, String]) -> i32 does Fail[String] {
+  result.or_fail()
+}
+
+test "option map changes `Some` and leaves `None`" {
+  let some: Option[i32] = Some(2)
+  let none: Option[i32] = None
+  assert(some.map(fn(number) number + 1) == Some(3))
+  assert(none.map(fn(number) number + 1) == None)
+}
+
+test "option and_then goes on from `Some` and stops at `None`" {
+  let some: Option[i32] = Some(4)
+  let odd: Option[i32] = Some(3)
+  let none: Option[i32] = None
+  assert(some.and_then(half_if_even) == Some(2))
+  assert(odd.and_then(half_if_even) == None)
+  assert(none.and_then(half_if_even) == None)
+}
+
+test "option filter keeps only a value that holds" {
+  let even: Option[i32] = Some(4)
+  let odd: Option[i32] = Some(3)
+  let none: Option[i32] = None
+  assert(even.filter(fn(number) number % 2 == 0) == Some(4))
+  assert(odd.filter(fn(number) number % 2 == 0) == None)
+  assert(none.filter(fn(number) number % 2 == 0) == None)
+}
+
+test "option or takes the other only from `None`" {
+  let some: Option[i32] = Some(1)
+  let other: Option[i32] = Some(2)
+  let none: Option[i32] = None
+  assert(some.or(other) == Some(1))
+  assert(none.or(other) == Some(2))
+  assert(none.or(none) == None)
+}
+
+test "option unwrap_or gives the value or the default" {
+  let some: Option[i32] = Some(5)
+  let none: Option[i32] = None
+  assert(some.unwrap_or(0) == 5)
+  assert(none.unwrap_or(0) == 0)
+}
+
+test "option unwrap_or_else makes a value only for `None`" {
+  let some: Option[i32] = Some(5)
+  let none: Option[i32] = None
+  assert(some.unwrap_or_else(fn() panic("not called")) == 5)
+  assert(none.unwrap_or_else(fn() 8) == 8)
+}
+
+test "option ok_or makes a result" {
+  let some: Option[i32] = Some(5)
+  let none: Option[i32] = None
+  assert(some.ok_or("missing") == Ok(5))
+  assert(none.ok_or("missing") == Err("missing"))
+}
+
+test "option to_array has one element or none" {
+  let some: Option[i32] = Some(5)
+  let none: Option[i32] = None
+  assert(some.to_array() == [5])
+  assert(none.to_array().len() == 0)
+}
+
+test "option expect returns `Some`" {
+  let some: Option[i32] = Some(5)
+  assert(some.expect("there must be a value") == 5)
+}
+
+test "option functions pass on failures" {
+  let odd: Option[i32] = Some(3)
+  let mapped: Result[Option[i32], String] = try odd.map(fail_if_odd)
+  assert(mapped == Err("odd"))
+  let even: Option[i32] = Some(4)
+  let ok: Result[Option[i32], String] = try even.map(fail_if_odd)
+  assert(ok == Ok(Some(4)))
+
+  let chained: Result[Option[i32], String] = try odd.and_then(fn(number) if number % 2 == 0 {
+    Some(number / 2)
+  } else {
+    Fail.raise("odd")
+  })
+  assert(chained == Err("odd"))
+
+  let filtered: Result[Option[i32], String] = try odd.filter(fn(number) if number % 2 == 0 {
+    true
+  } else {
+    Fail.raise("odd")
+  })
+  assert(filtered == Err("odd"))
+  let none: Option[i32] = None
+  let filtered_out: Result[Option[i32], String] = try none.filter(fn(number) if number == 0 {
+    Fail.raise("zero")
+  } else {
+    true
+  })
+  assert(filtered_out == Ok(None))
+
+  let missing: Option[i32] = None
+  let made: Result[i32, String] = try missing.unwrap_or_else(fn() Fail.raise("empty"))
+  assert(made == Err("empty"))
+}
+
+test "result map changes `Ok` and leaves `Err`" {
+  let good: Result[i32, String] = Ok(2)
+  let bad: Result[i32, String] = Err("no")
+  assert(good.map(fn(number) number + 1) == Ok(3))
+  assert(bad.map(fn(number) number + 1) == Err("no"))
+}
+
+test "result map_err changes `Err` and leaves `Ok`" {
+  let good: Result[i32, String] = Ok(2)
+  let bad: Result[i32, String] = Err("no")
+  assert(good.map_err(fn(error) "${error}!") == Ok(2))
+  assert(bad.map_err(fn(error) "${error}!") == Err("no!"))
+}
+
+test "result and_then goes on from `Ok` and stops at `Err`" {
+  let good: Result[i32, String] = Ok(4)
+  let zero: Result[i32, String] = Ok(0)
+  let bad: Result[i32, String] = Err("no")
+  assert(good.and_then(fn(number) Ok(number * 2)) == Ok(8))
+  assert(zero.and_then(fn(number) if number > 0 { Ok(number) } else { Err("zero") }) == Err("zero"))
+  assert(bad.and_then(fn(number) Ok(number * 2)) == Err("no"))
+}
+
+test "result unwrap_or gives the value or the default" {
+  let good: Result[i32, String] = Ok(5)
+  let bad: Result[i32, String] = Err("no")
+  assert(good.unwrap_or(0) == 5)
+  assert(bad.unwrap_or(0) == 0)
+}
+
+test "result unwrap_or_else gives the error to `make` only for `Err`" {
+  let good: Result[i32, String] = Ok(5)
+  let bad: Result[i32, String] = Err("no")
+  assert(good.unwrap_or_else(fn(_) panic("not called")) == 5)
+  assert(bad.unwrap_or_else(fn(_) 7) == 7)
+  assert(Err("no").unwrap_or_else(fn(error) if error == "no" { 1 } else { 2 }) == 1)
+}
+
+test "result ok and err make options" {
+  let good: Result[i32, String] = Ok(5)
+  let bad: Result[i32, String] = Err("no")
+  assert(good.ok() == Some(5) && good.err() == None)
+  assert(bad.ok() == None && bad.err() == Some("no"))
+}
+
+test "result or_fail gives the value of `Ok` and fails with the error of `Err`" {
+  assert(value_or_failure(Ok(7)) == 7)
+  let failed: Result[i32, String] = try value_or_failure(Err("bad"))
+  assert(failed == Err("bad"))
+}
+
+test "result expect returns `Ok`" {
+  let good: Result[i32, String] = Ok(5)
+  assert(good.expect("there must be a value") == 5)
+}
+
+test "result functions pass on failures" {
+  let value: Result[i32, String] = Ok(3)
+  let mapped: Result[Result[i32, String], String] = try value.map(fail_if_odd)
+  assert(mapped == Err("odd"))
+  let bad: Result[i32, String] = Err("no")
+  let kept_result: Result[i32, String] = bad.map(fn(_) panic("not called"))
+  assert(kept_result == Err("no"))
+
+  let odd_error: Result[i32, i32] = Err(3)
+  let described: Result[Result[i32, String], String] = try odd_error.map_err(describe_if_even)
+  assert(described == Err("odd"))
+  let good: Result[i32, i32] = Ok(5)
+  let unchanged: Result[i32, String] = good.map_err(fn(_) panic("not called"))
+  assert(unchanged == Ok(5))
+
+  let odd: Result[i32, String] = Ok(3)
+  let chained: Result[Result[i32, String], String] = try odd.and_then(checked_double)
+  assert(chained == Err("odd"))
+  let good_string: Result[i32, String] = Ok(4)
+  let doubled: Result[Result[i32, String], String] = try good_string.and_then(checked_double)
+  assert(doubled == Ok(Ok(8)))
+
+  let missing: Result[i32, String] = Err("no")
+  let made: Result[i32, String] = try missing.unwrap_or_else(fn(error) Fail.raise(error))
+  assert(made == Err("no"))
+  let present: Result[i32, String] = Ok(4)
+  let value: i32 = present.unwrap_or_else(fn(_) panic("not called"))
+  assert(value == 4)
+}

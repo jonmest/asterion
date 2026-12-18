@@ -10,3 +10,81 @@ pub fn is_some[T](option: Option[T]) -> Bool {
 
 /// Whether the value is `None`.
 pub fn is_none[T](option: Option[T]) -> Bool { !option.is_some() }
+
+/// Changes the value, if there is one.
+pub fn map[A, B, E](option: Option[A], change: fn(A) -> B does E) -> Option[B] does E {
+  match option {
+    Some(value) => Some(change(value))
+    None => None
+  }
+}
+
+/// Uses `next` to make the next step from the value, if there is one.
+pub fn and_then[A, B, E](option: Option[A], next: fn(A) -> Option[B] does E) -> Option[B] does E {
+  match option {
+    Some(value) => next(value)
+    None => None
+  }
+}
+
+/// Keeps the value only if `condition` is true.
+pub fn filter[A, E](option: Option[A], condition: fn(A) -> Bool does E) -> Option[A] does E {
+  match option {
+    Some(value) => if condition(value) { Some(value) } else { None }
+    None => None
+  }
+}
+
+/// This option, or `other` if this one is `None`.
+pub fn or[A](option: Option[A], other: Option[A]) -> Option[A] {
+  match option {
+    Some(value) => Some(value)
+    None => other
+  }
+}
+
+/// The value, or `default` if there is none.
+pub fn unwrap_or[A](option: Option[A], default: A) -> A {
+  match option {
+    Some(value) => value
+    None => default
+  }
+}
+
+/// The value, or what `make` gives if there is none.
+pub fn unwrap_or_else[A, E](option: Option[A], make: fn() -> A does E) -> A does E {
+  match option {
+    Some(value) => value
+    None => make()
+  }
+}
+
+/// The value as `Ok`, or `error` as `Err` if there is none.
+pub fn ok_or[A, E](option: Option[A], error: E) -> Result[A, E] {
+  match option {
+    Some(value) => Ok(value)
+    None => Err(error)
+  }
+}
+
+/// An array with the value if there is one, and no elements otherwise.
+pub fn to_array[A](option: Option[A]) -> Array[A] {
+  match option {
+    Some(value) => array_from_list([value])
+    None => array_from_list([])
+  }
+}
+
+/// The value, or stops the program with `message` if there is none.
+///
+/// Only for a value that can be missing because of a bug.
+pub fn expect[A](option: Option[A], message: String) -> A {
+  match option {
+    Some(value) => value
+    None => panic(message)
+  }
+}
+
+extern "intrinsic" {
+  fn array_from_list[T](items: List[T]) -> Array[T] does ()
+}
