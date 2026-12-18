@@ -139,10 +139,10 @@ impl Lowering<'_, '_> {
             return self.element(*value, *position);
         }
         if let asterion_resolve::Expr::Index { value, position } = content {
-            let arguments = [self.expr(*value)?, self.expr(*position)?];
+            let arguments = vec![self.expr(*value)?, self.expr(*position)?];
             return Ok(Expr::BuiltIn {
                 function: BuiltIn::ArrayElement,
-                arguments: arguments.into(),
+                arguments: self.with_place(id, arguments),
                 effects: Effects::none(),
             });
         }

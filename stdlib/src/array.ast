@@ -251,11 +251,16 @@ pub fn set[T](items: local Array[T], position: local usize, item: T) -> Array[T]
 /// The elements from `from` up to, but not including, `to`. Panics if `from` is larger than `to`,
 /// or `to` is larger than the length.
 pub fn slice[T](items: local Array[T], from: local usize, to: local usize) -> Array[T] {
+  slice_at("", items, from, to)
+}
+
+/// `slice`, for a caller that says where the call is (MODE-26).
+fn slice_at[T](place: local String, items: local Array[T], from: local usize, to: local usize) -> Array[T] {
   if from > to {
-    panic("slice start ${from} is larger than end ${to}")
+    panic_at(place, "slice start ${from} is larger than end ${to}")
   }
   if to > items.len() {
-    panic("slice end ${to} is larger than array length ${items.len()}")
+    panic_at(place, "slice end ${to} is larger than array length ${items.len()}")
   }
   array_slice(items, from, to)
 }

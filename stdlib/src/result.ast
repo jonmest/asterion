@@ -82,9 +82,14 @@ pub fn or_fail[T, E](result: local Result[T, E]) -> T does Fail[E] {
 ///
 /// Only for a result that can fail because of a bug.
 pub fn expect[T, E](result: local Result[T, E], message: local String) -> T {
+  expect_at("", result, message)
+}
+
+/// `expect`, for a caller that says where the call is (MODE-26).
+fn expect_at[T, E](place: local String, result: local Result[T, E], message: local String) -> T {
   match result {
     Ok(value) => value
-    Err(_) => panic(message)
+    Err(_) => panic_at(place, message)
   }
 }
 

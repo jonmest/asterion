@@ -253,3 +253,46 @@ fn main() -> Unit does IO, Async, Console {
     assert_eq!(ran.errors, message);
     assert_eq!(ran.code, Some(101));
 }
+
+// [PRG-05], [FFI-12]
+#[test]
+fn a_program_that_ends_while_main_waits_for_a_promise_is_a_panic() {
+    let main = program(
+        "",
+        r#"fn main() -> Unit does IO, Async, Console {
+  Console.print_line("before")
+  never()
+  Console.print_line("after")
+}
+"#,
+    );
+    let ran = run_both("foreign_promise_forever", &main, PAGE);
+    assert_eq!(ran.output, "before\n");
+    let message = "panic: the program ended while `main` waited for the foreign function `never`\n";
+    assert_eq!(ran.errors, message);
+    assert_eq!(ran.code, Some(101));
+}
+
+// [PRG-05], [FFI-12]
+#[test]
+fn a_program_that_ends_while_a_task_waits_for_a_promise_is_a_panic() {
+    let main = program(
+        "",
+        r#"fn main() -> Unit does IO, Async, Console {
+  async.scope(fn(scope) {
+    scope.start(fn() {
+      Console.print_line("task")
+      never()
+    })
+  })
+  Console.print_line("after")
+}
+"#,
+    );
+    let ran = run_both("foreign_promise_task_forever", &main, PAGE);
+    assert_eq!(ran.output, "task\n");
+    let message =
+        "panic: the program ended while a task of `main` waited for the foreign function `never`\n";
+    assert_eq!(ran.errors, message);
+    assert_eq!(ran.code, Some(101));
+}

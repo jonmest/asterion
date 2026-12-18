@@ -67,7 +67,7 @@ fn a_panic_in_a_value_ends_the_tests() {
     let program = "let bad: i32 = 1 / 0\n\ntest \"a\" { assert(bad == 0) }\n";
     fs::write(&file, program).unwrap();
     let outcome = test(&file);
-    assert_eq!(outcome.messages, "panic: division by zero\n");
+    assert_eq!(outcome.messages, "panic: division by zero\n  a.ast:1\n");
     assert_eq!((outcome.results.as_str(), outcome.code), ("", Some(101)));
 }
 

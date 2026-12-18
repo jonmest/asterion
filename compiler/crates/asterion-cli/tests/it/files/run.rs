@@ -2,8 +2,10 @@
 
 use std::fs;
 use std::path::Path;
+use std::process::{Command, Stdio};
 
 use crate::files::folder;
+use crate::files::packages::helpers;
 use crate::program;
 
 /// The exit code, and what was written to the standard output and the standard error.
@@ -169,7 +171,7 @@ fn splitting_text_once_at_an_empty_separator_panics() {
     );
     assert_eq!(
         outcome.errors,
-        "panic: text cannot be split at an empty separator\n"
+        "panic: text cannot be split at an empty separator\n  src/main.ast:1\n"
     );
     assert_eq!(outcome.code, Some(101));
 }
@@ -198,7 +200,10 @@ fn a_text_that_is_too_long_panics() {
 fn a_panic_in_a_value_ends_the_program() {
     let program = "let bad: i32 = 1 / 0\n\nfn main() -> Unit { let _ = bad }\n";
     let outcome = run_main("run_value_panic", program);
-    assert_eq!(outcome.errors, "panic: division by zero\n");
+    assert_eq!(
+        outcome.errors,
+        "panic: division by zero\n  src/main.ast:1\n"
+    );
     assert_eq!(outcome.code, Some(101));
 }
 
@@ -308,4 +313,140 @@ fn changing_elements_in_a_loop_takes_time_in_proportion_to_the_length() {
     let start = "zeros.to_array()";
     let took = time_of_array_loop("run_array_elements", start, "items[i] = i");
     assert!(took < 20000, "200,000 changes of elements took {took} ms");
+}
+
+const FOREIGN: &str = "extern \"js\" from \"./page.js\" {\n  fn go() -> Unit does ()\n}\n\
+                       fn main() -> Unit { go() }\ntest \"a\" { go() }\n";
+
+/// The names of what `asterion` leaves in the folder for temporary files when it runs with
+/// `arguments`. With `stack`, the program starts under a small limit for the stack, which also
+/// limits the size of what a program can pass to another one.
+fn left_behind(name: &str, arguments: &[&str], stack: Option<&str>) -> Vec<String> {
+    let temporary = folder::empty(name).join("src");
+    let asterion = env!("CARGO_BIN_EXE_asterion");
+    let mut command = match stack {
+        Some(kilobytes) => {
+            let mut command = Command::new("sh");
+            command.args([
+                "-c",
+                &format!("ulimit -s {kilobytes}; exec \"$0\" \"$@\""),
+                asterion,
+            ]);
+            command
+        }
+        None => Command::new(asterion),
+    };
+    let status = command
+        .args(arguments)
+        .env("TMPDIR", &temporary)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .unwrap();
+    assert!(
+        status.code().is_some(),
+        "{arguments:?} was ended by a signal"
+    );
+    let mut names: Vec<String> = fs::read_dir(&temporary)
+        .unwrap()
+        .flatten()
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    names
+}
+
+// [PRG-05]
+#[test]
+fn no_run_or_test_leaves_a_file_for_temporary_files() {
+    let ok = "import std/console with Console\n\nfn main() -> Unit does Console { \
+              Console.print_line(\"hi\") }\ntest \"a\" { assert(true) }\n";
+    let panics = "fn main() -> Unit { panic(\"x\") }\ntest \"a\" { assert(false) }\n";
+    let fails = "fn main() -> Unit does Fail[String] { Fail.raise(\"x\") }\n";
+    let throws = "throw new Error(\"at load\");\nexport const go = () => {};\n";
+    let broken = "export const go = ( => ;\n";
+    let missing = "import \"./nothing.js\";\nexport const go = () => {};\n";
+    let mut programs = vec![("ok", ok, ""), ("panics", panics, ""), ("fails", fails, "")];
+    programs.extend([("throws", FOREIGN, throws), ("broken", FOREIGN, broken)]);
+    programs.push(("missing", FOREIGN, missing));
+    for (name, main, page) in programs {
+        let folder = folder::empty(&format!("run_leftover_{name}"));
+        fs::write(folder.join("src/main.ast"), main).unwrap();
+        fs::write(folder.join("src/page.js"), page).unwrap();
+        let path = folder.to_str().unwrap();
+        for command in ["run", "test"] {
+            let temporary = format!("run_leftover_tmp_{name}_{command}");
+            let left = left_behind(&temporary, &[command, path], None);
+            assert_eq!(left, Vec::<String>::new(), "after `{command}` of {name}");
+        }
+    }
+}
+
+// [PRG-05]
+#[test]
+fn a_workspace_leaves_no_file_for_temporary_files_either() {
+    let member = "test \"a\" { assert(true) }\nfn main() -> Unit {}\n";
+    let failing = "test \"a\" { assert(false) }\nfn main() -> Unit {}\n";
+    let folder = helpers::folder_with(
+        "run_leftover_workspace",
+        &[
+            (
+                "asterion.toml",
+                "[workspace]\npackages = [\"a\", \"b\", \"c\"]\n",
+            ),
+            ("a/asterion.toml", &helpers::manifest("a", &[])),
+            ("a/src/main.ast", failing),
+            ("b/asterion.toml", &helpers::manifest("b", &[])),
+            ("b/src/main.ast", member),
+            ("c/asterion.toml", &helpers::manifest("c", &[])),
+            ("c/src/main.ast", member),
+        ],
+    );
+    let left = left_behind(
+        "run_leftover_workspace_tmp",
+        &["test", folder.to_str().unwrap()],
+        None,
+    );
+    assert_eq!(left, Vec::<String>::new());
+}
+
+// [PRG-05]
+#[test]
+fn a_program_too_large_for_the_environment_runs_from_a_file_that_is_removed() {
+    let folder = folder::empty("run_leftover_large");
+    fs::write(folder.join("src/main.ast"), "fn main() -> Unit {}\n").unwrap();
+    let path = folder.to_str().unwrap();
+    let left = left_behind("run_leftover_large_tmp", &["run", path], Some("256"));
+    assert_eq!(left, Vec::<String>::new());
+}
+
+// [MODE-26]
+#[test]
+fn a_panic_of_the_runtime_says_where_it_is() {
+    let cases = [
+        (
+            "let items = [1, 2, 3]\n  let _ = items[9]",
+            "there is no element at position 9 in an array with 3 elements",
+        ),
+        ("let zero = 0\n  let _ = 1 / zero", "division by zero"),
+        (
+            "let big: i32 = 2147483647\n  let _ = big + 1",
+            "the result does not fit `i32`",
+        ),
+        (
+            "let none: Option[i32] = None\n  let _ = none.expect(\"a value\")",
+            "a value",
+        ),
+    ];
+    for (code, message) in cases {
+        let program = format!("fn main() -> Unit {{\n  {code}\n}}\n");
+        let outcome = run_main("run_panic_place", &program);
+        assert_eq!(
+            outcome.errors,
+            format!("panic: {message}\n  src/main.ast:3\n"),
+            "{code}"
+        );
+        assert_eq!(outcome.code, Some(101));
+    }
 }

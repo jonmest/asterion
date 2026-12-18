@@ -1,0 +1,93 @@
+// A panic in the code of the program says where it is: the path of the file in its package and the
+// line (MODE-26). That includes an element that is not there, a division by zero, a result that does
+// not fit its type, and a function of the standard library that stops on behalf of its caller.
+
+fn at(items: Array[i32], position: usize) -> i32 { items[position] }
+
+fn set_at(items: Array[i32], position: usize) -> Array[i32] {
+  let mut changed = items
+  changed[position] = 1
+  changed
+}
+
+fn divide(left: i32, right: i32) -> i32 { left / right }
+
+fn remainder(left: i32, right: i32) -> i32 { left % right }
+
+fn add(left: i8, right: i8) -> i8 {
+  left + right
+}
+
+fn negate(value: i8) -> i8 { -value }
+
+// panics: there is no element at position 3 in an array with 3 elements
+// |   effects/MODE_26_where_a_panic_is.ast:5
+test "an element that is not there" {
+  assert(at([1, 2, 3], 3) == 0)
+}
+
+// panics: there is no element at position 5 in an array with 3 elements
+// |   effects/MODE_26_where_a_panic_is.ast:9
+test "a change of an element that is not there" {
+  assert(set_at([1, 2, 3], 5).len() == 3)
+}
+
+// panics: division by zero
+// |   effects/MODE_26_where_a_panic_is.ast:13
+test "a division by zero" {
+  assert(divide(1, 0) == 0)
+}
+
+// panics: division by zero
+// |   effects/MODE_26_where_a_panic_is.ast:15
+test "a remainder with zero" {
+  assert(remainder(1, 0) == 0)
+}
+
+// panics: the result does not fit `i8`
+// |   effects/MODE_26_where_a_panic_is.ast:18
+test "a sum that is too large" {
+  assert(add(100, 100) == 0)
+}
+
+// panics: the result does not fit `i8`
+// |   effects/MODE_26_where_a_panic_is.ast:21
+test "a negation that is too large" {
+  assert(negate(-128) == 0)
+}
+
+// panics: there must be a value
+// |   effects/MODE_26_where_a_panic_is.ast:63
+test "expect of an option" {
+  let none: Option[i32] = None
+  assert(none.expect("there must be a value") == 0)
+}
+
+// panics: there must be a result
+// |   effects/MODE_26_where_a_panic_is.ast:70
+test "expect of a result" {
+  let failed: Result[i32, String] = Err("no")
+  assert(failed.expect("there must be a result") == 0)
+}
+
+// panics: slice start 2 is larger than end 1
+// |   effects/MODE_26_where_a_panic_is.ast:76
+test "a slice that ends before it starts" {
+  assert([1, 2, 3].slice(2, 1).len() == 0)
+}
+
+// panics: text cannot be split at an empty separator
+// |   effects/MODE_26_where_a_panic_is.ast:82
+test "a split at nothing" {
+  assert("a".split("").len() == 0)
+}
+
+// panics: text cannot be replaced at an empty part
+// |   effects/MODE_26_where_a_panic_is.ast:88
+test "a replacement of nothing" {
+  assert("a".replace("", "b") == "")
+}
+
+test "a call that is not the call of a function with a place is not changed" {
+  assert(Some(1).expect("there is a value") == 1)
+}

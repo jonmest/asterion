@@ -25,6 +25,7 @@ test "splitting text" {
 }
 
 // panics: text cannot be split at an empty separator
+// |   types/TYP_49_text_functions.ast:30
 test "an empty separator is a bug" {
   let _ = "abc".split("")
 }
@@ -43,6 +44,7 @@ test "changing text" {
 }
 
 // panics: text cannot be replaced at an empty part
+// |   types/TYP_49_text_functions.ast:49
 test "replacing an empty part is a bug" {
   let _ = "abc".replace("", "x")
 }

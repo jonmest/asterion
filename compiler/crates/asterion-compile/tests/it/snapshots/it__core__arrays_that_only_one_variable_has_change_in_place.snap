@@ -11,7 +11,7 @@ fn grown(#0 count: usize) {
       {
         let #4 old: Array[usize] = #1
         let #3 position: usize = #2
-        #1 = array_with_owned(#4, #3, usize.add(array_element(#1, #2), unwrap_or[usize](get[usize](#1, 0usize), 0usize)))
+        #1 = array_with_owned(#4, #3, usize.add(array_element(#1, #2, "main.ast:7"), unwrap_or[usize](get[usize](#1, 0usize), 0usize)), "main.ast:7")
       }
       #2 = usize.add(#2, 1usize)
       ()
@@ -32,10 +32,10 @@ fn shared() {
     #0 = array_with(#4, #2, {
       {
         let #3 position: usize = 1usize
-        #0 = array_with(#0, #3, 3i32)
+        #0 = array_with(#0, #3, 3i32, "main.ast:18")
       }
       4i32
-    })
+    }, "main.ast:18")
   }
   #1()
 }

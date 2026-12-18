@@ -2,7 +2,7 @@
 
 /// A moment: the milliseconds since the start of 1970 in UTC.
 pub opaque type Time = i64
-  deriving (Eq, Ord, Debug)
+  deriving (Eq, Ord)
 
 /// A length of time, in milliseconds. It is never negative.
 pub opaque type Duration = i64
@@ -122,6 +122,11 @@ impl Display for Time {
     let hours = "${padded(rest / 3600000, 2)}:${padded(rest / 60000 % 60, 2)}"
     "${day}T${hours}:${padded(rest / 1000 % 60, 2)}.${padded(rest % 1000, 3)}Z"
   }
+}
+
+/// The same text, as for `Decimal`: the value, and not the name of its type and its number.
+impl Debug for Time {
+  fn debug(self) -> String { "${self}" }
 }
 
 /// Reads a time of RFC 3339, such as `2026-12-18T19:31:52.004Z` or `2026-12-18T21:31:52+02:00`.

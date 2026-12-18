@@ -2,8 +2,10 @@
 
 use std::mem;
 
-use asterion_check::Use;
-use asterion_core::{BuiltIn, Effects, Evidence, Expr, ExprId as CoreId, Step, Used, VariableId};
+use asterion_check::{Placed, Use};
+use asterion_core::{
+    BuiltIn, Effects, Evidence, Expr, ExprId as CoreId, Literal, Step, Used, VariableId,
+};
 use asterion_diag::ErrorReported;
 use asterion_resolve::{Argument, Closure, ExprId, Foreign, ItemKind, Pattern, PatternId};
 use asterion_span::{ItemId, NodeId};
@@ -48,7 +50,9 @@ impl Lowering<'_, '_> {
         arguments: &[Argument],
     ) -> Result<Expr, ErrorReported> {
         let node = self.node(function);
-        if let Some(placed) = self.code.checked.placed.get(&id) {
+        if let Some(placed) = self.code.checked.placed.get(&id)
+            && !matches!(placed, Placed::Library(_))
+        {
             return self.placed(id, placed, arguments);
         }
         if let asterion_resolve::Expr::Operation { effect, name } =
@@ -110,8 +114,20 @@ impl Lowering<'_, '_> {
         receiver: Option<ExprId>,
         arguments: &[Argument],
     ) -> Result<Expr, ErrorReported> {
-        let used = self.used_function(name)?;
-        let Ordered { steps, arguments } = self.ordered(call, receiver, arguments)?;
+        let mut used = self.used_function(name)?;
+        let Ordered {
+            steps,
+            mut arguments,
+        } = self.ordered(call, receiver, arguments)?;
+        // A function of the standard library that stops the program on behalf of its caller is
+        // told where the call is (MODE-26).
+        if let Some(Placed::Library(twin)) = self.code.checked.placed.get(&call) {
+            let twin = twin.clone();
+            used = self.used(&twin, self.node(name))?;
+            let place = self.place_of(call).unwrap_or_default();
+            let place = self.value(Literal::String(place));
+            arguments = [&[place], &arguments[..]].concat().into();
+        }
         let effects = self.effects(call)?;
         let call = if self.is_intrinsic(used.function) {
             self.intrinsic(used.function, &arguments, effects, self.node(name))?

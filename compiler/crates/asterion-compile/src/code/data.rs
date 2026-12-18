@@ -274,10 +274,10 @@ impl Lowering<'_, '_> {
             let position = old.position(place);
             let position = position.ok_or_else(|| self.broken(node, NO_POSITION))?;
             let position = self.expressions.alloc(Expr::Variable(position));
-            let arguments = [self.read(array, old)?, position, value];
+            let arguments = vec![self.read(array, old)?, position, value];
             return Ok(Expr::BuiltIn {
                 function: BuiltIn::ArrayWith,
-                arguments: arguments.into(),
+                arguments: self.with_place(place, arguments),
                 effects: Effects::none(),
             });
         }
@@ -304,9 +304,10 @@ impl Lowering<'_, '_> {
             let node = self.node(place);
             let position = position.ok_or_else(|| self.broken(node, NO_POSITION))?;
             let position = self.expressions.alloc(Expr::Variable(position));
+            let arguments = vec![self.read(value, old)?, position];
             Expr::BuiltIn {
                 function: BuiltIn::ArrayElement,
-                arguments: [self.read(value, old)?, position].into(),
+                arguments: self.with_place(place, arguments),
                 effects: Effects::none(),
             }
         } else {

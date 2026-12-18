@@ -182,8 +182,10 @@ impl Checker<'_, '_> {
         types: &mut Types,
         done: &mut UnorderedMap<TyId, TyId>,
     ) -> Placed {
-        let (Placed::Panic(used) | Placed::Assertion(used) | Placed::Comparison(used)) =
-            &mut placed;
+        let (Placed::Panic(used)
+        | Placed::Assertion(used)
+        | Placed::Comparison(used)
+        | Placed::Library(used)) = &mut placed;
         for argument in &mut used.arguments {
             *argument = self.finish_type(*argument, types, done, used.node);
         }

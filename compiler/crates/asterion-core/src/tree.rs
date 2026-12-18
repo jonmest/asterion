@@ -237,6 +237,9 @@ pub enum Expr {
         left: ExprId,
         /// The right number.
         right: ExprId,
+        /// Where this is in the code of the program, for the message of a panic (MODE-26). The
+        /// path of the file in its package and the line. The standard library has none.
+        place: Option<String>,
     },
     /// Changes the sign of a number. Panics if the result does not fit the type.
     Negate {
@@ -244,6 +247,8 @@ pub enum Expr {
         ty: Number,
         /// The number.
         operand: ExprId,
+        /// Where this is in the code of the program, as for `Arithmetic`.
+        place: Option<String>,
     },
     /// Compares two values of the same type. `<` and the others work only for numbers, characters, and
     /// text. `NaN` equals itself and is greater than all other numbers (TYP-47). Text

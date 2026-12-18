@@ -302,7 +302,7 @@ fn async_main_reports_value_panic_and_stack_overflow() {
             "import std/async with Async\nimport std/clock with Duration\n\n\
              let bad: i32 = 1 / 0\n\n\
              fn main() -> Unit does Async { let _ = bad; Async.sleep(Duration.millis(1)) }\n",
-            "panic: division by zero\n",
+            "panic: division by zero\n  src/main.ast:4\n",
         ),
         (
             "stack_overflow",

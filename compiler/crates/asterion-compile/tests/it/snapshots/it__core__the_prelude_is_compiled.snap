@@ -59,7 +59,10 @@ fn impl Debug for Ordering.debug(#0 self: Ordering) match #0 {
   Greater{} => join("Greater")
 }
 fn panic(#0 message: String) panic!(#0)
-fn panic_at(#0 place: String, #1 message: String) panic!(join(#1, "\n  ", #0))
+fn panic_at(#0 place: String, #1 message: String) match usize.equal(byte_length(#0), 0usize) {
+  true => panic!(#1)
+  false => panic!(join(#1, "\n  ", #0))
+}
 fn assert(#0 condition: Bool) match not(#0) {
   true => panic("an assertion does not hold")
   false => ()
@@ -546,9 +549,10 @@ fn to_array[A](#0 option: Option[A]) match #0 {
   Some{_0: #1 value: A} => array_from_list(List[A].of(#1))
   None{} => array_from_list(List[A].of())
 }
-fn expect[A](#0 option: Option[A], #1 message: String) match #0 {
-  Some{_0: #2 value: A} => #2
-  None{} => panic(#1)
+fn expect[A](#0 option: Option[A], #1 message: String) expect_at[A]("", #0, #1)
+fn expect_at[A](#0 place: String, #1 option: Option[A], #2 message: String) match #1 {
+  Some{_0: #3 value: A} => #3
+  None{} => panic_at(#0, #2)
 }
 fn or_else[A, E](#0 option: Option[A], #1 make: fn() -> Option[A] does E) does E match #0 {
   Some{_0: #2 value: A} => Option[A].Some { _0: #2 }
@@ -606,9 +610,10 @@ fn or_fail[T, E](#0 result: Result[T, E]) does Fail[E] match #0 {
   Ok{_0: #1 value: T} => #1
   Err{_0: #2 error: E} => perform Fail[E].raise(#2)
 }
-fn expect[T, E](#0 result: Result[T, E], #1 message: String) match #0 {
-  Ok{_0: #2 value: T} => #2
-  Err{_0: _} => panic(#1)
+fn expect[T, E](#0 result: Result[T, E], #1 message: String) expect_at[T, E]("", #0, #1)
+fn expect_at[T, E](#0 place: String, #1 result: Result[T, E], #2 message: String) match #1 {
+  Ok{_0: #3 value: T} => #3
+  Err{_0: _} => panic_at(#0, #2)
 }
 fn or[T, E](#0 result: Result[T, E], #1 other: Result[T, E]) match #0 {
   Ok{_0: #2 value: T} => Result[T, E].Ok { _0: #2 }
@@ -2145,16 +2150,17 @@ fn sort[T: Ord](#0 items: Array[T]) sort_by[T](#0, fn(#1 left: T, #2 right: T) c
 fn sort_by[T](#0 items: Array[T], #1 compare: fn(T, T) -> Ordering) array_sort_by(#0, #1)
 fn push[T](#0 items: Array[T], #1 item: T) array_push(#0, #1)
 fn set[T](#0 items: Array[T], #1 position: usize, #2 item: T) array_with(#0, #1, #2)
-fn slice[T](#0 items: Array[T], #1 from: usize, #2 to: usize) {
-  match usize.greater(#1, #2) {
-    true => panic(join("slice start ", usize.text(#1), " is larger than end ", usize.text(#2)))
+fn slice[T](#0 items: Array[T], #1 from: usize, #2 to: usize) slice_at[T]("", #0, #1, #2)
+fn slice_at[T](#0 place: String, #1 items: Array[T], #2 from: usize, #3 to: usize) {
+  match usize.greater(#2, #3) {
+    true => panic_at(#0, join("slice start ", usize.text(#2), " is larger than end ", usize.text(#3)))
     false => ()
   }
-  match usize.greater(#2, len[T](#0)) {
-    true => panic(join("slice end ", usize.text(#2), " is larger than array length ", usize.text(len[T](#0))))
+  match usize.greater(#3, len[T](#1)) {
+    true => panic_at(#0, join("slice end ", usize.text(#3), " is larger than array length ", usize.text(len[T](#1))))
     false => ()
   }
-  array_slice(#0, #1, #2)
+  array_slice(#1, #2, #3)
 }
 fn to_list[T](#0 items: Array[T]) before[T](#0, List[T].of())
 fn before[T](#0 items: Array[T], #1 list: List[T]) {
@@ -2447,6 +2453,7 @@ fn impl Display for Time.display(#0 self: Time) {
   let #4 hours: String = join(padded(i64.divide(#2, 3600000i64), 2usize), ":", padded(i64.remainder(i64.divide(#2, 60000i64), 60i64), 2usize))
   join(#3, "T", #4, ":", padded(i64.remainder(i64.divide(#2, 1000i64), 60i64), 2usize), ".", padded(i64.remainder(#2, 1000i64), 3usize), "Z")
 }
+fn impl Debug for Time.debug(#0 self: Time) join(impl Display for Time.display(#0))
 fn parse(#0 text: String) does Fail[TimeError] match try #1 handler: Fail[TimeProblem] moment(written(chars(#0)) with #1) with #1 {
   Ok{_0: #2 time: Time} => #2
   Err{_0: #3 problem: TimeProblem} => perform Fail[TimeError].raise(TimeError { text: #0, problem: #3 })
@@ -2747,7 +2754,7 @@ fn impl Eq for Info.eq(#0 self: Info, #1 other: Info) match u64.equal(#0.size, #
   }
   false => false
 }
-fn impl Debug for Info.debug(#0 self: Info) join("Info { size: ", impl Debug for u64.debug(#0.size), ", changed: ", debug[Time] by {impl Debug for Time}(#0.changed), ", is_folder: ", impl Debug for Bool.debug(#0.is_folder), " }")
+fn impl Debug for Info.debug(#0 self: Info) join("Info { size: ", impl Debug for u64.debug(#0.size), ", changed: ", impl Debug for Time.debug(#0.changed), ", is_folder: ", impl Debug for Bool.debug(#0.is_folder), " }")
 fn impl Eq for FileError.eq(#0 self: FileError, #1 other: FileError) match String.equal(#0.path, #1.path) {
   true => impl Eq for FileProblem.eq(#0.problem, #1.problem)
   false => false
@@ -3457,14 +3464,15 @@ fn write_text(#0 connection: Connection, #1 text: String) does (Net, Fail[NetErr
   Ok{_0: #2 value: Unit} => #2
   Err{_0: #3 error: NetError} => perform Fail[NetError].raise(#3)
 }
-fn between(#0 low: i32, #1 high: i32) does Random {
-  match i32.greater(#0, #1) {
-    true => panic(join("there is no number from ", i32.text(#0), " to ", i32.text(#1)))
+fn between(#0 low: i32, #1 high: i32) does Random between_at("", #0, #1)
+fn between_at(#0 place: String, #1 low: i32, #2 high: i32) does Random {
+  match i32.greater(#1, #2) {
+    true => panic_at(#0, join("there is no number from ", i32.text(#1), " to ", i32.text(#2)))
     false => ()
   }
-  let #2 found: i64 = i64.add(to_i64(#0), below(i64.add(i64.subtract(to_i64(#1), to_i64(#0)), 1i64)))
-  match try_to_i32(#2) {
-    Some{_0: #3 number: i32} => #3
+  let #3 found: i64 = i64.add(to_i64(#1), below(i64.add(i64.subtract(to_i64(#2), to_i64(#1)), 1i64)))
+  match try_to_i32(#3) {
+    Some{_0: #4 number: i32} => #4
     None{} => panic("a random number is outside of its range")
   }
 }
@@ -3479,29 +3487,30 @@ fn pick[T](#0 items: Array[T]) does Random {
     None{} => Option[T].None { }
   }
 }
-fn text(#0 length: usize, #1 characters: String) does Random {
-  let #2 choices: Array[Char] = chars(#1)
-  match usize.equal(len[Char](#2), 0usize) {
-    true => panic("there are no characters to pick from")
+fn text(#0 length: usize, #1 characters: String) does Random text_at("", #0, #1)
+fn text_at(#0 place: String, #1 length: usize, #2 characters: String) does Random {
+  let #3 choices: Array[Char] = chars(#2)
+  match usize.equal(len[Char](#3), 0usize) {
+    true => panic_at(#0, "there are no characters to pick from")
     false => ()
   }
-  let mut #3 result: String = ""
-  let mut #4 count: usize = 0usize
-  loop0 match usize.less(#4, #0) {
+  let mut #4 result: String = ""
+  let mut #5 count: usize = 0usize
+  loop0 match usize.less(#5, #1) {
     true => {
-      match pick[Char](#2) {
-        Some{_0: #5 character: Char} => {
-          #3 = join(#3, Char.text(#5))
+      match pick[Char](#3) {
+        Some{_0: #6 character: Char} => {
+          #4 = join(#4, Char.text(#6))
           ()
         }
         None{} => ()
       }
-      #4 = usize.add(#4, 1usize)
+      #5 = usize.add(#5, 1usize)
       ()
     }
     false => break loop0
   }
-  #3
+  #4
 }
 fn below(#0 limit: i64) does Random {
   let #1 all: i64 = 72057594037927936i64
@@ -3526,21 +3535,23 @@ fn is_empty(#0 text: String) usize.equal(byte_len(#0), 0usize)
 fn contains(#0 text: String, #1 part: String) text_contains(#0, #1)
 fn starts_with(#0 text: String, #1 start: String) text_starts_with(#0, #1)
 fn ends_with(#0 text: String, #1 end: String) text_ends_with(#0, #1)
-fn split(#0 text: String, #1 separator: String) {
-  match is_empty(#1) {
-    true => panic("text cannot be split at an empty separator")
+fn split(#0 text: String, #1 separator: String) split_at("", #0, #1)
+fn split_at(#0 place: String, #1 text: String, #2 separator: String) {
+  match is_empty(#2) {
+    true => panic_at(#0, "text cannot be split at an empty separator")
     false => ()
   }
-  text_split(#0, #1)
+  text_split(#1, #2)
 }
-fn split_once(#0 text: String, #1 separator: String) {
-  match is_empty(#1) {
-    true => panic("text cannot be split at an empty separator")
+fn split_once(#0 text: String, #1 separator: String) split_once_at("", #0, #1)
+fn split_once_at(#0 place: String, #1 text: String, #2 separator: String) {
+  match is_empty(#2) {
+    true => panic_at(#0, "text cannot be split at an empty separator")
     false => ()
   }
-  let #2 pieces: Array[String] = text_split_first(#0, #1)
-  match usize.equal(len[String](#2), 2usize) {
-    true => Option[(String, String)].Some { _0: (array_element(#2, 0usize), array_element(#2, 1usize)) }
+  let #3 pieces: Array[String] = text_split_first(#1, #2)
+  match usize.equal(len[String](#3), 2usize) {
+    true => Option[(String, String)].Some { _0: (array_element(#3, 0usize), array_element(#3, 1usize)) }
     false => Option[(String, String)].None { }
   }
 }
@@ -3548,12 +3559,13 @@ fn lines(#0 text: String) text_lines(#0)
 fn trim(#0 text: String) trim_end(trim_start(#0))
 fn trim_start(#0 text: String) text_trim_start(#0)
 fn trim_end(#0 text: String) text_trim_end(#0)
-fn replace(#0 text: String, #1 part: String, #2 new: String) {
-  match is_empty(#1) {
-    true => panic("text cannot be replaced at an empty part")
+fn replace(#0 text: String, #1 part: String, #2 new: String) replace_at("", #0, #1, #2)
+fn replace_at(#0 place: String, #1 text: String, #2 part: String, #3 new: String) {
+  match is_empty(#2) {
+    true => panic_at(#0, "text cannot be replaced at an empty part")
     false => ()
   }
-  text_replace(#0, #1, #2)
+  text_replace(#1, #2, #3)
 }
 fn join(#0 separator: String, #1 parts: Array[String]) text_join(#0, #1)
 fn repeat(#0 text: String, #1 count: usize) text_repeat(#0, #1)
@@ -5983,9 +5995,6 @@ impl Ord for Time {
   compare = impl Ord for i64.compare
   Eq = impl Eq for Time
 }
-impl Debug for Time {
-  debug = impl Debug for i64.debug
-}
 impl Eq for Duration {
   eq = impl Eq for i64.eq
 }
@@ -6026,6 +6035,9 @@ impl Add for Duration {
 }
 impl Display for Time {
   display = impl Display for Time.display
+}
+impl Debug for Time {
+  debug = impl Debug for Time.debug
 }
 impl Eq for EnvError {
   eq = impl Eq for EnvError.eq

@@ -46,6 +46,7 @@ impl Writer {
             ty: Number::Integer(ty),
             left,
             right,
+            place: None,
         })
     }
 

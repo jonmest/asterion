@@ -262,5 +262,6 @@ mod tests {
             .map(|entry| entry.unwrap().file_name())
             .collect();
         assert_eq!(left.len(), 1);
+        fs::remove_dir_all(&folder).unwrap();
     }
 }

@@ -1,7 +1,7 @@
 // What programs need while they run. `$` cannot be a name in Asterion.
 const $ = (() => {
-  // `asterion run` gives the path of its temporary script, which Node can remove once it has read
-  // the file. A signal or an exit cannot leave the file behind otherwise (PRG-05).
+  // `asterion run` gives the path of its temporary script, only if the program was too large for
+  // the environment of Node. Node removes the file once the program starts (PRG-05).
   const runScript = globalThis.process?.env?.ASTERION_RUN_SCRIPT;
   if (runScript !== undefined) {
     delete globalThis.process.env.ASTERION_RUN_SCRIPT;
@@ -47,6 +47,33 @@ const $ = (() => {
   let stopCurrentMain = () => {};
   let removeStopSignals = () => {};
 
+  // Whether `main` has started and has not ended, and what it waits for from foreign code
+  // (PRG-05). Node says when nothing is left that could wake the program: `beforeExit`. A browser
+  // has no such moment, so a page that waits for a promise that never settles goes on waiting.
+  let mainIsOpen = false;
+  const foreignWaits = new Set();
+  let watchesEnd = false;
+
+  const waitedFor = () => {
+    const waits = [...foreignWaits];
+    const wait = waits.find((each) => each.isMain) ?? waits[0];
+    if (wait === undefined) return "`main` had not ended";
+    const who = wait.isMain ? "`main` waited" : "a task of `main` waited";
+    return `${who} for the foreign function \`${wait.name}\``;
+  };
+
+  const watchEnd = () => {
+    mainIsOpen = true;
+    const proc = globalThis.process;
+    if (watchesEnd || typeof proc?.once !== "function") return;
+    watchesEnd = true;
+    proc.once("beforeExit", () => {
+      if (!mainIsOpen) return;
+      hasPanicked = true;
+      report({ panic: `the program ended while ${waitedFor()}` });
+    });
+  };
+
   const installStopSignals = () => {
     const proc = globalThis.process;
     if (proc === undefined || typeof proc.on !== "function") return;
@@ -73,14 +100,19 @@ const $ = (() => {
     throw new Panic(message);
   };
 
+  // A panic in the code of the program also says where, with the path of the file and the line
+  // that the compiler gives (MODE-26). Only the failing path gets here, so the places that the
+  // checks below are called with cost nothing otherwise.
+  const panicAt = (message, place) => panic(place === undefined ? message : `${message}\n  ${place}`);
+
   // Checks the result of a calculation. JavaScript has a second zero, `-0`, which becomes `0`.
-  const integer = (type, smallest, largest) => (value) => {
-    if (value < smallest || value > largest) panic(`the result does not fit \`${type}\``);
+  const integer = (type, smallest, largest) => (value, place) => {
+    if (value < smallest || value > largest) panicAt(`the result does not fit \`${type}\``, place);
     return value === 0 ? 0 : value;
   };
 
-  const checkDivisor = (divisor) => {
-    if (divisor === 0 || divisor === 0n) panic("division by zero");
+  const checkDivisor = (divisor, place) => {
+    if (divisor === 0 || divisor === 0n) panicAt("division by zero", place);
   };
 
   // Leaves the code in the `handle` that `owner` belongs to.
@@ -187,10 +219,12 @@ const $ = (() => {
 
   // A request from a generator to wait until `promise` is settled.
   class PromiseWait {
-    constructor(promise, cancel = undefined, waitsForFinish = false) {
+    constructor(promise, cancel = undefined, waitsForFinish = false, foreignName = undefined) {
       this.promise = promise;
       this.cancel = cancel;
       this.waitsForFinish = waitsForFinish;
+      // The foreign function that returned the promise, if one did.
+      this.foreignName = foreignName;
       this.scheduler = REAL;
     }
   }
@@ -750,10 +784,10 @@ const $ = (() => {
     return count;
   };
 
-  const inside = (array, position) => {
+  const inside = (array, position, place) => {
     if (position < array.length) return position;
     const count = array.length === 1 ? "1 element" : `${array.length} elements`;
-    return panic(`there is no element at position ${position} in an array with ${count}`);
+    return panicAt(`there is no element at position ${position} in an array with ${count}`, place);
   };
 
   // The arrays that only one variable can reach, which may therefore be changed in place
@@ -811,6 +845,8 @@ const $ = (() => {
 
   // Finishes `main` with the output and exit code required by PRG-05.
   const report = (found) => {
+    mainIsOpen = false;
+    foreignWaits.clear();
     removeStopSignals();
     stopCurrentMain = () => {};
     abortAllStreams();
@@ -1197,6 +1233,13 @@ const $ = (() => {
     }
   };
 
+  // Notes that a task waits for a promise of a foreign function, for what the end of the program says.
+  const foreignWait = (req, isMain) => {
+    const wait = { name: req.foreignName, isMain };
+    if (req.foreignName !== undefined) foreignWaits.add(wait);
+    return wait;
+  };
+
   const handleRequest = (scheduler, task, req) => {
     if (task.cancelRequested && !task.unwinding && task.deferDepth === 0) {
       task.state = "ready";
@@ -1218,9 +1261,11 @@ const $ = (() => {
       if (task.scope !== null) task.scope.suspended = true;
       task.state = "waiting";
       let active = true;
+      const foreign = foreignWait(req, task === scheduler.rootTask);
       const stop = () => {
         if (!active) return;
         active = false;
+        foreignWaits.delete(foreign);
         scheduler.activePromises -= 1;
         scheduler.stops.delete(stop);
         if (req.cancel !== undefined) req.cancel();
@@ -1235,6 +1280,7 @@ const $ = (() => {
       const settle = (succeeded, value) => {
         if (!active) return;
         active = false;
+        foreignWaits.delete(foreign);
         scheduler.activePromises -= 1;
         scheduler.stops.delete(stop);
         task.onCancelWait = null;
@@ -1858,7 +1904,7 @@ const $ = (() => {
         panic(`the foreign function \`${border.name}\` waits for a promise, which \`async.simulate\` cannot do`);
       }
       const promise = callForeign(border, { parameters: border.parameters, result: foreign.any }, run, values, handlers);
-      const value = yield new PromiseWait(Promise.resolve(promise));
+      const value = yield new PromiseWait(Promise.resolve(promise), undefined, false, border.name);
       return returned(border, border.result, value, "resolved its promise with");
     },
   };
@@ -3620,8 +3666,8 @@ const $ = (() => {
       elements.reduceRight((rest, first) => ({ tag: "Link", _0: first, _1: rest }), rest),
 
     array_length: (array) => array.length,
-    array_element: (array, position) => array[inside(array, position)],
-    array_with: (array, position, value) => array.with(inside(array, position), value),
+    array_element: (array, position, place) => array[inside(array, position, place)],
+    array_with: (array, position, value, place) => array.with(inside(array, position, place), value),
     array_concat: (array, others) => array.concat(others),
     array_grow: (array, element) => {
       array.push(element);
@@ -3643,8 +3689,8 @@ const $ = (() => {
       array.push(element);
       return array;
     },
-    array_with_owned: (array, position, value) => {
-      const at = inside(array, position);
+    array_with_owned: (array, position, value, place) => {
+      const at = inside(array, position, place);
       if (!owned.has(array)) return owning(array.with(at, value));
       array[at] = value;
       return array;
@@ -3810,12 +3856,12 @@ const $ = (() => {
     row: (effects) => `{${[...new Set(effects)].sort().join(", ")}}`,
 
     // Taking the remainder away first makes the division exact.
-    divide: (left, right) => {
-      checkDivisor(right);
+    divide: (left, right, place) => {
+      checkDivisor(right, place);
       return (left - (left % right)) / right;
     },
-    remainder: (left, right) => {
-      checkDivisor(right);
+    remainder: (left, right, place) => {
+      checkDivisor(right, place);
       return left % right;
     },
 
@@ -3840,6 +3886,7 @@ const $ = (() => {
     // Runs a `main` that waits with `Async`, keeping the program alive via `setTimeout`.
     startWaiting: (main, values) => {
       hasPanicked = false;
+      watchEnd();
       const owner = {};
       const fail = (text) => ({
         raise: (error) => {
@@ -3883,9 +3930,11 @@ const $ = (() => {
             if (next.value instanceof PromiseWait) {
               const wait = next.value;
               let active = true;
+              const foreign = foreignWait(wait, true);
               const stop = () => {
                 if (!active) return;
                 active = false;
+                foreignWaits.delete(foreign);
                 if (wait.cancel !== undefined) wait.cancel();
               };
               cancelWait = stop;
@@ -3893,12 +3942,14 @@ const $ = (() => {
                 (value) => {
                   if (!active) return;
                   active = false;
+                  foreignWaits.delete(foreign);
                   cancelWait = () => {};
                   step(value);
                 },
                 (error) => {
                   if (!active) return;
                   active = false;
+                  foreignWaits.delete(foreign);
                   cancelWait = () => {};
                   step(error, true);
                 },

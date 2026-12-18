@@ -49,11 +49,13 @@ test "long text is counted and cut at whole characters" {
 }
 
 // panics: text cannot be replaced at an empty part
+// |   types/TYP_49_text_functions_at_the_edges.ast:54
 test "replacing an empty part is a bug" {
   let _ = "abc".replace("", "x")
 }
 
 // panics: text cannot be split at an empty separator
+// |   types/TYP_49_text_functions_at_the_edges.ast:60
 test "splitting once at an empty separator is a bug" {
   let _ = "abc".split_once("")
 }

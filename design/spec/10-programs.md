@@ -19,6 +19,7 @@
   - If `main` returns `Unit`, the exit code is 0. If it returns an `ExitCode`, that code is used.
   - If a `Fail` reaches the end of `main`, the error is written to standard error and the exit code is 1.
   - If the program panics, the message is written to standard error and the exit code is 101.
+  - If the program is about to end while `main`, or a task of it, still waits, because nothing is left that could wake it, such as a foreign function whose promise is never settled (`[FFI-12]`), that is a panic, not a success: the message says what was waited for if the runtime knows, as in ``the program ended while `main` waited for the foreign function `never` ``, and the exit code is 101. Node tells the runtime when this is the case, with its event `beforeExit`. A browser has no such moment, and the page just goes on waiting.
   - If the operating system asks the program to stop (Ctrl-C or `SIGTERM`), `main` is stopped and pending `defer` expressions run per `[EXP-33]`. A second request ends the program immediately.
   - There is no function that exits the program directly, because it would skip pending `defer` expressions.
 
@@ -165,7 +166,7 @@ Each effect is in the module of the standard library with its name, such as `std
   | `plus` | `fn(Time, Duration) -> Time` |
   | `since` | `fn(Time, Time) -> Duration` |
 
-  - The `Display` text of a `Time` is ISO 8601 in UTC with milliseconds, such as `2026-12-18T19:31:52.004Z`. A year before 0 or after 9999 has a sign and at least six digits, such as `+010000-01-01T00:00:00.000Z`. The JSON of a `Time` is this text (`[TYP-26]`).
+  - The `Display` text of a `Time` is ISO 8601 in UTC with milliseconds, such as `2026-12-18T19:31:52.004Z`. A year before 0 or after 9999 has a sign and at least six digits, such as `+010000-01-01T00:00:00.000Z`. The `Debug` text of a `Time` is the same text, as that of a `Decimal` is its digits, so that `Note { id: 5, at: 2026-12-18T19:31:52.004Z }` is readable. The JSON of a `Time` is this text (`[TYP-26]`).
   - `parse` reads the text of RFC 3339: the date, `T`, the time with seconds and optionally `.` and fractions of a second, and `Z` or an offset such as `+02:00` or `-05:30`. It also reads `t` and `z`, and a year as `Display` writes it. Digits after the milliseconds are dropped, and the second 60 of a leap second is the first second of the next minute. It fails with `NotATime` for other text, and with `OutOfRange` for a part that is too large, such as the month 13, the 30th of February, or the hour 24, or for a moment that a `Time` cannot hold. `TimeError` implements `Display`.
   - The parts are those of the date and the time in UTC: `month` from 1 to 12, `day` from 1 to 31, `hour` from 0 to 23, `minute` and `second` from 0 to 59, and `weekday`. The calendar is the Gregorian one, also for the years before it was used, and the year before 1 is 0. `Weekday` starts with `Monday`, as ISO 8601 does, and implements `Eq`, `Ord`, and `Debug`.
   - `plus(time, duration)` is the moment that is `duration` later, and `since(later, earlier)` is the `Duration` from `earlier` to `later`, which is zero if `earlier` is the later one. They are functions and not `+` and `-`, because both operands of an operator have the same type (`[TYP-23]`). A result that a `Time` or a `Duration` cannot hold is a panic, as for `i64` (`[TYP-43]`).

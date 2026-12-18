@@ -56,6 +56,7 @@ impl Checker<'_, '_> {
     /// `Debug`, what they are (MOD-23). The same for `panic` outside of the standard library, so
     /// that the message says where it is (MODE-26).
     pub(crate) fn note_placed_calls(&mut self) {
+        self.note_placed_library_calls();
         let assert = self.context.prelude_function("assert");
         let panic = self.context.prelude_function("panic");
         let modules = self.context.program().modules;
@@ -85,6 +86,40 @@ impl Checker<'_, '_> {
                 self.found.placed.push(PlacedAt { id, placed });
             }
         }
+    }
+
+    /// Notes the calls of functions of the standard library that stop the program on behalf of
+    /// their caller, such as `expect`, so that the message says where the call is (MODE-26). Such
+    /// a function has a twin in the same file, with the name of the function and `_at` after it,
+    /// and the place as its first parameter. The twin has the same type parameters.
+    fn note_placed_library_calls(&mut self) {
+        let modules = self.context.program().modules;
+        if modules.package_of(self.item.file) == PackageId::LIBRARY {
+            return;
+        }
+        let mut twins = Vec::new();
+        for UseAt { id, used } in &self.found.functions {
+            if modules.package_of(used.item.file) != PackageId::LIBRARY {
+                continue;
+            }
+            let name = format!("{}_at", self.text(used.item.name));
+            let twin = ItemId {
+                file: used.item.file,
+                name: self.context.program().symbols.intern(&name),
+                earlier_duplicates: 0,
+            };
+            if (self.context.signatures)(twin).is_some() {
+                let twin = Use {
+                    item: twin,
+                    ..used.clone()
+                };
+                twins.push(PlacedAt {
+                    id: *id,
+                    placed: Placed::Library(twin),
+                });
+            }
+        }
+        self.found.placed.extend(twins);
     }
 
     /// What a call of `assert` calls when its condition is false.

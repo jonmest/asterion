@@ -42,10 +42,16 @@ impl Code<'_> {
             ty,
             left,
             right,
+            place,
         } = expr
         {
             let (left, right) = (self.operand(*left, depth), self.operand(*right, depth));
-            return checked(*ty, &calculation(*operator, *ty, &left, &right));
+            let place = place.as_deref();
+            return checked(
+                *ty,
+                &calculation(*operator, *ty, [&left, &right], place),
+                place,
+            );
         }
         if let Expr::Compare {
             operator,
@@ -71,8 +77,9 @@ impl Code<'_> {
             let (left, right) = (self.operand(*left, depth), self.operand(*right, depth));
             return format!("{left} {} {right}", symbol(*operator));
         }
-        if let Expr::Negate { ty, operand } = expr {
-            return checked(*ty, &format!("-{}", self.operand(*operand, depth)));
+        if let Expr::Negate { ty, operand, place } = expr {
+            let place = place.as_deref();
+            return checked(*ty, &format!("-{}", self.operand(*operand, depth)), place);
         }
         String::new()
     }
@@ -123,16 +130,27 @@ impl Code<'_> {
     }
 }
 
-/// The result of a calculation, as a value of its type.
-fn checked(ty: Number, value: &str) -> String {
+/// The result of a calculation, as a value of its type. If it does not fit, the panic says where
+/// the calculation is (MODE-26), with `place` as the last argument.
+fn checked(ty: Number, value: &str, place: Option<&str>) -> String {
     match ty {
         Number::Float(Float::F64) => value.to_owned(),
         Number::Float(Float::F32) => format!("Math.fround({value})"),
-        Number::Integer(ty) => format!("$.{}({value})", ty.name()),
+        Number::Integer(ty) => format!("$.{}({value}{})", ty.name(), with_place(place)),
     }
 }
 
-fn calculation(operator: Arithmetic, ty: Number, left: &str, right: &str) -> String {
+/// The last argument of a check that says where a panic happened, if that is known.
+fn with_place(place: Option<&str>) -> String {
+    place.map_or_else(String::new, |place| format!(", {}", values::string(place)))
+}
+
+fn calculation(
+    operator: Arithmetic,
+    ty: Number,
+    [left, right]: [&str; 2],
+    place: Option<&str>,
+) -> String {
     let is_float = matches!(ty, Number::Float(_));
     match operator {
         Arithmetic::Divide if is_float => format!("{left} / {right}"),
@@ -140,8 +158,8 @@ fn calculation(operator: Arithmetic, ty: Number, left: &str, right: &str) -> Str
         Arithmetic::Add => format!("{left} + {right}"),
         Arithmetic::Subtract => format!("{left} - {right}"),
         Arithmetic::Multiply => format!("{left} * {right}"),
-        Arithmetic::Divide => format!("$.divide({left}, {right})"),
-        Arithmetic::Remainder => format!("$.remainder({left}, {right})"),
+        Arithmetic::Divide => format!("$.divide({left}, {right}{})", with_place(place)),
+        Arithmetic::Remainder => format!("$.remainder({left}, {right}{})", with_place(place)),
     }
 }
 

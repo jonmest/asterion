@@ -57,17 +57,25 @@ pub fn starts_with(text: local String, start: local String) -> Bool { text_start
 pub fn ends_with(text: local String, end: local String) -> Bool { text_ends_with(text, end) }
 
 /// The pieces of the text between the separators, from the left.
-pub fn split(text: local String, separator: local String) -> Array[String] {
+pub fn split(text: local String, separator: local String) -> Array[String] { split_at("", text, separator) }
+
+/// `split`, for a caller that says where the call is (MODE-26).
+fn split_at(place: local String, text: local String, separator: local String) -> Array[String] {
   if separator.is_empty() {
-    panic("text cannot be split at an empty separator")
+    panic_at(place, "text cannot be split at an empty separator")
   }
   text_split(text, separator)
 }
 
 /// The two pieces around the first separator, or `None` if there is no separator.
 pub fn split_once(text: local String, separator: local String) -> Option[(String, String)] {
+  split_once_at("", text, separator)
+}
+
+/// `split_once`, for a caller that says where the call is (MODE-26).
+fn split_once_at(place: local String, text: local String, separator: local String) -> Option[(String, String)] {
   if separator.is_empty() {
-    panic("text cannot be split at an empty separator")
+    panic_at(place, "text cannot be split at an empty separator")
   }
   let pieces = text_split_first(text, separator)
   if pieces.len() == 2 { Some((pieces[0], pieces[1])) } else { None }
@@ -87,8 +95,13 @@ pub fn trim_end(text: local String) -> String { text_trim_end(text) }
 
 /// The text with every `part` changed to `new`, from the left.
 pub fn replace(text: local String, part: local String, new: local String) -> String {
+  replace_at("", text, part, new)
+}
+
+/// `replace`, for a caller that says where the call is (MODE-26).
+fn replace_at(place: local String, text: local String, part: local String, new: local String) -> String {
   if part.is_empty() {
-    panic("text cannot be replaced at an empty part")
+    panic_at(place, "text cannot be replaced at an empty part")
   }
   text_replace(text, part, new)
 }

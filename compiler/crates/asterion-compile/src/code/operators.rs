@@ -5,7 +5,7 @@ use asterion_core::{
     Arithmetic, Arm, Comparison, Effects, Expr, Literal, Number, Pattern, Step, Ty, VariableId,
 };
 use asterion_diag::ErrorReported;
-use asterion_resolve::{Argument, BinaryOperator, ExprId, Primitive, UnaryOperator};
+use asterion_resolve::{Argument, BinaryOperator, ExprId, PackageId, Primitive, UnaryOperator};
 use asterion_span::Anchor;
 
 use crate::code::expressions;
@@ -85,6 +85,7 @@ impl Lowering<'_, '_> {
                         ty,
                         left: first,
                         right,
+                        place: self.place_of(id),
                     },
                     None => self.expressions[first].clone(),
                 });
@@ -198,6 +199,7 @@ impl Lowering<'_, '_> {
         let place = match placed {
             Placed::Panic(_) => file.line(anchor),
             Placed::Assertion(_) | Placed::Comparison(_) => file.place(anchor),
+            Placed::Library(_) => None,
         };
         let place =
             place.ok_or_else(|| self.broken(node, "the place of this call is not known"))?;
@@ -227,6 +229,9 @@ impl Lowering<'_, '_> {
             }
             (Placed::Comparison(_) | Placed::Assertion(_), _) => {
                 (Vec::new(), self.expr(value)?, vec![place])
+            }
+            (Placed::Library(_), _) => {
+                return Err(self.broken(node, "a call of a library function is an ordinary call"));
             }
         };
         let fails = self.expressions.alloc(Expr::Call {
@@ -300,7 +305,11 @@ impl Lowering<'_, '_> {
                     return Ok(Expr::Literal(expressions::negative(literal.clone())));
                 }
                 Ok(match ty {
-                    Some(ty) => Expr::Negate { ty, operand },
+                    Some(ty) => Expr::Negate {
+                        ty,
+                        operand,
+                        place: self.place_of(id),
+                    },
                     None => self.expressions[operand].clone(),
                 })
             }
@@ -319,6 +328,34 @@ impl Lowering<'_, '_> {
         }
         let node = self.node(id);
         Err(self.broken(node, "this is no number"))
+    }
+
+    /// Where an expression is, for the message of a panic: the path of its file in its package
+    /// and its line. The standard library has no place, because its lines say nothing to the
+    /// person who wrote the program (MODE-26).
+    pub(crate) fn place_of(&self, id: ExprId) -> Option<String> {
+        let anchor = Anchor {
+            item: self.code.item,
+            node: self.node(id),
+        };
+        let file = self.code.project.file(anchor.item.file);
+        if file.package == PackageId::LIBRARY {
+            return None;
+        }
+        file.line(anchor)
+    }
+
+    /// `arguments`, and after them the place of an expression as text, if it has one. A built-in
+    /// function that can panic takes it to say where (MODE-26).
+    pub(crate) fn with_place(
+        &mut self,
+        id: ExprId,
+        mut arguments: Vec<asterion_core::ExprId>,
+    ) -> Box<[asterion_core::ExprId]> {
+        if let Some(place) = self.place_of(id) {
+            arguments.push(self.value(Literal::String(place)));
+        }
+        arguments.into()
     }
 
     pub(crate) fn value(&mut self, literal: Literal) -> asterion_core::ExprId {

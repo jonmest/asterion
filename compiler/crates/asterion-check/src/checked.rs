@@ -64,6 +64,9 @@ pub enum Placed {
     /// The same, where the condition is a comparison of two values whose type implements `Debug`.
     /// The function also takes the two values.
     Comparison(Use),
+    /// For a call of a function of the standard library that stops the program on behalf of its
+    /// caller, such as `expect`: its twin, which takes the place before the other arguments.
+    Library(Use),
 }
 
 /// Where an operation with type parameters of its own is used (EFF-02).
@@ -105,7 +108,10 @@ impl Placed {
     /// The function that is called.
     #[must_use]
     pub fn function(&self) -> &Use {
-        let (Self::Panic(used) | Self::Assertion(used) | Self::Comparison(used)) = self;
+        let (Self::Panic(used)
+        | Self::Assertion(used)
+        | Self::Comparison(used)
+        | Self::Library(used)) = self;
         used
     }
 }

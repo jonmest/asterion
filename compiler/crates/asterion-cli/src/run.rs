@@ -1,6 +1,7 @@
 //! `asterion run`
 
 use std::io::{self, ErrorKind, Write};
+use std::iter;
 use std::net::{TcpListener, TcpStream};
 use std::path::Path;
 use std::process::{Child, Command, ExitCode};
@@ -42,79 +43,147 @@ pub(crate) fn run(path: &Path, arguments: &[String], err: &mut impl Write) -> io
     }
 }
 
+/// How long a part of the program in the environment of Node may be. Linux allows 128 KiB for one
+/// variable, so this stays below.
+const CHUNK: usize = 100_000;
+
+/// What Node runs when the program is in its environment, and not in a file. Node cannot read a
+/// program from the standard input, which the program needs for itself (PRG-11), and one
+/// argument may not be longer than 128 KiB. The environment has room for the parts instead.
+const BOOTSTRAP: &str = r#"
+const env = process.env;
+let code = "";
+for (let part = 0; env["ASTERION_RUN_CODE_" + part] !== undefined; part++) {
+  code += env["ASTERION_RUN_CODE_" + part];
+  delete env["ASTERION_RUN_CODE_" + part];
+}
+// The arguments of the program come at the same place as when Node runs a file.
+process.argv.splice(1, 0, "asterion");
+await import("data:text/javascript;base64," + Buffer.from(code).toString("base64"));
+"#;
+
+/// Whether Node started.
+enum Started {
+    /// Node ran the program and ended, or `asterion` is Node now and never comes back.
+    Ended(ExitCode),
+    /// Node did not start, for the reason that the operating system gave.
+    Not(io::Error),
+}
+
 /// Runs JavaScript, which gets `arguments` and the standard input. The exit code is that of Node.
+///
+/// The code goes to Node in its environment, so that no file can be left behind, whatever
+/// happens to the program. If the operating system refuses that, because the code is too large
+/// for it, the code is in a temporary file instead.
 pub(crate) fn run_with_node(
     code: &str,
     arguments: &[String],
     replace: Replace,
     err: &mut impl Write,
 ) -> io::Result<ExitCode> {
-    // The code is in a file, so that the standard input is free for the program (PRG-11).
-    let file = disk::temporary("asterion", code.as_bytes())?;
+    let mut command = node();
+    command
+        .args(["--input-type=module", "-e", BOOTSTRAP])
+        .args(arguments);
+    for (number, part) in parts(code).enumerate() {
+        command.env(format!("ASTERION_RUN_CODE_{number}"), part);
+    }
+    match start(&mut command, replace)? {
+        Started::Ended(code) => Ok(code),
+        Started::Not(error) if error.kind() == ErrorKind::NotFound => node_error(error, err),
+        Started::Not(_) => run_with_file(code, arguments, replace, err),
+    }
+}
+
+/// The parts of `code`, which are cut between two characters.
+fn parts(code: &str) -> impl Iterator<Item = &str> {
+    let mut rest = code;
+    iter::from_fn(move || {
+        if rest.is_empty() {
+            return None;
+        }
+        let mut end = rest.len().min(CHUNK);
+        while !rest.is_char_boundary(end) {
+            end -= 1;
+        }
+        let (part, after) = rest.split_at(end);
+        rest = after;
+        Some(part)
+    })
+}
+
+/// Node, without its arguments.
+fn node() -> Command {
     let mut command = Command::new("node");
     // Foreign code is always a module. Node would guess that, and warn about it, if a
     // folder above has a `package.json` that does not say so.
     command.arg("--disable-warning=MODULE_TYPELESS_PACKAGE_JSON");
+    command
+}
+
+/// Runs JavaScript from a temporary file. Node removes the file once the program starts, so a
+/// signal or a kill leaves nothing behind then. A program that cannot be loaded does.
+fn run_with_file(
+    code: &str,
+    arguments: &[String],
+    replace: Replace,
+    err: &mut impl Write,
+) -> io::Result<ExitCode> {
+    let file = disk::temporary("asterion", code.as_bytes())?;
+    let mut command = node();
     command.arg(&file).args(arguments);
-    // Node removes the file once it has read it, so a signal or a kill leaves nothing behind.
     command.env("ASTERION_RUN_SCRIPT", &file);
+    let started = start(&mut command, replace);
+    // Nothing else removes the file if Node did not start, or did not load the program.
+    remove_temporary(&file)?;
+    match started? {
+        Started::Ended(code) => Ok(code),
+        Started::Not(error) => node_error(error, err),
+    }
+}
+
+/// Starts Node. `asterion` becomes Node if it can (PRG-05).
+fn start(command: &mut Command, replace: Replace) -> io::Result<Started> {
     if replace == Replace::No {
-        return run_without_exec(&mut command, &file, err);
+        return run_without_exec(command);
     }
     // On Unix, asterion becomes Node, so a signal or a kill reaches Node and no child outlives
     // asterion (PRG-05). Nothing can happen after Node ends.
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
-        let error = command.exec();
-        disk::remove(&file)?;
-        node_error(error, err)
+        Ok(Started::Not(command.exec()))
     }
     #[cfg(not(unix))]
     {
-        run_without_exec(&mut command, &file, err)
+        run_without_exec(command)
     }
 }
 
 /// Runs Node as a child, and ends it when the parent is gone (PRG-05).
-fn run_without_exec(
-    command: &mut Command,
-    file: &Path,
-    err: &mut impl Write,
-) -> io::Result<ExitCode> {
-    let (listener, port) = match listen_for_child() {
-        Ok(parts) => parts,
-        Err(error) => {
-            remove_temporary(file)?;
-            return Err(error);
-        }
-    };
+fn run_without_exec(command: &mut Command) -> io::Result<Started> {
+    let (listener, port) = listen_for_child()?;
     command.env("ASTERION_RUN_PARENT", port.to_string());
     let mut child = match command.spawn() {
         Ok(child) => child,
-        Err(error) => {
-            remove_temporary(file)?;
-            return node_error(error, err);
-        }
+        Err(error) => return Ok(Started::Not(error)),
     };
     let connection = match wait_for_connection(&listener, &mut child) {
         Ok(connection) => connection,
         Err(error) => {
             drop(child.kill());
             drop(child.wait());
-            remove_temporary(file)?;
             return Err(error);
         }
     };
     let status = child.wait();
     drop(connection);
-    remove_temporary(file)?;
-    let status = status?;
     // There is no code if a signal ended Node.
-    let code = status.code().map(u8::try_from);
-    Ok(code
-        .and_then(Result::ok)
-        .map_or(ExitCode::FAILURE, ExitCode::from))
+    let code = status?.code().map(u8::try_from);
+    Ok(Started::Ended(
+        code.and_then(Result::ok)
+            .map_or(ExitCode::FAILURE, ExitCode::from),
+    ))
 }
 
 /// Listens on a loopback port that Node connects to. The connection is kept open until Node

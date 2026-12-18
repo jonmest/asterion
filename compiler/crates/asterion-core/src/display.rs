@@ -257,12 +257,13 @@ impl Code<'_> {
             ty,
             left,
             right,
+            ..
         } = expr
         {
             write!(f, "{}.", ty.name())?;
             self.call(f, operator.name(), &[*left, *right], depth)?;
         }
-        if let Expr::Negate { ty, operand } = expr {
+        if let Expr::Negate { ty, operand, .. } = expr {
             write!(f, "{}.", ty.name())?;
             self.call(f, "negate", &[*operand], depth)?;
         }
@@ -513,6 +514,7 @@ mod tests {
             ty: Number::Integer(Integer::I32),
             left,
             right: left,
+            place: None,
         });
         let result = expressions.alloc(Expr::Variable(double));
         let mut patterns = Arena::default();

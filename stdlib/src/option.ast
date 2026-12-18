@@ -86,10 +86,13 @@ pub fn to_array[A](option: local Option[A]) -> Array[A] {
 /// The value, or stops the program with `message` if there is none.
 ///
 /// Only for a value that can be missing because of a bug.
-pub fn expect[A](option: local Option[A], message: local String) -> A {
+pub fn expect[A](option: local Option[A], message: local String) -> A { expect_at("", option, message) }
+
+/// `expect`, for a caller that says where the call is (MODE-26).
+fn expect_at[A](place: local String, option: local Option[A], message: local String) -> A {
   match option {
     Some(value) => value
-    None => panic(message)
+    None => panic_at(place, message)
   }
 }
 
