@@ -102,25 +102,19 @@ impl Check<'_, '_> {
     /// some types (FFI-23).
     fn types(&mut self, function: &FunctionSignature) {
         let (mut types, found) = read(self.item, self.signature, function, self.context);
-        let mut shapes = Shapes {
-            context: self.context,
-            types: &mut types,
-            item: self.item,
-            inside: Vec::new(),
-            visited: Vec::new(),
-        };
+        let mut shapes = Shapes::new(self.context, &mut types, self.item, &found.parameters);
         if let Err(problem) = shapes.of(found.result)
-            && let Some(what) = problem.what()
+            && let Some(message) = problem.message()
         {
             let node = self.signature.types[function.result].node;
-            self.report(SpecRule::FFI_23, node, written::not_supported(what));
+            self.report(SpecRule::FFI_23, node, message);
         }
         for (parameter, ty) in function.parameters.iter().zip(&found.parameters) {
             if let Err(problem) = callback(&mut shapes, *ty)
-                && let Some(what) = problem.what()
+                && let Some(message) = problem.message()
             {
                 let node = self.signature.types[parameter.ty].node;
-                self.report(SpecRule::FFI_23, node, written::not_supported(what));
+                self.report(SpecRule::FFI_23, node, message);
             }
         }
     }
@@ -164,13 +158,7 @@ pub fn shapes_of_foreign(
         return None;
     };
     let (mut types, found) = read(item, signature, function, context);
-    let mut shapes = Shapes {
-        context,
-        types: &mut types,
-        item,
-        inside: Vec::new(),
-        visited: Vec::new(),
-    };
+    let mut shapes = Shapes::new(context, &mut types, item, &found.parameters);
     let result = shapes.of(found.result).ok()?;
     let mut callbacks = Vec::new();
     for parameter in &found.parameters {

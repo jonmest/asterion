@@ -1,10 +1,11 @@
 //! What a value that comes from foreign code has to look like (FFI-23).
 
-use asterion_resolve::{Payload, Primitive, TypeDefinition, TypeId};
+use asterion_resolve::{ParamId, Payload, Primitive, TypeDefinition, TypeId};
 use asterion_span::{ItemId, Symbol};
 
 use crate::context::Context;
 use crate::types::ty::{Ty, TyId, Types};
+use crate::types::written;
 use crate::types::written::{Source, Written};
 
 /// What a value from foreign code has to be. The program checks it while it runs, because the
@@ -49,13 +50,25 @@ pub(crate) enum NoShape {
     Effects,
     /// A function inside of a value would get values that nothing checks.
     NotChecked,
+    /// A type parameter that foreign code gets no value of.
+    NotGiven,
     /// The type has a mistake, which is reported there.
     Broken,
 }
 
 impl NoShape {
-    /// The start of a message that ends with "not supported yet". `None` if nothing is to report.
-    pub(crate) fn what(self) -> Option<&'static str> {
+    /// The message about it. `None` if nothing is to report.
+    pub(crate) fn message(self) -> Option<String> {
+        if self == Self::NotGiven {
+            let message = "foreign code never gets a value of this type parameter, so it cannot \
+                           give one to the program";
+            return Some(message.to_owned());
+        }
+        self.what().map(written::not_supported)
+    }
+
+    /// The start of a message that ends with "not supported yet".
+    fn what(self) -> Option<&'static str> {
         match self {
             Self::Never => Some("values of the type `Never` from foreign code are"),
             Self::Associated => Some("types that a trait chooses in foreign functions are"),
@@ -66,7 +79,7 @@ impl NoShape {
             Self::Endless => Some("records from foreign code that contain themselves are"),
             Self::Effects => Some("effects in functions that foreign code calls are"),
             Self::NotChecked => Some("values that foreign code creates are"),
-            Self::Broken => None,
+            Self::NotGiven | Self::Broken => None,
         }
     }
 }
@@ -81,6 +94,87 @@ pub(crate) struct Shapes<'program, 'state> {
     pub(crate) inside: Vec<TyId>,
     /// The types in which functions were looked for, in the value that is looked at now.
     pub(crate) visited: Vec<TyId>,
+    /// The type parameters that foreign code gets values of. Only these can come back from it
+    /// (FFI-23).
+    pub(crate) given: Vec<ParamId>,
+}
+
+impl<'program, 'state> Shapes<'program, 'state> {
+    /// For a foreign function with these types of parameters.
+    pub(crate) fn new(
+        context: &'state Context<'program>,
+        types: &'state mut Types,
+        item: ItemId,
+        parameters: &[TyId],
+    ) -> Self {
+        let mut shapes = Self {
+            context,
+            types,
+            item,
+            inside: Vec::new(),
+            visited: Vec::new(),
+            given: Vec::new(),
+        };
+        for parameter in parameters {
+            shapes.give(*parameter);
+        }
+        shapes.visited.clear();
+        shapes
+    }
+
+    /// Notes the type parameters that foreign code gets values of when it gets a value of the type
+    /// `ty`: those of its parts, and of the results of the functions in it, which it can call.
+    fn give(&mut self, ty: TyId) {
+        if self.visited.contains(&ty) || self.visited.len() >= VISITS {
+            return;
+        }
+        self.visited.push(ty);
+        let content = self.types.get(ty).clone();
+        if let Ty::Param(id) = content {
+            self.given.push(id);
+        }
+        if let Ty::Function(function) = &content {
+            return self.give(function.result);
+        }
+        let declared = match &content {
+            Ty::Named(item, arguments) => self.declared_types(*item, arguments),
+            Ty::Error(_)
+            | Ty::Primitive(_)
+            | Ty::Array(_)
+            | Ty::Param(_)
+            | Ty::Associated(_)
+            | Ty::Tuple(_)
+            | Ty::Function(_)
+            | Ty::Row(_)
+            | Ty::Effect(..)
+            | Ty::Variable(_) => None,
+        };
+        let parts = declared.unwrap_or_else(|| content.parts().collect());
+        for part in parts {
+            self.give(part);
+        }
+    }
+
+    /// The types of the fields and variants of a type, with the arguments in the places of its type
+    /// parameters. `None` for a type that is built in.
+    fn declared_types(&mut self, item: ItemId, arguments: &[TyId]) -> Option<Vec<TyId>> {
+        let declared = self.context.declared(item)?;
+        let written: Vec<TypeId> = match declared.definition {
+            TypeDefinition::Record(fields) => fields.iter().map(|field| field.ty).collect(),
+            TypeDefinition::Sum(variants) => {
+                let payloads = variants.iter().map(|variant| &variant.payload);
+                payloads.flat_map(types_in).collect()
+            }
+            TypeDefinition::Alias(ty) | TypeDefinition::Wrapper(ty) => vec![*ty],
+        };
+        let source = Source::new(declared.signature, arguments);
+        let types = written.into_iter().map(|ty| {
+            Written::silent(*self.context, self.item, self.types, |written| {
+                written.ty(ty, source)
+            })
+        });
+        Some(types.collect())
+    }
 }
 
 /// How many records can be inside of each other. A type that grows without end, which is reported
@@ -96,7 +190,8 @@ impl Shapes<'_, '_> {
             Ty::Primitive(Primitive::Never) => Err(NoShape::Never),
             Ty::Primitive(primitive) => Ok(Shape::Primitive(primitive)),
             Ty::Array(element) => Ok(Shape::Array(Box::new(self.of(element)?))),
-            Ty::Param(_) => Ok(Shape::Unchecked),
+            Ty::Param(id) if self.given.contains(&id) => Ok(Shape::Unchecked),
+            Ty::Param(_) => Err(NoShape::NotGiven),
             Ty::Named(item, arguments) => {
                 if self.inside.contains(&ty) || self.inside.len() >= DEPTH {
                     return Err(NoShape::Endless);
@@ -153,12 +248,10 @@ impl Shapes<'_, '_> {
             if let Some(problem) = problem_of_effects(self.types, function.row) {
                 return Some(problem);
             }
-            let types = &*self.types;
             let mut parameters = function.parameters.iter();
-            let is_passed_on =
-                parameters.all(|ty| matches!(types.get(*ty), Ty::Param(_) | Ty::Error(_)));
-            if !is_passed_on {
-                return Some(NoShape::NotChecked);
+            let problem = parameters.find_map(|parameter| self.problem_of_parameter(*parameter));
+            if problem.is_some() {
+                return problem;
             }
             return self.functions_in(function.result);
         }
@@ -178,32 +271,31 @@ impl Shapes<'_, '_> {
         self.functions_in_declared(*item, arguments)
     }
 
+    /// A function inside of a value can only take values that foreign code got before.
+    fn problem_of_parameter(&self, parameter: TyId) -> Option<NoShape> {
+        match self.types.get(parameter) {
+            Ty::Param(id) if self.given.contains(id) => None,
+            Ty::Param(_) => Some(NoShape::NotGiven),
+            Ty::Error(_) => None,
+            Ty::Primitive(_)
+            | Ty::Array(_)
+            | Ty::Named(..)
+            | Ty::Associated(_)
+            | Ty::Tuple(_)
+            | Ty::Function(_)
+            | Ty::Row(_)
+            | Ty::Effect(..)
+            | Ty::Variable(_) => Some(NoShape::NotChecked),
+        }
+    }
+
     /// Looks at the fields and variants of a type, with the arguments in the places of its type
     /// parameters. So an argument that the type does not use does not count.
     fn functions_in_declared(&mut self, item: ItemId, arguments: &[TyId]) -> Option<NoShape> {
-        let Some(declared) = self.context.declared(item) else {
-            // A type that is built in keeps its arguments.
-            return arguments.iter().find_map(|part| self.functions_in(*part));
-        };
-        let written: Vec<TypeId> = match declared.definition {
-            TypeDefinition::Record(fields) => fields.iter().map(|field| field.ty).collect(),
-            TypeDefinition::Sum(variants) => {
-                let payloads = variants.iter().map(|variant| &variant.payload);
-                payloads.flat_map(types_in).collect()
-            }
-            TypeDefinition::Alias(ty) | TypeDefinition::Wrapper(ty) => vec![*ty],
-        };
-        let source = Source::new(declared.signature, arguments);
-        for ty in written {
-            let ty = Written::silent(*self.context, self.item, self.types, |written| {
-                written.ty(ty, source)
-            });
-            let found = self.functions_in(ty);
-            if found.is_some() {
-                return found;
-            }
-        }
-        None
+        // A type that is built in keeps its arguments.
+        let declared = self.declared_types(item, arguments);
+        let types = declared.unwrap_or_else(|| arguments.to_vec());
+        types.into_iter().find_map(|ty| self.functions_in(ty))
     }
 }
 

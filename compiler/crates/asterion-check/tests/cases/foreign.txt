@@ -77,8 +77,20 @@ type Tag[T] = { id: i32 }
 type Tree[T] = | Leaf(T) | Node(Tree[(T, T)])
 trait Source { type Item }
 extern "js" from "./page.js" {
-  fn in_another_version[A](calls: Calls[A]) -> Unit does ()
+  fn in_another_version[A](value: A, calls: Calls[A]) -> Unit does ()
   fn with_effects(fails: Fails) -> Unit does ()
   fn chosen[T: Source](value: T, item: T.Item, make: fn() -> T.Item) -> Unit does ()
   fn not_used(tag: Tag[fn(i32) -> Unit], tree: Tree[i32]) -> Unit does ()
+}
+----
+type Later[M] = { time: i32, message: fn() -> M }
+type Uses[T] = { run: fn(T) -> Unit }
+extern "js" from "./page.js" {
+  fn made[T]() -> T does ()
+  fn made_inside[T]() -> Array[T] does ()
+  fn made_for_a_call[T](f: fn(T) -> Unit) -> Unit does ()
+  fn made_for_a_field[T](uses: Uses[T]) -> Unit does ()
+  fn passed_on[T](value: Array[T], f: fn(T) -> Unit) -> T does ()
+  fn from_a_result[M](later: Later[M], f: fn(M) -> Unit) -> M does ()
+  fn from_a_call[M](make: fn() -> M, f: fn(M) -> M) -> Unit does ()
 }

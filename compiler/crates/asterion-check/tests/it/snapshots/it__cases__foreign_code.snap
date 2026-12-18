@@ -17,6 +17,7 @@ extern "js" from "./page.js" {
 => main:4 error[FFI-22] `E`: a foreign function can have only the effect `IO`
 => main:7 error[FFI-23] `List[(i32, fn(i32) -> Unit)]`: values that foreign code creates are not supported yet
 => main:8 error[FFI-23] `fn() -> Unit does Fail[String]`: effects in functions that foreign code calls are not supported yet
+=> main:9 error[FFI-23] `fn(T, A) -> T`: foreign code never gets a value of this type parameter, so it cannot give one to the program
 
 extern "js" { fn a() -> Unit does () }
 extern "js" from "react" { fn b() -> Unit does () }
@@ -112,7 +113,7 @@ type Tag[T] = { id: i32 }
 type Tree[T] = | Leaf(T) | Node(Tree[(T, T)])
 trait Source { type Item }
 extern "js" from "./page.js" {
-  fn in_another_version[A](calls: Calls[A]) -> Unit does ()
+  fn in_another_version[A](value: A, calls: Calls[A]) -> Unit does ()
   fn with_effects(fails: Fails) -> Unit does ()
   fn chosen[T: Source](value: T, item: T.Item, make: fn() -> T.Item) -> Unit does ()
   fn not_used(tag: Tag[fn(i32) -> Unit], tree: Tree[i32]) -> Unit does ()
@@ -122,3 +123,19 @@ extern "js" from "./page.js" {
 => main:8 error[FFI-23] `Fails`: effects in functions that foreign code calls are not supported yet
 => main:9 error[FFI-23] `T.Item`: types that a trait chooses in foreign functions are not supported yet
 => main:9 error[FFI-23] `fn() -> T.Item`: types that a trait chooses in foreign functions are not supported yet
+
+type Later[M] = { time: i32, message: fn() -> M }
+type Uses[T] = { run: fn(T) -> Unit }
+extern "js" from "./page.js" {
+  fn made[T]() -> T does ()
+  fn made_inside[T]() -> Array[T] does ()
+  fn made_for_a_call[T](f: fn(T) -> Unit) -> Unit does ()
+  fn made_for_a_field[T](uses: Uses[T]) -> Unit does ()
+  fn passed_on[T](value: Array[T], f: fn(T) -> Unit) -> T does ()
+  fn from_a_result[M](later: Later[M], f: fn(M) -> Unit) -> M does ()
+  fn from_a_call[M](make: fn() -> M, f: fn(M) -> M) -> Unit does ()
+}
+=> main:4 error[FFI-23] `T`: foreign code never gets a value of this type parameter, so it cannot give one to the program
+=> main:5 error[FFI-23] `Array[T]`: foreign code never gets a value of this type parameter, so it cannot give one to the program
+=> main:6 error[FFI-23] `fn(T) -> Unit`: foreign code never gets a value of this type parameter, so it cannot give one to the program
+=> main:7 error[FFI-23] `Uses[T]`: foreign code never gets a value of this type parameter, so it cannot give one to the program
