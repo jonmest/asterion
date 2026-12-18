@@ -79,6 +79,12 @@ const $ = (() => {
     }
   };
 
+  // Marks a `RangeError` as a panic before `finally` runs, so deferred code is skipped (MODE-26).
+  const rethrow = (error) => {
+    if (error instanceof RangeError) hasPanicked = true;
+    throw error;
+  };
+
   // Runs the deferred code of a block, the last one first. A handler further out cannot stop it.
   const cleanUp = (deferred) => {
     while (deferred.length > 0 && !hasPanicked) {
@@ -210,6 +216,8 @@ const $ = (() => {
           throwing = true;
         }
       }
+    } catch (error) {
+      rethrow(error);
     } finally {
       if (!kept && !hasPanicked) {
         const closed = running.return();
@@ -274,6 +282,8 @@ const $ = (() => {
           return (yield* drive(clause, isStopped ? stopped : result, isStopped, false)).value;
         };
       }
+    } catch (error) {
+      rethrow(error);
     } finally {
       while (waitingClauses.length > 0 && !hasPanicked) {
         const clause = waitingClauses.pop();
@@ -700,7 +710,10 @@ const $ = (() => {
       });
     } catch (error) {
       const message = panicText(error);
-      if (message === undefined) throw error;
+      if (message === undefined) {
+        printRest();
+        throw error;
+      }
       hasPanicked = true;
       return { panic: message };
     } finally {
@@ -739,16 +752,6 @@ const $ = (() => {
 
   // `setTimeout` takes a signed 32-bit number of milliseconds.
   const MAX_WAIT = 2147483647n;
-  const sleepFor = (millis, done) => {
-    if (millis <= 0n) {
-      globalThis.setTimeout(done, 0);
-    } else if (millis > MAX_WAIT) {
-      globalThis.setTimeout(() => sleepFor(millis - MAX_WAIT, done), Number(MAX_WAIT));
-    } else {
-      globalThis.setTimeout(done, Number(millis));
-    }
-  };
-
   const sleepCancelable = (millis, done) => {
     const handle = { timer: undefined, cancelled: false };
     const schedule = (left) => {
@@ -834,6 +837,8 @@ const $ = (() => {
     ready: makeQueue(),
     timers: isSim ? [] : null,
     activeTimers: 0,
+    // The real timers that are set, so that a late panic can stop them all.
+    stops: new Set(),
     onTimer: null,
     rootTask: null,
     done: false,
@@ -895,15 +900,19 @@ const $ = (() => {
       if (!active) return;
       active = false;
       scheduler.activeTimers -= 1;
+      scheduler.stops.delete(cancel);
       fire();
       scheduler.onTimer();
     });
-    return () => {
+    const cancel = () => {
       if (!active) return;
       active = false;
       scheduler.activeTimers -= 1;
+      scheduler.stops.delete(cancel);
       stop();
     };
+    scheduler.stops.add(cancel);
+    return cancel;
   };
 
   const enqueueNext = (scheduler, task, value, front = false) => {
@@ -1413,8 +1422,15 @@ const $ = (() => {
       const { error, isPanic } = scheduler.outcome;
       hasPanicked = isPanic;
       const outcome = catchOutcome(error, owner);
-      if (outcome === undefined) throw error;
+      if (outcome === undefined) {
+        printRest();
+        throw error;
+      }
       report(outcome);
+    };
+    cancelWait = () => {
+      reported = true;
+      for (const stop of [...scheduler.stops]) stop();
     };
     const pump = (initial = undefined) => {
       if (pumping || reported) return;
@@ -1495,8 +1511,13 @@ const $ = (() => {
     return yield new TaskOp(OP_TIMEOUT, scheduler, { millis, body, handlers });
   }
 
+  // Stops a wait of `main` that a panic in foreign code has ended.
+  let cancelWait = () => {};
+
   // What happens with a panic in a function that foreign code calls later. A test run replaces it.
   let reportLate = (message) => {
+    cancelWait();
+    printRest();
     console.error(`panic: ${message}`);
     setExitCode(101);
   };
@@ -2019,6 +2040,7 @@ const $ = (() => {
     handleWaiting,
     cleanUp,
     cleanUpWaiting,
+    rethrow,
     waiting,
     dual,
     pair,
@@ -2105,7 +2127,10 @@ const $ = (() => {
       } catch (error) {
         const outcome = catchOutcome(error, owner);
         isRunning = false;
-        if (outcome === undefined) throw error;
+        if (outcome === undefined) {
+          printRest();
+          throw error;
+        }
         report(outcome);
         return;
       }
@@ -2119,7 +2144,7 @@ const $ = (() => {
           const next = running.next();
           if (!next.done) {
             if (next.value instanceof Wait) {
-              sleepFor(next.value.millis, step);
+              cancelWait = sleepCancelable(next.value.millis, step);
               return;
             }
             if (next.value instanceof TaskOp) {
@@ -2130,7 +2155,10 @@ const $ = (() => {
           }
         } catch (error) {
           outcome = catchOutcome(error, owner);
-          if (outcome === undefined) throw error;
+          if (outcome === undefined) {
+            printRest();
+            throw error;
+          }
         } finally {
           isRunning = false;
         }

@@ -25,9 +25,9 @@
 - A function value or closure whose row names an effect with a waiting handler somewhere in the program, without also naming `Async`, carries both an ordinary function and a generator behind its mark, because a function uses the handlers around the place where it is called, not where it was created. Nesting such closures without `Async` in their rows repeats the inner closure inside both parts of the outer one. When no handler in the program waits for an effect, or when `Async` is in the row, only one part is emitted.
 - A trait function that uses a waiting effect or row variable gets an extra entry on each implementation for each waiting copy that the program uses, and using a declared function with such an effect as a value wraps its two copies in a small function.
 - A call in code that waits is slower than an ordinary call.
-- Calls between functions that wait can be about 4,000 deep before the stack is full, which is less than for ordinary functions. A function that calls itself as its last step becomes a loop and has no such limit.
 - The scheduler for tasks is in the runtime of every program, also of one without tasks: about 27,000 bytes more. Leaving out the parts of the runtime that a program does not use would remove this.
 - A task that never reaches an operation of `Async` cannot be cancelled, and no other task runs meanwhile.
+- Calls between functions that wait can be about 3,400 deep before the stack is full on Node 26, and about 1,900 deep when they go through a function value, both less than for ordinary functions. A function that calls itself as its last step becomes a loop and has no such limit.
 - Foreign code cannot call a function that waits, because it would get a generator. Such a function cannot be passed to it.
 
 ## Reconsider if

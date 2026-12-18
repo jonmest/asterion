@@ -76,7 +76,9 @@ impl Code<'_> {
         } else {
             format!("$.cleanUp({list});")
         };
-        let end = format!("{space}}} finally {{\n{inside}{clean}\n{space}}}\n");
+        let end = format!(
+            "{space}}} catch (error) {{\n{inside}$.rethrow(error);\n{space}}} finally {{\n{inside}{clean}\n{space}}}\n"
+        );
         text + &end
     }
 

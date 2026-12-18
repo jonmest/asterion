@@ -1,0 +1,251 @@
+//! Panics and foreign callbacks while the program waits.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output, Stdio};
+use std::thread::sleep;
+use std::time::Duration as Time;
+
+use crate::files::folder;
+use crate::program;
+
+fn run_main(name: &str, source: &str) -> Output {
+    let folder = folder::empty(name);
+    fs::write(folder.join("src/main.ast"), source).unwrap();
+    program::asterion(&["run", folder.to_str().unwrap()])
+}
+
+fn build_with_page(name: &str, main: &str, page: &str) -> PathBuf {
+    let folder = folder::empty(name);
+    fs::write(folder.join("src/main.ast"), main).unwrap();
+    fs::write(folder.join("src/native.js"), page).unwrap();
+    let built = program::asterion(&["build", folder.to_str().unwrap()]);
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+    folder
+}
+
+fn run_browser(folder: &Path, before: &str, after: &str) -> Output {
+    let js = fs::read_to_string(folder.join("dist/main.js")).unwrap();
+    let browser = format!("{before}\n{js}\n{after}\n");
+    let file = folder.join("dist/browser.mjs");
+    fs::write(&file, browser).unwrap();
+    Command::new("node").arg(&file).output().unwrap()
+}
+
+const DEEP_SYNC: &str = r#"import std/console with Console
+
+fn deep_defer(n: i32) -> i32 does Console {
+  defer {
+    if n == 100000 { Console.print_line("DEFER_RAN_ON_STACK_OVERFLOW") }
+  }
+  if n == 0 { 0 } else { 1 + deep_defer(n - 1) }
+}
+
+fn main() -> Unit does Console {
+  defer Console.print_line("MAIN_DEFER_RAN_AFTER_OVERFLOW")
+  let _ = deep_defer(100000)
+}
+"#;
+
+const DEEP_WAITING: &str = r#"import std/async with Async
+import std/clock with Duration
+import std/console with Console
+
+fn deep_defer(n: i32) -> i32 does Async, Console {
+  defer {
+    if n == 100000 {
+      Console.print_line("DEFER_RAN_ON_STACK_OVERFLOW")
+      Async.sleep(Duration.millis(0))
+    }
+  }
+  if n == 0 { Async.sleep(Duration.millis(1)); 0 } else { 1 + deep_defer(n - 1) }
+}
+
+fn main() -> Unit does Async, Console {
+  defer {
+    Async.sleep(Duration.millis(5))
+    Console.print_line("MAIN_DEFER_RAN_AFTER_OVERFLOW")
+  }
+  let _ = deep_defer(100000)
+}
+"#;
+
+// [EXP-33], [EXP-48], [MODE-26]
+#[test]
+fn stack_overflow_skips_ordinary_defer() {
+    let output = run_main("waits_stack_sync", DEEP_SYNC);
+    assert_eq!(output.status.code(), Some(101));
+    assert_eq!(String::from_utf8(output.stdout).unwrap(), "");
+    assert_eq!(
+        String::from_utf8(output.stderr).unwrap(),
+        "panic: the program ran out of stack\n"
+    );
+}
+
+// [EFF-20], [EXP-33], [EXP-48], [MODE-26]
+#[test]
+fn stack_overflow_skips_waiting_defer() {
+    let output = run_main("waits_stack_async", DEEP_WAITING);
+    assert_eq!(output.status.code(), Some(101));
+    assert_eq!(String::from_utf8(output.stdout).unwrap(), "");
+    assert_eq!(
+        String::from_utf8(output.stderr).unwrap(),
+        "panic: the program ran out of stack\n"
+    );
+}
+
+const LATE_PANIC: &str = r#"import std/async with Async
+import std/clock with Duration
+import std/console with Console
+import std/foreign with IO
+
+extern "js" from "./native.js" {
+  fn later(ms: i32, f: kept fn() -> Unit) -> Unit does IO
+}
+
+fn main() -> Unit does Async, Console, IO {
+  Console.print("buffered:")
+  later(5, fn() panic("cb_boom"))
+  Async.sleep(Duration.millis(2000))
+  Console.print_line("after")
+}
+"#;
+
+const LATE_PAGE: &str = "export const later = (ms, f) => { setTimeout(f, ms); };\n";
+
+fn run_node_within_a_second(folder: &Path) -> Output {
+    let mut running = Command::new("node")
+        .arg(folder.join("dist/main.js"))
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    for _ in 0..20 {
+        if running.try_wait().unwrap().is_some() {
+            return running.wait_with_output().unwrap();
+        }
+        sleep(Time::from_millis(50));
+    }
+    running.kill().unwrap();
+    let output = running.wait_with_output().unwrap();
+    panic!(
+        "the program did not stop quickly after the panic: {:?}",
+        output.status
+    );
+}
+
+// [EFF-20], [FFI-23], [PRG-05]
+#[test]
+fn a_foreign_callback_panic_stops_the_sleep_timer() {
+    let folder = build_with_page("waits_late_panic", LATE_PANIC, LATE_PAGE);
+    let output = run_node_within_a_second(&folder);
+    assert_eq!(output.status.code(), Some(101));
+    assert_eq!(String::from_utf8(output.stdout).unwrap(), "buffered:");
+    assert_eq!(
+        String::from_utf8(output.stderr).unwrap(),
+        "panic: cb_boom\n"
+    );
+}
+
+// [EFF-21], [FFI-23], [PRG-05]
+#[test]
+fn a_foreign_callback_panic_stops_the_timers_of_tasks() {
+    let one_sleep = "  Async.sleep(Duration.millis(2000))\n";
+    let tasks = "  async.scope(fn(s) {\n    s.start(fn() Async.sleep(Duration.millis(2000)))\n    \
+                 Async.sleep(Duration.millis(3000))\n  })\n";
+    assert!(LATE_PANIC.contains(one_sleep));
+    let main = LATE_PANIC.replace(one_sleep, tasks);
+    let folder = build_with_page("waits_late_panic_tasks", &main, LATE_PAGE);
+    let output = run_node_within_a_second(&folder);
+    assert_eq!(output.status.code(), Some(101));
+    assert_eq!(String::from_utf8(output.stdout).unwrap(), "buffered:");
+    assert_eq!(
+        String::from_utf8(output.stderr).unwrap(),
+        "panic: cb_boom\n"
+    );
+}
+
+const BROWSER_LATE: &str = r"const errors = [];
+const logs = [];
+const saved = globalThis.process;
+globalThis.process = undefined;
+console.log = (line) => logs.push(line);
+console.error = (line) => errors.push(line);
+";
+
+const BROWSER_CAPTURE: &str = r#"setTimeout(() => {
+  saved.stdout.write(logs.join("|") + "::" + errors.join("|"));
+}, 150);
+"#;
+
+// [EFF-20], [FFI-23], [PRG-05], [PRG-11]
+#[test]
+fn a_foreign_callback_panic_flushes_output_in_a_browser() {
+    let folder = build_with_page("waits_browser_panic", LATE_PANIC, LATE_PAGE);
+    let ran = run_browser(&folder, BROWSER_LATE, BROWSER_CAPTURE);
+    assert_eq!(String::from_utf8(ran.stderr).unwrap(), "");
+    assert_eq!(
+        String::from_utf8(ran.stdout).unwrap(),
+        "buffered:::panic: cb_boom"
+    );
+}
+
+const THROW_WAIT: &str = r#"import std/async with Async
+import std/clock with Duration
+import std/console with Console
+import std/foreign with IO
+
+extern "js" from "./native.js" {
+  fn throw_js() -> Unit does IO
+}
+
+fn main() -> Unit does Async, Console, IO {
+  Console.print("before:")
+  Async.sleep(Duration.millis(5))
+  throw_js()
+}
+"#;
+
+const THROW_SYNC: &str = r#"import std/console with Console
+import std/foreign with IO
+
+extern "js" from "./native.js" {
+  fn throw_js() -> Unit does IO
+}
+
+fn main() -> Unit does Console, IO {
+  Console.print("before:")
+  throw_js()
+}
+"#;
+
+const THROW_PAGE: &str = "export const throw_js = () => { throw new Error(\"foreign boom\"); };\n";
+
+const BROWSER_THROW: &str = r#"const logs = [];
+const saved = globalThis.process;
+globalThis.process = undefined;
+console.log = (line) => logs.push(line);
+saved.on("uncaughtException", (error) => {
+  saved.stdout.write("logs=" + logs.join("|") + ";error=" + error.message);
+  saved.exitCode = 1;
+});
+"#;
+
+// [EFF-20], [FFI-23], [PRG-05], [PRG-11]
+#[test]
+fn an_uncaught_foreign_error_flushes_output_in_a_browser() {
+    for (name, source) in [("sync", THROW_SYNC), ("waiting", THROW_WAIT)] {
+        let folder = build_with_page(&format!("waits_throw_{name}"), source, THROW_PAGE);
+        let ran = run_browser(&folder, BROWSER_THROW, "");
+        assert_eq!(String::from_utf8(ran.stderr).unwrap(), "", "{name}");
+        assert_eq!(
+            String::from_utf8(ran.stdout).unwrap(),
+            "logs=before:;error=foreign boom",
+            "{name}"
+        );
+    }
+}
