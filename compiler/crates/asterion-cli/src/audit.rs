@@ -77,19 +77,23 @@ pub(crate) fn problems(
     files: Files,
 ) -> Vec<String> {
     let foreign = audit.iter().filter(|package| package.has_foreign_code);
-    let foreign: Vec<_> = foreign.map(|package| &package.name).collect();
-    let missing = foreign.iter().filter(|name| !trusted.contains(name));
-    let missing = missing.filter(|name| match files {
-        Files::Program => !only_for_tests.contains(name),
+    let names: Vec<_> = foreign.clone().map(|package| &package.name).collect();
+    let missing = foreign.filter(|package| !trusted.contains(&package.name));
+    let missing = missing.filter(|package| match files {
+        Files::Program => !only_for_tests.contains(&package.name),
         Files::WithTests => true,
     });
-    let missing = missing.map(|name| {
+    let missing = missing.map(|package| {
+        let name = &package.name;
+        let modules = package.foreign_modules.iter();
+        let modules: Vec<_> = modules.map(|module| format!("`{module}`")).collect();
         format!(
-            "the dependency `{name}` has `extern` declarations, which can do what no effect \
-             shows. To allow that, add it to `foreign` under `[trust]`"
+            "the dependency `{name}` has `extern` declarations (in {}), which can do what no \
+             effect shows. To allow that, add it to `foreign` under `[trust]`",
+            modules.join(", ")
         )
     });
-    let wrong = trusted.iter().filter(|name| !foreign.contains(name));
+    let wrong = trusted.iter().filter(|name| !names.contains(name));
     let wrong = wrong.map(|name| {
         format!(
             "`[trust]` lists `{name}`, which is not a dependency with `extern` declarations. \

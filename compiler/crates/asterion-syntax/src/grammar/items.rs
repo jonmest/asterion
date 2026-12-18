@@ -2,7 +2,7 @@
 
 use asterion_spec::SpecRule;
 
-use super::{SEMICOLON, SEMICOLON_OR_COMMA, atoms, expressions, statements, types};
+use super::{SEMICOLON, SEMICOLON_OR_COMMA, atoms, expressions, foreign, statements, types};
 use crate::SyntaxKind;
 use crate::kind::TokenSet;
 use crate::parser::{Context, Marker, Parser};
@@ -19,7 +19,7 @@ const DECLARATIONS: &[(SyntaxKind, Declaration)] = &[
     (SyntaxKind::EffectKw, effect),
     (SyntaxKind::LetKw, constant),
     (SyntaxKind::ImplKw, implementation),
-    (SyntaxKind::ExternKw, extern_block),
+    (SyntaxKind::ExternKw, foreign::extern_block),
     (SyntaxKind::TestKw, test),
 ];
 
@@ -29,7 +29,7 @@ const WITHOUT_VISIBILITY: TokenSet =
 
 /// Whether a function has a body.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Body {
+pub(super) enum Body {
     Required,
     Optional,
     Forbidden,
@@ -151,7 +151,7 @@ fn imported_names(p: &mut Parser<'_>) {
     list.complete(p, SyntaxKind::ImportList);
 }
 
-fn visibility(p: &mut Parser<'_>) {
+pub(super) fn visibility(p: &mut Parser<'_>) {
     let visibility = p.start();
     p.bump();
     if p.eat_on_line(SyntaxKind::LParen) {
@@ -165,7 +165,7 @@ fn visibility(p: &mut Parser<'_>) {
     visibility.complete(p, SyntaxKind::Visibility);
 }
 
-fn function(p: &mut Parser<'_>, function: Marker, body: Body) {
+pub(super) fn function(p: &mut Parser<'_>, function: Marker, body: Body) {
     p.bump();
     p.expect(SyntaxKind::LowerIdent);
     generics(p);
@@ -413,17 +413,6 @@ fn effect(p: &mut Parser<'_>, item: Marker) {
     item.complete(p, SyntaxKind::Effect);
 }
 
-fn extern_block(p: &mut Parser<'_>, item: Marker) {
-    p.bump();
-    atoms::expect_string(p);
-    if p.at_word("from") {
-        p.bump();
-        atoms::expect_string(p);
-    }
-    signatures(p);
-    item.complete(p, SyntaxKind::Extern);
-}
-
 fn trait_members(p: &mut Parser<'_>, associated: AssociatedType, body: Body) {
     members(p, |p| {
         if p.at(SyntaxKind::TypeKw) {
@@ -442,7 +431,7 @@ fn signatures(p: &mut Parser<'_>) {
     });
 }
 
-fn members(p: &mut Parser<'_>, parse: impl FnMut(&mut Parser<'_>)) {
+pub(super) fn members(p: &mut Parser<'_>, parse: impl FnMut(&mut Parser<'_>)) {
     let members = p.start();
     if p.expect_anywhere(SyntaxKind::LBrace) {
         p.within(Context::BLOCK, |p| {

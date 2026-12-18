@@ -440,6 +440,7 @@ fn a_type_of_a_dependency_and_a_type_of_an_own_module_are_different() {
             used: Used::Everywhere,
         }],
         layers: Vec::new(),
+        offers: Vec::new(),
         sources: vec![source(
             "main",
             "import util with T\npub fn f() -> T { T { a: 1 } }\n",
@@ -450,6 +451,7 @@ fn a_type_of_a_dependency_and_a_type_of_an_own_module_are_different() {
         line: None,
         dependencies: Vec::new(),
         layers: Vec::new(),
+        offers: Vec::new(),
         sources: vec![source("lib", "pub type T = { a: i32 }\n")],
     };
     let compilation = asterion_compile::compile_packages(vec![shop, util]);
@@ -531,6 +533,7 @@ fn with_dependency(code: &str, line: &str) -> Surface {
             used: Used::Everywhere,
         }],
         layers: Vec::new(),
+        offers: Vec::new(),
         sources: vec![source("lib", code)],
     };
     let money = Package {
@@ -538,6 +541,7 @@ fn with_dependency(code: &str, line: &str) -> Surface {
         line: Some(line.to_owned()),
         dependencies: Vec::new(),
         layers: Vec::new(),
+        offers: Vec::new(),
         sources: vec![source("lib", "pub type Money = { cents: i32 }\n")],
     };
     let compilation = asterion_compile::compile_packages(vec![shop, money]);

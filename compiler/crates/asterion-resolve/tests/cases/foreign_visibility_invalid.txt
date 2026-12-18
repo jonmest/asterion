@@ -1,0 +1,7 @@
+type Hidden = { x: i32 }
+pub(pkg) type Internal = { x: i32 }
+extern "js" from "./page.js" {
+  pub fn a() -> Hidden does ()
+  pub fn b(x: Internal) -> i32 does ()
+  pub(pkg) fn c() -> Hidden does ()
+}

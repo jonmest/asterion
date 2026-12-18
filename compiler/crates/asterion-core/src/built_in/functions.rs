@@ -96,6 +96,8 @@ pub enum BuiltIn {
     HttpAsked,
     /// The same, which is then answered in parts and no longer has an answer to wait for (PRG-19).
     HttpAnswering,
+    /// Runs a function and gives the message of the panic that ends it, if it panics (MOD-30).
+    CatchPanic,
 }
 
 impl BuiltIn {
@@ -162,6 +164,7 @@ impl BuiltIn {
             Self::HttpCallHandler,
             Self::HttpAsked,
             Self::HttpAnswering,
+            Self::CatchPanic,
         ]
         .into_iter()
         .chain(TextOperation::ALL.into_iter().map(Self::Text))
@@ -209,6 +212,7 @@ impl BuiltIn {
             Self::HttpCallHandler => "http_call_handler".to_owned(),
             Self::HttpAsked => "http_asked".to_owned(),
             Self::HttpAnswering => "http_answering".to_owned(),
+            Self::CatchPanic => "catch_panic".to_owned(),
             Self::Fits(ty) => format!("fits_{}", ty.name()),
             Self::Read(ty) => format!("read_{}", ty.name()),
             Self::Convert(from, to) => format!("convert_{}_to_{}", from.name(), to.name()),
@@ -226,6 +230,9 @@ impl BuiltIn {
     /// Whether this built-in function uses effects and receives handlers from its caller.
     #[must_use]
     pub fn has_effects(self) -> bool {
-        matches!(self, Self::Async(_) | Self::HttpCallHandler)
+        matches!(
+            self,
+            Self::Async(_) | Self::HttpCallHandler | Self::CatchPanic
+        )
     }
 }

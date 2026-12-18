@@ -148,6 +148,17 @@ defer file.close()
 
 A bug in the program, such as dividing by zero, is not a failure but a **panic**. It ends the program and cannot be caught.
 
+Only a test can expect a panic. `assert_panics` of `std/testing` runs a function that has to panic, and gives the message of the panic. The compiler refuses it anywhere else, so a program still cannot catch one:
+
+```ml
+import std/testing with assert_panics
+
+test "an index outside of the array stops the program" {
+  let items = [1, 2, 3]
+  assert(assert_panics { items[9] }.contains("no element at position 9"))
+}
+```
+
 ## 5. The Standard Library
 Common tasks are functions in the standard library. Call them on a value, such as `items.map(...)`.
 

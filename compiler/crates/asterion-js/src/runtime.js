@@ -1625,6 +1625,35 @@ const $ = (() => {
     return scheduler.outcome.value;
   }
 
+  // The message of the panic that ended `body`, as `Some`, or `None` if `body` came to its end. The
+  // panic has passed everything inside of `body` as it passes a program, so no `defer` expression
+  // of it has run. A test goes on afterwards, so the program is not "panicked" any more (MOD-30). A
+  // failure or a stop of a handler is no panic and goes on.
+  const caughtPanic = (error, before) => {
+    const message = panicText(error);
+    if (message === undefined) throw error;
+    hasPanicked = before;
+    return { tag: "Some", _0: message };
+  };
+  const catchPanic = (body, handlers) => {
+    const before = hasPanicked;
+    try {
+      body(handlers);
+    } catch (error) {
+      return caughtPanic(error, before);
+    }
+    return { tag: "None" };
+  };
+  function* catchPanicWaiting(body, handlers) {
+    const before = hasPanicked;
+    try {
+      yield* call(body, handlers);
+    } catch (error) {
+      return caughtPanic(error, before);
+    }
+    return { tag: "None" };
+  }
+
   // Starts the real-time task scheduler when `main` executes its first task operation.
   const runRealScheduler = (running, firstOp, owner) => {
     const scheduler = createScheduler(false);
@@ -4217,6 +4246,8 @@ const $ = (() => {
     async_alone: asyncAlone,
     async_simulate: asyncSimulate,
     async_simulateWaiting: asyncSimulateWaiting,
+    catch_panic: catchPanic,
+    catch_panic_waiting: catchPanicWaiting,
     http_call_handler: httpCallHandler,
     http_asked: httpAsked,
     http_answering: httpAnswering,

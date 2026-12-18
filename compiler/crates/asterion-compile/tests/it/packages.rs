@@ -1,6 +1,6 @@
 //! Programs that consist of several packages.
 
-use asterion_compile::{Compilation, Dependency, Origin, Package, Source, Used};
+use asterion_compile::{Compilation, Dependency, Offer, Origin, Package, Source, Used};
 
 use crate::program;
 
@@ -8,6 +8,10 @@ use crate::program;
 /// package and its dependencies. A dependency for tests ends in ` (tests)`. The first one is the
 /// program. Files start with `//! file: `.
 fn compile(text: &str) -> Compilation {
+    asterion_compile::compile_packages(packages(text))
+}
+
+fn packages(text: &str) -> Vec<Package> {
     let texts: Vec<_> = text.split("//! package: ").skip(1).collect();
     let name = |text: &str| {
         let line = text.lines().next().unwrap();
@@ -51,9 +55,10 @@ fn compile(text: &str) -> Compilation {
             name: Some(name),
             line: None,
             layers: Vec::new(),
+            offers: Vec::new(),
         }
     });
-    asterion_compile::compile_packages(packages.collect())
+    packages.collect()
 }
 
 fn problems(text: &str) -> Vec<String> {
@@ -178,6 +183,67 @@ fn a_dependency_of_a_dependency_cannot_be_imported() {
             "shop/main.ast:2 error[PKG-06] this package does not depend on `numbers`",
         ]
     );
+}
+
+// [PKG-06]
+#[test]
+fn an_import_of_a_package_that_is_not_a_dependency_says_which_line_to_add() {
+    let mut packages = packages(
+        "//! package: shop -> money\n//! file: main\nimport numbers\nimport money\n\
+         fn f() -> i32 { money.one() + numbers.one() }\n\
+         //! package: money -> numbers\n//! file: lib\nimport numbers\n\
+         pub fn one() -> i32 { numbers.one() }\n\
+         //! package: numbers\n//! file: lib\npub fn one() -> i32 { 1 }\n",
+    );
+    packages[0].offers.push(Offer {
+        name: "numbers".to_owned(),
+        entry: "numbers = { path = \"../numbers\" }".to_owned(),
+    });
+    let compilation = asterion_compile::compile_packages(packages);
+    let notes: Vec<_> = compilation
+        .diagnostics
+        .iter()
+        .flat_map(|diagnostic| diagnostic.report().notes().iter().map(ToString::to_string))
+        .collect();
+    assert_eq!(
+        notes,
+        [
+            "add the line `numbers = { path = \"../numbers\" }` under `[dependencies]` in the \
+          `asterion.toml` of this package"
+        ]
+    );
+}
+
+// [MOD-30]
+#[test]
+fn assert_panics_is_only_for_tests() {
+    let problems = problems(
+        "//! package: shop\n//! file: main\nimport std/testing with assert_panics\n\
+         fn main() -> Unit { let _first = assert_panics { 1 } }\n\
+         fn helper() -> String { assert_panics(fn() { panic(\"x\") }) }\n\
+         test \"fine\" { let _message = assert_panics { panic(\"x\") } }\n",
+    );
+    assert_eq!(
+        problems,
+        [
+            "shop/main.ast:2 error[MOD-30] `assert_panics` can only be used in a test",
+            "shop/main.ast:3 error[MOD-30] `assert_panics` can only be used in a test",
+        ]
+    );
+}
+
+// [MOD-30]
+#[test]
+fn assert_panics_can_be_used_in_a_test_file() {
+    let compilation = compile(
+        "//! package: shop\n//! file: main\npub fn double(count: i32) -> i32 { count * 2 }\n\
+         //! file: order_test\nimport std/testing with assert_panics\n\
+         fn expect_stop(body: fn() -> i32) -> String { assert_panics(body) }\n\
+         test \"a helper of a test file\" { assert(expect_stop(fn() { panic(\"x\") }).starts_with(\"x\")) }\n",
+    );
+    let found = program::problems(&compilation);
+    assert_eq!(found, Vec::<String>::new());
+    assert!(compilation.program.is_some());
 }
 
 // [PKG-06]

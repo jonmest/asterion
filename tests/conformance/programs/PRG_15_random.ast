@@ -48,11 +48,13 @@ test "text is made of the characters" {
 }
 
 // panics: there is no number from 2 to 1
+// |   programs/PRG_15_random.ast:53
 test "the ends have to be in order" {
   let _ = with_bytes([], fn() random.between(2, 1))
 }
 
 // panics: there are no characters to pick from
+// |   programs/PRG_15_random.ast:59
 test "text needs characters" {
   let _ = with_bytes([], fn() random.text(1, ""))
 }

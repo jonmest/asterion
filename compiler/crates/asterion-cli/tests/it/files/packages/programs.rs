@@ -255,3 +255,77 @@ fn test_files_and_dependencies_for_tests_are_only_for_tests() {
     assert_eq!(outcome.errors, "");
     assert_eq!(outcome.output, "runs\n");
 }
+
+// [PKG-06]
+#[test]
+fn an_import_of_a_dependency_of_a_dependency_says_which_line_to_add() {
+    let main = "import money\nimport numbers\n\n\
+                fn main() -> Unit { let _total = money.euros(1).cents + numbers.one() }\n";
+    let problem = helpers::problem(
+        "packages_indirect",
+        &[
+            ("shop/asterion.toml", &manifest("shop", &["money"])),
+            ("shop/src/main.ast", main),
+            ("money/asterion.toml", &manifest("money", &["numbers"])),
+            (
+                "money/src/lib.ast",
+                "import numbers\npub type Money = { cents: i32 }\n\
+                 pub fn euros(count: i32) -> Money { Money { cents: numbers.one() * count } }\n",
+            ),
+            ("numbers/asterion.toml", &manifest("numbers", &[])),
+            ("numbers/src/lib.ast", "pub fn one() -> i32 { 100 }\n"),
+        ],
+    );
+    assert!(
+        problem.contains("error[PKG-06]: this package does not depend on `numbers`"),
+        "{problem}"
+    );
+    assert!(
+        problem.contains(
+            "note: add the line `numbers = { path = \"../numbers\" }` under `[dependencies]` in \
+             the `asterion.toml` of this package"
+        ),
+        "{problem}"
+    );
+}
+
+// [MOD-30]
+#[test]
+fn a_package_can_test_that_a_function_panics() {
+    let lib = "pub fn at(items: Array[i32], position: usize) -> i32 { items[position] }\n\n\
+               test \"in the module\" {\n  \
+               assert(assert_panics { at([1], 3) }.contains(\"no element at position 3\"))\n}\n";
+    let beside = "import std/testing with assert_panics\nimport lib with at\n\n\
+                  test \"beside the code\" {\n  \
+                  assert(assert_panics { at([1, 2], 2) }.contains(\"in an array with 2 elements\"))\n}\n";
+    let folder = helpers::folder_with(
+        "packages_panics",
+        &[
+            ("shop/asterion.toml", &manifest("shop", &[])),
+            (
+                "shop/src/lib.ast",
+                &format!("import std/testing with assert_panics\n{lib}"),
+            ),
+            ("shop/src/lib_test.ast", beside),
+        ],
+    );
+    let shop = folder.join("shop");
+    let output = program::asterion(&["test", shop.to_str().unwrap()]);
+    assert_eq!(String::from_utf8(output.stderr).unwrap(), "");
+    assert_eq!(
+        String::from_utf8(output.stdout).unwrap(),
+        "ok lib: in the module\nok lib_test: beside the code\n2 of 2 tests passed\n"
+    );
+    // A program cannot catch a panic, so a normal build refuses the function.
+    let main = "import std/testing with assert_panics\n\nfn main() -> Unit {\n  \
+                let _message = assert_panics { 1 }\n}\n";
+    fs::write(shop.join("src/main.ast"), main).unwrap();
+    let outcome = run(&shop);
+    assert!(
+        outcome
+            .errors
+            .contains("error[MOD-30]: `assert_panics` can only be used in a test"),
+        "{}",
+        outcome.errors
+    );
+}

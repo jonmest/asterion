@@ -11,6 +11,7 @@ use asterion_render::Sources;
 
 use crate::build::record;
 use crate::packages::lock::{self, Mode};
+use crate::packages::offers;
 use crate::packages::search::Found;
 use crate::packages::update;
 use crate::packages::version::Version;
@@ -151,6 +152,16 @@ pub(crate) fn compile_fetched(
     )
 }
 
+/// Which files of the next package are read. Only the test files of the program itself are read,
+/// and it comes first.
+fn files_of(wanted: Files, before: &[Package]) -> Files {
+    if before.is_empty() {
+        wanted
+    } else {
+        Files::Program
+    }
+}
+
 fn compile_files(
     target: &Target<'_>,
     mode: Mode,
@@ -163,16 +174,12 @@ fn compile_files(
     };
     let mut packages = Vec::new();
     let mut places = Vec::new();
-    let trusted = found.first().map(|package| package.trusted.clone());
-    let trusted = trusted.unwrap_or_default();
+    let trusted = found
+        .first()
+        .map_or_else(Vec::new, |first| first.trusted.clone());
     let only_for_tests = only_for_tests(&found);
-    for package in found {
-        // Only the test files of the program itself are read.
-        let files = if packages.is_empty() {
-            files
-        } else {
-            Files::Program
-        };
+    for (offers, package) in offers::all(&found).into_iter().zip(found) {
+        let files = files_of(files, &packages);
         let Some(sources) = sources(&package.folder, files, err)? else {
             return Ok(None);
         };
@@ -186,6 +193,7 @@ fn compile_files(
             line: package.version.as_ref().map(Version::line),
             dependencies: package.dependencies,
             layers: package.layers,
+            offers,
             sources,
         });
     }

@@ -4,6 +4,7 @@
 
 import std/async with Async
 import std/clock with Duration
+import std/testing with assert_panics
 
 type Box = { items: Array[i32] }
 
@@ -248,4 +249,15 @@ test "the position of a read changes the array" {
     1
   })
   assert(first == 1 && second == Some(2) && items == [5, 7, 3])
+}
+
+test "a function that expects a panic can change the array inside of a change" {
+  let mut items = [1, 2]
+  items = items.push(3)
+  let grow = fn() {
+    items = items.push(10)
+    items[9]
+  }
+  items = items.push(if assert_panics(grow).is_empty() { 1 } else { 0 })
+  assert(items == [1, 2, 3, 0])
 }

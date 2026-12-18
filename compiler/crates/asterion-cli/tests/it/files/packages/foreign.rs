@@ -101,8 +101,8 @@ fn a_dependency_with_foreign_code_has_to_be_trusted() {
     };
     assert_eq!(
         problem(""),
-        "shop/asterion.toml: the dependency `ui` has `extern` declarations, which can do what \
-         no effect shows. To allow that, add it to `foreign` under `[trust]`\n"
+        "shop/asterion.toml: the dependency `ui` has `extern` declarations (in `ui`), which can do \
+         what no effect shows. To allow that, add it to `foreign` under `[trust]`\n"
     );
     assert_eq!(problem("\n[trust]\nforeign = []\n"), problem(""));
     assert_eq!(
@@ -192,5 +192,70 @@ fn audit_lists_what_each_dependency_can_do() {
         "numbers  uses Clock, Console\n\
          plain    uses no system effects\n\
          ui       uses IO, and has `extern` declarations\n"
+    );
+}
+
+// [FFI-01], [PKG-11], [PKG-06]
+#[test]
+fn a_foreign_function_can_be_public_and_the_package_still_needs_trust() {
+    let ui = "import std/foreign with IO
+
+extern \"js\" from \"./page.js\" {
+  pub fn embedded() -> String does IO
+  pub(pkg) fn count() -> i32 does ()
+  fn hidden() -> i32 does ()
+}
+
+pub fn total() -> i32 { count() + hidden() }
+";
+    let main = "import std/foreign with IO
+import std/console with Console
+import ui with embedded, total
+
+fn main() -> Unit does IO, Console { Console.print_line(\"${embedded()} ${total()}\") }
+";
+    let page = "export const embedded = () => \"page\";\n\
+                export const count = () => 1;\n\
+                export const hidden = () => 2;\n";
+    let trusting = format!(
+        "{}\n[trust]\nforeign = [\"ui\"]\n",
+        manifest("shop", &["ui"])
+    );
+    let files = |toml: &str| {
+        helpers::folder_with(
+            "packages_foreign_pub",
+            &[
+                ("shop/asterion.toml", toml),
+                ("shop/src/main.ast", main),
+                ("ui/asterion.toml", &manifest("ui", &[])),
+                ("ui/src/lib.ast", ui),
+                ("ui/src/page.js", page),
+            ],
+        )
+    };
+    let folder = files(&trusting);
+    let outcome = run(&folder.join("shop"));
+    assert_eq!(outcome.errors, "");
+    assert_eq!(outcome.output, "page 3\n");
+    // Visibility does not weaken the trust that foreign code needs.
+    let plain = manifest("shop", &["ui"]);
+    let outcome = run(&files(&plain).join("shop"));
+    assert!(
+        outcome
+            .errors
+            .contains("the dependency `ui` has `extern` declarations"),
+        "{}",
+        outcome.errors
+    );
+    // A function that is only visible in its package cannot be imported by another package.
+    let private = main.replace("embedded, total", "embedded, total, count");
+    fs::write(folder.join("shop/src/main.ast"), private).unwrap();
+    let outcome = run(&folder.join("shop"));
+    assert!(
+        outcome
+            .errors
+            .contains("error[PKG-06]: `count` can only be used inside of its package"),
+        "{}",
+        outcome.errors
     );
 }

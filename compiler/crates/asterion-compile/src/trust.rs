@@ -22,6 +22,8 @@ pub struct Audited {
     pub effects: Vec<String>,
     /// Whether it contains `extern` declarations, which can do what no effect shows.
     pub has_foreign_code: bool,
+    /// The modules with them, as they are imported, such as `ui/page`. Sorted.
+    pub foreign_modules: Vec<String>,
 }
 
 /// Looks at every package of the program except the program itself and the standard library, in
@@ -33,7 +35,7 @@ pub(crate) fn audit<'program>(
     declarations: impl Iterator<Item = (ItemId, &'program Signature)>,
 ) -> Audit {
     let mut effects: BTreeMap<PackageId, BTreeSet<String>> = BTreeMap::new();
-    let mut foreign = BTreeSet::new();
+    let mut foreign: BTreeMap<PackageId, BTreeSet<String>> = BTreeMap::new();
     let declarations: Vec<_> = declarations.collect();
     let written = declarations.iter().map(|(_, signature)| *signature);
     let written: Vec<_> = written.filter(|signature| is_written(signature)).collect();
@@ -43,7 +45,8 @@ pub(crate) fn audit<'program>(
             continue;
         };
         if let ItemKind::ExternFunction(_) = item.kind {
-            foreign.insert(package);
+            let module = modules.path_of(id.file).unwrap_or_default();
+            foreign.entry(package).or_default().insert(module);
         }
         if !is_public_signature(project, context, id, signature) {
             continue;
@@ -61,7 +64,11 @@ pub(crate) fn audit<'program>(
         Some(Audited {
             name: link.name.clone()?,
             effects: effects.into_iter().collect(),
-            has_foreign_code: foreign.contains(&link.package),
+            has_foreign_code: foreign.contains_key(&link.package),
+            foreign_modules: foreign
+                .get(&link.package)
+                .map(|modules| modules.iter().cloned().collect())
+                .unwrap_or_default(),
         })
     });
     Audit {

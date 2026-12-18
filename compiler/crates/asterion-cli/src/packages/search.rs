@@ -25,6 +25,11 @@ pub(crate) struct Found {
     pub(crate) trusted: Vec<String>,
     /// The layers of the package (PKG-09).
     pub(crate) layers: Vec<Layer>,
+    /// The full path of the folder, without links.
+    pub(crate) full: PathBuf,
+    /// How the first package that lists it wrote it, if another package could write the same
+    /// (PKG-06).
+    pub(crate) source: Option<Source>,
 }
 
 /// Why the packages of a program cannot be used.
@@ -252,6 +257,8 @@ impl Search {
             dependencies: Vec::new(),
             trusted: trusted.unwrap_or_default(),
             layers: layers.unwrap_or_default(),
+            full: folder.to_owned(),
+            source: None,
         });
         self.way.push(index);
         let mut dependencies = Vec::new();
@@ -324,6 +331,10 @@ impl Search {
             None => fetched_from,
         };
         let index = self.load(&shown, &folder, origin)?;
+        // A path inside a commit means nothing to a package outside of it.
+        if fetched.is_some() || fetched_from.is_none() {
+            self.remember_source(index, &wanted.source);
+        }
         let package = self.packages.get(index);
         if let Some((commit, checkout)) = fetched {
             // Without a version, nobody could see what a later commit promises (PKG-17).
@@ -349,6 +360,14 @@ impl Search {
                 found,
             }),
             None => Err(missing()),
+        }
+    }
+
+    /// Remembers how the first package that lists the package at `index` wrote it (PKG-06).
+    fn remember_source(&mut self, index: usize, source: &Source) {
+        let package = self.packages.get_mut(index);
+        if let Some(package) = package.filter(|package| package.source.is_none()) {
+            package.source = Some(source.clone());
         }
     }
 

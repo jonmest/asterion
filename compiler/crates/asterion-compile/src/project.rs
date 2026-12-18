@@ -10,7 +10,7 @@ use asterion_diag::Diagnostics;
 use asterion_resolve as resolve;
 use asterion_resolve::{
     Body, EffectNames, Generic, Item, ItemKind, ItemTree, Layer, ModuleScope, Modules, Names,
-    PackageId, Signature, SignatureKind,
+    Offer, PackageId, Signature, SignatureKind,
 };
 use asterion_span::{FileId, ItemId, Symbol, SymbolTable, UnorderedMap};
 
@@ -40,6 +40,7 @@ pub(crate) struct Link {
     pub(crate) line: Option<String>,
     pub(crate) dependencies: Vec<Dependency>,
     pub(crate) layers: Vec<Layer>,
+    pub(crate) offers: Vec<Offer>,
 }
 
 /// What a project without errors becomes.
@@ -153,6 +154,7 @@ impl Project<'_> {
             if !link.layers.is_empty() {
                 modules.set_layers(link.package, link.layers.clone());
             }
+            modules.offer(link.package, &link.offers);
             for dependency in &link.dependencies {
                 let on = PackageId::at(dependency.package);
                 let name = dependency.name.clone();

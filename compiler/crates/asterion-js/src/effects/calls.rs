@@ -63,6 +63,9 @@ impl Code<'_> {
             let handlers = self.handlers(effects);
             return format!("yield* $.{}({args}, {handlers})", function.name());
         }
+        if function == BuiltIn::CatchPanic {
+            return self.catch_panic_expr(&args, effects);
+        }
         let BuiltIn::Async(operation) = function else {
             return format!("$.{}({args})", function.name());
         };
@@ -97,6 +100,22 @@ impl Code<'_> {
             }
             AsyncOperation::Lock => "$.async_lock()".to_owned(),
             AsyncOperation::Alone => run("async_alone"),
+        }
+    }
+
+    /// Runs a function that may panic, and waits if the function can wait (MOD-30).
+    fn catch_panic_expr(&self, arguments: &str, effects: &Effects) -> String {
+        let env = self.env();
+        let site = CallSite {
+            body: self.body,
+            effects,
+            env: &env,
+        };
+        let handlers = self.handlers(effects);
+        if self.shared.waiting.effects_are_now(site) {
+            format!("yield* $.catch_panic_waiting({arguments}, {handlers})")
+        } else {
+            format!("$.catch_panic({arguments}, {handlers})")
         }
     }
 

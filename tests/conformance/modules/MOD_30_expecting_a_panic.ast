@@ -1,0 +1,148 @@
+import std/async with Async
+import std/clock with Duration
+import std/testing with assert_panics
+
+effect Log {
+  fn write(entry: String) -> Unit
+}
+
+// What `Log.write` wrote while `code` ran, in the order of the calls.
+fn written[E](code: fn() -> Unit does (Log, E)) -> Array[String] does E {
+  let mut entries: Array[String] = []
+  handle code() {
+    Log.write(entry) => {
+      entries = entries.push(entry)
+      resume(())
+    }
+  }
+  entries
+}
+
+fn at(items: Array[i32], position: usize) -> i32 { items[position] }
+
+test "the message of a panic is the result" {
+  let message = assert_panics { at([1, 2, 3], 9) }
+  assert(message.contains("there is no element at position 9 in an array with 3 elements"))
+  assert(assert_panics(fn() { panic("boom") }).starts_with("boom"))
+}
+
+test "the message says where the panic is" {
+  let message = assert_panics { 1 / (2 - 2) }
+  assert(message.contains("division by zero"))
+  assert(message.contains("MOD_30_expecting_a_panic.ast:"))
+}
+
+// panics: the function did not panic
+// |   modules/MOD_30_expecting_a_panic.ast:38
+test "a function that ends without a panic fails the test" {
+  let _message = assert_panics { 1 + 1 }
+}
+
+test "a test goes on after the panic it expected" {
+  let first = assert_panics { panic("one") }
+  let second = assert_panics { panic("two") }
+  assert(first.starts_with("one") && second.starts_with("two"))
+}
+
+test "an expected panic inside of an expected panic ends the inner one only" {
+  let outer = assert_panics {
+    let inner = assert_panics { panic("inner") }
+    assert(inner.starts_with("inner"))
+    panic("outer")
+  }
+  assert(outer.starts_with("outer"))
+}
+
+test "the effects of the function are those of the call" {
+  let entries = written(fn() {
+    Log.write("before")
+    let message = assert_panics {
+      Log.write("inside")
+      panic("stop")
+    }
+    Log.write(message.split("\n")[0])
+  })
+  assert(entries == ["before", "inside", "stop"])
+}
+
+test "a handler inside of the function does not see the panic" {
+  let entries = written(fn() {
+    let _message = assert_panics {
+      handle {
+        Log.write("start")
+        panic("stop")
+      } {
+        Log.write(entry) => {
+          Log.write("handled ${entry}")
+          resume(())
+        }
+        return () => Log.write("returned")
+      }
+    }
+    Log.write("after")
+  })
+  assert(entries == ["handled start", "after"])
+}
+
+fn fails(count: i32) -> i32 does Fail[String] {
+  if count > 0 { Fail.raise("no") }
+  panic("zero")
+}
+
+test "a failure is not a panic" {
+  let result: Result[String, String] = try assert_panics { fails(1) }
+  assert(result == Err("no"))
+  let panicked: Result[String, String] = try assert_panics { fails(0) }
+  assert(panicked.is_ok())
+}
+
+test "deferred code inside of the function does not run and outside of it does" {
+  let entries = written(fn() {
+    Log.write("start")
+    defer Log.write("outside")
+    let _message = assert_panics {
+      defer Log.write("inside")
+      panic("stop")
+    }
+    Log.write("after")
+  })
+  assert(entries == ["start", "after", "outside"])
+}
+
+test "a panic in a task ends the scope and is the panic of the function" {
+  let message = assert_panics {
+    async.simulate(fn() {
+      async.scope(fn(s) {
+        s.start(fn() {
+          Async.sleep(Duration.millis(5))
+          panic("task")
+        })
+        s.start(fn() { Async.sleep(Duration.millis(50)) })
+      })
+    })
+  }
+  assert(message.starts_with("task"))
+}
+
+test "a function that waits can be expected to panic inside of a simulation" {
+  let messages = async.simulate(fn() {
+    let first = assert_panics {
+      Async.sleep(Duration.millis(10))
+      panic("slept")
+    }
+    let second = async.scope(fn(s) {
+      let task = s.spawn(fn() { assert_panics { panic("in a task") } })
+      async.wait(task)
+    })
+    [first, second]
+  })
+  assert(messages[0].starts_with("slept") && messages[1].starts_with("in a task"))
+}
+
+test "the scope of an earlier panic does not keep the next scope from working" {
+  let _message = assert_panics {
+    async.simulate(fn() { async.scope(fn(s) { s.start(fn() { panic("first") }) }) })
+  }
+  let value = async.simulate(fn() { async.scope(fn(s) { async.wait(s.spawn(fn() { 7 })) }) })
+  assert(value == 7)
+}

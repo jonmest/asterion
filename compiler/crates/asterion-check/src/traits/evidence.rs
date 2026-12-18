@@ -3,8 +3,10 @@
 use std::mem;
 
 use asterion_diag::Report;
-use asterion_resolve::{Argument, BinaryOperator, Expr, ExprId, PackageId, Primitive, Signature};
-use asterion_span::{ItemId, NodeId, Symbol, UnorderedSet};
+use asterion_resolve::{
+    Argument, BinaryOperator, Expr, ExprId, PackageId, Primitive, Signature, SignatureKind,
+};
+use asterion_span::{ItemId, NodeId, Symbol, UnorderedMap, UnorderedSet};
 use asterion_spec::SpecRule;
 
 use crate::checked::{Evidence, Placed, Use};
@@ -88,6 +90,33 @@ impl Checker<'_, '_> {
         }
     }
 
+    /// Reports a use of `assert_panics` outside of a test and of a test file, because a program
+    /// cannot catch a panic (MOD-30).
+    pub(crate) fn check_test_only_functions(&mut self) {
+        let modules = self.context.program().modules;
+        let is_test = matches!(self.signature.kind, SignatureKind::Test);
+        if is_test || modules.is_test_file(self.item.file) {
+            return;
+        }
+        let mut reports = Vec::new();
+        for UseAt { used, .. } in &self.found.functions {
+            let is_library = modules.package_of(used.item.file) == PackageId::LIBRARY;
+            let is_module = modules.path_of(used.item.file).as_deref() == Some("std/testing");
+            if is_library && is_module && self.text(used.item.name) == "assert_panics" {
+                let message = "`assert_panics` can only be used in a test";
+                let report = Report::new(SpecRule::MOD_30, self.place(used.node), message);
+                reports.push(
+                    report.note(
+                        "a program cannot catch a panic; call it in a `test` or in a test file",
+                    ),
+                );
+            }
+        }
+        for report in reports {
+            self.report(report);
+        }
+    }
+
     /// Notes the calls of functions of the standard library that stop the program on behalf of
     /// their caller, such as `expect`, so that the message says where the call is (MODE-26). Such
     /// a function has a twin in the same file, with the name of the function and `_at` after it,
@@ -96,6 +125,14 @@ impl Checker<'_, '_> {
         let modules = self.context.program().modules;
         if modules.package_of(self.item.file) == PackageId::LIBRARY {
             return;
+        }
+        // A function that is called by name is used by the expression of its name, and the twin
+        // belongs to the call.
+        let mut calls = UnorderedMap::default();
+        for (call, expr) in self.body.expressions.iter() {
+            if let Expr::Call { function, .. } = &expr.content {
+                calls.insert(*function, call);
+            }
         }
         let mut twins = Vec::new();
         for UseAt { id, used } in &self.found.functions {
@@ -114,7 +151,7 @@ impl Checker<'_, '_> {
                     ..used.clone()
                 };
                 twins.push(PlacedAt {
-                    id: *id,
+                    id: calls.get(id).copied().unwrap_or(*id),
                     placed: Placed::Library(twin),
                 });
             }

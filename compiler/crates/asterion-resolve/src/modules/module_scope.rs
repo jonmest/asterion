@@ -212,9 +212,11 @@ impl Builder<'_> {
         let first = path.split_once('/').map_or(&**path, |(first, _)| first);
         if modules.is_other_package(self.file, first) {
             let message = format!("this package does not depend on `{first}`");
-            return Report::new(SpecRule::PKG_06, place, message).note(format!(
-                "add `{first}` to the dependencies in `asterion.toml`"
-            ));
+            let report = Report::new(SpecRule::PKG_06, place, message);
+            return report.note(match modules.offer_for(self.file, first) {
+                Some(entry) => format!("add the line `{entry}` under `[dependencies]` in the `asterion.toml` of this package"),
+                None => format!("add `{first}` to the dependencies in `asterion.toml`"),
+            });
         }
         suggest::did_you_mean(report, path, modules.importable_from(self.file))
     }

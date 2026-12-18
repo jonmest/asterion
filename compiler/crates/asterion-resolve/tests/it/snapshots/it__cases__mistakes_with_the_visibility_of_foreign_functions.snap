@@ -1,0 +1,14 @@
+---
+source: crates/asterion-resolve/tests/it/cases.rs
+expression: "report(include_str!(\"../cases/foreign_visibility_invalid.txt\"))"
+---
+type Hidden = { x: i32 }
+pub(pkg) type Internal = { x: i32 }
+extern "js" from "./page.js" {
+  pub fn a() -> Hidden does ()
+  pub fn b(x: Internal) -> i32 does ()
+  pub(pkg) fn c() -> Hidden does ()
+}
+=> main:4 error[MOD-12] `Hidden`: this declaration is for everyone, but `Hidden` is not
+=> main:5 error[MOD-12] `Internal`: this declaration is for everyone, but `Internal` is not
+=> main:6 error[MOD-12] `Hidden`: this declaration is for the whole package, but `Hidden` is not

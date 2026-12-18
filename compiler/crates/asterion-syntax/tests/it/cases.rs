@@ -93,6 +93,33 @@ fn invalid_files() {
     }
 }
 
+// [FFI-01]
+#[test]
+fn a_function_of_an_extern_block_can_have_a_visibility() {
+    let code = "extern \"js\" from \"./page.js\" {\n  pub fn a() -> String does IO\n  \
+                pub(pkg) fn b() -> i32 does ()\n  fn c() -> i32 does ()\n}\n";
+    let parsed = assert_valid(Entry::File, code);
+    let visibilities = parsed
+        .syntax()
+        .descendants()
+        .filter(|node| node.kind() == SyntaxKind::Visibility)
+        .count();
+    assert_eq!(visibilities, 2);
+}
+
+// [FFI-01]
+#[test]
+fn only_a_function_can_follow_pub_in_an_extern_block() {
+    for code in [
+        "extern \"js\" { pub type A = i32 }\n",
+        "extern \"js\" { pub }\n",
+        "pub extern \"js\" { fn a() -> i32 does () }\n",
+        "trait T { pub fn a() -> i32 }\n",
+    ] {
+        assert_invalid(Entry::File, code);
+    }
+}
+
 // [GRM-11], [GRM-12], [GRM-17], [LEX-14]
 #[test]
 fn precedence() {

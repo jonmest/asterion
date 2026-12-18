@@ -398,6 +398,7 @@ impl<'program> Checker<'program, '_> {
         self.report_holes();
         self.check_evidence();
         self.note_placed_calls();
+        self.check_test_only_functions();
         self.check_modes();
         let mut checked = self.collect();
         self.check_choices(&mut checked);

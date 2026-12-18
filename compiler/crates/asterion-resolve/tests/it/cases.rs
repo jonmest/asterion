@@ -54,6 +54,22 @@ fn mistakes_with_modules() {
     assert_snapshot!(report(include_str!("../cases/modules_invalid.txt")));
 }
 
+// [FFI-01], [MOD-11], [MOD-12]
+#[test]
+fn mistakes_with_the_visibility_of_foreign_functions() {
+    assert_snapshot!(report(include_str!(
+        "../cases/foreign_visibility_invalid.txt"
+    )));
+}
+
+// [FFI-01], [MOD-11]
+#[test]
+fn foreign_functions_with_a_visibility() {
+    let code = include_str!("../cases/foreign_visibility_valid.txt");
+    let problems = Project::new(code).problems();
+    assert!(problems.is_empty(), "{code}\n{}", problems.join("\n"));
+}
+
 // [MOD-24], [MOD-29], [EFF-08]
 #[test]
 fn mistakes_with_names() {

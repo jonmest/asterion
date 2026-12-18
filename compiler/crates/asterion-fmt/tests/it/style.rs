@@ -35,6 +35,17 @@ fn the_first_bar_of_a_sum_type_depends_on_the_lines() {
     assert_eq!(tidy(&long), broken);
 }
 
+// [FFI-01]
+#[test]
+fn a_foreign_function_keeps_its_visibility() {
+    let code = "extern \"js\" from \"./page.js\" {\n  pub  fn a( )->String does IO\n  \
+                pub ( pkg ) fn b()->i32 does ()\n  fn c()->i32 does ()\n}\n";
+    let tidy = "extern \"js\" from \"./page.js\" {\n  pub fn a() -> String does IO\n  \
+                pub(pkg) fn b() -> i32 does ()\n  fn c() -> i32 does ()\n}\n";
+    assert_eq!(asterion_fmt::format(code).unwrap(), tidy);
+    assert_eq!(asterion_fmt::format(tidy).unwrap(), tidy);
+}
+
 #[test]
 fn code_with_errors_is_left_alone() {
     let result = asterion_fmt::format("fn f( -> Unit { }");

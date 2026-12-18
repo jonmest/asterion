@@ -39,10 +39,22 @@ pub struct Modules {
     /// The files in the `tests/` folder next to `src/` (MOD-03).
     tests: UnorderedMap<FileId, ()>,
     dependencies: BTreeMap<(PackageId, String), PackageId>,
+    /// The line of `[dependencies]` that would add a package that is not one yet.
+    offers: BTreeMap<(PackageId, String), String>,
     /// The dependencies that only test files may import (PKG-18).
     for_tests: BTreeSet<(PackageId, String)>,
     /// The layers of each package (PKG-09).
     pub(super) layers: BTreeMap<PackageId, Vec<Layer>>,
+}
+
+/// The line of `[dependencies]` that would let a package import another package of the program.
+/// It is only used to say so in the message about an import that is not allowed (PKG-06).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Offer {
+    /// The name that imports start with.
+    pub name: String,
+    /// The line, such as `ui = { path = "../ui" }`.
+    pub entry: String,
 }
 
 /// Why a module that is not a test file cannot import something.
@@ -98,6 +110,21 @@ impl Modules {
     /// Lets the modules of `package` import those of `on` under `name`.
     pub fn depend(&mut self, package: PackageId, name: impl Into<String>, on: PackageId) {
         self.dependencies.insert((package, name.into()), on);
+    }
+
+    /// Remembers the lines of `[dependencies]` that would let `package` import other packages.
+    pub fn offer(&mut self, package: PackageId, offers: &[Offer]) {
+        for Offer { name, entry } in offers {
+            self.offers.insert((package, name.clone()), entry.clone());
+        }
+    }
+
+    /// The line of `[dependencies]` that would let the package of `from` import `name`, if it is
+    /// known (PKG-06).
+    #[must_use]
+    pub fn offer_for(&self, from: FileId, name: &str) -> Option<&str> {
+        let offer = self.offers.get(&(self.package_of(from), name.to_owned()));
+        offer.map(String::as_str)
     }
 
     /// Lets only the test files of `package` import the modules of `on` under `name`.

@@ -3710,6 +3710,14 @@ fn take(#0 text: String, #1 count: usize) text_take(#0, #1)
 fn skip(#0 text: String, #1 count: usize) text_skip(#0, #1)
 fn pad_start(#0 text: String, #1 count: usize, #2 fill: Char) text_pad_start(#0, #1, #2)
 fn pad_end(#0 text: String, #1 count: usize, #2 fill: Char) text_pad_end(#0, #1, #2)
+fn assert_panics[T, E](#0 body: fn() -> T does E) does E match catch_panic(#0) {
+  Some{_0: #1 message: String} => #1
+  None{} => panic("the function did not panic")
+}
+fn assert_panics_at[T, E](#0 place: String, #1 body: fn() -> T does E) does E match catch_panic(#1) {
+  Some{_0: #2 message: String} => #2
+  None{} => panic_at(#0, "the function did not panic")
+}
 fn impl Eq for ParseError.eq(#0 self: ParseError, #1 other: ParseError) match #0 {
   NotANumber{} => match #1 {
     NotANumber{} => true

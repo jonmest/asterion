@@ -1993,6 +1993,16 @@ fn pad_start(text: local String, count: local usize, fill: local Char) -> String
 fn pad_end(text: local String, count: local usize, fill: local Char) -> String
 ```
 
+## `std/testing`
+What only tests can do.
+
+```ml
+/// Runs `body`, which has to panic, and gives the message of the panic. Only a test can call it.
+///
+/// The `defer` expressions that are pending in `body` do not run, as in a program that panics.
+fn assert_panics[T, E](body: fn() -> T does E) -> String does E
+```
+
 ## `std/u16`
 Functions for `u16`.
 

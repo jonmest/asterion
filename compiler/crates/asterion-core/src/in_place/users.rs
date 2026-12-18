@@ -137,7 +137,10 @@ impl Region<'_> {
         let is_pure = effects.row.is_pure();
         let calls = matches!(
             function,
-            BuiltIn::ArraySortBy | BuiltIn::Async(_) | BuiltIn::HttpCallHandler
+            BuiltIn::ArraySortBy
+                | BuiltIn::Async(_)
+                | BuiltIn::HttpCallHandler
+                | BuiltIn::CatchPanic
         );
         match self.changers {
             Changers::Block => false,

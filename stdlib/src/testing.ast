@@ -1,0 +1,23 @@
+//! What only tests can do.
+
+extern "intrinsic" {
+  fn catch_panic[T, E](body: fn() -> T does E) -> Option[String] does E
+}
+
+/// Runs `body`, which has to panic, and gives the message of the panic. Only a test can call it.
+///
+/// The `defer` expressions that are pending in `body` do not run, as in a program that panics.
+pub fn assert_panics[T, E](body: fn() -> T does E) -> String does E {
+  match catch_panic(body) {
+    Some(message) => message
+    None => panic("the function did not panic")
+  }
+}
+
+/// `assert_panics`, for a caller that says where the call is (MODE-26).
+fn assert_panics_at[T, E](place: local String, body: fn() -> T does E) -> String does E {
+  match catch_panic(body) {
+    Some(message) => message
+    None => panic_at(place, "the function did not panic")
+  }
+}

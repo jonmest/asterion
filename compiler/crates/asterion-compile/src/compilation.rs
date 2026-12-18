@@ -15,7 +15,7 @@ use crate::trust::Audited;
 const PRELUDE: &str = include_str!("../../../../stdlib/src/prelude.ast");
 
 /// The other modules of the standard library.
-const LIBRARY: [(&str, &str); 31] = [
+const LIBRARY: [(&str, &str); 32] = [
     (
         "std/option",
         include_str!("../../../../stdlib/src/option.ast"),
@@ -65,6 +65,10 @@ const LIBRARY: [(&str, &str); 31] = [
     (
         "std/string",
         include_str!("../../../../stdlib/src/string.ast"),
+    ),
+    (
+        "std/testing",
+        include_str!("../../../../stdlib/src/testing.ast"),
     ),
     (
         "std/number",
@@ -205,6 +209,7 @@ fn parse<'symbols>(
             line: package.line,
             dependencies: package.dependencies,
             layers: package.layers,
+            offers: package.offers,
         });
     }
     Ok(Project {

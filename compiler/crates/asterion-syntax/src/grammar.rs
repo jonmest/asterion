@@ -4,6 +4,7 @@ mod atoms;
 mod calls;
 mod control;
 mod expressions;
+mod foreign;
 mod items;
 mod patterns;
 mod records;

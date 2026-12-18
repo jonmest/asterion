@@ -1,0 +1,7 @@
+extern "js" from "./page.js" {
+  pub fn embedded() -> String does ()
+  pub(pkg) fn count() -> i32 does ()
+  fn hidden() -> i32 does ()
+}
+pub type Id = { number: i32 }
+extern "js" { pub fn next(id: Id) -> Id does () }

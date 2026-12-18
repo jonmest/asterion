@@ -13,6 +13,8 @@ This is what programs need to call JavaScript. Everything else about the border 
   }
   ```
   The text after `from` names a JavaScript module. If it starts with `./`, it is a file in the folder of the Asterion module, or further inside.
+
+  A function in an `extern` block MAY have `pub` or `pub(pkg)` before `fn`, with the meaning that it has on any function (`[MOD-11]`); without one, it is visible only in its module. A visibility does not change what a package with `extern` declarations needs: `[PKG-11]` and `[PKG-12]` count the declarations of the package, whether they are visible to other packages or not, and a `pub` one is a public function of the package like any other (`[PKG-14]`).
 - **[FFI-02]** Every `extern` declaration SHALL specify explicit parameter types, return type, and effect row. Leaving out the row is a compile-time error.
 - **[FFI-03]** The empty row `does ()` claims that a foreign function is pure (e.g., deterministic math or formatting). The compiler trusts this claim and cannot verify it.
 - **[FFI-04]** An `extern` function is called like any other function, so calling one with effects requires those effects in the caller's row.
