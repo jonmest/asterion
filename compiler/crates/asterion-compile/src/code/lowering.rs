@@ -3,9 +3,7 @@
 use asterion_check::{Checked, Context, Need, Ty, TyId};
 use asterion_core::{Expr, LoopId, Pattern, Step, Variable, VariableId};
 use asterion_diag::{Diagnostics, ErrorReported, Location, ice};
-use asterion_resolve::{
-    Body, ExprId, LocalId, Mutability, Signature, SignatureKind, TypeDefinition,
-};
+use asterion_resolve::{Body, ExprId, Generic, LocalId, Mutability, SignatureKind, TypeDefinition};
 use asterion_span::{Arena, ItemId, NodeId, UnorderedMap};
 
 use crate::code::effects::handlers::Handler;
@@ -17,9 +15,10 @@ use crate::project::Project;
 pub(crate) struct Code<'code, 'program> {
     pub(crate) item: ItemId,
     pub(crate) project: &'code Project<'code>,
-    pub(crate) signature: &'code Signature,
+    /// The type parameters of the declaration, and then those of the clauses in its code.
+    pub(crate) generics: &'code [Generic],
     pub(crate) context: &'code Context<'program>,
-    /// What its type parameters have to implement.
+    /// What its type parameters have to implement, and then what those of clauses have to.
     pub(crate) needs: &'code [Need],
     pub(crate) body: &'code Body,
     pub(crate) checked: &'code Checked,
@@ -36,7 +35,7 @@ impl<'code, 'program> Code<'code, 'program> {
         Translation {
             project: self.project,
             context: self.context,
-            generics: &self.signature.generics,
+            generics: self.generics,
             needs: self.needs,
             types: &self.checked.types,
         }

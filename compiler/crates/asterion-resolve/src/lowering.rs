@@ -90,7 +90,7 @@ impl<'program> Lowering<'program> {
         lowering
     }
 
-    fn add_type_params(&mut self, generics: Option<&ast::GenericParams>) {
+    pub(crate) fn add_type_params(&mut self, generics: Option<&ast::GenericParams>) {
         let params = generics.into_iter().flat_map(ast::GenericParams::params);
         let names = params.filter_map(|param| param.name());
         let symbols = self.names.program.symbols;

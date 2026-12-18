@@ -51,7 +51,12 @@ impl Lowering<'_, '_> {
         if let asterion_resolve::Expr::Operation { effect, name } =
             self.code.body.expressions[function].content
         {
-            return self.operation_call(id, Operation { effect, name }, arguments);
+            let operation = Operation {
+                id: function,
+                effect,
+                name,
+            };
+            return self.operation_call(id, operation, arguments);
         }
         if let asterion_resolve::Expr::Resume = self.code.body.expressions[function].content {
             let &[value] = &self.values(arguments)?[..] else {

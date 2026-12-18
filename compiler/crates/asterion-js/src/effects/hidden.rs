@@ -1,7 +1,7 @@
 //! The parameters of generic functions that only exist in JavaScript.
 
 use asterion_core::{
-    Body, Effects, Evidence, Expr, Function, Implementation, Member, Program, Ty, Used,
+    Body, Clause, Effects, Evidence, Expr, Function, Implementation, Member, Program, Ty, Used,
 };
 use asterion_span::{ItemId, UnorderedMap, UnorderedSet};
 
@@ -22,10 +22,20 @@ pub(crate) struct Hidden {
     pub(crate) need: Need,
 }
 
+/// An operation of an effect.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+struct OperationKey {
+    effect: ItemId,
+    name: String,
+}
+
 /// The hidden parameters of all functions.
 #[derive(Debug, Default)]
 pub(crate) struct HiddenParameters {
     all: UnorderedMap<ItemId, Vec<Hidden>>,
+    /// For operations with type parameters of their own, those whose text a clause needs, by their
+    /// positions (EFF-02). A call passes them before the evidence.
+    operations: UnorderedMap<OperationKey, Vec<usize>>,
     /// The names of the associated types that are needed as text, such as `Item`. All
     /// implementations with such a type pass its text along.
     types: UnorderedSet<String>,
@@ -65,9 +75,16 @@ impl HiddenParameters {
             for function in &program.functions {
                 let types = result.types_in(uses_in(&function.body));
                 let types = types.into_iter().chain(keys_in(&function.body));
+                let types = types.chain(result.texts_of_operations(&function.body));
                 is_changed |= result.add_types(types.collect());
                 let needs = result.needs(function);
                 is_changed |= result.add(function.id, &needs);
+            }
+            let tests = program.tests.iter().map(|test| &test.body);
+            let functions = program.functions.iter().map(|function| &function.body);
+            let bodies = functions.chain(tests);
+            for body in bodies {
+                is_changed |= result.add_clauses(body);
             }
             for implementation in &program.implementations {
                 let chosen = implementation.types.iter();
@@ -84,6 +101,76 @@ impl HiddenParameters {
             }
         }
         result
+    }
+
+    /// The positions of the type parameters of an operation whose text a call passes on.
+    pub(crate) fn of_operation(&self, effect: ItemId, name: &str) -> &[usize] {
+        let key = OperationKey {
+            effect,
+            name: name.to_owned(),
+        };
+        self.operations.get(&key).map_or(&[], Vec::as_slice)
+    }
+
+    /// Notes the type parameters of clauses whose text their code needs. Returns whether one of them
+    /// is new.
+    fn add_clauses(&mut self, body: &Body) -> bool {
+        let mut is_changed = false;
+        for (_, expr) in body.expressions.iter() {
+            let Expr::Handle { handlers, .. } = expr else {
+                continue;
+            };
+            for handler in handlers {
+                let Ty::Effect { id, .. } = &body.variables[handler.variable].ty else {
+                    continue;
+                };
+                for clause in &handler.clauses {
+                    is_changed |= self.add_clause(body, *id, clause);
+                }
+            }
+        }
+        is_changed
+    }
+
+    /// Notes the type parameters of a clause whose text its code needs.
+    fn add_clause(&mut self, body: &Body, effect: ItemId, clause: &Clause) -> bool {
+        let names = clause.type_parameters.iter().enumerate();
+        let needed = names.filter(|(_, name)| self.needs_text(body, name));
+        let needed: Vec<_> = needed.map(|(position, _)| position).collect();
+        let key = OperationKey {
+            effect,
+            name: clause.operation.clone(),
+        };
+        let mut known = self.operations.get(&key).cloned().unwrap_or_default();
+        let count = known.len();
+        known.extend(needed);
+        known.sort_unstable();
+        known.dedup();
+        let is_changed = known.len() > count;
+        self.operations.insert(key, known);
+        is_changed
+    }
+
+    /// The type arguments of operations in the code that are passed on as text.
+    fn texts_of_operations<'program>(&self, body: &'program Body) -> Vec<&'program Ty> {
+        let mut found = Vec::new();
+        for (_, expr) in body.expressions.iter() {
+            let Expr::Perform {
+                operation,
+                types,
+                effects,
+                ..
+            } = expr
+            else {
+                continue;
+            };
+            let Some(Ty::Effect { id, .. }) = effects.row.parts().next() else {
+                continue;
+            };
+            let positions = self.of_operation(*id, operation).iter();
+            found.extend(positions.filter_map(|position| types.get(*position)));
+        }
+        found
     }
 
     pub(crate) fn of(&self, function: ItemId) -> &[Hidden] {
@@ -189,6 +276,10 @@ impl HiddenParameters {
 
     fn needs_text(&self, body: &Body, name: &str) -> bool {
         keys_in(body).any(|ty| has(ty, name))
+            || self
+                .texts_of_operations(body)
+                .iter()
+                .any(|ty| has(ty, name))
             || self.passes_on(uses_in(body), Need::Text, |ty| has(ty, name))
     }
 
@@ -231,6 +322,16 @@ impl HiddenParameters {
 /// Whether effects consist of those that a type parameter stands for, and others.
 fn is_mixed(row: &Ty, name: &str) -> bool {
     has_effect(row, name) && row.parts().count() > 1
+}
+
+/// The type arguments of the operations in the code (EFF-02).
+pub(crate) fn performed_types(body: &Body) -> impl Iterator<Item = &Ty> {
+    body.expressions.iter().flat_map(|(_, expr)| {
+        if let Expr::Perform { types, .. } = expr {
+            return &types[..];
+        }
+        &[]
+    })
 }
 
 /// The effects that the code of a function needs keys for.

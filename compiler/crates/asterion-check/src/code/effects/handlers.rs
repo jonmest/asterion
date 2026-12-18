@@ -292,6 +292,7 @@ impl<'program> Checker<'program, '_> {
             Some(Ty::Effect(_, arguments)) => arguments.clone(),
             _ => Box::default(),
         };
+        let arguments = self.clause_arguments(handled.effect, operation, &arguments, clause.node);
         let types = self.operation_types(handled.effect, &operation.function, &arguments);
         let (expected, found) = (types.parameters.len(), clause.parameters.len());
         if expected != found {
@@ -311,6 +312,7 @@ impl<'program> Checker<'program, '_> {
                 called: None,
             })
         };
+        let before = self.unifier.variable_count();
         self.scoped(|checker| {
             let parameters = types.parameters.iter().zip(&types.local);
             for (pattern, (ty, is_local)) in clause.parameters.iter().zip(parameters) {
@@ -321,6 +323,7 @@ impl<'program> Checker<'program, '_> {
             }
             checker.with_resume(resume, |checker| checker.expr(clause.value, Some(want)));
         });
+        self.check_escape(clause.node, before);
     }
 
     fn find_operation(&mut self, effect: ItemId, clause: &Clause) -> Option<&'program Operation> {

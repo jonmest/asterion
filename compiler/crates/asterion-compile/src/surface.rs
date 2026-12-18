@@ -6,8 +6,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use asterion_resolve::{
     Abstraction, Bound, FunctionSignature, Generic, Implementation, ItemKind, Mode, Modules,
-    PackageId, ParamId, Payload, Row, Signature, SignatureKind, Trait, TypeDefinition, TypeId,
-    TypeRef, Visibility,
+    Operation, PackageId, ParamId, Payload, Row, Signature, SignatureKind, Trait, TypeDefinition,
+    TypeId, TypeRef, Visibility,
 };
 use asterion_span::ItemId;
 
@@ -85,10 +85,9 @@ impl View<'_> {
                 format!("type{generics} = {}", writer.definition(definition))
             }
             SignatureKind::Effect(operations) => {
-                let operations = operations.iter().map(|operation| {
-                    let name = self.project.text(operation.name);
-                    format!("fn {name}{}", writer.function(&operation.function))
-                });
+                let operations = operations
+                    .iter()
+                    .map(|operation| writer.operation(operation));
                 format!("effect{generics} {{ {} }}", sorted(operations).join("; "))
             }
             SignatureKind::Trait(declared) => {
@@ -230,6 +229,13 @@ impl Writer<'_, '_> {
         } else {
             format!(" does {}", effects.join(", "))
         }
+    }
+
+    /// An operation, with its own type parameters (EFF-02).
+    fn operation(&self, operation: &Operation) -> String {
+        let name = self.view.project.text(operation.name);
+        let generics = self.generics(&operation.generics);
+        format!("fn {name}{generics}{}", self.function(&operation.function))
     }
 
     /// Parameters can be passed by name (EXP-08), so their names are part of a function.

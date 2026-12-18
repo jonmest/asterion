@@ -8,7 +8,7 @@ use asterion_span::{Arena, ArenaIndex, ItemId};
 use crate::built_in::BuiltIn;
 use crate::foreign::Foreign;
 use crate::pattern::Pattern;
-use crate::traits::{Implementation, Need, Trait, Used};
+use crate::traits::{Evidence, Implementation, Need, Trait, Used};
 use crate::ty::{Float, Integer, Number, Ty};
 
 /// An expression in a [`Body`].
@@ -285,6 +285,11 @@ pub enum Expr {
     Perform {
         /// The name of the operation.
         operation: String,
+        /// What the type parameters of the operation itself stand for (EFF-02).
+        types: Box<[Ty]>,
+        /// How they implement what they have to, in their order. The handler gets it before the
+        /// arguments.
+        evidence: Box<[Evidence]>,
         /// The arguments, in the order of the parameters.
         arguments: Box<[ExprId]>,
         /// The effect, which is the only one in the row.
@@ -374,6 +379,13 @@ pub struct Handler {
 pub struct Clause {
     /// The name of the operation.
     pub operation: String,
+    /// The names of the type parameters of the operation, which no other type parameter in the
+    /// body has (EFF-02).
+    pub type_parameters: Box<[String]>,
+    /// The evidence that [`Expr::Perform`] passes, for what the type parameters of the operation have
+    /// to implement. Each is a position after the needs of the function, which
+    /// [`Evidence::Parameter`] in the clause refers to.
+    pub evidence: Box<[usize]>,
     /// The variables for its arguments.
     pub parameters: Box<[VariableId]>,
     /// The code. Its effects go to the handlers around the `Handle`.

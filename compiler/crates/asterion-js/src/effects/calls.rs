@@ -336,13 +336,8 @@ impl Code<'_> {
 
     pub(crate) fn effect(&self, id: ExprId, depth: usize) -> String {
         let expr = &self.body.expressions[id];
-        if let Expr::Perform {
-            operation,
-            arguments,
-            effects,
-        } = expr
-        {
-            return self.perform(operation, arguments, effects, depth);
+        if let Expr::Perform { .. } = expr {
+            return self.perform(id, depth);
         }
         if matches!(expr, Expr::Handle { .. }) {
             return self.handle(id, depth);
@@ -366,20 +361,41 @@ impl Code<'_> {
         String::new()
     }
 
-    /// Calls a handler.
-    fn perform(
-        &self,
-        operation: &str,
-        arguments: &[ExprId],
-        effects: &Effects,
-        depth: usize,
-    ) -> String {
+    /// Calls a handler. Evidence for the type parameters of the operation comes first (EFF-02).
+    fn perform(&self, id: ExprId, depth: usize) -> String {
+        let Expr::Perform {
+            operation,
+            types,
+            evidence,
+            arguments,
+            effects,
+        } = &self.body.expressions[id]
+        else {
+            return String::new();
+        };
+        let id = if let Some(Ty::Effect { id, .. }) = effects.row.parts().next() {
+            Some(*id)
+        } else {
+            None
+        };
+        let texts = id.map(|id| self.shared.hidden.of_operation(id, operation));
+        let texts = texts.unwrap_or_default().iter();
+        let texts = texts.filter_map(|position| types.get(*position));
+        let texts = texts.map(|ty| self.shared.keys.argument(ty));
         let handler = effects.row.parts().next().map(|effect| {
             let known = self.handler(effects, effect).map(str::to_owned);
             known.unwrap_or_else(|| format!("{HANDLERS}[{}]", self.shared.keys.text(effect)))
         });
         let handler = handler.unwrap_or_else(|| "undefined".to_owned());
-        let arguments = self.list(arguments, depth);
+        let scope = self.scope();
+        let evidence = evidence
+            .iter()
+            .map(|evidence| self.shared.evidence(evidence, scope));
+        let mut evidence: Vec<_> = texts.chain(evidence).collect();
+        if !arguments.is_empty() {
+            evidence.push(self.list(arguments, depth));
+        }
+        let arguments = evidence.join(", ");
         let env = self.env();
         let site = CallSite {
             body: self.body,

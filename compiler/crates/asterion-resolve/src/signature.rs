@@ -147,6 +147,9 @@ pub struct FunctionSignature {
 pub struct Operation {
     /// Its name.
     pub name: Symbol,
+    /// Its own type parameters (EFF-02). Their positions come after those of the effect and of the
+    /// operations before it, so that a position has one meaning in the whole effect.
+    pub generics: Vec<Generic>,
     /// Its parameters, result, and effects.
     pub function: FunctionSignature,
     /// Its place.
@@ -330,7 +333,7 @@ impl Lowering<'_> {
         Bound { of, bindings, node }
     }
 
-    fn function(&mut self, function: &ast::Fn, parent: &Parent) -> FunctionSignature {
+    pub(crate) fn function(&mut self, function: &ast::Fn, parent: &Parent) -> FunctionSignature {
         let list = function.params();
         let params = || list.iter().flat_map(ast::ParamList::params);
         self.check_unique("parameters", params().filter_map(|param| param.name()));
@@ -430,30 +433,5 @@ impl Lowering<'_> {
             function: derived.function().map(|name| self.symbol(&name)),
             node,
         }
-    }
-
-    fn operations(&mut self, list: Option<ast::MemberList>) -> Vec<Operation> {
-        let list = list.into_iter().flat_map(|list| list.functions());
-        let functions: Vec<ast::Fn> = list.collect();
-        let names = functions.iter().filter_map(ast::Fn::name);
-        self.check_unique("operations", names);
-        let mut operations = Vec::new();
-        for function in &functions {
-            let Some(name) = function.name() else {
-                continue;
-            };
-            let node = self.node(name.clone());
-            if function.generics().is_some() {
-                let message = "operations with type parameters are not supported yet";
-                self.error(SpecRule::EFF_01, node, message);
-                continue;
-            }
-            operations.push(Operation {
-                name: self.symbol(&name),
-                function: self.function(function, &Parent::File),
-                node,
-            });
-        }
-        operations
     }
 }

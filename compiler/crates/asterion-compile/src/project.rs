@@ -4,13 +4,13 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::iter;
 
-use asterion_check::{Checked, Context, Implementations, Need};
+use asterion_check::{Checked, ClauseTypes, Context, Implementations, Need};
 use asterion_core::{Foreign, Function, Program, Shape, Test};
 use asterion_diag::Diagnostics;
 use asterion_resolve as resolve;
 use asterion_resolve::{
-    Body, EffectNames, Item, ItemKind, ItemTree, Layer, ModuleScope, Modules, Names, PackageId,
-    Signature, SignatureKind,
+    Body, EffectNames, Generic, Item, ItemKind, ItemTree, Layer, ModuleScope, Modules, Names,
+    PackageId, Signature, SignatureKind,
 };
 use asterion_span::{FileId, ItemId, Symbol, SymbolTable, UnorderedMap};
 
@@ -297,12 +297,15 @@ impl Project<'_> {
                 continue;
             };
             let needs = asterion_check::needs(id, signature, &context);
+            let clauses = asterion_check::needs_of_clauses(&checked.clause_types, &context);
+            let all_needs: Vec<Need> = needs.iter().copied().chain(clauses).collect();
+            let generics = self.with_clause_types(signature, &checked.clause_types);
             let code = Code {
                 item: id,
                 project: self,
-                signature,
+                generics: &generics,
                 context: &context,
-                needs: &needs,
+                needs: &all_needs,
                 body,
                 checked,
             };
@@ -349,6 +352,21 @@ impl Project<'_> {
             parameters,
             result,
         })
+    }
+
+    /// A declaration's type parameters, and those of its clauses under new names: `T$2` (EFF-02).
+    fn with_clause_types(&self, signature: &Signature, clauses: &[ClauseTypes]) -> Vec<Generic> {
+        let mut generics = signature.generics.clone();
+        for clause in clauses {
+            for (position, generic) in (clause.first..).zip(&clause.generics) {
+                let name = format!("{}${position}", self.text(generic.name));
+                generics.push(Generic {
+                    name: self.symbols.intern(&name),
+                    ..generic.clone()
+                });
+            }
+        }
+        generics
     }
 
     /// Adds a function or test.

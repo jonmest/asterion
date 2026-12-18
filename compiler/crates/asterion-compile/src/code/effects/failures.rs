@@ -70,6 +70,8 @@ impl Lowering<'_, '_> {
         let err = self.case("Err", "error", parts.error, node)?;
         let raise = Expr::Perform {
             operation: "raise".to_owned(),
+            types: Box::default(),
+            evidence: Box::default(),
             arguments: [err.value].into(),
             effects,
         };

@@ -121,9 +121,10 @@ impl<'program> Code<'program> {
         let hidden_parameters = own.map_or_else(Vec::new, |own| {
             shared.hidden_parameters(own.id, &own.type_parameters)
         });
-        let evidence = own.map_or_else(Vec::new, |own| {
+        let mut evidence = own.map_or_else(Vec::new, |own| {
             shared.evidence_parameters(own.id, &own.type_parameters)
         });
+        handlers::name_clause_evidence(body, &mut evidence, &mut names);
         let root_env = own.map_or_else(WaitEnv::default, |own| {
             shared.waiting.function_env(own.id, waiting)
         });
@@ -193,6 +194,13 @@ impl<'program> Code<'program> {
     /// What evidence in the code refers to.
     pub(crate) fn scope(&self) -> Scope<'_> {
         Scope::new(&self.evidence)
+    }
+
+    /// The name of a parameter for evidence, also of a clause.
+    pub(crate) fn evidence_name(&self, position: usize) -> &str {
+        self.evidence
+            .get(position)
+            .map_or("undefined", String::as_str)
     }
 
     pub(crate) fn statements(&self, id: ExprId, target: Target, depth: usize) -> String {

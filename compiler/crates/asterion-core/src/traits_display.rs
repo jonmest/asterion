@@ -77,7 +77,7 @@ impl Program {
         )
     }
 
-    fn all_evidence(&self, evidence: &[Evidence]) -> String {
+    pub(crate) fn all_evidence(&self, evidence: &[Evidence]) -> String {
         if evidence.is_empty() {
             return String::new();
         }

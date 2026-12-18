@@ -4,10 +4,10 @@ use std::mem;
 
 use asterion_diag::{ErrorReported, Report};
 use asterion_resolve::{Expr, ExprId, LocalId, PatternId};
-use asterion_span::{NodeId, UnorderedMap, UnorderedSet};
+use asterion_span::{ItemId, NodeId, Symbol, UnorderedMap, UnorderedSet};
 use asterion_spec::SpecRule;
 
-use crate::checked::{Checked, ConstantUse, Creator, Evidence, Use};
+use crate::checked::{Checked, ConstantUse, Creator, Evidence, Performed, Use};
 use crate::checker::Checker;
 use crate::types::ty::{TyId, Types};
 use crate::types::unify::Mismatch;
@@ -22,6 +22,20 @@ pub(crate) struct TypeAt {
 pub(crate) struct UseAt {
     pub(crate) id: ExprId,
     pub(crate) used: Use,
+}
+
+/// An operation with type parameters of its own, where it is used (EFF-02).
+pub(crate) struct OperationUse {
+    pub(crate) id: ExprId,
+    pub(crate) effect: ItemId,
+    pub(crate) name: Symbol,
+    /// What the type parameters of the effect and of the operation stand for, by their positions.
+    pub(crate) arguments: Box<[TyId]>,
+    /// The position of the first type parameter of the operation itself.
+    pub(crate) first: usize,
+    /// How they implement what the operation needs, once that is found out.
+    pub(crate) evidence: Box<[Evidence]>,
+    pub(crate) node: NodeId,
 }
 
 /// Several types that belong to an expression.
@@ -39,6 +53,7 @@ pub(crate) struct Found {
     pub(crate) created: UnorderedMap<ExprId, Creator>,
     pub(crate) expected: UnorderedMap<PatternId, Creator>,
     pub(crate) functions: Vec<UseAt>,
+    pub(crate) operations: Vec<OperationUse>,
     pub(crate) arguments: UnorderedMap<ExprId, Box<[usize]>>,
     pub(crate) effects: Vec<TypeAt>,
     pub(crate) caught: Vec<TypeAt>,
@@ -124,6 +139,11 @@ impl Checker<'_, '_> {
             checked.functions.insert(id, used.clone());
             checked.uses.push(used);
         }
+        for used in mem::take(&mut found.operations) {
+            let (id, performed) = self.finish_operation(used, &mut checked.types, &mut done);
+            checked.performed.insert(id, performed);
+        }
+        checked.clause_types.clone_from(&self.clause_types);
         self.collect_effects(&found, &mut checked, &mut done);
         for (_, expr) in self.body.expressions.iter() {
             if let Expr::Const(item) = expr.content {
@@ -135,6 +155,32 @@ impl Checker<'_, '_> {
         checked.expected = found.expected;
         checked.arguments = found.arguments;
         checked
+    }
+
+    /// The types of an operation with type parameters of its own, where it is used (EFF-02).
+    fn finish_operation(
+        &mut self,
+        used: OperationUse,
+        types: &mut Types,
+        done: &mut UnorderedMap<TyId, TyId>,
+    ) -> (ExprId, Performed) {
+        let OperationUse {
+            id,
+            mut evidence,
+            node,
+            ..
+        } = used;
+        let own = used.arguments.iter().skip(used.first);
+        let arguments = own.map(|ty| self.finish_type(*ty, types, done, node));
+        let arguments = arguments.collect();
+        for evidence in &mut evidence {
+            self.finish_evidence(evidence, types, done, node);
+        }
+        let performed = Performed {
+            arguments,
+            evidence,
+        };
+        (id, performed)
     }
 
     fn finish_evidence(

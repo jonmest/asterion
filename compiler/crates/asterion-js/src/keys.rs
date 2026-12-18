@@ -40,6 +40,7 @@ impl Keys {
         let tests = program.tests.iter().map(|test| &test.body);
         for body in functions.chain(tests) {
             let arguments = hidden::uses_in(body).flat_map(|used| used.types);
+            let arguments = arguments.chain(hidden::performed_types(body));
             for ty in hidden::keys_in(body).chain(arguments) {
                 keys.name_types(ty, &mut names);
             }

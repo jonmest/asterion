@@ -98,7 +98,7 @@ impl Lowering<'_, '_> {
             return self.closure(id, closure);
         }
         if let asterion_resolve::Expr::Operation { effect, name } = *content {
-            return self.operation(id, Operation { effect, name });
+            return self.operation(Operation { id, effect, name });
         }
         if let asterion_resolve::Expr::Handle {
             value,

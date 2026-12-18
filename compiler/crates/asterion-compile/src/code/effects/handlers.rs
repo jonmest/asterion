@@ -22,14 +22,25 @@ pub(crate) struct Handler {
 /// `Store.load`
 #[derive(Clone, Copy)]
 pub(crate) struct Operation {
+    /// The name `Store.load` in the code.
+    pub(crate) id: ExprId,
     pub(crate) effect: ItemId,
     pub(crate) name: Symbol,
+}
+
+/// The type parameters of an operation itself, where it is called (EFF-02).
+#[derive(Default)]
+struct OwnTypes {
+    types: Box<[asterion_core::Ty]>,
+    evidence: Box<[asterion_core::Evidence]>,
 }
 
 /// The effects of an operation that is called.
 struct Performed {
     /// The effect that it belongs to.
-    own: Effects,
+    effect: Effects,
+    /// What its own type parameters stand for, and how they implement what they have to (EFF-02).
+    own: OwnTypes,
     /// How it can fail.
     failure: Option<Failure>,
 }
@@ -82,7 +93,8 @@ impl Lowering<'_, '_> {
         let (Some(row), Some(ok)) = (row, ok) else {
             return Err(self.broken(node, "an operation was not checked"));
         };
-        let performed = self.performed(row, ok, operation, node)?;
+        let mut performed = self.performed(row, ok, operation, node)?;
+        performed.own = self.own_types(operation.id)?;
         let performed = self.perform(operation, performed, arguments, node)?;
         Ok(self.after(steps, performed))
     }
@@ -112,8 +124,26 @@ impl Lowering<'_, '_> {
                 failure = Some(Failure { parts, effects });
             }
         }
-        let own = own.ok_or_else(|| self.broken(node, "an operation has no effect"))?;
-        Ok(Performed { own, failure })
+        let effect = own.ok_or_else(|| self.broken(node, "an operation has no effect"))?;
+        Ok(Performed {
+            effect,
+            own: OwnTypes::default(),
+            failure,
+        })
+    }
+
+    /// The type arguments of an operation itself, and their evidence, where it is used.
+    fn own_types(&mut self, id: ExprId) -> Result<OwnTypes, ErrorReported> {
+        let Some(performed) = self.code.checked.performed.get(&id) else {
+            return Ok(OwnTypes::default());
+        };
+        let translation = self.code.translation();
+        let types = translation.all(&performed.arguments);
+        let evidence = translation.all_evidence(&performed.evidence);
+        let (Some(types), Some(evidence)) = (types, evidence) else {
+            return Err(self.broken(self.node(id), "an operation is not in Core"));
+        };
+        Ok(OwnTypes { types, evidence })
     }
 
     // [EFF-44]
@@ -124,11 +154,17 @@ impl Lowering<'_, '_> {
         arguments: Box<[asterion_core::ExprId]>,
         node: NodeId,
     ) -> Result<Expr, ErrorReported> {
-        let Performed { own, failure } = performed;
+        let Performed {
+            effect,
+            own,
+            failure,
+        } = performed;
         let perform = Expr::Perform {
             operation: self.code.project.text(operation.name),
+            types: own.types,
+            evidence: own.evidence,
             arguments,
-            effects: own,
+            effects: effect,
         };
         let Some(Failure { parts, effects }) = failure else {
             return Ok(perform);
@@ -138,11 +174,8 @@ impl Lowering<'_, '_> {
     }
 
     /// `Store.load` without arguments after it.
-    pub(crate) fn operation(
-        &mut self,
-        id: ExprId,
-        operation: Operation,
-    ) -> Result<Expr, ErrorReported> {
+    pub(crate) fn operation(&mut self, operation: Operation) -> Result<Expr, ErrorReported> {
+        let id = operation.id;
         let node = self.node(id);
         let (ty, Some(Ty::Function(function))) = (self.ty_of(id)?, self.code.ty(id)) else {
             return Err(self.broken(node, "an operation is not a function"));
@@ -163,7 +196,9 @@ impl Lowering<'_, '_> {
         let around = mem::take(&mut self.handlers);
         let performed = self.performed(function.row, function.result, operation, node);
         self.handlers = around;
-        let value = self.perform(operation, performed?, arguments, node)?;
+        let mut performed = performed?;
+        performed.own = self.own_types(id)?;
+        let value = self.perform(operation, performed, arguments, node)?;
         Ok(Expr::Closure {
             parameters: variables,
             effects: *effects,
@@ -222,9 +257,40 @@ impl Lowering<'_, '_> {
         let Parameters { variables, steps } = self.parameters(clause.parameters.iter().copied())?;
         Ok(asterion_core::Clause {
             operation: self.code.project.text(clause.operation),
+            type_parameters: self.clause_type_parameters(clause.node),
+            evidence: self.clause_evidence(clause.node),
             parameters: variables.into(),
             value: self.after_steps(steps, clause.value)?,
         })
+    }
+
+    /// The names of the type parameters of a clause (EFF-02).
+    fn clause_type_parameters(&self, clause: NodeId) -> Box<[String]> {
+        let mut all = self.code.checked.clause_types.iter();
+        let Some(own) = all.find(|own| own.node == clause) else {
+            return Box::default();
+        };
+        let generics = self
+            .code
+            .generics
+            .iter()
+            .skip(own.first)
+            .take(own.generics.len());
+        generics
+            .map(|generic| self.code.project.text(generic.name))
+            .collect()
+    }
+
+    /// The positions of the needs of the type parameters of a clause (EFF-02).
+    fn clause_evidence(&self, clause: NodeId) -> Box<[usize]> {
+        let mut all = self.code.checked.clause_types.iter();
+        let Some(own) = all.find(|own| own.node == clause) else {
+            return Box::default();
+        };
+        let range = own.first..own.first + own.generics.len();
+        let needs = self.code.needs.iter().enumerate();
+        let needs = needs.filter(|(_, need)| range.contains(&need.parameter));
+        needs.map(|(position, _)| position).collect()
     }
 
     fn on_return(&mut self, clause: ReturnClause) -> Result<Return, ErrorReported> {

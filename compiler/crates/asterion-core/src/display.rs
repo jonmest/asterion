@@ -7,10 +7,10 @@ use asterion_span::ItemId;
 use crate::foreign::Foreign;
 use crate::pattern::{Length, Pattern};
 use crate::tree::{
-    Arithmetic, Arm, Body, Comparison, Effects, Expr, ExprId, Field, Handler, Literal, PatternId,
-    Program, Return, Step, VariableId,
+    Arithmetic, Arm, Body, Clause, Comparison, Effects, Expr, ExprId, Field, Handler, Literal,
+    PatternId, Program, Return, Step, VariableId,
 };
-use crate::ty::After;
+use crate::ty::{After, TypeArguments};
 
 impl Display for Program {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
@@ -198,6 +198,8 @@ impl Code<'_> {
         let expr = &self.body.expressions[id];
         if let Expr::Perform {
             operation,
+            types,
+            evidence,
             arguments,
             effects,
         } = expr
@@ -206,7 +208,9 @@ impl Code<'_> {
             for effect in effects.row.parts() {
                 write!(f, "{effect}.")?;
             }
-            self.call(f, operation, arguments, depth)?;
+            let evidence = self.program.all_evidence(evidence);
+            let operation = format!("{operation}{}{evidence}", TypeArguments(types));
+            self.call(f, &operation, arguments, depth)?;
             handlers(f, effects)?;
         }
         if let Expr::Try { handler, value } = expr {
@@ -231,7 +235,7 @@ impl Code<'_> {
                 for clause in clauses {
                     new_line(f, depth + 2)?;
                     let parameters = self.parameters(&clause.parameters);
-                    write!(f, "{}({parameters}) => ", clause.operation)?;
+                    write!(f, "{}({parameters}) => ", clause_head(clause))?;
                     self.write(f, clause.value, depth + 2)?;
                 }
             }
@@ -463,6 +467,22 @@ impl Comparison {
             Self::GreaterOrEqual => "greater_or_equal",
         }
     }
+}
+
+/// The name of the operation of a clause, with its type parameters and evidence (EFF-02).
+fn clause_head(clause: &Clause) -> String {
+    let mut head = clause.operation.clone();
+    if !clause.type_parameters.is_empty() {
+        head = format!("{head}[{}]", clause.type_parameters.join(", "));
+    }
+    if !clause.evidence.is_empty() {
+        let evidence = clause
+            .evidence
+            .iter()
+            .map(|position| format!("#{position}"));
+        head = format!("{head} by {{{}}}", evidence.collect::<Vec<_>>().join(", "));
+    }
+    head
 }
 
 #[cfg(test)]

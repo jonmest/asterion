@@ -1,0 +1,73 @@
+---
+source: crates/asterion-check/tests/it/cases.rs
+expression: "report(include_str!(\"../cases/operation_types.txt\"))"
+---
+effect Clash[T] { fn get[T]() -> T }
+=> main:1 error[MOD-29] `T`: the effect already has a type parameter called `T`
+
+effect Twice { fn get[T, T]() -> T }
+=> main:1 error[MOD-29] `T`: there are two type parameters called `T` [line 1: the first one]
+
+effect Keep { fn keep[once T](value: T) -> Unit }
+=> main:1 error[MODE-01] `T`: `once` is not supported yet
+
+effect Fixed { fn run[I: Iter[Item = i32]](items: I) -> Unit }
+=> main:1 error[TYP-34] `Iter[Item = i32]`: bounds that fix types in operations are not supported yet
+
+effect Inner { fn item[I: Iter](items: I) -> I.Item }
+=> main:1 error[TYP-34] `I`: types of type parameters of operations are not supported yet
+
+effect Rows { fn run[E](code: fn() -> Unit does E) -> Unit }
+=> main:1 error[EFF-02] `E`: type parameters of operations that stand for effects are not supported yet
+
+effect Bounded { fn put[T: NoFail](value: T) -> Unit }
+=> main:1 error[EFF-45] `NoFail`: `NoFail` is only for effects, but `T` stands for a type
+
+effect Store { fn put[T: Debug](value: T) -> Unit }
+fn a() -> Unit does Store { Store.put(fn() 1) }
+=> main:2 error[TYP-20] `Store.put`: `fn() -> i32` does not implement `Debug` (the operation needs this for its type parameter `T`)
+
+effect Store { fn put[T: Debug](value: T) -> Unit }
+fn a[V](value: V) -> Unit does Store { Store.put(value) }
+=> main:2 error[TYP-20] `Store.put`: `V` does not implement `Debug` (write `V: Debug` where `V` is declared)
+
+effect Store { fn put[T](value: T) -> Unit }
+fn a() -> Unit {
+  let mut saved = []
+  handle Store.put(1) {
+    Store.put(value) => {
+      saved = [value]
+      resume(())
+    }
+  }
+  let _ = saved
+}
+=> main:5 error[EFF-02] `put`: a value whose type contains `T` cannot leave this clause, because `T` stands for another type in each call of the operation
+
+effect Store { fn put[T](value: T) -> Unit }
+fn a() -> Unit {
+  let found = handle {
+    Store.put(1)
+    Fail.raise(())
+  } {
+    Store.put(value) => Some(value)
+    Fail.raise(_) => None
+  }
+  let _ = found
+}
+=> main:7 error[EFF-02] `put`: a value whose type contains `T` cannot leave this clause, because `T` stands for another type in each call of the operation
+
+effect Store { fn put[T](value: T) -> Unit }
+fn a() -> Unit {
+  handle Store.put(1) {
+    Store.put(value) => {
+      let _ = value.debug()
+      resume(())
+    }
+  }
+}
+=> main:5 error[EXP-39] `value.debug()`: there is no function `debug` for the type `T` (write `T: Debug` where `T` is declared) [line 73: `Debug` has this function]
+
+effect Store { fn put[T](value: T) -> Unit }
+fn a() -> Unit { handle Store.put(1) { Store.put(value) => resume(value) } }
+=> main:2 error[EFF-12] `value`: the answer of `put` should be `Unit`, but is `T`

@@ -4,7 +4,8 @@
 //! that a clause does, its function returns the answer. Otherwise it is a generator: `yield` gives
 //! the answer, and the runtime continues it when the code in the `handle` is done.
 
-use asterion_core::{Body, Clause, Expr, ExprId, Handler, Return};
+use asterion_core::{Body, Clause, Expr, ExprId, Handler, Return, Ty};
+use asterion_span::ItemId;
 use asterion_span::UnorderedSet;
 
 use crate::code::loops::{Around, FrameState};
@@ -12,10 +13,32 @@ use crate::code::statements;
 use crate::code::statements::{Code, Target};
 use crate::effects::calls::InnerFunction;
 use crate::effects::waiting::{Branch, Mode, ResumeStyle, WaitEnv};
+use crate::keys;
+use crate::names::Names;
 
 /// The functions from the runtime that clauses use.
 pub(crate) const STOP: &str = "$stop";
 pub(crate) const PAUSE: &str = "$pause";
+
+/// Names the evidence that the clauses of operations with type parameters get (EFF-02). Its
+/// positions come after those of the function.
+pub(crate) fn name_clause_evidence(body: &Body, evidence: &mut Vec<String>, names: &mut Names) {
+    for (_, expr) in body.expressions.iter() {
+        let Expr::Handle { handlers, .. } = expr else {
+            continue;
+        };
+        let clauses = handlers.iter().flat_map(|handler| &handler.clauses);
+        let positions = clauses.flat_map(|clause| &clause.evidence);
+        for position in positions {
+            if evidence.len() <= *position {
+                evidence.resize(*position + 1, "undefined".to_owned());
+            }
+            if let Some(name) = evidence.get_mut(*position) {
+                *name = names.unique("evidence");
+            }
+        }
+    }
+}
 
 /// Finds the expressions that contain one like this, but not in a closure or another function.
 pub(crate) fn containing(body: &Body, is_one: impl Fn(&Expr) -> bool) -> UnorderedSet<ExprId> {
@@ -185,20 +208,39 @@ impl Code<'_> {
     /// A handler as an object.
     fn object(&self, handler: &Handler, kind: HandleKind, depth: usize) -> String {
         let space = statements::indent(depth);
+        let effect = if let Ty::Effect { id, .. } = &self.body.variables[handler.variable].ty {
+            Some(*id)
+        } else {
+            None
+        };
         let clauses = handler.clauses.iter();
-        let clauses = clauses.map(|clause| self.clause(clause, kind, depth + 1));
+        let clauses = clauses.map(|clause| self.clause(clause, effect, kind, depth + 1));
         let clauses: String = clauses.collect();
         format!("{space}{{\n{clauses}{space}}},\n")
     }
 
-    fn clause(&self, clause: &Clause, kind: HandleKind, depth: usize) -> String {
+    fn clause(
+        &self,
+        clause: &Clause,
+        effect: Option<ItemId>,
+        kind: HandleKind,
+        depth: usize,
+    ) -> String {
         let space = statements::indent(depth);
         let Clause {
             operation,
+            evidence,
             parameters,
             value,
+            ..
         } = clause;
-        let parameters = self.variables(parameters).join(", ");
+        let texts = self.clause_texts(clause, effect);
+        let evidence = evidence
+            .iter()
+            .map(|position| self.evidence_name(*position).to_owned());
+        let parameters = self.variables(parameters).into_iter().map(str::to_owned);
+        let parameters = texts.into_iter().chain(evidence).chain(parameters);
+        let parameters = parameters.collect::<Vec<_>>().join(", ");
         // Without brackets, this name would set something else.
         let name = if operation == "__proto__" {
             format!("[\"{operation}\"]")
@@ -236,6 +278,21 @@ impl Code<'_> {
         } else {
             format!("{space}{name}: {PAUSE}({generator}),\n")
         }
+    }
+
+    /// The parameters for the text of the type parameters of the operation that its code needs.
+    fn clause_texts(&self, clause: &Clause, effect: Option<ItemId>) -> Vec<String> {
+        let Some(effect) = effect else {
+            return Vec::new();
+        };
+        let names = &clause.type_parameters;
+        let positions = self
+            .shared
+            .hidden
+            .of_operation(effect, &clause.operation)
+            .iter();
+        let names = positions.filter_map(|position| names.get(*position));
+        names.map(|name| keys::parameter(name)).collect()
     }
 
     /// Whether nothing happens after a `resume`.

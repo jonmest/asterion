@@ -1,0 +1,119 @@
+// An operation can have type parameters of its own. Its handler works for every type: in the
+// clause, the type is not known, and only its bounds say what can be done with it.
+
+import std/async with Async
+import std/clock with Duration
+
+effect Store {
+  fn put[T: Debug](key: String, value: T) -> Unit
+  fn pick[T](items: Array[T]) -> Option[T]
+}
+
+fn show[X: Debug](value: X) -> String { value.debug() }
+
+fn fill() -> Option[String] does Store {
+  Store.put("number", 1)
+  Store.put("text", "two")
+  Store.put("list", [true, false])
+  let nothing: Option[i32] = Store.pick([])
+  if nothing != None { Store.put("never", 0) }
+  Store.pick(["x", "y"])
+}
+
+fn put_both[V: Debug](first: V, second: V) -> Unit does Store {
+  Store.put("first", first)
+  Store.put("both", [first, second])
+}
+
+fn keep_all[R, E](code: fn() -> R does (Store, E)) -> (R, Array[String]) does E {
+  let mut seen: Array[String] = []
+  let result = handle code() {
+    Store.put(key, value) => {
+      seen = seen.push("${key}=${show(value)}")
+      resume(())
+    }
+    Store.pick(items) => resume(items.first())
+  }
+  (result, seen)
+}
+
+test "a call of an operation finds its type arguments, also from the expected type" {
+  let (result, seen) = keep_all(fill)
+  assert(result == Some("x"))
+  assert(seen == ["number=1", "text=\"two\"", "list=[true, false]"])
+}
+
+test "a generic function passes on what its type parameter implements" {
+  let (_, seen) = keep_all(fn() put_both(3, 4))
+  assert(seen == ["first=3", "both=[3, 4]"])
+}
+
+test "an operation with type parameters can be a value" {
+  let (result, _) = keep_all(fn() {
+    let pick_number: fn(Array[i32]) -> Option[i32] does Store = Store.pick
+    pick_number([5, 6])
+  })
+  assert(result == Some(5))
+}
+
+test "a clause can work after resume, and stop the code" {
+  let mut after: Array[String] = []
+  let result = handle fill() {
+    Store.put(key, value) => {
+      let rest = resume(())
+      after = after.push("${key}:${value.debug()}")
+      rest
+    }
+    Store.pick(items) => if items.len() == 0 { resume(None) } else { Some("stopped") }
+  }
+  assert(result == Some("stopped"))
+  assert(after == ["list:[true, false]", "text:\"two\"", "number:1"])
+}
+
+effect Check {
+  fn take[T](items: Array[T]) -> T does Fail[String]
+  fn reject[T: Debug](value: T) -> Unit does Fail[T]
+}
+
+fn take_first() -> i32 does Check, Fail[String] { Check.take([7, 8]) + Check.take([]) }
+
+fn with_check[R, E](code: fn() -> R does (Check, E)) -> R does E {
+  handle code() {
+    Check.take(items) => match items.first() {
+      Some(item) => resume(Ok(item))
+      None => resume(Err("empty"))
+    }
+    Check.reject(value) => resume(Err(value))
+  }
+}
+
+test "an operation with type parameters can fail" {
+  let result: Result[i32, String] = try with_check(take_first)
+  assert(result == Err("empty"))
+  let first: Result[i32, String] = try with_check(fn() Check.take([7]))
+  assert(first == Ok(7))
+  let rejected: Result[Unit, i64] = try with_check(fn() Check.reject(12))
+  assert(rejected == Err(12))
+}
+
+fn slow_fill() -> (Option[String], Array[String]) does Async {
+  let mut waited: Array[String] = []
+  let result = handle fill() {
+    Store.put(key, value) => {
+      Async.sleep(Duration.millis(5))
+      waited = waited.push("${key}=${value.debug()}")
+      resume(())
+    }
+    Store.pick(items) => {
+      Async.sleep(Duration.millis(1))
+      resume(items.first())
+    }
+  }
+  (result, waited)
+}
+
+test "a clause of an operation with type parameters can wait" {
+  let (result, waited) = async.simulate(slow_fill)
+  assert(result == Some("x"))
+  assert(waited == ["number=1", "text=\"two\"", "list=[true, false]"])
+}

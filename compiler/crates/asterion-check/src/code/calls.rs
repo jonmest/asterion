@@ -158,7 +158,7 @@ impl Checker<'_, '_> {
         if let Expr::Function(item) = *content {
             Some(self.function(id, item, node))
         } else if let Expr::Operation { effect, name } = *content {
-            Some(self.operation(effect, name, node))
+            Some(self.operation(id, effect, name, node))
         } else if let Expr::FunctionOf { of, name } = *content {
             Some(match of {
                 FunctionOwner::Trait(of) => self.function_of_trait(id, of, name, node),

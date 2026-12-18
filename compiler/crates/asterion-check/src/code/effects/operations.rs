@@ -1,18 +1,20 @@
 //! Operations such as `Store.load`, and which version of an effect is meant.
 
-use asterion_resolve::FunctionSignature;
+use asterion_resolve::{ExprId, FunctionSignature};
 use asterion_span::{ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
 
 use crate::checker::Checker;
 use crate::code::calls::Callable;
+use crate::code::effects::generics;
 use crate::code::effects::scopes::{Performed, Scope};
+use crate::found::OperationUse;
 use crate::types::parameters;
 use crate::types::rows::Effects;
 use crate::types::ty::{Row, Ty, TyId};
 use crate::types::unify::Comparison;
 use crate::types::written;
-use crate::types::written::{FunctionTypes, Source, Written};
+use crate::types::written::{FunctionTypes, Written};
 
 /// An effect that code around a call handles.
 #[derive(Debug, Clone, Copy)]
@@ -38,6 +40,7 @@ impl Checker<'_, '_> {
     // [EFF-03]
     pub(crate) fn operation(
         &mut self,
+        id: ExprId,
         effect: ItemId,
         name: Symbol,
         node: NodeId,
@@ -56,11 +59,23 @@ impl Checker<'_, '_> {
         };
         let mut operations = declared.operations.iter();
         let Some(operation) = operations.find(|operation| operation.name == name) else {
-            // Its declaration reports this as well.
-            let message = written::not_supported("operations with type parameters are");
-            return Err(self.fail(SpecRule::EFF_01, node, message));
+            let error = self.broken(node, "an operation has no declaration");
+            return Err(self.poison(error));
         };
-        let types = self.operation_types(effect, &operation.function, &arguments);
+        let all = self.operation_arguments(effect, operation, &arguments);
+        let types = self.operation_types(effect, &operation.function, &all);
+        if !operation.generics.is_empty() {
+            let first = generics::first_of(declared.signature, name);
+            self.found.operations.push(OperationUse {
+                id,
+                effect,
+                name,
+                arguments: all,
+                first,
+                evidence: Box::default(),
+                node,
+            });
+        }
         let own = self.unifier.types.add(Ty::Effect(effect, arguments));
         let Effects { known, error, .. } = self.unifier.effects(types.row);
         if let Some(error) = error {
@@ -89,7 +104,9 @@ impl Checker<'_, '_> {
         arguments: &[TyId],
     ) -> FunctionTypes {
         let signature = self.context.effect(effect).map(|effect| effect.signature);
-        let source = Source::new(signature.unwrap_or(self.signature), arguments);
+        let signature = signature.unwrap_or(self.signature);
+        let all = generics::all_generics(signature);
+        let source = generics::source(signature, &all, arguments);
         Written::silent(self.context, effect, &mut self.unifier.types, |written| {
             written::function_types(written, operation, source)
         })

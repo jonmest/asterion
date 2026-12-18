@@ -4,6 +4,14 @@
 - **[EFF-01]** An effect defines a named set of abstract operations:
   `effect Http { fn get(url: String) -> String }`
 - **[EFF-02]** Effects MAY be parameterized by types (e.g., `effect Fail[E] { fn raise(err: E) -> Never }`, `effect State[S] { fn get() -> S; fn put(s: S) -> Unit }`).
+  - An operation MAY also have type parameters of its own, with bounds as a function has them. A call finds them as it does for a function:
+    ```ml
+    effect Store {
+      fn put[T: Debug](key: String, value: T) -> Unit
+      fn pick[T](items: Array[T]) -> Option[T]
+    }
+    ```
+  - A clause for such an operation works for every type. In the clause, each of these type parameters is a type that is not known, and only its bounds say what can be done with its values. Such a value can be passed to `resume` and to other functions, but it SHALL NOT leave the clause in another way, such as in a variable from outside or as the result of the `handle`, because the type is another one in each call.
 - **[EFF-03]** Effect operations are invoked using qualified syntax (`Http.get(url)`); invoking an operation requires the corresponding effect to be present in the enclosing function's effect row. If the row contains several versions of the effect, such as `State[i32]` and `State[String]`, the argument and expected result types decide which one is meant; if they do not, it is a compile-time error.
 - **[EFF-44]** **Operations that can fail:** An operation MAY declare `Fail` in its signature. No other effect is allowed there. The caller then needs `Fail[X]` in its own row and can handle the failure of that one call. In the handler's clause, `resume` takes a `Result`: `resume(Ok(value))` returns normally, and `resume(Err(error))` raises the error where the operation was called.
   ```ml

@@ -171,6 +171,12 @@ fn handlers() {
     assert_snapshot!(report(include_str!("../cases/handlers.txt")));
 }
 
+// [EFF-02]
+#[test]
+fn operation_types() {
+    assert_snapshot!(report(include_str!("../cases/operation_types.txt")));
+}
+
 // [MODE-04], [MODE-05], [MODE-06], [MODE-17], [MODE-20], [MODE-36], [MODE-41]
 #[test]
 fn values_that_may_not_be_kept() {

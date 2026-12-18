@@ -96,6 +96,11 @@ impl<'program> Search<'program> {
             if let Expr::Value(value) = expr {
                 self.left.push(*value);
             }
+            if let Expr::Perform { evidence, .. } = expr {
+                for evidence in evidence {
+                    self.evidence(evidence);
+                }
+            }
         }
     }
 

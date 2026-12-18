@@ -13,7 +13,7 @@ The rules are in `spec/04-effects.md` and `spec/10-programs.md`. This page lists
 ## 1. Effects in the Language
 | Part | Rules | Status | What is missing, or what it waits for |
 |---|---|---|---|
-| Declaring effects, also with type parameters | `EFF-01`, `EFF-02` | partial | Operations with their own type parameters |
+| Declaring effects, also with type parameters | `EFF-01`, `EFF-02` | partial | Type parameters of operations that stand for effects, bounds that fix types (`I: Iter[Item = i32]`), and `I.Item` for them |
 | Calling operations | `EFF-03` | done | |
 | Operations that can fail | `EFF-44` | done | |
 | Effects in function types, pure functions | `EFF-04` to `EFF-07` | done | |

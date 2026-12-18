@@ -1,0 +1,56 @@
+effect Clash[T] { fn get[T]() -> T }
+----
+effect Twice { fn get[T, T]() -> T }
+----
+effect Keep { fn keep[once T](value: T) -> Unit }
+----
+effect Fixed { fn run[I: Iter[Item = i32]](items: I) -> Unit }
+----
+effect Inner { fn item[I: Iter](items: I) -> I.Item }
+----
+effect Rows { fn run[E](code: fn() -> Unit does E) -> Unit }
+----
+effect Bounded { fn put[T: NoFail](value: T) -> Unit }
+----
+effect Store { fn put[T: Debug](value: T) -> Unit }
+fn a() -> Unit does Store { Store.put(fn() 1) }
+----
+effect Store { fn put[T: Debug](value: T) -> Unit }
+fn a[V](value: V) -> Unit does Store { Store.put(value) }
+----
+effect Store { fn put[T](value: T) -> Unit }
+fn a() -> Unit {
+  let mut saved = []
+  handle Store.put(1) {
+    Store.put(value) => {
+      saved = [value]
+      resume(())
+    }
+  }
+  let _ = saved
+}
+----
+effect Store { fn put[T](value: T) -> Unit }
+fn a() -> Unit {
+  let found = handle {
+    Store.put(1)
+    Fail.raise(())
+  } {
+    Store.put(value) => Some(value)
+    Fail.raise(_) => None
+  }
+  let _ = found
+}
+----
+effect Store { fn put[T](value: T) -> Unit }
+fn a() -> Unit {
+  handle Store.put(1) {
+    Store.put(value) => {
+      let _ = value.debug()
+      resume(())
+    }
+  }
+}
+----
+effect Store { fn put[T](value: T) -> Unit }
+fn a() -> Unit { handle Store.put(1) { Store.put(value) => resume(value) } }

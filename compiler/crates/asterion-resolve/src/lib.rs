@@ -14,6 +14,7 @@ mod derive;
 mod lowering;
 mod members;
 mod modules;
+mod operations;
 mod signature;
 mod source_map;
 mod types;

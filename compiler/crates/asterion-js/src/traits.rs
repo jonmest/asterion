@@ -210,7 +210,7 @@ impl Shared {
     }
 
     /// The object with the functions of an implementation.
-    fn evidence(&self, evidence: &Evidence, scope: Scope<'_>) -> String {
+    pub(crate) fn evidence(&self, evidence: &Evidence, scope: Scope<'_>) -> String {
         match evidence {
             Evidence::Parameter { position, path } => {
                 let start = scope.evidence.get(*position);

@@ -1,7 +1,7 @@
 //! Finds out which types unknown types stand for, by making pairs of types equal (TYP-15).
 
 use asterion_diag::ErrorReported;
-use asterion_resolve::Primitive;
+use asterion_resolve::{ParamId, Primitive};
 use asterion_span::{Arena, ArenaIndex, NodeId, Symbol, UnorderedMap, UnorderedSet};
 
 use crate::types::limits::{TYPE_DEPTH, TYPE_SIZE, TYPE_STEPS};
@@ -112,6 +112,37 @@ impl Unifier {
             node,
         });
         self.types.add(Ty::Variable(id))
+    }
+
+    /// How many variables there are.
+    pub(crate) fn variable_count(&self) -> usize {
+        self.variables.len()
+    }
+
+    /// The types of the first `count` variables that have one.
+    pub(crate) fn older_than(&self, count: usize) -> Vec<TyId> {
+        let variables = self.variables.iter().take(count);
+        variables
+            .filter_map(|(_, variable)| variable.binding)
+            .collect()
+    }
+
+    /// The type parameters in a type, also in the types of its variables.
+    pub(crate) fn parameters_in(&self, ty: TyId) -> Vec<ParamId> {
+        let mut found = Vec::new();
+        let mut seen = UnorderedSet::default();
+        let mut left = vec![ty];
+        while let Some(ty) = left.pop() {
+            let ty = self.resolve(ty);
+            if !seen.insert(ty) {
+                continue;
+            }
+            if let Ty::Param(parameter) = self.types.get(ty) {
+                found.push(*parameter);
+            }
+            left.extend(self.types.get(ty).parts());
+        }
+        found
     }
 
     /// Replaces a variable by what it stands for. The parts of the type can still be variables.

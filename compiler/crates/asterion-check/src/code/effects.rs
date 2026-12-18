@@ -3,6 +3,7 @@
 pub(crate) mod bounds;
 pub(crate) mod cleanup;
 pub(crate) mod failures;
+pub(crate) mod generics;
 pub(crate) mod handlers;
 pub(crate) mod operations;
 pub(crate) mod resume;

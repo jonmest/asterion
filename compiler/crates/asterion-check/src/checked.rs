@@ -1,6 +1,6 @@
 //! What the checker found out about the code of a declaration.
 
-use asterion_resolve::{ExprId, LocalId, ParamId, PatternId};
+use asterion_resolve::{ExprId, Generic, LocalId, ParamId, PatternId};
 use asterion_span::{ItemId, NodeId, Symbol, UnorderedMap};
 
 use crate::types::ty::{TyId, Types};
@@ -36,12 +36,39 @@ pub struct Checked {
     /// Functions whose effects contain a type parameter, where other effects are allowed as well:
     /// the type that is expected there.
     pub widened: UnorderedMap<ExprId, TyId>,
+    /// For each operation with type parameters of its own, by the name such as `Store.put`.
+    pub performed: UnorderedMap<ExprId, Performed>,
+    /// The type parameters of the clauses for such operations. Their positions come after those of
+    /// the declaration.
+    pub clause_types: Vec<ClauseTypes>,
     /// The effects that the whole code can have.
     pub row: Option<TyId>,
     /// The entries of `functions` in the order of the code.
     pub uses: Vec<Use>,
     /// The top-level values that are used, in the order of the code.
     pub constants: Vec<ConstantUse>,
+}
+
+/// Where an operation with type parameters of its own is used (EFF-02).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Performed {
+    /// What its own type parameters stand for.
+    pub arguments: Box<[TyId]>,
+    /// How they implement what they have to, in the order in which the type parameters and their
+    /// bounds are written.
+    pub evidence: Box<[Evidence]>,
+}
+
+/// The type parameters of an operation in a clause of `handle`. There, they stand for types that
+/// are not known (EFF-02).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ClauseTypes {
+    /// The place of the clause.
+    pub node: NodeId,
+    /// The position of the first one among the type parameters of the declaration.
+    pub first: usize,
+    /// The type parameters, without the types that their bounds fix.
+    pub generics: Vec<Generic>,
 }
 
 /// What creates a value.

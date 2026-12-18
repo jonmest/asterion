@@ -10,8 +10,9 @@ use asterion_resolve::{
 use asterion_span::{Arena, ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
 
-use crate::checked::Checked;
+use crate::checked::{Checked, ClauseTypes};
 use crate::code::effects::bounds::Bounded;
+use crate::code::effects::generics;
 use crate::code::effects::resume::{Impossible, Resume};
 use crate::code::effects::scopes::{Allowed, Limit, Need, Performed, Scope};
 use crate::code::literals::Number;
@@ -64,6 +65,8 @@ pub(crate) struct Checker<'program, 'body> {
     pub(crate) without_trait: Vec<WithoutTrait>,
     pub(crate) numbers: Vec<Number>,
     pub(crate) choices: Vec<Choice>,
+    /// The type parameters of the operations of clauses, which `signature` has after its own.
+    pub(crate) clause_types: Vec<ClauseTypes>,
 }
 
 /// `?name`
@@ -85,6 +88,9 @@ pub fn check_body(
     body: &Body,
     context: &Context<'_>,
 ) -> (Checked, Diagnostics) {
+    let clause_types = generics::clause_types(signature, body, context);
+    let extended = generics::with_clause_types(signature, &clause_types);
+    let signature = &*extended;
     let mut checker = Checker {
         context: *context,
         item,
@@ -107,6 +113,7 @@ pub fn check_body(
         without_trait: Vec::new(),
         numbers: Vec::new(),
         choices: Vec::new(),
+        clause_types,
     };
     let enclosing = signature.enclosing;
     let is_broken = enclosing
