@@ -25,6 +25,8 @@ Every technical word we use, sorted by where you meet it.
 | **Layer** | A group of modules of a package. `asterion.toml` says which layers a layer may import from |
 | **Workspace** | A folder with several packages that share one `asterion.lock` |
 | **JSON** | A common text format for data, such as `{"name": "Tea", "count": 2}` |
+| **UTC** | The time of the zero line of longitude, without summer time. Times of the library are in UTC |
+| **ISO 8601**, **RFC 3339** | Standards for writing a time as text, such as `2026-12-18T19:31:52.004Z`. RFC 3339 is the smaller one |
 | **Prelude** | What every file can use without an import, such as `Option` |
 | **Pure** | Only calculates. The same input always gives the same output |
 | **Effect** | Something that a function needs from outside, such as a store or the clock |

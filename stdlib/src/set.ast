@@ -212,6 +212,11 @@ impl[T: Eq] Eq for Set[T] {
   }
 }
 
+/// The code that makes the set, such as `Set.from_array([1, 2])` (TYP-61).
+impl[T: Debug] Debug for Set[T] {
+  fn debug(self) -> String { "Set.from_array(${Debug.debug(self.to_array())})" }
+}
+
 /// The state is the position of the next element in the sorted array of elements.
 impl[T] Iter for Set[T] {
   type Item = T

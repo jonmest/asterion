@@ -2,8 +2,10 @@
 
 use std::fmt::Write;
 
+use asterion_syntax::ast::{AstNode, TypeDecl};
 use asterion_syntax::{SyntaxKind, SyntaxNode};
 
+use super::traits::Traits;
 use crate::Result;
 use crate::files::{Repository, TextFile};
 
@@ -11,7 +13,8 @@ const START: &str = "\
 # The standard library
 
 What every program can use, module by module: each public type, effect, trait, and function with \
-the comment above it. A function of the module of a type is called on a value, so `text.trim()` \
+the comment above it. Under each type, `Traits:` lists the public traits that it implements, \
+derived or written anywhere in the library. A function of the module of a type is called on a value, so `text.trim()` \
 is `trim` of `std/string` (`[EXP-39]`).
 
 This page is generated from `stdlib/src/` by `cargo xtask codegen`. Do not edit it.
@@ -34,10 +37,11 @@ pub(super) fn page(repository: &Repository) -> Result<String> {
     let mut files = repository.files("stdlib/src", "ast")?;
     // The prelude comes first, because every program has it.
     files.sort_by_key(|file| !file.path.ends_with("/prelude.ast"));
+    let traits = Traits::collect(files.iter().map(|file| file.text.as_str()));
     for TextFile { path, text } in files {
         let name = path.rsplit('/').next().unwrap_or(&path);
         let name = name.strip_suffix(".ast").unwrap_or(name);
-        let items = items(&text);
+        let items = items(&text, &traits);
         if name == "prelude" {
             out.push_str("\n## The prelude: what needs no import\n");
         } else {
@@ -74,8 +78,9 @@ fn about(text: &str) -> Option<String> {
     Some(words.collect::<Vec<_>>().join(" "))
 }
 
-/// The public declarations of a module, each with its comment and without its code.
-fn items(text: &str) -> Items {
+/// The public declarations of a module, each with its comment and without its code. A type is
+/// followed by the traits it implements.
+fn items(text: &str, traits: &Traits) -> Items {
     let parsed = asterion_syntax::parse(text);
     let is_public = |node: &SyntaxNode| {
         let mut children = node.children();
@@ -91,16 +96,26 @@ fn items(text: &str) -> Items {
             continue;
         };
         let comment = comment(&node, text);
+        let implemented = type_name(&node).and_then(|name| traits.line(&name));
         if node.kind() == SyntaxKind::Fn {
             let signature = shown.strip_prefix("pub ").unwrap_or(shown);
             items.functions.push(format!("{comment}{signature}"));
         } else if is_opaque(&node) {
-            let name = shown.rsplit(' ').next().unwrap_or(shown);
+            // The name with its parameters, such as `Map[K, V]`.
+            let name = shown.split_once("type ").map_or(shown, |(_, name)| name);
             let words = comment.replace("/// ", "").replace("///", "");
             let words = words.split_whitespace().collect::<Vec<_>>().join(" ");
-            items
-                .opaque
-                .push(format!("- `{name}`, an opaque type. {words}"));
+            let listed = implemented.map(|line| {
+                let quoted: Vec<String> =
+                    line.split(", ").map(|name| format!("`{name}`")).collect();
+                format!(" Traits: {}.", quoted.join(", "))
+            });
+            let listed = listed.unwrap_or_default();
+            let line = format!("- `{name}`, an opaque type. {words}{listed}");
+            items.opaque.push(line);
+        } else if let Some(implemented) = implemented {
+            let declaration = format!("{comment}{shown}\n// Traits: {implemented}");
+            items.declarations.push(declaration);
         } else {
             items.declarations.push(format!("{comment}{shown}"));
         }
@@ -124,6 +139,12 @@ fn comment<'text>(node: &SyntaxNode, text: &'text str) -> &'text str {
     let lines = whole.split_inclusive('\n').take_while(is_comment);
     let length: usize = lines.map(str::len).sum();
     whole.get(..length).unwrap_or_default()
+}
+
+/// The name of a type that a node declares, without its type parameters.
+fn type_name(node: &SyntaxNode) -> Option<String> {
+    let declared = TypeDecl::cast(node.clone())?;
+    Some(declared.name()?.text().to_owned())
 }
 
 fn is_opaque(node: &SyntaxNode) -> bool {
@@ -153,6 +174,7 @@ fn cut(node: &SyntaxNode) -> Option<usize> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::traits::Traits;
     use super::{about, items};
 
     #[test]
@@ -161,20 +183,33 @@ mod tests {
                     /// Package helper.\npub(pkg) fn inside() -> i32 { 1 }\n\n\
                     fn hidden() -> i32 { 1 }\n";
         let expected = ["/// Adds one.\nfn next(number: i32) -> i32"];
-        assert_eq!(items(text).functions, expected);
+        assert_eq!(items(text, &Traits::default()).functions, expected);
     }
 
     #[test]
     fn an_opaque_type_is_shown_without_what_it_is_made_of() {
         let text = "//! Time.\n\n/// A moment.\npub opaque type Time = i64\n  deriving (Eq)\n\n\
                     /// A day.\npub type Day = | Day(i32)\n";
-        let found = items(text);
+        let found = items(text, &Traits::default());
         assert_eq!(found.opaque, ["- `Time`, an opaque type. A moment."]);
         assert_eq!(
             found.declarations,
             ["/// A day.\npub type Day = | Day(i32)"]
         );
         assert_eq!(about(text).as_deref(), Some("Time."));
+    }
+
+    #[test]
+    fn a_type_is_followed_by_its_traits() {
+        let prelude = "pub trait Eq {}\npub trait Display {}\n";
+        let text = "/// A moment.\npub opaque type Time[K, V] = i64\n  deriving (Eq)\n\n\
+                    /// A day.\npub type Day = | Day(i32)\n\n\
+                    impl Display for Day { fn display(self) -> String { \"\" } }\n";
+        let found = items(text, &Traits::collect([prelude, text].into_iter()));
+        let opaque = "- `Time[K, V]`, an opaque type. A moment. Traits: `Eq`.";
+        assert_eq!(found.opaque, [opaque]);
+        let day = "/// A day.\npub type Day = | Day(i32)\n// Traits: Display";
+        assert_eq!(found.declarations, [day]);
     }
 
     #[test]

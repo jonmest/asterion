@@ -34,8 +34,8 @@ test "numbers" {
   assert(small == Err("the number does not fit `u8`"))
   let whole: Result[i32, String] = back("1.5")
   assert(whole == Err("expected a whole number, found a number"))
-  let large: Result[i64, String] = back("7")
-  assert(large == Err("expected a string of digits, found a number"))
+  let plain: Result[i64, String] = back("7")
+  assert(plain == Ok(7))
 }
 
 test "text, truth, and nothing" {

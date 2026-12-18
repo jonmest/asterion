@@ -120,6 +120,9 @@ Each effect is in the module of the standard library with its name, such as `std
   | `with_file[T, E]` | `fn(String, Mode, fn(local File) -> T does (Files, E)) -> T does (Files, Fail[FileError], E)` |
   | `read_text` | `fn(String) -> String does (Files, Fail[FileError])` |
   | `write_text` | `fn(local File, String) -> Unit does (Files, Fail[FileError])` |
+  | `read_bytes` | `fn(String) -> Array[u8] does (Files, Fail[FileError])` |
+  | `save_text` | `fn(String, String) -> Unit does (Files, Fail[FileError])` |
+  | `save_bytes` | `fn(String, Array[u8]) -> Unit does (Files, Fail[FileError])` |
   | `file` | `fn(i32) -> File` |
   | `number` | `fn(local File) -> i32` |
 
@@ -135,7 +138,8 @@ Each effect is in the module of the standard library with its name, such as `std
     ```
   - **`info`** describes a file or folder. **`list`** returns the names in a folder, without the path, in the order of `Ord` for `String`. **`create_folder`** also creates the folders above it that are missing, and does nothing if the folder exists. **`rename`** replaces a file that has the new name. **`remove`** deletes a file, or a folder that is empty.
   - **Errors:** `path` is the path that was passed, or the one that the file was opened with. `Other` holds the message of the system. `FileError` implements `Display`.
-  - `with_file` takes a path, a mode, and the code that uses the file. `read_text` takes a path, returns the whole file, and fails with `NotText` if it is not UTF-8. `write_text` writes the text as UTF-8. `file(number)` makes a `File` and `number(file)` returns its number, so that a test can handle `Files`.
+  - `with_file` takes a path, a mode, and the code that uses the file. `read_text` takes a path, returns the whole file, and fails with `NotText` if it is not UTF-8. `write_text` writes the text as UTF-8. `read_bytes` takes a path and returns the whole file. `file(number)` makes a `File` and `number(file)` returns its number, so that a test can handle `Files`.
+  - `save_text(path, text)` and `save_bytes(path, bytes)` replace the whole file at `path`, or create it. They write a new file whose path is `path` with `.tmp` at its end, close it, and rename it to `path`, so that a crash or a failure leaves the whole old file or the whole new one, and never a part. If writing or renaming fails, they remove the new file and fail with the error of the operation that failed; its path is the one of the new file, except for renaming, whose error has `path`. A program SHOULD NOT save to the same path from two tasks at the same time, because both write the same new file. `save_text` writes the text as UTF-8.
 - The real `Files` handler waits for every operation only when `main` names both `Async` and `Files`; otherwise it blocks.
 - **[PRG-14]** **`Clock`:**
   ```ml
@@ -145,7 +149,27 @@ Each effect is in the module of the standard library with its name, such as `std
 
   pub opaque type Time = i64
   ```
-  A `Time` is a moment: the milliseconds since the start of 1970 in UTC, which the function `unix_millis(time)` returns as an `i64`. `from_unix_millis(millis)` makes a `Time`, so that a test can handle `Clock`. `Time` implements `Eq`, `Ord`, and `Debug`. The clock of the system can be set, so a later call of `now` can return an earlier time.
+  A `Time` is a moment: the milliseconds since the start of 1970 in UTC, which the function `unix_millis(time)` returns as an `i64`. `from_unix_millis(millis)` makes a `Time`, so that a test can handle `Clock`. `Time` implements `Eq`, `Ord`, `Debug`, `Display`, `Encode`, and `Decode`. The clock of the system can be set, so a later call of `now` can return an earlier time.
+
+  ```ml
+  pub type Weekday = Monday | Tuesday | Wednesday | Thursday | Friday | Saturday | Sunday
+  pub type TimeError = { text: String, problem: TimeProblem }
+  pub type TimeProblem = NotATime | OutOfRange
+  ```
+
+  | Function | Type |
+  |---|---|
+  | `parse` | `fn(String) -> Time does Fail[TimeError]` |
+  | `year`, `month`, `day`, `hour`, `minute`, `second` | `fn(Time) -> i32` |
+  | `weekday` | `fn(Time) -> Weekday` |
+  | `plus` | `fn(Time, Duration) -> Time` |
+  | `since` | `fn(Time, Time) -> Duration` |
+
+  - The `Display` text of a `Time` is ISO 8601 in UTC with milliseconds, such as `2026-12-18T19:31:52.004Z`. A year before 0 or after 9999 has a sign and at least six digits, such as `+010000-01-01T00:00:00.000Z`. The JSON of a `Time` is this text (`[TYP-26]`).
+  - `parse` reads the text of RFC 3339: the date, `T`, the time with seconds and optionally `.` and fractions of a second, and `Z` or an offset such as `+02:00` or `-05:30`. It also reads `t` and `z`, and a year as `Display` writes it. Digits after the milliseconds are dropped, and the second 60 of a leap second is the first second of the next minute. It fails with `NotATime` for other text, and with `OutOfRange` for a part that is too large, such as the month 13, the 30th of February, or the hour 24, or for a moment that a `Time` cannot hold. `TimeError` implements `Display`.
+  - The parts are those of the date and the time in UTC: `month` from 1 to 12, `day` from 1 to 31, `hour` from 0 to 23, `minute` and `second` from 0 to 59, and `weekday`. The calendar is the Gregorian one, also for the years before it was used, and the year before 1 is 0. `Weekday` starts with `Monday`, as ISO 8601 does, and implements `Eq`, `Ord`, and `Debug`.
+  - `plus(time, duration)` is the moment that is `duration` later, and `since(later, earlier)` is the `Duration` from `earlier` to `later`, which is zero if `earlier` is the later one. They are functions and not `+` and `-`, because both operands of an operator have the same type (`[TYP-23]`). A result that a `Time` or a `Duration` cannot hold is a panic, as for `i64` (`[TYP-43]`).
+  - Local time zones are not part of this rule: the parts and the text are always in UTC.
 - **[PRG-15]** **`Random`:**
   ```ml
   pub effect Random {
@@ -212,6 +236,7 @@ Each effect is in the module of the standard library with its name, such as `std
   - The operations wait (`[EFF-20]`): other tasks run meanwhile, a request ends when its task is cancelled, and `async.timeout` gives a request a time limit.
   - The target decides the version of HTTP, the encryption, and compression, and takes them from the platform or a library that others maintain. A target MAY refuse or add headers, as a browser does.
   - `stream`, `number`, `status`, and `headers` let an own handler of `Http` make and read its streams, as a test does.
+  - `Method` implements `Display` with the name that HTTP uses: `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE`, and `OPTIONS`.
 - **[PRG-17]** **`Net`:**
   ```ml
   pub effect Net {

@@ -595,6 +595,11 @@ impl[K: Eq, V: Eq] Eq for Map[K, V] {
   }
 }
 
+/// The code that makes the map, such as `Map.from_array([(1, "a")])` (TYP-61).
+impl[K: Debug, V: Debug] Debug for Map[K, V] {
+  fn debug(self) -> String { "Map.from_array(${Debug.debug(self.to_array())})" }
+}
+
 /// The state is the position of the next entry in the sorted array of entries.
 impl[K, V] Iter for Map[K, V] {
   type Item = (K, V)

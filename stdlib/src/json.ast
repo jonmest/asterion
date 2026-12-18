@@ -1,6 +1,7 @@
 /// JSON values, how they are read from text and written as text, and how values of other types
 /// become JSON and back.
 
+import std/clock with Time
 import std/decimal with Decimal
 import std/map with Map
 import std/set with Set
@@ -295,6 +296,21 @@ impl Decode for usize {
   }
 }
 
+/// A whole number that every reader of JSON keeps exactly, for an `i64` or a `u64` (TYP-26).
+fn exact(json: Json) -> i64 does Fail[DecodeError] {
+  let largest = 9007199254740991.0
+  match json {
+    Number(number) if number == number.trunc() => match number.try_to_i64() {
+      Some(whole) if number.abs() <= largest => whole
+      Some(_) | None => Fail.raise(DecodeError {
+        place: "",
+        problem: "the number is larger than 2^53 - 1, so it has to be a string of digits",
+      })
+    }
+    other => expected("a string of digits or a whole number", other)
+  }
+}
+
 impl Encode for i64 { fn encode(self) -> Json { Text("${self}") } }
 
 impl Decode for i64 {
@@ -304,7 +320,7 @@ impl Decode for i64 {
         Ok(number) => number
         Err(_) => expected("a string of digits that fits `i64`", json)
       }
-      other => expected("a string of digits", other)
+      other => exact(other)
     }
   }
 }
@@ -318,7 +334,10 @@ impl Decode for u64 {
         Ok(number) => number
         Err(_) => expected("a string of digits that fits `u64`", json)
       }
-      other => expected("a string of digits", other)
+      other => match exact(other).try_to_u64() {
+        Some(number) => number
+        None => does_not_fit("u64")
+      }
     }
   }
 }
@@ -433,6 +452,17 @@ impl Decode for Decimal {
         Err(_) => expected("a string with a number", json)
       }
       other => expected("a string with a number", other)
+    }
+  }
+}
+
+impl Encode for Time { fn encode(self) -> Json { Text("${self}") } }
+
+impl Decode for Time {
+  fn decode(json: Json) -> Self does Fail[DecodeError] {
+    match json {
+      Text(text) => checked(text, fn(written) Time.parse(written))
+      other => expected("a string with a time", other)
     }
   }
 }

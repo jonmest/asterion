@@ -60,6 +60,21 @@ pub type Method =
   | Options
   deriving (Eq, Debug)
 
+/// The name that HTTP uses, such as `GET`.
+impl Display for Method {
+  fn display(self) -> String {
+    match self {
+      Get => "GET"
+      Head => "HEAD"
+      Post => "POST"
+      Put => "PUT"
+      Patch => "PATCH"
+      Delete => "DELETE"
+      Options => "OPTIONS"
+    }
+  }
+}
+
 /// One name and value sent with a request or an answer.
 pub type Header = { name: String, value: String }
   deriving (Eq, Debug)

@@ -1,0 +1,125 @@
+// A `Time` as text in UTC, its parts, and moments that are some time apart.
+
+import std/clock with Duration, Time, TimeError, Weekday
+
+fn at(millis: i64) -> Time { clock.from_unix_millis(millis) }
+
+fn read(text: String) -> Result[i64, String] {
+  match try Time.parse(text) {
+    Ok(time) => Ok(time.unix_millis())
+    Err(error) => Err("${error}")
+  }
+}
+
+fn problem(text: String) -> String {
+  match try Time.parse(text) {
+    Ok(_) => "fine"
+    Err(error) => "${error.problem.debug()}"
+  }
+}
+
+fn parts(time: Time) -> String {
+  let day = "${time.year()}-${time.month()}-${time.day()}"
+  "${day} ${time.hour()}:${time.minute()}:${time.second()} ${time.weekday().debug()}"
+}
+
+test "the text of a moment" {
+  assert("${at(0)}" == "1970-01-01T00:00:00.000Z")
+  assert("${at(1797622312004)}" == "2026-12-18T19:31:52.004Z")
+  assert(at(-1).display() == "1969-12-31T23:59:59.999Z")
+  assert("${at(951782400000)}" == "2000-02-29T00:00:00.000Z")
+  assert("${at(4107542400000)}" == "2100-03-01T00:00:00.000Z")
+  assert("${at(-11670998400000)}" == "1600-02-29T00:00:00.000Z")
+  assert("${at(253402300799999)}" == "9999-12-31T23:59:59.999Z")
+}
+
+test "a year with more than four digits, or before 0, has a sign" {
+  assert("${at(253402300800000)}" == "+010000-01-01T00:00:00.000Z")
+  assert("${at(-62167219200000)}" == "0000-01-01T00:00:00.000Z")
+  assert("${at(-62167219200001)}" == "-000001-12-31T23:59:59.999Z")
+  let largest: i64 = 9223372036854775807
+  let smallest: i64 = -9223372036854775808
+  assert("${at(largest)}" == "+292278994-08-17T07:12:55.807Z")
+  assert("${at(smallest)}" == "-292275055-05-16T16:47:04.192Z")
+  assert(read("+292278994-08-17T07:12:55.807Z") == Ok(largest))
+  assert(read("-292275055-05-16T16:47:04.192Z") == Ok(smallest))
+}
+
+test "the parts of a moment in UTC" {
+  assert(parts(at(0)) == "1970-1-1 0:0:0 Thursday")
+  assert(parts(at(1797622312004)) == "2026-12-18 19:31:52 Friday")
+  assert(parts(at(-1)) == "1969-12-31 23:59:59 Wednesday")
+  assert(parts(at(951782400000)) == "2000-2-29 0:0:0 Tuesday")
+  assert(parts(at(4107456000000)) == "2100-2-28 0:0:0 Sunday")
+  assert(parts(at(4107542400000)) == "2100-3-1 0:0:0 Monday")
+  assert(parts(at(-62135596800000)) == "1-1-1 0:0:0 Monday")
+  assert(parts(at(-62167219200001)) == "-1-12-31 23:59:59 Friday")
+  assert(Weekday.Monday < Weekday.Sunday)
+}
+
+test "every day of four hundred years goes there and back" {
+  let day: i64 = 86400000
+  let mut millis: i64 = -62167219200000
+  let end: i64 = millis + 146097 * day
+  let mut previous = at(millis - day)
+  while millis < end {
+    let time = at(millis + 43200001)
+    assert(time.day() == 1 || time.day() == previous.day() + 1)
+    if time.day() == 1 || time.day() >= 28 {
+      assert(read("${time}") == Ok(time.unix_millis()))
+    }
+    previous = time
+    millis = millis + day
+  }
+}
+
+test "reading what RFC 3339 allows" {
+  assert(read("2026-12-18T19:31:52.004Z") == Ok(1797622312004))
+  assert(read("2026-12-18T21:31:52.004+02:00") == Ok(1797622312004))
+  assert(read("2026-12-18t19:31:52.0049z") == Ok(1797622312004))
+  assert(read("1985-04-12T23:20:50.52Z") == Ok(482196050520))
+  assert(read("1996-12-19T16:39:57-08:00") == Ok(851042397000))
+  assert(read("1990-12-31T23:59:60Z") == Ok(662688000000))
+  assert(read("2000-02-29T00:00:00Z") == Ok(951782400000))
+  assert(read("+010000-01-01T00:00:00.000Z") == Ok(253402300800000))
+  assert(read("-000001-12-31T23:59:59.999Z") == Ok(-62167219200001))
+}
+
+test "other text fails" {
+  assert(problem("2026-12-18") == "NotATime")
+  assert(problem("2026-12-18T19:31Z") == "NotATime")
+  assert(problem("2026-12-18T19:31:52") == "NotATime")
+  assert(problem("2026-12-18T19:31:52.Z") == "NotATime")
+  assert(problem("2026-12-18T19:31:52+0200") == "NotATime")
+  assert(problem("2026-12-18 19:31:52Z") == "NotATime")
+  assert(problem(" 2026-12-18T19:31:52Z") == "NotATime")
+  assert(problem("26-12-18T19:31:52Z") == "NotATime")
+  assert(problem("+2026-12-18T19:31:52Z") == "NotATime")
+  assert(problem("2026-13-01T00:00:00Z") == "OutOfRange")
+  assert(problem("2026-02-29T00:00:00Z") == "OutOfRange")
+  assert(problem("2100-02-29T00:00:00Z") == "OutOfRange")
+  assert(problem("2026-12-18T24:00:00Z") == "OutOfRange")
+  assert(problem("2026-12-18T19:31:61Z") == "OutOfRange")
+  assert(problem("2026-12-18T19:31:52+24:00") == "OutOfRange")
+  assert(problem("+292278994-08-17T07:12:55.808Z") == "OutOfRange")
+  assert(problem("-999999999-01-01T00:00:00Z") == "OutOfRange")
+  let expected = "`2026-12-18` is not a time such as `2026-12-18T19:31:52.004Z`"
+  assert(read("2026-12-18") == Err(expected))
+  let large = "a part of `2026-13-01T00:00:00Z` is out of range"
+  assert(read("2026-13-01T00:00:00Z") == Err(large))
+}
+
+test "moments and lengths of time" {
+  let start = at(1797622312004)
+  let later = start.plus(Duration.seconds(90))
+  assert("${later}" == "2026-12-18T19:33:22.004Z")
+  assert(later.since(start) == Duration.seconds(90))
+  assert(start.since(later) == Duration.millis(0))
+  assert(at(-500).plus(Duration.millis(1500)) == at(1000))
+}
+
+test "an error says what it is" {
+  let error = TimeError { text: "x", problem: NotATime }
+  assert(error == TimeError { text: "x", problem: NotATime })
+  assert(error.debug() == "TimeError { text: \"x\", problem: NotATime }")
+}

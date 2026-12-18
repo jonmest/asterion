@@ -1241,6 +1241,7 @@ fn to_array[K, V](#0 map: Map[K, V]) collect_entries[K, V](#0.tree, array_from_l
 fn keys[K, V](#0 map: Map[K, V]) collect_keys[K, V](#0.tree, array_from_list(List[K].of()))
 fn values[K, V](#0 map: Map[K, V]) collect_values[K, V](#0.tree, array_from_list(List[V].of()))
 fn impl Eq for Map[K,V].eq[K: Eq, V: Eq](#0 self: Map[K, V], #1 other: Map[K, V]) impl Eq for Array[T].eq[(K, V)] by {impl Eq for (A,B)[K, V] by {#0, #1}}(to_array[K, V](#0), to_array[K, V](#1))
+fn impl Debug for Map[K,V].debug[K: Debug, V: Debug](#0 self: Map[K, V]) join("Map.from_array(", impl Debug for Array[T].debug[(K, V)] by {impl Debug for (A,B)[K, V] by {#0, #1}}(to_array[K, V](#0)), ")")
 fn impl Iter for Map[K,V].start[K, V](#0 self: Map[K, V]) (to_array[K, V](#0), 0usize)
 fn impl Iter for Map[K,V].next[K, V](#0 self: Map[K, V], #1 state: (Array[(K, V)], usize)) {
   let (#2 entries: Array[(K, V)], #3 position: usize) = #1
@@ -1439,6 +1440,7 @@ fn impl Eq for Set[T].eq[T: Eq](#0 self: Set[T], #1 other: Set[T]) {
   let wrapped(#3 theirs: Map[T, Unit]) = #1
   impl Eq for Map[K,V].eq[T, Unit] by {#0, impl Eq for Unit}(#2, #3)
 }
+fn impl Debug for Set[T].debug[T: Debug](#0 self: Set[T]) join("Set.from_array(", impl Debug for Array[T].debug[T] by {#0}(to_array[T](#0)), ")")
 fn impl Iter for Set[T].start[T](#0 self: Set[T]) (to_array[T](#0), 0usize)
 fn impl Iter for Set[T].next[T](#0 self: Set[T], #1 state: (Array[T], usize)) {
   let (#2 items: Array[T], #3 position: usize) = #1
@@ -2302,6 +2304,85 @@ fn wait[T](#0 task: Task[T]) does Async async_wait(#0)
 fn check() does Async async_check()
 fn timeout[T, E](#0 limit: Duration, #1 body: fn() -> T does (Async, E)) does (Async, E) async_timeout(#0, #1)
 fn simulate[T, E](#0 body: fn() -> T does (Async, E)) does E async_simulate(#0)
+fn impl Eq for Weekday.eq(#0 self: Weekday, #1 other: Weekday) match #0 {
+  Monday{} => match #1 {
+    Monday{} => true
+    _ => false
+  }
+  Tuesday{} => match #1 {
+    Tuesday{} => true
+    _ => false
+  }
+  Wednesday{} => match #1 {
+    Wednesday{} => true
+    _ => false
+  }
+  Thursday{} => match #1 {
+    Thursday{} => true
+    _ => false
+  }
+  Friday{} => match #1 {
+    Friday{} => true
+    _ => false
+  }
+  Saturday{} => match #1 {
+    Saturday{} => true
+    _ => false
+  }
+  Sunday{} => match #1 {
+    Sunday{} => true
+    _ => false
+  }
+}
+fn impl Ord for Weekday.compare(#0 self: Weekday, #1 other: Weekday) impl Ord for i32.compare(match #0 {
+  Monday{} => 0i32
+  Tuesday{} => 1i32
+  Wednesday{} => 2i32
+  Thursday{} => 3i32
+  Friday{} => 4i32
+  Saturday{} => 5i32
+  Sunday{} => 6i32
+}, match #1 {
+  Monday{} => 0i32
+  Tuesday{} => 1i32
+  Wednesday{} => 2i32
+  Thursday{} => 3i32
+  Friday{} => 4i32
+  Saturday{} => 5i32
+  Sunday{} => 6i32
+})
+fn impl Debug for Weekday.debug(#0 self: Weekday) match #0 {
+  Monday{} => join("Monday")
+  Tuesday{} => join("Tuesday")
+  Wednesday{} => join("Wednesday")
+  Thursday{} => join("Thursday")
+  Friday{} => join("Friday")
+  Saturday{} => join("Saturday")
+  Sunday{} => join("Sunday")
+}
+fn impl Eq for TimeError.eq(#0 self: TimeError, #1 other: TimeError) match String.equal(#0.text, #1.text) {
+  true => impl Eq for TimeProblem.eq(#0.problem, #1.problem)
+  false => false
+}
+fn impl Debug for TimeError.debug(#0 self: TimeError) join("TimeError { text: ", impl Debug for String.debug(#0.text), ", problem: ", impl Debug for TimeProblem.debug(#0.problem), " }")
+fn impl Eq for TimeProblem.eq(#0 self: TimeProblem, #1 other: TimeProblem) match #0 {
+  NotATime{} => match #1 {
+    NotATime{} => true
+    _ => false
+  }
+  OutOfRange{} => match #1 {
+    OutOfRange{} => true
+    _ => false
+  }
+}
+fn impl Debug for TimeProblem.debug(#0 self: TimeProblem) match #0 {
+  NotATime{} => join("NotATime")
+  OutOfRange{} => join("OutOfRange")
+}
+fn impl Display for TimeError.display(#0 self: TimeError) match #0.problem {
+  NotATime{} => join("`", #0.text, "` is not a time such as `2026-12-18T19:31:52.004Z`")
+  OutOfRange{} => join("a part of `", #0.text, "` is out of range")
+}
 fn unix_millis(#0 time: Time) {
   let wrapped(#1 millis: i64) = #0
   #1
@@ -2320,6 +2401,283 @@ fn to_millis(#0 duration: Duration) {
   #1
 }
 fn impl Add for Duration.add(#0 self: Duration, #1 other: Duration) Duration(i64.add(to_millis(#0), to_millis(#1)))
+fn plus(#0 time: Time, #1 duration: Duration) Time(i64.add(unix_millis(#0), to_millis(#1)))
+fn since(#0 later: Time, #1 earlier: Time) millis(i64.subtract(unix_millis(#0), unix_millis(#1)))
+fn year(#0 time: Time) small(date(days_of(#0)).year)
+fn month(#0 time: Time) small(date(days_of(#0)).month)
+fn day(#0 time: Time) small(date(days_of(#0)).day)
+fn hour(#0 time: Time) small(i64.divide(millis_of_day(#0), 3600000i64))
+fn minute(#0 time: Time) small(i64.remainder(i64.divide(millis_of_day(#0), 60000i64), 60i64))
+fn second(#0 time: Time) small(i64.remainder(i64.divide(millis_of_day(#0), 1000i64), 60i64))
+fn weekday(#0 time: Time) match floor_rem(i64.add(days_of(#0), 3i64), 7i64) {
+  0i64 => Weekday.Monday { }
+  1i64 => Weekday.Tuesday { }
+  2i64 => Weekday.Wednesday { }
+  3i64 => Weekday.Thursday { }
+  4i64 => Weekday.Friday { }
+  5i64 => Weekday.Saturday { }
+  _ => Weekday.Sunday { }
+}
+fn impl Display for Time.display(#0 self: Time) {
+  let #1 on: Date = date(days_of(#0))
+  let #2 rest: i64 = millis_of_day(#0)
+  let #3 day: String = join(year_text(#1.year), "-", padded(#1.month, 2usize), "-", padded(#1.day, 2usize))
+  let #4 hours: String = join(padded(i64.divide(#2, 3600000i64), 2usize), ":", padded(i64.remainder(i64.divide(#2, 60000i64), 60i64), 2usize))
+  join(#3, "T", #4, ":", padded(i64.remainder(i64.divide(#2, 1000i64), 60i64), 2usize), ".", padded(i64.remainder(#2, 1000i64), 3usize), "Z")
+}
+fn parse(#0 text: String) does Fail[TimeError] match try #1 handler: Fail[TimeProblem] moment(written(chars(#0)) with #1) with #1 {
+  Ok{_0: #2 time: Time} => #2
+  Err{_0: #3 problem: TimeProblem} => perform Fail[TimeError].raise(TimeError { text: #0, problem: #3 })
+}
+fn day_millis() 86400000i64
+fn small(#0 number: i64) match try_to_i32(#0) {
+  Some{_0: #1 part: i32} => #1
+  None{} => 0i32
+}
+fn floor_div(#0 value: i64, #1 divisor: i64) {
+  let #2 quotient: i64 = i64.divide(#0, #1)
+  match i64.less(i64.remainder(#0, #1), 0i64) {
+    true => i64.subtract(#2, 1i64)
+    false => #2
+  }
+}
+fn floor_rem(#0 value: i64, #1 divisor: i64) {
+  let #2 rest: i64 = i64.remainder(#0, #1)
+  match i64.less(#2, 0i64) {
+    true => i64.add(#2, #1)
+    false => #2
+  }
+}
+fn days_of(#0 time: Time) floor_div(unix_millis(#0), day_millis())
+fn millis_of_day(#0 time: Time) floor_rem(unix_millis(#0), day_millis())
+fn date(#0 days: i64) {
+  let #1 shifted: i64 = i64.add(#0, 719468i64)
+  let #2 era: i64 = floor_div(#1, 146097i64)
+  let #3 of_era: i64 = i64.subtract(#1, i64.multiply(#2, 146097i64))
+  let #4 year_of_era: i64 = i64.divide(i64.subtract(i64.add(i64.subtract(#3, i64.divide(#3, 1460i64)), i64.divide(#3, 36524i64)), i64.divide(#3, 146096i64)), 365i64)
+  let #5 of_year: i64 = i64.subtract(#3, i64.subtract(i64.add(i64.multiply(365i64, #4), i64.divide(#4, 4i64)), i64.divide(#4, 100i64)))
+  let #6 month_from_march: i64 = i64.divide(i64.add(i64.multiply(5i64, #5), 2i64), 153i64)
+  let #7 day: i64 = i64.add(i64.subtract(#5, i64.divide(i64.add(i64.multiply(153i64, #6), 2i64), 5i64)), 1i64)
+  let #8 month: i64 = match i64.less(#6, 10i64) {
+    true => i64.add(#6, 3i64)
+    false => i64.subtract(#6, 9i64)
+  }
+  let #9 year: i64 = i64.add(i64.add(#4, i64.multiply(#2, 400i64)), match i64.less_or_equal(#8, 2i64) {
+    true => 1i64
+    false => 0i64
+  })
+  Date { year: #9, month: #8, day: #7 }
+}
+fn days_from(#0 on: Date) {
+  let #1 year: i64 = match i64.less_or_equal(#0.month, 2i64) {
+    true => i64.subtract(#0.year, 1i64)
+    false => #0.year
+  }
+  let #2 era: i64 = floor_div(#1, 400i64)
+  let #3 year_of_era: i64 = i64.subtract(#1, i64.multiply(#2, 400i64))
+  let #4 month_from_march: i64 = match i64.greater(#0.month, 2i64) {
+    true => i64.subtract(#0.month, 3i64)
+    false => i64.add(#0.month, 9i64)
+  }
+  let #5 of_year: i64 = i64.subtract(i64.add(i64.divide(i64.add(i64.multiply(153i64, #4), 2i64), 5i64), #0.day), 1i64)
+  let #6 of_era: i64 = i64.add(i64.subtract(i64.add(i64.multiply(#3, 365i64), i64.divide(#3, 4i64)), i64.divide(#3, 100i64)), #5)
+  i64.subtract(i64.add(i64.multiply(#2, 146097i64), #6), 719468i64)
+}
+fn is_leap(#0 year: i64) match i64.equal(i64.remainder(#0, 4i64), 0i64) {
+  true => match i64.not_equal(i64.remainder(#0, 100i64), 0i64) {
+    true => true
+    false => i64.equal(i64.remainder(#0, 400i64), 0i64)
+  }
+  false => false
+}
+fn days_in_month(#0 year: i64, #1 month: i64) match i64.equal(#1, 2i64) {
+  true => match is_leap(#0) {
+    true => 29i64
+    false => 28i64
+  }
+  false => match match match match i64.equal(#1, 4i64) {
+    true => true
+    false => i64.equal(#1, 6i64)
+  } {
+    true => true
+    false => i64.equal(#1, 9i64)
+  } {
+    true => true
+    false => i64.equal(#1, 11i64)
+  } {
+    true => 30i64
+    false => 31i64
+  }
+}
+fn padded(#0 number: i64, #1 count: usize) pad_start(join(i64.text(#0)), #1, '0')
+fn year_text(#0 year: i64) match i64.less(#0, 0i64) {
+  true => join("-", padded(i64.negate(#0), 6usize))
+  false => match i64.greater(#0, 9999i64) {
+    true => join("+", padded(#0, 6usize))
+    false => padded(#0, 4usize)
+  }
+}
+fn written(#0 characters: Array[Char]) does Fail[TimeProblem] {
+  let (#1 year: i64, #2 at: usize) = written_year(#0)
+  let #3 month: i64 = field(#0, #2, Array[Char].of('-'))
+  let #4 day: i64 = field(#0, usize.add(#2, 3usize), Array[Char].of('-'))
+  let #5 hour: i64 = field(#0, usize.add(#2, 6usize), Array[Char].of('T', 't'))
+  let #6 minute: i64 = field(#0, usize.add(#2, 9usize), Array[Char].of(':'))
+  let #7 second: i64 = field(#0, usize.add(#2, 12usize), Array[Char].of(':'))
+  let (#8 millis: i64, #9 after_fraction: usize) = fraction(#0, usize.add(#2, 15usize))
+  let (#10 offset: i64, #11 end: usize) = written_offset(#0, #9)
+  match usize.not_equal(#11, len[Char](#0)) {
+    true => perform Fail[TimeProblem].raise(TimeProblem.NotATime { })
+    false => ()
+  }
+  Written { date: Date { year: #1, month: #3, day: #4 }, hour: #5, minute: #6, second: #7, millis: #8, offset: #10 }
+}
+fn written_year(#0 characters: Array[Char]) does Fail[TimeProblem] match get[Char](#0, 0usize) {
+  Some{_0: #1 sign: Char} if match Char.equal(#1, '+') {
+    true => true
+    false => Char.equal(#1, '-')
+  } => {
+    let mut #2 end: usize = 1usize
+    loop0 match match usize.less(#2, len[Char](#0)) {
+      true => is_digit(array_element(#0, #2))
+      false => false
+    } {
+      true => {
+        #2 = usize.add(#2, 1usize)
+        ()
+      }
+      false => break loop0
+    }
+    match match usize.less(#2, 7usize) {
+      true => true
+      false => usize.greater(#2, 10usize)
+    } {
+      true => perform Fail[TimeProblem].raise(TimeProblem.NotATime { })
+      false => ()
+    }
+    let #3 size: i64 = digits(#0, 1usize, usize.subtract(#2, 1usize))
+    (match Char.equal(#1, '-') {
+      true => i64.negate(#3)
+      false => #3
+    }, #2)
+  }
+  (Some{_0: _} | None{}) => (digits(#0, 0usize, 4usize), 4usize)
+}
+fn field(#0 characters: Array[Char], #1 at: usize, #2 marks: Array[Char]) does Fail[TimeProblem] match get[Char](#0, #1) {
+  Some{_0: #3 mark: Char} if contains[Char] by {impl Eq for Char}(#2, #3) => digits(#0, usize.add(#1, 1usize), 2usize)
+  (Some{_0: _} | None{}) => perform Fail[TimeProblem].raise(TimeProblem.NotATime { })
+}
+fn digits(#0 characters: Array[Char], #1 at: usize, #2 count: usize) does Fail[TimeProblem] {
+  let mut #3 number: i64 = 0i64
+  {
+    let #4 items: Range[usize] = range[usize] by {impl Step for usize}(#1, usize.add(#1, #2))
+    let mut #5 state: Option[usize] = impl Iter for Range[T].start[usize] by {impl Step for usize}(#4)
+    loop0 match impl Iter for Range[T].next[usize] by {impl Step for usize}(#4, #5) {
+      Some{_0: (#7 position: usize, #6 next: Option[usize])} => {
+        #5 = #6
+        match get[Char](#0, #7) {
+          Some{_0: #8 character: Char} => match to_digit(#8) {
+            Some{_0: #9 digit: u32} => #3 = i64.add(i64.multiply(#3, 10i64), to_i64(#9))
+            None{} => perform Fail[TimeProblem].raise(TimeProblem.NotATime { })
+          }
+          None{} => perform Fail[TimeProblem].raise(TimeProblem.NotATime { })
+        }
+      }
+      _ => break loop0
+    }
+  }
+  #3
+}
+fn fraction(#0 characters: Array[Char], #1 at: usize) does Fail[TimeProblem] {
+  match not(impl Eq for Option[T].eq[Char] by {impl Eq for Char}(get[Char](#0, #1), Option[Char].Some { _0: '.' })) {
+    true => return (0i64, #1)
+    false => ()
+  }
+  let mut #2 end: usize = usize.add(#1, 1usize)
+  let mut #3 millis: i64 = 0i64
+  let mut #4 weight: i64 = 100i64
+  loop0 match match usize.less(#2, len[Char](#0)) {
+    true => is_digit(array_element(#0, #2))
+    false => false
+  } {
+    true => {
+      #3 = i64.add(#3, i64.multiply(#4, digits(#0, #2, 1usize)))
+      #4 = i64.divide(#4, 10i64)
+      #2 = usize.add(#2, 1usize)
+      ()
+    }
+    false => break loop0
+  }
+  match usize.equal(#2, usize.add(#1, 1usize)) {
+    true => perform Fail[TimeProblem].raise(TimeProblem.NotATime { })
+    false => ()
+  }
+  (#3, #2)
+}
+fn written_offset(#0 characters: Array[Char], #1 at: usize) does Fail[TimeProblem] match get[Char](#0, #1) {
+  Some{_0: #2 zone: Char} if match Char.equal(#2, 'Z') {
+    true => true
+    false => Char.equal(#2, 'z')
+  } => (0i64, usize.add(#1, 1usize))
+  Some{_0: #3 sign: Char} if match Char.equal(#3, '+') {
+    true => true
+    false => Char.equal(#3, '-')
+  } => {
+    let #4 hours: i64 = digits(#0, usize.add(#1, 1usize), 2usize)
+    let #5 minutes: i64 = field(#0, usize.add(#1, 3usize), Array[Char].of(':'))
+    match match i64.greater(#4, 23i64) {
+      true => true
+      false => i64.greater(#5, 59i64)
+    } {
+      true => perform Fail[TimeProblem].raise(TimeProblem.OutOfRange { })
+      false => ()
+    }
+    let #6 offset: i64 = i64.add(i64.multiply(#4, 60i64), #5)
+    (match Char.equal(#3, '-') {
+      true => i64.negate(#6)
+      false => #6
+    }, usize.add(#1, 6usize))
+  }
+  (Some{_0: _} | None{}) => perform Fail[TimeProblem].raise(TimeProblem.NotATime { })
+}
+fn moment(#0 parts: Written) does Fail[TimeProblem] {
+  let #1 on: Date = #0.date
+  let #2 date_fits: Bool = match match i64.greater_or_equal(#1.month, 1i64) {
+    true => i64.less_or_equal(#1.month, 12i64)
+    false => false
+  } {
+    true => i64.greater_or_equal(#1.day, 1i64)
+    false => false
+  }
+  match match not(#2) {
+    true => true
+    false => i64.greater(#1.day, days_in_month(#1.year, #1.month))
+  } {
+    true => perform Fail[TimeProblem].raise(TimeProblem.OutOfRange { })
+    false => ()
+  }
+  match match match i64.greater(#0.hour, 23i64) {
+    true => true
+    false => i64.greater(#0.minute, 59i64)
+  } {
+    true => true
+    false => i64.greater(#0.second, 60i64)
+  } {
+    true => perform Fail[TimeProblem].raise(TimeProblem.OutOfRange { })
+    false => ()
+  }
+  let #3 minutes: i64 = i64.subtract(i64.add(i64.multiply(#0.hour, 60i64), #0.minute), #0.offset)
+  let #4 of_day: i64 = i64.add(i64.multiply(i64.add(i64.multiply(#3, 60i64), #0.second), 1000i64), #0.millis)
+  let #5 days: i64 = days_from(#1)
+  let (#6 whole_days: i64, #7 rest: i64) = match i64.less(#5, 0i64) {
+    true => (i64.add(#5, 1i64), i64.subtract(#4, day_millis()))
+    false => (#5, #4)
+  }
+  match and_then[i64, i64, ()](checked_mul(#6, day_millis()), fn(#8 start: i64) checked_add(#8, #7)) {
+    Some{_0: #9 millis: i64} => Time(#9)
+    None{} => perform Fail[TimeProblem].raise(TimeProblem.OutOfRange { })
+  }
+}
 fn impl Eq for EnvError.eq(#0 self: EnvError, #1 other: EnvError) match #0 {
   Missing{_0: #2 left_0: String} => match #1 {
     Missing{_0: #3 right_0: String} => String.equal(#2, #3)
@@ -2426,34 +2784,70 @@ fn with_file[T, E](#0 path: String, #1 mode: Mode, #2 body: fn(File) -> T does (
   defer perform Files.close(#5)
   #2(#5)
 }
-fn read_text(#0 path: String) does (Files, Fail[FileError]) {
-  let #8 bytes: Array[u8] = with_file[Array[u8], Fail[FileError]](#0, Mode.Read { }, fn(#1 file: File) does (Files, Fail[FileError]) {
-    let mut #2 all: Array[u8] = Array[u8].of()
-    let mut #5 part: Array[u8] = match perform Files.read(#1, 1048576usize) {
-      Ok{_0: #3 value: Array[u8]} => #3
-      Err{_0: #4 error: FileError} => perform Fail[FileError].raise(#4)
-    }
-    loop0 match usize.greater(len[u8](#5), 0usize) {
-      true => {
-        #2 = array_concat_owned(#2, #5)
-        #5 = match perform Files.read(#1, 1048576usize) {
-          Ok{_0: #6 value: Array[u8]} => #6
-          Err{_0: #7 error: FileError} => perform Fail[FileError].raise(#7)
-        }
-        ()
-      }
-      false => break loop0
-    }
-    array_share(#2)
-  })
-  match from_bytes(#8) {
-    Some{_0: #9 text: String} => #9
-    None{} => perform Fail[FileError].raise(FileError { path: #0, problem: FileProblem.NotText { } })
+fn read_bytes(#0 path: String) does (Files, Fail[FileError]) with_file[Array[u8], Fail[FileError]](#0, Mode.Read { }, fn(#1 file: File) does (Files, Fail[FileError]) {
+  let mut #2 all: Array[u8] = Array[u8].of()
+  let mut #5 part: Array[u8] = match perform Files.read(#1, 1048576usize) {
+    Ok{_0: #3 value: Array[u8]} => #3
+    Err{_0: #4 error: FileError} => perform Fail[FileError].raise(#4)
   }
+  loop0 match usize.greater(len[u8](#5), 0usize) {
+    true => {
+      #2 = array_concat_owned(#2, #5)
+      #5 = match perform Files.read(#1, 1048576usize) {
+        Ok{_0: #6 value: Array[u8]} => #6
+        Err{_0: #7 error: FileError} => perform Fail[FileError].raise(#7)
+      }
+      ()
+    }
+    false => break loop0
+  }
+  array_share(#2)
+})
+fn read_text(#0 path: String) does (Files, Fail[FileError]) match from_bytes(read_bytes(#0)) {
+  Some{_0: #1 text: String} => #1
+  None{} => perform Fail[FileError].raise(FileError { path: #0, problem: FileProblem.NotText { } })
 }
 fn write_text(#0 file: File, #1 text: String) does (Files, Fail[FileError]) match perform Files.write(#0, to_bytes(#1)) {
   Ok{_0: #2 value: Unit} => #2
   Err{_0: #3 error: FileError} => perform Fail[FileError].raise(#3)
+}
+fn save_text(#0 path: String, #1 text: String) does (Files, Fail[FileError]) save_bytes(#0, to_bytes(#1))
+fn save_bytes(#0 path: String, #1 bytes: Array[u8]) does (Files, Fail[FileError]) {
+  let #2 new: String = join(#0, ".tmp")
+  let #5 file: File = match perform Files.open(#2, Mode.Write { }) {
+    Ok{_0: #3 value: File} => #3
+    Err{_0: #4 error: FileError} => perform Fail[FileError].raise(#4)
+  }
+  match try #6 handler: Fail[FileError] write_and_close(#5, #1) with #6 {
+    Ok{_0: _} => ()
+    Err{_0: #7 error: FileError} => {
+      try #8 handler: Fail[FileError] match perform Files.remove(#2) {
+        Ok{_0: #9 value: Unit} => #9
+        Err{_0: #10 error: FileError} => perform Fail[FileError].raise(#10) with #8
+      }
+      perform Fail[FileError].raise(#7)
+    }
+  }
+  match try #11 handler: Fail[FileError] match perform Files.rename(#2, #0) {
+    Ok{_0: #12 value: Unit} => #12
+    Err{_0: #13 error: FileError} => perform Fail[FileError].raise(#13) with #11
+  } {
+    Ok{_0: _} => ()
+    Err{_0: #14 error: FileError} => {
+      try #15 handler: Fail[FileError] match perform Files.remove(#2) {
+        Ok{_0: #16 value: Unit} => #16
+        Err{_0: #17 error: FileError} => perform Fail[FileError].raise(#17) with #15
+      }
+      perform Fail[FileError].raise(FileError { path: #0, problem: #14.problem })
+    }
+  }
+}
+fn write_and_close(#0 file: File, #1 bytes: Array[u8]) does (Files, Fail[FileError]) {
+  defer perform Files.close(#0)
+  match perform Files.write(#0, #1) {
+    Ok{_0: #2 value: Unit} => #2
+    Err{_0: #3 error: FileError} => perform Fail[FileError].raise(#3)
+  }
 }
 fn stream(#0 number: i32, #1 status: u16, #2 headers: Array[Header]) Stream { number: #0, status: #1, headers: #2 }
 fn number(#0 stream: Stream) #0.number
@@ -2502,6 +2896,15 @@ fn impl Debug for Method.debug(#0 self: Method) match #0 {
   Patch{} => join("Patch")
   Delete{} => join("Delete")
   Options{} => join("Options")
+}
+fn impl Display for Method.display(#0 self: Method) match #0 {
+  Get{} => "GET"
+  Head{} => "HEAD"
+  Post{} => "POST"
+  Put{} => "PUT"
+  Patch{} => "PATCH"
+  Delete{} => "DELETE"
+  Options{} => "OPTIONS"
 }
 fn impl Eq for Header.eq(#0 self: Header, #1 other: Header) match String.equal(#0.name, #1.name) {
   true => String.equal(#0.value, #1.value)
@@ -3589,13 +3992,23 @@ fn impl Decode for usize.decode(#0 json: Json) does Fail[DecodeError] match try_
   Some{_0: #1 number: usize} => #1
   None{} => does_not_fit[usize]("usize")
 }
+fn exact(#0 json: Json) does Fail[DecodeError] {
+  let #1 largest: f64 = 9007199254740991.0f64
+  match #0 {
+    Number{_0: #2 number: f64} if f64.equal(#2, trunc(#2)) => match try_to_i64(#2) {
+      Some{_0: #3 whole: i64} if f64.less_or_equal(abs(#2), #1) => #3
+      (Some{_0: _} | None{}) => perform Fail[DecodeError].raise(DecodeError { place: "", problem: "the number is larger than 2^53 - 1, so it has to be a string of digits" })
+    }
+    #4 other: Json => expected[i64]("a string of digits or a whole number", #4)
+  }
+}
 fn impl Encode for i64.encode(#0 self: i64) Json.Text { _0: join(i64.text(#0)) }
 fn impl Decode for i64.decode(#0 json: Json) does Fail[DecodeError] match #0 {
   Text{_0: #1 digits: String} => match try #2 handler: Fail[ParseError] parse(#1) with #2 {
     Ok{_0: #3 number: i64} => #3
     Err{_0: _} => expected[i64]("a string of digits that fits `i64`", #0)
   }
-  #4 other: Json => expected[i64]("a string of digits", #4)
+  #4 other: Json => exact(#4)
 }
 fn impl Encode for u64.encode(#0 self: u64) Json.Text { _0: join(u64.text(#0)) }
 fn impl Decode for u64.decode(#0 json: Json) does Fail[DecodeError] match #0 {
@@ -3603,7 +4016,10 @@ fn impl Decode for u64.decode(#0 json: Json) does Fail[DecodeError] match #0 {
     Ok{_0: #3 number: u64} => #3
     Err{_0: _} => expected[u64]("a string of digits that fits `u64`", #0)
   }
-  #4 other: Json => expected[u64]("a string of digits", #4)
+  #4 other: Json => match try_to_u64(exact(#4)) {
+    Some{_0: #5 number: u64} => #5
+    None{} => does_not_fit[u64]("u64")
+  }
 }
 fn impl Encode for f64.encode(#0 self: f64) match is_nan(#0) {
   true => Json.Text { _0: "NaN" }
@@ -3670,6 +4086,11 @@ fn impl Decode for Decimal.decode(#0 json: Json) does Fail[DecodeError] match #0
     Err{_0: _} => expected[Decimal]("a string with a number", #0)
   }
   #4 other: Json => expected[Decimal]("a string with a number", #4)
+}
+fn impl Encode for Time.encode(#0 self: Time) Json.Text { _0: join(impl Display for Time.display(#0)) }
+fn impl Decode for Time.decode(#0 json: Json) does Fail[DecodeError] match #0 {
+  Text{_0: #1 text: String} => checked[String, Time, TimeError] by {impl Display for TimeError}(#1, fn(#2 written: String) does Fail[TimeError] parse(#2))
+  #3 other: Json => expected[Time]("a string with a time", #3)
 }
 fn impl Encode for Json.encode(#0 self: Json) #0
 fn impl Encode for Json.can_be_null() true
@@ -5363,6 +5784,9 @@ impl Iter for Array[T][T] {
 impl Eq for Map[K,V][K: Eq, V: Eq] {
   eq = impl Eq for Map[K,V].eq[K, V] by {#0, #1}
 }
+impl Debug for Map[K,V][K: Debug, V: Debug] {
+  debug = impl Debug for Map[K,V].debug[K, V] by {#0, #1}
+}
 impl Iter for Map[K,V][K, V] {
   type Item = (K, V)
   type State = (Array[(K, V)], usize)
@@ -5371,6 +5795,9 @@ impl Iter for Map[K,V][K, V] {
 }
 impl Eq for Set[T][T: Eq] {
   eq = impl Eq for Set[T].eq[T] by {#0}
+}
+impl Debug for Set[T][T: Debug] {
+  debug = impl Debug for Set[T].debug[T] by {#0}
 }
 impl Iter for Set[T][T] {
   type Item = T
@@ -5432,8 +5859,36 @@ impl Ord for Duration {
 impl Debug for Duration {
   debug = impl Debug for i64.debug
 }
+impl Eq for Weekday {
+  eq = impl Eq for Weekday.eq
+}
+impl Ord for Weekday {
+  compare = impl Ord for Weekday.compare
+  Eq = impl Eq for Weekday
+}
+impl Debug for Weekday {
+  debug = impl Debug for Weekday.debug
+}
+impl Eq for TimeError {
+  eq = impl Eq for TimeError.eq
+}
+impl Debug for TimeError {
+  debug = impl Debug for TimeError.debug
+}
+impl Eq for TimeProblem {
+  eq = impl Eq for TimeProblem.eq
+}
+impl Debug for TimeProblem {
+  debug = impl Debug for TimeProblem.debug
+}
+impl Display for TimeError {
+  display = impl Display for TimeError.display
+}
 impl Add for Duration {
   add = impl Add for Duration.add
+}
+impl Display for Time {
+  display = impl Display for Time.display
 }
 impl Eq for EnvError {
   eq = impl Eq for EnvError.eq
@@ -5476,6 +5931,9 @@ impl Eq for Method {
 }
 impl Debug for Method {
   debug = impl Debug for Method.debug
+}
+impl Display for Method {
+  display = impl Display for Method.display
 }
 impl Eq for Header {
   eq = impl Eq for Header.eq
@@ -5714,6 +6172,16 @@ impl Decode for Decimal {
   decode = impl Decode for Decimal.decode
   is_text = Decode.is_text[Decimal] by {own}
   can_be_null = Decode.can_be_null[Decimal] by {own}
+}
+impl Encode for Time {
+  encode = impl Encode for Time.encode
+  is_text = Encode.is_text[Time] by {own}
+  can_be_null = Encode.can_be_null[Time] by {own}
+}
+impl Decode for Time {
+  decode = impl Decode for Time.decode
+  is_text = Decode.is_text[Time] by {own}
+  can_be_null = Decode.can_be_null[Time] by {own}
 }
 impl Encode for Json {
   encode = impl Encode for Json.encode

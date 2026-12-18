@@ -71,6 +71,7 @@ The system handles these effects when a program runs. "Yes" means that the effec
 | | Current folder | | | open | |
 | | Change variables | | | open | Probably never, because other tasks would see the change |
 | `Clock` | Current time | `now()` | `PRG-14` | done | |
+| | A time as text in ISO 8601, its date and time in UTC, and adding lengths of time | `parse`, `year` to `second`, `weekday`, `plus`, `since` of `std/clock`, and `Display` and JSON of `Time` | `PRG-14` | done | |
 | | Measure how long something takes | | | open | The current time can jump, so this needs its own operation |
 | | Time zone of the system | | | open | |
 | `Random` | Random bytes | `bytes(count)` | `PRG-15` | done | |
@@ -78,6 +79,7 @@ The system handles these effects when a program runs. "Yes" means that the effec
 | | The same numbers again, from a start value | | | open | An own handler can do this, so the system does not have to |
 | `Files` | Open, read, write, and close a file | `open`, `read`, `read_line`, `write`, `seek`, `close` | `PRG-13` | done | |
 | | Read and write a whole text | `read_text`, `write_text` of `std/files` | `PRG-13` | done | |
+| | Read a whole file, and replace one so that a crash leaves the old or the new file | `read_bytes`, `save_text`, `save_bytes` of `std/files` | `PRG-13` | done | Two tasks that save the same path at the same time write the same new file |
 | | Size and date of a file | `info(path)` | `PRG-13` | done | |
 | | List, create, rename, and delete files and folders | `list`, `create_folder`, `rename`, `remove` | `PRG-13` | done | |
 | | A type for paths | | | open | Paths are text until then |

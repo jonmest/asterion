@@ -99,9 +99,9 @@ pub fn with_file[T, E](
   body(file)
 }
 
-/// The whole content of a file. Fails with `NotText` if it is not UTF-8.
-pub fn read_text(path: String) -> String does Files, Fail[FileError] {
-  let bytes = with_file(path, Read, fn(file) {
+/// The whole content of a file.
+pub fn read_bytes(path: String) -> Array[u8] does Files, Fail[FileError] {
+  with_file(path, Read, fn(file) {
     let mut all: Array[u8] = []
     let mut part = Files.read(file, 1048576)
     while part.len() > 0 {
@@ -110,7 +110,11 @@ pub fn read_text(path: String) -> String does Files, Fail[FileError] {
     }
     all
   })
-  match String.from_bytes(bytes) {
+}
+
+/// The whole content of a file. Fails with `NotText` if it is not UTF-8.
+pub fn read_text(path: String) -> String does Files, Fail[FileError] {
+  match String.from_bytes(read_bytes(path)) {
     Some(text) => text
     None => Fail.raise(FileError { path, problem: NotText })
   }
@@ -119,4 +123,41 @@ pub fn read_text(path: String) -> String does Files, Fail[FileError] {
 /// Writes text to a file as UTF-8.
 pub fn write_text(file: local File, text: String) -> Unit does Files, Fail[FileError] {
   Files.write(file, text.to_bytes())
+}
+
+/// Replaces the whole file at `path` with text in UTF-8, or creates it. A crash or a failure leaves
+/// the whole old file or the whole new one: see `save_bytes`.
+pub fn save_text(path: String, text: String) -> Unit does Files, Fail[FileError] {
+  save_bytes(path, text.to_bytes())
+}
+
+/// Replaces the whole file at `path` with bytes, or creates it. The bytes are written to a new file
+/// whose path ends in `.tmp`, which is then renamed to `path`, so that a crash or a failure leaves
+/// the whole old file or the whole new one. If writing or renaming fails, the new file is removed;
+/// a failed renaming names `path`.
+/// Two tasks should not save to the same path at the same time, because both write the same new
+/// file.
+pub fn save_bytes(path: String, bytes: Array[u8]) -> Unit does Files, Fail[FileError] {
+  let new = "${path}.tmp"
+  let file = Files.open(new, Write)
+  match try write_and_close(file, bytes) {
+    Ok(_) => ()
+    Err(error) => {
+      let _ = try Files.remove(new)
+      Fail.raise(error)
+    }
+  }
+  match try Files.rename(new, path) {
+    Ok(_) => ()
+    Err(error) => {
+      let _ = try Files.remove(new)
+      // The problem is with the target, such as a folder at `path`.
+      Fail.raise(FileError { path, problem: error.problem })
+    }
+  }
+}
+
+fn write_and_close(file: File, bytes: Array[u8]) -> Unit does Files, Fail[FileError] {
+  defer Files.close(file)
+  Files.write(file, bytes)
 }

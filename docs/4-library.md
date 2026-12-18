@@ -1,13 +1,13 @@
 # The standard library
 
-What every program can use, module by module: each public type, effect, trait, and function with the comment above it. A function of the module of a type is called on a value, so `text.trim()` is `trim` of `std/string` (`[EXP-39]`).
+What every program can use, module by module: each public type, effect, trait, and function with the comment above it. Under each type, `Traits:` lists the public traits that it implements, derived or written anywhere in the library. A function of the module of a type is called on a value, so `text.trim()` is `trim` of `std/string` (`[EXP-39]`).
 
 This page is generated from `stdlib/src/` by `cargo xtask codegen`. Do not edit it.
 
 ## The prelude: what needs no import
 What every module can use without importing it.
 
-- `Range[T]`, an opaque type. Whole numbers from one to another. `a..b` is without the upper end, and `a..=b` is with it.
+- `Range[T]`, an opaque type. Whole numbers from one to another. `a..b` is without the upper end, and `a..=b` is with it. Traits: `Iter`.
 
 ```ml
 /// A value that may be missing.
@@ -15,12 +15,14 @@ pub type Option[T] =
   | Some(T)
   | None
   deriving (Eq, Debug)
+// Traits: Eq, Debug, Encode, Decode
 
 /// The result of something that can fail.
 pub type Result[T, E] =
   | Ok(T)
   | Err(E)
   deriving (Eq, Debug)
+// Traits: Eq, Debug
 
 /// How two values compare.
 pub type Ordering =
@@ -28,6 +30,7 @@ pub type Ordering =
   | Equal
   | Greater
   deriving (Eq, Ord, Debug)
+// Traits: Eq, Ord, Debug
 
 /// Types whose values can be equal. `==` and `!=` call it.
 pub trait Eq {
@@ -315,10 +318,10 @@ fn to_digit(character: Char) -> Option[u32]
 ```
 
 ## `std/clock`
-The time of the system.
+The time of the system, and moments as text and as dates in UTC.
 
-- `Time`, an opaque type. A moment: the milliseconds since the start of 1970 in UTC.
-- `Duration`, an opaque type. A length of time, in milliseconds. It is never negative.
+- `Time`, an opaque type. A moment: the milliseconds since the start of 1970 in UTC. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Encode`, `Decode`.
+- `Duration`, an opaque type. A length of time, in milliseconds. It is never negative. Traits: `Eq`, `Ord`, `Add`, `Debug`.
 
 ```ml
 /// The current time.
@@ -327,6 +330,31 @@ pub effect Clock {
   /// earlier time.
   fn now() -> Time
 }
+
+/// A day of the week. The week starts with Monday, as in ISO 8601.
+pub type Weekday =
+  | Monday
+  | Tuesday
+  | Wednesday
+  | Thursday
+  | Friday
+  | Saturday
+  | Sunday
+  deriving (Eq, Ord, Debug)
+// Traits: Eq, Ord, Debug
+
+/// Why text could not be read as a `Time`.
+pub type TimeError = { text: String, problem: TimeProblem }
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+
+pub type TimeProblem =
+  /// The text is not a time of RFC 3339, such as `2026-12-18T19:31:52.004Z`.
+  | NotATime
+  /// A part is too large, such as the month 13, or the moment is too far away for a `Time`.
+  | OutOfRange
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
 ```
 
 ```ml
@@ -344,6 +372,38 @@ fn seconds(count: i64) -> Duration
 
 /// The length of time in milliseconds.
 fn to_millis(duration: Duration) -> i64
+
+/// The moment that is `duration` later.
+fn plus(time: Time, duration: Duration) -> Time
+
+/// The length of time from `earlier` to `later`, which is zero if `earlier` is the later one.
+fn since(later: Time, earlier: Time) -> Duration
+
+/// The year in UTC. The year before 1 is 0.
+fn year(time: Time) -> i32
+
+/// The month in UTC, from 1 to 12.
+fn month(time: Time) -> i32
+
+/// The day of the month in UTC, from 1 to 31.
+fn day(time: Time) -> i32
+
+/// The hour in UTC, from 0 to 23.
+fn hour(time: Time) -> i32
+
+/// The minute, from 0 to 59.
+fn minute(time: Time) -> i32
+
+/// The second, from 0 to 59.
+fn second(time: Time) -> i32
+
+/// The day of the week in UTC.
+fn weekday(time: Time) -> Weekday
+
+/// Reads a time of RFC 3339, such as `2026-12-18T19:31:52.004Z` or `2026-12-18T21:31:52+02:00`.
+/// Digits after the milliseconds are dropped, and the second 60 is the first second of the next
+/// minute.
+fn parse(text: String) -> Time does Fail[TimeError]
 ```
 
 ## `std/console`
@@ -366,7 +426,7 @@ pub effect Console {
 ## `std/decimal`
 Exact numbers with decimal places.
 
-- `Decimal`, an opaque type. A number with decimal places that is exact: `0.1 + 0.2 == 0.3`. It has no largest value. The digits start with the last one. There are no zeros at either end of them, and zero is not negative, so each number has one form.
+- `Decimal`, an opaque type. A number with decimal places that is exact: `0.1 + 0.2 == 0.3`. It has no largest value. The digits start with the last one. There are no zeros at either end of them, and zero is not negative, so each number has one form. Traits: `Eq`, `Ord`, `Add`, `Sub`, `Mul`, `Neg`, `Display`, `Debug`, `Encode`, `Decode`.
 
 ```ml
 /// Why a `Decimal` cannot be written as text.
@@ -374,6 +434,7 @@ pub type DecimalError =
   /// The number has more decimal places than were asked for.
   | TooManyPlaces
   deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
 ```
 
 ```ml
@@ -401,6 +462,7 @@ What a program is started with.
 /// Why a variable of the environment could not be read.
 pub type EnvError = | Missing(String)
   deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
 
 /// Arguments and environment variables.
 pub effect Env {
@@ -571,14 +633,17 @@ pub type Mode =
   /// Creates the file, and fails with `Exists` if it is there.
   | CreateNew
   deriving (Eq, Debug)
+// Traits: Eq, Debug
 
 /// What is known about a file or folder.
 pub type Info = { size: u64, changed: Time, is_folder: Bool }
   deriving (Eq, Debug)
+// Traits: Eq, Debug
 
 /// Why something could not be done with a file or folder.
 pub type FileError = { path: String, problem: FileProblem }
   deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
 
 pub type FileProblem =
   | NotFound
@@ -590,6 +655,7 @@ pub type FileProblem =
   /// Another problem, with the message of the system.
   | Other(String)
   deriving (Eq, Debug)
+// Traits: Eq, Debug
 
 /// The file system. A path is text with `/` between folders. If it does not start at the root, it
 /// starts at the folder that the program was started in.
@@ -635,11 +701,26 @@ fn with_file[T, E](
   body: fn(local File) -> T does (Files, E),
 ) -> T does Files, Fail[FileError], E
 
+/// The whole content of a file.
+fn read_bytes(path: String) -> Array[u8] does Files, Fail[FileError]
+
 /// The whole content of a file. Fails with `NotText` if it is not UTF-8.
 fn read_text(path: String) -> String does Files, Fail[FileError]
 
 /// Writes text to a file as UTF-8.
 fn write_text(file: local File, text: String) -> Unit does Files, Fail[FileError]
+
+/// Replaces the whole file at `path` with text in UTF-8, or creates it. A crash or a failure leaves
+/// the whole old file or the whole new one: see `save_bytes`.
+fn save_text(path: String, text: String) -> Unit does Files, Fail[FileError]
+
+/// Replaces the whole file at `path` with bytes, or creates it. The bytes are written to a new file
+/// whose path ends in `.tmp`, which is then renamed to `path`, so that a crash or a failure leaves
+/// the whole old file or the whole new one. If writing or renaming fails, the new file is removed;
+/// a failed renaming names `path`.
+/// Two tasks should not save to the same path at the same time, because both write the same new
+/// file.
+fn save_bytes(path: String, bytes: Array[u8]) -> Unit does Files, Fail[FileError]
 ```
 
 ## `std/foreign`
@@ -668,22 +749,27 @@ pub type Method =
   | Delete
   | Options
   deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
 
 /// One name and value sent with a request or an answer.
 pub type Header = { name: String, value: String }
   deriving (Eq, Debug)
+// Traits: Eq, Debug
 
 /// A request to send to a web server.
 pub type Request = { method: Method, url: String, headers: Array[Header], body: Array[u8] }
   deriving (Eq, Debug)
+// Traits: Eq, Debug, WithHeader
 
 /// An answer from a web server, with its whole body.
 pub type Response = { status: u16, headers: Array[Header], body: Array[u8] }
   deriving (Eq, Debug)
+// Traits: Eq, Debug, WithHeader
 
 /// Why an HTTP request or reading its answer failed.
 pub type HttpError = { url: String, problem: HttpProblem }
   deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
 
 /// What went wrong with an HTTP request or answer.
 pub type HttpProblem =
@@ -698,6 +784,7 @@ pub type HttpProblem =
   /// The program may not listen at this address.
   | NotAllowed
   deriving (Eq, Debug)
+// Traits: Eq, Debug
 
 /// Requests to web servers. Its operations wait, so other tasks can run meanwhile.
 pub effect Http {
@@ -1107,6 +1194,7 @@ pub type Json =
   | List(Array[Json])
   | Object(Array[(String, Json)])
   deriving (Eq, Debug)
+// Traits: Eq, Debug, Encode, Decode
 
 /// Why JSON could not be read, or does not fit a type.
 pub type DecodeError = {
@@ -1114,6 +1202,7 @@ pub type DecodeError = {
   place: String,
   problem: String,
 } deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
 
 /// Types whose values can be written as JSON (TYP-26).
 pub trait Encode {
@@ -1196,7 +1285,7 @@ fn unknown_variant[T](name: String) -> T does Fail[DecodeError]
 ## `std/list`
 Linked lists.
 
-- `List[T]`, an opaque type. A linked list. `[first, ..rest]` creates one and takes it apart. The compiler knows the names of its variants.
+- `List[T]`, an opaque type. A linked list. `[first, ..rest]` creates one and takes it apart. The compiler knows the names of its variants. Traits: `Eq`, `Ord`, `Debug`, `Iter`, `Encode`, `Decode`.
 
 ```ml
 /// The number of elements.
@@ -1317,7 +1406,7 @@ fn join(items: List[String], separator: String) -> String
 ## `std/map`
 Maps, which keep values by their keys.  The entries are kept in a balanced tree, so finding, adding, and removing a key take logarithmic time. Going through a map visits its entries in the order of the keys.
 
-- `V]`, an opaque type. A map from keys to values.
+- `Map[K, V]`, an opaque type. A map from keys to values. Traits: `Eq`, `Debug`, `Iter`, `Encode`, `Decode`.
 
 ```ml
 /// An empty map.
@@ -1412,6 +1501,7 @@ Network connections (TCP).
 /// Why a network operation failed.
 pub type NetError = { address: String, problem: NetProblem }
   deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
 
 /// What went wrong with a network operation.
 pub type NetProblem =
@@ -1428,6 +1518,7 @@ pub type NetProblem =
   /// Another problem, with the message of the system.
   | Other(String)
   deriving (Eq, Debug)
+// Traits: Eq, Debug
 
 /// Network connections (TCP). Its operations wait, so other tasks can run meanwhile.
 pub effect Net {
@@ -1496,6 +1587,7 @@ pub type ParseError =
   /// The type of the number is too small for it.
   | OutOfRange
   deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
 ```
 
 ## `std/option`
@@ -1637,7 +1729,7 @@ fn or_else[T, E, F, X](
 ## `std/set`
 Sets, which keep values without repeats.  A set is a map from its elements to `()`, so its elements are kept in a balanced tree and are visited in order.
 
-- `Set[T]`, an opaque type. A collection of different values, with no order of adding.
+- `Set[T]`, an opaque type. A collection of different values, with no order of adding. Traits: `Eq`, `Debug`, `Iter`, `Encode`, `Decode`.
 
 ```ml
 /// An empty set.

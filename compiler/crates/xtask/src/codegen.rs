@@ -3,5 +3,6 @@
 mod command;
 mod library;
 mod rules;
+mod traits;
 
 pub(crate) use command::{check, write};
