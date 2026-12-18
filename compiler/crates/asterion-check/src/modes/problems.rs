@@ -13,7 +13,7 @@ impl Checker<'_, '_> {
     /// Reports where a `local` value would be kept. Code with other mistakes is not looked at,
     /// because it is not known what its calls do with their arguments.
     pub(crate) fn check_modes(&mut self) {
-        if self.diagnostics.has_errors() {
+        if self.error.is_some() || self.diagnostics.has_errors() {
             return;
         }
         for problem in values::problems(self.body, &self.found.passed) {
@@ -43,14 +43,22 @@ impl Checker<'_, '_> {
                 let variable = self.variable_name(variable);
                 format!("it cannot be put into `{variable}`, which holds values that may be kept")
             }
+            Use::Outlived(variable) => {
+                let variable = self.variable_name(variable);
+                format!("it cannot be put into `{variable}`, which can be used for longer")
+            }
             Use::Leaves if limit.reason == Reason::Shares => {
                 format!("it cannot leave the block of `{name}`")
             }
             Use::Leaves => "it cannot leave the code that it was passed to".to_owned(),
+            Use::AfterResume => {
+                "it cannot be used after `resume`, when the code that passed it has gone on"
+                    .to_owned()
+            }
         };
         let rule = match (limit.reason, how) {
             (Reason::Shares, _) => SpecRule::MODE_20,
-            (_, Use::Leaves) => SpecRule::MODE_04,
+            (_, Use::Leaves | Use::Outlived(_) | Use::AfterResume) => SpecRule::MODE_04,
             (Reason::Parameter | Reason::Uses, _) => SpecRule::MODE_05,
         };
         let place = Location::node(self.item, limit.node);
@@ -70,9 +78,11 @@ impl Checker<'_, '_> {
             return Some(advice);
         }
         let ty = self.found.locals.get(&limit.variable)?;
-        let Ty::Function(_) = self.unifier.get(*ty) else {
+        // The parameter of a closure or of a clause has its type from somewhere else.
+        let is_own = self.body.parameters.contains(&limit.variable);
+        if !is_own || !matches!(self.unifier.get(*ty), Ty::Function(_)) {
             return None;
-        };
+        }
         let advice = format!(
             "a function that is passed is `local`; write `kept` before the type of `{name}` to \
              keep it"

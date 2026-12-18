@@ -66,5 +66,5 @@ fn f() -> String { apply(|x| { if x > 1 { return 2 }; "a" }) }
 => main:5 warning[ARC-21] `x`: `x` is never used; write `_` if that is on purpose
 => main:5 error[TYP-15] `i32`: this should be `String`, but is `i32` (this is the result of the closure)
 => main:6 error[TYP-15] `Never`: this parameter should be `i32`, but is `Never`
-=> main:7 error[TYP-15] `a`: `f` of `apply` should be `fn(i32) -> String`, but is `fn() -> String` (a function that may keep an argument does not fit where that argument is `local`)
+=> main:7 error[TYP-15] `a`: `f` of `apply` should be `fn(i32) -> String`, but is `fn() -> String`
 => main:8 error[TYP-15] `2`: this should be `String`, but is `i32` (this is the result of the closure)

@@ -190,6 +190,7 @@ impl<'program> Checker<'program, '_> {
         let name = self.context.program().symbols.intern("embed");
         let embed = want.and_then(|want| self.module_function(want.ty, name));
         let Some(embed) = embed else {
+            self.found.passed.kept.insert(value);
             return self.expr(value, want);
         };
         let node = self.node(id);

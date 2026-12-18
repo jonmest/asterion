@@ -61,6 +61,7 @@ impl Lowering<'_> {
             | TypeRef::Array(_)
             | TypeRef::Associated(..)
             | TypeRef::Chosen(..)
+            | TypeRef::Own(_)
             | TypeRef::Tuple(_)
             | TypeRef::Function(_)
             | TypeRef::WithModes(..)

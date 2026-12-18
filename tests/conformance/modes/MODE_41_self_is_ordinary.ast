@@ -1,0 +1,56 @@
+trait Reader { fn read(local self) -> i32 }
+
+impl Reader for fn() -> i32 {
+  fn read(local self) -> i32 { self() }
+}
+
+trait Keeper { fn keep(self) -> Self }
+
+impl Keeper for fn() -> i32 {
+  fn keep(self) -> fn() -> i32 { self }
+}
+
+trait Boxed {
+  type Action
+  fn take(self, action: Self.Action) -> Self.Action
+}
+
+type Holder = { count: i32 }
+
+impl Boxed for Holder {
+  type Action = fn() -> i32
+  fn take(self, action: Self.Action) -> Self.Action { action }
+}
+
+fn seven() -> i32 { 7 }
+
+test "`self` and `Self.Item` are not functions that are passed" {
+  let mut count = 1
+  let shared: fn() -> i32 = || count
+  count = 2
+  assert(shared.read() == 2)
+  let same = seven.keep()
+  let taken = Holder { count: 1 }.take(seven)
+  assert(same() == 7 && taken() == 7)
+}
+
+pub type Tx = { id: i32 }
+
+pub type Param = { value: i32 }
+
+pub fn embed(tx: local Tx) -> Param { Param { value: tx.id } }
+
+fn sql(text: Array[String], values: Array[Param]) -> i32 {
+  let mut total = if text.len() == 3 { 3 } else { 0 }
+  for value in values {
+    total = total + value.value
+  }
+  total
+}
+
+fn query(tx: local Tx) -> i32 { sql"id = ${tx} or ${tx}" }
+
+// [EXP-29]
+test "the function `embed` of a template can take a `local` value" {
+  assert(query(Tx { id: 5 }) == 13)
+}

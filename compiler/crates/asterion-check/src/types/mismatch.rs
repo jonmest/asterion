@@ -240,7 +240,10 @@ impl Checker<'_, '_> {
             |left: TyId, right: TyId| self.unifier.resolve(left) == self.unifier.resolve(right);
         if let (Ty::Function(function), Ty::Function(wanted)) =
             (self.unifier.get(found), self.unifier.get(want))
-            && function.local != wanted.local
+            && function.local.len() == wanted.local.len()
+            && function.parameters.len() == wanted.parameters.len()
+            && let mut modes = function.local.iter().zip(&wanted.local)
+            && modes.any(|(own, wanted)| !own && *wanted)
         {
             let advice = "a function that may keep an argument does not fit where that argument \
                           is `local`";

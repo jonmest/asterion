@@ -3,4 +3,5 @@
 
 mod control;
 pub(crate) mod problems;
+mod resume;
 pub(crate) mod values;

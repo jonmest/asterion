@@ -1,9 +1,10 @@
 //! `local` and `kept` before the type of a parameter (MODE-36, MODE-41).
 
-use asterion_resolve::{Located, Mode, TypeId, TypeRef};
+use asterion_resolve::{Located, Mode, TypeDefinition, TypeId, TypeRef};
 use asterion_span::NodeId;
 use asterion_spec::SpecRule;
 
+use crate::types::limits::ALIAS_DEPTH;
 use crate::types::ty::{Ty, TyId};
 use crate::types::written::{Source, Written};
 
@@ -28,11 +29,11 @@ impl Written<'_, '_> {
         let Located { content, node } = &source.written[id];
         let TypeRef::WithModes(modes, inner) = content else {
             let ty = self.ty(id, source);
-            let is_local = self.is_function(id, ty, source);
+            let is_local = self.is_function(id, source);
             return Parameter { ty, is_local };
         };
         let ty = self.ty(*inner, source);
-        let is_function = self.is_function(*inner, ty, source);
+        let is_function = self.is_function(*inner, source);
         let is_known = !matches!(self.types.get(ty), Ty::Error(_));
         let problem = match **modes {
             [Mode::Local] if is_function => Some(
@@ -63,14 +64,27 @@ impl Written<'_, '_> {
         }
     }
 
-    /// Whether a written type is the type of a function. A type parameter is not, whatever it
-    /// stands for, and a name for a function type is.
-    fn is_function(&self, id: TypeId, ty: TyId, source: Source<'_>) -> bool {
-        let is_written = matches!(
-            source.written[id].content,
-            TypeRef::Function(_) | TypeRef::Named(..)
-        );
-        is_written && matches!(self.types.get(ty), Ty::Function(_))
+    /// Whether a written type is the type of a function: a function type, or a name for one. A
+    /// type parameter is not, whatever it stands for, also not behind a name as in `type Id[T] = T`.
+    /// Otherwise the code that has the type parameter and the code that knows the type would not
+    /// agree on whether the parameter is `local`.
+    fn is_function(&self, id: TypeId, source: Source<'_>) -> bool {
+        let mut written = source.written;
+        let mut id = id;
+        for _ in 0..ALIAS_DEPTH {
+            let TypeRef::Named(item, _) = &written[id].content else {
+                return matches!(written[id].content, TypeRef::Function(_));
+            };
+            let Some(declared) = self.context.declared(*item) else {
+                return false;
+            };
+            let TypeDefinition::Alias(target) = declared.definition else {
+                return false;
+            };
+            written = &declared.signature.types;
+            id = *target;
+        }
+        false
     }
 
     /// `local` or `kept` in a place that is not the type of a parameter.

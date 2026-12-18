@@ -48,6 +48,9 @@ pub enum TypeRef {
     Param(ParamId),
     /// `I.Item`
     Associated(ParamId, Symbol),
+    /// `Self` or `Self.Item` in an implementation: the same as the other type, which is written
+    /// in the implementation. Problems in it are reported there.
+    Own(TypeId),
     /// `Self.Item` in an implementation that does not choose `Item`. The implementation of a
     /// required trait for the first type chooses it. The item is the implementation.
     Chosen(TypeId, ItemId, Symbol),
@@ -192,7 +195,7 @@ impl Lowering<'_> {
             Ok(Found::Definition(Definition::Array)) => return self.array_type(&arguments, node),
             Ok(Found::Param(param)) => TypeRef::Param(param),
             Ok(Found::Associated(of, name)) => TypeRef::Associated(of, self.symbol(&name)),
-            Ok(Found::Own(ty)) => self.types[ty].content.clone(),
+            Ok(Found::Own(ty)) => TypeRef::Own(ty),
             Ok(Found::Chosen(of, name)) => TypeRef::Chosen(
                 of,
                 self.implementation.unwrap_or(self.item),
@@ -414,6 +417,7 @@ impl Lowering<'_> {
                 TypeRef::Error(error) => Err(*error),
                 TypeRef::Associated(..)
                 | TypeRef::Chosen(..)
+                | TypeRef::Own(_)
                 | TypeRef::Tuple(_)
                 | TypeRef::Function(_)
                 | TypeRef::WithModes(..)

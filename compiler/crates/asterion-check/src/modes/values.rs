@@ -9,6 +9,7 @@ use asterion_resolve::{
 use asterion_span::{NodeId, UnorderedMap};
 
 use crate::found::Passed;
+use crate::modes::resume::Resumable;
 
 /// Why a value is `local`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -46,8 +47,12 @@ pub(crate) enum Use {
     Resumed,
     /// It is put into a variable that was declared for values that may be kept.
     Assigned(LocalId),
+    /// It is put into a variable whose own `local` value can be used for longer.
+    Outlived(LocalId),
     /// It is the value of a block that ends before the value may be used no more.
     Leaves,
+    /// A clause of `handle` uses it after `resume`.
+    AfterResume,
 }
 
 /// A `local` value that would be kept.
@@ -77,6 +82,8 @@ pub(super) struct Values<'body> {
     pub(super) variables: UnorderedMap<LocalId, Variable>,
     scope: usize,
     closures: Vec<Open>,
+    /// The clauses of `handle` around the code.
+    pub(super) resumable: Vec<Resumable>,
     pub(super) problems: Vec<Problem>,
 }
 
@@ -88,6 +95,7 @@ pub(crate) fn problems(body: &Body, passed: &Passed) -> Vec<Problem> {
         variables: UnorderedMap::default(),
         scope: 0,
         closures: Vec::new(),
+        resumable: Vec::new(),
         problems: Vec::new(),
     };
     for parameter in &body.parameters {
@@ -114,6 +122,10 @@ pub(super) fn shorter(one: Option<Limit>, other: Option<Limit>) -> Option<Limit>
 }
 
 impl Values<'_> {
+    pub(super) fn scope(&self) -> usize {
+        self.scope
+    }
+
     fn declare(&mut self, local: LocalId, limit: Option<Limit>) {
         let scope = self.scope;
         self.variables.insert(local, Variable { limit, scope });
@@ -185,8 +197,17 @@ impl Values<'_> {
                 }
             }
         }
-        if let Expr::Display(value) | Expr::Embedded(value) = content {
+        if let Expr::Display(value) = content {
             self.keep(*value, Use::Ordinary);
+        }
+        if let Expr::Embedded(value) = content {
+            // The function `embed` can take a `local` value. Without one, the value itself goes
+            // into the array.
+            if self.passed.kept.contains(value) {
+                self.keep(*value, Use::Passed);
+            } else {
+                self.value(*value);
+            }
         }
         if let Expr::Tuple(parts) = content {
             self.keep_all(parts, Use::Stored);
@@ -241,9 +262,13 @@ impl Values<'_> {
     pub(super) fn variable(&mut self, local: LocalId, node: NodeId) -> Option<Limit> {
         let variable = self.variables.get(&local)?;
         let held = variable.limit.map(|limit| Limit { node, ..limit });
+        let scope = variable.scope;
+        if let Some(held) = held {
+            self.check_resumed(held);
+        }
         let can_change = self.body.locals[local].mutability == Mutability::Mutable;
         let shared = can_change.then_some(Limit {
-            scope: variable.scope,
+            scope,
             reason: Reason::Shares,
             variable: local,
             node,
@@ -282,20 +307,30 @@ impl Values<'_> {
     /// Declares the parameter of a closure, or of a clause of `handle`.
     pub(super) fn parameter(&mut self, pattern: PatternId) {
         let is_local = self.passed.local.contains(&pattern);
-        let located = &self.body.patterns[pattern];
-        let limit = if let Pattern::Variable(variable, _) = located.content
-            && is_local
-        {
-            Some(Limit {
-                scope: self.scope,
-                reason: Reason::Parameter,
-                variable,
-                node: located.node,
-            })
-        } else {
-            None
-        };
+        let limit = self.whole(pattern).filter(|_| is_local);
+        let limit = limit.map(|variable| Limit {
+            scope: self.scope,
+            reason: Reason::Parameter,
+            variable,
+            node: self.body.locals[variable].node,
+        });
         self.bind(pattern, limit);
+    }
+
+    /// A variable that a pattern uses for the whole value, as `all` in `all @ Some(_)`.
+    fn whole(&self, pattern: PatternId) -> Option<LocalId> {
+        match &self.body.patterns[pattern].content {
+            Pattern::Variable(variable, _) => Some(*variable),
+            // All alternatives have the same variables (EXP-13).
+            Pattern::Or(parts) => parts.first().and_then(|part| self.whole(*part)),
+            Pattern::Constructor { .. }
+            | Pattern::Record { .. }
+            | Pattern::Tuple(_)
+            | Pattern::List { .. }
+            | Pattern::Error(_)
+            | Pattern::Wildcard
+            | Pattern::Literal(..) => None,
+        }
     }
 
     /// Declares the variables of a pattern. Only a variable for the whole value can be `local`,
@@ -304,8 +339,14 @@ impl Values<'_> {
         match &self.body.patterns[pattern].content {
             Pattern::Variable(variable, inner) => {
                 self.declare(*variable, limit);
+                // `all @ other` gives the whole value to both.
                 if let Some(inner) = inner {
-                    self.bind(*inner, None);
+                    self.bind(*inner, limit);
+                }
+            }
+            Pattern::Or(parts) => {
+                for part in parts {
+                    self.bind(*part, limit);
                 }
             }
             Pattern::Constructor { payload, .. } => {
@@ -318,7 +359,7 @@ impl Values<'_> {
                     self.bind(field.pattern, None);
                 }
             }
-            Pattern::Tuple(parts) | Pattern::Or(parts) => {
+            Pattern::Tuple(parts) => {
                 for part in parts {
                     self.bind(*part, None);
                 }
@@ -351,18 +392,25 @@ impl Values<'_> {
 
     fn block(&mut self, statements: &[Statement], value: Option<ExprId>) -> Option<Limit> {
         self.scoped(|values| {
+            let mut deferred = Vec::new();
             for statement in statements {
                 match *statement {
                     Statement::Let { pattern, value, .. } => {
                         let limit = values.value(value);
                         values.bind(pattern, limit);
                     }
-                    Statement::Defer(value) | Statement::Expression(value) => {
+                    Statement::Defer(value) => deferred.push(value),
+                    Statement::Expression(value) => {
                         values.value(value);
                     }
                 }
             }
-            value.and_then(|value| values.value(value))
+            let limit = value.and_then(|value| values.value(value));
+            // What is deferred runs when the block ends, the last one first (EXP-33).
+            for value in deferred.into_iter().rev() {
+                values.value(value);
+            }
+            limit
         })
     }
 }

@@ -1,6 +1,6 @@
 //! Code that chooses, repeats, calls, and assigns.
 
-use asterion_resolve::{Argument, Expr, ExprId};
+use asterion_resolve::{Argument, Expr, ExprId, Located};
 use asterion_span::NodeId;
 
 use crate::modes::values;
@@ -33,50 +33,36 @@ impl Values<'_> {
         if let Expr::Match { value, arms } = content {
             let matched = self.value(*value);
             let mut limit = None;
+            let before = self.resumed();
+            let mut after = before.clone();
             for arm in arms {
+                self.set_resumed(&before);
                 self.bind(arm.pattern, matched);
                 if let Some(guard) = arm.guard {
                     self.value(guard);
                 }
                 limit = values::shorter(limit, self.value(arm.value));
+                after = self.or_resumed(after);
             }
+            self.set_resumed(&after);
             return limit;
         }
         self.handle(id)
     }
 
     fn either(&mut self, then: ExprId, otherwise: Option<ExprId>) -> Option<Limit> {
+        // Only one of the two runs, so `resume` in one says nothing about the other.
+        let before = self.resumed();
         let then = self.value(then);
+        let after = self.resumed();
+        self.set_resumed(&before);
         let otherwise = otherwise.and_then(|otherwise| self.value(otherwise));
+        let after = self.or_resumed(after);
+        self.set_resumed(&after);
         values::shorter(then, otherwise)
     }
 
-    fn handle(&mut self, id: ExprId) -> Option<Limit> {
-        let Expr::Handle {
-            value,
-            clauses,
-            on_return,
-        } = &self.body.expressions[id].content
-        else {
-            return None;
-        };
-        let mut limit = self.value(*value);
-        if let Some(clause) = on_return {
-            self.bind(clause.pattern, limit);
-            limit = self.value(clause.value);
-        }
-        for clause in clauses {
-            let answer = self.scoped(|values| {
-                for parameter in &clause.parameters {
-                    values.parameter(*parameter);
-                }
-                values.value(clause.value)
-            });
-            limit = values::shorter(limit, answer);
-        }
-        limit
-    }
-
+    /// A loop. It never calls `resume` (EFF-14), so a round does not come after one.
     pub(super) fn repeated(&mut self, id: ExprId) -> Option<Limit> {
         let content = &self.body.expressions[id].content;
         if let Expr::For {
@@ -107,9 +93,9 @@ impl Values<'_> {
         None
     }
 
-    /// A call. Its result is an ordinary value (MODE-06).
+    /// A call. Its result is an ordinary value (MODE-06), except for that of `resume`.
     pub(super) fn call(&mut self, id: ExprId) -> Option<Limit> {
-        let content = &self.body.expressions[id].content;
+        let Located { content, node } = &self.body.expressions[id];
         if let Expr::Call {
             function,
             arguments,
@@ -125,6 +111,9 @@ impl Values<'_> {
             };
             self.value(*function);
             self.arguments(arguments, how);
+            if *called == Expr::Resume {
+                return self.resume(*node);
+            }
         }
         if let Expr::MethodCall {
             receiver,
@@ -183,7 +172,10 @@ impl Values<'_> {
         if let Some(limit) = limit
             && own.is_none_or(|own| limit.scope > own.scope)
         {
-            let how = Use::Assigned(local);
+            let how = match own {
+                Some(_) => Use::Outlived(local),
+                None => Use::Assigned(local),
+            };
             self.problems.push(Problem { limit, how });
         }
         None

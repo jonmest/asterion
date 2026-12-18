@@ -22,7 +22,7 @@ use crate::types::ty::{self, Associated, Ty, TyId, Types};
 /// Problems are reported only for the declaration that is checked. The types of other declarations
 /// can contain errors as well, but those are reported when it is their turn.
 pub(crate) struct Written<'program, 'state> {
-    context: Context<'program>,
+    pub(super) context: Context<'program>,
     pub(super) types: &'state mut Types,
     diagnostics: &'state mut Diagnostics,
     /// The declaration that is checked.
@@ -151,6 +151,13 @@ impl<'program, 'state> Written<'program, 'state> {
             }
             TypeRef::WithModes(modes, _) => self.misplaced_mode(modes, node),
             TypeRef::Associated(param, name) => self.associated(*param, *name, source, node),
+            TypeRef::Own(written) => {
+                let before = self.origin;
+                self.origin = before.or(Some(node));
+                let ty = self.ty(*written, source);
+                self.origin = before;
+                ty
+            }
             TypeRef::Chosen(of, implementation, name) => {
                 let of = self.ty(*of, source);
                 self.chosen(of, *implementation, *name, node)

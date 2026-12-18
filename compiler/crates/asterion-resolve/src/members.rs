@@ -65,7 +65,7 @@ impl Lowering<'_> {
         let node = self.node(own.syntax().clone());
         let self_type = match parent {
             Parent::Trait(..) => TypeRef::Param(ParamId::new(0)),
-            Parent::Impl(..) => self.types[self.self_type?].content.clone(),
+            Parent::Impl(..) => TypeRef::Own(self.self_type?),
             Parent::File | Parent::ExternBlock(_) | Parent::Derived(_) => {
                 let message = "only functions in traits and implementations have `self`";
                 self.error(SpecRule::TYP_19, node, message);

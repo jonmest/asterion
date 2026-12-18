@@ -111,3 +111,43 @@ fn in_code() -> i32 { let tx: local Tx = Tx { id: 1 }; tx.id }
 fn inside(all: List[local Tx]) -> i32 { 1 }
 fn later(tx: unique Tx) -> i32 { 1 }
 type Alias = local Tx
+----
+effect Ask { fn ask(body: fn() -> i32) -> Unit }
+fn work() -> i32 does Ask { let mut x = 1; Ask.ask(|| x); 0 }
+fn after() -> i32 { handle work() { Ask.ask(body) => { let _ = resume(()); body() } } }
+fn deferred() -> i32 { handle work() { Ask.ask(body) => { defer { let _ = body() }; resume(()) } } }
+fn in_closure() -> i32 { handle work() { Ask.ask(body) => { let later = || body(); let _ = resume(()); later() } } }
+fn in_one_branch(first: Bool) -> i32 { handle work() { Ask.ask(body) => { if first { let _ = resume(()) }; body() } } }
+fn in_one_arm(first: Option[i32]) -> i32 { handle work() { Ask.ask(body) => { match first { Some(_) => { let _ = resume(()) }, None => () }; body() } } }
+fn before() -> i32 { handle work() { Ask.ask(body) => { let n = body(); resume(()) + n } } }
+fn either(first: Bool) -> i32 { handle work() { Ask.ask(body) => if first { resume(()) } else { body() } } }
+----
+type Tx = { id: i32 }
+effect Two { fn a() -> i32; fn b() -> i32 }
+fn through_resume(tx: local Tx) -> Tx { let mut leaked = Tx { id: 0 }; let _ = handle { let _ = Two.a(); tx } { Two.a() => { leaked = resume(1); Tx { id: 2 } }, Two.b() => Tx { id: 3 } }; leaked }
+fn through_clause(tx: local Tx) -> Tx { let mut leaked = Tx { id: 0 }; let _ = handle { let _ = Two.a(); Tx { id: 1 } } { Two.a() => { leaked = resume(1); Tx { id: 2 } }, Two.b() => tx }; leaked }
+fn through_return(tx: local Tx) -> Tx { handle Two.a() { Two.a() => resume(1), Two.b() => resume(2), return _ => tx } }
+fn fine(tx: local Tx) -> i32 { let found = handle { let _ = Two.a(); tx } { Two.a() => resume(1), Two.b() => resume(2) }; found.id }
+----
+type Tx = { id: i32 }
+type State = | A | B
+fn transaction[T](body: fn(local State) -> T) -> T { body(A) }
+fn with_as(tx: local Tx) -> Tx { let _a @ b = tx; b }
+fn with_or(s: local State) -> State { match s { x @ A | x @ B => x } }
+fn in_parameter() -> State { transaction(|(x @ A | x @ B)| x) }
+fn parts(pair: local (Tx, Tx)) -> Tx { let all @ (first, _) = pair; let _ = all; first }
+----
+type Id[T] = T
+type Box[T] = { f: fn(Id[T]) -> T }
+fn make[T]() -> Box[T] { Box { f: |x| x } }
+fn through_name() -> fn() -> i32 { let b: Box[fn() -> i32] = make(); let mut count = 0; (b.f)(|| count) }
+type Maker = fn() -> i32
+type Other = Maker
+fn named(make: Other) -> Maker { make }
+----
+type Tx = { id: i32 }
+trait Keeper { fn keep(self) -> Self }
+impl Keeper for fn() -> i32 { fn keep(kept self) -> fn() -> i32 { self } }
+fn transaction[T](body: fn(local Tx) -> T) -> T { body(Tx { id: 1 }) }
+fn outer(tx: local Tx) -> i32 { let mut current = tx; transaction(|inner| { current = inner; 0 }) }
+fn broken(tx: local Tx) -> Tx { let _ = unknown_name; tx }

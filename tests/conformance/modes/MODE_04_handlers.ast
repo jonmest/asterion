@@ -1,0 +1,45 @@
+effect Ask { fn ask(body: fn() -> i32) -> i32 }
+
+fn work() -> i32 does Ask {
+  let mut count = 1
+  let first = Ask.ask(|| count)
+  count = count + 10
+  first + Ask.ask(|| count)
+}
+
+test "a clause uses what it gets before `resume`" {
+  let result = handle work() {
+    Ask.ask(body) => {
+      let found = body()
+      resume(found * 2)
+    }
+  }
+  assert(result == 24)
+}
+
+fn answer(is_resumed: Bool) -> i32 {
+  handle work() {
+    Ask.ask(body) => if is_resumed { resume(body()) } else { body() + 100 }
+  }
+}
+
+test "a clause that does not `resume` on one way uses what it gets there" {
+  assert(answer(true) == 12 && answer(false) == 101)
+}
+
+type Tx = { id: i32 }
+
+effect Next { fn next() -> i32 }
+
+fn read(tx: local Tx) -> i32 {
+  let found = handle {
+    let step = Next.next()
+    let _ = step
+    tx
+  } {
+    Next.next() => resume(tx.id)
+  }
+  found.id
+}
+
+test "`handle` can give a `local` value to the block around it" { assert(read(Tx { id: 4 }) == 4) }
