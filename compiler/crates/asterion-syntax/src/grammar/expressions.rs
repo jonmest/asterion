@@ -87,7 +87,7 @@ const LEVELS: &[(TokenSet, Chain)] = &[
 /// Reads an expression, or reports that there is none.
 pub(super) fn expr(p: &mut Parser<'_>) -> Option<Value> {
     p.nested(|p| {
-        if p.at(SyntaxKind::Pipe) || p.at(SyntaxKind::PipePipe) {
+        if p.at(SyntaxKind::Pipe) || p.at(SyntaxKind::PipePipe) || p.at_closure() {
             return Some(closure(p));
         }
         let jump = p.start();
@@ -121,10 +121,16 @@ pub(super) fn other(node: Completed) -> Value {
 
 fn closure(p: &mut Parser<'_>) -> Value {
     let closure = p.start();
+    // `fn(a, b)`, or the older `|a, b|`.
+    let close = if p.eat(SyntaxKind::FnKw) {
+        SyntaxKind::RParen
+    } else {
+        SyntaxKind::Pipe
+    };
     let params = p.start();
     if !p.eat(SyntaxKind::PipePipe) {
         p.bump();
-        p.list(SyntaxKind::Pipe, |p| {
+        p.list(close, |p| {
             let param = p.start();
             patterns::atom(p);
             if p.at(SyntaxKind::Colon) {

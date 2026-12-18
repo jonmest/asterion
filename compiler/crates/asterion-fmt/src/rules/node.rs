@@ -146,5 +146,6 @@ fn has_space(parent: SyntaxKind, left: SyntaxKind, right: SyntaxKind) -> bool {
         return left != SyntaxKind::Slash && right != SyntaxKind::Slash;
     }
     let is_payload = right == SyntaxKind::TupleType;
-    !(is_payload && matches!(left, SyntaxKind::FnKw | SyntaxKind::UpperIdent))
+    let is_closure = left == SyntaxKind::FnKw && right == SyntaxKind::ClosureParamList;
+    !(is_closure || is_payload && matches!(left, SyntaxKind::FnKw | SyntaxKind::UpperIdent))
 }

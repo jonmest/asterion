@@ -51,7 +51,7 @@
 - **[EXP-25]** Tuple elements are accessed by zero-based index (`pair.0`, `pair.1`).
 
 ## 7. Closures
-- **[EXP-26]** Closures use pipe syntax: `|x, y| x + y` or `|x: i32| -> i32 { ... }`.
+- **[EXP-26]** A closure is written with `fn`, as the type of a function is: `fn(x, y) x + y`, `fn() 0`, or `fn(x: i32) -> i32 { ... }`. Its body is one expression or a block. With a result type, it is a block. A declaration has a name after `fn`, and a closure has `(`.
 - **[EXP-27]** Closure parameter types, return types, effect rows, and modes are inferred from context and captured bindings per `[MODE-20]`.
 
 ## 8. String Interpolation & Tagged Templates

@@ -24,6 +24,15 @@ fn empty_files_stay_empty() {
     assert_eq!(asterion_fmt::format("\n\n").unwrap(), "");
 }
 
+// [EXP-26]
+#[test]
+fn a_closure_has_no_space_after_fn() {
+    let code =
+        "fn f() -> fn(i32) -> i32 { fn  ( a ,)a+1 }\nlet g: fn() -> i32 = fn ( ) -> i32 { 1 }\n";
+    let tidy = "fn f() -> fn(i32) -> i32 { fn(a) a + 1 }\nlet g: fn() -> i32 = fn() -> i32 { 1 }\n";
+    assert_eq!(asterion_fmt::format(code).unwrap(), tidy);
+}
+
 // [EXP-49]
 #[test]
 fn nothing_follows_the_rest_of_a_list() {

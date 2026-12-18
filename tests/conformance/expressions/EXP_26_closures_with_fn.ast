@@ -1,0 +1,35 @@
+// A closure is written with `fn`, as the type of a function is.
+
+fn apply(f: fn(i32) -> i32, x: i32) -> i32 { f(x) }
+
+fn twice[E](f: fn() -> i32 does E) -> i32 does E { f() + f() }
+
+test "closures are written with fn" {
+  let double = fn(n) n * 2
+  let typed = fn(n: i32) -> i32 { n + 1 }
+  let pair = fn((a, b)) a + b
+  let zero = fn() 0
+  assert(apply(double, 2) == 4 && typed(1) == 2 && pair((1, 2)) == 3 && zero() == 0)
+  assert(apply(fn(n) { let m = n * 2; m + 1 }, 2) == 5)
+  assert(twice(fn() 3) == 6)
+  let all = [1, 2, 3].map(fn(n) n + 1).filter(fn(n) n > 2)
+  assert(all == [3, 4])
+  let long = apply(
+    fn(number) {
+      let more = number + 1
+      more * 2
+    },
+    1,
+  )
+  assert(long == 4 && (fn(n) n)(1) == 1)
+}
+
+fn long_list() -> i32 {
+  let add = fn(
+    first_number_to_add: i32,
+    second_number_to_add: i32,
+    third_number_to_add: i32,
+    fourth: i32,
+  ) first_number_to_add + second_number_to_add + third_number_to_add + fourth
+  add(1, 2, 3, 4)
+}

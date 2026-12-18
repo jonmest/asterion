@@ -322,7 +322,7 @@ impl SpecRule {
     /// `EXP-25`
     pub const EXP_25: Self = Self { id: "EXP-25", text: "Tuple elements are accessed by zero-based index (`pair.0`, `pair.1`)." };
     /// `EXP-26`
-    pub const EXP_26: Self = Self { id: "EXP-26", text: "Closures use pipe syntax: `|x, y| x + y` or `|x: i32| -> i32 { ... }`." };
+    pub const EXP_26: Self = Self { id: "EXP-26", text: "A closure is written with `fn`, as the type of a function is: `fn(x, y) x + y`, `fn() 0`, or `fn(x: i32) -> i32 { ... }`. Its body is one expression or a block. With a result type, it is a block. A declaration has a name after `fn`, and a closure has `(`." };
     /// `EXP-27`
     pub const EXP_27: Self = Self { id: "EXP-27", text: "Closure parameter types, return types, effect rows, and modes are inferred from context and captured bindings per `[MODE-20]`." };
     /// `EXP-28`

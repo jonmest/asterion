@@ -37,7 +37,13 @@ impl Parser<'_> {
     /// Whether the current token starts a line with a declaration. Unfinished code before it
     /// should not swallow it.
     pub(crate) fn at_declaration(&self) -> bool {
-        self.at_any(DECLARATION) && self.spacing(0) == Spacing::NewLine
+        self.at_any(DECLARATION) && self.spacing(0) == Spacing::NewLine && !self.at_closure()
+    }
+
+    /// Whether the current token starts a closure such as `fn(a) a + 1`. A declaration has a name
+    /// after `fn`.
+    pub(crate) fn at_closure(&self) -> bool {
+        self.at(SyntaxKind::FnKw) && self.nth(1) == SyntaxKind::LParen
     }
 
     /// Whether the current token starts a line with a statement, even inside brackets.

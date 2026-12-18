@@ -78,7 +78,7 @@ assignment  = lower { "." lower | "." digits | "[" expr "]" } "=" expr ;
 expr        = closure
             | "return" [ expr ] | "break" | "continue"
             | pipeline ;
-closure     = ( "||" | "|" list(closure_param) "|" )
+closure     = "fn" "(" list(closure_param) ")"
               ( body | "->" type [ "does" row ] block ) ;
 closure_param = pattern_atom [ ":" type ] ;
 
