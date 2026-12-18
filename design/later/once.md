@@ -13,7 +13,7 @@
   - A value that contains a `once` function follows the same rule, so it cannot be shared to get a second call.
   ```ml
   fn run(task: once fn() -> Unit) -> Unit {
-    let start = || task()   // task is once, so start is too
+    let start = fn() task()   // task is once, so start is too
     start()
     start()                 // error: start was already used
   }

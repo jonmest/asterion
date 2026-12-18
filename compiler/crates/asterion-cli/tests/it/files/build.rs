@@ -10,7 +10,7 @@ use crate::program;
 const MAIN: &str = "import std/foreign.{IO}
 import ui/page
 
-fn main() -> Unit does IO { page.show(20, |number, more| number + more) }
+fn main() -> Unit does IO { page.show(20, fn(number, more) number + more) }
 ";
 
 const PAGE: &str = "import std/foreign.{IO}

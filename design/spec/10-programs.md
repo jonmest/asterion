@@ -55,7 +55,7 @@
   // in main.ast
   fn main() -> Unit does Env, Net, Fail[StartupError], Fail[DbError] {
     let config = load_config()
-    postgres.with_postgres(config.db_url, || {
+    postgres.with_postgres(config.db_url, fn() {
       server.run(config.port, orders.handle_request)
     })
   }

@@ -53,7 +53,7 @@
   ```ml
   handle work() {
     Store.load(id) => if id == 0 { resume(None) } else { resume(find(id)) }   // fine: only one runs
-    Store.ids() => [1, 2].map(|id| resume(id))                                // error: in a closure
+    Store.ids() => [1, 2].map(fn(id) resume(id))                                // error: in a closure
   }
   ```
 - **[EFF-16]** A `handle` block MAY omit the `return v => v` clause; when omitted, the normal return value passes through unchanged.

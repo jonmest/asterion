@@ -38,7 +38,7 @@ pub fn evolve(order: Option[Order], event: Event) -> Option[Order] {
 }
 
 pub fn replay(events: Array[Event]) -> Option[Order] {
-  events.fold(None, |order, event| evolve(order, event))
+  events.fold(None, fn(order, event) evolve(order, event))
 }
 
 test "a paid order cannot be cancelled" {

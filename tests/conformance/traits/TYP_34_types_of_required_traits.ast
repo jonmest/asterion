@@ -31,7 +31,7 @@ impl[T] Pairs for Shelf[T] {
 
 impl[T] Deep for Shelf[T] {
   fn deep(self) -> Option[Self.Item] {
-    let keep = |item: Self.Item| Some(item)
+    let keep = fn(item: Self.Item) Some(item)
     keep(self.inside)
   }
 }
@@ -60,7 +60,7 @@ impl Broken for File {
 
 impl Reader for File {
   fn read(self) -> i32 does Fail[Self.Error] {
-    let check = || -> i32 does Fail[Self.Error] { Fail.raise("bad") }
+    let check = fn() -> i32 does Fail[Self.Error] { Fail.raise("bad") }
     handle check() {
       Fail[Self.Error].raise(text) => Fail.raise("${text} file")
     }

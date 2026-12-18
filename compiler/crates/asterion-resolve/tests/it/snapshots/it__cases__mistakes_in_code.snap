@@ -23,7 +23,7 @@ fn f(x: Result[i32, i32]) -> i32 {
 => main:4 error[MOD-24] `b`: there is no name called `b` here
 
 fn f() -> Unit { break }
-fn g() -> Unit { while true { let _ = || break } }
+fn g() -> Unit { while true { let _ = fn() break } }
 fn h() -> Unit { while true { defer { continue } } }
 fn i() -> Unit { defer { return } }
 fn j() -> Unit {
@@ -32,7 +32,7 @@ fn j() -> Unit {
 fn k() -> Unit { handle f() { Fail.raise(_) => return } }
 fn l() -> Unit { resume(1) }
 let m: i32 = return 5
-let n: fn() -> i32 = || return 5
+let n: fn() -> i32 = fn() return 5
 let o: i32 = { break; 1 }
 fn p() -> Unit { handle f() { Fail.raise(_) => (), return v => return v } }
 fn q() -> Unit { while true { handle f() { Fail.raise(_) => (), return _ => break } } }

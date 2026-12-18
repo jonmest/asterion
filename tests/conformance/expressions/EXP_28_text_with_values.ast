@@ -37,7 +37,7 @@ fn label[T: Display](value: T) -> String { "[${value}]" }
 test "generic code" {
   assert(label(1) == "[1]" && label("a") == "[a]" && label(false) == "[false]")
   assert(label(Wrapped { value: true }) == "[<true>]")
-  let shown = |value| "${value}?"
+  let shown = fn(value) "${value}?"
   assert(shown(Money { euros: 1, cents: 99 }) == "1.99 €?")
 }
 

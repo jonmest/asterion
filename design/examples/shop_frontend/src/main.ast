@@ -26,7 +26,7 @@ fn update(model: Model, msg: Msg) -> (Model, Command) {
   match msg {
     Checkout => {
       let order = NewOrder { items: model.items, note: None }
-      ({ model with state: Sending }, Cmd.run(|| Answered(try OrderApi.place(order))))
+      ({ model with state: Sending }, Cmd.run(fn() Answered(try OrderApi.place(order))))
     }
     Answered(Ok(Ok(id))) => ({ model with state: Done(id), items: [] }, Cmd.none())
     Answered(Ok(Err(problem))) => ({ model with state: Failed(explain(problem)) }, Cmd.none())
@@ -37,7 +37,7 @@ fn update(model: Model, msg: Msg) -> (Model, Command) {
 fn view(model: Model) -> Html[Msg] {
   div([class("cart")], [
     h1([], [text("Cart (${model.items.len()})")]),
-    ul([], model.items.map(|item| li([], [text("${item.quantity} × ${item.product}")]))),
+    ul([], model.items.map(fn(item) li([], [text("${item.quantity} × ${item.product}")]))),
     p([], [text("Total: ${total(model.items)}")]),
     button([on_click(Checkout), disabled(model.state == Sending)], [text("Pay")]),
     p([], [text(describe(model.state))]),
@@ -45,7 +45,7 @@ fn view(model: Model) -> Html[Msg] {
 }
 
 fn total(items: Array[Item]) -> Money {
-  items.fold(shop_api.no_money, |sum, item| sum + item.price)
+  items.fold(shop_api.no_money, fn(sum, item) sum + item.price)
 }
 
 fn describe(state: State) -> String {
@@ -65,7 +65,7 @@ fn explain(error: OrderError) -> String {
 }
 
 fn main() -> Unit does Async, Net, IO {
-  OrderApi.client(Server.same_origin("/api"), || {
+  OrderApi.client(Server.same_origin("/api"), fn() {
     ui.run(Model { items: [], state: Editing }, update, view)
   })
 }

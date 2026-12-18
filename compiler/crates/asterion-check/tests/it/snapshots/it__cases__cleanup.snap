@@ -1,6 +1,5 @@
 ---
 source: crates/asterion-check/tests/it/cases.rs
-assertion_line: 86
 expression: "report(include_str!(\"../cases/cleanup.txt\"))"
 ---
 effect Exit { fn quit() -> Never; fn log(text: String) -> Unit }
@@ -17,7 +16,7 @@ fn h[E](code: fn() -> Unit does E) -> Unit does E { defer code() }
 fn i() -> Unit { defer try check(1) }
 fn k() -> Unit { defer Log.write("a") }
 fn l() -> i32 does Log { handle { Log.write("a"); 1 } { Log.write(_) => { defer { let _ = resume(()) }; 2 } } }
-fn o() -> Unit { defer { let later = |x| check(x); later(1) } }
+fn o() -> Unit { defer { let later = fn(x) check(x); later(1) } }
 => main:5 error[EXP-32] `1`: this should be `Unit`, but is `i32` (the code of a `defer` has no value)
 => main:6 error[EXP-36] `check(1)`: `check` can fail with `String`, but the code of a `defer` cannot fail (catch the failure with `try`)
 => main:7 error[EXP-36] `check(1)`: `check` can fail with `String`, but the code of a `defer` cannot fail (catch the failure with `try`)
@@ -35,15 +34,15 @@ effect Log { fn write(text: String) -> Unit }
 fn cleanup[E: NoFail](close: fn() -> Unit does E) -> Unit does E { defer close() }
 fn both[X, E: NoFail](close: fn() -> Unit does (Fail[X], E)) -> Unit does Fail[X], E { defer close() }
 fn check(x: i32) -> Unit does Fail[String] { if x > 1 { Fail.raise("a") } }
-fn a() -> Unit does Fail[String] { cleanup(|| check(1)) }
-fn b() -> Unit does Exit { cleanup(|| Exit.quit()) }
+fn a() -> Unit does Fail[String] { cleanup(fn() check(1)) }
+fn b() -> Unit does Exit { cleanup(fn() Exit.quit()) }
 fn c[F](close: fn() -> Unit does F) -> Unit does F { cleanup(close) }
-fn d() -> Unit does Log, Fail[String] { let run = cleanup; run(|| { Log.write("a"); check(1) }) }
+fn d() -> Unit does Log, Fail[String] { let run = cleanup; run(fn() { Log.write("a"); check(1) }) }
 fn e[T: NoFail](value: T) -> T { value }
 fn f[E: NoFail + Nothing](close: fn() -> Unit does E) -> Unit does E { close() }
 trait Own {}
 fn g[E: Own](close: fn() -> Unit does E) -> Unit does E { close() }
-fn h() -> Unit { cleanup(|| check(1)) }
+fn h() -> Unit { cleanup(fn() check(1)) }
 => main:4 error[EXP-36] `close()`: `close` can fail with `X`, but the code of a `defer` cannot fail (catch the failure with `try`)
 => main:6 error[EFF-45] `cleanup`: the effects `E` of `cleanup` cannot fail, but this can fail with `String` (catch the failure with `try`)
 => main:7 error[EFF-45] `cleanup`: the effects `E` of `cleanup` cannot fail, but `Exit` has an operation that never returns (handle the effect with `handle`)

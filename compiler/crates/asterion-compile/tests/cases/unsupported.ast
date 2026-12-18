@@ -15,7 +15,7 @@ fn values() -> Unit {
   let _ = Order { total: 1 }.total
   let _ = Some(1)
   let _ = limit
-  let _ = |x: i32| x
+  let _ = fn(x: i32) x
   let _ = values
 }
 

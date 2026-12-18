@@ -17,7 +17,7 @@ fn result() -> i32 does Log {
 }
 
 test "deferred code runs last declared first" {
-  let steps = order(|| {
+  let steps = order(fn() {
     Log.write(1)
     defer Log.write(4)
     defer Log.write(3)
@@ -27,7 +27,7 @@ test "deferred code runs last declared first" {
 }
 
 test "the result is computed before deferred code" {
-  let steps = order(|| {
+  let steps = order(fn() {
     let value = {
       Log.write(1)
       defer Log.write(4)
@@ -40,7 +40,7 @@ test "the result is computed before deferred code" {
 }
 
 test "loop body deferred code runs each time in reverse" {
-  let steps = order(|| {
+  let steps = order(fn() {
     let mut i = 0
     while i < 2 {
       let step = i + 1

@@ -5,7 +5,7 @@ type Runner = { run: Lift }
 
 fn apply(runner: Runner, x: i32) -> i32 does Ask { (runner.run)(x) }
 
-fn make(n: i32) -> fn(i32) -> i32 does Ask { |x| x + n + Ask.ask() }
+fn make(n: i32) -> fn(i32) -> i32 does Ask { fn(x) x + n + Ask.ask() }
 
 fn use_lift(lift: Lift, x: i32) -> i32 does Ask { lift(x) }
 
@@ -13,6 +13,6 @@ test "function types carry their effect rows" {
   let runner = Runner { run: make(1) }
   let first = handle apply(runner, 5) { Ask.ask() => resume(3) }
   let second = handle make(2)(5) { Ask.ask() => resume(4) }
-  let third = handle use_lift(|x| x * 2, 5) { Ask.ask() => resume(0) }
+  let third = handle use_lift(fn(x) x * 2, 5) { Ask.ask() => resume(0) }
   assert(first == 9 && second == 11 && third == 10)
 }

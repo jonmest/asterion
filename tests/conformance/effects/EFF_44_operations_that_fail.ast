@@ -29,17 +29,17 @@ fn seconds(result: Result[i32, Problem]) -> i32 {
 test "the code gets the value" { assert(seconds(try run(sum)) == 30) }
 
 test "the failure of one call can be caught" {
-  let result = run(|| seconds(try Db.query(3)) + Db.query(1))
+  let result = run(fn() seconds(try Db.query(3)) + Db.query(1))
   assert(result == 110)
 }
 
-test "the handler can stop the code" { assert(run(|| Db.query(5)) == -1) }
+test "the handler can stop the code" { assert(run(fn() Db.query(5)) == -1) }
 
-test "the failure can leave the handle" { assert(seconds(try run(|| Db.query(4))) == 4) }
+test "the failure can leave the handle" { assert(seconds(try run(fn() Db.query(4))) == 4) }
 
 // panics: it failed with NoTable
 test "nothing catches the failure" {
-  let _ = run(|| Db.query(3))
+  let _ = run(fn() Db.query(3))
 }
 
 effect Log { fn log(text: String) -> Unit }

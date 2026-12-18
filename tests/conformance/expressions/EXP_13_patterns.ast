@@ -55,7 +55,7 @@ test "alternatives share their variables" {
 }
 
 test "a name for the whole value" {
-  let is_one = |value: Option[i32]| if let Some(1) = whole(value) { true } else { false }
+  let is_one = fn(value: Option[i32]) if let Some(1) = whole(value) { true } else { false }
   assert(is_one(Some(1)))
   assert(!is_one(Some(2)))
 }

@@ -26,9 +26,9 @@ let derived_debug: String = Pair { left: 1, right: 2 }.debug()
 
 fn use_twice(action: fn(i32) -> i32) -> i32 { action(action(3)) }
 
-let increment: fn(i32) -> i32 = |number| number + 1
+let increment: fn(i32) -> i32 = fn(number) number + 1
 
-let scaled: fn(i32) -> i32 = |number| number * scale
+let scaled: fn(i32) -> i32 = fn(number) number * scale
 
 let scale: i32 = 4
 

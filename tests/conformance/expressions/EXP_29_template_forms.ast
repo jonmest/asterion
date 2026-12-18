@@ -32,7 +32,7 @@ fn capture(text: Array[String], values: Array[i32]) -> (Array[String], Array[i32
 }
 
 fn logged(text: Array[String], values: Array[template_log.Logged]) -> (Array[String], Array[i32]) {
-  (text, values.map(|value| template_log.value(value)))
+  (text, values.map(fn(value) template_log.value(value)))
 }
 
 test "a template can span several lines" {
@@ -53,8 +53,8 @@ test "a local variable can name the function of a template" {
 
 test "a closure can name the function of a template" {
   let before = 10
-  let tag = |text: Array[String], values: Array[i32]| -> (Array[String], Array[i32]) {
-    (text, values.map(|value| value + before))
+  let tag = fn(text: Array[String], values: Array[i32]) -> (Array[String], Array[i32]) {
+    (text, values.map(fn(value) value + before))
   }
   assert(tag"a${1}b${2}" == (["a", "b", ""], [11, 12]))
 }

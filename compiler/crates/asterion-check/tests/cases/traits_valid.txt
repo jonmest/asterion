@@ -60,7 +60,7 @@ impl Shape for Square {
 }
 impl Shape for i32 { fn area(self) -> i32 { self }; fn unit() -> i32 { 1 } }
 impl[T: Shape] Shape for List[T] {
-  fn area(self) -> i32 { self.fold(0, |sum, shape| sum + shape.area()) }
+  fn area(self) -> i32 { self.fold(0, fn(sum, shape) sum + shape.area()) }
   fn unit() -> Self { let shape: T = T.unit(); [shape, Shape.unit()] }
 }
 fn total[T: Shape](one: T, other: T) -> i32 { one.area() + Shape.area(other) + T.unit().area() }
@@ -102,7 +102,7 @@ fn two[T: A](x: T) -> i32 { x.go() + T.go(x) }
 trait Check { fn check(self) -> Self }
 impl Check for Option[i32] { fn check(self) -> Self { let empty = Self.None; let _ = empty; self } }
 trait Run { fn run[E](self) -> i32 does E }
-impl Run for i32 { fn run[E](self) -> i32 { let f: fn() -> i32 does E = || 1; let _ = f; 1 } }
+impl Run for i32 { fn run[E](self) -> i32 { let f: fn() -> i32 does E = fn() 1; let _ = f; 1 } }
 ----
 trait Show { fn show(self) -> i32 }
 impl Show for i32 { fn show(self) -> i32 { 1 } }

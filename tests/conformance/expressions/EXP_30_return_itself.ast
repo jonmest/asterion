@@ -12,7 +12,7 @@ fn readers(mut number: i32, all: List[fn() -> i32]) -> List[fn() -> i32] {
   let now = number
   if number == 0 { return all }
   number = number - 1
-  readers(number, [|| now, ..all])
+  readers(number, [fn() now, ..all])
 }
 
 test "a `return` that calls the same function needs no stack" {
@@ -20,5 +20,5 @@ test "a `return` that calls the same function needs no stack" {
 }
 
 test "a parameter that changes belongs to one call" {
-  assert(readers(3, []).map(|read| read()) == [1, 2, 3])
+  assert(readers(3, []).map(fn(read) read()) == [1, 2, 3])
 }

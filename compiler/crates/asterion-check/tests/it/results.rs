@@ -82,12 +82,12 @@ fn apply[A, B](f: fn(A) -> B, x: A) -> B { f(x) }
         ),
         ("let (a, b) = pair('a', ())", "a: Char; b: Unit; "),
         (
-            "let a = apply(|x| (x, x), true)",
+            "let a = apply(fn(x) (x, x), true)",
             "x: Bool; a: (Bool, Bool); ",
         ),
-        ("let a = |x| x && x", "x: Bool; a: fn(Bool) -> Bool; "),
+        ("let a = fn(x) x && x", "x: Bool; a: fn(Bool) -> Bool; "),
         (
-            "let a = |x| { if x == \"\" { return 1 }; 2u8 }",
+            "let a = fn(x) { if x == \"\" { return 1 }; 2u8 }",
             "x: String; a: fn(String) -> u8; ",
         ),
         ("let a = id", "a: fn(i32) -> i32; "),
@@ -257,7 +257,7 @@ proptest! {
         length in 0_usize..12,
         replacement in select(vec![
             "", " ", "(", "}", ".", "Open", "x", "|", "=", "_", "1", "None", "Some(x)", "T", "?",
-            "|x| x", "(x, 1)", "return", "\"a\"", "i32",
+            "fn(x) x", "(x, 1)", "return", "\"a\"", "i32",
         ]),
     ) {
         let positions: Vec<_> = program.char_indices().map(|(position, _)| position).collect();

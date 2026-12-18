@@ -17,9 +17,9 @@ A `local` value may be used, but not kept. Ordinary code does not need this word
 - **[MODE-06]** Because nothing contains a `local` value, anything read out of one is ordinary, and so is the result of every call. To protect what is inside, make the type `opaque` (`[MOD-14]`).
   ```ml
   // fn transaction[T, E](body: fn(local Tx) -> T does E) -> T does Db, E
-  let order = transaction(|tx| tx.load(id))   // fine: the order is an ordinary value
-  let saved = transaction(|tx| tx)            // error: tx would outlive the transaction
-  let saved = transaction(|tx| Some(tx))      // error: an Option cannot hold it either
+  let order = transaction(fn(tx) tx.load(id))   // fine: the order is an ordinary value
+  let saved = transaction(fn(tx) tx)            // error: tx would outlive the transaction
+  let saved = transaction(fn(tx) Some(tx))      // error: an Option cannot hold it either
   ```
 - **[MODE-41]** **Functions as arguments:** A parameter whose type is a function type is `local` without saying so. A function that keeps its argument writes `kept`:
   ```ml

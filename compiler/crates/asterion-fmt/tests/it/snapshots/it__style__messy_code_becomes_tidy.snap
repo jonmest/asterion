@@ -1,6 +1,5 @@
 ---
 source: crates/asterion-fmt/tests/it/style.rs
-assertion_line: 12
 expression: formatted
 ---
 /// About the module.
@@ -53,10 +52,10 @@ fn g() -> Unit {
     // explain
     |> f() // trailing
     |> g()?
-  items.filter(|a| a.ok).map(|a| a.value)
+  items.filter(fn(a) a.ok).map(fn(a) a.value)
   items
-    .filter(|item| item.is_available)
-    .map(|item| item.price * item.quantity)
+    .filter(fn(item) item.is_available)
+    .map(fn(item) item.price * item.quantity)
     .sum_all_of_them()
     .round()
   orders
@@ -76,10 +75,10 @@ fn g() -> Unit {
       very_long_function_name(with_some_arguments, and_more_arguments, and_even_more_args)
     _ => { order with total: 5, paid: true }
   }
-  Async.scope(|s| {
-    s.spawn(|| work(1))
-    s.spawn(|| work(2))
-    s.spawn(|| work(3))
+  Async.scope(fn(s) {
+    s.spawn(fn() work(1))
+    s.spawn(fn() work(2))
+    s.spawn(fn() work(3))
     s.join_everything()
   })
   handle run() { Http.get(url) => resume(url), return x => x }
@@ -99,7 +98,7 @@ fn g() -> Unit {
   let raw = """
       kept   as is
     """
-  let c = |a: i32, b| -> i32 { a + b }
+  let c = fn(a: i32, b) -> i32 { a + b }
   defer close()
   ?todo
   items[0].name = -5

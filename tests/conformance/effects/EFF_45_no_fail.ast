@@ -23,17 +23,17 @@ fn order(code: fn() -> Unit does Log) -> i32 {
 }
 
 test "cleanup with effects" {
-  let steps = order(|| {
-    let result: Result[i32, String] = try with_cleanup(|| Log.write(2), || { Log.write(1); 3 })
+  let steps = order(fn() {
+    let result: Result[i32, String] = try with_cleanup(fn() Log.write(2), fn() { Log.write(1); 3 })
     Log.write(match result { Ok(n) => n, Err(_) => 9 })
   })
   assert(steps == 123)
 }
 
 test "cleanup after a failure" {
-  let steps = order(|| {
+  let steps = order(fn() {
     let result: Result[i32, i32] =
-      try with_cleanup(|| Log.write(2), || { Log.write(1); Fail.raise(3) })
+      try with_cleanup(fn() Log.write(2), fn() { Log.write(1); Fail.raise(3) })
     Log.write(match result { Ok(_) => 9, Err(n) => n })
   })
   assert(steps == 123)

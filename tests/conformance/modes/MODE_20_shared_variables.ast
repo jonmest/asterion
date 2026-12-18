@@ -6,7 +6,7 @@ fn each(items: Array[i32], action: fn(i32) -> Unit) -> Unit {
 
 test "a closure changes a variable from outside" {
   let mut total = 0
-  let add = |x: i32| { total = total + x }
+  let add = fn(x: i32) { total = total + x }
   add(1)
   add(2)
   assert(total == 3)
@@ -17,7 +17,7 @@ test "a closure changes a variable from outside" {
 
 test "a closure sees the changes that are made outside" {
   let mut count = 1
-  let read = || count
+  let read = fn() count
   count = 2
   assert(read() == 2)
   count = count + read()
@@ -26,20 +26,20 @@ test "a closure sees the changes that are made outside" {
 
 test "the closure can be passed to a function that does not keep it" {
   let mut calls = 0
-  let counted = |x| {
+  let counted = fn(x) {
     calls = calls + 1
     x * 2
   }
   assert(apply(counted, 2) == 4 && apply(counted, 3) == 6 && calls == 2)
   let mut sum = 0
-  each([1, 2, 3], |x| { sum = sum + x })
+  each([1, 2, 3], fn(x) { sum = sum + x })
   assert(sum == 6)
 }
 
 test "closures inside of closures share the same variable" {
   let mut log = ""
-  let outer = |name: String| {
-    let inner = |part: String| { log = "${log}${part}" }
+  let outer = fn(name: String) {
+    let inner = fn(part: String) { log = "${log}${part}" }
     inner(name)
     inner(".")
   }
@@ -52,7 +52,7 @@ test "every round of a loop has its own variable" {
   let mut total = 0
   for i in 0..3 {
     let mut own = i
-    let grow = || { own = own + 10 }
+    let grow = fn() { own = own + 10 }
     grow()
     grow()
     total = total + own
@@ -61,7 +61,7 @@ test "every round of a loop has its own variable" {
 }
 
 fn counter(mut start: i32) -> i32 {
-  let next = || {
+  let next = fn() {
     start = start + 1
     start
   }
@@ -80,14 +80,14 @@ test "shared variables work together with handlers and failures" {
   let mut seen = 0
   let result = handle ticks() {
     Tick.tick() => {
-      let bump = || { seen = seen + 1 }
+      let bump = fn() { seen = seen + 1 }
       bump()
       resume(seen)
     }
   }
   assert(result == 6 && seen == 3)
   let mut tries = 0
-  let attempt = || {
+  let attempt = fn() {
     tries = tries + 1
     if tries < 3 { Fail.raise("again") }
     tries
@@ -101,7 +101,7 @@ test "shared variables work together with handlers and failures" {
 test "a copy keeps the value that the variable had" {
   let mut count = 1
   let now = count
-  let saved: fn() -> i32 = || now
+  let saved: fn() -> i32 = fn() now
   count = 2
   let all = [saved]
   assert(saved() == 1 && count == 2 && all.len() == 1)
@@ -111,7 +111,7 @@ type Both = { a: i32, b: i32 }
 
 test "a closure changes the record while it is copied" {
   let mut pair = Both { a: 1, b: 2 }
-  let change = || {
+  let change = fn() {
     pair = Both { a: 10, b: 20 }
     5
   }
@@ -121,7 +121,7 @@ test "a closure changes the record while it is copied" {
 
 test "a closure changes the value of a match" {
   let mut count = 1
-  let grow = || {
+  let grow = fn() {
     count = count + 1
     true
   }
@@ -134,13 +134,13 @@ test "a closure changes the value of a match" {
 
 test "a closure changes an operand" {
   let mut count = 1
-  let grow = || {
+  let grow = fn() {
     count = count + 10
     count
   }
   assert(count + grow() == 12)
   let mut items = [1, 2]
-  let more = || {
+  let more = fn() {
     items = [7, 8]
     1
   }
@@ -149,7 +149,7 @@ test "a closure changes an operand" {
 
 test "a closure changes the record while a field is assigned" {
   let mut pair = Both { a: 1, b: 2 }
-  let change = || {
+  let change = fn() {
     pair = Both { a: 10, b: 20 }
     5
   }
@@ -159,7 +159,7 @@ test "a closure changes the record while a field is assigned" {
 
 test "a closure changes the tuple while an element is assigned" {
   let mut pair = (1, 2)
-  let change = || {
+  let change = fn() {
     pair = (10, 20)
     5
   }
@@ -169,7 +169,7 @@ test "a closure changes the tuple while an element is assigned" {
 
 test "a closure changes the array while an element is assigned" {
   let mut items = [1, 2]
-  let change = || {
+  let change = fn() {
     items = [7, 8]
     5
   }
@@ -179,14 +179,14 @@ test "a closure changes the array while an element is assigned" {
 
 test "a closure changes the array while the position is calculated" {
   let mut items = [1, 2]
-  let change = || {
+  let change = fn() {
     items = [7, 8]
     0
   }
   items[change()] = 99
   assert(items == [99, 2])
   let mut rows = [[1, 2], [3, 4]]
-  let other = || {
+  let other = fn() {
     rows = [[0, 0], [0, 0]]
     1
   }

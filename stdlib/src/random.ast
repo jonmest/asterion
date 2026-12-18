@@ -61,5 +61,5 @@ fn below(limit: i64) -> i64 does Random {
 
 /// A number of 56 bits.
 fn number() -> i64 does Random {
-  Random.bytes(7).fold(0, |sum: i64, byte: u8| sum * 256 + byte.to_i64())
+  Random.bytes(7).fold(0, fn(sum: i64, byte: u8) sum * 256 + byte.to_i64())
 }

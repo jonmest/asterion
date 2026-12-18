@@ -27,7 +27,7 @@ fn update(model: Model, msg: Msg) -> (Model, Cmd[Msg]) {
     Checkout => {
       let items = model.items
       let number = model.orders + 1
-      let answer = Cmd.after(800, || Answered(shop.place(items, number)))
+      let answer = Cmd.after(800, fn() Answered(shop.place(items, number)))
       ({ model with state: Sending, orders: number }, answer)
     }
     Answered(Ok(id)) => ({ model with state: Done(id), items: [] }, Cmd.none())
@@ -39,7 +39,7 @@ fn update(model: Model, msg: Msg) -> (Model, Cmd[Msg]) {
 fn add(items: Array[Item], product: Product) -> Array[Item] {
   for item in items {
     if item.product == product {
-      return items.map(|item| {
+      return items.map(fn(item) {
         if item.product == product { { item with quantity: item.quantity + 1 } } else { item }
       })
     }
@@ -49,10 +49,10 @@ fn add(items: Array[Item], product: Product) -> Array[Item] {
 
 /// One less of the product. The last one removes the line.
 fn remove(items: Array[Item], product: Product) -> Array[Item] {
-  let fewer = items.map(|item| {
+  let fewer = items.map(fn(item) {
     if item.product == product { { item with quantity: item.quantity - 1 } } else { item }
   })
-  fewer.filter(|item| item.quantity > 0)
+  fewer.filter(fn(item) item.quantity > 0)
 }
 
 fn view(model: Model) -> Html[Msg] {
@@ -61,7 +61,7 @@ fn view(model: Model) -> Html[Msg] {
     h1([], [text("Shop")]),
     ul(
       [class("products")],
-      shop.products().map(|product| {
+      shop.products().map(fn(product) {
         li([], [
           text("${product.name}, ${product.price} "),
           button([on_click(Add(product)), disabled(is_sending)], [text("Add")]),
@@ -71,7 +71,7 @@ fn view(model: Model) -> Html[Msg] {
     h2([], [text("Cart (${model.items.len()})")]),
     ul(
       [class("items")],
-      model.items.map(|item| {
+      model.items.map(fn(item) {
         li([], [
           text("${item.quantity} × ${item.product.name} "),
           button([on_click(Remove(item.product)), disabled(is_sending)], [

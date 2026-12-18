@@ -27,21 +27,21 @@ fn transaction[T, E](body: fn(local Tx) -> T does E) -> T does E { body(Tx { id:
 fn button(on_click: kept fn() -> i32) -> Button { Button { on_click } }
 fn function_kept(make: fn() -> i32) -> Button { Button { on_click: make } }
 fn function_passed(make: fn() -> i32) -> Button { button(make) }
-fn closure_kept(make: fn() -> i32) -> Button { button(|| make() + 1) }
+fn closure_kept(make: fn() -> i32) -> Button { button(fn() make() + 1) }
 fn function_returned(make: fn() -> i32) -> fn() -> i32 { make }
-fn closure_returned(tx: local Tx) -> fn() -> i32 { || tx.id }
-fn closure_in_closure(tx: local Tx) -> fn() -> fn() -> i32 { || || tx.id }
-fn from_transaction() -> Tx { transaction(|tx| tx) }
-fn wrapped() -> Option[Tx] { transaction(|tx| Some(tx)) }
-fn from_closure(tx: local Tx) -> Tx { let get = || tx; get() }
-fn assigned(make: fn() -> i32) -> i32 { let mut current = || 1; current = make; current() }
+fn closure_returned(tx: local Tx) -> fn() -> i32 { fn() tx.id }
+fn closure_in_closure(tx: local Tx) -> fn() -> fn() -> i32 { fn() fn() tx.id }
+fn from_transaction() -> Tx { transaction(fn(tx) tx) }
+fn wrapped() -> Option[Tx] { transaction(fn(tx) Some(tx)) }
+fn from_closure(tx: local Tx) -> Tx { let get = fn() tx; get() }
+fn assigned(make: fn() -> i32) -> i32 { let mut current = fn() 1; current = make; current() }
 fn in_loop(make: fn() -> i32) -> Button {
-  let mut current = || 1
+  let mut current = fn() 1
   let mut found = button(current)
   while (found.on_click)() < 5 { found = button(current); current = make }
   found
 }
-fn annotated() -> Tx { let get = |tx: local Tx| tx; get(Tx { id: 1 }) }
+fn annotated() -> Tx { let get = fn(tx: local Tx) tx; get(Tx { id: 1 }) }
 type Handler = fn() -> i32
 fn alias_returned(make: Handler) -> Handler { make }
 fn alias_kept(make: kept Handler) -> Handler { make }
@@ -50,30 +50,30 @@ fn uses_parameter(make: fn() -> i32) -> i32 { (of_parameter(make))() }
 ----
 type Button = { on_click: fn() -> i32 }
 fn button(on_click: kept fn() -> i32) -> Button { Button { on_click } }
-fn shared() -> fn() -> i32 { let mut count = 0; || { count = count + 1; count } }
-fn shared_in_block() -> i32 { let next = { let mut count = 0; || count }; next() }
-fn shared_kept() -> Button { let mut count = 0; button(|| count) }
-fn shared_stored() -> List[fn() -> i32] { let mut count = 0; [|| count] }
-fn shared_parameter(mut count: i32) -> fn() -> i32 { || count }
-fn shared_inside() -> fn() -> i32 { let mut count = 0; || { let inner = || count; inner() } }
+fn shared() -> fn() -> i32 { let mut count = 0; fn() { count = count + 1; count } }
+fn shared_in_block() -> i32 { let next = { let mut count = 0; fn() count }; next() }
+fn shared_kept() -> Button { let mut count = 0; button(fn() count) }
+fn shared_stored() -> List[fn() -> i32] { let mut count = 0; [fn() count] }
+fn shared_parameter(mut count: i32) -> fn() -> i32 { fn() count }
+fn shared_inside() -> fn() -> i32 { let mut count = 0; fn() { let inner = fn() count; inner() } }
 fn shared_outer() -> i32 {
-  let mut keep = || 0
-  let result = { let mut count = 1; keep = || count; keep() }
+  let mut keep = fn() 0
+  let result = { let mut count = 1; keep = fn() count; keep() }
   result + keep()
 }
-fn copied() -> fn() -> i32 { let mut count = 0; count = 1; let now = count; || now }
-fn own() -> fn() -> i32 { || { let mut count = 0; count = count + 1; count } }
+fn copied() -> fn() -> i32 { let mut count = 0; count = 1; let now = count; fn() now }
+fn own() -> fn() -> i32 { fn() { let mut count = 0; count = count + 1; count } }
 ----
 type Tx = { id: i32 }
 effect Ask { fn ask(make: fn() -> i32) -> i32 }
 effect Give { fn give(tx: local Tx) -> i32 }
 effect Take { fn take() -> Tx }
 fn kept_in_clause() -> fn() -> i32 {
-  let mut saved = || 0
-  let _ = handle Ask.ask(|| 1) { Ask.ask(make) => { saved = make; resume(make()) } }
+  let mut saved = fn() 0
+  let _ = handle Ask.ask(fn() 1) { Ask.ask(make) => { saved = make; resume(make()) } }
   saved
 }
-fn used_in_clause() -> i32 { handle Ask.ask(|| 1) { Ask.ask(make) => resume(make()) } }
+fn used_in_clause() -> i32 { handle Ask.ask(fn() 1) { Ask.ask(make) => resume(make()) } }
 fn clause_value() -> Tx { handle { let _ = Give.give(Tx { id: 1 }); Tx { id: 2 } } { Give.give(tx) => tx } }
 fn clause_reads() -> i32 { handle Give.give(Tx { id: 1 }) { Give.give(tx) => resume(tx.id) } }
 fn answer_is_local(tx: local Tx) -> i32 { handle Take.take().id { Take.take() => resume(tx) } }
@@ -96,8 +96,8 @@ fn load(tx: local Tx) -> i32 { tx.id }
 fn transaction[T, E](body: fn(local Tx) -> T does E) -> T does E { body(Tx { id: 1 }) }
 fn ordinary[T](body: fn(Tx) -> T) -> T { body(Tx { id: 1 }) }
 fn wrong() -> i32 { transaction(keep) }
-fn right() -> i32 { transaction(load) + ordinary(load) + ordinary(keep) + transaction(|tx| tx.read()) }
-fn annotated() -> i32 { ordinary(|tx: local Tx| load(tx)) + transaction(|tx: Tx| keep(tx)) }
+fn right() -> i32 { transaction(load) + ordinary(load) + ordinary(keep) + transaction(fn(tx) tx.read()) }
+fn annotated() -> i32 { ordinary(fn(tx: local Tx) load(tx)) + transaction(fn(tx: Tx) keep(tx)) }
 fn shown(keeps: fn(kept fn() -> i32) -> i32) -> i32 { keeps }
 fn in_list(all: List[fn(local Tx) -> i32]) -> List[fn(Tx) -> i32] { all }
 ----
@@ -113,10 +113,10 @@ fn later(tx: unique Tx) -> i32 { 1 }
 type Alias = local Tx
 ----
 effect Ask { fn ask(body: fn() -> i32) -> Unit }
-fn work() -> i32 does Ask { let mut x = 1; Ask.ask(|| x); 0 }
+fn work() -> i32 does Ask { let mut x = 1; Ask.ask(fn() x); 0 }
 fn after() -> i32 { handle work() { Ask.ask(body) => { let _ = resume(()); body() } } }
 fn deferred() -> i32 { handle work() { Ask.ask(body) => { defer { let _ = body() }; resume(()) } } }
-fn in_closure() -> i32 { handle work() { Ask.ask(body) => { let later = || body(); let _ = resume(()); later() } } }
+fn in_closure() -> i32 { handle work() { Ask.ask(body) => { let later = fn() body(); let _ = resume(()); later() } } }
 fn in_one_branch(first: Bool) -> i32 { handle work() { Ask.ask(body) => { if first { let _ = resume(()) }; body() } } }
 fn in_one_arm(first: Option[i32]) -> i32 { handle work() { Ask.ask(body) => { match first { Some(_) => { let _ = resume(()) }, None => () }; body() } } }
 fn before() -> i32 { handle work() { Ask.ask(body) => { let n = body(); resume(()) + n } } }
@@ -134,13 +134,13 @@ type State = | A | B
 fn transaction[T](body: fn(local State) -> T) -> T { body(A) }
 fn with_as(tx: local Tx) -> Tx { let _a @ b = tx; b }
 fn with_or(s: local State) -> State { match s { x @ A | x @ B => x } }
-fn in_parameter() -> State { transaction(|(x @ A | x @ B)| x) }
+fn in_parameter() -> State { transaction(fn((x @ A | x @ B)) x) }
 fn parts(pair: local (Tx, Tx)) -> Tx { let all @ (first, _) = pair; let _ = all; first }
 ----
 type Id[T] = T
 type Box[T] = { f: fn(Id[T]) -> T }
-fn make[T]() -> Box[T] { Box { f: |x| x } }
-fn through_name() -> fn() -> i32 { let b: Box[fn() -> i32] = make(); let mut count = 0; (b.f)(|| count) }
+fn make[T]() -> Box[T] { Box { f: fn(x) x } }
+fn through_name() -> fn() -> i32 { let b: Box[fn() -> i32] = make(); let mut count = 0; (b.f)(fn() count) }
 type Maker = fn() -> i32
 type Other = Maker
 fn named(make: Other) -> Maker { make }
@@ -149,7 +149,7 @@ type Tx = { id: i32 }
 trait Keeper { fn keep(self) -> Self }
 impl Keeper for fn() -> i32 { fn keep(kept self) -> fn() -> i32 { self } }
 fn transaction[T](body: fn(local Tx) -> T) -> T { body(Tx { id: 1 }) }
-fn outer(tx: local Tx) -> i32 { let mut current = tx; transaction(|inner| { current = inner; 0 }) }
+fn outer(tx: local Tx) -> i32 { let mut current = tx; transaction(fn(inner) { current = inner; 0 }) }
 fn broken(tx: local Tx) -> Tx { let _ = unknown_name; tx }
 ----
 type Tx = { id: i32 }
@@ -200,12 +200,12 @@ fn wrong(tx: once Tx) -> i32 { tx.id }
 effect Ask { fn ask(body: fn(i32) -> i32) -> i32 }
 type Node = | Leaf | Wrap(Node)
 fn both(f: fn(i32) -> i32, n: i32) -> i32 { f(n) }
-fn work() -> i32 does Ask { Ask.ask(|n| n) }
+fn work() -> i32 does Ask { Ask.ask(fn(n) n) }
 fn in_a_closure_that_shares() -> i32 {
   handle work() {
     Ask.ask(body) => {
       let mut count = 0
-      let f = || { count = count + 1; body(count) }
+      let f = fn() { count = count + 1; body(count) }
       let _ = resume(1)
       f()
     }
@@ -215,7 +215,7 @@ fn assigned_later() -> i32 {
   handle work() {
     Ask.ask(body) => {
       let mut count = 0
-      let mut f = |n| n + count
+      let mut f = fn(n) n + count
       f = body
       let _ = resume(1)
       f(1)
@@ -234,7 +234,7 @@ fn value_comes_last() -> i32 {
   handle work() { Ask.ask(body) => { all[first(resume(0))] = body(1); 0 } }
 }
 fn replaced() -> i32 {
-  handle work() { Ask.ask(body) => { let mut f = body; let _ = f(1); let _ = resume(0); f = |n| n; 0 } }
+  handle work() { Ask.ask(body) => { let mut f = body; let _ = f(1); let _ = resume(0); f = fn(n) n; 0 } }
 }
 type Tx = { id: i32, name: String }
 effect Run { fn run(tx: local Tx) -> i32 }
@@ -243,8 +243,8 @@ fn shared_before() -> i32 {
   handle work() {
     Ask.ask(body) => {
       let mut count = 0
-      let mut f = |n| n + count
-      let call = || f(1)
+      let mut f = fn(n) n + count
+      let call = fn() f(1)
       f = body
       let _ = resume(1)
       call()
@@ -255,15 +255,15 @@ fn copied_after() -> i32 { handle runs() { Run.run(tx) => { let copy = { tx with
 fn changed_after() -> i32 { handle runs() { Run.run(tx) => { let mut copy = tx; copy.id = resume(0); 0 } } }
 effect Outer { fn outer(body: fn(i32) -> i32) -> i32 }
 effect Inner { fn a() -> Unit, fn b() -> Unit }
-fn run_outer() -> i32 does Outer { Outer.outer(|n| n) }
+fn run_outer() -> i32 does Outer { Outer.outer(fn(n) n) }
 fn run_inner() -> Unit does Inner { Inner.a(); Inner.b() }
 fn through_another_clause() -> i32 {
   handle run_outer() {
     Outer.outer(body) => {
       let mut count = 0
-      let mut saved = |n| n + count
-      let _ = handle { run_inner(); |n| n + count } {
-        Inner.a() => { saved = resume(()); |n| n + count }
+      let mut saved = fn(n) n + count
+      let _ = handle { run_inner(); fn(n) n + count } {
+        Inner.a() => { saved = resume(()); fn(n) n + count }
         Inner.b() => body
       }
       let _ = resume(0)
@@ -291,8 +291,8 @@ fn own_parameter_is_fine() -> i32 {
   handle work() {
     Ask.ask(body) => {
       let value = resume(1)
-      let apply = |f: fn(i32) -> i32| f(value)
-      apply(|n| n + 1)
+      let apply = fn(f: fn(i32) -> i32) f(value)
+      apply(fn(n) n + 1)
     }
   }
 }
@@ -302,9 +302,9 @@ fn outer_parameter_leaves() -> i32 {
   handle run_outer() {
     Outer.outer(f) => {
       let mut count = 0
-      let leaked = handle { run_inner(); |n| n + count } {
-        Inner.a() => { let mut x = |n| n + count; x = f; x }
-        Inner.b() => |n| n + count
+      let leaked = handle { run_inner(); fn(n) n + count } {
+        Inner.a() => { let mut x = fn(n) n + count; x = f; x }
+        Inner.b() => fn(n) n + count
       }
       let _ = resume(0)
       leaked(1)

@@ -2,7 +2,7 @@ type Problem = | Empty | Other
 fn check(n: i32) -> i32 does Fail[Problem] { if n == 0 { Fail.raise(Empty) } else { n } }
 fn a() -> i32 { check(1) + check(2) }
 fn b() -> i32 does Fail[String] { check(1) }
-fn c() -> i32 { let f = |n| check(n); f(1) }
+fn c() -> i32 { let f = fn(n) check(n); f(1) }
 fn d(result: Result[i32, Problem]) -> i32 { result? }
 fn e(result: Option[i32]) -> i32 does Fail[Problem] { result? }
 fn f() -> i32 does Fail[Problem] { Fail.raise("no") }
@@ -16,8 +16,8 @@ test "l" { let x: i32 = try check(1) }
 fn run(f: fn() -> i32) -> i32 { f() }
 fn fails() -> i32 does Fail[String] { Fail.raise("no") }
 fn a() -> i32 { run(fails) }
-fn b() -> i32 { run(|| fails()) }
-fn c() -> i32 { run(|| -> i32 { fails() }) }
+fn b() -> i32 { run(fn() fails()) }
+fn c() -> i32 { run(fn() -> i32 { fails() }) }
 fn d[E](f: fn() -> i32 does E) -> i32 { f() }
 fn e[E](f: fn() -> i32 does E) -> i32 does Fail[String] { f() }
 fn f[E](f: fn() -> i32 does E) -> Result[i32, String] does E { try f() }

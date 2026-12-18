@@ -2,9 +2,9 @@ effect Ask { fn ask(body: fn() -> i32) -> i32 }
 
 fn work() -> i32 does Ask {
   let mut count = 1
-  let first = Ask.ask(|| count)
+  let first = Ask.ask(fn() count)
   count = count + 10
-  first + Ask.ask(|| count)
+  first + Ask.ask(fn() count)
 }
 
 test "a clause uses what it gets before `resume`" {

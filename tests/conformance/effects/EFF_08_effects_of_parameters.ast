@@ -5,7 +5,7 @@ fn positive(number: i32) -> i32 does Fail[i32] {
 }
 
 fn sum(numbers: List[i32]) -> i32 does Fail[i32] {
-  fold(map(numbers, positive), 0, |total, number| total + number)
+  fold(map(numbers, positive), 0, fn(total, number) total + number)
 }
 
 fn sum_or_error(numbers: List[i32]) -> i32 {
@@ -23,7 +23,7 @@ test "functions of lists pass on failures" {
 test "a closure can fail" {
   let numbers: List[i32] = [1, 2, 3]
   let result: Result[List[i32], Bool] = try {
-    filter(numbers, |number| if number == 2 { Fail.raise(true) } else { true })
+    filter(numbers, fn(number) if number == 2 { Fail.raise(true) } else { true })
   }
   match result {
     Err(error) => assert(error)
@@ -33,5 +33,5 @@ test "a closure can fail" {
 
 test "the same function without effects" {
   let numbers: List[i32] = [1, 2]
-  assert(fold(numbers, 0, |total, number| total + number) == 3)
+  assert(fold(numbers, 0, fn(total, number) total + number) == 3)
 }

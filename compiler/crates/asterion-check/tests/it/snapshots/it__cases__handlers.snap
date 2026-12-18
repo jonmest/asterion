@@ -1,6 +1,5 @@
 ---
 source: crates/asterion-check/tests/it/cases.rs
-assertion_line: 80
 expression: "report(include_str!(\"../cases/handlers.txt\"))"
 ---
 effect Store { fn load(id: i32) -> i32; fn save(id: i32) -> Unit }
@@ -42,7 +41,7 @@ fn b() -> i32 { handle work() { Store.load(_) => resume() } }
 fn c() -> i32 { handle work() { Store.load(_) => { let _ = resume(1); resume(2) } } }
 fn d() -> i32 { handle work() { Store.load(x) => { if x == 1 { let _ = resume(1) }; resume(2) } } }
 fn e() -> i32 { handle work() { Store.load(x) => if x == 1 { resume(1) } else { resume(2) } } }
-fn f() -> i32 { handle work() { Store.load(_) => { let again = || resume(1); again() } } }
+fn f() -> i32 { handle work() { Store.load(_) => { let again = fn() resume(1); again() } } }
 fn g() -> i32 { handle work() { Store.load(_) => { let again = resume; 1 } } }
 fn h() -> i32 { handle Fail.raise("a") { Fail.raise(_) => resume(1) } }
 fn i() -> i32 { handle work() { Store.load(x) => match x { _ if resume(1) == 1 => 1, _ => 2 } } }

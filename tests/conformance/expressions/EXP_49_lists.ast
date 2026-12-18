@@ -47,7 +47,7 @@ test "elements" {
 }
 
 test "generic functions" {
-  assert(digits(map([1, 2, 3], |n| n * 2), 0) == 246)
+  assert(digits(map([1, 2, 3], fn(n) n * 2), 0) == 246)
   assert(digits(reverse([1, 2, 3], []), 0) == 321)
 }
 

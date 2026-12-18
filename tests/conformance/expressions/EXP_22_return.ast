@@ -67,7 +67,7 @@ test "it ends the function from anywhere inside of it" {
 }
 
 test "it ends only the closure that contains it" {
-  let sign = |x: i32| {
+  let sign = fn(x: i32) {
     if x < 0 { return "minus" }
     let text =
       "${try { if x == 0 { return "zero" }; if x > 5 { Fail.raise("plus") }; x } == Err("plus")}"
@@ -79,7 +79,7 @@ test "it ends only the closure that contains it" {
 fn cleaned(x: i32) -> List[i32] {
   let mut log: List[i32] = []
   {
-    let _ = cleaned_up(x, |number| number)
+    let _ = cleaned_up(x, fn(number) number)
   }
   log = [x, ..log]
   log
@@ -92,5 +92,5 @@ fn cleaned_up(x: i32, change: fn(i32) -> i32) -> i32 {
 }
 
 test "deferred code runs after the result was calculated" {
-  assert(cleaned_up(4, |x| x + 1) == 5 && cleaned(1) == [1])
+  assert(cleaned_up(4, fn(x) x + 1) == 5 && cleaned(1) == [1])
 }

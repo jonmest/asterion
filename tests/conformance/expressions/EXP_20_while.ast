@@ -36,8 +36,8 @@ test "every round has its own variables" {
   let mut number = 0
   while number < 3 {
     let now = number
-    readers = [|| now, ..readers]
+    readers = [fn() now, ..readers]
     number = number + 1
   }
-  assert(readers.map(|read| read()) == [2, 1, 0])
+  assert(readers.map(fn(read) read()) == [2, 1, 0])
 }

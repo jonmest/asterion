@@ -2,13 +2,13 @@ fn first_or[T](items: Array[T], other: T) -> T { if items.len() == 0 { other } e
 
 test "functions of arrays" {
   let items = [1, 2, 3, 4]
-  assert(items.map(|item| item * 2) == [2, 4, 6, 8])
-  assert(items.filter(|item| item % 2 == 0) == [2, 4])
-  assert(items.fold("", |text, item| "${text}${item}") == "1234")
+  assert(items.map(fn(item) item * 2) == [2, 4, 6, 8])
+  assert(items.filter(fn(item) item % 2 == 0) == [2, 4])
+  assert(items.fold("", fn(text, item) "${text}${item}") == "1234")
   let list: List[i32] = [1, 2, 3, 4]
   assert(items.to_list() == list && list.to_array() == items)
   let empty: Array[i32] = []
-  assert(empty.map(|item| item + 1) == empty && empty.to_list().to_array().len() == 0)
+  assert(empty.map(fn(item) item + 1) == empty && empty.to_list().to_array().len() == 0)
   assert(first_or(empty, 7) == 7 && first_or(["a"], "b") == "a")
 }
 
@@ -33,7 +33,7 @@ test "many elements" {
     count = count + 1
   }
   items = list.to_array()
-  assert(items.len() == 100000 && items[0] == 99999 && items.map(|item| item + 1)[99999] == 1)
+  assert(items.len() == 100000 && items[0] == 99999 && items.map(fn(item) item + 1)[99999] == 1)
 }
 
 test "arrays can be joined" {

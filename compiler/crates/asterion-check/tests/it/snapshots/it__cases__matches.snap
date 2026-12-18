@@ -22,7 +22,7 @@ fn h(x: i32) -> i32 { match x { } }
 type Shape = | Circle(i32) | Square { side: i32, name: String } | Dot
 fn a(x: Shape) -> i32 { match x { Circle(1) => 1 } }
 fn b(x: Shape) -> i32 { match x { Circle(_) => 1, Square { side: 1, .. } => 2, Dot => 3 } }
-fn c(f: fn(fn(Shape) -> i32) -> i32) -> i32 { f(|Circle(n)| n) }
+fn c(f: fn(fn(Shape) -> i32) -> i32) -> i32 { f(fn(Circle(n)) n) }
 => main:2 error[EXP-15] `match x { Circle(1) => 1 }`: this `match` does not cover `Square { .. }`, `Dot`, `Circle(_)`
 => main:3 error[EXP-15] `match x { Circle(_) => 1, Square { side: 1, .. } => 2, Dot => 3 }`: this `match` does not cover `Square { .. }`
 => main:4 error[EXP-04] `Circle(n)`: this pattern does not fit `Square { .. }`, `Dot` (use `match`, or `if let ... { } else { }`)
@@ -80,7 +80,7 @@ fn g(x: List[i32]) -> i32 { match x { ["a"] => 0, [a, a] => 1, _ => 1 } }
 fn h(x: List[i32]) -> List[i32] { [1, true, ..x] }
 fn i(x: List[i32]) -> Unit { let _ = ["a", "b", 1, ..[]]; let _ = [1, ..2] }
 fn j(x: List[i32]) -> i32 { match x { Empty => 0, _ => 1 } }
-fn k() -> Unit { let f = |[a, ..]| a; let _ = f }
+fn k() -> Unit { let f = fn([a, ..]) a; let _ = f }
 fn l() -> i32 { [1] }
 => main:1 error[EXP-15] `match x { [] => 0 }`: this `match` does not cover `[_, ..]`
 => main:2 error[EXP-15] `match x { [a, ..] => a }`: this `match` does not cover `[]`

@@ -20,14 +20,14 @@ let largest: Array[u8] = [255, 255, 255, 255, 255, 255, 255]
 let seven: Array[u8] = [0, 0, 0, 0, 0, 0, 7]
 
 test "a number is between the two ends" {
-  assert(with_bytes([zeros], || random.between(1, 6)) == 1)
-  assert(with_bytes([seven], || random.between(1, 6)) == 2)
-  assert(with_bytes([seven], || random.between(-3, -3)) == -3)
-  assert(with_bytes([seven], || random.between(-2147483648, 2147483647)) == -2147483641)
+  assert(with_bytes([zeros], fn() random.between(1, 6)) == 1)
+  assert(with_bytes([seven], fn() random.between(1, 6)) == 2)
+  assert(with_bytes([seven], fn() random.between(-3, -3)) == -3)
+  assert(with_bytes([seven], fn() random.between(-2147483648, 2147483647)) == -2147483641)
 }
 
 test "bytes that would make small numbers more likely are thrown away" {
-  assert(with_bytes([largest, largest, seven], || random.between(1, 6)) == 2)
+  assert(with_bytes([largest, largest, seven], fn() random.between(1, 6)) == 2)
 }
 
 test "a float is less than 1" {
@@ -37,22 +37,22 @@ test "a float is less than 1" {
 }
 
 test "one of the elements is picked" {
-  assert(with_bytes([seven], || random.pick(["a", "b", "c"])) == Some("b"))
+  assert(with_bytes([seven], fn() random.pick(["a", "b", "c"])) == Some("b"))
   let nothing: Array[i32] = []
-  assert(with_bytes([], || random.pick(nothing)) == None)
+  assert(with_bytes([], fn() random.pick(nothing)) == None)
 }
 
 test "text is made of the characters" {
-  assert(with_bytes([zeros, seven, zeros], || random.text(3, "ab")) == "aba")
-  assert(with_bytes([], || random.text(0, "ab")) == "")
+  assert(with_bytes([zeros, seven, zeros], fn() random.text(3, "ab")) == "aba")
+  assert(with_bytes([], fn() random.text(0, "ab")) == "")
 }
 
 // panics: there is no number from 2 to 1
 test "the ends have to be in order" {
-  let _ = with_bytes([], || random.between(2, 1))
+  let _ = with_bytes([], fn() random.between(2, 1))
 }
 
 // panics: there are no characters to pick from
 test "text needs characters" {
-  let _ = with_bytes([], || random.text(1, ""))
+  let _ = with_bytes([], fn() random.text(1, ""))
 }

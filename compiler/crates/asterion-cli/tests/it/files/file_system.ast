@@ -15,13 +15,13 @@ fn problem[T](result: Result[T, FileError]) -> String {
 fn write() -> Unit does Files, Fail[FileError] {
   Files.create_folder("data/deep/er")
   Files.create_folder("data/deep")
-  files.with_file("data/a.txt", Write, |file| file.write_text("old content that is longer"))
-  files.with_file("data/a.txt", Write, |file| file.write_text("one\r\ntwo\n\nlast"))
-  files.with_file("data/a.txt", Append, |file| {
+  files.with_file("data/a.txt", Write, fn(file) file.write_text("old content that is longer"))
+  files.with_file("data/a.txt", Write, fn(file) file.write_text("one\r\ntwo\n\nlast"))
+  files.with_file("data/a.txt", Append, fn(file) {
     Files.seek(file, 0)
     file.write_text("!")
   })
-  files.with_file("data/bytes", CreateNew, |file| {
+  files.with_file("data/bytes", CreateNew, fn(file) {
     Files.write(file, [0, 255, 10, 65])
     Files.seek(file, 0)
     Files.write(file, [7])
@@ -79,10 +79,10 @@ fn fail() -> Unit does Console, Files {
   Console.print_line(problem(try Files.rename("none", "other")))
   Console.print_line(problem(try Files.remove("none")))
   Console.print_line(
-    problem(try files.with_file("src/main.ast", Read, |file| Files.write(file, [1]))),
+    problem(try files.with_file("src/main.ast", Read, fn(file) Files.write(file, [1]))),
   )
-  Console.print_line(problem(try files.with_file("data/w", Write, |file| Files.read(file, 1))))
-  Console.print_line(problem(try files.with_file("data/w", Append, |file| Files.read_line(file))))
+  Console.print_line(problem(try files.with_file("data/w", Write, fn(file) Files.read(file, 1))))
+  Console.print_line(problem(try files.with_file("data/w", Append, fn(file) Files.read_line(file))))
 }
 
 fn main() -> Unit does Console, Files, Fail[FileError] {

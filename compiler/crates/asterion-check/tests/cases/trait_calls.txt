@@ -34,7 +34,7 @@ fn f() -> Unit { let _ = Shape.unit() }
 trait Run { fn run[E](self) -> i32 does E; fn twice[E](self) -> i32 does E }
 impl Run for i32 {
   fn run[E](self) -> i32 { let _: Option[E] = None; 1 }
-  fn twice[E](self) -> i32 { let f: fn() -> i32 does E = || 1; let _ = f; 1 }
+  fn twice[E](self) -> i32 { let f: fn() -> i32 does E = fn() 1; let _ = f; 1 }
 }
 trait Default { fn default() -> Self }
 impl[T] Default for T { fn default() -> Self { panic("") } }
@@ -63,7 +63,7 @@ impl Show for i32 { fn show(self) -> String { "" } }
 fn one[T: Show](x: T) -> T { x }
 fn two() -> Unit { let _ = one(None) }
 fn three[E: Show](f: fn() -> i32 does E) -> i32 does E { f() }
-fn four() -> i32 { three(|| 1) }
+fn four() -> i32 { three(fn() 1) }
 trait Shape { fn debug(self) -> Unit { let _ = self.show(); let _ = one(self) } }
 ----
 //! file: shapes

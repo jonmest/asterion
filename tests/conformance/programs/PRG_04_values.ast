@@ -8,15 +8,15 @@ let limits: Limits = Limits { low: 1, high: double(largest) }
 
 let largest: i32 = 50
 
-let squares: Array[i32] = [1, 2, 3].map(|number| number * number)
+let squares: Array[i32] = [1, 2, 3].map(fn(number) number * number)
 
-let add: fn(i32) -> i32 = |number| number + largest
+let add: fn(i32) -> i32 = fn(number) number + largest
 
 fn double(number: i32) -> i32 { number * 2 + none }
 
 let none: i32 = 0
 
-fn total() -> i32 { squares.fold(0, |sum, number| sum + number) }
+fn total() -> i32 { squares.fold(0, fn(sum, number) sum + number) }
 
 test "values can be used before they are written" {
   assert(greeting == "Hello, Anna!")

@@ -18,8 +18,8 @@ fn load(tx: local Tx, offset: i32) -> i32 { tx.id + offset }
 
 // [MODE-05]
 test "a local value can be the receiver of a method that takes local self" {
-  let read = |tx: local Tx| tx.name()
-  assert(transaction(|tx| tx.name()) == "first" && read(Tx { id: 4, name: "four" }) == "four")
+  let read = fn(tx: local Tx) tx.name()
+  assert(transaction(fn(tx) tx.name()) == "first" && read(Tx { id: 4, name: "four" }) == "four")
 }
 
 // [MODE-05]
@@ -30,7 +30,7 @@ fn sum_ids(tx: local Tx) -> i32 {
 }
 
 test "a for loop can use a local value in its body" {
-  assert(transaction(|tx| sum_ids(tx) + tx.id) == 7)
+  assert(transaction(fn(tx) sum_ids(tx) + tx.id) == 7)
 }
 
 // [MODE-06]
@@ -72,7 +72,7 @@ fn piped(tx: local Tx) -> i32 {
 }
 
 test "a pipeline can pass a local value to a local parameter with and without a placeholder" {
-  assert(transaction(|tx| piped(tx)) == 4)
+  assert(transaction(fn(tx) piped(tx)) == 4)
 }
 
 // [MODE-05]
@@ -101,7 +101,7 @@ test "a local array can be indexed" {
 // [MODE-05]
 test "deferred code can use a local value" {
   let mut seen = 0
-  let result = transaction(|tx| {
+  let result = transaction(fn(tx) {
     defer { seen = tx.id + 10 }
     5
   })

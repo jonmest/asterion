@@ -10,13 +10,13 @@ fn named[E](code: fn() -> i32 does (Ask, E)) -> i32 does E {
   handle code() { Ask.ask() => resume(2) }
 }
 
-fn both[E](hidden: fn() -> i32 does E) -> i32 does E { named(|| hidden() * 10 + Ask.ask()) }
+fn both[E](hidden: fn() -> i32 does E) -> i32 does E { named(fn() hidden() * 10 + Ask.ask()) }
 
 fn five(code: fn() -> i32 does Ask) -> i32 { handle code() { Ask.ask() => resume(5) } }
 
 test "the hidden effect goes to the handler further out" {
-  assert(five(|| one(Ask.ask)) == 51)
-  assert(five(|| both(Ask.ask)) == 52)
+  assert(five(fn() one(Ask.ask)) == 51)
+  assert(five(fn() both(Ask.ask)) == 52)
 }
 
 test "the named effect is handled" { assert(named(Ask.ask) == 2) }
@@ -28,8 +28,8 @@ fn generic[T, E](value: T, code: fn() -> T does (State[T], E)) -> T does E {
 }
 
 test "the type arguments of an effect matter" {
-  let result = generic(1, || {
-    let is_set = generic(true, || State.get())
+  let result = generic(1, fn() {
+    let is_set = generic(true, fn() State.get())
     if is_set { State.get() + 1 } else { 0 }
   })
   assert(result == 2)

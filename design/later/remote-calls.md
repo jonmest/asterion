@@ -29,7 +29,7 @@ An effect can describe an API between two programs, typically a frontend and a b
 - **[RMT-03]** The compiler generates a handler function (`[PRG-09]`) named `client` that sends each operation to a server. The server's answer is decoded before the caller sees it.
   ```ml
   // generated: fn client[T, E](server: Server, body: local once fn() -> T does (OrderApi, E)) -> T does Net, Async, E
-  OrderApi.client(server, || {
+  OrderApi.client(server, fn() {
     match try OrderApi.place(order) {
       Ok(Ok(id))     => show_receipt(id)
       Ok(Err(error)) => show_problem(error)

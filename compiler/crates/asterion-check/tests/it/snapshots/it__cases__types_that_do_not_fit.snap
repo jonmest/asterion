@@ -75,12 +75,12 @@ fn o() -> String { "a" + "b" }
 => main:9 error[TYP-23] `"a" + "b"`: it is not possible to calculate with values of type `String` (hint: to join text, write `"${a}${b}"`)
 
 fn f() -> Unit { let _ = None }
-fn g() -> Unit { let _ = |x| x }
-fn h() -> Unit { let id = |x| x; let _ = id(1); let _ = id("a") }
-fn i() -> Unit { let g = |f| f(1); g(|x: i32| x) }
-fn j() -> Unit { let g = |x| x.name; let _ = g }
-fn k() -> Unit { let g = |x| x.name(); let _ = g }
-fn l() -> Unit { let g = |x| (x.0, x); let _ = g }
+fn g() -> Unit { let _ = fn(x) x }
+fn h() -> Unit { let id = fn(x) x; let _ = id(1); let _ = id("a") }
+fn i() -> Unit { let g = fn(f) f(1); g(fn(x: i32) x) }
+fn j() -> Unit { let g = fn(x) x.name; let _ = g }
+fn k() -> Unit { let g = fn(x) x.name(); let _ = g }
+fn l() -> Unit { let g = fn(x) (x.0, x); let _ = g }
 => main:1 error[TYP-41] `None`: the code does not say what the type `T` of `None` is here (write the whole type down, as in `let x: Option[i32] = ...`)
 => main:2 error[TYP-41] `x`: the type of this parameter is not known here (write it down, as in `|x: i32| ...`)
 => main:3 error[TYP-15] `"a"`: this argument should be `i32`, but is `String`
@@ -97,11 +97,11 @@ fn with_effects[E](f: fn() -> i32 does E) -> i32 does (Ask, Fail[String], E) { ?
 fn handled() -> i32 { handle ?body { Ask.ask() => resume(1) } }
 effect Log { fn write(x: i32) -> Unit }
 fn twice() -> i32 does Ask, Log { handle ?body { Log.write(_) => resume(0), Ask.ask() => resume(1) } }
-fn open() -> i32 { let run = || handle ?body { Ask.ask() => resume(1) }; run() }
+fn open() -> i32 { let run = fn() handle ?body { Ask.ask() => resume(1) }; run() }
 fn deferred() -> Unit does Fail[String] { defer ?later; () }
 fn tried() -> Result[i32, String] { try ?body }
-fn in_closure() -> fn() -> i32 does Ask { || ?rest }
-fn unknown() -> i32 { let f = || ?rest; f() }
+fn in_closure() -> fn() -> i32 does Ask { fn() ?rest }
+fn unknown() -> i32 { let f = fn() ?rest; f() }
 => main:1 warning[ARC-21] `y`: `y` is never used; write `_` if that is on purpose
 => main:1 warning[ARC-21] `x`: `x` is never used; write `_` if that is on purpose
 => main:1 warning[TYP-18] `?rest`: `?rest` still has to be written, and should be `String` (`x` is `i32`) (`y` is `String`) (the code here can have no effects)
@@ -122,14 +122,14 @@ fn unknown() -> i32 { let f = || ?rest; f() }
 
 type Seq[T] = | Empty | Link(T, Seq[T])
 fn f[T](x: Seq[T]) -> Seq[T] { Link(x, Empty) }
-fn g() -> Unit { let grow = |x| Link(x, x); let _ = grow }
+fn g() -> Unit { let grow = fn(x) Link(x, x); let _ = grow }
 => main:2 error[TYP-15] `x`: this argument should be `T`, but is `Seq[T]`
 => main:3 error[TYP-15] `x`: this argument would need a type that contains itself, because `_` would have to be the same as `Seq[_]`
 
 test "a" { 5 }
 let limit: i32 = "a"
 fn f() -> i32 { return }
-fn g() -> i32 { let x = || return 5; x("a") }
+fn g() -> i32 { let x = fn() return 5; x("a") }
 => main:1 error[TYP-15] `5`: this should be `Unit`, but is `i32` (a test has no result)
 => main:2 error[TYP-15] `"a"`: this should be `i32`, but is `String` [line 2: because of this type]
 => main:3 error[TYP-15] `return`: this should be `i32`, but is `Unit` [line 3: the type of the result]
@@ -155,15 +155,15 @@ fn h(x: (i32, i32)) -> i32 { x.2 }
 => main:3 error[EXP-25] `x.2`: this tuple has 2 elements, so the last one is `.1`
 
 import std/list
-fn a(x: List[i32]) -> List[i32] { list.map(x, |n| n + 1) }
+fn a(x: List[i32]) -> List[i32] { list.map(x, fn(n) n + 1) }
 fn b(x: List[i32]) -> List[i32] { x.reverse() }
-fn c(x: List[i32]) -> List[i32] { x.filtr(|n| n > 1) }
-fn d(x: List[i32]) -> List[String] { x.map(|n| n + 1) }
+fn c(x: List[i32]) -> List[i32] { x.filtr(fn(n) n > 1) }
+fn d(x: List[i32]) -> List[String] { x.map(fn(n) n + 1) }
 => main:3 error[EXP-39] `x.reverse()`: `reverse` is private to the module of `List`
-=> main:4 error[EXP-39] `x.filtr(|n| n > 1)`: there is no function `filtr` for the type `List` (did you mean `filter`?)
+=> main:4 error[EXP-39] `x.filtr(fn(n) n > 1)`: there is no function `filtr` for the type `List` (did you mean `filter`?)
 => main:5 error[TYP-15] `n + 1`: this should be `String`, but is `i32` (this is the result of the closure)
 
-fn a(x: List[i32]) -> List[i32] { list.map(x, |n| n + 1) }
-fn b(x: List[i32]) -> List[i32] { map(x, |n| n + 1) }
+fn a(x: List[i32]) -> List[i32] { list.map(x, fn(n) n + 1) }
+fn b(x: List[i32]) -> List[i32] { map(x, fn(n) n + 1) }
 => main:1 error[MOD-24] `list`: there is no name called `list` here
 => main:2 error[MOD-24] `map`: there is no name called `map` here

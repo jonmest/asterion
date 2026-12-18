@@ -2,7 +2,7 @@ import same_names/left
 import same_names/right
 
 fn run[T: left.Show + right.Show](times: i32, value: T) -> i32 {
-  let sum = || left.Show.show(value) + right.Show.show(value)
+  let sum = fn() left.Show.show(value) + right.Show.show(value)
   if times == 0 { sum() } else { run(times - 1, value) }
 }
 

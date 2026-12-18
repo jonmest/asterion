@@ -55,6 +55,6 @@ test "generic code works with numbers and other types" {
 }
 
 test "a closure can compare before its types are known" {
-  let is_same = |a, b| a == b
+  let is_same = fn(a, b) a == b
   assert(is_same(version(1, 1), version(1, 1)))
 }

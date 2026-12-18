@@ -32,11 +32,11 @@ fn ask_balance(inbox: Channel[Message]) -> Option[i64] does Async {
 }
 
 fn main() -> Unit does Async, Console {
-  Async.scope(|s| {
+  Async.scope(fn(s) {
     let inbox: Channel[Message] = s.channel(16)
-    s.start(|| account(inbox))
-    let first = s.spawn(|| inbox.send(Deposit(70)))
-    let second = s.spawn(|| inbox.send(Deposit(30)))
+    s.start(fn() account(inbox))
+    let first = s.spawn(fn() inbox.send(Deposit(70)))
+    let second = s.spawn(fn() inbox.send(Deposit(30)))
     let _ = first.wait()
     let _ = second.wait()
     match ask_balance(inbox) {

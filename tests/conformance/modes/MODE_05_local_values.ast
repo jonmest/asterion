@@ -25,15 +25,15 @@ fn twice(tx: local Tx) -> i32 {
 }
 
 test "a `local` value can be read, put into variables, and passed on" {
-  assert(transaction(|tx| tx.load(2)) == Loaded { id: 3, by: "first" })
-  assert(transaction(|tx| twice(tx)) == 5)
-  assert(transaction(|tx| tx.name()) == "first")
+  assert(transaction(fn(tx) tx.load(2)) == Loaded { id: 3, by: "first" })
+  assert(transaction(fn(tx) twice(tx)) == 5)
+  assert(transaction(fn(tx) tx.name()) == "first")
 }
 
 // [MODE-06]
 test "what is read out of a `local` value is an ordinary value" {
-  let names = transaction(|tx| [tx.name, "second"])
-  let copy = transaction(|tx| { tx with id: 7 })
+  let names = transaction(fn(tx) [tx.name, "second"])
+  let copy = transaction(fn(tx) { tx with id: 7 })
   assert(names == ["first", "second"] && copy.id == 7 && copy.name == "first")
 }
 
@@ -49,8 +49,8 @@ fn kept_name(tx: Tx) -> Tx { tx }
 
 // [MODE-17]
 test "a function that does not keep its argument fits where one may keep it" {
-  assert(ordinary(|tx| twice(tx)) == 7 && ordinary(twice) == 7)
-  assert(ordinary(|tx: local Tx| tx.id) == 2 && ordinary(kept_name).name == "second")
+  assert(ordinary(fn(tx) twice(tx)) == 7 && ordinary(twice) == 7)
+  assert(ordinary(fn(tx: local Tx) tx.id) == 2 && ordinary(kept_name).name == "second")
 }
 
 effect Storage { fn with_tx(tx: local Tx) -> i32 }

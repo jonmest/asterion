@@ -119,7 +119,7 @@ fn same[T](value: T) -> T { value }
 fn values() -> Unit {
   let _ = apply(1, Some)
   let _ = apply_to(2, same)
-  let _ = (1, true) |> apply(|(a, _)| a)
+  let _ = (1, true) |> apply(fn((a, _)) a)
 }
 fn apply_to(value: i32, change: fn(i32) -> i32) -> i32 { apply(change: change, value: value) }
 "

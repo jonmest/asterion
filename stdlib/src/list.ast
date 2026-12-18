@@ -9,12 +9,12 @@ pub opaque type List[T] =
 
 /// Changes each element.
 pub fn map[A, B, E](items: List[A], change: fn(A) -> B does E) -> List[B] does E {
-  reverse(items.fold([], |done, item| [change(item), ..done]))
+  reverse(items.fold([], fn(done, item) [change(item), ..done]))
 }
 
 /// Keeps the elements for which `condition` is true.
 pub fn filter[T, E](items: List[T], condition: fn(T) -> Bool does E) -> List[T] does E {
-  reverse(items.fold([], |done, item| if condition(item) { [item, ..done] } else { done }))
+  reverse(items.fold([], fn(done, item) if condition(item) { [item, ..done] } else { done }))
 }
 
 /// Combines all elements into one value. It begins with `start`, and adds one element at a time.
@@ -26,7 +26,7 @@ pub fn fold[T, R, E](items: List[T], start: R, combine: fn(R, T) -> R does E) ->
 }
 
 fn reverse[T](items: List[T]) -> List[T] {
-  items.fold([], |done, item| [item, ..done])
+  items.fold([], fn(done, item) [item, ..done])
 }
 
 extern "intrinsic" {

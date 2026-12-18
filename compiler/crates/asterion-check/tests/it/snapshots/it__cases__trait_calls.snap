@@ -1,6 +1,5 @@
 ---
 source: crates/asterion-check/tests/it/cases.rs
-assertion_line: 128
 expression: "report(include_str!(\"../cases/trait_calls.txt\"))"
 ---
 trait Show { fn show(self) -> String; fn empty() -> Self }
@@ -60,7 +59,7 @@ fn f() -> Unit { let _ = Shape.unit() }
 trait Run { fn run[E](self) -> i32 does E; fn twice[E](self) -> i32 does E }
 impl Run for i32 {
   fn run[E](self) -> i32 { let _: Option[E] = None; 1 }
-  fn twice[E](self) -> i32 { let f: fn() -> i32 does E = || 1; let _ = f; 1 }
+  fn twice[E](self) -> i32 { let f: fn() -> i32 does E = fn() 1; let _ = f; 1 }
 }
 trait Default { fn default() -> Self }
 impl[T] Default for T { fn default() -> Self { panic("") } }
@@ -99,7 +98,7 @@ impl Show for i32 { fn show(self) -> String { "" } }
 fn one[T: Show](x: T) -> T { x }
 fn two() -> Unit { let _ = one(None) }
 fn three[E: Show](f: fn() -> i32 does E) -> i32 does E { f() }
-fn four() -> i32 { three(|| 1) }
+fn four() -> i32 { three(fn() 1) }
 trait Shape { fn debug(self) -> Unit { let _ = self.show(); let _ = one(self) } }
 => main:4 error[TYP-41] `None`: the code does not say what the type `T` of `None` is here (write the whole type down, as in `let x: Option[i32] = ...`)
 => main:5 error[TYP-20] `Show`: `Show` is only for types, but `E` stands for effects

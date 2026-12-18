@@ -50,7 +50,7 @@ fn with_memory[E](content: Array[u8], code: fn() -> Unit does (Files, E)) -> Mem
 
 fn copy_twice() -> Unit does Files, Fail[FileError] {
   let text = files.read_text("notes.txt")
-  files.with_file("notes.txt", Write, |file| {
+  files.with_file("notes.txt", Write, fn(file) {
     file.write_text(text)
     file.write_text(text)
   })
@@ -64,8 +64,8 @@ test "text is read and written through a handler of the test" {
 }
 
 test "a file is closed however the code ends" {
-  let after = with_memory([], || {
-    let failed = try files.with_file("notes.txt", Append, |file| {
+  let after = with_memory([], fn() {
+    let failed = try files.with_file("notes.txt", Append, fn(file) {
       file.write_text("a")
       let _ = files.read_text("other.txt")
       file.write_text("b")
@@ -76,14 +76,14 @@ test "a file is closed however the code ends" {
 }
 
 test "bytes that are not UTF-8 are not text" {
-  match try with_memory([255], || { let _ = files.read_text("notes.txt") }) {
+  match try with_memory([255], fn() { let _ = files.read_text("notes.txt") }) {
     Ok(_) => assert(false)
     Err(error) => assert(error == FileError { path: "notes.txt", problem: NotText })
   }
 }
 
 test "a failure says what is wrong with which path" {
-  let error = |problem| FileError { path: "a/b", problem }.display()
+  let error = fn(problem) FileError { path: "a/b", problem }.display()
   assert(error(NotFound) == "`a/b` does not exist" && error(IsFolder) == "`a/b` is a folder")
   assert(error(Exists) == "`a/b` exists already" && error(Other("full")) == "`a/b`: full")
   assert(error(NotAllowed) == "`a/b` cannot be used in this way")

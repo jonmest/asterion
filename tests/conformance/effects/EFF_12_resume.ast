@@ -44,7 +44,7 @@ test "resume in the middle of other code" {
 }
 
 test "some paths go on after resume and others do not" {
-  let code = || {
+  let code = fn() {
     if Choice.choose() { Choice.done(1) }
     Choice.done(2)
     3

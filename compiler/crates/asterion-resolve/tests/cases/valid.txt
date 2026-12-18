@@ -74,7 +74,7 @@ fn f(button: Button) -> i32 { (button.on_click)(5) }
 fn swap[A, B](pair: (A, B)) -> (B, A) { (pair.1, pair.0) }
 fn f(x: Option[i32]) -> i32 {
   if let Some(1 | 2) = x { return 1 }
-  let double = |n| n + n
+  let double = fn(n) n + n
   match x {
     Some(n) if n > 2 => double(n)
     Some(0) | None => 0

@@ -16,7 +16,7 @@ fn count_lines(code: fn() -> Unit does Console) -> i32 {
 }
 
 test "a test handles an effect of the system" {
-  assert(count_lines(|| greet("Anna")) == 2)
+  assert(count_lines(fn() greet("Anna")) == 2)
 }
 
 test "a handler can stop the code" {

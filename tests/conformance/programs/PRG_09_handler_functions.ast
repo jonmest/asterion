@@ -31,8 +31,8 @@ fn body() -> i32 does Db, Fail[Problem] {
 test "a handler function connects an effect and may use another" {
   let mut prints = 0
   let value = handle {
-    let loaded = with_memory(|| Db.load(1))
-    let logged = handle with_logging(|| loaded + Db.load(2)) {
+    let loaded = with_memory(fn() Db.load(1))
+    let logged = handle with_logging(fn() loaded + Db.load(2)) {
       Console.print(_) => resume(())
       Console.read_line() => resume(None)
       Console.read_all() => resume("")

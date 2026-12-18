@@ -15,7 +15,7 @@ Every technical word we use, sorted by where you meet it.
 | **Trait** | A list of functions that a type has to offer, such as "can be compared". Called an interface elsewhere |
 | **Implementation** | The functions of a trait for one type: `impl Show for Order { ... }` |
 | **Bound** | What a type parameter has to offer: the `Show` in `[T: Show]` |
-| **Closure** | A function without a name, written where it is needed: `\|x\| x + 1` |
+| **Closure** | A function without a name, written where it is needed: `fn(x) x + 1` |
 | **Callback** | A function that you give to another function, which then calls it |
 | **Module** | One file |
 | **Prelude** | What every file can use without an import, such as `Option` |

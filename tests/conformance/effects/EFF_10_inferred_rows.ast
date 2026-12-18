@@ -10,7 +10,7 @@ fn twice[E](f: fn() -> Unit does E) -> Unit does E {
 }
 
 test "effect rows of local closures are inferred" {
-  let closure = |x: i32| {
+  let closure = fn(x: i32) {
     Log.write(x)
     x + 1
   }
@@ -21,23 +21,23 @@ test "effect rows of local closures are inferred" {
     }
   }
   assert(result == 4)
-  let via_helper = with_log(|| {
+  let via_helper = with_log(fn() {
     Log.write(5)
     7
   })
   assert(via_helper == 7)
-  let pure = || 9
-  assert(pure() == 9 && with_log(|| 11) == 11)
+  let pure = fn() 9
+  assert(pure() == 9 && with_log(fn() 11) == 11)
 }
 
 test "effect rows of function calls are inferred" {
-  let steps = handle twice(|| Log.write(1)) {
+  let steps = handle twice(fn() Log.write(1)) {
     Log.write(n) => {
       assert(n == 1)
       resume(())
     }
   }
   assert(steps == ())
-  let nothing = twice(|| ())
+  let nothing = twice(fn() ())
   assert(nothing == ())
 }

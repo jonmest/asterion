@@ -89,9 +89,9 @@ impl A for u8 { type Item = List[Self.Item]; fn a(self) -> Self.Item { [] } }
 ----
 effect Log { fn write(text: String) -> Unit }
 trait Runner { type Action; fn action(self) -> Self.Action }
-impl Runner for i32 { type Action = fn() -> i32 does Log; fn action(self) -> fn() -> i32 does Log { || { Log.write("x"); self } } }
+impl Runner for i32 { type Action = fn() -> i32 does Log; fn action(self) -> fn() -> i32 does Log { fn() { Log.write("x"); self } } }
 fn run[R: Runner[Action = fn() -> i32 does E], E](r: R) -> i32 does E { (r.action())() }
 fn without_effect() -> i32 { run(7) }
 fn with_effect() -> i32 does Log { run(7) }
-fn in_closure() -> fn() -> i32 { || run(7) }
+fn in_closure() -> fn() -> i32 { fn() run(7) }
 test "t" { let _ = run(7) }

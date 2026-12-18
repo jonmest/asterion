@@ -8,7 +8,7 @@
 
 ## Rules
 - **[EFF-20]** Concurrency is modeled via the standard `Async` effect rather than `async`/`await` keywords.
-- **[EFF-21]** Child tasks SHALL be spawned inside an `Async.scope(|s| ...)` call; the scope SHALL NOT exit until all its tasks have completed or been cancelled. Cancelling a task stops it, and its pending `defer` expressions SHALL finish before the scope exits.
+- **[EFF-21]** Child tasks SHALL be spawned inside an `Async.scope(fn(s) ...)` call; the scope SHALL NOT exit until all its tasks have completed or been cancelled. Cancelling a task stops it, and its pending `defer` expressions SHALL finish before the scope exits.
   ```ml
   fn scope[T, E](body: local once fn(local Scope[E]) -> T does (Async, E)) -> T does Async, E
   fn spawn[T, E](scope: local Scope[E], task: once fn() -> T does (Async, E)) -> local Task[T] does Async
@@ -46,8 +46,8 @@
 - **[EFF-31]** **What a task may capture:** The function passed to `spawn` or `start` is a `once` function and SHALL NOT be `local`. A task therefore cannot use `mut` variables or `local` values from outside. A captured `unique` value moves into the task. Tasks share results by returning them or through a `Channel`.
   ```ml
   let mut total = 0
-  Async.scope(|s| {
-    s.start(|| { total = total + 1 })   // error: total is a mut variable from outside
+  Async.scope(fn(s) {
+    s.start(fn() { total = total + 1 })   // error: total is a mut variable from outside
   })
   ```
 - **[EFF-32]** **Tasks run in parallel:** On native targets, tasks MAY run at the same time on different cores. Programs SHALL NOT rely on the order in which tasks make progress, except where a channel or `wait` fixes it. On JS, tasks take turns on one thread. The same compile-time rules apply on every target.

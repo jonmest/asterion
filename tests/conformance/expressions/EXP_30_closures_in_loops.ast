@@ -3,7 +3,7 @@ type Calls =
   | Call(fn() -> i32, Calls)
 
 fn collect(n: i32, calls: Calls) -> Calls {
-  if n == 0 { calls } else { collect(n - 1, Call(|| n, calls)) }
+  if n == 0 { calls } else { collect(n - 1, Call(fn() n, calls)) }
 }
 
 fn digits(calls: Calls, result: i32) -> i32 {

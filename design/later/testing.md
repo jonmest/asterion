@@ -10,7 +10,7 @@
 - **[MOD-25]** **Property tests:** `forall` runs a test body for many generated inputs:
   ```ml
   test "reversing twice changes nothing" {
-    Check.forall(|items: List[i32]| {
+    Check.forall(fn(items: List[i32]) {
       assert(items.reverse().reverse() == items)
     })
   }

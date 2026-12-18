@@ -138,8 +138,8 @@ extern "js" from "./page.js" {
 }
 
 fn main() -> Unit does Console {
-  Console.print_line(each(1, |sum, event| sum + event.count, |sum| "${sum}"))
-  Console.print_line("${wrong(|number| number)}")
+  Console.print_line(each(1, fn(sum, event) sum + event.count, fn(sum) "${sum}"))
+  Console.print_line("${wrong(fn(number) number)}")
 }
 "#;
 
@@ -246,7 +246,7 @@ extern "js" from "./page.js" {
 }
 
 fn main() -> Unit does Console {
-  Console.print_line("${swallow(|| assert(false))}")
+  Console.print_line("${swallow(fn() assert(false))}")
 }
 "#;
 
@@ -276,11 +276,11 @@ extern "js" from "./page.js" {
 fn deep(number: i32) -> i32 { 1 + deep(number) }
 
 fn main() -> Unit does Console {
-  Console.print_line("${swallow(|| { let _ = deep(0) })}")
+  Console.print_line("${swallow(fn() { let _ = deep(0) })}")
 }
 
 test "in a field" {
-  assert(hidden(|| assert(false)).x == 1)
+  assert(hidden(fn() assert(false)).x == 1)
 }
 "#;
 
@@ -313,7 +313,7 @@ extern "js" from "./page.js" {
 fn deep(number: i32) -> i32 { 1 + deep(number) }
 
 fn main() -> Unit does IO {
-  later(1, |number, _| number)
+  later(1, fn(number, _) number)
   let _ = deep(0)
 }
 "#;
@@ -337,8 +337,8 @@ extern "js" from "./page.js" {
 }
 
 fn main() -> Unit does Console {
-  Console.print_line("${twice(1, |number| number + 1)}")
-  with_unit(|_| ())
+  Console.print_line("${twice(1, fn(number) number + 1)}")
+  with_unit(fn(_) ())
 }
 "#;
 
@@ -359,16 +359,16 @@ const TIMED: &str = r#"extern "js" from "./page.js" {
 }
 
 test "a timer of the test fails" {
-  later(30, || assert(false))
+  later(30, fn() assert(false))
 }
 
 test "the next test has its own timers" {
-  later(1, || assert(true))
+  later(1, fn() assert(true))
 }
 
 test "nothing runs after a panic" {
-  later(1, || assert(false))
-  later(5, || assert(1 / 0 == 1))
+  later(1, fn() assert(false))
+  later(5, fn() assert(1 / 0 == 1))
   assert(false)
 }
 "#;
@@ -393,7 +393,7 @@ const AWAITED: &str = r#"extern "js" from "./page.js" {
 }
 
 test "a function that waits for a promise fails" {
-  soon(|| assert(false))
+  soon(fn() assert(false))
 }
 
 test "the next test passes" {
@@ -420,7 +420,7 @@ const REPEATED: &str = r#"extern "js" from "./page.js" {
 }
 
 test "a timer that repeats" {
-  repeat(|| assert(true))
+  repeat(fn() assert(true))
 }
 
 test "the next test runs" {

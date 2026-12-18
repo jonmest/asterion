@@ -90,7 +90,7 @@ type Asker = { more: i32 }
 
 impl Runner for Asker {
   type Action = fn() -> i32 does Ask
-  fn action(self) -> fn() -> i32 does Ask { || Ask.ask() + self.more }
+  fn action(self) -> fn() -> i32 does Ask { fn() Ask.ask() + self.more }
 }
 
 fn run[E, R: Runner[Action = fn() -> i32 does E]](runner: R) -> i32 does E { (runner.action())() }
@@ -126,7 +126,7 @@ test "an opaque type passes on what the type inside has chosen" {
 test "the type before the dot decides the type of the result" {
   assert(Counter.start().byte_len() == 4)
   let words = Words { all: ["a"] }
-  assert(longest(words, |text| text.byte_len(), "four") == 4)
+  assert(longest(words, fn(text) text.byte_len(), "four") == 4)
 }
 
 test "what a bound fixes decides which implementation fits" {
@@ -150,7 +150,7 @@ effect Log { fn write(text: String) -> Unit }
 impl Runner for i32 {
   type Action = fn() -> i32 does Log
   fn action(self) -> fn() -> i32 does Log {
-    || {
+    fn() {
       Log.write("called")
       self
     }

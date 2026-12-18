@@ -37,12 +37,12 @@ fn m() -> usize { 9007199254740992 }
 fn o() -> String { "a" + "b" }
 ----
 fn f() -> Unit { let _ = None }
-fn g() -> Unit { let _ = |x| x }
-fn h() -> Unit { let id = |x| x; let _ = id(1); let _ = id("a") }
-fn i() -> Unit { let g = |f| f(1); g(|x: i32| x) }
-fn j() -> Unit { let g = |x| x.name; let _ = g }
-fn k() -> Unit { let g = |x| x.name(); let _ = g }
-fn l() -> Unit { let g = |x| (x.0, x); let _ = g }
+fn g() -> Unit { let _ = fn(x) x }
+fn h() -> Unit { let id = fn(x) x; let _ = id(1); let _ = id("a") }
+fn i() -> Unit { let g = fn(f) f(1); g(fn(x: i32) x) }
+fn j() -> Unit { let g = fn(x) x.name; let _ = g }
+fn k() -> Unit { let g = fn(x) x.name(); let _ = g }
+fn l() -> Unit { let g = fn(x) (x.0, x); let _ = g }
 ----
 fn f(x: i32) -> String { let y = "a"; let x = x + 1; ?rest }
 fn g() -> Unit { let _ = ? }
@@ -52,20 +52,20 @@ fn with_effects[E](f: fn() -> i32 does E) -> i32 does (Ask, Fail[String], E) { ?
 fn handled() -> i32 { handle ?body { Ask.ask() => resume(1) } }
 effect Log { fn write(x: i32) -> Unit }
 fn twice() -> i32 does Ask, Log { handle ?body { Log.write(_) => resume(0), Ask.ask() => resume(1) } }
-fn open() -> i32 { let run = || handle ?body { Ask.ask() => resume(1) }; run() }
+fn open() -> i32 { let run = fn() handle ?body { Ask.ask() => resume(1) }; run() }
 fn deferred() -> Unit does Fail[String] { defer ?later; () }
 fn tried() -> Result[i32, String] { try ?body }
-fn in_closure() -> fn() -> i32 does Ask { || ?rest }
-fn unknown() -> i32 { let f = || ?rest; f() }
+fn in_closure() -> fn() -> i32 does Ask { fn() ?rest }
+fn unknown() -> i32 { let f = fn() ?rest; f() }
 ----
 type Seq[T] = | Empty | Link(T, Seq[T])
 fn f[T](x: Seq[T]) -> Seq[T] { Link(x, Empty) }
-fn g() -> Unit { let grow = |x| Link(x, x); let _ = grow }
+fn g() -> Unit { let grow = fn(x) Link(x, x); let _ = grow }
 ----
 test "a" { 5 }
 let limit: i32 = "a"
 fn f() -> i32 { return }
-fn g() -> i32 { let x = || return 5; x("a") }
+fn g() -> i32 { let x = fn() return 5; x("a") }
 ----
 //! file: a
 pub type Status = | Open
@@ -82,10 +82,10 @@ fn g(x: i32) -> i32 { x.0 + x.name }
 fn h(x: (i32, i32)) -> i32 { x.2 }
 ----
 import std/list
-fn a(x: List[i32]) -> List[i32] { list.map(x, |n| n + 1) }
+fn a(x: List[i32]) -> List[i32] { list.map(x, fn(n) n + 1) }
 fn b(x: List[i32]) -> List[i32] { x.reverse() }
-fn c(x: List[i32]) -> List[i32] { x.filtr(|n| n > 1) }
-fn d(x: List[i32]) -> List[String] { x.map(|n| n + 1) }
+fn c(x: List[i32]) -> List[i32] { x.filtr(fn(n) n > 1) }
+fn d(x: List[i32]) -> List[String] { x.map(fn(n) n + 1) }
 ----
-fn a(x: List[i32]) -> List[i32] { list.map(x, |n| n + 1) }
-fn b(x: List[i32]) -> List[i32] { map(x, |n| n + 1) }
+fn a(x: List[i32]) -> List[i32] { list.map(x, fn(n) n + 1) }
+fn b(x: List[i32]) -> List[i32] { map(x, fn(n) n + 1) }

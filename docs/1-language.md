@@ -129,8 +129,8 @@ You may never write these words yourself, but you will see them in libraries.
 **`local` means: use it, but do not keep it.**
 
 ```ml
-let order = transaction(|tx| tx.load(1))   // fine
-let saved = transaction(|tx| tx)           // error: tx ends with the transaction
+let order = transaction(fn(tx) tx.load(1))   // fine
+let saved = transaction(fn(tx) tx)           // error: tx ends with the transaction
 ```
 
 The signature of `transaction` says so: its `body` gets a `local Tx`.

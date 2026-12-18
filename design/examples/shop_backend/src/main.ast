@@ -27,12 +27,12 @@ effect StartupFailures =
 
 fn main() -> Unit does Env, Net, IO, Async, Console, Random, StartupFailures {
   let config = load_config()
-  log.to_console(|| {
-    postgres.connect(config.database, || {
-      store.with_postgres(|| {
-        Async.scope(|s| {
-          s.start(|| http.serve(config.port, [api.route()]))
-          s.start(|| kafka.consumer(config.brokers, "payments", payments.consume))
+  log.to_console(fn() {
+    postgres.connect(config.database, fn() {
+      store.with_postgres(fn() {
+        Async.scope(fn(s) {
+          s.start(fn() http.serve(config.port, [api.route()]))
+          s.start(fn() kafka.consumer(config.brokers, "payments", payments.consume))
         })
       })
     })
@@ -42,7 +42,7 @@ fn main() -> Unit does Env, Net, IO, Async, Console, Random, StartupFailures {
 fn load_config() -> Config does Env, Fail[EnvError], Fail[BadPort] {
   let port = Env.var("PORT")
   Config {
-    port: (try u16.parse(port)).map_err(|_| BadPort(port))?,
+    port: (try u16.parse(port)).map_err(fn(_) BadPort(port))?,
     database: Secret.new(Env.var("DATABASE_URL")),
     brokers: Env.var("KAFKA_BROKERS"),
   }

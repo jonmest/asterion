@@ -6,28 +6,28 @@ fn apply(change: fn(i32) -> i32, value: i32) -> i32 { change(value) }
 
 fn twice(change: fn(i32) -> i32, value: i32) -> i32 {
   let first = apply(change, value)
-  let again = |x| change(x)
+  let again = fn(x) change(x)
   apply(again, first)
 }
 
-fn later(make: kept fn() -> i32) -> fn() -> i32 { || make() + 1 }
+fn later(make: kept fn() -> i32) -> fn() -> i32 { fn() make() + 1 }
 
 type Change = fn(i32) -> i32
 
 fn with_alias(change: Change, value: i32) -> i32 { change(value) + 1 }
 
-fn stored(change: kept Change) -> List[Change] { [change, |x| change(change(x))] }
+fn stored(change: kept Change) -> List[Change] { [change, fn(x) change(change(x))] }
 
 test "a function that is passed can be called and passed on" {
-  assert(apply(|x| x + 1, 1) == 2 && twice(|x| x * 3, 2) == 18)
-  assert(with_alias(|x| x * 2, 2) == 5)
+  assert(apply(fn(x) x + 1, 1) == 2 && twice(fn(x) x * 3, 2) == 18)
+  assert(with_alias(fn(x) x * 2, 2) == 5)
 }
 
 test "a function is kept where `kept` is written" {
-  let pressed = button("OK", || 7)
+  let pressed = button("OK", fn() 7)
   let next = later(pressed.on_click)
   assert((pressed.on_click)() == 7 && next() == 8 && pressed.text == "OK")
-  let all = stored(|x| x + 1)
+  let all = stored(fn(x) x + 1)
   let mut sum = 0
   for change in all { sum = sum + change(1) }
   assert(sum == 5)
@@ -41,12 +41,12 @@ impl Each for Button {
 
 effect Run { fn run(code: fn() -> i32) -> i32 }
 
-fn doubled(code: fn() -> i32) -> i32 does Run { Run.run(code) + Run.run(|| code() + 1) }
+fn doubled(code: fn() -> i32) -> i32 does Run { Run.run(code) + Run.run(fn() code() + 1) }
 
 test "trait functions and operations do not keep a function either" {
   let mut seen = 0
-  button("a", || 3).each(|x| { seen = seen + x })
-  let result = handle doubled(|| seen) {
+  button("a", fn() 3).each(fn(x) { seen = seen + x })
+  let result = handle doubled(fn() seen) {
     Run.run(code) => resume(code() * 2)
   }
   assert(seen == 3 && result == 14)
@@ -55,6 +55,6 @@ test "trait functions and operations do not keep a function either" {
 // [MODE-17]
 test "a function that keeps nothing fits where one may keep its argument" {
   let keeps: fn(kept fn() -> i32) -> fn() -> i32 = later
-  let calls: fn(kept fn() -> i32) -> i32 = |make: fn() -> i32| make()
-  assert((keeps(|| 1))() == 2 && calls(|| 5) == 5)
+  let calls: fn(kept fn() -> i32) -> i32 = fn(make: fn() -> i32) make()
+  assert((keeps(fn() 1))() == 2 && calls(fn() 5) == 5)
 }

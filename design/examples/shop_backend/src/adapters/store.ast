@@ -22,7 +22,7 @@ fn load(id: OrderId) -> Array[Event] does Db, Fail[DbError] {
 
 /// The table's primary key is (order_id, position), so two writers cannot both succeed.
 fn append(id: OrderId, seen: usize, events: Array[Event]) -> Unit does Db, Fail[DbError] {
-  postgres.transaction(|tx| {
+  postgres.transaction(fn(tx) {
     for (index, event) in events.with_index() {
       tx.run(
         sql"insert into order_events values (${id.display()}, ${seen + index}, ${Json.encode(event)})",

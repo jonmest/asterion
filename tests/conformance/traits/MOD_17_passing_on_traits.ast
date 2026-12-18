@@ -61,8 +61,8 @@ test "a type that contains itself" {
 
 test "effects and other type parameters of the function" {
   let name = Name(Text("a"))
-  let found: Result[i32, String] = try name.run(|text| Fail.raise(text))
-  assert(found == Err("a") && name.run(|_| 5) == 5)
+  let found: Result[i32, String] = try name.run(fn(text) Fail.raise(text))
+  assert(found == Err("a") && name.run(fn(_) 5) == 5)
 }
 
 test "functions as values" {

@@ -1,12 +1,12 @@
 type Button = { on_click: fn(i32) -> i32 }
 
-fn twice(f: kept fn(i32) -> i32) -> fn(i32) -> i32 { |x| f(f(x)) }
+fn twice(f: kept fn(i32) -> i32) -> fn(i32) -> i32 { fn(x) f(f(x)) }
 
 fn double(x: i32) -> i32 { x * 2 }
 
 test "a closure uses the variables around it" {
   let amount = 5
-  let add = |x: i32| x + amount
+  let add = fn(x: i32) x + amount
   assert(add(1) == 6)
   assert(twice(add)(1) == 11)
 }
@@ -23,6 +23,6 @@ test "functions in fields" {
 }
 
 test "parameters are patterns" {
-  let subtract = |(a, b): (i32, i32), _: Bool| a - b
+  let subtract = fn((a, b): (i32, i32), _: Bool) a - b
   assert(subtract((5, 3), true) == 2)
 }

@@ -21,7 +21,7 @@ test "the arguments come first" { assert(try started(["8080"], port) == Ok("8080
 test "a variable is read" { assert(try started([], port) == Ok("80")) }
 
 test "a variable that is not set is a failure" {
-  let found = try started([], || Env.var("HOME"))
+  let found = try started([], fn() Env.var("HOME"))
   assert(found == Err(Missing("HOME")))
 }
 

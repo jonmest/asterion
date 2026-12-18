@@ -15,6 +15,6 @@ fn is_outside(result: Result[Result[i32, i32], i32]) -> Bool {
 }
 
 test "`try` does not catch a failure that a type parameter hides" {
-  assert(is_outside(try caught(1, || Fail.raise(99))))
-  assert(is_outside(try caught_directly(|| Fail.raise(99))))
+  assert(is_outside(try caught(1, fn() Fail.raise(99))))
+  assert(is_outside(try caught_directly(fn() Fail.raise(99))))
 }
