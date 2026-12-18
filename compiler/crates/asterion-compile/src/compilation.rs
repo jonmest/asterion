@@ -7,7 +7,7 @@ use asterion_diag::{Diagnostic, Diagnostics, ErrorReported, Location};
 use asterion_resolve::{PackageId, SourceMap};
 use asterion_span::{Anchor, FileId, SourceFiles, Span, SymbolTable, TextSize, UnorderedMap};
 
-use crate::files::{File, Package, Source};
+use crate::files::{File, Origin, Package, Source};
 use crate::project::{Link, Project};
 use crate::surface::Surface;
 use crate::trust::Audited;
@@ -160,6 +160,7 @@ fn parse<'symbols>(
         path: format!("{module}.ast"),
         module: module.to_owned(),
         text: text.to_owned(),
+        origin: Origin::Source,
     };
     let mut parse = |source, package| File::parse(source, package, files, symbols, diagnostics);
     let prelude = parse(library("prelude", PRELUDE), PackageId::LIBRARY)?;

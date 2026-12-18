@@ -9,7 +9,7 @@ use crate::files::run::run;
 use crate::program;
 
 /// Creates the folder `name` with `files` in it: the path of each, and its content.
-fn folder_with(name: &str, files: &[(&str, &str)]) -> PathBuf {
+pub(crate) fn folder_with(name: &str, files: &[(&str, &str)]) -> PathBuf {
     let folder = folder::empty(name);
     for (path, content) in files {
         let path = folder.join(path);
@@ -20,7 +20,7 @@ fn folder_with(name: &str, files: &[(&str, &str)]) -> PathBuf {
 }
 
 /// An `asterion.toml` with a name and dependencies in folders next to the package.
-fn manifest(name: &str, dependencies: &[&str]) -> String {
+pub(crate) fn manifest(name: &str, dependencies: &[&str]) -> String {
     let lines = dependencies
         .iter()
         .map(|dependency| format!("{dependency} = {{ path = \"../{dependency}\" }}\n"));
@@ -29,7 +29,7 @@ fn manifest(name: &str, dependencies: &[&str]) -> String {
 }
 
 /// What `asterion run` says about packages that cannot be used.
-fn problem(name: &str, files: &[(&str, &str)]) -> String {
+pub(crate) fn problem(name: &str, files: &[(&str, &str)]) -> String {
     let folder = folder_with(name, files);
     let outcome = run(&folder.join("shop"));
     assert_eq!(outcome.code, Some(1), "{}", outcome.errors);
@@ -253,7 +253,7 @@ fn a_mistake_in_the_file_of_a_package_is_reported() {
 }
 
 /// A program and a dependency `ui`, which both call JavaScript in a file called `page.js`.
-fn with_foreign_code(name: &str) -> PathBuf {
+pub(crate) fn with_foreign_code(name: &str) -> PathBuf {
     let main = "import std/foreign with IO
 import ui
 

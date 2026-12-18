@@ -11,3 +11,4 @@ mod packages;
 mod run;
 mod system;
 mod test;
+mod test_files;

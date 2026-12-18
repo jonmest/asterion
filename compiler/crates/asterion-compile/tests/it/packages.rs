@@ -1,6 +1,6 @@
 //! Programs that consist of several packages.
 
-use asterion_compile::{Compilation, Dependency, Package, Source, Used};
+use asterion_compile::{Compilation, Dependency, Origin, Package, Source, Used};
 
 use crate::program;
 
@@ -27,10 +27,16 @@ fn compile(text: &str) -> Compilation {
         let name = name(text);
         let sources = files.split("//! file: ").skip(1).map(|file| {
             let (module, text) = file.split_once('\n').unwrap();
+            let origin = if module.starts_with("tests/") {
+                Origin::Tests
+            } else {
+                Origin::Source
+            };
             Source {
                 path: format!("{name}/{module}.ast"),
                 module: module.to_owned(),
                 text: text.to_owned(),
+                origin,
             }
         });
         Package {

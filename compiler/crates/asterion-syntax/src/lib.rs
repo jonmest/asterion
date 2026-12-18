@@ -13,6 +13,6 @@ mod parser;
 mod tree;
 
 pub use error::SyntaxError;
-pub use kind::SyntaxKind;
+pub use kind::{SyntaxKind, is_keyword};
 pub use parse::{Entry, Parse, parse, parse_as};
 pub use tree::{Asterion, SyntaxElement, SyntaxNode, SyntaxToken, child_tokens, descendant_tokens};

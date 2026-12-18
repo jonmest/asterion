@@ -1,6 +1,6 @@
 //! Compiles small programs that are written as text.
 
-use asterion_compile::{Compilation, Source};
+use asterion_compile::{Compilation, Origin, Source};
 use asterion_diag::{Diagnostic, Location};
 
 /// Files start with a line such as `//! file: domain/order`. Text without one is `main`.
@@ -17,6 +17,7 @@ pub(crate) fn compile(text: &str) -> Compilation {
             path: format!("{module}.ast"),
             module: module.to_owned(),
             text: text.to_owned(),
+            origin: Origin::Source,
         }
     });
     asterion_compile::compile(sources)

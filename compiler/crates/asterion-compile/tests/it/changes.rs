@@ -1,6 +1,6 @@
 //! Which changes to a package other packages can see.
 
-use asterion_compile::{Dependency, Number, Package, Source, Surface, Used};
+use asterion_compile::{Dependency, Number, Origin, Package, Source, Surface, Used};
 
 use crate::program;
 
@@ -296,6 +296,7 @@ fn a_type_of_a_dependency_and_a_type_of_an_own_module_are_different() {
         path: format!("{module}.ast"),
         module: module.to_owned(),
         text: text.to_owned(),
+        origin: Origin::Source,
     };
     let shop = Package {
         name: Some("shop".to_owned()),
@@ -386,6 +387,7 @@ fn with_dependency(code: &str, line: &str) -> Surface {
         path: format!("{module}.ast"),
         module: module.to_owned(),
         text: text.to_owned(),
+        origin: Origin::Source,
     };
     let shop = Package {
         name: Some("shop".to_owned()),

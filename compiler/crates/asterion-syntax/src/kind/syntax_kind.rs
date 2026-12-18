@@ -52,6 +52,12 @@ impl SyntaxKind {
     }
 }
 
+/// Whether the text is a keyword, which cannot be a name.
+#[must_use]
+pub fn is_keyword(text: &str) -> bool {
+    SyntaxKind::keyword(text).is_some()
+}
+
 #[cfg(test)]
 mod tests {
     use super::{KEYWORDS, KINDS, SyntaxKind};

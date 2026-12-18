@@ -1,11 +1,12 @@
 //! Compiles the program in a folder, and runs it.
 
+use std::collections::BTreeSet;
 use std::fmt::Write as _;
 use std::io::{self, ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
-use asterion_compile::{Compilation, Package, Source};
+use asterion_compile::{Compilation, Origin, Package, Source, Used};
 use asterion_render::Sources;
 
 use crate::packages::lock::{self, Mode};
@@ -21,6 +22,10 @@ pub(crate) struct Compiled {
     pub(crate) places: Vec<Place>,
     /// The version that its `asterion.toml` gives it.
     pub(crate) version: Option<Version>,
+    /// The packages that its `asterion.toml` trusts (PKG-11).
+    pub(crate) trusted: Vec<String>,
+    /// The packages that only its tests can reach (PKG-18).
+    pub(crate) only_for_tests: Vec<String>,
 }
 
 /// Where a package is.
@@ -35,24 +40,38 @@ pub(crate) fn compile(path: &Path, err: &mut impl Write) -> io::Result<Option<Co
     compile_as(path, Mode::Keep, err)
 }
 
+/// Compiles the program at `path` for `asterion audit`, without checking `[trust]` (PKG-11).
+pub(crate) fn compile_for_audit(path: &Path, err: &mut impl Write) -> io::Result<Option<Compiled>> {
+    compile_files(path, Mode::Keep, Files::Program, Trust::Skipped, err)
+}
+
 /// Compiles the program at `path` together with its test files (MOD-03).
 pub(crate) fn compile_tests(path: &Path, err: &mut impl Write) -> io::Result<Option<Compiled>> {
-    compile_files(path, Mode::Keep, Files::WithTests, err)
+    compile_files(path, Mode::Keep, Files::WithTests, Trust::Checked, err)
 }
 
 /// Which files of a package are read.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Files {
+pub(crate) enum Files {
     /// Those of a normal build.
     Program,
     /// Also its test files.
     WithTests,
 }
 
-/// Whether the module with this path is a test file (MOD-03).
-fn is_test_file(module: &str) -> bool {
+/// Whether the list of trusted packages is checked (PKG-11).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Trust {
+    /// Report the packages that are missing from `[trust]`.
+    Checked,
+    /// Leave the check to the caller.
+    Skipped,
+}
+
+/// Whether the last part of a module path ends in `_test` (MOD-03).
+fn has_test_name(module: &str) -> bool {
     let name = module.rsplit_once('/').map_or(module, |(_, name)| name);
-    module.starts_with("tests/") || name.ends_with("_test")
+    name.ends_with("_test")
 }
 
 /// Compiles the program at `path`. With `Mode::Leave`, its `asterion.lock` and its list of trusted
@@ -62,13 +81,14 @@ pub(crate) fn compile_as(
     mode: Mode,
     err: &mut impl Write,
 ) -> io::Result<Option<Compiled>> {
-    compile_files(path, mode, Files::Program, err)
+    compile_files(path, mode, Files::Program, Trust::Checked, err)
 }
 
 fn compile_files(
     path: &Path,
     mode: Mode,
     files: Files,
+    trust: Trust,
     err: &mut impl Write,
 ) -> io::Result<Option<Compiled>> {
     let Some(found) = find(path, mode, err)? else {
@@ -77,7 +97,11 @@ fn compile_files(
     let version = found.first().and_then(|package| package.version.clone());
     let mut packages = Vec::new();
     let mut places = Vec::new();
-    let trusted = found.first().map(|package| package.trusted.clone());
+    let trusted = found
+        .first()
+        .map(|package| package.trusted.clone())
+        .unwrap_or_default();
+    let only_for_tests = only_for_tests(&found);
     for package in found {
         // Only the test files of the program itself are read.
         let files = if packages.is_empty() {
@@ -112,24 +136,76 @@ fn compile_files(
         find_node: &|node| compilation.find(node),
     };
     text::show_all(compilation.diagnostics.iter(), &sources, err)?;
-    let problems = match mode {
-        Mode::Keep | Mode::Renew => {
-            audit::problems(&compilation.audit, &trusted.unwrap_or_default())
-        }
-        Mode::Leave => Vec::new(),
+    let problems = if mode == Mode::Leave || trust == Trust::Skipped {
+        Vec::new()
+    } else {
+        audit::problems(&compilation.audit, &trusted, &only_for_tests, files)
     };
     if compilation.program.is_some() && !problems.is_empty() {
-        let file = path.join(packages::manifest::FILE);
-        for problem in problems {
-            writeln!(err, "{}: {problem}", file.display())?;
-        }
+        reject_problems(path, problems, err)?;
         return Ok(None);
     }
     Ok(Some(Compiled {
         compilation,
         places,
         version,
+        trusted,
+        only_for_tests,
     }))
+}
+
+/// Writes the problems about `[trust]` as errors of the manifest at `path`.
+fn reject_problems(path: &Path, problems: Vec<String>, err: &mut impl Write) -> io::Result<()> {
+    let file = path.join(packages::manifest::FILE);
+    for problem in problems {
+        writeln!(err, "{}: {problem}", file.display())?;
+    }
+    Ok(())
+}
+
+/// The names of the packages that only the tests of the program can reach (PKG-18).
+fn only_for_tests(found: &[Found]) -> Vec<String> {
+    let Some(program) = found.first() else {
+        return Vec::new();
+    };
+    let normal = program
+        .dependencies
+        .iter()
+        .filter(|dependency| dependency.used == Used::Everywhere)
+        .map(|dependency| dependency.package);
+    let all = program
+        .dependencies
+        .iter()
+        .map(|dependency| dependency.package);
+    let normal = reachable(found, normal);
+    let all = reachable(found, all);
+    let names = found.iter().enumerate();
+    let mut names: Vec<String> = names
+        .filter(|(index, _)| all.contains(index) && !normal.contains(index))
+        .filter_map(|(_, package)| package.name.clone())
+        .collect();
+    names.sort();
+    names
+}
+
+/// The packages that can be reached from `starts` through their dependencies.
+fn reachable(found: &[Found], starts: impl IntoIterator<Item = usize>) -> BTreeSet<usize> {
+    let mut seen = BTreeSet::new();
+    let mut queue: Vec<usize> = starts.into_iter().collect();
+    while let Some(index) = queue.pop() {
+        if !seen.insert(index) {
+            continue;
+        }
+        let Some(package) = found.get(index) else {
+            continue;
+        };
+        let dependencies = package
+            .dependencies
+            .iter()
+            .map(|dependency| dependency.package);
+        queue.extend(dependencies);
+    }
+    seen
 }
 
 /// Finds the packages of the program at `path`, and compares those from Git with `asterion.lock`
@@ -158,11 +234,22 @@ fn sources(path: &Path, files: Files, err: &mut impl Write) -> io::Result<Option
     let root = root(path);
     // The modules in `tests/` next to `src/` have paths that start with `tests/`.
     let tests = path.join("tests");
+    let src_tests = root.join("tests");
     let has_tests = files == Files::WithTests && root != path && disk::is_folder(&tests);
-    let folders = [(root.clone(), root), (tests, path.to_owned())];
+    // Without the test files, nothing has the same path.
+    if has_tests && disk::is_folder(&src_tests) {
+        let message = "this package has both `src/tests` and `tests`, whose modules both start \
+                       with `tests/`: rename the folder `src/tests`";
+        writeln!(err, "{}: {message}", path.display())?;
+        return Ok(None);
+    }
+    let folders = [
+        (root.clone(), root.clone(), Origin::Source),
+        (tests, path.to_owned(), Origin::Tests),
+    ];
     let count = if has_tests { 2 } else { 1 };
     let mut sources = Vec::new();
-    for (folder, root) in folders.iter().take(count) {
+    for (folder, root, origin) in folders.iter().take(count) {
         let found = match disk::source_files(folder) {
             Ok(found) => found,
             Err(error) => {
@@ -173,8 +260,8 @@ fn sources(path: &Path, files: Files, err: &mut impl Write) -> io::Result<Option
         for file in &found {
             let module = module(file, root);
             // A single file is the program, whatever it is called.
-            let is_left_out =
-                files == Files::Program && disk::is_folder(folder) && is_test_file(&module);
+            let test_module = *origin == Origin::Tests || has_test_name(&module);
+            let is_left_out = files == Files::Program && disk::is_folder(folder) && test_module;
             if is_left_out {
                 continue;
             }
@@ -185,6 +272,7 @@ fn sources(path: &Path, files: Files, err: &mut impl Write) -> io::Result<Option
                 path: file.to_string_lossy().into_owned(),
                 module,
                 text,
+                origin: *origin,
             });
         }
     }

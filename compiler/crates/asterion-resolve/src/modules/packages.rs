@@ -36,6 +36,8 @@ pub struct Modules {
     files: BTreeMap<(PackageId, String), FileId>,
     owners: UnorderedMap<FileId, PackageId>,
     names: BTreeMap<PackageId, String>,
+    /// The files in the `tests/` folder next to `src/` (MOD-03).
+    tests: UnorderedMap<FileId, ()>,
     dependencies: BTreeMap<(PackageId, String), PackageId>,
     /// The dependencies that only test files may import (PKG-18).
     for_tests: BTreeSet<(PackageId, String)>,
@@ -52,10 +54,10 @@ pub enum OnlyForTests {
     Dependency,
 }
 
-/// Whether a module with this path in its package is a test file (MOD-03).
-pub(super) fn is_test_path(path: &str) -> bool {
+/// Whether the last part of a module path ends in `_test` (MOD-03).
+fn has_test_name(path: &str) -> bool {
     let name = path.rsplit_once('/').map_or(path, |(_, name)| name);
-    path.starts_with("tests/") || name.ends_with("_test")
+    name.ends_with("_test")
 }
 
 impl Modules {
@@ -74,6 +76,18 @@ impl Modules {
     ) -> Option<FileId> {
         self.owners.insert(file, package);
         self.files.insert((package, path.into()), file)
+    }
+
+    /// Adds a module in the `tests/` folder next to `src/` to a package. Returns the file it had
+    /// before.
+    pub fn insert_test_into(
+        &mut self,
+        package: PackageId,
+        path: impl Into<String>,
+        file: FileId,
+    ) -> Option<FileId> {
+        self.tests.insert(file, ());
+        self.insert_into(package, path, file)
     }
 
     /// Gives a package its name.
@@ -96,10 +110,13 @@ impl Modules {
     /// Whether a file is a test file (MOD-03).
     #[must_use]
     pub fn is_test_file(&self, file: FileId) -> bool {
+        if self.tests.get(&file).is_some() {
+            return true;
+        }
         let package = self.package_of(file);
         let files = self.files.iter();
         let mut files = files.filter(|((other, _), found)| *other == package && **found == file);
-        files.any(|((_, path), _)| is_test_path(path))
+        files.any(|((_, path), _)| has_test_name(path))
     }
 
     /// Why the file `from` cannot use `import path`, although the module exists: only test files
@@ -115,7 +132,8 @@ impl Modules {
             return Some(OnlyForTests::Dependency);
         }
         let is_dependency = self.dependencies.contains_key(&(package, first.to_owned()));
-        (!is_dependency && is_test_path(path)).then_some(OnlyForTests::TestFile)
+        let target = self.find_from(from, path)?;
+        (!is_dependency && self.is_test_file(target)).then_some(OnlyForTests::TestFile)
     }
 
     /// The file of a module of the standard library or of the program itself.
@@ -193,14 +211,20 @@ impl Modules {
     /// The paths that the file `from` can import, sorted.
     pub fn importable_from(&self, from: FileId) -> impl Iterator<Item = String> {
         let package = self.package_of(from);
-        let visible = move |other: PackageId| {
-            let mut dependencies = self.dependencies.iter();
-            other == package
-                || other == PackageId::LIBRARY
-                || dependencies.any(|((user, _), used)| *user == package && *used == other)
-        };
+        let is_test = self.is_test_file(from);
+        let mut usable = BTreeSet::new();
+        for ((user, name), on) in &self.dependencies {
+            let for_tests = self.for_tests.contains(&(*user, name.clone()));
+            if *user == package && (is_test || !for_tests) {
+                usable.insert(*on);
+            }
+        }
         let files = self.files.iter();
-        let files = files.filter(move |((other, _), _)| visible(*other));
+        let files = files.filter(move |((other, _), file)| {
+            let visible =
+                *other == package || *other == PackageId::LIBRARY || usable.contains(other);
+            visible && (is_test || !self.is_test_file(**file))
+        });
         files.map(move |((other, path), _)| {
             if *other == package {
                 path.clone()

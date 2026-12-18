@@ -2,7 +2,7 @@
 
 use asterion_span::FileId;
 
-use crate::modules::packages::{self, Modules, PackageId};
+use crate::modules::packages::{Modules, PackageId};
 
 /// A layer of a package (PKG-09).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -72,7 +72,8 @@ impl Modules {
         let package = self.package_of(file);
         self.layers_of(package)?;
         let module = self.module_path(file)?;
-        if is_outside(module) || self.layer_of(package, module).is_some() {
+        let outside = is_main_or_lib(module) || self.is_test_file(file);
+        if outside || self.layer_of(package, module).is_some() {
             return None;
         }
         Some(LayerDenial::Unlayered {
@@ -86,7 +87,8 @@ impl Modules {
         let package = self.package_of(from);
         self.layers_of(package)?;
         let module = self.module_path(from)?;
-        if is_outside(module) {
+        let outside = is_main_or_lib(module) || self.is_test_file(from);
+        if outside {
             return None;
         }
         let layer = self.layer_of(package, module)?;
@@ -112,6 +114,9 @@ impl Modules {
         let package = self.package_of(file);
         self.layers_of(package)?;
         let module = self.module_path(file)?;
+        if is_main_or_lib(module) || self.is_test_file(file) {
+            return Some(LayerDenial::ForeignOutside);
+        }
         let Some(layer) = self.layer_of(package, module) else {
             return Some(LayerDenial::ForeignOutside);
         };
@@ -149,10 +154,9 @@ impl Modules {
     }
 }
 
-/// Whether a module is `main`, `lib`, or a test file, which are in no layer and may import from all
-/// of them.
-fn is_outside(module: &str) -> bool {
-    matches!(module, "main" | "lib") || packages::is_test_path(module)
+/// Whether a module is `main` or `lib`, which are in no layer and may import from all of them.
+fn is_main_or_lib(module: &str) -> bool {
+    matches!(module, "main" | "lib")
 }
 
 /// Whether `prefix` is `module` or a folder above it.

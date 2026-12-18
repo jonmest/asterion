@@ -18,7 +18,7 @@ use asterion_spec::SpecRule;
 use crate::code::lowering;
 use crate::code::lowering::Code;
 use crate::code::{traits, types, unsupported};
-use crate::files::{Dependency, File, Used};
+use crate::files::{Dependency, File, Origin, Used};
 use crate::start;
 use crate::surface::{Surface, View};
 use crate::trust::{self, Audit, Audited};
@@ -132,7 +132,12 @@ impl Project<'_> {
     fn modules(&self) -> Modules {
         let mut modules = Modules::default();
         for file in self.others.iter().chain(&self.library) {
-            modules.insert_into(file.package, file.module.clone(), file.id);
+            match file.origin {
+                Origin::Source => modules.insert_into(file.package, file.module.clone(), file.id),
+                Origin::Tests => {
+                    modules.insert_test_into(file.package, file.module.clone(), file.id)
+                }
+            };
         }
         modules.add_to_library(self.prelude.id);
         for link in &self.packages {
@@ -154,7 +159,8 @@ impl Project<'_> {
         modules
     }
 
-    /// Reports every module that an import could not tell from a dependency (PKG-05).
+    /// Reports every module that an import could not tell from a dependency or the standard
+    /// library (PKG-05).
     fn clashes(&self) -> Diagnostics {
         let mut diagnostics = Diagnostics::default();
         for link in &self.packages {
@@ -164,18 +170,26 @@ impl Project<'_> {
                 let first = file.module.split_once('/');
                 let first = first.map_or(&*file.module, |(first, _)| first);
                 let mut dependencies = link.dependencies.iter();
-                if dependencies.any(|dependency| dependency.name == first) {
-                    let range = TextRange::default();
-                    let place = Location::Text(Span {
-                        file: file.id,
-                        range,
-                    });
+                let dependency = dependencies.any(|dependency| dependency.name == first);
+                if !dependency && first != "std" {
+                    continue;
+                }
+                let place = Location::Text(Span {
+                    file: file.id,
+                    range: TextRange::default(),
+                });
+                let (message, note) = if dependency {
                     let message = format!(
                         "the module `{first}` has the same name as the dependency `{first}`"
                     );
-                    let report = Report::new(SpecRule::PKG_05, place, message);
-                    diagnostics.error(report.note("give one of the two another name"));
-                }
+                    (message, "give one of the two another name")
+                } else {
+                    let message =
+                        format!("the module `{first}` has the same name as the standard library");
+                    (message, "give the module another name")
+                };
+                let report = Report::new(SpecRule::PKG_05, place, message);
+                diagnostics.error(report.note(note));
             }
         }
         diagnostics

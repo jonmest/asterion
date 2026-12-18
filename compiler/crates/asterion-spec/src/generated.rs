@@ -58,7 +58,7 @@ impl SpecRule {
     /// `MOD-02`
     pub const MOD_02: Self = Self { id: "MOD-02", text: "Nested inline `module { ... }` blocks inside a file are NOT permitted in v1; file boundaries are module boundaries." };
     /// `MOD-03`
-    pub const MOD_03: Self = Self { id: "MOD-03", text: "Test files MAY live alongside source files (e.g., `order_test.ast`) or in a dedicated `tests/` directory; test modules MAY import internal (`pub(pkg)`) or public items per `[MOD-10]`. A test file is a module whose name ends in `_test`, or one in the directory `tests/` next to `src/`, whose path starts with `tests/`. Test files are left out of normal builds, and only test files MAY import them. Those of a dependency are not read." };
+    pub const MOD_03: Self = Self { id: "MOD-03", text: "Test files MAY live alongside source files (e.g., `order_test.ast`) or in a dedicated `tests/` directory; test modules MAY import internal (`pub(pkg)`) or public items per `[MOD-10]`. A test file is a module whose name ends in `_test`, or one in the directory `tests/` next to `src/`, whose path starts with `tests/`. A directory `tests/` inside `src/` holds ordinary modules; a package with test files in `tests/` next to `src/` SHALL NOT also have it, because their paths would be the same. Test files are left out of normal builds, and only test files MAY import them. Those of a dependency are not read." };
     /// `MOD-04`
     pub const MOD_04: Self = Self { id: "MOD-04", text: "Module imports SHALL form a directed acyclic graph (DAG) across the entire workspace." };
     /// `MOD-05`
@@ -478,7 +478,7 @@ impl SpecRule {
     /// `PKG-18`
     pub const PKG_18: Self = Self { id: "PKG-18", text: "**Dependencies for tests:** `[dev_dependencies]` lists packages in the same way as `[dependencies]`. Only test files (`[MOD-03]`) MAY import them. A name SHALL NOT be in both tables. The `[dev_dependencies]` of a dependency are ignored." };
     /// `PKG-02`
-    pub const PKG_02: Self = Self { id: "PKG-02", text: "Package names follow the rules for module names (`[LEX-07]`). `std` is not a name for a package." };
+    pub const PKG_02: Self = Self { id: "PKG-02", text: "Package names follow the rules for module names (`[LEX-07]`). `std` is not a name for a package or for a top-level module of one." };
     /// `PKG-05`
     pub const PKG_05: Self = Self { id: "PKG-05", text: "The first part of an import path may be the name of a dependency. `import postgres/pool` is the module `src/pool.ast` of `postgres`, and `import postgres` is its `src/lib.ast`. `std` is the standard library and always available. A dependency and a top-level module with the same name are a compile-time error." };
     /// `PKG-06`

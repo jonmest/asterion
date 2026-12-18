@@ -5,6 +5,16 @@ use asterion_resolve::{Declaration, ItemTree, Layer, PackageId, SourceMap};
 use asterion_span::{FileId, SourceFiles, Span, SymbolTable, TextRange};
 use asterion_syntax::ast::{AstNode, SourceFile};
 
+/// Whether a source file is in the `tests/` folder next to `src/` (MOD-03).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Origin {
+    /// In `src/`, or in another folder of the package.
+    #[default]
+    Source,
+    /// In the `tests/` folder next to `src/`.
+    Tests,
+}
+
 /// A source file.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Source {
@@ -14,6 +24,8 @@ pub struct Source {
     pub module: String,
     /// The content.
     pub text: String,
+    /// Where the file is in its package.
+    pub origin: Origin,
 }
 
 /// A package: a program, or code that programs and other packages use (PKG-01).
@@ -58,6 +70,7 @@ pub(crate) struct File {
     pub(crate) id: FileId,
     pub(crate) package: PackageId,
     pub(crate) module: String,
+    pub(crate) origin: Origin,
     pub(crate) syntax: SourceFile,
     pub(crate) map: SourceMap,
     pub(crate) tree: ItemTree,
@@ -75,6 +88,7 @@ impl File {
         symbols: &SymbolTable,
         diagnostics: &mut Diagnostics,
     ) -> Result<Self, ErrorReported> {
+        let origin = source.origin;
         let parsed = asterion_syntax::parse(&source.text);
         let file = files.add(source.path, source.text);
         let mut syntax_error = None;
@@ -90,6 +104,7 @@ impl File {
             id: file,
             package,
             module: source.module,
+            origin,
             map: SourceMap::new(&syntax, file, symbols),
             tree: asterion_resolve::item_tree(&syntax, file, symbols),
             declarations: asterion_resolve::declarations(&syntax, file, symbols),

@@ -124,7 +124,7 @@ impl Display for ManifestError {
             Self::Name(name) => write!(
                 f,
                 "`{name}` cannot be the name of a package: a name starts with a small letter or \
-                 `_`, and goes on with letters, digits, and `_`"
+                 `_`, goes on with letters, digits, and `_`, and is not a keyword, `_`, or `std`"
             ),
             Self::Number(version) => write!(
                 f,
@@ -393,7 +393,9 @@ fn check_name(name: &str) -> Result<(), ManifestError> {
         .next()
         .is_some_and(|first| first.is_ascii_lowercase() || first == '_');
     let goes_on_well = characters.all(|other| other.is_ascii_alphanumeric() || other == '_');
-    if starts_well && goes_on_well && name != "std" {
+    // An import could not name a package that is called like a keyword.
+    let is_free = name != "std" && name != "_" && !asterion_compile::is_keyword(name);
+    if starts_well && goes_on_well && is_free {
         Ok(())
     } else {
         Err(ManifestError::Name(name.to_owned()))
@@ -583,7 +585,9 @@ mod tests {
         let named = |name: &str| parse(&format!("[package]\nname = \"{name}\"\n"));
         assert!(named("shop_api2").is_ok());
         assert!(named("_private").is_ok());
-        for name in ["Shop", "shop-api", "2shop", "", "std", "a/b"] {
+        for name in [
+            "Shop", "shop-api", "2shop", "", "std", "a/b", "_", "fn", "match",
+        ] {
             assert_eq!(named(name), Err(ManifestError::Name(name.to_owned())));
         }
     }
