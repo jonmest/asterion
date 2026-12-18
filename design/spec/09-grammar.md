@@ -8,9 +8,9 @@ Notation: `"x"` is a literal token, `[ a ]` is optional, `{ a }` is zero or more
 - **[GRM-01]** Statements end at a newline or `;`. A newline does **not** end a statement when any of these holds:
   - The innermost brackets around it are `( )`, `[ ]`, or the `{ }` of a record or record update.
   - The line is unfinished: its last token cannot end an expression, such as an operator, `,`, `=`, `=>`, `->`, or an opening bracket.
-  - The next line starts with `|>`, `->`, `.`, `+`, `*`, `/`, `%`, `&&`, `==`, `!=`, `<`, `<=`, `>`, `>=`, `..`, `..=`, `else`, `with`, `does`, or `deriving`.
-- **[GRM-02]** A line starting with `-`, `||`, `(`, `[`, `{`, or `?` begins a new statement, because each of these can start an expression. To split a long expression at `-` or `||`, put the operator at the end of the line.
-- **[GRM-03]** A line starting with `|` continues the previous line only inside a sum type declaration or a pattern. Elsewhere it starts a closure.
+  - The next line starts with `|>`, `->`, `.`, `+`, `*`, `/`, `%`, `&&`, `||`, `==`, `!=`, `<`, `<=`, `>`, `>=`, `..`, `..=`, `else`, `with`, `does`, or `deriving`.
+- **[GRM-02]** A line starting with `-`, `(`, `[`, `{`, or `?` begins a new statement, because each of these can start an expression. To split a long expression at `-`, put the operator at the end of the line.
+- **[GRM-03]** A line starting with `|` continues the previous line inside a sum type declaration or a pattern.
 - **[GRM-04]** Match arms, handler clauses, and the signatures inside `effect`, `trait`, and `extern` are separated by a newline, `,`, or `;`. Record fields and arguments are separated by `,`.
 
 ## 2. Files & Declarations
@@ -80,7 +80,7 @@ expr        = closure
             | pipeline ;
 closure     = "fn" "(" list(closure_param) ")"
               ( body | "->" type [ "does" row ] block ) ;
-closure_param = pattern_atom [ ":" type ] ;
+closure_param = pattern [ ":" type ] ;
 
 pipeline    = or { "|>" stage } ;
 stage       = ( name | "Self" ) { "." name } [ arguments ] { "?" } ;
@@ -134,5 +134,4 @@ pattern_atom = "_" | literal | lower [ "@" pattern_atom ]
 field_pats   = "{" list(lower [ ":" pattern ] | "..") "}" ;
 ```
 - **[GRM-19]** `..` may appear once in a record pattern or between `[ ]`, as the last item. The type name is optional when the type is already known: `{ id, .. }` and `Order { id, .. }` are both allowed.
-- **[GRM-20]** An or-pattern in a closure parameter SHALL be in parentheses, because `|` ends the parameter list.
 - **[GRM-21]** Text that does not follow this grammar is a compile-time error. The compiler still reads the rest of the file and reports further errors (`[ARC-02]`).

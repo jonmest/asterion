@@ -218,7 +218,7 @@ pub enum Expr {
         /// The block.
         body: ExprId,
     },
-    /// `|x| x + 1`
+    /// `fn(x) x + 1`
     Closure(Box<Closure>),
     /// `return a`
     Return(Option<ExprId>),
@@ -390,7 +390,7 @@ pub struct ReturnClause {
     pub value: ExprId,
 }
 
-/// `|a, b: T| -> U { c }`
+/// `fn(a, b: T) -> U { c }`
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Closure {
     /// The parameters.

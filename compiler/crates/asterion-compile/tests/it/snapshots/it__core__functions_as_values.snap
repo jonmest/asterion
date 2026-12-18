@@ -1,13 +1,13 @@
 ---
 source: crates/asterion-compile/tests/it/core.rs
-expression: "core(\"\nfn apply[A, B](value: A, change: fn(A) -> B) -> B { change(value) }\nfn same[T](value: T) -> T { value }\nfn values() -> Unit {\n  let _ = apply(1, Some)\n  let _ = apply_to(2, same)\n  let _ = (1, true) |> apply(|(a, _)| a)\n}\nfn apply_to(value: i32, change: fn(i32) -> i32) -> i32 { apply(change: change, value: value) }\n\")"
+expression: "core(\"\nfn apply[A, B](value: A, change: fn(A) -> B) -> B { change(value) }\nfn same[T](value: T) -> T { value }\nfn values() -> Unit {\n  let _ = apply(1, Some)\n  let _ = apply_to(2, same)\n  let _ = (1, true) |> apply(fn((a, _)) a)\n}\nfn apply_to(value: i32, change: fn(i32) -> i32) -> i32 { apply(change: change, value: value) }\n\")"
 ---
 fn apply[A, B](#0 value: A, #1 change: fn(A) -> B) #1(#0)
 fn same[T](#0 value: T) #0
 fn values() {
-  apply[i32, Option[i32]](1i32, |#0 value: i32| Option[i32].Some { _0: #0 })
+  apply[i32, Option[i32]](1i32, fn(#0 value: i32) Option[i32].Some { _0: #0 })
   apply_to(2i32, same[i32])
-  apply[(i32, Bool), i32]((1i32, true), |#1 value: (i32, Bool)| {
+  apply[(i32, Bool), i32]((1i32, true), fn(#1 value: (i32, Bool)) {
     let (#2 a: i32, _) = #1
     #2
   })

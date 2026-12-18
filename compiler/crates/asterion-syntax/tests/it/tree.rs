@@ -83,21 +83,15 @@ fn files_are_independent() {
     assert!(alone.errors().is_empty(), "other files are not needed");
 }
 
-// [GRM-20]
+// [EXP-26]
 #[test]
-fn alternatives_in_closure_parameters_need_parentheses() {
-    let parse_closure =
-        |closure: &str| asterion_syntax::parse(&format!("fn f() -> Unit {{ g({closure}) }}"));
-    assert!(parse_closure("|(A | B)| c").errors().is_empty());
-    let without = parse_closure("|A | B| c");
-    let closure = without
+fn a_closure_parameter_is_a_pattern_with_alternatives() {
+    let parsed = asterion_syntax::parse("fn f() -> Unit { g(fn(A(x) | B(x), y: i32) x + y) }");
+    assert!(parsed.errors().is_empty());
+    let parameters = parsed
         .syntax()
         .descendants()
-        .find(|node| node.kind() == SyntaxKind::ClosureParamList);
-    assert_eq!(
-        closure.unwrap().text(),
-        "|A |",
-        "the second `|` ends the parameters"
-    );
-    assert!(!without.errors().is_empty());
+        .filter(|node| node.kind() == SyntaxKind::ClosureParam);
+    let texts: Vec<String> = parameters.map(|node| node.text().to_string()).collect();
+    assert_eq!(texts, ["A(x) | B(x)", "y: i32"]);
 }

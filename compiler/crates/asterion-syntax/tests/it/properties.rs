@@ -56,7 +56,7 @@ proptest! {
 #[test]
 fn deep_nesting_is_an_error_and_not_a_crash() {
     let many = 20_000;
-    let closures = "|| ".repeat(many);
+    let closures = "fn() ".repeat(many);
     let types = format!("fn f(x: {}) -> A {{}}", "local ( ".repeat(many));
     let cases = [
         "(".repeat(many),

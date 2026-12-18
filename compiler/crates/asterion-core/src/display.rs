@@ -81,7 +81,7 @@ impl Code<'_> {
                 effects,
                 value,
             } => {
-                write!(f, "|{}|{} ", self.parameters(parameters), After(effects))?;
+                write!(f, "fn({}){} ", self.parameters(parameters), After(effects))?;
                 self.write(f, *value, depth)
             }
             Expr::Tuple(parts) => self.call(f, "", parts, depth),

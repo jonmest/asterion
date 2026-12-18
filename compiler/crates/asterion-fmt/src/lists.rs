@@ -96,12 +96,7 @@ struct Parts {
 }
 
 fn split(node: &SyntaxNode) -> Option<Parts> {
-    const OPENING: &[SyntaxKind] = &[
-        SyntaxKind::LParen,
-        SyntaxKind::LBracket,
-        SyntaxKind::LBrace,
-        SyntaxKind::Pipe,
-    ];
+    const OPENING: &[SyntaxKind] = &[SyntaxKind::LParen, SyntaxKind::LBracket, SyntaxKind::LBrace];
     let mut children = node.children_with_tokens();
     let mut before = Vec::new();
     let open = loop {
@@ -134,7 +129,7 @@ pub(crate) fn ungrouped(node: &SyntaxNode, style: Style) -> Doc {
         close,
     }) = split(node)
     else {
-        // `||` and `E` have no brackets.
+        // A row such as `E` has no brackets.
         return rules::spaced(node);
     };
     let has_comment = before.iter().any(|child| child.kind().is_comment());

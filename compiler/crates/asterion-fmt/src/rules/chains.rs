@@ -27,7 +27,7 @@ const LEVELS: &[&[SyntaxKind]] = &[
 /// Operators without spaces around them.
 const RANGES: &[SyntaxKind] = &[SyntaxKind::DotDot, SyntaxKind::DotDotEq];
 
-/// At the start of a line, these two would begin a new statement (GRM-02).
+/// At the start of a line, `-` would begin a new statement (GRM-02). `||` stays at the end too.
 const AT_LINE_END: &[SyntaxKind] = &[SyntaxKind::Minus, SyntaxKind::PipePipe];
 
 /// From how many calls on, a chain may be split.

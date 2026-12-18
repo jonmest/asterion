@@ -26,6 +26,7 @@ const CONTINUES_LINE: TokenSet = TokenSet::new(&[
     SyntaxKind::Slash,
     SyntaxKind::Percent,
     SyntaxKind::AmpAmp,
+    SyntaxKind::PipePipe,
     SyntaxKind::EqEq,
     SyntaxKind::BangEq,
     SyntaxKind::Lt,

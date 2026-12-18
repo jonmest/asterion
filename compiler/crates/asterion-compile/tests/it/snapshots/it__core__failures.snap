@@ -1,6 +1,5 @@
 ---
 source: crates/asterion-compile/tests/it/core.rs
-assertion_line: 131
 expression: "core(\"\nfn check(x: i32) -> i32 does Fail[i32] { if x < 0 { Fail.raise(x) } else { x } }\nfn caught(x: i32) -> Result[i32, i32] { try check(x) }\nfn passed_on(x: Result[i32, Bool]) -> i32 does Fail[Bool] { x? }\nfn attempt[T, E](code: fn() -> T does (Fail[i32], E)) -> Result[T, i32] does E { try code() }\nfn hidden[E](code: fn() -> i32 does E) -> Result[i32, i32] does E { attempt(code) }\n\")"
 ---
 fn check(#0 x: i32) does Fail[i32] match i32.less(#0, 0i32) {
@@ -13,4 +12,4 @@ fn passed_on(#0 x: Result[i32, Bool]) does Fail[Bool] match #0 {
   Err{_0: #2 error: Bool} => perform Fail[Bool].raise(#2)
 }
 fn attempt[T, E](#0 code: fn() -> T does (E, Fail[i32])) does E try #1 handler: Fail[i32] #0() with #1
-fn hidden[E](#0 code: fn() -> i32 does E) does E attempt[i32, E](|| does (Fail[i32], E) #0())
+fn hidden[E](#0 code: fn() -> i32 does E) does E attempt[i32, E](fn() does (Fail[i32], E) #0())

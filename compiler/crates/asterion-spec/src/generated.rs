@@ -386,11 +386,11 @@ impl SpecRule {
     /// `ARC-18`
     pub const ARC_18: Self = Self { id: "ARC-18", text: "**Targets:** A target is what a program is turned into: JavaScript or machine code. The same program SHALL give the same results on every target." };
     /// `GRM-01`
-    pub const GRM_01: Self = Self { id: "GRM-01", text: "Statements end at a newline or `;`. A newline does **not** end a statement when any of these holds:\n- The innermost brackets around it are `( )`, `[ ]`, or the `{ }` of a record or record update.\n- The line is unfinished: its last token cannot end an expression, such as an operator, `,`, `=`, `=>`, `->`, or an opening bracket.\n- The next line starts with `|>`, `->`, `.`, `+`, `*`, `/`, `%`, `&&`, `==`, `!=`, `<`, `<=`, `>`, `>=`, `..`, `..=`, `else`, `with`, `does`, or `deriving`." };
+    pub const GRM_01: Self = Self { id: "GRM-01", text: "Statements end at a newline or `;`. A newline does **not** end a statement when any of these holds:\n- The innermost brackets around it are `( )`, `[ ]`, or the `{ }` of a record or record update.\n- The line is unfinished: its last token cannot end an expression, such as an operator, `,`, `=`, `=>`, `->`, or an opening bracket.\n- The next line starts with `|>`, `->`, `.`, `+`, `*`, `/`, `%`, `&&`, `||`, `==`, `!=`, `<`, `<=`, `>`, `>=`, `..`, `..=`, `else`, `with`, `does`, or `deriving`." };
     /// `GRM-02`
-    pub const GRM_02: Self = Self { id: "GRM-02", text: "A line starting with `-`, `||`, `(`, `[`, `{`, or `?` begins a new statement, because each of these can start an expression. To split a long expression at `-` or `||`, put the operator at the end of the line." };
+    pub const GRM_02: Self = Self { id: "GRM-02", text: "A line starting with `-`, `(`, `[`, `{`, or `?` begins a new statement, because each of these can start an expression. To split a long expression at `-`, put the operator at the end of the line." };
     /// `GRM-03`
-    pub const GRM_03: Self = Self { id: "GRM-03", text: "A line starting with `|` continues the previous line only inside a sum type declaration or a pattern. Elsewhere it starts a closure." };
+    pub const GRM_03: Self = Self { id: "GRM-03", text: "A line starting with `|` continues the previous line inside a sum type declaration or a pattern." };
     /// `GRM-04`
     pub const GRM_04: Self = Self { id: "GRM-04", text: "Match arms, handler clauses, and the signatures inside `effect`, `trait`, and `extern` are separated by a newline, `,`, or `;`. Record fields and arguments are separated by `,`." };
     /// `GRM-05`
@@ -423,8 +423,6 @@ impl SpecRule {
     pub const GRM_18: Self = Self { id: "GRM-18", text: "`(e)` is grouping, `()` is the `Unit` value, and `(a, b)` is a tuple. `[a, b]` creates a `List` or an `Array` (`[EXP-49]`). `..` may appear once there, before the last item." };
     /// `GRM-19`
     pub const GRM_19: Self = Self { id: "GRM-19", text: "`..` may appear once in a record pattern or between `[ ]`, as the last item. The type name is optional when the type is already known: `{ id, .. }` and `Order { id, .. }` are both allowed." };
-    /// `GRM-20`
-    pub const GRM_20: Self = Self { id: "GRM-20", text: "An or-pattern in a closure parameter SHALL be in parentheses, because `|` ends the parameter list." };
     /// `GRM-21`
     pub const GRM_21: Self = Self { id: "GRM-21", text: "Text that does not follow this grammar is a compile-time error. The compiler still reads the rest of the file and reports further errors (`[ARC-02]`)." };
     /// `PRG-01`
@@ -670,7 +668,6 @@ impl SpecRule {
         Self::GRM_17,
         Self::GRM_18,
         Self::GRM_19,
-        Self::GRM_20,
         Self::GRM_21,
         Self::PRG_01,
         Self::PRG_02,

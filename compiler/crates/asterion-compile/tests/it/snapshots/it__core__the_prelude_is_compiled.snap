@@ -482,8 +482,8 @@ fn impl Iter for Array[T].next[T](#0 self: Array[T], #1 state: usize) match usiz
   true => Option[(T, usize)].Some { _0: (array_element(#0, #1), usize.add(#1, 1usize)) }
   false => Option[(T, usize)].None { }
 }
-fn map[A, B, E](#0 items: List[A], #1 change: fn(A) -> B does E) does E reverse[B](fold[A, List[B], E](#0, List[B].of(), |#2 done: List[B], #3 item: A| does E List[B].of(#1(#3)).before(#2)))
-fn filter[T, E](#0 items: List[T], #1 condition: fn(T) -> Bool does E) does E reverse[T](fold[T, List[T], E](#0, List[T].of(), |#2 done: List[T], #3 item: T| does E match #1(#3) {
+fn map[A, B, E](#0 items: List[A], #1 change: fn(A) -> B does E) does E reverse[B](fold[A, List[B], E](#0, List[B].of(), fn(#2 done: List[B], #3 item: A) does E List[B].of(#1(#3)).before(#2)))
+fn filter[T, E](#0 items: List[T], #1 condition: fn(T) -> Bool does E) does E reverse[T](fold[T, List[T], E](#0, List[T].of(), fn(#2 done: List[T], #3 item: T) does E match #1(#3) {
   true => List[T].of(#3).before(#2)
   false => #2
 }))
@@ -491,7 +491,7 @@ fn fold[T, R, E](#0 items: List[T], #1 start: R, #2 combine: fn(R, T) -> R does 
   Empty{} => #1
   Link{_0: #3 first: T, _1: #4 rest: List[T]} => fold[T, R, E](#4, #2(#1, #3), #2)
 }
-fn reverse[T](#0 items: List[T]) fold[T, List[T], ()](#0, List[T].of(), |#1 done: List[T], #2 item: T| List[T].of(#2).before(#1))
+fn reverse[T](#0 items: List[T]) fold[T, List[T], ()](#0, List[T].of(), fn(#1 done: List[T], #2 item: T) List[T].of(#2).before(#1))
 fn to_array[T](#0 items: List[T]) array_from_list(#0)
 fn height[K, V](#0 tree: Tree[K, V]) match #0 {
   Empty{} => 0i32
@@ -809,7 +809,7 @@ fn with_file[T, E](#0 path: String, #1 mode: Mode, #2 body: fn(File) -> T does (
   #2(#5)
 }
 fn read_text(#0 path: String) does (Files, Fail[FileError]) {
-  let #8 bytes: Array[u8] = with_file[Array[u8], Fail[FileError]](#0, Mode.Read { }, |#1 file: File| does (Files, Fail[FileError]) {
+  let #8 bytes: Array[u8] = with_file[Array[u8], Fail[FileError]](#0, Mode.Read { }, fn(#1 file: File) does (Files, Fail[FileError]) {
     let mut #2 all: Array[u8] = Array[u8].of()
     let mut #5 part: Array[u8] = match perform Files.read(#1, 1048576usize) {
       Ok{_0: #3 value: Array[u8]} => #3
@@ -896,7 +896,7 @@ fn below(#0 limit: i64) does Random {
   }
   i64.remainder(#3, #0)
 }
-fn number() does Random fold[u8, i64, ()](perform Random.bytes(7usize), 0i64, |#0 sum: i64, #1 byte: u8| i64.add(i64.multiply(#0, 256i64), to_i64(#1)))
+fn number() does Random fold[u8, i64, ()](perform Random.bytes(7usize), 0i64, fn(#0 sum: i64, #1 byte: u8) i64.add(i64.multiply(#0, 256i64), to_i64(#1)))
 fn byte_len(#0 text: String) byte_length(#0)
 fn chars(#0 text: String) text_chars(#0)
 fn from_chars(#0 characters: Array[Char]) text_from_chars(#0)

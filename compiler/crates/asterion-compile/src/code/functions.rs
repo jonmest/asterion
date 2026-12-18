@@ -243,7 +243,7 @@ impl Lowering<'_, '_> {
         Err(self.broken(node, "the compiler does not have this function"))
     }
 
-    /// `|x| x + 1`
+    /// `fn(x) x + 1`
     pub(crate) fn closure(&mut self, id: ExprId, closure: &Closure) -> Result<Expr, ErrorReported> {
         let node = self.node(id);
         let asterion_core::Ty::Function { effects, .. } = self.ty_of(id)? else {

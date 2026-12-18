@@ -30,7 +30,7 @@ a b
 ----
 { r with a }
 ----
-x |> (|y| y)
+x |> (fn(y) y)
 ----
 let = 1
 ----
@@ -57,3 +57,7 @@ let xs = [..]
 let { a, ..rest } = x
 ----
 let a = text |> order.Self()
+----
+let f = |x| x
+----
+let f = || 1

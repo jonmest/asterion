@@ -33,3 +33,11 @@ fn long_list() -> i32 {
   ) first_number_to_add + second_number_to_add + third_number_to_add + fourth
   add(1, 2, 3, 4)
 }
+
+type Side = | Left(i32) | Right(i32)
+
+test "a parameter of a closure can have alternatives" {
+  let number = fn(Left(n) | Right(n)) n
+  let sum = fn(Left(a) | Right(a), b: i32) a + b
+  assert(number(Left(1)) == 1 && number(Right(2)) == 2 && sum(Left(1), 2) == 3)
+}
