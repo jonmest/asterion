@@ -17,6 +17,7 @@ Each step ends with something to try.
 | 4. Loops, arrays, text with `${...}`, traits | Programs of a few hundred lines |
 | 5. What every program needs: packages, arguments, input, files, time, random numbers | Programs in several packages that read and write something |
 | 6. The cart page of `examples/shop_frontend`, without a server | It runs in the browser. We learn what is annoying, and change it |
+| 7. Waiting, tasks, and the network | A program that asks several servers at once, with a time limit |
 
 Step 4 has these parts, in this order:
 
@@ -55,7 +56,18 @@ Step 6 needs three more things:
 | Output for the browser (done) | `asterion build` writes a program that a page can load |
 | A small `ui` library (the package `examples/ui`, which `examples/counter` and `examples/cart` depend on) | Pure `update` and `view` functions, which show a page and react to clicks. `update` can also ask for a message after some time |
 
-`examples/cart` is a first version: the cart is in memory, and paying gives a pretend answer after a short time. It does not use the types of `shop_api` yet. `Decimal` and JSON, which they need, are in the library now. `async` and remote calls are not part of this step.
+`examples/cart` is a first version: the cart is in memory, and paying gives a pretend answer after a short time. It does not use the types of `shop_api` yet. `Decimal` and JSON, which they need, are in the library now. Remote calls are not part of this step.
+
+Step 7 has these parts, in this order:
+
+| Part | What works afterwards | Status |
+|---|---|---|
+| 1. Waiting | `Async.sleep`, `Duration`, and handlers of every effect that wait | done |
+| 2. Tasks | `async.scope`, `spawn`, `wait`, cancelling, `async.timeout`, and `async.simulate` for tests | done. A task is cancelled only at an operation of `Async` |
+| 3. `Http` | Requests to web servers on what the platform has | |
+| 4. Files that do not stop other tasks | Reading and writing a file lets other tasks run | |
+| 5. `Net` and a server | Connections, and a program that answers requests. Needs a target that can listen: Node first | |
+| 6. Channels | Tasks that send each other messages. Needs `once`, which is in `later/` | |
 
 Machine code comes after JavaScript (`decisions/0010-javascript-first.md`).
 
