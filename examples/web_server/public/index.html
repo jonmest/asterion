@@ -1,0 +1,9 @@
+<!doctype html>
+<title>Asterion</title>
+<p>This page came from a file, in parts.</p>
+<p>Events: <span id="events"></span></p>
+<script>
+  new EventSource("/events").onmessage = (event) => {
+    document.getElementById("events").textContent = event.data;
+  };
+</script>

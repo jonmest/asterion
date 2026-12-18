@@ -325,10 +325,73 @@ Each effect is in the module of the standard library with its name, such as `std
   }
   ```
   - These four operations are operations of the effect `HttpServer` in `std/http`; `Http` of `[PRG-16]` is the client. The address is written as for `Net` (`[PRG-17]`), and port 0 lets the system choose; `address(server)` says which.
-  - `listen` starts to take requests. `next` waits for the next request, with its whole body. A request body is read whole, at most 16 MB; a larger one is answered with status 413 and an empty body without reaching the program. A request with a method other than the seven of `Method` is answered with status 501 and an empty body without reaching the program. `answer` sends the response for it; each request is answered once, and answering twice is a panic. `stop` ends the server: requests that are not answered yet get no answer, and using the server afterwards is a panic. An `answer` after `stop` does nothing.
+  - `listen` starts to take requests. `next` waits for the next request, with its whole body. A request body is read whole, at most 16 MB; a larger one is answered with status 413 and an empty body without reaching the program. A request with a method other than the seven of `Method` is answered with status 501 and an empty body without reaching the program. `answer` sends the response for it; each request is answered once, and answering twice is a panic. `stop` ends the server: requests that are not answered yet get no answer, and using the server afterwards is a panic. An `answer` after `stop` does nothing. Bodies in parts are in `[PRG-19]`.
   - In a `Request` that came in, `url` is the path with the query, as in `/books?id=7`. `path` gives the part before `?` as it came, with its `%` codes, so that `%2F` in a segment is not taken for `/`; `decode_segment` reads a segment after the path is split at `/`. `query(request, name)` gives the first value with that name, with `%` codes and `+` read as the characters they stand for; a `%` code in the query that cannot be read stays as it is, and a name or value whose bytes are not UTF-8 stays as it is.
   - `serve` listens, and starts a task for each request (`[EFF-21]`) that calls the function and answers with its result. The failure `Fail[X]` of the function is handled by `serve`, so it is not one of the effects of `serve`; a function without `Fail` fits too, and `X` is then `Never` (`[EFF-09]`). If the function fails or panics, that request is answered with status 500 and an empty body; a failure is written to the standard error output with its `Display` text when that is known, and otherwise saying that a request failed and giving the path of the request; the server goes on; a panic ends the program as every panic does. `serve` ends only by being cancelled or when `listen` or `next` fails, and then stops the server.
   - `response(status, text)` makes a response with the text as UTF-8 and the header `content-type: text/plain; charset=utf-8`. The functions for headers of `[PRG-16]` work on a `Response` as on a `Request`.
   - `listen` fails with `InUse` if the port is taken, `NotAllowed` if the program may not listen, as in a browser, `BadUrl` if the address cannot be read, and `NoAnswer` with the message of the system for another reason. `HttpProblem` has these variants for it.
   - The target takes the reading of requests, the versions of HTTP, and connections that stay open from the platform or a library that others maintain. Encryption is not part of this rule: a server that the world can reach stands behind a program that does it.
 
+- **[PRG-19]** **Bodies in parts:** A web server can read the body of a request in parts and send the body of its answer in parts, and the client can send the body of a request in parts. So a large file, a long answer, or events over time are never in memory at once:
+  ```ml
+  pub effect HttpParts {
+    fn listen(address: String) -> Server does Fail[HttpError]
+    fn answer(asked: Asked, status: u16, headers: Array[Header]) -> Writer does Fail[HttpError]
+    fn send(request: Request) -> Writer does Fail[HttpError]
+    fn write(writer: local Writer, bytes: Array[u8]) -> Unit does Fail[HttpError]
+    fn end(writer: local Writer) -> Unit does Fail[HttpError]
+    fn reply(writer: local Writer) -> Stream does Fail[HttpError]
+    fn stop(writer: Writer) -> Unit
+  }
+
+  pub opaque type Writer = { number: i32 }
+  ```
+
+  | Function | Type |
+  |---|---|
+  | `serve_in_parts[X: Display, E]` | `fn(String, kept fn(Request) -> Response does (Async, Fail[X], E)) -> Unit does (HttpServer, HttpParts, Async, Fail[HttpError], E)` |
+  | `body_stream` | `fn(Request) -> Stream` |
+  | `response_stream[E]` | `fn(u16, Array[Header], fn(local Writer) -> Unit does (HttpParts, Fail[HttpError], E)) -> Response does (HttpParts, Fail[HttpError], E)` |
+  | `send_stream[E]` | `fn(Request, fn(local Writer) -> Unit does (HttpParts, Fail[HttpError], E)) -> Response does (Http, HttpParts, Fail[HttpError], E)` |
+  | `write` | `fn(local Writer, Array[u8]) -> Unit does (HttpParts, Fail[HttpError])` |
+  | `write_text` | `fn(local Writer, String) -> Unit does (HttpParts, Fail[HttpError])` |
+  | `writer`, `writer_number` | For an own handler of `HttpParts`: make a writer from a number, and read the number of a writer |
+
+  ```ml
+  fn answer(request: Request) -> Response does Http, HttpParts, Async, Fail[HttpError] {
+    if request.path() == "/upload" {
+      let body = http.body_stream(request)
+      let mut total: usize = 0
+      let mut part = Http.read(body, 65536)
+      while part.len() > 0 {
+        total = total + part.len()
+        part = Http.read(body, 65536)
+      }
+      http.response(200, "${total} bytes")
+    } else {
+      let headers = [Header { name: "content-type", value: "text/event-stream" }]
+      http.response_stream(200, headers, fn(out) {
+        for second in 1..11 {
+          out.write_text("data: ${second}\n\n")
+          Async.sleep(Duration.seconds(1))
+        }
+      })
+    }
+  }
+
+  fn main() -> Unit does Http, HttpParts, HttpServer, Async, Fail[HttpError] {
+    http.serve_in_parts("127.0.0.1:8080", answer)
+  }
+  ```
+  - `HttpParts` is an effect of its own, so a handler of `Http` or `HttpServer` needs no clauses for it (`[EFF-39]`). Its operations wait (`[EFF-20]`), and the whole bodies of `[PRG-16]` and `[PRG-18]` stay as they are.
+  - `listen` starts to take requests as `HttpServer.listen` does, and the server is used with the operations of `HttpServer`. On such a server, `HttpServer.next` gives a request as soon as its head has come, with an empty `body`, and the size of the body has no limit. `serve_in_parts` is `serve` on such a server.
+  - `body_stream(request)` gives the body of the request as a `Stream` with status 0 and the headers of the request, which `Http.read` reads as in `[PRG-16]`. Reading it slowly makes the client wait. The number of the stream is that of the `Asked`, so an own handler of `Http` can read it. Its use ends when the request function returns, and `Http.close` ends it earlier. On a server of `HttpServer.listen`, the body was read whole, and reading the stream is a panic.
+  - Only the program limits a body that it reads in parts. To refuse one that is too large, the function answers, for example with status 413, before it has read all of it: after looking at its `content-length` header, or after counting the bytes. The rest of the body is then not read, and the connection is closed after the answer. The 16 MB limit of `[PRG-18]` stays for a server of `HttpServer.listen`.
+  - `response_stream(status, headers, body)` sends the status and the headers at once with `answer`, calls `body` with a `Writer` in the same task, and ends the answer with `end` when `body` returns. It gives a response with the status, the headers, and an empty body, which `serve` does not send again. Without a `content-length` header, the body is sent in chunks, as HTTP/1.1 does, so it can be as long as the function wants, as for events that a server sends over time (`text/event-stream`).
+  - `body_stream` and `response_stream` work on the request whose function runs in this task: the task that `serve` or `serve_in_parts` started for it, or a task started inside the function. Elsewhere, they panic. `body_stream` panics as well if `request` has another method or URL, and `response_stream` if the request is answered already.
+  - `write(out, bytes)` takes all of the bytes, and returns when the platform can take more. So a client that reads slowly makes `body` wait, and does not fill the memory. When its wait is cancelled, as by `async.timeout`, the bytes are taken all the same, and the writer can be used again. `write_text` writes the text as UTF-8. `end` ends the body, so the other side sees it whole. `stop` ends the use of a writer: if the body was not ended, it is broken off, so the other side sees that it is not whole. Using a writer after `stop`, writing after `end`, or stopping it twice is a panic.
+  - If `body` fails or panics, or its task is cancelled, the writer is stopped before the body is ended. A failure is written to the standard error output as `serve` writes one, and no status 500 is sent, because the status went out already.
+  - If the client goes away before the answer is whole, `write` and `end` fail with `Closed`, and the task of the request is cancelled (`[EFF-21]`), so its `defer` expressions run. This holds for every request of `serve` and `serve_in_parts`. When `serve` ends, it cancels the tasks of its requests, also those that send a body in parts, and closes their connections.
+  - `send_stream(request, body)` sends the head of the request with `send`, calls `body` with a writer for the body of the request, waits for the answer with `reply`, and reads the answer whole as `http.send` does. The `body` field of `request` is not sent. `reply` ends the body if it was not ended, and waits for the status and the headers of the answer. Without a `content-length` header, the body is sent in chunks. Because the connection is made while the body is written, a failure of `[PRG-16]`, such as `Refused`, can come from `send`, `write`, or `reply`. A `Get` or `Head` request has no body, and `send` fails with `NoAnswer` for one.
+  - In a browser, `fetch` can send a body in parts only over HTTP/2, and not in every browser, and it does not say beforehand whether it can. So where the platform is not Node, `send` fails with `NotAllowed`, as `listen` does.
+  - `writer` and `writer_number` let an own handler of `HttpParts` make and read its writers, as a test does.

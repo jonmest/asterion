@@ -90,8 +90,9 @@ The system handles these effects when a program runs. "Yes" means that the effec
 | | Single messages (UDP) | | | open | The same |
 | | Look up the address of a name | | | open | The same |
 | | WebSocket | | `later/backends.md` | deferred | A library on top of `Net` |
-| `HttpServer` | Answer requests | `listen`, `next`, `answer`, `stop`, and `serve` of `std/http` | `PRG-18` | done | Node only. Bodies are whole, and there is no encryption |
-| `Http` | Send a request and read the answer, also in parts | `open`, `read`, `close`, and `send`, `get`, `post`, `with_stream` of `std/http` | `PRG-16` | done | The body of a request is sent as a whole |
+| `HttpServer` | Answer requests | `listen`, `next`, `answer`, `stop`, and `serve` of `std/http` | `PRG-18` | done | Node only. Bodies are whole, at most 16 MB, and there is no encryption |
+| `Http` | Send a request and read the answer, also in parts | `open`, `read`, `close`, and `send`, `get`, `post`, `with_stream` of `std/http` | `PRG-16` | done | |
+| `HttpParts` | Bodies in parts: a server reads uploads and sends answers in parts, also events over time, and the client sends a request body in parts | `listen`, `answer`, `send`, `write`, `end`, `reply`, `stop`, and `serve_in_parts`, `body_stream`, `response_stream`, `send_stream`, `write`, `write_text` of `std/http` | `PRG-19` | done | Node only. A browser cannot send a request body in parts |
 | `Process` | Start a program, and wait for its exit code | | `later/backends.md` | deferred | `Async` |
 | | Its input and output | | | open | The same |
 | | Stop it | | | open | The same |

@@ -375,9 +375,27 @@ fn main() -> Unit does HttpServer, Async, Fail[HttpError] {
 }
 ```
 
+A body can also go in parts, with the effect `HttpParts`, so a large file or a long answer is never in memory at once. `http.response_stream` sends the status and headers at once, and then the body as the function writes it. Each `write` waits until the client can take more, so a client that reads slowly slows the writer down. This sends an event each second until the client goes away, which cancels the task of the request:
+
+```ml
+fn ticks(_request: Request) -> Response does Async, HttpParts, Fail[HttpError] {
+  let headers = [Header { name: "content-type", value: "text/event-stream" }]
+  http.response_stream(200, headers, fn(out) {
+    let mut second = 0
+    while true {
+      out.write_text("data: ${second}\n\n")
+      Async.sleep(Duration.seconds(1))
+      second = second + 1
+    }
+  })
+}
+```
+
+`http.serve_in_parts` gives each request to the function as soon as its head has come, and `http.body_stream(request)` reads its body in parts with `Http.read`, so an upload can be as large as the program allows. `http.send_stream` sends the body of a request in parts. `examples/web_server` sends files and events this way.
+
 `Net` is lower: a connection that carries bytes from one program to another, without HTTP. `net.serve` calls a function with each connection in a task of its own, `net.read_line` and `net.write_text` read and write lines, and `Net.close` ends the connection. `examples/echo_server` sends back every line it gets, and tests this with an own handler of `Net`.
 
-Not there yet: a server cannot encrypt, so one that the world can reach stands behind a program that does. A server gets each request body whole, at most 16 MB, and sends each response whole. A program in a browser can ask servers, but cannot be one: `serve` fails there with `NotAllowed`.
+Not there yet: a server cannot encrypt, so one that the world can reach stands behind a program that does. A program in a browser can ask servers, but cannot be one: `serve` fails there with `NotAllowed`. It cannot send a body in parts either, because `fetch` in a browser cannot do that everywhere.
 
 ## 8. Pages
 A page is a function that says what is on the screen, one element after another, with the effect `Page` of `examples/ui`. It gives back nothing. The body of an element is a block after the call, the attributes come first in it, and a condition or a loop is the `if` or `for` of the language:

@@ -2765,6 +2765,10 @@ const $ = (() => {
     } catch (error) {
       return httpError(url, httpProblem(error));
     }
+    return answerStream(response, controller, url);
+  });
+  // Keeps the answer of `fetch` as an open stream of the current task, whose body is read later.
+  const answerStream = (response, controller, url) => {
     lastStream += 1;
     const number = lastStream;
     const headers = [];
@@ -2789,13 +2793,17 @@ const $ = (() => {
     }
     openStreams.set(number, state);
     return ok({ number, status: response.status, headers });
-  });
+  };
   const readStream = waiting(function* (stream, count) {
     const state = openStreams.get(stream.number);
+    if (state === undefined && openAsked.has(stream.number)) {
+      panic("the body of this request was read whole: `serve_in_parts` gives it in parts");
+    }
     if (state === undefined || state.closed) panic("the stream was closed");
     if (count === 0) return ok([]);
     if (state.buffered.length > 0) return takeBuffered(state, count);
     if (state.ended) return ok([]);
+    if (state.reader === null && state.lazy !== undefined) state.reader = bodyReader(state.lazy);
     while (true) {
       let step;
       try {
@@ -2827,8 +2835,10 @@ const $ = (() => {
   const MAX_REQUEST_BODY = 16 * 1024 * 1024;
   const openServers = new Map();
   const openAsked = new Map();
+  // Whether a request of a server in parts has a body that has not all come, which an answer then
+  // leaves unread: the connection closes after the answer instead of reading the rest.
+  const bodyIsLeft = (entry) => entry.parts && !entry.bodyEnded && !entry.req.complete;
   let lastServer = 0;
-  let lastAsked = 0;
   const httpModule = () => globalThis.process?.getBuiltinModule?.("node:http");
   const httpListenProblem = (error) => {
     const code = error?.code;
@@ -2932,6 +2942,8 @@ const $ = (() => {
   const closeOpenHttp = () => {
     for (const server of [...openServers.values()]) stopServerState(server);
     openServers.clear();
+    for (const writer of [...openWriters.values()]) breakWriter(writer);
+    openWriters.clear();
   };
   const requestArrived = (server, req, res) => {
     req.on("error", () => {});
@@ -2968,6 +2980,10 @@ const $ = (() => {
       dropped: false,
       answered: false,
       res,
+      req,
+      parts: server.parts,
+      bodyEnded: false,
+      task: null,
       ready: null,
       resolveReady: undefined,
     };
@@ -3003,6 +3019,26 @@ const $ = (() => {
       }
       wakeServer(server);
     };
+    res.on("close", () => {
+      if (!res.writableFinished) cancelAskedTask(entry);
+    });
+    if (entry.parts) {
+      entry.complete = true;
+      entry.resolveReady();
+      req.pause();
+      server.queue.push(entry);
+      req.on("end", () => {
+        entry.bodyEnded = true;
+      });
+      res.on("close", () => {
+        if (!entry.answered && !res.writableFinished) {
+          entry.dropped = true;
+          wakeServer(server);
+        }
+      });
+      wakeServer(server);
+      return;
+    }
     const declared = Number(req.headers["content-length"]);
     server.queue.push(entry);
     req.on("data", (chunk) => {
@@ -3033,6 +3069,9 @@ const $ = (() => {
     if (Number.isFinite(declared) && declared > MAX_REQUEST_BODY) skip(413);
   };
   const listenHttp = waiting(function* (address) {
+    return yield* listenServer(address, false);
+  });
+  function* listenServer(address, parts) {
     const http = httpModule();
     if (http === undefined) return httpError(address, { tag: "NotAllowed" });
     const parsed = parseNetAddress(address);
@@ -3051,6 +3090,7 @@ const $ = (() => {
         waiters: [],
         sockets: new Set(),
         closed: false,
+        parts,
       };
       const onError = (error) => {
         if (settled) return;
@@ -3098,7 +3138,7 @@ const $ = (() => {
       canceled = true;
       if (server !== null) stopServerState(server);
     });
-  });
+  }
   const nextHttp = waiting(function* (serverArg) {
     const server = openServers.get(serverArg.number);
     if (server === undefined || server.closed) panic("the server was stopped");
@@ -3112,9 +3152,10 @@ const $ = (() => {
         }
         server.queue.shift();
         if (entry.skipped || entry.dropped) continue;
-        lastAsked += 1;
-        const number = lastAsked;
+        lastStream += 1;
+        const number = lastStream;
         openAsked.set(number, { number, server, entry });
+        if (entry.parts) openStreams.set(number, bodyStream(number, entry));
         return ok({ number, request: entry.request, from: entry.from });
       }
       if (server.closed) {
@@ -3155,6 +3196,7 @@ const $ = (() => {
       }
       if (!hasLength) res.setHeader("Content-Length", String(response.body.length));
       res.statusCode = response.status;
+      if (bodyIsLeft(entry)) res.setHeader("connection", "close");
     } catch {
       return httpError(askedArg.from, { tag: "NoAnswer", _0: "the answer could not be sent" });
     }
@@ -3191,6 +3233,330 @@ const $ = (() => {
     next: nextHttp,
     answer: answerHttp,
     stop: stopHttp,
+  };
+
+  // Bodies in parts (PRG-19). The body of a request of a server in parts is a stream with the
+  // number of the request, which `Http.read` reads one chunk of Node at a time, so a program that
+  // reads slowly makes the client wait. A writer sends a body: for a server, `res.write` takes the
+  // bytes and says when its buffer is full, and `write` then waits for `drain`; for the client,
+  // `fetch` pulls from a `ReadableStream` that holds at most one part, and `write` waits until it
+  // was pulled.
+  const openWriters = new Map();
+  let lastWriter = 0;
+  const NONE = { tag: "None" };
+  const closedProblem = (message) => ({ tag: "Closed", _0: message });
+  const clientGone = (writer) => httpError(writer.url, closedProblem("the client went away"));
+  const isNode = () => typeof globalThis.process?.versions?.node === "string";
+  // The request functions that run, by their task.
+  const runningRequests = new WeakMap();
+  const requestOfTask = () => {
+    let task = currentTask;
+    while (task !== null && task !== undefined) {
+      const found = runningRequests.get(task);
+      if (found !== undefined) return found;
+      task = task.scope?.parentTask ?? null;
+    }
+    return null;
+  };
+  // A client that went away cancels the task of its request, so its `defer` expressions run.
+  const cancelAskedTask = (entry) => {
+    const task = entry.task;
+    if (task === null || task.state === "done") return;
+    entry.task = null;
+    cancelTask(task.scheduler, task);
+    if (task.scheduler.onTimer !== null) task.scheduler.onTimer();
+  };
+  const bodyReader = (entry) => {
+    const req = entry.req;
+    const pending = { chunks: [], ended: entry.bodyEnded, failed: null, wake: null };
+    const wake = () => {
+      const waiter = pending.wake;
+      pending.wake = null;
+      if (waiter !== null) waiter();
+    };
+    req.on("data", (chunk) => {
+      pending.chunks.push(chunk);
+      req.pause();
+      wake();
+    });
+    req.on("end", () => {
+      pending.ended = true;
+      wake();
+    });
+    const gone = () => {
+      if (pending.ended) return;
+      pending.failed = Object.assign(new Error("the client went away"), { code: "ECONNRESET" });
+      wake();
+    };
+    req.on("aborted", gone);
+    req.on("close", gone);
+    req.pause();
+    return {
+      read: () =>
+        new Promise((resolve, reject) => {
+          const attempt = () => {
+            if (pending.chunks.length > 0) resolve({ done: false, value: pending.chunks.shift() });
+            else if (pending.ended) resolve({ done: true, value: undefined });
+            else if (pending.failed !== null) reject(pending.failed);
+            else {
+              pending.wake = attempt;
+              req.resume();
+            }
+          };
+          attempt();
+        }),
+      // A read whose wait was cancelled leaves its chunk for the next read.
+      forget: () => {
+        pending.wake = null;
+      },
+      cancel: () => {
+        pending.chunks = [];
+        pending.wake = null;
+      },
+    };
+  };
+  const bodyStream = (number, entry) => {
+    const state = {
+      number,
+      owner: null,
+      closed: false,
+      isBody: true,
+      controller: null,
+      reader: null,
+      lazy: entry,
+      status: 0,
+      headers: entry.request.headers,
+      url: entry.request.url,
+      buffered: new Uint8Array(0),
+      ended: false,
+    };
+    state.controller = { abort: () => state.reader?.forget() };
+    return state;
+  };
+  const endBody = (number) => {
+    const state = openStreams.get(number);
+    if (state === undefined || state.isBody !== true) return;
+    openStreams.delete(number);
+    stopStream(state);
+  };
+  const listenParts = waiting(function* (address) {
+    return yield* listenServer(address, true);
+  });
+  const answerParts = (askedArg, status, headers) => {
+    const state = openAsked.get(askedArg.number);
+    if (state === undefined) panic("the request was already answered");
+    openAsked.delete(askedArg.number);
+    const entry = state.entry;
+    entry.answered = true;
+    lastWriter += 1;
+    const res = entry.res;
+    const writer = { number: lastWriter, isServer: true, res, entry, url: askedArg.from };
+    writer.ended = false;
+    writer.gone = entry.dropped || entry.skipped || state.server.closed;
+    writer.gone ||= res.writableEnded || res.destroyed;
+    openWriters.set(writer.number, writer);
+    if (writer.gone) return ok({ number: writer.number });
+    try {
+      for (const header of headers) {
+        const name = String(header.name);
+        const previous = res.getHeader(name);
+        if (previous === undefined) res.setHeader(name, header.value);
+        else if (Array.isArray(previous)) res.setHeader(name, [...previous, header.value]);
+        else res.setHeader(name, [previous, header.value]);
+      }
+      res.statusCode = status;
+      if (bodyIsLeft(entry)) res.setHeader("connection", "close");
+      res.flushHeaders();
+    } catch {
+      return httpError(askedArg.from, { tag: "NoAnswer", _0: "the answer could not be sent" });
+    }
+    return ok({ number: writer.number });
+  };
+  // Waits until `res` can take more, or is closed.
+  const drained = (res) => {
+    let stop = () => {};
+    const promise = new Promise((resolve) => {
+      const done = (value) => {
+        res.off("drain", onDrain);
+        res.off("close", onClose);
+        resolve(value);
+      };
+      const onDrain = () => done(true);
+      const onClose = () => done(false);
+      stop = () => done(false);
+      res.on("drain", onDrain);
+      res.on("close", onClose);
+    });
+    return new PromiseWait(promise, () => stop());
+  };
+  function* writeServer(writer, bytes) {
+    const res = writer.res;
+    if (writer.gone || res.destroyed) return clientGone(writer);
+    if (bytes.length === 0) return ok(undefined);
+    let more;
+    try {
+      more = res.write(Uint8Array.from(bytes));
+    } catch (error) {
+      return httpError(writer.url, httpProblem(error));
+    }
+    if (more) return ok(undefined);
+    const went = !(yield drained(res));
+    return went ? clientGone(writer) : ok(undefined);
+  }
+  // Waits until `fetch` pulled the parts that wait, or the request failed.
+  const pulled = (writer) => {
+    const promise = new Promise((resolve) => {
+      writer.pulled = resolve;
+    });
+    return new PromiseWait(promise, () => {
+      writer.pulled = null;
+    });
+  };
+  const wakeWriter = (writer) => {
+    const waiter = writer.pulled;
+    writer.pulled = null;
+    if (waiter !== null) waiter();
+  };
+  function* writeClient(writer, bytes) {
+    if (writer.failure !== null) return httpError(writer.url, writer.failure);
+    if (writer.answered || bytes.length === 0) return ok(undefined);
+    writer.body.enqueue(Uint8Array.from(bytes));
+    while (writer.body.desiredSize <= 0 && writer.failure === null && !writer.answered) {
+      yield pulled(writer);
+    }
+    return writer.failure === null ? ok(undefined) : httpError(writer.url, writer.failure);
+  }
+  const openWriter = (number) => {
+    const writer = openWriters.get(number);
+    if (writer === undefined) panic("the writer was stopped");
+    return writer;
+  };
+  const writeParts = waiting(function* (writerArg, bytes) {
+    const writer = openWriter(writerArg.number);
+    if (writer.ended) panic("the body was ended already");
+    if (writer.isServer) return yield* writeServer(writer, bytes);
+    return yield* writeClient(writer, bytes);
+  });
+  const endParts = waiting(function* (writerArg) {
+    const writer = openWriter(writerArg.number);
+    if (writer.ended) return ok(undefined);
+    writer.ended = true;
+    if (!writer.isServer) {
+      if (writer.failure === null) writer.body.close();
+      return ok(undefined);
+    }
+    const res = writer.res;
+    if (writer.gone || res.destroyed) return clientGone(writer);
+    let finish = () => {};
+    const promise = new Promise((resolve) => {
+      finish = (value) => {
+        res.off("close", onClose);
+        resolve(value);
+      };
+      const onClose = () => finish(res.writableFinished);
+      res.on("close", onClose);
+      res.end(() => finish(true));
+    });
+    const whole = yield new PromiseWait(promise, () => finish(false));
+    return whole ? ok(undefined) : clientGone(writer);
+  });
+  const breakWriter = (writer) => {
+    if (writer.isServer) {
+      if (!writer.ended && !writer.res.writableEnded && !writer.res.destroyed) writer.res.destroy();
+      return;
+    }
+    if (writer.replied) return;
+    if (writer.failure === null) writer.failure = closedProblem("the request was stopped");
+    try {
+      writer.body.error(new Error("the request was stopped"));
+    } catch {
+      // The body has ended already.
+    }
+    writer.controller.abort();
+    wakeWriter(writer);
+  };
+  const stopParts = (writerArg) => {
+    const writer = openWriter(writerArg.number);
+    openWriters.delete(writerArg.number);
+    breakWriter(writer);
+  };
+  const sendParts = (request) => {
+    const url = request.url;
+    const target = httpUrl(url);
+    if (target === null) return httpError(url, { tag: "BadUrl" });
+    if (!isNode() || typeof globalThis.fetch !== "function") {
+      return httpError(url, { tag: "NotAllowed" });
+    }
+    const method = request.method.tag.toUpperCase();
+    if (method === "GET" || method === "HEAD") {
+      return httpError(url, {
+        tag: "NoAnswer",
+        _0: `no answer came, because a ${method} request has no body`,
+      });
+    }
+    lastWriter += 1;
+    const writer = { number: lastWriter, isServer: false, url, ended: false, replied: false };
+    writer.failure = null;
+    writer.answered = false;
+    writer.pulled = null;
+    writer.controller = new globalThis.AbortController();
+    const body = new globalThis.ReadableStream(
+      {
+        start: (controller) => {
+          writer.body = controller;
+        },
+        pull: () => wakeWriter(writer),
+        cancel: () => {
+          writer.answered = true;
+          wakeWriter(writer);
+        },
+      },
+      { highWaterMark: 1 },
+    );
+    const options = {
+      method,
+      headers: request.headers.map((header) => [header.name, header.value]),
+      body,
+      duplex: "half",
+      redirect: "follow",
+      signal: writer.controller.signal,
+    };
+    writer.response = globalThis.fetch(target, options).then(
+      (response) => {
+        writer.answered = true;
+        wakeWriter(writer);
+        return { response };
+      },
+      (error) => {
+        if (writer.failure === null) writer.failure = httpProblem(error);
+        wakeWriter(writer);
+        return { error };
+      },
+    );
+    openWriters.set(writer.number, writer);
+    return ok({ number: writer.number });
+  };
+  const replyParts = waiting(function* (writerArg) {
+    const writer = openWriter(writerArg.number);
+    if (writer.isServer) panic("an answer of a server has no reply");
+    if (writer.replied) panic("the reply was taken already");
+    if (!writer.ended) {
+      writer.ended = true;
+      if (writer.failure === null) writer.body.close();
+    }
+    const outcome = yield new PromiseWait(writer.response, () => writer.controller.abort());
+    if (outcome.error !== undefined) return httpError(writer.url, httpProblem(outcome.error));
+    writer.replied = true;
+    return answerStream(outcome.response, writer.controller, writer.url);
+  });
+  const systemHttpParts = {
+    listen: listenParts,
+    answer: answerParts,
+    send: sendParts,
+    write: writeParts,
+    end: endParts,
+    reply: replyParts,
+    stop: stopParts,
   };
 
   // The network, which only Node has. A listener keeps connections that arrive while nobody waits
@@ -3583,6 +3949,7 @@ const $ = (() => {
     Net: systemNet,
     Http: systemHttp,
     HttpServer: systemHttpServer,
+    HttpParts: systemHttpParts,
     Env: {
       args: () => (globalThis.process?.argv ?? []).slice(2),
       var: (name) => {
@@ -3613,8 +3980,36 @@ const $ = (() => {
 
   // Calls a request function of a web server, which gives `Err` with the text of its own failure.
   // That failure, or another one, gives a 500 answer and the server goes on; a panic goes on as
-  // every panic does.
-  function* httpCallHandler(request, handler, handlers) {
+  // every panic does. While it runs, the task knows its request (PRG-19), and gives `None` when
+  // the function answered in parts.
+  function* httpCallHandler(asked, handler, handlers) {
+    const request = asked.request;
+    const running = { asked, answered: false };
+    const task = currentTask;
+    const waitingAsked = openAsked.get(asked.number);
+    const entry = waitingAsked?.entry.request === request ? waitingAsked.entry : null;
+    if (task !== null) runningRequests.set(task, running);
+    if (entry !== null) entry.task = task;
+    try {
+      const response = yield* callRequestFunction(request, handler, handlers);
+      return running.answered ? NONE : { tag: "Some", _0: response };
+    } finally {
+      if (entry !== null) entry.task = null;
+      if (task !== null) runningRequests.delete(task);
+      endBody(asked.number);
+    }
+  }
+  const httpAsked = () => {
+    const running = requestOfTask();
+    return running === null ? NONE : { tag: "Some", _0: running.asked };
+  };
+  const httpAnswering = () => {
+    const running = requestOfTask();
+    if (running === null || running.answered) return NONE;
+    running.answered = true;
+    return { tag: "Some", _0: running.asked };
+  };
+  function* callRequestFunction(request, handler, handlers) {
     const wrapped = { ...handlers };
     for (const key of Object.keys(handlers)) {
       if (key === "Fail" || key.startsWith("Fail[")) {
@@ -3823,6 +4218,8 @@ const $ = (() => {
     async_simulate: asyncSimulate,
     async_simulateWaiting: asyncSimulateWaiting,
     http_call_handler: httpCallHandler,
+    http_asked: httpAsked,
+    http_answering: httpAnswering,
 
     // `break`, `continue`, and `return` out of a function that only JavaScript needs.
     leave: (end, value) => {

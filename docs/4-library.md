@@ -751,6 +751,7 @@ Requests to web servers, and web servers that answer them.
 - `Stream`, an opaque type. An answer whose body is read in parts. `Http.close` ends its use.
 - `Server`, an opaque type. A web server that waits for requests. `HttpServer.stop` ends its use.
 - `Asked`, an opaque type. A request that waits to be answered.
+- `Writer`, an opaque type. A body that is sent in parts. `HttpParts.stop` ends its use.
 
 ```ml
 /// The kind of an HTTP request.
@@ -803,7 +804,7 @@ pub type HttpProblem =
   | NotText
   /// The port is used by another server.
   | InUse
-  /// The program may not listen at this address.
+  /// The program may not do this here, such as listen at this address.
   | NotAllowed
   deriving (Eq, Debug)
 // Traits: Eq, Debug
@@ -833,6 +834,29 @@ pub effect HttpServer {
   fn stop(server: Server) -> Unit
 }
 
+/// Bodies in parts: the body of a request that a server reads, and the bodies that a server or
+/// the client sends. Its operations wait, so other tasks can run meanwhile.
+pub effect HttpParts {
+  /// Starts to take requests at `address`. `HttpServer.next` gives each request as soon as its
+  /// head has come, with an empty body that is read in parts.
+  fn listen(address: String) -> Server does Fail[HttpError]
+  /// Sends the status and headers of the answer for `asked`. Its body follows with `write`.
+  fn answer(asked: Asked, status: u16, headers: Array[Header]) -> Writer does Fail[HttpError]
+  /// Sends the head of `request` without its body. The body follows with `write`, and `reply`
+  /// gives the answer.
+  fn send(request: Request) -> Writer does Fail[HttpError]
+  /// Takes all of `bytes`, and returns when the platform can take more.
+  fn write(writer: local Writer, bytes: Array[u8]) -> Unit does Fail[HttpError]
+  /// Ends the body, so the other side sees it whole.
+  fn end(writer: local Writer) -> Unit does Fail[HttpError]
+  /// Ends the body of a request if it is not ended, and waits for the status and headers of the
+  /// answer.
+  fn reply(writer: local Writer) -> Stream does Fail[HttpError]
+  /// Ends the use of a writer. A body that was not ended is broken off. Using it afterwards, or
+  /// stopping it twice, is a panic.
+  fn stop(writer: Writer) -> Unit
+}
+
 /// A request or an answer, which has headers.
 pub trait HasHeaders {
   /// The headers, in order.
@@ -843,6 +867,12 @@ pub trait HasHeaders {
 ```
 
 ```ml
+/// Makes a writer from its number, so an own handler of `HttpParts` can return one.
+fn writer(number: i32) -> Writer
+
+/// The number of a writer, which the handler of `HttpParts` gave it.
+fn writer_number(writer: local Writer) -> i32
+
 /// Makes a stream from its number, status, and headers, so an own handler of `Http` can return one.
 fn stream(number: i32, status: u16, headers: Array[Header]) -> Stream
 
@@ -889,13 +919,38 @@ fn with_text(request: local Request, text: local String) -> Request
 
 /// Opens a stream for `request`, runs `body` with it, and closes it however `body` ends. The
 /// stream cannot be kept.
-fn with_stream[T, E](
-  request: Request,
-  body: fn(local Stream) -> T does (Http, E),
-) -> T does Http, Fail[HttpError], E
+fn with_stream[T, E](request: Request, body: fn(local Stream) -> T does (Http, E)) -> T
+  does Http, Fail[HttpError], E
 
 /// Sends `request`, reads its whole body, and closes the stream.
 fn send(request: Request) -> Response does Http, Fail[HttpError]
+
+/// Sends the head of `request`, lets `body` write the body of the request in parts, and reads the
+/// whole answer. The `body` field of `request` is not sent.
+fn send_stream[E](
+  request: Request,
+  body: fn(local Writer) -> Unit does (HttpParts, Fail[HttpError], E),
+) -> Response does Http, HttpParts, Fail[HttpError], E
+
+/// Sends `bytes` as the next part of a body, and returns when the platform can take more.
+fn write(out: local Writer, bytes: Array[u8]) -> Unit does HttpParts, Fail[HttpError]
+
+/// Sends `text` in UTF-8 as the next part of a body.
+fn write_text(out: local Writer, text: String) -> Unit does HttpParts, Fail[HttpError]
+
+/// The body of the request whose function runs in this task, as a stream to read with
+/// `Http.read`. Panics outside of a request function, or for another request.
+fn body_stream(request: Request) -> Stream
+
+/// Answers the request whose function runs in this task: sends `status` and `headers` at once,
+/// lets `body` write the body in parts, and ends it. Gives a response with an empty body, which
+/// `serve` does not send again. Panics outside of a request function, or if the request is
+/// answered already.
+fn response_stream[E](
+  status: u16,
+  headers: Array[Header],
+  body: fn(local Writer) -> Unit does (HttpParts, Fail[HttpError], E),
+) -> Response does HttpParts, Fail[HttpError], E
 
 /// Sends a `Get` request to `url` and reads its whole answer.
 fn get(url: String) -> Response does Http, Fail[HttpError]
@@ -944,6 +999,13 @@ fn serve[X: Display, E](
   address: String,
   handler: kept fn(Request) -> Response does (Async, Fail[X], E),
 ) -> Unit does HttpServer, Async, Fail[HttpError], E
+
+/// Like `serve`, but each request reaches `handler` as soon as its head has come, and
+/// `body_stream` reads its body in parts. Only the program limits the size of a body.
+fn serve_in_parts[X: Display, E](
+  address: String,
+  handler: kept fn(Request) -> Response does (Async, Fail[X], E),
+) -> Unit does HttpServer, HttpParts, Async, Fail[HttpError], E
 ```
 
 ## `std/i16`

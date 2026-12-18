@@ -93,6 +93,7 @@ fn system_handlers(
         } else if waiting_effects.contains(id)
             && name != "Http"
             && name != "HttpServer"
+            && name != "HttpParts"
             && name != "Net"
         {
             format!("{key}: $.systemWaiting.{name}")

@@ -60,6 +60,7 @@ Every technical word we use, sorted by where you meet it.
 | **Status** | The number in a response that says how it went: 200 is fine, 404 is "not found", 500 is "the server failed" |
 | **Header** | A name and a value sent with a request or a response: `content-type: text/plain` |
 | **Body** (of a request) | The data that a request or a response carries |
+| **In parts**, **stream**, **writer** | A body that is read or sent a piece at a time, so that it is never in memory at once. A `Stream` reads one, and a `Writer` sends one. Without a length in its head, HTTP/1.1 sends it in *chunks*, each with its own length |
 | **Address**, **port** | Where a server listens: a computer and a port, as in `127.0.0.1:8080`. The port is the number that tells the servers on one computer apart |
 | **Connection** | A line between two programs, on which both can send bytes. `Net` makes them |
 | **Encrypt** | Change data so that only the other side can read it. HTTPS is HTTP that does this |

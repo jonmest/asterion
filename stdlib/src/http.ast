@@ -4,9 +4,11 @@ import std/async with Async
 
 extern "intrinsic" {
   fn http_call_handler[E](
-    request: Request,
+    asked: local Asked,
     handler: kept fn(Request) -> Result[Response, String] does (Async, E),
-  ) -> Response does (Async, E)
+  ) -> Option[Response] does (Async, E)
+  fn http_asked() -> Option[Asked] does ()
+  fn http_answering() -> Option[Asked] does ()
 }
 
 /// An answer whose body is read in parts. `Http.close` ends its use.
@@ -17,6 +19,15 @@ pub opaque type Server = { number: i32, address: String }
 
 /// A request that waits to be answered.
 pub opaque type Asked = { number: i32, request: Request, from: String }
+
+/// A body that is sent in parts. `HttpParts.stop` ends its use.
+pub opaque type Writer = { number: i32 }
+
+/// Makes a writer from its number, so an own handler of `HttpParts` can return one.
+pub fn writer(number: i32) -> Writer { Writer { number } }
+
+/// The number of a writer, which the handler of `HttpParts` gave it.
+pub fn writer_number(writer: local Writer) -> i32 { writer.number }
 
 /// Makes a stream from its number, status, and headers, so an own handler of `Http` can return one.
 pub fn stream(number: i32, status: u16, headers: Array[Header]) -> Stream {
@@ -109,7 +120,7 @@ pub type HttpProblem =
   | NotText
   /// The port is used by another server.
   | InUse
-  /// The program may not listen at this address.
+  /// The program may not do this here, such as listen at this address.
   | NotAllowed
   deriving (Eq, Debug)
 
@@ -130,7 +141,8 @@ impl Display for HttpError {
       Refused(message) => "`${url}`: the server refused the connection (${message})"
       NameNotFound(message) => "`${url}`: the name of the server was not found (${message})"
       TimedOut(message) => "`${url}`: the time to wait for an answer ran out (${message})"
-      Closed(message) => "`${url}`: the connection was closed before the answer was whole (${message})"
+      Closed(message) =>
+        "`${url}`: the connection was closed before the answer was whole (${message})"
       NoAnswer(message) => "`${url}`: ${message}"
       NotText => if url.is_empty() {
         "the answer is not text in UTF-8"
@@ -166,6 +178,29 @@ pub effect HttpServer {
   /// Ends the use of a server. Requests that are not answered yet get no answer. Using it
   /// afterwards, or stopping it twice, is a panic.
   fn stop(server: Server) -> Unit
+}
+
+/// Bodies in parts: the body of a request that a server reads, and the bodies that a server or
+/// the client sends. Its operations wait, so other tasks can run meanwhile.
+pub effect HttpParts {
+  /// Starts to take requests at `address`. `HttpServer.next` gives each request as soon as its
+  /// head has come, with an empty body that is read in parts.
+  fn listen(address: String) -> Server does Fail[HttpError]
+  /// Sends the status and headers of the answer for `asked`. Its body follows with `write`.
+  fn answer(asked: Asked, status: u16, headers: Array[Header]) -> Writer does Fail[HttpError]
+  /// Sends the head of `request` without its body. The body follows with `write`, and `reply`
+  /// gives the answer.
+  fn send(request: Request) -> Writer does Fail[HttpError]
+  /// Takes all of `bytes`, and returns when the platform can take more.
+  fn write(writer: local Writer, bytes: Array[u8]) -> Unit does Fail[HttpError]
+  /// Ends the body, so the other side sees it whole.
+  fn end(writer: local Writer) -> Unit does Fail[HttpError]
+  /// Ends the body of a request if it is not ended, and waits for the status and headers of the
+  /// answer.
+  fn reply(writer: local Writer) -> Stream does Fail[HttpError]
+  /// Ends the use of a writer. A body that was not ended is broken off. Using it afterwards, or
+  /// stopping it twice, is a panic.
+  fn stop(writer: Writer) -> Unit
 }
 
 /// A request with no headers and an empty body.
@@ -229,31 +264,92 @@ pub fn with_text(request: local Request, text: local String) -> Request {
 
 /// Opens a stream for `request`, runs `body` with it, and closes it however `body` ends. The
 /// stream cannot be kept.
-pub fn with_stream[T, E](
-  request: Request,
-  body: fn(local Stream) -> T does (Http, E),
-) -> T does Http, Fail[HttpError], E {
+pub fn with_stream[T, E](request: Request, body: fn(local Stream) -> T does (Http, E)) -> T
+  does Http, Fail[HttpError], E {
   let stream = Http.open(request)
   defer Http.close(stream)
   body(stream)
 }
 
+/// Reads the rest of `stream` and gives its answer with the whole body.
+fn read_whole(stream: local Stream) -> Response does Http, Fail[HttpError] {
+  let mut parts: List[Array[u8]] = []
+  let mut part = Http.read(stream, 1048576)
+  while part.len() > 0 {
+    parts = [part, ..parts]
+    part = Http.read(stream, 1048576)
+  }
+  let body = match parts {
+    [] => []
+    [only] => only
+    _ => parts.reverse().to_array().flatten()
+  }
+  Response { status: stream.status(), headers: stream.headers(), body }
+}
+
 /// Sends `request`, reads its whole body, and closes the stream.
 pub fn send(request: Request) -> Response does Http, Fail[HttpError] {
-  with_stream(request, fn(stream) {
-    let mut parts: List[Array[u8]] = []
-    let mut part = Http.read(stream, 1048576)
-    while part.len() > 0 {
-      parts = [part, ..parts]
-      part = Http.read(stream, 1048576)
+  with_stream(request, read_whole)
+}
+
+/// Sends the head of `request`, lets `body` write the body of the request in parts, and reads the
+/// whole answer. The `body` field of `request` is not sent.
+pub fn send_stream[E](
+  request: Request,
+  body: fn(local Writer) -> Unit does (HttpParts, Fail[HttpError], E),
+) -> Response does Http, HttpParts, Fail[HttpError], E {
+  let out = HttpParts.send(request)
+  defer HttpParts.stop(out)
+  body(out)
+  let stream = HttpParts.reply(out)
+  defer Http.close(stream)
+  read_whole(stream)
+}
+
+/// Sends `bytes` as the next part of a body, and returns when the platform can take more.
+pub fn write(out: local Writer, bytes: Array[u8]) -> Unit does HttpParts, Fail[HttpError] {
+  HttpParts.write(out, bytes)
+}
+
+/// Sends `text` in UTF-8 as the next part of a body.
+pub fn write_text(out: local Writer, text: String) -> Unit does HttpParts, Fail[HttpError] {
+  HttpParts.write(out, text.to_bytes())
+}
+
+/// The body of the request whose function runs in this task, as a stream to read with
+/// `Http.read`. Panics outside of a request function, or for another request.
+pub fn body_stream(request: Request) -> Stream {
+  match http_asked() {
+    Some(asked) => {
+      if asked.request.method != request.method || asked.request.url != request.url {
+        panic("`body_stream` was given another request than the one of this task")
+      }
+      Stream { number: asked.number, status: 0, headers: asked.request.headers }
     }
-    let body = match parts {
-      [] => []
-      [only] => only
-      _ => parts.reverse().to_array().flatten()
-    }
-    Response { status: stream.status(), headers: stream.headers(), body }
-  })
+    None => panic("`body_stream` needs the task of a request function of a server")
+  }
+}
+
+/// Answers the request whose function runs in this task: sends `status` and `headers` at once,
+/// lets `body` write the body in parts, and ends it. Gives a response with an empty body, which
+/// `serve` does not send again. Panics outside of a request function, or if the request is
+/// answered already.
+pub fn response_stream[E](
+  status: u16,
+  headers: Array[Header],
+  body: fn(local Writer) -> Unit does (HttpParts, Fail[HttpError], E),
+) -> Response does HttpParts, Fail[HttpError], E {
+  let asked = match http_answering() {
+    Some(asked) => asked
+    None => panic(
+      "`response_stream` needs the task of a request function of a server whose request is not answered yet",
+    )
+  }
+  let out = HttpParts.answer(asked, status, headers)
+  defer HttpParts.stop(out)
+  body(out)
+  HttpParts.end(out)
+  Response { status, headers, body: [] }
 }
 
 /// Sends a `Get` request to `url` and reads its whole answer.
@@ -421,16 +517,38 @@ pub fn serve[X: Display, E](
   address: String,
   handler: kept fn(Request) -> Response does (Async, Fail[X], E),
 ) -> Unit does HttpServer, Async, Fail[HttpError], E {
+  serve_from(fn() HttpServer.listen(address), handler)
+}
+
+/// Like `serve`, but each request reaches `handler` as soon as its head has come, and
+/// `body_stream` reads its body in parts. Only the program limits the size of a body.
+pub fn serve_in_parts[X: Display, E](
+  address: String,
+  handler: kept fn(Request) -> Response does (Async, Fail[X], E),
+) -> Unit does HttpServer, HttpParts, Async, Fail[HttpError], E {
+  serve_from(fn() HttpParts.listen(address), handler)
+}
+
+/// Listens with `listen` and answers each request with `handler` in a task of its own.
+fn serve_from[X: Display, E](
+  listen: fn() -> Server does (HttpServer, Fail[HttpError], E),
+  handler: kept fn(Request) -> Response does (Async, Fail[X], E),
+) -> Unit does HttpServer, Async, Fail[HttpError], E {
   async.scope(fn(scope) {
-    let server = HttpServer.listen(address)
+    let server = listen()
     defer HttpServer.stop(server)
     while true {
       let asked = HttpServer.next(server)
       async.start(scope, fn() {
-        let response = http_call_handler(request_of(asked), fn(request) {
+        let answered = http_call_handler(asked, fn(request) {
           (try handler(request)).map_err(fn(error) error.display())
         })
-        let _ = try HttpServer.answer(asked, response)
+        match answered {
+          Some(response) => {
+            let _ = try HttpServer.answer(asked, response)
+          }
+          None => ()
+        }
       })
     }
   })

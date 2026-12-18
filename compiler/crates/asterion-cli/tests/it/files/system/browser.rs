@@ -26,7 +26,7 @@ pub(super) fn capture(entries: usize) -> String {
 
 /// Builds `source` and runs it without `process`, with `page` as JavaScript before it, and gives
 /// what it printed once `entries` lines have come in.
-fn run_in_page(name: &str, source: &str, page: &str, entries: usize) -> String {
+pub(super) fn run_in_page(name: &str, source: &str, page: &str, entries: usize) -> String {
     let place = folder::empty(name);
     fs::write(place.join("src/main.ast"), source).unwrap();
     let built = Command::new(env!("CARGO_BIN_EXE_asterion"))

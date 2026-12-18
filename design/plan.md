@@ -64,9 +64,9 @@ Step 7 has these parts, in this order:
 |---|---|---|
 | 1. Waiting | `Async.sleep`, `Duration`, and handlers of every effect that wait | done |
 | 2. Tasks | `async.scope`, `spawn`, `wait`, cancelling, `async.timeout`, and `async.simulate` for tests | done. A task is cancelled only at an operation of `Async` |
-| 3. `Http` | Requests to web servers on what the platform has | done. The body of a request is sent as a whole |
+| 3. `Http` | Requests to web servers on what the platform has | done. The body of a request can be sent in parts on Node (`PRG-19`) |
 | 4. Files that do not stop other tasks | Reading and writing a file lets other tasks run | done. The waiting handler is used when `main` names `Async` and the effect |
-| 5. `Net` and servers | Connections, and programs that answer requests: `examples/echo_server` and `examples/web_server` | done, on Node. No encryption |
+| 5. `Net` and servers | Connections, and programs that answer requests: `examples/echo_server` and `examples/web_server`. Bodies in parts, for uploads, files, and events over time (`PRG-19`) | done, on Node. No encryption |
 | 6. Channels | Tasks that send each other messages. Needs `once`, which is in `later/` | |
 
 Machine code comes after JavaScript (`decisions/0010-javascript-first.md`).

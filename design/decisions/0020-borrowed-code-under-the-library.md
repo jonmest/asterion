@@ -39,7 +39,7 @@ On machine code, each Rust library still needs its own record here, with a fixed
 | `Random` | The target | The operating system | Nothing about the numbers themselves |
 | Tasks and waiting (`Async`, not built) | The target's own loop | Tokio. Scopes, cancelling, and `defer` are a thin part of ours on top | What a task is (`later/tasks.md`) |
 | `Http` client (not built) | `fetch` | Libraries | The operations. Not the version of HTTP, which the target chooses |
-| `Http` server | Node (`node:http`) | Libraries | The operations and answers. Bodies are whole, at most 16 MB. Connections that stay open are the platform's |
+| `Http` server | Node (`node:http`) | Libraries | The operations and answers. Bodies are whole, at most 16 MB, or in parts (`PRG-19`). Connections that stay open are the platform's |
 | `Net`, TLS (not built) | Node. Not in the browser | Libraries | The kinds of failure. Certificates are always checked |
 | Compression, cryptography (not built) | The target | Libraries | The formats |
 

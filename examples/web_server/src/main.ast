@@ -1,9 +1,15 @@
-//! A small web server with a greeting, a counter, and 404.
+//! A small web server with a greeting, a counter, files, events, and 404.
 //!
-//! Run it with `asterion run examples/web_server`, then open `http://127.0.0.1:8081/hello?name=Ada`.
+//! Run it with `asterion run examples/web_server` from the root of the repository, then open
+//! `http://127.0.0.1:8081/hello?name=Ada` or `http://127.0.0.1:8081/files/index.html`.
 
 import std/async with Async
-import std/http with HttpError, HttpServer, Request, Response
+import std/clock with Duration
+import std/files with File, Files
+import std/http with Header, HttpError, HttpParts, HttpServer, Request, Response, Writer
+
+/// The folder whose files `/files/` sends.
+let folder: String = "examples/web_server/public"
 
 /// A number that the server remembers between requests.
 pub effect Counter {
@@ -36,8 +42,81 @@ pub fn answer(request: Request) -> Response does Counter {
   }
 }
 
-fn main() -> Unit does HttpServer, Async, Fail[HttpError] {
-  with_counter { http.serve("127.0.0.1:8081", answer) }
+/// The content type for a file name, from its extension.
+pub fn content_type(name: String) -> String {
+  if name.ends_with(".html") {
+    "text/html; charset=utf-8"
+  } else if name.ends_with(".css") {
+    "text/css; charset=utf-8"
+  } else if name.ends_with(".js") {
+    "text/javascript; charset=utf-8"
+  } else if name.ends_with(".json") {
+    "application/json"
+  } else if name.ends_with(".txt") {
+    "text/plain; charset=utf-8"
+  } else {
+    "application/octet-stream"
+  }
+}
+
+/// Sends the rest of `file` in parts of 64 KiB, so a large file is never in memory at once.
+fn copy(file: local File, out: local Writer) -> Unit does Files, HttpParts, Fail[HttpError] {
+  let mut done = false
+  while !done {
+    match try Files.read(file, 65536) {
+      Ok(part) => if part.is_empty() { done = true } else { out.write(part) }
+      Err(error) => Fail.raise(HttpError { url: error.path, problem: NoAnswer(error.display()) })
+    }
+  }
+}
+
+/// Sends the file `name` of the folder, or 404 if there is none.
+fn send_file(name: String) -> Response does Files, HttpParts, Fail[HttpError] {
+  if name.contains("/") || name.starts_with(".") {
+    http.response(404, "not found")
+  } else {
+    match try Files.open("${folder}/${name}", Read) {
+      Err(_) => http.response(404, "not found")
+      Ok(file) => {
+        defer Files.close(file)
+        let headers = [Header { name: "content-type", value: content_type(name) }]
+        http.response_stream(200, headers, fn(out) copy(file, out))
+      }
+    }
+  }
+}
+
+/// Sends an event each second until the client goes away, which cancels the task.
+fn send_events() -> Response does Async, HttpParts, Fail[HttpError] {
+  let headers = [
+    Header { name: "content-type", value: "text/event-stream" },
+    Header { name: "cache-control", value: "no-cache" },
+  ]
+  http.response_stream(200, headers, fn(out) {
+    let mut second = 0
+    while true {
+      out.write_text("data: ${second}\n\n")
+      Async.sleep(Duration.seconds(1))
+      second = second + 1
+    }
+  })
+}
+
+/// Answers `/files/` and `/events` in parts, and the other paths with `answer`.
+fn route(request: Request) -> Response does Async, Counter, Files, HttpParts, Fail[HttpError] {
+  let path = http.path(request)
+  if path == "/events" {
+    send_events()
+  } else {
+    match path.strip_prefix("/files/") {
+      Some(name) => send_file(http.decode_segment(name))
+      None => answer(request)
+    }
+  }
+}
+
+fn main() -> Unit does Files, HttpParts, HttpServer, Async, Fail[HttpError] {
+  with_counter { http.serve("127.0.0.1:8081", route) }
 }
 
 test "the request function answers the three paths directly" {
@@ -71,4 +150,10 @@ test "the handler keeps the counter between requests" {
   assert((try second.text()) == Ok("count 1"))
   assert((try third.text()) == Ok("count 2"))
   assert((try greeting.text()) == Ok("hello Sam"))
+}
+
+test "files get the content type of their extension" {
+  assert(content_type("index.html") == "text/html; charset=utf-8")
+  assert(content_type("data.json") == "application/json")
+  assert(content_type("photo.jpeg") == "application/octet-stream")
 }

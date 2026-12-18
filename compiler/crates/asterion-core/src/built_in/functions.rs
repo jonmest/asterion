@@ -92,6 +92,10 @@ pub enum BuiltIn {
     Async(AsyncOperation),
     /// Calls the request function of a web server, catching a failure and giving a 500 answer.
     HttpCallHandler,
+    /// The waiting request whose function runs in this task, if there is one (PRG-19).
+    HttpAsked,
+    /// The same, which is then answered in parts and no longer has an answer to wait for (PRG-19).
+    HttpAnswering,
 }
 
 impl BuiltIn {
@@ -156,6 +160,8 @@ impl BuiltIn {
             Self::ArraySlice,
             Self::ArraySortBy,
             Self::HttpCallHandler,
+            Self::HttpAsked,
+            Self::HttpAnswering,
         ]
         .into_iter()
         .chain(TextOperation::ALL.into_iter().map(Self::Text))
@@ -201,6 +207,8 @@ impl BuiltIn {
             Self::ArrayConcatOwned => "array_concat_owned".to_owned(),
             Self::Async(operation) => operation.name().to_owned(),
             Self::HttpCallHandler => "http_call_handler".to_owned(),
+            Self::HttpAsked => "http_asked".to_owned(),
+            Self::HttpAnswering => "http_answering".to_owned(),
             Self::Fits(ty) => format!("fits_{}", ty.name()),
             Self::Read(ty) => format!("read_{}", ty.name()),
             Self::Convert(from, to) => format!("convert_{}_to_{}", from.name(), to.name()),

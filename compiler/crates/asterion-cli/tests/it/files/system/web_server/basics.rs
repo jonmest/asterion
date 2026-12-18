@@ -6,7 +6,7 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStderr, Command, Output, Stdio};
+use std::process::{Child, ChildStderr, ChildStdout, Command, Output, Stdio};
 use std::sync::mpsc;
 use std::thread::{self, sleep};
 use std::time::Duration as Time;
@@ -69,6 +69,7 @@ pub(super) fn run_within(place: &Path, limit: Time) -> Output {
 pub(super) struct Server {
     pub(super) address: SocketAddr,
     child: Child,
+    stdout: Option<BufReader<ChildStdout>>,
     stderr: Option<ChildStderr>,
     stopped: bool,
 }
@@ -100,9 +101,24 @@ impl Server {
         Self {
             child,
             address,
+            stdout: Some(lines),
             stderr: Some(stderr),
             stopped: false,
         }
+    }
+
+    /// The number of the `asterion` process, whose children run the program.
+    pub(super) fn id(&self) -> u32 {
+        self.child.id()
+    }
+
+    /// The lines that the program prints after its address, as they come.
+    pub(super) fn lines(&mut self) -> mpsc::Receiver<String> {
+        let (sender, receiver) = mpsc::channel();
+        if let Some(stdout) = self.stdout.take() {
+            thread::spawn(move || forward(stdout, &sender));
+        }
+        receiver
     }
 
     pub(super) fn stop(mut self) -> String {
@@ -113,6 +129,15 @@ impl Server {
             drop(stderr.read_to_string(&mut errors));
         }
         errors
+    }
+}
+
+/// Sends each line of `stdout` to `sender` until either side ends.
+fn forward(stdout: BufReader<ChildStdout>, sender: &mpsc::Sender<String>) {
+    for line in stdout.lines().map_while(Result::ok) {
+        if sender.send(line).is_err() {
+            return;
+        }
     }
 }
 
