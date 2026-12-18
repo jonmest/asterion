@@ -1,5 +1,6 @@
 //! What a type parameter is used as: a type, or effects.
 
+use asterion_diag::{Diagnostics, Report};
 use asterion_resolve::{Located, ParamId, Primitive, Signature, SignatureKind, TypeId, TypeRef};
 use asterion_span::{ItemId, NodeId, UnorderedSet};
 use asterion_spec::SpecRule;
@@ -62,11 +63,14 @@ fn is_row_checked(
     if is_row(signature, parameter) {
         return true;
     }
-    let outer = signature
-        .enclosing
-        .map_or(0, |enclosing| enclosing.generics);
-    if parameter.position() < outer {
-        return false;
+    if let Some(enclosing) = signature.enclosing
+        && parameter.position() < enclosing.generics
+    {
+        // Those of an implementation are decided by its type (EFF-38), and those of a trait are
+        // types.
+        let around = context.implementation(enclosing.item);
+        return around
+            .is_some_and(|around| is_row_checked(around.signature, parameter, context, seen));
     }
     for (_, ty) in signature.types.iter() {
         let TypeRef::Named(item, arguments) = &ty.content else {
@@ -140,10 +144,17 @@ impl Written<'_, '_> {
         let mut lowered = Vec::with_capacity(arguments.len());
         for (position, argument) in arguments.iter().enumerate() {
             let rows = self.rows.get(&item);
-            let expects_row = arguments.len() == rows.map_or(0, |rows| rows.len())
-                && rows.and_then(|rows| rows.get(position)) == Some(&true);
+            let fits = arguments.len() == rows.map_or(0, |rows| rows.len());
+            let expects_row = fits && rows.and_then(|rows| rows.get(position)) == Some(&true);
+            let Located { content, node } = &source.written[*argument];
             if expects_row {
                 lowered.push(self.row_argument(*argument, source));
+            } else if !fits && matches!(content, TypeRef::Row(_)) {
+                // The number of arguments is reported instead.
+                let message = "effects cannot be used as a type";
+                let report = Report::new(SpecRule::EFF_38, self.place(*node), message);
+                let error = Diagnostics::default().error(report);
+                lowered.push(self.types.error(error));
             } else {
                 lowered.push(self.ty(*argument, source));
             }
@@ -152,7 +163,7 @@ impl Written<'_, '_> {
     }
 
     /// For each type parameter of `item`, whether it stands for effects.
-    fn row_parameters(&self, item: ItemId) -> Box<[bool]> {
+    pub(super) fn row_parameters(&self, item: ItemId) -> Box<[bool]> {
         let Some(declared) = self.context.declared(item) else {
             return Box::default();
         };

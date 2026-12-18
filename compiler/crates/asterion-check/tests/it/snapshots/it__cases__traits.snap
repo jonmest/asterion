@@ -39,7 +39,6 @@ impl[E] Show for fn() -> i32 does E { fn show(self) -> String { "" } }
 => main:1 error[EFF-45] `NoFail`: `NoFail` cannot be implemented, because it is only for effects
 => main:2 error[EFF-45] `NoFail`: `NoFail` is only for effects, and no type has it
 => main:4 error[EFF-45] `NoFail`: `NoFail` is only for effects, but `T` stands for a type
-=> main:5 error[EFF-38] `Show`: implementations with effects as parameters are not supported yet
 
 trait A: B {}
 trait B: C {}
@@ -81,4 +80,4 @@ impl[T: Show[Item = i32]] Show for List[T] { fn show(self) -> String { "" } }
 trait Show { fn show(self) -> String }
 impl[E] Show for fn() -> i32 does E { fn show(self) -> String { "" } }
 impl Show for fn() -> i32 { fn show(self) -> String { "" } }
-=> main:2 error[EFF-38] `Show`: implementations with effects as parameters are not supported yet
+=> main:3 error[TYP-22] `fn() -> i32`: `Show` is already implemented for `fn() -> i32`, or for some of these types [line 2: the other implementation]

@@ -11,7 +11,6 @@ use crate::program::links;
 use crate::program::links::Called;
 use crate::traits::functions;
 use crate::traits::search::{Instance, Missing, Search};
-use crate::types::parameters;
 use crate::types::ty::{Associated, TyId, Types};
 use crate::types::unify::{Mismatch, Unifier};
 
@@ -76,9 +75,6 @@ pub enum Source {
 pub fn contents(item: ItemId, context: &Context<'_>) -> Option<Contents> {
     let found = context.implementation(item)?;
     let declared = context.declared_trait(found.implementation.of.ok()?)?;
-    if parameters::has_row_parameters_in(found.signature, context) {
-        return None;
-    }
     let mut unifier = Unifier::new();
     let target = functions::target(found, context, &mut unifier.types);
     if unifier.types.has_error(target) {

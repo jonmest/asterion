@@ -108,6 +108,10 @@ fn check_generics(
     let outer = enclosing.map_or(0, |enclosing| enclosing.generics);
     let around = enclosing.and_then(|enclosing| context.implementation(enclosing.item));
     let is_in_implementation = around.is_some();
+    let is_derived = context
+        .program()
+        .item(item)
+        .is_some_and(|item| item.is_derived);
     for (position, generic) in signature.generics.iter().enumerate().skip(outer) {
         let parameter = ParamId::new(position);
         // The trait decides what an unused type parameter of an implementation stands for.
@@ -117,7 +121,9 @@ fn check_generics(
         if problem.is_none() && !is_row {
             problem = bound_of_type(generic, context);
         }
-        if problem.is_none() && parameters::is_row_in(signature, parameter, context) {
+        // `deriving` puts the trait on every type parameter, and a row gets none (EFF-38).
+        if problem.is_none() && parameters::is_row_in(signature, parameter, context) && !is_derived
+        {
             problem = bound_of_effects(generic, context);
         }
         if let Some((node, rule, message)) = problem {
@@ -133,9 +139,6 @@ fn unsupported(
     context: &Context<'_>,
 ) -> Option<(SpecRule, &'static str)> {
     if let SignatureKind::Type(definition, derived) = &signature.kind {
-        if !derived.is_empty() && parameters::has_row_parameters_in(signature, context) {
-            return Some((SpecRule::EFF_38, written::ROW_PARAMETERS));
-        }
         // The resolver writes the implementations that it can. An `opaque` type around another passes
         // on all others (MOD-17).
         let is_wrapper = matches!(definition, TypeDefinition::Wrapper(_));

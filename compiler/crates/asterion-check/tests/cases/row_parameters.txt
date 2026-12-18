@@ -1,0 +1,37 @@
+type Job[E] = { run: fn() -> Unit does E }
+fn a(job: Job[i32]) -> Unit {}
+fn b(job: Job[List[i32]]) -> Unit {}
+----
+effect Log { fn write(text: String) -> Unit }
+fn a(x: Option[Log]) -> Unit {}
+fn b(x: Option[(Log, Log)]) -> Unit {}
+----
+effect Log { fn write(text: String) -> Unit }
+type Job[E] = { run: fn() -> Unit does E }
+fn a(job: Job[Log, Log]) -> Unit {}
+fn b(job: Job) -> Unit {}
+----
+type Job[E] = { run: fn() -> Unit does E }
+trait Named { fn label(self) -> String }
+impl[E: Eq] Named for Job[E] { fn label(self) -> String { "" } }
+----
+type Job[E] = { run: fn() -> Unit does E }
+trait Named { fn label(self) -> String }
+impl[E] Named for Job[E] { fn label(self) -> String { let _: E = panic(""); "" } }
+----
+type Job[E] = { run: fn() -> Unit does E }
+trait Run { fn go(self) -> Unit }
+impl[E] Run for Job[E] { fn go(self) -> Unit does E { (self.run)() } }
+----
+effect Log { fn write(text: String) -> Unit }
+type Job[E] = { run: fn() -> Unit does E }
+trait Named { fn label(self) -> String }
+impl[E] Named for Job[E] { fn label(self) -> String { "" } }
+impl Named for Job[Log] { fn label(self) -> String { "" } }
+fn a(job: Option[Job[Log]]) -> String { job.label() }
+----
+type Job[E] = { run: fn() -> Unit does E }
+type Step[E] = | Wait | Work(Job[E]) deriving (Eq)
+----
+type Job[E] = { run: fn() -> Unit does E }
+fn a(job: Job[log.Log]) -> Unit {}

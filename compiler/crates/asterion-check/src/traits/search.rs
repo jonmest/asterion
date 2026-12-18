@@ -86,13 +86,20 @@ pub(crate) struct Instance {
 
 impl Instance {
     pub(crate) fn new(of: Implemented<'_>, context: Context<'_>, unifier: &mut Unifier) -> Self {
-        let generics = of.signature.generics.iter();
-        let arguments = generics.map(|generic| {
+        let generics = of.signature.generics.iter().enumerate();
+        let arguments = generics.map(|(position, generic)| {
             let origin = Origin::Generic {
                 name: generic.name,
                 of: of.item.name,
             };
-            unifier.variable(VariableKind::Any, origin, generic.node)
+            let parameter = ParamId::new(position);
+            // [EFF-38]
+            let kind = if parameters::is_row_in(of.signature, parameter, &context) {
+                VariableKind::Row
+            } else {
+                VariableKind::Any
+            };
+            unifier.variable(kind, origin, generic.node)
         });
         let arguments: Box<[_]> = arguments.collect();
         let source = Source::new(of.signature, &arguments);
@@ -157,7 +164,7 @@ impl<'program, 'state> Search<'program, 'state> {
             .map_err(|_| Missing::TooLarge)?;
         let mut has_broken = false;
         for item in self.context.implementations.of(of) {
-            let Some(found) = self.usable(*item) else {
+            let Some(found) = self.context.implementation(*item) else {
                 has_broken = true;
                 continue;
             };
@@ -246,7 +253,7 @@ impl<'program, 'state> Search<'program, 'state> {
 
     /// Whether an implementation could be the one for a type. Changes nothing.
     pub(super) fn could_be(&mut self, item: ItemId, ty: TyId) -> Result<bool, Missing> {
-        let Some(found) = self.usable(item) else {
+        let Some(found) = self.context.implementation(item) else {
             return Ok(false);
         };
         let instance = Instance::new(found, self.context, self.unifier);
@@ -285,12 +292,6 @@ impl<'program, 'state> Search<'program, 'state> {
             Err(Missing::Implementation { .. }) => Ok(false),
             fits => fits,
         }
-    }
-
-    /// An implementation, unless it has effects as parameters, which is not supported.
-    fn usable(&self, item: ItemId) -> Option<Implemented<'program>> {
-        let found = self.context.implementation(item);
-        found.filter(|found| !parameters::has_row_parameters_in(found.signature, &self.context))
     }
 
     /// The traits that lead from a bound of a type parameter to the trait `of` (TYP-36).

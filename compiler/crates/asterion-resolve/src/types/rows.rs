@@ -9,6 +9,7 @@ use asterion_syntax::ast::{self, AstNode};
 use super::written::Found;
 use super::{EffectRef, ParamId, Row, words};
 use crate::lowering::Lowering;
+use crate::modules::module_scope;
 use crate::modules::names::Definition;
 
 /// One entry of a row.
@@ -90,6 +91,17 @@ impl Lowering<'_> {
                 let symbol = self.symbol(only);
                 self.type_param(symbol).is_none()
                     && matches!(self.names.find(symbol), Some(Definition::Effect(_)))
+            }
+            // `net.Net`
+            [module, name] if module.kind() == SyntaxKind::LowerIdent => {
+                let Some(Definition::Module(file)) = self.names.find(self.symbol(module)) else {
+                    return false;
+                };
+                let tree = (self.names.program.trees)(file);
+                let found = tree.named(self.symbol(name));
+                found.is_some_and(|item| {
+                    matches!(module_scope::definition(item), Definition::Effect(_))
+                })
             }
             _ => false,
         }

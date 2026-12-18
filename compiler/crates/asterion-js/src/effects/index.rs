@@ -275,7 +275,15 @@ impl WaitingIndex {
             return Waiting::default();
         };
         let outer = member.used.types.len();
-        let mut params = Vec::new();
+        // The object of the implementation is the same for every row of its type, so a row
+        // parameter of the implementation may wait when its closures are called (EFF-38).
+        let mut params: Vec<_> = (0..outer)
+            .map(|position| ParamWait {
+                position,
+                wait: target.normalize(position, RowWait::Later),
+            })
+            .filter(|param| param.wait != RowWait::Never)
+            .collect();
         for param in &waiting.params {
             if let Some(inner) = param.position.checked_sub(1) {
                 let position = outer + inner;

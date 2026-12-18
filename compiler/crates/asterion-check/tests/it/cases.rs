@@ -104,6 +104,12 @@ fn effects() {
     assert_snapshot!(report(include_str!("../cases/effects.txt")));
 }
 
+// [EFF-38]
+#[test]
+fn row_parameters() {
+    assert_snapshot!(report(include_str!("../cases/row_parameters.txt")));
+}
+
 // [EFF-37]
 #[test]
 fn a_name_for_several_effects_stands_for_them() {

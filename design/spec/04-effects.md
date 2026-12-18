@@ -36,7 +36,7 @@
   }
   ```
 - **[EFF-37]** **Naming a set of effects:** `effect App = Db, Clock, Log` gives a row a name. In a row, `App` then stands for its members: `does App, Net` means `does Db, Clock, Log, Net`. Such a name cannot be handled or performed itself, and it SHALL NOT stand for itself, also not through other names.
-- **[EFF-38]** **Row parameters of types:** A type MAY have a row as a parameter, as in `type Job[E] = { run: fn() -> Unit does E }`. Each type parameter is either a type or a row, decided by how it is used; using it as both is a compile-time error. A row is passed like a type, with several effects in parentheses (`[GRM-22]`): `Job[Net]`, `Job[(Net, Clock)]`, and `Job[()]` for none.
+- **[EFF-38]** **Row parameters of types:** A type MAY have a row as a parameter, as in `type Job[E] = { run: fn() -> Unit does E }`. Each type parameter is either a type or a row, decided by how it is used; using it as both is a compile-time error. A row is passed like a type, with several effects in parentheses (`[GRM-22]`): `Job[Net]`, `Job[(Net, Clock)]`, and `Job[()]` for none. An effect from another module is named with it, as in `Job[net.Net]`. An implementation MAY have row parameters as well: `impl[E] Debug for Job[E]` is one implementation for every row, and a call finds the row from the type. `deriving` puts its bound only on the parameters that are types (`[TYP-35]`), so `type Step[E] = Wait | Work(Job[E]) deriving (Debug)` needs `impl[E] Debug for Job[E]`, and a row parameter needs nothing.
 
 ## 4. Handlers & Continuations
 - **[EFF-11]** A `handle` expression intercepts all operations of one or more effects within its body and removes those effects from the resulting effect row:

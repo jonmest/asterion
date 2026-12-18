@@ -339,6 +339,9 @@ impl<'program, 'state> Written<'program, 'state> {
         let name = self.context.text(item.name);
         match (expected, found) {
             (0, _) => format!("`{name}` has no type parameters"),
+            (1, 0) if self.row_parameters(item).first() == Some(&true) => {
+                format!("`{name}` needs effects as its argument, as in `{name}[()]` for none")
+            }
             (1, 0) => format!("`{name}` needs a type argument, as in `{name}[i32]`"),
             (_, _) => {
                 let needed = calls::count(expected, "type argument");
@@ -417,7 +420,7 @@ impl<'program, 'state> Written<'program, 'state> {
         self.types.error(error)
     }
 
-    fn place(&self, node: NodeId) -> Location {
+    pub(super) fn place(&self, node: NodeId) -> Location {
         Location::node(self.item, node)
     }
 
@@ -442,7 +445,6 @@ impl<'program, 'state> Written<'program, 'state> {
     }
 }
 
-pub(crate) const ROW_PARAMETERS: &str = "types with effects as arguments are";
 pub(crate) const EFFECT_PARAMETERS: &str = "effects with effects as arguments are";
 pub(crate) const EFFECT_NAMES: &str = "type parameters of a name for several effects are";
 

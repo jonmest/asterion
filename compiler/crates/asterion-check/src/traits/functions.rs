@@ -25,12 +25,6 @@ use crate::types::written::{Source, Written};
 /// Whether there is a mistake in the type of the implementation around a function. Its functions
 /// mention that type again, and the mistake should be reported once.
 pub(crate) fn is_in_broken_implementation(enclosing: Enclosing, context: &Context<'_>) -> bool {
-    let Some(Implemented { signature, .. }) = context.implementation(enclosing.item) else {
-        return false;
-    };
-    if parameters::has_row_parameters_in(signature, context) {
-        return true;
-    }
     let mut types = Types::default();
     self_type(enclosing, context, &mut types).is_some_and(|target| types.has_error(target))
 }

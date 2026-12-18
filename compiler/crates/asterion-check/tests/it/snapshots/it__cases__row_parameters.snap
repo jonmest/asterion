@@ -1,0 +1,54 @@
+---
+source: crates/asterion-check/tests/it/cases.rs
+expression: "report(include_str!(\"../cases/row_parameters.txt\"))"
+---
+type Job[E] = { run: fn() -> Unit does E }
+fn a(job: Job[i32]) -> Unit {}
+fn b(job: Job[List[i32]]) -> Unit {}
+=> main:2 error[EFF-38] `i32`: this should be effects, not a type
+=> main:3 error[EFF-38] `List[i32]`: this should be effects, not a type
+
+effect Log { fn write(text: String) -> Unit }
+fn a(x: Option[Log]) -> Unit {}
+fn b(x: Option[(Log, Log)]) -> Unit {}
+=> main:2 error[EFF-38] `Log`: effects cannot be used as a type
+=> main:3 error[EFF-38] `(Log, Log)`: effects cannot be used as a type
+
+effect Log { fn write(text: String) -> Unit }
+type Job[E] = { run: fn() -> Unit does E }
+fn a(job: Job[Log, Log]) -> Unit {}
+fn b(job: Job) -> Unit {}
+=> main:3 error[TYP-14] `Job[Log, Log]`: `Job` needs 1 type argument, but gets 2
+=> main:4 error[TYP-14] `Job`: `Job` needs effects as its argument, as in `Job[()]` for none
+
+type Job[E] = { run: fn() -> Unit does E }
+trait Named { fn label(self) -> String }
+impl[E: Eq] Named for Job[E] { fn label(self) -> String { "" } }
+=> main:3 error[TYP-20] `Eq`: `Eq` is only for types, but `E` stands for effects
+
+type Job[E] = { run: fn() -> Unit does E }
+trait Named { fn label(self) -> String }
+impl[E] Named for Job[E] { fn label(self) -> String { let _: E = panic(""); "" } }
+=> main:3 error[EFF-38] `E`: this type parameter stands for effects, so it cannot be a type
+
+type Job[E] = { run: fn() -> Unit does E }
+trait Run { fn go(self) -> Unit }
+impl[E] Run for Job[E] { fn go(self) -> Unit does E { (self.run)() } }
+=> main:3 error[EFF-09] `go`: the trait does not allow the effect `E` here [line 2: the function in the trait `Run`]
+
+effect Log { fn write(text: String) -> Unit }
+type Job[E] = { run: fn() -> Unit does E }
+trait Named { fn label(self) -> String }
+impl[E] Named for Job[E] { fn label(self) -> String { "" } }
+impl Named for Job[Log] { fn label(self) -> String { "" } }
+fn a(job: Option[Job[Log]]) -> String { job.label() }
+=> main:5 error[TYP-22] `Job[Log]`: `Named` is already implemented for `Job[Log]`, or for some of these types [line 4: the other implementation]
+=> main:6 error[EXP-39] `job.label()`: there is no function `label` for the type `Option` (`Option[Job[Log]]` does not implement `Named`) [line 3: `Named` has this function]
+
+type Job[E] = { run: fn() -> Unit does E }
+type Step[E] = | Wait | Work(Job[E]) deriving (Eq)
+=> main:2 error[TYP-25] `Job[E]`: `Job[E]` does not implement `Eq`
+
+type Job[E] = { run: fn() -> Unit does E }
+fn a(job: Job[log.Log]) -> Unit {}
+=> main:2 error[MOD-24] `log`: there is no module called `log` here

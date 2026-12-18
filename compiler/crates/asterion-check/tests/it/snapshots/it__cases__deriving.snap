@@ -66,7 +66,8 @@ type C[E] = { run: fn() -> Unit does E } deriving (Eq, Ord)
 type D = { x: i32 } deriving (Eq.Ord)
 => main:1 error[TYP-24] `Eq`: an alias has all implementations of its type already
 => main:2 error[MODE-01] `T`: `once` is not supported yet
-=> main:3 error[EFF-38] `C`: types with effects as arguments are not supported yet
+=> main:3 error[TYP-25] `run`: `fn() -> Unit does E` does not implement `Ord`
+=> main:3 error[TYP-25] `run`: it is not possible to compare values of type `fn() -> Unit does E`
 => main:4 error[TYP-10] `Ord`: a variant is not a type; write the type it belongs to
 
 trait Show { fn show(self) -> String }

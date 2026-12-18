@@ -1,0 +1,129 @@
+import std/async with Async
+import std/clock
+
+effect Log {
+  fn write(entry: String) -> Unit
+}
+
+type Job[E] = { name: String, run: fn() -> Unit does E }
+
+impl[E] Eq for Job[E] {
+  fn eq(self, other: Self) -> Bool { self.name == other.name }
+}
+
+impl[E] Ord for Job[E] {
+  fn compare(self, other: Self) -> Ordering { self.name.compare(other.name) }
+}
+
+impl[E] Debug for Job[E] {
+  fn debug(self) -> String { "Job(${self.name})" }
+}
+
+trait Doubled {
+  fn doubled(self) -> Self
+}
+
+impl[E] Doubled for Job[E] {
+  fn doubled(self) -> Self {
+    let run = self.run
+    Job {
+      name: "${self.name}${self.name}",
+      run: fn() {
+        run()
+        run()
+      },
+    }
+  }
+}
+
+trait Each {
+  fn each[F](self, f: fn(String) -> Unit does F) -> Unit does F
+}
+
+impl[E] Each for Job[E] {
+  fn each[F](self, f: fn(String) -> Unit does F) -> Unit does F { f(self.name) }
+}
+
+type Step[E] = Wait(i32) | Work(Job[E]) deriving (Eq, Ord, Debug)
+
+type Plan[E] = { first: Step[E], rest: List[Job[E]] } deriving (Eq, Debug)
+
+opaque type Steps[E] = List[Step[E]] deriving (Eq, Debug)
+
+fn twice[T: Doubled](value: T) -> T { value.doubled().doubled() }
+
+fn run_job[E](job: Job[E]) -> Unit does E { (job.run)() }
+
+fn logged[T](body: fn() -> T does Log) -> (T, Array[String]) {
+  let mut seen: Array[String] = []
+  let value = handle body() {
+    Log.write(entry) => {
+      seen = seen.push(entry)
+      resume(())
+    }
+  }
+  (value, seen)
+}
+
+fn writing(name: String) -> Job[Log] { Job { name, run: fn() Log.write(name) } }
+
+test "an implementation with a row parameter is found for every row" {
+  let job = writing("a")
+  let pure: Job[()] = Job { name: "p", run: fn() () }
+  assert(job.doubled().name == "aa")
+  assert(pure.doubled().name == "pp")
+  assert(twice(job).name == "aaaa")
+  assert(job == writing("a"))
+  assert(job < writing("b"))
+  assert(Debug.debug(pure) == "Job(p)")
+}
+
+test "the row of a function of such an implementation comes from the call" {
+  let ((), seen) = logged(fn() writing("a").each(fn(name) Log.write("each ${name}")))
+  assert(seen == ["each a"])
+  let ((), seen) = logged(fn() run_job(twice(writing("b"))))
+  assert(seen == ["b", "b", "b", "b"])
+}
+
+test "closures of such an implementation wait when the row waits" {
+  let job: Job[(Async, Log)] = Job {
+    name: "w",
+    run: fn() {
+      Async.sleep(clock.millis(5))
+      Log.write("w")
+    },
+  }
+  let ((), seen) = logged(
+    fn() async.simulate(fn() {
+      run_job(job.doubled())
+      run_job(twice(job))
+    }),
+  )
+  assert(seen == ["w", "w", "w", "w", "w", "w"])
+}
+
+test "derived implementations need nothing from a row parameter" {
+  let (a, b) = (writing("a"), writing("b"))
+  let plan = Plan { first: Work(a), rest: [b].to_list() }
+  assert(plan == Plan { first: Work(a), rest: [b].to_list() })
+  assert(plan != Plan { first: Wait(1), rest: [b].to_list() })
+  assert(Wait(5) < Work(a))
+  assert(Work(a) < Work(b))
+  assert(Debug.debug(plan) == "Plan { first: Work(Job(a)), rest: [Job(b)] }")
+  let steps = Steps([Work(a), Wait(2)].to_list())
+  assert(Debug.debug(steps) == "[Work(Job(a)), Wait(2)]")
+}
+
+fn now_twice(job: Job[(Log, clock.Clock)]) -> Unit does (Log, clock.Clock) {
+  run_job(job.doubled())
+}
+
+test "an effect named with its module in a row argument" {
+  let job: Job[(Log, clock.Clock)] = Job { name: "c", run: fn() Log.write("c") }
+  let ((), seen) = logged(fn() {
+    handle now_twice(job) {
+      clock.Clock.now() => resume(clock.from_unix_millis(0))
+    }
+  })
+  assert(seen == ["c", "c"])
+}
