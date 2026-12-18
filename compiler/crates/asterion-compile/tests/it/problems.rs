@@ -92,9 +92,9 @@ fn opaque_types_do_not_coerce_across_modules() {
 #[test]
 fn top_level_bindings_need_their_types() {
     for (code, rule) in [
-        ("fn f(x) -> i32 { x }\n", "GRM-21"),
-        ("fn f(x: i32) { x }\n", "GRM-21"),
-        ("fn f(x: i32) does () { () }\n", "GRM-21"),
+        ("fn f(x) -> i32 { x }\n", "TYP-16"),
+        ("fn f(x: i32) { x }\n", "TYP-16"),
+        ("fn f(x: i32) does () { () }\n", "TYP-16"),
         ("let limit = 10\n", "TYP-16"),
     ] {
         let found = problems(code);

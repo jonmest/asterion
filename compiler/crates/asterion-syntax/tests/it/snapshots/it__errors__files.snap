@@ -35,7 +35,7 @@ pub
 fn f() -> Unit { }
 >>> 
 fn f() { }
->>> 1:8 GRM-21 expected `->`, found `{`
+>>> 1:8 TYP-16 a function needs the type of its result, as in `-> Unit`
 
 fn f( -> Unit { }
 >>> 1:7 GRM-21 expected a lowercase name, found `->`

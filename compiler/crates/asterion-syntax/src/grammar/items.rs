@@ -166,8 +166,12 @@ fn function(p: &mut Parser<'_>, function: Marker, body: Body) {
         p.list(SyntaxKind::RParen, param);
     }
     params.complete(p, SyntaxKind::ParamList);
-    if p.expect(SyntaxKind::Arrow) {
+    if p.continues_with(SyntaxKind::Arrow) {
+        p.bump();
         types::ty(p);
+    } else {
+        let message = "a function needs the type of its result, as in `-> Unit`";
+        p.error(SpecRule::TYP_16, message);
     }
     types::optional_row(p, types::Effects::Listed);
     if body == Body::Required || p.continues_with(SyntaxKind::LBrace) {
@@ -209,8 +213,14 @@ fn param(p: &mut Parser<'_>) {
             "modes go before the type, as in `items: local Items`",
         );
     }
+    let name = p.current_text().to_owned();
     if p.expect(SyntaxKind::LowerIdent) {
-        types::annotation(p);
+        if p.continues_with(SyntaxKind::Colon) {
+            types::annotation(p);
+        } else {
+            let message = format!("the parameter `{name}` needs a type, as in `{name}: i32`");
+            p.error(SpecRule::TYP_16, message);
+        }
         param.complete(p, SyntaxKind::Param);
     }
 }
