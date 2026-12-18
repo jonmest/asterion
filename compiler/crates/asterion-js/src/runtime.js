@@ -355,6 +355,22 @@ const $ = (() => {
     if (globalThis.process !== undefined) process.exitCode = code;
   };
 
+  // What happens with a panic in a function that foreign code calls later. A test run replaces it.
+  let reportLate = (message) => {
+    console.error(`panic: ${message}`);
+    setExitCode(101);
+  };
+
+  // Waits until the timers that foreign code has started are done, so that what they call belongs
+  // to the test that started them. Only Node says which timers there are.
+  const timersAreDone = async () => {
+    const waits = () => {
+      const active = globalThis.process?.getActiveResourcesInfo?.() ?? [];
+      return active.includes("Timeout") || active.includes("Immediate");
+    };
+    while (waits()) await new Promise((done) => setTimeout(done, 1));
+  };
+
   // Foreign code that catches a panic does not let the program go on.
   const back = () => {
     if (hasPanicked) panic("foreign code went on after a panic");
@@ -379,8 +395,7 @@ const $ = (() => {
         const isOutOfStack = error instanceof RangeError;
         if (!(error instanceof Panic) && !isOutOfStack) throw error;
         hasPanicked = true;
-        console.error(`panic: ${isOutOfStack ? "the program ran out of stack" : error.message}`);
-        setExitCode(101);
+        reportLate(isOutOfStack ? "the program ran out of stack" : error.message);
         return undefined;
       } finally {
         isRunning = false;
@@ -551,7 +566,9 @@ const $ = (() => {
 
     // Runs all tests, also after one fails. `effects` are the ways in which a test can fail.
     // A panic in a value outside of functions ends the run, as it ends a program (PRG-05).
-    test: (tests, values) => {
+    // A test is done when the timers that it started are done, and a panic in what they call
+    // is a panic of the test.
+    test: async (tests, values) => {
       const broken = problem(() => values());
       if (broken !== undefined) {
         console.error(`panic: ${broken.panic}`);
@@ -560,7 +577,11 @@ const $ = (() => {
       }
       let passed = 0;
       for (const { name, effects = [], run } of tests) {
-        const found = problem((fail) => run(Object.fromEntries(effects.map((key) => [key, fail]))));
+        let found = problem((fail) => run(Object.fromEntries(effects.map((key) => [key, fail]))));
+        reportLate = (message) => {
+          found ??= { panic: message };
+        };
+        await timersAreDone();
         if (found === undefined) {
           passed += 1;
           console.log(`ok ${name}`);

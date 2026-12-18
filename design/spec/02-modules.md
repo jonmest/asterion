@@ -53,4 +53,4 @@
     assert(try parse("anna") == Err(MissingAt))
   }
   ```
-- **[MOD-23]** A test fails if it panics or if a `Fail` reaches the end of the test unhandled; otherwise it passes. `assert(condition)`, in the prelude, panics when the condition is false. All effects other than `Fail` SHALL be handled inside the test. The test runner, which is not part of the program, notices the panic and goes on with the next test.
+- **[MOD-23]** A test fails if it panics or if a `Fail` reaches the end of the test unhandled; otherwise it passes. `assert(condition)`, in the prelude, panics when the condition is false. All effects other than `Fail` SHALL be handled inside the test. The test runner, which is not part of the program, notices the panic and goes on with the next test. A test is over only when the timers that it started through foreign code are over, and a panic in a function that foreign code calls until then is a panic of the test.

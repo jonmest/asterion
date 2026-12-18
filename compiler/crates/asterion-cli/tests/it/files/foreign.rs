@@ -4,6 +4,7 @@ use std::fs;
 
 use crate::files::folder;
 use crate::files::run::{Outcome, run};
+use crate::program;
 
 /// Runs a program with the module `main` and the JavaScript file `page.js` next to it.
 fn run_with_page(name: &str, main: &str, page: &str) -> Outcome {
@@ -311,4 +312,38 @@ fn values_that_are_passed_on_are_not_checked() {
     let message = "panic: the foreign function `with_unit` called a function with a value that \
                    is not `Unit`\n";
     assert_eq!(outcome.errors, message);
+}
+
+const TIMED: &str = r#"extern "js" from "./page.js" {
+  fn later(time: i32, run: kept fn() -> Unit) -> Unit does ()
+}
+
+test "a timer of the test fails" {
+  later(30, || assert(false))
+}
+
+test "the next test has its own timers" {
+  later(1, || assert(true))
+}
+
+test "nothing runs after a panic" {
+  later(1, || assert(false))
+  later(5, || assert(1 / 0 == 1))
+  assert(false)
+}
+"#;
+
+// [MOD-23], [FFI-23]
+#[test]
+fn a_test_waits_for_its_timers() {
+    let folder = folder::empty("foreign_timed");
+    fs::write(folder.join("src/main.ast"), TIMED).unwrap();
+    let page = "export const later = (time, run) => {\n  setTimeout(run, time);\n};\n";
+    fs::write(folder.join("src/page.js"), page).unwrap();
+    let output = program::asterion(&["test", folder.to_str().unwrap()]);
+    let expected = "failed main: a timer of the test fails: an assertion does not hold\nok main: \
+                    the next test has its own timers\nfailed main: nothing runs after a panic: an \
+                    assertion does not hold\n1 of 3 tests passed\n";
+    assert_eq!(String::from_utf8(output.stdout).unwrap(), expected);
+    assert_eq!(output.status.code(), Some(1));
 }
