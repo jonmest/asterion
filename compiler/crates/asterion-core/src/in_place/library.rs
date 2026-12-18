@@ -4,6 +4,7 @@ use asterion_span::{ItemId, UnorderedMap, UnorderedSet};
 
 use crate::built_in::BuiltIn;
 use crate::in_place::tree::Tree;
+use crate::traits::Used;
 use crate::tree::{Body, Expr, ExprId, Function, Program};
 
 /// What calls do with an array that is their first argument.
@@ -71,6 +72,12 @@ impl Library {
             ),
         };
         is_reader && arguments.first() == Some(&read)
+    }
+
+    /// The built-in function that a call of a function runs, if the function only calls it.
+    pub(super) fn wrapped(&self, used: &Used) -> Option<BuiltIn> {
+        let function = self.wrappers.get(&used.function).copied();
+        function.filter(|_| used.member.is_none())
     }
 
     /// What a call runs, if it calls a function or a built-in function.

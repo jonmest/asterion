@@ -315,6 +315,15 @@ fn changing_elements_in_a_loop_takes_time_in_proportion_to_the_length() {
     assert!(took < 20000, "200,000 changes of elements took {took} ms");
 }
 
+// [EXP-07]
+#[test]
+fn pushing_from_a_closure_in_a_loop_takes_time_in_proportion_to_the_length() {
+    let start = "zeros.to_array().take(0)";
+    let change = "let add = fn(n: usize) { items = items.push(n) }\n    add(i)";
+    let took = time_of_array_loop("run_array_closure_pushes", start, change);
+    assert!(took < 20000, "200,000 pushes from a closure took {took} ms");
+}
+
 const FOREIGN: &str = "extern \"js\" from \"./page.js\" {\n  fn go() -> Unit does ()\n}\n\
                        fn main() -> Unit { go() }\ntest \"a\" { go() }\n";
 

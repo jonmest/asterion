@@ -1,0 +1,53 @@
+---
+source: crates/asterion-compile/tests/it/core.rs
+expression: "core(\"\neffect Emit { fn item(n: i32) -> Unit }\nfn collected(body: fn() -> Unit does Emit) -> Array[i32] {\n  let mut items: Array[i32] = []\n  handle body() {\n    Emit.item(n) => {\n      items = items.push(n)\n      items[0] = items[0] + n\n      resume(())\n    }\n  }\n  items\n}\nfn resumed(body: fn() -> Unit does Emit) -> Array[i32] {\n  let mut items: Array[i32] = []\n  handle {\n    body()\n    items = items.push({ Emit.item(0); 1 })\n  } {\n    Emit.item(n) => {\n      let old = items\n      resume(())\n      items = old.push(n)\n    }\n  }\n  items\n}\nfn closures() -> Array[i32] {\n  let mut items = [1]\n  let add = fn(n: i32) { items = items.push(n) }\n  add(2)\n  items = items.push({ add(3); 4 })\n  items\n}\n\")"
+---
+fn collected(#0 body: fn() -> Unit does Emit) {
+  let mut #1 items: Array[i32] = Array[i32].of()
+  handle #0() with #5 {
+    #5 handler: Emit
+      item(#2 n: i32) => {
+        #1 = array_push_owned(#1, #2)
+        {
+          let #4 old: Array[i32] = #1
+          let #3 position: usize = 0usize
+          #1 = array_with_owned(#4, #3, i32.add(array_element(#1, 0usize, "main.ast:8"), #2), "main.ast:8")
+        }
+        resume(())
+      }
+  }
+  array_share(#1)
+}
+fn resumed(#0 body: fn() -> Unit does Emit) {
+  let mut #1 items: Array[i32] = Array[i32].of()
+  handle {
+    #0() with #4
+    #1 = push[i32](#1, {
+      perform Emit.item(0i32) with #4
+      1i32
+    })
+    ()
+  } {
+    #4 handler: Emit
+      item(#2 n: i32) => {
+        let #3 old: Array[i32] = #1
+        resume(())
+        #1 = push[i32](#3, #2)
+        ()
+      }
+  }
+  #1
+}
+fn closures() {
+  let mut #0 items: Array[i32] = Array[i32].of(1i32)
+  let #2 add: fn(i32) -> Unit = fn(#1 n: i32) {
+    #0 = array_push_owned(#0, #1)
+    ()
+  }
+  #2(2i32)
+  #0 = push[i32](array_share(#0), {
+    #2(3i32)
+    4i32
+  })
+  array_share(#0)
+}

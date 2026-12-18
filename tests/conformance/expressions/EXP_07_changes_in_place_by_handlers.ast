@@ -1,0 +1,251 @@
+// An array in a `mut` variable that clauses of a handler or closures change may be changed in
+// place, but nobody else may see the change (EXP-07). Each test first changes the array once, so
+// that the later changes could happen in place, and then looks at every other name that had it.
+
+import std/async with Async
+import std/clock with Duration
+
+type Box = { items: Array[i32] }
+
+effect Emit {
+  fn item(n: i32) -> Unit
+}
+
+effect Ask {
+  fn number() -> i32
+}
+
+fn emitted(count: i32) -> Unit does Emit {
+  for i in 0..count { Emit.item(i) }
+}
+
+fn boxed(items: Array[i32]) -> Box { Box { items: items } }
+
+test "the code after the handler reads what the clauses collected" {
+  let mut items = [9]
+  items = items.push(8)
+  let before = items
+  handle emitted(4) {
+    Emit.item(n) => {
+      items = items.push(n)
+      resume(())
+    }
+  }
+  let after = items
+  items = items.push(10)
+  items[0] = 0
+  assert(before == [9, 8] && after == [9, 8, 0, 1, 2, 3] && items == [0, 8, 0, 1, 2, 3, 10])
+}
+
+test "a clause puts the array into a record and changes it again" {
+  let mut items = [9]
+  items = items.push(8)
+  let mut stored: Array[Box] = []
+  handle emitted(3) {
+    Emit.item(n) => {
+      items = items.push(n)
+      stored = stored.push(boxed(items))
+      items[0] = n
+      resume(())
+    }
+  }
+  let seen = stored.map(fn(box) box.items)
+  assert(seen == [[9, 8, 0], [0, 8, 0, 1], [1, 8, 0, 1, 2]] && items == [2, 8, 0, 1, 2])
+}
+
+test "a clause resumes between reading the variable and changing it" {
+  let mut items = [9]
+  items = items.push(8)
+  handle emitted(3) {
+    Emit.item(n) => {
+      let old = items
+      resume(())
+      items = old.push(n)
+    }
+  }
+  assert(items == [9, 8, 0])
+  let mut more = [9]
+  more = more.push(8)
+  let total = handle { Ask.number() + Ask.number() } {
+    Ask.number() => {
+      more = more.push(resume(1))
+      0
+    }
+  }
+  assert(total == 0 && more == [9, 8, 0])
+}
+
+test "a closure reads the array later" {
+  let mut items = [9]
+  items = items.push(8)
+  let read = fn() items
+  handle emitted(2) {
+    Emit.item(n) => {
+      items = items.push(n)
+      resume(())
+    }
+  }
+  let seen = read()
+  items[0] = 0
+  items = items.push(5)
+  assert(seen == [9, 8, 0, 1] && read() == [0, 8, 0, 1, 5])
+}
+
+test "a closure changes the array while a change waits" {
+  let mut items = [9]
+  items = items.push(8)
+  let add = fn(n: i32) { items = items.push(n) }
+  handle emitted(2) {
+    Emit.item(n) => {
+      items = items.push({
+        add(7)
+        n
+      })
+      resume(())
+    }
+  }
+  assert(items == [9, 8, 0, 1])
+}
+
+test "a function that only reads the array calls a closure that changes it" {
+  let mut items = [1, 2]
+  items = items.push(3)
+  let found = items.position(fn(x) {
+    if x < 3 { items = items.push(10) }
+    x == 10
+  })
+  assert(found == None && items == [1, 2, 3, 10, 10])
+}
+
+test "a clause gives the array to a function that keeps it" {
+  let mut items = [9]
+  items = items.push(8)
+  let mut boxes: Array[Box] = []
+  handle emitted(2) {
+    Emit.item(n) => {
+      boxes = boxes.push(boxed(items))
+      items = items.push(n)
+      resume(())
+    }
+  }
+  items[0] = 0
+  assert(boxes.map(fn(box) box.items) == [[9, 8], [9, 8, 0]] && items == [0, 8, 0, 1])
+}
+
+test "nested handlers change the same variable" {
+  let mut items = [9]
+  items = items.push(8)
+  let mut inner: Array[Array[i32]] = []
+  let last = handle {
+    emitted(2)
+    Ask.number()
+  } {
+    Emit.item(n) => {
+      items = items.push(n)
+      handle {
+        let a = Ask.number()
+        items = items.push(a)
+      } {
+        Ask.number() => {
+          inner = inner.push(items)
+          items[0] = n
+          resume(n * 10)
+        }
+      }
+      resume(())
+    }
+    Ask.number() => {
+      items = items.push(-1)
+      7
+    }
+  }
+  assert(last == 7 && inner == [[9, 8, 0], [0, 8, 0, 0, 1]] && items == [1, 8, 0, 0, 1, 10, -1])
+}
+
+test "a clause runs for two tasks of a scope" {
+  let items = async.simulate(fn() {
+    let mut items = [9]
+    items = items.push(8)
+    handle {
+      async.scope(fn(s) {
+        let first = s.spawn(fn() {
+          Emit.item(1)
+          Emit.item(3)
+        })
+        let second = s.spawn(fn() {
+          Emit.item(2)
+          Emit.item(4)
+        })
+        first.wait()
+        second.wait()
+      })
+    } {
+      Emit.item(n) => {
+        let old = items
+        Async.sleep(Duration.millis(10))
+        items = old.push(n)
+        items = items.push(n * 10)
+        resume(())
+      }
+    }
+    items
+  })
+  assert(items == [9, 8, 2, 20, 4, 40])
+}
+
+test "a clause waits inside of the change" {
+  let items = async.simulate(fn() {
+    let mut items = [9]
+    items = items.push(8)
+    handle {
+      async.scope(fn(s) {
+        let first = s.spawn(fn() { Emit.item(1) })
+        let second = s.spawn(fn() { Emit.item(2) })
+        first.wait()
+        second.wait()
+      })
+    } {
+      Emit.item(n) => {
+        items = items.push({
+          Async.sleep(Duration.millis(10))
+          n
+        })
+        resume(())
+      }
+    }
+    items
+  })
+  assert(items == [9, 8, 2])
+}
+
+test "deferred code and the result of the handler read the array" {
+  let mut items = [9]
+  items = items.push(8)
+  let mut deferred: Array[i32] = []
+  let finished = handle {
+    defer { deferred = items }
+    emitted(2)
+  } {
+    Emit.item(n) => {
+      items = items.push(n)
+      resume(())
+    }
+    return _ => items
+  }
+  items = items.push(5)
+  assert(deferred == [9, 8, 0, 1] && finished == [9, 8, 0, 1] && items == [9, 8, 0, 1, 5])
+}
+
+test "the position of a read changes the array" {
+  let mut items = [1, 2]
+  items = items.push(3)
+  let first = items[{
+    items[0] = 5
+    0
+  }]
+  let second = items.get({
+    items[1] = 7
+    1
+  })
+  assert(first == 1 && second == Some(2) && items == [5, 7, 3])
+}

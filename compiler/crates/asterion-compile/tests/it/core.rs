@@ -189,6 +189,48 @@ fn shared() -> Array[i32] {
     ));
 }
 
+// [EXP-07]
+#[test]
+fn arrays_that_clauses_and_closures_change_in_place() {
+    assert_snapshot!(core(
+        "
+effect Emit { fn item(n: i32) -> Unit }
+fn collected(body: fn() -> Unit does Emit) -> Array[i32] {
+  let mut items: Array[i32] = []
+  handle body() {
+    Emit.item(n) => {
+      items = items.push(n)
+      items[0] = items[0] + n
+      resume(())
+    }
+  }
+  items
+}
+fn resumed(body: fn() -> Unit does Emit) -> Array[i32] {
+  let mut items: Array[i32] = []
+  handle {
+    body()
+    items = items.push({ Emit.item(0); 1 })
+  } {
+    Emit.item(n) => {
+      let old = items
+      resume(())
+      items = old.push(n)
+    }
+  }
+  items
+}
+fn closures() -> Array[i32] {
+  let mut items = [1]
+  let add = fn(n: i32) { items = items.push(n) }
+  add(2)
+  items = items.push({ add(3); 4 })
+  items
+}
+"
+    ));
+}
+
 // [EXP-32]
 #[test]
 fn deferred_code() {

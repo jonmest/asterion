@@ -24,15 +24,15 @@ fn grown(#0 count: usize) {
 }
 fn shared() {
   let mut #0 items: Array[i32] = Array[i32].of(1i32)
-  let #1 read: fn() -> Array[i32] = fn() #0
-  #0 = push[i32](#0, 2i32)
+  let #1 read: fn() -> Array[i32] = fn() array_share(#0)
+  #0 = array_push_owned(#0, 2i32)
   {
-    let #4 old: Array[i32] = #0
+    let #4 old: Array[i32] = array_share(#0)
     let #2 position: usize = 0usize
     #0 = array_with(#4, #2, {
       {
         let #3 position: usize = 1usize
-        #0 = array_with(#0, #3, 3i32, "main.ast:18")
+        #0 = array_with_owned(#0, #3, 3i32, "main.ast:18")
       }
       4i32
     }, "main.ast:18")

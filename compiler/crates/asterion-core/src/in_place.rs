@@ -6,15 +6,18 @@
 //! program runs: the target marks an array that only one variable can reach, and changes only such
 //! an array in place. This finds the variables where the mark can be trusted, and the code that
 //! keeps it right:
-//! - The variable is `mut` and holds an array, and no closure, clause of a handler, or deferred
-//!   code uses it. So only the code around it reads and changes it, one step after another, and a
-//!   call can neither read nor change it.
-//! - A change reads the old array straight from the variable, and no other change of the variable
-//!   is inside of it. The changes are [`BuiltIn::ArrayPushOwned`] and the others like it.
+//! - The variable is `mut` and holds an array. Closures, clauses of handlers, and deferred code
+//!   may use it too: they are in the same body, so all reads and changes are known.
+//! - A change reads the old array straight from the variable, and nothing between that read and
+//!   the change can change the variable. The changes are [`BuiltIn::ArrayPushOwned`] and the others
+//!   like it. If only the code of the block changes the variable, that means no change of it is
+//!   inside. If clauses change it, also no operation, `resume`, or call with effects. If closures
+//!   change it, also no call at all.
 //! - Every other read gives the array to someone else, so it goes through
 //!   [`BuiltIn::ArrayShare`], which takes the mark away. Reading an element or the length keeps
-//!   nothing, so it does not.
+//!   nothing, so it does not, as long as nothing can change the variable during the read.
 
 mod library;
 mod tree;
+mod users;
 mod variables;

@@ -22,13 +22,39 @@ Measured under Node 26, with the same loop for `items[i] = x`:
 
 ## Choice
 The program marks, while it runs, the arrays that only one variable can reach, and changes only those in place. The compiler decides where the mark can be trusted:
-- **Which variables:** a `let mut` variable that holds an array, and that no closure, clause of a handler, `return` clause, or `defer` uses. Only the code of its own function then reads and changes it, one step after another. No call can reach it, and no other task.
-- **Which changes:** `x = x.push(v)`, `x = x.set(i, v)`, `x = x.concat(other)`, and `x[i] = v`, where nothing inside changes `x` again. They become `array_push_owned` and the others like it: if the old array has the mark, it is changed and kept; otherwise the result is a copy with the mark.
-- **Every other read** of such a variable goes through `array_share`, which takes the mark away: passing it to a function, putting it into a record or another array, giving it to foreign code or to `resume`, `let a = x`, and returning it. A read that only gives the array to `items[i]`, `len`, or a function that only reads elements or the length of its first parameter, such as `get` and `contains`, keeps nothing and leaves the mark.
+- **Which variables:** a `let mut` variable that holds an array. Closures, clauses of handlers, `return` clauses, and `defer` may use it too: they are part of the same function, so the compiler sees every read and every change. No other function can reach the variable, and no other task (`[EFF-31]`).
+- **Which changes:** `x = x.push(v)`, `x = x.set(i, v)`, `x = x.concat(other)`, and `x[i] = v`, where nothing between the read of the old array and the change can change `x`. They become `array_push_owned` and the others like it: if the old array has the mark, it is changed and kept; otherwise the result is a copy with the mark. What "nothing can change `x`" means depends on who changes it:
+  - Only the code of its own block: no change of `x` is inside.
+  - Also clauses of a handler: in addition, no operation, no `resume`, no `handle`, no `defer`, and no call that has effects. A clause runs only for an operation, and a call without effects cannot reach one. A task that waits does so through an operation of `Async`, so two clauses cannot take turns between the read and the change.
+  - Also closures or `defer`: in addition, no call at all, because any call may get the closure.
+- **Every other read** of such a variable goes through `array_share`, which takes the mark away: passing it to a function, putting it into a record or another array, giving it to foreign code or to `resume`, `let a = x`, and returning it. A read that only gives the array to `items[i]`, `len`, or a function that only reads elements or the length of its first parameter, such as `get` and `contains`, keeps nothing and leaves the mark, if nothing can change `x` during that call by the same measure as above. Otherwise `items.any(fn(x) { items = items.push(x); false })` would see its own changes.
 - An array starts without the mark, so the first change after the variable gets an array, from wherever, makes one copy.
 - The mark is membership in a `WeakSet` of the runtime: a set of JavaScript that does not keep its members alive. The arrays themselves get no extra field, so foreign code sees ordinary JavaScript arrays (`[FFI-23]`).
 
-This is in `asterion-core/src/in_place/`, after a program becomes Core, so every target gets it. The tests in `tests/conformance/expressions/EXP_07_changes_in_place.ast` and `tests/conformance/ffi/FFI_23_arrays_that_javascript_keeps.ast` change an array after it went to each kind of place, and two tests in `asterion-cli` fail if 200,000 changes take more than 3 seconds.
+This is in `asterion-core/src/in_place/`, after a program becomes Core, so every target gets it. The tests in `tests/conformance/expressions/EXP_07_changes_in_place.ast`, `EXP_07_changes_in_place_by_handlers.ast`, and `tests/conformance/ffi/FFI_23_arrays_that_javascript_keeps.ast` change an array after it went to each kind of place, and three tests in `asterion-cli` fail if 200,000 changes, one of them from a closure, take too long.
+
+### Handlers and closures
+Added on 2026-12-19. A handler that collects into an array, as in
+
+```ml
+let mut items: Array[i32] = []
+handle body() {
+  Emit.item(n) => {
+    items = items.push(n)
+    resume(())
+  }
+}
+```
+
+copied the array at each operation, because the clause uses `items`. For 20,000 operations under Node 26 on a busy machine, the best of three runs:
+
+| | before | now |
+|---|---|---|
+| this handler | 849 ms (849 to 982) | 5 ms (5 to 9) |
+| the same handler with a `List` and `reverse` | 8 ms | 11 ms |
+| a loop that pushes | 3 ms | 4 ms |
+
+The same change made `items = items.push(x)` in place where a closure that only reads `items` exists, and it found a mistake: `items[{ items[0] = 5; 0 }]` read the element after the change, because the read of `items` kept the mark while the position changed it. Such a read now goes through `array_share`.
 
 ## What we did not choose
 - **Only at compile time:** a change happens in place only where the compiler can prove that the array is fresh and nobody has it. That needs the order of all reads and changes through loops, `break`, and handlers, and a variable that gets its array from a call, as in `let mut grid = zeros.to_array()`, could never be changed in place, because nothing says that the result is fresh. The mark gets both with less code: the compiler only finds the reads that give the array away.
@@ -40,10 +66,12 @@ This is in `asterion-core/src/in_place/`, after a program becomes Core, so every
 ## Costs
 - An array that is never changed in this way costs nothing: no mark, and no code.
 - A variable that is changed in place pays a look into the set for each change, and a removal from it for each read that gives the array away.
-- A loop that gives the array away in each round, as in `for i in 0..n { items = items.push(i); log(items) }`, still copies in each round. So does a variable that a closure or a handler uses, and a change inside of a record, as in `order.lines[i] = x`, where only the outer value is a variable.
-- The compiler knows the functions that only read their first parameter by looking at their Core, not at their type. A function of another kind, such as one that takes a `local` array, is treated as one that keeps it.
+- A loop that gives the array away in each round, as in `for i in 0..n { items = items.push(i); log(items) }`, still copies in each round. So does a change inside of a record, as in `order.lines[i] = x`, where only the outer value is a variable. A handler that keeps open elements in a stack of records, as `examples/ui/src/tree.ast` would with arrays, therefore still copies: the array version of it took 1,061 ms for 20,000 elements, against 152 ms with lists.
+- A change whose new value comes from a call with effects, in a variable that a clause changes, copies, as in `items = items.push(render(x))` where `render` performs an operation. So does every change of a variable that a closure changes, if the new value comes from a call. Writing `let next = render(x)` first, and then `items = items.push(next)`, makes it in place.
+- A clause that reads the variable, resumes or waits, and then changes it, as in `let old = items; resume(()); items = old.push(n)`, copies, because `old` is given away.
+- The compiler knows the functions that only read their first parameter by looking at their Core, not at their type. A function of another kind, such as one that takes a `local` array, is treated as one that keeps it. Core has no modes, and a `local` parameter would not be enough by itself: the function may put the array into a `mut` variable of its own (`[MODE-05]`) and change that in place, which would change the array of the caller.
 - Core has four more built-in functions, which only this step makes. Every target needs them.
 
 ## Reconsider if
 - A target for machine code arrives, which can count names exactly. It could keep the same built-in functions and decide differently inside them.
-- Changes inside of records, or variables that closures use, turn out to matter in real programs.
+- Changes inside of records turn out to matter in real programs, such as a stack of open elements in a handler.

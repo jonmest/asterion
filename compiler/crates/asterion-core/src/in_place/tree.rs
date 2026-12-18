@@ -118,7 +118,7 @@ fn here(ids: impl IntoIterator<Item = ExprId>) -> Vec<Link> {
 }
 
 /// The expressions directly inside of one.
-fn children(expr: &Expr) -> Vec<Link> {
+pub(super) fn children(expr: &Expr) -> Vec<Link> {
     match expr {
         Expr::Literal(_)
         | Expr::Variable(_)

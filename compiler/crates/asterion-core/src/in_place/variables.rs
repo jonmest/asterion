@@ -4,7 +4,8 @@ use asterion_span::UnorderedMap;
 
 use crate::built_in::BuiltIn;
 use crate::in_place::library::Library;
-use crate::in_place::tree::{self, Link, Reach, Tree};
+use crate::in_place::tree::{self, Tree};
+use crate::in_place::users::{self, Changers, Region};
 use crate::pattern::Pattern;
 use crate::tree::{Body, Effects, Expr, ExprId, Program, VariableId};
 use crate::ty::Ty;
@@ -110,12 +111,18 @@ impl<'body> Code<'body> {
     fn plan(&self) -> Plan {
         let mut plan = Plan::default();
         for (variable, _) in self.body.variables.iter() {
-            let Some(changes) = self.changes_in_place(variable) else {
+            let Some(region) = self.region(variable) else {
                 continue;
             };
+            let changes = self.changes.get(&variable).into_iter().flatten();
+            let changes = changes.filter_map(|assign| self.change(&region, *assign));
+            let changes: Vec<Change> = changes.collect();
+            if changes.is_empty() {
+                continue;
+            }
             let receivers: Vec<ExprId> = changes.iter().map(|change| change.receiver).collect();
             for read in self.reads.get(&variable).into_iter().flatten() {
-                if !receivers.contains(read) && !self.keeps_nothing(*read) {
+                if !receivers.contains(read) && !self.keeps_nothing(&region, *read) {
                     plan.shared.push(*read);
                 }
             }
@@ -124,47 +131,33 @@ impl<'body> Code<'body> {
         plan
     }
 
-    /// The changes of a variable that may happen in place, if there are any.
-    fn changes_in_place(&self, variable: VariableId) -> Option<Vec<Change>> {
+    /// A `mut` variable that holds an array, and the code that changes it.
+    fn region(&self, variable: VariableId) -> Option<Region<'_>> {
         let declared = &self.body.variables[variable];
         if !declared.is_mutable || !matches!(declared.ty, Ty::Array(_)) {
             return None;
         }
         let block = *self.blocks.get(&variable)?;
+        let reached = |used: &ExprId| users::reached(&self.tree, self.body, *used, block);
         let reads = self.reads.get(&variable).into_iter().flatten();
-        let changes = self.changes.get(&variable).into_iter().flatten();
-        let mut uses = reads.chain(changes.clone());
-        if !uses.all(|used| self.runs_in(*used, block)) {
+        if !reads.map(reached).all(|found| found.is_some()) {
             return None;
         }
-        let found = changes.filter_map(|assign| self.change(variable, *assign));
-        let found: Vec<Change> = found.collect();
-        (!found.is_empty()).then_some(found)
-    }
-
-    /// Whether code runs as a part of a block, and not later, as a closure does.
-    fn runs_in(&self, mut expr: ExprId, block: ExprId) -> bool {
-        while expr != block {
-            if self.tree.is_repeated(expr) {
-                return false;
-            }
-            match self.tree.link(expr) {
-                Some(Link {
-                    expr: parent,
-                    reach: Reach::Here,
-                }) => expr = parent,
-                Some(Link {
-                    reach: Reach::Later,
-                    ..
-                })
-                | None => return false,
-            }
+        let mut changers = Changers::Block;
+        for assign in self.changes.get(&variable).into_iter().flatten() {
+            changers = changers.max(reached(assign)?);
         }
-        true
+        Some(Region {
+            body: self.body,
+            library: self.library,
+            variable,
+            changers,
+        })
     }
 
-    /// `items = items.push(x)`, `items = items.set(i, x)`, or `items[i] = x`.
-    fn change(&self, variable: VariableId, assign: ExprId) -> Option<Change> {
+    /// `items = items.push(x)`, `items = items.set(i, x)`, or `items[i] = x`, where nothing between
+    /// the read of the old array and the change can change the variable.
+    fn change(&self, region: &Region<'_>, assign: ExprId) -> Option<Change> {
         let Expr::Assign { value: call, .. } = self.body.expressions[assign] else {
             return None;
         };
@@ -173,8 +166,8 @@ impl<'body> Code<'body> {
         let Expr::Variable(read) = self.body.expressions[receiver] else {
             return None;
         };
-        if read == variable {
-            let is_alone = !self.is_changed_inside(variable, call, assign);
+        if read == region.variable {
+            let is_alone = !region.may_change(call, None);
             return is_alone.then_some(Change {
                 receiver,
                 call,
@@ -188,11 +181,12 @@ impl<'body> Code<'body> {
         };
         let copy = steps.iter().find(|step| {
             self.body.patterns[step.pattern] == Pattern::Variable(read, None)
-                && self.body.expressions[step.value] == Expr::Variable(variable)
+                && self.body.expressions[step.value] == Expr::Variable(region.variable)
         })?;
         let mut copies = self.reads.get(&read).into_iter().flatten();
-        let is_alone = copies.all(|copied| *copied == receiver || self.keeps_nothing(*copied))
-            && !self.is_changed_inside(variable, block, assign);
+        let is_alone = copies
+            .all(|copied| *copied == receiver || self.keeps_nothing(region, *copied))
+            && !region.may_change(block, Some(assign));
         is_alone.then_some(Change {
             receiver: copy.value,
             call,
@@ -200,28 +194,15 @@ impl<'body> Code<'body> {
         })
     }
 
-    /// Whether code changes a variable anywhere inside, other than with `assign`.
-    fn is_changed_inside(&self, variable: VariableId, code: ExprId, assign: ExprId) -> bool {
-        let mut changes = self.changes.get(&variable).into_iter().flatten();
-        changes.any(|other| *other != assign && self.is_inside(*other, code))
-    }
-
-    fn is_inside(&self, mut expr: ExprId, code: ExprId) -> bool {
-        while expr != code {
-            let Some(parent) = self.tree.parent(expr) else {
-                return false;
-            };
-            expr = parent;
-        }
-        true
-    }
-
-    /// Whether a read of an array only gives it to a call that reads elements or the length.
-    fn keeps_nothing(&self, read: ExprId) -> bool {
+    /// Whether a read of an array only gives it to a call that reads elements or the length, and
+    /// nothing changes the variable while the call has the array.
+    fn keeps_nothing(&self, region: &Region<'_>, read: ExprId) -> bool {
         let parent = self
             .tree
             .parent(read)
             .filter(|_| !self.tree.is_repeated(read));
-        parent.is_some_and(|parent| self.library.only_reads(self.body, parent, read))
+        parent.is_some_and(|parent| {
+            self.library.only_reads(self.body, parent, read) && !region.may_change(parent, None)
+        })
     }
 }
