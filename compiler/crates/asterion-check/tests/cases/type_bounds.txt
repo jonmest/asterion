@@ -1,0 +1,63 @@
+type Sorted[T: Ord] = { items: Array[T] }
+fn first[T](sorted: Sorted[T]) -> Option[T] { sorted.items.first() }
+----
+type Sorted[T: Ord] = { items: Array[T] }
+fn run(sorted: Sorted[fn() -> i32]) -> Unit { () }
+----
+type Sorted[T: Ord] = { items: Array[T] }
+fn deep(sorted: Option[Sorted[Array[fn() -> i32]]]) -> Unit { () }
+----
+type Sorted[T: Ord] = { items: Array[T] }
+fn make() -> Unit { let _ = Sorted { items: [fn() 1] } }
+----
+type Sorted[T: Ord] = { items: Array[T] }
+fn make[T](item: T) -> Unit { let _ = Sorted { items: [item] } }
+----
+type Tree[K: Ord] = Leaf | Node(K)
+fn make() -> Unit {
+  let _ = Node(fn() 1)
+  let leaf = Leaf
+  let _: Tree[fn() -> i32] = leaf
+}
+----
+type Sorted[T: Ord] = { items: Array[T] }
+fn make() -> Unit { let _: Option[Sorted[fn() -> i32]] = None }
+----
+type Sorted[T: Ord] = { items: Array[T] }
+fn make() -> Unit { let _ = fn(sorted: Sorted[fn() -> i32]) sorted }
+----
+type Sorted[T: Ord] = { items: Array[T] }
+trait Describe { fn describe(self) -> String }
+impl[T] Describe for Sorted[T] { fn describe(self) -> String { "" } }
+----
+type Sorted[T: Ord] = { items: Array[T] }
+type Any[T] = Sorted[T]
+----
+type Sorted[T: Ord] = { items: Array[T] }
+type Inside[T] = { sorted: Sorted[T] }
+type Choice[T] = One(Sorted[T]) | Other
+----
+type Same[T: Eq] = (T, T)
+fn run(pair: Same[fn() -> i32]) -> Unit { () }
+----
+type Sorted[T: Ord] = { items: Array[T] }
+trait Holds { fn held(self) -> Sorted[Self] }
+----
+type Total[I: Iter[Item = i32]] = { numbers: I }
+fn run(total: Total[Array[String]]) -> Unit { () }
+fn make() -> Unit { let _ = Total { numbers: ["a"] } }
+----
+type Job[E: Ord] = { run: fn() -> Unit does E }
+----
+effect Cache[K: Ord] { fn get(key: K) -> Option[String] }
+fn get[K](key: K) -> Option[String] does Cache[K] { Cache.get(key) }
+----
+effect Cache[K: Ord] { fn get(key: K) -> Option[String] }
+fn get() -> Option[String] { handle Cache.get(fn() 1) { Cache.get(_) => resume(None) } }
+----
+type Sorted[T: Ord] = { items: Array[T] }
+effect Store { fn put[T](items: Sorted[T]) -> Unit }
+----
+type Firsts[I: Iter] = { first: Option[I.Item] }
+type Opt[I: Iter] = Option[I.Item]
+type Wrapped[I: Iter] = One(Opt[I]) | Other

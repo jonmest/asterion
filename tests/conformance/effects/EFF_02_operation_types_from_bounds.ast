@@ -1,0 +1,93 @@
+// A type parameter of an operation can have a bound that fixes a type, as in `Iter[Item = i32]`,
+// and the signature of an operation can name such a type, as in `I.Item`. A clause knows what the
+// bound fixes, and nothing more.
+
+import std/async with Async
+import std/clock with Duration
+
+effect Numbers {
+  fn total[I: Iter[Item = i32]](items: I) -> i32
+  fn first[I: Iter](items: I) -> Option[I.Item]
+}
+
+fn use_numbers() -> (i32, Option[String], Option[i32]) does Numbers {
+  let few: List[i32] = [4, 5]
+  let sum = Numbers.total([1, 2, 3]) + Numbers.total(few)
+  (sum, Numbers.first(["a", "b"]), Numbers.first(few))
+}
+
+fn total_of[I: Iter[Item = i32]](items: I) -> i32 does Numbers { Numbers.total(items) }
+
+fn first_of[I: Iter](items: I) -> Option[I.Item] does Numbers { Numbers.first(items) }
+
+fn counted[R, E](code: fn() -> R does (Numbers, E)) -> (R, Array[String]) does E {
+  let mut log: Array[String] = []
+  let result = handle code() {
+    Numbers.total(items) => {
+      let mut sum = 0
+      for item in items { sum = sum + item }
+      let rest = resume(sum)
+      log = log.push("total ${sum}")
+      rest
+    }
+    Numbers.first(items) => {
+      let mut found = None
+      for item in items { if found.is_none() { found = Some(item) } }
+      resume(found)
+    }
+  }
+  (result, log)
+}
+
+test "a clause knows the type that a bound fixes, and can work after resume" {
+  let (result, log) = counted(use_numbers)
+  assert(result == (15, Some("a"), Some(4)))
+  assert(log == ["total 9", "total 6"])
+}
+
+test "a generic function passes on its own bounds" {
+  let (result, log) = counted(fn() (total_of([7, 8]), first_of([true])))
+  assert(result == (15, Some(true)))
+  assert(log == ["total 15"])
+}
+
+effect Collect[T] {
+  fn all[I: Iter[Item = T]](items: I) -> Array[T]
+}
+
+fn collected() -> Array[String] does Collect[String] {
+  let words: List[String] = ["x", "y"]
+  Collect.all(words).concat(Collect.all(["z"]))
+}
+
+test "a bound of an operation can fix a type to a type parameter of the effect" {
+  let result = handle collected() {
+    Collect.all(items) => {
+      let mut all: Array[String] = []
+      for item in items { all = all.push("${item}!") }
+      resume(all)
+    }
+  }
+  assert(result == ["x!", "y!", "z!"])
+}
+
+fn slow_numbers() -> (i32, Option[String], Option[i32]) does Async {
+  handle use_numbers() {
+    Numbers.total(items) => {
+      Async.sleep(Duration.millis(3))
+      let mut sum = 0
+      for item in items { sum = sum + item }
+      resume(sum * 10)
+    }
+    Numbers.first(items) => {
+      Async.sleep(Duration.millis(1))
+      let mut found = None
+      for item in items { if found.is_none() { found = Some(item) } }
+      resume(found)
+    }
+  }
+}
+
+test "a clause for such an operation can wait" {
+  assert(async.simulate(slow_numbers) == (150, Some("a"), Some(4)))
+}

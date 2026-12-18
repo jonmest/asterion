@@ -5,8 +5,45 @@ effect Twice { fn get[T, T]() -> T }
 effect Keep { fn keep[once T](value: T) -> Unit }
 ----
 effect Fixed { fn run[I: Iter[Item = i32]](items: I) -> Unit }
+fn a() -> Unit does Fixed { Fixed.run(["a"]) }
 ----
-effect Inner { fn item[I: Iter](items: I) -> I.Item }
+effect Fixed { fn run[I: Iter[Size = i32]](items: I) -> Unit }
+----
+effect Fixed { fn run[I: Iter[Item = i32]](items: I) -> Unit }
+fn a() -> Unit {
+  handle Fixed.run([1]) {
+    Fixed.run(items) => {
+      for item in items { let _: String = item }
+      resume(())
+    }
+  }
+}
+----
+effect Inner { fn item[I: Iter](items: I) -> Option[I.Item] }
+fn a() -> Option[String] does Inner { Inner.item([1]) }
+----
+effect Inner { fn item[I: Iter](items: I) -> Option[I.Item] }
+fn a() -> Unit {
+  let _ = handle Inner.item([1]) {
+    Inner.item(items) => {
+      let mut sum = 0
+      for item in items { sum = sum + item }
+      resume(None)
+    }
+  }
+}
+----
+effect Inner { fn item[I: Iter](items: I) -> Option[I.Item] }
+fn a() -> Unit {
+  let mut saved = []
+  let _ = handle Inner.item([1]) {
+    Inner.item(items) => {
+      for item in items { saved = [item] }
+      resume(None)
+    }
+  }
+  let _ = saved
+}
 ----
 effect Rows { fn run[E](code: fn() -> Unit does E) -> Unit }
 ----

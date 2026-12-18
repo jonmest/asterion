@@ -47,6 +47,7 @@ impl Checker<'_, '_> {
             }
         };
         self.found.created.insert(id, instance.creator);
+        self.found.named.extend(instance.with_bounds);
         let Content::Labeled(fields) = instance.content else {
             let name = self.text(instance.name);
             let message = if let Content::Nothing = instance.content {

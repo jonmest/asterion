@@ -127,6 +127,13 @@ impl Search<'_, '_> {
     }
 
     fn of_parameter(&mut self, parameter: ParamId, wanted: Associated) -> Answer {
+        let mut fixed = self.unifier.fixed.iter();
+        let in_clause = fixed.find(|fixed| {
+            fixed.parameter == parameter && fixed.by == wanted.by && fixed.name == wanted.name
+        });
+        if let Some(fixed) = in_clause {
+            return Answer::Is(fixed.ty);
+        }
         let signature = self.signature;
         let generic = signature.generics.get(parameter.position());
         let bounds = generic.map_or(&[][..], |generic| &generic.bounds);
@@ -242,17 +249,31 @@ impl Search<'_, '_> {
         signature: &Signature,
         arguments: &[TyId],
     ) -> Result<bool, Missing> {
+        Ok(self.wrong_fixed_types(signature, arguments)?.is_none())
+    }
+
+    /// The first type that the bounds of a declaration fix and that is another one for these type
+    /// arguments.
+    pub(crate) fn wrong_fixed_types(
+        &mut self,
+        signature: &Signature,
+        arguments: &[TyId],
+    ) -> Result<Option<Wrong>, Missing> {
         for fixed in fixed_types(signature, arguments, &self.context) {
             let found = self.unifier.types.add(Ty::Associated(fixed.wanted));
             let mut waiting = Vec::new();
             let found = self.simplify(found, NodeId::ROOT, &mut waiting)?;
-            let wanted = self.written(fixed.wanted.by, fixed.ty, signature, arguments);
-            let wanted = self.simplify(wanted, NodeId::ROOT, &mut waiting)?;
-            if self.unifier.unify(found, wanted).is_err() {
-                return Ok(false);
+            let expected = self.written(fixed.wanted.by, fixed.ty, signature, arguments);
+            let expected = self.simplify(expected, NodeId::ROOT, &mut waiting)?;
+            if self.unifier.unify(found, expected).is_err() {
+                return Ok(Some(Wrong {
+                    wanted: fixed.wanted,
+                    found,
+                    expected,
+                }));
             }
         }
-        Ok(true)
+        Ok(None)
     }
 
     /// The first type that the trait `of` fixes after its colon and that the implementations for

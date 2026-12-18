@@ -1,6 +1,8 @@
 //! What creates values of records, variants, and wrapping `opaque` types, and which variant a name
 //! means (TYP-40).
 
+use std::mem;
+
 use asterion_diag::{ErrorReported, Report};
 use asterion_resolve::{Constructor, ExprId, Field, Payload, TypeDefinition};
 use asterion_span::{Anchor, ItemId, NodeId, Symbol};
@@ -12,7 +14,7 @@ use crate::code::calls::Callable;
 use crate::context::Context;
 use crate::traits::functions;
 use crate::types::ty::{Function, Ty, TyId, Types};
-use crate::types::written::{Source, Written};
+use crate::types::written::{Source, WithBounds, Written};
 
 /// A constructor with its type arguments.
 pub(crate) struct Instance {
@@ -22,6 +24,8 @@ pub(crate) struct Instance {
     /// The type of what it creates.
     pub(crate) ty: TyId,
     pub(crate) content: Content,
+    /// The type, if its type parameters have bounds (TYP-20).
+    pub(crate) with_bounds: Vec<WithBounds>,
 }
 
 /// The type that a constructor creates a value of.
@@ -30,6 +34,7 @@ pub(crate) struct Created {
     variant: Option<Symbol>,
     /// The name of the constructor.
     name: Symbol,
+    with_bounds: Vec<WithBounds>,
 }
 
 /// What a value contains.
@@ -105,6 +110,7 @@ impl Checker<'_, '_> {
             Err(error) => return Err(self.poison(error)),
         };
         self.found.created.insert(function, instance.creator);
+        self.found.named.extend(instance.with_bounds);
         match instance.content {
             Content::Positional(parameters) => {
                 let callable = Callable {
@@ -164,7 +170,12 @@ impl Checker<'_, '_> {
                 want
             }
         });
-        let Created { ty, variant, name } = match constructor {
+        let Created {
+            ty,
+            variant,
+            name,
+            with_bounds,
+        } = match constructor {
             Constructor::Type(item) => self.created(item, None, node),
             Constructor::Variant { of, name } => self.created(of, Some(name), node),
             Constructor::Own(variant) => self.created_by_self(variant, node)?,
@@ -202,6 +213,7 @@ impl Checker<'_, '_> {
                 name,
                 ty,
                 content,
+                with_bounds,
             }),
             None => Err(self.not_by_name(name, ty, node)),
         }
@@ -220,8 +232,9 @@ impl Checker<'_, '_> {
             None => Box::default(),
         };
         let types = &mut self.unifier.types;
-        let ty = Written::silent(self.context, self.item, types, |written| {
-            written.named(item, arguments.clone(), node)
+        let (ty, with_bounds) = Written::silent(self.context, self.item, types, |written| {
+            let ty = written.named(item, arguments.clone(), node);
+            (ty, mem::take(&mut written.with_bounds))
         });
         // An alias such as `type Phantom[T] = Square` does not use all of them.
         let used = self.unifier.variables_in(ty);
@@ -232,7 +245,12 @@ impl Checker<'_, '_> {
             .filter(|argument| !used.contains(argument))
             .collect();
         self.unifier.discard(&unused);
-        Created { ty, variant, name }
+        Created {
+            ty,
+            variant,
+            name,
+            with_bounds,
+        }
     }
 
     /// `Self` in an implementation, with the type arguments that the implementation is for.
@@ -250,7 +268,12 @@ impl Checker<'_, '_> {
         };
         let symbols = self.context.program().symbols;
         let name = variant.unwrap_or_else(|| symbols.intern("Self"));
-        Ok(Created { ty, variant, name })
+        Ok(Created {
+            ty,
+            variant,
+            name,
+            with_bounds: Vec::new(),
+        })
     }
 
     fn not_by_name(&mut self, name: Symbol, ty: TyId, node: NodeId) -> ErrorReported {

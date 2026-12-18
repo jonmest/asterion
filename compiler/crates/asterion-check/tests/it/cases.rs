@@ -214,6 +214,12 @@ fn bounds() {
 }
 
 // [EXP-28]
+// [TYP-20]
+#[test]
+fn bounds_of_types_and_effects() {
+    assert_snapshot!(report(include_str!("../cases/type_bounds.txt")));
+}
+
 #[test]
 fn text_with_values() {
     assert_snapshot!(report(include_str!("../cases/text.txt")));

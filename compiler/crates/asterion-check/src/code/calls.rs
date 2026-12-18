@@ -432,6 +432,7 @@ impl Checker<'_, '_> {
             Err(error) => return self.poison(error),
         };
         self.found.created.insert(id, instance.creator);
+        self.found.named.extend(instance.with_bounds);
         match instance.content {
             Content::Nothing => instance.ty,
             Content::Positional(parameters) => {

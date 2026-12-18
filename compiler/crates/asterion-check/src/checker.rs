@@ -180,7 +180,9 @@ impl<'program> Checker<'program, '_> {
     /// [`check_signature`](crate::check_signature).
     fn own_type(&mut self, ty: TypeId) -> TyId {
         let mut hidden = Diagnostics::default();
+        let before = self.found.named.len();
         let found = self.convert_and_record(ty, &self.signature.types, &mut hidden);
+        self.found.named.truncate(before);
         self.simplify(found, self.signature.types[ty].node)
     }
 
@@ -188,11 +190,13 @@ impl<'program> Checker<'program, '_> {
     fn own_parameter(&mut self, ty: TypeId) -> Parameter {
         let mut hidden = Diagnostics::default();
         let mut is_local = false;
+        let before = self.found.named.len();
         let found = self.in_written(&self.signature.types, &mut hidden, |written, source| {
             let parameter = written.parameter(ty, source);
             is_local = parameter.is_local;
             parameter.ty
         });
+        self.found.named.truncate(before);
         let ty = self.simplify(found, self.signature.types[ty].node);
         Parameter { ty, is_local }
     }
@@ -248,6 +252,7 @@ impl<'program> Checker<'program, '_> {
         };
         let mut reader = Written::new(self.context, self.item, types, diagnostics);
         let ty = read(&mut reader, source);
+        self.found.named.append(&mut reader.with_bounds);
         if let Ty::Error(error) = self.unifier.get(ty) {
             self.error = Some(*error);
         }
@@ -258,9 +263,11 @@ impl<'program> Checker<'program, '_> {
     fn own_row(&mut self, row: &Row) -> TyId {
         let mut hidden = Diagnostics::default();
         let types = &self.signature.types;
+        let before = self.found.named.len();
         let row = self.in_written(types, &mut hidden, |written, source| {
             written.row(row, source, NodeId::ROOT)
         });
+        self.found.named.truncate(before);
         self.simplify(row, NodeId::ROOT)
     }
 

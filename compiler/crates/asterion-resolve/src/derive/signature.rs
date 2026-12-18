@@ -140,13 +140,13 @@ pub(crate) fn signature(
     let list = declaration.syntax.generics();
     let mut generics = lowering.reported_elsewhere(|lowering| lowering.generics(list.as_ref()));
     for generic in &mut generics {
-        // [TYP-35]
+        // [TYP-35] The bounds of the type itself stay, because the type needs them (TYP-20).
         generic.is_once = false;
-        generic.bounds = vec![Bound {
+        generic.bounds.push(Bound {
             of,
             bindings: Vec::new(),
             node,
-        }];
+        });
     }
     let parameters = (0..generics.len()).map(|position| TypeRef::Param(ParamId::new(position)));
     let parameters = parameters.map(|parameter| lowering.add_type(parameter, node));

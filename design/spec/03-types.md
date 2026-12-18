@@ -31,6 +31,7 @@
 ## 5. Traits & Coherence
 - **[TYP-19]** Traits define ad-hoc polymorphic interfaces: `trait Eq { fn eq(self, other: Self) -> Bool }`.
 - **[TYP-20]** Generic type parameters MAY carry trait bounds: `fn dedup[T: Ord + Debug](xs: List[T]) -> List[T]`.
+  - A type or an effect MAY have them as well: `type Sorted[T: Ord] = { items: Array[T] }`. Every place that names `Sorted[X]`, and every value of it that is created, SHALL meet them, so `X` has to implement `Ord`. A declaration that has a `Sorted[T]` does not get `T: Ord` from it, and writes the bound itself, as in `fn smallest[T: Ord](of: Sorted[T]) -> Option[T]` or `impl[T: Ord] Debug for Sorted[T]`. `deriving` keeps the bounds of the type.
 - **[TYP-21]** Trait implementations (`impl Trait for Type { ... }`) SHALL obey the **orphan rule** to preserve global coherence: either `Trait` or `Type` SHALL be defined in the current package.
 - **[TYP-22]** Two implementations of the same trait SHALL NOT be able to apply to the same type. This includes generic ones: `impl[T] Show for List[T]` and `impl Show for List[i32]` conflict.
 - **[TYP-23]** Operators call prelude traits: `+ - * / %` call `Add`, `Sub`, `Mul`, `Div`, and `Rem`; unary `-` calls `Neg`; `==` and `!=` call `Eq`; `<`, `<=`, `>`, and `>=` call `Ord`. Both operands SHALL have the same type. `&&`, `||`, and `!` work only on `Bool`.

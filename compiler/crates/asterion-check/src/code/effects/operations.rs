@@ -1,6 +1,6 @@
 //! Operations such as `Store.load`, and which version of an effect is meant.
 
-use asterion_resolve::{ExprId, FunctionSignature};
+use asterion_resolve::{ExprId, FunctionSignature, Signature};
 use asterion_span::{ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
 
@@ -9,12 +9,13 @@ use crate::code::calls::Callable;
 use crate::code::effects::generics;
 use crate::code::effects::scopes::{Performed, Scope};
 use crate::found::OperationUse;
+use crate::traits::named;
 use crate::types::parameters;
 use crate::types::rows::Effects;
 use crate::types::ty::{Row, Ty, TyId};
 use crate::types::unify::Comparison;
 use crate::types::written;
-use crate::types::written::{FunctionTypes, Written};
+use crate::types::written::{FunctionTypes, WithBounds, Written};
 
 /// An effect that code around a call handles.
 #[derive(Debug, Clone, Copy)]
@@ -53,10 +54,7 @@ impl Checker<'_, '_> {
             let message = written::effect_with_row(&self.text(effect.name));
             return Err(self.fail(SpecRule::EFF_38, node, message));
         }
-        let arguments = match self.only_version(effect) {
-            Some(arguments) => arguments,
-            None => self.fresh(declared.signature, effect.name, node),
-        };
+        let arguments = self.effect_arguments(effect, declared.signature, node);
         let mut operations = declared.operations.iter();
         let Some(operation) = operations.find(|operation| operation.name == name) else {
             let error = self.broken(node, "an operation has no declaration");
@@ -64,7 +62,11 @@ impl Checker<'_, '_> {
         };
         let all = self.operation_arguments(effect, operation, &arguments);
         let types = self.operation_types(effect, &operation.function, &all);
+        // `I.Item`, and `I: Iter[Item = i32]` (TYP-34).
+        let types = types.change(|ty| self.simplify(ty, node));
         if !operation.generics.is_empty() {
+            let own = generics::only_bounds_of(declared.signature, operation);
+            self.fix_types(&own, &all, node);
             let first = generics::first_of(declared.signature, name);
             self.found.operations.push(OperationUse {
                 id,
@@ -94,6 +96,28 @@ impl Checker<'_, '_> {
             result: types.result,
             row: self.unifier.types.add(Ty::Row(Row::sorted(effects))),
         })
+    }
+
+    /// The type arguments of an effect whose operation is called.
+    fn effect_arguments(
+        &mut self,
+        effect: ItemId,
+        signature: &Signature,
+        node: NodeId,
+    ) -> Box<[TyId]> {
+        if let Some(arguments) = self.only_version(effect) {
+            // A version that is known comes from a row where its bounds are checked (TYP-20).
+            return arguments;
+        }
+        let arguments = self.fresh(signature, effect.name, node);
+        if named::has_bounds(effect, &self.context) {
+            self.found.named.push(WithBounds {
+                item: effect,
+                arguments: arguments.clone(),
+                node,
+            });
+        }
+        arguments
     }
 
     /// The types of an operation of an effect with these type arguments.

@@ -12,6 +12,8 @@ use crate::checker::Checker;
 use crate::code::effects::generics;
 use crate::found::UseAt;
 use crate::traits::associated::WithoutTrait;
+use crate::traits::calls::Within;
+use crate::traits::named;
 use crate::traits::search;
 use crate::traits::search::{Missing, Need, Search};
 use crate::types::ty::Ty;
@@ -46,6 +48,20 @@ impl Checker<'_, '_> {
         }
         self.found.functions = functions;
         self.check_operation_evidence();
+        self.check_named();
+    }
+
+    /// The bounds of the types and effects that the code names or creates values of (TYP-20).
+    fn check_named(&mut self) {
+        let all = mem::take(&mut self.found.named);
+        let within = Within {
+            signature: self.signature,
+            clauses: &self.clause_types,
+        };
+        let reports = named::check(&all, self.item, within, &mut self.unifier, &self.context);
+        for report in reports {
+            self.report(report);
+        }
     }
 
     /// The same for operations with type parameters of their own (EFF-02).

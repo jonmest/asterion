@@ -1,5 +1,7 @@
 //! Checks an implementation as a whole.
 
+use std::mem;
+
 use asterion_diag::{Diagnostics, Location, Report};
 use asterion_resolve::{Generic, Implementation, ParamId, Signature, SignatureKind, Trait};
 use asterion_span::{ItemId, NodeId, Symbol, UnorderedMap};
@@ -7,7 +9,9 @@ use asterion_spec::SpecRule;
 
 use crate::checker;
 use crate::context::{Context, Implemented};
+use crate::traits::calls::Within;
 use crate::traits::contents;
+use crate::traits::named;
 use crate::traits::passed_on;
 use crate::traits::search::{Instance, Missing, Search};
 use crate::types::display::Writer;
@@ -86,7 +90,7 @@ pub(crate) fn check(
         diagnostics,
     };
     let mut unifier = Unifier::new();
-    let Some(target) = check.target(&mut unifier.types) else {
+    let Some(target) = check.target(&mut unifier) else {
         return;
     };
     check.parameters(&unifier.types, target);
@@ -163,12 +167,26 @@ impl<'state> Check<'_, 'state> {
     }
 
     /// The type that the trait is implemented for, unless there is a mistake in it.
-    fn target(&mut self, types: &mut Types) -> Option<TyId> {
+    /// The bounds of the types that it names have to hold (TYP-20).
+    fn target(&mut self, unifier: &mut Unifier) -> Option<TyId> {
+        let types = &mut unifier.types;
         let arguments = checker::own_parameters(self.item, self.signature, &self.context, types);
         let source = Source::new(self.signature, &arguments);
         let mut written = Written::new(self.context, self.item, types, self.diagnostics);
         let target = written.ty(self.implementation.target, source);
-        (!types.has_error(target)).then_some(target)
+        let with_bounds = mem::take(&mut written.with_bounds);
+        if unifier.types.has_error(target) {
+            return None;
+        }
+        let within = Within {
+            signature: self.signature,
+            clauses: &[],
+        };
+        let reports = named::check(&with_bounds, self.item, within, unifier, &self.context);
+        for report in reports {
+            self.diagnostics.error(report);
+        }
+        Some(target)
     }
 
     /// Looks for type parameters that nothing decides (TYP-41).

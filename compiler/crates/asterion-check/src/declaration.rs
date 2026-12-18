@@ -1,9 +1,11 @@
 //! Checks the signatures of declarations.
 
+use std::mem;
+
 use asterion_diag::{Diagnostics, Location, Report};
 use asterion_resolve::{
     Binding, Bound, Derived, Enclosing, FunctionSignature, Generic, ItemKind, Operation, ParamId,
-    Payload, Signature, SignatureKind, TypeDefinition, TypeId, TypeRef,
+    Payload, Signature, SignatureKind, TypeDefinition, TypeId,
 };
 use asterion_span::{ItemId, NodeId};
 use asterion_spec::SpecRule;
@@ -12,9 +14,11 @@ use crate::checker;
 use crate::code::effects::generics;
 use crate::context::Context;
 use crate::program::foreign;
-use crate::traits::{bounds, declared, functions, implementations, required};
+use crate::traits::calls::Within;
+use crate::traits::{bounds, declared, functions, implementations, named, required};
 use crate::types::parameters;
 use crate::types::ty::{self, Ty, TyId, Types};
+use crate::types::unify::Unifier;
 use crate::types::written;
 use crate::types::written::{Source, Written};
 
@@ -39,11 +43,41 @@ pub fn check_signature(item: ItemId, signature: &Signature, context: &Context<'_
         return diagnostics;
     }
     check_generics(item, signature, context, &mut diagnostics);
-    let mut types = Types::default();
-    let arguments = own_parameters(item, signature, context, &mut types);
+    check_written(item, signature, context, &mut diagnostics);
+    match &signature.kind {
+        SignatureKind::Function(_) => {
+            functions::check(item, signature, context, &mut diagnostics);
+            foreign::check(item, signature, context, &mut diagnostics);
+        }
+        SignatureKind::Effect(_) => check_operations(item, signature, context, &mut diagnostics),
+        SignatureKind::Trait(declared) => {
+            declared::check(item, declared, context, &mut diagnostics);
+        }
+        SignatureKind::Impl(implementation) => {
+            implementations::check(item, signature, implementation, context, &mut diagnostics);
+        }
+        SignatureKind::EffectName(_)
+        | SignatureKind::Type(..)
+        | SignatureKind::Const(_)
+        | SignatureKind::Test
+        | SignatureKind::Unsupported => {}
+    }
+    diagnostics
+}
+
+/// Checks the types as they are written in a signature, and the bounds of the types and effects
+/// that it names (TYP-20).
+fn check_written(
+    item: ItemId,
+    signature: &Signature,
+    context: &Context<'_>,
+    diagnostics: &mut Diagnostics,
+) {
+    let mut unifier = Unifier::new();
+    let arguments = own_parameters(item, signature, context, &mut unifier.types);
     let all = generics::all_generics(signature);
     let source = generics::source(signature, &all, &arguments);
-    let mut written = Written::new(*context, item, &mut types, &mut diagnostics);
+    let mut written = Written::new(*context, item, &mut unifier.types, diagnostics);
     for binding in own_bindings(signature) {
         written.ty(binding.ty, source);
     }
@@ -55,30 +89,31 @@ pub fn check_signature(item: ItemId, signature: &Signature, context: &Context<'_
     match &signature.kind {
         SignatureKind::Function(function) => {
             written.row(&function.effects, source, NodeId::ROOT);
-            functions::check(item, signature, context, &mut diagnostics);
-            foreign::check(item, signature, context, &mut diagnostics);
         }
         SignatureKind::Effect(operations) => {
             for operation in operations {
                 written.row(&operation.function.effects, source, operation.node);
             }
-            check_operations(item, signature, context, &mut diagnostics);
-        }
-        SignatureKind::Trait(declared) => {
-            declared::check(item, declared, context, &mut diagnostics);
-        }
-        SignatureKind::Impl(implementation) => {
-            implementations::check(item, signature, implementation, context, &mut diagnostics);
         }
         SignatureKind::EffectName(row) => {
             written.row(row, source, NodeId::ROOT);
         }
-        SignatureKind::Type(..)
+        SignatureKind::Trait(_)
+        | SignatureKind::Impl(_)
+        | SignatureKind::Type(..)
         | SignatureKind::Const(_)
         | SignatureKind::Test
         | SignatureKind::Unsupported => {}
     }
-    diagnostics
+    let bounded = mem::take(&mut written.with_bounds);
+    let with_all = generics::with_all_generics(signature, &all);
+    let within = Within {
+        signature: &with_all,
+        clauses: &[],
+    };
+    for report in named::check(&bounded, item, within, &mut unifier, context) {
+        diagnostics.error(report);
+    }
 }
 
 /// The types that the bounds of a declaration fix, as in `Iter[Item = i32]`. The trait or
@@ -158,7 +193,7 @@ fn check_generics(
         // The trait decides what an unused type parameter of an implementation stands for.
         let is_unused = is_in_implementation && !parameters::is_type(signature, parameter);
         let is_row = parameters::is_row_in(signature, parameter, context) || is_unused;
-        let mut problem = problem_of_generic(generic, &signature.kind, context);
+        let mut problem = problem_of_generic(generic, context);
         if problem.is_none() {
             let conflict = required::conflict(item, signature, &generic.bounds, parameter, context);
             problem = conflict.map(|(node, message)| (node, SpecRule::TYP_36, message));
@@ -300,17 +335,6 @@ fn check_operations(
             let message = written::not_supported(what);
             problem = Some((generic.node, SpecRule::EFF_02, message));
         }
-        let mut bounds = generic.bounds.iter();
-        if problem.is_none()
-            && let Some(bound) = bounds.find(|bound| !bound.bindings.is_empty())
-        {
-            let message = written::not_supported("bounds that fix types in operations are");
-            problem = Some((bound.node, SpecRule::TYP_34, message));
-        }
-        if problem.is_none() && is_associated_in(signature, parameter) {
-            let message = written::not_supported("types of type parameters of operations are");
-            problem = Some((generic.node, SpecRule::TYP_34, message));
-        }
         problem = problem.or_else(|| bound_of_type(generic, context));
         if let Some((node, rule, message)) = problem {
             diagnostics.error(Report::new(rule, Location::node(item, node), message));
@@ -318,35 +342,16 @@ fn check_operations(
     }
 }
 
-/// Whether a signature mentions a type of a type parameter, as in `T.Item`.
-fn is_associated_in(signature: &Signature, parameter: ParamId) -> bool {
-    let mut types = signature.types.iter();
-    types.any(|(_, ty)| matches!(ty.content, TypeRef::Associated(used, _) if used == parameter))
-}
-
-/// What is not supported yet about a type parameter. `NoFail` is the only bound that is, except for
-/// the bounds of functions and implementations.
+/// What is not supported yet about a type parameter, or wrong with the types that its bounds fix.
 fn problem_of_generic(
     generic: &Generic,
-    kind: &SignatureKind,
     context: &Context<'_>,
 ) -> Option<(NodeId, SpecRule, String)> {
     if generic.is_once {
         let message = written::not_supported("`once` is");
         return Some((generic.node, SpecRule::MODE_01, message));
     }
-    let allows_bounds = matches!(kind, SignatureKind::Impl(_) | SignatureKind::Function(_));
-    let is_unsupported = |bound: &&Bound| {
-        let is_known = |of| allows_bounds || context.is_no_fail(of);
-        bound.of.is_ok_and(|of| !is_known(of))
-    };
-    let problem = bounds::problem_of_generic(generic, context);
-    if problem.is_some() {
-        return problem;
-    }
-    let bound = generic.bounds.iter().find(is_unsupported)?;
-    let message = written::not_supported("bounds are");
-    Some((bound.node, SpecRule::TYP_20, message))
+    bounds::problem_of_generic(generic, context)
 }
 
 /// `NoFail` after a type parameter that does not stand for effects (EFF-45).

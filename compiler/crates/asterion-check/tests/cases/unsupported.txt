@@ -3,7 +3,6 @@ trait Show { fn show(self) -> String }
 impl Show for i32 { fn show(self) -> String { "" } }
 extern "c" { fn now() -> i64 does () }
 type A = { x: i32 } deriving (Show)
-type B[T: Show] = { x: T }
 fn g() -> i32 does Http { 1 }
 fn h(f: fn() -> i32 does Http) -> i32 { 1 }
 ----

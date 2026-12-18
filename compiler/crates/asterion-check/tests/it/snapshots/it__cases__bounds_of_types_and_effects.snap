@@ -1,0 +1,91 @@
+---
+source: crates/asterion-check/tests/it/cases.rs
+expression: "report(include_str!(\"../cases/type_bounds.txt\"))"
+---
+type Sorted[T: Ord] = { items: Array[T] }
+fn first[T](sorted: Sorted[T]) -> Option[T] { sorted.items.first() }
+=> main:2 error[TYP-20] `Sorted[T]`: `T` does not implement `Ord` (write `T: Ord` where `T` is declared)
+
+type Sorted[T: Ord] = { items: Array[T] }
+fn run(sorted: Sorted[fn() -> i32]) -> Unit { () }
+=> main:2 error[TYP-20] `Sorted[fn() -> i32]`: `fn() -> i32` does not implement `Ord` (`Sorted` needs this for its type parameter `T`)
+
+type Sorted[T: Ord] = { items: Array[T] }
+fn deep(sorted: Option[Sorted[Array[fn() -> i32]]]) -> Unit { () }
+=> main:2 error[TYP-20] `Sorted[Array[fn() -> i32]]`: `fn() -> i32` does not implement `Ord` (so `Array[fn() -> i32]` does not implement `Ord` either) (`Sorted` needs this for its type parameter `T`)
+
+type Sorted[T: Ord] = { items: Array[T] }
+fn make() -> Unit { let _ = Sorted { items: [fn() 1] } }
+=> main:2 error[TYP-20] `Sorted { items: [fn() 1] }`: `fn() -> i32` does not implement `Ord` (`Sorted` needs this for its type parameter `T`)
+
+type Sorted[T: Ord] = { items: Array[T] }
+fn make[T](item: T) -> Unit { let _ = Sorted { items: [item] } }
+=> main:2 error[TYP-20] `Sorted { items: [item] }`: `T` does not implement `Ord` (write `T: Ord` where `T` is declared)
+
+type Tree[K: Ord] = Leaf | Node(K)
+fn make() -> Unit {
+  let _ = Node(fn() 1)
+  let leaf = Leaf
+  let _: Tree[fn() -> i32] = leaf
+}
+=> main:3 error[TYP-20] `Node`: `fn() -> i32` does not implement `Ord` (`Tree` needs this for its type parameter `K`)
+=> main:4 error[TYP-20] `Leaf`: `fn() -> i32` does not implement `Ord` (`Tree` needs this for its type parameter `K`)
+=> main:5 error[TYP-20] `Tree[fn() -> i32]`: `fn() -> i32` does not implement `Ord` (`Tree` needs this for its type parameter `K`)
+
+type Sorted[T: Ord] = { items: Array[T] }
+fn make() -> Unit { let _: Option[Sorted[fn() -> i32]] = None }
+=> main:2 error[TYP-20] `Sorted[fn() -> i32]`: `fn() -> i32` does not implement `Ord` (`Sorted` needs this for its type parameter `T`)
+
+type Sorted[T: Ord] = { items: Array[T] }
+fn make() -> Unit { let _ = fn(sorted: Sorted[fn() -> i32]) sorted }
+=> main:2 error[TYP-20] `Sorted[fn() -> i32]`: `fn() -> i32` does not implement `Ord` (`Sorted` needs this for its type parameter `T`)
+
+type Sorted[T: Ord] = { items: Array[T] }
+trait Describe { fn describe(self) -> String }
+impl[T] Describe for Sorted[T] { fn describe(self) -> String { "" } }
+=> main:3 error[TYP-20] `Sorted[T]`: `T` does not implement `Ord` (write `T: Ord` where `T` is declared)
+
+type Sorted[T: Ord] = { items: Array[T] }
+type Any[T] = Sorted[T]
+=> main:2 error[TYP-20] `Sorted[T]`: `T` does not implement `Ord` (write `T: Ord` where `T` is declared)
+
+type Sorted[T: Ord] = { items: Array[T] }
+type Inside[T] = { sorted: Sorted[T] }
+type Choice[T] = One(Sorted[T]) | Other
+=> main:2 error[TYP-20] `Sorted[T]`: `T` does not implement `Ord` (write `T: Ord` where `T` is declared)
+=> main:3 error[TYP-20] `Sorted[T]`: `T` does not implement `Ord` (write `T: Ord` where `T` is declared)
+
+type Same[T: Eq] = (T, T)
+fn run(pair: Same[fn() -> i32]) -> Unit { () }
+=> main:2 error[TYP-20] `Same[fn() -> i32]`: `fn() -> i32` does not implement `Eq` (`Same` needs this for its type parameter `T`)
+
+type Sorted[T: Ord] = { items: Array[T] }
+trait Holds { fn held(self) -> Sorted[Self] }
+=> main:2 error[TYP-20] `Sorted[Self]`: `Self` does not implement `Ord` (to ask for this in all implementations, write `trait Holds: Ord`)
+
+type Total[I: Iter[Item = i32]] = { numbers: I }
+fn run(total: Total[Array[String]]) -> Unit { () }
+fn make() -> Unit { let _ = Total { numbers: ["a"] } }
+=> main:2 error[TYP-34] `Total[Array[String]]`: `Item` of `Array[String]` should be `i32`, but is `String` (`Total` needs this for its type parameters)
+=> main:3 error[TYP-34] `Total { numbers: ["a"] }`: `Item` of `Array[String]` should be `i32`, but is `String` (`Total` needs this for its type parameters)
+
+type Job[E: Ord] = { run: fn() -> Unit does E }
+=> main:1 error[TYP-20] `Ord`: `Ord` is only for types, but `E` stands for effects
+
+effect Cache[K: Ord] { fn get(key: K) -> Option[String] }
+fn get[K](key: K) -> Option[String] does Cache[K] { Cache.get(key) }
+=> main:2 error[TYP-20] `Cache[K]`: `K` does not implement `Ord` (write `K: Ord` where `K` is declared)
+
+effect Cache[K: Ord] { fn get(key: K) -> Option[String] }
+fn get() -> Option[String] { handle Cache.get(fn() 1) { Cache.get(_) => resume(None) } }
+=> main:2 error[TYP-20] `Cache.get`: `fn() -> i32` does not implement `Ord` (`Cache` needs this for its type parameter `K`)
+
+type Sorted[T: Ord] = { items: Array[T] }
+effect Store { fn put[T](items: Sorted[T]) -> Unit }
+=> main:2 error[TYP-20] `Sorted[T]`: `T` does not implement `Ord` (write `T: Ord` where `T` is declared)
+
+type Firsts[I: Iter] = { first: Option[I.Item] }
+type Opt[I: Iter] = Option[I.Item]
+type Wrapped[I: Iter] = One(Opt[I]) | Other
+=> main:1 error[TYP-34] `I.Item`: types of type parameters in records and variants are not supported yet
+=> main:3 error[TYP-34] `Opt[I]`: types of type parameters in records and variants are not supported yet

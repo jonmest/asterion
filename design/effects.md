@@ -13,7 +13,7 @@ The rules are in `spec/04-effects.md` and `spec/10-programs.md`. This page lists
 ## 1. Effects in the Language
 | Part | Rules | Status | What is missing, or what it waits for |
 |---|---|---|---|
-| Declaring effects, also with type parameters | `EFF-01`, `EFF-02` | partial | Type parameters of operations that stand for effects, bounds that fix types (`I: Iter[Item = i32]`), and `I.Item` for them |
+| Declaring effects, also with type parameters | `EFF-01`, `EFF-02` | partial | Type parameters of operations that stand for effects, as in `fn run[E](code: fn() -> Unit does E) -> Unit`. A clause could not call `code`: its effects can be handled inside of the `handle`, where the clause does not run, and no rule says which effects a clause may give such a function |
 | Calling operations | `EFF-03` | done | |
 | Operations that can fail | `EFF-44` | done | |
 | Effects in function types, pure functions | `EFF-04` to `EFF-07` | done | |

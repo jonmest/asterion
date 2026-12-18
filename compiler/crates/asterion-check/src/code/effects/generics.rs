@@ -17,10 +17,23 @@ use asterion_spec::SpecRule;
 use crate::checked::ClauseTypes;
 use crate::checker::Checker;
 use crate::context::Context;
+use crate::traits::bounds;
 use crate::traits::search::Need;
 use crate::types::ty::{Ty, TyId};
 use crate::types::unify::{Origin, VariableKind};
-use crate::types::written::Source;
+use crate::types::written::{Source, Written};
+
+/// A type that a bound of a type parameter of an operation fixes, in a clause for it. The bound is
+/// written in the effect, where the type parameters of the effect stand for its type arguments in
+/// the clause, so it is kept as a complete type.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct FixedInClause {
+    pub(crate) parameter: ParamId,
+    /// The trait that declares the type.
+    pub(crate) by: ItemId,
+    pub(crate) name: Symbol,
+    pub(crate) ty: TyId,
+}
 
 /// The type parameters of an effect and of all of its operations, in the order of their positions.
 pub(crate) fn all_generics(signature: &Signature) -> Cow<'_, [Generic]> {
@@ -35,6 +48,38 @@ pub(crate) fn all_generics(signature: &Signature) -> Cow<'_, [Generic]> {
     }
     let own = operations.iter().flat_map(|operation| &operation.generics);
     Cow::Owned(signature.generics.iter().chain(own).cloned().collect())
+}
+
+/// The signature of a declaration with the type parameters in `all`, which are those of
+/// [`all_generics`].
+pub(crate) fn with_all_generics<'signature>(
+    signature: &'signature Signature,
+    all: &[Generic],
+) -> Cow<'signature, Signature> {
+    if all.len() == signature.generics.len() {
+        return Cow::Borrowed(signature);
+    }
+    Cow::Owned(Signature {
+        generics: all.to_vec(),
+        ..signature.clone()
+    })
+}
+
+/// The signature of an effect with the type parameters of all of its operations, where only those
+/// of `operation` have bounds. Those of the effect are checked where it is named (TYP-20).
+pub(crate) fn only_bounds_of(signature: &Signature, operation: &Operation) -> Signature {
+    let first = first_of(signature, operation.name);
+    let own = first..first + operation.generics.len();
+    let mut generics = all_generics(signature).into_owned();
+    for (position, generic) in generics.iter_mut().enumerate() {
+        if !own.contains(&position) {
+            generic.bounds.clear();
+        }
+    }
+    Signature {
+        generics,
+        ..signature.clone()
+    }
 }
 
 /// The types in the signature of an effect, whose type parameters are `generics`: those of the
@@ -113,7 +158,7 @@ pub(crate) fn clause_types(
             if operation.generics.is_empty() {
                 continue;
             }
-            // The declaration reports bounds that fix types (TYP-34).
+            // Their types belong to the effect, so `Checker::fix_in_clause` keeps what they fix.
             let mut generics = operation.generics.clone();
             for generic in &mut generics {
                 for bound in &mut generic.bounds {
@@ -201,12 +246,46 @@ impl Checker<'_, '_> {
         };
         let mut arguments = self.fill(of_effect, first_of(declared.signature, operation.name));
         let mut own = self.clause_types.iter();
-        if let Some(own) = own.find(|own| own.node == clause) {
-            let positions = own.first..own.first + own.generics.len();
-            let parameters = positions.map(|position| Ty::Param(ParamId::new(position)));
-            arguments.extend(parameters.map(|ty| self.unifier.types.add(ty)));
-        }
+        let Some(first) = own.find(|own| own.node == clause).map(|own| own.first) else {
+            return arguments.into();
+        };
+        let positions = first..first + operation.generics.len();
+        let parameters = positions.map(|position| Ty::Param(ParamId::new(position)));
+        arguments.extend(parameters.map(|ty| self.unifier.types.add(ty)));
+        self.fix_in_clause(declared.signature, operation, &arguments, first);
         arguments.into()
+    }
+
+    /// Remembers the types that the bounds of the type parameters of an operation fix, as they are
+    /// in a clause whose type arguments are `arguments`. `first` is the position of the first type
+    /// parameter of the clause.
+    fn fix_in_clause(
+        &mut self,
+        effect: &Signature,
+        operation: &Operation,
+        arguments: &[TyId],
+        first: usize,
+    ) {
+        let all = all_generics(effect);
+        let source = source(effect, &all, arguments);
+        let own = first_of(effect, operation.name);
+        for (position, generic) in operation.generics.iter().enumerate() {
+            let Some(of) = arguments.get(own + position).copied() else {
+                continue;
+            };
+            for fixed in bounds::fixed(&generic.bounds, &self.context) {
+                let types = &mut self.unifier.types;
+                let ty = Written::silent(self.context, self.item, types, |written| {
+                    written.fixed(fixed, of, source, generic.node)
+                });
+                self.unifier.fixed.push(FixedInClause {
+                    parameter: ParamId::new(first + position),
+                    by: fixed.by,
+                    name: fixed.name,
+                    ty,
+                });
+            }
+        }
     }
 
     /// The type arguments of the effect, and others for the positions of the type parameters of

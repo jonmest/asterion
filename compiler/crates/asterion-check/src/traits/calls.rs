@@ -2,10 +2,11 @@
 //! `Square.unit()`.
 
 use asterion_diag::Report;
-use asterion_resolve::{ExprId, Member, ParamId};
+use asterion_resolve::{ExprId, Member, ParamId, Signature};
 use asterion_span::{ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
 
+use crate::checked::ClauseTypes;
 use crate::checker::Checker;
 use crate::code::calls::Callable;
 use crate::context::Context;
@@ -135,41 +136,16 @@ impl Checker<'_, '_> {
 
     /// Says that a trait is not the one that has its name here.
     pub(crate) fn hidden(&self, of: ItemId) -> String {
-        let of = self.text(of.name);
-        format!(
-            "something else is called `{of}` in this module, and it hides the trait that is meant"
-        )
+        hidden(&self.context, of)
     }
 
     /// What to write so that a type parameter implements the trait `of`.
     pub(crate) fn how_to_ask_for(&self, parameter: ParamId, of: ItemId) -> String {
-        if self.context.is_hidden(of) {
-            return self.hidden(of);
-        }
-        let of = self.text(of.name);
-        let around = self.signature.enclosing.map(|enclosing| enclosing.item);
-        let around = around.filter(|item| self.context.declared_trait(*item).is_some());
-        // The first type parameter in a trait is `Self` (TYP-36).
-        if let Some(declared) = around.filter(|_| parameter.position() == 0) {
-            let name = self.text(declared.name);
-            return format!("to ask for this in all implementations, write `trait {name}: {of}`");
-        }
-        let position = parameter.position();
-        let generic = self.signature.generics.get(position);
-        let name = generic.map_or_else(String::new, |generic| self.text(generic.name));
-        // A type parameter of an operation in a clause is declared with the operation (EFF-02).
-        let mut clauses = self.clause_types.iter();
-        let clause = clauses.find(|clause| {
-            (clause.first..clause.first + clause.generics.len()).contains(&position)
-        });
-        if let Some(clause) = clause {
-            let (operation, effect) = (self.text(clause.operation), self.text(clause.effect.name));
-            return format!(
-                "write `{name}: {of}` where `{name}` is declared, at the operation `{operation}` \
-                 of the effect `{effect}`"
-            );
-        }
-        format!("write `{name}: {of}` where `{name}` is declared")
+        let within = Within {
+            signature: self.signature,
+            clauses: &self.clause_types,
+        };
+        how_to_ask_for(&self.context, within, parameter, of)
     }
 
     /// `Shape.area`
@@ -267,4 +243,56 @@ impl Checker<'_, '_> {
         }
         Some(callable)
     }
+}
+
+/// Says that a trait is not the one that has its name here.
+pub(crate) fn hidden(context: &Context<'_>, of: ItemId) -> String {
+    let of = context.text(of.name);
+    format!("something else is called `{of}` in this module, and it hides the trait that is meant")
+}
+
+/// The declaration in which a type parameter is used.
+#[derive(Clone, Copy)]
+pub(crate) struct Within<'state> {
+    /// Its signature, with the type parameters of the clauses in its code.
+    pub(crate) signature: &'state Signature,
+    pub(crate) clauses: &'state [ClauseTypes],
+}
+
+/// What to write so that a type parameter implements the trait `of`.
+pub(crate) fn how_to_ask_for(
+    context: &Context<'_>,
+    within: Within<'_>,
+    parameter: ParamId,
+    of: ItemId,
+) -> String {
+    if context.is_hidden(of) {
+        return hidden(context, of);
+    }
+    let of = context.text(of.name);
+    let around = within.signature.enclosing.map(|enclosing| enclosing.item);
+    let around = around.filter(|item| context.declared_trait(*item).is_some());
+    // The first type parameter in a trait is `Self` (TYP-36).
+    if let Some(declared) = around.filter(|_| parameter.position() == 0) {
+        let name = context.text(declared.name);
+        return format!("to ask for this in all implementations, write `trait {name}: {of}`");
+    }
+    let position = parameter.position();
+    let generic = within.signature.generics.get(position);
+    let name = generic.map_or_else(String::new, |generic| context.text(generic.name));
+    // A type parameter of an operation in a clause is declared with the operation (EFF-02).
+    let mut clauses = within.clauses.iter();
+    let clause = clauses
+        .find(|clause| (clause.first..clause.first + clause.generics.len()).contains(&position));
+    if let Some(clause) = clause {
+        let (operation, effect) = (
+            context.text(clause.operation),
+            context.text(clause.effect.name),
+        );
+        return format!(
+            "write `{name}: {of}` where `{name}` is declared, at the operation `{operation}` of the \
+             effect `{effect}`"
+        );
+    }
+    format!("write `{name}: {of}` where `{name}` is declared")
 }

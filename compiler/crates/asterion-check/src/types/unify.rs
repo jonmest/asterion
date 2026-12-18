@@ -4,6 +4,7 @@ use asterion_diag::ErrorReported;
 use asterion_resolve::{ParamId, Primitive};
 use asterion_span::{Arena, ArenaIndex, NodeId, Symbol, UnorderedMap, UnorderedSet};
 
+use crate::code::effects::generics::FixedInClause;
 use crate::types::limits::{TYPE_DEPTH, TYPE_SIZE, TYPE_STEPS};
 use crate::types::ty::{Function, Ty, TyId, Types};
 
@@ -91,6 +92,9 @@ pub(crate) struct Unifier {
     /// How many times a variable got a type, not counting what was undone.
     pub(crate) bindings: usize,
     steps: usize,
+    /// The types that the bounds of the type parameters of operations fix in their clauses, as in
+    /// `I: Iter[Item = i32]` (EFF-02).
+    pub(crate) fixed: Vec<FixedInClause>,
 }
 
 impl Unifier {
@@ -101,6 +105,7 @@ impl Unifier {
             history: Vec::new(),
             bindings: 0,
             steps: 0,
+            fixed: Vec::new(),
         }
     }
 

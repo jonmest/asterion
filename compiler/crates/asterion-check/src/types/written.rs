@@ -9,6 +9,7 @@ use asterion_spec::SpecRule;
 
 use crate::code::calls;
 use crate::context::{Context, Declared};
+use crate::traits::named;
 use crate::types::limits::{ALIAS_DEPTH, ALIASES, TYPE_DEPTH, TYPE_SIZE};
 use crate::types::modes::Parameters;
 use crate::types::parameters;
@@ -34,6 +35,18 @@ pub(crate) struct Written<'program, 'state> {
     pub(super) origin: Option<NodeId>,
     /// For the types seen so far, which of their type parameters stand for effects.
     pub(super) rows: UnorderedMap<ItemId, Box<[bool]>>,
+    /// The types and effects with bounds that the declaration names itself (TYP-20).
+    pub(crate) with_bounds: Vec<WithBounds>,
+}
+
+/// A type or effect whose type parameters have bounds, where it is named or a value of it is
+/// created. The type arguments have to fit the bounds (TYP-20).
+#[derive(Debug, Clone)]
+pub(crate) struct WithBounds {
+    /// The type, alias, or effect.
+    pub(crate) item: ItemId,
+    pub(crate) arguments: Box<[TyId]>,
+    pub(crate) node: NodeId,
 }
 
 /// An associated type of a type that is being replaced by what a bound says.
@@ -91,7 +104,21 @@ impl<'program, 'state> Written<'program, 'state> {
             fixed: Vec::new(),
             origin: None,
             rows: UnorderedMap::default(),
+            with_bounds: Vec::new(),
         }
+    }
+
+    /// Remembers that the declaration names a type or effect, if it has bounds. What other
+    /// declarations name, as an alias does, is checked there.
+    fn remember(&mut self, item: ItemId, arguments: &[TyId], node: NodeId) {
+        if self.origin.is_some() || !named::has_bounds(item, &self.context) {
+            return;
+        }
+        self.with_bounds.push(WithBounds {
+            item,
+            arguments: arguments.into(),
+            node,
+        });
     }
 
     /// Converts types whose problems are reported elsewhere, discarding any diagnostics.
@@ -246,6 +273,7 @@ impl<'program, 'state> Written<'program, 'state> {
             let error = self.error(SpecRule::EFF_02, node, message);
             return self.types.error(error);
         }
+        self.remember(item, &arguments, node);
         self.add(Ty::Effect(item, arguments), node)
     }
 
@@ -307,6 +335,7 @@ impl<'program, 'state> Written<'program, 'state> {
             let error = self.error(SpecRule::TYP_14, node, message);
             return self.types.error(error);
         }
+        self.remember(item, &arguments, node);
         if let TypeDefinition::Alias(_) = declared.definition {
             return self.replace(item, &declared, &arguments, node);
         }
@@ -368,6 +397,11 @@ impl<'program, 'state> Written<'program, 'state> {
 
     pub(super) fn place(&self, node: NodeId) -> Location {
         Location::node(self.item, node)
+    }
+
+    /// Reports a problem of the declaration that is checked.
+    pub(super) fn report(&mut self, report: Report) -> ErrorReported {
+        self.diagnostics.error(report)
     }
 
     pub(super) fn error(&mut self, rule: SpecRule, node: NodeId, message: String) -> ErrorReported {

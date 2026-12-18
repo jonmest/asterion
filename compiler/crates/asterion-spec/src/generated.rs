@@ -140,7 +140,7 @@ impl SpecRule {
     /// `TYP-19`
     pub const TYP_19: Self = Self { id: "TYP-19", text: "Traits define ad-hoc polymorphic interfaces: `trait Eq { fn eq(self, other: Self) -> Bool }`." };
     /// `TYP-20`
-    pub const TYP_20: Self = Self { id: "TYP-20", text: "Generic type parameters MAY carry trait bounds: `fn dedup[T: Ord + Debug](xs: List[T]) -> List[T]`." };
+    pub const TYP_20: Self = Self { id: "TYP-20", text: "Generic type parameters MAY carry trait bounds: `fn dedup[T: Ord + Debug](xs: List[T]) -> List[T]`.\n- A type or an effect MAY have them as well: `type Sorted[T: Ord] = { items: Array[T] }`. Every place that names `Sorted[X]`, and every value of it that is created, SHALL meet them, so `X` has to implement `Ord`. A declaration that has a `Sorted[T]` does not get `T: Ord` from it, and writes the bound itself, as in `fn smallest[T: Ord](of: Sorted[T]) -> Option[T]` or `impl[T: Ord] Debug for Sorted[T]`. `deriving` keeps the bounds of the type." };
     /// `TYP-21`
     pub const TYP_21: Self = Self { id: "TYP-21", text: "Trait implementations (`impl Trait for Type { ... }`) SHALL obey the **orphan rule** to preserve global coherence: either `Trait` or `Type` SHALL be defined in the current package." };
     /// `TYP-22`

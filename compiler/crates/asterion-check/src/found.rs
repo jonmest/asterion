@@ -11,6 +11,7 @@ use crate::checked::{Checked, ConstantUse, Creator, Evidence, Performed, Use};
 use crate::checker::Checker;
 use crate::types::ty::{TyId, Types};
 use crate::types::unify::Mismatch;
+use crate::types::written::WithBounds;
 
 /// A type that belongs to an expression, besides its own type.
 pub(crate) struct TypeAt {
@@ -54,6 +55,8 @@ pub(crate) struct Found {
     pub(crate) expected: UnorderedMap<PatternId, Creator>,
     pub(crate) functions: Vec<UseAt>,
     pub(crate) operations: Vec<OperationUse>,
+    /// The types and effects with bounds that the code names or creates values of (TYP-20).
+    pub(crate) named: Vec<WithBounds>,
     pub(crate) arguments: UnorderedMap<ExprId, Box<[usize]>>,
     pub(crate) effects: Vec<TypeAt>,
     pub(crate) caught: Vec<TypeAt>,
