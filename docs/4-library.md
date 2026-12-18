@@ -1125,6 +1125,9 @@ fn unwrap_or_else[A, E](option: Option[A], make: fn() -> A does E) -> A does E
 /// The value as `Ok`, or `error` as `Err` if there is none.
 fn ok_or[A, E](option: Option[A], error: E) -> Result[A, E]
 
+/// The value, or fails with `error` if there is none.
+fn or_fail[A, E](option: Option[A], error: E) -> A does Fail[E]
+
 /// An array with the value if there is one, and no elements otherwise.
 fn to_array[A](option: Option[A]) -> Array[A]
 

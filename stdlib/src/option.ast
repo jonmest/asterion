@@ -67,6 +67,14 @@ pub fn ok_or[A, E](option: Option[A], error: E) -> Result[A, E] {
   }
 }
 
+/// The value, or fails with `error` if there is none.
+pub fn or_fail[A, E](option: Option[A], error: E) -> A does Fail[E] {
+  match option {
+    Some(value) => value
+    None => Fail.raise(error)
+  }
+}
+
 /// An array with the value if there is one, and no elements otherwise.
 pub fn to_array[A](option: Option[A]) -> Array[A] {
   match option {

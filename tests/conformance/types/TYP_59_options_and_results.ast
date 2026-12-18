@@ -204,3 +204,11 @@ test "result functions pass on failures" {
   let value: i32 = present.unwrap_or_else(fn(_) panic("not called"))
   assert(value == 4)
 }
+
+fn needed(option: Option[i32]) -> i32 does Fail[String] { option.or_fail("missing") + 1 }
+
+test "option or_fail gives the value of `Some` and fails with the error for `None`" {
+  let found: Result[i32, String] = try needed(Some(1))
+  let missing: Result[i32, String] = try needed(None)
+  assert(found == Ok(2) && missing == Err("missing"))
+}
