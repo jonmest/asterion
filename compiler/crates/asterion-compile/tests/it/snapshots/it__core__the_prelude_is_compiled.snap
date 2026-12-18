@@ -2297,6 +2297,19 @@ fn unix_millis(#0 time: Time) {
   #1
 }
 fn from_unix_millis(#0 millis: i64) Time(#0)
+fn millis(#0 count: i64) Duration(match i64.less(#0, 0i64) {
+  true => 0i64
+  false => #0
+})
+fn seconds(#0 count: i64) Duration(match i64.less(#0, 0i64) {
+  true => 0i64
+  false => i64.multiply(#0, 1000i64)
+})
+fn to_millis(#0 duration: Duration) {
+  let wrapped(#1 count: i64) = #0
+  #1
+}
+fn impl Add for Duration.add(#0 self: Duration, #1 other: Duration) Duration(i64.add(to_millis(#0), to_millis(#1)))
 fn impl Eq for EnvError.eq(#0 self: EnvError, #1 other: EnvError) match #0 {
   Missing{_0: #2 left_0: String} => match #1 {
     Missing{_0: #3 right_0: String} => String.equal(#2, #3)
@@ -4929,6 +4942,19 @@ impl Ord for Time {
 }
 impl Debug for Time {
   debug = impl Debug for i64.debug
+}
+impl Eq for Duration {
+  eq = impl Eq for i64.eq
+}
+impl Ord for Duration {
+  compare = impl Ord for i64.compare
+  Eq = impl Eq for Duration
+}
+impl Debug for Duration {
+  debug = impl Debug for i64.debug
+}
+impl Add for Duration {
+  add = impl Add for Duration.add
 }
 impl Eq for EnvError {
   eq = impl Eq for EnvError.eq

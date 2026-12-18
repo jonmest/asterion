@@ -21,7 +21,7 @@ pub struct Context<'program> {
 }
 
 /// The effects that the system handles, and the modules that declare them (PRG-06).
-const SYSTEM_EFFECTS: [SystemEffect; 6] = [
+const SYSTEM_EFFECTS: [SystemEffect; 7] = [
     SystemEffect {
         module: "std/files",
         name: "Files",
@@ -42,8 +42,15 @@ const SYSTEM_EFFECTS: [SystemEffect; 6] = [
         module: "std/env",
         name: "Env",
     },
+    ASYNC,
     IO,
 ];
+
+/// Waiting without using the processor (EFF-20).
+const ASYNC: SystemEffect = SystemEffect {
+    module: "std/async",
+    name: "Async",
+};
 
 /// Marks calls to foreign code (PRG-08).
 const IO: SystemEffect = SystemEffect {
@@ -177,6 +184,19 @@ impl<'program> Context<'program> {
     /// Whether this is `IO`, which marks calls to foreign code (PRG-08).
     pub(crate) fn is_io(&self, item: ItemId) -> bool {
         self.is(item, &IO)
+    }
+
+    /// The standard effect `Async` from `std/async`, if loaded (EFF-20).
+    #[must_use]
+    pub fn async_effect(&self) -> Option<ItemId> {
+        let Program {
+            symbols,
+            modules,
+            trees,
+        } = self.program();
+        let file = modules.find(ASYNC.module)?;
+        let item = trees(file).named(symbols.intern(ASYNC.name))?;
+        matches!(item.kind, ItemKind::Effect(_)).then_some(item.id)
     }
 
     fn is(&self, item: ItemId, effect: &SystemEffect) -> bool {

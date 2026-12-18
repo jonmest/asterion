@@ -135,3 +135,221 @@ fn a_program_gets_its_arguments_and_the_environment() {
     assert_eq!(String::from_utf8(output.stderr).unwrap(), errors);
     assert_eq!(output.status.code(), Some(1));
 }
+
+const SLEEPING: &str = r#"import std/async with Async
+import std/clock with Clock, Duration
+import std/console with Console
+
+fn main() -> Unit does Async, Clock, Console {
+  Console.print_line("before")
+  let start = Clock.now().unix_millis()
+  Async.sleep(Duration.millis(30))
+  let elapsed = Clock.now().unix_millis() - start
+  Console.print_line("after")
+  Console.print_line("${elapsed >= 20}")
+}
+"#;
+
+// [EFF-20], [EFF-41], [PRG-03], [PRG-06]
+#[test]
+fn a_program_sleeps_with_async() {
+    let folder = folder::empty("system_async");
+    fs::write(folder.join("src/main.ast"), SLEEPING).unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_asterion"))
+        .args(["run", folder.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert_eq!(String::from_utf8(output.stderr).unwrap(), "");
+    assert_eq!(
+        String::from_utf8(output.stdout).unwrap(),
+        "before\nafter\ntrue\n"
+    );
+    assert_eq!(output.status.code(), Some(0));
+
+    let built = Command::new(env!("CARGO_BIN_EXE_asterion"))
+        .args(["build", folder.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+    let record = fs::read_to_string(folder.join("dist/build.json")).unwrap();
+    assert!(
+        record.contains("\"effects\": [\"Async\", \"Clock\", \"Console\"]"),
+        "{record}"
+    );
+    let node = Command::new("node")
+        .arg(folder.join("dist/main.js"))
+        .output()
+        .unwrap();
+    assert_eq!(String::from_utf8(node.stderr).unwrap(), "");
+    assert_eq!(
+        String::from_utf8(node.stdout).unwrap(),
+        "before\nafter\ntrue\n"
+    );
+    assert_eq!(node.status.code(), Some(0));
+}
+
+// [EFF-20], [PRG-05]
+#[test]
+fn failures_and_panics_after_sleep_match_synchronous_ones() {
+    let cases = [
+        (
+            "fail",
+            "fn main() -> Unit does Console, Fail[String] {\n  defer Console.print_line(\"closed\")\n  Fail.raise(\"disk full\")\n}\n",
+            "fn main() -> Unit does Async, Console, Fail[String] {\n  defer Console.print_line(\"closed\")\n  Async.sleep(Duration.millis(5))\n  Fail.raise(\"disk full\")\n}\n",
+            1,
+            "closed\n",
+            "error: disk full\n",
+        ),
+        (
+            "panic",
+            "fn main() -> Unit does Console {\n  defer Console.print_line(\"skipped\")\n  panic(\"a bug\")\n}\n",
+            "fn main() -> Unit does Async, Console {\n  defer Console.print_line(\"skipped\")\n  Async.sleep(Duration.millis(5))\n  panic(\"a bug\")\n}\n",
+            101,
+            "",
+            "panic: a bug\n",
+        ),
+    ];
+    let header = "import std/async with Async\nimport std/clock with Duration\nimport std/console with Console\n\n";
+    for (name, sync_code, async_code, code, stdout, stderr) in cases {
+        for (kind, body) in [("sync", sync_code), ("async", async_code)] {
+            let folder = folder::empty(&format!("system_async_{name}_{kind}"));
+            let source = if kind == "async" {
+                format!("{header}{body}")
+            } else {
+                format!("import std/console with Console\n\n{body}")
+            };
+            fs::write(folder.join("src/main.ast"), source).unwrap();
+            let output = Command::new(env!("CARGO_BIN_EXE_asterion"))
+                .args(["run", folder.to_str().unwrap()])
+                .output()
+                .unwrap();
+            assert_eq!(output.status.code(), Some(code), "{name} {kind}");
+            assert_eq!(String::from_utf8(output.stdout).unwrap(), stdout);
+            assert_eq!(String::from_utf8(output.stderr).unwrap(), stderr);
+        }
+    }
+}
+
+// [EFF-20], [PRG-05]
+#[test]
+fn waiting_defer_and_browser_mode_work() {
+    let folder = folder::empty("system_async_extras");
+    let defer_fail = r#"import std/async with Async
+import std/clock with Duration
+import std/console with Console
+
+fn main() -> Unit does Async, Console, Fail[String] {
+  defer {
+    Async.sleep(Duration.millis(5))
+    Console.print("cleaned")
+  }
+  Async.sleep(Duration.millis(5))
+  Fail.raise("later")
+}
+"#;
+    fs::write(folder.join("src/main.ast"), defer_fail).unwrap();
+    let built = Command::new(env!("CARGO_BIN_EXE_asterion"))
+        .args(["build", folder.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+    let node = Command::new("node")
+        .arg(folder.join("dist/main.js"))
+        .output()
+        .unwrap();
+    assert_eq!(node.status.code(), Some(1));
+    assert_eq!(String::from_utf8(node.stdout).unwrap(), "cleaned");
+    assert_eq!(String::from_utf8(node.stderr).unwrap(), "error: later\n");
+
+    // Without `globalThis.process`, `startWaiting` still runs with `setTimeout` and flushes print.
+    let js = fs::read_to_string(folder.join("dist/main.js")).unwrap();
+    let browser = format!(
+        "const errors = [];\nconst logs = [];\nconst saved = globalThis.process;\n\
+         globalThis.process = undefined;\nconsole.log = (s) => logs.push(s);\n\
+         console.error = (s) => errors.push(s);\n{js}\n\
+         setTimeout(() => {{ saved.stdout.write(logs.join('|') + '::' + errors.join('|')); }}, 150);\n"
+    );
+    let browser_file = folder.join("dist/browser.mjs");
+    fs::write(&browser_file, browser).unwrap();
+    let ran = Command::new("node").arg(&browser_file).output().unwrap();
+    assert_eq!(String::from_utf8(ran.stderr).unwrap(), "");
+    assert_eq!(
+        String::from_utf8(ran.stdout).unwrap(),
+        "cleaned::error: later"
+    );
+}
+
+// [EFF-20], [PRG-04], [PRG-05]
+#[test]
+fn async_main_reports_value_panic_and_stack_overflow() {
+    let cases = [
+        (
+            "value_panic",
+            "import std/async with Async\nimport std/clock with Duration\n\n\
+             let bad: i32 = 1 / 0\n\n\
+             fn main() -> Unit does Async { let _ = bad; Async.sleep(Duration.millis(1)) }\n",
+            "panic: division by zero\n",
+        ),
+        (
+            "stack_overflow",
+            "import std/async with Async\nimport std/clock with Duration\n\n\
+             fn deep(n: i32) -> i32 does Async { if n == 0 { Async.sleep(Duration.millis(2)) }; 1 + deep(n + 1) }\n\n\
+             fn main() -> Unit does Async { let _ = deep(0) }\n",
+            "panic: the program ran out of stack\n",
+        ),
+    ];
+    for (name, source, expected) in cases {
+        let folder = folder::empty(&format!("system_async_{name}"));
+        fs::write(folder.join("src/main.ast"), source).unwrap();
+        let output = Command::new(env!("CARGO_BIN_EXE_asterion"))
+            .args(["run", folder.to_str().unwrap()])
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(101), "{name}");
+        assert_eq!(
+            String::from_utf8(output.stderr).unwrap(),
+            expected,
+            "{name}"
+        );
+    }
+}
+
+// [EFF-20], [EFF-26]
+#[test]
+fn own_effect_named_async_is_not_compiled_as_waiting() {
+    let source = r#"import std/console with Console
+
+effect Async { fn tick(n: i32) -> i32 }
+
+fn run(n: i32) -> i32 does Async { Async.tick(n) + 1 }
+
+fn main() -> Unit does Console {
+  let result = handle run(5) { Async.tick(n) => resume(n * 2) }
+  Console.print_line("${result}")
+}
+"#;
+    let folder = folder::empty("system_own_async");
+    fs::write(folder.join("src/main.ast"), source).unwrap();
+    let built = Command::new(env!("CARGO_BIN_EXE_asterion"))
+        .args(["build", folder.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(built.status.success());
+    let js = fs::read_to_string(folder.join("dist/main.js")).unwrap();
+    let (_, code) = js.split_once("\n})();\n").unwrap();
+    assert!(!code.contains("function*"), "{code}");
+    assert!(code.contains("$.start("), "{code}");
+    let node = Command::new("node")
+        .arg(folder.join("dist/main.js"))
+        .output()
+        .unwrap();
+    assert_eq!(String::from_utf8(node.stdout).unwrap(), "11\n");
+}

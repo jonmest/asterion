@@ -33,6 +33,7 @@
   | `Env` | Arguments and environment variables |
   | `Files` | File system |
   | `Net` | Network connections |
+  | `Async` | Waiting |
   | `IO` | Calls to foreign code |
 
   They are imported from the standard library, e.g. `import std/net with Net`.

@@ -1,10 +1,13 @@
 //! Calls with effects, operations, and `try`.
 
-use asterion_core::{Effects, Expr, ExprId, Ty};
+use asterion_core::{Effects, Expr, ExprId, Ty, Used, VariableId};
 
-use crate::code::statements::{Code, Shared};
+use crate::code::loops::Around;
+use crate::code::statements;
+use crate::code::statements::{Code, Shared, Target};
 use crate::effects::hidden;
 use crate::effects::hidden::{Hidden, Need};
+use crate::effects::waiting::{self, Mode, ResumeStyle, Waiting};
 use crate::keys;
 
 /// The variable with the handlers that a function was called with.
@@ -39,6 +42,100 @@ impl Shared {
 }
 
 impl Code<'_> {
+    /// Which row parameters of `used` include `Async` at this point.
+    pub(crate) fn waiting_of(&self, used: &Used) -> Waiting {
+        Waiting::from_types(
+            &used.types,
+            &self.waiting_names,
+            self.shared.waiting.async_effect(),
+        )
+    }
+
+    /// Whether a row includes `Async` in the current compiled copy.
+    pub(crate) fn row_waits(&self, row: &Ty) -> bool {
+        waiting::row_waits(row, &self.waiting_names, self.shared.waiting.async_effect())
+    }
+
+    /// Calls a declared function or trait function.
+    pub(crate) fn call_expr(
+        &self,
+        used: &Used,
+        arguments: &[ExprId],
+        effects: &Effects,
+        depth: usize,
+    ) -> String {
+        let callee_waiting = self.waiting_of(used);
+        let hidden = self.shared.hidden_arguments(used, self.scope());
+        let arguments = self.arguments(hidden, arguments, effects, depth);
+        let function = self.shared.callee(used, self.scope(), &callee_waiting);
+        let yields =
+            self.shared
+                .waiting
+                .call_yields(used, &callee_waiting, effects, &self.waiting_names);
+        if !yields {
+            return format!("{function}({arguments})");
+        }
+        if used.member.is_some() {
+            waiting::call_through(&function, &arguments)
+        } else {
+            format!("yield* {function}({arguments})")
+        }
+    }
+
+    /// Calls a function value.
+    pub(crate) fn apply_expr(
+        &self,
+        function: ExprId,
+        arguments: &[ExprId],
+        effects: &Effects,
+        depth: usize,
+    ) -> String {
+        let arguments = self.arguments(Vec::new(), arguments, effects, depth);
+        if self.row_waits(&effects.row) {
+            return waiting::call_through(&self.expr(function, depth), &arguments);
+        }
+        format!("{}({arguments})", self.operand(function, depth))
+    }
+
+    /// A closure, marked as waiting when its effects include `Async`.
+    pub(crate) fn closure(
+        &self,
+        parameters: &[VariableId],
+        effects: &Ty,
+        value: ExprId,
+        depth: usize,
+    ) -> String {
+        let mut parameters = self.variables(parameters);
+        if !effects.is_pure() {
+            parameters.push(HANDLERS);
+        }
+        let around = Around::Body(Target::Block);
+        let parameters = parameters.join(", ");
+        if self.row_waits(effects) {
+            let body = self.generator(around, &parameters, value, depth);
+            return format!("$.waiting({body})");
+        }
+        self.arrow_inside(around, &parameters, value, depth)
+    }
+
+    /// A generator function for a waiting closure, `try`, `handle`, or `defer`.
+    pub(crate) fn generator(
+        &self,
+        around: Around,
+        parameters: &str,
+        value: ExprId,
+        depth: usize,
+    ) -> String {
+        let write = || self.statements(value, Target::Block, depth + 1);
+        let code = self
+            .inside_with(around, Mode::Waiting, ResumeStyle::Plain, write)
+            .in_function("", depth + 1);
+        format!(
+            "function* ({parameters}) {{\n{code}{}}}",
+            statements::indent(depth)
+        )
+    }
+
     /// What is in the parentheses of a call.
     pub(crate) fn arguments(
         &self,
@@ -117,11 +214,20 @@ impl Code<'_> {
             return self.handle(handlers, *value, *on_return, depth);
         }
         if let Expr::Try { handler, value } = expr {
-            let run = self.arrow(self.variable(*handler), *value, depth);
+            let name = self.variable(*handler);
+            if self.yields.contains(*value, self.mode()) {
+                let run = self.generator(Around::Inner, name, *value, depth);
+                return format!("yield* $.attemptWaiting({run})");
+            }
+            let run = self.arrow(name, *value, depth);
             return format!("$.attempt({run})");
         }
         if let Expr::Resume(value) = expr {
-            return format!("(yield {})", self.expr(*value, depth));
+            let value = self.expr(*value, depth);
+            return match self.resume_style() {
+                ResumeStyle::Plain => format!("(yield {value})"),
+                ResumeStyle::Tagged => format!("(yield $.resume({value}))"),
+            };
         }
         String::new()
     }
@@ -139,6 +245,14 @@ impl Code<'_> {
             known.unwrap_or_else(|| format!("{HANDLERS}[{}]", self.shared.keys.text(effect)))
         });
         let handler = handler.unwrap_or_else(|| "undefined".to_owned());
-        format!("{handler}.{operation}({})", self.list(arguments, depth))
+        let arguments = self.list(arguments, depth);
+        let async_effect = self.shared.waiting.async_effect();
+        if self
+            .yields
+            .perform_yields(effects, self.mode(), &self.waiting_names, async_effect)
+        {
+            return waiting::call_through(&format!("{handler}.{operation}"), &arguments);
+        }
+        format!("{handler}.{operation}({arguments})")
     }
 }

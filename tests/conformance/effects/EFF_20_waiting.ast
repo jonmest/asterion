@@ -1,0 +1,293 @@
+import std/async with Async
+import std/clock with Duration
+
+fn sleep_ms(ms: i64) -> Unit does Async { Async.sleep(Duration.millis(ms)) }
+
+fn chain(ms: i64) -> i64 does Async {
+  sleep_ms(ms)
+  sleep_ms(ms * 2)
+  ms * 3
+}
+
+fn collect[T](body: fn() -> T does Async) -> (T, Array[i64]) {
+  let mut seen: Array[i64] = []
+  let value = handle body() {
+    Async.sleep(duration) => {
+      seen = seen.push(duration.to_millis())
+      resume(())
+    }
+  }
+  (value, seen)
+}
+
+test "a waiting function calls another" {
+  let (result, seen) = collect(fn() chain(5))
+  assert(result == 15)
+  assert(seen == [5, 10])
+}
+
+test "a handler can stop waiting code" {
+  let mut seen: Array[i64] = []
+  let result = handle {
+    sleep_ms(1)
+    sleep_ms(2)
+    sleep_ms(3)
+    99
+  } {
+    Async.sleep(duration) => {
+      let ms = duration.to_millis()
+      seen = seen.push(ms)
+      if ms == 2 { 42 } else { resume(()) }
+    }
+  }
+  assert(result == 42)
+  assert(seen == [1, 2])
+}
+
+test "a handler can run code after resume" {
+  let result = handle {
+    sleep_ms(2)
+    sleep_ms(3)
+    10
+  } {
+    Async.sleep(duration) => resume(()) + duration.to_millis()
+    return total => total * 2
+  }
+  assert(result == 25)
+}
+
+fn fail_after_wait(should_fail: Bool) -> i32 does Async, Fail[String] {
+  sleep_ms(4)
+  if should_fail { Fail.raise("stopped") }
+  sleep_ms(6)
+  7
+}
+
+test "try and Fail across a wait" {
+  let (bad, bad_seen) = collect(fn() try fail_after_wait(true))
+  assert(bad == Err("stopped"))
+  assert(bad_seen == [4])
+  let (good, good_seen) = collect(fn() try fail_after_wait(false))
+  assert(good == Ok(7))
+  assert(good_seen == [4, 6])
+}
+
+effect Log { fn write(step: i32) -> Unit }
+
+fn with_defers(should_fail: Bool) -> Unit does Async, Fail[String], Log {
+  defer Log.write(5)
+  defer sleep_ms(40)
+  Log.write(1)
+  sleep_ms(10)
+  defer Log.write(3)
+  Log.write(2)
+  if should_fail { Fail.raise("nope") }
+  sleep_ms(20)
+}
+
+test "defer runs in reverse order across waits and failures" {
+  let mut steps: Array[i32] = []
+  let (result, seen) = collect(fn() {
+    handle (try with_defers(true)) {
+      Log.write(step) => {
+        steps = steps.push(step)
+        resume(())
+      }
+    }
+  })
+  assert(result == Err("nope"))
+  assert(steps == [1, 2, 3, 5])
+  assert(seen == [10, 40])
+}
+
+fn while_and_for() -> i32 does Async {
+  let mut total = 0
+  let mut index = 0
+  while index < 5 {
+    index = index + 1
+    sleep_ms(index.to_i64())
+    if index == 2 { continue }
+    if index == 4 { break }
+    total = total + index
+  }
+  for item in [10, 20, 30] {
+    let added = match item {
+      10 => {
+        sleep_ms(11)
+        1
+      }
+      20 => continue
+      _ => {
+        sleep_ms(13)
+        return total + 100
+      }
+    }
+    total = total + added
+  }
+  total
+}
+
+test "while, for, match, if, blocks, break, continue, and return across waits" {
+  let (result, seen) = collect(fn() while_and_for())
+  assert(result == 105)
+  assert(seen == [1, 2, 3, 4, 11, 13])
+}
+
+test "expressions containing waiting blocks and conditionals" {
+  let (result, seen) = collect(fn() {
+    let pick = fn(flag: Bool) -> i32 does Async {
+      if flag {
+        sleep_ms(3)
+        10
+      } else {
+        sleep_ms(4)
+        20
+      }
+    }
+    let a = 1
+      + (if pick(true) == 10 {
+        sleep_ms(5)
+        2
+      } else {
+        3
+      })
+    let b = {
+      sleep_ms(6)
+      4
+    }
+    a + b
+  })
+  assert(result == 7)
+  assert(seen == [3, 5, 6])
+}
+
+fn hide_inner[E](outer: fn() -> i32 does E) -> i32 does E {
+  handle {
+    let value = outer()
+    sleep_ms(99)
+    value
+  } {
+    Async.sleep(_) => resume(())
+  }
+}
+
+test "hidden Async passes through an inner Async handler" {
+  let (result, seen) = collect(
+    fn() hide_inner(fn() {
+      sleep_ms(7)
+      12
+    }),
+  )
+  assert(result == 12)
+  assert(seen == [7])
+}
+
+fn log_and_wait() -> Unit does Async, Log {
+  Log.write(1)
+  sleep_ms(2)
+  Log.write(3)
+}
+
+fn log_only() -> i32 does Log {
+  Log.write(10)
+  20
+}
+
+test "a handler clause can wait on an outer Async" {
+  let (value, seen) = collect(fn() {
+    handle {
+      sleep_ms(5)
+      1
+    } {
+      Async.sleep(duration) => {
+        Async.sleep(duration + Duration.millis(1))
+        let answer = resume(())
+        sleep_ms(9)
+        answer + 1
+      }
+    }
+  })
+  assert(value == 2)
+  assert(seen == [6, 9])
+
+  let (_, log_seen) = collect(fn() {
+    handle log_and_wait() {
+      Log.write(step) => {
+        sleep_ms(step.to_i64() * 10)
+        resume(())
+      }
+    }
+  })
+  assert(log_seen == [10, 2, 30])
+
+  // Waiting after resume works even when the handled function has no `Async`.
+  let (after, after_seen) = collect(fn() {
+    handle log_only() {
+      Log.write(step) => {
+        let result = resume(())
+        sleep_ms(step.to_i64())
+        result + step
+      }
+    }
+  })
+  assert(after == 30)
+  assert(after_seen == [10])
+}
+
+fn jump_across_try_and_handle() -> i32 does Async {
+  let mut sum = 0
+  let mut i = 0
+  while i < 4 {
+    i = i + 1
+    let _: Result[Unit, String] = try {
+      sleep_ms(i.to_i64())
+      if i == 2 { continue }
+      if i == 3 { break }
+      if i == 99 { Fail.raise("no") }
+      sum = sum + i
+    }
+  }
+  handle {
+    sleep_ms(50)
+    if sum == 1 { return sum + 9 }
+    if false { Log.write(0) }
+    0
+  } {
+    Log.write(_) => resume(())
+  }
+}
+
+fn switch_row[E](step: i32, work: fn() -> Unit does E) -> i32 does E {
+  if step == 0 {
+    work()
+    1
+  } else {
+    work()
+    switch_row(0, fn() ())
+  }
+}
+
+test "jumps across try/handle, waiting return clauses, and switching row at tail call" {
+  let (jumped, seen) = collect(fn() jump_across_try_and_handle())
+  assert(jumped == 10)
+  assert(seen == [1, 2, 3, 50])
+
+  let (returned, ret_seen) = collect(fn() {
+    handle {
+      Log.write(1)
+      5
+    } {
+      Log.write(_) => resume(())
+      return value => {
+        sleep_ms(8)
+        value * 2
+      }
+    }
+  })
+  assert(returned == 10)
+  assert(ret_seen == [8])
+
+  let (switched, sw_seen) = collect(fn() switch_row(1, fn() sleep_ms(12)))
+  assert(switched == 1)
+  assert(sw_seen == [12])
+}

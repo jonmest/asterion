@@ -4,7 +4,7 @@
 
 use std::cell::RefCell;
 
-use asterion_core::{Body, Expr, ExprId, Float, Function, Literal, Number, Ty, VariableId};
+use asterion_core::{Body, Expr, ExprId, Float, Function, Literal, Number, VariableId};
 use asterion_span::{ItemId, UnorderedMap, UnorderedSet};
 
 use crate::code::loops;
@@ -16,6 +16,8 @@ use crate::effects::cleanup::Deferring;
 use crate::effects::handlers;
 use crate::effects::handlers::STOP;
 use crate::effects::hidden::HiddenParameters;
+use crate::effects::waiting::{self, Mode, ResumeStyle, Waiting, WaitingPlan};
+use crate::effects::yields::Yields;
 use crate::keys::Keys;
 use crate::names::Names;
 use crate::traits::{Scope, Signatures};
@@ -65,6 +67,7 @@ pub(crate) struct Shared {
     /// The names of all traits.
     pub(crate) traits: UnorderedMap<ItemId, String>,
     pub(crate) signatures: Signatures,
+    pub(crate) waiting: WaitingPlan,
 }
 
 /// The code of one function or test.
@@ -91,12 +94,21 @@ pub(crate) struct Code<'program> {
     /// variables that change, first those for `hidden_parameters`. Each round copies them, because a
     /// closure keeps its own round.
     pub(crate) changing: Option<Vec<String>>,
+    /// Which row parameters of the enclosing function include `Async` in this compiled copy.
+    pub(crate) waiting: Waiting,
+    /// The names of those row parameters.
+    pub(crate) waiting_names: Vec<&'program str>,
+    /// Whether this function itself compiles to a generator.
+    pub(crate) body_mode: Mode,
+    /// Which expressions in the body emit `yield*`.
+    pub(crate) yields: Yields,
 }
 
 impl<'program> Code<'program> {
     pub(crate) fn new(
         body: &'program Body,
         own: Option<&'program Function>,
+        waiting: &Waiting,
         shared: &'program Shared,
     ) -> Self {
         let mut names = Names::default();
@@ -112,6 +124,14 @@ impl<'program> Code<'program> {
         let evidence = own.map_or_else(Vec::new, |own| {
             shared.evidence_parameters(own.id, &own.type_parameters)
         });
+        let waiting_names = own.map_or_else(Vec::new, |own| waiting.names(&own.type_parameters));
+        let async_effect = shared.waiting.async_effect();
+        let body_mode = if waiting::row_waits(&body.effects, &waiting_names, async_effect) {
+            Mode::Waiting
+        } else {
+            Mode::Plain
+        };
+        let yields = Yields::new(body, &waiting_names, &shared.waiting);
         let mut code = Self {
             body,
             own: own.map(|own| own.id),
@@ -125,6 +145,10 @@ impl<'program> Code<'program> {
             jumping: handlers::containing(body, loops::is_jump),
             frames: RefCell::default(),
             changing: None,
+            waiting: waiting.clone(),
+            waiting_names,
+            body_mode,
+            yields,
         };
         let is_closure = |expr: &Expr| matches!(expr, Expr::Closure { .. });
         if code.repeats() && body.expressions.iter().any(|(_, expr)| is_closure(expr)) {
@@ -166,7 +190,7 @@ impl<'program> Code<'program> {
     }
 
     /// What evidence in the code refers to.
-    fn scope(&self) -> Scope<'_> {
+    pub(crate) fn scope(&self) -> Scope<'_> {
         Scope::new(&self.evidence)
     }
 
@@ -241,7 +265,15 @@ impl<'program> Code<'program> {
         let space = indent(depth);
         match target {
             // In parentheses, the braces of a record are not a block.
-            Target::Ignored => format!("{space}{};\n", self.operand(id, depth)),
+            Target::Ignored => {
+                let text = self.expr(id, depth);
+                let text = if text.starts_with("yield") {
+                    text
+                } else {
+                    self.in_parentheses(id, &text)
+                };
+                format!("{space}{text};\n")
+            }
             Target::Variable(variable) => {
                 format!(
                     "{space}{} = {};\n",
@@ -277,22 +309,16 @@ impl<'program> Code<'program> {
                 used,
                 arguments,
                 effects,
-            } => {
-                let hidden = self.shared.hidden_arguments(used, self.scope());
-                let arguments = self.arguments(hidden, arguments, effects, depth);
-                let function = self.shared.callee(used, self.scope());
-                format!("{function}({arguments})")
-            }
+            } => self.call_expr(used, arguments, effects, depth),
             Expr::Apply {
                 function,
                 arguments,
                 effects,
-            } => {
-                let function = self.operand(*function, depth);
-                let arguments = self.arguments(Vec::new(), arguments, effects, depth);
-                format!("{function}({arguments})")
+            } => self.apply_expr(*function, arguments, effects, depth),
+            Expr::Function(used) => {
+                self.shared
+                    .function_value(used, self.scope(), &self.waiting_of(used))
             }
-            Expr::Function(used) => self.shared.function_value(used, self.scope()),
             Expr::Value(value) => self.shared.value(*value),
             Expr::Closure {
                 parameters,
@@ -339,25 +365,10 @@ impl<'program> Code<'program> {
         });
         let Written { code, .. } = code;
         let space = indent(depth);
-        if self.resuming.contains(&id) {
+        if self.resuming.contains(&id) || self.yields.contains(id, self.mode()) {
             return format!("(yield* (function* () {{\n{code}{space}}})())");
         }
         format!("(() => {{\n{code}{space}}})()")
-    }
-
-    fn closure(
-        &self,
-        parameters: &[VariableId],
-        effects: &Ty,
-        value: ExprId,
-        depth: usize,
-    ) -> String {
-        let mut parameters = self.variables(parameters);
-        if !effects.is_pure() {
-            parameters.push(HANDLERS);
-        }
-        let around = Around::Body(Target::Block);
-        self.arrow_inside(around, &parameters.join(", "), value, depth)
     }
 
     /// A function that only JavaScript needs.
@@ -365,7 +376,7 @@ impl<'program> Code<'program> {
         self.arrow_inside(Around::Inner, parameters, value, depth)
     }
 
-    fn arrow_inside(
+    pub(crate) fn arrow_inside(
         &self,
         around: Around,
         parameters: &str,
@@ -378,12 +389,16 @@ impl<'program> Code<'program> {
         );
         let needs_statements = is_statement || self.jumping.contains(&value);
         if !needs_statements {
-            let written = self.inside(around, || self.operand(value, depth));
+            let written = self.inside_with(around, Mode::Plain, ResumeStyle::Plain, || {
+                self.operand(value, depth)
+            });
             return format!("({parameters}) => {}", written.code);
         }
         // Its result is not the result of the function around it.
         let write = || self.statements(value, Target::Block, depth + 1);
-        let code = self.inside(around, write).in_function("", depth + 1);
+        let code = self
+            .inside_with(around, Mode::Plain, ResumeStyle::Plain, write)
+            .in_function("", depth + 1);
         format!("({parameters}) => {{\n{code}{}}}", indent(depth))
     }
 
@@ -395,6 +410,9 @@ impl<'program> Code<'program> {
 
     /// Puts parentheses around the text of an expression, if an operator next to it needs them.
     pub(crate) fn in_parentheses(&self, id: ExprId, text: &str) -> String {
+        if text.starts_with("yield ") || text.starts_with("yield*") {
+            return format!("({text})");
+        }
         let needs_parentheses = match &self.body.expressions[id] {
             Expr::Match { .. }
             | Expr::Compare { .. }

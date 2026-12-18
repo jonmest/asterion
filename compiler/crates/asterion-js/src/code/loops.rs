@@ -9,6 +9,7 @@ use asterion_core::{Arm, Effects, Expr, ExprId, Literal, LoopId, Pattern, Used};
 use crate::code::statements;
 use crate::code::statements::{Code, Target};
 use crate::effects::calls::HANDLERS;
+use crate::effects::waiting::{Mode, ResumeStyle};
 
 /// What some code is inside of.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -28,6 +29,8 @@ pub(crate) struct Frame {
     around: Around,
     /// How the code gets here.
     ways: Vec<Way>,
+    mode: Mode,
+    resume: ResumeStyle,
 }
 
 /// Code, and what it needs from the code around it.
@@ -152,10 +155,42 @@ impl Code<'_> {
             )
     }
 
-    /// Writes code that is inside of something.
+    /// Whether the innermost enclosing JavaScript function forwards `Async` waits.
+    pub(crate) fn mode(&self) -> Mode {
+        self.frames
+            .borrow()
+            .last()
+            .map_or(self.body_mode, |frame| frame.mode)
+    }
+
+    /// How `resume` yields in the innermost enclosing clause.
+    pub(crate) fn resume_style(&self) -> ResumeStyle {
+        self.frames
+            .borrow()
+            .last()
+            .map_or(ResumeStyle::Plain, |frame| frame.resume)
+    }
+
+    /// Writes code that is inside of something, keeping the current waiting mode.
     pub(crate) fn inside(&self, around: Around, write: impl FnOnce() -> String) -> Written {
+        self.inside_with(around, self.mode(), self.resume_style(), write)
+    }
+
+    /// Writes code that is inside of something with an explicit waiting mode and `resume` style.
+    pub(crate) fn inside_with(
+        &self,
+        around: Around,
+        mode: Mode,
+        resume: ResumeStyle,
+        write: impl FnOnce() -> String,
+    ) -> Written {
         let ways = Vec::new();
-        self.frames.borrow_mut().push(Frame { around, ways });
+        self.frames.borrow_mut().push(Frame {
+            around,
+            ways,
+            mode,
+            resume,
+        });
         let code = write();
         let frame = self.frames.borrow_mut().pop();
         let ways = frame.map_or_else(Vec::new, |frame| frame.ways);
@@ -279,9 +314,12 @@ impl Code<'_> {
         }
     }
 
-    /// Whether this is the function that contains the code. Through a trait, it could be another one.
+    /// Whether this is the exact version of the function that contains the code. Through a trait,
+    /// it could be another one.
     pub(crate) fn is_itself(&self, used: &Used) -> bool {
-        Some(used.function) == self.own && used.member.is_none()
+        Some(used.function) == self.own
+            && used.member.is_none()
+            && self.waiting_of(used) == self.waiting
     }
 
     /// Whether calling the same function again is the last thing that can happen.

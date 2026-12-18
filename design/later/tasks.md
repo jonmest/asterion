@@ -7,7 +7,6 @@
 **Come back when:** Basic effects run, and a program needs to wait for two things at once.
 
 ## Rules
-- **[EFF-20]** Concurrency is modeled via the standard `Async` effect rather than `async`/`await` keywords.
 - **[EFF-21]** Child tasks SHALL be spawned inside an `Async.scope(fn(s) ...)` call; the scope SHALL NOT exit until all its tasks have completed or been cancelled. Cancelling a task stops it, and its pending `defer` expressions SHALL finish before the scope exits.
   ```ml
   fn scope[T, E](body: local once fn(local Scope[E]) -> T does (Async, E)) -> T does Async, E
@@ -18,7 +17,7 @@
   `start` is `spawn` for a task whose result nobody needs.
   A task uses the handlers around `Async.scope`, not those around the `spawn` or `start` call, because it may outlive them.
 - **[EFF-22]** Tasks that outlive every scope do not exist. Work that should run as long as the program does belongs in a scope in `main`.
-- **[EFF-41]** **Timers:** `Async.sleep(duration)` waits. `Async.timeout(limit, body)` returns `Some(result)`, or cancels `body` and returns `None` when the time is up:
+- **[EFF-46]** **Time limits:** `Async.timeout(limit, body)` returns `Some(result)`, or cancels `body` and returns `None` when the time is up:
   ```ml
   fn timeout[T, E](limit: Duration, body: local once fn() -> T does (Async, E)) -> Option[T] does Async, E
   ```
@@ -96,8 +95,7 @@
 This is a proposal, and nothing of it is decided. It is the smallest part of the rules above that lets a program wait for the network and do two things at once. It needs no `once` and no saved `resume`, because only the runtime continues code that waits.
 
 ### What is in it
-- **`Async` is a system effect** (`[PRG-06]`), so `main` MAY have it, and the runtime handles it. A program cannot handle it itself in this part.
-- **Time:** `std/clock` gets `Duration` with `Duration.millis(n)` and `Duration.seconds(n)`. `Async.sleep(duration)` waits (`[EFF-41]`).
+- **Done, and in the specification:** `Async` is a system effect, `Async.sleep(duration)` waits, and functions that wait are compiled in a second way (`[EFF-20]`, `[EFF-41]`, `[EFF-26]`).
 - **Scopes and tasks**, as `[EFF-21]` and `[EFF-22]` say, with `scope`, `spawn`, `start`, and `wait`. The function of a task is an ordinary function, and the runtime calls it once:
   ```ml
   fn scope[T, E](body: local fn(local Scope[E]) -> T does (Async, E)) -> T does (Async, E)
@@ -105,7 +103,7 @@ This is a proposal, and nothing of it is decided. It is the smallest part of the
   fn start[E](scope: local Scope[E], task: fn() -> Unit does (Async, E)) -> Unit does Async
   fn wait[T](task: local Task[T]) -> T does Async
   ```
-- **`Async.timeout(limit, body)`** (`[EFF-41]`) and **`Async.check()`** (`[EFF-36]`).
+- **`Async.timeout(limit, body)`** (`[EFF-46]`) and **`Async.check()`** (`[EFF-36]`).
 - **Cancelling and failing**, as `[EFF-35]` and `[EFF-36]` say: a task that fails cancels the others of its scope, and every `defer` of a cancelled task runs before the scope ends.
 - **What a task may use** (`[EFF-31]`, without the word `once`): the function of a task SHALL NOT be `local`, so it cannot use a `mut` variable or a `local` value from outside.
 - **Handlers around tasks** (`[EFF-33]`, `[EFF-34]`): both are checked on every target, also on JavaScript, where tasks take turns. Code that is correct there is then also correct on several cores.
@@ -133,7 +131,7 @@ Without channels, tasks share results only through `wait`. That is enough for re
 Tokio continues the tasks (decision 0020). Scopes, cancelling, and `defer` are a thin part on top of it.
 
 ### Order of work
-1. The effect, `Duration`, `sleep`, the two ways to compile a function, and `main` with `Async`.
+1. Done: the effect, `Duration`, `sleep`, the two ways to compile a function, and `main` with `Async`.
 2. Scopes, tasks, `wait`, cancelling, and failing.
 3. `timeout`, `check`, the checks of `[EFF-33]` and `[EFF-34]`, and the panic of `[EFF-43]`.
 4. `simulate`.

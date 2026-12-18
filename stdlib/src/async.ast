@@ -1,0 +1,9 @@
+//! Waiting without using the processor.
+
+import std/clock with Duration
+
+/// Waiting for a timer.
+pub effect Async {
+  /// Waits for at least `duration`. A negative duration is as long as none.
+  fn sleep(duration: Duration) -> Unit
+}

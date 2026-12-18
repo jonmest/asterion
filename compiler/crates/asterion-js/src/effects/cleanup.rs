@@ -9,6 +9,7 @@ use asterion_span::UnorderedMap;
 use crate::code::loops::Around;
 use crate::code::statements;
 use crate::code::statements::{Code, Target};
+use crate::effects::waiting::Mode;
 use crate::names::Names;
 
 /// Gives a name to the list of each block that needs one.
@@ -51,11 +52,15 @@ impl Code<'_> {
             | Target::Named(_)
             | Target::Ignored => target,
         };
+        let mode = self.mode();
+        let has_waiting = steps.iter().any(|step| {
+            matches!(self.body.expressions[step.value], Expr::Defer(value) if self.yields.contains(value, mode))
+        });
         let write = || {
             let mut text = String::new();
             for step in steps {
                 if let Expr::Defer(value) = self.body.expressions[step.value] {
-                    let run = self.arrow("", value, depth + 1);
+                    let run = self.deferred_action(value, mode, depth + 1);
                     let statement = format!("{inside}{list}.push({run});\n");
                     text.push_str(&statement);
                 } else {
@@ -66,7 +71,23 @@ impl Code<'_> {
         };
         let code = self.inside(Around::Cleanup, write).code;
         let text = format!("{space}const {list} = [];\n{space}try {{\n{code}");
-        let end = format!("{space}}} finally {{\n{inside}$.cleanUp({list});\n{space}}}\n");
+        let clean = if has_waiting {
+            format!("yield* $.cleanUpWaiting({list});")
+        } else {
+            format!("$.cleanUp({list});")
+        };
+        let end = format!("{space}}} finally {{\n{inside}{clean}\n{space}}}\n");
         text + &end
+    }
+
+    fn deferred_action(&self, value: ExprId, mode: Mode, depth: usize) -> String {
+        if self.yields.contains(value, mode) {
+            format!(
+                "$.waiting({})",
+                self.generator(Around::Inner, "", value, depth)
+            )
+        } else {
+            self.arrow("", value, depth)
+        }
     }
 }

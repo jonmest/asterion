@@ -479,3 +479,54 @@ fn main() -> Unit does Console {
         "string a@b.c string a@b.c number 1 number 1\n"
     );
 }
+
+// [FFI-22], [FFI-23], [EFF-20]
+#[test]
+fn foreign_functions_cannot_take_callbacks_that_wait() {
+    let main = r#"import std/async with Async
+import std/clock with Duration
+import std/foreign with IO
+
+type Holder = { run: fn() -> Unit does Async }
+
+extern "js" from "./page.js" {
+  fn take_async(f: fn() -> Unit does Async) -> Unit does IO
+  fn take_poly[E](f: fn() -> Unit does E) -> Unit does IO
+  fn take_holder(h: Holder) -> Unit does IO
+  fn take_maker(f: fn() -> fn() -> Unit does Async) -> Unit does IO
+  fn take_pure(f: fn() -> Unit) -> Unit does IO
+  fn returns_async() -> Unit does Async
+}
+
+fn wait() -> Unit does Async { Async.sleep(Duration.millis(1)) }
+
+fn main() -> Unit does IO { take_pure(wait) }
+"#;
+    let outcome = run_with_page("foreign_async", main, "");
+    assert_eq!(outcome.code, Some(1));
+    assert_eq!(
+        outcome
+            .errors
+            .matches(
+                "error[FFI-23]: effects in functions that foreign code calls are not supported yet"
+            )
+            .count(),
+        4,
+        "{}",
+        outcome.errors
+    );
+    assert!(
+        outcome
+            .errors
+            .contains("error[FFI-22]: a foreign function can have only the effect `IO`"),
+        "{}",
+        outcome.errors
+    );
+    assert!(
+        outcome.errors.contains(
+            "`f` of `take_pure` should be `fn() -> Unit`, but is `fn() -> Unit does Async`"
+        ),
+        "{}",
+        outcome.errors
+    );
+}

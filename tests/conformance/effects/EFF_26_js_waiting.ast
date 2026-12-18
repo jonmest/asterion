@@ -1,0 +1,243 @@
+import std/array
+import std/async with Async
+import std/clock with Duration
+import std/list
+
+fn collect[T](body: fn() -> T does Async) -> (T, Array[i64]) {
+  let mut seen: Array[i64] = []
+  let value = handle body() {
+    Async.sleep(duration) => {
+      seen = seen.push(duration.to_millis())
+      resume(())
+    }
+  }
+  (value, seen)
+}
+
+test "array map, filter, and fold work both with and without waiting" {
+  let items = [1, 2, 3, 4]
+  assert(items.map(fn(x) x * 10) == [10, 20, 30, 40])
+  assert(items.filter(fn(x) x % 2 == 0) == [2, 4])
+  assert(items.fold(0, fn(sum, x) sum + x) == 10)
+
+  let (mapped, mapped_seen) = collect(
+    fn() items.map(fn(x) {
+      Async.sleep(Duration.millis(x.to_i64()))
+      x * 10
+    }),
+  )
+  assert(mapped == [10, 20, 30, 40])
+  assert(mapped_seen == [1, 2, 3, 4])
+
+  let (filtered, filtered_seen) = collect(
+    fn() items.filter(fn(x) {
+      Async.sleep(Duration.millis(x.to_i64()))
+      x % 2 == 0
+    }),
+  )
+  assert(filtered == [2, 4])
+  assert(filtered_seen == [1, 2, 3, 4])
+
+  let (folded, folded_seen) = collect(
+    fn() items.fold(0, fn(sum, x) {
+      Async.sleep(Duration.millis(x.to_i64()))
+      sum + x
+    }),
+  )
+  assert(folded == 10)
+  assert(folded_seen == [1, 2, 3, 4])
+
+  // Pure calls inside waiting code still stay ordinary.
+  let (mixed, mixed_seen) = collect(fn() {
+    let doubled = items.map(fn(x) x * 2)
+    Async.sleep(Duration.millis(9))
+    doubled
+  })
+  assert(mixed == [2, 4, 6, 8])
+  assert(mixed_seen == [9])
+}
+
+test "list map, filter, and fold work both with and without waiting" {
+  let items: List[i32] = [1, 2, 3, 4]
+  assert(items.map(fn(x) x + 1) == [2, 3, 4, 5])
+  assert(items.filter(fn(x) x > 2) == [3, 4])
+  assert(items.fold(0, fn(sum, x) sum + x) == 10)
+
+  let (mapped, mapped_seen) = collect(
+    fn() items.map(fn(x) {
+      Async.sleep(Duration.millis(x.to_i64()))
+      x + 1
+    }),
+  )
+  assert(mapped == [2, 3, 4, 5])
+  assert(mapped_seen == [1, 2, 3, 4])
+
+  let (filtered, filtered_seen) = collect(
+    fn() items.filter(fn(x) {
+      Async.sleep(Duration.millis(x.to_i64()))
+      x > 2
+    }),
+  )
+  assert(filtered == [3, 4])
+  assert(filtered_seen == [1, 2, 3, 4])
+
+  let (folded, folded_seen) = collect(
+    fn() items.fold(0, fn(sum, x) {
+      Async.sleep(Duration.millis(x.to_i64()))
+      sum + x
+    }),
+  )
+  assert(folded == 10)
+  assert(folded_seen == [1, 2, 3, 4])
+}
+
+type Job = { run: fn(i32) -> i32 does Async }
+
+fn twice(wait: fn() -> Unit does Async) -> Unit does Async {
+  wait()
+  Async.sleep(Duration.millis(1))
+  wait()
+}
+
+fn plain(x: i32) -> i32 { x + 1 }
+
+fn delayed(x: i32) -> i32 does Async {
+  Async.sleep(Duration.millis(x.to_i64()))
+  x + 2
+}
+
+test "function values in records and parameters work for waiting and pure functions" {
+  let slow = Job { run: delayed }
+  let fast = Job { run: plain }
+  let closure = Job {
+    run: fn(x) {
+      Async.sleep(Duration.millis(x.to_i64() * 10))
+      x * 3
+    },
+  }
+  let (values, seen) = collect(fn() {
+    let a = (slow.run)(2)
+    let b = (fast.run)(2)
+    let c = (closure.run)(2)
+    twice(fn() Async.sleep(Duration.millis(5)))
+    twice(fn() ())
+    (a, b, c)
+  })
+  assert(values == (4, 3, 6))
+  assert(seen == [2, 20, 5, 1, 5, 1])
+}
+
+test "polymorphic function stored as a value uses the right copy" {
+  let async_map: fn(Array[i32], fn(i32) -> i32 does Async) -> Array[i32] does Async = array.map
+  let pure_list_map: fn(List[i32], fn(i32) -> i32) -> List[i32] = list.map
+  let (result, seen) = collect(fn() async_map([1, 2], delayed))
+  assert(result == [3, 4])
+  assert(seen == [1, 2])
+  assert(pure_list_map([1, 2], plain) == [2, 3])
+}
+
+trait Sleeper {
+  fn nap(self) -> i32 does Async
+}
+
+type Cat = { ms: i64 }
+
+type Rock = {}
+
+type Wrapped[T] = { item: T }
+
+impl Sleeper for Cat {
+  fn nap(self) -> i32 does Async {
+    Async.sleep(Duration.millis(self.ms))
+    1
+  }
+}
+
+impl Sleeper for Rock {
+  fn nap(self) -> i32 { 0 }
+}
+
+impl[T: Sleeper] Sleeper for Wrapped[T] {
+  fn nap(self) -> i32 does Async {
+    let first = self.item.nap()
+    Async.sleep(Duration.millis(1))
+    first + 10
+  }
+}
+
+fn rest[T: Sleeper](thing: T) -> i32 does Async { thing.nap() }
+
+trait Apply {
+  fn apply[E](self, step: fn(i32) -> i32 does E) -> i32 does E
+}
+
+type Boxed = { value: i32 }
+
+impl Apply for Boxed {
+  fn apply[E](self, step: fn(i32) -> i32 does E) -> i32 does E { step(self.value) }
+}
+
+fn run_apply[T: Apply, E](box: T, step: fn(i32) -> i32 does E) -> i32 does E { box.apply(step) }
+
+type Const = | Const
+
+impl Apply for Const {
+  fn apply[E](self, _step: fn(i32) -> i32 does E) -> i32 { 99 }
+}
+
+type Pair[A, B] = { first: A, second: B }
+
+impl[A, B] Apply for Pair[A, B] {
+  fn apply[E](self, step: fn(i32) -> i32 does E) -> i32 does E {
+    let _ = (self.first, self.second)
+    step(7)
+  }
+}
+
+fn wrap_effect[E](f: kept fn() -> i32 does E) -> fn() -> i32 does E { fn() f() }
+
+test "trait functions work with waiting, pure implementations, and row variables" {
+  let (total, seen) = collect(fn() {
+    let a = Cat { ms: 3 }.nap()
+    let b = Rock {}.nap()
+    let c = rest(Cat { ms: 4 })
+    let d = rest(Rock {})
+    let e = rest(Wrapped { item: Cat { ms: 5 } })
+    let f = run_apply(Boxed { value: 6 }, delayed)
+    let g = run_apply(Const, delayed)
+    let h = run_apply(Pair { first: true, second: "x" }, delayed)
+    let wrapped = wrap_effect(fn() {
+      Async.sleep(Duration.millis(8))
+      1
+    })
+    a + b + c + d + e + f + g + h + wrapped()
+  })
+  assert(total == 130)
+  assert(seen == [3, 4, 5, 1, 6, 7, 8])
+  assert(run_apply(Boxed { value: 6 }, plain) == 7)
+  assert(run_apply(Const, plain) == 99)
+  assert(run_apply(Pair { first: 1, second: 2 }, plain) == 8)
+  let pure_wrapped = wrap_effect(fn() 4)
+  assert(pure_wrapped() == 4)
+}
+
+fn count_down(left: i32) -> i32 does Async {
+  if left == 0 {
+    0
+  } else {
+    Async.sleep(Duration.millis(1))
+    count_down(left - 1)
+  }
+}
+
+test "tail recursion that waits 100000 times does not overflow the stack" {
+  let mut count = 0
+  let result = handle count_down(100000) {
+    Async.sleep(_) => {
+      count = count + 1
+      resume(())
+    }
+  }
+  assert(result == 0)
+  assert(count == 100000)
+}

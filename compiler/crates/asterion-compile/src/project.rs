@@ -124,6 +124,7 @@ impl Project<'_> {
         let main = main.and_then(|main| start::lower(self, &main, &context, found));
         let program = Program {
             main,
+            async_effect: context.async_effect(),
             ..self.lower(known, &declarations, &checked, found)
         };
         (!has_errors(found)).then_some(Compiled {

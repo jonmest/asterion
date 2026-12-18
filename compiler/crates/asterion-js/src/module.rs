@@ -7,6 +7,7 @@ use crate::code::statements::{Code, Shared};
 use crate::effects::calls::HANDLERS;
 use crate::effects::handlers::{PAUSE, STOP};
 use crate::effects::hidden::HiddenParameters;
+use crate::effects::waiting::{Waiting, WaitingPlan};
 use crate::keys::Keys;
 use crate::names::Names;
 use crate::traits;
@@ -51,8 +52,13 @@ pub fn start(program: &Program, folders: &[String]) -> Option<String> {
     let handlers = system_handlers(&main.body, &start.failures, &shared);
     let declarations = declarations(program, &shared, folders);
     let values = values(program, &shared);
+    let runner = if shared.waiting.is_generator(main.id, &Waiting::default()) {
+        "startWaiting"
+    } else {
+        "start"
+    };
     Some(format!(
-        "{declarations}\n$.start(($fail) => {name}({handlers}), {values});\n"
+        "{declarations}\n$.{runner}(($fail) => {name}({handlers}), {values});\n"
     ))
 }
 
@@ -68,7 +74,7 @@ fn system_handlers(main: &Body, failures: &[Failure], shared: &Shared) -> String
         let key = shared.keys.text(effect);
         let failure = failures.iter().find(|failure| failure.effect == *effect);
         Some(if let Some(Failure { text, .. }) = failure {
-            let text = shared.function_value(text, Scope::new(&[]));
+            let text = shared.function_value(text, Scope::new(&[]), &Waiting::default());
             format!("{key}: $fail({text})")
         } else {
             format!("{key}: $.system.{name}")
@@ -84,6 +90,7 @@ fn shared(program: &Program) -> Shared {
         hidden: HiddenParameters::new(program),
         traits: traits::names(program),
         signatures: Signatures::new(program),
+        waiting: WaitingPlan::new(program),
     }
 }
 
@@ -97,8 +104,10 @@ fn declarations(program: &Program, shared: &Shared, folders: &[String]) -> Strin
     }
     text.push_str(RUNTIME);
     for function in &program.functions {
-        text.push('\n');
-        text.push_str(&declaration(function, shared));
+        for waiting in shared.waiting.function_versions(function.id) {
+            text.push('\n');
+            text.push_str(&declaration(function, waiting, shared));
+        }
     }
     for implementation in &program.implementations {
         text.push('\n');
@@ -159,12 +168,18 @@ fn value_of(value: ItemId, shared: &Shared) -> String {
     format!("  {} = {function}();\n", shared.value(value))
 }
 
-fn declaration(function: &Function, shared: &Shared) -> String {
-    let code = Code::new(&function.body, Some(function), shared);
+fn declaration(function: &Function, waiting: &Waiting, shared: &Shared) -> String {
+    let code = Code::new(&function.body, Some(function), waiting, shared);
     let parameters = code.parameters();
-    let name = shared.functions.get(&function.id);
-    let name = name.map_or("", String::as_str);
-    format!("function {name}({parameters}) {{\n{}}}\n", code.body(1))
+    let name = shared
+        .waiting
+        .function_name(&shared.functions, function.id, waiting);
+    let body = code.body(1);
+    if code.mode().is_waiting() {
+        format!("function* {name}({parameters}) {{\n{body}}}\n$.waiting({name});\n")
+    } else {
+        format!("function {name}({parameters}) {{\n{body}}}\n")
+    }
 }
 
 /// Imports a function of foreign code. The function around it keeps the handlers of the program and
@@ -241,7 +256,7 @@ fn check(shape: &Shape) -> String {
 
 fn entry(Test { module, name, body }: &Test, shared: &Shared) -> String {
     let name = values::string(&format!("{module}: {name}"));
-    let code = Code::new(body, None, shared);
+    let code = Code::new(body, None, &Waiting::default(), shared);
     let (parameters, code) = (code.parameters(), code.body(3));
     let effects = if body.effects.is_pure() {
         String::new()

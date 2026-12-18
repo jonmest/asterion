@@ -1,0 +1,56 @@
+import std/async with Async
+import std/clock with Duration
+
+test "Duration constructors, to_millis, and clamping of negatives" {
+  assert(Duration.millis(0).to_millis() == 0)
+  assert(Duration.millis(250).to_millis() == 250)
+  assert(Duration.millis(-1).to_millis() == 0)
+  assert(Duration.millis(-999999) == Duration.millis(0))
+  assert(Duration.seconds(0).to_millis() == 0)
+  assert(Duration.seconds(3).to_millis() == 3000)
+  assert(Duration.seconds(-5).to_millis() == 0)
+  assert(Duration.seconds(-5) == Duration.millis(0))
+}
+
+test "Duration supports Eq, Ord, Debug, and Add" {
+  let short = Duration.millis(10)
+  let long = Duration.seconds(1)
+  assert(short == Duration.millis(10))
+  assert(short != long)
+  assert(short < long)
+  assert(long > short)
+  assert(short + Duration.millis(990) == long)
+  assert(Debug.debug(short) == "10")
+}
+
+fn retry[T, X](
+  attempts: i32,
+  action: fn() -> T does (Async, Fail[X]),
+) -> T does (Async, Fail[X]) {
+  match try action() {
+    Ok(value) => value
+    Err(error) => if attempts <= 1 {
+      Fail.raise(error)
+    } else {
+      Async.sleep(Duration.seconds(1))
+      retry(attempts - 1, action)
+    }
+  }
+}
+
+test "sleep waits between retries" {
+  let mut tries = 0
+  let mut slept: Array[i64] = []
+  let result: Result[String, String] = handle (try retry(4, fn() {
+    tries = tries + 1
+    if tries < 3 { Fail.raise("later") } else { "ok" }
+  })) {
+    Async.sleep(duration) => {
+      slept = slept.push(duration.to_millis())
+      resume(())
+    }
+  }
+  assert(result == Ok("ok"))
+  assert(tries == 3)
+  assert(slept == [1000, 1000])
+}

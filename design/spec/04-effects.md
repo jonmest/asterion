@@ -91,3 +91,24 @@
 - **[EFF-18]** **`?`** does the opposite. `expr?`, where `expr` is a `Result[T, X]`, gives the value inside `Ok`, or calls `Fail.raise(error)` for an `Err`. This is its only meaning, also in functions that return a `Result`.
   - It requires `Fail[X]` in the effect row, with exactly the error type `X`. A row may list several, so errors need no conversion. To change one, write `(try load(id)).map_err(explain)?`.
   - To do the same for an `Option`, use `option.or_fail(error)`.
+
+## 6. Waiting
+- **[EFF-20]** Code that waits says so with the standard effect `Async` from `std/async`. There are no `async` and `await` keywords: a function that waits is called like any other, and its row names `Async`.
+- **[EFF-41]** **Timers:** `Async.sleep(duration)` waits for at least that long, and gives `Unit`. While a program waits, it uses no processor time. A `Duration` is a length of time, from `std/clock`: `Duration.millis(n)` and `Duration.seconds(n)` make one from an `i64`, and a negative one is as long as none. Durations are compared, and added with `+`.
+  ```ml
+  import std/async with Async
+  import std/clock with Duration
+
+  fn retry[T, X](attempts: i32, action: fn() -> T does (Async, Fail[X])) -> T does (Async, Fail[X]) {
+    match try action() {
+      Ok(value) => value
+      Err(error) => if attempts <= 1 {
+        Fail.raise(error)
+      } else {
+        Async.sleep(Duration.seconds(1))
+        retry(attempts - 1, action)
+      }
+    }
+  }
+  ```
+- **[EFF-26]** On the JS target, a function whose effects include `Async` is compiled to a generator that the runtime continues, and a clause that ends in `resume(x)` becomes a direct call. All other functions remain ordinary JS functions, so code that does not wait is no slower. None of this is visible in Asterion source: a function with a row variable, such as `map`, works with a function that waits and with one that does not.

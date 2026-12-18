@@ -265,6 +265,12 @@ impl SpecRule {
     pub const EFF_19: Self = Self { id: "EFF-19", text: "**`try`:** `try expr` catches the failure of `expr`. It gives `Ok(value)` if `expr` succeeds, and `Err(error)` if it raises `Fail[X]`, so its type is `Result[T, X]`. All other effects pass through to the caller.\n```ml\nmatch try parse(text) {\n  Ok(email) => welcome(email)\n  Err(problem) => explain(problem)\n}\n```\n- `try expr` means `handle Ok(expr) { Fail.raise(error) => Err(error) }`. So if the type of `expr` does not name a `Fail`, it is a compile-time error (`[EFF-30]`).\n- If `expr` can raise several kinds of `Fail`, the expected type decides which one is caught, and the others pass through. If it is not known, the compiler asks for an annotation.\n- `try` applies only to the call or block directly after it (`[GRM-11]`). To cover more code, use a block: `try { check(order); save(order) }`." };
     /// `EFF-18`
     pub const EFF_18: Self = Self { id: "EFF-18", text: "**`?`** does the opposite. `expr?`, where `expr` is a `Result[T, X]`, gives the value inside `Ok`, or calls `Fail.raise(error)` for an `Err`. This is its only meaning, also in functions that return a `Result`.\n- It requires `Fail[X]` in the effect row, with exactly the error type `X`. A row may list several, so errors need no conversion. To change one, write `(try load(id)).map_err(explain)?`.\n- To do the same for an `Option`, use `option.or_fail(error)`." };
+    /// `EFF-20`
+    pub const EFF_20: Self = Self { id: "EFF-20", text: "Code that waits says so with the standard effect `Async` from `std/async`. There are no `async` and `await` keywords: a function that waits is called like any other, and its row names `Async`." };
+    /// `EFF-41`
+    pub const EFF_41: Self = Self { id: "EFF-41", text: "**Timers:** `Async.sleep(duration)` waits for at least that long, and gives `Unit`. While a program waits, it uses no processor time. A `Duration` is a length of time, from `std/clock`: `Duration.millis(n)` and `Duration.seconds(n)` make one from an `i64`, and a negative one is as long as none. Durations are compared, and added with `+`.\n```ml\nimport std/async with Async\nimport std/clock with Duration\n\nfn retry[T, X](attempts: i32, action: fn() -> T does (Async, Fail[X])) -> T does (Async, Fail[X]) {\n  match try action() {\n    Ok(value) => value\n    Err(error) => if attempts <= 1 {\n      Fail.raise(error)\n    } else {\n      Async.sleep(Duration.seconds(1))\n      retry(attempts - 1, action)\n    }\n  }\n}\n```" };
+    /// `EFF-26`
+    pub const EFF_26: Self = Self { id: "EFF-26", text: "On the JS target, a function whose effects include `Async` is compiled to a generator that the runtime continues, and a clause that ends in `resume(x)` becomes a direct call. All other functions remain ordinary JS functions, so code that does not wait is no slower. None of this is visible in Asterion source: a function with a row variable, such as `map`, works with a function that waits and with one that does not." };
     /// `MODE-01`
     pub const MODE_01: Self = Self { id: "MODE-01", text: "**The two modes:** A value is either ordinary or `local`. A mode does not change what a value is; it only restricts what may be done with it." };
     /// `MODE-02`
@@ -466,7 +472,7 @@ impl SpecRule {
     /// `PRG-05`
     pub const PRG_05: Self = Self { id: "PRG-05", text: "The program ends when `main` ends:\n- If `main` returns `Unit`, the exit code is 0. If it returns an `ExitCode`, that code is used.\n- If a `Fail` reaches the end of `main`, the error is written to standard error and the exit code is 1.\n- If the program panics, the message is written to standard error and the exit code is 101.\n- If the operating system asks the program to stop (Ctrl-C or `SIGTERM`), `main` is stopped and pending `defer` expressions run per `[EXP-33]`. A second request ends the program immediately.\n- There is no function that exits the program directly, because it would skip pending `defer` expressions." };
     /// `PRG-06`
-    pub const PRG_06: Self = Self { id: "PRG-06", text: "System effects are the standard effects whose real implementation comes from the runtime:\n\n| Effect | Purpose |\n|---|---|\n| `Console` | Standard input and output |\n| `Clock` | Current time |\n| `Random` | Secure random numbers |\n| `Env` | Arguments and environment variables |\n| `Files` | File system |\n| `Net` | Network connections |\n| `IO` | Calls to foreign code |\n\nThey are imported from the standard library, e.g. `import std/net with Net`." };
+    pub const PRG_06: Self = Self { id: "PRG-06", text: "System effects are the standard effects whose real implementation comes from the runtime:\n\n| Effect | Purpose |\n|---|---|\n| `Console` | Standard input and output |\n| `Clock` | Current time |\n| `Random` | Secure random numbers |\n| `Env` | Arguments and environment variables |\n| `Files` | File system |\n| `Net` | Network connections |\n| `Async` | Waiting |\n| `IO` | Calls to foreign code |\n\nThey are imported from the standard library, e.g. `import std/net with Net`." };
     /// `PRG-07`
     pub const PRG_07: Self = Self { id: "PRG-07", text: "System effects other than `IO` are ordinary effects: any part of a program, such as a test, MAY handle them itself instead of using the real implementation. The program's own handler takes priority per `[EFF-30]`." };
     /// `PRG-08`
@@ -647,6 +653,9 @@ impl SpecRule {
         Self::EFF_40,
         Self::EFF_19,
         Self::EFF_18,
+        Self::EFF_20,
+        Self::EFF_41,
+        Self::EFF_26,
         Self::MODE_01,
         Self::MODE_02,
         Self::MODE_03,

@@ -89,6 +89,150 @@ const $ = (() => {
     }
   };
 
+  // A request from a generator to wait for `millis` milliseconds.
+  class Wait {
+    constructor(millis) {
+      this.millis = millis;
+    }
+  }
+
+  // Wraps the value passed to `resume` inside `handleWaiting`, apart from `Wait` requests.
+  class Resume {
+    constructor(value) {
+      this.value = value;
+    }
+  }
+
+  // Marks a function as a generator, or holds its generator when direct callers cannot wait.
+  const waits = Symbol("waits");
+  const waiting = (fn) => {
+    fn[waits] = true;
+    return fn;
+  };
+  const waitingClause = (generator) => {
+    const run = (...values) => {
+      const step = generator(...values).next();
+      if (step.done) return step.value;
+      panic("a handler clause cannot wait inside a function without `Async`");
+    };
+    run[waits] = generator;
+    return run;
+  };
+
+  // Calls a function value or handler operation from code that waits.
+  function* call(fn, ...values) {
+    const marker = fn[waits];
+    if (marker === undefined) return fn(...values);
+    return yield* (marker === true ? fn : marker)(...values);
+  }
+
+  // Binds hidden arguments while keeping the mark on functions that might wait.
+  const partial = (fn, ...bound) => {
+    const wrapped = (...values) => fn(...bound, ...values);
+    return fn[waits] === undefined ? wrapped : waiting(wrapped);
+  };
+
+  // Runs a generator that handles `Async` inside code without `Async`.
+  const drain = (generator) => {
+    const step = generator.next();
+    if (!step.done) panic("code waited without a handler for `Async`");
+    return step.value;
+  };
+
+  // Steps a paused clause generator, forwarding `Wait` requests until it ends or hits `Resume`.
+  function* drive(running, input, isThrow, stopOnResume) {
+    let value = input;
+    let throwing = isThrow;
+    let kept = false;
+    try {
+      while (true) {
+        const step = throwing ? running.throw(value) : running.next(value);
+        if (step.done) {
+          kept = true;
+          return { done: true, value: step.value };
+        }
+        if (stopOnResume && step.value instanceof Resume) {
+          kept = true;
+          return { done: false, value: step.value.value };
+        }
+        try {
+          value = yield step.value;
+          throwing = false;
+        } catch (error) {
+          value = error;
+          throwing = true;
+        }
+      }
+    } finally {
+      if (!kept && !hasPanicked) running.return();
+    }
+  }
+
+  // Like `handle`, when the handled code, a clause, or `finish` can wait.
+  function* handleWaiting(handlers, run, finish = (value) => value) {
+    const owner = {};
+    const waitingClauses = [];
+    const stop = (value) => {
+      throw new Stop(owner, value);
+    };
+    const pause = (clause) =>
+      waitingClause(function* (...values) {
+        const running = clause(...values);
+        const step = yield* drive(running, undefined, false, true);
+        if (step.done) stop(step.value);
+        waitingClauses.push(running);
+        return step.value;
+      });
+    function* start() {
+      let value;
+      try {
+        value = yield* call(run, ...handlers(stop, pause));
+      } catch (error) {
+        if (error instanceof Stop && error.owner === owner) return error.value;
+        throw error;
+      }
+      return yield* call(finish, value);
+    }
+    let next = () => start();
+    try {
+      while (true) {
+        let result;
+        let stopped;
+        let isStopped = false;
+        try {
+          result = yield* next();
+        } catch (error) {
+          stopped = error;
+          isStopped = true;
+        }
+        const clause = waitingClauses.pop();
+        if (clause === undefined) {
+          if (isStopped) throw stopped;
+          return result;
+        }
+        next = function* () {
+          return (yield* drive(clause, isStopped ? stopped : result, isStopped, false)).value;
+        };
+      }
+    } finally {
+      while (waitingClauses.length > 0 && !hasPanicked) {
+        waitingClauses.pop().return();
+      }
+    }
+  }
+
+  // Like `cleanUp`, when any deferred expression can wait.
+  function* cleanUpWaiting(deferred) {
+    while (deferred.length > 0 && !hasPanicked) {
+      try {
+        yield* call(deferred.pop());
+      } catch (error) {
+        if (error instanceof Stop) panic("a handler stopped the code of a `defer`");
+        throw error;
+      }
+    }
+  }
+
   const escapes = { "\n": "\\n", "\r": "\\r", "\t": "\\t", '"': '\\"', "\\": "\\\\", "${": "\\${" };
 
   // Text as it is written in Asterion.
@@ -497,6 +641,42 @@ const $ = (() => {
     if (globalThis.process !== undefined) process.exitCode = code;
   };
 
+  // Finishes `main` with the output and exit code required by PRG-05.
+  const report = (found) => {
+    printRest();
+    if (found === undefined) return;
+    if ("panic" in found) {
+      console.error(`panic: ${found.panic}`);
+      setExitCode(101);
+    } else {
+      console.error(`error: ${found.error}`);
+      setExitCode(1);
+    }
+  };
+
+  // Turns a caught failure or panic into a value for `report`, or `undefined` to rethrow.
+  const catchOutcome = (error, owner) => {
+    if (error instanceof Stop && error.owner === owner) return error.value;
+    if (error instanceof Panic) return { panic: error.message };
+    if (error instanceof RangeError) {
+      hasPanicked = true;
+      return { panic: "the program ran out of stack" };
+    }
+    return undefined;
+  };
+
+  // `setTimeout` takes a signed 32-bit number of milliseconds.
+  const MAX_WAIT = 2147483647n;
+  const sleepFor = (millis, done) => {
+    if (millis <= 0n) {
+      globalThis.setTimeout(done, 0);
+    } else if (millis > MAX_WAIT) {
+      globalThis.setTimeout(() => sleepFor(millis - MAX_WAIT, done), Number(MAX_WAIT));
+    } else {
+      globalThis.setTimeout(done, Number(millis));
+    }
+  };
+
   // What happens with a panic in a function that foreign code calls later. A test run replaces it.
   let reportLate = (message) => {
     console.error(`panic: ${message}`);
@@ -872,6 +1052,11 @@ const $ = (() => {
         return value === undefined ? failed("Missing", name) : ok(value);
       },
     },
+    Async: {
+      sleep: waiting(function* (millis) {
+        yield new Wait(millis);
+      }),
+    },
     IO: {},
   };
 
@@ -1012,7 +1197,15 @@ const $ = (() => {
     f32_text: shortText,
     f64_text: floatText,
     handle,
+    handleWaiting,
     cleanUp,
+    cleanUpWaiting,
+    waiting,
+    waitingClause,
+    call,
+    partial,
+    drain,
+    resume: (value) => new Resume(value),
 
     // `break`, `continue`, and `return` out of a function that only JavaScript needs.
     leave: (end, value) => {
@@ -1025,6 +1218,12 @@ const $ = (() => {
       handle(
         (stop) => [{ raise: (error) => stop({ tag: "Err", _0: error }) }],
         run,
+        (value) => ({ tag: "Ok", _0: value }),
+      ),
+    attemptWaiting: (run) =>
+      handleWaiting(
+        (stop) => [{ raise: (error) => stop({ tag: "Err", _0: error }) }],
+        waiting(run),
         (value) => ({ tag: "Ok", _0: value }),
       ),
 
@@ -1059,15 +1258,53 @@ const $ = (() => {
         values();
         return main((text) => ({ raise: (error) => handler.raise(text(error)) }));
       });
-      printRest();
-      if (found === undefined) return;
-      if ("panic" in found) {
-        console.error(`panic: ${found.panic}`);
-        setExitCode(101);
-      } else {
-        console.error(`error: ${found.error}`);
-        setExitCode(1);
+      report(found);
+    },
+
+    // Runs a `main` that waits with `Async`, keeping the program alive via `setTimeout`.
+    startWaiting: (main, values) => {
+      hasPanicked = false;
+      const owner = {};
+      const fail = (text) => ({
+        raise: (error) => {
+          throw new Stop(owner, { error: text(error) });
+        },
+      });
+      let running;
+      isRunning = true;
+      try {
+        values();
+        running = main(fail);
+      } catch (error) {
+        const outcome = catchOutcome(error, owner);
+        isRunning = false;
+        if (outcome === undefined) throw error;
+        report(outcome);
+        return;
       }
+      isRunning = false;
+      const step = () => {
+        if (hasPanicked) return;
+        isRunning = true;
+        let outcome;
+        try {
+          const next = running.next();
+          if (!next.done) {
+            if (next.value instanceof Wait) {
+              sleepFor(next.value.millis, step);
+              return;
+            }
+            panic("the program waited for something unknown");
+          }
+        } catch (error) {
+          outcome = catchOutcome(error, owner);
+          if (outcome === undefined) throw error;
+        } finally {
+          isRunning = false;
+        }
+        report(outcome);
+      };
+      step();
     },
 
     // Runs all tests, also after one fails. `effects` are the ways in which a test can fail.

@@ -245,6 +245,17 @@ fn sum[T: Add](items: Array[T]) -> Option[T]
 fn join(items: Array[String], separator: String) -> String
 ```
 
+## `std/async`
+Waiting without using the processor.
+
+```ml
+/// Waiting for a timer.
+pub effect Async {
+  /// Waits for at least `duration`. A negative duration is as long as none.
+  fn sleep(duration: Duration) -> Unit
+}
+```
+
 ## `std/char`
 Functions for `Char`.
 
@@ -273,6 +284,7 @@ fn to_digit(character: Char) -> Option[u32]
 The time of the system.
 
 - `Time`, an opaque type. A moment: the milliseconds since the start of 1970 in UTC.
+- `Duration`, an opaque type. A length of time, in milliseconds. It is never negative.
 
 ```ml
 /// The current time.
@@ -289,6 +301,15 @@ fn unix_millis(time: Time) -> i64
 
 /// The moment that is this many milliseconds after the start of 1970 in UTC.
 fn from_unix_millis(millis: i64) -> Time
+
+/// A length of time of this many milliseconds. A negative number gives zero.
+fn millis(count: i64) -> Duration
+
+/// A length of time of this many seconds. A negative number gives zero.
+fn seconds(count: i64) -> Duration
+
+/// The length of time in milliseconds.
+fn to_millis(duration: Duration) -> i64
 ```
 
 ## `std/console`

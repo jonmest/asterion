@@ -91,8 +91,9 @@ The system handles these effects when a program runs. "Yes" means that the effec
 | `Process` | Start a program, and wait for its exit code | | `later/backends.md` | deferred | `Async` |
 | | Its input and output | | | open | The same |
 | | Stop it | | | open | The same |
-| `Async` | Tasks that belong to a scope | `scope`, `spawn`, `start`, `wait` | `EFF-20` to `EFF-22` | deferred | `later/tasks.md` |
-| | Wait, and time limits | `sleep`, `timeout` | `EFF-41` | deferred | The same |
+| `Async` | Tasks that belong to a scope | `scope`, `spawn`, `start`, `wait` | `EFF-21`, `EFF-22` | deferred | `later/tasks.md` |
+| | Wait | `sleep` | `EFF-41` | done | |
+| | Time limits | `timeout` | `EFF-46` | deferred | `later/tasks.md` |
 | | Channels and replies | `channel`, `send`, `receive`, `close`, `reply` | `EFF-23`, `EFF-42` | deferred | The same |
 | | Cancel long calculations | `check` | `EFF-36` | deferred | The same |
 | `IO` | Mark calls to C and JavaScript | none (`PRG-08`) | `FFI-01` to `FFI-04` | partial | The same as above |

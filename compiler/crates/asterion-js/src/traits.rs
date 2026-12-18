@@ -8,11 +8,12 @@
 //! The parameters of a function for what comes from around it are first. The implementation fills
 //! them in, so that all implementations of a function can be called in the same way.
 
-use asterion_core::{Evidence, Implementation, Need, Program, Used};
+use asterion_core::{Evidence, Implementation, Member, Need, Program, Used};
 use asterion_span::{ItemId, UnorderedMap};
 
 use crate::code::statements::Shared;
 use crate::effects::hidden::Hidden;
+use crate::effects::waiting::Waiting;
 use crate::keys;
 use crate::names::Names;
 
@@ -158,20 +159,29 @@ impl Shared {
     }
 
     /// The function that a call or value refers to, without arguments.
-    pub(crate) fn callee(&self, used: &Used, scope: Scope<'_>) -> String {
+    pub(crate) fn callee(&self, used: &Used, scope: Scope<'_>, waiting: &Waiting) -> String {
         if let (Some(member), Some(evidence)) = (&used.member, used.evidence.first()) {
-            return format!("{}.{member}", self.evidence(evidence, scope));
+            let name = self.waiting.member_name(used.function, member, waiting);
+            return format!("{}.{name}", self.evidence(evidence, scope));
         }
-        let name = self.functions.get(&used.function);
-        name.map_or("undefined", String::as_str).to_owned()
+        self.waiting
+            .function_name(&self.functions, used.function, waiting)
     }
 
     /// A function that is not called.
-    pub(crate) fn function_value(&self, used: &Used, scope: Scope<'_>) -> String {
-        let function = self.callee(used, scope);
+    pub(crate) fn function_value(
+        &self,
+        used: &Used,
+        scope: Scope<'_>,
+        waiting: &Waiting,
+    ) -> String {
+        let function = self.callee(used, scope, waiting);
         let hidden = self.hidden_arguments(used, scope);
         if hidden.is_empty() {
             return function;
+        }
+        if self.waiting.may_wait(used, waiting) {
+            return format!("$.partial({function}, {})", hidden.join(", "));
         }
         format!(
             "((...values) => {function}({}, ...values))",
@@ -233,20 +243,7 @@ impl Shared {
         let (own, space) = if is_constant { (name, "") } else { (OWN, "  ") };
         let evidence = &evidence[..];
         let scope = Scope { evidence, own };
-        let functions = functions.iter().map(|member| {
-            let value = self.function_value(&member.used, scope);
-            // Without brackets, this name would set something else.
-            let key = if member.name == "__proto__" {
-                "[\"__proto__\"]"
-            } else {
-                &member.name
-            };
-            if member.used.member.is_some() {
-                // This comes from another object, which can be further down in the file.
-                return format!("{space}  get {key}() {{ return {value}; }},\n");
-            }
-            format!("{space}  {key}: {value},\n")
-        });
+        let functions = self.member_entries(functions, scope, space);
         // The other object can be further down in the file, so it is looked up later.
         let others = required.iter().map(|other| {
             let (part, value) = (self.part(other.of), self.evidence(&other.evidence, scope));
@@ -264,5 +261,31 @@ impl Shared {
         }
         let parameters = parameters.join(", ");
         format!("function {name}({parameters}) {{\n{object}  return {OWN};\n}}\n")
+    }
+
+    fn member_entries(&self, members: &[Member], scope: Scope<'_>, space: &str) -> Vec<String> {
+        let mut entries = Vec::new();
+        for member in members {
+            for waiting in self.waiting.trait_versions(member.wanted) {
+                let shifted = waiting.for_member(member.used.types.len());
+                let value = self.function_value(&member.used, scope, &shifted);
+                let name = self
+                    .waiting
+                    .member_name(member.wanted, &member.name, waiting);
+                // Without brackets, this name would set something else.
+                let key = if name == "__proto__" {
+                    "[\"__proto__\"]".to_owned()
+                } else {
+                    name
+                };
+                if member.used.member.is_some() {
+                    // This comes from another object, which can be further down in the file.
+                    entries.push(format!("{space}  get {key}() {{ return {value}; }},\n"));
+                } else {
+                    entries.push(format!("{space}  {key}: {value},\n"));
+                }
+            }
+        }
+        entries
     }
 }
