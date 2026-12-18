@@ -1,0 +1,13 @@
+type Point = { x: i32, y: i32 } deriving (Eq)
+
+test "a field without a value takes the variable with its name" {
+  let made = Point { x: 1, y: 2 }
+  let x = 5
+  assert({ made with x } == Point { x: 5, y: 2 })
+}
+
+test "fields with and without values can be mixed" {
+  let made = Point { x: 1, y: 2 }
+  let y = 7
+  assert({ made with x: 3, y } == Point { x: 3, y: 7 })
+}

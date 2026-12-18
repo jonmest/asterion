@@ -1,0 +1,14 @@
+//! file: shared
+pub type Status = | Open | Closed(i32)
+pub type View = { id: i32 }
+//! file: main
+import shared
+type Status = shared.Status
+type View = shared.View
+type Number = i32
+fn a() -> Status { Status.Opn }
+fn b() -> View { View.Open }
+fn c() -> i32 { Number.Open }
+fn d(s: Status) -> i32 { match s { Status.Shut => 1, _ => 2 } }
+fn e(s: shared.Status.Open) -> i32 { 1 }
+fn f() -> View { 5 }

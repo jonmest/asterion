@@ -77,6 +77,14 @@ pub(super) fn item(p: &mut Parser<'_>) {
         p.skip_token();
         p.skip_until(SEMICOLON);
     } else {
+        if p.at_word("const") || p.at_word("static") {
+            let message = format!(
+                "expected a declaration, found {}: a value outside of functions is written \
+                 `let name: Type = value`, and one with effects is a function without parameters",
+                p.found()
+            );
+            p.error(SpecRule::GRM_21, message);
+        }
         p.expected("a declaration");
         if has_visibility {
             item.complete(p, SyntaxKind::Error);

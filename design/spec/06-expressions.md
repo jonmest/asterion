@@ -47,7 +47,7 @@
 - **[EXP-22]** `return expr` exits the enclosing function or closure immediately (type `Never`) and runs pending `defer` expressions per `[EXP-33]`. `return expr` can leave a `handle` body, but `return`, `break`, and `continue` SHALL NOT leave a handler clause. `break` and `continue` SHALL NOT leave a closure.
 
 ## 6. Record Updates & Field Access
-- **[EXP-23]** `{ base with f1: v1, f2: v2 }` constructs a new record of the same type as `base`, overriding only the specified fields; all specified fields SHALL exist on the record type and match their declared types.
+- **[EXP-23]** `{ base with f1: v1, f2: v2 }` constructs a new record of the same type as `base`, overriding only the specified fields; all specified fields SHALL exist on the record type and match their declared types. As in a record creation, a field without a value takes the variable of its name: `{ base with total }` means `{ base with total: total }`.
 - **[EXP-25]** Tuple elements are accessed by zero-based index (`pair.0`, `pair.1`).
 
 ## 7. Closures

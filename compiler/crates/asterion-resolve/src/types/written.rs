@@ -275,9 +275,10 @@ impl Lowering<'_> {
                 if let Some(param) = self.type_param(self.symbol(of)) {
                     return Ok(Found::Associated(param, item.clone()));
                 }
-                let message = "a variant is not a type; write the type it belongs to";
-                let node = self.node(item.clone());
-                Err(self.error(SpecRule::TYP_10, node, message))
+                Err(self.not_a_type(item))
+            }
+            [.., module, of, item] if is_lower(module) && !is_lower(of) => {
+                Err(self.not_a_type(item))
             }
             _ => {
                 let node = self.node(name.syntax().clone());
@@ -288,6 +289,13 @@ impl Lowering<'_> {
                 Err(self.error(SpecRule::MOD_08, node, message))
             }
         }
+    }
+
+    /// Reports `Status.Open` or `order.Status.Open` where a type is expected.
+    fn not_a_type(&mut self, variant: &SyntaxToken) -> ErrorReported {
+        let message = "a variant is not a type; write the type it belongs to";
+        let node = self.node(variant.clone());
+        self.error(SpecRule::TYP_10, node, message)
     }
 
     /// `Self.Item` in an implementation.

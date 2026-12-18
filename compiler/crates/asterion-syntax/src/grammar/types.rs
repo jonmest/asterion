@@ -71,7 +71,7 @@ fn function_type(p: &mut Parser<'_>, function: Marker) {
     function.complete(p, SyntaxKind::FnType);
 }
 
-/// Reads `order.Order`, `Event.Placed`, `Self.Item`, or `i32`.
+/// Reads `order.Order`, `Event.Placed`, `order.Event.Placed`, `Self.Item`, or `i32`.
 pub(super) fn type_name(p: &mut Parser<'_>) {
     let name = p.start();
     let mut has_module = false;
@@ -82,8 +82,7 @@ pub(super) fn type_name(p: &mut Parser<'_>) {
     }
     if p.at_any(TYPE_NAME_END) {
         p.bump();
-        let has_variant = p.at(SyntaxKind::Dot) && p.nth(1) == SyntaxKind::UpperIdent;
-        if !has_module && has_variant {
+        if p.at(SyntaxKind::Dot) && p.nth(1) == SyntaxKind::UpperIdent {
             p.bump();
             p.bump();
         }

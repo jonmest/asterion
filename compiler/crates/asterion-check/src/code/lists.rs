@@ -53,10 +53,20 @@ impl Checker<'_, '_> {
     }
 
     /// Checks elements, and returns their type. If nothing else says what it is, the first one does.
+    /// Variants that are written by name alone wait for the others, which can say what type they
+    /// belong to (TYP-40).
     fn elements(&mut self, elements: &[ExprId], wanted: Option<TyId>, node: NodeId) -> TyId {
         let ty = wanted.unwrap_or_else(|| self.unknown_element(node));
+        let elements = if self.unifier.variables_in(ty).is_empty() {
+            elements.to_vec()
+        } else {
+            let (waiting, first): (Vec<ExprId>, Vec<ExprId>) = elements
+                .iter()
+                .partition(|element| self.waits_for_type(**element));
+            first.into_iter().chain(waiting).collect()
+        };
         let first = elements.first().filter(|_| wanted.is_none());
-        for id in elements {
+        for id in &elements {
             let before = first.filter(|first| *first != id);
             let because = Because::Element(before.copied());
             self.expr(*id, Some(Want { ty, because }));

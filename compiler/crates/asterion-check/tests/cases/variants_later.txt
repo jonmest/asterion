@@ -1,0 +1,17 @@
+//! file: a
+pub type A = | Go | Stop
+pub fn step(total: i32, message: A) -> i32 { total }
+//! file: b
+pub type B = | Go | Halt
+//! file: main
+import a with A
+import b with B
+fn one[M](message: M, tag: fn(M) -> i32) -> i32 { tag(message) }
+fn play[S, M](start: S, messages: Array[M], update: fn(S, M) -> S) -> S { messages.fold(start, update) }
+fn f() -> i32 { one(Go, fn(_) 1) }
+fn g() -> i32 { one([Go], fn(_) 1) }
+fn h() -> i32 { let messages = [Go]; play(0, messages, a.step) }
+fn i() -> i32 { one(Go, fn(_: A) 1) }
+fn j() -> i32 { play(0, [Go], fn(total, message) match message { Go => total, Stop => total }) }
+fn k() -> i32 { play(0, [Halt], a.step) }
+fn l() -> i32 { play(0, [Go, B.Go], a.step) }

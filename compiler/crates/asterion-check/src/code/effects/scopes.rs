@@ -317,7 +317,7 @@ impl Checker<'_, '_> {
             Limit::Constant => (
                 SpecRule::EFF_06,
                 "a value outside of functions cannot".to_owned(),
-                handle.to_owned(),
+                self.advice_for_constant(handle, &text),
             ),
             Limit::Guard => (
                 SpecRule::EXP_14,
@@ -332,6 +332,18 @@ impl Checker<'_, '_> {
         };
         let place = self.place(need.performed.node);
         self.report(Report::new(rule, place, format!("{can}, but {but}")).note(advice));
+    }
+
+    /// What helps when a top-level `let` has an effect: a function without parameters can have it
+    /// (PRG-04).
+    fn advice_for_constant(&self, handle: &str, effect: &str) -> String {
+        let name = self.text(self.item.name);
+        let ty = self.results.first().map(|want| self.writer().text(want.ty));
+        let ty = ty.unwrap_or_default();
+        format!(
+            "{handle}, or make `{name}` a function without parameters: \
+             `fn {name}() -> {ty} does {effect}`"
+        )
     }
 
     /// What helps when a function of an implementation has an effect that the function of the trait

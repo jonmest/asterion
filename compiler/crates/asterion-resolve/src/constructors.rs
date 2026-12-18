@@ -145,8 +145,9 @@ impl Lowering<'_> {
         };
         let symbol = self.symbol(name);
         let variants = item.map_or(&[][..], |item| item.variants(self.item.file));
+        // The checker finds out which type an alias stands for, and whether it has the variant.
         if let Some(item) = item
-            && variants.contains(&symbol)
+            && (variants.contains(&symbol) || item.is_alias())
         {
             return Ok(Constructor::Variant {
                 of: item.id,

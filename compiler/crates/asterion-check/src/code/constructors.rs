@@ -4,7 +4,7 @@
 use std::mem;
 
 use asterion_diag::{ErrorReported, Report};
-use asterion_resolve::{Constructor, ExprId, Field, Payload, TypeDefinition};
+use asterion_resolve::{Constructor, Expr, ExprId, Field, Payload, TypeDefinition};
 use asterion_span::{Anchor, ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
 
@@ -49,6 +49,12 @@ pub(crate) enum Content {
 pub(crate) struct TypedField {
     pub(crate) name: Symbol,
     pub(crate) ty: TyId,
+}
+
+/// Whether `constructor` is a variant that is written by name alone and that the module does not
+/// place by itself (TYP-40).
+fn is_bare(constructor: Constructor) -> bool {
+    matches!(constructor, Constructor::Unqualified { fallback: None, .. })
 }
 
 /// What a value that was created by `creator` contains. Returns `None` if there is no such variant,
@@ -229,7 +235,7 @@ impl Checker<'_, '_> {
             | Ty::Row(_)
             | Ty::Effect(..)
             | Ty::Variable(_) => {
-                return Err(self.not_by_name(name, ty, node));
+                return Err(self.not_created(name, variant, ty, node));
             }
         };
         if !self.context.is_open(item, self.item) {
@@ -248,8 +254,33 @@ impl Checker<'_, '_> {
                 content,
                 with_bounds,
             }),
-            None => Err(self.not_by_name(name, ty, node)),
+            None => Err(self.not_created(name, variant, ty, node)),
         }
+    }
+
+    /// Reports a name that creates no value of `ty`. With `variant`, the name was written after an
+    /// alias, as in `Status.Open`, and the type that it stands for has no such variant (TYP-40).
+    fn not_created(
+        &mut self,
+        name: Symbol,
+        variant: Option<Symbol>,
+        ty: TyId,
+        node: NodeId,
+    ) -> ErrorReported {
+        if variant.is_none() {
+            return self.not_by_name(name, ty, node);
+        }
+        let item = if let Ty::Named(item, _) = self.unifier.get(ty) {
+            self.context.program().item(*item)
+        } else {
+            None
+        };
+        let variants = item.map_or(&[][..], |item| item.variants(self.item.file));
+        let (owner, text) = (self.writer().text(ty), self.text(name));
+        let message = format!("`{owner}` has no variant called `{text}`");
+        let report = Report::new(SpecRule::TYP_40, self.place(node), message);
+        let names = variants.iter().map(|variant| self.text(*variant));
+        self.report(asterion_resolve::did_you_mean(report, &text, names))
     }
 
     /// A type whose type arguments are still to be found out.
@@ -317,6 +348,23 @@ impl Checker<'_, '_> {
             format!("`{name}` stands for `{ty}`, whose values are not created by name")
         };
         self.report(Report::new(SpecRule::MOD_24, self.place(node), message))
+    }
+
+    /// Whether `id` is a variant that is written by name alone and that only the expected type can
+    /// place, or an array or tuple that contains one (TYP-40).
+    pub(crate) fn waits_for_type(&self, id: ExprId) -> bool {
+        let content = &self.body.expressions[id].content;
+        if let Expr::Constructor(constructor) | Expr::Record { constructor, .. } = content {
+            return is_bare(*constructor);
+        }
+        if let Expr::Call { function, .. } = content {
+            let function = &self.body.expressions[*function].content;
+            return matches!(function, Expr::Constructor(constructor) if is_bare(*constructor));
+        }
+        if let Expr::List { elements, .. } | Expr::Tuple(elements) = content {
+            return elements.iter().any(|element| self.waits_for_type(*element));
+        }
+        false
     }
 
     /// Reports code that looks into an `opaque` type of another module.

@@ -53,7 +53,7 @@ type_args   = "[" list(type) "]" ;
 base_type   = type_name [ type_args ]
             | "(" list(type) ")"
             | "fn" "(" list(type) ")" "->" type [ "does" fn_row ] ;
-type_name   = { lower "." } ( Upper | "Self" | primitive ) | ( Upper | "Self" ) "." Upper ;
+type_name   = { lower "." } ( ( Upper | "Self" ) [ "." Upper ] | primitive ) ;
 row         = effect_ref { "," effect_ref } | fn_row ;
 fn_row      = effect_ref | "(" [ list(effect_ref) ] ")" ;
 effect_ref  = type_name [ type_args ] ;
@@ -100,7 +100,7 @@ primary     = literal | template | name | "self" | "Self" | "resume" | hole
             | "(" list(expr) ")"
             | "[" list(expr | ".." expr) "]"
             | type_name "{" list(lower [ ":" expr ]) "}"
-            | "{" expr "with" list(lower ":" expr) "}"
+            | "{" expr "with" list(lower [ ":" expr ]) "}"
             | block | if | match | handle | for | while ;
 hole        = "?" [ lower ] ;
 template    = lower string ;

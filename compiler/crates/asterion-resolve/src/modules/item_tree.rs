@@ -141,6 +141,15 @@ impl Item {
         }
     }
 
+    /// Whether this is an alias, as in `type Status = shared.Status` (TYP-13). What it stands for
+    /// is only known after names are resolved.
+    pub(crate) fn is_alias(&self) -> bool {
+        matches!(
+            self.kind,
+            ItemKind::Type(TypeShape::Other, Abstraction::Transparent)
+        )
+    }
+
     /// Whether the name of this type creates its values in the file `from`, as for a record.
     pub(crate) fn is_created_by_name(&self, from: FileId) -> bool {
         let shape = matches!(

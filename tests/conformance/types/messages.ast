@@ -1,0 +1,18 @@
+pub type Msg =
+  | Go
+  | Stop
+  | Add(i32)
+  | Times { by: i32 }
+  | Title(String)
+
+pub fn step(total: i32, msg: Msg) -> i32 {
+  match msg {
+    Go => total + 1
+    Stop => total
+    Add(n) => total + n
+    Times { by } => total * by
+    Title(text) => if text == "ab" { total + 2 } else { total }
+  }
+}
+
+pub fn value(msg: Msg) -> i32 { step(0, msg) }

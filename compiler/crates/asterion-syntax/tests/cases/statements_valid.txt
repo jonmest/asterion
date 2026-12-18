@@ -108,3 +108,11 @@ let Self { side } = self
 match self { Self.Open => 0, Self(inner) => inner }
 ----
 let a = text |> Self.parse()? |> Self.add(1, _) |> Self.Open() |> Self()
+----
+{ r with a }
+----
+{ r with a, b: 1, c }
+----
+match status { order.Status.Open => 0, order.Status.Paid(n) => n }
+----
+let paid = order.Status.Paid { amount: 1 }

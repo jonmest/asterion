@@ -18,7 +18,8 @@
 - **[TYP-11]** Variants MAY carry zero payload, positional fields, or labeled fields.
 - **[TYP-40]** **Writing variants:** Where the expected type is known, a variant is written by name alone, both in patterns and in expressions: `match status { Open => ... }`. The same holds inside the module that declares it, if only one type there has a variant of that name, and for the variants of `Option` and `Result` (`[MOD-19]`). Elsewhere it is written with its type: `Status.Open`. Importing a type does not import its variants.
   - If a type that is created by its own name, such as a record, has the same name as the variant, the name alone means that type.
-- **[TYP-13]** Type aliases (`type Alias = ExistingType`) are transparent and interchangeable with their target; use `opaque type` per `[MOD-13]` for nominal abstraction.
+  - In a call, an argument that is such a variant, or an array or tuple that contains one, is checked after the other arguments and before closures (`[TYP-41]`) if the type of its parameter is not known yet, so `play(0, [Go], app.step)` finds the type of `Go` from `app.step`. In an array, such elements are checked after the others.
+- **[TYP-13]** Type aliases (`type Alias = ExistingType`) are transparent and interchangeable with their target; use `opaque type` per `[MOD-13]` for nominal abstraction. The variants of the target are written after the alias as after the target, as in `Alias.Open`.
 
 ## 4. Generics & Type Inference
 - **[TYP-14]** Parametric polymorphism uses square brackets (`fn swap[A, B](pair: (A, B)) -> (B, A)`).

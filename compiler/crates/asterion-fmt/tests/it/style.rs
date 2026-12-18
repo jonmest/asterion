@@ -67,6 +67,23 @@ fn nothing_follows_the_rest_of_a_list() {
     assert_eq!(asterion_fmt::format(&long).unwrap(), long);
 }
 
+// [EXP-23]
+#[test]
+fn an_update_keeps_fields_without_values() {
+    let code = "fn f(p: P, x: i32, y: i32) -> P { {  p with x ,y:y+1,\n  z } }\n";
+    let kept = "fn f(p: P, x: i32, y: i32) -> P { { p with x, y: y + 1, z } }\n";
+    assert_eq!(tidy(code), kept);
+    let long = format!(
+        "fn f(p: P) -> P {{\n  {{ p with {}, x }}\n}}\n",
+        "a".repeat(90)
+    );
+    let broken = format!(
+        "fn f(p: P) -> P {{\n  {{\n    p with\n      {},\n      x,\n  }}\n}}\n",
+        "a".repeat(90)
+    );
+    assert_eq!(tidy(&long), broken);
+}
+
 // [MOD-08]
 #[test]
 fn the_names_of_an_import_follow_with() {

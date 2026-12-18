@@ -1,0 +1,54 @@
+import types/messages with Msg
+
+fn play[Model, M](model: Model, messages: Array[M], update: fn(Model, M) -> Model) -> Model {
+  messages.fold(model, update)
+}
+
+fn play_back[Model, M](update: fn(Model, M) -> Model, model: Model, messages: Array[M]) -> Model {
+  messages.fold(model, update)
+}
+
+fn on_input[M](handler: fn(String) -> M, value: fn(M) -> i32) -> i32 { value(handler("ab")) }
+
+fn one[M](message: M, value: fn(M) -> i32) -> i32 { value(message) }
+
+fn pair[M](messages: (M, M), value: fn(M) -> i32) -> i32 { value(messages.0) + value(messages.1) }
+
+test "a later argument says which type a variant in an array belongs to" {
+  assert(play(0, [Go, Go], messages.step) == 2)
+}
+
+test "the variants can have fields" {
+  assert(play(0, [Go, Add(2), Times { by: 3 }], messages.step) == 9)
+}
+
+test "the order of the arguments does not matter" {
+  assert(play_back(messages.step, 0, [Go, Stop, Add(4)]) == 5)
+}
+
+test "a variant alone is an argument" {
+  assert(one(Add(4), messages.value) == 4)
+  assert(one(Stop, messages.value) == 0)
+}
+
+test "a variant can stand for the function that creates it" {
+  assert(on_input(Title, messages.value) == 2)
+}
+
+test "a closure can create a variant" {
+  assert(on_input(fn(text) Title(text), messages.value) == 2)
+}
+
+test "a tuple can contain variants" {
+  assert(pair((Go, Add(1)), messages.value) == 2)
+}
+
+test "an array with one variant that is written with its type says what the others are" {
+  let total = play(0, [Stop, Msg.Go, Go], fn(total, msg) {
+    match msg {
+      Go => total + 1
+      _ => total
+    }
+  })
+  assert(total == 2)
+}

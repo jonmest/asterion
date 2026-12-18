@@ -23,7 +23,9 @@ pub(super) enum Shape {
     Place,
     /// `Order`: a type or variant.
     TypeName,
-    /// `order.Order` or `Event.Placed`.
+    /// `order.Status`: a type of a module, which a variant can follow.
+    TypeOfModule,
+    /// `Event.Placed` or `order.Event.Placed`.
     QualifiedTypeName,
     Other,
 }
@@ -250,7 +252,11 @@ fn postfix(p: &mut Parser<'_>) -> Option<Value> {
 }
 
 fn creates_record(p: &Parser<'_>, shape: Shape) -> bool {
-    p.records() == Records::Allowed && matches!(shape, Shape::TypeName | Shape::QualifiedTypeName)
+    let is_type = matches!(
+        shape,
+        Shape::TypeName | Shape::TypeOfModule | Shape::QualifiedTypeName
+    );
+    p.records() == Records::Allowed && is_type
 }
 
 fn field(p: &mut Parser<'_>, value: Value) -> Value {
@@ -259,17 +265,22 @@ fn field(p: &mut Parser<'_>, value: Value) -> Value {
     let shape = if p.eat(SyntaxKind::LowerIdent) {
         match value.shape {
             Shape::Name | Shape::Place => value.shape,
-            Shape::TypeName | Shape::QualifiedTypeName | Shape::Other => Shape::Other,
+            Shape::TypeName | Shape::TypeOfModule | Shape::QualifiedTypeName | Shape::Other => {
+                Shape::Other
+            }
         }
     } else if p.eat(SyntaxKind::UpperIdent) {
         match value.shape {
-            Shape::Name | Shape::TypeName => Shape::QualifiedTypeName,
+            Shape::Name => Shape::TypeOfModule,
+            Shape::TypeName | Shape::TypeOfModule => Shape::QualifiedTypeName,
             Shape::Place | Shape::QualifiedTypeName | Shape::Other => Shape::Other,
         }
     } else if p.eat(SyntaxKind::Integer) {
         match value.shape {
             Shape::Name | Shape::Place => Shape::Place,
-            Shape::TypeName | Shape::QualifiedTypeName | Shape::Other => Shape::Other,
+            Shape::TypeName | Shape::TypeOfModule | Shape::QualifiedTypeName | Shape::Other => {
+                Shape::Other
+            }
         }
     } else {
         p.expected("the name of a field or function");

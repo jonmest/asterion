@@ -100,6 +100,18 @@ fn data() {
     assert_snapshot!(report(include_str!("../cases/data.txt")));
 }
 
+// [TYP-10], [TYP-13], [TYP-40]
+#[test]
+fn variants_of_aliases() {
+    assert_snapshot!(report(include_str!("../cases/aliases.txt")));
+}
+
+// [TYP-40]
+#[test]
+fn variants_that_wait_for_their_type() {
+    assert_snapshot!(report(include_str!("../cases/variants_later.txt")));
+}
+
 // [EXP-04], [EXP-15], [EXP-16]
 #[test]
 fn matches() {

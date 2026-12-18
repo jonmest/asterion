@@ -41,6 +41,14 @@ impl Callable {
     }
 }
 
+/// When the argument of a call is checked.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Turn {
+    First,
+    Variants,
+    Closures,
+}
+
 /// The call site being matched against a [`Callable`].
 #[derive(Clone, Copy)]
 pub(crate) struct Call<'arguments> {
@@ -372,11 +380,17 @@ impl Checker<'_, '_> {
     }
 
     fn check_arguments(&mut self, callable: &Callable, arguments: &[Argument], at: &[usize]) {
-        // Closures come last, because the other arguments say what their parameters are (TYP-41).
-        for are_closures in [false, true] {
-            for (argument, position) in arguments.iter().zip(at) {
-                let expr = &self.body.expressions[argument.value].content;
-                if matches!(expr, Expr::Closure(_)) != are_closures {
+        let turns: Vec<_> = arguments
+            .iter()
+            .zip(at)
+            .map(|(argument, position)| {
+                let parameter = callable.parameters.get(*position).copied();
+                self.turn(argument.value, parameter)
+            })
+            .collect();
+        for turn in [Turn::First, Turn::Variants, Turn::Closures] {
+            for ((argument, position), when) in arguments.iter().zip(at).zip(&turns) {
+                if *when != turn {
                     continue;
                 }
                 let names = callable.names.as_ref();
@@ -400,6 +414,20 @@ impl Checker<'_, '_> {
                 self.settle_associated_types();
             }
         }
+    }
+
+    /// When an argument is checked. Closures come last, because the other arguments say what their
+    /// parameters are (TYP-41). Variants that are written by name alone come before them, but
+    /// after the other arguments if those say what type they belong to (TYP-40).
+    fn turn(&self, argument: ExprId, parameter: Option<TyId>) -> Turn {
+        if matches!(self.body.expressions[argument].content, Expr::Closure(_)) {
+            return Turn::Closures;
+        }
+        let is_known = parameter.is_none_or(|ty| self.unifier.variables_in(ty).is_empty());
+        if !is_known && self.waits_for_type(argument) {
+            return Turn::Variants;
+        }
+        Turn::First
     }
 
     /// The type of a function, constant, or constructor that is not called.

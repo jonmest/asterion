@@ -55,6 +55,21 @@ fn one_mistake_gives_one_error() {
     insta::assert_snapshot!(shown);
 }
 
+// [GRM-21], [PRG-04]
+#[test]
+fn constants_are_written_with_let() {
+    let advice = "a value outside of functions is written `let name: Type = value`, and one with \
+                  effects is a function without parameters";
+    assert_eq!(
+        errors(Entry::File, "const base: String = \"x\""),
+        format!("1:1 GRM-21 expected a declaration, found `const`: {advice}\n")
+    );
+    assert_eq!(
+        errors(Entry::File, "pub static base: i32 = 1"),
+        format!("1:5 GRM-21 expected a declaration, found `static`: {advice}\n")
+    );
+}
+
 // [MOD-02], [MOD-07], [MOD-09], [LEX-05], [LEX-08], [EFF-04], [GRM-22], [ARC-04]
 #[test]
 fn files() {

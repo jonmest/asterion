@@ -1,5 +1,6 @@
 //! Programs that consist of several packages.
 
+mod aliases;
 mod foreign;
 pub(crate) mod helpers;
 mod layers;

@@ -10,17 +10,20 @@ use crate::parser::{Completed, Context, Parser};
 pub(super) fn fields(p: &mut Parser<'_>) {
     let fields = p.start();
     p.bump();
-    p.list(SyntaxKind::RBrace, |p| {
-        let field = p.start();
-        if !p.expect(SyntaxKind::LowerIdent) {
-            return;
-        }
-        if p.eat(SyntaxKind::Colon) {
-            expressions::expr(p);
-        }
-        field.complete(p, SyntaxKind::RecordExprField);
-    });
+    p.list(SyntaxKind::RBrace, field);
     fields.complete(p, SyntaxKind::RecordExprFields);
+}
+
+/// Reads `total: 5`, or `total` for `total: total`.
+fn field(p: &mut Parser<'_>) {
+    let field = p.start();
+    if !p.expect(SyntaxKind::LowerIdent) {
+        return;
+    }
+    if p.eat(SyntaxKind::Colon) {
+        expressions::expr(p);
+    }
+    field.complete(p, SyntaxKind::RecordExprField);
 }
 
 /// Reads `{ a(); b() }` or `{ order with total: 5 }`. Which one it is becomes clear after the first
@@ -34,16 +37,7 @@ pub(super) fn block_or_update(p: &mut Parser<'_>) -> Completed {
         || p.at_declaration();
     if !is_statement && first_is_base(p) {
         p.bump();
-        p.list(SyntaxKind::RBrace, |p| {
-            let field = p.start();
-            if !p.expect(SyntaxKind::LowerIdent) {
-                return;
-            }
-            if p.expect(SyntaxKind::Colon) {
-                expressions::expr(p);
-            }
-            field.complete(p, SyntaxKind::RecordExprField);
-        });
+        p.list(SyntaxKind::RBrace, field);
         return braces.complete(p, SyntaxKind::UpdateExpr);
     }
     statements::rest_of_block(p);

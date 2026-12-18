@@ -122,9 +122,9 @@ impl SpecRule {
     /// `TYP-11`
     pub const TYP_11: Self = Self { id: "TYP-11", text: "Variants MAY carry zero payload, positional fields, or labeled fields." };
     /// `TYP-40`
-    pub const TYP_40: Self = Self { id: "TYP-40", text: "**Writing variants:** Where the expected type is known, a variant is written by name alone, both in patterns and in expressions: `match status { Open => ... }`. The same holds inside the module that declares it, if only one type there has a variant of that name, and for the variants of `Option` and `Result` (`[MOD-19]`). Elsewhere it is written with its type: `Status.Open`. Importing a type does not import its variants.\n- If a type that is created by its own name, such as a record, has the same name as the variant, the name alone means that type." };
+    pub const TYP_40: Self = Self { id: "TYP-40", text: "**Writing variants:** Where the expected type is known, a variant is written by name alone, both in patterns and in expressions: `match status { Open => ... }`. The same holds inside the module that declares it, if only one type there has a variant of that name, and for the variants of `Option` and `Result` (`[MOD-19]`). Elsewhere it is written with its type: `Status.Open`. Importing a type does not import its variants.\n- If a type that is created by its own name, such as a record, has the same name as the variant, the name alone means that type.\n- In a call, an argument that is such a variant, or an array or tuple that contains one, is checked after the other arguments and before closures (`[TYP-41]`) if the type of its parameter is not known yet, so `play(0, [Go], app.step)` finds the type of `Go` from `app.step`. In an array, such elements are checked after the others." };
     /// `TYP-13`
-    pub const TYP_13: Self = Self { id: "TYP-13", text: "Type aliases (`type Alias = ExistingType`) are transparent and interchangeable with their target; use `opaque type` per `[MOD-13]` for nominal abstraction." };
+    pub const TYP_13: Self = Self { id: "TYP-13", text: "Type aliases (`type Alias = ExistingType`) are transparent and interchangeable with their target; use `opaque type` per `[MOD-13]` for nominal abstraction. The variants of the target are written after the alias as after the target, as in `Alias.Open`." };
     /// `TYP-14`
     pub const TYP_14: Self = Self { id: "TYP-14", text: "Parametric polymorphism uses square brackets (`fn swap[A, B](pair: (A, B)) -> (B, A)`)." };
     /// `TYP-15`
@@ -364,7 +364,7 @@ impl SpecRule {
     /// `EXP-22`
     pub const EXP_22: Self = Self { id: "EXP-22", text: "`return expr` exits the enclosing function or closure immediately (type `Never`) and runs pending `defer` expressions per `[EXP-33]`. `return expr` can leave a `handle` body, but `return`, `break`, and `continue` SHALL NOT leave a handler clause. `break` and `continue` SHALL NOT leave a closure." };
     /// `EXP-23`
-    pub const EXP_23: Self = Self { id: "EXP-23", text: "`{ base with f1: v1, f2: v2 }` constructs a new record of the same type as `base`, overriding only the specified fields; all specified fields SHALL exist on the record type and match their declared types." };
+    pub const EXP_23: Self = Self { id: "EXP-23", text: "`{ base with f1: v1, f2: v2 }` constructs a new record of the same type as `base`, overriding only the specified fields; all specified fields SHALL exist on the record type and match their declared types. As in a record creation, a field without a value takes the variable of its name: `{ base with total }` means `{ base with total: total }`." };
     /// `EXP-25`
     pub const EXP_25: Self = Self { id: "EXP-25", text: "Tuple elements are accessed by zero-based index (`pair.0`, `pair.1`)." };
     /// `EXP-26`

@@ -1,0 +1,23 @@
+import types/messages
+
+type Message = messages.Msg
+type Maybe[T] = Option[T]
+
+fn value(message: Message) -> i32 {
+  match message {
+    Message.Add(n) => n
+    messages.Msg.Go => 1
+    _ => 0
+  }
+}
+
+test "an alias names the variants of its type" {
+  assert(value(Message.Add(3)) == 3 && value(Message.Go) == 1)
+  assert(value(Message.Times { by: 2 }) == 0 && value(messages.Msg.Times { by: 2 }) == 0)
+}
+
+test "an alias with type parameters" {
+  let some: Maybe[i32] = Maybe.Some(2)
+  let none: Maybe[i32] = Maybe.None
+  assert(some == Some(2) && none == None)
+}
