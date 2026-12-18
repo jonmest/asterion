@@ -112,10 +112,10 @@ const WRONG: [(&str, &str, &str); 34] = [
     ("Point", "({ x: 1, name: 2 })", "`String`"),
 ];
 
-// [FFI-23]
-#[test]
-fn a_wrong_result_of_javascript_is_a_panic() {
-    for (position, (ty, value, named)) in WRONG.iter().enumerate() {
+/// Runs every third program of `WRONG`, starting with the one at `first`: all of them in one test
+/// take longer than a test may when the machine is busy.
+fn check_wrong_results(first: usize) {
+    for (position, (ty, value, named)) in WRONG.iter().enumerate().skip(first).step_by(3) {
         let main = format!(
             "type Point = {{ x: i32, name: String }}\n\ntype Boxed[T] = {{ value: T }}\n\nextern \"js\" from \"./page.js\" {{\n  fn \
              value() -> {ty} does ()\n}}\n\nfn main() -> Unit {{ let _ = value() }}\n"
@@ -127,6 +127,24 @@ fn a_wrong_result_of_javascript_is_a_panic() {
         assert_eq!(outcome.errors, message, "{ty} from {value}");
         assert_eq!((outcome.output.as_str(), outcome.code), ("", Some(101)));
     }
+}
+
+// [FFI-23]
+#[test]
+fn a_wrong_result_of_javascript_is_a_panic() {
+    check_wrong_results(0);
+}
+
+// [FFI-23]
+#[test]
+fn a_wrong_result_of_javascript_is_a_panic_second_third() {
+    check_wrong_results(1);
+}
+
+// [FFI-23]
+#[test]
+fn a_wrong_result_of_javascript_is_a_panic_last_third() {
+    check_wrong_results(2);
 }
 
 const CALLED: &str = r#"import std/console with Console
