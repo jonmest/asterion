@@ -151,3 +151,48 @@ impl Keeper for fn() -> i32 { fn keep(kept self) -> fn() -> i32 { self } }
 fn transaction[T](body: fn(local Tx) -> T) -> T { body(Tx { id: 1 }) }
 fn outer(tx: local Tx) -> i32 { let mut current = tx; transaction(|inner| { current = inner; 0 }) }
 fn broken(tx: local Tx) -> Tx { let _ = unknown_name; tx }
+----
+type Tx = { id: i32 }
+trait Reader { fn read(self) -> i32 }
+impl Reader for Tx { fn read(self) -> i32 { self.id } }
+fn wrong(tx: local Tx) -> i32 { tx.read() }
+----
+fn wrong(items: local Array[i32]) -> i32 {
+  let mut total = 0
+  for item in items { total = total + item }
+  total
+}
+----
+type Tx = { id: i32 }
+fn from_if(tx: local Option[Tx]) -> Option[Tx] {
+  if let whole @ Some(_) = tx { whole } else { None }
+}
+fn from_while(tx: local List[Tx]) -> List[Tx] {
+  while let whole @ [_, ..] = tx { return whole }
+  []
+}
+----
+type Tx = { id: i32 }
+fn keep(tx: Tx, offset: i32) -> i32 { tx.id + offset }
+fn plain(tx: local Tx) -> i32 { tx |> keep(0) }
+fn placed(tx: local Tx) -> i32 { tx |> keep(_, 1) }
+----
+type Tx = { id: i32 }
+fn wrong(tx: local Tx) -> Option[Tx] {
+  let make = Some
+  make(tx)
+}
+----
+type Tx = { id: i32 }
+type Holder = { tx: Tx, count: i32 }
+fn wrong(tx: local Tx, old: Holder) -> Holder {
+  { old with tx: tx }
+}
+fn wrong_base(old: local Holder, tx: local Tx) -> Holder {
+  { old with tx: tx }
+}
+----
+fn wrong(items: Array[i32], index: local usize) -> i32 { items[index] }
+----
+type Tx = { id: i32 }
+fn wrong(tx: once Tx) -> i32 { tx.id }

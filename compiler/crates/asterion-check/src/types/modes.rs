@@ -104,9 +104,10 @@ impl Written<'_, '_> {
     }
 
     fn other_modes(&mut self, modes: &[Mode], node: NodeId) -> Parameter {
-        let is_later = |mode: &Mode| matches!(mode, Mode::Unique | Mode::Once);
-        let ty = if modes.iter().any(is_later) {
-            self.unsupported(SpecRule::MODE_01, node, "`unique` and `once` are")
+        let ty = if modes.contains(&Mode::Unique) {
+            self.unsupported(SpecRule::MODE_01, node, "`unique` is")
+        } else if modes.contains(&Mode::Once) {
+            self.unsupported(SpecRule::MODE_01, node, "`once` is")
         } else {
             let message = "only one of `local` and `kept` can be written before a type";
             let error = self.error(SpecRule::MODE_36, node, message.to_owned());

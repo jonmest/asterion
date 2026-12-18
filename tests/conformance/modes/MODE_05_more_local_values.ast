@@ -1,0 +1,128 @@
+type Tx = { id: i32, name: String } deriving (Eq)
+type Holder = { tx: Tx, count: i32 } deriving (Eq)
+
+fn transaction[T, E](body: fn(local Tx) -> T does E) -> T does E {
+  body(Tx { id: 1, name: "first" })
+}
+
+// [MODE-05]
+trait Named {
+  fn name(local self) -> String
+}
+
+impl Named for Tx {
+  fn name(local self) -> String { self.name }
+}
+
+fn load(tx: local Tx, offset: i32) -> i32 { tx.id + offset }
+
+// [MODE-05]
+test "a local value can be the receiver of a method that takes local self" {
+  let read = |tx: local Tx| tx.name()
+  assert(transaction(|tx| tx.name()) == "first" && read(Tx { id: 4, name: "four" }) == "four")
+}
+
+// [MODE-05]
+fn sum_ids(tx: local Tx) -> i32 {
+  let mut sum = 0
+  for number in 0..3 { sum = sum + tx.id + number }
+  sum
+}
+
+test "a for loop can use a local value in its body" {
+  assert(transaction(|tx| sum_ids(tx) + tx.id) == 7)
+}
+
+// [MODE-06]
+fn from_option(tx: local Option[Tx]) -> Tx {
+  if let Some(inner) = tx { inner } else { Tx { id: 0, name: "none" } }
+}
+
+fn from_list(tx: local List[Tx]) -> Tx {
+  while let [first, ..] = tx {
+    return first
+  }
+  Tx { id: 0, name: "none" }
+}
+
+fn option_id(value: local Option[Tx]) -> i32 {
+  match value {
+    Some(inner) => inner.id
+    None => 0
+  }
+}
+
+fn read_whole(tx: local Option[Tx]) -> i32 {
+  if let whole @ Some(inner) = tx { option_id(whole) + inner.id } else { 0 }
+}
+
+test "if let and while let give ordinary values for the parts of a local value" {
+  let tx = Tx { id: 5, name: "five" }
+  assert(from_option(Some(tx)) == tx)
+  assert(from_option(None) == Tx { id: 0, name: "none" })
+  assert(from_list([tx]) == tx && from_list([]) == Tx { id: 0, name: "none" })
+  assert(read_whole(Some(tx)) == 10)
+}
+
+// [MODE-05]
+fn piped(tx: local Tx) -> i32 {
+  let plain = tx |> load(0)
+  let placed = tx |> load(_, 2)
+  plain + placed
+}
+
+test "a pipeline can pass a local value to a local parameter with and without a placeholder" {
+  assert(transaction(|tx| piped(tx)) == 4)
+}
+
+// [MODE-05]
+test "a constructor used as a function value can take an ordinary value" {
+  let make = Some
+  let value = make(Tx { id: 3, name: "three" })
+  assert(value == Some(Tx { id: 3, name: "three" }))
+}
+
+// [MODE-06]
+fn increment(tx: local Holder) -> Holder { { tx with count: tx.count + 1 } }
+
+test "a record update whose base is local makes an ordinary record" {
+  let old = Holder { tx: Tx { id: 8, name: "eight" }, count: 2 }
+  let new = increment(old)
+  assert(new.count == 3 && new.tx == old.tx && old.count == 2)
+}
+
+// [MODE-06]
+fn at(items: local Array[i32], index: usize) -> i32 { items[index] }
+
+test "a local array can be indexed" {
+  assert(at([10, 20, 30], 1) == 20)
+}
+
+// [MODE-05]
+test "deferred code can use a local value" {
+  let mut seen = 0
+  let result = transaction(|tx| {
+    defer { seen = tx.id + 10 }
+    5
+  })
+  assert(result == 5 && seen == 11)
+}
+
+// [MODE-20]
+fn change_parameter_after(mut total: i32) -> Unit {
+  defer assert(total == 9)
+  defer { total = 9 }
+  assert(total == 0)
+}
+
+fn change_local_after() -> Unit {
+  let mut total = 0
+  defer assert(total == 9)
+  defer { total = 9 }
+  assert(total == 0)
+}
+
+test "deferred code can change a mut variable of the function" {
+  change_parameter_after(0)
+  change_local_after()
+}

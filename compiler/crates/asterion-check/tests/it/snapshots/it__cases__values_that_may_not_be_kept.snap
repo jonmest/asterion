@@ -175,7 +175,7 @@ type Alias = local Tx
 => main:6 error[MODE-36] `local kept fn() -> i32`: only one of `local` and `kept` can be written before a type
 => main:7 error[MODE-36] `local Tx`: `local` is written only before the type of a parameter
 => main:8 error[MODE-36] `local Tx`: `local` is written only before the type of a parameter
-=> main:9 error[MODE-01] `unique Tx`: `unique` and `once` are not supported yet
+=> main:9 error[MODE-01] `unique Tx`: `unique` is not supported yet
 => main:10 error[MODE-36] `local Tx`: `local` is written only before the type of a parameter
 
 effect Ask { fn ask(body: fn() -> i32) -> Unit }
@@ -233,3 +233,59 @@ fn broken(tx: local Tx) -> Tx { let _ = unknown_name; tx }
 => main:3 error[MODE-41] `kept self`: `kept` is written only before the type of a function
 => main:5 error[MODE-04] `inner`: `inner` is `local`, so it cannot be put into `current`, which can be used for longer
 => main:6 error[MOD-24] `unknown_name`: there is no name called `unknown_name` here
+
+type Tx = { id: i32 }
+trait Reader { fn read(self) -> i32 }
+impl Reader for Tx { fn read(self) -> i32 { self.id } }
+fn wrong(tx: local Tx) -> i32 { tx.read() }
+=> main:4 error[MODE-05] `tx`: `tx` is `local`, so it cannot be passed to a parameter that may keep it
+
+fn wrong(items: local Array[i32]) -> i32 {
+  let mut total = 0
+  for item in items { total = total + item }
+  total
+}
+=> main:3 error[MODE-05] `items`: `items` is `local`, so it cannot be used where any value can be kept
+
+type Tx = { id: i32 }
+fn from_if(tx: local Option[Tx]) -> Option[Tx] {
+  if let whole @ Some(_) = tx { whole } else { None }
+}
+fn from_while(tx: local List[Tx]) -> List[Tx] {
+  while let whole @ [_, ..] = tx { return whole }
+  []
+}
+=> main:3 error[MODE-05] `whole`: `tx` is `local`, so it cannot be returned
+=> main:6 error[MODE-05] `whole`: `tx` is `local`, so it cannot be returned
+
+type Tx = { id: i32 }
+fn keep(tx: Tx, offset: i32) -> i32 { tx.id + offset }
+fn plain(tx: local Tx) -> i32 { tx |> keep(0) }
+fn placed(tx: local Tx) -> i32 { tx |> keep(_, 1) }
+=> main:3 error[MODE-05] `tx`: `tx` is `local`, so it cannot be passed to a parameter that may keep it
+=> main:4 error[MODE-05] `tx`: `tx` is `local`, so it cannot be passed to a parameter that may keep it
+
+type Tx = { id: i32 }
+fn wrong(tx: local Tx) -> Option[Tx] {
+  let make = Some
+  make(tx)
+}
+=> main:4 error[MODE-05] `tx`: `tx` is `local`, so it cannot be passed to a parameter that may keep it
+
+type Tx = { id: i32 }
+type Holder = { tx: Tx, count: i32 }
+fn wrong(tx: local Tx, old: Holder) -> Holder {
+  { old with tx: tx }
+}
+fn wrong_base(old: local Holder, tx: local Tx) -> Holder {
+  { old with tx: tx }
+}
+=> main:4 error[MODE-05] `tx`: `tx` is `local`, so it cannot be put into another value
+=> main:7 error[MODE-05] `tx`: `tx` is `local`, so it cannot be put into another value
+
+fn wrong(items: Array[i32], index: local usize) -> i32 { items[index] }
+=> main:1 error[MODE-05] `index`: `index` is `local`, so it cannot be used where any value can be kept
+
+type Tx = { id: i32 }
+fn wrong(tx: once Tx) -> i32 { tx.id }
+=> main:2 error[MODE-01] `once Tx`: `once` is not supported yet

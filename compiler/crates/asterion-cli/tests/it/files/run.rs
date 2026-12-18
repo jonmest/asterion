@@ -141,6 +141,20 @@ fn a_panic_ends_the_program() {
     assert_eq!(outcome.code, Some(101));
 }
 
+// [PRG-05]
+#[test]
+fn splitting_text_once_at_an_empty_separator_panics() {
+    let outcome = run_main(
+        "run_split_once",
+        "fn main() -> Unit { let _ = \"abc\".split_once(\"\") }\n",
+    );
+    assert_eq!(
+        outcome.errors,
+        "panic: text cannot be split at an empty separator\n"
+    );
+    assert_eq!(outcome.code, Some(101));
+}
+
 // [PRG-04], [PRG-05]
 #[test]
 fn a_panic_in_a_value_ends_the_program() {

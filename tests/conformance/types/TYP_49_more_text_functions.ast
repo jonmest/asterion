@@ -1,0 +1,19 @@
+test "splitting text at a separator that is missing, at the start, or at the end" {
+  assert("abc".split(",") == ["abc"])
+  assert(",ab".split(",") == ["", "ab"])
+  assert("ab,".split(",") == ["ab", ""])
+  assert("abc".split_once(",") == None)
+  assert(",ab".split_once(",") == Some(("", "ab")))
+  assert("ab,".split_once(",") == Some(("ab", "")))
+}
+
+test "replacing text when the new text contains the old text" {
+  assert("abc".replace("a", "aa") == "aabc")
+  assert("a-b".replace("-", "--") == "a--b")
+  assert("aba".replace("a", "ab") == "abbab")
+}
+
+test "trimming text that is only spaces gives empty text" {
+  assert("   ".trim() == "")
+  assert(" \t\n\r".trim() == "" && "   ".trim_start() == "" && "   ".trim_end() == "")
+}
