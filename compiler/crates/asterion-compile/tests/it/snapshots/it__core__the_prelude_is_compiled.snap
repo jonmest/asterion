@@ -2442,6 +2442,18 @@ fn bit_xor(#0 value: usize, #1 other: usize) bit_xor_usize(#0, #1)
 fn bit_not(#0 value: usize) bit_xor(#0, 9007199254740991usize)
 fn shift_left(#0 value: usize, #1 count: usize) shift_left_usize(#0, #1)
 fn shift_right(#0 value: usize, #1 count: usize) shift_right_usize(#0, #1)
+fn parse(#0 text: String) does Fail[ParseError] {
+  match not(is_decimal_number(#0)) {
+    true => perform Fail[ParseError].raise(ParseError.NotANumber { })
+    false => ()
+  }
+  let #1 number: f32 = read_f32(#0)
+  match not(is_finite(#1)) {
+    true => perform Fail[ParseError].raise(ParseError.OutOfRange { })
+    false => ()
+  }
+  #1
+}
 fn sqrt(#0 value: f32) sqrt_f32(#0)
 fn pow(#0 value: f32, #1 power: f32) pow_f32(#0, #1)
 fn abs(#0 value: f32) abs_f32(#0)
@@ -2466,6 +2478,18 @@ fn try_to_u16(#0 value: f32) try_convert_f32_to_u16(#0)
 fn try_to_u32(#0 value: f32) try_convert_f32_to_u32(#0)
 fn try_to_u64(#0 value: f32) try_convert_f32_to_u64(#0)
 fn try_to_usize(#0 value: f32) try_convert_f32_to_usize(#0)
+fn parse(#0 text: String) does Fail[ParseError] {
+  match not(is_decimal_number(#0)) {
+    true => perform Fail[ParseError].raise(ParseError.NotANumber { })
+    false => ()
+  }
+  let #1 number: f64 = read_f64(#0)
+  match not(is_finite(#1)) {
+    true => perform Fail[ParseError].raise(ParseError.OutOfRange { })
+    false => ()
+  }
+  #1
+}
 fn sqrt(#0 value: f64) sqrt_f64(#0)
 fn pow(#0 value: f64, #1 power: f64) pow_f64(#0, #1)
 fn abs(#0 value: f64) abs_f64(#0)

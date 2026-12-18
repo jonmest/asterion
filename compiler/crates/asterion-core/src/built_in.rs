@@ -156,6 +156,11 @@ pub enum BuiltIn {
     FromBytes,
     /// Whether text consists of an optional `-` and at least one of the digits `0` to `9` (TYP-53).
     IsWholeNumber,
+    /// Whether text is a number with an optional `-`, digits, and optionally a `.` with more
+    /// digits and an exponent (TYP-53).
+    IsDecimalNumber,
+    /// The floating-point number that is nearest to the number in such a text.
+    ReadFloat(Float),
     /// Whether the number in such a text fits a type.
     Fits(Integer),
     /// The number in such a text, which fits the type.
@@ -229,6 +234,9 @@ impl BuiltIn {
             Self::Bytes,
             Self::FromBytes,
             Self::IsWholeNumber,
+            Self::IsDecimalNumber,
+            Self::ReadFloat(Float::F32),
+            Self::ReadFloat(Float::F64),
             Self::ArrayLength,
             Self::ArrayElement,
             Self::ArrayWith,
@@ -255,6 +263,8 @@ impl BuiltIn {
             Self::Bytes => "text_bytes".to_owned(),
             Self::FromBytes => "text_from_bytes".to_owned(),
             Self::IsWholeNumber => "is_whole_number".to_owned(),
+            Self::IsDecimalNumber => "is_decimal_number".to_owned(),
+            Self::ReadFloat(ty) => format!("read_{}", ty.name()),
             Self::ArrayLength => "array_length".to_owned(),
             Self::ArrayElement => "array_element".to_owned(),
             Self::ArrayWith => "array_with".to_owned(),

@@ -777,6 +777,9 @@ const $ = (() => {
       }
     },
     is_whole_number: (text) => /^-?[0-9]+$/.test(text),
+    is_decimal_number: (text) => /^-?[0-9]+(\.[0-9]+)?([eE][+-]?[0-9]+)?$/.test(text),
+    read_f64: (text) => Number(text),
+    read_f32: (text) => Math.fround(Number(text)),
     ...readings,
     ...conversions,
     ...floats,

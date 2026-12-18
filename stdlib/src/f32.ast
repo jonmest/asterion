@@ -1,6 +1,10 @@
 /// Functions for `f32`.
 
+import std/number.{ParseError}
+
 extern "intrinsic" {
+  fn is_decimal_number(text: String) -> Bool does ()
+  fn read_f32(text: String) -> f32 does ()
   fn convert_f32_to_f64(value: f32) -> f64 does ()
   fn try_convert_f32_to_i8(value: f32) -> Option[i8] does ()
   fn try_convert_f32_to_i16(value: f32) -> Option[i16] does ()
@@ -25,6 +29,19 @@ extern "intrinsic" {
   fn tan_f32(value: f32) -> f32 does ()
   fn exp_f32(value: f32) -> f32 does ()
   fn ln_f32(value: f32) -> f32 does ()
+}
+
+/// Reads a number such as `12`, `-1.5`, or `2.5e-3`. Nothing else can be in the text, not even
+/// spaces. The result is the nearest number of the type.
+pub fn parse(text: String) -> f32 does Fail[ParseError] {
+  if !is_decimal_number(text) {
+    Fail.raise(ParseError.NotANumber)
+  }
+  let number = read_f32(text)
+  if !number.is_finite() {
+    Fail.raise(ParseError.OutOfRange)
+  }
+  number
 }
 
 /// The square root. A negative number gives `NaN`.

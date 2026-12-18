@@ -34,3 +34,19 @@ test "the failure can be shown" {
   assert("${ParseError.NotANumber}" == "this is not a number")
   assert("${ParseError.OutOfRange}" == "this number is too small or too large")
 }
+
+test "floating-point numbers" {
+  assert((try f64.parse("12")) == Ok(12.0) && (try f64.parse("-1.5")) == Ok(-1.5))
+  assert((try f64.parse("2.5e-3")) == Ok(0.0025) && (try f64.parse("1E3")) == Ok(1000.0))
+  assert((try f64.parse("0.1")) == Ok(0.1) && (try f32.parse("0.5")) == Ok(0.5f32))
+  assert((try f64.parse("1e400")) == Err(OutOfRange) && (try f32.parse("1e40")) == Err(OutOfRange))
+  assert((try f64.parse("1e-400")) == Ok(0.0))
+}
+
+fn is_float(text: String) -> Bool { (try f64.parse(text)) != Err(NotANumber) }
+
+test "what is not a floating-point number" {
+  assert(!is_float("") && !is_float(".5") && !is_float("5.") && !is_float("1e") && !is_float("e5"))
+  assert(!is_float("NaN") && !is_float("Infinity") && !is_float("0x10") && !is_float(" 1.5"))
+  assert(!is_float("1.5.2") && !is_float("+1.5") && !is_float("1,5") && is_float("-0.0"))
+}
