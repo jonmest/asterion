@@ -16,15 +16,15 @@ extern "intrinsic" {
   fn text_trim_end(text: local String) -> String does ()
   fn text_replace(text: local String, part: local String, new: local String) -> String does ()
   fn text_join(separator: local String, parts: local Array[String]) -> String does ()
-  fn text_repeat(text: local String, count: local usize) -> String does ()
+  fn text_repeat(text: local String, count: usize) -> String does ()
   fn text_reverse(text: local String) -> String does ()
   fn text_to_upper(text: local String) -> String does ()
   fn text_to_lower(text: local String) -> String does ()
   fn text_char_count(text: local String) -> usize does ()
-  fn text_take(text: local String, count: local usize) -> String does ()
-  fn text_skip(text: local String, count: local usize) -> String does ()
-  fn text_pad_start(text: local String, count: local usize, fill: local Char) -> String does ()
-  fn text_pad_end(text: local String, count: local usize, fill: local Char) -> String does ()
+  fn text_take(text: local String, count: usize) -> String does ()
+  fn text_skip(text: local String, count: usize) -> String does ()
+  fn text_pad_start(text: local String, count: usize, fill: Char) -> String does ()
+  fn text_pad_end(text: local String, count: usize, fill: Char) -> String does ()
   fn text_without_start(text: local String, start: local String) -> String does ()
   fn text_without_end(text: local String, end: local String) -> String does ()
 }
@@ -125,7 +125,7 @@ pub fn join(separator: local String, parts: local Array[String]) -> String {
 }
 
 /// The text repeated `count` times.
-pub fn repeat(text: local String, count: local usize) -> String { text_repeat(text, count) }
+pub fn repeat(text: local String, count: usize) -> String { text_repeat(text, count) }
 
 /// The text with its characters in the opposite order.
 pub fn reverse(text: local String) -> String { text_reverse(text) }
@@ -150,19 +150,19 @@ pub fn strip_suffix(text: local String, end: local String) -> Option[String] {
 pub fn char_count(text: local String) -> usize { text_char_count(text) }
 
 /// The first `count` characters, or the whole text if it has fewer.
-pub fn take(text: local String, count: local usize) -> String { text_take(text, count) }
+pub fn take(text: local String, count: usize) -> String { text_take(text, count) }
 
 /// The text without its first `count` characters, or empty text if it has fewer.
-pub fn skip(text: local String, count: local usize) -> String { text_skip(text, count) }
+pub fn skip(text: local String, count: usize) -> String { text_skip(text, count) }
 
 /// The text with `fill` added at the start until it has `count` characters. It is unchanged if it
 /// already has them.
-pub fn pad_start(text: local String, count: local usize, fill: local Char) -> String {
+pub fn pad_start(text: local String, count: usize, fill: Char) -> String {
   text_pad_start(text, count, fill)
 }
 
 /// The text with `fill` added at the end until it has `count` characters. It is unchanged if it
 /// already has them.
-pub fn pad_end(text: local String, count: local usize, fill: local Char) -> String {
+pub fn pad_end(text: local String, count: usize, fill: Char) -> String {
   text_pad_end(text, count, fill)
 }

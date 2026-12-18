@@ -95,7 +95,7 @@ pub trait NoFail {}
 extern "intrinsic" {
   fn stop(message: local String) -> Never does ()
   fn quote(text: local String) -> String does ()
-  fn quote_character(character: local Char) -> String does ()
+  fn quote_character(character: Char) -> String does ()
   fn byte_length(text: local String) -> usize does ()
   fn text_contains(text: local String, part: local String) -> Bool does ()
   fn text_replace(text: local String, part: local String, new: local String) -> String does ()
@@ -120,7 +120,7 @@ pub(pkg) fn panic_at(place: local String, message: local String) -> Never {
 
 /// Stops the program if `condition` is false. The message says where the call is and how it is
 /// written, and for a comparison of values with `Debug`, what the values are.
-pub fn assert(condition: local Bool) -> Unit {
+pub fn assert(condition: Bool) -> Unit {
   if !condition {
     panic("an assertion does not hold")
   }

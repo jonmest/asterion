@@ -203,11 +203,11 @@ pub fn reverse[T](items: local List[T]) -> List[T] {
 }
 
 /// The first `count` elements, or all elements if there are fewer.
-pub fn take[T](items: local List[T], count: local usize) -> List[T] {
+pub fn take[T](items: local List[T], count: usize) -> List[T] {
   reverse(take_into(items, count, []))
 }
 
-fn take_into[T](items: local List[T], count: local usize, done: List[T]) -> List[T] {
+fn take_into[T](items: local List[T], count: usize, done: List[T]) -> List[T] {
   if count == 0 { return done }
   match items {
     [] => done
@@ -216,7 +216,7 @@ fn take_into[T](items: local List[T], count: local usize, done: List[T]) -> List
 }
 
 /// The elements after the first `count`, or an empty list if there are fewer.
-pub fn skip[T](items: List[T], count: local usize) -> List[T] {
+pub fn skip[T](items: List[T], count: usize) -> List[T] {
   if count == 0 { return items }
   match items {
     [] => []

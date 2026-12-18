@@ -350,3 +350,37 @@ fn main(count: i32) -> i32 { count }
 type Firsts[I: Iter] = { first: Option[I.Item] }
 type Opt[I: Iter] = Option[I.Item]
 type Wrapped[I: Iter] = One(Opt[I]) | Other
+----
+type Point = { x: i32, y: i32 }
+type Holder = { n: i32 }
+type Count = i32
+type AliasCount = Count
+fn g(n: usize) -> usize { n }
+fn f(n: local usize) -> usize { g(n) }
+fn back(n: local i32) -> i32 { n }
+fn in_record(n: local i32) -> Holder { Holder { n } }
+fn in_mut(n: local i32) -> i32 { let mut stored = 0; stored = n; stored }
+fn in_outer_mut(n: local i32) -> i32 {
+  let mut stored = 0
+  let save = fn() { stored = n }
+  save()
+  stored
+}
+fn captured(n: local i32) -> fn() -> i32 { fn() n }
+fn field(point: local Point) -> i32 { point.x }
+fn indexed(items: local Array[i32]) -> i32 { items[1] }
+fn summed_from_index(items: local Array[i32]) -> i32 {
+  let mut total = 0
+  for position in 0..items.len() {
+    total = total + items[position]
+  }
+  total
+}
+fn through_alias(n: local AliasCount) -> i32 { n }
+fn every_type(
+  _a: local i8, _b: local i16, _c: local i32, _d: local i64,
+  _e: local u8, _f: local u16, _g: local u32, _h: local u64,
+  _i: local usize, _j: local f32, _k: local f64,
+  _l: local Bool, _m: local Char, _n: local Unit
+) -> Unit { () }
+fn indexed_with_local_index(items: Array[i32], index: local usize) -> i32 { items[index] }

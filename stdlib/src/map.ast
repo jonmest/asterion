@@ -75,11 +75,7 @@ fn balance[K, V](key: K, value: V, left: Tree[K, V], right: Tree[K, V]) -> Tree[
   }
 }
 
-fn build_tree[K, V](
-  entries: local Array[(K, V)],
-  from: local usize,
-  to: local usize,
-) -> Tree[K, V] {
+fn build_tree[K, V](entries: local Array[(K, V)], from: usize, to: usize) -> Tree[K, V] {
   if from >= to {
     Empty
   } else {
@@ -93,7 +89,7 @@ fn from_sorted_array[K, V](entries: local Array[(K, V)]) -> Map[K, V] {
   Map { tree: build_tree(entries, 0, entries.len()), count: entries.len() }
 }
 
-fn build_unit_tree[K](keys: local Array[K], from: local usize, to: local usize) -> Tree[K, Unit] {
+fn build_unit_tree[K](keys: local Array[K], from: usize, to: usize) -> Tree[K, Unit] {
   if from >= to {
     Empty
   } else {

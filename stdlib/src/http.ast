@@ -429,7 +429,7 @@ pub fn query(request: local Request, name: local String) -> Option[String] {
   }
 }
 
-fn hex_value(character: local Char) -> Option[u8] {
+fn hex_value(character: Char) -> Option[u8] {
   let code = character.code()
   if character >= '0' && character <= '9' {
     (code - 48).try_to_u8()
@@ -482,7 +482,7 @@ fn decode_codes(text: String, plus: u8) -> String {
 
 /// Whether a byte stays as it is in a query or a segment: a letter of English, a digit, `-`, `_`,
 /// `.`, or `~`.
-fn is_unreserved(byte: local u8) -> Bool {
+fn is_unreserved(byte: u8) -> Bool {
   let is_letter = byte >= 65 && byte <= 90 || byte >= 97 && byte <= 122
   let is_digit = byte >= 48 && byte <= 57
   is_letter || is_digit || byte == 45 || byte == 95 || byte == 46 || byte == 126

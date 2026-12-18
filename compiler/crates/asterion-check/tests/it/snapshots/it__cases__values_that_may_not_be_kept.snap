@@ -39,7 +39,6 @@ fn number(count: local i32) -> i32 { count }
 => main:17 error[MODE-05] `tx`: `tx` is `local`, so it cannot be passed to a parameter that may keep it
 => main:18 error[MODE-05] `tx`: `tx` is `local`, so it cannot be put into another value
 => main:21 error[MODE-05] `tx`: `tx` is `local`, so it cannot be put into another value
-=> main:22 error[MODE-05] `count`: `count` is `local`, so it cannot be returned
 
 type Tx = { id: i32 }
 type Button = { on_click: fn() -> i32 }
@@ -281,9 +280,6 @@ fn wrong_base(old: local Holder, tx: local Tx) -> Holder {
 => main:4 error[MODE-05] `tx`: `tx` is `local`, so it cannot be put into another value
 => main:7 error[MODE-05] `tx`: `tx` is `local`, so it cannot be put into another value
 
-fn wrong(items: Array[i32], index: local usize) -> i32 { items[index] }
-=> main:1 error[MODE-05] `index`: `index` is `local`, so it cannot be used where any value can be kept
-
 type Tx = { id: i32 }
 fn wrong(tx: once Tx) -> i32 { tx.id }
 => main:2 error[MODE-01] `once Tx`: `once` is not supported yet
@@ -445,3 +441,17 @@ fn plain(text: Array[String], values: local Array[Tx]) -> usize { 0 }
 fn stored_as_it_is(tx: local Tx) -> usize { plain"x = ${tx}" }
 fn fine(tx: Tx) -> usize { plain"x = ${tx}" }
 => main:3 error[MODE-05] `tx`: `tx` is `local`, so it cannot be put into another value
+
+import std/clock with Duration
+type Point = { x: i32, y: i32 }
+type Name = String
+fn text(value: local String) -> String { value }
+fn record(point: local Point) -> Point { point }
+fn generic[T](value: local T) -> T { value }
+fn duration(value: local Duration) -> Duration { value }
+fn named(value: local Name) -> Name { value }
+=> main:4 error[MODE-05] `value`: `value` is `local`, so it cannot be returned
+=> main:5 error[MODE-05] `point`: `point` is `local`, so it cannot be returned
+=> main:6 error[MODE-05] `value`: `value` is `local`, so it cannot be returned
+=> main:7 error[MODE-05] `value`: `value` is `local`, so it cannot be returned
+=> main:8 error[MODE-05] `value`: `value` is `local`, so it cannot be returned

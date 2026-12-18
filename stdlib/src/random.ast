@@ -8,10 +8,10 @@ pub effect Random {
 
 /// A number from `low` to `high`, both included, each with the same chance. Panics if `low` is
 /// larger than `high`.
-pub fn between(low: local i32, high: local i32) -> i32 does Random { between_at("", low, high) }
+pub fn between(low: i32, high: i32) -> i32 does Random { between_at("", low, high) }
 
 /// `between`, for a caller that says where the call is (MODE-26).
-fn between_at(place: local String, low: local i32, high: local i32) -> i32 does Random {
+fn between_at(place: local String, low: i32, high: i32) -> i32 does Random {
   if low > high { panic_at(place, "there is no number from ${low} to ${high}") }
   let found = low.to_i64() + below(high.to_i64() - low.to_i64() + 1)
   match found.try_to_i32() {
@@ -37,13 +37,12 @@ pub fn pick[T](items: local Array[T]) -> Option[T] does Random {
 
 /// Text with `length` characters, each one picked from `characters`. Panics if `characters` is
 /// empty.
-pub fn text(length: local usize, characters: local String) -> String does Random {
+pub fn text(length: usize, characters: local String) -> String does Random {
   text_at("", length, characters)
 }
 
 /// `text`, for a caller that says where the call is (MODE-26).
-fn text_at(place: local String, length: local usize, characters: local String) -> String
-  does Random {
+fn text_at(place: local String, length: usize, characters: local String) -> String does Random {
   let choices = characters.chars()
   if choices.len() == 0 { panic_at(place, "there are no characters to pick from") }
   let mut result = ""
@@ -60,7 +59,7 @@ fn text_at(place: local String, length: local usize, characters: local String) -
 
 /// A number that is at least 0 and less than `limit`, each with the same chance. Numbers at the
 /// end, which would make the small results more likely, are thrown away.
-fn below(limit: local i64) -> i64 does Random {
+fn below(limit: i64) -> i64 does Random {
   let all: i64 = 72057594037927936
   let usable = all - all % limit
   let mut found = number()

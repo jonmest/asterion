@@ -192,8 +192,6 @@ fn wrong_base(old: local Holder, tx: local Tx) -> Holder {
   { old with tx: tx }
 }
 ----
-fn wrong(items: Array[i32], index: local usize) -> i32 { items[index] }
-----
 type Tx = { id: i32 }
 fn wrong(tx: once Tx) -> i32 { tx.id }
 ----
@@ -332,3 +330,12 @@ type Tx = { id: i32 }
 fn plain(text: Array[String], values: local Array[Tx]) -> usize { 0 }
 fn stored_as_it_is(tx: local Tx) -> usize { plain"x = ${tx}" }
 fn fine(tx: Tx) -> usize { plain"x = ${tx}" }
+----
+import std/clock with Duration
+type Point = { x: i32, y: i32 }
+type Name = String
+fn text(value: local String) -> String { value }
+fn record(point: local Point) -> Point { point }
+fn generic[T](value: local T) -> T { value }
+fn duration(value: local Duration) -> Duration { value }
+fn named(value: local Name) -> Name { value }

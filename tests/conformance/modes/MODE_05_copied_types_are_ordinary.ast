@@ -1,0 +1,60 @@
+type Point = { x: i32, y: i32 }
+type Holder = { n: i32 }
+type Count = i32
+
+fn g(n: usize) -> usize { n }
+
+fn f(n: local usize) -> usize { g(n) }
+
+fn back(n: local i32) -> i32 { n }
+
+fn in_record(n: local i32) -> Holder { Holder { n } }
+
+fn in_mut(n: local i32) -> i32 {
+  let mut stored = 0
+  stored = n
+  stored
+}
+
+fn in_outer_mut(n: local i32) -> i32 {
+  let mut stored = 0
+  let save = fn() { stored = n }
+  save()
+  stored
+}
+
+fn captured(n: local i32) -> fn() -> i32 { fn() n }
+
+fn field(point: local Point) -> i32 { point.x }
+
+fn indexed(items: local Array[i32]) -> i32 { items[1] }
+
+fn summed_from_index(items: local Array[i32]) -> i32 {
+  let mut total = 0
+  for position in 0..items.len() {
+    total = total + items[position]
+  }
+  total
+}
+
+fn through_alias(n: local Count) -> i32 { n }
+
+fn unit(value: local Unit) -> Unit { value }
+
+fn flag(value: local Bool) -> Bool { value }
+
+fn letter(value: local Char) -> Char { value }
+
+test "a local value of a copied type is like any other" {
+  assert(f(3) == 3)
+  assert(back(4) == 4)
+  assert(in_record(5).n == 5)
+  assert(in_mut(6) == 6)
+  assert(in_outer_mut(7) == 7)
+  assert(captured(8)() == 8)
+  assert(field(Point { x: 9, y: 10 }) == 9)
+  assert(indexed([11, 12]) == 12)
+  assert(summed_from_index([13, 14]) == 27)
+  assert(through_alias(15) == 15)
+  assert(unit(()) == () && flag(true) && letter('a') == 'a')
+}

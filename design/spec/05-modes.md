@@ -16,6 +16,8 @@ A `local` value may be used, but not kept. Ordinary code does not need this word
   - used where an ordinary value is expected, such as for a parameter of type `T`
 
   Comparing a `local` value, putting it into a text with `${...}`, and calculating with a `local` number only read it: `count + 1` and `"${count}"` are fine for `count: local i32`. Arithmetic of another type is a call of a function that could give the value back, so `a + b` is an error for a `local` value of such a type.
+
+  A value of a number type (`i8`, `i16`, `i32`, `i64`, `u8`, `u16`, `u32`, `u64`, `usize`, `f32`, or `f64`), `Bool`, `Char`, or `Unit` is copied when it is passed or stored, so `local` says nothing about it: a `local` value of such a type can be passed, returned, stored, and captured like any other, and writing `local` on a parameter of such a type has no meaning. No other type is like this: a type parameter does not count, a `String` does not count, a record or variant does not count even if all of its fields have such types, and an `opaque` type such as `Duration` does not count, because its content is not the caller's business. A type alias counts as the type that it stands for, so an alias of one of these types is copied in the same way.
 - **[MODE-06]** Because nothing contains a `local` value, anything read out of one is ordinary, and so is the result of every call. To protect what is inside, make the type `opaque` (`[MOD-14]`).
   ```ml
   // fn transaction[T, E](body: fn(local Tx) -> T does E) -> T does Db, E

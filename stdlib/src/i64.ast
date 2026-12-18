@@ -6,24 +6,24 @@ extern "intrinsic" {
   fn is_whole_number(text: local String) -> Bool does ()
   fn fits_i64(text: local String) -> Bool does ()
   fn read_i64(text: local String) -> i64 does ()
-  fn convert_i64_to_f64(value: local i64) -> f64 does ()
-  fn convert_i64_to_f32(value: local i64) -> f32 does ()
-  fn try_convert_i64_to_i8(value: local i64) -> Option[i8] does ()
-  fn try_convert_i64_to_i16(value: local i64) -> Option[i16] does ()
-  fn try_convert_i64_to_i32(value: local i64) -> Option[i32] does ()
-  fn try_convert_i64_to_u8(value: local i64) -> Option[u8] does ()
-  fn try_convert_i64_to_u16(value: local i64) -> Option[u16] does ()
-  fn try_convert_i64_to_u32(value: local i64) -> Option[u32] does ()
-  fn try_convert_i64_to_u64(value: local i64) -> Option[u64] does ()
-  fn try_convert_i64_to_usize(value: local i64) -> Option[usize] does ()
-  fn wrapping_add_i64(value: local i64, other: local i64) -> i64 does ()
-  fn wrapping_sub_i64(value: local i64, other: local i64) -> i64 does ()
-  fn wrapping_mul_i64(value: local i64, other: local i64) -> i64 does ()
-  fn bit_and_i64(value: local i64, other: local i64) -> i64 does ()
-  fn bit_or_i64(value: local i64, other: local i64) -> i64 does ()
-  fn bit_xor_i64(value: local i64, other: local i64) -> i64 does ()
-  fn shift_left_i64(value: local i64, count: local usize) -> i64 does ()
-  fn shift_right_i64(value: local i64, count: local usize) -> i64 does ()
+  fn convert_i64_to_f64(value: i64) -> f64 does ()
+  fn convert_i64_to_f32(value: i64) -> f32 does ()
+  fn try_convert_i64_to_i8(value: i64) -> Option[i8] does ()
+  fn try_convert_i64_to_i16(value: i64) -> Option[i16] does ()
+  fn try_convert_i64_to_i32(value: i64) -> Option[i32] does ()
+  fn try_convert_i64_to_u8(value: i64) -> Option[u8] does ()
+  fn try_convert_i64_to_u16(value: i64) -> Option[u16] does ()
+  fn try_convert_i64_to_u32(value: i64) -> Option[u32] does ()
+  fn try_convert_i64_to_u64(value: i64) -> Option[u64] does ()
+  fn try_convert_i64_to_usize(value: i64) -> Option[usize] does ()
+  fn wrapping_add_i64(value: i64, other: i64) -> i64 does ()
+  fn wrapping_sub_i64(value: i64, other: i64) -> i64 does ()
+  fn wrapping_mul_i64(value: i64, other: i64) -> i64 does ()
+  fn bit_and_i64(value: i64, other: i64) -> i64 does ()
+  fn bit_or_i64(value: i64, other: i64) -> i64 does ()
+  fn bit_xor_i64(value: i64, other: i64) -> i64 does ()
+  fn shift_left_i64(value: i64, count: usize) -> i64 does ()
+  fn shift_right_i64(value: i64, count: usize) -> i64 does ()
 }
 
 /// Reads a whole number such as `12` or `-12`. Nothing else can be in the text, not even spaces.
@@ -37,18 +37,18 @@ pub fn parse(text: local String) -> i64 does Fail[ParseError] {
   read_i64(text)
 }
 
-pub fn round_to_f64(value: local i64) -> f64 { convert_i64_to_f64(value) }
-pub fn round_to_f32(value: local i64) -> f32 { convert_i64_to_f32(value) }
-pub fn try_to_i8(value: local i64) -> Option[i8] { try_convert_i64_to_i8(value) }
-pub fn try_to_i16(value: local i64) -> Option[i16] { try_convert_i64_to_i16(value) }
-pub fn try_to_i32(value: local i64) -> Option[i32] { try_convert_i64_to_i32(value) }
-pub fn try_to_u8(value: local i64) -> Option[u8] { try_convert_i64_to_u8(value) }
-pub fn try_to_u16(value: local i64) -> Option[u16] { try_convert_i64_to_u16(value) }
-pub fn try_to_u32(value: local i64) -> Option[u32] { try_convert_i64_to_u32(value) }
-pub fn try_to_u64(value: local i64) -> Option[u64] { try_convert_i64_to_u64(value) }
-pub fn try_to_usize(value: local i64) -> Option[usize] { try_convert_i64_to_usize(value) }
+pub fn round_to_f64(value: i64) -> f64 { convert_i64_to_f64(value) }
+pub fn round_to_f32(value: i64) -> f32 { convert_i64_to_f32(value) }
+pub fn try_to_i8(value: i64) -> Option[i8] { try_convert_i64_to_i8(value) }
+pub fn try_to_i16(value: i64) -> Option[i16] { try_convert_i64_to_i16(value) }
+pub fn try_to_i32(value: i64) -> Option[i32] { try_convert_i64_to_i32(value) }
+pub fn try_to_u8(value: i64) -> Option[u8] { try_convert_i64_to_u8(value) }
+pub fn try_to_u16(value: i64) -> Option[u16] { try_convert_i64_to_u16(value) }
+pub fn try_to_u32(value: i64) -> Option[u32] { try_convert_i64_to_u32(value) }
+pub fn try_to_u64(value: i64) -> Option[u64] { try_convert_i64_to_u64(value) }
+pub fn try_to_usize(value: i64) -> Option[usize] { try_convert_i64_to_usize(value) }
 
-pub fn checked_add(value: i64, other: local i64) -> Option[i64] {
+pub fn checked_add(value: i64, other: i64) -> Option[i64] {
   let max: i64 = 9223372036854775807
   let min: i64 = -9223372036854775808
   if other > 0 {
@@ -60,7 +60,7 @@ pub fn checked_add(value: i64, other: local i64) -> Option[i64] {
   }
 }
 
-pub fn checked_sub(value: i64, other: local i64) -> Option[i64] {
+pub fn checked_sub(value: i64, other: i64) -> Option[i64] {
   let max: i64 = 9223372036854775807
   let min: i64 = -9223372036854775808
   if other > 0 {
@@ -72,7 +72,7 @@ pub fn checked_sub(value: i64, other: local i64) -> Option[i64] {
   }
 }
 
-pub fn checked_mul(value: local i64, other: local i64) -> Option[i64] {
+pub fn checked_mul(value: i64, other: i64) -> Option[i64] {
   let max: i64 = 9223372036854775807
   let min: i64 = -9223372036854775808
   if value > 0 {
@@ -92,55 +92,55 @@ pub fn checked_mul(value: local i64, other: local i64) -> Option[i64] {
   }
 }
 
-pub fn checked_neg(value: local i64) -> Option[i64] { checked_sub(0, value) }
+pub fn checked_neg(value: i64) -> Option[i64] { checked_sub(0, value) }
 
 /// `None` if `other` is zero, or if the result does not fit.
-pub fn checked_div(value: local i64, other: local i64) -> Option[i64] {
+pub fn checked_div(value: i64, other: i64) -> Option[i64] {
   let min: i64 = -9223372036854775808
   if other == 0 || (value == min && other == -1) { None } else { Some(value / other) }
 }
 
 /// `None` if `other` is zero.
-pub fn checked_rem(value: local i64, other: local i64) -> Option[i64] {
+pub fn checked_rem(value: i64, other: i64) -> Option[i64] {
   if other == 0 { None } else { Some(value % other) }
 }
 
-pub fn saturating_add(value: i64, other: local i64) -> i64 {
+pub fn saturating_add(value: i64, other: i64) -> i64 {
   match checked_add(value, other) {
     Some(result) => result
     None => if other > 0 { 9223372036854775807 } else { -9223372036854775808 }
   }
 }
 
-pub fn saturating_sub(value: i64, other: local i64) -> i64 {
+pub fn saturating_sub(value: i64, other: i64) -> i64 {
   match checked_sub(value, other) {
     Some(result) => result
     None => if other > 0 { -9223372036854775808 } else { 9223372036854775807 }
   }
 }
 
-pub fn saturating_mul(value: local i64, other: local i64) -> i64 {
+pub fn saturating_mul(value: i64, other: i64) -> i64 {
   match checked_mul(value, other) {
     Some(result) => result
     None => if (value > 0) == (other > 0) { 9223372036854775807 } else { -9223372036854775808 }
   }
 }
 
-pub fn saturating_neg(value: local i64) -> i64 {
+pub fn saturating_neg(value: i64) -> i64 {
   match checked_neg(value) {
     Some(result) => result
     None => 9223372036854775807
   }
 }
 
-pub fn wrapping_add(value: local i64, other: local i64) -> i64 { wrapping_add_i64(value, other) }
-pub fn wrapping_sub(value: local i64, other: local i64) -> i64 { wrapping_sub_i64(value, other) }
-pub fn wrapping_mul(value: local i64, other: local i64) -> i64 { wrapping_mul_i64(value, other) }
-pub fn wrapping_neg(value: local i64) -> i64 { wrapping_sub(0, value) }
+pub fn wrapping_add(value: i64, other: i64) -> i64 { wrapping_add_i64(value, other) }
+pub fn wrapping_sub(value: i64, other: i64) -> i64 { wrapping_sub_i64(value, other) }
+pub fn wrapping_mul(value: i64, other: i64) -> i64 { wrapping_mul_i64(value, other) }
+pub fn wrapping_neg(value: i64) -> i64 { wrapping_sub(0, value) }
 
-pub fn bit_and(value: local i64, other: local i64) -> i64 { bit_and_i64(value, other) }
-pub fn bit_or(value: local i64, other: local i64) -> i64 { bit_or_i64(value, other) }
-pub fn bit_xor(value: local i64, other: local i64) -> i64 { bit_xor_i64(value, other) }
-pub fn bit_not(value: local i64) -> i64 { bit_xor(value, -1) }
-pub fn shift_left(value: local i64, count: local usize) -> i64 { shift_left_i64(value, count) }
-pub fn shift_right(value: local i64, count: local usize) -> i64 { shift_right_i64(value, count) }
+pub fn bit_and(value: i64, other: i64) -> i64 { bit_and_i64(value, other) }
+pub fn bit_or(value: i64, other: i64) -> i64 { bit_or_i64(value, other) }
+pub fn bit_xor(value: i64, other: i64) -> i64 { bit_xor_i64(value, other) }
+pub fn bit_not(value: i64) -> i64 { bit_xor(value, -1) }
+pub fn shift_left(value: i64, count: usize) -> i64 { shift_left_i64(value, count) }
+pub fn shift_right(value: i64, count: usize) -> i64 { shift_right_i64(value, count) }

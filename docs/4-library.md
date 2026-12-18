@@ -108,7 +108,7 @@ fn panic(message: local String) -> Never
 
 /// Stops the program if `condition` is false. The message says where the call is and how it is
 /// written, and for a comparison of values with `Debug`, what the values are.
-fn assert(condition: local Bool) -> Unit
+fn assert(condition: Bool) -> Unit
 ```
 
 ## `std/array`
@@ -122,7 +122,7 @@ fn len[T](items: local Array[T]) -> usize
 fn is_empty[T](items: local Array[T]) -> Bool
 
 /// The element at a position, which is counted from zero.
-fn get[T](items: local Array[T], position: local usize) -> Option[T]
+fn get[T](items: local Array[T], position: usize) -> Option[T]
 
 /// The first element, or `None` if the array is empty.
 fn first[T](items: local Array[T]) -> Option[T]
@@ -178,10 +178,10 @@ fn concat[T](items: local Array[T], others: local Array[T]) -> Array[T]
 fn reverse[T](items: local Array[T]) -> Array[T]
 
 /// The first `count` elements, or all elements if there are fewer.
-fn take[T](items: local Array[T], count: local usize) -> Array[T]
+fn take[T](items: local Array[T], count: usize) -> Array[T]
 
 /// The elements after the first `count`, or an empty array if there are fewer.
-fn skip[T](items: local Array[T], count: local usize) -> Array[T]
+fn skip[T](items: local Array[T], count: usize) -> Array[T]
 
 /// Pairs of elements from both arrays, up to the end of the shorter one.
 fn zip[A, B](items: local Array[A], others: local Array[B]) -> Array[(A, B)]
@@ -203,11 +203,11 @@ fn push[T](items: local Array[T], item: T) -> Array[T]
 /// An array with `item` at `position`, and the other elements as they are. Others that have the
 /// array keep it as it was, but `items = items.set(i, item)` and `items[i] = item` change it in
 /// place when nothing but the variable can reach it. Panics if the position is not in the array.
-fn set[T](items: local Array[T], position: local usize, item: T) -> Array[T]
+fn set[T](items: local Array[T], position: usize, item: T) -> Array[T]
 
 /// The elements from `from` up to, but not including, `to`. Panics if `from` is larger than `to`,
 /// or `to` is larger than the length.
-fn slice[T](items: local Array[T], from: local usize, to: local usize) -> Array[T]
+fn slice[T](items: local Array[T], from: usize, to: usize) -> Array[T]
 
 /// A list with the same elements.
 fn to_list[T](items: local Array[T]) -> List[T]
@@ -300,23 +300,23 @@ Functions for `Char`.
 
 ```ml
 /// The number of the character in Unicode: `'a'.code()` is 97.
-fn code(character: local Char) -> u32
+fn code(character: Char) -> u32
 
 /// The character with a number in Unicode. There is none for numbers above `0x10FFFF`, and for
 /// those from `0xD800` to `0xDFFF`, which are halves of a character.
-fn from_code(code: local u32) -> Option[Char]
+fn from_code(code: u32) -> Option[Char]
 
 /// Whether the character is one of `0` to `9`.
-fn is_digit(character: local Char) -> Bool
+fn is_digit(character: Char) -> Bool
 
 /// Whether the character is one of the spaces, tabs, and line ends that `trim` removes.
-fn is_whitespace(character: local Char) -> Bool
+fn is_whitespace(character: Char) -> Bool
 
 /// Whether the character is one of `a` to `z` or `A` to `Z`.
-fn is_ascii_letter(character: local Char) -> Bool
+fn is_ascii_letter(character: Char) -> Bool
 
 /// The number of the character when it is one of `0` to `9`, or `None` otherwise.
-fn to_digit(character: local Char) -> Option[u32]
+fn to_digit(character: Char) -> Option[u32]
 ```
 
 ## `std/clock`
@@ -371,7 +371,7 @@ fn from_unix_millis(millis: i64) -> Time
 fn millis(count: i64) -> Duration
 
 /// A length of time of this many seconds. A negative number gives zero.
-fn seconds(count: local i64) -> Duration
+fn seconds(count: i64) -> Duration
 
 /// The length of time in milliseconds.
 fn to_millis(duration: local Duration) -> i64
@@ -445,7 +445,7 @@ pub type DecimalError =
 fn zero() -> Decimal
 
 /// A whole number.
-fn from(number: local i64) -> Decimal
+fn from(number: i64) -> Decimal
 
 /// Reads a number such as `12`, `-12`, or `12.50`. Nothing else can be in the text, not even
 /// spaces, and there are digits on both sides of a `.`.
@@ -455,7 +455,7 @@ fn parse(text: local String) -> Decimal does Fail[ParseError]
 fn decimal_places(value: local Decimal) -> usize
 
 /// The number with exactly `places` digits after the `.`, such as `1.50`.
-fn with_places(value: local Decimal, places: local usize) -> String does Fail[DecimalError]
+fn with_places(value: local Decimal, places: usize) -> String does Fail[DecimalError]
 ```
 
 ## `std/env`
@@ -485,66 +485,66 @@ Functions for `f32`.
 fn parse(text: local String) -> f32 does Fail[ParseError]
 
 /// The square root. A negative number gives `NaN`.
-fn sqrt(value: local f32) -> f32
+fn sqrt(value: f32) -> f32
 
 /// `value` raised to `power`.
-fn pow(value: local f32, power: local f32) -> f32
+fn pow(value: f32, power: f32) -> f32
 
 /// `value` without its sign.
-fn abs(value: local f32) -> f32
+fn abs(value: f32) -> f32
 
 /// The largest whole number that is not above `value`.
-fn floor(value: local f32) -> f32
+fn floor(value: f32) -> f32
 
 /// The smallest whole number that is not below `value`.
-fn ceil(value: local f32) -> f32
+fn ceil(value: f32) -> f32
 
 /// `value` without its fraction.
-fn trunc(value: local f32) -> f32
+fn trunc(value: f32) -> f32
 
 /// The nearest whole number to `value`. A half goes away from zero.
-fn round(value: local f32) -> f32
+fn round(value: f32) -> f32
 
 /// Whether `value` is `NaN`.
-fn is_nan(value: local f32) -> Bool
+fn is_nan(value: f32) -> Bool
 
 /// Whether `value` is finite, which is neither infinite nor `NaN`.
-fn is_finite(value: local f32) -> Bool
+fn is_finite(value: f32) -> Bool
 
 /// The sine of `value`, in radians.
-fn sin(value: local f32) -> f32
+fn sin(value: f32) -> f32
 
 /// The cosine of `value`, in radians.
-fn cos(value: local f32) -> f32
+fn cos(value: f32) -> f32
 
 /// The tangent of `value`, in radians.
-fn tan(value: local f32) -> f32
+fn tan(value: f32) -> f32
 
 /// `e` raised to `value`.
-fn exp(value: local f32) -> f32
+fn exp(value: f32) -> f32
 
 /// The natural logarithm of `value`.
-fn ln(value: local f32) -> f32
+fn ln(value: f32) -> f32
 
-fn to_f64(value: local f32) -> f64
+fn to_f64(value: f32) -> f64
 
-fn try_to_i8(value: local f32) -> Option[i8]
+fn try_to_i8(value: f32) -> Option[i8]
 
-fn try_to_i16(value: local f32) -> Option[i16]
+fn try_to_i16(value: f32) -> Option[i16]
 
-fn try_to_i32(value: local f32) -> Option[i32]
+fn try_to_i32(value: f32) -> Option[i32]
 
-fn try_to_i64(value: local f32) -> Option[i64]
+fn try_to_i64(value: f32) -> Option[i64]
 
-fn try_to_u8(value: local f32) -> Option[u8]
+fn try_to_u8(value: f32) -> Option[u8]
 
-fn try_to_u16(value: local f32) -> Option[u16]
+fn try_to_u16(value: f32) -> Option[u16]
 
-fn try_to_u32(value: local f32) -> Option[u32]
+fn try_to_u32(value: f32) -> Option[u32]
 
-fn try_to_u64(value: local f32) -> Option[u64]
+fn try_to_u64(value: f32) -> Option[u64]
 
-fn try_to_usize(value: local f32) -> Option[usize]
+fn try_to_usize(value: f32) -> Option[usize]
 ```
 
 ## `std/f64`
@@ -556,67 +556,67 @@ Functions for `f64`.
 fn parse(text: local String) -> f64 does Fail[ParseError]
 
 /// The square root. A negative number gives `NaN`.
-fn sqrt(value: local f64) -> f64
+fn sqrt(value: f64) -> f64
 
 /// `value` raised to `power`.
-fn pow(value: local f64, power: local f64) -> f64
+fn pow(value: f64, power: f64) -> f64
 
 /// `value` without its sign.
-fn abs(value: local f64) -> f64
+fn abs(value: f64) -> f64
 
 /// The largest whole number that is not above `value`.
-fn floor(value: local f64) -> f64
+fn floor(value: f64) -> f64
 
 /// The smallest whole number that is not below `value`.
-fn ceil(value: local f64) -> f64
+fn ceil(value: f64) -> f64
 
 /// `value` without its fraction.
-fn trunc(value: local f64) -> f64
+fn trunc(value: f64) -> f64
 
 /// The nearest whole number to `value`. A half goes away from zero.
-fn round(value: local f64) -> f64
+fn round(value: f64) -> f64
 
 /// Whether `value` is `NaN`.
-fn is_nan(value: local f64) -> Bool
+fn is_nan(value: f64) -> Bool
 
 /// Whether `value` is finite, which is neither infinite nor `NaN`.
-fn is_finite(value: local f64) -> Bool
+fn is_finite(value: f64) -> Bool
 
 /// The sine of `value`, in radians.
-fn sin(value: local f64) -> f64
+fn sin(value: f64) -> f64
 
 /// The cosine of `value`, in radians.
-fn cos(value: local f64) -> f64
+fn cos(value: f64) -> f64
 
 /// The tangent of `value`, in radians.
-fn tan(value: local f64) -> f64
+fn tan(value: f64) -> f64
 
 /// `e` raised to `value`.
-fn exp(value: local f64) -> f64
+fn exp(value: f64) -> f64
 
 /// The natural logarithm of `value`.
-fn ln(value: local f64) -> f64
+fn ln(value: f64) -> f64
 
 /// The nearest `f32`. A number beyond the largest `f32` becomes infinity, and `NaN` stays `NaN`.
-fn round_to_f32(value: local f64) -> f32
+fn round_to_f32(value: f64) -> f32
 
-fn try_to_i8(value: local f64) -> Option[i8]
+fn try_to_i8(value: f64) -> Option[i8]
 
-fn try_to_i16(value: local f64) -> Option[i16]
+fn try_to_i16(value: f64) -> Option[i16]
 
-fn try_to_i32(value: local f64) -> Option[i32]
+fn try_to_i32(value: f64) -> Option[i32]
 
-fn try_to_i64(value: local f64) -> Option[i64]
+fn try_to_i64(value: f64) -> Option[i64]
 
-fn try_to_u8(value: local f64) -> Option[u8]
+fn try_to_u8(value: f64) -> Option[u8]
 
-fn try_to_u16(value: local f64) -> Option[u16]
+fn try_to_u16(value: f64) -> Option[u16]
 
-fn try_to_u32(value: local f64) -> Option[u32]
+fn try_to_u32(value: f64) -> Option[u32]
 
-fn try_to_u64(value: local f64) -> Option[u64]
+fn try_to_u64(value: f64) -> Option[u64]
 
-fn try_to_usize(value: local f64) -> Option[usize]
+fn try_to_usize(value: f64) -> Option[usize]
 ```
 
 ## `std/files`
@@ -1006,67 +1006,67 @@ Functions for `i16`.
 /// Reads a whole number such as `12` or `-12`. Nothing else can be in the text, not even spaces.
 fn parse(text: local String) -> i16 does Fail[ParseError]
 
-fn to_i32(value: local i16) -> i32
+fn to_i32(value: i16) -> i32
 
-fn to_i64(value: local i16) -> i64
+fn to_i64(value: i16) -> i64
 
-fn to_f64(value: local i16) -> f64
+fn to_f64(value: i16) -> f64
 
-fn to_f32(value: local i16) -> f32
+fn to_f32(value: i16) -> f32
 
-fn try_to_i8(value: local i16) -> Option[i8]
+fn try_to_i8(value: i16) -> Option[i8]
 
-fn try_to_u8(value: local i16) -> Option[u8]
+fn try_to_u8(value: i16) -> Option[u8]
 
-fn try_to_u16(value: local i16) -> Option[u16]
+fn try_to_u16(value: i16) -> Option[u16]
 
-fn try_to_u32(value: local i16) -> Option[u32]
+fn try_to_u32(value: i16) -> Option[u32]
 
-fn try_to_u64(value: local i16) -> Option[u64]
+fn try_to_u64(value: i16) -> Option[u64]
 
-fn try_to_usize(value: local i16) -> Option[usize]
+fn try_to_usize(value: i16) -> Option[usize]
 
-fn checked_add(value: i16, other: local i16) -> Option[i16]
+fn checked_add(value: i16, other: i16) -> Option[i16]
 
-fn checked_sub(value: i16, other: local i16) -> Option[i16]
+fn checked_sub(value: i16, other: i16) -> Option[i16]
 
-fn checked_mul(value: local i16, other: local i16) -> Option[i16]
+fn checked_mul(value: i16, other: i16) -> Option[i16]
 
-fn checked_neg(value: local i16) -> Option[i16]
+fn checked_neg(value: i16) -> Option[i16]
 
 /// `None` if `other` is zero, or if the result does not fit.
-fn checked_div(value: local i16, other: local i16) -> Option[i16]
+fn checked_div(value: i16, other: i16) -> Option[i16]
 
 /// `None` if `other` is zero.
-fn checked_rem(value: local i16, other: local i16) -> Option[i16]
+fn checked_rem(value: i16, other: i16) -> Option[i16]
 
-fn saturating_add(value: i16, other: local i16) -> i16
+fn saturating_add(value: i16, other: i16) -> i16
 
-fn saturating_sub(value: i16, other: local i16) -> i16
+fn saturating_sub(value: i16, other: i16) -> i16
 
-fn saturating_mul(value: local i16, other: local i16) -> i16
+fn saturating_mul(value: i16, other: i16) -> i16
 
-fn saturating_neg(value: local i16) -> i16
+fn saturating_neg(value: i16) -> i16
 
-fn wrapping_add(value: local i16, other: local i16) -> i16
+fn wrapping_add(value: i16, other: i16) -> i16
 
-fn wrapping_sub(value: local i16, other: local i16) -> i16
+fn wrapping_sub(value: i16, other: i16) -> i16
 
-fn wrapping_mul(value: local i16, other: local i16) -> i16
+fn wrapping_mul(value: i16, other: i16) -> i16
 
-fn wrapping_neg(value: local i16) -> i16
+fn wrapping_neg(value: i16) -> i16
 
-fn bit_and(value: local i16, other: local i16) -> i16
+fn bit_and(value: i16, other: i16) -> i16
 
-fn bit_or(value: local i16, other: local i16) -> i16
+fn bit_or(value: i16, other: i16) -> i16
 
-fn bit_xor(value: local i16, other: local i16) -> i16
+fn bit_xor(value: i16, other: i16) -> i16
 
-fn bit_not(value: local i16) -> i16
+fn bit_not(value: i16) -> i16
 
-fn shift_left(value: local i16, count: local usize) -> i16
+fn shift_left(value: i16, count: usize) -> i16
 
-fn shift_right(value: local i16, count: local usize) -> i16
+fn shift_right(value: i16, count: usize) -> i16
 ```
 
 ## `std/i32`
@@ -1076,67 +1076,67 @@ Functions for `i32`.
 /// Reads a whole number such as `12` or `-12`. Nothing else can be in the text, not even spaces.
 fn parse(text: local String) -> i32 does Fail[ParseError]
 
-fn to_i64(value: local i32) -> i64
+fn to_i64(value: i32) -> i64
 
-fn to_f64(value: local i32) -> f64
+fn to_f64(value: i32) -> f64
 
-fn round_to_f32(value: local i32) -> f32
+fn round_to_f32(value: i32) -> f32
 
-fn try_to_i8(value: local i32) -> Option[i8]
+fn try_to_i8(value: i32) -> Option[i8]
 
-fn try_to_i16(value: local i32) -> Option[i16]
+fn try_to_i16(value: i32) -> Option[i16]
 
-fn try_to_u8(value: local i32) -> Option[u8]
+fn try_to_u8(value: i32) -> Option[u8]
 
-fn try_to_u16(value: local i32) -> Option[u16]
+fn try_to_u16(value: i32) -> Option[u16]
 
-fn try_to_u32(value: local i32) -> Option[u32]
+fn try_to_u32(value: i32) -> Option[u32]
 
-fn try_to_u64(value: local i32) -> Option[u64]
+fn try_to_u64(value: i32) -> Option[u64]
 
-fn try_to_usize(value: local i32) -> Option[usize]
+fn try_to_usize(value: i32) -> Option[usize]
 
-fn checked_add(value: i32, other: local i32) -> Option[i32]
+fn checked_add(value: i32, other: i32) -> Option[i32]
 
-fn checked_sub(value: i32, other: local i32) -> Option[i32]
+fn checked_sub(value: i32, other: i32) -> Option[i32]
 
-fn checked_mul(value: local i32, other: local i32) -> Option[i32]
+fn checked_mul(value: i32, other: i32) -> Option[i32]
 
-fn checked_neg(value: local i32) -> Option[i32]
+fn checked_neg(value: i32) -> Option[i32]
 
 /// `None` if `other` is zero, or if the result does not fit.
-fn checked_div(value: local i32, other: local i32) -> Option[i32]
+fn checked_div(value: i32, other: i32) -> Option[i32]
 
 /// `None` if `other` is zero.
-fn checked_rem(value: local i32, other: local i32) -> Option[i32]
+fn checked_rem(value: i32, other: i32) -> Option[i32]
 
-fn saturating_add(value: i32, other: local i32) -> i32
+fn saturating_add(value: i32, other: i32) -> i32
 
-fn saturating_sub(value: i32, other: local i32) -> i32
+fn saturating_sub(value: i32, other: i32) -> i32
 
-fn saturating_mul(value: local i32, other: local i32) -> i32
+fn saturating_mul(value: i32, other: i32) -> i32
 
-fn saturating_neg(value: local i32) -> i32
+fn saturating_neg(value: i32) -> i32
 
-fn wrapping_add(value: local i32, other: local i32) -> i32
+fn wrapping_add(value: i32, other: i32) -> i32
 
-fn wrapping_sub(value: local i32, other: local i32) -> i32
+fn wrapping_sub(value: i32, other: i32) -> i32
 
-fn wrapping_mul(value: local i32, other: local i32) -> i32
+fn wrapping_mul(value: i32, other: i32) -> i32
 
-fn wrapping_neg(value: local i32) -> i32
+fn wrapping_neg(value: i32) -> i32
 
-fn bit_and(value: local i32, other: local i32) -> i32
+fn bit_and(value: i32, other: i32) -> i32
 
-fn bit_or(value: local i32, other: local i32) -> i32
+fn bit_or(value: i32, other: i32) -> i32
 
-fn bit_xor(value: local i32, other: local i32) -> i32
+fn bit_xor(value: i32, other: i32) -> i32
 
-fn bit_not(value: local i32) -> i32
+fn bit_not(value: i32) -> i32
 
-fn shift_left(value: local i32, count: local usize) -> i32
+fn shift_left(value: i32, count: usize) -> i32
 
-fn shift_right(value: local i32, count: local usize) -> i32
+fn shift_right(value: i32, count: usize) -> i32
 ```
 
 ## `std/i64`
@@ -1146,67 +1146,67 @@ Functions for `i64`.
 /// Reads a whole number such as `12` or `-12`. Nothing else can be in the text, not even spaces.
 fn parse(text: local String) -> i64 does Fail[ParseError]
 
-fn round_to_f64(value: local i64) -> f64
+fn round_to_f64(value: i64) -> f64
 
-fn round_to_f32(value: local i64) -> f32
+fn round_to_f32(value: i64) -> f32
 
-fn try_to_i8(value: local i64) -> Option[i8]
+fn try_to_i8(value: i64) -> Option[i8]
 
-fn try_to_i16(value: local i64) -> Option[i16]
+fn try_to_i16(value: i64) -> Option[i16]
 
-fn try_to_i32(value: local i64) -> Option[i32]
+fn try_to_i32(value: i64) -> Option[i32]
 
-fn try_to_u8(value: local i64) -> Option[u8]
+fn try_to_u8(value: i64) -> Option[u8]
 
-fn try_to_u16(value: local i64) -> Option[u16]
+fn try_to_u16(value: i64) -> Option[u16]
 
-fn try_to_u32(value: local i64) -> Option[u32]
+fn try_to_u32(value: i64) -> Option[u32]
 
-fn try_to_u64(value: local i64) -> Option[u64]
+fn try_to_u64(value: i64) -> Option[u64]
 
-fn try_to_usize(value: local i64) -> Option[usize]
+fn try_to_usize(value: i64) -> Option[usize]
 
-fn checked_add(value: i64, other: local i64) -> Option[i64]
+fn checked_add(value: i64, other: i64) -> Option[i64]
 
-fn checked_sub(value: i64, other: local i64) -> Option[i64]
+fn checked_sub(value: i64, other: i64) -> Option[i64]
 
-fn checked_mul(value: local i64, other: local i64) -> Option[i64]
+fn checked_mul(value: i64, other: i64) -> Option[i64]
 
-fn checked_neg(value: local i64) -> Option[i64]
+fn checked_neg(value: i64) -> Option[i64]
 
 /// `None` if `other` is zero, or if the result does not fit.
-fn checked_div(value: local i64, other: local i64) -> Option[i64]
+fn checked_div(value: i64, other: i64) -> Option[i64]
 
 /// `None` if `other` is zero.
-fn checked_rem(value: local i64, other: local i64) -> Option[i64]
+fn checked_rem(value: i64, other: i64) -> Option[i64]
 
-fn saturating_add(value: i64, other: local i64) -> i64
+fn saturating_add(value: i64, other: i64) -> i64
 
-fn saturating_sub(value: i64, other: local i64) -> i64
+fn saturating_sub(value: i64, other: i64) -> i64
 
-fn saturating_mul(value: local i64, other: local i64) -> i64
+fn saturating_mul(value: i64, other: i64) -> i64
 
-fn saturating_neg(value: local i64) -> i64
+fn saturating_neg(value: i64) -> i64
 
-fn wrapping_add(value: local i64, other: local i64) -> i64
+fn wrapping_add(value: i64, other: i64) -> i64
 
-fn wrapping_sub(value: local i64, other: local i64) -> i64
+fn wrapping_sub(value: i64, other: i64) -> i64
 
-fn wrapping_mul(value: local i64, other: local i64) -> i64
+fn wrapping_mul(value: i64, other: i64) -> i64
 
-fn wrapping_neg(value: local i64) -> i64
+fn wrapping_neg(value: i64) -> i64
 
-fn bit_and(value: local i64, other: local i64) -> i64
+fn bit_and(value: i64, other: i64) -> i64
 
-fn bit_or(value: local i64, other: local i64) -> i64
+fn bit_or(value: i64, other: i64) -> i64
 
-fn bit_xor(value: local i64, other: local i64) -> i64
+fn bit_xor(value: i64, other: i64) -> i64
 
-fn bit_not(value: local i64) -> i64
+fn bit_not(value: i64) -> i64
 
-fn shift_left(value: local i64, count: local usize) -> i64
+fn shift_left(value: i64, count: usize) -> i64
 
-fn shift_right(value: local i64, count: local usize) -> i64
+fn shift_right(value: i64, count: usize) -> i64
 ```
 
 ## `std/i8`
@@ -1216,67 +1216,67 @@ Functions for `i8`.
 /// Reads a whole number such as `12` or `-12`. Nothing else can be in the text, not even spaces.
 fn parse(text: local String) -> i8 does Fail[ParseError]
 
-fn to_i16(value: local i8) -> i16
+fn to_i16(value: i8) -> i16
 
-fn to_i32(value: local i8) -> i32
+fn to_i32(value: i8) -> i32
 
-fn to_i64(value: local i8) -> i64
+fn to_i64(value: i8) -> i64
 
-fn to_f64(value: local i8) -> f64
+fn to_f64(value: i8) -> f64
 
-fn to_f32(value: local i8) -> f32
+fn to_f32(value: i8) -> f32
 
-fn try_to_u8(value: local i8) -> Option[u8]
+fn try_to_u8(value: i8) -> Option[u8]
 
-fn try_to_u16(value: local i8) -> Option[u16]
+fn try_to_u16(value: i8) -> Option[u16]
 
-fn try_to_u32(value: local i8) -> Option[u32]
+fn try_to_u32(value: i8) -> Option[u32]
 
-fn try_to_u64(value: local i8) -> Option[u64]
+fn try_to_u64(value: i8) -> Option[u64]
 
-fn try_to_usize(value: local i8) -> Option[usize]
+fn try_to_usize(value: i8) -> Option[usize]
 
-fn checked_add(value: i8, other: local i8) -> Option[i8]
+fn checked_add(value: i8, other: i8) -> Option[i8]
 
-fn checked_sub(value: i8, other: local i8) -> Option[i8]
+fn checked_sub(value: i8, other: i8) -> Option[i8]
 
-fn checked_mul(value: local i8, other: local i8) -> Option[i8]
+fn checked_mul(value: i8, other: i8) -> Option[i8]
 
-fn checked_neg(value: local i8) -> Option[i8]
+fn checked_neg(value: i8) -> Option[i8]
 
 /// `None` if `other` is zero, or if the result does not fit.
-fn checked_div(value: local i8, other: local i8) -> Option[i8]
+fn checked_div(value: i8, other: i8) -> Option[i8]
 
 /// `None` if `other` is zero.
-fn checked_rem(value: local i8, other: local i8) -> Option[i8]
+fn checked_rem(value: i8, other: i8) -> Option[i8]
 
-fn saturating_add(value: i8, other: local i8) -> i8
+fn saturating_add(value: i8, other: i8) -> i8
 
-fn saturating_sub(value: i8, other: local i8) -> i8
+fn saturating_sub(value: i8, other: i8) -> i8
 
-fn saturating_mul(value: local i8, other: local i8) -> i8
+fn saturating_mul(value: i8, other: i8) -> i8
 
-fn saturating_neg(value: local i8) -> i8
+fn saturating_neg(value: i8) -> i8
 
-fn wrapping_add(value: local i8, other: local i8) -> i8
+fn wrapping_add(value: i8, other: i8) -> i8
 
-fn wrapping_sub(value: local i8, other: local i8) -> i8
+fn wrapping_sub(value: i8, other: i8) -> i8
 
-fn wrapping_mul(value: local i8, other: local i8) -> i8
+fn wrapping_mul(value: i8, other: i8) -> i8
 
-fn wrapping_neg(value: local i8) -> i8
+fn wrapping_neg(value: i8) -> i8
 
-fn bit_and(value: local i8, other: local i8) -> i8
+fn bit_and(value: i8, other: i8) -> i8
 
-fn bit_or(value: local i8, other: local i8) -> i8
+fn bit_or(value: i8, other: i8) -> i8
 
-fn bit_xor(value: local i8, other: local i8) -> i8
+fn bit_xor(value: i8, other: i8) -> i8
 
-fn bit_not(value: local i8) -> i8
+fn bit_not(value: i8) -> i8
 
-fn shift_left(value: local i8, count: local usize) -> i8
+fn shift_left(value: i8, count: usize) -> i8
 
-fn shift_right(value: local i8, count: local usize) -> i8
+fn shift_right(value: i8, count: usize) -> i8
 ```
 
 ## `std/json`
@@ -1356,7 +1356,7 @@ fn inside[T](name: local String, decode: fn() -> T does Fail[DecodeError]) -> T
 
 /// Runs `decode`. If it fails, the place of the failure is inside of the element at `position` of
 /// a list: `[3]`.
-fn inside_element[T](position: local usize, decode: fn() -> T does Fail[DecodeError]) -> T
+fn inside_element[T](position: usize, decode: fn() -> T does Fail[DecodeError]) -> T
   does Fail[DecodeError]
 
 /// Reads the field `name` of an object. A field that is not there is read as `null`, which only
@@ -1367,7 +1367,7 @@ fn decode_field[T: Decode](json: Json, name: local String) -> T does Fail[Decode
 fn decode_variant(json: Json) -> String does Fail[DecodeError]
 
 /// Reads the value at `position` of a variant that has `count` values without names (TYP-26).
-fn decode_value[T: Decode](json: local Json, position: usize, count: local usize) -> T
+fn decode_value[T: Decode](json: local Json, position: usize, count: usize) -> T
   does Fail[DecodeError]
 
 /// Passes a value that was read to the function that checks the values of an opaque type. If the
@@ -1444,10 +1444,10 @@ fn concat[T](items: local List[T], others: List[T]) -> List[T]
 fn reverse[T](items: local List[T]) -> List[T]
 
 /// The first `count` elements, or all elements if there are fewer.
-fn take[T](items: local List[T], count: local usize) -> List[T]
+fn take[T](items: local List[T], count: usize) -> List[T]
 
 /// The elements after the first `count`, or an empty list if there are fewer.
-fn skip[T](items: List[T], count: local usize) -> List[T]
+fn skip[T](items: List[T], count: usize) -> List[T]
 
 /// Pairs of elements from both lists, up to the end of the shorter one.
 fn zip[A, B](items: List[A], others: List[B]) -> List[(A, B)]
@@ -1752,7 +1752,7 @@ pub effect Random {
 ```ml
 /// A number from `low` to `high`, both included, each with the same chance. Panics if `low` is
 /// larger than `high`.
-fn between(low: local i32, high: local i32) -> i32 does Random
+fn between(low: i32, high: i32) -> i32 does Random
 
 /// A number that is at least 0 and less than 1.
 fn float() -> f64 does Random
@@ -1762,7 +1762,7 @@ fn pick[T](items: local Array[T]) -> Option[T] does Random
 
 /// Text with `length` characters, each one picked from `characters`. Panics if `characters` is
 /// empty.
-fn text(length: local usize, characters: local String) -> String does Random
+fn text(length: usize, characters: local String) -> String does Random
 ```
 
 ## `std/result`
@@ -1942,7 +1942,7 @@ fn replace(text: local String, part: local String, new: local String) -> String
 fn join(separator: local String, parts: local Array[String]) -> String
 
 /// The text repeated `count` times.
-fn repeat(text: local String, count: local usize) -> String
+fn repeat(text: local String, count: usize) -> String
 
 /// The text with its characters in the opposite order.
 fn reverse(text: local String) -> String
@@ -1963,18 +1963,18 @@ fn strip_suffix(text: local String, end: local String) -> Option[String]
 fn char_count(text: local String) -> usize
 
 /// The first `count` characters, or the whole text if it has fewer.
-fn take(text: local String, count: local usize) -> String
+fn take(text: local String, count: usize) -> String
 
 /// The text without its first `count` characters, or empty text if it has fewer.
-fn skip(text: local String, count: local usize) -> String
+fn skip(text: local String, count: usize) -> String
 
 /// The text with `fill` added at the start until it has `count` characters. It is unchanged if it
 /// already has them.
-fn pad_start(text: local String, count: local usize, fill: local Char) -> String
+fn pad_start(text: local String, count: usize, fill: Char) -> String
 
 /// The text with `fill` added at the end until it has `count` characters. It is unchanged if it
 /// already has them.
-fn pad_end(text: local String, count: local usize, fill: local Char) -> String
+fn pad_end(text: local String, count: usize, fill: Char) -> String
 ```
 
 ## `std/testing`
@@ -1994,61 +1994,61 @@ Functions for `u16`.
 /// Reads a whole number such as `12`. Nothing else can be in the text, not even spaces.
 fn parse(text: local String) -> u16 does Fail[ParseError]
 
-fn to_i32(value: local u16) -> i32
+fn to_i32(value: u16) -> i32
 
-fn to_i64(value: local u16) -> i64
+fn to_i64(value: u16) -> i64
 
-fn to_u32(value: local u16) -> u32
+fn to_u32(value: u16) -> u32
 
-fn to_u64(value: local u16) -> u64
+fn to_u64(value: u16) -> u64
 
-fn to_usize(value: local u16) -> usize
+fn to_usize(value: u16) -> usize
 
-fn to_f64(value: local u16) -> f64
+fn to_f64(value: u16) -> f64
 
-fn to_f32(value: local u16) -> f32
+fn to_f32(value: u16) -> f32
 
-fn try_to_i8(value: local u16) -> Option[i8]
+fn try_to_i8(value: u16) -> Option[i8]
 
-fn try_to_i16(value: local u16) -> Option[i16]
+fn try_to_i16(value: u16) -> Option[i16]
 
-fn try_to_u8(value: local u16) -> Option[u8]
+fn try_to_u8(value: u16) -> Option[u8]
 
-fn checked_add(value: local u16, other: local u16) -> Option[u16]
+fn checked_add(value: u16, other: u16) -> Option[u16]
 
-fn checked_sub(value: local u16, other: local u16) -> Option[u16]
+fn checked_sub(value: u16, other: u16) -> Option[u16]
 
-fn checked_mul(value: local u16, other: local u16) -> Option[u16]
-
-/// `None` if `other` is zero.
-fn checked_div(value: local u16, other: local u16) -> Option[u16]
+fn checked_mul(value: u16, other: u16) -> Option[u16]
 
 /// `None` if `other` is zero.
-fn checked_rem(value: local u16, other: local u16) -> Option[u16]
+fn checked_div(value: u16, other: u16) -> Option[u16]
 
-fn saturating_add(value: local u16, other: local u16) -> u16
+/// `None` if `other` is zero.
+fn checked_rem(value: u16, other: u16) -> Option[u16]
 
-fn saturating_sub(value: local u16, other: local u16) -> u16
+fn saturating_add(value: u16, other: u16) -> u16
 
-fn saturating_mul(value: local u16, other: local u16) -> u16
+fn saturating_sub(value: u16, other: u16) -> u16
 
-fn wrapping_add(value: local u16, other: local u16) -> u16
+fn saturating_mul(value: u16, other: u16) -> u16
 
-fn wrapping_sub(value: local u16, other: local u16) -> u16
+fn wrapping_add(value: u16, other: u16) -> u16
 
-fn wrapping_mul(value: local u16, other: local u16) -> u16
+fn wrapping_sub(value: u16, other: u16) -> u16
 
-fn bit_and(value: local u16, other: local u16) -> u16
+fn wrapping_mul(value: u16, other: u16) -> u16
 
-fn bit_or(value: local u16, other: local u16) -> u16
+fn bit_and(value: u16, other: u16) -> u16
 
-fn bit_xor(value: local u16, other: local u16) -> u16
+fn bit_or(value: u16, other: u16) -> u16
 
-fn bit_not(value: local u16) -> u16
+fn bit_xor(value: u16, other: u16) -> u16
 
-fn shift_left(value: local u16, count: local usize) -> u16
+fn bit_not(value: u16) -> u16
 
-fn shift_right(value: local u16, count: local usize) -> u16
+fn shift_left(value: u16, count: usize) -> u16
+
+fn shift_right(value: u16, count: usize) -> u16
 ```
 
 ## `std/u32`
@@ -2058,61 +2058,61 @@ Functions for `u32`.
 /// Reads a whole number such as `12`. Nothing else can be in the text, not even spaces.
 fn parse(text: local String) -> u32 does Fail[ParseError]
 
-fn to_i64(value: local u32) -> i64
+fn to_i64(value: u32) -> i64
 
-fn to_u64(value: local u32) -> u64
+fn to_u64(value: u32) -> u64
 
-fn to_usize(value: local u32) -> usize
+fn to_usize(value: u32) -> usize
 
-fn to_f64(value: local u32) -> f64
+fn to_f64(value: u32) -> f64
 
-fn round_to_f32(value: local u32) -> f32
+fn round_to_f32(value: u32) -> f32
 
-fn try_to_i8(value: local u32) -> Option[i8]
+fn try_to_i8(value: u32) -> Option[i8]
 
-fn try_to_i16(value: local u32) -> Option[i16]
+fn try_to_i16(value: u32) -> Option[i16]
 
-fn try_to_i32(value: local u32) -> Option[i32]
+fn try_to_i32(value: u32) -> Option[i32]
 
-fn try_to_u8(value: local u32) -> Option[u8]
+fn try_to_u8(value: u32) -> Option[u8]
 
-fn try_to_u16(value: local u32) -> Option[u16]
+fn try_to_u16(value: u32) -> Option[u16]
 
-fn checked_add(value: local u32, other: local u32) -> Option[u32]
+fn checked_add(value: u32, other: u32) -> Option[u32]
 
-fn checked_sub(value: local u32, other: local u32) -> Option[u32]
+fn checked_sub(value: u32, other: u32) -> Option[u32]
 
-fn checked_mul(value: local u32, other: local u32) -> Option[u32]
-
-/// `None` if `other` is zero.
-fn checked_div(value: local u32, other: local u32) -> Option[u32]
+fn checked_mul(value: u32, other: u32) -> Option[u32]
 
 /// `None` if `other` is zero.
-fn checked_rem(value: local u32, other: local u32) -> Option[u32]
+fn checked_div(value: u32, other: u32) -> Option[u32]
 
-fn saturating_add(value: local u32, other: local u32) -> u32
+/// `None` if `other` is zero.
+fn checked_rem(value: u32, other: u32) -> Option[u32]
 
-fn saturating_sub(value: local u32, other: local u32) -> u32
+fn saturating_add(value: u32, other: u32) -> u32
 
-fn saturating_mul(value: local u32, other: local u32) -> u32
+fn saturating_sub(value: u32, other: u32) -> u32
 
-fn wrapping_add(value: local u32, other: local u32) -> u32
+fn saturating_mul(value: u32, other: u32) -> u32
 
-fn wrapping_sub(value: local u32, other: local u32) -> u32
+fn wrapping_add(value: u32, other: u32) -> u32
 
-fn wrapping_mul(value: local u32, other: local u32) -> u32
+fn wrapping_sub(value: u32, other: u32) -> u32
 
-fn bit_and(value: local u32, other: local u32) -> u32
+fn wrapping_mul(value: u32, other: u32) -> u32
 
-fn bit_or(value: local u32, other: local u32) -> u32
+fn bit_and(value: u32, other: u32) -> u32
 
-fn bit_xor(value: local u32, other: local u32) -> u32
+fn bit_or(value: u32, other: u32) -> u32
 
-fn bit_not(value: local u32) -> u32
+fn bit_xor(value: u32, other: u32) -> u32
 
-fn shift_left(value: local u32, count: local usize) -> u32
+fn bit_not(value: u32) -> u32
 
-fn shift_right(value: local u32, count: local usize) -> u32
+fn shift_left(value: u32, count: usize) -> u32
+
+fn shift_right(value: u32, count: usize) -> u32
 ```
 
 ## `std/u64`
@@ -2122,61 +2122,61 @@ Functions for `u64`.
 /// Reads a whole number such as `12`. Nothing else can be in the text, not even spaces.
 fn parse(text: local String) -> u64 does Fail[ParseError]
 
-fn round_to_f64(value: local u64) -> f64
+fn round_to_f64(value: u64) -> f64
 
-fn round_to_f32(value: local u64) -> f32
+fn round_to_f32(value: u64) -> f32
 
-fn try_to_i8(value: local u64) -> Option[i8]
+fn try_to_i8(value: u64) -> Option[i8]
 
-fn try_to_i16(value: local u64) -> Option[i16]
+fn try_to_i16(value: u64) -> Option[i16]
 
-fn try_to_i32(value: local u64) -> Option[i32]
+fn try_to_i32(value: u64) -> Option[i32]
 
-fn try_to_i64(value: local u64) -> Option[i64]
+fn try_to_i64(value: u64) -> Option[i64]
 
-fn try_to_u8(value: local u64) -> Option[u8]
+fn try_to_u8(value: u64) -> Option[u8]
 
-fn try_to_u16(value: local u64) -> Option[u16]
+fn try_to_u16(value: u64) -> Option[u16]
 
-fn try_to_u32(value: local u64) -> Option[u32]
+fn try_to_u32(value: u64) -> Option[u32]
 
-fn try_to_usize(value: local u64) -> Option[usize]
+fn try_to_usize(value: u64) -> Option[usize]
 
-fn checked_add(value: local u64, other: local u64) -> Option[u64]
+fn checked_add(value: u64, other: u64) -> Option[u64]
 
-fn checked_sub(value: local u64, other: local u64) -> Option[u64]
+fn checked_sub(value: u64, other: u64) -> Option[u64]
 
-fn checked_mul(value: local u64, other: local u64) -> Option[u64]
-
-/// `None` if `other` is zero.
-fn checked_div(value: local u64, other: local u64) -> Option[u64]
+fn checked_mul(value: u64, other: u64) -> Option[u64]
 
 /// `None` if `other` is zero.
-fn checked_rem(value: local u64, other: local u64) -> Option[u64]
+fn checked_div(value: u64, other: u64) -> Option[u64]
 
-fn saturating_add(value: local u64, other: local u64) -> u64
+/// `None` if `other` is zero.
+fn checked_rem(value: u64, other: u64) -> Option[u64]
 
-fn saturating_sub(value: local u64, other: local u64) -> u64
+fn saturating_add(value: u64, other: u64) -> u64
 
-fn saturating_mul(value: local u64, other: local u64) -> u64
+fn saturating_sub(value: u64, other: u64) -> u64
 
-fn wrapping_add(value: local u64, other: local u64) -> u64
+fn saturating_mul(value: u64, other: u64) -> u64
 
-fn wrapping_sub(value: local u64, other: local u64) -> u64
+fn wrapping_add(value: u64, other: u64) -> u64
 
-fn wrapping_mul(value: local u64, other: local u64) -> u64
+fn wrapping_sub(value: u64, other: u64) -> u64
 
-fn bit_and(value: local u64, other: local u64) -> u64
+fn wrapping_mul(value: u64, other: u64) -> u64
 
-fn bit_or(value: local u64, other: local u64) -> u64
+fn bit_and(value: u64, other: u64) -> u64
 
-fn bit_xor(value: local u64, other: local u64) -> u64
+fn bit_or(value: u64, other: u64) -> u64
 
-fn bit_not(value: local u64) -> u64
+fn bit_xor(value: u64, other: u64) -> u64
 
-fn shift_left(value: local u64, count: local usize) -> u64
+fn bit_not(value: u64) -> u64
 
-fn shift_right(value: local u64, count: local usize) -> u64
+fn shift_left(value: u64, count: usize) -> u64
+
+fn shift_right(value: u64, count: usize) -> u64
 ```
 
 ## `std/u8`
@@ -2186,61 +2186,61 @@ Functions for `u8`.
 /// Reads a whole number such as `12`. Nothing else can be in the text, not even spaces.
 fn parse(text: local String) -> u8 does Fail[ParseError]
 
-fn to_i16(value: local u8) -> i16
+fn to_i16(value: u8) -> i16
 
-fn to_i32(value: local u8) -> i32
+fn to_i32(value: u8) -> i32
 
-fn to_i64(value: local u8) -> i64
+fn to_i64(value: u8) -> i64
 
-fn to_u16(value: local u8) -> u16
+fn to_u16(value: u8) -> u16
 
-fn to_u32(value: local u8) -> u32
+fn to_u32(value: u8) -> u32
 
-fn to_u64(value: local u8) -> u64
+fn to_u64(value: u8) -> u64
 
-fn to_usize(value: local u8) -> usize
+fn to_usize(value: u8) -> usize
 
-fn to_f64(value: local u8) -> f64
+fn to_f64(value: u8) -> f64
 
-fn to_f32(value: local u8) -> f32
+fn to_f32(value: u8) -> f32
 
-fn try_to_i8(value: local u8) -> Option[i8]
+fn try_to_i8(value: u8) -> Option[i8]
 
-fn checked_add(value: local u8, other: local u8) -> Option[u8]
+fn checked_add(value: u8, other: u8) -> Option[u8]
 
-fn checked_sub(value: local u8, other: local u8) -> Option[u8]
+fn checked_sub(value: u8, other: u8) -> Option[u8]
 
-fn checked_mul(value: local u8, other: local u8) -> Option[u8]
-
-/// `None` if `other` is zero.
-fn checked_div(value: local u8, other: local u8) -> Option[u8]
+fn checked_mul(value: u8, other: u8) -> Option[u8]
 
 /// `None` if `other` is zero.
-fn checked_rem(value: local u8, other: local u8) -> Option[u8]
+fn checked_div(value: u8, other: u8) -> Option[u8]
 
-fn saturating_add(value: local u8, other: local u8) -> u8
+/// `None` if `other` is zero.
+fn checked_rem(value: u8, other: u8) -> Option[u8]
 
-fn saturating_sub(value: local u8, other: local u8) -> u8
+fn saturating_add(value: u8, other: u8) -> u8
 
-fn saturating_mul(value: local u8, other: local u8) -> u8
+fn saturating_sub(value: u8, other: u8) -> u8
 
-fn wrapping_add(value: local u8, other: local u8) -> u8
+fn saturating_mul(value: u8, other: u8) -> u8
 
-fn wrapping_sub(value: local u8, other: local u8) -> u8
+fn wrapping_add(value: u8, other: u8) -> u8
 
-fn wrapping_mul(value: local u8, other: local u8) -> u8
+fn wrapping_sub(value: u8, other: u8) -> u8
 
-fn bit_and(value: local u8, other: local u8) -> u8
+fn wrapping_mul(value: u8, other: u8) -> u8
 
-fn bit_or(value: local u8, other: local u8) -> u8
+fn bit_and(value: u8, other: u8) -> u8
 
-fn bit_xor(value: local u8, other: local u8) -> u8
+fn bit_or(value: u8, other: u8) -> u8
 
-fn bit_not(value: local u8) -> u8
+fn bit_xor(value: u8, other: u8) -> u8
 
-fn shift_left(value: local u8, count: local usize) -> u8
+fn bit_not(value: u8) -> u8
 
-fn shift_right(value: local u8, count: local usize) -> u8
+fn shift_left(value: u8, count: usize) -> u8
+
+fn shift_right(value: u8, count: usize) -> u8
 ```
 
 ## `std/usize`
@@ -2250,59 +2250,59 @@ Functions for `usize`.
 /// Reads a whole number such as `12`. Nothing else can be in the text, not even spaces.
 fn parse(text: local String) -> usize does Fail[ParseError]
 
-fn to_i64(value: local usize) -> i64
+fn to_i64(value: usize) -> i64
 
-fn to_u64(value: local usize) -> u64
+fn to_u64(value: usize) -> u64
 
-fn to_f64(value: local usize) -> f64
+fn to_f64(value: usize) -> f64
 
-fn round_to_f32(value: local usize) -> f32
+fn round_to_f32(value: usize) -> f32
 
-fn try_to_i8(value: local usize) -> Option[i8]
+fn try_to_i8(value: usize) -> Option[i8]
 
-fn try_to_i16(value: local usize) -> Option[i16]
+fn try_to_i16(value: usize) -> Option[i16]
 
-fn try_to_i32(value: local usize) -> Option[i32]
+fn try_to_i32(value: usize) -> Option[i32]
 
-fn try_to_u8(value: local usize) -> Option[u8]
+fn try_to_u8(value: usize) -> Option[u8]
 
-fn try_to_u16(value: local usize) -> Option[u16]
+fn try_to_u16(value: usize) -> Option[u16]
 
-fn try_to_u32(value: local usize) -> Option[u32]
+fn try_to_u32(value: usize) -> Option[u32]
 
-fn checked_add(value: local usize, other: local usize) -> Option[usize]
+fn checked_add(value: usize, other: usize) -> Option[usize]
 
-fn checked_sub(value: local usize, other: local usize) -> Option[usize]
+fn checked_sub(value: usize, other: usize) -> Option[usize]
 
-fn checked_mul(value: local usize, other: local usize) -> Option[usize]
-
-/// `None` if `other` is zero.
-fn checked_div(value: local usize, other: local usize) -> Option[usize]
+fn checked_mul(value: usize, other: usize) -> Option[usize]
 
 /// `None` if `other` is zero.
-fn checked_rem(value: local usize, other: local usize) -> Option[usize]
+fn checked_div(value: usize, other: usize) -> Option[usize]
 
-fn saturating_add(value: local usize, other: local usize) -> usize
+/// `None` if `other` is zero.
+fn checked_rem(value: usize, other: usize) -> Option[usize]
 
-fn saturating_sub(value: local usize, other: local usize) -> usize
+fn saturating_add(value: usize, other: usize) -> usize
 
-fn saturating_mul(value: local usize, other: local usize) -> usize
+fn saturating_sub(value: usize, other: usize) -> usize
 
-fn wrapping_add(value: local usize, other: local usize) -> usize
+fn saturating_mul(value: usize, other: usize) -> usize
 
-fn wrapping_sub(value: local usize, other: local usize) -> usize
+fn wrapping_add(value: usize, other: usize) -> usize
 
-fn wrapping_mul(value: local usize, other: local usize) -> usize
+fn wrapping_sub(value: usize, other: usize) -> usize
 
-fn bit_and(value: local usize, other: local usize) -> usize
+fn wrapping_mul(value: usize, other: usize) -> usize
 
-fn bit_or(value: local usize, other: local usize) -> usize
+fn bit_and(value: usize, other: usize) -> usize
 
-fn bit_xor(value: local usize, other: local usize) -> usize
+fn bit_or(value: usize, other: usize) -> usize
 
-fn bit_not(value: local usize) -> usize
+fn bit_xor(value: usize, other: usize) -> usize
 
-fn shift_left(value: local usize, count: local usize) -> usize
+fn bit_not(value: usize) -> usize
 
-fn shift_right(value: local usize, count: local usize) -> usize
+fn shift_left(value: usize, count: usize) -> usize
+
+fn shift_right(value: usize, count: usize) -> usize
 ```

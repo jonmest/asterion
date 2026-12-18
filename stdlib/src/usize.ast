@@ -6,24 +6,24 @@ extern "intrinsic" {
   fn is_whole_number(text: local String) -> Bool does ()
   fn fits_usize(text: local String) -> Bool does ()
   fn read_usize(text: local String) -> usize does ()
-  fn convert_usize_to_i64(value: local usize) -> i64 does ()
-  fn convert_usize_to_u64(value: local usize) -> u64 does ()
-  fn convert_usize_to_f64(value: local usize) -> f64 does ()
-  fn convert_usize_to_f32(value: local usize) -> f32 does ()
-  fn try_convert_usize_to_i8(value: local usize) -> Option[i8] does ()
-  fn try_convert_usize_to_i16(value: local usize) -> Option[i16] does ()
-  fn try_convert_usize_to_i32(value: local usize) -> Option[i32] does ()
-  fn try_convert_usize_to_u8(value: local usize) -> Option[u8] does ()
-  fn try_convert_usize_to_u16(value: local usize) -> Option[u16] does ()
-  fn try_convert_usize_to_u32(value: local usize) -> Option[u32] does ()
-  fn wrapping_add_usize(value: local usize, other: local usize) -> usize does ()
-  fn wrapping_sub_usize(value: local usize, other: local usize) -> usize does ()
-  fn wrapping_mul_usize(value: local usize, other: local usize) -> usize does ()
-  fn bit_and_usize(value: local usize, other: local usize) -> usize does ()
-  fn bit_or_usize(value: local usize, other: local usize) -> usize does ()
-  fn bit_xor_usize(value: local usize, other: local usize) -> usize does ()
-  fn shift_left_usize(value: local usize, count: local usize) -> usize does ()
-  fn shift_right_usize(value: local usize, count: local usize) -> usize does ()
+  fn convert_usize_to_i64(value: usize) -> i64 does ()
+  fn convert_usize_to_u64(value: usize) -> u64 does ()
+  fn convert_usize_to_f64(value: usize) -> f64 does ()
+  fn convert_usize_to_f32(value: usize) -> f32 does ()
+  fn try_convert_usize_to_i8(value: usize) -> Option[i8] does ()
+  fn try_convert_usize_to_i16(value: usize) -> Option[i16] does ()
+  fn try_convert_usize_to_i32(value: usize) -> Option[i32] does ()
+  fn try_convert_usize_to_u8(value: usize) -> Option[u8] does ()
+  fn try_convert_usize_to_u16(value: usize) -> Option[u16] does ()
+  fn try_convert_usize_to_u32(value: usize) -> Option[u32] does ()
+  fn wrapping_add_usize(value: usize, other: usize) -> usize does ()
+  fn wrapping_sub_usize(value: usize, other: usize) -> usize does ()
+  fn wrapping_mul_usize(value: usize, other: usize) -> usize does ()
+  fn bit_and_usize(value: usize, other: usize) -> usize does ()
+  fn bit_or_usize(value: usize, other: usize) -> usize does ()
+  fn bit_xor_usize(value: usize, other: usize) -> usize does ()
+  fn shift_left_usize(value: usize, count: usize) -> usize does ()
+  fn shift_right_usize(value: usize, count: usize) -> usize does ()
 }
 
 /// Reads a whole number such as `12`. Nothing else can be in the text, not even spaces.
@@ -37,18 +37,18 @@ pub fn parse(text: local String) -> usize does Fail[ParseError] {
   read_usize(text)
 }
 
-pub fn to_i64(value: local usize) -> i64 { convert_usize_to_i64(value) }
-pub fn to_u64(value: local usize) -> u64 { convert_usize_to_u64(value) }
-pub fn to_f64(value: local usize) -> f64 { convert_usize_to_f64(value) }
-pub fn round_to_f32(value: local usize) -> f32 { convert_usize_to_f32(value) }
-pub fn try_to_i8(value: local usize) -> Option[i8] { try_convert_usize_to_i8(value) }
-pub fn try_to_i16(value: local usize) -> Option[i16] { try_convert_usize_to_i16(value) }
-pub fn try_to_i32(value: local usize) -> Option[i32] { try_convert_usize_to_i32(value) }
-pub fn try_to_u8(value: local usize) -> Option[u8] { try_convert_usize_to_u8(value) }
-pub fn try_to_u16(value: local usize) -> Option[u16] { try_convert_usize_to_u16(value) }
-pub fn try_to_u32(value: local usize) -> Option[u32] { try_convert_usize_to_u32(value) }
+pub fn to_i64(value: usize) -> i64 { convert_usize_to_i64(value) }
+pub fn to_u64(value: usize) -> u64 { convert_usize_to_u64(value) }
+pub fn to_f64(value: usize) -> f64 { convert_usize_to_f64(value) }
+pub fn round_to_f32(value: usize) -> f32 { convert_usize_to_f32(value) }
+pub fn try_to_i8(value: usize) -> Option[i8] { try_convert_usize_to_i8(value) }
+pub fn try_to_i16(value: usize) -> Option[i16] { try_convert_usize_to_i16(value) }
+pub fn try_to_i32(value: usize) -> Option[i32] { try_convert_usize_to_i32(value) }
+pub fn try_to_u8(value: usize) -> Option[u8] { try_convert_usize_to_u8(value) }
+pub fn try_to_u16(value: usize) -> Option[u16] { try_convert_usize_to_u16(value) }
+pub fn try_to_u32(value: usize) -> Option[u32] { try_convert_usize_to_u32(value) }
 
-pub fn checked_add(value: local usize, other: local usize) -> Option[usize] {
+pub fn checked_add(value: usize, other: usize) -> Option[usize] {
   if value > 9007199254740991 - other {
     None
   } else {
@@ -56,7 +56,7 @@ pub fn checked_add(value: local usize, other: local usize) -> Option[usize] {
   }
 }
 
-pub fn checked_sub(value: local usize, other: local usize) -> Option[usize] {
+pub fn checked_sub(value: usize, other: usize) -> Option[usize] {
   if value < other {
     None
   } else {
@@ -64,7 +64,7 @@ pub fn checked_sub(value: local usize, other: local usize) -> Option[usize] {
   }
 }
 
-pub fn checked_mul(value: local usize, other: local usize) -> Option[usize] {
+pub fn checked_mul(value: usize, other: usize) -> Option[usize] {
   if other == 0 {
     Some(0)
   } else if value > 9007199254740991 / other {
@@ -75,53 +75,53 @@ pub fn checked_mul(value: local usize, other: local usize) -> Option[usize] {
 }
 
 /// `None` if `other` is zero.
-pub fn checked_div(value: local usize, other: local usize) -> Option[usize] {
+pub fn checked_div(value: usize, other: usize) -> Option[usize] {
   if other == 0 { None } else { Some(value / other) }
 }
 
 /// `None` if `other` is zero.
-pub fn checked_rem(value: local usize, other: local usize) -> Option[usize] {
+pub fn checked_rem(value: usize, other: usize) -> Option[usize] {
   if other == 0 { None } else { Some(value % other) }
 }
 
-pub fn saturating_add(value: local usize, other: local usize) -> usize {
+pub fn saturating_add(value: usize, other: usize) -> usize {
   match checked_add(value, other) {
     Some(result) => result
     None => 9007199254740991
   }
 }
 
-pub fn saturating_sub(value: local usize, other: local usize) -> usize {
+pub fn saturating_sub(value: usize, other: usize) -> usize {
   match checked_sub(value, other) {
     Some(result) => result
     None => 0
   }
 }
 
-pub fn saturating_mul(value: local usize, other: local usize) -> usize {
+pub fn saturating_mul(value: usize, other: usize) -> usize {
   match checked_mul(value, other) {
     Some(result) => result
     None => 9007199254740991
   }
 }
 
-pub fn wrapping_add(value: local usize, other: local usize) -> usize {
+pub fn wrapping_add(value: usize, other: usize) -> usize {
   wrapping_add_usize(value, other)
 }
-pub fn wrapping_sub(value: local usize, other: local usize) -> usize {
+pub fn wrapping_sub(value: usize, other: usize) -> usize {
   wrapping_sub_usize(value, other)
 }
-pub fn wrapping_mul(value: local usize, other: local usize) -> usize {
+pub fn wrapping_mul(value: usize, other: usize) -> usize {
   wrapping_mul_usize(value, other)
 }
 
-pub fn bit_and(value: local usize, other: local usize) -> usize { bit_and_usize(value, other) }
-pub fn bit_or(value: local usize, other: local usize) -> usize { bit_or_usize(value, other) }
-pub fn bit_xor(value: local usize, other: local usize) -> usize { bit_xor_usize(value, other) }
-pub fn bit_not(value: local usize) -> usize { bit_xor(value, 9007199254740991) }
-pub fn shift_left(value: local usize, count: local usize) -> usize {
+pub fn bit_and(value: usize, other: usize) -> usize { bit_and_usize(value, other) }
+pub fn bit_or(value: usize, other: usize) -> usize { bit_or_usize(value, other) }
+pub fn bit_xor(value: usize, other: usize) -> usize { bit_xor_usize(value, other) }
+pub fn bit_not(value: usize) -> usize { bit_xor(value, 9007199254740991) }
+pub fn shift_left(value: usize, count: usize) -> usize {
   shift_left_usize(value, count)
 }
-pub fn shift_right(value: local usize, count: local usize) -> usize {
+pub fn shift_right(value: usize, count: usize) -> usize {
   shift_right_usize(value, count)
 }

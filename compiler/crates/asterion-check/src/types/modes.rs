@@ -1,12 +1,35 @@
 //! `local` and `kept` before the type of a parameter (MODE-36, MODE-41).
 
-use asterion_resolve::{Located, Mode, TypeDefinition, TypeId, TypeRef};
+use asterion_resolve::{Located, Mode, Primitive, TypeDefinition, TypeId, TypeRef};
 use asterion_span::NodeId;
 use asterion_spec::SpecRule;
 
 use crate::types::limits::ALIAS_DEPTH;
 use crate::types::ty::{Ty, TyId};
 use crate::types::written::{Source, Written};
+
+/// Whether `ty` is copied when it is passed or stored, so `local` says nothing about it (MODE-05).
+fn is_copied(ty: &Ty) -> bool {
+    matches!(
+        ty,
+        Ty::Primitive(
+            Primitive::I8
+                | Primitive::I16
+                | Primitive::I32
+                | Primitive::I64
+                | Primitive::U8
+                | Primitive::U16
+                | Primitive::U32
+                | Primitive::U64
+                | Primitive::Usize
+                | Primitive::F32
+                | Primitive::F64
+                | Primitive::Bool
+                | Primitive::Char
+                | Primitive::Unit
+        )
+    )
+}
 
 /// The type of a parameter.
 #[derive(Debug, Clone, Copy)]
@@ -35,6 +58,7 @@ impl Written<'_, '_> {
         let ty = self.ty(*inner, source);
         let is_function = self.is_function(*inner, source);
         let is_known = !matches!(self.types.get(ty), Ty::Error(_));
+        let is_copied = is_copied(self.types.get(ty));
         let problem = match **modes {
             [Mode::Local] if is_function => Some(
                 "a function that is passed is `local` already, so the word is not written here",
@@ -48,7 +72,7 @@ impl Written<'_, '_> {
         if let Some(problem) = problem {
             self.error(SpecRule::MODE_41, *node, problem.to_owned());
         }
-        let is_local = matches!(**modes, [Mode::Local]);
+        let is_local = matches!(**modes, [Mode::Local]) && !is_copied;
         Parameter { ty, is_local }
     }
 

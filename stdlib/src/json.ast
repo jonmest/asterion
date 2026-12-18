@@ -136,7 +136,7 @@ pub fn inside[T](name: local String, decode: fn() -> T does Fail[DecodeError]) -
 
 /// Runs `decode`. If it fails, the place of the failure is inside of the element at `position` of
 /// a list: `[3]`.
-pub fn inside_element[T](position: local usize, decode: fn() -> T does Fail[DecodeError]) -> T
+pub fn inside_element[T](position: usize, decode: fn() -> T does Fail[DecodeError]) -> T
   does Fail[DecodeError] {
   within("[${position}]", decode)
 }
@@ -185,7 +185,7 @@ pub fn decode_field[T: Decode](json: Json, name: local String) -> T does Fail[De
 pub fn decode_variant(json: Json) -> String does Fail[DecodeError] { decode_field(json, "type") }
 
 /// Reads the value at `position` of a variant that has `count` values without names (TYP-26).
-pub fn decode_value[T: Decode](json: local Json, position: usize, count: local usize) -> T
+pub fn decode_value[T: Decode](json: local Json, position: usize, count: usize) -> T
   does Fail[DecodeError] {
   match json.field("values") {
     Some(List(values)) if values.len() == count =>
@@ -632,7 +632,7 @@ impl[A: Decode, B: Decode, C: Decode] Decode for (A, B, C) {
   }
 }
 
-fn wrong[T](at: local usize, problem: String) -> T does Fail[DecodeError] {
+fn wrong[T](at: usize, problem: String) -> T does Fail[DecodeError] {
   Fail.raise(DecodeError { place: "character ${at + 1}", problem })
 }
 
@@ -647,8 +647,7 @@ fn space(text: local Array[Char], at: usize) -> usize {
 }
 
 /// Reads the value that starts at `at`, and says where it ends.
-fn value(text: local Array[Char], at: usize, depth: local usize) -> (Json, usize)
-  does Fail[DecodeError] {
+fn value(text: local Array[Char], at: usize, depth: usize) -> (Json, usize) does Fail[DecodeError] {
   let is_open = text.get(at) == Some('[') || text.get(at) == Some('{')
   if is_open && depth >= deepest() {
     wrong(at, "lists and objects are more than ${deepest()} deep")
@@ -669,7 +668,7 @@ fn value(text: local Array[Char], at: usize, depth: local usize) -> (Json, usize
 }
 
 /// Checks that `expected` is at `at`, and gives the position after it.
-fn word(text: local Array[Char], at: local usize, expected: local String) -> usize
+fn word(text: local Array[Char], at: usize, expected: local String) -> usize
   does Fail[DecodeError] {
   let characters = expected.chars()
   let mut position = 0
@@ -701,7 +700,7 @@ fn number(text: local Array[Char], at: usize) -> (Json, usize) does Fail[DecodeE
   }
 }
 
-fn is_part_of_number(character: local Char) -> Bool {
+fn is_part_of_number(character: Char) -> Bool {
   character.is_digit() ||
     character == '-' ||
     character == '+' ||
@@ -740,7 +739,7 @@ fn string(text: local Array[Char], at: usize) -> (String, usize) does Fail[Decod
 }
 
 /// Reads what comes after a `\` in a string.
-fn escape(text: local Array[Char], at: local usize) -> (Char, usize) does Fail[DecodeError] {
+fn escape(text: local Array[Char], at: usize) -> (Char, usize) does Fail[DecodeError] {
   match text.get(at) {
     Some('"') => ('"', at + 1)
     Some('\\') => ('\\', at + 1)
@@ -770,14 +769,14 @@ fn escape(text: local Array[Char], at: local usize) -> (Char, usize) does Fail[D
   }
 }
 
-fn character(at: local usize, code: local u32) -> Char does Fail[DecodeError] {
+fn character(at: usize, code: u32) -> Char does Fail[DecodeError] {
   match Char.from_code(code) {
     Some(character) => character
     None => wrong(at, "half of a character, without its other half")
   }
 }
 
-fn four_hex_digits(text: local Array[Char], at: local usize) -> u32 does Fail[DecodeError] {
+fn four_hex_digits(text: local Array[Char], at: usize) -> u32 does Fail[DecodeError] {
   let mut number = 0
   let mut position = at
   while position < at + 4 {
@@ -796,7 +795,7 @@ fn four_hex_digits(text: local Array[Char], at: local usize) -> u32 does Fail[De
   number
 }
 
-fn hex_digit(character: local Char) -> Option[u32] {
+fn hex_digit(character: Char) -> Option[u32] {
   let code = character.code()
   if character.is_digit() {
     Some(code - 48)
@@ -810,8 +809,7 @@ fn hex_digit(character: local Char) -> Option[u32] {
 }
 
 /// Reads the list whose first character after the `[` is at `at`.
-fn list(text: local Array[Char], at: usize, depth: local usize) -> (Json, usize)
-  does Fail[DecodeError] {
+fn list(text: local Array[Char], at: usize, depth: usize) -> (Json, usize) does Fail[DecodeError] {
   let mut at = space(text, at)
   let mut items: List[Json] = []
   let mut is_open = text.get(at) != Some(']')
@@ -833,7 +831,7 @@ fn list(text: local Array[Char], at: usize, depth: local usize) -> (Json, usize)
 }
 
 /// Reads the object whose first character after the `{` is at `at`.
-fn object(text: local Array[Char], at: usize, depth: local usize) -> (Json, usize)
+fn object(text: local Array[Char], at: usize, depth: usize) -> (Json, usize)
   does Fail[DecodeError] {
   let mut at = space(text, at)
   let mut fields: List[(String, Json)] = []
@@ -878,7 +876,7 @@ fn reversed[T](items: List[T]) -> Array[T] {
 }
 
 /// A whole number is written without `.`, and a number that JSON does not have as `null`.
-fn number_text(number: local f64) -> String {
+fn number_text(number: f64) -> String {
   if !number.is_finite() {
     "null"
   } else if number == 0.0 && 1.0 / number < 0.0 {
@@ -917,7 +915,7 @@ fn quoted(text: local String) -> String {
   "\"${"".join(reversed(parts))}\""
 }
 
-fn hex(digit: local u32) -> String {
+fn hex(digit: u32) -> String {
   match Char.from_code(if digit < 10 { digit + 48 } else { digit + 87 }) {
     Some(character) => "${character}"
     None => ""

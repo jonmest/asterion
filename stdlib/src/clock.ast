@@ -60,7 +60,7 @@ pub fn from_unix_millis(millis: i64) -> Time { Time(millis) }
 pub fn millis(count: i64) -> Duration { Duration(if count < 0 { 0 } else { count }) }
 
 /// A length of time of this many seconds. A negative number gives zero.
-pub fn seconds(count: local i64) -> Duration { Duration(if count < 0 { 0 } else { count * 1000 }) }
+pub fn seconds(count: i64) -> Duration { Duration(if count < 0 { 0 } else { count * 1000 }) }
 
 /// The length of time in milliseconds.
 pub fn to_millis(duration: local Duration) -> i64 {
@@ -91,7 +91,7 @@ fn duration_text(duration: local Duration) -> String {
 }
 
 /// The text of a duration of at least one second but less than one minute.
-fn seconds_text(millis: local i64) -> String {
+fn seconds_text(millis: i64) -> String {
   let seconds = millis / 1000
   let rest = millis % 1000
   if rest == 0 {
@@ -109,14 +109,14 @@ fn seconds_text(millis: local i64) -> String {
 }
 
 /// The text of a duration of at least one minute but less than one hour.
-fn minutes_text(millis: local i64) -> String {
+fn minutes_text(millis: i64) -> String {
   let minutes = millis / 60000
   let seconds = millis % 60000 / 1000
   if seconds == 0 { "${minutes}m" } else { "${minutes}m ${seconds}s" }
 }
 
 /// The text of a duration of at least one hour but less than one day.
-fn hours_text(millis: local i64) -> String {
+fn hours_text(millis: i64) -> String {
   let hours = millis / 3600000
   let minutes = millis % 3600000 / 60000
   if minutes == 0 { "${hours}h" } else { "${hours}h ${minutes}m" }
@@ -210,7 +210,7 @@ type Written = {
   offset: i64,
 }
 
-fn small(number: local i64) -> i32 {
+fn small(number: i64) -> i32 {
   // Every part of a `Time` fits.
   match number.try_to_i32() {
     Some(part) => part
@@ -219,13 +219,13 @@ fn small(number: local i64) -> i32 {
 }
 
 /// Division that rounds down, for a positive divisor.
-fn floor_div(value: local i64, divisor: local i64) -> i64 {
+fn floor_div(value: i64, divisor: i64) -> i64 {
   let quotient = value / divisor
   if value % divisor < 0 { quotient - 1 } else { quotient }
 }
 
 /// The remainder of `floor_div`, which is never negative.
-fn floor_rem(value: local i64, divisor: local i64) -> i64 {
+fn floor_rem(value: i64, divisor: i64) -> i64 {
   let rest = value % divisor
   if rest < 0 { rest + divisor } else { rest }
 }
@@ -236,7 +236,7 @@ fn millis_of_day(time: local Time) -> i64 { floor_rem(time.unix_millis(), day_mi
 
 /// The date of a day, counted from the start of 1970. The years are counted in eras of 400 years,
 /// which start on the first of March, so that the leap day is the last day of a year.
-fn date(days: local i64) -> Date {
+fn date(days: i64) -> Date {
   let shifted = days + 719468
   let era = floor_div(shifted, 146097)
   let of_era = shifted - era * 146097
@@ -260,9 +260,9 @@ fn days_from(on: local Date) -> i64 {
   era * 146097 + of_era - 719468
 }
 
-fn is_leap(year: local i64) -> Bool { year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) }
+fn is_leap(year: i64) -> Bool { year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) }
 
-fn days_in_month(year: local i64, month: local i64) -> i64 {
+fn days_in_month(year: i64, month: i64) -> i64 {
   if month == 2 {
     if is_leap(year) { 29 } else { 28 }
   } else if month == 4 || month == 6 || month == 9 || month == 11 {
@@ -272,10 +272,10 @@ fn days_in_month(year: local i64, month: local i64) -> i64 {
   }
 }
 
-fn padded(number: local i64, count: local usize) -> String { "${number}".pad_start(count, '0') }
+fn padded(number: i64, count: usize) -> String { "${number}".pad_start(count, '0') }
 
 /// Four digits, or a sign and at least six digits for the years that four digits cannot hold.
-fn year_text(year: local i64) -> String {
+fn year_text(year: i64) -> String {
   if year < 0 {
     "-${padded(-year, 6)}"
   } else if year > 9999 {
@@ -318,7 +318,7 @@ fn written_year(characters: local Array[Char]) -> (i64, usize) does Fail[TimePro
 }
 
 /// One of `marks`, and then two digits.
-fn field(characters: local Array[Char], at: local usize, marks: local Array[Char]) -> i64
+fn field(characters: local Array[Char], at: usize, marks: local Array[Char]) -> i64
   does Fail[TimeProblem] {
   match characters.get(at) {
     Some(mark) if marks.contains(mark) => digits(characters, at + 1, 2)
@@ -327,8 +327,7 @@ fn field(characters: local Array[Char], at: local usize, marks: local Array[Char
 }
 
 /// A number of `count` digits.
-fn digits(characters: local Array[Char], at: usize, count: local usize) -> i64
-  does Fail[TimeProblem] {
+fn digits(characters: local Array[Char], at: usize, count: usize) -> i64 does Fail[TimeProblem] {
   let mut number: i64 = 0
   for position in at..at + count {
     match characters.get(position) {
@@ -362,8 +361,7 @@ fn fraction(characters: local Array[Char], at: usize) -> (i64, usize) does Fail[
 }
 
 /// The minutes of `Z`, or of an offset such as `+02:00`, and where the text goes on after it.
-fn written_offset(characters: local Array[Char], at: local usize) -> (i64, usize)
-  does Fail[TimeProblem] {
+fn written_offset(characters: local Array[Char], at: usize) -> (i64, usize) does Fail[TimeProblem] {
   match characters.get(at) {
     Some(zone) if zone == 'Z' || zone == 'z' => (0, at + 1)
     Some(sign) if sign == '+' || sign == '-' => {

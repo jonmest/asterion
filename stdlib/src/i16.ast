@@ -6,24 +6,24 @@ extern "intrinsic" {
   fn is_whole_number(text: local String) -> Bool does ()
   fn fits_i16(text: local String) -> Bool does ()
   fn read_i16(text: local String) -> i16 does ()
-  fn convert_i16_to_i32(value: local i16) -> i32 does ()
-  fn convert_i16_to_i64(value: local i16) -> i64 does ()
-  fn convert_i16_to_f64(value: local i16) -> f64 does ()
-  fn convert_i16_to_f32(value: local i16) -> f32 does ()
-  fn try_convert_i16_to_i8(value: local i16) -> Option[i8] does ()
-  fn try_convert_i16_to_u8(value: local i16) -> Option[u8] does ()
-  fn try_convert_i16_to_u16(value: local i16) -> Option[u16] does ()
-  fn try_convert_i16_to_u32(value: local i16) -> Option[u32] does ()
-  fn try_convert_i16_to_u64(value: local i16) -> Option[u64] does ()
-  fn try_convert_i16_to_usize(value: local i16) -> Option[usize] does ()
-  fn wrapping_add_i16(value: local i16, other: local i16) -> i16 does ()
-  fn wrapping_sub_i16(value: local i16, other: local i16) -> i16 does ()
-  fn wrapping_mul_i16(value: local i16, other: local i16) -> i16 does ()
-  fn bit_and_i16(value: local i16, other: local i16) -> i16 does ()
-  fn bit_or_i16(value: local i16, other: local i16) -> i16 does ()
-  fn bit_xor_i16(value: local i16, other: local i16) -> i16 does ()
-  fn shift_left_i16(value: local i16, count: local usize) -> i16 does ()
-  fn shift_right_i16(value: local i16, count: local usize) -> i16 does ()
+  fn convert_i16_to_i32(value: i16) -> i32 does ()
+  fn convert_i16_to_i64(value: i16) -> i64 does ()
+  fn convert_i16_to_f64(value: i16) -> f64 does ()
+  fn convert_i16_to_f32(value: i16) -> f32 does ()
+  fn try_convert_i16_to_i8(value: i16) -> Option[i8] does ()
+  fn try_convert_i16_to_u8(value: i16) -> Option[u8] does ()
+  fn try_convert_i16_to_u16(value: i16) -> Option[u16] does ()
+  fn try_convert_i16_to_u32(value: i16) -> Option[u32] does ()
+  fn try_convert_i16_to_u64(value: i16) -> Option[u64] does ()
+  fn try_convert_i16_to_usize(value: i16) -> Option[usize] does ()
+  fn wrapping_add_i16(value: i16, other: i16) -> i16 does ()
+  fn wrapping_sub_i16(value: i16, other: i16) -> i16 does ()
+  fn wrapping_mul_i16(value: i16, other: i16) -> i16 does ()
+  fn bit_and_i16(value: i16, other: i16) -> i16 does ()
+  fn bit_or_i16(value: i16, other: i16) -> i16 does ()
+  fn bit_xor_i16(value: i16, other: i16) -> i16 does ()
+  fn shift_left_i16(value: i16, count: usize) -> i16 does ()
+  fn shift_right_i16(value: i16, count: usize) -> i16 does ()
 }
 
 /// Reads a whole number such as `12` or `-12`. Nothing else can be in the text, not even spaces.
@@ -37,18 +37,18 @@ pub fn parse(text: local String) -> i16 does Fail[ParseError] {
   read_i16(text)
 }
 
-pub fn to_i32(value: local i16) -> i32 { convert_i16_to_i32(value) }
-pub fn to_i64(value: local i16) -> i64 { convert_i16_to_i64(value) }
-pub fn to_f64(value: local i16) -> f64 { convert_i16_to_f64(value) }
-pub fn to_f32(value: local i16) -> f32 { convert_i16_to_f32(value) }
-pub fn try_to_i8(value: local i16) -> Option[i8] { try_convert_i16_to_i8(value) }
-pub fn try_to_u8(value: local i16) -> Option[u8] { try_convert_i16_to_u8(value) }
-pub fn try_to_u16(value: local i16) -> Option[u16] { try_convert_i16_to_u16(value) }
-pub fn try_to_u32(value: local i16) -> Option[u32] { try_convert_i16_to_u32(value) }
-pub fn try_to_u64(value: local i16) -> Option[u64] { try_convert_i16_to_u64(value) }
-pub fn try_to_usize(value: local i16) -> Option[usize] { try_convert_i16_to_usize(value) }
+pub fn to_i32(value: i16) -> i32 { convert_i16_to_i32(value) }
+pub fn to_i64(value: i16) -> i64 { convert_i16_to_i64(value) }
+pub fn to_f64(value: i16) -> f64 { convert_i16_to_f64(value) }
+pub fn to_f32(value: i16) -> f32 { convert_i16_to_f32(value) }
+pub fn try_to_i8(value: i16) -> Option[i8] { try_convert_i16_to_i8(value) }
+pub fn try_to_u8(value: i16) -> Option[u8] { try_convert_i16_to_u8(value) }
+pub fn try_to_u16(value: i16) -> Option[u16] { try_convert_i16_to_u16(value) }
+pub fn try_to_u32(value: i16) -> Option[u32] { try_convert_i16_to_u32(value) }
+pub fn try_to_u64(value: i16) -> Option[u64] { try_convert_i16_to_u64(value) }
+pub fn try_to_usize(value: i16) -> Option[usize] { try_convert_i16_to_usize(value) }
 
-pub fn checked_add(value: i16, other: local i16) -> Option[i16] {
+pub fn checked_add(value: i16, other: i16) -> Option[i16] {
   let max: i16 = 32767
   let min: i16 = -32768
   if other > 0 {
@@ -60,7 +60,7 @@ pub fn checked_add(value: i16, other: local i16) -> Option[i16] {
   }
 }
 
-pub fn checked_sub(value: i16, other: local i16) -> Option[i16] {
+pub fn checked_sub(value: i16, other: i16) -> Option[i16] {
   let max: i16 = 32767
   let min: i16 = -32768
   if other > 0 {
@@ -72,7 +72,7 @@ pub fn checked_sub(value: i16, other: local i16) -> Option[i16] {
   }
 }
 
-pub fn checked_mul(value: local i16, other: local i16) -> Option[i16] {
+pub fn checked_mul(value: i16, other: i16) -> Option[i16] {
   let max: i16 = 32767
   let min: i16 = -32768
   if value > 0 {
@@ -92,55 +92,55 @@ pub fn checked_mul(value: local i16, other: local i16) -> Option[i16] {
   }
 }
 
-pub fn checked_neg(value: local i16) -> Option[i16] { checked_sub(0, value) }
+pub fn checked_neg(value: i16) -> Option[i16] { checked_sub(0, value) }
 
 /// `None` if `other` is zero, or if the result does not fit.
-pub fn checked_div(value: local i16, other: local i16) -> Option[i16] {
+pub fn checked_div(value: i16, other: i16) -> Option[i16] {
   let min: i16 = -32768
   if other == 0 || (value == min && other == -1) { None } else { Some(value / other) }
 }
 
 /// `None` if `other` is zero.
-pub fn checked_rem(value: local i16, other: local i16) -> Option[i16] {
+pub fn checked_rem(value: i16, other: i16) -> Option[i16] {
   if other == 0 { None } else { Some(value % other) }
 }
 
-pub fn saturating_add(value: i16, other: local i16) -> i16 {
+pub fn saturating_add(value: i16, other: i16) -> i16 {
   match checked_add(value, other) {
     Some(result) => result
     None => if other > 0 { 32767 } else { -32768 }
   }
 }
 
-pub fn saturating_sub(value: i16, other: local i16) -> i16 {
+pub fn saturating_sub(value: i16, other: i16) -> i16 {
   match checked_sub(value, other) {
     Some(result) => result
     None => if other > 0 { -32768 } else { 32767 }
   }
 }
 
-pub fn saturating_mul(value: local i16, other: local i16) -> i16 {
+pub fn saturating_mul(value: i16, other: i16) -> i16 {
   match checked_mul(value, other) {
     Some(result) => result
     None => if (value > 0) == (other > 0) { 32767 } else { -32768 }
   }
 }
 
-pub fn saturating_neg(value: local i16) -> i16 {
+pub fn saturating_neg(value: i16) -> i16 {
   match checked_neg(value) {
     Some(result) => result
     None => 32767
   }
 }
 
-pub fn wrapping_add(value: local i16, other: local i16) -> i16 { wrapping_add_i16(value, other) }
-pub fn wrapping_sub(value: local i16, other: local i16) -> i16 { wrapping_sub_i16(value, other) }
-pub fn wrapping_mul(value: local i16, other: local i16) -> i16 { wrapping_mul_i16(value, other) }
-pub fn wrapping_neg(value: local i16) -> i16 { wrapping_sub(0, value) }
+pub fn wrapping_add(value: i16, other: i16) -> i16 { wrapping_add_i16(value, other) }
+pub fn wrapping_sub(value: i16, other: i16) -> i16 { wrapping_sub_i16(value, other) }
+pub fn wrapping_mul(value: i16, other: i16) -> i16 { wrapping_mul_i16(value, other) }
+pub fn wrapping_neg(value: i16) -> i16 { wrapping_sub(0, value) }
 
-pub fn bit_and(value: local i16, other: local i16) -> i16 { bit_and_i16(value, other) }
-pub fn bit_or(value: local i16, other: local i16) -> i16 { bit_or_i16(value, other) }
-pub fn bit_xor(value: local i16, other: local i16) -> i16 { bit_xor_i16(value, other) }
-pub fn bit_not(value: local i16) -> i16 { bit_xor(value, -1) }
-pub fn shift_left(value: local i16, count: local usize) -> i16 { shift_left_i16(value, count) }
-pub fn shift_right(value: local i16, count: local usize) -> i16 { shift_right_i16(value, count) }
+pub fn bit_and(value: i16, other: i16) -> i16 { bit_and_i16(value, other) }
+pub fn bit_or(value: i16, other: i16) -> i16 { bit_or_i16(value, other) }
+pub fn bit_xor(value: i16, other: i16) -> i16 { bit_xor_i16(value, other) }
+pub fn bit_not(value: i16) -> i16 { bit_xor(value, -1) }
+pub fn shift_left(value: i16, count: usize) -> i16 { shift_left_i16(value, count) }
+pub fn shift_right(value: i16, count: usize) -> i16 { shift_right_i16(value, count) }

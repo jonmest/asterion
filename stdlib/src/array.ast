@@ -1,15 +1,15 @@
 /// Arrays, whose elements can be read by their position.
 
 extern "intrinsic" {
-  fn array_with[T](items: local Array[T], position: local usize, item: T) -> Array[T] does ()
+  fn array_with[T](items: local Array[T], position: usize, item: T) -> Array[T] does ()
   fn array_length[T](items: local Array[T]) -> usize does ()
-  fn array_element[T](items: local Array[T], position: local usize) -> T does ()
+  fn array_element[T](items: local Array[T], position: usize) -> T does ()
   fn array_from_list[T](items: local List[T]) -> Array[T] does ()
   fn array_concat[T](items: local Array[T], others: local Array[T]) -> Array[T] does ()
   fn array_grow[T](items: Array[T], item: T) -> Array[T] does ()
   fn array_push[T](items: local Array[T], item: T) -> Array[T] does ()
   fn array_reverse[T](items: local Array[T]) -> Array[T] does ()
-  fn array_slice[T](items: local Array[T], from: local usize, to: local usize) -> Array[T] does ()
+  fn array_slice[T](items: local Array[T], from: usize, to: usize) -> Array[T] does ()
   fn array_sort_by[T](items: local Array[T], compare: fn(T, T) -> Ordering) -> Array[T] does ()
 }
 
@@ -20,7 +20,7 @@ pub fn len[T](items: local Array[T]) -> usize { array_length(items) }
 pub fn is_empty[T](items: local Array[T]) -> Bool { items.len() == 0 }
 
 /// The element at a position, which is counted from zero.
-pub fn get[T](items: local Array[T], position: local usize) -> Option[T] {
+pub fn get[T](items: local Array[T], position: usize) -> Option[T] {
   if position < items.len() { Some(array_element(items, position)) } else { None }
 }
 
@@ -189,13 +189,13 @@ pub fn concat[T](items: local Array[T], others: local Array[T]) -> Array[T] {
 pub fn reverse[T](items: local Array[T]) -> Array[T] { array_reverse(items) }
 
 /// The first `count` elements, or all elements if there are fewer.
-pub fn take[T](items: local Array[T], count: local usize) -> Array[T] {
+pub fn take[T](items: local Array[T], count: usize) -> Array[T] {
   let end = if count < items.len() { count } else { items.len() }
   array_slice(items, 0, end)
 }
 
 /// The elements after the first `count`, or an empty array if there are fewer.
-pub fn skip[T](items: local Array[T], count: local usize) -> Array[T] {
+pub fn skip[T](items: local Array[T], count: usize) -> Array[T] {
   let start = if count < items.len() { count } else { items.len() }
   array_slice(items, start, items.len())
 }
@@ -243,23 +243,18 @@ pub fn push[T](items: local Array[T], item: T) -> Array[T] {
 /// An array with `item` at `position`, and the other elements as they are. Others that have the
 /// array keep it as it was, but `items = items.set(i, item)` and `items[i] = item` change it in
 /// place when nothing but the variable can reach it. Panics if the position is not in the array.
-pub fn set[T](items: local Array[T], position: local usize, item: T) -> Array[T] {
+pub fn set[T](items: local Array[T], position: usize, item: T) -> Array[T] {
   array_with(items, position, item)
 }
 
 /// The elements from `from` up to, but not including, `to`. Panics if `from` is larger than `to`,
 /// or `to` is larger than the length.
-pub fn slice[T](items: local Array[T], from: local usize, to: local usize) -> Array[T] {
+pub fn slice[T](items: local Array[T], from: usize, to: usize) -> Array[T] {
   slice_at("", items, from, to)
 }
 
 /// `slice`, for a caller that says where the call is (MODE-26).
-fn slice_at[T](
-  place: local String,
-  items: local Array[T],
-  from: local usize,
-  to: local usize,
-) -> Array[T] {
+fn slice_at[T](place: local String, items: local Array[T], from: usize, to: usize) -> Array[T] {
   if from > to {
     panic_at(place, "slice start ${from} is larger than end ${to}")
   }

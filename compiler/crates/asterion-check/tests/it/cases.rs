@@ -404,7 +404,7 @@ fn not_supported_yet() {
 // [MODE-01], [MODE-02]
 #[test]
 fn only_a_local_value_is_limited_in_what_may_be_done_with_it() {
-    let code = "fn back(number: local i32) -> i32 { number }\n\
+    let code = "fn back(text: local String) -> String { text }\n\
          fn ordinary(number: i32) -> i32 { number }\n\
          fn stored(change: fn(i32) -> i32) -> Option[fn(i32) -> i32] { Some(change) }\n\
          fn saved(change: kept fn(i32) -> i32) -> Option[fn(i32) -> i32] { Some(change) }\n";
@@ -424,7 +424,7 @@ fn an_operator_that_could_give_a_local_value_back_is_refused() {
          fn fine(n: local i32, m: local Money) -> Bool { n * 2 - 1 > -n && m.cents == 1 }\n";
     let problems = Project::new(code).problems();
     let lines = problems.iter().map(|problem| problem.split(' ').next());
-    let expected = [Some("main:3"), Some("main:4"), Some("main:5")];
+    let expected = [Some("main:3"), Some("main:4")];
     assert_eq!(lines.collect::<Vec<_>>(), expected);
 }
 
@@ -432,7 +432,7 @@ fn an_operator_that_could_give_a_local_value_back_is_refused() {
 #[test]
 fn the_reading_functions_of_the_library_still_do_not_keep_a_local_value() {
     let code = "type Holder = { items: Array[i32] }\n\
-         fn pushed(items: Array[i32], item: local i32) -> Array[i32] { items.push(item) }\n\
+         fn pushed(items: Array[String], item: local String) -> Array[String] { items.push(item) }\n\
          fn returned(items: local Array[i32]) -> Array[i32] { if items.is_empty() { [] } else { items } }\n\
          fn stored(items: local Array[i32]) -> Holder { Holder { items: items.reverse() } }\n\
          fn stored_whole(items: local Array[i32]) -> Holder { Holder { items: if items.len() > 0 { items } else { [] } } }\n\
