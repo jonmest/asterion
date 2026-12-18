@@ -2,9 +2,9 @@
 
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
-use std::io::{self, ErrorKind, Write};
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitCode};
+use std::process::ExitCode;
 
 use asterion_compile::{Compilation, Origin, Package, Source, Used};
 use asterion_render::Sources;
@@ -448,39 +448,6 @@ pub(crate) fn has_foreign_files<'program>(
         }
     }
     Ok(true)
-}
-
-/// Runs JavaScript, which gets `arguments` and the standard input. The exit code is that of Node.
-pub(crate) fn run_with_node(
-    code: &str,
-    arguments: &[String],
-    err: &mut impl Write,
-) -> io::Result<ExitCode> {
-    // The code is in a file, so that the standard input is free for the program (PRG-11).
-    let file = disk::temporary("asterion", code.as_bytes())?;
-    let mut command = Command::new("node");
-    // Foreign code is always a module. Node would guess that, and warn about it, if a
-    // folder above has a `package.json` that does not say so.
-    command.arg("--disable-warning=MODULE_TYPELESS_PACKAGE_JSON");
-    command.arg(&file).args(arguments);
-    let status = command.status();
-    disk::remove(&file)?;
-    let status = match status {
-        Ok(status) => status,
-        Err(error) if error.kind() == ErrorKind::NotFound => {
-            writeln!(
-                err,
-                "programs run with Node, which is not installed: https://nodejs.org"
-            )?;
-            return Ok(ExitCode::FAILURE);
-        }
-        Err(error) => return Err(error),
-    };
-    // There is no code if a signal ended Node.
-    let code = status.code().map(u8::try_from);
-    Ok(code
-        .and_then(Result::ok)
-        .map_or(ExitCode::FAILURE, ExitCode::from))
 }
 
 /// Reports that a program cannot start, because it is a library (PRG-01).

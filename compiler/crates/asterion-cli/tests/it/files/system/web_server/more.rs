@@ -6,9 +6,9 @@ use std::process::{Command, Stdio};
 use std::thread::sleep;
 use std::time::Duration as Time;
 
-use super::browser;
-use super::deadline::DEADLINE;
-use super::web_server::{Client, Server, build_folder, run, run_folder, run_within, write_program};
+use super::basics::{Client, Server, build_folder, run, run_folder, run_within, write_program};
+use crate::files::system::browser;
+use crate::files::system::deadline::DEADLINE;
 
 // [PRG-18]
 #[test]

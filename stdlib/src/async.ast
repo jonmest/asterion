@@ -14,6 +14,9 @@ pub opaque type Scope[E] = fn() -> Unit does E
 /// A task whose result has type `T`.
 pub opaque type Task[T] = fn() -> T
 
+/// A lock that lets only one task at a time run code under it.
+pub opaque type Lock = {}
+
 extern "intrinsic" {
   fn async_scope[T, E](body: fn(local Scope[E]) -> T does (Async, E)) -> T does (Async, E)
   fn async_spawn[T, E](
@@ -27,6 +30,11 @@ extern "intrinsic" {
     body: fn() -> T does (Async, E),
   ) -> Option[T] does (Async, E)
   fn async_simulate[T, E](body: fn() -> T does (Async, E)) -> T does E
+  fn async_lock() -> Lock does Async
+  fn async_alone[T, E](
+    lock: Lock,
+    body: fn() -> T does (Async, E),
+  ) -> T does (Async, E)
 }
 
 /// Runs `body` with a new scope, and waits until `body` and every task in the scope have ended.
@@ -65,3 +73,11 @@ pub fn timeout[T, E](
 
 /// Runs `body` with tasks taking turns in start order and a clock that jumps to the next timer.
 pub fn simulate[T, E](body: fn() -> T does (Async, E)) -> T does E { async_simulate(body) }
+
+/// Makes a lock that lets only one task at a time run code under it.
+pub fn lock() -> Lock does Async { async_lock() }
+
+/// Waits until no other task runs code under `lock`, runs `body`, and gives its result.
+pub fn alone[T, E](lock: Lock, body: fn() -> T does (Async, E)) -> T does (Async, E) {
+  async_alone(lock, body)
+}

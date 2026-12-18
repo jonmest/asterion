@@ -73,26 +73,15 @@ impl Code<'_> {
             )
         };
         let handlers = || self.handlers(effects);
+        let run = |name: &str| format!("yield* $.{name}({args}, {}, {})", handlers(), async_key());
         match operation {
-            AsyncOperation::Scope => {
-                format!(
-                    "yield* $.async_scope({args}, {}, {})",
-                    handlers(),
-                    async_key()
-                )
-            }
+            AsyncOperation::Scope => run("async_scope"),
             AsyncOperation::Spawn => format!("yield* $.async_spawn({args})"),
             AsyncOperation::Wait => format!("yield* $.async_wait({args})"),
             AsyncOperation::Check => {
                 format!("yield* $.async_check({}, {})", handlers(), async_key())
             }
-            AsyncOperation::Timeout => {
-                format!(
-                    "yield* $.async_timeout({args}, {}, {})",
-                    handlers(),
-                    async_key()
-                )
-            }
+            AsyncOperation::Timeout => run("async_timeout"),
             AsyncOperation::Simulate => {
                 let env = self.env();
                 let site = CallSite {
@@ -101,15 +90,13 @@ impl Code<'_> {
                     env: &env,
                 };
                 if self.shared.waiting.effects_are_now(site) {
-                    format!(
-                        "yield* $.async_simulateWaiting({args}, {}, {})",
-                        handlers(),
-                        async_key()
-                    )
+                    run("async_simulateWaiting")
                 } else {
                     format!("$.async_simulate({args}, {}, {})", handlers(), async_key())
                 }
             }
+            AsyncOperation::Lock => "$.async_lock()".to_owned(),
+            AsyncOperation::Alone => run("async_alone"),
         }
     }
 

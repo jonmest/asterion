@@ -1,5 +1,36 @@
 // What programs need while they run. `$` cannot be a name in Asterion.
 const $ = (() => {
+  // `asterion run` gives the path of its temporary script, which Node can remove once it has read
+  // the file. A signal or an exit cannot leave the file behind otherwise (PRG-05).
+  const runScript = globalThis.process?.env?.ASTERION_RUN_SCRIPT;
+  if (runScript !== undefined) {
+    delete globalThis.process.env.ASTERION_RUN_SCRIPT;
+    try {
+      globalThis.process.getBuiltinModule?.("node:fs")?.unlinkSync(runScript);
+    } catch {
+      // The command removes it when Node exits.
+    }
+  }
+  // When `asterion` runs Node as a child, it keeps a loopback connection open. When the
+  // connection closes, the parent is gone and Node ends with it (PRG-05).
+  const runParent = globalThis.process?.env?.ASTERION_RUN_PARENT;
+  if (runParent !== undefined) {
+    delete globalThis.process.env.ASTERION_RUN_PARENT;
+    const net = globalThis.process.getBuiltinModule?.("node:net");
+    if (net !== undefined) {
+      const socket = net.connect({ host: "127.0.0.1", port: Number(runParent) });
+      socket.unref();
+      let ending = false;
+      const end = () => {
+        if (ending) return;
+        ending = true;
+        globalThis.process.exit(1);
+      };
+      socket.on("error", end);
+      socket.on("close", end);
+    }
+  }
+
   class Panic extends Error {}
 
   // Whether the program has a bug, so that nothing else should run.
@@ -11,6 +42,31 @@ const $ = (() => {
   let isRunning = false;
   // The task currently being stepped by a scheduler, or `null` outside of a scheduler.
   let currentTask = null;
+  // A request from the operating system to stop the program (PRG-05), and how to stop `main`.
+  let stopSignal = null;
+  let stopCurrentMain = () => {};
+  let removeStopSignals = () => {};
+
+  const installStopSignals = () => {
+    const proc = globalThis.process;
+    if (proc === undefined || typeof proc.on !== "function") return;
+    const stop = (signal) => {
+      if (stopSignal !== null) return;
+      stopSignal = signal;
+      // A second request ends the program at once.
+      removeStopSignals();
+      stopCurrentMain();
+    };
+    const onInterrupt = () => stop("SIGINT");
+    const onTerminate = () => stop("SIGTERM");
+    removeStopSignals = () => {
+      proc.off?.("SIGINT", onInterrupt);
+      proc.off?.("SIGTERM", onTerminate);
+      removeStopSignals = () => {};
+    };
+    proc.on("SIGINT", onInterrupt);
+    proc.on("SIGTERM", onTerminate);
+  };
 
   const panic = (message) => {
     hasPanicked = true;
@@ -117,6 +173,7 @@ const $ = (() => {
   const OP_CHECK = 3;
   const OP_TIMEOUT = 4;
   const OP_CANCEL = 5;
+  const OP_LOCK = 6;
 
   // A request from a task generator to its scheduler.
   class TaskOp {
@@ -754,13 +811,23 @@ const $ = (() => {
 
   // Finishes `main` with the output and exit code required by PRG-05.
   const report = (found) => {
+    removeStopSignals();
+    stopCurrentMain = () => {};
     abortAllStreams();
     closeOpenFiles();
     closeOpenNet();
     closeOpenHttp();
     stopInput();
     printRest();
-    if (found === undefined) return;
+    if (found === undefined) {
+      if (stopSignal !== null) {
+        const signal = stopSignal;
+        stopSignal = null;
+        globalThis.process.kill(globalThis.process.pid, signal);
+      }
+      return;
+    }
+    stopSignal = null;
     if ("panic" in found) {
       console.error(`panic: ${found.panic}`);
       setExitCode(101);
@@ -1050,6 +1117,24 @@ const $ = (() => {
     }
   };
 
+  // Gives `lock` to its first waiting task, if nobody holds it. The lock is free again however
+  // the body ended (EFF-47).
+  const releaseLock = (lock) => {
+    lock.holder = null;
+    while (lock.waiters.length > 0) {
+      const waiter = lock.waiters.shift();
+      if (waiter.state !== "waiting") continue;
+      waiter.onCancelWait = null;
+      if (waiter.cancelRequested) {
+        enqueueReturn(waiter.scheduler, waiter);
+        continue;
+      }
+      lock.holder = waiter;
+      enqueueNext(waiter.scheduler, waiter, undefined);
+      return;
+    }
+  };
+
   const finishTask = (scheduler, task, status, valueOrError, isPanic) => {
     if (task.state === "done") return;
     task.state = "done";
@@ -1181,6 +1266,23 @@ const $ = (() => {
         task.state = "waiting";
         enqueueNext(scheduler, task, undefined);
         return null;
+      case OP_LOCK: {
+        const { lock } = req.data;
+        if (lock.holder === null) {
+          lock.holder = task;
+          task.state = "ready";
+          task.nextInput = undefined;
+          return task;
+        }
+        if (task.scope !== null) task.scope.suspended = true;
+        task.state = "waiting";
+        lock.waiters.push(task);
+        task.onCancelWait = () => {
+          const index = lock.waiters.indexOf(task);
+          if (index >= 0) lock.waiters.splice(index, 1);
+        };
+        return null;
+      }
       case OP_SPAWN: {
         const { scope, fn } = req.data;
         if (scope.closed) {
@@ -1489,6 +1591,7 @@ const $ = (() => {
     const finish = () => {
       if (reported) return;
       reported = true;
+      stopCurrentMain = () => {};
       if (scheduler.outcome.kind === "ok") {
         report(undefined);
         return;
@@ -1511,7 +1614,7 @@ const $ = (() => {
       closeOpenHttp();
       stopInput();
     };
-    const pump = (initial = undefined) => {
+    let pump = (initial = undefined) => {
       if (pumping || reported) return;
       pumping = true;
       isRunning = true;
@@ -1557,6 +1660,11 @@ const $ = (() => {
       }
     };
     scheduler.onTimer = () => pump();
+    stopCurrentMain = () => {
+      if (scheduler.done) return;
+      cancelTask(scheduler, root);
+      pump();
+    };
     isRunning = true;
     let first;
     try {
@@ -1589,6 +1697,23 @@ const $ = (() => {
   function* asyncTimeout(millis, body, handlers, asyncKey) {
     const scheduler = handlers?.[asyncKey]?.[schedulerOf];
     return yield new TaskOp(OP_TIMEOUT, scheduler, { millis, body, handlers });
+  }
+  const asyncLock = () => ({ holder: null, waiters: [] });
+  function* asyncAlone(lock, body, handlers, asyncKey) {
+    const scheduler = handlers?.[asyncKey]?.[schedulerOf];
+    if (scheduler === undefined) panic("tasks cannot run under a handler for `Async` alone");
+    const task = currentTask;
+    if (scheduler !== REAL && (task === null || task.scheduler !== scheduler)) {
+      panic("tasks cannot run under a handler for `Async` alone");
+    }
+    if (task !== null && lock.holder === task) panic("this task already holds the lock");
+    try {
+      yield new TaskOp(OP_LOCK, scheduler === REAL ? (task?.scheduler ?? REAL) : scheduler, { lock });
+      return yield* call(body, handlers);
+    } finally {
+      const holder = currentTask;
+      if (holder !== null && lock.holder === holder) releaseLock(lock);
+    }
   }
 
   // Stops a wait of `main` that a panic in foreign code has ended.
@@ -3647,6 +3772,8 @@ const $ = (() => {
     async_wait: asyncWait,
     async_check: asyncCheck,
     async_timeout: asyncTimeout,
+    async_lock: asyncLock,
+    async_alone: asyncAlone,
     async_simulate: asyncSimulate,
     async_simulateWaiting: asyncSimulateWaiting,
     http_call_handler: httpCallHandler,
@@ -3737,13 +3864,17 @@ const $ = (() => {
         return;
       }
       isRunning = false;
-      const step = (input, isThrow = false) => {
+      const step = (input, isThrow = false, isReturn = false) => {
         if (hasPanicked) return;
         isRunning = true;
         let outcome;
         let handoff;
         try {
-          const next = isThrow ? running.throw(input) : running.next(input);
+          const next = isReturn
+            ? running.return()
+            : isThrow
+              ? running.throw(input)
+              : running.next(input);
           if (!next.done) {
             if (next.value instanceof Wait) {
               cancelWait = sleepCancelable(next.value.millis, () => step());
@@ -3795,6 +3926,16 @@ const $ = (() => {
         }
         report(outcome);
       };
+      let unwinding = false;
+      stopCurrentMain = () => {
+        if (unwinding) return;
+        unwinding = true;
+        const cancel = cancelWait;
+        cancelWait = () => {};
+        cancel();
+        step(undefined, false, true);
+      };
+      installStopSignals();
       step();
     },
 

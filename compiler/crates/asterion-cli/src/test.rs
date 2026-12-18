@@ -5,9 +5,10 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use crate::program::{self, Wanted};
+use crate::run::{self, Replace};
 
 /// Runs all tests of the program at `path`. They print their results themselves.
-pub(crate) fn run(path: &Path, err: &mut impl Write) -> io::Result<ExitCode> {
+pub(crate) fn run(path: &Path, replace: Replace, err: &mut impl Write) -> io::Result<ExitCode> {
     let compiled = program::compile_tests(path, err)?;
     let Some((Some(program), places)) =
         compiled.map(|compiled| (compiled.compilation.program, compiled.places))
@@ -24,5 +25,5 @@ pub(crate) fn run(path: &Path, err: &mut impl Write) -> io::Result<ExitCode> {
         return Ok(ExitCode::FAILURE);
     }
     let code = asterion_js::tests(&program, &program::addresses(&places)?);
-    program::run_with_node(&code, &[], err)
+    run::run_with_node(&code, &[], replace, err)
 }

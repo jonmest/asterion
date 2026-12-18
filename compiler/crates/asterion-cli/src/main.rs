@@ -24,6 +24,7 @@ use clap::{Arg, ArgAction, ArgMatches, Command, value_parser};
 
 use crate::packages::new::{self, Kind};
 use crate::packages::{update, workspace};
+use crate::run::Replace;
 
 fn main() -> io::Result<ExitCode> {
     let matches = command().get_matches();
@@ -45,12 +46,14 @@ fn main() -> io::Result<ExitCode> {
     }
     if let Some(("audit", arguments)) = matches.subcommand() {
         let out = &mut io::stdout().lock();
-        return each(program_path(arguments), Heading::Output, |path, err| {
+        return each(program_path(arguments), Heading::Output, |path, _, err| {
             audit::run(path, out, err)
         });
     }
     if let Some(("build", arguments)) = matches.subcommand() {
-        return each(program_path(arguments), Heading::Errors, build::run);
+        return each(program_path(arguments), Heading::Errors, |path, _, err| {
+            build::run(path, err)
+        });
     }
     if let Some(("run", arguments)) = matches.subcommand() {
         let passed = arguments.get_many::<String>("arguments");
@@ -118,7 +121,7 @@ enum Heading {
 fn each(
     path: &Path,
     heading: Heading,
-    mut run: impl FnMut(&Path, &mut StderrLock<'static>) -> io::Result<ExitCode>,
+    mut run: impl FnMut(&Path, Replace, &mut StderrLock<'static>) -> io::Result<ExitCode>,
 ) -> io::Result<ExitCode> {
     let err = &mut io::stderr().lock();
     let programs = match workspace::programs(path) {
@@ -130,7 +133,12 @@ fn each(
     };
     let is_workspace = programs.first().is_some_and(|program| program != path);
     let mut all = ExitCode::SUCCESS;
-    for program in &programs {
+    for (index, program) in programs.iter().enumerate() {
+        let replace = if index + 1 == programs.len() && all == ExitCode::SUCCESS {
+            Replace::Yes
+        } else {
+            Replace::No
+        };
         match (is_workspace, heading) {
             (false, _) => {}
             (true, Heading::Errors) => writeln!(err, "{}:", program.display())?,
@@ -140,7 +148,7 @@ fn each(
                 out.flush()?;
             }
         }
-        let code = run(program, err)?;
+        let code = run(program, replace, err)?;
         // The first failure is the one that the command ends with.
         if all == ExitCode::SUCCESS {
             all = code;

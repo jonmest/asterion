@@ -2324,6 +2324,8 @@ fn wait[T](#0 task: Task[T]) does Async async_wait(#0)
 fn check() does Async async_check()
 fn timeout[T, E](#0 limit: Duration, #1 body: fn() -> T does (Async, E)) does (Async, E) async_timeout(#0, #1)
 fn simulate[T, E](#0 body: fn() -> T does (Async, E)) does E async_simulate(#0)
+fn lock() does Async async_lock()
+fn alone[T, E](#0 lock: Lock, #1 body: fn() -> T does (Async, E)) does (Async, E) async_alone(#0, #1)
 fn impl Eq for Weekday.eq(#0 self: Weekday, #1 other: Weekday) match #0 {
   Monday{} => match #1 {
     Monday{} => true

@@ -255,6 +255,7 @@ Waiting and running tasks without using the processor.
 
 - `Scope[E]`, an opaque type. A scope that runs tasks with the handlers for `E` and ends only after all of them do.
 - `Task[T]`, an opaque type. A task whose result has type `T`.
+- `Lock`, an opaque type. A lock that lets only one task at a time run code under it.
 
 ```ml
 /// Waiting for a timer.
@@ -292,6 +293,12 @@ fn timeout[T, E](
 
 /// Runs `body` with tasks taking turns in start order and a clock that jumps to the next timer.
 fn simulate[T, E](body: fn() -> T does (Async, E)) -> T does E
+
+/// Makes a lock that lets only one task at a time run code under it.
+fn lock() -> Lock does Async
+
+/// Waits until no other task runs code under `lock`, runs `body`, and gives its result.
+fn alone[T, E](lock: Lock, body: fn() -> T does (Async, E)) -> T does (Async, E)
 ```
 
 ## `std/char`

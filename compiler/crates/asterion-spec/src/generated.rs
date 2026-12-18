@@ -285,6 +285,8 @@ impl SpecRule {
     pub const EFF_46: Self = Self { id: "EFF-46", text: "**Time limits:** `async.timeout(limit, body)` gives `Some(result)`, or cancels `body` and gives `None` when the time is up:\n```ml\nfn timeout[T, E](limit: Duration, body: fn() -> T does (Async, E)) -> Option[T] does (Async, E)\n```" };
     /// `EFF-24`
     pub const EFF_24: Self = Self { id: "EFF-24", text: "**Tests:** A test has no effects. `async.simulate(body)` runs code that waits inside of one: tasks take turns in a fixed order, the one that was started first goes first, and `sleep` takes no time, because the clock of the simulation jumps to the next timer. Two runs of the same test therefore do the same.\n```ml\nfn simulate[T, E](body: fn() -> T does (Async, E)) -> T does E\n```" };
+    /// `EFF-47`
+    pub const EFF_47: Self = Self { id: "EFF-47", text: "**One task at a time:** Code that waits lets other tasks run, so two tasks that read something, wait, and then write it can undo each other's work. A `Lock` lets only one task at a time run a piece of code:\n```ml\nfn lock() -> Lock does Async\nfn alone[T, E](lock: Lock, body: fn() -> T does (Async, E)) -> T does (Async, E)\n```\n```ml\nlet saving = async.lock()\n// ...\nasync.alone(saving, fn() {\n  let notes = load()          // waits for the file\n  save(notes.push(note))      // no other task is between the two\n})\n```\n- `alone` waits until no other task runs code under the same lock, runs `body`, and gives its result. Tasks get their turn in the order in which they came.\n- The lock is free again however `body` ends: with a result, a failure, a panic that a scope passes on, or by being cancelled. A task that is cancelled while it waits for its turn does not get it.\n- Calling `alone` with a lock inside of `body` of the same lock would wait forever, and is a panic that says so.\n- A `Lock` is an ordinary value: it can be kept, and used by tasks. It works under `async.simulate` in the same way." };
     /// `MODE-01`
     pub const MODE_01: Self = Self { id: "MODE-01", text: "**The two modes:** A value is either ordinary or `local`. A mode does not change what a value is; it only restricts what may be done with it." };
     /// `MODE-02`
@@ -689,6 +691,7 @@ impl SpecRule {
         Self::EFF_36,
         Self::EFF_46,
         Self::EFF_24,
+        Self::EFF_47,
         Self::MODE_01,
         Self::MODE_02,
         Self::MODE_03,

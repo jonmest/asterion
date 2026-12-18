@@ -98,6 +98,7 @@ The system handles these effects when a program runs. "Yes" means that the effec
 | `Async` | Tasks that belong to a scope | `scope`, `spawn`, `start`, `wait`, `check` | `EFF-21`, `EFF-22`, `EFF-31`, `EFF-35`, `EFF-36` | done | |
 | | Wait | `sleep` | `EFF-41` | done | |
 | | Time limits | `timeout` | `EFF-46` | done | |
+| | One task at a time | `lock`, `alone` | `EFF-47` | done | |
 | | Running it in a test | `simulate` | `EFF-24` | done | |
 | | Channels and replies | `channel`, `send`, `receive`, `close`, `reply` | `EFF-23`, `EFF-42` | deferred | The same |
 | | Cancel long calculations | `check` | `EFF-36` | deferred | The same |

@@ -4,7 +4,7 @@
 //! the old one, after every change. A test handler keeps them in memory.
 
 import std/async with Async
-import std/clock with Clock, Duration
+import std/clock with Clock
 import std/files with Files, FileError
 import std/json with DecodeError
 
@@ -125,11 +125,10 @@ fn save_file(folder: String, stored: StoredFile) -> Unit does Files, Fail[FileEr
 
 /// Runs `body` with notes that are loaded from and saved to `folder/notes.json`.
 ///
-/// A change waits while another one is writing, so two requests at the same time do not lose a
-/// note. The file itself is replaced only by renaming a complete new file over it.
+/// A change waits under a lock while another one is writing, so two requests at the same time do
+/// not lose a note. The file itself is replaced only by renaming a complete new file over it.
 ///
 /// When `main` names `Files` and `Async`, file operations wait, so two requests can interleave.
-/// The standard library has no mutex, so `busy` below is a small spin lock.
 pub fn with_file_notes[T, E](folder: String, body: fn() -> T does (Notes, E)) -> T
   does (Files, Clock, Async, Fail[FileError], E) {
   Files.create_folder(folder)
@@ -137,100 +136,84 @@ pub fn with_file_notes[T, E](folder: String, body: fn() -> T does (Notes, E)) ->
   let stored = load_file(path)
   let mut notes = stored.notes
   let mut next_id = stored.next_id
-  let mut busy = false
+  let saving = async.lock()
   handle body() {
     Notes.all() => resume(notes)
     Notes.find(id) => resume(notes.find(fn(note) note.id == id))
     Notes.create(title, text) => {
-      while busy { Async.sleep(Duration.millis(1)) }
-      busy = true
-      let note = make_note(next_id, title, text, Clock.now().unix_millis())
-      let changed = notes.push(note)
-      match try save_file(folder, StoredFile { next_id: next_id + 1, notes: changed }) {
-        Ok(_) => {
-          next_id = next_id + 1
-          notes = changed
-          busy = false
-          resume(note)
-        }
-        Err(error) => {
-          busy = false
-          Fail.raise(error)
-        }
+      let outcome: Result[Note, FileError] = try async.alone(saving, fn() {
+        let note = make_note(next_id, title, text, Clock.now().unix_millis())
+        let changed = notes.push(note)
+        let _ = save_file(folder, StoredFile { next_id: next_id + 1, notes: changed })
+        next_id = next_id + 1
+        notes = changed
+        note
+      })
+      match outcome {
+        Ok(note) => resume(note)
+        Err(error) => Fail.raise(error)
       }
     }
     Notes.create_many(items) => {
       if items.is_empty() {
         resume([])
       } else {
-        while busy { Async.sleep(Duration.millis(1)) }
-        busy = true
-        let mut created: Array[Note] = []
-        let mut changed = notes
-        let mut id = next_id
-        for item in items {
-          let note = make_note(id, item.title, item.text, Clock.now().unix_millis())
-          id = id + 1
-          changed = changed.push(note)
-          created = created.push(note)
-        }
-        match try save_file(folder, StoredFile { next_id: id, notes: changed }) {
-          Ok(_) => {
-            next_id = id
-            notes = changed
-            busy = false
-            resume(created)
+        let outcome: Result[Array[Note], FileError] = try async.alone(saving, fn() {
+          let mut created: Array[Note] = []
+          let mut changed = notes
+          let mut id = next_id
+          for item in items {
+            let note = make_note(id, item.title, item.text, Clock.now().unix_millis())
+            id = id + 1
+            changed = changed.push(note)
+            created = created.push(note)
           }
-          Err(error) => {
-            busy = false
-            Fail.raise(error)
-          }
+          let _ = save_file(folder, StoredFile { next_id: id, notes: changed })
+          next_id = id
+          notes = changed
+          created
+        })
+        match outcome {
+          Ok(created) => resume(created)
+          Err(error) => Fail.raise(error)
         }
       }
     }
     Notes.update(id, title, text) => {
-      while busy { Async.sleep(Duration.millis(1)) }
-      match notes.find(fn(note) note.id == id) {
-        None => resume(None)
-        Some(old) => {
-          busy = true
-          let changed_note = { old with title: title, text: text }
-          let changed = notes.map(fn(note) {
-            if note.id == id { changed_note } else { note }
-          })
-          match try save_file(folder, StoredFile { next_id: next_id, notes: changed }) {
-            Ok(_) => {
-              notes = changed
-              busy = false
-              resume(Some(changed_note))
-            }
-            Err(error) => {
-              busy = false
-              Fail.raise(error)
-            }
+      let outcome: Result[Option[Note], FileError] = try async.alone(saving, fn() {
+        match notes.find(fn(note) note.id == id) {
+          None => None
+          Some(old) => {
+            let changed_note = { old with title: title, text: text }
+            let changed = notes.map(fn(note) {
+              if note.id == id { changed_note } else { note }
+            })
+            let _ = save_file(folder, StoredFile { next_id: next_id, notes: changed })
+            notes = changed
+            Some(changed_note)
           }
         }
+      })
+      match outcome {
+        Ok(found) => resume(found)
+        Err(error) => Fail.raise(error)
       }
     }
     Notes.remove(id) => {
-      while busy { Async.sleep(Duration.millis(1)) }
-      match notes.find(fn(note) note.id == id) {
-        None => resume(None)
-        Some(old) => {
-          busy = true
-          let changed = notes.filter(fn(note) note.id != id)
-          match try save_file(folder, StoredFile { next_id: next_id, notes: changed }) {
-            Ok(_) => {
-              notes = changed
-              busy = false
-              resume(Some(old))
-            }
-            Err(error) => {
-              busy = false
-              Fail.raise(error)
-            }
+      let outcome: Result[Option[Note], FileError] = try async.alone(saving, fn() {
+        match notes.find(fn(note) note.id == id) {
+          None => None
+          Some(old) => {
+            let changed = notes.filter(fn(note) note.id != id)
+            let _ = save_file(folder, StoredFile { next_id: next_id, notes: changed })
+            notes = changed
+            Some(old)
           }
         }
+      })
+      match outcome {
+        Ok(removed) => resume(removed)
+        Err(error) => Fail.raise(error)
       }
     }
   }

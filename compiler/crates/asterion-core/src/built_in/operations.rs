@@ -241,8 +241,8 @@ impl TextOperation {
     }
 }
 
-/// A runtime function for tasks, scopes, time limits, and simulation (EFF-21, EFF-24, EFF-36,
-/// EFF-46).
+/// A runtime function for tasks, scopes, time limits, locks, and simulation (EFF-21, EFF-24,
+/// EFF-36, EFF-46, EFF-47).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AsyncOperation {
     /// Runs a body with a new scope and waits for all of its tasks.
@@ -257,17 +257,23 @@ pub enum AsyncOperation {
     Timeout,
     /// Runs waiting code to the end with a deterministic clock.
     Simulate,
+    /// Makes a lock that lets one task at a time run code under it.
+    Lock,
+    /// Runs a body while holding a lock.
+    Alone,
 }
 
 impl AsyncOperation {
     /// All of them.
-    pub(super) const ALL: [Self; 6] = [
+    pub(super) const ALL: [Self; 8] = [
         Self::Scope,
         Self::Spawn,
         Self::Wait,
         Self::Check,
         Self::Timeout,
         Self::Simulate,
+        Self::Lock,
+        Self::Alone,
     ];
 
     /// Its name in code.
@@ -279,6 +285,8 @@ impl AsyncOperation {
             Self::Check => "async_check",
             Self::Timeout => "async_timeout",
             Self::Simulate => "async_simulate",
+            Self::Lock => "async_lock",
+            Self::Alone => "async_alone",
         }
     }
 }

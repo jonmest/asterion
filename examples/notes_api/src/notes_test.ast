@@ -3,6 +3,7 @@
 
 import std/async with Async
 import std/clock with Clock, Duration, from_unix_millis
+import std/files with FileError, Files
 import std/http with Http, HttpError, Response
 import std/json with DecodeError
 import forms
@@ -344,5 +345,59 @@ test "two requests at the same time do not lose a note" {
     assert(notes.filter(fn(view) view.title == "Concurrent remote").len() == 2)
     assert(notes.any(fn(view) view.title == "One"))
     assert(notes.any(fn(view) view.title == "Two"))
+  })
+}
+
+/// A file system whose writes wait, so a test can see two saves at the same time.
+fn with_waiting_files[T, E](body: fn() -> T does (Files, E)) -> T does (Async, E) {
+  let mut next_file = 0
+  handle body() {
+    Files.open(_path, _mode) => {
+      Async.sleep(Duration.millis(1))
+      next_file = next_file + 1
+      resume(Ok(files.file(next_file)))
+    }
+    Files.read(_file, _count) => resume(Ok([]))
+    Files.read_line(_file) => resume(Ok(None))
+    Files.write(_file, _bytes) => {
+      Async.sleep(Duration.millis(50))
+      resume(Ok(()))
+    }
+    Files.seek(_file, _position) => resume(Ok(()))
+    Files.close(file) => {
+      let _ = file.number()
+      resume(())
+    }
+    Files.info(path) => resume(Err(FileError { path, problem: NotFound }))
+    Files.list(_path) => resume(Ok([]))
+    Files.create_folder(_path) => resume(Ok(()))
+    Files.rename(_from, _to) => {
+      Async.sleep(Duration.millis(1))
+      resume(Ok(()))
+    }
+    Files.remove(_path) => resume(Ok(()))
+  }
+}
+
+test "cancelling a save frees the lock for the next one" {
+  with_clock(1000, fn() {
+    async.simulate(fn() {
+      with_waiting_files(fn() {
+        handle storage.with_file_notes("notes", fn() {
+          let first = async.timeout(Duration.millis(5), fn() Notes.create("First", "one"))
+          assert(first == None)
+          let second = async.timeout(Duration.millis(200), fn() Notes.create("Second", "two"))
+          match second {
+            None => panic("the second note waited for the lock forever")
+            Some(note) => {
+              assert(note.title == "Second")
+              assert(Notes.all().len() == 1)
+            }
+          }
+        }) {
+          Fail.raise(error) => panic("the file failed: ${error.display()}")
+        }
+      })
+    })
   })
 }

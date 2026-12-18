@@ -42,6 +42,7 @@ Every technical word we use, sorted by where you meet it.
 | **Panic** | The program ends because of a bug |
 | **Task** | Code that runs while other code goes on |
 | **Scope** | A place where tasks run, which ends only when all of them have ended or been cancelled |
+| **Lock** | A value that lets only one task at a time run a piece of code |
 | **Cancelled** | Stopped from outside before it ended, so its pending `defer` expressions run and the rest does not |
 | **Channel** | A way for tasks to send values to each other, which the language does not have yet |
 | **Mode** | A restriction on how a value is used. There is one: `local`, which means "do not keep it" |

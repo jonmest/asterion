@@ -6,9 +6,10 @@ mod files_waiting;
 mod general;
 mod http;
 mod net;
+#[cfg(unix)]
+mod signals;
 mod stops;
 mod tasks;
 mod waiting;
 mod web_server;
-mod web_server_more;
 mod whole_files;

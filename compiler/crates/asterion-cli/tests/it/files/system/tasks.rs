@@ -272,3 +272,67 @@ fn main() -> Unit does Async, Clock, Console {
         "",
     );
 }
+
+// [EFF-47], [PRG-05]
+#[test]
+fn fifty_tasks_increment_one_file_under_a_lock() {
+    let dir = folder::empty("system_tasks_lock");
+    let counter = dir.join("counter.txt");
+    let source = format!(
+        r#"import std/async with Async, Task
+import std/clock with Duration
+import std/console with Console
+import std/files with FileError, Files
+
+fn main() -> Unit does Async, Console, Files, Fail[FileError] {{
+  let path = "{}"
+  files.with_file(path, Write, fn(file) file.write_text("0"))
+  let lock = async.lock()
+  let last = async.scope(fn(s) {{
+    let mut tasks: Array[Task[i32]] = []
+    let mut index = 0
+    while index < 50 {{
+      tasks = tasks.push(s.spawn(fn() {{
+        async.alone(lock, fn() {{
+          let text = files.read_text(path)
+          Async.sleep(Duration.millis(1))
+          let value = match try i32.parse(text) {{
+            Ok(number) => number
+            Err(_) => panic("the file is not a number")
+          }}
+          files.with_file(path, Write, fn(file) file.write_text("${{value + 1}}"))
+          value + 1
+        }})
+      }}))
+      index = index + 1
+    }}
+    let mut last = 0
+    for task in tasks {{ last = task.wait() }}
+    last
+  }})
+  Console.print_line("${{last}} ${{files.read_text(path)}}")
+}}
+"#,
+        counter.display()
+    );
+    fs::write(dir.join("src/main.ast"), source).unwrap();
+    let ran = Command::new(env!("CARGO_BIN_EXE_asterion"))
+        .args(["run", dir.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert_eq!(ran.status.code(), Some(0));
+    assert_eq!(String::from_utf8(ran.stdout).unwrap(), "50 50\n");
+    assert_eq!(String::from_utf8(ran.stderr).unwrap(), "");
+
+    let built = Command::new(env!("CARGO_BIN_EXE_asterion"))
+        .args(["build", dir.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(built.status.success());
+    let node = Command::new("node")
+        .arg(dir.join("dist/main.js"))
+        .output()
+        .unwrap();
+    assert_eq!(node.status.code(), Some(0));
+    assert_eq!(String::from_utf8(node.stdout).unwrap(), "50 50\n");
+}

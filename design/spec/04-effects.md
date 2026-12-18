@@ -150,4 +150,21 @@
   ```ml
   fn simulate[T, E](body: fn() -> T does (Async, E)) -> T does E
   ```
+- **[EFF-47]** **One task at a time:** Code that waits lets other tasks run, so two tasks that read something, wait, and then write it can undo each other's work. A `Lock` lets only one task at a time run a piece of code:
+  ```ml
+  fn lock() -> Lock does Async
+  fn alone[T, E](lock: Lock, body: fn() -> T does (Async, E)) -> T does (Async, E)
+  ```
+  ```ml
+  let saving = async.lock()
+  // ...
+  async.alone(saving, fn() {
+    let notes = load()          // waits for the file
+    save(notes.push(note))      // no other task is between the two
+  })
+  ```
+  - `alone` waits until no other task runs code under the same lock, runs `body`, and gives its result. Tasks get their turn in the order in which they came.
+  - The lock is free again however `body` ends: with a result, a failure, a panic that a scope passes on, or by being cancelled. A task that is cancelled while it waits for its turn does not get it.
+  - Calling `alone` with a lock inside of `body` of the same lock would wait forever, and is a panic that says so.
+  - A `Lock` is an ordinary value: it can be kept, and used by tasks. It works under `async.simulate` in the same way.
 
