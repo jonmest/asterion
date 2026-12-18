@@ -4,7 +4,7 @@ use asterion_resolve::{Argument, Expr, ExprId, LocalId, Located};
 use asterion_span::NodeId;
 
 use crate::modes::values;
-use crate::modes::values::{Limit, Problem, Use, Values};
+use crate::modes::values::{Limit, Problem, Reason, Use, Values};
 
 impl Values<'_> {
     /// `if`, `match`, and `handle`: the value is that of one of several expressions.
@@ -206,6 +206,15 @@ impl Values<'_> {
             } else {
                 limit
             };
+            self.problems.push(Problem { limit, how });
+        } else if let Some(shared) = limit.shares {
+            // The closure could be called through the variable that it shares.
+            let limit = Limit {
+                reason: Reason::Shares,
+                variable: shared,
+                ..limit
+            };
+            let how = Use::Circle(local);
             self.problems.push(Problem { limit, how });
         }
         None

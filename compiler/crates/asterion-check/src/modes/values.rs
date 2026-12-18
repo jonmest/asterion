@@ -34,6 +34,9 @@ pub(crate) struct Limit {
     pub(crate) node: NodeId,
     /// The parameters of clauses of `handle` that it needs, which end at `resume` (MODE-04).
     pub(super) passed: Clauses,
+    /// A variable that can change, if the value is or holds a closure that shares one. Such a
+    /// value in a variable that can change could be a closure that refers to itself (MODE-30).
+    pub(super) shares: Option<LocalId>,
 }
 
 /// What would keep a value.
@@ -51,6 +54,8 @@ pub(crate) enum Use {
     Assigned(LocalId),
     /// It is put into a variable whose own `local` value can be used for longer.
     Outlived(LocalId),
+    /// A closure that shares a variable is put into a variable that can change (MODE-30).
+    Circle(LocalId),
     /// It is the value of a block that ends before the value may be used no more.
     Leaves,
     /// A clause of `handle` uses it after `resume`.
@@ -113,6 +118,7 @@ pub(crate) fn problems(body: &Body, passed: &Passed) -> Vec<Problem> {
             variable: *parameter,
             node: body.locals[*parameter].node,
             passed: Clauses::default(),
+            shares: None,
         });
         values.declare(*parameter, limit);
     }
@@ -126,8 +132,13 @@ pub(super) fn shorter(one: Option<Limit>, other: Option<Limit>) -> Option<Limit>
         return one.or(other);
     };
     let passed = one.passed.with(other.passed);
+    let shares = one.shares.or(other.shares);
     let shorter = if other.scope > one.scope { other } else { one };
-    Some(Limit { passed, ..shorter })
+    Some(Limit {
+        passed,
+        shares,
+        ..shorter
+    })
 }
 
 impl Values<'_> {
@@ -304,6 +315,7 @@ impl Values<'_> {
             variable: local,
             node,
             passed: Clauses::default(),
+            shares: Some(local),
         });
         let used = held.map(|limit| Limit {
             reason: match limit.reason {
@@ -352,6 +364,7 @@ impl Values<'_> {
             variable,
             node: self.body.locals[variable].node,
             passed: ends.of(variable),
+            shares: None,
         });
         self.bind(pattern, limit);
     }

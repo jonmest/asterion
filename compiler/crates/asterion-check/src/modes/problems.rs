@@ -47,6 +47,13 @@ impl Checker<'_, '_> {
                 let variable = self.variable_name(variable);
                 format!("it cannot be put into `{variable}`, which can be used for longer")
             }
+            Use::Circle(variable) => {
+                let variable = self.variable_name(variable);
+                format!(
+                    "it cannot be put into `{variable}`, which can change: a closure cannot \
+                     refer to itself, also not through another one"
+                )
+            }
             Use::Leaves if limit.reason == Reason::Shares => {
                 format!("it cannot leave the block of `{name}`")
             }
@@ -57,6 +64,7 @@ impl Checker<'_, '_> {
             }
         };
         let rule = match (limit.reason, how) {
+            (_, Use::Circle(_)) => SpecRule::MODE_30,
             (Reason::Shares, _) => SpecRule::MODE_20,
             (_, Use::Leaves | Use::Outlived(_) | Use::AfterResume) => SpecRule::MODE_04,
             (Reason::Parameter | Reason::Uses, _) => SpecRule::MODE_05,
