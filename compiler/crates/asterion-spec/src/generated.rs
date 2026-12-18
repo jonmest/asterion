@@ -447,6 +447,8 @@ impl SpecRule {
     pub const PRG_08: Self = Self { id: "PRG-08", text: "`IO` has no operations, so it cannot be handled. It marks code that reaches the outside world through `extern`, and it stays visible in every caller's row up to `main`." };
     /// `PRG-09`
     pub const PRG_09: Self = Self { id: "PRG-09", text: "An application effect such as `Db` or `Orders` is connected to the real world by a **handler function**: a function that takes a body using the effect and handles it, using system effects to do so. `main` combines handler functions.\n```ml\n// in an adapter module\npub fn with_postgres[T, E](url: String, body: fn() -> T does (Db, E))\n  -> T does Net, Fail[DbError], E {\n  let pool = Pool.open(url)     // can fail: no database, no program\n  defer pool.close()\n  handle body() {\n    Db.query(query) => resume(try pool.run(query))\n  }\n}\n\n// in main.ast\nfn main() -> Unit does Env, Net, Fail[StartupError], Fail[DbError] {\n  let config = load_config()\n  postgres.with_postgres(config.db_url, || {\n    server.run(config.port, orders.handle_request)\n  })\n}\n```\nA failing query is reported where it was made (`[EFF-44]`), so it does not end the program. A test calls the same code with a different handler function, for example one that keeps its data in memory." };
+    /// `PRG-11`
+    pub const PRG_11: Self = Self { id: "PRG-11", text: "**`Console`:**\n```ml\npub effect Console {\n  fn print(text: String) -> Unit\n  fn print_line(text: String) -> Unit\n  fn read_line() -> Option[String]\n  fn read_all() -> String\n}\n```\n- `print` writes the text to the standard output. `print_line` writes a line end after it. Where output can only be written in whole lines, as in a browser, the text of `print` is written with the next line end, or when the program ends.\n- `read_line` returns the next line of the standard input without its line end, which is `\\n` or `\\r\\n`. At the end of the input, it returns `None`. `read_all` returns the rest of the input.\n- Input that is not UTF-8 is read with U+FFFD in the place of each wrong part. Where there is no input, as in a browser, the input is empty." };
     /// `PRG-12`
     pub const PRG_12: Self = Self { id: "PRG-12", text: "**`Env`:**\n```ml\npub effect Env {\n  fn args() -> Array[String]\n  fn var(name: String) -> String does Fail[EnvError]\n}\n\npub type EnvError = | Missing(String)\n```\n- `args` returns the arguments of the program, without the name of the program itself.\n- `var` returns the value of an environment variable. If there is none with this name, it fails with `Missing(name)`. `EnvError` implements `Display`." };
     /// `PRG-14`
@@ -678,6 +680,7 @@ impl SpecRule {
         Self::PRG_07,
         Self::PRG_08,
         Self::PRG_09,
+        Self::PRG_11,
         Self::PRG_12,
         Self::PRG_14,
         Self::PRG_15,

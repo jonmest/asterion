@@ -33,6 +33,9 @@ test "a handler function connects an effect and may use another" {
   let value = handle {
     let loaded = with_memory(|| Db.load(1))
     let logged = handle with_logging(|| loaded + Db.load(2)) {
+      Console.print(_) => resume(())
+      Console.read_line() => resume(None)
+      Console.read_all() => resume("")
       Console.print_line(text) => {
         assert(text == "load")
         prints = prints + 1

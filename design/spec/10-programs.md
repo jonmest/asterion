@@ -65,6 +65,18 @@
 ## 5. What the System Effects Can Do
 Each effect is in the module of the standard library with its name, such as `std/files`. The functions that are listed after an effect are ordinary functions of that module, which use the effect.
 
+- **[PRG-11]** **`Console`:**
+  ```ml
+  pub effect Console {
+    fn print(text: String) -> Unit
+    fn print_line(text: String) -> Unit
+    fn read_line() -> Option[String]
+    fn read_all() -> String
+  }
+  ```
+  - `print` writes the text to the standard output. `print_line` writes a line end after it. Where output can only be written in whole lines, as in a browser, the text of `print` is written with the next line end, or when the program ends.
+  - `read_line` returns the next line of the standard input without its line end, which is `\n` or `\r\n`. At the end of the input, it returns `None`. `read_all` returns the rest of the input.
+  - Input that is not UTF-8 is read with U+FFFD in the place of each wrong part. Where there is no input, as in a browser, the input is empty.
 - **[PRG-12]** **`Env`:**
   ```ml
   pub effect Env {

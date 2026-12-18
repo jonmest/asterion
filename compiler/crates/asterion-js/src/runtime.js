@@ -512,11 +512,71 @@ const $ = (() => {
     return bytes;
   };
 
+  // The standard output. Only Node can write text without a line end, so elsewhere such text
+  // waits for the next line end, or for the end of the program.
+  const output = { waiting: "" };
+  const print = (text) => {
+    if (globalThis.process?.stdout === undefined) output.waiting += text;
+    else process.stdout.write(text);
+  };
+  const printLine = (text) => {
+    console.log(output.waiting + text);
+    output.waiting = "";
+  };
+  const printRest = () => {
+    if (output.waiting !== "") printLine("");
+  };
+
+  // The standard input, which only Node has. `bytes` were read, and not used yet.
+  const input = { bytes: new Uint8Array(0), isDone: false };
+  const readMore = () => {
+    const files = globalThis.process?.getBuiltinModule?.("node:fs");
+    const part = new Uint8Array(65536);
+    let count = 0;
+    while (files !== undefined) {
+      try {
+        count = files.readSync(0, part);
+        break;
+      } catch (error) {
+        // Windows reports the end as an error. `EAGAIN` means that nothing is there yet.
+        if (error.code === "EOF") break;
+        if (error.code !== "EAGAIN") throw error;
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+      }
+    }
+    if (count === 0) input.isDone = true;
+    const all = new Uint8Array(input.bytes.length + count);
+    all.set(input.bytes);
+    all.set(part.subarray(0, count), input.bytes.length);
+    input.bytes = all;
+  };
+  // Takes the first `count` bytes as text. What is not UTF-8 becomes U+FFFD.
+  const takeText = (count) => {
+    const text = new TextDecoder().decode(input.bytes.subarray(0, count));
+    input.bytes = input.bytes.subarray(count);
+    return text;
+  };
+  const readLine = () => {
+    let end = input.bytes.indexOf(10);
+    while (end < 0 && !input.isDone) {
+      const from = input.bytes.length;
+      readMore();
+      end = input.bytes.indexOf(10, from);
+    }
+    if (end < 0 && input.bytes.length === 0) return { tag: "None" };
+    const line = end < 0 ? takeText(input.bytes.length) : takeText(end + 1).slice(0, -1);
+    return { tag: "Some", _0: line.endsWith("\r") && end >= 0 ? line.slice(0, -1) : line };
+  };
+  const readAll = () => {
+    while (!input.isDone) readMore();
+    return takeText(input.bytes.length);
+  };
+
   // The handlers for the effects of the system. A browser has no arguments and no environment.
   const system = {
     // An `i64` is a BigInt.
     Clock: { now: () => BigInt(Date.now()) },
-    Console: { print_line: (text) => console.log(text) },
+    Console: { print, print_line: printLine, read_line: readLine, read_all: readAll },
     Random: { bytes: randomBytes },
     Env: {
       args: () => (globalThis.process?.argv ?? []).slice(2),
@@ -619,6 +679,7 @@ const $ = (() => {
         values();
         return main((text) => ({ raise: (error) => handler.raise(text(error)) }));
       });
+      printRest();
       if (found === undefined) return;
       if ("panic" in found) {
         console.error(`panic: ${found.panic}`);

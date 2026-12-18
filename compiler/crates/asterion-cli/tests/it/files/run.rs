@@ -65,7 +65,12 @@ fn own_handlers_come_first() {
 fn work() -> Unit does Console { Console.print_line(\"a\") }
 
 fn main() -> Unit does Console {
-  handle work() { Console.print_line(text) => { Console.print_line(\"before\"); Console.print_line(text); resume(()) } }
+  handle work() {
+    Console.print(_) => resume(())
+    Console.print_line(text) => { Console.print_line(\"before\"); Console.print_line(text); resume(()) }
+    Console.read_line() => resume(None)
+    Console.read_all() => resume(\"\")
+  }
 }
 ",
     );

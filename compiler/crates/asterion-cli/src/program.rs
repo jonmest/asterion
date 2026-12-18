@@ -3,7 +3,7 @@
 use std::fmt::Write as _;
 use std::io::{self, ErrorKind, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitCode, Stdio};
+use std::process::{Command, ExitCode};
 
 use asterion_compile::{Compilation, Source};
 use asterion_render::Sources;
@@ -114,22 +114,23 @@ pub(crate) fn has_foreign_files<'program>(
     Ok(true)
 }
 
-/// Runs JavaScript, which gets `arguments`. The exit code is that of Node.
+/// Runs JavaScript, which gets `arguments` and the standard input. The exit code is that of Node.
 pub(crate) fn run_with_node(
     code: &str,
     arguments: &[String],
     err: &mut impl Write,
 ) -> io::Result<ExitCode> {
+    // The code is in a file, so that the standard input is free for the program (PRG-11).
+    let file = disk::temporary("asterion", code.as_bytes())?;
     let mut command = Command::new("node");
-    command.arg("--input-type=module");
     // Foreign code is always a module. Node would guess that, and warn about it, if a
     // folder above has a `package.json` that does not say so.
     command.arg("--disable-warning=MODULE_TYPELESS_PACKAGE_JSON");
-    // `-` stands for the code, which comes through the standard input.
-    command.arg("-").args(arguments);
-    command.stdin(Stdio::piped());
-    let mut node = match command.spawn() {
-        Ok(node) => node,
+    command.arg(&file).args(arguments);
+    let status = command.status();
+    disk::remove(&file)?;
+    let status = match status {
+        Ok(status) => status,
         Err(error) if error.kind() == ErrorKind::NotFound => {
             writeln!(
                 err,
@@ -139,11 +140,8 @@ pub(crate) fn run_with_node(
         }
         Err(error) => return Err(error),
     };
-    if let Some(mut input) = node.stdin.take() {
-        input.write_all(code.as_bytes())?;
-    }
     // There is no code if a signal ended Node.
-    let code = node.wait()?.code().map(u8::try_from);
+    let code = status.code().map(u8::try_from);
     Ok(code
         .and_then(Result::ok)
         .map_or(ExitCode::FAILURE, ExitCode::from))

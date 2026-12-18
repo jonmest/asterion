@@ -1,7 +1,9 @@
 //! The effects that the system handles.
 
 use std::fs;
-use std::process::Command;
+use std::io::Write;
+use std::path::Path;
+use std::process::{Command, Output, Stdio};
 
 use crate::files::folder;
 
@@ -70,6 +72,50 @@ fn a_program_gets_random_values() {
     assert_eq!(String::from_utf8(output.stderr).unwrap(), "");
     let printed = "70000 0\ntrue true\nbbbbbbbbbbbb\ntrue\n";
     assert_eq!(String::from_utf8(output.stdout).unwrap(), printed);
+}
+
+const ASKED: &str = r#"import std/console.{Console}
+
+fn main() -> Unit does Console {
+  Console.print("Lines: ")
+  while let Some(line) = Console.read_line() {
+    if line == "stop" { break }
+    Console.print_line("[${line}]")
+  }
+  Console.print("rest: ${Console.read_all().byte_len()} ")
+  Console.print_line("${Console.read_line() == None} ${Console.read_all() == ""}")
+  Console.print("end")
+}
+"#;
+
+/// Runs the program in `folder`, and gives it `input`.
+fn run_with_input(folder: &Path, input: &[u8]) -> Output {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_asterion"));
+    command.args(["run", folder.to_str().unwrap()]);
+    command.stdin(Stdio::piped()).stdout(Stdio::piped());
+    let mut running = command.stderr(Stdio::piped()).spawn().unwrap();
+    running.stdin.take().unwrap().write_all(input).unwrap();
+    running.wait_with_output().unwrap()
+}
+
+// [PRG-11]
+#[test]
+fn a_program_reads_its_input() {
+    let folder = folder::empty("system_console");
+    fs::write(folder.join("src/main.ast"), ASKED).unwrap();
+    // The lines end in two ways, one is empty, and one is not UTF-8.
+    let output = run_with_input(&folder, b"a\r\nb\n\n\xFFc\nstop\nmore\nlast");
+    assert_eq!(String::from_utf8(output.stderr).unwrap(), "");
+    let printed = "Lines: [a]\n[b]\n[]\n[\u{FFFD}c]\nrest: 9 true true\nend";
+    assert_eq!(String::from_utf8(output.stdout).unwrap(), printed);
+    let output = run_with_input(&folder, b"no line end");
+    let printed = "Lines: [no line end]\nrest: 0 true true\nend";
+    assert_eq!(String::from_utf8(output.stdout).unwrap(), printed);
+    let output = run_with_input(&folder, b"");
+    assert_eq!(
+        String::from_utf8(output.stdout).unwrap(),
+        "Lines: rest: 0 true true\nend"
+    );
 }
 
 // [PRG-12]

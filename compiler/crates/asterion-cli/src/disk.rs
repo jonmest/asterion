@@ -1,8 +1,7 @@
 //! Reading and writing source files.
 
-use std::fs;
-use std::io;
 use std::path::{Path, PathBuf};
+use std::{env, fs, io, process};
 
 pub(crate) fn read(path: &Path) -> io::Result<Vec<u8>> {
     fs::read(path)
@@ -19,6 +18,19 @@ pub(crate) fn write(path: &Path, content: &[u8]) -> io::Result<()> {
         fs::create_dir_all(folder)?;
     }
     fs::write(path, content)
+}
+
+/// Writes a file that is needed only for a short time, into the folder of the system for such
+/// files. The name of the file starts with `name`.
+pub(crate) fn temporary(name: &str, content: &[u8]) -> io::Result<PathBuf> {
+    let name = format!("{name}-{}.mjs", process::id());
+    let path = env::temp_dir().join(name);
+    fs::write(&path, content)?;
+    Ok(path)
+}
+
+pub(crate) fn remove(path: &Path) -> io::Result<()> {
+    fs::remove_file(path)
 }
 
 /// Replaces the file in one step, so that a crash never leaves half a file behind.

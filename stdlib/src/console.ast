@@ -1,7 +1,13 @@
-//! The text that a program writes.
+//! The text that a program writes and reads.
 
 /// Standard input and output.
 pub effect Console {
-  /// Writes a line to the standard output.
+  /// Writes text to the standard output.
+  fn print(text: String) -> Unit
+  /// Writes text to the standard output, and a line end after it.
   fn print_line(text: String) -> Unit
+  /// The next line of the standard input, without its line end. `None` at the end of the input.
+  fn read_line() -> Option[String]
+  /// The rest of the standard input.
+  fn read_all() -> String
 }

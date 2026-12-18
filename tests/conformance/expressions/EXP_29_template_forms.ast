@@ -75,6 +75,9 @@ test "values of different types are embedded through the type they become" {
 test "the embed function of a template value can have an effect" {
   let mut seen = ""
   let result = handle logged"a${1}b${2}c" {
+    Console.print(_) => resume(())
+    Console.read_line() => resume(None)
+    Console.read_all() => resume("")
     Console.print_line(text) => {
       seen = "${seen}[${text}]"
       resume(())

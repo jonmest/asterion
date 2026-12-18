@@ -43,7 +43,7 @@ The system handles these effects when a program runs. "Yes" means that the effec
 
 | Effect | Purpose | Server-side JS | Browser | Machine code | Status | Waits for |
 |---|---|---|---|---|---|---|
-| `Console` | Standard input and output | yes | output only | yes | partial | Step 5: reading input |
+| `Console` | Standard input and output | yes | output only | yes | done | |
 | `Env` | Arguments and environment variables | yes | no | yes | done | |
 | `Clock` | Current time | yes | yes | yes | done | |
 | `Random` | Secure random numbers | yes | yes | yes | done | |
@@ -60,11 +60,11 @@ The system handles these effects when a program runs. "Yes" means that the effec
 
 | Effect | What it can do | Operation | Source | Status | Waits for |
 |---|---|---|---|---|---|
-| `Console` | Write a line | `print_line(text)` | `PRG-01` | done | |
+| `Console` | Write a line | `print_line(text)` | `PRG-11` | done | |
+| | Write without a line end | `print(text)` | `PRG-11` | done | |
+| | Read a line | `read_line()` | `PRG-11` | done | |
+| | Read the whole input | `read_all()` | `PRG-11` | done | |
 | | Write a line to the standard error | | | open | |
-| | Write without a new line | | | open | |
-| | Read a line | | `PRG-06` | deferred | Another way to give Node the program, which now takes the place of the input |
-| | Read the whole input | | `PRG-06` | deferred | The same |
 | | Colors, size of the window, single keys | | | open | |
 | `Env` | Arguments of the program | `args()` | `PRG-12` | done | |
 | | Read a variable, or fail | `var(name)` | `PRG-12` | done | `try` gives a variable that may be missing |
@@ -106,7 +106,8 @@ These are ordinary effects. A handler function connects them to a system effect 
 | `Log` | Messages about what a program does | `examples/shop_backend` | deferred | A decision on levels and fields |
 
 ## 6. Open Questions
-1. **One `Console`, or two effects for reading and writing?** A handler needs a clause for every operation (`EFF-39`). Each new operation therefore changes all tests that handle `Console`, and a browser has no input.
-2. **Which operations that are "open" above are worth having?** An operation is added when a program needs it.
-3. **Can a function be limited to a part of an effect,** such as only reading files? Today, it needs its own smaller effect, and a handler that uses `Files`.
-4. **Does `Files` wait for `Async`?** Without it, a program can use files earlier, but a large file holds up everything else.
+1. **Which operations that are "open" above are worth having?** An operation is added when a program needs it.
+2. **Can a function be limited to a part of an effect,** such as only reading files? Today, it needs its own smaller effect, and a handler that uses `Files`.
+3. **Does `Files` wait for `Async`?** Without it, a program can use files earlier, but a large file holds up everything else.
+
+`Console` is one effect for reading and writing (`PRG-11`). A handler needs a clause for every operation (`EFF-39`), so a test that handles `Console` has four clauses.
