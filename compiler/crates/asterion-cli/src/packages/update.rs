@@ -6,6 +6,7 @@ use std::collections::BTreeSet;
 use std::io::{self, Write};
 use std::path::Path;
 use std::process::ExitCode;
+use std::slice;
 
 use crate::packages::lock::{self, Entry, Fetched, Mode};
 use crate::packages::{git, manifest, search};
@@ -122,6 +123,12 @@ fn moved(
             return Ok(None);
         }
     };
+    // The copy of the earlier commit can have changed since it was fetched (PKG-08).
+    let entries = slice::from_ref(before);
+    if let Err(problem) = lock::check_checkout(program, entries, &before.commit, &checkout) {
+        writeln!(err, "{problem}")?;
+        return Ok(None);
+    }
     let earlier = git::folder_in(&checkout, &before.commit);
     let now = publish::state(&package.folder, Mode::Leave, err)?;
     let before = publish::state(&earlier, Mode::Leave, err)?;

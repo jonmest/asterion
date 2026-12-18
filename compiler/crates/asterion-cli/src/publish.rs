@@ -164,13 +164,33 @@ pub(crate) fn not_yet(err: &mut impl Write) -> io::Result<ExitCode> {
 
 #[cfg(test)]
 mod tests {
-    use asterion_compile::{Change, Number};
+    use asterion_compile::{Change, Number, Surface};
 
-    use super::Comparison;
+    use super::{CompareError, Comparison, State, too_low};
     use crate::packages::version::Version;
 
     fn version(text: &str) -> Version {
         Version::parse(text).unwrap()
+    }
+
+    // [PKG-13]
+    #[test]
+    fn a_state_without_a_version_is_not_compared() {
+        let state = |version: Option<&str>| State {
+            surface: Surface::default(),
+            version: version.map(self::version),
+        };
+        let with = state(Some("1.0.0"));
+        let without = state(None);
+        assert_eq!(
+            too_low(&with, &without).err(),
+            Some(CompareError::NoVersion)
+        );
+        assert_eq!(
+            too_low(&without, &with).err(),
+            Some(CompareError::NoVersion)
+        );
+        assert!(too_low(&with, &with).is_ok_and(|found| found.is_none()));
     }
 
     // [PKG-14]

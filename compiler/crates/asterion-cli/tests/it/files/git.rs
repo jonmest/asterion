@@ -428,35 +428,6 @@ fn moving_back_to_new_foreign_code_is_not_accepted_silently() {
     assert!(world.lock().contains(&earlier));
 }
 
-// [PKG-13]
-#[test]
-fn an_earlier_commit_without_a_version_is_reported() {
-    let world = World::new("git_earlier_no_version");
-    let no_version = commit_of(
-        &world.repository,
-        "",
-        "pub fn answer() -> i32 { 1 }\npub fn extra() -> i32 { 2 }\n",
-    );
-    let versioned = commit_of(
-        &world.repository,
-        "version = \"1.0.0\"\n",
-        "pub fn answer() -> i32 { 1 }\n",
-    );
-    world.depend_on(&versioned);
-    assert_eq!(world.run(), "1\n");
-    let lock = world.lock().replace(&versioned, &no_version);
-    fs::write(world.folder.join("shop/asterion.lock"), lock).unwrap();
-    let update = world.asterion("update");
-    assert_eq!(update.status.code(), Some(1));
-    let errors = String::from_utf8(update.stderr).unwrap();
-    let errors = errors.replace(&format!("{}/", world.folder.display()), "");
-    assert_eq!(
-        errors,
-        "shop/asterion.toml: the dependency `json` comes from Git, so its `asterion.toml` needs \
-         a `version`, such as `version = \"0.1.0\"`\n"
-    );
-}
-
 // [PKG-08]
 #[test]
 fn a_lock_file_with_another_version_is_rejected() {
@@ -585,6 +556,27 @@ fn a_changed_commit_is_rejected_before_its_manifest_is_read() {
             .starts_with("the files of `json` are not those that `asterion.lock` was written for"),
         "{problem}"
     );
+}
+
+// [PKG-08], [PKG-17]
+#[test]
+fn an_update_does_not_compare_with_a_changed_copy_of_the_earlier_commit() {
+    let world = World::new("git_update_changed_earlier");
+    let first = commit(&world.repository, 1);
+    world.depend_on(&first);
+    assert_eq!(world.run(), "1\n");
+    let second = commit(&world.repository, 2);
+    fs::write(world.cached(&first).join("src/added.ast"), "").unwrap();
+    world.depend_on(&second);
+    let update = world.asterion("update");
+    assert_eq!(update.status.code(), Some(1));
+    let problem = String::from_utf8(update.stderr).unwrap();
+    assert!(
+        problem
+            .starts_with("the files of `json` are not those that `asterion.lock` was written for"),
+        "{problem}"
+    );
+    assert!(world.lock().contains(&first));
 }
 
 #[cfg(unix)]
