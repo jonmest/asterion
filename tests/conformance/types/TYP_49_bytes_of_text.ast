@@ -25,3 +25,18 @@ test "a function of the same name in this module is another one" {
     "abc".byte_len() == 3 && byte_len("abc") == 7 && Wrapped { text: "a" }.text.byte_len() == 1,
   )
 }
+
+test "text becomes its bytes in UTF-8, and back" {
+  assert("".to_bytes() == [] && "aé€".to_bytes() == [97, 195, 169, 226, 130, 172])
+  assert("😀".to_bytes() == [240, 159, 152, 128])
+  assert(String.from_bytes("aé€😀".to_bytes()) == Some("aé€😀"))
+  assert(String.from_bytes([]) == Some(""))
+}
+
+test "bytes that are not UTF-8 are no text" {
+  // A byte that starts nothing, half a character, and half of a pair of UTF-16.
+  assert(String.from_bytes([255]) == None && String.from_bytes([226, 130]) == None)
+  assert(String.from_bytes([237, 160, 128]) == None)
+  // The mark at the start of some files stays.
+  assert(String.from_bytes([239, 187, 191, 97]) == Some("\u{FEFF}a"))
+}

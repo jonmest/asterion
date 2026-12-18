@@ -776,6 +776,8 @@ fn number() does Random fold[u8, i64, ()](perform Random.bytes(7usize), 0i64, |#
 fn byte_len(#0 text: String) byte_length(#0)
 fn chars(#0 text: String) text_chars(#0)
 fn from_chars(#0 characters: Array[Char]) text_from_chars(#0)
+fn to_bytes(#0 text: String) text_bytes(#0)
+fn from_bytes(#0 bytes: Array[u8]) text_from_bytes(#0)
 fn is_empty(#0 text: String) usize.equal(byte_len(#0), 0usize)
 fn contains(#0 text: String, #1 part: String) match find_from(chars(#0), chars(#1), 0usize) {
   Some{_0: _} => true

@@ -4,6 +4,8 @@ extern "intrinsic" {
   fn byte_length(text: String) -> usize does ()
   fn text_chars(text: String) -> Array[Char] does ()
   fn text_from_chars(characters: Array[Char]) -> String does ()
+  fn text_bytes(text: String) -> Array[u8] does ()
+  fn text_from_bytes(bytes: Array[u8]) -> Option[String] does ()
 }
 
 /// How many bytes the text needs in UTF-8. That is not the number of its characters.
@@ -14,6 +16,12 @@ pub fn chars(text: String) -> Array[Char] { text_chars(text) }
 
 /// A text made of the characters, in order.
 pub fn from_chars(characters: Array[Char]) -> String { text_from_chars(characters) }
+
+/// The bytes of the text in UTF-8.
+pub fn to_bytes(text: String) -> Array[u8] { text_bytes(text) }
+
+/// The text that the bytes are in UTF-8. `None` if they are not UTF-8.
+pub fn from_bytes(bytes: Array[u8]) -> Option[String] { text_from_bytes(bytes) }
 
 /// Whether the text has no characters.
 pub fn is_empty(text: String) -> Bool { text.byte_len() == 0 }

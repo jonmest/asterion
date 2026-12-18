@@ -622,6 +622,15 @@ const $ = (() => {
     byte_length: (text) => new TextEncoder().encode(text).length,
     text_chars: (text) => Array.from(text),
     text_from_chars: (characters) => characters.join(""),
+    text_bytes: (text) => Array.from(new TextEncoder().encode(text)),
+    text_from_bytes: (bytes) => {
+      try {
+        const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+        return { tag: "Some", _0: text.decode(Uint8Array.from(bytes)) };
+      } catch {
+        return { tag: "None" };
+      }
+    },
     is_whole_number: (text) => /^-?[0-9]+$/.test(text),
     ...readings,
     ...conversions,

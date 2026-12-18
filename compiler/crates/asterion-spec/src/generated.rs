@@ -186,7 +186,7 @@ impl SpecRule {
     /// `TYP-48`
     pub const TYP_48: Self = Self { id: "TYP-48", text: "**Bits:** Bit operations are functions (`bit_and`, `bit_or`, `bit_xor`, `bit_not`, `shift_left`, `shift_right`). Shifting by the type's width or more panics." };
     /// `TYP-49`
-    pub const TYP_49: Self = Self { id: "TYP-49", text: "`String` has no `len()` and cannot be indexed, because both are ambiguous for Unicode text. It offers `byte_len()`, `chars()`, and search and split functions. Strings are compared by Unicode scalar values, on JS as well." };
+    pub const TYP_49: Self = Self { id: "TYP-49", text: "`String` has no `len()` and cannot be indexed, because both are ambiguous for Unicode text. It offers `byte_len()`, `chars()`, `to_bytes()` for its bytes in UTF-8, and search and split functions. `String.from_bytes(bytes)` returns the text for bytes that are UTF-8, and `None` for others. Strings are compared by Unicode scalar values, on JS as well." };
     /// `TYP-50`
     pub const TYP_50: Self = Self { id: "TYP-50", text: "`Display` produces text for people and `Debug` for developers. The `Display` text of a whole number is its decimal digits, with `-` before a negative one. That of a floating-point number is the shortest one that gives the same number and has a `.` or an exponent, such as `1.0`, `0.1`, or `1e21`. Numbers of 10^21 and more, and those below 10^-6, have an exponent. The others are `NaN`, `Infinity`, and `-Infinity`. That of a `Bool` is `true` or `false`, and a `Char` or `String` is its own text. `Debug` text looks like the code that creates the value, such as `Order { id: 1, name: \"a\" }`, `Circle(1)`, or `[1, 2]`. A `String` is in quotes there, with the escapes of `[LEX-16]`, and a `Char` as in `[LEX-15]`." };
     /// `EFF-01`
