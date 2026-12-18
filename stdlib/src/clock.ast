@@ -6,7 +6,7 @@ pub opaque type Time = i64
 
 /// A length of time, in milliseconds. It is never negative.
 pub opaque type Duration = i64
-  deriving (Eq, Ord, Debug)
+  deriving (Eq, Ord)
 
 /// The current time.
 pub effect Clock {
@@ -30,6 +30,7 @@ pub type Weekday =
 pub type TimeError = { text: String, problem: TimeProblem }
   deriving (Eq, Debug)
 
+/// The kind of problem with text that cannot be read as a `Time`.
 pub type TimeProblem =
   /// The text is not a time of RFC 3339, such as `2026-12-18T19:31:52.004Z`.
   | NotATime
@@ -65,6 +66,60 @@ pub fn seconds(count: local i64) -> Duration { Duration(if count < 0 { 0 } else 
 pub fn to_millis(duration: local Duration) -> i64 {
   let Duration(count) = duration
   count
+}
+
+/// The two largest units of the length that are not zero, such as `1m 30s`.
+impl Display for Duration {
+  fn display(self) -> String { duration_text(self) }
+}
+
+/// The same text, as for `Time`.
+impl Debug for Duration {
+  fn debug(self) -> String { "${self}" }
+}
+
+/// The text of a duration with the largest two units that are not zero.
+fn duration_text(duration: local Duration) -> String {
+  let millis = duration.to_millis()
+  if millis < 1000 { return "${millis}ms" }
+  if millis < 60000 { return seconds_text(millis) }
+  if millis < 3600000 { return minutes_text(millis) }
+  if millis < 86400000 { return hours_text(millis) }
+  let days = millis / 86400000
+  let hours = millis % 86400000 / 3600000
+  if hours == 0 { "${days}d" } else { "${days}d ${hours}h" }
+}
+
+/// The text of a duration of at least one second but less than one minute.
+fn seconds_text(millis: local i64) -> String {
+  let seconds = millis / 1000
+  let rest = millis % 1000
+  if rest == 0 {
+    "${seconds}s"
+  } else {
+    let fraction = if rest % 100 == 0 {
+      "${rest / 100}"
+    } else if rest % 10 == 0 {
+      padded(rest / 10, 2)
+    } else {
+      padded(rest, 3)
+    }
+    "${seconds}.${fraction}s"
+  }
+}
+
+/// The text of a duration of at least one minute but less than one hour.
+fn minutes_text(millis: local i64) -> String {
+  let minutes = millis / 60000
+  let seconds = millis % 60000 / 1000
+  if seconds == 0 { "${minutes}m" } else { "${minutes}m ${seconds}s" }
+}
+
+/// The text of a duration of at least one hour but less than one day.
+fn hours_text(millis: local i64) -> String {
+  let hours = millis / 3600000
+  let minutes = millis % 3600000 / 60000
+  if minutes == 0 { "${hours}h" } else { "${hours}h ${minutes}m" }
 }
 
 impl Add for Duration {

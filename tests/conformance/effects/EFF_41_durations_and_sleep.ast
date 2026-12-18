@@ -20,7 +20,7 @@ test "Duration supports Eq, Ord, Debug, and Add" {
   assert(short < long)
   assert(long > short)
   assert(short + Duration.millis(990) == long)
-  assert(Debug.debug(short) == "10")
+  assert(Debug.debug(short) == "10ms")
 }
 
 fn retry[T, X](attempts: i32, action: fn() -> T does (Async, Fail[X])) -> T does (Async, Fail[X]) {

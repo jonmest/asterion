@@ -80,6 +80,7 @@ pub fn field(json: local Json, name: local String) -> Option[Json] {
 
 /// Types whose values can be written as JSON (TYP-26).
 pub trait Encode {
+  /// Returns the JSON value of `self`.
   fn encode(self) -> Json
 
   /// Whether the type is `String`, or an opaque type around it, so that a value can be the name of
@@ -93,6 +94,8 @@ pub trait Encode {
 
 /// Types whose values can be read from JSON (TYP-26).
 pub trait Decode {
+  /// Reads a value of this type from `json`. Fails with `DecodeError` if `json` is not a value of
+  /// this type.
   fn decode(json: Json) -> Self does Fail[DecodeError]
 
   /// The same as `Encode.is_text`.

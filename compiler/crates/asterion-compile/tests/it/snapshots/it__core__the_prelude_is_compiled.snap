@@ -2428,6 +2428,66 @@ fn to_millis(#0 duration: Duration) {
   let wrapped(#1 count: i64) = #0
   #1
 }
+fn impl Display for Duration.display(#0 self: Duration) duration_text(#0)
+fn impl Debug for Duration.debug(#0 self: Duration) join(impl Display for Duration.display(#0))
+fn duration_text(#0 duration: Duration) {
+  let #1 millis: i64 = to_millis(#0)
+  match i64.less(#1, 1000i64) {
+    true => return join(i64.text(#1), "ms")
+    false => ()
+  }
+  match i64.less(#1, 60000i64) {
+    true => return seconds_text(#1)
+    false => ()
+  }
+  match i64.less(#1, 3600000i64) {
+    true => return minutes_text(#1)
+    false => ()
+  }
+  match i64.less(#1, 86400000i64) {
+    true => return hours_text(#1)
+    false => ()
+  }
+  let #2 days: i64 = i64.divide(#1, 86400000i64)
+  let #3 hours: i64 = i64.divide(i64.remainder(#1, 86400000i64), 3600000i64)
+  match i64.equal(#3, 0i64) {
+    true => join(i64.text(#2), "d")
+    false => join(i64.text(#2), "d ", i64.text(#3), "h")
+  }
+}
+fn seconds_text(#0 millis: i64) {
+  let #1 seconds: i64 = i64.divide(#0, 1000i64)
+  let #2 rest: i64 = i64.remainder(#0, 1000i64)
+  match i64.equal(#2, 0i64) {
+    true => join(i64.text(#1), "s")
+    false => {
+      let #3 fraction: String = match i64.equal(i64.remainder(#2, 100i64), 0i64) {
+        true => join(i64.text(i64.divide(#2, 100i64)))
+        false => match i64.equal(i64.remainder(#2, 10i64), 0i64) {
+          true => padded(i64.divide(#2, 10i64), 2usize)
+          false => padded(#2, 3usize)
+        }
+      }
+      join(i64.text(#1), ".", #3, "s")
+    }
+  }
+}
+fn minutes_text(#0 millis: i64) {
+  let #1 minutes: i64 = i64.divide(#0, 60000i64)
+  let #2 seconds: i64 = i64.divide(i64.remainder(#0, 60000i64), 1000i64)
+  match i64.equal(#2, 0i64) {
+    true => join(i64.text(#1), "m")
+    false => join(i64.text(#1), "m ", i64.text(#2), "s")
+  }
+}
+fn hours_text(#0 millis: i64) {
+  let #1 hours: i64 = i64.divide(#0, 3600000i64)
+  let #2 minutes: i64 = i64.divide(i64.remainder(#0, 3600000i64), 60000i64)
+  match i64.equal(#2, 0i64) {
+    true => join(i64.text(#1), "h")
+    false => join(i64.text(#1), "h ", i64.text(#2), "m")
+  }
+}
 fn impl Add for Duration.add(#0 self: Duration, #1 other: Duration) Duration(i64.add(to_millis(#0), to_millis(#1)))
 fn plus(#0 time: Time, #1 duration: Duration) Time(i64.add(unix_millis(#0), to_millis(#1)))
 fn since(#0 later: Time, #1 earlier: Time) millis(i64.subtract(unix_millis(#0), unix_millis(#1)))
@@ -6002,9 +6062,6 @@ impl Ord for Duration {
   compare = impl Ord for i64.compare
   Eq = impl Eq for Duration
 }
-impl Debug for Duration {
-  debug = impl Debug for i64.debug
-}
 impl Eq for Weekday {
   eq = impl Eq for Weekday.eq
 }
@@ -6029,6 +6086,12 @@ impl Debug for TimeProblem {
 }
 impl Display for TimeError {
   display = impl Display for TimeError.display
+}
+impl Display for Duration {
+  display = impl Display for Duration.display
+}
+impl Debug for Duration {
+  debug = impl Debug for Duration.debug
 }
 impl Add for Duration {
   add = impl Add for Duration.add

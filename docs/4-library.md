@@ -329,7 +329,7 @@ fn to_digit(character: local Char) -> Option[u32]
 The time of the system, and moments as text and as dates in UTC.
 
 - `Time`, an opaque type. A moment: the milliseconds since the start of 1970 in UTC. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Encode`, `Decode`.
-- `Duration`, an opaque type. A length of time, in milliseconds. It is never negative. Traits: `Eq`, `Ord`, `Add`, `Debug`.
+- `Duration`, an opaque type. A length of time, in milliseconds. It is never negative. Traits: `Eq`, `Ord`, `Add`, `Display`, `Debug`.
 
 ```ml
 /// The current time.
@@ -356,6 +356,7 @@ pub type TimeError = { text: String, problem: TimeProblem }
   deriving (Eq, Debug)
 // Traits: Eq, Display, Debug
 
+/// The kind of problem with text that cannot be read as a `Time`.
 pub type TimeProblem =
   /// The text is not a time of RFC 3339, such as `2026-12-18T19:31:52.004Z`.
   | NotATime
@@ -653,10 +654,15 @@ pub type FileError = { path: String, problem: FileProblem }
   deriving (Eq, Debug)
 // Traits: Eq, Display, Debug
 
+/// The kind of problem that a file or folder operation can have.
 pub type FileProblem =
+  /// There is no file or folder at the path.
   | NotFound
+  /// The program may not use the path in this way.
   | NotAllowed
+  /// The path is a folder, where a file was needed.
   | IsFolder
+  /// Something is already at the path.
   | Exists
   /// The content is not UTF-8.
   | NotText
@@ -1245,6 +1251,7 @@ pub type DecodeError = {
 
 /// Types whose values can be written as JSON (TYP-26).
 pub trait Encode {
+  /// Returns the JSON value of `self`.
   fn encode(self) -> Json
 
   /// Whether the type is `String`, or an opaque type around it, so that a value can be the name of
@@ -1258,6 +1265,8 @@ pub trait Encode {
 
 /// Types whose values can be read from JSON (TYP-26).
 pub trait Decode {
+  /// Reads a value of this type from `json`. Fails with `DecodeError` if `json` is not a value of
+  /// this type.
   fn decode(json: Json) -> Self does Fail[DecodeError]
 
   /// The same as `Encode.is_text`.

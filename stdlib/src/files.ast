@@ -34,10 +34,15 @@ pub type Info = { size: u64, changed: Time, is_folder: Bool }
 pub type FileError = { path: String, problem: FileProblem }
   deriving (Eq, Debug)
 
+/// The kind of problem that a file or folder operation can have.
 pub type FileProblem =
+  /// There is no file or folder at the path.
   | NotFound
+  /// The program may not use the path in this way.
   | NotAllowed
+  /// The path is a folder, where a file was needed.
   | IsFolder
+  /// Something is already at the path.
   | Exists
   /// The content is not UTF-8.
   | NotText
