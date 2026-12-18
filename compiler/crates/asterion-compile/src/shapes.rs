@@ -2,9 +2,10 @@
 //! other packages can name them.
 
 use asterion_resolve::{
-    EffectRef, ParamId, Row, Signature, SignatureKind, TypeDefinition, TypeId, TypeRef,
+    EffectRef, FunctionType, Located, ParamId, Row, Signature, SignatureKind, TypeDefinition,
+    TypeId, TypeRef,
 };
-use asterion_span::ItemId;
+use asterion_span::{ItemId, NodeId};
 
 /// The type that an alias stands for, with the signature that its types belong to.
 pub(crate) struct Alias {
@@ -238,5 +239,175 @@ fn nameable_row(
                 .arguments
                 .iter()
                 .all(|argument| nameable_type_in(signature, *argument, is_public, alias_of, seen))
+    })
+}
+
+/// Which aliases are replaced.
+pub(crate) struct Hidden<'view> {
+    /// Whether other packages cannot name the declaration.
+    pub(crate) is_hidden: &'view dyn Fn(ItemId) -> bool,
+    pub(crate) alias_of: &'view dyn Fn(ItemId) -> Option<Alias>,
+}
+
+/// The type `ty` of `signature` without hidden aliases. Its parts are added to `signature`.
+pub(crate) fn expand(signature: &mut Signature, ty: TypeId, hidden: &Hidden<'_>) -> TypeId {
+    expand_in(signature, ty, hidden, &mut Vec::new())
+}
+
+fn expand_in(
+    signature: &mut Signature,
+    ty: TypeId,
+    hidden: &Hidden<'_>,
+    inside: &mut Vec<ItemId>,
+) -> TypeId {
+    let Located { content, node } = signature.types[ty].clone();
+    let mut expand = |ty: TypeId| expand_in(signature, ty, hidden, inside);
+    let content = match content {
+        TypeRef::Error(_) | TypeRef::Primitive(_) | TypeRef::Param(_) | TypeRef::Associated(..) => {
+            return ty;
+        }
+        TypeRef::Named(item, arguments) => {
+            let arguments: Box<[TypeId]> = arguments.iter().map(|ty| expand(*ty)).collect();
+            let named = Named {
+                item,
+                arguments: &arguments,
+                node,
+            };
+            if let Some(target) = target_of(signature, &named, hidden, inside) {
+                return target;
+            }
+            TypeRef::Named(item, arguments)
+        }
+        TypeRef::Array(element) => TypeRef::Array(expand(element)),
+        TypeRef::Own(own) => TypeRef::Own(expand(own)),
+        TypeRef::Chosen(own, item, name) => TypeRef::Chosen(expand(own), item, name),
+        TypeRef::WithModes(modes, inner) => TypeRef::WithModes(modes, expand(inner)),
+        TypeRef::Tuple(parts) => TypeRef::Tuple(parts.iter().map(|ty| expand(*ty)).collect()),
+        TypeRef::Function(function) => TypeRef::Function(Box::new(FunctionType {
+            parameters: function.parameters.iter().map(|ty| expand(*ty)).collect(),
+            result: expand(function.result),
+            effects: with_arguments(&function.effects, &mut expand),
+        })),
+        TypeRef::Row(row) => TypeRef::Row(with_arguments(&row, &mut expand)),
+    };
+    signature.types.alloc(Located { content, node })
+}
+
+/// A row whose type arguments went through `change`.
+fn with_arguments(row: &Row, change: &mut dyn FnMut(TypeId) -> TypeId) -> Row {
+    let effects = row.effects.iter().map(|effect| EffectRef {
+        effect: effect.effect,
+        arguments: effect.arguments.iter().map(|ty| change(*ty)).collect(),
+        node: effect.node,
+    });
+    Row {
+        effects: effects.collect(),
+        variable: row.variable,
+        error: row.error,
+    }
+}
+
+/// A named type with its arguments, which are in the signature that is changed.
+struct Named<'types> {
+    item: ItemId,
+    arguments: &'types [TypeId],
+    node: NodeId,
+}
+
+/// What a hidden alias stands for with these arguments. `None` if `named` is no such alias, or
+/// if it cannot be written without it.
+fn target_of(
+    signature: &mut Signature,
+    named: &Named<'_>,
+    hidden: &Hidden<'_>,
+    inside: &mut Vec<ItemId>,
+) -> Option<TypeId> {
+    let item = named.item;
+    if !(hidden.is_hidden)(item) || inside.contains(&item) {
+        return None;
+    }
+    let alias = (hidden.alias_of)(item)?;
+    let copied = copy(signature, &alias.signature, alias.target, named)?;
+    inside.push(item);
+    let target = expand_in(signature, copied, hidden, inside);
+    inside.pop();
+    Some(target)
+}
+
+/// Copies the type `ty` of the alias `from` into `to`, with the arguments of `named` for its
+/// type parameters.
+fn copy(to: &mut Signature, from: &Signature, ty: TypeId, named: &Named<'_>) -> Option<TypeId> {
+    let mut all = |types: &[TypeId]| {
+        let types = types.iter().map(|ty| copy(to, from, *ty, named));
+        types.collect::<Option<Box<[TypeId]>>>()
+    };
+    let content = match &from.types[ty].content {
+        TypeRef::Error(error) => TypeRef::Error(*error),
+        TypeRef::Primitive(primitive) => TypeRef::Primitive(*primitive),
+        TypeRef::Param(parameter) => return named.arguments.get(parameter.position()).copied(),
+        TypeRef::Associated(parameter, name) => {
+            let argument = *named.arguments.get(parameter.position())?;
+            let TypeRef::Param(argument) = to.types[argument].content else {
+                return None;
+            };
+            TypeRef::Associated(argument, *name)
+        }
+        // An alias is not in an implementation, so it has no `Self`.
+        TypeRef::Own(_) | TypeRef::Chosen(..) => return None,
+        TypeRef::Named(item, arguments) => TypeRef::Named(*item, all(arguments)?),
+        TypeRef::Array(element) => TypeRef::Array(copy(to, from, *element, named)?),
+        TypeRef::WithModes(modes, inner) => {
+            TypeRef::WithModes(modes.clone(), copy(to, from, *inner, named)?)
+        }
+        TypeRef::Tuple(parts) => TypeRef::Tuple(all(parts)?),
+        TypeRef::Function(function) => TypeRef::Function(Box::new(FunctionType {
+            parameters: all(&function.parameters)?.into_vec(),
+            result: copy(to, from, function.result, named)?,
+            effects: copy_row(to, from, &function.effects, named)?,
+        })),
+        TypeRef::Row(row) => TypeRef::Row(copy_row(to, from, row, named)?),
+    };
+    let node = named.node;
+    Some(to.types.alloc(Located { content, node }))
+}
+
+/// Copies a row of the alias `from`. A type parameter for further effects becomes the effects of
+/// its argument.
+fn copy_row(to: &mut Signature, from: &Signature, row: &Row, named: &Named<'_>) -> Option<Row> {
+    let mut effects = Vec::new();
+    for effect in &row.effects {
+        let arguments = effect.arguments.iter();
+        let arguments = arguments.map(|ty| copy(to, from, *ty, named));
+        effects.push(EffectRef {
+            effect: effect.effect,
+            arguments: arguments.collect::<Option<_>>()?,
+            node: named.node,
+        });
+    }
+    let mut variable = None;
+    if let Some(parameter) = row.variable {
+        let argument = *named.arguments.get(parameter.position())?;
+        match &to.types[argument].content {
+            TypeRef::Param(argument) => variable = Some(*argument),
+            TypeRef::Row(more) => {
+                effects.extend(more.effects.iter().cloned());
+                variable = more.variable;
+            }
+            TypeRef::Error(_)
+            | TypeRef::Primitive(_)
+            | TypeRef::Array(_)
+            | TypeRef::Named(..)
+            | TypeRef::Associated(..)
+            | TypeRef::Own(_)
+            | TypeRef::Chosen(..)
+            | TypeRef::Tuple(_)
+            | TypeRef::Function(_)
+            | TypeRef::WithModes(..) => return None,
+        }
+    }
+    Some(Row {
+        effects: effects.into(),
+        variable,
+        error: row.error,
     })
 }

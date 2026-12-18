@@ -253,6 +253,33 @@ fn an_implementation_for_a_private_alias_of_a_public_type_is_public() {
 
 // [PKG-14]
 #[test]
+fn an_alias_that_others_cannot_name_is_the_type_that_it_stands_for() {
+    let base = "pub trait Run { fn run(self) -> i32 }\n";
+    let same = |with_alias: &str, without: &str| {
+        let (old, new) = (format!("{base}{with_alias}"), format!("{base}{without}"));
+        assert_eq!(changes(&old, &new), (Number::Third, Vec::new()));
+        assert_eq!(changes(&new, &old), (Number::Third, Vec::new()));
+    };
+    same(
+        "type Hidden = i32\nimpl Run for Hidden { fn run(self) -> i32 { 1 } }\n",
+        "impl Run for i32 { fn run(self) -> i32 { 1 } }\n",
+    );
+    // An argument that the alias does not use is not part of the type.
+    same(
+        "type Secret = { x: i32 }\ntype Phantom[A] = i32\n\
+         impl Run for Phantom[Secret] { fn run(self) -> i32 { 1 } }\n",
+        "impl Run for i32 { fn run(self) -> i32 { 1 } }\n",
+    );
+    // The type parameters are counted in the type itself.
+    same(
+        "type Flip[A, B] = (B, A)\n\
+         impl[X: Eq, Y: Debug] Run for Flip[X, Y] { fn run(self) -> i32 { 1 } }\n",
+        "impl[X: Eq, Y: Debug] Run for (Y, X) { fn run(self) -> i32 { 1 } }\n",
+    );
+}
+
+// [PKG-14]
+#[test]
 fn giving_a_trait_function_a_default_body_breaks_nobody() {
     let required = "pub trait Show { fn show(self) -> String }";
     let default = "pub trait Show { fn show(self) -> String { \"\" } }";
@@ -484,4 +511,40 @@ fn a_dependency_in_public_declarations_cannot_move_to_an_incompatible_version() 
     let inside = "import money with Money\n\npub fn price() -> i32 { Money { cents: 1 }.cents }\n";
     let changes = with_dependency(inside, "2.x").changes_since(&with_dependency(inside, "1.x"));
     assert_eq!(changes, []);
+}
+
+// [PKG-14]
+#[test]
+fn a_dependency_in_an_effect_row_of_a_public_function_type_is_public() {
+    let public = "import money with Money\n\n\
+                  pub fn run(work: fn() -> Unit does Fail[Money]) -> Unit { () }\n";
+    let changes = with_dependency(public, "2.x").changes_since(&with_dependency(public, "1.x"));
+    assert_eq!(asterion_compile::number(&changes), Number::First);
+    let reasons: Vec<_> = changes.into_iter().map(|change| change.reason).collect();
+    assert_eq!(
+        reasons,
+        ["`money`, whose declarations are part of the public ones, moved from 1.x to 2.x"]
+    );
+}
+
+// [PKG-14]
+#[test]
+fn a_dependency_named_only_by_a_private_function_is_not_public() {
+    let private = "import money with Money\n\nfn price() -> Money { Money { cents: 1 } }\n";
+    let changes = with_dependency(private, "2.x").changes_since(&with_dependency(private, "1.x"));
+    assert_eq!(changes, []);
+}
+
+// [PKG-14]
+#[test]
+fn a_dependency_behind_a_private_alias_of_an_implementation_is_public() {
+    let code = "import money with Money\n\ntype Hidden = Money\n\
+                pub trait Run { fn run(self) -> i32 }\n\
+                impl Run for Hidden { fn run(self) -> i32 { 1 } }\n";
+    let changes = with_dependency(code, "2.x").changes_since(&with_dependency(code, "1.x"));
+    let reasons: Vec<_> = changes.into_iter().map(|change| change.reason).collect();
+    assert_eq!(
+        reasons,
+        ["`money`, whose declarations are part of the public ones, moved from 1.x to 2.x"]
+    );
 }

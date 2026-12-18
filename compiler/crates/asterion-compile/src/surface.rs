@@ -12,7 +12,7 @@ use asterion_resolve::{
 use asterion_span::ItemId;
 
 use crate::project::Project;
-use crate::shapes;
+use crate::shapes::{self, Hidden};
 
 /// The public declarations of a package. Names of type parameters and the order of effects are
 /// left out, because they do not matter to code that uses the package.
@@ -204,6 +204,8 @@ impl Writer<'_, '_> {
             .into_iter()
             .map(|(name, arguments)| format!("{name}{arguments}"))
             .collect();
+        // Naming an effect twice means the same as naming it once.
+        written.dedup();
         let variable = row.variable.iter();
         written.extend(variable.map(|variable| format!("#{}", self.param(*variable).position())));
         written
@@ -356,23 +358,38 @@ impl Writer<'_, '_> {
         let of = implementation.of.ok()?;
         let is_public = |id| self.view.is_public(id);
         let alias_of = |item| shapes::alias_of(self.view.signatures, item);
-        let target_is_public =
-            shapes::nameable_type(self.signature, implementation.target, &is_public, &alias_of);
+        // An alias that other packages cannot name is the type that it stands for.
+        let is_hidden = |id| !self.view.is_public(id);
+        let hidden = Hidden {
+            is_hidden: &is_hidden,
+            alias_of: &alias_of,
+        };
+        let mut signature = self.signature.clone();
+        let target = shapes::expand(&mut signature, implementation.target, &hidden);
+        let chosen = implementation.types.iter();
+        let chosen = chosen.map(|binding| (binding.name, binding.ty));
+        let chosen: Vec<_> = chosen
+            .map(|(name, ty)| (name, shapes::expand(&mut signature, ty, &hidden)))
+            .collect();
+        let target_is_public = shapes::nameable_type(&signature, target, &is_public, &alias_of);
         if !self.view.is_public(of) || !target_is_public {
             return None;
         }
-        let writer = self.canonical_writer(implementation);
-        let target = writer.ty(implementation.target);
-        let name = format!("impl {} for {target}", self.view.name(of));
-        let types = implementation.types.iter().map(|binding| {
-            let name = self.view.project.text(binding.name);
-            format!("type {name} = {}", writer.ty(binding.ty))
-        });
         let name_of = |id| self.view.name(id);
-        let order = shapes::parameter_order(self.signature, implementation.target, &name_of);
+        let order = shapes::parameter_order(&signature, target, &name_of);
+        let writer = Writer {
+            view: self.view,
+            signature: &signature,
+            params: positions(&order),
+        };
+        let name = format!("impl {} for {}", self.view.name(of), writer.ty(target));
+        let types = chosen.iter().map(|(name, ty)| {
+            let name = self.view.project.text(*name);
+            format!("type {name} = {}", writer.ty(*ty))
+        });
         let generics: Vec<Generic> = order
             .iter()
-            .filter_map(|old| self.signature.generics.get(old.position()).cloned())
+            .filter_map(|old| signature.generics.get(old.position()).cloned())
             .collect();
         let generics = writer.generics(&generics);
         Some((
@@ -380,25 +397,18 @@ impl Writer<'_, '_> {
             format!("impl{generics} {{ {} }}", sorted(types).join("; ")),
         ))
     }
+}
 
-    /// The same writer, with the type parameters of an implementation put in the order in which
-    /// they first appear in its target type.
-    fn canonical_writer(&self, implementation: &Implementation) -> Self {
-        let name_of = |id| self.view.name(id);
-        let order = shapes::parameter_order(self.signature, implementation.target, &name_of);
-        let mut params = vec![ParamId::new(0); order.len()];
-        for (new, old) in order.iter().enumerate() {
-            let Some(slot) = params.get_mut(old.position()) else {
-                continue;
-            };
-            *slot = ParamId::new(new);
-        }
-        Self {
-            view: self.view,
-            signature: self.signature,
-            params,
-        }
+/// Where each type parameter goes when they are put in this order.
+fn positions(order: &[ParamId]) -> Vec<ParamId> {
+    let mut params = vec![ParamId::new(0); order.len()];
+    for (new, old) in order.iter().enumerate() {
+        let Some(slot) = params.get_mut(old.position()) else {
+            continue;
+        };
+        *slot = ParamId::new(new);
     }
+    params
 }
 
 fn mode_name(mode: Mode) -> &'static str {
