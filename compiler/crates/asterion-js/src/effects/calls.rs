@@ -59,6 +59,10 @@ impl Code<'_> {
         depth: usize,
     ) -> String {
         let args = self.list(arguments, depth);
+        if function == BuiltIn::HttpCallHandler {
+            let handlers = self.handlers(effects);
+            return format!("yield* $.{}({args}, {handlers})", function.name());
+        }
         let BuiltIn::Async(operation) = function else {
             return format!("$.{}({args})", function.name());
         };

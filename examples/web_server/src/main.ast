@@ -1,0 +1,74 @@
+//! A small web server with a greeting, a counter, and 404.
+//!
+//! Run it with `asterion run examples/web_server`, then open `http://127.0.0.1:8081/hello?name=Ada`.
+
+import std/async with Async
+import std/http with HttpError, HttpServer, Request, Response
+
+/// A number that the server remembers between requests.
+pub effect Counter {
+  fn next() -> i32
+}
+
+/// Runs `body` with a counter that starts at 1.
+pub fn with_counter[T, E](body: fn() -> T does (Counter, E)) -> T does E {
+  let mut count = 0
+  handle body() {
+    Counter.next() => {
+      count = count + 1
+      resume(count)
+    }
+  }
+}
+
+/// Answers `/hello`, `/count`, and every other path with 404.
+pub fn answer(request: Request) -> Response does Counter {
+  match http.path(request) {
+    "/hello" => {
+      let name = match http.query(request, "name") {
+        Some(name) => name
+        None => "world"
+      }
+      http.response(200, "hello ${name}")
+    }
+    "/count" => http.response(200, "count ${Counter.next()}")
+    _ => http.response(404, "not found")
+  }
+}
+
+fn main() -> Unit does HttpServer, Async, Fail[HttpError] {
+  with_counter(fn() http.serve("127.0.0.1:8081", answer))
+}
+
+test "the request function answers the three paths directly" {
+  let greetings = with_counter(fn() {
+    (
+      answer(http.request(Get, "/hello?name=Ada%20Lovelace")),
+      answer(http.request(Get, "/hello")),
+      answer(http.request(Get, "/missing")),
+    )
+  })
+  let (named, unnamed, missing) = greetings
+  assert(named.status == 200)
+  assert((try named.text()) == Ok("hello Ada Lovelace"))
+  assert(unnamed.status == 200)
+  assert((try unnamed.text()) == Ok("hello world"))
+  assert(missing.status == 404)
+  assert((try missing.text()) == Ok("not found"))
+}
+
+test "the handler keeps the counter between requests" {
+  let first = with_counter(fn() answer(http.request(Get, "/count")))
+  assert(first.status == 200)
+  assert((try first.text()) == Ok("count 1"))
+  let (second, third, greeting) = with_counter(fn() {
+    (
+      answer(http.request(Get, "/count")),
+      answer(http.request(Get, "/count")),
+      answer(http.request(Get, "/hello?name=Sam")),
+    )
+  })
+  assert((try second.text()) == Ok("count 1"))
+  assert((try third.text()) == Ok("count 2"))
+  assert((try greeting.text()) == Ok("hello Sam"))
+}

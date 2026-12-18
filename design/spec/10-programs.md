@@ -34,6 +34,7 @@
   | `Files` | File system |
   | `Net` | Network connections |
   | `Http` | Requests to web servers |
+  | `HttpServer` | Answers requests for web servers |
   | `Async` | Waiting |
   | `IO` | Calls to foreign code |
 
@@ -179,7 +180,7 @@ Each effect is in the module of the standard library with its name, such as `std
   pub opaque type Stream = { number: i32, status: u16, headers: Array[Header] }
 
   pub type HttpError = { url: String, problem: HttpProblem }
-  pub type HttpProblem = BadUrl | NoAnswer(String) | NotText
+  pub type HttpProblem = BadUrl | NoAnswer(String) | NotText | InUse | NotAllowed
   ```
 
   | Function | Type |
@@ -255,3 +256,40 @@ Each effect is in the module of the standard library with its name, such as `std
   - `listen` fails with `InUse` if the port is taken and `NotAllowed` if the program may not use it; `connect` fails with `Refused` if nobody listens; `read` and `write` fail with `Closed` if the connection was lost. `BadAddress` says the address cannot be read or its name was not found.
   - The operations wait (`[EFF-20]`): other tasks run meanwhile, and cancelling a task ends its wait. Connections and listeners that are open when `main` ends are closed (`[PRG-05]`).
   - Where a program cannot open such connections, as in a browser, `listen` and `connect` fail with `NotAllowed`. Encrypted connections are not part of this rule; `Http` has them.
+- **[PRG-18]** **A web server:** `HttpServer` answers requests:
+  ```ml
+  pub effect HttpServer {
+    fn listen(address: String) -> Server does Fail[HttpError]
+    fn next(server: local Server) -> Asked does Fail[HttpError]
+    fn answer(asked: Asked, response: Response) -> Unit does Fail[HttpError]
+    fn stop(server: Server) -> Unit
+  }
+
+  pub opaque type Server = { number: i32, address: String }
+  pub opaque type Asked = { number: i32, request: Request, from: String }
+  ```
+
+  | Function | Type |
+  |---|---|
+  | `serve[E]` | `fn(String, kept fn(Request) -> Response does (Async, E)) -> Unit does (HttpServer, Async, Fail[HttpError], E)` |
+  | `response` | `fn(u16, String) -> Response` |
+  | `with_header` | Also of a `Response`: `fn(Response, String, String) -> Response` |
+  | `path`, `query` | `fn(Request) -> String`, and `fn(Request, String) -> Option[String]` |
+  | `request_of`, `from`, `address` | `fn(local Asked) -> Request`, `fn(local Asked) -> String`, `fn(local Server) -> String` |
+  | `server`, `asked` | For an own handler of `HttpServer`: make a server from a number and an address, and a waiting request from a number, a request, and the address it came from |
+
+  ```ml
+  fn main() -> Unit does HttpServer, Async, Fail[HttpError] {
+    http.serve("127.0.0.1:8080", fn(request) {
+      if request.path() == "/hello" { http.response(200, "hello") } else { http.response(404, "not found") }
+    })
+  }
+  ```
+  - These four operations are operations of the effect `HttpServer` in `std/http`; `Http` of `[PRG-16]` is the client. The address is written as for `Net` (`[PRG-17]`), and port 0 lets the system choose; `address(server)` says which.
+  - `listen` starts to take requests. `next` waits for the next request, with its whole body. A request body is read whole, at most 16 MB; a larger one is answered with status 413 and an empty body without reaching the program. A request with a method other than the seven of `Method` is answered with status 501 and an empty body without reaching the program. `answer` sends the response for it; each request is answered once, and answering twice is a panic. `stop` ends the server: requests that are not answered yet get no answer, and using the server afterwards is a panic. An `answer` after `stop` does nothing.
+  - In a `Request` that came in, `url` is the path with the query, as in `/books?id=7`. `path` gives the part before `?`, and `query(request, name)` the first value with that name, with `%` codes and `+` read as the characters they stand for; a `%` code in the query that cannot be read stays as it is.
+  - `serve` listens, and starts a task for each request (`[EFF-21]`) that calls the function and answers with its result. If the function fails or panics, that request is answered with status 500 and an empty body; a failure is written to the standard error output with its `Display` text when that is known, and otherwise saying that a request failed and giving the path of the request; the server goes on; a panic ends the program as every panic does. `serve` ends only by being cancelled or when `listen` or `next` fails, and then stops the server.
+  - `response(status, text)` makes a response with the text as UTF-8 and the header `content-type: text/plain; charset=utf-8`; `with_header` replaces a header with the same name.
+  - `listen` fails with `InUse` if the port is taken, `NotAllowed` if the program may not listen, as in a browser, `BadUrl` if the address cannot be read, and `NoAnswer` with the message of the system for another reason. `HttpProblem` has these variants for it.
+  - The target takes the reading of requests, the versions of HTTP, and connections that stay open from the platform or a library that others maintain. Encryption is not part of this rule: a server that the world can reach stands behind a program that does it.
+

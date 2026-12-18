@@ -222,7 +222,7 @@ fn uses_async_built_in(program: &Program) -> bool {
             matches!(
                 expr,
                 Expr::BuiltIn {
-                    function: BuiltIn::Async(_),
+                    function: BuiltIn::Async(_) | BuiltIn::HttpCallHandler,
                     ..
                 }
             )

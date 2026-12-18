@@ -4,6 +4,9 @@ const $ = (() => {
 
   // Whether the program has a bug, so that nothing else should run.
   let hasPanicked = false;
+  // Whether the code of a test runs now, so that a failure of a server request stays out of the
+  // standard error output of the test runner.
+  let isTesting = false;
   // Whether code of the program runs now, and not only foreign code that it has passed functions to.
   let isRunning = false;
   // The task currently being stepped by a scheduler, or `null` outside of a scheduler.
@@ -750,6 +753,7 @@ const $ = (() => {
     abortAllStreams();
     closeOpenFiles();
     closeOpenNet();
+    closeOpenHttp();
     stopInput();
     printRest();
     if (found === undefined) return;
@@ -1500,6 +1504,7 @@ const $ = (() => {
       abortAllStreams();
       closeOpenFiles();
       closeOpenNet();
+      closeOpenHttp();
       stopInput();
     };
     const pump = (initial = undefined) => {
@@ -1591,6 +1596,7 @@ const $ = (() => {
     abortAllStreams();
     closeOpenFiles();
     closeOpenNet();
+    closeOpenHttp();
     stopInput();
     printRest();
     console.error(`panic: ${message}`);
@@ -2542,10 +2548,376 @@ const $ = (() => {
     openStreams.delete(stream.number);
     stopStream(state);
   };
+  // The web server, which only Node has. A server keeps requests that arrive while nobody waits
+  // for them, in order. Each request body is read whole, at most 16 MB; a larger one is answered
+  // with 413 without reaching the program.
+  const MAX_REQUEST_BODY = 16 * 1024 * 1024;
+  const openServers = new Map();
+  const openAsked = new Map();
+  let lastServer = 0;
+  let lastAsked = 0;
+  const httpModule = () => globalThis.process?.getBuiltinModule?.("node:http");
+  const httpListenProblem = (error) => {
+    const code = error?.code;
+    if (code === "EADDRINUSE") return { tag: "InUse" };
+    if (code === "EACCES" || code === "EPERM") return { tag: "NotAllowed" };
+    if (
+      code === "ENOTFOUND" ||
+      code === "EAI_AGAIN" ||
+      code === "EAI_NONAME" ||
+      code === "EINVAL" ||
+      code === "EADDRNOTAVAIL"
+    ) {
+      return { tag: "BadUrl" };
+    }
+    return { tag: "NoAnswer", _0: netMessage(error) };
+  };
+  const httpMethod = (name) => {
+    switch ((name ?? "GET").toUpperCase()) {
+      case "GET":
+        return { tag: "Get" };
+      case "HEAD":
+        return { tag: "Head" };
+      case "POST":
+        return { tag: "Post" };
+      case "PUT":
+        return { tag: "Put" };
+      case "PATCH":
+        return { tag: "Patch" };
+      case "DELETE":
+        return { tag: "Delete" };
+      case "OPTIONS":
+        return { tag: "Options" };
+      default:
+        return null;
+    }
+  };
+  const httpHeaders = (raw) => {
+    const headers = [];
+    if (!Array.isArray(raw)) return headers;
+    for (let at = 0; at + 1 < raw.length; at += 2) {
+      headers.push({ name: raw[at], value: raw[at + 1] });
+    }
+    return headers;
+  };
+  const httpFrom = (socket) => {
+    const host = socket?.remoteAddress ?? "unknown";
+    return socket?.remotePort === undefined ? host : netAddressText(host, socket.remotePort);
+  };
+  const flattenChunks = (chunks, total) => {
+    const all = new Array(total);
+    let at = 0;
+    for (const chunk of chunks) {
+      for (let position = 0; position < chunk.length; position += 1) {
+        all[at] = chunk[position];
+        at += 1;
+      }
+    }
+    return all;
+  };
+  const wakeServer = (server) => {
+    const waiters = server.waiters;
+    server.waiters = [];
+    for (const waiter of waiters) {
+      if (!waiter.done) {
+        waiter.done = true;
+        waiter.resolve();
+      }
+    }
+  };
+  const dropEntry = (entry) => {
+    if (entry.complete) return;
+    entry.dropped = true;
+    entry.skipped = true;
+    entry.complete = true;
+    entry.chunks = [];
+    if (entry.resolveReady !== undefined) entry.resolveReady();
+  };
+  const stopServerState = (server) => {
+    if (server.closed) return;
+    server.closed = true;
+    openServers.delete(server.number);
+    for (const entry of server.queue) dropEntry(entry);
+    server.queue = [];
+    for (const asked of openAsked.values()) {
+      if (asked.server === server) asked.entry.dropped = true;
+    }
+    wakeServer(server);
+    for (const socket of [...server.sockets]) socket.destroy();
+    server.sockets.clear();
+    try {
+      if (server.server.listening) server.server.close();
+    } catch {
+      // The server has already stopped listening.
+    }
+    try {
+      server.server.closeAllConnections?.();
+    } catch {
+      // Older Node versions close connections with the sockets above.
+    }
+  };
+  const closeOpenHttp = () => {
+    for (const server of [...openServers.values()]) stopServerState(server);
+    openServers.clear();
+  };
+  const requestArrived = (server, req, res) => {
+    req.on("error", () => {});
+    res.on("error", () => {});
+    const method = httpMethod(req.method);
+    if (method === null) {
+      if (!res.writableEnded && !res.destroyed) {
+        try {
+          res.writeHead(501, { "content-length": "0" });
+          res.end();
+        } catch {
+          res.destroy();
+        }
+      }
+      try {
+        req.resume();
+      } catch {
+        // The request is already gone.
+      }
+      return;
+    }
+    const entry = {
+      from: httpFrom(req.socket),
+      request: {
+        method,
+        url: req.url ?? "/",
+        headers: httpHeaders(req.rawHeaders),
+        body: [],
+      },
+      chunks: [],
+      total: 0,
+      complete: false,
+      skipped: false,
+      dropped: false,
+      answered: false,
+      res,
+      ready: null,
+      resolveReady: undefined,
+    };
+    entry.ready = new Promise((resolve) => {
+      entry.resolveReady = resolve;
+    });
+    const settle = () => {
+      if (entry.complete) return;
+      entry.complete = true;
+      if (!entry.dropped) entry.request.body = flattenChunks(entry.chunks, entry.total);
+      entry.chunks = [];
+      entry.resolveReady();
+      wakeServer(server);
+    };
+    const skip = (status) => {
+      if (entry.skipped) return;
+      entry.skipped = true;
+      entry.complete = true;
+      entry.chunks = [];
+      entry.resolveReady();
+      if (!entry.dropped && !res.writableEnded && !res.destroyed) {
+        try {
+          res.writeHead(status, { "content-length": "0" });
+          res.end();
+        } catch {
+          res.destroy();
+        }
+      }
+      try {
+        req.resume();
+      } catch {
+        // The request is already gone.
+      }
+      wakeServer(server);
+    };
+    const declared = Number(req.headers["content-length"]);
+    server.queue.push(entry);
+    req.on("data", (chunk) => {
+      if (entry.skipped || entry.dropped) return;
+      const part = chunk instanceof Uint8Array ? chunk : Uint8Array.from(chunk);
+      entry.total += part.length;
+      if (entry.total > MAX_REQUEST_BODY) {
+        skip(413);
+        return;
+      }
+      entry.chunks.push(part);
+    });
+    req.on("end", settle);
+    req.on("aborted", () => {
+      dropEntry(entry);
+      wakeServer(server);
+    });
+    req.on("error", () => {
+      dropEntry(entry);
+      wakeServer(server);
+    });
+    res.on("close", () => {
+      if (!entry.answered && !res.writableFinished) {
+        dropEntry(entry);
+        wakeServer(server);
+      }
+    });
+    if (Number.isFinite(declared) && declared > MAX_REQUEST_BODY) skip(413);
+  };
+  const listenHttp = waiting(function* (address) {
+    const http = httpModule();
+    if (http === undefined) return httpError(address, { tag: "NotAllowed" });
+    const parsed = parseNetAddress(address);
+    if (parsed === null) return httpError(address, { tag: "BadUrl" });
+    let nodeServer = null;
+    let server = null;
+    let settled = false;
+    let canceled = false;
+    const promise = new Promise((resolve) => {
+      nodeServer = http.createServer();
+      server = {
+        number: 0,
+        address,
+        server: nodeServer,
+        queue: [],
+        waiters: [],
+        sockets: new Set(),
+        closed: false,
+      };
+      const onError = (error) => {
+        if (settled) return;
+        settled = true;
+        if (canceled) resolve(undefined);
+        else resolve(httpError(address, httpListenProblem(error)));
+      };
+      nodeServer.once("error", onError);
+      nodeServer.on("connection", (socket) => {
+        if (server.closed) {
+          socket.destroy();
+          return;
+        }
+        server.sockets.add(socket);
+        socket.on("close", () => server.sockets.delete(socket));
+      });
+      nodeServer.on("request", (req, res) => {
+        if (server.closed) {
+          res.destroy();
+          return;
+        }
+        requestArrived(server, req, res);
+      });
+      nodeServer.listen({ host: parsed.host, port: parsed.port }, () => {
+        if (settled) return;
+        settled = true;
+        nodeServer.off("error", onError);
+        nodeServer.on("error", () => {});
+        if (canceled) {
+          if (nodeServer.listening) nodeServer.close();
+          resolve(undefined);
+          return;
+        }
+        const bound = nodeServer.address();
+        const host = typeof bound === "object" && bound !== null ? bound.address : parsed.host;
+        const port = typeof bound === "object" && bound !== null ? bound.port : parsed.port;
+        server.address = netAddressText(host, port);
+        lastServer += 1;
+        server.number = lastServer;
+        openServers.set(server.number, server);
+        resolve(ok({ number: server.number, address: server.address }));
+      });
+    });
+    return yield new PromiseWait(promise, () => {
+      canceled = true;
+      if (server !== null) stopServerState(server);
+    });
+  });
+  const nextHttp = waiting(function* (serverArg) {
+    const server = openServers.get(serverArg.number);
+    if (server === undefined || server.closed) panic("the server was stopped");
+    while (true) {
+      while (server.queue.length > 0) {
+        const entry = server.queue[0];
+        if (!entry.complete) {
+          yield new PromiseWait(entry.ready, () => {});
+          if (server.closed) break;
+          continue;
+        }
+        server.queue.shift();
+        if (entry.skipped || entry.dropped) continue;
+        lastAsked += 1;
+        const number = lastAsked;
+        openAsked.set(number, { number, server, entry });
+        return ok({ number, request: entry.request, from: entry.from });
+      }
+      if (server.closed) {
+        return httpError(server.address, { tag: "NoAnswer", _0: "the server was stopped" });
+      }
+      const waiter = { done: false, resolve: undefined };
+      const promise = new Promise((resolve) => {
+        waiter.resolve = resolve;
+        server.waiters.push(waiter);
+      });
+      yield new PromiseWait(promise, () => {
+        if (!waiter.done) {
+          waiter.done = true;
+          const index = server.waiters.indexOf(waiter);
+          if (index >= 0) server.waiters.splice(index, 1);
+        }
+      });
+    }
+  });
+  const answerHttp = waiting(function* (askedArg, response) {
+    const state = openAsked.get(askedArg.number);
+    if (state === undefined) panic("the request was already answered");
+    openAsked.delete(askedArg.number);
+    const entry = state.entry;
+    entry.answered = true;
+    if (entry.dropped || entry.skipped || state.server.closed) return ok(undefined);
+    const res = entry.res;
+    if (res.writableEnded || res.destroyed) return ok(undefined);
+    let hasLength = false;
+    try {
+      for (const header of response.headers) {
+        const name = String(header.name);
+        if (name.toLowerCase() === "content-length") hasLength = true;
+        const previous = res.getHeader(name);
+        if (previous === undefined) res.setHeader(name, header.value);
+        else if (Array.isArray(previous)) res.setHeader(name, [...previous, header.value]);
+        else res.setHeader(name, [previous, header.value]);
+      }
+      if (!hasLength) res.setHeader("Content-Length", String(response.body.length));
+      res.statusCode = response.status;
+    } catch {
+      return httpError(askedArg.from, { tag: "NoAnswer", _0: "the answer could not be sent" });
+    }
+    let finish = () => {};
+    const promise = new Promise((resolve) => {
+      let done = false;
+      finish = () => {
+        if (done) return;
+        done = true;
+        resolve();
+      };
+      res.once("close", finish);
+      try {
+        res.end(Uint8Array.from(response.body), finish);
+      } catch {
+        finish();
+      }
+    });
+    yield new PromiseWait(promise, () => {});
+    return ok(undefined);
+  });
+  const stopHttp = (serverArg) => {
+    const server = openServers.get(serverArg.number);
+    if (server === undefined || server.closed) panic("the server was stopped");
+    stopServerState(server);
+  };
   const systemHttp = {
     open: openStream,
     read: readStream,
     close: closeStream,
+  };
+  const systemHttpServer = {
+    listen: listenHttp,
+    next: nextHttp,
+    answer: answerHttp,
+    stop: stopHttp,
   };
 
   // The network, which only Node has. A listener keeps connections that arrive while nobody waits
@@ -2937,6 +3309,7 @@ const $ = (() => {
     Files: systemFiles,
     Net: systemNet,
     Http: systemHttp,
+    HttpServer: systemHttpServer,
     Env: {
       args: () => (globalThis.process?.argv ?? []).slice(2),
       var: (name) => {
@@ -2952,6 +3325,44 @@ const $ = (() => {
     },
     IO: {},
   };
+
+  // A failure that a request function of a web server raised, caught before its outer handler.
+  class HttpFailure {
+    constructor(error, original) {
+      this.error = error;
+      this.original = original;
+    }
+  }
+
+  // Calls a request function of a web server. A failure gives a 500 answer and the server goes on;
+  // a panic goes on as every panic does.
+  function* httpCallHandler(request, handler, handlers) {
+    const wrapped = { ...handlers };
+    for (const key of Object.keys(handlers)) {
+      if (key === "Fail" || key.startsWith("Fail[")) {
+        const original = handlers[key];
+        wrapped[key] = {
+          raise: (error) => {
+            throw new HttpFailure(error, original);
+          },
+        };
+      }
+    }
+    try {
+      return yield* call(handler, request, wrapped);
+    } catch (error) {
+      if (error instanceof HttpFailure) {
+        const original = error.original;
+        const text =
+          typeof original?.format === "function"
+            ? original.format(error.error)
+            : `a request failed: ${request.url}`;
+        if (!isTesting) console.error(`error: ${text}`);
+        return { status: 500, headers: [], body: [] };
+      }
+      throw error;
+    }
+  }
 
   return {
     panic,
@@ -3127,6 +3538,7 @@ const $ = (() => {
     async_timeout: asyncTimeout,
     async_simulate: asyncSimulate,
     async_simulateWaiting: asyncSimulateWaiting,
+    http_call_handler: httpCallHandler,
 
     // `break`, `continue`, and `return` out of a function that only JavaScript needs.
     leave: (end, value) => {
@@ -3178,7 +3590,10 @@ const $ = (() => {
     start: (main, values) => {
       const found = problem((handler) => {
         values();
-        return main((text) => ({ raise: (error) => handler.raise(text(error)) }));
+        return main((text) => ({
+          raise: (error) => handler.raise(text(error)),
+          format: (error) => text(error),
+        }));
       });
       report(found);
     },
@@ -3191,6 +3606,7 @@ const $ = (() => {
         raise: (error) => {
           throw new Stop(owner, { error: text(error) });
         },
+        format: (error) => text(error),
       });
       let running;
       isRunning = true;
@@ -3274,6 +3690,7 @@ const $ = (() => {
     // A test is done when the timers that it started are done, and a panic in what they call
     // is a panic of the test.
     test: async (tests, values) => {
+      isTesting = true;
       const broken = problem(() => values());
       if (broken !== undefined) {
         console.error(`panic: ${broken.panic}`);
@@ -3300,6 +3717,7 @@ const $ = (() => {
         }
       }
       console.log(`${passed} of ${tests.length} tests passed`);
+      isTesting = false;
       if (passed < tests.length) setExitCode(1);
     },
   };

@@ -1,0 +1,284 @@
+//! The groups of functions that every target has itself.
+
+/// An arithmetic operation whose result can go around at the ends of its type (TYP-43).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WrappingOperation {
+    /// Addition.
+    Add,
+    /// Subtraction.
+    Subtract,
+    /// Multiplication.
+    Multiply,
+}
+
+impl WrappingOperation {
+    /// All of them.
+    pub(super) const ALL: [Self; 3] = [Self::Add, Self::Subtract, Self::Multiply];
+
+    /// Its name in code.
+    pub(super) fn name(self) -> &'static str {
+        match self {
+            Self::Add => "add",
+            Self::Subtract => "sub",
+            Self::Multiply => "mul",
+        }
+    }
+}
+
+/// An operation on the bits of a whole number (TYP-48).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BitOperation {
+    /// And.
+    And,
+    /// Or.
+    Or,
+    /// Exclusive or.
+    Xor,
+    /// Shift to the left.
+    ShiftLeft,
+    /// Shift to the right.
+    ShiftRight,
+}
+
+impl BitOperation {
+    /// All of them.
+    pub(super) const ALL: [Self; 5] = [
+        Self::And,
+        Self::Or,
+        Self::Xor,
+        Self::ShiftLeft,
+        Self::ShiftRight,
+    ];
+
+    /// Its name in code.
+    pub(super) fn name(self) -> &'static str {
+        match self {
+            Self::And => "bit_and",
+            Self::Or => "bit_or",
+            Self::Xor => "bit_xor",
+            Self::ShiftLeft => "shift_left",
+            Self::ShiftRight => "shift_right",
+        }
+    }
+}
+
+/// An operation on floating-point numbers (TYP-47).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FloatOperation {
+    /// The square root.
+    Sqrt,
+    /// A number raised to a power.
+    Pow,
+    /// The number without its sign.
+    Abs,
+    /// The largest whole number not above it.
+    Floor,
+    /// The smallest whole number not below it.
+    Ceil,
+    /// The number without its fraction.
+    Trunc,
+    /// The nearest whole number, with a half going away from zero.
+    Round,
+    /// Whether it is `NaN`.
+    IsNan,
+    /// Whether it is finite, which is neither infinite nor `NaN`.
+    IsFinite,
+    /// The sine of an angle in radians.
+    Sin,
+    /// The cosine of an angle in radians.
+    Cos,
+    /// The tangent of an angle in radians.
+    Tan,
+    /// `e` raised to it.
+    Exp,
+    /// Its natural logarithm.
+    Ln,
+}
+
+impl FloatOperation {
+    /// All of them.
+    pub(super) const ALL: [Self; 14] = [
+        Self::Sqrt,
+        Self::Pow,
+        Self::Abs,
+        Self::Floor,
+        Self::Ceil,
+        Self::Trunc,
+        Self::Round,
+        Self::IsNan,
+        Self::IsFinite,
+        Self::Sin,
+        Self::Cos,
+        Self::Tan,
+        Self::Exp,
+        Self::Ln,
+    ];
+
+    /// Its name in code.
+    pub(super) fn name(self) -> &'static str {
+        match self {
+            Self::Sqrt => "sqrt",
+            Self::Pow => "pow",
+            Self::Abs => "abs",
+            Self::Floor => "floor",
+            Self::Ceil => "ceil",
+            Self::Trunc => "trunc",
+            Self::Round => "round",
+            Self::IsNan => "is_nan",
+            Self::IsFinite => "is_finite",
+            Self::Sin => "sin",
+            Self::Cos => "cos",
+            Self::Tan => "tan",
+            Self::Exp => "exp",
+            Self::Ln => "ln",
+        }
+    }
+}
+
+/// A function of text (TYP-49). Text is a row of Unicode scalar values, and a part of it is
+/// found where the same values follow each other.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TextOperation {
+    /// Whether a part appears in the text. An empty part does.
+    Contains,
+    /// Whether the text begins with a part.
+    StartsWith,
+    /// Whether the text ends with a part.
+    EndsWith,
+    /// The pieces between a separator that is not empty, from the left, as an array.
+    Split,
+    /// An array with the two pieces around the first separator, which is not empty, or with only
+    /// the text if it has no separator.
+    SplitFirst,
+    /// The lines as an array. A line ends with `\n` or `\r\n`, and the last one can end with the
+    /// text.
+    Lines,
+    /// The text without spaces, tabs, `\n`, and `\r` at the start. No other character is removed.
+    TrimStart,
+    /// The same for the end.
+    TrimEnd,
+    /// The text with every part that is not empty changed to another text, from the left.
+    Replace,
+    /// The texts of an array with a separator between them.
+    Join,
+    /// The text a number of times, which is a `usize`.
+    Repeat,
+    /// The text with its Unicode scalar values in the opposite order.
+    Reverse,
+    /// The text in capital letters, by the rules of Unicode that do not depend on a language (TYP-62).
+    ToUpper,
+    /// The text in small letters, by the rules of Unicode that do not depend on a language (TYP-62).
+    ToLower,
+    /// How many Unicode scalar values the text has, as a `usize` (TYP-62).
+    CharCount,
+    /// The first few Unicode scalar values of the text, as text (TYP-62).
+    Take,
+    /// The text without its first few Unicode scalar values (TYP-62).
+    Skip,
+    /// The text with a character added at the start until it has a number of characters (TYP-62).
+    PadStart,
+    /// The same for the end (TYP-62).
+    PadEnd,
+    /// The text with its first units removed, as many as `start` has, where the text starts with
+    /// `start` (TYP-62).
+    WithoutStart,
+    /// The text with its last units removed, as many as `end` has, where the text ends with `end`
+    /// (TYP-62).
+    WithoutEnd,
+}
+
+impl TextOperation {
+    /// All of them.
+    pub(super) const ALL: [Self; 21] = [
+        Self::Contains,
+        Self::StartsWith,
+        Self::EndsWith,
+        Self::Split,
+        Self::SplitFirst,
+        Self::Lines,
+        Self::TrimStart,
+        Self::TrimEnd,
+        Self::Replace,
+        Self::Join,
+        Self::Repeat,
+        Self::Reverse,
+        Self::ToUpper,
+        Self::ToLower,
+        Self::CharCount,
+        Self::Take,
+        Self::Skip,
+        Self::PadStart,
+        Self::PadEnd,
+        Self::WithoutStart,
+        Self::WithoutEnd,
+    ];
+
+    /// Its name in code.
+    pub(super) fn name(self) -> &'static str {
+        match self {
+            Self::Contains => "text_contains",
+            Self::StartsWith => "text_starts_with",
+            Self::EndsWith => "text_ends_with",
+            Self::Split => "text_split",
+            Self::SplitFirst => "text_split_first",
+            Self::Lines => "text_lines",
+            Self::TrimStart => "text_trim_start",
+            Self::TrimEnd => "text_trim_end",
+            Self::Replace => "text_replace",
+            Self::Join => "text_join",
+            Self::Repeat => "text_repeat",
+            Self::Reverse => "text_reverse",
+            Self::ToUpper => "text_to_upper",
+            Self::ToLower => "text_to_lower",
+            Self::CharCount => "text_char_count",
+            Self::Take => "text_take",
+            Self::Skip => "text_skip",
+            Self::PadStart => "text_pad_start",
+            Self::PadEnd => "text_pad_end",
+            Self::WithoutStart => "text_without_start",
+            Self::WithoutEnd => "text_without_end",
+        }
+    }
+}
+
+/// A runtime function for tasks, scopes, time limits, and simulation (EFF-21, EFF-24, EFF-36,
+/// EFF-46).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AsyncOperation {
+    /// Runs a body with a new scope and waits for all of its tasks.
+    Scope,
+    /// Starts a task in a scope and returns its handle.
+    Spawn,
+    /// Waits for a task and returns its result.
+    Wait,
+    /// Stops a cancelled task and lets other tasks run.
+    Check,
+    /// Runs a body with a time limit.
+    Timeout,
+    /// Runs waiting code to the end with a deterministic clock.
+    Simulate,
+}
+
+impl AsyncOperation {
+    /// All of them.
+    pub(super) const ALL: [Self; 6] = [
+        Self::Scope,
+        Self::Spawn,
+        Self::Wait,
+        Self::Check,
+        Self::Timeout,
+        Self::Simulate,
+    ];
+
+    /// Its name in code.
+    pub(super) fn name(self) -> &'static str {
+        match self {
+            Self::Scope => "async_scope",
+            Self::Spawn => "async_spawn",
+            Self::Wait => "async_wait",
+            Self::Check => "async_check",
+            Self::Timeout => "async_timeout",
+            Self::Simulate => "async_simulate",
+        }
+    }
+}

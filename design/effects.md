@@ -87,7 +87,8 @@ The system handles these effects when a program runs. "Yes" means that the effec
 | | Encrypted connections (TLS) | | | open | The same |
 | | Single messages (UDP) | | | open | The same |
 | | Look up the address of a name | | | open | The same |
-| | WebSocket, and an HTTP server | | `later/backends.md` | deferred | The same. A library on top of `Net` |
+| | WebSocket | | `later/backends.md` | deferred | A library on top of `Net` |
+| `HttpServer` | Answer requests | `listen`, `next`, `answer`, `stop`, and `serve` of `std/http` | `PRG-18` | done | Node only. Bodies are whole, and there is no encryption |
 | `Http` | Send a request and read the answer, also in parts | `open`, `read`, `close`, and `send`, `get`, `post`, `with_stream` of `std/http` | `PRG-16` | done | The body of a request is sent as a whole |
 | `Process` | Start a program, and wait for its exit code | | `later/backends.md` | deferred | `Async` |
 | | Its input and output | | | open | The same |

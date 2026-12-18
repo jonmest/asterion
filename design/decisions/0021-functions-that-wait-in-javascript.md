@@ -30,7 +30,7 @@
 - A task that never reaches an operation of `Async` cannot be cancelled, and no other task runs meanwhile.
 - Calls between functions that wait can be about 3,400 deep before the stack is full on Node 26, and about 1,900 deep when they go through a function value, both less than for ordinary functions. A function that calls itself as its last step becomes a loop and has no such limit.
 - Foreign code cannot call a function that waits, because it would get a generator. Such a function cannot be passed to it.
-- The real `Files` and `Console` input handlers wait only when `main` names both `Async` and the effect; otherwise they block, while `Http` waits whenever `main` names it.
+- The real `Files` and `Console` input handlers wait only when `main` names both `Async` and the effect; otherwise they block, while `Http` and `HttpServer` wait whenever `main` names them.
 
 ## Reconsider if
 - JavaScript gets a way to continue ordinary functions later that can be ended from outside.

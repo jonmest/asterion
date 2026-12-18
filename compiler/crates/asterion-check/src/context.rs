@@ -21,10 +21,11 @@ pub struct Context<'program> {
 }
 
 /// The effects that the system handles, and the modules that declare them (PRG-06).
-const SYSTEM_EFFECTS: [SystemEffect; 9] = [
+const SYSTEM_EFFECTS: [SystemEffect; 10] = [
     FILES,
     NET,
     HTTP,
+    HTTP_SERVER,
     SystemEffect {
         module: "std/random",
         name: "Random",
@@ -70,6 +71,12 @@ const NET: SystemEffect = SystemEffect {
 const HTTP: SystemEffect = SystemEffect {
     module: "std/http",
     name: "Http",
+};
+
+/// Web servers that answer requests (PRG-18).
+const HTTP_SERVER: SystemEffect = SystemEffect {
+    module: "std/http",
+    name: "HttpServer",
 };
 
 /// Marks calls to foreign code (PRG-08).
@@ -234,6 +241,12 @@ impl<'program> Context<'program> {
     #[must_use]
     pub fn http_effect(&self) -> Option<ItemId> {
         self.effect_item(&HTTP)
+    }
+
+    /// The standard effect `HttpServer` from `std/http`, if loaded (PRG-18).
+    #[must_use]
+    pub fn http_server_effect(&self) -> Option<ItemId> {
+        self.effect_item(&HTTP_SERVER)
     }
 
     /// The declaration of a standard effect, if its module is loaded.

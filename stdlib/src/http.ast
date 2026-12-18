@@ -1,7 +1,22 @@
-//! Requests to web servers.
+//! Requests to web servers, and web servers that answer them.
+
+import std/async with Async
+
+extern "intrinsic" {
+  fn http_call_handler[E](
+    request: Request,
+    handler: kept fn(Request) -> Response does (Async, E),
+  ) -> Response does (Async, E)
+}
 
 /// An answer whose body is read in parts. `Http.close` ends its use.
 pub opaque type Stream = { number: i32, status: u16, headers: Array[Header] }
+
+/// A web server that waits for requests. `HttpServer.stop` ends its use.
+pub opaque type Server = { number: i32, address: String }
+
+/// A request that waits to be answered.
+pub opaque type Asked = { number: i32, request: Request, from: String }
 
 /// Makes a stream from its number, status, and headers, so an own handler of `Http` can return one.
 pub fn stream(number: i32, status: u16, headers: Array[Header]) -> Stream {
@@ -16,6 +31,23 @@ pub fn status(stream: local Stream) -> u16 { stream.status }
 
 /// The headers of a stream's answer.
 pub fn headers(stream: local Stream) -> Array[Header] { stream.headers }
+
+/// Makes a server from its number and address, so an own handler of `HttpServer` can return one.
+pub fn server(number: i32, address: String) -> Server { Server { number, address } }
+
+/// Makes a waiting request from its number, a request, and the address it came from.
+pub fn asked(number: i32, request: Request, from: String) -> Asked {
+  Asked { number, request, from }
+}
+
+/// The request of a waiting request.
+pub fn request_of(asked: local Asked) -> Request { asked.request }
+
+/// The address that a waiting request came from.
+pub fn from(asked: local Asked) -> String { asked.from }
+
+/// The address that a server listens on, with the port that the system chose.
+pub fn address(server: local Server) -> String { server.address }
 
 /// The kind of an HTTP request.
 pub type Method =
@@ -52,6 +84,10 @@ pub type HttpProblem =
   | NoAnswer(String)
   /// The body of the answer is not UTF-8.
   | NotText
+  /// The port is used by another server.
+  | InUse
+  /// The program may not listen at this address.
+  | NotAllowed
   deriving (Eq, Debug)
 
 impl Display for HttpError {
@@ -65,6 +101,8 @@ impl Display for HttpError {
       } else {
         "`${url}` is not text in UTF-8"
       }
+      InUse => "`${url}` is already in use"
+      NotAllowed => "`${url}` cannot be used here"
     }
   }
 }
@@ -81,14 +119,64 @@ pub effect Http {
   fn close(stream: Stream) -> Unit
 }
 
+/// Web servers that answer requests. Its operations wait, so other tasks can run meanwhile.
+pub effect HttpServer {
+  /// Starts to take requests at `address`. Port 0 lets the system choose.
+  fn listen(address: String) -> Server does Fail[HttpError]
+  /// Waits for the next request of `server`, with its whole body.
+  fn next(server: local Server) -> Asked does Fail[HttpError]
+  /// Sends the answer for `asked`. Each request is answered once, and answering twice is a panic.
+  fn answer(asked: Asked, response: Response) -> Unit does Fail[HttpError]
+  /// Ends the use of a server. Requests that are not answered yet get no answer. Using it
+  /// afterwards, or stopping it twice, is a panic.
+  fn stop(server: Server) -> Unit
+}
+
 /// A request with no headers and an empty body.
 pub fn request(method: Method, url: String) -> Request {
   Request { method, url, headers: [], body: [] }
 }
 
-/// The request with one more header at the end.
-pub fn with_header(request: Request, name: String, value: String) -> Request {
-  { request with headers: request.headers.push(Header { name, value }) }
+/// A value with a header of this name replaced, or a request with one more header at the end.
+pub trait WithHeader {
+  fn put_header(self, name: String, value: String) -> Self
+}
+
+impl WithHeader for Request {
+  fn put_header(self, name: String, value: String) -> Request {
+    { self with headers: self.headers.push(Header { name, value }) }
+  }
+}
+
+impl WithHeader for Response {
+  fn put_header(self, name: String, value: String) -> Response {
+    let wanted = name.to_lower()
+    let mut replaced = false
+    let mut result_headers: Array[Header] = []
+    let mut index = 0
+    while index < self.headers.len() {
+      let entry = self.headers[index]
+      if entry.name.to_lower() == wanted {
+        if !replaced {
+          result_headers = result_headers.push(Header { name, value })
+          replaced = true
+        }
+      } else {
+        result_headers = result_headers.push(entry)
+      }
+      index = index + 1
+    }
+    if !replaced {
+      result_headers = result_headers.push(Header { name, value })
+    }
+    { self with headers: result_headers }
+  }
+}
+
+/// A request or response with the header `name`, replacing one that has this name without regard
+/// to case. A request instead gets one more header at the end.
+pub fn with_header[T: WithHeader](request: T, name: String, value: String) -> T {
+  request.put_header(name, value)
 }
 
 /// The request with `body` as its bytes.
@@ -156,4 +244,109 @@ pub fn text(response: Response) -> String does Fail[HttpError] {
     Some(text) => text
     None => Fail.raise(HttpError { url: "", problem: NotText })
   }
+}
+
+/// Makes a response with `text` as UTF-8 and a `text/plain` content type.
+pub fn response(status: u16, text: String) -> Response {
+  Response {
+    status,
+    headers: [Header { name: "content-type", value: "text/plain; charset=utf-8" }],
+    body: text.to_bytes(),
+  }
+}
+
+/// The path of `request`, before its `?`.
+pub fn path(request: Request) -> String {
+  match request.url.split_once("?") {
+    Some((before, _)) => before
+    None => request.url
+  }
+}
+
+/// The first value in the query of `request` with `name`, with `%` codes and `+` read as the
+/// characters they stand for.
+pub fn query(request: Request, name: String) -> Option[String] {
+  match request.url.split_once("?") {
+    None => None
+    Some((_, rest)) => {
+      let query = match rest.split_once("#") {
+        Some((before, _)) => before
+        None => rest
+      }
+      let mut found: Option[String] = None
+      for pair in query.split("&") {
+        let (key, value) = match pair.split_once("=") {
+          Some((key, value)) => (key, value)
+          None => (pair, "")
+        }
+        if found == None && decode_query_part(key) == name {
+          found = Some(decode_query_part(value))
+        }
+      }
+      found
+    }
+  }
+}
+
+fn hex_value(character: Char) -> Option[u8] {
+  let code = character.code()
+  if character >= '0' && character <= '9' {
+    (code - 48).try_to_u8()
+  } else if character >= 'a' && character <= 'f' {
+    (code - 87).try_to_u8()
+  } else if character >= 'A' && character <= 'F' {
+    (code - 55).try_to_u8()
+  } else {
+    None
+  }
+}
+
+fn decode_query_part(text: String) -> String {
+  let characters = text.chars()
+  let mut bytes: Array[u8] = []
+  let mut index = 0
+  while index < characters.len() {
+    let character = characters[index]
+    if character == '+' {
+      bytes = bytes.push(32)
+      index = index + 1
+    } else if character == '%' && index + 2 < characters.len() {
+      match (hex_value(characters[index + 1]), hex_value(characters[index + 2])) {
+        (Some(high), Some(low)) => {
+          bytes = bytes.push(high * 16 + low)
+          index = index + 3
+        }
+        _ => {
+          bytes = bytes.concat("${character}".to_bytes())
+          index = index + 1
+        }
+      }
+    } else {
+      bytes = bytes.concat("${character}".to_bytes())
+      index = index + 1
+    }
+  }
+  match String.from_bytes(bytes) {
+    Some(decoded) => decoded
+    None => text
+  }
+}
+
+/// Listens at `address` and answers each request with `handler` in a task of its own. A failure of
+/// `handler` gives that request a 500 and the server goes on.
+pub fn serve[E](
+  address: String,
+  handler: kept fn(Request) -> Response does (Async, E),
+) -> Unit does HttpServer, Async, Fail[HttpError], E {
+  async.scope(fn(scope) {
+    let server = HttpServer.listen(address)
+    defer HttpServer.stop(server)
+    while true {
+      let asked = HttpServer.next(server)
+      async.start(scope, fn() {
+        let response = http_call_handler(request_of(asked), handler)
+        let _ = try HttpServer.answer(asked, response)
+      })
+    }
+  })
 }

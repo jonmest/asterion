@@ -651,9 +651,11 @@ pub effect IO {}
 ```
 
 ## `std/http`
-Requests to web servers.
+Requests to web servers, and web servers that answer them.
 
 - `Stream`, an opaque type. An answer whose body is read in parts. `Http.close` ends its use.
+- `Server`, an opaque type. A web server that waits for requests. `HttpServer.stop` ends its use.
+- `Asked`, an opaque type. A request that waits to be answered.
 
 ```ml
 /// The kind of an HTTP request.
@@ -691,6 +693,10 @@ pub type HttpProblem =
   | NoAnswer(String)
   /// The body of the answer is not UTF-8.
   | NotText
+  /// The port is used by another server.
+  | InUse
+  /// The program may not listen at this address.
+  | NotAllowed
   deriving (Eq, Debug)
 
 /// Requests to web servers. Its operations wait, so other tasks can run meanwhile.
@@ -703,6 +709,24 @@ pub effect Http {
   /// Ends the use of a stream, and stops the transfer if the body has not ended. Using it
   /// afterwards, or closing it twice, is a panic.
   fn close(stream: Stream) -> Unit
+}
+
+/// Web servers that answer requests. Its operations wait, so other tasks can run meanwhile.
+pub effect HttpServer {
+  /// Starts to take requests at `address`. Port 0 lets the system choose.
+  fn listen(address: String) -> Server does Fail[HttpError]
+  /// Waits for the next request of `server`, with its whole body.
+  fn next(server: local Server) -> Asked does Fail[HttpError]
+  /// Sends the answer for `asked`. Each request is answered once, and answering twice is a panic.
+  fn answer(asked: Asked, response: Response) -> Unit does Fail[HttpError]
+  /// Ends the use of a server. Requests that are not answered yet get no answer. Using it
+  /// afterwards, or stopping it twice, is a panic.
+  fn stop(server: Server) -> Unit
+}
+
+/// A value with a header of this name replaced, or a request with one more header at the end.
+pub trait WithHeader {
+  fn put_header(self, name: String, value: String) -> Self
 }
 ```
 
@@ -719,11 +743,27 @@ fn status(stream: local Stream) -> u16
 /// The headers of a stream's answer.
 fn headers(stream: local Stream) -> Array[Header]
 
+/// Makes a server from its number and address, so an own handler of `HttpServer` can return one.
+fn server(number: i32, address: String) -> Server
+
+/// Makes a waiting request from its number, a request, and the address it came from.
+fn asked(number: i32, request: Request, from: String) -> Asked
+
+/// The request of a waiting request.
+fn request_of(asked: local Asked) -> Request
+
+/// The address that a waiting request came from.
+fn from(asked: local Asked) -> String
+
+/// The address that a server listens on, with the port that the system chose.
+fn address(server: local Server) -> String
+
 /// A request with no headers and an empty body.
 fn request(method: Method, url: String) -> Request
 
-/// The request with one more header at the end.
-fn with_header(request: Request, name: String, value: String) -> Request
+/// A request or response with the header `name`, replacing one that has this name without regard
+/// to case. A request instead gets one more header at the end.
+fn with_header[T: WithHeader](request: T, name: String, value: String) -> T
 
 /// The request with `body` as its bytes.
 fn with_body(request: Request, body: Array[u8]) -> Request
@@ -755,6 +795,23 @@ fn header(response: Response, name: String) -> Option[String]
 
 /// The body of `response` as UTF-8 text. Fails with `NotText` if it is not UTF-8.
 fn text(response: Response) -> String does Fail[HttpError]
+
+/// Makes a response with `text` as UTF-8 and a `text/plain` content type.
+fn response(status: u16, text: String) -> Response
+
+/// The path of `request`, before its `?`.
+fn path(request: Request) -> String
+
+/// The first value in the query of `request` with `name`, with `%` codes and `+` read as the
+/// characters they stand for.
+fn query(request: Request, name: String) -> Option[String]
+
+/// Listens at `address` and answers each request with `handler` in a task of its own. A failure of
+/// `handler` gives that request a 500 and the server goes on.
+fn serve[E](
+  address: String,
+  handler: kept fn(Request) -> Response does (Async, E),
+) -> Unit does HttpServer, Async, Fail[HttpError], E
 ```
 
 ## `std/i16`

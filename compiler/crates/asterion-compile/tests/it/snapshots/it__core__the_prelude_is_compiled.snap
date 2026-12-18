@@ -2459,6 +2459,11 @@ fn stream(#0 number: i32, #1 status: u16, #2 headers: Array[Header]) Stream { nu
 fn number(#0 stream: Stream) #0.number
 fn status(#0 stream: Stream) #0.status
 fn headers(#0 stream: Stream) #0.headers
+fn server(#0 number: i32, #1 address: String) Server { number: #0, address: #1 }
+fn asked(#0 number: i32, #1 request: Request, #2 from: String) Asked { number: #0, request: #1, from: #2 }
+fn request_of(#0 asked: Asked) #0.request
+fn from(#0 asked: Asked) #0.from
+fn address(#0 server: Server) #0.address
 fn impl Eq for Method.eq(#0 self: Method, #1 other: Method) match #0 {
   Get{} => match #1 {
     Get{} => true
@@ -2540,11 +2545,21 @@ fn impl Eq for HttpProblem.eq(#0 self: HttpProblem, #1 other: HttpProblem) match
     NotText{} => true
     _ => false
   }
+  InUse{} => match #1 {
+    InUse{} => true
+    _ => false
+  }
+  NotAllowed{} => match #1 {
+    NotAllowed{} => true
+    _ => false
+  }
 }
 fn impl Debug for HttpProblem.debug(#0 self: HttpProblem) match #0 {
   BadUrl{} => join("BadUrl")
   NoAnswer{_0: #1 part_0: String} => join("NoAnswer(", impl Debug for String.debug(#1), ")")
   NotText{} => join("NotText")
+  InUse{} => join("InUse")
+  NotAllowed{} => join("NotAllowed")
 }
 fn impl Display for HttpError.display(#0 self: HttpError) {
   let #1 url: String = #0.url
@@ -2555,10 +2570,49 @@ fn impl Display for HttpError.display(#0 self: HttpError) {
       true => "the answer is not text in UTF-8"
       false => join("`", #1, "` is not text in UTF-8")
     }
+    InUse{} => join("`", #1, "` is already in use")
+    NotAllowed{} => join("`", #1, "` cannot be used here")
   }
 }
 fn request(#0 method: Method, #1 url: String) Request { method: #0, url: #1, headers: Array[Header].of(), body: Array[u8].of() }
-fn with_header(#0 request: Request, #1 name: String, #2 value: String) Request { headers: push[Header](#0.headers, Header { name: #1, value: #2 }), method: #0.method, url: #0.url, body: #0.body }
+fn impl WithHeader for Request.put_header(#0 self: Request, #1 name: String, #2 value: String) Request { headers: push[Header](#0.headers, Header { name: #1, value: #2 }), method: #0.method, url: #0.url, body: #0.body }
+fn impl WithHeader for Response.put_header(#0 self: Response, #1 name: String, #2 value: String) {
+  let #3 wanted: String = to_lower(#1)
+  let mut #4 replaced: Bool = false
+  let mut #5 result_headers: Array[Header] = Array[Header].of()
+  let mut #6 index: usize = 0usize
+  loop0 match usize.less(#6, len[Header](#0.headers)) {
+    true => {
+      let #7 entry: Header = array_element(#0.headers, #6)
+      match String.equal(to_lower(#7.name), #3) {
+        true => match not(#4) {
+          true => {
+            #5 = array_push_owned(#5, Header { name: #1, value: #2 })
+            #4 = true
+            ()
+          }
+          false => ()
+        }
+        false => {
+          #5 = array_push_owned(#5, #7)
+          ()
+        }
+      }
+      #6 = usize.add(#6, 1usize)
+      ()
+    }
+    false => break loop0
+  }
+  match not(#4) {
+    true => {
+      #5 = array_push_owned(#5, Header { name: #1, value: #2 })
+      ()
+    }
+    false => ()
+  }
+  Response { headers: array_share(#5), status: #0.status, body: #0.body }
+}
+fn with_header[T: WithHeader](#0 request: T, #1 name: String, #2 value: String) put_header[T] by {#0}(#0, #1, #2)
 fn with_body(#0 request: Request, #1 body: Array[u8]) Request { body: #1, method: #0.method, url: #0.url, headers: #0.headers }
 fn with_text(#0 request: Request, #1 text: String) Request { body: to_bytes(#1), method: #0.method, url: #0.url, headers: #0.headers }
 fn with_stream[T, E](#0 request: Request, #1 body: fn(Stream) -> T does (Http, E)) does (Http, Fail[HttpError], E) {
@@ -2610,6 +2664,138 @@ fn text(#0 response: Response) does Fail[HttpError] match from_bytes(#0.body) {
   Some{_0: #1 text: String} => #1
   None{} => perform Fail[HttpError].raise(HttpError { url: "", problem: HttpProblem.NotText { } })
 }
+fn response(#0 status: u16, #1 text: String) Response { status: #0, headers: Array[Header].of(Header { name: "content-type", value: "text/plain; charset=utf-8" }), body: to_bytes(#1) }
+fn path(#0 request: Request) match split_once(#0.url, "?") {
+  Some{_0: (#1 before: String, _)} => #1
+  None{} => #0.url
+}
+fn query(#0 request: Request, #1 name: String) match split_once(#0.url, "?") {
+  None{} => Option[String].None { }
+  Some{_0: (_, #2 rest: String)} => {
+    let #4 query: String = match split_once(#2, "#") {
+      Some{_0: (#3 before: String, _)} => #3
+      None{} => #2
+    }
+    let mut #5 found: Option[String] = Option[String].None { }
+    {
+      let #6 items: Array[String] = split(#4, "&")
+      let mut #7 state: usize = impl Iter for Array[T].start[String](#6)
+      loop0 match impl Iter for Array[T].next[String](#6, #7) {
+        Some{_0: (#9 pair: String, #8 next: usize)} => {
+          #7 = #8
+          {
+            let (#12 key: String, #13 value: String) = match split_once(#9, "=") {
+              Some{_0: (#10 key: String, #11 value: String)} => (#10, #11)
+              None{} => (#9, "")
+            }
+            match match impl Eq for Option[T].eq[String] by {impl Eq for String}(#5, Option[String].None { }) {
+              true => String.equal(decode_query_part(#12), #1)
+              false => false
+            } {
+              true => {
+                #5 = Option[String].Some { _0: decode_query_part(#13) }
+                ()
+              }
+              false => ()
+            }
+          }
+        }
+        _ => break loop0
+      }
+    }
+    #5
+  }
+}
+fn hex_value(#0 character: Char) {
+  let #1 code: u32 = code(#0)
+  match match Char.greater_or_equal(#0, '0') {
+    true => Char.less_or_equal(#0, '9')
+    false => false
+  } {
+    true => try_to_u8(u32.subtract(#1, 48u32))
+    false => match match Char.greater_or_equal(#0, 'a') {
+      true => Char.less_or_equal(#0, 'f')
+      false => false
+    } {
+      true => try_to_u8(u32.subtract(#1, 87u32))
+      false => match match Char.greater_or_equal(#0, 'A') {
+        true => Char.less_or_equal(#0, 'F')
+        false => false
+      } {
+        true => try_to_u8(u32.subtract(#1, 55u32))
+        false => Option[u8].None { }
+      }
+    }
+  }
+}
+fn decode_query_part(#0 text: String) {
+  let #1 characters: Array[Char] = chars(#0)
+  let mut #2 bytes: Array[u8] = Array[u8].of()
+  let mut #3 index: usize = 0usize
+  loop0 match usize.less(#3, len[Char](#1)) {
+    true => {
+      let #4 character: Char = array_element(#1, #3)
+      match Char.equal(#4, '+') {
+        true => {
+          #2 = array_push_owned(#2, 32u8)
+          #3 = usize.add(#3, 1usize)
+          ()
+        }
+        false => match match Char.equal(#4, '%') {
+          true => usize.less(usize.add(#3, 2usize), len[Char](#1))
+          false => false
+        } {
+          true => match (hex_value(array_element(#1, usize.add(#3, 1usize))), hex_value(array_element(#1, usize.add(#3, 2usize)))) {
+            (Some{_0: #5 high: u8}, Some{_0: #6 low: u8}) => {
+              #2 = array_push_owned(#2, u8.add(u8.multiply(#5, 16u8), #6))
+              #3 = usize.add(#3, 3usize)
+              ()
+            }
+            _ => {
+              #2 = array_concat_owned(#2, to_bytes(join(Char.text(#4))))
+              #3 = usize.add(#3, 1usize)
+              ()
+            }
+          }
+          false => {
+            #2 = array_concat_owned(#2, to_bytes(join(Char.text(#4))))
+            #3 = usize.add(#3, 1usize)
+            ()
+          }
+        }
+      }
+    }
+    false => break loop0
+  }
+  match from_bytes(array_share(#2)) {
+    Some{_0: #7 decoded: String} => #7
+    None{} => #0
+  }
+}
+fn serve[E](#0 address: String, #1 handler: fn(Request) -> Response does (E, Async)) does (HttpServer, Fail[HttpError], E, Async) scope[Unit, (HttpServer, Fail[HttpError], E)](fn(#2 scope: Scope[(HttpServer, Fail[HttpError], E)]) does (HttpServer, Fail[HttpError], E, Async) {
+  let #5 server: Server = match perform HttpServer.listen(#0) {
+    Ok{_0: #3 value: Server} => #3
+    Err{_0: #4 error: HttpError} => perform Fail[HttpError].raise(#4)
+  }
+  defer perform HttpServer.stop(#5)
+  loop0 match true {
+    true => {
+      let #8 asked: Asked = match perform HttpServer.next(#5) {
+        Ok{_0: #6 value: Asked} => #6
+        Err{_0: #7 error: HttpError} => perform Fail[HttpError].raise(#7)
+      }
+      start[(HttpServer, Fail[HttpError], E)](#2, fn() does (HttpServer, Fail[HttpError], E, Async) {
+        let #9 response: Response = http_call_handler(request_of(#8), #1)
+        try #10 handler: Fail[HttpError] match perform HttpServer.answer(#8, #9) {
+          Ok{_0: #11 value: Unit} => #11
+          Err{_0: #12 error: HttpError} => perform Fail[HttpError].raise(#12) with #10
+        }
+        ()
+      })
+    }
+    false => break loop0
+  }
+})
 fn listener(#0 number: i32, #1 address: String) Listener { number: #0, address: #1 }
 fn connection(#0 number: i32, #1 peer: String) Connection { number: #0, peer: #1 }
 fn number(#0 connection: Connection) #0.number
@@ -5323,6 +5509,12 @@ impl Debug for HttpProblem {
 }
 impl Display for HttpError {
   display = impl Display for HttpError.display
+}
+impl WithHeader for Request {
+  put_header = impl WithHeader for Request.put_header
+}
+impl WithHeader for Response {
+  put_header = impl WithHeader for Response.put_header
 }
 impl Eq for NetError {
   eq = impl Eq for NetError.eq
