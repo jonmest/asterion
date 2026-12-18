@@ -2,8 +2,8 @@
 
 use asterion_diag::{Diagnostics, ErrorReported, Location, Report, ice};
 use asterion_resolve::{
-    EffectRef, FunctionSignature, Generic, Located, ParamId, Row, Signature, SignatureKind,
-    TypeDefinition, TypeId, TypeRef,
+    EffectRef, FunctionSignature, Generic, Located, ParamId, Row, Signature, TypeDefinition,
+    TypeId, TypeRef,
 };
 use asterion_span::{Arena, ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
@@ -14,6 +14,7 @@ use crate::traits::bounds;
 use crate::traits::bounds::Known;
 use crate::types::limits::{ALIAS_DEPTH, ALIASES, TYPE_DEPTH};
 use crate::types::modes::Parameters;
+use crate::types::parameters;
 use crate::types::ty::{self, Associated, Ty, TyId, Types};
 
 /// Turns types as they are written into complete types.
@@ -276,7 +277,7 @@ impl<'program, 'state> Written<'program, 'state> {
         let Some(declared) = self.context.effect(item) else {
             return self.unsupported(SpecRule::EFF_37, node, EFFECT_NAMES);
         };
-        if has_row_parameters(declared.signature) {
+        if parameters::has_row_parameters(declared.signature) {
             return self.unsupported(SpecRule::EFF_38, node, EFFECT_PARAMETERS);
         }
         let arguments = self.all(&effect.arguments, source);
@@ -316,7 +317,7 @@ impl<'program, 'state> Written<'program, 'state> {
             let error = self.error(SpecRule::TYP_14, node, message);
             return self.types.error(error);
         }
-        if has_row_parameters(declared.signature) {
+        if parameters::has_row_parameters(declared.signature) {
             return self.unsupported(SpecRule::EFF_38, node, ROW_PARAMETERS);
         }
         if let TypeDefinition::Alias(_) = declared.definition {
@@ -406,47 +407,6 @@ impl<'program, 'state> Written<'program, 'state> {
 pub(crate) const ROW_PARAMETERS: &str = "types with effects as arguments are";
 pub(crate) const EFFECT_PARAMETERS: &str = "effects with effects as arguments are";
 pub(crate) const EFFECT_NAMES: &str = "names for several effects are";
-
-/// Whether a type parameter stands for effects, which depends on how it is used (EFF-38). Those of
-/// the trait or implementation around a function always stand for types.
-pub(crate) fn is_row(signature: &Signature, parameter: ParamId) -> bool {
-    let outer = signature
-        .enclosing
-        .map_or(0, |enclosing| enclosing.generics);
-    if parameter.position() < outer {
-        return false;
-    }
-    let own = match &signature.kind {
-        SignatureKind::Function(function) => function.effects.variable,
-        SignatureKind::Type(..)
-        | SignatureKind::Effect(_)
-        | SignatureKind::Const(_)
-        | SignatureKind::Trait(_)
-        | SignatureKind::Impl(_)
-        | SignatureKind::Test
-        | SignatureKind::Unsupported => None,
-    };
-    let mut types = signature.types.iter();
-    own == Some(parameter)
-        || types.any(|(_, ty)| {
-            matches!(&ty.content, TypeRef::Function(function)
-                if function.effects.variable == Some(parameter))
-        })
-}
-
-/// Whether a type parameter is used as a type.
-pub(crate) fn is_type(signature: &Signature, parameter: ParamId) -> bool {
-    let mut types = signature.types.iter();
-    types.any(|(_, ty)| {
-        let used = &ty.content;
-        matches!(used, TypeRef::Param(used) | TypeRef::Associated(used, _) if *used == parameter)
-    })
-}
-
-pub(crate) fn has_row_parameters(signature: &Signature) -> bool {
-    let mut parameters = (0..signature.generics.len()).map(ParamId::new);
-    parameters.any(|parameter| is_row(signature, parameter))
-}
 
 /// The message about a part of the language that the compiler does not know yet (PAT-17).
 pub(crate) fn not_supported(what: &str) -> String {

@@ -16,6 +16,7 @@ use crate::traits::declared;
 use crate::traits::search;
 use crate::traits::search::{Need, Search};
 use crate::types::display::Writer;
+use crate::types::parameters;
 use crate::types::ty::{Row, Ty, TyId, Types};
 use crate::types::unify::{Comparison, Unifier};
 use crate::types::written;
@@ -27,7 +28,7 @@ pub(crate) fn is_in_broken_implementation(enclosing: Enclosing, context: &Contex
     let Some(Implemented { signature, .. }) = context.implementation(enclosing.item) else {
         return false;
     };
-    if written::has_row_parameters(signature) {
+    if parameters::has_row_parameters(signature) {
         return true;
     }
     let mut types = Types::default();
@@ -108,10 +109,10 @@ pub(crate) fn is_row(
     parameter: ParamId,
     context: &Context<'_>,
 ) -> bool {
-    if written::is_row(signature, parameter) {
+    if parameters::is_row(signature, parameter) {
         return true;
     }
-    if written::is_type(signature, parameter) {
+    if parameters::is_type(signature, parameter) {
         return false;
     }
     let wanted = in_trait(item, signature, context).and_then(Side::new);
@@ -162,11 +163,11 @@ impl<'signature> Side<'signature> {
     }
 
     fn is_row(&self, position: usize) -> bool {
-        written::is_row(self.signature, ParamId::new(self.outer + position))
+        parameters::is_row(self.signature, ParamId::new(self.outer + position))
     }
 
     fn is_type(&self, position: usize) -> bool {
-        written::is_type(self.signature, ParamId::new(self.outer + position))
+        parameters::is_type(self.signature, ParamId::new(self.outer + position))
     }
 }
 
@@ -418,7 +419,7 @@ impl<'program> Pair<'program, '_> {
         }
         // Anything else was reported as a type in the place of effects.
         let variable = own.function.effects.variable;
-        if let Some(variable) = variable.filter(|id| written::is_row(own.signature, *id)) {
+        if let Some(variable) = variable.filter(|id| parameters::is_row(own.signature, *id)) {
             let found = unifier.types.add(Ty::Param(variable));
             let place = self.context.name_of(self.item);
             self.compare_effect(unifier, found, &expected, place);

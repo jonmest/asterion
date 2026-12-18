@@ -5,9 +5,9 @@ use asterion_span::{ItemId, UnorderedSet};
 
 use crate::checked::Evidence;
 use crate::context::{Context, Implemented};
+use crate::types::parameters;
 use crate::types::ty::{Ty, TyId};
 use crate::types::unify::{Mismatch, Origin, Unifier, VariableKind};
-use crate::types::written;
 use crate::types::written::{Source, Written};
 
 /// A trait that a type parameter has to implement.
@@ -24,7 +24,7 @@ pub struct Need {
 pub(crate) fn needs(signature: &Signature, context: &Context<'_>) -> Vec<Need> {
     let mut needs = Vec::new();
     for (parameter, generic) in signature.generics.iter().enumerate() {
-        if written::is_row(signature, ParamId::new(parameter)) {
+        if parameters::is_row(signature, ParamId::new(parameter)) {
             continue;
         }
         let traits = generic.bounds.iter().filter_map(|bound| bound.of.ok());
@@ -261,7 +261,7 @@ impl<'program, 'state> Search<'program, 'state> {
     /// An implementation, unless it has effects as parameters, which is not supported.
     fn usable(&self, item: ItemId) -> Option<Implemented<'program>> {
         let found = self.context.implementation(item);
-        found.filter(|found| !written::has_row_parameters(found.signature))
+        found.filter(|found| !parameters::has_row_parameters(found.signature))
     }
 
     /// The traits that lead from a bound of a type parameter to the trait `of` (TYP-36).

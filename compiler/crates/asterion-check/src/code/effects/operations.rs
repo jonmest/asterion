@@ -7,6 +7,7 @@ use asterion_spec::SpecRule;
 use crate::checker::Checker;
 use crate::code::calls::Callable;
 use crate::code::effects::scopes::{Performed, Scope};
+use crate::types::parameters;
 use crate::types::rows::Effects;
 use crate::types::ty::{Row, Ty, TyId};
 use crate::types::unify::Comparison;
@@ -45,7 +46,7 @@ impl Checker<'_, '_> {
             let error = self.broken(node, "an effect has no declaration");
             return Err(self.poison(error));
         };
-        if written::has_row_parameters(declared.signature) {
+        if parameters::has_row_parameters(declared.signature) {
             let message = written::not_supported(written::EFFECT_PARAMETERS);
             return Err(self.fail(SpecRule::EFF_38, node, message));
         }

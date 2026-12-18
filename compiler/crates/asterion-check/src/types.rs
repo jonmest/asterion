@@ -4,6 +4,7 @@ pub(crate) mod display;
 pub(crate) mod limits;
 pub(crate) mod mismatch;
 pub(crate) mod modes;
+pub(crate) mod parameters;
 pub(crate) mod rows;
 pub(crate) mod ty;
 pub(crate) mod unify;

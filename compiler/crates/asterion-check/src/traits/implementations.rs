@@ -12,6 +12,7 @@ use crate::traits::passed_on;
 use crate::traits::search;
 use crate::traits::search::{Instance, Missing};
 use crate::types::display::Writer;
+use crate::types::parameters;
 use crate::types::ty::{Ty, TyId, Types};
 use crate::types::unify::{Comparison, Unifier};
 use crate::types::written;
@@ -137,7 +138,7 @@ impl<'state> Check<'_, 'state> {
 
     /// The type that the trait is implemented for, unless there is a mistake in it.
     fn target(&mut self, types: &mut Types) -> Option<TyId> {
-        if written::has_row_parameters(self.signature) {
+        if parameters::has_row_parameters(self.signature) {
             let message = written::not_supported("implementations with effects as parameters are");
             self.report(SpecRule::EFF_38, self.implementation.node, message);
             return None;
@@ -224,7 +225,7 @@ impl<'state> Check<'_, 'state> {
         let Some(other) = self.context.implementation(other) else {
             return false;
         };
-        if written::has_row_parameters(other.signature) {
+        if parameters::has_row_parameters(other.signature) {
             return false;
         }
         let mut unifier = Unifier::new();

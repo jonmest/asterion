@@ -14,9 +14,9 @@ use crate::traits::bounds::Known;
 use crate::traits::declared;
 use crate::traits::search;
 use crate::traits::search::{Instance, Missing, Search};
+use crate::types::parameters;
 use crate::types::ty::{Associated, Row, Ty, TyId};
 use crate::types::unify::{Origin, VariableKind};
-use crate::types::written;
 use crate::types::written::{Source, Written};
 
 /// What an associated type stands for.
@@ -134,7 +134,7 @@ impl Search<'_, '_> {
         let parameters = positions.map(|id| {
             let parameter = types.add(Ty::Param(id));
             // A type parameter for effects stands for a row of them.
-            if written::is_row(signature, id) {
+            if parameters::is_row(signature, id) {
                 types.add(Ty::Row(Row::sorted(vec![parameter])))
             } else {
                 parameter

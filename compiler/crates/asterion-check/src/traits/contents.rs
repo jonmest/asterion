@@ -10,9 +10,9 @@ use crate::program::links;
 use crate::program::links::Called;
 use crate::traits::functions;
 use crate::traits::search::{Missing, Search};
+use crate::types::parameters;
 use crate::types::ty::{Associated, Ty, TyId, Types};
 use crate::types::unify::{Mismatch, Unifier};
-use crate::types::written;
 
 /// The parts of an implementation, as seen from the implementation.
 #[derive(Debug)]
@@ -75,7 +75,7 @@ pub enum Source {
 pub fn contents(item: ItemId, context: &Context<'_>) -> Option<Contents> {
     let found = context.implementation(item)?;
     let declared = context.declared_trait(found.implementation.of.ok()?)?;
-    if written::has_row_parameters(found.signature) {
+    if parameters::has_row_parameters(found.signature) {
         return None;
     }
     let mut unifier = Unifier::new();

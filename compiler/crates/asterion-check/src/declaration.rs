@@ -12,6 +12,7 @@ use crate::checker;
 use crate::context::Context;
 use crate::program::foreign;
 use crate::traits::{bounds, declared, functions, implementations};
+use crate::types::parameters;
 use crate::types::ty::{TyId, Types};
 use crate::types::written;
 use crate::types::written::{Source, Written};
@@ -107,13 +108,13 @@ fn check_generics(
     for (position, generic) in signature.generics.iter().enumerate().skip(outer) {
         let parameter = ParamId::new(position);
         // The trait decides what an unused type parameter of an implementation stands for.
-        let is_unused = is_in_implementation && !written::is_type(signature, parameter);
-        let is_row = written::is_row(signature, parameter) || is_unused;
+        let is_unused = is_in_implementation && !parameters::is_type(signature, parameter);
+        let is_row = parameters::is_row(signature, parameter) || is_unused;
         let mut problem = problem_of_generic(generic, &signature.kind, context);
         if problem.is_none() && !is_row {
             problem = bound_of_type(generic, context);
         }
-        if problem.is_none() && written::is_row(signature, parameter) {
+        if problem.is_none() && parameters::is_row(signature, parameter) {
             problem = bound_of_effects(generic, context);
         }
         if let Some((node, rule, message)) = problem {
@@ -129,7 +130,7 @@ fn unsupported(
     context: &Context<'_>,
 ) -> Option<(SpecRule, &'static str)> {
     if let SignatureKind::Type(definition, derived) = &signature.kind {
-        if written::has_row_parameters(signature) {
+        if parameters::has_row_parameters(signature) {
             return Some((SpecRule::EFF_38, written::ROW_PARAMETERS));
         }
         // The resolver writes the implementations that it can. An `opaque` type around another passes
@@ -145,7 +146,7 @@ fn unsupported(
         return (!is_supported).then_some((SpecRule::TYP_24, "deriving this trait is"));
     }
     if let SignatureKind::Effect(_) = &signature.kind {
-        let is_unsupported = written::has_row_parameters(signature);
+        let is_unsupported = parameters::has_row_parameters(signature);
         return is_unsupported.then_some((SpecRule::EFF_38, written::EFFECT_PARAMETERS));
     }
     match context.program().item(item)?.kind {

@@ -24,9 +24,10 @@ use crate::traits::functions;
 use crate::types::display::Writer;
 use crate::types::mismatch::{Because, Want};
 use crate::types::modes::Parameter;
+use crate::types::parameters;
 use crate::types::ty::{self, Ty, TyId, Types};
 use crate::types::unify::{Origin, Unifier, Unknown, VariableKind};
-use crate::types::written::{self, Source, Written};
+use crate::types::written::{Source, Written};
 
 /// The state while the code of one declaration is checked.
 pub(crate) struct Checker<'program, 'body> {
@@ -281,7 +282,7 @@ impl<'program> Checker<'program, '_> {
         let variables = variables.map(|(position, generic)| {
             let name = generic.name;
             let origin = Origin::Generic { name, of };
-            let kind = if written::is_row(signature, ParamId::new(position)) {
+            let kind = if parameters::is_row(signature, ParamId::new(position)) {
                 VariableKind::Row
             } else {
                 VariableKind::Any
