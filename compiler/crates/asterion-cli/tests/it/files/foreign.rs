@@ -237,3 +237,78 @@ fn a_panic_in_a_function_that_javascript_calls_later_ends_the_program() {
     assert_eq!(outcome.errors, "panic: an assertion does not hold\n");
     assert_eq!(outcome.code, Some(101));
 }
+
+const CAUGHT: &str = r#"import std/console.{Console}
+
+extern "js" from "./page.js" {
+  fn swallow(run: fn() -> Unit) -> i32 does ()
+}
+
+fn main() -> Unit does Console {
+  Console.print("${swallow(|| assert(false))}")
+}
+"#;
+
+// [FFI-23], [PRG-05]
+#[test]
+fn javascript_cannot_catch_a_panic() {
+    let page = "export const swallow = (run) => {\n  try {\n    run();\n  } catch {}\n  return \
+                42;\n};\n";
+    let outcome = run_with_page("foreign_caught", CAUGHT, page);
+    assert_eq!(outcome.output, "");
+    assert_eq!(
+        outcome.errors,
+        "panic: foreign code went on after a panic\n"
+    );
+    assert_eq!(outcome.code, Some(101));
+}
+
+const DEEP: &str = r#"import std/foreign.{IO}
+
+extern "js" from "./page.js" {
+  fn later[T](value: T, run: kept fn(T, Unit) -> T) -> Unit does IO
+}
+
+fn deep(number: i32) -> i32 { 1 + deep(number) }
+
+fn main() -> Unit does IO {
+  later(1, |number, _| number)
+  let _ = deep(0)
+}
+"#;
+
+// [FFI-23], [PRG-05]
+#[test]
+fn nothing_runs_after_the_stack_ran_out() {
+    let page = "export const later = (value, run) => {\n  setTimeout(() => console.log(\"ran\", \
+                run(value, undefined)), 0);\n};\n";
+    let outcome = run_with_page("foreign_deep", DEEP, page);
+    assert_eq!(outcome.output, "ran undefined\n");
+    assert_eq!(outcome.errors, "panic: the program ran out of stack\n");
+    assert_eq!(outcome.code, Some(101));
+}
+
+const PASSED: &str = r#"import std/console.{Console}
+
+extern "js" from "./page.js" {
+  fn twice[T](value: T, change: fn(T) -> T) -> T does ()
+  fn with_unit(run: fn(Unit) -> Unit) -> Unit does ()
+}
+
+fn main() -> Unit does Console {
+  Console.print("${twice(1, |number| number + 1)}")
+  with_unit(|_| ())
+}
+"#;
+
+// [FFI-23]
+#[test]
+fn values_that_are_passed_on_are_not_checked() {
+    let page = "export const twice = (value, change) => change(change(value));\nexport const \
+                with_unit = (run) => run(null);\n";
+    let outcome = run_with_page("foreign_passed", PASSED, page);
+    assert_eq!(outcome.output, "3\n");
+    let message = "panic: the foreign function `with_unit` called a function with a value that \
+                   is not `Unit`\n";
+    assert_eq!(outcome.errors, message);
+}

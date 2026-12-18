@@ -177,7 +177,7 @@ fn foreign(function: &Foreign, shared: &Shared, folder: &str) -> String {
     let call = format!("{name}$js({})", passed.collect::<Vec<_>>().join(", "));
     // What foreign code returns is checked before the program uses it (FFI-23).
     let body = if function.result == Shape::Unit {
-        format!("{call};")
+        format!("{call}; $.back();")
     } else {
         let check = check(&function.result);
         format!("return $.from_foreign({text}, {check}, {call});")

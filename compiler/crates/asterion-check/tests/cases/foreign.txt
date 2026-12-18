@@ -70,3 +70,15 @@ extern "js" from "./page.js" {
   fn any_effect[E](f: fn() -> Unit does E) -> Unit does ()
   fn no_values() -> Array[Never] does ()
 }
+----
+type Calls[T] = | Call(fn(T) -> Unit) | Fixed(Calls[i32])
+type Fails = { run: fn() -> Unit does Fail[String] }
+type Tag[T] = { id: i32 }
+type Tree[T] = | Leaf(T) | Node(Tree[(T, T)])
+trait Source { type Item }
+extern "js" from "./page.js" {
+  fn in_another_version[A](calls: Calls[A]) -> Unit does ()
+  fn with_effects(fails: Fails) -> Unit does ()
+  fn chosen[T: Source](value: T, item: T.Item, make: fn() -> T.Item) -> Unit does ()
+  fn not_used(tag: Tag[fn(i32) -> Unit], tree: Tree[i32]) -> Unit does ()
+}

@@ -1,7 +1,7 @@
 //! Types.
 
 use asterion_check::{Associated, Called, Context, Evidence, Need, Shape, Ty, TyId, Types};
-use asterion_core::{Float, Integer, Number, Used};
+use asterion_core::{FieldShape, Float, Integer, Number, Used};
 use asterion_resolve::{Generic, Primitive};
 use asterion_span::{ItemId, Symbol};
 
@@ -146,7 +146,7 @@ pub(crate) fn shape(shape: &Shape, text: &dyn Fn(Symbol) -> String) -> asterion_
         },
         Shape::Array(element) => Core::Array(Box::new(self::shape(element, text))),
         Shape::Record(fields) => {
-            let fields = fields.iter().map(|field| asterion_core::FieldShape {
+            let fields = fields.iter().map(|field| FieldShape {
                 name: text(field.name),
                 shape: self::shape(&field.shape, text),
             });

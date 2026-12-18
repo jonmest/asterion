@@ -340,7 +340,10 @@ const $ = (() => {
       });
     } catch (error) {
       if (error instanceof Panic) return { panic: error.message };
-      if (error instanceof RangeError) return { panic: "the program ran out of stack" };
+      if (error instanceof RangeError) {
+        hasPanicked = true;
+        return { panic: "the program ran out of stack" };
+      }
       throw error;
     } finally {
       isRunning = false;
@@ -352,6 +355,11 @@ const $ = (() => {
     if (globalThis.process !== undefined) process.exitCode = code;
   };
 
+  // Foreign code that catches a panic does not let the program go on.
+  const back = () => {
+    if (hasPanicked) panic("foreign code went on after a panic");
+  };
+
   // A function of the program that is passed to foreign code. Foreign code can call it later, from
   // a timer or when a person clicks, when nothing of the program runs. A panic then ends the
   // program as any other does: it is reported, and what foreign code calls afterwards does
@@ -360,7 +368,7 @@ const $ = (() => {
     (run) =>
     (...values) => {
       if (isRunning) {
-        if (hasPanicked) panic("foreign code went on after a panic");
+        back();
         return run(...values);
       }
       if (hasPanicked) return undefined;
@@ -425,12 +433,14 @@ const $ = (() => {
     any: (value) => value,
   };
   for (const type of Object.keys(integers)) foreign[type] = foreignInteger(type);
-  const fromForeign = (name, check, value, isPassed = false) =>
-    check(value, (type) => {
+  const fromForeign = (name, check, value, isPassed = false) => {
+    if (!isPassed) back();
+    return check(value, (type) => {
       const what = type === "a record" ? type : `\`${type}\``;
       const did = isPassed ? "called a function with" : "returned";
       panic(`the foreign function \`${name}\` ${did} a value that is not ${what}`);
     });
+  };
 
   // The handlers for the effects of the system.
   const system = {
@@ -440,6 +450,7 @@ const $ = (() => {
 
   return {
     panic,
+    back,
     called,
     foreign,
     from_foreign: fromForeign,

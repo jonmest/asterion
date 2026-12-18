@@ -99,9 +99,26 @@ extern "js" from "./page.js" {
   fn any_effect[E](f: fn() -> Unit does E) -> Unit does ()
   fn no_values() -> Array[Never] does ()
 }
-=> main:5 error[FFI-23] `fn(T.Item) -> Unit`: types of traits in what comes from foreign code are not supported yet
-=> main:5 error[FFI-23] `T.Item`: types of traits in what comes from foreign code are not supported yet
+=> main:5 error[FFI-23] `fn(T.Item) -> Unit`: types that a trait chooses in foreign functions are not supported yet
+=> main:5 error[FFI-23] `T.Item`: types that a trait chooses in foreign functions are not supported yet
 => main:7 error[FFI-23] `fn(Boxed[Never]) -> Unit`: values of the type `Never` from foreign code are not supported yet
 => main:9 error[MOD-24] `Unknown`: there is no effect called `Unknown` here
 => main:10 error[FFI-23] `fn() -> Unit does E`: effects in functions that foreign code calls are not supported yet
 => main:11 error[FFI-23] `Array[Never]`: values of the type `Never` from foreign code are not supported yet
+
+type Calls[T] = | Call(fn(T) -> Unit) | Fixed(Calls[i32])
+type Fails = { run: fn() -> Unit does Fail[String] }
+type Tag[T] = { id: i32 }
+type Tree[T] = | Leaf(T) | Node(Tree[(T, T)])
+trait Source { type Item }
+extern "js" from "./page.js" {
+  fn in_another_version[A](calls: Calls[A]) -> Unit does ()
+  fn with_effects(fails: Fails) -> Unit does ()
+  fn chosen[T: Source](value: T, item: T.Item, make: fn() -> T.Item) -> Unit does ()
+  fn not_used(tag: Tag[fn(i32) -> Unit], tree: Tree[i32]) -> Unit does ()
+}
+=> main:4 error[TYP-32] `Tree[(T, T)]`: `Tree` needs itself with a larger type each time, so it would need endlessly many types
+=> main:7 error[FFI-23] `Calls[A]`: values that foreign code creates are not supported yet
+=> main:8 error[FFI-23] `Fails`: effects in functions that foreign code calls are not supported yet
+=> main:9 error[FFI-23] `T.Item`: types that a trait chooses in foreign functions are not supported yet
+=> main:9 error[FFI-23] `fn() -> T.Item`: types that a trait chooses in foreign functions are not supported yet

@@ -68,7 +68,11 @@ impl Display for Shape {
             Self::Record(fields) => {
                 let fields = fields.iter();
                 let fields = fields.map(|FieldShape { name, shape }| format!("{name}: {shape}"));
-                write!(f, "{{ {} }}", fields.collect::<Vec<_>>().join(", "))
+                let fields = fields.collect::<Vec<_>>();
+                if fields.is_empty() {
+                    return f.write_str("{}");
+                }
+                write!(f, "{{ {} }}", fields.join(", "))
             }
             Self::Unchecked => f.write_str("?"),
         }

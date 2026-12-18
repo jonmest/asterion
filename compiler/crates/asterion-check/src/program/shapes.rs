@@ -58,7 +58,7 @@ impl NoShape {
     pub(crate) fn what(self) -> Option<&'static str> {
         match self {
             Self::Never => Some("values of the type `Never` from foreign code are"),
-            Self::Associated => Some("types of traits in what comes from foreign code are"),
+            Self::Associated => Some("types that a trait chooses in foreign functions are"),
             Self::Tuple => Some("tuples from foreign code are"),
             Self::Function => Some("functions from foreign code are"),
             Self::Sum => Some("types with variants from foreign code are"),
@@ -79,13 +79,16 @@ pub(crate) struct Shapes<'program, 'state> {
     pub(crate) item: ItemId,
     /// The records around the type that is looked at.
     pub(crate) inside: Vec<TyId>,
-    /// The declared types around the one in which functions are looked for.
-    pub(crate) visited: Vec<ItemId>,
+    /// The types in which functions were looked for, in the value that is looked at now.
+    pub(crate) visited: Vec<TyId>,
 }
 
 /// How many records can be inside of each other. A type that grows without end, which is reported
 /// elsewhere (TYP-32), stops here.
 const DEPTH: usize = 64;
+
+/// How many types are looked at for functions in one value.
+const VISITS: usize = 1024;
 
 impl Shapes<'_, '_> {
     pub(crate) fn of(&mut self, ty: TyId) -> Result<Shape, NoShape> {
@@ -95,7 +98,7 @@ impl Shapes<'_, '_> {
             Ty::Array(element) => Ok(Shape::Array(Box::new(self.of(element)?))),
             Ty::Param(_) => Ok(Shape::Unchecked),
             Ty::Named(item, arguments) => {
-                if self.inside.contains(&ty) || self.inside.len() > DEPTH {
+                if self.inside.contains(&ty) || self.inside.len() >= DEPTH {
                     return Err(NoShape::Endless);
                 }
                 self.inside.push(ty);
@@ -140,6 +143,11 @@ impl Shapes<'_, '_> {
     /// function can only get values that were passed to the foreign code, because nothing checks
     /// what it is called with. The fields and variants of the types in the value are looked at too.
     pub(crate) fn function_inside(&mut self, ty: TyId) -> Option<NoShape> {
+        self.visited.clear();
+        self.functions_in(ty)
+    }
+
+    fn functions_in(&mut self, ty: TyId) -> Option<NoShape> {
         let content = self.types.get(ty).clone();
         if let Ty::Function(function) = &content {
             if let Some(problem) = problem_of_effects(self.types, function.row) {
@@ -152,24 +160,31 @@ impl Shapes<'_, '_> {
             if !is_passed_on {
                 return Some(NoShape::NotChecked);
             }
-            return self.function_inside(function.result);
+            return self.functions_in(function.result);
         }
-        // A function in a type argument counts, wherever the type uses the argument.
-        let in_parts = content.parts().find_map(|part| self.function_inside(part));
-        if in_parts.is_some() {
-            return in_parts;
+        // It is not known which type this is, so it can be a function.
+        if let Ty::Associated(_) = &content {
+            return Some(NoShape::Associated);
         }
-        let Ty::Named(item, arguments) = &content else {
+        // A type that was looked at has no such function, or the search has ended. A type that
+        // grows without end is reported elsewhere (TYP-32).
+        if self.visited.contains(&ty) || self.visited.len() >= VISITS {
             return None;
+        }
+        self.visited.push(ty);
+        let Ty::Named(item, arguments) = &content else {
+            return content.parts().find_map(|part| self.functions_in(part));
         };
-        self.function_in_declared(*item, arguments)
+        self.functions_in_declared(*item, arguments)
     }
 
-    fn function_in_declared(&mut self, item: ItemId, arguments: &[TyId]) -> Option<NoShape> {
-        if self.visited.contains(&item) {
-            return None;
-        }
-        let declared = self.context.declared(item)?;
+    /// Looks at the fields and variants of a type, with the arguments in the places of its type
+    /// parameters. So an argument that the type does not use does not count.
+    fn functions_in_declared(&mut self, item: ItemId, arguments: &[TyId]) -> Option<NoShape> {
+        let Some(declared) = self.context.declared(item) else {
+            // A type that is built in keeps its arguments.
+            return arguments.iter().find_map(|part| self.functions_in(*part));
+        };
         let written: Vec<TypeId> = match declared.definition {
             TypeDefinition::Record(fields) => fields.iter().map(|field| field.ty).collect(),
             TypeDefinition::Sum(variants) => {
@@ -178,20 +193,17 @@ impl Shapes<'_, '_> {
             }
             TypeDefinition::Alias(ty) | TypeDefinition::Wrapper(ty) => vec![*ty],
         };
-        self.visited.push(item);
         let source = Source::new(declared.signature, arguments);
-        let mut found = None;
         for ty in written {
             let ty = Written::silent(*self.context, self.item, self.types, |written| {
                 written.ty(ty, source)
             });
-            found = self.function_inside(ty);
+            let found = self.functions_in(ty);
             if found.is_some() {
-                break;
+                return found;
             }
         }
-        self.visited.pop();
-        found
+        None
     }
 }
 
