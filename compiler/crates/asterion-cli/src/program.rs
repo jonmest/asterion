@@ -10,8 +10,9 @@ use asterion_compile::{Compilation, Origin, Package, Source, Used};
 use asterion_render::Sources;
 
 use crate::build::record;
-use crate::packages::lock::{self, Mode};
+use crate::packages::lock::{self, LockError, Mode};
 use crate::packages::search::Found;
+use crate::packages::update;
 use crate::packages::version::Version;
 use crate::{audit, disk, packages, text};
 
@@ -293,6 +294,12 @@ fn find(target: &Target<'_>, mode: Mode, err: &mut impl Write) -> io::Result<Opt
         }
     };
     if let Err(error) = lock::check(&packages.lock, &packages.fetched, mode) {
+        // In a workspace, another package can be the one that names the other commit.
+        let clearer = match (target, &error) {
+            (Target::Program(path), LockError::Moved(_)) => update::two_commits(path),
+            (Target::Program(_) | Target::Fetched { .. }, _) => None,
+        };
+        let error = clearer.map_or_else(|| error.to_string(), |clearer| clearer.to_string());
         writeln!(err, "{error}")?;
         return Ok(None);
     }

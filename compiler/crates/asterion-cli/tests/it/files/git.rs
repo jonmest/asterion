@@ -600,10 +600,13 @@ fn the_packages_of_a_workspace_share_one_lock_file_and_one_commit() {
     other(&second);
     let (code, errors) = asterion("run", "other");
     assert_eq!(code, Some(1));
-    assert!(errors.starts_with("`asterion.toml` and `asterion.lock` name different commits"));
+    let both = format!("need `json` at two commits, {first} and {second}.");
+    assert!(
+        errors.starts_with("asterion.toml: ") && errors.contains(&both),
+        "{errors}"
+    );
     let (code, errors) = asterion("update", "");
     assert_eq!(code, Some(1));
-    let both = format!("need `json` at two commits, {first} and {second}.");
     assert!(
         errors.starts_with("asterion.toml: ") && errors.contains(&both),
         "{errors}"

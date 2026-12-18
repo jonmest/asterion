@@ -83,6 +83,17 @@ struct Scope {
     fetched: Vec<Fetched>,
 }
 
+/// The problem of a workspace whose packages need two commits of one package, if the program at
+/// `path` is in such a workspace.
+pub(crate) fn two_commits(path: &Path) -> Option<PackageError> {
+    let problem = scope(path).err()?;
+    let is_this = matches!(
+        problem,
+        PackageError::Workspace(WorkspaceError::TwoCommits { .. })
+    );
+    is_this.then_some(problem)
+}
+
 /// Finds the packages from Git of the program at `path`. In a workspace, those of all its
 /// packages are found, because they share one `asterion.lock` and one commit of each (PKG-04).
 fn scope(path: &Path) -> Result<Scope, PackageError> {
