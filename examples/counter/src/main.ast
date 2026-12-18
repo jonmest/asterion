@@ -1,4 +1,6 @@
+import std/async with Async
 import std/foreign with IO
+import std/http with Http
 import ui with Cmd
 import ui/html with Html
 
@@ -29,7 +31,7 @@ fn view(model: Model) -> Html[Msg] {
   ])
 }
 
-fn main() -> Unit does IO { ui.run(Model { count: 0 }, update, view) }
+fn main() -> Unit does IO, Http, Async { ui.run(Model { count: 0 }, ui.none(), update, view) }
 
 test "clicks change the number" {
   let model = change(change(Model { count: 0 }, Increase), Increase)

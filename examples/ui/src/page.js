@@ -1,12 +1,17 @@
 // Shows values of the type `Html` in the page, and sends messages when people click.
 
-const setAttributes = (node, html, send) => {
+// The messages that people sent and that `take` has not given yet.
+let inbox = [];
+
+const setAttributes = (node, html) => {
   const wanted = new Map();
   node.onclick = null;
+  node.oninput = null;
   for (const attribute of html.attributes) {
     if (attribute.tag === "Property") wanted.set(attribute.name, attribute.value);
     else if (attribute.tag === "Flag" && attribute.is_on) wanted.set(attribute.name, "");
-    else if (attribute.tag === "OnClick") node.onclick = () => send(attribute._0);
+    else if (attribute.tag === "OnClick") node.onclick = () => post(attribute._0);
+    else if (attribute.tag === "OnInput") node.oninput = () => post(attribute._0(node.value));
   }
   for (const name of node.getAttributeNames()) {
     if (!wanted.has(name)) node.removeAttribute(name);
@@ -14,11 +19,13 @@ const setAttributes = (node, html, send) => {
   for (const [name, value] of wanted) {
     if (node.getAttribute(name) !== value) node.setAttribute(name, value);
   }
+  // After typing, the attribute `value` no longer says what a field shows; the property does.
+  if (wanted.has("value") && node.value !== wanted.get("value")) node.value = wanted.get("value");
 };
 
 // Makes the children of `parent` look like `wanted`. Nodes that fit are kept, so that a button does
 // not lose the focus.
-const show = (parent, wanted, send) => {
+const draw = (parent, wanted) => {
   wanted.forEach((html, index) => {
     const old = parent.childNodes[index];
     const name = html.tag === "Text" ? "#text" : html.name;
@@ -32,21 +39,24 @@ const show = (parent, wanted, send) => {
       if (node.data !== html._0) node.data = html._0;
       return;
     }
-    setAttributes(node, html, send);
-    show(node, html.children, send);
+    setAttributes(node, html);
+    draw(node, html.children);
   });
   while (parent.childNodes.length > wanted.length) parent.lastChild.remove();
 };
 
-export const start = (first, update, view) => {
-  const root = document.getElementById("app");
-  let model = first;
-  const send = (message) => {
-    const [next, command] = update(model, message);
-    model = next;
-    draw();
-    if (command.tag === "After") setTimeout(() => send(command.message()), command.time);
-  };
-  const draw = () => show(root, [view(model)], send);
-  draw();
+export const show = (view) => {
+  draw(document.getElementById("app"), [view]);
 };
+
+export const take = (_view) => {
+  const messages = inbox;
+  inbox = [];
+  return messages;
+};
+
+export const post = (message) => {
+  inbox.push(message);
+};
+
+export const origin = () => globalThis.location.origin;

@@ -1,7 +1,8 @@
 //! A small notes service with a JSON API.
 //!
-//! Run it with `asterion run examples/notes_api -- <folder>`, or set `NOTES_DIR` to a folder
-//! instead. It listens at `127.0.0.1:8082`.
+//! Run it with `asterion run examples/notes_api -- <folder> [<page folder>]`, or set `NOTES_DIR`
+//! and `NOTES_PAGE` instead. It listens at `127.0.0.1:8082`. The page folder is the folder of
+//! `examples/notes_web` after `asterion build`; the service then serves the page at `/`.
 
 import std/async with Async
 import std/clock with Clock
@@ -9,6 +10,7 @@ import std/console with Console
 import std/env with Env
 import std/files with FileError, Files
 import std/http with Http, HttpError, HttpServer, Request, Response
+import page
 import routes with Requests
 import storage with Notes
 
@@ -22,9 +24,26 @@ fn notes_folder() -> String does Env, Fail[String] {
   }
 }
 
-fn log_request(request: Request) -> Response does Requests, Notes, Http, Async, Clock, Console {
+fn page_folder() -> Option[String] does Env {
+  match Env.args().get(1) {
+    Some(folder) => Some(folder)
+    None => (try Env.var("NOTES_PAGE")).ok()
+  }
+}
+
+fn read_file(path: String) -> Option[String] does Files {
+  (try files.read_text(path)).ok()
+}
+
+fn log_request(
+  folder: Option[String],
+  request: Request,
+) -> Response does Requests, Notes, Http, Async, Clock, Console, Files {
   let started = Clock.now().unix_millis()
-  let response = routes.route(request)
+  let response = match page.answer(folder, request, read_file) {
+    Some(response) => response
+    None => routes.route(request)
+  }
   let elapsed = Clock.now().unix_millis() - started
   Console.print_line(
     "${routes.method_name(request.method)} ${http.path(request)} ${response.status} ${elapsed}ms",
@@ -36,9 +55,10 @@ fn main() -> Unit does Env, Console, Clock, Files, Http, HttpServer, Async, Fail
   FileError,
 ], Fail[HttpError] {
   let folder = notes_folder()
+  let page_folder = page_folder()
   storage.with_file_notes(folder, fn() {
     routes.with_requests(fn() {
-      http.serve("127.0.0.1:8082", log_request)
+      http.serve("127.0.0.1:8082", fn(request) log_request(page_folder, request))
     })
   })
 }

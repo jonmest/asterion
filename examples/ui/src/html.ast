@@ -9,6 +9,8 @@ pub type Attribute[Msg] =
   /// Something that is either there or not, such as `disabled`.
   | Flag { name: String, is_on: Bool }
   | OnClick(Msg)
+  /// Gives the message for the new text of a field each time people change it.
+  | OnInput(fn(String) -> Msg)
 
 pub fn text[Msg](content: String) -> Html[Msg] { Text(content) }
 
@@ -40,11 +42,111 @@ pub fn button[Msg](attributes: Array[Attribute[Msg]], children: Array[Html[Msg]]
   Element { name: "button", attributes, children }
 }
 
+pub fn span[Msg](attributes: Array[Attribute[Msg]], children: Array[Html[Msg]]) -> Html[Msg] {
+  Element { name: "span", attributes, children }
+}
+
+/// A field for one line of text. It has no children.
+pub fn input[Msg](attributes: Array[Attribute[Msg]]) -> Html[Msg] {
+  Element { name: "input", attributes, children: [] }
+}
+
+/// A field for several lines of text. Its text is the attribute `value`, not a child.
+pub fn textarea[Msg](attributes: Array[Attribute[Msg]]) -> Html[Msg] {
+  Element { name: "textarea", attributes, children: [] }
+}
+
 pub fn class[Msg](name: String) -> Attribute[Msg] { Property { name: "class", value: name } }
 
 pub fn disabled[Msg](is_on: Bool) -> Attribute[Msg] { Flag { name: "disabled", is_on } }
 
 pub fn on_click[Msg](msg: Msg) -> Attribute[Msg] { OnClick(msg) }
+
+/// The text in a field. The page shows it even after people have typed into the field.
+pub fn value[Msg](text: String) -> Attribute[Msg] { Property { name: "value", value: text } }
+
+pub fn placeholder[Msg](text: String) -> Attribute[Msg] {
+  Property { name: "placeholder", value: text }
+}
+
+pub fn on_input[Msg](message: kept fn(String) -> Msg) -> Attribute[Msg] { OnInput(message) }
+
+fn escaped(content: String) -> String {
+  content.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
+}
+
+fn attribute_text[Msg](attribute: Attribute[Msg]) -> String {
+  match attribute {
+    Property { name, value } => " ${name}=\"${escaped(value)}\""
+    Flag { name, is_on } => if is_on { " ${name}" } else { "" }
+    OnClick(_) => ""
+    OnInput(_) => ""
+  }
+}
+
+/// The page as HTML text, without what happens on a click or on typing. A test compares it, or
+/// looks for a part of it.
+pub fn render[Msg](page: Html[Msg]) -> String {
+  match page {
+    Text(content) => escaped(content)
+    Element { name, attributes, children } => {
+      let shown = attributes.map(fn(attribute) attribute_text(attribute)).join("")
+      let inside = children.map(fn(child) render(child)).join("")
+      "<${name}${shown}>${inside}</${name}>"
+    }
+  }
+}
+
+/// The text inside of a part of the page, without the elements.
+pub fn text_of[Msg](page: Html[Msg]) -> String {
+  match page {
+    Text(content) => content
+    Element { name: _, attributes: _, children } => children.map(fn(child) text_of(child)).join("")
+  }
+}
+
+/// The message that a click on the first button with the text `label` sends, as a test that
+/// presses it would see it. `None` if there is no such button, or it is disabled.
+pub fn click[Msg](page: Html[Msg], label: String) -> Option[Msg] {
+  match page {
+    Text(_) => None
+    Element { name, attributes, children } => {
+      let is_on = !attributes.any(fn(attribute) match attribute {
+        Flag { name: "disabled", is_on } => is_on
+        _ => false
+      })
+      let message = attributes.find_map(fn(attribute) match attribute {
+        OnClick(message) => Some(message)
+        _ => None
+      })
+      match message {
+        Some(message) if name == "button" && text_of(page) == label && is_on => Some(message)
+        _ => children.find_map(fn(child) click(child, label))
+      }
+    }
+  }
+}
+
+/// The message that typing `content` into the first field with the class `name` sends.
+pub fn type_into[Msg](page: Html[Msg], name: String, content: String) -> Option[Msg] {
+  match page {
+    Text(_) => None
+    Element { name: _, attributes, children } => {
+      let is_named = attributes.any(fn(attribute) match attribute {
+        Property { name: "class", value } => value.split(" ").contains(name)
+        _ => false
+      })
+      let message = attributes.find_map(fn(attribute) match attribute {
+        OnInput(message) => Some(message(content))
+        _ => None
+      })
+      match message {
+        Some(message) if is_named => Some(message)
+        _ => children.find_map(fn(child) type_into(child, name, content))
+      }
+    }
+  }
+}
 
 test "a button is an element with its attributes and its text" {
   let page: Html[i32] = button([class("add"), on_click(5), disabled(false)], [text("Add")])
@@ -56,4 +158,26 @@ test "a button is an element with its attributes and its text" {
     }
     Text(_) => assert(false)
   }
+}
+
+test "a page is written as HTML, and its buttons and fields give their messages" {
+  let page: Html[String] = div([class("form")], [
+    p([], [text("a < b & \"c\"")]),
+    Element {
+      name: "input",
+      attributes: [class("title wide"), on_input(fn(t) "typed ${t}")],
+      children: [],
+    },
+    button([on_click("off"), disabled(true)], [text("Add")]),
+    button([on_click("add"), disabled(false)], [text("Add")]),
+  ])
+  assert(
+    render(page)
+      == "<div class=\"form\"><p>a &lt; b &amp; &quot;c&quot;</p><input class=\"title wide\"></input><button disabled>Add</button><button>Add</button></div>",
+  )
+  assert(click(page, "Add") == Some("add"))
+  assert(click(page, "Remove") == None)
+  assert(type_into(page, "title", "x") == Some("typed x"))
+  assert(type_into(page, "wide", "y") == Some("typed y"))
+  assert(type_into(page, "other", "x") == None)
 }

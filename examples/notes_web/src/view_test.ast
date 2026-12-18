@@ -1,0 +1,111 @@
+//! Tests of `view`: the page as HTML text for the important states, and the messages that its
+//! buttons and fields send.
+
+import app with Editing, Model
+import notes_shared with NoteView, Stats
+import ui/html
+import view
+
+fn note(id: i32, title: String, text: String) -> NoteView {
+  NoteView { id, title, text, created_ms: 1000.0 }
+}
+
+fn first() -> Model {
+  let (model, _) = app.start("http://notes.test")
+  model
+}
+
+fn shown(notes: Array[NoteView]) -> Model {
+  { first() with notes: Shown(notes), stats: Some(Stats { notes: notes.len(), requests: 4 }) }
+}
+
+fn page(model: Model) -> String { html.render(view.view(model)) }
+
+fn the_form() -> String {
+  "<div class=\"add-form\"><h2>New note</h2><input class=\"title\" placeholder=\"Title\" value=\"\"></input><textarea placeholder=\"Text\" value=\"\"></textarea><button class=\"add\">Add</button></div>"
+}
+
+test "the first page says that the notes are loading" {
+  assert(
+    page(first())
+      == "<div class=\"notes\"><h1>Notes</h1><p class=\"stats\"></p>${the_form()}<input class=\"search\" placeholder=\"Search\" value=\"\"></input><p class=\"state\">Loading notes...</p></div>",
+  )
+}
+
+test "the notes are shown in the order of the answer, with the stats" {
+  let model = shown([note(2, "Holiday", "book the train"), note(1, "Shopping", "tea & milk")])
+  assert(
+    page(model)
+      == "<div class=\"notes\"><h1>Notes</h1><p class=\"stats\">2 notes, 4 requests since the service started</p>${the_form()}<input class=\"search\" placeholder=\"Search\" value=\"\"></input><ul class=\"list\"><li class=\"note\"><h2>Holiday</h2><p>book the train</p><div class=\"actions\"><button class=\"edit\">Edit</button><button class=\"delete\">Delete</button></div></li><li class=\"note\"><h2>Shopping</h2><p>tea &amp; milk</p><div class=\"actions\"><button class=\"edit\">Edit</button><button class=\"delete\">Delete</button></div></li></ul></div>",
+  )
+  let one = shown([note(1, "Shopping", "")])
+  assert(page(one).contains("<p class=\"stats\">1 note, 4 requests since the service started</p>"))
+}
+
+test "an empty list and a search without hits say so" {
+  assert(page(shown([])).contains("<p class=\"state\">No notes yet.</p>"))
+  let searched = { shown([]) with query: "tea" }
+  assert(page(searched).contains("<p class=\"state\">No note contains &quot;tea&quot;.</p>"))
+  assert(page(searched).contains("<input class=\"search\" placeholder=\"Search\" value=\"tea\">"))
+}
+
+test "a service that is down shows the reason and a button to try again" {
+  let model = { first() with notes: Missing("The notes service cannot be reached (down).") }
+  assert(
+    page(model).contains(
+      "<div class=\"state error\">The notes service cannot be reached (down).<button>Try again</button></div>",
+    ),
+  )
+  assert(html.click(view.view(model), "Try again") == Some(Reload))
+}
+
+test "the server's error is shown next to the form, and Add is off while it is sent" {
+  let refused = { shown([]) with draft_error: Some("a note needs a title") }
+  assert(
+    page(refused).contains(
+      "<button class=\"add\">Add</button><span class=\"error\">a note needs a title</span></div>",
+    ),
+  )
+  let adding = { shown([]) with is_adding: true }
+  assert(page(adding).contains("<button class=\"add\" disabled>Add</button>"))
+  assert(html.click(view.view(adding), "Add") == None)
+  assert(html.click(view.view(shown([])), "Add") == Some(Add))
+  let failed = { shown([]) with problem: Some("there is no note 3") }
+  assert(page(failed).contains("<p class=\"error\">there is no note 3</p>"))
+}
+
+test "the fields send what is typed" {
+  let page = view.view(shown([]))
+  assert(html.type_into(page, "search", "tea") == Some(Search("tea")))
+  assert(html.type_into(page, "title", "Shopping") == Some(DraftTitle("Shopping")))
+}
+
+test "a note in edit becomes a form in its place" {
+  let tea = note(1, "Tea", "green")
+  let editing = Editing { id: 1, title: "Tea", text: "green", error: Some("a note needs a title") }
+  let model = { shown([note(2, "Cake", ""), tea]) with editing: Some(editing) }
+  assert(
+    page(model).contains(
+      "<li class=\"note editing\"><input class=\"title\" value=\"Tea\"></input><textarea value=\"green\"></textarea><button class=\"save\">Save</button><button>Cancel</button><span class=\"error\">a note needs a title</span></li>",
+    ),
+  )
+  let shown_page = view.view(model)
+  assert(html.click(shown_page, "Save") == Some(Save))
+  assert(html.click(shown_page, "Cancel") == Some(CancelEdit))
+  assert(html.click(shown_page, "Edit") == Some(Edit(note(2, "Cake", ""))))
+  assert(html.type_into(shown_page, "title", "x") == Some(DraftTitle("x")))
+}
+
+test "delete asks first, for the one note only" {
+  let model = { shown([note(2, "Cake", ""), note(1, "Tea", "")]) with confirming: Some(1) }
+  assert(
+    page(model).contains(
+      "<h2>Tea</h2><p></p><div class=\"actions\"><span>Delete this note? </span><button class=\"confirm\">Yes, delete</button><button>Keep it</button></div>",
+    ),
+  )
+  let shown_page = view.view(model)
+  assert(html.click(shown_page, "Delete") == Some(AskDelete(2)))
+  assert(html.click(shown_page, "Yes, delete") == Some(Delete(1)))
+  assert(html.click(shown_page, "Keep it") == Some(CancelDelete))
+  assert(html.click(view.view(shown([note(1, "Tea", "")])), "Yes, delete") == None)
+}

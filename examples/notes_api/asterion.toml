@@ -1,2 +1,5 @@
 [package]
 name = "notes_api"
+
+[dependencies]
+notes_shared = { path = "../notes_shared" }

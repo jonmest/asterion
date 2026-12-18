@@ -1,6 +1,12 @@
 /// Shows a page, and reacts to what people do with it.
+///
+/// `update` and `view` are pure. What should happen outside, such as a request to a server, is a
+/// `Cmd` that `update` gives back, and `run` does it and sends its answer as a message.
 
+import std/async with Async
+import std/clock with Duration
 import std/foreign with IO
+import std/http with Http, HttpError, Request, Response
 import html with Html
 
 /// What should happen after a message was handled.
@@ -8,25 +14,120 @@ pub type Cmd[Msg] =
   | Nothing
   /// Sends the message that the function gives, after a time in milliseconds.
   | After { time: i32, message: fn() -> Msg }
+  /// Sends the request with `Http`, and then the message that `answer` makes of the response.
+  | Send { request: Request, answer: fn(Result[Response, HttpError]) -> Msg }
 
 pub fn none[Msg]() -> Cmd[Msg] { Nothing }
 
 pub fn after[Msg](time: i32, message: kept fn() -> Msg) -> Cmd[Msg] { After { time, message } }
 
-extern "js" from "./page.js" {
-  fn start[Model, Msg](
-    model: Model,
-    update: kept fn(Model, Msg) -> (Model, Cmd[Msg]),
-    view: kept fn(Model) -> Html[Msg],
-  ) -> Unit does IO
+pub fn send[Msg](
+  request: Request,
+  answer: kept fn(Result[Response, HttpError]) -> Msg,
+) -> Cmd[Msg] {
+  Send { request, answer }
 }
 
-/// Shows `view(model)` in the page. Each message changes the model with `update`, and then the page
-/// is shown again.
+extern "js" from "./page.js" {
+  /// Makes the page look like `view`.
+  fn show[Msg](view: Html[Msg]) -> Unit does IO
+  /// The messages that people sent from the page since the last call, oldest first.
+  fn take[Msg](view: Html[Msg]) -> Array[Msg] does IO
+  /// Puts a message after the ones that `take` gives next.
+  fn post[Msg](message: Msg) -> Unit does IO
+  /// The scheme, name, and port of the page, such as `http://127.0.0.1:8082`.
+  fn origin() -> String does IO
+}
+
+/// The address that the page came from. `Http` needs whole URLs, also in a page, so a request to
+/// the server of the page starts with this.
+pub fn address() -> String does IO { origin() }
+
+/// Does what `cmd` asks for, and gives the message that comes of it.
+pub fn perform[Msg](cmd: Cmd[Msg]) -> Option[Msg] does Http, Async {
+  match cmd {
+    Nothing => None
+    After { time, message } => {
+      Async.sleep(Duration.millis(time.to_i64()))
+      Some(message())
+    }
+    Send { request, answer } => Some(answer(try http.send(request)))
+  }
+}
+
+/// Handles `messages` one after another as the page would, with the messages that their commands
+/// give, and gives the model at the end. A test can call it with its own handler of `Http`.
+pub fn play[Model, Msg](
+  model: Model,
+  messages: Array[Msg],
+  update: fn(Model, Msg) -> (Model, Cmd[Msg]),
+) -> Model does Http, Async {
+  let mut current = model
+  let mut waiting = messages
+  while !waiting.is_empty() {
+    let mut later: Array[Msg] = []
+    for message in waiting {
+      let (next, cmd) = update(current, message)
+      current = next
+      match perform(cmd) {
+        Some(answer) => later = later.push(answer)
+        None => ()
+      }
+    }
+    waiting = later
+  }
+  current
+}
+
+/// Shows `view(model)` in the page and does `first`. Each message changes the model with
+/// `update`, the page is shown again, and the command that `update` gave runs in a task of its
+/// own, so that the page goes on while a request waits.
 pub fn run[Model, Msg](
   model: Model,
-  update: kept fn(Model, Msg) -> (Model, Cmd[Msg]),
-  view: kept fn(Model) -> Html[Msg],
-) -> Unit does IO {
-  start(model, update, view)
+  first: Cmd[Msg],
+  update: fn(Model, Msg) -> (Model, Cmd[Msg]),
+  view: fn(Model) -> Html[Msg],
+) -> Unit does IO, Http, Async {
+  async.scope(fn(scope) {
+    let mut current = model
+    let mut page = view(current)
+    show(page)
+    scope.start(fn() answer_later(first))
+    // A foreign function cannot wait (`[FFI-22]`), so the page cannot wake this loop when
+    // someone clicks. It looks for new messages 60 times a second instead.
+    while true {
+      let messages = take(page)
+      if messages.is_empty() {
+        Async.sleep(Duration.millis(16))
+      } else {
+        for message in messages {
+          let (next, cmd) = update(current, message)
+          current = next
+          scope.start(fn() answer_later(cmd))
+        }
+        page = view(current)
+        show(page)
+      }
+    }
+  })
+}
+
+fn answer_later[Msg](cmd: Cmd[Msg]) -> Unit does IO, Http, Async {
+  match perform(cmd) {
+    Some(message) => post(message)
+    None => ()
+  }
+}
+
+fn count_up(total: i32, step: i32) -> (i32, Cmd[i32]) {
+  if step < 3 { (total + step, after(10, fn() step + 1)) } else { (total + step, none()) }
+}
+
+test "play handles the messages that commands give, until none is left" {
+  let total = handle async.simulate(fn() play(0, [1], count_up)) {
+    Http.open(_) => panic("no request was asked for")
+    Http.read(_, _) => panic("no request was asked for")
+    Http.close(_) => panic("no request was asked for")
+  }
+  assert(total == 6)
 }

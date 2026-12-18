@@ -1,0 +1,226 @@
+//! Tests of the whole cycle: `update` asks for a request, `ui.play` sends it with `Http`, and the
+//! answer comes back as a message. An own handler of `Http` pretends to be the notes API, with its
+//! notes in memory, so no network is used.
+
+import app with Model, Msg
+import notes_shared with ApiError, NoteInput, NoteView, Stats
+import std/async with Async
+import std/http with Http, HttpError, Request
+import std/json with DecodeError
+import ui
+
+fn base() -> String { "http://notes.test" }
+
+/// What the pretend service keeps.
+type Service = { notes: Array[NoteView], requests: i32 }
+
+/// One answer that waits to be read.
+type Body = { stream: i32, bytes: Array[u8], is_read: Bool }
+
+fn error(status: u16, message: String) -> (u16, String) {
+  (status, json.encode_text(ApiError { error: message }))
+}
+
+fn input_of(request: Request) -> Option[NoteInput] {
+  let text = String.from_bytes(request.body).unwrap_or("")
+  let decoded: Result[NoteInput, DecodeError] = try json.decode_text(text)
+  match decoded {
+    Ok(input) if !input.title.trim().is_empty() => Some(input)
+    _ => None
+  }
+}
+
+fn list(service: Service, request: Request) -> (u16, String) {
+  let newest = service.notes.sort_by(fn(a, b) Ord.compare(b.id, a.id))
+  let found = match http.query(request, "q") {
+    None => newest
+    Some(word) => newest.filter(fn(note) note.title.contains(word) || note.text.contains(word))
+  }
+  (200, json.encode_text(found))
+}
+
+fn create(service: Service, request: Request) -> (Service, u16, String) {
+  match input_of(request) {
+    None => {
+      let (status, body) = error(400, "a note needs a title")
+      (service, status, body)
+    }
+    Some(input) => {
+      // `usize` has no `to_i32`, so the highest id is looked for instead of counting.
+      let id = service.notes.fold(0, fn(highest, note) if note.id > highest {
+        note.id
+      } else {
+        highest
+      })
+        + 1
+      let note = NoteView { id, title: input.title, text: input.text, created_ms: 1000.0 }
+      ({ service with notes: service.notes.push(note) }, 201, json.encode_text(note))
+    }
+  }
+}
+
+fn one(service: Service, request: Request, id_text: String) -> (Service, u16, String) {
+  let id = (try i32.parse(id_text)).unwrap_or(0)
+  let found = service.notes.find(fn(note) note.id == id)
+  match (request.method, found, input_of(request)) {
+    (_, None, _) => {
+      let (status, body) = error(404, "there is no note ${id}")
+      (service, status, body)
+    }
+    (Put, Some(old), Some(input)) => {
+      let changed = { old with title: input.title, text: input.text }
+      let notes = service.notes.map(fn(note) if note.id == id { changed } else { note })
+      ({ service with notes: notes }, 200, json.encode_text(changed))
+    }
+    (Put, Some(_), None) => {
+      let (status, body) = error(400, "a note needs a title")
+      (service, status, body)
+    }
+    (Delete, Some(old), _) => {
+      let notes = service.notes.filter(fn(note) note.id != id)
+      ({ service with notes: notes }, 200, json.encode_text(old))
+    }
+    _ => {
+      let (status, body) = error(405, "method not allowed")
+      (service, status, body)
+    }
+  }
+}
+
+/// What the API answers to `request`, as the service in `examples/notes_api` does.
+fn answer(service: Service, request: Request) -> (Service, u16, String) {
+  let counted = { service with requests: service.requests + 1 }
+  let path = http.path(request)
+  match (request.method, path) {
+    (Get, "/notes") => {
+      let (status, body) = list(counted, request)
+      (counted, status, body)
+    }
+    (Post, "/notes") => create(counted, request)
+    (Get, "/stats") => {
+      let stats = Stats { notes: counted.notes.len(), requests: counted.requests }
+      (counted, 200, json.encode_text(stats))
+    }
+    _ => match path.strip_prefix("/notes/") {
+      Some(id) => one(counted, request, id)
+      None => {
+        let (status, body) = error(404, "not found")
+        (counted, status, body)
+      }
+    }
+  }
+}
+
+/// Runs `body` with `Http` answered by a pretend notes API at `base()` that starts with `notes`.
+fn with_api[T, E](notes: Array[NoteView], body: fn() -> T does (Http, E)) -> T does E {
+  let mut service = Service { notes, requests: 0 }
+  let mut bodies: Array[Body] = []
+  handle body() {
+    Http.open(request) => match request.url.strip_prefix(base()) {
+      None => resume(Err(HttpError { url: request.url, problem: NoAnswer("unknown host") }))
+      Some(rest) => {
+        let (changed, status, text) = answer(service, { request with url: rest })
+        service = changed
+        let stream = bodies.fold(0, fn(count, _) count + 1) + 1
+        bodies = bodies.push(Body { stream, bytes: text.to_bytes(), is_read: false })
+        resume(Ok(http.stream(stream, status, [])))
+      }
+    }
+    Http.read(stream, _) => {
+      let number = stream.number()
+      match bodies.position(fn(entry) entry.stream == number) {
+        None => panic("unknown stream")
+        Some(position) => {
+          let entry = bodies[position]
+          bodies = bodies.set(position, { entry with is_read: true })
+          resume(Ok(if entry.is_read { [] } else { entry.bytes }))
+        }
+      }
+    }
+    Http.close(_) => resume(())
+  }
+}
+
+/// Runs `body` with `Http` that never gets an answer, as when the service is not running.
+fn with_service_down[T, E](body: fn() -> T does (Http, E)) -> T does E {
+  handle body() {
+    Http.open(request) => {
+      resume(Err(HttpError { url: request.url, problem: NoAnswer("connection refused") }))
+    }
+    Http.read(_, _) => panic("nothing was opened")
+    Http.close(_) => panic("nothing was opened")
+  }
+}
+
+/// The page after it started and handled `messages`, with all requests answered.
+fn after(messages: Array[Msg]) -> Model does Http, Async {
+  let (model, first) = app.start(base())
+  let started = match ui.perform(first) {
+    Some(message) => ui.play(model, [message], app.update)
+    None => model
+  }
+  ui.play(started, messages, app.update)
+}
+
+fn titles(model: Model) -> Array[String] {
+  match model.notes {
+    Shown(notes) => notes.map(fn(note) note.title)
+    _ => panic("no list is shown")
+  }
+}
+
+fn saved() -> Array[NoteView] {
+  [
+    NoteView { id: 1, title: "Shopping", text: "tea, milk", created_ms: 1000.0 },
+    NoteView { id: 2, title: "Holiday", text: "book the train", created_ms: 2000.0 },
+  ]
+}
+
+test "the page loads the notes newest first, and the stats" {
+  let model = async.simulate(fn() with_api(saved(), fn() after([])))
+  assert(titles(model) == ["Holiday", "Shopping"])
+  assert(model.stats == Some(Stats { notes: 2, requests: 2 }))
+}
+
+test "a note is added, found, changed, and deleted through the API" {
+  let model = async.simulate(fn() {
+    with_api(saved(), fn() {
+      let added = after([DraftTitle("Cake"), DraftText("lemon"), Add])
+      assert(titles(added) == ["Cake", "Holiday", "Shopping"])
+      assert(added.draft == NoteInput { title: "", text: "" })
+      let found = ui.play(added, [Msg.Search("lemon")], app.update)
+      assert(titles(found) == ["Cake"])
+      let cake = NoteView { id: 3, title: "Cake", text: "lemon", created_ms: 1000.0 }
+      let changed =
+        ui.play(found, [Msg.Edit(cake), Msg.EditText("lemon and poppy"), Msg.Save], app.update)
+      assert(changed.notes == Shown([{ cake with text: "lemon and poppy" }]))
+      let all = ui.play(changed, [Msg.Search("")], app.update)
+      ui.play(all, [Msg.AskDelete(2), Msg.Delete(2)], app.update)
+    })
+  })
+  assert(titles(model) == ["Cake", "Shopping"])
+  assert(model.stats.map(fn(stats) stats.notes) == Some(2))
+}
+
+test "the API's 400 reaches the form, and a missing note reaches the line above the list" {
+  let model = async.simulate(fn() {
+    with_api(saved(), fn() after([DraftTitle("  "), DraftText("no title"), Add, Delete(9)]))
+  })
+  assert(model.draft_error == Some("a note needs a title"))
+  assert(model.draft == NoteInput { title: "  ", text: "no title" })
+  assert(model.problem == Some("there is no note 9"))
+  assert(titles(model) == ["Holiday", "Shopping"])
+}
+
+test "a service that is down gives the reason, and Try again loads the list once it is up" {
+  let down = async.simulate(fn() with_service_down(fn() after([DraftTitle("Lost"), Add])))
+  assert(
+    down.notes
+      == Missing(
+        "The notes service cannot be reached (`http://notes.test/notes`: connection refused).",
+      ),
+  )
+  assert(down.draft_error.unwrap_or("").contains("cannot be reached"))
+  let up = async.simulate(fn() with_api(saved(), fn() ui.play(down, [Msg.Reload], app.update)))
+  assert(titles(up) == ["Holiday", "Shopping"])
+}

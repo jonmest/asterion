@@ -1,0 +1,103 @@
+//! Serves the page of `examples/notes_web`: `index.html`, and the JavaScript that
+//! `asterion build` writes into its `dist` folder.
+//!
+//! The page and the API then come from the same address, so the browser needs no setup for
+//! requests to another origin.
+
+import std/http with Request, Response
+
+/// The file in `folder` for the path of a request, and its content type. `None` for a path that
+/// is not part of the page, which the API answers.
+fn file_for(folder: String, path: String) -> Option[(String, String)] {
+  if path == "/" || path == "/index.html" {
+    return Some(("${folder}/index.html", "text/html; charset=utf-8"))
+  }
+  match path.strip_prefix("/dist/") {
+    Some(rest) if rest.ends_with(".js") && !rest.contains("..") => {
+      Some(("${folder}/dist/${rest}", "text/javascript; charset=utf-8"))
+    }
+    _ => None
+  }
+}
+
+fn missing(message: String) -> Response { http.response(404, message) }
+
+/// The answer for a request of the page, or `None` if the request is for the API. `folder` is
+/// where the page is, if the service was given one, and `read` gives the text of a file, or `None`
+/// if it cannot.
+pub fn answer[E](
+  folder: Option[String],
+  request: Request,
+  read: fn(String) -> Option[String] does E,
+) -> Option[Response] does E {
+  let path = http.path(request)
+  let is_read = match request.method {
+    Get => true
+    Head => true
+    _ => false
+  }
+  if !is_read { return None }
+  let (file, content_type) = match folder {
+    None => match file_for(".", path) {
+      None => return None
+      Some(_) => return Some(missing("the service was started without the folder of the page"))
+    }
+    Some(folder) => match file_for(folder, path) {
+      None => return None
+      Some(found) => found
+    }
+  }
+  match read(file) {
+    Some(text) => Some(http.with_header(http.response(200, text), "content-type", content_type))
+    None => {
+      Some(missing("`${file}` is missing: build the page with `asterion build examples/notes_web`"))
+    }
+  }
+}
+
+fn from_table(table: Array[(String, String)]) -> fn(String) -> Option[String] {
+  fn(path) table.find(fn(entry) entry.0 == path).map(fn(entry) entry.1)
+}
+
+fn get(path: String) -> Request { http.request(Get, path) }
+
+fn text_of(response: Response) -> String {
+  match try response.text() {
+    Ok(text) => text
+    Err(_) => panic("not text")
+  }
+}
+
+test "the page and its scripts are served with their content type" {
+  let read = from_table([
+    ("web/index.html", "<main id=\"app\"></main>"),
+    ("web/dist/main.js", "start()"),
+    ("web/dist/foreign-ui/page.js", "export {}"),
+  ])
+  let folder = Some("web")
+  let index = answer(folder, get("/"), read).expect("the page")
+  assert(index.status == 200)
+  assert(index.header("content-type") == Some("text/html; charset=utf-8"))
+  assert(text_of(index) == "<main id=\"app\"></main>")
+  let script = answer(folder, get("/dist/main.js"), read).expect("the program")
+  assert(script.header("content-type") == Some("text/javascript; charset=utf-8"))
+  assert(text_of(script) == "start()")
+  assert(answer(folder, get("/dist/foreign-ui/page.js"), read).expect("the ui").status == 200)
+}
+
+test "the API and other methods are not part of the page" {
+  let read = from_table([("web/index.html", "page")])
+  assert(answer(Some("web"), get("/notes"), read) == None)
+  assert(answer(Some("web"), get("/dist/../notes.json"), read) == None)
+  assert(answer(Some("web"), http.request(Post, "/"), read) == None)
+}
+
+test "a page that was not built gives 404 with a plain message" {
+  let read = from_table([])
+  let index = answer(Some("web"), get("/"), read).expect("an answer")
+  assert(index.status == 404)
+  assert(text_of(index).contains("asterion build examples/notes_web"))
+  let unknown = answer(None, get("/dist/main.js"), read).expect("an answer")
+  assert(unknown.status == 404)
+  assert(text_of(unknown).contains("without the folder of the page"))
+}

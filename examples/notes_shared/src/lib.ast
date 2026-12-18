@@ -1,0 +1,36 @@
+//! The JSON forms that the notes service and its page both use.
+//!
+//! Both sides depend on this package, so a field that changes here is a compile error on both
+//! sides instead of a request that fails at run time.
+
+import std/json
+
+/// A note as the API shows it. `created_ms` is milliseconds since the start of 1970 in UTC. JSON
+/// writes an `i64` as text, so this is an `f64`, which it writes as a number.
+pub type NoteView = {
+  id: i32,
+  title: String,
+  text: String,
+  created_ms: f64,
+} deriving (Eq, Debug, Codec)
+
+/// The body of `POST /notes` and `PUT /notes/<id>`, and one note of an import.
+pub type NoteInput = { title: String, text: String } deriving (Eq, Debug, Codec)
+
+/// The answer of every request that went wrong.
+pub type ApiError = { error: String } deriving (Eq, Debug, Codec)
+
+/// The answer of `GET /stats`.
+pub type Stats = { notes: usize, requests: i32 } deriving (Eq, Debug, Codec)
+
+test "the forms have the JSON that the API documents" {
+  assert(
+    json.encode_text(NoteInput { title: "A", text: "b" }) == "{\"title\":\"A\",\"text\":\"b\"}",
+  )
+  assert(json.encode_text(ApiError { error: "no" }) == "{\"error\":\"no\"}")
+  assert(json.encode_text(Stats { notes: 2, requests: 7 }) == "{\"notes\":2,\"requests\":7}")
+  let note = NoteView { id: 3, title: "T", text: "x", created_ms: 1000.0 }
+  assert(
+    json.encode_text(note) == "{\"id\":3,\"title\":\"T\",\"text\":\"x\",\"created_ms\":1000}",
+  )
+}

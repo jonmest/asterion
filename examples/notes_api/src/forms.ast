@@ -1,26 +1,22 @@
 //! The JSON forms of the notes API.
 //!
-//! `created_ms` is milliseconds since the start of 1970 in UTC. The stored note keeps it as an
-//! `i64`, which JSON writes as text, so the API form uses `f64` and writes a number.
+//! The forms that the page also uses are in the package `notes_shared`. The names below stand for
+//! them, so that the rest of the service can keep writing `forms.NoteView`.
 
+import notes_shared
 import storage
 
 /// A note as the API shows it.
-pub type NoteView = {
-  id: i32,
-  title: String,
-  text: String,
-  created_ms: f64,
-} deriving (Eq, Debug, Codec)
+pub type NoteView = notes_shared.NoteView
 
 /// The body of `POST /notes` and `PUT /notes/<id>`, and one note of an import.
-pub type NoteInput = { title: String, text: String } deriving (Eq, Debug, Codec)
+pub type NoteInput = notes_shared.NoteInput
 
 /// A JSON error answer.
-pub type ApiError = { error: String } deriving (Eq, Debug, Codec)
+pub type ApiError = notes_shared.ApiError
 
 /// The answer of `GET /stats`.
-pub type Stats = { notes: usize, requests: i32 } deriving (Eq, Debug, Codec)
+pub type Stats = notes_shared.Stats
 
 /// The answer of `GET /import`.
 pub type ImportResult = {

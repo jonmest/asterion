@@ -76,6 +76,7 @@ fn decode_body(body: Array[u8]) -> Result[forms.NoteInput, String] {
     Some(text) => {
       let decoded: Result[forms.NoteInput, DecodeError] = try json.decode_text(text)
       match decoded {
+        Ok(input) if input.title.trim().is_empty() => Err("a note needs a title")
         Ok(input) => Ok(input)
         Err(error) => Err(error.display())
       }
@@ -210,4 +211,11 @@ pub fn route(request: Request) -> Response does Notes, Requests, Http, Async {
       _ => error_response(404, "not found")
     }
   }
+}
+
+test "a note without a title is refused with a message for people" {
+  let blank = "{\"title\":\"  \",\"text\":\"x\"}".to_bytes()
+  assert(decode_body(blank) == Err("a note needs a title"))
+  let titled = "{\"title\":\"A\",\"text\":\"\"}".to_bytes()
+  assert(decode_body(titled) == Ok(forms.NoteInput { title: "A", text: "" }))
 }

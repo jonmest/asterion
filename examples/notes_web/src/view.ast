@@ -1,0 +1,139 @@
+//! What the page shows for a model.
+
+import app with Editing, Model, Msg
+import notes_shared with NoteView
+import ui/html with
+  Html,
+  button,
+  class,
+  disabled,
+  div,
+  h1,
+  h2,
+  input,
+  li,
+  on_click,
+  on_input,
+  p,
+  placeholder,
+  span,
+  text,
+  textarea,
+  ul,
+  value
+
+pub fn view(model: Model) -> Html[Msg] {
+  div([class("notes")], [
+    h1([], [text("Notes")]),
+    p([class("stats")], [text(stats_line(model))]),
+    add_form(model),
+    input([
+      class("search"),
+      placeholder("Search"),
+      value(model.query),
+      on_input(Msg.Search),
+    ]),
+    problem_line(model.problem),
+    notes_part(model),
+  ])
+}
+
+fn stats_line(model: Model) -> String {
+  match model.stats {
+    None => ""
+    Some(stats) => {
+      let notes = if stats.notes == 1 { "1 note" } else { "${stats.notes} notes" }
+      "${notes}, ${stats.requests} requests since the service started"
+    }
+  }
+}
+
+fn problem_line(problem: Option[String]) -> Html[Msg] {
+  match problem {
+    None => text("")
+    Some(message) => p([class("error")], [text(message)])
+  }
+}
+
+fn add_form(model: Model) -> Html[Msg] {
+  let error = match model.draft_error {
+    None => []
+    Some(message) => [span([class("error")], [text(message)])]
+  }
+  let fields = [
+    h2([], [text("New note")]),
+    input([
+      class("title"),
+      placeholder("Title"),
+      value(model.draft.title),
+      on_input(Msg.DraftTitle),
+    ]),
+    textarea([
+      placeholder("Text"),
+      value(model.draft.text),
+      on_input(Msg.DraftText),
+    ]),
+    button([class("add"), on_click(Add), disabled(model.is_adding)], [text("Add")]),
+  ]
+  div([class("add-form")], fields.concat(error))
+}
+
+fn notes_part(model: Model) -> Html[Msg] {
+  match model.notes {
+    Loading => p([class("state")], [text("Loading notes...")])
+    Missing(message) => {
+      div([class("state error")], [
+        text(message),
+        button([on_click(Reload)], [text("Try again")]),
+      ])
+    }
+    Shown(notes) if notes.is_empty() && model.query.is_empty() => {
+      p([class("state")], [text("No notes yet.")])
+    }
+    Shown(notes) if notes.is_empty() => {
+      p([class("state")], [text("No note contains \"${model.query}\".")])
+    }
+    Shown(notes) => ul([class("list")], notes.map(fn(note) note_item(model, note)))
+  }
+}
+
+fn note_item(model: Model, note: NoteView) -> Html[Msg] {
+  match model.editing {
+    Some(editing) if editing.id == note.id => li([class("note editing")], edit_form(editing))
+    _ => {
+      li([class("note")], [
+        h2([], [text(note.title)]),
+        p([], [text(note.text)]),
+        div([class("actions")], note_actions(model, note)),
+      ])
+    }
+  }
+}
+
+fn note_actions(model: Model, note: NoteView) -> Array[Html[Msg]] {
+  if model.confirming == Some(note.id) {
+    [
+      span([], [text("Delete this note? ")]),
+      button([class("confirm"), on_click(Delete(note.id))], [text("Yes, delete")]),
+      button([on_click(CancelDelete)], [text("Keep it")]),
+    ]
+  } else {
+    [
+      button([class("edit"), on_click(Edit(note))], [text("Edit")]),
+      button([class("delete"), on_click(AskDelete(note.id))], [text("Delete")]),
+    ]
+  }
+}
+
+fn edit_form(editing: Editing) -> Array[Html[Msg]] {
+  let error = match editing.error {
+    None => []
+    Some(message) => [span([class("error")], [text(message)])]
+  }
+  [
+    input([class("title"), value(editing.title), on_input(Msg.EditTitle)]),
+    textarea([value(editing.text), on_input(Msg.EditText)]),
+    button([class("save"), on_click(Save)], [text("Save")]),
+    button([on_click(CancelEdit)], [text("Cancel")]),
+  ].concat(error)
+}

@@ -1,0 +1,115 @@
+//! The requests of the page to the notes API, and how their answers are read.
+//!
+//! The requests are values, which `update` gives to `ui` to send. So they can be compared in a
+//! test without sending them.
+
+import notes_shared with ApiError, NoteInput
+import std/http with HttpError, Request, Response
+import std/json with Decode, DecodeError
+
+/// Why a request gave no value that the page can use.
+pub type Problem =
+  /// No answer came, as when the service is not running.
+  | Unreachable(String)
+  /// The service answered with an error. The text is its JSON field `error`.
+  | Refused { status: u16, error: String }
+  /// The answer is not the JSON that the page expected.
+  | Unreadable(String)
+  deriving (Eq, Debug)
+
+/// The text that the page shows for a problem.
+pub fn describe(problem: Problem) -> String {
+  match problem {
+    Unreachable(message) => "The notes service cannot be reached (${message})."
+    Refused { status: _, error } => error
+    Unreadable(message) => "The notes service sent an answer that the page cannot read: ${message}."
+  }
+}
+
+fn json_request(request: Request, body: NoteInput) -> Request {
+  http.with_header(
+    http.with_text(request, json.encode_text(body)),
+    "content-type",
+    "application/json",
+  )
+}
+
+/// `GET /notes`, with `?q=` if `query` is not empty. `base` is the address of the service, such
+/// as `http://127.0.0.1:8082`.
+pub fn list(base: String, query: String) -> Request {
+  if query.is_empty() {
+    http.request(Get, "${base}/notes")
+  } else {
+    http.request(Get, "${base}/notes?q=${encode(query)}")
+  }
+}
+
+/// `GET /stats`.
+pub fn stats(base: String) -> Request { http.request(Get, "${base}/stats") }
+
+/// `POST /notes`.
+pub fn create(base: String, input: NoteInput) -> Request {
+  json_request(http.request(Post, "${base}/notes"), input)
+}
+
+/// `PUT /notes/<id>`.
+pub fn change(base: String, id: i32, input: NoteInput) -> Request {
+  json_request(http.request(Put, "${base}/notes/${id}"), input)
+}
+
+/// `DELETE /notes/<id>`.
+pub fn remove(base: String, id: i32) -> Request { http.request(Delete, "${base}/notes/${id}") }
+
+fn decoded[T: Decode](text: String) -> Result[T, Problem] {
+  let result: Result[T, DecodeError] = try json.decode_text(text)
+  result.map_err(fn(error) Unreadable(error.display()))
+}
+
+/// The value that an answer of the service holds, or why there is none.
+pub fn read[T: Decode](answer: Result[Response, HttpError]) -> Result[T, Problem] {
+  let response = match answer {
+    Ok(response) => response
+    Err(error) => return Err(Unreachable(error.display()))
+  }
+  let text = match try response.text() {
+    Ok(text) => text
+    Err(error) => return Err(Unreadable(error.display()))
+  }
+  if response.is_ok() {
+    return decoded(text)
+  }
+  let refusal: Result[ApiError, Problem] = decoded(text)
+  match refusal {
+    Ok(refusal) => Err(Refused { status: response.status, error: refusal.error })
+    Err(_) =>
+      Err(Refused { status: response.status, error: "The service answered ${response.status}." })
+  }
+}
+
+/// Writes text so that it can be a value in the query of a URL: every byte other than a letter
+/// of English, a digit, `-`, `_`, `.`, and `~` becomes `%` and two hex digits.
+///
+/// `std/http` reads such a query (`http.query`) but has nothing to write one.
+pub fn encode(text: String) -> String {
+  let digits = "0123456789ABCDEF".to_bytes()
+  let mut out: Array[u8] = []
+  for byte in text.to_bytes() {
+    let is_letter = byte >= 65 && byte <= 90 || byte >= 97 && byte <= 122
+    let is_digit = byte >= 48 && byte <= 57
+    let is_mark = byte == 45 || byte == 95 || byte == 46 || byte == 126
+    if is_letter || is_digit || is_mark {
+      out = out.push(byte)
+    } else {
+      out = out.push(37).push(digits[(byte / 16).to_usize()]).push(digits[(byte % 16).to_usize()])
+    }
+  }
+  String.from_bytes(out).unwrap_or("")
+}
+
+test "a query is written with percent codes" {
+  assert(encode("tea & cake") == "tea%20%26%20cake")
+  assert(encode("a-b_c.d~e") == "a-b_c.d~e")
+  assert(encode("smörgås") == "sm%C3%B6rg%C3%A5s")
+  assert(list("http://h", "") == http.request(Get, "http://h/notes"))
+  assert(list("http://h", "a b") == http.request(Get, "http://h/notes?q=a%20b"))
+}

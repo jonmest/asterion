@@ -1,0 +1,237 @@
+//! Tests of `update`: each message, the request that it asks for, and what the answer does.
+//! Nothing is sent; an answer is made by hand and given to the function that the request carries.
+
+import api with Problem
+import app with Editing, Model, Msg
+import notes_shared with ApiError, NoteInput, NoteView, Stats
+import std/http with Header, HttpError, Request, Response
+import std/json
+import ui with Cmd
+
+fn base() -> String { "http://notes.test" }
+
+fn note(id: i32, title: String, text: String) -> NoteView {
+  NoteView { id, title, text, created_ms: 1000.0 }
+}
+
+fn first() -> Model {
+  let (model, _) = app.start(base())
+  model
+}
+
+fn shown(notes: Array[NoteView]) -> Model {
+  { first() with notes: Shown(notes), stats: Some(Stats { notes: notes.len(), requests: 2 }) }
+}
+
+fn request_of(cmd: Cmd[Msg]) -> Request {
+  match cmd {
+    Send { request, answer: _ } => request
+    _ => panic("the command sends no request")
+  }
+}
+
+fn answer_of(cmd: Cmd[Msg], answer: Result[Response, HttpError]) -> Msg {
+  match cmd {
+    Send { request: _, answer: make } => make(answer)
+    _ => panic("the command sends no request")
+  }
+}
+
+fn is_nothing(cmd: Cmd[Msg]) -> Bool {
+  match cmd {
+    Nothing => true
+    _ => false
+  }
+}
+
+fn json_answer(status: u16, body: String) -> Result[Response, HttpError] {
+  Ok(http.response(status, body))
+}
+
+fn refused(status: u16, error: String) -> Result[Response, HttpError] {
+  json_answer(status, json.encode_text(ApiError { error }))
+}
+
+fn down(url: String) -> Result[Response, HttpError] {
+  Err(HttpError { url, problem: NoAnswer("connection refused") })
+}
+
+fn json_body(input: NoteInput) -> Array[u8] { json.encode_text(input).to_bytes() }
+
+test "the page starts by loading the list, and the list loads the stats" {
+  let (model, cmd) = app.start(base())
+  assert(model.notes == Loading && model.stats == None)
+  assert(request_of(cmd) == http.request(Get, "http://notes.test/notes"))
+  let notes = [note(2, "B", "b"), note(1, "A", "a")]
+  let listed = answer_of(cmd, json_answer(200, json.encode_text(notes)))
+  assert(listed == Listed("", Ok(notes)))
+  let (with_list, stats_cmd) = app.update(model, listed)
+  assert(with_list.notes == Shown(notes))
+  assert(request_of(stats_cmd) == http.request(Get, "http://notes.test/stats"))
+  let counted = answer_of(stats_cmd, json_answer(200, "{\"notes\":2,\"requests\":5}"))
+  let (with_stats, last) = app.update(with_list, counted)
+  assert(with_stats.stats == Some(Stats { notes: 2, requests: 5 }))
+  assert(is_nothing(last))
+}
+
+test "a list that cannot be loaded says why, and Reload asks again" {
+  let (model, cmd) = app.start(base())
+  let failed = answer_of(cmd, down("http://notes.test/notes"))
+  let (missing, none) = app.update(model, failed)
+  assert(is_nothing(none))
+  assert(
+    missing.notes
+      == Missing(
+        "The notes service cannot be reached (`http://notes.test/notes`: connection refused).",
+      ),
+  )
+  let (garbled, _) = app.update(model, answer_of(cmd, json_answer(200, "{")))
+  assert(match garbled.notes {
+    Missing(message) => message.starts_with("The notes service sent an answer")
+    _ => false
+  })
+  let (reloading, again) = app.update(missing, Reload)
+  assert(reloading.notes == Loading)
+  assert(request_of(again) == http.request(Get, "http://notes.test/notes"))
+}
+
+test "stats that cannot be loaded are not shown" {
+  let (model, _) = app.update(shown([]), Counted(Err(Unreachable("down"))))
+  assert(model.stats == None)
+}
+
+test "searching asks with ?q= and drops answers for an older query" {
+  let (searching, cmd) = app.update(shown([]), Search("tea & cake"))
+  assert(searching.query == "tea & cake")
+  assert(request_of(cmd) == http.request(Get, "http://notes.test/notes?q=tea%20%26%20cake"))
+  let hit = [note(1, "Tea", "and cake")]
+  let (found, _) = app.update(searching, answer_of(cmd, json_answer(200, json.encode_text(hit))))
+  assert(found.notes == Shown(hit))
+  let (late, none) = app.update(found, Listed("tea", Ok([])))
+  assert(late == found && is_nothing(none))
+}
+
+test "typing into the form changes the draft only" {
+  let (titled, a) = app.update(shown([]), DraftTitle("Shopping"))
+  let (texted, b) = app.update(titled, DraftText("tea, milk"))
+  assert(texted.draft == NoteInput { title: "Shopping", text: "tea, milk" })
+  assert(is_nothing(a) && is_nothing(b))
+}
+
+test "adding posts the draft as JSON, and the new note reloads the list" {
+  let filled = { shown([]) with draft: NoteInput { title: "Shopping", text: "tea" } }
+  let (adding, cmd) = app.update(filled, Add)
+  assert(adding.is_adding)
+  let request = request_of(cmd)
+  assert(request.method == Post && request.url == "http://notes.test/notes")
+  assert(request.body == json_body(filled.draft))
+  assert(request.headers == [Header { name: "content-type", value: "application/json" }])
+  let created = note(1, "Shopping", "tea")
+  let added = answer_of(cmd, json_answer(201, json.encode_text(created)))
+  assert(added == Added(Ok(created)))
+  let (done, reload) = app.update(adding, added)
+  assert(!done.is_adding && done.draft == NoteInput { title: "", text: "" })
+  assert(request_of(reload) == http.request(Get, "http://notes.test/notes"))
+}
+
+test "a 400 for a new note shows the server's text next to the form and keeps the draft" {
+  let filled = { shown([]) with draft: NoteInput { title: " ", text: "tea" } }
+  let (adding, cmd) = app.update(filled, Add)
+  let (refused_model, none) = app.update(
+    adding,
+    answer_of(cmd, refused(400, "a note needs a title")),
+  )
+  assert(refused_model.draft_error == Some("a note needs a title"))
+  assert(refused_model.draft == filled.draft && !refused_model.is_adding)
+  assert(is_nothing(none))
+  let (again, _) = app.update(refused_model, Add)
+  assert(again.draft_error == None)
+  let (lost, _) = app.update(adding, answer_of(cmd, down("http://notes.test/notes")))
+  assert(lost.draft_error.unwrap_or("").contains("cannot be reached"))
+  let (bare, _) = app.update(adding, answer_of(cmd, json_answer(500, "")))
+  assert(bare.draft_error == Some("The service answered 500."))
+}
+
+test "editing changes the note in place with PUT, and Cancel leaves it" {
+  let tea = note(1, "Tea", "green")
+  let (editing, a) = app.update({ shown([tea]) with confirming: Some(1) }, Edit(tea))
+  assert(editing.editing == Some(Editing { id: 1, title: "Tea", text: "green", error: None }))
+  assert(editing.confirming == None && is_nothing(a))
+  let (titled, _) = app.update(editing, EditTitle("Black tea"))
+  let (texted, _) = app.update(titled, EditText("strong"))
+  let (saving, cmd) = app.update(texted, Save)
+  let request = request_of(cmd)
+  assert(request.method == Put && request.url == "http://notes.test/notes/1")
+  assert(request.body == json_body(NoteInput { title: "Black tea", text: "strong" }))
+  let changed = note(1, "Black tea", "strong")
+  let (saved, reload) = app.update(
+    saving,
+    answer_of(cmd, json_answer(200, json.encode_text(changed))),
+  )
+  assert(saved.editing == None)
+  assert(request_of(reload) == http.request(Get, "http://notes.test/notes"))
+  let (cancelled, none) = app.update(texted, CancelEdit)
+  assert(cancelled.editing == None && is_nothing(none))
+}
+
+test "a refused change stays in the form with the server's text" {
+  let tea = note(1, "Tea", "green")
+  let (editing, _) = app.update(shown([tea]), Edit(tea))
+  let (blank, _) = app.update(editing, EditTitle(""))
+  let (saving, cmd) = app.update(blank, Save)
+  let (refused_model, _) = app.update(saving, answer_of(cmd, refused(400, "a note needs a title")))
+  assert(
+    refused_model.editing
+      == Some(Editing { id: 1, title: "", text: "green", error: Some("a note needs a title") }),
+  )
+  let (gone, _) = app.update(saving, answer_of(cmd, refused(404, "there is no note 1")))
+  assert(gone.editing.map(fn(editing) editing.error) == Some(Some("there is no note 1")))
+}
+
+test "typing or saving without a note in edit does nothing" {
+  let model = shown([])
+  let (a, one) = app.update(model, EditTitle("x"))
+  let (b, two) = app.update(model, Save)
+  let (c, three) = app.update(model, Saved(Err(Unreachable("down"))))
+  assert(a == model && b == model && c == model)
+  assert(is_nothing(one) && is_nothing(two) && is_nothing(three))
+}
+
+test "deleting asks first, then sends DELETE and reloads" {
+  let tea = note(1, "Tea", "green")
+  let (asking, a) = app.update(shown([tea]), AskDelete(1))
+  assert(asking.confirming == Some(1) && is_nothing(a))
+  let (left, b) = app.update(asking, CancelDelete)
+  assert(left.confirming == None && is_nothing(b))
+  let (deleting, cmd) = app.update(asking, Delete(1))
+  assert(deleting.confirming == None)
+  assert(request_of(cmd) == http.request(Delete, "http://notes.test/notes/1"))
+  let (deleted, reload) = app.update(
+    deleting,
+    answer_of(cmd, json_answer(200, json.encode_text(tea))),
+  )
+  assert(deleted.problem == None)
+  assert(request_of(reload) == http.request(Get, "http://notes.test/notes"))
+}
+
+test "a delete that fails says why above the list" {
+  let (deleting, cmd) = app.update(shown([note(1, "Tea", "")]), Delete(1))
+  let (failed, none) = app.update(deleting, answer_of(cmd, refused(404, "there is no note 1")))
+  assert(failed.problem == Some("there is no note 1") && is_nothing(none))
+  let (_, again) = app.update(failed, Delete(1))
+  let (fixed, _) =
+    app.update(failed, answer_of(again, json_answer(200, json.encode_text(note(1, "Tea", "")))))
+  assert(fixed.problem == None)
+}
+
+test "problems are told in words for people" {
+  assert(
+    api.describe(Refused { status: 400, error: "a note needs a title" }) == "a note needs a title",
+  )
+  assert(
+    api.describe(Unreadable("x"))
+      == "The notes service sent an answer that the page cannot read: x.",
+  )
+  let problem: Problem = Unreachable("`u`: down")
+  assert(api.describe(problem) == "The notes service cannot be reached (`u`: down).")
+}

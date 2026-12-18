@@ -1,6 +1,8 @@
 import shop with Product, Refusal
 import shop_api with Item, NewOrder, OrderId, quantity
+import std/async with Async
 import std/foreign with IO
+import std/http with Http
 import std/json
 import ui with Cmd
 import ui/html with Html, button, class, disabled, div, h1, h2, li, on_click, p, text, ul
@@ -127,8 +129,8 @@ fn explain(refusal: Refusal) -> String {
   }
 }
 
-fn main() -> Unit does IO {
-  ui.run(start(), update, view)
+fn main() -> Unit does IO, Http, Async {
+  ui.run(start(), Cmd.none(), update, view)
 }
 
 fn start() -> Model { Model { lines: [], state: Editing, orders: 0 } }
