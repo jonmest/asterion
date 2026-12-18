@@ -1,0 +1,11 @@
+import modules/numbers with double
+import modules/marks as other with Mark
+
+test "a name after `with` is used without its module" { assert(double(2) == 4) }
+
+test "the module has its name too" { assert(numbers.double(2) == double(2)) }
+
+test "an import can have another name and bring names with it" {
+  let mark: Mark = other.mark(3)
+  assert(other.value(mark) == 3)
+}

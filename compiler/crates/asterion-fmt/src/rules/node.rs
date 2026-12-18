@@ -143,7 +143,9 @@ fn has_space(parent: SyntaxKind, left: SyntaxKind, right: SyntaxKind) -> bool {
         return false;
     }
     if parent == SyntaxKind::Import {
-        return left != SyntaxKind::Slash && right != SyntaxKind::Slash;
+        // The names after `with` bring their own space or line break.
+        let is_names = left == SyntaxKind::WithKw && right == SyntaxKind::ImportList;
+        return !is_names && left != SyntaxKind::Slash && right != SyntaxKind::Slash;
     }
     let is_payload = right == SyntaxKind::TupleType;
     let is_closure = left == SyntaxKind::FnKw && right == SyntaxKind::ClosureParamList;

@@ -12,10 +12,10 @@
 
 ## 3. Imports & Resolution
 - **[MOD-07]** All `import` declarations SHALL appear at the top of the file before any other declarations.
-- **[MOD-08]** Imports are qualified by default (`import domain/order` binds `order`); selective unqualified imports (`import domain/order.{Order, confirm}`) and aliases (`import domain/order as ord`) are permitted. A selective import also binds the module's own name, so `order.replay` works after `import domain/order.{Order}`. If two imports, or an import and a declaration, give the same name, it is a compile-time error; use an alias.
+- **[MOD-08]** Imports are qualified by default (`import domain/order` binds `order`); an import MAY give the module another name (`import domain/order as ord`), and MAY bring names with it that are then used without the module (`import domain/order with Order, confirm`), or both (`import domain/order as ord with Order`). An import with names also binds the module's own name, so `order.replay` works after `import domain/order with Order`. A long list of names goes on after `with` or after a `,` at the end of a line. If two imports, or an import and a declaration, give the same name, it is a compile-time error; use an alias.
 - **[MOD-24]** **Looking up names:** Local variables come first, then the module's own declarations and imports, then the prelude. A local variable therefore hides a module of the same name: after `let order = ...`, `order.total` is a field. Types, effects, and traits share one namespace within a module.
 - **[MOD-29]** **No duplicate names:** Names SHALL be unique among the declarations of a module, the fields of a record or variant, the variants of a type, the operations of an effect, the functions of a trait or implementation, the parameters and the type parameters of a declaration, and the variables of a pattern. The alternatives of an or-pattern are separate patterns (`[EXP-13]`).
-- **[MOD-09]** Wildcard imports (`import domain/order.*`) are NOT permitted; every unqualified symbol in scope SHALL be explicitly named.
+- **[MOD-09]** Wildcard imports (`import domain/order with *`) are NOT permitted; every unqualified symbol in scope SHALL be explicitly named.
 
 ## 4. Visibility
 - **[MOD-10]** All top-level declarations (`fn`, `type`, `trait`, `effect`, `let`) are module-private by default.

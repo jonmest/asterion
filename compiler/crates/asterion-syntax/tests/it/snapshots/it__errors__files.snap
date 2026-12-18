@@ -1,6 +1,5 @@
 ---
 source: crates/asterion-syntax/tests/it/errors.rs
-assertion_line: 85
 expression: shown
 ---
 let a: i32 = 1
@@ -9,6 +8,15 @@ import b
 
 import domain/order.*
 >>> 1:21 MOD-09 list the names to import, as in `.{Order, confirm}`
+
+import domain/order with *
+>>> 1:26 MOD-09 list the names to import, as in `with Order, confirm`
+
+import domain/order with Order,
+>>> 1:32 GRM-21 expected a name to import, found the end of the file
+
+import domain/order with
+>>> 1:25 GRM-21 expected a name to import, found the end of the file
 
 module a { }
 >>> 1:1 MOD-02 modules cannot be nested; every file is one module

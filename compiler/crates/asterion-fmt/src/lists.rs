@@ -129,6 +129,9 @@ pub(crate) fn ungrouped(node: &SyntaxNode, style: Style) -> Doc {
         close,
     }) = split(node)
     else {
+        if node.kind() == SyntaxKind::ImportList {
+            return names(node);
+        }
         // A row such as `E` has no brackets.
         return rules::spaced(node);
     };
@@ -147,6 +150,16 @@ pub(crate) fn ungrouped(node: &SyntaxNode, style: Style) -> Doc {
     let entries = comments::entries(inside.into_iter());
     let content = elements(entries, style);
     [prefix, brackets(&open, content, &close, style)].into()
+}
+
+/// The names after `with` in an import. If they do not fit on the line, each one gets a line.
+fn names(node: &SyntaxNode) -> Doc {
+    let style = Style { last: "", ..COMMAS };
+    let entries = comments::entries(node.children_with_tokens());
+    match elements(entries, style) {
+        Some(content) => Doc::from([Doc::Line, content]).indent(),
+        None => Doc::nothing(),
+    }
 }
 
 fn brackets(open: &SyntaxToken, content: Option<Doc>, close: &SyntaxToken, style: Style) -> Doc {

@@ -103,7 +103,34 @@ fn import(p: &mut Parser<'_>) {
         p.bump();
         p.expect(SyntaxKind::LowerIdent);
     }
+    // `with` continues a line, also at the start of the next one.
+    if p.eat(SyntaxKind::WithKw) {
+        imported_names(p);
+    }
     import.complete(p, SyntaxKind::Import);
+}
+
+/// The names after `with`. A `,` at the end of a line goes on with the next line.
+fn imported_names(p: &mut Parser<'_>) {
+    if p.at(SyntaxKind::Star) {
+        return p.error(
+            SpecRule::MOD_09,
+            "list the names to import, as in `with Order, confirm`",
+        );
+    }
+    let list = p.start();
+    loop {
+        let name = p.start();
+        let is_name = p.eat(SyntaxKind::UpperIdent) || p.eat(SyntaxKind::LowerIdent);
+        if !is_name {
+            p.expected("a name to import");
+        }
+        name.complete(p, SyntaxKind::ImportName);
+        if !is_name || !p.eat(SyntaxKind::Comma) {
+            break;
+        }
+    }
+    list.complete(p, SyntaxKind::ImportList);
 }
 
 fn import_list(p: &mut Parser<'_>) {

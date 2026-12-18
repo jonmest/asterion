@@ -17,7 +17,7 @@ Notation: `"x"` is a literal token, `[ a ]` is optional, `{ a }` is zero or more
 ```ebnf
 file        = { import } { declaration } ;
 import      = "import" lower { "/" lower }
-              [ "." "{" list(lower | Upper) "}" | "as" lower ] ;
+              [ "as" lower ] [ "with" name { "," name } ] ;
 
 declaration = [ visibility ] ( function | type_decl | trait | effect | constant )
             | impl | extern | test ;

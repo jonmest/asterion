@@ -43,3 +43,25 @@ fn nothing_follows_the_rest_of_a_list() {
     let long = format!("let a: List[i32] = [\n  {},\n  ..b\n]\n", "1".repeat(95));
     assert_eq!(asterion_fmt::format(&long).unwrap(), long);
 }
+
+// [MOD-08]
+#[test]
+fn the_names_of_an_import_follow_with() {
+    let format = |text: &str| asterion_fmt::format(text).unwrap();
+    assert_eq!(
+        format("import  domain/order   as o with  Order,confirm\n"),
+        "import domain/order as o with Order, confirm\n"
+    );
+    assert_eq!(
+        format("import domain/order\n  with Order,\n  confirm\n"),
+        "import domain/order with Order, confirm\n"
+    );
+    let long = "import ui/html with Html, button, class, disabled, div, h1, h2, li, on_click, \
+                paragraph, text, ul, more\n";
+    let wrapped = "import ui/html with\n  Html,\n  button,\n  class,\n  disabled,\n  div,\n  h1,\n  \
+                   h2,\n  li,\n  on_click,\n  paragraph,\n  text,\n  ul,\n  more\n";
+    assert_eq!(format(long), wrapped);
+    assert_eq!(format(wrapped), wrapped);
+    let commented = "import ui/html with\n  // the page\n  Html,\n  button // a button\n";
+    assert_eq!(format(commented), commented);
+}
