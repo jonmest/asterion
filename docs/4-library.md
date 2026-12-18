@@ -1344,6 +1344,89 @@ fn keys[K, V](map: Map[K, V]) -> Array[K]
 fn values[K, V](map: Map[K, V]) -> Array[V]
 ```
 
+## `std/net`
+Network connections (TCP).
+
+- `Listener`, an opaque type. A listener that takes connections. `Net.stop` ends its use.
+- `Connection`, an opaque type. A connection to another program. `Net.close` ends its use.
+
+```ml
+/// Why a network operation failed.
+pub type NetError = { address: String, problem: NetProblem }
+  deriving (Eq, Debug)
+
+/// What went wrong with a network operation.
+pub type NetProblem =
+  /// The address cannot be read, or its name was not found.
+  | BadAddress
+  /// The port is used by another listener.
+  | InUse
+  /// Nobody listens at the address.
+  | Refused
+  /// The program may not use this address or the network.
+  | NotAllowed
+  /// The connection was lost.
+  | Closed
+  /// Another problem, with the message of the system.
+  | Other(String)
+  deriving (Eq, Debug)
+
+/// Network connections (TCP). Its operations wait, so other tasks can run meanwhile.
+pub effect Net {
+  /// Starts to take connections at `address`. Port 0 lets the system choose.
+  fn listen(address: String) -> Listener does Fail[NetError]
+  /// Waits for the next connection of `listener`.
+  fn accept(listener: local Listener) -> Connection does Fail[NetError]
+  /// Opens a connection to another program at `address`.
+  fn connect(address: String) -> Connection does Fail[NetError]
+  /// The next bytes, at most `count`, and at least one unless the other side has ended its
+  /// sending. At the end, the array is empty.
+  fn read(connection: local Connection, count: usize) -> Array[u8] does Fail[NetError]
+  /// Writes all bytes, and returns when the system has taken them.
+  fn write(connection: local Connection, bytes: Array[u8]) -> Unit does Fail[NetError]
+  /// Ends the use of a connection. Using it afterwards, or closing it twice, is a panic.
+  fn close(connection: Connection) -> Unit
+  /// Ends the use of a listener. Using it afterwards, or stopping it twice, is a panic.
+  fn stop(listener: Listener) -> Unit
+}
+```
+
+```ml
+/// Makes a listener from its number and address, so an own handler of `Net` can return one.
+fn listener(number: i32, address: String) -> Listener
+
+/// Makes a connection from its number and peer address, so an own handler of `Net` can return one.
+fn connection(number: i32, peer: String) -> Connection
+
+/// The number of a connection, which the handler of `Net` gave it.
+fn number(connection: local Connection) -> i32
+
+/// The address that a listener listens on, with the port that the system chose.
+fn address(listener: local Listener) -> String
+
+/// The address of the other side of a connection.
+fn peer(connection: local Connection) -> String
+
+/// Listens at `address`, and runs `handler` in a task for each connection, each in a scope of
+/// its own. A failure in a task that `handler` does not handle ends `serve`.
+fn serve[E](
+  address: String,
+  handler: kept fn(Connection) -> Unit does (Net, Async, E),
+) -> Unit does Net, Async, Fail[NetError], E
+
+/// Connects to `address`, runs `body` with the connection, and closes it however `body` ends.
+fn with_connection[T, E](
+  address: String,
+  body: fn(local Connection) -> T does (Net, E),
+) -> T does Net, Fail[NetError], E
+
+/// The next line of a connection without its line end, or `None` when the other side has ended.
+fn read_line(connection: local Connection) -> Option[String] does Net, Fail[NetError]
+
+/// Writes text to a connection as UTF-8.
+fn write_text(connection: local Connection, text: String) -> Unit does Net, Fail[NetError]
+```
+
 ## `std/number`
 What the types for numbers have in common.
 

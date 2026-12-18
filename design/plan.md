@@ -66,7 +66,7 @@ Step 7 has these parts, in this order:
 | 2. Tasks | `async.scope`, `spawn`, `wait`, cancelling, `async.timeout`, and `async.simulate` for tests | done. A task is cancelled only at an operation of `Async` |
 | 3. `Http` | Requests to web servers on what the platform has | done. The body of a request is sent as a whole |
 | 4. Files that do not stop other tasks | Reading and writing a file lets other tasks run | done. The waiting handler is used when `main` names `Async` and the effect |
-| 5. `Net` and a server | Connections, and a program that answers requests. Needs a target that can listen: Node first | |
+| 5. `Net` and a server | Connections, and a program that answers requests: `examples/echo_server` | done, on Node. No encryption |
 | 6. Channels | Tasks that send each other messages. Needs `once`, which is in `later/` | |
 
 Machine code comes after JavaScript (`decisions/0010-javascript-first.md`).

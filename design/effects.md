@@ -83,7 +83,7 @@ The system handles these effects when a program runs. "Yes" means that the effec
 | | A type for paths | | | open | Paths are text until then |
 | | Temporary files | | | open | |
 | | Notice changes to files | | | open | `Async` |
-| `Net` | Connect and listen (TCP) | | `PRG-06` | deferred | `Async`, arrays |
+| `Net` | Connect and listen (TCP), and a server with a task for each connection | `listen`, `accept`, `connect`, `read`, `write`, `close`, `stop`, and `serve`, `with_connection`, `read_line`, `write_text` of `std/net` | `PRG-17` | done | Node only. In a browser, `listen` and `connect` fail |
 | | Encrypted connections (TLS) | | | open | The same |
 | | Single messages (UDP) | | | open | The same |
 | | Look up the address of a name | | | open | The same |

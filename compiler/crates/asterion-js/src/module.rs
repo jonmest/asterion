@@ -89,7 +89,7 @@ fn system_handlers(
         Some(if let Some(Failure { text, .. }) = failure {
             let text = shared.function_value(text, Scope::new(&[]), &Waiting::default());
             format!("{key}: $fail({text})")
-        } else if waiting_effects.contains(id) && name != "Http" {
+        } else if waiting_effects.contains(id) && name != "Http" && name != "Net" {
             format!("{key}: $.systemWaiting.{name}")
         } else {
             format!("{key}: $.system.{name}")

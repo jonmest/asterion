@@ -2610,6 +2610,133 @@ fn text(#0 response: Response) does Fail[HttpError] match from_bytes(#0.body) {
   Some{_0: #1 text: String} => #1
   None{} => perform Fail[HttpError].raise(HttpError { url: "", problem: HttpProblem.NotText { } })
 }
+fn listener(#0 number: i32, #1 address: String) Listener { number: #0, address: #1 }
+fn connection(#0 number: i32, #1 peer: String) Connection { number: #0, peer: #1 }
+fn number(#0 connection: Connection) #0.number
+fn address(#0 listener: Listener) #0.address
+fn peer(#0 connection: Connection) #0.peer
+fn impl Eq for NetError.eq(#0 self: NetError, #1 other: NetError) match String.equal(#0.address, #1.address) {
+  true => impl Eq for NetProblem.eq(#0.problem, #1.problem)
+  false => false
+}
+fn impl Debug for NetError.debug(#0 self: NetError) join("NetError { address: ", impl Debug for String.debug(#0.address), ", problem: ", impl Debug for NetProblem.debug(#0.problem), " }")
+fn impl Eq for NetProblem.eq(#0 self: NetProblem, #1 other: NetProblem) match #0 {
+  BadAddress{} => match #1 {
+    BadAddress{} => true
+    _ => false
+  }
+  InUse{} => match #1 {
+    InUse{} => true
+    _ => false
+  }
+  Refused{} => match #1 {
+    Refused{} => true
+    _ => false
+  }
+  NotAllowed{} => match #1 {
+    NotAllowed{} => true
+    _ => false
+  }
+  Closed{} => match #1 {
+    Closed{} => true
+    _ => false
+  }
+  Other{_0: #2 left_0: String} => match #1 {
+    Other{_0: #3 right_0: String} => String.equal(#2, #3)
+    _ => false
+  }
+}
+fn impl Debug for NetProblem.debug(#0 self: NetProblem) match #0 {
+  BadAddress{} => join("BadAddress")
+  InUse{} => join("InUse")
+  Refused{} => join("Refused")
+  NotAllowed{} => join("NotAllowed")
+  Closed{} => join("Closed")
+  Other{_0: #1 part_0: String} => join("Other(", impl Debug for String.debug(#1), ")")
+}
+fn impl Display for NetError.display(#0 self: NetError) {
+  let #1 address: String = #0.address
+  match #0.problem {
+    BadAddress{} => join("`", #1, "` is not a valid address")
+    InUse{} => join("`", #1, "` is already in use")
+    Refused{} => join("`", #1, "` refused the connection")
+    NotAllowed{} => join("`", #1, "` cannot be used here")
+    Closed{} => join("`", #1, "` is closed")
+    Other{_0: #2 message: String} => join("`", #1, "`: ", #2)
+  }
+}
+fn serve[E](#0 address: String, #1 handler: fn(Connection) -> Unit does (Net, E, Async)) does (Net, Fail[NetError], E, Async) scope[Unit, (Net, Fail[NetError], E)](fn(#2 scope: Scope[(Net, Fail[NetError], E)]) does (Net, Fail[NetError], E, Async) {
+  let #5 listener: Listener = match perform Net.listen(#0) {
+    Ok{_0: #3 value: Listener} => #3
+    Err{_0: #4 error: NetError} => perform Fail[NetError].raise(#4)
+  }
+  defer perform Net.stop(#5)
+  loop0 match true {
+    true => {
+      let #8 connection: Connection = match perform Net.accept(#5) {
+        Ok{_0: #6 value: Connection} => #6
+        Err{_0: #7 error: NetError} => perform Fail[NetError].raise(#7)
+      }
+      start[(Net, Fail[NetError], E)](#2, fn() does (Net, Fail[NetError], E, Async) #1(#8))
+    }
+    false => break loop0
+  }
+})
+fn with_connection[T, E](#0 address: String, #1 body: fn(Connection) -> T does (Net, E)) does (Net, Fail[NetError], E) {
+  let #4 connection: Connection = match perform Net.connect(#0) {
+    Ok{_0: #2 value: Connection} => #2
+    Err{_0: #3 error: NetError} => perform Fail[NetError].raise(#3)
+  }
+  defer perform Net.close(#4)
+  #1(#4)
+}
+fn read_line(#0 connection: Connection) does (Net, Fail[NetError]) {
+  let mut #1 bytes: Array[u8] = Array[u8].of()
+  loop0 match true {
+    true => {
+      let #4 part: Array[u8] = match perform Net.read(#0, 1usize) {
+        Ok{_0: #2 value: Array[u8]} => #2
+        Err{_0: #3 error: NetError} => perform Fail[NetError].raise(#3)
+      }
+      match usize.equal(len[u8](#4), 0usize) {
+        true => {
+          match usize.equal(len[u8](#1), 0usize) {
+            true => return Option[String].None { }
+            false => ()
+          }
+          return Option[String].Some { _0: line_text(#0, #1) }
+        }
+        false => ()
+      }
+      let #5 byte: u8 = array_element(#4, 0usize)
+      match u8.equal(#5, 10u8) {
+        true => {
+          let #6 without_end: Array[u8] = match match usize.greater(len[u8](#1), 0usize) {
+            true => u8.equal(array_element(#1, usize.subtract(len[u8](#1), 1usize)), 13u8)
+            false => false
+          } {
+            true => take[u8](#1, usize.subtract(len[u8](#1), 1usize))
+            false => #1
+          }
+          return Option[String].Some { _0: line_text(#0, #6) }
+        }
+        false => ()
+      }
+      #1 = push[u8](#1, #5)
+      ()
+    }
+    false => break loop0
+  }
+  panic("the loop does not end")
+}
+fn line_text(#0 connection: Connection, #1 bytes: Array[u8]) does Fail[NetError] match from_bytes(#1) {
+  Some{_0: #2 text: String} => #2
+  None{} => perform Fail[NetError].raise(NetError { address: peer(#0), problem: NetProblem.Other { _0: "the line is not text in UTF-8" } })
+}
+fn write_text(#0 connection: Connection, #1 text: String) does (Net, Fail[NetError]) match perform Net.write(#0, to_bytes(#1)) {
+  Ok{_0: #2 value: Unit} => #2
+  Err{_0: #3 error: NetError} => perform Fail[NetError].raise(#3)
+}
 fn between(#0 low: i32, #1 high: i32) does Random {
   match i32.greater(#0, #1) {
     true => panic(join("there is no number from ", i32.text(#0), " to ", i32.text(#1)))
@@ -5196,6 +5323,21 @@ impl Debug for HttpProblem {
 }
 impl Display for HttpError {
   display = impl Display for HttpError.display
+}
+impl Eq for NetError {
+  eq = impl Eq for NetError.eq
+}
+impl Debug for NetError {
+  debug = impl Debug for NetError.debug
+}
+impl Eq for NetProblem {
+  eq = impl Eq for NetProblem.eq
+}
+impl Debug for NetProblem {
+  debug = impl Debug for NetProblem.debug
+}
+impl Display for NetError {
+  display = impl Display for NetError.display
 }
 impl Eq for ParseError {
   eq = impl Eq for ParseError.eq

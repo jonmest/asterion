@@ -740,6 +740,7 @@ const $ = (() => {
   const report = (found) => {
     abortAllStreams();
     closeOpenFiles();
+    closeOpenNet();
     stopInput();
     printRest();
     if (found === undefined) return;
@@ -1489,6 +1490,7 @@ const $ = (() => {
       for (const stop of [...scheduler.stops]) stop();
       abortAllStreams();
       closeOpenFiles();
+      closeOpenNet();
       stopInput();
     };
     const pump = (initial = undefined) => {
@@ -1579,6 +1581,7 @@ const $ = (() => {
     cancelWait();
     abortAllStreams();
     closeOpenFiles();
+    closeOpenNet();
     stopInput();
     printRest();
     console.error(`panic: ${message}`);
@@ -2378,6 +2381,386 @@ const $ = (() => {
     close: closeStream,
   };
 
+  // The network, which only Node has. A listener keeps connections that arrive while nobody waits
+  // for them, in order. A connection keeps bytes that arrived in parts until they are read. Numbers
+  // are never used again, like files.
+  const openListeners = new Map();
+  const openConnections = new Map();
+  let lastListener = 0;
+  let lastConnection = 0;
+  const netError = (address, problem) => ({ tag: "Err", _0: { address, problem } });
+  const netClosed = (address) => netError(address, { tag: "Closed" });
+  const netMessage = (error) => {
+    if (typeof error?.message === "string" && error.message !== "") return error.message;
+    return "the network operation failed";
+  };
+  const netModule = () => globalThis.process?.getBuiltinModule?.("node:net");
+  const netAddressText = (host, port) =>
+    host.includes(":") ? `[${host}]:${port}` : `${host}:${port}`;
+  const parseNetAddress = (text) => {
+    let host;
+    let port;
+    if (text.startsWith("[")) {
+      const end = text.indexOf("]");
+      if (end < 0 || text[end + 1] !== ":") return null;
+      host = text.slice(1, end);
+      port = text.slice(end + 2);
+    } else {
+      const colon = text.indexOf(":");
+      if (colon <= 0 || text.indexOf(":", colon + 1) >= 0) return null;
+      host = text.slice(0, colon);
+      port = text.slice(colon + 1);
+    }
+    if (host === "" || !/^[0-9]+$/.test(port)) return null;
+    const value = Number(port);
+    if (!Number.isSafeInteger(value) || value < 0 || value > 65535) return null;
+    return { host, port: value };
+  };
+  const netProblemOf = (error) => {
+    const code = error?.code;
+    if (code === "EADDRINUSE") return { tag: "InUse" };
+    if (code === "ECONNREFUSED") return { tag: "Refused" };
+    if (code === "EACCES" || code === "EPERM") return { tag: "NotAllowed" };
+    if (
+      code === "ENOTFOUND" ||
+      code === "EAI_AGAIN" ||
+      code === "EAI_NONAME" ||
+      code === "EINVAL" ||
+      code === "EADDRNOTAVAIL"
+    ) {
+      return { tag: "BadAddress" };
+    }
+    return { tag: "Other", _0: netMessage(error) };
+  };
+  const wakeReaders = (state) => {
+    const readers = state.readers;
+    state.readers = [];
+    for (const waiter of readers) {
+      if (!waiter.done) {
+        waiter.done = true;
+        waiter.resolve();
+      }
+    }
+  };
+  const failWriters = (state) => {
+    for (const writer of [...state.writers]) writer.fail();
+  };
+  const closeConnectionState = (state) => {
+    if (state.closed) return;
+    state.closed = true;
+    openConnections.delete(state.number);
+    state.buffered = new Uint8Array(0);
+    wakeReaders(state);
+    failWriters(state);
+    state.socket.destroy();
+  };
+  const peerOf = (socket) => {
+    const host = socket.remoteAddress ?? "unknown";
+    return socket.remotePort === undefined ? host : netAddressText(host, socket.remotePort);
+  };
+  const makeConnection = (socket, peer) => {
+    lastConnection += 1;
+    const number = lastConnection;
+    const state = {
+      number,
+      peer,
+      socket,
+      buffered: new Uint8Array(0),
+      ended: false,
+      lost: false,
+      closed: false,
+      readers: [],
+      writers: new Set(),
+    };
+    socket.on("data", (chunk) => {
+      if (state.closed) return;
+      const part = chunk instanceof Uint8Array ? chunk : Uint8Array.from(chunk);
+      if (part.length === 0) return;
+      const all = new Uint8Array(state.buffered.length + part.length);
+      all.set(state.buffered);
+      all.set(part, state.buffered.length);
+      state.buffered = all;
+      wakeReaders(state);
+    });
+    socket.on("end", () => {
+      state.ended = true;
+      wakeReaders(state);
+      failWriters(state);
+    });
+    socket.on("error", () => {
+      state.lost = true;
+      wakeReaders(state);
+      failWriters(state);
+    });
+    socket.on("close", () => {
+      if (!state.closed && !state.ended) state.lost = true;
+      state.ended = true;
+      wakeReaders(state);
+      failWriters(state);
+    });
+    openConnections.set(number, state);
+    return state;
+  };
+  const acceptSocket = (socket) => {
+    const connection = makeConnection(socket, peerOf(socket));
+    return ok({ number: connection.number, peer: connection.peer });
+  };
+  const acceptArrived = (listener, socket) => {
+    while (listener.waiters.length > 0) {
+      const waiter = listener.waiters.shift();
+      if (waiter.done) continue;
+      const connection = makeConnection(socket, peerOf(socket));
+      const answer = ok({ number: connection.number, peer: connection.peer });
+      waiter.done = true;
+      waiter.handed = connection;
+      waiter.resolve(answer);
+      return;
+    }
+    listener.queue.push(socket);
+  };
+  const stopListenerState = (listener) => {
+    if (listener.closed) return;
+    listener.closed = true;
+    openListeners.delete(listener.number);
+    for (const socket of listener.queue) socket.destroy();
+    listener.queue = [];
+    const waiters = listener.waiters;
+    listener.waiters = [];
+    for (const waiter of waiters) {
+      if (!waiter.done) {
+        waiter.done = true;
+        waiter.resolve(netClosed(listener.address));
+      } else if (waiter.handed !== null) {
+        const handed = waiter.handed;
+        waiter.handed = null;
+        closeConnectionState(handed);
+      }
+    }
+    if (listener.server.listening) listener.server.close();
+  };
+  const closeOpenNet = () => {
+    for (const listener of [...openListeners.values()]) stopListenerState(listener);
+    openListeners.clear();
+    for (const state of [...openConnections.values()]) closeConnectionState(state);
+    openConnections.clear();
+  };
+  const listenNet = waiting(function* (address) {
+    const net = netModule();
+    if (net === undefined) return netError(address, { tag: "NotAllowed" });
+    const parsed = parseNetAddress(address);
+    if (parsed === null) return netError(address, { tag: "BadAddress" });
+    let server = null;
+    let listener = null;
+    let canceled = false;
+    let settled = false;
+    const promise = new Promise((resolve) => {
+      server = net.createServer();
+      listener = {
+        number: 0,
+        address,
+        server,
+        queue: [],
+        waiters: [],
+        closed: false,
+      };
+      const onError = (error) => {
+        if (settled) return;
+        settled = true;
+        if (canceled) resolve(undefined);
+        else resolve(netError(address, netProblemOf(error)));
+      };
+      server.once("error", onError);
+      server.on("connection", (socket) => {
+        if (listener.closed) {
+          socket.destroy();
+          return;
+        }
+        acceptArrived(listener, socket);
+      });
+      server.listen({ host: parsed.host, port: parsed.port }, () => {
+        if (settled) return;
+        settled = true;
+        server.off("error", onError);
+        server.on("error", () => {});
+        if (canceled) {
+          if (server.listening) server.close();
+          resolve(undefined);
+          return;
+        }
+        const bound = server.address();
+        const host = typeof bound === "object" && bound !== null ? bound.address : parsed.host;
+        const port = typeof bound === "object" && bound !== null ? bound.port : parsed.port;
+        listener.address = netAddressText(host, port);
+        lastListener += 1;
+        listener.number = lastListener;
+        openListeners.set(listener.number, listener);
+        resolve(ok({ number: listener.number, address: listener.address }));
+      });
+    });
+    return yield new PromiseWait(promise, () => {
+      canceled = true;
+      if (listener !== null) stopListenerState(listener);
+    });
+  });
+  const acceptNet = waiting(function* (listenerArg) {
+    const listener = openListeners.get(listenerArg.number);
+    if (listener === undefined || listener.closed) panic("the listener was stopped");
+    if (listener.queue.length > 0) return acceptSocket(listener.queue.shift());
+    const waiter = { done: false, handed: null, resolve: undefined };
+    const promise = new Promise((resolve) => {
+      waiter.resolve = resolve;
+      listener.waiters.push(waiter);
+    });
+    return yield new PromiseWait(promise, () => {
+      if (!waiter.done) {
+        waiter.done = true;
+        const index = listener.waiters.indexOf(waiter);
+        if (index >= 0) listener.waiters.splice(index, 1);
+      } else if (waiter.handed !== null) {
+        const handed = waiter.handed;
+        waiter.handed = null;
+        closeConnectionState(handed);
+      }
+    });
+  });
+  const connectNet = waiting(function* (address) {
+    const net = netModule();
+    if (net === undefined) return netError(address, { tag: "NotAllowed" });
+    const parsed = parseNetAddress(address);
+    if (parsed === null) return netError(address, { tag: "BadAddress" });
+    let socket = null;
+    let connection = null;
+    let canceled = false;
+    let settled = false;
+    const promise = new Promise((resolve) => {
+      try {
+        socket = net.connect({ host: parsed.host, port: parsed.port });
+      } catch (error) {
+        settled = true;
+        resolve(netError(address, netProblemOf(error)));
+        return;
+      }
+      socket.on("error", () => {});
+      const onError = (error) => {
+        if (settled) return;
+        settled = true;
+        socket.destroy();
+        if (canceled) resolve(undefined);
+        else resolve(netError(address, netProblemOf(error)));
+      };
+      socket.once("error", onError);
+      socket.once("connect", () => {
+        if (settled) return;
+        settled = true;
+        socket.off("error", onError);
+        if (canceled) {
+          socket.destroy();
+          resolve(undefined);
+          return;
+        }
+        connection = makeConnection(socket, peerOf(socket));
+        resolve(ok({ number: connection.number, peer: connection.peer }));
+      });
+    });
+    return yield new PromiseWait(promise, () => {
+      canceled = true;
+      if (connection !== null) {
+        const connected = connection;
+        connection = null;
+        closeConnectionState(connected);
+      } else if (socket !== null) {
+        socket.destroy();
+      }
+    });
+  });
+  const readNet = waiting(function* (connectionArg, count) {
+    const state = openConnections.get(connectionArg.number);
+    if (state === undefined || state.closed) panic("the connection was closed");
+    if (count === 0) return ok([]);
+    while (true) {
+      if (state.closed) return netClosed(state.peer);
+      if (state.buffered.length > 0) {
+        const take = Math.min(count, state.buffered.length);
+        const part = state.buffered.subarray(0, take);
+        state.buffered = state.buffered.subarray(take);
+        return ok(Array.from(part));
+      }
+      if (state.lost) return netClosed(state.peer);
+      if (state.ended) return ok([]);
+      const waiter = { done: false, resolve: undefined };
+      const promise = new Promise((resolve) => {
+        waiter.resolve = resolve;
+        state.readers.push(waiter);
+      });
+      yield new PromiseWait(promise, () => {
+        if (!waiter.done) {
+          waiter.done = true;
+          const index = state.readers.indexOf(waiter);
+          if (index >= 0) state.readers.splice(index, 1);
+        }
+      });
+    }
+  });
+  const writeNet = waiting(function* (connectionArg, bytes) {
+    const state = openConnections.get(connectionArg.number);
+    if (state === undefined || state.closed) panic("the connection was closed");
+    if (state.lost || state.ended) return netClosed(state.peer);
+    if (bytes.length === 0) return ok(undefined);
+    const data = Uint8Array.from(bytes);
+    const entry = { done: false, resolve: undefined, fail: null };
+    entry.fail = () => {
+      if (entry.done) return;
+      entry.done = true;
+      state.writers.delete(entry);
+      entry.resolve(netClosed(state.peer));
+    };
+    const promise = new Promise((resolve) => {
+      entry.resolve = resolve;
+      state.writers.add(entry);
+      const finish = (error) => {
+        if (entry.done) return;
+        entry.done = true;
+        state.writers.delete(entry);
+        const answer =
+          (error === undefined || error === null) &&
+          !state.lost &&
+          !state.closed &&
+          !state.ended
+            ? ok(undefined)
+            : netClosed(state.peer);
+        resolve(answer);
+      };
+      try {
+        state.socket.write(data, finish);
+      } catch {
+        finish(new Error("the write failed"));
+      }
+    });
+    return yield new PromiseWait(promise, () => {
+      entry.done = true;
+      state.writers.delete(entry);
+    });
+  });
+  const closeNet = (connection) => {
+    const state = openConnections.get(connection.number);
+    if (state === undefined || state.closed) panic("the connection was closed");
+    closeConnectionState(state);
+  };
+  const stopNet = (listenerArg) => {
+    const listener = openListeners.get(listenerArg.number);
+    if (listener === undefined || listener.closed) panic("the listener was stopped");
+    stopListenerState(listener);
+  };
+  const systemNet = {
+    listen: listenNet,
+    accept: acceptNet,
+    connect: connectNet,
+    read: readNet,
+    write: writeNet,
+    close: closeNet,
+    stop: stopNet,
+  };
+
   // The handlers for the effects of the system. A browser has no arguments and no environment.
   const system = {
     // An `i64` is a BigInt.
@@ -2385,6 +2768,7 @@ const $ = (() => {
     Console: { print, print_line: printLine, read_line: readLine, read_all: readAll },
     Random: { bytes: randomBytes },
     Files: systemFiles,
+    Net: systemNet,
     Http: systemHttp,
     Env: {
       args: () => (globalThis.process?.argv ?? []).slice(2),

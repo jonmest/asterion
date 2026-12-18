@@ -211,4 +211,47 @@ Each effect is in the module of the standard library with its name, such as `std
   - The operations wait (`[EFF-20]`): other tasks run meanwhile, a request ends when its task is cancelled, and `async.timeout` gives a request a time limit.
   - The target decides the version of HTTP, the encryption, and compression, and takes them from the platform or a library that others maintain. A target MAY refuse or add headers, as a browser does.
   - `stream`, `number`, `status`, and `headers` let an own handler of `Http` make and read its streams, as a test does.
+- **[PRG-17]** **`Net`:**
+  ```ml
+  pub effect Net {
+    fn listen(address: String) -> Listener does Fail[NetError]
+    fn accept(listener: local Listener) -> Connection does Fail[NetError]
+    fn connect(address: String) -> Connection does Fail[NetError]
+    fn read(connection: local Connection, count: usize) -> Array[u8] does Fail[NetError]
+    fn write(connection: local Connection, bytes: Array[u8]) -> Unit does Fail[NetError]
+    fn close(connection: Connection) -> Unit
+    fn stop(listener: Listener) -> Unit
+  }
 
+  pub opaque type Listener = { number: i32, address: String }
+  pub opaque type Connection = { number: i32, peer: String }
+
+  pub type NetError = { address: String, problem: NetProblem }
+  pub type NetProblem = BadAddress | InUse | Refused | NotAllowed | Closed | Other(String)
+  ```
+
+  | Function | Type |
+  |---|---|
+  | `serve[E]` | `fn(String, kept fn(Connection) -> Unit does (Net, Async, E)) -> Unit does (Net, Async, Fail[NetError], E)` |
+  | `with_connection[T, E]` | `fn(String, fn(local Connection) -> T does (Net, E)) -> T does (Net, Fail[NetError], E)` |
+  | `read_line` | `fn(local Connection) -> Option[String] does (Net, Fail[NetError])` |
+  | `write_text` | `fn(local Connection, String) -> Unit does (Net, Fail[NetError])` |
+  | `address` | `fn(local Listener) -> String` |
+  | `peer` | `fn(local Connection) -> String` |
+  | `listener`, `connection`, `number` | For an own handler of `Net`: make a listener from a number and an address, make a connection from a number and the address of the other side, and read the number of a connection |
+
+  ```ml
+  fn main() -> Unit does Net, Async, Console, Fail[NetError] {
+    net.serve("127.0.0.1:8080", fn(connection) {
+      defer Net.close(connection)
+      while let Some(line) = net.read_line(connection) { net.write_text(connection, "${line}\n") }
+    })
+  }
+  ```
+  - An address is a host and a port with `:` between them, as in `127.0.0.1:8080`, `localhost:80`, or `[::1]:80`. Port 0 in `listen` lets the system choose, and `address(listener)` says which port it chose.
+  - `listen` starts to take connections (TCP). `accept` waits for the next one. `connect` opens a connection to another program. `read` gives the next bytes, at most `count`, and at least one unless the other side has ended its sending; then the array is empty. `write` returns when the system has taken all bytes. `close` ends a connection, and `stop` a listener; using either afterwards, or ending it twice, is a panic.
+  - `serve` listens, and starts a task for each connection in a scope of its own (`[EFF-21]`), so that a slow connection does not hold up the others. A failure in one connection's task that the function does not handle ends `serve` as `[EFF-35]` says; a server that should go on handles failures inside the function. `serve` ends only by a failure or by being cancelled, and then stops the listener and cancels the tasks.
+  - `read_line` gives the next line without its line end, as `Files.read_line` does, and `None` when the other side has ended.
+  - `listen` fails with `InUse` if the port is taken and `NotAllowed` if the program may not use it; `connect` fails with `Refused` if nobody listens; `read` and `write` fail with `Closed` if the connection was lost. `BadAddress` says the address cannot be read or its name was not found.
+  - The operations wait (`[EFF-20]`): other tasks run meanwhile, and cancelling a task ends its wait. Connections and listeners that are open when `main` ends are closed (`[PRG-05]`).
+  - Where a program cannot open such connections, as in a browser, `listen` and `connect` fail with `NotAllowed`. Encrypted connections are not part of this rule; `Http` has them.

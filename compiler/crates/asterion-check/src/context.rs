@@ -21,8 +21,9 @@ pub struct Context<'program> {
 }
 
 /// The effects that the system handles, and the modules that declare them (PRG-06).
-const SYSTEM_EFFECTS: [SystemEffect; 8] = [
+const SYSTEM_EFFECTS: [SystemEffect; 9] = [
     FILES,
+    NET,
     HTTP,
     SystemEffect {
         module: "std/random",
@@ -57,6 +58,12 @@ const CONSOLE: SystemEffect = SystemEffect {
 const ASYNC: SystemEffect = SystemEffect {
     module: "std/async",
     name: "Async",
+};
+
+/// Network connections (PRG-17).
+const NET: SystemEffect = SystemEffect {
+    module: "std/net",
+    name: "Net",
 };
 
 /// Requests to web servers (PRG-16).
@@ -215,6 +222,12 @@ impl<'program> Context<'program> {
     #[must_use]
     pub fn console_effect(&self) -> Option<ItemId> {
         self.effect_item(&CONSOLE)
+    }
+
+    /// The standard effect `Net` from `std/net`, if loaded (PRG-17).
+    #[must_use]
+    pub fn net_effect(&self) -> Option<ItemId> {
+        self.effect_item(&NET)
     }
 
     /// The standard effect `Http` from `std/http`, if loaded (PRG-16).
