@@ -24,7 +24,7 @@ Step 4 has these parts, in this order:
 |---|---|---|
 | 1. Traits | `trait`, `impl`, `[T: Show]`, functions with a body in a trait, `trait Ord: Eq`, `type Item` | A required trait cannot fix a type, as in `trait Numbers: Iter[Item = i32]` |
 | 2. Standard traits | `==`, `<`, and `+` on all types that implement them, `==` for text, and `deriving (Eq, Ord, Debug)` | done |
-| 3. Text | `"${order}"`, ordering text, functions such as `i32.parse`, and every failure with `Display` can leave `main` | done. The functions for text are simple and slow for long text |
+| 3. Text | `"${order}"`, ordering text, functions such as `i32.parse`, and every failure with `Display` can leave `main` | done |
 | 4. Variables and loops | `let mut`, assignments, `while`, `while let`, `break`, `continue`, `return`, and `let` outside of functions | done |
 | 5. Arrays | `[1, 2]`, `items[i]`, `items[i] = x`, `map`, `filter` | Changing an element copies the array each time, which is slow in loops |
 | 6. `for` | Ranges, arrays, lists, and all types with `Iter` | done |
@@ -55,7 +55,7 @@ Step 6 needs three more things:
 | Output for the browser (done) | `asterion build` writes a program that a page can load |
 | A small `ui` library (the package `examples/ui`, which `examples/counter` and `examples/cart` depend on) | Pure `update` and `view` functions, which show a page and react to clicks. `update` can also ask for a message after some time |
 
-`examples/cart` is a first version: the cart is in memory, and paying gives a pretend answer after a short time. It does not use the types of `shop_api` yet, which need `Decimal` and JSON. JSON, `Decimal`, `async`, and remote calls are not part of this step.
+`examples/cart` is a first version: the cart is in memory, and paying gives a pretend answer after a short time. It does not use the types of `shop_api` yet. `Decimal` and JSON, which they need, are in the library now. `async` and remote calls are not part of this step.
 
 Machine code comes after JavaScript (`decisions/0010-javascript-first.md`).
 
