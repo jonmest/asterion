@@ -587,6 +587,38 @@ fn a_changed_commit_is_rejected_before_its_manifest_is_read() {
 
 // [PKG-04]
 #[test]
+fn no_package_of_a_workspace_is_built_while_two_of_them_need_two_commits() {
+    let world = World::new("git_workspace_first");
+    let first = commit(&world.repository, 1);
+    let second = commit(&world.repository, 2);
+    let root = "[workspace]\npackages = [\"shop\", \"other\"]\n";
+    fs::write(world.folder.join("asterion.toml"), root).unwrap();
+    let main = fs::read_to_string(world.folder.join("shop/src/main.ast")).unwrap();
+    fs::create_dir_all(world.folder.join("other/src")).unwrap();
+    fs::write(world.folder.join("other/src/main.ast"), main).unwrap();
+    let repository = world.repository.display();
+    let other = format!(
+        "[package]\nname = \"other\"\n\n[dependencies]\n\
+         json = {{ git = \"{repository}\", commit = \"{second}\" }}\n"
+    );
+    fs::write(world.folder.join("other/asterion.toml"), other).unwrap();
+    world.depend_on(&first);
+    // There is no `asterion.lock` yet, and `shop` alone would be fine.
+    let mut process = Command::new(env!("CARGO_BIN_EXE_asterion"));
+    let process = process.arg("build").arg(world.folder.join("shop"));
+    let output = process
+        .env("ASTERION_CACHE", world.folder.join("cache"))
+        .output();
+    let output = output.unwrap();
+    let errors = String::from_utf8(output.stderr).unwrap();
+    assert_eq!(output.status.code(), Some(1), "{errors}");
+    assert!(errors.contains("need `json` at two commits"), "{errors}");
+    assert!(!world.folder.join("asterion.lock").exists());
+    assert!(!world.folder.join("shop/dist").exists());
+}
+
+// [PKG-04]
+#[test]
 fn the_packages_of_a_workspace_share_one_lock_file_and_one_commit() {
     let world = World::new("git_workspace");
     let first = commit(&world.repository, 1);

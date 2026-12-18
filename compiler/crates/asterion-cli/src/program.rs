@@ -10,7 +10,7 @@ use asterion_compile::{Compilation, Origin, Package, Source, Used};
 use asterion_render::Sources;
 
 use crate::build::record;
-use crate::packages::lock::{self, LockError, Mode};
+use crate::packages::lock::{self, Mode};
 use crate::packages::search::Found;
 use crate::packages::update;
 use crate::packages::version::Version;
@@ -293,13 +293,17 @@ fn find(target: &Target<'_>, mode: Mode, err: &mut impl Write) -> io::Result<Opt
             return Ok(None);
         }
     };
+    // The packages of a workspace have to agree before one of them is built, or the first one
+    // that is built would decide what `asterion.lock` says.
+    let disagreement = match target {
+        Target::Program(path) => update::two_commits(path),
+        Target::Fetched { .. } => None,
+    };
+    if let Some(problem) = disagreement {
+        writeln!(err, "{problem}")?;
+        return Ok(None);
+    }
     if let Err(error) = lock::check(&packages.lock, &packages.fetched, mode) {
-        // In a workspace, another package can be the one that names the other commit.
-        let clearer = match (target, &error) {
-            (Target::Program(path), LockError::Moved(_)) => update::two_commits(path),
-            (Target::Program(_) | Target::Fetched { .. }, _) => None,
-        };
-        let error = clearer.map_or_else(|| error.to_string(), |clearer| clearer.to_string());
         writeln!(err, "{error}")?;
         return Ok(None);
     }

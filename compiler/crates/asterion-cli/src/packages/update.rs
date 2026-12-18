@@ -87,6 +87,10 @@ struct Scope {
 /// The problem of a workspace whose packages need two commits of one package, if the program at
 /// `path` is in such a workspace.
 pub(crate) fn two_commits(path: &Path) -> Option<PackageError> {
+    // A package on its own has nothing to disagree with.
+    if workspace::sharing(path).is_ok_and(|programs| programs.len() < 2) {
+        return None;
+    }
     let problem = scope(path).err()?;
     let is_this = matches!(
         problem,
