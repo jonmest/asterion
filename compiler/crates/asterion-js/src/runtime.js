@@ -502,11 +502,22 @@ const $ = (() => {
     return { tag: "Err", _0: { tag, ...Object.fromEntries(fields) } };
   };
 
+  // Bytes from the secure source of the system, which gives at most 65536 at once.
+  const randomBytes = (count) => {
+    const bytes = [];
+    while (bytes.length < count) {
+      const part = new Uint8Array(Math.min(count - bytes.length, 65536));
+      bytes.push(...crypto.getRandomValues(part));
+    }
+    return bytes;
+  };
+
   // The handlers for the effects of the system. A browser has no arguments and no environment.
   const system = {
     // An `i64` is a BigInt.
     Clock: { now: () => BigInt(Date.now()) },
     Console: { print_line: (text) => console.log(text) },
+    Random: { bytes: randomBytes },
     Env: {
       args: () => (globalThis.process?.argv ?? []).slice(2),
       var: (name) => {

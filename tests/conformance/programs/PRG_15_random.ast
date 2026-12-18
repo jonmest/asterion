@@ -1,0 +1,58 @@
+// A test decides which bytes the program gets.
+
+import std/random.{Random}
+
+fn with_bytes[T, E](all: Array[Array[u8]], code: fn() -> T does (Random, E)) -> T does E {
+  let mut calls = 0
+  handle code() {
+    Random.bytes(_) => {
+      let bytes = all[calls]
+      calls = calls + 1
+      resume(bytes)
+    }
+  }
+}
+
+let zeros: Array[u8] = [0, 0, 0, 0, 0, 0, 0]
+
+let largest: Array[u8] = [255, 255, 255, 255, 255, 255, 255]
+
+let seven: Array[u8] = [0, 0, 0, 0, 0, 0, 7]
+
+test "a number is between the two ends" {
+  assert(with_bytes([zeros], || random.between(1, 6)) == 1)
+  assert(with_bytes([seven], || random.between(1, 6)) == 2)
+  assert(with_bytes([seven], || random.between(-3, -3)) == -3)
+  assert(with_bytes([seven], || random.between(-2147483648, 2147483647)) == -2147483641)
+}
+
+test "bytes that would make small numbers more likely are thrown away" {
+  assert(with_bytes([largest, largest, seven], || random.between(1, 6)) == 2)
+}
+
+test "a float is less than 1" {
+  assert(with_bytes([zeros], random.float) == 0.0)
+  let last = with_bytes([largest], random.float)
+  assert(last < 1.0 && last > 0.9999999999999998)
+}
+
+test "one of the elements is picked" {
+  assert(with_bytes([seven], || random.pick(["a", "b", "c"])) == Some("b"))
+  let nothing: Array[i32] = []
+  assert(with_bytes([], || random.pick(nothing)) == None)
+}
+
+test "text is made of the characters" {
+  assert(with_bytes([zeros, seven, zeros], || random.text(3, "ab")) == "aba")
+  assert(with_bytes([], || random.text(0, "ab")) == "")
+}
+
+// panics: there is no number from 2 to 1
+test "the ends have to be in order" {
+  let _ = with_bytes([], || random.between(2, 1))
+}
+
+// panics: there are no characters to pick from
+test "text needs characters" {
+  let _ = with_bytes([], || random.text(1, ""))
+}

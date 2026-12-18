@@ -32,7 +32,7 @@ fn append(id: OrderId, seen: usize, events: Array[Event]) -> Unit does Db, Fail[
 }
 
 fn random_id() -> OrderId does Random {
-  match try shop_api.order_id(Random.text(26)) {
+  match try shop_api.order_id(random.text(26, "0123456789abcdefghjkmnpqrstvwxyz")) {
     Ok(id) => id
     Err(problem) => panic(problem)
   }

@@ -1,0 +1,65 @@
+//! Random values.
+
+/// Secure random numbers.
+pub effect Random {
+  /// Bytes from the secure source of the system. Each byte has every value with the same chance.
+  fn bytes(count: usize) -> Array[u8]
+}
+
+/// A number from `low` to `high`, both included, each with the same chance. Panics if `low` is
+/// larger than `high`.
+pub fn between(low: i32, high: i32) -> i32 does Random {
+  if low > high { panic("there is no number from ${low} to ${high}") }
+  let found = low.to_i64() + below(high.to_i64() - low.to_i64() + 1)
+  match found.try_to_i32() {
+    Some(number) => number
+    None => panic("a random number is outside of its range")
+  }
+}
+
+/// A number that is at least 0 and less than 1.
+pub fn float() -> f64 does Random {
+  // 53 of the 56 bits, which is what an `f64` holds exactly.
+  (number() / 8).round_to_f64() / 9007199254740992.0
+}
+
+/// One of the elements, each with the same chance. `None` for an empty array.
+pub fn pick[T](items: Array[T]) -> Option[T] does Random {
+  if items.len() == 0 { return None }
+  match below(items.len().to_i64()).try_to_usize() {
+    Some(position) => items.get(position)
+    None => None
+  }
+}
+
+/// Text with `length` characters, each one picked from `characters`. Panics if `characters` is
+/// empty.
+pub fn text(length: usize, characters: String) -> String does Random {
+  let choices = characters.chars()
+  if choices.len() == 0 { panic("there are no characters to pick from") }
+  let mut result = ""
+  let mut count = 0
+  while count < length {
+    match pick(choices) {
+      Some(character) => { result = "${result}${character}" }
+      None => {}
+    }
+    count = count + 1
+  }
+  result
+}
+
+/// A number that is at least 0 and less than `limit`, each with the same chance. Numbers at the
+/// end, which would make the small results more likely, are thrown away.
+fn below(limit: i64) -> i64 does Random {
+  let all: i64 = 72057594037927936
+  let usable = all - all % limit
+  let mut found = number()
+  while found >= usable { found = number() }
+  found % limit
+}
+
+/// A number of 56 bits.
+fn number() -> i64 does Random {
+  Random.bytes(7).fold(0, |sum: i64, byte: u8| sum * 256 + byte.to_i64())
+}

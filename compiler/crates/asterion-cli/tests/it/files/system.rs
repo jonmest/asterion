@@ -44,6 +44,34 @@ fn a_program_reads_the_clock() {
     assert_eq!(String::from_utf8(output.stdout).unwrap(), "true\n");
 }
 
+const DRAWN: &str = r#"import std/console.{Console}
+import std/random.{Random}
+
+fn main() -> Unit does Console, Random {
+  let number = random.between(1, 6)
+  let part = random.float()
+  Console.print_line("${Random.bytes(70000).len()} ${Random.bytes(0).len()}")
+  Console.print_line("${number >= 1 && number <= 6} ${part >= 0.0 && part < 1.0}")
+  Console.print_line("${random.text(12, "ab").replace("a", "b")}")
+  Console.print_line("${random.text(40, "0123456789") != random.text(40, "0123456789")}")
+}
+"#;
+
+// [PRG-15]
+#[test]
+fn a_program_gets_random_values() {
+    let folder = folder::empty("system_random");
+    fs::write(folder.join("src/main.ast"), DRAWN).unwrap();
+    let mut command = Command::new(env!("CARGO_BIN_EXE_asterion"));
+    let output = command
+        .args(["run", folder.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert_eq!(String::from_utf8(output.stderr).unwrap(), "");
+    let printed = "70000 0\ntrue true\nbbbbbbbbbbbb\ntrue\n";
+    assert_eq!(String::from_utf8(output.stdout).unwrap(), printed);
+}
+
 // [PRG-12]
 #[test]
 fn a_program_gets_its_arguments_and_the_environment() {

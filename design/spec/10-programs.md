@@ -85,3 +85,22 @@ Each effect is in the module of the standard library with its name, such as `std
   pub opaque type Time = i64
   ```
   A `Time` is a moment: the milliseconds since the start of 1970 in UTC, which the function `unix_millis(time)` returns as an `i64`. `from_unix_millis(millis)` makes a `Time`, so that a test can handle `Clock`. `Time` implements `Eq`, `Ord`, and `Debug`. The clock of the system can be set, so a later call of `now` can return an earlier time.
+- **[PRG-15]** **`Random`:**
+  ```ml
+  pub effect Random {
+    fn bytes(count: usize) -> Array[u8]
+  }
+  ```
+
+  | Function | Type |
+  |---|---|
+  | `between` | `fn(i32, i32) -> i32 does Random` |
+  | `float` | `fn() -> f64 does Random` |
+  | `pick[T]` | `fn(Array[T]) -> Option[T] does Random` |
+  | `text` | `fn(usize, String) -> String does Random` |
+
+  - `bytes` returns bytes from the secure source of the system. Each byte has every value with the same chance.
+  - `between(low, high)` returns a number from `low` to `high`, both included, each with the same chance. It panics if `low` is larger than `high`.
+  - `float` returns a number that is at least 0 and less than 1.
+  - `pick(items)` returns one of the elements, or `None` for an empty array.
+  - `text(length, characters)` returns `length` characters, each one picked from `characters`. It panics if `characters` is empty.

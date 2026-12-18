@@ -451,6 +451,8 @@ impl SpecRule {
     pub const PRG_12: Self = Self { id: "PRG-12", text: "**`Env`:**\n```ml\npub effect Env {\n  fn args() -> Array[String]\n  fn var(name: String) -> String does Fail[EnvError]\n}\n\npub type EnvError = | Missing(String)\n```\n- `args` returns the arguments of the program, without the name of the program itself.\n- `var` returns the value of an environment variable. If there is none with this name, it fails with `Missing(name)`. `EnvError` implements `Display`." };
     /// `PRG-14`
     pub const PRG_14: Self = Self { id: "PRG-14", text: "**`Clock`:**\n```ml\npub effect Clock {\n  fn now() -> Time\n}\n\npub opaque type Time = i64\n```\nA `Time` is a moment: the milliseconds since the start of 1970 in UTC, which the function `unix_millis(time)` returns as an `i64`. `from_unix_millis(millis)` makes a `Time`, so that a test can handle `Clock`. `Time` implements `Eq`, `Ord`, and `Debug`. The clock of the system can be set, so a later call of `now` can return an earlier time." };
+    /// `PRG-15`
+    pub const PRG_15: Self = Self { id: "PRG-15", text: "**`Random`:**\n```ml\npub effect Random {\n  fn bytes(count: usize) -> Array[u8]\n}\n```\n\n| Function | Type |\n|---|---|\n| `between` | `fn(i32, i32) -> i32 does Random` |\n| `float` | `fn() -> f64 does Random` |\n| `pick[T]` | `fn(Array[T]) -> Option[T] does Random` |\n| `text` | `fn(usize, String) -> String does Random` |\n\n- `bytes` returns bytes from the secure source of the system. Each byte has every value with the same chance.\n- `between(low, high)` returns a number from `low` to `high`, both included, each with the same chance. It panics if `low` is larger than `high`.\n- `float` returns a number that is at least 0 and less than 1.\n- `pick(items)` returns one of the elements, or `None` for an empty array.\n- `text(length, characters)` returns `length` characters, each one picked from `characters`. It panics if `characters` is empty." };
 
     /// All rules, in the order of the specification.
     pub const ALL: &[Self] = &[
@@ -678,5 +680,6 @@ impl SpecRule {
         Self::PRG_09,
         Self::PRG_12,
         Self::PRG_14,
+        Self::PRG_15,
     ];
 }

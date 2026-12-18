@@ -713,6 +713,66 @@ fn impl Debug for EnvError.debug(#0 self: EnvError) match #0 {
 fn impl Display for EnvError.display(#0 self: EnvError) match #0 {
   Missing{_0: #1 name: String} => join("the environment variable `", #1, "` is not set")
 }
+fn between(#0 low: i32, #1 high: i32) does Random {
+  match i32.greater(#0, #1) {
+    true => panic(join("there is no number from ", i32.text(#0), " to ", i32.text(#1)))
+    false => ()
+  }
+  let #2 found: i64 = i64.add(to_i64(#0), below(i64.add(i64.subtract(to_i64(#1), to_i64(#0)), 1i64)))
+  match try_to_i32(#2) {
+    Some{_0: #3 number: i32} => #3
+    None{} => panic("a random number is outside of its range")
+  }
+}
+fn float() does Random f64.divide(round_to_f64(i64.divide(number(), 8i64)), 9007199254740992.0f64)
+fn pick[T](#0 items: Array[T]) does Random {
+  match usize.equal(len[T](#0), 0usize) {
+    true => return Option[T].None { }
+    false => ()
+  }
+  match try_to_usize(below(to_i64(len[T](#0)))) {
+    Some{_0: #1 position: usize} => get[T](#0, #1)
+    None{} => Option[T].None { }
+  }
+}
+fn text(#0 length: usize, #1 characters: String) does Random {
+  let #2 choices: Array[Char] = chars(#1)
+  match usize.equal(len[Char](#2), 0usize) {
+    true => panic("there are no characters to pick from")
+    false => ()
+  }
+  let mut #3 result: String = ""
+  let mut #4 count: usize = 0usize
+  loop0 match usize.less(#4, #0) {
+    true => {
+      match pick[Char](#2) {
+        Some{_0: #5 character: Char} => {
+          #3 = join(#3, Char.text(#5))
+          ()
+        }
+        None{} => ()
+      }
+      #4 = usize.add(#4, 1usize)
+      ()
+    }
+    false => break loop0
+  }
+  #3
+}
+fn below(#0 limit: i64) does Random {
+  let #1 all: i64 = 72057594037927936i64
+  let #2 usable: i64 = i64.subtract(#1, i64.remainder(#1, #0))
+  let mut #3 found: i64 = number()
+  loop0 match i64.greater_or_equal(#3, #2) {
+    true => {
+      #3 = number()
+      ()
+    }
+    false => break loop0
+  }
+  i64.remainder(#3, #0)
+}
+fn number() does Random fold[u8, i64, ()](perform Random.bytes(7usize), 0i64, |#0 sum: i64, #1 byte: u8| i64.add(i64.multiply(#0, 256i64), to_i64(#1)))
 fn byte_len(#0 text: String) byte_length(#0)
 fn chars(#0 text: String) text_chars(#0)
 fn from_chars(#0 characters: Array[Char]) text_from_chars(#0)

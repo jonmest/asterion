@@ -46,7 +46,7 @@ The system handles these effects when a program runs. "Yes" means that the effec
 | `Console` | Standard input and output | yes | output only | yes | partial | Step 5: reading input |
 | `Env` | Arguments and environment variables | yes | no | yes | done | |
 | `Clock` | Current time | yes | yes | yes | done | |
-| `Random` | Secure random numbers | yes | yes | yes | deferred | Step 5 |
+| `Random` | Secure random numbers | yes | yes | yes | done | |
 | `Files` | File system | yes | no | yes | deferred | Step 5, and arrays for content that is not text |
 | `Net` | Network connections | yes | HTTP and WebSocket only | yes | deferred | `Async`, because an answer takes time (`decisions/0014-handlers-in-javascript.md`) |
 | `Process` | Starting other programs | yes | no | yes | deferred | `Async` |
@@ -73,9 +73,8 @@ The system handles these effects when a program runs. "Yes" means that the effec
 | `Clock` | Current time | `now()` | `PRG-14` | done | |
 | | Measure how long something takes | | | open | The current time can jump, so this needs its own operation |
 | | Time zone of the system | | | open | |
-| `Random` | Random text | `text(length)` | `examples/shop_backend` | deferred | Step 5 |
-| | Random number in a range | | | open | |
-| | Random bytes | | | open | Arrays |
+| `Random` | Random bytes | `bytes(count)` | `PRG-15` | done | |
+| | Numbers, text, and one of several values | functions of `std/random` | `PRG-15` | done | |
 | | The same numbers again, from a start value | | | open | An own handler can do this, so the system does not have to |
 | `Files` | Read and write a whole text file | | `PRG-06` | deferred | A type for errors |
 | | Read and write bytes | | `PRG-06` | deferred | Arrays |
