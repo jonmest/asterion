@@ -504,6 +504,8 @@ const $ = (() => {
 
   // The handlers for the effects of the system. A browser has no arguments and no environment.
   const system = {
+    // An `i64` is a BigInt.
+    Clock: { now: () => BigInt(Date.now()) },
     Console: { print_line: (text) => console.log(text) },
     Env: {
       args: () => (globalThis.process?.argv ?? []).slice(2),

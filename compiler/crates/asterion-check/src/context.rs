@@ -21,7 +21,11 @@ pub struct Context<'program> {
 }
 
 /// The effects that the system handles, and the modules that declare them (PRG-06).
-const SYSTEM_EFFECTS: [SystemEffect; 3] = [
+const SYSTEM_EFFECTS: [SystemEffect; 4] = [
+    SystemEffect {
+        module: "std/clock",
+        name: "Clock",
+    },
     SystemEffect {
         module: "std/console",
         name: "Console",

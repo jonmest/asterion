@@ -76,3 +76,12 @@ Each effect is in the module of the standard library with its name, such as `std
   ```
   - `args` returns the arguments of the program, without the name of the program itself.
   - `var` returns the value of an environment variable. If there is none with this name, it fails with `Missing(name)`. `EnvError` implements `Display`.
+- **[PRG-14]** **`Clock`:**
+  ```ml
+  pub effect Clock {
+    fn now() -> Time
+  }
+
+  pub opaque type Time = i64
+  ```
+  A `Time` is a moment: the milliseconds since the start of 1970 in UTC, which the function `unix_millis(time)` returns as an `i64`. `from_unix_millis(millis)` makes a `Time`, so that a test can handle `Clock`. `Time` implements `Eq`, `Ord`, and `Debug`. The clock of the system can be set, so a later call of `now` can return an earlier time.

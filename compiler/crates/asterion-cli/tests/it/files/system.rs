@@ -20,6 +20,30 @@ fn main() -> Unit does Console, Env, Fail[EnvError] {
 }
 "#;
 
+const TIMED: &str = r#"import std/clock.{Clock}
+import std/console.{Console}
+
+fn main() -> Unit does Clock, Console {
+  let now = Clock.now().unix_millis()
+  // Between the years 2020 and 2100.
+  Console.print_line("${now > 1577836800000 && now < 4102444800000}")
+}
+"#;
+
+// [PRG-14]
+#[test]
+fn a_program_reads_the_clock() {
+    let folder = folder::empty("system_clock");
+    fs::write(folder.join("src/main.ast"), TIMED).unwrap();
+    let mut command = Command::new(env!("CARGO_BIN_EXE_asterion"));
+    let output = command
+        .args(["run", folder.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert_eq!(String::from_utf8(output.stderr).unwrap(), "");
+    assert_eq!(String::from_utf8(output.stdout).unwrap(), "true\n");
+}
+
 // [PRG-12]
 #[test]
 fn a_program_gets_its_arguments_and_the_environment() {

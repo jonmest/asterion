@@ -45,7 +45,7 @@ The system handles these effects when a program runs. "Yes" means that the effec
 |---|---|---|---|---|---|---|
 | `Console` | Standard input and output | yes | output only | yes | partial | Step 5: reading input |
 | `Env` | Arguments and environment variables | yes | no | yes | done | |
-| `Clock` | Current time | yes | yes | yes | deferred | Step 5, and a type for times |
+| `Clock` | Current time | yes | yes | yes | done | |
 | `Random` | Secure random numbers | yes | yes | yes | deferred | Step 5 |
 | `Files` | File system | yes | no | yes | deferred | Step 5, and arrays for content that is not text |
 | `Net` | Network connections | yes | HTTP and WebSocket only | yes | deferred | `Async`, because an answer takes time (`decisions/0014-handlers-in-javascript.md`) |
@@ -70,7 +70,7 @@ The system handles these effects when a program runs. "Yes" means that the effec
 | | Read a variable, or fail | `var(name)` | `PRG-12` | done | `try` gives a variable that may be missing |
 | | Current folder | | | open | |
 | | Change variables | | | open | Probably never, because other tasks would see the change |
-| `Clock` | Current time | | `PRG-06` | deferred | A type for times |
+| `Clock` | Current time | `now()` | `PRG-14` | done | |
 | | Measure how long something takes | | | open | The current time can jump, so this needs its own operation |
 | | Time zone of the system | | | open | |
 | `Random` | Random text | `text(length)` | `examples/shop_backend` | deferred | Step 5 |

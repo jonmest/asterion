@@ -449,6 +449,8 @@ impl SpecRule {
     pub const PRG_09: Self = Self { id: "PRG-09", text: "An application effect such as `Db` or `Orders` is connected to the real world by a **handler function**: a function that takes a body using the effect and handles it, using system effects to do so. `main` combines handler functions.\n```ml\n// in an adapter module\npub fn with_postgres[T, E](url: String, body: fn() -> T does (Db, E))\n  -> T does Net, Fail[DbError], E {\n  let pool = Pool.open(url)     // can fail: no database, no program\n  defer pool.close()\n  handle body() {\n    Db.query(query) => resume(try pool.run(query))\n  }\n}\n\n// in main.ast\nfn main() -> Unit does Env, Net, Fail[StartupError], Fail[DbError] {\n  let config = load_config()\n  postgres.with_postgres(config.db_url, || {\n    server.run(config.port, orders.handle_request)\n  })\n}\n```\nA failing query is reported where it was made (`[EFF-44]`), so it does not end the program. A test calls the same code with a different handler function, for example one that keeps its data in memory." };
     /// `PRG-12`
     pub const PRG_12: Self = Self { id: "PRG-12", text: "**`Env`:**\n```ml\npub effect Env {\n  fn args() -> Array[String]\n  fn var(name: String) -> String does Fail[EnvError]\n}\n\npub type EnvError = | Missing(String)\n```\n- `args` returns the arguments of the program, without the name of the program itself.\n- `var` returns the value of an environment variable. If there is none with this name, it fails with `Missing(name)`. `EnvError` implements `Display`." };
+    /// `PRG-14`
+    pub const PRG_14: Self = Self { id: "PRG-14", text: "**`Clock`:**\n```ml\npub effect Clock {\n  fn now() -> Time\n}\n\npub opaque type Time = i64\n```\nA `Time` is a moment: the milliseconds since the start of 1970 in UTC, which the function `unix_millis(time)` returns as an `i64`. `from_unix_millis(millis)` makes a `Time`, so that a test can handle `Clock`. `Time` implements `Eq`, `Ord`, and `Debug`. The clock of the system can be set, so a later call of `now` can return an earlier time." };
 
     /// All rules, in the order of the specification.
     pub const ALL: &[Self] = &[
@@ -675,5 +677,6 @@ impl SpecRule {
         Self::PRG_08,
         Self::PRG_09,
         Self::PRG_12,
+        Self::PRG_14,
     ];
 }

@@ -1,0 +1,21 @@
+//! The time of the system.
+
+/// A moment: the milliseconds since the start of 1970 in UTC.
+pub opaque type Time = i64
+  deriving (Eq, Ord, Debug)
+
+/// The current time.
+pub effect Clock {
+  /// The moment of the call. The clock of the system can be set, so a later call can give an
+  /// earlier time.
+  fn now() -> Time
+}
+
+/// The milliseconds from the start of 1970 in UTC to a moment.
+pub fn unix_millis(time: Time) -> i64 {
+  let Time(millis) = time
+  millis
+}
+
+/// The moment that is this many milliseconds after the start of 1970 in UTC.
+pub fn from_unix_millis(millis: i64) -> Time { Time(millis) }

@@ -1,0 +1,32 @@
+// A test sets the clock, and compares moments.
+
+import std/clock.{Clock}
+
+fn passed() -> i64 does Clock {
+  let before = Clock.now()
+  let after = Clock.now()
+  after.unix_millis() - before.unix_millis()
+}
+
+fn at[T, E](times: Array[i64], code: fn() -> T does (Clock, E)) -> T does E {
+  let mut calls = 0
+  handle code() {
+    Clock.now() => {
+      let time = clock.from_unix_millis(times[calls])
+      calls = calls + 1
+      resume(time)
+    }
+  }
+}
+
+test "a handler sets the clock" { assert(at([1000, 4500], passed) == 3500) }
+
+test "the clock can go back" { assert(at([2000, 500], passed) == -1500) }
+
+test "moments have an order" {
+  let early = clock.from_unix_millis(-1)
+  let late = clock.from_unix_millis(0)
+  assert(early < late)
+  assert(early == clock.from_unix_millis(-1))
+  assert(early.unix_millis() == -1)
+}

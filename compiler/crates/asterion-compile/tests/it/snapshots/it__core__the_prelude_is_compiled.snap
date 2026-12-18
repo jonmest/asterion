@@ -697,6 +697,11 @@ fn before[T](#0 items: Array[T], #1 list: List[T]) {
   }
   #2
 }
+fn unix_millis(#0 time: Time) {
+  let wrapped(#1 millis: i64) = #0
+  #1
+}
+fn from_unix_millis(#0 millis: i64) Time(#0)
 fn impl Eq for EnvError.eq(#0 self: EnvError, #1 other: EnvError) match #0 {
   Missing{_0: #2 left_0: String} => match #1 {
     Missing{_0: #3 right_0: String} => String.equal(#2, #3)
@@ -2433,6 +2438,16 @@ impl Iter for Set[T][T] {
   type State = (Array[T], usize)
   start = impl Iter for Set[T].start[T]
   next = impl Iter for Set[T].next[T]
+}
+impl Eq for Time {
+  eq = impl Eq for i64.eq
+}
+impl Ord for Time {
+  compare = impl Ord for i64.compare
+  Eq = impl Eq for Time
+}
+impl Debug for Time {
+  debug = impl Debug for i64.debug
 }
 impl Eq for EnvError {
   eq = impl Eq for EnvError.eq
