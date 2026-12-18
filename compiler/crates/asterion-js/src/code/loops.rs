@@ -9,7 +9,7 @@ use asterion_core::{Arm, Effects, Expr, ExprId, Literal, LoopId, Pattern, Used};
 use crate::code::statements;
 use crate::code::statements::{Code, Target};
 use crate::effects::calls::HANDLERS;
-use crate::effects::waiting::{Mode, ResumeStyle};
+use crate::effects::waiting::{Branch, CallSite, Mode, ResumeStyle, WaitEnv};
 
 /// What some code is inside of.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -23,6 +23,14 @@ pub(crate) enum Around {
     Cleanup,
 }
 
+/// State pushed onto the frame stack when entering an inner scope or JavaScript function.
+pub(crate) struct FrameState {
+    pub(crate) around: Around,
+    pub(crate) mode: Mode,
+    pub(crate) resume: ResumeStyle,
+    pub(crate) env: WaitEnv,
+}
+
 /// Something around the code that is being written, and what the code needs from it.
 #[derive(Debug)]
 pub(crate) struct Frame {
@@ -31,6 +39,7 @@ pub(crate) struct Frame {
     ways: Vec<Way>,
     mode: Mode,
     resume: ResumeStyle,
+    env: WaitEnv,
 }
 
 /// Code, and what it needs from the code around it.
@@ -171,7 +180,23 @@ impl Code<'_> {
             .map_or(ResumeStyle::Plain, |frame| frame.resume)
     }
 
-    /// Writes code that is inside of something, keeping the current waiting mode.
+    /// The waiting environment active at the innermost enclosing frame.
+    pub(crate) fn env(&self) -> WaitEnv {
+        self.frames
+            .borrow()
+            .last()
+            .map_or_else(|| self.root_env.clone(), |frame| frame.env.clone())
+    }
+
+    /// Which closure branch (or function root) is active at the innermost enclosing frame.
+    pub(crate) fn branch(&self) -> Branch {
+        self.frames
+            .borrow()
+            .last()
+            .map_or_else(|| self.root_env.branch(), |frame| frame.env.branch())
+    }
+
+    /// Writes code that is inside of something, keeping the current waiting mode and environment.
     pub(crate) fn inside(&self, around: Around, write: impl FnOnce() -> String) -> Written {
         self.inside_with(around, self.mode(), self.resume_style(), write)
     }
@@ -184,12 +209,24 @@ impl Code<'_> {
         resume: ResumeStyle,
         write: impl FnOnce() -> String,
     ) -> Written {
-        let ways = Vec::new();
-        self.frames.borrow_mut().push(Frame {
+        let state = FrameState {
             around,
-            ways,
             mode,
             resume,
+            env: self.env(),
+        };
+        self.inside_env(state, write)
+    }
+
+    /// Writes code that is inside of something with an explicit mode, `resume` style, and waiting
+    /// environment.
+    pub(crate) fn inside_env(&self, state: FrameState, write: impl FnOnce() -> String) -> Written {
+        self.frames.borrow_mut().push(Frame {
+            around: state.around,
+            ways: Vec::new(),
+            mode: state.mode,
+            resume: state.resume,
+            env: state.env,
         });
         let code = write();
         let frame = self.frames.borrow_mut().pop();
@@ -316,10 +353,17 @@ impl Code<'_> {
 
     /// Whether this is the exact version of the function that contains the code. Through a trait,
     /// it could be another one.
-    pub(crate) fn is_itself(&self, used: &Used) -> bool {
+    pub(crate) fn is_itself(&self, used: &Used, effects: &Effects) -> bool {
+        let env = self.env();
+        let site = CallSite {
+            body: self.body,
+            effects,
+            env: &env,
+        };
         Some(used.function) == self.own
             && used.member.is_none()
-            && self.waiting_of(used) == self.waiting
+            && effects.handlers.is_empty()
+            && self.shared.waiting.call_waiting(used, site) == self.waiting
     }
 
     /// Whether calling the same function again is the last thing that can happen.
@@ -330,7 +374,7 @@ impl Code<'_> {
                 self.deferred.get(&id).is_none() && self.ends_with_itself(*value)
             }
             Expr::Match { arms, .. } => arms.iter().any(|arm| self.ends_with_itself(arm.value)),
-            Expr::Call { used, .. } => self.is_itself(used),
+            Expr::Call { used, effects, .. } => self.is_itself(used, effects),
             Expr::Return(value) => self.ends_with_itself(*value),
             Expr::Literal(_)
             | Expr::Variable(_)

@@ -9,7 +9,7 @@ use asterion_span::UnorderedMap;
 use crate::code::loops::Around;
 use crate::code::statements;
 use crate::code::statements::{Code, Target};
-use crate::effects::waiting::Mode;
+use crate::effects::waiting::Branch;
 use crate::names::Names;
 
 /// Gives a name to the list of each block that needs one.
@@ -52,15 +52,15 @@ impl Code<'_> {
             | Target::Named(_)
             | Target::Ignored => target,
         };
-        let mode = self.mode();
+        let branch = self.branch();
         let has_waiting = steps.iter().any(|step| {
-            matches!(self.body.expressions[step.value], Expr::Defer(value) if self.yields.contains(value, mode))
+            matches!(self.body.expressions[step.value], Expr::Defer(value) if self.yields.contains(value, branch))
         });
         let write = || {
             let mut text = String::new();
             for step in steps {
                 if let Expr::Defer(value) = self.body.expressions[step.value] {
-                    let run = self.deferred_action(value, mode, depth + 1);
+                    let run = self.deferred_action(value, branch, depth + 1);
                     let statement = format!("{inside}{list}.push({run});\n");
                     text.push_str(&statement);
                 } else {
@@ -80,8 +80,8 @@ impl Code<'_> {
         text + &end
     }
 
-    fn deferred_action(&self, value: ExprId, mode: Mode, depth: usize) -> String {
-        if self.yields.contains(value, mode) {
+    fn deferred_action(&self, value: ExprId, branch: Branch, depth: usize) -> String {
+        if self.yields.contains(value, branch) {
             format!(
                 "$.waiting({})",
                 self.generator(Around::Inner, "", value, depth)

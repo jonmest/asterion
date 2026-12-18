@@ -241,3 +241,480 @@ test "tail recursion that waits 100000 times does not overflow the stack" {
   assert(result == 0)
   assert(count == 100000)
 }
+
+effect Db { fn load(id: i32) -> String }
+
+fn find(id: i32) -> String does Db { Db.load(id) }
+
+fn with_db[T, E](body: fn() -> T does (Db, E)) -> T does (Async, E) {
+  handle body() {
+    Db.load(id) => {
+      Async.sleep(Duration.millis(5))
+      resume("row ${id}")
+    }
+  }
+}
+
+fn with_sync_db[T, E](body: fn() -> T does (Db, E)) -> T does E {
+  handle body() { Db.load(id) => resume("mem ${id}") }
+}
+
+type Loader = { load: fn(i32) -> String does Db }
+
+trait Repo {
+  fn fetch(self, id: i32) -> String does Db
+}
+
+type LiveRepo = {}
+
+type FixedRepo = { label: String }
+
+impl Repo for LiveRepo {
+  fn fetch(self, id: i32) -> String does Db { find(id) }
+}
+
+impl Repo for FixedRepo {
+  fn fetch(self, _id: i32) -> String { self.label }
+}
+
+fn read_repo[T: Repo](repo: T, id: i32) -> String does Db { repo.fetch(id) }
+
+fn wrap_db[E](f: kept fn() -> String does E) -> fn() -> String does E { fn() f() }
+
+fn identity_fn[T](value: T) -> T { value }
+
+test "waiting handler for another effect works directly, via map, records, and traits" {
+  let stored = Loader { load: find }
+  let stored_closure = Loader { load: fn(id) "c:${find(id)}" }
+  let stored_op = Loader { load: Db.load }
+  let (values, seen) = collect(fn() {
+    with_db(fn() {
+      let direct = find(1)
+      let mapped = [2, 3].map(find)
+      let from_record = (stored.load)(4)
+      let from_closure = (stored_closure.load)(5)
+      let from_op = (stored_op.load)(6)
+      let live = read_repo(LiveRepo {}, 7)
+      let fixed = read_repo(FixedRepo { label: "none" }, 8)
+      ((direct, mapped, from_record, from_closure, from_op), (live, fixed))
+    })
+  })
+  let ((direct, mapped, from_record, from_closure, from_op), (live, fixed)) = values
+  assert(
+    (direct, mapped, from_record, from_closure, from_op)
+      == ("row 1", ["row 2", "row 3"], "row 4", "c:row 5", "row 6"),
+  )
+  assert((live, fixed) == ("row 7", "none"))
+  assert(seen == [5, 5, 5, 5, 5, 5, 5])
+}
+
+test "same function works under both waiting and plain handlers, including stored values" {
+  let plain_direct = with_sync_db(fn() find(1))
+  let shared = find
+  let shared_closure = fn() find(2)
+  let wrapped = wrap_db(fn() find(3))
+  let db_map: fn(Array[i32], fn(i32) -> String does Db) -> Array[String] does Db = array.map
+  assert(with_sync_db(fn() shared(1)) == "mem 1")
+  assert(with_sync_db(shared_closure) == "mem 2")
+  assert(with_sync_db(wrapped) == "mem 3")
+  assert(with_sync_db(fn() db_map([4, 5], find)) == ["mem 4", "mem 5"])
+  let (result, seen) = collect(fn() {
+    let a = with_db(fn() find(1))
+    let b = with_db(fn() shared(1))
+    let c = with_db(shared_closure)
+    let d = with_db(wrapped)
+    let e = with_db(fn() db_map([4, 5], find))
+    let escaped = with_db(fn() {
+      let _ = find(9)
+      identity_fn(find)
+    })
+    let f = with_sync_db(fn() escaped(6))
+    let g = with_db(fn() {
+      let inner = with_sync_db(fn() find(7))
+      let outer = find(8)
+      "${inner}/${outer}"
+    })
+    ((a, b, c, d, e), (f, g))
+  })
+  assert(plain_direct == "mem 1")
+  let ((a, b, c, d, e), (f, g)) = result
+  assert((a, b, c, d, e) == ("row 1", "row 1", "row 2", "row 3", ["row 4", "row 5"]))
+  assert((f, g) == ("mem 6", "mem 7/row 8"))
+  assert(seen == [5, 5, 5, 5, 5, 5, 5, 5])
+}
+
+effect Cache { fn get(id: i32) -> String }
+
+fn with_cache[T, E](body: fn() -> T does (Cache, E)) -> T does E {
+  handle body() { Cache.get(id) => resume("cache ${id}") }
+}
+
+fn find_and_cache(id: i32) -> String does Cache, Db { "${Cache.get(id)}+${find(id)}" }
+
+fn hidden_db[E](outer: fn() -> String does E) -> String does E {
+  handle "${outer()}|${find(99)}" { Db.load(id) => resume("local ${id}") }
+}
+
+test "waiting and plain effects compose in both nestings and respect shadowing" {
+  let (result, seen) = collect(fn() {
+    let db_outer = with_db(fn() with_cache(fn() find_and_cache(1)))
+    let cache_outer = with_cache(fn() with_db(fn() find_and_cache(2)))
+    let after_resume = handle with_db(fn() find_and_cache(3)) {
+      Cache.get(id) => "${resume("hit ${id}")}!"
+    }
+    let shadowed = with_db(fn() hidden_db(fn() find(4)))
+    (db_outer, cache_outer, after_resume, shadowed)
+  })
+  assert(result == ("cache 1+row 1", "cache 2+row 2", "hit 3+row 3!", "row 4|local 99"))
+  assert(seen == [5, 5, 5, 5])
+}
+
+test "clauses waiting after resume or stopping work with waiting and plain code" {
+  let (result, seen) = collect(fn() {
+    let stop_after_wait = handle find(1) {
+      Db.load(_) => {
+        Async.sleep(Duration.millis(2))
+        "stopped"
+      }
+    }
+    let stop_no_wait = handle {
+      Async.sleep(Duration.millis(3))
+      find(1)
+    } { Db.load(_) => "instant" }
+    let wait_after_resume = handle find(4) {
+      Db.load(id) => {
+        let answer = resume("ok ${id}")
+        Async.sleep(Duration.millis(6))
+        "${answer}!"
+      }
+    }
+    let wait_both_and_stop = handle "${find(1)},${find(0)}" {
+      Db.load(id) => if id == 0 {
+        Async.sleep(Duration.millis(7))
+        "cut"
+      } else {
+        Async.sleep(Duration.millis(8))
+        let answer = resume("v${id}")
+        Async.sleep(Duration.millis(9))
+        "${answer}+"
+      }
+    }
+    (stop_after_wait, stop_no_wait, wait_after_resume, wait_both_and_stop)
+  })
+  assert(result == ("stopped", "instant", "ok 4!", "cut+"))
+  assert(seen == [2, 3, 6, 8, 7, 9])
+}
+
+fn find_or_fail(id: i32) -> String does Db, Fail[String] {
+  let row = find(id)
+  if id < 0 { Fail.raise("bad ${id}") }
+  row
+}
+
+test "try and Fail work inside and outside a waiting handler" {
+  let (result, seen) = collect(fn() {
+    let inside_err: Result[String, String] = with_db(fn() try find_or_fail(-1))
+    let inside_ok: Result[String, String] = with_db(fn() try find_or_fail(2))
+    let outside_err: Result[String, String] = try with_db(fn() find_or_fail(-3))
+    let outside_ok: Result[String, String] = try with_db(fn() find_or_fail(4))
+    let clause_err: Result[String, String] = try {
+      handle find(5) {
+        Db.load(id) => {
+          Async.sleep(Duration.millis(11))
+          Fail.raise("down ${id}")
+        }
+      }
+    }
+    (inside_err, inside_ok, outside_err, outside_ok, clause_err)
+  })
+  assert(result == (Err("bad -1"), Ok("row 2"), Err("bad -3"), Ok("row 4"), Err("down 5")))
+  assert(seen == [5, 5, 5, 5, 11])
+}
+
+effect Trace { fn note(step: String) -> Unit }
+
+fn traced_db(should_fail: Bool) -> String does Db, Fail[String], Trace {
+  defer Trace.note("end")
+  defer {
+    let cleaned = find(99)
+    Trace.note(cleaned)
+  }
+  Trace.note("start")
+  let first = find(1)
+  Trace.note(first)
+  if should_fail { Fail.raise("boom") }
+  let second = find(2)
+  Trace.note(second)
+  second
+}
+
+test "defer runs in order under a waiting handler on return, failure, and stop" {
+  let mut steps: Array[String] = []
+  let (result, seen) = collect(fn() {
+    handle {
+      let ok: Result[String, String] = with_db(fn() try traced_db(false))
+      let err: Result[String, String] = with_db(fn() try traced_db(true))
+      let stopped = handle {
+        defer Trace.note("stopped_defer")
+        let _ = find(1)
+        Trace.note("after_stop")
+        "done"
+      } {
+        Db.load(_) => {
+          Async.sleep(Duration.millis(4))
+          "halted"
+        }
+      }
+      (ok, err, stopped)
+    } {
+      Trace.note(step) => {
+        steps = steps.push(step)
+        resume(())
+      }
+    }
+  })
+  assert(result == (Ok("row 2"), Err("boom"), "halted"))
+  assert(
+    steps
+      == [
+        "start",
+        "row 1",
+        "row 2",
+        "row 99",
+        "end",
+        "start",
+        "row 1",
+        "row 99",
+        "end",
+        "stopped_defer",
+      ],
+  )
+  assert(seen == [5, 5, 5, 5, 5, 4])
+}
+
+effect Net2 { fn fetch(id: i32) -> String }
+
+fn with_net_db[T, E](body: fn() -> T does (Db, E)) -> T does (Net2, E) {
+  handle body() { Db.load(id) => resume(Net2.fetch(id)) }
+}
+
+fn with_net[T, E](body: fn() -> T does (Net2, E)) -> T does (Async, E) {
+  handle body() {
+    Net2.fetch(id) => {
+      Async.sleep(Duration.millis(7))
+      resume("net ${id}")
+    }
+  }
+}
+
+fn with_sync_net[T, E](body: fn() -> T does (Net2, E)) -> T does E {
+  handle body() { Net2.fetch(id) => resume("localnet ${id}") }
+}
+
+test "two-level handler propagates waiting from outer effect through inner handler" {
+  let plain = with_sync_net(fn() with_net_db(fn() [1, 2].map(find)))
+  let (waited, seen) = collect(fn() with_net(fn() with_net_db(fn() [3, 4].map(find))))
+  assert(plain == ["localnet 1", "localnet 2"])
+  assert(waited == ["net 3", "net 4"])
+  assert(seen == [7, 7])
+}
+
+fn count_db(left: i32) -> i32 does Db {
+  if left == 0 {
+    0
+  } else {
+    let _ = Db.load(left)
+    count_db(left - 1)
+  }
+}
+
+test "tail recursion under a waiting handler runs 100000 deep" {
+  let mut count = 0
+  let result = handle {
+    with_db(fn() count_db(100000))
+  } {
+    Async.sleep(_) => {
+      count = count + 1
+      resume(())
+    }
+  }
+  assert(result == 0)
+  assert(count == 100000)
+}
+
+effect BoxCell[T] { fn read() -> T }
+
+fn read_both() -> (i32, String) does BoxCell[i32], BoxCell[String] {
+  let n: i32 = BoxCell.read()
+  let s: String = BoxCell.read()
+  (n, s)
+}
+
+test "parameterized effect distinguishes waiting and plain type arguments" {
+  let (result, seen) = collect(fn() {
+    handle {
+      handle read_both() { BoxCell[String].read() => resume("ok") }
+    } {
+      BoxCell[i32].read() => {
+        Async.sleep(Duration.millis(3))
+        resume(42)
+      }
+    }
+  })
+  assert(result == (42, "ok"))
+  assert(seen == [3])
+}
+
+type BoxedDb = { run: fn() -> String does Db }
+
+trait SuperWrap {
+  fn wrap(self) -> fn() -> String does Db
+}
+
+trait SubWrap: SuperWrap {}
+
+impl SuperWrap for BoxedDb {
+  fn wrap(self) -> fn() -> String does Db {
+    let f = self.run
+    fn() f()
+  }
+}
+
+impl SubWrap for BoxedDb {}
+
+fn unwrap_super[T: SuperWrap](item: T) -> fn() -> String does Db { item.wrap() }
+
+fn unwrap_sub[T: SubWrap](item: T) -> fn() -> String does Db { unwrap_super(item) }
+
+trait WrapMethod {
+  fn wrap_row[E](self, f: kept fn() -> String does E) -> fn() -> String does E
+}
+
+type MethodWrapper = {}
+
+impl WrapMethod for MethodWrapper {
+  fn wrap_row[E](self, f: kept fn() -> String does E) -> fn() -> String does E { fn() f() }
+}
+
+fn call_wrap_row[T: WrapMethod, E](w: T, f: kept fn() -> String does E) -> fn() -> String does E {
+  w.wrap_row(f)
+}
+
+let top_loader: Loader = Loader { load: find }
+
+fn run_and_keep[E](f: kept fn() -> String does E) -> (String, fn() -> String does E) does E {
+  (f(), fn() f())
+}
+
+fn both_db[E](g: fn() -> String does E) -> String does Db, E { "${g()}+${find(1)}" }
+
+fn inner_sync_db[E](g: fn() -> String does E) -> String does E {
+  handle both_db(g) { Db.load(id) => resume("in ${id}") }
+}
+
+fn inner_wait_db[E](g: fn() -> String does E) -> String does Async, E {
+  handle both_db(g) {
+    Db.load(id) => {
+      Async.sleep(Duration.millis(2))
+      resume("iw ${id}")
+    }
+  }
+}
+
+trait DefaultRepo {
+  fn id(self) -> i32
+  fn load_default(self) -> String does Db { find(self.id()) }
+}
+
+type FortyTwo = {}
+
+impl DefaultRepo for FortyTwo {
+  fn id(self) -> i32 { 42 }
+}
+
+fn read_default[T: DefaultRepo](repo: T) -> String does Db { repo.load_default() }
+
+fn get_repo_fetch[T: Repo]() -> fn(T, i32) -> String does Db { Repo.fetch }
+
+effect MultiOp {
+  fn slow(x: i32) -> i32
+  fn fast(x: i32) -> i32
+}
+
+fn use_multi() -> i32 does MultiOp { MultiOp.fast(MultiOp.slow(10)) }
+
+test "edge cases: trait wrappers, kept closures, trait values, defaults, multi-op, and Fail handler" {
+  let wrapped_db = unwrap_sub(BoxedDb { run: fn() find(3) })
+  let wrapped_method = call_wrap_row(MethodWrapper {}, fn() find(4))
+  let wrapped_pure = call_wrap_row(MethodWrapper {}, fn() "pure")
+  assert(wrapped_pure() == "pure")
+  assert(with_sync_db(wrapped_db) == "mem 3")
+  assert(with_sync_db(wrapped_method) == "mem 4")
+  assert(with_sync_db(fn() (top_loader.load)(2)) == "mem 2")
+
+  let (sync_now, sync_later) = with_sync_db(fn() run_and_keep(fn() find(5)))
+  assert(sync_now == "mem 5")
+
+  let live_fetch: fn(LiveRepo, i32) -> String does Db = get_repo_fetch()
+  let fixed_fetch: fn(FixedRepo, i32) -> String does Db = get_repo_fetch()
+  assert(with_sync_db(fn() live_fetch(LiveRepo {}, 6)) == "mem 6")
+
+  let (res, seen) = collect(fn() {
+    let a =
+      "${with_db(wrapped_db)}/${with_db(wrapped_method)}/${with_db(fn() (top_loader.load)(2))}"
+    let b = with_db(sync_later)
+    let (wait_now, wait_later) = with_db(fn() run_and_keep(fn() find(7)))
+    let c = with_sync_db(wait_later)
+    let d = with_db(fn() inner_sync_db(fn() find(8)))
+    let e = with_sync_db(fn() inner_wait_db(fn() find(9)))
+    let f = with_db(fn() inner_wait_db(fn() find(10)))
+    let g = with_db(fn() read_default(FortyTwo {}))
+    let h = with_db(fn() live_fetch(LiveRepo {}, 11))
+    let i = with_db(fn() fixed_fetch(FixedRepo { label: "z" }, 12))
+    let j = handle use_multi() {
+      MultiOp.slow(x) => {
+        Async.sleep(Duration.millis(4))
+        resume(x + 1)
+      }
+      MultiOp.fast(x) => resume(x * 2)
+    }
+    let k = handle find_or_fail(-4) {
+      Db.load(id) => {
+        Async.sleep(Duration.millis(6))
+        resume("r${id}")
+      }
+      Fail.raise(msg) => {
+        Async.sleep(Duration.millis(7))
+        "caught:${msg}"
+      }
+    }
+    let l = with_db(fn() {
+      handle {
+        Async.sleep(Duration.millis(9))
+        "inner_async"
+      } {
+        Async.sleep(_) => {
+          let _ = find(13)
+          resume(())
+        }
+      }
+    })
+    let m = handle {
+      Async.sleep(Duration.millis(1))
+      find(0)
+    } {
+      Db.load(id) => if id == 0 {
+        "cut"
+      } else {
+        "${resume("ok")}!"
+      }
+    }
+    ((a, b, wait_now, c), (d, e, f, g), (h, i, j, k, l, m))
+  })
+  let ((a, b, wait_now, c), (d, e, f, g), (h, i, j, k, l, m)) = res
+  assert((a, b, wait_now, c) == ("row 3/row 4/row 2", "row 5", "row 7", "mem 7"))
+  assert((d, e, f, g) == ("row 8+in 1", "mem 9+iw 1", "row 10+iw 1", "row 42"))
+  assert((h, i, j) == ("row 11", "z", 22))
+  assert((k, l, m) == ("caught:bad -4", "inner_async", "cut"))
+  assert(seen == [5, 5, 5, 5, 5, 5, 2, 5, 2, 5, 5, 4, 6, 7, 5, 1])
+}

@@ -20,10 +20,12 @@
 - **Finding out at run time whether a called function waits, everywhere:** Only code that waits pays for the look at the mark.
 
 ## Costs
-- A function with a row variable is in the output twice if the program uses it in both ways.
+- A function is in the output more than once when the program uses it in more than one way: both with and without a waiting row variable, or with different sets of its effects handled by clauses that wait. Only the copies that the program uses are in the output.
+- Any clause that can wait (including one that waits only after `resume`) makes its whole handler count as waiting, so code under that `handle` calls every operation of that effect through the waiting copy, even if another operation of the same effect never waits.
+- A function value or closure whose row names an effect with a waiting handler somewhere in the program, without also naming `Async`, carries both an ordinary function and a generator behind its mark, because a function uses the handlers around the place where it is called, not where it was created. Nesting such closures without `Async` in their rows repeats the inner closure inside both parts of the outer one. When no handler in the program waits for an effect, or when `Async` is in the row, only one part is emitted.
+- A trait function that uses a waiting effect or row variable gets an extra entry on each implementation for each waiting copy that the program uses, and using a declared function with such an effect as a value wraps its two copies in a small function.
 - A call in code that waits is slower than an ordinary call.
 - Calls between functions that wait can be about 4,000 deep before the stack is full, which is less than for ordinary functions. A function that calls itself as its last step becomes a loop and has no such limit.
-- A clause of a `handle` for another effect than `Async` cannot wait before its `resume` if the code that called the operation is an ordinary function. The program panics there and says so. A handler for a database that waits for the network needs this, so it is the next thing to build: a function is then also compiled in the second way for each of its effects whose handler waits.
 - Foreign code cannot call a function that waits, because it would get a generator. Such a function cannot be passed to it.
 
 ## Reconsider if

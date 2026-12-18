@@ -103,20 +103,20 @@ const $ = (() => {
     }
   }
 
-  // Marks a function as a generator, or holds its generator when direct callers cannot wait.
+  // Marks a function as a generator, or attaches its generator to a plain function.
   const waits = Symbol("waits");
   const waiting = (fn) => {
     fn[waits] = true;
     return fn;
   };
-  const waitingClause = (generator) => {
-    const run = (...values) => {
-      const step = generator(...values).next();
-      if (step.done) return step.value;
-      panic("a handler clause cannot wait inside a function without `Async`");
-    };
-    run[waits] = generator;
-    return run;
+  const dual = (plain, generator) => {
+    plain[waits] = generator;
+    return plain;
+  };
+  const pair = (plain, maybeWaiting) => {
+    const marker = maybeWaiting[waits];
+    if (marker === undefined) return plain;
+    return dual((...values) => plain(...values), marker === true ? maybeWaiting : marker);
   };
 
   // Calls a function value or handler operation from code that waits.
@@ -129,7 +129,10 @@ const $ = (() => {
   // Binds hidden arguments while keeping the mark on functions that might wait.
   const partial = (fn, ...bound) => {
     const wrapped = (...values) => fn(...bound, ...values);
-    return fn[waits] === undefined ? wrapped : waiting(wrapped);
+    const marker = fn[waits];
+    if (marker === undefined) return wrapped;
+    if (marker === true) return waiting(wrapped);
+    return dual(wrapped, (...values) => marker(...bound, ...values));
   };
 
   // Runs a generator that handles `Async` inside code without `Async`.
@@ -175,14 +178,24 @@ const $ = (() => {
     const stop = (value) => {
       throw new Stop(owner, value);
     };
-    const pause = (clause) =>
-      waitingClause(function* (...values) {
+    const pause = (clause) => {
+      if (clause[waits] === undefined) {
+        return (...values) => {
+          const running = clause(...values);
+          const { value, done } = running.next();
+          if (done) stop(value);
+          waitingClauses.push(running);
+          return value.value;
+        };
+      }
+      return waiting(function* (...values) {
         const running = clause(...values);
         const step = yield* drive(running, undefined, false, true);
         if (step.done) stop(step.value);
         waitingClauses.push(running);
         return step.value;
       });
+    };
     function* start() {
       let value;
       try {
@@ -1201,7 +1214,8 @@ const $ = (() => {
     cleanUp,
     cleanUpWaiting,
     waiting,
-    waitingClause,
+    dual,
+    pair,
     call,
     partial,
     drain,

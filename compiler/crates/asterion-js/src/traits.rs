@@ -13,7 +13,7 @@ use asterion_span::{ItemId, UnorderedMap};
 
 use crate::code::statements::Shared;
 use crate::effects::hidden::Hidden;
-use crate::effects::waiting::Waiting;
+use crate::effects::waiting::{ValueWaiting, WaitEnv, Waiting};
 use crate::keys;
 use crate::names::Names;
 
@@ -168,6 +168,22 @@ impl Shared {
             .function_name(&self.functions, used.function, waiting)
     }
 
+    /// A function reference inside a body, paired with its waiting copy when its effects can wait
+    /// without `Async`.
+    pub(crate) fn value_of_function(&self, used: &Used, scope: Scope<'_>, env: &WaitEnv) -> String {
+        match self.waiting.value_waiting(used, env) {
+            ValueWaiting::One(waiting) => self.function_value(used, scope, &waiting),
+            ValueWaiting::Pair { plain, waiting } => {
+                let plain_value = self.function_value(used, scope, &plain);
+                if plain == waiting || !self.waiting.may_wait(used, &waiting) {
+                    return plain_value;
+                }
+                let waiting_value = self.function_value(used, scope, &waiting);
+                format!("$.pair({plain_value}, {waiting_value})")
+            }
+        }
+    }
+
     /// A function that is not called.
     pub(crate) fn function_value(
         &self,
@@ -180,13 +196,17 @@ impl Shared {
         if hidden.is_empty() {
             return function;
         }
+        let wrapped = format!(
+            "((...values) => {function}({}, ...values))",
+            hidden.join(", ")
+        );
+        if used.member.is_none() && self.waiting.is_generator(used.function, waiting) {
+            return format!("$.waiting{wrapped}");
+        }
         if self.waiting.may_wait(used, waiting) {
             return format!("$.partial({function}, {})", hidden.join(", "));
         }
-        format!(
-            "((...values) => {function}({}, ...values))",
-            hidden.join(", ")
-        )
+        wrapped
     }
 
     /// The object with the functions of an implementation.
@@ -243,7 +263,7 @@ impl Shared {
         let (own, space) = if is_constant { (name, "") } else { (OWN, "  ") };
         let evidence = &evidence[..];
         let scope = Scope { evidence, own };
-        let functions = self.member_entries(functions, scope, space);
+        let functions = self.member_entries(implementation, functions, scope, space);
         // The other object can be further down in the file, so it is looked up later.
         let others = required.iter().map(|other| {
             let (part, value) = (self.part(other.of), self.evidence(&other.evidence, scope));
@@ -263,11 +283,17 @@ impl Shared {
         format!("function {name}({parameters}) {{\n{object}  return {OWN};\n}}\n")
     }
 
-    fn member_entries(&self, members: &[Member], scope: Scope<'_>, space: &str) -> Vec<String> {
+    fn member_entries(
+        &self,
+        implementation: &Implementation,
+        members: &[Member],
+        scope: Scope<'_>,
+        space: &str,
+    ) -> Vec<String> {
         let mut entries = Vec::new();
         for member in members {
             for waiting in self.waiting.trait_versions(member.wanted) {
-                let shifted = waiting.for_member(member.used.types.len());
+                let shifted = self.waiting.member_waiting(implementation, member, waiting);
                 let value = self.function_value(&member.used, scope, &shifted);
                 let name = self
                     .waiting

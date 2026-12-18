@@ -8,15 +8,15 @@ use asterion_core::{Body, Expr, ExprId, Float, Function, Literal, Number, Variab
 use asterion_span::{ItemId, UnorderedMap, UnorderedSet};
 
 use crate::code::loops;
-use crate::code::loops::{Around, Frame, Written};
+use crate::code::loops::{Around, Frame, FrameState, Written};
 use crate::code::matches;
-use crate::effects::calls::HANDLERS;
+use crate::effects::calls::{HANDLERS, InnerFunction};
 use crate::effects::cleanup;
 use crate::effects::cleanup::Deferring;
 use crate::effects::handlers;
 use crate::effects::handlers::STOP;
 use crate::effects::hidden::HiddenParameters;
-use crate::effects::waiting::{self, Mode, ResumeStyle, Waiting, WaitingPlan};
+use crate::effects::waiting::{Mode, ResumeStyle, WaitEnv, Waiting, WaitingPlan};
 use crate::effects::yields::Yields;
 use crate::keys::Keys;
 use crate::names::Names;
@@ -94,10 +94,10 @@ pub(crate) struct Code<'program> {
     /// variables that change, first those for `hidden_parameters`. Each round copies them, because a
     /// closure keeps its own round.
     pub(crate) changing: Option<Vec<String>>,
-    /// Which row parameters of the enclosing function include `Async` in this compiled copy.
+    /// The copy key of the enclosing function in this compiled copy.
     pub(crate) waiting: Waiting,
-    /// The names of those row parameters.
-    pub(crate) waiting_names: Vec<&'program str>,
+    /// Waiting environment at the root of this function or test.
+    pub(crate) root_env: WaitEnv,
     /// Whether this function itself compiles to a generator.
     pub(crate) body_mode: Mode,
     /// Which expressions in the body emit `yield*`.
@@ -124,14 +124,15 @@ impl<'program> Code<'program> {
         let evidence = own.map_or_else(Vec::new, |own| {
             shared.evidence_parameters(own.id, &own.type_parameters)
         });
-        let waiting_names = own.map_or_else(Vec::new, |own| waiting.names(&own.type_parameters));
-        let async_effect = shared.waiting.async_effect();
-        let body_mode = if waiting::row_waits(&body.effects, &waiting_names, async_effect) {
+        let root_env = own.map_or_else(WaitEnv::default, |own| {
+            shared.waiting.function_env(own.id, waiting)
+        });
+        let body_mode = if own.is_some_and(|own| shared.waiting.is_generator(own.id, waiting)) {
             Mode::Waiting
         } else {
             Mode::Plain
         };
-        let yields = Yields::new(body, &waiting_names, &shared.waiting);
+        let yields = Yields::new(body, &root_env, body_mode, &shared.waiting);
         let mut code = Self {
             body,
             own: own.map(|own| own.id),
@@ -146,7 +147,7 @@ impl<'program> Code<'program> {
             frames: RefCell::default(),
             changing: None,
             waiting: waiting.clone(),
-            waiting_names,
+            root_env,
             body_mode,
             yields,
         };
@@ -211,7 +212,7 @@ impl<'program> Code<'program> {
                 used,
                 arguments,
                 effects,
-            } if target == Target::Result && self.is_itself(used) => {
+            } if target == Target::Result && self.is_itself(used, effects) => {
                 let hidden = self.shared.hidden_arguments(used, self.scope());
                 self.repeat(hidden, arguments, effects, depth)
             }
@@ -315,10 +316,9 @@ impl<'program> Code<'program> {
                 arguments,
                 effects,
             } => self.apply_expr(*function, arguments, effects, depth),
-            Expr::Function(used) => {
-                self.shared
-                    .function_value(used, self.scope(), &self.waiting_of(used))
-            }
+            Expr::Function(used) => self
+                .shared
+                .value_of_function(used, self.scope(), &self.env()),
             Expr::Value(value) => self.shared.value(*value),
             Expr::Closure {
                 parameters,
@@ -365,7 +365,7 @@ impl<'program> Code<'program> {
         });
         let Written { code, .. } = code;
         let space = indent(depth);
-        if self.resuming.contains(&id) || self.yields.contains(id, self.mode()) {
+        if self.resuming.contains(&id) || self.yields.contains(id, self.branch()) {
             return format!("(yield* (function* () {{\n{code}{space}}})())");
         }
         format!("(() => {{\n{code}{space}}})()")
@@ -383,23 +383,18 @@ impl<'program> Code<'program> {
         value: ExprId,
         depth: usize,
     ) -> String {
-        let is_statement = matches!(
-            self.body.expressions[value],
-            Expr::Block { .. } | Expr::Match { .. } | Expr::Loop { .. }
-        );
-        let needs_statements = is_statement || self.jumping.contains(&value);
-        if !needs_statements {
-            let written = self.inside_with(around, Mode::Plain, ResumeStyle::Plain, || {
-                self.operand(value, depth)
-            });
-            return format!("({parameters}) => {}", written.code);
-        }
-        // Its result is not the result of the function around it.
-        let write = || self.statements(value, Target::Block, depth + 1);
-        let code = self
-            .inside_with(around, Mode::Plain, ResumeStyle::Plain, write)
-            .in_function("", depth + 1);
-        format!("({parameters}) => {{\n{code}{}}}", indent(depth))
+        let state = FrameState {
+            around,
+            mode: Mode::Plain,
+            resume: ResumeStyle::Plain,
+            env: self.env(),
+        };
+        let part = InnerFunction {
+            parameters,
+            value,
+            depth,
+        };
+        self.arrow_in(state, part)
     }
 
     /// An expression next to an operator.

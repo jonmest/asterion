@@ -1,15 +1,18 @@
-//! Functions and expressions that can wait with `Async` (EFF-26).
+//! Waiting copy keys, environments, and the compiled waiting plan (EFF-26).
 //!
-//! A function whose effects include `Async` is compiled to a generator. A function with a row
-//! variable is compiled once for each combination of row parameters that includes `Async` at its
-//! uses, and calls pick the matching copy.
+//! A function is compiled to a generator when `Async` is in its row, when a row parameter in its
+//! row waits at this copy, or when a named effect in its row is handled by a waiting clause here.
+//! Each compiled copy is keyed by [`Waiting`]: its waiting row parameters and the indices of its
+//! waiting named effects (excluding `Async`, which always waits).
 
-use std::collections::BTreeSet;
+use asterion_core::{Body, Effects, Implementation, Member, Program, Ty, Used, VariableId};
+use asterion_span::{ItemId, UnorderedMap};
 
-use asterion_core::{Body, Effects, Expr, Function, Member, Program, TraitFunction, Ty, Used};
-use asterion_span::{ItemId, UnorderedMap, UnorderedSet};
+use crate::effects::index::WaitingIndex;
+use crate::effects::planner;
+use crate::effects::rows::{self, ParamWait, RowWait, SignatureInfo};
 
-/// Whether the enclosing JavaScript function is a generator that forwards `Async` waits.
+/// Whether the enclosing JavaScript function is a generator that forwards waits.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Mode {
     Plain,
@@ -17,7 +20,7 @@ pub(crate) enum Mode {
 }
 
 impl Mode {
-    /// Whether this mode forwards `Async` waits.
+    /// Whether this mode forwards waits.
     pub(crate) fn is_waiting(self) -> bool {
         self == Self::Waiting
     }
@@ -32,99 +35,239 @@ pub(crate) enum ResumeStyle {
     Tagged,
 }
 
-/// Which row parameters of a function or trait function include `Async`, sorted without duplicates.
-/// Empty means none of them do, which is the ordinary version of the function.
+/// Which copy of the innermost enclosing closure (or the function root) is active.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub(crate) enum Branch {
+    #[default]
+    Root,
+    Plain,
+    Waiting,
+}
+
+/// How a closure is emitted.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ClosureKind {
+    /// Only called plainly; emitted as an ordinary arrow function.
+    Plain,
+    /// May be called under plain or waiting handlers; emitted with `$.dual` if its waiting body
+    /// yields.
+    Dual,
+    /// Row contains `Async`, so every caller uses `$.call`; emitted with `$.waiting`.
+    Waiting,
+}
+
+/// Key of one compiled copy of a function or trait function.
+///
+/// Empty means no row parameter or named effect beyond `Async` adds waiting: the ordinary version.
 #[derive(Debug, Clone, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub(crate) struct Waiting(Vec<usize>);
+pub(crate) struct Waiting {
+    /// Non-`Never` row parameter states, sorted by `position` without duplicates.
+    pub(crate) params: Vec<ParamWait>,
+    /// Indices of waiting named effects in the item's `named_effects` (excluding `Async`), sorted
+    /// without duplicates.
+    pub(crate) effects: Vec<usize>,
+}
 
 impl Waiting {
-    /// Finds which type arguments in `types` are rows that include `Async` under `names`.
-    pub(crate) fn from_types(types: &[Ty], names: &[&str], async_effect: Option<ItemId>) -> Self {
-        let Some(async_effect) = async_effect else {
-            return Self::default();
-        };
-        let mut positions = Vec::new();
-        for (position, ty) in types.iter().enumerate() {
-            if row_waits(ty, names, Some(async_effect)) {
-                positions.push(position);
-            }
-        }
-        Self(positions)
-    }
-
-    /// The names of the type parameters at the waiting positions.
-    pub(crate) fn names<'program>(&self, parameters: &'program [String]) -> Vec<&'program str> {
-        let mut names = Vec::new();
-        for position in &self.0 {
-            if let Some(name) = parameters.get(*position) {
-                names.push(name.as_str());
-            }
-        }
-        names
-    }
-
-    /// Translates the waiting positions of a trait function (whose `Self` is at 0) to the positions
-    /// of an implementation member that has `outer` enclosing type parameters.
-    pub(crate) fn for_member(&self, outer: usize) -> Self {
-        let mut shifted = Vec::new();
-        for position in &self.0 {
-            if let Some(inner) = position.checked_sub(1) {
-                shifted.push(outer + inner);
-            }
-        }
-        Self(shifted)
+    /// Whether this is the default, unspecialized copy.
+    pub(crate) fn is_empty(&self) -> bool {
+        self.params.is_empty() && self.effects.is_empty()
     }
 
     fn suffix(&self, non_empty_count: usize) -> String {
-        if self.0.is_empty() {
+        if self.is_empty() {
             return String::new();
         }
         if non_empty_count <= 1 {
             return "$wait".to_owned();
         }
-        let parts: Vec<_> = self.0.iter().map(usize::to_string).collect();
+        let mut parts = Vec::with_capacity(self.params.len() + self.effects.len());
+        for param in &self.params {
+            parts.push(format!("p{}{}", param.position, param.wait.tag()));
+        }
+        for effect in &self.effects {
+            parts.push(format!("e{effect}"));
+        }
         format!("$wait_{}", parts.join("_"))
     }
 }
 
-/// All waiting versions that a program needs, and which of them are generators.
+/// Which version or pair of versions an unapplied function reference (`Expr::Function`) needs.
+#[derive(Debug, Clone)]
+pub(crate) enum ValueWaiting {
+    /// Always called through one version (plain, or always-waiting via `Async`).
+    One(Waiting),
+    /// Called directly when no effect waits, or via `waiting` through `$.call` when one does.
+    Pair { plain: Waiting, waiting: Waiting },
+}
+
+#[derive(Debug, Clone)]
+struct NamedWait {
+    name: String,
+    wait: RowWait,
+}
+
+/// Waiting state active at one point inside a function or closure body.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct WaitEnv {
+    params: Vec<NamedWait>,
+    active_effects: Vec<Ty>,
+    waiting_handlers: Vec<VariableId>,
+    branch: Branch,
+}
+
+impl WaitEnv {
+    /// Root environment for `signature` compiled in copy `waiting`.
+    pub(crate) fn for_signature(signature: &SignatureInfo, waiting: &Waiting) -> Self {
+        let mut params = Vec::new();
+        for param in &waiting.params {
+            if let Some(name) = signature.type_parameters.get(param.position) {
+                params.push(NamedWait {
+                    name: name.clone(),
+                    wait: param.wait,
+                });
+            }
+        }
+        let mut active_effects = Vec::new();
+        for position in &waiting.effects {
+            if let Some(effect) = signature.named_effects.get(*position) {
+                active_effects.push(effect.clone());
+            }
+        }
+        Self {
+            params,
+            active_effects,
+            waiting_handlers: Vec::new(),
+            branch: Branch::Root,
+        }
+    }
+
+    /// Which closure branch (or function root) this environment describes.
+    pub(crate) fn branch(&self) -> Branch {
+        self.branch
+    }
+
+    /// Waiting state of an enclosing row parameter named `name`.
+    pub(crate) fn param_wait(&self, name: &str) -> RowWait {
+        self.params
+            .iter()
+            .find(|entry| entry.name == name)
+            .map_or(RowWait::Never, |entry| entry.wait)
+    }
+
+    /// Whether a local handler variable's clauses can yield in this scope.
+    pub(crate) fn is_handler_waiting(&self, handler: VariableId) -> bool {
+        self.waiting_handlers.contains(&handler)
+    }
+
+    /// Whether an enclosing named effect from `$handlers` waits in this scope.
+    pub(crate) fn is_effect_active(&self, effect: &Ty) -> bool {
+        self.active_effects.iter().any(|item| item == effect)
+    }
+
+    /// Records a local `handle` variable whose clauses can yield in this scope.
+    pub(crate) fn add_waiting_handler(&mut self, variable: VariableId) {
+        if !self.waiting_handlers.contains(&variable) {
+            self.waiting_handlers.push(variable);
+        }
+    }
+
+    /// Environment for the plain branch of a closure.
+    pub(crate) fn closure_plain(&self) -> Self {
+        let mut params = Vec::new();
+        for entry in &self.params {
+            let wait = entry.wait.as_value();
+            if wait != RowWait::Never {
+                params.push(NamedWait {
+                    name: entry.name.clone(),
+                    wait,
+                });
+            }
+        }
+        Self {
+            params,
+            active_effects: Vec::new(),
+            waiting_handlers: Vec::new(),
+            branch: Branch::Plain,
+        }
+    }
+
+    /// Environment for the waiting branch of a closure with `effects`.
+    pub(crate) fn closure_waiting(&self, effects: &Ty, index: &WaitingIndex) -> Self {
+        let mut params = Vec::new();
+        for entry in &self.params {
+            let in_row = rows::has_param(effects, &entry.name);
+            let wait = match entry.wait {
+                RowWait::Never => RowWait::Never,
+                RowWait::Later | RowWait::Now if in_row => RowWait::Now,
+                RowWait::Later | RowWait::Now => RowWait::Later,
+                RowWait::Always => RowWait::Always,
+            };
+            if wait != RowWait::Never {
+                params.push(NamedWait {
+                    name: entry.name.clone(),
+                    wait,
+                });
+            }
+        }
+        let mut active_effects = Vec::new();
+        for effect in rows::parts(effects) {
+            if let Ty::Effect { id, .. } = effect
+                && *id != index.async_effect
+                && index.effect_may_wait(*id)
+            {
+                active_effects.push(effect.clone());
+            }
+        }
+        Self {
+            params,
+            active_effects,
+            waiting_handlers: Vec::new(),
+            branch: Branch::Waiting,
+        }
+    }
+}
+
+/// Call-site context shared across waiting queries.
+#[derive(Clone, Copy)]
+pub(crate) struct CallSite<'body> {
+    pub(crate) body: &'body Body,
+    pub(crate) effects: &'body Effects,
+    pub(crate) env: &'body WaitEnv,
+}
+
+/// All waiting versions that a program needs, and the facts to select them at code generation.
 #[derive(Debug)]
 pub(crate) struct WaitingPlan {
-    async_effect: Option<ItemId>,
+    index: Option<WaitingIndex>,
     function_copies: UnorderedMap<ItemId, Vec<Waiting>>,
     trait_copies: UnorderedMap<ItemId, Vec<Waiting>>,
-    generators: UnorderedSet<(ItemId, Waiting)>,
-    waiting_traits: UnorderedSet<(ItemId, Waiting)>,
     plain: Vec<Waiting>,
 }
 
 impl WaitingPlan {
     /// Finds the waiting versions reachable from `main`, the tests, and the top-level values.
     pub(crate) fn new(program: &Program) -> Self {
-        let plain = vec![Waiting::default()];
-        let Some(async_effect) = program.async_effect else {
-            return Self {
-                async_effect: None,
-                function_copies: UnorderedMap::default(),
-                trait_copies: UnorderedMap::default(),
-                generators: UnorderedSet::default(),
-                waiting_traits: UnorderedSet::default(),
-                plain,
-            };
-        };
-        let mut planner = Planner::new(program, async_effect);
-        planner.run();
-        planner.finish(plain)
+        planner::build(program)
     }
 
-    /// The `Async` effect of `std/async`, if present.
-    pub(crate) fn async_effect(&self) -> Option<ItemId> {
-        self.async_effect
+    /// Assembles a finished plan from the planner.
+    pub(crate) fn from_parts(
+        index: Option<WaitingIndex>,
+        function_copies: UnorderedMap<ItemId, Vec<Waiting>>,
+        trait_copies: UnorderedMap<ItemId, Vec<Waiting>>,
+    ) -> Self {
+        Self {
+            index,
+            function_copies,
+            trait_copies,
+            plain: vec![Waiting::default()],
+        }
     }
 
-    /// Whether `ty` is the standard `Async` effect.
-    pub(crate) fn is_async_effect(&self, ty: &Ty) -> bool {
-        matches!(ty, Ty::Effect { id, .. } if Some(*id) == self.async_effect)
+    /// The underlying index, or `None` when the program has no standard `Async` effect.
+    pub(crate) fn index(&self) -> Option<&WaitingIndex> {
+        self.index.as_ref()
     }
 
     /// The versions to emit for a function, in canonical order.
@@ -141,34 +284,80 @@ impl WaitingPlan {
             .map_or(&self.plain, Vec::as_slice)
     }
 
+    /// Root environment for compiling `id` in `waiting`.
+    pub(crate) fn function_env(&self, id: ItemId, waiting: &Waiting) -> WaitEnv {
+        self.index
+            .as_ref()
+            .map_or_else(WaitEnv::default, |index| index.function_env(id, waiting))
+    }
+
     /// Whether this compiled version of a function is a JavaScript generator.
     pub(crate) fn is_generator(&self, id: ItemId, waiting: &Waiting) -> bool {
-        self.generators.contains(&(id, waiting.clone()))
+        self.index
+            .as_ref()
+            .is_some_and(|index| index.is_generator(id, waiting))
     }
 
     /// Whether the function or trait member referred to by `used` can be a generator.
     pub(crate) fn may_wait(&self, used: &Used, waiting: &Waiting) -> bool {
-        if used.member.is_some() {
-            self.waiting_traits
-                .contains(&(used.function, waiting.clone()))
-        } else {
-            self.is_generator(used.function, waiting)
-        }
+        self.index
+            .as_ref()
+            .is_some_and(|index| index.may_wait(used, waiting))
+    }
+
+    /// Computes the copy key for a call at `site`.
+    pub(crate) fn call_waiting(&self, used: &Used, site: CallSite<'_>) -> Waiting {
+        self.index
+            .as_ref()
+            .map_or_else(Waiting::default, |index| index.call_waiting(used, site))
+    }
+
+    /// Computes the copy key or plain/waiting pair for an unapplied function reference.
+    pub(crate) fn value_waiting(&self, used: &Used, env: &WaitEnv) -> ValueWaiting {
+        self.index.as_ref().map_or_else(
+            || ValueWaiting::One(Waiting::default()),
+            |index| index.value_waiting(used, env),
+        )
+    }
+
+    /// Translates a trait function copy key to an implementation member's target copy key.
+    pub(crate) fn member_waiting(
+        &self,
+        implementation: &Implementation,
+        member: &Member,
+        waiting: &Waiting,
+    ) -> Waiting {
+        self.index.as_ref().map_or_else(Waiting::default, |index| {
+            index.member_waiting(implementation, member, waiting)
+        })
+    }
+
+    /// How a closure with `effects` is emitted inside `env`.
+    pub(crate) fn closure_kind(&self, effects: &Ty, env: &WaitEnv) -> ClosureKind {
+        self.index
+            .as_ref()
+            .map_or(ClosureKind::Plain, |index| index.closure_kind(effects, env))
+    }
+
+    /// Environment for the waiting branch of a closure with `effects`.
+    pub(crate) fn closure_waiting(&self, effects: &Ty, env: &WaitEnv) -> WaitEnv {
+        self.index.as_ref().map_or_else(WaitEnv::default, |index| {
+            env.closure_waiting(effects, index)
+        })
     }
 
     /// Whether a call expression needs `yield*`.
-    pub(crate) fn call_yields(
-        &self,
-        used: &Used,
-        callee_waiting: &Waiting,
-        effects: &Effects,
-        names: &[&str],
-    ) -> bool {
-        if used.member.is_some() {
-            row_waits(&effects.row, names, self.async_effect)
-        } else {
-            self.is_generator(used.function, callee_waiting)
-        }
+    pub(crate) fn call_yields(&self, used: &Used, callee: &Waiting, site: CallSite<'_>) -> bool {
+        self.index
+            .as_ref()
+            .is_some_and(|index| index.call_yields(used, callee, site))
+    }
+
+    /// Whether `site.effects.row` can wait right now at `site`.
+    pub(crate) fn effects_are_now(&self, site: CallSite<'_>) -> bool {
+        self.index
+            .as_ref()
+            .is_some_and(|index| index.effect_is_now(&site.effects.row, site))
     }
 
     /// The JavaScript name of this version of a function.
@@ -179,226 +368,22 @@ impl WaitingPlan {
         waiting: &Waiting,
     ) -> String {
         let base = functions.get(&id).map_or("undefined", String::as_str);
-        let versions = self.function_versions(id);
-        let extra = versions
-            .iter()
-            .filter(|version| !version.0.is_empty())
-            .count();
+        let extra = count_extra(self.function_versions(id));
         format!("{base}{}", waiting.suffix(extra))
     }
 
     /// The property name of this version of a trait member on an implementation object.
     pub(crate) fn member_name(&self, wanted: ItemId, member: &str, waiting: &Waiting) -> String {
-        let versions = self.trait_versions(wanted);
-        let extra = versions
-            .iter()
-            .filter(|version| !version.0.is_empty())
-            .count();
+        let extra = count_extra(self.trait_versions(wanted));
         format!("{member}{}", waiting.suffix(extra))
     }
 }
 
-/// An item waiting to be scanned for the copies it uses.
-enum Work {
-    Function(ItemId, Waiting),
-    Trait(ItemId, Waiting),
-}
-
-struct Planner<'program> {
-    program: &'program Program,
-    async_effect: ItemId,
-    functions: UnorderedMap<ItemId, &'program Function>,
-    members: UnorderedMap<ItemId, Vec<&'program Member>>,
-    function_sets: UnorderedMap<ItemId, BTreeSet<Waiting>>,
-    trait_sets: UnorderedMap<ItemId, BTreeSet<Waiting>>,
-    worklist: Vec<Work>,
-}
-
-impl<'program> Planner<'program> {
-    fn new(program: &'program Program, async_effect: ItemId) -> Self {
-        let mut functions = UnorderedMap::default();
-        for function in &program.functions {
-            functions.insert(function.id, function);
-        }
-        let mut members: UnorderedMap<ItemId, Vec<&'program Member>> = UnorderedMap::default();
-        for implementation in &program.implementations {
-            for member in &implementation.functions {
-                members.or_default(member.wanted).push(member);
-            }
-        }
-        Self {
-            program,
-            async_effect,
-            functions,
-            members,
-            function_sets: UnorderedMap::default(),
-            trait_sets: UnorderedMap::default(),
-            worklist: Vec::new(),
-        }
-    }
-
-    fn run(&mut self) {
-        for test in &self.program.tests {
-            self.visit_body(&test.body, &[]);
-        }
-        if let Some(start) = &self.program.main {
-            self.add_function(start.function, Waiting::default());
-            for failure in &start.failures {
-                self.visit_used(&failure.text, &[]);
-            }
-        }
-        for value in &self.program.values {
-            self.add_function(*value, Waiting::default());
-        }
-        self.drain();
-        for function in &self.program.functions {
-            if self.function_sets.get(&function.id).is_none() {
-                self.add_function(function.id, Waiting::default());
-            }
-        }
-        for declared in &self.program.traits {
-            for wanted in &declared.functions {
-                if self.trait_sets.get(&wanted.id).is_none() {
-                    self.add_trait(wanted.id, Waiting::default());
-                }
-            }
-        }
-        self.drain();
-    }
-
-    fn drain(&mut self) {
-        while let Some(item) = self.worklist.pop() {
-            match item {
-                Work::Function(id, waiting) => {
-                    if let Some(function) = self.functions.get(&id).copied() {
-                        let names = waiting.names(&function.type_parameters);
-                        self.visit_body(&function.body, &names);
-                    }
-                }
-                Work::Trait(wanted, waiting) => self.visit_members(wanted, &waiting),
-            }
-        }
-    }
-
-    fn visit_members(&mut self, wanted: ItemId, waiting: &Waiting) {
-        let members = self.members.get(&wanted).cloned().unwrap_or_default();
-        for member in members {
-            let shifted = waiting.for_member(member.used.types.len());
-            if member.used.member.is_some() {
-                self.add_trait(member.used.function, shifted);
-            } else {
-                self.add_function(member.used.function, shifted);
-            }
-        }
-    }
-
-    fn visit_body(&mut self, body: &Body, names: &[&str]) {
-        for (_, expr) in body.expressions.iter() {
-            if let Expr::Call { used, .. } | Expr::Function(used) = expr {
-                self.visit_used(used, names);
-            }
-        }
-    }
-
-    fn visit_used(&mut self, used: &Used, names: &[&str]) {
-        let waiting = Waiting::from_types(&used.types, names, Some(self.async_effect));
-        if used.member.is_some() {
-            self.add_trait(used.function, waiting);
-        } else {
-            self.add_function(used.function, waiting);
-        }
-    }
-
-    fn add_function(&mut self, id: ItemId, waiting: Waiting) {
-        let set = self.function_sets.or_default(id);
-        if set.insert(waiting.clone()) {
-            self.worklist.push(Work::Function(id, waiting));
-        }
-    }
-
-    fn add_trait(&mut self, id: ItemId, waiting: Waiting) {
-        let set = self.trait_sets.or_default(id);
-        if set.insert(waiting.clone()) {
-            self.worklist.push(Work::Trait(id, waiting));
-        }
-    }
-
-    fn finish(self, plain: Vec<Waiting>) -> WaitingPlan {
-        let mut result = WaitingPlan {
-            async_effect: Some(self.async_effect),
-            function_copies: UnorderedMap::default(),
-            trait_copies: UnorderedMap::default(),
-            generators: UnorderedSet::default(),
-            waiting_traits: UnorderedSet::default(),
-            plain,
-        };
-        for function in &self.program.functions {
-            self.record_function(function, &mut result);
-        }
-        for declared in &self.program.traits {
-            for wanted in &declared.functions {
-                self.record_trait(wanted, &mut result);
-            }
-        }
-        result
-    }
-
-    fn record_function(&self, function: &Function, plan: &mut WaitingPlan) {
-        let versions = copies_for(&self.function_sets, function.id, &plan.plain);
-        for version in &versions {
-            let names = version.names(&function.type_parameters);
-            if row_waits(&function.body.effects, &names, Some(self.async_effect)) {
-                plan.generators.insert((function.id, version.clone()));
-            }
-        }
-        plan.function_copies.insert(function.id, versions);
-    }
-
-    fn record_trait(&self, wanted: &TraitFunction, plan: &mut WaitingPlan) {
-        let versions = copies_for(&self.trait_sets, wanted.id, &plan.plain);
-        for version in &versions {
-            let names = version.names(&wanted.type_parameters);
-            if row_waits(&wanted.effects, &names, Some(self.async_effect)) {
-                plan.waiting_traits.insert((wanted.id, version.clone()));
-            }
-        }
-        plan.trait_copies.insert(wanted.id, versions);
-    }
-}
-
-fn copies_for(
-    sets: &UnorderedMap<ItemId, BTreeSet<Waiting>>,
-    id: ItemId,
-    plain: &[Waiting],
-) -> Vec<Waiting> {
-    sets.get(&id)
-        .map_or_else(|| plain.to_vec(), |set| set.iter().cloned().collect())
-}
-
-/// Whether `ty` is a row or row parameter that includes `Async` under `names`.
-pub(crate) fn row_waits(ty: &Ty, names: &[&str], async_effect: Option<ItemId>) -> bool {
-    let Some(async_effect) = async_effect else {
-        return false;
-    };
-    match ty {
-        Ty::Effect { id, .. } => *id == async_effect,
-        Ty::Parameter(name) => names.contains(&name.as_str()),
-        Ty::Row(effects) => effects
-            .iter()
-            .any(|effect| row_waits(effect, names, Some(async_effect))),
-        Ty::Integer(_)
-        | Ty::Float(_)
-        | Ty::Char
-        | Ty::Bool
-        | Ty::String
-        | Ty::Unit
-        | Ty::Never
-        | Ty::Named { .. }
-        | Ty::Array(_)
-        | Ty::Associated(_)
-        | Ty::Tuple(_)
-        | Ty::Function { .. } => false,
-    }
+fn count_extra(versions: &[Waiting]) -> usize {
+    versions
+        .iter()
+        .filter(|version| !version.is_empty())
+        .count()
 }
 
 /// Calls a function value or operation through `$.call`, checking the waiting mark at run time.

@@ -2,12 +2,12 @@
 
 use asterion_core::{Effects, Expr, ExprId, Ty, Used, VariableId};
 
-use crate::code::loops::Around;
+use crate::code::loops::{Around, FrameState};
 use crate::code::statements;
 use crate::code::statements::{Code, Shared, Target};
 use crate::effects::hidden;
 use crate::effects::hidden::{Hidden, Need};
-use crate::effects::waiting::{self, Mode, ResumeStyle, Waiting};
+use crate::effects::waiting::{self, Branch, CallSite, ClosureKind, Mode, ResumeStyle};
 use crate::keys;
 
 /// The variable with the handlers that a function was called with.
@@ -29,6 +29,14 @@ impl Hidden {
     }
 }
 
+/// Parameters, body, and indentation of an inline JavaScript arrow or generator function.
+#[derive(Clone, Copy)]
+pub(crate) struct InnerFunction<'code> {
+    pub(crate) parameters: &'code str,
+    pub(crate) value: ExprId,
+    pub(crate) depth: usize,
+}
+
 impl Shared {
     /// The argument for this parameter.
     pub(crate) fn hidden_argument(&self, hidden: Hidden, types: &[Ty]) -> Option<String> {
@@ -42,20 +50,6 @@ impl Shared {
 }
 
 impl Code<'_> {
-    /// Which row parameters of `used` include `Async` at this point.
-    pub(crate) fn waiting_of(&self, used: &Used) -> Waiting {
-        Waiting::from_types(
-            &used.types,
-            &self.waiting_names,
-            self.shared.waiting.async_effect(),
-        )
-    }
-
-    /// Whether a row includes `Async` in the current compiled copy.
-    pub(crate) fn row_waits(&self, row: &Ty) -> bool {
-        waiting::row_waits(row, &self.waiting_names, self.shared.waiting.async_effect())
-    }
-
     /// Calls a declared function or trait function.
     pub(crate) fn call_expr(
         &self,
@@ -64,15 +58,17 @@ impl Code<'_> {
         effects: &Effects,
         depth: usize,
     ) -> String {
-        let callee_waiting = self.waiting_of(used);
+        let env = self.env();
+        let site = CallSite {
+            body: self.body,
+            effects,
+            env: &env,
+        };
+        let callee_waiting = self.shared.waiting.call_waiting(used, site);
         let hidden = self.shared.hidden_arguments(used, self.scope());
         let arguments = self.arguments(hidden, arguments, effects, depth);
         let function = self.shared.callee(used, self.scope(), &callee_waiting);
-        let yields =
-            self.shared
-                .waiting
-                .call_yields(used, &callee_waiting, effects, &self.waiting_names);
-        if !yields {
+        if !self.shared.waiting.call_yields(used, &callee_waiting, site) {
             return format!("{function}({arguments})");
         }
         if used.member.is_some() {
@@ -90,14 +86,20 @@ impl Code<'_> {
         effects: &Effects,
         depth: usize,
     ) -> String {
+        let env = self.env();
+        let site = CallSite {
+            body: self.body,
+            effects,
+            env: &env,
+        };
         let arguments = self.arguments(Vec::new(), arguments, effects, depth);
-        if self.row_waits(&effects.row) {
+        if self.shared.waiting.effects_are_now(site) {
             return waiting::call_through(&self.expr(function, depth), &arguments);
         }
         format!("{}({arguments})", self.operand(function, depth))
     }
 
-    /// A closure, marked as waiting when its effects include `Async`.
+    /// A closure, marked as waiting or paired with a generator when its effects can wait.
     pub(crate) fn closure(
         &self,
         parameters: &[VariableId],
@@ -111,11 +113,72 @@ impl Code<'_> {
         }
         let around = Around::Body(Target::Block);
         let parameters = parameters.join(", ");
-        if self.row_waits(effects) {
-            let body = self.generator(around, &parameters, value, depth);
-            return format!("$.waiting({body})");
+        let part = InnerFunction {
+            parameters: &parameters,
+            value,
+            depth,
+        };
+        let env = self.env();
+        match self.shared.waiting.closure_kind(effects, &env) {
+            ClosureKind::Plain => {
+                let state = FrameState {
+                    around,
+                    mode: Mode::Plain,
+                    resume: ResumeStyle::Plain,
+                    env: env.closure_plain(),
+                };
+                self.arrow_in(state, part)
+            }
+            ClosureKind::Waiting => {
+                let state = FrameState {
+                    around,
+                    mode: Mode::Waiting,
+                    resume: ResumeStyle::Plain,
+                    env: self.shared.waiting.closure_waiting(effects, &env),
+                };
+                format!("$.waiting({})", self.generator_in(state, part))
+            }
+            ClosureKind::Dual => {
+                let plain_state = FrameState {
+                    around,
+                    mode: Mode::Plain,
+                    resume: ResumeStyle::Plain,
+                    env: env.closure_plain(),
+                };
+                let plain = self.arrow_in(plain_state, part);
+                if !self.yields.contains(value, Branch::Waiting) {
+                    return plain;
+                }
+                let wait_state = FrameState {
+                    around,
+                    mode: Mode::Waiting,
+                    resume: ResumeStyle::Plain,
+                    env: self.shared.waiting.closure_waiting(effects, &env),
+                };
+                format!("$.dual({plain}, {})", self.generator_in(wait_state, part))
+            }
         }
-        self.arrow_inside(around, &parameters, value, depth)
+    }
+
+    /// An arrow function written in an explicit waiting environment.
+    pub(crate) fn arrow_in(&self, state: FrameState, part: InnerFunction<'_>) -> String {
+        let is_statement = matches!(
+            self.body.expressions[part.value],
+            Expr::Block { .. } | Expr::Match { .. } | Expr::Loop { .. }
+        );
+        if !is_statement && !self.jumping.contains(&part.value) {
+            let written = self.inside_env(state, || self.operand(part.value, part.depth));
+            return format!("({}) => {}", part.parameters, written.code);
+        }
+        let write = || self.statements(part.value, Target::Block, part.depth + 1);
+        let code = self
+            .inside_env(state, write)
+            .in_function("", part.depth + 1);
+        format!(
+            "({}) => {{\n{code}{}}}",
+            part.parameters,
+            statements::indent(part.depth)
+        )
     }
 
     /// A generator function for a waiting closure, `try`, `handle`, or `defer`.
@@ -126,13 +189,30 @@ impl Code<'_> {
         value: ExprId,
         depth: usize,
     ) -> String {
-        let write = || self.statements(value, Target::Block, depth + 1);
+        let state = FrameState {
+            around,
+            mode: Mode::Waiting,
+            resume: ResumeStyle::Plain,
+            env: self.env(),
+        };
+        let part = InnerFunction {
+            parameters,
+            value,
+            depth,
+        };
+        self.generator_in(state, part)
+    }
+
+    /// A generator function written in an explicit waiting environment.
+    pub(crate) fn generator_in(&self, state: FrameState, part: InnerFunction<'_>) -> String {
+        let write = || self.statements(part.value, Target::Block, part.depth + 1);
         let code = self
-            .inside_with(around, Mode::Waiting, ResumeStyle::Plain, write)
-            .in_function("", depth + 1);
+            .inside_env(state, write)
+            .in_function("", part.depth + 1);
         format!(
-            "function* ({parameters}) {{\n{code}{}}}",
-            statements::indent(depth)
+            "function* ({}) {{\n{code}{}}}",
+            part.parameters,
+            statements::indent(part.depth)
         )
     }
 
@@ -205,17 +285,12 @@ impl Code<'_> {
         {
             return self.perform(operation, arguments, effects, depth);
         }
-        if let Expr::Handle {
-            handlers,
-            value,
-            on_return,
-        } = expr
-        {
-            return self.handle(handlers, *value, *on_return, depth);
+        if matches!(expr, Expr::Handle { .. }) {
+            return self.handle(id, depth);
         }
         if let Expr::Try { handler, value } = expr {
             let name = self.variable(*handler);
-            if self.yields.contains(*value, self.mode()) {
+            if self.yields.contains(*value, self.branch()) {
                 let run = self.generator(Around::Inner, name, *value, depth);
                 return format!("yield* $.attemptWaiting({run})");
             }
@@ -246,11 +321,13 @@ impl Code<'_> {
         });
         let handler = handler.unwrap_or_else(|| "undefined".to_owned());
         let arguments = self.list(arguments, depth);
-        let async_effect = self.shared.waiting.async_effect();
-        if self
-            .yields
-            .perform_yields(effects, self.mode(), &self.waiting_names, async_effect)
-        {
+        let env = self.env();
+        let site = CallSite {
+            body: self.body,
+            effects,
+            env: &env,
+        };
+        if self.shared.waiting.effects_are_now(site) {
             return waiting::call_through(&format!("{handler}.{operation}"), &arguments);
         }
         format!("{handler}.{operation}({arguments})")

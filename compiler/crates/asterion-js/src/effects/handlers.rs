@@ -7,10 +7,11 @@
 use asterion_core::{Body, Clause, Expr, ExprId, Handler, Return};
 use asterion_span::UnorderedSet;
 
-use crate::code::loops::Around;
+use crate::code::loops::{Around, FrameState};
 use crate::code::statements;
 use crate::code::statements::{Code, Target};
-use crate::effects::waiting::{Mode, ResumeStyle};
+use crate::effects::calls::InnerFunction;
+use crate::effects::waiting::{Branch, Mode, ResumeStyle, WaitEnv};
 
 /// The functions from the runtime that clauses use.
 pub(crate) const STOP: &str = "$stop";
@@ -85,6 +86,7 @@ pub(crate) fn parts(expr: &Expr) -> Vec<ExprId> {
 #[derive(Clone, Copy)]
 struct HandleKind {
     outer: Mode,
+    branch: Branch,
     resume: ResumeStyle,
 }
 
@@ -97,25 +99,22 @@ fn wrap_handle(call: String, kind: HandleKind) -> String {
 }
 
 impl Code<'_> {
-    pub(crate) fn handle(
-        &self,
-        handlers: &[Handler],
-        value: ExprId,
-        on_return: Option<Return>,
-        depth: usize,
-    ) -> String {
+    pub(crate) fn handle(&self, id: ExprId, depth: usize) -> String {
+        let Expr::Handle {
+            handlers,
+            value,
+            on_return,
+        } = &self.body.expressions[id]
+        else {
+            return String::new();
+        };
+        let (value, on_return) = (*value, *on_return);
         let (space, inside) = (statements::indent(depth), statements::indent(depth + 1));
-        let outer = self.mode();
-        let handles_async = handlers
-            .iter()
-            .any(|handler| self.yields.is_async_handler(handler.variable));
-        let body_mode = if handles_async { Mode::Waiting } else { outer };
-        let body_kind = self.yields.mode_of(value, body_mode);
-        let uses_waiting = self
-            .yields
-            .handle_yields(handlers, value, on_return.as_ref(), outer);
+        let branch = self.branch();
+        let uses_waiting = self.yields.handle_uses_waiting(id, branch);
         let kind = HandleKind {
-            outer,
+            outer: self.mode(),
+            branch,
             resume: if uses_waiting {
                 ResumeStyle::Tagged
             } else {
@@ -130,10 +129,20 @@ impl Code<'_> {
             .iter()
             .map(|handler| self.object(handler, kind, depth + 2));
         let objects: String = objects.collect();
-        let run = self.handle_part(&names, value, body_kind, depth + 1);
+        let body_env = self.handle_body_env(handlers, branch);
+        let run_part = InnerFunction {
+            parameters: &names,
+            value,
+            depth: depth + 1,
+        };
+        let run = self.handle_part(run_part, self.yields.mode_of(value, branch), body_env);
         let finish = on_return.map(|Return { parameter, value }| {
-            let finish_kind = self.yields.mode_of(value, outer);
-            let finish = self.handle_part(self.variable(parameter), value, finish_kind, depth + 1);
+            let part = InnerFunction {
+                parameters: self.variable(parameter),
+                value,
+                depth: depth + 1,
+            };
+            let finish = self.handle_part(part, self.yields.mode_of(value, branch), self.env());
             format!("{inside}{finish},\n")
         });
         let finish = finish.unwrap_or_default();
@@ -149,14 +158,27 @@ impl Code<'_> {
         wrap_handle(call, kind)
     }
 
-    fn handle_part(&self, parameters: &str, value: ExprId, mode: Mode, depth: usize) -> String {
+    fn handle_body_env(&self, handlers: &[Handler], branch: Branch) -> WaitEnv {
+        let mut body_env = self.env();
+        for handler in handlers {
+            if self.yields.is_waiting_handler(handler.variable, branch) {
+                body_env.add_waiting_handler(handler.variable);
+            }
+        }
+        body_env
+    }
+
+    fn handle_part(&self, part: InnerFunction<'_>, mode: Mode, env: WaitEnv) -> String {
+        let state = FrameState {
+            around: Around::Inner,
+            mode,
+            resume: ResumeStyle::Plain,
+            env,
+        };
         if mode.is_waiting() {
-            format!(
-                "$.waiting({})",
-                self.generator(Around::Inner, parameters, value, depth)
-            )
+            format!("$.waiting({})", self.generator_in(state, part))
         } else {
-            self.arrow(parameters, value, depth)
+            self.arrow_in(state, part)
         }
     }
 
@@ -164,12 +186,12 @@ impl Code<'_> {
     fn object(&self, handler: &Handler, kind: HandleKind, depth: usize) -> String {
         let space = statements::indent(depth);
         let clauses = handler.clauses.iter();
-        let clauses = clauses.map(|clause| self.clause(handler, clause, kind, depth + 1));
+        let clauses = clauses.map(|clause| self.clause(clause, kind, depth + 1));
         let clauses: String = clauses.collect();
         format!("{space}{{\n{clauses}{space}}},\n")
     }
 
-    fn clause(&self, handler: &Handler, clause: &Clause, kind: HandleKind, depth: usize) -> String {
+    fn clause(&self, clause: &Clause, kind: HandleKind, depth: usize) -> String {
         let space = statements::indent(depth);
         let Clause {
             operation,
@@ -183,20 +205,15 @@ impl Code<'_> {
         } else {
             operation.clone()
         };
-        let clause_yields = self.yields.contains(*value, kind.outer);
+        let clause_yields = self.yields.contains(*value, kind.branch);
         if self.ends_with_resume(*value) {
             let write = || self.statements(*value, Target::Clause, depth + 1);
             if clause_yields {
                 let code = self
                     .inside_with(Around::Inner, Mode::Waiting, ResumeStyle::Plain, write)
                     .code;
-                let helper = if self.yields.is_async_handler(handler.variable) {
-                    "waiting"
-                } else {
-                    "waitingClause"
-                };
                 return format!(
-                    "{space}{name}: $.{helper}(function* ({parameters}) {{\n{code}{space}}}),\n"
+                    "{space}{name}: $.waiting(function* ({parameters}) {{\n{code}{space}}}),\n"
                 );
             }
             let code = self
@@ -213,7 +230,12 @@ impl Code<'_> {
         let code = self
             .inside_with(Around::Inner, mode, kind.resume, write)
             .code;
-        format!("{space}{name}: {PAUSE}(function* ({parameters}) {{\n{code}{space}}}),\n")
+        let generator = format!("function* ({parameters}) {{\n{code}{space}}}");
+        if clause_yields {
+            format!("{space}{name}: {PAUSE}($.waiting({generator})),\n")
+        } else {
+            format!("{space}{name}: {PAUSE}({generator}),\n")
+        }
     }
 
     /// Whether nothing happens after a `resume`.
