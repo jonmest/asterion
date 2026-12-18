@@ -9,6 +9,7 @@ use asterion_span::{Anchor, FileId, SourceFiles, Span, SymbolTable, TextSize, Un
 
 use crate::files::{File, Package, Source};
 use crate::project::{Link, Project};
+use crate::surface::Surface;
 
 const PRELUDE: &str = include_str!("../../../../stdlib/src/prelude.ast");
 
@@ -71,6 +72,8 @@ const LIBRARY: [(&str, &str); 23] = [
 pub struct Compilation {
     /// The program, unless it has errors.
     pub program: Option<Program>,
+    /// What other packages can see of the program, unless it has errors (PKG-14).
+    pub surface: Option<Surface>,
     /// Errors and warnings, sorted by their place.
     pub diagnostics: Vec<Diagnostic>,
     /// The files that the diagnostics refer to.
@@ -123,7 +126,10 @@ pub fn compile_packages(packages: Vec<Package>) -> Compilation {
     let project = parse(packages, &symbols, &mut compilation.files, &mut syntax);
     let mut found = vec![syntax];
     if let Ok(project) = project {
-        compilation.program = project.compile(&mut found);
+        if let Some(compiled) = project.compile(&mut found) {
+            compilation.program = Some(compiled.program);
+            compilation.surface = Some(compiled.surface);
+        }
         for file in project.into_files() {
             compilation.maps.insert(file.id, file.map);
         }

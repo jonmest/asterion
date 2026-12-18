@@ -1,0 +1,222 @@
+//! Which changes to a package other packages can see.
+
+use asterion_compile::Number;
+
+use crate::program;
+
+/// The number that the change from `old` to `new` needs, and the reasons.
+fn changes(old: &str, new: &str) -> (Number, Vec<String>) {
+    let surface = |text| {
+        let compilation = program::compile(text);
+        let problems = program::problems(&compilation);
+        compilation
+            .surface
+            .unwrap_or_else(|| panic!("{problems:?}"))
+    };
+    let changes = surface(new).changes_since(&surface(old));
+    let number = asterion_compile::number(&changes);
+    (
+        number,
+        changes.into_iter().map(|change| change.reason).collect(),
+    )
+}
+
+/// Every change in a list needs the same number.
+fn all_need(number: Number, changes_to_code: &[(&str, &str)]) {
+    for (old, new) in changes_to_code {
+        let (found, reasons) = changes(old, new);
+        assert_eq!(found, number, "{old}\n{new}\n{reasons:?}");
+    }
+}
+
+// [PKG-14]
+#[test]
+fn removing_or_changing_a_public_declaration_needs_the_first_number() {
+    all_need(
+        Number::First,
+        &[
+            ("pub fn f() -> i32 { 1 }", "fn f() -> i32 { 1 }"),
+            ("pub fn f() -> i32 { 1 }", "pub(pkg) fn f() -> i32 { 1 }"),
+            ("pub fn f() -> i32 { 1 }", "pub fn f() -> i64 { 1 }"),
+            (
+                "pub fn f(a: i32) -> i32 { a }",
+                "pub fn f(b: i32) -> i32 { b }",
+            ),
+            (
+                "pub fn f(a: i32) -> i32 { a }",
+                "pub fn f(a: i32, b: i32) -> i32 { a + b }",
+            ),
+            (
+                "pub fn f[T](a: T) -> T { a }",
+                "pub fn f[T: Eq](a: T) -> T { a }",
+            ),
+            ("pub let limit: i32 = 1", "pub let limit: i64 = 1"),
+            ("pub type A = { a: i32 }", "pub type A = { a: i64 }"),
+            ("pub type A = | B | C", "pub type A = | B"),
+            ("pub type A = | B(i32)", "pub type A = | B(i32, i32)"),
+            (
+                "pub type A = { a: i32 } deriving (Eq)",
+                "pub type A = { a: i32 }",
+            ),
+            (
+                "pub trait T { fn f(self) -> i32 }",
+                "pub trait T { fn f(self) -> i64 }",
+            ),
+            (
+                "pub trait T { fn f(self) -> i32 { 1 } }",
+                "pub trait T { fn f(self) -> i32 }",
+            ),
+            (
+                "pub type A = { a: i32 }\npub trait T { fn f(self) -> i32 }\n\
+                 impl T for A { fn f(self) -> i32 { 1 } }",
+                "pub type A = { a: i32 }\npub trait T { fn f(self) -> i32 }",
+            ),
+        ],
+    );
+}
+
+// [PKG-14]
+#[test]
+fn a_change_to_the_effects_needs_the_first_number() {
+    let effect = "pub effect Log { fn write(text: String) -> Unit }\n";
+    all_need(
+        Number::First,
+        &[
+            (
+                &format!("{effect}pub fn f() -> Unit {{}}"),
+                &format!("{effect}pub fn f() -> Unit does Log {{ Log.write(\"a\") }}"),
+            ),
+            (
+                &format!("{effect}pub fn f() -> Unit does Log {{ Log.write(\"a\") }}"),
+                &format!("{effect}pub fn f() -> Unit {{}}"),
+            ),
+            (
+                "pub fn f(g: fn() -> i32) -> i32 { g() }",
+                "pub fn f[E](g: fn() -> i32 does E) -> i32 does E { g() }",
+            ),
+        ],
+    );
+}
+
+// [PKG-14]
+#[test]
+fn adding_to_what_others_have_to_handle_needs_the_first_number() {
+    all_need(
+        Number::First,
+        &[
+            ("pub type A = | B", "pub type A = | B | C"),
+            ("pub type A = { a: i32 }", "pub type A = { a: i32, b: i32 }"),
+            (
+                "pub effect Log { fn write(text: String) -> Unit }",
+                "pub effect Log { fn write(text: String) -> Unit\n fn end() -> Unit }",
+            ),
+            (
+                "pub trait T { fn f(self) -> i32 }",
+                "pub trait T { fn f(self) -> i32\n fn g(self) -> i32 }",
+            ),
+            (
+                "pub fn f() -> i32 { 1 }",
+                "import std/foreign.{IO}\nextern \"js\" from \"./a.js\" { fn g() -> Unit does IO }\n\
+                 pub fn f() -> i32 { 1 }",
+            ),
+        ],
+    );
+}
+
+// [PKG-14]
+#[test]
+fn adding_a_public_declaration_needs_the_second_number() {
+    all_need(
+        Number::Second,
+        &[
+            (
+                "pub fn f() -> i32 { 1 }",
+                "pub fn f() -> i32 { 1 }\npub fn g() -> i32 { 2 }",
+            ),
+            ("fn f() -> i32 { 1 }", "pub fn f() -> i32 { 1 }"),
+            (
+                "pub fn f() -> i32 { 1 }",
+                "pub fn f() -> i32 { 1 }\npub type A = { a: i32 }",
+            ),
+            (
+                "pub trait T { fn f(self) -> i32 }",
+                "pub trait T { fn f(self) -> i32\n fn g(self) -> i32 { 2 } }",
+            ),
+            (
+                "pub type A = { a: i32 }",
+                "pub type A = { a: i32 } deriving (Eq)",
+            ),
+            (
+                "//! file: main\npub fn f() -> i32 { 1 }\n",
+                "//! file: main\npub fn f() -> i32 { 1 }\n//! file: more\npub fn g() -> i32 { 2 }\n",
+            ),
+        ],
+    );
+}
+
+// [PKG-14]
+#[test]
+fn everything_else_needs_the_third_number() {
+    all_need(
+        Number::Third,
+        &[
+            ("pub fn f() -> i32 { 1 }", "pub fn f() -> i32 { 2 }"),
+            (
+                "pub fn f() -> i32 { 1 }",
+                "pub fn f() -> i32 { g() }\nfn g() -> i32 { 1 }",
+            ),
+            (
+                "pub fn f() -> i32 { 1 }",
+                "pub fn f() -> i32 { 1 }\npub(pkg) fn g() -> i32 { 1 }",
+            ),
+            (
+                "pub fn f[T](a: T) -> T { a }",
+                "pub fn f[Value](a: Value) -> Value { a }",
+            ),
+            ("pub opaque type Id = i32", "pub opaque type Id = i64"),
+            (
+                "pub opaque type Id = { a: i32 }",
+                "pub opaque type Id = { a: i32, b: i32 }",
+            ),
+            (
+                "pub effect A { fn a() -> Unit }\npub effect B { fn b() -> Unit }\n\
+                 pub fn f() -> Unit does A, B { A.a()\n B.b() }",
+                "pub effect A { fn a() -> Unit }\npub effect B { fn b() -> Unit }\n\
+                 pub fn f() -> Unit does B, A { A.a()\n B.b() }",
+            ),
+            (
+                "type Hidden = { a: i32 }\npub fn f() -> i32 { 1 }",
+                "type Hidden = { a: i64 } deriving (Eq)\npub fn f() -> i32 { 1 }",
+            ),
+            (
+                "//! file: main\nimport other.{A}\npub fn f(a: A) -> A { a }\n//! file: other\npub type A = { a: i32 }\n",
+                "//! file: main\nimport other\npub fn f(a: other.A) -> other.A { a }\n//! file: other\npub type A = { a: i32 }\n",
+            ),
+        ],
+    );
+}
+
+// [PKG-14]
+#[test]
+fn a_type_with_the_same_name_from_another_module_is_a_change() {
+    let old = "//! file: main\nimport a.{Id}\npub fn f(id: Id) -> Id { id }\n\
+               //! file: a\npub type Id = { a: i32 }\n//! file: b\npub type Id = { a: i32 }\n";
+    let new = old.replace("import a.{Id}", "import b.{Id}");
+    let (number, reasons) = changes(old, &new);
+    assert_eq!(number, Number::First);
+    assert_eq!(
+        reasons,
+        ["`main.f` changed\n    before: fn(id: a.Id) -> a.Id\n    now:    fn(id: b.Id) -> b.Id"]
+    );
+}
+
+// [PKG-14]
+#[test]
+fn the_reasons_name_what_changed() {
+    let (number, reasons) = changes(
+        "pub fn f() -> i32 { 1 }\npub fn g() -> i32 { 1 }",
+        "pub fn g() -> i32 { 1 }\npub fn h() -> i32 { 1 }",
+    );
+    assert_eq!(number, Number::First);
+    assert_eq!(reasons, ["`main.f` is gone", "`main.h` is new"]);
+}

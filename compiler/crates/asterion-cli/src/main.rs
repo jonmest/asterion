@@ -11,6 +11,7 @@ mod fmt;
 mod manifest;
 mod packages;
 mod program;
+mod publish;
 mod run;
 mod test;
 mod text;
@@ -43,6 +44,19 @@ fn main() -> io::Result<ExitCode> {
         let passed = arguments.get_many::<String>("arguments");
         let passed: Vec<String> = passed.into_iter().flatten().cloned().collect();
         return run::run(program_path(arguments), &passed, &mut io::stderr().lock());
+    }
+    if let Some(("publish", arguments)) = matches.subcommand() {
+        let earlier = arguments.get_one::<PathBuf>("against");
+        let err = &mut io::stderr().lock();
+        return match earlier.filter(|_| arguments.get_flag("check")) {
+            Some(earlier) => publish::check(
+                program_path(arguments),
+                earlier,
+                &mut io::stdout().lock(),
+                err,
+            ),
+            None => publish::not_yet(err),
+        };
     }
     if let Some(("test", arguments)) = matches.subcommand() {
         return test::run(program_path(arguments), &mut io::stderr().lock());
@@ -87,6 +101,7 @@ fn command() -> Command {
                         .help("Changes nothing, and fails if a file is not formatted"),
                 ),
         )
+        .subcommand(publish_command())
         .subcommand(
             Command::new("run")
                 .about("Runs a program")
@@ -103,6 +118,24 @@ fn command() -> Command {
             Command::new("test")
                 .about("Runs the tests of a program")
                 .arg(program_argument()),
+        )
+}
+
+fn publish_command() -> Command {
+    Command::new("publish")
+        .about("Says which number of the version a change to a package needs")
+        .arg(program_argument())
+        .arg(
+            Arg::new("check")
+                .long("check")
+                .action(ArgAction::SetTrue)
+                .help("Only reports, and publishes nothing"),
+        )
+        .arg(
+            Arg::new("against")
+                .long("against")
+                .value_parser(value_parser!(PathBuf))
+                .help("A folder with an earlier state of the package"),
         )
 }
 

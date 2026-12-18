@@ -18,6 +18,7 @@ use crate::code::lowering::Code;
 use crate::code::{traits, types, unsupported};
 use crate::files::{Dependency, File};
 use crate::start;
+use crate::surface::{Surface, View};
 
 /// The files of a program after parsing.
 pub(crate) struct Project<'symbols> {
@@ -37,6 +38,12 @@ pub(crate) struct Link {
     pub(crate) dependencies: Vec<Dependency>,
 }
 
+/// What a project without errors becomes.
+pub(crate) struct Compiled {
+    pub(crate) program: Program,
+    pub(crate) surface: Surface,
+}
+
 /// A declaration with all names resolved.
 struct Resolved<'program> {
     item: ItemId,
@@ -54,7 +61,7 @@ type CheckedCode = UnorderedMap<ItemId, Checked>;
 impl Project<'_> {
     /// Runs all steps after parsing. Adds problems to `found`, and returns the program if none of
     /// them is an error.
-    pub(crate) fn compile(&self, found: &mut Vec<Diagnostics>) -> Option<Program> {
+    pub(crate) fn compile(&self, found: &mut Vec<Diagnostics>) -> Option<Compiled> {
         let modules = self.modules();
         found.push(self.clashes());
         let tree = |file| &self.file(file).tree;
@@ -77,12 +84,21 @@ impl Project<'_> {
         if has_errors(found) {
             return None;
         }
+        let view = View {
+            project: self,
+            modules: &modules,
+            signatures: &find,
+        };
+        let mut surface = Surface::default();
+        for declaration in &declarations {
+            view.add(declaration.item, &declaration.signature, &mut surface);
+        }
         let main = main.and_then(|main| start::lower(self, &main, &context, found));
         let program = Program {
             main,
             ..self.lower(known, &declarations, &checked, found)
         };
-        (!has_errors(found)).then_some(program)
+        (!has_errors(found)).then_some(Compiled { program, surface })
     }
 
     /// Which module is where, and which package may import which.

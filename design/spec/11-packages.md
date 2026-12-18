@@ -15,3 +15,16 @@
 ## 2. Importing from Packages
 - **[PKG-05]** The first part of an import path may be the name of a dependency. `import postgres/pool` is the module `src/pool.ast` of `postgres`, and `import postgres` is its `src/lib.ast`. `std` is the standard library and always available. A dependency and a top-level module with the same name are a compile-time error.
 - **[PKG-06]** Only `pub` declarations can be imported from another package, and only from packages listed as dependencies. Dependencies of dependencies are not available. The tests of a dependency do not run with the tests of the package that uses it.
+
+## 3. Changes to a Package
+- **[PKG-14]** **Changes are compared:** `asterion publish --check --against <folder>` compares the public declarations of a package with those of an earlier state of it in `<folder>`. It reports which number of a version the change needs, and why, and publishes nothing.
+
+  | Change | Number |
+  |---|---|
+  | Removing or changing a public declaration, including any change to an effect row | first |
+  | Adding a variant, a field of a record that is not `opaque`, an effect operation, or a trait function without a default | first |
+  | Containing `extern` declarations for the first time | first |
+  | Adding a public declaration | second |
+  | Everything else | third |
+
+  A change that the compiler cannot show to be harmless counts as a change of the first number. The names of parameters are part of a function, because a call can use them (`[EXP-08]`). The names of type parameters and the order of the effects in a row are not. An implementation is a public declaration if other packages can name its trait and its type.

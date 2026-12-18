@@ -1,6 +1,8 @@
 //! Tests that compile whole programs.
 
 #[cfg(test)]
+mod changes;
+#[cfg(test)]
 mod core;
 #[cfg(test)]
 mod packages;

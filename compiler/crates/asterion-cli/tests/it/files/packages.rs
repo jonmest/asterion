@@ -323,3 +323,46 @@ fn a_built_program_has_the_foreign_code_of_its_dependencies() {
         "ui: from the shop\n"
     );
 }
+
+// [PKG-14]
+#[test]
+fn a_change_to_a_package_is_compared_with_an_earlier_state() {
+    let old = "pub type Money = { cents: i32 }\npub fn euros(count: i32) -> Money { Money { cents: count * 100 } }\n";
+    let new = "pub type Money = { cents: i64 }\npub fn zero() -> Money { Money { cents: 0 } }\n";
+    let folder = folder_with(
+        "packages_changes",
+        &[
+            ("old/asterion.toml", &manifest("money", &[])),
+            ("old/src/lib.ast", old),
+            ("new/asterion.toml", &manifest("money", &[])),
+            ("new/src/lib.ast", new),
+        ],
+    );
+    let (old, new) = (folder.join("old"), folder.join("new"));
+    let compare = |now: &PathBuf, before: &PathBuf| {
+        let (now, before) = (now.to_str().unwrap(), before.to_str().unwrap());
+        let output = program::asterion(&["publish", "--check", "--against", before, now]);
+        assert_eq!(String::from_utf8(output.stderr).unwrap(), "");
+        assert!(output.status.success());
+        String::from_utf8(output.stdout).unwrap()
+    };
+    assert_eq!(
+        compare(&new, &old),
+        "the first number of the version has to change:\n  \
+         first number: `lib.Money` changed\n    before: type = { cents: i32 }\n    \
+         now:    type = { cents: i64 }\n  \
+         first number: `lib.euros` is gone\n  \
+         second number: `lib.zero` is new\n"
+    );
+    assert_eq!(
+        compare(&old, &old),
+        "other packages see no change: the third number of the version is enough\n"
+    );
+    let output = program::asterion(&["publish", new.to_str().unwrap()]);
+    assert!(!output.status.success());
+    let errors = String::from_utf8(output.stderr).unwrap();
+    assert!(
+        errors.starts_with("packages cannot be published yet"),
+        "{errors}"
+    );
+}

@@ -38,18 +38,14 @@ Versions follow Semantic Versioning. Until then, each of these keys is an error,
         └─ reports ─── json 2.3    used only inside reports: both versions are allowed
   ```
 - **[PKG-08]** `asterion.lock` records the exact version and content hash of every package. Builds use it unchanged; only `asterion update` changes it. A package whose content does not match its hash is rejected.
-- **[PKG-14]** **Version numbers are checked:** `asterion publish` compares the public declarations with the previous release and determines the smallest version number allowed. The author MAY choose a higher one, for example when behavior changes, but not a lower one. `asterion publish --check` only reports the result and the reasons.
+- **Version numbers are checked:** `[PKG-14]` is in the specification, as a comparison of a package with an earlier state of it. `asterion publish` would compare with the previous release in the same way, and determine the smallest version number allowed. The author MAY choose a higher one, for example when behavior changes, but not a lower one. These rows would be added to its table:
 
   | Change | Number |
   |---|---|
-  | Removing or changing a public declaration, including any change to an effect row | first |
-  | Adding a variant, a field of a record that is not `opaque`, an effect operation, or a trait function without a default | first |
-  | Containing `extern` declarations for the first time, dropping a target, or requiring a newer language version | first |
+  | Dropping a target, or requiring a newer language version | first |
   | Moving to an incompatible version of a dependency that appears in public declarations | first |
-  | Adding a public declaration | second |
-  | Everything else | third |
 
-  A change that the compiler cannot show to be harmless counts as a change of the first number. In `0.x` versions, the second number takes the place of the first, and the third that of the second.
+  In `0.x` versions, the second number takes the place of the first, and the third that of the second.
 - **[PKG-15]** **Updates explain themselves:** `asterion update` moves dependencies to the newest compatible versions and shows for each what was added, whether new functions use system effects that the package did not use before, and whether new `extern` declarations appeared:
   ```text
   postgres 2.1.0 → 2.2.0    3 new functions, no new effects
