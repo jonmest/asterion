@@ -43,7 +43,7 @@ constant    = "let" lower ":" type "=" expr ;
 test        = "test" string block ;
 extern      = "extern" string [ "from" string ] "{" { signature } "}" ;
 ```
-- **[GRM-05]** Every variant of a sum type starts with `|`, including the first. `type A = B` is therefore always an alias, and `type A = | B` is always a sum type with one variant.
+- **[GRM-05]** The variants of a sum type have `|` between them: `type Caller = Anyone | Customer(String)`. A `|` MAY also be before the first one, and it SHALL be there if the type has only one variant. `type A = B` is therefore always an alias, and `type A = | B` is always a sum type with one variant. The formatter writes the first `|` when each variant is on its own line, and leaves it out when all are on one line.
 - **[GRM-06]** `as`, `from`, and `pkg` have special meaning only in the positions shown and are otherwise ordinary identifiers.
 
 ## 3. Types

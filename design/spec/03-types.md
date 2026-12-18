@@ -14,7 +14,7 @@
 - **[TYP-09]** Tuples `(T1, T2, ...)` are structural, fixed-length product types; 1-tuples are not distinct from `T1`.
 
 ## 3. Algebraic Data Types (Sum Types)
-- **[TYP-10]** Sum types are nominal and declared with `type Name[T] = | Variant1(...) | Variant2 { ... }`.
+- **[TYP-10]** Sum types are nominal and declared with `type Name[T] = Variant1(...) | Variant2 { ... }`.
 - **[TYP-11]** Variants MAY carry zero payload, positional fields, or labeled fields.
 - **[TYP-40]** **Writing variants:** Where the expected type is known, a variant is written by name alone, both in patterns and in expressions: `match status { Open => ... }`. The same holds inside the module that declares it, if only one type there has a variant of that name, and for the variants of `Option` and `Result` (`[MOD-19]`). Elsewhere it is written with its type: `Status.Open`. Importing a type does not import its variants.
   - If a type that is created by its own name, such as a record, has the same name as the variant, the name alone means that type.
@@ -67,7 +67,7 @@
   `Map` and `Set` are iterated in key order, so results are the same on every run and target, and equal maps always behave the same.
 
 ## 8. Monomorphization & Dispatch
-- **[TYP-32]** **No Polymorphic Recursion:** A generic function, type, or effect row SHALL NOT refer to itself with ever-growing type arguments, directly or through others. For example, `type Nested[T] = | End | More(T, Nested[(T, T)])` is a compile-time error, because it would need infinitely many copies.
+- **[TYP-32]** **No Polymorphic Recursion:** A generic function, type, or effect row SHALL NOT refer to itself with ever-growing type arguments, directly or through others. For example, `type Nested[T] = End | More(T, Nested[(T, T)])` is a compile-time error, because it would need infinitely many copies.
 - **[TYP-33]** **No Trait Objects in v1:** Dynamic trait dispatch (`dyn Trait`) is NOT included in v1; runtime polymorphism SHALL be expressed using closures or algebraic effects.
 
 ## 9. Numbers

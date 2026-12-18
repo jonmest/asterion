@@ -12,6 +12,29 @@ fn messy_code_becomes_tidy() {
     insta::assert_snapshot!(formatted);
 }
 
+// [GRM-05]
+#[test]
+fn the_first_bar_of_a_sum_type_depends_on_the_lines() {
+    let tidy = |code: &str| asterion_fmt::format(code).unwrap();
+    // On one line there is none, however it was written.
+    assert_eq!(tidy("type A = | B | C(i32)\n"), "type A = B | C(i32)\n");
+    assert_eq!(tidy("type A = B|C(i32)\n"), "type A = B | C(i32)\n");
+    // On several lines each variant has one.
+    let lines = "type A =\n  | B\n  | C(i32)\n";
+    assert_eq!(tidy("type A = B\n | C(i32)\n"), lines);
+    assert_eq!(tidy(lines), lines);
+    let documented = "type A =\n  /// The first.\n  | B\n  | C\n";
+    assert_eq!(tidy("type A =\n  /// The first.\n  B\n  | C\n"), documented);
+    assert_eq!(tidy(documented), documented);
+    // One variant keeps it, or the type would be an alias.
+    assert_eq!(tidy("type A = | B\n"), "type A = | B\n");
+    assert_eq!(tidy("type A = B\n"), "type A = B\n");
+    // A type that is too long for one line gets one line for each variant.
+    let long = format!("type A = {} | {}\n", "B".repeat(60), "C".repeat(60));
+    let broken = format!("type A =\n  | {}\n  | {}\n", "B".repeat(60), "C".repeat(60));
+    assert_eq!(tidy(&long), broken);
+}
+
 #[test]
 fn code_with_errors_is_left_alone() {
     let result = asterion_fmt::format("fn f( -> Unit { }");

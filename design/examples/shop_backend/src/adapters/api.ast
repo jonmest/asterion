@@ -4,7 +4,7 @@ import app/orders with Store
 import shop_api with OrderApi
 import std/http with Denied, Request, Response, Route
 
-type Caller = | Anyone | Customer(String)
+type Caller = Anyone | Customer(String)
 
 pub fn route() -> Route[Store] {
   OrderApi.serve(access, answer)

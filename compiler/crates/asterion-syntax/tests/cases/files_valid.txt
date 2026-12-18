@@ -63,3 +63,12 @@ effect App = Db, Clock, Log
 ----
 type Step[E] = | Paused(once fn(Unit) -> Step[E] does E) | Done
 fn f(s: Step[(Net, Fail[X])]) -> Unit does App, Net { }
+----
+type Caller = Anyone | Customer(String)
+type Shape = Circle { radius: f64 } | Square(f64) | Point
+type Tree[T] = Leaf
+  | Node(Tree[T], T, Tree[T])
+type One = | Only(i32)
+type Alias = Caller
+type Other[T] = Tree[T]
+pub type Step = Go(fn(i32) -> i32) | Stop deriving (Eq)

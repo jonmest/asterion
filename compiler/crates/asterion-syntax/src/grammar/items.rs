@@ -261,7 +261,8 @@ fn type_declaration(p: &mut Parser<'_>, item: Marker) {
     p.expect(SyntaxKind::UpperIdent);
     generics(p);
     if p.expect(SyntaxKind::Eq) {
-        if p.at(SyntaxKind::Pipe) {
+        if p.at(SyntaxKind::Pipe) || starts_variants(p) {
+            variant(p);
             while p.at(SyntaxKind::Pipe) {
                 variant(p);
             }
@@ -275,10 +276,43 @@ fn type_declaration(p: &mut Parser<'_>, item: Marker) {
     item.complete(p, SyntaxKind::TypeDecl);
 }
 
+/// Whether a sum type begins here without a `|`: a variant that is followed by `|` (GRM-05).
+/// Without that `|` it is the type of an alias.
+fn starts_variants(p: &Parser<'_>) -> bool {
+    if !p.at(SyntaxKind::UpperIdent) {
+        return false;
+    }
+    let is_open = |kind| matches!(kind, SyntaxKind::LParen | SyntaxKind::LBrace);
+    let is_close = |kind| matches!(kind, SyntaxKind::RParen | SyntaxKind::RBrace);
+    let mut ahead = 1;
+    let mut depth = 0_usize;
+    // What a variant holds is in brackets after its name.
+    while is_open(p.nth(ahead)) || depth > 0 {
+        let kind = p.nth(ahead);
+        if kind == SyntaxKind::EndOfFile {
+            return false;
+        }
+        if is_open(kind) {
+            depth += 1;
+        } else if is_close(kind) {
+            depth = depth.saturating_sub(1);
+        }
+        ahead += 1;
+        if depth == 0 {
+            break;
+        }
+    }
+    p.nth(ahead) == SyntaxKind::Pipe
+}
+
 fn variant(p: &mut Parser<'_>) {
     let variant = p.start();
-    p.bump();
-    p.expect(SyntaxKind::UpperIdent);
+    if p.eat(SyntaxKind::Pipe) {
+        p.expect(SyntaxKind::UpperIdent);
+    } else {
+        // The first variant without a `|` can be on the line after `=`.
+        p.expect_anywhere(SyntaxKind::UpperIdent);
+    }
     if p.continues_with(SyntaxKind::LParen) {
         types::tuple(p);
     } else if p.continues_with(SyntaxKind::LBrace) {

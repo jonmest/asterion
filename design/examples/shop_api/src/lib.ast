@@ -49,7 +49,7 @@ pub type OrderError =
   | NotFound
   deriving (Eq, Debug, Codec)
 
-pub type OrderStatus = | Open | Paid | Cancelled
+pub type OrderStatus = Open | Paid | Cancelled
   deriving (Eq, Debug, Codec)
 
 /// The answers are sent over the network, so a refused order is a value and not a `Fail`.

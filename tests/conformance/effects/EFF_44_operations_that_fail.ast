@@ -1,6 +1,6 @@
 // The handler answers with a `Result`, and the code gets the value or fails.
 
-type Problem = | NoTable | Busy { seconds: i32 }
+type Problem = NoTable | Busy { seconds: i32 }
 
 effect Db { fn query(table: i32) -> i32 does Fail[Problem] }
 

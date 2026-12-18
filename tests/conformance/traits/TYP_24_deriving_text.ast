@@ -25,7 +25,7 @@ test "variants" {
   assert(Rectangle { width: 1, height: 2 }.debug() == "Rectangle { width: 1, height: 2 }")
 }
 
-type Tree[T] = | Leaf | Node(Tree[T], T, Tree[T]) deriving (Debug)
+type Tree[T] = Leaf | Node(Tree[T], T, Tree[T]) deriving (Debug)
 
 test "type parameters" {
   let tree: Tree[i32] = Node(Leaf, 1, Leaf)

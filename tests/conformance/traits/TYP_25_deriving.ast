@@ -41,7 +41,7 @@ test "variants are in the order of the type" {
   assert(Nothing <= Nothing && Everything >= Everything)
 }
 
-type Level = | Low | High deriving (Eq, Ord)
+type Level = Low | High deriving (Eq, Ord)
 type Only = | Only(i32) deriving (Eq, Ord)
 type Empty = | Empty deriving (Eq, Ord)
 

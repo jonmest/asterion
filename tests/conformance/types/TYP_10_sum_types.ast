@@ -1,4 +1,4 @@
-type Maybe[T] = | Nothing | Just(T)
+type Maybe[T] = Nothing | Just(T)
 
 type Shape =
   | Point

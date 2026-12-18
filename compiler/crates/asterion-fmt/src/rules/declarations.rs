@@ -1,5 +1,7 @@
 //! Files and types, whose parts go on lines of their own.
 
+use std::mem;
+
 use asterion_syntax::{SyntaxElement, SyntaxKind, SyntaxNode};
 
 use crate::comments::{self, Content, Entry};
@@ -84,7 +86,7 @@ pub(super) fn type_declaration(declaration: &SyntaxNode) -> Doc {
         return [head, " ".into(), super::join(kind, body), clause].into();
     }
     let line = line_before(&body, SyntaxKind::Variant);
-    let variants = lines(body, &line).indent();
+    let variants = variants(body, &line).indent();
     if deriving_breaks {
         let clause = lines(deriving, &Doc::HardLine).indent();
         return [head, variants.group(), clause].into();
@@ -108,6 +110,53 @@ fn lines(children: Vec<SyntaxElement>, line: &Doc) -> Doc {
         parts.extend([line.clone(), self::line(entry)]);
     }
     Doc::Concat(parts)
+}
+
+/// Puts `line` before every variant. Each begins with `|`, but the first one of several does
+/// not when all are on one line (GRM-05).
+fn variants(children: Vec<SyntaxElement>, line: &Doc) -> Doc {
+    let is_variant = |child: &SyntaxElement| child.kind() == SyntaxKind::Variant;
+    let has_several = children.iter().filter(|child| is_variant(child)).count() > 1;
+    let mut first_bar = Doc::IfBroken {
+        broken: "| ",
+        flat: if has_several { "" } else { "| " },
+    };
+    let mut parts = Vec::new();
+    for entry in comments::entries(children.into_iter()) {
+        if entry.blank_before {
+            parts.push(Doc::Blank);
+        }
+        let content = match entry.content {
+            Content::Element(element) if element.kind() == SyntaxKind::Variant => {
+                variant(&element, mem::replace(&mut first_bar, Doc::text("| ")))
+            }
+            Content::Element(element) => super::node(&element),
+            Content::Comment(text) => Doc::text(text),
+        };
+        parts.extend([line.clone(), content, Doc::Concat(entry.trailing)]);
+    }
+    Doc::Concat(parts)
+}
+
+/// Formats a variant with `bar` before its name, after its doc comments.
+fn variant(variant: &SyntaxNode, bar: Doc) -> Doc {
+    if comments::direct_comments(variant).next().is_some() {
+        return comments::verbatim(variant);
+    }
+    let parts = variant.children_with_tokens();
+    let mut parts: Vec<_> = parts
+        .filter(|child| child.kind() != SyntaxKind::Pipe)
+        .collect();
+    let is_before = |child: &SyntaxElement| {
+        matches!(
+            child.kind(),
+            SyntaxKind::DocComment | SyntaxKind::Whitespace
+        )
+    };
+    let start = parts.iter().position(|child| !is_before(child));
+    let rest = parts.split_off(start.unwrap_or(0));
+    let kind = SyntaxKind::Variant;
+    [super::join(kind, parts), bar, super::join(kind, rest)].into()
 }
 
 fn is_plain_comment(child: &SyntaxElement) -> bool {

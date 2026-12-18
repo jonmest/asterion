@@ -105,10 +105,10 @@ Each effect is in the module of the standard library with its name, such as `std
   }
 
   pub opaque type File = i32
-  pub type Mode = | Read | Write | Append | CreateNew
+  pub type Mode = Read | Write | Append | CreateNew
   pub type Info = { size: u64, changed: Time, is_folder: Bool }
   pub type FileError = { path: String, problem: FileProblem }
-  pub type FileProblem = | NotFound | NotAllowed | IsFolder | Exists | NotText | Other(String)
+  pub type FileProblem = NotFound | NotAllowed | IsFolder | Exists | NotText | Other(String)
   ```
 
   | Function | Type |

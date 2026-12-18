@@ -35,7 +35,7 @@
   - What can be sent is defined in `[MODE-27]`.
 - **[EFF-42]** **Replies:** `Async.reply()` returns a pair: a `once` function that sends one value, and an `Answer[T]` to wait on. If the function goes away without being called (`[EFF-28]`), waiting returns `None`. An actor can therefore never leave its caller waiting by forgetting to reply.
   ```ml
-  type Message = | Balance(once fn(Money) -> Unit does Async) | Deposit(Money)
+  type Message = Balance(once fn(Money) -> Unit does Async) | Deposit(Money)
 
   let (reply, answer) = Async.reply()
   account.send(Balance(reply))?
@@ -70,7 +70,7 @@
 - **[EFF-27]** **Saving `resume`:** A handler clause MAY save `resume` and finish, leaving the computation paused so it can be continued later. `resume` follows the closure rule `[MODE-20]`: if the handled computation or the handler's clauses use a `local` value or a `mut` variable from outside, `resume` cannot leave the block it belongs to. If they use none, it MAY be returned, stored, or sent anywhere a `once` function may go. This applies to every handler, including the standard `Async` scheduler.
   ```ml
   effect Wait { fn wait() -> Unit }
-  type Step = | Paused(once fn(Unit) -> Step) | Done
+  type Step = Paused(once fn(Unit) -> Step) | Done
 
   fn start(task: fn() -> Unit does Wait) -> Step {
     handle task() {

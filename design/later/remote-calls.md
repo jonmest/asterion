@@ -10,7 +10,7 @@
 - The compiler only turns each operation of an effect into data, such as `Place(order)`, and back into a call. Everything else is a library. That leaves about three of the 14 rules.
 - A failed call gives one error type instead of two `Result`s inside each other:
   ```ml
-  type CallError[E] = | Refused(E) | Unreachable | TimedOut
+  type CallError[E] = Refused(E) | Unreachable | TimedOut
   ```
 
 An effect can describe an API between two programs, typically a frontend and a backend. Both import it from a shared package.
@@ -85,5 +85,5 @@ An effect can describe an API between two programs, typically a frontend and a b
   | Removed variant | breaks | safe |
   | Renamed field or variant, or changed field type | breaks | breaks |
 
-  Breaking changes to stored data are made by adding a version: `type StoredOrder = | V1(OrderV1) | V2(Order)`, plus an ordinary function that converts old versions.
+  Breaking changes to stored data are made by adding a version: `type StoredOrder = V1(OrderV1) | V2(Order)`, plus an ordinary function that converts old versions.
 - **[RMT-14]** The toolchain SHALL be able to export a remote effect as an OpenAPI description for callers not written in Asterion.

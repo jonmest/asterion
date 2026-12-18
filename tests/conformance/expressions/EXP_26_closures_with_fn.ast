@@ -34,7 +34,7 @@ fn long_list() -> i32 {
   add(1, 2, 3, 4)
 }
 
-type Side = | Left(i32) | Right(i32)
+type Side = Left(i32) | Right(i32)
 
 test "a parameter of a closure can have alternatives" {
   let number = fn(Left(n) | Right(n)) n

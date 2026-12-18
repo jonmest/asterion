@@ -42,6 +42,34 @@ fn valid_statements() {
     }
 }
 
+// [GRM-05]
+#[test]
+fn the_first_variant_needs_no_bar_when_there_are_several() {
+    let variants = |code: &str| {
+        let parsed = assert_valid(Entry::File, code);
+        let nodes = parsed.syntax().descendants();
+        nodes
+            .filter(|node| node.kind() == SyntaxKind::Variant)
+            .count()
+    };
+    assert_eq!(variants("type A = B | C"), 2);
+    assert_eq!(variants("type A = | B | C"), 2);
+    assert_eq!(variants("type A = B(i32) | C { x: i32 } | D"), 3);
+    assert_eq!(variants("type A = B\n  | C"), 2);
+    // One name alone is another name for a type.
+    assert_eq!(variants("type A = B"), 0);
+    assert_eq!(variants("type A = B[C]"), 0);
+    assert_eq!(variants("type A = | B"), 1);
+    // With and without the first bar, the tree is the same apart from the bar.
+    let tree = |code: &str| meaning(&assert_valid(Entry::File, code).syntax());
+    assert_eq!(
+        tree("type A = | B | C(i32)").replacen("| ", "", 1),
+        tree("type A = B | C(i32)")
+    );
+    assert_invalid(Entry::File, "type A = B(i32)");
+    assert_invalid(Entry::File, "type A = B |");
+}
+
 // [GRM-10], [GRM-11], [GRM-12], [GRM-13], [GRM-14], [GRM-16], [GRM-19], [GRM-21]
 #[test]
 fn invalid_statements() {

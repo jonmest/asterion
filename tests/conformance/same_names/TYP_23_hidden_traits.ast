@@ -2,7 +2,7 @@ import same_names/left with Point
 
 trait Eq { fn eq(self, other: Self) -> Bool { false } }
 trait Ord { fn compare(self, other: Self) -> i32 { 0 } }
-type Ordering = | Less | Greater
+type Ordering = Less | Greater
 
 impl Eq for Point {}
 impl Ord for Point {}

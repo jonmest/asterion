@@ -1,6 +1,6 @@
 //! Formats a whole file, and checks that nothing was lost.
 
-use asterion_syntax::{SyntaxElement, SyntaxError, SyntaxKind, SyntaxNode};
+use asterion_syntax::{SyntaxElement, SyntaxError, SyntaxKind, SyntaxNode, SyntaxToken};
 
 use crate::{doc, rules};
 
@@ -34,6 +34,23 @@ pub fn format(text: &str) -> Result<String, FormatError> {
     }
 }
 
+/// Whether this is the `|` before the first of several variants, which is there or not
+/// depending on the lines (GRM-05).
+fn is_first_bar(token: &SyntaxToken) -> bool {
+    let is_variant = |node: &SyntaxNode| node.kind() == SyntaxKind::Variant;
+    let variant = token.parent().filter(is_variant);
+    let Some(variant) = variant.filter(|_| token.kind() == SyntaxKind::Pipe) else {
+        return false;
+    };
+    let is_first = !variant
+        .prev_sibling()
+        .is_some_and(|before| is_variant(&before));
+    let has_more = variant
+        .next_sibling()
+        .is_some_and(|after| is_variant(&after));
+    is_first && has_more
+}
+
 /// Everything that formatting has to preserve: the structure, the tokens other than separators, and
 /// the comments.
 fn content(root: &SyntaxNode) -> Vec<(SyntaxKind, String)> {
@@ -49,7 +66,8 @@ fn content(root: &SyntaxNode) -> Vec<(SyntaxKind, String)> {
                         | SyntaxKind::Comma
                         | SyntaxKind::Semicolon
                 );
-                (!is_layout).then(|| (token.kind(), token.text().trim_end().to_owned()))
+                let is_kept = !is_layout && !is_first_bar(&token);
+                is_kept.then(|| (token.kind(), token.text().trim_end().to_owned()))
             }
         });
     elements.collect()

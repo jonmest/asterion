@@ -12,7 +12,7 @@ import util/json as j
 pub(pkg) fn f[T: Eq + Hash](a: T, mut b: local List[T]) -> T does Http, Log, E { a }
 fn empty() -> Unit {}
 fn one_line() -> i32 { let a = 1; a + 2 }
-pub type Status = | Open | Paid deriving (Eq)
+pub type Status = Open | Paid deriving (Eq)
 type Long =
   | FirstAlternative { id: OrderId, items: List[Item] }
   | SecondAlternative(Money, Time)

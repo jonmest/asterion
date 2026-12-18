@@ -1,4 +1,4 @@
-type Problem = | Negative(i32) | TooLarge
+type Problem = Negative(i32) | TooLarge
 
 fn check(number: i32) -> i32 does Fail[Problem] {
   if number < 0 { Fail.raise(Negative(number)) }
