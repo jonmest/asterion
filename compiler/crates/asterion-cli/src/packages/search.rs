@@ -11,12 +11,14 @@ use crate::disk;
 use crate::packages::git::{self, GitError};
 use crate::packages::lock::Fetched;
 use crate::packages::manifest::{self, Manifest, ManifestError, Source};
+use crate::packages::version::Version;
 
 /// A package on the disk.
 #[derive(Debug)]
 pub(crate) struct Found {
     pub(crate) folder: PathBuf,
     pub(crate) name: Option<String>,
+    pub(crate) version: Option<Version>,
     pub(crate) dependencies: Vec<Dependency>,
     /// The packages that may contain foreign code (PKG-11).
     pub(crate) trusted: Vec<String>,
@@ -38,6 +40,11 @@ pub(crate) enum PackageError {
         from: PathBuf,
         name: String,
         error: GitError,
+    },
+    /// A package from Git says no version.
+    NoVersion {
+        from: PathBuf,
+        name: String,
     },
     /// The folder of a dependency is not a package.
     NoPackage {
@@ -69,6 +76,12 @@ impl Display for PackageError {
             Self::Git { from, name, error } => write!(
                 f,
                 "{}: the dependency `{name}` cannot be fetched: {error}",
+                from.display()
+            ),
+            Self::NoVersion { from, name } => write!(
+                f,
+                "{}: the dependency `{name}` comes from Git, so its `asterion.toml` needs a \
+                 `version`, such as `version = \"0.1.0\"`",
                 from.display()
             ),
             Self::NoPackage { from, name, folder } => write!(
@@ -156,12 +169,14 @@ impl Search {
         let manifest = read(&file)?;
         let name = manifest.as_ref().map(|manifest| manifest.name.clone());
         let trusted = manifest.as_ref().map(|manifest| manifest.trusted.clone());
+        let version = manifest.as_ref().and_then(|manifest| manifest.version);
         self.check_name(name.as_deref(), shown)?;
         let index = self.packages.len();
         self.known.insert(folder.to_owned(), index);
         self.packages.push(Found {
             folder: shown.to_owned(),
             name,
+            version,
             dependencies: Vec::new(),
             trusted: trusted.unwrap_or_default(),
         });
@@ -189,6 +204,7 @@ impl Search {
         around: &Path,
         wanted: &manifest::Dependency,
     ) -> Result<usize, PackageError> {
+        let mut fetched = None;
         let shown = match &wanted.source {
             Source::Path(path) => around.join(path),
             Source::Git(commit) => {
@@ -197,15 +213,9 @@ impl Search {
                     name: wanted.name.clone(),
                     error,
                 })?;
-                self.fetched.push(Fetched {
-                    name: wanted.name.clone(),
-                    commit: commit.clone(),
-                    checkout: checkout.clone(),
-                });
-                commit
-                    .folder
-                    .iter()
-                    .fold(checkout, |folder, inside| folder.join(inside))
+                let folder = git::folder_in(&checkout, commit);
+                fetched = Some((commit, checkout));
+                folder
             }
         };
         let missing = || PackageError::NoPackage {
@@ -215,10 +225,23 @@ impl Search {
         };
         let folder = disk::full_path(&shown).map_err(|_| missing())?;
         let index = self.load(&shown, &folder)?;
-        let found = self
-            .packages
-            .get(index)
-            .and_then(|package| package.name.clone());
+        let package = self.packages.get(index);
+        if let Some((commit, checkout)) = fetched {
+            // Without a version, nobody could see what a later commit promises (PKG-17).
+            let version = package.and_then(|package| package.version);
+            let version = version.ok_or_else(|| PackageError::NoVersion {
+                from: from.to_owned(),
+                name: wanted.name.clone(),
+            })?;
+            self.fetched.push(Fetched {
+                name: wanted.name.clone(),
+                commit: commit.clone(),
+                checkout,
+                folder: shown.clone(),
+                version,
+            });
+        }
+        let found = package.and_then(|package| package.name.clone());
         match found {
             Some(found) if found == wanted.name => Ok(index),
             Some(found) => Err(PackageError::WrongName {

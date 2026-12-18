@@ -22,7 +22,7 @@ use std::process::ExitCode;
 
 use clap::{Arg, ArgAction, ArgMatches, Command, value_parser};
 
-use crate::packages::lock::Mode;
+use crate::packages::update;
 
 fn main() -> io::Result<ExitCode> {
     let matches = command().get_matches();
@@ -68,9 +68,10 @@ fn main() -> io::Result<ExitCode> {
         return test::run(program_path(arguments), &mut io::stderr().lock());
     }
     if let Some(("update", arguments)) = matches.subcommand() {
-        let err = &mut io::stderr().lock();
-        let found = program::find(program_path(arguments), Mode::Renew, err)?;
-        return Ok(found.map_or(ExitCode::FAILURE, |_| ExitCode::SUCCESS));
+        let accepted = arguments.get_many::<String>("accept");
+        let accepted: Vec<String> = accepted.into_iter().flatten().cloned().collect();
+        let (out, err) = (&mut io::stdout().lock(), &mut io::stderr().lock());
+        return update::run(program_path(arguments), &accepted, out, err);
     }
     write!(io::stderr().lock(), "{}", command().render_help())?;
     Ok(ExitCode::from(2))
@@ -129,15 +130,22 @@ fn command() -> Command {
                 ),
         )
         .subcommand(about_program("test", "Runs the tests of a program"))
-        .subcommand(about_program(
-            "update",
-            "Writes `asterion.lock` anew from the `asterion.toml` files",
-        ))
+        .subcommand(update_command())
 }
 
 /// A command that gets only the folder of a program.
 fn about_program(name: &'static str, about: &'static str) -> Command {
     Command::new(name).about(about).arg(program_argument())
+}
+
+fn update_command() -> Command {
+    let about = "Writes `asterion.lock` anew from the `asterion.toml` files";
+    about_program("update", about).arg(
+        Arg::new("accept")
+            .long("accept")
+            .action(ArgAction::Append)
+            .help("A package that may change more than its version says"),
+    )
 }
 
 fn publish_command() -> Command {

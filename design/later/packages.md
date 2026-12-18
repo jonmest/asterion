@@ -7,11 +7,10 @@
 **Come back when:** Programs use packages that they did not write themselves.
 
 ## 1. The Manifest
-`[PKG-01]` and `[PKG-02]` are in the specification, with a name and dependencies by path. These keys would be added:
+`[PKG-01]` and `[PKG-02]` are in the specification, with a name, a version, and dependencies by path or from Git. These keys would be added:
 ```toml
 [package]
 name = "shop"
-version = "1.4.0"
 asterion = "1.0"              # language version the code is written for
 targets = ["native"]          # any of: native, browser, node
 

@@ -79,6 +79,12 @@ pub(crate) fn checkout(commit: &Commit) -> Result<PathBuf, GitError> {
     finished.map(|()| folder)
 }
 
+/// The folder of the package in the files of a commit.
+pub(crate) fn folder_in(checkout: &Path, commit: &Commit) -> PathBuf {
+    let inside = commit.folder.iter();
+    inside.fold(checkout.to_owned(), |folder, inside| folder.join(inside))
+}
+
 fn fetch(commit: &Commit, work: &Path) -> Result<(), GitError> {
     git(work, &["init", "--quiet"])?;
     // Many servers give out a single commit. For the others, everything is fetched.

@@ -9,6 +9,7 @@ use toml::{Table, Value, de};
 
 use crate::disk;
 use crate::packages::manifest::Commit;
+use crate::packages::version::Version;
 
 /// The name of the file.
 pub(crate) const FILE: &str = "asterion.lock";
@@ -20,13 +21,18 @@ pub(crate) struct Fetched {
     pub(crate) commit: Commit,
     /// The folder with the files of the commit.
     pub(crate) checkout: PathBuf,
+    /// The folder of the package in it.
+    pub(crate) folder: PathBuf,
+    pub(crate) version: Version,
 }
 
 /// What the file says about one package.
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct Entry {
-    name: String,
-    commit: Commit,
+pub(crate) struct Entry {
+    pub(crate) name: String,
+    /// The version that the package had at the commit.
+    pub(crate) version: Option<String>,
+    pub(crate) commit: Commit,
     /// The hash of all files of the commit.
     sha256: String,
 }
@@ -38,6 +44,8 @@ pub(crate) enum Mode {
     Keep,
     /// `asterion update`: the file is written anew from the `asterion.toml` files.
     Renew,
+    /// A comparison of two states of a package: the file is neither read nor written.
+    Leave,
 }
 
 /// Why the packages do not fit the file.
@@ -95,6 +103,7 @@ pub(crate) fn check(folder: &Path, fetched: &[Fetched], mode: Mode) -> Result<()
     let mut entries = match mode {
         Mode::Keep => before.clone().unwrap_or_default(),
         Mode::Renew => Vec::new(),
+        Mode::Leave => return Ok(()),
     };
     let mut fetched = fetched.to_vec();
     fetched.sort();
@@ -114,6 +123,7 @@ pub(crate) fn check(folder: &Path, fetched: &[Fetched], mode: Mode) -> Result<()
             Some(_) => {}
             None => entries.push(Entry {
                 name: package.name,
+                version: Some(package.version.to_string()),
                 commit: package.commit,
                 sha256,
             }),
@@ -125,6 +135,11 @@ pub(crate) fn check(folder: &Path, fetched: &[Fetched], mode: Mode) -> Result<()
         disk::write(&path, written(&entries).as_bytes()).map_err(failed)?;
     }
     Ok(())
+}
+
+/// What the `asterion.lock` of the program in `folder` says. Nothing if there is none.
+pub(crate) fn entries(folder: &Path) -> Result<Vec<Entry>, LockError> {
+    Ok(read(&folder.join(FILE))?.unwrap_or_default())
 }
 
 /// Reads the file. `None` if there is none.
@@ -162,6 +177,7 @@ fn read(path: &Path) -> Result<Option<Vec<Entry>>, LockError> {
         let missing = |key: &str| wrong(format!("a package has no `{key}`"));
         Ok(Entry {
             name: text("name").ok_or_else(|| missing("name"))?,
+            version: text("version"),
             commit: Commit {
                 url: text("git").ok_or_else(|| missing("git"))?,
                 id: text("commit").ok_or_else(|| missing("commit"))?,
@@ -183,6 +199,9 @@ fn written(entries: &[Entry]) -> String {
             writeln!(text, "{key} = {}", quoted(value)).ok();
         };
         line("\n[[package]]\nname", &entry.name);
+        if let Some(version) = &entry.version {
+            line("version", version);
+        }
         line("git", &entry.commit.url);
         line("commit", &entry.commit.id);
         if let Some(folder) = &entry.commit.folder {

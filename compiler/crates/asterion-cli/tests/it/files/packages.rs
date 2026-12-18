@@ -371,6 +371,44 @@ fn a_change_to_a_package_is_compared_with_an_earlier_state() {
     );
 }
 
+// [PKG-14]
+#[test]
+fn a_version_that_is_too_low_for_a_change_is_rejected() {
+    let old = "pub fn euros(count: i32) -> i32 { count * 100 }\n";
+    let new = "pub fn cents(count: i32) -> i32 { count }\n";
+    let versioned =
+        |version: &str| format!("[package]\nname = \"money\"\nversion = \"{version}\"\n");
+    let folder = folder_with(
+        "packages_version_check",
+        &[
+            ("old/asterion.toml", &versioned("1.4.2")),
+            ("old/src/lib.ast", old),
+            ("new/asterion.toml", &versioned("1.5.0")),
+            ("new/src/lib.ast", new),
+        ],
+    );
+    let (old, new) = (folder.join("old"), folder.join("new"));
+    let check = || {
+        let (now, before) = (new.to_str().unwrap(), old.to_str().unwrap());
+        program::asterion(&["publish", "--check", "--against", before, now])
+    };
+    let output = check();
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(
+        String::from_utf8(output.stderr).unwrap(),
+        "the version is 1.5.0, and the earlier one is 1.4.2: it has to be at least 2.0.0\n"
+    );
+    fs::write(new.join("asterion.toml"), versioned("2.0.0")).unwrap();
+    let output = check();
+    assert_eq!(String::from_utf8(output.stderr).unwrap(), "");
+    assert!(output.status.success());
+    let said = String::from_utf8(output.stdout).unwrap();
+    assert!(
+        said.ends_with("the version 2.0.0 is high enough after 1.4.2\n"),
+        "{said}"
+    );
+}
+
 // [PKG-11]
 #[test]
 fn a_dependency_with_foreign_code_has_to_be_trusted() {

@@ -3,14 +3,15 @@
 use std::fmt::{self, Display, Formatter};
 
 use toml::de::Error;
+
+use crate::packages::version::Version;
 use toml::{Table, Value};
 
 /// The name of the file.
 pub(crate) const FILE: &str = "asterion.toml";
 
 /// Keys of rules that are not part of the language yet.
-const LATER: [&str; 6] = [
-    "version",
+const LATER: [&str; 5] = [
     "asterion",
     "targets",
     "dev_dependencies",
@@ -22,6 +23,7 @@ const LATER: [&str; 6] = [
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct Manifest {
     pub(crate) name: String,
+    pub(crate) version: Option<Version>,
     pub(crate) dependencies: Vec<Dependency>,
     /// The packages under `[trust]` that may contain foreign code (PKG-11).
     pub(crate) trusted: Vec<String>,
@@ -65,6 +67,8 @@ pub(crate) enum ManifestError {
     NoName,
     /// A name that does not follow the rules for names of modules (PKG-02).
     Name(String),
+    /// A `version` of a package that is not three numbers.
+    Number(String),
     /// A dependency that is given by a version and not by a path.
     Version(String),
     /// A dependency that is neither a path nor a commit.
@@ -90,6 +94,11 @@ impl Display for ManifestError {
                 f,
                 "`{name}` cannot be the name of a package: a name starts with a small letter or \
                  `_`, and goes on with letters, digits, and `_`"
+            ),
+            Self::Number(version) => write!(
+                f,
+                "`{version}` cannot be the version of a package: a version is three numbers, \
+                 such as `1.4.0`"
             ),
             Self::Version(name) => write!(
                 f,
@@ -118,7 +127,15 @@ pub(crate) fn parse(text: &str) -> Result<Manifest, ManifestError> {
         .map_err(|error: Error| ManifestError::Syntax(error.to_string()))?;
     only_keys(&table, &["package", "dependencies", "trust"])?;
     let package = section(&table, "package")?.ok_or(ManifestError::NoName)?;
-    only_keys(package, &["name"])?;
+    only_keys(package, &["name", "version"])?;
+    let version = match package.get("version") {
+        Some(Value::String(text)) => {
+            let wrong = || ManifestError::Number(text.clone());
+            Some(Version::parse(text).ok_or_else(wrong)?)
+        }
+        Some(_) => return Err(ManifestError::Value("version".to_owned())),
+        None => None,
+    };
     let name = match package.get("name") {
         Some(Value::String(name)) => name.clone(),
         Some(_) => return Err(ManifestError::Value("name".to_owned())),
@@ -136,6 +153,7 @@ pub(crate) fn parse(text: &str) -> Result<Manifest, ManifestError> {
     }
     Ok(Manifest {
         name,
+        version,
         dependencies,
         trusted: trusted(&table)?,
     })
@@ -255,6 +273,7 @@ mod tests {
             "[package]\nname = \"shop\"\n\n[dependencies]\nshop_api = { path = \"../shop_api\" }\n";
         let expected = Manifest {
             name: "shop".to_owned(),
+            version: None,
             dependencies: vec![Dependency {
                 name: "shop_api".to_owned(),
                 source: Source::Path("../shop_api".to_owned()),
@@ -269,10 +288,6 @@ mod tests {
     fn what_is_not_part_of_the_language_yet_is_an_error() {
         let later = |key: &str| Err(ManifestError::NotYet(key.to_owned()));
         let package = "[package]\nname = \"shop\"\n";
-        assert_eq!(
-            parse(&format!("{package}version = \"1.4.0\"\n")),
-            later("version")
-        );
         assert_eq!(parse(&format!("{package}[layers]\n")), later("layers"));
         assert_eq!(
             parse(&format!("{package}[dependencies]\npostgres = \"2.1\"\n")),
@@ -284,6 +299,24 @@ mod tests {
         );
         assert_eq!(parse("[dependencies]\n"), Err(ManifestError::NoName));
         assert!(matches!(parse("[package\n"), Err(ManifestError::Syntax(_))));
+    }
+
+    // [PKG-01]
+    #[test]
+    fn a_package_can_have_a_version() {
+        let version = |text: &str| {
+            parse(&format!("[package]\nname = \"shop\"\nversion = {text}\n"))
+                .map(|file| file.version.map(|version| version.to_string()))
+        };
+        assert_eq!(version("\"1.4.0\""), Ok(Some("1.4.0".to_owned())));
+        assert_eq!(
+            version("\"1.4\""),
+            Err(ManifestError::Number("1.4".to_owned()))
+        );
+        assert_eq!(
+            version("1"),
+            Err(ManifestError::Value("version".to_owned()))
+        );
     }
 
     // [PKG-13]

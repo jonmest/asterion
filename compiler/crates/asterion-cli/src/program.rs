@@ -10,6 +10,7 @@ use asterion_render::Sources;
 
 use crate::packages::lock::{self, Mode};
 use crate::packages::search::Found;
+use crate::packages::version::Version;
 use crate::{audit, disk, packages, text};
 
 /// A program after compiling.
@@ -18,6 +19,8 @@ pub(crate) struct Compiled {
     pub(crate) compilation: Compilation,
     /// Its packages, in the order that the compiler got them in.
     pub(crate) places: Vec<Place>,
+    /// The version that its `asterion.toml` gives it.
+    pub(crate) version: Option<Version>,
 }
 
 /// Where a package is.
@@ -29,9 +32,20 @@ pub(crate) struct Place {
 
 /// Compiles the program at `path`, and shows its problems. `None` if its files cannot be read.
 pub(crate) fn compile(path: &Path, err: &mut impl Write) -> io::Result<Option<Compiled>> {
-    let Some(found) = find(path, Mode::Keep, err)? else {
+    compile_as(path, Mode::Keep, err)
+}
+
+/// Compiles the program at `path`. With `Mode::Leave`, its `asterion.lock` and its list of trusted
+/// packages are not looked at, which is for a package that is only compared and never runs.
+pub(crate) fn compile_as(
+    path: &Path,
+    mode: Mode,
+    err: &mut impl Write,
+) -> io::Result<Option<Compiled>> {
+    let Some(found) = find(path, mode, err)? else {
         return Ok(None);
     };
+    let version = found.first().and_then(|package| package.version);
     let mut packages = Vec::new();
     let mut places = Vec::new();
     let trusted = found.first().map(|package| package.trusted.clone());
@@ -61,7 +75,12 @@ pub(crate) fn compile(path: &Path, err: &mut impl Write) -> io::Result<Option<Co
         find_node: &|node| compilation.find(node),
     };
     text::show_all(compilation.diagnostics.iter(), &sources, err)?;
-    let problems = audit::problems(&compilation.audit, &trusted.unwrap_or_default());
+    let problems = match mode {
+        Mode::Keep | Mode::Renew => {
+            audit::problems(&compilation.audit, &trusted.unwrap_or_default())
+        }
+        Mode::Leave => Vec::new(),
+    };
     if compilation.program.is_some() && !problems.is_empty() {
         let file = path.join(packages::manifest::FILE);
         for problem in problems {
@@ -72,6 +91,7 @@ pub(crate) fn compile(path: &Path, err: &mut impl Write) -> io::Result<Option<Co
     Ok(Some(Compiled {
         compilation,
         places,
+        version,
     }))
 }
 
