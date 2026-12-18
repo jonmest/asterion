@@ -1,0 +1,99 @@
+trait Numbers: Iter[Item = i32] {
+  fn total(self) -> i32 {
+    let mut total = 0
+    for item in self { total = total + item }
+    total
+  }
+}
+
+impl Numbers for Array[i32] {}
+
+fn sum[T: Numbers](items: T) -> i32 {
+  let mut total = 0
+  for item in items { total = total + item }
+  total
+}
+
+fn largest[I: Iter[Item = i32]](items: I) -> i32 {
+  let mut largest = 0
+  for item in items {
+    if item > largest { largest = item }
+  }
+  largest
+}
+
+fn both[T: Numbers](items: T) -> (i32, i32) { (largest(items), items.total()) }
+
+test "a bound knows the type that a required trait fixes" {
+  let numbers = [1, 2, 3]
+  assert(sum(numbers) == 6 && numbers.total() == 6 && both(numbers) == (3, 6))
+}
+
+trait Evens: Numbers {}
+
+impl Evens for Array[i32] {}
+
+fn sum_of_evens[T: Evens](items: T) -> i32 {
+  let first: T.Item = 0
+  sum(items) + largest(items) + first
+}
+
+test "the fixed type is known through several required traits" {
+  assert(sum_of_evens([2, 4]) == 10)
+}
+
+type Wrapped[T] = { inside: T }
+
+impl[T: Iter] Iter for Wrapped[T] {
+  type Item = T.Item
+  type State = T.State
+  fn start(self) -> T.State { self.inside.start() }
+  fn next(self, state: T.State) -> Option[(T.Item, T.State)] { self.inside.next(state) }
+}
+
+impl[T: Numbers] Numbers for Wrapped[T] {}
+
+test "an implementation for a type parameter uses what its bound fixes" {
+  assert(sum(Wrapped { inside: Wrapped { inside: [5, 6] } }) == 11)
+}
+
+trait Pairs: Iter[Item = (Self.Key, Self.Key)] {
+  type Key
+}
+
+impl Pairs for List[(String, String)] {
+  type Key = String
+}
+
+fn firsts[P: Pairs](pairs: P) -> List[P.Key] {
+  let mut found: List[P.Key] = []
+  for (first, _) in pairs { found = [first, ..found] }
+  found
+}
+
+test "the fixed type can contain other types of the trait" {
+  let pairs: List[(String, String)] = [("a", "b"), ("c", "d")]
+  assert(firsts(pairs) == ["c", "a"])
+}
+
+trait Source {
+  type Item
+  fn get(self) -> Self.Item
+}
+
+trait Texts: Source[Item = String] {
+  fn shout(self) -> String { "${self.get()}!" }
+}
+
+type Name = { text: String }
+
+impl Source for Name {
+  type Item = String
+  fn get(self) -> String { self.text }
+}
+
+impl Texts for Name {}
+
+test "a function with a body knows the fixed type" {
+  assert(Name { text: "hello" }.shout() == "hello!")
+}

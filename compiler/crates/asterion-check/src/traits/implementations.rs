@@ -9,7 +9,7 @@ use crate::checker;
 use crate::context::{Context, Implemented};
 use crate::traits::contents;
 use crate::traits::passed_on;
-use crate::traits::search::{Instance, Missing};
+use crate::traits::search::{Instance, Missing, Search};
 use crate::types::display::Writer;
 use crate::types::ty::{Ty, TyId, Types};
 use crate::types::unify::{Comparison, Mismatch, Unifier};
@@ -256,6 +256,7 @@ impl<'state> Check<'_, 'state> {
     /// The type also has to implement the traits that the trait requires (TYP-36).
     fn required(&mut self, target: TyId, unifier: &mut Unifier) {
         let generics = &self.signature.generics;
+        let mut is_complete = true;
         for found in contents::required(self.implemented(), &self.context, target, unifier) {
             let Err(missing) = found else { continue };
             let Missing::Implementation { ty, of } = missing else {
@@ -273,7 +274,37 @@ impl<'state> Check<'_, 'state> {
                 writer.text(ty)
             );
             self.report(SpecRule::TYP_36, self.implementation.node, message);
+            is_complete = false;
         }
+        if is_complete {
+            self.wrong_fixed(target, unifier);
+        }
+    }
+
+    /// The types that the trait fixes in the traits that it requires (TYP-36).
+    fn wrong_fixed(&mut self, target: TyId, unifier: &mut Unifier) {
+        let Ok(of) = self.implementation.of else {
+            return;
+        };
+        let generics = &self.signature.generics;
+        let mut search = Search::new(self.context, self.signature, unifier);
+        // A missing implementation is reported where it is missing.
+        let Ok(Some(wrong)) = search.wrong_fixed(of, target) else {
+            return;
+        };
+        let writer = Writer {
+            context: self.context,
+            generics,
+            types: &*unifier,
+        };
+        let (found, expected) = writer.both(wrong.found, wrong.expected);
+        let message = format!(
+            "`{}` needs `{}` of `{}` to be `{expected}`, but it is `{found}`",
+            self.context.text(of.name),
+            self.context.text(wrong.wanted.name),
+            writer.text(target),
+        );
+        self.report(SpecRule::TYP_36, self.implementation.node, message);
     }
 
     /// Compares the types that the implementation chooses with those in the trait (TYP-34).

@@ -64,7 +64,12 @@ impl Search<'_, '_> {
         };
         match self.answer(wanted)? {
             Answer::Is(ty) => self.simplify(ty, node, waiting),
-            Answer::Open => Ok(self.unifier.types.add(content)),
+            // Types are compared by number, so a variable that is known has to be replaced.
+            Answer::Open => {
+                let of = self.unifier.resolve(wanted.of);
+                let open = Associated { of, ..wanted };
+                Ok(self.unifier.types.add(Ty::Associated(open)))
+            }
             Answer::Waits => {
                 let origin = Origin::Generic {
                     name: wanted.name,
@@ -125,7 +130,8 @@ impl Search<'_, '_> {
         let signature = self.signature;
         let generic = signature.generics.get(parameter.position());
         let bounds = generic.map_or(&[][..], |generic| &generic.bounds);
-        let Known::Fixed(ty) = bounds::known(bounds, wanted.by, wanted.name, &self.context) else {
+        let Known::Fixed(fixed) = bounds::known(bounds, wanted.by, wanted.name, &self.context)
+        else {
             return Answer::Open;
         };
         let positions = (0..signature.generics.len()).map(ParamId::new);
@@ -140,7 +146,11 @@ impl Search<'_, '_> {
             }
         });
         let parameters: Vec<_> = parameters.collect();
-        Answer::Is(self.written(wanted.by, ty, signature, &parameters))
+        let source = Source::new(signature, &parameters);
+        let of = types.add(Ty::Param(parameter));
+        Answer::Is(Written::silent(self.context, wanted.by, types, |written| {
+            written.fixed(fixed, of, source, NodeId::ROOT)
+        }))
     }
 
     fn of_type(&mut self, of: TyId, wanted: Associated) -> Result<Answer, Missing> {
@@ -244,6 +254,50 @@ impl Search<'_, '_> {
         }
         Ok(true)
     }
+
+    /// The first type that the trait `of` fixes after its colon and that the implementations for
+    /// `target` choose differently (TYP-36).
+    pub(crate) fn wrong_fixed(
+        &mut self,
+        of: ItemId,
+        target: TyId,
+    ) -> Result<Option<Wrong>, Missing> {
+        let found = self
+            .context
+            .declared_trait(of)
+            .zip(self.context.trait_signature(of));
+        let Some((declared, signature)) = found else {
+            return Ok(None);
+        };
+        for fixed in bounds::fixed(&declared.required, &self.context) {
+            let wanted = Associated {
+                of: target,
+                by: fixed.by,
+                name: fixed.name,
+            };
+            let mut waiting = Vec::new();
+            let found = self.unifier.types.add(Ty::Associated(wanted));
+            let found = self.simplify(found, NodeId::ROOT, &mut waiting)?;
+            let expected = self.written(of, fixed.ty, signature, &[target]);
+            let expected = self.simplify(expected, NodeId::ROOT, &mut waiting)?;
+            if self.unifier.unify(found, expected).is_err() {
+                return Ok(Some(Wrong {
+                    wanted,
+                    found,
+                    expected,
+                }));
+            }
+        }
+        Ok(None)
+    }
+}
+
+/// An associated type that an implementation chooses differently than a trait needs.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Wrong {
+    pub(crate) wanted: Associated,
+    pub(crate) found: TyId,
+    pub(crate) expected: TyId,
 }
 
 /// `Item = i32` in a bound, where the type parameters of the declaration are known.

@@ -67,7 +67,8 @@ impl<'program> Lowering<'program> {
             diagnostics: Diagnostics::default(),
             syntax_error,
         };
-        if let Parent::Trait(..) = declaration.parent {
+        let is_trait = matches!(declaration.syntax, ast::Item::Trait(_));
+        if matches!(declaration.parent, Parent::Trait(..)) || is_trait {
             lowering
                 .type_params
                 .push(names.program.symbols.intern(SELF_TYPE));

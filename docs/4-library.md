@@ -531,6 +531,9 @@ fn exp(value: f64) -> f64
 /// The natural logarithm of `value`.
 fn ln(value: f64) -> f64
 
+/// The nearest `f32`. A number beyond the largest `f32` becomes infinity, and `NaN` stays `NaN`.
+fn round_to_f32(value: f64) -> f32
+
 fn try_to_i8(value: f64) -> Option[i8]
 
 fn try_to_i16(value: f64) -> Option[i16]

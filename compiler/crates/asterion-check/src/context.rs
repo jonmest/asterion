@@ -234,6 +234,12 @@ impl<'program> Context<'program> {
         None
     }
 
+    /// The signature of a trait, whose first type parameter is `Self`.
+    pub(crate) fn trait_signature(&self, item: ItemId) -> Option<&'program Signature> {
+        let signature = (self.signatures)(item)?;
+        matches!(signature.kind, SignatureKind::Trait(_)).then_some(signature)
+    }
+
     pub(crate) fn implementation(&self, item: ItemId) -> Option<Implemented<'program>> {
         let signature = (self.signatures)(item)?;
         if let SignatureKind::Impl(implementation) = &signature.kind {

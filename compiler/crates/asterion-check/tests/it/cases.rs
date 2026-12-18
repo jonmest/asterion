@@ -68,6 +68,12 @@ fn associated_types() {
     assert_snapshot!(report(include_str!("../cases/associated.txt")));
 }
 
+// [TYP-36]
+#[test]
+fn types_that_required_traits_fix() {
+    assert_snapshot!(report(include_str!("../cases/required_fixed.txt")));
+}
+
 // [EXP-42], [EXP-49]
 #[test]
 fn arrays() {

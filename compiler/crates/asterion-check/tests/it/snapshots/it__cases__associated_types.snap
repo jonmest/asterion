@@ -55,7 +55,6 @@ fn wrong() -> String { Pair { items: Box { value: "a" } }.show() }
 => main:32 error[TYP-15] `Box { value: "a" }.first()`: this should be `Option[i32]`, but is `Option[String]` [line 32: the type of the result]
 => main:33 error[TYP-20] `get`: `i32` does not implement `Container`
 => main:34 error[TYP-15] `items.first()`: this should be `Option[i32]`, but is `Option[C.Item]` [line 34: the type of the result]
-=> main:35 error[TYP-34] `Container[Item = i32]`: associated types after a required trait are not supported yet
 => main:40 error[EXP-39] `Pair { items: Box { value: "a" } }.show()`: there is no function `show` for the type `Pair` (`Pair[Box[String]]` does not implement `Show`) [line 36: `Show` has this function]
 
 trait A { type Item; fn a(self) -> Self.Item }

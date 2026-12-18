@@ -442,7 +442,7 @@ const $ = (() => {
     },
   });
 
-  const conversions = { convert_f32_to_f64: (value) => value };
+  const conversions = { convert_f32_to_f64: (value) => value, convert_f64_to_f32: Math.fround };
   for (const from of Object.keys(integers)) {
     for (const to of Object.keys(integers)) {
       if (from !== to) Object.assign(conversions, wholeToWhole(from, to));

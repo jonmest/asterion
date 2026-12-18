@@ -56,3 +56,17 @@ test "between floating-point numbers" {
   let short: f32 = 1.5
   assert(short.to_f64() == 1.5)
 }
+
+test "to the nearest smaller floating-point number" {
+  let exact = 1.5
+  assert(exact.round_to_f32() == 1.5 && (-2.25).round_to_f32() == -2.25)
+  // 0.1 has no exact `f32`, and the nearest one is 0.100000001490116119384765625.
+  assert(0.1.round_to_f32().to_f64() == 0.100000001490116119384765625)
+  // 16777217 lies between two `f32` numbers, and the one with an even last bit wins.
+  assert(16777217.0.round_to_f32() == 16777216.0)
+  let large = 1e39
+  let infinity: f32 = 1.0 / 0.0
+  assert(large.round_to_f32() == infinity && (-large).round_to_f32() == -infinity)
+  let zero = 0.0
+  assert((zero / zero).round_to_f32().is_nan())
+}

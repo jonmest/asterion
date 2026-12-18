@@ -152,7 +152,7 @@ impl SpecRule {
     /// `TYP-35`
     pub const TYP_35: Self = Self { id: "TYP-35", text: "**Conditional implementations:** An implementation MAY put bounds on its type parameters: `impl[T: Eq] Eq for List[T] { ... }`. `deriving` adds these bounds automatically. Bounds apply only to type parameters, so looking for an implementation always ends." };
     /// `TYP-36`
-    pub const TYP_36: Self = Self { id: "TYP-36", text: "**Required traits and default methods:** `trait Ord: Eq { ... }` requires every type that implements `Ord` to implement `Eq`. A trait function MAY have a body, which is used when an implementation leaves the function out." };
+    pub const TYP_36: Self = Self { id: "TYP-36", text: "**Required traits and default methods:** `trait Ord: Eq { ... }` requires every type that implements `Ord` to implement `Eq`. A trait function MAY have a body, which is used when an implementation leaves the function out. A required trait MAY fix an associated type, as a bound does (`[TYP-34]`): with `trait Numbers: Iter[Item = i32]`, a type implements `Numbers` only if its `Item` is `i32`, and for `T: Numbers`, `T.Item` is `i32`. The type MAY contain `Self` and its associated types, as in `trait Pairs: Iter[Item = (Self.Key, Self.Key)]`. Two bounds SHALL NOT fix the same type differently, also through the traits that they require." };
     /// `TYP-37`
     pub const TYP_37: Self = Self { id: "TYP-37", text: "**Functions without `self`:** A trait MAY contain functions without a `self` parameter. They are called on the type: `T.decode(input)`." };
     /// `TYP-38`
@@ -180,7 +180,7 @@ impl SpecRule {
     /// `TYP-45`
     pub const TYP_45: Self = Self { id: "TYP-45", text: "**`usize`:** Used for sizes and indices. It holds 0 to 2^53 - 1 on every target, so it is exact on JS as well." };
     /// `TYP-46`
-    pub const TYP_46: Self = Self { id: "TYP-46", text: "**Conversions:** `to_i64()` and similar functions exist only where every value fits. Otherwise the function is `try_to_i32()` and returns an `Option`. Float to integer drops the fraction. Integer to float, where precision can be lost, is `round_to_f64()`." };
+    pub const TYP_46: Self = Self { id: "TYP-46", text: "**Conversions:** `to_i64()` and similar functions exist only where every value fits. Otherwise the function is `try_to_i32()` and returns an `Option`. Float to integer drops the fraction. Integer to float, where precision can be lost, is `round_to_f64()`. `f64` to `f32` is `round_to_f32()`, which gives the nearest `f32` as IEEE 754 rounds: a number beyond the largest `f32` becomes infinity, and `NaN` stays `NaN`." };
     /// `TYP-47`
     pub const TYP_47: Self = Self { id: "TYP-47", text: "**Floats:** Arithmetic follows IEEE 754. Comparison does not, so that `x == x` always holds and floats can be sorted and used as keys: `NaN` equals itself and is greater than every other number, and `-0.0` equals `0.0`. Functions such as `sin` MAY differ between targets in the last digits." };
     /// `TYP-53`

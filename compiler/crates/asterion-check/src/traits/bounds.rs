@@ -6,24 +6,23 @@ use asterion_span::{ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
 
 use crate::context::Context;
-use crate::traits::declared;
+use crate::traits::{declared, required};
 
 /// What the bounds of a type parameter say about an associated type of a trait.
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Known {
-    /// `I: Iter[Item = i32]` fixes it.
-    Fixed(TypeId),
+    /// `I: Iter[Item = i32]` fixes it, or a trait that a bound requires does.
+    Fixed(Fixed),
     /// Nothing.
     Open,
 }
 
-/// Looks for what the bounds fix for the associated type `name` of the trait `by`.
+/// Looks for what the bounds fix for the associated type `name` of the trait `by`, also through
+/// the traits that they require (TYP-36).
 pub(crate) fn known(bounds: &[Bound], by: ItemId, name: Symbol, context: &Context<'_>) -> Known {
-    let fixed = fixed(bounds, context).into_iter();
+    let fixed = required::with_required(bounds, context).into_iter();
     let mut fixed = fixed.filter(|fixed| fixed.by == by && fixed.name == name);
-    fixed
-        .next()
-        .map_or(Known::Open, |fixed| Known::Fixed(fixed.ty))
+    fixed.next().map_or(Known::Open, Known::Fixed)
 }
 
 /// The traits in the bounds that have an associated type called `name`, with the traits that they
@@ -100,6 +99,17 @@ pub(crate) struct Fixed {
     pub(crate) name: Symbol,
     pub(crate) ty: TypeId,
     pub(crate) node: NodeId,
+    pub(crate) written_in: WrittenIn,
+}
+
+/// Where the type that a bound fixes is written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum WrittenIn {
+    /// In the bounds of the declaration, as in `fn total[I: Iter[Item = i32]]`.
+    Bounds,
+    /// After the colon of this trait, as in `trait Numbers: Iter[Item = i32]`. There, `Self` is
+    /// the first type parameter.
+    Trait(ItemId),
 }
 
 /// Everything that bounds fix, in the order in which it is written. A name that no trait has is
@@ -117,6 +127,7 @@ pub(crate) fn fixed(bounds: &[Bound], context: &Context<'_>) -> Vec<Fixed> {
                     name: binding.name,
                     ty: binding.ty,
                     node: binding.node,
+                    written_in: WrittenIn::Bounds,
                 });
             }
         }
@@ -129,7 +140,16 @@ pub(crate) fn problem_of_generic(
     generic: &Generic,
     context: &Context<'_>,
 ) -> Option<(NodeId, SpecRule, String)> {
-    for bound in &generic.bounds {
+    problem_of_bounds(&generic.bounds, context)
+}
+
+/// What is wrong with the types that bounds fix: those of a type parameter, or those after the
+/// colon of a trait.
+pub(crate) fn problem_of_bounds(
+    all: &[Bound],
+    context: &Context<'_>,
+) -> Option<(NodeId, SpecRule, String)> {
+    for bound in all {
         let Ok(of) = bound.of else { continue };
         let traits = declared::with_required(of, context);
         let is_unknown = |name| !traits.iter().any(|of| has(*of, name, context));
@@ -151,7 +171,7 @@ pub(crate) fn problem_of_generic(
             }
         }
     }
-    let fixed = fixed(&generic.bounds, context);
+    let fixed = fixed(all, context);
     for (position, second) in fixed.iter().enumerate() {
         let mut earlier = fixed.iter().take(position);
         if earlier.any(|first| first.by == second.by && first.name == second.name) {

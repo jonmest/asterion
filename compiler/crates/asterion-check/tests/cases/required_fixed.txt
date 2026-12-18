@@ -1,0 +1,39 @@
+trait Numbers: Iter[Item = i32] {}
+impl Numbers for Array[String] {}
+----
+trait Numbers: Iter[Item = i32] {}
+type Holder[T] = { items: Array[T] }
+impl[T] Iter for Holder[T] {
+  type Item = T
+  type State = usize
+  fn start(self) -> usize { 0 }
+  fn next(self, state: usize) -> Option[(T, usize)] { None }
+}
+impl[T] Numbers for Holder[T] {}
+----
+trait Numbers: Iter[Item = i32] {}
+type Holder = { size: i32 }
+impl Numbers for Holder {}
+----
+trait Numbers: Iter[Item = i32] {}
+trait Texts: Iter[Item = String] {}
+trait Both: Numbers + Texts {}
+fn both[T: Numbers + Texts](items: T) -> i32 { 0 }
+----
+trait Numbers: Iter[Item = i32] {}
+trait Deeper: Numbers {}
+trait Other: Deeper + Iter[Item = String] {}
+fn other[T: Deeper + Iter[Item = String]](items: T) -> i32 { 0 }
+fn same[T: Deeper + Iter[Item = i32]](items: T) -> i32 { 0 }
+----
+trait Wrong: Iter[Thing = i32] {}
+trait Twice: Iter[Item = i32, Item = String] {}
+trait Itself: Iter[Item = Self.Item] {}
+trait Unknown: Iter[Item = Nothing] {}
+trait NoKey: Iter[Item = Self.Key] {}
+----
+trait Numbers: Iter[Item = i32] {}
+fn text[T: Numbers](items: T) -> String {
+  for item in items { return item }
+  ""
+}

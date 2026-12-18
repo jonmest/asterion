@@ -2,7 +2,7 @@
 //! parameters around them (TYP-19).
 
 use asterion_diag::Report;
-use asterion_span::NodeId;
+use asterion_span::{ItemId, NodeId};
 use asterion_spec::SpecRule;
 use asterion_syntax::SyntaxToken;
 use asterion_syntax::ast::{self, AstNode};
@@ -39,20 +39,29 @@ impl Lowering<'_> {
         let mut generics = self.reported_elsewhere(|lowering| lowering.generics(outer.as_ref()));
         self.type_params.extend(own_params);
         if let Parent::Trait(parent, _) = declaration.parent {
-            let node = NodeId::ROOT;
-            generics.push(Generic {
-                name: self.names.program.symbols.intern(SELF_TYPE),
-                is_once: false,
-                bounds: vec![Bound {
-                    of: Ok(parent),
-                    bindings: Vec::new(),
-                    node,
-                }],
-                node,
-            });
+            generics.push(self.self_generic(parent));
+        }
+        // The types that the traits after the colon fix can contain `Self` (TYP-36).
+        if let ast::Item::Trait(_) = declaration.syntax {
+            generics.push(self.self_generic(declaration.id));
         }
         generics.extend(self.generics(own.as_ref()));
         generics
+    }
+
+    /// `Self` in a trait, which implements the trait.
+    fn self_generic(&self, of: ItemId) -> Generic {
+        let node = NodeId::ROOT;
+        Generic {
+            name: self.names.program.symbols.intern(SELF_TYPE),
+            is_once: false,
+            bounds: vec![Bound {
+                of: Ok(of),
+                bindings: Vec::new(),
+                node,
+            }],
+            node,
+        }
     }
 
     /// `self`, which only the first parameter of a function in a trait or implementation can be.

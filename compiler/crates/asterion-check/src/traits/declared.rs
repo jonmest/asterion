@@ -1,12 +1,12 @@
 //! Checks the traits that a trait requires (TYP-36).
 
 use asterion_diag::{Diagnostics, Location, Report};
-use asterion_resolve::{Bound, Trait};
+use asterion_resolve::{ParamId, Trait};
 use asterion_span::{ItemId, UnorderedSet};
 use asterion_spec::SpecRule;
 
 use crate::context::Context;
-use crate::types::written;
+use crate::traits::{bounds, required};
 
 /// Checks the traits after the colon in `trait Ord: Eq`.
 pub(crate) fn check(
@@ -17,25 +17,26 @@ pub(crate) fn check(
 ) {
     for bound in &declared.required {
         let Ok(required) = bound.of else { continue };
-        if let Some((rule, message)) = problem(item, bound, required, context) {
+        if let Some((rule, message)) = problem(item, required, context) {
             diagnostics.error(Report::new(rule, Location::node(item, bound.node), message));
         }
     }
+    let problem = bounds::problem_of_bounds(&declared.required, context).or_else(|| {
+        let signature = context.trait_signature(item)?;
+        // `Self` is the first type parameter of a trait.
+        let own = ParamId::new(0);
+        let conflict = required::conflict(item, signature, &declared.required, own, context);
+        conflict.map(|(node, message)| (node, SpecRule::TYP_36, message))
+    });
+    if let Some((node, rule, message)) = problem {
+        diagnostics.error(Report::new(rule, Location::node(item, node), message));
+    }
 }
 
-fn problem(
-    item: ItemId,
-    bound: &Bound,
-    required: ItemId,
-    context: &Context<'_>,
-) -> Option<(SpecRule, String)> {
+fn problem(item: ItemId, required: ItemId, context: &Context<'_>) -> Option<(SpecRule, String)> {
     if context.is_no_fail(required) {
         let message = "`NoFail` is only for effects, and no type has it";
         return Some((SpecRule::EFF_45, message.to_owned()));
-    }
-    if !bound.bindings.is_empty() {
-        let message = written::not_supported("associated types after a required trait are");
-        return Some((SpecRule::TYP_34, message));
     }
     let name = context.text(item.name);
     let is_circle = with_required(required, context).contains(&item);

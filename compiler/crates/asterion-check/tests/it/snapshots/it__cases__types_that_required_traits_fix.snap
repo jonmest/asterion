@@ -1,0 +1,56 @@
+---
+source: crates/asterion-check/tests/it/cases.rs
+expression: "report(include_str!(\"../cases/required_fixed.txt\"))"
+---
+trait Numbers: Iter[Item = i32] {}
+impl Numbers for Array[String] {}
+=> main:2 error[TYP-36] `Numbers`: `Numbers` needs `Item` of `Array[String]` to be `i32`, but it is `String`
+
+trait Numbers: Iter[Item = i32] {}
+type Holder[T] = { items: Array[T] }
+impl[T] Iter for Holder[T] {
+  type Item = T
+  type State = usize
+  fn start(self) -> usize { 0 }
+  fn next(self, state: usize) -> Option[(T, usize)] { None }
+}
+impl[T] Numbers for Holder[T] {}
+=> main:9 error[TYP-36] `Numbers`: `Numbers` needs `Item` of `Holder[T]` to be `i32`, but it is `T`
+
+trait Numbers: Iter[Item = i32] {}
+type Holder = { size: i32 }
+impl Numbers for Holder {}
+=> main:3 error[TYP-36] `Numbers`: this also needs an implementation of `Iter` for `Holder`
+
+trait Numbers: Iter[Item = i32] {}
+trait Texts: Iter[Item = String] {}
+trait Both: Numbers + Texts {}
+fn both[T: Numbers + Texts](items: T) -> i32 { 0 }
+=> main:3 error[TYP-36] `Texts`: `Item` of `Iter` cannot be both `i32` and `String`
+=> main:4 error[TYP-36] `Texts`: `Item` of `Iter` cannot be both `i32` and `String`
+
+trait Numbers: Iter[Item = i32] {}
+trait Deeper: Numbers {}
+trait Other: Deeper + Iter[Item = String] {}
+fn other[T: Deeper + Iter[Item = String]](items: T) -> i32 { 0 }
+fn same[T: Deeper + Iter[Item = i32]](items: T) -> i32 { 0 }
+=> main:3 error[TYP-36] `Iter[Item = String]`: `Item` of `Iter` cannot be both `i32` and `String`
+=> main:4 error[TYP-36] `Iter[Item = String]`: `Item` of `Iter` cannot be both `i32` and `String`
+
+trait Wrong: Iter[Thing = i32] {}
+trait Twice: Iter[Item = i32, Item = String] {}
+trait Itself: Iter[Item = Self.Item] {}
+trait Unknown: Iter[Item = Nothing] {}
+trait NoKey: Iter[Item = Self.Key] {}
+=> main:1 error[TYP-34] `Thing`: the trait `Iter` has no type called `Thing`
+=> main:2 error[TYP-34] `Item`: `Item` of `Iter` is already fixed for this type parameter
+=> main:3 error[TYP-34] `Self.Item`: `Self.Item` stands for itself
+=> main:4 error[MOD-24] `Nothing`: there is no type called `Nothing` here
+=> main:5 error[TYP-34] `Self.Key`: `Self.Key` does not exist, because no trait of this type parameter has it
+
+trait Numbers: Iter[Item = i32] {}
+fn text[T: Numbers](items: T) -> String {
+  for item in items { return item }
+  ""
+}
+=> main:3 error[TYP-15] `item`: this should be `String`, but is `i32` [line 2: the type of the result]

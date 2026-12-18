@@ -23,14 +23,14 @@ Step 4 has these parts, in this order:
 
 | Part | What works afterwards | Status |
 |---|---|---|
-| 1. Traits | `trait`, `impl`, `[T: Show]`, functions with a body in a trait, `trait Ord: Eq`, `type Item` | A required trait cannot fix a type, as in `trait Numbers: Iter[Item = i32]` |
+| 1. Traits | `trait`, `impl`, `[T: Show]`, functions with a body in a trait, `trait Ord: Eq`, `type Item` | done |
 | 2. Standard traits | `==`, `<`, and `+` on all types that implement them, `==` for text, and `deriving (Eq, Ord, Debug)` | done |
 | 3. Text | `"${order}"`, ordering text, functions such as `i32.parse`, and every failure with `Display` can leave `main` | done |
 | 4. Variables and loops | `let mut`, assignments, `while`, `while let`, `break`, `continue`, `return`, and `let` outside of functions | done |
 | 5. Arrays | `[1, 2]`, `items[i]`, `items[i] = x`, `map`, `filter` | Changing an element copies the array each time, which is slow in loops |
 | 6. `for` | Ranges, arrays, lists, and all types with `Iter` | done |
 | 7. `Map` and `Set` | Both, written in Asterion | done |
-| 8. Floating-point numbers and `Char` | `1.5`, `'a'`, and their functions | Literals, calculations, comparisons, and text work. `sqrt`, `round`, `sin`, and similar functions work. `f64.parse` and `f32.parse` work. The conversion from `f64` to `f32` is missing: it has no rule yet |
+| 8. Floating-point numbers and `Char` | `1.5`, `'a'`, and their functions | done |
 | 9. `deriving` for every trait on opaque types | `opaque type Id = i32 deriving (Show)` | done |
 | 10. Templates with a tag | `sql"select ${id}"` | done |
 | 11. `local` and `kept` | The compiler checks what may be kept. Closures can then use `mut` variables from outside | done. A function type inside of another type, as in `List[fn(local Tx) -> i32]`, fits only where the same parameters are `local` |

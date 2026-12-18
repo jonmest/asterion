@@ -2,8 +2,8 @@
 
 use asterion_diag::{Diagnostics, Location, Report};
 use asterion_resolve::{
-    Bound, Derived, Enclosing, FunctionSignature, Generic, ItemKind, Operation, ParamId, Payload,
-    Signature, SignatureKind, TypeDefinition, TypeId,
+    Binding, Bound, Derived, Enclosing, FunctionSignature, Generic, ItemKind, Operation, ParamId,
+    Payload, Signature, SignatureKind, TypeDefinition, TypeId,
 };
 use asterion_span::{ItemId, NodeId};
 use asterion_spec::SpecRule;
@@ -11,7 +11,7 @@ use asterion_spec::SpecRule;
 use crate::checker;
 use crate::context::Context;
 use crate::program::foreign;
-use crate::traits::{bounds, declared, functions, implementations};
+use crate::traits::{bounds, declared, functions, implementations, required};
 use crate::types::parameters;
 use crate::types::ty::{TyId, Types};
 use crate::types::written;
@@ -39,12 +39,7 @@ pub fn check_signature(item: ItemId, signature: &Signature, context: &Context<'_
     let arguments = checker::own_parameters(item, signature, context, &mut types);
     let source = Source::new(signature, &arguments);
     let mut written = Written::new(*context, item, &mut types, &mut diagnostics);
-    // The trait or implementation around a function checks its own bounds.
-    let outer = enclosing.map_or(0, |enclosing| enclosing.generics);
-    let bounds = signature.generics.iter().skip(outer);
-    let bounds = bounds.flat_map(|generic| &generic.bounds);
-    let bindings = bounds.flat_map(|bound| &bound.bindings);
-    for binding in bindings {
+    for binding in own_bindings(signature) {
         written.ty(binding.ty, source);
     }
     if let SignatureKind::Type(TypeDefinition::Alias(target), _) = &signature.kind {
@@ -83,6 +78,21 @@ pub fn check_signature(item: ItemId, signature: &Signature, context: &Context<'_
     diagnostics
 }
 
+/// The types that the bounds of a declaration fix, as in `Iter[Item = i32]`. The trait or
+/// implementation around a function checks its own bounds.
+fn own_bindings(signature: &Signature) -> Vec<&Binding> {
+    let outer = signature
+        .enclosing
+        .map_or(0, |enclosing| enclosing.generics);
+    let generics = signature.generics.iter().skip(outer);
+    let mut bounds: Vec<&Bound> = generics.flat_map(|generic| &generic.bounds).collect();
+    // The traits after the colon of a trait (TYP-36).
+    if let SignatureKind::Trait(declared) = &signature.kind {
+        bounds.extend(&declared.required);
+    }
+    bounds.iter().flat_map(|bound| &bound.bindings).collect()
+}
+
 /// Whether the compiler wrote an implementation for a type or trait with a mistake, which has a
 /// message already.
 fn is_derived_from_mistake(item: ItemId, signature: &Signature, context: &Context<'_>) -> bool {
@@ -103,6 +113,10 @@ fn check_generics(
     context: &Context<'_>,
     diagnostics: &mut Diagnostics,
 ) {
+    // The only type parameter of a trait is `Self`, and `declared` checks its bounds.
+    if let SignatureKind::Trait(_) = signature.kind {
+        return;
+    }
     let enclosing = signature.enclosing;
     // The trait or implementation around a function checks its own type parameters.
     let outer = enclosing.map_or(0, |enclosing| enclosing.generics);
@@ -118,6 +132,10 @@ fn check_generics(
         let is_unused = is_in_implementation && !parameters::is_type(signature, parameter);
         let is_row = parameters::is_row_in(signature, parameter, context) || is_unused;
         let mut problem = problem_of_generic(generic, &signature.kind, context);
+        if problem.is_none() {
+            let conflict = required::conflict(item, signature, &generic.bounds, parameter, context);
+            problem = conflict.map(|(node, message)| (node, SpecRule::TYP_36, message));
+        }
         if problem.is_none() && !is_row {
             problem = bound_of_type(generic, context);
         }

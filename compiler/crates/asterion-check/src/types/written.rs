@@ -2,20 +2,17 @@
 
 use asterion_diag::{Diagnostics, ErrorReported, Location, Report, ice};
 use asterion_resolve::{
-    EffectRef, FunctionSignature, Generic, Located, ParamId, Row, Signature, TypeDefinition,
-    TypeId, TypeRef,
+    EffectRef, FunctionSignature, Generic, Located, Row, Signature, TypeDefinition, TypeId, TypeRef,
 };
 use asterion_span::{Arena, ItemId, NodeId, Symbol, UnorderedMap};
 use asterion_spec::SpecRule;
 
 use crate::code::calls;
 use crate::context::{Context, Declared};
-use crate::traits::bounds;
-use crate::traits::bounds::Known;
 use crate::types::limits::{ALIAS_DEPTH, ALIASES, TYPE_DEPTH, TYPE_SIZE};
 use crate::types::modes::Parameters;
 use crate::types::parameters;
-use crate::types::ty::{self, Associated, Ty, TyId, Types};
+use crate::types::ty::{self, Ty, TyId, Types};
 
 /// Turns types as they are written into complete types.
 ///
@@ -26,17 +23,24 @@ pub(crate) struct Written<'program, 'state> {
     pub(super) types: &'state mut Types,
     diagnostics: &'state mut Diagnostics,
     /// The declaration that is checked.
-    item: ItemId,
+    pub(super) item: ItemId,
     /// The aliases that are being replaced, from the outside to the inside.
     aliases: Vec<ItemId>,
     /// How many aliases were replaced.
     count: usize,
     /// The associated types that are being replaced by what a bound says.
-    fixed: Vec<(ParamId, Symbol)>,
+    pub(super) fixed: Vec<Replaced>,
     /// The node that is responsible for problems, while an alias is replaced.
     pub(super) origin: Option<NodeId>,
     /// For the types seen so far, which of their type parameters stand for effects.
     pub(super) rows: UnorderedMap<ItemId, Box<[bool]>>,
+}
+
+/// An associated type of a type that is being replaced by what a bound says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct Replaced {
+    pub(super) of: TyId,
+    pub(super) name: Symbol,
 }
 
 /// A list of written types, and what its type parameters stand for.
@@ -62,7 +66,7 @@ impl<'source> Source<'source> {
     }
 
     /// The same, for a type that a bound mentions.
-    fn of_bounds(self) -> Self {
+    pub(super) fn of_bounds(self) -> Self {
         Self {
             written: self.in_bounds,
             ..self
@@ -167,67 +171,6 @@ impl<'program, 'state> Written<'program, 'state> {
             }
             TypeRef::Row(_) => self.unexpected_row(node),
         }
-    }
-
-    /// `Self.Item` in an implementation that gets `Item` from a required trait.
-    // [TYP-34]
-    fn chosen(&mut self, of: TyId, implementation: ItemId, name: Symbol, node: NodeId) -> TyId {
-        match bounds::required_with(implementation, name, &self.context) {
-            Ok(by) => self.add(Ty::Associated(Associated { of, by, name }), node),
-            Err(problem) => {
-                let message = problem.message(name, &self.context);
-                let error = self.error(SpecRule::TYP_34, node, message);
-                self.types.error(error)
-            }
-        }
-    }
-
-    // [TYP-34]
-    fn associated(
-        &mut self,
-        param: ParamId,
-        name: Symbol,
-        source: Source<'_>,
-        node: NodeId,
-    ) -> TyId {
-        let position = param.position();
-        let found = (
-            source.generics.get(position),
-            source.arguments.get(position),
-        );
-        let (Some(generic), Some(of)) = found else {
-            return self.broken(node, "a type parameter has no argument");
-        };
-        let traits = bounds::traits_with(&generic.bounds, name, &self.context);
-        let problem = match traits[..] {
-            [] => "does not exist, because no trait of this type parameter has it".to_owned(),
-            [by] => match bounds::known(&generic.bounds, by, name, &self.context) {
-                Known::Open => {
-                    let of = *of;
-                    return self.add(Ty::Associated(Associated { of, by, name }), node);
-                }
-                // `I: Iter[Item = I.Item]`
-                Known::Fixed(_) if self.fixed.contains(&(param, name)) => {
-                    "stands for itself".to_owned()
-                }
-                Known::Fixed(ty) => {
-                    self.fixed.push((param, name));
-                    // The bounds are in the signature, also when the type is written in code.
-                    let ty = self.ty(ty, source.of_bounds());
-                    self.fixed.pop();
-                    return ty;
-                }
-            },
-            [first, second, ..] => {
-                let names = [first, second].map(|of| self.context.text(of.name));
-                let [first, second] = names;
-                format!("can be the type of `{first}` or of `{second}`")
-            }
-        };
-        let (of, name) = (self.context.text(generic.name), self.context.text(name));
-        let message = format!("`{of}.{name}` {problem}");
-        let error = self.error(SpecRule::TYP_34, node, message);
-        self.types.error(error)
     }
 
     fn all(&mut self, types: &[TypeId], source: Source<'_>) -> Box<[TyId]> {
@@ -409,7 +352,7 @@ impl<'program, 'state> Written<'program, 'state> {
         ty
     }
 
-    fn add(&mut self, ty: Ty, node: NodeId) -> TyId {
+    pub(super) fn add(&mut self, ty: Ty, node: NodeId) -> TyId {
         let id = self.types.add(ty);
         if self.types.depth(id) <= TYPE_DEPTH && self.types.size(id) <= TYPE_SIZE {
             return id;
@@ -438,7 +381,7 @@ impl<'program, 'state> Written<'program, 'state> {
         self.types.error(error)
     }
 
-    fn broken(&mut self, node: NodeId, message: &str) -> TyId {
+    pub(super) fn broken(&mut self, node: NodeId, message: &str) -> TyId {
         let place = self.place(self.origin.unwrap_or(node));
         let error = ice!(self.diagnostics, place, "{message}");
         self.types.error(error)
