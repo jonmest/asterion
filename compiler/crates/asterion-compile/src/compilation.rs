@@ -15,10 +15,14 @@ use crate::trust::Audited;
 const PRELUDE: &str = include_str!("../../../../stdlib/src/prelude.ast");
 
 /// The other modules of the standard library.
-const LIBRARY: [(&str, &str); 23] = [
+const LIBRARY: [(&str, &str); 24] = [
     ("std/list", include_str!("../../../../stdlib/src/list.ast")),
     ("std/map", include_str!("../../../../stdlib/src/map.ast")),
     ("std/set", include_str!("../../../../stdlib/src/set.ast")),
+    (
+        "std/decimal",
+        include_str!("../../../../stdlib/src/decimal.ast"),
+    ),
     (
         "std/array",
         include_str!("../../../../stdlib/src/array.ast"),

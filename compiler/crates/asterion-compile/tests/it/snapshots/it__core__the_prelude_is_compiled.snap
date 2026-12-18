@@ -662,6 +662,401 @@ fn impl Iter for Set[T].next[T](#0 self: Set[T], #1 state: (Array[T], usize)) {
     false => Option[(T, (Array[T], usize))].None { }
   }
 }
+fn impl Eq for DecimalError.eq(#0 self: DecimalError, #1 other: DecimalError) match #0 {
+  TooManyPlaces{} => match #1 {
+    TooManyPlaces{} => true
+  }
+}
+fn impl Debug for DecimalError.debug(#0 self: DecimalError) match #0 {
+  TooManyPlaces{} => join("TooManyPlaces")
+}
+fn impl Display for DecimalError.display(#0 self: DecimalError) "this number has more decimal places"
+fn zero() Decimal { negative: false, digits: List[i32].of(), places: 0usize }
+fn from(#0 number: i64) match try #1 handler: Fail[ParseError] parse(join(i64.text(#0))) with #1 {
+  Ok{_0: #2 decimal: Decimal} => #2
+  Err{_0: _} => zero()
+}
+fn parse(#0 text: String) does Fail[ParseError] {
+  let #1 characters: Array[Char] = chars(#0)
+  let #2 negative: Bool = match usize.greater(len[Char](#1), 0usize) {
+    true => Char.equal(array_element(#1, 0usize), '-')
+    false => false
+  }
+  let mut #3 position: usize = match #2 {
+    true => 1usize
+    false => 0usize
+  }
+  let mut #4 digits: List[i32] = List[i32].of()
+  let mut #5 whole: i32 = 0i32
+  let mut #6 places: usize = 0usize
+  let mut #7 after_point: Bool = false
+  loop0 match usize.less(#3, len[Char](#1)) {
+    true => {
+      let #8 character: Char = array_element(#1, #3)
+      match Char.equal(#8, '.') {
+        true => {
+          match match #7 {
+            true => true
+            false => i32.equal(#5, 0i32)
+          } {
+            true => perform Fail[ParseError].raise(ParseError.NotANumber { })
+            false => ()
+          }
+          #7 = true
+          ()
+        }
+        false => match digit(#8) {
+          Some{_0: #9 found: i32} => {
+            #4 = List[i32].of(#9).before(#4)
+            match #7 {
+              true => {
+                #6 = usize.add(#6, 1usize)
+                ()
+              }
+              false => {
+                #5 = i32.add(#5, 1i32)
+                ()
+              }
+            }
+          }
+          None{} => perform Fail[ParseError].raise(ParseError.NotANumber { })
+        }
+      }
+      #3 = usize.add(#3, 1usize)
+      ()
+    }
+    false => break loop0
+  }
+  match match i32.equal(#5, 0i32) {
+    true => true
+    false => match #7 {
+      true => usize.equal(#6, 0usize)
+      false => false
+    }
+  } {
+    true => perform Fail[ParseError].raise(ParseError.NotANumber { })
+    false => ()
+  }
+  normal(#2, #4, #6)
+}
+fn decimal_places(#0 value: Decimal) #0.places
+fn with_places(#0 value: Decimal, #1 places: usize) does Fail[DecimalError] {
+  match usize.greater(#0.places, #1) {
+    true => perform Fail[DecimalError].raise(DecimalError.TooManyPlaces { })
+    false => ()
+  }
+  text(#0, #1)
+}
+fn impl Add for Decimal.add(#0 self: Decimal, #1 other: Decimal) {
+  let #2 places: usize = match usize.greater(#0.places, #1.places) {
+    true => #0.places
+    false => #1.places
+  }
+  let #3 mine: List[i32] = with_zeros(#0.digits, usize.subtract(#2, #0.places))
+  let #4 theirs: List[i32] = with_zeros(#1.digits, usize.subtract(#2, #1.places))
+  match Bool.equal(#0.negative, #1.negative) {
+    true => normal(#0.negative, add_digits(#3, #4), #2)
+    false => match impl Eq for Ordering.eq(compare_digits(#3, #4), Ordering.Less { }) {
+      true => normal(#1.negative, subtract_digits(#4, #3), #2)
+      false => normal(#0.negative, subtract_digits(#3, #4), #2)
+    }
+  }
+}
+fn impl Neg for Decimal.neg(#0 self: Decimal) normal(not(#0.negative), #0.digits, #0.places)
+fn impl Sub for Decimal.sub(#0 self: Decimal, #1 other: Decimal) impl Add for Decimal.add(#0, impl Neg for Decimal.neg(#1))
+fn impl Mul for Decimal.mul(#0 self: Decimal, #1 other: Decimal) {
+  let #2 digits: List[i32] = multiply_digits(#0.digits, #1.digits)
+  normal(Bool.not_equal(#0.negative, #1.negative), #2, usize.add(#0.places, #1.places))
+}
+fn impl Eq for Decimal.eq(#0 self: Decimal, #1 other: Decimal) match match Bool.equal(#0.negative, #1.negative) {
+  true => usize.equal(#0.places, #1.places)
+  false => false
+} {
+  true => impl Eq for List[T].eq[i32] by {impl Eq for i32}(#0.digits, #1.digits)
+  false => false
+}
+fn impl Ord for Decimal.compare(#0 self: Decimal, #1 other: Decimal) match Bool.not_equal(#0.negative, #1.negative) {
+  true => match #0.negative {
+    true => Ordering.Less { }
+    false => Ordering.Greater { }
+  }
+  false => {
+    let #2 places: usize = match usize.greater(#0.places, #1.places) {
+      true => #0.places
+      false => #1.places
+    }
+    let #3 mine: List[i32] = with_zeros(#0.digits, usize.subtract(#2, #0.places))
+    let #4 theirs: List[i32] = with_zeros(#1.digits, usize.subtract(#2, #1.places))
+    match #0.negative {
+      true => compare_digits(#4, #3)
+      false => compare_digits(#3, #4)
+    }
+  }
+}
+fn impl Display for Decimal.display(#0 self: Decimal) text(#0, #0.places)
+fn impl Debug for Decimal.debug(#0 self: Decimal) text(#0, #0.places)
+fn text(#0 value: Decimal, #1 places: usize) {
+  let mut #2 digits: List[i32] = reverse(with_zeros(#0.digits, usize.subtract(#1, #0.places)))
+  let mut #3 count: usize = length(#2)
+  loop0 match usize.less(#3, usize.add(#1, 1usize)) {
+    true => {
+      #2 = List[i32].of(0i32).before(#2)
+      #3 = usize.add(#3, 1usize)
+      ()
+    }
+    false => break loop0
+  }
+  let mut #4 result: String = match #0.negative {
+    true => "-"
+    false => ""
+  }
+  let mut #5 left: usize = #3
+  {
+    let #6 items: List[i32] = #2
+    let mut #7 state: List[i32] = impl Iter for List[T].start[i32](#6)
+    loop1 match impl Iter for List[T].next[i32](#6, #7) {
+      Some{_0: (#9 digit: i32, #8 next: List[i32])} => {
+        #7 = #8
+        {
+          match usize.equal(#5, #1) {
+            true => {
+              #4 = join(#4, ".")
+              ()
+            }
+            false => ()
+          }
+          #4 = join(#4, i32.text(#9))
+          #5 = usize.subtract(#5, 1usize)
+          ()
+        }
+      }
+      _ => break loop1
+    }
+  }
+  #4
+}
+fn normal(#0 negative: Bool, #1 digits: List[i32], #2 places: usize) {
+  let mut #3 digits: List[i32] = #1
+  let mut #4 places: usize = #2
+  loop0 match match match usize.greater(#4, 0usize) {
+    true => i32.equal(first(#3), 0i32)
+    false => false
+  } {
+    true => not(is_empty(#3))
+    false => false
+  } {
+    true => {
+      #3 = rest(#3)
+      #4 = usize.subtract(#4, 1usize)
+      ()
+    }
+    false => break loop0
+  }
+  let #5 digits: List[i32] = reverse(without_zeros(reverse(#3)))
+  match is_empty(#5) {
+    true => zero()
+    false => Decimal { negative: #0, digits: #5, places: #4 }
+  }
+}
+fn digit(#0 character: Char) match #0 {
+  '0' => Option[i32].Some { _0: 0i32 }
+  '1' => Option[i32].Some { _0: 1i32 }
+  '2' => Option[i32].Some { _0: 2i32 }
+  '3' => Option[i32].Some { _0: 3i32 }
+  '4' => Option[i32].Some { _0: 4i32 }
+  '5' => Option[i32].Some { _0: 5i32 }
+  '6' => Option[i32].Some { _0: 6i32 }
+  '7' => Option[i32].Some { _0: 7i32 }
+  '8' => Option[i32].Some { _0: 8i32 }
+  '9' => Option[i32].Some { _0: 9i32 }
+  _ => Option[i32].None { }
+}
+fn is_empty(#0 digits: List[i32]) match #0 {
+  Empty{} => true
+  Link{_0: _, _1: #1 others: List[i32]} => {
+    #1
+    false
+  }
+}
+fn first(#0 digits: List[i32]) match #0 {
+  Empty{} => 0i32
+  Link{_0: #1 first: i32, _1: #2 others: List[i32]} => {
+    #2
+    #1
+  }
+}
+fn rest(#0 digits: List[i32]) match #0 {
+  Empty{} => List[i32].of()
+  Link{_0: _, _1: #1 rest: List[i32]} => #1
+}
+fn length(#0 digits: List[i32]) {
+  let mut #1 count: usize = 0usize
+  {
+    let #2 items: List[i32] = #0
+    let mut #3 state: List[i32] = impl Iter for List[T].start[i32](#2)
+    loop0 match impl Iter for List[T].next[i32](#2, #3) {
+      Some{_0: (_, #4 next: List[i32])} => {
+        #3 = #4
+        {
+          #1 = usize.add(#1, 1usize)
+          ()
+        }
+      }
+      _ => break loop0
+    }
+  }
+  #1
+}
+fn reverse(#0 digits: List[i32]) {
+  let mut #1 result: List[i32] = List[i32].of()
+  {
+    let #2 items: List[i32] = #0
+    let mut #3 state: List[i32] = impl Iter for List[T].start[i32](#2)
+    loop0 match impl Iter for List[T].next[i32](#2, #3) {
+      Some{_0: (#5 digit: i32, #4 next: List[i32])} => {
+        #3 = #4
+        {
+          #1 = List[i32].of(#5).before(#1)
+          ()
+        }
+      }
+      _ => break loop0
+    }
+  }
+  #1
+}
+fn without_zeros(#0 digits: List[i32]) {
+  let mut #1 digits: List[i32] = #0
+  loop0 match match i32.equal(first(#1), 0i32) {
+    true => not(is_empty(#1))
+    false => false
+  } {
+    true => {
+      #1 = rest(#1)
+      ()
+    }
+    false => break loop0
+  }
+  #1
+}
+fn with_zeros(#0 digits: List[i32], #1 count: usize) {
+  let mut #2 digits: List[i32] = #0
+  let mut #3 left: usize = match is_empty(#2) {
+    true => 0usize
+    false => #1
+  }
+  loop0 match usize.greater(#3, 0usize) {
+    true => {
+      #2 = List[i32].of(0i32).before(#2)
+      #3 = usize.subtract(#3, 1usize)
+      ()
+    }
+    false => break loop0
+  }
+  #2
+}
+fn add_digits(#0 one: List[i32], #1 other: List[i32]) {
+  let mut #2 one: List[i32] = #0
+  let mut #3 other: List[i32] = #1
+  let mut #4 carry: i32 = 0i32
+  let mut #5 result: List[i32] = List[i32].of()
+  loop0 match match match not(is_empty(#2)) {
+    true => true
+    false => not(is_empty(#3))
+  } {
+    true => true
+    false => i32.greater(#4, 0i32)
+  } {
+    true => {
+      let #6 sum: i32 = i32.add(i32.add(first(#2), first(#3)), #4)
+      #5 = List[i32].of(i32.remainder(#6, 10i32)).before(#5)
+      #4 = i32.divide(#6, 10i32)
+      #2 = rest(#2)
+      #3 = rest(#3)
+      ()
+    }
+    false => break loop0
+  }
+  reverse(#5)
+}
+fn subtract_digits(#0 large: List[i32], #1 small: List[i32]) {
+  let mut #2 large: List[i32] = #0
+  let mut #3 small: List[i32] = #1
+  let mut #4 borrowed: i32 = 0i32
+  let mut #5 result: List[i32] = List[i32].of()
+  loop0 match not(is_empty(#2)) {
+    true => {
+      let #6 difference: i32 = i32.subtract(i32.subtract(first(#2), first(#3)), #4)
+      #4 = match i32.less(#6, 0i32) {
+        true => 1i32
+        false => 0i32
+      }
+      #5 = List[i32].of(i32.add(#6, i32.multiply(#4, 10i32))).before(#5)
+      #2 = rest(#2)
+      #3 = rest(#3)
+      ()
+    }
+    false => break loop0
+  }
+  reverse(without_zeros(#5))
+}
+fn multiply_digits(#0 one: List[i32], #1 other: List[i32]) {
+  let mut #2 result: List[i32] = List[i32].of()
+  let mut #3 shift: usize = 0usize
+  {
+    let #4 items: List[i32] = #1
+    let mut #5 state: List[i32] = impl Iter for List[T].start[i32](#4)
+    loop0 match impl Iter for List[T].next[i32](#4, #5) {
+      Some{_0: (#7 digit: i32, #6 next: List[i32])} => {
+        #5 = #6
+        {
+          #2 = add_digits(#2, with_zeros(times(#0, #7), #3))
+          #3 = usize.add(#3, 1usize)
+          ()
+        }
+      }
+      _ => break loop0
+    }
+  }
+  #2
+}
+fn times(#0 digits: List[i32], #1 digit: i32) {
+  let mut #2 digits: List[i32] = #0
+  let mut #3 carry: i32 = 0i32
+  let mut #4 result: List[i32] = List[i32].of()
+  loop0 match match not(is_empty(#2)) {
+    true => true
+    false => i32.greater(#3, 0i32)
+  } {
+    true => {
+      let #5 product: i32 = i32.add(i32.multiply(first(#2), #1), #3)
+      #4 = List[i32].of(i32.remainder(#5, 10i32)).before(#4)
+      #3 = i32.divide(#5, 10i32)
+      #2 = rest(#2)
+      ()
+    }
+    false => break loop0
+  }
+  reverse(without_zeros(#4))
+}
+fn compare_digits(#0 one: List[i32], #1 other: List[i32]) {
+  let mut #2 result: Ordering = impl Ord for usize.compare(length(#0), length(#1))
+  let mut #3 one: List[i32] = reverse(#0)
+  let mut #4 other: List[i32] = reverse(#1)
+  loop0 match match impl Eq for Ordering.eq(#2, Ordering.Equal { }) {
+    true => not(is_empty(#3))
+    false => false
+  } {
+    true => {
+      #2 = impl Ord for i32.compare(first(#3), first(#4))
+      #3 = rest(#3)
+      #4 = rest(#4)
+      ()
+    }
+    false => break loop0
+  }
+  #2
+}
 fn len[T](#0 items: Array[T]) array_length(#0)
 fn get[T](#0 items: Array[T], #1 position: usize) match usize.less(#1, len[T](#0)) {
   true => Option[T].Some { _0: array_element(#0, #1) }
@@ -2624,6 +3019,40 @@ impl Iter for Set[T][T] {
   type State = (Array[T], usize)
   start = impl Iter for Set[T].start[T]
   next = impl Iter for Set[T].next[T]
+}
+impl Eq for DecimalError {
+  eq = impl Eq for DecimalError.eq
+}
+impl Debug for DecimalError {
+  debug = impl Debug for DecimalError.debug
+}
+impl Display for DecimalError {
+  display = impl Display for DecimalError.display
+}
+impl Add for Decimal {
+  add = impl Add for Decimal.add
+}
+impl Neg for Decimal {
+  neg = impl Neg for Decimal.neg
+}
+impl Sub for Decimal {
+  sub = impl Sub for Decimal.sub
+}
+impl Mul for Decimal {
+  mul = impl Mul for Decimal.mul
+}
+impl Eq for Decimal {
+  eq = impl Eq for Decimal.eq
+}
+impl Ord for Decimal {
+  compare = impl Ord for Decimal.compare
+  Eq = impl Eq for Decimal
+}
+impl Display for Decimal {
+  display = impl Display for Decimal.display
+}
+impl Debug for Decimal {
+  debug = impl Debug for Decimal.debug
 }
 impl Eq for Time {
   eq = impl Eq for i64.eq

@@ -183,6 +183,10 @@ impl SpecRule {
     pub const TYP_47: Self = Self { id: "TYP-47", text: "**Floats:** Arithmetic follows IEEE 754. Comparison does not, so that `x == x` always holds and floats can be sorted and used as keys: `NaN` equals itself and is greater than every other number, and `-0.0` equals `0.0`. Functions such as `sin` MAY differ between targets in the last digits." };
     /// `TYP-53`
     pub const TYP_53: Self = Self { id: "TYP-53", text: "**Reading numbers:** Each type for whole numbers has a function `parse(text: String)`, such as `i32.parse(\"-12\")`. The text consists of an optional `-` and decimal digits, and nothing else. Other text fails with `ParseError.NotANumber`, and a number that does not fit the type with `ParseError.OutOfRange`. `ParseError` is in `std/number`." };
+    /// `TYP-54`
+    pub const TYP_54: Self = Self { id: "TYP-54", text: "**Exact numbers:** `Decimal` in `std/decimal` is a number with decimal places that is exact: `0.1 + 0.2 == 0.3`. It has no largest value. It implements `Add`, `Sub`, `Mul`, `Neg`, `Eq`, `Ord`, `Display`, and `Debug`, and not `Div`, because a division such as `1 / 3` has no exact result." };
+    /// `TYP-55`
+    pub const TYP_55: Self = Self { id: "TYP-55", text: "A `Decimal` has one form: zeros at the end are not kept, so `1.50` and `1.5` are the same value, and `decimal_places()` of both is 1. `Decimal.parse(text)` reads an optional `-`, digits, and optionally `.` and more digits, and fails with `ParseError.NotANumber` for other text. `Decimal.zero()` is 0, and `Decimal.from(n: i64)` is a whole number. `Display` gives the shortest text, such as `1.5`. `with_places(n)` gives text with exactly `n` decimal places, such as `1.50`, and fails with `DecimalError.TooManyPlaces` if the value has more." };
     /// `TYP-48`
     pub const TYP_48: Self = Self { id: "TYP-48", text: "**Bits:** Bit operations are functions (`bit_and`, `bit_or`, `bit_xor`, `bit_not`, `shift_left`, `shift_right`). Shifting by the type's width or more panics." };
     /// `TYP-49`
@@ -572,6 +576,8 @@ impl SpecRule {
         Self::TYP_46,
         Self::TYP_47,
         Self::TYP_53,
+        Self::TYP_54,
+        Self::TYP_55,
         Self::TYP_48,
         Self::TYP_49,
         Self::TYP_50,

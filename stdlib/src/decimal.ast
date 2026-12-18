@@ -1,0 +1,317 @@
+/// Exact numbers with decimal places.
+
+import std/number.{ParseError}
+
+/// A number with decimal places that is exact: `0.1 + 0.2 == 0.3`. It has no largest value.
+///
+/// The digits start with the last one. There are no zeros at either end of them, and zero is not
+/// negative, so each number has one form.
+pub opaque type Decimal = { negative: Bool, digits: List[i32], places: usize }
+
+/// Why a `Decimal` cannot be written as text.
+pub type DecimalError =
+  /// The number has more decimal places than were asked for.
+  | TooManyPlaces
+  deriving (Eq, Debug)
+
+impl Display for DecimalError {
+  fn display(self) -> String { "this number has more decimal places" }
+}
+
+/// 0
+pub fn zero() -> Decimal { Decimal { negative: false, digits: [], places: 0 } }
+
+/// A whole number.
+pub fn from(number: i64) -> Decimal {
+  match try parse("${number}") {
+    Ok(decimal) => decimal
+    Err(_) => zero()
+  }
+}
+
+/// Reads a number such as `12`, `-12`, or `12.50`. Nothing else can be in the text, not even
+/// spaces, and there are digits on both sides of a `.`.
+pub fn parse(text: String) -> Decimal does Fail[ParseError] {
+  let characters = text.chars()
+  let negative = characters.len() > 0 && characters[0] == '-'
+  let mut position = if negative { 1 } else { 0 }
+  let mut digits: List[i32] = []
+  let mut whole = 0
+  let mut places = 0
+  let mut after_point = false
+  while position < characters.len() {
+    let character = characters[position]
+    if character == '.' {
+      if after_point || whole == 0 {
+        Fail.raise(ParseError.NotANumber)
+      }
+      after_point = true
+    } else {
+      match digit(character) {
+        Some(found) => {
+          digits = [found, ..digits]
+          if after_point {
+            places = places + 1
+          } else {
+            whole = whole + 1
+          }
+        }
+        None => Fail.raise(ParseError.NotANumber)
+      }
+    }
+    position = position + 1
+  }
+  if whole == 0 || after_point && places == 0 {
+    Fail.raise(ParseError.NotANumber)
+  }
+  normal(negative, digits, places)
+}
+
+/// How many digits the number has after the `.`. Zeros at the end do not count: `1.50` has one.
+pub fn decimal_places(value: Decimal) -> usize { value.places }
+
+/// The number with exactly `places` digits after the `.`, such as `1.50`.
+pub fn with_places(value: Decimal, places: usize) -> String does Fail[DecimalError] {
+  if value.places > places {
+    Fail.raise(DecimalError.TooManyPlaces)
+  }
+  text(value, places)
+}
+
+impl Add for Decimal {
+  fn add(self, other: Self) -> Self {
+    let places = if self.places > other.places { self.places } else { other.places }
+    let mine = with_zeros(self.digits, places - self.places)
+    let theirs = with_zeros(other.digits, places - other.places)
+    if self.negative == other.negative {
+      normal(self.negative, add_digits(mine, theirs), places)
+    } else if compare_digits(mine, theirs) == Ordering.Less {
+      normal(other.negative, subtract_digits(theirs, mine), places)
+    } else {
+      normal(self.negative, subtract_digits(mine, theirs), places)
+    }
+  }
+}
+
+impl Neg for Decimal {
+  fn neg(self) -> Self { normal(!self.negative, self.digits, self.places) }
+}
+
+impl Sub for Decimal {
+  fn sub(self, other: Self) -> Self { self + -other }
+}
+
+impl Mul for Decimal {
+  fn mul(self, other: Self) -> Self {
+    let digits = multiply_digits(self.digits, other.digits)
+    normal(self.negative != other.negative, digits, self.places + other.places)
+  }
+}
+
+impl Eq for Decimal {
+  fn eq(self, other: Self) -> Bool {
+    self.negative == other.negative && self.places == other.places && self.digits == other.digits
+  }
+}
+
+impl Ord for Decimal {
+  fn compare(self, other: Self) -> Ordering {
+    if self.negative != other.negative {
+      if self.negative { Ordering.Less } else { Ordering.Greater }
+    } else {
+      let places = if self.places > other.places { self.places } else { other.places }
+      let mine = with_zeros(self.digits, places - self.places)
+      let theirs = with_zeros(other.digits, places - other.places)
+      if self.negative { compare_digits(theirs, mine) } else { compare_digits(mine, theirs) }
+    }
+  }
+}
+
+impl Display for Decimal {
+  fn display(self) -> String { text(self, self.places) }
+}
+
+impl Debug for Decimal {
+  fn debug(self) -> String { text(self, self.places) }
+}
+
+/// The number as text with `places` digits after the `.`, which are at least as many as it has.
+fn text(value: Decimal, places: usize) -> String {
+  let mut digits = reverse(with_zeros(value.digits, places - value.places))
+  let mut count = length(digits)
+  // There is at least one digit before the `.`.
+  while count < places + 1 {
+    digits = [0, ..digits]
+    count = count + 1
+  }
+  let mut result = if value.negative { "-" } else { "" }
+  let mut left = count
+  for digit in digits {
+    if left == places {
+      result = "${result}."
+    }
+    result = "${result}${digit}"
+    left = left - 1
+  }
+  result
+}
+
+/// A number in its one form: without zeros at the ends, and zero is not negative.
+fn normal(negative: Bool, digits: List[i32], places: usize) -> Decimal {
+  let mut digits = digits
+  let mut places = places
+  while places > 0 && first(digits) == 0 && !is_empty(digits) {
+    digits = rest(digits)
+    places = places - 1
+  }
+  let digits = reverse(without_zeros(reverse(digits)))
+  if is_empty(digits) {
+    zero()
+  } else {
+    Decimal { negative, digits, places }
+  }
+}
+
+fn digit(character: Char) -> Option[i32] {
+  match character {
+    '0' => Some(0)
+    '1' => Some(1)
+    '2' => Some(2)
+    '3' => Some(3)
+    '4' => Some(4)
+    '5' => Some(5)
+    '6' => Some(6)
+    '7' => Some(7)
+    '8' => Some(8)
+    '9' => Some(9)
+    _ => None
+  }
+}
+
+fn is_empty(digits: List[i32]) -> Bool {
+  match digits {
+    [] => true
+    [_, ..others] => { let _ = others
+      false }
+  }
+}
+
+/// The first digit, or 0 if there is none.
+fn first(digits: List[i32]) -> i32 {
+  match digits {
+    [] => 0
+    [first, ..others] => { let _ = others
+      first }
+  }
+}
+
+fn rest(digits: List[i32]) -> List[i32] {
+  match digits {
+    [] => []
+    [_, ..rest] => rest
+  }
+}
+
+fn length(digits: List[i32]) -> usize {
+  let mut count = 0
+  for _ in digits {
+    count = count + 1
+  }
+  count
+}
+
+fn reverse(digits: List[i32]) -> List[i32] {
+  let mut result: List[i32] = []
+  for digit in digits {
+    result = [digit, ..result]
+  }
+  result
+}
+
+/// The digits without the zeros that they start with.
+fn without_zeros(digits: List[i32]) -> List[i32] {
+  let mut digits = digits
+  while first(digits) == 0 && !is_empty(digits) {
+    digits = rest(digits)
+  }
+  digits
+}
+
+/// The digits of a number times 10 to the power of `count`. Zero keeps its one form.
+fn with_zeros(digits: List[i32], count: usize) -> List[i32] {
+  let mut digits = digits
+  let mut left = if is_empty(digits) { 0 } else { count }
+  while left > 0 {
+    digits = [0, ..digits]
+    left = left - 1
+  }
+  digits
+}
+
+fn add_digits(one: List[i32], other: List[i32]) -> List[i32] {
+  let mut one = one
+  let mut other = other
+  let mut carry = 0
+  let mut result: List[i32] = []
+  while !is_empty(one) || !is_empty(other) || carry > 0 {
+    let sum = first(one) + first(other) + carry
+    result = [sum % 10, ..result]
+    carry = sum / 10
+    one = rest(one)
+    other = rest(other)
+  }
+  reverse(result)
+}
+
+/// `large - small`, where `large` is not the smaller one.
+fn subtract_digits(large: List[i32], small: List[i32]) -> List[i32] {
+  let mut large = large
+  let mut small = small
+  let mut borrowed = 0
+  let mut result: List[i32] = []
+  while !is_empty(large) {
+    let difference = first(large) - first(small) - borrowed
+    borrowed = if difference < 0 { 1 } else { 0 }
+    result = [difference + borrowed * 10, ..result]
+    large = rest(large)
+    small = rest(small)
+  }
+  reverse(without_zeros(result))
+}
+
+fn multiply_digits(one: List[i32], other: List[i32]) -> List[i32] {
+  let mut result: List[i32] = []
+  let mut shift = 0
+  for digit in other {
+    result = add_digits(result, with_zeros(times(one, digit), shift))
+    shift = shift + 1
+  }
+  result
+}
+
+/// The digits of a number times one digit.
+fn times(digits: List[i32], digit: i32) -> List[i32] {
+  let mut digits = digits
+  let mut carry = 0
+  let mut result: List[i32] = []
+  while !is_empty(digits) || carry > 0 {
+    let product = first(digits) * digit + carry
+    result = [product % 10, ..result]
+    carry = product / 10
+    digits = rest(digits)
+  }
+  reverse(without_zeros(result))
+}
+
+/// Compares two numbers by their digits, which have no zeros at the front.
+fn compare_digits(one: List[i32], other: List[i32]) -> Ordering {
+  let mut result = length(one).compare(length(other))
+  let mut one = reverse(one)
+  let mut other = reverse(other)
+  while result == Ordering.Equal && !is_empty(one) {
+    result = first(one).compare(first(other))
+    one = rest(one)
+    other = rest(other)
+  }
+  result
+}

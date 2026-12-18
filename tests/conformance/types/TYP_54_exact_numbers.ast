@@ -1,0 +1,38 @@
+import std/decimal.{Decimal}
+
+fn exact(text: String) -> Decimal {
+  match try Decimal.parse(text) {
+    Ok(decimal) => decimal
+    Err(_) => panic("${text} is not a number")
+  }
+}
+
+test "decimal numbers are exact" {
+  assert(exact("0.1") + exact("0.2") == exact("0.3"))
+  assert(exact("19.99") * exact("3") == exact("59.97"))
+  assert(exact("1") - exact("0.01") == exact("0.99"))
+  assert(exact("0.1") * exact("0.1") == exact("0.01"))
+}
+
+test "there is no largest number" {
+  let large = exact("123456789012345678901234567890")
+  assert("${large + large}" == "246913578024691357802469135780")
+  assert("${large * large}" == "15241578753238836750495351562536198787501905199875019052100")
+  assert("${large - large - exact("1")}" == "-1")
+}
+
+test "numbers below zero" {
+  assert(exact("1.5") + exact("-2.25") == exact("-0.75"))
+  assert(exact("-1.5") + exact("2.25") == exact("0.75"))
+  assert(exact("-1.5") - exact("2.25") == exact("-3.75"))
+  assert(exact("-1.5") * exact("-2") == exact("3"))
+  assert(exact("-1.5") * exact("2") == exact("-3"))
+  assert(-exact("1.5") == exact("-1.5") && -exact("0") == exact("0"))
+}
+
+test "numbers have an order" {
+  assert(exact("1.5") < exact("1.51") && exact("-1.51") < exact("-1.5"))
+  assert(exact("-0.01") < exact("0") && exact("0") < exact("0.01"))
+  assert(exact("10") > exact("9.999") && exact("2") >= exact("2.0"))
+  assert(exact("100") > exact("99") && exact("0.5") <= exact("0.50"))
+}

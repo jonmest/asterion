@@ -1,0 +1,41 @@
+import std/decimal.{Decimal, DecimalError}
+import std/number.{ParseError}
+
+fn exact(text: String) -> Decimal {
+  match try Decimal.parse(text) {
+    Ok(decimal) => decimal
+    Err(_) => panic("${text} is not a number")
+  }
+}
+
+test "zeros at the end are not kept" {
+  assert(exact("1.50") == exact("1.5") && exact("1.50").decimal_places() == 1)
+  assert(exact("3.00").decimal_places() == 0 && exact("0.125").decimal_places() == 3)
+  assert((exact("0.5") + exact("0.5")).decimal_places() == 0)
+  assert((exact("2.5") * exact("4")).decimal_places() == 0)
+  assert(exact("-0.00") == Decimal.zero() && exact("007") == exact("7"))
+}
+
+test "the text is the shortest one" {
+  assert("${exact("1.50")}" == "1.5" && "${exact("-0.050")}" == "-0.05")
+  assert("${exact("100")}" == "100" && "${Decimal.zero()}" == "0" && "${exact("-0")}" == "0")
+  assert("${Decimal.from(-12)}" == "-12" && Decimal.from(7) == exact("7"))
+  assert("${Decimal.from(-9_223_372_036_854_775_808)}" == "-9223372036854775808")
+}
+
+test "text with a number of decimal places" {
+  assert((try exact("1.5").with_places(2)) == Ok("1.50"))
+  assert((try exact("12").with_places(2)) == Ok("12.00"))
+  assert((try exact("-0.5").with_places(3)) == Ok("-0.500"))
+  assert((try Decimal.zero().with_places(0)) == Ok("0"))
+  assert((try exact("1.505").with_places(2)) == Err(DecimalError.TooManyPlaces))
+}
+
+fn is_number(text: String) -> Bool { (try Decimal.parse(text)) != Err(ParseError.NotANumber) }
+
+test "everything else is not a number" {
+  assert(is_number("12") && is_number("-12.5") && is_number("0.0"))
+  assert(!is_number("") && !is_number("-") && !is_number(".5") && !is_number("5."))
+  assert(!is_number("1.2.3") && !is_number("1,5") && !is_number(" 1") && !is_number("1e5"))
+  assert(!is_number("+1") && !is_number("--1") && !is_number("1_000") && !is_number("-.5"))
+}
