@@ -352,6 +352,40 @@ fn audit_does_not_count_effects_inside_an_opaque_type() {
 
 // [PKG-12]
 #[test]
+fn audit_counts_the_types_that_inherited_functions_use() {
+    let compilation = compile(
+        "//! package: shop -> numbers, base\n\
+         //! file: main\nfn main() -> Unit {}\n\
+         //! package: numbers -> base\n\
+         //! file: lib\n\
+         import base with Make, Take\n\n\
+         pub opaque type Id = i32 deriving (Make)\n\
+         pub type Work = { value: i32 }\n\
+         impl Take for Work {}\n\
+         //! package: base\n\
+         //! file: lib\n\
+         import std/files with Files\n\
+         import std/clock with Clock\n\n\
+         pub trait Make {\n\
+           type Action\n\
+           fn make(self) -> Self.Action\n\
+         }\n\
+         impl Make for i32 {\n\
+           type Action = fn() -> Unit does Files\n\
+           fn make(self) -> Self.Action { fn() { () } }\n\
+         }\n\
+         pub trait Take {\n\
+           fn take[I: Iter[Item = fn() -> Unit does Clock]](self, items: I) -> Unit { () }\n\
+         }\n",
+    );
+    assert_eq!(program::problems(&compilation), Vec::<String>::new());
+    let mut audit = compilation.audit.into_iter();
+    let numbers = audit.find(|package| package.name == "numbers").unwrap();
+    assert_eq!(numbers.effects, ["Clock", "Files"]);
+}
+
+// [PKG-12]
+#[test]
 fn audit_counts_the_functions_that_an_implementation_does_not_write_itself() {
     let base = "//! package: base\n\
                 //! file: lib\n\

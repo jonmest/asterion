@@ -1,6 +1,7 @@
 //! What the dependencies of a program can do (PKG-11, PKG-12).
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::mem;
 
 use asterion_check::Context;
 use asterion_resolve::{
@@ -33,6 +34,9 @@ pub(crate) fn audit<'program>(
 ) -> Audit {
     let mut effects: BTreeMap<PackageId, BTreeSet<String>> = BTreeMap::new();
     let mut foreign = BTreeSet::new();
+    let declarations: Vec<_> = declarations.collect();
+    let written = declarations.iter().map(|(_, signature)| *signature);
+    let written: Vec<_> = written.filter(|signature| is_written(signature)).collect();
     for (id, signature) in declarations {
         let package = modules.package_of(id.file);
         let Some(item) = project.item(id) else {
@@ -44,7 +48,7 @@ pub(crate) fn audit<'program>(
         if !is_public_signature(project, context, id, signature) {
             continue;
         }
-        let used = collect_effects(project, context, id, signature);
+        let used = collect_effects(project, context, id, signature, &written);
         if !used.is_empty() {
             effects.entry(package).or_default().extend(used);
         }
@@ -137,6 +141,7 @@ fn collect_effects(
     context: &Context<'_>,
     id: ItemId,
     signature: &Signature,
+    written: &[&Signature],
 ) -> BTreeSet<String> {
     let mut found = UsedEffects::default();
     for generic in &signature.generics {
@@ -182,6 +187,10 @@ fn collect_effects(
                 &mut found,
             );
             collect_inherited(project, context, implementation, &mut found);
+            let chosen = chosen_inside(context, signature, written);
+            for (other, types) in chosen {
+                collect_bindings(project, context, other, types, &mut found);
+            }
         }
         // The functions that use the name have its effects in their own rows.
         SignatureKind::Test | SignatureKind::EffectName(_) | SignatureKind::Unsupported => {}
@@ -220,6 +229,59 @@ fn collect_inherited(
             collect_bindings(project, context, signature, &bound.bindings, found);
         }
     }
+}
+
+/// Whether the signature is that of an implementation that someone wrote.
+fn is_written(signature: &Signature) -> bool {
+    matches!(&signature.kind, SignatureKind::Impl(implementation) if implementation.inside.is_none())
+}
+
+/// The types that an implementation from `deriving` on an `opaque` type takes over: those that
+/// the implementations of the same trait choose which can be the one of the type inside. Which
+/// one it is exactly is only known to the type checker, so more can be found than are used.
+fn chosen_inside<'program>(
+    context: &Context<'_>,
+    signature: &Signature,
+    written: &[&'program Signature],
+) -> Vec<(&'program Signature, &'program [Binding])> {
+    let SignatureKind::Impl(derived) = &signature.kind else {
+        return Vec::new();
+    };
+    let Some(inside) = derived.inside else {
+        return Vec::new();
+    };
+    let alias_of = |item| shapes::alias_of(context.signatures, item);
+    let mut own = signature.clone();
+    let inside = shapes::expand(&mut own, inside, &alias_of);
+    let inside = &own.types[inside].content;
+    let mut chosen = Vec::new();
+    for other in written {
+        let SignatureKind::Impl(implementation) = &other.kind else {
+            continue;
+        };
+        let mut expanded = (*other).clone();
+        let target = shapes::expand(&mut expanded, implementation.target, &alias_of);
+        let target = &expanded.types[target].content;
+        if implementation.of == derived.of && can_be(inside, target) {
+            chosen.push((*other, implementation.types.as_slice()));
+        }
+    }
+    chosen
+}
+
+/// Whether an implementation for `target` can be the one for the type `inside`, going by the
+/// outermost part of the two types.
+fn can_be(inside: &TypeRef, target: &TypeRef) -> bool {
+    if matches!(target, TypeRef::Param(_)) {
+        return true;
+    }
+    if let (TypeRef::Named(one, _), TypeRef::Named(other, _)) = (inside, target) {
+        return one == other;
+    }
+    if let (TypeRef::Primitive(one), TypeRef::Primitive(other)) = (inside, target) {
+        return one == other;
+    }
+    mem::discriminant(inside) == mem::discriminant(target)
 }
 
 /// Adds the effects in the types that bounds or implementations choose.
