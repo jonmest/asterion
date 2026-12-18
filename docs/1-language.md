@@ -208,6 +208,7 @@ foreign = ["ui"]
 - A folder whose `asterion.toml` has `[workspace]` with `packages = ["shop", "shop_api"]` is a **workspace**. Its packages share one `asterion.lock`, and `asterion test` there runs the tests of each.
 - Nothing from a package runs when it is fetched or built.
 - A package with `extern` declarations can do what its types do not show. The program has to name it under `[trust]`. `asterion audit` lists what each dependency can do.
+- `asterion build` writes `dist/build.json` next to the program. It lists the system effects of `main`, which is everything the program can do, every package with its commit and content hash, one hash of all that the build read, and the hash of each file that it wrote. The same input gives the same bytes on every machine, so a build can be checked by building it again.
 - `asterion publish --check --against <folder>` compares a package with an earlier state of it, and says which number of the version has to rise. `asterion update` does the same before it moves a dependency to another commit.
 
 A package can sort its modules into **layers**. A module then imports only from its own layer and from the layers that its layer uses:
