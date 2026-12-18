@@ -115,36 +115,51 @@ impl<'program, 'state> Shapes<'program, 'state> {
             visited: Vec::new(),
             given: Vec::new(),
         };
-        for parameter in parameters {
-            shapes.give(*parameter);
+        // A function gives its result only if foreign code can call it, which can need a value
+        // that another parameter gives. So the parameters are read until nothing is added.
+        loop {
+            let before = shapes.given.len();
+            for parameter in parameters {
+                shapes.visited.clear();
+                shapes.give(*parameter);
+            }
+            if shapes.given.len() == before {
+                break;
+            }
         }
         shapes.visited.clear();
         shapes
     }
 
     /// Notes the type parameters that foreign code gets values of when it gets a value of the type
-    /// `ty`: those of its parts, and of the results of the functions in it, which it can call.
+    /// `ty`: those of its parts, and of the results of the functions in it that it can call.
     fn give(&mut self, ty: TyId) {
         if self.visited.contains(&ty) || self.visited.len() >= VISITS {
             return;
         }
         self.visited.push(ty);
         let content = self.types.get(ty).clone();
-        if let Ty::Param(id) = content {
-            self.given.push(id);
-        }
-        if let Ty::Function(function) = &content {
-            return self.give(function.result);
-        }
         let declared = match &content {
+            Ty::Param(id) => {
+                if !self.given.contains(id) {
+                    self.given.push(*id);
+                }
+                return;
+            }
+            Ty::Function(function) => {
+                let mut parameters = function.parameters.iter();
+                if parameters.all(|parameter| self.can_make(*parameter)) {
+                    self.give(function.result);
+                }
+                return;
+            }
+            // A value of `T.Item` is not one of `T`.
+            Ty::Associated(_) => return,
             Ty::Named(item, arguments) => self.declared_types(*item, arguments),
             Ty::Error(_)
             | Ty::Primitive(_)
             | Ty::Array(_)
-            | Ty::Param(_)
-            | Ty::Associated(_)
             | Ty::Tuple(_)
-            | Ty::Function(_)
             | Ty::Row(_)
             | Ty::Effect(..)
             | Ty::Variable(_) => None,
@@ -153,6 +168,16 @@ impl<'program, 'state> Shapes<'program, 'state> {
         for part in parts {
             self.give(part);
         }
+    }
+
+    /// Whether foreign code can have a value of the type `ty` without making up a value of a type
+    /// parameter.
+    fn can_make(&self, ty: TyId) -> bool {
+        let content = self.types.get(ty);
+        if let Ty::Param(id) = content {
+            return self.given.contains(id);
+        }
+        content.parts().all(|part| self.can_make(part))
     }
 
     /// The types of the fields and variants of a type, with the arguments in the places of its type

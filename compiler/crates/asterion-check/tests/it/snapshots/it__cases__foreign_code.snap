@@ -138,3 +138,25 @@ extern "js" from "./page.js" {
 => main:5 error[FFI-23] `Array[T]`: foreign code never gets a value of this type parameter, so it cannot give one to the program
 => main:6 error[FFI-23] `fn(T) -> Unit`: foreign code never gets a value of this type parameter, so it cannot give one to the program
 => main:7 error[FFI-23] `Uses[T]`: foreign code never gets a value of this type parameter, so it cannot give one to the program
+
+type Step[T] = { run: fn(T) -> T }
+trait Source { type Item }
+extern "js" from "./page.js" {
+  fn from_itself[T](f: fn(T) -> T) -> T does ()
+  fn in_a_circle[A, B](f: fn(A) -> B, g: fn(B) -> A) -> A does ()
+  fn from_a_function_inside[T](make: fn() -> fn(T) -> T) -> T does ()
+  fn from_a_field[T](step: Step[T]) -> T does ()
+  fn from_an_item[T: Source](make: fn() -> T.Item) -> T does ()
+  fn in_a_chain[A, B, C](h: fn(B) -> C, g: fn(A) -> B, f: fn(i32) -> A) -> C does ()
+}
+=> main:4 error[FFI-23] `fn(T) -> T`: foreign code never gets a value of this type parameter, so it cannot give one to the program
+=> main:4 error[FFI-23] `T`: foreign code never gets a value of this type parameter, so it cannot give one to the program
+=> main:5 error[FFI-23] `fn(A) -> B`: foreign code never gets a value of this type parameter, so it cannot give one to the program
+=> main:5 error[FFI-23] `fn(B) -> A`: foreign code never gets a value of this type parameter, so it cannot give one to the program
+=> main:5 error[FFI-23] `A`: foreign code never gets a value of this type parameter, so it cannot give one to the program
+=> main:6 error[FFI-23] `fn() -> fn(T) -> T`: foreign code never gets a value of this type parameter, so it cannot give one to the program
+=> main:6 error[FFI-23] `T`: foreign code never gets a value of this type parameter, so it cannot give one to the program
+=> main:7 error[FFI-23] `Step[T]`: foreign code never gets a value of this type parameter, so it cannot give one to the program
+=> main:7 error[FFI-23] `T`: foreign code never gets a value of this type parameter, so it cannot give one to the program
+=> main:8 error[FFI-23] `fn() -> T.Item`: types that a trait chooses in foreign functions are not supported yet
+=> main:8 error[FFI-23] `T`: foreign code never gets a value of this type parameter, so it cannot give one to the program

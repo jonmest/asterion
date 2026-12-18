@@ -94,3 +94,14 @@ extern "js" from "./page.js" {
   fn from_a_result[M](later: Later[M], f: fn(M) -> Unit) -> M does ()
   fn from_a_call[M](make: fn() -> M, f: fn(M) -> M) -> Unit does ()
 }
+----
+type Step[T] = { run: fn(T) -> T }
+trait Source { type Item }
+extern "js" from "./page.js" {
+  fn from_itself[T](f: fn(T) -> T) -> T does ()
+  fn in_a_circle[A, B](f: fn(A) -> B, g: fn(B) -> A) -> A does ()
+  fn from_a_function_inside[T](make: fn() -> fn(T) -> T) -> T does ()
+  fn from_a_field[T](step: Step[T]) -> T does ()
+  fn from_an_item[T: Source](make: fn() -> T.Item) -> T does ()
+  fn in_a_chain[A, B, C](h: fn(B) -> C, g: fn(A) -> B, f: fn(i32) -> A) -> C does ()
+}
