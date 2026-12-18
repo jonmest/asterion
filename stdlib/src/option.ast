@@ -1,0 +1,12 @@
+/// Functions of `Option`. `value.is_some()` finds them without an import.
+
+/// Whether the value is `Some`.
+pub fn is_some[T](option: Option[T]) -> Bool {
+  match option {
+    Some(_) => true
+    None => false
+  }
+}
+
+/// Whether the value is `None`.
+pub fn is_none[T](option: Option[T]) -> Bool { !option.is_some() }

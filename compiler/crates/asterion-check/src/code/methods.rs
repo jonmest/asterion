@@ -1,7 +1,7 @@
 //! Calls with a dot, such as `order.total()` (section 11 of the expressions chapter).
 
 use asterion_diag::Report;
-use asterion_resolve::{Argument, ExprId, Item, ItemKind, Primitive, Visibility};
+use asterion_resolve::{Argument, ExprId, Item, ItemKind, PackageId, Primitive, Visibility};
 use asterion_span::{FileId, ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
 
@@ -214,7 +214,9 @@ impl<'program> Checker<'program, '_> {
 
     /// The function `name` in the module that declares a type, if code in this file can use it.
     pub(crate) fn module_function(&self, ty: TyId, name: Symbol) -> Option<ItemId> {
-        let found = self.function_of_module(self.home(ty)?, name)?;
+        let in_home = self.function_of_module(self.home(ty)?, name);
+        let in_own = || self.function_of_module(self.own_module(ty)?, name);
+        let found = in_home.or_else(in_own)?;
         let modules = self.context.program().modules;
         found
             .visible_to(self.item.file, modules)
@@ -237,6 +239,20 @@ impl<'program> Checker<'program, '_> {
             | Ty::Error(_)
             | Ty::Variable(_) => None,
         }
+    }
+
+    /// The module of its own that a type of the standard library has for its functions, such as
+    /// `std/option`. `Option` and `Result` are declared in the prelude, where two types cannot
+    /// both have a function `map` (MOD-19).
+    fn own_module(&self, ty: TyId) -> Option<FileId> {
+        let Ty::Named(owner, _) = *self.unifier.get(ty) else {
+            return None;
+        };
+        let modules = self.context.program().modules;
+        if modules.package_of(owner.file) != PackageId::LIBRARY {
+            return None;
+        }
+        modules.find(&format!("std/{}", self.text(owner.name).to_lowercase()))
     }
 
     fn function_of_module(&self, module: FileId, name: Symbol) -> Option<&'program Item> {

@@ -1,0 +1,12 @@
+/// Functions of `Result`. `value.is_ok()` finds them without an import.
+
+/// Whether the value is `Ok`.
+pub fn is_ok[T, E](result: Result[T, E]) -> Bool {
+  match result {
+    Ok(_) => true
+    Err(_) => false
+  }
+}
+
+/// Whether the value is `Err`.
+pub fn is_err[T, E](result: Result[T, E]) -> Bool { !result.is_ok() }
