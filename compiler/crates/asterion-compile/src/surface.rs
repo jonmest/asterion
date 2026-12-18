@@ -12,7 +12,7 @@ use asterion_resolve::{
 use asterion_span::ItemId;
 
 use crate::project::Project;
-use crate::shapes::{self, Hidden};
+use crate::shapes;
 
 /// The public declarations of a package. Names of type parameters and the order of effects are
 /// left out, because they do not matter to code that uses the package.
@@ -362,18 +362,14 @@ impl Writer<'_, '_> {
         let of = implementation.of.ok()?;
         let is_public = |id| self.view.is_public(id);
         let alias_of = |item| shapes::alias_of(self.view.signatures, item);
-        // An alias that other packages cannot name is the type that it stands for.
-        let is_hidden = |id| !self.view.is_public(id);
-        let hidden = Hidden {
-            is_hidden: &is_hidden,
-            alias_of: &alias_of,
-        };
+        // An alias is the type that it stands for, whoever can name it.
         let mut signature = self.signature.clone();
-        let target = shapes::expand(&mut signature, implementation.target, &hidden);
+        let target = shapes::expand(&mut signature, implementation.target, &alias_of);
+        shapes::expand_bounds(&mut signature, &alias_of);
         let chosen = implementation.types.iter();
         let chosen = chosen.map(|binding| (binding.name, binding.ty));
         let chosen: Vec<_> = chosen
-            .map(|(name, ty)| (name, shapes::expand(&mut signature, ty, &hidden)))
+            .map(|(name, ty)| (name, shapes::expand(&mut signature, ty, &alias_of)))
             .collect();
         let target_is_public = shapes::nameable_type(&signature, target, &is_public, &alias_of);
         if !self.view.is_public(of) || !target_is_public {

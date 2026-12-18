@@ -1,5 +1,7 @@
 //! Which changes to a package other packages can see.
 
+use std::fmt::Write as _;
+
 use asterion_compile::{Dependency, Number, Origin, Package, Source, Surface, Used};
 
 use crate::program;
@@ -269,6 +271,18 @@ fn an_alias_that_others_cannot_name_is_the_type_that_it_stands_for() {
         "type Secret = { x: i32 }\ntype Phantom[A] = i32\n\
          impl Run for Phantom[Secret] { fn run(self) -> i32 { 1 } }\n",
         "impl Run for i32 { fn run(self) -> i32 { 1 } }\n",
+    );
+    // Also an alias that others can name, and one in what a type parameter needs.
+    same(
+        "type Secret = { x: i32 }\npub type Phantom[A] = i32\n\
+         impl Run for Phantom[Secret] { fn run(self) -> i32 { 1 } }\n",
+        "pub type Phantom[A] = i32\nimpl Run for i32 { fn run(self) -> i32 { 1 } }\n",
+    );
+    same(
+        "type Hidden = i32\npub type Box[T] = { value: T }\n\
+         impl[I: Iter[Item = Hidden]] Run for Box[I] { fn run(self) -> i32 { 1 } }\n",
+        "pub type Box[T] = { value: T }\n\
+         impl[I: Iter[Item = i32]] Run for Box[I] { fn run(self) -> i32 { 1 } }\n",
     );
     // The type parameters are counted in the type itself.
     same(
@@ -568,4 +582,17 @@ fn a_dependency_behind_a_private_alias_of_an_implementation_is_public() {
         reasons,
         ["`money`, whose declarations are part of the public ones, moved from 1.x to 2.x"]
     );
+}
+
+// [PKG-14], [ARC-20]
+#[test]
+fn an_alias_that_stands_for_a_large_type_is_compared_with_its_name() {
+    // The type has 2 to the power of 15 parts, which is allowed, but too many to write out.
+    let mut code = "pub trait Run { fn run(self) -> i32 }\ntype D0[T] = (T, T)\n".to_owned();
+    for depth in 1..=13 {
+        writeln!(code, "type D{depth}[T] = D{}[(T, T)]", depth - 1).unwrap();
+    }
+    let with = format!("{code}impl Run for D13[i32] {{ fn run(self) -> i32 {{ 1 }} }}\n");
+    assert_eq!(changes(&with, &with), (Number::Third, Vec::new()));
+    assert_eq!(changes(&with, &code).0, Number::First);
 }

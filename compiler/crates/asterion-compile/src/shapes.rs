@@ -1,6 +1,8 @@
 //! Questions about the types in a signature: which type parameters they mention, and whether
 //! other packages can name them.
 
+use std::mem;
+
 use asterion_resolve::{
     EffectRef, FunctionType, Located, ParamId, Row, Signature, SignatureKind, Target,
     TypeDefinition, TypeId, TypeRef,
@@ -242,26 +244,84 @@ fn nameable_row(
     })
 }
 
-/// Which aliases are replaced.
-pub(crate) struct Hidden<'view> {
-    /// Whether other packages cannot name the declaration.
-    pub(crate) is_hidden: &'view dyn Fn(ItemId) -> bool,
-    pub(crate) alias_of: &'view dyn Fn(ItemId) -> Option<Alias>,
+/// How many types a type without its aliases can have. A larger one is written with its aliases,
+/// so that the work has a limit (ARC-20).
+const EXPANDED: usize = 10_000;
+
+/// What is known while aliases are replaced.
+struct Replacing<'view> {
+    alias_of: &'view dyn Fn(ItemId) -> Option<Alias>,
+    /// The aliases that are being replaced right now.
+    inside: Vec<ItemId>,
+    /// How many types the signature may have at most.
+    limit: usize,
 }
 
-/// The type `ty` of `signature` without hidden aliases. Its parts are added to `signature`.
-pub(crate) fn expand(signature: &mut Signature, ty: TypeId, hidden: &Hidden<'_>) -> TypeId {
-    expand_in(signature, ty, hidden, &mut Vec::new())
-}
-
-fn expand_in(
+/// The type `ty` of `signature` with every alias replaced by the type that it stands for, because
+/// an alias is only another name for it. The new types are added to `signature`. A type that
+/// would get too large stays as it is.
+pub(crate) fn expand(
     signature: &mut Signature,
     ty: TypeId,
-    hidden: &Hidden<'_>,
-    inside: &mut Vec<ItemId>,
+    alias_of: &dyn Fn(ItemId) -> Option<Alias>,
 ) -> TypeId {
+    let mut replacing = Replacing {
+        alias_of,
+        inside: Vec::new(),
+        limit: signature.types.len().saturating_add(EXPANDED),
+    };
+    let expanded = expand_in(signature, ty, &mut replacing);
+    let mut left = EXPANDED;
+    if signature.types.len() < replacing.limit && is_small(signature, expanded, &mut left) {
+        expanded
+    } else {
+        ty
+    }
+}
+
+/// Replaces the aliases in the types that the bounds of the type parameters fix.
+pub(crate) fn expand_bounds(signature: &mut Signature, alias_of: &dyn Fn(ItemId) -> Option<Alias>) {
+    let mut generics = mem::take(&mut signature.generics);
+    let bounds = generics.iter_mut().flat_map(|generic| &mut generic.bounds);
+    let bindings = bounds.flat_map(|bound| &mut bound.bindings);
+    for binding in bindings {
+        binding.ty = expand(signature, binding.ty, alias_of);
+    }
+    signature.generics = generics;
+}
+
+/// Whether the type, written out, has at most `left` parts. Parts can be shared, so the type
+/// can be much larger than the number of types in the signature.
+fn is_small(signature: &Signature, ty: TypeId, left: &mut usize) -> bool {
+    let Some(rest) = left.checked_sub(1) else {
+        return false;
+    };
+    *left = rest;
+    let mut all = |types: &[TypeId]| types.iter().all(|ty| is_small(signature, *ty, left));
+    let mut row = |row: &Row| row.effects.iter().all(|effect| all(&effect.arguments));
+    match &signature.types[ty].content {
+        TypeRef::Error(_) | TypeRef::Primitive(_) | TypeRef::Param(_) | TypeRef::Associated(..) => {
+            true
+        }
+        TypeRef::Named(_, arguments) => all(arguments),
+        TypeRef::Array(inner)
+        | TypeRef::Own(inner)
+        | TypeRef::Chosen(inner, _, _)
+        | TypeRef::WithModes(_, inner) => all(&[*inner]),
+        TypeRef::Tuple(parts) => all(parts),
+        TypeRef::Function(function) => {
+            row(&function.effects) && all(&function.parameters) && all(&[function.result])
+        }
+        TypeRef::Row(effects) => row(effects),
+    }
+}
+
+fn expand_in(signature: &mut Signature, ty: TypeId, replacing: &mut Replacing<'_>) -> TypeId {
+    if signature.types.len() >= replacing.limit {
+        return ty;
+    }
     let Located { content, node } = signature.types[ty].clone();
-    let mut expand = |ty: TypeId| expand_in(signature, ty, hidden, inside);
+    let mut expand = |ty: TypeId| expand_in(signature, ty, replacing);
     let content = match content {
         TypeRef::Error(_) | TypeRef::Primitive(_) | TypeRef::Param(_) | TypeRef::Associated(..) => {
             return ty;
@@ -273,7 +333,7 @@ fn expand_in(
                 arguments: &arguments,
                 node,
             };
-            if let Some(target) = target_of(signature, &named, hidden, inside) {
+            if let Some(target) = target_of(signature, &named, replacing) {
                 return target;
             }
             TypeRef::Named(item, arguments)
@@ -314,27 +374,26 @@ struct Named<'types> {
     node: NodeId,
 }
 
-/// What a hidden alias stands for with these arguments. `None` if `named` is no such alias, or
-/// if it cannot be written without it.
+/// What an alias stands for with these arguments. `None` if `named` is no alias, or if it
+/// cannot be written without it.
 fn target_of(
     signature: &mut Signature,
     named: &Named<'_>,
-    hidden: &Hidden<'_>,
-    inside: &mut Vec<ItemId>,
+    replacing: &mut Replacing<'_>,
 ) -> Option<TypeId> {
     let item = named.item;
-    if !(hidden.is_hidden)(item) || inside.contains(&item) {
+    if replacing.inside.contains(&item) {
         return None;
     }
-    let alias = (hidden.alias_of)(item)?;
+    let alias = (replacing.alias_of)(item)?;
     let mut target = Target {
         types: &mut signature.types,
         arguments: named.arguments,
         node: named.node,
     };
     let copied = asterion_resolve::copy_type(&mut target, &alias.signature.types, alias.target)?;
-    inside.push(item);
-    let target = expand_in(signature, copied, hidden, inside);
-    inside.pop();
+    replacing.inside.push(item);
+    let target = expand_in(signature, copied, replacing);
+    replacing.inside.pop();
     Some(target)
 }

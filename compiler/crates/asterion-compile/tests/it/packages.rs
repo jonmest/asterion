@@ -386,6 +386,12 @@ fn audit_counts_the_functions_that_an_implementation_does_not_write_itself() {
                    pub type Work = { value: i32 }\n\
                    impl Run for Work { fn run(self) -> Unit does Files { () } }\n";
     assert_eq!(effects_of(written), ["Clock", "Files"]);
+    // An argument that an alias does not use hides nothing.
+    let phantom = "import std/files with Files\n\n\
+                   pub type Work = { value: i32 }\n\
+                   type Secret = { x: i32 }\ntype Phantom[A] = Work\n\
+                   impl Run for Phantom[Secret] { fn run(self) -> Unit does Files { () } }\n";
+    assert_eq!(effects_of(phantom), ["Clock", "Files"]);
     let private = "import std/files with Files\n\n\
                    type Work = { value: i32 }\n\
                    impl Run for Work { fn run(self) -> Unit does Files { () } }\n";

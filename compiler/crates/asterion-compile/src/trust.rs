@@ -111,9 +111,10 @@ fn implementation_is_public(project: &Project<'_>, context: &Context<'_>, id: It
     };
     let trait_is_public = is_public(of);
     let alias_of = |item| shapes::alias_of(context.signatures, item);
-    let target_is_public =
-        shapes::nameable_type(signature, implementation.target, &is_public, &alias_of);
-    trait_is_public && target_is_public
+    // As when packages are compared: an alias is the type that it stands for.
+    let mut signature = signature.clone();
+    let target = shapes::expand(&mut signature, implementation.target, &alias_of);
+    trait_is_public && shapes::nameable_type(&signature, target, &is_public, &alias_of)
 }
 
 /// The system effects collected from one public declaration, and the aliases already visited.
@@ -210,6 +211,13 @@ fn collect_inherited(
         };
         if let SignatureKind::Function(function) = &signature.kind {
             collect_function(project, context, signature, function, found);
+        }
+        let bounds = signature
+            .generics
+            .iter()
+            .flat_map(|generic| &generic.bounds);
+        for bound in bounds {
+            collect_bindings(project, context, signature, &bound.bindings, found);
         }
     }
 }
