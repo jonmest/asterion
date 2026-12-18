@@ -101,6 +101,28 @@ extern "intrinsic" {
 /// Stops the program, because it has a bug.
 pub fn panic(message: String) -> Never { stop(message) }
 
+/// Whether the value is `Some`.
+pub fn is_some[T](option: Option[T]) -> Bool {
+  match option {
+    Some(_) => true
+    None => false
+  }
+}
+
+/// Whether the value is `None`.
+pub fn is_none[T](option: Option[T]) -> Bool { !option.is_some() }
+
+/// Whether the value is `Ok`.
+pub fn is_ok[T, E](result: Result[T, E]) -> Bool {
+  match result {
+    Ok(_) => true
+    Err(_) => false
+  }
+}
+
+/// Whether the value is `Err`.
+pub fn is_err[T, E](result: Result[T, E]) -> Bool { !result.is_ok() }
+
 /// Stops the program if `condition` is false.
 pub fn assert(condition: Bool) -> Unit {
   if !condition {

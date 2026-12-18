@@ -187,6 +187,8 @@ impl SpecRule {
     pub const TYP_53: Self = Self { id: "TYP-53", text: "**Reading numbers:** Each type for whole numbers has a function `parse(text: String)`, such as `i32.parse(\"-12\")`. The text consists of an optional `-` and decimal digits, and nothing else. Other text fails with `ParseError.NotANumber`, and a number that does not fit the type with `ParseError.OutOfRange`. `ParseError` is in `std/number`. `f32.parse` and `f64.parse` read the same text, which can go on with `.` and more digits, and then with `e` or `E`, an optional `+` or `-`, and digits: `-1.5`, `2.5e-3`. The result is the nearest number of the type, and a number that is too large for the type fails with `OutOfRange`." };
     /// `TYP-57`
     pub const TYP_57: Self = Self { id: "TYP-57", text: "**Numbers of characters:** `code()` gives the Unicode scalar value of a `Char` as a `u32`: `'a'.code()` is 97. `Char.from_code(n)` gives the character with that value, or `None` if there is none: for numbers above `0x10FFFF`, and for those from `0xD800` to `0xDFFF`. `is_digit()` says whether a character is one of `0` to `9`." };
+    /// `TYP-58`
+    pub const TYP_58: Self = Self { id: "TYP-58", text: "`Option` has the functions `is_some()` and `is_none()`, and `Result` has `is_ok()` and `is_err()`. Each gives a `Bool`." };
     /// `TYP-54`
     pub const TYP_54: Self = Self { id: "TYP-54", text: "**Exact numbers:** `Decimal` in `std/decimal` is a number with decimal places that is exact: `0.1 + 0.2 == 0.3`. It has no largest value. It implements `Add`, `Sub`, `Mul`, `Neg`, `Eq`, `Ord`, `Display`, and `Debug`, and not `Div`, because a division such as `1 / 3` has no exact result." };
     /// `TYP-55`
@@ -592,6 +594,7 @@ impl SpecRule {
         Self::TYP_47,
         Self::TYP_53,
         Self::TYP_57,
+        Self::TYP_58,
         Self::TYP_54,
         Self::TYP_55,
         Self::TYP_56,
