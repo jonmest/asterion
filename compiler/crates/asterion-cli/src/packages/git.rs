@@ -13,7 +13,7 @@ use crate::packages::manifest::Commit;
 /// Settings for every call of Git: no program that a repository names runs, a link in a
 /// repository becomes an ordinary file, so that it cannot point out of its folder, and the ends of
 /// lines stay as they are, so that the content is the same on every system.
-const SAFE: [&str; 8] = [
+const SAFE: [&str; 12] = [
     "-c",
     "protocol.ext.allow=never",
     "-c",
@@ -22,7 +22,14 @@ const SAFE: [&str; 8] = [
     "core.symlinks=false",
     "-c",
     "core.autocrlf=false",
+    "-c",
+    "core.fsmonitor=false",
+    "-c",
+    "submodule.recurse=false",
 ];
+
+/// What Git does with the files of every repository: nothing.
+const ATTRIBUTES: &str = "* -filter -text -eol -ident -working-tree-encoding\n";
 
 /// Why a commit cannot be fetched.
 #[derive(Debug)]
@@ -33,6 +40,8 @@ pub(crate) enum GitError {
     NoGit,
     /// Git failed. The text is what it said.
     Failed(String),
+    /// The folder for a commit is a link, not a folder.
+    Link(PathBuf),
     Disk(io::Error),
 }
 
@@ -45,6 +54,11 @@ impl Display for GitError {
             ),
             Self::NoGit => write!(f, "the program `git` is not installed"),
             Self::Failed(output) => write!(f, "{}", output.trim_end()),
+            Self::Link(path) => write!(
+                f,
+                "{} is a link, not a folder: delete it and build again",
+                path.display()
+            ),
             Self::Disk(error) => write!(f, "{error}"),
         }
     }
@@ -58,6 +72,9 @@ pub(crate) fn checkout(commit: &Commit) -> Result<PathBuf, GitError> {
     let repository = lock::hash(commit.url.as_bytes());
     let repository = repository.get(..16).unwrap_or(&repository);
     let folder = cache.join("git").join(repository).join(&commit.id);
+    if disk::is_link(&folder).map_err(GitError::Disk)? {
+        return Err(GitError::Link(folder));
+    }
     if disk::is_folder(&folder) {
         return Ok(folder);
     }
@@ -86,7 +103,12 @@ pub(crate) fn folder_in(checkout: &Path, commit: &Commit) -> PathBuf {
 }
 
 fn fetch(commit: &Commit, work: &Path) -> Result<(), GitError> {
-    git(work, &["init", "--quiet"])?;
+    git(work, &["init", "--quiet", "--template="])?;
+    // A repository can name a filter from the settings of the user for its files, which is a
+    // program. This file comes before the one of the repository, and turns every such thing off,
+    // so that the files are the same on every machine, and no program runs (PKG-10).
+    let info = work.join(".git").join("info");
+    disk::write(&info.join("attributes"), ATTRIBUTES.as_bytes()).map_err(GitError::Disk)?;
     // Many servers give out a single commit. For the others, everything is fetched.
     let single = [
         "fetch",

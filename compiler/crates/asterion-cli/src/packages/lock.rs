@@ -162,7 +162,35 @@ pub(crate) fn check(folder: &Path, fetched: &[Fetched], mode: Mode) -> Result<()
     entries.sort_by(|one, other| one.name.cmp(&other.name));
     // A program without packages from Git has no file.
     if before.as_ref() != Some(&entries) && !(before.is_none() && entries.is_empty()) {
-        disk::write(&path, written(&entries).as_bytes()).map_err(failed)?;
+        let text = written(&entries);
+        disk::replace(&path, &text).map_err(failed)?;
+    }
+    Ok(())
+}
+
+/// Compares the files of a checkout with what the file says about this commit, if it has an entry
+/// for it (PKG-08).
+pub(crate) fn check_checkout(
+    folder: &Path,
+    entries: &[Entry],
+    commit: &Commit,
+    checkout: &Path,
+) -> Result<(), LockError> {
+    let has_commit = |entry: &Entry| entry.commit == *commit;
+    if !entries.iter().any(has_commit) {
+        return Ok(());
+    }
+    let sha256 = hash_of_folder(checkout).map_err(|error| LockError::Disk {
+        path: folder.join(FILE),
+        error,
+    })?;
+    for entry in entries {
+        if entry.commit == *commit && entry.sha256 != sha256 {
+            return Err(LockError::Content {
+                name: entry.name.clone(),
+                checkout: checkout.to_owned(),
+            });
+        }
     }
     Ok(())
 }

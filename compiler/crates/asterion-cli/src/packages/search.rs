@@ -3,13 +3,13 @@
 use std::collections::BTreeMap;
 use std::fmt::{self, Display, Formatter};
 use std::io::{self, ErrorKind};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use asterion_compile::{Dependency, Layer, Used};
 
 use crate::disk;
 use crate::packages::git::{self, GitError};
-use crate::packages::lock::Fetched;
+use crate::packages::lock::{self, Fetched};
 use crate::packages::manifest::{self, Manifest, ManifestError, Source};
 use crate::packages::version::Version;
 
@@ -42,6 +42,19 @@ pub(crate) enum PackageError {
         from: PathBuf,
         name: String,
         error: GitError,
+    },
+    /// `asterion.lock` cannot be used.
+    Lock(lock::LockError),
+    /// A path dependency of a package from Git leaves the fetched commit.
+    Outside {
+        from: PathBuf,
+        name: String,
+    },
+    /// A path dependency of a package from Git goes through a link.
+    Link {
+        from: PathBuf,
+        name: String,
+        link: PathBuf,
     },
     /// A package from Git says no version.
     NoVersion {
@@ -79,6 +92,18 @@ impl Display for PackageError {
                 f,
                 "{}: the dependency `{name}` cannot be fetched: {error}",
                 from.display()
+            ),
+            Self::Lock(error) => write!(f, "{error}"),
+            Self::Outside { from, name } => write!(
+                f,
+                "{}: the dependency `{name}` of a package from Git has to stay inside its commit",
+                from.display()
+            ),
+            Self::Link { from, name, link } => write!(
+                f,
+                "{}: the dependency `{name}` of a package from Git goes through a link: {}",
+                from.display(),
+                link.display()
             ),
             Self::NoVersion { from, name } => write!(
                 f,
@@ -125,12 +150,15 @@ impl Display for PackageError {
 /// A single file, or a folder without `asterion.toml`, is a package without a name and without
 /// dependencies.
 pub(crate) fn find(path: &Path) -> Result<Packages, PackageError> {
-    let mut search = Search::default();
+    let mut search = Search {
+        lock_folder: path.to_owned(),
+        ..Search::default()
+    };
     let folder = disk::full_path(path).map_err(|error| PackageError::Read {
         path: path.to_owned(),
         error,
     })?;
-    search.load(path, &folder)?;
+    search.load(path, &folder, None)?;
     Ok(Packages {
         found: search.packages,
         fetched: search.fetched,
@@ -155,12 +183,20 @@ struct Search {
     /// The packages whose dependencies are being read right now.
     way: Vec<usize>,
     fetched: Vec<Fetched>,
+    /// The folder of the program, next to its `asterion.lock`.
+    lock_folder: PathBuf,
 }
 
 impl Search {
     /// Adds the package in `folder` and what it needs. `shown` is the path that messages show, and
-    /// `folder` is the same without links. Returns its place in `packages`.
-    fn load(&mut self, shown: &Path, folder: &Path) -> Result<usize, PackageError> {
+    /// `folder` is the same without links. `fetched_from` is its commit if it came from Git.
+    /// Returns its place in `packages`.
+    fn load(
+        &mut self,
+        shown: &Path,
+        folder: &Path,
+        fetched_from: Option<&Path>,
+    ) -> Result<usize, PackageError> {
         if let Some(index) = self.known.get(folder).copied() {
             return match self.way.iter().position(|other| *other == index) {
                 Some(start) => Err(self.circle(start)),
@@ -198,7 +234,7 @@ impl Search {
         let for_tests = for_tests.into_iter().map(|wanted| (wanted, Used::InTests));
         let all: Vec<_> = always.chain(for_tests).collect();
         for (wanted, used) in all {
-            let package = self.dependency(&file, shown, &wanted)?;
+            let package = self.dependency(&file, shown, &wanted, fetched_from)?;
             dependencies.push(Dependency {
                 name: wanted.name,
                 package,
@@ -213,21 +249,30 @@ impl Search {
     }
 
     /// Adds the package that the file `from` in the folder `around` names as a dependency.
+    /// `fetched_from` is the commit that `around` came from, if it came from Git.
     fn dependency(
         &mut self,
         from: &Path,
         around: &Path,
         wanted: &manifest::Dependency,
+        fetched_from: Option<&Path>,
     ) -> Result<usize, PackageError> {
         let mut fetched = None;
         let shown = match &wanted.source {
-            Source::Path(path) => around.join(path),
+            Source::Path(path) => match fetched_from {
+                Some(checkout) => inside_checkout(checkout, around, path)
+                    .map_err(|problem| path_problem(from, &wanted.name, problem))?,
+                None => around.join(path),
+            },
             Source::Git(commit) => {
                 let checkout = git::checkout(commit).map_err(|error| PackageError::Git {
                     from: from.to_owned(),
                     name: wanted.name.clone(),
                     error,
                 })?;
+                let locked = lock::entries(&self.lock_folder).map_err(PackageError::Lock)?;
+                lock::check_checkout(&self.lock_folder, &locked, commit, &checkout)
+                    .map_err(PackageError::Lock)?;
                 let folder = git::folder_in(&checkout, commit);
                 fetched = Some((commit, checkout));
                 folder
@@ -239,7 +284,11 @@ impl Search {
             folder: shown.clone(),
         };
         let folder = disk::full_path(&shown).map_err(|_| missing())?;
-        let index = self.load(&shown, &folder)?;
+        let origin = match &fetched {
+            Some((_, checkout)) => Some(checkout.as_path()),
+            None => fetched_from,
+        };
+        let index = self.load(&shown, &folder, origin)?;
         let package = self.packages.get(index);
         if let Some((commit, checkout)) = fetched {
             // Without a version, nobody could see what a later commit promises (PKG-17).
@@ -291,6 +340,65 @@ impl Search {
             package.and_then(|package| package.name.clone())
         };
         PackageError::Circle(names.filter_map(name).collect())
+    }
+}
+
+/// Why a path dependency of a package from Git cannot be used.
+enum PathProblem {
+    /// The path leaves the fetched commit.
+    Leaves,
+    /// A part of the path is a link.
+    Link(PathBuf),
+    /// The path cannot be read.
+    Disk { path: PathBuf, error: io::Error },
+}
+
+/// The path of a dependency inside `checkout`, if it stays inside and goes through no link.
+/// `around` is the folder of the package that declares it, inside `checkout`.
+fn inside_checkout(checkout: &Path, around: &Path, path: &str) -> Result<PathBuf, PathProblem> {
+    let relative = around
+        .strip_prefix(checkout)
+        .map_err(|_| PathProblem::Leaves)?;
+    let parts = relative.components().chain(Path::new(path).components());
+    let mut current = PathBuf::new();
+    for part in parts {
+        match part {
+            Component::CurDir => {}
+            Component::Normal(name) => {
+                current.push(name);
+                let full = checkout.join(&current);
+                let is_link = disk::is_link(&full).map_err(|error| PathProblem::Disk {
+                    path: full.clone(),
+                    error,
+                })?;
+                if is_link {
+                    return Err(PathProblem::Link(full));
+                }
+            }
+            Component::ParentDir => {
+                if !current.pop() {
+                    return Err(PathProblem::Leaves);
+                }
+            }
+            Component::RootDir | Component::Prefix(_) => return Err(PathProblem::Leaves),
+        }
+    }
+    Ok(checkout.join(current))
+}
+
+/// The package error for a path dependency of a package from Git that cannot be used.
+fn path_problem(from: &Path, name: &str, problem: PathProblem) -> PackageError {
+    match problem {
+        PathProblem::Leaves => PackageError::Outside {
+            from: from.to_owned(),
+            name: name.to_owned(),
+        },
+        PathProblem::Link(link) => PackageError::Link {
+            from: from.to_owned(),
+            name: name.to_owned(),
+            link,
+        },
+        PathProblem::Disk { path, error } => PackageError::Read { path, error },
     }
 }
 

@@ -36,18 +36,52 @@ pub(crate) fn remove(path: &Path) -> io::Result<()> {
 /// Replaces the file in one step, so that a crash never leaves half a file behind.
 pub(crate) fn replace(path: &Path, text: &str) -> io::Result<()> {
     // The file itself, and not a link to it, is replaced.
-    let path = fs::canonicalize(path)?;
+    let (path, permissions) = match fs::canonicalize(path) {
+        Ok(existing) => {
+            let permissions = fs::metadata(&existing)?.permissions();
+            (existing, Some(permissions))
+        }
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            let parent = path
+                .parent()
+                .filter(|folder| !folder.as_os_str().is_empty());
+            if let Some(folder) = parent {
+                fs::create_dir_all(folder)?;
+            }
+            (path.to_owned(), None)
+        }
+        Err(error) => return Err(error),
+    };
     let mut name = path.file_name().unwrap_or_default().to_owned();
-    name.push(".asterion-tmp");
+    name.push(format!(".{}.tmp", process::id()));
     let temporary = path.with_file_name(name);
     let written = fs::write(&temporary, text)
-        .and_then(|()| fs::set_permissions(&temporary, fs::metadata(&path)?.permissions()))
+        .and_then(|()| match &permissions {
+            Some(permissions) => fs::set_permissions(&temporary, permissions.clone()),
+            None => Ok(()),
+        })
         .and_then(|()| fs::rename(&temporary, &path));
     if written.is_err() {
         // The first error is the one that matters.
         fs::remove_file(&temporary).ok();
     }
     written
+}
+
+/// Whether `path` is a link, without following it. `false` if it is not there.
+pub(crate) fn is_link(path: &Path) -> io::Result<bool> {
+    match fs::symlink_metadata(path) {
+        Ok(metadata) => Ok(metadata.file_type().is_symlink()),
+        Err(error)
+            if matches!(
+                error.kind(),
+                io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
+            ) =>
+        {
+            Ok(false)
+        }
+        Err(error) => Err(error),
+    }
 }
 
 /// The source files at `path`, in a fixed order. Folders are searched, except hidden ones.
@@ -123,4 +157,31 @@ pub(crate) fn all_files(folder: &Path) -> io::Result<Vec<PathBuf>> {
     }
     found.sort();
     Ok(found)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{env, fs, process};
+
+    use super::replace;
+
+    // [PKG-08]
+    #[test]
+    fn a_file_is_replaced_in_one_step() {
+        let folder = env::temp_dir().join(format!("asterion-replace-{}", process::id()));
+        if folder.exists() {
+            fs::remove_dir_all(&folder).unwrap();
+        }
+        fs::create_dir_all(&folder).unwrap();
+        let path = folder.join("file");
+        replace(&path, "one").unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), "one");
+        replace(&path, "two").unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), "two");
+        let left: Vec<_> = fs::read_dir(&folder)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect();
+        assert_eq!(left.len(), 1);
+    }
 }

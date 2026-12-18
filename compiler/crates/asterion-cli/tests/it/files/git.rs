@@ -73,13 +73,22 @@ impl World {
     }
 
     fn asterion_with(&self, command: &str, more: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_asterion"))
+        self.command(command).args(more).output().unwrap()
+    }
+
+    fn command(&self, command: &str) -> Command {
+        let mut process = Command::new(env!("CARGO_BIN_EXE_asterion"));
+        process
             .arg(command)
             .arg(self.folder.join("shop"))
-            .args(more)
-            .env("ASTERION_CACHE", self.folder.join("cache"))
-            .output()
-            .unwrap()
+            .env("ASTERION_CACHE", self.folder.join("cache"));
+        process
+    }
+
+    fn cached(&self, id: &str) -> PathBuf {
+        let fetched = fs::read_dir(self.folder.join("cache/git")).unwrap();
+        let repository = fetched.map(|entry| entry.unwrap().path()).next().unwrap();
+        repository.join(id)
     }
 
     /// What the program prints.
@@ -492,4 +501,143 @@ fn nothing_from_a_repository_runs_or_points_out_of_it() {
     let link = repository.join(&id).join("outside");
     assert!(link.symlink_metadata().unwrap().file_type().is_file());
     assert!(!repository.join(&id).join(".git").exists());
+}
+
+// [PKG-13]
+#[test]
+fn a_package_from_git_keeps_path_dependencies_inside_its_commit() {
+    let world = World::new("git_path_outside");
+    let outside = world.folder.join("outside");
+    fs::create_dir_all(outside.join("src")).unwrap();
+    fs::write(outside.join("asterion.toml"), "[package]\nname = \"sub\"\n").unwrap();
+    fs::write(
+        outside.join("src/lib.ast"),
+        "pub fn number() -> i32 { 7 }\n",
+    )
+    .unwrap();
+    let manifest = "[package]\nname = \"json\"\nversion = \"1.0.1\"\n\n\
+                    [dependencies]\nsub = { path = \"../../../../outside\" }\n";
+    fs::create_dir_all(world.repository.join("src")).unwrap();
+    fs::write(world.repository.join("asterion.toml"), manifest).unwrap();
+    fs::write(
+        world.repository.join("src/lib.ast"),
+        "import sub\npub fn answer() -> i32 { sub.number() }\n",
+    )
+    .unwrap();
+    git(&world.repository, &["add", "."]);
+    git(&world.repository, &["commit", "--quiet", "-m", "outside"]);
+    let id = git(&world.repository, &["rev-parse", "HEAD"]);
+    world.depend_on(&id);
+    let problem = world.problem();
+    assert!(
+        problem.contains("`sub`") && problem.contains("stay inside its commit"),
+        "{problem}"
+    );
+}
+
+#[cfg(unix)]
+// [PKG-13]
+#[test]
+fn a_path_dependency_of_a_package_from_git_does_not_follow_a_link() {
+    use std::os::unix::fs::symlink;
+
+    let world = World::new("git_path_link");
+    let id = commit(&world.repository, 1);
+    world.depend_on(&id);
+    assert_eq!(world.run(), "1\n");
+    let fetched = world.cached(&id);
+    fs::remove_file(world.folder.join("shop/asterion.lock")).unwrap();
+    let outside = world.folder.join("outside");
+    fs::create_dir_all(outside.join("src")).unwrap();
+    fs::write(outside.join("asterion.toml"), "[package]\nname = \"sub\"\n").unwrap();
+    fs::write(
+        outside.join("src/lib.ast"),
+        "pub fn number() -> i32 { 7 }\n",
+    )
+    .unwrap();
+    symlink(&outside, fetched.join("sub")).unwrap();
+    let manifest = "[package]\nname = \"json\"\nversion = \"1.0.1\"\n\n\
+                    [dependencies]\nsub = { path = \"sub\" }\n";
+    fs::write(fetched.join("asterion.toml"), manifest).unwrap();
+    fs::write(
+        fetched.join("src/lib.ast"),
+        "import sub\npub fn answer() -> i32 { sub.number() }\n",
+    )
+    .unwrap();
+    let problem = world.problem();
+    assert!(problem.contains("goes through a link"), "{problem}");
+}
+
+// [PKG-08]
+#[test]
+fn a_changed_commit_is_rejected_before_its_manifest_is_read() {
+    let world = World::new("git_changed_before_read");
+    let id = commit(&world.repository, 1);
+    world.depend_on(&id);
+    assert_eq!(world.run(), "1\n");
+    let fetched = world.cached(&id);
+    let manifest = "[package]\nname = \"json\"\nversion = \"1.0.1\"\n\n\
+                    [dependencies]\nmissing = { path = \"missing\" }\n";
+    fs::write(fetched.join("asterion.toml"), manifest).unwrap();
+    let problem = world.problem();
+    assert!(
+        problem
+            .starts_with("the files of `json` are not those that `asterion.lock` was written for"),
+        "{problem}"
+    );
+}
+
+#[cfg(unix)]
+// [PKG-08], [PKG-13]
+#[test]
+fn a_fetched_commit_folder_that_is_a_link_is_rejected() {
+    use std::os::unix::fs::symlink;
+
+    let world = World::new("git_commit_link");
+    let id = commit(&world.repository, 1);
+    world.depend_on(&id);
+    assert_eq!(world.run(), "1\n");
+    let fetched = world.cached(&id);
+    let moved = fetched.with_file_name("moved");
+    fs::rename(&fetched, &moved).unwrap();
+    symlink(&moved, &fetched).unwrap();
+    let problem = world.problem();
+    assert!(
+        problem.starts_with("shop/asterion.toml: the dependency `json` cannot be fetched: ")
+            && problem.contains("is a link"),
+        "{problem}"
+    );
+}
+
+// [PKG-10]
+#[test]
+fn global_git_settings_do_not_run_programs() {
+    let world = World::new("git_global_settings");
+    let marker = world.folder.join("marker");
+    let home = world.folder.join("home");
+    fs::create_dir_all(&home).unwrap();
+    let config = format!(
+        "[filter \"evil\"]\n\tsmudge = touch '{}' && cat\n\tclean = cat\n",
+        marker.display()
+    );
+    fs::write(home.join(".gitconfig"), config).unwrap();
+    fs::write(
+        world.repository.join(".gitattributes"),
+        "*.ast filter=evil\n",
+    )
+    .unwrap();
+    let id = commit(&world.repository, 1);
+    world.depend_on(&id);
+    let output = world
+        .command("run")
+        .env("HOME", &home)
+        .env("XDG_CONFIG_HOME", &home)
+        .output()
+        .unwrap();
+    assert_eq!(String::from_utf8(output.stderr).unwrap(), "");
+    assert_eq!(String::from_utf8(output.stdout).unwrap(), "1\n");
+    assert!(
+        !marker.exists(),
+        "a program from the user's Git settings ran"
+    );
 }

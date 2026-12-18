@@ -40,8 +40,8 @@
   ui   = { path = "../ui" }
   json = { git = "https://example.com/json.git", commit = "4f2a9c0d4f2a9c0d4f2a9c0d4f2a9c0d4f2a9c0d" }
   ```
-  The commit is given by its full ID. The name of a branch or a short ID is an error, because it can mean other content later. If the package is not the repository itself, `path` gives its directory in the repository. Fetching a package runs nothing from it. A package from Git SHALL have a version.
-- **[PKG-08]** `asterion.lock`, next to the `asterion.toml` of the program that is built, records the version, the commit, and the content hash of every package from Git, including indirect ones. Builds use it unchanged, and only add packages that it does not have yet; only `asterion update` changes what it says about a package. A package whose content does not match its hash is rejected. The hash is SHA-256.
+  The commit is given by its full ID. The name of a branch or a short ID is an error, because it can mean other content later. If the package is not the repository itself, `path` gives its directory in the repository. That directory, and every `path` dependency of a package from Git, SHALL be inside the fetched commit and not behind a link. Fetching a package runs nothing from it: its files are taken as they are in the commit, and no filter of Git changes them. A package from Git SHALL have a version.
+- **[PKG-08]** `asterion.lock`, next to the `asterion.toml` of the program that is built, records the version, the commit, and the content hash of every package from Git, including indirect ones. Builds use it unchanged, and only add packages that it does not have yet; only `asterion update` changes what it says about a package. A package whose content does not match its hash is rejected before any of its files is used. The hash is SHA-256.
 
 ## 5. Trust
 - **[PKG-10]** Fetching, checking, or building a package SHALL NOT run any code from it. There are no build scripts or install hooks.

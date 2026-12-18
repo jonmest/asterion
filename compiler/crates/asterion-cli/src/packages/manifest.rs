@@ -2,6 +2,7 @@
 
 use std::collections::BTreeSet;
 use std::fmt::{self, Display, Formatter};
+use std::path::{Component, Path};
 
 use asterion_compile::Layer;
 use toml::de::Error;
@@ -77,6 +78,8 @@ pub(crate) enum ManifestError {
     /// A dependency from Git without the full ID of a commit, or with an address that Git would
     /// read as something else.
     Commit(String),
+    /// The `path` of a dependency from Git that is not a relative path inside the repository.
+    GitPath(String),
     /// A package that is both a dependency and a dependency for tests.
     Twice(String),
     /// A key whose value has the wrong type.
@@ -142,6 +145,11 @@ impl Display for ManifestError {
                 "the dependency `{name}` needs the address of a repository after `git`, and the \
                  full ID of a commit after `commit`: 40 or 64 of the characters `0` to `9` and \
                  `a` to `f`"
+            ),
+            Self::GitPath(name) => write!(
+                f,
+                "the dependency `{name}` needs `path` to be a relative path inside the repository, \
+                 without `..`"
             ),
             Self::Twice(name) => write!(
                 f,
@@ -336,6 +344,11 @@ fn source(name: &str, value: &Value) -> Result<Source, ManifestError> {
     match (text("git")?, text("commit")?, text("path")?) {
         (None, None, Some(path)) => Ok(Source::Path(path)),
         (Some(url), Some(id), folder) if is_address(&url) && is_commit(&id) => {
+            if let Some(folder) = &folder
+                && !is_inside_repository(folder)
+            {
+                return Err(ManifestError::GitPath(name.to_owned()));
+            }
             Ok(Source::Git(Commit { url, id, folder }))
         }
         (Some(_), _, _) | (_, Some(_), _) => Err(ManifestError::Commit(name.to_owned())),
@@ -343,9 +356,27 @@ fn source(name: &str, value: &Value) -> Result<Source, ManifestError> {
     }
 }
 
-/// Whether Git reads the text as the address of a repository, and not as an option.
+/// Whether Git reads the text as the address of a repository, and not as an option or a remote
+/// helper such as `ext::`.
 fn is_address(url: &str) -> bool {
-    !url.is_empty() && !url.starts_with('-')
+    // Git reads `name::rest` as the program `git-remote-name`.
+    let names_program = url.split_once("::").is_some_and(|(name, _)| {
+        !name.is_empty() && name.chars().all(|letter| letter.is_ascii_alphanumeric())
+    });
+    !url.is_empty() && !url.starts_with('-') && !names_program
+}
+
+/// Whether a `path` of a dependency from Git is relative and stays inside the repository.
+fn is_inside_repository(path: &str) -> bool {
+    Path::new(path).components().all(is_relative_part)
+}
+
+/// Whether a part of a path does not go above its start.
+fn is_relative_part(part: Component<'_>) -> bool {
+    match part {
+        Component::Normal(_) | Component::CurDir => true,
+        Component::ParentDir | Component::RootDir | Component::Prefix(_) => false,
+    }
 }
 
 /// Whether the text is the full ID of a commit, which always means the same content. A branch or
@@ -486,6 +517,40 @@ mod tests {
             dependency(&format!("git = \"--upload-pack=x\", commit = \"{id}\"")),
             wrong
         );
+        for address in [
+            "ext::sh -c touch ran",
+            "hg::https://example.com/json",
+            "a::b",
+        ] {
+            assert_eq!(
+                dependency(&format!("git = \"{address}\", commit = \"{id}\"")),
+                wrong
+            );
+        }
+        let local = format!("git = \"https://[::1]/json.git\", commit = \"{id}\"");
+        assert!(dependency(&local).is_ok());
+    }
+
+    // [PKG-13]
+    #[test]
+    fn a_git_dependency_path_stays_in_the_repository() {
+        let id = "4f2a9c0d".repeat(5);
+        let git = "git = \"https://example.com/json.git\"";
+        for path in [
+            "../outside",
+            "../../outside",
+            "/abs/dir",
+            "packages/../../outside",
+        ] {
+            let text = format!(
+                "[package]\nname = \"shop\"\n[dependencies]\njson = {{ {git}, commit = \"{id}\", path = \"{path}\" }}\n"
+            );
+            assert_eq!(
+                parse(&text),
+                Err(ManifestError::GitPath("json".to_owned())),
+                "{path}"
+            );
+        }
     }
 
     // [PKG-11]
