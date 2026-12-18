@@ -409,9 +409,26 @@ fn ticks(_request: Request) -> Response does Async, HttpParts, Fail[HttpError] {
 Not there yet: a server cannot encrypt, so one that the world can reach stands behind a program that does. A program in a browser can ask servers, but cannot be one: `serve` fails there with `NotAllowed`. It cannot send a body in parts either, because `fetch` in a browser cannot do that everywhere.
 
 ## 8. Pages
-A page is a function that says what is on the screen, one element after another, with the effect `Page` of `examples/ui`. It gives back nothing. The body of an element is a block after the call, the attributes come first in it, and a condition or a loop is the `if` or `for` of the language:
+`asterion new --page hello` writes a page of its own, without the library of this part: `src/main.ast` has a `main` and a test, and `src/page.js` has the few lines of JavaScript that put text and a button on the page. `asterion dev hello` serves it. That is the smallest page, and it needs nothing else. The pages below are written with the library `ui` instead, which is an example package of this repository (`examples/ui`) and not a published library. So a package that uses it needs `ui` as a dependency, with the `path` to that folder, and names it under `[trust]` (part 11), as `ui` has foreign code. In the `asterion.toml` of such a package, with this repository next to it:
 
+```toml
+[dependencies]
+ui = { path = "../asterion/examples/ui" }
+
+[trust]
+foreign = ["ui"]
+```
+
+Without these lines, `import ui/page` says that there is no module `ui/page`. The program below is whole: it is the file `examples/names_page/src/main.ast`, and `asterion test examples/names_page` and `asterion dev examples/names_page` run it, so you can copy it into the `src/main.ast` of a package that `asterion new` wrote, and delete `src/page.js`, which the program does not use.
+
+A page is a function that says what is on the screen, one element after another, with the effect `Page` of `ui`. It gives back nothing. The body of an element is a block after the call, the attributes come first in it, and a condition or a loop is the `if` or `for` of the language:
+
+<!-- file: examples/names_page/src/main.ast -->
 ```ml
+import std/async with Async
+import std/foreign with IO
+import std/http with Http
+import ui with Cmd
 import ui/html with Html
 import ui/page with Page
 import ui/tree
@@ -435,6 +452,14 @@ fn view(names: Array[String]) -> Unit does Page[Msg] {
   }
 }
 
+fn update(names: Array[String], msg: Msg) -> (Array[String], Cmd[Msg]) {
+  match msg {
+    AddName => (names.push("Name ${names.len() + 1}"), ui.none())
+  }
+}
+
+fn main() -> Unit does IO, Http, Async { ui.run_page(["Ada"], ui.none(), update, view) }
+
 test "the button is there while there are fewer than three names" {
   let shown: Html[Msg] = tree.tree { view(["Ada", "Grace"]) }
   assert(html.click(shown, "Add") == Some(AddName))
@@ -442,9 +467,7 @@ test "the button is there while there are fewer than three names" {
 }
 ```
 
-`ui.run_page(model, first, update, view)` shows such a view in the browser and gives each message of the page to `update`. For forms, lists, and buttons, a view can instead say what is there with `Ui` of `ui/intent`, such as `intent.section("New note") { intent.field("Title", model.title, Msg.Title) }`. That is intent only: how it looks is decided by a **design**, a handler of `Ui` that emits elements, such as `plain.design { view(model) }` or `compact.design { view(model) }`. A test is a handler too. `tree.tree` collects the elements into a value that the test compares or clicks, and `markup.markup` writes them as HTML text, so a test needs no browser. `examples/notes_web/src/view_test.ast` does this for a whole page. To try it, run `asterion new --page hello`, `cd hello`, and `asterion dev` (part 11 says more).
-
-`ui` is an example of this repository and not a published library, so a package outside it can use it only with a `path` dependency on the folder `examples/ui`, and names it under `[trust]` (part 11).
+`ui.run_page(model, first, update, view)` shows such a view in the browser and gives each message of the page to `update`. A view may have any number of elements and texts at the top: they are the content of the page. `tree.tree` puts them into a `div` when there is not exactly one, and `tree.nodes` gives them as they are. For forms, lists, and buttons, a view can instead say what is there with `Ui` of `ui/intent`, such as `intent.section("New note") { intent.field("Title", model.title, Msg.Title) }`. That is intent only: how it looks is decided by a **design**, a handler of `Ui` that emits elements, such as `plain.design { view(model) }` or `compact.design { view(model) }`. A test is a handler too. `tree.tree` collects the elements into a value that the test compares or clicks, and `markup.markup` writes them as HTML text, so a test needs no browser. `examples/notes_web/src/view_test.ast` does this for a whole page.
 
 ## 9. `local` and `kept`
 You may never write these words yourself, but you will see them in libraries.

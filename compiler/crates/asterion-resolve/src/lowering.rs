@@ -164,6 +164,30 @@ impl<'program> Lowering<'program> {
         what: &str,
         more: &[Symbol],
     ) -> ErrorReported {
+        self.unknown_with(token, what, more, None)
+    }
+
+    /// Reports the name of `type Alias = Name` that does not exist. The writer may have meant a
+    /// type with one variant, which is written with a `|` (GRM-05).
+    pub(crate) fn unknown_alias_target(
+        &mut self,
+        alias: &SyntaxToken,
+        token: &SyntaxToken,
+    ) -> ErrorReported {
+        let note = format!(
+            "without a `|` this makes `{alias}` another name for an existing type; a type with \
+             one variant is written `type {alias} = | {token}`"
+        );
+        self.unknown_with(token, "type", &[], Some(note))
+    }
+
+    fn unknown_with(
+        &mut self,
+        token: &SyntaxToken,
+        what: &str,
+        more: &[Symbol],
+        note: Option<String>,
+    ) -> ErrorReported {
         let text = token.text();
         let place = self.place(self.node(token.clone()));
         let message = format!("there is no {what} called `{text}` here");
@@ -184,6 +208,10 @@ impl<'program> Lowering<'program> {
             text,
             candidates,
         );
+        let report = match note {
+            Some(note) => report.note(note),
+            None => report,
+        };
         self.diagnostics.error(report)
     }
 

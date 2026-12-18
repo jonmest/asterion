@@ -149,3 +149,20 @@ fn blocks_after_calls_that_are_refused() {
     }
     insta::assert_snapshot!(shown);
 }
+
+// [GRM-05]
+#[test]
+fn a_variant_with_content_needs_the_bar_when_it_is_alone() {
+    let advice = "this is another name for a type, which has no `(`; a type with one variant is \
+                  written `type A = | B(...)`";
+    assert_eq!(
+        errors(Entry::File, "type A = B(i32)\n"),
+        format!("1:10 GRM-05 {advice}\n")
+    );
+    assert_eq!(
+        errors(Entry::File, "type A = B(i32, String)\nfn f() -> Unit { }\n"),
+        format!("1:10 GRM-05 {advice}\n")
+    );
+    assert_eq!(errors(Entry::File, "type A = | B(i32)\n"), "");
+    assert_eq!(errors(Entry::File, "type A = (i32, String)\n"), "");
+}

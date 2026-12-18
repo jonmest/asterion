@@ -1,4 +1,5 @@
-//! Checks that all Asterion code in `design/` and `docs/` follows the grammar (GRD-19).
+//! Checks that all Asterion code in `design/` and `docs/` follows the grammar, and that a block
+//! that names a file is that file (GRD-19).
 
 use asterion_syntax::{Entry, Parse};
 
@@ -13,12 +14,33 @@ pub(crate) fn check(repository: &Repository) -> Result<Vec<String>> {
             for (line, code) in code_blocks(&file.text) {
                 problems.extend(check_block(&file.path, line, &code));
             }
+            for (line, source, code) in blocks_of_files(&file.text) {
+                problems.extend(check_same(repository, &file.path, line, &source, &code));
+            }
         }
     }
     for TextFile { path, text } in repository.files("design/examples", "ast")? {
         problems.extend(describe(&path, 1, &asterion_syntax::parse(&text), &text));
     }
     Ok(problems)
+}
+
+/// The text of a block that must be a whole file is shown as `<!-- file: path -->` on the line
+/// above it. Reports a block that has become different from its file.
+fn check_same(
+    repository: &Repository,
+    path: &str,
+    line: usize,
+    source: &str,
+    code: &str,
+) -> Option<String> {
+    match repository.read(source) {
+        Ok(text) if text == code => None,
+        Ok(_) => Some(format!(
+            "{path}:{line}: the block is not the same as {source}"
+        )),
+        Err(error) => Some(format!("{path}:{line}: {error}")),
+    }
 }
 
 /// Documentation shows files, statements, or signatures. If none of them fits, the errors for
@@ -61,9 +83,39 @@ fn code_blocks(markdown: &str) -> Vec<(usize, String)> {
     blocks
 }
 
+/// The blocks marked `ml` that come right after `<!-- file: path -->`, with the number of their
+/// first line, the path, and the code.
+fn blocks_of_files(markdown: &str) -> Vec<(usize, String, String)> {
+    let lines: Vec<&str> = markdown.lines().collect();
+    let mut found = Vec::new();
+    for (number, pair) in lines.windows(2).enumerate() {
+        let [marker, start] = pair else { continue };
+        let named = marker.trim().strip_prefix("<!-- file: ");
+        let Some(path) = named.and_then(|rest| rest.strip_suffix(" -->")) else {
+            continue;
+        };
+        if start.trim_start() != "```ml" {
+            continue;
+        }
+        let rest = lines.iter().skip(number + 2);
+        let code = rest.take_while(|line| line.trim_start() != "```");
+        let code = code.flat_map(|line| [*line, "\n"]).collect();
+        found.push((number + 3, path.to_owned(), code));
+    }
+    found
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{check_block, code_blocks};
+    use super::{blocks_of_files, check_block, code_blocks};
+
+    // [GRD-19]
+    #[test]
+    fn a_block_after_a_file_marker_is_found_with_its_file() {
+        let markdown = "a\n<!-- file: x/a.ast -->\n```ml\nlet x = 1\n```\n```ml\nlet y = 2\n```\n";
+        let expected = [(4, "x/a.ast".to_owned(), "let x = 1\n".to_owned())];
+        assert_eq!(blocks_of_files(markdown), expected);
+    }
 
     #[test]
     fn only_asterion_code_is_found() {

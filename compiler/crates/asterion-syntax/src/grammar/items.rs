@@ -286,12 +286,25 @@ fn type_declaration(p: &mut Parser<'_>, item: Marker) {
             }
         } else if p.at(SyntaxKind::LBrace) {
             fields(p);
+        } else if p.at(SyntaxKind::UpperIdent) && p.nth(1) == SyntaxKind::LParen {
+            alias_with_content(p);
         } else {
             types::ty(p);
         }
     }
     deriving(p);
     item.complete(p, SyntaxKind::TypeDecl);
+}
+
+/// `type A = B(i32)`: a name with `(` cannot be an alias. The writer meant a type with one variant,
+/// which needs the `|` (GRM-05), so the rest is read as that variant.
+fn alias_with_content(p: &mut Parser<'_>) {
+    p.error(
+        SpecRule::GRM_05,
+        "this is another name for a type, which has no `(`; a type with one variant is written \
+         `type A = | B(...)`",
+    );
+    variant(p);
 }
 
 /// Whether a sum type begins here without a `|`: a variant that is followed by `|` (GRM-05).

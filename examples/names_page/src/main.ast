@@ -1,0 +1,40 @@
+import std/async with Async
+import std/foreign with IO
+import std/http with Http
+import ui with Cmd
+import ui/html with Html
+import ui/page with Page
+import ui/tree
+
+type Msg =
+  | AddName
+  deriving (Eq, Debug)
+
+fn view(names: Array[String]) -> Unit does Page[Msg] {
+  page.div {
+    page.h1 { page.text("${names.len()} names") }
+    page.ul {
+      for name in names { page.li { page.text(name) } }
+    }
+    if names.len() < 3 {
+      page.button {
+        page.on_click(AddName)
+        page.text("Add")
+      }
+    }
+  }
+}
+
+fn update(names: Array[String], msg: Msg) -> (Array[String], Cmd[Msg]) {
+  match msg {
+    AddName => (names.push("Name ${names.len() + 1}"), ui.none())
+  }
+}
+
+fn main() -> Unit does IO, Http, Async { ui.run_page(["Ada"], ui.none(), update, view) }
+
+test "the button is there while there are fewer than three names" {
+  let shown: Html[Msg] = tree.tree { view(["Ada", "Grace"]) }
+  assert(html.click(shown, "Add") == Some(AddName))
+  assert(html.click(tree.tree { view(["a", "b", "c"]) }, "Add") == None)
+}

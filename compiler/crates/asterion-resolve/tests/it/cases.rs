@@ -76,6 +76,12 @@ fn mistakes_with_names() {
     assert_snapshot!(report(include_str!("../cases/names_invalid.txt")));
 }
 
+// [GRM-05], [MOD-24], [TYP-13]
+#[test]
+fn an_alias_of_a_name_that_does_not_exist_says_how_to_write_one_variant() {
+    assert_snapshot!(report(include_str!("../cases/alias_invalid.txt")));
+}
+
 // [TYP-19], [TYP-38]
 #[test]
 fn mistakes_in_traits() {

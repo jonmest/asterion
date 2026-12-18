@@ -96,7 +96,7 @@ opaque type J = { x: i32 } deriving (Show)
 => main:12 error[MOD-17] `Show`: `String` does not implement `Show` (an `opaque` type passes on what the type inside of it has)
 => main:13 error[MOD-17] `Show`: `String` does not implement `Show` (so `List[String]` does not implement `Show` either) (an `opaque` type passes on what the type inside of it has)
 => main:14 error[TYP-36] `Sized`: this also needs an implementation of `Show` for `D`
-=> main:15 error[MOD-24] `Missing`: there is no type called `Missing` here
+=> main:15 error[MOD-24] `Missing`: there is no type called `Missing` here (without a `|` this makes `E` another name for an existing type; a type with one variant is written `type E = | Missing`)
 => main:16 error[MOD-24] `Missing`: there is no trait called `Missing` here
 => main:16 error[TYP-20] `i32`: this is not a trait
 => main:16 error[TYP-22] `Show`: `Show` is already implemented for `F`, or for some of these types [line 16: the other implementation]

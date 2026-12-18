@@ -1,0 +1,11 @@
+type Msg = AddName
+----
+type Msg = AddName
+fn f(m: Msg) -> Msg { m }
+----
+type Msg[T] = Missing[T]
+----
+type Msg = i32
+type Other = Absent
+----
+type Msg = Option[Missing]

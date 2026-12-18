@@ -95,6 +95,30 @@ test "several elements at the top are kept in their order" {
   assert(all.map(fn(node) html.text_of(node)) == ["a", "b", "c"])
 }
 
+test "tree never fails: one node is itself, any other number is inside a div" {
+  let none: Html[i32] = tree.tree { () }
+  assert(html.render(none) == "<div></div>")
+  let one: Html[i32] = tree.tree { text("a") }
+  assert(html.render(one) == "a")
+  let two: Html[i32] = tree.tree {
+    span { text("a") }
+    text("b")
+  }
+  assert(html.render(two) == "<div><span>a</span>b</div>")
+  let nodes: Array[Html[i32]] = tree.nodes { () }
+  assert(nodes.is_empty())
+}
+
+test "markup writes what is at the top, as many nodes as there are" {
+  let none: String = markup.markup { () }
+  assert(none == "")
+  let two: String = markup.markup {
+    span { text("a") }
+    text("b")
+  }
+  assert(two == "<span>a</span>b")
+}
+
 type Counter =
   | Up
   | Down

@@ -1,0 +1,20 @@
+---
+source: crates/asterion-resolve/tests/it/cases.rs
+expression: "report(include_str!(\"../cases/alias_invalid.txt\"))"
+---
+type Msg = AddName
+=> main:1 error[MOD-24] `AddName`: there is no type called `AddName` here (without a `|` this makes `Msg` another name for an existing type; a type with one variant is written `type Msg = | AddName`)
+
+type Msg = AddName
+fn f(m: Msg) -> Msg { m }
+=> main:1 error[MOD-24] `AddName`: there is no type called `AddName` here (without a `|` this makes `Msg` another name for an existing type; a type with one variant is written `type Msg = | AddName`)
+
+type Msg[T] = Missing[T]
+=> main:1 error[MOD-24] `Missing`: there is no type called `Missing` here
+
+type Msg = i32
+type Other = Absent
+=> main:2 error[MOD-24] `Absent`: there is no type called `Absent` here (without a `|` this makes `Other` another name for an existing type; a type with one variant is written `type Other = | Absent`)
+
+type Msg = Option[Missing]
+=> main:1 error[MOD-24] `Missing`: there is no type called `Missing` here

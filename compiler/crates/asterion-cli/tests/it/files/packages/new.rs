@@ -157,6 +157,11 @@ fn a_new_page_builds_its_test_passes_and_it_counts_clicks() {
     );
     let hello = base.join("hello");
     assert_eq!(asterion_in(&hello, &["fmt", "--check"]).code, Some(0));
+    let main = fs::read_to_string(hello.join("src/main.ast")).unwrap();
+    assert!(
+        main.contains("Part 8 of\n/// `docs/1-language.md`"),
+        "{main}"
+    );
     let tested = asterion_in(&hello, &["test"]);
     assert_eq!(tested.errors, "");
     assert!(

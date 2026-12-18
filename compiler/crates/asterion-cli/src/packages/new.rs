@@ -65,6 +65,10 @@ const PAGE: &str = "/// The page `PACKAGE_NAME`.
 /// `asterion dev` serves it at an address that it prints, and builds and loads it again after
 /// each change. `asterion test` runs the tests at the end of this file, and `asterion build`
 /// writes the page into the folder `dist`.
+///
+/// This page puts its text and its button on the page through `src/page.js`. Part 8 of
+/// `docs/1-language.md` in the repository of Asterion writes pages with the library `ui` instead,
+/// and says what the `asterion.toml` of a package needs for it.
 
 import std/async with Async
 import std/foreign with IO

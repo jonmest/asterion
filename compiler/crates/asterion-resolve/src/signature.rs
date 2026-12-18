@@ -3,6 +3,7 @@
 use asterion_diag::{Diagnostics, ErrorReported};
 use asterion_span::{Arena, ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
+use asterion_syntax::SyntaxKind;
 use asterion_syntax::ast::{self, AstNode};
 
 use crate::code::tree::Located;
@@ -11,7 +12,7 @@ use crate::lowering::Lowering;
 use crate::modules::item_tree::Visibility;
 use crate::modules::names::Names;
 use crate::source_map::{Declaration, Member, Parent};
-use crate::types::{Row, TypeId, TypeRef};
+use crate::types::{self, Row, TypeId, TypeRef};
 
 /// A declaration without its code.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -378,7 +379,7 @@ impl Lowering<'_> {
         } else if let Some(fields) = item.fields() {
             TypeDefinition::Record(self.fields(&fields))
         } else {
-            let ty = self.optional_type(item.alias().as_ref(), NodeId::ROOT);
+            let ty = self.alias_target(item);
             if is_opaque {
                 TypeDefinition::Wrapper(ty)
             } else {
@@ -388,6 +389,25 @@ impl Lowering<'_> {
         let deriving = item.deriving().into_iter().flat_map(|list| list.traits());
         let derived = deriving.map(|derived| self.derived(&derived)).collect();
         SignatureKind::Type(definition, derived)
+    }
+
+    /// The type that `item` is another name for. If it is a name that does not exist, the report
+    /// says how a type with one variant is written (GRM-05).
+    fn alias_target(&mut self, item: &ast::TypeDecl) -> TypeId {
+        let alias = item.alias();
+        if let (Some(ast::Type::PathType(path)), Some(declared)) = (&alias, item.name())
+            && path.arguments().is_none()
+            && let Some(name) = path.name()
+            && let [token] = &types::words(&name)[..]
+            && token.kind() == SyntaxKind::UpperIdent
+            && self.type_param(self.symbol(token)).is_none()
+            && self.names.find(self.symbol(token)).is_none()
+        {
+            let error = self.unknown_alias_target(&declared, token);
+            let node = self.node(path.syntax().clone());
+            return self.add_type(TypeRef::Error(error), node);
+        }
+        self.optional_type(alias.as_ref(), NodeId::ROOT)
     }
 
     fn variant(&mut self, variant: &ast::Variant) -> Option<Variant> {

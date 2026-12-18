@@ -1,0 +1,8 @@
+[package]
+name = "names_page"
+
+[dependencies]
+ui = { path = "../ui" }
+
+[trust]
+foreign = ["ui"]

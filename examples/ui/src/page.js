@@ -90,7 +90,7 @@ const draw = (parent, wanted) => {
 };
 
 export const show = (view) => {
-  draw(document.getElementById("app"), [view]);
+  draw(document.getElementById("app"), view);
 };
 
 const take = () => {

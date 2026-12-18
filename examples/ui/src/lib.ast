@@ -31,11 +31,11 @@ pub fn send[Msg](
 }
 
 extern "js" from "./page.js" {
-  /// Makes the page look like `view`.
-  fn show[Msg](view: Html[Msg]) -> Unit does IO
+  /// Makes the container of the page hold `view`, which are the nodes at its top.
+  fn show[Msg](view: Array[Html[Msg]]) -> Unit does IO
   /// The messages that people sent from the page since the last call, oldest first. Waits until
   /// there is at least one.
-  fn next[Msg](view: Html[Msg]) -> Array[Msg] does IO, Async
+  fn next[Msg](view: Array[Html[Msg]]) -> Array[Msg] does IO, Async
   /// Puts a message after the ones that `next` gives, and wakes it if it waits.
   fn post[Msg](message: Msg) -> Unit does IO
   /// The scheme, name, and port of the page, such as `http://127.0.0.1:8082`.
@@ -105,6 +105,16 @@ pub fn run[Model, Msg](
   update: fn(Model, Msg) -> (Model, Cmd[Msg]),
   view: fn(Model) -> Html[Msg],
 ) -> Unit does IO, Http, Async {
+  run_nodes(model, first, update, fn(current) [view(current)])
+}
+
+/// `run` for a view that gives the nodes at the top of the page, none or many.
+fn run_nodes[Model, Msg](
+  model: Model,
+  first: Cmd[Msg],
+  update: fn(Model, Msg) -> (Model, Cmd[Msg]),
+  view: fn(Model) -> Array[Html[Msg]],
+) -> Unit does IO, Http, Async {
   async.scope(fn(scope) {
     let mut current = model
     let mut page = view(current)
@@ -124,14 +134,15 @@ pub fn run[Model, Msg](
 }
 
 /// `run` for a view that emits its page through `Page` instead of returning it. The handler
-/// collects the elements with `tree.tree`, and the page is changed as for `run`.
+/// collects the elements with `tree.nodes`, and the page is changed as for `run`. A view may emit
+/// any number of elements, text included, at the top: they are the content of the container.
 pub fn run_page[Model, Msg](
   model: Model,
   first: Cmd[Msg],
   update: fn(Model, Msg) -> (Model, Cmd[Msg]),
   view: fn(Model) -> Unit does Page[Msg],
 ) -> Unit does IO, Http, Async {
-  run(model, first, update, fn(current) tree.tree { view(current) })
+  run_nodes(model, first, update, fn(current) tree.nodes { view(current) })
 }
 
 fn answer_later[Msg](cmd: Cmd[Msg]) -> Unit does IO, Http, Async {

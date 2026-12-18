@@ -64,11 +64,13 @@ pub fn nodes[Msg, E](body: fn() -> Unit does (Page[Msg], E)) -> Array[Html[Msg]]
   top.children.reverse().to_array()
 }
 
-/// The one element that `body` emits, as a view of a whole page does.
+/// What `body` emits as one value: the node itself if it emits exactly one, otherwise a `div`
+/// around all of them, so that this never fails. `nodes` gives what a page really has at the top,
+/// without the `div`: `markup` writes the same nodes, and `ui.run_page` shows them in its container.
 pub fn tree[Msg, E](body: fn() -> Unit does (Page[Msg], E)) -> Html[Msg] does E {
   let all = nodes(body)
   match all.first() {
     Some(node) if all.len() == 1 => node
-    _ => panic("a page has one element at the top, and this one has ${all.len()}")
+    _ => Html.Element { name: "div", attributes: [], children: all }
   }
 }
