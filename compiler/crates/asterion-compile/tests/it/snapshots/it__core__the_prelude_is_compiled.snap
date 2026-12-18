@@ -697,6 +697,17 @@ fn before[T](#0 items: Array[T], #1 list: List[T]) {
   }
   #2
 }
+fn impl Eq for EnvError.eq(#0 self: EnvError, #1 other: EnvError) match #0 {
+  Missing{_0: #2 left_0: String} => match #1 {
+    Missing{_0: #3 right_0: String} => String.equal(#2, #3)
+  }
+}
+fn impl Debug for EnvError.debug(#0 self: EnvError) match #0 {
+  Missing{_0: #1 part_0: String} => join("Missing(", impl Debug for String.debug(#1), ")")
+}
+fn impl Display for EnvError.display(#0 self: EnvError) match #0 {
+  Missing{_0: #1 name: String} => join("the environment variable `", #1, "` is not set")
+}
 fn byte_len(#0 text: String) byte_length(#0)
 fn chars(#0 text: String) text_chars(#0)
 fn from_chars(#0 characters: Array[Char]) text_from_chars(#0)
@@ -2422,6 +2433,15 @@ impl Iter for Set[T][T] {
   type State = (Array[T], usize)
   start = impl Iter for Set[T].start[T]
   next = impl Iter for Set[T].next[T]
+}
+impl Eq for EnvError {
+  eq = impl Eq for EnvError.eq
+}
+impl Debug for EnvError {
+  debug = impl Debug for EnvError.debug
+}
+impl Display for EnvError {
+  display = impl Display for EnvError.display
 }
 impl Eq for ParseError {
   eq = impl Eq for ParseError.eq

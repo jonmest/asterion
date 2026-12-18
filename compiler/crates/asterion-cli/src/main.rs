@@ -38,7 +38,9 @@ fn main() -> io::Result<ExitCode> {
         return build::run(program_path(arguments), &mut io::stderr().lock());
     }
     if let Some(("run", arguments)) = matches.subcommand() {
-        return run::run(program_path(arguments), &mut io::stderr().lock());
+        let passed = arguments.get_many::<String>("arguments");
+        let passed: Vec<String> = passed.into_iter().flatten().cloned().collect();
+        return run::run(program_path(arguments), &passed, &mut io::stderr().lock());
     }
     if let Some(("test", arguments)) = matches.subcommand() {
         return test::run(program_path(arguments), &mut io::stderr().lock());
@@ -86,7 +88,14 @@ fn command() -> Command {
         .subcommand(
             Command::new("run")
                 .about("Runs a program")
-                .arg(program_argument()),
+                .arg(program_argument())
+                .arg(
+                    Arg::new("arguments")
+                        .num_args(0..)
+                        .trailing_var_arg(true)
+                        .allow_hyphen_values(true)
+                        .help("What the program gets as its arguments"),
+                ),
         )
         .subcommand(
             Command::new("test")

@@ -44,7 +44,7 @@ The system handles these effects when a program runs. "Yes" means that the effec
 | Effect | Purpose | Server-side JS | Browser | Machine code | Status | Waits for |
 |---|---|---|---|---|---|---|
 | `Console` | Standard input and output | yes | output only | yes | partial | Step 5: reading input |
-| `Env` | Arguments and environment variables | yes | no | yes | deferred | Step 5 |
+| `Env` | Arguments and environment variables | yes | no | yes | done | |
 | `Clock` | Current time | yes | yes | yes | deferred | Step 5, and a type for times |
 | `Random` | Secure random numbers | yes | yes | yes | deferred | Step 5 |
 | `Files` | File system | yes | no | yes | deferred | Step 5, and arrays for content that is not text |
@@ -66,9 +66,8 @@ The system handles these effects when a program runs. "Yes" means that the effec
 | | Read a line | | `PRG-06` | deferred | Another way to give Node the program, which now takes the place of the input |
 | | Read the whole input | | `PRG-06` | deferred | The same |
 | | Colors, size of the window, single keys | | | open | |
-| `Env` | Arguments of the program | `args()` | `PRG-02` | deferred | Step 5 |
-| | Read a variable, or fail | `read(name)` | `examples/shop_backend` | deferred | The same |
-| | Read a variable that may be missing | | | open | |
+| `Env` | Arguments of the program | `args()` | `PRG-12` | done | |
+| | Read a variable, or fail | `var(name)` | `PRG-12` | done | `try` gives a variable that may be missing |
 | | Current folder | | | open | |
 | | Change variables | | | open | Probably never, because other tasks would see the change |
 | `Clock` | Current time | | `PRG-06` | deferred | A type for times |

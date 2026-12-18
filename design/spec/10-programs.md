@@ -61,3 +61,18 @@
   }
   ```
   A failing query is reported where it was made (`[EFF-44]`), so it does not end the program. A test calls the same code with a different handler function, for example one that keeps its data in memory.
+
+## 5. What the System Effects Can Do
+Each effect is in the module of the standard library with its name, such as `std/files`. The functions that are listed after an effect are ordinary functions of that module, which use the effect.
+
+- **[PRG-12]** **`Env`:**
+  ```ml
+  pub effect Env {
+    fn args() -> Array[String]
+    fn var(name: String) -> String does Fail[EnvError]
+  }
+
+  pub type EnvError = | Missing(String)
+  ```
+  - `args` returns the arguments of the program, without the name of the program itself.
+  - `var` returns the value of an environment variable. If there is none with this name, it fails with `Missing(name)`. `EnvError` implements `Display`.

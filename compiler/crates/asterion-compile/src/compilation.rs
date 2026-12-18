@@ -13,7 +13,7 @@ use crate::project::Project;
 const PRELUDE: &str = include_str!("../../../../stdlib/src/prelude.ast");
 
 /// The other modules of the standard library.
-const LIBRARY: [(&str, &str); 19] = [
+const LIBRARY: [(&str, &str); 20] = [
     ("std/list", include_str!("../../../../stdlib/src/list.ast")),
     ("std/map", include_str!("../../../../stdlib/src/map.ast")),
     ("std/set", include_str!("../../../../stdlib/src/set.ast")),
@@ -25,6 +25,7 @@ const LIBRARY: [(&str, &str); 19] = [
         "std/console",
         include_str!("../../../../stdlib/src/console.ast"),
     ),
+    ("std/env", include_str!("../../../../stdlib/src/env.ast")),
     (
         "std/foreign",
         include_str!("../../../../stdlib/src/foreign.ast"),

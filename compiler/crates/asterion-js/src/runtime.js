@@ -495,9 +495,23 @@ const $ = (() => {
     return checked;
   };
 
-  // The handlers for the effects of the system.
+  // The answers of an operation that can fail (EFF-44).
+  const ok = (value) => ({ tag: "Ok", _0: value });
+  const failed = (tag, ...values) => {
+    const fields = values.map((value, position) => [`_${position}`, value]);
+    return { tag: "Err", _0: { tag, ...Object.fromEntries(fields) } };
+  };
+
+  // The handlers for the effects of the system. A browser has no arguments and no environment.
   const system = {
     Console: { print_line: (text) => console.log(text) },
+    Env: {
+      args: () => (globalThis.process?.argv ?? []).slice(2),
+      var: (name) => {
+        const value = globalThis.process?.env[name];
+        return value === undefined ? failed("Missing", name) : ok(value);
+      },
+    },
     IO: {},
   };
 

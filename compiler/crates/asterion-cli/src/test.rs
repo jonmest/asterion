@@ -19,5 +19,5 @@ pub(crate) fn run(path: &Path, err: &mut impl Write) -> io::Result<ExitCode> {
         return Ok(ExitCode::FAILURE);
     }
     let code = asterion_js::tests(&program, &program::address(path)?);
-    program::run_with_node(&code, err)
+    program::run_with_node(&code, &[], err)
 }
