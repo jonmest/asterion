@@ -19,7 +19,7 @@ fn script_text(loaded: Loaded) -> String { json.encode_text(loaded).replace("</"
 /// and after it the element `script` with the data, which has the id `first`.
 pub fn written(loaded: Loaded, design: Option[String]) -> String {
   let (model, _) = app.start_with(loaded)
-  let page = markup.markup(fn() view.designed(design, model))
+  let page = markup.markup { view.designed(design, model) }
   let data = "<script type=\"application/json\" id=\"first\">${script_text(loaded)}</script>"
   "<main id=\"app\">${page}</main>${data}"
 }

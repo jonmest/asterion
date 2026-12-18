@@ -13,7 +13,7 @@ fn kind_class(kind: Kind) -> String {
 }
 
 fn heading[Msg](name: String, title: String) -> Unit does Page[Msg] {
-  page.element(name, fn() page.text(title))
+  page.element(name) { page.text(title) }
 }
 
 fn begin[Msg](part: Part) -> Unit does Page[Msg] {
@@ -48,38 +48,38 @@ fn begin[Msg](part: Part) -> Unit does Page[Msg] {
 fn show[Msg](piece: Piece[Msg]) -> Unit does Page[Msg] {
   match piece {
     Field { label, value, size, on_change } => {
-      page.label(fn() {
+      page.label {
         page.class("field")
-        page.span(fn() page.text(label))
+        page.span { page.text(label) }
         let tag = match size {
           OneLine => "input"
           Long => "textarea"
         }
-        page.element(tag, fn() {
+        page.element(tag) {
           page.class(intent.name_of(label))
           page.attribute("name", intent.name_of(label))
           page.value(value)
           page.on_input(on_change)
-        })
-      })
+        }
+      }
     }
-    Action { label, kind, on_press } => page.button(fn() {
+    Action { label, kind, on_press } => page.button {
       if kind != Plain { page.class(kind_class(kind)) }
       match on_press {
         Some(message) => page.on_click(message)
         None => page.disabled()
       }
       page.text(label)
-    })
-    Line(content) => page.p(fn() page.text(content))
-    State(content) => page.p(fn() {
+    }
+    Line(content) => page.p { page.text(content) }
+    State(content) => page.p {
       page.class("state")
       page.text(content)
-    })
-    Problem(message) => page.p(fn() {
+    }
+    Problem(message) => page.p {
       page.class("error")
       page.text(message)
-    })
+    }
   }
 }
 

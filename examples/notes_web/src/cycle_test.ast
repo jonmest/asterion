@@ -176,14 +176,14 @@ fn saved() -> Array[NoteView] {
 }
 
 test "the page loads the notes newest first, and the stats" {
-  let model = async.simulate(fn() with_api(saved(), fn() after([])))
+  let model = async.simulate { with_api(saved()) { after([]) } }
   assert(titles(model) == ["Holiday", "Shopping"])
   assert(model.stats == Some(Stats { notes: 2, requests: 2 }))
 }
 
 test "a note is added, found, changed, and deleted through the API" {
-  let model = async.simulate(fn() {
-    with_api(saved(), fn() {
+  let model = async.simulate {
+    with_api(saved()) {
       let added = after([DraftTitle("Cake"), DraftText("lemon"), Add])
       assert(titles(added) == ["Cake", "Holiday", "Shopping"])
       assert(added.draft == NoteInput { title: "", text: "" })
@@ -195,16 +195,16 @@ test "a note is added, found, changed, and deleted through the API" {
       assert(changed.notes == Shown([{ cake with text: "lemon and poppy" }]))
       let all = ui.play(changed, [Msg.Search("")], app.update)
       ui.play(all, [Msg.AskDelete(2), Msg.Delete(2)], app.update)
-    })
-  })
+    }
+  }
   assert(titles(model) == ["Cake", "Shopping"])
   assert(model.stats.map(fn(stats) stats.notes) == Some(2))
 }
 
 test "the API's 400 reaches the form, and a missing note reaches the line above the list" {
-  let model = async.simulate(fn() {
-    with_api(saved(), fn() after([DraftTitle("  "), DraftText("no title"), Add, Delete(9)]))
-  })
+  let model = async.simulate {
+    with_api(saved()) { after([DraftTitle("  "), DraftText("no title"), Add, Delete(9)]) }
+  }
   assert(model.draft_error == Some("a note needs a title"))
   assert(model.draft == NoteInput { title: "  ", text: "no title" })
   assert(model.problem == Some("there is no note 9"))
@@ -212,11 +212,11 @@ test "the API's 400 reaches the form, and a missing note reaches the line above 
 }
 
 test "a service that is down gives the reason, and Try again loads the list once it is up" {
-  let down = async.simulate(fn() with_service_down(fn() after([DraftTitle("Lost"), Add])))
+  let down = async.simulate { with_service_down { after([DraftTitle("Lost"), Add]) } }
   assert(
     down.notes == Missing("The notes service cannot be reached (`/notes`: connection refused)."),
   )
   assert(down.draft_error.unwrap_or("").contains("cannot be reached"))
-  let up = async.simulate(fn() with_api(saved(), fn() ui.play(down, [Msg.Reload], app.update)))
+  let up = async.simulate { with_api(saved()) { ui.play(down, [Msg.Reload], app.update) } }
   assert(titles(up) == ["Holiday", "Shopping"])
 }

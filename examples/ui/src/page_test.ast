@@ -9,28 +9,28 @@ type Item = { id: i32, name: String }
 
 /// A small form, with an attribute that is there only while `is_busy`.
 fn form(items: Array[Item], is_busy: Bool) -> Unit does Page[String] {
-  div(fn() {
+  div {
     page.class("form")
-    p(fn() text("a < b & \"c\""))
-    input(fn() {
+    p { text("a < b & \"c\"") }
+    input {
       page.class("title wide")
       page.value("it's \"x\" & <y>")
       page.on_input(fn(t) "typed ${t}")
-    })
-    ul(fn() {
+    }
+    ul {
       for item in items {
-        li(fn() {
+        li {
           page.key("${item.id}")
           text(item.name)
-        })
+        }
       }
-    })
-    button(fn() {
+    }
+    button {
       page.on_click("add")
       if is_busy { page.disabled() }
       text("Add")
-    })
-  })
+    }
+  }
 }
 
 fn keys(node: Html[String]) -> Array[String] {
@@ -47,7 +47,7 @@ fn keys(node: Html[String]) -> Array[String] {
 }
 
 test "the tree of an emitted view is the value that the old functions return" {
-  let emitted = tree.tree(fn() form([], false))
+  let emitted = tree.tree { form([], false) }
   let returned: Html[String] = html.div([html.class("form")], [
     html.p([], [html.text("a < b & \"c\"")]),
     html.input([html.class("title wide"), html.value("it's \"x\" & <y>")]),
@@ -57,19 +57,19 @@ test "the tree of an emitted view is the value that the old functions return" {
   assert(html.render(emitted) == html.render(returned))
   assert(html.click(emitted, "Add") == Some("add"))
   assert(html.type_into(emitted, "wide", "y") == Some("typed y"))
-  assert(html.click(tree.tree(fn() form([], true)), "Add") == None)
+  assert(html.click(tree.tree { form([], true) }, "Add") == None)
 }
 
 test "a key is kept in the tree and is not written into HTML" {
   let items = [Item { id: 7, name: "seven" }, Item { id: 3, name: "three" }]
-  let emitted = tree.tree(fn() form(items, false))
+  let emitted = tree.tree { form(items, false) }
   assert(keys(emitted) == ["7", "3"])
   assert(html.render(emitted).contains("<ul><li>seven</li><li>three</li></ul>"))
   assert(!markup.markup(fn() form(items, false)).contains("7"))
 }
 
 test "HTML text escapes text and attribute values, and ends no void element" {
-  let written = markup.markup(fn() form([Item { id: 1, name: "<b>" }], true))
+  let written = markup.markup { form([Item { id: 1, name: "<b>" }], true) }
   assert(
     written
       == "<div class=\"form\"><p>a &lt; b &amp; \"c\"</p><input class=\"title wide\" value=\"it's &quot;x&quot; &amp; &lt;y&gt;\"><ul><li>&lt;b&gt;</li></ul><button disabled>Add</button></div>",
@@ -77,21 +77,21 @@ test "HTML text escapes text and attribute values, and ends no void element" {
 }
 
 test "a textarea has its value as its content in HTML text" {
-  let written: String = markup.markup(fn() {
-    textarea(fn() {
+  let written: String = markup.markup {
+    textarea {
       page.attribute("name", "text")
       page.value("one </textarea> & two")
-    })
-  })
+    }
+  }
   assert(written == "<textarea name=\"text\">one &lt;/textarea&gt; &amp; two</textarea>")
 }
 
 test "several elements at the top are kept in their order" {
-  let all: Array[Html[i32]] = tree.nodes(fn() {
-    span(fn() text("a"))
+  let all: Array[Html[i32]] = tree.nodes {
+    span { text("a") }
     text("b")
-    span(fn() text("c"))
-  })
+    span { text("c") }
+  }
   assert(all.map(fn(node) html.text_of(node)) == ["a", "b", "c"])
 }
 
@@ -108,37 +108,37 @@ type Shop =
 
 /// A part with its own messages.
 fn counter(count: i32) -> Unit does Page[Counter] {
-  span(fn() {
-    button(fn() {
+  span {
+    button {
       page.on_click(Down)
       text("-")
-    })
+    }
     text("${count}")
-    button(fn() {
+    button {
       page.on_click(Up)
       text("+")
-    })
-    input(fn() {
+    }
+    input {
       page.class("count")
       page.on_input(fn(_) Up)
-    })
-  })
+    }
+  }
 }
 
 test "a part with messages of its own is used through wrap" {
-  let shop = tree.tree(fn() {
-    div(fn() {
-      button(fn() {
+  let shop = tree.tree {
+    div {
+      button {
         page.on_click(Left)
         text("Back")
-      })
-      page.wrap(Shop.Counted, fn() counter(2))
-      input(fn() {
+      }
+      page.wrap(Shop.Counted) { counter(2) }
+      input {
         page.class("name")
         page.on_input(Shop.Typed)
-      })
-    })
-  })
+      }
+    }
+  }
   assert(html.text_of(shop) == "Back-2+")
   assert(html.click(shop, "+") == Some(Counted(Up)))
   assert(html.click(shop, "-") == Some(Counted(Down)))
@@ -148,7 +148,7 @@ test "a part with messages of its own is used through wrap" {
 }
 
 test "an attribute whose value is an empty text is still written" {
-  let written: String = markup.markup(fn() input(fn() page.value("")))
+  let written: String = markup.markup { input { page.value("") } }
   assert(written == "<input value=\"\">")
   let attributes: Array[Attribute[i32]] = match tree.tree(fn() input(fn() page.value(""))) {
     Element { name: _, attributes, children: _ } => attributes

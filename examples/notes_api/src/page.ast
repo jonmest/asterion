@@ -80,7 +80,7 @@ fn answer_without_page(
   request: Request,
   read: fn(String) -> Option[String],
 ) -> Option[Response] {
-  answer(folder, request, read, fn() panic("only `index.html` has the page"))
+  answer(folder, request, read) { panic("only `index.html` has the page") }
 }
 
 fn text_of(response: Response) -> String {

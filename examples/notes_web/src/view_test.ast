@@ -23,7 +23,7 @@ fn shown(notes: Array[NoteView]) -> Model {
   { first() with notes: Shown(notes), stats: Some(Stats { notes: notes.len(), requests: 4 }) }
 }
 
-fn shown_page(model: Model) -> Html[Msg] { tree.tree(fn() view.designed(None, model)) }
+fn shown_page(model: Model) -> Html[Msg] { tree.tree { view.designed(None, model) } }
 
 fn page(model: Model) -> String { html.render(shown_page(model)) }
 
@@ -132,7 +132,7 @@ test "delete asks first, for the one note only" {
 
 test "the compact design shows the same view with labels inside the fields" {
   let model = { shown([note(1, "Tea", "")]) with draft_error: Some("a note needs a title") }
-  let compact = tree.tree(fn() view.designed(Some("compact"), model))
+  let compact = tree.tree { view.designed(Some("compact"), model) }
   let written = html.render(compact)
   assert(written.starts_with("<div class=\"c-screen\"><header>Notes</header><p class=\"stats\">"))
   assert(
@@ -149,7 +149,7 @@ test "the compact design shows the same view with labels inside the fields" {
 test "the parts that use only Ui can be written as lines of text" {
   let model = { shown([note(2, "Cake", "lemon"), note(1, "Tea", "")]) with confirming: Some(1) }
   assert(
-    terminal.lines(fn() view.notes_part(model))
+    terminal.lines { view.notes_part(model) }
       == [
         "- Cake",
         "  lemon",
@@ -161,13 +161,13 @@ test "the parts that use only Ui can be written as lines of text" {
       ],
   )
   assert(
-    terminal.lines(fn() view.add_form({ model with is_adding: true }))
+    terminal.lines { view.add_form({ model with is_adding: true }) }
       == ["## New note", "  Title: []", "  Text: []", "  (Add)"],
   )
 }
 
 test "the first page as HTML text for the server has the notes, and no script is needed for it" {
-  let written = markup.markup(fn() view.designed(None, shown([note(1, "Tea & <cake>", "")])))
+  let written = markup.markup { view.designed(None, shown([note(1, "Tea & <cake>", "")])) }
   assert(written.contains("<input class=\"title\" name=\"title\" value=\"\"></label>"))
   assert(written.contains("<textarea class=\"text\" name=\"text\"></textarea>"))
   assert(written.contains("<li class=\"row\"><h2>Tea &amp; &lt;cake&gt;</h2>"))

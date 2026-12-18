@@ -14,18 +14,18 @@ fn begin[Msg](part: Part) -> Unit does Page[Msg] {
   match part {
     Screen(title) => {
       open("div", "c-screen")
-      page.element("header", fn() page.text(title))
+      page.element("header") { page.text(title) }
     }
     Section(title) => {
       open("fieldset", "c-section")
-      page.element("legend", fn() page.text(title))
+      page.element("legend") { page.text(title) }
     }
     List => open("div", "c-list")
     Row { key, title } => {
       Page.open("div")
       page.key(key)
       page.class("c-row")
-      page.element("strong", fn() page.text(title))
+      page.element("strong") { page.text(title) }
     }
     Actions => open("span", "c-actions")
   }
@@ -46,35 +46,35 @@ fn show[Msg](piece: Piece[Msg]) -> Unit does Page[Msg] {
         OneLine => "input"
         Long => "textarea"
       }
-      page.element(tag, fn() {
+      page.element(tag) {
         page.class("c-field")
         page.attribute("name", intent.name_of(label))
         page.placeholder(label)
         page.attribute("aria-label", label)
         page.value(value)
         page.on_input(on_change)
-      })
+      }
     }
-    Action { label, kind, on_press } => page.button(fn() {
+    Action { label, kind, on_press } => page.button {
       page.class(button_class(kind))
       match on_press {
         Some(message) => page.on_click(message)
         None => page.disabled()
       }
       page.text(label)
-    })
-    Line(content) => page.span(fn() {
+    }
+    Line(content) => page.span {
       page.class("c-line")
       page.text(content)
-    })
-    State(content) => page.element("em", fn() {
+    }
+    State(content) => page.element("em") {
       page.class("c-state")
       page.text(content)
-    })
-    Problem(message) => page.element("strong", fn() {
+    }
+    Problem(message) => page.element("strong") {
       page.class("c-problem")
       page.text(message)
-    })
+    }
   }
 }
 

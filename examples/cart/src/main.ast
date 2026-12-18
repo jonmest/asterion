@@ -36,7 +36,7 @@ fn update(model: Model, msg: Msg) -> (Model, Cmd[Msg]) {
         // The order goes to the shop as text, as it would over a network.
         let text = json.encode_text(order)
         let number = model.orders + 1
-        let answer = Cmd.after(800, fn() Answered(shop.place(text, number)))
+        let answer = Cmd.after(800) { Answered(shop.place(text, number)) }
         ({ model with state: Sending, orders: number }, answer)
       }
       Err(problem) =>

@@ -3,16 +3,16 @@
 /// that means: `tree` collects the elements into an `Html` value, `markup` writes HTML text, and
 /// `ui.run_page` shows them in the browser.
 ///
-/// An element is a function that takes a body. The attributes and the handlers of events in the
+/// An element is a function that takes a body, written as a block after the call. The attributes and the handlers of events in the
 /// body belong to the element around them, so there are no lists, and a condition is an `if`:
 ///
 /// ```ml
-/// button(fn() {
+/// button {
 ///   class("add")
 ///   on_click(Add)
 ///   if model.is_adding { disabled() }
 ///   text("Add")
-/// })
+/// }
 /// ```
 ///
 /// The attributes of an element come before its first child. Every handler of this library stops
@@ -133,7 +133,7 @@ fn changed[A, B](attribute: Attribute[A], change: kept fn(A) -> B) -> Attribute[
 }
 
 /// Uses a part with messages of its own type in a page of another one: each message of `body`
-/// becomes a message of the page through `change`, such as `wrap(Msg.Cart, fn() cart.view(c))`.
+/// becomes a message of the page through `change`, such as `wrap(Msg.Cart) { cart.view(c) }`.
 /// This is a handler, not an operation: it passes everything on to the `Page` around it.
 pub fn wrap[A, B, E](change: kept fn(A) -> B, body: fn() -> Unit does (Page[A], E)) -> Unit
   does Page[B], E {

@@ -379,7 +379,45 @@ fn main() -> Unit does HttpServer, Async, Fail[HttpError] {
 
 Not there yet: a server cannot encrypt, so one that the world can reach stands behind a program that does. A server gets each request body whole, at most 16 MB, and sends each response whole. A program in a browser can ask servers, but cannot be one: `serve` fails there with `NotAllowed`.
 
-## 8. `local` and `kept`
+## 8. Pages
+A page is a function that says what is on the screen, one element after another, with the effect `Page` of `examples/ui`. It gives back nothing. The body of an element is a block after the call, the attributes come first in it, and a condition or a loop is the `if` or `for` of the language:
+
+```ml
+import ui/html with Html
+import ui/page with Page
+import ui/tree
+
+type Msg =
+  | AddName
+  deriving (Eq, Debug)
+
+fn view(names: Array[String]) -> Unit does Page[Msg] {
+  page.div {
+    page.h1 { page.text("${names.len()} names") }
+    page.ul {
+      for name in names { page.li { page.text(name) } }
+    }
+    if names.len() < 3 {
+      page.button {
+        page.on_click(AddName)
+        page.text("Add")
+      }
+    }
+  }
+}
+
+test "the button is there while there are fewer than three names" {
+  let shown: Html[Msg] = tree.tree { view(["Ada", "Grace"]) }
+  assert(html.click(shown, "Add") == Some(AddName))
+  assert(html.click(tree.tree { view(["a", "b", "c"]) }, "Add") == None)
+}
+```
+
+`ui.run_page(model, first, update, view)` shows such a view in the browser and gives each message of the page to `update`. For forms, lists, and buttons, a view can instead say what is there with `Ui` of `ui/intent`, such as `intent.section("New note") { intent.field("Title", model.title, Msg.Title) }`. That is intent only: how it looks is decided by a **design**, a handler of `Ui` that emits elements, such as `plain.design { view(model) }` or `compact.design { view(model) }`. A test is a handler too. `tree.tree` collects the elements into a value that the test compares or clicks, and `markup.markup` writes them as HTML text, so a test needs no browser. `examples/notes_web/src/view_test.ast` does this for a whole page. To try it, run `asterion new --page hello`, `cd hello`, and `asterion dev` (part 11 says more).
+
+`ui` is an example of this repository and not a published library, so a package outside it can use it only with a `path` dependency on the folder `examples/ui`, and names it under `[trust]` (part 11).
+
+## 9. `local` and `kept`
 You may never write these words yourself, but you will see them in libraries.
 
 **`local` means: use it, but do not keep it.**
@@ -409,7 +447,7 @@ Some functions have to keep it. They write `kept`:
 fn button(text: String, on_click: kept fn() -> Unit) -> Button
 ```
 
-## 9. JSON
+## 10. JSON
 `deriving (Encode, Decode)` lets values of a type be written as JSON and read from it. `Codec` stands for both.
 
 ```ml
@@ -437,7 +475,7 @@ pub fn parse(text: String) -> Email does Fail[String] {
 
 Money is calculated with `Decimal` from `std/decimal`, which is exact: `0.1 + 0.2 == 0.3`.
 
-## 10. Packages
+## 11. Packages
 A package is a folder with `asterion.toml` and the modules in `src/`. Names come from other modules with `import`:
 
 ```ml

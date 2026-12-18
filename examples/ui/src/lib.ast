@@ -109,13 +109,13 @@ pub fn run[Model, Msg](
     let mut current = model
     let mut page = view(current)
     show(page)
-    scope.start(fn() answer_later(first))
+    scope.start { answer_later(first) }
     // `next` waits until someone uses the page, or a command gives its message (`[FFI-12]`).
     while true {
       for message in next(page) {
         let (changed, cmd) = update(current, message)
         current = changed
-        scope.start(fn() answer_later(cmd))
+        scope.start { answer_later(cmd) }
       }
       page = view(current)
       show(page)
@@ -131,7 +131,7 @@ pub fn run_page[Model, Msg](
   update: fn(Model, Msg) -> (Model, Cmd[Msg]),
   view: fn(Model) -> Unit does Page[Msg],
 ) -> Unit does IO, Http, Async {
-  run(model, first, update, fn(current) tree.tree(fn() view(current)))
+  run(model, first, update, fn(current) tree.tree { view(current) })
 }
 
 fn answer_later[Msg](cmd: Cmd[Msg]) -> Unit does IO, Http, Async {
@@ -142,7 +142,7 @@ fn answer_later[Msg](cmd: Cmd[Msg]) -> Unit does IO, Http, Async {
 }
 
 fn count_up(total: i32, step: i32) -> (i32, Cmd[i32]) {
-  if step < 3 { (total + step, after(10, fn() step + 1)) } else { (total + step, none()) }
+  if step < 3 { (total + step, after(10) { step + 1 }) } else { (total + step, none()) }
 }
 
 test "play handles the messages that commands give, until none is left" {

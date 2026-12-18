@@ -20,19 +20,19 @@ We wanted to try another shape, on the same real page, before deciding anything 
 
 ```ml
 fn add_form(model: Model) -> Unit does Page[Msg] {
-  div(fn() {
+  div {
     class("add-form")
-    button(fn() {
+    button {
       on_click(Msg.Add)
       if model.is_adding { disabled() }
       text("Add")
-    })
-    if let Some(message) = model.draft_error { span(fn() text(message)) }
-  })
+    }
+    if let Some(message) = model.draft_error { span { text(message) } }
+  }
 }
 ```
 
-An element is a function that takes a block. The attributes and the handlers of events are emitted inside the block too, and belong to the element around them, so there are no lists at all. With the block after a call, which is planned for the grammar, the `fn()` goes away: `div { class("add-form") ... }`.
+An element is a function that takes a block. The attributes and the handlers of events are emitted inside the block too, and belong to the element around them, so there are no lists at all. The block is written after the call, `div { class("add-form") ... }` (`[EXP-50]`).
 
 ## Choice
 This is tried as a library in `examples/ui`, next to `ui/html`, which stays. `examples/notes_web` uses it.
@@ -43,7 +43,7 @@ This is tried as a library in `examples/ui`, next to `ui/html`, which stays. `ex
 
 **A list says which item is which with `key`.** `key("${note.id}")` in the body of an element is kept in the tree and not written into HTML. The page keeps the element of each key when the list changes: it removes the elements of the keys that are gone first, so the others need not move, and when one has to move, it gives the focus and the selected text back. Without keys, children are matched by their place, as before. In headless Chrome, deleting the middle note of three while the last one was in edit kept the field, its focus, and its text with keys; without them, the field was made again and the focus was gone.
 
-**Messages flow as before:** `on_click(Msg.Add)`, and `on_input(Msg.DraftTitle)` with a function from the new text to a message. A part with messages of its own type is used through `wrap(Msg.Cart, fn() cart.view(model.cart))`. `wrap` is a handler, not an operation: it handles `Page[Cart]` and passes each operation on to `Page[Msg]`, with the messages changed.
+**Messages flow as before:** `on_click(Msg.Add)`, and `on_input(Msg.DraftTitle)` with a function from the new text to a message. A part with messages of its own type is used through `wrap(Msg.Cart) { cart.view(model.cart) }`. `wrap` is a handler, not an operation: it handles `Page[Cart]` and passes each operation on to `Page[Msg]`, with the messages changed.
 
 **Three handlers, each a function of the library:**
 - `tree.tree` collects the elements into a value of `Html[Msg]` of `ui/html`. Tests use it with the helpers that were there: `render`, `click`, `type_into`.
@@ -79,5 +79,4 @@ The language gives only effects and, soon, the block after a call. Everything el
 - Whether a design should be a value instead of a handler.
 
 ## Reconsider if
-- The block after a call is not added; without it, every element needs `fn()`.
 - `Msg` can be found from the row of the view; then `Msg.Add` is `Add` again.
