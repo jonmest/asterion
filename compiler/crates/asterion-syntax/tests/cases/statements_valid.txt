@@ -116,3 +116,24 @@ let a = text |> Self.parse()? |> Self.add(1, _) |> Self.Open() |> Self()
 match status { order.Status.Open => 0, order.Status.Paid(n) => n }
 ----
 let paid = order.Status.Paid { amount: 1 }
+----
+div { class("x"); h2 { text("a") } }
+----
+async.alone(lock) {
+  let count = load()
+  save(count + 1)
+}
+----
+html.div {}
+----
+Ui.section("New note") { a() }
+----
+let size = lock.alone { a }.len()
+----
+f(a)(b) { c }
+----
+if (any { a }) { b }
+----
+let ok = check(fn() run { a })
+----
+match f(x) { _ => html.div { text("a") } }

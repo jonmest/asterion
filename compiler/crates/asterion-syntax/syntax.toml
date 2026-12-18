@@ -149,7 +149,8 @@ Stage = { arguments = "ArgList" }
 BinaryExpr = { left = "Expr", right = "Expr#2" }
 UnaryExpr = { operand = "Expr" }
 FieldExpr = { value = "Expr" }
-CallExpr = { function = "Expr", arguments = "ArgList" }
+CallExpr = { function = "Expr", arguments = "ArgList", block = "BlockArg" }
+BlockArg = { body = "Block" }
 ArgList = { arguments = "Arg*" }
 Arg = { name = "LowerIdent", value = "Expr", placeholder = "Underscore" }
 IndexExpr = { value = "Expr", index = "Expr#2" }

@@ -1,6 +1,9 @@
 //! Closures (section 7 of the expressions chapter).
 
-use asterion_resolve::{Closure, ClosureParameter, Expr, ExprId, Primitive, TypeId};
+use asterion_diag::Report;
+use asterion_resolve::{
+    Argument, Closure, ClosureForm, ClosureParameter, Expr, ExprId, Primitive, TypeId,
+};
 use asterion_span::NodeId;
 use asterion_spec::SpecRule;
 
@@ -20,6 +23,11 @@ impl Checker<'_, '_> {
             Some(Ty::Function(function)) => Some(function.clone()),
             _ => None,
         };
+        if closure.form == ClosureForm::BlockAfterCall
+            && let Some(error) = self.misplaced_block(want, wanted.as_ref(), node)
+        {
+            return error;
+        }
         if let Some(Function { parameters, .. }) = &wanted
             && parameters.len() != closure.parameters.len()
         {
@@ -57,7 +65,7 @@ impl Checker<'_, '_> {
             let parameters = parameters.iter().map(|parameter| parameter.ty).collect();
             let row = checker.closure_row(closure, wanted.as_ref(), node);
             let wanted = wanted.map(|function| function.result);
-            let result = checker.in_function(row, Limit::Closure, |checker| {
+            let result = checker.in_function(row, limit(closure.form), |checker| {
                 checker.without_resume(Impossible::Closure, |checker| {
                     checker.closure_result(closure, wanted)
                 })
@@ -70,6 +78,82 @@ impl Checker<'_, '_> {
             };
             checker.unifier.types.add(Ty::Function(function))
         })
+    }
+
+    /// Whether an argument is a block after the call (EXP-50).
+    pub(crate) fn is_block(&self, argument: ExprId) -> bool {
+        let content = &self.body.expressions[argument].content;
+        matches!(content, Expr::Closure(closure) if closure.form == ClosureForm::BlockAfterCall)
+    }
+
+    /// Reports that what is called at `node` is a `ty` and not a function. Returns the type that
+    /// stands for the error.
+    pub(crate) fn not_a_function(
+        &mut self,
+        node: NodeId,
+        ty: TyId,
+        arguments: &[Argument],
+    ) -> TyId {
+        let ty = self.writer().text(ty);
+        let report = Report::new(
+            SpecRule::EXP_08,
+            self.place(node),
+            format!("this is `{ty}`, not a function"),
+        );
+        let has_block = arguments
+            .last()
+            .is_some_and(|last| self.is_block(last.value));
+        let report = if has_block {
+            report.note("a block after a name calls it, with the block as the last argument")
+        } else {
+            report
+        };
+        let error = self.report(report);
+        self.poison(error)
+    }
+
+    /// Whether the code at `node` is a block after a call.
+    pub(crate) fn is_block_at(&self, node: NodeId) -> bool {
+        let mut expressions = self.body.expressions.iter();
+        expressions.any(|(id, expr)| expr.node == node && self.is_block(id))
+    }
+
+    /// Reports a block after a call whose function does not take a function without parameters
+    /// as the last argument (EXP-50). Returns the type that the code around it wants.
+    fn misplaced_block(
+        &mut self,
+        want: Option<Want>,
+        wanted: Option<&Function>,
+        node: NodeId,
+    ) -> Option<TyId> {
+        let want = want?;
+        let subject = self.subject(want.because);
+        let message = match (wanted, self.unifier.get(want.ty)) {
+            (Some(function), _) if function.parameters.is_empty() => return None,
+            (Some(function), _) => {
+                let count = calls::count(function.parameters.len(), "parameter");
+                format!("{subject} takes {count}, but a block after a call has none")
+            }
+            (None, Ty::Variable(_) | Ty::Associated(_) | Ty::Error(_)) => return None,
+            (
+                None,
+                Ty::Primitive(_)
+                | Ty::Array(_)
+                | Ty::Named(..)
+                | Ty::Param(_)
+                | Ty::Tuple(_)
+                | Ty::Row(_)
+                | Ty::Effect(..)
+                | Ty::Function(_),
+            ) => {
+                let ty = self.writer().text(want.ty);
+                format!("{subject} is `{ty}`, not a function, so no block can follow the call")
+            }
+        };
+        let report = Report::new(SpecRule::EXP_50, self.place(node), message);
+        let report = report.note("a block after a call is a function without parameters");
+        self.report(report);
+        Some(want.ty)
     }
 
     fn closure_parameter(
@@ -139,7 +223,7 @@ impl Checker<'_, '_> {
         let want = if let Some(result) = closure.result {
             let ty = self.annotation(result);
             if let Some(wanted) = wanted {
-                let because = Because::ClosureResult;
+                let because = Because::ClosureResult(closure.form);
                 let want = Want {
                     ty: wanted,
                     because,
@@ -158,7 +242,7 @@ impl Checker<'_, '_> {
             };
             Want {
                 ty: wanted.unwrap_or_else(unknown),
-                because: Because::ClosureResult,
+                because: Because::ClosureResult(closure.form),
             }
         };
         self.results.push(want);
@@ -179,5 +263,13 @@ impl Checker<'_, '_> {
         }
         let ty = self.found.type_of(id);
         ty.is_some_and(|ty| self.unifier.is(ty, Primitive::Never))
+    }
+}
+
+/// What limits the effects of a closure, which messages call by how it is written.
+fn limit(form: ClosureForm) -> Limit {
+    match form {
+        ClosureForm::Fn => Limit::Closure,
+        ClosureForm::BlockAfterCall => Limit::BlockAfterCall,
     }
 }

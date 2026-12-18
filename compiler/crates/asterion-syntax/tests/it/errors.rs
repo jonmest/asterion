@@ -130,3 +130,22 @@ fn a_closure_as_an_operand_needs_parentheses() {
     );
     assert_eq!(errors(Entry::Fragment, "let a = 1 + (fn(x) x)(2)"), "");
 }
+
+// [EXP-50], [GRM-23]
+#[test]
+fn blocks_after_calls_that_are_refused() {
+    let mistakes = [
+        "f() { a }",
+        "f(name: a) { b }",
+        "f { a } { b }",
+        "point { x: 1 }",
+        "point { x, y }",
+        "x |> f(a) { b }",
+        "items[0] { a }",
+    ];
+    let mut shown = String::new();
+    for code in mistakes {
+        writeln!(shown, "{code}\n>>> {}", errors(Entry::Fragment, code)).unwrap();
+    }
+    insta::assert_snapshot!(shown);
+}

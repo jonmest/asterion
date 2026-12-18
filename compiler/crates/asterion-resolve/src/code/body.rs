@@ -79,6 +79,8 @@ fn has_body(function: &ast::Fn, parent: &Parent) -> bool {
 pub(crate) enum Surrounding {
     Loop,
     Closure,
+    /// A block after a call (EXP-50), which `return`, `break`, and `continue` cannot leave.
+    BlockAfterCall,
     Clause,
     /// The `return` clause of a `handle`. It is a handler clause without `resume`.
     ReturnClause,

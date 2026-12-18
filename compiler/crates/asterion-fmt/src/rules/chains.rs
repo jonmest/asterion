@@ -211,11 +211,14 @@ fn link(field: &SyntaxNode, kind: LinkKind, suffixes: Vec<Doc>) -> Option<Link> 
     })
 }
 
-/// `(a, b)`, `[i]`, or `?`.
+/// `(a, b)`, `(a) { b }`, `{ b }`, `[i]`, or `?`.
 fn suffix(node: &SyntaxNode) -> Option<Doc> {
     let kind = node.kind();
     if kind == SyntaxKind::QuestionExpr {
         return Some("?".into());
+    }
+    if kind == SyntaxKind::CallExpr {
+        return Some(call(node));
     }
     let last = super::node(&node.last_child()?);
     Some(if kind == SyntaxKind::IndexExpr {
@@ -223,6 +226,18 @@ fn suffix(node: &SyntaxNode) -> Option<Doc> {
     } else {
         last
     })
+}
+
+/// The arguments of a call, and the block after them (EXP-50), which keeps its own line breaks.
+fn call(node: &SyntaxNode) -> Doc {
+    let mut parts = Vec::new();
+    for child in node.children().skip(1) {
+        if child.kind() == SyntaxKind::BlockArg {
+            parts.push(" ".into());
+        }
+        parts.push(super::node(&child));
+    }
+    Doc::Concat(parts)
 }
 
 /// Puts each call on its own line if the chain is long or was written that way. Fields before the

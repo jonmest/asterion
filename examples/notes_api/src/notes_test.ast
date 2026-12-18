@@ -81,17 +81,17 @@ fn with_test_env[T](
   table: Array[FakeRoute],
   body: fn() -> T does (Notes, Requests, Http, Async),
 ) -> T {
-  with_clock(1000, fn() {
-    async.simulate(fn() {
-      storage.with_memory_notes(initial, fn() {
-        routes.with_requests(fn() {
-          with_fake_http(table, fn() {
+  with_clock(1000) {
+    async.simulate {
+      storage.with_memory_notes(initial) {
+        routes.with_requests {
+          with_fake_http(table) {
             body()
-          })
-        })
-      })
-    })
-  })
+          }
+        }
+      }
+    }
+  }
 }
 
 fn text_of(response: Response) -> String {
@@ -147,7 +147,7 @@ fn check_error(response: Response, status: u16) -> Unit {
 }
 
 test "notes are created, read, filtered, ordered, updated, counted, and deleted" {
-  with_test_env([], [], fn() {
+  with_test_env([], []) {
     let empty = routes.route(http.request(Get, "/notes"))
     assert(empty.status == 200)
     assert(decode_views(empty) == [])
@@ -216,11 +216,11 @@ test "notes are created, read, filtered, ordered, updated, counted, and deleted"
     assert(third.status == 201)
     assert(decode_view(third).id == 3)
     assert(decode_views(routes.route(http.request(Get, "/notes"))).map(fn(view) view.id) == [3, 1])
-  })
+  }
 }
 
 test "every bad body, bad id, unknown path, and wrong method gives a JSON error" {
-  with_test_env([], [], fn() {
+  with_test_env([], []) {
     check_error(routes.route(http.with_text(http.request(Post, "/notes"), "not json")), 400)
     check_error(routes.route(http.with_text(http.request(Post, "/notes"), "{}")), 400)
     check_error(
@@ -244,11 +244,11 @@ test "every bad body, bad id, unknown path, and wrong method gives a JSON error"
     check_error(routes.route(http.request(Post, "/notes/1")), 405)
     check_error(routes.route(http.request(Delete, "/stats")), 405)
     check_error(routes.route(http.request(Post, "/import")), 405)
-  })
+  }
 }
 
 test "stats counts requests since the start and notes that exist" {
-  with_test_env([], [], fn() {
+  with_test_env([], []) {
     assert(
       decode_stats(routes.route(http.request(Get, "/stats")))
         == forms.Stats {
@@ -266,7 +266,7 @@ test "stats counts requests since the start and notes that exist" {
           requests: 4,
         },
     )
-  })
+  }
 }
 
 test "import uses the Http effect and a bad source gives 502" {
@@ -280,7 +280,7 @@ test "import uses the Http effect and a bad source gives 502" {
     FakeRoute { url: "http://broken.test/notes", status: 200, body: "{", delay_ms: 0 },
     FakeRoute { url: "http://slow.test/notes", status: 200, body: "[]", delay_ms: 5000 },
   ]
-  with_test_env([], table, fn() {
+  with_test_env([], table) {
     let imported = routes.route(http.request(Get, "/import?url=http%3A%2F%2Fother.test%2Fnotes"))
     assert(imported.status == 200)
     let result = decode_import(imported)
@@ -302,7 +302,7 @@ test "import uses the Http effect and a bad source gives 502" {
     )
     check_error(routes.route(http.request(Get, "/import?url=http%3A%2F%2Fslow.test%2Fnotes")), 502)
     assert(decode_views(routes.route(http.request(Get, "/notes"))).len() == 2)
-  })
+  }
 }
 
 test "two requests at the same time do not lose a note" {
@@ -312,29 +312,29 @@ test "two requests at the same time do not lose a note" {
   let table = [
     FakeRoute { url: "http://slow.test/notes", status: 200, body: remote, delay_ms: 20 },
   ]
-  with_test_env([], table, fn() {
+  with_test_env([], table) {
     let (first, second) = async.scope(fn(scope) {
-      let a = scope.spawn(
-        fn() routes.route(
+      let a = scope.spawn {
+        routes.route(
           http.with_text(http.request(Post, "/notes"), "{\"title\":\"One\",\"text\":\"first\"}"),
-        ),
-      )
-      let b = scope.spawn(
-        fn() routes.route(
+        )
+      }
+      let b = scope.spawn {
+        routes.route(
           http.with_text(http.request(Post, "/notes"), "{\"title\":\"Two\",\"text\":\"second\"}"),
-        ),
-      )
+        )
+      }
       (a.wait(), b.wait())
     })
     assert(first.status == 201 && second.status == 201)
 
     let (third, fourth) = async.scope(fn(scope) {
-      let a = scope.spawn(
-        fn() routes.route(http.request(Get, "/import?url=http%3A%2F%2Fslow.test%2Fnotes")),
-      )
-      let b = scope.spawn(
-        fn() routes.route(http.request(Get, "/import?url=http%3A%2F%2Fslow.test%2Fnotes")),
-      )
+      let a = scope.spawn {
+        routes.route(http.request(Get, "/import?url=http%3A%2F%2Fslow.test%2Fnotes"))
+      }
+      let b = scope.spawn {
+        routes.route(http.request(Get, "/import?url=http%3A%2F%2Fslow.test%2Fnotes"))
+      }
       (a.wait(), b.wait())
     })
     assert(third.status == 200 && fourth.status == 200)
@@ -345,7 +345,7 @@ test "two requests at the same time do not lose a note" {
     assert(notes.filter(fn(view) view.title == "Concurrent remote").len() == 2)
     assert(notes.any(fn(view) view.title == "One"))
     assert(notes.any(fn(view) view.title == "Two"))
-  })
+  }
 }
 
 /// A file system whose writes wait, so a test can see two saves at the same time.
@@ -380,13 +380,13 @@ fn with_waiting_files[T, E](body: fn() -> T does (Files, E)) -> T does (Async, E
 }
 
 test "cancelling a save frees the lock for the next one" {
-  with_clock(1000, fn() {
-    async.simulate(fn() {
-      with_waiting_files(fn() {
+  with_clock(1000) {
+    async.simulate {
+      with_waiting_files {
         handle storage.with_file_notes("notes", fn() {
-          let first = async.timeout(Duration.millis(5), fn() Notes.create("First", "one"))
+          let first = async.timeout(Duration.millis(5)) { Notes.create("First", "one") }
           assert(first == None)
-          let second = async.timeout(Duration.millis(200), fn() Notes.create("Second", "two"))
+          let second = async.timeout(Duration.millis(200)) { Notes.create("Second", "two") }
           match second {
             None => panic("the second note waited for the lock forever")
             Some(note) => {
@@ -397,7 +397,7 @@ test "cancelling a save frees the lock for the next one" {
         }) {
           Fail.raise(error) => panic("the file failed: ${error.display()}")
         }
-      })
-    })
-  })
+      }
+    }
+  }
 }

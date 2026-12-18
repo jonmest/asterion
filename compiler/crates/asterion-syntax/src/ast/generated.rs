@@ -259,6 +259,30 @@ impl Block {
     }
 }
 
+/// A `BlockArg` node.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct BlockArg {
+    syntax: SyntaxNode,
+}
+
+impl AstNode for BlockArg {
+    fn cast(syntax: SyntaxNode) -> Option<Self> {
+        (syntax.kind() == SyntaxKind::BlockArg).then_some(Self { syntax })
+    }
+
+    fn syntax(&self) -> &SyntaxNode {
+        &self.syntax
+    }
+}
+
+impl BlockArg {
+    /// The body, if present.
+    #[must_use]
+    pub fn body(&self) -> Option<Block> {
+        support::child(&self.syntax, 0)
+    }
+}
+
 /// A `Bound` node.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Bound {
@@ -324,6 +348,11 @@ impl CallExpr {
     /// The arguments, if present.
     #[must_use]
     pub fn arguments(&self) -> Option<ArgList> {
+        support::child(&self.syntax, 0)
+    }
+    /// The block, if present.
+    #[must_use]
+    pub fn block(&self) -> Option<BlockArg> {
         support::child(&self.syntax, 0)
     }
     /// The function, if present.

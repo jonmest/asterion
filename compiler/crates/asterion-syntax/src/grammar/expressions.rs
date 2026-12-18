@@ -2,10 +2,11 @@
 
 use asterion_spec::SpecRule;
 
+use super::calls::{self, Tail};
 use super::{atoms, patterns, records, statements, types};
 use crate::SyntaxKind;
 use crate::kind::TokenSet;
-use crate::parser::{Completed, Context, Parser, Records};
+use crate::parser::{Braces, Completed, Context, Parser};
 
 /// A finished expression.
 #[derive(Debug, Clone, Copy)]
@@ -176,6 +177,9 @@ fn stage(p: &mut Parser<'_>) {
         atoms::arguments(p, atoms::Placeholders::Allowed);
     }
     stage.complete(p, SyntaxKind::Stage);
+    if calls::at_block(p) {
+        calls::misplaced_block(p, Tail::Stage);
+    }
 }
 
 /// Reads operators of the given levels.
@@ -230,13 +234,23 @@ fn postfix(p: &mut Parser<'_>) -> Option<Value> {
         return Some(other(wrapper.complete(p, SyntaxKind::Error)));
     }
     let mut value = atoms::atom(p)?;
+    let mut tail = if value.shape == Shape::Name {
+        Tail::Name
+    } else {
+        Tail::Value
+    };
     loop {
+        let last = tail;
+        tail = Tail::Value;
         value = if p.at(SyntaxKind::Dot) {
+            if p.nth(1) == SyntaxKind::LowerIdent {
+                tail = Tail::Name;
+            }
             field(p, value)
         } else if p.continues_with(SyntaxKind::LParen) {
-            let call = value.node.precede(p);
-            atoms::arguments(p, atoms::Placeholders::Forbidden);
-            other(call.complete(p, SyntaxKind::CallExpr))
+            let (call, after) = calls::call(p, value);
+            tail = after;
+            call
         } else if p.continues_with(SyntaxKind::LBracket) {
             index(p, value)
         } else if p.eat_on_line(SyntaxKind::Question) {
@@ -245,7 +259,13 @@ fn postfix(p: &mut Parser<'_>) -> Option<Value> {
             let record = value.node.precede(p);
             records::fields(p);
             other(record.complete(p, SyntaxKind::RecordExpr))
+        } else if calls::at_block(p) && last == Tail::Name {
+            tail = Tail::Block;
+            calls::call_with_block(p, value)
         } else {
+            if calls::at_block(p) {
+                calls::misplaced_block(p, last);
+            }
             return Some(value);
         };
     }
@@ -256,7 +276,7 @@ fn creates_record(p: &Parser<'_>, shape: Shape) -> bool {
         shape,
         Shape::TypeName | Shape::TypeOfModule | Shape::QualifiedTypeName
     );
-    p.records() == Records::Allowed && is_type
+    p.braces() == Braces::Allowed && is_type
 }
 
 fn field(p: &mut Parser<'_>, value: Value) -> Value {

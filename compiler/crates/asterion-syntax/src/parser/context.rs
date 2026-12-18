@@ -9,9 +9,10 @@ pub(crate) enum LineBreaks {
     Ignored,
 }
 
-/// Whether `Order { ... }` creates a record.
+/// Whether a `{` after an expression belongs to it: in `Order { ... }`, which creates a record, or
+/// in `run(x) { ... }`, a block after a call (EXP-50).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Records {
+pub(crate) enum Braces {
     Allowed,
     /// In `if x {`, the brace starts the block (GRM-13).
     Forbidden,
@@ -21,18 +22,18 @@ pub(crate) enum Records {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Context {
     pub(crate) line_breaks: LineBreaks,
-    pub(crate) records: Records,
+    pub(crate) braces: Braces,
 }
 
 impl Context {
     /// Inside `{ }` with statements.
     pub(crate) const BLOCK: Self = Self {
         line_breaks: LineBreaks::EndStatements,
-        records: Records::Allowed,
+        braces: Braces::Allowed,
     };
     /// Inside brackets whose contents are separated by commas.
     pub(crate) const BRACKETS: Self = Self {
         line_breaks: LineBreaks::Ignored,
-        records: Records::Allowed,
+        braces: Braces::Allowed,
     };
 }

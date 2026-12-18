@@ -424,3 +424,9 @@ fn the_reading_functions_of_the_library_still_do_not_keep_a_local_value() {
     ];
     assert_eq!(lines.collect::<Vec<_>>(), expected, "{problems:#?}");
 }
+
+// [EXP-50]
+#[test]
+fn blocks_after_calls() {
+    assert_snapshot!(report(include_str!("../cases/blocks_after_calls.txt")));
+}

@@ -141,14 +141,14 @@ pub fn with_file_notes[T, E](folder: String, body: fn() -> T does (Notes, E)) ->
     Notes.all() => resume(notes)
     Notes.find(id) => resume(notes.find(fn(note) note.id == id))
     Notes.create(title, text) => {
-      let outcome: Result[Note, FileError] = try async.alone(saving, fn() {
+      let outcome: Result[Note, FileError] = try async.alone(saving) {
         let note = make_note(next_id, title, text, Clock.now().unix_millis())
         let changed = notes.push(note)
         let _ = save_file(folder, StoredFile { next_id: next_id + 1, notes: changed })
         next_id = next_id + 1
         notes = changed
         note
-      })
+      }
       match outcome {
         Ok(note) => resume(note)
         Err(error) => Fail.raise(error)
@@ -158,7 +158,7 @@ pub fn with_file_notes[T, E](folder: String, body: fn() -> T does (Notes, E)) ->
       if items.is_empty() {
         resume([])
       } else {
-        let outcome: Result[Array[Note], FileError] = try async.alone(saving, fn() {
+        let outcome: Result[Array[Note], FileError] = try async.alone(saving) {
           let mut created: Array[Note] = []
           let mut changed = notes
           let mut id = next_id
@@ -172,7 +172,7 @@ pub fn with_file_notes[T, E](folder: String, body: fn() -> T does (Notes, E)) ->
           next_id = id
           notes = changed
           created
-        })
+        }
         match outcome {
           Ok(created) => resume(created)
           Err(error) => Fail.raise(error)
@@ -180,7 +180,7 @@ pub fn with_file_notes[T, E](folder: String, body: fn() -> T does (Notes, E)) ->
       }
     }
     Notes.update(id, title, text) => {
-      let outcome: Result[Option[Note], FileError] = try async.alone(saving, fn() {
+      let outcome: Result[Option[Note], FileError] = try async.alone(saving) {
         match notes.find(fn(note) note.id == id) {
           None => None
           Some(old) => {
@@ -193,14 +193,14 @@ pub fn with_file_notes[T, E](folder: String, body: fn() -> T does (Notes, E)) ->
             Some(changed_note)
           }
         }
-      })
+      }
       match outcome {
         Ok(found) => resume(found)
         Err(error) => Fail.raise(error)
       }
     }
     Notes.remove(id) => {
-      let outcome: Result[Option[Note], FileError] = try async.alone(saving, fn() {
+      let outcome: Result[Option[Note], FileError] = try async.alone(saving) {
         match notes.find(fn(note) note.id == id) {
           None => None
           Some(old) => {
@@ -210,7 +210,7 @@ pub fn with_file_notes[T, E](folder: String, body: fn() -> T does (Notes, E)) ->
             Some(old)
           }
         }
-      })
+      }
       match outcome {
         Ok(removed) => resume(removed)
         Err(error) => Fail.raise(error)

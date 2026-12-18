@@ -184,3 +184,26 @@ fn a_value_moves_to_the_next_line_before_its_type_breaks() {
                  try json.decode_text_of_an_answer(text)\n";
     assert_eq!(tidy(code), moved);
 }
+
+// [EXP-50]
+#[test]
+fn a_block_after_a_call_keeps_its_form() {
+    let code = "fn f() -> Unit {\n  div{text(\"a\")}\n  alone( lock ){ a() }\n  run(lock,fn(){ a() })\n}\n";
+    let tidy_code = "fn f() -> Unit {\n  div { text(\"a\") }\n  alone(lock) { a() }\n  run(lock, fn() { a() })\n}\n";
+    assert_eq!(tidy(code), tidy_code);
+    let lines = "fn f() -> Unit {\n  div {\n    class(\"x\")\n    h2 { text(\"a\") }\n  }\n}\n";
+    assert_eq!(tidy(lines), lines);
+    // Long arguments break, and the block stays after them.
+    let long = format!(
+        "fn f() -> Unit {{\n  section(\"{}\", \"{}\") {{ a() }}\n}}\n",
+        "a".repeat(50),
+        "b".repeat(50)
+    );
+    let broken = format!(
+        "fn f() -> Unit {{\n  section(\n    \"{}\",\n    \"{}\",\n  ) {{ a() }}\n}}\n",
+        "a".repeat(50),
+        "b".repeat(50)
+    );
+    assert_eq!(tidy(&long), broken);
+    assert_eq!(tidy(&broken), broken);
+}

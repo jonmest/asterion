@@ -1,6 +1,7 @@
 //! The grammar of Asterion (`design/spec/09-grammar.md`), one function for each production.
 
 mod atoms;
+mod calls;
 mod control;
 mod expressions;
 mod items;

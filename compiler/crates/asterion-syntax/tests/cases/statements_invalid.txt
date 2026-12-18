@@ -61,3 +61,25 @@ let a = text |> order.Self()
 let f = |x| x
 ----
 let f = || 1
+----
+f() { a }
+----
+f { a } { b }
+----
+point { x: 1 }
+----
+point { x, y }
+----
+x |> f(a) { b }
+----
+items[0] { a }
+----
+"a" { b }
+----
+(f) { a }
+----
+f(name: a) {}
+----
+pair.0 { a }
+----
+f(a)? { b }

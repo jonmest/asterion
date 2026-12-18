@@ -254,12 +254,15 @@ impl BodyLowering<'_> {
         })
     }
 
-    // [EXP-21], [EXP-22], [EXP-36]
+    // [EXP-21], [EXP-22], [EXP-36], [EXP-50]
     fn jump(&mut self, jump: Expr, word: &str, node: NodeId) -> Expr {
         let (rule, what) = match self.surroundings.last() {
             Some(Surrounding::Loop) => return jump,
             None | Some(Surrounding::Value) => (SpecRule::EXP_21, "can be used only in a loop"),
             Some(Surrounding::Closure) => (SpecRule::EXP_22, "cannot leave a closure"),
+            Some(Surrounding::BlockAfterCall) => {
+                (SpecRule::EXP_50, "cannot leave the block after a call")
+            }
             Some(Surrounding::Clause | Surrounding::ReturnClause) => {
                 (SpecRule::EXP_22, "cannot leave a handler clause")
             }
@@ -268,7 +271,7 @@ impl BodyLowering<'_> {
         Expr::Error(self.base.error(rule, node, format!("`{word}` {what}")))
     }
 
-    // [EXP-22], [EXP-36]
+    // [EXP-22], [EXP-36], [EXP-50]
     fn check_return(&mut self, node: NodeId) {
         let around = self.surroundings.iter().rev();
         let mut around = around.filter(|surrounding| **surrounding != Surrounding::Loop);
@@ -277,6 +280,10 @@ impl BodyLowering<'_> {
                 (SpecRule::EXP_22, "cannot leave a handler clause")
             }
             Some(Surrounding::Defer) => (SpecRule::EXP_36, "cannot leave a `defer`"),
+            Some(Surrounding::BlockAfterCall) => (
+                SpecRule::EXP_50,
+                "cannot leave the block after a call; its last expression is its value",
+            ),
             Some(Surrounding::Value) => (
                 SpecRule::EXP_22,
                 "can be used only in a function or a closure",

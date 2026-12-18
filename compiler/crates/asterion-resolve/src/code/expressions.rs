@@ -9,8 +9,8 @@ use crate::code::body::{BodyLowering, Surrounding};
 use crate::code::paths::{Callee, Segment};
 use crate::code::pattern_tree::Pattern;
 use crate::code::tree::{
-    Argument, BinaryOperator, Closure, ClosureParameter, Expr, ExprId, FieldValue, Local,
-    Mutability, Statement, UnaryOperator,
+    Argument, BinaryOperator, Closure, ClosureForm, ClosureParameter, Expr, ExprId, FieldValue,
+    Local, Mutability, Statement, UnaryOperator,
 };
 use crate::types::Row;
 
@@ -157,8 +157,28 @@ impl BodyLowering<'_> {
         };
         let arguments = call.arguments();
         let arguments = arguments.into_iter().flat_map(|list| list.arguments());
-        let arguments = self.arguments(arguments, None);
+        let mut arguments = self.arguments(arguments, None);
+        if let Some(block) = call.block() {
+            arguments.push(self.block_after_call(&block));
+        }
         self.add(apply(callee, arguments), node)
+    }
+
+    /// Turns the block in `f(a) { b }` into the last argument, `fn() { b }` (EXP-50).
+    fn block_after_call(&mut self, block: &ast::BlockArg) -> Argument {
+        let node = self.node(block);
+        let closure = self.inside(Surrounding::BlockAfterCall, |this| Closure {
+            parameters: Vec::new(),
+            result: None,
+            effects: None,
+            value: this.optional_block(block.body().as_ref(), node),
+            form: ClosureForm::BlockAfterCall,
+        });
+        Argument {
+            label: None,
+            value: self.add(Expr::Closure(Box::new(closure)), node),
+            node,
+        }
     }
 
     /// Resolves arguments. `placeholder` is the value that `_` stands for.
@@ -309,6 +329,7 @@ impl BodyLowering<'_> {
                     closure.assignment().as_ref(),
                     node,
                 ),
+                form: ClosureForm::Fn,
             }
         });
         Expr::Closure(Box::new(closure))

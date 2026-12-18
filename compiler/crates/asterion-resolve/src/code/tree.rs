@@ -401,6 +401,17 @@ pub struct Closure {
     pub effects: Option<Row>,
     /// The code.
     pub value: ExprId,
+    /// How it is written.
+    pub form: ClosureForm,
+}
+
+/// How a closure is written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ClosureForm {
+    /// `fn(a) b`
+    Fn,
+    /// `{ b }` after a call, which passes it as the last argument (EXP-50).
+    BlockAfterCall,
 }
 
 /// `b: T` in front of the code of a closure.

@@ -201,6 +201,8 @@ pub enum SyntaxKind {
     /// A node.
     Block,
     /// A node.
+    BlockArg,
+    /// A node.
     Bound,
     /// A node.
     BreakExpr,
@@ -474,6 +476,7 @@ pub(crate) const KINDS: &[(SyntaxKind, &str)] = &[
     (SyntaxKind::BinaryExpr, "code"),
     (SyntaxKind::BindPat, "code"),
     (SyntaxKind::Block, "code"),
+    (SyntaxKind::BlockArg, "code"),
     (SyntaxKind::Bound, "code"),
     (SyntaxKind::BreakExpr, "code"),
     (SyntaxKind::CallExpr, "code"),

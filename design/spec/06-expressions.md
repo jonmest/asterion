@@ -19,6 +19,22 @@
 - **[EXP-09]** Shorthand punning is permitted when the variable name matches the parameter label (`transfer(from:, to:, amount:)`).
 - **[EXP-10]** The pipeline operator `lhs |> f(args...)` desugars to passing `lhs` as the first unlabeled argument of `f` (`f(lhs, args...)`).
 - **[EXP-11]** A placeholder `_` MAY be used in a pipeline stage to position `lhs` in a non-first or labeled argument slot (`x |> clamp(_, min: 0, max: 10)`).
+- **[EXP-50]** **A block after a call:** `f(a, b) { body }` means `f(a, b, fn() { body })`. The block is a closure without parameters (`[EXP-26]`), and it is the last argument. When it is the only argument, the parentheses are left out: `f { body }`.
+  ```ml
+  async.alone(lock) {
+    let count = load()
+    save(count + 1)
+  }
+  div {
+    class("add-form")
+    h2 { text("New note") }
+  }
+  ```
+  - Without parentheses, the function SHALL be named by a lower-case name, alone or after `.`: `div`, `html.div`, `Ui.section`, and the method call `lock.alone` (`[EXP-39]`). `Name { ... }` with an upper-case name creates a record. `f() { body }` is a compile-time error, because `f { body }` says the same.
+  - The `{` SHALL be on the same line as the end of the call. A `{` at the start of a line begins a new statement (`[GRM-02]`).
+  - Between `if`, `while`, `match`, `handle`, or `in` and their `{`, a block never follows a call (`[GRM-13]`): `if ready(x) { a }` runs `a` when `ready(x)` is true.
+  - The block is an argument without a name, so it SHALL NOT follow an argument with a name (`[EXP-08]`).
+  - The block follows every rule of a closure: what it may use from outside (`[MODE-20]`), `local` and `kept` (`[MODE-41]`), and its effects, which the type of the function's parameter allows and passes on to the caller. Its value is its last expression. `return`, `break`, and `continue` SHALL NOT leave it, because they would look as if they left the function or loop around the call (`[EXP-22]`). `?` and `Fail` leave it as from any closure.
 
 ## 4. Pattern Matching & Exhaustiveness
 - **[EXP-12]** `match scrutinee { pat1 => expr1, pat2 => expr2 }` evaluates arms top-to-bottom and executes the first matching arm.

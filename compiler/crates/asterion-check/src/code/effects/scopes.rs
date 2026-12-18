@@ -36,6 +36,8 @@ pub(crate) enum Limit {
     Signature,
     /// The code around a closure, or the closure itself, says which ones it can have.
     Closure,
+    /// The same for a block after a call (EXP-50).
+    BlockAfterCall,
     /// A top-level value has none.
     Constant,
     /// The condition of an arm has none.
@@ -307,6 +309,11 @@ impl Checker<'_, '_> {
             Limit::Closure => (
                 SpecRule::EFF_06,
                 "this closure should not".to_owned(),
+                handle.to_owned(),
+            ),
+            Limit::BlockAfterCall => (
+                SpecRule::EFF_06,
+                "the block after the call should not".to_owned(),
                 handle.to_owned(),
             ),
             Limit::Value => (

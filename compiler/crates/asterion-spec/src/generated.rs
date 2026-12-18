@@ -337,6 +337,8 @@ impl SpecRule {
     pub const EXP_10: Self = Self { id: "EXP-10", text: "The pipeline operator `lhs |> f(args...)` desugars to passing `lhs` as the first unlabeled argument of `f` (`f(lhs, args...)`)." };
     /// `EXP-11`
     pub const EXP_11: Self = Self { id: "EXP-11", text: "A placeholder `_` MAY be used in a pipeline stage to position `lhs` in a non-first or labeled argument slot (`x |> clamp(_, min: 0, max: 10)`)." };
+    /// `EXP-50`
+    pub const EXP_50: Self = Self { id: "EXP-50", text: "**A block after a call:** `f(a, b) { body }` means `f(a, b, fn() { body })`. The block is a closure without parameters (`[EXP-26]`), and it is the last argument. When it is the only argument, the parentheses are left out: `f { body }`.\n```ml\nasync.alone(lock) {\n  let count = load()\n  save(count + 1)\n}\ndiv {\n  class(\"add-form\")\n  h2 { text(\"New note\") }\n}\n```\n- Without parentheses, the function SHALL be named by a lower-case name, alone or after `.`: `div`, `html.div`, `Ui.section`, and the method call `lock.alone` (`[EXP-39]`). `Name { ... }` with an upper-case name creates a record. `f() { body }` is a compile-time error, because `f { body }` says the same.\n- The `{` SHALL be on the same line as the end of the call. A `{` at the start of a line begins a new statement (`[GRM-02]`).\n- Between `if`, `while`, `match`, `handle`, or `in` and their `{`, a block never follows a call (`[GRM-13]`): `if ready(x) { a }` runs `a` when `ready(x)` is true.\n- The block is an argument without a name, so it SHALL NOT follow an argument with a name (`[EXP-08]`).\n- The block follows every rule of a closure: what it may use from outside (`[MODE-20]`), `local` and `kept` (`[MODE-41]`), and its effects, which the type of the function's parameter allows and passes on to the caller. Its value is its last expression. `return`, `break`, and `continue` SHALL NOT leave it, because they would look as if they left the function or loop around the call (`[EXP-22]`). `?` and `Fail` leave it as from any closure." };
     /// `EXP-12`
     pub const EXP_12: Self = Self { id: "EXP-12", text: "`match scrutinee { pat1 => expr1, pat2 => expr2 }` evaluates arms top-to-bottom and executes the first matching arm." };
     /// `EXP-13`
@@ -464,7 +466,9 @@ impl SpecRule {
     /// `GRM-12`
     pub const GRM_12: Self = Self { id: "GRM-12", text: "A closure, `return`, and everything after them extend as far right as possible. To use a closure as an operand, put it in parentheses." };
     /// `GRM-13`
-    pub const GRM_13: Self = Self { id: "GRM-13", text: "**Headers:** The expression between `if`, `match`, `handle`, `in`, or `while` and its `{` SHALL NOT contain a record creation (`Order { ... }`) unless it is inside parentheses or brackets." };
+    pub const GRM_13: Self = Self { id: "GRM-13", text: "**Headers:** The expression between `if`, `match`, `handle`, `in`, or `while` and its `{` SHALL NOT contain a record creation (`Order { ... }`) or a block after a call (`[EXP-50]`) unless it is inside parentheses or brackets. The first `{` after the expression therefore always belongs to the `if`, `match`, `handle`, `for`, or `while`." };
+    /// `GRM-23`
+    pub const GRM_23: Self = Self { id: "GRM-23", text: "**A block after a call** (`call`, `[EXP-50]`) starts on the line where the call ends, and only one block follows a call. A block without `arguments` follows only a `lower` name, alone or after `.`. After an `Upper` name, `{` starts a record creation instead. A `stage` of a pipeline has no block." };
     /// `GRM-14`
     pub const GRM_14: Self = Self { id: "GRM-14", text: "In an expression, `[ ]` after a value always means indexing. Type arguments are not written in expressions; annotate the binding instead: `let queue: Queue[i32] = Queue.new()`." };
     /// `GRM-15`
@@ -721,6 +725,7 @@ impl SpecRule {
         Self::EXP_09,
         Self::EXP_10,
         Self::EXP_11,
+        Self::EXP_50,
         Self::EXP_12,
         Self::EXP_13,
         Self::EXP_49,
@@ -785,6 +790,7 @@ impl SpecRule {
         Self::GRM_11,
         Self::GRM_12,
         Self::GRM_13,
+        Self::GRM_23,
         Self::GRM_14,
         Self::GRM_15,
         Self::GRM_16,

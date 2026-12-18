@@ -185,15 +185,27 @@ pub(super) enum Placeholders {
     Forbidden,
 }
 
-pub(super) fn arguments(p: &mut Parser<'_>, placeholders: Placeholders) {
+/// What the arguments of a call are like, as far as a block after them cares (EXP-50).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Arguments {
+    None,
+    /// The last one is written without a name.
+    Positional,
+    /// The last one is written with a name.
+    Named,
+}
+
+pub(super) fn arguments(p: &mut Parser<'_>, placeholders: Placeholders) -> Arguments {
     let arguments = p.start();
     p.bump();
-    p.list(SyntaxKind::RParen, |p| argument(p, placeholders));
+    let mut last = Arguments::None;
+    p.list(SyntaxKind::RParen, |p| last = argument(p, placeholders));
     arguments.complete(p, SyntaxKind::ArgList);
+    last
 }
 
 /// Reads `value`, `name: value`, `name:`, or `_`.
-fn argument(p: &mut Parser<'_>, placeholders: Placeholders) {
+fn argument(p: &mut Parser<'_>, placeholders: Placeholders) -> Arguments {
     let argument = p.start();
     let has_name = p.at(SyntaxKind::LowerIdent) && p.nth(1) == SyntaxKind::Colon;
     if has_name {
@@ -206,4 +218,9 @@ fn argument(p: &mut Parser<'_>, placeholders: Placeholders) {
         element(p);
     }
     argument.complete(p, SyntaxKind::Arg);
+    if has_name {
+        Arguments::Named
+    } else {
+        Arguments::Positional
+    }
 }

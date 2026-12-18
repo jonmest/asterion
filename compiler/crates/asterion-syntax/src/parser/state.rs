@@ -6,7 +6,7 @@ use asterion_spec::SpecRule;
 use rowan::GreenNode;
 
 use super::build;
-use super::context::{Context, LineBreaks, Records};
+use super::context::{Braces, Context, LineBreaks};
 use super::events::Event;
 use super::input::{Input, InputToken, Spacing};
 use crate::kind::TokenSet;
@@ -142,8 +142,8 @@ impl Parser<'_> {
         self.at(kind) && !self.at_new_statement()
     }
 
-    pub(crate) fn records(&self) -> Records {
-        self.context.records
+    pub(crate) fn braces(&self) -> Braces {
+        self.context.braces
     }
 
     /// Adds the current token to the tree.
@@ -229,7 +229,7 @@ impl Parser<'_> {
         }
     }
 
-    /// Runs `parse` with other rules for line breaks and records.
+    /// Runs `parse` with other rules for line breaks and braces.
     pub(crate) fn within<T>(&mut self, context: Context, parse: impl FnOnce(&mut Self) -> T) -> T {
         let outer = mem::replace(&mut self.context, context);
         let result = parse(self);
@@ -240,7 +240,7 @@ impl Parser<'_> {
     /// Runs `parse` for an expression that is followed by a block.
     pub(crate) fn in_header<T>(&mut self, parse: impl FnOnce(&mut Self) -> T) -> T {
         let context = Context {
-            records: Records::Forbidden,
+            braces: Braces::Forbidden,
             ..self.context
         };
         self.within(context, parse)

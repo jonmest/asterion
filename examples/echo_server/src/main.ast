@@ -125,13 +125,13 @@ test "the server echoes each line of every connection" {
     written: [],
     closed: false,
   }
-  let outcome: Result[(Option[Unit], Log), NetError] = try async.simulate(fn() {
-    with_fake_net([first, second], [1, 2], fn() {
-      async.timeout(Duration.millis(50), fn() {
+  let outcome: Result[(Option[Unit], Log), NetError] = try async.simulate {
+    with_fake_net([first, second], [1, 2]) {
+      async.timeout(Duration.millis(50)) {
         net.serve("127.0.0.1:0", echo)
-      })
-    })
-  })
+      }
+    }
+  }
   match outcome {
     Err(error) => panic(error.display())
     Ok((result, log)) => {

@@ -185,6 +185,14 @@ let list: List[i32] = [3, 1, 2]
 list.map(fn(n) n * 2)   // [6, 2, 4]
 ```
 
+`fn(n) n * 2` is a closure: a function without a name. When the last argument is a closure without parameters, its block can follow the call instead. `f(a) { ... }` means `f(a, fn() { ... })`, and without other arguments the parentheses go away. The block is still a closure: its last line is its value, and `return` cannot leave it.
+
+```ml
+let missing: Option[i32] = None
+missing.unwrap_or_else(fn() { 6 * 7 })   // 42
+missing.unwrap_or_else { 6 * 7 }   // the same
+```
+
 `Map` keeps values by key, and `Set` keeps different values in order:
 
 ```ml
@@ -230,8 +238,8 @@ effect Pages {
 
 fn fetch_two() -> String does Pages, Async {
   async.scope(fn(s) {
-    let first = s.spawn(fn() Pages.load("intro"))
-    let second = s.spawn(fn() Pages.load("guide"))
+    let first = s.spawn { Pages.load("intro") }
+    let second = s.spawn { Pages.load("guide") }
     "${first.wait()} ${second.wait()}"
   })
 }
@@ -242,7 +250,7 @@ A scope ends only when all of its tasks have ended. If a task fails and nothing 
 `async.timeout(limit, body)` gives `Some(result)`, or cancels `body` and gives `None` when the time is up:
 
 ```ml
-let pages = async.timeout(Duration.millis(100), fn() fetch_two())
+let pages = async.timeout(Duration.millis(100)) { fetch_two() }
 ```
 
 A task cannot change a `mut` variable from outside; copy the value before you start the task. Tasks share values by returning them, which `wait` gives back. The compiler reports this attempt:
@@ -251,15 +259,15 @@ A task cannot change a `mut` variable from outside; copy the value before you st
 fn fail_to_add() -> Unit does Async {
   let mut total = 0
   async.scope(fn(s) {
-    s.start(fn() {
+    s.start {
       total = total + 1
-    })
+    }
   })
 }
 ```
 
 ```text
-error[EFF-31]: this closure shares the variable `total`, so it cannot run as a task
+error[EFF-31]: the block after the call shares the variable `total`, so it cannot run as a task
   = note: to use the value that `total` has now, copy it first, as in `let now = total`
 ```
 
@@ -267,14 +275,14 @@ A test has no effects, so it runs waiting code with `async.simulate`. No real ti
 
 ```ml
 test "two pages" {
-  let pages = async.simulate(fn() {
+  let pages = async.simulate {
     handle fetch_two() {
       Pages.load(name) => {
         Async.sleep(Duration.millis(1000))
         resume("<h1>${name}</h1>")
       }
     }
-  })
+  }
   assert(pages == "<h1>intro</h1> <h1>guide</h1>")
 }
 ```
@@ -303,12 +311,12 @@ A request waits, so several can run at once, with the tools of part 6. This asks
 
 ```ml
 fn load_all(urls: Array[String]) -> Option[Array[Response]] does Http, Async, Fail[HttpError] {
-  async.timeout(Duration.seconds(2), fn() {
+  async.timeout(Duration.seconds(2)) {
     async.scope(fn(s) {
-      let tasks = urls.map(fn(url) s.spawn(fn() http.get(url)))
+      let tasks = urls.map(fn(url) s.spawn { http.get(url) })
       tasks.map(fn(task) task.wait())
     })
-  })
+  }
 }
 ```
 

@@ -37,17 +37,17 @@ pub fn answer(request: Request) -> Response does Counter {
 }
 
 fn main() -> Unit does HttpServer, Async, Fail[HttpError] {
-  with_counter(fn() http.serve("127.0.0.1:8081", answer))
+  with_counter { http.serve("127.0.0.1:8081", answer) }
 }
 
 test "the request function answers the three paths directly" {
-  let greetings = with_counter(fn() {
+  let greetings = with_counter {
     (
       answer(http.request(Get, "/hello?name=Ada%20Lovelace")),
       answer(http.request(Get, "/hello")),
       answer(http.request(Get, "/missing")),
     )
-  })
+  }
   let (named, unnamed, missing) = greetings
   assert(named.status == 200)
   assert((try named.text()) == Ok("hello Ada Lovelace"))
@@ -58,16 +58,16 @@ test "the request function answers the three paths directly" {
 }
 
 test "the handler keeps the counter between requests" {
-  let first = with_counter(fn() answer(http.request(Get, "/count")))
+  let first = with_counter { answer(http.request(Get, "/count")) }
   assert(first.status == 200)
   assert((try first.text()) == Ok("count 1"))
-  let (second, third, greeting) = with_counter(fn() {
+  let (second, third, greeting) = with_counter {
     (
       answer(http.request(Get, "/count")),
       answer(http.request(Get, "/count")),
       answer(http.request(Get, "/hello?name=Sam")),
     )
-  })
+  }
   assert((try second.text()) == Ok("count 1"))
   assert((try third.text()) == Ok("count 2"))
   assert((try greeting.text()) == Ok("hello Sam"))

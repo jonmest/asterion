@@ -28,10 +28,15 @@ impl Checker<'_, '_> {
 
     fn kept(&self, Problem { limit, how }: Problem) -> Report {
         let name = self.variable_name(limit.variable);
+        let closure = if self.is_block_at(limit.node) {
+            "the block after the call"
+        } else {
+            "this closure"
+        };
         let what = match limit.reason {
             Reason::Parameter => format!("`{name}` is `local`"),
-            Reason::Uses => format!("this closure uses `{name}`, which is `local`"),
-            Reason::Shares => format!("this closure shares the variable `{name}`"),
+            Reason::Uses => format!("{closure} uses `{name}`, which is `local`"),
+            Reason::Shares => format!("{closure} shares the variable `{name}`"),
         };
         let consequence = match how {
             Use::Returned => "it cannot be returned".to_owned(),

@@ -1,7 +1,7 @@
 //! What type code should have, and the messages if it has another one.
 
 use asterion_diag::Report;
-use asterion_resolve::{Expr, ExprId, Primitive};
+use asterion_resolve::{ClosureForm, Expr, ExprId, Primitive};
 use asterion_span::{NodeId, Symbol};
 use asterion_spec::SpecRule;
 
@@ -22,7 +22,7 @@ pub(crate) enum Because {
     /// It is the result of a function, whose type is written at this place.
     Result(NodeId),
     /// It is the result of a closure, as far as the code around the closure says.
-    ClosureResult,
+    ClosureResult(ClosureForm),
     /// This type is written for it.
     Annotation(NodeId),
     /// Tests have no result.
@@ -174,7 +174,7 @@ impl Checker<'_, '_> {
             Because::Position => "it is used here as a position".to_owned(),
             Because::Argument { .. }
             | Because::Result(_)
-            | Because::ClosureResult
+            | Because::ClosureResult(_)
             | Because::Annotation(_)
             | Because::Test
             | Because::ClosureParameter
@@ -232,7 +232,7 @@ impl Checker<'_, '_> {
             Because::NoElse => SpecRule::EXP_18,
             Because::Logic | Because::Left(_) => SpecRule::TYP_23,
             Because::Result(_)
-            | Because::ClosureResult
+            | Because::ClosureResult(_)
             | Because::ClosureParameter
             | Because::Annotation(_)
             | Because::Test
@@ -260,7 +260,7 @@ impl Checker<'_, '_> {
         }
     }
 
-    fn subject(&self, because: Because) -> String {
+    pub(crate) fn subject(&self, because: Because) -> String {
         match because {
             Because::Argument {
                 function,
@@ -280,7 +280,7 @@ impl Checker<'_, '_> {
             Because::Element(_) => "this element".to_owned(),
             Because::Position => "the position".to_owned(),
             Because::Result(_)
-            | Because::ClosureResult
+            | Because::ClosureResult(_)
             | Because::Annotation(_)
             | Because::Test
             | Because::Logic
@@ -320,7 +320,12 @@ impl Checker<'_, '_> {
             Because::Handled => report.note("this is the result of the whole `handle`"),
             Because::Deferred => report.note("the code of a `defer` has no value"),
             Because::Loop | Because::For => report.note("the block of a loop has no value"),
-            Because::ClosureResult => report.note("this is the result of the closure"),
+            Because::ClosureResult(ClosureForm::Fn) => {
+                report.note("this is the result of the closure")
+            }
+            Because::ClosureResult(ClosureForm::BlockAfterCall) => {
+                report.note("this is the value of the block after the call")
+            }
             Because::Argument { .. }
             | Because::ClosureParameter
             | Because::Field(_)

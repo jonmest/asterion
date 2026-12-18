@@ -2,7 +2,7 @@
 
 use super::{SEMICOLON_OR_COMMA, expressions, patterns, statements, types};
 use crate::SyntaxKind;
-use crate::parser::{Completed, Context, Parser, Records};
+use crate::parser::{Braces, Completed, Context, Parser};
 
 pub(super) fn if_expr(p: &mut Parser<'_>) -> Completed {
     let if_expr = p.start();
@@ -84,7 +84,7 @@ fn match_arm(p: &mut Parser<'_>) {
     if p.at(SyntaxKind::IfKw) {
         let guard = p.start();
         p.bump();
-        debug_assert_eq!(p.records(), Records::Allowed, "arms are inside braces");
+        debug_assert_eq!(p.braces(), Braces::Allowed, "arms are inside braces");
         expressions::expr(p);
         guard.complete(p, SyntaxKind::Guard);
     }

@@ -36,7 +36,7 @@ let add: fn(i32, i32) -> i32 = fn(a, b) a + b
 
 ## What we did not choose
 - **An arrow, as in `n => n * 2`.** Many people know it. But `=>` already separates the arms of `match` and the clauses of `handle`, so `x => y` inside an arm is hard to read, and `(a, b) => ...` looks like a tuple until the arrow.
-- **A block after the call, as in `items.map { n -> n * 2 }`.** It reads well for functions that take one closure as their last argument. But a block after a call is unclear in `if f(x) { ... }` and `while`, so it needs rules of its own.
+- **A block after the call, as in `items.map { n -> n * 2 }`.** It reads well for functions that take one closure as their last argument. But a block after a call is unclear in `if f(x) { ... }` and `while`, so it needs rules of its own. A block without parameters after a call came later, with those rules ([0024](0024-blocks-after-calls.md)).
 
 ## Costs
 - A short closure is two characters longer: `fn(n) n * 2` instead of `|n| n * 2`.

@@ -1,0 +1,24 @@
+---
+source: crates/asterion-syntax/tests/it/errors.rs
+expression: shown
+---
+f() { a }
+>>> 1:5 EXP-50 leave out `()` before a block that is the only argument
+
+f(name: a) { b }
+>>> 1:12 EXP-50 a block after a call has no name, so it cannot follow an argument with one
+
+f { a } { b }
+>>> 1:9 GRM-23 only one block can follow a call
+
+point { x: 1 }
+>>> 1:7 EXP-50 a block after a call holds statements, not fields; a record starts with the name of its type, as in `Point { x: 1 }`
+
+point { x, y }
+>>> 1:7 EXP-50 a block after a call holds statements, not fields; a record starts with the name of its type, as in `Point { x: 1 }`
+
+x |> f(a) { b }
+>>> 1:11 GRM-23 a stage of a pipeline cannot have a block after it; call the function without `|>`
+
+items[0] { a }
+>>> 1:10 GRM-23 a block can follow only a call or the name of a function

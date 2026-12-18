@@ -127,3 +127,68 @@ fn there_is_no_type_for_any_value_with_a_trait() {
     );
     assert_valid(Entry::File, "fn total[T: Shape](shape: T) -> f64 { 1.0 }");
 }
+
+/// How many blocks after calls the code has.
+fn blocks_after_calls(code: &str) -> usize {
+    let parsed = assert_valid(Entry::Fragment, code);
+    let nodes = parsed.syntax().descendants();
+    nodes
+        .filter(|node| node.kind() == SyntaxKind::BlockArg)
+        .count()
+}
+
+// [EXP-50], [GRM-13], [GRM-23]
+#[test]
+fn a_block_after_a_call_is_its_last_argument() {
+    let tree = |code: &str| meaning(&assert_valid(Entry::Fragment, code).syntax());
+    assert_eq!(
+        tree("f(a) { b }"),
+        "SourceFile(ExprStmt(CallExpr(NameExpr(f) ArgList(( Arg(NameExpr(a)) )) BlockArg(Block({ \
+         ExprStmt(NameExpr(b)) })))))"
+    );
+    assert_eq!(
+        tree("div { b }"),
+        "SourceFile(ExprStmt(CallExpr(NameExpr(div) BlockArg(Block({ ExprStmt(NameExpr(b)) })))))"
+    );
+    for code in [
+        "f(a) { b }",
+        "div { b }",
+        "html.div { b }",
+        "lock.alone { b }",
+        "Ui.section { b }",
+        "a.B.c { b }",
+        "items.first().each { b }",
+        "grid[0].each { b }",
+        "let x = f(a) { b }",
+    ] {
+        assert_eq!(blocks_after_calls(code), 1, "{code}");
+    }
+    // Between `if` and its block, the block belongs to the `if`.
+    for code in [
+        "if ready { a }",
+        "if is_empty(x) { a }",
+        "if a.ready { b } else if ready(a) { c }",
+        "if let Some(x) = f(y) { a }",
+        "while go(x) { a }",
+        "while let Some(x) = next(it) { a }",
+        "for x in items { a }",
+        "for x in list(items) { a }",
+        "match f(x) { _ => 1 }",
+        "match x { _ => 1 }",
+        "handle run() { return x => x }",
+        "f(a)\n{ b }",
+        "Order { id: 1 }",
+        "order.Status.Paid { amount: 1 }",
+    ] {
+        assert_eq!(blocks_after_calls(code), 0, "{code}");
+    }
+    // A `{` on the next line starts a statement of its own.
+    assert_eq!(
+        assert_valid(Entry::Fragment, "div\n{ b }")
+            .syntax()
+            .children()
+            .count(),
+        2
+    );
+    assert_eq!(blocks_after_calls("if (any { a }) { b }"), 1);
+}

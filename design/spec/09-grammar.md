@@ -91,7 +91,8 @@ range       = sum [ ( ".." | "..=" ) sum ] ;
 sum         = product { ( "+" | "-" ) product } ;
 product     = unary { ( "*" | "/" | "%" ) unary } ;
 unary       = { "-" | "!" | "try" } postfix ;
-postfix     = primary { "." name | "." digits | arguments | "[" expr "]" | "?" } ;
+postfix     = primary { "." name | "." digits | call | "[" expr "]" | "?" } ;
+call        = arguments [ block ] | block ;
 
 arguments   = "(" list([ lower ":" ] expr | lower ":" | "_") ")" ;
 name        = lower | Upper ;
@@ -116,7 +117,8 @@ header      = expr ;
 ```
 - **[GRM-11]** **Precedence**, from loosest to tightest: `|>`, `||`, `&&`, comparisons, ranges, `+ -`, `* / %`, unary `-`, `!`, and `try`, then `.`, calls, indexing, and `?`. So `try parse(text) == Ok(email)` compares the result of `try`. Binary operators group to the left. Comparisons and ranges do not chain: `a < b < c` is a compile-time error.
 - **[GRM-12]** A closure, `return`, and everything after them extend as far right as possible. To use a closure as an operand, put it in parentheses.
-- **[GRM-13]** **Headers:** The expression between `if`, `match`, `handle`, `in`, or `while` and its `{` SHALL NOT contain a record creation (`Order { ... }`) unless it is inside parentheses or brackets.
+- **[GRM-13]** **Headers:** The expression between `if`, `match`, `handle`, `in`, or `while` and its `{` SHALL NOT contain a record creation (`Order { ... }`) or a block after a call (`[EXP-50]`) unless it is inside parentheses or brackets. The first `{` after the expression therefore always belongs to the `if`, `match`, `handle`, `for`, or `while`.
+- **[GRM-23]** **A block after a call** (`call`, `[EXP-50]`) starts on the line where the call ends, and only one block follows a call. A block without `arguments` follows only a `lower` name, alone or after `.`. After an `Upper` name, `{` starts a record creation instead. A `stage` of a pipeline has no block.
 - **[GRM-14]** In an expression, `[ ]` after a value always means indexing. Type arguments are not written in expressions; annotate the binding instead: `let queue: Queue[i32] = Queue.new()`.
 - **[GRM-15]** `?` after an expression is the postfix operator `[EFF-18]`. Where an expression is expected, it starts a typed hole `[LEX-10]`.
 - **[GRM-16]** In a pipeline, a trailing `?` applies to the result of the stage: `x |> parse()?` means `parse(x)?`. `_` may appear only as a direct argument of a stage (`[EXP-11]`).

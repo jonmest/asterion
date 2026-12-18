@@ -78,7 +78,7 @@ impl Checker<'_, '_> {
         if self.body.expressions[function].content == Expr::Resume {
             return self.call_resume(id, function, arguments);
         }
-        match self.callable(function, want) {
+        match self.callable(function, want, arguments) {
             Ok(callable) => {
                 let call = Call {
                     id,
@@ -102,11 +102,13 @@ impl Checker<'_, '_> {
         }
     }
 
-    /// Finds out what is called. Returns the type of an error if it cannot be called.
+    /// Finds out what is called with `arguments`. Returns the type of an error if it cannot be
+    /// called.
     pub(crate) fn callable(
         &mut self,
         function: ExprId,
         want: Option<Want>,
+        arguments: &[Argument],
     ) -> Result<Callable, TyId> {
         let node = self.node(function);
         let content = &self.body.expressions[function].content;
@@ -151,11 +153,7 @@ impl Checker<'_, '_> {
             | Ty::Associated(_)
             | Ty::Tuple(_)
             | Ty::Row(_)
-            | Ty::Effect(..) => {
-                let ty = self.writer().text(ty);
-                let message = format!("this is `{ty}`, not a function");
-                Err(self.fail(SpecRule::EXP_08, node, message))
-            }
+            | Ty::Effect(..) => Err(self.not_a_function(node, ty, arguments)),
         }
     }
 
@@ -310,7 +308,14 @@ impl Checker<'_, '_> {
             let message = self.wrong_number(callable, arguments.len(), taken);
             let extra = arguments.get(expected.saturating_sub(taken));
             let node = extra.map_or(self.node(call), |argument| argument.node);
-            self.fail(SpecRule::EXP_08, node, message);
+            let mut report = Report::new(SpecRule::EXP_08, self.place(node), message);
+            if arguments
+                .last()
+                .is_some_and(|last| self.is_block(last.value))
+            {
+                report = report.note("the block after the call is its last argument");
+            }
+            self.report(report);
             return None;
         }
         let missing: Vec<_> = (taken..expected)

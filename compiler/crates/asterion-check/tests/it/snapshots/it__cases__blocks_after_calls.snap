@@ -1,0 +1,62 @@
+---
+source: crates/asterion-check/tests/it/cases.rs
+expression: "report(include_str!(\"../cases/blocks_after_calls.txt\"))"
+---
+fn twice(count: i32, body: fn() -> i32) -> i32 { body() + body() + count }
+fn repeat(count: i32, times: i32) -> i32 { count * times }
+fn each(items: Array[i32], change: fn(i32) -> i32) -> Array[i32] { items.map(change) }
+fn a() -> i32 { twice(1, 2) { 3 } }
+fn b() -> i32 { repeat(1) { 2 } }
+fn c() -> Array[i32] { each([1]) { 2 } }
+fn d() -> i32 { twice { 1 } }
+fn e() -> i32 { let count = 5; count { 1 } }
+fn f() -> i32 { twice(1) { "a" } }
+=> main:4 error[EXP-08] `{ 3 }`: `twice` needs 2 arguments, but gets 3 (the block after the call is its last argument)
+=> main:5 error[EXP-50] `{ 2 }`: `times` of `repeat` is `i32`, not a function, so no block can follow the call (a block after a call is a function without parameters)
+=> main:6 error[EXP-50] `{ 2 }`: `change` of `each` takes 1 parameter, but a block after a call has none (a block after a call is a function without parameters)
+=> main:7 error[EXP-08] `twice { 1 }`: `twice` needs 2 arguments, but gets 1 (`body: fn() -> i32` is missing)
+=> main:8 error[EXP-08] `count`: this is `i32`, not a function (a block after a name calls it, with the block as the last argument)
+=> main:9 error[TYP-15] `"a"`: this should be `i32`, but is `String` (this is the value of the block after the call)
+
+fn run(body: fn() -> Unit) -> Unit { body() }
+fn a(x: i32) -> i32 {
+  run { if x > 1 { return 2 } }
+  1
+}
+fn b() -> Unit {
+  for x in [1, 2] {
+    run { if x > 1 { break } }
+  }
+}
+fn c() -> Unit {
+  run {
+    run { continue }
+  }
+}
+fn d() -> i32 { run { let f = fn() { return 1 }; let _ = f() }; 2 }
+=> main:3 error[EXP-50] `return 2`: `return` cannot leave the block after a call; its last expression is its value
+=> main:3 error[TYP-15] `2`: this should be `Unit`, but is `i32` (this is the value of the block after the call)
+=> main:8 error[EXP-50] `break`: `break` cannot leave the block after a call
+=> main:13 error[EXP-50] `continue`: `continue` cannot leave the block after a call
+
+effect Log {
+  fn write(text: String) -> Unit
+}
+fn run(body: fn() -> Unit) -> Unit { body() }
+fn logged(body: fn() -> Unit does Log) -> Unit does Log { body() }
+fn quietly[T, E](body: fn() -> T does (Log, E)) -> T does E {
+  handle body() {
+    Log.write(_) => resume(())
+  }
+}
+fn a() -> Unit { run { Log.write("a") } }
+fn b() -> Unit { logged { Log.write("b") } }
+fn c() -> Unit { quietly { Log.write("c") } }
+=> main:11 error[EFF-06] `Log.write("a")`: `write` can use the effect `Log`, but the block after the call should not (handle the effect with `handle`)
+=> main:12 error[EFF-06] `logged { Log.write("b") }`: `logged` can use the effect `Log`, but the type of `b` does not say so (write `does Log` after the type of the result)
+
+fn keep(body: kept fn() -> Unit) -> fn() -> Unit { body }
+fn borrow(body: fn() -> Unit) -> Unit { body() }
+fn a(text: local String) -> fn() -> Unit { keep { let _ = text } }
+fn b(text: local String) -> Unit { borrow { let _ = text } }
+=> main:3 error[MODE-05] `{ let _ = text }`: the block after the call uses `text`, which is `local`, so it cannot be passed to a parameter that may keep it

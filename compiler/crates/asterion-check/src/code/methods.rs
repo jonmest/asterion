@@ -151,7 +151,7 @@ impl<'program> Checker<'program, '_> {
         arguments: &[Argument],
         want: Option<Want>,
     ) -> TyId {
-        let callable = match self.callable(function, want) {
+        let callable = match self.callable(function, want, arguments) {
             Ok(callable) => callable,
             Err(error) => {
                 self.check_alone(arguments);

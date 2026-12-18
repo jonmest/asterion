@@ -1,0 +1,154 @@
+// A block after a call is a closure without parameters, passed as the last argument.
+
+import std/async with Async
+import std/clock with Duration
+
+fn twice(count: i32, body: fn() -> i32) -> i32 { count * (body() + body()) }
+
+fn run[T, E](body: fn() -> T does E) -> T does E { body() }
+
+fn keep(body: kept fn() -> i32) -> fn() -> i32 { body }
+
+fn ready(x: i32) -> Bool { x > 0 }
+
+fn numbers(count: i32) -> Array[i32] { [count, count + 1] }
+
+type Counter = { start: i32 }
+
+fn counted(counter: Counter, body: fn() -> i32) -> i32 { counter.start + body() }
+
+fn make(body: fn() -> i32) -> Counter { Counter { start: body() } }
+
+test "the block is the last argument" {
+  assert(twice(2) { 3 } == twice(2, fn() { 3 }))
+  assert(twice(2) { 3 } == 12)
+}
+
+test "without other arguments, the parentheses are left out" {
+  assert(run { 5 } == 5)
+  let counter = Counter.make { 1 }
+  assert(counter.counted { 2 } == 3)
+  assert(Counter.counted(counter) { 4 } == 5)
+  assert(async.simulate { 6 } == 6)
+}
+
+test "the value of the block is its last expression, and a call can go on after it" {
+  let total = run {
+    let a = 1
+    let b = 2
+    a + b
+  }
+  assert(total == 3)
+  assert(numbers(run { 1 }).len() == 2)
+  assert(run { [1, 2, 3] }.len() == 3)
+}
+
+test "the block uses and changes variables from outside, as a closure does" {
+  let start = 10
+  let mut count = 0
+  run {
+    count = count + start
+  }
+  assert(count == 10)
+  let saved = keep { start + 1 }
+  assert(saved() == 11)
+}
+
+effect Log {
+  fn write(entry: String) -> Unit
+}
+
+fn quietly[T, E](body: fn() -> T does (Log, E)) -> T does E {
+  handle body() {
+    Log.write(_) => resume(())
+  }
+}
+
+fn logged(x: i32) -> i32 does Log {
+  Log.write("logged")
+  x
+}
+
+fn number(text: String) -> Result[i32, String] {
+  if text == "1" { Ok(1) } else { Err("not a number") }
+}
+
+fn parse(text: String) -> i32 does Fail[String] {
+  run {
+    let value = number(text)?
+    value + 1
+  }
+}
+
+test "effects of the block reach the caller as the type of the function says" {
+  let value = quietly {
+    Log.write("never seen")
+    1
+  }
+  assert(value == 1)
+  assert(try parse("1") == Ok(2))
+  assert(try parse("a") == Err("not a number"))
+}
+
+test "between `if`, `while`, `for`, `match`, or `handle` and its block, a block never follows a call" {
+  let mut seen = 0
+  if ready(1) {
+    seen = seen + 1
+  }
+  if let [first, ..] = numbers(1) {
+    seen = seen + first
+  }
+  let mut left = 2
+  while ready(left) {
+    left = left - 1
+  }
+  for number in numbers(1) {
+    seen = seen + number
+  }
+  let kind = match ready(seen) {
+    true => "ready"
+    false => "not ready"
+  }
+  let handled = handle logged(1) {
+    Log.write(_) => resume(())
+  }
+  assert(seen == 5 && left == 0 && kind == "ready" && handled == 1)
+  // In parentheses, it does.
+  if (run { true }) {
+    seen = seen + 1
+  }
+  assert(seen == 6)
+}
+
+test "a `{` on the next line starts a statement of its own" {
+  let mut count = 0
+  run(fn() ())
+  {
+    count = count + 1
+  }
+  assert(count == 1)
+}
+
+test "tasks and locks read well with a block" {
+  let pages = async.simulate {
+    let lock = async.lock()
+    async.scope(fn(s) {
+      let first = s.spawn {
+        lock.alone { "intro" }
+      }
+      let second = s.spawn {
+        Async.sleep(Duration.millis(5))
+        "guide"
+      }
+      "${first.wait()} ${second.wait()}"
+    })
+  }
+  assert(pages == "intro guide")
+  let late = async.simulate {
+    async.timeout(Duration.millis(10)) {
+      Async.sleep(Duration.millis(20))
+      1
+    }
+  }
+  assert(late == None)
+}
