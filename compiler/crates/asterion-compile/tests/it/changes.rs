@@ -198,6 +198,48 @@ fn everything_else_needs_the_third_number() {
 
 // [PKG-14]
 #[test]
+fn a_new_trait_does_not_say_its_functions_now_need_an_implementation() {
+    let (number, reasons) = changes(
+        "pub fn f() -> i32 { 1 }",
+        "pub fn f() -> i32 { 1 }\npub trait Show { fn show(self) -> String }",
+    );
+    assert_eq!(number, Number::Second, "{reasons:?}");
+    assert!(
+        !reasons
+            .iter()
+            .any(|reason| reason.contains("now needs an implementation")),
+        "{reasons:?}"
+    );
+}
+
+// [PKG-14]
+#[test]
+fn the_order_of_the_effects_of_an_implementation_does_not_matter() {
+    let base = "pub effect Fail[A] { fn fail() -> Unit }\n\
+                pub effect State[B] { fn state() -> Unit }\n\
+                pub trait Show { fn show(self) -> String }\n";
+    let one = "impl[A, B] Show for fn() -> Unit does (Fail[A], State[B]) {\n\
+               fn show(self) -> String { \"\" }\n}\n";
+    let other = "impl[A, B] Show for fn() -> Unit does (State[B], Fail[A]) {\n\
+                 fn show(self) -> String { \"\" }\n}\n";
+    let old = format!("{base}{one}");
+    let new = format!("{base}{other}");
+    let (number, reasons) = changes(&old, &new);
+    assert_eq!(number, Number::Third, "{reasons:?}");
+}
+
+// [PKG-14]
+#[test]
+fn an_implementation_for_a_private_alias_of_a_public_type_is_public() {
+    let with_impl = "type Hidden = i32\npub trait Run { fn run(self) -> i32 }\n\
+                     impl Run for Hidden { fn run(self) -> i32 { 1 } }\n";
+    let without = "type Hidden = i32\npub trait Run { fn run(self) -> i32 }\n";
+    let (number, reasons) = changes(with_impl, without);
+    assert_eq!(number, Number::First, "{reasons:?}");
+}
+
+// [PKG-14]
+#[test]
 fn giving_a_trait_function_a_default_body_breaks_nobody() {
     let required = "pub trait Show { fn show(self) -> String }";
     let default = "pub trait Show { fn show(self) -> String { \"\" } }";

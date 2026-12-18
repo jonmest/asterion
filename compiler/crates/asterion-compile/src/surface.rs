@@ -182,15 +182,31 @@ impl Writer<'_, '_> {
         }
     }
 
-    /// The effects of a row, sorted, because their order means nothing.
+    /// The effects of a row, sorted by their names and arguments, because their order means
+    /// nothing.
     fn effects(&self, row: &Row) -> Vec<String> {
-        let effects = row.effects.iter().map(|effect| {
-            let arguments = self.arguments(&effect.arguments);
-            format!("{}{arguments}", self.view.name(effect.effect))
-        });
+        let mut effects: Vec<(String, String)> = row
+            .effects
+            .iter()
+            .map(|effect| {
+                let name = self.view.name(effect.effect);
+                (name, self.arguments(&effect.arguments))
+            })
+            .collect();
+        effects.sort_by(
+            |(left_name, left_arguments), (right_name, right_arguments)| {
+                left_name
+                    .cmp(right_name)
+                    .then_with(|| left_arguments.cmp(right_arguments))
+            },
+        );
+        let mut written: Vec<String> = effects
+            .into_iter()
+            .map(|(name, arguments)| format!("{name}{arguments}"))
+            .collect();
         let variable = row.variable.iter();
-        let variable = variable.map(|variable| format!("#{}", self.param(*variable).position()));
-        sorted(effects.chain(variable))
+        written.extend(variable.map(|variable| format!("#{}", self.param(*variable).position())));
+        written
     }
 
     /// Where a type parameter goes in the written declaration.
@@ -339,8 +355,9 @@ impl Writer<'_, '_> {
     fn implementation(&self, implementation: &Implementation) -> Option<(String, String)> {
         let of = implementation.of.ok()?;
         let is_public = |id| self.view.is_public(id);
+        let alias_of = |item| shapes::alias_of(self.view.signatures, item);
         let target_is_public =
-            shapes::nameable_type(self.signature, implementation.target, &is_public);
+            shapes::nameable_type(self.signature, implementation.target, &is_public, &alias_of);
         if !self.view.is_public(of) || !target_is_public {
             return None;
         }
@@ -351,7 +368,8 @@ impl Writer<'_, '_> {
             let name = self.view.project.text(binding.name);
             format!("type {name} = {}", writer.ty(binding.ty))
         });
-        let order = shapes::parameter_order(self.signature, implementation.target);
+        let name_of = |id| self.view.name(id);
+        let order = shapes::parameter_order(self.signature, implementation.target, &name_of);
         let generics: Vec<Generic> = order
             .iter()
             .filter_map(|old| self.signature.generics.get(old.position()).cloned())
@@ -366,7 +384,8 @@ impl Writer<'_, '_> {
     /// The same writer, with the type parameters of an implementation put in the order in which
     /// they first appear in its target type.
     fn canonical_writer(&self, implementation: &Implementation) -> Self {
-        let order = shapes::parameter_order(self.signature, implementation.target);
+        let name_of = |id| self.view.name(id);
+        let order = shapes::parameter_order(self.signature, implementation.target, &name_of);
         let mut params = vec![ParamId::new(0); order.len()];
         for (new, old) in order.iter().enumerate() {
             let Some(slot) = params.get_mut(old.position()) else {

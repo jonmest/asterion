@@ -1,14 +1,39 @@
 //! Questions about the types in a signature: which type parameters they mention, and whether
 //! other packages can name them.
 
-use asterion_resolve::{ParamId, Row, Signature, TypeId, TypeRef};
+use asterion_resolve::{ParamId, Row, Signature, SignatureKind, TypeDefinition, TypeId, TypeRef};
 use asterion_span::ItemId;
+
+/// The type that an alias stands for, with the signature that its types belong to.
+pub(crate) struct Alias {
+    pub(crate) signature: Signature,
+    pub(crate) target: TypeId,
+}
+
+/// The alias that `item` declares, if it is a type alias.
+pub(crate) fn alias_of<'program>(
+    signatures: &'program dyn Fn(ItemId) -> Option<&'program Signature>,
+    item: ItemId,
+) -> Option<Alias> {
+    let signature = signatures(item)?;
+    let SignatureKind::Type(TypeDefinition::Alias(target), _) = &signature.kind else {
+        return None;
+    };
+    Some(Alias {
+        signature: signature.clone(),
+        target: *target,
+    })
+}
 
 /// The type parameters of an implementation in the order in which they first appear in `target`,
 /// followed by those that do not appear there.
-pub(crate) fn parameter_order(signature: &Signature, target: TypeId) -> Vec<ParamId> {
+pub(crate) fn parameter_order(
+    signature: &Signature,
+    target: TypeId,
+    name_of: &dyn Fn(ItemId) -> String,
+) -> Vec<ParamId> {
     let mut order = Vec::new();
-    collect_type_parameters(signature, target, &mut order);
+    collect_type_parameters(signature, target, name_of, &mut order);
     for position in 0..signature.generics.len() {
         remember_parameter(ParamId::new(position), &mut order);
     }
@@ -16,42 +41,56 @@ pub(crate) fn parameter_order(signature: &Signature, target: TypeId) -> Vec<Para
 }
 
 /// Adds the type parameters in `ty` to `order` when they are not there yet.
-fn collect_type_parameters(signature: &Signature, ty: TypeId, order: &mut Vec<ParamId>) {
+fn collect_type_parameters(
+    signature: &Signature,
+    ty: TypeId,
+    name_of: &dyn Fn(ItemId) -> String,
+    order: &mut Vec<ParamId>,
+) {
     match &signature.types[ty].content {
         TypeRef::Error(_) | TypeRef::Primitive(_) => {}
         TypeRef::Named(_, arguments) => {
             for argument in arguments {
-                collect_type_parameters(signature, *argument, order);
+                collect_type_parameters(signature, *argument, name_of, order);
             }
         }
         TypeRef::Array(element) | TypeRef::Own(element) => {
-            collect_type_parameters(signature, *element, order);
+            collect_type_parameters(signature, *element, name_of, order);
         }
         TypeRef::Param(parameter) | TypeRef::Associated(parameter, _) => {
             remember_parameter(*parameter, order);
         }
-        TypeRef::Chosen(own, _, _) => collect_type_parameters(signature, *own, order),
+        TypeRef::Chosen(own, _, _) => collect_type_parameters(signature, *own, name_of, order),
         TypeRef::Tuple(parts) => {
             for part in parts {
-                collect_type_parameters(signature, *part, order);
+                collect_type_parameters(signature, *part, name_of, order);
             }
         }
-        TypeRef::WithModes(_, inner) => collect_type_parameters(signature, *inner, order),
+        TypeRef::WithModes(_, inner) => {
+            collect_type_parameters(signature, *inner, name_of, order);
+        }
         TypeRef::Function(function) => {
             for parameter in &function.parameters {
-                collect_type_parameters(signature, *parameter, order);
+                collect_type_parameters(signature, *parameter, name_of, order);
             }
-            collect_type_parameters(signature, function.result, order);
-            collect_row_parameters(signature, &function.effects, order);
+            collect_type_parameters(signature, function.result, name_of, order);
+            collect_row_parameters(signature, &function.effects, name_of, order);
         }
-        TypeRef::Row(row) => collect_row_parameters(signature, row, order),
+        TypeRef::Row(row) => collect_row_parameters(signature, row, name_of, order),
     }
 }
 
-fn collect_row_parameters(signature: &Signature, row: &Row, order: &mut Vec<ParamId>) {
-    for effect in &row.effects {
+fn collect_row_parameters(
+    signature: &Signature,
+    row: &Row,
+    name_of: &dyn Fn(ItemId) -> String,
+    order: &mut Vec<ParamId>,
+) {
+    let mut effects: Vec<_> = row.effects.iter().collect();
+    effects.sort_by_cached_key(|effect| name_of(effect.effect));
+    for effect in effects {
         for argument in &effect.arguments {
-            collect_type_parameters(signature, *argument, order);
+            collect_type_parameters(signature, *argument, name_of, order);
         }
     }
     if let Some(variable) = row.variable {
@@ -71,41 +110,74 @@ pub(crate) fn nameable_type(
     signature: &Signature,
     ty: TypeId,
     is_public: &dyn Fn(ItemId) -> bool,
+    alias_of: &dyn Fn(ItemId) -> Option<Alias>,
+) -> bool {
+    nameable_type_in(signature, ty, is_public, alias_of, &mut Vec::new())
+}
+
+fn nameable_type_in(
+    signature: &Signature,
+    ty: TypeId,
+    is_public: &dyn Fn(ItemId) -> bool,
+    alias_of: &dyn Fn(ItemId) -> Option<Alias>,
+    seen: &mut Vec<ItemId>,
 ) -> bool {
     match &signature.types[ty].content {
         TypeRef::Error(_) => false,
         TypeRef::Primitive(_) | TypeRef::Param(_) | TypeRef::Associated(..) => true,
         TypeRef::Array(element) | TypeRef::Own(element) | TypeRef::WithModes(_, element) => {
-            nameable_type(signature, *element, is_public)
+            nameable_type_in(signature, *element, is_public, alias_of, seen)
         }
         TypeRef::Named(item, arguments) => {
-            is_public(*item)
-                && arguments
-                    .iter()
-                    .all(|argument| nameable_type(signature, *argument, is_public))
+            let arguments_public = arguments
+                .iter()
+                .all(|argument| nameable_type_in(signature, *argument, is_public, alias_of, seen));
+            if !arguments_public {
+                return false;
+            }
+            if is_public(*item) {
+                return true;
+            }
+            if seen.contains(item) {
+                return false;
+            }
+            let Some(alias) = alias_of(*item) else {
+                return false;
+            };
+            seen.push(*item);
+            let nameable =
+                nameable_type_in(&alias.signature, alias.target, is_public, alias_of, seen);
+            seen.pop();
+            nameable
         }
-        TypeRef::Chosen(own, _, _) => nameable_type(signature, *own, is_public),
+        TypeRef::Chosen(own, _, _) => nameable_type_in(signature, *own, is_public, alias_of, seen),
         TypeRef::Tuple(parts) => parts
             .iter()
-            .all(|part| nameable_type(signature, *part, is_public)),
+            .all(|part| nameable_type_in(signature, *part, is_public, alias_of, seen)),
         TypeRef::Function(function) => {
             let parameters = &function.parameters;
             parameters
                 .iter()
-                .all(|parameter| nameable_type(signature, *parameter, is_public))
-                && nameable_type(signature, function.result, is_public)
-                && nameable_row(signature, &function.effects, is_public)
+                .all(|parameter| nameable_type_in(signature, *parameter, is_public, alias_of, seen))
+                && nameable_type_in(signature, function.result, is_public, alias_of, seen)
+                && nameable_row(signature, &function.effects, is_public, alias_of, seen)
         }
-        TypeRef::Row(row) => nameable_row(signature, row, is_public),
+        TypeRef::Row(row) => nameable_row(signature, row, is_public, alias_of, seen),
     }
 }
 
-fn nameable_row(signature: &Signature, row: &Row, is_public: &dyn Fn(ItemId) -> bool) -> bool {
+fn nameable_row(
+    signature: &Signature,
+    row: &Row,
+    is_public: &dyn Fn(ItemId) -> bool,
+    alias_of: &dyn Fn(ItemId) -> Option<Alias>,
+    seen: &mut Vec<ItemId>,
+) -> bool {
     row.effects.iter().all(|effect| {
         is_public(effect.effect)
             && effect
                 .arguments
                 .iter()
-                .all(|argument| nameable_type(signature, *argument, is_public))
+                .all(|argument| nameable_type_in(signature, *argument, is_public, alias_of, seen))
     })
 }

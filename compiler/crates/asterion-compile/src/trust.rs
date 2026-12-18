@@ -4,7 +4,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use asterion_check::Context;
 use asterion_resolve::{
-    ItemKind, Modules, PackageId, Row, Signature, SignatureKind, TypeRef, Visibility,
+    Abstraction, Binding, FunctionSignature, ItemKind, Modules, PackageId, Payload, Row, Signature,
+    SignatureKind, TypeDefinition, TypeId, TypeRef, Visibility,
 };
 use asterion_span::ItemId;
 
@@ -43,8 +44,7 @@ pub(crate) fn audit<'program>(
         if !is_public_signature(project, context, id, signature) {
             continue;
         }
-        let mut used = BTreeSet::new();
-        collect_effects(project, context, signature, &mut used);
+        let used = collect_effects(project, context, id, signature);
         if !used.is_empty() {
             effects.entry(package).or_default().extend(used);
         }
@@ -110,50 +110,205 @@ fn implementation_is_public(project: &Project<'_>, context: &Context<'_>, id: It
             .is_some_and(|item| item.visibility == Visibility::Public)
     };
     let trait_is_public = is_public(of);
-    let target_is_public = shapes::nameable_type(signature, implementation.target, &is_public);
+    let alias_of = |item| shapes::alias_of(context.signatures, item);
+    let target_is_public =
+        shapes::nameable_type(signature, implementation.target, &is_public, &alias_of);
     trait_is_public && target_is_public
 }
 
-/// Adds the system effects in every row of this signature, including rows inside its types.
+/// The system effects collected from one public declaration, and the aliases already visited.
+#[derive(Default)]
+struct UsedEffects {
+    effects: BTreeSet<String>,
+    aliases: Vec<ItemId>,
+}
+
+/// Whether `id` declares an `opaque` type, whose wrapped type other packages cannot see.
+fn is_opaque_type(project: &Project<'_>, id: ItemId) -> bool {
+    project
+        .item(id)
+        .is_some_and(|item| matches!(item.kind, ItemKind::Type(_, Abstraction::Opaque)))
+}
+
+/// The system effects in every public row of this signature, including rows inside its types.
 fn collect_effects(
     project: &Project<'_>,
     context: &Context<'_>,
+    id: ItemId,
     signature: &Signature,
-    effects: &mut BTreeSet<String>,
-) {
-    for (_, located) in signature.types.iter() {
-        match &located.content {
-            TypeRef::Function(function) => {
-                add_row_effects(project, context, &function.effects, effects);
-            }
-            TypeRef::Row(row) => add_row_effects(project, context, row, effects),
-            TypeRef::Error(_)
-            | TypeRef::Primitive(_)
-            | TypeRef::Array(_)
-            | TypeRef::Named(..)
-            | TypeRef::Param(_)
-            | TypeRef::Associated(..)
-            | TypeRef::Own(_)
-            | TypeRef::Chosen(..)
-            | TypeRef::Tuple(_)
-            | TypeRef::WithModes(..) => {}
+) -> BTreeSet<String> {
+    let mut found = UsedEffects::default();
+    for generic in &signature.generics {
+        for bound in &generic.bounds {
+            collect_bindings(project, context, signature, &bound.bindings, &mut found);
         }
     }
     match &signature.kind {
         SignatureKind::Function(function) => {
-            add_row_effects(project, context, &function.effects, effects);
+            collect_function(project, context, signature, function, &mut found);
+        }
+        SignatureKind::Type(definition, _) => {
+            if !is_opaque_type(project, id) {
+                collect_definition(project, context, signature, definition, &mut found);
+            }
+        }
+        SignatureKind::Const(ty) => {
+            collect_type(project, context, signature, *ty, &mut found);
         }
         SignatureKind::Effect(operations) => {
             for operation in operations {
-                add_row_effects(project, context, &operation.function.effects, effects);
+                collect_function(project, context, signature, &operation.function, &mut found);
             }
         }
-        SignatureKind::Type(..)
-        | SignatureKind::Const(_)
-        | SignatureKind::Test
-        | SignatureKind::Trait(_)
-        | SignatureKind::Impl(_)
-        | SignatureKind::Unsupported => {}
+        SignatureKind::Trait(declared) => {
+            for bound in &declared.required {
+                collect_bindings(project, context, signature, &bound.bindings, &mut found);
+            }
+        }
+        SignatureKind::Impl(implementation) => {
+            collect_type(
+                project,
+                context,
+                signature,
+                implementation.target,
+                &mut found,
+            );
+            collect_bindings(
+                project,
+                context,
+                signature,
+                &implementation.types,
+                &mut found,
+            );
+        }
+        SignatureKind::Test | SignatureKind::Unsupported => {}
+    }
+    found.effects
+}
+
+/// Adds the effects in the types that bounds or implementations choose.
+fn collect_bindings(
+    project: &Project<'_>,
+    context: &Context<'_>,
+    signature: &Signature,
+    bindings: &[Binding],
+    found: &mut UsedEffects,
+) {
+    for binding in bindings {
+        collect_type(project, context, signature, binding.ty, found);
+    }
+}
+
+/// Adds the effects in a type definition that others can see.
+fn collect_definition(
+    project: &Project<'_>,
+    context: &Context<'_>,
+    signature: &Signature,
+    definition: &TypeDefinition,
+    found: &mut UsedEffects,
+) {
+    match definition {
+        TypeDefinition::Record(fields) => {
+            for field in fields {
+                collect_type(project, context, signature, field.ty, found);
+            }
+        }
+        TypeDefinition::Sum(variants) => {
+            for variant in variants {
+                match &variant.payload {
+                    Payload::Nothing => {}
+                    Payload::Positional(types) => {
+                        for ty in types {
+                            collect_type(project, context, signature, *ty, found);
+                        }
+                    }
+                    Payload::Labeled(fields) => {
+                        for field in fields {
+                            collect_type(project, context, signature, field.ty, found);
+                        }
+                    }
+                }
+            }
+        }
+        TypeDefinition::Alias(ty) | TypeDefinition::Wrapper(ty) => {
+            collect_type(project, context, signature, *ty, found);
+        }
+    }
+}
+
+/// Adds the effects in a function signature.
+fn collect_function(
+    project: &Project<'_>,
+    context: &Context<'_>,
+    signature: &Signature,
+    function: &FunctionSignature,
+    found: &mut UsedEffects,
+) {
+    for parameter in &function.parameters {
+        collect_type(project, context, signature, parameter.ty, found);
+    }
+    collect_type(project, context, signature, function.result, found);
+    collect_row(project, context, signature, &function.effects, found);
+}
+
+/// Adds the effects inside a type, looking through aliases.
+fn collect_type(
+    project: &Project<'_>,
+    context: &Context<'_>,
+    signature: &Signature,
+    ty: TypeId,
+    found: &mut UsedEffects,
+) {
+    match &signature.types[ty].content {
+        TypeRef::Error(_) | TypeRef::Primitive(_) | TypeRef::Param(_) | TypeRef::Associated(..) => {
+        }
+        TypeRef::Array(element) | TypeRef::Own(element) | TypeRef::WithModes(_, element) => {
+            collect_type(project, context, signature, *element, found);
+        }
+        TypeRef::Named(item, arguments) => {
+            for argument in arguments {
+                collect_type(project, context, signature, *argument, found);
+            }
+            if found.aliases.contains(item) {
+                return;
+            }
+            if let Some(alias) = shapes::alias_of(context.signatures, *item) {
+                found.aliases.push(*item);
+                collect_type(project, context, &alias.signature, alias.target, found);
+            }
+        }
+        TypeRef::Chosen(own, _, _) => {
+            collect_type(project, context, signature, *own, found);
+        }
+        TypeRef::Tuple(parts) => {
+            for part in parts {
+                collect_type(project, context, signature, *part, found);
+            }
+        }
+        TypeRef::Function(function) => {
+            for parameter in &function.parameters {
+                collect_type(project, context, signature, *parameter, found);
+            }
+            collect_type(project, context, signature, function.result, found);
+            collect_row(project, context, signature, &function.effects, found);
+        }
+        TypeRef::Row(row) => collect_row(project, context, signature, row, found),
+    }
+}
+
+/// Adds the effects of a row and those inside its arguments.
+fn collect_row(
+    project: &Project<'_>,
+    context: &Context<'_>,
+    signature: &Signature,
+    row: &Row,
+    found: &mut UsedEffects,
+) {
+    add_row_effects(project, context, row, &mut found.effects);
+    for effect in &row.effects {
+        for argument in &effect.arguments {
+            collect_type(project, context, signature, *argument, found);
+        }
     }
 }
 

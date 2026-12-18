@@ -278,6 +278,81 @@ fn audit_finds_system_effects_inside_the_types_of_public_declarations() {
 
 // [PKG-12]
 #[test]
+fn audit_includes_implementations_for_a_private_alias_of_a_public_type() {
+    let compilation = compile(
+        "//! package: shop -> numbers\n\
+         //! file: main\nimport numbers\nfn main() -> Unit { numbers.work() }\n\
+         //! package: numbers -> base\n\
+         //! file: lib\n\
+         import base with Run\n\
+         import std/files with Files\n\
+         import std/foreign with IO\n\n\
+         pub type Work = { value: i32 }\n\
+         type Hidden = Work\n\
+         impl Run for Hidden {\n\
+           fn run(self, work: fn() -> Unit does IO) -> Unit does Files { () }\n\
+         }\n\
+         pub fn work() -> Unit { () }\n\
+         //! package: base\n\
+         //! file: lib\n\
+         import std/files with Files\n\
+         import std/foreign with IO\n\n\
+         pub trait Run {\n\
+           fn run(self, work: fn() -> Unit does IO) -> Unit does Files\n\
+         }\n",
+    );
+    assert_eq!(program::problems(&compilation), Vec::<String>::new());
+    let numbers = compilation
+        .audit
+        .iter()
+        .find(|package| package.name == "numbers")
+        .unwrap();
+    assert_eq!(numbers.effects, ["Files", "IO"]);
+}
+
+// [PKG-12]
+#[test]
+fn audit_does_not_count_effects_inside_an_opaque_type() {
+    let compilation = compile(
+        "//! package: shop -> numbers\n\
+         //! file: main\nfn main() -> Unit {}\n\
+         //! package: numbers\n\
+         //! file: lib\n\
+         import std/files with Files\n\n\
+         pub opaque type Handle = { f: fn() -> String does Files }\n",
+    );
+    assert_eq!(program::problems(&compilation), Vec::<String>::new());
+    assert_eq!(compilation.audit.len(), 1);
+    assert_eq!(compilation.audit[0].name, "numbers");
+    assert_eq!(compilation.audit[0].effects, Vec::<String>::new());
+}
+
+// [PKG-12]
+#[test]
+fn audit_looks_through_an_alias_from_another_package() {
+    let compilation = compile(
+        "//! package: shop -> numbers, base\n\
+         //! file: main\nfn main() -> Unit {}\n\
+         //! package: numbers -> base\n\
+         //! file: lib\n\
+         import base with Reader\n\n\
+         pub fn get() -> Reader { fn() -> String { \"\" } }\n\
+         //! package: base\n\
+         //! file: lib\n\
+         import std/files with Files\n\n\
+         pub type Reader = fn() -> String does Files\n",
+    );
+    assert_eq!(program::problems(&compilation), Vec::<String>::new());
+    let numbers = compilation
+        .audit
+        .iter()
+        .find(|package| package.name == "numbers")
+        .unwrap();
+    assert_eq!(numbers.effects, ["Files"]);
+}
+
+// [PKG-12]
+#[test]
 fn audit_includes_functions_of_public_implementations() {
     let compilation = compile(
         "//! package: shop -> numbers\n\
