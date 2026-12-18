@@ -226,4 +226,29 @@ fn a_build_removes_what_an_earlier_build_wrote_and_it_does_not() {
     assert_eq!(fs::read_to_string(dist.join("notes.txt")).unwrap(), "mine");
     let record = fs::read_to_string(dist.join("build.json")).unwrap();
     assert!(!record.contains("draw.js"), "{record}");
+    // The folders that were made for it are gone as well.
+    assert!(!dist.join("foreign").exists());
+}
+
+#[cfg(unix)]
+// [ARC-25]
+#[test]
+fn a_build_removes_nothing_behind_a_link_in_its_folder() {
+    use std::os::unix::fs::symlink;
+
+    let folder = with_page("build_link");
+    built(&folder);
+    let dist = folder.join("dist");
+    let outside = folder.join("outside");
+    fs::create_dir_all(&outside).unwrap();
+    fs::write(outside.join("kept.txt"), "mine").unwrap();
+    symlink(&outside, dist.join("away")).unwrap();
+    // A file from someone else says that an earlier build wrote this.
+    let record = "{\n  \"output\": {\n    \"away/kept.txt\": \"0\"\n  }\n}\n";
+    fs::write(dist.join("build.json"), record).unwrap();
+    succeed(&["build", folder.to_str().unwrap()]);
+    assert_eq!(
+        fs::read_to_string(outside.join("kept.txt")).unwrap(),
+        "mine"
+    );
 }

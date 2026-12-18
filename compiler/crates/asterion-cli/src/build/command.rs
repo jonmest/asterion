@@ -109,15 +109,33 @@ fn remove_old<'build>(to: &Path, files: impl Iterator<Item = &'build File>) -> i
     };
     let kept: Vec<_> = files.map(|file| file.name.as_str()).collect();
     for name in record::files_of(&String::from_utf8_lossy(&before)) {
-        if kept.contains(&name.as_str()) {
+        // The earlier file can come from anyone. A link in its path would lead out of the folder.
+        if kept.contains(&name.as_str()) || goes_through_link(to, &name) {
             continue;
         }
         match disk::remove(&to.join(&name)) {
             Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
             Ok(()) | Err(_) => {}
         }
+        // The folders that are empty now were made for it.
+        let folders = Path::new(&name).ancestors().skip(1);
+        let folders = folders.take_while(|folder| !folder.as_os_str().is_empty());
+        for folder in folders {
+            if disk::remove_empty_folder(&to.join(folder)).is_err() {
+                break;
+            }
+        }
     }
     Ok(())
+}
+
+/// Whether a part of the path `name` inside `folder` is a link, or cannot be read.
+fn goes_through_link(folder: &Path, name: &str) -> bool {
+    let mut path = folder.to_owned();
+    Path::new(name).iter().any(|part| {
+        path.push(part);
+        !matches!(disk::is_link(&path), Ok(false))
+    })
 }
 
 /// What `asterion.lock` says about the packages from Git that the program at `path` uses. An

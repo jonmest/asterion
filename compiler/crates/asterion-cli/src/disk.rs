@@ -33,6 +33,11 @@ pub(crate) fn remove(path: &Path) -> io::Result<()> {
     fs::remove_file(path)
 }
 
+/// Removes a folder that has nothing in it. An error if it has.
+pub(crate) fn remove_empty_folder(path: &Path) -> io::Result<()> {
+    fs::remove_dir(path)
+}
+
 /// Replaces the file in one step, so that a crash never leaves half a file behind.
 pub(crate) fn replace(path: &Path, text: &str) -> io::Result<()> {
     // The file itself, and not a link to it, is replaced.
