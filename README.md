@@ -14,6 +14,7 @@ fn pay(order: Order) -> Receipt does Payments, Fail[PayError]   // may take mone
 1. [The language](docs/1-language.md): what you write, with examples
 2. [The compiler](docs/2-compiler.md): what happens to your code, step by step
 3. [Words](docs/3-words.md): every technical word, explained in a sentence or two
+4. [The library](docs/4-library.md): every type and function that a program can use
 4. [The plan](design/plan.md): what happens next
 
 The exact rules are in [`design/spec/`](design/spec/00-conventions.md). You do not need them to follow along.

@@ -1,0 +1,1536 @@
+# The standard library
+
+What every program can use, module by module: each public type, effect, trait, and function with the comment above it. A function of the module of a type is called on a value, so `text.trim()` is `trim` of `std/string` (`[EXP-39]`).
+
+This page is generated from `stdlib/src/` by `cargo xtask codegen`. Do not edit it.
+
+## The prelude: what needs no import
+What every module can use without importing it.
+
+- `Range[T]`, an opaque type. Whole numbers from one to another. `a..b` is without the upper end, and `a..=b` is with it.
+
+```ml
+/// A value that may be missing.
+pub type Option[T] =
+  | Some(T)
+  | None
+  deriving (Eq, Debug)
+
+/// The result of something that can fail.
+pub type Result[T, E] =
+  | Ok(T)
+  | Err(E)
+  deriving (Eq, Debug)
+
+/// How two values compare.
+pub type Ordering =
+  | Less
+  | Equal
+  | Greater
+  deriving (Eq, Ord, Debug)
+
+/// Types whose values can be equal. `==` and `!=` call it.
+pub trait Eq {
+  fn eq(self, other: Self) -> Bool
+}
+
+/// Types whose values have an order. `<`, `<=`, `>`, and `>=` call it.
+pub trait Ord: Eq {
+  fn compare(self, other: Self) -> Ordering
+}
+
+/// Types whose values can be added. `+` calls it.
+pub trait Add {
+  fn add(self, other: Self) -> Self
+}
+
+/// Types whose values can be subtracted. `-` calls it.
+pub trait Sub {
+  fn sub(self, other: Self) -> Self
+}
+
+/// Types whose values can be multiplied. `*` calls it.
+pub trait Mul {
+  fn mul(self, other: Self) -> Self
+}
+
+/// Types whose values can be divided. `/` calls it.
+pub trait Div {
+  fn div(self, other: Self) -> Self
+}
+
+/// Types whose values can be divided with a remainder. `%` calls it, and returns the remainder.
+pub trait Rem {
+  fn rem(self, other: Self) -> Self
+}
+
+/// Types whose values can be negated. `-` in front of a value calls it.
+pub trait Neg {
+  fn neg(self) -> Self
+}
+
+/// Types whose values can be written as text for people. `"${value}"` calls it.
+pub trait Display {
+  fn display(self) -> String
+}
+
+/// Types whose values can be written as text for developers. It looks like the code that creates
+/// the value.
+pub trait Debug {
+  fn debug(self) -> String
+}
+
+/// Types that `for` can go through.
+pub trait Iter {
+  type Item
+  type State
+  /// Where a loop begins.
+  fn start(self) -> Self.State
+  /// The next element and the state after it, or `None` at the end.
+  fn next(self, state: Self.State) -> Option[(Self.Item, Self.State)]
+}
+
+/// Functions with this effect can fail. `try` catches the failure.
+pub effect Fail[E] {
+  fn raise(err: E) -> Never
+}
+
+/// In `[E: NoFail]`, the effects that `E` stands for cannot fail.
+pub trait NoFail {}
+```
+
+```ml
+/// Stops the program, because it has a bug.
+fn panic(message: String) -> Never
+
+/// Stops the program if `condition` is false.
+fn assert(condition: Bool) -> Unit
+```
+
+## `std/array`
+Arrays, whose elements can be read by their position.
+
+```ml
+/// The number of elements.
+fn len[T](items: Array[T]) -> usize
+
+/// The element at a position, which is counted from zero.
+fn get[T](items: Array[T], position: usize) -> Option[T]
+
+/// Changes each element.
+fn map[A, B, E](items: Array[A], change: fn(A) -> B does E) -> Array[B] does E
+
+/// Keeps the elements for which `condition` is true.
+fn filter[T, E](items: Array[T], condition: fn(T) -> Bool does E) -> Array[T] does E
+
+/// Combines all elements into one value. It begins with `start`, and adds one element at a time.
+fn fold[T, R, E](items: Array[T], start: R, combine: fn(R, T) -> R does E) -> R does E
+
+/// An array with the elements of `items`, and then those of `others`.
+fn concat[T](items: Array[T], others: Array[T]) -> Array[T]
+
+/// A list with the same elements.
+fn to_list[T](items: Array[T]) -> List[T]
+```
+
+## `std/char`
+Functions for `Char`.
+
+```ml
+/// The number of the character in Unicode: `'a'.code()` is 97.
+fn code(character: Char) -> u32
+
+/// The character with a number in Unicode. There is none for numbers above `0x10FFFF`, and for
+/// those from `0xD800` to `0xDFFF`, which are halves of a character.
+fn from_code(code: u32) -> Option[Char]
+
+/// Whether the character is one of `0` to `9`.
+fn is_digit(character: Char) -> Bool
+
+/// Whether the character is one of the spaces, tabs, and line ends that `trim` removes.
+fn is_whitespace(character: Char) -> Bool
+
+/// Whether the character is one of `a` to `z` or `A` to `Z`.
+fn is_ascii_letter(character: Char) -> Bool
+
+/// The number of the character when it is one of `0` to `9`, or `None` otherwise.
+fn to_digit(character: Char) -> Option[u32]
+```
+
+## `std/clock`
+The time of the system.
+
+- `Time`, an opaque type. A moment: the milliseconds since the start of 1970 in UTC.
+
+```ml
+/// The current time.
+pub effect Clock {
+  /// The moment of the call. The clock of the system can be set, so a later call can give an
+  /// earlier time.
+  fn now() -> Time
+}
+```
+
+```ml
+/// The milliseconds from the start of 1970 in UTC to a moment.
+fn unix_millis(time: Time) -> i64
+
+/// The moment that is this many milliseconds after the start of 1970 in UTC.
+fn from_unix_millis(millis: i64) -> Time
+```
+
+## `std/console`
+The text that a program writes and reads.
+
+```ml
+/// Standard input and output.
+pub effect Console {
+  /// Writes text to the standard output.
+  fn print(text: String) -> Unit
+  /// Writes text to the standard output, and a line end after it.
+  fn print_line(text: String) -> Unit
+  /// The next line of the standard input, without its line end. `None` at the end of the input.
+  fn read_line() -> Option[String]
+  /// The rest of the standard input.
+  fn read_all() -> String
+}
+```
+
+## `std/decimal`
+Exact numbers with decimal places.
+
+- `Decimal`, an opaque type. A number with decimal places that is exact: `0.1 + 0.2 == 0.3`. It has no largest value. The digits start with the last one. There are no zeros at either end of them, and zero is not negative, so each number has one form.
+
+```ml
+/// Why a `Decimal` cannot be written as text.
+pub type DecimalError =
+  /// The number has more decimal places than were asked for.
+  | TooManyPlaces
+  deriving (Eq, Debug)
+```
+
+```ml
+/// 0
+fn zero() -> Decimal
+
+/// A whole number.
+fn from(number: i64) -> Decimal
+
+/// Reads a number such as `12`, `-12`, or `12.50`. Nothing else can be in the text, not even
+/// spaces, and there are digits on both sides of a `.`.
+fn parse(text: String) -> Decimal does Fail[ParseError]
+
+/// How many digits the number has after the `.`. Zeros at the end do not count: `1.50` has one.
+fn decimal_places(value: Decimal) -> usize
+
+/// The number with exactly `places` digits after the `.`, such as `1.50`.
+fn with_places(value: Decimal, places: usize) -> String does Fail[DecimalError]
+```
+
+## `std/env`
+What a program is started with.
+
+```ml
+/// Why a variable of the environment could not be read.
+pub type EnvError = | Missing(String)
+  deriving (Eq, Debug)
+
+/// Arguments and environment variables.
+pub effect Env {
+  /// The arguments of the program, without the name of the program itself.
+  fn args() -> Array[String]
+  /// The value of an environment variable.
+  fn var(name: String) -> String does Fail[EnvError]
+}
+```
+
+## `std/f32`
+Functions for `f32`.
+
+```ml
+/// Reads a number such as `12`, `-1.5`, or `2.5e-3`. Nothing else can be in the text, not even
+/// spaces. The result is the nearest number of the type.
+fn parse(text: String) -> f32 does Fail[ParseError]
+
+/// The square root. A negative number gives `NaN`.
+fn sqrt(value: f32) -> f32
+
+/// `value` raised to `power`.
+fn pow(value: f32, power: f32) -> f32
+
+/// `value` without its sign.
+fn abs(value: f32) -> f32
+
+/// The largest whole number that is not above `value`.
+fn floor(value: f32) -> f32
+
+/// The smallest whole number that is not below `value`.
+fn ceil(value: f32) -> f32
+
+/// `value` without its fraction.
+fn trunc(value: f32) -> f32
+
+/// The nearest whole number to `value`. A half goes away from zero.
+fn round(value: f32) -> f32
+
+/// Whether `value` is `NaN`.
+fn is_nan(value: f32) -> Bool
+
+/// Whether `value` is finite, which is neither infinite nor `NaN`.
+fn is_finite(value: f32) -> Bool
+
+/// The sine of `value`, in radians.
+fn sin(value: f32) -> f32
+
+/// The cosine of `value`, in radians.
+fn cos(value: f32) -> f32
+
+/// The tangent of `value`, in radians.
+fn tan(value: f32) -> f32
+
+/// `e` raised to `value`.
+fn exp(value: f32) -> f32
+
+/// The natural logarithm of `value`.
+fn ln(value: f32) -> f32
+
+fn to_f64(value: f32) -> f64
+
+fn try_to_i8(value: f32) -> Option[i8]
+
+fn try_to_i16(value: f32) -> Option[i16]
+
+fn try_to_i32(value: f32) -> Option[i32]
+
+fn try_to_i64(value: f32) -> Option[i64]
+
+fn try_to_u8(value: f32) -> Option[u8]
+
+fn try_to_u16(value: f32) -> Option[u16]
+
+fn try_to_u32(value: f32) -> Option[u32]
+
+fn try_to_u64(value: f32) -> Option[u64]
+
+fn try_to_usize(value: f32) -> Option[usize]
+```
+
+## `std/f64`
+Functions for `f64`.
+
+```ml
+/// Reads a number such as `12`, `-1.5`, or `2.5e-3`. Nothing else can be in the text, not even
+/// spaces. The result is the nearest number of the type.
+fn parse(text: String) -> f64 does Fail[ParseError]
+
+/// The square root. A negative number gives `NaN`.
+fn sqrt(value: f64) -> f64
+
+/// `value` raised to `power`.
+fn pow(value: f64, power: f64) -> f64
+
+/// `value` without its sign.
+fn abs(value: f64) -> f64
+
+/// The largest whole number that is not above `value`.
+fn floor(value: f64) -> f64
+
+/// The smallest whole number that is not below `value`.
+fn ceil(value: f64) -> f64
+
+/// `value` without its fraction.
+fn trunc(value: f64) -> f64
+
+/// The nearest whole number to `value`. A half goes away from zero.
+fn round(value: f64) -> f64
+
+/// Whether `value` is `NaN`.
+fn is_nan(value: f64) -> Bool
+
+/// Whether `value` is finite, which is neither infinite nor `NaN`.
+fn is_finite(value: f64) -> Bool
+
+/// The sine of `value`, in radians.
+fn sin(value: f64) -> f64
+
+/// The cosine of `value`, in radians.
+fn cos(value: f64) -> f64
+
+/// The tangent of `value`, in radians.
+fn tan(value: f64) -> f64
+
+/// `e` raised to `value`.
+fn exp(value: f64) -> f64
+
+/// The natural logarithm of `value`.
+fn ln(value: f64) -> f64
+
+fn try_to_i8(value: f64) -> Option[i8]
+
+fn try_to_i16(value: f64) -> Option[i16]
+
+fn try_to_i32(value: f64) -> Option[i32]
+
+fn try_to_i64(value: f64) -> Option[i64]
+
+fn try_to_u8(value: f64) -> Option[u8]
+
+fn try_to_u16(value: f64) -> Option[u16]
+
+fn try_to_u32(value: f64) -> Option[u32]
+
+fn try_to_u64(value: f64) -> Option[u64]
+
+fn try_to_usize(value: f64) -> Option[usize]
+```
+
+## `std/files`
+Files and folders.
+
+- `File`, an opaque type. A file that is open. `Files.close` ends its use.
+
+```ml
+/// What a file is opened for.
+pub type Mode =
+  /// Reads a file that exists.
+  | Read
+  /// Creates the file, or empties it.
+  | Write
+  /// Creates the file if needed, and writes everything at its end.
+  | Append
+  /// Creates the file, and fails with `Exists` if it is there.
+  | CreateNew
+  deriving (Eq, Debug)
+
+/// What is known about a file or folder.
+pub type Info = { size: u64, changed: Time, is_folder: Bool }
+  deriving (Eq, Debug)
+
+/// Why something could not be done with a file or folder.
+pub type FileError = { path: String, problem: FileProblem }
+  deriving (Eq, Debug)
+
+pub type FileProblem =
+  | NotFound
+  | NotAllowed
+  | IsFolder
+  | Exists
+  /// The content is not UTF-8.
+  | NotText
+  /// Another problem, with the message of the system.
+  | Other(String)
+  deriving (Eq, Debug)
+
+/// The file system. A path is text with `/` between folders. If it does not start at the root, it
+/// starts at the folder that the program was started in.
+pub effect Files {
+  /// Opens a file.
+  fn open(path: String, mode: Mode) -> File does Fail[FileError]
+  /// The next bytes, at most `count`, and at least one unless the file has ended. At the end, the
+  /// array is empty.
+  fn read(file: local File, count: usize) -> Array[u8] does Fail[FileError]
+  /// The next line without its line end, and `None` at the end. Fails with `NotText` if the line
+  /// is not UTF-8.
+  fn read_line(file: local File) -> Option[String] does Fail[FileError]
+  /// Writes all bytes.
+  fn write(file: local File, bytes: Array[u8]) -> Unit does Fail[FileError]
+  /// Sets the place of the next `read` or `write`, counted in bytes from the start of the file.
+  fn seek(file: local File, position: u64) -> Unit does Fail[FileError]
+  /// Ends the use of the file. Using it afterwards, or closing it twice, is a panic.
+  fn close(file: File) -> Unit
+  /// Describes a file or folder.
+  fn info(path: String) -> Info does Fail[FileError]
+  /// The names in a folder, without the path, in the order of `Ord` for `String`.
+  fn list(path: String) -> Array[String] does Fail[FileError]
+  /// Creates a folder, and the folders above it that are missing. Does nothing if it exists.
+  fn create_folder(path: String) -> Unit does Fail[FileError]
+  /// Gives a file or folder a new path, and replaces a file that has this path.
+  fn rename(from: String, to: String) -> Unit does Fail[FileError]
+  /// Deletes a file, or a folder that is empty.
+  fn remove(path: String) -> Unit does Fail[FileError]
+}
+```
+
+```ml
+/// The file with a number. An own handler of `Files` makes its files with it.
+fn file(number: i32) -> File
+
+/// The number of a file, which the handler of `Files` gave it.
+fn number(file: local File) -> i32
+
+/// Opens a file, runs `body` with it, and closes it however `body` ends. The file cannot be kept.
+fn with_file[T, E](
+  path: String,
+  mode: Mode,
+  body: fn(local File) -> T does (Files, E),
+) -> T does Files, Fail[FileError], E
+
+/// The whole content of a file. Fails with `NotText` if it is not UTF-8.
+fn read_text(path: String) -> String does Files, Fail[FileError]
+
+/// Writes text to a file as UTF-8.
+fn write_text(file: local File, text: String) -> Unit does Files, Fail[FileError]
+```
+
+## `std/foreign`
+Code that is not written in Asterion.
+
+```ml
+/// Marks functions that call foreign code. It has no operations, so a test cannot replace it.
+pub effect IO {}
+```
+
+## `std/i16`
+Functions for `i16`.
+
+```ml
+/// Reads a whole number such as `12` or `-12`. Nothing else can be in the text, not even spaces.
+fn parse(text: String) -> i16 does Fail[ParseError]
+
+fn to_i32(value: i16) -> i32
+
+fn to_i64(value: i16) -> i64
+
+fn to_f64(value: i16) -> f64
+
+fn to_f32(value: i16) -> f32
+
+fn try_to_i8(value: i16) -> Option[i8]
+
+fn try_to_u8(value: i16) -> Option[u8]
+
+fn try_to_u16(value: i16) -> Option[u16]
+
+fn try_to_u32(value: i16) -> Option[u32]
+
+fn try_to_u64(value: i16) -> Option[u64]
+
+fn try_to_usize(value: i16) -> Option[usize]
+
+fn checked_add(value: i16, other: i16) -> Option[i16]
+
+fn checked_sub(value: i16, other: i16) -> Option[i16]
+
+fn checked_mul(value: i16, other: i16) -> Option[i16]
+
+fn checked_neg(value: i16) -> Option[i16]
+
+/// `None` if `other` is zero, or if the result does not fit.
+fn checked_div(value: i16, other: i16) -> Option[i16]
+
+/// `None` if `other` is zero.
+fn checked_rem(value: i16, other: i16) -> Option[i16]
+
+fn saturating_add(value: i16, other: i16) -> i16
+
+fn saturating_sub(value: i16, other: i16) -> i16
+
+fn saturating_mul(value: i16, other: i16) -> i16
+
+fn saturating_neg(value: i16) -> i16
+
+fn wrapping_add(value: i16, other: i16) -> i16
+
+fn wrapping_sub(value: i16, other: i16) -> i16
+
+fn wrapping_mul(value: i16, other: i16) -> i16
+
+fn wrapping_neg(value: i16) -> i16
+
+fn bit_and(value: i16, other: i16) -> i16
+
+fn bit_or(value: i16, other: i16) -> i16
+
+fn bit_xor(value: i16, other: i16) -> i16
+
+fn bit_not(value: i16) -> i16
+
+fn shift_left(value: i16, count: usize) -> i16
+
+fn shift_right(value: i16, count: usize) -> i16
+```
+
+## `std/i32`
+Functions for `i32`.
+
+```ml
+/// Reads a whole number such as `12` or `-12`. Nothing else can be in the text, not even spaces.
+fn parse(text: String) -> i32 does Fail[ParseError]
+
+fn to_i64(value: i32) -> i64
+
+fn to_f64(value: i32) -> f64
+
+fn round_to_f32(value: i32) -> f32
+
+fn try_to_i8(value: i32) -> Option[i8]
+
+fn try_to_i16(value: i32) -> Option[i16]
+
+fn try_to_u8(value: i32) -> Option[u8]
+
+fn try_to_u16(value: i32) -> Option[u16]
+
+fn try_to_u32(value: i32) -> Option[u32]
+
+fn try_to_u64(value: i32) -> Option[u64]
+
+fn try_to_usize(value: i32) -> Option[usize]
+
+fn checked_add(value: i32, other: i32) -> Option[i32]
+
+fn checked_sub(value: i32, other: i32) -> Option[i32]
+
+fn checked_mul(value: i32, other: i32) -> Option[i32]
+
+fn checked_neg(value: i32) -> Option[i32]
+
+/// `None` if `other` is zero, or if the result does not fit.
+fn checked_div(value: i32, other: i32) -> Option[i32]
+
+/// `None` if `other` is zero.
+fn checked_rem(value: i32, other: i32) -> Option[i32]
+
+fn saturating_add(value: i32, other: i32) -> i32
+
+fn saturating_sub(value: i32, other: i32) -> i32
+
+fn saturating_mul(value: i32, other: i32) -> i32
+
+fn saturating_neg(value: i32) -> i32
+
+fn wrapping_add(value: i32, other: i32) -> i32
+
+fn wrapping_sub(value: i32, other: i32) -> i32
+
+fn wrapping_mul(value: i32, other: i32) -> i32
+
+fn wrapping_neg(value: i32) -> i32
+
+fn bit_and(value: i32, other: i32) -> i32
+
+fn bit_or(value: i32, other: i32) -> i32
+
+fn bit_xor(value: i32, other: i32) -> i32
+
+fn bit_not(value: i32) -> i32
+
+fn shift_left(value: i32, count: usize) -> i32
+
+fn shift_right(value: i32, count: usize) -> i32
+```
+
+## `std/i64`
+Functions for `i64`.
+
+```ml
+/// Reads a whole number such as `12` or `-12`. Nothing else can be in the text, not even spaces.
+fn parse(text: String) -> i64 does Fail[ParseError]
+
+fn round_to_f64(value: i64) -> f64
+
+fn round_to_f32(value: i64) -> f32
+
+fn try_to_i8(value: i64) -> Option[i8]
+
+fn try_to_i16(value: i64) -> Option[i16]
+
+fn try_to_i32(value: i64) -> Option[i32]
+
+fn try_to_u8(value: i64) -> Option[u8]
+
+fn try_to_u16(value: i64) -> Option[u16]
+
+fn try_to_u32(value: i64) -> Option[u32]
+
+fn try_to_u64(value: i64) -> Option[u64]
+
+fn try_to_usize(value: i64) -> Option[usize]
+
+fn checked_add(value: i64, other: i64) -> Option[i64]
+
+fn checked_sub(value: i64, other: i64) -> Option[i64]
+
+fn checked_mul(value: i64, other: i64) -> Option[i64]
+
+fn checked_neg(value: i64) -> Option[i64]
+
+/// `None` if `other` is zero, or if the result does not fit.
+fn checked_div(value: i64, other: i64) -> Option[i64]
+
+/// `None` if `other` is zero.
+fn checked_rem(value: i64, other: i64) -> Option[i64]
+
+fn saturating_add(value: i64, other: i64) -> i64
+
+fn saturating_sub(value: i64, other: i64) -> i64
+
+fn saturating_mul(value: i64, other: i64) -> i64
+
+fn saturating_neg(value: i64) -> i64
+
+fn wrapping_add(value: i64, other: i64) -> i64
+
+fn wrapping_sub(value: i64, other: i64) -> i64
+
+fn wrapping_mul(value: i64, other: i64) -> i64
+
+fn wrapping_neg(value: i64) -> i64
+
+fn bit_and(value: i64, other: i64) -> i64
+
+fn bit_or(value: i64, other: i64) -> i64
+
+fn bit_xor(value: i64, other: i64) -> i64
+
+fn bit_not(value: i64) -> i64
+
+fn shift_left(value: i64, count: usize) -> i64
+
+fn shift_right(value: i64, count: usize) -> i64
+```
+
+## `std/i8`
+Functions for `i8`.
+
+```ml
+/// Reads a whole number such as `12` or `-12`. Nothing else can be in the text, not even spaces.
+fn parse(text: String) -> i8 does Fail[ParseError]
+
+fn to_i16(value: i8) -> i16
+
+fn to_i32(value: i8) -> i32
+
+fn to_i64(value: i8) -> i64
+
+fn to_f64(value: i8) -> f64
+
+fn to_f32(value: i8) -> f32
+
+fn try_to_u8(value: i8) -> Option[u8]
+
+fn try_to_u16(value: i8) -> Option[u16]
+
+fn try_to_u32(value: i8) -> Option[u32]
+
+fn try_to_u64(value: i8) -> Option[u64]
+
+fn try_to_usize(value: i8) -> Option[usize]
+
+fn checked_add(value: i8, other: i8) -> Option[i8]
+
+fn checked_sub(value: i8, other: i8) -> Option[i8]
+
+fn checked_mul(value: i8, other: i8) -> Option[i8]
+
+fn checked_neg(value: i8) -> Option[i8]
+
+/// `None` if `other` is zero, or if the result does not fit.
+fn checked_div(value: i8, other: i8) -> Option[i8]
+
+/// `None` if `other` is zero.
+fn checked_rem(value: i8, other: i8) -> Option[i8]
+
+fn saturating_add(value: i8, other: i8) -> i8
+
+fn saturating_sub(value: i8, other: i8) -> i8
+
+fn saturating_mul(value: i8, other: i8) -> i8
+
+fn saturating_neg(value: i8) -> i8
+
+fn wrapping_add(value: i8, other: i8) -> i8
+
+fn wrapping_sub(value: i8, other: i8) -> i8
+
+fn wrapping_mul(value: i8, other: i8) -> i8
+
+fn wrapping_neg(value: i8) -> i8
+
+fn bit_and(value: i8, other: i8) -> i8
+
+fn bit_or(value: i8, other: i8) -> i8
+
+fn bit_xor(value: i8, other: i8) -> i8
+
+fn bit_not(value: i8) -> i8
+
+fn shift_left(value: i8, count: usize) -> i8
+
+fn shift_right(value: i8, count: usize) -> i8
+```
+
+## `std/json`
+JSON values, how they are read from text and written as text, and how values of other types become JSON and back.
+
+```ml
+/// A JSON value. The fields of an object keep their order.
+pub type Json =
+  | Null
+  | Boolean(Bool)
+  | Number(f64)
+  | Text(String)
+  | List(Array[Json])
+  | Object(Array[(String, Json)])
+  deriving (Eq, Debug)
+
+/// Why JSON could not be read, or does not fit a type.
+pub type DecodeError = {
+  /// Where in the input the problem is, such as `items[3].price` or `character 17`.
+  place: String,
+  problem: String,
+} deriving (Eq, Debug)
+
+/// Types whose values can be written as JSON (TYP-26).
+pub trait Encode {
+  fn encode(self) -> Json
+
+  /// Whether the type is `String`, or an opaque type around it, so that a value can be the name of
+  /// a field. A `Map` with such keys becomes an object.
+  fn is_text() -> Bool { false }
+
+  /// Whether `null` is the JSON of a value of the type. An `Option` of such a type cannot use
+  /// `null` for `None` alone, so it writes `Some(x)` as `{"some": x}`.
+  fn can_be_null() -> Bool { false }
+}
+
+/// Types whose values can be read from JSON (TYP-26).
+pub trait Decode {
+  fn decode(json: Json) -> Self does Fail[DecodeError]
+
+  /// The same as `Encode.is_text`.
+  fn is_text() -> Bool { false }
+
+  /// The same as `Encode.can_be_null`.
+  fn can_be_null() -> Bool { false }
+}
+```
+
+```ml
+/// Reads a JSON value from text.
+fn parse(text: String) -> Json does Fail[DecodeError]
+
+/// The value as text, without spaces.
+fn to_text(json: Json) -> String
+
+/// The value of the field `name` of an object.
+fn field(json: Json, name: String) -> Option[Json]
+
+/// Writes a value as JSON text.
+fn encode_text[T: Encode](value: T) -> String
+
+/// Reads a value from JSON text.
+fn decode_text[T: Decode](text: String) -> T does Fail[DecodeError]
+
+/// Fails because the JSON is not what a type needs.
+fn expected[T](what: String, found: Json) -> T does Fail[DecodeError]
+
+/// Runs `decode`. If it fails, the place of the failure is inside of the field `name`. A name that
+/// is not a plain word is shown as `["the name"]`, so that it cannot be taken for something else.
+fn inside[T](name: String, decode: fn() -> T does Fail[DecodeError]) -> T does Fail[
+  DecodeError,
+]
+
+/// Runs `decode`. If it fails, the place of the failure is inside of the element at `position` of
+/// a list: `[3]`.
+fn inside_element[T](position: usize, decode: fn() -> T does Fail[DecodeError]) -> T does Fail[
+  DecodeError,
+]
+
+/// Reads the field `name` of an object. A field that is not there is read as `null`, which only
+/// fits a type that has `null` (TYP-39).
+fn decode_field[T: Decode](json: Json, name: String) -> T does Fail[DecodeError]
+
+/// Reads the name of the variant from the JSON of a value of a sum type (TYP-26).
+fn decode_variant(json: Json) -> String does Fail[DecodeError]
+
+/// Reads the value at `position` of a variant that has `count` values without names (TYP-26).
+fn decode_value[T: Decode](json: Json, position: usize, count: usize) -> T does Fail[
+  DecodeError,
+]
+
+/// Passes a value that was read to the function that checks the values of an opaque type. If the
+/// function fails, reading fails with the text of its error (MOD-21).
+fn checked[A, T, X: Display](value: A, check: fn(A) -> T does Fail[X]) -> T does Fail[
+  DecodeError,
+]
+
+/// Fails because a sum type has no variant with this name (TYP-39).
+fn unknown_variant[T](name: String) -> T does Fail[DecodeError]
+```
+
+## `std/list`
+Linked lists.
+
+- `List[T]`, an opaque type. A linked list. `[first, ..rest]` creates one and takes it apart. The compiler knows the names of its variants.
+
+```ml
+/// Changes each element.
+fn map[A, B, E](items: List[A], change: fn(A) -> B does E) -> List[B] does E
+
+/// Keeps the elements for which `condition` is true.
+fn filter[T, E](items: List[T], condition: fn(T) -> Bool does E) -> List[T] does E
+
+/// Combines all elements into one value. It begins with `start`, and adds one element at a time.
+fn fold[T, R, E](items: List[T], start: R, combine: fn(R, T) -> R does E) -> R does E
+
+/// An array with the same elements.
+fn to_array[T](items: List[T]) -> Array[T]
+```
+
+## `std/map`
+Maps, which keep values by their keys.  The entries are kept in a balanced tree, so finding, adding, and removing a key take logarithmic time. Going through a map visits its entries in the order of the keys.
+
+- `V]`, an opaque type. A map from keys to values.
+
+```ml
+/// An empty map.
+fn new[K, V]() -> Map[K, V]
+
+/// A map built from `(key, value)` pairs. A later pair with the same key wins.
+fn from_array[K: Ord, V](pairs: Array[(K, V)]) -> Map[K, V]
+
+/// A map with the same entries, except that `key` is now linked to `value`.
+fn insert[K: Ord, V](map: Map[K, V], key: K, value: V) -> Map[K, V]
+
+/// The value linked to `key`, if it is in the map.
+fn get[K: Ord, V](map: Map[K, V], key: K) -> Option[V]
+
+/// The value linked to `key`, or `default` if `key` is not in the map.
+fn get_or[K: Ord, V](map: Map[K, V], key: K, default: V) -> V
+
+/// Whether the map has `key`.
+fn contains[K: Ord, V](map: Map[K, V], key: K) -> Bool
+
+/// A map without `key`, if it had it.
+fn remove[K: Ord, V](map: Map[K, V], key: K) -> Map[K, V]
+
+/// How many entries the map has.
+fn len[K, V](map: Map[K, V]) -> usize
+
+/// Whether the map has no entries.
+fn is_empty[K, V](map: Map[K, V]) -> Bool
+
+/// The entry with the smallest key, if the map is not empty.
+fn first[K, V](map: Map[K, V]) -> Option[(K, V)]
+
+/// The entry with the largest key, if the map is not empty.
+fn last[K, V](map: Map[K, V]) -> Option[(K, V)]
+
+/// Changes the value of each entry, in the order of the keys.
+fn map_values[K, V, B, E](map: Map[K, V], change: fn(K, V) -> B does E) -> Map[K, B] does E
+
+/// Keeps the entries for which `condition` is true, in the order of the keys.
+fn filter[K: Ord, V, E](map: Map[K, V], condition: fn(K, V) -> Bool does E) -> Map[K, V]
+  does E
+
+/// Combines all entries into one value, in the order of the keys. It begins with `start`, and
+/// adds one entry at a time.
+fn fold[K, V, R, E](
+  map: Map[K, V],
+  start: R,
+  combine: fn(R, K, V) -> R does E,
+) -> R does E
+
+/// A map with the entries of both maps. Where both have a key, `other` wins.
+fn merge[K: Ord, V](map: Map[K, V], other: Map[K, V]) -> Map[K, V]
+
+/// The entries of the map, in the order of the keys.
+fn to_array[K, V](map: Map[K, V]) -> Array[(K, V)]
+
+/// The keys of the map, in order.
+fn keys[K, V](map: Map[K, V]) -> Array[K]
+
+/// The values of the map, in the order of their keys.
+fn values[K, V](map: Map[K, V]) -> Array[V]
+```
+
+## `std/number`
+What the types for numbers have in common.
+
+```ml
+/// Why text could not be read as a number.
+pub type ParseError =
+  /// The text is not a number.
+  | NotANumber
+  /// The type of the number is too small for it.
+  | OutOfRange
+  deriving (Eq, Debug)
+```
+
+## `std/option`
+Functions of `Option`. `value.is_some()` finds them without an import.
+
+```ml
+/// Whether the value is `Some`.
+fn is_some[T](option: Option[T]) -> Bool
+
+/// Whether the value is `None`.
+fn is_none[T](option: Option[T]) -> Bool
+
+/// Changes the value, if there is one.
+fn map[A, B, E](option: Option[A], change: fn(A) -> B does E) -> Option[B] does E
+
+/// Uses `next` to make the next step from the value, if there is one.
+fn and_then[A, B, E](option: Option[A], next: fn(A) -> Option[B] does E) -> Option[B] does E
+
+/// Keeps the value only if `condition` is true.
+fn filter[A, E](option: Option[A], condition: fn(A) -> Bool does E) -> Option[A] does E
+
+/// This option, or `other` if this one is `None`.
+fn or[A](option: Option[A], other: Option[A]) -> Option[A]
+
+/// The value, or `default` if there is none.
+fn unwrap_or[A](option: Option[A], default: A) -> A
+
+/// The value, or what `make` gives if there is none.
+fn unwrap_or_else[A, E](option: Option[A], make: fn() -> A does E) -> A does E
+
+/// The value as `Ok`, or `error` as `Err` if there is none.
+fn ok_or[A, E](option: Option[A], error: E) -> Result[A, E]
+
+/// An array with the value if there is one, and no elements otherwise.
+fn to_array[A](option: Option[A]) -> Array[A]
+
+/// The value, or stops the program with `message` if there is none.
+///
+/// Only for a value that can be missing because of a bug.
+fn expect[A](option: Option[A], message: String) -> A
+```
+
+## `std/random`
+Random values.
+
+```ml
+/// Secure random numbers.
+pub effect Random {
+  /// Bytes from the secure source of the system. Each byte has every value with the same chance.
+  fn bytes(count: usize) -> Array[u8]
+}
+```
+
+```ml
+/// A number from `low` to `high`, both included, each with the same chance. Panics if `low` is
+/// larger than `high`.
+fn between(low: i32, high: i32) -> i32 does Random
+
+/// A number that is at least 0 and less than 1.
+fn float() -> f64 does Random
+
+/// One of the elements, each with the same chance. `None` for an empty array.
+fn pick[T](items: Array[T]) -> Option[T] does Random
+
+/// Text with `length` characters, each one picked from `characters`. Panics if `characters` is
+/// empty.
+fn text(length: usize, characters: String) -> String does Random
+```
+
+## `std/result`
+Functions of `Result`. `value.is_ok()` finds them without an import.
+
+```ml
+/// Whether the value is `Ok`.
+fn is_ok[T, E](result: Result[T, E]) -> Bool
+
+/// Whether the value is `Err`.
+fn is_err[T, E](result: Result[T, E]) -> Bool
+
+/// Changes the value if it is `Ok`.
+fn map[T, U, E, X](result: Result[T, E], change: fn(T) -> U does X) -> Result[U, E] does X
+
+/// Changes the error if it is `Err`.
+fn map_err[T, E, F, X](result: Result[T, E], change: fn(E) -> F does X) -> Result[T, F] does X
+
+/// Uses `next` to make the next step from the value if it is `Ok`.
+fn and_then[T, U, E, X](
+  result: Result[T, E],
+  next: fn(T) -> Result[U, E] does X
+) -> Result[U, E] does X
+
+/// The value, or `default` if it is `Err`.
+fn unwrap_or[T, E](result: Result[T, E], default: T) -> T
+
+/// The value, or what `make` gives for the error if it is `Err`.
+fn unwrap_or_else[T, E, X](result: Result[T, E], make: fn(E) -> T does X) -> T does X
+
+/// The value as `Some` if it is `Ok`, and `None` otherwise.
+fn ok[T, E](result: Result[T, E]) -> Option[T]
+
+/// The error as `Some` if it is `Err`, and `None` otherwise.
+fn err[T, E](result: Result[T, E]) -> Option[E]
+
+/// The value if it is `Ok`, and fails with the error if it is `Err`.
+fn or_fail[T, E](result: Result[T, E]) -> T does Fail[E]
+
+/// The value, or stops the program with `message` if it is `Err`.
+///
+/// Only for a result that can fail because of a bug.
+fn expect[T, E](result: Result[T, E], message: String) -> T
+```
+
+## `std/set`
+Sets, which keep values without repeats.  A set is a map from its elements to `()`, so its elements are kept in a balanced tree and are visited in order.
+
+- `Set[T]`, an opaque type. A collection of different values, with no order of adding.
+
+```ml
+/// An empty set.
+fn new[T]() -> Set[T]
+
+/// A set built from `items`, without repeats.
+fn from_array[T: Ord](items: Array[T]) -> Set[T]
+
+/// A set with the same elements, and also `item`.
+fn insert[T: Ord](set: Set[T], item: T) -> Set[T]
+
+/// Whether the set has `item`.
+fn contains[T: Ord](set: Set[T], item: T) -> Bool
+
+/// A set without `item`, if it had it.
+fn remove[T: Ord](set: Set[T], item: T) -> Set[T]
+
+/// How many elements the set has.
+fn len[T](set: Set[T]) -> usize
+
+/// Whether the set has no elements.
+fn is_empty[T](set: Set[T]) -> Bool
+
+/// The smallest element, if the set is not empty.
+fn first[T](set: Set[T]) -> Option[T]
+
+/// The largest element, if the set is not empty.
+fn last[T](set: Set[T]) -> Option[T]
+
+/// The elements that are in either set, or in both.
+fn union[T: Ord](set: Set[T], other: Set[T]) -> Set[T]
+
+/// The elements that are in both sets.
+fn intersection[T: Ord](set: Set[T], other: Set[T]) -> Set[T]
+
+/// The elements of the set that `other` does not have.
+fn difference[T: Ord](set: Set[T], other: Set[T]) -> Set[T]
+
+/// Whether every element of the set is also in `other`.
+fn is_subset[T: Ord](set: Set[T], other: Set[T]) -> Bool
+
+/// Keeps the elements for which `condition` is true, in order.
+fn filter[T: Ord, E](set: Set[T], condition: fn(T) -> Bool does E) -> Set[T] does E
+
+/// Combines all elements into one value, in order. It begins with `start`, and adds one element
+/// at a time.
+fn fold[T, R, E](set: Set[T], start: R, combine: fn(R, T) -> R does E) -> R does E
+
+/// The elements of the set, in order.
+fn to_array[T](set: Set[T]) -> Array[T]
+```
+
+## `std/string`
+Functions for text. `text.byte_len()` finds them without an import.
+
+```ml
+/// How many bytes the text needs in UTF-8. That is not the number of its characters.
+fn byte_len(text: String) -> usize
+
+/// The characters of the text, each as a Unicode scalar value.
+fn chars(text: String) -> Array[Char]
+
+/// A text made of the characters, in order.
+fn from_chars(characters: Array[Char]) -> String
+
+/// The bytes of the text in UTF-8.
+fn to_bytes(text: String) -> Array[u8]
+
+/// The text that the bytes are in UTF-8. `None` if they are not UTF-8.
+fn from_bytes(bytes: Array[u8]) -> Option[String]
+
+/// Whether the text has no characters.
+fn is_empty(text: String) -> Bool
+
+/// Whether `part` appears in the text.
+fn contains(text: String, part: String) -> Bool
+
+/// Whether the text begins with `start`.
+fn starts_with(text: String, start: String) -> Bool
+
+/// Whether the text ends with `end`.
+fn ends_with(text: String, end: String) -> Bool
+
+/// The pieces of the text between the separators, from the left.
+fn split(text: String, separator: String) -> Array[String]
+
+/// The two pieces around the first separator, or `None` if there is no separator.
+fn split_once(text: String, separator: String) -> Option[(String, String)]
+
+/// The lines of the text. Each line ends with `\n` or `\r\n`.
+fn lines(text: String) -> Array[String]
+
+/// The text without spaces, tabs, and line ends at both ends.
+fn trim(text: String) -> String
+
+/// The text without spaces, tabs, and line ends at the start.
+fn trim_start(text: String) -> String
+
+/// The text without spaces, tabs, and line ends at the end.
+fn trim_end(text: String) -> String
+
+/// The text with every `part` changed to `new`, from the left.
+fn replace(text: String, part: String, new: String) -> String
+
+/// The parts with `separator` between them.
+fn join(separator: String, parts: Array[String]) -> String
+
+/// The text repeated `count` times.
+fn repeat(text: String, count: usize) -> String
+
+/// The text with its characters in the opposite order.
+fn reverse(text: String) -> String
+
+/// The text in capital letters, by the rules of Unicode that do not depend on a language.
+fn to_upper(text: String) -> String
+
+/// The text in small letters, by the rules of Unicode that do not depend on a language.
+fn to_lower(text: String) -> String
+
+/// The text without `start` at the beginning, or `None` if it does not begin with `start`.
+fn strip_prefix(text: String, start: String) -> Option[String]
+
+/// The text without `end` at the end, or `None` if it does not end with `end`.
+fn strip_suffix(text: String, end: String) -> Option[String]
+
+/// The number of characters in the text.
+fn char_count(text: String) -> usize
+
+/// The first `count` characters, or the whole text if it has fewer.
+fn take(text: String, count: usize) -> String
+
+/// The text without its first `count` characters, or empty text if it has fewer.
+fn skip(text: String, count: usize) -> String
+
+/// The text with `fill` added at the start until it has `count` characters. It is unchanged if it
+/// already has them.
+fn pad_start(text: String, count: usize, fill: Char) -> String
+
+/// The text with `fill` added at the end until it has `count` characters. It is unchanged if it
+/// already has them.
+fn pad_end(text: String, count: usize, fill: Char) -> String
+```
+
+## `std/u16`
+Functions for `u16`.
+
+```ml
+/// Reads a whole number such as `12`. Nothing else can be in the text, not even spaces.
+fn parse(text: String) -> u16 does Fail[ParseError]
+
+fn to_i32(value: u16) -> i32
+
+fn to_i64(value: u16) -> i64
+
+fn to_u32(value: u16) -> u32
+
+fn to_u64(value: u16) -> u64
+
+fn to_usize(value: u16) -> usize
+
+fn to_f64(value: u16) -> f64
+
+fn to_f32(value: u16) -> f32
+
+fn try_to_i8(value: u16) -> Option[i8]
+
+fn try_to_i16(value: u16) -> Option[i16]
+
+fn try_to_u8(value: u16) -> Option[u8]
+
+fn checked_add(value: u16, other: u16) -> Option[u16]
+
+fn checked_sub(value: u16, other: u16) -> Option[u16]
+
+fn checked_mul(value: u16, other: u16) -> Option[u16]
+
+/// `None` if `other` is zero.
+fn checked_div(value: u16, other: u16) -> Option[u16]
+
+/// `None` if `other` is zero.
+fn checked_rem(value: u16, other: u16) -> Option[u16]
+
+fn saturating_add(value: u16, other: u16) -> u16
+
+fn saturating_sub(value: u16, other: u16) -> u16
+
+fn saturating_mul(value: u16, other: u16) -> u16
+
+fn wrapping_add(value: u16, other: u16) -> u16
+
+fn wrapping_sub(value: u16, other: u16) -> u16
+
+fn wrapping_mul(value: u16, other: u16) -> u16
+
+fn bit_and(value: u16, other: u16) -> u16
+
+fn bit_or(value: u16, other: u16) -> u16
+
+fn bit_xor(value: u16, other: u16) -> u16
+
+fn bit_not(value: u16) -> u16
+
+fn shift_left(value: u16, count: usize) -> u16
+
+fn shift_right(value: u16, count: usize) -> u16
+```
+
+## `std/u32`
+Functions for `u32`.
+
+```ml
+/// Reads a whole number such as `12`. Nothing else can be in the text, not even spaces.
+fn parse(text: String) -> u32 does Fail[ParseError]
+
+fn to_i64(value: u32) -> i64
+
+fn to_u64(value: u32) -> u64
+
+fn to_usize(value: u32) -> usize
+
+fn to_f64(value: u32) -> f64
+
+fn round_to_f32(value: u32) -> f32
+
+fn try_to_i8(value: u32) -> Option[i8]
+
+fn try_to_i16(value: u32) -> Option[i16]
+
+fn try_to_i32(value: u32) -> Option[i32]
+
+fn try_to_u8(value: u32) -> Option[u8]
+
+fn try_to_u16(value: u32) -> Option[u16]
+
+fn checked_add(value: u32, other: u32) -> Option[u32]
+
+fn checked_sub(value: u32, other: u32) -> Option[u32]
+
+fn checked_mul(value: u32, other: u32) -> Option[u32]
+
+/// `None` if `other` is zero.
+fn checked_div(value: u32, other: u32) -> Option[u32]
+
+/// `None` if `other` is zero.
+fn checked_rem(value: u32, other: u32) -> Option[u32]
+
+fn saturating_add(value: u32, other: u32) -> u32
+
+fn saturating_sub(value: u32, other: u32) -> u32
+
+fn saturating_mul(value: u32, other: u32) -> u32
+
+fn wrapping_add(value: u32, other: u32) -> u32
+
+fn wrapping_sub(value: u32, other: u32) -> u32
+
+fn wrapping_mul(value: u32, other: u32) -> u32
+
+fn bit_and(value: u32, other: u32) -> u32
+
+fn bit_or(value: u32, other: u32) -> u32
+
+fn bit_xor(value: u32, other: u32) -> u32
+
+fn bit_not(value: u32) -> u32
+
+fn shift_left(value: u32, count: usize) -> u32
+
+fn shift_right(value: u32, count: usize) -> u32
+```
+
+## `std/u64`
+Functions for `u64`.
+
+```ml
+/// Reads a whole number such as `12`. Nothing else can be in the text, not even spaces.
+fn parse(text: String) -> u64 does Fail[ParseError]
+
+fn round_to_f64(value: u64) -> f64
+
+fn round_to_f32(value: u64) -> f32
+
+fn try_to_i8(value: u64) -> Option[i8]
+
+fn try_to_i16(value: u64) -> Option[i16]
+
+fn try_to_i32(value: u64) -> Option[i32]
+
+fn try_to_i64(value: u64) -> Option[i64]
+
+fn try_to_u8(value: u64) -> Option[u8]
+
+fn try_to_u16(value: u64) -> Option[u16]
+
+fn try_to_u32(value: u64) -> Option[u32]
+
+fn try_to_usize(value: u64) -> Option[usize]
+
+fn checked_add(value: u64, other: u64) -> Option[u64]
+
+fn checked_sub(value: u64, other: u64) -> Option[u64]
+
+fn checked_mul(value: u64, other: u64) -> Option[u64]
+
+/// `None` if `other` is zero.
+fn checked_div(value: u64, other: u64) -> Option[u64]
+
+/// `None` if `other` is zero.
+fn checked_rem(value: u64, other: u64) -> Option[u64]
+
+fn saturating_add(value: u64, other: u64) -> u64
+
+fn saturating_sub(value: u64, other: u64) -> u64
+
+fn saturating_mul(value: u64, other: u64) -> u64
+
+fn wrapping_add(value: u64, other: u64) -> u64
+
+fn wrapping_sub(value: u64, other: u64) -> u64
+
+fn wrapping_mul(value: u64, other: u64) -> u64
+
+fn bit_and(value: u64, other: u64) -> u64
+
+fn bit_or(value: u64, other: u64) -> u64
+
+fn bit_xor(value: u64, other: u64) -> u64
+
+fn bit_not(value: u64) -> u64
+
+fn shift_left(value: u64, count: usize) -> u64
+
+fn shift_right(value: u64, count: usize) -> u64
+```
+
+## `std/u8`
+Functions for `u8`.
+
+```ml
+/// Reads a whole number such as `12`. Nothing else can be in the text, not even spaces.
+fn parse(text: String) -> u8 does Fail[ParseError]
+
+fn to_i16(value: u8) -> i16
+
+fn to_i32(value: u8) -> i32
+
+fn to_i64(value: u8) -> i64
+
+fn to_u16(value: u8) -> u16
+
+fn to_u32(value: u8) -> u32
+
+fn to_u64(value: u8) -> u64
+
+fn to_usize(value: u8) -> usize
+
+fn to_f64(value: u8) -> f64
+
+fn to_f32(value: u8) -> f32
+
+fn try_to_i8(value: u8) -> Option[i8]
+
+fn checked_add(value: u8, other: u8) -> Option[u8]
+
+fn checked_sub(value: u8, other: u8) -> Option[u8]
+
+fn checked_mul(value: u8, other: u8) -> Option[u8]
+
+/// `None` if `other` is zero.
+fn checked_div(value: u8, other: u8) -> Option[u8]
+
+/// `None` if `other` is zero.
+fn checked_rem(value: u8, other: u8) -> Option[u8]
+
+fn saturating_add(value: u8, other: u8) -> u8
+
+fn saturating_sub(value: u8, other: u8) -> u8
+
+fn saturating_mul(value: u8, other: u8) -> u8
+
+fn wrapping_add(value: u8, other: u8) -> u8
+
+fn wrapping_sub(value: u8, other: u8) -> u8
+
+fn wrapping_mul(value: u8, other: u8) -> u8
+
+fn bit_and(value: u8, other: u8) -> u8
+
+fn bit_or(value: u8, other: u8) -> u8
+
+fn bit_xor(value: u8, other: u8) -> u8
+
+fn bit_not(value: u8) -> u8
+
+fn shift_left(value: u8, count: usize) -> u8
+
+fn shift_right(value: u8, count: usize) -> u8
+```
+
+## `std/usize`
+Functions for `usize`.
+
+```ml
+/// Reads a whole number such as `12`. Nothing else can be in the text, not even spaces.
+fn parse(text: String) -> usize does Fail[ParseError]
+
+fn to_i64(value: usize) -> i64
+
+fn to_u64(value: usize) -> u64
+
+fn to_f64(value: usize) -> f64
+
+fn round_to_f32(value: usize) -> f32
+
+fn try_to_i8(value: usize) -> Option[i8]
+
+fn try_to_i16(value: usize) -> Option[i16]
+
+fn try_to_i32(value: usize) -> Option[i32]
+
+fn try_to_u8(value: usize) -> Option[u8]
+
+fn try_to_u16(value: usize) -> Option[u16]
+
+fn try_to_u32(value: usize) -> Option[u32]
+
+fn checked_add(value: usize, other: usize) -> Option[usize]
+
+fn checked_sub(value: usize, other: usize) -> Option[usize]
+
+fn checked_mul(value: usize, other: usize) -> Option[usize]
+
+/// `None` if `other` is zero.
+fn checked_div(value: usize, other: usize) -> Option[usize]
+
+/// `None` if `other` is zero.
+fn checked_rem(value: usize, other: usize) -> Option[usize]
+
+fn saturating_add(value: usize, other: usize) -> usize
+
+fn saturating_sub(value: usize, other: usize) -> usize
+
+fn saturating_mul(value: usize, other: usize) -> usize
+
+fn wrapping_add(value: usize, other: usize) -> usize
+
+fn wrapping_sub(value: usize, other: usize) -> usize
+
+fn wrapping_mul(value: usize, other: usize) -> usize
+
+fn bit_and(value: usize, other: usize) -> usize
+
+fn bit_or(value: usize, other: usize) -> usize
+
+fn bit_xor(value: usize, other: usize) -> usize
+
+fn bit_not(value: usize) -> usize
+
+fn shift_left(value: usize, count: usize) -> usize
+
+fn shift_right(value: usize, count: usize) -> usize
+```

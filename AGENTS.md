@@ -10,7 +10,7 @@ Asterion is a strict ML-family language. Start with `docs/`. `design/` says what
 | `just fmt` | Formats the code |
 | `just formal` | Builds the Lean proofs |
 | `just tools` | Installs the tools |
-| `cargo xtask codegen` | In `compiler/`, after changing `design/spec/` |
+| `cargo xtask codegen` | In `compiler/`, after changing `design/spec/` or `stdlib/src/` |
 | `cargo xtask ratchet` | In `compiler/`, after improving a number in `ratchet.toml` |
 | `cargo xtask spec-coverage` | In `compiler/`, lists the rules without a test |
 
