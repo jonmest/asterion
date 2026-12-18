@@ -199,3 +199,37 @@ fn main() -> Unit does Fail[Problem] { Fail.raise(Problem(\"disk full\")) }
     assert_eq!(outcome.errors, "error: disk full\n");
     assert_eq!(outcome.code, Some(1));
 }
+
+// [MOD-21]
+#[test]
+fn an_opaque_type_names_the_function_that_checks_what_is_read() {
+    let program = "
+import std/json with Decode
+
+pub opaque type A = String deriving (Decode)
+pub opaque type B = { low: i32 } deriving (Decode)
+pub opaque type C = String deriving (Decode(missing))
+type D = { low: i32 } deriving (Decode(check))
+
+fn check(d: D) -> D does Fail[String] { d }
+
+fn main() -> Unit {}
+";
+    let outcome = run_main("run_decode_of_opaque_types", program);
+    let wanted = [
+        "4 | pub opaque type A",
+        "5 | pub opaque type B",
+        "error[MOD-21]: name the function of this module that checks the values",
+        "error[MOD-21]: this module has no function `missing`",
+        "error[MOD-21]: only an `opaque` type names a function that checks its values",
+    ];
+    for part in wanted {
+        assert!(outcome.errors.contains(part), "{part}\n{}", outcome.errors);
+    }
+    assert_eq!(
+        outcome.errors.matches("error[").count(),
+        4,
+        "{}",
+        outcome.errors
+    );
+}

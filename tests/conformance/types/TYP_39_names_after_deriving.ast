@@ -1,0 +1,38 @@
+import std/json
+
+type Item = { name: String, count: i32 } deriving (Eq, Debug, Codec)
+
+type Status =
+  | Open
+  | Paid(i32)
+  deriving (Eq, Encode, Decode)
+
+pub opaque type Email = String deriving (Eq, Codec(parse))
+
+fn parse(text: String) -> Email does Fail[String] {
+  if text.contains("@") { Email(text) } else { Fail.raise("an address needs an `@`") }
+}
+
+pub opaque type Range = { low: i32, high: i32 } deriving (Eq, Codec(ordered))
+
+fn ordered(range: Range) -> Range does Fail[String] {
+  if range.low <= range.high { range } else { Fail.raise("`low` is above `high`") }
+}
+
+test "`Encode`, `Decode`, and `Codec` need no import after `deriving`" {
+  let item = Item { name: "a", count: 2 }
+  assert(json.decode_text(json.encode_text(item)) == item)
+  assert(json.decode_text(json.encode_text(Paid(2))) == Paid(2))
+  assert(json.encode_text(Email("a@b")) == "\"a@b\"")
+  assert(json.decode_text("\"a@b\"") == Email("a@b"))
+  assert(json.decode_text("{\"low\":1,\"high\":2}") == Range { low: 1, high: 2 })
+}
+
+test "`Codec` gives its function to `Decode`" {
+  let wrong: Result[Email, json.DecodeError] = try json.decode_text("\"ab\"")
+  let problem = match wrong {
+    Ok(_) => ""
+    Err(error) => error.problem
+  }
+  assert(problem == "an address needs an `@`")
+}

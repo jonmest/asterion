@@ -11,7 +11,7 @@ use crate::signature::{
     Bound, Enclosing, FunctionSignature, Implementation, Parameter, Signature, SignatureKind,
 };
 use crate::source_map::{Declaration, Derivation};
-use crate::types::{ParamId, Row, TypeId, TypeRef};
+use crate::types::{EffectRef, ParamId, Row, TypeId, TypeRef};
 
 /// A trait that can be derived.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -21,10 +21,24 @@ pub(crate) enum Derivable {
     Debug,
     /// Only for `opaque` types, which do not need a function for it. For others, this is a mistake.
     Display,
+    /// `Encode` of `std/json`.
+    Encode,
+    /// `Decode` of `std/json`.
+    Decode,
 }
 
+/// The module with `Json` and the traits for it.
+pub(crate) const JSON: &str = "std/json";
+
 impl Derivable {
-    const ALL: [Self; 4] = [Self::Eq, Self::Ord, Self::Debug, Self::Display];
+    const ALL: [Self; 6] = [
+        Self::Eq,
+        Self::Ord,
+        Self::Debug,
+        Self::Display,
+        Self::Encode,
+        Self::Decode,
+    ];
 
     /// The trait with this name.
     pub(crate) fn named(name: &str) -> Option<Self> {
@@ -37,6 +51,16 @@ impl Derivable {
             Self::Ord => "Ord",
             Self::Debug => "Debug",
             Self::Display => "Display",
+            Self::Encode => "Encode",
+            Self::Decode => "Decode",
+        }
+    }
+
+    /// The module of the trait, or `None` for the prelude.
+    pub(crate) fn module(self) -> Option<&'static str> {
+        match self {
+            Self::Eq | Self::Ord | Self::Debug | Self::Display => None,
+            Self::Encode | Self::Decode => Some(JSON),
         }
     }
 
@@ -47,15 +71,30 @@ impl Derivable {
             Self::Ord => "compare",
             Self::Debug => "debug",
             Self::Display => "display",
+            Self::Encode => "encode",
+            Self::Decode => "decode",
         }
     }
 }
+
+/// What a name after `deriving` stands for: itself, or both halves of `Codec`.
+pub(crate) fn parts(name: &str) -> &'static [Option<Derivable>] {
+    if name == CODEC {
+        &[Some(Derivable::Encode), Some(Derivable::Decode)]
+    } else {
+        &[None]
+    }
+}
+
+/// The name after `deriving` that stands for `Encode` and `Decode` together.
+const CODEC: &str = "Codec";
 
 /// The names of the parameters of the function.
 pub(crate) fn parameters(of: Derivable, symbols: &SymbolTable) -> Vec<Symbol> {
     let names: &[&str] = match of {
         Derivable::Eq | Derivable::Ord => &["self", "other"],
-        Derivable::Debug | Derivable::Display => &["self"],
+        Derivable::Debug | Derivable::Display | Derivable::Encode => &["self"],
+        Derivable::Decode => &["json"],
     };
     names.iter().map(|name| symbols.intern(name)).collect()
 }
@@ -71,6 +110,21 @@ pub(crate) fn in_prelude(names: &Names<'_>, name: &str) -> Option<ItemId> {
         | Definition::Primitive(_)
         | Definition::Array
         | Definition::Error(_) => None,
+    }
+}
+
+/// A public declaration of a module of the library, even if the module does not import it.
+pub(crate) fn in_library(names: &Names<'_>, module: &str, name: &str) -> Option<ItemId> {
+    let file = names.program.modules.find(module)?;
+    let name = names.program.symbols.intern(name);
+    Some((names.program.trees)(file).named(name)?.id)
+}
+
+/// The trait that `deriving` means.
+pub(crate) fn home(names: &Names<'_>, of: Derivable) -> Option<ItemId> {
+    match of.module() {
+        Some(module) => in_library(names, module, of.name()),
+        None => in_prelude(names, of.name()),
     }
 }
 
@@ -99,27 +153,18 @@ pub(crate) fn signature(
     let target = TypeRef::Named(derivation.ty, parameters.collect());
     let target = lowering.add_type(target, node);
     let kind = if let (Some(written), Some(_)) = (derivation.of, derivation.implementation) {
-        let result = match written {
-            Derivable::Eq => TypeRef::Primitive(Primitive::Bool),
-            Derivable::Debug | Derivable::Display => TypeRef::Primitive(Primitive::String),
-            Derivable::Ord => match (in_prelude(&lowering.names, "Ordering"), of) {
-                (Some(ordering), _) => TypeRef::Named(ordering, Box::default()),
-                (None, Err(error)) => TypeRef::Error(error),
-                (None, Ok(_)) => TypeRef::Error(lowering.missing(node)),
-            },
-        };
-        let names = self::parameters(written, lowering.names.program.symbols).into_iter();
-        SignatureKind::Function(FunctionSignature {
-            parameters: names.map(|name| Parameter { name, ty: target }).collect(),
-            result: lowering.add_type(result, node),
-            effects: Row::default(),
-        })
+        let place = Place { target, node, of };
+        SignatureKind::Function(lowering.derived_function(written, place))
     } else {
         SignatureKind::Impl(Implementation {
             of,
             node,
             target,
-            inside: lowering.inside(&declaration.syntax),
+            // What the compiler writes is not passed on from the type inside.
+            inside: match derivation.of {
+                Some(_) => None,
+                None => lowering.inside(&declaration.syntax),
+            },
             types: Vec::new(),
             members: declaration.members.clone(),
         })
@@ -138,8 +183,83 @@ pub(crate) fn signature(
     (signature, lowering.diagnostics)
 }
 
+/// The type with `deriving`, and the place of the trait.
+#[derive(Clone, Copy)]
+struct Place {
+    target: TypeId,
+    node: NodeId,
+    /// The trait, or the proof that a problem with it was reported.
+    of: Result<ItemId, ErrorReported>,
+}
+
 impl Lowering<'_> {
-    /// The trait, which has to be the one of the prelude.
+    /// The signature of the function that the compiler writes for a trait.
+    fn derived_function(&mut self, of: Derivable, place: Place) -> FunctionSignature {
+        let Place {
+            target,
+            node,
+            of: stated,
+        } = place;
+        let type_of = |lowering: &mut Self, found: Option<ItemId>| match (found, stated) {
+            (Some(item), _) => TypeRef::Named(item, Box::default()),
+            (None, Err(error)) => TypeRef::Error(error),
+            (None, Ok(_)) => TypeRef::Error(lowering.missing(node)),
+        };
+        let json = |lowering: &mut Self, name: &str| {
+            let found = in_library(&lowering.names, JSON, name);
+            let ty = type_of(lowering, found);
+            lowering.add_type(ty, node)
+        };
+        let mut effects = Row::default();
+        let (taken, result) = match of {
+            Derivable::Eq => (
+                target,
+                self.add_type(TypeRef::Primitive(Primitive::Bool), node),
+            ),
+            Derivable::Debug | Derivable::Display => (
+                target,
+                self.add_type(TypeRef::Primitive(Primitive::String), node),
+            ),
+            Derivable::Ord => {
+                let ordering = in_prelude(&self.names, "Ordering");
+                let ordering = type_of(self, ordering);
+                (target, self.add_type(ordering, node))
+            }
+            Derivable::Encode => (target, json(self, "Json")),
+            Derivable::Decode => {
+                let error = json(self, "DecodeError");
+                effects = self.failing_with(error, node);
+                (json(self, "Json"), target)
+            }
+        };
+        let names = parameters(of, self.names.program.symbols).into_iter();
+        FunctionSignature {
+            parameters: names.map(|name| Parameter { name, ty: taken }).collect(),
+            result,
+            effects,
+        }
+    }
+
+    /// `Fail[error]`
+    fn failing_with(&mut self, error: TypeId, node: NodeId) -> Row {
+        let fail = self.names.program.symbols.intern("Fail");
+        match self.names.find_in_prelude(fail) {
+            Some(Definition::Effect(effect)) => Row {
+                effects: Box::new([EffectRef {
+                    effect,
+                    arguments: Box::new([error]),
+                    node,
+                }]),
+                ..Row::default()
+            },
+            _ => Row {
+                error: Some(self.missing(node)),
+                ..Row::default()
+            },
+        }
+    }
+
+    /// The trait, which has to be the one of the prelude or of `std/json`.
     pub(crate) fn derived_trait(
         &mut self,
         declaration: &Declaration,
@@ -148,7 +268,7 @@ impl Lowering<'_> {
     ) -> Result<ItemId, ErrorReported> {
         let name = derivation.syntax.name();
         let of = self.reported_elsewhere(|lowering| match name {
-            Some(name) => lowering.trait_name(&name),
+            Some(name) => lowering.trait_after_deriving(&name, derivation.part),
             None => Err(lowering.missing(node)),
         })?;
         // An `opaque` type can pass on every trait (MOD-17).
@@ -156,18 +276,92 @@ impl Lowering<'_> {
             return Ok(of);
         };
         let name = written.name();
-        let problem = if in_prelude(&self.names, name) != Some(of) {
-            format!(
-                "only the trait `{name}` of the prelude can be derived, and this is another one"
-            )
+        let problem = if home(&self.names, written) != Some(of) {
+            let module = written
+                .module()
+                .map_or("the prelude".to_owned(), |it| format!("`{it}`"));
+            format!("only the trait `{name}` of {module} can be derived, and this is another one")
         } else if is_alias(&declaration.syntax) {
             "an alias has all implementations of its type already".to_owned()
         } else if written == Derivable::Display {
             "text for people cannot be generated, so write `impl Display for ...`".to_owned()
         } else {
+            self.checking_function(declaration, derivation, node)?;
             return Ok(of);
         };
         let error = self.error(SpecRule::TYP_24, node, problem);
+        if derivation.implementation.is_some() {
+            // The implementation reports it.
+            self.diagnostics = Diagnostics::default();
+        }
+        Err(error)
+    }
+
+    /// The trait that a name after `deriving` means. `Encode`, `Decode`, and `Codec` mean the
+    /// traits of `std/json` if the module has no such name of its own (TYP-39). `part` is the half
+    /// of `Codec` that is asked for. Without it, `Codec` gives `Decode`, which is the half that can
+    /// have a function.
+    pub(crate) fn trait_after_deriving(
+        &mut self,
+        name: &ast::TypeName,
+        part: Option<Derivable>,
+    ) -> Result<ItemId, ErrorReported> {
+        let tokens = asterion_syntax::descendant_tokens(name.syntax());
+        let words: Vec<_> = tokens.filter(|token| !token.kind().is_trivia()).collect();
+        let text = match &words[..] {
+            [word] => word.text(),
+            _ => return self.trait_name(name),
+        };
+        let stated = if text == CODEC {
+            part.or(Some(Derivable::Decode))
+        } else {
+            Derivable::named(text).filter(|of| of.module().is_some())
+        };
+        let own = self.names.find(self.names.program.symbols.intern(text));
+        match stated.and_then(|of| home(&self.names, of)) {
+            Some(found) if own.is_none() => Ok(found),
+            _ => self.trait_name(name),
+        }
+    }
+
+    /// The function in `Decode(parse)`, which an `opaque` type needs and no other type has
+    /// (MOD-21).
+    pub(crate) fn checking_function(
+        &mut self,
+        declaration: &Declaration,
+        derivation: &Derivation,
+        node: NodeId,
+    ) -> Result<Option<ItemId>, ErrorReported> {
+        let ast::Item::TypeDecl(item) = &declaration.syntax else {
+            return Ok(None);
+        };
+        if derivation.of != Some(Derivable::Decode) {
+            return Ok(None);
+        }
+        let is_opaque = item.opaque().is_some();
+        let function = derivation.syntax.function();
+        let problem = match (&function, is_opaque) {
+            (None, false) => return Ok(None),
+            (None, true) => "name the function of this module that checks the values, as in \
+                             `Decode(parse)`"
+                .to_owned(),
+            (Some(_), false) => "only an `opaque` type names a function that checks its values; \
+                                 write `Decode`"
+                .to_owned(),
+            (Some(name), true) => {
+                let found = self
+                    .names
+                    .own
+                    .find(self.names.program.symbols.intern(name.text()));
+                match found {
+                    Some(Definition::Function(found)) if found.file == declaration.id.file => {
+                        return Ok(Some(found));
+                    }
+                    _ => format!("this module has no function `{}`", name.text()),
+                }
+            }
+        };
+        let error = self.error(SpecRule::MOD_21, node, problem);
         if derivation.implementation.is_some() {
             // The implementation reports it.
             self.diagnostics = Diagnostics::default();

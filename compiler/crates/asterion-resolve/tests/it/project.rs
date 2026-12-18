@@ -22,9 +22,6 @@ pub trait Ord {}
 pub type Ordering = | Less | Equal | Greater
 pub trait Debug {}
 pub trait Display {}
-pub trait Encode {}
-pub trait Decode {}
-pub trait Codec {}
 pub trait Add {}
 pub trait Show { fn show(self) -> String }
 pub fn assert(condition: Bool) -> Unit { if condition { () } }

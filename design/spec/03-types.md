@@ -49,7 +49,7 @@
 - **[TYP-38]** Traits SHALL NOT have type parameters of their own, and type parameters SHALL stand for complete types, not for generic types such as `List` without its argument. Both MAY be reconsidered after v1.
 
 ## 6. Built-In Deriving
-- **[TYP-24]** Types MAY automatically generate implementations for standard traits via `deriving (Eq, Ord, Debug)`. `Display` is written by hand, because text for people cannot be generated, but an opaque type MAY forward it.
+- **[TYP-24]** Types MAY automatically generate implementations for standard traits via `deriving (Eq, Ord, Debug)`. `Encode` and `Decode` of `std/json` can be derived too (`[TYP-39]`). `Display` is written by hand, because text for people cannot be generated, but an opaque type MAY forward it.
 - **[TYP-25]** Deriving a trait on a record or sum type succeeds if and only if all of its field and payload types implement that trait. Derived `Ord` compares fields in declaration order, and variants by their position.
 - **[TYP-27]** Opaque types MAY forward traits via `deriving (...)` per `[MOD-17]` without exposing their underlying representation.
 
@@ -103,6 +103,7 @@ These rules hold in every build and on every target.
 
   A labeled field cannot be called `type`, because that is a keyword, so names never collide.
 - **[TYP-42]** **Decoding limits:** Reading JSON SHALL limit how deep lists and objects are inside of each other to 128, and reject objects with duplicate field names. Errors SHALL say where in the input the problem is: the position of the character for text that is not JSON, and a path such as `items[3].price` for JSON that does not fit a type.
+- **[TYP-39]** **Derived JSON:** `deriving (Encode, Decode)` writes the implementations for a record or a sum type. After `deriving`, the names `Encode` and `Decode` mean the traits of `std/json`, also without an import, unless the module has such a name of its own. `Codec` after `deriving` stands for both. Every type inside needs the trait too, and a type parameter gets it as a bound. When decoding a record, a missing field of type `Option[T]` becomes `None`; any other missing field is an error. Fields that the type does not declare are ignored. Variants that the type does not declare are an error. An opaque type follows `[MOD-21]`.
 - **[TYP-48]** **Bits:** Bit operations are functions (`bit_and`, `bit_or`, `bit_xor`, `bit_not`, `shift_left`, `shift_right`). Shifting by the type's width or more panics.
 
 ## 10. Text

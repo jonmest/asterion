@@ -135,11 +135,44 @@ pub fn inside[T](part: String, decode: fn() -> T does Fail[DecodeError]) -> T do
 /// Reads the field `name` of an object. A field that is not there is read as `null`, which only
 /// fits a type that has `null` (TYP-39).
 pub fn decode_field[T: Decode](json: Json, name: String) -> T does Fail[DecodeError] {
-  match json.field(name) {
-    Some(value) => inside(name, fn() T.decode(value))
-    None if T.can_be_null() => inside(name, fn() T.decode(Null))
-    None => Fail.raise(DecodeError { place: "", problem: "the field `${name}` is missing" })
+  match (json, json.field(name)) {
+    (_, Some(value)) => inside(name, fn() T.decode(value))
+    (Object(_), None) if T.can_be_null() => inside(name, fn() T.decode(Null))
+    (Object(_), None) =>
+      Fail.raise(DecodeError { place: "", problem: "the field `${name}` is missing" })
+    (other, None) => expected("an object", other)
   }
+}
+
+/// Reads the name of the variant from the JSON of a value of a sum type (TYP-26).
+pub fn decode_variant(json: Json) -> String does Fail[DecodeError] { decode_field(json, "type") }
+
+/// Reads the value at `position` of a variant that has `count` values without names (TYP-26).
+pub fn decode_value[T: Decode](json: Json, position: usize, count: usize) -> T does Fail[
+  DecodeError,
+] {
+  match json.field("values") {
+    Some(List(values)) if values.len() == count =>
+      inside("values[${position}]", fn() T.decode(values[position]))
+    Some(other) => inside("values", fn() expected("a list with ${count} values", other))
+    None => Fail.raise(DecodeError { place: "", problem: "the field `values` is missing" })
+  }
+}
+
+/// Passes a value that was read to the function that checks the values of an opaque type. If the
+/// function fails, reading fails with the text of its error (MOD-21).
+pub fn checked[A, T, X: Display](value: A, check: fn(A) -> T does Fail[X]) -> T does Fail[
+  DecodeError,
+] {
+  match try check(value) {
+    Ok(checked) => checked
+    Err(error) => Fail.raise(DecodeError { place: "", problem: "${error}" })
+  }
+}
+
+/// Fails because a sum type has no variant with this name (TYP-39).
+pub fn unknown_variant[T](name: String) -> T does Fail[DecodeError] {
+  Fail.raise(DecodeError { place: "type", problem: "there is no variant `${name}`" })
 }
 
 fn whole(json: Json) -> f64 does Fail[DecodeError] {

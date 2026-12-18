@@ -1970,11 +1970,23 @@ fn inside[T](#0 part: String, #1 decode: fn() -> T does Fail[DecodeError]) does 
     perform Fail[DecodeError].raise(DecodeError { place: #5, problem: #4.problem })
   }
 }
-fn decode_field[T: Decode](#0 json: Json, #1 name: String) does Fail[DecodeError] match field(#0, #1) {
-  Some{_0: #2 value: Json} => inside[T](#1, fn() does Fail[DecodeError] decode[T] by {#0}(#2))
-  None{} if can_be_null[T] by {#0}() => inside[T](#1, fn() does Fail[DecodeError] decode[T] by {#0}(Json.Null { }))
-  None{} => perform Fail[DecodeError].raise(DecodeError { place: "", problem: join("the field `", #1, "` is missing") })
+fn decode_field[T: Decode](#0 json: Json, #1 name: String) does Fail[DecodeError] match (#0, field(#0, #1)) {
+  (_, Some{_0: #2 value: Json}) => inside[T](#1, fn() does Fail[DecodeError] decode[T] by {#0}(#2))
+  (Object{_0: _}, None{}) if can_be_null[T] by {#0}() => inside[T](#1, fn() does Fail[DecodeError] decode[T] by {#0}(Json.Null { }))
+  (Object{_0: _}, None{}) => perform Fail[DecodeError].raise(DecodeError { place: "", problem: join("the field `", #1, "` is missing") })
+  (#3 other: Json, None{}) => expected[T]("an object", #3)
 }
+fn decode_variant(#0 json: Json) does Fail[DecodeError] decode_field[String] by {impl Decode for String}(#0, "type")
+fn decode_value[T: Decode](#0 json: Json, #1 position: usize, #2 count: usize) does Fail[DecodeError] match field(#0, "values") {
+  Some{_0: List{_0: #3 values: Array[Json]}} if usize.equal(len[Json](#3), #2) => inside[T](join("values[", usize.text(#1), "]"), fn() does Fail[DecodeError] decode[T] by {#0}(array_element(#3, #1)))
+  Some{_0: #4 other: Json} => inside[T]("values", fn() does Fail[DecodeError] expected[T](join("a list with ", usize.text(#2), " values"), #4))
+  None{} => perform Fail[DecodeError].raise(DecodeError { place: "", problem: "the field `values` is missing" })
+}
+fn checked[A, T, X: Display](#0 value: A, #1 check: fn(A) -> T does Fail[X]) does Fail[DecodeError] match try #2 handler: Fail[X] #1(#0) with #2 {
+  Ok{_0: #3 checked: T} => #3
+  Err{_0: #4 error: X} => perform Fail[DecodeError].raise(DecodeError { place: "", problem: join(display[X] by {#0}(#4)) })
+}
+fn unknown_variant[T](#0 name: String) does Fail[DecodeError] perform Fail[DecodeError].raise(DecodeError { place: "type", problem: join("there is no variant `", #0, "`") })
 fn whole(#0 json: Json) does Fail[DecodeError] match #0 {
   Number{_0: #1 number: f64} if f64.equal(#1, trunc(#1)) => #1
   #2 other: Json => expected[f64]("a whole number", #2)

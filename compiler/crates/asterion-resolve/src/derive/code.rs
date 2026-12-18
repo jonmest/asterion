@@ -12,6 +12,7 @@ use crate::code::tree::{
     Argument, Arm, Body, Expr, ExprId, FunctionOwner, Literal, Local, LocalId, Located, Mutability,
     PatternId,
 };
+use crate::derive::json::Json;
 use crate::derive::signature;
 use crate::derive::signature::Derivable;
 use crate::lowering::Lowering;
@@ -32,16 +33,19 @@ pub(crate) fn body(
     let node = lowering.node(ast::AstNode::syntax(&derivation.syntax).clone());
     // The implementation reports it, and code for the wrong trait would only lead to more messages.
     lowering.derived_trait(declaration, derivation, node).ok()?;
+    let check = lowering.checking_function(declaration, derivation, node);
+    let check = check.ok()?;
     let SignatureKind::Type(definition, _) = lowering.type_declaration(item) else {
         return None;
     };
+    let is_wrapper = matches!(definition, TypeDefinition::Wrapper(_));
     let symbols = lowering.names.program.symbols;
     let of = derivation.of?;
     let mut writer = Writer {
         symbols,
         ty: derivation.ty,
         of,
-        item: signature::in_prelude(&lowering.names, of.name())?,
+        item: signature::home(&lowering.names, of)?,
         ordering: signature::in_prelude(&lowering.names, "Ordering")?,
         node,
         expressions: Arena::default(),
@@ -51,9 +55,20 @@ pub(crate) fn body(
     let definition = Definition::new(&definition, &lowering);
     let names = signature::parameters(of, symbols).into_iter();
     let parameters: Vec<_> = names.map(|name| writer.local(name)).collect();
-    let value = match parameters[..] {
-        [left, right] => writer.comparison(&definition, [left, right]),
-        [value] => writer.text(&definition, value),
+    let value = match (of, &parameters[..]) {
+        (Derivable::Eq | Derivable::Ord, [left, right]) => {
+            writer.comparison(&definition, [*left, *right])
+        }
+        (Derivable::Debug | Derivable::Display, [value]) => writer.text(&definition, *value),
+        (Derivable::Encode, [value]) => {
+            let json = Json::find(&lowering.names)?;
+            writer.encoded(&definition, *value, &json)
+        }
+        (Derivable::Decode, [value]) => {
+            let json = Json::find(&lowering.names)?;
+            let definition = (!is_wrapper).then_some(&definition);
+            writer.checked(definition, *value, check, &json)
+        }
         _ => return None,
     };
     Some(Body {
@@ -135,7 +150,7 @@ pub(super) struct Writer<'symbols> {
     pub(super) ty: ItemId,
     pub(super) of: Derivable,
     /// The trait.
-    item: ItemId,
+    pub(super) item: ItemId,
     pub(super) ordering: ItemId,
     /// The place of the trait after `deriving`.
     pub(super) node: NodeId,

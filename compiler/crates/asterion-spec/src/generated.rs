@@ -91,6 +91,8 @@ impl SpecRule {
     pub const MOD_16: Self = Self { id: "MOD-16", text: "At runtime, an opaque type wrapping a single underlying type SHALL have zero representation overhead (erased to the underlying layout)." };
     /// `MOD-17`
     pub const MOD_17: Self = Self { id: "MOD-17", text: "An opaque type MAY selectively forward trait implementations from its underlying type via `deriving (Trait1, Trait2)`, provided the underlying type implements those traits. A trait with a function that gives out a `Self` value SHALL NOT be forwarded, because it could create values that skip the module's checks. Such a function returns one, alone or inside another type (e.g., `Add`), fails with one, or calls a function that it was given with one." };
+    /// `MOD-21`
+    pub const MOD_21: Self = Self { id: "MOD-21", text: "**Decoding opaque types:** An opaque type derives `Decode` by naming a validating function from its own module. The function returns `Name`, and its only effect is `Fail[X]`, where `X` implements `Display`. Its one parameter is the wrapped type, or the opaque type itself if that is a record or sum type. If it fails, decoding fails with that error. With `Codec(parse)`, the function belongs to `Decode`. Plain `Decode` or `Codec` on an opaque type is a compile-time error, and so is a function after `Decode` on any other type. `Encode` needs no function: an opaque type around another passes it on (`[MOD-17]`), and for a record or sum type it is written as for other types.\n```ml\npub opaque type Email = String deriving (Eq, Encode, Decode(parse))\n\npub fn parse(text: String) -> Email does Fail[EmailError] {\n  if text.contains(\"@\") { Email(text) } else { Fail.raise(MissingAt) }\n}\n```" };
     /// `MOD-18`
     pub const MOD_18: Self = Self { id: "MOD-18", text: "Opaque types SHALL NOT implicitly coerce to or from their underlying type across module boundaries." };
     /// `MOD-19`
@@ -156,7 +158,7 @@ impl SpecRule {
     /// `TYP-38`
     pub const TYP_38: Self = Self { id: "TYP-38", text: "Traits SHALL NOT have type parameters of their own, and type parameters SHALL stand for complete types, not for generic types such as `List` without its argument. Both MAY be reconsidered after v1." };
     /// `TYP-24`
-    pub const TYP_24: Self = Self { id: "TYP-24", text: "Types MAY automatically generate implementations for standard traits via `deriving (Eq, Ord, Debug)`. `Display` is written by hand, because text for people cannot be generated, but an opaque type MAY forward it." };
+    pub const TYP_24: Self = Self { id: "TYP-24", text: "Types MAY automatically generate implementations for standard traits via `deriving (Eq, Ord, Debug)`. `Encode` and `Decode` of `std/json` can be derived too (`[TYP-39]`). `Display` is written by hand, because text for people cannot be generated, but an opaque type MAY forward it." };
     /// `TYP-25`
     pub const TYP_25: Self = Self { id: "TYP-25", text: "Deriving a trait on a record or sum type succeeds if and only if all of its field and payload types implement that trait. Derived `Ord` compares fields in declaration order, and variants by their position." };
     /// `TYP-27`
@@ -195,6 +197,8 @@ impl SpecRule {
     pub const TYP_26: Self = Self { id: "TYP-26", text: "**JSON format:** `Encode` and `Decode` use this format, which SHALL be identical on all targets. Changing it is a breaking change to the language.\n\n| Type | JSON |\n|---|---|\n| `i8`–`i32`, `u8`–`u32`, `usize` | number |\n| `i64`, `u64` | string of decimal digits |\n| `f32`, `f64` | number, or one of the strings `\"NaN\"`, `\"Infinity\"`, `\"-Infinity\"` |\n| `Bool`, `String`, `Char` | boolean, string, string |\n| `Decimal` | string, such as `\"12.5\"` |\n| `Unit` | `null` |\n| Record | object with the field names |\n| Variant without payload | `{\"type\": \"Open\"}` |\n| Variant with labeled fields | `{\"type\": \"Placed\", \"id\": 1}` |\n| Variant with positional fields | `{\"type\": \"Paid\", \"values\": [1, 2]}` |\n| Tuple, `Array`, `List`, `Set` | array |\n| `Map` | object if the keys are `String`, otherwise an array of pairs |\n| `None` | `null` |\n| `Some(x)` | `x`, or `{\"some\": x}` if values of its type can themselves be `null` |\n\nA labeled field cannot be called `type`, because that is a keyword, so names never collide." };
     /// `TYP-42`
     pub const TYP_42: Self = Self { id: "TYP-42", text: "**Decoding limits:** Reading JSON SHALL limit how deep lists and objects are inside of each other to 128, and reject objects with duplicate field names. Errors SHALL say where in the input the problem is: the position of the character for text that is not JSON, and a path such as `items[3].price` for JSON that does not fit a type." };
+    /// `TYP-39`
+    pub const TYP_39: Self = Self { id: "TYP-39", text: "**Derived JSON:** `deriving (Encode, Decode)` writes the implementations for a record or a sum type. After `deriving`, the names `Encode` and `Decode` mean the traits of `std/json`, also without an import, unless the module has such a name of its own. `Codec` after `deriving` stands for both. Every type inside needs the trait too, and a type parameter gets it as a bound. When decoding a record, a missing field of type `Option[T]` becomes `None`; any other missing field is an error. Fields that the type does not declare are ignored. Variants that the type does not declare are an error. An opaque type follows `[MOD-21]`." };
     /// `TYP-48`
     pub const TYP_48: Self = Self { id: "TYP-48", text: "**Bits:** Bit operations are functions (`bit_and`, `bit_or`, `bit_xor`, `bit_not`, `shift_left`, `shift_right`). Shifting by the type's width or more panics." };
     /// `TYP-49`
@@ -538,6 +542,7 @@ impl SpecRule {
         Self::MOD_15,
         Self::MOD_16,
         Self::MOD_17,
+        Self::MOD_21,
         Self::MOD_18,
         Self::MOD_19,
         Self::MOD_20,
@@ -590,6 +595,7 @@ impl SpecRule {
         Self::TYP_56,
         Self::TYP_26,
         Self::TYP_42,
+        Self::TYP_39,
         Self::TYP_48,
         Self::TYP_49,
         Self::TYP_50,

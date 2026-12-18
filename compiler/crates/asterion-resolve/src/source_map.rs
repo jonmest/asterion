@@ -31,6 +31,8 @@ pub(crate) struct Derivation {
     /// The trait whose function the compiler writes. An `opaque` type that wraps another has none,
     /// because it passes on the functions of the type inside, whatever the trait is (MOD-17).
     pub(crate) of: Option<Derivable>,
+    /// The half of `Codec` that this is, if `Codec` is what the code says.
+    pub(crate) part: Option<Derivable>,
     /// The type.
     pub(crate) ty: ItemId,
     /// The implementation, if this is the function in it.
@@ -201,50 +203,99 @@ fn derived(item: &Item, ty: ItemId, ids: &mut Ids<'_>) -> Vec<Declaration> {
     let Item::TypeDecl(declared) = item else {
         return Vec::new();
     };
-    let is_wrapper = signature::is_wrapper(declared);
     let target = identity(item) + &signature::names_of(declared.generics().as_ref());
     let mut found = Vec::new();
     let lists = declared.deriving().into_iter();
-    // The checker reports a function in parentheses.
     let traits = lists.flat_map(|list| list.traits());
-    let traits = traits.filter(|syntax| syntax.function().is_none());
     for syntax in traits {
         let Some(name) = syntax.name() else { continue };
         let name = without_spaces(name.syntax());
-        // The checker reports other traits that the compiler cannot write.
-        let of = Derivable::named(&name).filter(|_| !is_wrapper);
-        if of.is_none() && !is_wrapper {
-            continue;
+        for part in signature::parts(&name) {
+            let name = match part {
+                Some(part) => part.name(),
+                None => name.as_str(),
+            };
+            let of = match source(name, &syntax, declared) {
+                Source::Written(of) => Some(of),
+                Source::PassedOn => None,
+                Source::Nobody => continue,
+            };
+            let derivation = Derivation {
+                syntax: syntax.clone(),
+                of,
+                part: *part,
+                ty,
+                implementation: None,
+            };
+            let name = format!("impl {name} for {target}");
+            found.extend(implementation(item, derivation, &name, ids));
         }
-        let name = format!("impl {name} for {target}");
-        let implementation = ids.next(&name);
-        let function = of.map(|of| Member {
-            name: ids.symbols.intern(of.function()),
-            item: ids.next(&format!("{name}.{}", of.function())),
-            has_body: true,
-        });
-        let derivation = Derivation {
-            syntax,
-            of,
-            ty,
-            implementation: None,
-        };
-        found.push(Declaration {
-            id: implementation,
-            syntax: item.clone(),
-            parent: Parent::Derived(derivation.clone()),
-            members: function.into_iter().collect(),
-        });
-        found.extend(function.map(|function| Declaration {
-            id: function.item,
-            syntax: item.clone(),
-            parent: Parent::Derived(Derivation {
-                implementation: Some(implementation),
-                ..derivation
-            }),
-            members: Vec::new(),
-        }));
     }
+    found
+}
+
+/// Who provides the functions of a trait after `deriving`.
+enum Source {
+    /// The compiler writes the function.
+    Written(Derivable),
+    /// The type inside has them, and the `opaque` type passes them on (MOD-17).
+    PassedOn,
+    /// Nobody: the checker reports that the trait cannot be derived.
+    Nobody,
+}
+
+/// Who provides the functions of the trait `name` after `deriving`.
+fn source(name: &str, syntax: &ast::DerivedTrait, declared: &ast::TypeDecl) -> Source {
+    let is_wrapper = signature::is_wrapper(declared);
+    // `Decode(parse)` is written also for a type that wraps another (MOD-21). `Codec(parse)` gives
+    // the function to `Decode`.
+    let stated = syntax.name().map(|stated| without_spaces(stated.syntax()));
+    let is_half = stated.is_some_and(|stated| stated != name);
+    let has_function = syntax.function().is_some() && !is_half;
+    let of = Derivable::named(name).filter(|of| match of {
+        // Without a function, an `opaque` type gets a message that asks for one.
+        Derivable::Decode => true,
+        Derivable::Eq
+        | Derivable::Ord
+        | Derivable::Debug
+        | Derivable::Display
+        | Derivable::Encode => !is_wrapper && !has_function,
+    });
+    match of {
+        Some(of) => Source::Written(of),
+        None if is_wrapper && !has_function => Source::PassedOn,
+        None => Source::Nobody,
+    }
+}
+
+/// The declarations that stand for one derived implementation.
+fn implementation(
+    item: &Item,
+    derivation: Derivation,
+    name: &str,
+    ids: &mut Ids<'_>,
+) -> Vec<Declaration> {
+    let implementation = ids.next(name);
+    let function = derivation.of.map(|of| Member {
+        name: ids.symbols.intern(of.function()),
+        item: ids.next(&format!("{name}.{}", of.function())),
+        has_body: true,
+    });
+    let mut found = vec![Declaration {
+        id: implementation,
+        syntax: item.clone(),
+        parent: Parent::Derived(derivation.clone()),
+        members: function.into_iter().collect(),
+    }];
+    found.extend(function.map(|function| Declaration {
+        id: function.item,
+        syntax: item.clone(),
+        parent: Parent::Derived(Derivation {
+            implementation: Some(implementation),
+            ..derivation
+        }),
+        members: Vec::new(),
+    }));
     found
 }
 

@@ -1,0 +1,51 @@
+import std/json with Decode, DecodeError, Encode
+
+pub type EmailError =
+  | MissingAt
+
+impl Display for EmailError { fn display(self) -> String { "an address needs an `@`" } }
+
+pub opaque type Email = String deriving (Eq, Debug, Encode, Decode(parse))
+
+pub fn parse(text: String) -> Email does Fail[EmailError] {
+  if text.contains("@") { Email(text) } else { Fail.raise(MissingAt) }
+}
+
+pub opaque type Range = { low: i32, high: i32 } deriving (Eq, Debug, Encode, Decode(ordered))
+
+fn ordered(range: Range) -> Range does Fail[String] {
+  if range.low <= range.high { range } else { Fail.raise("`low` is above `high`") }
+}
+
+type Letter = { to: Email, pages: Range } deriving (Eq, Debug, Encode, Decode)
+
+fn problem(text: String) -> String {
+  let result: Result[Letter, DecodeError] = try json.decode_text(text)
+  match result {
+    Ok(letter) => "no problem: ${letter.debug()}"
+    Err(error) => "${error.place}: ${error.problem}"
+  }
+}
+
+test "an opaque type is written as the type inside" {
+  let letter = Letter { to: Email("a@b"), pages: Range { low: 1, high: 2 } }
+  assert(json.encode_text(letter) == "{\"to\":\"a@b\",\"pages\":{\"low\":1,\"high\":2}}")
+}
+
+test "a value that is read goes through the function of the module" {
+  let letter = Letter { to: Email("a@b"), pages: Range { low: 1, high: 2 } }
+  assert(json.decode_text("{\"to\":\"a@b\",\"pages\":{\"low\":1,\"high\":2}}") == letter)
+}
+
+test "if the function fails, reading fails with its error" {
+  assert(
+    problem("{\"to\":\"ab\",\"pages\":{\"low\":1,\"high\":2}}") == "to: an address needs an `@`",
+  )
+  assert(
+    problem("{\"to\":\"a@b\",\"pages\":{\"low\":3,\"high\":2}}") == "pages: `low` is above `high`",
+  )
+  assert(
+    problem("{\"to\":1,\"pages\":{\"low\":1,\"high\":2}}")
+      == "to: expected a string, found a number",
+  )
+}

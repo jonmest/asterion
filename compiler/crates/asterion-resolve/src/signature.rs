@@ -420,7 +420,7 @@ impl Lowering<'_> {
         let node = self.node(derived.syntax().clone());
         Derived {
             of: match derived.name() {
-                Some(name) => self.trait_name(&name),
+                Some(name) => self.trait_after_deriving(&name, None),
                 None => Err(self.missing(node)),
             },
             function: derived.function().map(|name| self.symbol(&name)),

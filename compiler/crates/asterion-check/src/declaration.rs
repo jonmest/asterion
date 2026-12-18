@@ -137,10 +137,13 @@ fn unsupported(
         // on all others (MOD-17).
         let is_wrapper = matches!(definition, TypeDefinition::Wrapper(_));
         let can_derive = |derived: &Derived| {
-            let is_written = derived.of.is_ok_and(|of| {
-                ["Eq", "Ord", "Debug", "Display"].contains(&context.text(of.name).as_str())
-            });
-            derived.of.is_err() || (is_written || is_wrapper) && derived.function.is_none()
+            let Ok(of) = derived.of else { return true };
+            let name = context.text(of.name);
+            let is_written =
+                ["Eq", "Ord", "Debug", "Display", "Encode", "Decode"].contains(&name.as_str());
+            // Only `Decode` has a function in parentheses (MOD-21).
+            let fits = derived.function.is_none() || name == "Decode";
+            (is_written || is_wrapper) && fits
         };
         let is_supported = derived.iter().all(can_derive);
         return (!is_supported).then_some((SpecRule::TYP_24, "deriving this trait is"));

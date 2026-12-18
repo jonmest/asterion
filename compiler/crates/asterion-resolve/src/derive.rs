@@ -2,5 +2,6 @@
 
 pub(crate) mod code;
 mod compare;
+mod json;
 pub(crate) mod signature;
 mod text;

@@ -21,6 +21,24 @@ fn report(cases: &'static str) -> String {
     report
 }
 
+/// What derived code needs of `std/json`.
+const JSON: &str = "
+pub type Json = | Null
+pub type DecodeError = { place: String }
+pub trait Encode { fn encode(self) -> Json }
+pub trait Decode { fn decode(json: Json) -> Self does Fail[DecodeError] }
+pub fn decode_field[T](json: Json, name: String) -> T does Fail[DecodeError] { stop() }
+pub fn decode_variant(json: Json) -> String does Fail[DecodeError] { stop() }
+pub fn decode_value[T](json: Json, position: usize, count: usize) -> T does Fail[DecodeError] {
+  stop()
+}
+pub fn unknown_variant[T](name: String) -> T does Fail[DecodeError] { stop() }
+pub fn checked[A, T, X](value: A, check: fn(A) -> T does Fail[X]) -> T does Fail[DecodeError] {
+  stop()
+}
+fn stop[T]() -> T does Fail[DecodeError] { Fail.raise(DecodeError { place: \"\" }) }
+";
+
 // [MOD-06], [MOD-08], [MOD-11], [MOD-24]
 #[test]
 fn valid_programs() {
@@ -59,7 +77,8 @@ fn example_programs() {
     let order = include_str!("../../../../../design/examples/shop_backend/src/domain/order.ast");
     let decimal = "pub type Decimal = | Zero\npub fn zero() -> Decimal { Zero }";
     let program = format!(
-        "//! file: shop_api\n{api}//! file: domain/order\n{order}//! file: std/decimal\n{decimal}"
+        "//! file: shop_api\n{api}//! file: domain/order\n{order}//! file: std/decimal\n{decimal}\n\
+         //! file: std/json\n{JSON}"
     );
     let problems = Project::new(&program).problems();
     assert!(problems.is_empty(), "{}", problems.join("\n"));

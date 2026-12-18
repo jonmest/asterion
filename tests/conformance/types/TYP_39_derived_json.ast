@@ -1,0 +1,78 @@
+import std/json with Decode, DecodeError, Encode
+
+type Item = { name: String, count: i32, note: Option[String] } deriving (Eq, Debug, Encode, Decode)
+
+type Status =
+  | Open
+  | Placed { id: i32, items: Array[Item] }
+  | Paid(i32, String)
+  deriving (Eq, Debug, Encode, Decode)
+
+type Page[T] = { items: Array[T], next: Option[i32] } deriving (Eq, Debug, Encode, Decode)
+
+fn back[T: Encode + Decode](value: T) -> Result[T, DecodeError] {
+  try json.decode_text(json.encode_text(value))
+}
+
+fn problem[T: Decode + Debug](text: String, like: T) -> String {
+  let result: Result[T, DecodeError] = try json.decode_text(text)
+  match result {
+    Ok(value) => "no problem: ${value.debug()}"
+    Err(error) => "${error.place}: ${error.problem}"
+  }
+}
+
+test "a record is an object with its fields" {
+  let item = Item { name: "a", count: 2, note: None }
+  assert(json.encode_text(item) == "{\"name\":\"a\",\"count\":2,\"note\":null}")
+  assert(back(item) == Ok(item))
+}
+
+test "a missing field is `None`, and a field that the type does not have is ignored" {
+  let item = Item { name: "a", count: 2, note: None }
+  assert(json.decode_text("{\"name\":\"a\",\"count\":2,\"more\":1}") == item)
+  assert(problem("{\"name\":\"a\"}", item) == ": the field `count` is missing")
+}
+
+test "a variant is an object with its name as `type`" {
+  let item = Item { name: "a", count: 2, note: Some("x") }
+  assert(json.encode_text(Status.Open) == "{\"type\":\"Open\"}")
+  assert(json.encode_text(Paid(1, "x")) == "{\"type\":\"Paid\",\"values\":[1,\"x\"]}")
+  assert(
+    json.encode_text(Placed { id: 1, items: [] }) == "{\"type\":\"Placed\",\"id\":1,\"items\":[]}",
+  )
+  assert(back(Placed { id: 1, items: [item] }) == Ok(Placed { id: 1, items: [item] }))
+  assert(back(Paid(1, "x")) == Ok(Paid(1, "x")))
+  assert(back(Status.Open) == Ok(Status.Open))
+}
+
+test "a type with a parameter needs the trait for the parameter" {
+  let page = Page { items: [Status.Open, Paid(2, "y")], next: Some(2) }
+  assert(back(page) == Ok(page))
+}
+
+test "an error says where the JSON does not fit" {
+  let item = Item { name: "a", count: 2, note: None }
+  assert(
+    problem("{\"name\":\"a\",\"count\":\"x\"}", item)
+      == "count: expected a whole number, found a string",
+  )
+  assert(problem("3", item) == ": expected an object, found a number")
+  assert(problem("{\"type\":\"Gone\"}", Status.Open) == "type: there is no variant `Gone`")
+  assert(problem("{\"id\":1}", Status.Open) == ": the field `type` is missing")
+  assert(
+    problem("{\"type\":\"Paid\",\"values\":[1]}", Status.Open)
+      == "values: expected a list with 2 values, found a list",
+  )
+  assert(
+    problem("{\"type\":\"Paid\",\"values\":[1,2]}", Status.Open)
+      == "values[1]: expected a string, found a number",
+  )
+  assert(
+    problem(
+      "{\"type\":\"Placed\",\"id\":1,\"items\":[{\"name\":\"a\",\"count\":true}]}",
+      Status.Open,
+    )
+      == "items[0].count: expected a whole number, found true or false",
+  )
+}
