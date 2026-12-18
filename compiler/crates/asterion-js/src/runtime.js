@@ -402,6 +402,41 @@ const $ = (() => {
     return higher ? rounded : neighbor;
   };
 
+  // The message of a panic that an error stands for, or `undefined` if it is not from the program.
+  // A `RangeError` is a full stack, a text that is too long, or an array that is too large.
+  const panicText = (error) => {
+    if (error instanceof Panic) return error.message;
+    if (!(error instanceof RangeError)) return undefined;
+    if (error.message === "Invalid string length") return "the text is too long";
+    if (error.message === "Invalid array length") return "the array is too large";
+    return "the program ran out of stack";
+  };
+
+  // The position in `text` after `count` characters, starting at `from`. A character above U+FFFF
+  // takes two units.
+  const textPosition = (text, from, count) => {
+    let position = from;
+    let left = count;
+    while (position < text.length && left > 0) {
+      const code = text.charCodeAt(position);
+      position += code >= 0xd800 && code <= 0xdbff ? 2 : 1;
+      left -= 1;
+    }
+    return position;
+  };
+
+  // How many characters `text` has. A character above U+FFFF takes two units.
+  const textCount = (text) => {
+    let position = 0;
+    let count = 0;
+    while (position < text.length) {
+      const code = text.charCodeAt(position);
+      position += code >= 0xd800 && code <= 0xdbff ? 2 : 1;
+      count += 1;
+    }
+    return count;
+  };
+
   const inside = (array, position) => {
     if (position < array.length) return position;
     const count = array.length === 1 ? "1 element" : `${array.length} elements`;
@@ -435,12 +470,10 @@ const $ = (() => {
         run(handler);
       });
     } catch (error) {
-      if (error instanceof Panic) return { panic: error.message };
-      if (error instanceof RangeError) {
-        hasPanicked = true;
-        return { panic: "the program ran out of stack" };
-      }
-      throw error;
+      const message = panicText(error);
+      if (message === undefined) throw error;
+      hasPanicked = true;
+      return { panic: message };
     } finally {
       isRunning = false;
     }
@@ -523,10 +556,10 @@ const $ = (() => {
       try {
         return run(...values);
       } catch (error) {
-        const isOutOfStack = error instanceof RangeError;
-        if (!(error instanceof Panic) && !isOutOfStack) throw error;
+        const message = panicText(error);
+        if (message === undefined) throw error;
         hasPanicked = true;
-        reportLate(isOutOfStack ? "the program ran out of stack" : error.message);
+        reportLate(message);
         return undefined;
       } finally {
         isRunning = false;
@@ -857,6 +890,11 @@ const $ = (() => {
       array.push(element);
       return array;
     },
+    array_push: (array, element) => {
+      const copy = array.slice();
+      copy.push(element);
+      return copy;
+    },
     array_reverse: (array) => array.slice().reverse(),
     array_slice: (array, from, to) => array.slice(from, to),
     array_sort_by: (array, compare) =>
@@ -923,17 +961,19 @@ const $ = (() => {
     text_reverse: (text) => Array.from(text).reverse().join(""),
     text_to_upper: (text) => text.toUpperCase(),
     text_to_lower: (text) => text.toLowerCase(),
-    text_char_count: (text) => Array.from(text).length,
-    text_take: (text, count) => Array.from(text).slice(0, count).join(""),
-    text_skip: (text, count) => Array.from(text).slice(count).join(""),
+    text_char_count: (text) => textCount(text),
+    text_take: (text, count) => text.slice(0, textPosition(text, 0, count)),
+    text_skip: (text, count) => text.slice(textPosition(text, 0, count)),
     text_pad_start: (text, count, fill) => {
-      const length = Array.from(text).length;
+      const length = textCount(text);
       return length >= count ? text : fill.repeat(count - length) + text;
     },
     text_pad_end: (text, count, fill) => {
-      const length = Array.from(text).length;
+      const length = textCount(text);
       return length >= count ? text : text + fill.repeat(count - length);
     },
+    text_without_start: (text, start) => text.slice(start.length),
+    text_without_end: (text, end) => text.slice(0, text.length - end.length),
     is_whole_number: (text) => /^-?[0-9]+$/.test(text),
     is_decimal_number: (text) => /^-?[0-9]+(\.[0-9]+)?([eE][+-]?[0-9]+)?$/.test(text),
     read_f64: (text) => Number(text),

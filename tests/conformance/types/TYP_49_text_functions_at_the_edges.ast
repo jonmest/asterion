@@ -36,6 +36,18 @@ test "joining and repeating" {
   assert("".reverse() == "" && "abc".reverse() == "cba")
 }
 
+test "long text is counted and cut at whole characters" {
+  let text = "😀a".repeat(100000)
+  assert(text.char_count() == 200000)
+  assert(text.take(3) == "😀a😀" && text.take(0) == "" && text.take(200000) == text)
+  let rest = text.skip(3)
+  assert(rest.char_count() == 199997 && rest.take(2) == "a😀")
+  assert(rest.skip(199996) == "a" && text.skip(199998) == "😀a")
+  assert(text.skip(200000) == "" && text.skip(200001) == "")
+  assert(text.pad_start(200001, 'é') == "é${text}")
+  assert(text.pad_end(200000, 'é') == text)
+}
+
 // panics: text cannot be replaced at an empty part
 test "replacing an empty part is a bug" {
   let _ = "abc".replace("", "x")

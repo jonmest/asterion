@@ -29,6 +29,24 @@ test "padding text at the start or end" {
   assert("😀".pad_start(2, 'é') == "é😀" && "😀".pad_end(2, 'é') == "😀é")
 }
 
+test "stripping parts with characters of two units" {
+  assert("a😀b".strip_prefix("a😀") == Some("b"))
+  assert("a😀b".strip_suffix("😀b") == Some("a"))
+  assert("😀😀".strip_prefix("😀") == Some("😀"))
+  assert("😀😀".strip_suffix("😀") == Some("😀"))
+  assert("é😀".strip_prefix("é") == Some("😀") && "😀é".strip_suffix("é") == Some("😀"))
+  assert("a😀b".strip_prefix("a") == Some("😀b") && "a😀b".strip_suffix("b") == Some("a😀"))
+  assert("a😀b".strip_prefix("😀") == None && "a😀b".strip_suffix("😀") == None)
+}
+
+test "counting and cutting characters at their boundaries" {
+  assert("😀".take(1) == "😀" && "😀".skip(1) == "" && "😀".char_count() == 1)
+  assert("😀a😀".take(1) == "😀" && "😀a😀".take(2) == "😀a")
+  assert("😀a😀".skip(1) == "a😀" && "😀a😀".skip(2) == "😀")
+  assert("😀a😀".char_count() == 3 && "😀a😀".pad_start(4, '😀') == "😀😀a😀")
+  assert("😀a😀".pad_end(5, 'é') == "😀a😀éé" && "😀a😀".pad_start(3, 'é') == "😀a😀")
+}
+
 test "spaces, letters, and digits of a character" {
   assert(
     ' '.is_whitespace() && '\t'.is_whitespace() && '\n'.is_whitespace() && '\r'.is_whitespace(),

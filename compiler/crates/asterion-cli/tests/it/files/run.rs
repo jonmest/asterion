@@ -160,6 +160,20 @@ fn splitting_text_once_at_an_empty_separator_panics() {
     assert_eq!(outcome.code, Some(101));
 }
 
+// [PRG-05]
+#[test]
+fn a_text_that_is_too_long_panics() {
+    for program in [
+        "fn main() -> Unit { let _ = \"a\".pad_start(1000000000, 'x') }\n",
+        "fn main() -> Unit { let _ = \"a\".pad_end(1000000000, 'x') }\n",
+        "fn main() -> Unit { let _ = \"ab\".repeat(1000000000) }\n",
+    ] {
+        let outcome = run_main("run_too_long_text", program);
+        assert_eq!(outcome.errors, "panic: the text is too long\n");
+        assert_eq!(outcome.code, Some(101));
+    }
+}
+
 // [PRG-04], [PRG-05]
 #[test]
 fn a_panic_in_a_value_ends_the_program() {

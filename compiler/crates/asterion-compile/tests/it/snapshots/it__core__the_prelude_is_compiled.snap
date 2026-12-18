@@ -2025,7 +2025,7 @@ fn enumerate[T](#0 items: Array[T]) {
 }
 fn sort[T: Ord](#0 items: Array[T]) sort_by[T](#0, fn(#1 left: T, #2 right: T) compare[T] by {#0}(#1, #2))
 fn sort_by[T](#0 items: Array[T], #1 compare: fn(T, T) -> Ordering) array_sort_by(#0, #1)
-fn push[T](#0 items: Array[T], #1 item: T) array_concat(#0, Array[T].of(#1))
+fn push[T](#0 items: Array[T], #1 item: T) array_push(#0, #1)
 fn slice[T](#0 items: Array[T], #1 from: usize, #2 to: usize) {
   match usize.greater(#1, #2) {
     true => panic(join("slice start ", usize.text(#1), " is larger than end ", usize.text(#2)))
@@ -2295,11 +2295,11 @@ fn reverse(#0 text: String) text_reverse(#0)
 fn to_upper(#0 text: String) text_to_upper(#0)
 fn to_lower(#0 text: String) text_to_lower(#0)
 fn strip_prefix(#0 text: String, #1 start: String) match starts_with(#0, #1) {
-  true => Option[String].Some { _0: skip(#0, char_count(#1)) }
+  true => Option[String].Some { _0: text_without_start(#0, #1) }
   false => Option[String].None { }
 }
 fn strip_suffix(#0 text: String, #1 end: String) match ends_with(#0, #1) {
-  true => Option[String].Some { _0: take(#0, usize.subtract(char_count(#0), char_count(#1))) }
+  true => Option[String].Some { _0: text_without_end(#0, #1) }
   false => Option[String].None { }
 }
 fn char_count(#0 text: String) text_char_count(#0)

@@ -25,6 +25,8 @@ extern "intrinsic" {
   fn text_skip(text: String, count: usize) -> String does ()
   fn text_pad_start(text: String, count: usize, fill: Char) -> String does ()
   fn text_pad_end(text: String, count: usize, fill: Char) -> String does ()
+  fn text_without_start(text: String, start: String) -> String does ()
+  fn text_without_end(text: String, end: String) -> String does ()
 }
 
 /// How many bytes the text needs in UTF-8. That is not the number of its characters.
@@ -108,12 +110,12 @@ pub fn to_lower(text: String) -> String { text_to_lower(text) }
 
 /// The text without `start` at the beginning, or `None` if it does not begin with `start`.
 pub fn strip_prefix(text: String, start: String) -> Option[String] {
-  if text.starts_with(start) { Some(text.skip(start.char_count())) } else { None }
+  if text.starts_with(start) { Some(text_without_start(text, start)) } else { None }
 }
 
 /// The text without `end` at the end, or `None` if it does not end with `end`.
 pub fn strip_suffix(text: String, end: String) -> Option[String] {
-  if text.ends_with(end) { Some(text.take(text.char_count() - end.char_count())) } else { None }
+  if text.ends_with(end) { Some(text_without_end(text, end)) } else { None }
 }
 
 /// The number of characters in the text.

@@ -6,6 +6,7 @@ extern "intrinsic" {
   fn array_from_list[T](items: List[T]) -> Array[T] does ()
   fn array_concat[T](items: Array[T], others: Array[T]) -> Array[T] does ()
   fn array_grow[T](items: Array[T], item: T) -> Array[T] does ()
+  fn array_push[T](items: Array[T], item: T) -> Array[T] does ()
   fn array_reverse[T](items: Array[T]) -> Array[T] does ()
   fn array_slice[T](items: Array[T], from: usize, to: usize) -> Array[T] does ()
   fn array_sort_by[T](items: Array[T], compare: fn(T, T) -> Ordering) -> Array[T] does ()
@@ -232,9 +233,11 @@ pub fn sort_by[T](items: Array[T], compare: fn(T, T) -> Ordering) -> Array[T] {
   array_sort_by(items, compare)
 }
 
-/// An array with the same elements, and `item` at the end.
+/// An array with the same elements, and `item` at the end. This copies the array, so a loop that
+/// pushes takes time that grows with the square of the length. `map`, `filter`, and `flat_map` do
+/// not have that cost, because each builds its result in one pass.
 pub fn push[T](items: Array[T], item: T) -> Array[T] {
-  array_concat(items, [item])
+  array_push(items, item)
 }
 
 /// The elements from `from` up to, but not including, `to`. Panics if `from` is larger than `to`,

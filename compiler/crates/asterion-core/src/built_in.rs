@@ -181,11 +181,17 @@ pub enum TextOperation {
     PadStart,
     /// The same for the end (TYP-62).
     PadEnd,
+    /// The text with its first units removed, as many as `start` has, where the text starts with
+    /// `start` (TYP-62).
+    WithoutStart,
+    /// The text with its last units removed, as many as `end` has, where the text ends with `end`
+    /// (TYP-62).
+    WithoutEnd,
 }
 
 impl TextOperation {
     /// All of them.
-    const ALL: [Self; 19] = [
+    const ALL: [Self; 21] = [
         Self::Contains,
         Self::StartsWith,
         Self::EndsWith,
@@ -205,6 +211,8 @@ impl TextOperation {
         Self::Skip,
         Self::PadStart,
         Self::PadEnd,
+        Self::WithoutStart,
+        Self::WithoutEnd,
     ];
 
     /// Its name in code.
@@ -229,6 +237,8 @@ impl TextOperation {
             Self::Skip => "text_skip",
             Self::PadStart => "text_pad_start",
             Self::PadEnd => "text_pad_end",
+            Self::WithoutStart => "text_without_start",
+            Self::WithoutEnd => "text_without_end",
         }
     }
 }
@@ -294,6 +304,8 @@ pub enum BuiltIn {
     /// and has not given to anyone. The array itself is changed, and is the result. Only the
     /// standard library uses this, to build an array in a loop.
     ArrayGrow,
+    /// A copy of an array with an element added at the end (TYP-60).
+    ArrayPush,
     /// An array with the same elements in the opposite order (TYP-60).
     ArrayReverse,
     /// The elements of an array from `from` up to, but not including, `to`, where `from` is not
@@ -361,6 +373,7 @@ impl BuiltIn {
             Self::ArrayFromList,
             Self::ArrayConcat,
             Self::ArrayGrow,
+            Self::ArrayPush,
             Self::ArrayReverse,
             Self::ArraySlice,
             Self::ArraySortBy,
@@ -398,6 +411,7 @@ impl BuiltIn {
             Self::ArrayFromList => "array_from_list".to_owned(),
             Self::ArrayConcat => "array_concat".to_owned(),
             Self::ArrayGrow => "array_grow".to_owned(),
+            Self::ArrayPush => "array_push".to_owned(),
             Self::ArrayReverse => "array_reverse".to_owned(),
             Self::ArraySlice => "array_slice".to_owned(),
             Self::ArraySortBy => "array_sort_by".to_owned(),
