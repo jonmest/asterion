@@ -1,6 +1,7 @@
 //! What the checker finds out about code.
 
 use std::fmt::Write;
+use std::sync::Arc;
 
 use asterion_check::{Checked, Evidence, Ty, TyId};
 use asterion_diag::Severity;
@@ -219,7 +220,7 @@ fn comments_and_other_functions_change_nothing() {
     let f = |project: &Project| {
         let mut bodies = project.bodies.iter();
         let found = bodies.find(|found| project.symbols.text(found.item.name) == "f");
-        found.unwrap().checked.clone()
+        Arc::clone(&found.unwrap().checked)
     };
     assert_eq!(f(&before), f(&after));
     assert_eq!(after.problems().len(), 1);
