@@ -362,12 +362,14 @@ const $ = (() => {
   };
 
   // Waits until the timers that foreign code has started are done, so that what they call belongs
-  // to the test that started them. Only Node says which timers there are.
+  // to the test that started them. Only Node says which timers there are. What waits for a promise
+  // that is ready, as the code after an `await`, runs before the first look at the timers.
   const timersAreDone = async () => {
     const waits = () => {
       const active = globalThis.process?.getActiveResourcesInfo?.() ?? [];
       return active.includes("Timeout") || active.includes("Immediate");
     };
+    await new Promise((done) => (globalThis.setImmediate ?? setTimeout)(done));
     while (waits()) await new Promise((done) => setTimeout(done, 1));
   };
 

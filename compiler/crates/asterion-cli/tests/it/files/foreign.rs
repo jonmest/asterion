@@ -387,3 +387,30 @@ fn a_test_waits_for_its_timers() {
     assert_eq!(String::from_utf8(output.stdout).unwrap(), expected);
     assert_eq!(output.status.code(), Some(1));
 }
+
+const AWAITED: &str = r#"extern "js" from "./page.js" {
+  fn soon(run: kept fn() -> Unit) -> Unit does ()
+}
+
+test "a function that waits for a promise fails" {
+  soon(|| assert(false))
+}
+
+test "the next test passes" {
+  assert(true)
+}
+"#;
+
+// [MOD-23], [FFI-23]
+#[test]
+fn a_test_waits_for_promises_that_are_ready() {
+    let folder = folder::empty("foreign_awaited");
+    fs::write(folder.join("src/main.ast"), AWAITED).unwrap();
+    let page = "export const soon = async (run) => {\n  await null;\n  await null;\n  await \
+                null;\n  run();\n};\n";
+    fs::write(folder.join("src/page.js"), page).unwrap();
+    let output = program::asterion(&["test", folder.to_str().unwrap()]);
+    let expected = "failed main: a function that waits for a promise fails: an assertion does \
+                    not hold\nok main: the next test passes\n1 of 2 tests passed\n";
+    assert_eq!(String::from_utf8(output.stdout).unwrap(), expected);
+}
