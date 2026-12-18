@@ -41,8 +41,6 @@ pub(crate) enum Impossible {
     Loop,
     /// The operation never returns.
     Never(Symbol),
-    /// The code is in a `try` or `handle` inside of the clause.
-    Nested,
 }
 
 impl Checker<'_, '_> {
@@ -159,10 +157,6 @@ impl Checker<'_, '_> {
                 let operation = self.text(operation);
                 let message = format!("`{operation}` never returns, so its clause cannot `resume`");
                 (SpecRule::EFF_13, message)
-            }
-            Impossible::Nested => {
-                let message = "`resume` inside of `try` or another `handle` is not supported yet";
-                (SpecRule::EFF_12, message.to_owned())
             }
         };
         self.fail(rule, node, message)

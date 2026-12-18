@@ -58,7 +58,6 @@ fn k() -> i32 { handle work() { Store.load(_) => { let x: Result[i32, i32] = try
 => main:11 error[EFF-14] `resume`: the condition of an arm cannot `resume`
 => main:12 error[EFF-30] `raise`: the code does not have the effect `Fail`, so this never runs
 => main:13 warning[ARC-21] `x`: `x` is never used; write `_` if that is on purpose
-=> main:13 error[EFF-12] `resume`: `resume` inside of `try` or another `handle` is not supported yet
 
 effect State[S] { fn get() -> S }
 fn both() -> i32 does State[i32], State[Bool] { if State.get() { State.get() } else { 1 } }

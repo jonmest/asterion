@@ -7,7 +7,6 @@ use asterion_spec::SpecRule;
 
 use crate::checker::Checker;
 use crate::code::effects::operations::{Handled, Version};
-use crate::code::effects::resume::Impossible;
 use crate::code::effects::scopes::{Performed, Scope};
 use crate::found::TypeAt;
 use crate::types::mismatch::Want;
@@ -51,9 +50,7 @@ impl Checker<'_, '_> {
             handled: vec![handled],
             is_deferred: false,
         });
-        let ok = self.without_resume(Impossible::Nested, |checker| {
-            checker.expr(value, wanted.map(|(ok, _)| ok))
-        });
+        let ok = self.expr(value, wanted.map(|(ok, _)| ok));
         let Some(Scope::Handler { performed, .. }) = self.scopes.pop() else {
             let error = self.broken(node, "a `try` is lost");
             return self.poison(error);

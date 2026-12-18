@@ -90,9 +90,7 @@ impl<'program> Checker<'program, '_> {
             is_deferred: false,
         });
         let wanted = want.filter(|_| handle.on_return.is_none());
-        let value = self.without_resume(Impossible::Nested, |checker| {
-            checker.expr(handle.value, wanted)
-        });
+        let value = self.expr(handle.value, wanted);
         let Some(Scope::Handler { performed, .. }) = self.scopes.pop() else {
             let error = self.broken(node, "a `handle` is lost");
             return self.poison(error);
@@ -234,7 +232,7 @@ impl<'program> Checker<'program, '_> {
             }) => {
                 let ty = self.scoped(|checker| {
                     checker.only_pattern(pattern, value);
-                    checker.without_resume(Impossible::Nested, |checker| checker.expr(result, want))
+                    checker.expr(result, want)
                 });
                 (result, ty)
             }

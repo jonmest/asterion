@@ -1,0 +1,545 @@
+// `resume` inside of a `try` or another `handle` continues the code that was called with the outer
+// handlers. The inner `try` or `handle` only catches what its own clause does.
+
+import std/async with Async
+import std/clock with Duration
+
+effect Ask { fn ask(x: i32) -> i32 }
+effect Log { fn note(text: String) -> Unit }
+
+fn check(limit: i32, value: i32) -> i32 does Fail[i32] {
+  if value < 0 { Fail.raise(value) } else if value > limit { Fail.raise(value) } else { value }
+}
+
+fn parse(value: i32) -> Result[i32, i32] {
+  if value <= 0 { Err(1) } else { Ok(value) }
+}
+
+test "resume in a try catches its own failure and not the failure of the continued code" {
+  let own = handle { Ask.ask(1) } {
+    Ask.ask(x) => match try {
+      let checked = check(10, x)
+      let done = resume(checked * 10)
+      done + 1
+    } {
+      Ok(total) => total * 2
+      Err(_) => -1
+    }
+  }
+  assert(own == 22)
+
+  let before = handle { Ask.ask(20) } {
+    Ask.ask(x) => match try {
+      let checked = check(10, x)
+      resume(checked)
+    } {
+      Ok(value) => value
+      Err(_) => -1
+    }
+  }
+  assert(before == -1)
+
+  let after = handle { Ask.ask(2) } {
+    Ask.ask(x) => match try {
+      let checked = check(10, x)
+      let rest = resume(0 - checked)
+      check(10, rest)
+    } {
+      Ok(value) => value
+      Err(_) => 99
+    }
+  }
+  assert(after == 99)
+
+  let escaped: Result[i32, i32] = try handle {
+    let a = Ask.ask(5)
+    if a < 0 { Fail.raise(a) }
+    a + 1
+  } {
+    Ask.ask(x) => match try {
+      let checked = check(100, x)
+      resume(0 - checked)
+    } {
+      Ok(value) => value
+      Err(_) => -1
+    }
+  }
+  assert(escaped == Err(-5))
+
+  let handled = handle {
+    let a = Ask.ask(5)
+    if a < 0 { Fail.raise(a) }
+    a + 1
+  } {
+    Ask.ask(x) => match try {
+      let checked = check(100, x)
+      resume(0 - checked)
+    } {
+      Ok(value) => value
+      Err(_) => -1
+    }
+    Fail.raise(error) => 100 - error
+  }
+  assert(handled == 105)
+}
+
+test "resume in a handle runs its own clause and gives the result of the handled code" {
+  let mut notes: Array[String] = []
+  let result = handle { Ask.ask(4) } {
+    Ask.ask(x) => handle {
+      Log.note("asked ${x}")
+      let done = resume(x * 10)
+      done + 2
+    } {
+      Log.note(text) => {
+        notes = notes.push(text)
+        let rest = resume(())
+        rest
+      }
+    }
+  }
+  assert(result == 42)
+  assert(notes == ["asked 4"])
+
+  let returned = handle { Ask.ask(5) } {
+    Ask.ask(x) => handle {
+      Log.note("return ${x}")
+      x + 1
+    } {
+      Log.note(_) => resume(())
+      return value => resume(value * 2)
+    }
+  }
+  assert(returned == 12)
+}
+
+test "resume in a try in the clause of another handle" {
+  let mut seen: Array[String] = []
+  let result = handle { Ask.ask(2) } {
+    Ask.ask(x) => match try {
+      let checked = check(10, x)
+      let inner = handle {
+        Log.note("a")
+        checked + 1
+      } {
+        Log.note(text) => match try {
+          seen = seen.push(text)
+          if text == "" { Fail.raise(1) }
+          let rest = resume(())
+          rest + 1
+        } {
+          Ok(value) => value
+          Err(_) => 99
+        }
+      }
+      resume(inner + 10)
+    } {
+      Ok(value) => value
+      Err(_) => -1
+    }
+  }
+  assert(result == 14)
+  assert(seen == ["a"])
+}
+
+test "resume in nested try and handle inside match and if and loop" {
+  let result = handle { Ask.ask(3) } {
+    Ask.ask(x) => match try {
+      let checked = check(10, x)
+      let inner = match checked {
+        3 => if x == 3 {
+          handle {
+            Log.note("m ${x}")
+            resume(checked * 2)
+          } {
+            Log.note(_) => resume(())
+          }
+        } else {
+          -1
+        }
+        _ => -2
+      }
+      inner + 1
+    } {
+      Ok(value) => value
+      Err(_) => -1
+    }
+  }
+  assert(result == 7)
+
+  let looped = handle { Ask.ask(2) } {
+    Ask.ask(x) => match try {
+      let checked = check(10, x)
+      let rest = resume(checked + 3)
+      let mut sum = 0
+      let mut i = 0
+      while i < rest {
+        i = i + 1
+        sum = sum + i
+      }
+      sum
+    } {
+      Ok(value) => value
+      Err(_) => -1
+    }
+  }
+  assert(looped == 15)
+
+  let inner_try = handle { Ask.ask(5) } {
+    Ask.ask(x) => match try {
+      let checked = check(10, x)
+      match try {
+        let same = check(10, checked + 1)
+        resume(same * 3)
+      } {
+        Ok(value) => value
+        Err(_) => -2
+      }
+    } {
+      Ok(value) => value
+      Err(_) => -1
+    }
+  }
+  assert(inner_try == 18)
+}
+
+test "resume in a try with question mark" {
+  let ok = handle { Ask.ask(4) } {
+    Ask.ask(x) => match try {
+      let checked = parse(x)?
+      resume(checked * 5)
+    } {
+      Ok(value) => value
+      Err(_) => -1
+    }
+  }
+  assert(ok == 20)
+
+  let failed = handle { Ask.ask(0) } {
+    Ask.ask(x) => match try {
+      let checked = parse(x)?
+      resume(checked * 5)
+    } {
+      Ok(value) => value
+      Err(error) => 0 - error
+    }
+  }
+  assert(failed == -1)
+
+  let after = handle { Ask.ask(1) } {
+    Ask.ask(x) => match try {
+      let checked = parse(x)?
+      let rest = resume(0 - checked)
+      parse(rest)?
+    } {
+      Ok(value) => value
+      Err(error) => 0 - error
+    }
+  }
+  assert(after == -1)
+}
+
+test "defer around resume runs in order" {
+  let mut steps: Array[String] = []
+  let result = async.simulate(fn() {
+    handle { Ask.ask(1) } {
+      Ask.ask(x) => {
+        defer {
+          steps = steps.push("clause defer")
+        }
+        let value = match try {
+          defer {
+            steps = steps.push("try defer")
+          }
+          steps = steps.push("try start")
+          let checked = check(10, x)
+          let rest = resume(checked * 10)
+          steps = steps.push("after resume ${rest}")
+          rest
+        } {
+          Ok(value) => value
+          Err(_) => -1
+        }
+        steps = steps.push("clause end ${value}")
+        value
+      }
+    }
+  })
+  assert(result == 10)
+  assert(
+    steps == ["try start", "after resume 10", "try defer", "clause end 10", "clause defer"],
+  )
+}
+
+test "defer order around resume while waiting" {
+  let mut steps: Array[String] = []
+  let result = async.simulate(fn() {
+    handle { Ask.ask(1) } {
+      Ask.ask(x) => {
+        defer {
+          Async.sleep(Duration.millis(1))
+          steps = steps.push("outer defer")
+        }
+        let value = match try {
+          defer {
+            Async.sleep(Duration.millis(1))
+            steps = steps.push("try defer")
+          }
+          Async.sleep(Duration.millis(1))
+          steps = steps.push("start")
+          let checked = check(10, x)
+          resume(checked * 2)
+        } {
+          Ok(value) => value
+          Err(_) => -1
+        }
+        steps = steps.push("end")
+        value
+      }
+    }
+  })
+  assert(result == 2)
+  assert(steps == ["start", "try defer", "end", "outer defer"])
+}
+
+test "waiting try catches its own failure and not the failure of the continued code" {
+  let own = async.simulate(fn() {
+    handle { Ask.ask(20) } {
+      Ask.ask(x) => {
+        Async.sleep(Duration.millis(1))
+        match try {
+          Async.sleep(Duration.millis(1))
+          let checked = check(10, x)
+          resume(checked)
+        } {
+          Ok(value) => value
+          Err(_) => -7
+        }
+      }
+    }
+  })
+  assert(own == -7)
+
+  let after = async.simulate(fn() {
+    handle { Ask.ask(2) } {
+      Ask.ask(x) => {
+        Async.sleep(Duration.millis(1))
+        match try {
+          Async.sleep(Duration.millis(1))
+          let checked = check(10, x)
+          let rest = resume(0 - checked)
+          check(10, rest)
+        } {
+          Ok(value) => value
+          Err(_) => 88
+        }
+      }
+    }
+  })
+  assert(after == 88)
+}
+
+test "resume in try and handle in a clause of a waiting handler without sleeping there" {
+  let mut notes: Array[String] = []
+  let result = async.simulate(fn() {
+    handle {
+      Async.sleep(Duration.millis(1))
+      Ask.ask(4)
+    } {
+      Ask.ask(x) => match try {
+        let checked = check(10, x)
+        handle {
+          Log.note("n ${x}")
+          resume(checked * 10)
+        } {
+          Log.note(text) => {
+            notes = notes.push(text)
+            resume(())
+          }
+        }
+      } {
+        Ok(value) => value
+        Err(_) => -1
+      }
+    }
+  })
+  assert(result == 40)
+  assert(notes == ["n 4"])
+}
+
+test "resume in waiting clauses and nested try and handle inside async.simulate" {
+  let mut steps: Array[String] = []
+  let result = async.simulate(fn() {
+    handle { Ask.ask(3) } {
+      Ask.ask(x) => match try {
+        Async.sleep(Duration.millis(1))
+        let checked = check(10, x)
+        let total = handle {
+          Log.note("in ${x}")
+          resume(checked * 10)
+        } {
+          Log.note(text) => {
+            Async.sleep(Duration.millis(2))
+            steps = steps.push(text)
+            let rest = resume(())
+            rest
+          }
+        }
+        steps = steps.push("got ${total}")
+        total
+      } {
+        Ok(value) => {
+          Async.sleep(Duration.millis(3))
+          steps = steps.push("ok ${value}")
+          value + 1
+        }
+        Err(_) => -1
+      }
+    }
+  })
+  assert(result == 31)
+  assert(steps == ["in 3", "got 30", "ok 30"])
+
+  let escaped: Result[i32, i32] = async.simulate(fn() {
+    try handle {
+      let a = Ask.ask(2)
+      Async.sleep(Duration.millis(1))
+      Fail.raise(a)
+    } {
+      Ask.ask(x) => {
+        Async.sleep(Duration.millis(1))
+        match try {
+          let checked = check(10, x)
+          resume(0 - checked)
+        } {
+          Ok(value) => value + 100
+          Err(_) => -1
+        }
+      }
+    }
+  })
+  assert(escaped == Err(-2))
+}
+
+type Problem = Bad(i32) | Broken deriving (Eq, Debug)
+
+effect Db { fn query(x: i32) -> i32 does Fail[Problem] }
+
+fn check_problem(value: i32) -> i32 does Fail[Problem] {
+  if value < 0 {
+    Fail.raise(Bad(value))
+  } else if value > 100 {
+    Fail.raise(Broken)
+  } else {
+    value
+  }
+}
+
+fn db_work(should_fail: Bool) -> i32 does Db, Fail[Problem] {
+  let first = Db.query(1)
+  let second = Db.query(2)
+  if should_fail { Fail.raise(Broken) }
+  first + second
+}
+
+fn with_db[E](code: fn() -> i32 does (Db, E)) -> i32 does E {
+  handle code() {
+    Db.query(x) => match try {
+      let checked = check_problem(x)
+      if x == 1 {
+        resume(Ok(checked * 10))
+      } else if x == 2 {
+        resume(Ok(checked))
+      } else {
+        resume(Err(Bad(x)))
+      }
+    } {
+      Ok(value) => value
+      Err(_) => -100
+    }
+  }
+}
+
+test "resume in a try for an operation that can fail" {
+  assert(with_db(fn() db_work(false)) == 12)
+  assert(with_db(fn() Db.query(200)) == -100)
+
+  let failure: Result[i32, Problem] = try with_db(fn() Db.query(5))
+  assert(failure == Err(Bad(5)))
+
+  let continued: Result[i32, Problem] = try with_db(fn() db_work(true))
+  assert(continued == Err(Broken))
+}
+
+effect Store {
+  fn put[T: Debug](key: String, value: T) -> Unit
+  fn pick[T](items: Array[T]) -> Option[T]
+}
+
+fn show[X: Debug](value: X) -> String { value.debug() }
+
+fn fill_store() -> Option[String] does Store {
+  Store.put("number", 1)
+  Store.put("text", "two")
+  Store.pick(["x", "y"])
+}
+
+fn keep_store[E](code: fn() -> Option[String] does (Store, E)) -> (Option[String], Array[String])
+  does E {
+  let mut seen: Array[String] = []
+  let result = handle code() {
+    Store.put(key, value) => match try {
+      seen = seen.push("${key}=${show(value)}")
+      if key == "bad" { Fail.raise(1) }
+      resume(())
+    } {
+      Ok(rest) => rest
+      Err(_) => None
+    }
+    Store.pick(items) => match try {
+      if items.len() == 99 { Fail.raise(1) }
+      resume(items.first())
+    } {
+      Ok(value) => value
+      Err(_) => None
+    }
+  }
+  (result, seen)
+}
+
+fn slow_store() -> (Option[String], Array[String]) does Async {
+  let mut seen: Array[String] = []
+  let result = handle fill_store() {
+    Store.put(key, value) => {
+      Async.sleep(Duration.millis(1))
+      match try {
+        seen = seen.push("${key}=${show(value)}")
+        if key == "bad" { Fail.raise(1) }
+        resume(())
+      } {
+        Ok(rest) => rest
+        Err(_) => None
+      }
+    }
+    Store.pick(items) => {
+      Async.sleep(Duration.millis(1))
+      match try {
+        if items.len() == 99 { Fail.raise(1) }
+        resume(items.first())
+      } {
+        Ok(value) => value
+        Err(_) => None
+      }
+    }
+  }
+  (result, seen)
+}
+
+test "resume in a try for an operation with type parameters, also while waiting" {
+  let (result, seen) = keep_store(fill_store)
+  assert(result == Some("x"))
+  assert(seen == ["number=1", "text=\"two\""])
+  let (waited, waited_seen) = async.simulate(slow_store)
+  assert(waited == Some("x"))
+  assert(waited_seen == ["number=1", "text=\"two\""])
+}

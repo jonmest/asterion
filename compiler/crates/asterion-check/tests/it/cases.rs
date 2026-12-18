@@ -171,6 +171,50 @@ fn handlers() {
     assert_snapshot!(report(include_str!("../cases/handlers.txt")));
 }
 
+// [EFF-12], [EFF-14]
+#[test]
+fn resume_twice_through_a_nested_try_is_refused() {
+    let code = "effect Store { fn load(id: i32) -> i32 }\n\
+         fn work() -> i32 does Store { Store.load(1) }\n\
+         fn twice() -> i32 {\n\
+           handle work() {\n\
+             Store.load(x) => match try {\n\
+               let a = resume(x)\n\
+               resume(a + 1)\n\
+             } { Ok(v) => v; Err(_) => 0 }\n\
+           }\n\
+         }\n";
+    let problems = Project::new(code).problems();
+    assert_eq!(problems.len(), 1, "{problems:?}");
+    assert!(
+        problems
+            .first()
+            .is_some_and(|problem| problem.contains("error[EFF-14]")),
+        "{problems:?}"
+    );
+
+    let code = "effect Store { fn load(id: i32) -> i32 }\n\
+         effect Log { fn note(text: String) -> Unit }\n\
+         fn work() -> i32 does Store { Store.load(1) }\n\
+         fn twice() -> i32 {\n\
+           handle work() {\n\
+             Store.load(x) => handle {\n\
+               Log.note(\"a\")\n\
+               let a = resume(x)\n\
+               resume(a + 1)\n\
+             } { Log.note(_) => resume(()) }\n\
+           }\n\
+         }\n";
+    let problems = Project::new(code).problems();
+    assert_eq!(problems.len(), 1, "{problems:?}");
+    assert!(
+        problems
+            .first()
+            .is_some_and(|problem| problem.contains("error[EFF-14]")),
+        "{problems:?}"
+    );
+}
+
 // [EFF-02]
 #[test]
 fn operation_types() {

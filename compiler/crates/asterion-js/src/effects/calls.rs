@@ -255,7 +255,7 @@ impl Code<'_> {
         let state = FrameState {
             around,
             mode: Mode::Waiting,
-            resume: ResumeStyle::Plain,
+            resume: self.resume_style(),
             env: self.env(),
         };
         let part = InnerFunction {
@@ -348,8 +348,22 @@ impl Code<'_> {
         }
         if let Expr::Try { handler, value } = expr {
             let name = self.variable(*handler);
-            if self.yields.contains(*value, self.branch()) {
-                let run = self.generator(Around::Inner, name, *value, depth);
+            let yields = self.yields.contains(*value, self.branch());
+            let through = self.resuming.contains(&id);
+            if yields || through {
+                let mode = if yields { Mode::Waiting } else { self.mode() };
+                let state = FrameState {
+                    around: Around::Inner,
+                    mode,
+                    resume: self.resume_style(),
+                    env: self.env(),
+                };
+                let part = InnerFunction {
+                    parameters: name,
+                    value: *value,
+                    depth,
+                };
+                let run = self.generator_in(state, part);
                 return format!("yield* $.attemptWaiting({run})");
             }
             let run = self.arrow(name, *value, depth);

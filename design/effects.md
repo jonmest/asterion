@@ -22,7 +22,7 @@ The rules are in `spec/04-effects.md` and `spec/10-programs.md`. This page lists
 | A name for several effects: `effect App = Db, Log` | `EFF-37` | done | The name has no type parameters |
 | Types with effects as parameters: `Job[Net]` | `EFF-38` | done | An effect cannot have effects as a parameter, because no rule allows it (`EFF-02` gives effects only types) |
 | `handle` and which handler is used | `EFF-11`, `EFF-16`, `EFF-30`, `EFF-39` | done | |
-| `resume` | `EFF-12`, `EFF-14` | partial | `resume` inside of a `try` or another `handle` in a clause |
+| `resume` | `EFF-12`, `EFF-14` | done | |
 | Stopping code from a handler | `EFF-13` | done | |
 | Saving `resume` for later | `EFF-27`, `EFF-28` | deferred | Tasks (`later/tasks.md`) |
 | `Fail`, `try`, `?` | `EFF-17` to `EFF-19`, `EFF-40` | partial | `option.or_fail(error)` |

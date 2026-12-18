@@ -92,16 +92,22 @@ pub(crate) fn parts(expr: &Expr) -> Vec<ExprId> {
         | Expr::Assign { value, .. }
         | Expr::Loop { body: value, .. }
         | Expr::Return(value)
-        | Expr::Panic(value) => vec![*value],
+        | Expr::Panic(value)
+        | Expr::Try { value, .. } => vec![*value],
+        Expr::Handle {
+            value, on_return, ..
+        } => on_return
+            .iter()
+            .map(|ret| ret.value)
+            .chain([*value])
+            .collect(),
         Expr::Literal(_)
         | Expr::Variable(_)
         | Expr::Function(_)
         | Expr::Value(_)
         | Expr::Break(_)
         | Expr::Continue(_)
-        | Expr::Closure { .. }
-        | Expr::Handle { .. }
-        | Expr::Try { .. } => Vec::new(),
+        | Expr::Closure { .. } => Vec::new(),
     }
 }
 
@@ -111,9 +117,13 @@ struct HandleKind {
     outer: Mode,
     branch: Branch,
     resume: ResumeStyle,
+    through: bool,
 }
 
 fn wrap_handle(call: String, kind: HandleKind) -> String {
+    if kind.through {
+        return format!("yield* {call}");
+    }
     match (kind.resume, kind.outer) {
         (ResumeStyle::Plain, Mode::Plain | Mode::Waiting) => call,
         (ResumeStyle::Tagged, Mode::Waiting) => format!("yield* {call}"),
@@ -134,7 +144,8 @@ impl Code<'_> {
         let (value, on_return) = (*value, *on_return);
         let (space, inside) = (statements::indent(depth), statements::indent(depth + 1));
         let branch = self.branch();
-        let uses_waiting = self.yields.handle_uses_waiting(id, branch);
+        let through = self.resuming.contains(&id);
+        let uses_waiting = self.yields.handle_uses_waiting(id, branch) || through;
         let kind = HandleKind {
             outer: self.mode(),
             branch,
@@ -143,6 +154,7 @@ impl Code<'_> {
             } else {
                 ResumeStyle::Plain
             },
+            through,
         };
         let names = handlers
             .iter()
@@ -192,13 +204,14 @@ impl Code<'_> {
     }
 
     fn handle_part(&self, part: InnerFunction<'_>, mode: Mode, env: WaitEnv) -> String {
+        let through = self.resuming.contains(&part.value);
         let state = FrameState {
             around: Around::Inner,
             mode,
-            resume: ResumeStyle::Plain,
+            resume: self.resume_style(),
             env,
         };
-        if mode.is_waiting() {
+        if mode.is_waiting() || through {
             format!("$.waiting({})", self.generator_in(state, part))
         } else {
             self.arrow_in(state, part)
