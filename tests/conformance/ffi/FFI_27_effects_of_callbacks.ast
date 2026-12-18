@@ -1,0 +1,65 @@
+// A function that JavaScript calls uses the handlers around the call of the foreign function that
+// got it, while that call runs (FFI-27).
+
+effect Counter { fn next() -> i32 }
+
+effect Log { fn write(text: String) -> Unit }
+
+extern "js" from "./page.js" {
+  fn call_now(run: kept fn(i32) -> i32 does Counter) -> i32 does Counter
+  fn call_later(run: kept fn(i32) -> i32 does Counter) -> Unit does Counter
+  fn call_swallowing(run: kept fn(i32) -> Unit does Fail[String]) -> Unit does Fail[String]
+  fn call_made(make: kept fn() -> fn() -> i32 does Counter does Counter) -> i32 does Counter
+  fn call_failing(run: kept fn(i32) -> Unit does (Log, Fail[String])) -> Unit does Log, Fail[String]
+}
+
+fn counting(body: fn() -> i32 does Counter) -> i32 {
+  let mut count = 0
+  handle body() {
+    Counter.next() => {
+      count = count + 1
+      resume(count)
+    }
+  }
+}
+
+fn add_next(number: i32) -> i32 does Counter { number + Counter.next() }
+
+test "a function that JavaScript calls uses the handler around the call" {
+  assert(counting(fn() call_now(add_next) + call_now(add_next)) == 5)
+}
+
+test "a function that a function of JavaScript returned uses the same handler" {
+  assert(counting(fn() call_made(fn() fn() Counter.next())) == 3)
+}
+
+fn refuse(number: i32) -> Unit does Log, Fail[String] {
+  defer Log.write("deferred")
+  Fail.raise("refused ${number}")
+}
+
+test "a failure passes through JavaScript to the `try` around the call" {
+  let mut written = ""
+  let found = handle try call_failing(refuse) {
+    Log.write(text) => {
+      written = "${written}${text}"
+      resume(())
+    }
+  }
+  assert(found == Err("refused 1") && written == "deferred")
+}
+
+fn start_later() -> i32 does Counter {
+  call_later(add_next)
+  0
+}
+
+// panics: `Counter` has no handler: foreign code called a function after `call_later` returned, and the handlers of the program around that call answer only while it runs
+test "a handler of the program does not answer after the call" {
+  assert(counting(start_later) == 0)
+}
+
+// panics: foreign code went on after a failure of the program passed through it
+test "JavaScript cannot catch a failure" {
+  let _ = try call_swallowing(fn(number) Fail.raise("refused ${number}"))
+}

@@ -2,6 +2,7 @@
 
 use asterion_resolve::{ParamId, Payload, Primitive, Signature, TypeDefinition, TypeId, Variant};
 use asterion_span::{ItemId, Symbol};
+use asterion_spec::SpecRule;
 
 use crate::context::Context;
 use crate::types::ty::{Function, Ty, TyId, Types};
@@ -95,8 +96,11 @@ pub(crate) enum NoShape {
     Opaque,
     /// A type that a trait chooses, as `T.Item`.
     Associated,
-    /// A function that foreign code calls has effects.
-    Effects,
+    /// A function that foreign code calls waits (FFI-27).
+    Waits,
+    /// A function that foreign code calls has an effect that the function from foreign code that
+    /// gets it does not have (FFI-27).
+    NotInRow,
     /// A function from foreign code has effects other than `IO` (FFI-22).
     ForeignEffects,
     /// `Option[Unit]` or `Option[Option[T]]`, where `null` would stand for two values.
@@ -108,6 +112,20 @@ pub(crate) enum NoShape {
 }
 
 impl NoShape {
+    /// The rule that it breaks.
+    pub(crate) fn rule(self) -> SpecRule {
+        match self {
+            Self::Waits | Self::NotInRow => SpecRule::FFI_27,
+            Self::ForeignEffects
+            | Self::Never
+            | Self::Opaque
+            | Self::Associated
+            | Self::Ambiguous
+            | Self::NotGiven
+            | Self::Broken => SpecRule::FFI_23,
+        }
+    }
+
     /// The message about it. `None` if nothing is to report.
     pub(crate) fn message(self) -> Option<String> {
         let message = match self {
@@ -123,12 +141,19 @@ impl NoShape {
             Self::Never => "values of the type `Never` from foreign code are",
             Self::Associated => "types that a trait chooses in foreign functions are",
             Self::Opaque => "`opaque` types from foreign code are",
-            Self::Effects => "effects in functions that foreign code calls are",
+            Self::Waits => {
+                "foreign code cannot call a function that waits, because the function would go on \
+                 after foreign code got its result, outside of every `async.scope`"
+            }
+            Self::NotInRow => {
+                "foreign code can call this function while the function that gets it runs, so the \
+                 row of that function needs every effect of this one"
+            }
             Self::Broken => return None,
         };
         let finished = matches!(
             self,
-            Self::NotGiven | Self::ForeignEffects | Self::Ambiguous
+            Self::NotGiven | Self::ForeignEffects | Self::Ambiguous | Self::Waits | Self::NotInRow
         );
         Some(if finished {
             message.to_owned()
@@ -167,15 +192,23 @@ pub(crate) struct Shapes<'program, 'state> {
     /// The type parameters that foreign code gets values of. Only these can come back from it
     /// (FFI-23).
     pub(crate) given: Vec<ParamId>,
+    /// The row of the function from foreign code that gets the functions that are looked at now:
+    /// the foreign function itself, or a function that came from foreign code. A function that goes
+    /// to foreign code can only have these effects (FFI-27).
+    pub(crate) allowed: TyId,
+    /// The effects of the functions that go to foreign code with the foreign function itself, other
+    /// than `IO`. They are allowed in its row (FFI-22).
+    pub(crate) passed: Vec<ItemId>,
 }
 
 impl<'program, 'state> Shapes<'program, 'state> {
-    /// For a foreign function with these types of parameters.
+    /// For a foreign function with these types of parameters and this row.
     pub(crate) fn new(
         context: &'state Context<'program>,
         types: &'state mut Types,
         item: ItemId,
         parameters: &[TyId],
+        row: TyId,
     ) -> Self {
         let mut shapes = Self {
             context,
@@ -185,6 +218,8 @@ impl<'program, 'state> Shapes<'program, 'state> {
             defined: Vec::new(),
             visited: Vec::new(),
             given: Vec::new(),
+            allowed: row,
+            passed: Vec::new(),
         };
         // A function gives its result only if foreign code can call it, which can need a value
         // that another parameter gives. So the parameters are read until nothing is added.
@@ -408,21 +443,30 @@ impl Shapes<'_, '_> {
     /// gets them from the program.
     fn function(&mut self, function: &Function, way: Way) -> Result<Shape, NoShape> {
         let problem = match way {
-            Way::Out => problem_of_effects(self.types, function.row),
+            Way::Out => self.problem_of_effects(function.row),
             Way::In => self.problem_of_foreign_effects(function.row),
         };
         if let Some(problem) = problem {
             return Err(problem);
         }
-        let mut parameters = Vec::new();
-        for parameter in &function.parameters {
-            parameters.push(self.of(*parameter, way.back())?);
+        // Foreign code calls a function that it gets from this one with the handlers of this call.
+        let allowed = self.allowed;
+        if way == Way::In {
+            self.allowed = function.row;
         }
+        let parameters = self.parameters(&function.parameters, way.back());
+        self.allowed = allowed;
+        let parameters = parameters?;
         let result = self.of(function.result, way)?;
         Ok(Shape::Function(Box::new(FunctionShape {
             parameters,
             result,
         })))
+    }
+
+    fn parameters(&mut self, parameters: &[TyId], way: Way) -> Result<Vec<Shape>, NoShape> {
+        let parameters = parameters.iter().map(|parameter| self.of(*parameter, way));
+        parameters.collect()
     }
 
     /// The names and types of the fields of a variant. Fields without a name are called `_0`, `_1`,
@@ -439,28 +483,6 @@ impl Shapes<'_, '_> {
             Payload::Labeled(fields) => fields.iter().map(|field| (field.name, field.ty)).collect(),
         }
     }
-
-    /// A function from foreign code can have only `IO`, as a foreign function (FFI-22).
-    fn problem_of_foreign_effects(&self, row: TyId) -> Option<NoShape> {
-        let effects = match self.types.get(row) {
-            Ty::Row(row) if row.rest.is_none() => &row.effects,
-            Ty::Error(_) => return Some(NoShape::Broken),
-            Ty::Row(_)
-            | Ty::Primitive(_)
-            | Ty::Array(_)
-            | Ty::Named(..)
-            | Ty::Param(_)
-            | Ty::Associated(_)
-            | Ty::Tuple(_)
-            | Ty::Function(_)
-            | Ty::Effect(..)
-            | Ty::Variable(_) => return Some(NoShape::ForeignEffects),
-        };
-        let mut effects = effects.iter().map(|effect| self.types.get(*effect));
-        let is_io =
-            |effect: &Ty| matches!(effect, Ty::Effect(item, _) if self.context.is_io(*item));
-        (!effects.all(is_io)).then_some(NoShape::ForeignEffects)
-    }
 }
 
 /// The types that a variant is written with.
@@ -470,16 +492,4 @@ fn types_in(payload: &Payload) -> Vec<TypeId> {
         Payload::Positional(types) => types.clone(),
         Payload::Labeled(fields) => fields.iter().map(|field| field.ty).collect(),
     }
-}
-
-/// A function that foreign code calls can have no effects. Effects with a mistake were reported.
-fn problem_of_effects(types: &Types, row: TyId) -> Option<NoShape> {
-    let row = types.get(row);
-    if matches!(row, Ty::Row(row) if row.effects.is_empty()) {
-        return None;
-    }
-    if matches!(row, Ty::Error(_)) {
-        return Some(NoShape::Broken);
-    }
-    Some(NoShape::Effects)
 }

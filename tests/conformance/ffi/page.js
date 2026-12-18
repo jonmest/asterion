@@ -22,3 +22,14 @@ export const keep_array = (items) => {
   keptArray = items;
 };
 export const kept_array = () => keptArray;
+export const call_now = (run) => run(1);
+export const call_later = (run) => {
+  setTimeout(() => run(1), 1);
+};
+export const call_swallowing = (run) => {
+  try {
+    run(1);
+  } catch {}
+};
+export const call_made = (make) => make()() + make()();
+export const call_failing = (run) => run(1);

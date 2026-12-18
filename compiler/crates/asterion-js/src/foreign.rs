@@ -3,10 +3,12 @@
 use asterion_core::{FieldShape, Foreign, FunctionShape, Shape, VariantShape, Variants};
 
 use crate::code::statements::Shared;
+use crate::effects::calls::HANDLERS;
 use crate::values;
 
 /// Imports a function of foreign code. The function around it keeps the handlers of the program and
-/// the result to itself, because the foreign function has neither. The runtime checks what foreign
+/// the result to itself, because the foreign function has neither. The functions that foreign code
+/// gets use the handlers of the call (FFI-27). The runtime checks what foreign
 /// code returns, and changes what it gets, with shapes that are made at the first call.
 pub(crate) fn import(function: &Foreign, shared: &Shared, folder: &str) -> String {
     let name = shared.functions.get(&function.id);
@@ -26,16 +28,16 @@ pub(crate) fn import(function: &Foreign, shared: &Shared, folder: &str) -> Strin
         shapes.text(&function.result),
     );
     let names = (0..function.parameters.len()).map(|position| format!("_{position}"));
-    let parameters = names.collect::<Vec<_>>().join(", ");
-    let arguments = if parameters.is_empty() {
-        String::new()
+    let values = names.collect::<Vec<_>>().join(", ");
+    let parameters = if values.is_empty() {
+        HANDLERS.to_owned()
     } else {
-        format!(", {parameters}")
+        format!("{values}, {HANDLERS}")
     };
     format!(
         "import {{ {imported} as {name}$js }} from {file};\nlet {name}$border;\nfunction \
-         {name}({parameters}) {{ return $.foreign.call({name}$border ??= {border}, \
-         {name}$js{arguments}); }}\n"
+         {name}({parameters}) {{ return $.foreign.call({name}$border ??= {border}, {name}$js, \
+         [{values}], {HANDLERS}); }}\n"
     )
 }
 

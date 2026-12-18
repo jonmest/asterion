@@ -147,6 +147,10 @@ const $ = (() => {
 
   // Marks a function as a generator, or attaches its generator to a plain function.
   const waits = Symbol("waits");
+  // Marks a handler of the runtime, which stays while foreign code can call the program (FFI-27).
+  const lasting = Symbol("lasting");
+  // Leads from a real handler that waits to the one that blocks.
+  const blocking = Symbol("blocking");
   const waiting = (fn) => {
     fn[waits] = true;
     return fn;
@@ -1590,17 +1594,11 @@ const $ = (() => {
   // Stops a wait of `main` that a panic in foreign code has ended.
   let cancelWait = () => {};
 
-  // What happens with a panic in a function that foreign code calls later. A test run replaces it.
-  let reportLate = (message) => {
+  // What happens with a panic in a function that foreign code calls later, or with a failure that
+  // reaches the handler of `main` there (FFI-27). A test run replaces it.
+  let reportLate = (found) => {
     cancelWait();
-    abortAllStreams();
-    closeOpenFiles();
-    closeOpenNet();
-    closeOpenHttp();
-    stopInput();
-    printRest();
-    console.error(`panic: ${message}`);
-    setExitCode(101);
+    report(found);
   };
 
   // Waits until the timers that foreign code has started are done, so that what they call belongs
@@ -1669,10 +1667,11 @@ const $ = (() => {
       try {
         return run(...values);
       } catch (error) {
-        const message = panicText(error);
-        if (message === undefined) throw error;
+        // Only the handler of `main` for `Fail` can stop code in a later call (FFI-27).
+        const found = error instanceof Stop ? error.value : { panic: panicText(error) };
+        if (found.panic === undefined && !(error instanceof Stop)) throw error;
         hasPanicked = true;
-        reportLate(message);
+        reportLate(found);
         return undefined;
       } finally {
         isRunning = false;
@@ -1721,11 +1720,10 @@ const $ = (() => {
     defined: (place) => ({ kind: "defined", place }),
     // What the program knows about one foreign function.
     border: (name, defined, parameters, result) => ({ name, defined, parameters, result }),
-    // Calls a foreign function with the values of the program, and checks what it returns.
-    call: (border, run, ...values) => {
-      const passed = border.parameters.map((shape, position) => give(border, shape, values[position]));
-      return returned(border, border.result, run(...passed), "returned");
-    },
+    // Calls a foreign function with the values of the program and the handlers around the call,
+    // and checks what it returns.
+    call: (border, run, values, handlers) =>
+      callForeign(border, { parameters: border.parameters, result: border.result }, run, values, handlers),
   };
   for (const type of Object.keys(integers)) foreign[type] = foreignInteger(type);
   const resolve = (border, shape) => {
@@ -1834,8 +1832,8 @@ const $ = (() => {
     back();
     return taken;
   };
-  // A value that the program passes to foreign code.
-  const give = (border, shape, value) => {
+  // A value that the program passes to foreign code during the call `passing`.
+  const give = (border, shape, value, passing) => {
     if (shape.kind === "any") return value;
     const one = (shape, value, later) => {
       switch (shape.kind) {
@@ -1872,27 +1870,83 @@ const $ = (() => {
           return variant;
         }
         case "function":
-          return toForeignFunction(border, shape, value);
+          return toForeignFunction(border, shape, value, passing);
       }
     };
     return build(border, [[shape, value, null, "value"]], one);
+  };
+  // Calls a function of foreign code. The functions that it gets use the handlers around this call
+  // (FFI-27). A failure that passes through foreign code to a handler of the program has to reach
+  // it: foreign code that catches it does not go on.
+  const callForeign = (border, shape, run, values, handlers, did = "returned") => {
+    const passing = { name: border.name, handlers, isRunning: true, escaped: undefined };
+    let result;
+    try {
+      const passed = shape.parameters.map((parameter, position) => give(border, parameter, values[position], passing));
+      result = run(...passed);
+    } catch (error) {
+      if (error === passing.escaped) passing.escaped = undefined;
+      throw error;
+    } finally {
+      passing.isRunning = false;
+    }
+    if (passing.escaped !== undefined) panic("foreign code went on after a failure of the program passed through it");
+    return returned(border, shape.result, result, did);
   };
   // A function from foreign code. What the program calls it with is passed as any other value, and
   // what it returns is checked.
   const fromForeignFunction = (border, shape, run) =>
     (...values) => {
-      const passed = shape.parameters.map((parameter, position) => give(border, parameter, values[position]));
-      return returned(border, shape.result, run(...passed), "gave a function that returned");
+      const handlers = values[shape.parameters.length];
+      return callForeign(border, shape, run, values, handlers, "gave a function that returned");
     };
   // A function of the program that foreign code gets. What foreign code calls it with is checked.
-  const toForeignFunction = (border, shape, run) =>
+  const toForeignFunction = (border, shape, run, passing) =>
     called((...values) => {
       const taken = shape.parameters.map((parameter, position) => {
         const value = take(border, parameter, values[position], "called a function with");
         back();
         return value;
       });
-      return give(border, shape.result, run(...taken));
+      try {
+        return give(border, shape.result, run(...taken, handlersFor(passing, passing.handlers)), passing);
+      } catch (error) {
+        if (error instanceof Stop && passing.isRunning) passing.escaped = error;
+        throw error;
+      }
+    });
+  // The handlers that a function that foreign code calls gets (FFI-27). A handler of the runtime
+  // stays; one of a `handle` of the program answers only while the call that passed the function
+  // runs. Foreign code cannot wait for an operation, so a real handler that can wait is replaced by
+  // one that blocks, and an operation that still waits is a panic.
+  const handlersFor = (passing, handlers) => {
+    if (handlers === undefined || handlers === null) return handlers;
+    return new Proxy(handlers, {
+      get: (all, key) => {
+        const found = all[key];
+        if (typeof found !== "object" || found === null) return found;
+        // A mark leads to the handlers of a caller.
+        if (typeof key === "symbol") return handlersFor(passing, found);
+        return handlerFor(passing, key, found);
+      },
+    });
+  };
+  const handlerFor = (passing, key, handler) =>
+    new Proxy(handler, {
+      get: (operations, name) => {
+        const found = operations[name];
+        if (typeof found !== "function" || typeof name === "symbol") return found;
+        return (...values) => {
+          if (!passing.isRunning && !handler[lasting]) {
+            panic(`\`${key}\` has no handler: foreign code called a function after \`${passing.name}\` returned, and the handlers of the program around that call answer only while it runs`);
+          }
+          const operation = (handler[blocking] ?? handler)[name];
+          if (operation[waits] !== true) return operation(...values);
+          const step = operation(...values).next();
+          if (!step.done) panic(`\`${key}.${name}\` waits, which a function that foreign code calls cannot do`);
+          return step.value;
+        };
+      },
     });
 
   // The answers of an operation that can fail (EFF-44).
@@ -3325,6 +3379,10 @@ const $ = (() => {
     },
     IO: {},
   };
+  for (const handler of Object.values(system)) handler[lasting] = true;
+  for (const handler of [systemConsoleWaiting, systemFilesWaiting]) handler[lasting] = true;
+  systemConsoleWaiting[blocking] = system.Console;
+  systemFilesWaiting[blocking] = system.Files;
 
   // A failure that a request function of a web server raised, caught before its outer handler.
   class HttpFailure {
@@ -3593,6 +3651,7 @@ const $ = (() => {
         return main((text) => ({
           raise: (error) => handler.raise(text(error)),
           format: (error) => text(error),
+          [lasting]: true,
         }));
       });
       report(found);
@@ -3607,6 +3666,7 @@ const $ = (() => {
           throw new Stop(owner, { error: text(error) });
         },
         format: (error) => text(error),
+        [lasting]: true,
       });
       let running;
       isRunning = true;
@@ -3701,8 +3761,8 @@ const $ = (() => {
       let passed = 0;
       for (const { name, effects = [], run } of tests) {
         let found = problem((fail) => run(Object.fromEntries(effects.map((key) => [key, fail]))));
-        reportLate = (message) => {
-          found ??= { panic: message };
+        reportLate = (late) => {
+          found ??= late;
         };
         const seconds = 5;
         if (!(await timersAreDone(seconds * 1000))) {

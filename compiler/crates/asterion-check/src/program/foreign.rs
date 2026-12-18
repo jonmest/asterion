@@ -44,8 +44,8 @@ pub(crate) fn check(
             .error(Report::new(SpecRule::FFI_01, place, message));
         return;
     }
-    check.effects(function);
-    check.types(function);
+    let passed = check.types(function);
+    check.effects(function, &passed);
 }
 
 fn problem_of_source(foreign: &Foreign) -> Option<String> {
@@ -83,39 +83,45 @@ impl Check<'_, '_> {
         self.diagnostics.error(Report::new(rule, place, message));
     }
 
-    /// Foreign code knows nothing about the handlers of the program (FFI-22).
-    fn effects(&mut self, function: &FunctionSignature) {
+    /// Foreign code knows nothing about the handlers of the program, but the functions that it gets
+    /// use those around the call (FFI-22, FFI-27). `passed` are the effects of these functions.
+    fn effects(&mut self, function: &FunctionSignature, passed: &[ItemId]) {
         let mut effects = function.effects.effects.iter();
-        let other = effects.find(|effect| !self.context.is_io(effect.effect));
-        let message = "a foreign function can have only the effect `IO`";
+        let allowed = |effect: ItemId| self.context.is_io(effect) || passed.contains(&effect);
+        let other = effects.find(|effect| !allowed(effect.effect));
         if let Some(other) = other {
+            let message = "a foreign function can have only the effect `IO` and the effects of the \
+                           functions that it passes to foreign code";
             self.report(SpecRule::FFI_22, other.node, message);
         } else if let Some(variable) = function.effects.variable {
             let generic = self.signature.generics.get(variable.position());
             let node = generic.map_or(NodeId::ROOT, |generic| generic.node);
-            self.report(SpecRule::FFI_22, node, message);
+            let message = "type parameters for effects in foreign functions are";
+            self.report(SpecRule::FFI_27, node, written::not_supported(message));
         }
     }
 
     /// Values that come from foreign code are checked while the program runs, which works only for
-    /// some types (FFI-23).
-    fn types(&mut self, function: &FunctionSignature) {
+    /// some types (FFI-23). Returns the effects of the functions that go to foreign code.
+    fn types(&mut self, function: &FunctionSignature) -> Vec<ItemId> {
         let (mut types, found) = read(self.item, self.signature, function, self.context);
-        let mut shapes = Shapes::new(self.context, &mut types, self.item, &found.parameters);
+        let parameters = &found.parameters;
+        let mut shapes = Shapes::new(self.context, &mut types, self.item, parameters, found.row);
         if let Err(problem) = shapes.of(found.result, Way::In)
             && let Some(message) = problem.message()
         {
             let node = self.signature.types[function.result].node;
-            self.report(SpecRule::FFI_23, node, message);
+            self.report(problem.rule(), node, message);
         }
         for (parameter, ty) in function.parameters.iter().zip(&found.parameters) {
             if let Err(problem) = shapes.of(*ty, Way::Out)
                 && let Some(message) = problem.message()
             {
                 let node = self.signature.types[parameter.ty].node;
-                self.report(SpecRule::FFI_23, node, message);
+                self.report(problem.rule(), node, message);
             }
         }
+        shapes.passed
     }
 }
 
@@ -158,7 +164,7 @@ pub fn shapes_of_foreign(
         return None;
     };
     let (mut types, found) = read(item, signature, function, context);
-    let mut shapes = Shapes::new(context, &mut types, item, &found.parameters);
+    let mut shapes = Shapes::new(context, &mut types, item, &found.parameters, found.row);
     let result = shapes.of(found.result, Way::In).ok()?;
     let mut parameters = Vec::new();
     for parameter in &found.parameters {

@@ -6,8 +6,8 @@ use asterion_span::ItemId;
 
 use crate::ty::{Float, Integer};
 
-/// A function of foreign code. Calls look like those of any other function, but it cannot use
-/// handlers.
+/// A function of foreign code. Calls look like those of any other function. It cannot use handlers,
+/// but the functions that it gets use those of the call (FFI-27).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Foreign {
     /// What calls refer to.

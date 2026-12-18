@@ -100,6 +100,7 @@ The system handles these effects when a program runs. "Yes" means that the effec
 | | Channels and replies | `channel`, `send`, `receive`, `close`, `reply` | `EFF-23`, `EFF-42` | deferred | The same |
 | | Cancel long calculations | `check` | `EFF-36` | deferred | The same |
 | `IO` | Mark calls to C and JavaScript | none (`PRG-08`) | `FFI-01` to `FFI-04` | partial | The same as above |
+| | Functions that JavaScript calls, with the handlers around the call that passed them | | `FFI-27` | partial | Not with `Async`, and not with a type parameter for effects in the row of an `extern` declaration |
 
 ## 5. Other Effects of the Standard Library
 These are ordinary effects. A handler function connects them to a system effect (`PRG-09`).
