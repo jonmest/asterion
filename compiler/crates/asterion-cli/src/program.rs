@@ -45,7 +45,7 @@ pub(crate) fn compile_as(
     let Some(found) = find(path, mode, err)? else {
         return Ok(None);
     };
-    let version = found.first().and_then(|package| package.version);
+    let version = found.first().and_then(|package| package.version.clone());
     let mut packages = Vec::new();
     let mut places = Vec::new();
     let trusted = found.first().map(|package| package.trusted.clone());

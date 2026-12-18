@@ -12,7 +12,7 @@
   ```
   A path is relative to the directory of the file. The name of a dependency SHALL be the `name` of the package at its path. A directory without `asterion.toml` is a package without a name and without dependencies. A package that is reached by two paths is one package. Two different packages with the same name in one program are an error, and so are packages that depend on each other in a circle. A key that no rule describes is an error.
 
-  A version is three numbers. Which of them a change to the package raises is in `[PKG-14]`. The version MAY be left out, except in a package that comes from Git (`[PKG-13]`).
+  A version is three numbers. Which of them a change to the package raises is in `[PKG-14]`. A version that is not finished MAY have a tag after `-`, such as `2.0.0-beta.1`. It comes before the version without the tag. Tags are compared part by part, numbers by their value and before text. The version MAY be left out, except in a package that comes from Git (`[PKG-13]`).
 - **[PKG-02]** Package names follow the rules for module names (`[LEX-07]`). `std` is not a name for a package.
 
 ## 2. Importing from Packages
@@ -52,5 +52,5 @@
 
   A change that the compiler cannot show to be harmless counts as a change of the first number. The names of parameters are part of a function, because a call can use them (`[EXP-08]`). The names of type parameters and the order of the effects in a row are not. An implementation is a public declaration if other packages can name its trait and its type.
 
-  After a change of the first number, the first number goes up, and the other two are 0. After a change of the second number, the second one goes up, and the third is 0. Before `1.0.0`, each number does the work of the one in front of it: `0.4.2` becomes `0.5.0` after a change of the first number, and `0.4.3` after one of the second.
+  After a change of the first number, the first number goes up, and the other two are 0. After a change of the second number, the second one goes up, and the third is 0. Before `1.0.0`, each number does the work of the one in front of it: `0.4.2` becomes `0.5.0` after a change of the first number, and `0.4.3` after one of the second. A version with a tag promises nothing until it is finished: from `2.0.0-beta.1` to another version with the numbers `2.0.0`, every change is allowed. Compared with other versions, it counts as its three numbers.
 - **[PKG-17]** **Updates are compared:** When `asterion update` moves a package from Git to another commit, it compares the two commits by the table of `[PKG-14]`, and lists each change with the number it needs. If the package changed more than its two versions say, nothing is updated. `asterion update --accept <name>` updates such a package anyway.

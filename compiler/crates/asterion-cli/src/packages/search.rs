@@ -169,7 +169,9 @@ impl Search {
         let manifest = read(&file)?;
         let name = manifest.as_ref().map(|manifest| manifest.name.clone());
         let trusted = manifest.as_ref().map(|manifest| manifest.trusted.clone());
-        let version = manifest.as_ref().and_then(|manifest| manifest.version);
+        let version = manifest
+            .as_ref()
+            .and_then(|manifest| manifest.version.clone());
         self.check_name(name.as_deref(), shown)?;
         let index = self.packages.len();
         self.known.insert(folder.to_owned(), index);
@@ -228,7 +230,7 @@ impl Search {
         let package = self.packages.get(index);
         if let Some((commit, checkout)) = fetched {
             // Without a version, nobody could see what a later commit promises (PKG-17).
-            let version = package.and_then(|package| package.version);
+            let version = package.and_then(|package| package.version.clone());
             let version = version.ok_or_else(|| PackageError::NoVersion {
                 from: from.to_owned(),
                 name: wanted.name.clone(),

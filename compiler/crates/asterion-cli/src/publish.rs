@@ -7,7 +7,7 @@ use std::process::ExitCode;
 use asterion_compile::{Change, Number, Surface};
 
 use crate::packages::lock::Mode;
-use crate::packages::version::Version;
+use crate::packages::version::{Numbers, Version};
 use crate::program;
 
 /// A state of a package: what other packages see of it, and the version that it says.
@@ -26,10 +26,11 @@ pub(crate) struct Comparison {
 impl Comparison {
     /// The lowest version that the changes allow, if the package says a lower one (PKG-14).
     /// `None` also if one of the states has no version, because there is nothing to check then.
-    pub(crate) fn needed(&self) -> Option<Version> {
+    pub(crate) fn needed(&self) -> Option<Numbers> {
         let number = asterion_compile::number(&self.changes);
-        let least = self.before?.least_after(number);
-        (self.now? < least).then_some(least)
+        let (before, now) = (self.before.as_ref()?, self.now.as_ref()?);
+        let least = before.least_after(number, now)?;
+        (now.numbers() < least).then_some(least)
     }
 
     /// Writes each change with the number that it needs.
@@ -46,7 +47,7 @@ pub(crate) fn state(path: &Path, mode: Mode, err: &mut impl Write) -> io::Result
     let Some(compiled) = program::compile_as(path, mode, err)? else {
         return Ok(None);
     };
-    let version = compiled.version;
+    let version = compiled.version.clone();
     let surface = compiled.compilation.surface;
     Ok(surface.map(|surface| State { surface, version }))
 }
@@ -55,8 +56,8 @@ pub(crate) fn state(path: &Path, mode: Mode, err: &mut impl Write) -> io::Result
 pub(crate) fn compare(now: &State, before: &State) -> Comparison {
     Comparison {
         changes: now.surface.changes_since(&before.surface),
-        before: before.version,
-        now: now.version,
+        before: before.version.clone(),
+        now: now.version.clone(),
     }
 }
 
@@ -65,7 +66,7 @@ pub(crate) struct TooLow {
     pub(crate) lower: Version,
     pub(crate) higher: Version,
     /// What the higher one has to be at least.
-    pub(crate) least: Version,
+    pub(crate) least: Numbers,
 }
 
 /// Whether the versions of two states of a package fit what changed between them, whichever of
@@ -78,8 +79,8 @@ pub(crate) fn too_low(one: &State, other: &State) -> Option<TooLow> {
     };
     let least = compare(higher, lower).needed()?;
     Some(TooLow {
-        lower: lower.version?,
-        higher: higher.version?,
+        lower: lower.version.clone()?,
+        higher: higher.version.clone()?,
         least,
     })
 }
@@ -110,7 +111,7 @@ pub(crate) fn check(
         }
     }
     comparison.list(out)?;
-    let (Some(before), Some(now)) = (comparison.before, comparison.now) else {
+    let (Some(before), Some(now)) = (&comparison.before, &comparison.now) else {
         return Ok(ExitCode::SUCCESS);
     };
     if let Some(least) = comparison.needed() {

@@ -98,7 +98,7 @@ impl Display for ManifestError {
             Self::Number(version) => write!(
                 f,
                 "`{version}` cannot be the version of a package: a version is three numbers, \
-                 such as `1.4.0`"
+                 such as `1.4.0`, and optionally a tag, such as `1.4.0-beta.1`"
             ),
             Self::Version(name) => write!(
                 f,
