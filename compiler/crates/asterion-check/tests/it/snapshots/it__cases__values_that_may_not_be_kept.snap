@@ -38,9 +38,6 @@ fn number(count: local i32) -> i32 { count }
 => main:16 error[MODE-05] `tx`: `tx` is `local`, so it cannot be returned
 => main:17 error[MODE-05] `tx`: `tx` is `local`, so it cannot be passed to a parameter that may keep it
 => main:18 error[MODE-05] `tx`: `tx` is `local`, so it cannot be put into another value
-=> main:19 error[MODE-05] `tx`: `tx` is `local`, so it cannot be used where any value can be kept
-=> main:19 error[MODE-05] `other`: `other` is `local`, so it cannot be used where any value can be kept
-=> main:20 error[MODE-05] `count`: `count` is `local`, so it cannot be used where any value can be kept
 => main:21 error[MODE-05] `tx`: `tx` is `local`, so it cannot be put into another value
 => main:22 error[MODE-05] `count`: `count` is `local`, so it cannot be returned
 

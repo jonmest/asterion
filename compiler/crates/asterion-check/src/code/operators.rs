@@ -198,6 +198,7 @@ impl Checker<'_, '_> {
         for demand in mem::take(&mut self.demands) {
             if self.demand(demand).is_ok() {
                 self.use_trait(demand);
+                self.note_what_is_given_back(demand);
             }
         }
     }
@@ -222,6 +223,19 @@ impl Checker<'_, '_> {
             node: self.node(id),
         };
         self.record_function(id, used);
+    }
+
+    /// An operator for numbers that are built in makes a new number, and a comparison or a text
+    /// cannot hold what it reads. Only arithmetic of another type can give an operand back, so only
+    /// there a `local` operand would be kept (MODE-05).
+    fn note_what_is_given_back(&mut self, Demand { ability, ty, id }: Demand) {
+        let gives_back = match ability {
+            Ability::Arithmetic(_) | Ability::Negation => has_traits(self.unifier.get(ty)),
+            Ability::Equality | Ability::Order | Ability::Display => false,
+        };
+        if gives_back {
+            self.found.passed.gives_back.insert(id);
+        }
     }
 
     /// Reports an operator that does not work for a type, and returns the type of the error.

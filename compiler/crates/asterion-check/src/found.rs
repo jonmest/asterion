@@ -60,6 +60,10 @@ pub(crate) struct Passed {
     pub(crate) kept: UnorderedSet<ExprId>,
     /// The values in a text with a function before it that go into the array as they are.
     pub(crate) stored: UnorderedSet<ExprId>,
+    /// The operators that call a function of a trait which gives back a value of the type of its
+    /// operands, as `a + b` does for a type of the program. Such a function could give back an
+    /// operand itself.
+    pub(crate) gives_back: UnorderedSet<ExprId>,
     /// The parameters of closures and of the clauses of `handle` that are `local`.
     pub(crate) local: UnorderedSet<PatternId>,
     /// The parameters of the declaration that are `local`.

@@ -4,7 +4,8 @@
 //! counted from the outside, so the one with the larger number ends first.
 
 use asterion_resolve::{
-    Body, Closure, Expr, ExprId, LocalId, Mutability, Pattern, PatternId, Statement, TextPart,
+    BinaryOperator, Body, Closure, Expr, ExprId, LocalId, Mutability, Pattern, PatternId,
+    Statement, TextPart,
 };
 use asterion_span::{NodeId, UnorderedMap};
 
@@ -218,12 +219,13 @@ impl Values<'_> {
         if let Expr::Text(parts) = content {
             for part in parts {
                 if let TextPart::Value(value) = part {
-                    self.keep(*value, Use::Ordinary);
+                    self.value(*value);
                 }
             }
         }
         if let Expr::Display(value) = content {
-            self.keep(*value, Use::Ordinary);
+            // The text is a new value, which cannot hold the one that it shows.
+            self.value(*value);
         }
         if let Expr::Embedded(value) = content {
             // The function `embed` can take a `local` value. Without one, the value itself goes
@@ -271,12 +273,30 @@ impl Values<'_> {
         if let Expr::Return(value) = content {
             self.keep_all(value.as_slice(), Use::Returned);
         }
-        if let Expr::Binary { left, right, .. } = content {
-            // Operators call the functions of traits, which take ordinary values (TYP-23).
-            self.keep_all(&[*left, *right], Use::Ordinary);
+        if let Expr::Binary {
+            operator,
+            left,
+            right,
+        } = content
+        {
+            // A range holds both of its ends.
+            let is_range = matches!(
+                operator,
+                BinaryOperator::Range | BinaryOperator::RangeInclusive
+            );
+            if is_range || self.passed.gives_back.contains(&id) {
+                self.keep_all(&[*left, *right], Use::Ordinary);
+            } else {
+                self.value(*left);
+                self.value(*right);
+            }
         }
         if let Expr::Unary { operand, .. } = content {
-            self.keep(*operand, Use::Ordinary);
+            if self.passed.gives_back.contains(&id) {
+                self.keep(*operand, Use::Ordinary);
+            } else {
+                self.value(*operand);
+            }
         }
         if let Expr::Field { value, .. } | Expr::Element { value, .. } | Expr::Question(value) =
             content

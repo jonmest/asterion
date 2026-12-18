@@ -14,6 +14,8 @@ A `local` value may be used, but not kept. Ordinary code does not need this word
   - returned, raised as an error, or given to `resume`
   - put into a record, variant, tuple, list, or any other value
   - used where an ordinary value is expected, such as for a parameter of type `T`
+
+  Comparing a `local` value, putting it into a text with `${...}`, and calculating with a `local` number only read it: `count + 1` and `"${count}"` are fine for `count: local i32`. Arithmetic of another type is a call of a function that could give the value back, so `a + b` is an error for a `local` value of such a type.
 - **[MODE-06]** Because nothing contains a `local` value, anything read out of one is ordinary, and so is the result of every call. To protect what is inside, make the type `opaque` (`[MOD-14]`).
   ```ml
   // fn transaction[T, E](body: fn(local Tx) -> T does E) -> T does Db, E

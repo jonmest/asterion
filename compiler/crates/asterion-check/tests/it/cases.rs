@@ -255,3 +255,18 @@ fn only_a_local_value_is_limited_in_what_may_be_done_with_it() {
     let lines = problems.iter().map(|problem| problem.split(' ').next());
     assert_eq!(lines.collect::<Vec<_>>(), [Some("main:1"), Some("main:3")]);
 }
+
+// [MODE-05]
+#[test]
+fn an_operator_that_could_give_a_local_value_back_is_refused() {
+    let code = "type Money = { cents: i64 }\n\
+         impl Add for Money { fn add(self, other: Self) -> Self { other } }\n\
+         fn sum(a: local Money, b: Money) -> Money { a + b }\n\
+         fn twice[T: Add](a: local T, b: T) -> T { b + a }\n\
+         fn ends(from: local i32) -> Range[i32] { from..10 }\n\
+         fn fine(n: local i32, m: local Money) -> Bool { n * 2 - 1 > -n && m.cents == 1 }\n";
+    let problems = Project::new(code).problems();
+    let lines = problems.iter().map(|problem| problem.split(' ').next());
+    let expected = [Some("main:3"), Some("main:4"), Some("main:5")];
+    assert_eq!(lines.collect::<Vec<_>>(), expected);
+}

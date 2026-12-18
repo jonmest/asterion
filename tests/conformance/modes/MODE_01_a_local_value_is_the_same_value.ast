@@ -19,3 +19,19 @@ test "an ordinary value fits where a local one is expected, and stays ordinary" 
   let points = [point, point]
   assert(sum(point) == 7 && points == [Point { x: 3, y: 4 }, Point { x: 3, y: 4 }])
 }
+
+type Name = { text: String } deriving (Eq, Ord)
+
+fn described(count: local i32, name: local Name, other: Name) -> String {
+  if count + 1 > 2 && -count != 3 && name == other && !(name < other) {
+    "${count} of ${name.text}"
+  } else {
+    "none"
+  }
+}
+
+// [MODE-05]
+test "operators and text read a local value" {
+  let name = Name { text: "a" }
+  assert(described(2, name, name) == "2 of a" && described(1, name, name) == "none")
+}
