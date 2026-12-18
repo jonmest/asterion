@@ -318,7 +318,8 @@ fn written_year(characters: local Array[Char]) -> (i64, usize) does Fail[TimePro
 }
 
 /// One of `marks`, and then two digits.
-fn field(characters: local Array[Char], at: local usize, marks: local Array[Char]) -> i64 does Fail[TimeProblem] {
+fn field(characters: local Array[Char], at: local usize, marks: local Array[Char]) -> i64
+  does Fail[TimeProblem] {
   match characters.get(at) {
     Some(mark) if marks.contains(mark) => digits(characters, at + 1, 2)
     Some(_) | None => Fail.raise(NotATime)
@@ -326,7 +327,8 @@ fn field(characters: local Array[Char], at: local usize, marks: local Array[Char
 }
 
 /// A number of `count` digits.
-fn digits(characters: local Array[Char], at: usize, count: local usize) -> i64 does Fail[TimeProblem] {
+fn digits(characters: local Array[Char], at: usize, count: local usize) -> i64
+  does Fail[TimeProblem] {
   let mut number: i64 = 0
   for position in at..at + count {
     match characters.get(position) {
@@ -360,7 +362,8 @@ fn fraction(characters: local Array[Char], at: usize) -> (i64, usize) does Fail[
 }
 
 /// The minutes of `Z`, or of an offset such as `+02:00`, and where the text goes on after it.
-fn written_offset(characters: local Array[Char], at: local usize) -> (i64, usize) does Fail[TimeProblem] {
+fn written_offset(characters: local Array[Char], at: local usize) -> (i64, usize)
+  does Fail[TimeProblem] {
   match characters.get(at) {
     Some(zone) if zone == 'Z' || zone == 'z' => (0, at + 1)
     Some(sign) if sign == '+' || sign == '-' => {

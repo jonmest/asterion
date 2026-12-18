@@ -12,7 +12,8 @@ pub fn is_ok[T, E](result: local Result[T, E]) -> Bool {
 pub fn is_err[T, E](result: local Result[T, E]) -> Bool { !result.is_ok() }
 
 /// Changes the value if it is `Ok`.
-pub fn map[T, U, E, X](result: local Result[T, E], change: fn(T) -> U does X) -> Result[U, E] does X {
+pub fn map[T, U, E, X](result: local Result[T, E], change: fn(T) -> U does X) -> Result[U, E]
+  does X {
   match result {
     Ok(value) => Ok(change(value))
     Err(error) => Err(error)
@@ -20,7 +21,8 @@ pub fn map[T, U, E, X](result: local Result[T, E], change: fn(T) -> U does X) ->
 }
 
 /// Changes the error if it is `Err`.
-pub fn map_err[T, E, F, X](result: local Result[T, E], change: fn(E) -> F does X) -> Result[T, F] does X {
+pub fn map_err[T, E, F, X](result: local Result[T, E], change: fn(E) -> F does X) -> Result[T, F]
+  does X {
   match result {
     Ok(value) => Ok(value)
     Err(error) => Err(change(error))
@@ -30,7 +32,7 @@ pub fn map_err[T, E, F, X](result: local Result[T, E], change: fn(E) -> F does X
 /// Uses `next` to make the next step from the value if it is `Ok`.
 pub fn and_then[T, U, E, X](
   result: local Result[T, E],
-  next: fn(T) -> Result[U, E] does X
+  next: fn(T) -> Result[U, E] does X,
 ) -> Result[U, E] does X {
   match result {
     Ok(value) => next(value)
@@ -105,7 +107,7 @@ pub fn or[T, E](result: local Result[T, E], other: Result[T, E]) -> Result[T, E]
 /// error type.
 pub fn or_else[T, E, F, X](
   result: local Result[T, E],
-  next: fn(E) -> Result[T, F] does X
+  next: fn(E) -> Result[T, F] does X,
 ) -> Result[T, F] does X {
   match result {
     Ok(value) => Ok(value)

@@ -19,22 +19,15 @@ pub opaque type Lock = {}
 
 extern "intrinsic" {
   fn async_scope[T, E](body: fn(local Scope[E]) -> T does (Async, E)) -> T does (Async, E)
-  fn async_spawn[T, E](
-    scope: local Scope[E],
-    task: kept fn() -> T does (Async, E),
-  ) -> Task[T] does Async
+  fn async_spawn[T, E](scope: local Scope[E], task: kept fn() -> T does (Async, E)) -> Task[T]
+    does Async
   fn async_wait[T](task: Task[T]) -> T does Async
   fn async_check() -> Unit does Async
-  fn async_timeout[T, E](
-    limit: Duration,
-    body: fn() -> T does (Async, E),
-  ) -> Option[T] does (Async, E)
+  fn async_timeout[T, E](limit: Duration, body: fn() -> T does (Async, E)) -> Option[T]
+    does (Async, E)
   fn async_simulate[T, E](body: fn() -> T does (Async, E)) -> T does E
   fn async_lock() -> Lock does Async
-  fn async_alone[T, E](
-    lock: Lock,
-    body: fn() -> T does (Async, E),
-  ) -> T does (Async, E)
+  fn async_alone[T, E](lock: Lock, body: fn() -> T does (Async, E)) -> T does (Async, E)
 }
 
 /// Runs `body` with a new scope, and waits until `body` and every task in the scope have ended.
@@ -43,10 +36,8 @@ pub fn scope[T, E](body: fn(local Scope[E]) -> T does (Async, E)) -> T does (Asy
 }
 
 /// Starts `task` in `scope` and gives a `Task` to wait for its result.
-pub fn spawn[T, E](
-  scope: local Scope[E],
-  task: kept fn() -> T does (Async, E),
-) -> Task[T] does Async {
+pub fn spawn[T, E](scope: local Scope[E], task: kept fn() -> T does (Async, E)) -> Task[T]
+  does Async {
   async_spawn(scope, task)
 }
 
@@ -64,10 +55,8 @@ pub fn check() -> Unit does Async { async_check() }
 
 /// Runs `body` and gives `Some` with its result, or cancels `body` and gives `None` when `limit`
 /// is up.
-pub fn timeout[T, E](
-  limit: Duration,
-  body: fn() -> T does (Async, E),
-) -> Option[T] does (Async, E) {
+pub fn timeout[T, E](limit: Duration, body: fn() -> T does (Async, E)) -> Option[T]
+  does (Async, E) {
   async_timeout(limit, body)
 }
 

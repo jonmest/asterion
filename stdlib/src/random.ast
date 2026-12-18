@@ -42,7 +42,8 @@ pub fn text(length: local usize, characters: local String) -> String does Random
 }
 
 /// `text`, for a caller that says where the call is (MODE-26).
-fn text_at(place: local String, length: local usize, characters: local String) -> String does Random {
+fn text_at(place: local String, length: local usize, characters: local String) -> String
+  does Random {
   let choices = characters.chars()
   if choices.len() == 0 { panic_at(place, "there are no characters to pick from") }
   let mut result = ""

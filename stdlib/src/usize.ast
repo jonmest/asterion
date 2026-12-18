@@ -105,13 +105,23 @@ pub fn saturating_mul(value: local usize, other: local usize) -> usize {
   }
 }
 
-pub fn wrapping_add(value: local usize, other: local usize) -> usize { wrapping_add_usize(value, other) }
-pub fn wrapping_sub(value: local usize, other: local usize) -> usize { wrapping_sub_usize(value, other) }
-pub fn wrapping_mul(value: local usize, other: local usize) -> usize { wrapping_mul_usize(value, other) }
+pub fn wrapping_add(value: local usize, other: local usize) -> usize {
+  wrapping_add_usize(value, other)
+}
+pub fn wrapping_sub(value: local usize, other: local usize) -> usize {
+  wrapping_sub_usize(value, other)
+}
+pub fn wrapping_mul(value: local usize, other: local usize) -> usize {
+  wrapping_mul_usize(value, other)
+}
 
 pub fn bit_and(value: local usize, other: local usize) -> usize { bit_and_usize(value, other) }
 pub fn bit_or(value: local usize, other: local usize) -> usize { bit_or_usize(value, other) }
 pub fn bit_xor(value: local usize, other: local usize) -> usize { bit_xor_usize(value, other) }
 pub fn bit_not(value: local usize) -> usize { bit_xor(value, 9007199254740991) }
-pub fn shift_left(value: local usize, count: local usize) -> usize { shift_left_usize(value, count) }
-pub fn shift_right(value: local usize, count: local usize) -> usize { shift_right_usize(value, count) }
+pub fn shift_left(value: local usize, count: local usize) -> usize {
+  shift_left_usize(value, count)
+}
+pub fn shift_right(value: local usize, count: local usize) -> usize {
+  shift_right_usize(value, count)
+}

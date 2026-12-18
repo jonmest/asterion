@@ -75,7 +75,11 @@ fn balance[K, V](key: K, value: V, left: Tree[K, V], right: Tree[K, V]) -> Tree[
   }
 }
 
-fn build_tree[K, V](entries: local Array[(K, V)], from: local usize, to: local usize) -> Tree[K, V] {
+fn build_tree[K, V](
+  entries: local Array[(K, V)],
+  from: local usize,
+  to: local usize,
+) -> Tree[K, V] {
   if from >= to {
     Empty
   } else {
@@ -308,10 +312,7 @@ fn last_entry[K, V](tree: local Tree[K, V]) -> Option[(K, V)] {
   }
 }
 
-fn map_tree[K, V, B, E](
-  tree: local Tree[K, V],
-  change: fn(K, V) -> B does E,
-) -> Tree[K, B] does E {
+fn map_tree[K, V, B, E](tree: local Tree[K, V], change: fn(K, V) -> B does E) -> Tree[K, B] does E {
   match tree {
     Empty => Empty
     Node(key, value, left, right, node_height) => {
@@ -323,11 +324,8 @@ fn map_tree[K, V, B, E](
   }
 }
 
-fn fold_tree[K, V, R, E](
-  tree: local Tree[K, V],
-  start: R,
-  combine: fn(R, K, V) -> R does E,
-) -> R does E {
+fn fold_tree[K, V, R, E](tree: local Tree[K, V], start: R, combine: fn(R, K, V) -> R does E) -> R
+  does E {
   match tree {
     Empty => start
     Node(key, value, left, right, _) => {
@@ -512,22 +510,21 @@ pub fn first[K, V](map: local Map[K, V]) -> Option[(K, V)] { first_entry(map.tre
 pub fn last[K, V](map: local Map[K, V]) -> Option[(K, V)] { last_entry(map.tree) }
 
 /// Changes the value of each entry, in the order of the keys.
-pub fn map_values[K, V, B, E](map: local Map[K, V], change: fn(K, V) -> B does E) -> Map[K, B] does E {
+pub fn map_values[K, V, B, E](map: local Map[K, V], change: fn(K, V) -> B does E) -> Map[K, B]
+  does E {
   Map { tree: map_tree(map.tree, change), count: map.count }
 }
 
 /// Keeps the entries for which `condition` is true, in the order of the keys.
-pub fn filter[K, V, E](map: local Map[K, V], condition: fn(K, V) -> Bool does E) -> Map[K, V] does E {
+pub fn filter[K, V, E](map: local Map[K, V], condition: fn(K, V) -> Bool does E) -> Map[K, V]
+  does E {
   from_sorted_array(collect_filtered(map.tree, array_from_list([]), condition))
 }
 
 /// Combines all entries into one value, in the order of the keys. It begins with `start`, and
 /// adds one entry at a time.
-pub fn fold[K, V, R, E](
-  map: local Map[K, V],
-  start: R,
-  combine: fn(R, K, V) -> R does E,
-) -> R does E {
+pub fn fold[K, V, R, E](map: local Map[K, V], start: R, combine: fn(R, K, V) -> R does E) -> R
+  does E {
   fold_tree(map.tree, start, combine)
 }
 
@@ -587,7 +584,9 @@ pub fn to_array[K, V](map: local Map[K, V]) -> Array[(K, V)] {
 pub fn keys[K, V](map: local Map[K, V]) -> Array[K] { collect_keys(map.tree, array_from_list([])) }
 
 /// The values of the map, in the order of their keys.
-pub fn values[K, V](map: local Map[K, V]) -> Array[V] { collect_values(map.tree, array_from_list([])) }
+pub fn values[K, V](map: local Map[K, V]) -> Array[V] {
+  collect_values(map.tree, array_from_list([]))
+}
 
 impl[K: Eq, V: Eq] Eq for Map[K, V] {
   fn eq(self, other: Self) -> Bool {

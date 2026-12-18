@@ -47,7 +47,8 @@ pub fn find[T, E](items: local Array[T], condition: fn(T) -> Bool does E) -> Opt
 
 /// The position of the first element for which `condition` is true, counted from zero, or `None`
 /// if none fits.
-pub fn position[T, E](items: local Array[T], condition: fn(T) -> Bool does E) -> Option[usize] does E {
+pub fn position[T, E](items: local Array[T], condition: fn(T) -> Bool does E) -> Option[usize]
+  does E {
   let mut index = 0
   while index < items.len() {
     if condition(items[index]) { return Some(index) }
@@ -152,10 +153,8 @@ pub fn filter[T, E](items: local Array[T], condition: fn(T) -> Bool does E) -> A
 }
 
 /// Changes each element into an array, and joins the results in order.
-pub fn flat_map[A, B, E](
-  items: local Array[A],
-  change: fn(A) -> Array[B] does E,
-) -> Array[B] does E {
+pub fn flat_map[A, B, E](items: local Array[A], change: fn(A) -> Array[B] does E) -> Array[B]
+  does E {
   let mut result: Array[B] = array_from_list([])
   let mut index = 0
   while index < items.len() {
@@ -255,7 +254,12 @@ pub fn slice[T](items: local Array[T], from: local usize, to: local usize) -> Ar
 }
 
 /// `slice`, for a caller that says where the call is (MODE-26).
-fn slice_at[T](place: local String, items: local Array[T], from: local usize, to: local usize) -> Array[T] {
+fn slice_at[T](
+  place: local String,
+  items: local Array[T],
+  from: local usize,
+  to: local usize,
+) -> Array[T] {
   if from > to {
     panic_at(place, "slice start ${from} is larger than end ${to}")
   }
@@ -280,7 +284,8 @@ fn before[T](items: local Array[T], list: List[T]) -> List[T] {
 }
 
 /// The first value that `change` gives as `Some`, or `None` if it never does.
-pub fn find_map[A, B, E](items: local Array[A], change: fn(A) -> Option[B] does E) -> Option[B] does E {
+pub fn find_map[A, B, E](items: local Array[A], change: fn(A) -> Option[B] does E) -> Option[B]
+  does E {
   let mut index = 0
   while index < items.len() {
     match change(items[index]) {
@@ -293,10 +298,8 @@ pub fn find_map[A, B, E](items: local Array[A], change: fn(A) -> Option[B] does 
 }
 
 /// Changes each element into an `Option`, and keeps the values of the `Some` ones.
-pub fn filter_map[A, B, E](
-  items: local Array[A],
-  change: fn(A) -> Option[B] does E,
-) -> Array[B] does E {
+pub fn filter_map[A, B, E](items: local Array[A], change: fn(A) -> Option[B] does E) -> Array[B]
+  does E {
   let mut result: Array[B] = array_from_list([])
   let mut position = 0
   while position < items.len() {

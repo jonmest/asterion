@@ -51,13 +51,17 @@ pub fn is_empty(text: local String) -> Bool { text.byte_len() == 0 }
 pub fn contains(text: local String, part: local String) -> Bool { text_contains(text, part) }
 
 /// Whether the text begins with `start`.
-pub fn starts_with(text: local String, start: local String) -> Bool { text_starts_with(text, start) }
+pub fn starts_with(text: local String, start: local String) -> Bool {
+  text_starts_with(text, start)
+}
 
 /// Whether the text ends with `end`.
 pub fn ends_with(text: local String, end: local String) -> Bool { text_ends_with(text, end) }
 
 /// The pieces of the text between the separators, from the left.
-pub fn split(text: local String, separator: local String) -> Array[String] { split_at("", text, separator) }
+pub fn split(text: local String, separator: local String) -> Array[String] {
+  split_at("", text, separator)
+}
 
 /// `split`, for a caller that says where the call is (MODE-26).
 fn split_at(place: local String, text: local String, separator: local String) -> Array[String] {
@@ -73,7 +77,11 @@ pub fn split_once(text: local String, separator: local String) -> Option[(String
 }
 
 /// `split_once`, for a caller that says where the call is (MODE-26).
-fn split_once_at(place: local String, text: local String, separator: local String) -> Option[(String, String)] {
+fn split_once_at(
+  place: local String,
+  text: local String,
+  separator: local String,
+) -> Option[(String, String)] {
   if separator.is_empty() {
     panic_at(place, "text cannot be split at an empty separator")
   }
@@ -99,7 +107,12 @@ pub fn replace(text: local String, part: local String, new: local String) -> Str
 }
 
 /// `replace`, for a caller that says where the call is (MODE-26).
-fn replace_at(place: local String, text: local String, part: local String, new: local String) -> String {
+fn replace_at(
+  place: local String,
+  text: local String,
+  part: local String,
+  new: local String,
+) -> String {
   if part.is_empty() {
     panic_at(place, "text cannot be replaced at an empty part")
   }
@@ -107,7 +120,9 @@ fn replace_at(place: local String, text: local String, part: local String, new: 
 }
 
 /// The parts with `separator` between them.
-pub fn join(separator: local String, parts: local Array[String]) -> String { text_join(separator, parts) }
+pub fn join(separator: local String, parts: local Array[String]) -> String {
+  text_join(separator, parts)
+}
 
 /// The text repeated `count` times.
 pub fn repeat(text: local String, count: local usize) -> String { text_repeat(text, count) }
@@ -142,8 +157,12 @@ pub fn skip(text: local String, count: local usize) -> String { text_skip(text, 
 
 /// The text with `fill` added at the start until it has `count` characters. It is unchanged if it
 /// already has them.
-pub fn pad_start(text: local String, count: local usize, fill: local Char) -> String { text_pad_start(text, count, fill) }
+pub fn pad_start(text: local String, count: local usize, fill: local Char) -> String {
+  text_pad_start(text, count, fill)
+}
 
 /// The text with `fill` added at the end until it has `count` characters. It is unchanged if it
 /// already has them.
-pub fn pad_end(text: local String, count: local usize, fill: local Char) -> String { text_pad_end(text, count, fill) }
+pub fn pad_end(text: local String, count: local usize, fill: local Char) -> String {
+  text_pad_end(text, count, fill)
+}

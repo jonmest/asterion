@@ -14,7 +14,7 @@ quick:
     typos
     cargo xtask check
     python3 ../design/tools/spec_check/check.py
-    cargo run --quiet --package asterion-cli -- fmt --check ../design/examples ../examples ../tests
+    cargo run --quiet --package asterion-cli -- fmt --check ../design/examples ../examples ../tests ../stdlib/src
 
 lint:
     cargo clippy --workspace --all-targets --locked -- -D warnings
