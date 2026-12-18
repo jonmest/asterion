@@ -30,7 +30,8 @@ impl Comparison {
         let number = asterion_compile::number(&self.changes);
         let (before, now) = (self.before.as_ref()?, self.now.as_ref()?);
         let least = before.least_after(number, now)?;
-        (now.numbers() < least).then_some(least)
+        let too_low = (!self.changes.is_empty() && now <= before) || !now.at_least(least);
+        too_low.then_some(least)
     }
 
     /// Writes each change with the number that it needs.
@@ -63,26 +64,43 @@ pub(crate) fn compare(now: &State, before: &State) -> Comparison {
 
 /// A version that is too low for what changed between two states of a package.
 pub(crate) struct TooLow {
-    pub(crate) lower: Version,
-    pub(crate) higher: Version,
-    /// What the higher one has to be at least.
+    /// The version of the state before the move.
+    pub(crate) before: Version,
+    /// The version of the state after the move.
+    pub(crate) now: Version,
+    /// What the version after the move has to be at least.
     pub(crate) least: Numbers,
 }
 
-/// Whether the versions of two states of a package fit what changed between them, whichever of
-/// them is the newer one. `None` if they fit, or if one of them has no version.
-pub(crate) fn too_low(one: &State, other: &State) -> Option<TooLow> {
-    let (lower, higher) = if one.version <= other.version {
-        (one, other)
-    } else {
-        (other, one)
+/// Why two states of a package from Git cannot be compared.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum CompareError {
+    /// One of them has no `version`, which a package from Git needs (PKG-13).
+    NoVersion,
+}
+
+/// Whether the version of `now` fits what changed since `before`, in the order of the move.
+/// `None` if it fits. If the versions are equal, `before` is the earlier state. An error if one
+/// state has no version, which a package from Git does not allow (PKG-13).
+pub(crate) fn too_low(now: &State, before: &State) -> Result<Option<TooLow>, CompareError> {
+    let (Some(now_version), Some(before_version)) = (now.version.as_ref(), before.version.as_ref())
+    else {
+        return Err(CompareError::NoVersion);
     };
-    let least = compare(higher, lower).needed()?;
-    Some(TooLow {
-        lower: lower.version.clone()?,
-        higher: higher.version.clone()?,
+    let comparison = compare(now, before);
+    if comparison.changes.is_empty() {
+        return Ok(None);
+    }
+    let number = asterion_compile::number(&comparison.changes);
+    let Some(least) = before_version.least_after(number, now_version) else {
+        return Ok(None);
+    };
+    let too_low = now_version <= before_version || !now_version.at_least(least);
+    Ok(too_low.then(|| TooLow {
+        before: before_version.clone(),
+        now: now_version.clone(),
         least,
-    })
+    }))
 }
 
 /// Compares the package at `path` with an earlier state of it in the folder `earlier`. Says which
@@ -115,10 +133,19 @@ pub(crate) fn check(
         return Ok(ExitCode::SUCCESS);
     };
     if let Some(least) = comparison.needed() {
-        writeln!(
-            err,
-            "the version is {now}, and the earlier one is {before}: it has to be at least {least}"
-        )?;
+        if now <= before {
+            writeln!(
+                err,
+                "the version is {now}, and the earlier one is {before}: it has to be higher than \
+                 {before}, and at least {least}"
+            )?;
+        } else {
+            writeln!(
+                err,
+                "the version is {now}, and the earlier one is {before}: it has to be at least \
+                 {least}"
+            )?;
+        }
         return Ok(ExitCode::FAILURE);
     }
     writeln!(out, "the version {now} is high enough after {before}")?;
@@ -133,4 +160,42 @@ pub(crate) fn not_yet(err: &mut impl Write) -> io::Result<ExitCode> {
          compares a package with an earlier state of it"
     )?;
     Ok(ExitCode::FAILURE)
+}
+
+#[cfg(test)]
+mod tests {
+    use asterion_compile::{Change, Number};
+
+    use super::Comparison;
+    use crate::packages::version::Version;
+
+    fn version(text: &str) -> Version {
+        Version::parse(text).unwrap()
+    }
+
+    // [PKG-14]
+    #[test]
+    fn a_version_that_is_too_low_for_the_change_is_needed() {
+        let lower = Comparison {
+            changes: Vec::new(),
+            before: Some(version("2.0.0")),
+            now: Some(version("2.0.0-beta.1")),
+        };
+        assert_eq!(
+            lower.needed().map(|numbers| numbers.to_string()),
+            Some("2.0.0".to_owned())
+        );
+        let equal = Comparison {
+            changes: vec![Change {
+                number: Number::First,
+                reason: "a declaration changed".to_owned(),
+            }],
+            before: Some(version("2.0.0-beta.1")),
+            now: Some(version("2.0.0-beta.1")),
+        };
+        assert_eq!(
+            equal.needed().map(|numbers| numbers.to_string()),
+            Some("3.0.0".to_owned())
+        );
+    }
 }

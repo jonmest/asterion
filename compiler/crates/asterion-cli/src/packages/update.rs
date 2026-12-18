@@ -1,13 +1,14 @@
 //! `asterion update`, which moves the packages from Git to the commits that the `asterion.toml`
 //! files name, after it compared what they promise (PKG-17).
 
+use std::cmp::Ordering;
 use std::collections::BTreeSet;
 use std::io::{self, Write};
 use std::path::Path;
 use std::process::ExitCode;
 
 use crate::packages::lock::{self, Entry, Fetched, Mode};
-use crate::packages::{git, search};
+use crate::packages::{git, manifest, search};
 use crate::publish::{self, Comparison, TooLow};
 
 /// Writes the `asterion.lock` of the program at `path` anew. A package that moves to another
@@ -47,7 +48,7 @@ pub(crate) fn run(
         let Some(Moved {
             comparison,
             too_low,
-        }) = moved(package, before, err)?
+        }) = moved(path, package, before, err)?
         else {
             return Ok(ExitCode::FAILURE);
         };
@@ -59,17 +60,7 @@ pub(crate) fn run(
         }
     }
     for (name, too_low) in &refused {
-        let TooLow {
-            lower,
-            higher,
-            least,
-        } = too_low;
-        writeln!(
-            err,
-            "`{name}` changed more than its version says: with these changes, {higher} after \
-             {lower} has to be at least {least}. Nothing was updated. If your code works with \
-             the changes, run `asterion update --accept {name}`"
-        )?;
+        refuse(name, too_low, err)?;
     }
     if !refused.is_empty() {
         return Ok(ExitCode::FAILURE);
@@ -81,6 +72,30 @@ pub(crate) fn run(
     Ok(ExitCode::SUCCESS)
 }
 
+/// Tells the user that a package changed more than its two versions say.
+fn refuse(name: &str, too_low: &TooLow, err: &mut impl Write) -> io::Result<()> {
+    let TooLow { before, now, least } = too_low;
+    let problem = match now.cmp(before) {
+        Ordering::Less => format!(
+            "`{name}` moves back from {before} to {now}, and the changes on the way can break \
+             your code"
+        ),
+        Ordering::Equal => format!(
+            "`{name}` changed, but its version is still {now}: with these changes it has to be \
+             at least {least}"
+        ),
+        Ordering::Greater => format!(
+            "`{name}` changed more than its version says: with these changes, {now} after \
+             {before} has to be at least {least}"
+        ),
+    };
+    writeln!(
+        err,
+        "{problem}. Nothing was updated. If your code works with the changes, run `asterion \
+         update --accept {name}`"
+    )
+}
+
 /// What a move of a package to another commit changes.
 struct Moved {
     comparison: Comparison,
@@ -90,7 +105,12 @@ struct Moved {
 
 /// Compares a package with what it was at the commit that `asterion.lock` names. `None` if that
 /// cannot be done, which is then reported.
-fn moved(package: &Fetched, before: &Entry, err: &mut impl Write) -> io::Result<Option<Moved>> {
+fn moved(
+    program: &Path,
+    package: &Fetched,
+    before: &Entry,
+    err: &mut impl Write,
+) -> io::Result<Option<Moved>> {
     let checkout = match git::checkout(&before.commit) {
         Ok(checkout) => checkout,
         Err(error) => {
@@ -108,9 +128,17 @@ fn moved(package: &Fetched, before: &Entry, err: &mut impl Write) -> io::Result<
     let (Some(now), Some(before)) = (now, before) else {
         return Ok(None);
     };
-    // The package can also move back to an older commit, so the versions are checked in their
-    // own order, and the changes are listed in the order of the move.
-    let too_low = publish::too_low(&now, &before);
+    let too_low = match publish::too_low(&now, &before) {
+        Ok(too_low) => too_low,
+        Err(publish::CompareError::NoVersion) => {
+            let problem = search::PackageError::NoVersion {
+                from: program.join(manifest::FILE),
+                name: package.name.clone(),
+            };
+            writeln!(err, "{problem}")?;
+            return Ok(None);
+        }
+    };
     Ok(Some(Moved {
         comparison: publish::compare(&now, &before),
         too_low,

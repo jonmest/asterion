@@ -55,17 +55,27 @@ impl Version {
     }
 
     /// The lowest numbers that the version after this one can have, after a change that needs
-    /// `number` (PKG-14). `None` if any change is allowed, which is so between two versions with
-    /// the same numbers of which this one has a tag: it is not finished and promises nothing.
+    /// `number` (PKG-14). `None` if any change is allowed: when this version has a tag and `next`
+    /// is a later version with the same numbers, because it is not finished and promises nothing.
     pub(crate) fn least_after(&self, number: Number, next: &Self) -> Option<Numbers> {
-        if !self.tag.is_empty() && self.numbers == next.numbers {
+        if !self.tag.is_empty() && self.numbers == next.numbers && self < next {
             return None;
         }
         Some(self.numbers.least_after(number))
     }
 
+    /// Whether this version is the same as or higher than a version with `least` and no tag.
+    pub(crate) fn at_least(&self, least: Numbers) -> bool {
+        let numbers = self.numbers();
+        numbers > least || (numbers == least && self.tag.is_empty())
+    }
+
     /// The versions that this one is compatible with, such as `1.x`, or `0.4.x` before `1.0.0`.
+    /// A version with a tag is not compatible with another one (PKG-14), so it keeps its tag.
     pub(crate) fn line(&self) -> String {
+        if !self.tag.is_empty() {
+            return self.to_string();
+        }
         match self.numbers {
             Numbers {
                 first: 0, second, ..
@@ -212,6 +222,15 @@ mod tests {
 
     // [PKG-14]
     #[test]
+    fn a_version_with_a_tag_keeps_its_tag_in_its_line() {
+        assert_eq!(version("2.0.0-beta.1").line(), "2.0.0-beta.1");
+        assert_eq!(version("1.4.0-alpha.2").line(), "1.4.0-alpha.2");
+        assert_eq!(version("2.0.0").line(), "2.x");
+        assert_eq!(version("0.4.2").line(), "0.4.x");
+    }
+
+    // [PKG-14]
+    #[test]
     fn the_lowest_version_after_a_change() {
         let after = |text, number| {
             let least = version(text).least_after(number, &version("9.9.9"));
@@ -237,5 +256,24 @@ mod tests {
         assert!(free("2.0.0-beta.2", "2.0.0"));
         assert!(!free("2.0.0", "2.0.0-beta.2"));
         assert!(!free("2.0.0-beta.1", "2.0.1"));
+    }
+
+    // [PKG-14]
+    #[test]
+    fn a_change_needs_a_version_after_the_earlier_one() {
+        let least = |from, to| {
+            version(from)
+                .least_after(Number::First, &version(to))
+                .map(|numbers| numbers.to_string())
+        };
+        assert_eq!(
+            least("2.0.0-beta.2", "2.0.0-beta.1"),
+            Some("3.0.0".to_owned())
+        );
+        assert_eq!(
+            least("2.0.0-beta.1", "2.0.0-beta.1"),
+            Some("3.0.0".to_owned())
+        );
+        assert_eq!(least("2.0.0-beta.1", "2.0.0-beta.2"), None);
     }
 }

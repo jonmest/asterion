@@ -264,6 +264,209 @@ fn update_stops_at_a_package_that_changed_more_than_its_version_says() {
     assert!(world.lock().contains(&right));
 }
 
+// [PKG-17]
+#[test]
+fn update_between_equal_versions_checks_an_added_declaration() {
+    let world = World::new("git_equal_added");
+    let base = "pub fn answer() -> i32 { 1 }\n";
+    let first = commit_of(&world.repository, "version = \"1.0.0\"\n", base);
+    let added = commit_of(
+        &world.repository,
+        "version = \"1.0.0\"\n",
+        "pub fn answer() -> i32 { 1 }\npub fn new() -> i32 { 2 }\n",
+    );
+    world.depend_on(&first);
+    assert_eq!(world.run(), "1\n");
+    world.depend_on(&added);
+    let update = world.asterion("update");
+    assert_eq!(update.status.code(), Some(1));
+    assert_eq!(
+        String::from_utf8(update.stdout).unwrap(),
+        "json: 1.0.0 -> 1.0.0\n  second number: `lib.new` is new\n"
+    );
+    assert_eq!(
+        String::from_utf8(update.stderr).unwrap(),
+        "`json` changed, but its version is still 1.0.0: with these changes it has to be at \
+         least 1.1.0. Nothing was updated. If your code works with the changes, run `asterion \
+         update --accept json`\n"
+    );
+    assert!(
+        world
+            .asterion_with("update", &["--accept", "json"])
+            .status
+            .success()
+    );
+}
+
+// [PKG-17]
+#[test]
+fn update_between_equal_versions_checks_a_removed_declaration() {
+    let world = World::new("git_equal_removed");
+    let first = commit_of(
+        &world.repository,
+        "version = \"1.0.0\"\n",
+        "pub fn answer() -> i32 { 1 }\npub fn old() -> i32 { 0 }\n",
+    );
+    let removed = commit_of(
+        &world.repository,
+        "version = \"1.0.0\"\n",
+        "pub fn answer() -> i32 { 1 }\n",
+    );
+    world.depend_on(&first);
+    assert_eq!(world.run(), "1\n");
+    world.depend_on(&removed);
+    let update = world.asterion("update");
+    assert_eq!(update.status.code(), Some(1));
+    let stderr = String::from_utf8(update.stderr).unwrap();
+    assert!(stderr.contains("at least 2.0.0"), "{stderr}");
+}
+
+// [PKG-17]
+#[test]
+fn update_between_equal_versions_checks_new_foreign_code() {
+    let world = World::new("git_equal_foreign");
+    let base = "pub fn answer() -> i32 { 1 }\n";
+    let first = commit_of(&world.repository, "version = \"1.0.0\"\n", base);
+    fs::write(
+        world.repository.join("src/page.js"),
+        "export const draw = () => {};\n",
+    )
+    .unwrap();
+    let foreign = commit_of(
+        &world.repository,
+        "version = \"1.0.0\"\n",
+        "import std/foreign with IO\n\nextern \"js\" from \"./page.js\" { fn draw() -> Unit \
+         does IO }\n\npub fn answer() -> i32 { 1 }\n",
+    );
+    world.depend_on(&first);
+    assert_eq!(world.run(), "1\n");
+    world.depend_on(&foreign);
+    let update = world.asterion("update");
+    assert_eq!(update.status.code(), Some(1));
+    assert_eq!(
+        String::from_utf8(update.stdout).unwrap(),
+        "json: 1.0.0 -> 1.0.0\n  first number: the package has `extern` declarations for the \
+         first time\n"
+    );
+    let stderr = String::from_utf8(update.stderr).unwrap();
+    assert!(stderr.contains("at least 2.0.0"), "{stderr}");
+}
+
+// [PKG-17]
+#[test]
+fn moving_back_reports_the_changes_in_the_order_of_the_move() {
+    let world = World::new("git_update_back");
+    let old = "pub fn answer() -> i32 { 1 }\n";
+    let new = "pub fn answer() -> i32 { 1 }\npub fn extra() -> i32 { 2 }\n";
+    let first = commit_of(&world.repository, "version = \"1.0.0\"\n", old);
+    let second = commit_of(&world.repository, "version = \"1.0.1\"\n", new);
+    world.depend_on(&first);
+    assert_eq!(world.run(), "1\n");
+    world.depend_on(&second);
+    assert!(
+        world
+            .asterion_with("update", &["--accept", "json"])
+            .status
+            .success()
+    );
+    world.depend_on(&first);
+    let update = world.asterion("update");
+    assert_eq!(update.status.code(), Some(1));
+    assert_eq!(
+        String::from_utf8(update.stdout).unwrap(),
+        "json: 1.0.1 -> 1.0.0\n  first number: `lib.extra` is gone\n"
+    );
+    assert_eq!(
+        String::from_utf8(update.stderr).unwrap(),
+        "`json` moves back from 1.0.1 to 1.0.0, and the changes on the way can break your \
+         code. Nothing was updated. If your code works with the changes, run `asterion update \
+         --accept json`\n"
+    );
+}
+
+// [PKG-17]
+#[test]
+fn moving_back_to_new_foreign_code_is_not_accepted_silently() {
+    let world = World::new("git_update_back_foreign");
+    let plain = "pub fn answer() -> i32 { 1 }\n";
+    fs::create_dir_all(world.repository.join("src")).unwrap();
+    fs::write(
+        world.repository.join("src/page.js"),
+        "export const draw = () => {};\n",
+    )
+    .unwrap();
+    let foreign = "import std/foreign with IO\n\nextern \"js\" from \"./page.js\" { fn draw() \
+                   -> Unit does IO }\n\npub fn answer() -> i32 { 1 }\n";
+    let earlier = commit_of(&world.repository, "version = \"1.0.0\"\n", foreign);
+    let later = commit_of(&world.repository, "version = \"1.0.1\"\n", plain);
+    world.depend_on(&later);
+    assert_eq!(world.run(), "1\n");
+    world.depend_on(&earlier);
+    let update = world.asterion("update");
+    assert_eq!(update.status.code(), Some(1));
+    assert_eq!(
+        String::from_utf8(update.stdout).unwrap(),
+        "json: 1.0.1 -> 1.0.0\n  first number: the package has `extern` declarations for the \
+         first time\n"
+    );
+    let stderr = String::from_utf8(update.stderr).unwrap();
+    assert!(
+        stderr.starts_with("`json` moves back from 1.0.1 to 1.0.0"),
+        "{stderr}"
+    );
+    let accepted = world.asterion_with("update", &["--accept", "json"]);
+    assert!(accepted.status.success());
+    assert!(world.lock().contains(&earlier));
+}
+
+// [PKG-13]
+#[test]
+fn an_earlier_commit_without_a_version_is_reported() {
+    let world = World::new("git_earlier_no_version");
+    let no_version = commit_of(
+        &world.repository,
+        "",
+        "pub fn answer() -> i32 { 1 }\npub fn extra() -> i32 { 2 }\n",
+    );
+    let versioned = commit_of(
+        &world.repository,
+        "version = \"1.0.0\"\n",
+        "pub fn answer() -> i32 { 1 }\n",
+    );
+    world.depend_on(&versioned);
+    assert_eq!(world.run(), "1\n");
+    let lock = world.lock().replace(&versioned, &no_version);
+    fs::write(world.folder.join("shop/asterion.lock"), lock).unwrap();
+    let update = world.asterion("update");
+    assert_eq!(update.status.code(), Some(1));
+    let errors = String::from_utf8(update.stderr).unwrap();
+    let errors = errors.replace(&format!("{}/", world.folder.display()), "");
+    assert_eq!(
+        errors,
+        "shop/asterion.toml: the dependency `json` comes from Git, so its `asterion.toml` needs \
+         a `version`, such as `version = \"0.1.0\"`\n"
+    );
+}
+
+// [PKG-08]
+#[test]
+fn a_lock_file_with_another_version_is_rejected() {
+    let world = World::new("git_lock_version");
+    let id = commit(&world.repository, 1);
+    world.depend_on(&id);
+    assert_eq!(world.run(), "1\n");
+    let lock = world
+        .lock()
+        .replace("version = \"1.0.1\"", "version = \"9.9.9\"");
+    fs::write(world.folder.join("shop/asterion.lock"), lock).unwrap();
+    let problem = world.problem();
+    assert_eq!(
+        problem,
+        "`asterion.lock` says `json` has version 9.9.9, but its `asterion.toml` says 1.0.1. \
+         Run `asterion update` to write it anew\n"
+    );
+}
+
 #[cfg(unix)]
 // [PKG-10]
 #[test]

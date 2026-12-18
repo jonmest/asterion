@@ -67,6 +67,12 @@ pub(crate) enum LockError {
         name: String,
         checkout: PathBuf,
     },
+    /// The version of a package is not the one that the file was written for.
+    Version {
+        name: String,
+        locked: Option<String>,
+        actual: String,
+    },
 }
 
 impl Display for LockError {
@@ -87,6 +93,22 @@ impl Display for LockError {
                  {} was changed: delete it and build again",
                 checkout.display()
             ),
+            Self::Version {
+                name,
+                locked,
+                actual,
+            } => match locked {
+                Some(version) => write!(
+                    f,
+                    "`{FILE}` says `{name}` has version {version}, but its `asterion.toml` says \
+                     {actual}. Run `asterion update` to write it anew"
+                ),
+                None => write!(
+                    f,
+                    "`{FILE}` says `{name}` has no version, but its `asterion.toml` says \
+                     {actual}. Run `asterion update` to write it anew"
+                ),
+            },
         }
     }
 }
@@ -110,6 +132,7 @@ pub(crate) fn check(folder: &Path, fetched: &[Fetched], mode: Mode) -> Result<()
     fetched.dedup();
     for package in fetched {
         let sha256 = hash_of_folder(&package.checkout).map_err(failed)?;
+        let version = package.version.to_string();
         match entries.iter().find(|entry| entry.name == package.name) {
             Some(entry) if entry.commit != package.commit => {
                 return Err(LockError::Moved(package.name));
@@ -120,10 +143,17 @@ pub(crate) fn check(folder: &Path, fetched: &[Fetched], mode: Mode) -> Result<()
                     checkout: package.checkout,
                 });
             }
+            Some(entry) if entry.version.as_deref() != Some(version.as_str()) => {
+                return Err(LockError::Version {
+                    name: package.name,
+                    locked: entry.version.clone(),
+                    actual: version,
+                });
+            }
             Some(_) => {}
             None => entries.push(Entry {
                 name: package.name,
-                version: Some(package.version.to_string()),
+                version: Some(version),
                 commit: package.commit,
                 sha256,
             }),
