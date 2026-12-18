@@ -567,16 +567,155 @@ fn expect[T, E](#0 result: Result[T, E], #1 message: String) match #0 {
   Ok{_0: #2 value: T} => #2
   Err{_0: _} => panic(#1)
 }
+fn len[T](#0 items: List[T]) count_all[T](#0, 0usize)
+fn count_all[T](#0 items: List[T], #1 total: usize) match #0 {
+  Empty{} => #1
+  Link{_0: _, _1: #2 rest: List[T]} => count_all[T](#2, usize.add(#1, 1usize))
+}
+fn is_empty[T](#0 items: List[T]) match #0 {
+  Empty{} => true
+  Link{_0: _, _1: _} => false
+}
+fn first[T](#0 items: List[T]) match #0 {
+  Empty{} => Option[T].None { }
+  Link{_0: #1 head: T, _1: _} => Option[T].Some { _0: #1 }
+}
+fn last[T](#0 items: List[T]) match #0 {
+  Empty{} => Option[T].None { }
+  Link{_0: #1 head: T, _1: #2 rest: List[T]} => last_after[T](#1, #2)
+}
+fn last_after[T](#0 previous: T, #1 items: List[T]) match #1 {
+  Empty{} => Option[T].Some { _0: #0 }
+  Link{_0: #2 head: T, _1: #3 rest: List[T]} => last_after[T](#2, #3)
+}
+fn find[T, E](#0 items: List[T], #1 condition: fn(T) -> Bool does E) does E match #0 {
+  Empty{} => Option[T].None { }
+  Link{_0: #2 head: T, _1: #3 rest: List[T]} => match #1(#2) {
+    true => Option[T].Some { _0: #2 }
+    false => find[T, E](#3, #1)
+  }
+}
+fn position[T, E](#0 items: List[T], #1 condition: fn(T) -> Bool does E) does E position_from[T, E](#0, #1, 0usize)
+fn position_from[T, E](#0 items: List[T], #1 condition: fn(T) -> Bool does E, #2 index: usize) does E match #0 {
+  Empty{} => Option[usize].None { }
+  Link{_0: #3 head: T, _1: #4 rest: List[T]} => match #1(#3) {
+    true => Option[usize].Some { _0: #2 }
+    false => position_from[T, E](#4, #1, usize.add(#2, 1usize))
+  }
+}
+fn any[T, E](#0 items: List[T], #1 condition: fn(T) -> Bool does E) does E match #0 {
+  Empty{} => false
+  Link{_0: #2 head: T, _1: #3 rest: List[T]} => match #1(#2) {
+    true => true
+    false => any[T, E](#3, #1)
+  }
+}
+fn all[T, E](#0 items: List[T], #1 condition: fn(T) -> Bool does E) does E match #0 {
+  Empty{} => true
+  Link{_0: #2 head: T, _1: #3 rest: List[T]} => match not(#1(#2)) {
+    true => false
+    false => all[T, E](#3, #1)
+  }
+}
+fn count[T, E](#0 items: List[T], #1 condition: fn(T) -> Bool does E) does E count_matching[T, E](#0, #1, 0usize)
+fn count_matching[T, E](#0 items: List[T], #1 condition: fn(T) -> Bool does E, #2 total: usize) does E match #0 {
+  Empty{} => #2
+  Link{_0: #3 head: T, _1: #4 rest: List[T]} => {
+    let #5 next: usize = match #1(#3) {
+      true => usize.add(#2, 1usize)
+      false => #2
+    }
+    count_matching[T, E](#4, #1, #5)
+  }
+}
+fn contains[T: Eq](#0 items: List[T], #1 item: T) match #0 {
+  Empty{} => false
+  Link{_0: #2 head: T, _1: #3 rest: List[T]} => match eq[T] by {#0}(#2, #1) {
+    true => true
+    false => contains[T] by {#0}(#3, #1)
+  }
+}
+fn min[T: Ord](#0 items: List[T]) match #0 {
+  Empty{} => Option[T].None { }
+  Link{_0: #1 head: T, _1: #2 rest: List[T]} => Option[T].Some { _0: min_with[T] by {#0}(#2, #1) }
+}
+fn min_with[T: Ord](#0 items: List[T], #1 best: T) match #0 {
+  Empty{} => #1
+  Link{_0: #2 head: T, _1: #3 rest: List[T]} => min_with[T] by {#0}(#3, match match compare[T] by {#0}(#2, #1) {
+    Less{} => true
+    _ => false
+  } {
+    true => #2
+    false => #1
+  })
+}
+fn max[T: Ord](#0 items: List[T]) match #0 {
+  Empty{} => Option[T].None { }
+  Link{_0: #1 head: T, _1: #2 rest: List[T]} => Option[T].Some { _0: max_with[T] by {#0}(#2, #1) }
+}
+fn max_with[T: Ord](#0 items: List[T], #1 best: T) match #0 {
+  Empty{} => #1
+  Link{_0: #2 head: T, _1: #3 rest: List[T]} => max_with[T] by {#0}(#3, match match compare[T] by {#0}(#2, #1) {
+    Greater{} => true
+    _ => false
+  } {
+    true => #2
+    false => #1
+  })
+}
 fn map[A, B, E](#0 items: List[A], #1 change: fn(A) -> B does E) does E reverse[B](fold[A, List[B], E](#0, List[B].of(), fn(#2 done: List[B], #3 item: A) does E List[B].of(#1(#3)).before(#2)))
 fn filter[T, E](#0 items: List[T], #1 condition: fn(T) -> Bool does E) does E reverse[T](fold[T, List[T], E](#0, List[T].of(), fn(#2 done: List[T], #3 item: T) does E match #1(#3) {
   true => List[T].of(#3).before(#2)
   false => #2
 }))
+fn flat_map[A, B, E](#0 items: List[A], #1 change: fn(A) -> List[B] does E) does E reverse[B](flat_map_into[A, B, E](#0, #1, List[B].of()))
+fn flat_map_into[A, B, E](#0 items: List[A], #1 change: fn(A) -> List[B] does E, #2 done: List[B]) does E match #0 {
+  Empty{} => #2
+  Link{_0: #3 head: A, _1: #4 rest: List[A]} => flat_map_into[A, B, E](#4, #1, prepend_reversed[B](#1(#3), #2))
+}
+fn prepend_reversed[T](#0 items: List[T], #1 onto: List[T]) match #0 {
+  Empty{} => #1
+  Link{_0: #2 head: T, _1: #3 rest: List[T]} => prepend_reversed[T](#3, List[T].of(#2).before(#1))
+}
 fn fold[T, R, E](#0 items: List[T], #1 start: R, #2 combine: fn(R, T) -> R does E) does E match #0 {
   Empty{} => #1
   Link{_0: #3 first: T, _1: #4 rest: List[T]} => fold[T, R, E](#4, #2(#1, #3), #2)
 }
+fn concat[T](#0 items: List[T], #1 others: List[T]) prepend_reversed[T](reverse[T](#0), #1)
 fn reverse[T](#0 items: List[T]) fold[T, List[T], ()](#0, List[T].of(), fn(#1 done: List[T], #2 item: T) List[T].of(#2).before(#1))
+fn take[T](#0 items: List[T], #1 count: usize) reverse[T](take_into[T](#0, #1, List[T].of()))
+fn take_into[T](#0 items: List[T], #1 count: usize, #2 done: List[T]) {
+  match usize.equal(#1, 0usize) {
+    true => return #2
+    false => ()
+  }
+  match #0 {
+    Empty{} => #2
+    Link{_0: #3 head: T, _1: #4 rest: List[T]} => take_into[T](#4, usize.subtract(#1, 1usize), List[T].of(#3).before(#2))
+  }
+}
+fn skip[T](#0 items: List[T], #1 count: usize) {
+  match usize.equal(#1, 0usize) {
+    true => return #0
+    false => ()
+  }
+  match #0 {
+    Empty{} => List[T].of()
+    Link{_0: _, _1: #2 rest: List[T]} => skip[T](#2, usize.subtract(#1, 1usize))
+  }
+}
+fn zip[A, B](#0 items: List[A], #1 others: List[B]) reverse[(A, B)](zip_into[A, B](#0, #1, List[(A, B)].of()))
+fn zip_into[A, B](#0 items: List[A], #1 others: List[B], #2 done: List[(A, B)]) match (#0, #1) {
+  (Link{_0: #3 first: A, _1: #4 rest: List[A]}, Link{_0: #5 other_first: B, _1: #6 other_rest: List[B]}) => zip_into[A, B](#4, #6, List[(A, B)].of((#3, #5)).before(#2))
+  _ => #2
+}
+fn enumerate[T](#0 items: List[T]) reverse[(usize, T)](enumerate_into[T](#0, 0usize, List[(usize, T)].of()))
+fn enumerate_into[T](#0 items: List[T], #1 index: usize, #2 done: List[(usize, T)]) match #0 {
+  Empty{} => #2
+  Link{_0: #3 head: T, _1: #4 rest: List[T]} => enumerate_into[T](#4, usize.add(#1, 1usize), List[(usize, T)].of((#1, #3)).before(#2))
+}
+fn sort[T: Ord](#0 items: List[T]) to_list[T](sort[T] by {#0}(to_array[T](#0)))
+fn sort_by[T](#0 items: List[T], #1 compare: fn(T, T) -> Ordering) to_list[T](sort_by[T](to_array[T](#0), #1))
 fn to_array[T](#0 items: List[T]) array_from_list(#0)
 fn height[K, V](#0 tree: Tree[K, V]) match #0 {
   Empty{} => 0i32
@@ -1285,9 +1424,167 @@ fn compare_digits(#0 one: List[i32], #1 other: List[i32]) {
   #2
 }
 fn len[T](#0 items: Array[T]) array_length(#0)
+fn is_empty[T](#0 items: Array[T]) usize.equal(len[T](#0), 0usize)
 fn get[T](#0 items: Array[T], #1 position: usize) match usize.less(#1, len[T](#0)) {
   true => Option[T].Some { _0: array_element(#0, #1) }
   false => Option[T].None { }
+}
+fn first[T](#0 items: Array[T]) match usize.greater(len[T](#0), 0usize) {
+  true => Option[T].Some { _0: array_element(#0, 0usize) }
+  false => Option[T].None { }
+}
+fn last[T](#0 items: Array[T]) match usize.greater(len[T](#0), 0usize) {
+  true => Option[T].Some { _0: array_element(#0, usize.subtract(len[T](#0), 1usize)) }
+  false => Option[T].None { }
+}
+fn find[T, E](#0 items: Array[T], #1 condition: fn(T) -> Bool does E) does E {
+  let mut #2 index: usize = 0usize
+  loop0 match usize.less(#2, len[T](#0)) {
+    true => {
+      let #3 item: T = array_element(#0, #2)
+      match #1(#3) {
+        true => return Option[T].Some { _0: #3 }
+        false => ()
+      }
+      #2 = usize.add(#2, 1usize)
+      ()
+    }
+    false => break loop0
+  }
+  Option[T].None { }
+}
+fn position[T, E](#0 items: Array[T], #1 condition: fn(T) -> Bool does E) does E {
+  let mut #2 index: usize = 0usize
+  loop0 match usize.less(#2, len[T](#0)) {
+    true => {
+      match #1(array_element(#0, #2)) {
+        true => return Option[usize].Some { _0: #2 }
+        false => ()
+      }
+      #2 = usize.add(#2, 1usize)
+      ()
+    }
+    false => break loop0
+  }
+  Option[usize].None { }
+}
+fn any[T, E](#0 items: Array[T], #1 condition: fn(T) -> Bool does E) does E {
+  let mut #2 index: usize = 0usize
+  loop0 match usize.less(#2, len[T](#0)) {
+    true => {
+      match #1(array_element(#0, #2)) {
+        true => return true
+        false => ()
+      }
+      #2 = usize.add(#2, 1usize)
+      ()
+    }
+    false => break loop0
+  }
+  false
+}
+fn all[T, E](#0 items: Array[T], #1 condition: fn(T) -> Bool does E) does E {
+  let mut #2 index: usize = 0usize
+  loop0 match usize.less(#2, len[T](#0)) {
+    true => {
+      match not(#1(array_element(#0, #2))) {
+        true => return false
+        false => ()
+      }
+      #2 = usize.add(#2, 1usize)
+      ()
+    }
+    false => break loop0
+  }
+  true
+}
+fn count[T, E](#0 items: Array[T], #1 condition: fn(T) -> Bool does E) does E {
+  let mut #2 total: usize = 0usize
+  let mut #3 index: usize = 0usize
+  loop0 match usize.less(#3, len[T](#0)) {
+    true => {
+      match #1(array_element(#0, #3)) {
+        true => {
+          #2 = usize.add(#2, 1usize)
+          ()
+        }
+        false => ()
+      }
+      #3 = usize.add(#3, 1usize)
+      ()
+    }
+    false => break loop0
+  }
+  #2
+}
+fn contains[T: Eq](#0 items: Array[T], #1 item: T) {
+  let mut #2 index: usize = 0usize
+  loop0 match usize.less(#2, len[T](#0)) {
+    true => {
+      match eq[T] by {#0}(array_element(#0, #2), #1) {
+        true => return true
+        false => ()
+      }
+      #2 = usize.add(#2, 1usize)
+      ()
+    }
+    false => break loop0
+  }
+  false
+}
+fn min[T: Ord](#0 items: Array[T]) {
+  match usize.equal(len[T](#0), 0usize) {
+    true => return Option[T].None { }
+    false => ()
+  }
+  let mut #1 best: T = array_element(#0, 0usize)
+  let mut #2 index: usize = 1usize
+  loop0 match usize.less(#2, len[T](#0)) {
+    true => {
+      let #3 item: T = array_element(#0, #2)
+      match match compare[T] by {#0}(#3, #1) {
+        Less{} => true
+        _ => false
+      } {
+        true => {
+          #1 = #3
+          ()
+        }
+        false => ()
+      }
+      #2 = usize.add(#2, 1usize)
+      ()
+    }
+    false => break loop0
+  }
+  Option[T].Some { _0: #1 }
+}
+fn max[T: Ord](#0 items: Array[T]) {
+  match usize.equal(len[T](#0), 0usize) {
+    true => return Option[T].None { }
+    false => ()
+  }
+  let mut #1 best: T = array_element(#0, 0usize)
+  let mut #2 index: usize = 1usize
+  loop0 match usize.less(#2, len[T](#0)) {
+    true => {
+      let #3 item: T = array_element(#0, #2)
+      match match compare[T] by {#0}(#3, #1) {
+        Greater{} => true
+        _ => false
+      } {
+        true => {
+          #1 = #3
+          ()
+        }
+        false => ()
+      }
+      #2 = usize.add(#2, 1usize)
+      ()
+    }
+    false => break loop0
+  }
+  Option[T].Some { _0: #1 }
 }
 fn map[A, B, E](#0 items: Array[A], #1 change: fn(A) -> B does E) does E {
   let mut #2 result: Array[B] = array_from_list(List[B].of())
@@ -1322,6 +1619,28 @@ fn filter[T, E](#0 items: Array[T], #1 condition: fn(T) -> Bool does E) does E {
   }
   #2
 }
+fn flat_map[A, B, E](#0 items: Array[A], #1 change: fn(A) -> Array[B] does E) does E {
+  let mut #2 result: Array[B] = array_from_list(List[B].of())
+  let mut #3 index: usize = 0usize
+  loop0 match usize.less(#3, len[A](#0)) {
+    true => {
+      let #4 part: Array[B] = #1(array_element(#0, #3))
+      let mut #5 inner: usize = 0usize
+      loop1 match usize.less(#5, len[B](#4)) {
+        true => {
+          #2 = array_grow(#2, array_element(#4, #5))
+          #5 = usize.add(#5, 1usize)
+          ()
+        }
+        false => break loop1
+      }
+      #3 = usize.add(#3, 1usize)
+      ()
+    }
+    false => break loop0
+  }
+  #2
+}
 fn fold[T, R, E](#0 items: Array[T], #1 start: R, #2 combine: fn(R, T) -> R does E) does E {
   let mut #3 result: R = #1
   let mut #4 position: usize = 0usize
@@ -1336,6 +1655,65 @@ fn fold[T, R, E](#0 items: Array[T], #1 start: R, #2 combine: fn(R, T) -> R does
   #3
 }
 fn concat[T](#0 items: Array[T], #1 others: Array[T]) array_concat(#0, #1)
+fn reverse[T](#0 items: Array[T]) array_reverse(#0)
+fn take[T](#0 items: Array[T], #1 count: usize) {
+  let #2 end: usize = match usize.less(#1, len[T](#0)) {
+    true => #1
+    false => len[T](#0)
+  }
+  array_slice(#0, 0usize, #2)
+}
+fn skip[T](#0 items: Array[T], #1 count: usize) {
+  let #2 start: usize = match usize.less(#1, len[T](#0)) {
+    true => #1
+    false => len[T](#0)
+  }
+  array_slice(#0, #2, len[T](#0))
+}
+fn zip[A, B](#0 items: Array[A], #1 others: Array[B]) {
+  let #2 length: usize = match usize.less(len[A](#0), len[B](#1)) {
+    true => len[A](#0)
+    false => len[B](#1)
+  }
+  let mut #3 result: Array[(A, B)] = array_from_list(List[(A, B)].of())
+  let mut #4 index: usize = 0usize
+  loop0 match usize.less(#4, #2) {
+    true => {
+      #3 = array_grow(#3, (array_element(#0, #4), array_element(#1, #4)))
+      #4 = usize.add(#4, 1usize)
+      ()
+    }
+    false => break loop0
+  }
+  #3
+}
+fn enumerate[T](#0 items: Array[T]) {
+  let mut #1 result: Array[(usize, T)] = array_from_list(List[(usize, T)].of())
+  let mut #2 index: usize = 0usize
+  loop0 match usize.less(#2, len[T](#0)) {
+    true => {
+      #1 = array_grow(#1, (#2, array_element(#0, #2)))
+      #2 = usize.add(#2, 1usize)
+      ()
+    }
+    false => break loop0
+  }
+  #1
+}
+fn sort[T: Ord](#0 items: Array[T]) sort_by[T](#0, fn(#1 left: T, #2 right: T) compare[T] by {#0}(#1, #2))
+fn sort_by[T](#0 items: Array[T], #1 compare: fn(T, T) -> Ordering) array_sort_by(#0, #1)
+fn push[T](#0 items: Array[T], #1 item: T) array_concat(#0, Array[T].of(#1))
+fn slice[T](#0 items: Array[T], #1 from: usize, #2 to: usize) {
+  match usize.greater(#1, #2) {
+    true => panic(join("slice start ", usize.text(#1), " is larger than end ", usize.text(#2)))
+    false => ()
+  }
+  match usize.greater(#2, len[T](#0)) {
+    true => panic(join("slice end ", usize.text(#2), " is larger than array length ", usize.text(len[T](#0))))
+    false => ()
+  }
+  array_slice(#0, #1, #2)
+}
 fn to_list[T](#0 items: Array[T]) before[T](#0, List[T].of())
 fn before[T](#0 items: Array[T], #1 list: List[T]) {
   let mut #2 list: List[T] = #1

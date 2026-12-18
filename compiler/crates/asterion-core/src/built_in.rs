@@ -294,6 +294,14 @@ pub enum BuiltIn {
     /// and has not given to anyone. The array itself is changed, and is the result. Only the
     /// standard library uses this, to build an array in a loop.
     ArrayGrow,
+    /// An array with the same elements in the opposite order (TYP-60).
+    ArrayReverse,
+    /// The elements of an array from `from` up to, but not including, `to`, where `from` is not
+    /// larger than `to` and `to` is not larger than the length (TYP-60).
+    ArraySlice,
+    /// A copy of an array ordered by a pure function that gives an `Ordering`. Equal elements
+    /// keep their order (TYP-60).
+    ArraySortBy,
 }
 
 impl BuiltIn {
@@ -353,6 +361,9 @@ impl BuiltIn {
             Self::ArrayFromList,
             Self::ArrayConcat,
             Self::ArrayGrow,
+            Self::ArrayReverse,
+            Self::ArraySlice,
+            Self::ArraySortBy,
         ]
         .into_iter()
         .chain(TextOperation::ALL.into_iter().map(Self::Text))
@@ -387,6 +398,9 @@ impl BuiltIn {
             Self::ArrayFromList => "array_from_list".to_owned(),
             Self::ArrayConcat => "array_concat".to_owned(),
             Self::ArrayGrow => "array_grow".to_owned(),
+            Self::ArrayReverse => "array_reverse".to_owned(),
+            Self::ArraySlice => "array_slice".to_owned(),
+            Self::ArraySortBy => "array_sort_by".to_owned(),
             Self::Fits(ty) => format!("fits_{}", ty.name()),
             Self::Read(ty) => format!("read_{}", ty.name()),
             Self::Convert(from, to) => format!("convert_{}_to_{}", from.name(), to.name()),

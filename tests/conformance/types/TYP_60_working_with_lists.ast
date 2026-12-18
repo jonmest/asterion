@@ -1,0 +1,261 @@
+type Tagged = { key: i32, name: String }
+
+impl Eq for Tagged {
+  fn eq(self, other: Self) -> Bool { self.key == other.key }
+}
+
+impl Ord for Tagged {
+  fn compare(self, other: Self) -> Ordering { Ord.compare(self.key, other.key) }
+}
+
+effect Log {
+  fn note(value: i32) -> Unit
+}
+
+fn positive(number: i32) -> i32 does Fail[String] {
+  if number < 0 { Fail.raise("negative") }
+  number
+}
+
+fn collect_log[T](run: fn() -> T does Log) -> (T, Array[i32]) {
+  let mut seen: Array[i32] = []
+  let result = handle run() {
+    Log.note(value) => {
+      seen = seen.push(value)
+      resume(())
+    }
+  }
+  (result, seen)
+}
+
+test "asking lists for size and ends" {
+  let empty: List[i32] = []
+  assert(empty.len() == 0 && empty.is_empty())
+  assert(empty.first() == None && empty.last() == None)
+  let single: List[i32] = [42]
+  assert(single.len() == 1 && !single.is_empty())
+  assert(single.first() == Some(42) && single.last() == Some(42))
+  let items: List[i32] = [10, 20, 30]
+  assert(items.len() == 3 && !items.is_empty())
+  assert(items.first() == Some(10) && items.last() == Some(30))
+}
+
+test "finding, positions, any, all, count, and contains on lists" {
+  let empty: List[i32] = []
+  assert(empty.find(fn(x) x > 0) == None)
+  assert(empty.position(fn(x) x > 0) == None)
+  assert(!empty.any(fn(x) x > 0))
+  assert(empty.all(fn(x) x > 0))
+  assert(empty.count(fn(x) x > 0) == 0)
+  assert(!empty.contains(1))
+
+  let items: List[i32] = [1, 4, 3, 6, 4]
+  assert(items.find(fn(x) x % 2 == 0) == Some(4))
+  assert(items.find(fn(x) x > 10) == None)
+  assert(items.position(fn(x) x == 1) == Some(0))
+  assert(items.position(fn(x) x % 2 == 0) == Some(1))
+  assert(items.position(fn(x) x > 10) == None)
+  assert(items.any(fn(x) x == 6) && !items.any(fn(x) x == 9))
+  assert(items.all(fn(x) x > 0) && !items.all(fn(x) x < 6))
+  assert(items.count(fn(x) x == 4) == 2 && items.count(fn(x) x > 10) == 0)
+  assert(items.contains(3) && !items.contains(5))
+}
+
+test "min and max on lists keep the first equal element" {
+  let empty: List[i32] = []
+  assert(empty.min() == None && empty.max() == None)
+  let single: List[i32] = [7]
+  assert(single.min() == Some(7) && single.max() == Some(7))
+  let numbers: List[i32] = [3, 1, 4, 1, 5, 9, 2]
+  assert(numbers.min() == Some(1) && numbers.max() == Some(9))
+
+  let tagged: List[Tagged] = [
+    Tagged { key: 2, name: "a" },
+    Tagged { key: 1, name: "b" },
+    Tagged { key: 3, name: "c" },
+    Tagged { key: 1, name: "d" },
+    Tagged { key: 3, name: "e" },
+  ]
+  let smallest = match tagged.min() {
+    Some(item) => item.name
+    None => ""
+  }
+  let largest = match tagged.max() {
+    Some(item) => item.name
+    None => ""
+  }
+  assert(smallest == "b" && largest == "c")
+}
+
+test "map, filter, flat_map, concat, and fold on lists" {
+  let empty: List[i32] = []
+  assert(empty.map(fn(x) x + 1) == [])
+  assert(empty.filter(fn(x) x > 0) == [])
+  assert(empty.flat_map(fn(x) [x, x]) == [])
+  assert(empty.concat([]) == [] && empty.concat([1]) == [1])
+  let one: List[i32] = [1]
+  assert(one.concat(empty) == [1])
+  assert(empty.fold(10, fn(acc, x) acc + x) == 10)
+
+  let items: List[i32] = [1, 2, 3]
+  assert(items.map(fn(x) x * 2) == [2, 4, 6])
+  assert(items.filter(fn(x) x != 2) == [1, 3])
+  assert(items.flat_map(fn(x) if x == 2 { [] } else { [x, x * 10] }) == [1, 10, 3, 30])
+  let left: List[i32] = [1, 2]
+  assert(left.concat([3, 4]) == [1, 2, 3, 4])
+  assert(items.fold("", fn(text, x) "${text}${x}") == "123")
+}
+
+test "reverse, take, skip, zip, and enumerate on lists" {
+  let empty: List[i32] = []
+  let empty_text: List[String] = []
+  assert(empty.reverse() == [])
+  let single: List[i32] = [1]
+  assert(single.reverse() == [1])
+  let original: List[i32] = [1, 2, 3, 4]
+  assert(original.reverse() == [4, 3, 2, 1] && original == [1, 2, 3, 4])
+
+  assert(empty.take(0) == [] && empty.take(5) == [])
+  assert(original.take(0) == [] && original.take(2) == [1, 2])
+  assert(original.take(4) == [1, 2, 3, 4] && original.take(99) == [1, 2, 3, 4])
+
+  assert(empty.skip(0) == [] && empty.skip(5) == [])
+  assert(original.skip(0) == [1, 2, 3, 4] && original.skip(2) == [3, 4])
+  assert(original.skip(4) == [] && original.skip(99) == [])
+
+  assert(empty.zip(empty_text) == [])
+  assert(empty.zip(["a"]) == [] && single.zip(empty_text) == [])
+  let three: List[i32] = [1, 2, 3]
+  let two: List[i32] = [1, 2]
+  assert(three.zip(["a", "b"]) == [(1, "a"), (2, "b")])
+  assert(two.zip(["a", "b", "c"]) == [(1, "a"), (2, "b")])
+
+  assert(empty.enumerate() == [])
+  let letters: List[String] = ["a", "b", "c"]
+  assert(letters.enumerate() == [(0, "a"), (1, "b"), (2, "c")])
+}
+
+test "sort and sort_by on lists are stable and keep the original" {
+  let empty: List[i32] = []
+  assert(empty.sort() == [] && empty.sort_by(fn(a, b) Ord.compare(b, a)) == [])
+  let single: List[i32] = [5]
+  assert(single.sort() == [5])
+
+  let numbers: List[i32] = [3, 1, 4, 1, 5, 9, 2, 6]
+  assert(numbers.sort() == [1, 1, 2, 3, 4, 5, 6, 9])
+  assert(numbers == [3, 1, 4, 1, 5, 9, 2, 6])
+  assert(numbers.sort_by(fn(a, b) Ord.compare(b, a)) == [9, 6, 5, 4, 3, 2, 1, 1])
+
+  let tagged: List[Tagged] = [
+    Tagged { key: 2, name: "a" },
+    Tagged { key: 1, name: "b" },
+    Tagged { key: 2, name: "c" },
+    Tagged { key: 1, name: "d" },
+    Tagged { key: 2, name: "e" },
+  ]
+  let sorted = tagged.sort()
+  assert(sorted.map(fn(item) item.name) == ["b", "d", "a", "c", "e"])
+  let descending = tagged.sort_by(fn(a, b) Ord.compare(b.key, a.key))
+  assert(descending.map(fn(item) item.name) == ["a", "c", "e", "b", "d"])
+}
+
+test "list functions pass on effects in element order" {
+  let items: List[i32] = [1, 2, 3, 4]
+  let (found, found_log) = collect_log(
+    fn() items.find(fn(x) {
+      Log.note(x)
+      x == 2
+    }),
+  )
+  assert(found == Some(2) && found_log == [1, 2])
+
+  let (place, place_log) = collect_log(
+    fn() items.position(fn(x) {
+      Log.note(x)
+      x == 3
+    }),
+  )
+  assert(place == Some(2) && place_log == [1, 2, 3])
+
+  let (has_even, any_log) = collect_log(
+    fn() items.any(fn(x) {
+      Log.note(x)
+      x == 2
+    }),
+  )
+  assert(has_even && any_log == [1, 2])
+
+  let (all_small, all_log) = collect_log(
+    fn() items.all(fn(x) {
+      Log.note(x)
+      x < 3
+    }),
+  )
+  assert(!all_small && all_log == [1, 2, 3])
+
+  let (evens, count_log) = collect_log(
+    fn() items.count(fn(x) {
+      Log.note(x)
+      x % 2 == 0
+    }),
+  )
+  assert(evens == 2 && count_log == [1, 2, 3, 4])
+
+  let (mapped, map_log) = collect_log(
+    fn() items.map(fn(x) {
+      Log.note(x)
+      x * 10
+    }),
+  )
+  assert(mapped == [10, 20, 30, 40] && map_log == [1, 2, 3, 4])
+
+  let (filtered, filter_log) = collect_log(
+    fn() items.filter(fn(x) {
+      Log.note(x)
+      x % 2 == 1
+    }),
+  )
+  assert(filtered == [1, 3] && filter_log == [1, 2, 3, 4])
+
+  let (flat, flat_log) = collect_log(
+    fn() items.flat_map(fn(x) {
+      Log.note(x)
+      [x, x]
+    }),
+  )
+  assert(flat == [1, 1, 2, 2, 3, 3, 4, 4] && flat_log == [1, 2, 3, 4])
+
+  let (sum, fold_log) = collect_log(
+    fn() items.fold(0, fn(acc, x) {
+      Log.note(x)
+      acc + x
+    }),
+  )
+  assert(sum == 10 && fold_log == [1, 2, 3, 4])
+
+  let mixed: List[i32] = [1, -2, 3]
+  assert(try mixed.flat_map(fn(x) [positive(x)]) == Err("negative"))
+  assert(try mixed.find(fn(x) positive(x) > 5) == Err("negative"))
+}
+
+test "a list of 100000 elements does not overflow the stack" {
+  let mut items: List[i32] = []
+  let mut count = 0
+  while count < 100000 {
+    items = [count, ..items]
+    count = count + 1
+  }
+  assert(items.len() == 100000 && items.first() == Some(99999) && items.last() == Some(0))
+
+  let mapped = items.map(fn(x) x + 1)
+  assert(mapped.len() == 100000 && mapped.first() == Some(100000) && mapped.last() == Some(1))
+
+  let evens = items.filter(fn(x) x % 2 == 0)
+  assert(evens.len() == 50000 && evens.first() == Some(99998) && evens.last() == Some(0))
+
+  let reversed = items.reverse()
+  assert(reversed.len() == 100000 && reversed.first() == Some(0) && reversed.last() == Some(99999))
+
+  let sorted = items.sort()
+  assert(sorted.len() == 100000 && sorted.first() == Some(0) && sorted.last() == Some(99999))
+}

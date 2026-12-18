@@ -6,14 +6,121 @@ extern "intrinsic" {
   fn array_from_list[T](items: List[T]) -> Array[T] does ()
   fn array_concat[T](items: Array[T], others: Array[T]) -> Array[T] does ()
   fn array_grow[T](items: Array[T], item: T) -> Array[T] does ()
+  fn array_reverse[T](items: Array[T]) -> Array[T] does ()
+  fn array_slice[T](items: Array[T], from: usize, to: usize) -> Array[T] does ()
+  fn array_sort_by[T](items: Array[T], compare: fn(T, T) -> Ordering) -> Array[T] does ()
 }
 
 /// The number of elements.
 pub fn len[T](items: Array[T]) -> usize { array_length(items) }
 
+/// Whether the array has no elements.
+pub fn is_empty[T](items: Array[T]) -> Bool { items.len() == 0 }
+
 /// The element at a position, which is counted from zero.
 pub fn get[T](items: Array[T], position: usize) -> Option[T] {
   if position < items.len() { Some(array_element(items, position)) } else { None }
+}
+
+/// The first element, or `None` if the array is empty.
+pub fn first[T](items: Array[T]) -> Option[T] {
+  if items.len() > 0 { Some(items[0]) } else { None }
+}
+
+/// The last element, or `None` if the array is empty.
+pub fn last[T](items: Array[T]) -> Option[T] {
+  if items.len() > 0 { Some(items[items.len() - 1]) } else { None }
+}
+
+/// The first element for which `condition` is true, or `None` if none fits.
+pub fn find[T, E](items: Array[T], condition: fn(T) -> Bool does E) -> Option[T] does E {
+  let mut index = 0
+  while index < items.len() {
+    let item = items[index]
+    if condition(item) { return Some(item) }
+    index = index + 1
+  }
+  None
+}
+
+/// The position of the first element for which `condition` is true, counted from zero, or `None`
+/// if none fits.
+pub fn position[T, E](items: Array[T], condition: fn(T) -> Bool does E) -> Option[usize] does E {
+  let mut index = 0
+  while index < items.len() {
+    if condition(items[index]) { return Some(index) }
+    index = index + 1
+  }
+  None
+}
+
+/// Whether `condition` is true for at least one element.
+pub fn any[T, E](items: Array[T], condition: fn(T) -> Bool does E) -> Bool does E {
+  let mut index = 0
+  while index < items.len() {
+    if condition(items[index]) { return true }
+    index = index + 1
+  }
+  false
+}
+
+/// Whether `condition` is true for every element.
+pub fn all[T, E](items: Array[T], condition: fn(T) -> Bool does E) -> Bool does E {
+  let mut index = 0
+  while index < items.len() {
+    if !condition(items[index]) { return false }
+    index = index + 1
+  }
+  true
+}
+
+/// How many elements make `condition` true.
+pub fn count[T, E](items: Array[T], condition: fn(T) -> Bool does E) -> usize does E {
+  let mut total: usize = 0
+  let mut index = 0
+  while index < items.len() {
+    if condition(items[index]) { total = total + 1 }
+    index = index + 1
+  }
+  total
+}
+
+/// Whether `item` is one of the elements.
+pub fn contains[T: Eq](items: Array[T], item: T) -> Bool {
+  let mut index = 0
+  while index < items.len() {
+    if items[index] == item { return true }
+    index = index + 1
+  }
+  false
+}
+
+/// The smallest element, or `None` if the array is empty. If several are equal, it gives the first
+/// one.
+pub fn min[T: Ord](items: Array[T]) -> Option[T] {
+  if items.len() == 0 { return None }
+  let mut best = items[0]
+  let mut index = 1
+  while index < items.len() {
+    let item = items[index]
+    if item < best { best = item }
+    index = index + 1
+  }
+  Some(best)
+}
+
+/// The largest element, or `None` if the array is empty. If several are equal, it gives the first
+/// one.
+pub fn max[T: Ord](items: Array[T]) -> Option[T] {
+  if items.len() == 0 { return None }
+  let mut best = items[0]
+  let mut index = 1
+  while index < items.len() {
+    let item = items[index]
+    if item > best { best = item }
+    index = index + 1
+  }
+  Some(best)
 }
 
 /// Changes each element.
@@ -42,6 +149,25 @@ pub fn filter[T, E](items: Array[T], condition: fn(T) -> Bool does E) -> Array[T
   result
 }
 
+/// Changes each element into an array, and joins the results in order.
+pub fn flat_map[A, B, E](
+  items: Array[A],
+  change: fn(A) -> Array[B] does E,
+) -> Array[B] does E {
+  let mut result: Array[B] = array_from_list([])
+  let mut index = 0
+  while index < items.len() {
+    let part = change(items[index])
+    let mut inner = 0
+    while inner < part.len() {
+      result = array_grow(result, part[inner])
+      inner = inner + 1
+    }
+    index = index + 1
+  }
+  result
+}
+
 /// Combines all elements into one value. It begins with `start`, and adds one element at a time.
 pub fn fold[T, R, E](items: Array[T], start: R, combine: fn(R, T) -> R does E) -> R does E {
   let mut result = start
@@ -56,6 +182,71 @@ pub fn fold[T, R, E](items: Array[T], start: R, combine: fn(R, T) -> R does E) -
 /// An array with the elements of `items`, and then those of `others`.
 pub fn concat[T](items: Array[T], others: Array[T]) -> Array[T] {
   array_concat(items, others)
+}
+
+/// An array with the same elements in the opposite order.
+pub fn reverse[T](items: Array[T]) -> Array[T] { array_reverse(items) }
+
+/// The first `count` elements, or all elements if there are fewer.
+pub fn take[T](items: Array[T], count: usize) -> Array[T] {
+  let end = if count < items.len() { count } else { items.len() }
+  array_slice(items, 0, end)
+}
+
+/// The elements after the first `count`, or an empty array if there are fewer.
+pub fn skip[T](items: Array[T], count: usize) -> Array[T] {
+  let start = if count < items.len() { count } else { items.len() }
+  array_slice(items, start, items.len())
+}
+
+/// Pairs of elements from both arrays, up to the end of the shorter one.
+pub fn zip[A, B](items: Array[A], others: Array[B]) -> Array[(A, B)] {
+  let length = if items.len() < others.len() { items.len() } else { others.len() }
+  let mut result: Array[(A, B)] = array_from_list([])
+  let mut index = 0
+  while index < length {
+    result = array_grow(result, (items[index], others[index]))
+    index = index + 1
+  }
+  result
+}
+
+/// Pairs of each element's position, counted from zero, and the element itself.
+pub fn enumerate[T](items: Array[T]) -> Array[(usize, T)] {
+  let mut result: Array[(usize, T)] = array_from_list([])
+  let mut index: usize = 0
+  while index < items.len() {
+    result = array_grow(result, (index, items[index]))
+    index = index + 1
+  }
+  result
+}
+
+/// The elements ordered from smallest to largest. Equal elements keep their order.
+pub fn sort[T: Ord](items: Array[T]) -> Array[T] {
+  items.sort_by(fn(left, right) Ord.compare(left, right))
+}
+
+/// The elements ordered by `compare`. Equal elements keep their order.
+pub fn sort_by[T](items: Array[T], compare: fn(T, T) -> Ordering) -> Array[T] {
+  array_sort_by(items, compare)
+}
+
+/// An array with the same elements, and `item` at the end.
+pub fn push[T](items: Array[T], item: T) -> Array[T] {
+  array_concat(items, [item])
+}
+
+/// The elements from `from` up to, but not including, `to`. Panics if `from` is larger than `to`,
+/// or `to` is larger than the length.
+pub fn slice[T](items: Array[T], from: usize, to: usize) -> Array[T] {
+  if from > to {
+    panic("slice start ${from} is larger than end ${to}")
+  }
+  if to > items.len() {
+    panic("slice end ${to} is larger than array length ${items.len()}")
+  }
+  array_slice(items, from, to)
 }
 
 /// A list with the same elements.

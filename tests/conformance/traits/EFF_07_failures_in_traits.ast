@@ -2,15 +2,15 @@ trait Check {
   fn check(self, is_fine: Bool) -> Self does Fail[Self] {
     if is_fine { self } else { Fail.raise(self) }
   }
-  fn first(self) -> Self does Fail[Self]
+  fn whole(self) -> Self does Fail[Self]
 }
 
 type Plain = | Plain
 
-impl Check for i32 { fn first(self) -> i32 { self } }
-impl Check for Plain { fn first(self) -> Plain { self } }
+impl Check for i32 { fn whole(self) -> i32 { self } }
+impl Check for Plain { fn whole(self) -> Plain { self } }
 impl[T] Check for List[T] {
-  fn first(self) -> List[T] does Fail[List[T]] {
+  fn whole(self) -> List[T] does Fail[List[T]] {
     match self { [] => Fail.raise(self), _ => self }
   }
 }
@@ -29,7 +29,7 @@ test "a trait can fail with `Self`" {
 
 // The list and the value fail with different types, which have to be told apart.
 fn which[A, T: Check](list: List[A], value: T) -> i32 {
-  let result: Result[Result[T, List[A]], T] = try try { let _ = list.first(); value.check(false) }
+  let result: Result[Result[T, List[A]], T] = try try { let _ = list.whole(); value.check(false) }
   match result {
     Ok(Err(_)) => 1
     Err(_) => 2

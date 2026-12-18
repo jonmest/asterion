@@ -857,6 +857,13 @@ const $ = (() => {
       array.push(element);
       return array;
     },
+    array_reverse: (array) => array.slice().reverse(),
+    array_slice: (array, from, to) => array.slice(from, to),
+    array_sort_by: (array, compare) =>
+      array.slice().sort((left, right) => {
+        const order = compare(left, right).tag;
+        return order === "Less" ? -1 : order === "Greater" ? 1 : 0;
+      }),
     array_from_list: (list) => {
       const array = [];
       for (let rest = list; rest.tag === "Link"; rest = rest._1) array.push(rest._0);

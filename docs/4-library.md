@@ -114,8 +114,44 @@ Arrays, whose elements can be read by their position.
 /// The number of elements.
 fn len[T](items: Array[T]) -> usize
 
+/// Whether the array has no elements.
+fn is_empty[T](items: Array[T]) -> Bool
+
 /// The element at a position, which is counted from zero.
 fn get[T](items: Array[T], position: usize) -> Option[T]
+
+/// The first element, or `None` if the array is empty.
+fn first[T](items: Array[T]) -> Option[T]
+
+/// The last element, or `None` if the array is empty.
+fn last[T](items: Array[T]) -> Option[T]
+
+/// The first element for which `condition` is true, or `None` if none fits.
+fn find[T, E](items: Array[T], condition: fn(T) -> Bool does E) -> Option[T] does E
+
+/// The position of the first element for which `condition` is true, counted from zero, or `None`
+/// if none fits.
+fn position[T, E](items: Array[T], condition: fn(T) -> Bool does E) -> Option[usize] does E
+
+/// Whether `condition` is true for at least one element.
+fn any[T, E](items: Array[T], condition: fn(T) -> Bool does E) -> Bool does E
+
+/// Whether `condition` is true for every element.
+fn all[T, E](items: Array[T], condition: fn(T) -> Bool does E) -> Bool does E
+
+/// How many elements make `condition` true.
+fn count[T, E](items: Array[T], condition: fn(T) -> Bool does E) -> usize does E
+
+/// Whether `item` is one of the elements.
+fn contains[T: Eq](items: Array[T], item: T) -> Bool
+
+/// The smallest element, or `None` if the array is empty. If several are equal, it gives the first
+/// one.
+fn min[T: Ord](items: Array[T]) -> Option[T]
+
+/// The largest element, or `None` if the array is empty. If several are equal, it gives the first
+/// one.
+fn max[T: Ord](items: Array[T]) -> Option[T]
 
 /// Changes each element.
 fn map[A, B, E](items: Array[A], change: fn(A) -> B does E) -> Array[B] does E
@@ -123,11 +159,45 @@ fn map[A, B, E](items: Array[A], change: fn(A) -> B does E) -> Array[B] does E
 /// Keeps the elements for which `condition` is true.
 fn filter[T, E](items: Array[T], condition: fn(T) -> Bool does E) -> Array[T] does E
 
+/// Changes each element into an array, and joins the results in order.
+fn flat_map[A, B, E](
+  items: Array[A],
+  change: fn(A) -> Array[B] does E,
+) -> Array[B] does E
+
 /// Combines all elements into one value. It begins with `start`, and adds one element at a time.
 fn fold[T, R, E](items: Array[T], start: R, combine: fn(R, T) -> R does E) -> R does E
 
 /// An array with the elements of `items`, and then those of `others`.
 fn concat[T](items: Array[T], others: Array[T]) -> Array[T]
+
+/// An array with the same elements in the opposite order.
+fn reverse[T](items: Array[T]) -> Array[T]
+
+/// The first `count` elements, or all elements if there are fewer.
+fn take[T](items: Array[T], count: usize) -> Array[T]
+
+/// The elements after the first `count`, or an empty array if there are fewer.
+fn skip[T](items: Array[T], count: usize) -> Array[T]
+
+/// Pairs of elements from both arrays, up to the end of the shorter one.
+fn zip[A, B](items: Array[A], others: Array[B]) -> Array[(A, B)]
+
+/// Pairs of each element's position, counted from zero, and the element itself.
+fn enumerate[T](items: Array[T]) -> Array[(usize, T)]
+
+/// The elements ordered from smallest to largest. Equal elements keep their order.
+fn sort[T: Ord](items: Array[T]) -> Array[T]
+
+/// The elements ordered by `compare`. Equal elements keep their order.
+fn sort_by[T](items: Array[T], compare: fn(T, T) -> Ordering) -> Array[T]
+
+/// An array with the same elements, and `item` at the end.
+fn push[T](items: Array[T], item: T) -> Array[T]
+
+/// The elements from `from` up to, but not including, `to`. Panics if `from` is larger than `to`,
+/// or `to` is larger than the length.
+fn slice[T](items: Array[T], from: usize, to: usize) -> Array[T]
 
 /// A list with the same elements.
 fn to_list[T](items: Array[T]) -> List[T]
@@ -865,14 +935,80 @@ Linked lists.
 - `List[T]`, an opaque type. A linked list. `[first, ..rest]` creates one and takes it apart. The compiler knows the names of its variants.
 
 ```ml
+/// The number of elements.
+fn len[T](items: List[T]) -> usize
+
+/// Whether the list has no elements.
+fn is_empty[T](items: List[T]) -> Bool
+
+/// The first element, or `None` if the list is empty.
+fn first[T](items: List[T]) -> Option[T]
+
+/// The last element, or `None` if the list is empty.
+fn last[T](items: List[T]) -> Option[T]
+
+/// The first element for which `condition` is true, or `None` if none fits.
+fn find[T, E](items: List[T], condition: fn(T) -> Bool does E) -> Option[T] does E
+
+/// The position of the first element for which `condition` is true, counted from zero, or `None`
+/// if none fits.
+fn position[T, E](items: List[T], condition: fn(T) -> Bool does E) -> Option[usize] does E
+
+/// Whether `condition` is true for at least one element.
+fn any[T, E](items: List[T], condition: fn(T) -> Bool does E) -> Bool does E
+
+/// Whether `condition` is true for every element.
+fn all[T, E](items: List[T], condition: fn(T) -> Bool does E) -> Bool does E
+
+/// How many elements make `condition` true.
+fn count[T, E](items: List[T], condition: fn(T) -> Bool does E) -> usize does E
+
+/// Whether `item` is one of the elements.
+fn contains[T: Eq](items: List[T], item: T) -> Bool
+
+/// The smallest element, or `None` if the list is empty. If several are equal, it gives the first
+/// one.
+fn min[T: Ord](items: List[T]) -> Option[T]
+
+/// The largest element, or `None` if the list is empty. If several are equal, it gives the first
+/// one.
+fn max[T: Ord](items: List[T]) -> Option[T]
+
 /// Changes each element.
 fn map[A, B, E](items: List[A], change: fn(A) -> B does E) -> List[B] does E
 
 /// Keeps the elements for which `condition` is true.
 fn filter[T, E](items: List[T], condition: fn(T) -> Bool does E) -> List[T] does E
 
+/// Changes each element into a list, and joins the results in order.
+fn flat_map[A, B, E](items: List[A], change: fn(A) -> List[B] does E) -> List[B] does E
+
 /// Combines all elements into one value. It begins with `start`, and adds one element at a time.
 fn fold[T, R, E](items: List[T], start: R, combine: fn(R, T) -> R does E) -> R does E
+
+/// A list with the elements of `items`, and then those of `others`.
+fn concat[T](items: List[T], others: List[T]) -> List[T]
+
+/// A list with the same elements in the opposite order.
+fn reverse[T](items: List[T]) -> List[T]
+
+/// The first `count` elements, or all elements if there are fewer.
+fn take[T](items: List[T], count: usize) -> List[T]
+
+/// The elements after the first `count`, or an empty list if there are fewer.
+fn skip[T](items: List[T], count: usize) -> List[T]
+
+/// Pairs of elements from both lists, up to the end of the shorter one.
+fn zip[A, B](items: List[A], others: List[B]) -> List[(A, B)]
+
+/// Pairs of each element's position, counted from zero, and the element itself.
+fn enumerate[T](items: List[T]) -> List[(usize, T)]
+
+/// The elements ordered from smallest to largest. Equal elements keep their order.
+fn sort[T: Ord](items: List[T]) -> List[T]
+
+/// The elements ordered by `compare`. Equal elements keep their order.
+fn sort_by[T](items: List[T], compare: fn(T, T) -> Ordering) -> List[T]
 
 /// An array with the same elements.
 fn to_array[T](items: List[T]) -> Array[T]
