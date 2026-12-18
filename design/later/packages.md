@@ -67,8 +67,7 @@ Versions follow Semantic Versioning. Until then, each of these keys is an error,
   - Only layers with `foreign = true` may contain `extern` declarations.
 
 ## 4. Trust
-- **[PKG-10]** Fetching, checking, or building a package SHALL NOT run any code from it. There are no build scripts or install hooks.
-`[PKG-11]` and `[PKG-12]` are in the specification: a program lists the dependencies whose foreign code it trusts, and `asterion audit` shows what each dependency can do.
+`[PKG-10]`, `[PKG-11]`, and `[PKG-12]` are in the specification: nothing from a package runs when it is fetched or built, a program lists the dependencies whose foreign code it trusts, and `asterion audit` shows what each dependency can do.
 
 ## 5. Sources
 - **The registry:** `[PKG-13]` is in the specification for directories and Git repositories. A dependency would also come from the package registry (a version number). A published version SHALL never change. How the registry itself works is outside this specification, except for `[PKG-16]`.

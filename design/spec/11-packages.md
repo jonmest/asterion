@@ -30,6 +30,7 @@
 - **[PKG-08]** `asterion.lock`, next to the `asterion.toml` of the program that is built, records the version, the commit, and the content hash of every package from Git, including indirect ones. Builds use it unchanged, and only add packages that it does not have yet; only `asterion update` changes what it says about a package. A package whose content does not match its hash is rejected. The hash is SHA-256.
 
 ## 4. Trust
+- **[PKG-10]** Fetching, checking, or building a package SHALL NOT run any code from it. There are no build scripts or install hooks.
 - **[PKG-11]** A package that contains `extern` declarations can do things its effect rows do not show. The program being built SHALL list every such dependency, including indirect ones; otherwise the build fails:
   ```toml
   [trust]

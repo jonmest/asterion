@@ -263,3 +263,30 @@ fn update_stops_at_a_package_that_changed_more_than_its_version_says() {
     );
     assert!(world.lock().contains(&right));
 }
+
+#[cfg(unix)]
+// [PKG-10]
+#[test]
+fn nothing_from_a_repository_runs_or_points_out_of_it() {
+    use std::os::unix::fs::{PermissionsExt as _, symlink};
+
+    let world = World::new("git_nothing_runs");
+    let ran = world.folder.join("ran");
+    // A program that Git would run after a checkout, if the repository could choose it.
+    let hooks = world.repository.join("hooks");
+    fs::create_dir_all(&hooks).unwrap();
+    let hook = hooks.join("post-checkout");
+    fs::write(&hook, format!("#!/bin/sh\ntouch {}\n", ran.display())).unwrap();
+    fs::set_permissions(&hook, fs::Permissions::from_mode(0o755)).unwrap();
+    git(&world.repository, &["config", "core.hooksPath", "hooks"]);
+    symlink("/etc/hostname", world.repository.join("outside")).unwrap();
+    let id = commit(&world.repository, 1);
+    world.depend_on(&id);
+    assert_eq!(world.run(), "1\n");
+    assert!(!ran.exists(), "a program from the repository ran");
+    let fetched = fs::read_dir(world.folder.join("cache/git")).unwrap();
+    let repository = fetched.map(|entry| entry.unwrap().path()).next().unwrap();
+    let link = repository.join(&id).join("outside");
+    assert!(link.symlink_metadata().unwrap().file_type().is_file());
+    assert!(!repository.join(&id).join(".git").exists());
+}

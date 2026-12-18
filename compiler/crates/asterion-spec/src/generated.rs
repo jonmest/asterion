@@ -467,6 +467,8 @@ impl SpecRule {
     pub const PKG_13: Self = Self { id: "PKG-13", text: "A dependency comes from a directory (`path`) or from a Git repository with a fixed commit (`git`, `commit`):\n```toml\n[dependencies]\nui   = { path = \"../ui\" }\njson = { git = \"https://example.com/json.git\", commit = \"4f2a9c0d4f2a9c0d4f2a9c0d4f2a9c0d4f2a9c0d\" }\n```\nThe commit is given by its full ID. The name of a branch or a short ID is an error, because it can mean other content later. If the package is not the repository itself, `path` gives its directory in the repository. Fetching a package runs nothing from it. A package from Git SHALL have a version." };
     /// `PKG-08`
     pub const PKG_08: Self = Self { id: "PKG-08", text: "`asterion.lock`, next to the `asterion.toml` of the program that is built, records the version, the commit, and the content hash of every package from Git, including indirect ones. Builds use it unchanged, and only add packages that it does not have yet; only `asterion update` changes what it says about a package. A package whose content does not match its hash is rejected. The hash is SHA-256." };
+    /// `PKG-10`
+    pub const PKG_10: Self = Self { id: "PKG-10", text: "Fetching, checking, or building a package SHALL NOT run any code from it. There are no build scripts or install hooks." };
     /// `PKG-11`
     pub const PKG_11: Self = Self { id: "PKG-11", text: "A package that contains `extern` declarations can do things its effect rows do not show. The program being built SHALL list every such dependency, including indirect ones; otherwise the build fails:\n```toml\n[trust]\nforeign = [\"postgres\", \"kafka\"]\n```\nThe standard library is trusted. Only the list of the program that is built counts, not those of its dependencies. A name in the list that is not a dependency with `extern` declarations is an error, so that a package is not trusted before it needs it." };
     /// `PKG-12`
@@ -710,6 +712,7 @@ impl SpecRule {
         Self::PKG_06,
         Self::PKG_13,
         Self::PKG_08,
+        Self::PKG_10,
         Self::PKG_11,
         Self::PKG_12,
         Self::PKG_14,
