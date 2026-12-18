@@ -52,7 +52,9 @@ pub enum SignatureKind {
     Trait(Trait),
     /// `impl`
     Impl(Implementation),
-    /// Names for several effects, which the checker does not support yet.
+    /// `effect App = Db, Log`: a name for several effects (EFF-37).
+    EffectName(Row),
+    /// An `extern` block, which declares nothing itself.
     Unsupported,
 }
 
@@ -241,7 +243,9 @@ pub fn signature(
             SignatureKind::Const(lowering.optional_type(item.annotation().as_ref(), NodeId::ROOT))
         }
         ast::Item::Test(_) => SignatureKind::Test,
-        ast::Item::Effect(item) if item.alias().is_some() => SignatureKind::Unsupported,
+        ast::Item::Effect(item) if item.alias().is_some() => {
+            SignatureKind::EffectName(lowering.optional_row(item.alias().as_ref()))
+        }
         ast::Item::Effect(item) => SignatureKind::Effect(lowering.operations(item.members())),
         ast::Item::Trait(item) => {
             lowering.check_members(item.members());

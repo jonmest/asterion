@@ -72,6 +72,9 @@ pub fn check_signature(item: ItemId, signature: &Signature, context: &Context<'_
         SignatureKind::Impl(implementation) => {
             implementations::check(item, signature, implementation, context, &mut diagnostics);
         }
+        SignatureKind::EffectName(row) => {
+            written.row(row, source, NodeId::ROOT);
+        }
         SignatureKind::Type(..)
         | SignatureKind::Const(_)
         | SignatureKind::Test
@@ -153,7 +156,11 @@ fn unsupported(
         return is_unsupported.then_some((SpecRule::EFF_38, written::EFFECT_PARAMETERS));
     }
     match context.program().item(item)?.kind {
-        ItemKind::EffectAlias => Some((SpecRule::EFF_37, written::EFFECT_NAMES)),
+        // The rule gives such a name no type parameters.
+        ItemKind::EffectAlias => {
+            let has_parameters = !signature.generics.is_empty();
+            has_parameters.then_some((SpecRule::EFF_37, written::EFFECT_NAMES))
+        }
         ItemKind::Function
         | ItemKind::ExternFunction(_)
         | ItemKind::TraitFunction
@@ -268,7 +275,10 @@ pub(crate) fn types_in(kind: &SignatureKind) -> Vec<TypeId> {
             let chosen = implementation.types.iter();
             chosen.map(|chosen| chosen.ty).collect()
         }
-        SignatureKind::Trait(_) | SignatureKind::Test | SignatureKind::Unsupported => Vec::new(),
+        SignatureKind::Trait(_)
+        | SignatureKind::Test
+        | SignatureKind::EffectName(_)
+        | SignatureKind::Unsupported => Vec::new(),
     }
 }
 
@@ -297,6 +307,7 @@ fn parameters_in(kind: &SignatureKind) -> Vec<TypeId> {
         | SignatureKind::Impl(_)
         | SignatureKind::Trait(_)
         | SignatureKind::Test
+        | SignatureKind::EffectName(_)
         | SignatureKind::Unsupported => Vec::new(),
     };
     let parameters = functions.iter().flat_map(|function| &function.parameters);

@@ -282,7 +282,7 @@ impl<'program, 'state> Written<'program, 'state> {
             effect: item, node, ..
         } = *effect;
         let Some(declared) = self.context.effect(item) else {
-            return self.unsupported(SpecRule::EFF_37, node, EFFECT_NAMES);
+            return self.effect_name(effect);
         };
         if parameters::has_row_parameters(declared.signature) {
             return self.unsupported(SpecRule::EFF_38, node, EFFECT_PARAMETERS);
@@ -299,6 +299,37 @@ impl<'program, 'state> Written<'program, 'state> {
             return self.types.error(error);
         }
         self.add(Ty::Effect(item, arguments), node)
+    }
+
+    /// A name for several effects that is still in a row: all others were replaced by their
+    /// effects after the names were resolved (EFF-37).
+    fn effect_name(&mut self, effect: &EffectRef) -> TyId {
+        let EffectRef {
+            effect: item, node, ..
+        } = *effect;
+        let signature = (self.context.signatures)(item);
+        if signature.is_some_and(|signature| !signature.generics.is_empty()) {
+            return self.unsupported(SpecRule::EFF_37, node, EFFECT_NAMES);
+        }
+        let name = self.context.text(item.name);
+        let stands_for_itself = signature.is_some_and(|signature| {
+            asterion_resolve::stands_for_itself(signature, self.context.signatures)
+        });
+        let (rule, message) = if stands_for_itself {
+            let message = format!("`{name}` stands for itself, so it names no effects");
+            (SpecRule::EFF_37, message)
+        } else if effect.arguments.is_empty() {
+            let message = format!(
+                "`{name}` is a name for several effects, and cannot be handled itself: write \
+                 the effect"
+            );
+            (SpecRule::EFF_37, message)
+        } else {
+            let found = effect.arguments.len();
+            (SpecRule::EFF_02, self.wrong_arguments(item, 0, found))
+        };
+        let error = self.error(rule, node, message);
+        self.types.error(error)
     }
 
     fn wrong_arguments(&self, item: ItemId, expected: usize, found: usize) -> String {
@@ -413,7 +444,7 @@ impl<'program, 'state> Written<'program, 'state> {
 
 pub(crate) const ROW_PARAMETERS: &str = "types with effects as arguments are";
 pub(crate) const EFFECT_PARAMETERS: &str = "effects with effects as arguments are";
-pub(crate) const EFFECT_NAMES: &str = "names for several effects are";
+pub(crate) const EFFECT_NAMES: &str = "type parameters of a name for several effects are";
 
 /// The message about a part of the language that the compiler does not know yet (PAT-17).
 pub(crate) fn not_supported(what: &str) -> String {

@@ -99,6 +99,10 @@ impl View<'_> {
                 surface.required_trait_functions.extend(required);
                 format!("trait{generics}{}", writer.declared_trait(declared))
             }
+            // Others write the name in their rows, so what it stands for is part of it.
+            SignatureKind::EffectName(row) => {
+                format!("effect ={}", writer.row(row).replacen(" does", "", 1))
+            }
             SignatureKind::Impl(_) | SignatureKind::Test | SignatureKind::Unsupported => return,
         };
         surface.declarations.insert(name, text);

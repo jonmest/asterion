@@ -137,6 +137,29 @@ fn only_pub_declarations_leave_a_package() {
     );
 }
 
+// [EFF-37]
+#[test]
+fn a_name_for_several_effects_of_another_package_stands_for_them() {
+    let problems = problems(
+        "//! package: shop -> base\n//! file: main\nimport base with App, Log, Tick, both\n\
+         fn named() -> i32 does App { both() }\n\
+         fn plain() -> i32 does Log, Tick { named() }\n\
+         fn part() -> i32 does Log { named() }\n\
+         //! package: base\n//! file: lib\n\
+         pub effect Log { fn write(text: String) -> Unit }\n\
+         pub effect Tick { fn now() -> i32 }\n\
+         pub effect App = Log, Tick\n\
+         pub fn both() -> i32 does App { Log.write(\"a\"); Tick.now() }\n",
+    );
+    assert_eq!(
+        problems,
+        [
+            "shop/main.ast:4 error[EFF-06] `named` can use the effect `Tick`, but the type of \
+             `part` does not say so"
+        ]
+    );
+}
+
 // [PKG-06]
 #[test]
 fn a_dependency_of_a_dependency_cannot_be_imported() {

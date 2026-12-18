@@ -104,6 +104,32 @@ fn effects() {
     assert_snapshot!(report(include_str!("../cases/effects.txt")));
 }
 
+// [EFF-37]
+#[test]
+fn a_name_for_several_effects_stands_for_them() {
+    let code = "effect Log { fn write(text: String) -> Unit }\n\
+         effect Tick { fn now() -> i32 }\n\
+         effect App = Log, Tick\n\
+         effect All = App, Fail[String]\n\
+         fn both() -> i32 does App { Log.write(\"a\"); Tick.now() }\n\
+         fn same() -> i32 does Log, Tick { both() }\n\
+         fn back() -> i32 does App { same() }\n\
+         fn more() -> i32 does App, Fail[String] { Fail.raise(\"no\") }\n\
+         fn all() -> i32 does All { let _ = both(); more() }\n\
+         fn twice() -> i32 does App, Log { both() }\n\
+         fn run(code: fn() -> i32 does App) -> i32 does App { code() }\n\
+         fn closure() -> i32 does App { run(fn() -> i32 does App { both() }) }\n\
+         fn handled() -> i32 { handle both() { Log.write(_) => resume(()), Tick.now() => resume(1) } }\n\
+         fn part() -> i32 does Tick { handle both() { Log.write(_) => resume(()) } }\n";
+    assert_eq!(Project::new(code).problems(), Vec::<String>::new());
+}
+
+// [EFF-37]
+#[test]
+fn names_for_several_effects() {
+    assert_snapshot!(report(include_str!("../cases/effect_names.txt")));
+}
+
 // [EFF-11], [EFF-12], [EFF-13], [EFF-14], [EFF-30], [EFF-39], [EFF-44]
 #[test]
 fn handlers() {

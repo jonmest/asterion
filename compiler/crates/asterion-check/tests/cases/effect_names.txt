@@ -1,0 +1,15 @@
+effect Log { fn write(text: String) -> Unit }
+effect Tick { fn now() -> i32 }
+effect App = Log, Tick
+effect One = Other
+effect Other = One
+effect Of[E] = Log, Fail[E]
+effect Missing = Log, Nothing
+fn a() -> i32 does Log { Tick.now() }
+fn b() -> i32 does App[i32] { 1 }
+fn c() -> i32 does One { 1 }
+fn d() -> Unit does App { App.write("a") }
+fn e() -> i32 { handle 1 { App.now() => resume(1) } }
+fn f() -> i32 does Of[String] { 1 }
+fn g() -> i32 { both() }
+fn both() -> i32 does App { Tick.now() }

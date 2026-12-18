@@ -305,6 +305,14 @@ impl BodyLowering<'_> {
             return Expr::Operation { effect, name };
         }
         let (text, owner) = (function.text(), self.base.text(effect.name));
+        if let Some(ItemKind::EffectAlias) = item.map(|item| &item.kind) {
+            let node = self.base.node(function.clone());
+            let message = format!(
+                "`{owner}` is a name for several effects, and has no operations of its own: \
+                 write the effect that has `{text}`"
+            );
+            return Expr::Error(self.base.error(SpecRule::EFF_37, node, message));
+        }
         let missing = format!("the effect `{owner}` has no operation called `{text}`");
         let base = &mut self.base;
         let found = base.item_of_module(effect.file, function, &missing, operations);

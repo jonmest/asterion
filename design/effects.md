@@ -19,7 +19,7 @@ The rules are in `spec/04-effects.md` and `spec/10-programs.md`. This page lists
 | Effects in function types, pure functions | `EFF-04` to `EFF-07` | done | |
 | "And whatever else": `does Log, E` | `EFF-08` to `EFF-10` | done | |
 | Effects that cannot fail: `E: NoFail` | `EFF-45` | done | |
-| A name for several effects: `effect App = Db, Log` | `EFF-37` | planned | |
+| A name for several effects: `effect App = Db, Log` | `EFF-37` | done | The name has no type parameters |
 | Types with effects as parameters: `Job[Net]` | `EFF-38` | planned | |
 | `handle` and which handler is used | `EFF-11`, `EFF-16`, `EFF-30`, `EFF-39` | done | |
 | `resume` | `EFF-12`, `EFF-14` | partial | `resume` inside of a `try` or another `handle` in a clause |

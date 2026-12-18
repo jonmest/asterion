@@ -19,6 +19,7 @@ pub(crate) fn is_row(signature: &Signature, parameter: ParamId) -> bool {
         | SignatureKind::Trait(_)
         | SignatureKind::Impl(_)
         | SignatureKind::Test
+        | SignatureKind::EffectName(_)
         | SignatureKind::Unsupported => None,
     };
     let mut types = signature.types.iter();

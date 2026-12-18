@@ -2,8 +2,8 @@
 //! other packages can name them.
 
 use asterion_resolve::{
-    EffectRef, FunctionType, Located, ParamId, Row, Signature, SignatureKind, TypeDefinition,
-    TypeId, TypeRef,
+    EffectRef, FunctionType, Located, ParamId, Row, Signature, SignatureKind, Target,
+    TypeDefinition, TypeId, TypeRef,
 };
 use asterion_span::{ItemId, NodeId};
 
@@ -327,87 +327,14 @@ fn target_of(
         return None;
     }
     let alias = (hidden.alias_of)(item)?;
-    let copied = copy(signature, &alias.signature, alias.target, named)?;
+    let mut target = Target {
+        types: &mut signature.types,
+        arguments: named.arguments,
+        node: named.node,
+    };
+    let copied = asterion_resolve::copy_type(&mut target, &alias.signature.types, alias.target)?;
     inside.push(item);
     let target = expand_in(signature, copied, hidden, inside);
     inside.pop();
     Some(target)
-}
-
-/// Copies the type `ty` of the alias `from` into `to`, with the arguments of `named` for its
-/// type parameters.
-fn copy(to: &mut Signature, from: &Signature, ty: TypeId, named: &Named<'_>) -> Option<TypeId> {
-    let mut all = |types: &[TypeId]| {
-        let types = types.iter().map(|ty| copy(to, from, *ty, named));
-        types.collect::<Option<Box<[TypeId]>>>()
-    };
-    let content = match &from.types[ty].content {
-        TypeRef::Error(error) => TypeRef::Error(*error),
-        TypeRef::Primitive(primitive) => TypeRef::Primitive(*primitive),
-        TypeRef::Param(parameter) => return named.arguments.get(parameter.position()).copied(),
-        TypeRef::Associated(parameter, name) => {
-            let argument = *named.arguments.get(parameter.position())?;
-            let TypeRef::Param(argument) = to.types[argument].content else {
-                return None;
-            };
-            TypeRef::Associated(argument, *name)
-        }
-        // An alias is not in an implementation, so it has no `Self`.
-        TypeRef::Own(_) | TypeRef::Chosen(..) => return None,
-        TypeRef::Named(item, arguments) => TypeRef::Named(*item, all(arguments)?),
-        TypeRef::Array(element) => TypeRef::Array(copy(to, from, *element, named)?),
-        TypeRef::WithModes(modes, inner) => {
-            TypeRef::WithModes(modes.clone(), copy(to, from, *inner, named)?)
-        }
-        TypeRef::Tuple(parts) => TypeRef::Tuple(all(parts)?),
-        TypeRef::Function(function) => TypeRef::Function(Box::new(FunctionType {
-            parameters: all(&function.parameters)?.into_vec(),
-            result: copy(to, from, function.result, named)?,
-            effects: copy_row(to, from, &function.effects, named)?,
-        })),
-        TypeRef::Row(row) => TypeRef::Row(copy_row(to, from, row, named)?),
-    };
-    let node = named.node;
-    Some(to.types.alloc(Located { content, node }))
-}
-
-/// Copies a row of the alias `from`. A type parameter for further effects becomes the effects of
-/// its argument.
-fn copy_row(to: &mut Signature, from: &Signature, row: &Row, named: &Named<'_>) -> Option<Row> {
-    let mut effects = Vec::new();
-    for effect in &row.effects {
-        let arguments = effect.arguments.iter();
-        let arguments = arguments.map(|ty| copy(to, from, *ty, named));
-        effects.push(EffectRef {
-            effect: effect.effect,
-            arguments: arguments.collect::<Option<_>>()?,
-            node: named.node,
-        });
-    }
-    let mut variable = None;
-    if let Some(parameter) = row.variable {
-        let argument = *named.arguments.get(parameter.position())?;
-        match &to.types[argument].content {
-            TypeRef::Param(argument) => variable = Some(*argument),
-            TypeRef::Row(more) => {
-                effects.extend(more.effects.iter().cloned());
-                variable = more.variable;
-            }
-            TypeRef::Error(_)
-            | TypeRef::Primitive(_)
-            | TypeRef::Array(_)
-            | TypeRef::Named(..)
-            | TypeRef::Associated(..)
-            | TypeRef::Own(_)
-            | TypeRef::Chosen(..)
-            | TypeRef::Tuple(_)
-            | TypeRef::Function(_)
-            | TypeRef::WithModes(..) => return None,
-        }
-    }
-    Some(Row {
-        effects: effects.into(),
-        variable,
-        error: row.error,
-    })
 }

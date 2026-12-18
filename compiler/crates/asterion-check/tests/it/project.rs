@@ -9,7 +9,8 @@ use std::sync::{Arc, LazyLock};
 use asterion_check::{Checked, Context, Implementations};
 use asterion_diag::{Diagnostics, ErrorReported, Location, Severity};
 use asterion_resolve::{
-    Body, Declaration, ItemTree, ModuleScope, Modules, Names, Program, Signature, SourceMap,
+    Body, Declaration, EffectNames, ItemTree, ModuleScope, Modules, Names, Program, Signature,
+    SourceMap,
 };
 use asterion_span::{FileId, ItemId, SourceFiles, SymbolTable, TextRange};
 use asterion_syntax::ast::{AstNode, SourceFile};
@@ -283,6 +284,7 @@ impl Project {
         for (offset, file) in files[library_len..].iter().enumerate() {
             resolved.add_file(library_len + offset, file, program, &scopes);
         }
+        resolved.replace_effect_names();
         let Resolved {
             signatures,
             bodies,
@@ -418,6 +420,21 @@ struct Resolved {
 }
 
 impl Resolved {
+    /// Replaces each name for several effects by its effects (EFF-37). The standard library has
+    /// no such names.
+    fn replace_effect_names(&mut self) {
+        let all = self.signatures.iter();
+        let names = EffectNames::new(all.map(|(item, signature)| (*item, signature)));
+        for (_, signature) in &mut self.signatures {
+            names.expand(signature);
+        }
+        for resolved in &mut self.bodies {
+            if let Some(body) = &mut resolved.body {
+                names.expand_body(body);
+            }
+        }
+    }
+
     /// Resolves the declarations of the file at `index`.
     fn add_file<'program>(
         &mut self,

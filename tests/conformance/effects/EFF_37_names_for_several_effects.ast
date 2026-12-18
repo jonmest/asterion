@@ -1,0 +1,59 @@
+effect Log { fn write(text: String) -> Unit }
+
+effect Count { fn next() -> i32 }
+
+effect App = Log, Count
+
+effect Checked = App, Fail[String]
+
+fn step() -> i32 does App {
+  let number = Count.next()
+  Log.write("step ${number}")
+  number
+}
+
+fn steps(limit: i32) -> i32 does Checked {
+  let first = step()
+  let second = step()
+  if second > limit { Fail.raise("too many") }
+  first + second
+}
+
+fn run(code: fn() -> i32 does App) -> String {
+  let mut written = ""
+  let mut count = 0
+  let sum = handle code() {
+    Log.write(text) => {
+      written = "${written}${text};"
+      resume(())
+    }
+    Count.next() => {
+      count = count + 1
+      resume(count)
+    }
+  }
+  "${written} ${sum}"
+}
+
+test "a name for several effects stands for them in a row" {
+  assert(run(step) == "step 1; 1")
+  let both: fn() -> i32 does (Log, Count) = step
+  assert(run(both) == "step 1; 1")
+}
+
+test "a name can stand for another name and more effects" {
+  let within = fn() -> i32 does App {
+    match try steps(5) {
+      Ok(sum) => sum
+      Err(_) => 0
+    }
+  }
+  assert(run(within) == "step 1;step 2; 3")
+  let over = fn() -> i32 does App {
+    match try steps(1) {
+      Ok(sum) => sum
+      Err(_) => 0
+    }
+  }
+  assert(run(over) == "step 1;step 2; 0")
+}

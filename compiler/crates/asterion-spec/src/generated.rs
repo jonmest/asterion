@@ -232,7 +232,7 @@ impl SpecRule {
     /// `EFF-45`
     pub const EFF_45: Self = Self { id: "EFF-45", text: "**Effects that cannot fail:** The bound `NoFail` after a row variable allows only effects whose operations can all return. An effect with an operation that returns `Never`, such as `Fail`, is then a compile-time error where the function is used, and so is another row variable without this bound. `NoFail` cannot be implemented, and is only for row variables.\n```ml\nfn with_cleanup[T, E: NoFail](close: fn() -> Unit does E, body: fn() -> T does E) -> T does E {\n  defer close()\n  body()\n}\n```" };
     /// `EFF-37`
-    pub const EFF_37: Self = Self { id: "EFF-37", text: "**Naming a set of effects:** `effect App = Db, Clock, Log` gives a row a name. In a row, `App` then stands for its members: `does App, Net` means `does Db, Clock, Log, Net`. Such a name cannot be handled or performed itself." };
+    pub const EFF_37: Self = Self { id: "EFF-37", text: "**Naming a set of effects:** `effect App = Db, Clock, Log` gives a row a name. In a row, `App` then stands for its members: `does App, Net` means `does Db, Clock, Log, Net`. Such a name cannot be handled or performed itself, and it SHALL NOT stand for itself, also not through other names." };
     /// `EFF-38`
     pub const EFF_38: Self = Self { id: "EFF-38", text: "**Row parameters of types:** A type MAY have a row as a parameter, as in `type Job[E] = { run: fn() -> Unit does E }`. Each type parameter is either a type or a row, decided by how it is used; using it as both is a compile-time error. A row is passed like a type, with several effects in parentheses (`[GRM-22]`): `Job[Net]`, `Job[(Net, Clock)]`, and `Job[()]` for none." };
     /// `EFF-11`

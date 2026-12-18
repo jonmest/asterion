@@ -82,7 +82,5 @@ fn c() -> Unit does Both {}
 => main:1 error[EFF-44] `Log`: an operation can have only the effect `Fail` (what it needs to do its work belongs to its handler)
 => main:2 error[EFF-38] `Many`: effects with effects as arguments are not supported yet
 => main:3 error[EFF-01] `any`: operations with type parameters are not supported yet
-=> main:4 error[EFF-37] `Both`: names for several effects are not supported yet
 => main:6 error[EFF-06] `Db.query("a")`: `query` can fail with `String`, but the type of `a` does not say so (add `Fail[String]` to the effects of `a`)
 => main:7 error[EFF-12] `1`: the answer of `query` should be `Result[i32, String]`, but is `i32`
-=> main:8 error[EFF-37] `Both`: names for several effects are not supported yet

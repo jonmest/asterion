@@ -150,6 +150,7 @@ impl<'program> Checker<'program, '_> {
             | SignatureKind::Effect(_)
             | SignatureKind::Trait(_)
             | SignatureKind::Impl(_)
+            | SignatureKind::EffectName(_)
             | SignatureKind::Unsupported => {
                 limit = Limit::Test;
                 // A test may fail in any way (MOD-23).

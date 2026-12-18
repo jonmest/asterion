@@ -43,4 +43,7 @@ pub use signature::{
     Variant, signature,
 };
 pub use source_map::{Declaration, Member, SourceMap, declarations};
-pub use types::{EffectRef, FunctionType, Mode, ParamId, Row, TypeId, TypeRef};
+pub use types::{
+    EffectNames, EffectRef, FunctionType, Mode, ParamId, Row, Target, TypeId, TypeRef, copy_effect,
+    copy_row, copy_type, stands_for_itself,
+};

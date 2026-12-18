@@ -278,6 +278,27 @@ fn an_alias_that_others_cannot_name_is_the_type_that_it_stands_for() {
     );
 }
 
+// [EFF-37], [PKG-14]
+#[test]
+fn a_public_name_for_several_effects_is_compared_by_its_effects() {
+    let base = "pub effect Log { fn write(text: String) -> Unit }\n\
+                pub effect Tick { fn now() -> i32 }\n";
+    let with = |rest: &str| format!("{base}{rest}");
+    let named = with("pub effect App = Log, Tick\npub fn run() -> i32 does App { Tick.now() }\n");
+    // A function says the same with the name and with its effects, in any order.
+    let plain =
+        with("pub effect App = Tick, Log\npub fn run() -> i32 does Tick, Log { Tick.now() }\n");
+    assert_eq!(changes(&named, &plain), (Number::Third, Vec::new()));
+    // Another effect in the name changes every function that uses it.
+    let fewer = with("pub effect App = Tick\npub fn run() -> i32 does App { Tick.now() }\n");
+    let (number, reasons) = changes(&named, &fewer);
+    assert_eq!(number, Number::First);
+    assert_eq!(reasons.len(), 2, "{reasons:?}");
+    let gone = with("pub fn run() -> i32 does Log, Tick { Tick.now() }\n");
+    assert_eq!(changes(&named, &gone).0, Number::First);
+    assert_eq!(changes(&gone, &named).0, Number::Second);
+}
+
 // [PKG-14]
 #[test]
 fn giving_a_trait_function_a_default_body_breaks_nobody() {

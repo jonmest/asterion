@@ -9,8 +9,8 @@ use asterion_core::{Foreign, Function, Program, Shape, Test};
 use asterion_diag::Diagnostics;
 use asterion_resolve as resolve;
 use asterion_resolve::{
-    Body, Item, ItemKind, ItemTree, Layer, ModuleScope, Modules, Names, PackageId, Signature,
-    SignatureKind,
+    Body, EffectNames, Item, ItemKind, ItemTree, Layer, ModuleScope, Modules, Names, PackageId,
+    Signature, SignatureKind,
 };
 use asterion_span::{FileId, ItemId, Symbol, SymbolTable, UnorderedMap};
 
@@ -251,6 +251,16 @@ impl Project<'_> {
                     signature,
                     body,
                 });
+            }
+        }
+        // A name for several effects is replaced by its effects everywhere (EFF-37).
+        let all = declarations.iter();
+        let names =
+            EffectNames::new(all.map(|declaration| (declaration.item, &declaration.signature)));
+        for declaration in &mut declarations {
+            names.expand(&mut declaration.signature);
+            if let Some(body) = &mut declaration.body {
+                names.expand_body(body);
             }
         }
         declarations

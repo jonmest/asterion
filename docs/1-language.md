@@ -85,6 +85,19 @@ test "a discount is saved" {
 
 The real program uses a different handler, one that talks to a database. `apply_discount` stays the same. This is why Asterion needs no mocks and no dependency injection.
 
+A program often needs the same effects in many places. `effect` with `=` gives them one name:
+
+```ml
+effect App = Store, Log
+
+fn checkout(id: i32) -> i32 does App {
+  Log.write("order ${id}")
+  Store.load(id)
+}
+```
+
+`does App` means exactly `does Store, Log`. The name has no operations of its own, and a handler still handles `Store` and `Log`.
+
 ## 4. Failure
 Failure is an effect too. It is called `Fail`:
 

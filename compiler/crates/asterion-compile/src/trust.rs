@@ -182,7 +182,8 @@ fn collect_effects(
             );
             collect_inherited(project, context, implementation, &mut found);
         }
-        SignatureKind::Test | SignatureKind::Unsupported => {}
+        // The functions that use the name have its effects in their own rows.
+        SignatureKind::Test | SignatureKind::EffectName(_) | SignatureKind::Unsupported => {}
     }
     found.effects
 }
