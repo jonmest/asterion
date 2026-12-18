@@ -1,7 +1,9 @@
 //! Questions about the types in a signature: which type parameters they mention, and whether
 //! other packages can name them.
 
-use asterion_resolve::{ParamId, Row, Signature, SignatureKind, TypeDefinition, TypeId, TypeRef};
+use asterion_resolve::{
+    EffectRef, ParamId, Row, Signature, SignatureKind, TypeDefinition, TypeId, TypeRef,
+};
 use asterion_span::ItemId;
 
 /// The type that an alias stands for, with the signature that its types belong to.
@@ -87,7 +89,15 @@ fn collect_row_parameters(
     order: &mut Vec<ParamId>,
 ) {
     let mut effects: Vec<_> = row.effects.iter().collect();
-    effects.sort_by_cached_key(|effect| name_of(effect.effect));
+    // The same effect can be there twice, with other arguments.
+    let key = |effect: &&EffectRef| {
+        let arguments = effect.arguments.iter();
+        let arguments: Vec<_> = arguments
+            .map(|ty| written(signature, *ty, name_of))
+            .collect();
+        format!("{}[{}]", name_of(effect.effect), arguments.join(", "))
+    };
+    effects.sort_by_cached_key(key);
     for effect in effects {
         for argument in &effect.arguments {
             collect_type_parameters(signature, *argument, name_of, order);
@@ -96,6 +106,55 @@ fn collect_row_parameters(
     if let Some(variable) = row.variable {
         remember_parameter(variable, order);
     }
+}
+
+/// A type as text that does not depend on the names or the order of the type parameters: each
+/// one is written as the traits that it needs.
+fn written(signature: &Signature, ty: TypeId, name_of: &dyn Fn(ItemId) -> String) -> String {
+    let all = |types: &[TypeId]| {
+        let types = types.iter().map(|ty| written(signature, *ty, name_of));
+        types.collect::<Vec<_>>().join(", ")
+    };
+    match &signature.types[ty].content {
+        TypeRef::Error(_) => String::new(),
+        TypeRef::Primitive(primitive) => format!("{primitive:?}"),
+        TypeRef::Named(item, arguments) => format!("{}[{}]", name_of(*item), all(arguments)),
+        TypeRef::Array(inner)
+        | TypeRef::Own(inner)
+        | TypeRef::Chosen(inner, _, _)
+        | TypeRef::WithModes(_, inner) => format!("[{}]", written(signature, *inner, name_of)),
+        TypeRef::Param(parameter) | TypeRef::Associated(parameter, _) => {
+            let generic = signature.generics.get(parameter.position());
+            let bounds = generic.into_iter().flat_map(|generic| &generic.bounds);
+            let mut bounds: Vec<_> = bounds
+                .filter_map(|bound| bound.of.ok())
+                .map(name_of)
+                .collect();
+            bounds.sort();
+            format!("_: {}", bounds.join(" + "))
+        }
+        TypeRef::Tuple(parts) => format!("({})", all(parts)),
+        TypeRef::Function(function) => {
+            let result = written(signature, function.result, name_of);
+            let effects = row_names(&function.effects, name_of);
+            format!(
+                "fn({}) -> {result} does {effects}",
+                all(&function.parameters)
+            )
+        }
+        TypeRef::Row(row) => row_names(row, name_of),
+    }
+}
+
+/// The names of the effects of a row, sorted.
+fn row_names(row: &Row, name_of: &dyn Fn(ItemId) -> String) -> String {
+    let mut names: Vec<_> = row
+        .effects
+        .iter()
+        .map(|effect| name_of(effect.effect))
+        .collect();
+    names.sort();
+    names.join(", ")
 }
 
 fn remember_parameter(parameter: ParamId, order: &mut Vec<ParamId>) {

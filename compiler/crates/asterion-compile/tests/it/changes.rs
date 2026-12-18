@@ -230,6 +230,19 @@ fn the_order_of_the_effects_of_an_implementation_does_not_matter() {
 
 // [PKG-14]
 #[test]
+fn the_order_of_one_effect_with_other_arguments_does_not_matter() {
+    let base = "pub effect Fail[A] { fn fail() -> Unit }\n\
+                pub trait Show { fn show(self) -> String }\n";
+    let one = "impl[A: Eq, B: Debug] Show for fn() -> Unit does (Fail[A], Fail[B]) {\n\
+               fn show(self) -> String { \"\" }\n}\n";
+    let other = "impl[A: Eq, B: Debug] Show for fn() -> Unit does (Fail[B], Fail[A]) {\n\
+                 fn show(self) -> String { \"\" }\n}\n";
+    let (number, reasons) = changes(&format!("{base}{one}"), &format!("{base}{other}"));
+    assert_eq!(number, Number::Third, "{reasons:?}");
+}
+
+// [PKG-14]
+#[test]
 fn an_implementation_for_a_private_alias_of_a_public_type_is_public() {
     let with_impl = "type Hidden = i32\npub trait Run { fn run(self) -> i32 }\n\
                      impl Run for Hidden { fn run(self) -> i32 { 1 } }\n";

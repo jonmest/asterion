@@ -4,8 +4,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use asterion_check::Context;
 use asterion_resolve::{
-    Abstraction, Binding, FunctionSignature, ItemKind, Modules, PackageId, Payload, Row, Signature,
-    SignatureKind, TypeDefinition, TypeId, TypeRef, Visibility,
+    Abstraction, Binding, FunctionSignature, Implementation, ItemKind, Modules, PackageId, Payload,
+    Row, Signature, SignatureKind, TypeDefinition, TypeId, TypeRef, Visibility,
 };
 use asterion_span::ItemId;
 
@@ -180,10 +180,37 @@ fn collect_effects(
                 &implementation.types,
                 &mut found,
             );
+            collect_inherited(project, context, implementation, &mut found);
         }
         SignatureKind::Test | SignatureKind::Unsupported => {}
     }
     found.effects
+}
+
+/// Adds the effects of the functions that an implementation does not write itself: those with
+/// code in the trait, and all of them if the implementation comes from `deriving` on an `opaque`
+/// type (MOD-17). They are public functions of the package of the implementation.
+fn collect_inherited(
+    project: &Project<'_>,
+    context: &Context<'_>,
+    implementation: &Implementation,
+    found: &mut UsedEffects,
+) {
+    let of = implementation.of.ok().and_then(context.signatures);
+    let Some(SignatureKind::Trait(declared)) = of.map(|of| &of.kind) else {
+        return;
+    };
+    let is_own = |name| implementation.members.iter().any(|own| own.name == name);
+    let inherited = declared.members.iter();
+    let inherited = inherited.filter(|member| !is_own(member.name));
+    for member in inherited {
+        let Some(signature) = (context.signatures)(member.item) else {
+            continue;
+        };
+        if let SignatureKind::Function(function) = &signature.kind {
+            collect_function(project, context, signature, function, found);
+        }
+    }
 }
 
 /// Adds the effects in the types that bounds or implementations choose.

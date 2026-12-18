@@ -329,6 +329,48 @@ fn audit_does_not_count_effects_inside_an_opaque_type() {
 
 // [PKG-12]
 #[test]
+fn audit_counts_the_functions_that_an_implementation_does_not_write_itself() {
+    let base = "//! package: base\n\
+                //! file: lib\n\
+                import std/files with Files\n\
+                import std/clock with Clock\n\n\
+                pub trait Run {\n\
+                  fn run(self) -> Unit does Files\n\
+                  fn later(self) -> Unit does Clock { () }\n\
+                }\n\
+                impl Run for i32 { fn run(self) -> Unit does Files { () } }\n";
+    let effects_of = |numbers: &str| {
+        let compilation = compile(&format!(
+            "//! package: shop -> numbers, base\n\
+             //! file: main\nfn main() -> Unit {{}}\n\
+             //! package: numbers -> base\n\
+             //! file: lib\n\
+             import base with Run\n\
+             {numbers}{base}"
+        ));
+        assert_eq!(program::problems(&compilation), Vec::<String>::new());
+        let mut audit = compilation.audit.into_iter();
+        audit
+            .find(|package| package.name == "numbers")
+            .unwrap()
+            .effects
+    };
+    // All functions come from the type inside.
+    let derived = "\npub opaque type Id = i32 deriving (Run)\n";
+    assert_eq!(effects_of(derived), ["Clock", "Files"]);
+    // `later` has its code in the trait.
+    let written = "import std/files with Files\n\n\
+                   pub type Work = { value: i32 }\n\
+                   impl Run for Work { fn run(self) -> Unit does Files { () } }\n";
+    assert_eq!(effects_of(written), ["Clock", "Files"]);
+    let private = "import std/files with Files\n\n\
+                   type Work = { value: i32 }\n\
+                   impl Run for Work { fn run(self) -> Unit does Files { () } }\n";
+    assert_eq!(effects_of(private), Vec::<String>::new());
+}
+
+// [PKG-12]
+#[test]
 fn audit_looks_through_an_alias_from_another_package() {
     let compilation = compile(
         "//! package: shop -> numbers, base\n\
