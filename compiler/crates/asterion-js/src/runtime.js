@@ -306,6 +306,102 @@ const $ = (() => {
     return floatText(Number(value.toPrecision(digits)));
   };
 
+  // The bits of an `f32`, and the `f32` value of bits.
+  const f32Bits = (value) => {
+    const view = new DataView(new ArrayBuffer(4));
+    view.setFloat32(0, value, false);
+    return view.getUint32(0, false);
+  };
+
+  const f32FromBits = (bits) => {
+    const view = new DataView(new ArrayBuffer(4));
+    view.setUint32(0, bits, false);
+    return view.getFloat32(0, false);
+  };
+
+  // The exact value of an `f64` as a whole number times a power of two.
+  const decomposeDouble = (value) => {
+    const view = new DataView(new ArrayBuffer(8));
+    view.setFloat64(0, value, false);
+    const high = view.getUint32(0, false);
+    const low = view.getUint32(4, false);
+    const negative = (high & 0x80000000) !== 0;
+    const exponent = (high & 0x7ff00000) >>> 20;
+    let mantissa = BigInt(high & 0xfffff) * 0x100000000n + BigInt(low);
+    if (exponent === 0) return { negative, mantissa, exponent2: -1074 };
+    mantissa += 1n << 52n;
+    return { negative, mantissa, exponent2: exponent - 1075 };
+  };
+
+  // The exact value of decimal text as its sign, digits, and power of ten.
+  const exactDecimal = (text) => {
+    let rest = text;
+    let negative = false;
+    if (rest.startsWith("-")) {
+      negative = true;
+      rest = rest.slice(1);
+    }
+    let exponent = 0;
+    const marker = rest.search(/[eE]/);
+    if (marker !== -1) {
+      exponent = Number(rest.slice(marker + 1));
+      rest = rest.slice(0, marker);
+    }
+    const dot = rest.indexOf(".");
+    if (dot !== -1) {
+      exponent -= rest.length - dot - 1;
+      rest = rest.slice(0, dot) + rest.slice(dot + 1);
+    }
+    const digits = rest.replace(/^0+/, "") || "0";
+    return { negative, digits, exponent };
+  };
+
+  // Says with a negative number, zero, or a positive number how decimal text is ordered with an
+  // exact `f64` value.
+  const compareDecimal = (text, value) => {
+    const { negative, digits, exponent } = exactDecimal(text);
+    const target = decomposeDouble(value);
+    if (digits === "0") {
+      if (target.mantissa === 0n) return 0;
+      return target.negative ? 1 : -1;
+    }
+    if (negative !== target.negative) return negative ? -1 : 1;
+    let left = BigInt(digits);
+    let right = target.mantissa;
+    if (exponent >= 0) left *= 10n ** BigInt(exponent);
+    else right *= 10n ** BigInt(-exponent);
+    if (target.exponent2 >= 0) right *= 1n << BigInt(target.exponent2);
+    else left *= 1n << BigInt(-target.exponent2);
+    const magnitude = left < right ? -1 : left > right ? 1 : 0;
+    return negative ? -magnitude : magnitude;
+  };
+
+  // Rounds decimal text to the nearest `f32`, without rounding through `f64` (TYP-53). Only text
+  // whose `f64` value is exactly between two `f32` values can round the wrong way.
+  const readF32 = (text) => {
+    const number = Number(text);
+    const rounded = Math.fround(number);
+    if (!Number.isFinite(number) || number === rounded) return rounded;
+    const bits = f32Bits(rounded);
+    const signBit = rounded < 0 || Object.is(rounded, -0);
+    const higher = number > rounded;
+    const delta = higher !== signBit ? 1 : -1;
+    const neighbor = f32FromBits((bits + delta) >>> 0);
+    let midpoint;
+    if (Number.isFinite(rounded) && Number.isFinite(neighbor)) {
+      midpoint = (rounded + neighbor) / 2;
+    } else {
+      const finite = Number.isFinite(rounded) ? rounded : neighbor;
+      const inward = f32FromBits((f32Bits(finite) - 1) >>> 0);
+      midpoint = finite + (finite - inward) / 2;
+    }
+    if (number !== midpoint) return rounded;
+    const side = compareDecimal(text, number);
+    if (side === 0) return rounded;
+    if (side > 0) return higher ? neighbor : rounded;
+    return higher ? rounded : neighbor;
+  };
+
   const inside = (array, position) => {
     if (position < array.length) return position;
     const count = array.length === 1 ? "1 element" : `${array.length} elements`;
@@ -784,7 +880,7 @@ const $ = (() => {
     is_whole_number: (text) => /^-?[0-9]+$/.test(text),
     is_decimal_number: (text) => /^-?[0-9]+(\.[0-9]+)?([eE][+-]?[0-9]+)?$/.test(text),
     read_f64: (text) => Number(text),
-    read_f32: (text) => Math.fround(Number(text)),
+    read_f32: readF32,
     ...readings,
     ...conversions,
     ...floats,

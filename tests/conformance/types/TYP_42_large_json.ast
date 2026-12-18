@@ -1,0 +1,27 @@
+import std/json with Json
+
+fn problem(text: String) -> String {
+  match try Json.parse(text) {
+    Ok(_) => "no problem"
+    Err(error) => "${error}"
+  }
+}
+
+fn fields(count: i32) -> String {
+  let mut parts: List[String] = []
+  let mut index = 0
+  while index < count {
+    parts = ["\"f${index}\":${index}", ..parts]
+    index = index + 1
+  }
+  ",".join(parts.to_array())
+}
+
+test "a large object with many fields is read" {
+  assert(problem("{${fields(20000)}}") == "no problem")
+}
+
+test "a repeated field name at the end of a large object is rejected" {
+  let error = problem("{${fields(19998)},\"dup\":1,\"dup\":2}")
+  assert(error.ends_with("the field `dup` is there twice"))
+}

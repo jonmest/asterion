@@ -801,17 +801,17 @@ fn list(text: Array[Char], at: usize, depth: usize) -> (Json, usize) does Fail[D
 fn object(text: Array[Char], at: usize, depth: usize) -> (Json, usize) does Fail[DecodeError] {
   let mut at = space(text, at)
   let mut fields: List[(String, Json)] = []
+  let mut names: Set[String] = Set.new()
   let mut is_open = text.get(at) != Some('}')
   while is_open {
     if text.get(at) != Some('"') {
       wrong(at, "expected the name of a field in `\"`")
     }
     let (name, end) = string(text, at + 1)
-    for (other, _) in fields {
-      if other == name {
-        wrong(at, "the field `${name}` is there twice")
-      }
+    if names.contains(name) {
+      wrong(at, "the field `${name}` is there twice")
     }
+    names = names.insert(name)
     at = space(text, end)
     if text.get(at) != Some(':') {
       wrong(at, "expected `:` after the name of a field")

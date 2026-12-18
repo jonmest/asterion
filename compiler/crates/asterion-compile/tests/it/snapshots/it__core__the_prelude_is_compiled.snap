@@ -2555,43 +2555,35 @@ fn list(#0 text: Array[Char], #1 at: usize, #2 depth: usize) does Fail[DecodeErr
 fn object(#0 text: Array[Char], #1 at: usize, #2 depth: usize) does Fail[DecodeError] {
   let mut #3 at: usize = space(#0, #1)
   let mut #4 fields: List[(String, Json)] = List[(String, Json)].of()
-  let mut #5 is_open: Bool = not(impl Eq for Option[T].eq[Char] by {impl Eq for Char}(get[Char](#0, #3), Option[Char].Some { _0: '}' }))
-  loop0 match #5 {
+  let mut #5 names: Set[String] = new[String]()
+  let mut #6 is_open: Bool = not(impl Eq for Option[T].eq[Char] by {impl Eq for Char}(get[Char](#0, #3), Option[Char].Some { _0: '}' }))
+  loop0 match #6 {
     true => {
       match not(impl Eq for Option[T].eq[Char] by {impl Eq for Char}(get[Char](#0, #3), Option[Char].Some { _0: '"' })) {
         true => wrong[Unit](#3, "expected the name of a field in `\"`")
         false => ()
       }
-      let (#6 name: String, #7 end: usize) = string(#0, usize.add(#3, 1usize))
-      {
-        let #8 items: List[(String, Json)] = #4
-        let mut #9 state: List[(String, Json)] = impl Iter for List[T].start[(String, Json)](#8)
-        loop1 match impl Iter for List[T].next[(String, Json)](#8, #9) {
-          Some{_0: ((#11 other: String, _), #10 next: List[(String, Json)])} => {
-            #9 = #10
-            match String.equal(#11, #6) {
-              true => wrong[Unit](#3, join("the field `", #6, "` is there twice"))
-              false => ()
-            }
-          }
-          _ => break loop1
-        }
+      let (#7 name: String, #8 end: usize) = string(#0, usize.add(#3, 1usize))
+      match contains[String] by {impl Ord for String}(#5, #7) {
+        true => wrong[Unit](#3, join("the field `", #7, "` is there twice"))
+        false => ()
       }
-      #3 = space(#0, #7)
+      #5 = insert[String] by {impl Ord for String}(#5, #7)
+      #3 = space(#0, #8)
       match not(impl Eq for Option[T].eq[Char] by {impl Eq for Char}(get[Char](#0, #3), Option[Char].Some { _0: ':' })) {
         true => wrong[Unit](#3, "expected `:` after the name of a field")
         false => ()
       }
-      let (#12 field: Json, #13 end: usize) = value(#0, space(#0, usize.add(#3, 1usize)), usize.add(#2, 1usize))
-      #4 = List[(String, Json)].of((#6, #12)).before(#4)
-      #3 = space(#0, #13)
+      let (#9 field: Json, #10 end: usize) = value(#0, space(#0, usize.add(#3, 1usize)), usize.add(#2, 1usize))
+      #4 = List[(String, Json)].of((#7, #9)).before(#4)
+      #3 = space(#0, #10)
       match get[Char](#0, #3) {
         Some{_0: ','} => {
           #3 = space(#0, usize.add(#3, 1usize))
           ()
         }
         Some{_0: '}'} => {
-          #5 = false
+          #6 = false
           ()
         }
         (Some{_0: _} | None{}) => wrong[Unit](#3, "expected `,` or `}`")

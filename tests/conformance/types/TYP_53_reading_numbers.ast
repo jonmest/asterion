@@ -50,3 +50,15 @@ test "what is not a floating-point number" {
   assert(!is_float("NaN") && !is_float("Infinity") && !is_float("0x10") && !is_float(" 1.5"))
   assert(!is_float("1.5.2") && !is_float("+1.5") && !is_float("1,5") && is_float("-0.0"))
 }
+
+test "f32 rounds decimal text directly" {
+  assert((try f32.parse("18014399583223809")) == Ok(18014400656965632.0f32))
+  assert((try f32.parse("18014399583223808")) == Ok(18014398509481984.0f32))
+  assert((try f32.parse("18014399583223807")) == Ok(18014398509481984.0f32))
+  assert((try f32.parse("-18014399583223809")) == Ok(-18014400656965632.0f32))
+}
+
+test "f32 rounds a fraction and an exponent directly" {
+  assert((try f32.parse("16777217.0000001")) == Ok(16777218.0f32))
+  assert((try f32.parse("1.8014399583223809e16")) == Ok(18014400656965632.0f32))
+}
