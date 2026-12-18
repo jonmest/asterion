@@ -25,6 +25,7 @@ use crate::types::display::Writer;
 use crate::types::mismatch::{Because, Want};
 use crate::types::modes::Parameter;
 use crate::types::parameters;
+use crate::types::rows::When;
 use crate::types::ty::{self, Ty, TyId, Types};
 use crate::types::unify::{Origin, Unifier, Unknown, VariableKind};
 use crate::types::written::{Source, Written};
@@ -249,9 +250,10 @@ impl<'program> Checker<'program, '_> {
     fn own_row(&mut self, row: &Row) -> TyId {
         let mut hidden = Diagnostics::default();
         let types = &self.signature.types;
-        self.in_written(types, &mut hidden, |written, source| {
+        let row = self.in_written(types, &mut hidden, |written, source| {
             written.row(row, source, NodeId::ROOT)
-        })
+        });
+        self.simplify(row, NodeId::ROOT)
     }
 
     /// Effects that are written in the code.
@@ -262,18 +264,19 @@ impl<'program> Checker<'program, '_> {
             written.row(row, source, node)
         });
         self.diagnostics = diagnostics;
-        row
+        self.simplify(row, node)
     }
 
     /// An effect in front of a clause.
     pub(crate) fn written_effect(&mut self, effect: &EffectRef) -> TyId {
+        let effect_node = effect.node;
         let mut diagnostics = mem::take(&mut self.diagnostics);
         let types = &self.body.types;
         let effect = self.in_written(types, &mut diagnostics, |written, source| {
             written.effect(effect, source)
         });
         self.diagnostics = diagnostics;
-        effect
+        self.simplify(effect, effect_node)
     }
 
     /// New variables for the type parameters of `of`, which is used at `node`.
@@ -357,12 +360,12 @@ impl<'program> Checker<'program, '_> {
 
     fn finish(&mut self) -> Checked {
         self.settle_associated_types();
-        self.settle_effects();
+        self.settle_effects(When::Early);
         // A number decides its type before the other checks, because an associated type of that
         // type can have effects, which they have to see.
         self.unifier.use_number_defaults();
         self.settle_associated_types();
-        self.settle_effects();
+        self.settle_effects(When::Last);
         self.check_effects_of_test();
         self.check_deferred();
         self.check_bounds();

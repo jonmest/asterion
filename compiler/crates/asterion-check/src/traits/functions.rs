@@ -414,6 +414,10 @@ impl<'program> Pair<'program, '_> {
             let found = Written::silent(context, self.item, &mut unifier.types, |all| {
                 all.effect(written, source)
             });
+            // `Fail[Self.Error]` is the effect with the type that the implementation chose.
+            let mut search = Search::new(context, own.signature, unifier);
+            let simple = search.simplify(found, NodeId::ROOT, &mut Vec::new());
+            let found = simple.unwrap_or(found);
             let place = Location::node(self.item, written.node);
             self.compare_effect(unifier, found, &expected, place);
         }

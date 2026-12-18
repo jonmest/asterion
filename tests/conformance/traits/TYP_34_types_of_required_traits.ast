@@ -43,3 +43,31 @@ test "an implementation uses a type that a required trait has" {
   assert(shelf.first() == Some("a") && shelf.both() == ("a", "a") && shelf.deep() == Some("a"))
   assert(from(Shelf { inside: 2 }) == Some(2))
 }
+
+trait Broken {
+  type Error
+}
+
+trait Reader: Broken {
+  fn read(self) -> i32 does Fail[Self.Error]
+}
+
+type File = { id: i32 }
+
+impl Broken for File {
+  type Error = String
+}
+
+impl Reader for File {
+  fn read(self) -> i32 does Fail[Self.Error] {
+    let check = || -> i32 does Fail[Self.Error] { Fail.raise("bad") }
+    handle check() {
+      Fail[Self.Error].raise(text) => Fail.raise("${text} file")
+    }
+  }
+}
+
+test "an effect uses a type that a required trait has" {
+  let found = try File { id: 1 }.read()
+  assert(found == Err("bad file"))
+}

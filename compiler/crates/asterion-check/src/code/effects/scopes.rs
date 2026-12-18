@@ -12,7 +12,7 @@ use crate::code::effects::operations::Handled;
 use crate::found::TypeAt;
 use crate::types::rows::{Inclusion, Waiting, When};
 use crate::types::ty::{Ty, TyId};
-use crate::types::unify::{Comparison, Mismatch};
+use crate::types::unify::{Comparison, Mismatch, VariableKind};
 
 /// What happens to the effects of some code.
 pub(crate) enum Scope {
@@ -240,8 +240,9 @@ impl Checker<'_, '_> {
 
     /// Compares the effects that had to wait. Adding effects to one function can add them to others,
     /// so this goes on until nothing changes. This runs twice: before the numbers get their types,
-    /// so that a number does not decide which effect is meant (EFF-03), and after.
-    pub(crate) fn settle_effects(&mut self) {
+    /// so that a number does not decide which effect is meant (EFF-03), and after, which is the
+    /// last time.
+    pub(crate) fn settle_effects(&mut self, time: When) {
         for when in [When::Early, When::Last] {
             loop {
                 let before = self.unifier.bindings;
@@ -254,9 +255,13 @@ impl Checker<'_, '_> {
             }
         }
         for need in mem::take(&mut self.needs) {
-            if need.waiting != Waiting::ForTypes {
-                // More effects can be found when the numbers have their types, so it is
-                // compared once more then.
+            // More effects can be found when the numbers have their types, so it is compared
+            // once more then. A type that is not that of a number can also be found only then:
+            // `get(7)` gives the type that `i32` chose.
+            let variables = self.unifier.variables_in(need.performed.row);
+            let mut kinds = variables.iter().map(|ty| self.unifier.kind(*ty));
+            let is_open = time == When::Early && kinds.any(|kind| kind == Some(VariableKind::Any));
+            if need.waiting != Waiting::ForTypes || is_open {
                 self.needs.push(need);
             } else if self.error.is_none() {
                 let message = "it is not clear which of the effects of this function is meant";

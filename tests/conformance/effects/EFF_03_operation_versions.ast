@@ -47,3 +47,39 @@ test "the type of an argument picks the effect version" {
   }
   assert(result)
 }
+
+effect Log[T] {
+  fn write(value: T) -> Unit
+}
+
+trait Named {
+  type Name
+
+  fn name(self) -> Self.Name
+}
+
+impl Named for i32 {
+  type Name = String
+
+  fn name(self) -> String { "number" }
+}
+
+fn name_of[T: Named](value: T) -> T.Name { value.name() }
+
+fn logs() -> Unit does Log[String], Log[Bool] {
+  // The type of `name` is known only when the number has its type.
+  let name = name_of(7)
+  Log.write(name)
+}
+
+test "the type of the argument is found late" {
+  let mut seen = ""
+  handle logs() {
+    Log[String].write(text) => {
+      seen = text
+      resume(())
+    }
+    Log[Bool].write(_) => resume(())
+  }
+  assert(seen == "number")
+}
