@@ -46,6 +46,7 @@ extern "js" from "./page.js" {
   fn colors(on_color: fn(Color) -> Unit) -> Unit does ()
   fn inside(all: Array[fn(Event) -> Unit]) -> Unit does ()
   fn twice(make: fn(i32) -> fn(i32) -> i32) -> Unit does ()
+  fn with_effects(run: fn() -> Unit does Fail[String]) -> Unit does ()
 }
 ----
 type Handler = { run: fn(String) -> String }
@@ -56,6 +57,7 @@ extern "js" from "./page.js" {
   fn in_a_variant(wrapped: Wrapped[fn(i32) -> i32]) -> Unit does ()
   fn in_a_result(make: fn() -> Array[Handler]) -> Unit does ()
   fn fine[M](wrapped: Wrapped[i32], later: Later[M], make: fn(M) -> Later[M]) -> Unit does ()
+  fn with_effects(make: fn() -> Handler does Fail[String]) -> Unit does ()
 }
 ----
 trait Source { type Item }
@@ -104,4 +106,21 @@ extern "js" from "./page.js" {
   fn from_a_field[T](step: Step[T]) -> T does ()
   fn from_an_item[T: Source](make: fn() -> T.Item) -> T does ()
   fn in_a_chain[A, B, C](h: fn(B) -> C, g: fn(A) -> B, f: fn(i32) -> A) -> C does ()
+}
+----
+type Shape = | Dot | Circle(f64) | Box { width: f64, height: f64 }
+type Node = { value: i32, next: Option[Node] }
+type Maybe = Option[Unit]
+extern "js" from "./page.js" {
+  fn values() -> ((i32, String), Option[i32], Result[i32, String], Array[Shape], Node) does ()
+  fn made() -> fn(i32, Option[String]) -> Result[i32, String] does () does ()
+  fn passed(shape: Option[Shape], on: fn(Option[Shape], (i32, i32)) -> Option[i32]) -> Unit does ()
+  fn twice() -> Option[Option[i32]] does ()
+  fn nothing() -> Array[Option[Unit]] does ()
+  fn aliased() -> Maybe does ()
+  fn given(nested: Option[Option[i32]], unit: Option[Unit]) -> Unit does ()
+  fn fails() -> fn() -> i32 does Fail[String] does ()
+  fn other[E]() -> fn() -> i32 does E does ()
+  fn not_given[T]() -> fn() -> T does () does ()
+  fn back_to_it[T]() -> fn(T) -> Unit does () does ()
 }

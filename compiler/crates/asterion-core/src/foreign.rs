@@ -19,10 +19,39 @@ pub struct Foreign {
     /// The file that contains it, from the folder that the paths of modules of its package start
     /// from.
     pub file: String,
-    /// Its parameters. For one that is a function: what the values have to be that foreign code
-    /// calls it with, which the program checks at each call. `None` for the others.
-    pub parameters: Vec<Option<Vec<Shape>>>,
+    /// What its parameters look like in foreign code. In a function, what foreign code calls it
+    /// with is checked at each call.
+    pub parameters: Vec<Shape>,
     /// What its result has to be. The program checks that when the function returns (FFI-23).
+    pub result: Shape,
+    /// The shapes of the types that contain themselves, which [`Shape::Defined`] refers to.
+    pub defined: Vec<Shape>,
+}
+
+/// A variant of a type, which is an object with its name in `tag` in foreign code.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VariantShape {
+    /// Its name.
+    pub name: String,
+    /// Its fields. Those without a name are called `_0`, `_1`, and so on.
+    pub fields: Box<[FieldShape]>,
+}
+
+/// The variants of a type.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Variants {
+    /// The name of the type, for messages.
+    pub name: String,
+    /// Its variants.
+    pub variants: Box<[VariantShape]>,
+}
+
+/// A function that crosses to foreign code or comes from there.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FunctionShape {
+    /// Its parameters.
+    pub parameters: Box<[Shape]>,
+    /// Its result.
     pub result: Shape,
 }
 
@@ -52,8 +81,18 @@ pub enum Shape {
     String,
     /// An array, whose elements all have this shape.
     Array(Box<Shape>),
+    /// An array of this length.
+    Tuple(Box<[Shape]>),
     /// A record with these fields. Other fields are dropped.
     Record(Box<[FieldShape]>),
+    /// `Option`: `null` or `undefined` for `None`, and the value for `Some`.
+    Option(Box<Shape>),
+    /// A type with variants.
+    Variants(Box<Variants>),
+    /// A function. What it gets is checked where it comes from foreign code.
+    Function(Box<FunctionShape>),
+    /// A type that contains itself, by its place in [`Foreign::defined`].
+    Defined(usize),
     /// Any value. Its type is a type parameter, so the foreign code only passes it on.
     Unchecked,
 }
@@ -77,7 +116,20 @@ impl Display for Shape {
                 }
                 write!(f, "{{ {} }}", fields.join(", "))
             }
+            Self::Tuple(parts) => write!(f, "({})", list(parts)),
+            Self::Option(inside) => write!(f, "Option[{inside}]"),
+            Self::Variants(variants) => f.write_str(&variants.name),
+            Self::Function(function) => {
+                let FunctionShape { parameters, result } = &**function;
+                write!(f, "fn({}) -> {result}", list(parameters))
+            }
+            Self::Defined(place) => write!(f, "#{place}"),
             Self::Unchecked => f.write_str("?"),
         }
     }
+}
+
+fn list(shapes: &[Shape]) -> String {
+    let shapes = shapes.iter().map(ToString::to_string);
+    shapes.collect::<Vec<_>>().join(", ")
 }

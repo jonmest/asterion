@@ -1,0 +1,90 @@
+// What values look like in JavaScript, in both directions (FFI-23).
+
+type Shape = Dot | Circle(f64) | Box { width: f64, height: f64 }
+
+type Tree = { name: String, children: Array[Tree] }
+
+type Node = { value: i32, next: Option[Node] }
+
+type Handlers = { on_shape: fn(Shape) -> String, on_pair: fn((i32, String)) -> Option[i32] }
+
+extern "js" from "./page.js" {
+  fn pair() -> (i32, String) does ()
+  fn maybe(which: i32) -> Option[i32] does ()
+  fn parsed(text: String) -> Result[i32, String] does ()
+  fn shapes() -> Array[Shape] does ()
+  fn tree() -> Tree does ()
+  fn chain(length: i32) -> Node does ()
+  fn adder(by: i32) -> fn(i32, Option[i32]) -> i32 does () does ()
+  fn shown(pair: (i32, Option[String]), shape: Shape, missing: Option[Shape]) -> String does ()
+  fn call(handlers: Handlers) -> String does ()
+  fn same[T](value: Option[T]) -> Option[T] does ()
+}
+
+fn length(node: Node) -> i32 {
+  let mut count = 0
+  let mut next = Some(node)
+  let mut going = true
+  while going {
+    match next {
+      Some(inside) => {
+        count = count + 1
+        next = inside.next
+      }
+      None => {
+        going = false
+      }
+    }
+  }
+  count
+}
+
+fn size(tree: Tree) -> i32 {
+  tree.children.fold(1, fn(count, child) count + size(child))
+}
+
+fn describe(shape: Shape) -> String {
+  match shape {
+    Dot => "dot"
+    Circle(radius) => "circle ${radius}"
+    Box { width, height } => "box ${width} ${height}"
+  }
+}
+
+fn on_pair(pair: (i32, String)) -> Option[i32] {
+  let (number, name) = pair
+  if name == "none" { None } else { Some(number * 2) }
+}
+
+test "a tuple is an array" {
+  assert(pair() == (1, "one"))
+  assert(shown((1, None), Dot, None) == "[[1,null],{\"tag\":\"Dot\"},null]")
+}
+
+test "none is null or undefined" {
+  assert(maybe(0) == None && maybe(1) == None && maybe(2) == Some(5))
+  assert(same(Some(1)) == Some(1) && same(Some(Some(1))) == Some(Some(1)))
+}
+
+test "a variant is an object with a tag" {
+  assert(parsed("12") == Ok(12) && parsed("x") == Err("not a number: x"))
+  assert(shapes().map(describe) == ["dot", "circle 1.5", "box 2.0 3.0"])
+  assert(
+    shown((2, Some("a")), Box { width: 1.0, height: 2.5 }, Some(Circle(1.0)))
+      == "[[2,\"a\"],{\"tag\":\"Box\",\"width\":1,\"height\":2.5},{\"tag\":\"Circle\",\"_0\":1}]",
+  )
+}
+
+test "a function from JavaScript" {
+  let add = adder(10)
+  assert(add(1, Some(2)) == 13 && add(1, None) == 11)
+}
+
+test "a function in a record that JavaScript gets" {
+  assert(call(Handlers { on_shape: describe, on_pair }) == "circle 3.0 8 null")
+}
+
+test "a type that contains itself" {
+  assert(size(tree()) == 4)
+  assert(length(chain(100000)) == 100000)
+}

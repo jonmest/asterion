@@ -52,7 +52,7 @@ Step 6 needs three more things:
 
 | Part | What works afterwards |
 |---|---|
-| Calling JavaScript (done, except for some types) | Asterion code can use functions of the browser (`spec/07-ffi.md`). A result can be a number, `Bool`, `Char`, text, an array, or a record. JavaScript can call a function that it got with such values too. Types with variants, tuples, and functions cannot come from JavaScript yet |
+| Calling JavaScript (done, except for some types) | Asterion code can use functions of the browser (`spec/07-ffi.md`). A result can be a number, `Bool`, `Char`, text, an array, a tuple, a record, an `Option`, a `Result` or another type with variants, a type that contains itself, or a function. JavaScript can call a function that it got with such values too, also inside of a record. A function that JavaScript calls cannot have effects yet, and `T.Item` cannot cross to JavaScript yet |
 | Output for the browser (done) | `asterion build` writes a program that a page can load |
 | A small `ui` library (the package `examples/ui`, which `examples/counter` and `examples/cart` depend on) | Pure `update` and `view` functions, which show a page and react to clicks. `update` can also ask for a message after some time |
 

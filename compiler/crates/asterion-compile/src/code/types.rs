@@ -1,6 +1,8 @@
 //! Types.
 
-use asterion_check::{Associated, Called, Context, Evidence, Need, Shape, Ty, TyId, Types};
+use asterion_check::{
+    Associated, Called, Context, Evidence, Need, Shape, Ty, TyId, Types, Variants,
+};
 use asterion_core::{FieldShape, Float, Integer, Number, Used};
 use asterion_resolve::{Generic, Primitive};
 use asterion_span::{ItemId, Symbol};
@@ -134,6 +136,12 @@ impl Translation<'_, '_> {
 /// was reported by the checker, and nothing is checked for it.
 pub(crate) fn shape(shape: &Shape, text: &dyn Fn(Symbol) -> String) -> asterion_core::Shape {
     use asterion_core::Shape as Core;
+    let all = |shapes: &[Shape]| {
+        shapes
+            .iter()
+            .map(|shape| self::shape(shape, text))
+            .collect()
+    };
     match shape {
         Shape::Primitive(primitive) => match core_primitive(*primitive) {
             Some(asterion_core::Ty::Integer(ty)) => Core::Integer(ty),
@@ -145,15 +153,37 @@ pub(crate) fn shape(shape: &Shape, text: &dyn Fn(Symbol) -> String) -> asterion_
             _ => Core::Unchecked,
         },
         Shape::Array(element) => Core::Array(Box::new(self::shape(element, text))),
-        Shape::Record(fields) => {
-            let fields = fields.iter().map(|field| FieldShape {
-                name: text(field.name),
-                shape: self::shape(&field.shape, text),
+        Shape::Tuple(parts) => Core::Tuple(all(parts)),
+        Shape::Record(all_fields) => Core::Record(fields(all_fields, text)),
+        Shape::Option(inside) => Core::Option(Box::new(self::shape(inside, text))),
+        Shape::Variants(Variants { name, variants }) => {
+            let variants = variants.iter().map(|variant| asterion_core::VariantShape {
+                name: text(variant.name),
+                fields: fields(&variant.fields, text),
             });
-            Core::Record(fields.collect())
+            Core::Variants(Box::new(asterion_core::Variants {
+                name: text(*name),
+                variants: variants.collect(),
+            }))
         }
+        Shape::Function(function) => Core::Function(Box::new(asterion_core::FunctionShape {
+            parameters: all(&function.parameters),
+            result: self::shape(&function.result, text),
+        })),
+        Shape::Defined(place) => Core::Defined(*place),
         Shape::Unchecked => Core::Unchecked,
     }
+}
+
+fn fields(
+    fields: &[asterion_check::FieldShape],
+    text: &dyn Fn(Symbol) -> String,
+) -> Box<[FieldShape]> {
+    let fields = fields.iter().map(|field| FieldShape {
+        name: text(field.name),
+        shape: shape(&field.shape, text),
+    });
+    fields.collect()
 }
 
 fn core_primitive(primitive: Primitive) -> Option<asterion_core::Ty> {

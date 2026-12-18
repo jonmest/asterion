@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::iter;
 
 use asterion_check::{Checked, ClauseTypes, Context, Implementations, Need};
-use asterion_core::{Foreign, Function, Program, Shape, Test};
+use asterion_core::{Foreign, Function, Program, Test};
 use asterion_diag::Diagnostics;
 use asterion_resolve as resolve;
 use asterion_resolve::{
@@ -330,16 +330,17 @@ impl Project<'_> {
         let text = |name| self.text(name);
         let shapes = asterion_check::shapes_of_foreign(id, &declaration.signature, context);
         // Without them, the declaration has a mistake, and the program is not built.
-        let (parameters, result) = match shapes {
-            Some(shapes) => {
-                let callbacks = shapes.callbacks.iter().map(|callback| {
-                    let shapes = callback.as_ref()?.iter();
-                    Some(shapes.map(|shape| types::shape(shape, &text)).collect())
-                });
-                (callbacks.collect(), types::shape(&shapes.result, &text))
-            }
-            None => (vec![None; function.parameters.len()], Shape::Unchecked),
+        let shapes = shapes.unwrap_or_else(|| asterion_check::ForeignShapes {
+            parameters: vec![asterion_check::Shape::Unchecked; function.parameters.len()],
+            result: asterion_check::Shape::Unchecked,
+            defined: Vec::new(),
+        });
+        let all = |shapes: &[asterion_check::Shape]| {
+            let shapes = shapes.iter().map(|shape| types::shape(shape, &text));
+            shapes.collect::<Vec<_>>()
         };
+        let (parameters, defined) = (all(&shapes.parameters), all(&shapes.defined));
+        let result = types::shape(&shapes.result, &text);
         let package = self.file(id.file).package;
         let mut packages = self.packages.iter();
         Some(Foreign {
@@ -349,6 +350,7 @@ impl Project<'_> {
             file: folder.map_or(file.to_owned(), |(folder, _)| format!("{folder}/{file}")),
             parameters,
             result,
+            defined,
         })
     }
 

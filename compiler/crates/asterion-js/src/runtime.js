@@ -1664,63 +1664,221 @@ const $ = (() => {
       }
     };
 
-  // Checks for values that come from foreign code. Each returns the value, or calls `wrong` with
-  // the type that the value should have, which is a panic. Arrays and records are copied, so that
-  // foreign code cannot change them later.
+  // How values cross to foreign code and back (FFI-23). A shape says what a value is. A value that
+  // comes from foreign code is checked against its shape, and arrays, records, and variants are
+  // copied, so that foreign code cannot change them later. In foreign code, `None` is `null` and
+  // `Some(x)` is `x`, and a function checks what it is called with. The parts of a value wait in a
+  // list instead of in calls inside of calls, so that a long list does not use up the stack.
+  const wrongValue = Symbol("wrong");
+  const leaf = (name, take) => ({ kind: "leaf", name, take });
   const foreignInteger = (type) => {
     const { smallest, largest, big } = integers[type];
-    return (value, wrong) => {
+    return leaf(`\`${type}\``, (value) => {
       const fits = big ? typeof value === "bigint" : Number.isInteger(value);
-      if (!fits || value < smallest || value > largest) wrong(type);
+      if (!fits || value < smallest || value > largest) return wrongValue;
       return value === 0 ? 0 : value;
-    };
+    });
   };
   const isText = (value) => typeof value === "string" && value.isWellFormed();
+  const either = (names) =>
+    names.length < 3 ? names.join(" or ") : `${names.slice(0, -1).join(", ")}, or ${names.at(-1)}`;
   const foreign = {
-    unit: (value, wrong) => (value === undefined ? value : wrong("Unit")),
-    bool: (value, wrong) => (typeof value === "boolean" ? value : wrong("Bool")),
-    f32: (value, wrong) => {
+    unit: leaf("`Unit`", (value) => (value === undefined ? value : wrongValue)),
+    bool: leaf("`Bool`", (value) => (typeof value === "boolean" ? value : wrongValue)),
+    f32: leaf("`f32`", (value) => {
       const fits = typeof value === "number" && (Number.isNaN(value) || Math.fround(value) === value);
-      return fits ? value : wrong("f32");
+      return fits ? value : wrongValue;
+    }),
+    f64: leaf("`f64`", (value) => (typeof value === "number" ? value : wrongValue)),
+    char: leaf("`Char`", (value) => (isText(value) && Array.from(value).length === 1 ? value : wrongValue)),
+    string: leaf("`String`", (value) => (isText(value) ? value : wrongValue)),
+    any: { kind: "any" },
+    array: (element) => ({ kind: "array", element }),
+    tuple: (parts) => ({ kind: "tuple", parts, name: `a tuple, an array of ${parts.length} values` }),
+    record: (fields) => ({ kind: "record", fields }),
+    option: (inside) => ({ kind: "option", inside }),
+    variants: (type, variants) => {
+      const tags = either(variants.map(([tag]) => `"${tag}"`));
+      const name = `an object with the \`tag\` ${tags}, for \`${type}\``;
+      return { kind: "variants", variants: new Map(variants), name };
     },
-    f64: (value, wrong) => (typeof value === "number" ? value : wrong("f64")),
-    char: (value, wrong) => (isText(value) && Array.from(value).length === 1 ? value : wrong("Char")),
-    string: (value, wrong) => (isText(value) ? value : wrong("String")),
-    array: (element) => (value, wrong) => {
-      if (!Array.isArray(value)) wrong("Array");
-      const array = [];
-      for (let position = 0; position < value.length; position += 1) {
-        // An array can have holes.
-        if (!Object.hasOwn(value, position)) wrong("Array");
-        array.push(element(value[position], wrong));
-      }
-      return array;
+    function: (parameters, result) => ({ kind: "function", parameters, result }),
+    defined: (place) => ({ kind: "defined", place }),
+    // What the program knows about one foreign function.
+    border: (name, defined, parameters, result) => ({ name, defined, parameters, result }),
+    // Calls a foreign function with the values of the program, and checks what it returns.
+    call: (border, run, ...values) => {
+      const passed = border.parameters.map((shape, position) => give(border, shape, values[position]));
+      return returned(border, border.result, run(...passed), "returned");
     },
-    record: (fields) => (value, wrong) => {
-      if (typeof value !== "object" || value === null || Array.isArray(value)) wrong("a record");
-      const record = {};
-      for (const [name, field] of fields) {
-        // What an object inherits is not a field of it.
-        if (!Object.hasOwn(value, name)) wrong("a record");
-        const checked = field(value[name], wrong);
-        Object.defineProperty(record, name, { value: checked, enumerable: true, writable: true });
-      }
-      return record;
-    },
-    any: (value) => value,
   };
   for (const type of Object.keys(integers)) foreign[type] = foreignInteger(type);
-  const fromForeign = (name, check, value, isPassed = false) => {
-    if (!isPassed) back();
-    const checked = check(value, (type) => {
-      const what = type === "a record" ? type : `\`${type}\``;
-      const did = isPassed ? "called a function with" : "returned";
-      panic(`the foreign function \`${name}\` ${did} a value that is not ${what}`);
-    });
-    // Reading a field can run foreign code, which can call the program and catch its panic.
-    back();
-    return checked;
+  const resolve = (border, shape) => {
+    while (shape.kind === "defined") shape = border.defined[shape.place];
+    return shape;
   };
+  // Builds a value from `work`, where each entry is a shape, a value, and where the result goes. An
+  // entry without a shape is a function to call when the parts before it are done.
+  const build = (border, work, one) => {
+    const answer = {};
+    work[0][2] = answer;
+    const later = [];
+    while (work.length > 0) {
+      const [shape, value, into, key] = work.pop();
+      if (shape === null) {
+        value();
+        continue;
+      }
+      const built = one(resolve(border, shape), value, later);
+      if (Array.isArray(into)) into[key] = built;
+      else Object.defineProperty(into, key, { value: built, enumerable: true, writable: true });
+      // The first part is looked at first.
+      while (later.length > 0) work.push(later.pop());
+    }
+    return answer.value;
+  };
+  // A value from foreign code. `did` says what foreign code did with it, for the message.
+  const take = (border, shape, value, did) => {
+    const wrong = (what) => panic(`the foreign function \`${border.name}\` ${did} a value that is not ${what}`);
+    // The objects around the part that is looked at. A value of the program cannot contain itself.
+    const around = new Set();
+    const enter = (value) => {
+      if (around.has(value)) panic(`the foreign function \`${border.name}\` ${did} a value that contains itself`);
+      around.add(value);
+    };
+    // After the parts of the object.
+    const leave = (value, later) => later.push([null, () => around.delete(value)]);
+    const one = (shape, value, later) => {
+      switch (shape.kind) {
+        case "any":
+          return value;
+        case "leaf": {
+          const taken = shape.take(value);
+          return taken === wrongValue ? wrong(shape.name) : taken;
+        }
+        case "array":
+        case "tuple": {
+          const isTuple = shape.kind === "tuple";
+          const name = isTuple ? shape.name : "`Array`";
+          if (!Array.isArray(value) || (isTuple && value.length !== shape.parts.length)) wrong(name);
+          enter(value);
+          const array = [];
+          for (let position = 0; position < value.length; position += 1) {
+            // An array can have holes.
+            if (!Object.hasOwn(value, position)) wrong(name);
+            array.push(undefined);
+            later.push([isTuple ? shape.parts[position] : shape.element, value[position], array, position]);
+          }
+          leave(value, later);
+          return array;
+        }
+        case "record": {
+          if (typeof value !== "object" || value === null || Array.isArray(value)) wrong("a record");
+          enter(value);
+          const record = {};
+          for (const [name, field] of shape.fields) {
+            // What an object inherits is not a field of it.
+            if (!Object.hasOwn(value, name)) wrong("a record");
+            later.push([field, value[name], record, name]);
+          }
+          leave(value, later);
+          return record;
+        }
+        case "option": {
+          if (value === null || value === undefined) return { tag: "None" };
+          const some = { tag: "Some" };
+          later.push([shape.inside, value, some, "_0"]);
+          return some;
+        }
+        case "variants": {
+          const isObject = typeof value === "object" && value !== null && Object.hasOwn(value, "tag");
+          const tag = isObject ? value.tag : undefined;
+          const fields = shape.variants.get(tag);
+          if (fields === undefined) wrong(shape.name);
+          enter(value);
+          const variant = { tag };
+          for (const [name, field] of fields) {
+            if (!Object.hasOwn(value, name)) wrong(shape.name);
+            later.push([field, value[name], variant, name]);
+          }
+          leave(value, later);
+          return variant;
+        }
+        case "function":
+          return typeof value === "function" ? fromForeignFunction(border, shape, value) : wrong("a function");
+      }
+    };
+    return build(border, [[shape, value, null, "value"]], one);
+  };
+  // A value that foreign code returns. Foreign code that caught a panic of the program does not
+  // go on, and reading a field can run foreign code, which can call the program and catch its panic.
+  const returned = (border, shape, value, did) => {
+    back();
+    if (shape === foreign.unit) return undefined;
+    const taken = take(border, shape, value, did);
+    back();
+    return taken;
+  };
+  // A value that the program passes to foreign code.
+  const give = (border, shape, value) => {
+    if (shape.kind === "any") return value;
+    const one = (shape, value, later) => {
+      switch (shape.kind) {
+        case "any":
+        case "leaf":
+          return value;
+        case "array":
+        case "tuple": {
+          const array = [];
+          for (let position = 0; position < value.length; position += 1) {
+            array.push(undefined);
+            later.push([shape.kind === "tuple" ? shape.parts[position] : shape.element, value[position], array, position]);
+          }
+          return array;
+        }
+        case "record": {
+          const record = {};
+          for (const [name, field] of shape.fields) later.push([field, value[name], record, name]);
+          return record;
+        }
+        case "option": {
+          if (value.tag === "None") return null;
+          const inside = value._0;
+          if (inside === undefined || inside === null) {
+            panic(`the foreign function \`${border.name}\` was given \`Some\` of a value that JavaScript cannot tell from \`None\``);
+          }
+          return one(resolve(border, shape.inside), inside, later);
+        }
+        case "variants": {
+          const variant = { tag: value.tag };
+          for (const [name, field] of shape.variants.get(value.tag)) {
+            later.push([field, value[name], variant, name]);
+          }
+          return variant;
+        }
+        case "function":
+          return toForeignFunction(border, shape, value);
+      }
+    };
+    return build(border, [[shape, value, null, "value"]], one);
+  };
+  // A function from foreign code. What the program calls it with is passed as any other value, and
+  // what it returns is checked.
+  const fromForeignFunction = (border, shape, run) =>
+    (...values) => {
+      const passed = shape.parameters.map((parameter, position) => give(border, parameter, values[position]));
+      return returned(border, shape.result, run(...passed), "gave a function that returned");
+    };
+  // A function of the program that foreign code gets. What foreign code calls it with is checked.
+  const toForeignFunction = (border, shape, run) =>
+    called((...values) => {
+      const taken = shape.parameters.map((parameter, position) => {
+        const value = take(border, parameter, values[position], "called a function with");
+        back();
+        return value;
+      });
+      return give(border, shape.result, run(...taken));
+    });
 
   // The answers of an operation that can fail (EFF-44).
   const ok = (value) => ({ tag: "Ok", _0: value });
@@ -2791,7 +2949,6 @@ const $ = (() => {
     back,
     called,
     foreign,
-    from_foreign: fromForeign,
     i8: integer("i8", -128, 127),
     i16: integer("i16", -32768, 32767),
     i32: integer("i32", -2147483648, 2147483647),

@@ -15,7 +15,6 @@ extern "js" from "./page.js" {
 => main:2 error[FFI-02] `no_effects_written`: the effects of a foreign function have to be written, even if there are none
 => main:3 error[FFI-22] `Fail[String]`: a foreign function can have only the effect `IO`
 => main:4 error[FFI-22] `E`: a foreign function can have only the effect `IO`
-=> main:7 error[FFI-23] `List[(i32, fn(i32) -> Unit)]`: values that foreign code creates are not supported yet
 => main:8 error[FFI-23] `fn() -> Unit does Fail[String]`: effects in functions that foreign code calls are not supported yet
 
 extern "js" { fn a() -> Unit does () }
@@ -53,12 +52,7 @@ extern "js" from "./page.js" {
   fn id() -> Id does ()
   fn unknown() -> Nothing does ()
 }
-=> main:12 error[FFI-23] `Option[i32]`: types with variants from foreign code are not supported yet
-=> main:13 error[FFI-23] `(i32, i32)`: tuples from foreign code are not supported yet
-=> main:14 error[FFI-23] `fn() -> i32 does ()`: functions from foreign code are not supported yet
 => main:15 error[FFI-23] `Never`: values of the type `Never` from foreign code are not supported yet
-=> main:16 error[FFI-23] `Tree`: records from foreign code that contain themselves are not supported yet
-=> main:17 error[FFI-23] `Array[Color]`: types with variants from foreign code are not supported yet
 => main:18 error[FFI-23] `Id`: `opaque` types from foreign code are not supported yet
 => main:19 error[MOD-24] `Nothing`: there is no type called `Nothing` here
 
@@ -69,10 +63,9 @@ extern "js" from "./page.js" {
   fn colors(on_color: fn(Color) -> Unit) -> Unit does ()
   fn inside(all: Array[fn(Event) -> Unit]) -> Unit does ()
   fn twice(make: fn(i32) -> fn(i32) -> i32) -> Unit does ()
+  fn with_effects(run: fn() -> Unit does Fail[String]) -> Unit does ()
 }
-=> main:5 error[FFI-23] `fn(Color) -> Unit`: types with variants from foreign code are not supported yet
-=> main:6 error[FFI-23] `Array[fn(Event) -> Unit]`: values that foreign code creates are not supported yet
-=> main:7 error[FFI-23] `fn(i32) -> fn(i32) -> i32`: values that foreign code creates are not supported yet
+=> main:8 error[FFI-23] `fn() -> Unit does Fail[String]`: effects in functions that foreign code calls are not supported yet
 
 type Handler = { run: fn(String) -> String }
 type Wrapped[T] = | One(T) | Other { inside: List[Wrapped[T]] }
@@ -82,10 +75,9 @@ extern "js" from "./page.js" {
   fn in_a_variant(wrapped: Wrapped[fn(i32) -> i32]) -> Unit does ()
   fn in_a_result(make: fn() -> Array[Handler]) -> Unit does ()
   fn fine[M](wrapped: Wrapped[i32], later: Later[M], make: fn(M) -> Later[M]) -> Unit does ()
+  fn with_effects(make: fn() -> Handler does Fail[String]) -> Unit does ()
 }
-=> main:5 error[FFI-23] `Handler`: values that foreign code creates are not supported yet
-=> main:6 error[FFI-23] `Wrapped[fn(i32) -> i32]`: values that foreign code creates are not supported yet
-=> main:7 error[FFI-23] `fn() -> Array[Handler]`: values that foreign code creates are not supported yet
+=> main:9 error[FFI-23] `fn() -> Handler does Fail[String]`: effects in functions that foreign code calls are not supported yet
 
 trait Source { type Item }
 type Boxed[T] = { value: T }
@@ -118,7 +110,6 @@ extern "js" from "./page.js" {
   fn not_used(tag: Tag[fn(i32) -> Unit], tree: Tree[i32]) -> Unit does ()
 }
 => main:4 error[TYP-32] `Tree[(T, T)]`: `Tree` needs itself with a larger type each time, so it would need endlessly many types
-=> main:7 error[FFI-23] `Calls[A]`: values that foreign code creates are not supported yet
 => main:8 error[FFI-23] `Fails`: effects in functions that foreign code calls are not supported yet
 => main:9 error[FFI-23] `T.Item`: types that a trait chooses in foreign functions are not supported yet
 => main:9 error[FFI-23] `fn() -> T.Item`: types that a trait chooses in foreign functions are not supported yet
@@ -160,3 +151,28 @@ extern "js" from "./page.js" {
 => main:7 error[FFI-23] `T`: foreign code never gets a value of this type parameter, so it cannot give one to the program
 => main:8 error[FFI-23] `fn() -> T.Item`: types that a trait chooses in foreign functions are not supported yet
 => main:8 error[FFI-23] `T`: foreign code never gets a value of this type parameter, so it cannot give one to the program
+
+type Shape = | Dot | Circle(f64) | Box { width: f64, height: f64 }
+type Node = { value: i32, next: Option[Node] }
+type Maybe = Option[Unit]
+extern "js" from "./page.js" {
+  fn values() -> ((i32, String), Option[i32], Result[i32, String], Array[Shape], Node) does ()
+  fn made() -> fn(i32, Option[String]) -> Result[i32, String] does () does ()
+  fn passed(shape: Option[Shape], on: fn(Option[Shape], (i32, i32)) -> Option[i32]) -> Unit does ()
+  fn twice() -> Option[Option[i32]] does ()
+  fn nothing() -> Array[Option[Unit]] does ()
+  fn aliased() -> Maybe does ()
+  fn given(nested: Option[Option[i32]], unit: Option[Unit]) -> Unit does ()
+  fn fails() -> fn() -> i32 does Fail[String] does ()
+  fn other[E]() -> fn() -> i32 does E does ()
+  fn not_given[T]() -> fn() -> T does () does ()
+  fn back_to_it[T]() -> fn(T) -> Unit does () does ()
+}
+=> main:8 error[FFI-23] `Option[Option[i32]]`: foreign code cannot tell `None` from `Some(())` or `Some(None)`, because all are `null` or `undefined` there
+=> main:9 error[FFI-23] `Array[Option[Unit]]`: foreign code cannot tell `None` from `Some(())` or `Some(None)`, because all are `null` or `undefined` there
+=> main:10 error[FFI-23] `Maybe`: foreign code cannot tell `None` from `Some(())` or `Some(None)`, because all are `null` or `undefined` there
+=> main:11 error[FFI-23] `Option[Option[i32]]`: foreign code cannot tell `None` from `Some(())` or `Some(None)`, because all are `null` or `undefined` there
+=> main:11 error[FFI-23] `Option[Unit]`: foreign code cannot tell `None` from `Some(())` or `Some(None)`, because all are `null` or `undefined` there
+=> main:12 error[FFI-23] `fn() -> i32 does Fail[String]`: a function from foreign code can have only the effect `IO`
+=> main:13 error[FFI-23] `fn() -> i32 does E`: a function from foreign code can have only the effect `IO`
+=> main:14 error[FFI-23] `fn() -> T does ()`: foreign code never gets a value of this type parameter, so it cannot give one to the program

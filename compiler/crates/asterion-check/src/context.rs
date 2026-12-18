@@ -309,6 +309,14 @@ impl<'program> Context<'program> {
         None
     }
 
+    /// `Option`, which is `null` or a value in foreign code (FFI-23).
+    pub(crate) fn option(&self) -> Option<ItemId> {
+        if let Definition::Type(item) = self.in_prelude("Option")? {
+            return Some(item);
+        }
+        None
+    }
+
     /// The type of `[a, ..rest]` (EXP-49).
     pub(crate) fn list(&self) -> Option<List> {
         let Definition::Type(item) = self.in_prelude("List")? else {

@@ -7,9 +7,8 @@ use asterion_spec::SpecRule;
 
 use crate::checker;
 use crate::context::Context;
-use crate::program::shapes;
-use crate::program::shapes::{NoShape, Shape, Shapes};
-use crate::types::ty::{Ty, TyId, Types};
+use crate::program::shapes::{Shape, Shapes, Way};
+use crate::types::ty::Types;
 use crate::types::written;
 use crate::types::written::{FunctionTypes, Source, Written};
 
@@ -103,14 +102,14 @@ impl Check<'_, '_> {
     fn types(&mut self, function: &FunctionSignature) {
         let (mut types, found) = read(self.item, self.signature, function, self.context);
         let mut shapes = Shapes::new(self.context, &mut types, self.item, &found.parameters);
-        if let Err(problem) = shapes.of(found.result)
+        if let Err(problem) = shapes.of(found.result, Way::In)
             && let Some(message) = problem.message()
         {
             let node = self.signature.types[function.result].node;
             self.report(SpecRule::FFI_23, node, message);
         }
         for (parameter, ty) in function.parameters.iter().zip(&found.parameters) {
-            if let Err(problem) = callback(&mut shapes, *ty)
+            if let Err(problem) = shapes.of(*ty, Way::Out)
                 && let Some(message) = problem.message()
             {
                 let node = self.signature.types[parameter.ty].node;
@@ -139,11 +138,12 @@ fn read(
 /// What the program checks about a foreign function while it runs (FFI-23).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ForeignShapes {
-    /// For each parameter that is a function: what the values have to look like that foreign code
-    /// calls it with. `None` for the other parameters.
-    pub callbacks: Vec<Option<Vec<Shape>>>,
+    /// What the values of the parameters look like in foreign code.
+    pub parameters: Vec<Shape>,
     /// What the result has to look like.
     pub result: Shape,
+    /// The shapes of the types that contain themselves, which [`Shape::Defined`] refers to.
+    pub defined: Vec<Shape>,
 }
 
 /// What the program checks about a foreign function while it runs. `None` if the declaration has a
@@ -159,26 +159,19 @@ pub fn shapes_of_foreign(
     };
     let (mut types, found) = read(item, signature, function, context);
     let mut shapes = Shapes::new(context, &mut types, item, &found.parameters);
-    let result = shapes.of(found.result).ok()?;
-    let mut callbacks = Vec::new();
-    for parameter in &found.parameters {
-        callbacks.push(callback(&mut shapes, *parameter).ok()?);
-    }
-    Some(ForeignShapes { callbacks, result })
-}
-
-/// What foreign code has to pass to a parameter that is a function. `None` for other parameters.
-fn callback(shapes: &mut Shapes<'_, '_>, ty: TyId) -> Result<Option<Vec<Shape>>, NoShape> {
-    let Ty::Function(function) = shapes.types.get(ty).clone() else {
-        return shapes.function_inside(ty).map_or(Ok(None), Err);
-    };
-    if let Some(problem) = shapes::problem_of_effects(shapes.types, function.row) {
-        return Err(problem);
-    }
+    let result = shapes.of(found.result, Way::In).ok()?;
     let mut parameters = Vec::new();
-    for parameter in &function.parameters {
-        parameters.push(shapes.of(*parameter)?);
+    for parameter in &found.parameters {
+        parameters.push(shapes.of(*parameter, Way::Out).ok()?);
     }
-    let inside = shapes.function_inside(function.result);
-    inside.map_or(Ok(Some(parameters)), Err)
+    let defined = shapes
+        .defined
+        .into_iter()
+        .map(|definition| definition.shape);
+    let defined = defined.collect::<Option<Vec<_>>>()?;
+    Some(ForeignShapes {
+        parameters,
+        result,
+        defined,
+    })
 }

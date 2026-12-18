@@ -2,6 +2,7 @@
 
 mod code;
 mod effects;
+mod foreign;
 mod keys;
 mod module;
 mod names;
