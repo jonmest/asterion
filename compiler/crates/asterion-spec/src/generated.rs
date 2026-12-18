@@ -189,6 +189,12 @@ impl SpecRule {
     pub const TYP_54: Self = Self { id: "TYP-54", text: "**Exact numbers:** `Decimal` in `std/decimal` is a number with decimal places that is exact: `0.1 + 0.2 == 0.3`. It has no largest value. It implements `Add`, `Sub`, `Mul`, `Neg`, `Eq`, `Ord`, `Display`, and `Debug`, and not `Div`, because a division such as `1 / 3` has no exact result." };
     /// `TYP-55`
     pub const TYP_55: Self = Self { id: "TYP-55", text: "A `Decimal` has one form: zeros at the end are not kept, so `1.50` and `1.5` are the same value, and `decimal_places()` of both is 1. `Decimal.parse(text)` reads an optional `-`, digits, and optionally `.` and more digits, and fails with `ParseError.NotANumber` for other text. `Decimal.zero()` is 0, and `Decimal.from(n: i64)` is a whole number. `Display` gives the shortest text, such as `1.5`. `with_places(n)` gives text with exactly `n` decimal places, such as `1.50`, and fails with `DecimalError.TooManyPlaces` if the value has more." };
+    /// `TYP-56`
+    pub const TYP_56: Self = Self { id: "TYP-56", text: "**JSON values:** `std/json` has the type `Json` with the variants `Null`, `Boolean(Bool)`, `Number(f64)`, `Text(String)`, `List(Array[Json])`, and `Object(Array[(String, Json)])`. `Json.parse(text)` fails with `DecodeError`, and `to_text()` gives the text without spaces, with the fields in their order. The trait `Encode` has `fn encode(self) -> Json`, and `Decode` has `fn decode(json: Json) -> Self does Fail[DecodeError]`. `DecodeError` has the place in the input and the problem. `json.encode_text(value)` and `json.decode_text(text)` go from a value to text and back." };
+    /// `TYP-26`
+    pub const TYP_26: Self = Self { id: "TYP-26", text: "**JSON format:** `Encode` and `Decode` use this format, which SHALL be identical on all targets. Changing it is a breaking change to the language.\n\n| Type | JSON |\n|---|---|\n| `i8`–`i32`, `u8`–`u32`, `usize` | number |\n| `i64`, `u64` | string of decimal digits |\n| `f32`, `f64` | number, or one of the strings `\"NaN\"`, `\"Infinity\"`, `\"-Infinity\"` |\n| `Bool`, `String`, `Char` | boolean, string, string |\n| `Decimal` | string, such as `\"12.5\"` |\n| `Unit` | `null` |\n| Record | object with the field names |\n| Variant without payload | `{\"type\": \"Open\"}` |\n| Variant with labeled fields | `{\"type\": \"Placed\", \"id\": 1}` |\n| Variant with positional fields | `{\"type\": \"Paid\", \"values\": [1, 2]}` |\n| Tuple, `Array`, `List`, `Set` | array |\n| `Map` | object if the keys are `String`, otherwise an array of pairs |\n| `None` | `null` |\n| `Some(x)` | `x`, or `{\"some\": x}` if values of its type can themselves be `null` |\n\nA labeled field cannot be called `type`, because that is a keyword, so names never collide." };
+    /// `TYP-42`
+    pub const TYP_42: Self = Self { id: "TYP-42", text: "**Decoding limits:** Reading JSON SHALL limit how deep lists and objects are inside of each other to 128, and reject objects with duplicate field names. Errors SHALL say where in the input the problem is: the position of the character for text that is not JSON, and a path such as `items[3].price` for JSON that does not fit a type." };
     /// `TYP-48`
     pub const TYP_48: Self = Self { id: "TYP-48", text: "**Bits:** Bit operations are functions (`bit_and`, `bit_or`, `bit_xor`, `bit_not`, `shift_left`, `shift_right`). Shifting by the type's width or more panics." };
     /// `TYP-49`
@@ -581,6 +587,9 @@ impl SpecRule {
         Self::TYP_57,
         Self::TYP_54,
         Self::TYP_55,
+        Self::TYP_56,
+        Self::TYP_26,
+        Self::TYP_42,
         Self::TYP_48,
         Self::TYP_49,
         Self::TYP_50,

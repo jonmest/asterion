@@ -1,0 +1,805 @@
+/// JSON values, how they are read from text and written as text, and how values of other types
+/// become JSON and back.
+
+import std/decimal.{Decimal}
+import std/map.{Map}
+import std/set.{Set}
+
+/// A JSON value. The fields of an object keep their order.
+pub type Json =
+  | Null
+  | Boolean(Bool)
+  | Number(f64)
+  | Text(String)
+  | List(Array[Json])
+  | Object(Array[(String, Json)])
+  deriving (Eq, Debug)
+
+/// Why JSON could not be read, or does not fit a type.
+pub type DecodeError = {
+  /// Where in the input the problem is, such as `items[3].price` or `character 17`.
+  place: String,
+  problem: String,
+} deriving (Eq, Debug)
+
+impl Display for DecodeError {
+  fn display(self) -> String {
+    if self.place.is_empty() { self.problem } else { "${self.place}: ${self.problem}" }
+  }
+}
+
+/// How deep lists and objects can be inside of each other.
+fn deepest() -> usize { 128 }
+
+/// Reads a JSON value from text.
+pub fn parse(text: String) -> Json does Fail[DecodeError] {
+  let characters = text.chars()
+  let (json, end) = value(characters, space(characters, 0), 0)
+  let end = space(characters, end)
+  if end < characters.len() {
+    wrong(end, "there is more text after the value")
+  }
+  json
+}
+
+/// The value as text, without spaces.
+pub fn to_text(json: Json) -> String {
+  match json {
+    Null => "null"
+    Boolean(true) => "true"
+    Boolean(false) => "false"
+    Number(number) => number_text(number)
+    Text(text) => quoted(text)
+    List(items) => "[${",".join(items.map(fn(item) item.to_text()))}]"
+    Object(fields) => {
+      let written = fields.map(fn(field) {
+        let (name, value) = field
+        "${quoted(name)}:${value.to_text()}"
+      })
+      "{${",".join(written)}}"
+    }
+  }
+}
+
+/// The value of the field `name` of an object.
+pub fn field(json: Json, name: String) -> Option[Json] {
+  match json {
+    Object(fields) => {
+      let mut found: Option[Json] = None
+      for (other, value) in fields {
+        if other == name {
+          found = Some(value)
+        }
+      }
+      found
+    }
+    Null | Boolean(_) | Number(_) | Text(_) | List(_) => None
+  }
+}
+
+/// Types whose values can be written as JSON (TYP-26).
+pub trait Encode {
+  fn encode(self) -> Json
+
+  /// Whether the JSON of every value of the type is a string, so that it can be the name of a
+  /// field. A `Map` with such keys becomes an object.
+  fn is_text() -> Bool { false }
+}
+
+/// Types whose values can be read from JSON (TYP-26).
+pub trait Decode {
+  fn decode(json: Json) -> Self does Fail[DecodeError]
+
+  /// Whether `null` is the JSON of a value of the type. An `Option` of such a type cannot use
+  /// `null` for `None` alone, so it writes `Some(x)` as `{"some": x}`.
+  fn can_be_null() -> Bool { false }
+}
+
+/// Writes a value as JSON text.
+pub fn encode_text[T: Encode](value: T) -> String { value.encode().to_text() }
+
+/// Reads a value from JSON text.
+pub fn decode_text[T: Decode](text: String) -> T does Fail[DecodeError] { T.decode(parse(text)) }
+
+/// Fails because the JSON is not what a type needs.
+pub fn expected[T](what: String, found: Json) -> T does Fail[DecodeError] {
+  let kind = match found {
+    Null => "null"
+    Boolean(_) => "true or false"
+    Number(_) => "a number"
+    Text(_) => "a string"
+    List(_) => "a list"
+    Object(_) => "an object"
+  }
+  Fail.raise(DecodeError { place: "", problem: "expected ${what}, found ${kind}" })
+}
+
+/// Runs `decode`. If it fails, the place of the failure is inside of `part`, which is the name of
+/// a field, or the position in a list such as `[3]`.
+pub fn inside[T](part: String, decode: fn() -> T does Fail[DecodeError]) -> T does Fail[DecodeError] {
+  match try decode() {
+    Ok(value) => value
+    Err(error) => {
+      let place = if error.place.is_empty() || error.place.starts_with("[") {
+        "${part}${error.place}"
+      } else {
+        "${part}.${error.place}"
+      }
+      Fail.raise(DecodeError { place, problem: error.problem })
+    }
+  }
+}
+
+/// Reads the field `name` of an object. A field that is not there is read as `null`, which only
+/// fits a type that has `null` (TYP-39).
+pub fn decode_field[T: Decode](json: Json, name: String) -> T does Fail[DecodeError] {
+  match json.field(name) {
+    Some(value) => inside(name, fn() T.decode(value))
+    None if T.can_be_null() => inside(name, fn() T.decode(Null))
+    None => Fail.raise(DecodeError { place: "", problem: "the field `${name}` is missing" })
+  }
+}
+
+fn whole(json: Json) -> f64 does Fail[DecodeError] {
+  match json {
+    Number(number) if number == number.trunc() => number
+    other => expected("a whole number", other)
+  }
+}
+
+fn does_not_fit[T](name: String) -> T does Fail[DecodeError] {
+  Fail.raise(DecodeError { place: "", problem: "the number does not fit `${name}`" })
+}
+
+impl Encode for i8 { fn encode(self) -> Json { Number(self.to_f64()) } }
+
+impl Decode for i8 {
+  fn decode(json: Json) -> Self does Fail[DecodeError] {
+    match whole(json).try_to_i8() {
+      Some(number) => number
+      None => does_not_fit("i8")
+    }
+  }
+}
+
+impl Encode for i16 { fn encode(self) -> Json { Number(self.to_f64()) } }
+
+impl Decode for i16 {
+  fn decode(json: Json) -> Self does Fail[DecodeError] {
+    match whole(json).try_to_i16() {
+      Some(number) => number
+      None => does_not_fit("i16")
+    }
+  }
+}
+
+impl Encode for i32 { fn encode(self) -> Json { Number(self.to_f64()) } }
+
+impl Decode for i32 {
+  fn decode(json: Json) -> Self does Fail[DecodeError] {
+    match whole(json).try_to_i32() {
+      Some(number) => number
+      None => does_not_fit("i32")
+    }
+  }
+}
+
+impl Encode for u8 { fn encode(self) -> Json { Number(self.to_f64()) } }
+
+impl Decode for u8 {
+  fn decode(json: Json) -> Self does Fail[DecodeError] {
+    match whole(json).try_to_u8() {
+      Some(number) => number
+      None => does_not_fit("u8")
+    }
+  }
+}
+
+impl Encode for u16 { fn encode(self) -> Json { Number(self.to_f64()) } }
+
+impl Decode for u16 {
+  fn decode(json: Json) -> Self does Fail[DecodeError] {
+    match whole(json).try_to_u16() {
+      Some(number) => number
+      None => does_not_fit("u16")
+    }
+  }
+}
+
+impl Encode for u32 { fn encode(self) -> Json { Number(self.to_f64()) } }
+
+impl Decode for u32 {
+  fn decode(json: Json) -> Self does Fail[DecodeError] {
+    match whole(json).try_to_u32() {
+      Some(number) => number
+      None => does_not_fit("u32")
+    }
+  }
+}
+
+impl Encode for usize { fn encode(self) -> Json { Number(self.to_f64()) } }
+
+impl Decode for usize {
+  fn decode(json: Json) -> Self does Fail[DecodeError] {
+    match whole(json).try_to_usize() {
+      Some(number) => number
+      None => does_not_fit("usize")
+    }
+  }
+}
+
+impl Encode for i64 { fn encode(self) -> Json { Text("${self}") } }
+
+impl Decode for i64 {
+  fn decode(json: Json) -> Self does Fail[DecodeError] {
+    match json {
+      Text(digits) => match try i64.parse(digits) {
+        Ok(number) => number
+        Err(_) => expected("a string of digits that fits `i64`", json)
+      }
+      other => expected("a string of digits", other)
+    }
+  }
+}
+
+impl Encode for u64 { fn encode(self) -> Json { Text("${self}") } }
+
+impl Decode for u64 {
+  fn decode(json: Json) -> Self does Fail[DecodeError] {
+    match json {
+      Text(digits) => match try u64.parse(digits) {
+        Ok(number) => number
+        Err(_) => expected("a string of digits that fits `u64`", json)
+      }
+      other => expected("a string of digits", other)
+    }
+  }
+}
+
+impl Encode for f64 {
+  fn encode(self) -> Json {
+    if self.is_nan() {
+      Text("NaN")
+    } else if self.is_finite() {
+      Number(self)
+    } else if self > 0.0 {
+      Text("Infinity")
+    } else {
+      Text("-Infinity")
+    }
+  }
+}
+
+impl Decode for f64 {
+  fn decode(json: Json) -> Self does Fail[DecodeError] {
+    match json {
+      Number(number) => number
+      Text("NaN") => 0.0 / 0.0
+      Text("Infinity") => 1.0 / 0.0
+      Text("-Infinity") => -1.0 / 0.0
+      other => expected("a number", other)
+    }
+  }
+}
+
+impl Encode for f32 { fn encode(self) -> Json { self.to_f64().encode() } }
+
+impl Decode for f32 {
+  fn decode(json: Json) -> Self does Fail[DecodeError] {
+    match json {
+      Number(number) => match try f32.parse("${number}") {
+        Ok(number) => number
+        Err(_) => does_not_fit("f32")
+      }
+      Text("NaN") => 0.0 / 0.0
+      Text("Infinity") => 1.0 / 0.0
+      Text("-Infinity") => -1.0 / 0.0
+      other => expected("a number", other)
+    }
+  }
+}
+
+impl Encode for Bool { fn encode(self) -> Json { Boolean(self) } }
+
+impl Decode for Bool {
+  fn decode(json: Json) -> Self does Fail[DecodeError] {
+    match json {
+      Boolean(value) => value
+      other => expected("true or false", other)
+    }
+  }
+}
+
+impl Encode for String {
+  fn encode(self) -> Json { Text(self) }
+  fn is_text() -> Bool { true }
+}
+
+impl Decode for String {
+  fn decode(json: Json) -> Self does Fail[DecodeError] {
+    match json {
+      Text(text) => text
+      other => expected("a string", other)
+    }
+  }
+}
+
+impl Encode for Char {
+  fn encode(self) -> Json { Text("${self}") }
+  fn is_text() -> Bool { true }
+}
+
+impl Decode for Char {
+  fn decode(json: Json) -> Self does Fail[DecodeError] {
+    let characters = match json {
+      Text(text) => text.chars()
+      other => expected("a string with one character", other)
+    }
+    if characters.len() == 1 { characters[0] } else { expected("a string with one character", json) }
+  }
+}
+
+impl Encode for Unit { fn encode(self) -> Json { Null } }
+
+impl Decode for Unit {
+  fn decode(json: Json) -> Self does Fail[DecodeError] {
+    match json {
+      Null => ()
+      other => expected("null", other)
+    }
+  }
+  fn can_be_null() -> Bool { true }
+}
+
+impl Encode for Decimal {
+  fn encode(self) -> Json { Text("${self}") }
+  fn is_text() -> Bool { true }
+}
+
+impl Decode for Decimal {
+  fn decode(json: Json) -> Self does Fail[DecodeError] {
+    match json {
+      Text(digits) => match try Decimal.parse(digits) {
+        Ok(number) => number
+        Err(_) => expected("a string with a number", json)
+      }
+      other => expected("a string with a number", other)
+    }
+  }
+}
+
+impl Encode for Json { fn encode(self) -> Json { self } }
+
+impl Decode for Json {
+  fn decode(json: Json) -> Self does Fail[DecodeError] { json }
+  fn can_be_null() -> Bool { true }
+}
+
+impl[T: Encode] Encode for Option[T] {
+  fn encode(self) -> Json {
+    match self {
+      None => Null
+      Some(value) => {
+        let json = value.encode()
+        if json == Null { Object([("some", json)]) } else { json }
+      }
+    }
+  }
+}
+
+impl[T: Decode] Decode for Option[T] {
+  fn decode(json: Json) -> Self does Fail[DecodeError] {
+    if json == Null {
+      None
+    } else if T.can_be_null() {
+      match json.field("some") {
+        Some(value) => Some(inside("some", fn() T.decode(value)))
+        None => expected("null or an object with the field `some`", json)
+      }
+    } else {
+      Some(T.decode(json))
+    }
+  }
+  fn can_be_null() -> Bool { true }
+}
+
+impl[T: Encode] Encode for Array[T] {
+  fn encode(self) -> Json { List(self.map(fn(item) item.encode())) }
+}
+
+impl[T: Decode] Decode for Array[T] {
+  fn decode(json: Json) -> Self does Fail[DecodeError] {
+    match json {
+      List(items) => {
+        let mut decoded: List[T] = []
+        let mut position = 0
+        while position < items.len() {
+          let item = items[position]
+          decoded = [inside("[${position}]", fn() T.decode(item)), ..decoded]
+          position = position + 1
+        }
+        reversed(decoded)
+      }
+      other => expected("a list", other)
+    }
+  }
+}
+
+impl[T: Encode] Encode for List[T] {
+  fn encode(self) -> Json { self.to_array().encode() }
+}
+
+impl[T: Decode] Decode for List[T] {
+  fn decode(json: Json) -> Self does Fail[DecodeError] {
+    let items: Array[T] = Decode.decode(json)
+    items.to_list()
+  }
+}
+
+impl[T: Encode] Encode for Set[T] {
+  fn encode(self) -> Json { self.to_array().encode() }
+}
+
+impl[T: Decode + Ord] Decode for Set[T] {
+  fn decode(json: Json) -> Self does Fail[DecodeError] {
+    let items: Array[T] = Decode.decode(json)
+    let mut set: Set[T] = Set.new()
+    for item in items {
+      set = set.insert(item)
+    }
+    set
+  }
+}
+
+impl[K: Encode, V: Encode] Encode for Map[K, V] {
+  fn encode(self) -> Json {
+    if K.is_text() {
+      Object(self.to_array().map(fn(entry) {
+        let (key, value) = entry
+        let name = match key.encode() {
+          Text(name) => name
+          Null | Boolean(_) | Number(_) | List(_) | Object(_) => ""
+        }
+        (name, value.encode())
+      }))
+    } else {
+      self.to_array().encode()
+    }
+  }
+}
+
+impl[K: Decode + Ord, V: Decode] Decode for Map[K, V] {
+  fn decode(json: Json) -> Self does Fail[DecodeError] {
+    let mut map: Map[K, V] = Map.new()
+    match json {
+      Object(fields) => {
+        for (name, value) in fields {
+          let key: K = inside(name, fn() K.decode(Text(name)))
+          map = map.insert(key, inside(name, fn() V.decode(value)))
+        }
+      }
+      other => {
+        let entries: Array[(K, V)] = Decode.decode(other)
+        for (key, value) in entries {
+          map = map.insert(key, value)
+        }
+      }
+    }
+    map
+  }
+}
+
+impl[A: Encode, B: Encode] Encode for (A, B) {
+  fn encode(self) -> Json {
+    let (first, second) = self
+    List([first.encode(), second.encode()])
+  }
+}
+
+impl[A: Decode, B: Decode] Decode for (A, B) {
+  fn decode(json: Json) -> Self does Fail[DecodeError] {
+    match json {
+      List([first, second]) => (inside("[0]", fn() A.decode(first)), inside("[1]", fn() B.decode(second)))
+      other => expected("a list with 2 values", other)
+    }
+  }
+}
+
+impl[A: Encode, B: Encode, C: Encode] Encode for (A, B, C) {
+  fn encode(self) -> Json {
+    let (first, second, third) = self
+    List([first.encode(), second.encode(), third.encode()])
+  }
+}
+
+impl[A: Decode, B: Decode, C: Decode] Decode for (A, B, C) {
+  fn decode(json: Json) -> Self does Fail[DecodeError] {
+    match json {
+      List([first, second, third]) => (
+        inside("[0]", fn() A.decode(first)),
+        inside("[1]", fn() B.decode(second)),
+        inside("[2]", fn() C.decode(third)),
+      )
+      other => expected("a list with 3 values", other)
+    }
+  }
+}
+
+fn wrong[T](at: usize, problem: String) -> T does Fail[DecodeError] {
+  Fail.raise(DecodeError { place: "character ${at + 1}", problem })
+}
+
+/// The position of the first character from `at` on that is not space.
+fn space(text: Array[Char], at: usize) -> usize {
+  let mut at = at
+  while at < text.len() && (text[at] == ' ' || text[at] == '\n' || text[at] == '\r' || text[at] == '\t') {
+    at = at + 1
+  }
+  at
+}
+
+/// Reads the value that starts at `at`, and says where it ends.
+fn value(text: Array[Char], at: usize, depth: usize) -> (Json, usize) does Fail[DecodeError] {
+  if depth > deepest() {
+    wrong(at, "lists and objects are more than ${deepest()} deep")
+  }
+  match text.get(at) {
+    None => wrong(at, "the text ends where a value has to be")
+    Some('n') => (Null, word(text, at, "null"))
+    Some('t') => (Boolean(true), word(text, at, "true"))
+    Some('f') => (Boolean(false), word(text, at, "false"))
+    Some('"') => {
+      let (string, end) = string(text, at + 1)
+      (Text(string), end)
+    }
+    Some('[') => list(text, at + 1, depth)
+    Some('{') => object(text, at + 1, depth)
+    Some(_) => number(text, at)
+  }
+}
+
+/// Checks that `expected` is at `at`, and gives the position after it.
+fn word(text: Array[Char], at: usize, expected: String) -> usize does Fail[DecodeError] {
+  let characters = expected.chars()
+  let mut position = 0
+  while position < characters.len() {
+    if text.get(at + position) != Some(characters[position]) {
+      wrong(at, "this is not a value. Did you mean `${expected}`?")
+    }
+    position = position + 1
+  }
+  at + characters.len()
+}
+
+fn number(text: Array[Char], at: usize) -> (Json, usize) does Fail[DecodeError] {
+  let mut end = at
+  let mut characters: List[Char] = []
+  while end < text.len() && is_part_of_number(text[end]) {
+    characters = [text[end], ..characters]
+    end = end + 1
+  }
+  let digits = if text.get(at) == Some('-') { at + 1 } else { at }
+  let has_zero_in_front = text.get(digits) == Some('0') && end > digits + 1 && text[digits + 1].is_digit()
+  let written = String.from_chars(reversed(characters))
+  match try f64.parse(written) {
+    Ok(number) if !has_zero_in_front => (Number(number), end)
+    Ok(_) => wrong(at, "a number has no `0` in front")
+    Err(_) if end == at => wrong(at, "this is not a value")
+    Err(_) => wrong(at, "`${written}` is not a number")
+  }
+}
+
+fn is_part_of_number(character: Char) -> Bool {
+  character.is_digit() || character == '-' || character == '+' || character == '.'
+    || character == 'e' || character == 'E'
+}
+
+/// Reads the text whose first character after the `"` is at `at`.
+fn string(text: Array[Char], at: usize) -> (String, usize) does Fail[DecodeError] {
+  let mut at = at
+  let mut characters: List[Char] = []
+  let mut is_open = true
+  while is_open {
+    match text.get(at) {
+      None => wrong(at, "the text ends inside of a string")
+      Some('"') => {
+        is_open = false
+        at = at + 1
+      }
+      Some('\\') => {
+        let (character, end) = escape(text, at + 1)
+        characters = [character, ..characters]
+        at = end
+      }
+      Some(character) if character.code() < 32 => {
+        wrong(at, "a string cannot contain this character. Write it as `\\u00XX`")
+      }
+      Some(character) => {
+        characters = [character, ..characters]
+        at = at + 1
+      }
+    }
+  }
+  (String.from_chars(reversed(characters)), at)
+}
+
+/// Reads what comes after a `\` in a string.
+fn escape(text: Array[Char], at: usize) -> (Char, usize) does Fail[DecodeError] {
+  match text.get(at) {
+    Some('"') => ('"', at + 1)
+    Some('\\') => ('\\', at + 1)
+    Some('/') => ('/', at + 1)
+    Some('n') => ('\n', at + 1)
+    Some('r') => ('\r', at + 1)
+    Some('t') => ('\t', at + 1)
+    Some('b') => (character(at, 8), at + 1)
+    Some('f') => (character(at, 12), at + 1)
+    Some('u') => {
+      let first = four_hex_digits(text, at + 1)
+      if first >= 0xD800 && first < 0xDC00 {
+        // The first half of a character outside of the first 65536. The second half follows.
+        if text.get(at + 5) != Some('\\') || text.get(at + 6) != Some('u') {
+          wrong(at, "half of a character, without its other half")
+        }
+        let second = four_hex_digits(text, at + 7)
+        if second < 0xDC00 || second > 0xDFFF {
+          wrong(at, "half of a character, without its other half")
+        }
+        (character(at, 0x10000 + (first - 0xD800) * 0x400 + (second - 0xDC00)), at + 11)
+      } else {
+        (character(at, first), at + 5)
+      }
+    }
+    Some(_) | None => wrong(at, "this is not an escape")
+  }
+}
+
+fn character(at: usize, code: u32) -> Char does Fail[DecodeError] {
+  match Char.from_code(code) {
+    Some(character) => character
+    None => wrong(at, "half of a character, without its other half")
+  }
+}
+
+fn four_hex_digits(text: Array[Char], at: usize) -> u32 does Fail[DecodeError] {
+  let mut number = 0
+  let mut position = at
+  while position < at + 4 {
+    let digit = match text.get(position) {
+      Some(digit) => hex_digit(digit)
+      None => None
+    }
+    match digit {
+      Some(digit) => {
+        number = number * 16 + digit
+      }
+      None => wrong(at, "`\\u` needs four of the digits `0` to `9` and `a` to `f`")
+    }
+    position = position + 1
+  }
+  number
+}
+
+fn hex_digit(character: Char) -> Option[u32] {
+  let code = character.code()
+  if character.is_digit() {
+    Some(code - 48)
+  } else if character >= 'a' && character <= 'f' {
+    Some(code - 87)
+  } else if character >= 'A' && character <= 'F' {
+    Some(code - 55)
+  } else {
+    None
+  }
+}
+
+/// Reads the list whose first character after the `[` is at `at`.
+fn list(text: Array[Char], at: usize, depth: usize) -> (Json, usize) does Fail[DecodeError] {
+  let mut at = space(text, at)
+  let mut items: List[Json] = []
+  let mut is_open = text.get(at) != Some(']')
+  while is_open {
+    let (item, end) = value(text, at, depth + 1)
+    items = [item, ..items]
+    at = space(text, end)
+    match text.get(at) {
+      Some(',') => {
+        at = space(text, at + 1)
+      }
+      Some(']') => {
+        is_open = false
+      }
+      Some(_) | None => wrong(at, "expected `,` or `]`")
+    }
+  }
+  (List(reversed(items)), at + 1)
+}
+
+/// Reads the object whose first character after the `{` is at `at`.
+fn object(text: Array[Char], at: usize, depth: usize) -> (Json, usize) does Fail[DecodeError] {
+  let mut at = space(text, at)
+  let mut fields: List[(String, Json)] = []
+  let mut is_open = text.get(at) != Some('}')
+  while is_open {
+    if text.get(at) != Some('"') {
+      wrong(at, "expected the name of a field in `\"`")
+    }
+    let (name, end) = string(text, at + 1)
+    for (other, _) in fields {
+      if other == name {
+        wrong(at, "the field `${name}` is there twice")
+      }
+    }
+    at = space(text, end)
+    if text.get(at) != Some(':') {
+      wrong(at, "expected `:` after the name of a field")
+    }
+    let (field, end) = value(text, space(text, at + 1), depth + 1)
+    fields = [(name, field), ..fields]
+    at = space(text, end)
+    match text.get(at) {
+      Some(',') => {
+        at = space(text, at + 1)
+      }
+      Some('}') => {
+        is_open = false
+      }
+      Some(_) | None => wrong(at, "expected `,` or `}`")
+    }
+  }
+  (Object(reversed(fields)), at + 1)
+}
+
+/// The elements of a list in the opposite order, as an array.
+fn reversed[T](items: List[T]) -> Array[T] {
+  let mut result: List[T] = []
+  for item in items {
+    result = [item, ..result]
+  }
+  result.to_array()
+}
+
+/// A whole number is written without `.`, and a number that JSON does not have as `null`.
+fn number_text(number: f64) -> String {
+  if !number.is_finite() {
+    "null"
+  } else if number == number.trunc() && number.abs() < 1e15 {
+    match number.try_to_i64() {
+      Some(whole) => "${whole}"
+      None => "${number}"
+    }
+  } else {
+    "${number}"
+  }
+}
+
+/// The text in `"`, with escapes for what JSON does not allow in a string.
+fn quoted(text: String) -> String {
+  let mut parts: List[String] = []
+  for character in text.chars() {
+    let part = if character == '"' {
+      "\\\""
+    } else if character == '\\' {
+      "\\\\"
+    } else if character == '\n' {
+      "\\n"
+    } else if character == '\r' {
+      "\\r"
+    } else if character == '\t' {
+      "\\t"
+    } else if character.code() < 32 {
+      "\\u00${hex(character.code() / 16)}${hex(character.code() % 16)}"
+    } else {
+      "${character}"
+    }
+    parts = [part, ..parts]
+  }
+  "\"${"".join(reversed(parts))}\""
+}
+
+fn hex(digit: u32) -> String {
+  match Char.from_code(if digit < 10 { digit + 48 } else { digit + 87 }) {
+    Some(character) => "${character}"
+    None => ""
+  }
+}

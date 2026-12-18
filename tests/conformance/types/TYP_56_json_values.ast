@@ -1,0 +1,62 @@
+import std/json.{Json}
+
+fn read(text: String) -> Json {
+  match try Json.parse(text) {
+    Ok(json) => json
+    Err(error) => panic("${error}")
+  }
+}
+
+fn problem(text: String) -> String {
+  match try Json.parse(text) {
+    Ok(_) => "no problem"
+    Err(error) => "${error}"
+  }
+}
+
+test "values are read" {
+  assert(read("null") == Json.Null && read("true") == Json.Boolean(true))
+  assert(read(" false ") == Json.Boolean(false) && read("\"a\"") == Json.Text("a"))
+  assert(read("12") == Json.Number(12.0) && read("-1.5e2") == Json.Number(-150.0))
+  assert(read("[]") == Json.List([]) && read("{}") == Json.Object([]))
+  assert(
+    read("[1, [true], null]")
+      == Json.List([Json.Number(1.0), Json.List([Json.Boolean(true)]), Json.Null]),
+  )
+  let object = read("{ \"id\": 7,\n \"tags\": [\"a\"] }")
+  assert(object == Json.Object([("id", Json.Number(7.0)), ("tags", Json.List([Json.Text("a")]))]))
+  assert(object.field("id") == Some(Json.Number(7.0)) && object.field("name") == None)
+}
+
+test "escapes in strings" {
+  assert(read("\"a\\n\\t\\\"\\\\\\/b\"") == Json.Text("a\n\t\"\\/b"))
+  assert(read("\"\\u00e9\\u0041\"") == Json.Text("éA"))
+  assert(read("\"\\ud83d\\ude00\"") == Json.Text("😀"))
+  assert(read("\"é😀\"") == Json.Text("é😀"))
+}
+
+test "values are written without spaces, with the fields in their order" {
+  let json = Json.Object([
+    ("b", Json.List([Json.Number(1.0), Json.Number(1.5), Json.Null])),
+    ("a", Json.Text("x\"y\\z\n\u{1}")),
+    ("c", Json.Boolean(true)),
+  ])
+  assert(json.to_text() == "{\"b\":[1,1.5,null],\"a\":\"x\\\"y\\\\z\\n\\u0001\",\"c\":true}")
+  assert(read(json.to_text()) == json)
+  assert(Json.Number(-3.0).to_text() == "-3" && Json.Number(1e21).to_text() == "1e21")
+  assert(Json.Number(0.1).to_text() == "0.1" && Json.List([]).to_text() == "[]")
+}
+
+test "what is not JSON says where the problem is" {
+  assert(problem("") == "character 1: the text ends where a value has to be")
+  assert(problem("[1, 2") == "character 6: expected `,` or `]`")
+  assert(problem("{\"a\" 1}") == "character 6: expected `:` after the name of a field")
+  assert(problem("{a: 1}") == "character 2: expected the name of a field in `\"`")
+  assert(problem("nul") == "character 1: this is not a value. Did you mean `null`?")
+  assert(problem("1 2") == "character 3: there is more text after the value")
+  assert(problem("01") == "character 1: a number has no `0` in front")
+  assert(problem("\"a") == "character 3: the text ends inside of a string")
+  assert(problem("\"\\x\"") == "character 3: this is not an escape")
+  assert(problem("\"\\ud83d\"") == "character 3: half of a character, without its other half")
+  assert(problem("?") == "character 1: this is not a value")
+}

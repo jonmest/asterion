@@ -81,6 +81,28 @@ These rules hold in every build and on every target.
 - **[TYP-57]** **Numbers of characters:** `code()` gives the Unicode scalar value of a `Char` as a `u32`: `'a'.code()` is 97. `Char.from_code(n)` gives the character with that value, or `None` if there is none: for numbers above `0x10FFFF`, and for those from `0xD800` to `0xDFFF`. `is_digit()` says whether a character is one of `0` to `9`.
 - **[TYP-54]** **Exact numbers:** `Decimal` in `std/decimal` is a number with decimal places that is exact: `0.1 + 0.2 == 0.3`. It has no largest value. It implements `Add`, `Sub`, `Mul`, `Neg`, `Eq`, `Ord`, `Display`, and `Debug`, and not `Div`, because a division such as `1 / 3` has no exact result.
 - **[TYP-55]** A `Decimal` has one form: zeros at the end are not kept, so `1.50` and `1.5` are the same value, and `decimal_places()` of both is 1. `Decimal.parse(text)` reads an optional `-`, digits, and optionally `.` and more digits, and fails with `ParseError.NotANumber` for other text. `Decimal.zero()` is 0, and `Decimal.from(n: i64)` is a whole number. `Display` gives the shortest text, such as `1.5`. `with_places(n)` gives text with exactly `n` decimal places, such as `1.50`, and fails with `DecimalError.TooManyPlaces` if the value has more.
+- **[TYP-56]** **JSON values:** `std/json` has the type `Json` with the variants `Null`, `Boolean(Bool)`, `Number(f64)`, `Text(String)`, `List(Array[Json])`, and `Object(Array[(String, Json)])`. `Json.parse(text)` fails with `DecodeError`, and `to_text()` gives the text without spaces, with the fields in their order. The trait `Encode` has `fn encode(self) -> Json`, and `Decode` has `fn decode(json: Json) -> Self does Fail[DecodeError]`. `DecodeError` has the place in the input and the problem. `json.encode_text(value)` and `json.decode_text(text)` go from a value to text and back.
+- **[TYP-26]** **JSON format:** `Encode` and `Decode` use this format, which SHALL be identical on all targets. Changing it is a breaking change to the language.
+
+  | Type | JSON |
+  |---|---|
+  | `i8`–`i32`, `u8`–`u32`, `usize` | number |
+  | `i64`, `u64` | string of decimal digits |
+  | `f32`, `f64` | number, or one of the strings `"NaN"`, `"Infinity"`, `"-Infinity"` |
+  | `Bool`, `String`, `Char` | boolean, string, string |
+  | `Decimal` | string, such as `"12.5"` |
+  | `Unit` | `null` |
+  | Record | object with the field names |
+  | Variant without payload | `{"type": "Open"}` |
+  | Variant with labeled fields | `{"type": "Placed", "id": 1}` |
+  | Variant with positional fields | `{"type": "Paid", "values": [1, 2]}` |
+  | Tuple, `Array`, `List`, `Set` | array |
+  | `Map` | object if the keys are `String`, otherwise an array of pairs |
+  | `None` | `null` |
+  | `Some(x)` | `x`, or `{"some": x}` if values of its type can themselves be `null` |
+
+  A labeled field cannot be called `type`, because that is a keyword, so names never collide.
+- **[TYP-42]** **Decoding limits:** Reading JSON SHALL limit how deep lists and objects are inside of each other to 128, and reject objects with duplicate field names. Errors SHALL say where in the input the problem is: the position of the character for text that is not JSON, and a path such as `items[3].price` for JSON that does not fit a type.
 - **[TYP-48]** **Bits:** Bit operations are functions (`bit_and`, `bit_or`, `bit_xor`, `bit_not`, `shift_left`, `shift_right`). Shifting by the type's width or more panics.
 
 ## 10. Text

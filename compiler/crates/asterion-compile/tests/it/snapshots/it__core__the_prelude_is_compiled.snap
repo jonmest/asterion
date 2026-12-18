@@ -1849,6 +1849,756 @@ fn is_digit(#0 character: Char) match Char.greater_or_equal(#0, '0') {
   true => Char.less_or_equal(#0, '9')
   false => false
 }
+fn impl Eq for Json.eq(#0 self: Json, #1 other: Json) match #0 {
+  Null{} => match #1 {
+    Null{} => true
+    _ => false
+  }
+  Boolean{_0: #2 left_0: Bool} => match #1 {
+    Boolean{_0: #3 right_0: Bool} => Bool.equal(#2, #3)
+    _ => false
+  }
+  Number{_0: #4 left_0: f64} => match #1 {
+    Number{_0: #5 right_0: f64} => f64.equal(#4, #5)
+    _ => false
+  }
+  Text{_0: #6 left_0: String} => match #1 {
+    Text{_0: #7 right_0: String} => String.equal(#6, #7)
+    _ => false
+  }
+  List{_0: #8 left_0: Array[Json]} => match #1 {
+    List{_0: #9 right_0: Array[Json]} => impl Eq for Array[T].eq[Json] by {impl Eq for Json}(#8, #9)
+    _ => false
+  }
+  Object{_0: #10 left_0: Array[(String, Json)]} => match #1 {
+    Object{_0: #11 right_0: Array[(String, Json)]} => impl Eq for Array[T].eq[(String, Json)] by {impl Eq for (A,B)[String, Json] by {impl Eq for String, impl Eq for Json}}(#10, #11)
+    _ => false
+  }
+}
+fn impl Debug for Json.debug(#0 self: Json) match #0 {
+  Null{} => join("Null")
+  Boolean{_0: #1 part_0: Bool} => join("Boolean(", impl Debug for Bool.debug(#1), ")")
+  Number{_0: #2 part_0: f64} => join("Number(", impl Debug for f64.debug(#2), ")")
+  Text{_0: #3 part_0: String} => join("Text(", impl Debug for String.debug(#3), ")")
+  List{_0: #4 part_0: Array[Json]} => join("List(", impl Debug for Array[T].debug[Json] by {impl Debug for Json}(#4), ")")
+  Object{_0: #5 part_0: Array[(String, Json)]} => join("Object(", impl Debug for Array[T].debug[(String, Json)] by {impl Debug for (A,B)[String, Json] by {impl Debug for String, impl Debug for Json}}(#5), ")")
+}
+fn impl Eq for DecodeError.eq(#0 self: DecodeError, #1 other: DecodeError) match String.equal(#0.place, #1.place) {
+  true => String.equal(#0.problem, #1.problem)
+  false => false
+}
+fn impl Debug for DecodeError.debug(#0 self: DecodeError) join("DecodeError { place: ", impl Debug for String.debug(#0.place), ", problem: ", impl Debug for String.debug(#0.problem), " }")
+fn impl Display for DecodeError.display(#0 self: DecodeError) match is_empty(#0.place) {
+  true => #0.problem
+  false => join(#0.place, ": ", #0.problem)
+}
+fn deepest() 128usize
+fn parse(#0 text: String) does Fail[DecodeError] {
+  let #1 characters: Array[Char] = chars(#0)
+  let (#2 json: Json, #3 end: usize) = value(#1, space(#1, 0usize), 0usize)
+  let #4 end: usize = space(#1, #3)
+  match usize.less(#4, len[Char](#1)) {
+    true => wrong[Unit](#4, "there is more text after the value")
+    false => ()
+  }
+  #2
+}
+fn to_text(#0 json: Json) match #0 {
+  Null{} => "null"
+  Boolean{_0: true} => "true"
+  Boolean{_0: false} => "false"
+  Number{_0: #1 number: f64} => number_text(#1)
+  Text{_0: #2 text: String} => quoted(#2)
+  List{_0: #3 items: Array[Json]} => join("[", join(",", map[Json, String, ()](#3, fn(#4 item: Json) to_text(#4))), "]")
+  Object{_0: #5 fields: Array[(String, Json)]} => {
+    let #9 written: Array[String] = map[(String, Json), String, ()](#5, fn(#6 field: (String, Json)) {
+      let (#7 name: String, #8 value: Json) = #6
+      join(quoted(#7), ":", to_text(#8))
+    })
+    join("{", join(",", #9), "}")
+  }
+}
+fn field(#0 json: Json, #1 name: String) match #0 {
+  Object{_0: #2 fields: Array[(String, Json)]} => {
+    let mut #3 found: Option[Json] = Option[Json].None { }
+    {
+      let #4 items: Array[(String, Json)] = #2
+      let mut #5 state: usize = impl Iter for Array[T].start[(String, Json)](#4)
+      loop0 match impl Iter for Array[T].next[(String, Json)](#4, #5) {
+        Some{_0: ((#7 other: String, #8 value: Json), #6 next: usize)} => {
+          #5 = #6
+          match String.equal(#7, #1) {
+            true => {
+              #3 = Option[Json].Some { _0: #8 }
+              ()
+            }
+            false => ()
+          }
+        }
+        _ => break loop0
+      }
+    }
+    #3
+  }
+  (Null{} | Boolean{_0: _} | Number{_0: _} | Text{_0: _} | List{_0: _}) => Option[Json].None { }
+}
+fn Encode.is_text[Self: Encode]() false
+fn Decode.can_be_null[Self: Decode]() false
+fn encode_text[T: Encode](#0 value: T) to_text(encode[T] by {#0}(#0))
+fn decode_text[T: Decode](#0 text: String) does Fail[DecodeError] decode[T] by {#0}(parse(#0))
+fn expected[T](#0 what: String, #1 found: Json) does Fail[DecodeError] {
+  let #2 kind: String = match #1 {
+    Null{} => "null"
+    Boolean{_0: _} => "true or false"
+    Number{_0: _} => "a number"
+    Text{_0: _} => "a string"
+    List{_0: _} => "a list"
+    Object{_0: _} => "an object"
+  }
+  perform Fail[DecodeError].raise(DecodeError { place: "", problem: join("expected ", #0, ", found ", #2) })
+}
+fn inside[T](#0 part: String, #1 decode: fn() -> T does Fail[DecodeError]) does Fail[DecodeError] match try #2 handler: Fail[DecodeError] #1() with #2 {
+  Ok{_0: #3 value: T} => #3
+  Err{_0: #4 error: DecodeError} => {
+    let #5 place: String = match match is_empty(#4.place) {
+      true => true
+      false => starts_with(#4.place, "[")
+    } {
+      true => join(#0, #4.place)
+      false => join(#0, ".", #4.place)
+    }
+    perform Fail[DecodeError].raise(DecodeError { place: #5, problem: #4.problem })
+  }
+}
+fn decode_field[T: Decode](#0 json: Json, #1 name: String) does Fail[DecodeError] match field(#0, #1) {
+  Some{_0: #2 value: Json} => inside[T](#1, fn() does Fail[DecodeError] decode[T] by {#0}(#2))
+  None{} if can_be_null[T] by {#0}() => inside[T](#1, fn() does Fail[DecodeError] decode[T] by {#0}(Json.Null { }))
+  None{} => perform Fail[DecodeError].raise(DecodeError { place: "", problem: join("the field `", #1, "` is missing") })
+}
+fn whole(#0 json: Json) does Fail[DecodeError] match #0 {
+  Number{_0: #1 number: f64} if f64.equal(#1, trunc(#1)) => #1
+  #2 other: Json => expected[f64]("a whole number", #2)
+}
+fn does_not_fit[T](#0 name: String) does Fail[DecodeError] perform Fail[DecodeError].raise(DecodeError { place: "", problem: join("the number does not fit `", #0, "`") })
+fn impl Encode for i8.encode(#0 self: i8) Json.Number { _0: to_f64(#0) }
+fn impl Decode for i8.decode(#0 json: Json) does Fail[DecodeError] match try_to_i8(whole(#0)) {
+  Some{_0: #1 number: i8} => #1
+  None{} => does_not_fit[i8]("i8")
+}
+fn impl Encode for i16.encode(#0 self: i16) Json.Number { _0: to_f64(#0) }
+fn impl Decode for i16.decode(#0 json: Json) does Fail[DecodeError] match try_to_i16(whole(#0)) {
+  Some{_0: #1 number: i16} => #1
+  None{} => does_not_fit[i16]("i16")
+}
+fn impl Encode for i32.encode(#0 self: i32) Json.Number { _0: to_f64(#0) }
+fn impl Decode for i32.decode(#0 json: Json) does Fail[DecodeError] match try_to_i32(whole(#0)) {
+  Some{_0: #1 number: i32} => #1
+  None{} => does_not_fit[i32]("i32")
+}
+fn impl Encode for u8.encode(#0 self: u8) Json.Number { _0: to_f64(#0) }
+fn impl Decode for u8.decode(#0 json: Json) does Fail[DecodeError] match try_to_u8(whole(#0)) {
+  Some{_0: #1 number: u8} => #1
+  None{} => does_not_fit[u8]("u8")
+}
+fn impl Encode for u16.encode(#0 self: u16) Json.Number { _0: to_f64(#0) }
+fn impl Decode for u16.decode(#0 json: Json) does Fail[DecodeError] match try_to_u16(whole(#0)) {
+  Some{_0: #1 number: u16} => #1
+  None{} => does_not_fit[u16]("u16")
+}
+fn impl Encode for u32.encode(#0 self: u32) Json.Number { _0: to_f64(#0) }
+fn impl Decode for u32.decode(#0 json: Json) does Fail[DecodeError] match try_to_u32(whole(#0)) {
+  Some{_0: #1 number: u32} => #1
+  None{} => does_not_fit[u32]("u32")
+}
+fn impl Encode for usize.encode(#0 self: usize) Json.Number { _0: to_f64(#0) }
+fn impl Decode for usize.decode(#0 json: Json) does Fail[DecodeError] match try_to_usize(whole(#0)) {
+  Some{_0: #1 number: usize} => #1
+  None{} => does_not_fit[usize]("usize")
+}
+fn impl Encode for i64.encode(#0 self: i64) Json.Text { _0: join(i64.text(#0)) }
+fn impl Decode for i64.decode(#0 json: Json) does Fail[DecodeError] match #0 {
+  Text{_0: #1 digits: String} => match try #2 handler: Fail[ParseError] parse(#1) with #2 {
+    Ok{_0: #3 number: i64} => #3
+    Err{_0: _} => expected[i64]("a string of digits that fits `i64`", #0)
+  }
+  #4 other: Json => expected[i64]("a string of digits", #4)
+}
+fn impl Encode for u64.encode(#0 self: u64) Json.Text { _0: join(u64.text(#0)) }
+fn impl Decode for u64.decode(#0 json: Json) does Fail[DecodeError] match #0 {
+  Text{_0: #1 digits: String} => match try #2 handler: Fail[ParseError] parse(#1) with #2 {
+    Ok{_0: #3 number: u64} => #3
+    Err{_0: _} => expected[u64]("a string of digits that fits `u64`", #0)
+  }
+  #4 other: Json => expected[u64]("a string of digits", #4)
+}
+fn impl Encode for f64.encode(#0 self: f64) match is_nan(#0) {
+  true => Json.Text { _0: "NaN" }
+  false => match is_finite(#0) {
+    true => Json.Number { _0: #0 }
+    false => match f64.greater(#0, 0.0f64) {
+      true => Json.Text { _0: "Infinity" }
+      false => Json.Text { _0: "-Infinity" }
+    }
+  }
+}
+fn impl Decode for f64.decode(#0 json: Json) does Fail[DecodeError] match #0 {
+  Number{_0: #1 number: f64} => #1
+  Text{_0: "NaN"} => f64.divide(0.0f64, 0.0f64)
+  Text{_0: "Infinity"} => f64.divide(1.0f64, 0.0f64)
+  Text{_0: "-Infinity"} => f64.divide(-1.0f64, 0.0f64)
+  #2 other: Json => expected[f64]("a number", #2)
+}
+fn impl Encode for f32.encode(#0 self: f32) impl Encode for f64.encode(to_f64(#0))
+fn impl Decode for f32.decode(#0 json: Json) does Fail[DecodeError] match #0 {
+  Number{_0: #1 number: f64} => match try #2 handler: Fail[ParseError] parse(join(f64.text(#1))) with #2 {
+    Ok{_0: #3 number: f32} => #3
+    Err{_0: _} => does_not_fit[f32]("f32")
+  }
+  Text{_0: "NaN"} => f32.divide(0.0f32, 0.0f32)
+  Text{_0: "Infinity"} => f32.divide(1.0f32, 0.0f32)
+  Text{_0: "-Infinity"} => f32.divide(-1.0f32, 0.0f32)
+  #4 other: Json => expected[f32]("a number", #4)
+}
+fn impl Encode for Bool.encode(#0 self: Bool) Json.Boolean { _0: #0 }
+fn impl Decode for Bool.decode(#0 json: Json) does Fail[DecodeError] match #0 {
+  Boolean{_0: #1 value: Bool} => #1
+  #2 other: Json => expected[Bool]("true or false", #2)
+}
+fn impl Encode for String.encode(#0 self: String) Json.Text { _0: #0 }
+fn impl Encode for String.is_text() true
+fn impl Decode for String.decode(#0 json: Json) does Fail[DecodeError] match #0 {
+  Text{_0: #1 text: String} => #1
+  #2 other: Json => expected[String]("a string", #2)
+}
+fn impl Encode for Char.encode(#0 self: Char) Json.Text { _0: join(Char.text(#0)) }
+fn impl Encode for Char.is_text() true
+fn impl Decode for Char.decode(#0 json: Json) does Fail[DecodeError] {
+  let #3 characters: Array[Char] = match #0 {
+    Text{_0: #1 text: String} => chars(#1)
+    #2 other: Json => expected[Array[Char]]("a string with one character", #2)
+  }
+  match usize.equal(len[Char](#3), 1usize) {
+    true => array_element(#3, 0usize)
+    false => expected[Char]("a string with one character", #0)
+  }
+}
+fn impl Encode for Unit.encode(#0 self: Unit) Json.Null { }
+fn impl Decode for Unit.decode(#0 json: Json) does Fail[DecodeError] match #0 {
+  Null{} => ()
+  #1 other: Json => expected[Unit]("null", #1)
+}
+fn impl Decode for Unit.can_be_null() true
+fn impl Encode for Decimal.encode(#0 self: Decimal) Json.Text { _0: join(impl Display for Decimal.display(#0)) }
+fn impl Encode for Decimal.is_text() true
+fn impl Decode for Decimal.decode(#0 json: Json) does Fail[DecodeError] match #0 {
+  Text{_0: #1 digits: String} => match try #2 handler: Fail[ParseError] parse(#1) with #2 {
+    Ok{_0: #3 number: Decimal} => #3
+    Err{_0: _} => expected[Decimal]("a string with a number", #0)
+  }
+  #4 other: Json => expected[Decimal]("a string with a number", #4)
+}
+fn impl Encode for Json.encode(#0 self: Json) #0
+fn impl Decode for Json.decode(#0 json: Json) does Fail[DecodeError] #0
+fn impl Decode for Json.can_be_null() true
+fn impl Encode for Option[T].encode[T: Encode](#0 self: Option[T]) match #0 {
+  None{} => Json.Null { }
+  Some{_0: #1 value: T} => {
+    let #2 json: Json = encode[T] by {#0}(#1)
+    match impl Eq for Json.eq(#2, Json.Null { }) {
+      true => Json.Object { _0: Array[(String, Json)].of(("some", #2)) }
+      false => #2
+    }
+  }
+}
+fn impl Decode for Option[T].decode[T: Decode](#0 json: Json) does Fail[DecodeError] match impl Eq for Json.eq(#0, Json.Null { }) {
+  true => Option[T].None { }
+  false => match can_be_null[T] by {#0}() {
+    true => match field(#0, "some") {
+      Some{_0: #1 value: Json} => Option[T].Some { _0: inside[T]("some", fn() does Fail[DecodeError] decode[T] by {#0}(#1)) }
+      None{} => expected[Option[T]]("null or an object with the field `some`", #0)
+    }
+    false => Option[T].Some { _0: decode[T] by {#0}(#0) }
+  }
+}
+fn impl Decode for Option[T].can_be_null[T: Decode]() true
+fn impl Encode for Array[T].encode[T: Encode](#0 self: Array[T]) Json.List { _0: map[T, Json, ()](#0, fn(#1 item: T) encode[T] by {#0}(#1)) }
+fn impl Decode for Array[T].decode[T: Decode](#0 json: Json) does Fail[DecodeError] match #0 {
+  List{_0: #1 items: Array[Json]} => {
+    let mut #2 decoded: List[T] = List[T].of()
+    let mut #3 position: usize = 0usize
+    loop0 match usize.less(#3, len[Json](#1)) {
+      true => {
+        let #4 item: Json = array_element(#1, #3)
+        #2 = List[T].of(inside[T](join("[", usize.text(#3), "]"), fn() does Fail[DecodeError] decode[T] by {#0}(#4))).before(#2)
+        #3 = usize.add(#3, 1usize)
+        ()
+      }
+      false => break loop0
+    }
+    reversed[T](#2)
+  }
+  #5 other: Json => expected[Array[T]]("a list", #5)
+}
+fn impl Encode for List[T].encode[T: Encode](#0 self: List[T]) impl Encode for Array[T].encode[T] by {#0}(to_array[T](#0))
+fn impl Decode for List[T].decode[T: Decode](#0 json: Json) does Fail[DecodeError] {
+  let #1 items: Array[T] = impl Decode for Array[T].decode[T] by {#0}(#0)
+  to_list[T](#1)
+}
+fn impl Encode for Set[T].encode[T: Encode](#0 self: Set[T]) impl Encode for Array[T].encode[T] by {#0}(to_array[T](#0))
+fn impl Decode for Set[T].decode[T: Decode + Ord](#0 json: Json) does Fail[DecodeError] {
+  let #1 items: Array[T] = impl Decode for Array[T].decode[T] by {#0}(#0)
+  let mut #2 set: Set[T] = new[T]()
+  {
+    let #3 items: Array[T] = #1
+    let mut #4 state: usize = impl Iter for Array[T].start[T](#3)
+    loop0 match impl Iter for Array[T].next[T](#3, #4) {
+      Some{_0: (#6 item: T, #5 next: usize)} => {
+        #4 = #5
+        {
+          #2 = insert[T] by {#1}(#2, #6)
+          ()
+        }
+      }
+      _ => break loop0
+    }
+  }
+  #2
+}
+fn impl Encode for Map[K,V].encode[K: Encode, V: Encode](#0 self: Map[K, V]) match is_text[K] by {#0}() {
+  true => Json.Object { _0: map[(K, V), (String, Json), ()](to_array[K, V](#0), fn(#1 entry: (K, V)) {
+    let (#2 key: K, #3 value: V) = #1
+    let #5 name: String = match encode[K] by {#0}(#2) {
+      Text{_0: #4 name: String} => #4
+      (Null{} | Boolean{_0: _} | Number{_0: _} | List{_0: _} | Object{_0: _}) => ""
+    }
+    (#5, encode[V] by {#1}(#3))
+  }) }
+  false => impl Encode for Array[T].encode[(K, V)] by {impl Encode for (A,B)[K, V] by {#0, #1}}(to_array[K, V](#0))
+}
+fn impl Decode for Map[K,V].decode[K: Decode + Ord, V: Decode](#0 json: Json) does Fail[DecodeError] {
+  let mut #1 map: Map[K, V] = new[K, V]()
+  match #0 {
+    Object{_0: #2 fields: Array[(String, Json)]} => {
+      let #3 items: Array[(String, Json)] = #2
+      let mut #4 state: usize = impl Iter for Array[T].start[(String, Json)](#3)
+      loop0 match impl Iter for Array[T].next[(String, Json)](#3, #4) {
+        Some{_0: ((#6 name: String, #7 value: Json), #5 next: usize)} => {
+          #4 = #5
+          {
+            let #8 key: K = inside[K](#6, fn() does Fail[DecodeError] decode[K] by {#0}(Json.Text { _0: #6 }))
+            #1 = insert[K, V] by {#1}(#1, #8, inside[V](#6, fn() does Fail[DecodeError] decode[V] by {#2}(#7)))
+            ()
+          }
+        }
+        _ => break loop0
+      }
+    }
+    #9 other: Json => {
+      let #10 entries: Array[(K, V)] = impl Decode for Array[T].decode[(K, V)] by {impl Decode for (A,B)[K, V] by {#0, #2}}(#9)
+      {
+        let #11 items: Array[(K, V)] = #10
+        let mut #12 state: usize = impl Iter for Array[T].start[(K, V)](#11)
+        loop1 match impl Iter for Array[T].next[(K, V)](#11, #12) {
+          Some{_0: ((#14 key: K, #15 value: V), #13 next: usize)} => {
+            #12 = #13
+            {
+              #1 = insert[K, V] by {#1}(#1, #14, #15)
+              ()
+            }
+          }
+          _ => break loop1
+        }
+      }
+    }
+  }
+  #1
+}
+fn impl Encode for (A,B).encode[A: Encode, B: Encode](#0 self: (A, B)) {
+  let (#1 first: A, #2 second: B) = #0
+  Json.List { _0: Array[Json].of(encode[A] by {#0}(#1), encode[B] by {#1}(#2)) }
+}
+fn impl Decode for (A,B).decode[A: Decode, B: Decode](#0 json: Json) does Fail[DecodeError] match #0 {
+  List{_0: [#1 first: Json, #2 second: Json]} => (inside[A]("[0]", fn() does Fail[DecodeError] decode[A] by {#0}(#1)), inside[B]("[1]", fn() does Fail[DecodeError] decode[B] by {#1}(#2)))
+  #3 other: Json => expected[(A, B)]("a list with 2 values", #3)
+}
+fn impl Encode for (A,B,C).encode[A: Encode, B: Encode, C: Encode](#0 self: (A, B, C)) {
+  let (#1 first: A, #2 second: B, #3 third: C) = #0
+  Json.List { _0: Array[Json].of(encode[A] by {#0}(#1), encode[B] by {#1}(#2), encode[C] by {#2}(#3)) }
+}
+fn impl Decode for (A,B,C).decode[A: Decode, B: Decode, C: Decode](#0 json: Json) does Fail[DecodeError] match #0 {
+  List{_0: [#1 first: Json, #2 second: Json, #3 third: Json]} => (inside[A]("[0]", fn() does Fail[DecodeError] decode[A] by {#0}(#1)), inside[B]("[1]", fn() does Fail[DecodeError] decode[B] by {#1}(#2)), inside[C]("[2]", fn() does Fail[DecodeError] decode[C] by {#2}(#3)))
+  #4 other: Json => expected[(A, B, C)]("a list with 3 values", #4)
+}
+fn wrong[T](#0 at: usize, #1 problem: String) does Fail[DecodeError] perform Fail[DecodeError].raise(DecodeError { place: join("character ", usize.text(usize.add(#0, 1usize))), problem: #1 })
+fn space(#0 text: Array[Char], #1 at: usize) {
+  let mut #2 at: usize = #1
+  loop0 match match usize.less(#2, len[Char](#0)) {
+    true => match match match Char.equal(array_element(#0, #2), ' ') {
+      true => true
+      false => Char.equal(array_element(#0, #2), '\n')
+    } {
+      true => true
+      false => Char.equal(array_element(#0, #2), '\r')
+    } {
+      true => true
+      false => Char.equal(array_element(#0, #2), '\t')
+    }
+    false => false
+  } {
+    true => {
+      #2 = usize.add(#2, 1usize)
+      ()
+    }
+    false => break loop0
+  }
+  #2
+}
+fn value(#0 text: Array[Char], #1 at: usize, #2 depth: usize) does Fail[DecodeError] {
+  match usize.greater(#2, deepest()) {
+    true => wrong[Unit](#1, join("lists and objects are more than ", usize.text(deepest()), " deep"))
+    false => ()
+  }
+  match get[Char](#0, #1) {
+    None{} => wrong[(Json, usize)](#1, "the text ends where a value has to be")
+    Some{_0: 'n'} => (Json.Null { }, word(#0, #1, "null"))
+    Some{_0: 't'} => (Json.Boolean { _0: true }, word(#0, #1, "true"))
+    Some{_0: 'f'} => (Json.Boolean { _0: false }, word(#0, #1, "false"))
+    Some{_0: '"'} => {
+      let (#3 string: String, #4 end: usize) = string(#0, usize.add(#1, 1usize))
+      (Json.Text { _0: #3 }, #4)
+    }
+    Some{_0: '['} => list(#0, usize.add(#1, 1usize), #2)
+    Some{_0: '{'} => object(#0, usize.add(#1, 1usize), #2)
+    Some{_0: _} => number(#0, #1)
+  }
+}
+fn word(#0 text: Array[Char], #1 at: usize, #2 expected: String) does Fail[DecodeError] {
+  let #3 characters: Array[Char] = chars(#2)
+  let mut #4 position: usize = 0usize
+  loop0 match usize.less(#4, len[Char](#3)) {
+    true => {
+      match not(impl Eq for Option[T].eq[Char] by {impl Eq for Char}(get[Char](#0, usize.add(#1, #4)), Option[Char].Some { _0: array_element(#3, #4) })) {
+        true => wrong[Unit](#1, join("this is not a value. Did you mean `", #2, "`?"))
+        false => ()
+      }
+      #4 = usize.add(#4, 1usize)
+      ()
+    }
+    false => break loop0
+  }
+  usize.add(#1, len[Char](#3))
+}
+fn number(#0 text: Array[Char], #1 at: usize) does Fail[DecodeError] {
+  let mut #2 end: usize = #1
+  let mut #3 characters: List[Char] = List[Char].of()
+  loop0 match match usize.less(#2, len[Char](#0)) {
+    true => is_part_of_number(array_element(#0, #2))
+    false => false
+  } {
+    true => {
+      #3 = List[Char].of(array_element(#0, #2)).before(#3)
+      #2 = usize.add(#2, 1usize)
+      ()
+    }
+    false => break loop0
+  }
+  let #4 digits: usize = match impl Eq for Option[T].eq[Char] by {impl Eq for Char}(get[Char](#0, #1), Option[Char].Some { _0: '-' }) {
+    true => usize.add(#1, 1usize)
+    false => #1
+  }
+  let #5 has_zero_in_front: Bool = match match impl Eq for Option[T].eq[Char] by {impl Eq for Char}(get[Char](#0, #4), Option[Char].Some { _0: '0' }) {
+    true => usize.greater(#2, usize.add(#4, 1usize))
+    false => false
+  } {
+    true => is_digit(array_element(#0, usize.add(#4, 1usize)))
+    false => false
+  }
+  let #6 written: String = from_chars(reversed[Char](#3))
+  match try #7 handler: Fail[ParseError] parse(#6) with #7 {
+    Ok{_0: #8 number: f64} if not(#5) => (Json.Number { _0: #8 }, #2)
+    Ok{_0: _} => wrong[(Json, usize)](#1, "a number has no `0` in front")
+    Err{_0: _} if usize.equal(#2, #1) => wrong[(Json, usize)](#1, "this is not a value")
+    Err{_0: _} => wrong[(Json, usize)](#1, join("`", #6, "` is not a number"))
+  }
+}
+fn is_part_of_number(#0 character: Char) match match match match match is_digit(#0) {
+  true => true
+  false => Char.equal(#0, '-')
+} {
+  true => true
+  false => Char.equal(#0, '+')
+} {
+  true => true
+  false => Char.equal(#0, '.')
+} {
+  true => true
+  false => Char.equal(#0, 'e')
+} {
+  true => true
+  false => Char.equal(#0, 'E')
+}
+fn string(#0 text: Array[Char], #1 at: usize) does Fail[DecodeError] {
+  let mut #2 at: usize = #1
+  let mut #3 characters: List[Char] = List[Char].of()
+  let mut #4 is_open: Bool = true
+  loop0 match #4 {
+    true => match get[Char](#0, #2) {
+      None{} => wrong[Unit](#2, "the text ends inside of a string")
+      Some{_0: '"'} => {
+        #4 = false
+        #2 = usize.add(#2, 1usize)
+        ()
+      }
+      Some{_0: '\\'} => {
+        let (#5 character: Char, #6 end: usize) = escape(#0, usize.add(#2, 1usize))
+        #3 = List[Char].of(#5).before(#3)
+        #2 = #6
+        ()
+      }
+      Some{_0: #7 character: Char} if u32.less(code(#7), 32u32) => wrong[Unit](#2, "a string cannot contain this character. Write it as `\\u00XX`")
+      Some{_0: #8 character: Char} => {
+        #3 = List[Char].of(#8).before(#3)
+        #2 = usize.add(#2, 1usize)
+        ()
+      }
+    }
+    false => break loop0
+  }
+  (from_chars(reversed[Char](#3)), #2)
+}
+fn escape(#0 text: Array[Char], #1 at: usize) does Fail[DecodeError] match get[Char](#0, #1) {
+  Some{_0: '"'} => ('"', usize.add(#1, 1usize))
+  Some{_0: '\\'} => ('\\', usize.add(#1, 1usize))
+  Some{_0: '/'} => ('/', usize.add(#1, 1usize))
+  Some{_0: 'n'} => ('\n', usize.add(#1, 1usize))
+  Some{_0: 'r'} => ('\r', usize.add(#1, 1usize))
+  Some{_0: 't'} => ('\t', usize.add(#1, 1usize))
+  Some{_0: 'b'} => (character(#1, 8u32), usize.add(#1, 1usize))
+  Some{_0: 'f'} => (character(#1, 12u32), usize.add(#1, 1usize))
+  Some{_0: 'u'} => {
+    let #2 first: u32 = four_hex_digits(#0, usize.add(#1, 1usize))
+    match match u32.greater_or_equal(#2, 55296u32) {
+      true => u32.less(#2, 56320u32)
+      false => false
+    } {
+      true => {
+        match match not(impl Eq for Option[T].eq[Char] by {impl Eq for Char}(get[Char](#0, usize.add(#1, 5usize)), Option[Char].Some { _0: '\\' })) {
+          true => true
+          false => not(impl Eq for Option[T].eq[Char] by {impl Eq for Char}(get[Char](#0, usize.add(#1, 6usize)), Option[Char].Some { _0: 'u' }))
+        } {
+          true => wrong[Unit](#1, "half of a character, without its other half")
+          false => ()
+        }
+        let #3 second: u32 = four_hex_digits(#0, usize.add(#1, 7usize))
+        match match u32.less(#3, 56320u32) {
+          true => true
+          false => u32.greater(#3, 57343u32)
+        } {
+          true => wrong[Unit](#1, "half of a character, without its other half")
+          false => ()
+        }
+        (character(#1, u32.add(u32.add(65536u32, u32.multiply(u32.subtract(#2, 55296u32), 1024u32)), u32.subtract(#3, 56320u32))), usize.add(#1, 11usize))
+      }
+      false => (character(#1, #2), usize.add(#1, 5usize))
+    }
+  }
+  (Some{_0: _} | None{}) => wrong[(Char, usize)](#1, "this is not an escape")
+}
+fn character(#0 at: usize, #1 code: u32) does Fail[DecodeError] match from_code(#1) {
+  Some{_0: #2 character: Char} => #2
+  None{} => wrong[Char](#0, "half of a character, without its other half")
+}
+fn four_hex_digits(#0 text: Array[Char], #1 at: usize) does Fail[DecodeError] {
+  let mut #2 number: u32 = 0u32
+  let mut #3 position: usize = #1
+  loop0 match usize.less(#3, usize.add(#1, 4usize)) {
+    true => {
+      let #5 digit: Option[u32] = match get[Char](#0, #3) {
+        Some{_0: #4 digit: Char} => hex_digit(#4)
+        None{} => Option[u32].None { }
+      }
+      match #5 {
+        Some{_0: #6 digit: u32} => {
+          #2 = u32.add(u32.multiply(#2, 16u32), #6)
+          ()
+        }
+        None{} => wrong[Unit](#1, "`\\u` needs four of the digits `0` to `9` and `a` to `f`")
+      }
+      #3 = usize.add(#3, 1usize)
+      ()
+    }
+    false => break loop0
+  }
+  #2
+}
+fn hex_digit(#0 character: Char) {
+  let #1 code: u32 = code(#0)
+  match is_digit(#0) {
+    true => Option[u32].Some { _0: u32.subtract(#1, 48u32) }
+    false => match match Char.greater_or_equal(#0, 'a') {
+      true => Char.less_or_equal(#0, 'f')
+      false => false
+    } {
+      true => Option[u32].Some { _0: u32.subtract(#1, 87u32) }
+      false => match match Char.greater_or_equal(#0, 'A') {
+        true => Char.less_or_equal(#0, 'F')
+        false => false
+      } {
+        true => Option[u32].Some { _0: u32.subtract(#1, 55u32) }
+        false => Option[u32].None { }
+      }
+    }
+  }
+}
+fn list(#0 text: Array[Char], #1 at: usize, #2 depth: usize) does Fail[DecodeError] {
+  let mut #3 at: usize = space(#0, #1)
+  let mut #4 items: List[Json] = List[Json].of()
+  let mut #5 is_open: Bool = not(impl Eq for Option[T].eq[Char] by {impl Eq for Char}(get[Char](#0, #3), Option[Char].Some { _0: ']' }))
+  loop0 match #5 {
+    true => {
+      let (#6 item: Json, #7 end: usize) = value(#0, #3, usize.add(#2, 1usize))
+      #4 = List[Json].of(#6).before(#4)
+      #3 = space(#0, #7)
+      match get[Char](#0, #3) {
+        Some{_0: ','} => {
+          #3 = space(#0, usize.add(#3, 1usize))
+          ()
+        }
+        Some{_0: ']'} => {
+          #5 = false
+          ()
+        }
+        (Some{_0: _} | None{}) => wrong[Unit](#3, "expected `,` or `]`")
+      }
+    }
+    false => break loop0
+  }
+  (Json.List { _0: reversed[Json](#4) }, usize.add(#3, 1usize))
+}
+fn object(#0 text: Array[Char], #1 at: usize, #2 depth: usize) does Fail[DecodeError] {
+  let mut #3 at: usize = space(#0, #1)
+  let mut #4 fields: List[(String, Json)] = List[(String, Json)].of()
+  let mut #5 is_open: Bool = not(impl Eq for Option[T].eq[Char] by {impl Eq for Char}(get[Char](#0, #3), Option[Char].Some { _0: '}' }))
+  loop0 match #5 {
+    true => {
+      match not(impl Eq for Option[T].eq[Char] by {impl Eq for Char}(get[Char](#0, #3), Option[Char].Some { _0: '"' })) {
+        true => wrong[Unit](#3, "expected the name of a field in `\"`")
+        false => ()
+      }
+      let (#6 name: String, #7 end: usize) = string(#0, usize.add(#3, 1usize))
+      {
+        let #8 items: List[(String, Json)] = #4
+        let mut #9 state: List[(String, Json)] = impl Iter for List[T].start[(String, Json)](#8)
+        loop1 match impl Iter for List[T].next[(String, Json)](#8, #9) {
+          Some{_0: ((#11 other: String, _), #10 next: List[(String, Json)])} => {
+            #9 = #10
+            match String.equal(#11, #6) {
+              true => wrong[Unit](#3, join("the field `", #6, "` is there twice"))
+              false => ()
+            }
+          }
+          _ => break loop1
+        }
+      }
+      #3 = space(#0, #7)
+      match not(impl Eq for Option[T].eq[Char] by {impl Eq for Char}(get[Char](#0, #3), Option[Char].Some { _0: ':' })) {
+        true => wrong[Unit](#3, "expected `:` after the name of a field")
+        false => ()
+      }
+      let (#12 field: Json, #13 end: usize) = value(#0, space(#0, usize.add(#3, 1usize)), usize.add(#2, 1usize))
+      #4 = List[(String, Json)].of((#6, #12)).before(#4)
+      #3 = space(#0, #13)
+      match get[Char](#0, #3) {
+        Some{_0: ','} => {
+          #3 = space(#0, usize.add(#3, 1usize))
+          ()
+        }
+        Some{_0: '}'} => {
+          #5 = false
+          ()
+        }
+        (Some{_0: _} | None{}) => wrong[Unit](#3, "expected `,` or `}`")
+      }
+    }
+    false => break loop0
+  }
+  (Json.Object { _0: reversed[(String, Json)](#4) }, usize.add(#3, 1usize))
+}
+fn reversed[T](#0 items: List[T]) {
+  let mut #1 result: List[T] = List[T].of()
+  {
+    let #2 items: List[T] = #0
+    let mut #3 state: List[T] = impl Iter for List[T].start[T](#2)
+    loop0 match impl Iter for List[T].next[T](#2, #3) {
+      Some{_0: (#5 item: T, #4 next: List[T])} => {
+        #3 = #4
+        {
+          #1 = List[T].of(#5).before(#1)
+          ()
+        }
+      }
+      _ => break loop0
+    }
+  }
+  to_array[T](#1)
+}
+fn number_text(#0 number: f64) match not(is_finite(#0)) {
+  true => "null"
+  false => match match f64.equal(#0, trunc(#0)) {
+    true => f64.less(abs(#0), 1000000000000000.0f64)
+    false => false
+  } {
+    true => match try_to_i64(#0) {
+      Some{_0: #1 whole: i64} => join(i64.text(#1))
+      None{} => join(f64.text(#0))
+    }
+    false => join(f64.text(#0))
+  }
+}
+fn quoted(#0 text: String) {
+  let mut #1 parts: List[String] = List[String].of()
+  {
+    let #2 items: Array[Char] = chars(#0)
+    let mut #3 state: usize = impl Iter for Array[T].start[Char](#2)
+    loop0 match impl Iter for Array[T].next[Char](#2, #3) {
+      Some{_0: (#5 character: Char, #4 next: usize)} => {
+        #3 = #4
+        {
+          let #6 part: String = match Char.equal(#5, '"') {
+            true => "\\\""
+            false => match Char.equal(#5, '\\') {
+              true => "\\\\"
+              false => match Char.equal(#5, '\n') {
+                true => "\\n"
+                false => match Char.equal(#5, '\r') {
+                  true => "\\r"
+                  false => match Char.equal(#5, '\t') {
+                    true => "\\t"
+                    false => match u32.less(code(#5), 32u32) {
+                      true => join("\\u00", hex(u32.divide(code(#5), 16u32)), hex(u32.remainder(code(#5), 16u32)))
+                      false => join(Char.text(#5))
+                    }
+                  }
+                }
+              }
+            }
+          }
+          #1 = List[String].of(#6).before(#1)
+          ()
+        }
+      }
+      _ => break loop0
+    }
+  }
+  join("\"", join("", reversed[String](#1)), "\"")
+}
+fn hex(#0 digit: u32) match from_code(match u32.less(#0, 10u32) {
+  true => u32.add(#0, 48u32)
+  false => u32.add(#0, 87u32)
+}) {
+  Some{_0: #1 character: Char} => join(Char.text(#1))
+  None{} => ""
+}
 fn parse(#0 text: String) does Fail[ParseError] {
   match not(is_whole_number(#0)) {
     true => perform Fail[ParseError].raise(ParseError.NotANumber { })
@@ -3138,4 +3888,211 @@ impl Debug for ParseError {
 }
 impl Display for ParseError {
   display = impl Display for ParseError.display
+}
+impl Eq for Json {
+  eq = impl Eq for Json.eq
+}
+impl Debug for Json {
+  debug = impl Debug for Json.debug
+}
+impl Eq for DecodeError {
+  eq = impl Eq for DecodeError.eq
+}
+impl Debug for DecodeError {
+  debug = impl Debug for DecodeError.debug
+}
+impl Display for DecodeError {
+  display = impl Display for DecodeError.display
+}
+impl Encode for i8 {
+  encode = impl Encode for i8.encode
+  is_text = Encode.is_text[i8] by {own}
+}
+impl Decode for i8 {
+  decode = impl Decode for i8.decode
+  can_be_null = Decode.can_be_null[i8] by {own}
+}
+impl Encode for i16 {
+  encode = impl Encode for i16.encode
+  is_text = Encode.is_text[i16] by {own}
+}
+impl Decode for i16 {
+  decode = impl Decode for i16.decode
+  can_be_null = Decode.can_be_null[i16] by {own}
+}
+impl Encode for i32 {
+  encode = impl Encode for i32.encode
+  is_text = Encode.is_text[i32] by {own}
+}
+impl Decode for i32 {
+  decode = impl Decode for i32.decode
+  can_be_null = Decode.can_be_null[i32] by {own}
+}
+impl Encode for u8 {
+  encode = impl Encode for u8.encode
+  is_text = Encode.is_text[u8] by {own}
+}
+impl Decode for u8 {
+  decode = impl Decode for u8.decode
+  can_be_null = Decode.can_be_null[u8] by {own}
+}
+impl Encode for u16 {
+  encode = impl Encode for u16.encode
+  is_text = Encode.is_text[u16] by {own}
+}
+impl Decode for u16 {
+  decode = impl Decode for u16.decode
+  can_be_null = Decode.can_be_null[u16] by {own}
+}
+impl Encode for u32 {
+  encode = impl Encode for u32.encode
+  is_text = Encode.is_text[u32] by {own}
+}
+impl Decode for u32 {
+  decode = impl Decode for u32.decode
+  can_be_null = Decode.can_be_null[u32] by {own}
+}
+impl Encode for usize {
+  encode = impl Encode for usize.encode
+  is_text = Encode.is_text[usize] by {own}
+}
+impl Decode for usize {
+  decode = impl Decode for usize.decode
+  can_be_null = Decode.can_be_null[usize] by {own}
+}
+impl Encode for i64 {
+  encode = impl Encode for i64.encode
+  is_text = Encode.is_text[i64] by {own}
+}
+impl Decode for i64 {
+  decode = impl Decode for i64.decode
+  can_be_null = Decode.can_be_null[i64] by {own}
+}
+impl Encode for u64 {
+  encode = impl Encode for u64.encode
+  is_text = Encode.is_text[u64] by {own}
+}
+impl Decode for u64 {
+  decode = impl Decode for u64.decode
+  can_be_null = Decode.can_be_null[u64] by {own}
+}
+impl Encode for f64 {
+  encode = impl Encode for f64.encode
+  is_text = Encode.is_text[f64] by {own}
+}
+impl Decode for f64 {
+  decode = impl Decode for f64.decode
+  can_be_null = Decode.can_be_null[f64] by {own}
+}
+impl Encode for f32 {
+  encode = impl Encode for f32.encode
+  is_text = Encode.is_text[f32] by {own}
+}
+impl Decode for f32 {
+  decode = impl Decode for f32.decode
+  can_be_null = Decode.can_be_null[f32] by {own}
+}
+impl Encode for Bool {
+  encode = impl Encode for Bool.encode
+  is_text = Encode.is_text[Bool] by {own}
+}
+impl Decode for Bool {
+  decode = impl Decode for Bool.decode
+  can_be_null = Decode.can_be_null[Bool] by {own}
+}
+impl Encode for String {
+  encode = impl Encode for String.encode
+  is_text = impl Encode for String.is_text
+}
+impl Decode for String {
+  decode = impl Decode for String.decode
+  can_be_null = Decode.can_be_null[String] by {own}
+}
+impl Encode for Char {
+  encode = impl Encode for Char.encode
+  is_text = impl Encode for Char.is_text
+}
+impl Decode for Char {
+  decode = impl Decode for Char.decode
+  can_be_null = Decode.can_be_null[Char] by {own}
+}
+impl Encode for Unit {
+  encode = impl Encode for Unit.encode
+  is_text = Encode.is_text[Unit] by {own}
+}
+impl Decode for Unit {
+  decode = impl Decode for Unit.decode
+  can_be_null = impl Decode for Unit.can_be_null
+}
+impl Encode for Decimal {
+  encode = impl Encode for Decimal.encode
+  is_text = impl Encode for Decimal.is_text
+}
+impl Decode for Decimal {
+  decode = impl Decode for Decimal.decode
+  can_be_null = Decode.can_be_null[Decimal] by {own}
+}
+impl Encode for Json {
+  encode = impl Encode for Json.encode
+  is_text = Encode.is_text[Json] by {own}
+}
+impl Decode for Json {
+  decode = impl Decode for Json.decode
+  can_be_null = impl Decode for Json.can_be_null
+}
+impl Encode for Option[T][T: Encode] {
+  encode = impl Encode for Option[T].encode[T] by {#0}
+  is_text = Encode.is_text[Option[T]] by {own}
+}
+impl Decode for Option[T][T: Decode] {
+  decode = impl Decode for Option[T].decode[T] by {#0}
+  can_be_null = impl Decode for Option[T].can_be_null[T] by {#0}
+}
+impl Encode for Array[T][T: Encode] {
+  encode = impl Encode for Array[T].encode[T] by {#0}
+  is_text = Encode.is_text[Array[T]] by {own}
+}
+impl Decode for Array[T][T: Decode] {
+  decode = impl Decode for Array[T].decode[T] by {#0}
+  can_be_null = Decode.can_be_null[Array[T]] by {own}
+}
+impl Encode for List[T][T: Encode] {
+  encode = impl Encode for List[T].encode[T] by {#0}
+  is_text = Encode.is_text[List[T]] by {own}
+}
+impl Decode for List[T][T: Decode] {
+  decode = impl Decode for List[T].decode[T] by {#0}
+  can_be_null = Decode.can_be_null[List[T]] by {own}
+}
+impl Encode for Set[T][T: Encode] {
+  encode = impl Encode for Set[T].encode[T] by {#0}
+  is_text = Encode.is_text[Set[T]] by {own}
+}
+impl Decode for Set[T][T: Decode + Ord] {
+  decode = impl Decode for Set[T].decode[T] by {#0, #1}
+  can_be_null = Decode.can_be_null[Set[T]] by {own}
+}
+impl Encode for Map[K,V][K: Encode, V: Encode] {
+  encode = impl Encode for Map[K,V].encode[K, V] by {#0, #1}
+  is_text = Encode.is_text[Map[K, V]] by {own}
+}
+impl Decode for Map[K,V][K: Decode + Ord, V: Decode] {
+  decode = impl Decode for Map[K,V].decode[K, V] by {#0, #1, #2}
+  can_be_null = Decode.can_be_null[Map[K, V]] by {own}
+}
+impl Encode for (A,B)[A: Encode, B: Encode] {
+  encode = impl Encode for (A,B).encode[A, B] by {#0, #1}
+  is_text = Encode.is_text[(A, B)] by {own}
+}
+impl Decode for (A,B)[A: Decode, B: Decode] {
+  decode = impl Decode for (A,B).decode[A, B] by {#0, #1}
+  can_be_null = Decode.can_be_null[(A, B)] by {own}
+}
+impl Encode for (A,B,C)[A: Encode, B: Encode, C: Encode] {
+  encode = impl Encode for (A,B,C).encode[A, B, C] by {#0, #1, #2}
+  is_text = Encode.is_text[(A, B, C)] by {own}
+}
+impl Decode for (A,B,C)[A: Decode, B: Decode, C: Decode] {
+  decode = impl Decode for (A,B,C).decode[A, B, C] by {#0, #1, #2}
+  can_be_null = Decode.can_be_null[(A, B, C)] by {own}
 }
