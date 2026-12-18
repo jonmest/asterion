@@ -311,6 +311,11 @@ fn outer_parameter_leaves() -> i32 {
     }
   }
 }
+type Shelf = { items: Array[i32] }
+effect Fill { fn fill(shelf: local Shelf) -> i32 }
+fn fills() -> i32 does Fill { Fill.fill(Shelf { items: [1, 2] }) }
+fn index_in_a_field_after() -> i32 { handle fills() { Fill.fill(shelf) => { let mut copy = shelf; copy.items[first(resume(0))] = 9; 0 } } }
+fn index_in_a_field_before() -> i32 { handle fills() { Fill.fill(shelf) => { let mut copy = shelf; copy.items[0] = 9; resume(0) } } }
 ----
 trait Reader { fn read(local self) -> fn() -> i32 }
 impl Reader for fn() -> i32 { fn read(local self) -> fn() -> i32 { self } }

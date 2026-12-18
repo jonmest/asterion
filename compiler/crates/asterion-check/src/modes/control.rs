@@ -163,9 +163,18 @@ impl Values<'_> {
     pub(super) fn assign(&mut self, place: ExprId, value: ExprId, node: NodeId) -> Option<Limit> {
         let Expr::Local(local) = self.body.expressions[place].content else {
             // A part of a value is changed. The positions in the place are calculated first, and
-            // the other parts are read last.
+            // the other parts are read last. A `resume` in a position is reported when the place
+            // is read, but only if the part before it is `local` itself, which a field is not.
+            let mut before = self.resumed();
+            let problems = self.problems.len();
             self.value(place);
-            let before = self.resumed();
+            let reported = self.problems.get(problems..).unwrap_or_default();
+            if reported
+                .iter()
+                .any(|problem| problem.how == Use::AfterResume)
+            {
+                before = self.resumed();
+            }
             self.keep(value, Use::Stored);
             let whole = self
                 .start_of(place)

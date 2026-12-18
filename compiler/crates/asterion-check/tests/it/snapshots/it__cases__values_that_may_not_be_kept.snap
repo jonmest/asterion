@@ -404,6 +404,11 @@ fn outer_parameter_leaves() -> i32 {
     }
   }
 }
+type Shelf = { items: Array[i32] }
+effect Fill { fn fill(shelf: local Shelf) -> i32 }
+fn fills() -> i32 does Fill { Fill.fill(Shelf { items: [1, 2] }) }
+fn index_in_a_field_after() -> i32 { handle fills() { Fill.fill(shelf) => { let mut copy = shelf; copy.items[first(resume(0))] = 9; 0 } } }
+fn index_in_a_field_before() -> i32 { handle fills() { Fill.fill(shelf) => { let mut copy = shelf; copy.items[0] = 9; resume(0) } } }
 => main:11 error[MODE-04] `f`: this closure uses `body`, which is `local`, so it cannot be used after `resume`, when the code that passed it has gone on
 => main:20 error[MODE-04] `body`: `body` is `local`, so it cannot be put into `f`, which can be used for longer
 => main:26 error[MODE-04] `body`: `body` is `local`, so it cannot be used after `resume`, when the code that passed it has gone on
@@ -421,6 +426,7 @@ fn outer_parameter_leaves() -> i32 {
 => main:100 error[MODE-05] `all`: `n` is `local`, so it cannot be returned
 => main:101 error[MODE-05] `all`: `n` is `local`, so it cannot be returned
 => main:107 error[MODE-04] `f`: `f` is `local`, so it cannot be put into `x`, which can be used for longer
+=> main:118 error[MODE-04] `copy.items[first(resume(0))] = 9`: `shelf` is `local`, so it cannot be used after `resume`, when the code that passed it has gone on
 
 trait Reader { fn read(local self) -> fn() -> i32 }
 impl Reader for fn() -> i32 { fn read(local self) -> fn() -> i32 { self } }
