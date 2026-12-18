@@ -13,7 +13,7 @@ fn with_memory[T, E](body: fn() -> T does (Db, E)) -> T does Fail[Problem], E {
 fn with_logging[T, E](body: fn() -> T does (Db, E)) -> T does Console, E {
   handle body() {
     Db.load(id) => {
-      Console.print("load")
+      Console.print_line("load")
       resume(Ok(id * 2))
     }
   }
@@ -33,7 +33,7 @@ test "a handler function connects an effect and may use another" {
   let value = handle {
     let loaded = with_memory(|| Db.load(1))
     let logged = handle with_logging(|| loaded + Db.load(2)) {
-      Console.print(text) => {
+      Console.print_line(text) => {
         assert(text == "load")
         prints = prints + 1
         resume(())

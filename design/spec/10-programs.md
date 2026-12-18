@@ -6,7 +6,7 @@
   import std/console.{Console}
 
   fn main() -> Unit does Console {
-    Console.print("Hello!")
+    Console.print_line("Hello!")
   }
   ```
 - **[PRG-02]** `main` SHALL have no parameters and no type parameters, and SHALL return `Unit` or `ExitCode`. Command-line arguments are read with `Env.args()`.

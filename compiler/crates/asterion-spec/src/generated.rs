@@ -428,7 +428,7 @@ impl SpecRule {
     /// `GRM-21`
     pub const GRM_21: Self = Self { id: "GRM-21", text: "Text that does not follow this grammar is a compile-time error. The compiler still reads the rest of the file and reports further errors (`[ARC-02]`)." };
     /// `PRG-01`
-    pub const PRG_01: Self = Self { id: "PRG-01", text: "A program starts at the function `main` in the module `main` (`src/main.ast`). A package without that module is a library.\n```ml\nimport std/console.{Console}\n\nfn main() -> Unit does Console {\n  Console.print(\"Hello!\")\n}\n```" };
+    pub const PRG_01: Self = Self { id: "PRG-01", text: "A program starts at the function `main` in the module `main` (`src/main.ast`). A package without that module is a library.\n```ml\nimport std/console.{Console}\n\nfn main() -> Unit does Console {\n  Console.print_line(\"Hello!\")\n}\n```" };
     /// `PRG-02`
     pub const PRG_02: Self = Self { id: "PRG-02", text: "`main` SHALL have no parameters and no type parameters, and SHALL return `Unit` or `ExitCode`. Command-line arguments are read with `Env.args()`." };
     /// `PRG-03`

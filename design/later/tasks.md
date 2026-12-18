@@ -59,7 +59,7 @@
   handle work() {
     Counter.inc() => { count = count + 1; resume(()) }
   }
-  Console.print("${count}")   // fine: work has finished
+  Console.print_line("${count}")   // fine: work has finished
   ```
 - **[EFF-34]** **Handlers that pause:** A handler outside a scope can answer or stop a task inside it, but cannot pause it, because the other tasks keep running. Therefore, if a clause saves `resume` or does anything after calling it, the effect row of the handled computation SHALL NOT contain `Async` or a row variable. Handlers for `Async` itself, such as a test scheduler, are exempt.
 - **[EFF-35]** **When a task fails:** If a handler outside the scope stops a task, for example because the task raised a `Fail`, it stops the whole computation it handles:

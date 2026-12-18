@@ -3,5 +3,5 @@
 /// Standard input and output.
 pub effect Console {
   /// Writes a line to the standard output.
-  fn print(text: String) -> Unit
+  fn print_line(text: String) -> Unit
 }

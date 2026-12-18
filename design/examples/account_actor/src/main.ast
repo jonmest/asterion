@@ -40,8 +40,8 @@ fn main() -> Unit does Async, Console {
     let _ = first.wait()
     let _ = second.wait()
     match ask_balance(inbox) {
-      Some(balance) => Console.print("Balance: ${balance}")
-      None => Console.print("The account did not answer.")
+      Some(balance) => Console.print_line("Balance: ${balance}")
+      None => Console.print_line("The account did not answer.")
     }
     inbox.close()
   })

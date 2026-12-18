@@ -470,7 +470,7 @@ const $ = (() => {
 
   // The handlers for the effects of the system.
   const system = {
-    Console: { print: (text) => console.log(text) },
+    Console: { print_line: (text) => console.log(text) },
     IO: {},
   };
 

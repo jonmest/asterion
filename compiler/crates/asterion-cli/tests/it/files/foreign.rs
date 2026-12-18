@@ -37,11 +37,11 @@ extern "js" from "./page.js" {
 }
 
 fn main() -> Unit does Console, IO {
-  Console.print("${number()} ${zero()} ${big()} ${text()} ${flag()} ${half()} ${letter()}")
+  Console.print_line("${number()} ${zero()} ${big()} ${text()} ${flag()} ${half()} ${letter()}")
   let found = point()
   let rows = numbers()
-  Console.print("${rows.len()} ${rows[1][0]} ${found.x} ${found.inside.all[0]} ${same("kept")}")
-  Console.print("${not_a_number() == not_a_number()}")
+  Console.print_line("${rows.len()} ${rows[1][0]} ${found.x} ${found.inside.all[0]} ${same("kept")}")
+  Console.print_line("${not_a_number() == not_a_number()}")
   nothing()
 }
 "#;
@@ -138,8 +138,8 @@ extern "js" from "./page.js" {
 }
 
 fn main() -> Unit does Console {
-  Console.print(each(1, |sum, event| sum + event.count, |sum| "${sum}"))
-  Console.print("${wrong(|number| number)}")
+  Console.print_line(each(1, |sum, event| sum + event.count, |sum| "${sum}"))
+  Console.print_line("${wrong(|number| number)}")
 }
 "#;
 
@@ -179,8 +179,8 @@ fn main() -> Unit does Console {
   change()
   let hidden = secret()
   let nothing = unit()
-  Console.print("${found.value.len()} ${found.value[0].value > 1.0} ${found.value[2].value == 0.0}")
-  Console.print("${hidden.__proto__} ${hidden.tag} ${nothing.value == ()}")
+  Console.print_line("${found.value.len()} ${found.value[0].value > 1.0} ${found.value[2].value == 0.0}")
+  Console.print_line("${hidden.__proto__} ${hidden.tag} ${nothing.value == ()}")
 }
 "#;
 
@@ -216,7 +216,7 @@ fn check(number: i32) -> Unit {
 
 fn main() -> Unit does Console, IO {
   later(check)
-  Console.print("main is done")
+  Console.print_line("main is done")
 }
 "#;
 
@@ -246,7 +246,7 @@ extern "js" from "./page.js" {
 }
 
 fn main() -> Unit does Console {
-  Console.print("${swallow(|| assert(false))}")
+  Console.print_line("${swallow(|| assert(false))}")
 }
 "#;
 
@@ -276,7 +276,7 @@ extern "js" from "./page.js" {
 fn deep(number: i32) -> i32 { 1 + deep(number) }
 
 fn main() -> Unit does Console {
-  Console.print("${swallow(|| { let _ = deep(0) })}")
+  Console.print_line("${swallow(|| { let _ = deep(0) })}")
 }
 
 test "in a field" {
@@ -337,7 +337,7 @@ extern "js" from "./page.js" {
 }
 
 fn main() -> Unit does Console {
-  Console.print("${twice(1, |number| number + 1)}")
+  Console.print_line("${twice(1, |number| number + 1)}")
   with_unit(|_| ())
 }
 "#;

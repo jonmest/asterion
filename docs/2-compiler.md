@@ -162,7 +162,7 @@ $.handle(
 
 What a clause returns is the answer. A clause without `resume` calls `$stop` instead, which leaves the code in the `handle`. A clause that does something after `resume` is written with `$pause`. It becomes a **generator**, and continues when the code in the `handle` is done.
 
-The handlers for the effects of `main` are part of `runtime.js`. The last line of a program passes them on, so `Console.print("hello")` ends up in `console.log`:
+The handlers for the effects of `main` are part of `runtime.js`. The last line of a program passes them on, so `Console.print_line("hello")` ends up in `console.log`:
 
 ```js
 $.start(($fail) => $main({ "Console": $.system.Console }));

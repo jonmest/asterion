@@ -47,13 +47,13 @@ test "characters that mean something in JavaScript" {
 }
 
 fn number(text: String, value: i32) -> i32 does Console {
-  Console.print(text)
+  Console.print_line(text)
   value
 }
 
 test "values are evaluated from left to right" {
   let (text, order) = handle ("${number("a", 1)}${number("b", 2)}", "") {
-    Console.print(text) => {
+    Console.print_line(text) => {
       let (result, after) = resume(())
       (result, "${text}${after}")
     }

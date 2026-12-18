@@ -339,7 +339,7 @@ import std/console.{Console}
 type Nothing = Unit
 
 fn main() -> Nothing does Console, Fail[String], Fail[i32] {
-  Console.print("a")
+  Console.print_line("a")
   if true { Fail.raise("b") }
   Fail.raise(3)
 }

@@ -8,6 +8,6 @@ pub fn value(logged: Logged) -> i32 {
 }
 
 pub fn embed(value: i32) -> Logged does Console {
-  Console.print("${value}")
+  Console.print_line("${value}")
   Logged(value)
 }

@@ -60,7 +60,7 @@ The system handles these effects when a program runs. "Yes" means that the effec
 
 | Effect | What it can do | Operation | Source | Status | Waits for |
 |---|---|---|---|---|---|
-| `Console` | Write a line | `print(text)` | `PRG-01` | done | |
+| `Console` | Write a line | `print_line(text)` | `PRG-01` | done | |
 | | Write a line to the standard error | | | open | |
 | | Write without a new line | | | open | |
 | | Read a line | | `PRG-06` | deferred | Another way to give Node the program, which now takes the place of the input |

@@ -35,13 +35,13 @@ fn a_program_writes_to_the_console() {
     let folder = folder::empty("run_console");
     let greeting = "import std/console.{Console}
 
-pub fn greet(name: String) -> Unit does Console { Console.print(name) }
+pub fn greet(name: String) -> Unit does Console { Console.print_line(name) }
 ";
     let main = "import greeting
 import std/console.{Console}
 
 fn main() -> Unit does Console {
-  Console.print(\"%s \\\"hello\\\"\")
+  Console.print_line(\"%s \\\"hello\\\"\")
   greeting.greet(\"Anna\")
 }
 
@@ -62,10 +62,10 @@ fn own_handlers_come_first() {
         "run_own_handler",
         "import std/console.{Console}
 
-fn work() -> Unit does Console { Console.print(\"a\") }
+fn work() -> Unit does Console { Console.print_line(\"a\") }
 
 fn main() -> Unit does Console {
-  handle work() { Console.print(text) => { Console.print(\"before\"); Console.print(text); resume(()) } }
+  handle work() { Console.print_line(text) => { Console.print_line(\"before\"); Console.print_line(text); resume(()) } }
 }
 ",
     );
@@ -86,7 +86,7 @@ fn a_failure_ends_the_program() {
             "import std/console.{{Console}}
 
 fn main() -> Unit does Console, Fail[{ty}] {{
-  defer Console.print(\"closed\")
+  defer Console.print_line(\"closed\")
   Fail.raise({value})
 }}
 "
@@ -116,7 +116,7 @@ impl[T: Display] Display for Wrapped[T] {
 }
 
 fn main() -> Unit does Console, Fail[Problem], Fail[Wrapped[Problem]] {
-  defer Console.print(\"done\")
+  defer Console.print_line(\"done\")
   if CONDITION { Fail.raise(NotFound(3)) }
   Fail.raise(Wrapped { cause: Closed })
 }
