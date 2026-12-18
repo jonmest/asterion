@@ -182,21 +182,36 @@ pub(crate) fn files_of(record: &str) -> Vec<Earlier> {
     let lines = output.lines().map(str::trim);
     let lines = lines.take_while(|line| !line.starts_with('}'));
     let files = lines.filter_map(|line| {
-        let (name, sha256) = line.strip_prefix('"')?.split_once("\": \"")?;
+        let (name, sha256) = line.strip_prefix('"')?.rsplit_once("\": \"")?;
         let sha256 = sha256.trim_end_matches(',').strip_suffix('"')?;
-        Some((name, sha256))
+        Some((plain(name)?, sha256))
     });
-    let is_inside = |name: &str| {
+    let is_inside = |name: &String| {
         let mut parts = Path::new(name).components();
         let is_plain = !name.is_empty() && !name.contains('\\');
         is_plain && parts.all(|part| matches!(part, Component::Normal(_)))
     };
     let files = files.filter(|(name, _)| is_inside(name));
     let files = files.map(|(name, sha256)| Earlier {
-        name: name.to_owned(),
+        name,
         sha256: sha256.to_owned(),
     });
     files.collect()
+}
+
+/// A name as it was before [`text`] wrote it. `None` if it has a character that no name of a
+/// file of a build has.
+fn plain(written: &str) -> Option<String> {
+    let mut name = String::new();
+    let mut characters = written.chars();
+    while let Some(character) = characters.next() {
+        if character == '\\' {
+            name.push(characters.next().filter(|escaped| *escaped == '"')?);
+        } else {
+            name.push(character);
+        }
+    }
+    Some(name)
 }
 
 /// Lines between brackets, each on its own line.
@@ -243,13 +258,15 @@ mod tests {
     fn only_files_inside_the_folder_are_taken_from_an_earlier_build() {
         let record = "{\n  \"input\": \"1\",\n  \"output\": {\n    \"foreign/a.js\": \"2\",\n    \
                       \"../away.js\": \"3\",\n    \"/etc/passwd\": \"4\",\n    \"\": \"6\",\n    \
+                      \"a\\\"b.js\": \"8\",\n    \"a\\\\b.js\": \"9\",\n    \
                       \"main.js\": \"5\"\n  },\n  \"after\": \"7\"\n}\n";
         let files = files_of(record);
         let files: Vec<_> = files
             .iter()
             .map(|file| (&*file.name, &*file.sha256))
             .collect();
-        assert_eq!(files, [("foreign/a.js", "2"), ("main.js", "5")]);
+        let kept = [("foreign/a.js", "2"), ("a\"b.js", "8"), ("main.js", "5")];
+        assert_eq!(files, kept);
         assert!(files_of("{}").is_empty());
     }
 
