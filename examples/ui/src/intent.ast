@@ -1,0 +1,113 @@
+/// A screen said in words of intent instead of elements: a section with a title, a field with a
+/// label, an action that people can take. The effect `Ui` says only what is there; a design
+/// decides what it looks like, by handling `Ui` with elements of `Page`. `plain` and `compact` are
+/// two such designs, and `terminal` is a handler that writes lines of text instead.
+///
+/// A view MAY use both effects, `does Ui[Msg], Page[Msg]`: elements of `Page` then stand between
+/// the parts of `Ui`, in the order in which the view emits them. A design handles only `Ui`, so
+/// those elements pass through it.
+
+/// How much an action stands out.
+pub type Kind =
+  /// The action that the part is for, such as Add in a form.
+  | Main
+  | Plain
+  /// An action that loses something, such as Delete.
+  | Danger
+  deriving (Eq, Debug)
+
+/// A part that has other parts inside: what comes until its `end` is inside it.
+pub type Part =
+  /// The whole screen, with its title.
+  | Screen(String)
+  /// A group with a title, such as a form.
+  | Section(String)
+  /// Rows of the same kind, such as the notes.
+  | List
+  /// One row of a `List`. The key says which item it shows, as `page.key` does, and the title is
+  /// its heading.
+  | Row { key: String, title: String }
+  /// Actions that belong together, side by side.
+  | Actions
+  deriving (Eq, Debug)
+
+/// How much text a field takes.
+pub type Size =
+  | OneLine
+  | Long
+
+/// A part without parts inside.
+pub type Piece[Msg] =
+  /// A field for text. `on_change` makes the message for the new text.
+  | Field { label: String, value: String, size: Size, on_change: fn(String) -> Msg }
+  /// A button. Without a message it is there but cannot be used now, as while a form is sent.
+  | Action { label: String, kind: Kind, on_press: Option[Msg] }
+  /// A line of ordinary text.
+  | Line(String)
+  /// What the screen is doing or why it is empty, such as "Loading notes...".
+  | State(String)
+  /// Something that went wrong, for people to read.
+  | Problem(String)
+
+pub effect Ui[Msg] {
+  fn begin(part: Part) -> Unit
+  fn end() -> Unit
+  fn show(piece: Piece[Msg]) -> Unit
+}
+
+fn part[Msg, E](part: Part, body: fn() -> Unit does (Ui[Msg], E)) -> Unit does Ui[Msg], E {
+  Ui.begin(part)
+  body()
+  Ui.end()
+}
+
+pub fn screen[Msg, E](title: String, body: fn() -> Unit does (Ui[Msg], E)) -> Unit does Ui[Msg], E {
+  part(Screen(title), body)
+}
+
+pub fn section[Msg, E](title: String, body: fn() -> Unit does (Ui[Msg], E)) -> Unit
+  does Ui[Msg], E {
+  part(Section(title), body)
+}
+
+pub fn list[Msg, E](body: fn() -> Unit does (Ui[Msg], E)) -> Unit does Ui[Msg], E {
+  part(List, body)
+}
+
+pub fn row[Msg, E](key: String, title: String, body: fn() -> Unit does (Ui[Msg], E)) -> Unit
+  does Ui[Msg], E {
+  part(Row { key, title }, body)
+}
+
+pub fn actions[Msg, E](body: fn() -> Unit does (Ui[Msg], E)) -> Unit does Ui[Msg], E {
+  part(Actions, body)
+}
+
+pub fn field[Msg](label: String, value: String, on_change: kept fn(String) -> Msg) -> Unit
+  does Ui[Msg] {
+  Ui.show(Field { label, value, size: OneLine, on_change })
+}
+
+pub fn long_field[Msg](label: String, value: String, on_change: kept fn(String) -> Msg) -> Unit
+  does Ui[Msg] {
+  Ui.show(Field { label, value, size: Long, on_change })
+}
+
+pub fn action[Msg](label: String, kind: Kind, on_press: Msg) -> Unit does Ui[Msg] {
+  Ui.show(Action { label, kind, on_press: Some(on_press) })
+}
+
+/// An action that is there but cannot be used now.
+pub fn waiting[Msg](label: String, kind: Kind) -> Unit does Ui[Msg] {
+  Ui.show(Action { label, kind, on_press: None })
+}
+
+pub fn line[Msg](content: String) -> Unit does Ui[Msg] { Ui.show(Line(content)) }
+
+pub fn state[Msg](content: String) -> Unit does Ui[Msg] { Ui.show(State(content)) }
+
+pub fn problem[Msg](message: String) -> Unit does Ui[Msg] { Ui.show(Problem(message)) }
+
+/// The name of a field with `label`, for its attribute `name` and for tests: `"New title"` gives
+/// `"new-title"`.
+pub fn name_of(label: String) -> String { label.to_lower().replace(" ", "-") }

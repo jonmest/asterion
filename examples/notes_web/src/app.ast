@@ -34,6 +34,10 @@ pub type Model = {
   problem: Option[String],
 } deriving (Eq, Debug)
 
+/// What the service puts into the first page, so that the page starts with the list instead of
+/// loading it.
+pub type Loaded = { notes: Array[NoteView], stats: Stats } deriving (Eq, Debug, Codec)
+
 pub type Msg =
   | Search(String)
   /// The list for a query came.
@@ -71,6 +75,12 @@ pub fn start() -> (Model, Cmd[Msg]) {
     problem: None,
   }
   (model, load(model))
+}
+
+/// The page with the list and the stats that the service sent with it. Nothing has to be loaded.
+pub fn start_with(loaded: Loaded) -> (Model, Cmd[Msg]) {
+  let (model, _) = start()
+  ({ model with notes: Shown(loaded.notes), stats: Some(loaded.stats) }, ui.none())
 }
 
 /// Asks for the list for the current query. The stats are loaded when it comes.

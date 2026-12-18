@@ -1,0 +1,101 @@
+/// A plain design for `Ui`: a title above each section, a label above each field, and the
+/// classes that `examples/notes_web/index.html` styles.
+
+import intent with Kind, Part, Piece, Ui
+import page with Page
+
+fn kind_class(kind: Kind) -> String {
+  match kind {
+    Main => "main"
+    Plain => ""
+    Danger => "danger"
+  }
+}
+
+fn heading[Msg](name: String, title: String) -> Unit does Page[Msg] {
+  page.element(name, fn() page.text(title))
+}
+
+fn begin[Msg](part: Part) -> Unit does Page[Msg] {
+  match part {
+    Screen(title) => {
+      Page.open("div")
+      page.class("screen")
+      heading("h1", title)
+    }
+    Section(title) => {
+      Page.open("section")
+      page.class("section")
+      heading("h2", title)
+    }
+    List => {
+      Page.open("ul")
+      page.class("list")
+    }
+    Row { key, title } => {
+      Page.open("li")
+      page.key(key)
+      page.class("row")
+      heading("h2", title)
+    }
+    Actions => {
+      Page.open("div")
+      page.class("actions")
+    }
+  }
+}
+
+fn show[Msg](piece: Piece[Msg]) -> Unit does Page[Msg] {
+  match piece {
+    Field { label, value, size, on_change } => {
+      page.label(fn() {
+        page.class("field")
+        page.span(fn() page.text(label))
+        let tag = match size {
+          OneLine => "input"
+          Long => "textarea"
+        }
+        page.element(tag, fn() {
+          page.class(intent.name_of(label))
+          page.attribute("name", intent.name_of(label))
+          page.value(value)
+          page.on_input(on_change)
+        })
+      })
+    }
+    Action { label, kind, on_press } => page.button(fn() {
+      if kind != Plain { page.class(kind_class(kind)) }
+      match on_press {
+        Some(message) => page.on_click(message)
+        None => page.disabled()
+      }
+      page.text(label)
+    })
+    Line(content) => page.p(fn() page.text(content))
+    State(content) => page.p(fn() {
+      page.class("state")
+      page.text(content)
+    })
+    Problem(message) => page.p(fn() {
+      page.class("error")
+      page.text(message)
+    })
+  }
+}
+
+/// Shows what `body` says with `Ui` as elements of `Page`. The elements that `body` emits itself
+/// pass through, in their place.
+pub fn design[Msg, E](body: fn() -> Unit does (Ui[Msg], Page[Msg], E)) -> Unit does Page[Msg], E {
+  handle body() {
+    Ui.begin(part) => {
+      begin(part)
+      resume(())
+    }
+    // Each part opened one element that is still open.
+    Ui.end() => resume(Page.close())
+    Ui.show(piece) => {
+      show(piece)
+      resume(())
+    }
+  }
+}

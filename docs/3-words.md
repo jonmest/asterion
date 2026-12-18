@@ -62,6 +62,14 @@ Every technical word we use, sorted by where you meet it.
 | **Address**, **port** | Where a server listens: a computer and a port, as in `127.0.0.1:8080`. The port is the number that tells the servers on one computer apart |
 | **Connection** | A line between two programs, on which both can send bytes. `Net` makes them |
 | **Encrypt** | Change data so that only the other side can read it. HTTPS is HTTP that does this |
+| **HTML** | The text that a browser reads to show a page: `<p class="note">Tea</p>` |
+| **Element**, **attribute** | A part of a page, such as `p`, with what it holds inside; an attribute is a name and a value in its start tag, such as `class="note"` |
+| **Focus** | The one field or button of a page that gets what people type |
+| **Key** (of a list) | A text that says which item an element of a list shows, so that the page keeps the right element when the list changes |
+| **Design** | A handler of `Ui` in `examples/ui`: it decides what the words of intent, such as a section or a field, look like on the page |
+| **Renderer** | In React, the part that turns components into something: the page, HTML text, or a value for a test |
+| **Immediate mode** | A way to build a user interface in which the program calls one function per element each time it draws, and keeps no tree of its own |
+| **Tagless final** | A program written against an interface, which runs with several implementations of it |
 
 ## In the Compiler
 | Word | Meaning |

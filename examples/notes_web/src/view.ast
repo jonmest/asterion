@@ -1,139 +1,113 @@
 //! What the page shows for a model.
+//!
+//! The view returns nothing: it says what is on the page, one part after another. The ordinary
+//! parts, the forms, the list, and the actions, are said in words of intent with `Ui`, so a design
+//! decides their look (`ui/plain` or `ui/compact`). Two parts are elements of `Page`, because no
+//! word of `Ui` fits them and a word for one place would not pay: the line with the numbers, which
+//! is small print of this page only, and the search box, which has no label and filters while
+//! people type.
 
 import app with Editing, Model, Msg
 import notes_shared with NoteView
-import ui/html with
-  Html,
-  button,
-  class,
-  disabled,
-  div,
-  h1,
-  h2,
-  input,
-  li,
-  on_click,
-  on_input,
-  p,
-  placeholder,
-  span,
-  text,
-  textarea,
-  ul,
-  value
+import ui/compact
+import ui/intent with Ui
+import ui/page with Page
+import ui/plain
 
-pub fn view(model: Model) -> Html[Msg] {
-  div([class("notes")], [
-    h1([], [text("Notes")]),
-    p([class("stats")], [text(stats_line(model))]),
-    add_form(model),
-    input([
-      class("search"),
-      placeholder("Search"),
-      value(model.query),
-      on_input(Msg.Search),
-    ]),
-    problem_line(model.problem),
-    notes_part(model),
-  ])
+pub fn view(model: Model) -> Unit does Ui[Msg], Page[Msg] {
+  intent.screen("Notes", fn() {
+    stats_line(model)
+    add_form(model)
+    search_box(model.query)
+    if let Some(message) = model.problem { intent.problem(message) }
+    notes_part(model)
+  })
 }
 
-fn stats_line(model: Model) -> String {
-  match model.stats {
-    None => ""
-    Some(stats) => {
+/// The view in the design that `name` names: `compact`, or the plain one for any other name.
+pub fn designed(name: Option[String], model: Model) -> Unit does Page[Msg] {
+  match name {
+    Some("compact") => compact.design(fn() view(model))
+    _ => plain.design(fn() view(model))
+  }
+}
+
+fn stats_line(model: Model) -> Unit does Page[Msg] {
+  page.p(fn() {
+    page.class("stats")
+    if let Some(stats) = model.stats {
       let notes = if stats.notes == 1 { "1 note" } else { "${stats.notes} notes" }
-      "${notes}, ${stats.requests} requests since the service started"
+      page.text("${notes}, ${stats.requests} requests since the service started")
     }
-  }
+  })
 }
 
-fn problem_line(problem: Option[String]) -> Html[Msg] {
-  match problem {
-    None => text("")
-    Some(message) => p([class("error")], [text(message)])
-  }
+fn search_box(query: String) -> Unit does Page[Msg] {
+  page.input(fn() {
+    page.class("search")
+    page.placeholder("Search")
+    page.value(query)
+    page.on_input(Msg.Search)
+  })
 }
 
-fn add_form(model: Model) -> Html[Msg] {
-  let error = match model.draft_error {
-    None => []
-    Some(message) => [span([class("error")], [text(message)])]
-  }
-  let fields = [
-    h2([], [text("New note")]),
-    input([
-      class("title"),
-      placeholder("Title"),
-      value(model.draft.title),
-      on_input(Msg.DraftTitle),
-    ]),
-    textarea([
-      placeholder("Text"),
-      value(model.draft.text),
-      on_input(Msg.DraftText),
-    ]),
-    button([class("add"), on_click(Add), disabled(model.is_adding)], [text("Add")]),
-  ]
-  div([class("add-form")], fields.concat(error))
+pub fn add_form(model: Model) -> Unit does Ui[Msg] {
+  intent.section("New note", fn() {
+    intent.field("Title", model.draft.title, Msg.DraftTitle)
+    intent.long_field("Text", model.draft.text, Msg.DraftText)
+    if model.is_adding { intent.waiting("Add", Main) } else { intent.action("Add", Main, Msg.Add) }
+    if let Some(message) = model.draft_error { intent.problem(message) }
+  })
 }
 
-fn notes_part(model: Model) -> Html[Msg] {
+pub fn notes_part(model: Model) -> Unit does Ui[Msg] {
   match model.notes {
-    Loading => p([class("state")], [text("Loading notes...")])
+    Loading => intent.state("Loading notes...")
     Missing(message) => {
-      div([class("state error")], [
-        text(message),
-        button([on_click(Reload)], [text("Try again")]),
-      ])
+      intent.problem(message)
+      intent.action("Try again", Plain, Msg.Reload)
     }
-    Shown(notes) if notes.is_empty() && model.query.is_empty() => {
-      p([class("state")], [text("No notes yet.")])
-    }
-    Shown(notes) if notes.is_empty() => {
-      p([class("state")], [text("No note contains \"${model.query}\".")])
-    }
-    Shown(notes) => ul([class("list")], notes.map(fn(note) note_item(model, note)))
+    Shown(notes) if notes.is_empty() && model.query.is_empty() => intent.state("No notes yet.")
+    Shown(notes) if notes.is_empty() => intent.state("No note contains \"${model.query}\".")
+    Shown(notes) => intent.list(fn() {
+      for note in notes { note_row(model, note) }
+    })
   }
 }
 
-fn note_item(model: Model, note: NoteView) -> Html[Msg] {
-  match model.editing {
-    Some(editing) if editing.id == note.id => li([class("note editing")], edit_form(editing))
-    _ => {
-      li([class("note")], [
-        h2([], [text(note.title)]),
-        p([], [text(note.text)]),
-        div([class("actions")], note_actions(model, note)),
-      ])
+fn note_row(model: Model, note: NoteView) -> Unit does Ui[Msg] {
+  intent.row("${note.id}", note.title, fn() {
+    match model.editing {
+      Some(editing) if editing.id == note.id => edit_form(editing)
+      _ => {
+        intent.line(note.text)
+        note_actions(model, note)
+      }
     }
-  }
+  })
 }
 
-fn note_actions(model: Model, note: NoteView) -> Array[Html[Msg]] {
+fn note_actions(model: Model, note: NoteView) -> Unit does Ui[Msg] {
   if model.confirming == Some(note.id) {
-    [
-      span([], [text("Delete this note? ")]),
-      button([class("confirm"), on_click(Delete(note.id))], [text("Yes, delete")]),
-      button([on_click(CancelDelete)], [text("Keep it")]),
-    ]
+    intent.line("Delete this note?")
+    intent.actions(fn() {
+      intent.action("Yes, delete", Danger, Msg.Delete(note.id))
+      intent.action("Keep it", Plain, Msg.CancelDelete)
+    })
   } else {
-    [
-      button([class("edit"), on_click(Edit(note))], [text("Edit")]),
-      button([class("delete"), on_click(AskDelete(note.id))], [text("Delete")]),
-    ]
+    intent.actions(fn() {
+      intent.action("Edit", Plain, Msg.Edit(note))
+      intent.action("Delete", Danger, Msg.AskDelete(note.id))
+    })
   }
 }
 
-fn edit_form(editing: Editing) -> Array[Html[Msg]] {
-  let error = match editing.error {
-    None => []
-    Some(message) => [span([class("error")], [text(message)])]
-  }
-  [
-    input([class("title"), value(editing.title), on_input(Msg.EditTitle)]),
-    textarea([value(editing.text), on_input(Msg.EditText)]),
-    button([class("save"), on_click(Save)], [text("Save")]),
-    button([on_click(CancelEdit)], [text("Cancel")]),
-  ].concat(error)
+fn edit_form(editing: Editing) -> Unit does Ui[Msg] {
+  intent.field("Title", editing.title, Msg.EditTitle)
+  intent.long_field("Text", editing.text, Msg.EditText)
+  intent.actions(fn() {
+    intent.action("Save", Main, Msg.Save)
+    intent.action("Cancel", Plain, Msg.CancelEdit)
+  })
+  if let Some(message) = editing.error { intent.problem(message) }
 }

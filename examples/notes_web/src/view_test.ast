@@ -1,9 +1,13 @@
 //! Tests of `view`: the page as HTML text for the important states, and the messages that its
-//! buttons and fields send.
+//! buttons and fields send. The page is collected with `tree` in the plain design, unless a test
+//! says otherwise.
 
-import app with Editing, Model
+import app with Editing, Model, Msg
 import notes_shared with NoteView, Stats
-import ui/html
+import ui/html with Html
+import ui/markup
+import ui/terminal
+import ui/tree
 import view
 
 fn note(id: i32, title: String, text: String) -> NoteView {
@@ -19,16 +23,32 @@ fn shown(notes: Array[NoteView]) -> Model {
   { first() with notes: Shown(notes), stats: Some(Stats { notes: notes.len(), requests: 4 }) }
 }
 
-fn page(model: Model) -> String { html.render(view.view(model)) }
+fn shown_page(model: Model) -> Html[Msg] { tree.tree(fn() view.designed(None, model)) }
+
+fn page(model: Model) -> String { html.render(shown_page(model)) }
+
+fn field(name: String, value: String) -> String {
+  let label = if name == "title" { "Title" } else { "Text" }
+  let tag = if name == "title" { "input" } else { "textarea" }
+  "<label class=\"field\"><span>${label}</span><${tag} class=\"${name}\" name=\"${name}\" value=\"${value}\"></${tag}></label>"
+}
 
 fn the_form() -> String {
-  "<div class=\"add-form\"><h2>New note</h2><input class=\"title\" placeholder=\"Title\" value=\"\"></input><textarea placeholder=\"Text\" value=\"\"></textarea><button class=\"add\">Add</button></div>"
+  "<section class=\"section\"><h2>New note</h2>${field("title", "")}${field("text", "")}<button class=\"main\">Add</button></section>"
+}
+
+fn the_search(query: String) -> String {
+  "<input class=\"search\" placeholder=\"Search\" value=\"${query}\"></input>"
+}
+
+fn actions() -> String {
+  "<div class=\"actions\"><button>Edit</button><button class=\"danger\">Delete</button></div>"
 }
 
 test "the first page says that the notes are loading" {
   assert(
     page(first())
-      == "<div class=\"notes\"><h1>Notes</h1><p class=\"stats\"></p>${the_form()}<input class=\"search\" placeholder=\"Search\" value=\"\"></input><p class=\"state\">Loading notes...</p></div>",
+      == "<div class=\"screen\"><h1>Notes</h1><p class=\"stats\"></p>${the_form()}${the_search("")}<p class=\"state\">Loading notes...</p></div>",
   )
 }
 
@@ -36,7 +56,7 @@ test "the notes are shown in the order of the answer, with the stats" {
   let model = shown([note(2, "Holiday", "book the train"), note(1, "Shopping", "tea & milk")])
   assert(
     page(model)
-      == "<div class=\"notes\"><h1>Notes</h1><p class=\"stats\">2 notes, 4 requests since the service started</p>${the_form()}<input class=\"search\" placeholder=\"Search\" value=\"\"></input><ul class=\"list\"><li class=\"note\"><h2>Holiday</h2><p>book the train</p><div class=\"actions\"><button class=\"edit\">Edit</button><button class=\"delete\">Delete</button></div></li><li class=\"note\"><h2>Shopping</h2><p>tea &amp; milk</p><div class=\"actions\"><button class=\"edit\">Edit</button><button class=\"delete\">Delete</button></div></li></ul></div>",
+      == "<div class=\"screen\"><h1>Notes</h1><p class=\"stats\">2 notes, 4 requests since the service started</p>${the_form()}${the_search("")}<ul class=\"list\"><li class=\"row\"><h2>Holiday</h2><p>book the train</p>${actions()}</li><li class=\"row\"><h2>Shopping</h2><p>tea &amp; milk</p>${actions()}</li></ul></div>",
   )
   let one = shown([note(1, "Shopping", "")])
   assert(page(one).contains("<p class=\"stats\">1 note, 4 requests since the service started</p>"))
@@ -46,36 +66,36 @@ test "an empty list and a search without hits say so" {
   assert(page(shown([])).contains("<p class=\"state\">No notes yet.</p>"))
   let searched = { shown([]) with query: "tea" }
   assert(page(searched).contains("<p class=\"state\">No note contains &quot;tea&quot;.</p>"))
-  assert(page(searched).contains("<input class=\"search\" placeholder=\"Search\" value=\"tea\">"))
+  assert(page(searched).contains(the_search("tea")))
 }
 
 test "a service that is down shows the reason and a button to try again" {
   let model = { first() with notes: Missing("The notes service cannot be reached (down).") }
   assert(
     page(model).contains(
-      "<div class=\"state error\">The notes service cannot be reached (down).<button>Try again</button></div>",
+      "<p class=\"error\">The notes service cannot be reached (down).</p><button>Try again</button></div>",
     ),
   )
-  assert(html.click(view.view(model), "Try again") == Some(Reload))
+  assert(html.click(shown_page(model), "Try again") == Some(Reload))
 }
 
 test "the server's error is shown next to the form, and Add is off while it is sent" {
   let refused = { shown([]) with draft_error: Some("a note needs a title") }
   assert(
     page(refused).contains(
-      "<button class=\"add\">Add</button><span class=\"error\">a note needs a title</span></div>",
+      "<button class=\"main\">Add</button><p class=\"error\">a note needs a title</p></section>",
     ),
   )
   let adding = { shown([]) with is_adding: true }
-  assert(page(adding).contains("<button class=\"add\" disabled>Add</button>"))
-  assert(html.click(view.view(adding), "Add") == None)
-  assert(html.click(view.view(shown([])), "Add") == Some(Add))
+  assert(page(adding).contains("<button class=\"main\" disabled>Add</button>"))
+  assert(html.click(shown_page(adding), "Add") == None)
+  assert(html.click(shown_page(shown([])), "Add") == Some(Add))
   let failed = { shown([]) with problem: Some("there is no note 3") }
-  assert(page(failed).contains("<p class=\"error\">there is no note 3</p>"))
+  assert(page(failed).contains("${the_search("")}<p class=\"error\">there is no note 3</p>"))
 }
 
 test "the fields send what is typed" {
-  let page = view.view(shown([]))
+  let page = shown_page(shown([]))
   assert(html.type_into(page, "search", "tea") == Some(Search("tea")))
   assert(html.type_into(page, "title", "Shopping") == Some(DraftTitle("Shopping")))
 }
@@ -86,26 +106,69 @@ test "a note in edit becomes a form in its place" {
   let model = { shown([note(2, "Cake", ""), tea]) with editing: Some(editing) }
   assert(
     page(model).contains(
-      "<li class=\"note editing\"><input class=\"title\" value=\"Tea\"></input><textarea value=\"green\"></textarea><button class=\"save\">Save</button><button>Cancel</button><span class=\"error\">a note needs a title</span></li>",
+      "<li class=\"row\"><h2>Tea</h2>${field("title", "Tea")}${field("text", "green")}<div class=\"actions\"><button class=\"main\">Save</button><button>Cancel</button></div><p class=\"error\">a note needs a title</p></li>",
     ),
   )
-  let shown_page = view.view(model)
-  assert(html.click(shown_page, "Save") == Some(Save))
-  assert(html.click(shown_page, "Cancel") == Some(CancelEdit))
-  assert(html.click(shown_page, "Edit") == Some(Edit(note(2, "Cake", ""))))
-  assert(html.type_into(shown_page, "title", "x") == Some(DraftTitle("x")))
+  let current = shown_page(model)
+  assert(html.click(current, "Save") == Some(Save))
+  assert(html.click(current, "Cancel") == Some(CancelEdit))
+  assert(html.click(current, "Edit") == Some(Edit(note(2, "Cake", ""))))
+  assert(html.type_into(current, "title", "x") == Some(DraftTitle("x")))
 }
 
 test "delete asks first, for the one note only" {
   let model = { shown([note(2, "Cake", ""), note(1, "Tea", "")]) with confirming: Some(1) }
   assert(
     page(model).contains(
-      "<h2>Tea</h2><p></p><div class=\"actions\"><span>Delete this note? </span><button class=\"confirm\">Yes, delete</button><button>Keep it</button></div>",
+      "<h2>Tea</h2><p></p><p>Delete this note?</p><div class=\"actions\"><button class=\"danger\">Yes, delete</button><button>Keep it</button></div>",
     ),
   )
-  let shown_page = view.view(model)
-  assert(html.click(shown_page, "Delete") == Some(AskDelete(2)))
-  assert(html.click(shown_page, "Yes, delete") == Some(Delete(1)))
-  assert(html.click(shown_page, "Keep it") == Some(CancelDelete))
-  assert(html.click(view.view(shown([note(1, "Tea", "")])), "Yes, delete") == None)
+  let current = shown_page(model)
+  assert(html.click(current, "Delete") == Some(AskDelete(2)))
+  assert(html.click(current, "Yes, delete") == Some(Delete(1)))
+  assert(html.click(current, "Keep it") == Some(CancelDelete))
+  assert(html.click(shown_page(shown([note(1, "Tea", "")])), "Yes, delete") == None)
+}
+
+test "the compact design shows the same view with labels inside the fields" {
+  let model = { shown([note(1, "Tea", "")]) with draft_error: Some("a note needs a title") }
+  let compact = tree.tree(fn() view.designed(Some("compact"), model))
+  let written = html.render(compact)
+  assert(written.starts_with("<div class=\"c-screen\"><header>Notes</header><p class=\"stats\">"))
+  assert(
+    written.contains(
+      "<fieldset class=\"c-section\"><legend>New note</legend><input class=\"c-field\" name=\"title\" placeholder=\"Title\" aria-label=\"Title\" value=\"\"></input>",
+    ),
+  )
+  assert(written.contains("<strong class=\"c-problem\">a note needs a title</strong></fieldset>"))
+  assert(html.click(compact, "Add") == Some(Msg.Add))
+  assert(html.click(compact, "Delete") == Some(AskDelete(1)))
+  assert(html.type_into(compact, "search", "tea") == Some(Search("tea")))
+}
+
+test "the parts that use only Ui can be written as lines of text" {
+  let model = { shown([note(2, "Cake", "lemon"), note(1, "Tea", "")]) with confirming: Some(1) }
+  assert(
+    terminal.lines(fn() view.notes_part(model))
+      == [
+        "- Cake",
+        "  lemon",
+        "  [Edit] [!Delete]",
+        "- Tea",
+        "  ",
+        "  Delete this note?",
+        "  [!Yes, delete] [Keep it]",
+      ],
+  )
+  assert(
+    terminal.lines(fn() view.add_form({ model with is_adding: true }))
+      == ["## New note", "  Title: []", "  Text: []", "  (Add)"],
+  )
+}
+
+test "the first page as HTML text for the server has the notes, and no script is needed for it" {
+  let written = markup.markup(fn() view.designed(None, shown([note(1, "Tea & <cake>", "")])))
+  assert(written.contains("<input class=\"title\" name=\"title\" value=\"\"></label>"))
+  assert(written.contains("<textarea class=\"text\" name=\"text\"></textarea>"))
+  assert(written.contains("<li class=\"row\"><h2>Tea &amp; &lt;cake&gt;</h2>"))
 }

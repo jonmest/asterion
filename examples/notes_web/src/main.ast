@@ -5,6 +5,7 @@
 //! asterion build examples/notes_web
 //! asterion run examples/notes_api -- /tmp/notes examples/notes_web
 //! open http://127.0.0.1:8082/
+//! open http://127.0.0.1:8082/?design=compact
 //! ```
 //!
 //! The first folder keeps the notes; the second is this folder, with `index.html` and the `dist`
@@ -14,11 +15,22 @@
 import std/async with Async
 import std/foreign with IO
 import std/http with Http
-import app
+import std/json with DecodeError
+import app with Loaded, Model, Msg
 import view
-import ui
+import ui with Cmd
+
+/// The page with what the service wrote into it, if it did, and otherwise one that loads the list.
+fn started() -> (Model, Cmd[Msg]) does IO {
+  let loaded: Result[Loaded, DecodeError] = try json.decode_text(ui.embedded("first"))
+  match loaded {
+    Ok(loaded) => app.start_with(loaded)
+    Err(_) => app.start()
+  }
+}
 
 fn main() -> Unit does IO, Http, Async {
-  let (model, first) = app.start()
-  ui.run(model, first, app.update, view.view)
+  let (model, first) = started()
+  let design = ui.query("design")
+  ui.run_page(model, first, app.update, fn(current) view.designed(design, current))
 }

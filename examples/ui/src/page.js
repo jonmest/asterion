@@ -25,17 +25,59 @@ const setAttributes = (node, html) => {
   if (wanted.has("value") && node.value !== wanted.get("value")) node.value = wanted.get("value");
 };
 
-// Makes the children of `parent` look like `wanted`. Nodes that fit are kept, so that a button does
-// not lose the focus.
+const nameOf = (html) => (html.tag === "Text" ? "#text" : html.name);
+
+// The key of an element (`page.key`), or null.
+const keyOf = (html) => {
+  if (html.tag === "Text") return null;
+  const key = html.attributes.find((attribute) => attribute.tag === "Key");
+  return key === undefined ? null : key._0;
+};
+
+const fits = (node, name, key) =>
+  node !== undefined &&
+  node.nodeName.toLowerCase() === name &&
+  (node.asterionKey ?? null) === key;
+
+// Puts `node` before `next`. Moving an element takes the focus from what is inside it, so the
+// focus and the selected part of a field are given back.
+const place = (parent, node, next) => {
+  const active = document.activeElement;
+  const isInside = active !== null && node.contains(active);
+  const selection = isInside && "selectionStart" in active
+    ? [active.selectionStart, active.selectionEnd]
+    : null;
+  parent.insertBefore(node, next ?? null);
+  if (isInside && document.activeElement !== active) {
+    active.focus();
+    if (selection !== null) active.setSelectionRange(selection[0], selection[1]);
+  }
+};
+
+// Makes the children of `parent` look like `wanted`. A child with a key keeps its node wherever it
+// moves; one without a key keeps the node at its place if the node fits. So a field keeps the focus
+// and what people typed into it.
 const draw = (parent, wanted) => {
+  const wantedKeys = new Set(wanted.map(keyOf).filter((key) => key !== null));
+  const keyed = new Map();
+  // The nodes of items that are gone are removed first, so that the others need not move.
+  for (const node of [...parent.childNodes]) {
+    if (node.asterionKey === undefined) continue;
+    if (wantedKeys.has(node.asterionKey)) keyed.set(node.asterionKey, node);
+    else node.remove();
+  }
   wanted.forEach((html, index) => {
     const old = parent.childNodes[index];
-    const name = html.tag === "Text" ? "#text" : html.name;
-    let node = old;
-    if (old === undefined || old.nodeName.toLowerCase() !== name) {
+    const name = nameOf(html);
+    const key = keyOf(html);
+    let node = key === null ? old : keyed.get(key);
+    if (!fits(node, name, key)) {
+      if (key !== null && node !== undefined) node.remove();
       node = html.tag === "Text" ? document.createTextNode("") : document.createElement(name);
-      if (old === undefined) parent.append(node);
-      else old.replaceWith(node);
+      if (key !== null) node.asterionKey = key;
+      parent.insertBefore(node, parent.childNodes[index] ?? null);
+    } else if (node !== old) {
+      place(parent, node, old);
     }
     if (html.tag === "Text") {
       if (node.data !== html._0) node.data = html._0;
@@ -75,3 +117,7 @@ export const post = (message) => {
 };
 
 export const origin = () => globalThis.location.origin;
+
+export const search = () => globalThis.location.search;
+
+export const text_by_id = (id) => document.getElementById(id)?.textContent ?? "";

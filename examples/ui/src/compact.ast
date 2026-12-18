@@ -1,0 +1,95 @@
+/// A compact design for `Ui`, to show that a view in words of intent can change its look without
+/// a change of its own: the labels are inside the fields, a section is a `fieldset`, a list is
+/// made of `div` elements, and every class starts with `c-`.
+
+import intent with Kind, Part, Piece, Ui
+import page with Page
+
+fn open[Msg](name: String, class: String) -> Unit does Page[Msg] {
+  Page.open(name)
+  page.class(class)
+}
+
+fn begin[Msg](part: Part) -> Unit does Page[Msg] {
+  match part {
+    Screen(title) => {
+      open("div", "c-screen")
+      page.element("header", fn() page.text(title))
+    }
+    Section(title) => {
+      open("fieldset", "c-section")
+      page.element("legend", fn() page.text(title))
+    }
+    List => open("div", "c-list")
+    Row { key, title } => {
+      Page.open("div")
+      page.key(key)
+      page.class("c-row")
+      page.element("strong", fn() page.text(title))
+    }
+    Actions => open("span", "c-actions")
+  }
+}
+
+fn button_class(kind: Kind) -> String {
+  match kind {
+    Main => "c-button c-main"
+    Plain => "c-button"
+    Danger => "c-button c-danger"
+  }
+}
+
+fn show[Msg](piece: Piece[Msg]) -> Unit does Page[Msg] {
+  match piece {
+    Field { label, value, size, on_change } => {
+      let tag = match size {
+        OneLine => "input"
+        Long => "textarea"
+      }
+      page.element(tag, fn() {
+        page.class("c-field")
+        page.attribute("name", intent.name_of(label))
+        page.placeholder(label)
+        page.attribute("aria-label", label)
+        page.value(value)
+        page.on_input(on_change)
+      })
+    }
+    Action { label, kind, on_press } => page.button(fn() {
+      page.class(button_class(kind))
+      match on_press {
+        Some(message) => page.on_click(message)
+        None => page.disabled()
+      }
+      page.text(label)
+    })
+    Line(content) => page.span(fn() {
+      page.class("c-line")
+      page.text(content)
+    })
+    State(content) => page.element("em", fn() {
+      page.class("c-state")
+      page.text(content)
+    })
+    Problem(message) => page.element("strong", fn() {
+      page.class("c-problem")
+      page.text(message)
+    })
+  }
+}
+
+/// Shows what `body` says with `Ui` in the compact design. The elements that `body` emits itself
+/// pass through, in their place.
+pub fn design[Msg, E](body: fn() -> Unit does (Ui[Msg], Page[Msg], E)) -> Unit does Page[Msg], E {
+  handle body() {
+    Ui.begin(part) => {
+      begin(part)
+      resume(())
+    }
+    Ui.end() => resume(Page.close())
+    Ui.show(piece) => {
+      show(piece)
+      resume(())
+    }
+  }
+}

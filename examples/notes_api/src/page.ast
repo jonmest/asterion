@@ -22,13 +22,18 @@ fn file_for(folder: String, path: String) -> Option[(String, String)] {
 
 fn missing(message: String) -> Response { http.response(404, message) }
 
+/// The empty element of `index.html` that the page is shown in.
+fn empty_main() -> String { "<main id=\"app\"></main>" }
+
 /// The answer for a request of the page, or `None` if the request is for the API. `folder` is
 /// where the page is, if the service was given one, and `read` gives the text of a file, or `None`
-/// if it cannot.
+/// if it cannot. `first_page` gives what replaces the empty `<main id="app">` of `index.html`: the
+/// page as HTML text, so that it is there before its script runs.
 pub fn answer[E](
   folder: Option[String],
   request: Request,
   read: fn(String) -> Option[String] does E,
+  first_page: fn() -> String does E,
 ) -> Option[Response] does E {
   let path = http.path(request)
   let is_read = match request.method {
@@ -48,7 +53,14 @@ pub fn answer[E](
     }
   }
   match read(file) {
-    Some(text) => Some(http.with_header(http.response(200, text), "content-type", content_type))
+    Some(text) => {
+      let shown = if text.contains(empty_main()) {
+        text.replace(empty_main(), first_page())
+      } else {
+        text
+      }
+      Some(http.with_header(http.response(200, shown), "content-type", content_type))
+    }
     None => {
       Some(missing("`${file}` is missing: build the page with `asterion build examples/notes_web`"))
     }
@@ -60,6 +72,16 @@ fn from_table(table: Array[(String, String)]) -> fn(String) -> Option[String] {
 }
 
 fn get(path: String) -> Request { http.request(Get, path) }
+
+fn written() -> String { "<main id=\"app\"><p>the list</p></main>" }
+
+fn answer_without_page(
+  folder: Option[String],
+  request: Request,
+  read: fn(String) -> Option[String],
+) -> Option[Response] {
+  answer(folder, request, read, fn() panic("only `index.html` has the page"))
+}
 
 fn text_of(response: Response) -> String {
   match try response.text() {
@@ -75,29 +97,32 @@ test "the page and its scripts are served with their content type" {
     ("web/dist/foreign-ui/page.js", "export {}"),
   ])
   let folder = Some("web")
-  let index = answer(folder, get("/"), read).expect("the page")
+  let index = answer(folder, get("/"), read, written).expect("the page")
   assert(index.status == 200)
   assert(index.header("content-type") == Some("text/html; charset=utf-8"))
-  assert(text_of(index) == "<main id=\"app\"></main>")
-  let script = answer(folder, get("/dist/main.js"), read).expect("the program")
+  assert(text_of(index) == "<main id=\"app\"><p>the list</p></main>")
+  let script = answer_without_page(folder, get("/dist/main.js"), read).expect("the program")
   assert(script.header("content-type") == Some("text/javascript; charset=utf-8"))
   assert(text_of(script) == "start()")
-  assert(answer(folder, get("/dist/foreign-ui/page.js"), read).expect("the ui").status == 200)
+  assert(
+    answer_without_page(folder, get("/dist/foreign-ui/page.js"), read).expect("the ui").status
+      == 200,
+  )
 }
 
 test "the API and other methods are not part of the page" {
   let read = from_table([("web/index.html", "page")])
-  assert(answer(Some("web"), get("/notes"), read) == None)
-  assert(answer(Some("web"), get("/dist/../notes.json"), read) == None)
-  assert(answer(Some("web"), http.request(Post, "/"), read) == None)
+  assert(answer_without_page(Some("web"), get("/notes"), read) == None)
+  assert(answer_without_page(Some("web"), get("/dist/../notes.json"), read) == None)
+  assert(answer_without_page(Some("web"), http.request(Post, "/"), read) == None)
 }
 
 test "a page that was not built gives 404 with a plain message" {
   let read = from_table([])
-  let index = answer(Some("web"), get("/"), read).expect("an answer")
+  let index = answer_without_page(Some("web"), get("/"), read).expect("an answer")
   assert(index.status == 404)
   assert(text_of(index).contains("asterion build examples/notes_web"))
-  let unknown = answer(None, get("/dist/main.js"), read).expect("an answer")
+  let unknown = answer_without_page(None, get("/dist/main.js"), read).expect("an answer")
   assert(unknown.status == 404)
   assert(text_of(unknown).contains("without the folder of the page"))
 }

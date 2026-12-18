@@ -1,0 +1,154 @@
+/// A page that is emitted instead of returned. A view says what is on the page, one element after
+/// another, through the effect `Page`; it gives back nothing. Whoever handles `Page` decides what
+/// that means: `tree` collects the elements into an `Html` value, `markup` writes HTML text, and
+/// `ui.run_page` shows them in the browser.
+///
+/// An element is a function that takes a body. The attributes and the handlers of events in the
+/// body belong to the element around them, so there are no lists, and a condition is an `if`:
+///
+/// ```ml
+/// button(fn() {
+///   class("add")
+///   on_click(Add)
+///   if model.is_adding { disabled() }
+///   text("Add")
+/// })
+/// ```
+///
+/// The attributes of an element come before its first child. Every handler of this library stops
+/// with a panic at an attribute after a child, so that HTML text can be written while the view
+/// runs.
+
+import html with Attribute
+
+/// What a view can say. Only these four operations exist: the words below are ordinary functions.
+pub effect Page[Msg] {
+  /// Starts the element `name`. What comes until the next `close` is inside it.
+  fn open(name: String) -> Unit
+  /// Ends the element that was opened last.
+  fn close() -> Unit
+  /// Gives the element that is open an attribute, a handler of an event, or a key.
+  fn attribute(attribute: Attribute[Msg]) -> Unit
+  /// Puts text into the element that is open.
+  fn text(content: String) -> Unit
+}
+
+/// The element `name` with what `body` emits inside it.
+pub fn element[Msg, E](name: String, body: fn() -> Unit does (Page[Msg], E)) -> Unit
+  does Page[Msg], E {
+  Page.open(name)
+  body()
+  Page.close()
+}
+
+pub fn div[Msg, E](body: fn() -> Unit does (Page[Msg], E)) -> Unit does Page[Msg], E {
+  element("div", body)
+}
+
+pub fn span[Msg, E](body: fn() -> Unit does (Page[Msg], E)) -> Unit does Page[Msg], E {
+  element("span", body)
+}
+
+pub fn p[Msg, E](body: fn() -> Unit does (Page[Msg], E)) -> Unit does Page[Msg], E {
+  element("p", body)
+}
+
+pub fn h1[Msg, E](body: fn() -> Unit does (Page[Msg], E)) -> Unit does Page[Msg], E {
+  element("h1", body)
+}
+
+pub fn h2[Msg, E](body: fn() -> Unit does (Page[Msg], E)) -> Unit does Page[Msg], E {
+  element("h2", body)
+}
+
+pub fn ul[Msg, E](body: fn() -> Unit does (Page[Msg], E)) -> Unit does Page[Msg], E {
+  element("ul", body)
+}
+
+pub fn li[Msg, E](body: fn() -> Unit does (Page[Msg], E)) -> Unit does Page[Msg], E {
+  element("li", body)
+}
+
+pub fn button[Msg, E](body: fn() -> Unit does (Page[Msg], E)) -> Unit does Page[Msg], E {
+  element("button", body)
+}
+
+pub fn label[Msg, E](body: fn() -> Unit does (Page[Msg], E)) -> Unit does Page[Msg], E {
+  element("label", body)
+}
+
+pub fn section[Msg, E](body: fn() -> Unit does (Page[Msg], E)) -> Unit does Page[Msg], E {
+  element("section", body)
+}
+
+/// A field for one line of text. Its body has only attributes.
+pub fn input[Msg, E](body: fn() -> Unit does (Page[Msg], E)) -> Unit does Page[Msg], E {
+  element("input", body)
+}
+
+/// A field for several lines of text. Its text is the attribute `value`, not a child.
+pub fn textarea[Msg, E](body: fn() -> Unit does (Page[Msg], E)) -> Unit does Page[Msg], E {
+  element("textarea", body)
+}
+
+pub fn text[Msg](content: String) -> Unit does Page[Msg] { Page.text(content) }
+
+/// Any attribute with a value, such as `attribute("lang", "en")`.
+pub fn attribute[Msg](name: String, value: String) -> Unit does Page[Msg] {
+  Page.attribute(Property { name, value })
+}
+
+pub fn class[Msg](name: String) -> Unit does Page[Msg] { attribute("class", name) }
+
+pub fn placeholder[Msg](text: String) -> Unit does Page[Msg] { attribute("placeholder", text) }
+
+/// The text in a field. The page shows it even after people have typed into the field.
+pub fn value[Msg](text: String) -> Unit does Page[Msg] { attribute("value", text) }
+
+/// Turns the element off. Where it is on, the view leaves this out: `if busy { disabled() }`.
+pub fn disabled[Msg]() -> Unit does Page[Msg] {
+  Page.attribute(Flag { name: "disabled", is_on: true })
+}
+
+pub fn on_click[Msg](message: Msg) -> Unit does Page[Msg] { Page.attribute(OnClick(message)) }
+
+/// Gives the message for the new text of a field each time people change it.
+pub fn on_input[Msg](message: kept fn(String) -> Msg) -> Unit does Page[Msg] {
+  Page.attribute(OnInput(message))
+}
+
+/// Says which item of a list this element shows, such as the id of a note. When the list changes,
+/// the page keeps the element of each key, with its focus and the text that people typed, and
+/// removes or moves only the others. The keys of the children of one element differ.
+pub fn key[Msg](name: String) -> Unit does Page[Msg] { Page.attribute(Key(name)) }
+
+fn changed[A, B](attribute: Attribute[A], change: kept fn(A) -> B) -> Attribute[B] {
+  match attribute {
+    Property { name, value } => Property { name, value }
+    Flag { name, is_on } => Flag { name, is_on }
+    OnClick(message) => OnClick(change(message))
+    OnInput(message) => OnInput(fn(content) change(message(content)))
+    Key(name) => Key(name)
+  }
+}
+
+/// Uses a part with messages of its own type in a page of another one: each message of `body`
+/// becomes a message of the page through `change`, such as `wrap(Msg.Cart, fn() cart.view(c))`.
+/// This is a handler, not an operation: it passes everything on to the `Page` around it.
+pub fn wrap[A, B, E](change: kept fn(A) -> B, body: fn() -> Unit does (Page[A], E)) -> Unit
+  does Page[B], E {
+  handle body() {
+    Page[A].open(name) => resume(Page.open(name))
+    Page[A].close() => resume(Page.close())
+    Page[A].attribute(attribute) => resume(Page.attribute(changed(attribute, change)))
+    Page[A].text(content) => resume(Page.text(content))
+  }
+}
+
+/// Elements that have no children and no end tag in HTML.
+pub fn is_void(name: String) -> Bool { ["input", "br", "hr", "img", "meta", "link"].contains(name) }
+
+/// The text of the panic for an attribute that comes after a child of `element`.
+pub fn late(element: String) -> String {
+  "an attribute of `${element}` comes after its first child; put the attributes first"
+}

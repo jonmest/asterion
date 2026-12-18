@@ -1,7 +1,7 @@
 //! A small notes service with a JSON API.
 //!
 //! Run it with `asterion run examples/notes_api -- <folder> [<page folder>]`, or set `NOTES_DIR`
-//! and `NOTES_PAGE` instead. It listens at `127.0.0.1:8082`. The page folder is the folder of
+//! and `NOTES_PAGE` instead. It listens at `127.0.0.1:8082`, or at the address in `NOTES_ADDRESS`. The page folder is the folder of
 //! `examples/notes_web` after `asterion build`; the service then serves the page at `/`.
 
 import std/async with Async
@@ -10,7 +10,9 @@ import std/console with Console
 import std/env with Env
 import std/files with FileError, Files
 import std/http with Http, HttpError, HttpServer, Request, Response
+import first_page
 import page
+
 import routes with Requests
 import storage with Notes
 
@@ -31,6 +33,8 @@ fn page_folder() -> Option[String] does Env {
   }
 }
 
+fn address() -> String does Env { (try Env.var("NOTES_ADDRESS")).unwrap_or("127.0.0.1:8082") }
+
 fn read_file(path: String) -> Option[String] does Files {
   (try files.read_text(path)).ok()
 }
@@ -38,7 +42,12 @@ fn read_file(path: String) -> Option[String] does Files {
 fn log_request(folder: Option[String], request: Request) -> Response
   does Requests, Notes, Http, Async, Clock, Console, Files {
   let started = Clock.now().unix_millis()
-  let response = match page.answer(folder, request, read_file) {
+  let response = match page.answer(
+    folder,
+    request,
+    read_file,
+    fn() first_page.for_request(request),
+  ) {
     Some(response) => response
     None => routes.route(request)
   }
@@ -56,7 +65,7 @@ fn main() -> Unit
   let page_folder = page_folder()
   storage.with_file_notes(folder, fn() {
     routes.with_requests(fn() {
-      http.serve("127.0.0.1:8082", fn(request) log_request(page_folder, request))
+      http.serve(address(), fn(request) log_request(page_folder, request))
     })
   })
 }

@@ -8,6 +8,8 @@ import std/clock with Duration
 import std/foreign with IO
 import std/http with Http, HttpError, Request, Response
 import html with Html
+import page with Page
+import tree
 
 /// What should happen after a message was handled.
 pub type Cmd[Msg] =
@@ -38,11 +40,25 @@ extern "js" from "./page.js" {
   fn post[Msg](message: Msg) -> Unit does IO
   /// The scheme, name, and port of the page, such as `http://127.0.0.1:8082`.
   fn origin() -> String does IO
+  /// The query of the address of the page, with its `?`, or an empty text.
+  fn search() -> String does IO
+  /// The text of the element with the id `id`, or an empty text if there is none.
+  fn text_by_id(id: String) -> String does IO
 }
 
 /// The address that the page came from. `Http` needs whole URLs, also in a page, so a request to
 /// the server of the page starts with this.
 pub fn address() -> String does IO { origin() }
+
+/// The text of the element with the id `id`, such as data that the server wrote into the page,
+/// or an empty text if there is no such element.
+pub fn embedded(id: String) -> String does IO { text_by_id(id) }
+
+/// The value of `name` in the query of the address of the page, as `compact` for `design` in
+/// `/?design=compact`.
+pub fn query(name: String) -> Option[String] does IO {
+  http.query(http.request(Get, "/${search()}"), name)
+}
 
 /// Does what `cmd` asks for, and gives the message that comes of it.
 pub fn perform[Msg](cmd: Cmd[Msg]) -> Option[Msg] does Http, Async {
@@ -105,6 +121,17 @@ pub fn run[Model, Msg](
       show(page)
     }
   })
+}
+
+/// `run` for a view that emits its page through `Page` instead of returning it. The handler
+/// collects the elements with `tree.tree`, and the page is changed as for `run`.
+pub fn run_page[Model, Msg](
+  model: Model,
+  first: Cmd[Msg],
+  update: fn(Model, Msg) -> (Model, Cmd[Msg]),
+  view: fn(Model) -> Unit does Page[Msg],
+) -> Unit does IO, Http, Async {
+  run(model, first, update, fn(current) tree.tree(fn() view(current)))
 }
 
 fn answer_later[Msg](cmd: Cmd[Msg]) -> Unit does IO, Http, Async {

@@ -1,0 +1,74 @@
+/// The handler of `Page` that collects what a view emits into `Html` values. Tests use it with
+/// `html.render`, `html.click`, and `html.type_into`, and the browser shows its result.
+
+import html with Attribute, Html
+import page with Page
+
+/// An element that is open, with what it has so far, the last first. The clauses of the handler
+/// change its state, and an array there would be copied at each change
+/// (`design/decisions/0022-arrays-changed-in-place.md`), so these are lists, which grow at the
+/// front without a copy.
+type Open[Msg] = { name: String, attributes: List[Attribute[Msg]], children: List[Html[Msg]] }
+
+fn empty[Msg](name: String) -> Open[Msg] { Open { name, attributes: [], children: [] } }
+
+/// The element that is open in `stack`, and the elements around it, the nearest first.
+fn split[Msg](stack: List[Open[Msg]]) -> (Open[Msg], List[Open[Msg]]) {
+  match stack {
+    [top, ..rest] => (top, rest)
+    [] => panic("`Page.close` without an element that is open")
+  }
+}
+
+fn with_child[Msg](stack: List[Open[Msg]], child: Html[Msg]) -> List[Open[Msg]] {
+  let (top, rest) = split(stack)
+  if page.is_void(top.name) { panic("`${top.name}` has no children") }
+  [{ top with children: [child, ..top.children] }, ..rest]
+}
+
+fn closed[Msg](open: Open[Msg]) -> Html[Msg] {
+  Html.Element {
+    name: open.name,
+    attributes: open.attributes.reverse().to_array(),
+    children: open.children.reverse().to_array(),
+  }
+}
+
+/// The elements that `body` emits at the top, in their order.
+pub fn nodes[Msg, E](body: fn() -> Unit does (Page[Msg], E)) -> Array[Html[Msg]] does E {
+  let mut stack: List[Open[Msg]] = [empty("")]
+  handle body() {
+    Page.open(name) => {
+      stack = [empty(name), ..stack]
+      resume(())
+    }
+    Page.close() => {
+      let (done, rest) = split(stack)
+      if rest.is_empty() { panic("`Page.close` without an element that is open") }
+      stack = with_child(rest, closed(done))
+      resume(())
+    }
+    Page.attribute(attribute) => {
+      let (top, rest) = split(stack)
+      if !top.children.is_empty() { panic(page.late(top.name)) }
+      stack = [{ top with attributes: [attribute, ..top.attributes] }, ..rest]
+      resume(())
+    }
+    Page.text(content) => {
+      stack = with_child(stack, Html.Text(content))
+      resume(())
+    }
+  }
+  let (top, rest) = split(stack)
+  if !rest.is_empty() { panic("an element was opened and not closed") }
+  top.children.reverse().to_array()
+}
+
+/// The one element that `body` emits, as a view of a whole page does.
+pub fn tree[Msg, E](body: fn() -> Unit does (Page[Msg], E)) -> Html[Msg] does E {
+  let all = nodes(body)
+  match all.first() {
+    Some(node) if all.len() == 1 => node
+    _ => panic("a page has one element at the top, and this one has ${all.len()}")
+  }
+}

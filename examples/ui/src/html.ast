@@ -11,6 +11,9 @@ pub type Attribute[Msg] =
   | OnClick(Msg)
   /// Gives the message for the new text of a field each time people change it.
   | OnInput(fn(String) -> Msg)
+  /// Which item of a list the element shows. It is not written into HTML; the page uses it to
+  /// keep the element of the same item when the list changes.
+  | Key(String)
 
 pub fn text[Msg](content: String) -> Html[Msg] { Text(content) }
 
@@ -81,6 +84,7 @@ fn attribute_text[Msg](attribute: Attribute[Msg]) -> String {
     Flag { name, is_on } => if is_on { " ${name}" } else { "" }
     OnClick(_) => ""
     OnInput(_) => ""
+    Key(_) => ""
   }
 }
 
