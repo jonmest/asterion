@@ -13,7 +13,7 @@ extern "js" from "./page.js" {
   fn fine[T, A](x: T, y: A, f: fn(T, A) -> T, g: fn(T) -> (T, i32), number: Option[f64]) -> Unit does ()
 }
 => main:2 error[FFI-02] `no_effects_written`: the effects of a foreign function have to be written, even if there are none
-=> main:3 error[FFI-22] `Fail[String]`: a foreign function can have only the effect `IO` and the effects of the functions that it passes to foreign code
+=> main:3 error[FFI-22] `Fail[String]`: a foreign function can have only the effects `IO` and `Async`, and the effects of the functions that it passes to foreign code
 => main:4 error[FFI-27] `E`: type parameters for effects in foreign functions are not supported yet
 => main:8 error[FFI-27] `fn() -> Unit does Fail[String]`: foreign code can call this function while the function that gets it runs, so the row of that function needs every effect of this one
 
@@ -176,3 +176,13 @@ extern "js" from "./page.js" {
 => main:12 error[FFI-23] `fn() -> i32 does Fail[String]`: a function from foreign code can have only the effect `IO`
 => main:13 error[FFI-23] `fn() -> i32 does E`: a function from foreign code can have only the effect `IO`
 => main:14 error[FFI-23] `fn() -> T does ()`: foreign code never gets a value of this type parameter, so it cannot give one to the program
+
+import std/async with Async
+extern "js" from "./page.js" {
+  fn next() -> i32 does Async
+  fn waits_for(f: fn() -> Unit does Async) -> Unit does Async
+  fn returns_waiting() -> fn() -> i32 does Async does Async
+}
+fn twice() -> i32 does Async { next() + next() }
+=> main:4 error[FFI-27] `fn() -> Unit does Async`: foreign code cannot call a function that waits, because the function would go on after foreign code got its result, outside of every `async.scope`
+=> main:5 error[FFI-23] `fn() -> i32 does Async`: a function from foreign code can have only the effect `IO`

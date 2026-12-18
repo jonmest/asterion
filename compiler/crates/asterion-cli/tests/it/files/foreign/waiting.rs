@@ -99,6 +99,7 @@ fn a_test_with_timers_that_never_end_fails() {
 fn foreign_functions_cannot_take_callbacks_that_wait() {
     let main = r#"import std/async with Async
 import std/clock with Duration
+import std/console with Console
 import std/foreign with IO
 
 type Holder = { run: fn() -> Unit does Async }
@@ -110,6 +111,7 @@ extern "js" from "./page.js" {
   fn take_maker(f: fn() -> fn() -> Unit does Async) -> Unit does IO
   fn take_pure(f: fn() -> Unit) -> Unit does IO
   fn returns_async() -> Unit does Async
+  fn prints() -> Unit does Console
 }
 
 fn wait() -> Unit does Async { Async.sleep(Duration.millis(1)) }
@@ -136,9 +138,9 @@ fn main() -> Unit does IO { take_pure(wait) }
         outcome.errors
     );
     assert!(
-        outcome
-            .errors
-            .contains("error[FFI-22]: a foreign function can have only the effect `IO`"),
+        outcome.errors.contains(
+            "error[FFI-22]: a foreign function can have only the effects `IO` and `Async`"
+        ),
         "{}",
         outcome.errors
     );

@@ -124,3 +124,11 @@ extern "js" from "./page.js" {
   fn not_given[T]() -> fn() -> T does () does ()
   fn back_to_it[T]() -> fn(T) -> Unit does () does ()
 }
+----
+import std/async with Async
+extern "js" from "./page.js" {
+  fn next() -> i32 does Async
+  fn waits_for(f: fn() -> Unit does Async) -> Unit does Async
+  fn returns_waiting() -> fn() -> i32 does Async does Async
+}
+fn twice() -> i32 does Async { next() + next() }

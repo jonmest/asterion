@@ -123,6 +123,9 @@ fn declarations(program: &Program, shared: &Shared, folders: &[String]) -> Strin
         text.push_str(&foreign::import(function, shared, folder));
     }
     text.push_str(RUNTIME);
+    for function in &program.foreign {
+        text.push_str(&foreign::mark(function, shared));
+    }
     for function in &program.functions {
         for waiting in shared.waiting.function_versions(function.id) {
             text.push('\n');

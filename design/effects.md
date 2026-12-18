@@ -51,7 +51,7 @@ The system handles these effects when a program runs. "Yes" means that the effec
 | `Net` | Network connections | yes | HTTP and WebSocket only | yes | deferred | `Async`, because an answer takes time (`decisions/0014-handlers-in-javascript.md`) |
 | `Process` | Starting other programs | yes | no | yes | deferred | `Async` |
 | `Async` | Tasks, channels, and timers | yes | yes | yes | deferred | `later/tasks.md` |
-| `IO` | Calls to foreign code | yes | yes | yes | partial | Results of foreign functions, and C (`later/foreign-code.md`) |
+| `IO` | Calls to foreign code | yes | yes | yes | partial | C (`later/foreign-code.md`); a foreign function with `Async` waits for its promise (`FFI-12`) |
 
 `PRG-06` lists all of them except `Async` and `Process`, which are only in `later/`.
 
@@ -102,6 +102,7 @@ The system handles these effects when a program runs. "Yes" means that the effec
 | | Channels and replies | `channel`, `send`, `receive`, `close`, `reply` | `EFF-23`, `EFF-42` | deferred | The same |
 | | Cancel long calculations | `check` | `EFF-36` | deferred | The same |
 | `IO` | Mark calls to C and JavaScript | none (`PRG-08`) | `FFI-01` to `FFI-04` | partial | The same as above |
+| | Wait for a promise of JavaScript | none | `FFI-12` | done | Not for a function that comes from JavaScript, and not under `async.simulate` |
 | | Functions that JavaScript calls, with the handlers around the call that passed them | | `FFI-27` | partial | Not with `Async`, and not with a type parameter for effects in the row of an `extern` declaration |
 
 ## 5. Other Effects of the Standard Library

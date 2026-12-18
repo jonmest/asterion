@@ -26,6 +26,8 @@ pub struct Foreign {
     pub result: Shape,
     /// The shapes of the types that contain themselves, which [`Shape::Defined`] refers to.
     pub defined: Vec<Shape>,
+    /// Whether it returns a promise, which a call waits for (FFI-12).
+    pub waits: bool,
 }
 
 /// A variant of a type, which is an object with its name in `tag` in foreign code.

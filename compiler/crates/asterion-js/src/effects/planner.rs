@@ -355,6 +355,7 @@ fn index(program: &Program, async_effect: ItemId) -> WaitingIndex {
         waiting_handled,
         chosen,
     }
+    .with_foreign(&program.foreign)
 }
 
 /// The waiting copy of `main` when any of its real system handlers must wait (PRG-11, PRG-13,

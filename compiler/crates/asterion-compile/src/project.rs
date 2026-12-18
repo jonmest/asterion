@@ -330,11 +330,8 @@ impl Project<'_> {
         let text = |name| self.text(name);
         let shapes = asterion_check::shapes_of_foreign(id, &declaration.signature, context);
         // Without them, the declaration has a mistake, and the program is not built.
-        let shapes = shapes.unwrap_or_else(|| asterion_check::ForeignShapes {
-            parameters: vec![asterion_check::Shape::Unchecked; function.parameters.len()],
-            result: asterion_check::Shape::Unchecked,
-            defined: Vec::new(),
-        });
+        let shapes = shapes
+            .unwrap_or_else(|| asterion_check::ForeignShapes::unchecked(function.parameters.len()));
         let all = |shapes: &[asterion_check::Shape]| {
             let shapes = shapes.iter().map(|shape| types::shape(shape, &text));
             shapes.collect::<Vec<_>>()
@@ -351,6 +348,7 @@ impl Project<'_> {
             parameters,
             result,
             defined,
+            waits: shapes.waits,
         })
     }
 

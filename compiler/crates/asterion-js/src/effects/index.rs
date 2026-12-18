@@ -1,6 +1,6 @@
 //! Program-wide waiting-handler index shared by the planner and code generator (EFF-26).
 
-use asterion_core::{Associated, ChosenType, Evidence, Implementation, Member, Ty, Used};
+use asterion_core::{Associated, ChosenType, Evidence, Foreign, Implementation, Member, Ty, Used};
 use asterion_span::{ItemId, UnorderedMap, UnorderedSet};
 
 use crate::effects::rows::{self, MemberMap, ParamWait, RowWait, SignatureInfo};
@@ -31,6 +31,22 @@ pub(crate) struct ChosenTypes {
 }
 
 impl WaitingIndex {
+    /// Adds the foreign functions that wait, which are generators as functions with `Async` are
+    /// (FFI-12).
+    pub(crate) fn with_foreign(mut self, foreign: &[Foreign]) -> Self {
+        let row = Ty::Row(Box::new([Ty::Effect {
+            id: self.async_effect,
+            name: "Async".to_owned(),
+            arguments: Box::default(),
+        }]));
+        let waiting = foreign.iter().filter(|function| function.waits);
+        for function in waiting {
+            let signature = SignatureInfo::new(&[], &row, &[]);
+            self.functions.insert(function.id, signature);
+        }
+        self
+    }
+
     /// Whether `ty` is the standard `Async` effect.
     pub(crate) fn is_async_effect(&self, ty: &Ty) -> bool {
         matches!(ty, Ty::Effect { id, .. } if *id == self.async_effect)

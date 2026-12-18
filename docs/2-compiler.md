@@ -194,6 +194,14 @@ The last line of a program builds the handlers from the effects that `main` name
 `Http`, `HttpServer`, and `Net` always get the handlers that wait. `Files` and reading from `Console` get them only when `main` also names `Async`; otherwise they use functions of the platform that block until they are done.
 The work under these handlers, such as HTTP itself, is the platform's: decision [0020](../design/decisions/0020-borrowed-code-under-the-library.md) says why.
 
+A foreign function whose row has `Async` returns a promise in JavaScript, and becomes a generator in the same way (`[FFI-12]`). It hands its promise to the scheduler, which runs other tasks until the promise is settled, and then checks its value as any result of foreign code. So a page can wake the task that waits for the next click:
+
+```ml
+extern "js" from "./page.js" {
+  fn next_click() -> i32 does IO, Async
+}
+```
+
 An implementation of a **trait** becomes an object with its functions. A function with a bound, such as `fn print[T: Show](x: T)`, gets this object from its caller:
 
 ```js

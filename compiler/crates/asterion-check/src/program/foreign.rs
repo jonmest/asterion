@@ -87,11 +87,14 @@ impl Check<'_, '_> {
     /// use those around the call (FFI-22, FFI-27). `passed` are the effects of these functions.
     fn effects(&mut self, function: &FunctionSignature, passed: &[ItemId]) {
         let mut effects = function.effects.effects.iter();
-        let allowed = |effect: ItemId| self.context.is_io(effect) || passed.contains(&effect);
+        let waits = self.context.async_effect();
+        let allowed = |effect: ItemId| {
+            self.context.is_io(effect) || waits == Some(effect) || passed.contains(&effect)
+        };
         let other = effects.find(|effect| !allowed(effect.effect));
         if let Some(other) = other {
-            let message = "a foreign function can have only the effect `IO` and the effects of the \
-                           functions that it passes to foreign code";
+            let message = "a foreign function can have only the effects `IO` and `Async`, and the \
+                           effects of the functions that it passes to foreign code";
             self.report(SpecRule::FFI_22, other.node, message);
         } else if let Some(variable) = function.effects.variable {
             let generic = self.signature.generics.get(variable.position());
@@ -150,6 +153,21 @@ pub struct ForeignShapes {
     pub result: Shape,
     /// The shapes of the types that contain themselves, which [`Shape::Defined`] refers to.
     pub defined: Vec<Shape>,
+    /// Whether it returns a promise, which the program waits for (FFI-12).
+    pub waits: bool,
+}
+
+impl ForeignShapes {
+    /// Shapes that check nothing, for a declaration with a mistake.
+    #[must_use]
+    pub fn unchecked(parameters: usize) -> Self {
+        Self {
+            parameters: vec![Shape::Unchecked; parameters],
+            result: Shape::Unchecked,
+            defined: Vec::new(),
+            waits: false,
+        }
+    }
 }
 
 /// What the program checks about a foreign function while it runs. `None` if the declaration has a
@@ -175,9 +193,14 @@ pub fn shapes_of_foreign(
         .into_iter()
         .map(|definition| definition.shape);
     let defined = defined.collect::<Option<Vec<_>>>()?;
+    let waits = context.async_effect().is_some_and(|waits| {
+        let mut effects = function.effects.effects.iter();
+        effects.any(|effect| effect.effect == waits)
+    });
     Some(ForeignShapes {
         parameters,
         result,
         defined,
+        waits,
     })
 }

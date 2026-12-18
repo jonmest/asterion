@@ -71,7 +71,7 @@ fn a() -> Unit { let _ = attempt(fn() 1) }
     );
 }
 
-// [FFI-01], [FFI-02], [FFI-04], [FFI-22], [FFI-23]
+// [FFI-01], [FFI-02], [FFI-04], [FFI-12], [FFI-22], [FFI-23]
 #[test]
 fn foreign_code() {
     assert_snapshot!(report(include_str!("../cases/foreign.txt")));

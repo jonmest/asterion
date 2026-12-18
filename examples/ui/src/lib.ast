@@ -31,9 +31,10 @@ pub fn send[Msg](
 extern "js" from "./page.js" {
   /// Makes the page look like `view`.
   fn show[Msg](view: Html[Msg]) -> Unit does IO
-  /// The messages that people sent from the page since the last call, oldest first.
-  fn take[Msg](view: Html[Msg]) -> Array[Msg] does IO
-  /// Puts a message after the ones that `take` gives next.
+  /// The messages that people sent from the page since the last call, oldest first. Waits until
+  /// there is at least one.
+  fn next[Msg](view: Html[Msg]) -> Array[Msg] does IO, Async
+  /// Puts a message after the ones that `next` gives, and wakes it if it waits.
   fn post[Msg](message: Msg) -> Unit does IO
   /// The scheme, name, and port of the page, such as `http://127.0.0.1:8082`.
   fn origin() -> String does IO
@@ -93,21 +94,15 @@ pub fn run[Model, Msg](
     let mut page = view(current)
     show(page)
     scope.start(fn() answer_later(first))
-    // A foreign function cannot wait (`[FFI-22]`), so the page cannot wake this loop when
-    // someone clicks. It looks for new messages 60 times a second instead.
+    // `next` waits until someone uses the page, or a command gives its message (`[FFI-12]`).
     while true {
-      let messages = take(page)
-      if messages.is_empty() {
-        Async.sleep(Duration.millis(16))
-      } else {
-        for message in messages {
-          let (next, cmd) = update(current, message)
-          current = next
-          scope.start(fn() answer_later(cmd))
-        }
-        page = view(current)
-        show(page)
+      for message in next(page) {
+        let (changed, cmd) = update(current, message)
+        current = changed
+        scope.start(fn() answer_later(cmd))
       }
+      page = view(current)
+      show(page)
     }
   })
 }

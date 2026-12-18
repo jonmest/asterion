@@ -9,7 +9,8 @@ use crate::values;
 /// Imports a function of foreign code. The function around it keeps the handlers of the program and
 /// the result to itself, because the foreign function has neither. The functions that foreign code
 /// gets use the handlers of the call (FFI-27). The runtime checks what foreign
-/// code returns, and changes what it gets, with shapes that are made at the first call.
+/// code returns, and changes what it gets, with shapes that are made at the first call. A function
+/// that waits is a generator, which waits for the promise that foreign code returns (FFI-12).
 pub(crate) fn import(function: &Foreign, shared: &Shared, folder: &str) -> String {
     let name = shared.functions.get(&function.id);
     let name = name.map_or("", String::as_str);
@@ -34,11 +35,25 @@ pub(crate) fn import(function: &Foreign, shared: &Shared, folder: &str) -> Strin
     } else {
         format!("{values}, {HANDLERS}")
     };
-    format!(
-        "import {{ {imported} as {name}$js }} from {file};\nlet {name}$border;\nfunction \
-         {name}({parameters}) {{ return $.foreign.call({name}$border ??= {border}, {name}$js, \
-         [{values}], {HANDLERS}); }}\n"
-    )
+    let call = format!("({name}$border ??= {border}, {name}$js, [{values}], {HANDLERS})");
+    let import = format!("import {{ {imported} as {name}$js }} from {file};\nlet {name}$border;\n");
+    if function.waits {
+        format!(
+            "{import}function* {name}({parameters}) {{ return yield* $.foreign.wait{call}; }}\n"
+        )
+    } else {
+        format!("{import}function {name}({parameters}) {{ return $.foreign.call{call}; }}\n")
+    }
+}
+
+/// Marks a foreign function that waits as a generator, after the runtime (FFI-12). Nothing for
+/// another one.
+pub(crate) fn mark(function: &Foreign, shared: &Shared) -> String {
+    let name = shared.functions.get(&function.id);
+    match name {
+        Some(name) if function.waits => format!("$.waiting({name});\n"),
+        Some(_) | None => String::new(),
+    }
 }
 
 /// Shapes as JavaScript.

@@ -33,3 +33,4 @@ export const call_swallowing = (run) => {
 };
 export const call_made = (make) => make()() + make()();
 export const call_failing = (run) => run(1);
+export const answer_soon = (value) => Promise.resolve(value + 1);

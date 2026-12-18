@@ -1724,6 +1724,18 @@ const $ = (() => {
     // and checks what it returns.
     call: (border, run, values, handlers) =>
       callForeign(border, { parameters: border.parameters, result: border.result }, run, values, handlers),
+    // Calls a foreign function that returns a promise, and waits for it while other tasks run
+    // (FFI-12). A value that is not a promise counts as one that is resolved with it, as for
+    // `await`. What a rejected promise gives goes on as an exception of foreign code does.
+    // Cancelling the task drops what the promise is settled with later.
+    wait: function* (border, run, values, handlers) {
+      if (currentTask?.scheduler.isSim) {
+        panic(`the foreign function \`${border.name}\` waits for a promise, which \`async.simulate\` cannot do`);
+      }
+      const promise = callForeign(border, { parameters: border.parameters, result: foreign.any }, run, values, handlers);
+      const value = yield new PromiseWait(Promise.resolve(promise));
+      return returned(border, border.result, value, "resolved its promise with");
+    },
   };
   for (const type of Object.keys(integers)) foreign[type] = foreignInteger(type);
   const resolve = (border, shape) => {

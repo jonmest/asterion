@@ -1,7 +1,9 @@
 // Shows values of the type `Html` in the page, and sends messages when people click.
 
-// The messages that people sent and that `take` has not given yet.
+// The messages that people sent and that `next` has not given yet.
 let inbox = [];
+// Resolves the promise that `next` gave, while the program waits for a message.
+let wake = null;
 
 const setAttributes = (node, html) => {
   const wanted = new Map();
@@ -49,14 +51,27 @@ export const show = (view) => {
   draw(document.getElementById("app"), [view]);
 };
 
-export const take = (_view) => {
+const take = () => {
   const messages = inbox;
   inbox = [];
   return messages;
 };
 
+// The messages that are there, or a promise of the next ones.
+export const next = (_view) => {
+  if (inbox.length > 0) return take();
+  return new Promise((resolve) => {
+    wake = resolve;
+  });
+};
+
 export const post = (message) => {
   inbox.push(message);
+  if (wake !== null) {
+    const resolve = wake;
+    wake = null;
+    resolve(take());
+  }
 };
 
 export const origin = () => globalThis.location.origin;
