@@ -1,0 +1,122 @@
+// The examples of the part "The Network" in `docs/1-language.md`, as tests: a request function
+// with an effect of the program whose handler is around `serve`, and short own handlers of `Http`.
+
+import std/async with Async
+import std/clock with Duration
+import std/http with Http, HttpError, HttpServer, Request, Response
+
+effect Visits {
+  fn next() -> i32
+}
+
+fn answer(request: Request) -> Response does Visits {
+  match request.path() {
+    "/hello" => http.response(200, "hello ${request.query("name").unwrap_or("world")}")
+    "/count" => http.response(200, "visit ${Visits.next()}")
+    _ => http.response(404, "not found")
+  }
+}
+
+fn title(url: String) -> String does Http, Fail[HttpError] {
+  let response = http.get(url)
+  if response.is_ok() { response.text() } else { "no title (${response.status})" }
+}
+
+fn with_visits[T, E](body: fn() -> T does (Visits, E)) -> T does E {
+  let mut visits = 0
+  handle body() {
+    Visits.next() => {
+      visits = visits + 1
+      resume(visits)
+    }
+  }
+}
+
+// Gives `serve` the requests one after another, and records the text of each answer.
+fn with_requests[T, E](
+  urls: Array[String],
+  body: fn() -> T does (HttpServer, E),
+) -> (T, Array[String]) does Async, E {
+  let mut index = 0
+  let mut number = 0
+  let mut answers: Array[String] = []
+  let result = handle body() {
+    HttpServer.listen(address) => resume(Ok(http.server(1, address)))
+    HttpServer.next(server) => {
+      match urls.get(index) {
+        Some(url) => {
+          index = index + 1
+          number = number + 1
+          resume(Ok(http.asked(number, http.request(Get, url), "10.0.0.1:1")))
+        }
+        None => {
+          Async.sleep(Duration.millis(1000))
+          resume(Err(HttpError { url: http.address(server), problem: NoAnswer("no more") }))
+        }
+      }
+    }
+    HttpServer.answer(_, response) => {
+      answers = answers.push((try response.text()).unwrap_or("not text"))
+      resume(Ok(()))
+    }
+    HttpServer.stop(_) => resume(())
+  }
+  (result, answers)
+}
+
+test "the request function is called with a request, without a server" {
+  let (named, plain, missing) = with_visits(fn() {
+    (
+      answer(http.request(Get, "/hello?name=Ada")),
+      answer(http.request(Get, "/hello")),
+      answer(http.request(Get, "/nothing")),
+    )
+  })
+  assert(named.status == 200 && (try named.text()) == Ok("hello Ada"))
+  assert((try plain.text()) == Ok("hello world"))
+  assert(missing.status == 404)
+}
+
+test "a handler around serve keeps its state between requests" {
+  let urls = ["/count", "/hello?name=Ada", "/count"]
+  let outcome: Result[(Option[Unit], Array[String]), HttpError] = async.simulate(fn() {
+    try with_requests(urls, fn() {
+      with_visits(fn() async.timeout(Duration.millis(50), fn() http.serve("127.0.0.1:0", answer)))
+    })
+  })
+  assert(outcome == Ok((None, ["visit 1", "hello Ada", "visit 2"])))
+}
+
+test "an own handler of Http answers 404, and the answer is not a failure" {
+  let found = handle try title("https://example.com/books/2") {
+    Http.open(_) => resume(Ok(http.stream(1, 404, [])))
+    Http.read(_, _) => resume(Ok([]))
+    Http.close(_) => resume(())
+  }
+  assert(found == Ok("no title (404)"))
+}
+
+test "an own handler of Http gives a body once, and then the end" {
+  let mut body = "Dune".to_bytes()
+  let found = handle try title("https://example.com/books/1") {
+    Http.open(_) => resume(Ok(http.stream(1, 200, [])))
+    Http.read(_, _) => {
+      let part = body
+      body = []
+      resume(Ok(part))
+    }
+    Http.close(_) => resume(())
+  }
+  assert(found == Ok("Dune"))
+}
+
+test "an own handler of Http can fail as the network does" {
+  let found = handle try title("https://example.com/books/1") {
+    Http.open(request) => resume(Err(HttpError { url: request.url, problem: NoAnswer("refused") }))
+    Http.read(_, _) => resume(Ok([]))
+    Http.close(_) => resume(())
+  }
+  assert(
+    found == Err(HttpError { url: "https://example.com/books/1", problem: NoAnswer("refused") }),
+  )
+}

@@ -47,4 +47,9 @@ python3 -m http.server 8000 --directory ../examples/counter
 ```
 `examples/cart` is a small shop with a cart, and is started in the same way.
 
+A web server, which then answers `curl 'http://127.0.0.1:8081/hello?name=Ada'` with `hello Ada`:
+```text
+asterion run examples/web_server
+```
+
 `just check` runs all checks and tests. `just tools` installs what they need.

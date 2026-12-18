@@ -44,6 +44,18 @@ Every technical word we use, sorted by where you meet it.
 | **Channel** | A way for tasks to send values to each other, which the language does not have yet |
 | **Mode** | A restriction on how a value is used. There is one: `local`, which means "do not keep it" |
 | **Kept** | A function argument that is still used after the call, such as what happens on a click |
+| **Network** | The connections between programs, also on other computers |
+| **Server** | A program that waits for others to ask it something, and answers |
+| **HTTP** | How browsers and web servers ask and answer. `Http` is the effect that asks, and `HttpServer` the one that answers |
+| **URL** | The address of a page or file on the web: `https://example.com/books/1` |
+| **Request** | What a program sends to a server: a kind such as `Get`, a URL, headers, and a body |
+| **Response** | What a server sends back: a status, headers, and a body |
+| **Status** | The number in a response that says how it went: 200 is fine, 404 is "not found", 500 is "the server failed" |
+| **Header** | A name and a value sent with a request or a response: `content-type: text/plain` |
+| **Body** (of a request) | The data that a request or a response carries |
+| **Address**, **port** | Where a server listens: a computer and a port, as in `127.0.0.1:8080`. The port is the number that tells the servers on one computer apart |
+| **Connection** | A line between two programs, on which both can send bytes. `Net` makes them |
+| **Encrypt** | Change data so that only the other side can read it. HTTPS is HTTP that does this |
 
 ## In the Compiler
 | Word | Meaning |
@@ -71,6 +83,7 @@ Every technical word we use, sorted by where you meet it.
 | **Core** | A smaller form of Asterion that a program is turned into after all checks. Every target starts from it |
 | **Evidence** | How a type implements a trait. A function with a bound gets it from its caller |
 | **Node** | A program that runs JavaScript outside of a browser |
+| **Promise** | A JavaScript value for a result that comes later, such as the answer of `fetch` |
 
 ## In the Project
 | Word | Meaning |

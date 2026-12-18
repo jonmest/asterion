@@ -269,7 +269,97 @@ test "two pages" {
 
 There are no channels between tasks yet.
 
-## 7. `local` and `kept`
+## 7. The Network
+A program asks a web server with the effect `Http`. `http.get` sends a request and gives the response:
+
+```ml
+import std/http with Http, HttpError
+
+fn title(url: String) -> String does Http, Fail[HttpError] {
+  let response = http.get(url)
+  if response.is_ok() { response.text() } else { "no title (${response.status})" }
+}
+
+title("http://127.0.0.1:8000/books/1")   // "Dune"
+title("http://127.0.0.1:8000/books/2")   // "no title (404)"
+title("http://127.0.0.1:9999/books/1")   // fails: `http://127.0.0.1:9999/books/1`: connect ECONNREFUSED 127.0.0.1:9999
+```
+
+A server that says 404 has still answered, so this is not a failure. `is_ok` says whether the status is from 200 to 299, and `text` reads the body as text. `http.get` fails with an `HttpError` only when no answer came.
+
+A request waits, so several can run at once, with the tools of part 6. This asks for all pages at once, and gives `None` if they take longer than two seconds:
+
+```ml
+fn load_all(urls: Array[String]) -> Option[Array[Response]] does Http, Async, Fail[HttpError] {
+  async.timeout(Duration.seconds(2), fn() {
+    async.scope(fn(s) {
+      let tasks = urls.map(fn(url) s.spawn(fn() http.get(url)))
+      tasks.map(fn(task) task.wait())
+    })
+  })
+}
+```
+
+A web server is the effect `HttpServer`. `http.serve` answers each request with an ordinary function, in a task of its own, so a slow request does not hold up the others:
+
+```ml
+fn answer(request: Request) -> Response {
+  match request.path() {
+    "/hello" => http.response(200, "hello ${request.query("name").unwrap_or("world")}")
+    _ => http.response(404, "not found")
+  }
+}
+
+fn main() -> Unit does HttpServer, Async, Fail[HttpError] {
+  http.serve("127.0.0.1:8080", answer)
+}
+```
+
+`path` is the part of the URL before `?`, and `query` reads one value after it. `curl 'http://127.0.0.1:8080/hello?name=Ada'` then gives `hello Ada`. If the function fails, that request gets status 500, the failure is written to the error output, and the server goes on. The type of `serve` still names the failure, so `main` has to name it too.
+
+A test calls `answer` itself, without a server. Code that asks servers is tested with an own handler of `Http`: `open` gives the status, `read` the body in parts and then an empty array, and `close` ends the request. `open` and `read` can fail, so their clauses resume with a `Result`:
+
+```ml
+test "hello greets by name" {
+  let response = answer(http.request(Get, "/hello?name=Ada"))
+  assert((try response.text()) == Ok("hello Ada"))
+}
+
+test "a missing book has no title" {
+  let found = handle try title("https://example.com/books/2") {
+    Http.open(_) => resume(Ok(http.stream(1, 404, [])))
+    Http.read(_, _) => resume(Ok([]))
+    Http.close(_) => resume(())
+  }
+  assert(found == Ok("no title (404)"))
+}
+```
+
+What a server remembers between requests comes from an effect. Its handler is around `serve`, so every request asks the same handler. The answers here are `visit 1`, `visit 2`, and so on. A test gives `count` its own handler of `Visits`, and a real program could give one that uses a database. `examples/web_server` is a whole server like this, with its tests:
+
+```ml
+effect Visits { fn next() -> i32 }
+
+fn count(_request: Request) -> Response does Visits {
+  http.response(200, "visit ${Visits.next()}")
+}
+
+fn main() -> Unit does HttpServer, Async, Fail[HttpError] {
+  let mut visits = 0
+  handle http.serve("127.0.0.1:8080", count) {
+    Visits.next() => {
+      visits = visits + 1
+      resume(visits)
+    }
+  }
+}
+```
+
+`Net` is lower: a connection that carries bytes from one program to another, without HTTP. `net.serve` calls a function with each connection in a task of its own, `net.read_line` and `net.write_text` read and write lines, and `Net.close` ends the connection. `examples/echo_server` sends back every line it gets, and tests this with an own handler of `Net`.
+
+Not there yet: a server cannot encrypt, so one that the world can reach stands behind a program that does. A server gets each request body whole, at most 16 MB, and sends each response whole. A program in a browser can ask servers, but cannot be one: `serve` fails there with `NotAllowed`.
+
+## 8. `local` and `kept`
 You may never write these words yourself, but you will see them in libraries.
 
 **`local` means: use it, but do not keep it.**
@@ -297,7 +387,7 @@ Some functions have to keep it. They write `kept`:
 fn button(text: String, on_click: kept fn() -> Unit) -> Button
 ```
 
-## 8. JSON
+## 9. JSON
 `deriving (Encode, Decode)` lets values of a type be written as JSON and read from it. `Codec` stands for both.
 
 ```ml
@@ -323,7 +413,7 @@ pub fn parse(text: String) -> Email does Fail[String] {
 
 Money is calculated with `Decimal` from `std/decimal`, which is exact: `0.1 + 0.2 == 0.3`.
 
-## 9. Packages
+## 10. Packages
 A package is a folder with `asterion.toml` and the modules in `src/`. Names come from other modules with `import`:
 
 ```ml
@@ -368,4 +458,6 @@ adapters = { modules = ["adapters"], uses = ["domain", "app"], foreign = true }
 ```
 
 ## What Is Missing
-Remote calls and a place that all packages are published to. They are ideas for later, in [`design/later/`](../design/later).
+Channels between tasks, which are the next step of [the plan](../design/plan.md). A web server that encrypts, or that reads or sends a body in parts. A server in a browser.
+
+Remote calls between two programs, and a place that all packages are published to. They are ideas for later, in [`design/later/`](../design/later).

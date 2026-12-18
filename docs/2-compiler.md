@@ -188,6 +188,12 @@ A function with a row variable, such as `map`, is compiled both ways, and each c
 A `handle` or `try` around code that waits is a generator too, and `defer` becomes `finally`, so a task that is cancelled from outside still runs it.
 Decision [0021](../design/decisions/0021-functions-that-wait-in-javascript.md) says why.
 
+The system effects that wait, such as `Http`, `HttpServer`, `Net`, and `Async.sleep`, are handlers in `runtime.js` as well.
+An operation of theirs is a generator that gives the runtime a **promise** of the platform, such as the one that `fetch` or `node:http` returns. The scheduler of the runtime runs other tasks meanwhile, and continues the task when the promise is done. Cancelling the task stops what the promise waits for.
+The last line of a program builds the handlers from the effects that `main` names, and uses `$.startWaiting` instead of `$.start` when `main` waits.
+`Http`, `HttpServer`, and `Net` always get the handlers that wait. `Files` and reading from `Console` get them only when `main` also names `Async`; otherwise they use functions of the platform that block until they are done.
+The work under these handlers, such as HTTP itself, is the platform's: decision [0020](../design/decisions/0020-borrowed-code-under-the-library.md) says why.
+
 An implementation of a **trait** becomes an object with its functions. A function with a bound, such as `fn print[T: Show](x: T)`, gets this object from its caller:
 
 ```js
