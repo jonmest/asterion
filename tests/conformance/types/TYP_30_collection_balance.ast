@@ -1,0 +1,178 @@
+fn check_map(map: Map[i32, i32], expected: Array[i32]) -> Unit {
+  assert(map.len() == expected.len())
+  assert(map.keys() == expected)
+  for key in expected {
+    assert(map.get(key) == Some(key * 10))
+  }
+}
+
+fn check_set(set: Set[i32], expected: Array[i32]) -> Unit {
+  assert(set.len() == expected.len())
+  assert(set.to_array() == expected)
+  for key in expected {
+    assert(set.contains(key))
+  }
+}
+
+fn map_from(keys: Array[i32]) -> Map[i32, i32] {
+  let mut map: Map[i32, i32] = Map.new()
+  for key in keys {
+    map = map.insert(key, key * 10)
+  }
+  map
+}
+
+fn set_from(keys: Array[i32]) -> Set[i32] {
+  let mut set: Set[i32] = Set.new()
+  for key in keys {
+    set = set.insert(key)
+  }
+  set
+}
+
+fn ascending(from: i32, to: i32) -> Array[i32] {
+  let mut items: Array[i32] = []
+  let mut number = from
+  while number < to {
+    items = items.concat([number])
+    number = number + 1
+  }
+  items
+}
+
+test "a map and a set keep their order when keys rise" {
+  let keys = [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    31,
+    32,
+  ]
+  check_map(map_from(keys), keys)
+  check_set(set_from(keys), keys)
+}
+
+test "a map and a set keep their order when keys fall" {
+  let keys = [
+    32,
+    31,
+    30,
+    29,
+    28,
+    27,
+    26,
+    25,
+    24,
+    23,
+    22,
+    21,
+    20,
+    19,
+    18,
+    17,
+    16,
+    15,
+    14,
+    13,
+    12,
+    11,
+    10,
+    9,
+    8,
+    7,
+    6,
+    5,
+    4,
+    3,
+    2,
+    1,
+  ]
+  let expected = ascending(1, 33)
+  check_map(map_from(keys), expected)
+  check_set(set_from(keys), expected)
+}
+
+test "a map and a set turn twice when keys need a double rotation" {
+  check_map(map_from([3, 1, 2]), [1, 2, 3])
+  check_set(set_from([3, 1, 2]), [1, 2, 3])
+  check_map(map_from([1, 3, 2]), [1, 2, 3])
+  check_set(set_from([1, 3, 2]), [1, 2, 3])
+}
+
+test "a map and a set keep their order after a longer mixed order" {
+  let keys = [50, 20, 60, 10, 30, 25]
+  let expected = [10, 20, 25, 30, 50, 60]
+  check_map(map_from(keys), expected)
+  check_set(set_from(keys), expected)
+}
+
+test "removing keys from the small end of a large map keeps the rest in order" {
+  let mut map = map_from(ascending(0, 240))
+  for key in 0..10 {
+    map = map.remove(key)
+  }
+  assert(map.len() == 230)
+  assert(map.keys() == ascending(10, 240))
+}
+
+test "removing keys from the large end of a large map keeps the rest in order" {
+  let mut map = map_from(ascending(0, 240))
+  for key in 230..240 {
+    map = map.remove(key)
+  }
+  assert(map.len() == 230)
+  assert(map.keys() == ascending(0, 230))
+}
+
+test "removing a middle key with two children from a large map keeps the rest in order" {
+  let mut map = map_from(ascending(0, 240))
+  map = map.remove(119)
+  assert(map.len() == 239)
+  assert(map.keys() == ascending(0, 119).concat(ascending(120, 240)))
+}
+
+test "a removed key can be added again and a missing key changes nothing" {
+  let map = map_from([10, 20, 30, 40, 50])
+  let removed = map.remove(30)
+  assert(removed.len() == 4 && removed.get(30) == None)
+  let added = removed.insert(30, 300)
+  assert(added.len() == 5 && added.get(30) == Some(300))
+  assert(added.keys() == [10, 20, 30, 40, 50])
+  let missing = map.remove(99)
+  assert(missing.len() == 5 && missing == map && missing.keys() == [10, 20, 30, 40, 50])
+
+  let set = set_from([10, 20, 30, 40, 50])
+  let fewer = set.remove(30)
+  assert(fewer.len() == 4 && !fewer.contains(30))
+  let again = fewer.insert(30)
+  assert(again.len() == 5 && again.to_array() == [10, 20, 30, 40, 50])
+  let absent = set.remove(99)
+  assert(absent.len() == 5 && absent == set)
+}

@@ -1,0 +1,67 @@
+import programs/value_source
+
+trait Doubled { fn doubled(self) -> i32 }
+
+impl Doubled for i32 {
+  fn doubled(self) -> i32 { self * 2 }
+}
+
+fn through_trait[T: Doubled](value: T) -> i32 { value.doubled() }
+
+type Pair = { left: i32, right: i32 } deriving (Eq, Ord, Debug)
+
+let direct_value: i32 = value_source.base + 1
+
+let value_from_function_of_module: i32 = value_source.plus_one(value_source.base)
+
+let remote_trait_value: i32 = value_source.through_bonus(10)
+
+let doubled_value: i32 = 21.doubled()
+
+let generic_trait_value: i32 = through_trait(10)
+
+let derived_comparison: Bool = Pair { left: 1, right: 2 } < Pair { left: 1, right: 3 }
+
+let derived_debug: String = Pair { left: 1, right: 2 }.debug()
+
+fn use_twice(action: fn(i32) -> i32) -> i32 { action(action(3)) }
+
+let increment: fn(i32) -> i32 = |number| number + 1
+
+let scaled: fn(i32) -> i32 = |number| number * scale
+
+let scale: i32 = 4
+
+let total_price: i32 = add_fee(30)
+
+fn add_fee(price: i32) -> i32 { price + fee }
+
+let fee: i32 = 7
+
+let first: i32 = second + third
+
+let second: i32 = third * 2
+
+let third: i32 = 4
+
+test "a value can use a value of another module" {
+  assert(direct_value == 42 && value_from_function_of_module == 42)
+}
+
+test "a value can be calculated through a trait function" {
+  assert(doubled_value == 42 && generic_trait_value == 20 && remote_trait_value == 51)
+  assert(derived_comparison && derived_debug == "Pair { left: 1, right: 2 }")
+}
+
+test "a value can be a closure and be called later" {
+  assert(increment(2) == 3 && scaled(3) == 12)
+  assert(use_twice(increment) == 5)
+}
+
+test "a value can use a function that uses another value" {
+  assert(total_price == 37)
+}
+
+test "values can be written in the opposite order of their use" {
+  assert(first == 12 && second == 8 && third == 4)
+}
