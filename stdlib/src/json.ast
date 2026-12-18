@@ -81,17 +81,23 @@ pub fn field(json: Json, name: String) -> Option[Json] {
 pub trait Encode {
   fn encode(self) -> Json
 
-  /// Whether the JSON of every value of the type is a string, so that it can be the name of a
-  /// field. A `Map` with such keys becomes an object.
+  /// Whether the type is `String`, or an opaque type around it, so that a value can be the name of
+  /// a field. A `Map` with such keys becomes an object.
   fn is_text() -> Bool { false }
+
+  /// Whether `null` is the JSON of a value of the type. An `Option` of such a type cannot use
+  /// `null` for `None` alone, so it writes `Some(x)` as `{"some": x}`.
+  fn can_be_null() -> Bool { false }
 }
 
 /// Types whose values can be read from JSON (TYP-26).
 pub trait Decode {
   fn decode(json: Json) -> Self does Fail[DecodeError]
 
-  /// Whether `null` is the JSON of a value of the type. An `Option` of such a type cannot use
-  /// `null` for `None` alone, so it writes `Some(x)` as `{"some": x}`.
+  /// The same as `Encode.is_text`.
+  fn is_text() -> Bool { false }
+
+  /// The same as `Encode.can_be_null`.
   fn can_be_null() -> Bool { false }
 }
 
@@ -357,12 +363,10 @@ impl Decode for String {
       other => expected("a string", other)
     }
   }
-}
-
-impl Encode for Char {
-  fn encode(self) -> Json { Text("${self}") }
   fn is_text() -> Bool { true }
 }
+
+impl Encode for Char { fn encode(self) -> Json { Text("${self}") } }
 
 impl Decode for Char {
   fn decode(json: Json) -> Self does Fail[DecodeError] {
@@ -378,7 +382,10 @@ impl Decode for Char {
   }
 }
 
-impl Encode for Unit { fn encode(self) -> Json { Null } }
+impl Encode for Unit {
+  fn encode(self) -> Json { Null }
+  fn can_be_null() -> Bool { true }
+}
 
 impl Decode for Unit {
   fn decode(json: Json) -> Self does Fail[DecodeError] {
@@ -390,10 +397,7 @@ impl Decode for Unit {
   fn can_be_null() -> Bool { true }
 }
 
-impl Encode for Decimal {
-  fn encode(self) -> Json { Text("${self}") }
-  fn is_text() -> Bool { true }
-}
+impl Encode for Decimal { fn encode(self) -> Json { Text("${self}") } }
 
 impl Decode for Decimal {
   fn decode(json: Json) -> Self does Fail[DecodeError] {
@@ -407,7 +411,10 @@ impl Decode for Decimal {
   }
 }
 
-impl Encode for Json { fn encode(self) -> Json { self } }
+impl Encode for Json {
+  fn encode(self) -> Json { self }
+  fn can_be_null() -> Bool { true }
+}
 
 impl Decode for Json {
   fn decode(json: Json) -> Self does Fail[DecodeError] { json }
@@ -418,12 +425,11 @@ impl[T: Encode] Encode for Option[T] {
   fn encode(self) -> Json {
     match self {
       None => Null
-      Some(value) => {
-        let json = value.encode()
-        if json == Null { Object([("some", json)]) } else { json }
-      }
+      Some(value) if T.can_be_null() => Object([("some", value.encode())])
+      Some(value) => value.encode()
     }
   }
+  fn can_be_null() -> Bool { true }
 }
 
 impl[T: Decode] Decode for Option[T] {
@@ -513,12 +519,13 @@ impl[K: Decode + Ord, V: Decode] Decode for Map[K, V] {
   fn decode(json: Json) -> Self does Fail[DecodeError] {
     let mut map: Map[K, V] = Map.new()
     match json {
-      Object(fields) => {
+      Object(fields) if K.is_text() => {
         for (name, value) in fields {
           let key: K = inside(name, fn() K.decode(Text(name)))
           map = map.insert(key, inside(name, fn() V.decode(value)))
         }
       }
+      other if K.is_text() => expected("an object", other)
       other => {
         let entries: Array[(K, V)] = Decode.decode(other)
         for (key, value) in entries {
@@ -583,7 +590,8 @@ fn space(text: Array[Char], at: usize) -> usize {
 
 /// Reads the value that starts at `at`, and says where it ends.
 fn value(text: Array[Char], at: usize, depth: usize) -> (Json, usize) does Fail[DecodeError] {
-  if depth > deepest() {
+  let is_open = text.get(at) == Some('[') || text.get(at) == Some('{')
+  if is_open && depth >= deepest() {
     wrong(at, "lists and objects are more than ${deepest()} deep")
   }
   match text.get(at) {
@@ -811,6 +819,8 @@ fn reversed[T](items: List[T]) -> Array[T] {
 fn number_text(number: f64) -> String {
   if !number.is_finite() {
     "null"
+  } else if number == 0.0 && 1.0 / number < 0.0 {
+    "-0"
   } else if number == number.trunc() && number.abs() < 1e15 {
     match number.try_to_i64() {
       Some(whole) => "${whole}"

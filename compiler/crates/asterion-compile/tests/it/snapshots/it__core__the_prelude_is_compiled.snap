@@ -1943,6 +1943,8 @@ fn field(#0 json: Json, #1 name: String) match #0 {
   (Null{} | Boolean{_0: _} | Number{_0: _} | Text{_0: _} | List{_0: _}) => Option[Json].None { }
 }
 fn Encode.is_text[Self: Encode]() false
+fn Encode.can_be_null[Self: Encode]() false
+fn Decode.is_text[Self: Decode]() false
 fn Decode.can_be_null[Self: Decode]() false
 fn encode_text[T: Encode](#0 value: T) to_text(encode[T] by {#0}(#0))
 fn decode_text[T: Decode](#0 text: String) does Fail[DecodeError] decode[T] by {#0}(parse(#0))
@@ -2082,8 +2084,8 @@ fn impl Decode for String.decode(#0 json: Json) does Fail[DecodeError] match #0 
   Text{_0: #1 text: String} => #1
   #2 other: Json => expected[String]("a string", #2)
 }
+fn impl Decode for String.is_text() true
 fn impl Encode for Char.encode(#0 self: Char) Json.Text { _0: join(Char.text(#0)) }
-fn impl Encode for Char.is_text() true
 fn impl Decode for Char.decode(#0 json: Json) does Fail[DecodeError] {
   let #3 characters: Array[Char] = match #0 {
     Text{_0: #1 text: String} => chars(#1)
@@ -2095,13 +2097,13 @@ fn impl Decode for Char.decode(#0 json: Json) does Fail[DecodeError] {
   }
 }
 fn impl Encode for Unit.encode(#0 self: Unit) Json.Null { }
+fn impl Encode for Unit.can_be_null() true
 fn impl Decode for Unit.decode(#0 json: Json) does Fail[DecodeError] match #0 {
   Null{} => ()
   #1 other: Json => expected[Unit]("null", #1)
 }
 fn impl Decode for Unit.can_be_null() true
 fn impl Encode for Decimal.encode(#0 self: Decimal) Json.Text { _0: join(impl Display for Decimal.display(#0)) }
-fn impl Encode for Decimal.is_text() true
 fn impl Decode for Decimal.decode(#0 json: Json) does Fail[DecodeError] match #0 {
   Text{_0: #1 digits: String} => match try #2 handler: Fail[ParseError] parse(#1) with #2 {
     Ok{_0: #3 number: Decimal} => #3
@@ -2110,18 +2112,15 @@ fn impl Decode for Decimal.decode(#0 json: Json) does Fail[DecodeError] match #0
   #4 other: Json => expected[Decimal]("a string with a number", #4)
 }
 fn impl Encode for Json.encode(#0 self: Json) #0
+fn impl Encode for Json.can_be_null() true
 fn impl Decode for Json.decode(#0 json: Json) does Fail[DecodeError] #0
 fn impl Decode for Json.can_be_null() true
 fn impl Encode for Option[T].encode[T: Encode](#0 self: Option[T]) match #0 {
   None{} => Json.Null { }
-  Some{_0: #1 value: T} => {
-    let #2 json: Json = encode[T] by {#0}(#1)
-    match impl Eq for Json.eq(#2, Json.Null { }) {
-      true => Json.Object { _0: Array[(String, Json)].of(("some", #2)) }
-      false => #2
-    }
-  }
+  Some{_0: #1 value: T} if can_be_null[T] by {#0}() => Json.Object { _0: Array[(String, Json)].of(("some", encode[T] by {#0}(#1))) }
+  Some{_0: #2 value: T} => encode[T] by {#0}(#2)
 }
+fn impl Encode for Option[T].can_be_null[T: Encode]() true
 fn impl Decode for Option[T].decode[T: Decode](#0 json: Json) does Fail[DecodeError] match impl Eq for Json.eq(#0, Json.Null { }) {
   true => Option[T].None { }
   false => match can_be_null[T] by {#0}() {
@@ -2190,7 +2189,7 @@ fn impl Encode for Map[K,V].encode[K: Encode, V: Encode](#0 self: Map[K, V]) mat
 fn impl Decode for Map[K,V].decode[K: Decode + Ord, V: Decode](#0 json: Json) does Fail[DecodeError] {
   let mut #1 map: Map[K, V] = new[K, V]()
   match #0 {
-    Object{_0: #2 fields: Array[(String, Json)]} => {
+    Object{_0: #2 fields: Array[(String, Json)]} if is_text[K] by {#0}() => {
       let #3 items: Array[(String, Json)] = #2
       let mut #4 state: usize = impl Iter for Array[T].start[(String, Json)](#3)
       loop0 match impl Iter for Array[T].next[(String, Json)](#3, #4) {
@@ -2205,16 +2204,17 @@ fn impl Decode for Map[K,V].decode[K: Decode + Ord, V: Decode](#0 json: Json) do
         _ => break loop0
       }
     }
-    #9 other: Json => {
-      let #10 entries: Array[(K, V)] = impl Decode for Array[T].decode[(K, V)] by {impl Decode for (A,B)[K, V] by {#0, #2}}(#9)
+    #9 other: Json if is_text[K] by {#0}() => expected[Unit]("an object", #9)
+    #10 other: Json => {
+      let #11 entries: Array[(K, V)] = impl Decode for Array[T].decode[(K, V)] by {impl Decode for (A,B)[K, V] by {#0, #2}}(#10)
       {
-        let #11 items: Array[(K, V)] = #10
-        let mut #12 state: usize = impl Iter for Array[T].start[(K, V)](#11)
-        loop1 match impl Iter for Array[T].next[(K, V)](#11, #12) {
-          Some{_0: ((#14 key: K, #15 value: V), #13 next: usize)} => {
-            #12 = #13
+        let #12 items: Array[(K, V)] = #11
+        let mut #13 state: usize = impl Iter for Array[T].start[(K, V)](#12)
+        loop1 match impl Iter for Array[T].next[(K, V)](#12, #13) {
+          Some{_0: ((#15 key: K, #16 value: V), #14 next: usize)} => {
+            #13 = #14
             {
-              #1 = insert[K, V] by {#1}(#1, #14, #15)
+              #1 = insert[K, V] by {#1}(#1, #15, #16)
               ()
             }
           }
@@ -2266,7 +2266,14 @@ fn space(#0 text: Array[Char], #1 at: usize) {
   #2
 }
 fn value(#0 text: Array[Char], #1 at: usize, #2 depth: usize) does Fail[DecodeError] {
-  match usize.greater(#2, deepest()) {
+  let #3 is_open: Bool = match impl Eq for Option[T].eq[Char] by {impl Eq for Char}(get[Char](#0, #1), Option[Char].Some { _0: '[' }) {
+    true => true
+    false => impl Eq for Option[T].eq[Char] by {impl Eq for Char}(get[Char](#0, #1), Option[Char].Some { _0: '{' })
+  }
+  match match #3 {
+    true => usize.greater_or_equal(#2, deepest())
+    false => false
+  } {
     true => wrong[Unit](#1, join("lists and objects are more than ", usize.text(deepest()), " deep"))
     false => ()
   }
@@ -2276,8 +2283,8 @@ fn value(#0 text: Array[Char], #1 at: usize, #2 depth: usize) does Fail[DecodeEr
     Some{_0: 't'} => (Json.Boolean { _0: true }, word(#0, #1, "true"))
     Some{_0: 'f'} => (Json.Boolean { _0: false }, word(#0, #1, "false"))
     Some{_0: '"'} => {
-      let (#3 string: String, #4 end: usize) = string(#0, usize.add(#1, 1usize))
-      (Json.Text { _0: #3 }, #4)
+      let (#4 string: String, #5 end: usize) = string(#0, usize.add(#1, 1usize))
+      (Json.Text { _0: #4 }, #5)
     }
     Some{_0: '['} => list(#0, usize.add(#1, 1usize), #2)
     Some{_0: '{'} => object(#0, usize.add(#1, 1usize), #2)
@@ -2556,15 +2563,21 @@ fn reversed[T](#0 items: List[T]) {
 }
 fn number_text(#0 number: f64) match not(is_finite(#0)) {
   true => "null"
-  false => match match f64.equal(#0, trunc(#0)) {
-    true => f64.less(abs(#0), 1000000000000000.0f64)
+  false => match match f64.equal(#0, 0.0f64) {
+    true => f64.less(f64.divide(1.0f64, #0), 0.0f64)
     false => false
   } {
-    true => match try_to_i64(#0) {
-      Some{_0: #1 whole: i64} => join(i64.text(#1))
-      None{} => join(f64.text(#0))
+    true => "-0"
+    false => match match f64.equal(#0, trunc(#0)) {
+      true => f64.less(abs(#0), 1000000000000000.0f64)
+      false => false
+    } {
+      true => match try_to_i64(#0) {
+        Some{_0: #1 whole: i64} => join(i64.text(#1))
+        None{} => join(f64.text(#0))
+      }
+      false => join(f64.text(#0))
     }
-    false => join(f64.text(#0))
   }
 }
 fn quoted(#0 text: String) {
@@ -3919,192 +3932,240 @@ impl Display for DecodeError {
 impl Encode for i8 {
   encode = impl Encode for i8.encode
   is_text = Encode.is_text[i8] by {own}
+  can_be_null = Encode.can_be_null[i8] by {own}
 }
 impl Decode for i8 {
   decode = impl Decode for i8.decode
+  is_text = Decode.is_text[i8] by {own}
   can_be_null = Decode.can_be_null[i8] by {own}
 }
 impl Encode for i16 {
   encode = impl Encode for i16.encode
   is_text = Encode.is_text[i16] by {own}
+  can_be_null = Encode.can_be_null[i16] by {own}
 }
 impl Decode for i16 {
   decode = impl Decode for i16.decode
+  is_text = Decode.is_text[i16] by {own}
   can_be_null = Decode.can_be_null[i16] by {own}
 }
 impl Encode for i32 {
   encode = impl Encode for i32.encode
   is_text = Encode.is_text[i32] by {own}
+  can_be_null = Encode.can_be_null[i32] by {own}
 }
 impl Decode for i32 {
   decode = impl Decode for i32.decode
+  is_text = Decode.is_text[i32] by {own}
   can_be_null = Decode.can_be_null[i32] by {own}
 }
 impl Encode for u8 {
   encode = impl Encode for u8.encode
   is_text = Encode.is_text[u8] by {own}
+  can_be_null = Encode.can_be_null[u8] by {own}
 }
 impl Decode for u8 {
   decode = impl Decode for u8.decode
+  is_text = Decode.is_text[u8] by {own}
   can_be_null = Decode.can_be_null[u8] by {own}
 }
 impl Encode for u16 {
   encode = impl Encode for u16.encode
   is_text = Encode.is_text[u16] by {own}
+  can_be_null = Encode.can_be_null[u16] by {own}
 }
 impl Decode for u16 {
   decode = impl Decode for u16.decode
+  is_text = Decode.is_text[u16] by {own}
   can_be_null = Decode.can_be_null[u16] by {own}
 }
 impl Encode for u32 {
   encode = impl Encode for u32.encode
   is_text = Encode.is_text[u32] by {own}
+  can_be_null = Encode.can_be_null[u32] by {own}
 }
 impl Decode for u32 {
   decode = impl Decode for u32.decode
+  is_text = Decode.is_text[u32] by {own}
   can_be_null = Decode.can_be_null[u32] by {own}
 }
 impl Encode for usize {
   encode = impl Encode for usize.encode
   is_text = Encode.is_text[usize] by {own}
+  can_be_null = Encode.can_be_null[usize] by {own}
 }
 impl Decode for usize {
   decode = impl Decode for usize.decode
+  is_text = Decode.is_text[usize] by {own}
   can_be_null = Decode.can_be_null[usize] by {own}
 }
 impl Encode for i64 {
   encode = impl Encode for i64.encode
   is_text = Encode.is_text[i64] by {own}
+  can_be_null = Encode.can_be_null[i64] by {own}
 }
 impl Decode for i64 {
   decode = impl Decode for i64.decode
+  is_text = Decode.is_text[i64] by {own}
   can_be_null = Decode.can_be_null[i64] by {own}
 }
 impl Encode for u64 {
   encode = impl Encode for u64.encode
   is_text = Encode.is_text[u64] by {own}
+  can_be_null = Encode.can_be_null[u64] by {own}
 }
 impl Decode for u64 {
   decode = impl Decode for u64.decode
+  is_text = Decode.is_text[u64] by {own}
   can_be_null = Decode.can_be_null[u64] by {own}
 }
 impl Encode for f64 {
   encode = impl Encode for f64.encode
   is_text = Encode.is_text[f64] by {own}
+  can_be_null = Encode.can_be_null[f64] by {own}
 }
 impl Decode for f64 {
   decode = impl Decode for f64.decode
+  is_text = Decode.is_text[f64] by {own}
   can_be_null = Decode.can_be_null[f64] by {own}
 }
 impl Encode for f32 {
   encode = impl Encode for f32.encode
   is_text = Encode.is_text[f32] by {own}
+  can_be_null = Encode.can_be_null[f32] by {own}
 }
 impl Decode for f32 {
   decode = impl Decode for f32.decode
+  is_text = Decode.is_text[f32] by {own}
   can_be_null = Decode.can_be_null[f32] by {own}
 }
 impl Encode for Bool {
   encode = impl Encode for Bool.encode
   is_text = Encode.is_text[Bool] by {own}
+  can_be_null = Encode.can_be_null[Bool] by {own}
 }
 impl Decode for Bool {
   decode = impl Decode for Bool.decode
+  is_text = Decode.is_text[Bool] by {own}
   can_be_null = Decode.can_be_null[Bool] by {own}
 }
 impl Encode for String {
   encode = impl Encode for String.encode
   is_text = impl Encode for String.is_text
+  can_be_null = Encode.can_be_null[String] by {own}
 }
 impl Decode for String {
   decode = impl Decode for String.decode
+  is_text = impl Decode for String.is_text
   can_be_null = Decode.can_be_null[String] by {own}
 }
 impl Encode for Char {
   encode = impl Encode for Char.encode
-  is_text = impl Encode for Char.is_text
+  is_text = Encode.is_text[Char] by {own}
+  can_be_null = Encode.can_be_null[Char] by {own}
 }
 impl Decode for Char {
   decode = impl Decode for Char.decode
+  is_text = Decode.is_text[Char] by {own}
   can_be_null = Decode.can_be_null[Char] by {own}
 }
 impl Encode for Unit {
   encode = impl Encode for Unit.encode
   is_text = Encode.is_text[Unit] by {own}
+  can_be_null = impl Encode for Unit.can_be_null
 }
 impl Decode for Unit {
   decode = impl Decode for Unit.decode
+  is_text = Decode.is_text[Unit] by {own}
   can_be_null = impl Decode for Unit.can_be_null
 }
 impl Encode for Decimal {
   encode = impl Encode for Decimal.encode
-  is_text = impl Encode for Decimal.is_text
+  is_text = Encode.is_text[Decimal] by {own}
+  can_be_null = Encode.can_be_null[Decimal] by {own}
 }
 impl Decode for Decimal {
   decode = impl Decode for Decimal.decode
+  is_text = Decode.is_text[Decimal] by {own}
   can_be_null = Decode.can_be_null[Decimal] by {own}
 }
 impl Encode for Json {
   encode = impl Encode for Json.encode
   is_text = Encode.is_text[Json] by {own}
+  can_be_null = impl Encode for Json.can_be_null
 }
 impl Decode for Json {
   decode = impl Decode for Json.decode
+  is_text = Decode.is_text[Json] by {own}
   can_be_null = impl Decode for Json.can_be_null
 }
 impl Encode for Option[T][T: Encode] {
   encode = impl Encode for Option[T].encode[T] by {#0}
   is_text = Encode.is_text[Option[T]] by {own}
+  can_be_null = impl Encode for Option[T].can_be_null[T] by {#0}
 }
 impl Decode for Option[T][T: Decode] {
   decode = impl Decode for Option[T].decode[T] by {#0}
+  is_text = Decode.is_text[Option[T]] by {own}
   can_be_null = impl Decode for Option[T].can_be_null[T] by {#0}
 }
 impl Encode for Array[T][T: Encode] {
   encode = impl Encode for Array[T].encode[T] by {#0}
   is_text = Encode.is_text[Array[T]] by {own}
+  can_be_null = Encode.can_be_null[Array[T]] by {own}
 }
 impl Decode for Array[T][T: Decode] {
   decode = impl Decode for Array[T].decode[T] by {#0}
+  is_text = Decode.is_text[Array[T]] by {own}
   can_be_null = Decode.can_be_null[Array[T]] by {own}
 }
 impl Encode for List[T][T: Encode] {
   encode = impl Encode for List[T].encode[T] by {#0}
   is_text = Encode.is_text[List[T]] by {own}
+  can_be_null = Encode.can_be_null[List[T]] by {own}
 }
 impl Decode for List[T][T: Decode] {
   decode = impl Decode for List[T].decode[T] by {#0}
+  is_text = Decode.is_text[List[T]] by {own}
   can_be_null = Decode.can_be_null[List[T]] by {own}
 }
 impl Encode for Set[T][T: Encode] {
   encode = impl Encode for Set[T].encode[T] by {#0}
   is_text = Encode.is_text[Set[T]] by {own}
+  can_be_null = Encode.can_be_null[Set[T]] by {own}
 }
 impl Decode for Set[T][T: Decode + Ord] {
   decode = impl Decode for Set[T].decode[T] by {#0, #1}
+  is_text = Decode.is_text[Set[T]] by {own}
   can_be_null = Decode.can_be_null[Set[T]] by {own}
 }
 impl Encode for Map[K,V][K: Encode, V: Encode] {
   encode = impl Encode for Map[K,V].encode[K, V] by {#0, #1}
   is_text = Encode.is_text[Map[K, V]] by {own}
+  can_be_null = Encode.can_be_null[Map[K, V]] by {own}
 }
 impl Decode for Map[K,V][K: Decode + Ord, V: Decode] {
   decode = impl Decode for Map[K,V].decode[K, V] by {#0, #1, #2}
+  is_text = Decode.is_text[Map[K, V]] by {own}
   can_be_null = Decode.can_be_null[Map[K, V]] by {own}
 }
 impl Encode for (A,B)[A: Encode, B: Encode] {
   encode = impl Encode for (A,B).encode[A, B] by {#0, #1}
   is_text = Encode.is_text[(A, B)] by {own}
+  can_be_null = Encode.can_be_null[(A, B)] by {own}
 }
 impl Decode for (A,B)[A: Decode, B: Decode] {
   decode = impl Decode for (A,B).decode[A, B] by {#0, #1}
+  is_text = Decode.is_text[(A, B)] by {own}
   can_be_null = Decode.can_be_null[(A, B)] by {own}
 }
 impl Encode for (A,B,C)[A: Encode, B: Encode, C: Encode] {
   encode = impl Encode for (A,B,C).encode[A, B, C] by {#0, #1, #2}
   is_text = Encode.is_text[(A, B, C)] by {own}
+  can_be_null = Encode.can_be_null[(A, B, C)] by {own}
 }
 impl Decode for (A,B,C)[A: Decode, B: Decode, C: Decode] {
   decode = impl Decode for (A,B,C).decode[A, B, C] by {#0, #1, #2}
+  is_text = Decode.is_text[(A, B, C)] by {own}
   can_be_null = Decode.can_be_null[(A, B, C)] by {own}
 }

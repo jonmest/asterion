@@ -1,0 +1,95 @@
+import std/decimal with Decimal, DecimalError
+import std/number with ParseError
+
+fn exact(text: String) -> Decimal {
+  match try Decimal.parse(text) {
+    Ok(decimal) => decimal
+    Err(_) => panic("${text} is not a number")
+  }
+}
+
+fn is_number(text: String) -> Bool { (try Decimal.parse(text)) != Err(ParseError.NotANumber) }
+
+test "zero and negative zero are the same" {
+  assert(exact("0") == Decimal.zero() && exact("-0") == Decimal.zero())
+  assert(exact("-0") == exact("0") && -Decimal.zero() == Decimal.zero())
+  assert("${exact("-0")}" == "0" && exact("-0").decimal_places() == 0)
+}
+
+test "adding gives a carry across one" {
+  assert(exact("0.05") + exact("0.95") == exact("1"))
+  assert("${exact("0.05") + exact("0.95")}" == "1")
+  assert((exact("0.05") + exact("0.95")).decimal_places() == 0)
+}
+
+test "a carry goes over many digits" {
+  assert(exact("999.999") + exact("0.001") == exact("1000"))
+  assert("${exact("999.999") + exact("0.001")}" == "1000")
+  assert(exact("99999999999999999999") + exact("1") == exact("100000000000000000000"))
+}
+
+test "borrowing goes over many digits" {
+  assert(exact("1") - exact("0.001") == exact("0.999"))
+  assert("${exact("1") - exact("0.001")}" == "0.999")
+  assert(exact("1000") - exact("0.001") == exact("999.999"))
+  assert(exact("100000000000000000000") - exact("1") == exact("99999999999999999999"))
+}
+
+test "a small number minus a larger one is negative" {
+  assert(exact("0.001") - exact("1") == exact("-0.999"))
+  assert(exact("2.5") - exact("10.75") == exact("-8.25"))
+  assert("${exact("0.05") - exact("0.1")}" == "-0.05")
+}
+
+test "negative numbers multiply" {
+  assert(exact("-2.5") * exact("-4") == exact("10"))
+  assert(exact("-1.5") * exact("-2.5") == exact("3.75"))
+  assert(exact("-1.25") * exact("4") == exact("-5"))
+  assert(exact("-7.5") * exact("0") == Decimal.zero())
+}
+
+test "products have many decimal places" {
+  assert(exact("0.001") * exact("0.002") == exact("0.000002"))
+  assert(exact("1.234") * exact("5.678") == exact("7.006652"))
+  assert(exact("0.0001") * exact("0.0001") == exact("0.00000001"))
+  assert((exact("0.125") * exact("0.04")).decimal_places() == 3)
+}
+
+test "very long numbers" {
+  let large = exact("1234567890123456789012345678901234567890")
+  assert("${large}" == "1234567890123456789012345678901234567890")
+  assert("${large + large}" == "2469135780246913578024691357802469135780")
+  assert("${large * exact("9")}" == "11111111011111111101111111110111111111010")
+  assert("${large - exact("1")}" == "1234567890123456789012345678901234567889")
+  assert(large.decimal_places() == 0)
+}
+
+test "numbers with different decimal places have an order" {
+  assert(exact("0.1") > exact("0.09"))
+  assert(exact("2.5") > exact("2.499"))
+  assert(exact("10") > exact("9.9999"))
+  assert(exact("-2.5") < exact("-2.49"))
+  assert(exact("0.001") < exact("0.01"))
+}
+
+test "text with a number of places" {
+  assert((try exact("2.5").with_places(4)) == Ok("2.5000"))
+  assert((try exact("-0.05").with_places(3)) == Ok("-0.050"))
+  assert((try exact("7").with_places(3)) == Ok("7.000"))
+  assert((try Decimal.zero().with_places(2)) == Ok("0.00"))
+  assert((try exact("1.500").with_places(1)) == Ok("1.5"))
+  assert((try exact("1.500").with_places(0)) == Err(DecimalError.TooManyPlaces))
+  assert((try exact("1.234").with_places(2)) == Err(DecimalError.TooManyPlaces))
+}
+
+test "the text of numbers below one" {
+  assert("${exact("0.05")}" == "0.05" && "${exact("0.001")}" == "0.001")
+  assert("${exact("0.0000001")}" == "0.0000001")
+  assert("${exact("-0.05")}" == "-0.05" && "${exact("-0.001")}" == "-0.001")
+  assert("${exact("-0.0000001")}" == "-0.0000001")
+}
+
+test "everything else is not a decimal number" {
+  assert(!is_number("") && !is_number(".") && !is_number("1.") && !is_number(".5"))
+  assert(!is_number("+1") && !is_number("1e3") && !is_number(" 1") && !is_number("--1"))
+}

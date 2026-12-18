@@ -1,0 +1,119 @@
+import std/json with Json
+
+fn read(text: String) -> Json {
+  match try Json.parse(text) {
+    Ok(json) => json
+    Err(error) => panic("${error}")
+  }
+}
+
+fn problem(text: String) -> String {
+  match try Json.parse(text) {
+    Ok(_) => "no problem"
+    Err(error) => "${error}"
+  }
+}
+
+test "every escape is read" {
+  assert(
+    read("\"\\\"\\\\\\/\\b\\f\\n\\r\\t\\u00e5\\uD83D\\uDE00\"")
+      == Json.Text("\"\\/\u{8}\u{c}\n\r\tå😀"),
+  )
+  assert(read("\"å😀\"") == Json.Text("å😀"))
+}
+
+test "a lone surrogate is not a character" {
+  assert(problem("\"\\udc00\"") == "character 3: half of a character, without its other half")
+  assert(
+    problem("\"\\ud83d\\u0041\"") == "character 3: half of a character, without its other half",
+  )
+}
+
+test "control characters cannot be in text" {
+  assert(
+    problem("\"\u{0}\"")
+      == "character 2: a string cannot contain this character. Write it as `\\u00XX`",
+  )
+  assert(
+    problem("\"\u{1}\"")
+      == "character 2: a string cannot contain this character. Write it as `\\u00XX`",
+  )
+  assert(
+    problem("\"a\nb\"")
+      == "character 3: a string cannot contain this character. Write it as `\\u00XX`",
+  )
+  assert(
+    problem("\"a\tb\"")
+      == "character 3: a string cannot contain this character. Write it as `\\u00XX`",
+  )
+  assert(
+    problem("\"a\rb\"")
+      == "character 3: a string cannot contain this character. Write it as `\\u00XX`",
+  )
+}
+
+test "numbers are read and written" {
+  assert(read("-0") == Json.Number(-0.0) && read("-0").to_text() == "-0")
+  assert(read("1e5") == Json.Number(100000.0) && read("1e5").to_text() == "100000")
+  assert(read("1E+5") == Json.Number(100000.0) && read("1E+5").to_text() == "100000")
+  assert(read("1.5e-3") == Json.Number(0.0015) && read("1.5e-3").to_text() == "0.0015")
+}
+
+test "numbers that are not JSON are rejected" {
+  assert(problem("01") == "character 1: a number has no `0` in front")
+  assert(problem("1.") == "character 1: `1.` is not a number")
+  assert(problem(".5") == "character 1: `.5` is not a number")
+  assert(problem("+1") == "character 1: `+1` is not a number")
+  assert(problem("-") == "character 1: `-` is not a number")
+  assert(problem("0x10") == "character 2: there is more text after the value")
+  assert(problem("NaN") == "character 1: this is not a value")
+  assert(problem("Infinity") == "character 1: this is not a value")
+}
+
+test "white space can be anywhere" {
+  let json = read(" \t\r\n { \"a\" : [ 1 ,\n 2 ] } \t ")
+  assert(json == Json.Object([("a", Json.List([Json.Number(1.0), Json.Number(2.0)]))]))
+  assert(json.to_text() == "{\"a\":[1,2]}")
+}
+
+test "empty lists and objects" {
+  assert(read("[ \n ]") == Json.List([]) && read("{ \t }") == Json.Object([]))
+  assert(read("[{}, []]").to_text() == "[{},[]]")
+  assert(read("[]").to_text() == "[]" && read("{}").to_text() == "{}")
+}
+
+test "commas cannot be at the end" {
+  assert(problem("[1,]") == "character 4: this is not a value")
+  assert(problem("{\"a\":1,}") == "character 8: expected the name of a field in `\"`")
+}
+
+test "text after a value is rejected" {
+  assert(problem("true false") == "character 6: there is more text after the value")
+  assert(problem("[] []") == "character 4: there is more text after the value")
+  assert(problem("\"a\" x") == "character 5: there is more text after the value")
+}
+
+test "128 levels are allowed" {
+  assert(problem("${"{\"a\":".repeat(128)}null${"}".repeat(128)}") == "no problem")
+  assert(problem("${"[".repeat(128)}1${"]".repeat(128)}") == "no problem")
+}
+
+test "129 levels of lists are rejected" {
+  assert(problem("${"[".repeat(129)}${"]".repeat(129)}") != "no problem")
+}
+
+test "129 levels of objects are rejected" {
+  assert(problem("${"{\"a\":".repeat(128)}{}${"}".repeat(128)}") != "no problem")
+}
+
+test "a name cannot be in an object twice" {
+  assert(problem("{\"x\":1,\"y\":2,\"x\":3}") == "character 14: the field `x` is there twice")
+  assert(problem("{\"a\":1,\"\\u0061\":2}") == "character 8: the field `a` is there twice")
+}
+
+test "a mixed value is read and written back" {
+  let input = " { \"a\" : [ true , null , -0 , 1e5 , 1.5e-3 , \"x\\n\\t\\\"\\\\\\u0001å😀\" ] , \"b\" : { \"x\" : false } } "
+  let expected =
+    "{\"a\":[true,null,-0,100000,0.0015,\"x\\n\\t\\\"\\\\\\u0001å😀\"],\"b\":{\"x\":false}}"
+  assert(read(input).to_text() == expected)
+}

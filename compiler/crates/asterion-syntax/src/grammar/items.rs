@@ -136,7 +136,7 @@ fn imported_names(p: &mut Parser<'_>) {
             p.expected("a name to import");
         }
         name.complete(p, SyntaxKind::ImportName);
-        if !is_name || !p.eat(SyntaxKind::Comma) {
+        if !is_name || !p.eat_on_line(SyntaxKind::Comma) {
             break;
         }
     }

@@ -18,6 +18,10 @@ import domain/order with *
 import domain/order with Order,
 >>> 1:32 GRM-21 expected a name to import, found the end of the file
 
+import domain/order with Order
+, confirm
+>>> 2:1 GRM-21 expected a declaration, found `,`
+
 import domain/order with
 >>> 1:25 GRM-21 expected a name to import, found the end of the file
 

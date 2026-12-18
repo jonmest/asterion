@@ -14,6 +14,6 @@ test "a name cannot be in an object twice" {
 
 test "lists and objects are at most 128 deep" {
   assert(problem("${"[".repeat(128)}${"]".repeat(128)}") == "no problem")
-  let deeper = problem("${"[".repeat(130)}${"]".repeat(130)}")
-  assert(deeper == "character 130: lists and objects are more than 128 deep")
+  let deeper = problem("${"[".repeat(129)}${"]".repeat(129)}")
+  assert(deeper == "character 129: lists and objects are more than 128 deep")
 }

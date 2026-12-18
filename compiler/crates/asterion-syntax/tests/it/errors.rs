@@ -64,6 +64,7 @@ fn files() {
         "import domain/order.{Order}",
         "import domain/order with *",
         "import domain/order with Order,",
+        "import domain/order with Order\n, confirm",
         "import domain/order with",
         "module a { }",
         "pub impl A for B { }",

@@ -94,7 +94,8 @@ test "an optional value" {
   // `null` alone could not tell `None` from `Some(None)`.
   let inner: Option[Option[i32]] = Some(None)
   let outer: Option[Option[i32]] = None
-  assert(text(inner) == "{\"some\":null}" && text(outer) == "null" && text(Some(Some(1))) == "1")
+  assert(text(inner) == "{\"some\":null}" && text(outer) == "null")
+  assert(text(Some(Some(1))) == "{\"some\":1}")
   assert(back("{\"some\":null}") == Ok(inner) && back("null") == Ok(outer))
   assert(back("{\"some\":1}") == Ok(Some(Some(1))))
   assert(text(Some(())) == "{\"some\":null}" && back("{\"some\":null}") == Ok(Some(())))
