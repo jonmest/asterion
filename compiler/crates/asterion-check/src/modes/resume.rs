@@ -29,8 +29,8 @@ impl Clauses {
     }
 
     /// Whether a variable whose value needs these can hold a value that needs `other`. The
-    /// variable was declared inside of `inside` clauses. Only the innermost of them can call
-    /// `resume` before the variable ends, so the parameters of the others do not count.
+    /// value of the variable ends inside of `inside` clauses. Only the innermost of them can call
+    /// `resume` before that, so the parameters of the others do not count.
     pub(super) fn covers(self, other: Self, inside: usize) -> bool {
         let innermost = inside.saturating_sub(1);
         let outer = Self::bit(innermost) - 1;
@@ -52,6 +52,8 @@ pub(super) struct Resumable {
     is_resumed: bool,
     /// The limit of what `resume` gives: the value of the whole `handle`.
     result: Option<Limit>,
+    /// The scope of the clause. A value with this limit, or a later one, ends inside of it.
+    scope: usize,
 }
 
 impl Values<'_> {
@@ -91,6 +93,7 @@ impl Values<'_> {
                 values.resumable.push(Resumable {
                     is_resumed: false,
                     result,
+                    scope: values.scope(),
                 });
                 let ends = values.this_clause();
                 for parameter in &clause.parameters {
@@ -110,6 +113,16 @@ impl Values<'_> {
         let clause = self.resumable.last_mut()?;
         clause.is_resumed = true;
         clause.result.map(|limit| Limit { node, ..limit })
+    }
+
+    /// How many clauses a value with the limit `own` ends inside of, if it is in a variable that
+    /// was declared inside of `declared` clauses. If the value can leave the innermost of them, as
+    /// the value of its `handle`, it can be used after a `resume` of a clause further out.
+    pub(super) fn ends_inside(&self, own: Limit, declared: usize) -> usize {
+        let innermost = declared.checked_sub(1);
+        let clause = innermost.and_then(|innermost| self.resumable.get(innermost));
+        let stays = clause.is_some_and(|clause| own.scope >= clause.scope);
+        if stays { declared } else { 0 }
     }
 
     /// What a `local` parameter of the clause that is being read needs.

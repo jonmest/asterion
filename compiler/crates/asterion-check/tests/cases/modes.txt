@@ -298,6 +298,19 @@ fn own_parameter_is_fine() -> i32 {
 }
 fn one_of_two(n: local Node) -> Node { match n { all @ Leaf | Wrap(all) => all } }
 fn other_of_two(n: local Node) -> Node { match n { Wrap(all) | all @ Leaf => all } }
+fn outer_parameter_leaves() -> i32 {
+  handle run_outer() {
+    Outer.outer(f) => {
+      let mut count = 0
+      let leaked = handle { run_inner(); |n| n + count } {
+        Inner.a() => { let mut x = |n| n + count; x = f; x }
+        Inner.b() => |n| n + count
+      }
+      let _ = resume(0)
+      leaked(1)
+    }
+  }
+}
 ----
 trait Reader { fn read(local self) -> fn() -> i32 }
 impl Reader for fn() -> i32 { fn read(local self) -> fn() -> i32 { self } }

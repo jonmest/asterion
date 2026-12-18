@@ -415,6 +415,11 @@ impl Values<'_> {
         }
     }
 
+    /// The scope of the code that is being read.
+    pub(super) fn scope(&self) -> usize {
+        self.scope
+    }
+
     /// Something with its own end. A value that may not outlive it cannot be its value (MODE-04).
     pub(super) fn scoped(
         &mut self,

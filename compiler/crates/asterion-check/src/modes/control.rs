@@ -180,8 +180,11 @@ impl Values<'_> {
         // A value that ends at a `resume` does not go into a variable whose value does not: a
         // closure can share the variable.
         let variable = self.variables.get(&local);
-        let inside = variable.map_or(0, |variable| variable.clauses);
-        let fits = |own: Limit| limit.scope <= own.scope && own.passed.covers(limit.passed, inside);
+        let declared = variable.map_or(0, |variable| variable.clauses);
+        let fits = |own: Limit| {
+            let inside = self.ends_inside(own, declared);
+            limit.scope <= own.scope && own.passed.covers(limit.passed, inside)
+        };
         if !own.is_some_and(fits) {
             let how = match own {
                 Some(_) => Use::Outlived(local),
