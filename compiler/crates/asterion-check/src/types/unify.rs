@@ -4,7 +4,7 @@ use asterion_diag::ErrorReported;
 use asterion_resolve::Primitive;
 use asterion_span::{Arena, ArenaIndex, NodeId, Symbol, UnorderedMap, UnorderedSet};
 
-use crate::types::limits::{TYPE_DEPTH, TYPE_STEPS};
+use crate::types::limits::{TYPE_DEPTH, TYPE_SIZE, TYPE_STEPS};
 use crate::types::ty::{Function, Ty, TyId, Types};
 
 /// A type that is still to be found out.
@@ -448,6 +448,9 @@ impl Unifier {
         let content = self.types.get(ty);
         let content = content.with_parts(|part| self.finish(part, target, done, depth + 1))?;
         let finished = target.add(content);
+        if target.size(finished) > TYPE_SIZE {
+            return Err(Mismatch::TooLarge);
+        }
         done.insert(ty, finished);
         Ok(finished)
     }

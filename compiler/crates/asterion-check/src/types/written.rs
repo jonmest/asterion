@@ -12,7 +12,7 @@ use crate::code::calls;
 use crate::context::{Context, Declared};
 use crate::traits::bounds;
 use crate::traits::bounds::Known;
-use crate::types::limits::{ALIAS_DEPTH, ALIASES, TYPE_DEPTH};
+use crate::types::limits::{ALIAS_DEPTH, ALIASES, TYPE_DEPTH, TYPE_SIZE};
 use crate::types::modes::Parameters;
 use crate::types::parameters;
 use crate::types::ty::{self, Associated, Ty, TyId, Types};
@@ -408,7 +408,7 @@ impl<'program, 'state> Written<'program, 'state> {
 
     fn add(&mut self, ty: Ty, node: NodeId) -> TyId {
         let id = self.types.add(ty);
-        if self.types.depth(id) <= TYPE_DEPTH {
+        if self.types.depth(id) <= TYPE_DEPTH && self.types.size(id) <= TYPE_SIZE {
             return id;
         }
         let place = self.place(self.origin.unwrap_or(node));

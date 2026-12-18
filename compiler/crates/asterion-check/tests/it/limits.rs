@@ -39,6 +39,25 @@ fn aliases_cannot_grow_without_end() {
 
 // [ARC-20]
 #[test]
+fn a_type_with_few_levels_and_many_parts_is_too_large() {
+    // Each alias doubles the type. `D14` is the last one that is small enough.
+    let mut program = "type D0[T] = (T, T)\n".to_owned();
+    for number in 1..=14 {
+        writeln!(program, "type D{number}[T] = D{}[(T, T)]", number - 1).unwrap();
+    }
+    program.push_str("fn f(x: (D14[i32], D14[i32])) -> i32 { 1 }\n");
+    assert!(only_problem(&program).contains("this type is too large"));
+
+    let mut program = "fn f() -> Unit {\n  let x = (1, 1)\n".to_owned();
+    for _ in 0..30 {
+        program.push_str("  let x = (x, x)\n");
+    }
+    program.push_str("  let _ = x\n}");
+    assert!(only_problem(&program).contains("the type of this is too large"));
+}
+
+// [ARC-20]
+#[test]
 fn types_cannot_grow_without_end() {
     let mut program = "fn f() -> Unit {\n  let x = (1, 1)\n".to_owned();
     for _ in 0..1000 {

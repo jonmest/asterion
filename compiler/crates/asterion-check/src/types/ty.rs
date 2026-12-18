@@ -78,6 +78,8 @@ pub struct Types {
     known: UnorderedMap<Ty, TyId>,
     /// How many types are inside of each other in each type, without looking into variables.
     depths: UnorderedMap<TyId, usize>,
+    /// How many types each type consists of when it is written out.
+    sizes: UnorderedMap<TyId, usize>,
 }
 
 impl Types {
@@ -87,8 +89,11 @@ impl Types {
             return *known;
         }
         let inside = ty.parts().map(|part| self.depth(part)).max();
+        let parts = ty.parts().map(|part| self.size(part));
+        let size = parts.fold(1_usize, usize::saturating_add);
         let id = self.all.alloc(ty.clone());
         self.depths.insert(id, inside.unwrap_or(0) + 1);
+        self.sizes.insert(id, size);
         self.known.insert(ty, id);
         id
     }
@@ -132,6 +137,10 @@ impl Types {
 
     pub(crate) fn depth(&self, id: TyId) -> usize {
         self.depths.get(&id).copied().unwrap_or(0)
+    }
+
+    pub(crate) fn size(&self, id: TyId) -> usize {
+        self.sizes.get(&id).copied().unwrap_or(1)
     }
 
     pub(crate) fn primitive(&mut self, primitive: Primitive) -> TyId {
