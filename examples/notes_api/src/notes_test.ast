@@ -1,0 +1,407 @@
+//! Tests of the notes service, with an in-memory note store, a fixed clock, and a pretend
+//! `Http` handler. No file and no network is used.
+
+import std/async with Async
+import std/clock with Clock, Duration, from_unix_millis
+import std/http with Http, HttpError, Response
+import std/json with DecodeError
+import forms
+import routes with Requests
+import storage with Notes
+
+type FakeRoute = { url: String, status: u16, body: String, delay_ms: i64 }
+  deriving (Eq, Debug)
+
+type FakeStream = { id: i32, body: String, sent: Bool, closed: Bool }
+
+fn with_clock[T, E](start_ms: i64, body: fn() -> T does (Clock, E)) -> T does E {
+  let mut now_ms = start_ms
+  handle body() {
+    Clock.now() => {
+      let now = from_unix_millis(now_ms)
+      now_ms = now_ms + 10
+      resume(now)
+    }
+  }
+}
+
+fn with_fake_http[T, E](
+  table: Array[FakeRoute],
+  body: fn() -> T does (Http, E),
+) -> T does (Async, E) {
+  let mut next_stream = 0
+  let mut streams: Array[FakeStream] = []
+  handle body() {
+    Http.open(request) => {
+      match table.find(fn(entry) entry.url == request.url) {
+        None => resume(Err(HttpError { url: request.url, problem: NoAnswer("connection refused") }))
+        Some(entry) => {
+          if entry.delay_ms > 0 {
+            Async.sleep(Duration.millis(entry.delay_ms))
+          }
+          next_stream = next_stream + 1
+          let id = next_stream
+          streams = streams.push(FakeStream { id, body: entry.body, sent: false, closed: false })
+          resume(Ok(http.stream(id, entry.status, [])))
+        }
+      }
+    }
+    Http.read(stream, _) => {
+      let id = stream.number()
+      match streams.position(fn(entry) entry.id == id) {
+        None => panic("unknown stream")
+        Some(pos) => {
+          let entry = streams[pos]
+          if entry.closed { panic("the stream was closed") }
+          if entry.sent {
+            resume(Ok([]))
+          } else {
+            streams = streams.set(pos, { entry with sent: true })
+            resume(Ok(entry.body.to_bytes()))
+          }
+        }
+      }
+    }
+    Http.close(stream) => {
+      let id = stream.number()
+      match streams.position(fn(entry) entry.id == id) {
+        None => panic("unknown stream")
+        Some(pos) => {
+          let entry = streams[pos]
+          if entry.closed { panic("the stream was closed") }
+          streams = streams.set(pos, { entry with closed: true })
+          resume(())
+        }
+      }
+    }
+  }
+}
+
+fn with_test_env[T](
+  initial: Array[storage.Note],
+  table: Array[FakeRoute],
+  body: fn() -> T does (Notes, Requests, Http, Async),
+) -> T {
+  with_clock(1000, fn() {
+    async.simulate(fn() {
+      storage.with_memory_notes(initial, fn() {
+        routes.with_requests(fn() {
+          with_fake_http(table, fn() {
+            body()
+          })
+        })
+      })
+    })
+  })
+}
+
+fn text_of(response: Response) -> String {
+  match try response.text() {
+    Ok(text) => text
+    Err(error) => panic("the answer is not text: ${error.display()}")
+  }
+}
+
+fn decode_view(response: Response) -> forms.NoteView {
+  let decoded: Result[forms.NoteView, DecodeError] = try json.decode_text(text_of(response))
+  match decoded {
+    Ok(view) => view
+    Err(error) => panic("not a note view: ${error.display()}")
+  }
+}
+
+fn decode_views(response: Response) -> Array[forms.NoteView] {
+  let decoded: Result[Array[forms.NoteView], DecodeError] = try json.decode_text(text_of(response))
+  match decoded {
+    Ok(views) => views
+    Err(error) => panic("not a list of note views: ${error.display()}")
+  }
+}
+
+fn decode_error(response: Response) -> forms.ApiError {
+  let decoded: Result[forms.ApiError, DecodeError] = try json.decode_text(text_of(response))
+  match decoded {
+    Ok(error) => error
+    Err(error) => panic("not an error answer: ${error.display()}")
+  }
+}
+
+fn decode_stats(response: Response) -> forms.Stats {
+  let decoded: Result[forms.Stats, DecodeError] = try json.decode_text(text_of(response))
+  match decoded {
+    Ok(stats) => stats
+    Err(error) => panic("not stats: ${error.display()}")
+  }
+}
+
+fn decode_import(response: Response) -> forms.ImportResult {
+  let decoded: Result[forms.ImportResult, DecodeError] = try json.decode_text(text_of(response))
+  match decoded {
+    Ok(result) => result
+    Err(error) => panic("not an import result: ${error.display()}")
+  }
+}
+
+fn check_error(response: Response, status: u16) -> Unit {
+  assert(response.status == status)
+  assert(!decode_error(response).error.is_empty())
+}
+
+test "notes are created, read, filtered, ordered, updated, counted, and deleted" {
+  with_test_env([], [], fn() {
+    let empty = routes.route(http.request(Get, "/notes"))
+    assert(empty.status == 200)
+    assert(decode_views(empty) == [])
+
+    let first = routes.route(
+      http.with_text(
+        http.request(Post, "/notes"),
+        "{\"title\":\"First\",\"text\":\"one two\"}",
+      ),
+    )
+    assert(first.status == 201)
+    assert(
+      decode_view(first)
+        == forms.NoteView {
+          id: 1,
+          title: "First",
+          text: "one two",
+          created_ms: 1000.0,
+        },
+    )
+
+    let second = routes.route(
+      http.with_text(
+        http.request(Post, "/notes"),
+        "{\"title\":\"Second\",\"text\":\"three\"}",
+      ),
+    )
+    assert(second.status == 201)
+    assert(decode_view(second).id == 2)
+
+    let listed = decode_views(routes.route(http.request(Get, "/notes")))
+    assert(listed.map(fn(view) view.title) == ["Second", "First"])
+
+    let by_text = decode_views(routes.route(http.request(Get, "/notes?q=two")))
+    assert(by_text.map(fn(view) view.title) == ["First"])
+    let by_title = decode_views(routes.route(http.request(Get, "/notes?q=SECOND")))
+    assert(by_title.map(fn(view) view.title) == ["Second"])
+    assert(decode_views(routes.route(http.request(Get, "/notes?q=absent"))) == [])
+
+    let found = routes.route(http.request(Get, "/notes/1"))
+    assert(found.status == 200)
+    assert(decode_view(found).title == "First")
+
+    let updated = routes.route(
+      http.with_text(
+        http.request(Put, "/notes/1"),
+        "{\"title\":\"First edited\",\"text\":\"changed word\"}",
+      ),
+    )
+    assert(updated.status == 200)
+    assert(
+      decode_view(updated)
+        == forms.NoteView {
+          id: 1,
+          title: "First edited",
+          text: "changed word",
+          created_ms: 1000.0,
+        },
+    )
+    assert(decode_views(routes.route(http.request(Get, "/notes?q=changed"))).len() == 1)
+    assert(decode_views(routes.route(http.request(Get, "/notes?q=two"))) == [])
+
+    let deleted = routes.route(http.request(Delete, "/notes/2"))
+    assert(deleted.status == 200)
+    assert(decode_view(deleted).id == 2)
+    check_error(routes.route(http.request(Get, "/notes/2")), 404)
+    check_error(routes.route(http.request(Delete, "/notes/2")), 404)
+
+    let third = routes.route(
+      http.with_text(
+        http.request(Post, "/notes"),
+        "{\"title\":\"Third\",\"text\":\"again\"}",
+      ),
+    )
+    assert(third.status == 201)
+    assert(decode_view(third).id == 3)
+    assert(decode_views(routes.route(http.request(Get, "/notes"))).map(fn(view) view.id) == [3, 1])
+  })
+}
+
+test "every bad body, bad id, unknown path, and wrong method gives a JSON error" {
+  with_test_env([], [], fn() {
+    check_error(
+      routes.route(http.with_text(http.request(Post, "/notes"), "not json")),
+      400,
+    )
+    check_error(
+      routes.route(http.with_text(http.request(Post, "/notes"), "{}")),
+      400,
+    )
+    check_error(
+      routes.route(
+        http.with_text(
+          http.request(Post, "/notes"),
+          "{\"title\":1,\"text\":\"x\"}",
+        ),
+      ),
+      400,
+    )
+    check_error(
+      routes.route(http.with_body(http.request(Post, "/notes"), [255])),
+      400,
+    )
+    check_error(routes.route(http.request(Get, "/notes/abc")), 400)
+    check_error(routes.route(http.request(Get, "/notes/0")), 400)
+    check_error(routes.route(http.request(Get, "/notes/999")), 404)
+    check_error(
+      routes.route(
+        http.with_text(
+          http.request(Put, "/notes/999"),
+          "{\"title\":\"A\",\"text\":\"B\"}",
+        ),
+      ),
+      404,
+    )
+    check_error(routes.route(http.request(Delete, "/notes/999")), 404)
+    check_error(routes.route(http.request(Get, "/elsewhere")), 404)
+    check_error(routes.route(http.request(Get, "/notes/1/part")), 404)
+    check_error(routes.route(http.request(Patch, "/notes")), 405)
+    check_error(routes.route(http.request(Post, "/notes/1")), 405)
+    check_error(routes.route(http.request(Delete, "/stats")), 405)
+    check_error(routes.route(http.request(Post, "/import")), 405)
+  })
+}
+
+test "stats counts requests since the start and notes that exist" {
+  with_test_env([], [], fn() {
+    assert(
+      decode_stats(routes.route(http.request(Get, "/stats")))
+        == forms.Stats {
+          notes: 0,
+          requests: 1,
+        },
+    )
+    let _ = routes.route(
+      http.with_text(
+        http.request(Post, "/notes"),
+        "{\"title\":\"A\",\"text\":\"B\"}",
+      ),
+    )
+    let _ = routes.route(http.request(Get, "/notes"))
+    assert(
+      decode_stats(routes.route(http.request(Get, "/stats")))
+        == forms.Stats {
+          notes: 1,
+          requests: 4,
+        },
+    )
+  })
+}
+
+test "import uses the Http effect and a bad source gives 502" {
+  let remote = json.encode_text([
+    forms.NoteView { id: 40, title: "Remote one", text: "from far", created_ms: 5.0 },
+    forms.NoteView { id: 41, title: "Remote two", text: "far away", created_ms: 6.0 },
+  ])
+  let table = [
+    FakeRoute { url: "http://other.test/notes", status: 200, body: remote, delay_ms: 0 },
+    FakeRoute { url: "http://down.test/notes", status: 500, body: "{}", delay_ms: 0 },
+    FakeRoute { url: "http://broken.test/notes", status: 200, body: "{", delay_ms: 0 },
+    FakeRoute { url: "http://slow.test/notes", status: 200, body: "[]", delay_ms: 5000 },
+  ]
+  with_test_env([], table, fn() {
+    let imported = routes.route(
+      http.request(
+        Get,
+        "/import?url=http%3A%2F%2Fother.test%2Fnotes",
+      ),
+    )
+    assert(imported.status == 200)
+    let result = decode_import(imported)
+    assert(result.imported == 2)
+    assert(result.notes.map(fn(view) view.title) == ["Remote one", "Remote two"])
+    assert(result.notes.map(fn(view) view.id) == [1, 2])
+    let listed = decode_views(routes.route(http.request(Get, "/notes")))
+    assert(listed.map(fn(view) view.title) == ["Remote two", "Remote one"])
+
+    check_error(routes.route(http.request(Get, "/import")), 400)
+    check_error(
+      routes.route(http.request(Get, "/import?url=http%3A%2F%2Funknown.test%2Fnotes")),
+      502,
+    )
+    check_error(
+      routes.route(http.request(Get, "/import?url=http%3A%2F%2Fdown.test%2Fnotes")),
+      502,
+    )
+    check_error(
+      routes.route(http.request(Get, "/import?url=http%3A%2F%2Fbroken.test%2Fnotes")),
+      502,
+    )
+    check_error(
+      routes.route(http.request(Get, "/import?url=http%3A%2F%2Fslow.test%2Fnotes")),
+      502,
+    )
+    assert(decode_views(routes.route(http.request(Get, "/notes"))).len() == 2)
+  })
+}
+
+test "two requests at the same time do not lose a note" {
+  let remote = json.encode_text([
+    forms.NoteInput { title: "Concurrent remote", text: "imported" },
+  ])
+  let table = [
+    FakeRoute { url: "http://slow.test/notes", status: 200, body: remote, delay_ms: 20 },
+  ]
+  with_test_env([], table, fn() {
+    let (first, second) = async.scope(fn(scope) {
+      let a = scope.spawn(
+        fn() routes.route(
+          http.with_text(
+            http.request(Post, "/notes"),
+            "{\"title\":\"One\",\"text\":\"first\"}",
+          ),
+        ),
+      )
+      let b = scope.spawn(
+        fn() routes.route(
+          http.with_text(
+            http.request(Post, "/notes"),
+            "{\"title\":\"Two\",\"text\":\"second\"}",
+          ),
+        ),
+      )
+      (a.wait(), b.wait())
+    })
+    assert(first.status == 201 && second.status == 201)
+
+    let (third, fourth) = async.scope(fn(scope) {
+      let a = scope.spawn(
+        fn() routes.route(
+          http.request(
+            Get,
+            "/import?url=http%3A%2F%2Fslow.test%2Fnotes",
+          ),
+        ),
+      )
+      let b = scope.spawn(
+        fn() routes.route(
+          http.request(
+            Get,
+            "/import?url=http%3A%2F%2Fslow.test%2Fnotes",
+          ),
+        ),
+      )
+      (a.wait(), b.wait())
+    })
+    assert(third.status == 200 && fourth.status == 200)
+
+    let notes = decode_views(routes.route(http.request(Get, "/notes")))
+    assert(notes.len() == 4)
+    assert(notes.map(fn(view) view.id).sort() == [1, 2, 3, 4])
+    assert(notes.filter(fn(view) view.title == "Concurrent remote").len() == 2)
+    assert(notes.any(fn(view) view.title == "One"))
+    assert(notes.any(fn(view) view.title == "Two"))
+  })
+}

@@ -1,0 +1,39 @@
+//! The JSON forms of the notes API.
+//!
+//! `created_ms` is milliseconds since the start of 1970 in UTC. The stored note keeps it as an
+//! `i64`, which JSON writes as text, so the API form uses `f64` and writes a number.
+
+import storage
+
+/// A note as the API shows it.
+pub type NoteView = {
+  id: i32,
+  title: String,
+  text: String,
+  created_ms: f64,
+} deriving (Eq, Debug, Codec)
+
+/// The body of `POST /notes` and `PUT /notes/<id>`, and one note of an import.
+pub type NoteInput = { title: String, text: String } deriving (Eq, Debug, Codec)
+
+/// A JSON error answer.
+pub type ApiError = { error: String } deriving (Eq, Debug, Codec)
+
+/// The answer of `GET /stats`.
+pub type Stats = { notes: usize, requests: i32 } deriving (Eq, Debug, Codec)
+
+/// The answer of `GET /import`.
+pub type ImportResult = {
+  imported: usize,
+  notes: Array[NoteView],
+} deriving (Eq, Debug, Codec)
+
+/// A stored note as the API shows it.
+pub fn view(note: storage.Note) -> NoteView {
+  NoteView {
+    id: note.id,
+    title: note.title,
+    text: note.text,
+    created_ms: note.created_ms.round_to_f64(),
+  }
+}

@@ -1,0 +1,213 @@
+//! The HTTP routes of the notes API.
+//!
+//! `Get`, `Post`, and the other variants cannot be imported, so the calls below rely on the
+//! expected `Method` type to name them.
+
+import std/async with Async
+import std/clock with Duration
+import std/http with Http, Method, Request, Response
+import std/json with DecodeError
+import forms
+import storage with Draft, Notes
+
+/// Counts the requests since the server started.
+pub effect Requests {
+  /// The number of this request, counted from 1.
+  fn next() -> i32
+}
+
+/// Runs `body` with a counter of requests.
+pub fn with_requests[T, E](body: fn() -> T does (Requests, E)) -> T does E {
+  let mut count = 0
+  handle body() {
+    Requests.next() => {
+      count = count + 1
+      resume(count)
+    }
+  }
+}
+
+/// The name of `method` as it is written on the first line of an HTTP request.
+///
+/// `Method` has no `Display`, so `"${method}"` does not compile and the log line needs this
+/// table instead.
+pub fn method_name(method: Method) -> String {
+  match method {
+    Get => "GET"
+    Head => "HEAD"
+    Post => "POST"
+    Put => "PUT"
+    Patch => "PATCH"
+    Delete => "DELETE"
+    Options => "OPTIONS"
+  }
+}
+
+fn json_response(status: u16, body: String) -> Response {
+  http.with_header(
+    http.response(status, body),
+    "content-type",
+    "application/json; charset=utf-8",
+  )
+}
+
+fn error_response(status: u16, message: String) -> Response {
+  json_response(status, json.encode_text(forms.ApiError { error: message }))
+}
+
+fn method_not_allowed(allow: String) -> Response {
+  http.with_header(error_response(405, "method not allowed"), "allow", allow)
+}
+
+fn note_missing(id: i32) -> Response {
+  error_response(404, "there is no note ${id}")
+}
+
+fn parse_id(text: String) -> Option[i32] {
+  match try i32.parse(text) {
+    Ok(id) => if id > 0 { Some(id) } else { None }
+    Err(_) => None
+  }
+}
+
+fn decode_body(body: Array[u8]) -> Result[forms.NoteInput, String] {
+  match String.from_bytes(body) {
+    None => Err("the body is not text in UTF-8")
+    Some(text) => {
+      let decoded: Result[forms.NoteInput, DecodeError] = try json.decode_text(text)
+      match decoded {
+        Ok(input) => Ok(input)
+        Err(error) => Err(error.display())
+      }
+    }
+  }
+}
+
+fn notes_collection(request: Request) -> Response does Notes {
+  match request.method {
+    Get => {
+      let sorted = Notes.all().sort_by(fn(a, b) Ord.compare(b.id, a.id))
+      let filtered = match http.query(request, "q") {
+        None => sorted
+        Some(word) => {
+          let wanted = word.to_lower()
+          sorted.filter(fn(note) {
+            note.title.to_lower().contains(wanted) || note.text.to_lower().contains(wanted)
+          })
+        }
+      }
+      json_response(200, json.encode_text(filtered.map(fn(note) forms.view(note))))
+    }
+    Post => match decode_body(request.body) {
+      Err(message) => error_response(400, message)
+      Ok(input) => {
+        let note = Notes.create(input.title, input.text)
+        let response = json_response(201, json.encode_text(forms.view(note)))
+        http.with_header(response, "location", "/notes/${note.id}")
+      }
+    }
+    _ => method_not_allowed("GET, POST")
+  }
+}
+
+fn note_resource(request: Request, id_text: String) -> Response does Notes {
+  match parse_id(id_text) {
+    None => error_response(400, "the note id must be a positive whole number")
+    Some(id) => match request.method {
+      Get => match Notes.find(id) {
+        Some(note) => json_response(200, json.encode_text(forms.view(note)))
+        None => note_missing(id)
+      }
+      Put => match decode_body(request.body) {
+        Err(message) => error_response(400, message)
+        Ok(input) => match Notes.update(id, input.title, input.text) {
+          Some(note) => json_response(200, json.encode_text(forms.view(note)))
+          None => note_missing(id)
+        }
+      }
+      Delete => match Notes.remove(id) {
+        Some(note) => json_response(200, json.encode_text(forms.view(note)))
+        None => note_missing(id)
+      }
+      _ => method_not_allowed("GET, PUT, DELETE")
+    }
+  }
+}
+
+fn fetch_notes(url: String) -> Result[Array[forms.NoteInput], String] does Http {
+  let response = match try http.get(url) {
+    Ok(response) => response
+    Err(error) => return Err("the other server could not be reached: ${error.display()}")
+  }
+  if !response.is_ok() {
+    return Err("the other server answered ${response.status}")
+  }
+  let text = match try response.text() {
+    Ok(text) => text
+    Err(error) => return Err("the answer could not be read: ${error.display()}")
+  }
+  let decoded: Result[Array[forms.NoteInput], DecodeError] = try json.decode_text(text)
+  match decoded {
+    Ok(items) => Ok(items)
+    Err(error) => Err("the other server sent bad JSON: ${error.display()}")
+  }
+}
+
+fn import_from(url: String) -> Result[Array[forms.NoteInput], String] does Http, Async {
+  match async.timeout(Duration.millis(2000), fn() fetch_notes(url)) {
+    Some(result) => result
+    None => Err("the other server did not answer within 2 seconds")
+  }
+}
+
+fn import_request(request: Request) -> Response does Notes, Http, Async {
+  match http.query(request, "url") {
+    None => error_response(400, "the query needs a url")
+    Some(url) => match import_from(url) {
+      Err(message) => error_response(502, message)
+      Ok(items) => {
+        let notes = Notes.create_many(
+          items.map(fn(item) Draft {
+            title: item.title,
+            text: item.text,
+          }),
+        )
+        let views = notes.map(fn(note) forms.view(note))
+        json_response(
+          200,
+          json.encode_text(forms.ImportResult {
+            imported: views.len(),
+            notes: views,
+          }),
+        )
+      }
+    }
+  }
+}
+
+/// Answers one request, counting it as a request served.
+pub fn route(request: Request) -> Response does Notes, Requests, Http, Async {
+  let request_number = Requests.next()
+  let path = http.path(request)
+  match path {
+    "/notes" => notes_collection(request)
+    "/stats" => match request.method {
+      Get => json_response(
+        200,
+        json.encode_text(forms.Stats {
+          notes: Notes.all().len(),
+          requests: request_number,
+        }),
+      )
+      _ => method_not_allowed("GET")
+    }
+    "/import" => match request.method {
+      Get => import_request(request)
+      _ => method_not_allowed("GET")
+    }
+    _ => match path.strip_prefix("/notes/") {
+      Some(rest) if !rest.is_empty() && !rest.contains("/") => note_resource(request, rest)
+      _ => error_response(404, "not found")
+    }
+  }
+}
