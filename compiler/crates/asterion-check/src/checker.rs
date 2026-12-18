@@ -170,18 +170,20 @@ impl<'program> Checker<'program, '_> {
     /// [`check_signature`](crate::check_signature).
     fn own_type(&mut self, ty: TypeId) -> TyId {
         let mut hidden = Diagnostics::default();
-        self.convert_and_record(ty, &self.signature.types, &mut hidden)
+        let found = self.convert_and_record(ty, &self.signature.types, &mut hidden);
+        self.simplify(found, self.signature.types[ty].node)
     }
 
     /// The type of a parameter of this declaration.
     fn own_parameter(&mut self, ty: TypeId) -> Parameter {
         let mut hidden = Diagnostics::default();
         let mut is_local = false;
-        let ty = self.in_written(&self.signature.types, &mut hidden, |written, source| {
+        let found = self.in_written(&self.signature.types, &mut hidden, |written, source| {
             let parameter = written.parameter(ty, source);
             is_local = parameter.is_local;
             parameter.ty
         });
+        let ty = self.simplify(found, self.signature.types[ty].node);
         Parameter { ty, is_local }
     }
 
@@ -189,21 +191,23 @@ impl<'program> Checker<'program, '_> {
     pub(crate) fn annotation(&mut self, ty: TypeId) -> TyId {
         let mut diagnostics = Diagnostics::default();
         mem::swap(&mut diagnostics, &mut self.diagnostics);
-        let ty = self.convert_and_record(ty, &self.body.types, &mut diagnostics);
+        let found = self.convert_and_record(ty, &self.body.types, &mut diagnostics);
         self.diagnostics = diagnostics;
-        ty
+        // `Self.Item` can be a type that another implementation chooses (TYP-34).
+        self.simplify(found, self.body.types[ty].node)
     }
 
     /// The type that is written for a parameter of a closure.
     pub(crate) fn parameter_annotation(&mut self, ty: TypeId) -> Parameter {
         let mut diagnostics = mem::take(&mut self.diagnostics);
         let mut is_local = false;
-        let ty = self.in_written(&self.body.types, &mut diagnostics, |written, source| {
+        let found = self.in_written(&self.body.types, &mut diagnostics, |written, source| {
             let parameter = written.parameter(ty, source);
             is_local = parameter.is_local;
             parameter.ty
         });
         self.diagnostics = diagnostics;
+        let ty = self.simplify(found, self.body.types[ty].node);
         Parameter { ty, is_local }
     }
 

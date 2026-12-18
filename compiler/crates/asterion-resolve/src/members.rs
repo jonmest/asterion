@@ -121,6 +121,9 @@ impl Lowering<'_> {
     // [TYP-34]
     pub(crate) fn chosen_types(&mut self, list: Option<&ast::MemberList>) -> Vec<Binding> {
         self.own_types.clear();
+        let names = list.into_iter().flat_map(ast::MemberList::types);
+        let names = names.filter_map(|ty| ty.name());
+        self.own_names = names.map(|name| self.symbol(&name)).collect();
         for ty in list.into_iter().flat_map(ast::MemberList::types) {
             let Some(name) = ty.name() else { continue };
             let node = self.node(name.clone());

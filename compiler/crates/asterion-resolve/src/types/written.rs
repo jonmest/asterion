@@ -48,6 +48,9 @@ pub enum TypeRef {
     Param(ParamId),
     /// `I.Item`
     Associated(ParamId, Symbol),
+    /// `Self.Item` in an implementation that does not choose `Item`. The implementation of a
+    /// required trait for the first type chooses it. The item is the implementation.
+    Chosen(TypeId, ItemId, Symbol),
     /// `(A, B)`
     Tuple(Box<[TypeId]>),
     /// `fn(A) -> B does E`
@@ -111,6 +114,8 @@ pub(super) enum Found {
     Associated(ParamId, SyntaxToken),
     /// `Self` in an implementation.
     Own(TypeId),
+    /// `Self.Item` in an implementation, which gets `Item` from a trait that its trait requires.
+    Chosen(TypeId, SyntaxToken),
 }
 
 /// The words of a name, without the dots between them.
@@ -188,6 +193,11 @@ impl Lowering<'_> {
             Ok(Found::Param(param)) => TypeRef::Param(param),
             Ok(Found::Associated(of, name)) => TypeRef::Associated(of, self.symbol(&name)),
             Ok(Found::Own(ty)) => self.types[ty].content.clone(),
+            Ok(Found::Chosen(of, name)) => TypeRef::Chosen(
+                of,
+                self.implementation.unwrap_or(self.item),
+                self.symbol(&name),
+            ),
             Ok(Found::Definition(other)) => {
                 let (what, rule) = if matches!(other, Definition::Trait(_)) {
                     let what = "a trait; use it as a bound, as in `[T: Show]`";
@@ -247,8 +257,9 @@ impl Lowering<'_> {
             [of, item] if of.kind() == SyntaxKind::SelfTypeKw => {
                 match self.simple_type_name(of, what)? {
                     Found::Param(param) => Ok(Found::Associated(param, item.clone())),
-                    Found::Own(_) | Found::Definition(_) | Found::Associated(..) => {
-                        self.chosen_type(item)
+                    Found::Own(of) => self.chosen_type(Some(of), item),
+                    Found::Definition(_) | Found::Associated(..) | Found::Chosen(..) => {
+                        self.chosen_type(None, item)
                     }
                 }
             }
@@ -278,10 +289,21 @@ impl Lowering<'_> {
 
     /// `Self.Item` in an implementation.
     // [TYP-34]
-    fn chosen_type(&mut self, token: &SyntaxToken) -> Result<Found, ErrorReported> {
+    fn chosen_type(
+        &mut self,
+        of: Option<TypeId>,
+        token: &SyntaxToken,
+    ) -> Result<Found, ErrorReported> {
         let name = self.symbol(token);
         if let Some(own) = self.own_types.iter().find(|own| own.name == name) {
             return Ok(Found::Own(own.ty));
+        }
+        // A trait that the trait of the implementation requires can have it. A type that this
+        // implementation chooses further down is not known yet, so that no type contains itself.
+        if let (Some(of), Some(_)) = (of, self.implementation)
+            && !self.own_names.contains(&name)
+        {
+            return Ok(Found::Chosen(of, token.clone()));
         }
         let text = token.text();
         let message = format!(
@@ -359,9 +381,11 @@ impl Lowering<'_> {
         match self.type_name(name, "trait")? {
             Found::Definition(Definition::Trait(item)) => Ok(item),
             Found::Definition(Definition::Error(error)) => Err(error),
-            Found::Definition(_) | Found::Param(_) | Found::Associated(..) | Found::Own(_) => {
-                Err(self.error(SpecRule::TYP_20, node, "this is not a trait"))
-            }
+            Found::Definition(_)
+            | Found::Param(_)
+            | Found::Associated(..)
+            | Found::Own(_)
+            | Found::Chosen(..) => Err(self.error(SpecRule::TYP_20, node, "this is not a trait")),
         }
     }
 
@@ -378,6 +402,8 @@ impl Lowering<'_> {
         match found {
             Found::Definition(definition) => Ok(Owner::Definition(definition)),
             Found::Param(param) | Found::Associated(param, _) => Ok(Owner::Param(param)),
+            // `simple_type_name` never finds `Self.Item`.
+            Found::Chosen(..) => Err(self.missing(NodeId::ROOT)),
             Found::Own(ty) => match &self.types[ty].content {
                 TypeRef::Named(item, _) => Ok(Owner::Definition(Definition::Type(*item))),
                 TypeRef::Primitive(primitive) => {
@@ -387,6 +413,7 @@ impl Lowering<'_> {
                 TypeRef::Param(param) => Ok(Owner::Param(*param)),
                 TypeRef::Error(error) => Err(*error),
                 TypeRef::Associated(..)
+                | TypeRef::Chosen(..)
                 | TypeRef::Tuple(_)
                 | TypeRef::Function(_)
                 | TypeRef::WithModes(..)

@@ -139,7 +139,11 @@ impl Lowering<'_> {
                 node,
             }),
             Found::Definition(Definition::Error(error)) => Err(error),
-            Found::Definition(_) | Found::Param(_) | Found::Associated(..) | Found::Own(_) => {
+            Found::Definition(_)
+            | Found::Param(_)
+            | Found::Associated(..)
+            | Found::Own(_)
+            | Found::Chosen(..) => {
                 let message = "this is not an effect";
                 Err(self.error(SpecRule::MOD_24, node, message))
             }

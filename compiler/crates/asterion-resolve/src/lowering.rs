@@ -31,8 +31,12 @@ pub(crate) struct Lowering<'program> {
     pub(crate) outer_params: usize,
     /// What `Self` stands for in an implementation.
     pub(crate) self_type: Option<TypeId>,
+    /// The implementation of a trait around the declaration, or the declaration itself if it is one.
+    pub(crate) implementation: Option<ItemId>,
     /// The types that the implementation has chosen so far (TYP-34).
     pub(crate) own_types: Vec<Binding>,
+    /// The names of all types that the implementation chooses.
+    pub(crate) own_names: Vec<Symbol>,
     pub(crate) types: Arena<Located<TypeRef>>,
     /// Who can see the types that are resolved right now (MOD-12).
     pub(crate) audience: Visibility,
@@ -55,7 +59,9 @@ impl<'program> Lowering<'program> {
             type_params: Vec::new(),
             outer_params: 0,
             self_type: None,
+            implementation: None,
             own_types: Vec::new(),
+            own_names: Vec::new(),
             types: Arena::default(),
             audience: Visibility::Private,
             diagnostics: Diagnostics::default(),
@@ -68,7 +74,8 @@ impl<'program> Lowering<'program> {
         }
         lowering.add_type_params(declaration.outer_generics().as_ref());
         // The type parameters of the function have no meaning in the type of the implementation.
-        if let Parent::Impl(_, parent) = &declaration.parent {
+        if let Parent::Impl(implementation, parent) = &declaration.parent {
+            lowering.implementation = parent.trait_name().map(|_| *implementation);
             let target = parent.target();
             let ty = lowering.reported_elsewhere(|lowering| {
                 lowering.optional_type(target.as_ref(), NodeId::ROOT)

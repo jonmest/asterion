@@ -1,0 +1,45 @@
+trait Source {
+  type Item
+  fn next(self) -> Option[Self.Item]
+}
+
+trait Pairs: Source {
+  type Both
+  fn both(self) -> Self.Both
+  fn first(self) -> Option[Self.Item]
+}
+
+trait Deep: Pairs {
+  fn deep(self) -> Option[Self.Item]
+}
+
+type Shelf[T] = { inside: T }
+
+impl[T] Source for Shelf[T] {
+  type Item = T
+  fn next(self) -> Option[T] { Some(self.inside) }
+}
+
+impl[T] Pairs for Shelf[T] {
+  type Both = (Self.Item, Self.Item)
+  fn both(self) -> (T, T) { (self.inside, self.inside) }
+  fn first(self) -> Option[T] {
+    let found: Option[Self.Item] = self.next()
+    found
+  }
+}
+
+impl[T] Deep for Shelf[T] {
+  fn deep(self) -> Option[Self.Item] {
+    let keep = |item: Self.Item| Some(item)
+    keep(self.inside)
+  }
+}
+
+fn from[T: Deep](value: T) -> Option[T.Item] { value.deep() }
+
+test "an implementation uses a type that a required trait has" {
+  let shelf = Shelf { inside: "a" }
+  assert(shelf.first() == Some("a") && shelf.both() == ("a", "a") && shelf.deep() == Some("a"))
+  assert(from(Shelf { inside: 2 }) == Some(2))
+}

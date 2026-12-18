@@ -40,6 +40,52 @@ pub(crate) fn traits_with(bounds: &[Bound], name: Symbol, context: &Context<'_>)
     found
 }
 
+/// The trait that says what `Self.Item` is in an implementation that does not choose `Item`
+/// itself: one that the trait of the implementation requires.
+// [TYP-34]
+pub(crate) fn required_with(
+    implementation: ItemId,
+    name: Symbol,
+    context: &Context<'_>,
+) -> Result<ItemId, NotChosen> {
+    let found = context.implementation(implementation);
+    let of = found.and_then(|found| found.implementation.of.ok());
+    let traits = of.map_or_else(Vec::new, |of| declared::with_required(of, context));
+    let mut traits = traits.into_iter();
+    let is_other = |by: &ItemId| Some(*by) != of && has(*by, name, context);
+    let mut traits = traits.by_ref().filter(is_other);
+    match (traits.next(), traits.next()) {
+        (Some(by), None) => Ok(by),
+        (Some(first), Some(second)) => Err(NotChosen::Unclear(first, second)),
+        (None, _) => Err(NotChosen::Unknown),
+    }
+}
+
+/// Why it is not known what `Self.Item` is in an implementation.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum NotChosen {
+    /// No required trait has it.
+    Unknown,
+    /// These two required traits have it.
+    Unclear(ItemId, ItemId),
+}
+
+impl NotChosen {
+    pub(crate) fn message(self, name: Symbol, context: &Context<'_>) -> String {
+        let name = context.text(name);
+        match self {
+            Self::Unknown => format!(
+                "`Self.{name}` is not known here; write the type itself, or `type {name} = ...` \
+                 above this"
+            ),
+            Self::Unclear(first, second) => {
+                let [first, second] = [first, second].map(|of| context.text(of.name));
+                format!("`Self.{name}` can be the type of `{first}` or of `{second}`")
+            }
+        }
+    }
+}
+
 /// Whether a trait has an associated type, not counting the traits that it requires.
 pub(crate) fn has(of: ItemId, name: Symbol, context: &Context<'_>) -> bool {
     let declared = context.declared_trait(of);

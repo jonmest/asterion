@@ -150,7 +150,24 @@ impl<'program, 'state> Written<'program, 'state> {
             }
             TypeRef::WithModes(modes, _) => self.misplaced_mode(modes, node),
             TypeRef::Associated(param, name) => self.associated(*param, *name, source, node),
+            TypeRef::Chosen(of, implementation, name) => {
+                let of = self.ty(*of, source);
+                self.chosen(of, *implementation, *name, node)
+            }
             TypeRef::Row(_) => self.unsupported(SpecRule::EFF_38, node, ROW_PARAMETERS),
+        }
+    }
+
+    /// `Self.Item` in an implementation that gets `Item` from a required trait.
+    // [TYP-34]
+    fn chosen(&mut self, of: TyId, implementation: ItemId, name: Symbol, node: NodeId) -> TyId {
+        match bounds::required_with(implementation, name, &self.context) {
+            Ok(by) => self.add(Ty::Associated(Associated { of, by, name }), node),
+            Err(problem) => {
+                let message = problem.message(name, &self.context);
+                let error = self.error(SpecRule::TYP_34, node, message);
+                self.types.error(error)
+            }
         }
     }
 

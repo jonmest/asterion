@@ -95,7 +95,6 @@ type Foo = { x: i32 }
 impl Base for Foo { type Item = i32 }
 impl Sub for Foo { fn get(self) -> Self.Item { self.x } }
 => main:2 error[EFF-06] `(r.get())()`: this can have any effect of `E`, but the type of `effects` does not say so (write `does E` after the type of the result)
-=> main:7 error[TYP-34] `Item`: `Self.Item` is not known here; write the type itself, or `type Item = ...` above this
 
 trait A { type Item; fn a(self) -> Self.Item }
 trait B { type Item; fn b(self) -> Self.Item }
@@ -103,3 +102,25 @@ trait C: A + B {}
 fn unclear[T: C[Item = String]](x: T) -> String { x.b() }
 fn clear[T: C + B[Item = String]](x: T) -> String { x.b() }
 => main:4 error[TYP-34] `Item`: `Item` can be the type of `B` or of `A`
+
+trait A { type Item; fn a(self) -> Self.Item }
+trait B { type Item; fn b(self) -> Self.Item }
+trait C: A + B { fn c(self) -> i32 }
+trait D: A { fn d(self) -> i32 }
+type One = { n: i32 }
+type Two = { n: i32 }
+impl A for One { type Item = i32; fn a(self) -> i32 { 1 } }
+impl B for One { type Item = String; fn b(self) -> String { "" } }
+impl C for One { fn c(self) -> Self.Item { 1 } }
+impl D for One { fn d(self) -> Self.Other { 1 } }
+impl D for Two { fn d(self) -> Self.Item { 1 } }
+impl A for i32 { fn a(self) -> Self.Item { 1 } }
+impl A for u8 { type Item = List[Self.Item]; fn a(self) -> Self.Item { [] } }
+=> main:9 error[TYP-34] `Self.Item`: `Self.Item` can be the type of `B` or of `A`
+=> main:10 error[TYP-34] `Self.Other`: `Self.Other` is not known here; write the type itself, or `type Other = ...` above this
+=> main:11 error[TYP-36] `D`: this also needs an implementation of `A` for `Two`
+=> main:11 error[TYP-19] `Self.Item`: the trait needs `i32` here, and not `Two.Item` [line 4: the function in the trait `D`]
+=> main:11 error[TYP-20] `Self.Item`: `Two` does not implement `A`
+=> main:12 error[TYP-34] `A`: `A` also needs a type, as in `type Item = i32`
+=> main:12 error[TYP-34] `Self.Item`: `Self.Item` is not known here; write the type itself, or `type Item = ...` above this
+=> main:13 error[TYP-34] `Item`: `Self.Item` is not known here; write the type itself, or `type Item = ...` above this

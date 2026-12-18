@@ -290,6 +290,7 @@ impl Lowering<'_> {
         self.check_members(item.members());
         let target = self.optional_type(item.target().as_ref(), NodeId::ROOT);
         self.self_type = Some(target);
+        self.implementation = Some(self.item);
         let name = item.trait_name();
         let node = name.as_ref().map(|name| self.node(name.syntax().clone()));
         Implementation {
