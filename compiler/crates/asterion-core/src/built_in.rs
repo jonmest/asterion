@@ -137,6 +137,74 @@ impl FloatOperation {
     }
 }
 
+/// A function of text (TYP-49). Text is a row of Unicode scalar values, and a part of it is
+/// found where the same values follow each other.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TextOperation {
+    /// Whether a part appears in the text. An empty part does.
+    Contains,
+    /// Whether the text begins with a part.
+    StartsWith,
+    /// Whether the text ends with a part.
+    EndsWith,
+    /// The pieces between a separator that is not empty, from the left, as an array.
+    Split,
+    /// An array with the two pieces around the first separator, which is not empty, or with only
+    /// the text if it has no separator.
+    SplitFirst,
+    /// The lines as an array. A line ends with `\n` or `\r\n`, and the last one can end with the
+    /// text.
+    Lines,
+    /// The text without spaces, tabs, `\n`, and `\r` at the start. No other character is removed.
+    TrimStart,
+    /// The same for the end.
+    TrimEnd,
+    /// The text with every part that is not empty changed to another text, from the left.
+    Replace,
+    /// The texts of an array with a separator between them.
+    Join,
+    /// The text a number of times, which is a `usize`.
+    Repeat,
+    /// The text with its Unicode scalar values in the opposite order.
+    Reverse,
+}
+
+impl TextOperation {
+    /// All of them.
+    const ALL: [Self; 12] = [
+        Self::Contains,
+        Self::StartsWith,
+        Self::EndsWith,
+        Self::Split,
+        Self::SplitFirst,
+        Self::Lines,
+        Self::TrimStart,
+        Self::TrimEnd,
+        Self::Replace,
+        Self::Join,
+        Self::Repeat,
+        Self::Reverse,
+    ];
+
+    /// Its name in code.
+    fn name(self) -> &'static str {
+        match self {
+            Self::Contains => "text_contains",
+            Self::StartsWith => "text_starts_with",
+            Self::EndsWith => "text_ends_with",
+            Self::Split => "text_split",
+            Self::SplitFirst => "text_split_first",
+            Self::Lines => "text_lines",
+            Self::TrimStart => "text_trim_start",
+            Self::TrimEnd => "text_trim_end",
+            Self::Replace => "text_replace",
+            Self::Join => "text_join",
+            Self::Repeat => "text_repeat",
+            Self::Reverse => "text_reverse",
+        }
+    }
+}
+
 /// A function that every target has itself.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BuiltIn {
@@ -158,6 +226,8 @@ pub enum BuiltIn {
     Bytes,
     /// The text that the bytes are in UTF-8, if they are one (TYP-49).
     FromBytes,
+    /// Searching, splitting, and changing text.
+    Text(TextOperation),
     /// Whether text consists of an optional `-` and at least one of the digits `0` to `9` (TYP-53).
     IsWholeNumber,
     /// Whether text is a number with an optional `-`, digits, and optionally a `.` with more
@@ -249,6 +319,7 @@ impl BuiltIn {
             Self::ArrayFromList,
         ]
         .into_iter()
+        .chain(TextOperation::ALL.into_iter().map(Self::Text))
         .chain(of_types)
         .chain(conversions)
         .chain(wrapping)
@@ -270,6 +341,7 @@ impl BuiltIn {
             Self::FromChars => "text_from_chars".to_owned(),
             Self::Bytes => "text_bytes".to_owned(),
             Self::FromBytes => "text_from_bytes".to_owned(),
+            Self::Text(operation) => operation.name().to_owned(),
             Self::IsWholeNumber => "is_whole_number".to_owned(),
             Self::IsDecimalNumber => "is_decimal_number".to_owned(),
             Self::ReadFloat(ty) => format!("read_{}", ty.name()),

@@ -877,6 +877,38 @@ const $ = (() => {
         return { tag: "None" };
       }
     },
+    // Text is well-formed UTF-16 here, so a part is found only at whole characters.
+    text_contains: (text, part) => text.includes(part),
+    text_starts_with: (text, start) => text.startsWith(start),
+    text_ends_with: (text, end) => text.endsWith(end),
+    text_split: (text, separator) => text.split(separator),
+    text_split_first: (text, separator) => {
+      const at = text.indexOf(separator);
+      return at < 0 ? [text] : [text.slice(0, at), text.slice(at + separator.length)];
+    },
+    text_lines: (text) => {
+      const pieces = text.split("\n");
+      const last = pieces.pop();
+      const lines = pieces.map((line) => (line.endsWith("\r") ? line.slice(0, -1) : line));
+      if (last !== "") lines.push(last);
+      return lines;
+    },
+    // `trimStart` and `trimEnd` of JavaScript remove more kinds of space.
+    text_trim_start: (text) => {
+      let start = 0;
+      while (start < text.length && " \t\n\r".includes(text[start])) start += 1;
+      return text.slice(start);
+    },
+    text_trim_end: (text) => {
+      let end = text.length;
+      while (end > 0 && " \t\n\r".includes(text[end - 1])) end -= 1;
+      return text.slice(0, end);
+    },
+    // A function, because `$&` in a text would stand for what was found.
+    text_replace: (text, part, replacement) => text.replaceAll(part, () => replacement),
+    text_join: (separator, parts) => parts.join(separator),
+    text_repeat: (text, count) => text.repeat(count),
+    text_reverse: (text) => Array.from(text).reverse().join(""),
     is_whole_number: (text) => /^-?[0-9]+$/.test(text),
     is_decimal_number: (text) => /^-?[0-9]+(\.[0-9]+)?([eE][+-]?[0-9]+)?$/.test(text),
     read_f64: (text) => Number(text),

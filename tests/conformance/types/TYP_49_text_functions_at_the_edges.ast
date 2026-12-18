@@ -1,0 +1,47 @@
+test "a part is found only at whole characters" {
+  assert("a😀b".contains("😀") && "a😀b".split("😀") == ["a", "b"])
+  assert("😀😀".replace("😀", "ab") == "abab" && "a😀".reverse() == "😀a")
+  assert("ñ😀".starts_with("ñ") && "ñ😀".ends_with("😀") && !"😀".contains("ñ"))
+  assert("a😀b😀c".split_once("😀") == Some(("a", "b😀c")))
+}
+
+test "a separator at the ends gives empty pieces" {
+  assert(",a,".split(",") == ["", "a", ""] && ",,".split(",") == ["", "", ""])
+  assert("ab".split("ab") == ["", ""] && "abab".split("ab") == ["", "", ""])
+  assert("a=".split_once("=") == Some(("a", "")) && "=a".split_once("=") == Some(("", "a")))
+}
+
+test "the new text is taken as it is" {
+  assert("a-b".replace("-", "$&") == "a$&b" && "a-b".replace("-", "$1") == "a$1b")
+  assert("a.b".replace(".", "-") == "a-b" && "a.b".split(".") == ["a", "b"])
+  assert("aXbXc".replace("X", "XX") == "aXXbXXc" && "aaaa".replace("aa", "a") == "aa")
+}
+
+test "only spaces, tabs, and line ends are removed" {
+  let other = "\u{A0}a\u{2003}"
+  assert(other.trim() == other && other.trim().chars().len() == 3)
+  assert(" \t\r\n a \n\r\t ".trim() == "a" && "".trim() == "" && "\n".trim_start() == "")
+  assert(" a  b ".trim() == "a  b")
+}
+
+test "lines keep what is not a line end" {
+  assert("a\r".lines() == ["a\r"] && "a\rb\n".lines() == ["a\rb"])
+  assert("\n".lines() == [""] && "\r\n".lines() == [""] && "a\n\n".lines() == ["a", ""])
+  assert("a\r\r\n".lines() == ["a\r"] && "a\nb".lines() == ["a", "b"])
+}
+
+test "joining and repeating" {
+  assert("".join(["a", "b"]) == "ab" && "-".join(["", ""]) == "-" && "ab".repeat(0) == "")
+  assert("ab".repeat(3) == "ababab" && "".repeat(5) == "" && "😀".repeat(2) == "😀😀")
+  assert("".reverse() == "" && "abc".reverse() == "cba")
+}
+
+// panics: text cannot be replaced at an empty part
+test "replacing an empty part is a bug" {
+  let _ = "abc".replace("", "x")
+}
+
+// panics: text cannot be split at an empty separator
+test "splitting once at an empty separator is a bug" {
+  let _ = "abc".split_once("")
+}

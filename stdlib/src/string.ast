@@ -6,6 +6,18 @@ extern "intrinsic" {
   fn text_from_chars(characters: Array[Char]) -> String does ()
   fn text_bytes(text: String) -> Array[u8] does ()
   fn text_from_bytes(bytes: Array[u8]) -> Option[String] does ()
+  fn text_contains(text: String, part: String) -> Bool does ()
+  fn text_starts_with(text: String, start: String) -> Bool does ()
+  fn text_ends_with(text: String, end: String) -> Bool does ()
+  fn text_split(text: String, separator: String) -> Array[String] does ()
+  fn text_split_first(text: String, separator: String) -> Array[String] does ()
+  fn text_lines(text: String) -> Array[String] does ()
+  fn text_trim_start(text: String) -> String does ()
+  fn text_trim_end(text: String) -> String does ()
+  fn text_replace(text: String, part: String, new: String) -> String does ()
+  fn text_join(separator: String, parts: Array[String]) -> String does ()
+  fn text_repeat(text: String, count: usize) -> String does ()
+  fn text_reverse(text: String) -> String does ()
 }
 
 /// How many bytes the text needs in UTF-8. That is not the number of its characters.
@@ -27,211 +39,56 @@ pub fn from_bytes(bytes: Array[u8]) -> Option[String] { text_from_bytes(bytes) }
 pub fn is_empty(text: String) -> Bool { text.byte_len() == 0 }
 
 /// Whether `part` appears in the text.
-pub fn contains(text: String, part: String) -> Bool {
-  match find_from(text.chars(), part.chars(), 0) {
-    Some(_) => true
-    None => false
-  }
-}
+pub fn contains(text: String, part: String) -> Bool { text_contains(text, part) }
 
 /// Whether the text begins with `start`.
-pub fn starts_with(text: String, start: String) -> Bool {
-  matches_at(text.chars(), start.chars(), 0)
-}
+pub fn starts_with(text: String, start: String) -> Bool { text_starts_with(text, start) }
 
 /// Whether the text ends with `end`.
-pub fn ends_with(text: String, end: String) -> Bool {
-  let characters = text.chars()
-  let ending = end.chars()
-  if ending.len() > characters.len() {
-    return false
-  }
-  matches_at(characters, ending, characters.len() - ending.len())
-}
+pub fn ends_with(text: String, end: String) -> Bool { text_ends_with(text, end) }
 
 /// The pieces of the text between the separators, from the left.
 pub fn split(text: String, separator: String) -> Array[String] {
-  let separator_chars = separator.chars()
-  if separator_chars.len() == 0 {
+  if separator.is_empty() {
     panic("text cannot be split at an empty separator")
   }
-  let characters = text.chars()
-  let mut parts: Array[String] = []
-  let mut start = 0
-  let mut position = 0
-  while position + separator_chars.len() <= characters.len() {
-    if matches_at(characters, separator_chars, position) {
-      parts = parts.concat([slice(characters, start, position)])
-      start = position + separator_chars.len()
-      position = start
-    } else {
-      position = position + 1
-    }
-  }
-  parts.concat([slice(characters, start, characters.len())])
+  text_split(text, separator)
 }
 
 /// The two pieces around the first separator, or `None` if there is no separator.
 pub fn split_once(text: String, separator: String) -> Option[(String, String)] {
-  let separator_chars = separator.chars()
-  if separator_chars.len() == 0 {
+  if separator.is_empty() {
     panic("text cannot be split at an empty separator")
   }
-  let characters = text.chars()
-  match find_from(characters, separator_chars, 0) {
-    Some(position) => Some(
-      (
-        slice(characters, 0, position),
-        slice(characters, position + separator_chars.len(), characters.len()),
-      ),
-    )
-    None => None
-  }
+  let pieces = text_split_first(text, separator)
+  if pieces.len() == 2 { Some((pieces[0], pieces[1])) } else { None }
 }
 
 /// The lines of the text. Each line ends with `\n` or `\r\n`.
-pub fn lines(text: String) -> Array[String] {
-  let characters = text.chars()
-  let mut result: Array[String] = []
-  let mut start = 0
-  let mut position = 0
-  while position < characters.len() {
-    if characters[position] == '\n' {
-      let end = if position > start && characters[position - 1] == '\r' {
-        position - 1
-      } else {
-        position
-      }
-      result = result.concat([slice(characters, start, end)])
-      start = position + 1
-    }
-    position = position + 1
-  }
-  if start < characters.len() {
-    result = result.concat([slice(characters, start, characters.len())])
-  }
-  result
-}
+pub fn lines(text: String) -> Array[String] { text_lines(text) }
 
 /// The text without spaces, tabs, and line ends at both ends.
 pub fn trim(text: String) -> String { text.trim_start().trim_end() }
 
 /// The text without spaces, tabs, and line ends at the start.
-pub fn trim_start(text: String) -> String {
-  let characters = text.chars()
-  let mut start = 0
-  while start < characters.len() && is_trim_character(characters[start]) {
-    start = start + 1
-  }
-  slice(characters, start, characters.len())
-}
+pub fn trim_start(text: String) -> String { text_trim_start(text) }
 
 /// The text without spaces, tabs, and line ends at the end.
-pub fn trim_end(text: String) -> String {
-  let characters = text.chars()
-  let mut end = characters.len()
-  while end > 0 && is_trim_character(characters[end - 1]) {
-    end = end - 1
-  }
-  slice(characters, 0, end)
-}
+pub fn trim_end(text: String) -> String { text_trim_end(text) }
 
 /// The text with every `part` changed to `new`, from the left.
 pub fn replace(text: String, part: String, new: String) -> String {
-  let part_chars = part.chars()
-  if part_chars.len() == 0 {
+  if part.is_empty() {
     panic("text cannot be replaced at an empty part")
   }
-  let characters = text.chars()
-  let mut result = ""
-  let mut position = 0
-  while position < characters.len() {
-    if matches_at(characters, part_chars, position) {
-      result = "${result}${new}"
-      position = position + part_chars.len()
-    } else {
-      let character = characters[position]
-      result = "${result}${character}"
-      position = position + 1
-    }
-  }
-  result
+  text_replace(text, part, new)
 }
 
 /// The parts with `separator` between them.
-pub fn join(separator: String, parts: Array[String]) -> String {
-  let mut result = ""
-  let mut position = 0
-  while position < parts.len() {
-    if position > 0 {
-      result = "${result}${separator}"
-    }
-    result = "${result}${parts[position]}"
-    position = position + 1
-  }
-  result
-}
+pub fn join(separator: String, parts: Array[String]) -> String { text_join(separator, parts) }
 
 /// The text repeated `count` times.
-pub fn repeat(text: String, count: usize) -> String {
-  let mut result = ""
-  let mut round = 0
-  while round < count {
-    result = "${result}${text}"
-    round = round + 1
-  }
-  result
-}
+pub fn repeat(text: String, count: usize) -> String { text_repeat(text, count) }
 
 /// The text with its characters in the opposite order.
-pub fn reverse(text: String) -> String {
-  let characters = text.chars()
-  let mut result = ""
-  let mut position = characters.len()
-  while position > 0 {
-    position = position - 1
-    let character = characters[position]
-    result = "${result}${character}"
-  }
-  result
-}
-
-fn is_trim_character(character: Char) -> Bool {
-  character == ' ' || character == '\t' || character == '\n' || character == '\r'
-}
-
-fn matches_at(text: Array[Char], part: Array[Char], position: usize) -> Bool {
-  if position + part.len() > text.len() {
-    return false
-  }
-  let mut offset = 0
-  while offset < part.len() {
-    if text[position + offset] != part[offset] {
-      return false
-    }
-    offset = offset + 1
-  }
-  true
-}
-
-fn find_from(text: Array[Char], part: Array[Char], start: usize) -> Option[usize] {
-  let mut position = start
-  while position + part.len() <= text.len() {
-    if matches_at(text, part, position) {
-      return Some(position)
-    }
-    position = position + 1
-  }
-  None
-}
-
-fn slice(characters: Array[Char], from: usize, to: usize) -> String {
-  let mut result = ""
-  let mut position = from
-  while position < to {
-    let character = characters[position]
-    result = "${result}${character}"
-    position = position + 1
-  }
-  result
-}
+pub fn reverse(text: String) -> String { text_reverse(text) }
