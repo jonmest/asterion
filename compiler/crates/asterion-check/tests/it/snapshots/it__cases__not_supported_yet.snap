@@ -22,6 +22,7 @@ fn i() -> i32 { i32.parse("1") }
 fn j(x: Option[i32]) -> Bool { x == None }
 fn k[T](x: T) -> T { x.copy() }
 fn l() -> Unit { let _ = try i32.parse("1") }
+=> main:2 warning[ARC-21] `x`: `x` gets values, but they are never used
 => main:5 error[EFF-06] `x?`: this can fail with `i32`, but the type of `f` does not say so (write `does Fail[i32]` after the type of the result)
 => main:6 error[EXP-39] `x.abs()`: there is no function `abs` for the type `i32`
 => main:7 error[EFF-06] `i32.parse("1")`: `parse` can fail with `ParseError`, but the type of `i` does not say so (write `does Fail[ParseError]` after the type of the result)

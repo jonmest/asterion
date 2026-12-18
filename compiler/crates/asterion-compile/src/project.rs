@@ -14,14 +14,13 @@ use asterion_resolve::{
 };
 use asterion_span::{FileId, ItemId, Symbol, SymbolTable, UnorderedMap};
 
-use crate::clashes;
 use crate::code::lowering;
 use crate::code::lowering::Code;
 use crate::code::{traits, types, unsupported};
 use crate::files::{Dependency, File, Origin, Used};
-use crate::start;
 use crate::surface::{Surface, View};
 use crate::trust::{self, Audit, Audited};
+use crate::{clashes, start, unused};
 
 /// The files of a program after parsing.
 pub(crate) struct Project<'symbols> {
@@ -53,14 +52,14 @@ pub(crate) struct Compiled {
 }
 
 /// A declaration with all names resolved.
-struct Resolved<'program> {
-    item: ItemId,
+pub(crate) struct Resolved<'program> {
+    pub(crate) item: ItemId,
     module: &'program str,
     /// The names of its module.
     own: &'program ModuleScope,
     prelude: Option<&'program ModuleScope>,
     signature: Signature,
-    body: Option<Body>,
+    pub(crate) body: Option<Body>,
 }
 
 /// What the checker found out about each declaration with code.
@@ -86,6 +85,7 @@ impl Project<'_> {
         let program = self.names(&modules, &tree);
         let scopes = self.scopes(program, found);
         let declarations = self.resolve(program, &scopes, found);
+        found.push(unused::parameters(self, &declarations));
         let signatures = signatures(&declarations);
         let find = |item| signatures.get(&item).copied();
         let all = declarations.iter();
@@ -198,7 +198,7 @@ impl Project<'_> {
         library.chain(&self.others)
     }
 
-    fn file(&self, id: FileId) -> &File {
+    pub(crate) fn file(&self, id: FileId) -> &File {
         let mut files = self.others.iter().chain(&self.library);
         files.find(|file| file.id == id).unwrap_or(&self.prelude)
     }

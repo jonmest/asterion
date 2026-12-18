@@ -12,7 +12,7 @@ fn one() -> i32 does Fail[i32] { 1 }
 
 fn mixed() -> i32 does (Fail[i32], Fail[String]) { 1 }
 
-fn nothing[T: Pick](value: T) -> Option[T.Out] { None }
+fn nothing[T: Pick](_value: T) -> Option[T.Out] { None }
 
 test "two effects that are the same one fit an implementation with two" {
   assert(one.kind() == "a failure and a number")

@@ -33,6 +33,7 @@ pub fn body(
         locals: Arena::default(),
         visible: Vec::new(),
         used: UnorderedSet::default(),
+        written: UnorderedSet::default(),
         surroundings: Vec::new(),
     };
     let mut parameters = Vec::new();
@@ -94,6 +95,8 @@ pub(crate) struct BodyLowering<'program> {
     /// The variables that can be used right now. Later ones hide earlier ones (EXP-06).
     pub(crate) visible: Vec<LocalId>,
     pub(crate) used: UnorderedSet<LocalId>,
+    /// The variables that get values with `=`.
+    pub(crate) written: UnorderedSet<LocalId>,
     /// What the current code is inside of, from the outside to the inside.
     pub(crate) surroundings: Vec<Surrounding>,
 }
@@ -188,7 +191,11 @@ impl BodyLowering<'_> {
             if self.used.contains(&id) || parameters.contains(&id) || name.starts_with('_') {
                 continue;
             }
-            let message = format!("`{name}` is never used; write `_` if that is on purpose");
+            let message = if self.written.contains(&id) {
+                format!("`{name}` gets values, but they are never used")
+            } else {
+                format!("`{name}` is never used; write `_` if that is on purpose")
+            };
             let place = self.base.place(local.node);
             let report = Report::new(SpecRule::ARC_21, place, message);
             self.base.diagnostics.warning(report);

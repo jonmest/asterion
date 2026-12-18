@@ -16,6 +16,7 @@ test "other fields stay the same, and so does the old record" {
 test "the record can be any expression" { assert({ order(7) with total: 0 }.id == 7) }
 
 // panics: first
+// |   expressions/EXP_23_updates.ast:5
 test "the record comes before the fields" {
   let _ = { first() with total: second() }
 }

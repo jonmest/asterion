@@ -2,5 +2,5 @@
 source: crates/asterion-compile/tests/it/core.rs
 expression: "core(\"\nfn equal() -> Bool { panic(\\\"a\\\") == panic(\\\"b\\\") }\nfn less() -> Bool { panic(\\\"a\\\") < panic(\\\"b\\\") }\n\")"
 ---
-fn equal() panic("a")
-fn less() panic("a")
+fn equal() panic_at("main.ast:2", "a")
+fn less() panic_at("main.ast:3", "a")

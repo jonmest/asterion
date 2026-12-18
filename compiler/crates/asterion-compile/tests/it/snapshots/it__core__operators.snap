@@ -11,4 +11,4 @@ fn logic(#0 a: Bool, #1 b: Bool) match match not(#0) {
   true => true
   false => Bool.not_equal(#0, #1)
 }
-fn never() panic("a")
+fn never() panic_at("main.ast:5", "a")

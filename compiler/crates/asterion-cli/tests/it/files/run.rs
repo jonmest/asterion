@@ -133,11 +133,25 @@ fn main() -> Unit does Console, Fail[Problem], Fail[Wrapped[Problem]] {
     }
 }
 
+// [MOD-23]
+#[test]
+fn a_failed_assertion_says_which_one_it_is() {
+    let program = "fn main() -> Unit {\n  let total = 1 + 2\n  assert(total == 3)\n  \
+                   assert(total <= 2)\n}\n";
+    let outcome = run_main("run_assertion", program);
+    let message = "panic: an assertion does not hold\n  src/main.ast:4: assert(total <= 2)\n    \
+                   left:  3\n    right: 2\n";
+    assert_eq!(
+        (outcome.errors.as_str(), outcome.code),
+        (message, Some(101))
+    );
+}
+
 // [PRG-05]
 #[test]
 fn a_panic_ends_the_program() {
     let outcome = run_main("run_panic", "fn main() -> Unit { panic(\"a bug\") }\n");
-    assert_eq!(outcome.errors, "panic: a bug\n");
+    assert_eq!(outcome.errors, "panic: a bug\n  src/main.ast:1\n");
     assert_eq!(outcome.code, Some(101));
 
     let endless = "fn f(x: i32) -> i32 { 1 + f(x) }\n\nfn main() -> Unit { let _ = f(1) }\n";

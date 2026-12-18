@@ -48,6 +48,9 @@ impl Lowering<'_, '_> {
         arguments: &[Argument],
     ) -> Result<Expr, ErrorReported> {
         let node = self.node(function);
+        if let Some(placed) = self.code.checked.placed.get(&id) {
+            return self.placed(id, placed, arguments);
+        }
         if let asterion_resolve::Expr::Operation { effect, name } =
             self.code.body.expressions[function].content
         {

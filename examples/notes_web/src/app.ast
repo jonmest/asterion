@@ -79,7 +79,7 @@ fn load(model: Model) -> Cmd[Msg] {
   ui.send(api.list(query), fn(answer) Listed(query, api.read(answer)))
 }
 
-fn count(model: Model) -> Cmd[Msg] {
+fn count() -> Cmd[Msg] {
   ui.send(api.stats(), fn(answer) Counted(api.read(answer)))
 }
 
@@ -93,7 +93,7 @@ pub fn update(model: Model, msg: Msg) -> (Model, Cmd[Msg]) {
     }
     // An answer for an older query came after the box changed again, and is dropped.
     Listed(query, _) if query != model.query => only(model)
-    Listed(_, Ok(notes)) => ({ model with notes: Shown(notes) }, count(model))
+    Listed(_, Ok(notes)) => ({ model with notes: Shown(notes) }, count())
     Listed(_, Err(problem)) => only({ model with notes: Missing(api.describe(problem)) })
     Counted(Ok(stats)) => only({ model with stats: Some(stats) })
     Counted(Err(_)) => only({ model with stats: None })

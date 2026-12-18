@@ -76,6 +76,7 @@ test "lists in lists" {
 test "long lists" { assert(length(count(100000, []), 0) == 100000) }
 
 // panics: first
+// |   expressions/EXP_49_lists.ast:41
 test "elements come before the rest" {
   let _: List[i32] = [evaluated("first"), ..[evaluated("second")]]
 }

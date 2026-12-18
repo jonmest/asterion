@@ -77,6 +77,18 @@ fn foreign_code() {
     assert_snapshot!(report(include_str!("../cases/foreign.txt")));
 }
 
+// [TYP-17]
+#[test]
+fn numbers_whose_type_other_code_decided() {
+    assert_snapshot!(report(include_str!("../cases/numbers_decided.txt")));
+}
+
+// [TYP-46], [EXP-28]
+#[test]
+fn conversions_that_do_not_exist() {
+    assert_snapshot!(report(include_str!("../cases/conversions.txt")));
+}
+
 // [EXP-29]
 #[test]
 fn templates() {

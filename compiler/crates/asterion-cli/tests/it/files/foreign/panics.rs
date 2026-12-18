@@ -39,7 +39,9 @@ fn a_panic_in_a_function_that_javascript_calls_later_ends_the_program() {
     let output = "main is done\nfirst undefined\nsecond undefined\nthird undefined\nfourth \
                   undefined\n";
     assert_eq!(outcome.output, output);
-    assert_eq!(outcome.errors, "panic: an assertion does not hold\n");
+    let errors = "panic: an assertion does not hold\n  src/main.ast:9: assert(number < 2)\n    left:  \
+                  2\n    right: 2\n";
+    assert_eq!(outcome.errors, errors);
     assert_eq!(outcome.code, Some(101));
 }
 

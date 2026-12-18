@@ -102,7 +102,7 @@ impl SpecRule {
     /// `MOD-22`
     pub const MOD_22: Self = Self { id: "MOD-22", text: "`test \"name\" { ... }` declares a test at the top level of any module. Names SHALL be unique within a module. Tests can use private items of their own module and are left out of normal builds.\n```ml\ntest \"parse rejects text without @\" {\n  assert(try parse(\"anna\") == Err(MissingAt))\n}\n```" };
     /// `MOD-23`
-    pub const MOD_23: Self = Self { id: "MOD-23", text: "A test fails if it panics or if a `Fail` reaches the end of the test unhandled; otherwise it passes. `assert(condition)`, in the prelude, panics when the condition is false. All effects other than `Fail` SHALL be handled inside the test. The test runner, which is not part of the program, notices the panic and goes on with the next test. A test is over only when the timers that it started through foreign code are over, and a panic in a function that foreign code calls until then is a panic of the test. A test whose timers are not over after 5 seconds fails, and its timers are stopped." };
+    pub const MOD_23: Self = Self { id: "MOD-23", text: "A test fails if it panics or if a `Fail` reaches the end of the test unhandled; otherwise it passes. `assert(condition)`, in the prelude, panics when the condition is false. The message of that panic says that an assertion does not hold, and on the next line gives the path of the file in its package, the line of the call, and the call as it is written. If the condition is a comparison with `==`, `!=`, `<`, `<=`, `>`, or `>=` whose operands have a type that implements `Debug`, the message ends with the `Debug` text of the two operands, `left` and `right`, each on its own line. The operands are still evaluated once each, in the order of the code. All effects other than `Fail` SHALL be handled inside the test. The test runner, which is not part of the program, notices the panic and goes on with the next test. A test is over only when the timers that it started through foreign code are over, and a panic in a function that foreign code calls until then is a panic of the test. A test whose timers are not over after 5 seconds fails, and its timers are stopped." };
     /// `TYP-01`
     pub const TYP_01: Self = Self { id: "TYP-01", text: "Signed integers: `i8`, `i16`, `i32`, `i64`; unsigned integers: `u8`, `u16`, `u32`, `u64`, `usize`." };
     /// `TYP-02`
@@ -134,7 +134,7 @@ impl SpecRule {
     /// `TYP-16`
     pub const TYP_16: Self = Self { id: "TYP-16", text: "Top-level `fn` declarations SHALL specify explicit parameter types, return types, and effect clauses (omitting the effect clause denotes purity). Top-level `let` declarations SHALL specify an explicit type." };
     /// `TYP-17`
-    pub const TYP_17: Self = Self { id: "TYP-17", text: "Implicit type conversions or numeric widening (e.g., `i32` to `i64`, `i64` to `f64`) are NOT permitted; conversions SHALL be explicit." };
+    pub const TYP_17: Self = Self { id: "TYP-17", text: "Implicit type conversions or numeric widening (e.g., `i32` to `i64`, `i64` to `f64`) are NOT permitted; conversions SHALL be explicit. When a number without a suffix has the wrong type for this reason, and other code decided its type, such as a parameter that it was passed to before, the message points at that code." };
     /// `TYP-18`
     pub const TYP_18: Self = Self { id: "TYP-18", text: "A typed hole (`?name`) unifies with the expected type in checking mode (or a fresh type variable in inference mode) and emits a non-fatal diagnostic reporting the expected type, active effects, and in-scope bindings." };
     /// `TYP-19`
@@ -180,7 +180,7 @@ impl SpecRule {
     /// `TYP-45`
     pub const TYP_45: Self = Self { id: "TYP-45", text: "**`usize`:** Used for sizes and indices. It holds 0 to 2^53 - 1 on every target, so it is exact on JS as well." };
     /// `TYP-46`
-    pub const TYP_46: Self = Self { id: "TYP-46", text: "**Conversions:** `to_i64()` and similar functions exist only where every value fits. Otherwise the function is `try_to_i32()` and returns an `Option`. Float to integer drops the fraction. Integer to float, where precision can be lost, is `round_to_f64()`. `f64` to `f32` is `round_to_f32()`, which gives the nearest `f32` as IEEE 754 rounds: a number beyond the largest `f32` becomes infinity, and `NaN` stays `NaN`." };
+    pub const TYP_46: Self = Self { id: "TYP-46", text: "**Conversions:** `to_i64()` and similar functions exist only where every value fits. Otherwise the function is `try_to_i32()` and returns an `Option`. Float to integer drops the fraction. Integer to float, where precision can be lost, is `round_to_f64()`. `f64` to `f32` is `round_to_f32()`, which gives the nearest `f32` as IEEE 754 rounds: a number beyond the largest `f32` becomes infinity, and `NaN` stays `NaN`. Each number type has exactly one of these three functions for each other number type. If a program asks for one that a type does not have, such as `to_i32()` for a `usize`, the message names the one that it has and says why." };
     /// `TYP-47`
     pub const TYP_47: Self = Self { id: "TYP-47", text: "**Floats:** Arithmetic follows IEEE 754. Comparison does not, so that `x == x` always holds and floats can be sorted and used as keys: `NaN` equals itself and is greater than every other number, and `-0.0` equals `0.0`. Functions such as `sin` MAY differ between targets in the last digits." };
     /// `TYP-53`
@@ -310,7 +310,7 @@ impl SpecRule {
     /// `MODE-25`
     pub const MODE_25: Self = Self { id: "MODE-25", text: "**Scoped helpers:** A library that offers something that needs cleanup, such as a database transaction, SHOULD offer a function that passes it as a `local` value, so it cannot be kept, and releases it with `defer` (`[EXP-32]`):\n```ml\nfn transaction[T, E](body: fn(local Tx) -> T does E) -> T does Db, E {\n  let tx = Db.begin()\n  defer tx.rollback_if_open()\n  let result = body(tx)\n  tx.commit()\n  result\n}\n```" };
     /// `MODE-26`
-    pub const MODE_26: Self = Self { id: "MODE-26", text: "**`panic`:** A `panic` signals a bug and cannot be caught. It ends the whole program, per `[PRG-05]`. Pending `defer` expressions are NOT guaranteed to run." };
+    pub const MODE_26: Self = Self { id: "MODE-26", text: "**`panic`:** A `panic` signals a bug and cannot be caught. It ends the whole program, per `[PRG-05]`. Pending `defer` expressions are NOT guaranteed to run. When code outside of the standard library calls `panic(message)`, the message of the panic is followed by a line with the path of the file in its package and the line of the call." };
     /// `EXP-01`
     pub const EXP_01: Self = Self { id: "EXP-01", text: "Asterion is expression-oriented: blocks, `if`/`else`, `match`, and `handle` evaluate to a value." };
     /// `EXP-02`
@@ -372,7 +372,7 @@ impl SpecRule {
     /// `EXP-27`
     pub const EXP_27: Self = Self { id: "EXP-27", text: "Closure parameter types, return types, effect rows, and modes are inferred from context and captured bindings per `[MODE-20]`." };
     /// `EXP-28`
-    pub const EXP_28: Self = Self { id: "EXP-28", text: "Plain interpolated strings (`\"Hello, ${name}!\"`) require each interpolated expression to implement `Display`, and evaluate to `String`." };
+    pub const EXP_28: Self = Self { id: "EXP-28", text: "Plain interpolated strings (`\"Hello, ${name}!\"`) require each interpolated expression to implement `Display`, and evaluate to `String`. `value.display()` gives the same text as `\"${value}\"`. There is no third way, such as `to_string()`, and the message for a call of `to_string` that does not exist names these two." };
     /// `EXP-29`
     pub const EXP_29: Self = Self { id: "EXP-29", text: "A tagged template calls the function named by its tag with two arguments: an `Array[String]` of the static fragments and an `Array[V]` of the interpolated values, where the function's second parameter determines `V`. If the module that defines `V` has a function `embed`, each value is passed through `V.embed` first, so values of different types can be mixed. There is always one more fragment than there are values. The two SHALL NOT be joined before the call.\n```ml\nsql\"select * from users where id = ${id}\"\n// calls sql([\"select * from users where id = \", \"\"], [SqlValue.embed(id)])\n\n// in the module that defines SqlValue\npub fn embed[T: ToSql](value: T) -> SqlValue { value.to_sql() }\n```" };
     /// `EXP-30`
@@ -424,7 +424,7 @@ impl SpecRule {
     /// `ARC-22`
     pub const ARC_22: Self = Self { id: "ARC-22", text: "**Messages:** Every message SHALL say what is wrong in plain words, point to the place, and suggest a fix where one is known. `asterion explain MOD-05` prints the rule behind it." };
     /// `ARC-21`
-    pub const ARC_21: Self = Self { id: "ARC-21", text: "**Errors and warnings:** Anything this specification forbids is an error. Warnings are for code that is valid but probably wrong, such as unreachable match arms, and unused variables and imports. `--deny-warnings` turns them into errors. There is no way to turn a warning off globally; a single one is silenced where it occurs, by rewriting the code (for example `let _ = x`)." };
+    pub const ARC_21: Self = Self { id: "ARC-21", text: "**Errors and warnings:** Anything this specification forbids is an error. Warnings are for code that is valid but probably wrong, such as unreachable match arms, and unused variables and imports. `--deny-warnings` turns them into errors. There is no way to turn a warning off globally; a single one is silenced where it occurs, by rewriting the code (for example `let _ = x`). A variable that the code only gives values to with `=` is unused too. The parameters of a function at the top level of a module are variables as well, unless the program uses the function as a value, because its type asks for them there; those of functions in traits, implementations, and `extern` blocks are not warned about. A name that starts with `_` is never warned about." };
     /// `ARC-05`
     pub const ARC_05: Self = Self { id: "ARC-05", text: "The syntax tree SHALL contain the whole text of a file, including spaces and comments." };
     /// `ARC-06`

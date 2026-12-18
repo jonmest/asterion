@@ -13,6 +13,7 @@ mod shapes;
 mod start;
 mod surface;
 mod trust;
+mod unused;
 
 pub use asterion_resolve::{Layer, LayerForeign};
 pub use asterion_syntax::is_keyword;

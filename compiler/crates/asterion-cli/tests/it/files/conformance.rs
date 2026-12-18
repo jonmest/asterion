@@ -21,20 +21,29 @@ fn modules(root: &Path) -> Vec<(String, PathBuf)> {
     modules
 }
 
-/// What running the tests of a module should print. A test passes unless the line before it is a
-/// comment such as `// panics: division by zero`.
+/// What running the tests of a module should print. A test passes unless the lines before it are
+/// a comment such as `// panics: division by zero`, maybe followed by lines such as `// |   more`
+/// for the lines of the message after the first one.
 fn expected(module: &str, text: &str) -> Vec<String> {
     let mut lines = Vec::new();
-    let mut previous = "";
+    let mut message: Option<Vec<String>> = None;
     for line in text.lines() {
         if let Some(rest) = line.strip_prefix("test \"") {
             let (name, _) = rest.split_once("\" {").unwrap();
-            lines.push(match previous.strip_prefix("// panics: ") {
-                Some(message) => format!("failed {module}: {name}: {message}"),
-                None => format!("ok {module}: {name}"),
-            });
+            match message.take() {
+                Some(message) => {
+                    lines.push(format!("failed {module}: {name}: {}", message[0]));
+                    lines.extend(message[1..].iter().cloned());
+                }
+                None => lines.push(format!("ok {module}: {name}")),
+            }
+        } else if let Some(first) = line.strip_prefix("// panics: ") {
+            message = Some(vec![first.to_owned()]);
+        } else if let (Some(more), Some(message)) = (line.strip_prefix("// | "), &mut message) {
+            message.push(more.to_owned());
+        } else {
+            message = None;
         }
-        previous = line;
     }
     lines
 }
@@ -47,7 +56,8 @@ fn programs_do_what_the_rules_say() {
         lines.extend(expected(&module, &fs::read_to_string(path).unwrap()));
     }
     let passed = lines.iter().filter(|line| line.starts_with("ok ")).count();
-    lines.push(format!("{passed} of {} tests passed", lines.len()));
+    let count = lines.iter().filter(|line| !line.starts_with(' ')).count();
+    lines.push(format!("{passed} of {count} tests passed"));
 
     let output = program::asterion(&["test", root.to_str().unwrap()]);
     assert_eq!(String::from_utf8(output.stderr).unwrap(), "");

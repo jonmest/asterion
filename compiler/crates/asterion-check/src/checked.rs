@@ -47,6 +47,23 @@ pub struct Checked {
     pub uses: Vec<Use>,
     /// The top-level values that are used, in the order of the code.
     pub constants: Vec<ConstantUse>,
+    /// The calls of `assert` and `panic` from the prelude whose message says where they are, by
+    /// the call (MOD-23, MODE-26).
+    pub placed: UnorderedMap<ExprId, Placed>,
+}
+
+/// What a call of `assert` or `panic` from the prelude calls in its place, so that the message of
+/// the panic says where it is (MOD-23, MODE-26).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Placed {
+    /// For `panic`: a function of the prelude that takes the place and the message.
+    Panic(Use),
+    /// For `assert`: a function of the prelude that takes the place and the code of the call, and
+    /// panics. It is called when the condition is false.
+    Assertion(Use),
+    /// The same, where the condition is a comparison of two values whose type implements `Debug`.
+    /// The function also takes the two values.
+    Comparison(Use),
 }
 
 /// Where an operation with type parameters of its own is used (EFF-02).
@@ -82,6 +99,15 @@ pub struct Creator {
     pub item: ItemId,
     /// The variant, if it is a sum type.
     pub variant: Option<Symbol>,
+}
+
+impl Placed {
+    /// The function that is called.
+    #[must_use]
+    pub fn function(&self) -> &Use {
+        let (Self::Panic(used) | Self::Assertion(used) | Self::Comparison(used)) = self;
+        used
+    }
 }
 
 /// A place where a top-level value is used.

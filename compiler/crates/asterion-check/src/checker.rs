@@ -176,8 +176,7 @@ impl<'program> Checker<'program, '_> {
         });
     }
 
-    /// A type in the signature of this declaration. Its problems are reported by
-    /// [`check_signature`](crate::check_signature).
+    /// A type in the signature of this declaration; `check_signature` reports its problems.
     fn own_type(&mut self, ty: TypeId) -> TyId {
         let mut hidden = Diagnostics::default();
         let before = self.found.named.len();
@@ -391,6 +390,7 @@ impl<'program> Checker<'program, '_> {
         self.check_numbers();
         self.report_holes();
         self.check_evidence();
+        self.note_placed_calls();
         self.check_modes();
         let mut checked = self.collect();
         self.check_choices(&mut checked);

@@ -1,12 +1,15 @@
 fn first(a: i32, b: i32) -> i32 { a - b }
 
 // panics: left
+// |   expressions/EXP_03_order.ast:5
 test "arguments" { let _ = first(panic("left"), panic("right")) }
 
 // panics: written first
+// |   expressions/EXP_03_order.ast:9
 test "labeled arguments" { let _ = first(b: panic("written first"), a: panic("a")) }
 
 // panics: left
+// |   expressions/EXP_03_order.ast:13
 test "operators" { let _ = first(panic("left"), 1) + first(panic("right"), 1) }
 
 test "labels decide the parameter" { assert(first(b: 1, a: 3) == 2) }

@@ -1,13 +1,13 @@
 //! What type code should have, and the messages if it has another one.
 
 use asterion_diag::Report;
-use asterion_resolve::{ExprId, Primitive};
+use asterion_resolve::{Expr, ExprId, Primitive};
 use asterion_span::{NodeId, Symbol};
 use asterion_spec::SpecRule;
 
 use crate::checker::Checker;
 use crate::types::ty::{Function, Ty, TyId};
-use crate::types::unify::{Mismatch, VariableKind};
+use crate::types::unify::{Mismatch, VariableId, VariableKind};
 
 /// The type that code should have.
 #[derive(Debug, Clone, Copy)]
@@ -67,17 +67,73 @@ pub(crate) enum Because {
     Assigned(ExprId),
 }
 
+/// Where the type of a number without a suffix was decided, by the code that needed a type (TYP-17).
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct FixedNumber {
+    /// The type of the number, before it was decided.
+    variable: VariableId,
+    node: NodeId,
+    because: Because,
+}
+
 impl Checker<'_, '_> {
     /// Checks that a value of the type `found` can be used where `want` is needed.
     pub(crate) fn expect(&mut self, found: TyId, want: Want, node: NodeId) -> TyId {
+        let open = self.open_number(found);
         // Code that never finishes fits everywhere (TYP-04).
         if !self.unifier.is(found, Primitive::Never)
             && let Err(mismatch) = self.usable(found, want.ty, node)
         {
             let report = self.mismatch(mismatch, found, want, node);
             self.report(report);
+        } else if let Some(variable) = open
+            && self.unifier.kind(found).is_none()
+        {
+            let because = want.because;
+            let fixed = FixedNumber {
+                variable,
+                node,
+                because,
+            };
+            self.found.numbers.push(fixed);
         }
         want.ty
+    }
+
+    /// The type of a number without a suffix whose type is not decided yet.
+    fn open_number(&self, ty: TyId) -> Option<VariableId> {
+        let kind = self.unifier.kind(ty)?;
+        let Ty::Variable(variable) = *self.unifier.get(ty) else {
+            return None;
+        };
+        matches!(kind, VariableKind::Integer | VariableKind::Float).then_some(variable)
+    }
+
+    /// Says where the type of a number was decided, if other code did that (TYP-17).
+    fn where_fixed(&self, report: Report, found: TyId, node: NodeId) -> Report {
+        let mut chain = Vec::new();
+        let mut ty = found;
+        while let Ty::Variable(variable) = *self.unifier.types.get(ty) {
+            chain.push(variable);
+            let Some(binding) = self.unifier.variables[variable].binding else {
+                break;
+            };
+            ty = binding;
+        }
+        let mut numbers = self.found.numbers.iter();
+        let Some(fixed) = numbers.find(|fixed| chain.contains(&fixed.variable)) else {
+            return report;
+        };
+        let mut expressions = self.body.expressions.iter();
+        let found_here = expressions.find(|(_, expr)| expr.node == node);
+        let subject = match found_here.map(|(_, expr)| &expr.content) {
+            Some(Expr::Local(local)) => format!("`{}`", self.text(self.body.locals[*local].name)),
+            Some(_) | None => "this number".to_owned(),
+        };
+        let ty = self.writer().text(found);
+        let reason = self.reason(fixed.because);
+        let message = format!("{subject} is `{ty}` because {reason}");
+        report.label(self.place(fixed.node), message)
     }
 
     /// Makes two types equal. A function may have fewer effects than the type that is needed
@@ -103,6 +159,40 @@ impl Checker<'_, '_> {
         let same_effects = self.unifier.types.add(Ty::Function(same_effects));
         self.unifier.unify(want, same_effects)?;
         self.pass(from, to, node)
+    }
+
+    /// Why the type of a number was decided where it was.
+    fn reason(&self, because: Because) -> String {
+        match because {
+            Because::Argument {
+                function: Some(function),
+                parameter: Some(parameter),
+            } => {
+                let (function, parameter) = (self.text(function), self.text(parameter));
+                format!("it is passed here as `{parameter}` of `{function}`")
+            }
+            Because::Position => "it is used here as a position".to_owned(),
+            Because::Argument { .. }
+            | Because::Result(_)
+            | Because::ClosureResult
+            | Because::Annotation(_)
+            | Because::Test
+            | Because::ClosureParameter
+            | Because::Field(_)
+            | Because::Condition
+            | Because::Logic
+            | Because::Branch(_)
+            | Because::Left(_)
+            | Because::Element(_)
+            | Because::Rest
+            | Because::NoElse
+            | Because::Answer(_)
+            | Because::Handled
+            | Because::Deferred
+            | Because::Loop
+            | Because::For
+            | Because::Assigned(_) => "of this".to_owned(),
+        }
     }
 
     pub(crate) fn mismatch(
@@ -161,6 +251,7 @@ impl Checker<'_, '_> {
         };
         let report = self.explain(Report::new(rule, place, message), want);
         if are_numbers {
+            let report = self.where_fixed(report, found, node);
             return report.note("numbers are never converted on their own");
         }
         match self.advice(want.ty, found) {

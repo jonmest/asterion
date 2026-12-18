@@ -121,7 +121,15 @@ impl BodyLowering<'_> {
 
     fn assignment(&mut self, assignment: &ast::Assignment) -> ExprId {
         let node = self.node(assignment);
+        let count = self.used.len();
         let place = self.optional_expr(assignment.place().as_ref(), node);
+        // A variable that only gets values is not used (ARC-21).
+        if let Expr::Local(local) = self.expressions[place].content {
+            self.written.insert(local);
+            if self.used.len() > count {
+                self.used.remove(&local);
+            }
+        }
         let value = self.optional_expr(assignment.value().as_ref(), node);
         self.add(Expr::Assign { place, value }, node)
     }

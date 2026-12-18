@@ -14,7 +14,7 @@ fn back[T: Encode + Decode](value: T) -> Result[T, DecodeError] {
   try json.decode_text(json.encode_text(value))
 }
 
-fn problem[T: Decode + Debug](text: String, like: T) -> String {
+fn problem[T: Decode + Debug](text: String, _like: T) -> String {
   let result: Result[T, DecodeError] = try json.decode_text(text)
   match result {
     Ok(value) => "no problem: ${value.debug()}"

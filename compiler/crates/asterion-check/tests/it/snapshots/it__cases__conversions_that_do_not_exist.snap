@@ -1,0 +1,19 @@
+---
+source: crates/asterion-check/tests/it/cases.rs
+expression: "report(include_str!(\"../cases/conversions.txt\"))"
+---
+fn a(items: Array[i32]) -> i32 { items.len().to_i32() }
+fn b(x: i64) -> i32 { x.to_i32() }
+fn c(x: i32) -> f32 { x.to_f32() }
+fn d(x: i32) -> Option[i64] { x.try_to_i64() }
+fn e(x: i32) -> f64 { x.round_to_f64() }
+fn f(x: usize) -> String { x.to_string() }
+type Point = { x: i32 }
+fn g(p: Point) -> String { p.to_string() }
+=> main:1 error[TYP-46] `items.len().to_i32()`: there is no function `to_i32` for the type `usize` (the conversion is `try_to_i32()`: not every `usize` fits `i32`, so it gives `None` for a value that does not fit)
+=> main:2 error[TYP-46] `x.to_i32()`: there is no function `to_i32` for the type `i64` (the conversion is `try_to_i32()`: not every `i64` fits `i32`, so it gives `None` for a value that does not fit)
+=> main:3 error[TYP-46] `x.to_f32()`: there is no function `to_f32` for the type `i32` (the conversion is `round_to_f32()`: not every `i32` is exactly an `f32`, so it gives the nearest one)
+=> main:4 error[TYP-46] `x.try_to_i64()`: there is no function `try_to_i64` for the type `i32` (the conversion is `to_i64()`: every `i32` fits `i64`, so it cannot fail)
+=> main:5 error[TYP-46] `x.round_to_f64()`: there is no function `round_to_f64` for the type `i32` (the conversion is `to_f64()`: every `i32` fits `f64`, so it cannot fail)
+=> main:6 error[EXP-39] `x.to_string()`: there is no function `to_string` for the type `usize` (the text of a value for people is `value.display()`, or `"${value}"`)
+=> main:8 error[EXP-39] `p.to_string()`: there is no function `to_string` for the type `Point` (the text of a value for people is `value.display()`, or `"${value}"`)

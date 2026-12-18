@@ -301,9 +301,57 @@ impl<'program> Checker<'program, '_> {
         let modules = self.context.program().modules;
         let functions = items
             .filter(|item| is_function(&item.kind) && item.visible_to(self.item.file, modules));
-        let names = functions.map(|item| self.text(item.id.name));
-        Some(asterion_resolve::did_you_mean(report, &text, names))
+        let names: Vec<_> = functions.map(|item| self.text(item.id.name)).collect();
+        if let Ty::Primitive(from) = *self.unifier.get(ty)
+            && let Some(note) = conversion(from, &text, &names)
+        {
+            let report = Report::new(SpecRule::TYP_46, self.place(node), report.message());
+            return Some(report.note(note));
+        }
+        if text == "to_string" {
+            // [EXP-28]
+            let advice = "the text of a value for people is `value.display()`, or `\"${value}\"`";
+            return Some(report.note(advice));
+        }
+        Some(asterion_resolve::did_you_mean(
+            report,
+            &text,
+            names.into_iter(),
+        ))
     }
+}
+
+/// What to say about a conversion of a number that does not exist, such as `to_i32` for a
+/// `usize`: the one that does, and why it is that one (TYP-46).
+fn conversion(from: Primitive, name: &str, names: &[String]) -> Option<String> {
+    let to = ["try_to_", "round_to_", "to_"]
+        .into_iter()
+        .find_map(|start| name.strip_prefix(start))?;
+    let to = Primitive::named(to).filter(|to| to.is_number() && from.is_number())?;
+    let is_float = from.is_float();
+    let (from, to) = (from.name(), to.name());
+    let exists = |name: &str| names.iter().any(|known| known == name);
+    let (name, why) = if exists(&format!("try_to_{to}")) {
+        let fraction = if is_float {
+            "drops the fraction, and "
+        } else {
+            ""
+        };
+        let why = format!("{fraction}gives `None` for a value that does not fit");
+        (
+            format!("try_to_{to}"),
+            format!("not every `{from}` fits `{to}`, so it {why}"),
+        )
+    } else if exists(&format!("round_to_{to}")) {
+        let why = format!("not every `{from}` is exactly an `{to}`, so it gives the nearest one");
+        (format!("round_to_{to}"), why)
+    } else if exists(&format!("to_{to}")) {
+        let why = format!("every `{from}` fits `{to}`, so it cannot fail");
+        (format!("to_{to}"), why)
+    } else {
+        return None;
+    };
+    Some(format!("the conversion is `{name}()`: {why}"))
 }
 
 fn is_function(kind: &ItemKind) -> bool {

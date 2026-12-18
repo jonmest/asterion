@@ -7,8 +7,9 @@ use asterion_resolve::{Expr, ExprId, LocalId, PatternId};
 use asterion_span::{ItemId, NodeId, Symbol, UnorderedMap, UnorderedSet};
 use asterion_spec::SpecRule;
 
-use crate::checked::{Checked, ConstantUse, Creator, Evidence, Performed, Use};
+use crate::checked::{Checked, ConstantUse, Creator, Evidence, Performed, Placed, Use};
 use crate::checker::Checker;
+use crate::types::mismatch::FixedNumber;
 use crate::types::ty::{TyId, Types};
 use crate::types::unify::Mismatch;
 use crate::types::written::WithBounds;
@@ -23,6 +24,12 @@ pub(crate) struct TypeAt {
 pub(crate) struct UseAt {
     pub(crate) id: ExprId,
     pub(crate) used: Use,
+}
+
+/// A call of `assert` or `panic` from the prelude (MOD-23, MODE-26).
+pub(crate) struct PlacedAt {
+    pub(crate) id: ExprId,
+    pub(crate) placed: Placed,
 }
 
 /// An operation with type parameters of its own, where it is used (EFF-02).
@@ -55,6 +62,7 @@ pub(crate) struct Found {
     pub(crate) expected: UnorderedMap<PatternId, Creator>,
     pub(crate) functions: Vec<UseAt>,
     pub(crate) operations: Vec<OperationUse>,
+    pub(crate) placed: Vec<PlacedAt>,
     /// The types and effects with bounds that the code names or creates values of (TYP-20).
     pub(crate) named: Vec<WithBounds>,
     pub(crate) arguments: UnorderedMap<ExprId, Box<[usize]>>,
@@ -69,6 +77,8 @@ pub(crate) struct Found {
     /// The effects of the declaration.
     pub(crate) row: Option<TyId>,
     pub(crate) passed: Passed,
+    /// Where the types of numbers without a suffix were decided.
+    pub(crate) numbers: Vec<FixedNumber>,
 }
 
 /// Where values are passed, for the check of what may be kept (MODE-05).
@@ -142,6 +152,11 @@ impl Checker<'_, '_> {
             checked.functions.insert(id, used.clone());
             checked.uses.push(used);
         }
+        for PlacedAt { id, placed } in mem::take(&mut found.placed) {
+            let placed = self.finish_placed(placed, &mut checked.types, &mut done);
+            checked.uses.push(placed.function().clone());
+            checked.placed.insert(id, placed);
+        }
         for used in mem::take(&mut found.operations) {
             let (id, performed) = self.finish_operation(used, &mut checked.types, &mut done);
             checked.performed.insert(id, performed);
@@ -158,6 +173,24 @@ impl Checker<'_, '_> {
         checked.expected = found.expected;
         checked.arguments = found.arguments;
         checked
+    }
+
+    /// The types of a function that a call of `assert` or `panic` calls (MOD-23, MODE-26).
+    fn finish_placed(
+        &mut self,
+        mut placed: Placed,
+        types: &mut Types,
+        done: &mut UnorderedMap<TyId, TyId>,
+    ) -> Placed {
+        let (Placed::Panic(used) | Placed::Assertion(used) | Placed::Comparison(used)) =
+            &mut placed;
+        for argument in &mut used.arguments {
+            *argument = self.finish_type(*argument, types, done, used.node);
+        }
+        for evidence in &mut used.evidence {
+            self.finish_evidence(evidence, types, done, used.node);
+        }
+        placed
     }
 
     /// The types of an operation with type parameters of its own, where it is used (EFF-02).

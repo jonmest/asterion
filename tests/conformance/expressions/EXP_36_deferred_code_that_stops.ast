@@ -20,12 +20,14 @@ test "a handler further out" {
 }
 
 // panics: first
+// |   expressions/EXP_36_deferred_code_that_stops.ast:26
 test "a panic does not run deferred code" {
   defer panic("second")
   panic("first")
 }
 
 // panics: second
+// |   expressions/EXP_36_deferred_code_that_stops.ast:33
 test "the code that was deferred last panics first" {
   defer panic("first")
   defer panic("second")

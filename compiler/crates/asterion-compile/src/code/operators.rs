@@ -1,8 +1,12 @@
 //! Operators.
 
-use asterion_core::{Arithmetic, Arm, Comparison, Effects, Expr, Literal, Number, Pattern, Ty};
+use asterion_check::Placed;
+use asterion_core::{
+    Arithmetic, Arm, Comparison, Effects, Expr, Literal, Number, Pattern, Step, Ty, VariableId,
+};
 use asterion_diag::ErrorReported;
-use asterion_resolve::{BinaryOperator, ExprId, Primitive, UnaryOperator};
+use asterion_resolve::{Argument, BinaryOperator, ExprId, Primitive, UnaryOperator};
+use asterion_span::Anchor;
 
 use crate::code::expressions;
 use crate::code::lowering::Lowering;
@@ -21,6 +25,14 @@ enum Operation {
 struct Compared {
     operator: Comparison,
     ty: Ty,
+}
+
+/// A comparison of two values that are kept in variables.
+struct KeptComparison {
+    /// Keep the values.
+    steps: Vec<Step>,
+    condition: asterion_core::ExprId,
+    values: [VariableId; 2],
 }
 
 impl From<BinaryOperator> for Operation {
@@ -163,6 +175,103 @@ impl Lowering<'_, '_> {
             value: self.expressions.alloc(call),
             arms: arms.into(),
         })
+    }
+
+    /// `assert(condition)`, which calls a function that says which assertion it is if the
+    /// condition is false, and for a comparison also what the values are (MOD-23). And
+    /// `panic(message)`, which calls one that also says where it is (MODE-26).
+    pub(crate) fn placed(
+        &mut self,
+        id: ExprId,
+        placed: &Placed,
+        arguments: &[Argument],
+    ) -> Result<Expr, ErrorReported> {
+        let node = self.node(id);
+        let [argument] = arguments else {
+            return Err(self.broken(node, "this call has one argument"));
+        };
+        let anchor = Anchor {
+            item: self.code.item,
+            node,
+        };
+        let file = self.code.project.file(anchor.item.file);
+        let place = match placed {
+            Placed::Panic(_) => file.line(anchor),
+            Placed::Assertion(_) | Placed::Comparison(_) => file.place(anchor),
+        };
+        let place =
+            place.ok_or_else(|| self.broken(node, "the place of this call is not known"))?;
+        let place = self.value(Literal::String(place));
+        let called = self.used(placed.function(), node)?;
+        let value = argument.value;
+        let content = &self.code.body.expressions[value].content;
+        let (steps, condition, arguments) = match (placed, content) {
+            (Placed::Panic(_), _) => {
+                return Ok(Expr::Call {
+                    used: called,
+                    arguments: [place, self.expr(value)?].into(),
+                    effects: Effects::none(),
+                });
+            }
+            (
+                Placed::Comparison(_),
+                &asterion_resolve::Expr::Binary {
+                    operator,
+                    left,
+                    right,
+                },
+            ) => {
+                let compared = self.kept_comparison(value, operator, [left, right])?;
+                let [left, right] = compared.values.map(|value| self.variable_value(value));
+                (compared.steps, compared.condition, vec![place, left, right])
+            }
+            (Placed::Comparison(_) | Placed::Assertion(_), _) => {
+                (Vec::new(), self.expr(value)?, vec![place])
+            }
+        };
+        let fails = self.expressions.alloc(Expr::Call {
+            used: called,
+            arguments: arguments.into(),
+            effects: Effects::none(),
+        });
+        let holds = self.value(Literal::Unit);
+        let choice = self.choice(condition, holds, fails);
+        Ok(self.after(steps, choice))
+    }
+
+    /// A comparison whose two values are kept in variables, in the order of the code.
+    fn kept_comparison(
+        &mut self,
+        id: ExprId,
+        operator: BinaryOperator,
+        [left, right]: [ExprId; 2],
+    ) -> Result<KeptComparison, ErrorReported> {
+        let Operation::Compare(operator) = Operation::from(operator) else {
+            return Err(self.broken(self.node(id), "an assertion compares nothing"));
+        };
+        let ty = self.ty_of(left)?;
+        let mut steps = Vec::new();
+        let mut values = Vec::new();
+        for (side, name) in [(left, "left"), (right, "right")] {
+            let value = self.expr(side)?;
+            let variable = self.variable(name.to_owned(), ty.clone());
+            steps.push(self.keep(variable, value));
+            values.push(variable);
+        }
+        let &[first, second] = &values[..] else {
+            return Err(self.broken(self.node(id), "a comparison has two sides"));
+        };
+        let sides = [first, second].map(|variable| self.variable_value(variable));
+        let compared = self.compare(id, Compared { operator, ty }, sides)?;
+        Ok(KeptComparison {
+            steps,
+            condition: self.expressions.alloc(compared),
+            values: [first, second],
+        })
+    }
+
+    fn variable_value(&mut self, variable: VariableId) -> asterion_core::ExprId {
+        self.expressions.alloc(Expr::Variable(variable))
     }
 
     pub(crate) fn unary(

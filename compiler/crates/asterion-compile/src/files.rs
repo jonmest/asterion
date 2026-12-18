@@ -2,7 +2,7 @@
 
 use asterion_diag::{Diagnostics, ErrorReported, Location, ice};
 use asterion_resolve::{Declaration, ItemTree, Layer, PackageId, SourceMap};
-use asterion_span::{FileId, SourceFiles, Span, SymbolTable, TextRange};
+use asterion_span::{Anchor, FileId, SourceFiles, Span, SymbolTable, TextRange};
 use asterion_syntax::ast::{AstNode, SourceFile};
 
 /// Whether a source file is in the `tests/` folder next to `src/` (MOD-03).
@@ -70,6 +70,8 @@ pub(crate) struct File {
     pub(crate) id: FileId,
     pub(crate) package: PackageId,
     pub(crate) module: String,
+    /// The path of the file in its package, which the program shows in messages (MOD-23).
+    pub(crate) shown: String,
     pub(crate) origin: Origin,
     pub(crate) syntax: SourceFile,
     pub(crate) map: SourceMap,
@@ -89,6 +91,7 @@ impl File {
         diagnostics: &mut Diagnostics,
     ) -> Result<Self, ErrorReported> {
         let origin = source.origin;
+        let shown = shown_path(&source.path, &source.module, origin);
         let parsed = asterion_syntax::parse(&source.text);
         let file = files.add(source.path, source.text);
         let mut syntax_error = None;
@@ -104,6 +107,7 @@ impl File {
             id: file,
             package,
             module: source.module,
+            shown,
             origin,
             map: SourceMap::new(&syntax, file, symbols),
             tree: asterion_resolve::item_tree(&syntax, file, symbols),
@@ -112,4 +116,65 @@ impl File {
             syntax_error,
         })
     }
+}
+
+impl File {
+    /// Where a node is, as the program shows it: the path of the file in its package and the line
+    /// (MODE-26).
+    pub(crate) fn line(&self, anchor: Anchor) -> Option<String> {
+        let range = self.map.find(anchor)?;
+        let text = self.syntax.syntax().text().to_string();
+        let before = text.get(..usize::from(range.start()))?;
+        let line = before.matches('\n').count() + 1;
+        Some(format!("{}:{line}", self.shown))
+    }
+
+    /// The same, and then the code there, on one line (MOD-23).
+    pub(crate) fn place(&self, anchor: Anchor) -> Option<String> {
+        let range = self.map.find(anchor)?;
+        let text = self.syntax.syntax().text().to_string();
+        let code = text.get(usize::from(range.start())..usize::from(range.end()))?;
+        Some(format!("{}: {}", self.line(anchor)?, one_line(code)))
+    }
+}
+
+/// The path of a file in its package, such as `src/shop/order.ast`. It does not depend on the
+/// folder that the compiler was started in. A file outside of `src/` and `tests/` is shown with
+/// the path of its module.
+fn shown_path(path: &str, module: &str, origin: Origin) -> String {
+    let path = path.replace('\\', "/");
+    let own = format!("{module}.ast");
+    let Some(before) = path.strip_suffix(&own) else {
+        let name = path.rsplit('/').next().unwrap_or(&path);
+        return name.to_owned();
+    };
+    let folder = match origin {
+        Origin::Source => "src/",
+        Origin::Tests => "tests/",
+    };
+    let is_in_folder = before == folder || before.ends_with(&format!("/{folder}"));
+    if is_in_folder {
+        return format!("{folder}{own}");
+    }
+    own
+}
+
+/// Code on one line: each line without the spaces around it, and a space between two lines unless
+/// one of them is next to a bracket. A comma before a closing bracket is left out.
+fn one_line(code: &str) -> String {
+    let mut joined = String::new();
+    let lines = code.lines().map(str::trim).filter(|line| !line.is_empty());
+    for line in lines {
+        let closes = line.starts_with([')', ']']);
+        // A comma that the formatter adds after the last argument.
+        if closes && joined.ends_with(',') {
+            joined.pop();
+        }
+        let is_tight = joined.ends_with(['(', '[']) || closes;
+        if !joined.is_empty() && !is_tight {
+            joined.push(' ');
+        }
+        joined.push_str(line);
+    }
+    joined
 }

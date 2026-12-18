@@ -53,4 +53,4 @@ A `local` value may be used, but not kept. Ordinary code does not need this word
     result
   }
   ```
-- **[MODE-26]** **`panic`:** A `panic` signals a bug and cannot be caught. It ends the whole program, per `[PRG-05]`. Pending `defer` expressions are NOT guaranteed to run.
+- **[MODE-26]** **`panic`:** A `panic` signals a bug and cannot be caught. It ends the whole program, per `[PRG-05]`. Pending `defer` expressions are NOT guaranteed to run. When code outside of the standard library calls `panic(message)`, the message of the panic is followed by a line with the path of the file in its package and the line of the call.

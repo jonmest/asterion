@@ -289,9 +289,9 @@ fn audit_finds_system_effects_inside_the_types_of_public_declarations() {
          pub fn returns() -> fn() -> String does Files {\n\
            fn() -> String does Files { \"\" }\n\
          }\n\
-         pub fn takes(run: fn() -> Unit does IO) -> Unit { () }\n\
+         pub fn takes(_run: fn() -> Unit does IO) -> Unit { () }\n\
          pub let global: fn() -> String does Files = fn() -> String does Files { \"\" }\n\
-         fn hidden(run: fn() -> Unit does Console) -> Unit { () }\n",
+         fn hidden(_run: fn() -> Unit does Console) -> Unit { () }\n",
     );
     assert_eq!(program::problems(&compilation), Vec::<String>::new());
     assert_eq!(compilation.audit.len(), 1);

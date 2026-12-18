@@ -370,7 +370,7 @@ fn main() -> Unit does Async, Console, HttpServer, IO, Fail[HttpError] {
             assert_eq!(String::from_utf8(output.stdout).unwrap(), "ready");
             assert_eq!(
                 String::from_utf8(output.stderr).unwrap(),
-                "panic: cb_boom\n"
+                "panic: cb_boom\n  src/main.ast:21\n"
             );
             return;
         }

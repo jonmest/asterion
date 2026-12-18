@@ -3,20 +3,20 @@
 use std::mem;
 
 use asterion_diag::Report;
-use asterion_resolve::{BinaryOperator, Expr, ExprId, Signature};
+use asterion_resolve::{Argument, BinaryOperator, Expr, ExprId, PackageId, Primitive, Signature};
 use asterion_span::{ItemId, NodeId, Symbol, UnorderedSet};
 use asterion_spec::SpecRule;
 
-use crate::checked::{Evidence, Use};
+use crate::checked::{Evidence, Placed, Use};
 use crate::checker::Checker;
 use crate::code::effects::generics;
-use crate::found::UseAt;
+use crate::found::{PlacedAt, UseAt};
 use crate::traits::associated::WithoutTrait;
 use crate::traits::calls::Within;
 use crate::traits::named;
 use crate::traits::search;
 use crate::traits::search::{Missing, Need, Search};
-use crate::types::ty::{Associated, Ty};
+use crate::types::ty::{Associated, Ty, TyId};
 
 impl Checker<'_, '_> {
     /// Finds out how all type arguments implement the traits that are needed.
@@ -49,6 +49,105 @@ impl Checker<'_, '_> {
         self.found.functions = functions;
         self.check_operation_evidence();
         self.check_named();
+    }
+
+    /// Notes what each call of `assert` from the prelude calls when its condition is false, so
+    /// that the message says which assertion it is and, for a comparison of values that implement
+    /// `Debug`, what they are (MOD-23). The same for `panic` outside of the standard library, so
+    /// that the message says where it is (MODE-26).
+    pub(crate) fn note_placed_calls(&mut self) {
+        let assert = self.context.prelude_function("assert");
+        let panic = self.context.prelude_function("panic");
+        let modules = self.context.program().modules;
+        let is_library = modules.package_of(self.item.file) == PackageId::LIBRARY;
+        let mut calls = Vec::new();
+        for (id, expr) in self.body.expressions.iter() {
+            if let Expr::Call {
+                function,
+                arguments,
+            } = &expr.content
+                && let Expr::Function(item) = self.body.expressions[*function].content
+                && let [Argument { value, .. }] = &arguments[..]
+            {
+                calls.push((id, item, *value));
+            }
+        }
+        for (id, item, argument) in calls {
+            let node = self.node(id);
+            let placed = if Some(item) == assert {
+                self.assertion(argument, node)
+            } else if Some(item) == panic && !is_library {
+                self.plain_use("panic_at", node).map(Placed::Panic)
+            } else {
+                None
+            };
+            if let Some(placed) = placed {
+                self.found.placed.push(PlacedAt { id, placed });
+            }
+        }
+    }
+
+    /// What a call of `assert` calls when its condition is false.
+    fn assertion(&mut self, condition: ExprId, node: NodeId) -> Option<Placed> {
+        let compared = self.compared_type(condition);
+        match compared.and_then(|ty| self.shown(ty, node)) {
+            Some(used) => Some(Placed::Comparison(used)),
+            None => self
+                .plain_use("assertion_failed", node)
+                .map(Placed::Assertion),
+        }
+    }
+
+    /// The use of a function of the prelude without type parameters.
+    fn plain_use(&self, name: &str, node: NodeId) -> Option<Use> {
+        let item = self.context.prelude_function(name)?;
+        Some(Use {
+            item,
+            arguments: Box::default(),
+            evidence: Box::default(),
+            node,
+        })
+    }
+
+    /// The type of the values that a condition compares, if it is a comparison.
+    fn compared_type(&self, condition: ExprId) -> Option<TyId> {
+        let Expr::Binary { operator, left, .. } = self.body.expressions[condition].content else {
+            return None;
+        };
+        let is_comparison = matches!(
+            operator,
+            BinaryOperator::Equal
+                | BinaryOperator::NotEqual
+                | BinaryOperator::Less
+                | BinaryOperator::LessOrEqual
+                | BinaryOperator::Greater
+                | BinaryOperator::GreaterOrEqual
+        );
+        is_comparison.then(|| self.found.type_of(left)).flatten()
+    }
+
+    /// The use of the function that shows two values of a type in the message of an assertion, if
+    /// the type implements `Debug`.
+    fn shown(&mut self, ty: TyId, node: NodeId) -> Option<Use> {
+        let ty = self.unifier.resolve(ty);
+        let is_known = self.unifier.error_in(ty).is_none()
+            && !matches!(
+                self.unifier.get(ty),
+                Ty::Variable(_) | Ty::Primitive(Primitive::Never)
+            );
+        let item = self.context.prelude_function("comparison_failed")?;
+        let debug = self.context.prelude_trait("Debug")?;
+        if !is_known {
+            return None;
+        }
+        let found = Search::new(self.context, self.signature, &mut self.unifier).find(ty, debug);
+        let evidence = found.ok().filter(|found| *found != Evidence::Error)?;
+        Some(Use {
+            item,
+            arguments: [ty].into(),
+            evidence: [evidence].into(),
+            node,
+        })
     }
 
     /// The bounds of the types and effects that the code names or creates values of (TYP-20).

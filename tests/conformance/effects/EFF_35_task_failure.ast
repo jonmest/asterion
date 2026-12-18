@@ -148,6 +148,7 @@ test "try inside a task keeps its failure from the other tasks" {
 }
 
 // panics: task boom
+// |   effects/EFF_35_task_failure.ast:162
 test "panic in a task runs sibling defer and then propagates" {
   let mut events: Array[String] = []
   handle async.simulate(fn() {

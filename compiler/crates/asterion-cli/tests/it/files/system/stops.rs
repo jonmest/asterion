@@ -149,7 +149,7 @@ fn a_foreign_callback_panic_stops_the_sleep_timer() {
     assert_eq!(String::from_utf8(output.stdout).unwrap(), "buffered:");
     assert_eq!(
         String::from_utf8(output.stderr).unwrap(),
-        "panic: cb_boom\n"
+        "panic: cb_boom\n  src/main.ast:12\n"
     );
 }
 
@@ -167,7 +167,7 @@ fn a_foreign_callback_panic_stops_the_timers_of_tasks() {
     assert_eq!(String::from_utf8(output.stdout).unwrap(), "buffered:");
     assert_eq!(
         String::from_utf8(output.stderr).unwrap(),
-        "panic: cb_boom\n"
+        "panic: cb_boom\n  src/main.ast:12\n"
     );
 }
 
@@ -187,7 +187,7 @@ fn a_foreign_callback_panic_flushes_output_in_a_browser() {
     assert_eq!(String::from_utf8(ran.stderr).unwrap(), "");
     assert_eq!(
         String::from_utf8(ran.stdout).unwrap(),
-        "buffered:::panic: cb_boom"
+        "buffered:::panic: cb_boom\n  src/main.ast:12"
     );
 }
 

@@ -103,10 +103,11 @@ pub trait NoFail {}
 ```
 
 ```ml
-/// Stops the program, because it has a bug.
+/// Stops the program, because it has a bug. The message also says where the call is.
 fn panic(message: String) -> Never
 
-/// Stops the program if `condition` is false.
+/// Stops the program if `condition` is false. The message says where the call is and how it is
+/// written, and for a comparison of values with `Debug`, what the values are.
 fn assert(condition: Bool) -> Unit
 ```
 

@@ -181,6 +181,22 @@ impl<'program> Context<'program> {
             .map(|member| member.item)
     }
 
+    /// A function of the prelude, which may be private.
+    pub(crate) fn prelude_function(&self, name: &str) -> Option<ItemId> {
+        let Definition::Function(item) = self.in_prelude(name)? else {
+            return None;
+        };
+        Some(item)
+    }
+
+    /// A trait of the prelude.
+    pub(crate) fn prelude_trait(&self, name: &str) -> Option<ItemId> {
+        let Definition::Trait(item) = self.in_prelude(name)? else {
+            return None;
+        };
+        Some(item)
+    }
+
     /// The function that an operator for ranges calls. Only the prelude can use its name.
     pub(crate) fn range(&self, operator: BinaryOperator) -> Option<ItemId> {
         let name = if operator == BinaryOperator::RangeInclusive {

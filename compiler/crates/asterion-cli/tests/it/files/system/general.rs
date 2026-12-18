@@ -212,7 +212,7 @@ fn failures_and_panics_after_sleep_match_synchronous_ones() {
             "fn main() -> Unit does Async, Console {\n  defer Console.print_line(\"skipped\")\n  Async.sleep(Duration.millis(5))\n  panic(\"a bug\")\n}\n",
             101,
             "",
-            "panic: a bug\n",
+            "panic: a bug\n  src/main.ast:LINE\n",
         ),
     ];
     let header = "import std/async with Async\nimport std/clock with Duration\nimport std/console with Console\n\n";
@@ -231,6 +231,9 @@ fn failures_and_panics_after_sleep_match_synchronous_ones() {
                 .unwrap();
             assert_eq!(output.status.code(), Some(code), "{name} {kind}");
             assert_eq!(String::from_utf8(output.stdout).unwrap(), stdout);
+            // The place of a panic is in the message (MODE-26).
+            let line = if kind == "async" { "8" } else { "5" };
+            let stderr = stderr.replace("LINE", line);
             assert_eq!(String::from_utf8(output.stderr).unwrap(), stderr);
         }
     }

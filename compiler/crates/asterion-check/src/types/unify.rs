@@ -15,7 +15,7 @@ pub type VariableId = ArenaIndex<Variable>;
 #[derive(Debug, Clone, Copy)]
 pub struct Variable {
     kind: VariableKind,
-    binding: Option<TyId>,
+    pub(super) binding: Option<TyId>,
     origin: Origin,
     pub(super) node: NodeId,
 }

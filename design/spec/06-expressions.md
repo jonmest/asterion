@@ -55,7 +55,7 @@
 - **[EXP-27]** Closure parameter types, return types, effect rows, and modes are inferred from context and captured bindings per `[MODE-20]`.
 
 ## 8. String Interpolation & Tagged Templates
-- **[EXP-28]** Plain interpolated strings (`"Hello, ${name}!"`) require each interpolated expression to implement `Display`, and evaluate to `String`.
+- **[EXP-28]** Plain interpolated strings (`"Hello, ${name}!"`) require each interpolated expression to implement `Display`, and evaluate to `String`. `value.display()` gives the same text as `"${value}"`. There is no third way, such as `to_string()`, and the message for a call of `to_string` that does not exist names these two.
 - **[EXP-29]** A tagged template calls the function named by its tag with two arguments: an `Array[String]` of the static fragments and an `Array[V]` of the interpolated values, where the function's second parameter determines `V`. If the module that defines `V` has a function `embed`, each value is passed through `V.embed` first, so values of different types can be mixed. There is always one more fragment than there are values. The two SHALL NOT be joined before the call.
   ```ml
   sql"select * from users where id = ${id}"

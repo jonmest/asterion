@@ -1,0 +1,27 @@
+fn takes(x: i32) -> i32 { x }
+fn a(items: Array[i32]) -> i32 {
+  let mut index = 0
+  let _ = items.get(index)
+  takes(index)
+}
+----
+fn takes(x: i32) -> i32 { x }
+fn b(items: Array[i32]) -> i32 {
+  let other = 0
+  let _ = items[other]
+  takes(other + 1)
+}
+----
+fn takes(x: i32) -> i32 { x }
+fn wants(x: u8) -> u8 { x }
+fn c() -> i32 {
+  let small = 1
+  let _ = wants(small)
+  takes(small)
+}
+----
+fn takes(x: i32) -> i32 { x }
+fn d() -> i32 {
+  let big: i64 = 1
+  takes(big)
+}

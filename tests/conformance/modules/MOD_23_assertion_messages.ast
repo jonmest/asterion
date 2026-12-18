@@ -1,0 +1,108 @@
+// The panic of an assertion says where it is and how it is written. For a comparison of values
+// that have `Debug`, it also gives both values.
+
+import std/async with Async
+import std/clock with Duration
+
+type Plain = | Plain(i32) deriving (Eq)
+
+type Order = { id: i32, name: String, items: Array[String] } deriving (Eq, Debug)
+
+effect Count {
+  fn next(name: String) -> i32
+}
+
+// panics: an assertion does not hold
+// |   modules/MOD_23_assertion_messages.ast:22: assert(a == 2)
+// |     left:  1
+// |     right: 2
+test "which one" {
+  let a = 1
+  assert(a == 1)
+  assert(a == 2)
+  assert(a == 1)
+}
+
+// panics: an assertion does not hold
+// |   modules/MOD_23_assertion_messages.ast:30: assert(a.len() < 2 && false)
+test "a condition that is no comparison" {
+  let a = [1, 2]
+  assert(a.len() < 2 && false)
+}
+
+// panics: an assertion does not hold
+// |   modules/MOD_23_assertion_messages.ast:35: assert(Plain(1) != Plain(1))
+test "values without Debug" { assert(Plain(1) != Plain(1)) }
+
+// panics: an assertion does not hold
+// |   modules/MOD_23_assertion_messages.ast:41: assert("a\nb" >= "b")
+// |     left:  "a\nb"
+// |     right: "b"
+test "text is shown as it is written" { assert("a\nb" >= "b") }
+
+// panics: an assertion does not hold
+// |   modules/MOD_23_assertion_messages.ast:51: assert(order == Order { id: 1, name: "a", items: [] })
+// |     left:
+// |       Order { id: 1, name: "a", items: ["first item", "second item"] }
+// |     right:
+// |       Order { id: 1, name: "a", items: [] }
+test "long values are on their own lines" {
+  let order = Order { id: 1, name: "a", items: ["first item", "second item"] }
+  assert(order == Order { id: 1, name: "a", items: [] })
+}
+
+fn a_number_with_a_long_name(value: i32) -> i32 { value }
+
+// panics: an assertion does not hold
+// |   modules/MOD_23_assertion_messages.ast:61: assert(a_number_with_a_long_name(1) + a_number_with_a_long_name(1) == a_number_with_a_long_name(3) - 0)
+// |     left:  2
+// |     right: 3
+test "a call that is written on several lines" {
+  assert(
+    a_number_with_a_long_name(1) + a_number_with_a_long_name(1) == a_number_with_a_long_name(3) - 0,
+  )
+}
+
+fn compared() -> Bool does Count {
+  assert(Count.next("left") < Count.next("right"))
+  true
+}
+
+fn counted() -> (Array[String], Bool) {
+  let mut seen: Array[String] = []
+  let mut count = 0
+  let holds = handle compared() {
+    Count.next(name) => {
+      seen = seen.push(name)
+      count = count + 1
+      resume(count)
+    }
+  }
+  (seen, holds)
+}
+
+test "each side runs once, in the order of the code" {
+  assert(counted() == (["left", "right"], true))
+}
+
+fn slow(value: i32) -> i32 does Async {
+  Async.sleep(Duration.millis(1))
+  value
+}
+
+fn waits() -> Unit does Async { assert(slow(1) <= slow(1)) }
+
+test "a side can wait" { async.simulate(waits) }
+
+fn parse(text: String) -> i32 does Fail[String] {
+  if text == "1" { 1 } else { Fail.raise("not a number: ${text}") }
+}
+
+// panics: it failed with "not a number: x"
+test "a side can fail" { assert(parse("x") == 1) }
+
+// panics: an assertion does not hold
+// |   modules/MOD_23_assertion_messages.ast:108: assert(try parse("x") == Ok(1))
+// |     left:  Err("not a number: x")
+// |     right: Ok(1)
+test "a failure that is caught is a value" { assert(try parse("x") == Ok(1)) }

@@ -175,6 +175,28 @@ fn warnings_do_not_stop_the_program_but_errors_do() {
     assert!(error.program.is_none());
 }
 
+// [ARC-21]
+#[test]
+fn unused_parameters_and_variables_that_only_get_values() {
+    let compilation = program::compile(
+        "import std/foreign with IO\n\
+         fn f(used: i32, unused: i32, _quiet: i32) -> i32 { used }\n\
+         fn g() -> i32 {\n  let mut count = 0\n  count = 1\n  let mut read = 0\n  read = read + 1\n  \
+         read\n}\n\
+         fn h(value: i32) -> i32 { 0 }\n\
+         fn apply(f: fn(i32) -> i32) -> i32 { f(1) }\n\
+         fn k() -> i32 { apply(h) }\n\
+         trait Size { fn size(self, scale: i32) -> i32 }\n\
+         impl Size for i32 { fn size(self, scale: i32) -> i32 { self } }\n\
+         extern \"js\" from \"./page.js\" { fn now(zone: String) -> i64 does IO }\n",
+    );
+    let expected = [
+        "main.ast:2 warning[ARC-21] `unused` is never used; write `_unused` if that is on purpose",
+        "main.ast:4 warning[ARC-21] `count` gets values, but they are never used",
+    ];
+    assert_eq!(program::problems(&compilation), expected);
+}
+
 // [MOD-20]
 #[test]
 fn system_effects_are_not_in_the_prelude() {

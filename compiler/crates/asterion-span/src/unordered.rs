@@ -88,6 +88,11 @@ impl<T: Eq + Hash> UnorderedSet<T> {
         self.inner.insert(value)
     }
 
+    /// Takes `value` out, and returns whether it was there.
+    pub fn remove(&mut self, value: &T) -> bool {
+        self.inner.remove(value)
+    }
+
     /// Whether the set contains `value`.
     pub fn contains<Q>(&self, value: &Q) -> bool
     where

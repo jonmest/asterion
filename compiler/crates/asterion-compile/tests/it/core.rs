@@ -270,3 +270,22 @@ test \"a\" { only_in_test() }
         names(compile().for_main())
     ));
 }
+
+// [TYP-46]
+#[test]
+fn each_number_type_converts_to_each_other_one_in_one_way() {
+    let numbers = [
+        "i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "usize", "f32", "f64",
+    ];
+    let library: Vec<_> = asterion_compile::library().collect();
+    for from in numbers {
+        let module = format!("std/{from}");
+        let (_, text) = library.iter().find(|(name, _)| *name == module).unwrap();
+        for to in numbers.iter().filter(|to| **to != from) {
+            let ways = ["to", "try_to", "round_to"];
+            let found = ways.map(|way| text.contains(&format!("pub fn {way}_{to}(")));
+            let count = found.iter().filter(|found| **found).count();
+            assert_eq!(count, 1, "{from} to {to}");
+        }
+    }
+}

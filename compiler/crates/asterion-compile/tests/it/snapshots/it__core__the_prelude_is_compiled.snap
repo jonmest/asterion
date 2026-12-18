@@ -59,10 +59,28 @@ fn impl Debug for Ordering.debug(#0 self: Ordering) match #0 {
   Greater{} => join("Greater")
 }
 fn panic(#0 message: String) panic!(#0)
+fn panic_at(#0 place: String, #1 message: String) panic!(join(#1, "\n  ", #0))
 fn assert(#0 condition: Bool) match not(#0) {
   true => panic("an assertion does not hold")
   false => ()
 }
+fn assertion_failed(#0 place: String) panic!(join("an assertion does not hold\n  ", #0))
+fn comparison_failed[T: Debug](#0 place: String, #1 left: T, #2 right: T) {
+  let (#3 left: String, #4 right: String) = (debug[T] by {#0}(#1), debug[T] by {#0}(#2))
+  let #5 values: String = match match is_long(#3) {
+    true => true
+    false => is_long(#4)
+  } {
+    true => join("    left:\n      ", indented(#3), "\n    right:\n      ", indented(#4))
+    false => join("    left:  ", #3, "\n    right: ", #4)
+  }
+  panic!(join("an assertion does not hold\n  ", #0, "\n", #5))
+}
+fn is_long(#0 value: String) match usize.greater(byte_length(#0), 50usize) {
+  true => true
+  false => text_contains(#0, "\n")
+}
+fn indented(#0 value: String) text_replace(#0, "\n", "\n      ")
 fn impl Eq for i8.eq(#0 self: i8, #1 other: i8) i8.equal(#0, #1)
 fn impl Eq for i16.eq(#0 self: i16, #1 other: i16) i16.equal(#0, #1)
 fn impl Eq for i32.eq(#0 self: i32, #1 other: i32) i32.equal(#0, #1)

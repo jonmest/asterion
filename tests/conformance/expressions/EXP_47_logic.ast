@@ -13,4 +13,5 @@ test "the right side decides" {
 }
 
 // panics: the right side was evaluated
+// |   expressions/EXP_47_logic.ast:1
 test "the right side is evaluated" { let _ = true && never() }

@@ -44,7 +44,8 @@ fn a_failing_test_fails_the_command() {
     let outcome = test(&file);
     assert_eq!(
         outcome.results,
-        "failed a: a: an assertion does not hold\nok a: b\n1 of 2 tests passed\n"
+        "failed a: a: an assertion does not hold\n  a.ast:1: assert(false)\nok a: b\n1 of 2 tests \
+         passed\n"
     );
     assert_eq!(outcome.code, Some(1));
 }

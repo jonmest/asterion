@@ -869,7 +869,10 @@ fn main() -> Unit does Async, Console, Http, IO {
     let ran = run_within(&place, DEADLINE);
     assert_eq!(ran.status.code(), Some(101));
     assert_eq!(String::from_utf8(ran.stdout).unwrap(), "buffered:");
-    assert_eq!(String::from_utf8(ran.stderr).unwrap(), "panic: cb_boom\n");
+    assert_eq!(
+        String::from_utf8(ran.stderr).unwrap(),
+        "panic: cb_boom\n  src/main.ast:12\n"
+    );
     assert!(
         arrived.load(Ordering::SeqCst),
         "the request did not reach the server before the program ended"

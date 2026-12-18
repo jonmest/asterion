@@ -142,7 +142,7 @@ fn main() -> Unit does Async, Console {
         source,
         101,
         "cleaned\n",
-        "panic: broken task\n",
+        "panic: broken task\n  src/main.ast:13\n",
     );
 
     let body_panic = r#"import std/async with Async
@@ -168,7 +168,7 @@ fn main() -> Unit does Async, Console {
         body_panic,
         101,
         "waiting-defer\n",
-        "panic: body boom\n",
+        "panic: body boom\n  src/main.ast:15\n",
     );
 }
 

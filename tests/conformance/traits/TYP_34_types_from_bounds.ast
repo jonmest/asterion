@@ -60,7 +60,7 @@ type Words = { all: Array[String] }
 
 impl Container for Words { type Item = String }
 
-fn longest[C: Container](items: C, length: fn(C.Item) -> usize, example: C.Item) -> usize {
+fn longest[C: Container](_items: C, length: fn(C.Item) -> usize, example: C.Item) -> usize {
   length(example)
 }
 
