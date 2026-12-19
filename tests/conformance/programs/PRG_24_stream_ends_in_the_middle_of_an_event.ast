@@ -1,0 +1,44 @@
+// [PRG-24]: a stream whose body ends in the middle of an event gives the caller `Unreadable`, not
+// the end of the stream.
+
+import std/async
+import std/http with Header, Response
+import std/remote with Api, CallProblem, Stream
+
+type Change = { title: String } deriving (Eq, Debug, Codec)
+
+effect Notes {
+  fn changes() -> Stream[Change]
+} deriving (Remote)
+
+fn api() -> Api { Api { path: "/api/notes", version: "1" } }
+
+fn stream_response(body: String) -> Response {
+  Response {
+    status: 200,
+    headers: [
+      Header { name: "content-type", value: "text/event-stream" },
+      Header { name: "api-version", value: "1" },
+    ],
+    body: body.to_bytes(),
+  }
+}
+
+fn next_change(response: Response) -> Result[Option[Change], CallProblem] {
+  remote.with_service(fn(_) response) {
+    async.simulate(fn() {
+      try Notes.through(fn(call) remote.send(api(), "", call)) {
+        let changes = Notes.changes()
+        changes.next()
+      }
+    })
+  }
+}
+
+test "a stream that ends in the middle of an event is Unreadable" {
+  let result = next_change(stream_response("data: {\"title\":"))
+  match result {
+    Err(Unreadable(_)) => ()
+    other => panic("expected Unreadable, got ${other.debug()}")
+  }
+}

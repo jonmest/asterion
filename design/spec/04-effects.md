@@ -215,7 +215,7 @@
     assert(mine.receive() == Some("hello"))
   })
   ```
-  - `subscribe` makes a channel with the capacity, for the scope of the publisher, that gets every value published from then on. Closing the channel ends the subscription. When the scope of the publisher ends, the channels of its subscribers are closed, as the channels of a scope are.
+  - `subscribe` makes a channel with the capacity, for the scope of the publisher, that gets every value published from then on. Closing the channel ends the subscription at once: the subscriber leaves the publisher, and nothing of it stays in the publisher or in its scope. When the scope of the publisher ends, the channels of its subscribers are closed, as the channels of a scope are.
   - `publish` puts the value into the channel of each subscriber with `try_send`, in the order in which they subscribed, and never waits. A subscriber whose channel is full is dropped: its channel is closed, so that subscriber gets the values in it and then `None`, and knows that it missed a value. So one slow subscriber cannot hold up the publisher or the others.
   - `subscribers` gives the number of subscribers whose channels are open.
   - A `Publisher` is an ordinary value, as a `Lock` is. It is in `std/async`, its functions are functions of the library with `Async`, and they work under `async.simulate` in the same way.

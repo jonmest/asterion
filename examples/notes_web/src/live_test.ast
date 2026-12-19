@@ -6,20 +6,25 @@ import app with Model, Msg
 import notes_shared with Change, NotesCall, NoteView, Stats
 import std/http with Header, HttpError, Response
 import std/json
-import std/remote with Event
+import std/remote with Event, Versioned
 import ui with Cmd, Sub
 
 fn note(id: i32, title: String) -> NoteView { NoteView { id, title, text: "", created_ms: 1000.0 } }
 
+/// The page with `notes` loaded at version 0, so that the next change has version 1.
 fn shown(notes: Array[NoteView], query: String) -> Model {
   let (model, _) = app.start()
+  let (live, _) = remote.loaded(model.live, 0)
   {
     model with
       notes: Shown(notes),
       query: query,
       stats: Some(Stats { notes: notes.len(), requests: 2 }),
+      live: live,
   }
 }
+
+fn at(version: u64, change: Change) -> Versioned[Change] { Versioned { version, value: change } }
 
 fn only_sub(model: Model) -> Sub[Msg] {
   match app.subscriptions(model).first() {
@@ -51,7 +56,7 @@ fn is_nothing(cmd: Cmd[Msg]) -> Bool {
   }
 }
 
-fn change(value: Change) -> Event { Data(json.encode_text(value)) }
+fn change(value: Versioned[Change]) -> Event { Data(json.encode_text(value)) }
 
 fn opened() -> Event {
   let headers = [Header { name: "content-type", value: "text/event-stream" }]
@@ -72,28 +77,32 @@ test "the page listens to the changes, and loads the list when the stream opens"
 test "without a search, a new note goes to the top and a changed one stays in its place" {
   let model = shown([note(2, "B"), note(1, "A")], "")
   let stats = Stats { notes: 3, requests: 9 }
-  let message = heard(model, change(Put { note: note(3, "C"), stats }))
-  assert(message == Live(Next(Put { note: note(3, "C"), stats })))
+  let message = heard(model, change(at(1, Put { note: note(3, "C"), stats })))
+  assert(message == Live(Next(at(1, Put { note: note(3, "C"), stats }))))
   let (added, none) = app.update(model, message)
   assert(added.notes == Shown([note(3, "C"), note(2, "B"), note(1, "A")]))
   assert(added.stats == Some(stats) && is_nothing(none))
-  let (changed, _) = app.update(added, heard(added, change(Put { note: note(2, "B2"), stats })))
+  let (changed, _) =
+    app.update(added, heard(added, change(at(2, Put { note: note(2, "B2"), stats }))))
   assert(changed.notes == Shown([note(3, "C"), note(2, "B2"), note(1, "A")]))
 }
 
 test "a note that is gone leaves the list, also during a search" {
   let stats = Stats { notes: 1, requests: 9 }
   let (all, _) =
-    app.update(shown([note(2, "B"), note(1, "A")], ""), Live(Next(Gone { id: 2, stats })))
+    app.update(shown([note(2, "B"), note(1, "A")], ""), Live(Next(at(1, Gone { id: 2, stats }))))
   assert(all.notes == Shown([note(1, "A")]) && all.stats == Some(stats))
-  let (found, none) = app.update(shown([note(2, "B")], "b"), Live(Next(Gone { id: 2, stats })))
+  let (found, none) =
+    app.update(shown([note(2, "B")], "b"), Live(Next(at(1, Gone { id: 2, stats }))))
   assert(found.notes == Shown([]) && is_nothing(none))
 }
 
 test "during a search, a new or changed note loads the list for the search again" {
   let stats = Stats { notes: 2, requests: 9 }
-  let (model, cmd) =
-    app.update(shown([note(1, "Tea")], "tea"), Live(Next(Put { note: note(2, "Cake"), stats })))
+  let (model, cmd) = app.update(
+    shown([note(1, "Tea")], "tea"),
+    Live(Next(at(1, Put { note: note(2, "Cake"), stats }))),
+  )
   assert(model.notes == Shown([note(1, "Tea")]))
   assert(call_of(cmd) == Some(List { query: "tea" }))
 }

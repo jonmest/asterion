@@ -6,7 +6,7 @@ import notes_web/app with Model, Msg
 import std/async with Async, Channel, Publisher
 import std/clock with Clock, from_unix_millis
 import std/http with Http
-import std/remote
+import std/remote with Versioned
 import routes with Changes, Requests
 import storage with Store
 import ui
@@ -18,13 +18,15 @@ fn with_clock[T, E](body: fn() -> T does (Clock, E)) -> T does E {
 }
 
 /// Runs `body` with the service's notes in memory and its changes published to `changes`.
-fn with_live[T](body: fn(Publisher[Change]) -> T does (Store, Requests, Changes, Async)) -> T {
+fn with_live[T](
+  body: fn(Publisher[Versioned[Change]]) -> T does (Store, Requests, Changes, Async),
+) -> T {
   with_clock {
     async.simulate {
       storage.with_memory_notes([]) {
         routes.with_requests {
           async.scope(fn(scope) {
-            let changes: Publisher[Change] = scope.publisher()
+            let changes: Publisher[Versioned[Change]] = scope.publisher()
             routes.publishing(changes) { body(changes) }
           })
         }
@@ -37,9 +39,9 @@ fn view(id: i32, title: String, text: String) -> NoteView {
   NoteView { id, title, text, created_ms: 1000.0 }
 }
 
-fn all(changes: Channel[Change]) -> Array[Change] does Async {
+fn all(changes: Channel[Versioned[Change]]) -> Array[Versioned[Change]] does Async {
   changes.close()
-  let mut got: Array[Change] = []
+  let mut got: Array[Versioned[Change]] = []
   while let Some(change) = changes.receive() { got = got.push(change) }
   got
 }
@@ -59,9 +61,15 @@ test "every change of the notes is published, with the stats after it" {
   assert(
     published
       == [
-        Put { note: view(1, "Tea", "green"), stats: Stats { notes: 1, requests: 0 } },
-        Put { note: view(1, "Tea", "black"), stats: Stats { notes: 1, requests: 0 } },
-        Gone { id: 1, stats: Stats { notes: 0, requests: 0 } },
+        Versioned {
+          version: 1,
+          value: Put { note: view(1, "Tea", "green"), stats: Stats { notes: 1, requests: 0 } },
+        },
+        Versioned {
+          version: 2,
+          value: Put { note: view(1, "Tea", "black"), stats: Stats { notes: 1, requests: 0 } },
+        },
+        Versioned { version: 3, value: Gone { id: 1, stats: Stats { notes: 0, requests: 0 } } },
       ],
   )
 }

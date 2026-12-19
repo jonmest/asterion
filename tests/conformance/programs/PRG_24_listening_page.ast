@@ -60,6 +60,7 @@ fn shown(event: Event) -> String {
     Data(text) => text
     End => "end"
     Broken(_) => "broken"
+    Garbled(reason) => "garbled: ${reason}"
   }
 }
 

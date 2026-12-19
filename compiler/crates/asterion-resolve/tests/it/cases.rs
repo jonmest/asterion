@@ -43,6 +43,7 @@ fn stop[T]() -> T does Fail[DecodeError] { Fail.raise(DecodeError { place: \"\" 
 const REMOTE: &str = "
 pub type Answer = | Value
 pub type CallProblem = | Unreachable
+pub trait Call { fn gives_stream(local self) -> Bool { false } }
 pub fn value[T](answer: Answer) -> T { value(answer) }
 pub fn outcome[T](answer: Answer) -> T { outcome(answer) }
 pub fn reply[T](value: T) -> Answer { Value }

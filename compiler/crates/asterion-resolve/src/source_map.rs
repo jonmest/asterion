@@ -155,21 +155,29 @@ pub fn declarations(
                 continue;
             }
         };
-        let functions = functions(&parent, &mut ids);
-        if let Parent::Trait(id, _) | Parent::Impl(id, _) = parent {
-            found.push(Declaration {
-                id,
-                syntax: item,
-                parent: Parent::File,
-                members: functions
-                    .iter()
-                    .filter_map(|function| member(function, symbols))
-                    .collect(),
-                origin: None,
-            });
-        }
-        found.extend(functions);
+        found.extend(with_functions(item, &parent, &mut ids));
     }
+    found
+}
+
+/// The declarations of a trait, an implementation, or an `extern` block: the block itself, except
+/// for an `extern` block, and its functions.
+pub(crate) fn with_functions(item: Item, parent: &Parent, ids: &mut Ids<'_>) -> Vec<Declaration> {
+    let functions = functions(parent, ids);
+    let mut found = Vec::new();
+    if let Parent::Trait(id, _) | Parent::Impl(id, _) = parent {
+        found.push(Declaration {
+            id: *id,
+            syntax: item,
+            parent: Parent::File,
+            members: functions
+                .iter()
+                .filter_map(|function| member(function, ids.symbols))
+                .collect(),
+            origin: None,
+        });
+    }
+    found.extend(functions);
     found
 }
 

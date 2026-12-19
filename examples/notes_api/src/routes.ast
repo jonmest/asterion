@@ -4,7 +4,7 @@
 import notes_shared with Change, NoteInput, NoteProblem, NoteView, Notes, Stats
 import std/async with Async, Channel, Publisher
 import std/http with Http, HttpParts, Method, Request, Response
-import std/remote
+import std/remote with Versioned
 import forms
 import importer
 import storage with Note, Store
@@ -32,7 +32,9 @@ pub fn with_requests[T, E](body: fn() -> T does (Requests, E)) -> T does E {
 /// The changes of the notes, which every page that is open listens to.
 pub effect Changes {
   /// A channel that gets every change from now on, until it is closed.
-  fn subscribe() -> Channel[Change]
+  fn subscribe() -> Channel[Versioned[Change]]
+  /// The number of changes so far, which is the version of the notes.
+  fn version() -> u64
 }
 
 /// How many changes wait for a page that reads them slowly. A page that falls further behind is
@@ -43,13 +45,18 @@ fn current_stats() -> Stats does Store, Requests {
   Stats { notes: Store.all().len(), requests: Requests.last() }
 }
 
-/// Runs `body` with every change of `Store` published to `changes`, and with `Changes` answered by
-/// subscriptions to it.
+/// Runs `body` with every change of `Store` published to `changes`, each with the version that it
+/// makes, and with `Changes` answered by subscriptions to it.
 pub fn publishing[T, E](
-  changes: Publisher[Change],
+  changes: Publisher[Versioned[Change]],
   body: fn() -> T does (Store, Changes, E),
 ) -> T does Store, Requests, Async, E {
-  let put = fn(note: Note) changes.publish(Put { note: forms.view(note), stats: current_stats() })
+  let mut version: u64 = 0
+  let publish = fn(change: Change) {
+    version = version + 1
+    changes.publish(Versioned { version, value: change })
+  }
+  let put = fn(note: Note) publish(Put { note: forms.view(note), stats: current_stats() })
   handle body() {
     Store.all() => resume(Store.all())
     Store.find(id) => resume(Store.find(id))
@@ -70,10 +77,11 @@ pub fn publishing[T, E](
     }
     Store.remove(id) => {
       let note = Store.remove(id)
-      if note.is_some() { changes.publish(Gone { id, stats: current_stats() }) }
+      if note.is_some() { publish(Gone { id, stats: current_stats() }) }
       resume(note)
     }
     Changes.subscribe() => resume(changes.subscribe(waiting_changes()))
+    Changes.version() => resume(version)
   }
 }
 
@@ -114,7 +122,12 @@ fn listed(query: String) -> Array[NoteView] does Store {
 /// Runs `body` with `Notes` done by the stored notes.
 pub fn serving[T, E](body: fn() -> T does (Notes, E)) -> T does Store, Requests, Changes, E {
   handle body() {
-    Notes.list(query) => resume(listed(query))
+    // The version is read first, so a list is never older than its version. A change that the list
+    // has already comes again on the stream, which a page can apply twice.
+    Notes.list(query) => {
+      let version = Changes.version()
+      resume(Versioned { version, value: listed(query) })
+    }
     Notes.add(input) => resume(
       try {
         let input = titled(input)
@@ -128,7 +141,10 @@ pub fn serving[T, E](body: fn() -> T does (Notes, E)) -> T does Store, Requests,
       },
     )
     Notes.remove(id) => resume(try found(id, Store.remove(id)))
-    Notes.stats() => resume(current_stats())
+    Notes.stats() => {
+      let version = Changes.version()
+      resume(Versioned { version, value: current_stats() })
+    }
     Notes.changes() => resume(remote.stream(Changes.subscribe()))
   }
 }

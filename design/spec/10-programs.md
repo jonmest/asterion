@@ -402,7 +402,7 @@ Each effect is in the module of the standard library with its name, such as `std
   - `writer` and `writer_number` let an own handler of `HttpParts` make and read its writers, as a test does.
 
 ## 6. Calls Between Programs
-- **[PRG-20]** **An API is an effect:** When two programs talk to each other, as a page and its service do, a package that both depend on declares what one can ask of the other as an effect. The caller performs it, and the service handles it with its real code. `std/remote` carries each operation from one to the other over HTTP with JSON. Next to the effect, the package declares four things, which turn the operations into data and back. `deriving (Remote)` after the effect writes three of them, and a person writes the fourth, `api`:
+- **[PRG-20]** **An API is an effect:** When two programs talk to each other, as a page and its service do, a package that both depend on declares what one can ask of the other as an effect. The caller performs it, and the service handles it with its real code. `std/remote` carries each operation from one to the other over HTTP with JSON. Next to the effect, the package declares five things, which turn the operations into data and back. `deriving (Remote)` after the effect writes four of them, and a person writes the fifth, `api`:
   ```ml
   import std/remote with Api
 
@@ -413,12 +413,14 @@ Each effect is in the module of the standard library with its name, such as `std
 
   pub fn api() -> Api { Api { path: "/api/notes", version: "1" } }
   ```
-  `deriving (Remote)` is the same as writing these declarations next to the effect, where `Answer` and `CallProblem` are those of `std/remote`:
+  `deriving (Remote)` is the same as writing these declarations next to the effect, where `Answer`, `Call`, and `CallProblem` are those of `std/remote`:
   ```ml
   pub type NotesCall =
     | List { query: String }
     | Add { input: NoteInput }
     deriving (Eq, Debug, Codec)
+
+  impl Call for NotesCall {}
 
   pub fn through[T, E](
     send: fn(NotesCall) -> Answer does (Fail[CallProblem], E),
@@ -437,7 +439,8 @@ Each effect is in the module of the standard library with its name, such as `std
     }
   }
   ```
-  - What `deriving (Remote)` writes differs from this text in three ways only. Its two functions are named after the effect, as `Notes.through` and `Notes.serve` (`[EXP-40]`), so that two effects of a module can both have them. In its code, `remote` is always `std/remote`, which the module need not import. And its declarations are public when the effect is, and private when it is not. A package MAY write the four declarations by hand instead; the program is the same.
+  - What `deriving (Remote)` writes differs from this text in three ways only. Its two functions are named after the effect, as `Notes.through` and `Notes.serve` (`[EXP-40]`), so that two effects of a module can both have them. In its code, `remote` is always `std/remote`, which the module need not import. And its declarations are public when the effect is, and private when it is not. A package MAY write the five declarations by hand instead; the program is the same.
+  - The trait `Call` has one function, `gives_stream(self) -> Bool`, which is `false` unless an implementation says otherwise. It tells `remote.answer` which calls give a `Stream` (`[PRG-24]`), before the code of the service runs.
   - The type of the calls is called like the effect with `Call` after it. It has one variant for each operation, with the name of the operation in upper camel case, as `AddMany` for `add_many`, and its parameters as fields with their names. Every type of a parameter, a result, and a failure implements `Encode` and `Decode` (`[TYP-39]`), so functions and `local` values cannot be sent. Every type of a parameter implements `Eq` and `Debug` as well, which the type of the calls derives, so that a test can compare calls. The effect and its operations have no type parameters.
   - **What cannot be derived:** Each of these is an error at the effect or at the operation, which says what to do instead: the effect has type parameters or no operations; an operation has type parameters, a `local` parameter or one whose type is a function, effects other than one `Fail[X]`, or the name `through` or `serve`; two operations give the same variant; a type of a parameter, a result, or a failure does not implement a trait that it needs, which is one error for each trait. Another declaration called like the type of the calls is an error as two declarations with one name are. The code that `deriving (Remote)` writes names every variant with its type, as in `NotesCall.Stats`, so a variant may have the name of another type of the module, such as a record `Stats`.
   - `Api` says where the service answers the calls, and which version of the effect both sides were built with. The version is changed with every change of the effect or of its types that an older caller cannot use. `deriving (Remote)` does not write it: which changes an older caller can use is a decision of a person.
@@ -466,7 +469,7 @@ Each effect is in the module of the standard library with its name, such as `std
   | 422 | The operation failed with the failure that it declares | The JSON of the failure |
   | 400 | The body is not a JSON object with the arguments of the operation | `{"problem": "<why>"}` |
   | 403 | `serve` denied the call (`[PRG-22]`) | `{"problem": "<reason>"}` |
-  | 404 | There is no operation with this name | `{"problem": "<why>"}` |
+  | 404 | There is no operation with this name; a name that is not in lower case, such as `Small`, names none | `{"problem": "<why>"}` |
   | 405 | The method is not `POST` | `{"problem": "<why>"}` |
   | 409 | The request has an `api-version` that is not the version of the service | `{"problem": "<why>"}` |
 
@@ -514,12 +517,21 @@ Each effect is in the module of the standard library with its name, such as `std
     fn changes() -> Stream[Change]
   } deriving (Remote)
   ```
-  For such an operation, the `through` and the `serve` of `[PRG-20]` read the answer with `remote.values` and give it with `remote.reply_stream`. `deriving (Remote)` is the same as writing:
+  For such an operation, the `through` and the `serve` of `[PRG-20]` read the answer with `remote.values` and give it with `remote.reply_stream`, and the implementation of `Call` says that its calls give a stream. `deriving (Remote)` is the same as writing:
   ```ml
   pub type NotesCall =
     | List { query: String }
     | Changes
     deriving (Eq, Debug, Codec)
+
+  impl Call for NotesCall {
+    fn gives_stream(local self) -> Bool {
+      match self {
+        NotesCall.List { query: _ } => false
+        NotesCall.Changes => true
+      }
+    }
+  }
 
   pub fn through[T, E](
     send: fn(NotesCall) -> Answer does (Fail[CallProblem], E),
@@ -549,6 +561,10 @@ Each effect is in the module of the standard library with its name, such as `std
   | `answer_in_parts[C: Decode, E]` | `fn(Api, Request, fn(C) -> Answer does (Caller, E)) -> Option[Response] does (Http, HttpParts, Async, E)` |
   | `follow[E]` | `fn(Request, fn(Event) -> Unit does E) -> Unit does (Http, E)` |
   | `with_api[C: Decode, T, E]` | `fn(Api, fn(C) -> Answer does (Caller, E), fn() -> T does (Http, E)) -> T does (Async, E)` |
+  | `live[C]` | `fn() -> Live[C]` |
+  | `changed[C]` | `fn(Live[C], Versioned[C]) -> (Live[C], Array[C])` |
+  | `loaded[C]` | `fn(Live[C], u64) -> (Live[C], Load[C])` |
+  | `is_current[C]` | `fn(Live[C], u64) -> Bool` |
 
   ```ml
   // The service: each caller gets a channel of its own.
@@ -564,12 +580,12 @@ Each effect is in the module of the standard library with its name, such as `std
   while let Some(change) = changes.next() { show(change) }
   ```
   - The handler of the operation gives `remote.stream(channel)`: the values that tasks put into the channel, in their order, until the channel is closed and empty. The channel is often the subscription to a `Publisher` (`[EFF-48]`). When the caller goes away, the service closes the channel, so a task that sends into it gets `Closed`, and a subscription ends.
-  - On the way, the call is a request as in `[PRG-21]`. If the service takes it, the answer has status 200, the headers `content-type: text/event-stream`, `cache-control: no-cache`, and `api-version`, and a body that goes on as long as the stream: each value is an event, a line `data: ` with its JSON and an empty line. So `curl -N` and the tools of a browser show the values as they come, and a proxy knows not to wait for the end of the body. Where no value came for 15 seconds, the service sends a comment, a line `:` and an empty line, so that a proxy does not close the connection as idle, and so that writing it shows that a caller went away without closing the connection. The end of the body ends the stream. A call that the service does not take, as with a wrong version or `deny` (`[PRG-22]`), is answered as in `[PRG-21]`, with a whole body.
-  - `remote.answer_in_parts` answers the calls of such an API: a stream in parts, and every other call as `answer` does. `answer` cannot send a body in parts, because it has no `HttpParts`, and answers the call of an operation that gives a stream with status 501, which `read` gives as `Refused`.
-  - `remote.send` gives `Values` with the stream as soon as an answer opens one, without waiting for its body. `next` waits for the next value, and gives `None` once the service has ended the stream. It raises `Unreachable` when the connection breaks, and `Unreadable` for an event that is not a value of the stream. `close` ends the use of a stream before its end, so that the service sees the caller go away. Through `fn(call) serve(call)` in the same process, the values come from the channel of the service, encoded and decoded on the way. Two streams are equal only when they read the same response.
+  - On the way, the call is a request as in `[PRG-21]`. If the service takes it, the answer has status 200, the headers `content-type: text/event-stream`, `cache-control: no-cache`, and `api-version`, and a body that goes on as long as the stream: each value is an event, a line `data: ` with its JSON and an empty line. So `curl -N` and the tools of a browser show the values as they come, and a proxy knows not to wait for the end of the body. Where no value came for 15 seconds, the service sends a comment, a line `:` and an empty line, so that a proxy does not close the connection as idle, and so that writing it shows that a caller went away without closing the connection. The end of the body ends the stream. The caller reads what has arrived of the body, however it is cut into parts on the way; a line may end with `\r\n`, and a last event whose lines end is a value also without its empty line. A body that ends in the middle of a line cannot be read, since the service did not end the stream between events. An event whose data has more than 1 MiB (1,048,576 bytes) cannot be read, so that a service that never ends a line cannot fill the memory of its caller. A call that the service does not take, as with a wrong version or `deny` (`[PRG-22]`), is answered as in `[PRG-21]`, with a whole body.
+  - `remote.answer_in_parts` answers the calls of such an API: a stream in parts, and every other call as `answer` does. `answer` cannot send a body in parts, because it has no `HttpParts`, and answers the call of an operation that gives a stream with status 501, which `read` gives as `Refused`. It finds such a call with `Call`, before `serve` runs, so the code of the service does not run for it, and nothing subscribes.
+  - `remote.send` gives `Values` with the stream as soon as an answer opens one, without waiting for its body. `next` waits for the next value, and gives `None` once the service has ended the stream. It raises `Unreachable` when the connection breaks, and `Unreadable` for an event that is not a value of the stream, is longer than 1 MiB, or is cut by the end of the body. `close` ends the use of a stream before its end, so that the service sees the caller go away. Through `fn(call) serve(call)` in the same process, the values come from the channel of the service, encoded and decoded on the way. A stream is a connection or a channel, not a value, so neither `Stream` nor `Answer` implements `Eq`.
   - An operation that gives a stream does not declare `Fail`. What goes wrong before the first value is a `CallProblem`, and what goes wrong later ends the stream.
   - What cannot be derived, in addition to `[PRG-20]`: a `Stream` in the type of a parameter, a `Stream` inside another type, and an operation that gives a stream and declares `Fail`. `T` implements `Encode` and `Decode`, as the result of every operation does.
-  - A page whose `update` is pure (`[PRG-23]`) listens to a stream with `remote.listen(api, through, body, message)`, which gives the request for the stream that `body` asks for, and a function that makes a message of each `Event` that the page hears. `follow(request, each)` sends the request and gives `each` what it hears: `Answered` with the answer, then `Data` with the JSON of each value, then `End`, or `Broken` when the request fails or the connection breaks. The message gets a `Heard[T]`: `Opened` when the service took the call, so that the page loads what it shows from that moment on and misses no change; `Next(value)`; `Ended`; and `Lost(problem)` when the stream did not open or broke.
+  - A page whose `update` is pure (`[PRG-23]`) listens to a stream with `remote.listen(api, through, body, message)`, which gives the request for the stream that `body` asks for, and a function that makes a message of each `Event` that the page hears. `follow(request, each)` sends the request and gives `each` what it hears: `Answered` with the answer, then `Data` with the JSON of each value, then `End`, or `Broken` when the request fails or the connection breaks, or `Garbled` with the reason for an event that is longer than 1 MiB or is cut by the end of the body. The message gets a `Heard[T]`: `Opened` when the service took the call, so that the page loads what it shows from that moment on and misses no change; `Next(value)`; `Ended`; and `Lost(problem)` when the stream did not open or broke, or with `Unreadable` after `Garbled`.
     ```ml
     fn listen[C: Encode, T, R, Msg](
       api: Api,
@@ -582,3 +598,9 @@ Each effect is in the module of the standard library with its name, such as `std
     ) -> (Request, fn(Event) -> Msg)
     ```
   - `with_api(api, serve, body)` answers `Http` in `body` with `serve` in the same process, as `answer_in_parts` would over HTTP, with the values of a stream as they come, so that a test runs a page against the real service. A request that is not a call of `api` gets 404. Closing the stream of an answer ends the stream at the service.
+  - **A value that a page keeps live:** The answer of the load after `Opened` and the changes of the stream come on two connections, so a change that the service made after the answer can come first, and the answer would then hide it. So the service gives the value and each change as a `Versioned[T]` of `std/remote`, `{ version: u64, value: T }`, where the version is the number of changes that the service had made: the version of a value is read before the value, and each change has the version one higher than the one before. The page keeps a `Live[C]`, starting with `remote.live()` and again at `Opened`, `Ended`, and `Lost`. `changed(live, change)` gives the changes to apply now: none that the page has, and none before the first value after `Opened` or after a change that did not come, which then wait. `loaded(live, version)` gives `Fresh(changes)`, the changes that came after the value, to apply on top of it, or `Stale` for a value that is older than what the page shows or misses changes that the stream did not give, which the page drops because a newer one comes. `is_current(live, version)` says whether another value, such as a count, is as new as what the page shows. A change can come twice, once in the value and once on the stream, so it says how a thing is now, not what to add.
+    ```ml
+    pub type Versioned[T] = { version: u64, value: T } deriving (Eq, Debug, Codec)
+    pub type Load[C] = | Fresh(Array[C]) | Stale deriving (Eq, Debug)
+    ```
+  - A browser opens at most six connections to one address over HTTP/1.1, and each open stream keeps one of them, also in the background. So a page SHOULD listen to at most one stream of each API, which `run_page_subscribed` of `examples/ui` keeps open once however often `subscriptions` asks for it. With six tabs of one page open, every connection to the address keeps a stream, and the calls of every tab, and the page of a seventh, wait until a tab closes. Over HTTP/2, all requests to an address share one connection, which has no such limit.

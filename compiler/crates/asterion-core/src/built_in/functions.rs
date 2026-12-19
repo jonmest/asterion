@@ -117,6 +117,12 @@ pub enum BuiltIn {
     HttpAsked,
     /// The same, which is then answered in parts and no longer has an answer to wait for (PRG-19).
     HttpAnswering,
+    /// The bytes that a reader of an answer in parts gave back with [`Self::HttpKeep`], which it
+    /// reads before the rest of the body. It takes them, so a second call gives none (PRG-24).
+    HttpKept,
+    /// Gives back bytes that a reader of an answer in parts read and does not use yet, as what came
+    /// after an event of a stream of `std/remote` (PRG-24).
+    HttpKeep,
     /// Runs a function and gives the message of the panic that ends it, if it panics (MOD-30).
     CatchPanic,
 }
@@ -186,6 +192,8 @@ impl BuiltIn {
             Self::HttpCallHandler,
             Self::HttpAsked,
             Self::HttpAnswering,
+            Self::HttpKept,
+            Self::HttpKeep,
             Self::CatchPanic,
         ]
         .into_iter()
@@ -240,6 +248,8 @@ impl BuiltIn {
             Self::HttpCallHandler => "http_call_handler".to_owned(),
             Self::HttpAsked => "http_asked".to_owned(),
             Self::HttpAnswering => "http_answering".to_owned(),
+            Self::HttpKept => "http_kept".to_owned(),
+            Self::HttpKeep => "http_keep".to_owned(),
             Self::CatchPanic => "catch_panic".to_owned(),
             Self::Fits(ty) => format!("fits_{}", ty.name()),
             Self::Read(ty) => format!("read_{}", ty.name()),

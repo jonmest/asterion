@@ -17,6 +17,15 @@ type WrittenCall =
   | Changes { query: String }
   deriving (Eq, Debug, Codec)
 
+impl remote.Call for WrittenCall {
+  fn gives_stream(local self) -> Bool {
+    match self {
+      WrittenCall.Add { title: _ } => false
+      WrittenCall.Changes { query: _ } => true
+    }
+  }
+}
+
 fn written_through[T, E](
   send: fn(WrittenCall) -> Answer does (Fail[CallProblem], E),
   body: fn() -> T does (Notes, E),

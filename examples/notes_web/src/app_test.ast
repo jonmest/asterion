@@ -6,7 +6,7 @@ import app with Editing, Model, Msg
 import notes_shared with NoteInput, NoteProblem, NotesCall, NoteView, Stats
 import std/http with HttpError, Request, Response
 import std/json
-import std/remote with CallProblem
+import std/remote with CallProblem, Versioned
 import ui with Cmd
 
 fn note(id: i32, title: String, text: String) -> NoteView {
@@ -68,12 +68,16 @@ test "the page starts by loading the list, and the list loads the stats" {
   assert(model.notes == Loading && model.stats == None)
   assert(call_of(cmd) == List { query: "" })
   let notes = [note(2, "B", "b"), note(1, "A", "a")]
-  let listed = answer_of(cmd, json_answer(200, json.encode_text(notes)))
-  assert(listed == Listed("", Ok(notes)))
+  let at_zero = Versioned { version: 0, value: notes }
+  let listed = answer_of(cmd, json_answer(200, json.encode_text(at_zero)))
+  assert(listed == Listed("", Ok(at_zero)))
   let (with_list, stats_cmd) = app.update(model, listed)
   assert(with_list.notes == Shown(notes))
   assert(call_of(stats_cmd) == NotesCall.Stats)
-  let counted = answer_of(stats_cmd, json_answer(200, "{\"notes\":2,\"requests\":5}"))
+  let counted = answer_of(
+    stats_cmd,
+    json_answer(200, "{\"version\":\"0\",\"value\":{\"notes\":2,\"requests\":5}}"),
+  )
   let (with_stats, last) = app.update(with_list, counted)
   assert(with_stats.stats == Some(Stats { notes: 2, requests: 5 }))
   assert(is_nothing(last))
@@ -108,9 +112,10 @@ test "searching asks with the query and drops answers for an older query" {
   assert(searching.query == "tea & cake")
   assert(call_of(cmd) == List { query: "tea & cake" })
   let hit = [note(1, "Tea", "and cake")]
-  let (found, _) = app.update(searching, answer_of(cmd, json_answer(200, json.encode_text(hit))))
+  let listed = json.encode_text(Versioned { version: 0, value: hit })
+  let (found, _) = app.update(searching, answer_of(cmd, json_answer(200, listed)))
   assert(found.notes == Shown(hit))
-  let (late, none) = app.update(found, Listed("tea", Ok([])))
+  let (late, none) = app.update(found, Listed("tea", Ok(Versioned { version: 0, value: [] })))
   assert(late == found && is_nothing(none))
 }
 

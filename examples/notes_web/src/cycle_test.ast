@@ -7,7 +7,7 @@ import app with Model, Msg
 import notes_shared with NoteInput, NoteView, Notes, Stats
 import std/async with Async
 import std/http with Http, HttpError, Request, Response
-import std/remote
+import std/remote with Versioned
 import ui
 
 /// A pretend service: the notes in memory, and a count of the requests.
@@ -18,7 +18,7 @@ fn with_notes[T, E](notes: Array[NoteView], body: fn() -> T does (Notes, E)) -> 
     Notes.list(query) => {
       requests = requests + 1
       let found = stored.filter(fn(note) note.title.contains(query) || note.text.contains(query))
-      resume(found.sort_by(fn(a, b) Ord.compare(b.id, a.id)))
+      resume(Versioned { version: 0, value: found.sort_by(fn(a, b) Ord.compare(b.id, a.id)) })
     }
     Notes.add(input) => if input.title.trim().is_empty() {
       resume(Err(NoTitle))
@@ -50,7 +50,7 @@ fn with_notes[T, E](notes: Array[NoteView], body: fn() -> T does (Notes, E)) -> 
     }
     Notes.stats() => {
       requests = requests + 1
-      resume(Stats { notes: stored.len(), requests })
+      resume(Versioned { version: 0, value: Stats { notes: stored.len(), requests } })
     }
     Notes.changes() => panic("the pretend service sends no changes")
   }

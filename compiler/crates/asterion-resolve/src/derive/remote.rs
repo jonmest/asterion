@@ -104,6 +104,11 @@ pub(crate) fn declarations(item: &ast::Item, id: ItemId, ids: &mut Ids<'_>) -> V
             | ast::Item::Extern(_) => name,
         };
         let id = ids.next(&name);
+        if let ast::Item::Impl(block) = &item {
+            let parent = Parent::Impl(id, block.clone());
+            found.extend(source_map::with_functions(item, &parent, ids));
+            continue;
+        }
         let derived = source_map::derived(&item, id, ids);
         found.push(Declaration {
             id,
@@ -146,6 +151,7 @@ fn written(effect: &ast::Effect, id: ItemId) -> Option<(String, Origin)> {
             .unwrap_or_default(),
     };
     writer.calls(&operations);
+    writer.call_trait(&operations);
     writer.through(&all);
     writer.serve(&operations);
     let origin = Origin {
@@ -216,6 +222,7 @@ impl Writer {
                     self.copy(&ty.text().to_string(), ty.text_range());
                 }
                 Typed::Arguments => self.push(&argument(position)),
+                Typed::Ignored => self.push("_"),
             }
         }
         self.push(" }");
@@ -236,6 +243,29 @@ impl Writer {
             self.push("\n");
         }
         self.push("  deriving (Eq, Debug, Codec)\n\n");
+    }
+
+    /// The implementation of `remote.Call`, which says which calls give a stream (PRG-24), so that
+    /// `remote.answer` refuses them before the service's code runs.
+    fn call_trait(&mut self, operations: &[&Operation]) {
+        let effect = self.effect.clone();
+        self.push(&format!("impl remote.Call for {effect}Call {{"));
+        if operations
+            .iter()
+            .all(|operation| operation.answer != Answer::Values)
+        {
+            self.push("}\n\n");
+            return;
+        }
+        self.push("\n  fn gives_stream(local self) -> Bool {\n    match self {\n");
+        for operation in operations {
+            self.push(&format!("      {effect}Call"));
+            self.push(".");
+            self.variant(operation, Typed::Ignored);
+            let gives = operation.answer == Answer::Values;
+            self.push(&format!(" => {gives}\n"));
+        }
+        self.push("    }\n  }\n}\n\n");
     }
 
     fn through(&mut self, operations: &[Operation]) {
@@ -342,6 +372,8 @@ impl Writer {
 enum Typed {
     Types,
     Arguments,
+    /// `_` for every field, as in a pattern that only asks for the variant.
+    Ignored,
 }
 
 /// The name of the variable for the argument at `position`. The written code has no other variable

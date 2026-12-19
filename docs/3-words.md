@@ -70,6 +70,7 @@ Every technical word we use, sorted by where you meet it.
 | **Values over time**, **event** | The result of an operation that gives one value after another as they happen, such as the changes of a list, as a `Stream[T]` of `std/remote`. On the way, each value is an *event*: a line `data:` with its JSON, in a body of the type `text/event-stream` that stays open |
 | **Heartbeat** | A line without a value that a service sends on a quiet stream, so that nothing on the way closes the connection, and so that it finds out when the other side is gone |
 | **Subscription** | A stream that a page keeps open while its model asks for it, as a `Sub` of `examples/ui` |
+| **Version** (of a value that a page keeps live) | The number of changes that a service had made when it made a value, as a `Versioned[T]` of `std/remote`. A page compares versions to put a value that it loaded and the changes of a stream in the right order; a value that is older than what the page shows is *stale* |
 | **Address**, **port** | Where a server listens: a computer and a port, as in `127.0.0.1:8080`. The port is the number that tells the servers on one computer apart |
 | **Connection** | A line between two programs, on which both can send bytes. `Net` makes them |
 | **Encrypt** | Change data so that only the other side can read it. HTTPS is HTTP that does this |

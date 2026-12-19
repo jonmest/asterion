@@ -18,6 +18,8 @@ type NotesCall =
   | Count
   deriving (Eq, Debug, Codec)
 
+impl remote.Call for NotesCall {}
+
 fn api() -> Api { Api { path: "/api/notes", version: "1" } }
 
 fn through[T, E](
@@ -120,33 +122,39 @@ test "the answer of the service becomes the result, or the problem on the way" {
   let answer = fn(status: u16, text: String) -> Result[Response, HttpError] {
     Ok(http.response(status, text))
   }
-  assert(remote.read(api, answer(200, "3")) == Ok(Value(Number(3.0))))
+  assert(match remote.read(api, answer(200, "3")) {
+    Ok(Value(json)) => json == Number(3.0)
+    _ => false
+  })
   assert(remote.read(api, answer(422, "{\"reason\":\"no\"}")).is_ok())
   let down = Err(HttpError { url: "/api/notes/count", problem: NoAnswer("refused") })
-  assert(remote.read(api, down) == Err(Unreachable("`/api/notes/count`: refused")))
+  assert(remote.read(api, down).err() == Some(Unreachable("`/api/notes/count`: refused")))
   assert(remote.read(api, answer(200, "{")).is_err())
   assert(
-    remote.read(api, answer(500, ""))
-      == Err(Refused { status: 500, message: "the service answered 500" }),
+    remote.read(api, answer(500, "")).err()
+      == Some(Refused { status: 500, message: "the service answered 500" }),
   )
   assert(
-    remote.read(api, answer(404, "{\"problem\":\"no such\"}"))
-      == Err(Refused { status: 404, message: "no such" }),
+    remote.read(api, answer(404, "{\"problem\":\"no such\"}")).err()
+      == Some(Refused { status: 404, message: "no such" }),
   )
-  assert(remote.read(api, answer(403, "{\"problem\":\"sign in\"}")) == Err(Denied("sign in")))
+  assert(
+    remote.read(api, answer(403, "{\"problem\":\"sign in\"}")).err() == Some(Denied("sign in")),
+  )
   let newer = answer(409, "{}").map(fn(response) response.with_header("api-version", "2"))
-  assert(remote.read(api, newer) == Err(OtherVersion { caller: "1", service: "2" }))
-  assert(remote.read(api, answer(403, "")) == Err(Denied("the service answered 403")))
+  assert(remote.read(api, newer).err() == Some(OtherVersion { caller: "1", service: "2" }))
+  assert(remote.read(api, answer(403, "")).err() == Some(Denied("the service answered 403")))
   let broken = Ok(Response { status: 500, headers: [], body: [255] })
   assert(
-    remote.read(api, broken) == Err(Refused { status: 500, message: "the service answered 500" }),
+    remote.read(api, broken).err()
+      == Some(Refused { status: 500, message: "the service answered 500" }),
   )
   assert(
-    remote.read(api, answer(409, "{}"))
-      == Err(Refused { status: 409, message: "the service answered 409" }),
+    remote.read(api, answer(409, "{}")).err()
+      == Some(Refused { status: 409, message: "the service answered 409" }),
   )
   let bytes = Ok(Response { status: 200, headers: [], body: [255] })
-  assert(remote.read(api, bytes) == Err(Unreadable("the answer is not text in UTF-8")))
+  assert(remote.read(api, bytes).err() == Some(Unreadable("the answer is not text in UTF-8")))
 }
 
 /// Code of the caller, which knows only the effect.

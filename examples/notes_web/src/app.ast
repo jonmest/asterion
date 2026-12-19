@@ -3,7 +3,7 @@
 
 import api with Problem
 import notes_shared with Change, NoteInput, NoteView, Notes, Stats
-import std/remote with Heard
+import std/remote with Heard, Versioned
 import ui with Cmd, Sub
 
 /// The notes as far as the page knows them.
@@ -45,6 +45,9 @@ pub type Model = {
   /// A problem with a change that is not shown at a form, such as a failed delete.
   problem: Option[String],
   updates: Updates,
+  /// The versions of the list and of the changes that the page heard, which put them together in
+  /// the order in which the service made them.
+  live: remote.Live[Change],
 } deriving (Eq, Debug)
 
 /// What the service puts into the first page, so that the page starts with the list instead of
@@ -54,8 +57,8 @@ pub type Loaded = { notes: Array[NoteView], stats: Stats } deriving (Eq, Debug, 
 pub type Msg =
   | Search(String)
   /// The list for a query came.
-  | Listed(String, Result[Array[NoteView], Problem])
-  | Counted(Result[Stats, Problem])
+  | Listed(String, Result[Versioned[Array[NoteView]], Problem])
+  | Counted(Result[Versioned[Stats], Problem])
   | DraftTitle(String)
   | DraftText(String)
   | Add
@@ -73,7 +76,7 @@ pub type Msg =
   /// Loads the list and the stats again, as after the service was down.
   | Reload
   /// What the page heard on the stream of changes.
-  | Live(Heard[Change])
+  | Live(Heard[Versioned[Change]])
   /// Listens to the changes again, after the stream ended.
   | Listen
   deriving (Eq, Debug)
@@ -94,6 +97,7 @@ pub fn start() -> (Model, Cmd[Msg]) {
     stats: None,
     problem: None,
     updates: On,
+    live: remote.live(),
   }
   (model, load(model))
 }
@@ -130,9 +134,19 @@ pub fn update(model: Model, msg: Msg) -> (Model, Cmd[Msg]) {
     }
     // An answer for an older query came after the box changed again, and is dropped.
     Listed(query, _) if query != model.query => only(model)
-    Listed(_, Ok(notes)) => ({ model with notes: Shown(notes) }, count())
+    Listed(_, Ok(listed)) => match remote.loaded(model.live, listed.version) {
+      (live, Fresh(after)) => {
+        let (applied, cmd) = apply_all({ model with notes: Shown(listed.value), live }, after)
+        (applied, or_count(cmd))
+      }
+      // A change that the list does not have is on the page already.
+      (_, Stale) => only(model)
+    }
     Listed(_, Err(problem)) => only({ model with notes: Missing(api.describe(problem)) })
-    Counted(Ok(stats)) => only({ model with stats: Some(stats) })
+    Counted(Ok(stats)) if remote.is_current(model.live, stats.version) => {
+      only({ model with stats: Some(stats.value) })
+    }
+    Counted(Ok(_)) => only(model)
     Counted(Err(_)) => only({ model with stats: None })
     DraftTitle(title) => only({ model with draft: { model.draft with title: title } })
     DraftText(text) => only({ model with draft: { model.draft with text: text } })
@@ -201,16 +215,20 @@ fn change(model: Model, msg: Msg) -> (Model, Cmd[Msg]) {
 }
 
 /// What the page does with what it heard on the stream of changes.
-fn live(model: Model, heard: Heard[Change]) -> (Model, Cmd[Msg]) {
+fn live(model: Model, heard: Heard[Versioned[Change]]) -> (Model, Cmd[Msg]) {
   match heard {
-    // Whatever changed before the stream opened is in the list that is loaded now.
-    Opened => ({ model with updates: On }, load(model))
-    Next(change) => apply(model, change)
+    // Whatever changed before the stream opened is in the list that is loaded now, and the
+    // changes from now on wait for it.
+    Opened => ({ model with updates: On, live: remote.live() }, load(model))
+    Next(change) => {
+      let (live, now) = remote.changed(model.live, change)
+      apply_all({ model with live }, now)
+    }
     Ended => pause(model, "The notes service ended the live updates.")
     // A page of an older version stays as it is: listening again would not help.
     Lost(problem) => match problem {
       OtherVersion { caller: _, service: _ } => {
-        only({ model with updates: Off(api.describe(OnTheWay(problem))) })
+        only({ model with updates: Off(api.describe(OnTheWay(problem))), live: remote.live() })
       }
       Unreachable(_) | Denied(_) | Refused { status: _, message: _ } | Unreadable(_) => {
         pause(model, api.describe(OnTheWay(problem)))
@@ -220,7 +238,32 @@ fn live(model: Model, heard: Heard[Change]) -> (Model, Cmd[Msg]) {
 }
 
 fn pause(model: Model, reason: String) -> (Model, Cmd[Msg]) {
-  ({ model with updates: Paused(reason) }, ui.after(pause_ms()) { Listen })
+  let paused = { model with updates: Paused(reason), live: remote.live() }
+  (paused, ui.after(pause_ms()) { Listen })
+}
+
+/// The list and the stats after `changes`, one after another, and the request that loads the list
+/// again if one of them needs it.
+fn apply_all(model: Model, changes: Array[Change]) -> (Model, Cmd[Msg]) {
+  let mut current = model
+  let mut cmd: Cmd[Msg] = ui.none()
+  for change in changes {
+    let (applied, asked) = apply(current, change)
+    current = applied
+    match asked {
+      Nothing => ()
+      After { time: _, message: _ } | Send { request: _, answer: _ } => cmd = asked
+    }
+  }
+  (current, cmd)
+}
+
+/// `cmd`, or the request for the stats if it asks for nothing.
+fn or_count(cmd: Cmd[Msg]) -> Cmd[Msg] {
+  match cmd {
+    Nothing => count()
+    After { time: _, message: _ } | Send { request: _, answer: _ } => cmd
+  }
 }
 
 /// The list and the stats after `change`. Without a search, the change is applied to the list as it

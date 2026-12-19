@@ -1,0 +1,144 @@
+//! Tests of the order in which a page that listens hears things: the answer to a load and a change
+//! travel on two connections, so either can come first. Each test holds an answer back and gives
+//! it to the page later, against the real code of the service, in one process.
+
+import notes_shared with Change, Notes, api
+import notes_web/app with Model, Msg
+import std/async with Async, Channel, Publisher
+import std/clock with Clock, from_unix_millis
+import std/http with Http, HttpError, Response
+import std/remote with Versioned
+import routes with Changes, Requests
+import storage with Store
+import ui with Cmd
+
+fn with_clock[T, E](body: fn() -> T does (Clock, E)) -> T does E {
+  handle body() {
+    Clock.now() => resume(from_unix_millis(1000))
+  }
+}
+
+/// Runs `body` with the service's notes in memory, its changes published, and `Http` answered by
+/// the service.
+fn with_service[T](body: fn() -> T does (Http, Store, Requests, Changes, Async)) -> T {
+  with_clock {
+    async.simulate {
+      storage.with_memory_notes([]) {
+        routes.with_requests {
+          async.scope(fn(scope) {
+            let changes: Publisher[Versioned[Change]] = scope.publisher()
+            routes.publishing(changes) {
+              remote.with_api(api(), fn(call) routes.serving { Notes.serve(call) }, body)
+            }
+          })
+        }
+      }
+    }
+  }
+}
+
+/// A request that a command asks for, sent now, with the message for its answer, which the test
+/// gives to the page when it wants.
+type Held = {
+  answer: fn(Result[Response, HttpError]) -> Msg,
+  response: Result[Response, HttpError],
+}
+
+fn send_now(cmd: Cmd[Msg]) -> Held does Http {
+  match cmd {
+    Send { request, answer } => Held { answer, response: try http.send(request) }
+    _ => panic("the page asked for no request")
+  }
+}
+
+fn deliver(model: Model, held: Held) -> (Model, Cmd[Msg]) {
+  app.update(model, (held.answer)(held.response))
+}
+
+/// Adds a note from another page, and waits until the service has published it.
+fn add(title: String) -> Unit does Http, Async {
+  let (other, _) = app.start()
+  let _ = ui.play(other, [DraftTitle(title), DraftText(""), Add], app.update)
+}
+
+fn titles(model: Model) -> Array[String] {
+  match model.notes {
+    Shown(notes) => notes.map(fn(note) note.title)
+    _ => []
+  }
+}
+
+type Done = | Done
+
+/// Runs `body` with the page listening: it gets the next message of the stream from `heard`.
+fn listening[T](
+  body: fn(Model, fn() -> Msg does Async) -> T does (Http, Async),
+) -> Option[T] does Http, Async {
+  let mut got: Option[T] = None
+  let _ = try async.scope(fn(scope) {
+    let heard: Channel[Msg] = scope.channel(16)
+    let (first, _) = app.start()
+    let sub = match app.subscriptions(first).first() {
+      Some(sub) => sub
+      None => panic("the page does not listen")
+    }
+    scope.start { ui.follow(sub, fn(message) { let _ = heard.try_send(message) }) }
+    got = Some(body(first, fn() heard.receive().expect("a message from the stream")))
+    Fail.raise(Done)
+  })
+  got
+}
+
+test "a change that comes before the answer of an older load stays on the page" {
+  let shown = with_service {
+    listening(fn(first, next_message) {
+      // The stream opened, and the page loads the list: the service answers it now, but the
+      // answer comes after the next change.
+      let (opened, load) = app.update(first, next_message())
+      let list = send_now(load)
+      add("Tea")
+      // The change waits for the list, which is older, and is applied on top of it.
+      let (changed, _) = app.update(opened, next_message())
+      let (late, _) = deliver(changed, list)
+      (changed.notes, titles(late))
+    })
+  }
+  assert(shown == Some((Loading, ["Tea"])))
+}
+
+test "a change that the answer of a load has already is shown once" {
+  let shown = with_service {
+    listening(fn(first, next_message) {
+      let (opened, load) = app.update(first, next_message())
+      // The note is added before the service answers the load, but its change comes after the
+      // answer.
+      add("Tea")
+      let (listed, _) = deliver(opened, send_now(load))
+      let (changed, _) = app.update(listed, next_message())
+      (titles(listed), titles(changed))
+    })
+  }
+  assert(shown == Some((["Tea"], ["Tea"])))
+}
+
+test "during a search, the answer of an older load does not hide a newer one" {
+  let shown = with_service {
+    listening(fn(first, next_message) {
+      let (opened, load) = app.update(first, next_message())
+      let (listed, _) = deliver(opened, send_now(load))
+      let (searching, search) = app.update(listed, Search("tea"))
+      let (found, _) = deliver(searching, send_now(search))
+      // Each change during the search loads the list again, and the two answers come in the
+      // opposite order.
+      add("Green tea")
+      let (first_change, older) = app.update(found, next_message())
+      let older_list = send_now(older)
+      add("Tea cake")
+      let (second_change, newer) = app.update(first_change, next_message())
+      let (with_newer, _) = deliver(second_change, send_now(newer))
+      let (with_older, _) = deliver(with_newer, older_list)
+      (titles(with_newer), titles(with_older))
+    })
+  }
+  assert(shown == Some((["Tea cake", "Green tea"], ["Tea cake", "Green tea"])))
+}

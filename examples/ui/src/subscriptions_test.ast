@@ -11,6 +11,7 @@ fn shown(event: Event) -> String {
     Data(text) => "data ${text}"
     End => "end"
     Broken(error) => "broken ${error.display()}"
+    Garbled(reason) => "garbled: ${reason}"
   }
 }
 

@@ -17,6 +17,8 @@ type NotesCall =
   | Count
   deriving (Eq, Debug, Codec)
 
+impl remote.Call for NotesCall {}
+
 fn api() -> Api { Api { path: "/api/notes", version: "1" } }
 
 fn through[T, E](

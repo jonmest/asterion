@@ -25,7 +25,7 @@ pub type Answer =
   | Value(Json)
   | Refusal(Json)
   | Values(Stream[Json])
-  deriving (Eq, Debug)
+  deriving (Debug)
 
 /// Values of type `T` that come one after another, the result of an operation that gives many
 /// values over time (PRG-24). The service makes one from a channel with `stream`, and the caller
@@ -43,19 +43,6 @@ type Source =
   | Pulled { pull: fn() -> Option[Json] does Async, stop: fn() -> Unit does Async }
   /// The events of the body of a response.
   | Body(http.Stream)
-
-/// Two streams are the same when they read the same response. A stream of this program is the same
-/// as no other stream, as `nan` is no other number.
-impl[T] Eq for Stream[T] {
-  fn eq(local self, other: local Stream[T]) -> Bool {
-    match (self, other) {
-      (Read { source: Body(one), decode: _ }, Read { source: Body(two), decode: _ }) => {
-        one.number() == two.number()
-      }
-      _ => false
-    }
-  }
-}
 
 impl[T] Debug for Stream[T] {
   fn debug(local self) -> String {
@@ -78,6 +65,9 @@ pub type Event =
   | End
   /// The request failed, or the connection broke.
   | Broken(HttpError)
+  /// An event could not be read, and nothing more comes: it was longer than a stream may send,
+  /// 1 MiB, or the body ended in the middle of it. The text says which.
+  | Garbled(String)
   deriving (Eq, Debug)
 
 /// What a page learns about a stream that it listens to.
@@ -127,6 +117,13 @@ pub effect Caller {
   fn header(name: String) -> Option[String]
   /// Ends the call with the answer that the caller may not make it, with the reason.
   fn deny(reason: String) -> Never
+}
+
+/// The calls of an API. `deriving (Remote)` implements it for the type of the calls, which tells
+/// `answer` the calls of an operation that gives a `Stream` before the code of the service runs.
+pub trait Call {
+  /// Whether the operation of the call gives a `Stream` (PRG-24).
+  fn gives_stream(local self) -> Bool { false }
 }
 
 /// A call that `exchange` found in the body that it was given.
@@ -192,6 +189,11 @@ pub fn reply_stream[T: Encode](stream: Stream[T]) -> Answer {
   }
 }
 
+/// A stream without values.
+fn nothing() -> Stream[Json] {
+  Read { source: Pulled { pull: fn() None, stop: fn() () }, decode: fn(json) Ok(json) }
+}
+
 /// The stream in the answer to an operation that gives a `Stream`.
 pub fn values[T: Decode](answer: Answer) -> Stream[T] does Fail[CallProblem] {
   match answer {
@@ -229,7 +231,9 @@ pub fn next[T](stream: Stream[T]) -> Option[T] does Http, Async, Fail[CallProble
             Ok(json) => Some(json)
             Err(error) => Fail.raise(Unreadable(error.display()))
           }
-          Err(error) => Fail.raise(Unreachable(error.display()))
+          Err(Broke(error)) => Fail.raise(Unreachable(error.display()))
+          Err(Overlong) => Fail.raise(Unreadable(overlong()))
+          Err(Cut) => Fail.raise(Unreadable(cut()))
         }
       }
       match json {
@@ -250,6 +254,75 @@ pub fn close[T](stream: Stream[T]) -> Unit does Http, Async {
     Local(channel) => channel.close()
     Read { source: Pulled { pull: _, stop }, decode: _ } => stop()
     Read { source: Body(body), decode: _ } => Http.close(body)
+  }
+}
+
+/// A value with the version of the service when it was made: the number of changes that the
+/// service had made then, so that each change has the version one higher than the one before. A
+/// page that loads a value and listens to its changes puts them together with `Live`, because the
+/// answer and the changes come on two connections (PRG-24).
+pub type Versioned[T] = { version: u64, value: T } deriving (Eq, Debug, Codec)
+
+/// What a page that shows a value and listens to its changes knows about their versions, so that
+/// an answer that was made before a change cannot hide it, whichever comes first.
+pub opaque type Live[C] = {
+  /// The version of what the page shows, once a value was loaded after the stream opened.
+  shown: Option[u64],
+  /// The changes that cannot be applied yet, oldest first: those before the first value, and
+  /// those after a change that did not come.
+  waiting: Array[Versioned[C]],
+} deriving (Eq, Debug)
+
+/// What a page does with a value that it loaded.
+pub type Load[C] =
+  /// Show the value, and then apply these changes to it, which came after it was made.
+  | Fresh(Array[C])
+  /// Keep what the page shows: the value is older than it, or misses changes that the stream did
+  /// not give, as a value that was made before the stream opened. A newer value comes.
+  | Stale
+  deriving (Eq, Debug)
+
+/// Nothing known: the next value that is loaded is shown, and the changes until then wait for it.
+/// A page starts with it, and starts again with it when its stream opens, ends, or breaks, because
+/// a service that started again counts its versions from the start.
+pub fn live[C]() -> Live[C] { Live { shown: None, waiting: [] } }
+
+/// The changes that the page applies now for `change` of the stream: none if what it shows has the
+/// change already, and none before the first value or after a change that did not come, because
+/// the change then waits for a value that has those.
+pub fn changed[C](live: Live[C], change: Versioned[C]) -> (Live[C], Array[C]) {
+  match live.shown {
+    Some(shown) if change.version <= shown => (live, [])
+    Some(shown) if change.version == shown + 1 && live.waiting.is_empty() => {
+      ({ live with shown: Some(change.version) }, [change.value])
+    }
+    Some(_) | None => ({ live with waiting: live.waiting.push(change) }, [])
+  }
+}
+
+/// What the page does with a value that was loaded at `version`: show it with the changes that
+/// came after it, or keep what it shows.
+pub fn loaded[C](live: Live[C], version: u64) -> (Live[C], Load[C]) {
+  let is_older = match live.shown {
+    Some(shown) => version < shown
+    None => false
+  }
+  let after = live.waiting.filter(fn(change) change.version > version)
+  let misses = match after.first() {
+    Some(first) => first.version != version + 1
+    None => false
+  }
+  if is_older || misses { return (live, Stale) }
+  let newest = after.last().map(fn(change) change.version).unwrap_or(version)
+  (Live { shown: Some(newest), waiting: [] }, Fresh(after.map(fn(change) change.value)))
+}
+
+/// Whether a value made at `version` is as new as what the page shows, as for a value that is
+/// loaded apart from the one that the changes change.
+pub fn is_current[C](live: Live[C], version: u64) -> Bool {
+  match live.shown {
+    Some(shown) => version >= shown
+    None => true
   }
 }
 
@@ -333,6 +406,10 @@ fn call_in[C: Decode](api: Api, request: Request, operation: String) -> Result[C
     Ok(_) => return Err(problem(400, "the arguments are not a JSON object"))
     Err(error) => return Err(problem(400, error.display()))
   }
+  // A name is in lower case with `_` between its words, so `Small` names no operation.
+  if snake(pascal(operation)) != operation {
+    return Err(problem(404, "there is no operation `${operation}`"))
+  }
   let whole = Json.Object([("type", Json.Text(pascal(operation)))].concat(arguments))
   match try C.decode(whole) {
     Ok(call) => Ok(call)
@@ -386,11 +463,20 @@ fn respond[C: Decode, E](
   request: Request,
   serve: fn(C) -> Answer does (Caller, E),
 ) -> Option[Reply] does E {
-  let call = match called(api, request) {
-    None => return None
-    Some(Err(refused)) => return Some(Whole(versioned(api, refused)))
-    Some(Ok(call)) => call
+  match called(api, request) {
+    None => None
+    Some(Err(refused)) => Some(Whole(versioned(api, refused)))
+    Some(Ok(call)) => Some(served(api, request, call, serve))
   }
+}
+
+/// The reply of `serve` to `call`, with `Caller` handled for `request`.
+fn served[C, E](
+  api: Api,
+  request: Request,
+  call: C,
+  serve: fn(C) -> Answer does (Caller, E),
+) -> Reply does E {
   let reply = handle {
     match serve(call) {
       Value(json) => Whole(json_response(200, json))
@@ -402,8 +488,8 @@ fn respond[C: Decode, E](
     Caller.deny(reason) => Whole(problem(403, reason))
   }
   match reply {
-    Whole(response) => Some(Whole(versioned(api, response)))
-    Events(stream) => Some(Events(stream))
+    Whole(response) => Whole(versioned(api, response))
+    Events(stream) => Events(stream)
   }
 }
 
@@ -415,21 +501,30 @@ fn versioned(api: Api, response: Response) -> Response {
 /// Answers `request` if its path is one of `api`: reads the call, gives it to `serve` with
 /// `Caller` handled for this request, and writes what it gave. `None` for another path, so that
 /// the service can answer the request in another way. A stream cannot be written without
-/// `HttpParts`, so a call of an operation that gives one gets 501, and `answer_in_parts` answers it.
-pub fn answer[C: Decode, E](
+/// `HttpParts`, so a call of an operation that gives one gets 501 before `serve` runs, and
+/// `answer_in_parts` answers it.
+pub fn answer[C: Decode + Call, E](
   api: Api,
   request: Request,
   serve: fn(C) -> Answer does (Caller, E),
 ) -> Option[Response] does E {
-  match respond(api, request, serve) {
-    None => None
-    Some(Whole(response)) => Some(response)
-    Some(Events(_)) => {
-      let text =
-        "the operation gives a stream, which the service sends with `remote.answer_in_parts`"
-      Some(versioned(api, problem(501, text)))
-    }
+  let call: C = match called(api, request) {
+    None => return None
+    Some(Err(refused)) => return Some(versioned(api, refused))
+    Some(Ok(call)) => call
   }
+  if call.gives_stream() { return Some(not_in_parts(api)) }
+  match served(api, request, call, serve) {
+    Whole(response) => Some(response)
+    // Only an implementation of `Call` that is not derived can say that a stream is no stream.
+    Events(_) => Some(not_in_parts(api))
+  }
+}
+
+/// The answer of `answer` to a call of an operation that gives a stream.
+fn not_in_parts(api: Api) -> Response {
+  let text = "the operation gives a stream, which the service sends with `remote.answer_in_parts`"
+  versioned(api, problem(501, text))
 }
 
 /// `answer` for a service whose API has operations that give a `Stream`: the values of such a call
@@ -551,28 +646,80 @@ fn rest(body: local http.Stream) -> Array[u8] does Http, Fail[HttpError] {
   parts.reverse().to_array().flatten()
 }
 
+extern "intrinsic" {
+  fn http_kept(body: local http.Stream) -> Array[u8] does Http
+  fn http_keep(body: local http.Stream, bytes: Array[u8]) -> Unit does Http
+}
+
+/// How many bytes the data of one event may have. A longer event cannot be read, so that a service
+/// that never ends a line or an event cannot fill the memory of its caller.
+fn longest_event() -> usize { 1048576 }
+
+/// Why the next event of a body cannot be read.
+type ReadProblem =
+  /// The body broke off.
+  | Broke(HttpError)
+  /// The data of the event is longer than `longest_event`.
+  | Overlong
+  /// The body ended in the middle of a line, so the service did not end the stream there.
+  | Cut
+
+/// The text of `Unreadable` for an event that is too long.
+fn overlong() -> String { "an event of the stream is longer than 1 MiB" }
+
+/// The text of `Unreadable` for a body that ends in the middle of a line.
+fn cut() -> String { "the stream ended in the middle of an event" }
+
+/// The position of the first line end in `bytes` from `from`, or the length of `bytes`.
+fn line_end(bytes: local Array[u8], from: usize) -> usize {
+  let mut at = from
+  while at < bytes.len() && bytes[at] != 10 { at = at + 1 }
+  at
+}
+
 /// The data of the next event of the body of a stream, or `None` at its end. A line that starts
-/// with `:` is a comment, as the heartbeat of the service is, and other fields than `data` are left
-/// out. The body is read a byte at a time, so nothing of the next event is taken from it.
-fn next_event(body: local http.Stream) -> Option[String] does Http, Fail[HttpError] {
-  let mut data: List[String] = []
-  let mut line: List[u8] = []
+/// with `:` is a comment, as the heartbeat of the service is, other fields than `data` are left out,
+/// and a line may end with `\r\n`. At the end of the body, a last event without its empty line is
+/// still read, and a line without its end is `Cut`. Each read takes what has arrived, and what comes after the event is kept for
+/// the next call.
+fn next_event(body: local http.Stream) -> Option[String] does Http, Fail[ReadProblem] {
+  let mut bytes = http_kept(body)
+  // The line that is read starts at `start`, and has no line end before `scanned`.
+  let mut start = 0
+  let mut scanned = 0
+  let mut data: Array[String] = []
+  let mut size = 0
   while true {
-    let byte = match Http.read(body, 1).first() {
-      Some(byte) => byte
-      None => return None
-    }
-    if byte != 10 {
-      line = [byte, ..line]
+    let end = line_end(bytes, scanned)
+    if end == bytes.len() {
+      if size + (end - start) > longest_event() { Fail.raise(Overlong) }
+      let part = match try Http.read(body, 65536) {
+        Ok(part) => part
+        Err(error) => Fail.raise(Broke(error))
+      }
+      if part.is_empty() {
+        if end > start { Fail.raise(Cut) }
+        return if data.is_empty() { None } else { Some(data.join("\n")) }
+      }
+      bytes = bytes.skip(start).concat(part)
+      scanned = end - start
+      start = 0
       continue
     }
-    let text = String.from_bytes(line.reverse().to_array()).unwrap_or("")
-    let text = text.strip_suffix("\r").unwrap_or(text)
-    line = []
-    if text.is_empty() {
-      if !data.is_empty() { return Some(data.reverse().to_array().join("\n")) }
-    } else if let Some(value) = text.strip_prefix("data:") {
-      data = [value.strip_prefix(" ").unwrap_or(value), ..data]
+    let line = String.from_bytes(bytes.slice(start, end)).unwrap_or("")
+    let line = line.strip_suffix("\r").unwrap_or(line)
+    start = end + 1
+    scanned = start
+    if line.is_empty() {
+      if !data.is_empty() {
+        http_keep(body, bytes.skip(start))
+        return Some(data.join("\n"))
+      }
+    } else if let Some(value) = line.strip_prefix("data:") {
+      let value = value.strip_prefix(" ").unwrap_or(value)
+      size = size + value.byte_len() + 1
+      if size > longest_event() { Fail.raise(Overlong) }
+      data = data.push(value)
     }
   }
   None
@@ -665,10 +812,8 @@ pub fn listen[C: Encode, T, R, Msg](
     Err(sent) => sent.call
     Ok(_) => panic("the body of `listen` makes no call")
   }
-  let nothing =
-    Read { source: Pulled { pull: fn() None, stop: fn() () }, decode: fn(json) Ok(json) }
   let replayed: Result[Result[Stream[T], CallProblem], Sent[C]] = try {
-    try through(fn(_) Values(nothing), body)
+    try through(fn(_) Values(nothing()), body)
   }
   let decode = fn(json: Json) -> Result[T, String] {
     match replayed {
@@ -699,6 +844,7 @@ fn heard[T](api: Api, decode: fn(Json) -> Result[T, String], event: Event) -> He
     }
     End => Ended
     Broken(error) => Lost(Unreachable(error.display()))
+    Garbled(reason) => Lost(Unreadable(reason))
   }
 }
 
@@ -725,7 +871,9 @@ pub fn follow[E](request: Request, each: fn(Event) -> Unit does E) -> Unit does 
     match try next_event(body) {
       Ok(Some(text)) => each(Data(text))
       Ok(None) => return each(End)
-      Err(error) => return each(Broken(error))
+      Err(Broke(error)) => return each(Broken(error))
+      Err(Overlong) => return each(Garbled(overlong()))
+      Err(Cut) => return each(Garbled(cut()))
     }
   }
 }

@@ -831,7 +831,7 @@ pub effect IO {}
 ## `std/http`
 Requests to web servers, and web servers that answer them.
 
-- `Stream`, an opaque type. An answer whose body is read in parts. `Http.close` ends its use. Traits: `Eq`, `Debug`.
+- `Stream`, an opaque type. An answer whose body is read in parts. `Http.close` ends its use. Traits: `Debug`.
 - `Server`, an opaque type. A web server that waits for requests. `HttpServer.stop` ends its use.
 - `Asked`, an opaque type. A request that waits to be answered.
 - `Writer`, an opaque type. A body that is sent in parts. `HttpParts.stop` ends its use.
@@ -1994,7 +1994,8 @@ fn text(length: usize, characters: local String) -> String does Random
 ## `std/remote`
 Calls to the operations of an effect from another program, over HTTP with JSON (PRG-20).  The effect is the API. A package that both programs use declares it, a sum type with one variant for each operation, a handler that turns each operation into a call, and a function that turns a call back into the operation. This module does the rest: the requests, the answers, and the problems of the way between the two programs.
 
-- `Stream[T]`, an opaque type. Values of type `T` that come one after another, the result of an operation that gives many values over time (PRG-24). The service makes one from a channel with `stream`, and the caller reads it with `next`. Traits: `Eq`, `Debug`.
+- `Stream[T]`, an opaque type. Values of type `T` that come one after another, the result of an operation that gives many values over time (PRG-24). The service makes one from a channel with `stream`, and the caller reads it with `next`. Traits: `Debug`.
+- `Live[C]`, an opaque type. What a page that shows a value and listens to its changes knows about their versions, so that an answer that was made before a change cannot hide it, whichever comes first. Traits: `Eq`, `Debug`.
 
 ```ml
 /// Where a service answers the calls of an API, and the version of the API. Both programs use the
@@ -2013,8 +2014,8 @@ pub type Answer =
   | Value(Json)
   | Refusal(Json)
   | Values(Stream[Json])
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
+  deriving (Debug)
+// Traits: Debug
 
 /// What a page heard on a stream that it opened, as `follow` reads it and `listen` turns it into a
 /// message.
@@ -2028,6 +2029,9 @@ pub type Event =
   | End
   /// The request failed, or the connection broke.
   | Broken(HttpError)
+  /// An event could not be read, and nothing more comes: it was longer than a stream may send,
+  /// 1 MiB, or the body ended in the middle of it. The text says which.
+  | Garbled(String)
   deriving (Eq, Debug)
 // Traits: Eq, Debug
 
@@ -2069,8 +2073,32 @@ pub effect Caller {
   fn deny(reason: String) -> Never
 }
 
+/// The calls of an API. `deriving (Remote)` implements it for the type of the calls, which tells
+/// `answer` the calls of an operation that gives a `Stream` before the code of the service runs.
+pub trait Call {
+  /// Whether the operation of the call gives a `Stream` (PRG-24).
+  fn gives_stream(local self) -> Bool { false }
+}
+
 /// A call that `exchange` found in the body that it was given.
 pub type Sent[C] = { call: C }
+
+/// A value with the version of the service when it was made: the number of changes that the
+/// service had made then, so that each change has the version one higher than the one before. A
+/// page that loads a value and listens to its changes puts them together with `Live`, because the
+/// answer and the changes come on two connections (PRG-24).
+pub type Versioned[T] = { version: u64, value: T } deriving (Eq, Debug, Codec)
+// Traits: Eq, Debug, Encode, Decode
+
+/// What a page does with a value that it loaded.
+pub type Load[C] =
+  /// Show the value, and then apply these changes to it, which came after it was made.
+  | Fresh(Array[C])
+  /// Keep what the page shows: the value is older than it, or misses changes that the stream did
+  /// not give, as a value that was made before the stream opened. A newer value comes.
+  | Stale
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
 ```
 
 ```ml
@@ -2106,6 +2134,24 @@ fn next[T](stream: Stream[T]) -> Option[T] does Http, Async, Fail[CallProblem]
 /// afterwards, or closing it twice, is a panic for a stream of a response.
 fn close[T](stream: Stream[T]) -> Unit does Http, Async
 
+/// Nothing known: the next value that is loaded is shown, and the changes until then wait for it.
+/// A page starts with it, and starts again with it when its stream opens, ends, or breaks, because
+/// a service that started again counts its versions from the start.
+fn live[C]() -> Live[C]
+
+/// The changes that the page applies now for `change` of the stream: none if what it shows has the
+/// change already, and none before the first value or after a change that did not come, because
+/// the change then waits for a value that has those.
+fn changed[C](live: Live[C], change: Versioned[C]) -> (Live[C], Array[C])
+
+/// What the page does with a value that was loaded at `version`: show it with the changes that
+/// came after it, or keep what it shows.
+fn loaded[C](live: Live[C], version: u64) -> (Live[C], Load[C])
+
+/// Whether a value made at `version` is as new as what the page shows, as for a value that is
+/// loaded apart from the one that the changes change.
+fn is_current[C](live: Live[C], version: u64) -> Bool
+
 /// The request for `call` to the service at `address`: `POST <address><path>/<operation>` with the
 /// arguments as a JSON object. `address` is empty for a page that calls the service it came from.
 fn request[C: Encode](api: Api, address: String, call: C) -> Request
@@ -2116,8 +2162,9 @@ fn call_of[C: Decode](api: Api, request: Request) -> Option[C]
 /// Answers `request` if its path is one of `api`: reads the call, gives it to `serve` with
 /// `Caller` handled for this request, and writes what it gave. `None` for another path, so that
 /// the service can answer the request in another way. A stream cannot be written without
-/// `HttpParts`, so a call of an operation that gives one gets 501, and `answer_in_parts` answers it.
-fn answer[C: Decode, E](
+/// `HttpParts`, so a call of an operation that gives one gets 501 before `serve` runs, and
+/// `answer_in_parts` answers it.
+fn answer[C: Decode + Call, E](
   api: Api,
   request: Request,
   serve: fn(C) -> Answer does (Caller, E),

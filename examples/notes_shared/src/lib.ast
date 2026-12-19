@@ -4,10 +4,12 @@
 //! package, so an operation or a field that changes here is a compile error on both sides instead
 //! of a request that fails at run time. `deriving (Remote)` connects the two over HTTP: it writes
 //! the type `NotesCall`, `Notes.through` for the page, and `Notes.serve` for the service.
-//! `changes` gives values over time: the service tells every page that listens what changed.
+//! `changes` gives values over time: the service tells every page that listens what changed. Each
+//! change has the version of the notes that it makes, and the list and the stats have the version
+//! that they were made at, so that a page puts them together in the right order.
 
 import std/json
-import std/remote with Api, Stream
+import std/remote with Api, Stream, Versioned
 
 /// A note as the API shows it. `created_ms` is milliseconds since the start of 1970 in UTC. JSON
 /// writes an `i64` as text, so this is an `f64`, which it writes as a number.
@@ -51,13 +53,13 @@ pub type Change =
 /// What the notes service can do.
 pub effect Notes {
   /// The notes whose title or text contains `query`, without regard to case, newest first.
-  fn list(query: String) -> Array[NoteView]
+  fn list(query: String) -> Versioned[Array[NoteView]]
   fn add(input: NoteInput) -> NoteView does Fail[NoteProblem]
   fn change(id: i32, input: NoteInput) -> NoteView does Fail[NoteProblem]
   fn remove(id: i32) -> NoteView does Fail[NoteProblem]
-  fn stats() -> Stats
+  fn stats() -> Versioned[Stats]
   /// Every change of the notes from now on, as it happens.
-  fn changes() -> Stream[Change]
+  fn changes() -> Stream[Versioned[Change]]
 } deriving (Remote)
 
 /// Where the service answers calls of `Notes`. The version changes with every change of `Notes`

@@ -3615,28 +3615,10 @@ fn impl Eq for Api.eq(#0 self: Api, #1 other: Api) match String.equal(#0.path, #
   false => false
 }
 fn impl Debug for Api.debug(#0 self: Api) join("Api { path: ", impl Debug for String.debug(#0.path), ", version: ", impl Debug for String.debug(#0.version), " }")
-fn impl Eq for Answer.eq(#0 self: Answer, #1 other: Answer) match #0 {
-  Value{_0: #2 left_0: Json} => match #1 {
-    Value{_0: #3 right_0: Json} => impl Eq for Json.eq(#2, #3)
-    _ => false
-  }
-  Refusal{_0: #4 left_0: Json} => match #1 {
-    Refusal{_0: #5 right_0: Json} => impl Eq for Json.eq(#4, #5)
-    _ => false
-  }
-  Values{_0: #6 left_0: Stream[Json]} => match #1 {
-    Values{_0: #7 right_0: Stream[Json]} => impl Eq for Stream[T].eq[Json](#6, #7)
-    _ => false
-  }
-}
 fn impl Debug for Answer.debug(#0 self: Answer) match #0 {
   Value{_0: #1 part_0: Json} => join("Value(", impl Debug for Json.debug(#1), ")")
   Refusal{_0: #2 part_0: Json} => join("Refusal(", impl Debug for Json.debug(#2), ")")
   Values{_0: #3 part_0: Stream[Json]} => join("Values(", impl Debug for Stream[T].debug[Json](#3), ")")
-}
-fn impl Eq for Stream[T].eq[T](#0 self: Stream[T], #1 other: Stream[T]) match (#0, #1) {
-  (Read{source: Body{_0: #2 one: Stream}, decode: _}, Read{source: Body{_0: #3 two: Stream}, decode: _}) => i32.equal(number(#2), number(#3))
-  _ => false
 }
 fn impl Debug for Stream[T].debug[T](#0 self: Stream[T]) match #0 {
   Read{source: Body{_0: #1 body: Stream}, decode: _} => join("Stream(response ", i32.text(number(#1)), ")")
@@ -3659,12 +3641,17 @@ fn impl Eq for Event.eq(#0 self: Event, #1 other: Event) match #0 {
     Broken{_0: #7 right_0: HttpError} => impl Eq for HttpError.eq(#6, #7)
     _ => false
   }
+  Garbled{_0: #8 left_0: String} => match #1 {
+    Garbled{_0: #9 right_0: String} => String.equal(#8, #9)
+    _ => false
+  }
 }
 fn impl Debug for Event.debug(#0 self: Event) match #0 {
   Answered{_0: #1 part_0: Response} => join("Answered(", impl Debug for Response.debug(#1), ")")
   Data{_0: #2 part_0: String} => join("Data(", impl Debug for String.debug(#2), ")")
   End{} => join("End")
   Broken{_0: #3 part_0: HttpError} => join("Broken(", impl Debug for HttpError.debug(#3), ")")
+  Garbled{_0: #4 part_0: String} => join("Garbled(", impl Debug for String.debug(#4), ")")
 }
 fn impl Eq for Heard[T].eq[T: Eq](#0 self: Heard[T], #1 other: Heard[T]) match #0 {
   Opened{} => match #1 {
@@ -3732,6 +3719,7 @@ fn impl Display for CallProblem.display(#0 self: CallProblem) match #0 {
   Refused{status: #5 status: u16, message: #6 message: String} => join("the service answered ", u16.text(#5), ": ", #6)
   Unreadable{_0: #7 reason: String} => join("the answer cannot be read: ", #7)
 }
+fn Call.gives_stream[Self: Call](#0 self: Self) false
 fn reply[T: Encode](#0 value: T) Answer.Value { _0: encode[T] by {#0}(#0) }
 fn reply_failing[T: Encode, X: Encode, E](#0 body: fn() -> T does (E, Fail[X])) does E match try #1 handler: Fail[X] #0() with #1 {
   Ok{_0: #2 value: T} => Answer.Value { _0: encode[T] by {#0}(#2) }
@@ -3760,6 +3748,7 @@ fn reply_stream[T: Encode](#0 stream: Stream[T]) match #0 {
   }
   Read{source: #5 source: Source, decode: #6 decode: fn(Json) -> Result[T, String]} => Answer.Values { _0: Stream[Json].Read { source: #5, decode: fn(#7 json: Json) map[T, Json, String, ()](#6(#7), fn(#8 value: T) encode[T] by {#0}(#8)) } }
 }
+fn nothing() Stream[Json].Read { source: Source.Pulled { pull: fn() does Async Option[Json].None { }, stop: fn() does Async () }, decode: fn(#0 json: Json) Result[Json, String].Ok { _0: #0 } }
 fn values[T: Decode](#0 answer: Answer) does Fail[CallProblem] match #0 {
   Values{_0: Read{source: #1 source: Source, decode: #2 decode: fn(Json) -> Result[Json, String]}} => {
     let #8 read: fn(Json) -> Result[T, String] = fn(#3 json: Json) match #2(#3) {
@@ -3776,13 +3765,15 @@ fn next[T](#0 stream: Stream[T]) does (Async, Http, Fail[CallProblem]) match #0 
   Read{source: #2 source: Source, decode: #3 decode: fn(Json) -> Result[T, String]} => {
     let #12 json: Option[Json] = match #2 {
       Pulled{pull: #4 pull: fn() -> Option[Json] does Async, stop: _} => #4()
-      Body{_0: #5 body: Stream} => match try #6 handler: Fail[HttpError] next_event(#5) with #6 {
+      Body{_0: #5 body: Stream} => match try #6 handler: Fail[ReadProblem] next_event(#5) with #6 {
         Ok{_0: None{}} => Option[Json].None { }
         Ok{_0: Some{_0: #7 text: String}} => match try #8 handler: Fail[DecodeError] parse(#7) with #8 {
           Ok{_0: #9 json: Json} => Option[Json].Some { _0: #9 }
           Err{_0: #10 error: DecodeError} => perform Fail[CallProblem].raise(CallProblem.Unreadable { _0: impl Display for DecodeError.display(#10) })
         }
-        Err{_0: #11 error: HttpError} => perform Fail[CallProblem].raise(CallProblem.Unreachable { _0: impl Display for HttpError.display(#11) })
+        Err{_0: Broke{_0: #11 error: HttpError}} => perform Fail[CallProblem].raise(CallProblem.Unreachable { _0: impl Display for HttpError.display(#11) })
+        Err{_0: Overlong{}} => perform Fail[CallProblem].raise(CallProblem.Unreadable { _0: overlong() })
+        Err{_0: Cut{}} => perform Fail[CallProblem].raise(CallProblem.Unreadable { _0: cut() })
       }
     }
     match #12 {
@@ -3798,6 +3789,65 @@ fn close[T](#0 stream: Stream[T]) does (Async, Http) match #0 {
   Local{_0: #1 channel: Channel[T]} => close[T](#1)
   Read{source: Pulled{pull: _, stop: #2 stop: fn() -> Unit does Async}, decode: _} => #2()
   Read{source: Body{_0: #3 body: Stream}, decode: _} => perform Http.close(#3)
+}
+fn impl Eq for Versioned[T].eq[T: Eq](#0 self: Versioned[T], #1 other: Versioned[T]) match u64.equal(#0.version, #1.version) {
+  true => eq[T] by {#0}(#0.value, #1.value)
+  false => false
+}
+fn impl Debug for Versioned[T].debug[T: Debug](#0 self: Versioned[T]) join("Versioned { version: ", impl Debug for u64.debug(#0.version), ", value: ", debug[T] by {#0}(#0.value), " }")
+fn impl Encode for Versioned[T].encode[T: Encode](#0 self: Versioned[T]) Json.Object { _0: Array[(String, Json)].of(("version", impl Encode for u64.encode(#0.version)), ("value", encode[T] by {#0}(#0.value))) }
+fn impl Decode for Versioned[T].decode[T: Decode](#0 json: Json) does Fail[DecodeError] Versioned[T] { version: decode_field[u64] by {impl Decode for u64}(#0, "version"), value: decode_field[T] by {#0}(#0, "value") }
+fn impl Eq for Live[C].eq[C: Eq](#0 self: Live[C], #1 other: Live[C]) match impl Eq for Option[T].eq[u64] by {impl Eq for u64}(#0.shown, #1.shown) {
+  true => impl Eq for Array[T].eq[Versioned[C]] by {impl Eq for Versioned[T][C] by {#0}}(#0.waiting, #1.waiting)
+  false => false
+}
+fn impl Debug for Live[C].debug[C: Debug](#0 self: Live[C]) join("Live { shown: ", impl Debug for Option[T].debug[u64] by {impl Debug for u64}(#0.shown), ", waiting: ", impl Debug for Array[T].debug[Versioned[C]] by {impl Debug for Versioned[T][C] by {#0}}(#0.waiting), " }")
+fn impl Eq for Load[C].eq[C: Eq](#0 self: Load[C], #1 other: Load[C]) match #0 {
+  Fresh{_0: #2 left_0: Array[C]} => match #1 {
+    Fresh{_0: #3 right_0: Array[C]} => impl Eq for Array[T].eq[C] by {#0}(#2, #3)
+    _ => false
+  }
+  Stale{} => match #1 {
+    Stale{} => true
+    _ => false
+  }
+}
+fn impl Debug for Load[C].debug[C: Debug](#0 self: Load[C]) match #0 {
+  Fresh{_0: #1 part_0: Array[C]} => join("Fresh(", impl Debug for Array[T].debug[C] by {#0}(#1), ")")
+  Stale{} => join("Stale")
+}
+fn live[C]() Live[C] { shown: Option[u64].None { }, waiting: Array[Versioned[C]].of() }
+fn changed[C](#0 live: Live[C], #1 change: Versioned[C]) match #0.shown {
+  Some{_0: #2 shown: u64} if u64.less_or_equal(#1.version, #2) => (#0, Array[C].of())
+  Some{_0: #3 shown: u64} if match u64.equal(#1.version, u64.add(#3, 1u64)) {
+    true => is_empty[Versioned[C]](#0.waiting)
+    false => false
+  } => (Live[C] { shown: Option[u64].Some { _0: #1.version }, waiting: #0.waiting }, Array[C].of(#1.value))
+  (Some{_0: _} | None{}) => (Live[C] { waiting: push[Versioned[C]](#0.waiting, #1), shown: #0.shown }, Array[C].of())
+}
+fn loaded[C](#0 live: Live[C], #1 version: u64) {
+  let #3 is_older: Bool = match #0.shown {
+    Some{_0: #2 shown: u64} => u64.less(#1, #2)
+    None{} => false
+  }
+  let #5 after: Array[Versioned[C]] = filter[Versioned[C], ()](#0.waiting, fn(#4 change: Versioned[C]) u64.greater(#4.version, #1))
+  let #7 misses: Bool = match first[Versioned[C]](#5) {
+    Some{_0: #6 first: Versioned[C]} => u64.not_equal(#6.version, u64.add(#1, 1u64))
+    None{} => false
+  }
+  match match #3 {
+    true => true
+    false => #7
+  } {
+    true => return (#0, Load[C].Stale { })
+    false => ()
+  }
+  let #9 newest: u64 = unwrap_or[u64](map[Versioned[C], u64, ()](last[Versioned[C]](#5), fn(#8 change: Versioned[C]) #8.version), #1)
+  (Live[C] { shown: Option[u64].Some { _0: #9 }, waiting: Array[Versioned[C]].of() }, Load[C].Fresh { _0: map[Versioned[C], C, ()](#5, fn(#10 change: Versioned[C]) #10.value) })
+}
+fn is_current[C](#0 live: Live[C], #1 version: u64) match #0.shown {
+  Some{_0: #2 shown: u64} => u64.greater_or_equal(#1, #2)
+  None{} => true
 }
 fn snake(#0 name: String) {
   let mut #1 written: String = ""
@@ -3895,6 +3945,10 @@ fn call_in[C: Decode](#0 api: Api, #1 request: Request, #2 operation: String) {
     Ok{_0: _} => return Result[C, Response].Err { _0: problem(400u16, "the arguments are not a JSON object") }
     Err{_0: #9 error: DecodeError} => return Result[C, Response].Err { _0: problem(400u16, impl Display for DecodeError.display(#9)) }
   }
+  match String.not_equal(snake(pascal(#2)), #2) {
+    true => return Result[C, Response].Err { _0: problem(404u16, join("there is no operation `", #2, "`")) }
+    false => ()
+  }
   let #11 whole: Json = Json.Object { _0: concat[(String, Json)](Array[(String, Json)].of(("type", Json.Text { _0: pascal(#2) })), #10) }
   match try #12 handler: Fail[DecodeError] decode[C] by {#0}(#11) with #12 {
     Ok{_0: #13 call: C} => Result[C, Response].Ok { _0: #13 }
@@ -3923,34 +3977,45 @@ fn call_of[C: Decode](#0 api: Api, #1 request: Request) match called[C] by {#0}(
   Some{_0: Ok{_0: #2 call: C}} => Option[C].Some { _0: #2 }
   (Some{_0: Err{_0: _}} | None{}) => Option[C].None { }
 }
-fn respond[C: Decode, E](#0 api: Api, #1 request: Request, #2 serve: fn(C) -> Answer does (E, Caller)) does E {
-  let #5 call: C = match called[C] by {#0}(#0, #1) {
-    None{} => return Option[Reply].None { }
-    Some{_0: Err{_0: #3 refused: Response}} => return Option[Reply].Some { _0: Reply.Whole { _0: versioned(#0, #3) } }
-    Some{_0: Ok{_0: #4 call: C}} => #4
-  }
-  let #12 reply: Reply = handle match #2(#5) with #7 {
-    Value{_0: #9 json: Json} => Reply.Whole { _0: json_response(200u16, #9) }
-    Refusal{_0: #10 json: Json} => Reply.Whole { _0: json_response(422u16, #10) }
-    Values{_0: #11 stream: Stream[Json]} => Reply.Events { _0: #11 }
+fn respond[C: Decode, E](#0 api: Api, #1 request: Request, #2 serve: fn(C) -> Answer does (Caller, E)) does E match called[C] by {#0}(#0, #1) {
+  None{} => Option[Reply].None { }
+  Some{_0: Err{_0: #3 refused: Response}} => Option[Reply].Some { _0: Reply.Whole { _0: versioned(#0, #3) } }
+  Some{_0: Ok{_0: #4 call: C}} => Option[Reply].Some { _0: served[C, E](#0, #1, #4, #2) }
+}
+fn served[C, E](#0 api: Api, #1 request: Request, #2 call: C, #3 serve: fn(C) -> Answer does (E, Caller)) does E {
+  let #10 reply: Reply = handle match #3(#2) with #5 {
+    Value{_0: #7 json: Json} => Reply.Whole { _0: json_response(200u16, #7) }
+    Refusal{_0: #8 json: Json} => Reply.Whole { _0: json_response(422u16, #8) }
+    Values{_0: #9 stream: Stream[Json]} => Reply.Events { _0: #9 }
   } {
-    #7 handler: Caller
-      header(#6 name: String) => resume(header[Request] by {impl HasHeaders for Request}(#1, #6))
-      deny(#8 reason: String) => Reply.Whole { _0: problem(403u16, #8) }
+    #5 handler: Caller
+      header(#4 name: String) => resume(header[Request] by {impl HasHeaders for Request}(#1, #4))
+      deny(#6 reason: String) => Reply.Whole { _0: problem(403u16, #6) }
   }
-  match #12 {
-    Whole{_0: #13 response: Response} => Option[Reply].Some { _0: Reply.Whole { _0: versioned(#0, #13) } }
-    Events{_0: #14 stream: Stream[Json]} => Option[Reply].Some { _0: Reply.Events { _0: #14 } }
+  match #10 {
+    Whole{_0: #11 response: Response} => Reply.Whole { _0: versioned(#0, #11) }
+    Events{_0: #12 stream: Stream[Json]} => Reply.Events { _0: #12 }
   }
 }
 fn versioned(#0 api: Api, #1 response: Response) with_header[Response] by {impl HasHeaders for Response}(#1, "api-version", #0.version)
-fn answer[C: Decode, E](#0 api: Api, #1 request: Request, #2 serve: fn(C) -> Answer does (Caller, E)) does E match respond[C, E] by {#0}(#0, #1, #2) {
-  None{} => Option[Response].None { }
-  Some{_0: Whole{_0: #3 response: Response}} => Option[Response].Some { _0: #3 }
-  Some{_0: Events{_0: _}} => {
-    let #4 text: String = "the operation gives a stream, which the service sends with `remote.answer_in_parts`"
-    Option[Response].Some { _0: versioned(#0, problem(501u16, #4)) }
+fn answer[C: Decode + Call, E](#0 api: Api, #1 request: Request, #2 serve: fn(C) -> Answer does (Caller, E)) does E {
+  let #5 call: C = match called[C] by {#0}(#0, #1) {
+    None{} => return Option[Response].None { }
+    Some{_0: Err{_0: #3 refused: Response}} => return Option[Response].Some { _0: versioned(#0, #3) }
+    Some{_0: Ok{_0: #4 call: C}} => #4
   }
+  match gives_stream[C] by {#1}(#5) {
+    true => return Option[Response].Some { _0: not_in_parts(#0) }
+    false => ()
+  }
+  match served[C, E](#0, #1, #5, #2) {
+    Whole{_0: #6 response: Response} => Option[Response].Some { _0: #6 }
+    Events{_0: _} => Option[Response].Some { _0: not_in_parts(#0) }
+  }
+}
+fn not_in_parts(#0 api: Api) {
+  let #1 text: String = "the operation gives a stream, which the service sends with `remote.answer_in_parts`"
+  versioned(#0, problem(501u16, #1))
 }
 fn answer_in_parts[C: Decode, E](#0 api: Api, #1 request: Request, #2 serve: fn(C) -> Answer does (Caller, E)) does (E, Http, HttpParts, Async) match respond[C, E] by {#0}(#0, #1, #2) {
   None{} => Option[Response].None { }
@@ -4044,36 +4109,86 @@ fn rest(#0 body: Stream) does (Http, Fail[HttpError]) {
   }
   flatten[u8](to_array[Array[u8]](reverse[Array[u8]](#1)))
 }
-fn next_event(#0 body: Stream) does (Http, Fail[HttpError]) {
-  let mut #1 data: List[String] = List[String].of()
-  let mut #2 line: List[u8] = List[u8].of()
+fn longest_event() 1048576usize
+fn overlong() "an event of the stream is longer than 1 MiB"
+fn cut() "the stream ended in the middle of an event"
+fn line_end(#0 bytes: Array[u8], #1 from: usize) {
+  let mut #2 at: usize = #1
+  loop0 match match usize.less(#2, len[u8](#0)) {
+    true => u8.not_equal(array_element(#0, #2), 10u8)
+    false => false
+  } {
+    true => {
+      #2 = usize.add(#2, 1usize)
+      ()
+    }
+    false => break loop0
+  }
+  #2
+}
+fn next_event(#0 body: Stream) does (Http, Fail[ReadProblem]) {
+  let mut #1 bytes: Array[u8] = http_kept(#0)
+  let mut #2 start: usize = 0usize
+  let mut #3 scanned: usize = 0usize
+  let mut #4 data: Array[String] = Array[String].of()
+  let mut #5 size: usize = 0usize
   loop0 match true {
     true => {
-      let #6 byte: u8 = match first[u8](match perform Http.read(#0, 1usize) {
-        Ok{_0: #3 value: Array[u8]} => #3
-        Err{_0: #4 error: HttpError} => perform Fail[HttpError].raise(#4)
-      }) {
-        Some{_0: #5 byte: u8} => #5
-        None{} => return Option[String].None { }
-      }
-      match u8.not_equal(#6, 10u8) {
+      let #6 end: usize = line_end(#1, #3)
+      match usize.equal(#6, len[u8](#1)) {
         true => {
-          #2 = List[u8].of(#6).before(#2)
+          match usize.greater(usize.add(#5, usize.subtract(#6, #2)), longest_event()) {
+            true => perform Fail[ReadProblem].raise(ReadProblem.Overlong { })
+            false => ()
+          }
+          let #12 part: Array[u8] = match try #7 handler: Fail[HttpError] match perform Http.read(#0, 65536usize) {
+            Ok{_0: #8 value: Array[u8]} => #8
+            Err{_0: #9 error: HttpError} => perform Fail[HttpError].raise(#9) with #7
+          } {
+            Ok{_0: #10 part: Array[u8]} => #10
+            Err{_0: #11 error: HttpError} => perform Fail[ReadProblem].raise(ReadProblem.Broke { _0: #11 })
+          }
+          match is_empty[u8](#12) {
+            true => {
+              match usize.greater(#6, #2) {
+                true => perform Fail[ReadProblem].raise(ReadProblem.Cut { })
+                false => ()
+              }
+              return match is_empty[String](#4) {
+                true => Option[String].None { }
+                false => Option[String].Some { _0: join(array_share(#4), "\n") }
+              }
+            }
+            false => ()
+          }
+          #1 = concat[u8](skip[u8](#1, #2), #12)
+          #3 = usize.subtract(#6, #2)
+          #2 = 0usize
           continue loop0
         }
         false => ()
       }
-      let #7 text: String = unwrap_or[String](from_bytes(to_array[u8](reverse[u8](#2))), "")
-      let #8 text: String = unwrap_or[String](strip_suffix(#7, "\r"), #7)
-      #2 = List[u8].of()
-      match is_empty(#8) {
-        true => match not(is_empty[String](#1)) {
-          true => return Option[String].Some { _0: join(to_array[String](reverse[String](#1)), "\n") }
+      let #13 line: String = unwrap_or[String](from_bytes(slice[u8](#1, #2, #6)), "")
+      let #14 line: String = unwrap_or[String](strip_suffix(#13, "\r"), #13)
+      #2 = usize.add(#6, 1usize)
+      #3 = #2
+      match is_empty(#14) {
+        true => match not(is_empty[String](#4)) {
+          true => {
+            http_keep(#0, skip[u8](#1, #2))
+            return Option[String].Some { _0: join(array_share(#4), "\n") }
+          }
           false => ()
         }
-        false => match strip_prefix(#8, "data:") {
-          Some{_0: #9 value: String} => {
-            #1 = List[String].of(unwrap_or[String](strip_prefix(#9, " "), #9)).before(#1)
+        false => match strip_prefix(#14, "data:") {
+          Some{_0: #15 value: String} => {
+            let #16 value: String = unwrap_or[String](strip_prefix(#15, " "), #15)
+            #5 = usize.add(usize.add(#5, byte_len(#16)), 1usize)
+            match usize.greater(#5, longest_event()) {
+              true => perform Fail[ReadProblem].raise(ReadProblem.Overlong { })
+              false => ()
+            }
+            #4 = array_push_owned(#4, #16)
             ()
           }
           _ => ()
@@ -4136,13 +4251,12 @@ fn listen[C: Encode, T, R, Msg](#0 api: Api, #1 through: fn(fn(C) -> Answer does
     Err{_0: #8 sent: Sent[C]} => #8.call
     Ok{_0: _} => panic("the body of `listen` makes no call")
   }
-  let #11 nothing: Stream[Json] = Stream[Json].Read { source: Source.Pulled { pull: fn() does Async Option[Json].None { }, stop: fn() does Async () }, decode: fn(#10 json: Json) Result[Json, String].Ok { _0: #10 } }
-  let #15 replayed: Result[Result[Stream[T], CallProblem], Sent[C]] = try #12 handler: Fail[Sent[C]] try #13 handler: Fail[CallProblem] #1(fn(#14 value: C) does (Fail[CallProblem], Fail[Sent[C]]) Answer.Values { _0: #11 }, #2) with #13, #12
-  let #18 decode: fn(Json) -> Result[T, String] = fn(#16 json: Json) match #15 {
-    Ok{_0: Ok{_0: Read{source: _, decode: #17 decode: fn(Json) -> Result[T, String]}}} => #17(#16)
+  let #13 replayed: Result[Result[Stream[T], CallProblem], Sent[C]] = try #10 handler: Fail[Sent[C]] try #11 handler: Fail[CallProblem] #1(fn(#12 value: C) does (Fail[CallProblem], Fail[Sent[C]]) Answer.Values { _0: nothing() }, #2) with #11, #10
+  let #16 decode: fn(Json) -> Result[T, String] = fn(#14 json: Json) match #13 {
+    Ok{_0: Ok{_0: Read{source: _, decode: #15 decode: fn(Json) -> Result[T, String]}}} => #15(#14)
     _ => Result[T, String].Err { _0: "the body of `listen` does not give the stream of its call" }
   }
-  (request[C] by {#0}(#0, "", #9), fn(#19 event: Event) #3(heard[T](#0, #18, #19)))
+  (request[C] by {#0}(#0, "", #9), fn(#17 event: Event) #3(heard[T](#0, #16, #17)))
 }
 fn heard[T](#0 api: Api, #1 decode: fn(Json) -> Result[T, String], #2 event: Event) match #2 {
   Answered{_0: #3 response: Response} => match opens_stream(#3.status, #3.headers) {
@@ -4161,6 +4275,7 @@ fn heard[T](#0 api: Api, #1 decode: fn(Json) -> Result[T, String], #2 event: Eve
   }
   End{} => Heard[T].Ended { }
   Broken{_0: #11 error: HttpError} => Heard[T].Lost { _0: CallProblem.Unreachable { _0: impl Display for HttpError.display(#11) } }
+  Garbled{_0: #12 reason: String} => Heard[T].Lost { _0: CallProblem.Unreadable { _0: #12 } }
 }
 fn follow[E](#0 request: Request, #1 each: fn(Event) -> Unit does E) does (Http, E) {
   let #7 body: Stream = match try #2 handler: Fail[HttpError] match perform Http.open(#0) {
@@ -4185,10 +4300,12 @@ fn follow[E](#0 request: Request, #1 each: fn(Event) -> Unit does E) does (Http,
   }
   #1(Event.Answered { _0: Response { status: #8, headers: #9, body: Array[u8].of() } })
   loop0 match true {
-    true => match try #13 handler: Fail[HttpError] next_event(#7) with #13 {
+    true => match try #13 handler: Fail[ReadProblem] next_event(#7) with #13 {
       Ok{_0: Some{_0: #14 text: String}} => #1(Event.Data { _0: #14 })
       Ok{_0: None{}} => return #1(Event.End { })
-      Err{_0: #15 error: HttpError} => return #1(Event.Broken { _0: #15 })
+      Err{_0: Broke{_0: #15 error: HttpError}} => return #1(Event.Broken { _0: #15 })
+      Err{_0: Overlong{}} => return #1(Event.Garbled { _0: overlong() })
+      Err{_0: Cut{}} => return #1(Event.Garbled { _0: cut() })
     }
     false => break loop0
   }
@@ -7736,14 +7853,8 @@ impl Eq for Api {
 impl Debug for Api {
   debug = impl Debug for Api.debug
 }
-impl Eq for Answer {
-  eq = impl Eq for Answer.eq
-}
 impl Debug for Answer {
   debug = impl Debug for Answer.debug
-}
-impl Eq for Stream[T][T] {
-  eq = impl Eq for Stream[T].eq[T]
 }
 impl Debug for Stream[T][T] {
   debug = impl Debug for Stream[T].debug[T]
@@ -7768,6 +7879,34 @@ impl Debug for CallProblem {
 }
 impl Display for CallProblem {
   display = impl Display for CallProblem.display
+}
+impl Eq for Versioned[T][T: Eq] {
+  eq = impl Eq for Versioned[T].eq[T] by {#0}
+}
+impl Debug for Versioned[T][T: Debug] {
+  debug = impl Debug for Versioned[T].debug[T] by {#0}
+}
+impl Encode for Versioned[T][T: Encode] {
+  encode = impl Encode for Versioned[T].encode[T] by {#0}
+  is_text = Encode.is_text[Versioned[T]] by {own}
+  can_be_null = Encode.can_be_null[Versioned[T]] by {own}
+}
+impl Decode for Versioned[T][T: Decode] {
+  decode = impl Decode for Versioned[T].decode[T] by {#0}
+  is_text = Decode.is_text[Versioned[T]] by {own}
+  can_be_null = Decode.can_be_null[Versioned[T]] by {own}
+}
+impl Eq for Live[C][C: Eq] {
+  eq = impl Eq for Live[C].eq[C] by {#0}
+}
+impl Debug for Live[C][C: Debug] {
+  debug = impl Debug for Live[C].debug[C] by {#0}
+}
+impl Eq for Load[C][C: Eq] {
+  eq = impl Eq for Load[C].eq[C] by {#0}
+}
+impl Debug for Load[C][C: Debug] {
+  debug = impl Debug for Load[C].debug[C] by {#0}
 }
 impl Eq for ParseError {
   eq = impl Eq for ParseError.eq

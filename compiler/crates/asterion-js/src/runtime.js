@@ -2384,6 +2384,7 @@ const $ = (() => {
   const closeChannel = (channel) => {
     if (channel.closed) return;
     channel.closed = true;
+    if (channel.whenClosed !== null) channel.whenClosed();
     const receivers = [...channel.receivers.keys()];
     channel.receivers.clear();
     for (const receiver of receivers) wakeWith(channel, receiver, { tag: "None" });
@@ -2392,12 +2393,11 @@ const $ = (() => {
     for (const sender of senders) wakeWith(channel, sender, false);
   };
 
-  const asyncChannel = (scope, capacity) => {
-    if (capacity < 1) panic("a channel needs room for at least one value");
-    if (scope.closed) panic("the scope has already ended");
-    const { scheduler } = scope;
+  // A channel of no scope. Its owner says with `whenClosed` what happens when it is closed, and
+  // drops it with `dropChannel` when the owner ends.
+  const makeChannel = (scheduler, capacity) => {
     scheduler.channels = (scheduler.channels ?? 0) + 1;
-    const channel = {
+    return {
       scheduler,
       number: scheduler.channels,
       capacity,
@@ -2407,15 +2407,24 @@ const $ = (() => {
       senders: new Map(),
       closed: false,
       dropped: false,
+      whenClosed: null,
     };
+  };
+
+  // Closes the channel and drops the values in it, as the end of its scope does.
+  const dropChannel = (channel) => {
+    closeChannel(channel);
+    channel.dropped = true;
+    channel.values = makeQueue();
+    channel.count = 0;
+  };
+
+  const asyncChannel = (scope, capacity) => {
+    if (capacity < 1) panic("a channel needs room for at least one value");
+    if (scope.closed) panic("the scope has already ended");
+    const channel = makeChannel(scope.scheduler, capacity);
     if (scope.finishers === null) scope.finishers = [];
-    // The end of its scope closes the channel and drops the values in it.
-    scope.finishers.push(() => {
-      closeChannel(channel);
-      channel.dropped = true;
-      channel.values = makeQueue();
-      channel.count = 0;
-    });
+    scope.finishers.push(() => dropChannel(channel));
     return channel;
   };
 
@@ -2451,52 +2460,38 @@ const $ = (() => {
     return false;
   };
 
-  // A publisher keeps the channels of its subscribers in the order in which they came, each with
-  // the function that drops it. The channels belong to the scope of the publisher, which drops
-  // them all when it ends, but they put nothing into the scope, so a subscriber that leaves keeps
-  // nothing there. A closed channel leaves the publisher at its next operation.
+  // A publisher keeps the channels of its subscribers in the order in which they came. A channel
+  // leaves the publisher as soon as it is closed, by its subscriber or by `publish`, so a
+  // subscriber that leaves keeps nothing in the publisher or its scope. When the scope of the
+  // publisher ends, it drops the channels that are left.
   const asyncPublisher = (scope) => {
     if (scope.closed) panic("the scope has already ended");
-    const publisher = { scope, subscribers: new Map() };
+    const publisher = { scope, subscribers: new Set() };
     if (scope.finishers === null) scope.finishers = [];
     scope.finishers.push(() => {
-      for (const drop of [...publisher.subscribers.values()]) drop();
-      publisher.subscribers.clear();
+      for (const channel of [...publisher.subscribers]) dropChannel(channel);
     });
     return publisher;
   };
 
-  const leaveClosed = (publisher) => {
-    for (const channel of [...publisher.subscribers.keys()]) {
-      if (channel.closed) publisher.subscribers.delete(channel);
-    }
-  };
-
-  // `asyncChannel` reads only these three fields of a scope, and puts the function that drops the
-  // channel into `finishers`, which the publisher keeps instead.
   const asyncSubscribe = (publisher, capacity) => {
-    leaveClosed(publisher);
     const { scope } = publisher;
-    const own = { closed: scope.closed, scheduler: scope.scheduler, finishers: [] };
-    const channel = asyncChannel(own, capacity);
-    publisher.subscribers.set(channel, own.finishers[0]);
+    if (capacity < 1) panic("a channel needs room for at least one value");
+    if (scope.closed) panic("the scope has already ended");
+    const channel = makeChannel(scope.scheduler, capacity);
+    channel.whenClosed = () => publisher.subscribers.delete(channel);
+    publisher.subscribers.add(channel);
     return channel;
   };
 
   // A subscriber without room is closed, so it learns that it missed a value.
   const asyncPublish = (publisher, value) => {
-    for (const channel of [...publisher.subscribers.keys()]) {
-      if (!trySend(channel, value)) {
-        closeChannel(channel);
-        publisher.subscribers.delete(channel);
-      }
+    for (const channel of [...publisher.subscribers]) {
+      if (!trySend(channel, value)) closeChannel(channel);
     }
   };
 
-  const asyncSubscribers = (publisher) => {
-    leaveClosed(publisher);
-    return publisher.subscribers.size;
-  };
+  const asyncSubscribers = (publisher) => publisher.subscribers.size;
 
   Object.assign(exported, {
     async_try_send: trySend,
@@ -3559,6 +3554,23 @@ const $ = (() => {
     openStreams.delete(stream.number);
     stopStream(state);
   };
+  // Bytes that a reader of a stream read and gave back, as `std/remote` gives back what came after
+  // an event (PRG-24), by the value of the stream, which a handler of `Http` may have made too.
+  const keptBytes = new WeakMap();
+  const httpKept = (stream) => {
+    const kept = keptBytes.get(stream);
+    if (kept === undefined) return [];
+    keptBytes.delete(stream);
+    return kept;
+  };
+  const httpKeep = (stream, bytes) => {
+    if (bytes.length === 0) keptBytes.delete(stream);
+    else keptBytes.set(stream, bytes.slice());
+  };
+  Object.assign(exported, {
+    http_kept: httpKept,
+    http_keep: httpKeep,
+  });
   const systemHttp = {
     open: openStream,
     read: readStream,

@@ -30,6 +30,8 @@ type WrittenCall =
   | Stats
   deriving (Eq, Debug, Codec)
 
+impl remote.Call for WrittenCall {}
+
 fn written_through[T, E](
   send: fn(WrittenCall) -> Answer does (Fail[CallProblem], E),
   body: fn() -> T does (Notes, E),

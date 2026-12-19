@@ -17,6 +17,7 @@ import std/console with Console
 import std/env with Env
 import std/files with FileError, Files
 import std/http with Http, HttpError, HttpParts, HttpServer, Request, Response
+import std/remote with Versioned
 import first_page
 import page
 
@@ -77,7 +78,7 @@ fn main() -> Unit
   storage.with_file_notes(folder) {
     routes.with_requests {
       async.scope(fn(scope) {
-        let changes: Publisher[Change] = scope.publisher()
+        let changes: Publisher[Versioned[Change]] = scope.publisher()
         routes.publishing(changes) {
           http.serve(address(), fn(request) log_request(page_folder, request))
         }

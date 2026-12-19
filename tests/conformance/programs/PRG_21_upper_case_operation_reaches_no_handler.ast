@@ -1,0 +1,49 @@
+// [PRG-21]: the name of an operation is in lower case, so `Small` names no operation: the answer
+// is 404, and no handler runs.
+
+import std/http with Request, Response
+import std/remote with Api
+
+effect Shop {
+  fn small(n: u8) -> Unit
+} deriving (Remote)
+
+fn api() -> Api { Api { path: "/api/borders", version: "1" } }
+
+fn route(request: Request) -> Response does Shop {
+  match remote.answer(api(), request, Shop.serve) {
+    Some(response) => response
+    None => http.response(404, "not found")
+  }
+}
+
+fn text(response: Response) -> String {
+  String.from_bytes(response.body).unwrap_or("<not UTF-8>")
+}
+
+fn post(path: String, body: String) -> (Response, Array[String]) {
+  let request = http.request(Post, path).with_text(body)
+  let mut reached: Array[String] = []
+  let response = handle route(request) {
+    Shop.small(_) => {
+      reached = reached.push("small")
+      resume(())
+    }
+  }
+  (response, reached)
+}
+
+test "an upper-case operation name reaches no handler" {
+  let (response, reached) = post("/api/borders/Small", "{\"n\":1}")
+  let refused = response.status == 404 && text(response).contains("there is no operation `Small`")
+  if !reached.is_empty() || !refused {
+    panic(
+      "expected no handler, got ${response.status} ${text(response)} reached=${reached.debug()}",
+    )
+  }
+}
+
+test "a lower-case operation name still reaches its handler" {
+  let (response, reached) = post("/api/borders/small", "{\"n\":1}")
+  assert(response.status == 200 && reached == ["small"])
+}

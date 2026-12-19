@@ -9,7 +9,7 @@ import std/clock with Clock, Duration, from_unix_millis
 import std/files with FileError, Files
 import std/http with Http, HttpError, HttpParts, Request, Response
 import std/json with DecodeError
-import std/remote with Answer, CallProblem
+import std/remote with Answer, CallProblem, Versioned
 import forms
 import routes with Changes, Requests
 import storage with Store
@@ -106,7 +106,7 @@ fn with_table[T](
       storage.with_memory_notes([]) {
         routes.with_requests {
           async.scope(fn(scope) {
-            let changes: Publisher[Change] = scope.publisher()
+            let changes: Publisher[Versioned[Change]] = scope.publisher()
             routes.publishing(changes) { without_parts { with_fake_http(table) { body() } } }
           })
         }
@@ -138,17 +138,17 @@ test "notes are added, listed, found, changed, counted, and removed through the 
       let first = try Notes.add(NoteInput { title: "First", text: "one two" })
       assert(first == Ok(note(1, "First", "one two", 1000.0)))
       let _ = try Notes.add(NoteInput { title: "Second", text: "three" })
-      assert(Notes.list("").map(fn(note) note.title) == ["Second", "First"])
-      assert(Notes.list("two").map(fn(note) note.title) == ["First"])
-      assert(Notes.list("SECOND").map(fn(note) note.title) == ["Second"])
-      assert(Notes.list("absent") == [])
+      assert(Notes.list("").value.map(fn(note) note.title) == ["Second", "First"])
+      assert(Notes.list("two").value.map(fn(note) note.title) == ["First"])
+      assert(Notes.list("SECOND").value.map(fn(note) note.title) == ["Second"])
+      assert(Notes.list("absent").value == [])
       let changed = try Notes.change(1, NoteInput { title: "First edited", text: "changed" })
       assert(changed == Ok(note(1, "First edited", "changed", 1000.0)))
       assert((try Notes.remove(2)).map(fn(note) note.id) == Ok(2))
       assert(try Notes.remove(2) == Err(NoNote { id: 2 }))
       assert(try Notes.change(2, NoteInput { title: "A", text: "" }) == Err(NoNote { id: 2 }))
       assert(try Notes.add(NoteInput { title: "  ", text: "x" }) == Err(NoTitle))
-      Notes.stats()
+      Notes.stats().value
     }
   }
   assert(result == Ok(Stats { notes: 1, requests: 12 }))
@@ -158,7 +158,7 @@ test "the same code runs with the real handler directly, without calls" {
   let titles = with_service {
     routes.serving {
       let _ = try Notes.add(NoteInput { title: "Tea", text: "" })
-      Notes.list("").map(fn(note) note.title)
+      Notes.list("").value.map(fn(note) note.title)
     }
   }
   assert(titles == ["Tea"])
@@ -228,16 +228,16 @@ fn check_error(response: Response, status: u16) -> Unit {
   }
 }
 
-fn titles() -> Array[String] does Notes { Notes.list("").map(fn(note) note.title) }
+fn titles() -> Array[String] does Notes { Notes.list("").value.map(fn(note) note.title) }
 
 test "a search with spaces, signs, and letters outside ASCII finds its note" {
   let outcome = with_service {
     try Notes.through(send) {
       let _ = try Notes.add(NoteInput { title: "Fish & chips = 100%", text: "caf\u{e9} \"x\"?q=1" })
       let _ = try Notes.add(NoteInput { title: "Other", text: "" })
-      assert(Notes.list("& chips = 100%").map(fn(note) note.title) == ["Fish & chips = 100%"])
-      assert(Notes.list("caf\u{e9} \"x\"?q=1").len() == 1)
-      assert(Notes.list("a+b").len() == 0)
+      assert(Notes.list("& chips = 100%").value.map(fn(note) note.title) == ["Fish & chips = 100%"])
+      assert(Notes.list("caf\u{e9} \"x\"?q=1").value.len() == 1)
+      assert(Notes.list("a+b").value.len() == 0)
     }
   }
   assert(outcome == Ok(()))
