@@ -1,0 +1,35 @@
+type Held = { items: Array[i32], size: f64, rest: List[i32] }
+
+fn floats() -> () does Fail[Array[f64]] { Fail.raise([1.5, 2.0, 0.1]) }
+
+fn held() -> () does Fail[Held] {
+  Fail.raise(Held { items: [1, 2], size: 2.0, rest: [3, 4] })
+}
+
+fn empty_list() -> () does Fail[List[i32]] { Fail.raise([]) }
+
+fn one_list() -> () does Fail[List[i32]] { Fail.raise([5]) }
+
+fn nested() -> () does Fail[Array[Array[i32]]] { Fail.raise([[], [1], [2, 3]]) }
+
+fn mixed() -> () does Fail[(f32, Array[f64])] {
+  Fail.raise((0.1f32, [-0.0, 1e21, 0.0 / 0.0]))
+}
+
+// panics: it failed with (1.5, 2, 0.1)
+test "an array of floats" { floats() }
+
+// panics: it failed with { items: (1, 2), size: 2, rest: [3, ...] }
+test "fields of arrays, floats, and lists" { held() }
+
+// panics: it failed with Empty
+test "an empty list" { empty_list() }
+
+// panics: it failed with [5]
+test "a list of one" { one_list() }
+
+// panics: it failed with ((), (1), (2, 3))
+test "arrays in an array" { nested() }
+
+// panics: it failed with (0.10000000149011612, (0, 1e+21, NaN))
+test "floats as JavaScript writes them" { mixed() }

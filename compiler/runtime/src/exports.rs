@@ -73,6 +73,10 @@ pub(crate) extern "C" fn ast_float_text(bits: u64, number: u64) -> u64 {
     text::new(&numbers::float_text(bits, number))
 }
 
+pub(crate) extern "C" fn ast_float_shown(bits: u64, number: u64) -> u64 {
+    text::new(&numbers::float_shown(bits, number))
+}
+
 pub(crate) extern "C" fn ast_char_text(code: u64) -> u64 {
     let character = u32::try_from(code).ok().and_then(char::from_u32);
     text::new(&character.unwrap_or(char::REPLACEMENT_CHARACTER).to_string())

@@ -51,6 +51,9 @@ macro_rules! with_runtime_functions {
             fn ast_integer_text(value, number) -> Word = IntegerText;
             /// The text of a floating-point number of the type `number`, given by its bits (TYP-50).
             fn ast_float_text(bits, number) -> Word = FloatText;
+            /// The text of a floating-point number as a failure message shows it: as JavaScript
+            /// writes the number, with no `.0` and no sign for zero.
+            fn ast_float_shown(bits, number) -> Word = FloatShown;
             /// The text of a Unicode scalar value.
             fn ast_char_text(code) -> Word = CharText;
             /// One if two texts are the same, otherwise zero (TYP-49).

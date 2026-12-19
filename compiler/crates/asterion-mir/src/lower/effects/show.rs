@@ -4,14 +4,15 @@
 
 use std::mem;
 
-use asterion_abi::RuntimeFunction;
-use asterion_core::{Definition, FieldType, Ty};
+use asterion_abi::{NumberType, RuntimeFunction};
+use asterion_core::{Definition, FieldType, Number, Ty};
 
 use crate::lower::context::{Context, Layout};
 use crate::lower::types::{self, TypeScope};
 use crate::problem::{Feature, Lowered, Problem};
 use crate::tree::{
-    Block, Class, Convention, Function, FunctionId, Local, LocalId, Statement, Value,
+    Block, Class, Compared, Comparison, Convention, Function, FunctionId, LabelId, Local, LocalId,
+    Operator, Statement, Value,
 };
 
 /// The function that shows the values of a type.
@@ -116,9 +117,15 @@ impl Context<'_> {
                 self.show_fields(code, value, &typed, "")
             }
             Ty::Named { .. } => self.show_named(code, ty, value),
-            Ty::Float(_) | Ty::Array(_) => {
-                Err(Problem::NotYet(Feature::FailureText(ty.to_string())))
+            Ty::Float(float) => {
+                let number = types::number_type(Number::Float(*float)).code();
+                let number = code.assign(Class::Number, Value::Number(number))?;
+                code.assign(
+                    Class::Object,
+                    runtime(RuntimeFunction::FloatShown, vec![value, number]),
+                )
             }
+            Ty::Array(element) => self.show_array(code, element, value),
             Ty::Parameter(_) | Ty::Associated(_) | Ty::Row(_) | Ty::Effect { .. } => {
                 Err(Problem::Broken("a failure of a type that is not known"))
             }
@@ -175,9 +182,7 @@ impl Context<'_> {
                 let fields = typed_fields(&layout)?;
                 self.show_fields(code, value, &fields, "")
             }
-            Definition::Sum(_) if name == "List" => {
-                Err(Problem::NotYet(Feature::FailureText(ty.to_string())))
-            }
+            Definition::Sum(_) if name == "List" => self.show_list(code, ty, value),
             Definition::Sum(variants) => {
                 let names: Vec<String> = variants
                     .iter()
@@ -186,6 +191,151 @@ impl Context<'_> {
                 self.show_variants(code, ty, value, &names)
             }
         }
+    }
+
+    /// An array as `(a, b)`, as the JavaScript target shows it.
+    fn show_array(&mut self, code: &mut Code, element: &Ty, value: LocalId) -> Lowered<LocalId> {
+        let class = self.class(element, &TypeScope::default())?;
+        let show = self.show(element)?;
+        let open = self.text_in(code, "(")?;
+        let first = code.assign(Class::Number, Value::Number(0))?;
+        let one = code.assign(Class::Number, Value::Number(1))?;
+        let length = code.assign(Class::Number, Value::Length(value))?;
+        // The text and the position change while the loop runs: they start as copies.
+        let text = code.assign(Class::Object, Value::Copy(open))?;
+        let position = code.assign(Class::Number, Value::Copy(first))?;
+        let separator = self.text(", ")?;
+        let label = LabelId(1);
+        let compare = |operator, left, right| Value::Compare {
+            operator,
+            compared: Compared::Number(NumberType::Usize),
+            left,
+            right,
+        };
+        let mut round = Code {
+            locals: mem::take(&mut code.locals),
+            statements: Vec::new(),
+        };
+        let inside = round.assign(Class::Number, compare(Comparison::Less, position, length))?;
+        let mut body = Code {
+            locals: mem::take(&mut round.locals),
+            statements: Vec::new(),
+        };
+        let is_later = body.assign(Class::Number, compare(Comparison::Greater, position, first))?;
+        let mut later = Code {
+            locals: mem::take(&mut body.locals),
+            statements: Vec::new(),
+        };
+        let separated = later.assign(Class::Object, Value::Static(separator))?;
+        let joined = later.join(text, separated)?;
+        later.statements.push(Statement::Set(text, joined));
+        body.locals = later.locals;
+        body.statements.push(Statement::If {
+            condition: is_later,
+            then: Block(later.statements),
+            otherwise: Block::default(),
+        });
+        let item = body.assign(class, Value::Element(value, position))?;
+        let shown = body.assign(Class::Object, Value::Call(show, vec![item]))?;
+        let joined = body.join(text, shown)?;
+        body.statements.push(Statement::Set(text, joined));
+        let next = Value::Arithmetic {
+            operator: Operator::Add,
+            number: NumberType::Usize,
+            left: position,
+            right: one,
+            place: None,
+        };
+        let next = body.assign(Class::Number, next)?;
+        body.statements.push(Statement::Set(position, next));
+        round.locals = body.locals;
+        round.statements.push(Statement::If {
+            condition: inside,
+            then: Block(body.statements),
+            otherwise: Block(vec![Statement::Break(label)]),
+        });
+        code.locals = round.locals;
+        code.statements
+            .push(Statement::Loop(label, Block(round.statements)));
+        let close = self.text_in(code, ")")?;
+        code.join(text, close)
+    }
+
+    /// A list as `[first]`, or `[first, ...]` if more follow, and `Empty` for none, as the
+    /// JavaScript target shows it.
+    fn show_list(&mut self, code: &mut Code, ty: &Ty, value: LocalId) -> Lowered<LocalId> {
+        let result = code.assign(Class::Object, Value::Number(0))?;
+        let tag = code.assign(Class::Number, Value::Tag(value))?;
+        let link = self.fields_of(ty, Some("Link"))?;
+        let link_tag = u64::from(link.tag);
+        let fields = typed_fields(&link)?;
+        let Some((_, head)) = fields.first() else {
+            return Err(Problem::Broken("a list without a head"));
+        };
+        let mut cases = Vec::new();
+        for name in ["Empty", "Link"] {
+            let mut case = Code {
+                locals: mem::take(&mut code.locals),
+                statements: Vec::new(),
+            };
+            let text = if name == "Empty" {
+                self.text_in(&mut case, "Empty")?
+            } else {
+                self.show_link(&mut case, head, value, link_tag)?
+            };
+            case.statements.push(Statement::Set(result, text));
+            code.locals = case.locals;
+            cases.push(Block(case.statements));
+        }
+        code.statements
+            .push(Statement::Switch { value: tag, cases });
+        Ok(result)
+    }
+
+    /// `[head]` or `[head, ...]`, for a list that has a head.
+    fn show_link(
+        &mut self,
+        code: &mut Code,
+        head: &Ty,
+        value: LocalId,
+        link_tag: u64,
+    ) -> Lowered<LocalId> {
+        let class = self.class(head, &TypeScope::default())?;
+        let item = code.assign(class, Value::Field(value, 0))?;
+        let show = self.show(head)?;
+        let open = self.text_in(code, "[")?;
+        let shown = code.assign(Class::Object, Value::Call(show, vec![item]))?;
+        let text = code.join(open, shown)?;
+        let tail = code.assign(Class::Object, Value::Field(value, 1))?;
+        let tail_tag = code.assign(Class::Number, Value::Tag(tail))?;
+        let link = code.assign(Class::Number, Value::Number(link_tag))?;
+        let has_more = Value::Compare {
+            operator: Comparison::Equal,
+            compared: Compared::Number(NumberType::Usize),
+            left: tail_tag,
+            right: link,
+        };
+        let has_more = code.assign(Class::Number, has_more)?;
+        let result = code.assign(Class::Object, Value::Number(0))?;
+        let mut cases = Vec::new();
+        for ending in [", ...]", "]"] {
+            let mut case = Code {
+                locals: mem::take(&mut code.locals),
+                statements: Vec::new(),
+            };
+            let end = self.text_in(&mut case, ending)?;
+            let joined = case.join(text, end)?;
+            case.statements.push(Statement::Set(result, joined));
+            code.locals = case.locals;
+            cases.push(Block(case.statements));
+        }
+        let [then, otherwise] = <[Block; 2]>::try_from(cases).map_err(|_| too_large())?;
+        code.statements.push(Statement::If {
+            condition: has_more,
+            then,
+            otherwise,
+        });
+        Ok(result)
     }
 
     /// The variant of a value of a sum type, with its fields.
