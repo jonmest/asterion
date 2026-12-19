@@ -122,6 +122,7 @@ impl Checker<'_, '_> {
             return self.creating(function, constructor, want, node);
         }
         let ty = self.expr(function, None);
+        self.check_closures_for(ty);
         let name = if let Expr::Local(local) = *content {
             Some(self.body.locals[local].name)
         } else if let Expr::Const(ItemId { name, .. }) | Expr::Field { name, .. } = *content {
@@ -141,8 +142,7 @@ impl Checker<'_, '_> {
             }),
             Ty::Error(_) => Err(ty),
             Ty::Variable(_) if self.unifier.kind(ty) == Some(VariableKind::Any) => {
-                let message = "the type of this has to be known before it is called";
-                Err(self.needs_type(SpecRule::TYP_41, node, message))
+                Err(self.needs_type(SpecRule::TYP_41, node, ty, " before it is called"))
             }
             Ty::Variable(_)
             | Ty::Primitive(_)
@@ -190,9 +190,23 @@ impl Checker<'_, '_> {
         }
     }
 
-    pub(crate) fn needs_type(&mut self, rule: SpecRule, node: NodeId, message: &str) -> TyId {
-        let report = Report::new(rule, self.place(node), message);
-        let error = self.report(report.note("write down its type where it is declared"));
+    /// Reports that the type `ty` of the code at `node` is not known, where `need` says why it has
+    /// to be, as in ` before it is called`.
+    pub(crate) fn needs_type(
+        &mut self,
+        rule: SpecRule,
+        node: NodeId,
+        ty: TyId,
+        need: &str,
+    ) -> TyId {
+        let report = self
+            .unknown_parameter(rule, node, ty, need)
+            .unwrap_or_else(|| {
+                let message = format!("the type of this has to be known{need}");
+                let report = Report::new(rule, self.place(node), message);
+                report.note("write down its type where it is declared")
+            });
+        let error = self.report(report);
         self.poison(error)
     }
 
@@ -256,6 +270,7 @@ impl Checker<'_, '_> {
         let within = self.within.len();
         self.check_arguments(callable, call.arguments, &positions);
         self.within.truncate(within);
+        self.check_decided_closures();
         self.found.arguments.insert(call.id, positions.into());
         self.perform(call.id, callable.row, callable.name);
         callable.result

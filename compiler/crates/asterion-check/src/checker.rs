@@ -11,6 +11,7 @@ use asterion_span::{Arena, ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
 
 use crate::checked::{Checked, ClauseTypes};
+use crate::code::closures::Later;
 use crate::code::effects::bounds::Bounded;
 use crate::code::effects::generics;
 use crate::code::effects::operations::Within;
@@ -73,6 +74,8 @@ pub(crate) struct Checker<'program, 'body> {
     pub(crate) lets: Vec<Option<PatternId>>,
     /// The calls whose closures are being checked, from the outermost to the innermost.
     pub(crate) within: Vec<Within>,
+    /// Closures bound by `let` whose bodies wait for the types of their parameters (TYP-41).
+    pub(crate) later: Vec<Option<Later>>,
 }
 
 /// `?name`
@@ -122,6 +125,7 @@ pub fn check_body(
         clause_types,
         lets: Vec::new(),
         within: Vec::new(),
+        later: Vec::new(),
     };
     let enclosing = signature.enclosing;
     let is_broken = enclosing

@@ -96,13 +96,14 @@ impl<'program> Checker<'program, '_> {
         node: NodeId,
     ) -> Result<ItemId, TyId> {
         let text = self.text(name);
+        self.check_closures_for(ty);
         if let Ty::Error(_) = self.unifier.get(ty) {
             return Err(ty);
         }
         let ty = self.unifier.use_number_default(ty);
         if self.unifier.kind(ty) == Some(VariableKind::Any) {
-            let message = format!("the type of this has to be known before `.{text}()`");
-            return Err(self.needs_type(SpecRule::EXP_39, self.node(receiver), &message));
+            let need = format!(" before `.{text}()`");
+            return Err(self.needs_type(SpecRule::EXP_39, self.node(receiver), ty, &need));
         }
         if let Some(found) = self.module_function(ty, name) {
             return Ok(found);

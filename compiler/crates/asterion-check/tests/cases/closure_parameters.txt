@@ -1,0 +1,13 @@
+fn a() -> Unit { let f = fn(x) x.max(5); let _ = f }
+fn b() -> Unit { let f = fn(x) x.price; let _ = f }
+fn c() -> Unit { let f = fn(x) x[0]; let _ = f }
+fn d() -> Unit { let f = fn(x) x.0; let _ = f }
+fn e() -> Unit { let f = fn(x) x(1); let _ = f }
+fn g() -> Unit does Fail[String] { let f = fn(x) x?; let _ = f }
+fn h() -> Unit { let f = fn(x) match x { [a, ..] => a, _ => 0 }; let _ = f }
+fn i() -> Unit { let f = fn(x) "${x}"; let _ = f }
+----
+fn a() -> i32 { let fs = [fn(x) x.max(5)]; fs.map(fn(f) f(1)).len().try_to_i32().unwrap_or(0) }
+fn b() -> i32 { let f = if true { fn(x) x.max(5) } else { fn(x: i32) x }; f(1) }
+fn c() -> i32 { let f = { let g = fn(x) x.max(5); g }; f(1) }
+fn d() -> i32 { let f = fn(x) x.max(5); let _ = f; f("a") }

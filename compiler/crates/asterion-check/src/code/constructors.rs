@@ -384,6 +384,9 @@ impl Checker<'_, '_> {
         want: Option<TyId>,
         node: NodeId,
     ) -> Result<ItemId, ErrorReported> {
+        if let Some(want) = want {
+            self.check_closures_for(want);
+        }
         let wanted = match want.map(|want| self.unifier.get(want)) {
             Some(Ty::Named(item, _)) => Some(*item),
             Some(Ty::Error(error)) if fallback.is_none() => return Err(*error),

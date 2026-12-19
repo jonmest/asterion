@@ -77,6 +77,7 @@ impl Checker<'_, '_> {
     // [EXP-42]
     pub(crate) fn index(&mut self, value: ExprId, position: ExprId, node: NodeId) -> TyId {
         let array = self.expr(value, None);
+        self.check_closures_for(array);
         let ty = self.unifier.types.primitive(Primitive::Usize);
         let because = Because::Position;
         self.expr(position, Some(Want { ty, because }));
@@ -87,8 +88,7 @@ impl Checker<'_, '_> {
             return array;
         }
         if self.unifier.kind(array) == Some(VariableKind::Any) {
-            let message = "the type of this has to be known before `[`";
-            return self.needs_type(SpecRule::EXP_42, self.node(value), message);
+            return self.needs_type(SpecRule::EXP_42, self.node(value), array, " before `[`");
         }
         let found = self.writer().text(array);
         let message = format!("only an `Array` has elements with positions, and this is `{found}`");
@@ -139,8 +139,8 @@ impl Checker<'_, '_> {
         let is_unknown = self.unifier.kind(ty) == Some(VariableKind::Any);
         let rest = rest.map(|rest| &self.body.patterns[rest].content);
         if is_unknown && !matches!(rest, Some(Pattern::Variable(..))) {
-            let message = "the type of this has to be known, because it can be a list or an array";
-            return self.needs_type(SpecRule::TYP_41, node, message);
+            let need = ", because it can be a list or an array";
+            return self.needs_type(SpecRule::TYP_41, node, ty, need);
         }
         let element = self.unknown_element(node);
         let list = self.list_of(element, node);

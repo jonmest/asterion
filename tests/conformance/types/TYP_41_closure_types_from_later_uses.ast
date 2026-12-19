@@ -1,0 +1,77 @@
+type Item = { price: i32 }
+
+fn numbers() -> Array[i32] { [4, 5, 6] }
+
+fn use_it(f: fn(Item) -> i32) -> i32 { f(Item { price: 7 }) }
+
+fn apply[A, B](f: fn(A) -> B, a: A) -> B { f(a) }
+
+fn apply_to[A, B](a: A, f: fn(A) -> B) -> B { f(a) }
+
+effect Ask { fn ask() -> i32 }
+
+fn apply_effect[A, B, E](a: A, f: fn(A) -> B does E) -> B does E { f(a) }
+
+test "a call after the closure gives its parameter a type" {
+  let at_least = fn(x) x.max(5)
+  assert(at_least(2) == 5)
+  assert(at_least(9) == 9)
+}
+
+test "the next statements can use the result" {
+  let at_least = fn(x) x.max(5)
+  let found = at_least(2)
+  assert(found.max(1) == 5)
+}
+
+test "fields and elements" {
+  let price = fn(item) item.price
+  let second = fn(items) items[1]
+  assert(price(Item { price: 3 }) == 3)
+  assert(second(numbers()) == 5)
+}
+
+test "passing the closure gives its parameter a type" {
+  let price = fn(item) item.price + 1
+  assert(use_it(price) == 8)
+  let twice = fn(x) x.max(1) * 2
+  assert(apply_to(4, twice) == 8)
+}
+
+test "the use can be in a block or a closure" {
+  let at_least = fn(x) x.max(5)
+  let mut total = 0
+  if total == 0 {
+    total = at_least(1)
+  }
+  assert(total == 5)
+  let larger = [1, 9].map(fn(n) at_least(n))
+  assert(larger == [5, 9])
+}
+
+test "a closure that is passed on before it is called" {
+  let at_least = fn(x) x.max(5)
+  let same = at_least
+  assert(same(3) == 5)
+}
+
+test "the effects of a closure are known where it is called or passed" {
+  let ask = fn(x) x.max(Ask.ask())
+  let asked = handle ask(1) { Ask.ask() => resume(10) }
+  assert(asked == 10)
+  let passed = fn(x) x.max(Ask.ask())
+  let found = handle apply_effect(1, passed) { Ask.ask() => resume(3) }
+  assert(found == 3)
+}
+
+test "a written parameter and one that is not" {
+  let pick = fn(x, y: i32) x.max(y)
+  assert(pick(2, 3) == 3)
+}
+
+test "closures that are arguments do not wait" {
+  let items: List[Item] = [Item { price: 2 }]
+  assert(items.map(fn(item) item.price) == [2])
+  assert(apply(fn(x) x.max(1), 5) == 5)
+  assert(apply_to(5, fn(x) x.max(1)) == 5)
+}

@@ -263,23 +263,31 @@ impl Checker<'_, '_> {
         want: Option<Want>,
     ) -> TyId {
         self.scoped(|checker| {
+            let first = checker.later.len();
             for statement in statements {
                 checker.statement(*statement);
+                checker.check_decided_closures();
             }
-            if let Some(value) = value {
-                return checker.expr(value, want);
-            }
-            let unit = checker.unifier.types.primitive(Primitive::Unit);
-            match want {
-                Some(want) if checker.unifier.unify(want.ty, unit).is_err() => {
-                    let ty = checker.writer().text(want.ty);
-                    let message =
-                        format!("this block should end with a value of type `{ty}`, but has none");
-                    checker.fail(SpecRule::EXP_02, node, message)
-                }
-                _ => unit,
-            }
+            let ty = checker.block_value(value, node, want);
+            checker.check_closures_from(first);
+            ty
         })
+    }
+
+    fn block_value(&mut self, value: Option<ExprId>, node: NodeId, want: Option<Want>) -> TyId {
+        if let Some(value) = value {
+            return self.expr(value, want);
+        }
+        let unit = self.unifier.types.primitive(Primitive::Unit);
+        match want {
+            Some(want) if self.unifier.unify(want.ty, unit).is_err() => {
+                let ty = self.writer().text(want.ty);
+                let message =
+                    format!("this block should end with a value of type `{ty}`, but has none");
+                self.fail(SpecRule::EXP_02, node, message)
+            }
+            _ => unit,
+        }
     }
 
     fn statement(&mut self, statement: Statement) {
@@ -298,6 +306,9 @@ impl Checker<'_, '_> {
     }
 
     fn let_(&mut self, pattern: PatternId, annotation: Option<TypeId>, value: ExprId) {
+        if annotation.is_none() && self.wait_for_uses(pattern, value) {
+            return;
+        }
         let want = annotation.map(|annotation| Want {
             ty: self.annotation(annotation),
             because: Because::Annotation(self.body.types[annotation].node),

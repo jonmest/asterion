@@ -1,13 +1,13 @@
 //! What type code should have, and the messages if it has another one.
 
 use asterion_diag::{ErrorReported, Report};
-use asterion_resolve::{ClosureForm, Expr, ExprId, Primitive};
+use asterion_resolve::{ClosureForm, Expr, ExprId, Pattern, Primitive};
 use asterion_span::{ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
 
 use crate::checker::Checker;
 use crate::types::ty::{Function, Ty, TyId};
-use crate::types::unify::{Mismatch, Origin, Unknown, VariableId, VariableKind};
+use crate::types::unify::{Mismatch, Origin, Unknown, Variable, VariableId, VariableKind};
 
 /// The type that code should have.
 #[derive(Debug, Clone, Copy)]
@@ -161,17 +161,54 @@ impl Checker<'_, '_> {
         };
         let same_effects = self.unifier.types.add(Ty::Function(same_effects));
         self.unifier.unify(want, same_effects)?;
+        // A closure that waits for the types of its parameters may have them now, and then its
+        // effects are known (TYP-41).
+        self.check_decided_closures();
         self.pass(from, to, node)
+    }
+
+    /// The place and name of the parameter of a closure whose type is the unknown type `ty`.
+    pub(crate) fn closure_parameter_of(&self, ty: TyId) -> Option<(NodeId, Symbol)> {
+        let Ty::Variable(id) = *self.unifier.get(ty) else {
+            return None;
+        };
+        let Variable { origin, node, .. } = self.unifier.variables[id];
+        let name = self.closure_parameter_at(node)?;
+        (origin == Origin::Parameter).then_some((node, name))
+    }
+
+    /// The name of the parameter of a closure at `node`, if it is one.
+    fn closure_parameter_at(&self, node: NodeId) -> Option<Symbol> {
+        let closures = self.body.expressions.iter().filter_map(|(_, expr)| {
+            let Expr::Closure(closure) = &expr.content else {
+                return None;
+            };
+            Some(closure.parameters.iter())
+        });
+        let mut patterns = closures.flatten().map(|parameter| parameter.pattern);
+        let pattern = patterns.find(|pattern| self.body.patterns[*pattern].node == node)?;
+        let Pattern::Variable(local, _) = self.body.patterns[pattern].content else {
+            return None;
+        };
+        Some(self.body.locals[local].name)
     }
 
     /// Reports a type that could not be found out (TYP-41).
     pub(crate) fn unknown_type(&mut self, unknown: &Unknown) -> ErrorReported {
-        let (what, note) = match unknown.origin {
-            Origin::Parameter => (
+        let parameter = self.closure_parameter_at(unknown.node);
+        let (what, note) = match (unknown.origin, parameter) {
+            (Origin::Parameter, Some(name)) => {
+                let name = self.text(name);
+                let what = format!("the type of `{name}` is not known here");
+                let place = self.place(unknown.node);
+                let note = format!("write it after the parameter, as in `fn({name}: i32)`");
+                return self.report(Report::new(SpecRule::TYP_41, place, what).note(note));
+            }
+            (Origin::Parameter, None) => (
                 "the type of this parameter is not known here".to_owned(),
-                "write it down, as in `|x: i32| ...`",
+                "write it down, as in `fn(x: i32) ...`",
             ),
-            Origin::Generic { name, of } => (
+            (Origin::Generic { name, of }, _) => (
                 format!(
                     "the code does not say what the type `{}` of `{}` is here",
                     self.text(name),
@@ -179,12 +216,15 @@ impl Checker<'_, '_> {
                 ),
                 "write the whole type down, as in `let x: Option[i32] = ...`",
             ),
-            Origin::Literal
-            | Origin::Result
-            | Origin::Element
-            | Origin::Effects
-            | Origin::Hole
-            | Origin::OnlyInEffects { .. } => (
+            (
+                Origin::Literal
+                | Origin::Result
+                | Origin::Element
+                | Origin::Effects
+                | Origin::Hole
+                | Origin::OnlyInEffects { .. },
+                _,
+            ) => (
                 "the type of this is not known here".to_owned(),
                 "write it down, as in `let x: i32 = ...`",
             ),

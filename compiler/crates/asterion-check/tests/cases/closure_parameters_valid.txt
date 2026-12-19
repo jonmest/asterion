@@ -1,0 +1,55 @@
+type Item = { price: i32 }
+fn a(items: List[i32]) -> List[i32] { items.map(fn(x) x.max(5)) }
+fn b(items: List[Item]) -> List[Item] { items.filter(fn(x) x.price > 1) }
+fn c(items: List[i32]) -> i32 { items.fold(0, fn(total, x) total.max(x)) }
+fn d(items: List[i32]) -> List[i32] { items.sort_by(fn(x, y) x.compare(y)) }
+fn e(items: List[Item]) -> List[i32] { items |> List.map(fn(x) x.price) }
+----
+fn use_it(f: fn(Array[i32]) -> i32) -> i32 { f([1]) }
+fn a() -> i32 { use_it(fn(x) x[0]) }
+----
+fn apply[A, B](f: fn(A) -> B, a: A) -> B { f(a) }
+fn apply_to[A, B](a: A, f: fn(A) -> B) -> B { f(a) }
+fn a() -> i32 { apply(fn(x) x.max(1), 5) }
+fn b() -> i32 { apply_to(5, fn(x) x.max(1)) }
+fn c() -> i32 { 5 |> apply_to(fn(x) x.max(1)) }
+----
+type Item = { price: i32 }
+fn use_it(f: fn(Item) -> i32) -> i32 { f(Item { price: 1 }) }
+fn apply_to[A, B](a: A, f: fn(A) -> B) -> B { f(a) }
+fn a() -> i32 { let f = fn(x) x.max(5); f(2) }
+fn b() -> i32 { let f = fn(x) x.price; use_it(f) }
+fn numbers() -> Array[i32] { [1, 2] }
+fn c() -> i32 { let f = fn(x) x[0]; apply_to(numbers(), f) }
+fn d() -> i32 { let f = fn(x) x.0; f((1, 2)) }
+fn e() -> i32 { let f = fn(x) x(1); f(fn(n: i32) n) }
+fn g() -> i32 { let f = fn(x) x.max(5); f(2).max(3) }
+fn h() -> i32 { let f = fn(x) x.max(5); let g = f; g(1) }
+fn i() -> i32 { let f = fn(x, y: i32) x.max(y); f(1, 2) }
+fn j(r: Result[i32, String]) -> i32 does Fail[String] { let f = fn(x) x?; f(r) }
+----
+type Item = { price: i32 }
+type Holder = { f: fn(Item) -> i32 }
+fn make() -> fn(i32) -> i32 { fn(x) x.max(5) }
+fn a() -> i32 { let f: fn(i32) -> i32 = fn(x) x.max(5); f(1) }
+fn b() -> Holder { Holder { f: fn(x) x.price } }
+fn c() -> List[fn(i32) -> i32] { [fn(x) x.max(1)] }
+----
+effect Take { fn take(v: i32) -> i32 }
+effect Ask { fn ask() -> i32 }
+fn apply_to[A, B, E](a: A, f: fn(A) -> B does E) -> B does E { f(a) }
+fn a() -> i32 { handle Take.take(2) { Take.take(x) => resume(x.max(5)) } }
+fn b() -> i32 { let f = fn(x) x.max(Ask.ask()); handle f(1) { Ask.ask() => resume(2) } }
+fn c() -> i32 { let f = fn(x) x.max(Ask.ask()); handle apply_to(1, f) { Ask.ask() => resume(2) } }
+----
+type Problem = Missing | Taken deriving (Eq)
+type Failure = { problem: Problem }
+fn a() -> Failure { let fail = fn(problem) Failure { problem }; fail(Missing) }
+fn b() -> Bool { let is_missing = fn(problem) problem == Missing; is_missing(Problem.Taken) }
+fn c() -> i32 { let f = fn(x) x.max(1); match f(2) { 2 => 1, _ => 0 } }
+----
+//! file: problems
+pub type Problem = Missing | Taken deriving (Eq)
+//! file: main
+import problems with Problem
+fn a() -> Bool { let is_missing = fn(problem) problem == Missing; is_missing(Problem.Taken) }

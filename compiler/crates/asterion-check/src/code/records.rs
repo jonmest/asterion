@@ -148,12 +148,13 @@ impl Checker<'_, '_> {
     /// What is inside of a value of the type `ty`. Returns the type of an error if it is not a
     /// record.
     pub(crate) fn record_of(&mut self, ty: TyId, node: NodeId) -> Result<Record, TyId> {
+        self.check_closures_for(ty);
         let (item, arguments) = match self.unifier.get(ty).clone() {
             Ty::Named(item, arguments) => (item, arguments),
             Ty::Error(_) => return Err(ty),
             Ty::Variable(_) if self.unifier.kind(ty) == Some(VariableKind::Any) => {
-                let message = "the type of this has to be known before its fields can be used";
-                return Err(self.needs_type(SpecRule::TYP_41, node, message));
+                let need = " before its fields can be used";
+                return Err(self.needs_type(SpecRule::TYP_41, node, ty, need));
             }
             Ty::Primitive(_)
             | Ty::Array(_)
@@ -200,12 +201,13 @@ impl Checker<'_, '_> {
     // [EXP-25]
     pub(crate) fn element(&mut self, value: ExprId, position: u32, node: NodeId) -> TyId {
         let ty = self.expr(value, None);
+        self.check_closures_for(ty);
         let parts = match self.unifier.get(ty) {
             Ty::Error(_) => return ty,
             Ty::Tuple(parts) => parts,
             Ty::Variable(_) if self.unifier.kind(ty) == Some(VariableKind::Any) => {
-                let message = "the type of this has to be known before its elements can be used";
-                return self.needs_type(SpecRule::TYP_41, self.node(value), message);
+                let need = " before its elements can be used";
+                return self.needs_type(SpecRule::TYP_41, self.node(value), ty, need);
             }
             Ty::Variable(_)
             | Ty::Primitive(_)

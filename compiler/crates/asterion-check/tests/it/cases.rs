@@ -44,6 +44,21 @@ fn types_that_do_not_fit() {
     assert_snapshot!(report(include_str!("../cases/types.txt")));
 }
 
+// [TYP-41], [EXP-27]
+#[test]
+fn closures_get_the_types_of_their_parameters_from_their_uses() {
+    for case in split(include_str!("../cases/closure_parameters_valid.txt")) {
+        let problems = Project::new(case).problems();
+        assert!(problems.is_empty(), "{case}\n{}", problems.join("\n"));
+    }
+}
+
+// [TYP-41], [EXP-39], [EXP-42], [EFF-18]
+#[test]
+fn a_parameter_whose_type_is_not_known_is_where_it_has_to_be_written() {
+    assert_snapshot!(report(include_str!("../cases/closure_parameters.txt")));
+}
+
 // [EFF-09], [TYP-41]
 #[test]
 fn a_type_that_only_an_absent_effect_names_is_never() {
