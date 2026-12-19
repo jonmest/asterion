@@ -1,0 +1,136 @@
+//! Turns a program that runs out of stack into a panic (EXP-48), instead of a crash.
+//!
+//! The stack of the program ends in a guard area that no one may touch. Touching it raises
+//! `SIGSEGV`, and the handler here, which runs on a stack of its own, tells such a fault from any
+//! other one and ends the process the way a panic does. A signal handler cannot unwind, so this is
+//! the end of the process, which is what a panic is: a test runs in a process of its own.
+
+use std::mem;
+use std::ptr::{self, NonNull};
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use crate::failure;
+
+/// The message of the panic, the same as in the JavaScript target.
+const MESSAGE: &[u8] = b"the program ran out of stack";
+
+/// The size of the stack that the handler runs on.
+const SIGNAL_STACK: usize = 64 * 1024;
+
+/// How far from the end of the stack a fault still counts as running out of it.
+const REACH: usize = 1 << 20;
+
+/// The type of a handler that is installed with `SA_SIGINFO`.
+type Handler = extern "C" fn(libc::c_int, *mut libc::siginfo_t, *mut libc::c_void);
+
+/// The lowest address of the usable stack of the program, or 0 as long as it is not known.
+static LOW: AtomicUsize = AtomicUsize::new(0);
+
+/// Makes a full stack of the calling thread a panic. Does nothing if the system refuses.
+pub(crate) fn guard_this_thread() {
+    let Some(low) = stack_low() else {
+        return;
+    };
+    // SAFETY: an anonymous private mapping of a new region; no existing memory is touched.
+    let memory = unsafe {
+        libc::mmap(
+            ptr::null_mut(),
+            SIGNAL_STACK,
+            libc::PROT_READ | libc::PROT_WRITE,
+            libc::MAP_PRIVATE | libc::MAP_ANONYMOUS,
+            -1,
+            0,
+        )
+    };
+    if memory == libc::MAP_FAILED {
+        return;
+    }
+    // SAFETY: an all-zero `stack_t` is a valid value.
+    let mut alternate: libc::stack_t = unsafe { mem::zeroed() };
+    alternate.ss_sp = memory;
+    alternate.ss_size = SIGNAL_STACK;
+    // SAFETY: `alternate` describes the region mapped above, which lives as long as the process.
+    if unsafe { libc::sigaltstack(&raw const alternate, ptr::null_mut()) } != 0 {
+        return;
+    }
+    // SAFETY: an all-zero `sigaction` is a valid value; the fields that matter are set below.
+    let mut action: libc::sigaction = unsafe { mem::zeroed() };
+    let handler: Handler = on_fault;
+    // SAFETY: a function pointer is never null and has the size of a `NonNull`, which holds its address.
+    let address = unsafe { mem::transmute::<Handler, NonNull<()>>(handler) };
+    action.sa_sigaction = address.addr().get();
+    action.sa_flags = libc::SA_SIGINFO | libc::SA_ONSTACK;
+    LOW.store(low, Ordering::Relaxed);
+    // SAFETY: `action` is fully set, and `on_fault` has the signature that `SA_SIGINFO` requires.
+    unsafe {
+        libc::sigaction(libc::SIGSEGV, &raw const action, ptr::null_mut());
+    }
+}
+
+/// The lowest address of the stack of the calling thread.
+fn stack_low() -> Option<usize> {
+    // SAFETY: an all-zero `pthread_attr_t` is a valid value to pass to `pthread_getattr_np`.
+    let mut attributes: libc::pthread_attr_t = unsafe { mem::zeroed() };
+    // SAFETY: `pthread_self` has no preconditions.
+    let thread = unsafe { libc::pthread_self() };
+    // SAFETY: `attributes` is valid for writing, and the thread is the calling one.
+    if unsafe { libc::pthread_getattr_np(thread, &raw mut attributes) } != 0 {
+        return None;
+    }
+    let mut address = ptr::null_mut();
+    let mut size = 0;
+    // SAFETY: `attributes` was filled in above, and both outputs are valid for writing.
+    let status = unsafe {
+        libc::pthread_attr_getstack(&raw const attributes, &raw mut address, &raw mut size)
+    };
+    // SAFETY: `attributes` was filled in by `pthread_getattr_np` and is not used afterwards.
+    unsafe {
+        libc::pthread_attr_destroy(&raw mut attributes);
+    }
+    (status == 0).then_some(address.addr())
+}
+
+/// Whether a fault at this address is a touch of the guard area below the stack.
+fn is_stack_overflow(fault: usize, low: usize) -> bool {
+    low != 0 && fault >= low.saturating_sub(REACH) && fault < low.saturating_add(REACH)
+}
+
+/// The handler of `SIGSEGV`. It uses nothing that allocates or locks.
+extern "C" fn on_fault(
+    signal: libc::c_int,
+    info: *mut libc::siginfo_t,
+    _context: *mut libc::c_void,
+) {
+    // SAFETY: with `SA_SIGINFO` the system passes a valid `siginfo_t` for this signal.
+    let fault = unsafe { info.as_ref() }.map_or(0, |info| {
+        // SAFETY: the signal is `SIGSEGV`, for which the address field is set.
+        unsafe { info.si_addr() }.addr()
+    });
+    if is_stack_overflow(fault, LOW.load(Ordering::Relaxed)) {
+        failure::panic_from_signal(MESSAGE);
+    }
+    // SAFETY: restoring the default action of a signal; the fault repeats and ends the process.
+    unsafe {
+        libc::signal(signal, libc::SIG_DFL);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_stack_overflow;
+
+    // [EXP-48]
+    #[test]
+    fn a_fault_near_the_end_of_the_stack_is_an_overflow() {
+        assert!(is_stack_overflow(0x10_0000 + 8, 0x20_0000));
+        assert!(is_stack_overflow(0x20_0000 + 8, 0x20_0000));
+    }
+
+    // [EXP-48]
+    #[test]
+    fn other_faults_are_not() {
+        assert!(!is_stack_overflow(0x10_0000 - 8, 0x20_0000));
+        assert!(!is_stack_overflow(0x20_0000 + (1 << 21), 0x20_0000));
+        assert!(!is_stack_overflow(0x20_0000, 0));
+    }
+}

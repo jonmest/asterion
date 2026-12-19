@@ -10,6 +10,7 @@ mod load;
 mod memory;
 mod numbers;
 mod objects;
+mod stack;
 mod start;
 mod table;
 mod tests;

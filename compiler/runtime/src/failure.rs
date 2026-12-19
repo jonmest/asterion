@@ -32,6 +32,23 @@ pub(crate) fn panic(message: &str) -> ! {
     end(PANICKED)
 }
 
+/// Stops the program with a message from a signal handler. It writes the message with `write` only.
+/// Before it, it writes the text that waits in standard output, as `panic` does. The lock of
+/// standard output can be taken again by the thread that holds it, so this does not wait forever.
+pub(crate) fn panic_from_signal(message: &[u8]) -> ! {
+    console::flush();
+    let pipe = TEST_PIPE.load(Ordering::Relaxed);
+    if pipe >= 0 {
+        write_all(pipe, message);
+    } else {
+        write_all(2, b"panic: ");
+        write_all(2, message);
+        write_all(2, b"\n");
+    }
+    // SAFETY: `_exit` ends the process at once and is safe in a signal handler.
+    unsafe { libc::_exit(PANICKED) }
+}
+
 /// Stops the program with a message and the place in the code, if it has one.
 pub(crate) fn panic_at(message: &str, place: u64) -> ! {
     if place == 0 {

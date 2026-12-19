@@ -4,6 +4,7 @@ use std::thread;
 
 use crate::failure;
 use crate::load::{self, Image};
+use crate::stack;
 use crate::tests;
 
 /// The size of the stack of the program. Only the pages that it uses take memory.
@@ -28,6 +29,7 @@ pub(crate) fn run() -> ! {
 }
 
 fn run_image(image: &Image) -> i32 {
+    stack::guard_this_thread();
     let header = image.header;
     Image::call(image.address(header.start));
     if header.main == 0 {

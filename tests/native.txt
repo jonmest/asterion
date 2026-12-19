@@ -23,6 +23,7 @@ expressions/exp_39_shapes.ast
 expressions/EXP_39_traits_that_a_module_can_name.ast
 expressions/EXP_46_if_let.ast
 expressions/EXP_47_logic.ast
+expressions/EXP_48_stack_panic.ast
 expressions/EXP_50_blocks_after_named_arguments.ast
 expressions/template_log.ast
 modes/MODE_01_a_local_value_is_the_same_value.ast
