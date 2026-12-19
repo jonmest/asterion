@@ -131,12 +131,12 @@ fn a_missing_type_says_what_to_write_when_the_value_shows_it() {
             "error[TYP-16] `houses`: a top-level `let` needs a type, as in `let houses: Array[i32] = ...` or `let houses: List[i32] = ...`",
         ),
         (
-            "let limit = 10",
-            "error[TYP-16] `limit`: a top-level `let` needs a type, as in `let limit: i32 = ...`",
+            "let size = 60 * 60",
+            "error[TYP-16] `size`: a top-level `let` needs a type, as in `let size: i32 = ...`",
         ),
         (
-            "let name = \"a\"",
-            "error[TYP-16] `name`: a top-level `let` needs a type, as in `let name: String = ...`",
+            "let big = 5000000000",
+            "error[TYP-16] `big`: a top-level `let` needs a type, because `5000000000` does not fit `i32`: write `let big: i64 = ...`",
         ),
         (
             "let other = make()\nfn make() -> i32 { 1 }",
@@ -150,4 +150,32 @@ fn a_missing_type_says_what_to_write_when_the_value_shows_it() {
             "{program}"
         );
     }
+}
+
+// [TYP-16]
+#[test]
+fn a_literal_is_the_type_of_a_top_level_let() {
+    let program = "
+let a = 10
+let b = 0.25
+let c = \"tea\"
+let d = \"a ${c}\"
+let e = true
+let f = 'x'
+let g = -1
+let h = -0.5
+let i = 7u8
+let j = 1.5f32
+let k = 0xFF
+let l = -2147483648
+pub let m = 3
+";
+    let problems = Project::new(program).problems();
+    assert!(problems.is_empty(), "{problems:#?}");
+}
+
+// [TYP-16]
+#[test]
+fn a_top_level_let_that_is_not_one_literal_needs_a_type() {
+    assert_snapshot!(report(include_str!("../cases/literals_invalid.txt")));
 }

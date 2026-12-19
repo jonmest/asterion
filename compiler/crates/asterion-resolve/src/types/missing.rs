@@ -6,7 +6,7 @@ use asterion_syntax::{SyntaxKind, SyntaxNode};
 use crate::modules::names::Primitive;
 
 /// The types that a value can be written with, as text. Two for a list such as `[1, 2]`.
-pub(crate) fn of_value(value: &ast::Expr) -> Vec<String> {
+pub(super) fn of_value(value: &ast::Expr) -> Vec<String> {
     if let ast::Expr::ArrayExpr(array) = value {
         let element = (array.rest().is_none()).then(|| elements(array)).flatten();
         let Some(element) = element else {
@@ -14,7 +14,31 @@ pub(crate) fn of_value(value: &ast::Expr) -> Vec<String> {
         };
         return vec![format!("Array[{element}]"), format!("List[{element}]")];
     }
-    plain(value, &[]).into_iter().collect()
+    arithmetic(value)
+        .or_else(|| plain(value, &[]))
+        .into_iter()
+        .collect()
+}
+
+const OPERATORS: [SyntaxKind; 5] = [
+    SyntaxKind::Plus,
+    SyntaxKind::Minus,
+    SyntaxKind::Star,
+    SyntaxKind::Slash,
+    SyntaxKind::Percent,
+];
+
+/// The type of `60 * 60`: the operators are not looked at, so it is only said when both sides are
+/// literals of one type.
+fn arithmetic(value: &ast::Expr) -> Option<String> {
+    let ast::Expr::BinaryExpr(binary) = value else {
+        return None;
+    };
+    let mut tokens = asterion_syntax::child_tokens(binary.syntax());
+    tokens.find(|token| OPERATORS.contains(&token.kind()))?;
+    let side = |side: ast::Expr| arithmetic(&side).or_else(|| plain(&side, &[]));
+    let left = side(binary.left()?)?;
+    (side(binary.right()?)? == left).then_some(left)
 }
 
 /// The type that `function` gives back, when its body shows it without a doubt.
@@ -80,6 +104,12 @@ fn plain(value: &ast::Expr, params: &[(String, String)]) -> Option<String> {
     }
     if let ast::Expr::StringLit(_) = value {
         return Some("String".to_owned());
+    }
+    if let ast::Expr::UnaryExpr(unary) = value
+        && let Some(ast::Expr::Literal(literal)) = unary.operand()
+        && asterion_syntax::child_tokens(unary.syntax()).any(|t| t.kind() == SyntaxKind::Minus)
+    {
+        return literal_type(&literal).filter(|ty| ty != "Bool" && ty != "Char");
     }
     if let ast::Expr::ParenExpr(inner) = value {
         return plain(&inner.inner()?, params);

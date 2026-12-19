@@ -95,7 +95,8 @@ fn top_level_bindings_need_their_types() {
         ("fn f(x) -> i32 { x }\n", "TYP-16"),
         ("fn f(x: i32) { x }\n", "TYP-16"),
         ("fn f(x: i32) does () { () }\n", "TYP-16"),
-        ("let limit = 10\n", "TYP-16"),
+        ("let limit = [10]\n", "TYP-16"),
+        ("let limit = 5000000000\n", "TYP-16"),
     ] {
         let found = problems(code);
         assert!(found.contains("error"), "{code}\n{found}");

@@ -356,16 +356,12 @@ impl Lowering<'_> {
         }
         let name = item.name();
         let written = name.as_ref().map_or("limit", |name| name.text());
-        let found = item.value().map(|value| types::of_value(&value));
-        let example = match found.as_deref() {
-            Some([only]) => format!("`let {written}: {only} = ...`"),
-            Some([first, second]) => {
-                format!("`let {written}: {first} = ...` or `let {written}: {second} = ...`")
-            }
-            _ => "`let limit: i32 = 10`".to_owned(),
+        let value = item.value();
+        let message = match types::of_constant(value.as_ref()) {
+            Ok(primitive) => return self.add_type(TypeRef::Primitive(primitive), NodeId::ROOT),
+            Err(needs) => needs.message(written),
         };
         let node = name.map_or(NodeId::ROOT, |name| self.node(name));
-        let message = format!("a top-level `let` needs a type, as in {example}");
         let error = self.error(SpecRule::TYP_16, node, message);
         self.add_type(TypeRef::Error(error), NodeId::ROOT)
     }

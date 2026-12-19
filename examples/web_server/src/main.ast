@@ -9,7 +9,7 @@ import std/files with File, Files
 import std/http with Header, HttpError, HttpParts, HttpServer, Request, Response, Writer
 
 /// The folder whose files `/files/` sends.
-let folder: String = "examples/web_server/public"
+let folder = "examples/web_server/public"
 
 /// A number that the server remembers between requests.
 pub effect Counter {

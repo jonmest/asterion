@@ -1,0 +1,74 @@
+---
+source: crates/asterion-resolve/tests/it/cases.rs
+expression: "report(include_str!(\"../cases/literals_invalid.txt\"))"
+---
+let a = [2, 7, 9]
+=> main:1 error[TYP-16] `a`: a top-level `let` needs a type, as in `let a: Array[i32] = ...` or `let a: List[i32] = ...`
+
+let a = [1.5]
+=> main:1 error[TYP-16] `a`: a top-level `let` needs a type, as in `let a: Array[f64] = ...` or `let a: List[f64] = ...`
+
+let a = (1, 2)
+=> main:1 error[TYP-16] `a`: a top-level `let` needs a type, as in `let limit: i32 = 10`
+
+let a = other
+let other: i32 = 1
+=> main:1 error[TYP-16] `a`: a top-level `let` needs a type, as in `let limit: i32 = 10`
+
+let a = make()
+fn make() -> i32 { 1 }
+=> main:1 error[TYP-16] `a`: a top-level `let` needs a type, as in `let limit: i32 = 10`
+
+let a = 60 * 60
+=> main:1 error[TYP-16] `a`: a top-level `let` needs a type, as in `let a: i32 = ...`
+
+let a = 1.5 + 2.5
+=> main:1 error[TYP-16] `a`: a top-level `let` needs a type, as in `let a: f64 = ...`
+
+let a = 1 + 2.5
+=> main:1 error[TYP-16] `a`: a top-level `let` needs a type, as in `let limit: i32 = 10`
+
+let a = (1)
+=> main:1 error[TYP-16] `a`: a top-level `let` needs a type, as in `let a: i32 = ...`
+
+let a = { 1 }
+=> main:1 error[TYP-16] `a`: a top-level `let` needs a type, as in `let a: i32 = ...`
+
+let a = if true { 1 } else { 2 }
+=> main:1 error[TYP-16] `a`: a top-level `let` needs a type, as in `let a: i32 = ...`
+
+let a = -b
+let b: i32 = 1
+=> main:1 error[TYP-16] `a`: a top-level `let` needs a type, as in `let limit: i32 = 10`
+
+let a = !true
+=> main:1 error[TYP-16] `a`: a top-level `let` needs a type, as in `let limit: i32 = 10`
+
+let a = 5000000000
+=> main:1 error[TYP-16] `a`: a top-level `let` needs a type, because `5000000000` does not fit `i32`: write `let a: i64 = ...`
+
+let a = -3000000000
+=> main:1 error[TYP-16] `a`: a top-level `let` needs a type, because `-3000000000` does not fit `i32`: write `let a: i64 = ...`
+
+let a = 3000000000
+=> main:1 error[TYP-16] `a`: a top-level `let` needs a type, because `3000000000` does not fit `i32`: write `let a: i64 = ...`
+
+let a = 10000000000000000000
+=> main:1 error[TYP-16] `a`: a top-level `let` needs a type, because `10000000000000000000` does not fit `i32`: write `let a: u64 = ...`
+
+let a = 99999999999999999999999
+=> main:1 error[TYP-16] `a`: a top-level `let` needs a type, because `99999999999999999999999` does not fit `i32`: no integer type holds it
+=> main:1 error[LEX-13] `99999999999999999999999`: this number is too large for every type
+
+let a = 0xFFFFFFFF
+=> main:1 error[TYP-16] `a`: a top-level `let` needs a type, because `0xFFFFFFFF` does not fit `i32`: write `let a: i64 = ...`
+
+pub let a = [1]
+=> main:1 error[TYP-16] `a`: a top-level `let` needs a type, as in `let a: Array[i32] = ...` or `let a: List[i32] = ...`
+
+pub let a = 5000000000
+=> main:1 error[TYP-16] `a`: a top-level `let` needs a type, because `5000000000` does not fit `i32`: write `let a: i64 = ...`
+
+let a = sql"select ${1}"
+fn sql(parts: Array[String], values: Array[i32]) -> String { "" }
+=> main:1 error[TYP-16] `a`: a top-level `let` needs a type, as in `let limit: i32 = 10`

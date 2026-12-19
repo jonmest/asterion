@@ -29,7 +29,7 @@ fn discount(order: Order) -> Order {
 }
 ```
 
-At the top level of a module, `let name: Type = value` makes a value that every function in it can use. Such a value must be **pure**: it cannot use an effect, and it is made before `main` runs.
+At the top level of a module, `let name: Type = value` makes a value that every function in it can use. Such a value must be **pure**: it cannot use an effect, and it is made before `main` runs. The type is written, except when the value is one plain literal such as `let limit = 10`, `let name = "tea"`, or `let rate = 0.25`, which show their type (`i32`, `String`, `f64`).
 
 ```ml
 let empty_order: Order = Order { id: 0, total: 0 }

@@ -1,0 +1,47 @@
+let a = [2, 7, 9]
+----
+let a = [1.5]
+----
+let a = (1, 2)
+----
+let a = other
+let other: i32 = 1
+----
+let a = make()
+fn make() -> i32 { 1 }
+----
+let a = 60 * 60
+----
+let a = 1.5 + 2.5
+----
+let a = 1 + 2.5
+----
+let a = (1)
+----
+let a = { 1 }
+----
+let a = if true { 1 } else { 2 }
+----
+let a = -b
+let b: i32 = 1
+----
+let a = !true
+----
+let a = 5000000000
+----
+let a = -3000000000
+----
+let a = 3000000000
+----
+let a = 10000000000000000000
+----
+let a = 99999999999999999999999
+----
+let a = 0xFFFFFFFF
+----
+pub let a = [1]
+----
+pub let a = 5000000000
+----
+let a = sql"select ${1}"
+fn sql(parts: Array[String], values: Array[i32]) -> String { "" }

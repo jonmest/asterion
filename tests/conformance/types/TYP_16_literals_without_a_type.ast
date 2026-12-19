@@ -1,0 +1,56 @@
+let limit = 10
+let rate = 0.25
+let name = "tea"
+let greeting = "hello ${name}"
+let is_on = true
+let mark = 'x'
+let debt = -3
+let drop = -0.5
+let hex = 0xFF
+let spread = 1_000_000
+let byte = 200u8
+let wide = 5000000000i64
+let ratio = 1.5f32
+let lowest = -2147483648
+
+fn double(value: i32) -> i32 { value * 2 }
+
+fn half(value: f64) -> f64 { value / 2.0 }
+
+test "an integer without a type is an i32" {
+  assert(double(limit) == 20)
+  assert(double(debt) == -6)
+  assert(hex == 255 && spread == 1000000)
+  assert(lowest == -2147483647 - 1)
+}
+
+test "a number with a point is an f64" {
+  assert(half(rate) == 0.125)
+  assert(half(drop) == -0.25)
+}
+
+test "text, truth, and characters" {
+  assert(name == "tea")
+  assert(greeting == "hello tea")
+  assert(is_on)
+  assert(mark == 'x')
+}
+
+test "a suffix gives the type" {
+  let small: u8 = byte
+  let large: i64 = wide
+  let single: f32 = ratio
+  assert(small == 200 && large == 5000000000 && single == 1.5)
+}
+
+test "a value can be used as written with a type" {
+  let same: i32 = limit
+  let other: f64 = rate
+  let text: String = name
+  assert(same == 10 && other == 0.25 && text == "tea")
+}
+
+test "the values print as the type they have" {
+  assert("${limit} ${rate} ${name} ${is_on} ${mark}" == "10 0.25 tea true x")
+  assert("${debt} ${drop}" == "-3 -0.5")
+}
