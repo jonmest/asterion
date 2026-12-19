@@ -619,7 +619,7 @@ test "the button is there while there are fewer than three names" {
 }
 ```
 
-`ui.run_page(model, first, update, view)` shows such a view in the browser and gives each message of the page to `update`. A view may have any number of elements and texts at the top: they are the content of the page. `tree.tree` puts them into a `div` when there is not exactly one, and `tree.nodes` gives them as they are. For forms, lists, and buttons, a view can instead say what is there with `Ui` of `ui/intent`, such as `intent.section("New note") { intent.field("Title", model.title, Msg.Title) }`. That is intent only: how it looks is decided by a **design**, a handler of `Ui` that emits elements, such as `plain.design { view(model) }` or `compact.design { view(model) }`. A test is a handler too. `tree.tree` collects the elements into a value that the test compares or clicks, and `markup.markup` writes them as HTML text, so a test needs no browser. `examples/notes_web/src/view_test.ast` does this for a whole page.
+`ui.run_page(model, first, update, view)` shows such a view in the browser and gives each message of the page to `update`. A view may have any number of elements and texts at the top: they are the content of the page. `tree.tree` puts them into a `div` when there is not exactly one, and `tree.nodes` gives them as they are. For forms, lists, and buttons, a view can instead say what is there with `Ui` of `ui/intent`, such as `intent.section("New note") { intent.field("Title", model.title, Msg.Title) }`. That is intent only: how it looks is decided by a **design**, a handler of `Ui` that emits elements, such as `plain.design { view(model) }` or `compact.design { view(model) }`. A test is a handler too. `tree.tree` collects the elements into a value that the test compares or clicks, and `markup.markup` writes them as HTML text, so a test needs no browser. `examples/ui/src/intent_test.ast` does this for the words of `Ui`.
 
 A page and its service talk through an effect. A package that both depend on declares what the page can ask, and `deriving (Remote)` writes what carries each operation over HTTP with JSON: the type `NotesCall`, `Notes.through`, which turns each operation of the page into a request, and `Notes.serve`, which turns a request back into the operation for the service. Only `api`, the path and a version that a person changes when an older page can no longer use the effect, is written by hand. The service handles `Notes` with its real code, and `remote.answer` gives each request to it. The page gets a request and a function for its answer from `remote.exchange`, and the message gets the result of the operation or a `Problem` that says what went wrong. In one file, with a test that runs the page's calls against the service's code in one process, without a network:
 
@@ -670,21 +670,25 @@ test "the page's calls are answered by the service's code in this process" {
 
 A failure that the operation declares, as `Fail[String]` of `add`, reaches the page as `Failed` with the failure of that one call. A problem of the call itself, as a service that cannot be reached, one of another version, or a value that the check of an opaque type refused (`Invalid` with its place), is `OnTheWay` with a `CallProblem`. Both are a `Problem` of `std/remote`, so the message has one `Result`, and the body of the call needs no `try`. For an operation that cannot fail, as `list`, the message says `Problem[Never]`.
 
-Next to `api`, `deriving (Remote)` also writes `Notes.exchange(body, message)`, which is `remote.exchange` with `api()` and `Notes.through` filled in. In a page of `ui`, `ui.call` takes what it gives and makes the command, so that each call is one line. From `examples/notes_web/src/app.ast`:
+Next to `api`, `deriving (Remote)` also writes `Notes.exchange(body, message)`, which is `remote.exchange` with `api()` and `Notes.through` filled in. In a page of components, `ask` takes it and waits for the answer, so that each call is one line, and `live` loads data with it. From `examples/notes_components/src/app.ast`:
 
 ```ml
-/// Asks for the list for the current query. The stats are loaded when it comes.
-fn load(model: Model) -> Cmd[Msg] {
-  let query = model.query
-  ui.call(Notes.exchange(fn() Notes.list(query), fn(result) Listed(query, result)))
+button("Add") {
+  if let Some(input) = checked(form) {
+    let added = ask(Notes.exchange) { Notes.add(input) }
+    if let Some(note) = taken(form, added) {
+      form.send(Cleared)
+      on_added(note)
+    }
+  }
 }
 ```
 
-The page tells a `Problem` in its own words, as "Load the page again" for `OtherVersion`; `Problem` also implements `Display`, with plain texts such as "the service cannot be reached: ...". `examples/notes_shared`, `notes_web`, and `notes_api` are a whole page and service written this way: the shared package declares `Notes` and `api`, the page performs `Notes` and its tests compare the calls, and the service handles `Notes` with the stored notes. Everything else that the service answers is an ordinary route beside `remote.answer`, which gives `None` for a path that is not the API's. `GET /import?url=...` is one: it is not a call of the page, and it reads a list from a server that need not be written in Asterion, with `http.get` and a hand-written decoding, as `examples/web_server` and `examples/fetch_all` also show without `std/remote`. From the root of the repository, to run the example and open the page:
+The page tells a `Problem` in its own words, as "Load the page again" for `OtherVersion`; `Problem` also implements `Display`, with plain texts such as "the service cannot be reached: ...". `examples/notes_shared`, `notes_components`, and `notes_api` are a whole page and service written this way: the shared package declares `Notes` and `api`, the page performs `Notes` and its tests compare the calls, and the service handles `Notes` with the stored notes. Everything else that the service answers is an ordinary route beside `remote.answer`, which gives `None` for a path that is not the API's. `GET /import?url=...` is one: it is not a call of the page, and it reads a list from a server that need not be written in Asterion, with `http.get` and a hand-written decoding, as `examples/web_server` and `examples/fetch_all` also show without `std/remote`. From the root of the repository, to run the example and open the page:
 
 ```sh
-asterion build examples/notes_web
-asterion run examples/notes_api -- /tmp/notes examples/notes_web
+asterion build examples/notes_components
+asterion run examples/notes_api -- /tmp/notes examples/notes_components
 open http://127.0.0.1:8082/
 ```
 
@@ -1027,7 +1031,7 @@ cd hello
 asterion dev
 ```
 
-`asterion dev` prints an address such as `http://127.0.0.1:8080/` to open in the browser. After each change to a file of the package, it builds the page again and the browser loads it again. If the build fails, the messages are in the terminal and over the page, until the next good build. A page that asks its own server, as `examples/notes_web` asks `examples/notes_api`, names it with `--api http://127.0.0.1:8082`: what is not a file goes there. Ctrl-C ends it.
+`asterion dev` prints an address such as `http://127.0.0.1:8080/` to open in the browser. After each change to a file of the package, it builds the page again and the browser loads it again. If the build fails, the messages are in the terminal and over the page, until the next good build. A page that asks its own server, as `examples/notes_components` asks `examples/notes_api`, names it with `--api http://127.0.0.1:8082`: what is not a file goes there. Ctrl-C ends it.
 
 An editor shows the messages of the compiler while you type, when it runs `asterion lsp`, the **language server**. It shows the same errors and warnings as `asterion test`, also in files that are not open, the type of the code under the cursor with the doc comment of what a name refers to, the way from a name to its declaration, also into the standard library, the outline of a file, what can be written at the cursor (completion) with the parameters of the call around it, and it formats a file. The editor starts the server itself: Neovim and Helix need a line that names the command, and VS Code an extension with a client for it.
 

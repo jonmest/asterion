@@ -7,7 +7,7 @@ use asterion_resolve::{Expr, ExprId, LocalId, PatternId};
 use asterion_span::{ItemId, NodeId, Symbol, UnorderedMap, UnorderedSet};
 use asterion_spec::SpecRule;
 
-use crate::checked::{Checked, ConstantUse, Creator, Evidence, Performed, Placed, Use};
+use crate::checked::{Checked, ConstantUse, Creator, Defaulted, Evidence, Performed, Placed, Use};
 use crate::checker::Checker;
 use crate::code::effects::tasks::HandledCode;
 use crate::types::mismatch::FixedNumber;
@@ -31,6 +31,12 @@ pub(crate) struct UseAt {
 pub(crate) struct PlacedAt {
     pub(crate) id: ExprId,
     pub(crate) placed: Placed,
+}
+
+/// The parameters that a call leaves out, with their default values (EXP-08).
+pub(crate) struct DefaultsAt {
+    pub(crate) call: ExprId,
+    pub(crate) defaulted: Box<[Defaulted]>,
 }
 
 /// An operation with type parameters of its own, where it is used (EFF-02).
@@ -67,6 +73,8 @@ pub(crate) struct Found {
     /// The types and effects with bounds that the code names or creates values of (TYP-20).
     pub(crate) named: Vec<WithBounds>,
     pub(crate) arguments: UnorderedMap<ExprId, Box<[usize]>>,
+    /// The parameters that calls leave out, with their default values (EXP-08).
+    pub(crate) defaults: Vec<DefaultsAt>,
     pub(crate) effects: Vec<TypeAt>,
     pub(crate) caught: Vec<TypeAt>,
     /// For each `for`, the type of what `Iter.next` returns.
@@ -175,10 +183,31 @@ impl Checker<'_, '_> {
                 checked.constants.push(ConstantUse { item, node });
             }
         }
+        self.collect_defaults(&mut found, &mut checked, &mut done);
         checked.created = found.created;
         checked.expected = found.expected;
         checked.arguments = found.arguments;
         checked
+    }
+
+    /// The default values that calls give, with their types (EXP-08).
+    fn collect_defaults(
+        &mut self,
+        found: &mut Found,
+        checked: &mut Checked,
+        done: &mut UnorderedMap<TyId, TyId>,
+    ) {
+        for DefaultsAt {
+            call,
+            mut defaulted,
+        } in mem::take(&mut found.defaults)
+        {
+            let node = self.node(call);
+            for default in &mut defaulted {
+                default.ty = self.finish_type(default.ty, &mut checked.types, done, node);
+            }
+            checked.defaults.insert(call, defaulted);
+        }
     }
 
     /// The types of a function that a call of `assert` or `panic` calls (MOD-23, MODE-26).

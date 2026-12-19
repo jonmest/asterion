@@ -25,13 +25,13 @@ visibility  = "pub" [ "(" "pkg" ")" ] ;
 
 function    = signature ( block | "=" expr ) ;
 signature   = "fn" lower [ generics ] "(" list(param) ")" "->" type [ "does" row ] ;
-param       = [ "local" | "unique" | "once" ] "self" | [ "mut" ] lower ":" type ;
+param       = [ "local" | "unique" | "once" ] "self" | [ "mut" ] lower ":" type [ "=" expr ] ;
 generics    = "[" list([ "once" ] Upper [ ":" bounds ]) "]" ;
 bounds      = bound { "+" bound } ;
 bound       = type_name [ "[" list(Upper "=" type) "]" ] ;
 
 type_decl   = [ "opaque" ] "type" Upper [ generics ] "="
-              ( fields | variant { variant } | type ) [ "deriving" "(" list(type_name [ "(" lower ")" ]) ")" ] ;
+              ( fields | variant { variant } | [ "kept" ] type ) [ "deriving" "(" list(type_name [ "(" lower ")" ]) ")" ] ;
 variant     = "|" Upper [ "(" list(type) ")" | fields ] ;
 fields      = "{" list(lower ":" type) "}" ;
 

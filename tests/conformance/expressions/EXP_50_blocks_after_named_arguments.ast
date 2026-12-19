@@ -1,0 +1,31 @@
+// The block after a call is the argument of the last parameter, also after arguments with names
+// and when parameters with default values are left out between them.
+
+fn button(label: String, disabled: Bool = false, gap: i32 = 0, run: fn() -> String) -> String {
+  if disabled { "${label} off" } else { "${label} ${gap} ${run()}" }
+}
+
+fn framed(before: String, after: String, body: fn() -> String) -> String {
+  "${before}${body()}${after}"
+}
+
+fn twice(count: i32, body: fn() -> i32) -> i32 { count * (body() + body()) }
+
+test "a block follows arguments with names" {
+  assert(button("Add", disabled: true) { "ran" } == "Add off")
+  assert(button("Add", gap: 2) { "ran" } == "Add 2 ran")
+  assert(framed(after: "]", before: "[") { "a" } == "[a]")
+}
+
+test "a block goes to the last parameter, and the defaults between are left out" {
+  assert(button("Add") { "ran" } == "Add 0 ran")
+  assert(twice(count: 2) { 3 } == 12)
+}
+
+test "with passes the rest to the last parameter as well" {
+  let text = {
+    with framed(after: ">", before: "<")
+    "b"
+  }
+  assert(text == "<b>")
+}

@@ -242,6 +242,11 @@ fn param(p: &mut Parser<'_>) {
             let message = format!("the parameter `{name}` needs a type, as in `{name}: i32`");
             p.error(SpecRule::TYP_16, message);
         }
+        // A default value (EXP-08). Which values may be one is checked when names are resolved.
+        if p.continues_with(SyntaxKind::Eq) {
+            p.bump();
+            expressions::expr(p);
+        }
         param.complete(p, SyntaxKind::Param);
     }
 }

@@ -9,7 +9,7 @@
 import std/http with HttpError, Request, Response
 import std/json with Decode, Encode, Json
 import std/remote with CallProblem, Heard, Problem, Versioned
-import components with Call, Follow, Got, Listen, Parts, State, Stream, Updates, Wanted
+import components with Call, Exchange, Follow, Got, Listen, Parts, State, Stream, Updates, Wanted
 
 /// Data that a component loads, read with `now`.
 pub type Data[T] = { place: String }
@@ -23,9 +23,23 @@ pub type Load[T] =
   | Failed(CallProblem)
   deriving (Eq, Debug)
 
-/// The data of `call`, loaded when the component appears and whenever the request changes.
-pub fn load[T: Encode + Decode](call: Call[T, Never]) -> Data[T] does Parts {
-  let place = Parts.cell()
+/// The data that `body` asks the service of `exchange` for, as `load(Notes.exchange) {
+/// Notes.stats() }`, loaded when the component appears and whenever the request changes. Like a
+/// state, it is found by where `load` is called (`at`).
+pub fn load[T: Encode + Decode, R](
+  exchange: Exchange[T, Never, R],
+  at: String = caller,
+  body: kept fn() -> T does (Fail[Never], R),
+) -> Data[T] does Parts {
+  load_call(components.asked(exchange, body), at: at)
+}
+
+/// The data of `call`, as `load` gives it, for a call that is made by hand.
+pub fn load_call[T: Encode + Decode](
+  call: Call[T, Never],
+  at: String = caller,
+) -> Data[T] does Parts {
+  let place = Parts.place(at)
   let read = fn(result: Result[Response, HttpError]) -> Result[Got, CallProblem] {
     match (call.read)(result) {
       Ok(value) => Ok(Got { value: value.encode(), version: None })
@@ -36,16 +50,19 @@ pub fn load[T: Encode + Decode](call: Call[T, Never]) -> Data[T] does Parts {
   Data { place }
 }
 
-/// The data of `call`, as `load` gives it, kept current with the changes of `changes`: `apply`
-/// gives the value after a change, or `None` when only a new load can say it, which `live` then
-/// starts. A change that was made before the value that was loaded is not applied twice, and one
-/// that comes before the value waits for it.
-pub fn live[T: Encode + Decode, C: Encode + Decode](
-  call: Call[Versioned[T], Never],
+/// The data that `body` asks for, as `load` gives it, kept current with the changes of `changes`:
+/// `apply` gives the value after a change, or `None` when only a new load can say it, which `live`
+/// then starts. A change that was made before the value that was loaded is not applied twice, and
+/// one that comes before the value waits for it.
+pub fn live[T: Encode + Decode, C: Encode + Decode, R](
+  exchange: Exchange[Versioned[T], Never, R],
   changes: Listen[Versioned[C]],
   apply: kept fn(T, C) -> Option[T],
+  at: String = caller,
+  body: kept fn() -> Versioned[T] does (Fail[Never], R),
 ) -> Data[T] does Parts {
-  let place = Parts.cell()
+  let call = components.asked(exchange, body)
+  let place = Parts.place(at)
   let read = fn(result: Result[Response, HttpError]) -> Result[Got, CallProblem] {
     match (call.read)(result) {
       Ok(loaded) => Ok(Got { value: loaded.value.encode(), version: Some(loaded.version) })

@@ -237,7 +237,13 @@ impl Lowering<'_> {
         };
         let names = parameters(of, self.names.program.symbols).into_iter();
         FunctionSignature {
-            parameters: names.map(|name| Parameter { name, ty: taken }).collect(),
+            parameters: names
+                .map(|name| Parameter {
+                    name,
+                    ty: taken,
+                    default: None,
+                })
+                .collect(),
             result,
             effects,
         }

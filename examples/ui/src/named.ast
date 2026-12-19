@@ -13,13 +13,14 @@ import components with Cell, Changes, Parts, State
 /// A state of type `T` that changes with values of type `C`.
 pub type Named[T, C] = { cell: Cell[T], apply: fn(T, C) -> T }
 
-/// The state of the component that is drawn, as `components.state` gives it, which `send` changes
-/// with `apply`.
+/// A state as `components.state` gives it, found by where `state_with` is called (`at`), which
+/// `send` changes with `apply`.
 pub fn state_with[T: Encode + Decode, C](
   first: T,
   apply: kept fn(T, C) -> T,
+  at: String = caller,
 ) -> Named[T, C] does Parts {
-  Named { cell: components.state(first), apply }
+  Named { cell: components.state(first, at: at), apply }
 }
 
 /// The value of the state now.

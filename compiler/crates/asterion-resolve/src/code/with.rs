@@ -128,11 +128,6 @@ impl BodyLowering<'_> {
             .into_iter()
             .flat_map(|list| list.arguments())
             .collect();
-        if arguments.iter().any(|argument| argument.name().is_some()) {
-            let message = "the rest of the block is an argument without a name, so it cannot \
-                           follow an argument with one";
-            return Err(self.base.error(SpecRule::EXP_51, node, message));
-        }
         if arguments.is_empty() {
             let message = "leave out the empty `()`, because `with f` says the same as `with f()`";
             self.base.error(SpecRule::EXP_51, node, message);

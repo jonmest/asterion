@@ -227,13 +227,58 @@ pub fn halfway_while(
   Halfway { visit: drawn(visit.app, point.model), waiting: point.waiting }
 }
 
-/// The changes of the session so far, oldest first, as lines for people.
-pub fn changes(visit: Visit) -> Array[String] { visit.current.log.map(session.said) }
+/// The changes of the session so far, oldest first, as lines for people. A place is written as its
+/// part and the number of the place in that part, in the order in which the last draw made them,
+/// as `/#0` and `/3#1`, so that a line does not change when the code of the page moves. A place
+/// that the last draw did not make comes after those, in the order in which the log names it.
+pub fn changes(visit: Visit) -> Array[String] {
+  let mut known = visit.current.places
+  let mut lines: Array[String] = []
+  for change in visit.current.log {
+    let mut line = session.said(change)
+    for place in places_of(change) {
+      if !known.contains(place) { known = known.push(place) }
+      line = line.replace(place, short_place(known, place))
+    }
+    lines = lines.push(line)
+  }
+  lines
+}
 
-/// The value of the state at `place`, such as `/note_form#0`, or `None` while it has its first
-/// value.
+/// `place` as its part and its number among the places of `known` in that part.
+fn short_place(known: Array[String], place: String) -> String {
+  let part = place.split_once("@").map(fn(split) split.0).unwrap_or(place)
+  let same = known.filter(fn(other) other.starts_with("${part}@"))
+  "${part}#${same.position(fn(other) other == place).unwrap_or(0)}"
+}
+
+fn places_of(change: session.Change) -> Array[String] {
+  match change {
+    Set { place, value: _, named: _ } => [place]
+    Loaded { place, asked: _, got: _ } => [place]
+    Reload(place) => [place]
+    Forgot(places) => places
+    Streamed { stream: _, heard: _ } | ListenAgain(_) | Went(_) | Began(_) | Finished(_) => []
+  }
+}
+
+/// The value of the state at `place`, or `None` while it has its first value.
 pub fn state_at[T: Decode](visit: Visit, place: String) -> Option[T] {
   visit.current.cells.get(place).map(fn(json: Json) components.decoded(json, place))
+}
+
+/// The value of the state of type `T` in the part `part`, such as `/` for the page or `/3` for the
+/// part with the key `3`, or `None` while it has its first value. A part with two changed states of
+/// that type is a mistake of the test.
+pub fn state_in[T: Decode](visit: Visit, part: String) -> Option[T] {
+  let mut found: Array[T] = []
+  for (place, json) in visit.current.cells.to_array() {
+    if place.starts_with("${part}@") {
+      if let Ok(value) = try Decode.decode(json) { found = found.push(value) }
+    }
+  }
+  if found.len() > 1 { panic("the part `${part}` has ${found.len()} states of this type") }
+  found.first()
 }
 
 /// The requests of the streams that the page wants open now.

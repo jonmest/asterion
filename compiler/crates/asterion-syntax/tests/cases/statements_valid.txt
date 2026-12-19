@@ -137,3 +137,5 @@ if (any { a }) { b }
 let ok = check(fn() run { a })
 ----
 match f(x) { _ => html.div { text("a") } }
+----
+f(name: a) {}

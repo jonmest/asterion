@@ -113,6 +113,17 @@ pub(crate) struct Parameter {
     pub(crate) is_local: bool,
 }
 
+/// Whether a type is the type of a function, and whether a parameter of it keeps its argument
+/// without saying so (MODE-41).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum FunctionKind {
+    NotOne,
+    /// A function type, or an alias of one.
+    Local,
+    /// An alias of a function type with `kept` before it.
+    Kept,
+}
+
 /// The types of the parameters of a function.
 pub(super) struct Parameters {
     pub(super) types: Box<[TyId]>,
@@ -126,15 +137,16 @@ impl Written<'_, '_> {
         let Located { content, node } = &source.written[id];
         let TypeRef::WithModes(modes, inner) = content else {
             let ty = self.ty(id, source);
-            let is_local = self.is_function(id, source);
+            let is_local = self.function_kind(id, source) == FunctionKind::Local;
             return Parameter { ty, is_local };
         };
         let ty = self.ty(*inner, source);
-        let is_function = self.is_function(*inner, source);
+        let kind = self.function_kind(*inner, source);
+        let is_function = kind != FunctionKind::NotOne;
         let is_known = !matches!(self.types.get(ty), Ty::Error(_));
         let is_copied = is_copied(self.types.get(ty));
         let problem = match **modes {
-            [Mode::Local] if is_function => Some(
+            [Mode::Local] if kind == FunctionKind::Local => Some(
                 "a function that is passed is `local` already, so the word is not written here",
             ),
             [Mode::Kept] if !is_function && is_known => {
@@ -162,27 +174,45 @@ impl Written<'_, '_> {
         }
     }
 
-    /// Whether a written type is the type of a function: a function type, or a name for one. A
-    /// type parameter is not, whatever it stands for, also not behind a name as in `type Id[T] = T`.
-    /// Otherwise the code that has the type parameter and the code that knows the type would not
-    /// agree on whether the parameter is `local`.
-    fn is_function(&self, id: TypeId, source: Source<'_>) -> bool {
+    /// Whether a written type is the type of a function: a function type, or a name for one, which
+    /// can say `kept`. A type parameter is not, whatever it stands for, also not behind a name as
+    /// in `type Id[T] = T`. Otherwise the code that has the type parameter and the code that knows
+    /// the type would not agree on whether the parameter is `local`.
+    fn function_kind(&self, id: TypeId, source: Source<'_>) -> FunctionKind {
         let mut written = source.written;
         let mut id = id;
         for _ in 0..ALIAS_DEPTH {
-            let TypeRef::Named(item, _) = &written[id].content else {
-                return matches!(written[id].content, TypeRef::Function(_));
-            };
-            let Some(declared) = self.context.declared(*item) else {
-                return false;
-            };
-            let TypeDefinition::Alias(target) = declared.definition else {
-                return false;
-            };
-            written = &declared.signature.types;
-            id = *target;
+            match &written[id].content {
+                TypeRef::Function(_) => return FunctionKind::Local,
+                TypeRef::WithModes(modes, inner)
+                    if **modes == [Mode::Kept]
+                        && matches!(written[*inner].content, TypeRef::Function(_)) =>
+                {
+                    return FunctionKind::Kept;
+                }
+                TypeRef::Named(item, _) => {
+                    let Some(declared) = self.context.declared(*item) else {
+                        return FunctionKind::NotOne;
+                    };
+                    let TypeDefinition::Alias(target) = declared.definition else {
+                        return FunctionKind::NotOne;
+                    };
+                    written = &declared.signature.types;
+                    id = *target;
+                }
+                TypeRef::Error(_)
+                | TypeRef::Primitive(_)
+                | TypeRef::Array(_)
+                | TypeRef::Param(_)
+                | TypeRef::Associated(..)
+                | TypeRef::Own(_)
+                | TypeRef::Chosen(..)
+                | TypeRef::Tuple(_)
+                | TypeRef::WithModes(..)
+                | TypeRef::Row(_) => return FunctionKind::NotOne,
+            }
         }
-        false
+        FunctionKind::NotOne
     }
 
     /// `local` or `kept` in a place that is not the type of a parameter.

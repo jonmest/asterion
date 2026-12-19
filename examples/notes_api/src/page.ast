@@ -1,4 +1,4 @@
-//! Serves the page of `examples/notes_web`: `index.html`, and the JavaScript that
+//! Serves the page of `examples/notes_components`: `index.html`, and the JavaScript that
 //! `asterion build` writes into its `dist` folder.
 //!
 //! The page and the API then come from the same address, so the browser needs no setup for
@@ -61,7 +61,11 @@ pub fn answer[E](
       Some(http.with_header(typed(filled), "cache-control", "no-store"))
     }
     None => {
-      Some(missing("`${file}` is missing: build the page with `asterion build examples/notes_web`"))
+      Some(
+        missing(
+          "`${file}` is missing: build the page with `asterion build examples/notes_components`",
+        ),
+      )
     }
   }
 }
@@ -129,7 +133,7 @@ test "a page that was not built gives 404 with a plain message" {
   let read = from_table([])
   let index = answer_without_page(Some("web"), get("/"), read).expect("an answer")
   assert(index.status == 404)
-  assert(text_of(index).contains("asterion build examples/notes_web"))
+  assert(text_of(index).contains("asterion build examples/notes_components"))
   let unknown = answer_without_page(None, get("/dist/main.js"), read).expect("an answer")
   assert(unknown.status == 404)
   assert(text_of(unknown).contains("without the folder of the page"))

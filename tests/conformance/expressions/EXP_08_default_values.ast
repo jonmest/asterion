@@ -1,0 +1,76 @@
+// A parameter with a default value can be left out of a call, and is then given only by its name.
+
+type Kind =
+  | Main
+  | Plain
+  | Danger
+
+fn shown(kind: Kind) -> String {
+  match kind {
+    Main => "main"
+    Plain => "plain"
+    Danger => "danger"
+  }
+}
+
+fn button(label: String, kind: Kind = Main, disabled: Bool = false, size: i32 = -2) -> String {
+  "${label} ${shown(kind)} ${disabled} ${size}"
+}
+
+fn place(at: String = caller) -> String { at }
+
+fn first[T](items: Array[T], fallback: Option[T] = None) -> Option[T] {
+  match items.first() {
+    Some(item) => Some(item)
+    None => fallback
+  }
+}
+
+fn scaled(value: f64, by: f64 = 2.0, unit: String = "m", mark: Char = '*') -> String {
+  "${value * by}${unit}${mark}"
+}
+
+type Counter = { start: i32 }
+
+fn add(counter: Counter, step: i32 = 1) -> Counter { Counter { start: counter.start + step } }
+
+fn noted(log: Array[String], text: String) -> Array[String] { log.push(text) }
+
+fn logged(log: Array[String], first: String, second: String = "second") -> Array[String] {
+  noted(noted(log, first), second)
+}
+
+test "a call that leaves out a parameter gets its default value" {
+  assert(button("Add") == "Add main false -2")
+  assert(button("Delete", kind: Danger) == "Delete danger false -2")
+  assert(button("Delete", disabled: true, kind: Danger) == "Delete danger true -2")
+  assert(button(label: "Go", size: 3) == "Go main false 3")
+  assert(scaled(1.5) == "3.0m*")
+  assert(scaled(1.5, unit: "km", by: 1.0) == "1.5km*")
+}
+
+test "a variant without fields belongs to the type of the parameter" {
+  assert(first([3, 4]) == Some(3))
+  let empty: Array[i32] = []
+  assert(first(empty) == None)
+  assert(first(empty, fallback: Some(9)) == Some(9))
+}
+
+test "a method call fills in defaults too" {
+  let counter = Counter { start: 1 }
+  assert(counter.add().start == 2)
+  assert(counter.add(step: 5).start == 6)
+}
+
+test "caller is the place of each call" {
+  let one = place()
+  let two = place()
+  assert(one.contains("EXP_08_default_values.ast:66:"))
+  assert(one != two)
+  assert(place(at: "here") == "here")
+}
+
+test "the arguments that are written come first, in the order of the code" {
+  assert(logged([], "first") == ["first", "second"])
+  assert(logged([], second: "b", first: "a") == ["a", "b"])
+}

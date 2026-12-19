@@ -1,0 +1,23 @@
+// An alias of a function type with `kept` before it makes the parameters of its type keep their
+// argument without the word.
+
+type Handler[T] = kept fn(T) -> String
+
+type Later = { run: fn() -> String }
+
+fn later(on_done: Handler[String]) -> Later { Later { run: fn() on_done("done") } }
+
+fn now(change: Handler[i32]) -> String { change(2) }
+
+type Stored = { handler: Handler[i32] }
+
+test "a parameter of a kept alias can be kept" {
+  let later = later(fn(text) "${text}!")
+  assert((later.run)() == "done!")
+  assert(now(fn(x) "${x * 2}") == "4")
+}
+
+test "elsewhere the alias is an ordinary function type" {
+  let stored = Stored { handler: fn(x) "${x}" }
+  assert((stored.handler)(3) == "3")
+}

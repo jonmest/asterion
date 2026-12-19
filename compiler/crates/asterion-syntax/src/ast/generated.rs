@@ -1711,6 +1711,11 @@ impl Param {
     pub fn annotation(&self) -> Option<Type> {
         support::child(&self.syntax, 0)
     }
+    /// The default, if present.
+    #[must_use]
+    pub fn default(&self) -> Option<Expr> {
+        support::child(&self.syntax, 0)
+    }
     /// The mutable, if present.
     #[must_use]
     pub fn mutable(&self) -> Option<SyntaxToken> {

@@ -22,10 +22,8 @@ pub type Session = {
   slots: Map[String, Slot],
   /// The streams that do not listen as usual, by key.
   streams: Map[String, Updates],
-  /// How many states each component made in the last draw, which the next draw checks.
-  shapes: Map[String, usize],
-  /// The components of the last draw.
-  drawn: Array[String],
+  /// The places of the states and loads that the last draw made.
+  places: Array[String],
   /// The keys of the events whose code runs.
   running: Array[String],
   /// How the loads of the last draw apply the changes of their streams.
@@ -58,7 +56,7 @@ pub type Change =
   | Began(String)
   /// The code of the event with this key ended.
   | Finished(String)
-  /// These components are no longer drawn, and their states are gone.
+  /// The last draw did not make the states and loads at these places, which are gone.
   | Forgot(Array[String])
   deriving (Eq, Debug)
 
@@ -69,20 +67,11 @@ pub fn start(address: String) -> Session {
     cells: map.new(),
     slots: map.new(),
     streams: map.new(),
-    shapes: map.new(),
-    drawn: [],
+    places: [],
     running: [],
     follows: [],
     wanted: map.new(),
     log: [],
-  }
-}
-
-/// The component that `place` belongs to.
-fn owner(place: String) -> String {
-  match place.split_once("#") {
-    Some((component, _)) => component
-    None => place
   }
 }
 
@@ -94,12 +83,12 @@ fn slot_of(session: Session, place: String) -> Slot {
   session.slots.get(place).unwrap_or(empty_slot())
 }
 
-/// `session` after `change`, with the change in the log. A change of the state of a component that
-/// is gone is dropped, as from the code of an event that ended after its component, and so is a
-/// load that the last draw does not want.
+/// `session` after `change`, with the change in the log. A change of a state that the last draw did
+/// not make is dropped, as from the code of an event that ended after its row was deleted, and so
+/// is a load that the last draw does not want.
 pub fn applied(session: Session, change: Change) -> Session {
   let is_dropped = match change {
-    Set { place, value: _, named: _ } => !session.drawn.contains(owner(place))
+    Set { place, value: _, named: _ } => !session.places.contains(place)
     Loaded { place, asked, got: _ } => session.wanted.get(place) != Some(asked)
     _ => false
   }
@@ -125,7 +114,7 @@ fn apply(session: Session, change: Change) -> Session {
     Went(address) => { session with address }
     Began(key) => { session with running: session.running.push(key) }
     Finished(key) => { session with running: session.running.filter(fn(other) other != key) }
-    Forgot(components) => forgot(session, components)
+    Forgot(places) => forgot(session, places)
   }
 }
 
@@ -217,43 +206,41 @@ fn heard_on(session: Session, stream: String, heard: Heard[Versioned[Json]]) -> 
   { session with streams, slots }
 }
 
-fn forgot(session: Session, components: Array[String]) -> Session {
-  let is_kept = fn(place: String) -> Bool { !components.contains(owner(place)) }
+fn forgot(session: Session, places: Array[String]) -> Session {
+  let is_kept = fn(place: String) -> Bool { !places.contains(place) }
   {
     session with
       cells: session.cells.filter(fn(place, _) is_kept(place)),
       slots: session.slots.filter(fn(place, _) is_kept(place)),
-      shapes: session.shapes.filter(fn(component, _) !components.contains(component)),
   }
 }
 
 /// What the components asked for while they were drawn.
 pub type Drawing = {
   wanted: Array[Wanted],
-  /// The components that were drawn, the page first.
-  components: Array[String],
-  shapes: Map[String, usize],
+  /// The places of the states and loads that the draw made, in their order.
+  places: Array[String],
 }
 
-/// Runs `body`, the components of the page, as one draw of `session`, with the page as the
-/// component `root`: every place is found from it.
+/// Runs `body`, the components of the page, as one draw of `session`, with the page as the part
+/// `root`: every place is found from it.
 pub fn drawn[E](
   session: Session,
   root: String,
   body: fn() -> Unit does (Parts, State, E),
 ) -> Drawing does E {
   let mut path = [root]
-  let mut seen = [root]
-  let mut shapes: Map[String, usize] = map.new()
+  let mut parts = [root]
+  let mut places: Array[String] = []
   let mut wanted: Array[Wanted] = []
   let top = fn() -> String { path.last().unwrap_or(root) }
   handle body() {
-    Parts.enter(name) => {
-      let entered = components.inside(top(), name)
-      if seen.contains(entered) {
-        panic("two components named `${name}` are drawn in `${top()}`; give each its own name")
+    Parts.enter(key) => {
+      let entered = components.inside(top(), key)
+      if parts.contains(entered) {
+        panic("two parts with the key `${key}` are drawn in `${top()}`; give each its own key")
       }
-      seen = seen.push(entered)
+      parts = parts.push(entered)
       path = path.push(entered)
       resume(())
     }
@@ -261,11 +248,15 @@ pub fn drawn[E](
       path = path.take(path.len() - 1)
       resume(())
     }
-    Parts.cell() => {
-      let here = top()
-      let count = shapes.get(here).unwrap_or(0)
-      shapes = shapes.insert(here, count + 1)
-      resume("${here}#${count}")
+    Parts.place(at) => {
+      let place = "${top()}@${at}"
+      if places.contains(place) {
+        panic(
+          "the code at `${at}` made two states in `${top()}`; a function with state that is drawn more than once in one place, as in a `for`, is drawn inside `keyed(key) { ... }` with a key of its own",
+        )
+      }
+      places = places.push(place)
+      resume(place)
     }
     Parts.here() => resume(top())
     Parts.want(load) => {
@@ -277,29 +268,18 @@ pub fn drawn[E](
     State.slot(place) => resume(session.slots.get(place))
     State.updates(stream) => resume(session.streams.get(stream).unwrap_or(Listening))
   }
-  Drawing { wanted, components: seen, shapes }
+  Drawing { wanted, places }
 }
 
-/// `session` after `drawing`: the states of the components that are gone are forgotten, and the
-/// loads that follow a stream are known. A component that made another number of states than in
-/// the draw before is a mistake of the page, which this says.
+/// `session` after `drawing`: the states and loads that the draw did not make are forgotten, and
+/// the loads that follow a stream are known.
 pub fn redrawn(session: Session, drawing: Drawing) -> Session {
-  for component in drawing.components {
-    if !session.drawn.contains(component) { continue }
-    let before = session.shapes.get(component).unwrap_or(0)
-    let now = drawing.shapes.get(component).unwrap_or(0)
-    if before != now {
-      panic(
-        "the component `${component}` made ${now} states in this draw and ${before} in the one before; a state that only some draws make, as inside `if` or `for`, belongs in a component of its own",
-      )
-    }
-  }
-  let gone = session.drawn.filter(fn(component) !drawing.components.contains(component))
+  let gone = session.places.filter(fn(place) !drawing.places.contains(place))
   let follows = drawing.wanted.filter_map(fn(load) watch(load))
   let remaining = if gone.is_empty() { session } else { applied(session, Forgot(gone)) }
   let mut wanted: Map[String, String] = map.new()
   for load in drawing.wanted { wanted = wanted.insert(load.place, asked_of(remaining, load)) }
-  { remaining with drawn: drawing.components, shapes: drawing.shapes, follows, wanted }
+  { remaining with places: drawing.places, follows, wanted }
 }
 
 /// The request and round of `load` for its slot in `session`.
@@ -369,6 +349,6 @@ pub fn said(change: Change) -> String {
     Went(address) => "go to ${address}"
     Began(key) => "start ${key}"
     Finished(key) => "end ${key}"
-    Forgot(components) => "forget ${", ".join(components)}"
+    Forgot(places) => "forget ${", ".join(places)}"
   }
 }

@@ -2,15 +2,18 @@
 
 use std::mem;
 
-use asterion_check::{Placed, Use};
+use asterion_check::{Defaulted, Placed, Use};
 use asterion_core::{
     BuiltIn, Effects, Evidence, Expr, ExprId as CoreId, Literal, Step, Used, VariableId,
 };
 use asterion_diag::ErrorReported;
-use asterion_resolve::{Argument, Closure, ExprId, Foreign, ItemKind, Pattern, PatternId};
-use asterion_span::{ItemId, NodeId};
+use asterion_resolve::{
+    Argument, Closure, DefaultValue, ExprId, Foreign, ItemKind, Pattern, PatternId,
+};
+use asterion_span::{Anchor, ItemId, NodeId};
 
 use crate::code::effects::handlers::Operation;
+use crate::code::expressions;
 use crate::code::lowering::Lowering;
 
 /// What a variable for an argument or parameter without a name is called.
@@ -162,6 +165,18 @@ impl Lowering<'_, '_> {
             }
             passed.sort_by_key(|argument| argument.position);
         }
+        // A parameter that the call leaves out gets its default value. It has no effects, so it
+        // can come after the arguments (EXP-08).
+        let defaults = self.code.checked.defaults.get(&call).cloned();
+        for default in defaults.iter().flatten() {
+            passed.push(Passed {
+                name: UNNAMED.to_owned(),
+                source: call,
+                value: self.default_value(call, *default)?,
+                position: default.position,
+            });
+        }
+        passed.sort_by_key(|argument| argument.position);
         let arguments = passed.iter().map(|argument| argument.value);
         Ok(Ordered {
             steps,
@@ -198,6 +213,40 @@ impl Lowering<'_, '_> {
             });
         }
         Ok(passed)
+    }
+
+    /// The default value of a parameter that `call` leaves out.
+    fn default_value(&mut self, call: ExprId, default: Defaulted) -> Result<CoreId, ErrorReported> {
+        let node = self.node(call);
+        let value = match default.value {
+            DefaultValue::Literal(literal) => {
+                Expr::Literal(self.literal(literal, Some(default.ty), node)?)
+            }
+            DefaultValue::Negative(literal) => {
+                let literal = self.literal(literal, Some(default.ty), node)?;
+                Expr::Literal(expressions::negative(literal))
+            }
+            DefaultValue::Variant(name) => {
+                let ty = self.code.translation().ty(default.ty);
+                let ty = ty.ok_or_else(|| self.broken(node, "a type is not in Core"))?;
+                Expr::Create {
+                    ty,
+                    variant: Some(self.code.project.text(name)),
+                    fields: Box::default(),
+                }
+            }
+            DefaultValue::Caller => {
+                let anchor = Anchor {
+                    item: self.code.item,
+                    node,
+                };
+                let site = self.code.project.file(anchor.item.file).site(anchor);
+                let site =
+                    site.ok_or_else(|| self.broken(node, "the place of a call is not known"))?;
+                Expr::Literal(Literal::String(site))
+            }
+        };
+        Ok(self.expressions.alloc(value))
     }
 
     /// The function that an expression refers to.

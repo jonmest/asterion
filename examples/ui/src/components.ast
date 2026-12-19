@@ -1,9 +1,10 @@
 /// Components: parts of a page that keep their own state, load their own data, and say in plain
 /// code what happens when people use them.
 ///
-/// A component is a function that draws, with the effect `View`. It runs again for every draw. It
-/// keeps state with `state`, which gives back the same state for the same component on every draw,
-/// and reads it with `now`. The code that runs when people use the page, such as the block of a
+/// A component is a plain function that draws, with the effect `View`. It runs again for every
+/// draw. It keeps state with `state`, which gives back the same state on every draw: a state is
+/// found by where `state` is called in the code (`caller`), inside the parts that `keyed` marks.
+/// It reads state with `now`. The code that runs when people use the page, such as the block of a
 /// `button`, has the effect `Action`: it reads state with `now`, changes it with `set`, `change`,
 /// or `send`, and calls a service with `ask`, which waits for the answer.
 ///
@@ -13,11 +14,9 @@
 ///
 /// ```ml
 /// fn counter() -> Unit does View {
-///   component("counter") {
-///     let count = state(0)
-///     intent.line("${count.now()} clicks")
-///     button("Click", Main) { count.change(fn(old) old + 1) }
-///   }
+///   let count = state(0)
+///   intent.line("${count.now()} clicks")
+///   button("Click") { count.change(fn(old) old + 1) }
 /// }
 /// ```
 
@@ -56,16 +55,16 @@ pub type Overlap =
   | Once
   deriving (Eq, Debug)
 
-/// What only a draw can do: mark where a component starts and ends, find the place of a state, and
-/// say which data the component wants.
+/// What only a draw can do: mark where a part with a key starts and ends, find the place of a
+/// state, and say which data the page wants.
 pub effect Parts {
-  /// Starts the component `name` inside the one that is drawn.
-  fn enter(name: String) -> Unit
-  /// Ends the component that was entered last.
+  /// Starts the part with `key` inside the one that is drawn.
+  fn enter(key: String) -> Unit
+  /// Ends the part that was entered last.
   fn leave() -> Unit
-  /// The place of the next state of the component that is drawn.
-  fn cell() -> String
-  /// The component that is drawn, as its path from the page, such as `/notes/note 3`.
+  /// The place of the state or load that the code at `at` makes in the part that is drawn.
+  fn place(at: String) -> String
+  /// The part that is drawn, as its path from the page, such as `/` or `/3`.
   fn here() -> String
   /// Asks for a load. The runner starts it when the request or the round of the place changed.
   fn want(wanted: Wanted) -> Unit
@@ -139,12 +138,14 @@ pub type Updates =
 /// event alike: there it is the value at that moment, also after a wait.
 pub type Cell[T] = { place: String, first: T }
 
-/// The state of the component that is drawn, with `first` as its value until it is changed. The
-/// component gets the same state on every draw, found by the order of the calls of `state`, which
-/// is therefore the same on every draw: a state that only some draws make, as inside `if`, belongs
-/// in a component of its own. When the component is gone from a draw, its state is gone too.
-pub fn state[T: Encode + Decode](first: T) -> Cell[T] does Parts {
-  Cell { place: Parts.cell(), first }
+/// A state with `first` as its value until it is changed. The same call of `state` gives the same
+/// state on every draw: its place is where the call is written (`at`, which the compiler fills in
+/// with `caller`), inside the parts that `keyed` marks around it. So a state inside `if` is its
+/// own, whatever the other states are. A call that makes a state twice in one part, as a function
+/// with state that a `for` draws for each item, is an error that says to draw each item inside
+/// `keyed`. A state that a draw does not make is gone, and comes back with `first`.
+pub fn state[T: Encode + Decode](first: T, at: String = caller) -> Cell[T] does Parts {
+  Cell { place: Parts.place(at), first }
 }
 
 /// The value of the state now.
@@ -188,14 +189,23 @@ pub fn inside(top: String, name: String) -> String {
   if top.ends_with("/") { "${top}${name}" } else { "${top}/${name}" }
 }
 
-/// Draws `body` as the component `name`. Its states belong to it, and are found again on the next
-/// draw by `name`, so two components with the same name in one component are an error: a component
-/// for an item of a list has the key of the item in its name, as `component("note ${note.id}")`.
-pub fn component[E](name: String, body: fn() -> Unit does (Parts, E)) -> Unit does Parts, E {
-  Parts.enter(name)
+/// Draws `body` as the part with `key`, so that the states that it makes are its own: each item of
+/// a list is drawn in a part with the key of the item, as `keyed("${note.id}") { note_row(note) }`,
+/// and keeps its state when other items come and go. Two parts with the same key in one part are
+/// an error.
+pub fn keyed[E](key: String, body: fn() -> Unit does (Parts, E)) -> Unit does Parts, E {
+  Parts.enter(key)
   body()
   Parts.leave()
 }
+
+/// Code that runs when people use the page and gets a value, as the `on_added` of a form that is
+/// given the new note: `fn note_form(on_added: Handler[NoteView]) -> Unit does View`. A component
+/// keeps it for its buttons, so it is `kept`.
+pub type Handler[T] = kept fn(T) -> Unit does Action
+
+/// Code that runs when people use the page, as the `on_changed` of a row.
+pub type Run = kept fn() -> Unit does Action
 
 /// A call of a service: the request, and how its answer is read, as the derived `exchange` of an
 /// API gives them.
@@ -204,25 +214,52 @@ pub type Call[T, X] = {
   read: fn(Result[Response, HttpError]) -> Result[T, Problem[X]],
 }
 
-/// The call that `exchange` sends: `components.call(Notes.exchange(body, fn(result) result))`.
-pub fn call[T, X](
-  exchange: (Request, fn(Result[Response, HttpError]) -> Result[T, Problem[X]]),
+/// What `deriving (Remote)` writes as `exchange` for an API, such as `Notes.exchange`: it makes a
+/// call of the code of one operation, and reads its answer.
+pub type Exchange[T, X, R] = fn(
+  kept fn() -> T does (Fail[X], R),
+  kept fn(Result[T, Problem[X]]) -> Result[T, Problem[X]],
+) -> (Request, fn(Result[Response, HttpError]) -> Result[T, Problem[X]])
+
+/// The call of `body`, which performs one operation of the API of `exchange`.
+pub fn asked[T, X, R](
+  exchange: Exchange[T, X, R],
+  body: kept fn() -> T does (Fail[X], R),
 ) -> Call[T, X] {
-  let (request, read) = exchange
+  let (request, read) = exchange(body, fn(result) result)
   Call { request, read }
 }
 
-/// Sends `call` and waits for it: the result, or why there is none, on the line of the call.
-pub fn ask[T, X](call: Call[T, X]) -> Result[T, Problem[X]] does Changes {
+/// Calls the service of an API and waits for the answer: `ask(Notes.exchange) { Notes.add(input) }`
+/// gives the note, or why there is none, on the line of the call.
+pub fn ask[T, X, R](
+  exchange: Exchange[T, X, R],
+  body: kept fn() -> T does (Fail[X], R),
+) -> Result[T, Problem[X]] does Changes {
+  wait_for(asked(exchange, body))
+}
+
+/// Sends `call` and waits for it, as `ask` does with a call that is made by hand.
+pub fn wait_for[T, X](call: Call[T, X]) -> Result[T, Problem[X]] does Changes {
   (call.read)(Changes.send(call.request))
 }
 
-/// The stream of changes that `listening` opens, as the derived `listen` of an API gives it:
-/// `components.listen(Notes.listen(fn() Notes.changes(), fn(heard) heard))`.
+/// A stream of changes that the page listens to: the request that opens it, and how what is heard
+/// on it is read.
 pub type Listen[C] = { request: Request, heard: fn(remote.Event) -> Heard[C] }
 
-pub fn listen[C](listening: (Request, fn(remote.Event) -> Heard[C])) -> Listen[C] {
-  let (request, heard) = listening
+/// What `deriving (Remote)` writes as `listen` for an API, such as `Notes.listen`.
+pub type Listening[C, R] = fn(
+  kept fn() -> remote.Stream[C] does R,
+  kept fn(Heard[C]) -> Heard[C],
+) -> (Request, fn(remote.Event) -> Heard[C])
+
+/// The stream of an operation of an API that gives one: `listen(Notes.listen) { Notes.changes() }`.
+pub fn listen[C, R](
+  listening: Listening[C, R],
+  body: kept fn() -> remote.Stream[C] does R,
+) -> Listen[C] {
+  let (request, heard) = listening(body, fn(heard) heard)
   Listen { request, heard }
 }
 
@@ -230,10 +267,16 @@ pub fn listen[C](listening: (Request, fn(remote.Event) -> Heard[C])) -> Listen[C
 pub fn go(address: String) -> Unit does Changes { Changes.go(address) }
 
 /// A button that runs `run` when it is pressed. While that code runs, as while it waits for a
-/// service, the button cannot be pressed, and a second press does nothing.
-pub fn button(label: String, kind: Kind, run: kept fn() -> Unit does Action) -> Unit does View {
+/// service, the button cannot be pressed, and a second press does nothing. With `disabled`, it
+/// cannot be pressed either.
+pub fn button(
+  label: String,
+  kind: Kind = Main,
+  disabled: Bool = false,
+  run: kept fn() -> Unit does Action,
+) -> Unit does View {
   let key = inside(Parts.here(), label)
-  if Parts.running(key) {
+  if disabled || Parts.running(key) {
     intent.waiting(label, kind)
   } else {
     intent.action(label, kind, Act { key, overlap: Once, run })

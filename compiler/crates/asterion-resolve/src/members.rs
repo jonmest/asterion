@@ -95,6 +95,7 @@ impl Lowering<'_> {
         Some(Parameter {
             name: self.names.program.symbols.intern("self"),
             ty,
+            default: None,
         })
     }
 

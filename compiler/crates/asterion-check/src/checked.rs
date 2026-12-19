@@ -1,6 +1,6 @@
 //! What the checker found out about the code of a declaration.
 
-use asterion_resolve::{ExprId, Generic, LocalId, ParamId, PatternId};
+use asterion_resolve::{DefaultValue, ExprId, Generic, LocalId, ParamId, PatternId};
 use asterion_span::{ItemId, NodeId, Symbol, UnorderedMap};
 
 use crate::types::ty::{TyId, Types};
@@ -25,6 +25,8 @@ pub struct Checked {
     /// For each call, which parameter each of its arguments is for, counted from zero. The value
     /// before the dot of a method call is not listed.
     pub arguments: UnorderedMap<ExprId, Box<[usize]>>,
+    /// For each call that leaves out parameters with a default value, those parameters (EXP-08).
+    pub defaults: UnorderedMap<ExprId, Box<[Defaulted]>>,
     /// The effects of calls and of `?`, unless they have none.
     pub effects: UnorderedMap<ExprId, TyId>,
     /// The effect that each `try` catches.
@@ -161,4 +163,15 @@ pub enum Evidence {
     },
     /// This is not known because of an error, which was reported.
     Error,
+}
+
+/// A parameter that a call leaves out, which gets its default value (EXP-08).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Defaulted {
+    /// Where the parameter is, counted from zero.
+    pub position: usize,
+    /// Its default value.
+    pub value: DefaultValue,
+    /// Its type at this call.
+    pub ty: TyId,
 }

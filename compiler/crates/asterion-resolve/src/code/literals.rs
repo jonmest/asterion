@@ -1,9 +1,10 @@
 //! The values of numbers, characters, and strings (section 5 of the lexical chapter).
 
 use asterion_span::NodeId;
+use asterion_span::SymbolTable;
 use asterion_spec::SpecRule;
 use asterion_syntax::ast::{self, AstNode};
-use asterion_syntax::{SyntaxElement, SyntaxKind};
+use asterion_syntax::{SyntaxElement, SyntaxKind, SyntaxToken};
 
 use crate::code::body::BodyLowering;
 use crate::code::paths::Segment;
@@ -18,17 +19,8 @@ impl BodyLowering<'_> {
         let Some(token) = tokens.next() else {
             return Expr::Error(self.base.missing(node));
         };
-        let (kind, text) = (token.kind(), token.text());
-        let literal = if kind == SyntaxKind::Integer {
-            integer(text)
-        } else if kind == SyntaxKind::Float {
-            Some(self.float(text))
-        } else if kind == SyntaxKind::Char {
-            character(text)
-        } else {
-            Some(Literal::Bool(kind == SyntaxKind::TrueKw))
-        };
-        if let Some(literal) = literal {
+        let kind = token.kind();
+        if let Some(literal) = token_literal(&token, self.base.names.program.symbols) {
             return Expr::Literal(literal);
         }
         if kind == SyntaxKind::Integer && !self.base.has_syntax_error() {
@@ -36,19 +28,6 @@ impl BodyLowering<'_> {
             return Expr::Error(self.base.error(SpecRule::LEX_13, node, message));
         }
         Expr::Error(self.base.missing(node))
-    }
-
-    fn float(&self, text: &str) -> Literal {
-        let suffixes = [("f32", Primitive::F32), ("f64", Primitive::F64)];
-        let found = suffixes
-            .iter()
-            .find_map(|(suffix, ty)| Some((text.strip_suffix(suffix)?, *ty)));
-        let (digits, suffix) = found.map_or((text, None), |(digits, ty)| (digits, Some(ty)));
-        let digits = digits.replace('_', "");
-        Literal::Float {
-            digits: self.base.names.program.symbols.intern(&digits),
-            suffix,
-        }
     }
 
     /// The value of a string. Without `${ }`, it is a literal.
@@ -172,6 +151,34 @@ pub fn plain_text(text: &ast::StringLit) -> Option<String> {
 fn fixed_text(element: &SyntaxElement) -> Option<String> {
     let token = element.as_token()?;
     (token.kind() == SyntaxKind::StringText).then(|| token.text().to_owned())
+}
+
+/// The value of a number, character, or `Bool`, or `None` for a number that does not fit 64 bits
+/// or a character that is not one.
+pub(crate) fn token_literal(token: &SyntaxToken, symbols: &SymbolTable) -> Option<Literal> {
+    let (kind, text) = (token.kind(), token.text());
+    if kind == SyntaxKind::Integer {
+        integer(text)
+    } else if kind == SyntaxKind::Float {
+        Some(float(text, symbols))
+    } else if kind == SyntaxKind::Char {
+        character(text)
+    } else {
+        Some(Literal::Bool(kind == SyntaxKind::TrueKw))
+    }
+}
+
+fn float(text: &str, symbols: &SymbolTable) -> Literal {
+    let suffixes = [("f32", Primitive::F32), ("f64", Primitive::F64)];
+    let found = suffixes
+        .iter()
+        .find_map(|(suffix, ty)| Some((text.strip_suffix(suffix)?, *ty)));
+    let (digits, suffix) = found.map_or((text, None), |(digits, ty)| (digits, Some(ty)));
+    let digits = digits.replace('_', "");
+    Literal::Float {
+        digits: symbols.intern(&digits),
+        suffix,
+    }
 }
 
 /// The value of a number such as `0xFF_u8`. Returns `None` if it does not fit 64 bits.

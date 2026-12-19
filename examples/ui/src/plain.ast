@@ -1,5 +1,5 @@
 /// A plain design for `Ui`: a title above each section, a label above each field, and the
-/// classes that `examples/notes_web/index.html` styles.
+/// classes that `examples/notes_components/index.html` styles.
 
 import intent with Kind, Part, Piece, Ui
 import page with Page

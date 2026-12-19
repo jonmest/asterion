@@ -51,6 +51,15 @@ impl Surface {
         for (name, before) in &old.declarations {
             match self.declarations.get(name) {
                 None => changes.push(first(format!("`{name}` is gone"))),
+                Some(now) if now != before && self.only_adds_defaults(old, name) => {
+                    changes.push(Change {
+                        number: Number::Second,
+                        reason: format!(
+                            "`{name}` has a new parameter with a default value\n    before: \
+                             {before}\n    now:    {now}"
+                        ),
+                    });
+                }
                 Some(now) if now != before => changes.push(first(format!(
                     "`{name}` changed\n    before: {before}\n    now:    {now}"
                 ))),
@@ -87,6 +96,39 @@ impl Surface {
             reason: format!("`{name}` is new"),
         }));
         changes
+    }
+}
+
+impl Surface {
+    /// Whether the function `name` only has new parameters with a default value, which a call
+    /// can leave out, and none of them last, where a block after a call goes (EXP-08, EXP-50). A
+    /// function with a default value already cannot be used as a value, so its type does not
+    /// matter, and a positional argument only goes to a parameter without one.
+    fn only_adds_defaults(&self, old: &Self, name: &str) -> bool {
+        let (Some(before), Some(now)) = (old.with_defaults.get(name), self.with_defaults.get(name))
+        else {
+            return false;
+        };
+        let (Some(before_text), Some(now_text)) =
+            (old.declarations.get(name), self.declarations.get(name))
+        else {
+            return false;
+        };
+        if now.last() != before.last() {
+            return false;
+        }
+        let mut kept = before.iter().peekable();
+        for parameter in now {
+            if kept.peek() == Some(&parameter) {
+                kept.next();
+            } else if !parameter.contains(" = ") {
+                return false;
+            }
+        }
+        let rest = |text: &str, parameters: &[String]| {
+            text.replacen(&format!("({})", parameters.join(", ")), "()", 1)
+        };
+        kept.peek().is_none() && rest(before_text, before) == rest(now_text, now)
     }
 }
 

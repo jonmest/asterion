@@ -1,0 +1,21 @@
+type Kind =
+  | Main
+  | Text(String)
+fn a(kind: Kind = Text, size: u8 = -1, count: i32 = 1 + 1) -> Unit { () }
+fn b(flag: Bool = 1, at: i32 = caller, text: String = "${1}", big: u8 = 300) -> Unit { () }
+fn c(label: String, kind: Kind = Main, run: fn() -> Unit) -> Unit { run() }
+fn d() -> Unit {
+  c("x", Main) { () }
+  c("x", run: fn() ()) { () }
+  c(kind: Main) { () }
+}
+fn e() -> Unit {
+  let f = c
+}
+----
+effect Log {
+  fn write(text: String = "") -> Unit
+}
+trait Shown {
+  fn shown(self, wide: Bool = false) -> String
+}

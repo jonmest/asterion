@@ -19,7 +19,9 @@ mod program;
 mod traits;
 mod types;
 
-pub use checked::{Checked, ClauseTypes, ConstantUse, Creator, Evidence, Performed, Placed, Use};
+pub use checked::{
+    Checked, ClauseTypes, ConstantUse, Creator, Defaulted, Evidence, Performed, Placed, Use,
+};
 pub use checker::check_body;
 pub use code::effects::generics::needs_of_clauses;
 pub use context::Context;

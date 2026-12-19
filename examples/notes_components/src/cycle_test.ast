@@ -17,7 +17,8 @@ test "a note is added, found, changed, and deleted, and the session lists its ch
     let added =
       visit.open(app.app(), "/").type_into("Title", "Cake").type_into("Text", "lemon").click("Add")
     assert(titles(added) == ["Cake", "Holiday", "Shopping"])
-    assert(added.state_at("/new note#0") == Some(draft.filled("", "")))
+    let form: Option[draft.Form] = added.state_in("/")
+    assert(form == Some(draft.filled("", "")))
     let found = added.type_into("search", "lemon")
     assert(titles(found) == ["Cake"])
     let changed =
@@ -41,14 +42,14 @@ test "the changes of a session are values, listed in their order" {
       == [
         "loaded /#1: [${holiday},${shopping}]",
         "loaded /#2: {\"notes\":2,\"requests\":2}",
-        "send /new note#0 {\"type\":\"Title\",\"values\":[\"Cake\"]}",
-        "send /new note#0 {\"type\":\"Text\",\"values\":[\"lemon\"]}",
-        "start /new note/Add",
-        "send /new note#0 {\"type\":\"Sending\"}",
-        "send /new note#0 {\"type\":\"Cleared\"}",
+        "send /#3 {\"type\":\"Title\",\"values\":[\"Cake\"]}",
+        "send /#3 {\"type\":\"Text\",\"values\":[\"lemon\"]}",
+        "start /Add",
+        "send /#3 {\"type\":\"Sending\"}",
+        "send /#3 {\"type\":\"Cleared\"}",
         "reload /#1",
         "reload /#2",
-        "end /new note/Add",
+        "end /Add",
         "loaded /#1: [${cake},${holiday},${shopping}]",
         "loaded /#2: {\"notes\":3,\"requests\":4}",
       ],

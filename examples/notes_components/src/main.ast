@@ -1,11 +1,10 @@
-//! The notes page of `examples/notes_web`, written as components (`ui/component`), with a second
-//! page for one note at its own address. It is here to compare the two, and `examples/notes_flow`.
-//! The notes service of `examples/notes_api` serves it, and writes its first page, for every
-//! address of its routes. From the root of the repository:
+//! The notes page, written as components (`ui/components`), with a second page for one note at its
+//! own address. The notes service of `examples/notes_api` serves it, and writes its first page, for
+//! every address of its routes. From the root of the repository:
 //!
 //! ```sh
 //! asterion build examples/notes_components
-//! asterion run examples/notes_api -- /tmp/notes examples/notes_components components
+//! asterion run examples/notes_api -- /tmp/notes examples/notes_components
 //! open http://127.0.0.1:8082/
 //! ```
 //!

@@ -10,6 +10,7 @@
 
 mod code;
 mod constructors;
+mod defaults;
 mod derive;
 mod lowering;
 mod members;
@@ -28,6 +29,7 @@ pub use code::tree::{
     ReturnClause, Statement, TextPart, UnaryOperator,
 };
 pub use constructors::unknown_variant;
+pub use defaults::{DefaultValue, ParameterDefault};
 pub use modules::cycles::import_cycles;
 pub use modules::item_tree::{
     Abstraction, Foreign, Import, ImportedName, Item, ItemKind, ItemTree, TypeShape, Visibility,

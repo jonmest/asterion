@@ -7,6 +7,7 @@ use asterion_syntax::SyntaxKind;
 use asterion_syntax::ast::{self, AstNode};
 
 use crate::code::tree::Located;
+use crate::defaults::ParameterDefault;
 use crate::derive;
 use crate::lowering::{self, Lowering};
 use crate::modules::item_tree::Visibility;
@@ -151,6 +152,8 @@ pub struct Parameter {
     pub name: Symbol,
     /// Its type.
     pub ty: TypeId,
+    /// The value that a call which leaves the parameter out gives it (EXP-08).
+    pub default: Option<ParameterDefault>,
 }
 
 /// What a type consists of.
@@ -371,9 +374,12 @@ impl Lowering<'_> {
         for param in params() {
             let node = self.node(param.syntax().clone());
             let ty = self.optional_type(param.annotation().as_ref(), node);
+            let default = param
+                .default()
+                .and_then(|value| self.default_value(&value, parent));
             if let Some(name) = param.name() {
                 let name = self.symbol(&name);
-                parameters.push(Parameter { name, ty });
+                parameters.push(Parameter { name, ty, default });
             }
         }
         if matches!(parent, Parent::ExternBlock(_)) && function.effects().is_none() {

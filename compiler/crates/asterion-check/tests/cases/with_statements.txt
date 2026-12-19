@@ -49,7 +49,7 @@ fn e() -> i32 {
 ----
 fn twice(count: i32, body: fn() -> i32) -> i32 { count * body() }
 fn a() -> i32 {
-  with twice(count: 1)
+  with twice(body: fn() 1)
   2
 }
 fn b() -> i32 {

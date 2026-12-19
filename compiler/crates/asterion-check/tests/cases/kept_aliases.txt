@@ -1,0 +1,5 @@
+type Handler = kept fn(i32) -> Unit
+type Number = kept i32
+type Borrowed = local fn() -> Unit
+fn keep(handler: Handler) -> fn(i32) -> Unit { handler }
+fn give(handler: fn(i32) -> Unit) -> fn(i32) -> Unit { handler }

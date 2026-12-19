@@ -1,0 +1,12 @@
+---
+source: crates/asterion-check/tests/it/cases.rs
+expression: "report(include_str!(\"../cases/kept_aliases.txt\"))"
+---
+type Handler = kept fn(i32) -> Unit
+type Number = kept i32
+type Borrowed = local fn() -> Unit
+fn keep(handler: Handler) -> fn(i32) -> Unit { handler }
+fn give(handler: fn(i32) -> Unit) -> fn(i32) -> Unit { handler }
+=> main:2 error[MODE-41] `kept i32`: in an alias, `kept` is written only before a function type
+=> main:3 error[MODE-36] `local fn() -> Unit`: `local` is written only before the type of a parameter
+=> main:5 error[MODE-05] `handler`: `handler` is `local`, so it cannot be returned (a function that is passed is `local`; write `kept` before the type of `handler` to keep it)

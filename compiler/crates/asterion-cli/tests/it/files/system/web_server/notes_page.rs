@@ -75,16 +75,10 @@ fn the_notes_page_works_in_a_browser() {
     };
     let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../examples");
     let place = folder::empty("system_notes_page");
-    for example in [
-        "notes_shared",
-        "notes_web",
-        "notes_components",
-        "notes_api",
-        "ui",
-    ] {
+    for example in ["notes_shared", "notes_components", "notes_api", "ui"] {
         copy(&examples.join(example), &place.join(example));
     }
-    build(&place.join("notes_web"));
+    build(&place.join("notes_components"));
     build(&place.join("notes_api"));
     let work = place.join("work");
     fs::create_dir_all(&work).unwrap();
@@ -94,7 +88,7 @@ fn the_notes_page_works_in_a_browser() {
         .arg(script)
         .env("CHROME", &chrome)
         .env("SERVICE", place.join("notes_api/dist/main.js"))
-        .env("PAGE", place.join("notes_web"))
+        .env("PAGE", place.join("notes_components"))
         .env("WORK", &work)
         .output()
         .unwrap();

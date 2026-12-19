@@ -649,3 +649,50 @@ fn a_change_of_an_effect_with_deriving_remote_is_one_change() {
         "{reasons:?}"
     );
 }
+
+// [PKG-14], [EXP-08]
+#[test]
+fn default_values_are_part_of_a_function() {
+    let with_one = "pub fn f(a: i32, b: i32 = 1, run: fn() -> i32) -> i32 { a + b + run() }";
+    all_need(
+        Number::Second,
+        &[(
+            with_one,
+            "pub fn f(a: i32, b: i32 = 1, c: Bool = false, run: fn() -> i32) -> i32 { a + b + run() }",
+        )],
+    );
+    all_need(
+        Number::First,
+        &[
+            // Another default: a call that leaves it out means something else.
+            (
+                with_one,
+                "pub fn f(a: i32, b: i32 = 2, run: fn() -> i32) -> i32 { a + b + run() }",
+            ),
+            // A new default last: a block after a call would go to it.
+            (
+                with_one,
+                "pub fn f(a: i32, b: i32 = 1, run: fn() -> i32, c: i32 = 0) -> i32 { a + b + c }",
+            ),
+            // The first default: the function could be used as a value before.
+            (
+                "pub fn f(a: i32) -> i32 { a }",
+                "pub fn f(a: i32, b: i32 = 1) -> i32 { a + b }",
+            ),
+            // A default taken away, or given to a parameter that had none.
+            (
+                with_one,
+                "pub fn f(a: i32, b: i32, run: fn() -> i32) -> i32 { a + b + run() }",
+            ),
+            (
+                with_one,
+                "pub fn f(a: i32 = 0, b: i32 = 1, run: fn() -> i32) -> i32 { a + b + run() }",
+            ),
+            // A new parameter with a default, and a change of the result.
+            (
+                with_one,
+                "pub fn f(a: i32, b: i32 = 1, c: i32 = 0, run: fn() -> i32) -> i64 { 1 }",
+            ),
+        ],
+    );
+}

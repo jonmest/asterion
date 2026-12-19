@@ -160,6 +160,7 @@ impl Checker<'_, '_> {
                     local: parameters.iter().map(|_| false).collect(),
                     parameters,
                     names: None,
+                    defaults: Box::default(),
                     result: instance.ty,
                     row: self.unifier.types.pure(),
                 };

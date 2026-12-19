@@ -31,7 +31,7 @@ fn typed(title: String, text: String) -> Visit {
 
 /// The form for a new note as the page shows it, without its button.
 fn form_of(page: Visit) -> draft.Form {
-  page.state_at("/new note#0").unwrap_or(draft.filled("", ""))
+  page.state_in("/").unwrap_or(draft.filled("", ""))
 }
 
 /// The answers to `Add` after which the code of the button ends.

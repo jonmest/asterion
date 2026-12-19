@@ -1,16 +1,21 @@
 //! Tests of the order in which a page that listens hears things: the answer to a load and a change
 //! travel on two connections, so either can come first. Each test holds an answer back and gives
-//! it to the page later, against the real code of the service, in one process.
+//! it to the page of `examples/notes_components` later, against the real code of the service, in
+//! one process.
 
-import notes_shared with Change, Notes, api
-import notes_web/app with Model, Msg
+import notes_components/app
+import notes_components/draft with Draft
+import notes_shared with Change, NoteInput, Notes, api
 import std/async with Async, Channel, Publisher
 import std/clock with Clock, from_unix_millis
-import std/http with Http, HttpError, Response
-import std/remote with Versioned
+import std/http with Http
+import std/json with Json
+import std/remote with Heard, Versioned
 import routes with Changes, Requests
 import storage with Store
-import ui with Cmd
+import ui/data
+import ui/screen
+import ui/session with Pending, Session
 
 fn stopped_clock[T, E](body: fn() -> T does (Clock, E)) -> T does E {
   handle body() {
@@ -18,9 +23,11 @@ fn stopped_clock[T, E](body: fn() -> T does (Clock, E)) -> T does E {
   }
 }
 
-/// Runs `body` with the service's notes in memory, its changes published, and `Http` answered by
-/// the service.
-fn service_in_process[T](body: fn() -> T does (Http, Store, Requests, Changes, Async)) -> T {
+/// Runs `body` with the service's notes in memory, its changes published to the channel that it
+/// gets, and `Http` answered by the service.
+fn service_in_process[T](
+  body: fn(Channel[Versioned[Change]]) -> T does (Http, Store, Requests, Changes, Async),
+) -> T {
   with stopped_clock
   with async.simulate
   with storage.memory_notes([])
@@ -28,111 +35,100 @@ fn service_in_process[T](body: fn() -> T does (Http, Store, Requests, Changes, A
   with scope = async.scope
   let changes: Publisher[Versioned[Change]] = scope.publisher()
   with routes.publishing(changes)
-  remote.api_service(api(), fn(call) routes.serving { Notes.serve(call) }, body)
+  let published = Changes.subscribe()
+  remote.api_service(api(), fn(call) routes.serving { Notes.serve(call) }) { body(published) }
 }
 
-/// A request that a command asks for, sent now, with the message for its answer, which the test
+/// The page after `current` is drawn, and the loads that it wants, which no one has answered.
+type Drawn = { current: Session, loads: Array[Pending] }
+
+fn drawn(current: Session) -> Drawn {
+  let (after, shown) = screen.shown(app.app(), current)
+  Drawn { current: after, loads: session.pending(after, shown.drawing) }
+}
+
+/// The page after `change`, drawn again.
+fn after(page: Drawn, change: session.Change) -> Drawn {
+  drawn(session.applied(page.current, change))
+}
+
+/// The answer of the service to the load of the list that `page` wants, sent now, which the test
 /// gives to the page when it wants.
-type Held = {
-  answer: fn(Result[Response, HttpError]) -> Msg,
-  response: Result[Response, HttpError],
-}
-
-fn send_now(cmd: Cmd[Msg]) -> Held does Http {
-  match cmd {
-    Send { request, answer, limit: _ } => Held { answer, response: try http.send(request) }
-    _ => panic("the page asked for no request")
+fn list_now(page: Drawn) -> session.Change does Http {
+  let wanted = match page.loads.find(fn(pending) pending.load.request.url.contains("/list")) {
+    Some(pending) => pending
+    None => panic("the page does not load the list")
   }
+  let got = (wanted.load.read)(try http.send(wanted.load.request))
+  Loaded { place: wanted.load.place, asked: wanted.asked, got }
 }
 
-fn deliver(model: Model, held: Held) -> (Model, Cmd[Msg]) {
-  app.update(model, (held.answer)(held.response))
-}
-
-/// Adds a note from another page, and waits until the service has published it.
-fn add(title: String) -> Unit does Http, Async {
-  let (other, _) = app.start()
-  let _ = ui.play(other, [DraftTitle(title), DraftText(""), Add], app.update)
-}
-
-fn titles(model: Model) -> Array[String] {
-  match model.notes {
-    Shown(notes) => notes.map(fn(note) note.title)
-    _ => []
+/// Adds a note from another page, and gives the change that the service published for it.
+fn add(title: String, published: Channel[Versioned[Change]]) -> session.Change does Http, Async {
+  let input: NoteInput = match draft.checked(Draft { title, text: "" }) {
+    Ok(input) => input
+    Err(errors) => panic(errors.debug())
   }
+  let added = try Notes.at("") { try Notes.add(input) }
+  assert(added.is_ok())
+  let change = published.receive().expect("the change of the new note")
+  let heard: Heard[Versioned[Json]] =
+    Next(Versioned { version: change.version, value: change.value.encode() })
+  Streamed { stream: data.key_of(app.changes().request), heard }
 }
 
-type Done = | Done
-
-/// Runs `body` with the page listening: it gets the next message of the stream from `heard`.
-fn listening[T](
-  body: fn(Model, fn() -> Msg does Async) -> T does (Http, Async),
-) -> Option[T] does Http, Async {
-  let mut got: Option[T] = None
-  let _ = try async.scope(fn(scope) {
-    let heard: Channel[Msg] = scope.channel(16)
-    let (first, _) = app.start()
-    let sub = match app.subscriptions(first).first() {
-      Some(sub) => sub
-      None => panic("the page does not listen")
-    }
-    scope.start { ui.follow(sub, fn(message) { let _ = heard.try_send(message) }) }
-    got = Some(body(first, fn() heard.receive().expect("a message from the stream")))
-    Fail.raise(Done)
-  })
-  got
+fn titles(page: Drawn) -> Array[String] {
+  screen
+    .written(app.app(), page.current)
+    .split("<li ")
+    .filter_map(fn(row: String) -> Option[String] {
+      match row.split_once("<h2>") {
+        Some((_, rest)) if row.contains("</li>") => rest.split("</h2>").first()
+        _ => None
+      }
+    })
 }
 
 test "a change that comes before the answer of an older load stays on the page" {
-  let shown = service_in_process {
-    listening(fn(first, next_message) {
-      // The stream opened, and the page loads the list: the service answers it now, but the
-      // answer comes after the next change.
-      let (opened, load) = app.update(first, next_message())
-      let list = send_now(load)
-      add("Tea")
-      // The change waits for the list, which is older, and is applied on top of it.
-      let (changed, _) = app.update(opened, next_message())
-      let (late, _) = deliver(changed, list)
-      (changed.notes, titles(late))
-    })
-  }
-  assert(shown == Some((Loading, ["Tea"])))
+  let shown = service_in_process(fn(published) {
+    // The page loads the list: the service answers it now, but the answer comes after the next
+    // change.
+    let opened = drawn(session.start("/"))
+    let list = list_now(opened)
+    let changed = after(opened, add("Tea", published))
+    // The change waits for the list, which is older, and is applied on top of it.
+    (titles(changed), titles(after(changed, list)))
+  })
+  assert(shown == ([], ["Tea"]))
 }
 
 test "a change that the answer of a load has already is shown once" {
-  let shown = service_in_process {
-    listening(fn(first, next_message) {
-      let (opened, load) = app.update(first, next_message())
-      // The note is added before the service answers the load, but its change comes after the
-      // answer.
-      add("Tea")
-      let (listed, _) = deliver(opened, send_now(load))
-      let (changed, _) = app.update(listed, next_message())
-      (titles(listed), titles(changed))
-    })
-  }
-  assert(shown == Some((["Tea"], ["Tea"])))
+  let shown = service_in_process(fn(published) {
+    let opened = drawn(session.start("/"))
+    // The note is added before the service answers the load, but its change comes after the
+    // answer.
+    let change = add("Tea", published)
+    let listed = after(opened, list_now(opened))
+    (titles(listed), titles(after(listed, change)))
+  })
+  assert(shown == (["Tea"], ["Tea"]))
 }
 
 test "during a search, the answer of an older load does not hide a newer one" {
-  let shown = service_in_process {
-    listening(fn(first, next_message) {
-      let (opened, load) = app.update(first, next_message())
-      let (listed, _) = deliver(opened, send_now(load))
-      let (searching, search) = app.update(listed, Search("tea"))
-      let (found, _) = deliver(searching, send_now(search))
-      // Each change during the search loads the list again, and the two answers come in the
-      // opposite order.
-      add("Green tea")
-      let (first_change, older) = app.update(found, next_message())
-      let older_list = send_now(older)
-      add("Tea cake")
-      let (second_change, newer) = app.update(first_change, next_message())
-      let (with_newer, _) = deliver(second_change, send_now(newer))
-      let (with_older, _) = deliver(with_newer, older_list)
-      (titles(with_newer), titles(with_older))
-    })
-  }
-  assert(shown == Some((["Tea cake", "Green tea"], ["Tea cake", "Green tea"])))
+  let shown = service_in_process(fn(published) {
+    let opened = drawn(session.start("/"))
+    let listed = after(opened, list_now(opened))
+    let query = listed.current.places.first().unwrap_or("")
+    let searching = after(listed, Set { place: query, value: Json.Text("tea"), named: None })
+    let found = after(searching, list_now(searching))
+    // Each change during the search loads the list again, and the two answers come in the
+    // opposite order.
+    let first_change = after(found, add("Green tea", published))
+    let older = list_now(first_change)
+    let second_change = after(first_change, add("Tea cake", published))
+    let with_newer = after(second_change, list_now(second_change))
+    let with_older = after(with_newer, older)
+    (titles(with_newer), titles(with_older))
+  })
+  assert(shown == (["Tea cake", "Green tea"], ["Tea cake", "Green tea"]))
 }

@@ -198,27 +198,27 @@ pub(super) enum Placeholders {
     Forbidden,
 }
 
-/// What the arguments of a call are like, as far as a block after them cares (EXP-50).
+/// Whether a call has arguments in its parentheses, as far as a block after them cares (EXP-50).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Arguments {
     None,
-    /// The last one is written without a name.
-    Positional,
-    /// The last one is written with a name.
-    Named,
+    Some,
 }
 
 pub(super) fn arguments(p: &mut Parser<'_>, placeholders: Placeholders) -> Arguments {
     let arguments = p.start();
     p.bump();
     let mut last = Arguments::None;
-    p.list(SyntaxKind::RParen, |p| last = argument(p, placeholders));
+    p.list(SyntaxKind::RParen, |p| {
+        argument(p, placeholders);
+        last = Arguments::Some;
+    });
     arguments.complete(p, SyntaxKind::ArgList);
     last
 }
 
 /// Reads `value`, `name: value`, `name:`, or `_`.
-fn argument(p: &mut Parser<'_>, placeholders: Placeholders) -> Arguments {
+fn argument(p: &mut Parser<'_>, placeholders: Placeholders) {
     let argument = p.start();
     let keyword_label = p.current().is_keyword_token() && p.nth(1) == SyntaxKind::Colon;
     let has_name = keyword_label || p.at(SyntaxKind::LowerIdent) && p.nth(1) == SyntaxKind::Colon;
@@ -235,9 +235,4 @@ fn argument(p: &mut Parser<'_>, placeholders: Placeholders) -> Arguments {
         element(p);
     }
     argument.complete(p, SyntaxKind::Arg);
-    if has_name {
-        Arguments::Named
-    } else {
-        Arguments::Positional
-    }
 }

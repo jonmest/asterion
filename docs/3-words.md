@@ -78,7 +78,7 @@ Every technical word we use, sorted by where you meet it.
 | **Values over time**, **event** | The result of an operation that gives one value after another as they happen, such as the changes of a list, as a `Stream[T]` of `std/remote`. On the way, each value is an *event*: a line `data:` with its JSON, in a body of the type `text/event-stream` that stays open |
 | **Heartbeat** | A line without a value that a service sends on a quiet stream, so that nothing on the way closes the connection, and so that it finds out when the other side is gone |
 | **Subscription** | A stream that a page keeps open while its model asks for it, as a `Sub` of `examples/ui` |
-| **Flow** | What one action of a page does, from the click to its last change, written as one piece of code that waits for its calls, as a `Cmd` of `ui/flow`. Proposed; `examples/notes_flow` tries it |
+| **Flow** | What one action of a page does, from the click to its last change, written as one piece of code that waits for its calls, as a `Cmd` of `ui/flow`. Proposed; the code of a button of `ui/components` runs as one |
 | **Component** | A part of a page that keeps its own state, loads its own data, and says what happens when people use it, as a function with the effect `View` of `ui/components`. Proposed; `examples/notes_components` tries it |
 | **State** (of a component) | A value that a component keeps from one draw to the next, as a `Cell` that `state` gives: read with `now`, changed with `set`, `change`, or `send` |
 | **Draw** | One run of the components of a page, which says what is on it. A draw only reads; it changes nothing |

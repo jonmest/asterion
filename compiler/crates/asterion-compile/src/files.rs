@@ -131,6 +131,17 @@ impl File {
         Some(format!("{}:{line}", self.shown))
     }
 
+    /// The path of the file in its package, the line, and the column of `anchor`, as
+    /// `src/app.ast:42:15`: the place of a call that `caller` gives (EXP-08).
+    pub(crate) fn site(&self, anchor: Anchor) -> Option<String> {
+        let range = self.map.find(anchor)?;
+        let text = self.syntax.syntax().text().to_string();
+        let before = text.get(..usize::from(range.start()))?;
+        let line_start = before.rfind('\n').map_or(0, |at| at + 1);
+        let column = before.get(line_start..)?.chars().count() + 1;
+        Some(format!("{}:{column}", self.line(anchor)?))
+    }
+
     /// The same, and then the code there, on one line (MOD-23).
     pub(crate) fn place(&self, anchor: Anchor) -> Option<String> {
         let range = self.map.find(anchor)?;

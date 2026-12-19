@@ -100,6 +100,7 @@ impl Checker<'_, '_> {
             parameters: types.parameters,
             local: types.local,
             names: Some(parameters.map(|parameter| parameter.name).collect()),
+            defaults: Box::default(),
             result: types.result,
             row: self.unifier.types.add(Ty::Row(Row::sorted(effects))),
         })

@@ -134,7 +134,6 @@ fn a_closure_as_an_operand_needs_parentheses() {
 fn blocks_after_calls_that_are_refused() {
     let mistakes = [
         "f() { a }",
-        "f(name: a) { b }",
         "f { a } { b }",
         "point { x: 1 }",
         "point { x, y }",

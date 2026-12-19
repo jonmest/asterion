@@ -14,7 +14,7 @@ fn b() -> i32 {
 }
 
 => main:4 error[EXP-51] `with repeat(1)`: `times` of `repeat` is `i32`, not a function, so `with` cannot pass the rest of the block to it (`with` passes the rest of the block as the last argument, a function with the parameters named before `=`, as in `with scope = async.scope`)
-=> main:8 error[EXP-08] `with one(1)`: `one` needs 1 argument, but gets 2 (`with` passes the rest of the block as its last argument)
+=> main:8 error[EXP-08] `1`: `one` needs 1 argument, but gets 2 (`with` passes the rest of the block as its last argument)
 
 fn run(body: fn() -> i32) -> i32 { body() }
 fn given(body: fn(i32) -> i32) -> i32 { body(1) }
@@ -63,7 +63,7 @@ fn e() -> i32 {
 
 fn twice(count: i32, body: fn() -> i32) -> i32 { count * body() }
 fn a() -> i32 {
-  with twice(count: 1)
+  with twice(body: fn() 1)
   2
 }
 fn b() -> i32 {
@@ -82,7 +82,7 @@ fn d() -> Unit {
     if x > 1 { break }
   }
 }
-=> main:3 error[EXP-51] `twice(count: 1)`: the rest of the block is an argument without a name, so it cannot follow an argument with one
+=> main:3 error[EXP-08] `with twice(body: fn() 1)`: `body` is given twice
 => main:8 error[TYP-15] `"a"`: this should be `i32`, but is `String` (this is the value of the code after `with`)
 => main:12 error[EXP-51] `return 2`: `return` cannot leave the code after `with`; its last expression is its value
 => main:19 error[EXP-51] `break`: `break` cannot leave the code after `with`

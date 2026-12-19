@@ -140,6 +140,8 @@ module.exports = grammar({
           field('name', $.identifier),
           ':',
           field('type', $._type),
+          // A default value (EXP-08).
+          optional(seq('=', field('default', $._expression))),
         ),
       ),
 
@@ -284,7 +286,7 @@ module.exports = grammar({
         field('abi', $.string_literal),
         optional(seq('from', field('source', $.string_literal))),
         '{',
-        repeat(seq($.function_signature, optional(choice(',', ';')))),
+        repeat(seq(optional($.visibility), $.function_signature, optional(choice(',', ';')))),
         '}',
       ),
 

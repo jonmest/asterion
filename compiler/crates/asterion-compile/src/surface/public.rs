@@ -5,9 +5,9 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
 use asterion_resolve::{
-    Abstraction, Bound, FunctionSignature, Generic, Implementation, ItemKind, Mode, Modules,
-    Operation, PackageId, ParamId, Payload, Row, Signature, SignatureKind, Trait, TypeDefinition,
-    TypeId, TypeRef, Visibility,
+    Abstraction, Bound, DefaultValue, FunctionSignature, Generic, Implementation, ItemKind,
+    Literal, Mode, Modules, Operation, PackageId, ParamId, Payload, Row, Signature, SignatureKind,
+    Trait, TypeDefinition, TypeId, TypeRef, Visibility,
 };
 use asterion_span::ItemId;
 
@@ -31,6 +31,9 @@ pub struct Surface {
     /// The functions of public traits that have no default body, by their names with their
     /// traits, such as `domain.T.show`.
     pub(crate) required_trait_functions: BTreeSet<String>,
+    /// The parameters of each public function that has a parameter with a default value, as they
+    /// are written in `declarations` (EXP-08).
+    pub(crate) with_defaults: BTreeMap<String, Vec<String>>,
 }
 
 /// What is needed to write out a declaration.
@@ -72,12 +75,10 @@ impl View<'_> {
         let is_opaque = matches!(item.kind, ItemKind::Type(_, Abstraction::Opaque));
         let generics = writer.generics(&signature.generics);
         let text = match &signature.kind {
+            // Functions of traits are written with their trait.
+            SignatureKind::Function(_) if signature.enclosing.is_some() => return,
             SignatureKind::Function(function) => {
-                // Functions of traits are written with their trait.
-                if signature.enclosing.is_some() {
-                    return;
-                }
-                format!("fn{generics}{}", writer.function(function))
+                writer.public_function(&name, function, &generics, surface)
             }
             SignatureKind::Const(ty) => format!("let: {}", writer.ty(*ty)),
             SignatureKind::Type(..) if is_opaque => format!("opaque type{generics}"),
@@ -242,16 +243,60 @@ impl Writer<'_, '_> {
         format!("fn {name}{generics}{}", self.function(&operation.function))
     }
 
-    /// Parameters can be passed by name (EXP-08), so their names are part of a function.
+    /// Parameters can be passed by name, and left out if they have a default value (EXP-08), so
+    /// their names and default values are part of a function.
     fn function(&self, function: &FunctionSignature) -> String {
-        let parameters = function.parameters.iter().map(|parameter| {
-            let name = self.view.project.text(parameter.name);
-            format!("{name}: {}", self.ty(parameter.ty))
-        });
-        let parameters: Vec<_> = parameters.collect();
+        let parameters = self.parameters(function);
         let result = self.ty(function.result);
         let effects = self.row(&function.effects);
         format!("({}) -> {result}{effects}", parameters.join(", "))
+    }
+
+    /// A public function, which also notes the functions with default values in `surface`.
+    fn public_function(
+        &self,
+        name: &str,
+        function: &FunctionSignature,
+        generics: &str,
+        surface: &mut Surface,
+    ) -> String {
+        let parameters = self.parameters(function);
+        if parameters.iter().any(|parameter| parameter.contains(" = ")) {
+            surface.with_defaults.insert(name.to_owned(), parameters);
+        }
+        format!("fn{generics}{}", self.function(function))
+    }
+
+    /// The parameters of a function, each as `name: Type` or `name: Type = default`.
+    fn parameters(&self, function: &FunctionSignature) -> Vec<String> {
+        let parameters = function.parameters.iter().map(|parameter| {
+            let name = self.view.project.text(parameter.name);
+            let default = parameter
+                .default
+                .map_or(String::new(), |default| self.default(default.value));
+            format!("{name}: {}{default}", self.ty(parameter.ty))
+        });
+        parameters.collect()
+    }
+
+    fn default(&self, value: DefaultValue) -> String {
+        let text = match value {
+            DefaultValue::Literal(literal) => self.literal(literal),
+            DefaultValue::Negative(literal) => format!("-{}", self.literal(literal)),
+            DefaultValue::Variant(name) => self.view.project.text(name),
+            DefaultValue::Caller => "caller".to_owned(),
+        };
+        format!(" = {text}")
+    }
+
+    fn literal(&self, literal: Literal) -> String {
+        match literal {
+            Literal::Integer { value, .. } => value.to_string(),
+            Literal::Float { digits, .. } => self.view.project.text(digits),
+            Literal::Char(value) => format!("{value:?}"),
+            Literal::String(text) => format!("{:?}", self.view.project.text(text)),
+            Literal::Bool(value) => value.to_string(),
+        }
     }
 
     fn generics(&self, generics: &[Generic]) -> String {

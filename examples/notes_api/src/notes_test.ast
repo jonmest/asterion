@@ -3,7 +3,8 @@
 //! update loop of the page with `Http` answered by `routes.route`. No network is used.
 
 import notes_shared with Change, NoteInput, NotesCall, NoteView, Notes, Stats, api
-import notes_web/app with Draft, Model, Msg
+import notes_components/app
+import notes_components/draft with Draft
 import std/async with Async, Publisher
 import std/clock with Clock, Duration, from_unix_millis
 import std/files with FileError, Files
@@ -13,11 +14,11 @@ import std/remote with Answer, CallProblem, Versioned
 import forms
 import routes with Changes, Requests
 import storage with Store
-import ui
 import ui/answers
-import ui/markup
-import notes_web/view
-import first_page
+import ui/screen
+import ui/session
+import ui/visit
+import components_page
 
 type FakeRoute = { url: String, status: u16, body: String, delay_ms: i64 }
   deriving (Eq, Debug)
@@ -129,7 +130,7 @@ fn send(
 
 /// The input of a page with fields that fit.
 fn input(title: String, text: String) -> NoteInput {
-  match app.checked(Draft { title, text }) {
+  match draft.checked(Draft { title, text }) {
     Ok(input) => input
     Err(errors) => panic(errors.debug())
   }
@@ -170,30 +171,28 @@ test "the same code runs with the real handler directly, without calls" {
   assert(titles == ["Tea"])
 }
 
-/// The page after it started and handled `messages`, with every request answered by the service.
-fn page_after(messages: Array[Msg]) -> Model does Store, Requests, Changes, Http, HttpParts, Async {
-  remote.service(routes.route) {
-    let (model, first) = app.start()
-    let started = match ui.perform(first) {
-      Some(message) => ui.play(model, [message], app.update)
-      None => model
-    }
-    ui.play(started, messages, app.update)
-  }
-}
-
-test "the page's update loop runs against the real service in one process" {
-  let model = service_alone {
-    let added = page_after([DraftTitle("Cake"), DraftText("lemon"), Add])
-    // A title that does not fit stays on the page; the delete reaches the service.
+test "the page's components run against the real service in one process" {
+  let page = service_alone {
     remote.service(routes.route) {
-      ui.play(added, [DraftTitle(" "), Add, Delete(7)], app.update)
+      let added = visit
+        .open(app.app(), "/")
+        .type_into("Title", "Cake")
+        .type_into("Text", "lemon")
+        .click("Add")
+      // The note is gone before the page knows, as when another page deleted it.
+      let _ = try Notes.at("") { try Notes.remove(1) }
+      // A title that does not fit stays on the page; the delete reaches the service.
+      added
+        .type_into("Title", " ")
+        .click("Add")
+        .click_in("1", "Delete")
+        .click_in("1", "Yes, delete")
     }
   }
-  assert(model.notes == Shown([note(1, "Cake", "lemon", 1000.0)]))
-  assert(model.draft_errors.title == Some("a note needs a title"))
-  assert(model.problem == Some("there is no note 7"))
-  assert(model.stats.map(fn(stats) stats.notes) == Some(1))
+  assert(page.shows("Cake") && page.shows("lemon"))
+  assert(page.text().contains("a note needs a title"))
+  assert(page.shows("there is no note 1"))
+  assert(page.shows("1 note,"))
 }
 
 /// The text of `written` between `start` and the next `end`.
@@ -207,7 +206,7 @@ test "the first page is the page's own view after its first calls, which it need
   let title = "</script><script>alert(1)</script>"
   let written = service_alone {
     let _ = Store.create(title, "<!-- a comment")
-    first_page.for_request(http.request(Get, "/"))
+    components_page.for_request(http.request(Get, "/"))
   }
   let stats = "<p class=\"stats\">1 note, 2 requests since the service started</p>"
   assert(written.starts_with("<main id=\"app\"><div class=\"screen\"><h1>Notes</h1>${stats}"))
@@ -221,14 +220,15 @@ test "the first page is the page's own view after its first calls, which it need
   assert(
     found.map(fn(answered) answered.url) == ["/api/notes/list?query=%22%22", "/api/notes/stats"],
   )
-  let (start, first) = app.start()
-  let (model, left) = ui.settle(start, first, app.update, fn(request) {
+  let mut missing: Array[Request] = []
+  let taken = screen.settled(app.app(), session.start("/"), fn(request) {
     let (response, rest) = answers.take(found, request)
     found = rest
+    if response.is_none() { missing = missing.push(request) }
     response
   })
-  assert(left.is_empty() && found.is_empty())
-  let shown = markup.markup { view.designed(None, model) }
+  assert(missing.is_empty() && found.is_empty())
+  let shown = screen.written(app.app(), taken)
   assert(between(written, "<main id=\"app\">", "</main>") == shown)
 }
 

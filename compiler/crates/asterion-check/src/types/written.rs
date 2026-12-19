@@ -2,7 +2,8 @@
 
 use asterion_diag::{Diagnostics, ErrorReported, Location, Report, ice};
 use asterion_resolve::{
-    EffectRef, FunctionSignature, Generic, Located, Row, Signature, TypeDefinition, TypeId, TypeRef,
+    EffectRef, FunctionSignature, Generic, Located, Mode, Row, Signature, TypeDefinition, TypeId,
+    TypeRef,
 };
 use asterion_span::{Arena, ItemId, NodeId, Symbol, UnorderedMap};
 use asterion_spec::SpecRule;
@@ -136,9 +137,27 @@ impl<'program, 'state> Written<'program, 'state> {
     /// The type that an alias stands for, which has to be different from itself.
     pub(crate) fn alias(&mut self, target: TypeId, source: Source<'_>) -> TyId {
         self.aliases.push(self.item);
-        let ty = self.ty(target, source);
+        let ty = self.alias_target(target, source);
         self.aliases.pop();
         ty
+    }
+
+    /// The type that an alias stands for, where `kept` before a function type says that a parameter
+    /// of the alias keeps its argument (MODE-41). Other modes are checked as for any type.
+    fn alias_target(&mut self, target: TypeId, source: Source<'_>) -> TyId {
+        let Located { content, node } = &source.written[target];
+        let TypeRef::WithModes(modes, inner) = content else {
+            return self.ty(target, source);
+        };
+        let is_function = matches!(source.written[*inner].content, TypeRef::Function(_));
+        if **modes == [Mode::Kept] && is_function {
+            return self.ty(*inner, source);
+        } else if !modes.contains(&Mode::Kept) {
+            return self.ty(target, source);
+        }
+        let message = "in an alias, `kept` is written only before a function type";
+        let error = self.error(SpecRule::MODE_41, *node, message.to_owned());
+        self.types.error(error)
     }
 
     pub(crate) fn ty(&mut self, id: TypeId, source: Source<'_>) -> TyId {
@@ -378,7 +397,7 @@ impl<'program, 'state> Written<'program, 'state> {
         let before = self.origin;
         self.origin = before.or(Some(node));
         self.aliases.push(alias);
-        let ty = self.ty(*target, Source::new(declared.signature, arguments));
+        let ty = self.alias_target(*target, Source::new(declared.signature, arguments));
         self.aliases.pop();
         self.origin = before;
         ty

@@ -68,11 +68,8 @@ pub(super) fn call(p: &mut Parser<'_>, value: Value) -> (Value, Tail) {
                 SpecRule::EXP_50,
                 "leave out `()` before a block that is the only argument",
             ),
-            Arguments::Named => p.error(
-                SpecRule::EXP_50,
-                "a block after a call has no name, so it cannot follow an argument with one",
-            ),
-            Arguments::Positional => {}
+            // The block is the argument of the last parameter, also after arguments with names.
+            Arguments::Some => {}
         }
         block(p);
     }

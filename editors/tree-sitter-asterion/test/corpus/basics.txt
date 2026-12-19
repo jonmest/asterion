@@ -279,3 +279,88 @@ fn main() -> Unit {
           (call_expression
             (identifier)
             (arguments)))))))
+
+================================================================================
+Default values, a block after named arguments, and kept in an alias
+================================================================================
+
+type Run = kept fn() -> Unit
+
+fn button(label: String, kind: Kind = Main, at: String = caller, run: Run) -> Unit {
+  button("Add", kind: Danger) { 1 }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (type_declaration
+    name: (type_identifier)
+    body: (mode_type
+      (mode_modifier)
+      (function_type
+        return_type: (type_name
+          (type_identifier)))))
+  (function_declaration
+    (function_signature
+      name: (identifier)
+      parameters: (parameters
+        (parameter
+          name: (identifier)
+          type: (type_name
+            (type_identifier)))
+        (parameter
+          name: (identifier)
+          type: (type_name
+            (type_identifier))
+          default: (type_identifier))
+        (parameter
+          name: (identifier)
+          type: (type_name
+            (type_identifier))
+          default: (identifier))
+        (parameter
+          name: (identifier)
+          type: (type_name
+            (type_identifier))))
+      return_type: (type_name
+        (type_identifier)))
+    body: (block
+      (block_call_expression
+        function: (call_expression
+          function: (identifier)
+          arguments: (arguments
+            (argument
+              (string_literal
+                (string_content)))
+            (argument
+              name: (identifier)
+              value: (type_identifier))))
+        block: (block
+          (integer_literal))))))
+
+================================================================================
+A function of an extern block with a visibility
+================================================================================
+
+extern "js" from "./page.js" {
+  pub(pkg) fn show(view: i32) -> Unit
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (extern_declaration
+    abi: (string_literal
+      (string_content))
+    source: (string_literal
+      (string_content))
+    (visibility)
+    (function_signature
+      name: (identifier)
+      parameters: (parameters
+        (parameter
+          name: (identifier)
+          type: (type_name
+            (primitive_type))))
+      return_type: (type_name
+        (type_identifier)))))

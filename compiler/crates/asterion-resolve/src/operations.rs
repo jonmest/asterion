@@ -59,10 +59,15 @@ impl Lowering<'_> {
             self.type_params.truncate(of_effect);
             self.type_params.extend(iter::repeat_n(unusable, earlier));
             let generics = self.own_generics(function, of_effect);
+            self.refuse_defaults(function);
+            let mut signature = self.function(function, &Parent::File);
+            for parameter in &mut signature.parameters {
+                parameter.default = None;
+            }
             operations.push(Operation {
                 name: self.symbol(&name),
                 generics,
-                function: self.function(function, &Parent::File),
+                function: signature,
                 node: self.node(name),
                 sent: Sent::Nothing,
                 only_reads: false,

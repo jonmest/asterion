@@ -1,15 +1,16 @@
-//! Tests of the live list: the service publishes every change of the notes, and a page that
-//! listens sees the changes that another page makes, all in one process without a network.
+//! Tests of the live list: the service publishes every change of the notes, and a page of
+//! `examples/notes_components` that listens sees the changes that another page makes, all in one
+//! process without a network.
 
+import notes_components/app
+import notes_components/draft with Draft
 import notes_shared with Change, NoteInput, NoteView, Notes, Stats, api
-import notes_web/app with Draft, Model, Msg
 import std/async with Async, Channel, Publisher
 import std/clock with Clock, from_unix_millis
-import std/http with Http
-import std/remote with Versioned
+import std/remote with Heard, Versioned
 import routes with Changes, Requests
 import storage with Store
-import ui
+import ui/visit with Visit
 
 fn stopped_clock[T, E](body: fn() -> T does (Clock, E)) -> T does E {
   handle body() {
@@ -32,7 +33,7 @@ fn live_service[T](
 
 /// The input of a page with fields that fit.
 fn input(title: String, text: String) -> NoteInput {
-  match app.checked(Draft { title, text }) {
+  match draft.checked(Draft { title, text }) {
     Ok(input) => input
     Err(errors) => panic(errors.debug())
   }
@@ -79,41 +80,42 @@ test "every change of the notes is published, with the stats after it" {
 
 type Done = | Done
 
-/// The model after `message`, and after the messages that its commands give.
-fn after(model: Model, message: Msg) -> Model does Http, Async {
-  ui.play(model, [message], app.update)
-}
-
-fn titles(model: Model) -> Array[String] {
-  match model.notes {
-    Shown(notes) => notes.map(fn(note) note.title)
-    _ => []
-  }
+/// The titles of the notes that `page` shows, in their order.
+fn titles(page: Visit) -> Array[String] {
+  page
+    .written()
+    .split("<li ")
+    .filter_map(fn(row: String) -> Option[String] {
+      match row.split_once("<h2>") {
+        Some((_, after)) if row.contains("</li>") => after.split("</h2>").first()
+        _ => None
+      }
+    })
 }
 
 test "a note added on one page appears on another that listens, and goes when it is deleted" {
   let left = live_service(fn(changes) {
     with remote.api_service(api(), fn(call) routes.serving { Notes.serve(call) })
     let _ = try async.scope(fn(scope) {
-      let heard: Channel[Msg] = scope.channel(16)
-      let (first, _) = app.start()
-      let listening = match app.subscriptions(first).first() {
-        Some(sub) => sub
-        None => panic("the page does not listen")
+      let heard: Channel[Heard[Versioned[Change]]] = scope.channel(16)
+      let mut seen = visit.open(app.app(), "/")
+      let listening = app.changes()
+      scope.start {
+        remote.follow(listening.request, fn(event) {
+          let _ = heard.try_send((listening.heard)(event))
+        })
       }
-      scope.start { ui.follow(listening, fn(message) { let _ = heard.try_send(message) }) }
-      let mut seen = first
-      let next_message = fn() heard.receive().expect("a message from the stream")
-      seen = after(seen, next_message())
-      assert(seen.notes == Shown([]))
+      let next_heard = fn() heard.receive().expect("something heard on the stream")
+      seen = seen.hear(listening, next_heard())
+      assert(titles(seen).is_empty() && seen.shows("0 notes"))
       assert(changes.subscribers() == 1)
-      let (other, _) = app.start()
-      let added = ui.play(other, [DraftTitle("Cake"), DraftText("lemon"), Add], app.update)
-      seen = after(seen, next_message())
-      assert(titles(seen) == ["Cake"] && seen.stats.map(fn(stats) stats.notes) == Some(1))
-      let _ = ui.play(added, [AskDelete(1), Delete(1)], app.update)
-      seen = after(seen, next_message())
-      assert(titles(seen).is_empty() && seen.stats.map(fn(stats) stats.notes) == Some(0))
+      let other = visit.open(app.app(), "/").type_into("Title", "Cake").type_into("Text", "lemon")
+      let added = other.click("Add")
+      seen = seen.hear(listening, next_heard())
+      assert(titles(seen) == ["Cake"] && seen.shows("1 note,"))
+      let _ = added.click_in("1", "Delete").click_in("1", "Yes, delete")
+      seen = seen.hear(listening, next_heard())
+      assert(titles(seen).is_empty() && seen.shows("0 notes"))
       Fail.raise(Done)
     })
     // The page went away: its stream was closed, and so was its subscription.
