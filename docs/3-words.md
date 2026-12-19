@@ -116,7 +116,7 @@ Every technical word we use, sorted by where you meet it.
 | **Interning** | Storing every name once, and using its number from then on |
 | **Target** | What a program is turned into: JavaScript or machine code |
 | **Core** | A smaller form of Asterion that a program is turned into after all checks. Every target starts from it |
-| **Runtime** | The JavaScript that the compiler adds to a program, such as the checks of arithmetic and the handlers of system effects. A program gets only the parts of it that it uses |
+| **Runtime** | The JavaScript that the compiler adds to a program, such as the checks of arithmetic and the handlers of system effects. A program gets only the parts of it that it uses. On machine code, the **runtime library**: Rust code built once by us for each kind of machine and joined to every program |
 | **Evidence** | How a type implements a trait. A function with a bound gets it from its caller |
 | **Node** | A program that runs JavaScript outside of a browser |
 | **Promise** | A JavaScript value for a result that comes later, such as the answer of `fetch` |
@@ -127,6 +127,34 @@ Every technical word we use, sorted by where you meet it.
 | **JSON-RPC** | Messages in JSON that ask a program to do something and carry its answer. The Language Server Protocol is built on it |
 | **Hover** | What an editor shows when the mouse or cursor rests on a name: for Asterion, its type and its doc comment |
 | **UTF-8**, **UTF-16** | Two ways to store text as numbers. A place in a line counts bytes of UTF-8 in the compiler, and units of UTF-16 in most editors, so the language server converts them |
+| **Code generator** | The part of a compiler that writes machine code |
+| **Cranelift** | A code generator written in Rust, which wasmtime uses. It is fast, and optimises less than LLVM |
+| **LLVM** | The code generator of Rust, Swift, and `clang`. It optimises more than Cranelift, and is slower and much larger |
+| **MIR** | The form of a program after Core in which every value has a name and the order of steps is fixed. It is planned, not built |
+| **Object file** | Machine code of one part of a program, which is not a program yet |
+| **Linker** | The program that joins object files and libraries into one program. **libwild**, **`mold`**, and **`ld.lld`** are linkers; libwild is written in Rust and can run inside another program |
+| **Static program** | A program in one file that needs nothing else from the machine where it runs, not even its C library |
+| **musl** | A small C library that can be put into a static program. Most Linux systems use another one, glibc |
+| **Container**, **image** | A program packed with the files it needs, so that it runs the same on every server. An image built from **`scratch`** holds nothing but the program; a **distroless** image holds only a few files that programs often need |
+| **Kind of machine** | The processor and the operating system that a program is built for, such as arm64 Linux |
+| **Processor core** | One part of a processor that runs code. A server has several, and several threads run at the same time |
+| **Thread** | A line of work that the operating system runs. Threads of one program share its memory |
+| **Stack** | The memory where a running function keeps its variables. Each call adds to it, and a stack that is full ends the program |
+| **Stack of its own**, **fiber** | A stack for one task, so that the task can stop in the middle of any function and go on later, also on another thread |
+| **State machine** | A function turned into an object that keeps its variables between waits, so that it can stop and go on without a stack of its own. Rust's `async` functions and JavaScript's generators are state machines |
+| **Future** | A Rust value for a result that comes later, which Tokio waits for |
+| **Tokio** | The Rust library that most Rust services use to wait for many things at once on all processor cores |
+| **V8**, **QuickJS**, **Boa** | Programs that run JavaScript. V8 is the one of Chrome and Node |
+| **WebAssembly**, **wasmtime** | A form of machine code that runs inside another program, and a Rust program that runs it |
+| **Reference count** | A number in each value that says how many places hold it. When it reaches 0, the memory is freed |
+| **Atomic** | Changed in one step that no other thread can see half done. Slower than an ordinary change |
+| **Collector** | A part of a runtime that finds memory that nothing reaches any more and frees it. Boehm's collector and MMTk are two |
+| **Stack map** | What a code generator tells a collector: where on the stack each address of a value is |
+| **Allocator** | The code that hands out memory and takes it back. mimalloc is a fast one |
+| **Inline** | Write the code of a small operation or function at the place where it is used, instead of a call |
+| **Specialise** | Make a copy of generic code for one type, which can be faster than the shared version |
+| **Sanitizer**, **valgrind**, **Miri** | Tools that run a program and report memory that is used after it was freed, or never freed |
+| **Differential testing** | Running the same programs, often made at random, on two targets and comparing what they print |
 
 ## In the Project
 | Word | Meaning |
@@ -136,4 +164,4 @@ Every technical word we use, sorted by where you meet it.
 | **Snapshot** | A file with the expected output of a test. If the output changes, the test fails until someone accepts the new one |
 | **Random test**, **property test** | A test that makes up its own input, thousands of times |
 | **Ratchet** | A number that may only get better, such as how many rules have no test |
-| **Lean** | A tool for proofs that a computer checks. We use it for the riskiest rules |
+| **Lean** | A tool for proofs that a computer checks. We use it for the riskiest rules. It is also a programming language whose reference counts are plain while one thread holds a value and atomic once it is shared |
