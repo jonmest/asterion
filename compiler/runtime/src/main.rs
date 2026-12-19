@@ -4,19 +4,24 @@
 //! `asterion-abi`). It finds the image in its own file, maps it, and runs it.
 
 mod arrays;
+mod clock;
 mod console;
+mod env;
 mod exports;
 mod failure;
+mod input;
 mod lists;
 mod load;
 mod memory;
 mod numbers;
 mod objects;
+mod random;
 mod stack;
 mod start;
 mod table;
 mod tests;
 mod text;
+mod values;
 
 fn main() {
     start::run();

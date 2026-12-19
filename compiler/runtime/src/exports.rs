@@ -5,7 +5,7 @@ use std::cmp::Ordering;
 
 use asterion_abi::{Kind, NumberType};
 
-use crate::{arrays, console, failure, lists, numbers, objects, text};
+use crate::{arrays, clock, console, env, failure, input, lists, numbers, objects, random, text};
 
 pub(crate) extern "C" fn ast_alloc(bytes: u64) -> u64 {
     objects::allocate(bytes)
@@ -284,4 +284,28 @@ pub(crate) extern "C" fn ast_array_take_owned(array: u64, count: u64) -> u64 {
 
 pub(crate) extern "C" fn ast_array_sort_by(array: u64, compare: u64, greater: u64) -> u64 {
     arrays::sort_by(array, compare, greater)
+}
+
+pub(crate) extern "C" fn ast_read_line() -> u64 {
+    input::read_line()
+}
+
+pub(crate) extern "C" fn ast_read_all() -> u64 {
+    input::read_all()
+}
+
+pub(crate) extern "C" fn ast_env_args() -> u64 {
+    env::args()
+}
+
+pub(crate) extern "C" fn ast_env_var(name: u64) -> u64 {
+    env::var(name)
+}
+
+pub(crate) extern "C" fn ast_clock_now() -> u64 {
+    clock::now()
+}
+
+pub(crate) extern "C" fn ast_random_bytes(count: u64) -> u64 {
+    random::bytes(count)
 }

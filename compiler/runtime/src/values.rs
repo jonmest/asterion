@@ -1,0 +1,74 @@
+//! Objects of the shapes that the system effects of the program answer with.
+
+use asterion_abi::{COUNT, Kind, MASK, SHAPE, Shape};
+
+use crate::{memory, objects};
+
+/// A record or variant with fields at a variant position. `mask` has bit `i` set for each
+/// field that holds an object.
+pub(crate) fn fields(tag: u16, values: &[u64], mask: u64) -> u64 {
+    let count = u32::try_from(values.len()).unwrap_or(u32::MAX);
+    let bytes = u64::try_from(values.len())
+        .unwrap_or(u64::MAX)
+        .saturating_mul(8)
+        .saturating_add(24);
+    let object = objects::allocate(bytes);
+    memory::write(object, COUNT, 1);
+    let shape = Shape {
+        kind: Kind::Fields,
+        tag,
+        fields: count,
+    };
+    memory::write(object, SHAPE, shape.word());
+    memory::write(object, MASK, mask);
+    for (position, value) in values.iter().enumerate() {
+        if let Ok(position) = u32::try_from(position) {
+            memory::write(object, objects::field_offset(position), *value);
+        }
+    }
+    object
+}
+
+/// An array whose elements are the objects in `values`, which it takes over.
+pub(crate) fn object_array(values: &[u64]) -> u64 {
+    let length = u64::try_from(values.len()).unwrap_or(u64::MAX);
+    let array = objects::new_array(length, Kind::Objects);
+    for (position, value) in values.iter().enumerate() {
+        if let Ok(position) = u32::try_from(position) {
+            memory::write(array, objects::field_offset(position), *value);
+        }
+    }
+    array
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{fields, object_array};
+    use crate::{memory, objects, text};
+    use asterion_abi::{Kind, SHAPE, Shape};
+
+    #[test]
+    fn a_variant_holds_its_fields_and_lets_them_go() {
+        let text = text::new("a");
+        let some = fields(0, &[text], 1);
+        assert_eq!(objects::field_count(some), 1);
+        assert_eq!(objects::field(some, 0), text);
+        objects::release(some);
+        let none = fields(1, &[], 0);
+        assert_eq!(objects::field_count(none), 0);
+        objects::release(none);
+    }
+
+    #[test]
+    fn an_object_array_holds_its_elements() {
+        let first = text::new("a");
+        let second = text::new("b");
+        let array = object_array(&[first, second]);
+        assert_eq!(objects::field_count(array), 2);
+        assert_eq!(objects::field(array, 0), first);
+        assert_eq!(objects::field(array, 1), second);
+        let shape = Shape::from_word(memory::read(array, SHAPE));
+        assert_eq!(shape.map(|shape| shape.kind), Some(Kind::Objects));
+        objects::release(array);
+    }
+}

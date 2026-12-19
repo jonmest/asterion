@@ -152,6 +152,20 @@ macro_rules! with_runtime_functions {
             /// `Ordering`, whose variant `Greater` is at position `greater`. Equal elements keep
             /// their order.
             fn ast_array_sort_by(array, compare, greater) -> Word = ArraySortBy;
+            /// The next line of the standard input without its line end, as `Some` with the
+            /// text, or `None` at the end (PRG-11).
+            fn ast_read_line() -> Word = ReadLine;
+            /// The rest of the standard input, as text (PRG-11).
+            fn ast_read_all() -> Word = ReadAll;
+            /// The arguments of the program, without its name, as an array of text (PRG-12).
+            fn ast_env_args() -> Word = EnvArgs;
+            /// A variable of the environment as `Ok` with its value or `Err` with `Missing` of
+            /// its name (PRG-12).
+            fn ast_env_var(name) -> Word = EnvVar;
+            /// The moment of the call in milliseconds since the start of 1970 in UTC (PRG-14).
+            fn ast_clock_now() -> Word = ClockNow;
+            /// `count` bytes from the secure source of the system, as an array of `u8` (PRG-15).
+            fn ast_random_bytes(count) -> Word = RandomBytes;
         }
     };
 }

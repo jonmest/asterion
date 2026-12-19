@@ -1,8 +1,8 @@
 //! Objects and functions that the program needs once: functions as values, and the handlers of the
 //! system.
 
-use asterion_abi::{Kind, RuntimeFunction};
-use asterion_core::Ty;
+use asterion_abi::{Kind, Returns, RuntimeFunction};
+use asterion_core::{OperationType, Ty};
 use asterion_span::ItemId;
 
 use crate::lower::context::{Adapter, Context};
@@ -13,11 +13,70 @@ use crate::tree::{
     StaticId, Value,
 };
 
-/// The operations of `Console` that the native target has.
-const CONSOLE: [(&str, RuntimeFunction); 2] = [
-    ("print", RuntimeFunction::Print),
-    ("print_line", RuntimeFunction::PrintLine),
+/// An operation of a system effect that the native target runs with a function of the runtime.
+struct SystemOperation {
+    /// The effect that declares it.
+    effect: &'static str,
+    /// Its name in the effect.
+    name: &'static str,
+    /// The function of the runtime library that does it.
+    runtime: RuntimeFunction,
+}
+
+/// The operations of the system effects that the native target has.
+const SYSTEM_OPERATIONS: [SystemOperation; 8] = [
+    SystemOperation {
+        effect: "Console",
+        name: "print",
+        runtime: RuntimeFunction::Print,
+    },
+    SystemOperation {
+        effect: "Console",
+        name: "print_line",
+        runtime: RuntimeFunction::PrintLine,
+    },
+    SystemOperation {
+        effect: "Console",
+        name: "read_line",
+        runtime: RuntimeFunction::ReadLine,
+    },
+    SystemOperation {
+        effect: "Console",
+        name: "read_all",
+        runtime: RuntimeFunction::ReadAll,
+    },
+    SystemOperation {
+        effect: "Env",
+        name: "args",
+        runtime: RuntimeFunction::EnvArgs,
+    },
+    SystemOperation {
+        effect: "Env",
+        name: "var",
+        runtime: RuntimeFunction::EnvVar,
+    },
+    SystemOperation {
+        effect: "Clock",
+        name: "now",
+        runtime: RuntimeFunction::ClockNow,
+    },
+    SystemOperation {
+        effect: "Random",
+        name: "bytes",
+        runtime: RuntimeFunction::RandomBytes,
+    },
 ];
+
+/// The effects of the system that the native target has.
+const SYSTEM_EFFECTS: [&str; 4] = ["Console", "Env", "Clock", "Random"];
+
+/// The function of the runtime library for an operation of a system effect, if there is one.
+fn system_runtime(effect: &str, operation: &str) -> Option<RuntimeFunction> {
+    SYSTEM_OPERATIONS
+        .iter()
+        .find(|known| known.effect == effect && known.name == operation)
+        .map(|known| known.runtime)
+}
 
 impl Context<'_> {
     /// A function that calls a function of the program, for its value: it gets itself, the
@@ -106,7 +165,7 @@ impl Context<'_> {
                 "an operation of something that is not an effect",
             ));
         };
-        if name == "Console" && CONSOLE.iter().any(|(known, _)| *known == operation) {
+        if system_runtime(name, operation).is_some() {
             return Ok(());
         }
         Err(Problem::NotYet(Feature::SystemEffect(format!(
@@ -123,11 +182,11 @@ impl Context<'_> {
                     "a row with something that is not an effect",
                 ));
             };
-            if name != "Console" {
+            if !SYSTEM_EFFECTS.contains(&name.as_str()) {
                 return Err(Problem::NotYet(Feature::SystemEffect(name.clone())));
             }
             let key = self.effect_key(effect)?;
-            let handler = self.console(*id)?;
+            let handler = self.handler(*id)?;
             fields.push(StaticField::Static(key));
             fields.push(StaticField::Static(handler));
         }
@@ -138,16 +197,14 @@ impl Context<'_> {
         })
     }
 
-    /// The handler of `Console`: a closure for each operation, in the order of the declaration.
-    fn console(&mut self, effect: ItemId) -> Lowered<StaticId> {
+    /// The handler of a system effect: a closure for each operation, in the order of the
+    /// declaration.
+    fn handler(&mut self, effect: ItemId) -> Lowered<StaticId> {
         let declaration = self.effect(effect)?;
         let mut fields = Vec::new();
         for operation in &declaration.operations {
-            let found = CONSOLE.iter().find(|(name, _)| *name == operation.name);
-            let function = match found {
-                Some((_, runtime)) => self.system_clause(&operation.name, Some(*runtime))?,
-                None => self.system_clause(&operation.name, None)?,
-            };
+            let runtime = system_runtime(&declaration.name, &operation.name);
+            let function = self.system_clause(&declaration.name, operation, runtime)?;
             fields.push(StaticField::Static(self.static_closure(function)?));
         }
         self.add_static(Static::Object {
@@ -157,45 +214,123 @@ impl Context<'_> {
         })
     }
 
-    /// A clause of a handler of the system, which calls the runtime library with its one
-    /// parameter, or, for an operation that the native target does not have, panics.
+    /// A clause of a handler of the system, which calls the runtime library with its own
+    /// parameters, or, for an operation that the native target does not have, panics.
     fn system_clause(
         &mut self,
-        name: &str,
+        effect: &str,
+        operation: &OperationType,
         runtime: Option<RuntimeFunction>,
     ) -> Lowered<FunctionId> {
-        let id = self.reserve()?;
-        let local = |name: &str| Local {
-            name: name.to_owned(),
-            class: Class::Number,
-        };
-        let names = ["closure", "handlers", "text", "done", "unit"];
-        let locals = names.into_iter().map(local).collect();
+        let mut locals = Vec::new();
+        let ClauseParameters {
+            parameters,
+            arguments,
+        } = self.system_parameters(operation, &mut locals)?;
         let statements = if let Some(runtime) = runtime {
-            vec![
-                Statement::Let(LocalId(3), Value::Runtime(runtime, vec![LocalId(2)])),
-                Statement::Let(LocalId(4), Value::Number(0)),
-                Statement::Return(LocalId(4)),
-            ]
+            self.runtime_statements(runtime, operation, &arguments, &mut locals)?
         } else {
-            let message = self.text(&format!("not yet on the native target: {name}"))?;
+            let message =
+                self.text(&format!("not yet on the native target: {}", operation.name))?;
+            let kept = add_local(&mut locals, "message", Class::Object)?;
             vec![
-                Statement::Let(LocalId(3), Value::Static(message)),
-                Statement::Panic(LocalId(3)),
+                Statement::Let(kept, Value::Static(message)),
+                Statement::Panic(kept),
             ]
         };
+        let id = self.reserve()?;
         self.define(
             id,
             Function {
-                name: format!("Console.{name}"),
+                name: format!("{effect}.{}", operation.name),
                 convention: Convention::Code,
-                parameters: vec![LocalId(0), LocalId(1), LocalId(2)],
+                parameters,
                 locals,
                 body: Block(statements),
             },
         )?;
         Ok(id)
     }
+
+    /// The parameters of a clause of a system handler: the closure, the handlers, and the
+    /// parameters of the operation, which it calls the runtime library with.
+    fn system_parameters(
+        &mut self,
+        operation: &OperationType,
+        locals: &mut Vec<Local>,
+    ) -> Lowered<ClauseParameters> {
+        let closure = add_local(locals, "closure", Class::Number)?;
+        let handlers = add_local(locals, "handlers", Class::Number)?;
+        let mut parameters = vec![closure, handlers];
+        let mut arguments = Vec::new();
+        for parameter in &operation.parameters {
+            let class = self.class(parameter, &types::TypeScope::default())?;
+            let local = add_local(locals, "argument", class)?;
+            parameters.push(local);
+            arguments.push(local);
+        }
+        Ok(ClauseParameters {
+            parameters,
+            arguments,
+        })
+    }
+
+    /// The statements of a clause of a system handler that calls its runtime function.
+    fn runtime_statements(
+        &mut self,
+        runtime: RuntimeFunction,
+        operation: &OperationType,
+        arguments: &[LocalId],
+        locals: &mut Vec<Local>,
+    ) -> Lowered<Vec<Statement>> {
+        if runtime.parameters() != arguments.len() {
+            return Err(Problem::Broken(
+                "a system operation and its runtime function take different parameters",
+            ));
+        }
+        let called = Value::Runtime(runtime, arguments.to_vec());
+        match runtime.returns() {
+            Returns::Word => {
+                let class = self.class(&operation.result, &types::TypeScope::default())?;
+                let result = add_local(locals, "result", class)?;
+                Ok(vec![
+                    Statement::Let(result, called),
+                    Statement::Return(result),
+                ])
+            }
+            Returns::Nothing => {
+                let done = add_local(locals, "done", Class::Number)?;
+                let unit = add_local(locals, "unit", Class::Number)?;
+                Ok(vec![
+                    Statement::Let(done, called),
+                    Statement::Let(unit, Value::Number(0)),
+                    Statement::Return(unit),
+                ])
+            }
+            Returns::Pair | Returns::Never => Err(Problem::Broken(
+                "a system operation whose runtime function does not give back a word",
+            )),
+        }
+    }
+}
+
+/// The parameters of a clause of a system handler, and the arguments that it gives the runtime
+/// library.
+struct ClauseParameters {
+    /// Its own parameters: the closure, the handlers, and the operation's parameters.
+    parameters: Vec<LocalId>,
+    /// Its parameters that are the arguments of the operation.
+    arguments: Vec<LocalId>,
+}
+
+/// Adds a local with a name and a class, and gives its number.
+fn add_local(locals: &mut Vec<Local>, name: &str, class: Class) -> Lowered<LocalId> {
+    let id = LocalId(u32::try_from(locals.len()).map_err(|_| Problem::Broken("many"))?);
+    locals.push(Local {
+        name: name.to_owned(),
+        class,
+    });
+    Ok(id)
 }
 
 /// Whether a type mentions a type parameter.
