@@ -42,7 +42,7 @@ pub(crate) fn run(path: &Path, arguments: &[String], err: &mut impl Write) -> io
     let Some((bytes, _)) = executable(path, &library, Purpose::Main, err)? else {
         return Ok(ExitCode::FAILURE);
     };
-    start(&bytes, arguments)
+    start(&bytes, arguments, Objects::Unchecked)
 }
 
 /// Runs the tests of the program at `path`. The runtime library counts the objects, and a test
@@ -51,13 +51,25 @@ pub(crate) fn test(path: &Path, library: &Library, err: &mut impl Write) -> io::
     let Some((bytes, _)) = executable(path, library, Purpose::Tests, err)? else {
         return Ok(ExitCode::FAILURE);
     };
-    start(&bytes, &[])
+    start(&bytes, &[], Objects::Checked)
+}
+
+/// Whether the runtime library counts the objects that are alive, and fails if one is left.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Objects {
+    Checked,
+    Unchecked,
 }
 
 /// Runs an executable from a temporary file, and removes the file when it ends.
-fn start(bytes: &[u8], arguments: &[String]) -> io::Result<ExitCode> {
+fn start(bytes: &[u8], arguments: &[String], objects: Objects) -> io::Result<ExitCode> {
     let file = disk::temporary_executable("asterion-native", bytes)?;
-    let status = Command::new(&file).args(arguments).status();
+    let mut command = Command::new(&file);
+    command.args(arguments);
+    if objects == Objects::Checked {
+        command.env("ASTERION_CHECK_OBJECTS", "1");
+    }
+    let status = command.status();
     disk::remove(&file)?;
     let code = status?.code().map(u8::try_from);
     Ok(code
@@ -103,6 +115,9 @@ fn executable(
 
 /// The image of the compiled program, or `None` after its problem was shown.
 fn image(program: &Program, err: &mut impl Write) -> io::Result<Option<Vec<u8>>> {
+    if disk::variable("ASTERION_DEBUG_CORE").is_some() {
+        writeln!(err, "{program}")?;
+    }
     let mir = match asterion_mir::lower(program) {
         Ok(mir) => {
             let mir = asterion_mir::add_counts(mir);

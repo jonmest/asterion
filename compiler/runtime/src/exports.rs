@@ -109,3 +109,28 @@ pub(crate) extern "C" fn ast_no_element(position: u64, length: u64) -> ! {
 pub(crate) extern "C" fn ast_float_remainder(left: u64, right: u64, number: u64) -> u64 {
     numbers::float_remainder(left, right, number)
 }
+
+pub(crate) extern "C" fn ast_text_contains(text: u64, part: u64) -> u64 {
+    u64::from(text::find(text::bytes(text), text::bytes(part)).is_some())
+}
+
+pub(crate) extern "C" fn ast_text_starts_with(text: u64, part: u64) -> u64 {
+    u64::from(text::bytes(text).starts_with(text::bytes(part)))
+}
+
+pub(crate) extern "C" fn ast_text_ends_with(text: u64, part: u64) -> u64 {
+    u64::from(text::bytes(text).ends_with(text::bytes(part)))
+}
+
+pub(crate) extern "C" fn ast_text_replace(text: u64, part: u64, by: u64) -> u64 {
+    text::replace(text, part, by)
+}
+
+pub(crate) extern "C" fn ast_quote(text: u64) -> u64 {
+    text::new(&text::quote(&text::string(text)))
+}
+
+pub(crate) extern "C" fn ast_quote_character(code: u64) -> u64 {
+    let character = u32::try_from(code).ok().and_then(char::from_u32);
+    text::new(&text::quote_character(character.unwrap_or(char::REPLACEMENT_CHARACTER)))
+}

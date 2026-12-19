@@ -1,7 +1,7 @@
 //! Lowers the functions that every target has itself, and the text of values.
 
 use asterion_abi::{NumberType, RuntimeFunction};
-use asterion_core::{BuiltIn, ExprId, Integer, Ty};
+use asterion_core::{BuiltIn, ExprId, Integer, TextOperation, Ty};
 
 use crate::lower::function::{Lowering, Valued};
 use crate::lower::types;
@@ -21,8 +21,53 @@ impl Lowering<'_, '_> {
                 self.assign("length", usize, Value::Length(array.local))
             }
             (BuiltIn::ArrayElement, [array, position]) => self.element_at(array, position),
+            (BuiltIn::ByteLength, [text]) => {
+                let usize = Ty::Integer(Integer::Usize);
+                self.assign("length", usize, Value::Length(text.local))
+            }
+            (BuiltIn::Text(operation), _) => self.text_operation(operation, &values),
+            (BuiltIn::Quote, [text]) => {
+                let quoted = Value::Runtime(RuntimeFunction::Quote, vec![text.local]);
+                self.assign("quoted", Ty::String, quoted)
+            }
+            (BuiltIn::QuoteCharacter, [character]) => {
+                let quoted = Value::Runtime(RuntimeFunction::QuoteCharacter, vec![character.local]);
+                self.assign("quoted", Ty::String, quoted)
+            }
             _ => Err(Problem::NotYet(Feature::BuiltIn(function.name()))),
         }
+    }
+
+    /// Searching and changing text, with a function of the runtime library.
+    fn text_operation(&mut self, operation: TextOperation, values: &[Valued]) -> Lowered<Valued> {
+        let (runtime, ty) = match operation {
+            TextOperation::Contains => (RuntimeFunction::TextContains, Ty::Bool),
+            TextOperation::StartsWith => (RuntimeFunction::TextStartsWith, Ty::Bool),
+            TextOperation::EndsWith => (RuntimeFunction::TextEndsWith, Ty::Bool),
+            TextOperation::Replace => (RuntimeFunction::TextReplace, Ty::String),
+            TextOperation::Split
+            | TextOperation::SplitFirst
+            | TextOperation::Lines
+            | TextOperation::TrimStart
+            | TextOperation::TrimEnd
+            | TextOperation::Join
+            | TextOperation::Repeat
+            | TextOperation::Reverse
+            | TextOperation::ToUpper
+            | TextOperation::ToLower
+            | TextOperation::CharCount
+            | TextOperation::Take
+            | TextOperation::Skip
+            | TextOperation::PadStart
+            | TextOperation::PadEnd
+            | TextOperation::WithoutStart
+            | TextOperation::WithoutEnd => {
+                let name = BuiltIn::Text(operation).name();
+                return Err(Problem::NotYet(Feature::BuiltIn(name)));
+            }
+        };
+        let arguments = values.iter().map(|value| value.local).collect();
+        self.assign("text", ty, Value::Runtime(runtime, arguments))
     }
 
     /// The element at a position of an array, which panics if there is none (EXP-42).

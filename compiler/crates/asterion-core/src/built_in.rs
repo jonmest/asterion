@@ -4,4 +4,6 @@ mod functions;
 mod operations;
 
 pub use functions::BuiltIn;
-pub use operations::{AsyncOperation, BitOperation, FloatOperation, WrappingOperation};
+pub use operations::{
+    AsyncOperation, BitOperation, FloatOperation, TextOperation, WrappingOperation,
+};

@@ -51,7 +51,7 @@ impl Lowering<'_, '_> {
             .functions
             .get(position)
             .ok_or(Problem::Broken("no member"))?;
-        if wanted.type_parameters.len() > 1 || !wanted.needs.is_empty() {
+        if wanted.type_parameters.len() > 1 || wanted.needs.len() > 1 {
             return Err(Problem::NotYet(Feature::GenericTraitFunction));
         }
         let evidence = used

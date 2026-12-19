@@ -60,6 +60,19 @@ macro_rules! with_runtime_functions {
             /// The remainder of two floating-point numbers of the type `number`, given by their
             /// bits, with the sign of the left one (TYP-47).
             fn ast_float_remainder(left, right, number) -> Word = FloatRemainder;
+            /// One if a part appears in the text, otherwise zero. An empty part does.
+            fn ast_text_contains(text, part) -> Word = TextContains;
+            /// One if the text begins with a part, otherwise zero.
+            fn ast_text_starts_with(text, part) -> Word = TextStartsWith;
+            /// One if the text ends with a part, otherwise zero.
+            fn ast_text_ends_with(text, part) -> Word = TextEndsWith;
+            /// The text with every part, which is not empty, changed to another text, from the
+            /// left, as new text.
+            fn ast_text_replace(text, part, by) -> Word = TextReplace;
+            /// Text as it is written in code: in quotes, and with escapes (TYP-50).
+            fn ast_quote(text) -> Word = Quote;
+            /// A character as it is written in code, in single quotes (TYP-50).
+            fn ast_quote_character(code) -> Word = QuoteCharacter;
         }
     };
 }

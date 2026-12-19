@@ -9,6 +9,9 @@ use crate::{Result, coverage, exceptions, layers};
 
 const RATCHET: &str = "compiler/ratchet.toml";
 
+/// The conformance programs that the native target runs (decision 0029).
+const NATIVE: &str = "tests/native.txt";
+
 type Counts = BTreeMap<String, i64>;
 
 /// Reports every number that differs from the stored one.
@@ -61,7 +64,30 @@ fn measure(repository: &Repository) -> Result<Counts> {
         "third-party packages".to_owned(),
         i64::try_from(third_party)?,
     );
+    counts.insert(
+        "conformance files not on the native target".to_owned(),
+        not_native(repository)?,
+    );
     Ok(counts)
+}
+
+/// How many conformance programs are not in the list of those that the native target runs as
+/// JavaScript does. A listed file that does not exist is an error.
+fn not_native(repository: &Repository) -> Result<i64> {
+    let programs = repository.files("tests/conformance", "ast")?;
+    let listed = repository.read(NATIVE)?;
+    let mut passing = 0;
+    for line in listed.lines().map(str::trim) {
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let path = format!("tests/conformance/{line}");
+        if !programs.iter().any(|program| program.path == path) {
+            return Err(format!("{NATIVE}: {line} is not a conformance program").into());
+        }
+        passing += 1;
+    }
+    Ok(i64::try_from(programs.len())? - passing)
 }
 
 fn parse(text: &str) -> Result<Counts> {

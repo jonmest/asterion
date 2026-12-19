@@ -43,3 +43,62 @@ pub(crate) fn join(left: u64, right: u64) -> u64 {
     joined.extend_from_slice(bytes(right));
     from_bytes(&joined)
 }
+
+/// Where `part` first appears in `text`. An empty part appears at the start.
+pub(crate) fn find(text: &[u8], part: &[u8]) -> Option<usize> {
+    if part.is_empty() {
+        return Some(0);
+    }
+    text.windows(part.len()).position(|window| window == part)
+}
+
+/// The text with every part, which is not empty, changed to `by`, from the left.
+pub(crate) fn replace(text: u64, part: u64, by: u64) -> u64 {
+    let (mut rest, part, by) = (bytes(text), bytes(part), bytes(by));
+    if part.is_empty() {
+        return from_bytes(rest);
+    }
+    let mut replaced = Vec::with_capacity(rest.len());
+    while let Some(at) = find(rest, part) {
+        replaced.extend_from_slice(rest.get(..at).unwrap_or_default());
+        replaced.extend_from_slice(by);
+        rest = rest.get(at + part.len()..).unwrap_or_default();
+    }
+    replaced.extend_from_slice(rest);
+    from_bytes(&replaced)
+}
+
+/// Text as it is written in code: in quotes, with `\n`, `\r`, `\t`, `\"`, `\\`, and `\${`
+/// escaped, and every other control character as `\u{..}`.
+pub(crate) fn quote(text: &str) -> String {
+    format!("\"{}\"", escaped(text))
+}
+
+/// A character as it is written in code, in single quotes.
+pub(crate) fn quote_character(character: char) -> String {
+    match character {
+        '"' => "'\"'".to_owned(),
+        '\'' => "'\\''".to_owned(),
+        other => format!("'{}'", escaped(&other.to_string())),
+    }
+}
+
+fn escaped(text: &str) -> String {
+    let mut quoted = String::with_capacity(text.len());
+    let mut characters = text.chars().peekable();
+    while let Some(character) = characters.next() {
+        match character {
+            '\n' => quoted.push_str("\\n"),
+            '\r' => quoted.push_str("\\r"),
+            '\t' => quoted.push_str("\\t"),
+            '"' => quoted.push_str("\\\""),
+            '\\' => quoted.push_str("\\\\"),
+            '$' if characters.peek() == Some(&'{') => quoted.push_str("\\$"),
+            control if control.is_control() => {
+                quoted.push_str(&format!("\\u{{{:x}}}", u32::from(control)));
+            }
+            other => quoted.push(other),
+        }
+    }
+    quoted
+}

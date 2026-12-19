@@ -22,7 +22,7 @@ lint:
     cargo machete
 
 # The browser test passes without a browser, so the last line says whether it ran.
-test:
+test: runtime
     rm -f target/tmp/browser-test.txt
     cargo nextest run --workspace --locked
     cargo test --workspace --locked --doc --quiet
