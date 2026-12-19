@@ -1,0 +1,117 @@
+//! Tests of the first page that a server writes: its commands are done in the server, and the page
+//! starts from the same model with the answers that the server wrote into it.
+
+import std/http with Header, HttpError, Request, Response
+import answers
+import lib with Cmd
+import page with Page
+
+/// A page that loads `/api/count?n=1`, then each next number, until the service says `stop`.
+type Msg =
+  | Counted(String)
+  | Saved
+  | Tick
+  deriving (Eq, Debug)
+
+fn text_of(result: Result[Response, HttpError]) -> String {
+  match result {
+    Ok(response) => String.from_bytes(response.body).unwrap_or("?")
+    Err(_) => "unreachable"
+  }
+}
+
+fn ask(n: i32) -> Cmd[Msg] {
+  lib.send(http.request(Get, "/api/count?n=${n}"), fn(result) Counted(text_of(result)))
+}
+
+fn update(model: Array[String], msg: Msg) -> (Array[String], Cmd[Msg]) {
+  match msg {
+    Counted("stop") => (model.push("stop"), lib.after(1000) { Tick })
+    Counted(text) => (model.push(text), ask(model.len().try_to_i32().unwrap_or(0) + 2))
+    Saved => (model.push("saved"), lib.none())
+    Tick => (model, lib.none())
+  }
+}
+
+fn view(model: Array[String]) -> Unit does Page[Msg] {
+  page.ul {
+    for item in model { page.li { page.text(item) } }
+  }
+}
+
+/// A service that counts up to `last` and then says `stop`, and refuses every other request.
+fn counting(last: i32) -> fn(Request) -> Option[Response] {
+  fn(request) {
+    let n = http.query(request, "n").and_then(fn(text) (try i32.parse(text)).ok())
+    n.map(fn(n) http.response(200, if n > last { "stop" } else { "<${n}>" }))
+  }
+}
+
+fn kind(cmd: Cmd[Msg]) -> String {
+  match cmd {
+    Nothing => "nothing"
+    After { time, message: _ } => "after ${time}"
+    Send { request, answer: _, limit: _ } => request.url
+  }
+}
+
+// [PRG-23]
+test "settle answers the requests at once, and leaves a time for the page" {
+  let (model, left) = lib.settle([], ask(1), update, counting(2))
+  assert(model == ["<1>", "<2>", "stop"])
+  assert(left.map(kind) == ["after 1000"])
+}
+
+// [PRG-23]
+test "a request without an answer, and every one after the most, is left for the page" {
+  let (model, left) = lib.settle([], ask(1), update, fn(_) None)
+  assert(model == [] && left.map(kind) == ["/api/count?n=1"])
+  let (model, left) = lib.settle([], ask(1), update, counting(1000))
+  assert(model.len() == lib.most_first_calls())
+  assert(left.map(kind) == ["/api/count?n=17"])
+}
+
+// [PRG-23]
+test "the first page has the view of the model at the end, and the answers that the page needs" {
+  let first = lib.first_page([], ask(1), update, view, counting(1))
+  assert(first.content == "<ul><li>&lt;1&gt;</li><li>stop</li></ul>")
+  let start = "<script type=\"application/json\" id=\"ui-answers\">"
+  let json = first.answers.strip_prefix(start).and_then(fn(rest) rest.strip_suffix("</script>"))
+  let recorded = answers.read(json.expect("the element"))
+  assert(recorded.map(fn(answered) answered.url) == ["/api/count?n=1", "/api/count?n=2"])
+  // The page asks for the same requests, and finds each answer in what the server wrote.
+  let mut found = recorded
+  let (model, left) = lib.settle([], ask(1), update, fn(request) {
+    let (response, rest) = answers.take(found, request)
+    found = rest
+    response
+  })
+  assert(model == ["<1>", "stop"] && left.map(kind) == ["after 1000"] && found == [])
+}
+
+// [PRG-21]
+test "a first page sends no call that changes something" {
+  let save = lib.send(http.request(Post, "/api/save"), fn(_) Saved)
+  let first = lib.first_page([], save, update, view, fn(_) Some(http.response(200, "")))
+  assert(first.content == "<ul></ul>" && first.answers == "")
+}
+
+// [PRG-22]
+test "a call of the first page carries the cookie and the authorization of the page's request" {
+  let page_request = Request {
+    method: Get,
+    url: "/",
+    headers: [
+      Header { name: "Cookie", value: "who=ada" },
+      Header { name: "accept", value: "text/html" },
+      Header { name: "authorization", value: "Bearer 7" },
+    ],
+    body: [],
+  }
+  let call = http.request(Get, "/api/count?n=1").with_header("api-version", "1")
+  let sent = lib.sent_by(page_request, call)
+  assert(http.header(sent, "cookie") == Some("who=ada"))
+  assert(http.header(sent, "authorization") == Some("Bearer 7"))
+  assert(http.header(sent, "accept") == None)
+  assert(http.header(sent, "api-version") == Some("1"))
+}

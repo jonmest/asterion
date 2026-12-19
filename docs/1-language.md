@@ -726,6 +726,40 @@ pub fn subscriptions(model: Model) -> Array[Sub[Msg]] {
 
 `Opened` comes first, and the page loads the list then, so that it misses no change. `Next(change)` puts a note into the list or takes it out. The list comes with the version at which the service made it, so the page keeps a `remote.Live` that drops a list that is older than a change that it applied already, and applies the changes that came before the list on top of it. During a search, a new note loads the list for the search again, because only the service knows what matches. `Lost(problem)` and `Ended` pause the updates, and `ui.after` listens again two seconds later, so a page recovers by itself when the service is back. A subscriber that reads too slowly is dropped, and loads the list again when it listens again. To see it, open the page in two tabs, or watch the changes with `curl -N -X POST http://127.0.0.1:8082/api/notes/changes`.
 
+### The first page comes from the server
+A page that loads its data with its script shows nothing until the script has run and its first calls have come back. The notes service sends the first page complete instead: it runs the page's own `start`, `update`, and view, answers the first calls itself, and sends the HTML with the notes in it. The script then takes the page over without a flash and without asking again for what it has. The page's code does not change for it. The service writes, in `examples/notes_api/src/first_page.ast`:
+
+```ml
+fn answered(
+  page: Request,
+  call: Request,
+) -> Option[Response] does Store, Requests, Changes, Http, HttpParts, Async {
+  let _ = Requests.next()
+  Notes.receive(ui.sent_by(page, call), routes.serving)
+}
+
+pub fn for_request(
+  request: Request,
+) -> String does Store, Requests, Changes, Http, HttpParts, Async {
+  let design = http.query(request, "design")
+  let (model, first) = app.start()
+  let page = ui.first_page(
+    model,
+    first,
+    app.update,
+    fn(current) view.designed(design, current),
+    fn(call) answered(request, call),
+  )
+  "<main id=\"app\">${page.content}</main>${page.answers}"
+}
+```
+
+`ui.first_page` does the commands of `start` with `ui.settle`: each request goes to `answered`, and its answer goes through `update` at once, until no command is left that the server should do. A time (`ui.after`), a stream, a call that changes something (only `GET` is answered), and every request after the sixteenth are left for the page. Here the API being an effect pays off: `routes.serving`, the handler that answers the calls that come over HTTP, answers these in the same process, and no request leaves it. `ui.sent_by` gives each call the cookies of the request for the page, so a handler that asks `Caller` who calls sees the person who asked for the page.
+
+The view of the model at the end is the HTML. The answers that were used go after it, as JSON in `<script type="application/json" id="ui-answers">`, with every `<` written as `\u003c`, so that no text of a note can end the element. In the browser, `ui.run_page` and its forms play the same start again with `ui.settle`, and each request that is the same as one in the page, with the same method, URL, headers, and body, gets its answer from there instead of from the network. So the page ends with the model of the server, and does what is left. The first time it draws, it takes over the elements that the server wrote, one by one, so an element keeps its place, its focus, and the text that a person typed into it before the script ran, and the page hears that text as typing. The service sends such a page with `cache-control: no-store`, because it holds the notes of the moment.
+
+A page that comes from a server of files has no answers in it, and loads its data with its script as before. A page that is written on the server has to obey three things: its start and `update` give the same model on both sides, which they do because they are pure; its first calls are reads; and what the view needs comes from the model, not from the browser, apart from what the server can see as well, such as `?design=compact`. A click before the script has run does nothing. The page still loads the list once when its stream of changes opens, because the stream starts at that moment and a note added between the first page and the stream would otherwise be missing.
+
 ### A service that calls another service
 `examples/orders` is a service whose own code calls another service, `examples/stock`. Each of the two APIs is an effect in a package of its own, `stock_api` and `orders_api`, next to its `api`:
 

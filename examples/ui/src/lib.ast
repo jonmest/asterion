@@ -10,7 +10,9 @@ import std/clock with Duration
 import std/foreign with IO
 import std/http with Http, HttpError, Request, Response
 import std/remote with Event
+import answers with Answered
 import html with Html
+import markup
 import page with Page
 import tree
 
@@ -84,6 +86,10 @@ extern "js" from "./page.js" {
   fn text_by_id(id: String) -> String does IO
   /// 16 hex digits from the random source of the browser.
   fn random_id() -> String does IO
+  /// The answer that the server wrote into the page for `request`, which is used up then, or none.
+  /// It is found as `answers.take` finds it, and read in JavaScript, so that a page needs no
+  /// decoder of JSON for it.
+  fn take_answer(request: Request) -> Array[Response] does IO
 }
 
 /// The address that the page came from. `Http` needs whole URLs, also in a page, so a request to
@@ -172,6 +178,105 @@ pub fn play[Model, Msg](
   current
 }
 
+/// How many requests `settle` answers at most, so that a page whose commands never end cannot keep
+/// its first page from being written. The commands after them are left for the page.
+pub fn most_first_calls() -> usize { 16 }
+
+/// The model after `first` and the commands that follow from it, with each request that `answer`
+/// answers given to `update` at once, as `play` does, and the commands that are left for the page,
+/// in their order: a request that `answer` gives `None` for, a time (`After`), and every command
+/// after `most_first_calls` answers. A server calls it through `first_page`, and the page again
+/// with the answers that the server wrote into it, so that both end with the same model.
+pub fn settle[Model, Msg, E](
+  model: Model,
+  first: Cmd[Msg],
+  update: fn(Model, Msg) -> (Model, Cmd[Msg]),
+  answer: fn(Request) -> Option[Response] does E,
+) -> (Model, Array[Cmd[Msg]]) does E {
+  let mut current = model
+  let mut waiting = [first]
+  let mut left: Array[Cmd[Msg]] = []
+  let mut answered: usize = 0
+  while let Some(cmd) = waiting.first() {
+    waiting = waiting.skip(1)
+    match cmd {
+      Nothing => ()
+      After { time: _, message: _ } => left = left.push(cmd)
+      Send { request, answer: reply, limit: _ } => {
+        let response = if answered < most_first_calls() { answer(request) } else { None }
+        match response {
+          Some(response) => {
+            answered = answered + 1
+            let (next, more) = update(current, reply(Ok(response)))
+            current = next
+            waiting = waiting.push(more)
+          }
+          None => left = left.push(cmd)
+        }
+      }
+    }
+  }
+  (current, left)
+}
+
+/// The first page of a page, written by a server: the HTML of the container of the page, and the
+/// element `script` with the answers to its first calls, which goes after the container.
+pub type FirstPage = { content: String, answers: String }
+
+/// The first page for `model` and `first`, as `init` gives them, written by a server. The commands
+/// are done with `settle`, each request with `answer`, which a service gives as its own handler of
+/// the API, in its own process. Only `GET` is answered, because a page that is loaded changes
+/// nothing (PRG-21). The view of the model at the end is written as HTML with `markup`, and the
+/// answers that were used as JSON, so that the runners of this module start from the same model
+/// without sending these requests again. The container is the element with the id `app`.
+pub fn first_page[Model, Msg, E](
+  model: Model,
+  first: Cmd[Msg],
+  update: fn(Model, Msg) -> (Model, Cmd[Msg]),
+  view: fn(Model) -> Unit does Page[Msg],
+  answer: fn(Request) -> Option[Response] does E,
+) -> FirstPage does E {
+  let mut used: Array[Answered] = []
+  let reading = fn(request: Request) -> Option[Response] does E {
+    if request.method != Get { return None }
+    let response = answer(request)
+    // An answer that cannot go into the page is left for the page to ask for, so that both sides
+    // end with the same model.
+    match response.and_then(fn(response) answers.recorded(request, response)) {
+      Some(recorded) => {
+        used = used.push(recorded)
+        response
+      }
+      None => None
+    }
+  }
+  let (model, _) = settle(model, first, update, reading)
+  FirstPage { content: markup.markup { view(model) }, answers: answers.script(used) }
+}
+
+/// `call`, which a server sends to its own API for the first page, with the headers `cookie` and
+/// `authorization` of `page`, the request for the page: so `Caller` of `std/remote` (PRG-22) sees
+/// whoever asked for the page, and the first page shows what that person may see.
+pub fn sent_by(page: Request, call: Request) -> Request {
+  let carried = page.headers.filter(fn(header) {
+    let name = header.name.to_lower()
+    name == "cookie" || name == "authorization"
+  })
+  let mut sent = call
+  for header in carried { sent = http.with_header(sent, header.name, header.value) }
+  sent
+}
+
+/// `model` after the commands whose answers the server wrote into the page, and the commands that
+/// are left. A page without them, as one from a server of files, gets `model` and `first` back.
+fn taken_over[Model, Msg](
+  model: Model,
+  first: Cmd[Msg],
+  update: fn(Model, Msg) -> (Model, Cmd[Msg]),
+) -> (Model, Array[Cmd[Msg]]) does IO {
+  settle(model, first, update, fn(request) take_answer(request).first())
+}
+
 /// Shows `view(model)` in the page and does `first`. Each message changes the model with
 /// `update`, the page is shown again, and the command that `update` gave runs in a task of its
 /// own, so that the page goes on while a request waits.
@@ -258,11 +363,12 @@ fn run_nodes[Model, Msg](
   update: fn(Model, Msg) -> (Model, Cmd[Msg]),
   view: fn(Model) -> Array[Html[Msg]],
 ) -> Unit does IO, Http, Async {
+  let (model, left) = taken_over(model, first, update)
   async.scope(fn(scope) {
     let mut current = model
     let mut page = view(current)
     show(page)
-    scope.start { answer_later(first) }
+    for cmd in left { scope.start { answer_later(cmd) } }
     // `next` waits until someone uses the page, or a command gives its message (`[FFI-12]`).
     while true {
       for message in next(page) {
@@ -304,13 +410,14 @@ pub fn run_page_subscribed[Model, Msg](
   view: fn(Model) -> Unit does Page[Msg],
   subscriptions: fn(Model) -> Array[Sub[Msg]],
 ) -> Unit does IO, Http, Async {
+  let (model, left) = taken_over(model, first, update)
   async.scope(fn(scope) {
     let handles: Channel[Channel[Unit]] = scope.channel(1)
     let mut open: Array[Open] = []
     let mut current = model
     let mut page = tree.nodes { view(current) }
     show(page)
-    scope.start { answer_later(first) }
+    for cmd in left { scope.start { answer_later(cmd) } }
     while true {
       open = keep_open(scope, handles, open, subscriptions(current))
       for message in next(page) {

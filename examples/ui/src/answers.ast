@@ -1,0 +1,136 @@
+/// The answers to the first calls of a page, which a server writes into the page as JSON, so that
+/// the script of the page takes them from there instead of sending the calls again.
+///
+/// A call is found by its whole request: method, URL, headers, and body. The page and the server
+/// run the same `update` from the same start, so the page asks for the same requests in the same
+/// order, and each recorded answer is used once, for the first request that is the same.
+
+import std/http with Header, Method, Request, Response
+import std/json
+
+/// One header, as JSON can carry it.
+pub type Field = { name: String, value: String } deriving (Eq, Debug, Codec)
+
+/// A request and the answer that the server gave to it.
+pub type Answered = {
+  method: String,
+  url: String,
+  headers: Array[Field],
+  body: String,
+  status: u16,
+  answer_headers: Array[Field],
+  answer: String,
+} deriving (Eq, Debug, Codec)
+
+/// The id of the element `script` with the answers.
+pub fn element_id() -> String { "ui-answers" }
+
+fn method_name(method: Method) -> String {
+  match method {
+    Get => "GET"
+    Head => "HEAD"
+    Post => "POST"
+    Put => "PUT"
+    Patch => "PATCH"
+    Delete => "DELETE"
+    Options => "OPTIONS"
+  }
+}
+
+fn fields(headers: Array[Header]) -> Array[Field] {
+  headers.map(fn(header) Field { name: header.name, value: header.value })
+}
+
+/// `request` with `response`, or `None` if a body is not text in UTF-8, which JSON cannot carry
+/// as text.
+pub fn recorded(request: Request, response: Response) -> Option[Answered] {
+  let (body, answer) = match (String.from_bytes(request.body), String.from_bytes(response.body)) {
+    (Some(body), Some(answer)) => (body, answer)
+    (None, _) | (_, None) => return None
+  }
+  Some(Answered {
+    method: method_name(request.method),
+    url: request.url,
+    headers: fields(request.headers),
+    body,
+    status: response.status,
+    answer_headers: fields(response.headers),
+    answer,
+  })
+}
+
+fn is_for(answered: Answered, request: Request) -> Bool {
+  answered.method == method_name(request.method)
+    && answered.url == request.url
+    && answered.headers == fields(request.headers)
+    && Some(answered.body) == String.from_bytes(request.body)
+}
+
+/// The response of the first answer in `answers` that is for `request`, and the answers without it.
+/// `take_answer` of `page.js` finds an answer in the page in the same way.
+pub fn take(answers: Array[Answered], request: Request) -> (Option[Response], Array[Answered]) {
+  match answers.position(fn(answered) is_for(answered, request)) {
+    None => (None, answers)
+    Some(position) => {
+      let found = answers[position]
+      let headers =
+        found.answer_headers.map(fn(field) Header { name: field.name, value: field.value })
+      let response = Response { status: found.status, headers, body: found.answer.to_bytes() }
+      let rest = answers.take(position).concat(answers.skip(position + 1))
+      (Some(response), rest)
+    }
+  }
+}
+
+/// The element `script` with `answers` as JSON, or nothing for none. Its text ends at the first
+/// `</script`, and `<!--` changes how it is read, so every `<` is written as `<`, which JSON
+/// reads as `<`; in JSON, `<` can only be inside a string.
+pub fn script(answers: Array[Answered]) -> String {
+  if answers.is_empty() { return "" }
+  let text = json.encode_text(answers).replace("<", "\\u003c")
+  "<script type=\"application/json\" id=\"${element_id()}\">${text}</script>"
+}
+
+/// The answers in the text of the element of `script`, or none if the text is empty or not theirs.
+pub fn read(text: String) -> Array[Answered] {
+  if text.is_empty() { return [] }
+  (try json.decode_text(text)).unwrap_or([])
+}
+
+fn get(url: String) -> Request { http.request(Get, url).with_header("api-version", "2") }
+
+fn ok(text: String) -> Response { http.response(200, text) }
+
+test "an answer is used once, for the request with the same method, URL, headers, and body" {
+  let tea = recorded(get("/api/list?q=tea"), ok("[1]")).expect("text")
+  let again = recorded(get("/api/list?q=tea"), ok("[2]")).expect("text")
+  let answers = [tea, again]
+  assert(take(answers, get("/api/list?q=cake")).0 == None)
+  assert(take(answers, http.request(Get, "/api/list?q=tea")).0 == None)
+  assert(take(answers, http.request(Post, "/api/list?q=tea")).0 == None)
+  let (first, rest) = take(answers, get("/api/list?q=tea"))
+  assert(first.map(fn(response) response.body) == Some("[1]".to_bytes()))
+  let (second, rest) = take(rest, get("/api/list?q=tea"))
+  assert(second.map(fn(response) response.body) == Some("[2]".to_bytes()))
+  assert(take(rest, get("/api/list?q=tea")).0 == None)
+}
+
+test "the script element cannot be ended or changed by what the answers hold" {
+  let evil = "</script><script>alert(1)</script><!--"
+  let answers = [recorded(get("/api/list"), ok("{\"title\":\"${evil}\"}")).expect("text")]
+  let written = script(answers)
+  let start = "<script type=\"application/json\" id=\"ui-answers\">"
+  assert(written.starts_with(start))
+  let inside =
+    written.strip_prefix(start).expect("the start").strip_suffix("</script>").expect("end")
+  assert(!inside.contains("<"))
+  assert(read(inside) == answers)
+  assert(script([]) == "")
+  assert(read("") == [])
+  assert(read("not json") == [])
+}
+
+test "a body that is not text in UTF-8 is not recorded" {
+  let bytes = Response { status: 200, headers: [], body: [255, 254] }
+  assert(recorded(get("/api/list"), bytes) == None)
+}

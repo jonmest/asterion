@@ -14,6 +14,10 @@ import forms
 import routes with Changes, Requests
 import storage with Store
 import ui
+import ui/answers
+import ui/markup
+import notes_web/view
+import first_page
 
 type FakeRoute = { url: String, status: u16, body: String, delay_ms: i64 }
   deriving (Eq, Debug)
@@ -190,6 +194,42 @@ test "the page's update loop runs against the real service in one process" {
   assert(model.draft_errors.title == Some("a note needs a title"))
   assert(model.problem == Some("there is no note 7"))
   assert(model.stats.map(fn(stats) stats.notes) == Some(1))
+}
+
+/// The text of `written` between `start` and the next `end`.
+fn between(written: String, start: String, end: String) -> String {
+  let after = written.split(start).get(1).unwrap_or("")
+  after.split(end).first().unwrap_or("")
+}
+
+// [PRG-23]
+test "the first page is the page's own view after its first calls, which it need not send again" {
+  let title = "</script><script>alert(1)</script>"
+  let written = service_alone {
+    let _ = Store.create(title, "<!-- a comment")
+    first_page.for_request(http.request(Get, "/"))
+  }
+  let stats = "<p class=\"stats\">1 note, 2 requests since the service started</p>"
+  assert(written.starts_with("<main id=\"app\"><div class=\"screen\"><h1>Notes</h1>${stats}"))
+  assert(written.contains("<h2>&lt;/script&gt;&lt;script&gt;alert(1)&lt;/script&gt;</h2>"))
+  assert(written.contains("<p>&lt;!-- a comment</p>"))
+  // The one `</script>` and the one `<script` are the element with the answers.
+  assert(written.split("</script>").len() == 2 && written.split("<script").len() == 2)
+  assert(!written.contains("<!--"))
+  // The page plays its start with the answers that are in it, and shows what the server showed.
+  let mut found = answers.read(between(written, "id=\"ui-answers\">", "</script>"))
+  assert(
+    found.map(fn(answered) answered.url) == ["/api/notes/list?query=%22%22", "/api/notes/stats"],
+  )
+  let (start, first) = app.start()
+  let (model, left) = ui.settle(start, first, app.update, fn(request) {
+    let (response, rest) = answers.take(found, request)
+    found = rest
+    response
+  })
+  assert(left.is_empty() && found.is_empty())
+  let shown = markup.markup { view.designed(None, model) }
+  assert(between(written, "<main id=\"app\">", "</main>") == shown)
 }
 
 fn status_of(request: Request) -> u16 does Store, Requests, Changes, Http, HttpParts, Async {

@@ -85,6 +85,8 @@ Every technical word we use, sorted by where you meet it.
 | **Element**, **attribute** | A part of a page, such as `p`, with what it holds inside; an attribute is a name and a value in its start tag, such as `class="note"` |
 | **Focus** | The one field or button of a page that gets what people type |
 | **Key** (of a list) | A text that says which item an element of a list shows, so that the page keeps the right element when the list changes |
+| **First page**, **take over** | The page as a server sends it, with the HTML of its view and its data already in it, so that people see it before its script runs. The script then *takes over* the elements that are there instead of making them again, as `ui.first_page` and `ui.run_page` of `examples/ui` do. Elsewhere called server-side rendering and hydration |
+| **Cache** | A copy of an answer that a browser or a server on the way keeps, to give it again without asking. `cache-control: no-store` says to keep none |
 | **Design** | A handler of `Ui` in `examples/ui`: it decides what the words of intent, such as a section or a field, look like on the page |
 | **Renderer** | In React, the part that turns components into something: the page, HTML text, or a value for a test |
 | **Immediate mode** | A way to build a user interface in which the program calls one function per element each time it draws, and keeps no tree of its own |

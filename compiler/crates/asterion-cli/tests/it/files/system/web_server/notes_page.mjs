@@ -1,6 +1,7 @@
 // Drives the notes page of `examples/notes_web` in headless Chrome over the DevTools protocol, with
 // no packages: two tabs, a form with two wrong fields, add, search, change, delete, live updates,
-// the service stopped and started again, and a console without errors. `notes_page.rs` builds the
+// the service stopped and started again, the first page that the service writes, and a console
+// without errors. `notes_page.rs` builds the
 // examples and runs it with these variables:
 //   CHROME   the browser
 //   SERVICE  `dist/main.js` of `examples/notes_api`
@@ -92,7 +93,7 @@ async function openTab(devtools, name) {
   });
   let last = 0;
   const waiting = new Map();
-  const tab = { name, problems: [], requests: [] };
+  const tab = { name, problems: [], requests: [], held: [] };
   socket.onmessage = (event) => {
     const message = JSON.parse(event.data);
     if (waiting.has(message.id)) {
@@ -106,6 +107,10 @@ async function openTab(devtools, name) {
       tab.problems.push(`exception: ${message.params.exceptionDetails.exception?.description}`);
     } else if (message.method === "Log.entryAdded" && message.params.entry.level === "error") {
       tab.problems.push(`log: ${message.params.entry.text} ${message.params.entry.url ?? ""}`);
+    } else if (message.method === "Page.javascriptDialogOpening") {
+      tab.problems.push(`dialog: ${message.params.message}`);
+    } else if (message.method === "Fetch.requestPaused") {
+      tab.held.push(message.params.requestId);
     } else if (message.method === "Network.requestWillBeSent") {
       const { method, url } = message.params.request;
       tab.requests.push(`${method} ${url.slice(base.length)}`);
@@ -133,6 +138,7 @@ async function openTab(devtools, name) {
   tab.text = () => tab.run(`return document.body.innerText`);
   tab.type = (scope, label, value) => tab.run(`h.type(h.field(${scope}, ${JSON.stringify(label)}), ${JSON.stringify(value)}); return 1`);
   tab.click = (scope, label) => tab.run(`h.button(${scope}, ${JSON.stringify(label)}).click(); return 1`);
+  tab.send = send;
   tab.close = () => socket.close();
   return tab;
 }
@@ -228,18 +234,64 @@ async function main() {
   }
   step("the service starts again: both tabs listen again and show a note added meanwhile");
 
+  await firstPage(devtools, a);
+
   const log = service.out.split("\n");
   check(log.some((line) => /^GET \/api\/notes\/list 200 \d+ms list request [0-9a-f]{16}$/.test(line)), `the log names the call and its request-id:\n${service.out}`);
   step(`the log of the service: ${log.find((line) => line.startsWith("GET /api/notes/list"))}`);
   // A stopped service gives these on purpose: the stream breaks, and listening again is refused.
   const expected = [/ERR_CONNECTION_REFUSED/, /ERR_INCOMPLETE_CHUNKED_ENCODING/, /ERR_EMPTY_RESPONSE/];
-  for (const tab of [a, b]) {
+  for (const tab of [a, b, c]) {
     const unexpected = tab.problems.filter((problem) => !expected.some((pattern) => pattern.test(problem)));
     check(unexpected.length === 0, `the console of ${tab.name}: ${unexpected.join("\n")}`);
   }
   step(`the consoles have no other errors (A ${a.problems.length} and B ${b.problems.length} from the stop)`);
   a.close();
   b.close();
+  c.close();
+}
+
+const EVIL = "</script><script>alert(1)</script>";
+let c;
+
+// The first page comes from the service with the notes in it. A third tab holds the script of the
+// page back, to see the page before the script runs and what the script then does with it.
+async function firstPage(devtools, a) {
+  await fetch(`${base}/api/notes/add`, { method: "POST", body: JSON.stringify({ input: { title: EVIL, text: "<!--" } }) });
+  const response = await fetch(`${base}/`);
+  const raw = await response.text();
+  const main = raw.slice(raw.indexOf('<main id="app">'), raw.indexOf("</main>"));
+  check(["Green tea", "Black coffee", "After"].every((title) => main.includes(`<h2>${title}</h2>`)), `the notes are in the HTML: ${main}`);
+  check(main.includes("&lt;/script&gt;&lt;script&gt;alert(1)&lt;/script&gt;") && !raw.includes(EVIL) && !raw.includes("<!--"), `the HTML escapes the title: ${raw}`);
+  check(raw.split("<script").length === 3, "the page has two script elements: the program, and the answers");
+  check(response.headers.get("cache-control") === "no-store", "no cache keeps the first page");
+  step("first page: GET / has the notes as HTML, escaped, and no cache keeps it");
+
+  c = await openTab(devtools, "C");
+  await c.send("Fetch.enable", { patterns: [{ urlPattern: "*/dist/main.js" }] });
+  await c.send("Page.navigate", { url: `${base}/` });
+  await until(() => c.held.length > 0, "the script held back");
+  await until(async () => (await c.titles()).length === 4, "the notes before the script");
+  const before = await c.run(`const all = [...document.querySelectorAll("#app *")];
+    all.forEach((node) => (node.seen = true));
+    h.field(h.form(), "Title").focus();
+    h.field(h.form(), "Title").value = "typed early";
+    return all.length`);
+  await fetch(`${base}/api/notes/add`, { method: "POST", body: JSON.stringify({ input: { title: "Between", text: "" } }) });
+  await c.send("Fetch.continueRequest", { requestId: c.held[0] });
+  await until(async () => (await c.titles()).includes("Between"), "the note added before the stream opened");
+  const after = await c.run(`const field = h.field(h.form(), "Title");
+    return { kept: [...document.querySelectorAll("#app *")].filter((node) => node.seen).length, value: field.value, focused: document.activeElement === field }`);
+  check(after.kept === before && after.value === "typed early" && after.focused, `the script takes over the elements: ${before} ${JSON.stringify(after)}`);
+  const opened = c.requests.findIndex((request) => request.includes("/api/notes/changes"));
+  const first = c.requests.slice(0, opened);
+  check(opened > 0 && !first.some((request) => /\/api\/notes\/(list|stats)/.test(request)), `no list or stats before the stream: ${c.requests}`);
+  step(`take over: all ${before} elements, the typed title, and the focus stay; no list or stats before the stream; a note added meanwhile shows`);
+
+  await a.type(FORM, "Title", "From A");
+  await a.click(FORM, "Add");
+  await until(async () => (await c.titles()).includes("From A"), "the note of A in C", 2000);
+  step("a note added in another tab appears in the tab that started from the first page");
 }
 
 try {

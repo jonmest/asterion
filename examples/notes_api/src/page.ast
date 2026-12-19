@@ -28,7 +28,8 @@ fn empty_main() -> String { "<main id=\"app\"></main>" }
 /// The answer for a request of the page, or `None` if the request is for the API. `folder` is
 /// where the page is, if the service was given one, and `read` gives the text of a file, or `None`
 /// if it cannot. `first_page` gives what replaces the empty `<main id="app">` of `index.html`: the
-/// page as HTML text, so that it is there before its script runs.
+/// page as HTML text, so that it is there before its script runs. Such a page holds the notes of
+/// the moment and of the person who asked, so no cache on the way may keep it.
 pub fn answer[E](
   folder: Option[String],
   request: Request,
@@ -54,12 +55,10 @@ pub fn answer[E](
   }
   match read(file) {
     Some(text) => {
-      let shown = if text.contains(empty_main()) {
-        text.replace(empty_main(), first_page())
-      } else {
-        text
-      }
-      Some(http.with_header(http.response(200, shown), "content-type", content_type))
+      let typed = fn(response) http.with_header(response, "content-type", content_type)
+      if !text.contains(empty_main()) { return Some(typed(http.response(200, text))) }
+      let filled = http.response(200, text.replace(empty_main(), first_page()))
+      Some(http.with_header(typed(filled), "cache-control", "no-store"))
     }
     None => {
       Some(missing("`${file}` is missing: build the page with `asterion build examples/notes_web`"))
@@ -108,6 +107,15 @@ test "the page and its scripts are served with their content type" {
     answer_without_page(folder, get("/dist/foreign-ui/page.js"), read).expect("the ui").status
       == 200,
   )
+}
+
+// [PRG-21]
+test "a page with the first page in it is kept by no cache, and a script may be" {
+  let read = from_table([("web/index.html", "<main id=\"app\"></main>"), ("web/dist/main.js", "")])
+  let index = answer(Some("web"), get("/"), read, written).expect("the page")
+  assert(index.header("cache-control") == Some("no-store"))
+  let script = answer_without_page(Some("web"), get("/dist/main.js"), read).expect("the program")
+  assert(script.header("cache-control") == None)
 }
 
 test "the API and other methods are not part of the page" {
