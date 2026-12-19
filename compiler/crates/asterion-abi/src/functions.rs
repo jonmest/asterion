@@ -123,6 +123,34 @@ macro_rules! with_runtime_functions {
             fn ast_is_whole_number(text) -> Word = IsWholeNumber;
             /// Whether text is a number with an optional fraction and exponent, as TYP-53 says.
             fn ast_is_decimal_number(text) -> Word = IsDecimalNumber;
+            /// An array with the elements of a list, whose links are the variant at position
+            /// `link`. `objects` is one if the elements are objects.
+            fn ast_array_from_list(list, link, objects) -> Word = ArrayFromList;
+            /// A copy of an array with an element added at the end.
+            fn ast_array_push(array, item, objects) -> Word = ArrayPush;
+            /// The same, but if nothing else refers to the array, the array itself changes, or moves
+            /// its elements to a larger one and keeps none. The caller then only lets go of it.
+            fn ast_array_push_owned(array, item, objects) -> Word = ArrayPushOwned;
+            /// The elements of one array, and then those of another, as a new array.
+            fn ast_array_concat(array, others, objects) -> Word = ArrayConcat;
+            /// The same, in place, as `ast_array_push_owned`.
+            fn ast_array_concat_owned(array, others, objects) -> Word = ArrayConcatOwned;
+            /// A copy of an array with another element at a position, which the caller checked.
+            fn ast_array_with(array, position, item) -> Word = ArrayWith;
+            /// The same, in place, as `ast_array_push_owned`.
+            fn ast_array_with_owned(array, position, item) -> Word = ArrayWithOwned;
+            /// A copy of an array with its elements in the opposite order.
+            fn ast_array_reverse(array) -> Word = ArrayReverse;
+            /// The elements from `from` up to, but not including, `to`, as a new array.
+            fn ast_array_slice(array, from, to) -> Word = ArraySlice;
+            /// The first `count` elements, or all if there are fewer, as a new array.
+            fn ast_array_take(array, count) -> Word = ArrayTake;
+            /// The same, in place, as `ast_array_push_owned`.
+            fn ast_array_take_owned(array, count) -> Word = ArrayTakeOwned;
+            /// A copy of an array, ordered by a closure that takes two elements and gives back an
+            /// `Ordering`, whose variant `Greater` is at position `greater`. Equal elements keep
+            /// their order.
+            fn ast_array_sort_by(array, compare, greater) -> Word = ArraySortBy;
         }
     };
 }

@@ -77,14 +77,15 @@ impl Kind {
 }
 
 /// The second word of an object: its kind in bits 0 to 7, the number of its variant in bits 16 to
-/// 31, and the number of its fields in bits 32 to 63.
+/// 31, and the number of its fields, or the room of an array, in bits 32 to 63.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Shape {
     /// What kind of object it is.
     pub kind: Kind,
     /// The position of the variant in its type, counted from zero, or zero.
     pub tag: u16,
-    /// How many fields it has. Zero for text and arrays.
+    /// How many fields it has. Zero for text. For an array, how many elements it has room for,
+    /// which is at least its length.
     pub fields: u32,
 }
 

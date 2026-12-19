@@ -5,7 +5,7 @@ use std::cmp::Ordering;
 
 use asterion_abi::{Kind, NumberType};
 
-use crate::{console, failure, numbers, objects, text};
+use crate::{arrays, console, failure, lists, numbers, objects, text};
 
 pub(crate) extern "C" fn ast_alloc(bytes: u64) -> u64 {
     objects::allocate(bytes)
@@ -235,4 +235,50 @@ pub(crate) extern "C" fn ast_is_whole_number(text: u64) -> u64 {
 
 pub(crate) extern "C" fn ast_is_decimal_number(text: u64) -> u64 {
     text::is_decimal_number(text)
+pub(crate) extern "C" fn ast_array_from_list(list: u64, link: u64, objects: u64) -> u64 {
+    lists::to_array(list, link, objects)
+}
+
+pub(crate) extern "C" fn ast_array_push(array: u64, item: u64, objects: u64) -> u64 {
+    arrays::push(array, item, objects)
+}
+
+pub(crate) extern "C" fn ast_array_push_owned(array: u64, item: u64, objects: u64) -> u64 {
+    arrays::push_owned(array, item, objects)
+}
+
+pub(crate) extern "C" fn ast_array_concat(array: u64, others: u64, objects: u64) -> u64 {
+    arrays::concat(array, others, objects)
+}
+
+pub(crate) extern "C" fn ast_array_concat_owned(array: u64, others: u64, objects: u64) -> u64 {
+    arrays::concat_owned(array, others, objects)
+}
+
+pub(crate) extern "C" fn ast_array_with(array: u64, position: u64, item: u64) -> u64 {
+    arrays::with(array, position, item)
+}
+
+pub(crate) extern "C" fn ast_array_with_owned(array: u64, position: u64, item: u64) -> u64 {
+    arrays::with_owned(array, position, item)
+}
+
+pub(crate) extern "C" fn ast_array_reverse(array: u64) -> u64 {
+    arrays::reverse(array)
+}
+
+pub(crate) extern "C" fn ast_array_slice(array: u64, from: u64, to: u64) -> u64 {
+    arrays::slice(array, from, to)
+}
+
+pub(crate) extern "C" fn ast_array_take(array: u64, count: u64) -> u64 {
+    arrays::take(array, count)
+}
+
+pub(crate) extern "C" fn ast_array_take_owned(array: u64, count: u64) -> u64 {
+    arrays::take_owned(array, count)
+}
+
+pub(crate) extern "C" fn ast_array_sort_by(array: u64, compare: u64, greater: u64) -> u64 {
+    arrays::sort_by(array, compare, greater)
 }
