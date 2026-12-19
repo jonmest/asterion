@@ -1,0 +1,18 @@
+---
+source: crates/asterion-compile/tests/it/remote.rs
+expression: report(CALL_TYPE)
+---
+
+type Note = { id: i32, title: String }
+effect Notes { fn add(note: Note) -> i32 } deriving (Remote)
+=> 3:29 error[PRG-20] `Note` cannot be sent in a call of `Notes`: it does not implement `Eq`, `Debug`, `Encode`, and `Decode`
+   at `Note`
+   label at 2:6: write `deriving (Eq, Debug, Codec)` here
+   at `Note`
+
+type Note = { id: i32, title: String } deriving (Eq)
+effect Notes { fn add(note: Note) -> i32 } deriving (Remote)
+=> 2:29 error[PRG-20] `Note` cannot be sent in a call of `Notes`: it does not implement `Debug`, `Encode`, and `Decode`
+   at `Note`
+   label at 1:6: write `deriving (Eq, Debug, Codec)` here
+   at `Note`

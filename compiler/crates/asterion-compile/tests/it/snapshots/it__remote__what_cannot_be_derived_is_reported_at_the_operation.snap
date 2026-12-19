@@ -80,35 +80,28 @@ effect Notes {
 
 type Note = { title: String }
 effect Notes { fn add(note: Note) -> i32 } deriving (Remote)
-=> 2:23 error[TYP-25] `Note` does not implement `Eq`
-   at `note`
-   note: a call of `Notes` carries this type, so it needs `Eq`, `Debug`, `Encode`, and `Decode`; write `deriving (Eq, Debug, Codec)` after it
-=> 2:23 error[TYP-25] `Note` does not implement `Debug`
-   at `note`
-   note: a call of `Notes` carries this type, so it needs `Eq`, `Debug`, `Encode`, and `Decode`; write `deriving (Eq, Debug, Codec)` after it
-=> 2:23 error[TYP-25] `Note` does not implement `Encode`
-   at `note`
-   note: a call of `Notes` carries this type, so it needs `Eq`, `Debug`, `Encode`, and `Decode`; write `deriving (Eq, Debug, Codec)` after it
-=> 2:23 error[TYP-25] `Note` does not implement `Decode`
-   at `note`
-   note: a call of `Notes` carries this type, so it needs `Eq`, `Debug`, `Encode`, and `Decode`; write `deriving (Eq, Debug, Codec)` after it
+=> 2:29 error[PRG-20] `Note` cannot be sent in a call of `Notes`: it does not implement `Eq`, `Debug`, `Encode`, and `Decode`
+   at `Note`
+   label at 1:6: write `deriving (Eq, Debug, Codec)` here
+   at `Note`
 
 type Note = { title: String } deriving (Encode)
 effect Notes { fn latest() -> Note } deriving (Remote)
-=> 2:31 error[TYP-20] `Note` does not implement `Decode`
+=> 2:31 error[PRG-20] `Note` cannot be sent in an answer of `Notes`: it does not implement `Decode`
    at `Note`
-   note: an answer of `Notes` carries this type, so it needs `Encode` and `Decode`; write `deriving (Codec)` after it
+   label at 1:6: write `deriving (Encode, Decode)` here
+   at `Note`
 
 type Problem = | Missing
 effect Notes { fn remove(id: i32) -> Unit does Fail[Problem] } deriving (Remote)
-=> 2:38 error[TYP-20] `Problem` does not implement `Decode`
-   at `Unit does Fail[Problem]`
-   note: an answer of `Notes` carries this type, so it needs `Encode` and `Decode`; write `deriving (Codec)` after it
-=> 2:38 error[TYP-20] `Problem` does not implement `Encode`
-   at `Unit does Fail[Problem]`
-   note: an answer of `Notes` carries this type, so it needs `Encode` and `Decode`; write `deriving (Codec)` after it
+=> 2:53 error[PRG-20] `Problem` cannot be sent in an answer of `Notes`: it does not implement `Encode` and `Decode`
+   at `Problem`
+   label at 1:6: write `deriving (Codec)` here
+   at `Problem`
 
 effect Notes { fn count() -> i32 } deriving (Remote)
 type NotesCall = | Count
 => 2:6 error[MOD-29] this module already has something called `NotesCall`
    at `NotesCall`
+   label at 1:46: the first one
+   at `Remote`

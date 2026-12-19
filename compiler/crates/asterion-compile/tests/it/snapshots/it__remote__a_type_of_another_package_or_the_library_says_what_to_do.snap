@@ -1,0 +1,20 @@
+---
+source: crates/asterion-compile/tests/it/remote.rs
+expression: "format!(\"{library}{dependency}\")"
+---
+
+effect Notes { fn get(id: i32) -> Result[i32, String] } deriving (Remote)
+=> 2:35 error[PRG-20] `Result[i32, String]` cannot be sent in an answer of `Notes`: it does not implement `Encode` and `Decode`
+   at `Result[i32, String]`
+   note: an operation that can fail is written `-> T does Fail[X]`, where `T` is the result and `X` is the failure; both need `Encode` and `Decode`
+
+
+import model with Note
+
+effect Notes { fn add(note: Note) -> i32 } deriving (Remote)
+----
+pub type Note = { id: i32 }
+
+=> 4:29 error[PRG-20] `Note` cannot be sent in a call of `Notes`: it does not implement `Eq`, `Debug`, `Encode`, and `Decode`
+   at `Note`
+   note: `Note` is declared in another package; write the implementation there, or write a type of your own with `deriving (Eq, Debug, Codec)` and use it

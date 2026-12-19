@@ -1,0 +1,29 @@
+---
+source: crates/asterion-compile/tests/it/remote.rs
+expression: report(NESTED_TYPES)
+---
+
+type Note = { id: i32 }
+effect Notes { fn a(items: Array[Note]) -> Unit } deriving (Remote)
+=> 3:28 error[PRG-20] `Note` cannot be sent in a call of `Notes`: it does not implement `Eq`, `Debug`, `Encode`, and `Decode`
+   at `Array[Note]`
+   label at 2:6: write `deriving (Eq, Debug, Codec)` here
+   at `Note`
+   note: the path to `Note` is `Array[Note]` -> element -> `Note`
+
+type Note = { id: i32 }
+effect Notes { fn b(item: Option[Note]) -> Unit } deriving (Remote)
+=> 2:27 error[PRG-20] `Note` cannot be sent in a call of `Notes`: it does not implement `Eq`, `Debug`, `Encode`, and `Decode`
+   at `Option[Note]`
+   label at 1:6: write `deriving (Eq, Debug, Codec)` here
+   at `Note`
+   note: the path to `Note` is `Option[Note]` -> variant `Some` -> value 1 -> `Note`
+
+type Note = { id: i32 }
+type Wrapper = { note: Note }
+effect Notes { fn add(wrapper: Wrapper) -> i32 } deriving (Remote)
+=> 3:32 error[PRG-20] `Note` cannot be sent in a call of `Notes`: it does not implement `Eq`, `Debug`, `Encode`, and `Decode`
+   at `Wrapper`
+   label at 1:6: write `deriving (Eq, Debug, Codec)` here
+   at `Note`
+   note: the path to `Note` is `Wrapper` -> field `note` -> `Note`

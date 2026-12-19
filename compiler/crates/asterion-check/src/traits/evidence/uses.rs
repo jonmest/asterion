@@ -4,7 +4,7 @@ use std::mem;
 
 use asterion_diag::Report;
 use asterion_resolve::{
-    Argument, BinaryOperator, Expr, ExprId, Item, PackageId, Primitive, Signature, SignatureKind,
+    Argument, BinaryOperator, Expr, ExprId, PackageId, Primitive, Signature, SignatureKind,
 };
 use asterion_span::{ItemId, NodeId, Symbol, UnorderedMap, UnorderedSet};
 use asterion_spec::SpecRule;
@@ -375,7 +375,7 @@ impl Checker<'_, '_> {
             | Ty::Variable(_)
             | Ty::Error(_) => self.what_needs(used.item, signature, need, of),
         };
-        Some(match remote_needs(own, self).or(note) {
+        Some(match note {
             Some(note) => report.note(note),
             None => report,
         })
@@ -444,23 +444,4 @@ impl Checker<'_, '_> {
             "write `{free}: {of}` and `{name}: {by}[{item} = {free}]` where `{name}` is declared"
         ))
     }
-}
-
-/// What a type needs that a call or an answer of a `Remote` effect carries, for the code that
-/// `deriving (Remote)` wrote, which has no code of the person to point at (PRG-20). The type of the
-/// calls derives `Eq` and `Debug` as well, so its fields need them.
-fn remote_needs(own: Option<&Item>, checker: &Checker<'_, '_>) -> Option<String> {
-    let item = own?;
-    let effect = checker.text(item.written_for?.name);
-    Some(if item.is_derived {
-        format!(
-            "a call of `{effect}` carries this type, so it needs `Eq`, `Debug`, `Encode`, and \
-             `Decode`; write `deriving (Eq, Debug, Codec)` after it"
-        )
-    } else {
-        format!(
-            "an answer of `{effect}` carries this type, so it needs `Encode` and `Decode`; write \
-             `deriving (Codec)` after it"
-        )
-    })
 }

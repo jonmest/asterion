@@ -1,0 +1,15 @@
+---
+source: crates/asterion-compile/tests/it/remote.rs
+expression: report(SEVERAL_OPERATIONS)
+---
+
+type Note = { id: i32 }
+effect Notes {
+  fn add(note: Note) -> i32
+  fn update(id: i32, note: Note) -> Unit
+  fn list() -> Array[Note]
+} deriving (Remote)
+=> 4:16 error[PRG-20] `Note` cannot be sent in a call of `Notes`: it does not implement `Eq`, `Debug`, `Encode`, and `Decode`
+   at `Note`
+   label at 2:6: write `deriving (Eq, Debug, Codec)` here
+   at `Note`

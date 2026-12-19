@@ -7,7 +7,7 @@ use asterion_syntax::ast::{self, AstNode};
 use asterion_syntax::{SyntaxElement, SyntaxKind, SyntaxNode, SyntaxToken};
 
 use crate::lowering::Lowering;
-use crate::signature::SignatureKind;
+use crate::signature::{Operation as SignatureOperation, SignatureKind};
 
 /// The name after `deriving` that an effect can have.
 const REMOTE: &str = "Remote";
@@ -187,6 +187,54 @@ fn failures(row: &ast::Row) -> Failures {
         [only] if is_failure(only) => Failures::One,
         all if all.iter().all(is_failure) => Failures::Several,
         _ => Failures::Others,
+    }
+}
+
+/// Checks the deriving of an effect and its operations, and marks the ones that `deriving (Remote)`
+/// sends (PRG-20).
+pub(crate) fn effect_operations(
+    lowering: &mut Lowering<'_>,
+    effect: &ast::Effect,
+) -> Vec<SignatureOperation> {
+    lowering.check_deriving(effect);
+    let mut operations = lowering.operations(effect.members());
+    mark_remote(lowering, effect, &mut operations);
+    operations
+}
+
+/// The trait after `deriving` as it is written, without comments or spaces, such as `Codec` or
+/// `Decode(parse)`.
+pub(crate) fn written_derived(derived: &ast::DerivedTrait) -> String {
+    let name = derived.name().map_or_else(String::new, |name| {
+        let tokens = asterion_syntax::descendant_tokens(name.syntax());
+        let tokens = tokens.filter(|token| !token.kind().is_trivia());
+        tokens.map(|token| token.text().to_owned()).collect()
+    });
+    match derived.function() {
+        Some(function) => format!("{name}({})", function.text()),
+        None => name,
+    }
+}
+
+/// Marks the operations that `deriving (Remote)` sends, so the checker asks for their traits instead
+/// of the errors in the written code (PRG-20).
+pub(crate) fn mark_remote(
+    lowering: &mut Lowering<'_>,
+    effect: &ast::Effect,
+    found: &mut [SignatureOperation],
+) {
+    let is_remote = remote_after_deriving(effect).is_some()
+        && effect.generics().is_none()
+        && !lowering.has_syntax_error();
+    if !is_remote {
+        return;
+    }
+    let sent = operations(effect);
+    for operation in found {
+        let name = lowering.text(operation.name);
+        operation.remote = sent
+            .iter()
+            .any(|other| other.is_sent() && other.name.text() == name);
     }
 }
 

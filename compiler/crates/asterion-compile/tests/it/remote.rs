@@ -3,6 +3,7 @@
 use std::fmt::Write;
 use std::ops::Range;
 
+use asterion_compile::{Compilation, Dependency, Origin, Package, Source, Used};
 use asterion_diag::Location;
 use insta::assert_snapshot;
 
@@ -13,35 +14,90 @@ fn report(cases: &str) -> String {
     let mut report = String::new();
     for case in cases.trim_end_matches('\n').split("\n----\n") {
         let compilation = program::compile(case);
-        writeln!(report, "{case}").unwrap();
-        for diagnostic in &compilation.diagnostics {
-            let problem = diagnostic.report();
-            let span = match problem.location() {
+        write_report(&mut report, case, &compilation);
+    }
+    report
+}
+
+fn write_report(report: &mut String, case: &str, compilation: &Compilation) {
+    writeln!(report, "{case}").unwrap();
+    for diagnostic in &compilation.diagnostics {
+        let problem = diagnostic.report();
+        let span = match problem.location() {
+            Location::Text(span) => span,
+            Location::Node(anchor) => compilation.find(anchor).unwrap(),
+        };
+        let file = &compilation.files[span.file];
+        let place = file.line_column(span.range.start());
+        let code = file.text().get(Range::<usize>::from(span.range)).unwrap();
+        let rule = problem
+            .rule()
+            .map(|rule| rule.to_string())
+            .unwrap_or_default();
+        let severity = diagnostic.severity();
+        let message = problem.message();
+        writeln!(
+            report,
+            "=> {}:{} {severity}[{rule}] {message}",
+            place.line, place.column
+        )
+        .unwrap();
+        writeln!(report, "   at `{code}`").unwrap();
+        for label in problem.labels() {
+            let span = match label.location {
                 Location::Text(span) => span,
                 Location::Node(anchor) => compilation.find(anchor).unwrap(),
             };
             let file = &compilation.files[span.file];
             let place = file.line_column(span.range.start());
             let code = file.text().get(Range::<usize>::from(span.range)).unwrap();
-            let rule = problem
-                .rule()
-                .map(|rule| rule.to_string())
-                .unwrap_or_default();
-            let severity = diagnostic.severity();
-            let message = problem.message();
             writeln!(
                 report,
-                "=> {}:{} {severity}[{rule}] {message}",
-                place.line, place.column
+                "   label at {}:{}: {}",
+                place.line, place.column, label.message
             )
             .unwrap();
             writeln!(report, "   at `{code}`").unwrap();
-            for note in problem.notes() {
-                writeln!(report, "   note: {note}").unwrap();
-            }
         }
-        writeln!(report).unwrap();
+        for note in problem.notes() {
+            writeln!(report, "   note: {note}").unwrap();
+        }
     }
+    writeln!(report).unwrap();
+}
+
+/// The cases in `program` and `dependency`, where `program` imports the type of `dependency`.
+fn report_dependency(program_text: &str, dependency_text: &str) -> String {
+    let source = |module: &str, text: &str| Source {
+        path: format!("{module}.ast"),
+        module: module.to_owned(),
+        text: text.to_owned(),
+        origin: Origin::Source,
+    };
+    let main = Package {
+        name: Some("shop".to_owned()),
+        line: None,
+        dependencies: vec![Dependency {
+            name: "model".to_owned(),
+            package: 1,
+            used: Used::Everywhere,
+        }],
+        layers: Vec::new(),
+        offers: Vec::new(),
+        sources: vec![source("main", program_text)],
+    };
+    let model = Package {
+        name: Some("model".to_owned()),
+        line: None,
+        dependencies: Vec::new(),
+        layers: Vec::new(),
+        offers: Vec::new(),
+        sources: vec![source("lib", dependency_text)],
+    };
+    let compilation = program::compile_packages(vec![main, model]);
+    let mut report = String::new();
+    let case = format!("{program_text}----\n{dependency_text}");
+    write_report(&mut report, &case, &compilation);
     report
 }
 
@@ -150,4 +206,86 @@ fn now() -> i64 does Clock {
 fn derived_declarations_need_no_import_and_do_not_clash() {
     let compilation = program::compile(VALID);
     assert_eq!(program::problems(&compilation), Vec::<String>::new());
+}
+
+const CALL_TYPE: &str = r"
+type Note = { id: i32, title: String }
+effect Notes { fn add(note: Note) -> i32 } deriving (Remote)
+----
+type Note = { id: i32, title: String } deriving (Eq)
+effect Notes { fn add(note: Note) -> i32 } deriving (Remote)
+";
+
+// [PRG-20]
+#[test]
+fn a_type_of_a_call_is_reported_once_and_its_fix_names_all_derived_traits() {
+    assert_snapshot!(report(CALL_TYPE));
+}
+
+const ANSWER_TYPE: &str = r"
+type Note = { id: i32, title: String }
+type Problem = | Missing
+effect Notes { fn get(id: i32) -> Note does Fail[Problem] } deriving (Remote)
+----
+type Note = { id: i32, title: String } deriving (Encode)
+effect Notes { fn latest() -> Note } deriving (Remote)
+";
+
+// [PRG-20]
+#[test]
+fn a_type_of_a_result_or_a_failure_is_reported_once() {
+    assert_snapshot!(report(ANSWER_TYPE));
+}
+
+const SEVERAL_OPERATIONS: &str = r"
+type Note = { id: i32 }
+effect Notes {
+  fn add(note: Note) -> i32
+  fn update(id: i32, note: Note) -> Unit
+  fn list() -> Array[Note]
+} deriving (Remote)
+";
+
+// [PRG-20]
+#[test]
+fn a_type_of_several_operations_is_reported_at_its_first_use() {
+    assert_snapshot!(report(SEVERAL_OPERATIONS));
+}
+
+const LIBRARY_TYPE: &str = r"
+effect Notes { fn get(id: i32) -> Result[i32, String] } deriving (Remote)
+";
+
+const DEPENDENCY_PROGRAM: &str = r"
+import model with Note
+
+effect Notes { fn add(note: Note) -> i32 } deriving (Remote)
+";
+
+const DEPENDENCY_TYPE: &str = "pub type Note = { id: i32 }\n";
+
+// [PRG-20]
+#[test]
+fn a_type_of_another_package_or_the_library_says_what_to_do() {
+    let library = report(LIBRARY_TYPE);
+    let dependency = report_dependency(DEPENDENCY_PROGRAM, DEPENDENCY_TYPE);
+    assert_snapshot!(format!("{library}{dependency}"));
+}
+
+const NESTED_TYPES: &str = r"
+type Note = { id: i32 }
+effect Notes { fn a(items: Array[Note]) -> Unit } deriving (Remote)
+----
+type Note = { id: i32 }
+effect Notes { fn b(item: Option[Note]) -> Unit } deriving (Remote)
+----
+type Note = { id: i32 }
+type Wrapper = { note: Note }
+effect Notes { fn add(wrapper: Wrapper) -> i32 } deriving (Remote)
+";
+
+// [PRG-20]
+#[test]
+fn a_nested_type_is_reported_at_the_innermost_type_with_its_path() {
+    assert_snapshot!(report(NESTED_TYPES));
 }

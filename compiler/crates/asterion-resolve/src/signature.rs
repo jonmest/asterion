@@ -8,7 +8,7 @@ use asterion_syntax::ast::{self, AstNode};
 
 use crate::code::tree::Located;
 use crate::derive;
-use crate::lowering::Lowering;
+use crate::lowering::{self, Lowering};
 use crate::modules::item_tree::Visibility;
 use crate::modules::names::Names;
 use crate::source_map::{Declaration, Member, Parent};
@@ -155,6 +155,8 @@ pub struct Operation {
     pub function: FunctionSignature,
     /// Its place.
     pub node: NodeId,
+    /// Whether `deriving (Remote)` sends this operation, so its types need to be sent (PRG-20).
+    pub remote: bool,
 }
 
 /// A parameter of a function.
@@ -221,6 +223,8 @@ pub struct Derived {
     pub function: Option<Symbol>,
     /// Its place.
     pub node: NodeId,
+    /// The trait as it is written, such as `Codec` or `Decode(parse)`, for advice.
+    pub written: Symbol,
 }
 
 /// Resolves the signature of a declaration. `syntax_error` is the proof that the parser reported
@@ -249,8 +253,7 @@ pub fn signature(
             SignatureKind::EffectName(lowering.optional_row(item.alias().as_ref()))
         }
         ast::Item::Effect(item) => {
-            lowering.check_deriving(item);
-            SignatureKind::Effect(lowering.operations(item.members()))
+            SignatureKind::Effect(derive::remote_rules::effect_operations(&mut lowering, item))
         }
         ast::Item::Trait(item) => {
             lowering.check_members(item.members());
@@ -337,7 +340,9 @@ impl Lowering<'_> {
 
     /// The type after `->`. Without one, the person is told what to write.
     fn result_type(&mut self, function: &ast::Fn) -> TypeId {
-        if function.return_type().is_some() || has_token(function.syntax(), SyntaxKind::Arrow) {
+        if function.return_type().is_some()
+            || lowering::has_token(function.syntax(), SyntaxKind::Arrow)
+        {
             return self.optional_type(function.return_type().as_ref(), NodeId::ROOT);
         }
         let message = match types::of_result(function) {
@@ -354,7 +359,7 @@ impl Lowering<'_> {
 
     /// The type of a top-level `let`. Without one, the person is told what to write.
     fn constant_type(&mut self, item: &ast::Const) -> TypeId {
-        if item.annotation().is_some() || has_token(item.syntax(), SyntaxKind::Colon) {
+        if item.annotation().is_some() || lowering::has_token(item.syntax(), SyntaxKind::Colon) {
             return self.optional_type(item.annotation().as_ref(), NodeId::ROOT);
         }
         let name = item.name();
@@ -480,6 +485,7 @@ impl Lowering<'_> {
 
     fn derived(&mut self, derived: &ast::DerivedTrait) -> Derived {
         let node = self.node(derived.syntax().clone());
+        let symbols = self.names.program.symbols;
         Derived {
             of: match derived.name() {
                 Some(name) => self.trait_after_deriving(&name, None),
@@ -487,11 +493,7 @@ impl Lowering<'_> {
             },
             function: derived.function().map(|name| self.symbol(&name)),
             node,
+            written: symbols.intern(&derive::remote_rules::written_derived(derived)),
         }
     }
-}
-
-/// Whether `node` has `kind` as a token. Then the parser reported what is wrong after it.
-fn has_token(node: &asterion_syntax::SyntaxNode, kind: SyntaxKind) -> bool {
-    asterion_syntax::child_tokens(node).any(|token| token.kind() == kind)
 }

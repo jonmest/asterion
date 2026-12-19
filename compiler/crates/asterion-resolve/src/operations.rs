@@ -34,6 +34,7 @@ impl Lowering<'_> {
                 generics,
                 function: self.function(function, &Parent::File),
                 node: self.node(name),
+                remote: false,
             });
         }
         operations

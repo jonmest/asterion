@@ -1,0 +1,23 @@
+---
+source: crates/asterion-compile/tests/it/remote.rs
+expression: report(ANSWER_TYPE)
+---
+
+type Note = { id: i32, title: String }
+type Problem = | Missing
+effect Notes { fn get(id: i32) -> Note does Fail[Problem] } deriving (Remote)
+=> 4:35 error[PRG-20] `Note` cannot be sent in an answer of `Notes`: it does not implement `Encode` and `Decode`
+   at `Note`
+   label at 2:6: write `deriving (Codec)` here
+   at `Note`
+=> 4:50 error[PRG-20] `Problem` cannot be sent in an answer of `Notes`: it does not implement `Encode` and `Decode`
+   at `Problem`
+   label at 3:6: write `deriving (Codec)` here
+   at `Problem`
+
+type Note = { id: i32, title: String } deriving (Encode)
+effect Notes { fn latest() -> Note } deriving (Remote)
+=> 2:31 error[PRG-20] `Note` cannot be sent in an answer of `Notes`: it does not implement `Decode`
+   at `Note`
+   label at 1:6: write `deriving (Encode, Decode)` here
+   at `Note`

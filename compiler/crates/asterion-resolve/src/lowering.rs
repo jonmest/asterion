@@ -19,6 +19,14 @@ use crate::signature::Binding;
 use crate::source_map::{Declaration, Numbers, Parent};
 use crate::types::{ParamId, TypeId, TypeRef};
 
+/// Whether `node` has `kind` as a token. Then the parser reported what is wrong after it.
+pub(crate) fn has_token(
+    node: &asterion_syntax::SyntaxNode,
+    kind: asterion_syntax::SyntaxKind,
+) -> bool {
+    asterion_syntax::child_tokens(node).any(|token| token.kind() == kind)
+}
+
 /// The type that has a trait.
 pub(crate) const SELF_TYPE: &str = "Self";
 

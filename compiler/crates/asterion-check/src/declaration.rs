@@ -15,6 +15,7 @@ use crate::code::effects::generics;
 use crate::context::Context;
 use crate::program::foreign;
 use crate::traits::calls::Within;
+use crate::traits::evidence::remote;
 use crate::traits::{bounds, declared, functions, implementations, named, required};
 use crate::types::parameters;
 use crate::types::ty::{self, Ty, TyId, Types};
@@ -321,6 +322,7 @@ fn check_operations(
         for operation in operations {
             check_operation(item, operation, context, diagnostics);
         }
+        remote::check(item, signature, *context, diagnostics);
     }
     let all = generics::all_generics(signature);
     for (position, generic) in all.iter().enumerate().skip(signature.generics.len()) {
