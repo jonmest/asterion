@@ -26,5 +26,8 @@ pub use tree::{
     Arithmetic, Arm, Body, Clause, Comparison, Effects, Expr, ExprId, Failure, Field, Function,
     Handler, Literal, LoopId, PatternId, Program, Return, Start, Step, Test, Variable, VariableId,
 };
-pub use ty::{Associated, Float, Integer, Number, Ty};
+pub use ty::{
+    Associated, Declared, Definition, EffectDeclaration, FieldType, Float, FunctionType, Integer,
+    Number, OperationType, Ty, TypeDeclaration, VariantType,
+};
 pub use used::{Entry, Reach, ReachedFrom};

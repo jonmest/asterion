@@ -9,7 +9,7 @@ use crate::built_in::BuiltIn;
 use crate::foreign::Foreign;
 use crate::pattern::Pattern;
 use crate::traits::{Evidence, Implementation, Need, Trait, Used};
-use crate::ty::{Float, Integer, Number, Ty};
+use crate::ty::{Declared, Float, Integer, Number, Ty};
 
 /// An expression in a [`Body`].
 pub type ExprId = ArenaIndex<Expr>;
@@ -41,6 +41,8 @@ pub struct Program {
     pub async_effect: Option<ItemId>,
     /// The system effects whose real handler in `main` waits (PRG-11, PRG-13, PRG-16).
     pub waiting_effects: Vec<ItemId>,
+    /// What the declarations say about types, for targets that lay out values in memory.
+    pub declared: Declared,
 }
 
 /// How a program starts.

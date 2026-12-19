@@ -284,3 +284,97 @@ impl Number {
         }
     }
 }
+
+/// What the declarations of a program say about types. The native target needs it to lay out values
+/// in memory, and to know which values are objects.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Declared {
+    /// The types of all functions, also of those in traits that have no code.
+    pub functions: Vec<FunctionType>,
+    /// All records, sum types, and `opaque` types.
+    pub types: Vec<TypeDeclaration>,
+    /// All effects.
+    pub effects: Vec<EffectDeclaration>,
+}
+
+/// The types of the parameters and the result of a function.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FunctionType {
+    /// The function.
+    pub id: ItemId,
+    /// The names of its type parameters, as [`Ty::Parameter`] uses them. Those of the trait or
+    /// implementation around it come first.
+    pub type_parameters: Vec<String>,
+    /// The types of its parameters.
+    pub parameters: Box<[Ty]>,
+    /// The type of its result.
+    pub result: Ty,
+}
+
+/// A record, a sum type, or an `opaque` type.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TypeDeclaration {
+    /// What [`Ty::Named`] refers to.
+    pub id: ItemId,
+    /// Its name.
+    pub name: String,
+    /// The names of its type parameters, as [`Ty::Parameter`] uses them.
+    pub type_parameters: Vec<String>,
+    /// What its values contain.
+    pub definition: Definition,
+}
+
+/// What the values of a declared type contain.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Definition {
+    /// A record, with its fields in the order of the declaration.
+    Record(Box<[FieldType]>),
+    /// A sum type, with its variants in the order of the declaration.
+    Sum(Box<[VariantType]>),
+    /// An `opaque` type that wraps another, and looks the same while the program runs (MOD-16).
+    Wrapper(Ty),
+}
+
+/// A field of a record or of a variant.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FieldType {
+    /// Its name. Fields without a name are called `_0`, `_1`, and so on.
+    pub name: String,
+    /// Its type.
+    pub ty: Ty,
+}
+
+/// A variant of a sum type.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VariantType {
+    /// Its name.
+    pub name: String,
+    /// Its fields, in the order of the declaration.
+    pub fields: Box<[FieldType]>,
+}
+
+/// An effect and its operations.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EffectDeclaration {
+    /// What [`Ty::Effect`] refers to.
+    pub id: ItemId,
+    /// Its name.
+    pub name: String,
+    /// The names of its type parameters.
+    pub type_parameters: Vec<String>,
+    /// Its operations, in the order of the declaration.
+    pub operations: Box<[OperationType]>,
+}
+
+/// The types of an operation of an effect.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OperationType {
+    /// Its name.
+    pub name: String,
+    /// The names of its own type parameters (EFF-02). Its types can also name those of the effect.
+    pub type_parameters: Vec<String>,
+    /// The types of its parameters.
+    pub parameters: Box<[Ty]>,
+    /// The type of its result.
+    pub result: Ty,
+}
