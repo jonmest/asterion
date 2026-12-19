@@ -101,8 +101,9 @@ fn a_dependency_with_foreign_code_has_to_be_trusted() {
     };
     assert_eq!(
         problem(""),
-        "shop/asterion.toml: the dependency `ui` has `extern` declarations (in `ui`), which can do \
-         what no effect shows. To allow that, add it to `foreign` under `[trust]`\n"
+        "shop/asterion.toml: the dependency `ui` has `extern` declarations that the program uses, \
+         which can do what no effect shows: `main` reaches `ui.draw` through `ui.show`. To allow \
+         that, add it to `foreign` under `[trust]`\n"
     );
     assert_eq!(problem("\n[trust]\nforeign = []\n"), problem(""));
     assert_eq!(
@@ -191,7 +192,8 @@ fn audit_lists_what_each_dependency_can_do() {
         String::from_utf8(output.stdout).unwrap(),
         "numbers  uses Clock, Console\n\
          plain    uses no system effects\n\
-         ui       uses IO, and has `extern` declarations\n"
+         ui       uses IO, and has `extern` declarations\n         \
+         `main` reaches `ui.draw` through `ui.show`\n"
     );
 }
 

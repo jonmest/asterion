@@ -136,7 +136,7 @@ impl Project<'_> {
     }
 
     /// Which module is where, and which package may import which.
-    fn modules(&self) -> Modules {
+    pub(crate) fn modules(&self) -> Modules {
         let mut modules = Modules::default();
         for file in self.others.iter().chain(&self.library) {
             match file.origin {

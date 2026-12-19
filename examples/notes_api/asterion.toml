@@ -5,9 +5,6 @@ name = "notes_api"
 notes_shared = { path = "../notes_shared" }
 # The view of the page, so that the service writes the first page with the list in it
 # (`src/first_page.ast`). `ui` has `extern` declarations for the browser, which the service never
-# calls; it is under `[trust]` because a dependency with them has to be.
+# reaches, so it does not trust them (`asterion audit` shows this).
 notes_web = { path = "../notes_web" }
 ui = { path = "../ui" }
-
-[trust]
-foreign = ["ui"]

@@ -1,6 +1,6 @@
 //! What code becomes in Core.
 
-use asterion_core::Program;
+use asterion_core::{Entry, Program, ReachedFrom};
 use insta::assert_snapshot;
 
 use crate::program;
@@ -345,6 +345,45 @@ test \"a\" { only_in_test() }
         names(compile().for_tests()),
         names(compile().for_main())
     ));
+}
+
+// [PKG-11]
+#[test]
+fn the_way_to_what_is_reached_is_the_shortest_one() {
+    let code = "
+fn main() -> Unit { long(); let _ = short() }
+fn long() -> Unit { longer() }
+fn longer() -> Unit { let _ = target() }
+fn short() -> i32 { target() }
+fn target() -> i32 { 1 }
+fn unused() -> i32 { target() }
+test \"a\" { longer() }
+";
+    let program = program::compile(code).program.unwrap();
+    let id = |name: &str| {
+        let mut functions = program.functions.iter();
+        functions.find(|function| function.name == name).unwrap().id
+    };
+    let name = |step: &ReachedFrom| match step {
+        ReachedFrom::Item(item) => {
+            let mut functions = program.functions.iter();
+            functions
+                .find(|function| function.id == *item)
+                .unwrap()
+                .name
+                .clone()
+        }
+        ReachedFrom::Test(index) => format!("test {index}"),
+    };
+    let way = |entry: Entry, to: &str| {
+        let reach = program.reach(entry);
+        let way = reach.way_to(id(to));
+        way.iter().map(name).collect::<Vec<_>>().join(", ")
+    };
+    assert_eq!(way(Entry::Main, "target"), "main, short, target");
+    assert_eq!(way(Entry::Main, "unused"), "");
+    assert_eq!(way(Entry::Tests, "target"), "test 0, longer, target");
+    assert_eq!(way(Entry::Tests, "short"), "");
 }
 
 // [MODE-03]

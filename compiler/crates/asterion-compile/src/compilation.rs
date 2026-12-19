@@ -109,6 +109,8 @@ pub struct Compilation {
     /// The files that the diagnostics refer to.
     pub files: SourceFiles,
     maps: UnorderedMap<FileId, SourceMap>,
+    /// The path of the module in each file, such as `ui/page`.
+    modules: UnorderedMap<FileId, String>,
 }
 
 impl Compilation {
@@ -118,6 +120,12 @@ impl Compilation {
         let file = anchor.item.file;
         let range = self.maps.get(&file)?.find(anchor)?;
         Some(Span { file, range })
+    }
+
+    /// The path of the module in a file, such as `ui/page`, as other modules import it.
+    #[must_use]
+    pub fn module_of(&self, file: FileId) -> Option<&str> {
+        self.modules.get(&file).map(String::as_str)
     }
 
     fn sort(&mut self) {
@@ -168,8 +176,11 @@ pub fn compile_packages(packages: Vec<Package>) -> Compilation {
             compilation.audit = compiled.audit;
             compilation.effects = compiled.effects;
         }
+        let modules = project.modules();
         for file in project.into_files() {
             compilation.maps.insert(file.id, file.map);
+            let module = modules.path_of(file.id).unwrap_or(file.module);
+            compilation.modules.insert(file.id, module);
         }
     }
     let diagnostics = found.iter().flat_map(Diagnostics::iter);

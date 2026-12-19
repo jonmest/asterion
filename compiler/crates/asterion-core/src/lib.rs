@@ -26,3 +26,4 @@ pub use tree::{
     Handler, Literal, LoopId, PatternId, Program, Return, Start, Step, Test, Variable, VariableId,
 };
 pub use ty::{Associated, Float, Integer, Number, Ty};
+pub use used::{Entry, Reach, ReachedFrom};

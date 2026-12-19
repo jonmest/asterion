@@ -93,9 +93,8 @@ const DEV_MAIN: &str = "import std/console with Console\n\n\
 
 const DEV_TEST: &str = "import fake\n\ntest \"uses fake\" { assert(fake.one() == 1) }\n";
 
-const DEV_FAKE: &str = "import std/foreign with IO\n\n\
-                         extern \"js\" from \"./page.js\" { fn now() -> i32 does IO }\n\n\
-                         pub fn one() -> i32 { 1 }\n";
+const DEV_FAKE: &str = "extern \"js\" from \"./page.js\" { fn now() -> i32 does () }\n\n\
+                         pub fn one() -> i32 { now() }\n";
 
 /// A program with a dependency for tests `fake`, which has `extern` declarations.
 fn with_foreign_dev_dependency(name: &str) -> PathBuf {

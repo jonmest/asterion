@@ -29,6 +29,8 @@ pub(crate) struct Compiled {
     pub(crate) trusted: Vec<String>,
     /// The packages that only its tests can reach (PKG-18).
     pub(crate) only_for_tests: Vec<String>,
+    /// What it reaches of the foreign code of its dependencies (PKG-11).
+    pub(crate) reached: audit::Reached,
     /// The hash of the source files that were read (PKG-19).
     pub(crate) read: String,
 }
@@ -210,23 +212,25 @@ fn compile_files(
         find_node: &|node| compilation.find(node),
     };
     text::show_all(compilation.diagnostics.iter(), &sources, err)?;
-    let problems = if mode == Mode::Leave || trust == Trust::Skipped {
-        Vec::new()
-    } else {
-        audit::problems(&compilation.audit, &trusted, &only_for_tests, files)
-    };
-    if compilation.program.is_some() && !problems.is_empty() {
-        reject_problems(target.folder(), problems, err)?;
-        return Ok(None);
-    }
-    Ok(Some(Compiled {
-        compilation,
+    let compiled = Compiled {
+        reached: audit::reached(&compilation, &places, files),
         version: places.first().and_then(|place| place.version.clone()),
+        compilation,
         places,
         trusted,
         only_for_tests,
         read,
-    }))
+    };
+    let problems = if mode == Mode::Leave || trust == Trust::Skipped {
+        Vec::new()
+    } else {
+        audit::problems(&compiled, files)
+    };
+    if compiled.compilation.program.is_some() && !problems.is_empty() {
+        reject_problems(target.folder(), problems, err)?;
+        return Ok(None);
+    }
+    Ok(Some(compiled))
 }
 
 /// Writes the problems about `[trust]` as errors of the manifest at `path`.

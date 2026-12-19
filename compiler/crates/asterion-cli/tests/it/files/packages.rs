@@ -7,5 +7,6 @@ pub(crate) mod helpers;
 mod layers;
 mod new;
 mod programs;
+mod trust;
 mod versions;
 mod workspaces;
