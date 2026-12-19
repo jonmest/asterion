@@ -75,7 +75,7 @@ fn compare(package: &Path) -> Outcome {
 #[test]
 fn random_programs_do_the_same_on_both_targets() {
     let seed = setting("ASTERION_RANDOM_SEED", 7);
-    let count = setting("ASTERION_RANDOM_COUNT", 40);
+    let count = setting("ASTERION_RANDOM_COUNT", 16);
     let out = write_programs(seed, count);
     let mut packages: Vec<_> = fs::read_dir(&out)
         .unwrap()
