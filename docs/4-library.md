@@ -557,6 +557,18 @@ fn try_to_u32(value: f32) -> Option[u32]
 fn try_to_u64(value: f32) -> Option[u64]
 
 fn try_to_usize(value: f32) -> Option[usize]
+
+/// The larger of `value` and `other`, in the order of `[TYP-47]`: `NaN` is larger than every
+/// other number.
+fn max(value: f32, other: f32) -> f32
+
+/// The smaller of `value` and `other`, in the order of `[TYP-47]`: `NaN` is larger than every
+/// other number.
+fn min(value: f32, other: f32) -> f32
+
+/// `value` limited to `low` to `high`, in the order of `[TYP-47]`. Panics if `low` is larger
+/// than `high`.
+fn clamp(value: f32, low: f32, high: f32) -> f32
 ```
 
 ## `std/f64`
@@ -629,6 +641,18 @@ fn try_to_u32(value: f64) -> Option[u32]
 fn try_to_u64(value: f64) -> Option[u64]
 
 fn try_to_usize(value: f64) -> Option[usize]
+
+/// The larger of `value` and `other`, in the order of `[TYP-47]`: `NaN` is larger than every
+/// other number.
+fn max(value: f64, other: f64) -> f64
+
+/// The smaller of `value` and `other`, in the order of `[TYP-47]`: `NaN` is larger than every
+/// other number.
+fn min(value: f64, other: f64) -> f64
+
+/// `value` limited to `low` to `high`, in the order of `[TYP-47]`. Panics if `low` is larger
+/// than `high`.
+fn clamp(value: f64, low: f64, high: f64) -> f64
 ```
 
 ## `std/files`
@@ -1084,6 +1108,30 @@ fn bit_not(value: i16) -> i16
 fn shift_left(value: i16, count: usize) -> i16
 
 fn shift_right(value: i16, count: usize) -> i16
+
+/// The larger of `value` and `other`.
+fn max(value: i16, other: i16) -> i16
+
+/// The smaller of `value` and `other`.
+fn min(value: i16, other: i16) -> i16
+
+/// `value` limited to `low` to `high`. Panics if `low` is larger than `high`.
+fn clamp(value: i16, low: i16, high: i16) -> i16
+
+/// `value` without its sign. Panics when the smallest value has no positive counterpart.
+fn abs(value: i16) -> i16
+
+/// `value` without its sign, or `None` when the smallest value has no positive counterpart.
+fn checked_abs(value: i16) -> Option[i16]
+
+/// `-1` for a negative value, `1` for a positive value, and `0` for zero.
+fn signum(value: i16) -> i16
+
+/// `value` raised to `exponent`, by squaring. Panics if a result does not fit.
+fn pow(value: i16, exponent: u32) -> i16
+
+/// `value` raised to `exponent`, or `None` if a result does not fit.
+fn checked_pow(value: i16, exponent: u32) -> Option[i16]
 ```
 
 ## `std/i32`
@@ -1154,6 +1202,30 @@ fn bit_not(value: i32) -> i32
 fn shift_left(value: i32, count: usize) -> i32
 
 fn shift_right(value: i32, count: usize) -> i32
+
+/// The larger of `value` and `other`.
+fn max(value: i32, other: i32) -> i32
+
+/// The smaller of `value` and `other`.
+fn min(value: i32, other: i32) -> i32
+
+/// `value` limited to `low` to `high`. Panics if `low` is larger than `high`.
+fn clamp(value: i32, low: i32, high: i32) -> i32
+
+/// `value` without its sign. Panics when the smallest value has no positive counterpart.
+fn abs(value: i32) -> i32
+
+/// `value` without its sign, or `None` when the smallest value has no positive counterpart.
+fn checked_abs(value: i32) -> Option[i32]
+
+/// `-1` for a negative value, `1` for a positive value, and `0` for zero.
+fn signum(value: i32) -> i32
+
+/// `value` raised to `exponent`, by squaring. Panics if a result does not fit.
+fn pow(value: i32, exponent: u32) -> i32
+
+/// `value` raised to `exponent`, or `None` if a result does not fit.
+fn checked_pow(value: i32, exponent: u32) -> Option[i32]
 ```
 
 ## `std/i64`
@@ -1224,6 +1296,30 @@ fn bit_not(value: i64) -> i64
 fn shift_left(value: i64, count: usize) -> i64
 
 fn shift_right(value: i64, count: usize) -> i64
+
+/// The larger of `value` and `other`.
+fn max(value: i64, other: i64) -> i64
+
+/// The smaller of `value` and `other`.
+fn min(value: i64, other: i64) -> i64
+
+/// `value` limited to `low` to `high`. Panics if `low` is larger than `high`.
+fn clamp(value: i64, low: i64, high: i64) -> i64
+
+/// `value` without its sign. Panics when the smallest value has no positive counterpart.
+fn abs(value: i64) -> i64
+
+/// `value` without its sign, or `None` when the smallest value has no positive counterpart.
+fn checked_abs(value: i64) -> Option[i64]
+
+/// `-1` for a negative value, `1` for a positive value, and `0` for zero.
+fn signum(value: i64) -> i64
+
+/// `value` raised to `exponent`, by squaring. Panics if a result does not fit.
+fn pow(value: i64, exponent: u32) -> i64
+
+/// `value` raised to `exponent`, or `None` if a result does not fit.
+fn checked_pow(value: i64, exponent: u32) -> Option[i64]
 ```
 
 ## `std/i8`
@@ -1294,6 +1390,30 @@ fn bit_not(value: i8) -> i8
 fn shift_left(value: i8, count: usize) -> i8
 
 fn shift_right(value: i8, count: usize) -> i8
+
+/// The larger of `value` and `other`.
+fn max(value: i8, other: i8) -> i8
+
+/// The smaller of `value` and `other`.
+fn min(value: i8, other: i8) -> i8
+
+/// `value` limited to `low` to `high`. Panics if `low` is larger than `high`.
+fn clamp(value: i8, low: i8, high: i8) -> i8
+
+/// `value` without its sign. Panics when the smallest value has no positive counterpart.
+fn abs(value: i8) -> i8
+
+/// `value` without its sign, or `None` when the smallest value has no positive counterpart.
+fn checked_abs(value: i8) -> Option[i8]
+
+/// `-1` for a negative value, `1` for a positive value, and `0` for zero.
+fn signum(value: i8) -> i8
+
+/// `value` raised to `exponent`, by squaring. Panics if a result does not fit.
+fn pow(value: i8, exponent: u32) -> i8
+
+/// `value` raised to `exponent`, or `None` if a result does not fit.
+fn checked_pow(value: i8, exponent: u32) -> Option[i8]
 ```
 
 ## `std/json`
@@ -2106,6 +2226,21 @@ fn bit_not(value: u16) -> u16
 fn shift_left(value: u16, count: usize) -> u16
 
 fn shift_right(value: u16, count: usize) -> u16
+
+/// The larger of `value` and `other`.
+fn max(value: u16, other: u16) -> u16
+
+/// The smaller of `value` and `other`.
+fn min(value: u16, other: u16) -> u16
+
+/// `value` limited to `low` to `high`. Panics if `low` is larger than `high`.
+fn clamp(value: u16, low: u16, high: u16) -> u16
+
+/// `value` raised to `exponent`, by squaring. Panics if a result does not fit.
+fn pow(value: u16, exponent: u32) -> u16
+
+/// `value` raised to `exponent`, or `None` if a result does not fit.
+fn checked_pow(value: u16, exponent: u32) -> Option[u16]
 ```
 
 ## `std/u32`
@@ -2170,6 +2305,21 @@ fn bit_not(value: u32) -> u32
 fn shift_left(value: u32, count: usize) -> u32
 
 fn shift_right(value: u32, count: usize) -> u32
+
+/// The larger of `value` and `other`.
+fn max(value: u32, other: u32) -> u32
+
+/// The smaller of `value` and `other`.
+fn min(value: u32, other: u32) -> u32
+
+/// `value` limited to `low` to `high`. Panics if `low` is larger than `high`.
+fn clamp(value: u32, low: u32, high: u32) -> u32
+
+/// `value` raised to `exponent`, by squaring. Panics if a result does not fit.
+fn pow(value: u32, exponent: u32) -> u32
+
+/// `value` raised to `exponent`, or `None` if a result does not fit.
+fn checked_pow(value: u32, exponent: u32) -> Option[u32]
 ```
 
 ## `std/u64`
@@ -2234,6 +2384,21 @@ fn bit_not(value: u64) -> u64
 fn shift_left(value: u64, count: usize) -> u64
 
 fn shift_right(value: u64, count: usize) -> u64
+
+/// The larger of `value` and `other`.
+fn max(value: u64, other: u64) -> u64
+
+/// The smaller of `value` and `other`.
+fn min(value: u64, other: u64) -> u64
+
+/// `value` limited to `low` to `high`. Panics if `low` is larger than `high`.
+fn clamp(value: u64, low: u64, high: u64) -> u64
+
+/// `value` raised to `exponent`, by squaring. Panics if a result does not fit.
+fn pow(value: u64, exponent: u32) -> u64
+
+/// `value` raised to `exponent`, or `None` if a result does not fit.
+fn checked_pow(value: u64, exponent: u32) -> Option[u64]
 ```
 
 ## `std/u8`
@@ -2298,6 +2463,21 @@ fn bit_not(value: u8) -> u8
 fn shift_left(value: u8, count: usize) -> u8
 
 fn shift_right(value: u8, count: usize) -> u8
+
+/// The larger of `value` and `other`.
+fn max(value: u8, other: u8) -> u8
+
+/// The smaller of `value` and `other`.
+fn min(value: u8, other: u8) -> u8
+
+/// `value` limited to `low` to `high`. Panics if `low` is larger than `high`.
+fn clamp(value: u8, low: u8, high: u8) -> u8
+
+/// `value` raised to `exponent`, by squaring. Panics if a result does not fit.
+fn pow(value: u8, exponent: u32) -> u8
+
+/// `value` raised to `exponent`, or `None` if a result does not fit.
+fn checked_pow(value: u8, exponent: u32) -> Option[u8]
 ```
 
 ## `std/usize`
@@ -2362,4 +2542,19 @@ fn bit_not(value: usize) -> usize
 fn shift_left(value: usize, count: usize) -> usize
 
 fn shift_right(value: usize, count: usize) -> usize
+
+/// The larger of `value` and `other`.
+fn max(value: usize, other: usize) -> usize
+
+/// The smaller of `value` and `other`.
+fn min(value: usize, other: usize) -> usize
+
+/// `value` limited to `low` to `high`. Panics if `low` is larger than `high`.
+fn clamp(value: usize, low: usize, high: usize) -> usize
+
+/// `value` raised to `exponent`, by squaring. Panics if a result does not fit.
+fn pow(value: usize, exponent: u32) -> usize
+
+/// `value` raised to `exponent`, or `None` if a result does not fit.
+fn checked_pow(value: usize, exponent: u32) -> Option[usize]
 ```

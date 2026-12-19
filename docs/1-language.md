@@ -238,6 +238,16 @@ Text has functions too:
 "a,b,c".split(",")   // ["a", "b", "c"]
 ```
 
+Numbers have functions too:
+
+```ml
+3.max(4)   // 4
+i32.min(3, 4)   // 3
+(-3).abs()   // 3
+2.pow(10)   // 1024
+2.5.clamp(0.0, 1.0)   // 1.0
+```
+
 Every function that the standard library has is in [`4-library.md`](4-library.md).
 
 ## 6. Waiting and Tasks

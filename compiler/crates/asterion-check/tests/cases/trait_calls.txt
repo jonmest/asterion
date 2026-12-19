@@ -67,10 +67,10 @@ fn four() -> i32 { three(fn() 1) }
 trait Shape { fn debug(self) -> Unit { let _ = self.show(); let _ = one(self) } }
 ----
 //! file: shapes
-trait Shape { fn abs(self) -> i32 }
+trait Shape { fn perimeter(self) -> i32 }
 //! file: main
 import shapes
-fn one(x: i32) -> i32 { x.abs() }
+fn one(x: i32) -> i32 { x.perimeter() }
 ----
 type Num = i32
 type Maybe = Option[i32]

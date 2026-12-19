@@ -11,7 +11,7 @@ fn c() -> Unit { let mut x = 1; x = 2 }
 fn d(x: i32) -> String { "a ${x}" }
 fn e() -> Unit { let _ = [1, 2] }
 fn f(x: Result[i32, i32]) -> i32 { x? }
-fn g(x: i32) -> i32 { x.abs() }
+fn g(x: i32) -> i32 { x.missing() }
 fn i() -> i32 { i32.parse("1") }
 fn j(x: Option[i32]) -> Bool { x == None }
 fn k[T](x: T) -> T { x.copy() }

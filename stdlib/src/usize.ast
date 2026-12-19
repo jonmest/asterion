@@ -125,3 +125,58 @@ pub fn shift_left(value: usize, count: usize) -> usize {
 pub fn shift_right(value: usize, count: usize) -> usize {
   shift_right_usize(value, count)
 }
+
+/// The larger of `value` and `other`.
+pub fn max(value: usize, other: usize) -> usize {
+  if value > other { value } else { other }
+}
+
+/// The smaller of `value` and `other`.
+pub fn min(value: usize, other: usize) -> usize {
+  if value < other { value } else { other }
+}
+
+/// `value` limited to `low` to `high`. Panics if `low` is larger than `high`.
+pub fn clamp(value: usize, low: usize, high: usize) -> usize { clamp_at("", value, low, high) }
+
+/// `clamp`, for a caller that says where the call is (MODE-26).
+fn clamp_at(place: local String, value: usize, low: usize, high: usize) -> usize {
+  if low > high { panic_at(place, "clamp low ${low} is larger than high ${high}") }
+  if value < low { low } else if value > high { high } else { value }
+}
+
+/// `value` raised to `exponent`, by squaring. Panics if a result does not fit.
+pub fn pow(value: usize, exponent: u32) -> usize {
+  let mut result: usize = 1
+  let mut base = value
+  let mut remaining = exponent
+  while remaining > 0 {
+    if remaining % 2 == 1 { result = result * base }
+    remaining = remaining / 2
+    if remaining > 0 { base = base * base }
+  }
+  result
+}
+
+/// `value` raised to `exponent`, or `None` if a result does not fit.
+pub fn checked_pow(value: usize, exponent: u32) -> Option[usize] {
+  let mut result: usize = 1
+  let mut base = value
+  let mut remaining = exponent
+  while remaining > 0 {
+    if remaining % 2 == 1 {
+      match checked_mul(result, base) {
+        Some(product) => result = product
+        None => return None
+      }
+    }
+    remaining = remaining / 2
+    if remaining > 0 {
+      match checked_mul(base, base) {
+        Some(square) => base = square
+        None => return None
+      }
+    }
+  }
+  Some(result)
+}

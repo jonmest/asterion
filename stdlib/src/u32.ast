@@ -115,3 +115,54 @@ pub fn bit_xor(value: u32, other: u32) -> u32 { bit_xor_u32(value, other) }
 pub fn bit_not(value: u32) -> u32 { bit_xor(value, 4294967295) }
 pub fn shift_left(value: u32, count: usize) -> u32 { shift_left_u32(value, count) }
 pub fn shift_right(value: u32, count: usize) -> u32 { shift_right_u32(value, count) }
+
+/// The larger of `value` and `other`.
+pub fn max(value: u32, other: u32) -> u32 { if value > other { value } else { other } }
+
+/// The smaller of `value` and `other`.
+pub fn min(value: u32, other: u32) -> u32 { if value < other { value } else { other } }
+
+/// `value` limited to `low` to `high`. Panics if `low` is larger than `high`.
+pub fn clamp(value: u32, low: u32, high: u32) -> u32 { clamp_at("", value, low, high) }
+
+/// `clamp`, for a caller that says where the call is (MODE-26).
+fn clamp_at(place: local String, value: u32, low: u32, high: u32) -> u32 {
+  if low > high { panic_at(place, "clamp low ${low} is larger than high ${high}") }
+  if value < low { low } else if value > high { high } else { value }
+}
+
+/// `value` raised to `exponent`, by squaring. Panics if a result does not fit.
+pub fn pow(value: u32, exponent: u32) -> u32 {
+  let mut result: u32 = 1
+  let mut base = value
+  let mut remaining = exponent
+  while remaining > 0 {
+    if remaining % 2 == 1 { result = result * base }
+    remaining = remaining / 2
+    if remaining > 0 { base = base * base }
+  }
+  result
+}
+
+/// `value` raised to `exponent`, or `None` if a result does not fit.
+pub fn checked_pow(value: u32, exponent: u32) -> Option[u32] {
+  let mut result: u32 = 1
+  let mut base = value
+  let mut remaining = exponent
+  while remaining > 0 {
+    if remaining % 2 == 1 {
+      match checked_mul(result, base) {
+        Some(product) => result = product
+        None => return None
+      }
+    }
+    remaining = remaining / 2
+    if remaining > 0 {
+      match checked_mul(base, base) {
+        Some(square) => base = square
+        None => return None
+      }
+    }
+  }
+  Some(result)
+}

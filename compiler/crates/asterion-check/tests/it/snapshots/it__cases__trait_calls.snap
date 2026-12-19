@@ -106,11 +106,11 @@ trait Shape { fn debug(self) -> Unit { let _ = self.show(); let _ = one(self) } 
 => main:7 error[TYP-20] `one`: `Self` does not implement `Show` (to ask for this in all implementations, write `trait Shape: Show`)
 
 //! file: shapes
-trait Shape { fn abs(self) -> i32 }
+trait Shape { fn perimeter(self) -> i32 }
 //! file: main
 import shapes
-fn one(x: i32) -> i32 { x.abs() }
-=> main:2 error[EXP-39] `x.abs()`: there is no function `abs` for the type `i32`
+fn one(x: i32) -> i32 { x.perimeter() }
+=> main:2 error[EXP-39] `x.perimeter()`: there is no function `perimeter` for the type `i32`
 
 type Num = i32
 type Maybe = Option[i32]

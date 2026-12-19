@@ -1,0 +1,59 @@
+import std/testing with assert_panics
+
+test "f64 max, min, and clamp with ordinary values" {
+  assert(2.0.max(3.0) == 3.0 && 3.0.max(2.0) == 3.0 && 2.0.max(2.0) == 2.0)
+  assert(f64.max(2.0, 3.0) == 3.0)
+  assert(2.0.min(3.0) == 2.0 && 3.0.min(2.0) == 2.0 && 2.0.min(2.0) == 2.0)
+  assert(f64.min(2.0, 3.0) == 2.0)
+  assert(5.0.clamp(0.0, 10.0) == 5.0 && f64.clamp(-1.0, 0.0, 10.0) == 0.0)
+  assert(11.0.clamp(0.0, 10.0) == 10.0 && 5.0.clamp(5.0, 5.0) == 5.0)
+  assert(4.0.clamp(5.0, 5.0) == 5.0 && 6.0.clamp(5.0, 5.0) == 5.0)
+}
+
+test "f64 max, min, and clamp with NaN, infinities, and negative zero" {
+  let nan = 0.0 / 0.0
+  let infinite = 1.0 / 0.0
+  let negative_infinite = -1.0 / 0.0
+  let zero = 0.0
+  assert(nan.max(1.0).is_nan() && 1.0.max(nan).is_nan() && nan.max(nan).is_nan())
+  assert(1.0.min(nan) == 1.0 && nan.min(1.0) == 1.0 && nan.min(nan).is_nan())
+  assert(nan.clamp(0.0, 10.0) == 10.0 && nan.clamp(0.0, nan).is_nan())
+  assert(infinite.max(1.0) == infinite && negative_infinite.max(1.0) == 1.0)
+  assert(infinite.min(1.0) == 1.0 && negative_infinite.min(1.0) == negative_infinite)
+  assert(infinite.clamp(0.0, 10.0) == 10.0 && negative_infinite.clamp(0.0, 10.0) == 0.0)
+  assert(1.0 / (-0.0).max(zero) > 0.0 && 1.0 / zero.max(-0.0) < 0.0)
+  assert(1.0 / (-0.0).min(zero) > 0.0 && 1.0 / zero.min(-0.0) < 0.0)
+}
+
+test "f64 clamp panics when low is larger than high" {
+  let message = assert_panics { 5.0.clamp(10.0, 1.0) }
+  assert(message.starts_with("clamp low 10.0 is larger than high 1.0\n"))
+  assert(message.contains("TYP_63_float_functions.ast:"))
+  let type_message = assert_panics { f64.clamp(5.0, 10.0, 1.0) }
+  assert(type_message.contains("clamp low 10.0 is larger than high 1.0"))
+  assert(type_message.contains("TYP_63_float_functions.ast:"))
+  let nan_message = assert_panics { 5.0.clamp(0.0 / 0.0, 1.0) }
+  assert(nan_message.starts_with("clamp low NaN is larger than high 1.0\n"))
+}
+
+test "f32 has max, min, clamp, abs, and pow both ways" {
+  let nan: f32 = 0.0 / 0.0
+  let infinite: f32 = 1.0 / 0.0
+  let negative_infinite: f32 = -1.0 / 0.0
+  let a: f32 = 2.0
+  let b: f32 = 3.0
+  let low: f32 = 0.0
+  let high: f32 = 10.0
+  assert(a.max(b) == b && f32.max(a, b) == b && b.max(b) == b)
+  assert(a.min(b) == a && f32.min(a, b) == a && b.min(b) == b)
+  assert(a.clamp(low, high) == a && f32.clamp(high, low, high) == high)
+  assert((-a).clamp(low, high) == low && a.clamp(b, b) == b)
+  assert((-a).abs() == a && f32.abs(-a) == a)
+  assert(a.pow(b) == 8.0f32 && f32.pow(a, b) == 8.0f32)
+  assert(nan.max(a).is_nan() && a.max(nan).is_nan() && a.min(nan) == a)
+  assert(nan.min(a) == a && nan.clamp(low, high) == high)
+  assert(infinite.max(a) == infinite && negative_infinite.min(a) == negative_infinite)
+  let message = assert_panics { a.clamp(high, low) }
+  assert(message.starts_with("clamp low 10.0 is larger than high 0.0\n"))
+  assert(message.contains("TYP_63_float_functions.ast:"))
+}

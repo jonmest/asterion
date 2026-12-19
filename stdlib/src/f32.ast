@@ -96,3 +96,21 @@ pub fn try_to_u16(value: f32) -> Option[u16] { try_convert_f32_to_u16(value) }
 pub fn try_to_u32(value: f32) -> Option[u32] { try_convert_f32_to_u32(value) }
 pub fn try_to_u64(value: f32) -> Option[u64] { try_convert_f32_to_u64(value) }
 pub fn try_to_usize(value: f32) -> Option[usize] { try_convert_f32_to_usize(value) }
+
+/// The larger of `value` and `other`, in the order of `[TYP-47]`: `NaN` is larger than every
+/// other number.
+pub fn max(value: f32, other: f32) -> f32 { if value > other { value } else { other } }
+
+/// The smaller of `value` and `other`, in the order of `[TYP-47]`: `NaN` is larger than every
+/// other number.
+pub fn min(value: f32, other: f32) -> f32 { if value < other { value } else { other } }
+
+/// `value` limited to `low` to `high`, in the order of `[TYP-47]`. Panics if `low` is larger
+/// than `high`.
+pub fn clamp(value: f32, low: f32, high: f32) -> f32 { clamp_at("", value, low, high) }
+
+/// `clamp`, for a caller that says where the call is (MODE-26).
+fn clamp_at(place: local String, value: f32, low: f32, high: f32) -> f32 {
+  if low > high { panic_at(place, "clamp low ${low} is larger than high ${high}") }
+  min(max(value, low), high)
+}

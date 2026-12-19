@@ -3875,6 +3875,95 @@ fn bit_xor(#0 value: i8, #1 other: i8) bit_xor_i8(#0, #1)
 fn bit_not(#0 value: i8) bit_xor(#0, -1i8)
 fn shift_left(#0 value: i8, #1 count: usize) shift_left_i8(#0, #1)
 fn shift_right(#0 value: i8, #1 count: usize) shift_right_i8(#0, #1)
+fn max(#0 value: i8, #1 other: i8) match i8.greater(#0, #1) {
+  true => #0
+  false => #1
+}
+fn min(#0 value: i8, #1 other: i8) match i8.less(#0, #1) {
+  true => #0
+  false => #1
+}
+fn clamp(#0 value: i8, #1 low: i8, #2 high: i8) clamp_at("", #0, #1, #2)
+fn clamp_at(#0 place: String, #1 value: i8, #2 low: i8, #3 high: i8) {
+  match i8.greater(#2, #3) {
+    true => panic_at(#0, join("clamp low ", i8.text(#2), " is larger than high ", i8.text(#3)))
+    false => ()
+  }
+  match i8.less(#1, #2) {
+    true => #2
+    false => match i8.greater(#1, #3) {
+      true => #3
+      false => #1
+    }
+  }
+}
+fn abs(#0 value: i8) match i8.less(#0, 0i8) {
+  true => i8.negate(#0)
+  false => #0
+}
+fn checked_abs(#0 value: i8) match i8.less(#0, 0i8) {
+  true => checked_neg(#0)
+  false => Option[i8].Some { _0: #0 }
+}
+fn signum(#0 value: i8) match i8.less(#0, 0i8) {
+  true => -1i8
+  false => match i8.greater(#0, 0i8) {
+    true => 1i8
+    false => 0i8
+  }
+}
+fn pow(#0 value: i8, #1 exponent: u32) {
+  let mut #2 result: i8 = 1i8
+  let mut #3 base: i8 = #0
+  let mut #4 remaining: u32 = #1
+  loop0 match u32.greater(#4, 0u32) {
+    true => {
+      match u32.equal(u32.remainder(#4, 2u32), 1u32) {
+        true => {
+          #2 = i8.multiply(#2, #3)
+          ()
+        }
+        false => ()
+      }
+      #4 = u32.divide(#4, 2u32)
+      match u32.greater(#4, 0u32) {
+        true => {
+          #3 = i8.multiply(#3, #3)
+          ()
+        }
+        false => ()
+      }
+    }
+    false => break loop0
+  }
+  #2
+}
+fn checked_pow(#0 value: i8, #1 exponent: u32) {
+  let mut #2 result: i8 = 1i8
+  let mut #3 base: i8 = #0
+  let mut #4 remaining: u32 = #1
+  loop0 match u32.greater(#4, 0u32) {
+    true => {
+      match u32.equal(u32.remainder(#4, 2u32), 1u32) {
+        true => match checked_mul(#2, #3) {
+          Some{_0: #5 product: i8} => #2 = #5
+          None{} => return Option[i8].None { }
+        }
+        false => ()
+      }
+      #4 = u32.divide(#4, 2u32)
+      match u32.greater(#4, 0u32) {
+        true => match checked_mul(#3, #3) {
+          Some{_0: #6 square: i8} => #3 = #6
+          None{} => return Option[i8].None { }
+        }
+        false => ()
+      }
+    }
+    false => break loop0
+  }
+  Option[i8].Some { _0: #2 }
+}
 fn parse(#0 text: String) does Fail[ParseError] {
   match not(is_whole_number(#0)) {
     true => perform Fail[ParseError].raise(ParseError.NotANumber { })
@@ -4012,6 +4101,95 @@ fn bit_xor(#0 value: i16, #1 other: i16) bit_xor_i16(#0, #1)
 fn bit_not(#0 value: i16) bit_xor(#0, -1i16)
 fn shift_left(#0 value: i16, #1 count: usize) shift_left_i16(#0, #1)
 fn shift_right(#0 value: i16, #1 count: usize) shift_right_i16(#0, #1)
+fn max(#0 value: i16, #1 other: i16) match i16.greater(#0, #1) {
+  true => #0
+  false => #1
+}
+fn min(#0 value: i16, #1 other: i16) match i16.less(#0, #1) {
+  true => #0
+  false => #1
+}
+fn clamp(#0 value: i16, #1 low: i16, #2 high: i16) clamp_at("", #0, #1, #2)
+fn clamp_at(#0 place: String, #1 value: i16, #2 low: i16, #3 high: i16) {
+  match i16.greater(#2, #3) {
+    true => panic_at(#0, join("clamp low ", i16.text(#2), " is larger than high ", i16.text(#3)))
+    false => ()
+  }
+  match i16.less(#1, #2) {
+    true => #2
+    false => match i16.greater(#1, #3) {
+      true => #3
+      false => #1
+    }
+  }
+}
+fn abs(#0 value: i16) match i16.less(#0, 0i16) {
+  true => i16.negate(#0)
+  false => #0
+}
+fn checked_abs(#0 value: i16) match i16.less(#0, 0i16) {
+  true => checked_neg(#0)
+  false => Option[i16].Some { _0: #0 }
+}
+fn signum(#0 value: i16) match i16.less(#0, 0i16) {
+  true => -1i16
+  false => match i16.greater(#0, 0i16) {
+    true => 1i16
+    false => 0i16
+  }
+}
+fn pow(#0 value: i16, #1 exponent: u32) {
+  let mut #2 result: i16 = 1i16
+  let mut #3 base: i16 = #0
+  let mut #4 remaining: u32 = #1
+  loop0 match u32.greater(#4, 0u32) {
+    true => {
+      match u32.equal(u32.remainder(#4, 2u32), 1u32) {
+        true => {
+          #2 = i16.multiply(#2, #3)
+          ()
+        }
+        false => ()
+      }
+      #4 = u32.divide(#4, 2u32)
+      match u32.greater(#4, 0u32) {
+        true => {
+          #3 = i16.multiply(#3, #3)
+          ()
+        }
+        false => ()
+      }
+    }
+    false => break loop0
+  }
+  #2
+}
+fn checked_pow(#0 value: i16, #1 exponent: u32) {
+  let mut #2 result: i16 = 1i16
+  let mut #3 base: i16 = #0
+  let mut #4 remaining: u32 = #1
+  loop0 match u32.greater(#4, 0u32) {
+    true => {
+      match u32.equal(u32.remainder(#4, 2u32), 1u32) {
+        true => match checked_mul(#2, #3) {
+          Some{_0: #5 product: i16} => #2 = #5
+          None{} => return Option[i16].None { }
+        }
+        false => ()
+      }
+      #4 = u32.divide(#4, 2u32)
+      match u32.greater(#4, 0u32) {
+        true => match checked_mul(#3, #3) {
+          Some{_0: #6 square: i16} => #3 = #6
+          None{} => return Option[i16].None { }
+        }
+        false => ()
+      }
+    }
+    false => break loop0
+  }
+  Option[i16].Some { _0: #2 }
+}
 fn code(#0 character: Char) char_code(#0)
 fn from_code(#0 code: u32) char_from_code(#0)
 fn is_digit(#0 character: Char) match Char.greater_or_equal(#0, '0') {
@@ -5012,6 +5190,95 @@ fn bit_xor(#0 value: i32, #1 other: i32) bit_xor_i32(#0, #1)
 fn bit_not(#0 value: i32) bit_xor(#0, -1i32)
 fn shift_left(#0 value: i32, #1 count: usize) shift_left_i32(#0, #1)
 fn shift_right(#0 value: i32, #1 count: usize) shift_right_i32(#0, #1)
+fn max(#0 value: i32, #1 other: i32) match i32.greater(#0, #1) {
+  true => #0
+  false => #1
+}
+fn min(#0 value: i32, #1 other: i32) match i32.less(#0, #1) {
+  true => #0
+  false => #1
+}
+fn clamp(#0 value: i32, #1 low: i32, #2 high: i32) clamp_at("", #0, #1, #2)
+fn clamp_at(#0 place: String, #1 value: i32, #2 low: i32, #3 high: i32) {
+  match i32.greater(#2, #3) {
+    true => panic_at(#0, join("clamp low ", i32.text(#2), " is larger than high ", i32.text(#3)))
+    false => ()
+  }
+  match i32.less(#1, #2) {
+    true => #2
+    false => match i32.greater(#1, #3) {
+      true => #3
+      false => #1
+    }
+  }
+}
+fn abs(#0 value: i32) match i32.less(#0, 0i32) {
+  true => i32.negate(#0)
+  false => #0
+}
+fn checked_abs(#0 value: i32) match i32.less(#0, 0i32) {
+  true => checked_neg(#0)
+  false => Option[i32].Some { _0: #0 }
+}
+fn signum(#0 value: i32) match i32.less(#0, 0i32) {
+  true => -1i32
+  false => match i32.greater(#0, 0i32) {
+    true => 1i32
+    false => 0i32
+  }
+}
+fn pow(#0 value: i32, #1 exponent: u32) {
+  let mut #2 result: i32 = 1i32
+  let mut #3 base: i32 = #0
+  let mut #4 remaining: u32 = #1
+  loop0 match u32.greater(#4, 0u32) {
+    true => {
+      match u32.equal(u32.remainder(#4, 2u32), 1u32) {
+        true => {
+          #2 = i32.multiply(#2, #3)
+          ()
+        }
+        false => ()
+      }
+      #4 = u32.divide(#4, 2u32)
+      match u32.greater(#4, 0u32) {
+        true => {
+          #3 = i32.multiply(#3, #3)
+          ()
+        }
+        false => ()
+      }
+    }
+    false => break loop0
+  }
+  #2
+}
+fn checked_pow(#0 value: i32, #1 exponent: u32) {
+  let mut #2 result: i32 = 1i32
+  let mut #3 base: i32 = #0
+  let mut #4 remaining: u32 = #1
+  loop0 match u32.greater(#4, 0u32) {
+    true => {
+      match u32.equal(u32.remainder(#4, 2u32), 1u32) {
+        true => match checked_mul(#2, #3) {
+          Some{_0: #5 product: i32} => #2 = #5
+          None{} => return Option[i32].None { }
+        }
+        false => ()
+      }
+      #4 = u32.divide(#4, 2u32)
+      match u32.greater(#4, 0u32) {
+        true => match checked_mul(#3, #3) {
+          Some{_0: #6 square: i32} => #3 = #6
+          None{} => return Option[i32].None { }
+        }
+        false => ()
+      }
+    }
+    false => break loop0
+  }
+  Option[i32].Some { _0: #2 }
+}
 fn parse(#0 text: String) does Fail[ParseError] {
   match not(is_whole_number(#0)) {
     true => perform Fail[ParseError].raise(ParseError.NotANumber { })
@@ -5149,6 +5416,95 @@ fn bit_xor(#0 value: i64, #1 other: i64) bit_xor_i64(#0, #1)
 fn bit_not(#0 value: i64) bit_xor(#0, -1i64)
 fn shift_left(#0 value: i64, #1 count: usize) shift_left_i64(#0, #1)
 fn shift_right(#0 value: i64, #1 count: usize) shift_right_i64(#0, #1)
+fn max(#0 value: i64, #1 other: i64) match i64.greater(#0, #1) {
+  true => #0
+  false => #1
+}
+fn min(#0 value: i64, #1 other: i64) match i64.less(#0, #1) {
+  true => #0
+  false => #1
+}
+fn clamp(#0 value: i64, #1 low: i64, #2 high: i64) clamp_at("", #0, #1, #2)
+fn clamp_at(#0 place: String, #1 value: i64, #2 low: i64, #3 high: i64) {
+  match i64.greater(#2, #3) {
+    true => panic_at(#0, join("clamp low ", i64.text(#2), " is larger than high ", i64.text(#3)))
+    false => ()
+  }
+  match i64.less(#1, #2) {
+    true => #2
+    false => match i64.greater(#1, #3) {
+      true => #3
+      false => #1
+    }
+  }
+}
+fn abs(#0 value: i64) match i64.less(#0, 0i64) {
+  true => i64.negate(#0)
+  false => #0
+}
+fn checked_abs(#0 value: i64) match i64.less(#0, 0i64) {
+  true => checked_neg(#0)
+  false => Option[i64].Some { _0: #0 }
+}
+fn signum(#0 value: i64) match i64.less(#0, 0i64) {
+  true => -1i64
+  false => match i64.greater(#0, 0i64) {
+    true => 1i64
+    false => 0i64
+  }
+}
+fn pow(#0 value: i64, #1 exponent: u32) {
+  let mut #2 result: i64 = 1i64
+  let mut #3 base: i64 = #0
+  let mut #4 remaining: u32 = #1
+  loop0 match u32.greater(#4, 0u32) {
+    true => {
+      match u32.equal(u32.remainder(#4, 2u32), 1u32) {
+        true => {
+          #2 = i64.multiply(#2, #3)
+          ()
+        }
+        false => ()
+      }
+      #4 = u32.divide(#4, 2u32)
+      match u32.greater(#4, 0u32) {
+        true => {
+          #3 = i64.multiply(#3, #3)
+          ()
+        }
+        false => ()
+      }
+    }
+    false => break loop0
+  }
+  #2
+}
+fn checked_pow(#0 value: i64, #1 exponent: u32) {
+  let mut #2 result: i64 = 1i64
+  let mut #3 base: i64 = #0
+  let mut #4 remaining: u32 = #1
+  loop0 match u32.greater(#4, 0u32) {
+    true => {
+      match u32.equal(u32.remainder(#4, 2u32), 1u32) {
+        true => match checked_mul(#2, #3) {
+          Some{_0: #5 product: i64} => #2 = #5
+          None{} => return Option[i64].None { }
+        }
+        false => ()
+      }
+      #4 = u32.divide(#4, 2u32)
+      match u32.greater(#4, 0u32) {
+        true => match checked_mul(#3, #3) {
+          Some{_0: #6 square: i64} => #3 = #6
+          None{} => return Option[i64].None { }
+        }
+        false => ()
+      }
+    }
+    false => break loop0
+  }
+  Option[i64].Some { _0: #2 }
+}
 fn parse(#0 text: String) does Fail[ParseError] {
   match not(is_whole_number(#0)) {
     true => perform Fail[ParseError].raise(ParseError.NotANumber { })
@@ -5214,6 +5570,80 @@ fn bit_xor(#0 value: u8, #1 other: u8) bit_xor_u8(#0, #1)
 fn bit_not(#0 value: u8) bit_xor(#0, 255u8)
 fn shift_left(#0 value: u8, #1 count: usize) shift_left_u8(#0, #1)
 fn shift_right(#0 value: u8, #1 count: usize) shift_right_u8(#0, #1)
+fn max(#0 value: u8, #1 other: u8) match u8.greater(#0, #1) {
+  true => #0
+  false => #1
+}
+fn min(#0 value: u8, #1 other: u8) match u8.less(#0, #1) {
+  true => #0
+  false => #1
+}
+fn clamp(#0 value: u8, #1 low: u8, #2 high: u8) clamp_at("", #0, #1, #2)
+fn clamp_at(#0 place: String, #1 value: u8, #2 low: u8, #3 high: u8) {
+  match u8.greater(#2, #3) {
+    true => panic_at(#0, join("clamp low ", u8.text(#2), " is larger than high ", u8.text(#3)))
+    false => ()
+  }
+  match u8.less(#1, #2) {
+    true => #2
+    false => match u8.greater(#1, #3) {
+      true => #3
+      false => #1
+    }
+  }
+}
+fn pow(#0 value: u8, #1 exponent: u32) {
+  let mut #2 result: u8 = 1u8
+  let mut #3 base: u8 = #0
+  let mut #4 remaining: u32 = #1
+  loop0 match u32.greater(#4, 0u32) {
+    true => {
+      match u32.equal(u32.remainder(#4, 2u32), 1u32) {
+        true => {
+          #2 = u8.multiply(#2, #3)
+          ()
+        }
+        false => ()
+      }
+      #4 = u32.divide(#4, 2u32)
+      match u32.greater(#4, 0u32) {
+        true => {
+          #3 = u8.multiply(#3, #3)
+          ()
+        }
+        false => ()
+      }
+    }
+    false => break loop0
+  }
+  #2
+}
+fn checked_pow(#0 value: u8, #1 exponent: u32) {
+  let mut #2 result: u8 = 1u8
+  let mut #3 base: u8 = #0
+  let mut #4 remaining: u32 = #1
+  loop0 match u32.greater(#4, 0u32) {
+    true => {
+      match u32.equal(u32.remainder(#4, 2u32), 1u32) {
+        true => match checked_mul(#2, #3) {
+          Some{_0: #5 product: u8} => #2 = #5
+          None{} => return Option[u8].None { }
+        }
+        false => ()
+      }
+      #4 = u32.divide(#4, 2u32)
+      match u32.greater(#4, 0u32) {
+        true => match checked_mul(#3, #3) {
+          Some{_0: #6 square: u8} => #3 = #6
+          None{} => return Option[u8].None { }
+        }
+        false => ()
+      }
+    }
+    false => break loop0
+  }
+  Option[u8].Some { _0: #2 }
+}
 fn parse(#0 text: String) does Fail[ParseError] {
   match not(is_whole_number(#0)) {
     true => perform Fail[ParseError].raise(ParseError.NotANumber { })
@@ -5279,6 +5709,80 @@ fn bit_xor(#0 value: u16, #1 other: u16) bit_xor_u16(#0, #1)
 fn bit_not(#0 value: u16) bit_xor(#0, 65535u16)
 fn shift_left(#0 value: u16, #1 count: usize) shift_left_u16(#0, #1)
 fn shift_right(#0 value: u16, #1 count: usize) shift_right_u16(#0, #1)
+fn max(#0 value: u16, #1 other: u16) match u16.greater(#0, #1) {
+  true => #0
+  false => #1
+}
+fn min(#0 value: u16, #1 other: u16) match u16.less(#0, #1) {
+  true => #0
+  false => #1
+}
+fn clamp(#0 value: u16, #1 low: u16, #2 high: u16) clamp_at("", #0, #1, #2)
+fn clamp_at(#0 place: String, #1 value: u16, #2 low: u16, #3 high: u16) {
+  match u16.greater(#2, #3) {
+    true => panic_at(#0, join("clamp low ", u16.text(#2), " is larger than high ", u16.text(#3)))
+    false => ()
+  }
+  match u16.less(#1, #2) {
+    true => #2
+    false => match u16.greater(#1, #3) {
+      true => #3
+      false => #1
+    }
+  }
+}
+fn pow(#0 value: u16, #1 exponent: u32) {
+  let mut #2 result: u16 = 1u16
+  let mut #3 base: u16 = #0
+  let mut #4 remaining: u32 = #1
+  loop0 match u32.greater(#4, 0u32) {
+    true => {
+      match u32.equal(u32.remainder(#4, 2u32), 1u32) {
+        true => {
+          #2 = u16.multiply(#2, #3)
+          ()
+        }
+        false => ()
+      }
+      #4 = u32.divide(#4, 2u32)
+      match u32.greater(#4, 0u32) {
+        true => {
+          #3 = u16.multiply(#3, #3)
+          ()
+        }
+        false => ()
+      }
+    }
+    false => break loop0
+  }
+  #2
+}
+fn checked_pow(#0 value: u16, #1 exponent: u32) {
+  let mut #2 result: u16 = 1u16
+  let mut #3 base: u16 = #0
+  let mut #4 remaining: u32 = #1
+  loop0 match u32.greater(#4, 0u32) {
+    true => {
+      match u32.equal(u32.remainder(#4, 2u32), 1u32) {
+        true => match checked_mul(#2, #3) {
+          Some{_0: #5 product: u16} => #2 = #5
+          None{} => return Option[u16].None { }
+        }
+        false => ()
+      }
+      #4 = u32.divide(#4, 2u32)
+      match u32.greater(#4, 0u32) {
+        true => match checked_mul(#3, #3) {
+          Some{_0: #6 square: u16} => #3 = #6
+          None{} => return Option[u16].None { }
+        }
+        false => ()
+      }
+    }
+    false => break loop0
+  }
+  Option[u16].Some { _0: #2 }
+}
 fn parse(#0 text: String) does Fail[ParseError] {
   match not(is_whole_number(#0)) {
     true => perform Fail[ParseError].raise(ParseError.NotANumber { })
@@ -5344,6 +5848,80 @@ fn bit_xor(#0 value: u32, #1 other: u32) bit_xor_u32(#0, #1)
 fn bit_not(#0 value: u32) bit_xor(#0, 4294967295u32)
 fn shift_left(#0 value: u32, #1 count: usize) shift_left_u32(#0, #1)
 fn shift_right(#0 value: u32, #1 count: usize) shift_right_u32(#0, #1)
+fn max(#0 value: u32, #1 other: u32) match u32.greater(#0, #1) {
+  true => #0
+  false => #1
+}
+fn min(#0 value: u32, #1 other: u32) match u32.less(#0, #1) {
+  true => #0
+  false => #1
+}
+fn clamp(#0 value: u32, #1 low: u32, #2 high: u32) clamp_at("", #0, #1, #2)
+fn clamp_at(#0 place: String, #1 value: u32, #2 low: u32, #3 high: u32) {
+  match u32.greater(#2, #3) {
+    true => panic_at(#0, join("clamp low ", u32.text(#2), " is larger than high ", u32.text(#3)))
+    false => ()
+  }
+  match u32.less(#1, #2) {
+    true => #2
+    false => match u32.greater(#1, #3) {
+      true => #3
+      false => #1
+    }
+  }
+}
+fn pow(#0 value: u32, #1 exponent: u32) {
+  let mut #2 result: u32 = 1u32
+  let mut #3 base: u32 = #0
+  let mut #4 remaining: u32 = #1
+  loop0 match u32.greater(#4, 0u32) {
+    true => {
+      match u32.equal(u32.remainder(#4, 2u32), 1u32) {
+        true => {
+          #2 = u32.multiply(#2, #3)
+          ()
+        }
+        false => ()
+      }
+      #4 = u32.divide(#4, 2u32)
+      match u32.greater(#4, 0u32) {
+        true => {
+          #3 = u32.multiply(#3, #3)
+          ()
+        }
+        false => ()
+      }
+    }
+    false => break loop0
+  }
+  #2
+}
+fn checked_pow(#0 value: u32, #1 exponent: u32) {
+  let mut #2 result: u32 = 1u32
+  let mut #3 base: u32 = #0
+  let mut #4 remaining: u32 = #1
+  loop0 match u32.greater(#4, 0u32) {
+    true => {
+      match u32.equal(u32.remainder(#4, 2u32), 1u32) {
+        true => match checked_mul(#2, #3) {
+          Some{_0: #5 product: u32} => #2 = #5
+          None{} => return Option[u32].None { }
+        }
+        false => ()
+      }
+      #4 = u32.divide(#4, 2u32)
+      match u32.greater(#4, 0u32) {
+        true => match checked_mul(#3, #3) {
+          Some{_0: #6 square: u32} => #3 = #6
+          None{} => return Option[u32].None { }
+        }
+        false => ()
+      }
+    }
+    false => break loop0
+  }
+  Option[u32].Some { _0: #2 }
+}
 fn parse(#0 text: String) does Fail[ParseError] {
   match not(is_whole_number(#0)) {
     true => perform Fail[ParseError].raise(ParseError.NotANumber { })
@@ -5409,6 +5987,80 @@ fn bit_xor(#0 value: u64, #1 other: u64) bit_xor_u64(#0, #1)
 fn bit_not(#0 value: u64) bit_xor(#0, 18446744073709551615u64)
 fn shift_left(#0 value: u64, #1 count: usize) shift_left_u64(#0, #1)
 fn shift_right(#0 value: u64, #1 count: usize) shift_right_u64(#0, #1)
+fn max(#0 value: u64, #1 other: u64) match u64.greater(#0, #1) {
+  true => #0
+  false => #1
+}
+fn min(#0 value: u64, #1 other: u64) match u64.less(#0, #1) {
+  true => #0
+  false => #1
+}
+fn clamp(#0 value: u64, #1 low: u64, #2 high: u64) clamp_at("", #0, #1, #2)
+fn clamp_at(#0 place: String, #1 value: u64, #2 low: u64, #3 high: u64) {
+  match u64.greater(#2, #3) {
+    true => panic_at(#0, join("clamp low ", u64.text(#2), " is larger than high ", u64.text(#3)))
+    false => ()
+  }
+  match u64.less(#1, #2) {
+    true => #2
+    false => match u64.greater(#1, #3) {
+      true => #3
+      false => #1
+    }
+  }
+}
+fn pow(#0 value: u64, #1 exponent: u32) {
+  let mut #2 result: u64 = 1u64
+  let mut #3 base: u64 = #0
+  let mut #4 remaining: u32 = #1
+  loop0 match u32.greater(#4, 0u32) {
+    true => {
+      match u32.equal(u32.remainder(#4, 2u32), 1u32) {
+        true => {
+          #2 = u64.multiply(#2, #3)
+          ()
+        }
+        false => ()
+      }
+      #4 = u32.divide(#4, 2u32)
+      match u32.greater(#4, 0u32) {
+        true => {
+          #3 = u64.multiply(#3, #3)
+          ()
+        }
+        false => ()
+      }
+    }
+    false => break loop0
+  }
+  #2
+}
+fn checked_pow(#0 value: u64, #1 exponent: u32) {
+  let mut #2 result: u64 = 1u64
+  let mut #3 base: u64 = #0
+  let mut #4 remaining: u32 = #1
+  loop0 match u32.greater(#4, 0u32) {
+    true => {
+      match u32.equal(u32.remainder(#4, 2u32), 1u32) {
+        true => match checked_mul(#2, #3) {
+          Some{_0: #5 product: u64} => #2 = #5
+          None{} => return Option[u64].None { }
+        }
+        false => ()
+      }
+      #4 = u32.divide(#4, 2u32)
+      match u32.greater(#4, 0u32) {
+        true => match checked_mul(#3, #3) {
+          Some{_0: #6 square: u64} => #3 = #6
+          None{} => return Option[u64].None { }
+        }
+        false => ()
+      }
+    }
+    false => break loop0
+  }
+  Option[u64].Some { _0: #2 }
+}
 fn parse(#0 text: String) does Fail[ParseError] {
   match not(is_whole_number(#0)) {
     true => perform Fail[ParseError].raise(ParseError.NotANumber { })
@@ -5474,6 +6126,80 @@ fn bit_xor(#0 value: usize, #1 other: usize) bit_xor_usize(#0, #1)
 fn bit_not(#0 value: usize) bit_xor(#0, 9007199254740991usize)
 fn shift_left(#0 value: usize, #1 count: usize) shift_left_usize(#0, #1)
 fn shift_right(#0 value: usize, #1 count: usize) shift_right_usize(#0, #1)
+fn max(#0 value: usize, #1 other: usize) match usize.greater(#0, #1) {
+  true => #0
+  false => #1
+}
+fn min(#0 value: usize, #1 other: usize) match usize.less(#0, #1) {
+  true => #0
+  false => #1
+}
+fn clamp(#0 value: usize, #1 low: usize, #2 high: usize) clamp_at("", #0, #1, #2)
+fn clamp_at(#0 place: String, #1 value: usize, #2 low: usize, #3 high: usize) {
+  match usize.greater(#2, #3) {
+    true => panic_at(#0, join("clamp low ", usize.text(#2), " is larger than high ", usize.text(#3)))
+    false => ()
+  }
+  match usize.less(#1, #2) {
+    true => #2
+    false => match usize.greater(#1, #3) {
+      true => #3
+      false => #1
+    }
+  }
+}
+fn pow(#0 value: usize, #1 exponent: u32) {
+  let mut #2 result: usize = 1usize
+  let mut #3 base: usize = #0
+  let mut #4 remaining: u32 = #1
+  loop0 match u32.greater(#4, 0u32) {
+    true => {
+      match u32.equal(u32.remainder(#4, 2u32), 1u32) {
+        true => {
+          #2 = usize.multiply(#2, #3)
+          ()
+        }
+        false => ()
+      }
+      #4 = u32.divide(#4, 2u32)
+      match u32.greater(#4, 0u32) {
+        true => {
+          #3 = usize.multiply(#3, #3)
+          ()
+        }
+        false => ()
+      }
+    }
+    false => break loop0
+  }
+  #2
+}
+fn checked_pow(#0 value: usize, #1 exponent: u32) {
+  let mut #2 result: usize = 1usize
+  let mut #3 base: usize = #0
+  let mut #4 remaining: u32 = #1
+  loop0 match u32.greater(#4, 0u32) {
+    true => {
+      match u32.equal(u32.remainder(#4, 2u32), 1u32) {
+        true => match checked_mul(#2, #3) {
+          Some{_0: #5 product: usize} => #2 = #5
+          None{} => return Option[usize].None { }
+        }
+        false => ()
+      }
+      #4 = u32.divide(#4, 2u32)
+      match u32.greater(#4, 0u32) {
+        true => match checked_mul(#3, #3) {
+          Some{_0: #6 square: usize} => #3 = #6
+          None{} => return Option[usize].None { }
+        }
+        false => ()
+      }
+    }
+    false => break loop0
+  }
+  Option[usize].Some { _0: #2 }
+}
 fn parse(#0 text: String) does Fail[ParseError] {
   match not(is_decimal_number(#0)) {
     true => perform Fail[ParseError].raise(ParseError.NotANumber { })
@@ -5510,6 +6236,22 @@ fn try_to_u16(#0 value: f32) try_convert_f32_to_u16(#0)
 fn try_to_u32(#0 value: f32) try_convert_f32_to_u32(#0)
 fn try_to_u64(#0 value: f32) try_convert_f32_to_u64(#0)
 fn try_to_usize(#0 value: f32) try_convert_f32_to_usize(#0)
+fn max(#0 value: f32, #1 other: f32) match f32.greater(#0, #1) {
+  true => #0
+  false => #1
+}
+fn min(#0 value: f32, #1 other: f32) match f32.less(#0, #1) {
+  true => #0
+  false => #1
+}
+fn clamp(#0 value: f32, #1 low: f32, #2 high: f32) clamp_at("", #0, #1, #2)
+fn clamp_at(#0 place: String, #1 value: f32, #2 low: f32, #3 high: f32) {
+  match f32.greater(#2, #3) {
+    true => panic_at(#0, join("clamp low ", f32.text(#2), " is larger than high ", f32.text(#3)))
+    false => ()
+  }
+  min(max(#1, #2), #3)
+}
 fn parse(#0 text: String) does Fail[ParseError] {
   match not(is_decimal_number(#0)) {
     true => perform Fail[ParseError].raise(ParseError.NotANumber { })
@@ -5546,6 +6288,22 @@ fn try_to_u16(#0 value: f64) try_convert_f64_to_u16(#0)
 fn try_to_u32(#0 value: f64) try_convert_f64_to_u32(#0)
 fn try_to_u64(#0 value: f64) try_convert_f64_to_u64(#0)
 fn try_to_usize(#0 value: f64) try_convert_f64_to_usize(#0)
+fn max(#0 value: f64, #1 other: f64) match f64.greater(#0, #1) {
+  true => #0
+  false => #1
+}
+fn min(#0 value: f64, #1 other: f64) match f64.less(#0, #1) {
+  true => #0
+  false => #1
+}
+fn clamp(#0 value: f64, #1 low: f64, #2 high: f64) clamp_at("", #0, #1, #2)
+fn clamp_at(#0 place: String, #1 value: f64, #2 low: f64, #3 high: f64) {
+  match f64.greater(#2, #3) {
+    true => panic_at(#0, join("clamp low ", f64.text(#2), " is larger than high ", f64.text(#3)))
+    false => ()
+  }
+  min(max(#1, #2), #3)
+}
 impl Eq for Option[T][T: Eq] {
   eq = impl Eq for Option[T].eq[T] by {#0}
 }

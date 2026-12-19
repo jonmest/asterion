@@ -144,3 +144,67 @@ pub fn bit_xor(value: i16, other: i16) -> i16 { bit_xor_i16(value, other) }
 pub fn bit_not(value: i16) -> i16 { bit_xor(value, -1) }
 pub fn shift_left(value: i16, count: usize) -> i16 { shift_left_i16(value, count) }
 pub fn shift_right(value: i16, count: usize) -> i16 { shift_right_i16(value, count) }
+
+/// The larger of `value` and `other`.
+pub fn max(value: i16, other: i16) -> i16 { if value > other { value } else { other } }
+
+/// The smaller of `value` and `other`.
+pub fn min(value: i16, other: i16) -> i16 { if value < other { value } else { other } }
+
+/// `value` limited to `low` to `high`. Panics if `low` is larger than `high`.
+pub fn clamp(value: i16, low: i16, high: i16) -> i16 { clamp_at("", value, low, high) }
+
+/// `clamp`, for a caller that says where the call is (MODE-26).
+fn clamp_at(place: local String, value: i16, low: i16, high: i16) -> i16 {
+  if low > high { panic_at(place, "clamp low ${low} is larger than high ${high}") }
+  if value < low { low } else if value > high { high } else { value }
+}
+
+/// `value` without its sign. Panics when the smallest value has no positive counterpart.
+pub fn abs(value: i16) -> i16 { if value < 0 { -value } else { value } }
+
+/// `value` without its sign, or `None` when the smallest value has no positive counterpart.
+pub fn checked_abs(value: i16) -> Option[i16] {
+  if value < 0 { checked_neg(value) } else { Some(value) }
+}
+
+/// `-1` for a negative value, `1` for a positive value, and `0` for zero.
+pub fn signum(value: i16) -> i16 {
+  if value < 0 { -1 } else if value > 0 { 1 } else { 0 }
+}
+
+/// `value` raised to `exponent`, by squaring. Panics if a result does not fit.
+pub fn pow(value: i16, exponent: u32) -> i16 {
+  let mut result: i16 = 1
+  let mut base = value
+  let mut remaining = exponent
+  while remaining > 0 {
+    if remaining % 2 == 1 { result = result * base }
+    remaining = remaining / 2
+    if remaining > 0 { base = base * base }
+  }
+  result
+}
+
+/// `value` raised to `exponent`, or `None` if a result does not fit.
+pub fn checked_pow(value: i16, exponent: u32) -> Option[i16] {
+  let mut result: i16 = 1
+  let mut base = value
+  let mut remaining = exponent
+  while remaining > 0 {
+    if remaining % 2 == 1 {
+      match checked_mul(result, base) {
+        Some(product) => result = product
+        None => return None
+      }
+    }
+    remaining = remaining / 2
+    if remaining > 0 {
+      match checked_mul(base, base) {
+        Some(square) => base = square
+        None => return None
+      }
+    }
+  }
+  Some(result)
+}
