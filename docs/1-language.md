@@ -602,7 +602,22 @@ test "the page's calls are answered by the service's code in this process" {
 }
 ```
 
-A failure that the operation declares, as `Fail[String]` of `add`, reaches the page as the result of that one call. A problem on the way, as a service that cannot be reached or one of another version, is a `CallProblem`. `examples/notes_remote_shared`, `notes_remote_web`, and `notes_remote_api` are a whole page and service written this way.
+A failure that the operation declares, as `Fail[String]` of `add`, reaches the page as the result of that one call. A problem on the way, as a service that cannot be reached or one of another version, is a `CallProblem`. `examples/notes_shared`, `notes_web`, and `notes_api` are a whole page and service written this way: the shared package declares `Notes` and `api`, the page performs `Notes` and its tests compare the calls, and the service handles `Notes` with the stored notes. Everything else that the service answers is an ordinary route beside `remote.answer`, which gives `None` for a path that is not the API's. `GET /import?url=...` is one: it is not a call of the page, and it reads a list from a server that need not be written in Asterion, with `http.get` and a hand-written decoding, as `examples/web_server` and `examples/fetch_all` also show without `std/remote`. From the root of the repository, to run the example and open the page:
+
+```sh
+asterion build examples/notes_web
+asterion run examples/notes_api -- /tmp/notes examples/notes_web
+open http://127.0.0.1:8082/
+```
+
+The first folder keeps the notes and the second is the page. `NOTES_ADDRESS` changes the address. `?design=compact` shows the page in the other design. The same calls with `curl`, as a program that is not a page would write them:
+
+```sh
+curl -s -X POST http://127.0.0.1:8082/api/notes/add -d '{"input":{"title":"Tea","text":"green"}}'
+curl -s -X POST http://127.0.0.1:8082/api/notes/list -d '{"query":""}'
+```
+
+A page that is open while the service is updated gets the text "Load the page again", because every call carries the version of `api`. `asterion test examples/notes_api` runs the page's code against the service's code in one process, with no network and no browser.
 
 ## 9. `local` and `kept`
 You rarely write these words yourself, but you will see them in libraries.

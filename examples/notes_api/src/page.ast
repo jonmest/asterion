@@ -71,7 +71,7 @@ fn from_table(table: Array[(String, String)]) -> fn(String) -> Option[String] {
   fn(path) table.find(fn(entry) entry.0 == path).map(fn(entry) entry.1)
 }
 
-fn get(path: String) -> Request = http.request(Get, path)
+fn get(path: String) -> Request { http.request(Get, path) }
 
 fn written() -> String { "<main id=\"app\"><p>the list</p></main>" }
 

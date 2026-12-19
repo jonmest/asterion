@@ -1,4 +1,4 @@
-//! Note storage behind the application effect `Notes`.
+//! Note storage behind the application effect `Store`.
 //!
 //! The real handler keeps all notes in one JSON file and writes a new file, then renames it over
 //! the old one, after every change. A test handler keeps them in memory.
@@ -20,7 +20,7 @@ pub type StoredFile = { next_id: i32, notes: Array[Note] }
   deriving (Eq, Debug, Codec)
 
 /// The notes of the service.
-pub effect Notes {
+pub effect Store {
   /// Every note, in the order it was made.
   fn all() -> Array[Note]
   /// The note with `id`, if there is one.
@@ -50,20 +50,20 @@ fn next_id_of(notes: Array[Note]) -> i32 {
 /// Runs `body` with notes that live only in memory.
 pub fn with_memory_notes[T, E](
   initial: Array[Note],
-  body: fn() -> T does (Notes, E),
+  body: fn() -> T does (Store, E),
 ) -> T does (Clock, E) {
   let mut notes = initial
   let mut next_id = next_id_of(initial)
   handle body() {
-    Notes.all() => resume(notes)
-    Notes.find(id) => resume(notes.find(fn(note) note.id == id))
-    Notes.create(title, text) => {
+    Store.all() => resume(notes)
+    Store.find(id) => resume(notes.find(fn(note) note.id == id))
+    Store.create(title, text) => {
       let note = make_note(next_id, title, text, Clock.now().unix_millis())
       next_id = next_id + 1
       notes = notes.push(note)
       resume(note)
     }
-    Notes.create_many(items) => {
+    Store.create_many(items) => {
       let mut created: Array[Note] = []
       for item in items {
         let note = make_note(next_id, item.title, item.text, Clock.now().unix_millis())
@@ -73,7 +73,7 @@ pub fn with_memory_notes[T, E](
       }
       resume(created)
     }
-    Notes.update(id, title, text) => {
+    Store.update(id, title, text) => {
       match notes.find(fn(note) note.id == id) {
         None => resume(None)
         Some(old) => {
@@ -83,7 +83,7 @@ pub fn with_memory_notes[T, E](
         }
       }
     }
-    Notes.remove(id) => {
+    Store.remove(id) => {
       match notes.find(fn(note) note.id == id) {
         None => resume(None)
         Some(old) => {
@@ -133,7 +133,7 @@ fn save_file(folder: String, stored: StoredFile) -> Unit does Files, Fail[FileEr
 /// When `main` names `Files` and `Async`, file operations wait, so two requests can interleave.
 pub fn with_file_notes[T, E](
   folder: String,
-  body: fn() -> T does (Notes, E),
+  body: fn() -> T does (Store, E),
 ) -> T does (Files, Clock, Async, Fail[FileError], E) {
   Files.create_folder(folder)
   let path = "${folder}/notes.json"
@@ -142,9 +142,9 @@ pub fn with_file_notes[T, E](
   let mut next_id = stored.next_id
   let saving = async.lock()
   handle body() {
-    Notes.all() => resume(notes)
-    Notes.find(id) => resume(notes.find(fn(note) note.id == id))
-    Notes.create(title, text) => {
+    Store.all() => resume(notes)
+    Store.find(id) => resume(notes.find(fn(note) note.id == id))
+    Store.create(title, text) => {
       let outcome: Result[Note, FileError] = try async.alone(saving) {
         let note = make_note(next_id, title, text, Clock.now().unix_millis())
         let changed = notes.push(note)
@@ -158,7 +158,7 @@ pub fn with_file_notes[T, E](
         Err(error) => Fail.raise(error)
       }
     }
-    Notes.create_many(items) => {
+    Store.create_many(items) => {
       if items.is_empty() {
         resume([])
       } else {
@@ -183,7 +183,7 @@ pub fn with_file_notes[T, E](
         }
       }
     }
-    Notes.update(id, title, text) => {
+    Store.update(id, title, text) => {
       let outcome: Result[Option[Note], FileError] = try async.alone(saving) {
         match notes.find(fn(note) note.id == id) {
           None => None
@@ -203,7 +203,7 @@ pub fn with_file_notes[T, E](
         Err(error) => Fail.raise(error)
       }
     }
-    Notes.remove(id) => {
+    Store.remove(id) => {
       let outcome: Result[Option[Note], FileError] = try async.alone(saving) {
         match notes.find(fn(note) note.id == id) {
           None => None

@@ -4,7 +4,6 @@ name = "notes_api"
 [dependencies]
 notes_shared = { path = "../notes_shared" }
 # The view of the page, so that the service writes the first page with the list in it
-# (`src/first_page.ast`). `ui` has `extern` declarations for the browser, which the service never
-# reaches, so it does not trust them (`asterion audit` shows this).
+# (`src/first_page.ast`), and the update loop of the page for the tests of the whole cycle.
 notes_web = { path = "../notes_web" }
 ui = { path = "../ui" }

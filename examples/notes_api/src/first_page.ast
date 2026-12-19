@@ -9,7 +9,7 @@ import notes_web/view
 import ui/markup
 import forms
 import routes with Requests
-import storage with Notes
+import storage with Store
 
 /// The JSON of `loaded` for a `script` element. `</` would end the element, and JSON allows `\/`
 /// for `/`.
@@ -26,8 +26,8 @@ pub fn written(loaded: Loaded, design: Option[String]) -> String {
 
 /// The first page for `request` with the notes that are there now. It counts as a request, as
 /// `/stats` does.
-pub fn for_request(request: Request) -> String does Notes, Requests {
-  let notes = Notes.all().sort_by(fn(a, b) Ord.compare(b.id, a.id)).map(fn(note) forms.view(note))
+pub fn for_request(request: Request) -> String does Store, Requests {
+  let notes = Store.all().sort_by(fn(a, b) Ord.compare(b.id, a.id)).map(fn(note) forms.view(note))
   let stats = forms.Stats { notes: notes.len(), requests: Requests.next() }
   written(Loaded { notes, stats }, http.query(request, "design"))
 }

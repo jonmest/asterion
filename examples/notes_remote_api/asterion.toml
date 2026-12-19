@@ -1,9 +1,0 @@
-[package]
-name = "notes_remote_api"
-
-[dependencies]
-notes_remote_shared = { path = "../notes_remote_shared" }
-# The view of the page, so that the service writes the first page with the list in it
-# (`src/first_page.ast`), and the update loop of the page for the tests of the whole cycle.
-notes_remote_web = { path = "../notes_remote_web" }
-ui = { path = "../ui" }

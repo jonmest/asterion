@@ -1,91 +1,54 @@
-//! The requests of the page to the notes API, and how their answers are read.
+//! The calls of the page to the notes service, as commands for `ui`.
 //!
-//! The requests are values, which `update` gives to `ui` to send. So they can be compared in a
-//! test without sending them.
+//! `update` stays pure: it gives back the call as a request, which `ui` sends, so a test compares
+//! the call without sending it.
 
-import notes_shared with ApiError, NoteInput
-import std/http with HttpError, Request, Response
-import std/json with Decode, DecodeError
+import notes_shared with NoteProblem, Notes
+import std/remote with CallProblem
+import ui with Cmd
 
-/// Why a request gave no value that the page can use.
+/// Why a call gave no value that the page can use.
 pub type Problem =
-  /// No answer came, as when the service is not running.
-  | Unreachable(String)
-  /// The service answered with an error. The text is its JSON field `error`.
-  | Refused { status: u16, error: String }
-  /// The answer is not the JSON that the page expected.
-  | Unreadable(String)
+  /// The call did not get through, or its answer could not be read.
+  | OnTheWay(CallProblem)
+  /// The service did not do what was asked.
+  | Refused(NoteProblem)
   deriving (Eq, Debug)
 
 /// The text that the page shows for a problem.
 pub fn describe(problem: Problem) -> String {
   match problem {
-    Unreachable(message) => "The notes service cannot be reached (${message})."
-    Refused { status: _, error } => error
-    Unreadable(message) => "The notes service sent an answer that the page cannot read: ${message}."
+    OnTheWay(Unreachable(message)) => "The notes service cannot be reached (${message})."
+    OnTheWay(OtherVersion { caller: _, service: _ }) =>
+      "The notes service was updated. Load the page again to use it."
+    OnTheWay(Denied(reason)) => reason
+    OnTheWay(Refused { status: _, message }) => "The notes service failed: ${message}."
+    OnTheWay(Unreadable(message)) =>
+      "The notes service sent an answer that the page cannot read: ${message}."
+    Refused(problem) => "${problem}"
   }
 }
 
-fn json_request(request: Request, body: NoteInput) -> Request {
-  http.with_header(
-    http.with_text(request, json.encode_text(body)),
-    "content-type",
-    "application/json",
-  )
+/// The command that performs `body`, which makes one call of `Notes`, and gives the message that
+/// `message` makes of its result.
+pub fn call[T, Msg](
+  body: kept fn() -> T does Notes,
+  message: kept fn(Result[T, CallProblem]) -> Msg,
+) -> Cmd[Msg] {
+  let (request, answer) = remote.exchange(notes_shared.api(), Notes.through, body, message)
+  ui.send(request, answer)
 }
 
-/// `GET /notes`, with `?q=` if `query` is not empty. The page and the service have the same
-/// address, so the URL is relative to the page.
-pub fn list(query: String) -> Request {
-  if query.is_empty() {
-    http.request(Get, "/notes")
-  } else {
-    http.request(Get, "/notes?${http.encode_query([("q", query)])}")
+/// The result of an operation that can fail, with both kinds of problems in one.
+pub fn either[T](result: Result[Result[T, NoteProblem], CallProblem]) -> Result[T, Problem] {
+  match result {
+    Ok(Ok(value)) => Ok(value)
+    Ok(Err(problem)) => Err(Refused(problem))
+    Err(problem) => Err(OnTheWay(problem))
   }
 }
 
-/// `GET /stats`.
-pub fn stats() -> Request { http.request(Get, "/stats") }
-
-/// `POST /notes`.
-pub fn create(input: NoteInput) -> Request { json_request(http.request(Post, "/notes"), input) }
-
-/// `PUT /notes/<id>`.
-pub fn change(id: i32, input: NoteInput) -> Request {
-  json_request(http.request(Put, "/notes/${id}"), input)
-}
-
-/// `DELETE /notes/<id>`.
-pub fn remove(id: i32) -> Request { http.request(Delete, "/notes/${id}") }
-
-fn decoded[T: Decode](text: String) -> Result[T, Problem] {
-  let result: Result[T, DecodeError] = try json.decode_text(text)
-  result.map_err(fn(error) Unreadable(error.display()))
-}
-
-/// The value that an answer of the service holds, or why there is none.
-pub fn read[T: Decode](answer: Result[Response, HttpError]) -> Result[T, Problem] {
-  let response = match answer {
-    Ok(response) => response
-    Err(error) => return Err(Unreachable(error.display()))
-  }
-  let text = match try response.text() {
-    Ok(text) => text
-    Err(error) => return Err(Unreadable(error.display()))
-  }
-  if response.is_ok() {
-    return decoded(text)
-  }
-  let refusal: Result[ApiError, Problem] = decoded(text)
-  match refusal {
-    Ok(refusal) => Err(Refused { status: response.status, error: refusal.error })
-    Err(_) =>
-      Err(Refused { status: response.status, error: "The service answered ${response.status}." })
-  }
-}
-
-test "a query is written with percent codes" {
-  assert(list("") == http.request(Get, "/notes"))
-  assert(list("a b") == http.request(Get, "/notes?q=a%20b"))
-  assert(list("smörgås & tea") == http.request(Get, "/notes?q=sm%C3%B6rg%C3%A5s%20%26%20tea"))
+/// The result of an operation that cannot fail.
+pub fn only[T](result: Result[T, CallProblem]) -> Result[T, Problem] {
+  result.map_err(fn(problem) OnTheWay(problem))
 }

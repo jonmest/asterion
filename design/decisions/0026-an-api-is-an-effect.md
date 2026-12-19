@@ -3,7 +3,7 @@
 **Date:** 2026-12-19
 
 ## Context
-The notes page and the notes service share their types (`examples/notes_shared`, with `deriving (Codec)`), and everything else was written twice by hand. The page had 91 lines in `examples/notes_web/src/api.ast`: URLs as text, methods, encoding, three kinds of problems, and decoding. The service had 217 lines in `examples/notes_api/src/routes.ast`: matching paths, decoding, status codes, and encoding. Nothing checked that the two agree on a path, a method, a name in a query, or which type comes back.
+The notes page and the notes service share their types (`examples/notes_shared`, with `deriving (Codec)`), and everything else was written twice by hand. Before this record, the page had 91 lines in `src/api.ast` of `examples/notes_web`: URLs as text, methods, encoding, three kinds of problems, and decoding. The service had 217 lines in `src/routes.ast` of `examples/notes_api`: matching paths, decoding, status codes, and encoding. Nothing checked that the two agree on a path, a method, a name in a query, or which type comes back.
 
 `later/remote-calls.md` already had a design with 14 rules, which `0006-smaller-core.md` put aside because most of it belongs in a library. This record says which part is a library, and which part the compiler writes.
 
@@ -21,7 +21,7 @@ pub effect Notes {
 ```
 
 - **The page performs it**, as `Notes.list(query)`.
-- **The service handles it** with its real code: `routes.serving` in `examples/notes_remote_api` takes the notes from the store.
+- **The service handles it** with its real code: `routes.serving` in `examples/notes_api` takes the notes from the store.
 - **Between them stands a handler from the library.** On the side of the page, it turns each operation into an HTTP request and reads the answer. On the side of the service, `remote.answer` turns the request back into the operation and writes the result. Neither side writes a URL, a method, a status code, or a call of a codec.
 - **A test runs the page's code against the service's real handler** in one process: through calls that are encoded and decoded, through the whole update loop of the page with `Http` answered by the service's function (`remote.with_service`), or with no calls at all, because without the handler of calls the same code simply runs against the service's handler of `Notes`.
 - **Two kinds of failure stay apart.** A failure of the service's code is in the type of the operation (`does Fail[NoteProblem]`, `[EFF-44]`), and reaches the caller as the failure of that one call. A problem on the way is a `CallProblem`, one fixed type of the library for every API: `Unreachable`, `OtherVersion`, `Denied`, `Refused`, `Unreadable`.
@@ -86,7 +86,7 @@ The effect of an API says nothing about HTTP. The service learns about the reque
 ```ml
 remote.answer(api(), request, fn(call) serving { Notes.serve(call) })
 ```
-Today `routes.ast` of `examples/notes_api` checks nobody, and neither does the new one. A test of `[PRG-22]` shows a handler that lets only a caller with the right header add a note.
+Today `routes.ast` of `examples/notes_api` checks nobody. A test of `[PRG-22]` shows a handler that lets only a caller with the right header add a note.
 
 ## What was considered and not chosen
 - **Only data types for calls, with one function for each side written by hand in each program.** It is what `std/remote` asks for, but in one place: the shared package. Written in each program, it is the duplication that was there before.
@@ -107,15 +107,15 @@ The difference from tRPC, server functions, gRPC, and generators of OpenAPI: one
 - A type without `deriving` that a call sends gets one message for each trait that it lacks, at the same place, up to four.
 
 ## In numbers
-In the copy of the example (`examples/notes_remote_*`):
+In the copy of the example, which has since replaced the original under the names `examples/notes_shared`, `notes_web`, and `notes_api` (the "Before" column is the original, in the history of the repository):
 
 | | Before | By hand | With `deriving (Remote)` |
 |---|---|---|---|
 | The page's calls (`api.ast`) | 91 | 55 | 54 |
 | The service's routes (`routes.ast`) | 217 | 93 | 93 |
-| The shared package (`examples/notes_shared` before) | 34 | 104 | 63 |
+| The shared package (`notes_shared`) | 34 | 104 | 63 |
 
-The shared package by hand was `lib.ast` with 57 lines and `calls.ast` with 47. With `deriving (Remote)`, `calls.ast` is gone, and `lib.ast` has three more lines for `api` and its comment, and one more line of its first comment. The old `routes.ast` also has `/import`, about 55 lines, which the copy leaves out because it is a call to another server and not part of the page. In the new files, nothing is about URLs, methods, status codes, or JSON except the lines of `route` that hand a request to `remote.answer`.
+The shared package by hand was `lib.ast` with 57 lines and `calls.ast` with 47. With `deriving (Remote)`, `calls.ast` is gone, and `lib.ast` has three more lines for `api` and its comment, and one more line of its first comment. The old `routes.ast` also has `/import`, about 55 lines, which stays a plain route beside `remote.answer` in `importer.ast` (about 70 lines with its error answer), because it is a call to another server and not part of the page, and the other server need not be written in Asterion. It is not in the numbers above. Apart from it, nothing in the new files is about URLs, methods, status codes, or JSON except the lines of `route` that hand a request to `remote.answer`.
 
 ## What is left for later
 - **Time limits, request IDs, retries, logs of all calls, and `Secret[T]`** (`RMT-04`, `RMT-05`, `RMT-09` to `RMT-11`). A `send` can add a time limit with `async.timeout`, and the service can log in its route; nothing more is decided.

@@ -1,0 +1,70 @@
+//! `GET /import?url=<address>`: copies the notes that another server lists.
+//!
+//! This is not part of the API of `Notes`. The page never asks for it, and the other server need
+//! not be written in Asterion, so it is a plain route with a plain call: the service reads the
+//! query, fetches the address with `http.get`, and decodes the JSON by hand. `routes.route` gives
+//! it every request that `remote.answer` does not take.
+
+import notes_shared with NoteInput
+import std/async with Async
+import std/clock with Duration
+import std/http with Http, Request, Response
+import std/json with DecodeError
+import forms
+import storage with Draft, Store
+
+fn json_response(status: u16, body: String) -> Response {
+  http.with_header(http.response(status, body), "content-type", "application/json; charset=utf-8")
+}
+
+/// A JSON answer for a request that went wrong.
+pub fn error_response(status: u16, message: String) -> Response {
+  json_response(status, json.encode_text(forms.ApiError { error: message }))
+}
+
+fn fetch_notes(url: String) -> Result[Array[NoteInput], String] does Http {
+  let response = match try http.get(url) {
+    Ok(response) => response
+    Err(error) => return Err("the other server could not be reached: ${error.display()}")
+  }
+  if !response.is_ok() {
+    return Err("the other server answered ${response.status}")
+  }
+  let text = match try response.text() {
+    Ok(text) => text
+    Err(error) => return Err("the answer could not be read: ${error.display()}")
+  }
+  let decoded: Result[Array[NoteInput], DecodeError] = try json.decode_text(text)
+  match decoded {
+    Ok(items) => Ok(items)
+    Err(error) => Err("the other server sent bad JSON: ${error.display()}")
+  }
+}
+
+fn import_from(url: String) -> Result[Array[NoteInput], String] does Http, Async {
+  match async.timeout(Duration.millis(2000), fn() fetch_notes(url)) {
+    Some(result) => result
+    None => Err("the other server did not answer within 2 seconds")
+  }
+}
+
+/// Answers a request for `/import`.
+pub fn answer(request: Request) -> Response does Store, Http, Async {
+  if request.method != Get {
+    return http.with_header(error_response(405, "method not allowed"), "allow", "GET")
+  }
+  match http.query(request, "url") {
+    None => error_response(400, "the query needs a url")
+    Some(url) => match import_from(url) {
+      Err(message) => error_response(502, message)
+      Ok(items) => {
+        let drafts = items.map(fn(item) Draft { title: item.title, text: item.text })
+        let views = Store.create_many(drafts).map(fn(note) forms.view(note))
+        json_response(
+          200,
+          json.encode_text(forms.ImportResult { imported: views.len(), notes: views }),
+        )
+      }
+    }
+  }
+}
