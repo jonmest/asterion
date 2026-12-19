@@ -1,6 +1,6 @@
 //! Code that chooses, repeats, calls, and assigns.
 
-use asterion_resolve::{Argument, Expr, ExprId, LocalId, Located};
+use asterion_resolve::{Argument, Expr, ExprId, LocalId, Located, Pattern, PatternId};
 use asterion_span::NodeId;
 
 use crate::modes::values;
@@ -71,10 +71,7 @@ impl Values<'_> {
             body,
         } = *content
         {
-            // `Iter.start` takes an ordinary value.
-            self.keep(items, Use::Ordinary);
-            self.bind(pattern, None);
-            self.value(body);
+            self.a_for(pattern, items, body);
         }
         if let Expr::While { condition, body } = *content {
             self.value(condition);
@@ -91,6 +88,70 @@ impl Values<'_> {
             self.value(body);
         }
         None
+    }
+
+    /// A `for` loop. A `local` built-in collection gives `local` elements (MODE-05).
+    fn a_for(&mut self, pattern: PatternId, items: ExprId, body: ExprId) {
+        let local = self.value(items);
+        if self.built_in_loops.contains(&items)
+            && let Some(limit) = local
+        {
+            self.scoped(|values| {
+                values.bind(pattern, None);
+                values.localize_pattern(pattern, limit);
+                values.value(body)
+            });
+            return;
+        }
+        if let Some(limit) = local {
+            let how = Use::Ordinary;
+            self.problems.push(Problem { limit, how });
+        }
+        self.bind(pattern, None);
+        self.value(body);
+    }
+
+    /// Makes the variables of a loop pattern `local`, unless their type is copied (MODE-05).
+    fn localize_pattern(&mut self, pattern: PatternId, source: Limit) {
+        match &self.body.patterns[pattern].content {
+            Pattern::Variable(variable, inner) => {
+                if !self.copied.contains(variable) {
+                    let limit = Limit {
+                        scope: self.scope(),
+                        reason: Reason::Element,
+                        variable: *variable,
+                        node: self.body.locals[*variable].node,
+                        passed: source.passed,
+                        shares: None,
+                    };
+                    self.set_local_limit(*variable, limit);
+                }
+                if let Some(inner) = inner {
+                    self.localize_pattern(*inner, source);
+                }
+            }
+            Pattern::Or(parts) | Pattern::Tuple(parts) => {
+                for part in parts {
+                    self.localize_pattern(*part, source);
+                }
+            }
+            Pattern::Constructor { payload, .. } => {
+                for part in payload.iter().flatten() {
+                    self.localize_pattern(*part, source);
+                }
+            }
+            Pattern::Record { fields, .. } => {
+                for field in fields {
+                    self.localize_pattern(field.pattern, source);
+                }
+            }
+            Pattern::List { elements, rest } => {
+                for part in elements.iter().chain(rest) {
+                    self.localize_pattern(*part, source);
+                }
+            }
+            Pattern::Error(_) | Pattern::Wildcard | Pattern::Literal(..) => {}
+        }
     }
 
     /// A call. Its result is an ordinary value (MODE-06), except for that of `resume`.

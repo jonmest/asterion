@@ -3,5 +3,6 @@
 
 mod control;
 pub(crate) mod problems;
+mod reads;
 mod resume;
 pub(crate) mod values;

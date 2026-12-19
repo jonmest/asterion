@@ -317,6 +317,24 @@ impl<'program> Context<'program> {
         matches!(self.in_prelude("NoFail"), Some(Definition::Trait(item)) if item == of)
     }
 
+    /// A type of the prelude, such as `Range`.
+    pub(crate) fn prelude_type(&self, name: &str) -> Option<ItemId> {
+        if let Definition::Type(item) = self.in_prelude(name)? {
+            Some(item)
+        } else {
+            None
+        }
+    }
+
+    /// A type declared in a module of the library, such as `Map` of `std/map`.
+    pub(crate) fn module_type(&self, module: &str, name: &str) -> Option<ItemId> {
+        let program = self.program();
+        let file = program.modules.find(module)?;
+        let name = program.symbols.intern(name);
+        let found = (program.trees)(file).named(name)?;
+        matches!(found.kind, ItemKind::Type(..)).then_some(found.id)
+    }
+
     /// The declaration of a trait.
     pub(crate) fn declared_trait(&self, item: ItemId) -> Option<&'program Trait> {
         if let SignatureKind::Trait(declared) = &(self.signatures)(item)?.kind {

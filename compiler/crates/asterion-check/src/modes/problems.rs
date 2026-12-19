@@ -1,12 +1,14 @@
 //! The reports about `local` values that would be kept.
 
 use asterion_diag::{Location, Report};
-use asterion_resolve::{LocalId, SignatureKind, TypeRef};
+use asterion_resolve::{Expr, ExprId, LocalId, SignatureKind, TypeRef};
+use asterion_span::UnorderedSet;
 use asterion_spec::SpecRule;
 
 use crate::checker::Checker;
 use crate::modes::values;
 use crate::modes::values::{Limit, Problem, Reason, Use};
+use crate::types::modes;
 use crate::types::ty::Ty;
 
 impl Checker<'_, '_> {
@@ -16,9 +18,69 @@ impl Checker<'_, '_> {
         if self.error.is_some() || self.diagnostics.has_errors() {
             return;
         }
-        for problem in values::problems(self.body, &self.found.passed) {
+        let copied = self.copied_locals();
+        let built_in_loops = self.built_in_loops();
+        let problems = values::problems(self.body, &self.found.passed, &copied, &built_in_loops);
+        for problem in problems {
             let report = self.kept(problem);
             self.report(report);
+        }
+    }
+
+    /// The variables whose values are copied, so `local` says nothing about them (MODE-05).
+    fn copied_locals(&self) -> UnorderedSet<LocalId> {
+        let mut copied = UnorderedSet::default();
+        for (local, _) in self.body.locals.iter() {
+            let Some(ty) = self.found.locals.get(&local) else {
+                continue;
+            };
+            if modes::is_copied(self.unifier.get(*ty)) {
+                copied.insert(local);
+            }
+        }
+        copied
+    }
+
+    /// The expressions of `for` whose items have a built-in collection type.
+    fn built_in_loops(&self) -> UnorderedSet<ExprId> {
+        let mut loops = UnorderedSet::default();
+        for (_, expression) in self.body.expressions.iter() {
+            let Expr::For { items, .. } = &expression.content else {
+                continue;
+            };
+            let Some(ty) = self.found.type_of(*items) else {
+                continue;
+            };
+            if self.is_built_in_iterable(self.unifier.get(ty)) {
+                loops.insert(*items);
+            }
+        }
+        loops
+    }
+
+    /// Whether a type is one of the collections that the library gives `Iter`.
+    fn is_built_in_iterable(&self, ty: &Ty) -> bool {
+        match ty {
+            Ty::Array(_) => true,
+            Ty::Named(item, _) => {
+                let list = self.context.list().map(|list| list.item);
+                let range = self.context.prelude_type("Range");
+                let map = self.context.module_type("std/map", "Map");
+                let set = self.context.module_type("std/set", "Set");
+                [list, range, map, set]
+                    .into_iter()
+                    .flatten()
+                    .any(|found| found == *item)
+            }
+            Ty::Error(_)
+            | Ty::Primitive(_)
+            | Ty::Param(_)
+            | Ty::Associated(_)
+            | Ty::Tuple(_)
+            | Ty::Function(_)
+            | Ty::Row(_)
+            | Ty::Effect(..)
+            | Ty::Variable(_) => false,
         }
     }
 
@@ -37,6 +99,7 @@ impl Checker<'_, '_> {
             Reason::Parameter => format!("`{name}` is `local`"),
             Reason::Uses => format!("{closure} uses `{name}`, which is `local`"),
             Reason::Shares => format!("{closure} shares the variable `{name}`"),
+            Reason::Element => format!("`{name}` is `local` because the collection is"),
         };
         let consequence = match how {
             Use::Returned => "it cannot be returned".to_owned(),
@@ -74,7 +137,7 @@ impl Checker<'_, '_> {
             (_, Use::Circle(_)) => SpecRule::MODE_30,
             (Reason::Shares, _) => SpecRule::MODE_20,
             (_, Use::Leaves | Use::Outlived(_) | Use::AfterResume) => SpecRule::MODE_04,
-            (Reason::Parameter | Reason::Uses, _) => SpecRule::MODE_05,
+            (Reason::Parameter | Reason::Uses | Reason::Element, _) => SpecRule::MODE_05,
         };
         let place = Location::node(self.item, limit.node);
         let report = Report::new(rule, place, format!("{what}, so {consequence}"));

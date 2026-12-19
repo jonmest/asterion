@@ -1,0 +1,61 @@
+fn sum_all(items: local Array[i32]) -> i32 {
+  let mut total = 0
+  for item in items { total = total + item }
+  total
+}
+
+fn copy_all(items: local Array[i32]) -> Array[i32] {
+  let mut stored: Array[i32] = []
+  for item in items { stored = stored.push(item) }
+  stored
+}
+
+fn join_rows(rows: local Array[Array[String]]) -> String {
+  let mut text = ""
+  for row in rows {
+    for cell in row { text = "${text}${cell}" }
+  }
+  text
+}
+
+fn count_texts(items: local List[String]) -> i32 {
+  let mut total = 0
+  for item in items {
+    if item != "" { total = total + 1 }
+  }
+  total
+}
+
+fn sum_entries(entries: local Map[String, i32]) -> i32 {
+  let mut total = 0
+  for (name, value) in entries {
+    if name == "ann" { total = total + value }
+  }
+  total
+}
+
+fn has_name(names: local Set[String]) -> Bool {
+  let mut found = false
+  for name in names {
+    if name == "ann" { found = true }
+  }
+  found
+}
+
+fn sum_range(numbers: local Range[i32]) -> i32 {
+  let mut total = 0
+  for number in numbers { total = total + number }
+  total
+}
+
+test "a for loop can go through a local collection" {
+  assert(sum_all([1, 2, 3]) == 6 && copy_all([1, 2, 3]) == [1, 2, 3])
+  assert(join_rows([["a", "b"], ["c"]]) == "abc")
+  let words: List[String] = ["a", "", "b"]
+  assert(count_texts(words) == 2)
+  let ages = Map.new().insert("ann", 3).insert("bob", 4)
+  assert(sum_entries(ages) == 3)
+  let names = Set.from_array(["bob", "ann"])
+  assert(has_name(names))
+  assert(sum_range(0..4) == 6)
+}

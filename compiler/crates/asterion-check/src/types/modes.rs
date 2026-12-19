@@ -9,7 +9,7 @@ use crate::types::ty::{Ty, TyId};
 use crate::types::written::{Source, Written};
 
 /// Whether `ty` is copied when it is passed or stored, so `local` says nothing about it (MODE-05).
-fn is_copied(ty: &Ty) -> bool {
+pub(crate) fn is_copied(ty: &Ty) -> bool {
     matches!(
         ty,
         Ty::Primitive(

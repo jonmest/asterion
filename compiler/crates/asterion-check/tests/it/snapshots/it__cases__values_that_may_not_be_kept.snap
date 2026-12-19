@@ -237,12 +237,68 @@ impl Reader for Tx { fn read(self) -> i32 { self.id } }
 fn wrong(tx: local Tx) -> i32 { tx.read() }
 => main:4 error[MODE-05] `tx`: `tx` is `local`, so it cannot be passed to a parameter that may keep it
 
-fn wrong(items: local Array[i32]) -> i32 {
+fn wrong(items: local Array[String]) -> Array[String] {
+  let mut stored: Array[String] = []
+  for item in items { stored = stored.push(item) }
+  stored
+}
+=> main:3 error[MODE-05] `item`: `item` is `local` because the collection is, so it cannot be passed to a parameter that may keep it
+
+fn outer(items: local Array[String]) -> String {
+  let mut saved = ""
+  for item in items { saved = item }
+  saved
+}
+fn returned(items: local List[String]) -> String {
+  for item in items { return item }
+  ""
+}
+fn captured(items: local Array[String]) -> fn() -> String {
+  for item in items { return fn() item }
+  fn() ""
+}
+fn nested(rows: local Array[Array[String]]) -> Array[String] {
+  let mut stored: Array[String] = []
+  for row in rows {
+    for cell in row { stored = stored.push(cell) }
+  }
+  stored
+}
+fn inner_kept(rows: local Array[Array[String]]) -> Array[Array[String]] {
+  let mut stored: Array[Array[String]] = []
+  for row in rows { stored = stored.push(row) }
+  stored
+}
+type Countdown = { from: i32 }
+impl Iter for Countdown {
+  type Item = i32
+  type State = i32
+  fn start(self) -> i32 { self.from }
+  fn next(self, state: i32) -> Option[(i32, i32)] {
+    if state > 0 { Some((state, state - 1)) } else { None }
+  }
+}
+fn own(countdown: local Countdown) -> i32 {
   let mut total = 0
-  for item in items { total = total + item }
+  for number in countdown { total = total + number }
   total
 }
-=> main:3 error[MODE-05] `items`: `items` is `local`, so it cannot be used where any value can be kept
+=> main:3 error[MODE-05] `item`: `item` is `local` because the collection is, so it cannot be put into `saved`, which holds values that may be kept
+=> main:7 error[MODE-05] `item`: `item` is `local` because the collection is, so it cannot be returned
+=> main:11 error[MODE-05] `fn() item`: this closure uses `item`, which is `local`, so it cannot be returned
+=> main:11 error[MODE-05] `item`: `item` is `local` because the collection is, so it cannot be returned
+=> main:17 error[MODE-05] `cell`: `cell` is `local` because the collection is, so it cannot be passed to a parameter that may keep it
+=> main:23 error[MODE-05] `row`: `row` is `local` because the collection is, so it cannot be passed to a parameter that may keep it
+=> main:37 error[MODE-05] `countdown`: `countdown` is `local`, so it cannot be used where any value can be kept
+
+fn insert_key(ages: local Map[String, i32], key: local String) -> Map[String, i32] {
+  ages.insert(key, 1)
+}
+fn insert_item(names: local Set[String], item: local String) -> Set[String] {
+  names.insert(item)
+}
+=> main:2 error[MODE-05] `key`: `key` is `local`, so it cannot be passed to a parameter that may keep it
+=> main:5 error[MODE-05] `item`: `item` is `local`, so it cannot be passed to a parameter that may keep it
 
 type Tx = { id: i32 }
 fn from_if(tx: local Option[Tx]) -> Option[Tx] {
