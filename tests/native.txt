@@ -3,6 +3,7 @@
 # tests/conformance. Add a file once it passes; `cargo xtask ratchet` then lowers the number of
 # conformance files not on the native target.
 effects/EFF_05_pure_by_default.ast
+effects/EFF_07_one_effect_twice_in_an_implementation.ast
 effects/EFF_08_rows_reach_the_handlers.ast
 expressions/EXP_02_blocks.ast
 expressions/EXP_03_order.ast
@@ -50,6 +51,11 @@ same_names/MOD_08_traits_with_one_name.ast
 same_names/TYP_23_hidden_traits.ast
 same_names/left.ast
 same_names/right.ast
+traits/EXP_30_tail_calls_in_traits.ast
+traits/TYP_20_bounds.ast
+traits/TYP_25_deriving.ast
+traits/TYP_35_bounds_of_functions.ast
+traits/TYP_36_evidence_of_required_traits.ast
 traits/TYP_50_quoted_text.ast
 types/TYP_01_integers.ast
 types/TYP_02_floating_point_types.ast
@@ -60,6 +66,7 @@ types/TYP_11_variants.ast
 types/TYP_13_variants_of_aliases.ast
 types/TYP_14_generics.ast
 types/TYP_16_literals_without_a_type.ast
+types/TYP_28_option.ast
 types/TYP_40_variants_that_effects_place.ast
 types/TYP_40_variants_that_other_arguments_place.ast
 types/TYP_40_variants_that_written_closures_place.ast
@@ -70,6 +77,9 @@ types/TYP_45_usize.ast
 types/TYP_47_floating_point_numbers.ast
 types/TYP_49_equal_text.ast
 types/TYP_49_order_of_text.ast
+types/TYP_49_text_functions_at_the_edges.ast
 types/TYP_50_text_of_floating_point_numbers.ast
+types/TYP_57_numbers_of_characters.ast
 types/TYP_58_asking_options_and_results.ast
+types/TYP_62_more_text_functions.ast
 types/messages.ast
