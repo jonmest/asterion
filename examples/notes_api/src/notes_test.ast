@@ -3,7 +3,7 @@
 //! update loop of the page with `Http` answered by `routes.route`. No network is used.
 
 import notes_shared with Change, NoteInput, NotesCall, NoteView, Notes, Stats, api
-import notes_web/app with Model, Msg
+import notes_web/app with Draft, Model, Msg
 import std/async with Async, Publisher
 import std/clock with Clock, Duration, from_unix_millis
 import std/files with FileError, Files
@@ -128,6 +128,14 @@ fn send(
   remote.read(api(), Ok(response))?
 }
 
+/// The input of a page with fields that fit.
+fn input(title: String, text: String) -> NoteInput {
+  match app.checked(Draft { title, text }) {
+    Ok(input) => input
+    Err(errors) => panic(errors.debug())
+  }
+}
+
 fn note(id: i32, title: String, text: String, created_ms: f64) -> NoteView {
   NoteView { id, title, text, created_ms }
 }
@@ -135,29 +143,28 @@ fn note(id: i32, title: String, text: String, created_ms: f64) -> NoteView {
 test "notes are added, listed, found, changed, counted, and removed through the effect" {
   let result = with_service {
     try Notes.through(send) {
-      let first = try Notes.add(NoteInput { title: "First", text: "one two" })
+      let first = try Notes.add(input("First", "one two"))
       assert(first == Ok(note(1, "First", "one two", 1000.0)))
-      let _ = try Notes.add(NoteInput { title: "Second", text: "three" })
+      let _ = try Notes.add(input("Second", "three"))
       assert(Notes.list("").value.map(fn(note) note.title) == ["Second", "First"])
       assert(Notes.list("two").value.map(fn(note) note.title) == ["First"])
       assert(Notes.list("SECOND").value.map(fn(note) note.title) == ["Second"])
       assert(Notes.list("absent").value == [])
-      let changed = try Notes.change(1, NoteInput { title: "First edited", text: "changed" })
+      let changed = try Notes.change(1, input("First edited", "changed"))
       assert(changed == Ok(note(1, "First edited", "changed", 1000.0)))
       assert((try Notes.remove(2)).map(fn(note) note.id) == Ok(2))
       assert(try Notes.remove(2) == Err(NoNote { id: 2 }))
-      assert(try Notes.change(2, NoteInput { title: "A", text: "" }) == Err(NoNote { id: 2 }))
-      assert(try Notes.add(NoteInput { title: "  ", text: "x" }) == Err(NoTitle))
+      assert(try Notes.change(2, input("A", "")) == Err(NoNote { id: 2 }))
       Notes.stats().value
     }
   }
-  assert(result == Ok(Stats { notes: 1, requests: 12 }))
+  assert(result == Ok(Stats { notes: 1, requests: 11 }))
 }
 
 test "the same code runs with the real handler directly, without calls" {
   let titles = with_service {
     routes.serving {
-      let _ = try Notes.add(NoteInput { title: "Tea", text: "" })
+      let _ = try Notes.add(input("Tea", ""))
       Notes.list("").value.map(fn(note) note.title)
     }
   }
@@ -178,10 +185,14 @@ fn page_after(messages: Array[Msg]) -> Model does Store, Requests, Changes, Http
 
 test "the page's update loop runs against the real service in one process" {
   let model = with_service {
-    page_after([DraftTitle("Cake"), DraftText("lemon"), Add, DraftTitle(" "), Add, Delete(7)])
+    let added = page_after([DraftTitle("Cake"), DraftText("lemon"), Add])
+    // A title that does not fit stays on the page; the delete reaches the service.
+    remote.with_service(routes.route) {
+      ui.play(added, [DraftTitle(" "), Add, Delete(7)], app.update)
+    }
   }
   assert(model.notes == Shown([note(1, "Cake", "lemon", 1000.0)]))
-  assert(model.draft_error == Some("a note needs a title"))
+  assert(model.draft_errors.title == Some("a note needs a title"))
   assert(model.problem == Some("there is no note 7"))
   assert(model.stats.map(fn(stats) stats.notes) == Some(1))
 }
@@ -192,7 +203,7 @@ fn status_of(request: Request) -> u16 does Store, Requests, Changes, Http, HttpP
 
 test "a request that is not a call is refused before the code of the service runs" {
   with_service {
-    let add = remote.request(api(), "", NotesCall.Add { input: NoteInput { title: "A", text: "" } })
+    let add = remote.request(api(), "", NotesCall.Add { input: input("A", "") })
     assert(status_of(add) == 200)
     assert(status_of({ add with method: Get }) == 405)
     assert(status_of(add.with_text("{\"title\":1}")) == 400)
@@ -201,6 +212,28 @@ test "a request that is not a call is refused before the code of the service run
     assert(status_of(http.request(Get, "/elsewhere")) == 404)
     assert(status_of(http.request(Post, "/import")) == 405)
     assert(Store.all().len() == 1)
+  }
+}
+
+// The page checks a note before it sends it, and the service checks it again, because a call can
+// come from an older page or from elsewhere: each value that does not fit is refused with its
+// place, before the code of the service runs.
+test "the service refuses a title or a text that does not fit, with the place of each" {
+  with_service {
+    let add = fn(body: String) -> Response does Store, Requests, Changes, Http, HttpParts, Async {
+      routes.route(http.request(Post, "/api/notes/add").with_text(body))
+    }
+    let blank = add("{\"input\":{\"title\":\" \",\"text\":\"x\"}}")
+    assert(blank.status == 400)
+    assert(
+      text_of(blank)
+        == "{\"problem\":\"input.title: a note needs a title\",\"invalid\":{\"at\":[\"input\",\"title\"],\"reason\":\"a note needs a title\"}}",
+    )
+    let long = add("{\"input\":{\"title\":\"Tea\",\"text\":\"${"a".repeat(2001)}\"}}")
+    let read = remote.read(api(), Ok(long)).err()
+    let reason = "a text has at most 2,000 characters"
+    assert(read == Some(CallProblem.Invalid { at: ["input", "text"], reason }))
+    assert(Store.all().len() == 0)
   }
 }
 
@@ -233,8 +266,8 @@ fn titles() -> Array[String] does Notes { Notes.list("").value.map(fn(note) note
 test "a search with spaces, signs, and letters outside ASCII finds its note" {
   let outcome = with_service {
     try Notes.through(send) {
-      let _ = try Notes.add(NoteInput { title: "Fish & chips = 100%", text: "caf\u{e9} \"x\"?q=1" })
-      let _ = try Notes.add(NoteInput { title: "Other", text: "" })
+      let _ = try Notes.add(input("Fish & chips = 100%", "caf\u{e9} \"x\"?q=1"))
+      let _ = try Notes.add(input("Other", ""))
       assert(Notes.list("& chips = 100%").value.map(fn(note) note.title) == ["Fish & chips = 100%"])
       assert(Notes.list("caf\u{e9} \"x\"?q=1").value.len() == 1)
       assert(Notes.list("a+b").value.len() == 0)
@@ -281,13 +314,11 @@ test "import uses the Http effect and a bad source gives 502" {
 }
 
 test "two calls and two imports at the same time do not lose a note" {
-  let body = json.encode_text([NoteInput { title: "Concurrent remote", text: "imported" }])
+  let body = json.encode_text([input("Concurrent remote", "imported")])
   let table = [FakeRoute { url: "http://slow.test/notes", status: 200, body, delay_ms: 20 }]
   let notes = with_table(table) {
     let add = fn(title: String) -> Response does Store, Requests, Changes, Http, HttpParts, Async {
-      routes.route(
-        remote.request(api(), "", NotesCall.Add { input: NoteInput { title, text: "" } }),
-      )
+      routes.route(remote.request(api(), "", NotesCall.Add { input: input(title, "") }))
     }
     let (first, second) = async.scope(fn(scope) {
       let a = scope.spawn { add("One") }

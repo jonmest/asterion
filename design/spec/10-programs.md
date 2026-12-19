@@ -445,7 +445,7 @@ Each effect is in the module of the standard library with its name, such as `std
   - **What cannot be derived:** Each of these is an error at the effect or at the operation, which says what to do instead: the effect has type parameters or no operations; an operation has type parameters, a `local` parameter or one whose type is a function, effects other than one `Fail[X]`, or the name `through` or `serve`; two operations give the same variant; a type of a parameter, a result, or a failure does not implement a trait that it needs, which is one error for each trait. Another declaration called like the type of the calls is an error as two declarations with one name are. The code that `deriving (Remote)` writes names every variant with its type, as in `NotesCall.Stats`, so a variant may have the name of another type of the module, such as a record `Stats`.
   - `Api` says where the service answers the calls, and which version of the effect both sides were built with. The version is changed with every change of the effect or of its types that an older caller cannot use. `deriving (Remote)` does not write it: a person decides when it changes, and `asterion api check` says which changes need another one (`[PRG-26]`).
   - `through` is a handler function (`[PRG-09]`). Each clause makes the call of its operation with `send`, and reads the answer with `remote.value`, or with `remote.outcome` for an operation that can fail (`[EFF-44]`). `serve` performs the operation of a call, and gives its result with `remote.reply`, or with `remote.reply_failing` for an operation that can fail. `[EFF-39]` and the check of `match` make sure that neither forgets an operation.
-  - A failure that the operation declares reaches the caller as the failure of that one call, as it would without a network. A problem on the way, such as a service that cannot be reached, is a `CallProblem`, which `through` raises: it ends the code under `through`. `CallProblem` is the same type for every API: `Unreachable(reason)`, `OtherVersion { caller, service }`, `Denied(reason)`, `Refused { status, message }` when the service did not accept the call or failed while it answered it, and `Unreadable(reason)` for an answer that is not the result of the operation. It implements `Display`.
+  - A failure that the operation declares reaches the caller as the failure of that one call, as it would without a network. A problem on the way, such as a service that cannot be reached, is a `CallProblem`, which `through` raises: it ends the code under `through`. `CallProblem` is the same type for every API: `Unreachable(reason)`, `OtherVersion { caller, service }`, `Denied(reason)`, `Invalid { at, reason }` when the function that checks an opaque type (`[MOD-21]`) refused a value of the arguments, `Refused { status, message }` when the service did not accept the call for another reason or failed while it answered it, and `Unreadable(reason)` for an answer that is not the result of the operation. `at` of `Invalid` is the place of the value as `[TYP-56]` gives it, starting with the name of the parameter, as `["input", "title"]`, and `reason` is the text of the error of the function, so that a page can show it beside the field that holds the value, also when the page did not check the value itself, or checked it with an older function than the service. It implements `Display`.
   - The `send` of `through` decides how a call travels. `remote.send(api, address, call)` sends it over HTTP (`[PRG-21]`). `fn(call) serve(call)` gives it to the handler of the service in the same process, with each call encoded and decoded on the way. And without `through`, the code of the caller runs against the handler of the service directly, as in a test.
 
   | Function | Type |
@@ -467,14 +467,14 @@ Each effect is in the module of the standard library with its name, such as `std
   |---|---|---|
   | 200 | The operation gave a result | Its JSON |
   | 422 | The operation failed with the failure that it declares | The JSON of the failure |
-  | 400 | The body is not a JSON object with the arguments of the operation | `{"problem": "<why>"}` |
+  | 400 | The body is not a JSON object with the arguments of the operation | `{"problem": "<why>"}`, and when the function that checks an opaque type refused a value, also `"invalid": {"at": [...], "reason": "<why>"}` |
   | 403 | `serve` denied the call (`[PRG-22]`) | `{"problem": "<reason>"}` |
   | 404 | There is no operation with this name; a name that is not in lower case, such as `Small`, names none | `{"problem": "<why>"}` |
   | 405 | The method is not `POST` | `{"problem": "<why>"}` |
   | 409 | The request has an `api-version` that is not the version of the service | `{"problem": "<why>"}` |
 
   - Every answer has the header `api-version` with the version of the service. A request without the header, as from `curl`, is not checked. The code of the service runs only for a call that could be read.
-  - `remote.request(api, address, call)` makes the request for a call, and `remote.read(api, response)` reads the response of the service: 200 and 422 give the `Answer`, a failed request gives `Unreachable`, 409 with the header gives `OtherVersion`, 403 gives `Denied`, a body of 200 or 422 that is not JSON gives `Unreadable`, and any other status gives `Refused` with the text of `problem`. `remote.send` is both, around `http.send`. `remote.call_of(api, request)` gives the call of a request, if the service would accept it, as a test compares it.
+  - `remote.request(api, address, call)` makes the request for a call, and `remote.read(api, response)` reads the response of the service: 200 and 422 give the `Answer`, a failed request gives `Unreachable`, 409 with the header gives `OtherVersion`, 403 gives `Denied`, 400 with `invalid` gives `Invalid` with its `at` and `reason`, a body of 200 or 422 that is not JSON gives `Unreadable`, and any other status gives `Refused` with the text of `problem`. `problem` keeps the whole text with the place, as in `"order.items[0].quantity: the quantity must be 1 to 99"`, so that a caller that does not know `invalid` reads the same `Refused` as before. `remote.send` is both, around `http.send`. `remote.call_of(api, request)` gives the call of a request, if the service would accept it, as a test compares it.
   - An operation that only reads is sent with `POST` as well, so a call is never cached on the way.
 
 - **[PRG-22]** **Who calls:** The effect of an API says nothing about HTTP. `remote.answer` handles the effect `Caller` of `std/remote` around `serve` for each request, so the code of the service can ask who calls:
@@ -493,7 +493,7 @@ Each effect is in the module of the standard library with its name, such as `std
   ```ml
   pub type Problem[X] =
     | OnTheWay(CallProblem)
-    | Refused(X)
+    | Failed(X)
     deriving (Eq, Debug)
   ```
   ```ml
@@ -508,7 +508,7 @@ Each effect is in the module of the standard library with its name, such as `std
   ) -> (Request, fn(Result[Response, HttpError]) -> Msg)
   ```
   - `exchange` runs `body` under `through` until its first call, which it stops; that call becomes the request, with the address of the page. `answer` reads the response, and runs `body` once more, with the answer as the result of the call. `body` is therefore a function without other effects that makes one call.
-  - The message gets one `Result`: the result of the operation, or a `Problem[X]` of `std/remote`, which is `OnTheWay` with a `CallProblem`, or `Refused` with the failure that the operation declares. `exchange` catches that failure itself, so the body has no `try`. For an operation that declares no failure, the type of the message says `Problem[Never]`: the type of `message` decides `X`, and a `message` that leaves it open is an error where `X` cannot be decided. `Problem[X]` implements `Display` when `X` does, with the text of its part.
+  - The message gets one `Result`: the result of the operation, or a `Problem[X]` of `std/remote`, which is `OnTheWay` with a `CallProblem`, or `Failed` with the failure that the operation declares, as `Fail[X]` of the operation names it. `OnTheWay` is everything that kept the call itself from working, so a value that the check of the service refused is `OnTheWay(Invalid { at, reason })` too, and a page that knows the place shows the reason beside the field. `exchange` catches that failure itself, so the body has no `try`. For an operation that declares no failure, the type of the message says `Problem[Never]`: the type of `message` decides `X`, and a `message` that leaves it open is an error where `X` cannot be decided. `Problem[X]` implements `Display` when `X` does, with the text of its part.
   - A body that makes no call is a panic. If it makes a second call, the message gets `OnTheWay(Unreadable(reason))`.
   - A test compares `remote.call_of(api, request)` with the call that it expects, and gives `answer` a response that it made itself, without sending anything.
   - `ui.call(api, through, body, message)` takes the same arguments as `exchange`, and gives the command that sends the request. A page that makes many calls of one API writes a function that fixes the first two, so that each call names only the operation and the message:
@@ -671,7 +671,7 @@ Each effect is in the module of the standard library with its name, such as `std
   | An operation cannot fail any more | works | `Unreadable` when it fails |
   | An operation gives a stream instead of one value, or one value instead of a stream | `Unreadable` | `Unreadable` |
   | The path changes | `Refused` | `Refused` |
-  | The function that checks an `opaque` type changes, or the code of a type whose JSON is written by hand | look at it | look at it |
+  | The function that checks an `opaque` type changes, a checked type is new in the description, as when a `String` becomes such a type, or the code of a type whose JSON is written by hand changes | look at it | look at it |
 
   A change that an older caller cannot use needs another version in `api`, so that the older caller gets `OtherVersion` and loads the page again (`[PRG-21]`). A change that only a newer caller cannot use needs none: it lasts only until every copy of the service is updated, so a service is updated before its callers. A function that checks a type can accept less after any change of its code, which the description cannot see, so its change asks a person to look: if it accepts less, the version changes.
 

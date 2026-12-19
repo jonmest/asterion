@@ -130,11 +130,14 @@ test "a record or variant parameter that does not fit is refused" {
 }
 
 test "a value that the validating decoder of an opaque type refuses is refused with its message" {
+  let invalid = "\"invalid\":{\"at\":[\"q\"],\"reason\":\"the quantity must be 1 to 99\"}"
   assert(
-    text(refused("quantity", "{\"q\":0}")) == "{\"problem\":\"q: the quantity must be 1 to 99\"}",
+    text(refused("quantity", "{\"q\":0}"))
+      == "{\"problem\":\"q: the quantity must be 1 to 99\",${invalid}}",
   )
   assert(
-    text(refused("quantity", "{\"q\":100}")) == "{\"problem\":\"q: the quantity must be 1 to 99\"}",
+    text(refused("quantity", "{\"q\":100}"))
+      == "{\"problem\":\"q: the quantity must be 1 to 99\",${invalid}}",
   )
 }
 

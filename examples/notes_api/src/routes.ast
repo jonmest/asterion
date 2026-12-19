@@ -1,7 +1,7 @@
 //! The real code behind the effect `Notes` of `notes_shared`, and the route that answers
 //! its calls. Paths, methods, status codes, and JSON are the work of `std/remote`.
 
-import notes_shared with Change, NoteInput, NoteProblem, NoteView, Notes, Stats
+import notes_shared with Change, NoteProblem, NoteView, Notes, Stats
 import std/async with Async, Channel, Publisher
 import std/http with Http, HttpParts, Method, Request, Response
 import std/remote with Versioned
@@ -98,11 +98,6 @@ pub fn method_name(method: Method) -> String {
   }
 }
 
-fn titled(input: NoteInput) -> NoteInput does Fail[NoteProblem] {
-  if input.title.trim().is_empty() { Fail.raise(NoTitle) }
-  input
-}
-
 fn found(id: i32, note: Option[Note]) -> NoteView does Fail[NoteProblem] {
   match note {
     Some(note) => forms.view(note)
@@ -128,18 +123,11 @@ pub fn serving[T, E](body: fn() -> T does (Notes, E)) -> T does Store, Requests,
       let version = Changes.version()
       resume(Versioned { version, value: listed(query) })
     }
-    Notes.add(input) => resume(
-      try {
-        let input = titled(input)
-        forms.view(Store.create(input.title, input.text))
-      },
-    )
-    Notes.change(id, input) => resume(
-      try {
-        let input = titled(input)
-        found(id, Store.update(id, input.title, input.text))
-      },
-    )
+    // `title` and `note_text` of `notes_shared` checked the input when the call was read.
+    Notes.add(input) => resume(Ok(forms.view(Store.create("${input.title}", "${input.text}"))))
+    Notes.change(id, input) => {
+      resume(try found(id, Store.update(id, "${input.title}", "${input.text}")))
+    }
     Notes.remove(id) => resume(try found(id, Store.remove(id)))
     Notes.stats() => {
       let version = Changes.version()

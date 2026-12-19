@@ -449,6 +449,30 @@ fn a_changed_checking_function_asks_a_person_to_look() {
 
 // [PRG-26]
 #[test]
+fn a_value_that_gets_a_check_asks_a_person_to_look() {
+    let types = "pub opaque type Title = String deriving (Eq, Debug, Encode, Decode(title))\n\
+                 pub fn title(text: String) -> Title does Fail[String] {\n  \
+                   if text.is_empty() { Fail.raise(\"empty\") } else { Title(text) }\n\
+                 }";
+    let change = change(
+        &package("", "fn add(title: String) -> Unit"),
+        &package(types, "fn add(title: Title) -> Unit"),
+    );
+    assert_eq!(
+        [change.older.clone(), change.newer.clone()],
+        [works(), works()]
+    );
+    assert_eq!(
+        change.notices,
+        [
+            "`lib.Title` is checked by `lib.title`, which the accepted API does not have: if it \
+          refuses what was accepted before, the version has to change"
+        ]
+    );
+}
+
+// [PRG-26]
+#[test]
 fn a_change_that_older_callers_cannot_use_needs_another_version() {
     let accepted = package(SHOWN, &format!("{SHOW}\nfn count() -> i32"));
     let removed = package(SHOWN, SHOW);

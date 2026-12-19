@@ -7,7 +7,7 @@
 //! is small print of this page only, and the search box, which has no label and filters while
 //! people type.
 
-import app with Editing, Model, Msg, Updates
+import app with Draft, DraftErrors, Editing, Model, Msg, Updates
 import notes_shared with NoteView
 import ui/compact
 import ui/intent with Ui
@@ -61,12 +61,24 @@ fn updates_line(updates: Updates) -> Unit does Ui[Msg] {
   }
 }
 
+/// The two fields of a note, each with the reason why it is wrong right after it.
+fn note_fields(
+  draft: Draft,
+  errors: DraftErrors,
+  on_title: kept fn(String) -> Msg,
+  on_text: kept fn(String) -> Msg,
+) -> Unit does Ui[Msg] {
+  intent.field("Title", draft.title, on_title)
+  if let Some(reason) = errors.title { intent.problem(reason) }
+  intent.long_field("Text", draft.text, on_text)
+  if let Some(reason) = errors.text { intent.problem(reason) }
+}
+
 pub fn add_form(model: Model) -> Unit does Ui[Msg] {
   intent.section("New note") {
-    intent.field("Title", model.draft.title, DraftTitle)
-    intent.long_field("Text", model.draft.text, DraftText)
+    note_fields(model.draft, model.draft_errors, DraftTitle, DraftText)
     if model.is_adding { intent.waiting("Add", Main) } else { intent.action("Add", Main, Add) }
-    if let Some(message) = model.draft_error { intent.problem(message) }
+    if let Some(message) = model.draft_errors.other { intent.problem(message) }
   }
 }
 
@@ -113,11 +125,10 @@ fn note_actions(model: Model, note: NoteView) -> Unit does Ui[Msg] {
 }
 
 fn edit_form(editing: Editing) -> Unit does Ui[Msg] {
-  intent.field("Title", editing.title, EditTitle)
-  intent.long_field("Text", editing.text, EditText)
+  note_fields(editing.draft, editing.errors, EditTitle, EditText)
   intent.actions {
     intent.action("Save", Main, Save)
     intent.action("Cancel", Plain, CancelEdit)
   }
-  if let Some(message) = editing.error { intent.problem(message) }
+  if let Some(message) = editing.errors.other { intent.problem(message) }
 }

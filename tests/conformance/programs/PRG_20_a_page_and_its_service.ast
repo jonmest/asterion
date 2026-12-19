@@ -37,5 +37,5 @@ test "the page's calls are answered by the service's code in this process" {
   let response = stored(["tea", "cake", "toast"]) { route(request) }
   assert(answer(Ok(response)) == Listed(Ok(["tea", "toast"])))
   let (request, answer) = remote.exchange(api(), Notes.through, fn() Notes.add(""), Added)
-  assert(answer(Ok(stored([]) { route(request) })) == Added(Err(Refused("a note needs a title"))))
+  assert(answer(Ok(stored([]) { route(request) })) == Added(Err(Failed("a note needs a title"))))
 }

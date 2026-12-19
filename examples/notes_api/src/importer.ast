@@ -58,7 +58,7 @@ pub fn answer(request: Request) -> Response does Store, Http, Async {
     Some(url) => match import_from(url) {
       Err(message) => error_response(502, message)
       Ok(items) => {
-        let drafts = items.map(fn(item) Draft { title: item.title, text: item.text })
+        let drafts = items.map(fn(item) Draft { title: "${item.title}", text: "${item.text}" })
         let views = Store.create_many(drafts).map(fn(note) forms.view(note))
         json_response(
           200,

@@ -3695,15 +3695,22 @@ fn impl Eq for CallProblem.eq(#0 self: CallProblem, #1 other: CallProblem) match
     Denied{_0: #9 right_0: String} => String.equal(#8, #9)
     _ => false
   }
-  Refused{status: #10 left_status: u16, message: #11 left_message: String} => match #1 {
-    Refused{status: #12 right_status: u16, message: #13 right_message: String} => match u16.equal(#10, #12) {
+  Invalid{at: #10 left_at: Array[String], reason: #11 left_reason: String} => match #1 {
+    Invalid{at: #12 right_at: Array[String], reason: #13 right_reason: String} => match impl Eq for Array[T].eq[String] by {impl Eq for String}(#10, #12) {
       true => String.equal(#11, #13)
       false => false
     }
     _ => false
   }
-  Unreadable{_0: #14 left_0: String} => match #1 {
-    Unreadable{_0: #15 right_0: String} => String.equal(#14, #15)
+  Refused{status: #14 left_status: u16, message: #15 left_message: String} => match #1 {
+    Refused{status: #16 right_status: u16, message: #17 right_message: String} => match u16.equal(#14, #16) {
+      true => String.equal(#15, #17)
+      false => false
+    }
+    _ => false
+  }
+  Unreadable{_0: #18 left_0: String} => match #1 {
+    Unreadable{_0: #19 right_0: String} => String.equal(#18, #19)
     _ => false
   }
 }
@@ -3711,33 +3718,36 @@ fn impl Debug for CallProblem.debug(#0 self: CallProblem) match #0 {
   Unreachable{_0: #1 part_0: String} => join("Unreachable(", impl Debug for String.debug(#1), ")")
   OtherVersion{caller: #2 part_caller: String, service: #3 part_service: String} => join("OtherVersion { caller: ", impl Debug for String.debug(#2), ", service: ", impl Debug for String.debug(#3), " }")
   Denied{_0: #4 part_0: String} => join("Denied(", impl Debug for String.debug(#4), ")")
-  Refused{status: #5 part_status: u16, message: #6 part_message: String} => join("Refused { status: ", impl Debug for u16.debug(#5), ", message: ", impl Debug for String.debug(#6), " }")
-  Unreadable{_0: #7 part_0: String} => join("Unreadable(", impl Debug for String.debug(#7), ")")
+  Invalid{at: #5 part_at: Array[String], reason: #6 part_reason: String} => join("Invalid { at: ", impl Debug for Array[T].debug[String] by {impl Debug for String}(#5), ", reason: ", impl Debug for String.debug(#6), " }")
+  Refused{status: #7 part_status: u16, message: #8 part_message: String} => join("Refused { status: ", impl Debug for u16.debug(#7), ", message: ", impl Debug for String.debug(#8), " }")
+  Unreadable{_0: #9 part_0: String} => join("Unreadable(", impl Debug for String.debug(#9), ")")
 }
 fn impl Display for CallProblem.display(#0 self: CallProblem) match #0 {
   Unreachable{_0: #1 reason: String} => join("the service cannot be reached: ", #1)
   OtherVersion{caller: #2 caller: String, service: #3 service: String} => join("the caller has version ", #2, " of the API and the service ", #3)
   Denied{_0: #4 reason: String} => join("the service refused the call: ", #4)
-  Refused{status: #5 status: u16, message: #6 message: String} => join("the service answered ", u16.text(#5), ": ", #6)
-  Unreadable{_0: #7 reason: String} => join("the answer cannot be read: ", #7)
+  Invalid{at: #5 at: Array[String], reason: #6 reason: String} if is_empty[String](#5) => join("the service refused a value: ", #6)
+  Invalid{at: #7 at: Array[String], reason: #8 reason: String} => join("the service refused the value at ", join(".", #7), ": ", #8)
+  Refused{status: #9 status: u16, message: #10 message: String} => join("the service answered ", u16.text(#9), ": ", #10)
+  Unreadable{_0: #11 reason: String} => join("the answer cannot be read: ", #11)
 }
 fn impl Eq for Problem[X].eq[X: Eq](#0 self: Problem[X], #1 other: Problem[X]) match #0 {
   OnTheWay{_0: #2 left_0: CallProblem} => match #1 {
     OnTheWay{_0: #3 right_0: CallProblem} => impl Eq for CallProblem.eq(#2, #3)
     _ => false
   }
-  Refused{_0: #4 left_0: X} => match #1 {
-    Refused{_0: #5 right_0: X} => eq[X] by {#0}(#4, #5)
+  Failed{_0: #4 left_0: X} => match #1 {
+    Failed{_0: #5 right_0: X} => eq[X] by {#0}(#4, #5)
     _ => false
   }
 }
 fn impl Debug for Problem[X].debug[X: Debug](#0 self: Problem[X]) match #0 {
   OnTheWay{_0: #1 part_0: CallProblem} => join("OnTheWay(", impl Debug for CallProblem.debug(#1), ")")
-  Refused{_0: #2 part_0: X} => join("Refused(", debug[X] by {#0}(#2), ")")
+  Failed{_0: #2 part_0: X} => join("Failed(", debug[X] by {#0}(#2), ")")
 }
 fn impl Display for Problem[X].display[X: Display](#0 self: Problem[X]) match #0 {
   OnTheWay{_0: #1 problem: CallProblem} => impl Display for CallProblem.display(#1)
-  Refused{_0: #2 reason: X} => display[X] by {#0}(#2)
+  Failed{_0: #2 reason: X} => display[X] by {#0}(#2)
 }
 fn Call.gives_stream[Self: Call](#0 self: Self) false
 fn reply[T: Encode](#0 value: T) Answer.Value { _0: encode[T] by {#0}(#0) }
@@ -3941,6 +3951,14 @@ fn request[C: Encode](#0 api: Api, #1 address: String, #2 call: C) {
 }
 fn json_response(#0 status: u16, #1 json: Json) with_header[Response] by {impl HasHeaders for Response}(response(#0, to_text(#1)), "content-type", "application/json")
 fn problem(#0 status: u16, #1 text: String) json_response(#0, Json.Object { _0: Array[(String, Json)].of(("problem", Json.Text { _0: #1 })) })
+fn unreadable_arguments(#0 error: DecodeError) {
+  match not(#0.by_check) {
+    true => return problem(400u16, impl Display for DecodeError.display(#0))
+    false => ()
+  }
+  let #2 invalid: Json = Json.Object { _0: Array[(String, Json)].of(("at", Json.List { _0: map[String, Json, ()](#0.at, fn(#1 step: String) Json.Text { _0: #1 }) }), ("reason", Json.Text { _0: #0.problem })) }
+  json_response(400u16, Json.Object { _0: Array[(String, Json)].of(("problem", Json.Text { _0: impl Display for DecodeError.display(#0) }), ("invalid", #2)) })
+}
 fn call_in[C: Decode](#0 api: Api, #1 request: Request, #2 operation: String) {
   match not(impl Eq for Method.eq(#1.method, Method.Post { })) {
     true => return Result[C, Response].Err { _0: with_header[Response] by {impl HasHeaders for Response}(problem(405u16, "a call is sent with POST"), "allow", "POST") }
@@ -3973,7 +3991,7 @@ fn call_in[C: Decode](#0 api: Api, #1 request: Request, #2 operation: String) {
   match try #12 handler: Fail[DecodeError] decode[C] by {#0}(#11) with #12 {
     Ok{_0: #13 call: C} => Result[C, Response].Ok { _0: #13 }
     Err{_0: #14 error: DecodeError} if String.equal(#14.place, "type") => Result[C, Response].Err { _0: problem(404u16, join("there is no operation `", #2, "`")) }
-    Err{_0: #15 error: DecodeError} => Result[C, Response].Err { _0: problem(400u16, impl Display for DecodeError.display(#15)) }
+    Err{_0: #15 error: DecodeError} => Result[C, Response].Err { _0: unreadable_arguments(#15) }
   }
 }
 fn path_of(#0 request: Request) {
@@ -4081,6 +4099,27 @@ fn problem_text(#0 parsed: Result[Json, String], #1 status: u16) match #0 {
   }
   Err{_0: _} => join("the service answered ", u16.text(#1))
 }
+fn invalid_in(#0 parsed: Result[Json, String]) {
+  let #3 invalid: Json = match #0 {
+    Ok{_0: #1 json: Json} => match field(#1, "invalid") {
+      Some{_0: #2 invalid: Json} => #2
+      None{} => return Option[CallProblem].None { }
+    }
+    Err{_0: _} => return Option[CallProblem].None { }
+  }
+  let #5 reason: String = match field(#3, "reason") {
+    Some{_0: Text{_0: #4 reason: String}} => #4
+    _ => return Option[CallProblem].None { }
+  }
+  let #9 at: Array[String] = match field(#3, "at") {
+    Some{_0: List{_0: #6 steps: Array[Json]}} => filter_map[Json, String, ()](#6, fn(#7 step: Json) match #7 {
+      Text{_0: #8 name: String} => Option[String].Some { _0: #8 }
+      (Null{} | Boolean{_0: _} | Number{_0: _} | List{_0: _} | Object{_0: _}) => Option[String].None { }
+    })
+    _ => Array[String].of()
+  }
+  Option[CallProblem].Some { _0: CallProblem.Invalid { at: #9, reason: #5 } }
+}
 fn read(#0 api: Api, #1 response: Result[Response, HttpError]) {
   let #4 response: Response = match #1 {
     Ok{_0: #2 response: Response} => #2
@@ -4099,7 +4138,11 @@ fn read(#0 api: Api, #1 response: Result[Response, HttpError]) {
       Result[Answer, CallProblem].Err { _0: CallProblem.OtherVersion { caller: #0.version, service: #12 } }
     }
     (403u16, #13 parsed: Result[Json, String]) => Result[Answer, CallProblem].Err { _0: CallProblem.Denied { _0: problem_text(#13, 403u16) } }
-    (#14 status: u16, #15 parsed: Result[Json, String]) => Result[Answer, CallProblem].Err { _0: CallProblem.Refused { status: #14, message: problem_text(#15, #14) } }
+    (400u16, #14 parsed: Result[Json, String]) => match invalid_in(#14) {
+      Some{_0: #15 invalid: CallProblem} => Result[Answer, CallProblem].Err { _0: #15 }
+      None{} => Result[Answer, CallProblem].Err { _0: CallProblem.Refused { status: 400u16, message: problem_text(#14, 400u16) } }
+    }
+    (#16 status: u16, #17 parsed: Result[Json, String]) => Result[Answer, CallProblem].Err { _0: CallProblem.Refused { status: #16, message: problem_text(#17, #16) } }
   }
 }
 fn opens_stream(#0 status: u16, #1 headers: Array[Header]) {
@@ -4265,7 +4308,7 @@ fn exchange[C: Encode, T, X, R, Msg](#0 api: Api, #1 through: fn(fn(C) -> Answer
 }
 fn flat[T, X, C](#0 replayed: Result[Result[Result[T, X], CallProblem], Sent[C]]) match #0 {
   Ok{_0: Ok{_0: Ok{_0: #1 value: T}}} => Result[T, Problem[X]].Ok { _0: #1 }
-  Ok{_0: Ok{_0: Err{_0: #2 reason: X}}} => Result[T, Problem[X]].Err { _0: Problem[X].Refused { _0: #2 } }
+  Ok{_0: Ok{_0: Err{_0: #2 reason: X}}} => Result[T, Problem[X]].Err { _0: Problem[X].Failed { _0: #2 } }
   Ok{_0: Err{_0: #3 problem: CallProblem}} => Result[T, Problem[X]].Err { _0: Problem[X].OnTheWay { _0: #3 } }
   Err{_0: _} => Result[T, Problem[X]].Err { _0: Problem[X].OnTheWay { _0: CallProblem.Unreadable { _0: "the body of `exchange` made a second call" } } }
 }
@@ -5080,15 +5123,22 @@ fn impl Debug for Json.debug(#0 self: Json) match #0 {
   List{_0: #4 part_0: Array[Json]} => join("List(", impl Debug for Array[T].debug[Json] by {impl Debug for Json}(#4), ")")
   Object{_0: #5 part_0: Array[(String, Json)]} => join("Object(", impl Debug for Array[T].debug[(String, Json)] by {impl Debug for (A,B)[String, Json] by {impl Debug for String, impl Debug for Json}}(#5), ")")
 }
-fn impl Eq for DecodeError.eq(#0 self: DecodeError, #1 other: DecodeError) match String.equal(#0.place, #1.place) {
-  true => String.equal(#0.problem, #1.problem)
+fn impl Eq for DecodeError.eq(#0 self: DecodeError, #1 other: DecodeError) match match String.equal(#0.place, #1.place) {
+  true => impl Eq for Array[T].eq[String] by {impl Eq for String}(#0.at, #1.at)
+  false => false
+} {
+  true => match String.equal(#0.problem, #1.problem) {
+    true => Bool.equal(#0.by_check, #1.by_check)
+    false => false
+  }
   false => false
 }
-fn impl Debug for DecodeError.debug(#0 self: DecodeError) join("DecodeError { place: ", impl Debug for String.debug(#0.place), ", problem: ", impl Debug for String.debug(#0.problem), " }")
+fn impl Debug for DecodeError.debug(#0 self: DecodeError) join("DecodeError { place: ", impl Debug for String.debug(#0.place), ", at: ", impl Debug for Array[T].debug[String] by {impl Debug for String}(#0.at), ", problem: ", impl Debug for String.debug(#0.problem), ", by_check: ", impl Debug for Bool.debug(#0.by_check), " }")
 fn impl Display for DecodeError.display(#0 self: DecodeError) match is_empty(#0.place) {
   true => #0.problem
   false => join(#0.place, ": ", #0.problem)
 }
+fn failed[T](#0 problem: String) does Fail[DecodeError] perform Fail[DecodeError].raise(DecodeError { place: "", at: Array[String].of(), problem: #0, by_check: false })
 fn deepest() 128usize
 fn parse(#0 text: String) does Fail[DecodeError] {
   let #1 characters: Array[Char] = chars(#0)
@@ -5154,27 +5204,27 @@ fn expected[T](#0 what: String, #1 found: Json) does Fail[DecodeError] {
     List{_0: _} => "a list"
     Object{_0: _} => "an object"
   }
-  perform Fail[DecodeError].raise(DecodeError { place: "", problem: join("expected ", #0, ", found ", #2) })
+  failed[T](join("expected ", #0, ", found ", #2))
 }
 fn inside[T](#0 name: String, #1 decode: fn() -> T does Fail[DecodeError]) does Fail[DecodeError] {
   let #2 part: String = match is_plain(#0) {
     true => #0
     false => join("[", quoted(#0), "]")
   }
-  within[T](#2, #1)
+  within[T](#2, join(#0), #1)
 }
-fn inside_element[T](#0 position: usize, #1 decode: fn() -> T does Fail[DecodeError]) does Fail[DecodeError] within[T](join("[", usize.text(#0), "]"), #1)
-fn within[T](#0 part: String, #1 decode: fn() -> T does Fail[DecodeError]) does Fail[DecodeError] match try #2 handler: Fail[DecodeError] #1() with #2 {
-  Ok{_0: #3 value: T} => #3
-  Err{_0: #4 error: DecodeError} => {
-    let #5 place: String = match match is_empty(#4.place) {
+fn inside_element[T](#0 position: usize, #1 decode: fn() -> T does Fail[DecodeError]) does Fail[DecodeError] within[T](join("[", usize.text(#0), "]"), join(usize.text(#0)), #1)
+fn within[T](#0 part: String, #1 step: String, #2 decode: fn() -> T does Fail[DecodeError]) does Fail[DecodeError] match try #3 handler: Fail[DecodeError] #2() with #3 {
+  Ok{_0: #4 value: T} => #4
+  Err{_0: #5 error: DecodeError} => {
+    let #6 place: String = match match is_empty(#5.place) {
       true => true
-      false => starts_with(#4.place, "[")
+      false => starts_with(#5.place, "[")
     } {
-      true => join(#0, #4.place)
-      false => join(#0, ".", #4.place)
+      true => join(#0, #5.place)
+      false => join(#0, ".", #5.place)
     }
-    perform Fail[DecodeError].raise(DecodeError { place: #5, problem: #4.problem })
+    perform Fail[DecodeError].raise(DecodeError { place: #6, at: concat[String](Array[String].of(#1), #5.at), problem: #5.problem, by_check: #5.by_check })
   }
 }
 fn is_plain(#0 name: String) {
@@ -5220,25 +5270,25 @@ fn is_plain(#0 name: String) {
 fn decode_field[T: Decode](#0 json: Json, #1 name: String) does Fail[DecodeError] match (#0, field(#0, #1)) {
   (_, Some{_0: #2 value: Json}) => inside[T](#1, fn() does Fail[DecodeError] decode[T] by {#0}(#2))
   (Object{_0: _}, None{}) if can_be_null[T] by {#0}() => inside[T](#1, fn() does Fail[DecodeError] decode[T] by {#0}(Json.Null { }))
-  (Object{_0: _}, None{}) => perform Fail[DecodeError].raise(DecodeError { place: "", problem: join("the field `", #1, "` is missing") })
+  (Object{_0: _}, None{}) => failed[T](join("the field `", #1, "` is missing"))
   (#3 other: Json, None{}) => expected[T]("an object", #3)
 }
 fn decode_variant(#0 json: Json) does Fail[DecodeError] decode_field[String] by {impl Decode for String}(#0, "type")
 fn decode_value[T: Decode](#0 json: Json, #1 position: usize, #2 count: usize) does Fail[DecodeError] match field(#0, "values") {
   Some{_0: List{_0: #3 values: Array[Json]}} if usize.equal(len[Json](#3), #2) => inside[T]("values", fn() does Fail[DecodeError] inside_element[T](#1, fn() does Fail[DecodeError] decode[T] by {#0}(array_element(#3, #1))))
   Some{_0: #4 other: Json} => inside[T]("values", fn() does Fail[DecodeError] expected[T](join("a list with ", usize.text(#2), " values"), #4))
-  None{} => perform Fail[DecodeError].raise(DecodeError { place: "", problem: "the field `values` is missing" })
+  None{} => failed[T]("the field `values` is missing")
 }
 fn checked[A, T, X: Display](#0 value: A, #1 check: fn(A) -> T does Fail[X]) does Fail[DecodeError] match try #2 handler: Fail[X] #1(#0) with #2 {
   Ok{_0: #3 checked: T} => #3
-  Err{_0: #4 error: X} => perform Fail[DecodeError].raise(DecodeError { place: "", problem: join(display[X] by {#0}(#4)) })
+  Err{_0: #4 error: X} => perform Fail[DecodeError].raise(DecodeError { place: "", at: Array[String].of(), problem: join(display[X] by {#0}(#4)), by_check: true })
 }
-fn unknown_variant[T](#0 name: String) does Fail[DecodeError] perform Fail[DecodeError].raise(DecodeError { place: "type", problem: join("there is no variant `", #0, "`") })
+fn unknown_variant[T](#0 name: String) does Fail[DecodeError] perform Fail[DecodeError].raise(DecodeError { place: "type", at: Array[String].of("type"), problem: join("there is no variant `", #0, "`"), by_check: false })
 fn whole(#0 json: Json) does Fail[DecodeError] match #0 {
   Number{_0: #1 number: f64} if f64.equal(#1, trunc(#1)) => #1
   #2 other: Json => expected[f64]("a whole number", #2)
 }
-fn does_not_fit[T](#0 name: String) does Fail[DecodeError] perform Fail[DecodeError].raise(DecodeError { place: "", problem: join("the number does not fit `", #0, "`") })
+fn does_not_fit[T](#0 name: String) does Fail[DecodeError] failed[T](join("the number does not fit `", #0, "`"))
 fn impl Encode for i8.encode(#0 self: i8) Json.Number { _0: to_f64(#0) }
 fn impl Decode for i8.decode(#0 json: Json) does Fail[DecodeError] match try_to_i8(whole(#0)) {
   Some{_0: #1 number: i8} => #1
@@ -5279,7 +5329,7 @@ fn exact(#0 json: Json) does Fail[DecodeError] {
   match #0 {
     Number{_0: #2 number: f64} if f64.equal(#2, trunc(#2)) => match try_to_i64(#2) {
       Some{_0: #3 whole: i64} if f64.less_or_equal(abs(#2), #1) => #3
-      (Some{_0: _} | None{}) => perform Fail[DecodeError].raise(DecodeError { place: "", problem: "the number is larger than 2^53 - 1, so it has to be a string of digits" })
+      (Some{_0: _} | None{}) => failed[i64]("the number is larger than 2^53 - 1, so it has to be a string of digits")
     }
     #4 other: Json => expected[i64]("a string of digits or a whole number", #4)
   }
@@ -5504,7 +5554,7 @@ fn impl Decode for (A,B,C).decode[A: Decode, B: Decode, C: Decode](#0 json: Json
   List{_0: [#1 first: Json, #2 second: Json, #3 third: Json]} => (inside_element[A](0usize, fn() does Fail[DecodeError] decode[A] by {#0}(#1)), inside_element[B](1usize, fn() does Fail[DecodeError] decode[B] by {#1}(#2)), inside_element[C](2usize, fn() does Fail[DecodeError] decode[C] by {#2}(#3)))
   #4 other: Json => expected[(A, B, C)]("a list with 3 values", #4)
 }
-fn wrong[T](#0 at: usize, #1 problem: String) does Fail[DecodeError] perform Fail[DecodeError].raise(DecodeError { place: join("character ", usize.text(usize.add(#0, 1usize))), problem: #1 })
+fn wrong[T](#0 at: usize, #1 problem: String) does Fail[DecodeError] perform Fail[DecodeError].raise(DecodeError { place: join("character ", usize.text(usize.add(#0, 1usize))), at: Array[String].of(), problem: #1, by_check: false })
 fn space(#0 text: Array[Char], #1 at: usize) {
   let mut #2 at: usize = #1
   loop0 match match usize.less(#2, len[Char](#0)) {

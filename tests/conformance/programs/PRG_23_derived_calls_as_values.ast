@@ -58,7 +58,7 @@ test "the failure of an operation is in the message, apart from the problems on 
   let refused = in_memory { route(request) }
   assert(refused.status == 422)
   assert(
-    answered(Ok(refused)) == Added(Err(Refused(NoteProblem { reason: "a note needs a title" }))),
+    answered(Ok(refused)) == Added(Err(Failed(NoteProblem { reason: "a note needs a title" }))),
   )
   let older = http.response(409, "{}").with_header("api-version", "2")
   assert(answered(Ok(older)) == Added(Err(OnTheWay(OtherVersion { caller: "1", service: "2" }))))

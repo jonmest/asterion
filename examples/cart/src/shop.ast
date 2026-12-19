@@ -11,6 +11,9 @@ pub type Product = { name: String, price: Money } deriving (Eq, Debug)
 pub type Refusal =
   /// The text was not the JSON of an order.
   | Unreadable(String)
+  /// A value of the order does not fit, such as a quantity of 100: `at` is its place, as
+  /// `["items", "0", "quantity"]`, and `reason` says why.
+  | Invalid { at: Array[String], reason: String }
   | Refused(OrderError)
   deriving (Eq, Debug)
 
@@ -51,6 +54,8 @@ pub fn shown(amount: Money) -> String {
 pub fn place(text: String, number: i32) -> Result[OrderId, Refusal] {
   let order: NewOrder = match try json.decode_text(text) {
     Ok(order) => order
+    // The shop checks every value again, with the same functions as the page.
+    Err(error) if error.by_check => return Err(Invalid { at: error.at, reason: error.problem })
     Err(error) => return Err(Unreadable("${error}"))
   }
   if order.items.len() == 0 { return Err(Refused(NoItems)) }
@@ -76,6 +81,7 @@ test "the shop reads an order from JSON" {
 test "the shop refuses what is not an order" {
   let too_many =
     "{\"items\":[{\"product\":\"Tea\",\"quantity\":100,\"price\":\"4.5\"}],\"note\":null}"
-  assert(place(too_many, 1) == Err(Unreadable("items[0].quantity: the quantity must be 1 to 99")))
+  let at = ["items", "0", "quantity"]
+  assert(place(too_many, 1) == Err(Invalid { at, reason: "the quantity must be 1 to 99" }))
   assert(place("{}", 1) == Err(Unreadable("the field `items` is missing")))
 }

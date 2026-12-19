@@ -23,18 +23,28 @@ pub type Updates =
   | Off(String)
   deriving (Eq, Debug)
 
-/// A note that is being changed in place.
-pub type Editing = { id: i32, title: String, text: String, error: Option[String] }
+/// What is typed into a form for a note, before it is checked.
+pub type Draft = { title: String, text: String } deriving (Eq, Debug)
+
+/// What is wrong with a form for a note: the reason beside each field, and a problem with the
+/// note as a whole, such as a service that cannot be reached, below the form.
+pub type DraftErrors = { title: Option[String], text: Option[String], other: Option[String] }
   deriving (Eq, Debug)
+
+/// A form without errors.
+pub fn no_errors() -> DraftErrors { DraftErrors { title: None, text: None, other: None } }
+
+/// A note that is being changed in place.
+pub type Editing = { id: i32, draft: Draft, errors: DraftErrors } deriving (Eq, Debug)
 
 pub type Model = {
   notes: NoteList,
   /// The text in the search box. The list shows only notes that contain it.
   query: String,
   /// The form for a new note.
-  draft: NoteInput,
-  /// What the service said about the last new note, if it refused it.
-  draft_error: Option[String],
+  draft: Draft,
+  /// What is wrong with the form for a new note, after Add.
+  draft_errors: DraftErrors,
   /// Whether a new note is on its way to the service.
   is_adding: Bool,
   editing: Option[Editing],
@@ -88,8 +98,8 @@ pub fn start() -> (Model, Cmd[Msg]) {
   let model = Model {
     notes: Loading,
     query: "",
-    draft: NoteInput { title: "", text: "" },
-    draft_error: None,
+    draft: Draft { title: "", text: "" },
+    draft_errors: no_errors(),
     is_adding: false,
     editing: None,
     confirming: None,
@@ -136,7 +146,47 @@ fn count() -> Cmd[Msg] { call(fn() Notes.stats(), Counted) }
 pub fn describe[X: Display](problem: Problem[X]) -> String {
   match problem {
     OnTheWay(problem) => on_the_way(problem)
-    Refused(reason) => "${reason}"
+    Failed(reason) => "${reason}"
+  }
+}
+
+/// The note that `draft` is, or the reason beside each field that is wrong. The page checks with
+/// the functions of `notes_shared` that the service checks with, so no call leaves with a field
+/// that the service would refuse.
+pub fn checked(draft: Draft) -> Result[NoteInput, DraftErrors] {
+  let title = try notes_shared.title(draft.title)
+  let text = try notes_shared.note_text(draft.text)
+  match (title, text) {
+    (Ok(title), Ok(text)) => Ok(NoteInput { title, text })
+    _ => Err(DraftErrors { title: title.err(), text: text.err(), other: None })
+  }
+}
+
+/// The errors after the title is typed: once the title showed a reason, it is checked again with
+/// each change, so that the reason goes when the title fits.
+fn retitled(errors: DraftErrors, title: String) -> DraftErrors {
+  if errors.title.is_none() { return errors }
+  { errors with title: (try notes_shared.title(title)).err() }
+}
+
+/// The errors after the text is typed, as `retitled` for the title.
+fn retexted(errors: DraftErrors, text: String) -> DraftErrors {
+  if errors.text.is_none() { return errors }
+  { errors with text: (try notes_shared.note_text(text)).err() }
+}
+
+/// The errors of a form whose call failed: a value that the service refused goes beside its
+/// field, and every other problem below the form. The service checks again even if the page did,
+/// because a page can be older than the service, or the call can come from elsewhere.
+pub fn errors_of[X: Display](problem: Problem[X]) -> DraftErrors {
+  let below = { no_errors() with other: Some(describe(problem)) }
+  match problem {
+    OnTheWay(Invalid { at, reason }) => match at {
+      ["input", "title"] => { no_errors() with title: Some(reason) }
+      ["input", "text"] => { no_errors() with text: Some(reason) }
+      _ => below
+    }
+    OnTheWay(_) | Failed(_) => below
   }
 }
 
@@ -147,6 +197,7 @@ pub fn on_the_way(problem: CallProblem) -> String {
     OtherVersion { caller: _, service: _ } =>
       "The notes service was updated. Load the page again to use it."
     Denied(reason) => reason
+    Invalid { at: _, reason } => "The notes service refused the note: ${reason}."
     Refused { status: _, message } => "The notes service failed: ${message}."
     Unreadable(message) => "The notes service sent an answer that the page cannot read: ${message}."
   }
@@ -176,23 +227,35 @@ pub fn update(model: Model, msg: Msg) -> (Model, Cmd[Msg]) {
     }
     Counted(Ok(_)) => only(model)
     Counted(Err(_)) => only({ model with stats: None })
-    DraftTitle(title) => only({ model with draft: { model.draft with title: title } })
-    DraftText(text) => only({ model with draft: { model.draft with text: text } })
-    Add => {
-      let adding = { model with is_adding: true, draft_error: None }
-      (adding, call(fn() Notes.add(model.draft), Added))
+    DraftTitle(title) => only({
+      model with
+        draft: { model.draft with title: title },
+        draft_errors: retitled(model.draft_errors, title),
+    })
+    DraftText(text) => only({
+      model with
+        draft: { model.draft with text: text },
+        draft_errors: retexted(model.draft_errors, text),
+    })
+    // Nothing is sent while a field is wrong: the reasons show beside the fields instead.
+    Add => match checked(model.draft) {
+      Ok(input) => {
+        let adding = { model with is_adding: true, draft_errors: no_errors() }
+        (adding, call(fn() Notes.add(input), Added))
+      }
+      Err(errors) => only({ model with draft_errors: errors })
     }
     Added(Ok(_)) => {
       let added = {
         model with
           is_adding: false,
-          draft: NoteInput { title: "", text: "" },
-          draft_error: None,
+          draft: Draft { title: "", text: "" },
+          draft_errors: no_errors(),
       }
       (added, load(added))
     }
     Added(Err(problem)) => {
-      only({ model with is_adding: false, draft_error: Some(describe(problem)) })
+      only({ model with is_adding: false, draft_errors: errors_of(problem) })
     }
     _ => change(model, msg)
   }
@@ -202,16 +265,29 @@ pub fn update(model: Model, msg: Msg) -> (Model, Cmd[Msg]) {
 fn change(model: Model, msg: Msg) -> (Model, Cmd[Msg]) {
   match (msg, model.editing) {
     (Edit(note), _) => {
-      let editing = Editing { id: note.id, title: note.title, text: note.text, error: None }
+      let draft = Draft { title: note.title, text: note.text }
+      let editing = Editing { id: note.id, draft, errors: no_errors() }
       only({ model with editing: Some(editing), confirming: None })
     }
-    (EditTitle(title), Some(editing)) =>
-      only({ model with editing: Some({ editing with title: title }) })
-    (EditText(text), Some(editing)) =>
-      only({ model with editing: Some({ editing with text: text }) })
-    (Save, Some(editing)) => {
-      let input = NoteInput { title: editing.title, text: editing.text }
-      (model, call(fn() Notes.change(editing.id, input), Saved))
+    (EditTitle(title), Some(editing)) => only({
+      model with
+        editing: Some({
+          editing with
+            draft: { editing.draft with title: title },
+            errors: retitled(editing.errors, title),
+        }),
+    })
+    (EditText(text), Some(editing)) => only({
+      model with
+        editing: Some({
+          editing with
+            draft: { editing.draft with text: text },
+            errors: retexted(editing.errors, text),
+        }),
+    })
+    (Save, Some(editing)) => match checked(editing.draft) {
+      Ok(input) => (model, call(fn() Notes.change(editing.id, input), Saved))
+      Err(errors) => only({ model with editing: Some({ editing with errors: errors }) })
     }
     (CancelEdit, _) => only({ model with editing: None })
     (Saved(Ok(_)), _) => {
@@ -219,7 +295,7 @@ fn change(model: Model, msg: Msg) -> (Model, Cmd[Msg]) {
       (saved, load(saved))
     }
     (Saved(Err(problem)), Some(editing)) => {
-      only({ model with editing: Some({ editing with error: Some(describe(problem)) }) })
+      only({ model with editing: Some({ editing with errors: errors_of(problem) }) })
     }
     (AskDelete(id), _) => only({ model with confirming: Some(id) })
     (CancelDelete, _) => only({ model with confirming: None })
@@ -253,7 +329,10 @@ fn live(model: Model, heard: Heard[Versioned[Change]]) -> (Model, Cmd[Msg]) {
       OtherVersion { caller: _, service: _ } => {
         only({ model with updates: Off(on_the_way(problem)), live: remote.live() })
       }
-      Unreachable(_) | Denied(_) | Refused { status: _, message: _ } | Unreadable(_) => {
+      Unreachable(_) | Denied(_) | Invalid { at: _, reason: _ } | Refused {
+        status: _,
+        message: _,
+      } | Unreadable(_) => {
         pause(model, on_the_way(problem))
       }
     }

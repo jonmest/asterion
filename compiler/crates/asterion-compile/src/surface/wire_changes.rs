@@ -155,11 +155,20 @@ fn compare(name: &str, before: &Api, now: &Api) -> ApiChange {
     }
 }
 
-/// The types whose JSON the description cannot see, and whose code changed (PRG-26).
+/// The types whose JSON the description cannot see, and whose code changed or is new (PRG-26).
 fn notices(before: &Api, now: &Api) -> Vec<String> {
     let mut notices = Vec::new();
     for (name, declared) in &now.types {
         let Some(earlier) = before.types.get(name) else {
+            // A checked type in the place of one without a check, such as `String`, looks the
+            // same on the way, and can refuse what was accepted.
+            if let Shape::Checked(checked) = &declared.shape {
+                notices.push(format!(
+                    "`{name}` is checked by `{}`, which the accepted API does not have: if it \
+                     refuses what was accepted before, the version has to change",
+                    checked.function
+                ));
+            }
             continue;
         };
         match (&earlier.shape, &declared.shape) {

@@ -18,15 +18,27 @@ pub type Json =
 
 /// Why JSON could not be read, or does not fit a type.
 pub type DecodeError = {
-  /// Where in the input the problem is, such as `items[3].price` or `character 17`.
+  /// Where in the input the problem is, for people, such as `items[3].price` or `character 17`.
   place: String,
+  /// The same place for programs: the names of the fields and the positions of the elements, from
+  /// the outside in, a position as its digits, such as `["items", "3", "price"]`. Empty for a
+  /// place that is not inside a value, such as `character 17`.
+  at: Array[String],
   problem: String,
+  /// Whether the JSON has the form of the type, and the function that checks the values of an
+  /// opaque type refused it (MOD-21), so that the value is wrong rather than its form.
+  by_check: Bool,
 } deriving (Eq, Debug)
 
 impl Display for DecodeError {
   fn display(self) -> String {
     if self.place.is_empty() { self.problem } else { "${self.place}: ${self.problem}" }
   }
+}
+
+/// Fails with `problem`, at the place of the value that is being read.
+fn failed[T](problem: String) -> T does Fail[DecodeError] {
+  Fail.raise(DecodeError { place: "", at: [], problem, by_check: false })
 }
 
 /// How deep lists and objects can be inside of each other.
@@ -123,7 +135,7 @@ pub fn expected[T](what: local String, found: local Json) -> T does Fail[DecodeE
     List(_) => "a list"
     Object(_) => "an object"
   }
-  Fail.raise(DecodeError { place: "", problem: "expected ${what}, found ${kind}" })
+  failed("expected ${what}, found ${kind}")
 }
 
 /// Runs `decode`. If it fails, the place of the failure is inside of the field `name`. A name that
@@ -133,7 +145,7 @@ pub fn inside[T](
   decode: fn() -> T does Fail[DecodeError],
 ) -> T does Fail[DecodeError] {
   let part = if is_plain(name) { name } else { "[${quoted(name)}]" }
-  within(part, decode)
+  within(part, "${name}", decode)
 }
 
 /// Runs `decode`. If it fails, the place of the failure is inside of the element at `position` of
@@ -142,11 +154,14 @@ pub fn inside_element[T](
   position: usize,
   decode: fn() -> T does Fail[DecodeError],
 ) -> T does Fail[DecodeError] {
-  within("[${position}]", decode)
+  within("[${position}]", "${position}", decode)
 }
 
+/// Runs `decode`. If it fails, `part` goes in front of the place of the failure as text, and
+/// `step` in front of it as data.
 fn within[T](
   part: local String,
+  step: String,
   decode: fn() -> T does Fail[DecodeError],
 ) -> T does Fail[DecodeError] {
   match try decode() {
@@ -157,7 +172,7 @@ fn within[T](
       } else {
         "${part}.${error.place}"
       }
-      Fail.raise(DecodeError { place, problem: error.problem })
+      Fail.raise({ error with place: place, at: [step].concat(error.at) })
     }
   }
 }
@@ -181,8 +196,7 @@ pub fn decode_field[T: Decode](json: Json, name: local String) -> T does Fail[De
   match (json, json.field(name)) {
     (_, Some(value)) => inside(name, fn() T.decode(value))
     (Object(_), None) if T.can_be_null() => inside(name, fn() T.decode(Null))
-    (Object(_), None) =>
-      Fail.raise(DecodeError { place: "", problem: "the field `${name}` is missing" })
+    (Object(_), None) => failed("the field `${name}` is missing")
     (other, None) => expected("an object", other)
   }
 }
@@ -200,25 +214,30 @@ pub fn decode_value[T: Decode](
     Some(List(values)) if values.len() == count =>
       inside("values", fn() inside_element(position, fn() T.decode(values[position])))
     Some(other) => inside("values", fn() expected("a list with ${count} values", other))
-    None => Fail.raise(DecodeError { place: "", problem: "the field `values` is missing" })
+    None => failed("the field `values` is missing")
   }
 }
 
 /// Passes a value that was read to the function that checks the values of an opaque type. If the
-/// function fails, reading fails with the text of its error (MOD-21).
+/// function fails, reading fails with the text of its error, and with `by_check` (MOD-21).
 pub fn checked[A, T, X: Display](
   value: A,
   check: fn(A) -> T does Fail[X],
 ) -> T does Fail[DecodeError] {
   match try check(value) {
     Ok(checked) => checked
-    Err(error) => Fail.raise(DecodeError { place: "", problem: "${error}" })
+    Err(error) => Fail.raise(DecodeError { place: "", at: [], problem: "${error}", by_check: true })
   }
 }
 
 /// Fails because a sum type has no variant with this name (TYP-39).
 pub fn unknown_variant[T](name: local String) -> T does Fail[DecodeError] {
-  Fail.raise(DecodeError { place: "type", problem: "there is no variant `${name}`" })
+  Fail.raise(DecodeError {
+    place: "type",
+    at: ["type"],
+    problem: "there is no variant `${name}`",
+    by_check: false,
+  })
 }
 
 fn whole(json: local Json) -> f64 does Fail[DecodeError] {
@@ -229,7 +248,7 @@ fn whole(json: local Json) -> f64 does Fail[DecodeError] {
 }
 
 fn does_not_fit[T](name: local String) -> T does Fail[DecodeError] {
-  Fail.raise(DecodeError { place: "", problem: "the number does not fit `${name}`" })
+  failed("the number does not fit `${name}`")
 }
 
 impl Encode for i8 { fn encode(self) -> Json { Number(self.to_f64()) } }
@@ -315,10 +334,8 @@ fn exact(json: local Json) -> i64 does Fail[DecodeError] {
   match json {
     Number(number) if number == number.trunc() => match number.try_to_i64() {
       Some(whole) if number.abs() <= largest => whole
-      Some(_) | None => Fail.raise(DecodeError {
-        place: "",
-        problem: "the number is larger than 2^53 - 1, so it has to be a string of digits",
-      })
+      Some(_) | None =>
+        failed("the number is larger than 2^53 - 1, so it has to be a string of digits")
     }
     other => expected("a string of digits or a whole number", other)
   }
@@ -644,7 +661,7 @@ impl[A: Decode, B: Decode, C: Decode] Decode for (A, B, C) {
 }
 
 fn wrong[T](at: usize, problem: String) -> T does Fail[DecodeError] {
-  Fail.raise(DecodeError { place: "character ${at + 1}", problem })
+  Fail.raise(DecodeError { place: "character ${at + 1}", at: [], problem, by_check: false })
 }
 
 /// The position of the first character from `at` on that is not space.

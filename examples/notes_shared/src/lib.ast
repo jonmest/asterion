@@ -20,22 +20,48 @@ pub type NoteView = {
   created_ms: f64,
 } deriving (Eq, Debug, Codec)
 
-/// What a new or changed note says.
-pub type NoteInput = { title: String, text: String } deriving (Eq, Debug, Codec)
+/// The title of a note: not empty, and at most 80 characters. `title` checks it, on the page before
+/// a note is sent, and in the service when it reads the call.
+pub opaque type Title = String deriving (Eq, Debug, Display, Encode, Decode(title))
+
+/// The title that `text` is, or why it cannot be one.
+pub fn title(text: String) -> Title does Fail[String] {
+  if text.trim().is_empty() { Fail.raise("a note needs a title") }
+  if text.chars().len() > longest_title() { Fail.raise("a title has at most 80 characters") }
+  Title(text)
+}
+
+/// How many characters a title may have.
+pub fn longest_title() -> usize { 80 }
+
+/// The text of a note: at most 2,000 characters, and it may be empty.
+pub opaque type NoteText = String deriving (Eq, Debug, Display, Encode, Decode(note_text))
+
+/// The text of a note that `text` is, or why it cannot be one.
+pub fn note_text(text: String) -> NoteText does Fail[String] {
+  if text.chars().len() > longest_text() { Fail.raise("a text has at most 2,000 characters") }
+  NoteText(text)
+}
+
+/// How many characters the text of a note may have.
+pub fn longest_text() -> usize { 2000 }
+
+/// What a new or changed note says. Both fields are checked, so a note that a page sends and the
+/// service reads has a title and fits.
+pub type NoteInput = { title: Title, text: NoteText } deriving (Eq, Debug, Codec)
 
 /// How many notes there are, and how many requests the service answered.
 pub type Stats = { notes: usize, requests: i32 } deriving (Eq, Debug, Codec)
 
-/// Why the service did not do what was asked.
+/// Why the service did not do what was asked. A title or a text that does not fit never reaches
+/// the code of the service: `title` and `note_text` refuse it when the call is read.
 pub type NoteProblem =
-  | NoTitle
   | NoNote { id: i32 }
   deriving (Eq, Debug, Codec)
 
 impl Display for NoteProblem {
   fn display(self) -> String {
     match self {
-      NoTitle => "a note needs a title"
       NoNote { id } => "there is no note ${id}"
     }
   }
@@ -64,12 +90,27 @@ pub effect Notes {
 
 /// Where the service answers calls of `Notes`. The version changes with every change of `Notes`
 /// or of its types that an older page cannot use.
-pub fn api() -> Api { Api { path: "/api/notes", version: "1" } }
+pub fn api() -> Api { Api { path: "/api/notes", version: "2" } }
+
+/// The input with `title` and `text`, which fit.
+fn input(title_text: String, text: String) -> NoteInput {
+  let input = try { NoteInput { title: title(title_text), text: note_text(text) } }
+  match input {
+    Ok(input) => input
+    Err(reason) => panic(reason)
+  }
+}
+
+test "a title is not empty and has at most 80 characters, and a text at most 2,000" {
+  assert((try title(" ")) == Err("a note needs a title"))
+  assert((try title("a".repeat(81))) == Err("a title has at most 80 characters"))
+  assert((try title("å".repeat(80))).is_ok())
+  assert((try note_text("")).is_ok())
+  assert((try note_text("a".repeat(2001))) == Err("a text has at most 2,000 characters"))
+}
 
 test "the forms have the JSON that the API documents" {
-  assert(
-    json.encode_text(NoteInput { title: "A", text: "b" }) == "{\"title\":\"A\",\"text\":\"b\"}",
-  )
+  assert(json.encode_text(input("A", "b")) == "{\"title\":\"A\",\"text\":\"b\"}")
   assert(json.encode_text(Stats { notes: 2, requests: 7 }) == "{\"notes\":2,\"requests\":7}")
   assert(json.encode_text(NoNote { id: 4 }) == "{\"type\":\"NoNote\",\"id\":4}")
   let note = NoteView { id: 3, title: "T", text: "x", created_ms: 1000.0 }

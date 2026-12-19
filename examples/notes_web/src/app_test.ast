@@ -1,7 +1,7 @@
 //! Tests of `update`: each message, the call that it asks for, and what the answer does. Nothing
 //! is sent; an answer is made by hand and given to the function that the command carries.
 
-import app with Editing, Model, Msg
+import app with Draft, DraftErrors, Editing, Model, Msg
 import notes_shared with NoteInput, NoteProblem, NotesCall, NoteView, Stats
 import std/http with HttpError, Request, Response
 import std/json
@@ -56,6 +56,21 @@ fn json_answer(status: u16, body: String) -> Result[Response, HttpError] {
 
 fn refused(problem: NoteProblem) -> Result[Response, HttpError] {
   json_answer(422, json.encode_text(problem))
+}
+
+/// The answer of a service whose check refused the value at `at`.
+fn invalid(at: String, reason: String) -> Result[Response, HttpError] {
+  let place = at.replace("\",\"", ".")
+  let invalid = "{\"at\":[\"${at}\"],\"reason\":\"${reason}\"}"
+  json_answer(400, "{\"problem\":\"${place}: ${reason}\",\"invalid\":${invalid}}")
+}
+
+/// The input that a page sends, with fields that fit.
+fn input(title: String, text: String) -> NoteInput {
+  match app.checked(Draft { title, text }) {
+    Ok(input) => input
+    Err(errors) => panic(errors.debug())
+  }
 }
 
 fn down(url: String) -> Result[Response, HttpError] {
@@ -119,49 +134,83 @@ test "searching asks with the query and drops answers for an older query" {
 }
 
 test "adding sends the draft, and the new note reloads the list" {
-  let filled = { shown([]) with draft: NoteInput { title: "Shopping", text: "tea" } }
+  let filled = { shown([]) with draft: Draft { title: "Shopping", text: "tea" } }
   let (adding, cmd) = app.update(filled, Add)
   assert(adding.is_adding)
-  assert(call_of(cmd) == Add { input: filled.draft })
+  assert(call_of(cmd) == Add { input: input("Shopping", "tea") })
   let created = note(1, "Shopping", "tea")
   let added = answer_of(cmd, json_answer(200, json.encode_text(created)))
   assert(added == Added(Ok(created)))
   let (done, reload) = app.update(adding, added)
-  assert(!done.is_adding && done.draft == NoteInput { title: "", text: "" })
+  assert(!done.is_adding && done.draft == Draft { title: "", text: "" })
   assert(call_of(reload) == List { query: "" })
 }
 
+test "a draft with two wrong fields shows each reason beside its field, and sends nothing" {
+  let wrong = { shown([]) with draft: Draft { title: " ", text: "a".repeat(2001) } }
+  let (checked, none) = app.update(wrong, Add)
+  assert(is_nothing(none) && !checked.is_adding)
+  let both = DraftErrors {
+    title: Some("a note needs a title"),
+    text: Some("a text has at most 2,000 characters"),
+    other: None,
+  }
+  assert(checked.draft_errors == both)
+  // Fixing one field takes its reason away as it is typed; the other one stays.
+  let (titled, _) = app.update(checked, DraftTitle("Tea"))
+  assert(titled.draft_errors == { both with title: None })
+  let (still, again) = app.update(titled, Add)
+  assert(is_nothing(again) && still.draft_errors == { both with title: None })
+  let (fixed, _) = app.update(titled, DraftText("green"))
+  assert(fixed.draft_errors == app.no_errors())
+  let (adding, cmd) = app.update(fixed, Add)
+  assert(adding.is_adding && call_of(cmd) == Add { input: input("Tea", "green") })
+  // A field that showed no reason is not checked while it is typed.
+  let (typing, _) = app.update(shown([]), DraftTitle(" "))
+  assert(typing.draft_errors == app.no_errors())
+}
+
 test "a refused new note shows the service's reason next to the form and keeps the draft" {
-  let filled = { shown([]) with draft: NoteInput { title: " ", text: "tea" } }
+  let filled = { shown([]) with draft: Draft { title: "Tea", text: "tea" } }
   let (adding, cmd) = app.update(filled, Add)
-  let (refused_model, none) = app.update(adding, answer_of(cmd, refused(NoTitle)))
-  assert(refused_model.draft_error == Some("a note needs a title"))
+  // A service with a stricter check than the page's, as after an update of the service.
+  let stricter = invalid("input\",\"title", "a title has at most 2 characters")
+  let (refused_model, none) = app.update(adding, answer_of(cmd, stricter))
+  assert(refused_model.draft_errors.title == Some("a title has at most 2 characters"))
+  assert(refused_model.draft_errors.other == None)
   assert(refused_model.draft == filled.draft && !refused_model.is_adding)
   assert(is_nothing(none))
   let (again, _) = app.update(refused_model, Add)
-  assert(again.draft_error == None)
+  assert(again.draft_errors == app.no_errors())
   let (lost, _) = app.update(adding, answer_of(cmd, down("/api/notes/add")))
-  assert(lost.draft_error.unwrap_or("").contains("cannot be reached"))
+  assert(lost.draft_errors.other.unwrap_or("").contains("cannot be reached"))
   let (bare, _) = app.update(adding, answer_of(cmd, json_answer(500, "")))
-  assert(bare.draft_error == Some("The notes service failed: the service answered 500."))
+  assert(bare.draft_errors.other == Some("The notes service failed: the service answered 500."))
+  let (elsewhere, _) = app.update(adding, answer_of(cmd, invalid("input", "not a note")))
+  assert(elsewhere.draft_errors.other == Some("The notes service refused the note: not a note."))
 }
 
 test "a page that is older than the service asks to be loaded again" {
-  let (adding, cmd) = app.update(shown([]), Add)
-  let older = json_answer(409, "{}").map(fn(response) response.with_header("api-version", "2"))
+  let filled = { shown([]) with draft: Draft { title: "Tea", text: "" } }
+  let (adding, cmd) = app.update(filled, Add)
+  let older = json_answer(409, "{}").map(fn(response) response.with_header("api-version", "3"))
   let (model, _) = app.update(adding, answer_of(cmd, older))
-  assert(model.draft_error == Some("The notes service was updated. Load the page again to use it."))
+  assert(
+    model.draft_errors.other
+      == Some("The notes service was updated. Load the page again to use it."),
+  )
 }
 
 test "editing changes the note in place, and Cancel leaves it" {
   let tea = note(1, "Tea", "green")
   let (editing, a) = app.update({ shown([tea]) with confirming: Some(1) }, Edit(tea))
-  assert(editing.editing == Some(Editing { id: 1, title: "Tea", text: "green", error: None }))
+  let draft = Draft { title: "Tea", text: "green" }
+  assert(editing.editing == Some(Editing { id: 1, draft, errors: app.no_errors() }))
   assert(editing.confirming == None && is_nothing(a))
   let (titled, _) = app.update(editing, EditTitle("Black tea"))
   let (texted, _) = app.update(titled, EditText("strong"))
   let (saving, cmd) = app.update(texted, Save)
-  assert(call_of(cmd) == Change { id: 1, input: NoteInput { title: "Black tea", text: "strong" } })
+  assert(call_of(cmd) == Change { id: 1, input: input("Black tea", "strong") })
   let changed = note(1, "Black tea", "strong")
   let (saved, reload) =
     app.update(saving, answer_of(cmd, json_answer(200, json.encode_text(changed))))
@@ -171,18 +220,20 @@ test "editing changes the note in place, and Cancel leaves it" {
   assert(cancelled.editing == None && is_nothing(none))
 }
 
-test "a refused change stays in the form with the service's reason" {
+test "a change with a wrong field stays in the form with the reason, and a refused one too" {
   let tea = note(1, "Tea", "green")
   let (editing, _) = app.update(shown([tea]), Edit(tea))
   let (blank, _) = app.update(editing, EditTitle(""))
-  let (saving, cmd) = app.update(blank, Save)
-  let (refused_model, _) = app.update(saving, answer_of(cmd, refused(NoTitle)))
-  assert(
-    refused_model.editing
-      == Some(Editing { id: 1, title: "", text: "green", error: Some("a note needs a title") }),
-  )
+  let (checked, none) = app.update(blank, Save)
+  assert(is_nothing(none))
+  let errors = { app.no_errors() with title: Some("a note needs a title") }
+  let draft = Draft { title: "", text: "green" }
+  assert(checked.editing == Some(Editing { id: 1, draft, errors }))
+  let (saving, cmd) = app.update(editing, Save)
   let (gone, _) = app.update(saving, answer_of(cmd, refused(NoNote { id: 1 })))
-  assert(gone.editing.map(fn(editing) editing.error) == Some(Some("there is no note 1")))
+  assert(gone.editing.map(fn(editing) editing.errors.other) == Some(Some("there is no note 1")))
+  let (long, _) = app.update(saving, answer_of(cmd, invalid("input\",\"text", "too long")))
+  assert(long.editing.map(fn(editing) editing.errors.text) == Some(Some("too long")))
 }
 
 test "typing or saving without a note in edit does nothing" {
@@ -220,7 +271,7 @@ test "a delete that fails says why above the list" {
 }
 
 test "problems are told in words for people" {
-  assert(app.describe(Refused(NoteProblem.NoTitle)) == "a note needs a title")
+  assert(app.describe(Failed(NoteProblem.NoNote { id: 3 })) == "there is no note 3")
   assert(
     app.on_the_way(Unreadable("x"))
       == "The notes service sent an answer that the page cannot read: x.",

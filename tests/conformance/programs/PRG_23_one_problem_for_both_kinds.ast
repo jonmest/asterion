@@ -31,7 +31,7 @@ test "an operation that can fail and one that cannot are called the same way" {
   let (_, added) = remote.exchange(api(), Notes.through, fn() Notes.add("Tea"), Added)
   assert(added(Ok(http.response(200, "3"))) == Added(Ok(3)))
   let refused = added(Ok(http.response(422, "{\"reason\":\"a note needs a title\"}")))
-  assert(refused == Added(Err(Refused(NoteProblem { reason: "a note needs a title" }))))
+  assert(refused == Added(Err(Failed(NoteProblem { reason: "a note needs a title" }))))
   assert(added(down()) == Added(Err(OnTheWay(Unreachable("`/api/notes/add`: refused")))))
   let (_, counted) = remote.exchange(api(), Notes.through, fn() Notes.count(), Counted)
   assert(counted(Ok(http.response(200, "2"))) == Counted(Ok(2)))
@@ -39,7 +39,7 @@ test "an operation that can fail and one that cannot are called the same way" {
 }
 
 test "a problem is told with the text of its part" {
-  let refused: Problem[NoteProblem] = Refused(NoteProblem { reason: "a note needs a title" })
+  let refused: Problem[NoteProblem] = Failed(NoteProblem { reason: "a note needs a title" })
   assert(refused.display() == "a note needs a title")
   let lost: Problem[Never] = OnTheWay(CallProblem.Denied("sign in first"))
   assert(lost.display() == "the service refused the call: sign in first")

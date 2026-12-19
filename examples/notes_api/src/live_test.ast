@@ -2,7 +2,7 @@
 //! listens sees the changes that another page makes, all in one process without a network.
 
 import notes_shared with Change, NoteInput, NoteView, Notes, Stats, api
-import notes_web/app with Model, Msg
+import notes_web/app with Draft, Model, Msg
 import std/async with Async, Channel, Publisher
 import std/clock with Clock, from_unix_millis
 import std/http with Http
@@ -35,6 +35,14 @@ fn with_live[T](
   }
 }
 
+/// The input of a page with fields that fit.
+fn input(title: String, text: String) -> NoteInput {
+  match app.checked(Draft { title, text }) {
+    Ok(input) => input
+    Err(errors) => panic(errors.debug())
+  }
+}
+
 fn view(id: i32, title: String, text: String) -> NoteView {
   NoteView { id, title, text, created_ms: 1000.0 }
 }
@@ -50,9 +58,9 @@ test "every change of the notes is published, with the stats after it" {
   let published = with_live(fn(_) {
     let mine = Changes.subscribe()
     routes.serving {
-      let _ = try Notes.add(NoteInput { title: "Tea", text: "green" })
-      let _ = try Notes.change(1, NoteInput { title: "Tea", text: "black" })
-      let _ = try Notes.add(NoteInput { title: " ", text: "refused, so not published" })
+      let _ = try Notes.add(input("Tea", "green"))
+      let _ = try Notes.change(1, input("Tea", "black"))
+      let _ = try Notes.change(9, input("Refused", "so not published"))
       let _ = try Notes.remove(1)
       let _ = try Notes.remove(1)
     }

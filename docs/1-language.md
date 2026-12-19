@@ -624,13 +624,13 @@ test "the page's calls are answered by the service's code in this process" {
   let response = stored(["tea", "cake", "toast"]) { route(request) }
   assert(answer(Ok(response)) == Listed(Ok(["tea", "toast"])))
   let (request, answer) = remote.exchange(api(), Notes.through, fn() Notes.add(""), Added)
-  assert(answer(Ok(stored([]) { route(request) })) == Added(Err(Refused("a note needs a title"))))
+  assert(answer(Ok(stored([]) { route(request) })) == Added(Err(Failed("a note needs a title"))))
 }
 ```
 
-A failure that the operation declares, as `Fail[String]` of `add`, reaches the page as `Refused` with the failure of that one call. A problem on the way, as a service that cannot be reached or one of another version, is `OnTheWay` with a `CallProblem`. Both are a `Problem` of `std/remote`, so the message has one `Result`, and the body of the call needs no `try`. For an operation that cannot fail, as `list`, the message says `Problem[Never]`.
+A failure that the operation declares, as `Fail[String]` of `add`, reaches the page as `Failed` with the failure of that one call. A problem of the call itself, as a service that cannot be reached, one of another version, or a value that the check of an opaque type refused (`Invalid` with its place), is `OnTheWay` with a `CallProblem`. Both are a `Problem` of `std/remote`, so the message has one `Result`, and the body of the call needs no `try`. For an operation that cannot fail, as `list`, the message says `Problem[Never]`.
 
-In a page of `ui`, `ui.call` takes the same arguments as `remote.exchange` and gives the command. The page writes one small function that names its API, so that each call is one line, `call(fn() Notes.add(model.draft), Added)`. From `examples/notes_web/src/app.ast`:
+In a page of `ui`, `ui.call` takes the same arguments as `remote.exchange` and gives the command. The page writes one small function that names its API, so that each call is one line, `call(fn() Notes.add(input), Added)`. From `examples/notes_web/src/app.ast`:
 
 ```ml
 fn call[T, X](
@@ -764,7 +764,7 @@ test "an item as JSON" {
 }
 ```
 
-A `DecodeError` says where the JSON does not fit, such as `items[3].price`.
+A `DecodeError` says where the JSON does not fit, as text for people, such as `items[3].price`, and as data for programs, `at`, such as `["items", "3", "price"]`, so that a form or a file can show the problem beside the part that has it. `by_check` says that the function of an opaque type refused the value, rather than that the JSON has the wrong form.
 
 An `i64` or `u64` is written as text, as in `"5"`, because a number in JSON cannot hold all of them exactly. The smaller number types are written as numbers.
 

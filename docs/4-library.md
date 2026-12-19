@@ -1486,9 +1486,16 @@ pub type Json =
 
 /// Why JSON could not be read, or does not fit a type.
 pub type DecodeError = {
-  /// Where in the input the problem is, such as `items[3].price` or `character 17`.
+  /// Where in the input the problem is, for people, such as `items[3].price` or `character 17`.
   place: String,
+  /// The same place for programs: the names of the fields and the positions of the elements, from
+  /// the outside in, a position as its digits, such as `["items", "3", "price"]`. Empty for a
+  /// place that is not inside a value, such as `character 17`.
+  at: Array[String],
   problem: String,
+  /// Whether the JSON has the form of the type, and the function that checks the values of an
+  /// opaque type refused it (MOD-21), so that the value is wrong rather than its form.
+  by_check: Bool,
 } deriving (Eq, Debug)
 // Traits: Eq, Display, Debug
 
@@ -1568,7 +1575,7 @@ fn decode_value[T: Decode](
 ) -> T does Fail[DecodeError]
 
 /// Passes a value that was read to the function that checks the values of an opaque type. If the
-/// function fails, reading fails with the text of its error (MOD-21).
+/// function fails, reading fails with the text of its error, and with `by_check` (MOD-21).
 fn checked[A, T, X: Display](
   value: A,
   check: fn(A) -> T does Fail[X],
@@ -2057,20 +2064,25 @@ pub type CallProblem =
   | OtherVersion { caller: String, service: String }
   /// The service does not let this caller make the call. The text is the reason that it gave.
   | Denied(String)
-  /// The service did not accept the call, or failed while it answered it.
+  /// The function that checks an opaque type (MOD-21) refused a value of the arguments. `at` is
+  /// its place, starting with the name of the parameter, such as `["input", "title"]`, and
+  /// `reason` the text of the error of the function.
+  | Invalid { at: Array[String], reason: String }
+  /// The service did not accept the call for another reason, or failed while it answered it.
   | Refused { status: u16, message: String }
   /// The answer is not the result that the operation gives.
   | Unreadable(String)
   deriving (Eq, Debug)
 // Traits: Eq, Display, Debug
 
-/// Why a call of a page gave no result: a problem on the way, or the failure `X` that the
+/// Why a call of a page gave no result: a problem of the call itself, or the failure `X` that the
 /// operation declares. For an operation that declares none, `X` is `Never` (PRG-23).
 pub type Problem[X] =
-  /// The call did not get through, or its answer could not be read.
+  /// The call itself did not work: it did not get through, the service did not take it or one of
+  /// its values, or its answer could not be read.
   | OnTheWay(CallProblem)
-  /// The service did not do what was asked, for the reason that the operation declares.
-  | Refused(X)
+  /// The operation failed, for the reason that it declares with `Fail[X]`.
+  | Failed(X)
   deriving (Eq, Debug)
 // Traits: Eq, Display, Debug
 

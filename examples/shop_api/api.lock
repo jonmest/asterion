@@ -1,5 +1,5 @@
 # Written by `asterion api accept`. `asterion api check` compares the APIs with it.
-api lib.OrderApi at ? version ?
+api lib.OrderApi at "/api/shop" version "1"
   call place(order: lib.NewOrder) -> lib.OrderId fails lib.OrderError
   call status(id: lib.OrderId) -> lib.OrderStatus fails lib.OrderError
   type lib.Item = { price: lib.Money, product: String, quantity: lib.Quantity }

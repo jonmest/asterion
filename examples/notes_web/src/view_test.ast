@@ -2,7 +2,7 @@
 //! buttons and fields send. The page is collected with `tree` in the plain design, unless a test
 //! says otherwise.
 
-import app with Editing, Model, Msg
+import app with Draft, Editing, Model, Msg
 import notes_shared with NoteView, Stats
 import ui/html with Html
 import ui/markup
@@ -80,10 +80,11 @@ test "a service that is down shows the reason and a button to try again" {
 }
 
 test "the server's error is shown next to the form, and Add is off while it is sent" {
-  let refused = { shown([]) with draft_error: Some("a note needs a title") }
+  let failed = "The notes service failed: x."
+  let refused = { shown([]) with draft_errors: { app.no_errors() with other: Some(failed) } }
   assert(
     page(refused).contains(
-      "<button class=\"main\">Add</button><p class=\"error\">a note needs a title</p></section>",
+      "<button class=\"main\">Add</button><p class=\"error\">${failed}</p></section>",
     ),
   )
   let adding = { shown([]) with is_adding: true }
@@ -94,6 +95,20 @@ test "the server's error is shown next to the form, and Add is off while it is s
   assert(page(failed).contains("${the_search("")}<p class=\"error\">there is no note 3</p>"))
 }
 
+test "the reason why a field is wrong is shown right after that field" {
+  let errors = {
+    app.no_errors() with
+      title: Some("a note needs a title"),
+      text: Some("a text has at most 2,000 characters"),
+  }
+  let model = { shown([]) with draft: Draft { title: " ", text: "x" }, draft_errors: errors }
+  let title = "${field("title", " ")}<p class=\"error\">a note needs a title</p>"
+  let text = "${field("text", "x")}<p class=\"error\">a text has at most 2,000 characters</p>"
+  assert(
+    page(model).contains("<h2>New note</h2>${title}${text}<button class=\"main\">Add</button>"),
+  )
+}
+
 test "the fields send what is typed" {
   let page = shown_page(shown([]))
   assert(html.type_into(page, "search", "tea") == Some(Search("tea")))
@@ -102,11 +117,12 @@ test "the fields send what is typed" {
 
 test "a note in edit becomes a form in its place" {
   let tea = note(1, "Tea", "green")
-  let editing = Editing { id: 1, title: "Tea", text: "green", error: Some("a note needs a title") }
+  let errors = { app.no_errors() with other: Some("there is no note 1") }
+  let editing = Editing { id: 1, draft: Draft { title: "Tea", text: "green" }, errors }
   let model = { shown([note(2, "Cake", ""), tea]) with editing: Some(editing) }
   assert(
     page(model).contains(
-      "<li class=\"row\"><h2>Tea</h2>${field("title", "Tea")}${field("text", "green")}<div class=\"actions\"><button class=\"main\">Save</button><button>Cancel</button></div><p class=\"error\">a note needs a title</p></li>",
+      "<li class=\"row\"><h2>Tea</h2>${field("title", "Tea")}${field("text", "green")}<div class=\"actions\"><button class=\"main\">Save</button><button>Cancel</button></div><p class=\"error\">there is no note 1</p></li>",
     ),
   )
   let current = shown_page(model)
@@ -131,7 +147,8 @@ test "delete asks first, for the one note only" {
 }
 
 test "the compact design shows the same view with labels inside the fields" {
-  let model = { shown([note(1, "Tea", "")]) with draft_error: Some("a note needs a title") }
+  let errors = { app.no_errors() with title: Some("a note needs a title") }
+  let model = { shown([note(1, "Tea", "")]) with draft_errors: errors }
   let compact = tree.tree { view.designed(Some("compact"), model) }
   let written = html.render(compact)
   assert(written.starts_with("<div class=\"c-screen\"><header>Notes</header><p class=\"stats\">"))
@@ -140,7 +157,11 @@ test "the compact design shows the same view with labels inside the fields" {
       "<fieldset class=\"c-section\"><legend>New note</legend><input class=\"c-field\" name=\"title\" placeholder=\"Title\" aria-label=\"Title\" value=\"\"></input>",
     ),
   )
-  assert(written.contains("<strong class=\"c-problem\">a note needs a title</strong></fieldset>"))
+  assert(
+    written.contains(
+      "value=\"\"></input><strong class=\"c-problem\">a note needs a title</strong><textarea",
+    ),
+  )
   assert(html.click(compact, "Add") == Some(Add))
   assert(html.click(compact, "Delete") == Some(AskDelete(1)))
   assert(html.type_into(compact, "search", "tea") == Some(Search("tea")))

@@ -1,0 +1,127 @@
+// A `DecodeError` gives its place twice: as text for people, and as data for programs, so that a
+// program can show a problem beside the part of a form or a file that has it. The same decoding
+// runs at every border: here a configuration file read with `Files`.
+
+import std/files with FileError, Files
+import std/json with DecodeError
+
+opaque type Quantity = i32 deriving (Eq, Debug, Encode, Decode(quantity))
+
+fn quantity(count: i32) -> Quantity does Fail[String] {
+  if count >= 1 && count <= 99 {
+    Quantity(count)
+  } else {
+    Fail.raise("the quantity must be 1 to 99")
+  }
+}
+
+type Item = { product: String, count: Quantity } deriving (Eq, Debug, Codec)
+
+type Config = { name: String, items: Array[Item], limits: Map[String, Quantity] }
+  deriving (Eq, Debug, Codec)
+
+type Shape =
+  | Circle { radius: i32 }
+  | Dot
+  deriving (Eq, Debug, Codec)
+
+fn error_of[T](result: Result[T, DecodeError]) -> DecodeError {
+  match result {
+    Ok(_) => panic("the text was read")
+    Err(error) => error
+  }
+}
+
+fn config_error(text: String) -> DecodeError {
+  let result: Result[Config, DecodeError] = try json.decode_text(text)
+  error_of(result)
+}
+
+test "the place is data as well as text, from the outside in" {
+  let text =
+    "{\"name\":\"a\",\"items\":[{\"product\":\"Tea\",\"count\":1},{\"product\":2}],\"limits\":{}}"
+  let error = config_error(text)
+  assert(error.place == "items[1].product")
+  assert(error.at == ["items", "1", "product"])
+  assert(error.problem == "expected a string, found a number")
+  assert(!error.by_check)
+}
+
+test "a name that is not a plain word is one step of the data" {
+  let error = config_error("{\"name\":\"a\",\"items\":[],\"limits\":{\"a b\":0}}")
+  assert(error.place == "limits[\"a b\"]")
+  assert(error.at == ["limits", "a b"])
+  assert(error.by_check)
+}
+
+test "a value that a check refuses says so, and where it is" {
+  let text = "{\"name\":\"a\",\"items\":[{\"product\":\"Tea\",\"count\":100}],\"limits\":{}}"
+  let error = config_error(text)
+  assert(error.at == ["items", "0", "count"])
+  assert(error.problem == "the quantity must be 1 to 99")
+  assert(error.by_check)
+  assert("${error}" == "items[0].count: the quantity must be 1 to 99")
+}
+
+test "a place outside of every value is empty as data" {
+  let error = config_error("{\"name\": }")
+  assert(error.place == "character 10")
+  assert(error.at == [])
+  let missing = config_error("{\"items\":[],\"limits\":{}}")
+  assert(missing.at == [] && missing.problem == "the field `name` is missing")
+  let shape: Result[Shape, DecodeError] = try json.decode_text("{\"type\":\"Square\"}")
+  let variant = error_of(shape)
+  assert(variant.at == ["type"] && variant.place == "type")
+}
+
+/// Runs `body` with one file, `config.json`, that has `content`.
+fn with_config[T, E](content: String, body: fn() -> T does (Files, E)) -> T does E {
+  let mut left = content.to_bytes()
+  let missing = fn(path: String) FileError { path, problem: NotFound }
+  handle body() {
+    Files.open(path, _) => {
+      if path == "config.json" { resume(Ok(files.file(1))) } else { resume(Err(missing(path))) }
+    }
+    Files.read(_, _) => {
+      let bytes = left
+      left = []
+      resume(Ok(bytes))
+    }
+    Files.read_line(_) => resume(Ok(None))
+    Files.write(_, _) => resume(Err(FileError { path: "config.json", problem: NotAllowed }))
+    Files.seek(_, _) => resume(Ok(()))
+    Files.close(_) => resume(())
+    Files.info(path) => resume(Err(missing(path)))
+    Files.list(_) => resume(Ok([]))
+    Files.create_folder(_) => resume(Ok(()))
+    Files.rename(from, _) => resume(Err(missing(from)))
+    Files.remove(path) => resume(Err(missing(path)))
+  }
+}
+
+/// The configuration in the file at `path`.
+fn load(path: String) -> Config does Files, Fail[FileError], Fail[DecodeError] {
+  json.decode_text(files.read_text(path))
+}
+
+/// What loading the configuration gave, as a test compares it.
+fn loaded(content: String) -> Result[Config, Array[String]] {
+  with_config(content) {
+    let read: Result[Result[Config, FileError], DecodeError] = try { try load("config.json") }
+    match read {
+      Ok(Ok(config)) => Ok(config)
+      Ok(Err(error)) => Err(["file", error.display()])
+      Err(error) => Err(error.at.concat([error.problem]))
+    }
+  }
+}
+
+test "a configuration file with a wrong value is refused with the place of the value" {
+  let good = "{\"name\":\"shop\",\"items\":[{\"product\":\"Tea\",\"count\":2}],\"limits\":{}}"
+  match loaded(good) {
+    Ok(config) => assert(config.name == "shop" && config.items.len() == 1)
+    Err(problem) => panic(problem.debug())
+  }
+  let bad = "{\"name\":\"shop\",\"items\":[{\"product\":\"Tea\",\"count\":0}],\"limits\":{}}"
+  assert(loaded(bad) == Err(["items", "0", "count", "the quantity must be 1 to 99"]))
+}

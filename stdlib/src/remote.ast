@@ -8,7 +8,7 @@
 import std/async with Async, Channel
 import std/clock with Duration
 import std/http with Header, Http, HttpError, HttpParts, Request, Response, Writer
-import std/json with Decode, Encode, Json
+import std/json with Decode, DecodeError, Encode, Json
 
 /// Where a service answers the calls of an API, and the version of the API. Both programs use the
 /// same value, from the package that declares the effect.
@@ -91,7 +91,11 @@ pub type CallProblem =
   | OtherVersion { caller: String, service: String }
   /// The service does not let this caller make the call. The text is the reason that it gave.
   | Denied(String)
-  /// The service did not accept the call, or failed while it answered it.
+  /// The function that checks an opaque type (MOD-21) refused a value of the arguments. `at` is
+  /// its place, starting with the name of the parameter, such as `["input", "title"]`, and
+  /// `reason` the text of the error of the function.
+  | Invalid { at: Array[String], reason: String }
+  /// The service did not accept the call for another reason, or failed while it answered it.
   | Refused { status: u16, message: String }
   /// The answer is not the result that the operation gives.
   | Unreadable(String)
@@ -104,26 +108,29 @@ impl Display for CallProblem {
       OtherVersion { caller, service } =>
         "the caller has version ${caller} of the API and the service ${service}"
       Denied(reason) => "the service refused the call: ${reason}"
+      Invalid { at, reason } if at.is_empty() => "the service refused a value: ${reason}"
+      Invalid { at, reason } => "the service refused the value at ${".".join(at)}: ${reason}"
       Refused { status, message } => "the service answered ${status}: ${message}"
       Unreadable(reason) => "the answer cannot be read: ${reason}"
     }
   }
 }
 
-/// Why a call of a page gave no result: a problem on the way, or the failure `X` that the
+/// Why a call of a page gave no result: a problem of the call itself, or the failure `X` that the
 /// operation declares. For an operation that declares none, `X` is `Never` (PRG-23).
 pub type Problem[X] =
-  /// The call did not get through, or its answer could not be read.
+  /// The call itself did not work: it did not get through, the service did not take it or one of
+  /// its values, or its answer could not be read.
   | OnTheWay(CallProblem)
-  /// The service did not do what was asked, for the reason that the operation declares.
-  | Refused(X)
+  /// The operation failed, for the reason that it declares with `Fail[X]`.
+  | Failed(X)
   deriving (Eq, Debug)
 
 impl[X: Display] Display for Problem[X] {
   fn display(self) -> String {
     match self {
       OnTheWay(problem) => problem.display()
-      Refused(reason) => reason.display()
+      Failed(reason) => reason.display()
     }
   }
 }
@@ -403,6 +410,17 @@ fn problem(status: u16, text: String) -> Response {
   json_response(status, Json.Object([("problem", Json.Text(text))]))
 }
 
+/// The answer 400 for arguments that cannot be read. When a function that checks an opaque type
+/// refused a value, the answer also has the place and the reason as data, in `invalid`.
+fn unreadable_arguments(error: DecodeError) -> Response {
+  if !error.by_check { return problem(400, error.display()) }
+  let invalid = Json.Object([
+    ("at", Json.List(error.at.map(fn(step) Json.Text(step)))),
+    ("reason", Json.Text(error.problem)),
+  ])
+  json_response(400, Json.Object([("problem", Json.Text(error.display())), ("invalid", invalid)]))
+}
+
 /// The call of `operation` that `request` asks for, or the response that refuses it.
 fn call_in[C: Decode](api: Api, request: Request, operation: String) -> Result[C, Response] {
   if request.method != Post {
@@ -434,7 +452,7 @@ fn call_in[C: Decode](api: Api, request: Request, operation: String) -> Result[C
     Err(error) if error.place == "type" => {
       Err(problem(404, "there is no operation `${operation}`"))
     }
-    Err(error) => Err(problem(400, error.display()))
+    Err(error) => Err(unreadable_arguments(error))
   }
 }
 
@@ -623,6 +641,29 @@ fn problem_text(parsed: Result[Json, String], status: u16) -> String {
   }
 }
 
+/// The value that a check of the service refused, if a refusal with status 400 says so.
+fn invalid_in(parsed: local Result[Json, String]) -> Option[CallProblem] {
+  let invalid = match parsed {
+    Ok(json) => match json.field("invalid") {
+      Some(invalid) => invalid
+      None => return None
+    }
+    Err(_) => return None
+  }
+  let reason = match invalid.field("reason") {
+    Some(Text(reason)) => reason
+    _ => return None
+  }
+  let at = match invalid.field("at") {
+    Some(List(steps)) => steps.filter_map(fn(step) match step {
+      Text(name) => Some(name)
+      Null | Boolean(_) | Number(_) | List(_) | Object(_) => None
+    })
+    _ => []
+  }
+  Some(Invalid { at, reason })
+}
+
 /// What the response of the service to a call says, or why the caller cannot use it.
 pub fn read(api: Api, response: Result[Response, HttpError]) -> Result[Answer, CallProblem] {
   let response = match response {
@@ -642,6 +683,10 @@ pub fn read(api: Api, response: Result[Response, HttpError]) -> Result[Answer, C
       Err(OtherVersion { caller: api.version, service })
     }
     (403, parsed) => Err(Denied(problem_text(parsed, 403)))
+    (400, parsed) => match invalid_in(parsed) {
+      Some(invalid) => Err(invalid)
+      None => Err(Refused { status: 400, message: problem_text(parsed, 400) })
+    }
     (status, parsed) => Err(Refused { status, message: problem_text(parsed, status) })
   }
 }
@@ -812,7 +857,7 @@ fn flat[T, X, C](
 ) -> Result[T, Problem[X]] {
   match replayed {
     Ok(Ok(Ok(value))) => Ok(value)
-    Ok(Ok(Err(reason))) => Err(Refused(reason))
+    Ok(Ok(Err(reason))) => Err(Failed(reason))
     Ok(Err(problem)) => Err(OnTheWay(problem))
     Err(_) => Err(OnTheWay(Unreadable("the body of `exchange` made a second call")))
   }

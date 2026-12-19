@@ -1,6 +1,7 @@
 /// Types and API shared by the shop's frontend and backend.
 
 import std/decimal with Decimal
+import std/remote with Api
 
 pub opaque type OrderId = String
   deriving (Eq, Ord, Debug, Display, Encode, Decode(order_id))
@@ -58,6 +59,10 @@ pub effect OrderApi {
   fn place(order: NewOrder) -> OrderId does Fail[OrderError]
   fn status(id: OrderId) -> OrderStatus does Fail[OrderError]
 } deriving (Remote)
+
+/// Where the shop answers calls of `OrderApi`. The version changes with every change of
+/// `OrderApi` or of its types that an older page cannot use.
+pub fn api() -> Api { Api { path: "/api/shop", version: "1" } }
 
 test "a quantity is never zero" {
   assert((try quantity(0)).is_err())
