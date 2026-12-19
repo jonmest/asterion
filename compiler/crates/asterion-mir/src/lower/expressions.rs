@@ -26,7 +26,7 @@ impl Lowering<'_, '_> {
             Expr::Handle { .. } | Expr::Resume(_) => Err(Problem::NotYet(Feature::Handlers)),
             Expr::Defer(_) => Err(Problem::NotYet(Feature::Defer)),
             Expr::Try { .. } => Err(Problem::NotYet(Feature::Try)),
-            Expr::List { .. } => Err(Problem::NotYet(Feature::ListLiteral)),
+            Expr::List { ty, elements, rest } => self.list(ty, elements, *rest),
             Expr::Call { .. } | Expr::Apply { .. } | Expr::Closure { .. } => self.calling(id),
             Expr::Function(used) => self.function_value(used),
             Expr::Value(item) => self.global(*item),

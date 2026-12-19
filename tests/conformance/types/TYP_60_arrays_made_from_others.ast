@@ -1,0 +1,56 @@
+// The functions of arrays that make a new array from others, without effects (TYP-60). The old
+// arrays stay as they were.
+
+type Entry = { key: i32, name: String }
+
+fn names(entries: Array[Entry]) -> String {
+  let mut all = ""
+  for entry in entries {
+    all = "${all}${entry.name}"
+  }
+  all
+}
+
+fn total(items: Array[i32]) -> i32 {
+  let mut sum = 0
+  for item in items {
+    sum = sum + item
+  }
+  sum
+}
+
+test "an array from a list keeps the order" {
+  let numbers: List[i32] = [3, 1, 2]
+  let texts: List[String] = ["b", "a"]
+  let empty: List[String] = []
+  assert(numbers.to_array()[0] == 3 && numbers.to_array().len() == 3)
+  assert(texts.to_array()[1] == "a" && empty.to_array().len() == 0)
+}
+
+test "push, concat, and reverse" {
+  let items = [1, 2]
+  let longer = items.push(3)
+  let both = items.concat(longer)
+  assert(items.len() == 2 && total(longer) == 6 && both.len() == 5 && both[4] == 3)
+  assert(items.reverse()[0] == 2 && items[0] == 1)
+  let texts: Array[String] = []
+  assert(texts.push("a").concat(["b", "c"]).reverse()[0] == "c")
+}
+
+test "parts of an array" {
+  let items = [1, 2, 3, 4]
+  assert(items.take(2).len() == 2 && items.take(9).len() == 4 && items.skip(3)[0] == 4)
+  assert(items.slice(1, 3)[0] == 2 && items.slice(1, 3).len() == 2 && items.len() == 4)
+}
+
+test "sorting keeps equal elements in their order" {
+  let entries = [
+    Entry { key: 2, name: "a" },
+    Entry { key: 1, name: "b" },
+    Entry { key: 2, name: "c" },
+    Entry { key: 1, name: "d" },
+  ]
+  let sorted = entries.sort_by(fn(left, right) left.key.compare(right.key))
+  assert(names(sorted) == "bdac" && names(entries) == "abcd")
+  assert([3, 1, 2].sort()[0] == 1)
+}

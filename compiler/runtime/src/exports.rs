@@ -95,15 +95,16 @@ pub(crate) extern "C" fn ast_array_new(length: u64, objects: u64) -> u64 {
     objects::new_array(length, kind)
 }
 
-pub(crate) extern "C" fn ast_no_element(position: u64, length: u64) -> ! {
+pub(crate) extern "C" fn ast_no_element(position: u64, length: u64, place: u64) -> ! {
     let count = if length == 1 {
         "1 element".to_owned()
     } else {
         format!("{length} elements")
     };
-    failure::panic(&format!(
-        "there is no element at position {position} in an array with {count}"
-    ))
+    failure::panic_at(
+        &format!("there is no element at position {position} in an array with {count}"),
+        place,
+    )
 }
 
 pub(crate) extern "C" fn ast_float_remainder(left: u64, right: u64, number: u64) -> u64 {

@@ -1,5 +1,6 @@
 //! Lowers Core to MIR.
 
+mod arrays;
 mod built_in;
 mod calls;
 mod context;

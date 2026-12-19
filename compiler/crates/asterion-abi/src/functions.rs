@@ -39,8 +39,9 @@ macro_rules! with_runtime_functions {
             fn ast_overflow(number, place) -> Never = Overflow;
             /// Stops the program because of a division by zero (TYP-44). `place` is text or zero.
             fn ast_division_by_zero(place) -> Never = DivisionByZero;
-            /// Stops the program because an array has no element at a position (EXP-42).
-            fn ast_no_element(position, length) -> Never = NoElement;
+            /// Stops the program because an array has no element at a position (EXP-42). `place` is
+            /// text or zero.
+            fn ast_no_element(position, length, place) -> Never = NoElement;
             /// Two texts after each other, as new text.
             fn ast_text_join(left, right) -> Word = TextJoin;
             /// The text of a whole number of the type `number` (TYP-50).

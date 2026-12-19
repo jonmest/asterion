@@ -30,10 +30,6 @@ pub enum Feature {
     AssociatedType,
     /// An object with more than 64 fields.
     LargeObject,
-    /// A pattern for the elements of an array.
-    ArrayPattern,
-    /// Lists written out (TYP-60).
-    ListLiteral,
     /// A closure that uses a variable from outside that can change (MODE-20).
     SharedVariable,
     /// Evidence of a trait that the own implementation requires (TYP-36).
@@ -66,8 +62,6 @@ impl fmt::Display for Feature {
             Feature::BuiltIn(name) => return write!(formatter, "the built-in function `{name}`"),
             Feature::AssociatedType => "types that implementations choose",
             Feature::LargeObject => "values with more than 64 fields",
-            Feature::ArrayPattern => "patterns of arrays",
-            Feature::ListLiteral => "lists",
             Feature::SharedVariable => "closures that use variables that can change",
             Feature::RequiredTrait => "traits that other traits require",
             Feature::ForeignCode => "foreign code",

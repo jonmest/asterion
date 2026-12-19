@@ -58,7 +58,7 @@ impl Lowering<'_, '_> {
 
     /// Leaves the block with the label `fail` if the pattern does not fit the value, and gives its
     /// variables their values. Without a label, the pattern always fits, and nothing is tested.
-    fn test_pattern(
+    pub(crate) fn test_pattern(
         &mut self,
         pattern: PatternId,
         value: &Valued,
@@ -84,7 +84,7 @@ impl Lowering<'_, '_> {
             }
             Pattern::Literal(literal) => self.test_literal(literal, value, fail),
             Pattern::Tuple(parts) => self.test_tuple(parts, value, fail),
-            Pattern::Array { .. } => Err(Problem::NotYet(Feature::ArrayPattern)),
+            Pattern::Array { elements, length } => self.test_array(elements, *length, value, fail),
             Pattern::Fields { variant, fields } => {
                 let layout = self.context.fields_of(&value.ty, variant.as_deref())?;
                 if let (Some(fail), Some(_)) = (fail, variant) {

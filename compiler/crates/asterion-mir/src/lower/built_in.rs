@@ -6,11 +6,14 @@ use asterion_core::{BuiltIn, Definition, ExprId, Integer, TextOperation, Ty};
 use crate::lower::function::{Lowering, Valued};
 use crate::lower::types;
 use crate::problem::{Feature, Lowered, Problem};
-use crate::tree::{Block, Compared, Comparison, LocalId, Statement, Value};
+use crate::tree::{Block, LocalId, Statement, Value};
 
 impl Lowering<'_, '_> {
     /// A function that every target has itself.
     pub(crate) fn built_in(&mut self, function: BuiltIn, arguments: &[ExprId]) -> Lowered<Valued> {
+        if let Some(array) = self.array_built_in(function, arguments) {
+            return array;
+        }
         let mut values = Vec::new();
         for argument in arguments {
             values.push(self.expression(*argument)?);
@@ -20,7 +23,6 @@ impl Lowering<'_, '_> {
                 let usize = Ty::Integer(Integer::Usize);
                 self.assign("length", usize, Value::Length(array.local))
             }
-            (BuiltIn::ArrayElement, [array, position]) => self.element_at(array, position),
             (BuiltIn::ByteLength, [text]) => {
                 let usize = Ty::Integer(Integer::Usize);
                 self.assign("length", usize, Value::Length(text.local))
@@ -145,41 +147,6 @@ impl Lowering<'_, '_> {
         };
         let arguments = values.iter().map(|value| value.local).collect();
         self.assign("text", ty, Value::Runtime(runtime, arguments))
-    }
-
-    /// The element at a position of an array, which panics if there is none (EXP-42).
-    fn element_at(&mut self, array: &Valued, position: &Valued) -> Lowered<Valued> {
-        let Ty::Array(element) = &array.ty else {
-            return Err(Problem::Broken(
-                "an element of something that is not an array",
-            ));
-        };
-        let element = (**element).clone();
-        let usize = Ty::Integer(Integer::Usize);
-        let length = self.assign("length", usize, Value::Length(array.local))?;
-        let inside = Value::Compare {
-            operator: Comparison::Less,
-            compared: Compared::Number(NumberType::Usize),
-            left: position.local,
-            right: length.local,
-        };
-        let inside = self.assign("inside", Ty::Bool, inside)?;
-        let (outside, ()) = self.block(|this| {
-            let arguments = vec![position.local, length.local];
-            let none = Value::Runtime(RuntimeFunction::NoElement, arguments);
-            this.assign("none", Ty::Never, none)?;
-            Ok(())
-        })?;
-        self.emit(Statement::If {
-            condition: inside.local,
-            then: Block::default(),
-            otherwise: outside,
-        });
-        self.assign(
-            "element",
-            element,
-            Value::Element(array.local, position.local),
-        )
     }
 
     /// The text of a number, `Char`, or `Bool` (TYP-50).

@@ -1,0 +1,74 @@
+// An array that only one variable can reach may grow and change in place, past the room that it
+// had, but nobody else may see the change (EXP-07). The arrays hold text, so that their elements
+// are counted as well.
+
+let named: Array[String] = ["a", "b"]
+
+fn joined(items: Array[String]) -> String {
+  let mut all = ""
+  let mut at: usize = 0
+  while at < items.len() {
+    all = "${all}${items[at]}"
+    at = at + 1
+  }
+  all
+}
+
+fn filled[T](item: T, count: i32) -> Array[T] {
+  let mut items: Array[T] = []
+  let mut done = 0
+  while done < count {
+    items = items.push(item)
+    done = done + 1
+  }
+  items
+}
+
+test "an array grows past its room while earlier names keep theirs" {
+  let mut items: Array[String] = []
+  let mut earlier: Array[Array[String]] = []
+  let mut count = 0
+  while count < 9 {
+    items = items.push("${count}")
+    earlier = earlier.push(items)
+    count = count + 1
+  }
+  items[0] = "x"
+  assert(
+    joined(items) == "x12345678"
+      && joined(earlier[3]) == "0123"
+      && joined(earlier[8]) == "012345678",
+  )
+}
+
+test "an array joined to itself, shortened, and changed" {
+  let mut items = ["a", "b"]
+  items = items.push("c")
+  items = items.concat(items)
+  let before = items
+  items = items.take(4)
+  items[3] = "d"
+  items = items.push("e")
+  assert(joined(items) == "abcde" && joined(before) == "abcabc")
+}
+
+test "a value outside of functions is never changed" {
+  let mut items = named
+  items = items.push("c")
+  items[0] = "z"
+  assert(joined(items) == "zbc" && joined(named) == "ab")
+}
+
+test "an empty array of a type parameter gets elements" {
+  let texts = filled("ab", 3)
+  let numbers = filled(7, 3)
+  assert(joined(texts) == "ababab" && numbers[2] == 7 && numbers.len() == 3)
+}
+
+// panics: there is no element at position 2 in an array with 2 elements
+// |   expressions/EXP_07_arrays_that_grow_in_place.ast:73
+test "a change at a position after the end" {
+  let mut items = ["a"]
+  items = items.push("b")
+  items[2] = "c"
+}
