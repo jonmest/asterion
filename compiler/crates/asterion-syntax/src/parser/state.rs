@@ -387,6 +387,11 @@ impl Parser<'_> {
         self.within(context, parse)
     }
 
+    /// The text of the token before the current one.
+    pub(crate) fn previous_text(&self) -> &str {
+        self.input.text(self.position.saturating_sub(1))
+    }
+
     /// Runs `parse` one level deeper. At the limit, the rest of the file becomes an error node.
     pub(crate) fn nested<T>(&mut self, parse: impl FnOnce(&mut Self) -> Option<T>) -> Option<T> {
         if self.nesting == MAX_NESTING {

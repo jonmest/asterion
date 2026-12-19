@@ -386,3 +386,23 @@ fn only_a_function_with_a_body_has_equals() {
         assert_eq!(errors(Entry::File, code), expected, "{code}");
     }
 }
+
+// [EXP-26]
+#[test]
+fn an_assignment_after_equals_needs_a_block() {
+    let code = "fn bump(counter: Counter) -> Unit = counter.count = 1";
+    let expected = "1:51 EXP-26 the body after `=` is one expression, and an assignment is a \
+                    statement; write the body in `{ }`\n";
+    assert_eq!(errors(Entry::File, code), expected);
+}
+
+// [MOD-21]
+#[test]
+fn several_names_after_decode_on_a_type_are_one_function() {
+    let code = "type Thing = { x: i32 }\n  deriving (Decode(a, b))";
+    let expected = "2:21 MOD-21 `Decode( )` on a type takes the one function that checks the \
+                    value; only `Remote( )` on an effect takes several names\n";
+    assert_eq!(errors(Entry::File, code), expected);
+    let codec = "opaque type Thing = i32\n  deriving (Codec(a, b))";
+    assert_eq!(errors(Entry::File, codec), expected.replace("2:21", "2:20"));
+}

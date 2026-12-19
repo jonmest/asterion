@@ -30,10 +30,23 @@ pub(super) fn function_body(p: &mut Parser<'_>) {
         return block(p);
     }
     p.bump();
-    if let Some(value) = expressions::expr(p) {
-        let statement = value.node.precede(p).complete(p, SyntaxKind::ExprStmt);
-        statement.precede(p).complete(p, SyntaxKind::Block);
+    let Some(value) = expressions::expr(p) else {
+        return;
+    };
+    if p.continues_with(SyntaxKind::Eq) {
+        p.error(
+            SpecRule::EXP_26,
+            "the body after `=` is one expression, and an assignment is a statement; write the \
+             body in `{ }`",
+        );
+        let error = value.node.precede(p);
+        p.bump();
+        expressions::expr(p);
+        error.complete(p, SyntaxKind::Error);
+        return;
     }
+    let statement = value.node.precede(p).complete(p, SyntaxKind::ExprStmt);
+    statement.precede(p).complete(p, SyntaxKind::Block);
 }
 
 /// The body of a `test`, which is a block (MOD-22). After `=`, the expression is read as a body

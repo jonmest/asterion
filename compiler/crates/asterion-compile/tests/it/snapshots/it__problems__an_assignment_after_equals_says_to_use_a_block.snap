@@ -1,0 +1,5 @@
+---
+source: crates/asterion-compile/tests/it/problems.rs
+expression: "problems(\"type Counter = { count: i32 }\\n\\\n         fn bump(counter: Counter) -> Unit = counter.count = 1\\n\")"
+---
+main.ast:2 error[EXP-26] the body after `=` is one expression, and an assignment is a statement; write the body in `{ }`

@@ -533,3 +533,20 @@ fn a_reserved_word_declared_in_a_function_gives_one_message() {
         ]
     );
 }
+
+// [EXP-26]
+#[test]
+fn an_assignment_after_equals_says_to_use_a_block() {
+    assert_snapshot!(problems(
+        "type Counter = { count: i32 }\n\
+         fn bump(counter: Counter) -> Unit = counter.count = 1\n"
+    ));
+}
+
+// [MOD-21]
+#[test]
+fn several_names_after_decode_on_a_type_say_that_only_remote_takes_them() {
+    assert_snapshot!(problems(
+        "type Thing = { x: i32 }\n  deriving (Decode(a, b))\n"
+    ));
+}

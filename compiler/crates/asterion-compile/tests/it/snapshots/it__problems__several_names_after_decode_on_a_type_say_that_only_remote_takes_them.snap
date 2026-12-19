@@ -1,0 +1,5 @@
+---
+source: crates/asterion-compile/tests/it/problems.rs
+expression: "problems(\"type Thing = { x: i32 }\\n  deriving (Decode(a, b))\\n\")"
+---
+main.ast:2 error[MOD-21] `Decode( )` on a type takes the one function that checks the value; only `Remote( )` on an effect takes several names
