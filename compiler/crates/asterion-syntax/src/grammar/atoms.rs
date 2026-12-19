@@ -6,7 +6,7 @@ use super::expressions::{Shape, Value};
 use super::{control, expressions, patterns, records};
 use crate::SyntaxKind;
 use crate::kind::TokenSet;
-use crate::parser::{Completed, Context, Parser, Spacing};
+use crate::parser::{Completed, Context, NameCase, Parser, Spacing};
 
 type Atom = fn(&mut Parser<'_>) -> Completed;
 
@@ -32,6 +32,12 @@ const ATOMS: &[(SyntaxKind, Atom)] = &[
 ];
 
 pub(super) fn atom(p: &mut Parser<'_>) -> Option<Value> {
+    if p.at_recovered_keyword() {
+        return Some(Value {
+            node: name(p),
+            shape: Shape::Name,
+        });
+    }
     if p.at(SyntaxKind::LowerIdent) {
         return Some(name_or_template(p));
     }
@@ -208,8 +214,12 @@ pub(super) fn arguments(p: &mut Parser<'_>, placeholders: Placeholders) -> Argum
 /// Reads `value`, `name: value`, `name:`, or `_`.
 fn argument(p: &mut Parser<'_>, placeholders: Placeholders) -> Arguments {
     let argument = p.start();
-    let has_name = p.at(SyntaxKind::LowerIdent) && p.nth(1) == SyntaxKind::Colon;
-    if has_name {
+    let keyword_label = p.current().is_keyword_token() && p.nth(1) == SyntaxKind::Colon;
+    let has_name = keyword_label || p.at(SyntaxKind::LowerIdent) && p.nth(1) == SyntaxKind::Colon;
+    if keyword_label {
+        p.keyword_as_name(NameCase::Lower);
+        p.bump();
+    } else if has_name {
         p.bump();
         p.bump();
     }

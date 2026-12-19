@@ -4,7 +4,7 @@ use asterion_spec::SpecRule;
 
 use crate::SyntaxKind;
 use crate::kind::TokenSet;
-use crate::parser::{Marker, Parser};
+use crate::parser::{Marker, NameCase, Parser};
 
 const MODES: TokenSet = TokenSet::new(&[
     SyntaxKind::LocalKw,
@@ -94,6 +94,12 @@ pub(super) fn type_name(p: &mut Parser<'_>) {
             );
         }
         p.bump();
+    } else if p.current().is_keyword_token() {
+        p.keyword_as_name(NameCase::Upper);
+        if p.at(SyntaxKind::Dot) && p.nth(1) == SyntaxKind::UpperIdent {
+            p.bump();
+            p.bump();
+        }
     } else {
         p.expected("a type");
         if !has_module {

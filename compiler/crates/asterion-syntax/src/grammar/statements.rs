@@ -5,7 +5,7 @@ use asterion_spec::SpecRule;
 use super::expressions::{self, Shape, Value};
 use super::{SEMICOLON, patterns, types};
 use crate::SyntaxKind;
-use crate::parser::{Completed, Context, Parser};
+use crate::parser::{Completed, Context, NameCase, Parser};
 
 /// What [`body`] found.
 #[derive(Debug, Clone, Copy)]
@@ -49,15 +49,20 @@ pub(super) fn statement(p: &mut Parser<'_>) {
 fn let_statement(p: &mut Parser<'_>) {
     let statement = p.start();
     p.bump();
-    if p.eat(SyntaxKind::MutKw) {
+    let mut_is_name =
+        p.at(SyntaxKind::MutKw) && matches!(p.nth(1), SyntaxKind::Eq | SyntaxKind::Colon);
+    if p.at(SyntaxKind::MutKw) && !mut_is_name {
+        p.bump();
         if p.at(SyntaxKind::LowerIdent) {
-            let name = p.start();
-            p.bump();
-            name.complete(p, SyntaxKind::BindPat);
+            bind_pat(p);
+        } else if at_let_name(p) {
+            keyword_bind(p);
         } else {
             p.error(SpecRule::GRM_21, "`let mut` takes a single name");
             patterns::pattern(p);
         }
+    } else if at_let_name(p) {
+        keyword_bind(p);
     } else {
         patterns::pattern(p);
     }
@@ -68,6 +73,32 @@ fn let_statement(p: &mut Parser<'_>) {
         expressions::expr(p);
     }
     statement.complete(p, SyntaxKind::LetStmt);
+}
+
+/// Whether a keyword stands at the start of a `let` pattern, where a name belongs.
+fn at_let_name(p: &Parser<'_>) -> bool {
+    let current = p.current();
+    if !current.is_keyword_token() {
+        return false;
+    }
+    let is_self_pattern = current == SyntaxKind::SelfTypeKw
+        && matches!(
+            p.nth(1),
+            SyntaxKind::Dot | SyntaxKind::LParen | SyntaxKind::LBrace
+        );
+    !is_self_pattern
+}
+
+fn bind_pat(p: &mut Parser<'_>) {
+    let name = p.start();
+    p.bump();
+    name.complete(p, SyntaxKind::BindPat);
+}
+
+fn keyword_bind(p: &mut Parser<'_>) {
+    let name = p.start();
+    p.keyword_as_name(NameCase::Lower);
+    name.complete(p, SyntaxKind::BindPat);
 }
 
 /// An expression or an assignment (GRM-10).

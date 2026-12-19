@@ -30,6 +30,11 @@ impl SyntaxKind {
         TokenSet::new(&[Self::LineComment, Self::DocComment, Self::BlockComment]).contains(self)
     }
 
+    /// Whether this token is one of the words that cannot be a name.
+    pub(crate) fn is_keyword_token(self) -> bool {
+        KEYWORDS.iter().any(|(_, kind)| *kind == self)
+    }
+
     /// The keyword that is written like this.
     pub(crate) fn keyword(text: &str) -> Option<Self> {
         let index = KEYWORDS

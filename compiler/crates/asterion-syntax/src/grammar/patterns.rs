@@ -5,7 +5,7 @@ use asterion_spec::SpecRule;
 use super::{atoms, types};
 use crate::SyntaxKind;
 use crate::kind::TokenSet;
-use crate::parser::Parser;
+use crate::parser::{NameCase, Parser};
 
 const LITERALS: TokenSet = TokenSet::new(&[
     SyntaxKind::Integer,
@@ -53,6 +53,8 @@ pub(super) fn atom(p: &mut Parser<'_>) {
         } else if p.at(SyntaxKind::Quote) || p.at(SyntaxKind::RawQuote) {
             atoms::expect_string(p);
             SyntaxKind::LiteralPat
+        } else if let Some(kind) = keyword_atom(p) {
+            kind
         } else if p.at(SyntaxKind::LowerIdent) && p.nth(1) != SyntaxKind::Dot {
             p.bump();
             if p.eat(SyntaxKind::At) {
@@ -79,6 +81,26 @@ pub(super) fn atom(p: &mut Parser<'_>) {
         atom.complete(p, kind);
         Some(())
     });
+}
+
+/// Reads a keyword pattern: a type-like pattern or a keyword used as the name of a variable.
+fn keyword_atom(p: &mut Parser<'_>) -> Option<SyntaxKind> {
+    if p.at(SyntaxKind::SelfTypeKw)
+        && matches!(
+            p.nth(1),
+            SyntaxKind::Dot | SyntaxKind::LParen | SyntaxKind::LBrace
+        )
+    {
+        return Some(named(p));
+    }
+    if !p.current().is_keyword_token() {
+        return None;
+    }
+    p.keyword_as_name(NameCase::Lower);
+    if p.eat(SyntaxKind::At) {
+        atom(p);
+    }
+    Some(SyntaxKind::BindPat)
 }
 
 /// Reads `None`, `Some(x)`, or `Order { id, .. }`.

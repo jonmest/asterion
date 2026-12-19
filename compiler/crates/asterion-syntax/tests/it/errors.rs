@@ -165,6 +165,135 @@ fn a_variant_with_content_needs_the_bar_when_it_is_alone() {
     assert_eq!(errors(Entry::File, "type A = (i32, String)\n"), "");
 }
 
+/// How a word that cannot be a name is reported.
+fn name_message(word: &str, what: &str, suggestion: &str) -> String {
+    format!("`{word}` is {what} and cannot be a name: choose another name, such as `{suggestion}`")
+}
+
+fn used_word(word: &str, suggestion: &str) -> String {
+    name_message(word, "a word of the language", suggestion)
+}
+
+fn later_word(word: &str, suggestion: &str) -> String {
+    name_message(word, "reserved for later", suggestion)
+}
+
+// [LEX-11]
+#[test]
+fn keywords_cannot_be_names_in_declarations() {
+    let cases = [
+        (
+            Entry::Fragment,
+            "let kept = 5",
+            format!("1:5 LEX-11 {}\n", used_word("kept", "kept_value")),
+        ),
+        (
+            Entry::Fragment,
+            "let mut local = 5",
+            format!("1:9 LEX-11 {}\n", used_word("local", "local_value")),
+        ),
+        (
+            Entry::File,
+            "fn f(with: i32) -> i32 { 0 }",
+            format!("1:6 LEX-11 {}\n", used_word("with", "with_value")),
+        ),
+        (
+            Entry::File,
+            "fn local() -> Unit { }",
+            format!("1:4 LEX-11 {}\n", used_word("local", "local_value")),
+        ),
+        (
+            Entry::File,
+            "type kept = i32",
+            format!("1:6 LEX-11 {}\n", used_word("kept", "KeptValue")),
+        ),
+        (
+            Entry::File,
+            "fn f[unique](x: i32) -> i32 { x }",
+            format!("1:6 LEX-11 {}\n", later_word("unique", "UniqueValue")),
+        ),
+    ];
+    for (entry, code, expected) in cases {
+        assert_eq!(errors(entry, code), expected, "{code}");
+    }
+}
+
+// [LEX-11]
+#[test]
+fn keywords_cannot_be_names_in_variants_fields_patterns_imports_and_labels() {
+    let cases = [
+        (
+            Entry::File,
+            "type Mode = | once | Many",
+            format!("1:15 LEX-11 {}\n", later_word("once", "OnceValue")),
+        ),
+        (
+            Entry::File,
+            "type T = { type: i32 }",
+            format!("1:12 LEX-11 {}\n", used_word("type", "type_value")),
+        ),
+        (
+            Entry::Fragment,
+            "T { with: 1 }",
+            format!("1:5 LEX-11 {}\n", used_word("with", "with_value")),
+        ),
+        (
+            Entry::Fragment,
+            "match x { mut => 1 }",
+            format!("1:11 LEX-11 {}\n", used_word("mut", "mut_value")),
+        ),
+        (
+            Entry::File,
+            "import module",
+            format!("1:8 LEX-11 {}\n", later_word("module", "module_value")),
+        ),
+        (
+            Entry::Fragment,
+            "f(if: 1)",
+            format!("1:3 LEX-11 {}\n", used_word("if", "if_value")),
+        ),
+    ];
+    for (entry, code, expected) in cases {
+        assert_eq!(errors(entry, code), expected, "{code}");
+    }
+}
+
+// [LEX-11]
+#[test]
+fn the_message_says_whether_the_word_is_used_or_reserved_for_later() {
+    let cases = [
+        ("let kept = 5", used_word("kept", "kept_value")),
+        ("let unique = 5", later_word("unique", "unique_value")),
+        ("let once = 5", later_word("once", "once_value")),
+        ("let module = 5", later_word("module", "module_value")),
+        ("let unboxed = 5", later_word("unboxed", "unboxed_value")),
+    ];
+    for (code, message) in cases {
+        assert_eq!(
+            errors(Entry::Fragment, code),
+            format!("1:5 LEX-11 {message}\n"),
+            "{code}"
+        );
+    }
+}
+
+// [LEX-11]
+#[test]
+fn a_keyword_reported_as_a_name_is_used_as_that_name_afterwards() {
+    assert_eq!(
+        errors(Entry::Fragment, "let kept = 5\nkept + 1"),
+        format!("1:5 LEX-11 {}\n", used_word("kept", "kept_value"))
+    );
+    assert_eq!(
+        errors(Entry::File, "fn f(with: i32) -> i32 { with }"),
+        format!("1:6 LEX-11 {}\n", used_word("with", "with_value"))
+    );
+    assert_eq!(
+        errors(Entry::File, "fn local() -> Unit { local() }"),
+        format!("1:4 LEX-11 {}\n", used_word("local", "local_value"))
+    );
+}
+
 // [GRM-19]
 #[test]
 fn three_dots_are_read_as_two() {

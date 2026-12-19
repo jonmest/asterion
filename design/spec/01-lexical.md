@@ -21,6 +21,7 @@
   - Declarations: `module`, `import`, `pub`, `type`, `opaque`, `unboxed`, `trait`, `impl`, `effect`, `fn`, `does`, `let`, `mut`, `extern`, `test`, `deriving`
   - Control flow: `match`, `if`, `else`, `for`, `while`, `in`, `break`, `continue`, `return`, `defer`, `handle`, `resume`, `try`, `with`
   - Modes & literals: `local`, `kept`, `unique`, `once`, `true`, `false`, `self`, `Self`
+  Using one as a name SHALL be reported at the word, saying that it is a word of the language or, for `module`, `unboxed`, `unique`, and `once`, reserved for later, and suggesting another name.
 
 ## 5. Literals
 - **[LEX-12]** Integer literals support decimal (`42`), hexadecimal (`0x2A`), octal (`0o52`), and binary (`0b101010`) forms, with optional `_` visual separators (`1_000_000`).

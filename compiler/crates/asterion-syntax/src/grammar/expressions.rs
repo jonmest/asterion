@@ -88,6 +88,9 @@ const LEVELS: &[(TokenSet, Chain)] = &[
 /// Reads an expression, or reports that there is none.
 pub(super) fn expr(p: &mut Parser<'_>) -> Option<Value> {
     p.nested(|p| {
+        if p.at_recovered_keyword() {
+            return pipeline(p);
+        }
         if p.at_closure() {
             return Some(closure(p));
         }
@@ -161,7 +164,7 @@ fn pipeline(p: &mut Parser<'_>) -> Option<Value> {
 /// Reads `Queue.push(_, item)` after `|>`.
 fn stage(p: &mut Parser<'_>) {
     const NAME: TokenSet = TokenSet::new(&[SyntaxKind::LowerIdent, SyntaxKind::UpperIdent]);
-    if !p.at_any(NAME) && !p.at(SyntaxKind::SelfTypeKw) {
+    if !p.at_any(NAME) && !p.at(SyntaxKind::SelfTypeKw) && !p.at_recovered_keyword() {
         return p.error(
             SpecRule::GRM_21,
             "a pipeline continues with the name of a function",
@@ -213,7 +216,7 @@ fn binary(p: &mut Parser<'_>, levels: &[(TokenSet, Chain)]) -> Option<Value> {
 fn unary(p: &mut Parser<'_>) -> Option<Value> {
     let kind = if p.at(SyntaxKind::Minus) || p.at(SyntaxKind::Bang) {
         SyntaxKind::UnaryExpr
-    } else if p.at(SyntaxKind::TryKw) {
+    } else if p.at(SyntaxKind::TryKw) && !p.at_recovered_keyword() {
         SyntaxKind::TryExpr
     } else {
         return postfix(p);
@@ -227,7 +230,7 @@ fn unary(p: &mut Parser<'_>) -> Option<Value> {
 }
 
 fn postfix(p: &mut Parser<'_>) -> Option<Value> {
-    if p.at_any(GREEDY) || p.at_closure() {
+    if !p.at_recovered_keyword() && (p.at_any(GREEDY) || p.at_closure()) {
         let what = p.current().description();
         p.error(
             SpecRule::GRM_12,

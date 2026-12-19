@@ -5,7 +5,7 @@ use asterion_spec::SpecRule;
 use super::{SEMICOLON, SEMICOLON_OR_COMMA, atoms, expressions, foreign, statements, types};
 use crate::SyntaxKind;
 use crate::kind::TokenSet;
-use crate::parser::{Context, Marker, Parser};
+use crate::parser::{Context, Marker, NameCase, Parser};
 
 type Declaration = fn(&mut Parser<'_>, Marker);
 
@@ -200,6 +200,12 @@ pub(super) fn signature(p: &mut Parser<'_>) {
 
 fn param(p: &mut Parser<'_>) {
     let param = p.start();
+    if p.current().is_keyword_token() && p.nth(1) == SyntaxKind::Colon {
+        p.keyword_as_name(NameCase::Lower);
+        types::annotation(p);
+        param.complete(p, SyntaxKind::Param);
+        return;
+    }
     let before_self = if types::at_mode(p) {
         p.nth(1)
     } else {
@@ -240,8 +246,7 @@ fn generics(p: &mut Parser<'_>) {
     p.bump();
     p.list(SyntaxKind::RBracket, |p| {
         let param = p.start();
-        p.eat(SyntaxKind::OnceKw);
-        if !p.expect(SyntaxKind::UpperIdent) {
+        if !p.prefixed_upper_name(SyntaxKind::OnceKw) {
             return;
         }
         if p.eat(SyntaxKind::Colon) {

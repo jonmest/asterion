@@ -54,6 +54,7 @@ pub(crate) fn parse(entry: Entry, text: &str, tokens: &[Token]) -> (GreenNode, V
         nesting: 0,
         statement_start: 0,
         has_declarations: false,
+        recovered_words: Vec::new(),
     };
     grammar::root(&mut parser, entry);
     let Parser {
@@ -61,6 +62,23 @@ pub(crate) fn parse(entry: Entry, text: &str, tokens: &[Token]) -> (GreenNode, V
     } = parser;
     let green = build::build(events, text, tokens, &mut errors);
     (green, errors)
+}
+
+/// Whether a name starts with a lowercase or uppercase letter.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum NameCase {
+    Lower,
+    Upper,
+}
+
+impl NameCase {
+    fn of(kind: SyntaxKind) -> Self {
+        if kind == SyntaxKind::UpperIdent {
+            Self::Upper
+        } else {
+            Self::Lower
+        }
+    }
 }
 
 /// Reads tokens and writes events.
@@ -77,6 +95,8 @@ pub(crate) struct Parser<'input> {
     pub(super) statement_start: usize,
     /// Whether something other than an import was found (MOD-07).
     has_declarations: bool,
+    /// Keywords reported as a name, which later uses may read as that name for recovery.
+    recovered_words: Vec<SyntaxKind>,
 }
 
 impl Parser<'_> {
@@ -169,6 +189,9 @@ impl Parser<'_> {
 
     /// Reads `kind` or reports that it is missing.
     pub(crate) fn expect(&mut self, kind: SyntaxKind) -> bool {
+        if Self::name_expected(kind) && self.keyword_as_name(NameCase::of(kind)) {
+            return true;
+        }
         let found = self.eat_on_line(kind);
         if !found {
             self.expected(kind.description());
@@ -178,11 +201,63 @@ impl Parser<'_> {
 
     /// Reads `kind`, also at the start of a line.
     pub(crate) fn expect_anywhere(&mut self, kind: SyntaxKind) -> bool {
+        if Self::name_expected(kind) && self.keyword_as_name(NameCase::of(kind)) {
+            return true;
+        }
         let found = self.eat(kind);
         if !found {
             self.expected(kind.description());
         }
         found
+    }
+
+    /// Whether `kind` is one of the two kinds of name.
+    fn name_expected(kind: SyntaxKind) -> bool {
+        matches!(kind, SyntaxKind::LowerIdent | SyntaxKind::UpperIdent)
+    }
+
+    /// Whether the current token is a keyword already reported as a name.
+    pub(crate) fn at_recovered_keyword(&self) -> bool {
+        self.current().is_keyword_token() && self.recovered_words.contains(&self.current())
+    }
+
+    /// Reads an optional `prefix` word before an uppercase name, or the word as the name itself.
+    pub(crate) fn prefixed_upper_name(&mut self, prefix: SyntaxKind) -> bool {
+        let is_name = self.at(prefix)
+            && !matches!(self.nth(1), SyntaxKind::UpperIdent)
+            && !self.nth(1).is_keyword_token();
+        if is_name {
+            self.keyword_as_name(NameCase::Upper);
+            return true;
+        }
+        self.eat(prefix);
+        self.expect(SyntaxKind::UpperIdent)
+    }
+
+    /// Reports a keyword used where a name belongs, and treats it as that name for recovery.
+    pub(crate) fn keyword_as_name(&mut self, case: NameCase) -> bool {
+        let kind = self.current();
+        if !kind.is_keyword_token() {
+            return false;
+        }
+        if self.recovered_words.contains(&kind) {
+            self.bump();
+            return true;
+        }
+        self.recovered_words.push(kind);
+        let word = self.current_text().to_owned();
+        let suggestion = suggested_name(&word, case);
+        let what = if reserved_for_later(kind) {
+            "reserved for later"
+        } else {
+            "a word of the language"
+        };
+        let message = format!(
+            "`{word}` is {what} and cannot be a name: choose another name, such as `{suggestion}`"
+        );
+        self.error(SpecRule::LEX_11, message);
+        self.bump();
+        true
     }
 
     /// Reports that `what` should be here.
@@ -286,4 +361,33 @@ impl Parser<'_> {
         self.nesting -= 1;
         result
     }
+}
+
+/// Whether a keyword is only reserved for an idea that is not part of the language yet.
+fn reserved_for_later(kind: SyntaxKind) -> bool {
+    matches!(
+        kind,
+        SyntaxKind::ModuleKw | SyntaxKind::OnceKw | SyntaxKind::UnboxedKw | SyntaxKind::UniqueKw
+    )
+}
+
+/// Another name that is always valid where a name belongs.
+fn suggested_name(word: &str, case: NameCase) -> String {
+    let mut name = String::new();
+    for (index, ch) in word.chars().enumerate() {
+        if index == 0 {
+            let first = match case {
+                NameCase::Upper => ch.to_ascii_uppercase(),
+                NameCase::Lower => ch.to_ascii_lowercase(),
+            };
+            name.push(first);
+        } else {
+            name.push(ch);
+        }
+    }
+    name.push_str(match case {
+        NameCase::Upper => "Value",
+        NameCase::Lower => "_value",
+    });
+    name
 }
