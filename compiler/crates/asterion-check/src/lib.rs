@@ -27,6 +27,10 @@ pub use code::effects::generics::needs_of_clauses;
 pub use context::Context;
 pub use declaration::{Effects, check_signature, effects};
 pub use program::circles::circular_values;
+pub use program::declared::{
+    DeclaredKind, DeclaredTypes, FieldType, FunctionType, OperationType, VariantType,
+    declared_types,
+};
 pub use program::foreign::{ForeignShapes, shapes_of_foreign};
 pub use program::growth::endless_types;
 pub use program::links::{Called, called};

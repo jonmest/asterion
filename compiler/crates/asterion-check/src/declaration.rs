@@ -134,7 +134,7 @@ fn own_bindings(signature: &Signature) -> Vec<&Binding> {
 
 /// The type parameters of a declaration as seen from inside, also those of the operations of an
 /// effect (EFF-02).
-fn own_parameters(
+pub(crate) fn own_parameters(
     item: ItemId,
     signature: &Signature,
     context: &Context<'_>,

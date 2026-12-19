@@ -11,6 +11,7 @@ use crate::code::lowering;
 use crate::code::lowering::{Code, Lowered, Places};
 use crate::code::{traits, types};
 use crate::project::checking::{FindChecked, Known};
+use crate::project::declared;
 use crate::project::{Project, Resolved};
 
 impl Project<'_> {
@@ -40,6 +41,10 @@ impl Project<'_> {
                 }
             }
             program.foreign.extend(self.foreign(declaration, &context));
+            if let Err(problem) = declared::add(self, declaration, &context, &mut program.declared)
+            {
+                found.push(problem);
+            }
             let (Some(body), Some(checked)) = (declaration.body, checked(id)) else {
                 continue;
             };

@@ -1,6 +1,10 @@
 //! What code becomes in Core.
 
-use asterion_core::{Entry, Program, ReachedFrom};
+use asterion_core::{
+    Body, Definition, EffectDeclaration, Entry, Expr, FieldType, FunctionType, Program,
+    ReachedFrom, Ty, TypeDeclaration, Used,
+};
+use asterion_span::ItemId;
 use insta::assert_snapshot;
 
 use crate::program;
@@ -481,4 +485,343 @@ fn copied(n: usize) -> Array[Open] {
 }
 "
     ));
+}
+
+/// Records, sum types, `opaque` types, and aliases, which have no declaration in Core.
+const TYPES: &str = "
+type Line = { name: String, count: u8 }
+type Order = { id: i32, lines: Lines, note: Option[String] }
+type Lines = Array[Line]
+type Shape[T] = | Point | Circle(T, T) | Box { width: T, height: T }
+pub opaque type Email = String
+opaque type Meters[T] = Array[T]
+pub opaque type Span = { from: i32, to: i32 }
+";
+
+/// Functions with and without code, and a value outside of functions.
+const FUNCTIONS: &str = "
+type Count = usize
+type Counter = { count: i32 }
+type Shelf[T] = { inside: T }
+trait Show { fn show(self) -> String }
+trait Source { type Item; fn take(self) -> Self.Item }
+impl Source for Counter { type Item = i32; fn take(self) -> Self.Item { self.count } }
+impl[T] Source for Shelf[T] { type Item = T; fn take(self) -> Self.Item { self.inside } }
+trait Grow { type Bigger; fn grow(self) -> Self.Bigger }
+impl[T] Grow for T { type Bigger = Shelf[T]; fn grow(self) -> Self.Bigger { Shelf { inside: self } } }
+fn first[T](items: Array[T], at: Count) -> Option[T] { items.get(at) }
+fn apply[A, B, E](value: A, change: fn(A) -> B does E) -> B does E { change(value) }
+fn size(counter: local Counter) -> i32 { counter.count }
+fn taken[S: Source](source: S) -> S.Item { source.take() }
+let limit: Count = 3
+";
+
+/// Effects whose operations have type parameters of their own.
+const EFFECTS: &str = "
+trait Show { fn show(self) -> String }
+effect Store[K] {
+  fn pick[T](key: K, items: Array[T]) -> Option[T]
+  fn put[V: Show](key: K, value: V) -> Unit
+  fn first[I: Iter](items: I) -> Option[I.Item]
+  fn size() -> usize does Fail[String]
+}
+effect Choose { fn pick[T](items: Array[T]) -> Option[T] }
+fn picked(items: Array[Bool]) -> Option[Bool] does Choose { Choose.pick(items) }
+fn handled[A](items: Array[A]) -> Option[A] {
+  handle Choose.pick(items) { Choose.pick(all) => resume(all.get(0)) }
+}
+";
+
+/// What the declarations of the module `main` say about types, as text: the functions in the
+/// order of the code, then the types, then the effects.
+fn declared(text: &str) -> Vec<String> {
+    let compilation = program::compile(text);
+    assert_eq!(program::problems(&compilation), Vec::<String>::new());
+    let is_own = |id: ItemId| compilation.module_of(id.file) == Some("main");
+    let declared = &compilation.program.as_ref().unwrap().declared;
+    let functions = declared.functions.iter().filter(|one| is_own(one.id));
+    let types = declared.types.iter().filter(|one| is_own(one.id));
+    let effects = declared.effects.iter().filter(|one| is_own(one.id));
+    let functions = functions.map(function_text);
+    let types = types.map(type_text);
+    functions
+        .chain(types)
+        .chain(effects.map(effect_text))
+        .collect()
+}
+
+fn list(types: &[Ty]) -> String {
+    let types: Vec<_> = types.iter().map(Ty::to_string).collect();
+    types.join(", ")
+}
+
+fn function_text(function: &FunctionType) -> String {
+    let FunctionType {
+        type_parameters,
+        parameters,
+        result,
+        ..
+    } = function;
+    format!(
+        "fn[{}]({}) -> {result}",
+        type_parameters.join(", "),
+        list(parameters)
+    )
+}
+
+fn type_text(declaration: &TypeDeclaration) -> String {
+    let fields = |fields: &[FieldType]| {
+        let fields: Vec<_> = fields
+            .iter()
+            .map(|field| format!("{}: {}", field.name, field.ty))
+            .collect();
+        format!("{{ {} }}", fields.join(", "))
+    };
+    let definition = match &declaration.definition {
+        Definition::Record(all) => fields(all),
+        Definition::Sum(variants) => {
+            let variants = variants.iter().map(|variant| match &*variant.fields {
+                [] => format!("| {}", variant.name),
+                all => format!("| {} {}", variant.name, fields(all)),
+            });
+            variants.collect::<Vec<_>>().join(" ")
+        }
+        Definition::Wrapper(inside) => format!("opaque {inside}"),
+    };
+    let parameters = declaration.type_parameters.join(", ");
+    format!("type {}[{parameters}] = {definition}", declaration.name)
+}
+
+fn effect_text(effect: &EffectDeclaration) -> String {
+    let operations = effect.operations.iter().map(|operation| {
+        let parameters = operation.type_parameters.join(", ");
+        let types = list(&operation.parameters);
+        format!(
+            "fn {}[{parameters}]({types}) -> {}",
+            operation.name, operation.result
+        )
+    });
+    let operations: Vec<_> = operations.collect();
+    let parameters = effect.type_parameters.join(", ");
+    format!(
+        "effect {}[{parameters}] {{ {} }}",
+        effect.name,
+        operations.join("; ")
+    )
+}
+
+// [TYP-06], [TYP-11], [TYP-13], [MOD-16]
+#[test]
+fn records_sum_types_and_opaque_types_have_their_fields_in_core() {
+    assert_eq!(
+        declared(TYPES),
+        [
+            "type Line[] = { name: String, count: u8 }",
+            "type Order[] = { id: i32, lines: Array[Line], note: Option[String] }",
+            "type Shape[T] = | Point | Circle { _0: T, _1: T } | Box { width: T, height: T }",
+            "type Email[] = opaque String",
+            "type Meters[T] = opaque Array[T]",
+            "type Span[] = { from: i32, to: i32 }",
+        ]
+    );
+}
+
+// [TYP-14], [TYP-16], [TYP-19], [TYP-34]
+#[test]
+fn functions_have_their_types_in_core_also_without_code() {
+    assert_eq!(
+        declared(FUNCTIONS),
+        [
+            "fn[Self](Self) -> String",
+            "fn[Self](Self) -> Self.Item",
+            "fn[](Counter) -> i32",
+            "fn[T](Shelf[T]) -> T",
+            // An implementation for every type says what `Self.Bigger` is.
+            "fn[Self](Self) -> Shelf[Self]",
+            "fn[T](T) -> Shelf[T]",
+            "fn[T](Array[T], usize) -> Option[T]",
+            "fn[A, B, E](A, fn(A) -> B does E) -> B",
+            "fn[](Counter) -> i32",
+            "fn[S](S) -> S.Item",
+            "fn[]() -> usize",
+            "type Counter[] = { count: i32 }",
+            "type Shelf[T] = { inside: T }",
+        ]
+    );
+}
+
+// [EFF-02]
+#[test]
+fn operations_have_their_own_type_parameters_in_core() {
+    assert_eq!(
+        declared(EFFECTS),
+        [
+            "fn[Self](Self) -> String",
+            "fn[](Array[Bool]) -> Option[Bool]",
+            "fn[A](Array[A]) -> Option[A]",
+            "effect Store[K] { fn pick[T](K, Array[T]) -> Option[T]; fn put[V](K, V) -> Unit; \
+             fn first[I](I) -> Option[I.Item]; fn size[]() -> usize }",
+            "effect Choose[] { fn pick[T](Array[T]) -> Option[T] }",
+        ]
+    );
+    // Code names them by their position: a call says what they stand for, and a clause gives them
+    // names that no other type parameter of its function has.
+    let code = core(EFFECTS);
+    assert!(code.contains("perform Choose.pick[Bool](#0)"), "{code}");
+    assert!(code.contains("pick[T$1](#1 all: Array[T$1])"), "{code}");
+}
+
+/// The functions, types, and effects that Core names.
+#[derive(Default)]
+struct Named {
+    functions: Vec<ItemId>,
+    types: Vec<ItemId>,
+    effects: Vec<ItemId>,
+}
+
+impl Named {
+    fn ty(&mut self, ty: &Ty) {
+        if let Ty::Named { id, .. } = ty {
+            self.types.push(*id);
+        }
+        if let Ty::Effect { id, .. } = ty {
+            self.effects.push(*id);
+        }
+        for part in ty.parts() {
+            self.ty(part);
+        }
+    }
+
+    fn all(&mut self, types: &[Ty]) {
+        for ty in types {
+            self.ty(ty);
+        }
+    }
+
+    fn used(&mut self, used: &Used) {
+        self.functions.push(used.function);
+        self.all(&used.types);
+    }
+
+    fn body(&mut self, body: &Body) {
+        self.ty(&body.effects);
+        for (_, variable) in body.variables.iter() {
+            self.ty(&variable.ty);
+        }
+        for (_, expr) in body.expressions.iter() {
+            if let Expr::Call { used, .. } | Expr::Function(used) = expr {
+                self.used(used);
+            }
+            if let Expr::Value(value) = expr {
+                self.functions.push(*value);
+            }
+            if let Expr::Create { ty, .. }
+            | Expr::Wrap { ty, .. }
+            | Expr::List { ty, .. }
+            | Expr::Array { ty, .. } = expr
+            {
+                self.ty(ty);
+            }
+            if let Expr::Perform { types, effects, .. } = expr {
+                self.all(types);
+                self.ty(&effects.row);
+            }
+        }
+    }
+
+    /// What the code of a program names.
+    fn in_code(program: &Program) -> Self {
+        let mut named = Self::default();
+        for function in &program.functions {
+            named.functions.push(function.id);
+            named.body(&function.body);
+        }
+        for test in &program.tests {
+            named.body(&test.body);
+        }
+        let in_traits = program.traits.iter().flat_map(|one| &one.functions);
+        named
+            .functions
+            .extend(in_traits.map(|function| function.id));
+        named
+            .functions
+            .extend(program.foreign.iter().map(|one| one.id));
+        let members = program
+            .implementations
+            .iter()
+            .flat_map(|one| &one.functions);
+        for member in members {
+            named.functions.push(member.wanted);
+            named.used(&member.used);
+        }
+        named
+    }
+
+    /// What the declarations in Core name themselves.
+    fn add_declared(&mut self, program: &Program) {
+        let declared = &program.declared;
+        for function in &declared.functions {
+            self.all(&function.parameters);
+            self.ty(&function.result);
+        }
+        for declaration in &declared.types {
+            let fields = match &declaration.definition {
+                Definition::Record(fields) => fields.iter().collect(),
+                Definition::Sum(variants) => variants
+                    .iter()
+                    .flat_map(|variant| &variant.fields)
+                    .collect(),
+                Definition::Wrapper(inside) => {
+                    self.ty(inside);
+                    Vec::new()
+                }
+            };
+            for field in fields {
+                self.ty(&field.ty);
+            }
+        }
+        let operations = declared
+            .effects
+            .iter()
+            .flat_map(|effect| &effect.operations);
+        for operation in operations {
+            self.all(&operation.parameters);
+            self.ty(&operation.result);
+        }
+    }
+}
+
+/// The IDs in `named` that are not in `declared`, and those that are there more than once.
+fn not_declared_once(named: &[ItemId], declared: &[ItemId]) -> Vec<ItemId> {
+    let count = |id: &ItemId| declared.iter().filter(|other| *other == id).count();
+    let mut wrong = Vec::new();
+    for id in named.iter().chain(declared) {
+        if count(id) != 1 && !wrong.contains(id) {
+            wrong.push(*id);
+        }
+    }
+    wrong
+}
+
+// [TYP-13]
+#[test]
+fn each_function_type_and_effect_that_core_names_is_declared_once() {
+    // A target finds the declaration of everything that Core names. An alias has none, so Core must
+    // never name one.
+    for text in ["", TYPES, FUNCTIONS, EFFECTS] {
+        let program = program::compile(text).program.unwrap();
+        let mut named = Named::in_code(&program);
+        named.add_declared(&program);
+        let declared = &program.declared;
+        let functions: Vec<_> = declared.functions.iter().map(|one| one.id).collect();
+        let types: Vec<_> = declared.types.iter().map(|one| one.id).collect();
+        let effects: Vec<_> = declared.effects.iter().map(|one| one.id).collect();
+        assert_eq!(
+            not_declared_once(&named.functions, &functions),
+            [],
+            "{text}"
+        );
+        assert_eq!(not_declared_once(&named.types, &types), [], "{text}");
+        assert_eq!(not_declared_once(&named.effects, &effects), [], "{text}");
+    }
 }
