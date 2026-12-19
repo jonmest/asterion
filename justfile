@@ -47,6 +47,22 @@ runtime:
 random-native seed="1" count="500":
     ASTERION_RANDOM_SEED={{seed}} ASTERION_RANDOM_COUNT={{count}} cargo test -p asterion-cli --locked random_programs_do_the_same -- --nocapture
 
+# Runs the programs of tests/native.txt under valgrind, which follows the program that `asterion test` starts.
+native-memory:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    command -v valgrind >/dev/null || { echo "valgrind is needed for this and was not found"; exit 1; }
+    cargo build --quiet -p asterion-cli
+    just runtime
+    failed=0
+    while read -r file; do
+        case "$file" in ''|'#'*) continue ;; esac
+        echo "$file"
+        valgrind --error-exitcode=9 --quiet --trace-children=yes \
+            target/debug/asterion test --target native "../tests/conformance/$file" >/dev/null || failed=1
+    done < ../tests/native.txt
+    exit "$failed"
+
 # The Lean proofs. Not part of `check`, because not everyone has Lean.
 [working-directory: "design/formal"]
 formal:
