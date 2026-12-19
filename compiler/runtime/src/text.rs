@@ -1,137 +1,18 @@
-//! Text objects: their count, shape, length in bytes, and then the bytes in UTF-8.
+//! Text objects on the native target: UTF-8 bytes, and the functions of text.
 
-use std::fmt::Write;
+mod base;
+mod case;
+mod chars;
+mod make;
+mod numbers;
+mod pad;
+mod split;
+mod trim;
 
-use asterion_abi::{COUNT, FIELDS, Kind, LENGTH, SHAPE, Shape};
-
-use crate::memory;
-use crate::objects;
-
-/// New text with these bytes.
-pub(crate) fn new(text: &str) -> u64 {
-    from_bytes(text.as_bytes())
-}
-
-/// New text with these bytes, which are UTF-8.
-pub(crate) fn from_bytes(bytes: &[u8]) -> u64 {
-    let length = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
-    let object = objects::allocate(length.saturating_add(24));
-    let shape = Shape {
-        kind: Kind::Text,
-        tag: 0,
-        fields: 0,
-    };
-    memory::write(object, COUNT, 1);
-    memory::write(object, SHAPE, shape.word());
-    memory::write(object, LENGTH, length);
-    memory::copy(object, FIELDS, bytes);
-    object
-}
-
-/// The bytes of text, which the caller borrows.
-pub(crate) fn bytes<'text>(text: u64) -> &'text [u8] {
-    let length = usize::try_from(memory::read(text, LENGTH)).unwrap_or(0);
-    memory::bytes(text, FIELDS, length)
-}
-
-/// The text as a Rust string.
-pub(crate) fn string(text: u64) -> String {
-    String::from_utf8_lossy(bytes(text)).into_owned()
-}
-
-/// Two texts after each other.
-pub(crate) fn join(left: u64, right: u64) -> u64 {
-    let mut joined = bytes(left).to_vec();
-    joined.extend_from_slice(bytes(right));
-    from_bytes(&joined)
-}
-
-/// Where `part` first appears in `text`. An empty part appears at the start.
-pub(crate) fn find(text: &[u8], part: &[u8]) -> Option<usize> {
-    if part.is_empty() {
-        return Some(0);
-    }
-    text.windows(part.len()).position(|window| window == part)
-}
-
-/// The text with every part, which is not empty, changed to `by`, from the left.
-pub(crate) fn replace(text: u64, part: u64, by: u64) -> u64 {
-    let (mut rest, part, by) = (bytes(text), bytes(part), bytes(by));
-    if part.is_empty() {
-        return from_bytes(rest);
-    }
-    let mut replaced = Vec::with_capacity(rest.len());
-    while let Some(at) = find(rest, part) {
-        replaced.extend_from_slice(rest.get(..at).unwrap_or_default());
-        replaced.extend_from_slice(by);
-        rest = rest.get(at + part.len()..).unwrap_or_default();
-    }
-    replaced.extend_from_slice(rest);
-    from_bytes(&replaced)
-}
-
-/// Text as it is written in code: in quotes, with `\n`, `\r`, `\t`, `\"`, `\\`, and `\${`
-/// escaped, and every other control character as `\u{..}`.
-pub(crate) fn quote(text: &str) -> String {
-    format!("\"{}\"", escaped(text))
-}
-
-/// A character as it is written in code, in single quotes.
-pub(crate) fn quote_character(character: char) -> String {
-    match character {
-        '"' => "'\"'".to_owned(),
-        '\'' => "'\\''".to_owned(),
-        other => format!("'{}'", escaped(&other.to_string())),
-    }
-}
-
-fn escaped(text: &str) -> String {
-    let mut quoted = String::with_capacity(text.len());
-    let mut characters = text.chars().peekable();
-    while let Some(character) = characters.next() {
-        match character {
-            '\n' => quoted.push_str("\\n"),
-            '\r' => quoted.push_str("\\r"),
-            '\t' => quoted.push_str("\\t"),
-            '"' => quoted.push_str("\\\""),
-            '\\' => quoted.push_str("\\\\"),
-            '$' if characters.peek() == Some(&'{') => quoted.push_str("\\$"),
-            control if control.is_control() => {
-                write!(quoted, "\\u{{{:x}}}", u32::from(control)).ok();
-            }
-            other => quoted.push(other),
-        }
-    }
-    quoted
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{bytes, find, quote, quote_character, replace, string};
-    use crate::objects;
-
-    #[test]
-    fn text_is_quoted_as_it_is_written_in_code() {
-        assert_eq!(
-            quote("a\"b\\c\n${x}$y\u{1}"),
-            "\"a\\\"b\\\\c\\n\\${x}$y\\u{1}\""
-        );
-        assert_eq!(quote_character('\''), "'\\''");
-        assert_eq!(quote_character('"'), "'\"'");
-        assert_eq!(quote_character('\t'), "'\\t'");
-    }
-
-    #[test]
-    fn parts_are_found_and_replaced_from_the_left() {
-        assert_eq!(find(b"banana", b"an"), Some(1));
-        assert_eq!(find(b"banana", b""), Some(0));
-        assert_eq!(find(b"banana", b"x"), None);
-        let (text, part, by) = (super::new("aaa"), super::new("aa"), super::new("o"));
-        let replaced = replace(text, part, by);
-        assert_eq!(string(replaced), "oa");
-        assert_eq!(bytes(replaced).len(), 2);
-        for object in [text, part, by, replaced] {
-            objects::release(object);
-        }
-    }
-}
+pub(crate) use base::{bytes, find, join, new, quote, quote_character, replace, string};
+pub(crate) use case::{reverse, to_lower, to_upper};
+pub(crate) use chars::{char_count, chars, from_bytes_array, from_chars, skip, take, text_bytes};
+pub(crate) use numbers::{char_code, char_from_code, is_decimal_number, is_whole_number};
+pub(crate) use pad::{pad_end, pad_start, repeat};
+pub(crate) use split::{join_parts, lines, split, split_first};
+pub(crate) use trim::{trim_end, trim_start, without_end, without_start};

@@ -73,6 +73,56 @@ macro_rules! with_runtime_functions {
             fn ast_quote(text) -> Word = Quote;
             /// A character as it is written in code, in single quotes (TYP-50).
             fn ast_quote_character(code) -> Word = QuoteCharacter;
+            /// The pieces of the text between the separators, from the left, as an array.
+            fn ast_text_split(text, separator) -> Word = TextSplit;
+            /// The two pieces around the first separator, or only the text if there is none.
+            fn ast_text_split_first(text, separator) -> Word = TextSplitFirst;
+            /// The lines of the text, each ending with a line end.
+            fn ast_text_lines(text) -> Word = TextLines;
+            /// The text without spaces, tabs, and line ends at the start.
+            fn ast_text_trim_start(text) -> Word = TextTrimStart;
+            /// The text without spaces, tabs, and line ends at the end.
+            fn ast_text_trim_end(text) -> Word = TextTrimEnd;
+            /// The texts of an array with a separator between them.
+            fn ast_text_join_parts(separator, parts) -> Word = TextJoinParts;
+            /// The text repeated a number of times.
+            fn ast_text_repeat(text, count) -> Word = TextRepeat;
+            /// The text with its characters in the opposite order.
+            fn ast_text_reverse(text) -> Word = TextReverse;
+            /// The text in capital letters, by Unicode rules.
+            fn ast_text_to_upper(text) -> Word = TextToUpper;
+            /// The text in small letters, by Unicode rules.
+            fn ast_text_to_lower(text) -> Word = TextToLower;
+            /// The number of characters in the text.
+            fn ast_text_char_count(text) -> Word = TextCharCount;
+            /// The first characters of the text, or the whole text if it has fewer.
+            fn ast_text_take(text, count) -> Word = TextTake;
+            /// The text without its first characters.
+            fn ast_text_skip(text, count) -> Word = TextSkip;
+            /// The text with a character added at the start until it has a number of characters.
+            fn ast_text_pad_start(text, count, fill) -> Word = TextPadStart;
+            /// The text with a character added at the end until it has a number of characters.
+            fn ast_text_pad_end(text, count, fill) -> Word = TextPadEnd;
+            /// The text without its first units, as many as another text has.
+            fn ast_text_without_start(text, start) -> Word = TextWithoutStart;
+            /// The text without its last units, as many as another text has.
+            fn ast_text_without_end(text, end) -> Word = TextWithoutEnd;
+            /// The characters of the text, as an array of their numbers.
+            fn ast_text_chars(text) -> Word = TextChars;
+            /// A text with the characters whose numbers the array holds, in order.
+            fn ast_text_from_chars(characters) -> Word = TextFromChars;
+            /// The bytes of the text in UTF-8, as an array.
+            fn ast_text_bytes(text) -> Word = TextBytes;
+            /// The text that the bytes are in UTF-8, if they are one.
+            fn ast_text_from_bytes(bytes) -> Word = TextFromBytes;
+            /// The Unicode scalar value of a character.
+            fn ast_char_code(code) -> Word = CharCode;
+            /// The character with a Unicode scalar value, if there is one.
+            fn ast_char_from_code(code) -> Word = CharFromCode;
+            /// Whether text is an optional `-` and at least one of the digits `0` to `9`.
+            fn ast_is_whole_number(text) -> Word = IsWholeNumber;
+            /// Whether text is a number with an optional fraction and exponent, as TYP-53 says.
+            fn ast_is_decimal_number(text) -> Word = IsDecimalNumber;
         }
     };
 }

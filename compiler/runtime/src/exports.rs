@@ -136,3 +136,103 @@ pub(crate) extern "C" fn ast_quote_character(code: u64) -> u64 {
         character.unwrap_or(char::REPLACEMENT_CHARACTER),
     ))
 }
+
+pub(crate) extern "C" fn ast_text_split(text: u64, separator: u64) -> u64 {
+    text::split(text, separator)
+}
+
+pub(crate) extern "C" fn ast_text_split_first(text: u64, separator: u64) -> u64 {
+    text::split_first(text, separator)
+}
+
+pub(crate) extern "C" fn ast_text_lines(text: u64) -> u64 {
+    text::lines(text)
+}
+
+pub(crate) extern "C" fn ast_text_trim_start(text: u64) -> u64 {
+    text::trim_start(text)
+}
+
+pub(crate) extern "C" fn ast_text_trim_end(text: u64) -> u64 {
+    text::trim_end(text)
+}
+
+pub(crate) extern "C" fn ast_text_join_parts(separator: u64, parts: u64) -> u64 {
+    text::join_parts(separator, parts)
+}
+
+pub(crate) extern "C" fn ast_text_repeat(text: u64, count: u64) -> u64 {
+    text::repeat(text, count)
+}
+
+pub(crate) extern "C" fn ast_text_reverse(text: u64) -> u64 {
+    text::reverse(text)
+}
+
+pub(crate) extern "C" fn ast_text_to_upper(text: u64) -> u64 {
+    text::to_upper(text)
+}
+
+pub(crate) extern "C" fn ast_text_to_lower(text: u64) -> u64 {
+    text::to_lower(text)
+}
+
+pub(crate) extern "C" fn ast_text_char_count(text: u64) -> u64 {
+    text::char_count(text)
+}
+
+pub(crate) extern "C" fn ast_text_take(text: u64, count: u64) -> u64 {
+    text::take(text, count)
+}
+
+pub(crate) extern "C" fn ast_text_skip(text: u64, count: u64) -> u64 {
+    text::skip(text, count)
+}
+
+pub(crate) extern "C" fn ast_text_pad_start(text: u64, count: u64, fill: u64) -> u64 {
+    text::pad_start(text, count, fill)
+}
+
+pub(crate) extern "C" fn ast_text_pad_end(text: u64, count: u64, fill: u64) -> u64 {
+    text::pad_end(text, count, fill)
+}
+
+pub(crate) extern "C" fn ast_text_without_start(text: u64, start: u64) -> u64 {
+    text::without_start(text, start)
+}
+
+pub(crate) extern "C" fn ast_text_without_end(text: u64, end: u64) -> u64 {
+    text::without_end(text, end)
+}
+
+pub(crate) extern "C" fn ast_text_chars(text: u64) -> u64 {
+    text::chars(text)
+}
+
+pub(crate) extern "C" fn ast_text_from_chars(characters: u64) -> u64 {
+    text::from_chars(characters)
+}
+
+pub(crate) extern "C" fn ast_text_bytes(text: u64) -> u64 {
+    text::text_bytes(text)
+}
+
+pub(crate) extern "C" fn ast_text_from_bytes(bytes: u64) -> u64 {
+    text::from_bytes_array(bytes)
+}
+
+pub(crate) extern "C" fn ast_char_code(code: u64) -> u64 {
+    text::char_code(code)
+}
+
+pub(crate) extern "C" fn ast_char_from_code(code: u64) -> u64 {
+    text::char_from_code(code)
+}
+
+pub(crate) extern "C" fn ast_is_whole_number(text: u64) -> u64 {
+    text::is_whole_number(text)
+}
+
+pub(crate) extern "C" fn ast_is_decimal_number(text: u64) -> u64 {
+    text::is_decimal_number(text)
+}

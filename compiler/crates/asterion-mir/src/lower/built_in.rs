@@ -1,7 +1,7 @@
 //! Lowers the functions that every target has itself, and the text of values.
 
 use asterion_abi::{NumberType, RuntimeFunction};
-use asterion_core::{BuiltIn, ExprId, Integer, TextOperation, Ty};
+use asterion_core::{BuiltIn, Definition, ExprId, Integer, TextOperation, Ty};
 
 use crate::lower::function::{Lowering, Valued};
 use crate::lower::types;
@@ -34,37 +34,114 @@ impl Lowering<'_, '_> {
                 let quoted = Value::Runtime(RuntimeFunction::QuoteCharacter, vec![character.local]);
                 self.assign("quoted", Ty::String, quoted)
             }
+            (
+                BuiltIn::CharCode
+                | BuiltIn::CharFromCode
+                | BuiltIn::Chars
+                | BuiltIn::FromChars
+                | BuiltIn::Bytes
+                | BuiltIn::FromBytes
+                | BuiltIn::IsWholeNumber
+                | BuiltIn::IsDecimalNumber,
+                _,
+            ) => self.text_built_in(function, &values),
             _ => Err(Problem::NotYet(Feature::BuiltIn(function.name()))),
         }
     }
 
+    /// A built-in function of characters or bytes, or text as characters or bytes.
+    fn text_built_in(&mut self, function: BuiltIn, values: &[Valued]) -> Lowered<Valued> {
+        match (function, values) {
+            (BuiltIn::CharCode, [character]) => {
+                let ty = Ty::Integer(Integer::U32);
+                let value = Value::Runtime(RuntimeFunction::CharCode, vec![character.local]);
+                self.assign("code", ty, value)
+            }
+            (BuiltIn::CharFromCode, [code]) => {
+                let ty = self.option_type(Ty::Char)?;
+                let value = Value::Runtime(RuntimeFunction::CharFromCode, vec![code.local]);
+                self.assign("character", ty, value)
+            }
+            (BuiltIn::Chars, [text]) => {
+                let ty = Ty::Array(Box::new(Ty::Char));
+                let value = Value::Runtime(RuntimeFunction::TextChars, vec![text.local]);
+                self.assign("characters", ty, value)
+            }
+            (BuiltIn::FromChars, [characters]) => {
+                let value = Value::Runtime(RuntimeFunction::TextFromChars, vec![characters.local]);
+                self.assign("text", Ty::String, value)
+            }
+            (BuiltIn::Bytes, [text]) => {
+                let ty = Ty::Array(Box::new(Ty::Integer(Integer::U8)));
+                let value = Value::Runtime(RuntimeFunction::TextBytes, vec![text.local]);
+                self.assign("bytes", ty, value)
+            }
+            (BuiltIn::FromBytes, [bytes]) => {
+                let ty = self.option_type(Ty::String)?;
+                let value = Value::Runtime(RuntimeFunction::TextFromBytes, vec![bytes.local]);
+                self.assign("text", ty, value)
+            }
+            (BuiltIn::IsWholeNumber, [text]) => {
+                let value = Value::Runtime(RuntimeFunction::IsWholeNumber, vec![text.local]);
+                self.assign("whole", Ty::Bool, value)
+            }
+            (BuiltIn::IsDecimalNumber, [text]) => {
+                let value = Value::Runtime(RuntimeFunction::IsDecimalNumber, vec![text.local]);
+                self.assign("decimal", Ty::Bool, value)
+            }
+            _ => Err(Problem::NotYet(Feature::BuiltIn(function.name()))),
+        }
+    }
+
+    /// The prelude type `Option` with this element type.
+    fn option_type(&self, element: Ty) -> Lowered<Ty> {
+        let declaration = self.context.core.declared.types.iter().find(|declaration| {
+            declaration.name == "Option"
+                && matches!(
+                    &declaration.definition,
+                    Definition::Sum(variants)
+                        if variants.len() == 2
+                            && variants.first().is_some_and(|variant| variant.name == "Some")
+                            && variants.get(1).is_some_and(|variant| variant.name == "None")
+                )
+        });
+        let Some(declaration) = declaration else {
+            return Err(Problem::Broken("the prelude has no Option type"));
+        };
+        Ok(Ty::Named {
+            id: declaration.id,
+            name: declaration.name.clone(),
+            arguments: Box::new([element]),
+        })
+    }
+
     /// Searching and changing text, with a function of the runtime library.
     fn text_operation(&mut self, operation: TextOperation, values: &[Valued]) -> Lowered<Valued> {
+        let elements = || Ty::Array(Box::new(Ty::String));
         let (runtime, ty) = match operation {
             TextOperation::Contains => (RuntimeFunction::TextContains, Ty::Bool),
             TextOperation::StartsWith => (RuntimeFunction::TextStartsWith, Ty::Bool),
             TextOperation::EndsWith => (RuntimeFunction::TextEndsWith, Ty::Bool),
+            TextOperation::Split => (RuntimeFunction::TextSplit, elements()),
+            TextOperation::SplitFirst => (RuntimeFunction::TextSplitFirst, elements()),
+            TextOperation::Lines => (RuntimeFunction::TextLines, elements()),
+            TextOperation::TrimStart => (RuntimeFunction::TextTrimStart, Ty::String),
+            TextOperation::TrimEnd => (RuntimeFunction::TextTrimEnd, Ty::String),
             TextOperation::Replace => (RuntimeFunction::TextReplace, Ty::String),
-            TextOperation::Split
-            | TextOperation::SplitFirst
-            | TextOperation::Lines
-            | TextOperation::TrimStart
-            | TextOperation::TrimEnd
-            | TextOperation::Join
-            | TextOperation::Repeat
-            | TextOperation::Reverse
-            | TextOperation::ToUpper
-            | TextOperation::ToLower
-            | TextOperation::CharCount
-            | TextOperation::Take
-            | TextOperation::Skip
-            | TextOperation::PadStart
-            | TextOperation::PadEnd
-            | TextOperation::WithoutStart
-            | TextOperation::WithoutEnd => {
-                let name = BuiltIn::Text(operation).name();
-                return Err(Problem::NotYet(Feature::BuiltIn(name)));
+            TextOperation::Join => (RuntimeFunction::TextJoinParts, Ty::String),
+            TextOperation::Repeat => (RuntimeFunction::TextRepeat, Ty::String),
+            TextOperation::Reverse => (RuntimeFunction::TextReverse, Ty::String),
+            TextOperation::ToUpper => (RuntimeFunction::TextToUpper, Ty::String),
+            TextOperation::ToLower => (RuntimeFunction::TextToLower, Ty::String),
+            TextOperation::CharCount => {
+                (RuntimeFunction::TextCharCount, Ty::Integer(Integer::Usize))
             }
+            TextOperation::Take => (RuntimeFunction::TextTake, Ty::String),
+            TextOperation::Skip => (RuntimeFunction::TextSkip, Ty::String),
+            TextOperation::PadStart => (RuntimeFunction::TextPadStart, Ty::String),
+            TextOperation::PadEnd => (RuntimeFunction::TextPadEnd, Ty::String),
+            TextOperation::WithoutStart => (RuntimeFunction::TextWithoutStart, Ty::String),
+            TextOperation::WithoutEnd => (RuntimeFunction::TextWithoutEnd, Ty::String),
         };
         let arguments = values.iter().map(|value| value.local).collect();
         self.assign("text", ty, Value::Runtime(runtime, arguments))
