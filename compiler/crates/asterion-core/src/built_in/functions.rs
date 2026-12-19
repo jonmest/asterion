@@ -73,6 +73,9 @@ pub enum BuiltIn {
     /// The elements of an array from `from` up to, but not including, `to`, where `from` is not
     /// larger than `to` and `to` is not larger than the length (TYP-60).
     ArraySlice,
+    /// The first elements of an array, as many as a count says, or all of them if it has fewer
+    /// (TYP-60).
+    ArrayTake,
     /// A copy of an array ordered by a pure function that gives an `Ordering`. Equal elements
     /// keep their order (TYP-60).
     ArraySortBy,
@@ -88,6 +91,24 @@ pub enum BuiltIn {
     /// Like [`Self::ArrayConcat`], for `items = items.concat(others)`, in the same way as
     /// [`Self::ArrayPushOwned`].
     ArrayConcatOwned,
+    /// Like [`Self::ArrayTake`], for `items = items.take(count)`, in the same way as
+    /// [`Self::ArrayPushOwned`].
+    ArrayTakeOwned,
+    /// Like [`Self::ArrayPush`], for an array in a field of a record that is an element of an
+    /// array in a variable, as `stack[i] = { stack[i] with f: stack[i].f.push(item) }`. The first
+    /// argument is that outer array, before those of [`Self::ArrayPush`]. If this made the array
+    /// for the same outer array, and only the variable can reach the outer array, the array itself
+    /// is changed. Otherwise, the result is a copy noted for the outer array. The compiler adds
+    /// this, and no library can use it (EXP-07).
+    ArrayPushHeld,
+    /// Like [`Self::ArrayWith`], in the same way as [`Self::ArrayPushHeld`].
+    ArrayWithHeld,
+    /// Like [`Self::ArrayConcat`], in the same way as [`Self::ArrayPushHeld`].
+    ArrayConcatHeld,
+    /// The array itself, which someone else can reach from now on. An array in a record in an
+    /// array is no longer changed in place by [`Self::ArrayPushHeld`] and the others like it
+    /// (EXP-07).
+    ArrayRelease,
     /// Starting and waiting on tasks, time limits, and simulation.
     Async(AsyncOperation),
     /// Calls the request function of a web server, catching a failure and giving a 500 answer.
@@ -160,6 +181,7 @@ impl BuiltIn {
             Self::ArrayPush,
             Self::ArrayReverse,
             Self::ArraySlice,
+            Self::ArrayTake,
             Self::ArraySortBy,
             Self::HttpCallHandler,
             Self::HttpAsked,
@@ -203,11 +225,17 @@ impl BuiltIn {
             Self::ArrayPush => "array_push".to_owned(),
             Self::ArrayReverse => "array_reverse".to_owned(),
             Self::ArraySlice => "array_slice".to_owned(),
+            Self::ArrayTake => "array_take".to_owned(),
             Self::ArraySortBy => "array_sort_by".to_owned(),
             Self::ArrayShare => "array_share".to_owned(),
             Self::ArrayPushOwned => "array_push_owned".to_owned(),
             Self::ArrayWithOwned => "array_with_owned".to_owned(),
             Self::ArrayConcatOwned => "array_concat_owned".to_owned(),
+            Self::ArrayTakeOwned => "array_take_owned".to_owned(),
+            Self::ArrayPushHeld => "array_push_held".to_owned(),
+            Self::ArrayWithHeld => "array_with_held".to_owned(),
+            Self::ArrayConcatHeld => "array_concat_held".to_owned(),
+            Self::ArrayRelease => "array_release".to_owned(),
             Self::Async(operation) => operation.name().to_owned(),
             Self::HttpCallHandler => "http_call_handler".to_owned(),
             Self::HttpAsked => "http_asked".to_owned(),

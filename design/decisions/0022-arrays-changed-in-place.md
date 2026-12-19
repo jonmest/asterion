@@ -23,7 +23,7 @@ Measured under Node 26, with the same loop for `items[i] = x`:
 ## Choice
 The program marks, while it runs, the arrays that only one variable can reach, and changes only those in place. The compiler decides where the mark can be trusted:
 - **Which variables:** a `let mut` variable that holds an array. Closures, clauses of handlers, `return` clauses, and `defer` may use it too: they are part of the same function, so the compiler sees every read and every change. No other function can reach the variable, and no other task (`[EFF-31]`).
-- **Which changes:** `x = x.push(v)`, `x = x.set(i, v)`, `x = x.concat(other)`, and `x[i] = v`, where nothing between the read of the old array and the change can change `x`. They become `array_push_owned` and the others like it: if the old array has the mark, it is changed and kept; otherwise the result is a copy with the mark. What "nothing can change `x`" means depends on who changes it:
+- **Which changes:** `x = x.push(v)`, `x = x.set(i, v)`, `x = x.concat(other)`, `x = x.take(n)` (since the step for arrays in records in an array below), and `x[i] = v`, where nothing between the read of the old array and the change can change `x`. They become `array_push_owned` and the others like it: if the old array has the mark, it is changed and kept; otherwise the result is a copy with the mark. What "nothing can change `x`" means depends on who changes it:
   - Only the code of its own block: no change of `x` is inside.
   - Also clauses of a handler: in addition, no operation, no `resume`, no `handle`, no `defer`, and no call that has effects. A clause runs only for an operation, and a call without effects cannot reach one. A task that waits does so through an operation of `Async`, so two clauses cannot take turns between the read and the change.
   - Also closures or `defer`: in addition, no call at all, because any call may get the closure.
@@ -72,9 +72,48 @@ Both lines give `state` a new record, and the new record got a copy of the array
 
 This needs no new built-in function and no change to the runtime, and code that changes no field of a record in this way gets nothing.
 
+A step must also not be left after an array was changed in place and before the variable has the new record. `{ state with items: state.items.push(2), count: if done { break } else { 1 } }` in a loop, or `count: state.count + 1` that does not fit and panics in a test of `assert_panics`, left the old record in the variable with an array that had already changed. So nothing that can panic or leave the step, such as a calculation, a call, an operation, `break`, `return`, or `?`, may run after a change in place. A change with `push`, `concat`, or `take`, which cannot fail and whose arguments are only variables, fields, and constants, runs after the other fields instead: `{ state with items: state.items.push(i), count: state.count + 1 }` calculates `count` first, then changes `items`, as the order makes no difference there. A step where that does not hold copies.
+
 Not covered:
-- **An array in a record in an array,** as a stack of open elements: `stack[last] = { stack[last] with children: stack[last].children.push(node) }`. The record in `stack[last]` is reachable through every array that has the same records, such as a copy made by `stack.take(n)` or `let copy = stack`, and the mark of the inner array cannot be removed from all of them when the outer array is given away without going through every element. A sound way: the mark of an inner array names the outer array that holds it (a `WeakMap` instead of the `WeakSet`), and an inner change is in place only if that outer array is the one in the variable and has the mark itself. Giving the outer array away then takes the mark from all inner arrays at once. A read that gives an element away, as `let done = stack[top]`, gives each changed field of it to `array_share`. That needs three more built-in functions with the outer array as an argument, a map instead of the set in the runtime, and a pass over paths through elements. It also needs `stack = stack.take(n)` in place, because the handler in `examples/ui/src/tree.ast` takes the top off the stack at each closing element, and `take` copies the stack and gives the old one away: after that, the next change of the inner array would copy it again. `take` is a function of the library that is not only a call of a built-in function, so it would need a built-in function of its own. Together about twice the code of this step, and a change to the library.
 - **A variant,** as `node = match node { Element(tag, children) => Element(tag, children.push(x)) }`. The pattern gives `children` to a new variable, which gives the array away, as `let a = items` does for a variable.
+
+### Arrays in records in an array
+Added on 2026-12-19. A handler that keeps the open elements of a page in a stack of records, as `examples/ui/src/tree.ast` would with arrays, copied the stack and the array of children at each change:
+
+```ml
+type Open = { name: String, children: Array[Node] }
+let mut stack: Array[Open] = [Open { name: "", children: [] }]
+stack = stack.push(Open { name, children: [] })                       // at each opening element
+stack[last] = { stack[last] with children: stack[last].children.push(node) }
+let done = stack[stack.len() - 1]                                     // at each closing element
+stack = stack.take(stack.len() - 1)
+```
+
+The stack itself is an array in a variable, as above. Its elements are records, and the arrays in their fields are now changed in place too:
+- **What is held:** an array in a field of a record that is an element of the array in one of the variables above, where the step changed it in place. The runtime notes for such an inner array the outer array that holds it. The note does not name the outer array itself, but a small value that stands for it, in a second `WeakMap` from each outer array to that value. A map from the inner array to the outer array itself would keep every old outer array alive as long as an array that came from it lives, and through its elements the outer array before it, and so on.
+- **When a change is in place:** in a step that puts a record made from the element at the same position back into the array, such as `stack[i] = { stack[i] with f: stack[i].f.push(x) }`, `stack[i].f = stack[i].f.push(x)`, and `stack[i].f[j] = x`, with `push`, `set`, `concat`, or `f[j] = x`. The inner array changes in place only if its note names the outer array that the change of the stack gets, and that outer array has the mark of the variable. Otherwise the result is a copy with a note for that outer array, if it has the mark. As the change of the stack is in place by the rules above, the outer array stays the same, and the next change of the same inner array is in place.
+- **Why the read of `stack[i]` there is different:** the step replaces the record at the same position, so the old record leaves the outer array, which only the variable has. Each of its fields goes to the new record or nowhere. That needs the same position in all reads: the index is a constant or a variable that does not change, as `last` above, and not `stack[next()]`, where each read is another element. Every read of the old record is a field that goes to the same field of the new record, the receiver of a change, or a field that no step changes.
+- **What the step may not do,** as for records: change the variable or the index, read a field that it changes other than in the arguments of that change, give the stack away, or run code that can panic or leave the step after a change in place.
+- **When the note is lost:** a read that gives an element away, as `let done = stack[top]`, gives each field that a step changes to `array_release`, which removes the note. So does a read of such a field that keeps it, as `stack[i].children` returned or put into a record. Reading another field, as `stack[i].name`, or giving the field to `len` or `get`, keeps the note. Giving the outer array away takes its mark, and with it all notes for it at once, as no note is valid for an outer array without the mark, and an array never gets the mark again. A function of the library that gives elements to someone, such as `get`, `first`, `find`, and `any` with a function, gives the outer array away, as it cannot say which elements it gives. Only `len` and `stack[i]` keep it.
+- **`take`:** `stack = stack.take(n)` at each closing element copied the stack, and so lost the mark and all notes. `take` now only calls the new built-in function `array_take`, so that `items = items.take(n)` becomes `array_take_owned`, which shortens the array itself when it has the mark, as `push` makes it longer. This holds for every array in a variable or in a field of the record in a variable. The tree handler uses no other function that shrinks an array; the library has no `pop`.
+
+Under Node 26 on a busy machine, three runs each, with 20,000 elements unless the row says otherwise:
+
+| | before | now |
+|---|---|---|
+| `stack[0] = { stack[0] with children: stack[0].children.push(i) }` in a loop | 850 to 889 ms | 7 to 8 ms |
+| a handler with `push`, `take`, and 30,000 changes of inner arrays | 2,226 to 2,289 ms | 13 to 20 ms |
+| `tree.ast` written with arrays, then `html.render` | 1,794 to 2,251 ms | 362 to 393 ms |
+| `tree.ast` with lists, as it is | 323 to 409 ms | the same |
+| 10,000,000 reads of elements, which compile to the same code | 239 to 257 ms | 242 to 256 ms |
+| 10,000,000 updates of a record, the same code | 608 to 641 ms | 611 to 632 ms |
+
+Core has five more built-in functions: `array_push_held`, `array_with_held`, and `array_concat_held`, which get the outer array as one more argument, `array_release`, and `array_take_owned`, and the library one more, `array_take`. Code that changes no array in a record in an array gets none of them, and compiles to the same code as before, other than in `take`.
+
+Not covered:
+- **Deeper:** an array in a record in an array in a record in an array, as `branches[0].leaves[0].values`. The middle array is changed in place, but the innermost one is copied.
+- **A record inside the element,** as `stack[i].inner.items`, and a variant or a tuple as the element.
+- **An index that is a `mut` variable,** even if the step does not change it.
 
 ## What we did not choose
 - **Only at compile time:** a change happens in place only where the compiler can prove that the array is fresh and nobody has it. That needs the order of all reads and changes through loops, `break`, and handlers, and a variable that gets its array from a call, as in `let mut grid = zeros.to_array()`, could never be changed in place, because nothing says that the result is fresh. The mark gets both with less code: the compiler only finds the reads that give the array away.
@@ -86,13 +125,17 @@ Not covered:
 ## Costs
 - An array that is never changed in this way costs nothing: no mark, and no code.
 - A variable that is changed in place pays a look into the set for each change, and a removal from it for each read that gives the array away.
-- A loop that gives the array away in each round, as in `for i in 0..n { items = items.push(i); log(items) }`, still copies in each round. So does a change of an array in a record in an array, or in a variant. A handler that keeps open elements in a stack of records, as `examples/ui/src/tree.ast` would with arrays, therefore still copies: the array version of it took 1,061 ms for 20,000 elements, against 152 ms with lists.
+- A loop that gives the array away in each round, as in `for i in 0..n { items = items.push(i); log(items) }`, still copies in each round. So does a change of an array in a variant, in a record in a record in an array, or in a record in an array in a record in an array. A loop or a clause that changes such an array copies it each time, and nothing says so; a warning could say it for exactly these shapes: `x = match x { V(.., a) => V(.., a.push(v)) }`, `s[i].r.a = ..` or `s[i] = { s[i] with r: { s[i].r with a: .. } }`, and `s[i].a[j].b = ..`, each in a loop or a clause, and `s[i] = { s[j] with a: s[j].a.push(v) }` with two different positions. The stack of open elements is not among them any more.
+- A step that changes an array in a record in an array copies it if its position is a `mut` variable, or a calculation, as `stack[stack.len() - 1] = { stack[stack.len() - 1] with .. }`. `let last = stack.len() - 1` first makes it in place.
+- A read of an element of such an array, as `let done = stack[top]`, pays a removal from the map of notes for each field that a step changes. `get`, `first`, `find`, and other functions of the library that give elements away take the mark of the whole array, so the next change copies it and the inner arrays once.
+- A field after a change in place that can panic, such as `count: state.count + 1`, is calculated before the change instead, if the change is `push`, `concat`, or `take` with constants or variables that do not change as its arguments. Otherwise the step copies.
 - A function that changes an array in a record in place pays a removal from the set for each changed field at each read that gives the record away.
 - A change whose new value comes from a call with effects, in a variable that a clause changes, copies, as in `items = items.push(render(x))` where `render` performs an operation. So does every change of a variable that a closure changes, if the new value comes from a call. Writing `let next = render(x)` first, and then `items = items.push(next)`, makes it in place.
 - A clause that reads the variable, resumes or waits, and then changes it, as in `let old = items; resume(()); items = old.push(n)`, copies, because `old` is given away.
 - The compiler knows the functions that only read their first parameter by looking at their Core, not at their type. A function of another kind, such as one that takes a `local` array, is treated as one that keeps it. Core has no modes, and a `local` parameter would not be enough by itself: the function may put the array into a `mut` variable of its own (`[MODE-05]`) and change that in place, which would change the array of the caller.
-- Core has four more built-in functions, which only this step makes. Every target needs them.
+- Core has nine more built-in functions, which only this step makes, and the library one more, `array_take`. Every target needs them.
+- **Other targets:** a target for machine code would count the names of each array and record, as Lean, Koka, and Swift do. An array is then changed in place if its count is one, and an array in a record in an array if the counts of the outer array, the record, and the inner array are each one. It needs no notes: `array_share` and `array_release` do nothing there, `array_push_held` ignores its first argument, and the compiler marks the same places. The steps of this decision still say where a target may change an array at all, and the rule that nothing may leave a step after a change holds for every target.
 
 ## Reconsider if
 - A target for machine code arrives, which can count names exactly. It could keep the same built-in functions and decide differently inside them.
-- Changes of arrays in records in arrays turn out to matter in real programs, such as a stack of open elements in a handler.
+- Changes of arrays deeper in records and arrays turn out to matter in real programs.

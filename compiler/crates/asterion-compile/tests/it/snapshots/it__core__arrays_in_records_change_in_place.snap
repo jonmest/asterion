@@ -6,7 +6,7 @@ fn grown(#0 n: i32) {
   let mut #1 state: State = State { items: Array[i32].of(), count: 0i32, inner: Inner { items: Array[i32].of() } }
   #1 = {
     let #2 record: State = #1
-    State { items: array_push_owned(#1.items, #0), count: i32.add(#1.count, 1i32), inner: #2.inner }
+    State { count: i32.add(#1.count, 1i32), inner: #2.inner, items: array_push_owned(#1.items, #0) }
   }
   {
     let #3 old: State = #1

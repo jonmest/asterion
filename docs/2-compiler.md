@@ -116,7 +116,7 @@ fn double(#0 x: i32) i32.multiply(#0, 2i32)
 
 An `if` becomes a `match` with the cases `true` and `false`, and so do `&&` and `||`. Every calculation says which type of number it uses.
 
-Before a target gets the program, everything that it never uses is removed (`asterion-core/src/used.rs`). Otherwise, every program would contain the whole prelude. Changes of arrays that only one variable can reach, directly or in a field of its record, are marked, so that a target can make them in place (`asterion-core/src/in_place.rs`, [decision 0022](../design/decisions/0022-arrays-changed-in-place.md)).
+Before a target gets the program, everything that it never uses is removed (`asterion-core/src/used.rs`). Otherwise, every program would contain the whole prelude. Changes of arrays that only one variable can reach, directly, in a field of its record, or in a field of a record in its array, are marked, so that a target can make them in place (`asterion-core/src/in_place.rs`, [decision 0022](../design/decisions/0022-arrays-changed-in-place.md)).
 
 This crate also runs all the steps before it. Code that cannot become Core yet is reported in `code/unsupported.rs`.
 

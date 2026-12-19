@@ -1,0 +1,449 @@
+//! Arrays in fields of records that are elements of the array in a `mut` variable (EXP-07).
+//!
+//! `stack[i] = { stack[i] with f: stack[i].f.push(x) }` and `stack[i].f = stack[i].f.push(x)` put
+//! a record made from the element back at the same position. If the change of `stack` is in place,
+//! the old record leaves the only array that had it, so its array `f` may be changed in place and go
+//! to the new record. The runtime notes the outer array for such an inner array, and changes it in
+//! place only while the note names the array in the variable and that one has the mark. Every other
+//! read of an element gives the changed fields to [`BuiltIn::ArrayRelease`], which removes the note,
+//! and every read that gives away the whole array takes the mark, and with it all notes.
+
+use crate::built_in::BuiltIn;
+use crate::in_place::exits::{self, Order, Reorder};
+use crate::in_place::users::Region;
+use crate::in_place::variables::{Change, Code};
+use crate::pattern::Pattern;
+use crate::tree::{Expr, ExprId, Step, VariableId};
+use crate::ty::Ty;
+
+/// What changes for one variable.
+#[derive(Default)]
+pub(super) struct Planned {
+    pub(super) changes: Vec<Change>,
+    pub(super) releases: Vec<Release>,
+    /// Reads of the variable that give the array away, which would otherwise keep the mark.
+    pub(super) shared: Vec<ExprId>,
+    pub(super) reorders: Vec<Reorder>,
+}
+
+/// A read that gives away arrays in fields of an element.
+pub(super) struct Release {
+    /// The read of an element, or of one of its fields.
+    pub(super) read: ExprId,
+    /// The fields of the element that it gives away, or none if the read is of a field.
+    pub(super) fields: Vec<String>,
+    /// The type of the element.
+    pub(super) ty: Ty,
+}
+
+/// A step that puts a record made from an element back at the same position.
+struct Rebuilt {
+    /// The record that it puts there.
+    value: ExprId,
+    create: ExprId,
+    /// The copy of the array, as `old` in `let old = stack`, which the change of the array gets.
+    old: VariableId,
+    /// Whether it reads the whole element before the new record, as in `{ stack[i] with .. }`.
+    has_base: bool,
+    /// Fields of that element that it reads, other than for the same field of the new record.
+    other_fields: Vec<String>,
+    /// Reads of the variable or of `old` that keep the arrays where they are.
+    accounted: Vec<ExprId>,
+    /// Reads of elements at a position that was read before, which cannot fail.
+    safe: Vec<ExprId>,
+    changes: Vec<Change>,
+    /// The fields that it changes.
+    fields: Vec<String>,
+}
+
+/// The changes of arrays in records in the array of a variable, and the reads that give them away.
+/// `outer` are the changes of the variable itself that happen in place.
+pub(super) fn plan(code: &Code<'_>, region: &Region<'_>, outer: &[Change]) -> Planned {
+    let Ty::Array(element) = &code.body.variables[region.variable].ty else {
+        return Planned::default();
+    };
+    let found: Vec<Rebuilt> = outer
+        .iter()
+        .filter_map(|change| rebuilt(code, region.variable, change))
+        .collect();
+    let mut changed: Vec<String> = Vec::new();
+    let fields = found.iter().flat_map(|rebuilt| &rebuilt.fields);
+    for field in fields {
+        if !changed.contains(field) {
+            changed.push(field.clone());
+        }
+    }
+    let mut planned = Planned::default();
+    let mut accounted = Vec::new();
+    for rebuilt in found {
+        if let Some(order) = accepted(code, region, &rebuilt, &changed) {
+            planned.reorders.extend(order.reorder());
+            accounted.extend(rebuilt.accounted);
+            planned.changes.extend(rebuilt.changes);
+        }
+    }
+    if planned.changes.is_empty() {
+        return Planned::default();
+    }
+    let reads = Reads {
+        code,
+        region,
+        changed: &changed,
+        element,
+    };
+    match reads.classify(outer, &accounted, &mut planned) {
+        Some(()) => planned,
+        None => Planned::default(),
+    }
+}
+
+/// `stack[i] = { stack[i] with f: stack[i].f.push(x) }`, `stack[i].f = stack[i].f.push(x)`, or
+/// one like them, where every read of an element is at the same position.
+fn rebuilt(code: &Code<'_>, variable: VariableId, change: &Change) -> Option<Rebuilt> {
+    let body = code.body;
+    if change.owned != BuiltIn::ArrayWithOwned {
+        return None;
+    }
+    let old = code.copies_in(change)?;
+    let block = code.tree.parent(code.tree.parent(change.call)?)?;
+    let Expr::Block { steps, .. } = &body.expressions[block] else {
+        return None;
+    };
+    let Expr::BuiltIn { arguments, .. } = &body.expressions[change.call] else {
+        return None;
+    };
+    let [_, position, value, ..] = arguments.as_ref() else {
+        return None;
+    };
+    let Expr::Variable(position) = body.expressions[*position] else {
+        return None;
+    };
+    let declares = |step: &&Step| body.patterns[step.pattern] == Pattern::Variable(position, None);
+    let index = steps.iter().find(declares)?.value;
+    let mut walk = Walk {
+        code,
+        variable,
+        old,
+        position,
+        index,
+        base: None,
+        taken: Vec::new(),
+        rebuilt: Rebuilt {
+            value: *value,
+            create: *value,
+            old,
+            has_base: false,
+            other_fields: Vec::new(),
+            accounted: Vec::new(),
+            safe: Vec::new(),
+            changes: Vec::new(),
+            fields: Vec::new(),
+        },
+    };
+    walk.record()?;
+    Some(walk.rebuilt)
+}
+
+/// Finds the parts of a step that keep arrays where they are.
+struct Walk<'step, 'code> {
+    code: &'step Code<'code>,
+    /// The variable with the array, and its copy, as `old` in `let old = stack`.
+    variable: VariableId,
+    old: VariableId,
+    /// The variable with the position, and the code that gives it its value.
+    position: VariableId,
+    index: ExprId,
+    /// The variable with the element read before the new record.
+    base: Option<VariableId>,
+    /// Its reads that go to the same field of the new record.
+    taken: Vec<ExprId>,
+    rebuilt: Rebuilt,
+}
+
+impl Walk<'_, '_> {
+    fn record(&mut self) -> Option<()> {
+        let body = self.code.body;
+        if let Expr::Block { steps, value } = &body.expressions[self.rebuilt.value]
+            && let [step] = steps.as_ref()
+            && let Pattern::Variable(record, None) = body.patterns[step.pattern]
+            && let Some(read) = self.element(step.value)
+        {
+            self.base = Some(record);
+            self.rebuilt.has_base = true;
+            self.rebuilt.accounted.push(read);
+            self.rebuilt.create = *value;
+        }
+        let Expr::Create {
+            variant: None,
+            fields,
+            ..
+        } = &body.expressions[self.rebuilt.create]
+        else {
+            return None;
+        };
+        for field in fields {
+            self.field(&field.name, field.value);
+        }
+        let Some(record) = self.base else {
+            return Some(());
+        };
+        for read in self.code.reads.get(&record).into_iter().flatten() {
+            if self.taken.contains(read) {
+                continue;
+            }
+            let parent = self.code.tree.parent(*read)?;
+            let Expr::Field { name, .. } = &body.expressions[parent] else {
+                return None;
+            };
+            self.rebuilt.other_fields.push(name.clone());
+        }
+        Some(())
+    }
+
+    /// The value of the field `name` of the new record.
+    fn field(&mut self, name: &str, value: ExprId) {
+        let body = self.code.body;
+        if let Expr::Field { value: record, .. } = &body.expressions[value]
+            && self.is_field(value, name)
+        {
+            if let Some(base) = self.base
+                && body.expressions[*record] == Expr::Variable(base)
+            {
+                self.taken.push(*record);
+            } else if let Some(read) = self.element(*record) {
+                self.rebuilt.accounted.push(read);
+                self.rebuilt.safe.push(*record);
+            }
+            return;
+        }
+        let Some(changing) = self.code.library.changing(body, value) else {
+            return;
+        };
+        let Expr::Field { value: record, .. } = &body.expressions[changing.array] else {
+            return;
+        };
+        if let Some(held) = changing.held
+            && self.is_field(changing.array, name)
+            && let Some(read) = self.element(*record)
+        {
+            self.rebuilt.accounted.push(read);
+            self.rebuilt.safe.push(*record);
+            self.rebuilt.fields.push(name.to_owned());
+            self.rebuilt.changes.push(Change {
+                receiver: changing.array,
+                call: value,
+                owned: held,
+                outer: Some(self.old),
+            });
+        }
+    }
+
+    fn is_field(&self, expr: ExprId, field: &str) -> bool {
+        matches!(&self.code.body.expressions[expr], Expr::Field { name, .. } if name == field)
+    }
+
+    /// The read of the variable or of `old` in a read of the element at the position.
+    fn element(&self, expr: ExprId) -> Option<ExprId> {
+        let body = self.code.body;
+        let Expr::BuiltIn {
+            function: BuiltIn::ArrayElement,
+            arguments,
+            ..
+        } = &body.expressions[expr]
+        else {
+            return None;
+        };
+        let [array, index, ..] = arguments.as_ref() else {
+            return None;
+        };
+        let is_array = [Expr::Variable(self.variable), Expr::Variable(self.old)]
+            .contains(&body.expressions[*array]);
+        (is_array && self.is_position(*index)).then_some(*array)
+    }
+
+    /// Whether an index is the position of the step: the variable with it, or the same constant or
+    /// variable that does not change.
+    fn is_position(&self, index: ExprId) -> bool {
+        let body = self.code.body;
+        let expr = &body.expressions[index];
+        if *expr == Expr::Variable(self.position) {
+            return true;
+        }
+        exits::is_constant(body, self.index) && *expr == body.expressions[self.index]
+    }
+}
+
+/// Whether a step keeps the notes right, and the new order of the fields of its record if that
+/// is needed for it.
+fn accepted(
+    code: &Code<'_>,
+    region: &Region<'_>,
+    rebuilt: &Rebuilt,
+    changed: &[String],
+) -> Option<Order> {
+    if rebuilt
+        .other_fields
+        .iter()
+        .any(|name| changed.contains(name))
+    {
+        return None;
+    }
+    let variables = [region.variable, rebuilt.old];
+    let reads = variables
+        .iter()
+        .flat_map(|variable| code.reads_of(*variable));
+    for read in reads {
+        let is_inside = |outer: ExprId| code.is_inside(*read, outer);
+        if !is_inside(rebuilt.value)
+            || rebuilt.accounted.contains(read)
+            || rebuilt.changes.iter().any(|change| is_inside(change.call))
+        {
+            continue;
+        }
+        let parent = code.tree.parent(*read)?;
+        if code.library.counts(code.body, parent, *read) {
+            continue;
+        }
+        let field = code
+            .tree
+            .parent(parent)
+            .map(|field| &code.body.expressions[field]);
+        let Some(Expr::Field { name, .. }) = field else {
+            return None;
+        };
+        let is_element = matches!(
+            &code.body.expressions[parent],
+            Expr::BuiltIn {
+                function: BuiltIn::ArrayElement,
+                ..
+            }
+        );
+        if !is_element || rebuilt.fields.contains(name) {
+            return None;
+        }
+    }
+    let step = exits::Step {
+        body: code.body,
+        value: rebuilt.value,
+        changes: &rebuilt.changes,
+        safe: &rebuilt.safe,
+    };
+    let order = step.order(rebuilt.create)?;
+    // Without a read of the element first, moving the read of the old array could move a panic.
+    let is_kept = matches!(order, Order::Kept);
+    (rebuilt.has_base || is_kept).then_some(order)
+}
+
+/// The other reads of the variable and of its copies in steps.
+struct Reads<'reads, 'code> {
+    code: &'reads Code<'code>,
+    region: &'reads Region<'code>,
+    changed: &'reads [String],
+    element: &'reads Ty,
+}
+
+/// What a read gives away.
+enum Given {
+    Nothing,
+    /// Arrays in the element that it reads.
+    Fields(Release),
+    /// The whole array.
+    Array,
+}
+
+impl Reads<'_, '_> {
+    /// Plans the code for each read that is not part of a step. `None` if a copy of the variable
+    /// in a step is given away, which a step cannot allow.
+    fn classify(
+        &self,
+        outer: &[Change],
+        accounted: &[ExprId],
+        planned: &mut Planned,
+    ) -> Option<()> {
+        let code = self.code;
+        let receivers: Vec<ExprId> = outer.iter().map(|change| change.receiver).collect();
+        for read in code.reads_of(self.region.variable) {
+            if receivers.contains(read) || accounted.contains(read) {
+                continue;
+            }
+            match self.given(*read) {
+                Given::Fields(release) => planned.releases.push(release),
+                // Reads that keep nothing would keep the mark otherwise.
+                Given::Array if code.keeps_nothing(self.region, *read) => {
+                    planned.shared.push(*read);
+                }
+                Given::Nothing | Given::Array => {}
+            }
+        }
+        for change in outer {
+            let Some(old) = code.copies_in(change) else {
+                continue;
+            };
+            let first = if let Expr::BuiltIn { arguments, .. } = &code.body.expressions[change.call]
+            {
+                arguments.first().copied()
+            } else {
+                None
+            };
+            for read in code.reads_of(old) {
+                if Some(*read) == first || accounted.contains(read) {
+                    continue;
+                }
+                match self.given(*read) {
+                    Given::Nothing => {}
+                    Given::Fields(release) => planned.releases.push(release),
+                    Given::Array => return None,
+                }
+            }
+        }
+        Some(())
+    }
+
+    fn given(&self, read: ExprId) -> Given {
+        let code = self.code;
+        let Some(parent) = code
+            .tree
+            .parent(read)
+            .filter(|_| !code.tree.is_repeated(read))
+        else {
+            return Given::Array;
+        };
+        if !code.keeps_nothing(self.region, read) {
+            return Given::Array;
+        }
+        if code.library.counts(code.body, parent, read) {
+            return Given::Nothing;
+        }
+        let is_element = matches!(
+            &code.body.expressions[parent],
+            Expr::BuiltIn {
+                function: BuiltIn::ArrayElement,
+                ..
+            }
+        );
+        if !is_element {
+            return Given::Array;
+        }
+        let field = code
+            .tree
+            .parent(parent)
+            .filter(|_| !code.tree.is_repeated(parent));
+        if let Some(field) = field
+            && let Expr::Field { name, .. } = &code.body.expressions[field]
+        {
+            if !self.changed.contains(name) || code.keeps_nothing(self.region, field) {
+                return Given::Nothing;
+            }
+            return Given::Fields(Release {
+                read: field,
+                fields: Vec::new(),
+                ty: self.element.clone(),
+            });
+        }
+        Given::Fields(Release {
+            read: parent,
+            fields: self.changed.to_vec(),
+            ty: self.element.clone(),
+        })
+    }
+}

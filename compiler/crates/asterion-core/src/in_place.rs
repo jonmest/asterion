@@ -18,7 +18,13 @@
 //!   nothing, so it does not, as long as nothing can change the variable during the read.
 //! - An array in a field of the record in such a variable is changed in the same way, when a
 //!   step gives the variable a new record made from the old one (`records`).
+//! - An array in a field of a record that is an element of the array in such a variable is changed
+//!   in place while that outer array keeps the mark, when a step puts a record made from the
+//!   element back at the same position (`elements`).
+//! - Nothing that can panic or leave a step runs after a change in place in it (`exits`).
 
+mod elements;
+mod exits;
 mod library;
 mod records;
 mod tree;

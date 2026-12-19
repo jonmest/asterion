@@ -181,7 +181,9 @@ fn concat[T](items: local Array[T], others: local Array[T]) -> Array[T]
 /// An array with the same elements in the opposite order.
 fn reverse[T](items: local Array[T]) -> Array[T]
 
-/// The first `count` elements, or all elements if there are fewer.
+/// The first `count` elements, or all elements if there are fewer. Others that have the array
+/// keep it as it was, but `items = items.take(count)` makes it shorter in place when nothing but
+/// the variable can reach it.
 fn take[T](items: local Array[T], count: usize) -> Array[T]
 
 /// The elements after the first `count`, or an empty array if there are fewer.

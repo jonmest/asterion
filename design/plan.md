@@ -27,7 +27,7 @@ Step 4 has these parts, in this order:
 | 2. Standard traits | `==`, `<`, and `+` on all types that implement them, `==` for text, and `deriving (Eq, Ord, Debug)` | done |
 | 3. Text | `"${order}"`, ordering text, functions such as `i32.parse`, and every failure with `Display` can leave `main` | done |
 | 4. Variables and loops | `let mut`, assignments, `while`, `while let`, `break`, `continue`, `return`, and `let` outside of functions | done |
-| 5. Arrays | `[1, 2]`, `items[i]`, `items[i] = x`, `map`, `filter` | done. `items[i] = x`, `push`, `set`, and `concat` change an array in place when only the variable can reach it ([decision 0022](decisions/0022-arrays-changed-in-place.md)). Also when clauses of a handler or closures change the variable, and for an array in a field of the record in such a variable. An array in a record in an array, or in a variant, still copies |
+| 5. Arrays | `[1, 2]`, `items[i]`, `items[i] = x`, `map`, `filter` | done. `items[i] = x`, `push`, `set`, `concat`, and `take` change an array in place when only the variable can reach it ([decision 0022](decisions/0022-arrays-changed-in-place.md)). Also when clauses of a handler or closures change the variable, for an array in a field of the record in such a variable, and for an array in a field of a record that is an element of such an array, as a stack of open elements. An array deeper than that, or in a variant, still copies |
 | 6. `for` | Ranges, arrays, lists, and all types with `Iter` | done |
 | 7. `Map` and `Set` | Both, written in Asterion | done |
 | 8. Floating-point numbers and `Char` | `1.5`, `'a'`, and their functions | done |

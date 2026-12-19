@@ -28,6 +28,8 @@ struct Called<'body> {
 pub(super) struct Changing {
     /// What changes the array in place where it can.
     pub(super) owned: BuiltIn,
+    /// What changes it in place where it can, as an array in a record in an array.
+    pub(super) held: Option<BuiltIn>,
     /// The argument with the old array.
     pub(super) array: ExprId,
 }
@@ -46,12 +48,21 @@ impl Library {
         }
     }
 
-    /// The call `push`, `set`, or `concat` of an array, or `array_with` of `items[i] = x`.
+    /// The call `push`, `set`, `concat`, or `take` of an array, or `array_with` of `items[i] = x`.
     pub(super) fn changing(&self, body: &Body, call: ExprId) -> Option<Changing> {
         let called = self.called(body, call)?;
+        let function = called.function?;
         Some(Changing {
-            owned: owned(called.function?)?,
+            owned: owned(function)?,
+            held: held(function),
             array: *called.arguments.first()?,
+        })
+    }
+
+    /// Whether a call only reads the length of its first argument, and that is `read`.
+    pub(super) fn counts(&self, body: &Body, call: ExprId, read: ExprId) -> bool {
+        self.called(body, call).is_some_and(|called| {
+            called.function == Some(BuiltIn::ArrayLength) && called.arguments.first() == Some(&read)
         })
     }
 
@@ -141,9 +152,22 @@ fn owned(function: BuiltIn) -> Option<BuiltIn> {
         [BuiltIn::ArrayPush, BuiltIn::ArrayPushOwned],
         [BuiltIn::ArrayWith, BuiltIn::ArrayWithOwned],
         [BuiltIn::ArrayConcat, BuiltIn::ArrayConcatOwned],
+        [BuiltIn::ArrayTake, BuiltIn::ArrayTakeOwned],
     ];
     let found = pairs.into_iter().find(|[copying, _]| *copying == function);
     found.map(|[_, owned]| owned)
+}
+
+/// The built-in function that changes an array in a record in an array in place where it can,
+/// instead of this one.
+fn held(function: BuiltIn) -> Option<BuiltIn> {
+    let pairs = [
+        [BuiltIn::ArrayPush, BuiltIn::ArrayPushHeld],
+        [BuiltIn::ArrayWith, BuiltIn::ArrayWithHeld],
+        [BuiltIn::ArrayConcat, BuiltIn::ArrayConcatHeld],
+    ];
+    let found = pairs.into_iter().find(|[copying, _]| *copying == function);
+    found.map(|[_, held]| held)
 }
 
 /// Whether a built-in function only reads from an array that is its first argument, and keeps

@@ -799,6 +799,27 @@ const $ = (() => {
     return copy;
   };
 
+  // The arrays in fields of records in an array with the mark, which may be changed in place
+  // while that outer array keeps the mark: each is noted with a value that stands for the outer
+  // array (EXP-07). A note with the outer array itself would keep every old outer array alive
+  // through the arrays that came from it. `array_release` takes a note away.
+  const tokens = new WeakMap();
+  const held = new WeakMap();
+  const isHeld = (array, outer) => {
+    const token = tokens.get(outer);
+    return token !== undefined && held.get(array) === token && owned.has(outer);
+  };
+  const holding = (copy, outer) => {
+    if (!owned.has(outer)) return copy;
+    let token = tokens.get(outer);
+    if (token === undefined) {
+      token = {};
+      tokens.set(outer, token);
+    }
+    held.set(copy, token);
+    return copy;
+  };
+
   // A value in a message.
   const show = (value) => {
     if (value === undefined) return "()";
@@ -4104,6 +4125,7 @@ const $ = (() => {
     },
     array_reverse: (array) => array.slice().reverse(),
     array_slice: (array, from, to) => array.slice(from, to),
+    array_take: (array, count) => array.slice(0, count),
     array_share: (array) => {
       owned.delete(array);
       return array;
@@ -4122,6 +4144,31 @@ const $ = (() => {
     array_concat_owned: (array, others) => {
       if (!owned.has(array)) return owning(array.concat(others));
       for (const element of others) array.push(element);
+      return array;
+    },
+    array_take_owned: (array, count) => {
+      if (!owned.has(array)) return owning(array.slice(0, count));
+      if (count < array.length) array.length = count;
+      return array;
+    },
+    array_push_held: (outer, array, element) => {
+      if (!isHeld(array, outer)) return holding([...array, element], outer);
+      array.push(element);
+      return array;
+    },
+    array_with_held: (outer, array, position, value, place) => {
+      const at = inside(array, position, place);
+      if (!isHeld(array, outer)) return holding(array.with(at, value), outer);
+      array[at] = value;
+      return array;
+    },
+    array_concat_held: (outer, array, others) => {
+      if (!isHeld(array, outer)) return holding(array.concat(others), outer);
+      for (const element of others) array.push(element);
+      return array;
+    },
+    array_release: (array) => {
+      held.delete(array);
       return array;
     },
     array_sort_by: (array, compare) =>

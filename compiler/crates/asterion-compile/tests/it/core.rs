@@ -447,3 +447,38 @@ fn each_number_type_converts_to_each_other_one_in_one_way() {
         }
     }
 }
+
+// [EXP-07]
+#[test]
+fn arrays_in_records_in_arrays_change_in_place() {
+    assert_snapshot!(core(
+        "
+type Open = { name: String, children: Array[i32], count: i32 }
+effect Page { fn text(n: i32) -> Unit; fn close() -> Unit }
+fn stacked(body: fn() -> Unit does Page) -> Array[i32] {
+  let mut stack: Array[Open] = [Open { name: \"\", children: [], count: 0 }]
+  handle body() {
+    Page.text(n) => {
+      let last = stack.len() - 1
+      stack[last] = { stack[last] with children: stack[last].children.push(n), count: n + 1 }
+      resume(())
+    }
+    Page.close() => {
+      let done = stack[stack.len() - 1]
+      stack = stack.take(stack.len() - 1)
+      stack[0].children = stack[0].children.push(done.count)
+      resume(())
+    }
+  }
+  let name = stack[0].name
+  let first = stack.get(0)
+  if name == \"\" && first.is_some() { stack[0].children } else { [] }
+}
+fn copied(n: usize) -> Array[Open] {
+  let mut stack: Array[Open] = []
+  stack[n] = { stack[0] with children: stack[0].children.push(1) }
+  stack
+}
+"
+    ));
+}

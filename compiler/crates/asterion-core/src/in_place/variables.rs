@@ -3,12 +3,14 @@
 use asterion_span::UnorderedMap;
 
 use crate::built_in::BuiltIn;
+use crate::in_place::elements::{self, Release};
+use crate::in_place::exits::Reorder;
 use crate::in_place::library::Library;
 use crate::in_place::records::{self, Sharing};
 use crate::in_place::tree::{self, Tree};
 use crate::in_place::users::{self, Changers, Region};
 use crate::pattern::Pattern;
-use crate::tree::{Body, Effects, Expr, ExprId, Program, Step, VariableId};
+use crate::tree::{Body, Effects, Expr, ExprId, Program, Step, Variable, VariableId};
 use crate::ty::Ty;
 
 impl Program {
@@ -27,6 +29,7 @@ impl Program {
 }
 
 /// A change of a variable that may happen in place.
+#[derive(Clone, Copy)]
 pub(super) struct Change {
     /// Reads the old array from the variable, and stays as it is.
     pub(super) receiver: ExprId,
@@ -34,6 +37,9 @@ pub(super) struct Change {
     pub(super) call: ExprId,
     /// What it becomes.
     pub(super) owned: BuiltIn,
+    /// For an array in a record in an array, the variable with the outer array, which becomes the
+    /// first argument.
+    pub(super) outer: Option<VariableId>,
 }
 
 /// What [`change_in_place`] does.
@@ -45,6 +51,10 @@ struct Plan {
     changes: Vec<Change>,
     /// Reads that give away arrays in records.
     sharings: Vec<Sharing>,
+    /// Reads that give away arrays in records in arrays.
+    releases: Vec<Release>,
+    /// New records whose fields are made in another order.
+    reorders: Vec<Reorder>,
 }
 
 fn change_in_place(body: &mut Body, library: &Library) {
@@ -56,18 +66,75 @@ fn change_in_place(body: &mut Body, library: &Library) {
     for sharing in plan.sharings {
         share(body, sharing);
     }
+    for release in plan.releases {
+        self::release(body, release);
+    }
+    for reorder in plan.reorders {
+        if let Expr::Create { fields, .. } = &mut body.expressions[reorder.create] {
+            let old = fields.clone();
+            let moved = reorder.order.iter().filter_map(|at| old.get(*at).cloned());
+            *fields = moved.collect();
+        }
+    }
     for change in plan.changes {
         let (Expr::Call { arguments, .. } | Expr::BuiltIn { arguments, .. }) =
             &body.expressions[change.call]
         else {
             continue;
         };
+        let mut arguments = arguments.to_vec();
+        if let Some(outer) = change.outer {
+            arguments.insert(0, body.expressions.alloc(Expr::Variable(outer)));
+        }
         body.expressions[change.call] = Expr::BuiltIn {
             function: change.owned,
-            arguments: arguments.clone(),
+            arguments: arguments.into(),
             effects: Effects::none(),
         };
     }
+}
+
+/// Gives a read of an element the value it had, after it gives the arrays in its fields to
+/// [`BuiltIn::ArrayRelease`], or gives a read of a field to it.
+fn release(body: &mut Body, release: Release) {
+    let read = body
+        .expressions
+        .alloc(body.expressions[release.read].clone());
+    if release.fields.is_empty() {
+        body.expressions[release.read] = Expr::BuiltIn {
+            function: BuiltIn::ArrayRelease,
+            arguments: [read].into(),
+            effects: Effects::none(),
+        };
+        return;
+    }
+    let element = body.variables.alloc(Variable {
+        name: "element".to_owned(),
+        ty: release.ty,
+        is_mutable: false,
+    });
+    let mut steps = vec![Step {
+        pattern: body.patterns.alloc(Pattern::Variable(element, None)),
+        value: read,
+    }];
+    for name in release.fields {
+        let value = body.expressions.alloc(Expr::Variable(element));
+        let field = body.expressions.alloc(Expr::Field { value, name });
+        let released = Expr::BuiltIn {
+            function: BuiltIn::ArrayRelease,
+            arguments: [field].into(),
+            effects: Effects::none(),
+        };
+        steps.push(Step {
+            pattern: body.patterns.alloc(Pattern::Any),
+            value: body.expressions.alloc(released),
+        });
+    }
+    let value = body.expressions.alloc(Expr::Variable(element));
+    body.expressions[release.read] = Expr::Block {
+        steps: steps.into(),
+        value,
+    };
 }
 
 /// Gives a read of a record the value it had, after it gives the arrays inside to
@@ -160,6 +227,7 @@ impl<'body> Code<'body> {
                 let planned = records::plan(self, &region);
                 plan.changes.extend(planned.changes);
                 plan.sharings.extend(planned.sharings);
+                plan.reorders.extend(planned.reorders);
                 continue;
             }
             let changes = self.changes.get(&variable).into_iter().flatten();
@@ -174,7 +242,12 @@ impl<'body> Code<'body> {
                     plan.shared.push(*read);
                 }
             }
+            let planned = elements::plan(self, &region, &changes);
+            plan.shared.extend(planned.shared);
+            plan.releases.extend(planned.releases);
+            plan.reorders.extend(planned.reorders);
             plan.changes.extend(changes);
+            plan.changes.extend(planned.changes);
         }
         plan
     }
@@ -219,6 +292,7 @@ impl<'body> Code<'body> {
                 receiver,
                 call,
                 owned,
+                outer: None,
             });
         }
         // A copy of the variable from before the positions and the new value, as in `rows[f()] = g()`.
@@ -238,7 +312,38 @@ impl<'body> Code<'body> {
             receiver: copy.value,
             call,
             owned,
+            outer: None,
         })
+    }
+
+    /// Where a variable is read.
+    pub(super) fn reads_of(&self, variable: VariableId) -> &[ExprId] {
+        self.reads.get(&variable).map_or(&[], Vec::as_slice)
+    }
+
+    /// The copy of the variable that a change reads the old array from, as `old` in
+    /// `let old = rows` before `rows = array_with(old, i, x)`.
+    pub(super) fn copies_in(&self, change: &Change) -> Option<VariableId> {
+        let block = self.tree.parent(self.tree.parent(change.call)?)?;
+        let Expr::Block { steps, .. } = &self.body.expressions[block] else {
+            return None;
+        };
+        let copy = steps.iter().find(|step| step.value == change.receiver)?;
+        let Pattern::Variable(copy, None) = self.body.patterns[copy.pattern] else {
+            return None;
+        };
+        Some(copy)
+    }
+
+    /// Whether an expression is `outer` or inside of it.
+    pub(super) fn is_inside(&self, mut expr: ExprId, outer: ExprId) -> bool {
+        while expr != outer {
+            match self.tree.parent(expr) {
+                Some(parent) => expr = parent,
+                None => return false,
+            }
+        }
+        true
     }
 
     /// Whether a read of an array only gives it to a call that reads elements or the length, and

@@ -10,6 +10,7 @@ extern "intrinsic" {
   fn array_push[T](items: local Array[T], item: T) -> Array[T] does ()
   fn array_reverse[T](items: local Array[T]) -> Array[T] does ()
   fn array_slice[T](items: local Array[T], from: usize, to: usize) -> Array[T] does ()
+  fn array_take[T](items: local Array[T], count: usize) -> Array[T] does ()
   fn array_sort_by[T](items: local Array[T], compare: fn(T, T) -> Ordering) -> Array[T] does ()
 }
 
@@ -192,11 +193,10 @@ pub fn concat[T](items: local Array[T], others: local Array[T]) -> Array[T] {
 /// An array with the same elements in the opposite order.
 pub fn reverse[T](items: local Array[T]) -> Array[T] { array_reverse(items) }
 
-/// The first `count` elements, or all elements if there are fewer.
-pub fn take[T](items: local Array[T], count: usize) -> Array[T] {
-  let end = if count < items.len() { count } else { items.len() }
-  array_slice(items, 0, end)
-}
+/// The first `count` elements, or all elements if there are fewer. Others that have the array
+/// keep it as it was, but `items = items.take(count)` makes it shorter in place when nothing but
+/// the variable can reach it.
+pub fn take[T](items: local Array[T], count: usize) -> Array[T] { array_take(items, count) }
 
 /// The elements after the first `count`, or an empty array if there are fewer.
 pub fn skip[T](items: local Array[T], count: usize) -> Array[T] {

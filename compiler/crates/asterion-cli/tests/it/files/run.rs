@@ -362,6 +362,73 @@ fn pushing_into_a_record_in_a_handler_takes_time_in_proportion_to_the_length() {
     assert!(took < 20000, "200,000 pushes into a record took {took} ms");
 }
 
+/// Builds a tree of 300,000 elements in a stack of open elements in a handler, with an array of
+/// children in each, and prints how many milliseconds that took. Copying the array of the outer
+/// element for each child would take minutes.
+const STACK_LOOP: &str = "import std/clock with Clock
+import std/console with Console
+
+type Open = { name: String, children: Array[usize] }
+
+effect Page {
+  fn open(name: String) -> Unit
+  fn text(n: usize) -> Unit
+  fn close() -> Unit
+}
+
+fn page(count: usize) -> Unit does Page {
+  Page.open(\"ul\")
+  for i in 0..count {
+    Page.text(i)
+    if i % 2 == 0 {
+      Page.open(\"li\")
+      Page.text(i)
+      Page.close()
+    }
+  }
+  Page.close()
+}
+
+fn main() -> Unit does Clock, Console {
+  let count: usize = 200000
+  let mut stack: Array[Open] = [Open { name: \"\", children: [] }]
+  let start = Clock.now().unix_millis()
+  handle page(count) {
+    Page.open(name) => {
+      stack = stack.push(Open { name, children: [] })
+      resume(())
+    }
+    Page.text(n) => {
+      let last = stack.len() - 1
+      stack[last] = { stack[last] with children: stack[last].children.push(n) }
+      resume(())
+    }
+    Page.close() => {
+      let done = stack[stack.len() - 1]
+      stack = stack.take(stack.len() - 1)
+      let last = stack.len() - 1
+      stack[last] = { stack[last] with children: stack[last].children.push(done.children.len()) }
+      resume(())
+    }
+  }
+  let took = Clock.now().unix_millis() - start
+  assert(stack.len() == 1 && stack[0].children == [count + count / 2])
+  Console.print_line(\"${took}\")
+}
+";
+
+// [EXP-07]
+#[test]
+fn pushing_into_records_in_a_stack_in_a_handler_takes_time_in_proportion_to_the_length() {
+    let outcome = run_main("run_stack_pushes", STACK_LOOP);
+    assert_eq!((outcome.errors.as_str(), outcome.code), ("", Some(0)));
+    let took: i64 = outcome.output.trim().parse().unwrap();
+    assert!(
+        took < 20000,
+        "300,000 pushes into records in a stack took {took} ms"
+    );
+}
+
 const FOREIGN: &str = "extern \"js\" from \"./page.js\" {\n  fn go() -> Unit does ()\n}\n\
                        fn main() -> Unit { go() }\ntest \"a\" { go() }\n";
 

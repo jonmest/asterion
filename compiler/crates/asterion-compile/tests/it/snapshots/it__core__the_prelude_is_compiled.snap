@@ -2104,13 +2104,7 @@ fn fold[T, R, E](#0 items: Array[T], #1 start: R, #2 combine: fn(R, T) -> R does
 }
 fn concat[T](#0 items: Array[T], #1 others: Array[T]) array_concat(#0, #1)
 fn reverse[T](#0 items: Array[T]) array_reverse(#0)
-fn take[T](#0 items: Array[T], #1 count: usize) {
-  let #2 end: usize = match usize.less(#1, len[T](#0)) {
-    true => #1
-    false => len[T](#0)
-  }
-  array_slice(#0, 0usize, #2)
-}
+fn take[T](#0 items: Array[T], #1 count: usize) array_take(#0, #1)
 fn skip[T](#0 items: Array[T], #1 count: usize) {
   let #2 start: usize = match usize.less(#1, len[T](#0)) {
     true => #1

@@ -8,6 +8,7 @@
 
 use asterion_span::UnorderedSet;
 
+use crate::in_place::exits::{self, Reorder};
 use crate::in_place::users::Region;
 use crate::in_place::variables::{Change, Code};
 use crate::pattern::Pattern;
@@ -33,6 +34,7 @@ pub(super) struct Sharing {
 pub(super) struct Planned {
     pub(super) changes: Vec<Change>,
     pub(super) sharings: Vec<Sharing>,
+    pub(super) reorders: Vec<Reorder>,
 }
 
 /// A variable, or a field of a record in a variable, that is read.
@@ -56,6 +58,8 @@ struct Rebuilt {
     accounted: UnorderedSet<ExprId>,
     /// Arrays that it changes.
     changes: Vec<(Path, Change)>,
+    /// The fields of the new record in the order that makes nothing fail after a change.
+    reorder: Option<Reorder>,
 }
 
 /// The changes of arrays in fields of the record in a variable, and the reads that give them away.
@@ -91,8 +95,12 @@ pub(super) fn plan(code: &Code<'_>, region: &Region<'_>) -> Planned {
             }
         }
     }
-    let found = rebuilds.into_iter().flat_map(|rebuilt| rebuilt.changes);
-    planned.changes = found.map(|(_, change)| change).collect();
+    for rebuilt in rebuilds {
+        planned.reorders.extend(rebuilt.reorder);
+        planned
+            .changes
+            .extend(rebuilt.changes.into_iter().map(|(_, change)| change));
+    }
     planned
 }
 
@@ -177,6 +185,14 @@ fn rebuilt(code: &Code<'_>, region: &Region<'_>, assign: ExprId) -> Option<Rebui
         return None;
     }
     walk.only_other_reads(*value)?;
+    let changes: Vec<Change> = rebuilt.changes.iter().map(|(_, change)| *change).collect();
+    let step = exits::Step {
+        body,
+        value: *value,
+        changes: &changes,
+        safe: &[],
+    };
+    rebuilt.reorder = step.order(create)?.reorder();
     Some(rebuilt)
 }
 
@@ -254,6 +270,7 @@ impl Walk<'_, '_> {
                 receiver: changing.array,
                 call: value,
                 owned: changing.owned,
+                outer: None,
             };
             self.rebuilt.changes.push((path.to_vec(), change));
         }

@@ -2,6 +2,8 @@
 // may see the change (EXP-07). Each test first changes the array once, so that the later changes
 // could happen in place, and then looks at every other name that had the record or the array.
 
+import std/testing with assert_panics
+
 type Inner = { items: Array[i32], name: String } deriving (Eq, Debug)
 
 type State = { items: Array[i32], count: usize, inner: Inner } deriving (Eq, Debug)
@@ -255,4 +257,56 @@ test "the record changes between a copy written by hand and the step" {
     state.items
   }
   assert(taken == [1, 2] && state.items == [1, 2])
+}
+
+test "a loop leaves the step after the change" {
+  let mut state = fresh()
+  state.items = state.items.push(1)
+  for i in 0..3 {
+    state = { state with items: state.items.push(i + 10), count: if i == 1 { break } else { 1 } }
+  }
+  assert(state.items == [1, 10] && state.count == 1)
+}
+
+test "a panic after the change" {
+  let mut state = fresh()
+  state.items = state.items.push(1)
+  state.count = 9007199254740991
+  let _ = assert_panics(fn() {
+    state = { state with items: state.items.push(2), count: state.count + 1 }
+  })
+  assert(state.items == [1])
+}
+
+test "a change that cannot fail moves after the fields that can" {
+  let mut state = fresh()
+  state.items = state.items.push(1)
+  for i in 0..3 {
+    state = { state with items: state.items.push(i), count: state.count + 1 }
+  }
+  let mut seen: Array[i32] = []
+  state = {
+    state with
+      items: state.items.push({
+        seen = seen.push(1)
+        5
+      }),
+      count: {
+        seen = seen.push(2)
+        state.count
+      },
+  }
+  assert(state.items == [1, 0, 1, 2, 5] && state.count == 3 && seen == [1, 2])
+}
+
+test "`take` of a field keeps the old array when it is shared" {
+  let mut state = fresh()
+  state.items = state.items.push(1)
+  state.items = state.items.push(2)
+  let copy = state
+  state.items = state.items.take(1)
+  state.items = state.items.push(3)
+  state = { state with items: state.items.take(1), count: state.count + 1 }
+  state.items = state.items.push(4)
+  assert(copy.items == [1, 2] && state.items == [1, 4] && state.count == 1)
 }
