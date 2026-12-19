@@ -1,0 +1,12 @@
+// The position of the element that a step changes is a `mut` variable.
+type Open = { name: String, children: Array[i32] }
+
+fn fill(n: i32) -> Array[Open] {
+  let mut stack = [Open { name: "a", children: [] }]
+  let mut top: usize = 0
+  for i in 0..n {
+    stack[top] = { stack[top] with children: stack[top].children.push(i) }
+    top = 0
+  }
+  stack
+}

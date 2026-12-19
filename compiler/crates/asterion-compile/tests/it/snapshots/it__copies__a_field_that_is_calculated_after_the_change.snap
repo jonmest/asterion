@@ -1,0 +1,7 @@
+---
+source: crates/asterion-compile/tests/it/copies.rs
+expression: "warnings(include_str!(\"../cases/copies/fails_after.ast\"))"
+---
+main.ast:9 warning[EXP-07] each step of this loop copies `state`, because another field of the new record is calculated after the change, and could fail
+  main.ast:8: the loop repeats the change
+  note: calculate the other fields with `let` before the change

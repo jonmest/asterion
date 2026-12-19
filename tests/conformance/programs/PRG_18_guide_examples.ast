@@ -56,7 +56,8 @@ fn with_requests[T, E](
       }
     }
     HttpServer.answer(_, response) => {
-      answers = answers.push((try response.text()).unwrap_or("not text"))
+      let text = (try response.text()).unwrap_or("not text")
+      answers = answers.push(text)
       resume(Ok(()))
     }
     HttpServer.stop(_) => resume(())

@@ -1,0 +1,7 @@
+---
+source: crates/asterion-compile/tests/it/copies.rs
+expression: "warnings(include_str!(\"../cases/copies/position_computed.ast\"))"
+---
+main.ast:7 warning[EXP-07] each step of this loop copies `stack`, because the position is calculated in the change
+  main.ast:6: the loop repeats the change
+  note: calculate the position with `let` before the change

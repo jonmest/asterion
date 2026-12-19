@@ -13,10 +13,24 @@ impl Lowering<'_, '_> {
     pub(crate) fn expr(&mut self, id: ExprId) -> Result<asterion_core::ExprId, ErrorReported> {
         let expr = self.content(id)?;
         let value = self.expressions.alloc(expr);
+        self.place(id, value);
         if let Some(wanted) = self.code.checked.widened.get(&id).copied() {
             return self.widen(id, value, wanted);
         }
         Ok(value)
+    }
+
+    /// Remembers where an expression is, for warnings about the code that it becomes. The
+    /// assignment or loop is the value of the block around it, if there are steps first.
+    fn place(&mut self, id: ExprId, mut value: asterion_core::ExprId) {
+        let node = self.node(id);
+        self.places.insert(value, node);
+        while let Expr::Block { value: inner, .. } = &self.expressions[value] {
+            value = *inner;
+            if self.places.get(&value).is_none() {
+                self.places.insert(value, node);
+            }
+        }
     }
 
     fn content(&mut self, id: ExprId) -> Result<Expr, ErrorReported> {

@@ -19,7 +19,8 @@ use crate::project::reuse::{self, Reuse};
 use crate::project::{Prepared, Resolved};
 use crate::surface::{Surface, View};
 use crate::trust::{self, Audit, Audited};
-use crate::{clashes, start, unused};
+use crate::warnings::{copies, unused};
+use crate::{clashes, start};
 
 /// The files of a program after parsing.
 pub(crate) struct Project<'program> {
@@ -195,7 +196,7 @@ impl Project<'_> {
     /// Turns all declarations into Core, and runs the steps that look at all of it.
     fn lower_all(&self, whole: &Whole<'_>, found: &mut Vec<Diagnostics>) -> Program {
         let mut program = Program::default();
-        let problems = match whole.reuse {
+        let lowered = match whole.reuse {
             Reuse::Checked => {
                 found.extend(whole.library.found.lower.iter().cloned());
                 program.clone_from(&whole.library.program);
@@ -205,8 +206,16 @@ impl Project<'_> {
                 self.lower(whole.known, whole.declarations, whole.checked, &mut program)
             }
         };
-        found.extend(problems);
-        program.with_ordered_values().with_arrays_changed_in_place()
+        found.extend(lowered.found);
+        let changed = program.with_ordered_values().arrays_changed_in_place();
+        let is_test_file = |file| whole.known.program.modules.is_test_file(file);
+        found.push(copies::warnings(
+            self,
+            &changed,
+            &lowered.places,
+            &is_test_file,
+        ));
+        changed.program
     }
 
     /// Which module is where, and which package may import which.

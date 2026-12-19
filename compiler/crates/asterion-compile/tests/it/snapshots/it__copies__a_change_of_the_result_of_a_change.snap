@@ -1,0 +1,7 @@
+---
+source: crates/asterion-compile/tests/it/copies.rs
+expression: "warnings(include_str!(\"../cases/copies/chained.ast\"))"
+---
+main.ast:6 warning[EXP-07] each step of this loop copies `out`, because the change is made to the result of another change
+  main.ast:5: the loop repeats the change
+  note: make one change at a time

@@ -5,10 +5,11 @@ use asterion_core::{Foreign, Function, Program, Test};
 use asterion_diag::Diagnostics;
 use asterion_resolve as resolve;
 use asterion_resolve::{Generic, ItemKind, PackageId, Signature, SignatureKind};
+use asterion_span::{ItemId, UnorderedMap};
 
 use crate::code::lowering;
-use crate::code::lowering::Code;
-use crate::code::{traits, types, unsupported};
+use crate::code::lowering::{Code, Lowered, Places};
+use crate::code::{traits, types};
 use crate::project::checking::{FindChecked, Known};
 use crate::project::{Project, Resolved};
 
@@ -20,8 +21,9 @@ impl Project<'_> {
         declarations: &[Resolved<'program>],
         checked: &FindChecked<'program>,
         program: &mut Program,
-    ) -> Vec<Diagnostics> {
+    ) -> LoweredAll {
         let mut found = Vec::new();
+        let mut places = UnorderedMap::default();
         for declaration in declarations {
             let (id, signature) = (declaration.item, declaration.signature);
             let context = known.context(declaration);
@@ -54,12 +56,14 @@ impl Project<'_> {
                 body,
                 checked,
             };
-            let Some(body) = lower_code(code, &mut found) else {
+            let Some(lowered) = lowering::lower(code, &mut found) else {
                 continue;
             };
+            let Lowered { body, places: own } = lowered;
+            places.insert(id, own);
             self.add_code(declaration, &needs, body, program);
         }
-        found
+        LoweredAll { found, places }
     }
 
     /// The function of foreign code that this declares.
@@ -151,13 +155,11 @@ impl Project<'_> {
     }
 }
 
-/// Turns the code of a function or test into Core, unless there is something that is not supported.
-fn lower_code(code: Code<'_, '_>, found: &mut Vec<Diagnostics>) -> Option<asterion_core::Body> {
-    let mut problems = unsupported::check(&code);
-    let is_supported = problems.is_empty();
-    let body = is_supported.then(|| lowering::body(code, &mut problems));
-    found.push(problems);
-    body?.ok()
+/// What turning declarations into Core gave besides the Core.
+pub(crate) struct LoweredAll {
+    pub(crate) found: Vec<Diagnostics>,
+    /// For each function and test, where its loops, assignments, and reads are in the code.
+    pub(crate) places: UnorderedMap<ItemId, Places>,
 }
 
 /// The text between the quotes of `test "name"`, which identifies a test.

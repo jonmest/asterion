@@ -90,3 +90,37 @@ fn missing_files_are_reported() {
     assert!(outcome.messages.contains("there are no `.ast` files"));
     assert_eq!(outcome.code, Some(1));
 }
+
+// [EXP-07]
+#[test]
+fn a_warning_about_a_copy_is_printed_once_and_not_for_each_test() {
+    let folder = folder::empty("test_copy_warning");
+    let main = "fn grow(n: i32) -> Array[i32] {
+  let mut out: Array[i32] = []
+  for i in 0..n { out = out.push(i).push(i) }
+  out
+}
+
+test \"first\" { assert(grow(2).len() == 4) }
+
+test \"second\" { assert(grow(3).len() == 6) }
+";
+    fs::write(folder.join("src/main.ast"), main).unwrap();
+    let outcome = test(&folder);
+    assert_eq!(
+        outcome.messages.matches("warning[EXP-07]").count(),
+        1,
+        "{}",
+        outcome.messages
+    );
+    assert!(
+        outcome
+            .messages
+            .contains("each step of this loop copies `out`")
+    );
+    assert_eq!(
+        outcome.results,
+        "ok main: first\nok main: second\n2 of 2 tests passed\n"
+    );
+    assert_eq!(outcome.code, Some(0));
+}

@@ -1,0 +1,7 @@
+---
+source: crates/asterion-compile/tests/it/copies.rs
+expression: "warnings(include_str!(\"../cases/copies/position_changes.ast\"))"
+---
+main.ast:8 warning[EXP-07] each step of this loop copies `stack`, because the position `top` is a `mut` variable
+  main.ast:7: the loop repeats the change
+  note: keep the position in a `let` before the change

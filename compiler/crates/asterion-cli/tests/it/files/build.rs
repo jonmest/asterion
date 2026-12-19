@@ -57,6 +57,26 @@ fn javascript_gets_only_what_is_passed() {
     assert_eq!(succeed(&["run", folder.to_str().unwrap()]), "2 40\n");
 }
 
+// [EXP-07]
+#[test]
+fn a_warning_about_a_copy_does_not_stop_the_build() {
+    let folder = folder::empty("build_copy_warning");
+    let main = "fn grow(n: i32) -> Array[i32] {
+  let mut out: Array[i32] = []
+  for i in 0..n { out = out.push(i).push(i) }
+  out
+}
+
+fn main() -> Unit { assert(grow(3).len() == 6) }
+";
+    fs::write(folder.join("src/main.ast"), main).unwrap();
+    let output = program::asterion(&["build", folder.to_str().unwrap()]);
+    let messages = String::from_utf8(output.stderr).unwrap();
+    assert_eq!(output.status.code(), Some(0), "{messages}");
+    assert_eq!(messages.matches("warning[EXP-07]").count(), 1, "{messages}");
+    assert!(folder.join("dist/main.js").exists());
+}
+
 #[test]
 fn a_built_program_needs_only_its_folder() {
     let folder = with_page("build_javascript");

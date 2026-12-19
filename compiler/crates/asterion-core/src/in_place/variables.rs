@@ -1,12 +1,13 @@
 //! The variables whose arrays may be changed in place, and the code that keeps the mark right.
 
-use asterion_span::UnorderedMap;
+use asterion_span::{ItemId, UnorderedMap};
 
 use crate::built_in::BuiltIn;
 use crate::in_place::elements::{self, Release};
 use crate::in_place::exits::Reorder;
 use crate::in_place::library::Library;
 use crate::in_place::records::{self, Sharing};
+use crate::in_place::refusals::{self, Refusal};
 use crate::in_place::tree::{self, Tree};
 use crate::in_place::users::{self, Changers, Region};
 use crate::pattern::Pattern;
@@ -16,16 +17,40 @@ use crate::ty::Ty;
 impl Program {
     /// The program with changes of arrays that a target may make in place (EXP-07).
     #[must_use]
-    pub fn with_arrays_changed_in_place(mut self) -> Self {
+    pub fn with_arrays_changed_in_place(self) -> Self {
+        self.arrays_changed_in_place().program
+    }
+
+    /// The same, and the changes in loops and clauses of handlers that copy the array, with the
+    /// reason (EXP-07). Tests have none.
+    #[must_use]
+    pub fn arrays_changed_in_place(mut self) -> InPlace {
         let library = Library::new(&self);
+        let mut refusals = Vec::new();
         for function in &mut self.functions {
-            change_in_place(&mut function.body, &library);
+            refusals.extend(change_in_place(
+                &mut function.body,
+                &library,
+                Some(function.id),
+            ));
         }
         for test in &mut self.tests {
-            change_in_place(&mut test.body, &library);
+            change_in_place(&mut test.body, &library, None);
         }
-        self
+        InPlace {
+            program: self,
+            refusals,
+        }
     }
+}
+
+/// The program after the pass of [`Program::arrays_changed_in_place`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InPlace {
+    /// The program with the changes in place.
+    pub program: Program,
+    /// The changes that copy, in the order of the functions and of the code in them.
+    pub refusals: Vec<Refusal>,
 }
 
 /// A change of a variable that may happen in place.
@@ -44,21 +69,29 @@ pub(super) struct Change {
 
 /// What [`change_in_place`] does.
 #[derive(Default)]
-struct Plan {
+pub(super) struct Plan {
     /// Reads that give the array to someone else.
-    shared: Vec<ExprId>,
+    pub(super) shared: Vec<ExprId>,
     /// Calls that change an array.
-    changes: Vec<Change>,
+    pub(super) changes: Vec<Change>,
     /// Reads that give away arrays in records.
-    sharings: Vec<Sharing>,
+    pub(super) sharings: Vec<Sharing>,
     /// Reads that give away arrays in records in arrays.
     releases: Vec<Release>,
     /// New records whose fields are made in another order.
     reorders: Vec<Reorder>,
 }
 
-fn change_in_place(body: &mut Body, library: &Library) {
-    let plan = Code::new(body, library).plan();
+fn change_in_place(body: &mut Body, library: &Library, function: Option<ItemId>) -> Vec<Refusal> {
+    let code = Code::new(body, library);
+    let plan = code.plan();
+    let refusals = function.map(|function| refusals::of(&code, &plan, function));
+    let refusals = refusals.unwrap_or_default();
+    apply(body, plan);
+    refusals
+}
+
+fn apply(body: &mut Body, plan: Plan) {
     for read in plan.shared {
         let variable = body.expressions.alloc(body.expressions[read].clone());
         body.expressions[read] = shared(variable);
@@ -253,7 +286,7 @@ impl<'body> Code<'body> {
     }
 
     /// A `mut` variable whose reads and changes are all known, and the code that changes it.
-    fn region(&self, variable: VariableId) -> Option<Region<'_>> {
+    pub(super) fn region(&self, variable: VariableId) -> Option<Region<'_>> {
         if !self.body.variables[variable].is_mutable {
             return None;
         }
@@ -314,6 +347,11 @@ impl<'body> Code<'body> {
             owned,
             outer: None,
         })
+    }
+
+    /// The block that declares a variable in one of its steps.
+    pub(super) fn declared_in(&self, variable: VariableId) -> Option<ExprId> {
+        self.blocks.get(&variable).copied()
     }
 
     /// Where a variable is read.

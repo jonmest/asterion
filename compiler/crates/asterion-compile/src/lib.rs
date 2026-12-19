@@ -13,7 +13,7 @@ mod shapes;
 mod start;
 mod surface;
 mod trust;
-mod unused;
+mod warnings;
 
 pub use asterion_core::{Entry, Program, ReachedFrom};
 pub use asterion_resolve::Offer;

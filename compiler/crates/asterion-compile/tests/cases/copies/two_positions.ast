@@ -1,0 +1,10 @@
+// The new record is made from the element at another position than the one that it replaces.
+type Open = { name: String, children: Array[i32] }
+
+fn fill(n: i32) -> Array[Open] {
+  let mut stack = [Open { name: "a", children: [] }, Open { name: "b", children: [] }]
+  for i in 0..n {
+    stack[0] = { stack[1] with children: stack[1].children.push(i) }
+  }
+  stack
+}

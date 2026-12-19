@@ -1,0 +1,241 @@
+//! The changes of arrays in a loop or a clause that the compiler cannot make in place, and why
+//! (EXP-07).
+//!
+//! The program is right either way, but each step copies the whole array, so a loop takes time that
+//! grows with the square of the length. This only reads what the pass decided: it changes nothing.
+
+use std::iter;
+
+use asterion_span::{ItemId, UnorderedMap};
+
+use crate::in_place::reasons;
+use crate::in_place::tree::Reach;
+use crate::in_place::variables::{Code, Plan};
+use crate::tree::{Expr, ExprId, Handler, VariableId};
+
+/// A change of an array that copies it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Refusal {
+    /// The function with the change.
+    pub function: ItemId,
+    /// The assignment that gives the variable its new array, in the body of the function.
+    pub assign: ExprId,
+    /// The variable with the array.
+    pub variable: VariableId,
+    /// Why it is not in place.
+    pub reason: Reason,
+    /// The loop or clause that repeats the change, if there is one.
+    pub around: Option<Around>,
+}
+
+/// Code that runs the same change again and again.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Around {
+    /// The loop, or the code of the clause.
+    pub expr: ExprId,
+    /// The loop, or the `handle` with the clause, which contains the other changes that matter.
+    pub scope: ExprId,
+    /// Which of the two it is.
+    pub repeat: Repeat,
+    /// Whether the array can grow from one round to the next: the variable is declared outside of
+    /// it, and the code of the loop or handler does not also shorten or replace the array, as the
+    /// code of a stack does. An array that each round makes new stays small.
+    pub grows: bool,
+}
+
+/// What repeats a change.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Repeat {
+    /// `for`, `while`, or `loop`.
+    Loop,
+    /// A clause of a handler, which runs for each operation.
+    Clause,
+}
+
+/// Why a change of an array copies it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reason {
+    /// The compiler cannot follow every read and change of the variable.
+    Untracked,
+    /// The array is in a variant that a `match` takes apart.
+    InVariant,
+    /// The array is more than one level inside records and arrays.
+    TooDeep,
+    /// The position of the element is a `mut` variable.
+    PositionChanges(VariableId),
+    /// The position of the element is calculated in the change.
+    PositionComputed,
+    /// The new record is made from an element at another position.
+    TwoPositions,
+    /// The new value is computed by something that can change the variable.
+    CallBetween,
+    /// The change is made to the result of another change.
+    Chained,
+    /// Another field of the new record is calculated after the change, and could fail.
+    FailsAfter,
+    /// The change is in place, but a read in the same loop or clause gives the array away, so the
+    /// next change copies it.
+    GivenAway(ExprId),
+    /// None of the above.
+    Other,
+}
+
+/// The changes of arrays in a body that copy them, and what repeats each.
+pub(super) fn of(code: &Code<'_>, plan: &Plan, function: ItemId) -> Vec<Refusal> {
+    let mut found = Vec::new();
+    let planned: Vec<ExprId> = plan.changes.iter().map(|change| change.call).collect();
+    let bindings = reasons::Bindings::of(code);
+    let mut kept = Vec::new();
+    for assign in code.tree.all() {
+        let Expr::Assign { variable, value } = code.body.expressions[*assign] else {
+            continue;
+        };
+        let calls = bindings.changes_of(code, variable, value);
+        let unplanned = calls.iter().filter(|call| !planned.contains(&call.call));
+        let mut reasons =
+            unplanned.map(|call| reasons::why(code, &bindings, (variable, value), call));
+        let Some(first) = reasons.next() else {
+            if !calls.is_empty() {
+                kept.push((*assign, variable));
+            }
+            continue;
+        };
+        let reason = iter::once(first)
+            .chain(reasons)
+            .find(|reason| *reason != Reason::Other);
+        found.push(Refusal {
+            function,
+            assign: *assign,
+            variable,
+            reason: reason.unwrap_or(Reason::Other),
+            around: around(code, &bindings, *assign, variable),
+        });
+    }
+    let refused: Vec<ExprId> = found.iter().map(|refusal| refusal.assign).collect();
+    for (assign, variable) in kept {
+        let around = around(code, &bindings, assign, variable);
+        let given = around.and_then(|around| given_away(code, plan, variable, around, &refused));
+        found.extend(given.map(|read| Refusal {
+            function,
+            assign,
+            variable,
+            reason: Reason::GivenAway(read),
+            around,
+        }));
+    }
+    found
+}
+
+/// The loop or clause that repeats a change. One where the array can grow comes first.
+fn around(
+    code: &Code<'_>,
+    bindings: &reasons::Bindings,
+    assign: ExprId,
+    variable: VariableId,
+) -> Option<Around> {
+    let block = code.declared_in(variable);
+    let mut repeats = Vec::new();
+    let mut expr = assign;
+    while let Some(link) = code.tree.link(expr) {
+        let parent = link.expr;
+        let repeat = repeating(code, parent, expr);
+        if link.reach == Reach::Later && repeat.is_none() {
+            break;
+        }
+        if let Some((repeated, scope, repeat)) = repeat {
+            let outside = |outer: ExprId| outer != scope && code.is_inside(scope, outer);
+            let is_outside = block.is_none_or(outside);
+            repeats.push(Around {
+                expr: repeated,
+                scope,
+                repeat,
+                grows: is_outside && !reasons::shortens(code, bindings, variable, scope),
+            });
+        }
+        expr = parent;
+    }
+    repeats
+        .iter()
+        .find(|around| around.grows)
+        .or(repeats.first())
+        .copied()
+}
+
+/// The code that repeats, the loop or handler around it, and which it is, if `expr` in `parent`
+/// runs again and again.
+fn repeating(code: &Code<'_>, parent: ExprId, expr: ExprId) -> Option<(ExprId, ExprId, Repeat)> {
+    let around = &code.body.expressions[parent];
+    if let Expr::Loop { .. } = around {
+        return Some((parent, parent, Repeat::Loop));
+    }
+    if let Expr::Handle { handlers, .. } = around
+        && is_clause(handlers, expr)
+    {
+        return Some((expr, parent, Repeat::Clause));
+    }
+    None
+}
+
+fn is_clause(handlers: &[Handler], expr: ExprId) -> bool {
+    let mut clauses = handlers.iter().flat_map(|handler| handler.clauses.iter());
+    clauses.any(|clause| clause.value == expr)
+}
+
+/// A read in the same loop or clause that gives the variable's array away, other than to leave
+/// the loop or clause, or in a change that is already reported.
+fn given_away(
+    code: &Code<'_>,
+    plan: &Plan,
+    variable: VariableId,
+    around: Around,
+    refused: &[ExprId],
+) -> Option<ExprId> {
+    if !around.grows {
+        return None;
+    }
+    let mut reads: UnorderedMap<ExprId, VariableId> = UnorderedMap::default();
+    for read in &plan.shared {
+        if let Expr::Variable(read_variable) = code.body.expressions[*read] {
+            reads.insert(*read, read_variable);
+        }
+    }
+    for sharing in &plan.sharings {
+        reads.insert(sharing.read, sharing.variable);
+    }
+    let is_refused = |read: ExprId| refused.iter().any(|assign| code.is_inside(read, *assign));
+    let all = code.tree.all().iter().copied();
+    let mut gives = all.filter(|read| reads.get(read) == Some(&variable));
+    gives.find(|read| {
+        code.is_inside(*read, around.expr) && !is_refused(*read) && !leaves(code, *read, around)
+    })
+}
+
+/// Whether the code that a read is in goes on to leave the loop or function: it is in a `return`,
+/// or a block with one after it.
+fn leaves(code: &Code<'_>, read: ExprId, around: Around) -> bool {
+    let is_leaving = |expr: ExprId| {
+        matches!(
+            code.body.expressions[expr],
+            Expr::Return(_) | Expr::Break(_) | Expr::Panic(_)
+        )
+    };
+    let mut expr = read;
+    while expr != around.expr {
+        if is_leaving(expr) {
+            return true;
+        }
+        let Some(parent) = code.tree.parent(expr) else {
+            return false;
+        };
+        if let Expr::Block { steps, value } = &code.body.expressions[parent] {
+            let position = steps.iter().position(|step| step.value == expr);
+            let after = position.map_or(0, |at| at + 1);
+            let later = steps.iter().skip(after).map(|step| step.value);
+            if later.chain([*value]).any(is_leaving) && position.is_some() {
+                return true;
+            }
+        }
+        expr = parent;
+    }
+    false
+}

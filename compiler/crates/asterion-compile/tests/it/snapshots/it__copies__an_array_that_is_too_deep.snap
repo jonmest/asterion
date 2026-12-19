@@ -1,0 +1,10 @@
+---
+source: crates/asterion-compile/tests/it/copies.rs
+expression: "warnings(include_str!(\"../cases/copies/too_deep.ast\"))"
+---
+main.ast:8 warning[EXP-07] each step of this loop copies `list`, because the array is more than one level inside records and arrays
+  main.ast:7: the loop repeats the change
+  note: keep the array in its own `mut` variable, and put it back when it is done
+main.ast:16 warning[EXP-07] each step of this loop copies `grid`, because the array is more than one level inside records and arrays
+  main.ast:15: the loop repeats the change
+  note: keep the array in its own `mut` variable, and put it back when it is done

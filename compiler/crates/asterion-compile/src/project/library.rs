@@ -105,7 +105,9 @@ impl Project<'_> {
         };
         let checked = checking::check_code(known, &declarations, &mut found.check);
         let mut core = Program::default();
-        found.lower = self.lower(known, &declarations, &|item| checked.get(&item), &mut core);
+        found.lower = self
+            .lower(known, &declarations, &|item| checked.get(&item), &mut core)
+            .found;
         let trait_functions = reuse::trait_functions(&declarations);
         Steps {
             scopes,

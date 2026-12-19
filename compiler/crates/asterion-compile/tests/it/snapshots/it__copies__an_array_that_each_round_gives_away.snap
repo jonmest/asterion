@@ -1,0 +1,8 @@
+---
+source: crates/asterion-compile/tests/it/copies.rs
+expression: "warnings(include_str!(\"../cases/copies/given_away.ast\"))"
+---
+main.ast:9 warning[EXP-07] each step of this loop copies `items`, because the array is given away in each round, so the next change has to copy it
+  main.ast:10: the array is given away here
+  main.ast:8: the loop repeats the change
+  note: give the array away after the loop, or keep a `List`

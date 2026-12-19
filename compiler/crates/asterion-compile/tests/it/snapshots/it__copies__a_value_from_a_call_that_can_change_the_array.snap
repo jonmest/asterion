@@ -1,0 +1,7 @@
+---
+source: crates/asterion-compile/tests/it/copies.rs
+expression: "warnings(include_str!(\"../cases/copies/call_between.ast\"))"
+---
+main.ast:14 warning[EXP-07] each run of this clause copies `items`, because the new value comes from code that can change `items`
+  main.ast:13: the clause repeats the change
+  note: compute the value first with `let`, then change the array

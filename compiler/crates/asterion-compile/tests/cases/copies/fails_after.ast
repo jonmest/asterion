@@ -1,0 +1,12 @@
+// A field of the new record is calculated after the change, and the change cannot move behind it.
+type State = { items: Array[i32], count: i32 }
+
+fn count_of(n: i32) -> i32 { n + 1 }
+
+fn grow(n: i32) -> State {
+  let mut state = State { items: [], count: 0 }
+  for i in 0..n {
+    state = { state with items: state.items.push(i * 2), count: count_of(i) }
+  }
+  state
+}

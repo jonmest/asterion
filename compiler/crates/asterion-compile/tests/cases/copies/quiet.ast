@@ -1,0 +1,73 @@
+// Changes that copy, and that nobody needs a warning about. This program has none.
+effect Emit { fn item(n: i32) -> Unit }
+
+fn emitted(count: i32) -> Unit does Emit {
+  for i in 0..count { Emit.item(i) }
+}
+
+fn keep(items: Array[i32]) -> Array[i32] { items }
+
+// In place.
+fn plain(n: i32) -> Array[i32] {
+  let mut items: Array[i32] = []
+  for i in 0..n { items = items.push(i) }
+  items
+}
+
+// Not in a loop or a clause.
+fn single() -> Array[i32] {
+  let mut items: Array[i32] = []
+  items = items.push(1).push(2)
+  items
+}
+
+// Each round makes the array new, so it does not grow.
+fn fresh(n: i32) -> Array[i32] {
+  let mut last: Array[i32] = []
+  for i in 0..n {
+    let mut items: Array[i32] = []
+    items = items.push(i).push(i)
+    last = items
+  }
+  last
+}
+
+// A stack that also gets shorter stays small.
+fn stack(n: i32) -> Array[i32] {
+  let mut items: Array[i32] = []
+  for i in 0..n {
+    items = items.push(i).push(i)
+    items = items.take(0)
+  }
+  items
+}
+
+// The array is given away only where the function ends.
+fn leaves(n: i32) -> Array[i32] {
+  let mut items: Array[i32] = []
+  for i in 0..n {
+    items = items.push(i)
+    if i == 3 {
+      return keep(items)
+    }
+  }
+  items
+}
+
+// A clause of a handler that changes the array in place.
+fn collect() -> Array[i32] {
+  let mut items: Array[i32] = []
+  handle emitted(5) {
+    Emit.item(n) => {
+      items = items.push(n)
+      resume(())
+    }
+  }
+  items
+}
+
+test "a test may copy in a loop" {
+  let mut items: Array[i32] = []
+  for i in 0..10 { items = items.push(i).push(i) }
+  assert(items.len() == 20)
+}

@@ -8,6 +8,7 @@ use asterion_span::{Arena, ItemId, NodeId, UnorderedMap};
 
 use crate::code::effects::handlers::Handler;
 use crate::code::types::Translation;
+use crate::code::unsupported;
 use crate::project::Project;
 
 /// The code of a declaration, and what is known about it.
@@ -57,6 +58,15 @@ impl<'code, 'program> Code<'code, 'program> {
     }
 }
 
+/// The Core of a body, and where its parts are in the code.
+pub(crate) struct Lowered {
+    pub(crate) body: asterion_core::Body,
+    pub(crate) places: Places,
+}
+
+/// The place in the code of each loop, assignment, and read in Core. Core has none (ARC-03).
+pub(crate) type Places = UnorderedMap<asterion_core::ExprId, NodeId>;
+
 pub(crate) struct Lowering<'code, 'program> {
     pub(crate) code: Code<'code, 'program>,
     pub(crate) expressions: Arena<Expr>,
@@ -70,14 +80,24 @@ pub(crate) struct Lowering<'code, 'program> {
     /// The loops around the code. The innermost is the last one.
     pub(crate) loops: Vec<LoopId>,
     pub(crate) loop_count: usize,
+    pub(crate) places: Places,
     diagnostics: &'code mut Diagnostics,
+}
+
+/// Turns the code of a function or test into Core, unless there is something that is not supported.
+pub(crate) fn lower(code: Code<'_, '_>, found: &mut Vec<Diagnostics>) -> Option<Lowered> {
+    let mut problems = unsupported::check(&code);
+    let is_supported = problems.is_empty();
+    let body = is_supported.then(|| body(code, &mut problems));
+    found.push(problems);
+    body?.ok()
 }
 
 /// Turns the code of a function or test into Core. Fails only if there is a bug in the compiler.
 pub(crate) fn body(
     code: Code<'_, '_>,
     diagnostics: &mut Diagnostics,
-) -> Result<asterion_core::Body, ErrorReported> {
+) -> Result<Lowered, ErrorReported> {
     let mut lowering = Lowering {
         code,
         expressions: Arena::default(),
@@ -87,6 +107,7 @@ pub(crate) fn body(
         handlers: Vec::new(),
         loops: Vec::new(),
         loop_count: 0,
+        places: Places::default(),
         diagnostics,
     };
     let mut parameters = Vec::new();
@@ -95,13 +116,17 @@ pub(crate) fn body(
     }
     let value = lowering.expr(code.body.value)?;
     let effects = lowering.ty(code.checked.row, NodeId::ROOT)?;
-    Ok(asterion_core::Body {
+    let body = asterion_core::Body {
         expressions: lowering.expressions,
         patterns: lowering.patterns,
         variables: lowering.variables,
         parameters,
         effects,
         value,
+    };
+    Ok(Lowered {
+        body,
+        places: lowering.places,
     })
 }
 
