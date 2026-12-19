@@ -18,8 +18,6 @@ pub enum Feature {
     Handlers,
     /// Clauses that do something after `resume` (EFF-12).
     ResumeLater,
-    /// `defer` (EXP-33).
-    Defer,
     /// An effect of the system other than `Console`, or an operation of `Console`.
     SystemEffect(String),
     /// An effect whose key depends on a type parameter.
@@ -60,7 +58,6 @@ impl fmt::Display for Feature {
         let text = match self {
             Feature::Handlers => "clauses of operations with type parameters",
             Feature::ResumeLater => "clauses that do something after `resume`",
-            Feature::Defer => "`defer`",
             Feature::SystemEffect(name) => return write!(formatter, "the effect `{name}`"),
             Feature::EffectOfTypeParameter => "effects whose type depends on a type parameter",
             Feature::BuiltIn(name) => return write!(formatter, "the built-in function `{name}`"),

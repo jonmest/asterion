@@ -3,6 +3,7 @@
 use asterion_core::{Arithmetic, Comparison as CoreComparison, Expr, ExprId, Field, Literal};
 use asterion_core::{Float, LoopId, Number, Step, Ty, VariableId};
 
+use crate::lower::effects::{Exit, Target};
 use crate::lower::function::{Lowering, Valued};
 use crate::lower::types;
 use crate::problem::{Feature, Lowered, Problem};
@@ -29,7 +30,7 @@ impl Lowering<'_, '_> {
                 on_return,
             } => self.handle_expression(handlers, *value, on_return.as_ref()),
             Expr::Resume(value) => self.resume(*value),
-            Expr::Defer(_) => Err(Problem::NotYet(Feature::Defer)),
+            Expr::Defer(_) => Err(Problem::Broken("`defer` that is not a step of a block")),
             Expr::Try { handler, value } => self.try_expression(*handler, *value),
             Expr::List { ty, elements, rest } => self.list(ty, elements, *rest),
             Expr::Call { .. } | Expr::Apply { .. } | Expr::Closure { .. } => self.calling(id),
@@ -99,9 +100,21 @@ impl Lowering<'_, '_> {
     /// `break`, `continue`, `return`, and a panic, which never give a value.
     fn leave(&mut self, leaving: Leaving) -> Lowered<Valued> {
         let statement = match leaving {
-            Leaving::Break(id) => Statement::Break(self.loop_label(id)),
-            Leaving::Continue(id) => Statement::Continue(self.loop_label(id)),
-            Leaving::Return(value) => Statement::Return(self.expression(value)?.local),
+            Leaving::Break(id) => {
+                let label = self.loop_label(id);
+                self.leave_deferred(Target::Loop(label))?;
+                Statement::Break(label)
+            }
+            Leaving::Continue(id) => {
+                let label = self.loop_label(id);
+                self.leave_deferred(Target::Loop(label))?;
+                Statement::Continue(label)
+            }
+            Leaving::Return(value) => {
+                let value = self.expression(value)?.local;
+                self.leave_deferred(Target::Function)?;
+                Statement::Return(value)
+            }
             Leaving::Panic(message) => Statement::Panic(self.expression(message)?.local),
         };
         self.emit(statement);
@@ -151,22 +164,36 @@ impl Lowering<'_, '_> {
         Ok(Valued { local, ty })
     }
 
-    /// `{ let a = 1; a + 1 }`
+    /// `{ let a = 1; a + 1 }`, whose deferred code runs after its value (EXP-34).
     fn steps(&mut self, steps: &[Step], value: ExprId) -> Lowered<Valued> {
+        let body = self.body;
+        let is_deferred = |step: &Step| matches!(body.expressions[step.value], Expr::Defer(_));
+        let has_deferred = steps.iter().any(is_deferred);
+        if has_deferred {
+            self.exits.push(Exit::Deferred(Vec::new()));
+        }
         for step in steps {
-            if let Expr::Defer(_) = &self.body.expressions[step.value] {
-                return Err(Problem::NotYet(Feature::Defer));
+            if let Expr::Defer(code) = &body.expressions[step.value] {
+                self.defer(*code);
+                continue;
             }
             let value = self.expression(step.value)?;
             self.bind_pattern(step.pattern, &value)?;
         }
-        self.expression(value)
+        let value = self.expression(value)?;
+        if has_deferred {
+            self.end_deferred()?;
+        }
+        Ok(value)
     }
 
     /// `loop { ... }`
     fn loop_expression(&mut self, id: LoopId, body: ExprId) -> Lowered<Valued> {
         let label = self.loop_label(id);
-        let (block, _) = self.block(|this| this.expression(body))?;
+        self.exits.push(Exit::Loop(label));
+        let block = self.block(|this| this.expression(body));
+        self.exits.pop();
+        let (block, _) = block?;
         self.emit(Statement::Loop(label, block));
         self.unit()
     }

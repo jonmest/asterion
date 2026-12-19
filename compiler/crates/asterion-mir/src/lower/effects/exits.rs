@@ -3,9 +3,9 @@
 //! A call that can be stopped gives back a stop signal besides its value. The signal is zero, or
 //! the token of the `handle` that stops the code, and the value is then the result of that
 //! `handle`. After such a call, the code checks the signal: it ends the `handle` in this function
-//! whose token it is, or passes it on to the caller.
+//! whose token it is, or passes it on to the caller. Deferred code runs on the way (EXP-33).
 
-use asterion_core::Ty;
+use asterion_core::{ExprId, Ty};
 
 use crate::lower::function::Lowering;
 use crate::problem::Lowered;
@@ -16,6 +16,12 @@ use crate::tree::{Block, Class, Compared, Comparison, LabelId, LocalId, Statemen
 pub(crate) enum Exit {
     /// A `handle` or `try` in this function, whose code a stop with its token ends.
     Handle(Handled),
+    /// A loop, which `break` and `continue` leave.
+    Loop(LabelId),
+    /// A block with deferred code, in the order of the code (EXP-33).
+    Deferred(Vec<ExprId>),
+    /// The start of deferred code, which no handler further out can stop (EXP-36).
+    Barrier,
 }
 
 /// A `handle` or `try` in the function that is lowered.
@@ -56,9 +62,12 @@ impl Lowering<'_, '_> {
     /// it is, or the function.
     fn unwind(&mut self, value: LocalId, signal: LocalId) -> Lowered<()> {
         let exits = self.exits.clone();
-        for exit in exits.iter().rev() {
+        for (position, exit) in exits.iter().enumerate().rev() {
             match exit {
                 Exit::Handle(handled) => self.catch(value, signal, *handled)?,
+                Exit::Deferred(_) => self.run_deferred(position)?,
+                Exit::Barrier => return self.stopped_deferred_code(),
+                Exit::Loop(_) => {}
             }
         }
         self.emit(Statement::Unwind { value, signal });

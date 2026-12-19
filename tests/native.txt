@@ -28,6 +28,7 @@ expressions/EXP_29_template_forms.ast
 expressions/EXP_30_closures_in_loops.ast
 expressions/EXP_30_return_itself.ast
 expressions/EXP_30_tail_calls.ast
+expressions/EXP_33_every_way_out.ast
 expressions/EXP_39_method_calls.ast
 expressions/EXP_39_traits_that_a_module_can_name.ast
 expressions/EXP_42_array_elements.ast

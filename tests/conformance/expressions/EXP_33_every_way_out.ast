@@ -1,0 +1,85 @@
+effect Log { fn write(text: String) -> Unit }
+effect Ask { fn ask() -> i32 }
+
+fn order() -> Unit does Log {
+  defer Log.write("1")
+  defer Log.write("2")
+  Log.write("body")
+}
+
+fn early(flag: Bool) -> i32 does Log {
+  defer Log.write("left")
+  if flag { return 1 }
+  Log.write("late")
+  2
+}
+
+fn loops() -> Unit does Log {
+  let mut i = 0
+  while i < 4 {
+    i = i + 1
+    defer Log.write("end ${i}")
+    if i == 2 { continue }
+    if i == 3 { break }
+    Log.write("round ${i}")
+  }
+}
+
+fn fails(n: i32) -> i32 does Log, Fail[String] {
+  defer Log.write("cleanup ${n}")
+  if n > 1 { Fail.raise("too big") }
+  n
+}
+
+fn stopped() -> i32 does Log, Ask {
+  defer Log.write("stopped cleanup")
+  Ask.ask() + 1
+}
+
+fn logged(run: fn() -> Unit does Log) -> String {
+  let mut lines = ""
+  handle run() {
+    Log.write(text) => {
+      lines = "${lines}${text};"
+      resume(())
+    }
+  }
+  lines
+}
+
+test "order and normal end" { assert(logged(fn() order()) == "body;2;1;") }
+test "return" {
+  assert(logged(fn() { let _ = early(true) }) == "left;")
+  assert(logged(fn() { let _ = early(false) }) == "late;left;")
+}
+test "loops" { assert(logged(fn() loops()) == "round 1;end 1;end 2;end 3;") }
+test "failure" {
+  assert(
+    logged(fn() { match try fails(1) { Ok(v) => assert(v == 1), Err(_) => panic("no") } })
+      == "cleanup 1;",
+  )
+  assert(
+    logged(fn() { match try fails(5) { Ok(_) => panic("no"), Err(e) => assert(e == "too big") } })
+      == "cleanup 5;",
+  )
+}
+test "a clause that stops" {
+  let text = logged(fn() {
+    let r = handle stopped() { Ask.ask() => 7 }
+    assert(r == 7)
+  })
+  assert(text == "stopped cleanup;")
+}
+
+fn stops_cleanup() -> i32 does Ask {
+  let _ = {
+    defer { let _ = Ask.ask() }
+    1
+  }
+  2
+}
+
+// panics: a handler stopped the code of a `defer`
+test "a handler cannot stop deferred code" {
+  let _ = handle stops_cleanup() { Ask.ask() => 0 }
+}
