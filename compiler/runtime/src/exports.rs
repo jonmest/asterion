@@ -24,6 +24,9 @@ pub(crate) extern "C" fn ast_make_static(object: u64) {
 }
 
 pub(crate) extern "C" fn ast_handler(handlers: u64, key: u64) -> u64 {
+    if handlers == 0 {
+        failure::panic(&format!("no handler for `{}`", text::string(key)))
+    }
     let pairs = objects::field_count(handlers) / 2;
     for pair in 0..pairs {
         let found = objects::field(handlers, pair * 2);

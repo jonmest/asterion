@@ -12,7 +12,7 @@ use crate::lower::context::Context;
 use crate::lower::effects::exits::{Exit, Handled};
 use crate::lower::function::{Lowering, Valued};
 use crate::lower::types;
-use crate::problem::{Lowered, Problem};
+use crate::problem::{Feature, Lowered, Problem};
 use crate::tree::{
     Block, Class, Convention, Function, FunctionId, Local, LocalId, Statement, Value,
 };
@@ -26,8 +26,12 @@ impl Lowering<'_, '_> {
                 "a call with effects in a function without them",
             ));
         }
+        let row = types::effects_of(&effects.row)?;
+        if row.iter().any(|effect| matches!(effect, Ty::Parameter(_))) {
+            return Err(Problem::NotYet(Feature::HiddenEffects));
+        }
         let mut fields = Vec::new();
-        for effect in types::effects_of(&effects.row)? {
+        for effect in row {
             let key = self.context.effect_key(effect)?;
             fields.push(self.local_value("key", Class::Number, Value::Static(key))?);
             fields.push(self.handler_of(effects, effect)?);

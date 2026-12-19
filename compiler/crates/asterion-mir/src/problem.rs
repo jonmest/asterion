@@ -18,6 +18,9 @@ pub enum Feature {
     Handlers,
     /// Clauses that do something after `resume` (EFF-12).
     ResumeLater,
+    /// A `handle` or `try` around a call whose effects have a row variable, which has to keep the
+    /// effects of the variable apart from those that the `handle` catches (EFF-30).
+    HiddenEffects,
     /// An effect of the system other than `Console`, or an operation of `Console`.
     SystemEffect(String),
     /// An effect whose key depends on a type parameter.
@@ -58,6 +61,7 @@ impl fmt::Display for Feature {
         let text = match self {
             Feature::Handlers => "clauses of operations with type parameters",
             Feature::ResumeLater => "clauses that do something after `resume`",
+            Feature::HiddenEffects => "`handle` around calls whose effects have a row variable",
             Feature::SystemEffect(name) => return write!(formatter, "the effect `{name}`"),
             Feature::EffectOfTypeParameter => "effects whose type depends on a type parameter",
             Feature::BuiltIn(name) => return write!(formatter, "the built-in function `{name}`"),
