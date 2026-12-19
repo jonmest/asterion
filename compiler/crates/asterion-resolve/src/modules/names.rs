@@ -248,6 +248,29 @@ impl Names<'_> {
         (self.own.find(name)).or_else(in_prelude).or_else(built_in)
     }
 
+    /// Whether the module `from` can write the name of the trait `of` (EXP-39): it declares or
+    /// imports it, it is in the prelude, or an imported module makes a qualified name possible.
+    #[must_use]
+    pub fn can_name_trait(&self, of: ItemId, from: FileId) -> bool {
+        let Some(item) = self.program.item(of) else {
+            return false;
+        };
+        if self.find(item.id.name) == Some(Definition::Trait(of)) {
+            return true;
+        }
+        let modules = self.program.modules;
+        if !item.visible_to(from, modules) {
+            return false;
+        }
+        let mut names = self.own.names().iter();
+        names.any(|name| {
+            matches!(
+                self.own.find(*name),
+                Some(Definition::Module(file)) if file == item.id.file
+            )
+        })
+    }
+
     /// What `name` stands for in the prelude, even if the module hides it.
     #[must_use]
     pub fn find_in_prelude(&self, name: Symbol) -> Option<Definition> {

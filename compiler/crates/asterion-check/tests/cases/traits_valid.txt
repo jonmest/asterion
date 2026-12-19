@@ -162,3 +162,14 @@ impl Takes for String {
   }
 }
 impl Takes for i32 { fn take[I: Iter[Item = i32]](items: I) -> i32 { 0 } }
+----
+pub trait Cmp { fn compare(self, other: Self) -> i32 }
+impl Cmp for i32 { fn compare(self, other: i32) -> i32 { self - other } }
+fn main() -> Unit {}
+----
+//! file: shapes
+pub trait Area { fn area(self) -> i32 }
+impl Area for i32 { fn area(self) -> i32 { self } }
+//! file: main
+import shapes
+fn one(x: i32) -> i32 { x.area() + shapes.Area.area(x) }

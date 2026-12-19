@@ -117,7 +117,7 @@ impl<'program> Checker<'program, '_> {
 
     /// The report about a function that neither the module of a type nor its traits have.
     pub(crate) fn no_such_function(
-        &self,
+        &mut self,
         ty: TyId,
         name: Symbol,
         form: Form,

@@ -30,9 +30,9 @@ impl B for i32 { fn go(self) -> i32 { 2 } }
 impl B for i64 { fn go(self) -> i32 { 2 } }
 fn one(x: i32, y: i64) -> i32 { x.go() + y.go() + A.go(x) }
 fn two[T: A + B](x: T) -> i32 { x.go() + T.go(x) }
-=> main:6 error[EXP-39] `x.go()`: several traits have a function `go` for this type: `A`, `B` (say which one is meant, as in `A.go(value)`)
-=> main:7 error[EXP-39] `x.go()`: several traits have a function `go` for this type: `A`, `B` (say which one is meant, as in `A.go(value)`)
-=> main:7 error[EXP-40] `T.go`: several traits have a function `go` for this type: `A`, `B` (say which one is meant, as in `A.go`)
+=> main:6 error[EXP-39] `x.go()`: several traits have a function `go` for this type: `A`, `B` (say which one is meant, as in `A.go(value)` or `B.go(value)`)
+=> main:7 error[EXP-39] `x.go()`: several traits have a function `go` for this type: `A`, `B` (say which one is meant, as in `A.go(value)` or `B.go(value)`)
+=> main:7 error[EXP-40] `T.go`: several traits have a function `go` for this type: `A`, `B` (say which one is meant, as in `A.go` or `B.go`)
 
 trait Shape { fn area(self) -> i32 { "" }; fn twice(self) -> i32 { self.size() } }
 impl Shape for i32 { fn area(self) -> i32 { true }; fn twice(self) -> i32 { let x: Self = ""; x } }
@@ -167,7 +167,7 @@ type Number = i32
 fn one() -> Bool { true }
 fn two() -> Unit { let _ = i32.unit(); let _ = Id.missing(); let _ = Number.one() }
 => main:5 error[TYP-40] `Self`: this type has no variants
-=> main:9 error[EXP-40] `i32.unit`: several traits have a function `unit` for this type: `A`, `B` (say which one is meant, as in `A.unit`)
+=> main:9 error[EXP-40] `i32.unit`: several traits have a function `unit` for this type: `A`, `B` (say which one is meant, as in `A.unit` or `B.unit`)
 => main:9 error[EXP-40] `Id.missing`: there is no function `missing` for the type `_`
 => main:9 error[EXP-40] `Number.one`: there is no function `one` for the type `i32`
 
@@ -179,3 +179,16 @@ fn four(x: String) -> i32 { x.byte_len() }
 => main:2 error[EXP-39] `x.byte_lne()`: there is no function `byte_lne` for the type `String` (did you mean `byte_len`?)
 => main:3 error[EXP-40] `String.missing`: there is no function `missing` for the type `String`
 => main:4 error[TYP-17] `x.byte_len()`: this should be `i32`, but is `usize` (numbers are never converted on their own) (the conversion is `try_to_i32()`: not every `usize` fits `i32`, so it gives `None` for a value that does not fit) [line 4: the type of the result]
+
+pub trait Cmp { fn compare(self, other: Self) -> i32 }
+impl Cmp for i32 { fn compare(self, other: i32) -> i32 { self - other } }
+fn main() -> Unit {}
+fn one(x: i32, y: i32) -> i32 { x.compare(y) }
+=> main:4 error[EXP-39] `x.compare(y)`: several traits have a function `compare` for this type: `Ord`, `Cmp` (say which one is meant, as in `Ord.compare(value)` or `Cmp.compare(value)`)
+
+//! file: shapes
+pub trait Area { fn area(self) -> i32 }
+impl Area for i32 { fn area(self) -> i32 { self } }
+//! file: main
+fn one(x: i32) -> i32 { x.area() }
+=> main:1 error[EXP-39] `x.area()`: there is no function `area` for the type `i32` (the trait `Area` of `shapes` has this function, and this module does not import it: write `import shapes with Area`) [line 1: `Area` has this function]

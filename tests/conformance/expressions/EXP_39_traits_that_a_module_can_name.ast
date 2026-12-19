@@ -1,0 +1,33 @@
+import expressions/exp_39_shapes as shapes
+
+trait Scaled { fn scaled(self) -> i32 }
+impl Scaled for i32 { fn scaled(self) -> i32 { self * 10 } }
+
+fn pick[T: Scaled](x: T) -> i32 { x.scaled() }
+fn area_of[T: shapes.Area](x: T) -> i32 { x.area() }
+
+type Point = { x: i32, y: i32 } deriving (Eq, Ord, Debug)
+impl Display for Point { fn display(self) -> String { "(${self.x}, ${self.y})" } }
+
+test "a trait of an imported module takes part through its module" {
+  let circle = shapes.Circle { radius: 3 }
+  assert(circle.area() == 9 && shapes.Area.area(circle) == 9)
+  assert(shapes.Circle { radius: 4 }.area() == 16 && 5.area() == 5)
+}
+
+test "a bound names the trait" {
+  assert(pick(3) == 30)
+  assert(area_of(shapes.Circle { radius: 5 }) == 25 && area_of(2) == 2)
+}
+
+test "a function of the module of a type still works" {
+  assert([1, 2, 3].len() == 3)
+}
+
+test "derived implementations and operators do not use the dot lookup" {
+  let small = Point { x: 1, y: 2 }
+  let large = Point { x: 2, y: 1 }
+  assert(small == small && small != large && small < large)
+  assert("${small}" == "(1, 2)")
+  assert(small.debug() == "Point { x: 1, y: 2 }")
+}

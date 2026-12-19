@@ -117,3 +117,14 @@ fn one(x: String) -> usize { x.byte_length() }
 fn two(x: String) -> usize { x.byte_lne() }
 fn three() -> usize { String.missing("") }
 fn four(x: String) -> i32 { x.byte_len() }
+----
+pub trait Cmp { fn compare(self, other: Self) -> i32 }
+impl Cmp for i32 { fn compare(self, other: i32) -> i32 { self - other } }
+fn main() -> Unit {}
+fn one(x: i32, y: i32) -> i32 { x.compare(y) }
+----
+//! file: shapes
+pub trait Area { fn area(self) -> i32 }
+impl Area for i32 { fn area(self) -> i32 { self } }
+//! file: main
+fn one(x: i32) -> i32 { x.area() }

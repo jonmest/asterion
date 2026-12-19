@@ -6,7 +6,7 @@ use crate::program;
 
 /// Programs that use the standard library in different ways: with traits, implementations, a
 /// name for several effects, and errors. The last one has a trait whose function has the name of
-/// one in the standard library, which makes a call there unclear (EXP-39).
+/// one in the standard library, which the standard library cannot name (EXP-39).
 const PROGRAMS: [&str; 5] = [
     r#"
 import std/console with Console
@@ -89,16 +89,11 @@ fn what_was_compiled_before_changes_nothing() {
 
 // [EXP-39]
 #[test]
-fn a_trait_of_the_program_is_seen_by_the_standard_library() {
+fn a_trait_of_the_program_does_not_change_the_standard_library() {
     let library = Library::new();
     let first = compile(&library, PROGRAMS[0]);
     assert!(first.program.is_some());
-    let unclear = compile(&library, PROGRAMS[4]);
-    assert_eq!(
-        program::problems(&unclear),
-        [
-            "std/decimal.ast:310 error[EXP-39] several traits have a function `compare` for this \
-             type: `Ord`, `Cmp`"
-        ]
-    );
+    let build = compile(&library, PROGRAMS[4]);
+    assert_eq!(program::problems(&build), [""; 0]);
+    assert!(build.program.is_some());
 }

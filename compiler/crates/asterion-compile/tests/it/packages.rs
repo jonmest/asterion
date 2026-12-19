@@ -120,6 +120,46 @@ fn a_module_cannot_have_the_name_of_a_dependency() {
     );
 }
 
+// [EXP-39]
+#[test]
+fn a_trait_of_another_package_has_to_be_named() {
+    let compilation = compile(
+        "//! package: shop -> shapes\n//! file: main\nfn one(x: i32) -> i32 { x.area() }\n\
+         //! package: shapes\n//! file: lib\npub trait Area { fn area(self) -> i32 }\n\
+         impl Area for i32 { fn area(self) -> i32 { self } }\n",
+    );
+    assert!(compilation.program.is_none());
+    assert_eq!(
+        program::problems(&compilation),
+        ["shop/main.ast:1 error[EXP-39] there is no function `area` for the type `i32`"]
+    );
+    let notes: Vec<&str> = compilation
+        .diagnostics
+        .iter()
+        .flat_map(|diagnostic| diagnostic.report().notes().iter().map(String::as_str))
+        .collect();
+    assert_eq!(
+        notes,
+        [
+            "the trait `Area` of `shapes` has this function, and this module does not import \
+             it: write `import shapes with Area`"
+        ]
+    );
+}
+
+// [EXP-39]
+#[test]
+fn a_trait_of_another_package_can_be_named_through_its_module() {
+    let compilation = compile(
+        "//! package: shop -> shapes\n//! file: main\nimport shapes\n\
+         fn one(x: i32) -> i32 { x.area() + shapes.Area.area(x) }\n\
+         //! package: shapes\n//! file: lib\npub trait Area { fn area(self) -> i32 }\n\
+         impl Area for i32 { fn area(self) -> i32 { self } }\n",
+    );
+    assert_eq!(program::problems(&compilation), [""; 0]);
+    assert!(compilation.program.is_some());
+}
+
 // [PKG-06]
 #[test]
 fn only_pub_declarations_leave_a_package() {

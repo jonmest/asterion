@@ -73,48 +73,98 @@ impl Checker<'_, '_> {
             return Some(Err(self.poison(error)));
         }
         let text = self.text(name);
-        let traits = found.iter().map(|of| format!("`{}`", self.text(of.name)));
-        let traits: Vec<_> = traits.collect();
-        let example = self.text(first.item.name);
+        let traits: Vec<_> = found
+            .iter()
+            .map(|of| format!("`{}`", self.text(of.name)))
+            .collect();
+        let calls: Vec<_> = found
+            .iter()
+            .filter_map(|of| member(*of, name, &self.context))
+            .map(|member| {
+                let call = self.text(member.item.name);
+                match form {
+                    Form::Value => format!("`{call}(value)`"),
+                    Form::Type => format!("`{call}`"),
+                }
+            })
+            .collect();
         let message = format!(
             "several traits have a function `{text}` for this type: {}",
             traits.join(", ")
         );
         let report = Report::new(form.rule(), self.place(node), message);
-        let call = match form {
-            Form::Value => format!("{example}(value)"),
-            Form::Type => example,
-        };
-        let error = self.report(report.note(format!("say which one is meant, as in `{call}`")));
+        let advice = format!("say which one is meant, as in {}", calls.join(" or "));
+        let error = self.report(report.note(advice));
         Some(Err(self.poison(error)))
     }
 
-    /// The traits that code in this file can use and that have a function like this.
+    /// The traits that code in this file can name and that have a function like this.
     pub(crate) fn traits_with(&self, name: Symbol, form: Form) -> Vec<ItemId> {
         let traits = self.context.implementations.with_function(name).iter();
         let usable = traits.filter(|of| {
-            let is_visible = self.context.program().item(**of);
-            let modules = self.context.program().modules;
-            let is_visible =
-                is_visible.is_some_and(|item| item.visible_to(self.item.file, modules));
+            let named = self.context.names.can_name_trait(**of, self.item.file);
             let has_self = || {
                 let member = member(**of, name, &self.context);
                 member.is_some_and(|member| functions::takes_self(member.item, &self.context))
             };
-            is_visible && (form == Form::Type || has_self())
+            named && (form == Form::Type || has_self())
         });
         usable.copied().collect()
     }
 
+    /// A visible trait with this function that this file cannot name, and can import.
+    ///
+    /// Prefers one that the type can implement.
+    fn trait_not_named(&mut self, ty: TyId, name: Symbol, form: Form) -> Option<ItemId> {
+        let context = self.context;
+        let modules = context.program().modules;
+        let from = self.item.file;
+        let importable: Vec<String> = modules.importable_from(from).collect();
+        let has_self = |of: ItemId| {
+            member(of, name, &context)
+                .is_some_and(|member| functions::takes_self(member.item, &context))
+        };
+        let traits = context.implementations.with_function(name).iter();
+        let traits = traits.filter(|of| {
+            let importable_here = modules
+                .path_of(of.file)
+                .is_some_and(|path| importable.contains(&path));
+            let visible = context
+                .program()
+                .item(**of)
+                .is_some_and(|item| item.visible_to(from, modules));
+            let named = context.names.can_name_trait(**of, from);
+            let hidden = context.is_hidden(**of);
+            importable_here
+                && visible
+                && !named
+                && !hidden
+                && (form == Form::Type || has_self(**of))
+        });
+        let traits: Vec<ItemId> = traits.copied().collect();
+        let mut fallback = None;
+        for of in traits {
+            fallback.get_or_insert(of);
+            let mut search = Search::new(self.context, self.signature, &mut self.unifier);
+            if matches!(search.is_possible(ty, of), Ok(true)) {
+                return Some(of);
+            }
+        }
+        fallback
+    }
+
     /// Adds what could help if a type does not have the function `name`.
     pub(crate) fn with_advice_about_traits(
-        &self,
+        &mut self,
         report: Report,
         ty: TyId,
         name: Symbol,
         form: Form,
     ) -> Report {
         let Some(of) = self.traits_with(name, form).first().copied() else {
+            if let Some(of) = self.trait_not_named(ty, name, form) {
+                return self.with_advice_about_not_named(report, of);
+            }
             let others = self.traits_with(name, Form::Type);
             return match others.first() {
                 Some(of) => report.note(format!(
@@ -132,6 +182,21 @@ impl Checker<'_, '_> {
         } else {
             format!("`{ty_name}` does not implement `{of_name}`")
         })
+    }
+
+    /// Says which trait a module that is not imported has, and the import line to write.
+    fn with_advice_about_not_named(&self, report: Report, of: ItemId) -> Report {
+        let trait_name = self.text(of.name);
+        let modules = self.context.program().modules;
+        let module = modules.path_of(of.file).unwrap_or_default();
+        let label = format!("`{trait_name}` has this function");
+        let report = report.label(self.context.name_of(of), label);
+        let import = format!("import {module} with {trait_name}");
+        let note = format!(
+            "the trait `{trait_name}` of `{module}` has this function, and this module does not \
+             import it: write `{import}`"
+        );
+        report.note(note)
     }
 
     /// Says that a trait is not the one that has its name here.

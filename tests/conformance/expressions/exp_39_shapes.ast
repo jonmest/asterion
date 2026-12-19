@@ -1,0 +1,13 @@
+pub trait Area {
+  fn area(self) -> i32
+}
+
+pub type Circle = { radius: i32 }
+
+impl Area for Circle {
+  fn area(self) -> i32 { self.radius * self.radius }
+}
+
+impl Area for i32 {
+  fn area(self) -> i32 { self }
+}
