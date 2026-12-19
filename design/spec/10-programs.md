@@ -443,7 +443,7 @@ Each effect is in the module of the standard library with its name, such as `std
   - The trait `Call` has one function, `gives_stream(self) -> Bool`, which is `false` unless an implementation says otherwise. It tells `remote.answer` which calls give a `Stream` (`[PRG-24]`), before the code of the service runs.
   - The type of the calls is called like the effect with `Call` after it. It has one variant for each operation, with the name of the operation in upper camel case, as `AddMany` for `add_many`, and its parameters as fields with their names. Every type of a parameter, a result, and a failure implements `Encode` and `Decode` (`[TYP-39]`), so functions and `local` values cannot be sent. Every type of a parameter implements `Eq` and `Debug` as well, which the type of the calls derives, so that a test can compare calls. The effect and its operations have no type parameters.
   - **What cannot be derived:** Each of these is an error at the effect or at the operation, which says what to do instead: the effect has type parameters or no operations; an operation has type parameters, a `local` parameter or one whose type is a function, effects other than one `Fail[X]`, or the name `through` or `serve`; two operations give the same variant; a type of a parameter, a result, or a failure does not implement a trait that it needs, which is one error for each trait. Another declaration called like the type of the calls is an error as two declarations with one name are. The code that `deriving (Remote)` writes names every variant with its type, as in `NotesCall.Stats`, so a variant may have the name of another type of the module, such as a record `Stats`.
-  - `Api` says where the service answers the calls, and which version of the effect both sides were built with. The version is changed with every change of the effect or of its types that an older caller cannot use. `deriving (Remote)` does not write it: which changes an older caller can use is a decision of a person.
+  - `Api` says where the service answers the calls, and which version of the effect both sides were built with. The version is changed with every change of the effect or of its types that an older caller cannot use. `deriving (Remote)` does not write it: a person decides when it changes, and `asterion api check` says which changes need another one (`[PRG-26]`).
   - `through` is a handler function (`[PRG-09]`). Each clause makes the call of its operation with `send`, and reads the answer with `remote.value`, or with `remote.outcome` for an operation that can fail (`[EFF-44]`). `serve` performs the operation of a call, and gives its result with `remote.reply`, or with `remote.reply_failing` for an operation that can fail. `[EFF-39]` and the check of `match` make sure that neither forgets an operation.
   - A failure that the operation declares reaches the caller as the failure of that one call, as it would without a network. A problem on the way, such as a service that cannot be reached, is a `CallProblem`, which `through` raises: it ends the code under `through`. `CallProblem` is the same type for every API: `Unreachable(reason)`, `OtherVersion { caller, service }`, `Denied(reason)`, `Refused { status, message }` when the service did not accept the call or failed while it answered it, and `Unreadable(reason)` for an answer that is not the result of the operation. It implements `Display`.
   - The `send` of `through` decides how a call travels. `remote.send(api, address, call)` sends it over HTTP (`[PRG-21]`). `fn(call) serve(call)` gives it to the handler of the service in the same process, with each call encoded and decoded on the way. And without `through`, the code of the caller runs against the handler of the service directly, as in a test.
@@ -604,3 +604,65 @@ Each effect is in the module of the standard library with its name, such as `std
     pub type Load[C] = | Fresh(Array[C]) | Stale deriving (Eq, Debug)
     ```
   - A browser opens at most six connections to one address over HTTP/1.1, and each open stream keeps one of them, also in the background. So a page SHOULD listen to at most one stream of each API, which `run_page_subscribed` of `examples/ui` keeps open once however often `subscriptions` asks for it. With six tabs of one page open, every connection to the address keeps a stream, and the calls of every tab, and the page of a seventh, wait until a tab closes. Over HTTP/2, all requests to an address share one connection, which has no such limit.
+
+## 7. Changes of an API
+- **[PRG-25]** **The description of an API:** `asterion api describe [<folder>]` writes on the standard output what of each effect with `deriving (Remote)` (`[PRG-20]`) of the package reaches the other program: the names, the types, and the JSON that `[PRG-21]` and `[TYP-26]` make of them, and nothing else. It is text that a person reads in a diff:
+  ```text
+  api lib.Notes at "/api/notes" version "1"
+    call add(input: lib.NoteInput) -> lib.NoteView fails lib.NoteProblem
+    call changes() -> stream lib.Change
+    call list(query: String) -> Array[lib.NoteView]
+    type lib.Change = | Gone { id: i32, stats: lib.Stats } | Put { note: lib.NoteView, stats: lib.Stats }
+    type lib.NoteInput = { text: String, title: String }
+    type lib.NoteProblem = | NoNote { id: i32 } | NoTitle
+    type lib.Quantity = i32 checked by lib.quantity b04db032dced7fe0
+  ```
+  - Each effect has a line `api <effect> at "<path>" version "<version>"`, and under it one line for each operation, `call`, and one for each type of the package or of another package that the operations reach, however deep, `type`. These lines are indented by two spaces and sorted, calls before types. Effects are sorted by their names, with an empty line between two of them. Effects in test files (`[MOD-03]`) are not described.
+  - A call has the name of the operation on the way (`[PRG-21]`), its parameters, then `-> ` and its result, or `-> stream ` and the type of its values (`[PRG-24]`), then ` fails ` and its failure if it declares one.
+  - A type of the package or of another package is named with its module, as in `[PKG-14]`: `lib.NoteView`, `@shop_api.Item`. A type of the standard library is named by its name alone, as `String`, `Option[String]`, `Decimal`, or `Json`, and has no line, because its JSON is fixed (`[TYP-26]`). A type with type parameters has `[_, _]` after its name, and they are `#0`, `#1`, ... inside.
+  - A record is `{ ... }` with its fields sorted by their names, because JSON finds a field by its name. A sum type is its variants sorted by their names, each after `| `; a variant has its name, which is its tag in the JSON, and then `{ ... }` with its fields, `(...)` with the types of its values, or nothing. A field or a parameter whose type is `Option`, `Unit`, or `Json` has `?` after its name, because decoding reads one that is missing as `null` (`[TYP-39]`). A field that the type does not declare is ignored when decoding, so it has no mark.
+  - An alias is the type that it stands for. An `opaque` type is what it consists of, then ` checked by ` with the function of `Decode(...)` (`[MOD-21]`) and the hash of that function. A type whose `Encode` or `Decode` is written by hand is `written by hand` and the hash of the implementations that are written by hand, because the description cannot know their JSON.
+  - The hash is FNV-1a with 64 bits, written as 16 hex digits, of the tokens of the function after its name, or of the whole implementations, separated by one space, without comments. So formatting and comments do not change it, and every other change of the function does. The functions that it calls are not part of it.
+  - The path and the version are those of the function `api` of the module of the effect (`[PRG-20]`), if its body is only `Api { path: "<text>", version: "<text>" }`, with texts without `${ }`. Otherwise both are `?`, and the command says why on the standard error: a path or a version that the program computes cannot be read without running it.
+- **[PRG-26]** **The accepted API:** `asterion api accept [<folder>]` writes the description to the file `api.lock` next to `asterion.toml`, after one line `#` that names the command. The file is kept in the repository, as `asterion.lock` is (`[PKG-08]`). `asterion api check [<folder>]` compares the description with it, for two programs that were built at different times and meet:
+  - an **older caller**, such as a page that stayed open, calls the service after it was updated;
+  - a **newer caller**, such as a page that was loaded after the update, calls a copy of the service that is not updated yet.
+
+  A value is read by one side and written by the other: the service reads the arguments, and the caller reads the result, the failure, and the values of a stream. A reader reads what the writer writes if every field that the reader needs is written or may be missing, every variant that the writer writes is known to the reader, and the types of both read the same JSON. A type of the package matches by what it consists of, and not by its name, which is not sent:
+
+  | Change | Older caller and newer service | Newer caller and older service |
+  |---|---|---|
+  | An operation is added | works | `Refused`: the service has no such operation |
+  | An operation is removed | `Refused` | works |
+  | A parameter, or a field of a type that the caller sends, is added | works if it may be missing; otherwise `Refused` | works: the service ignores it |
+  | A parameter, or a field of a type that the caller sends, is removed | works: the service ignores it | works if it may be missing; otherwise `Refused` |
+  | A field of a type that the service answers is added | works: the caller ignores it | works if it may be missing; otherwise `Unreadable` |
+  | A field of a type that the service answers is removed | works if it may be missing; otherwise `Unreadable` | works |
+  | A variant of a type that the caller sends is added | works | `Refused` |
+  | A variant of a type that the caller sends is removed | `Refused` | works |
+  | A variant of a type that the service answers is added | `Unreadable` | works |
+  | A variant of a type that the service answers is removed | works | `Unreadable` |
+  | A field or a variant gets another name | as one removed and one added | as one removed and one added |
+  | A type of the package gets another name | works | works |
+  | A type that the caller sends gets wider: `T` to `Option[T]`, or a whole number to one with more values whose JSON is a number too, as `u8` to `i32` | works | `Refused` |
+  | A type that the service answers gets wider | `Unreadable` | works |
+  | A type gets narrower | the mirror of wider | the mirror of wider |
+  | A type becomes another one | `Refused` or `Unreadable` | `Refused` or `Unreadable` |
+  | An operation can fail now | `Unreadable` when it fails | works |
+  | An operation cannot fail any more | works | `Unreadable` when it fails |
+  | An operation gives a stream instead of one value, or one value instead of a stream | `Unreadable` | `Unreadable` |
+  | The path changes | `Refused` | `Refused` |
+  | The function that checks an `opaque` type changes, or the code of a type whose JSON is written by hand | look at it | look at it |
+
+  A change that an older caller cannot use needs another version in `api`, so that the older caller gets `OtherVersion` and loads the page again (`[PRG-21]`). A change that only a newer caller cannot use needs none: it lasts only until every copy of the service is updated, so a service is updated before its callers. A function that checks a type can accept less after any change of its code, which the description cannot see, so its change asks a person to look: if it accepts less, the version changes.
+
+  | `check` finds | It says | Exit code |
+  |---|---|---|
+  | No `api.lock` | that `asterion api accept` writes it | 1 |
+  | No difference | that the API is the accepted one | 0 |
+  | Differences that an older caller can use | each difference, the changes that a newer caller cannot use with the advice to update the service first, each changed function that checks a type, and to run `asterion api accept` | 1 |
+  | Changes that an older caller cannot use, and the same version, or one that cannot be read | an error with each change and why an older caller cannot use it, and to change the version in `api` | 1 |
+  | Changes that an older caller cannot use, and another version | each difference, that older callers get `OtherVersion`, and to run `asterion api accept` | 1 |
+
+  So `check` fails until `api.lock` is the API as it is, and an accepted API that is out of date is noticed where `check` runs. `accept` writes `api.lock` in every case except the fourth, which it refuses with the same error. An effect that is gone can be used by no caller, which no version helps: `accept` refuses it too, and a person removes its lines from `api.lock` when no caller is left. A package without an effect with `deriving (Remote)` has nothing to accept, which is an error of `accept`; without `api.lock` as well, `check` says so and passes.
+- **[PRG-27]** **The check during work:** When a package has an `api.lock`, `asterion build` and `asterion test` compare its API with it after a compilation without errors, and write a warning on the standard error for each change that an older caller cannot use while the version stayed the same, as `check` would. They say nothing about other differences, and their exit code stays the same, so work that is not finished is not stopped, and a change that needs a new version is heard about at the first build. `asterion api check` is the command that fails, for a release and for the checks of a repository.

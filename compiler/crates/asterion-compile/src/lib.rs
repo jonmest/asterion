@@ -3,7 +3,6 @@
 //! [`compile`] runs all steps, from text to checked code. If there is no error, it then turns each
 //! function and test into Core.
 
-mod changes;
 mod clashes;
 mod code;
 mod compilation;
@@ -19,9 +18,11 @@ pub use asterion_core::{Entry, Program, ReachedFrom};
 pub use asterion_resolve::Offer;
 pub use asterion_resolve::{Layer, LayerForeign};
 pub use asterion_syntax::is_keyword;
-pub use changes::{Change, Number, number};
 pub use compilation::{Compilation, Library, analyze, compile, compile_packages, library};
 pub use files::{Dependency, Origin, Package, Source, Used};
 pub use project::{Index, Outline, OutlineKind, Referred, Spot};
-pub use surface::Surface;
+pub use surface::{
+    ApiChange, ApiChanges, Apis, Change, Number, ReadError, ReadProblem, Surface, VersionChange,
+    number,
+};
 pub use trust::Audited;

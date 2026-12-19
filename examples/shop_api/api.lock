@@ -1,0 +1,11 @@
+# Written by `asterion api accept`. `asterion api check` compares the APIs with it.
+api lib.OrderApi at ? version ?
+  call place(order: lib.NewOrder) -> lib.OrderId fails lib.OrderError
+  call status(id: lib.OrderId) -> lib.OrderStatus fails lib.OrderError
+  type lib.Item = { price: lib.Money, product: String, quantity: lib.Quantity }
+  type lib.Money = Decimal checked by lib.money 20c04cefb51a072e
+  type lib.NewOrder = { items: Array[lib.Item], note?: Option[String] }
+  type lib.OrderError = | AlreadyPaid | NoItems | NotFound
+  type lib.OrderId = String checked by lib.order_id 412c9081434a981e
+  type lib.OrderStatus = | Cancelled | Open | Paid
+  type lib.Quantity = i32 checked by lib.quantity b04db032dced7fe0

@@ -9,7 +9,7 @@ use asterion_span::{Anchor, FileId, SourceFiles, Span, SymbolTable, TextSize, Un
 
 use crate::files::{File, Origin, Package, Source};
 use crate::project::{Index, Link, Prepared, Project};
-use crate::surface::Surface;
+use crate::surface::{Apis, Surface};
 use crate::trust::Audited;
 
 const PRELUDE: &str = include_str!("../../../../stdlib/src/prelude.ast");
@@ -103,6 +103,8 @@ pub struct Compilation {
     pub program: Option<Program>,
     /// What other packages can see of the program, unless it has errors (PKG-14).
     pub surface: Option<Surface>,
+    /// The APIs of the program, as other programs see them, unless it has errors (PRG-25).
+    pub apis: Apis,
     /// What each dependency of the program can do, unless the program has errors (PKG-12).
     pub audit: Vec<Audited>,
     /// The system effects in the row of `main`, sorted: everything that the program can do to the
@@ -256,6 +258,7 @@ fn run(library: &Library, packages: Vec<Package>, wanted: Wanted) -> Compilation
         if let Some(compiled) = project.compile(prepared, &mut found, wanted) {
             compilation.program = Some(compiled.program);
             compilation.surface = Some(compiled.surface);
+            compilation.apis = compiled.apis;
             compilation.audit = compiled.audit;
             compilation.effects = compiled.effects;
         }

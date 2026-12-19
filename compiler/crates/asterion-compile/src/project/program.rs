@@ -18,7 +18,7 @@ use crate::project::declarations::Resolution;
 use crate::project::index::{self, Index};
 use crate::project::reuse::{self, Reuse};
 use crate::project::{Prepared, Resolved};
-use crate::surface::{Surface, View};
+use crate::surface::{self, Apis, Surface, View};
 use crate::trust::{self, Audit, Audited};
 use crate::warnings::{copies, unused};
 use crate::{clashes, start};
@@ -48,6 +48,8 @@ pub(crate) struct Link {
 pub(crate) struct Compiled {
     pub(crate) program: Program,
     pub(crate) surface: Surface,
+    /// Its APIs, as other programs see them (PRG-25).
+    pub(crate) apis: Apis,
     pub(crate) audit: Vec<Audited>,
     /// The system effects in the row of `main` (PRG-03).
     pub(crate) effects: Vec<String>,
@@ -162,6 +164,7 @@ impl Project<'_> {
             return None;
         }
         let mut surface = self.surface(whole);
+        let apis = self.apis(whole);
         let all = whole.declarations.iter();
         let all = all.map(|declaration| (declaration.item, declaration.signature));
         let Audit { own, audit } = trust::audit(self, whole.modules, &context, all);
@@ -177,6 +180,7 @@ impl Project<'_> {
         (!checking::has_errors(found)).then_some(Compiled {
             program,
             surface,
+            apis,
             audit,
             effects: effects.unwrap_or_default(),
         })
@@ -197,6 +201,18 @@ impl Project<'_> {
         }
         surface.dependencies = self.lines_of(&named.take());
         surface
+    }
+
+    /// What other programs see of the APIs of the program (PRG-25).
+    fn apis(&self, whole: &Whole<'_>) -> Apis {
+        let named = RefCell::default();
+        let view = View {
+            project: self,
+            named: &named,
+            modules: whole.modules,
+            signatures: &|item| (whole.known.signatures)(item),
+        };
+        surface::apis(view, whole.declarations)
     }
 
     /// Turns all declarations into Core, and runs the steps that look at all of it.

@@ -1,0 +1,13 @@
+# Written by `asterion api accept`. `asterion api check` compares the APIs with it.
+api lib.Notes at "/api/notes" version "1"
+  call add(input: lib.NoteInput) -> lib.NoteView fails lib.NoteProblem
+  call change(id: i32, input: lib.NoteInput) -> lib.NoteView fails lib.NoteProblem
+  call changes() -> stream Versioned[lib.Change]
+  call list(query: String) -> Versioned[Array[lib.NoteView]]
+  call remove(id: i32) -> lib.NoteView fails lib.NoteProblem
+  call stats() -> Versioned[lib.Stats]
+  type lib.Change = | Gone { id: i32, stats: lib.Stats } | Put { note: lib.NoteView, stats: lib.Stats }
+  type lib.NoteInput = { text: String, title: String }
+  type lib.NoteProblem = | NoNote { id: i32 } | NoTitle
+  type lib.NoteView = { created_ms: f64, id: i32, text: String, title: String }
+  type lib.Stats = { notes: usize, requests: i32 }

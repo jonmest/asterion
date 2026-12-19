@@ -643,7 +643,7 @@ curl -s -X POST http://127.0.0.1:8082/api/notes/add -d '{"input":{"title":"Tea",
 curl -s -X POST http://127.0.0.1:8082/api/notes/list -d '{"query":""}'
 ```
 
-A page that is open while the service is updated gets the text "Load the page again", because every call carries the version of `api`. `asterion test examples/notes_api` runs the page's code against the service's code in one process, with no network and no browser.
+A page that is open while the service is updated gets the text "Load the page again", because every call carries the version of `api`. `asterion api check examples/notes_shared` says when that version has to change: it compares the API with `api.lock`, the one that was accepted last, and fails with each change that an older page cannot use if the version stayed the same. `asterion api accept examples/notes_shared` writes `api.lock` once the API is as it should be, and `asterion build` and `asterion test` warn about such a change at once. `asterion test examples/notes_api` runs the page's code against the service's code in one process, with no network and no browser.
 
 An operation can also give values over time: the notes page shows a note that another page adds, without loading again. The shared effect has `fn changes() -> Stream[Versioned[Change]]`. The service makes a publisher in a scope around `http.serve`, publishes a `Change` with the number of the change, its version, whenever the stored notes change, and answers the operation with a subscription, a channel of the publisher that `Changes.subscribe()` gives. `remote.answer_in_parts` sends it as `text/event-stream`, one JSON value for each change:
 

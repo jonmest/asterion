@@ -8,12 +8,12 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::slice;
 
+use crate::changes::publish::{self, Comparison, TooLow};
 use crate::packages::lock::{self, Entry, Fetched, Mode};
 use crate::packages::manifest::Commit;
 use crate::packages::search::PackageError;
 use crate::packages::workspace::{self, WorkspaceError};
 use crate::packages::{git, manifest, search};
-use crate::publish::{self, Comparison, TooLow};
 
 /// Writes the `asterion.lock` of the program at `path` anew. A package that moves to another
 /// commit is compared with what it was. If it changed more than its version says, nothing is

@@ -29,6 +29,8 @@ Every technical word we use, sorted by where you meet it.
 | **JSON** | A common text format for data, such as `{"name": "Tea", "count": 2}` |
 | **API** | What one program can ask of another, such as what a page can ask of its service. In Asterion it is an effect |
 | **Call** | One use of an operation of an API by another program, sent as a request |
+| **Accepted API** | The description of the APIs of a package in its file `api.lock`: what another program sees of them, as it was when a person last accepted it with `asterion api accept`. `asterion api check` compares the APIs with it |
+| **Older caller**, **newer caller** | A program that was built with an earlier state of an API than the service that it calls, such as a page that stayed open while the service was updated; or with a later one, such as a page that was loaded while a copy of the service was not updated yet |
 | **UTC** | The time of the zero line of longitude, without summer time. Times of the library are in UTC |
 | **ISO 8601**, **RFC 3339** | Standards for writing a time as text, such as `2026-12-18T19:31:52.004Z`. RFC 3339 is the smaller one |
 | **Prelude** | What every file can use without an import, such as `Option` |

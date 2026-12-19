@@ -2,6 +2,7 @@
 
 mod audit;
 mod build;
+mod changes;
 #[expect(
     clippy::disallowed_methods,
     reason = "only this module reads and writes files"
@@ -11,7 +12,6 @@ mod explain;
 mod fmt;
 mod packages;
 mod program;
-mod publish;
 mod run;
 mod test;
 mod text;
@@ -75,6 +75,9 @@ fn main() -> io::Result<ExitCode> {
     if let Some(("publish", arguments)) = matches.subcommand() {
         return publish(arguments);
     }
+    if let Some(("api", arguments)) = matches.subcommand() {
+        return api(arguments);
+    }
     if let Some(("test", arguments)) = matches.subcommand() {
         return each(program_path(arguments), Heading::Output, test::run);
     }
@@ -115,13 +118,27 @@ fn publish(arguments: &ArgMatches) -> io::Result<ExitCode> {
     let earlier = arguments.get_one::<PathBuf>("against");
     let err = &mut io::stderr().lock();
     match earlier.filter(|_| arguments.get_flag("check")) {
-        Some(earlier) => publish::check(
+        Some(earlier) => changes::publish::check(
             program_path(arguments),
             earlier,
             &mut io::stdout().lock(),
             err,
         ),
-        None => publish::not_yet(err),
+        None => changes::publish::not_yet(err),
+    }
+}
+
+/// Runs `asterion api describe`, `check`, or `accept` (PRG-25, PRG-26).
+fn api(arguments: &ArgMatches) -> io::Result<ExitCode> {
+    let (out, err) = (&mut io::stdout().lock(), &mut io::stderr().lock());
+    match arguments.subcommand() {
+        Some(("describe", arguments)) => changes::api::describe(program_path(arguments), out, err),
+        Some(("check", arguments)) => changes::api::check(program_path(arguments), out, err),
+        Some(("accept", arguments)) => changes::api::accept(program_path(arguments), out, err),
+        _ => {
+            write!(err, "{}", api_command().render_help())?;
+            Ok(ExitCode::from(2))
+        }
     }
 }
 
@@ -207,6 +224,7 @@ fn command() -> Command {
         .about("The Asterion compiler and tools")
         .arg_required_else_help(true)
         .arg(color_argument())
+        .subcommand(api_command())
         .subcommand(about_program(
             "audit",
             "Lists what each dependency of a program can do",
@@ -285,6 +303,33 @@ fn update_command() -> Command {
             .action(ArgAction::Append)
             .help("A package that may change more than its version says"),
     )
+}
+
+fn api_command() -> Command {
+    Command::new("api")
+        .about("Describes the APIs of a package, and compares them with the accepted ones")
+        .subcommand_required(true)
+        .subcommand(about_package(
+            "describe",
+            "Writes what other programs see of the APIs of the package",
+        ))
+        .subcommand(about_package(
+            "check",
+            "Compares the APIs with `api.lock`, and fails on every difference",
+        ))
+        .subcommand(about_package(
+            "accept",
+            "Writes the APIs to `api.lock`, unless older callers cannot use a change",
+        ))
+}
+
+/// A command that gets only the folder of a package.
+fn about_package(name: &'static str, about: &'static str) -> Command {
+    let path = Arg::new("path")
+        .default_value(".")
+        .value_parser(value_parser!(PathBuf))
+        .help("The folder of the package");
+    Command::new(name).about(about).arg(path)
 }
 
 fn publish_command() -> Command {

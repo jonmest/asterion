@@ -6,6 +6,7 @@ use std::process::ExitCode;
 
 use asterion_compile::Library;
 
+use crate::changes;
 use crate::program::{self, Wanted};
 use crate::run::{self, Replace};
 
@@ -17,6 +18,12 @@ pub(crate) fn run(
     err: &mut impl Write,
 ) -> io::Result<ExitCode> {
     let compiled = program::compile_tests(path, library, err)?;
+    if let Some(compiled) = compiled
+        .as_ref()
+        .filter(|compiled| compiled.compilation.program.is_some())
+    {
+        changes::api::warn(path, &compiled.compilation.apis, err)?;
+    }
     let Some((Some(program), places)) =
         compiled.map(|compiled| (compiled.compilation.program, compiled.places))
     else {

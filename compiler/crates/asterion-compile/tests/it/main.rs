@@ -1,6 +1,8 @@
 //! Tests that compile whole programs.
 
 #[cfg(test)]
+mod api;
+#[cfg(test)]
 mod changes;
 #[cfg(test)]
 mod copies;

@@ -20,6 +20,7 @@ mod source_map;
 mod types;
 
 pub use code::body::body;
+pub use code::literals::plain_text;
 pub use code::pattern_tree::{FieldPattern, Pattern, Rest, Sign};
 pub use code::tree::{
     Argument, Arm, BinaryOperator, Body, Clause, Closure, ClosureForm, ClosureParameter, Expr,
