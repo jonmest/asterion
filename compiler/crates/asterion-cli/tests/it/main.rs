@@ -7,3 +7,5 @@ mod explain;
 mod files;
 #[cfg(test)]
 mod program;
+#[cfg(test)]
+mod random;

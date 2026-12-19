@@ -43,6 +43,10 @@ runtime:
     cp runtime/target/x86_64-unknown-linux-musl/release/asterion-start target/debug/
     cp runtime/target/x86_64-unknown-linux-musl/release/asterion-start target/release/
 
+# Runs random programs on JavaScript and on the native target and compares them (not nextest, whose time limit would stop a long run).
+random-native seed="1" count="500":
+    ASTERION_RANDOM_SEED={{seed}} ASTERION_RANDOM_COUNT={{count}} cargo test -p asterion-cli --locked random_programs_do_the_same -- --nocapture
+
 # The Lean proofs. Not part of `check`, because not everyone has Lean.
 [working-directory: "design/formal"]
 formal:
