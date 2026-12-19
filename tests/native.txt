@@ -14,6 +14,7 @@ effects/EFF_17_fail_in_prelude.ast
 effects/EFF_18_question_mark.ast
 effects/EFF_19_try.ast
 effects/EFF_37_names_for_several_effects.ast
+effects/EFF_44_answers_of_failing_operations.ast
 effects/MODE_26_panic.ast
 effects/MODE_26_where_a_panic_is.ast
 expressions/EXP_01_expression_values.ast

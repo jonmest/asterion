@@ -377,4 +377,6 @@ pub struct OperationType {
     pub parameters: Box<[Ty]>,
     /// The type of its result.
     pub result: Ty,
+    /// The type of its error, if it can fail. Its answer is then a `Result` of the two (EFF-44).
+    pub failure: Option<Ty>,
 }

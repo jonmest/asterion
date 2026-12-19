@@ -83,6 +83,8 @@ pub struct OperationType {
     pub type_parameters: Vec<Symbol>,
     /// The types of its parameters and of its result.
     pub function: FunctionType,
+    /// The type of its error, if it can fail (EFF-44).
+    pub failure: Option<TyId>,
 }
 
 /// The types that a function, a value outside of functions, a record, a sum type, an `opaque` type,
@@ -99,8 +101,9 @@ pub fn declared_types(
     let arguments = declaration::own_parameters(item, signature, context, &mut unifier.types);
     let source = generics::source(signature, &all, &arguments);
     let symbols = context.program().symbols;
+    let fail = context.fail();
     let mut kind = Written::silent(*context, item, &mut unifier.types, |written| {
-        written_kind(written, &signature.kind, source, symbols)
+        written_kind(written, &signature.kind, source, symbols, fail)
     })?;
     // As in code, an associated type is the type that an implementation chooses for it: `Self.Item`
     // in an implementation, and one of a type parameter if an implementation for every type says it
@@ -126,12 +129,14 @@ pub fn declared_types(
     })
 }
 
-/// The types as they are written in the declaration.
+/// The types as they are written in the declaration. `fail` is the effect `Fail`, which marks the
+/// operations that can fail (EFF-44).
 fn written_kind(
     written: &mut Written<'_, '_>,
     kind: &SignatureKind,
     source: Source<'_>,
     symbols: &SymbolTable,
+    fail: Option<ItemId>,
 ) -> Option<DeclaredKind> {
     let declared = match kind {
         SignatureKind::Function(function) => {
@@ -158,10 +163,16 @@ fn written_kind(
             DeclaredKind::Wrapper(written.ty(*ty, source))
         }
         SignatureKind::Effect(operations) => {
-            let operations = operations.iter().map(|operation| OperationType {
-                name: operation.name,
-                type_parameters: operation.generics.iter().map(|own| own.name).collect(),
-                function: function_type(written, &operation.function, source),
+            let operations = operations.iter().map(|operation| {
+                let effects = operation.function.effects.effects.iter();
+                let mut failure = effects.filter(|effect| Some(effect.effect) == fail);
+                let error = failure.find_map(|effect| effect.arguments.first());
+                OperationType {
+                    name: operation.name,
+                    type_parameters: operation.generics.iter().map(|own| own.name).collect(),
+                    function: function_type(written, &operation.function, source),
+                    failure: error.map(|error| written.ty(*error, source)),
+                }
             });
             DeclaredKind::Effect(operations.collect())
         }
@@ -244,8 +255,11 @@ fn types_in(kind: &mut DeclaredKind) -> Vec<&mut TyId> {
         DeclaredKind::Wrapper(ty) => vec![ty],
         DeclaredKind::Effect(operations) => {
             let operations = operations.iter_mut();
-            let functions = operations.map(|operation| &mut operation.function);
-            functions.flat_map(types_of).collect()
+            let types = operations.flat_map(|operation| {
+                let failure = operation.failure.iter_mut();
+                types_of(&mut operation.function).into_iter().chain(failure)
+            });
+            types.collect()
         }
     }
 }

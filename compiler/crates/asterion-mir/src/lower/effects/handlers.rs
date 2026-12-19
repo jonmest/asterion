@@ -174,7 +174,11 @@ impl Context<'_> {
         names.extend(declared.type_parameters.iter().cloned());
         let mut all: Vec<Ty> = arguments.to_vec();
         all.extend(own.iter().cloned());
-        let ty = types::substitute(&declared.result, &names, &all);
+        let mut ty = types::substitute(&declared.result, &names, &all);
+        if let Some(error) = &declared.failure {
+            // The answer of an operation that can fail is a `Result` (EFF-44).
+            ty = self.result_type(ty, types::substitute(error, &names, &all))?;
+        }
         let position = u32::try_from(position).map_err(|_| Problem::Broken("many operations"))?;
         Ok((position, ty))
     }

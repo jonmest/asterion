@@ -107,6 +107,10 @@ fn operation(
         type_parameters: own.map(|name| project.text(*name)).collect(),
         parameters: translation.all(&operation.function.parameters)?,
         result: translation.ty(operation.function.result)?,
+        failure: match operation.failure {
+            Some(error) => Some(translation.ty(error)?),
+            None => None,
+        },
     })
 }
 
