@@ -12,6 +12,8 @@ use std::process::ExitCode;
 use std::thread;
 use std::time::Duration;
 
+use asterion_compile::Library;
+
 use crate::build;
 use crate::build::dev::events::{Outcome, Pages};
 use crate::build::dev::proxy::{Api, BadApi};
@@ -76,6 +78,8 @@ pub(crate) struct Server {
     pub(crate) pages: Pages,
     /// How the last build went.
     pub(crate) outcome: Outcome,
+    /// The standard library, which every build uses again.
+    pub(crate) library: Library,
 }
 
 /// Serves the package at `path` until the process is ended.
@@ -106,11 +110,13 @@ pub(crate) fn run(
         Ok(listener) => listener,
         Err(error) => return refuse(&error, err),
     };
+    let library = Library::new();
     let mut server = Server {
         root: disk::full_path(path)?,
         api,
         pages: Pages::default(),
-        outcome: built(path, err)?,
+        outcome: built(path, &library, err)?,
+        library,
     };
     let watched = Watched::new(path);
     writeln!(out, "serving http://{}/", listener.local_addr()?)?;
@@ -163,7 +169,7 @@ fn serve(
             } else if has_changed {
                 has_changed = false;
                 writeln!(err, "\nchanged: building again")?;
-                server.outcome = built(path, err)?;
+                server.outcome = built(path, &server.library, err)?;
                 server.pages.tell(&server.outcome);
                 watched.find_packages();
             }
@@ -177,9 +183,9 @@ fn serve(
 }
 
 /// Builds the package at `path`, and prints what `asterion build` prints.
-fn built(path: &Path, err: &mut impl Write) -> io::Result<Outcome> {
+fn built(path: &Path, library: &Library, err: &mut impl Write) -> io::Result<Outcome> {
     let mut shown = Vec::new();
-    let result = build::run(path, &mut shown);
+    let result = build::run(path, library, &mut shown);
     err.write_all(&shown)?;
     err.flush()?;
     let messages = without_colors(&String::from_utf8_lossy(&shown));

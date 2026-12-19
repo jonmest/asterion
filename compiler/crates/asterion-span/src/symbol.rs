@@ -20,7 +20,7 @@ pub struct SymbolTable {
     names: RwLock<Names>,
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 struct Names {
     texts: Arena<Box<str>>,
     symbols: UnorderedMap<Box<str>, Symbol>,
@@ -57,6 +57,16 @@ impl SymbolTable {
     }
 }
 
+/// A copy has the same symbols, and names added to one of them are not in the other. A table for
+/// a program can so start from the names of a part that is shared, such as the standard library.
+impl Clone for SymbolTable {
+    fn clone(&self) -> Self {
+        Self {
+            names: RwLock::new(self.read().clone()),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::SymbolTable;
@@ -71,5 +81,17 @@ mod tests {
         assert_eq!(table.text(customer), "customer");
         assert_eq!(table.find("order"), Some(order));
         assert_eq!(table.find("invoice"), None);
+    }
+
+    // [PAT-03]
+    #[test]
+    fn a_copy_keeps_the_symbols_and_grows_alone() {
+        let table = SymbolTable::default();
+        let order = table.intern("order");
+        let copy = table.clone();
+        assert_eq!(copy.intern("order"), order);
+        let invoice = copy.intern("invoice");
+        assert_eq!(table.find("invoice"), None);
+        assert_eq!(copy.text(invoice), "invoice");
     }
 }

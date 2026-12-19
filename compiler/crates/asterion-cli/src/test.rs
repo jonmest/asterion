@@ -4,12 +4,19 @@ use std::io::{self, Write};
 use std::path::Path;
 use std::process::ExitCode;
 
+use asterion_compile::Library;
+
 use crate::program::{self, Wanted};
 use crate::run::{self, Replace};
 
 /// Runs all tests of the program at `path`. They print their results themselves.
-pub(crate) fn run(path: &Path, replace: Replace, err: &mut impl Write) -> io::Result<ExitCode> {
-    let compiled = program::compile_tests(path, err)?;
+pub(crate) fn run(
+    path: &Path,
+    library: &Library,
+    replace: Replace,
+    err: &mut impl Write,
+) -> io::Result<ExitCode> {
+    let compiled = program::compile_tests(path, library, err)?;
     let Some((Some(program), places)) =
         compiled.map(|compiled| (compiled.compilation.program, compiled.places))
     else {

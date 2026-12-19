@@ -5,6 +5,8 @@ mod changes;
 #[cfg(test)]
 mod core;
 #[cfg(test)]
+mod library;
+#[cfg(test)]
 mod packages;
 #[cfg(test)]
 mod problems;

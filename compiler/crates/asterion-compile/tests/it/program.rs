@@ -1,7 +1,17 @@
 //! Compiles small programs that are written as text.
 
-use asterion_compile::{Compilation, Origin, Source};
+use asterion_compile::{Compilation, Library, Origin, Package, Source};
 use asterion_diag::{Diagnostic, Location};
+
+thread_local! {
+    /// The standard library, prepared once for all programs that a test compiles.
+    static LIBRARY: Library = Library::new();
+}
+
+/// Compiles a program with the standard library of this test.
+pub(crate) fn compile_packages(packages: Vec<Package>) -> Compilation {
+    LIBRARY.with(|library| asterion_compile::compile_packages(library, packages))
+}
 
 /// Files start with a line such as `//! file: domain/order`. Text without one is `main`.
 pub(crate) fn compile(text: &str) -> Compilation {
@@ -20,7 +30,7 @@ pub(crate) fn compile(text: &str) -> Compilation {
             origin: Origin::Source,
         }
     });
-    asterion_compile::compile(sources)
+    LIBRARY.with(|library| asterion_compile::compile(library, sources))
 }
 
 /// The diagnostics as `main.ast:3 error[TYP-09] tuples are not supported yet`.

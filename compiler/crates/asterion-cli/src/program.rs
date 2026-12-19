@@ -6,7 +6,7 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use asterion_compile::{Compilation, Origin, Package, Source, Used};
+use asterion_compile::{Compilation, Library, Origin, Package, Source, Used};
 use asterion_render::Sources;
 
 use crate::build::record;
@@ -43,31 +43,44 @@ pub(crate) struct Place {
     pub(crate) version: Option<Version>,
 }
 
-/// Compiles the program at `path`, and shows its problems. `None` if its files cannot be read.
-pub(crate) fn compile(path: &Path, err: &mut impl Write) -> io::Result<Option<Compiled>> {
-    compile_as(path, Mode::Keep, err)
+/// Compiles the program at `path` with `library`, and shows its problems. `None` if its files
+/// cannot be read.
+pub(crate) fn compile(
+    path: &Path,
+    library: &Library,
+    err: &mut impl Write,
+) -> io::Result<Option<Compiled>> {
+    compile_as(path, Mode::Keep, library, err)
 }
 
 /// Compiles the program at `path` for `asterion audit`, without checking `[trust]` (PKG-11).
-pub(crate) fn compile_for_audit(path: &Path, err: &mut impl Write) -> io::Result<Option<Compiled>> {
-    compile_files(
-        &Target::Program(path),
-        Mode::Keep,
-        Files::Program,
-        Trust::Skipped,
-        err,
-    )
+pub(crate) fn compile_for_audit(
+    path: &Path,
+    library: &Library,
+    err: &mut impl Write,
+) -> io::Result<Option<Compiled>> {
+    let request = Request {
+        mode: Mode::Keep,
+        files: Files::Program,
+        trust: Trust::Skipped,
+        library,
+    };
+    compile_files(&Target::Program(path), &request, err)
 }
 
 /// Compiles the program at `path` together with its test files (MOD-03).
-pub(crate) fn compile_tests(path: &Path, err: &mut impl Write) -> io::Result<Option<Compiled>> {
-    compile_files(
-        &Target::Program(path),
-        Mode::Keep,
-        Files::WithTests,
-        Trust::Checked,
-        err,
-    )
+pub(crate) fn compile_tests(
+    path: &Path,
+    library: &Library,
+    err: &mut impl Write,
+) -> io::Result<Option<Compiled>> {
+    let request = Request {
+        mode: Mode::Keep,
+        files: Files::WithTests,
+        trust: Trust::Checked,
+        library,
+    };
+    compile_files(&Target::Program(path), &request, err)
 }
 
 /// Where the package to compile is.
@@ -101,6 +114,16 @@ pub(crate) enum Files {
     WithTests,
 }
 
+/// How a package is compiled.
+#[derive(Clone, Copy)]
+struct Request<'library> {
+    mode: Mode,
+    files: Files,
+    trust: Trust,
+    /// The standard library, which the compilations of one process share.
+    library: &'library Library,
+}
+
 /// Whether the list of trusted packages is checked (PKG-11).
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Trust {
@@ -121,15 +144,16 @@ fn has_test_name(module: &str) -> bool {
 pub(crate) fn compile_as(
     path: &Path,
     mode: Mode,
+    library: &Library,
     err: &mut impl Write,
 ) -> io::Result<Option<Compiled>> {
-    compile_files(
-        &Target::Program(path),
+    let request = Request {
         mode,
-        Files::Program,
-        Trust::Checked,
-        err,
-    )
+        files: Files::Program,
+        trust: Trust::Checked,
+        library,
+    };
+    compile_files(&Target::Program(path), &request, err)
 }
 
 /// Compiles the package from Git in `folder`, which is inside `checkout`, with the lock file of
@@ -141,17 +165,18 @@ pub(crate) fn compile_fetched(
     mode: Mode,
     err: &mut impl Write,
 ) -> io::Result<Option<Compiled>> {
-    compile_files(
-        &Target::Fetched {
-            folder,
-            checkout,
-            lock,
-        },
+    let target = Target::Fetched {
+        folder,
+        checkout,
+        lock,
+    };
+    let request = Request {
         mode,
-        Files::Program,
-        Trust::Checked,
-        err,
-    )
+        files: Files::Program,
+        trust: Trust::Checked,
+        library: &Library::new(),
+    };
+    compile_files(&target, &request, err)
 }
 
 /// Which files of the next package are read. Only the test files of the program itself are read,
@@ -166,12 +191,10 @@ fn files_of(wanted: Files, before: &[Package]) -> Files {
 
 fn compile_files(
     target: &Target<'_>,
-    mode: Mode,
-    files: Files,
-    trust: Trust,
+    request: &Request<'_>,
     err: &mut impl Write,
 ) -> io::Result<Option<Compiled>> {
-    let Some(found) = find(target, mode, err)? else {
+    let Some(found) = find(target, request.mode, err)? else {
         return Ok(None);
     };
     let mut packages = Vec::new();
@@ -181,7 +204,7 @@ fn compile_files(
         .map_or_else(Vec::new, |first| first.trusted.clone());
     let only_for_tests = only_for_tests(&found);
     for (offers, package) in offers::all(&found).into_iter().zip(found) {
-        let files = files_of(files, &packages);
+        let files = files_of(request.files, &packages);
         let Some(sources) = sources(&package.folder, files, err)? else {
             return Ok(None);
         };
@@ -206,14 +229,14 @@ fn compile_files(
         return Ok(None);
     }
     let read = record::sources(&packages);
-    let compilation = asterion_compile::compile_packages(packages);
+    let compilation = asterion_compile::compile_packages(request.library, packages);
     let sources = Sources {
         files: &compilation.files,
         find_node: &|node| compilation.find(node),
     };
     text::show_all(compilation.diagnostics.iter(), &sources, err)?;
     let compiled = Compiled {
-        reached: audit::reached(&compilation, &places, files),
+        reached: audit::reached(&compilation, &places, request.files),
         version: places.first().and_then(|place| place.version.clone()),
         compilation,
         places,
@@ -221,10 +244,10 @@ fn compile_files(
         only_for_tests,
         read,
     };
-    let problems = if mode == Mode::Leave || trust == Trust::Skipped {
+    let problems = if request.mode == Mode::Leave || request.trust == Trust::Skipped {
         Vec::new()
     } else {
-        audit::problems(&compiled, files)
+        audit::problems(&compiled, request.files)
     };
     if compiled.compilation.program.is_some() && !problems.is_empty() {
         reject_problems(target.folder(), problems, err)?;

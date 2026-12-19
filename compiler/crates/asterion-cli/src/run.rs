@@ -8,6 +8,8 @@ use std::process::{Child, Command, ExitCode};
 use std::thread;
 use std::time::Duration;
 
+use asterion_compile::Library;
+
 use crate::disk;
 use crate::program::{self, Wanted};
 
@@ -22,7 +24,7 @@ pub(crate) enum Replace {
 
 /// Runs the program at `path` with `arguments` (PRG-12), and ends with its exit code (PRG-05).
 pub(crate) fn run(path: &Path, arguments: &[String], err: &mut impl Write) -> io::Result<ExitCode> {
-    let compiled = program::compile(path, err)?;
+    let compiled = program::compile(path, &Library::new(), err)?;
     let Some((Some(program), places)) =
         compiled.map(|compiled| (compiled.compilation.program, compiled.places))
     else {

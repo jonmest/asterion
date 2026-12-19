@@ -454,7 +454,7 @@ fn a_type_of_a_dependency_and_a_type_of_an_own_module_are_different() {
         offers: Vec::new(),
         sources: vec![source("lib", "pub type T = { a: i32 }\n")],
     };
-    let compilation = asterion_compile::compile_packages(vec![shop, util]);
+    let compilation = program::compile_packages(vec![shop, util]);
     let problems = program::problems(&compilation);
     let dependency = compilation
         .surface
@@ -544,7 +544,7 @@ fn with_dependency(code: &str, line: &str) -> Surface {
         offers: Vec::new(),
         sources: vec![source("lib", "pub type Money = { cents: i32 }\n")],
     };
-    let compilation = asterion_compile::compile_packages(vec![shop, money]);
+    let compilation = program::compile_packages(vec![shop, money]);
     let problems = program::problems(&compilation);
     compilation
         .surface

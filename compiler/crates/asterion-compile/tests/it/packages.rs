@@ -8,7 +8,7 @@ use crate::program;
 /// package and its dependencies. A dependency for tests ends in ` (tests)`. The first one is the
 /// program. Files start with `//! file: `.
 fn compile(text: &str) -> Compilation {
-    asterion_compile::compile_packages(packages(text))
+    program::compile_packages(packages(text))
 }
 
 fn packages(text: &str) -> Vec<Package> {
@@ -199,7 +199,7 @@ fn an_import_of_a_package_that_is_not_a_dependency_says_which_line_to_add() {
         name: "numbers".to_owned(),
         entry: "numbers = { path = \"../numbers\" }".to_owned(),
     });
-    let compilation = asterion_compile::compile_packages(packages);
+    let compilation = program::compile_packages(packages);
     let notes: Vec<_> = compilation
         .diagnostics
         .iter()

@@ -8,7 +8,7 @@ use asterion_resolve::{PackageId, SourceMap};
 use asterion_span::{Anchor, FileId, SourceFiles, Span, SymbolTable, TextSize, UnorderedMap};
 
 use crate::files::{File, Origin, Package, Source};
-use crate::project::{Link, Project};
+use crate::project::{Link, Prepared, Project};
 use crate::surface::Surface;
 use crate::trust::Audited;
 
@@ -145,13 +145,56 @@ impl Compilation {
     }
 }
 
+/// The standard library after every step that does not depend on the program that uses it: parsed,
+/// with its names resolved, checked, and turned into Core. These steps take most of the time that
+/// a small program needs, so a caller that compiles several programs makes this once and passes it
+/// to each compilation. What a compilation gives never depends on the programs that the same
+/// library was used for before.
+pub struct Library {
+    /// Its names. Each compilation adds those of its program to a copy.
+    symbols: SymbolTable,
+    /// Its files. Those of a program come after them.
+    files: SourceFiles,
+    /// The problems that parsing found.
+    syntax: Diagnostics,
+    /// What the steps made of it, unless it could not be parsed.
+    prepared: Result<Prepared, ErrorReported>,
+}
+
+impl Library {
+    /// Runs the steps on the standard library.
+    #[must_use]
+    pub fn new() -> Self {
+        let symbols = SymbolTable::default();
+        let mut files = SourceFiles::default();
+        let mut syntax = Diagnostics::default();
+        let parsed = parse_library(&symbols, &mut files, &mut syntax);
+        let prepared = parsed.map(|parsed| Prepared::new(&symbols, parsed.prelude, parsed.modules));
+        Self {
+            symbols,
+            files,
+            syntax,
+            prepared,
+        }
+    }
+}
+
+impl Default for Library {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 /// Compiles the files of a program that is one package without dependencies.
 #[must_use]
-pub fn compile(sources: impl IntoIterator<Item = Source>) -> Compilation {
-    compile_packages(vec![Package {
-        sources: sources.into_iter().collect(),
-        ..Package::default()
-    }])
+pub fn compile(library: &Library, sources: impl IntoIterator<Item = Source>) -> Compilation {
+    compile_packages(
+        library,
+        vec![Package {
+            sources: sources.into_iter().collect(),
+            ..Package::default()
+        }],
+    )
 }
 
 /// The standard library that the compiler brings: the path and the text of each module, in a
@@ -163,23 +206,36 @@ pub fn library() -> impl Iterator<Item = (&'static str, &'static str)> {
 /// Compiles a program. The first package is the program itself, and the others are the packages
 /// that it needs.
 #[must_use]
-pub fn compile_packages(packages: Vec<Package>) -> Compilation {
-    let symbols = SymbolTable::default();
-    let mut compilation = Compilation::default();
-    let mut syntax = Diagnostics::default();
-    let project = parse(packages, &symbols, &mut compilation.files, &mut syntax);
+pub fn compile_packages(library: &Library, packages: Vec<Package>) -> Compilation {
+    let symbols = library.symbols.clone();
+    let mut compilation = Compilation {
+        files: library.files.clone(),
+        ..Compilation::default()
+    };
+    let mut syntax = library.syntax.clone();
+    let parsed = library.prepared.as_ref().ok().map(|prepared| {
+        let project = parse(
+            packages,
+            &symbols,
+            prepared,
+            &mut compilation.files,
+            &mut syntax,
+        );
+        (prepared, project)
+    });
     let mut found = vec![syntax];
-    if let Ok(project) = project {
-        if let Some(compiled) = project.compile(&mut found) {
+    if let Some((prepared, Ok(project))) = parsed {
+        if let Some(compiled) = project.compile(prepared, &mut found) {
             compilation.program = Some(compiled.program);
             compilation.surface = Some(compiled.surface);
             compilation.audit = compiled.audit;
             compilation.effects = compiled.effects;
         }
         let modules = project.modules();
-        for file in project.into_files() {
-            compilation.maps.insert(file.id, file.map);
-            let module = modules.path_of(file.id).unwrap_or(file.module);
+        for file in project.files() {
+            compilation.maps.insert(file.id, file.map.clone());
+            let module = modules.path_of(file.id);
+            let module = module.unwrap_or_else(|| file.module.clone());
             compilation.modules.insert(file.id, module);
         }
     }
@@ -189,24 +245,43 @@ pub fn compile_packages(packages: Vec<Package>) -> Compilation {
     compilation
 }
 
-fn parse<'symbols>(
-    packages: Vec<Package>,
-    symbols: &'symbols SymbolTable,
+/// The parsed files of the standard library.
+struct Parsed {
+    prelude: File,
+    /// The other modules.
+    modules: Vec<File>,
+}
+
+/// Parses the standard library.
+fn parse_library(
+    symbols: &SymbolTable,
     files: &mut SourceFiles,
     diagnostics: &mut Diagnostics,
-) -> Result<Project<'symbols>, ErrorReported> {
+) -> Result<Parsed, ErrorReported> {
     let library = |module: &str, text: &str| Source {
         path: format!("{module}.ast"),
         module: module.to_owned(),
         text: text.to_owned(),
         origin: Origin::Source,
     };
-    let mut parse = |source, package| File::parse(source, package, files, symbols, diagnostics);
-    let prelude = parse(library("prelude", PRELUDE), PackageId::LIBRARY)?;
+    let mut parse = |source| File::parse(source, PackageId::LIBRARY, files, symbols, diagnostics);
+    let prelude = parse(library("prelude", PRELUDE))?;
     let modules = LIBRARY
         .iter()
-        .map(|(module, text)| parse(library(module, text), PackageId::LIBRARY));
+        .map(|(module, text)| parse(library(module, text)));
     let modules = modules.collect::<Result<_, _>>()?;
+    Ok(Parsed { prelude, modules })
+}
+
+/// Parses the files of the packages, which come after those of the standard library.
+fn parse<'program>(
+    packages: Vec<Package>,
+    symbols: &'program SymbolTable,
+    library: &'program Prepared,
+    files: &mut SourceFiles,
+    diagnostics: &mut Diagnostics,
+) -> Result<Project<'program>, ErrorReported> {
+    let mut parse = |source, package| File::parse(source, package, files, symbols, diagnostics);
     let mut others = Vec::new();
     let mut links = Vec::new();
     for (index, package) in packages.into_iter().enumerate() {
@@ -225,8 +300,8 @@ fn parse<'symbols>(
     }
     Ok(Project {
         symbols,
-        prelude,
-        library: modules,
+        prelude: &library.prelude,
+        library: &library.modules,
         others,
         packages: links,
     })

@@ -120,6 +120,8 @@ Before a target gets the program, everything that it never uses is removed (`ast
 
 This crate also runs all the steps before it. Code that cannot become Core yet is reported in `code/unsupported.rs`.
 
+The standard library goes through these steps once, as a `Library` that each compilation gets (`project/library.rs`). Only the code of the program goes through them each time: `asterion dev` builds again in a fraction of the time, and a test that compiles many programs shares one `Library`. Two things in a program can change what the checker finds out about the standard library: a trait with a function that has the name of one in a trait of the standard library, and an implementation of a trait of the standard library for a type that is not the program's own, which is an error anyway. The standard library is then checked again together with the program (`project/reuse.rs`), so that the result is always the one that compiling everything at once gives.
+
 **Start reading at:** `asterion-core/src/tree.rs`, then `code/expressions.rs`.
 
 ## Step 5: Turn It Into JavaScript

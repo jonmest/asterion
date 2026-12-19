@@ -1,0 +1,290 @@
+//! A program: all of its files, and the steps after parsing.
+
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet};
+use std::iter;
+
+use asterion_check::Implementations;
+use asterion_core::Program;
+use asterion_diag::Diagnostics;
+use asterion_resolve::{
+    EffectNames, Item, ItemTree, Layer, ModuleScope, Modules, Offer, PackageId,
+};
+use asterion_span::{FileId, ItemId, Symbol, SymbolTable};
+
+use crate::files::{Dependency, File, Origin, Used};
+use crate::project::checking::{self, FindChecked, Known};
+use crate::project::declarations::Resolution;
+use crate::project::reuse::{self, Reuse};
+use crate::project::{Prepared, Resolved};
+use crate::surface::{Surface, View};
+use crate::trust::{self, Audit, Audited};
+use crate::{clashes, start, unused};
+
+/// The files of a program after parsing.
+pub(crate) struct Project<'program> {
+    pub(crate) symbols: &'program SymbolTable,
+    pub(crate) prelude: &'program File,
+    /// The other modules of the standard library.
+    pub(crate) library: &'program [File],
+    /// The files of the program itself, and of the packages that it needs.
+    pub(crate) others: Vec<File>,
+    pub(crate) packages: Vec<Link>,
+}
+
+/// What a package is called, and what it may import.
+pub(crate) struct Link {
+    pub(crate) package: PackageId,
+    pub(crate) name: Option<String>,
+    pub(crate) line: Option<String>,
+    pub(crate) dependencies: Vec<Dependency>,
+    pub(crate) layers: Vec<Layer>,
+    pub(crate) offers: Vec<Offer>,
+}
+
+/// What a project without errors becomes.
+pub(crate) struct Compiled {
+    pub(crate) program: Program,
+    pub(crate) surface: Surface,
+    pub(crate) audit: Vec<Audited>,
+    /// The system effects in the row of `main` (PRG-03).
+    pub(crate) effects: Vec<String>,
+}
+
+impl Project<'_> {
+    /// The names of these packages with the versions that they are compatible with. The program
+    /// itself, the standard library, and packages without a version are left out.
+    fn lines_of(&self, packages: &BTreeSet<PackageId>) -> BTreeMap<String, String> {
+        let all = self.packages.iter();
+        let named = all
+            .filter(|link| link.package != PackageId::PROGRAM && packages.contains(&link.package));
+        let lines = named.filter_map(|link| Some((link.name.clone()?, link.line.clone()?)));
+        lines.collect()
+    }
+
+    /// Runs all steps after parsing. Adds problems to `found`, and returns the program if none of
+    /// them is an error. What `library` found out about the standard library alone is used where
+    /// the program cannot change it.
+    pub(crate) fn compile(
+        &self,
+        library: &Prepared,
+        found: &mut Vec<Diagnostics>,
+    ) -> Option<Compiled> {
+        let modules = self.modules();
+        let tree = |file| &self.file(file).tree;
+        let program = self.names(&modules, &tree);
+        let scopes = self.own_scopes(library, program, found);
+        let resolution = self.resolve_own(library, &scopes, program, found);
+        let standard = library.declarations();
+        let prelude = library.scopes.first();
+        let own = resolution.views(self.others.iter(), &scopes, prelude, self.prelude.id);
+        let declarations: Vec<_> = standard.iter().chain(&own).copied().collect();
+        found.push(unused::parameters(self, &declarations));
+        let signatures = checking::signatures(&declarations);
+        let find = |item| signatures.get(&item).copied();
+        let all = declarations.iter();
+        let all = all.map(|declaration| (declaration.item, declaration.signature));
+        let known = Known {
+            program,
+            signatures: &find,
+            implementations: &Implementations::new(all),
+        };
+        let reuse = reuse::decide(known, &own, &library.trait_functions);
+        let checked = match reuse {
+            Reuse::Checked => {
+                found.extend(library.found.check.iter().cloned());
+                checking::check_code(known, &own, found)
+            }
+            Reuse::Again => checking::check_code(known, &declarations, found),
+        };
+        let checked = |item| checked.get(&item).or_else(|| library.checked.get(&item));
+        let whole = Whole {
+            known,
+            modules: &modules,
+            declarations: &declarations,
+            own: &own,
+            reuse,
+            library,
+            checked: &checked,
+        };
+        self.finish(&whole, found)
+    }
+
+    /// The names that each file outside of the standard library declares and imports.
+    fn own_scopes(
+        &self,
+        library: &Prepared,
+        program: asterion_resolve::Program<'_>,
+        found: &mut Vec<Diagnostics>,
+    ) -> Vec<ModuleScope> {
+        found.push(clashes::of(self));
+        found.push(asterion_resolve::import_cycles(&program));
+        found.extend(library.found.scopes.iter().cloned());
+        self.scopes(self.others.iter(), program, found)
+    }
+
+    /// Resolves the files outside of the standard library, whose names are `scopes`.
+    fn resolve_own<'names>(
+        &self,
+        library: &'names Prepared,
+        scopes: &'names [ModuleScope],
+        program: asterion_resolve::Program<'names>,
+        found: &mut Vec<Diagnostics>,
+    ) -> Resolution {
+        found.extend(library.found.resolve.iter().cloned());
+        let prelude = library.scopes.first();
+        let (mut resolution, problems) = self.resolve(self.others.iter(), scopes, prelude, program);
+        found.extend(problems);
+        // A name for several effects is replaced by its effects everywhere (EFF-37).
+        let all = library
+            .resolution
+            .signatures()
+            .chain(resolution.signatures());
+        let names = EffectNames::new(all);
+        resolution.expand(&names);
+        resolution
+    }
+
+    /// The steps after checking each declaration.
+    fn finish(&self, whole: &Whole<'_>, found: &mut Vec<Diagnostics>) -> Option<Compiled> {
+        let Whole { known, .. } = *whole;
+        checking::check_together(known, whole.declarations, whole.checked, found);
+        let context = known.context(whole.declarations.last()?);
+        let main = start::check(&context, found);
+        if checking::has_errors(found) {
+            return None;
+        }
+        let mut surface = self.surface(whole);
+        let all = whole.declarations.iter();
+        let all = all.map(|declaration| (declaration.item, declaration.signature));
+        let Audit { own, audit } = trust::audit(self, whole.modules, &context, all);
+        surface.system_effects = own;
+        let effects = main
+            .as_ref()
+            .map(|main| trust::of_main(self, &context, main.function()));
+        let main = main.and_then(|main| start::lower(self, &main, &context, found));
+        let mut program = self.lower_all(whole, found);
+        program.main = main;
+        program.async_effect = context.async_effect();
+        program.waiting_effects = start::waiting_effects(&program, &context);
+        (!checking::has_errors(found)).then_some(Compiled {
+            program,
+            surface,
+            audit,
+            effects: effects.unwrap_or_default(),
+        })
+    }
+
+    /// What other packages can see of the program (PKG-14).
+    fn surface(&self, whole: &Whole<'_>) -> Surface {
+        let named = RefCell::default();
+        let view = View {
+            project: self,
+            named: &named,
+            modules: whole.modules,
+            signatures: &|item| (whole.known.signatures)(item),
+        };
+        let mut surface = Surface::default();
+        for declaration in whole.declarations {
+            view.add(declaration.item, declaration.signature, &mut surface);
+        }
+        surface.dependencies = self.lines_of(&named.take());
+        surface
+    }
+
+    /// Turns all declarations into Core, and runs the steps that look at all of it.
+    fn lower_all(&self, whole: &Whole<'_>, found: &mut Vec<Diagnostics>) -> Program {
+        let mut program = Program::default();
+        let problems = match whole.reuse {
+            Reuse::Checked => {
+                found.extend(whole.library.found.lower.iter().cloned());
+                program.clone_from(&whole.library.program);
+                self.lower(whole.known, whole.own, whole.checked, &mut program)
+            }
+            Reuse::Again => {
+                self.lower(whole.known, whole.declarations, whole.checked, &mut program)
+            }
+        };
+        found.extend(problems);
+        program.with_ordered_values().with_arrays_changed_in_place()
+    }
+
+    /// Which module is where, and which package may import which.
+    pub(crate) fn modules(&self) -> Modules {
+        let mut modules = Modules::default();
+        for file in self.others.iter().chain(self.library) {
+            match file.origin {
+                Origin::Source => modules.insert_into(file.package, file.module.clone(), file.id),
+                Origin::Tests => {
+                    modules.insert_test_into(file.package, file.module.clone(), file.id)
+                }
+            };
+        }
+        modules.add_to_library(self.prelude.id);
+        for link in &self.packages {
+            if let Some(name) = &link.name {
+                modules.name(link.package, name.clone());
+            }
+            if !link.layers.is_empty() {
+                modules.set_layers(link.package, link.layers.clone());
+            }
+            modules.offer(link.package, &link.offers);
+            for dependency in &link.dependencies {
+                let on = PackageId::at(dependency.package);
+                let name = dependency.name.clone();
+                match dependency.used {
+                    Used::Everywhere => modules.depend(link.package, name, on),
+                    Used::InTests => modules.depend_for_tests(link.package, name, on),
+                }
+            }
+        }
+        modules
+    }
+
+    /// The text of a name.
+    pub(crate) fn text(&self, symbol: Symbol) -> String {
+        self.symbols.text(symbol)
+    }
+
+    /// Looks up a declaration.
+    pub(crate) fn item(&self, id: ItemId) -> Option<&Item> {
+        self.file(id.file).tree.item(id)
+    }
+
+    /// What every step needs to know about the names of the whole program.
+    pub(crate) fn names<'program>(
+        &'program self,
+        modules: &'program Modules,
+        trees: &'program dyn Fn(FileId) -> &'program ItemTree,
+    ) -> asterion_resolve::Program<'program> {
+        asterion_resolve::Program {
+            symbols: self.symbols,
+            modules,
+            trees,
+        }
+    }
+
+    /// All files, those of the standard library first.
+    pub(crate) fn files(&self) -> impl Iterator<Item = &File> {
+        let library = iter::once(self.prelude).chain(self.library);
+        library.chain(&self.others)
+    }
+
+    pub(crate) fn file(&self, id: FileId) -> &File {
+        let mut files = self.others.iter().chain(self.library);
+        files.find(|file| file.id == id).unwrap_or(self.prelude)
+    }
+}
+
+/// What the steps after checking need to know about the whole program.
+struct Whole<'program> {
+    known: Known<'program>,
+    modules: &'program Modules,
+    /// All declarations, those of the standard library first.
+    declarations: &'program [Resolved<'program>],
+    /// Those outside of the standard library.
+    own: &'program [Resolved<'program>],
+    reuse: Reuse,
+    library: &'program Prepared,
+    checked: &'program FindChecked<'program>,
+}

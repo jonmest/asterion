@@ -1,0 +1,170 @@
+//! Turns the checked declarations into Core.
+
+use asterion_check::{ClauseTypes, Context, Need};
+use asterion_core::{Foreign, Function, Program, Test};
+use asterion_diag::Diagnostics;
+use asterion_resolve as resolve;
+use asterion_resolve::{Generic, ItemKind, PackageId, Signature, SignatureKind};
+
+use crate::code::lowering;
+use crate::code::lowering::Code;
+use crate::code::{traits, types, unsupported};
+use crate::project::checking::{FindChecked, Known};
+use crate::project::{Project, Resolved};
+
+impl Project<'_> {
+    /// Turns declarations into Core, and adds them to `program`. Returns the problems with them.
+    pub(crate) fn lower<'program>(
+        &self,
+        known: Known<'program>,
+        declarations: &[Resolved<'program>],
+        checked: &FindChecked<'program>,
+        program: &mut Program,
+    ) -> Vec<Diagnostics> {
+        let mut found = Vec::new();
+        for declaration in declarations {
+            let (id, signature) = (declaration.item, declaration.signature);
+            let context = known.context(declaration);
+            if let SignatureKind::Trait(declared) = &signature.kind {
+                match traits::declared(self, id, declared, &context) {
+                    Ok(declared) => program.traits.push(declared),
+                    Err(problems) => found.extend(problems),
+                }
+            }
+            if let SignatureKind::Impl(_) = &signature.kind {
+                match traits::implementation(self, id, signature, &context) {
+                    Ok(implementation) => program.implementations.push(implementation),
+                    Err(problems) => found.push(problems),
+                }
+            }
+            program.foreign.extend(self.foreign(declaration, &context));
+            let (Some(body), Some(checked)) = (declaration.body, checked(id)) else {
+                continue;
+            };
+            let needs = asterion_check::needs(id, signature, &context);
+            let clauses = asterion_check::needs_of_clauses(&checked.clause_types, &context);
+            let all_needs: Vec<Need> = needs.iter().copied().chain(clauses).collect();
+            let generics = self.with_clause_types(signature, &checked.clause_types);
+            let code = Code {
+                item: id,
+                project: self,
+                generics: &generics,
+                context: &context,
+                needs: &all_needs,
+                body,
+                checked,
+            };
+            let Some(body) = lower_code(code, &mut found) else {
+                continue;
+            };
+            self.add_code(declaration, &needs, body, program);
+        }
+        found
+    }
+
+    /// The function of foreign code that this declares.
+    fn foreign(&self, declaration: &Resolved<'_>, context: &Context<'_>) -> Option<Foreign> {
+        let id = declaration.item;
+        let SignatureKind::Function(function) = &declaration.signature.kind else {
+            return None;
+        };
+        let kind = &self.item(id)?.kind;
+        let ItemKind::ExternFunction(resolve::Foreign::JavaScript(Some(file))) = kind else {
+            return None;
+        };
+        let file = file.strip_prefix("./").unwrap_or(file);
+        let folder = declaration.module.rsplit_once('/');
+        let text = |name| self.text(name);
+        let shapes = asterion_check::shapes_of_foreign(id, declaration.signature, context);
+        // Without them, the declaration has a mistake, and the program is not built.
+        let shapes = shapes
+            .unwrap_or_else(|| asterion_check::ForeignShapes::unchecked(function.parameters.len()));
+        let all = |shapes: &[asterion_check::Shape]| {
+            let shapes = shapes.iter().map(|shape| types::shape(shape, &text));
+            shapes.collect::<Vec<_>>()
+        };
+        let (parameters, defined) = (all(&shapes.parameters), all(&shapes.defined));
+        let result = types::shape(&shapes.result, &text);
+        let package = self.file(id.file).package;
+        let mut packages = self.packages.iter();
+        Some(Foreign {
+            id,
+            package: (packages.position(|link| link.package == package)).unwrap_or_default(),
+            name: self.text(id.name),
+            file: folder.map_or(file.to_owned(), |(folder, _)| format!("{folder}/{file}")),
+            parameters,
+            result,
+            defined,
+            waits: shapes.waits,
+        })
+    }
+
+    /// A declaration's type parameters, and those of its clauses under new names: `T$2` (EFF-02).
+    fn with_clause_types(&self, signature: &Signature, clauses: &[ClauseTypes]) -> Vec<Generic> {
+        let mut generics = signature.generics.clone();
+        for clause in clauses {
+            for (position, generic) in (clause.first..).zip(&clause.generics) {
+                let name = format!("{}${position}", self.text(generic.name));
+                generics.push(Generic {
+                    name: self.symbols.intern(&name),
+                    ..generic.clone()
+                });
+            }
+        }
+        generics
+    }
+
+    /// Adds a function or test.
+    fn add_code(
+        &self,
+        declaration: &Resolved<'_>,
+        needs: &[Need],
+        body: asterion_core::Body,
+        program: &mut Program,
+    ) {
+        let (id, signature) = (declaration.item, declaration.signature);
+        let name = self.text(id.name);
+        if signature.kind == SignatureKind::Test {
+            // The tests of a dependency are not those of the program (PKG-06).
+            if self.file(id.file).package != PackageId::PROGRAM {
+                return;
+            }
+            program.tests.push(Test {
+                module: declaration.module.to_owned(),
+                name: test_name(&name).to_owned(),
+                body,
+            });
+            return;
+        }
+        if let SignatureKind::Const(_) = signature.kind {
+            program.values.push(id);
+        }
+        let generics = signature.generics.iter();
+        program.functions.push(Function {
+            id,
+            name,
+            type_parameters: generics.map(|generic| self.text(generic.name)).collect(),
+            outer: signature.enclosing.map_or(0, |around| around.generics),
+            needs: traits::needs(needs),
+            body,
+        });
+    }
+}
+
+/// Turns the code of a function or test into Core, unless there is something that is not supported.
+fn lower_code(code: Code<'_, '_>, found: &mut Vec<Diagnostics>) -> Option<asterion_core::Body> {
+    let mut problems = unsupported::check(&code);
+    let is_supported = problems.is_empty();
+    let body = is_supported.then(|| lowering::body(code, &mut problems));
+    found.push(problems);
+    body?.ok()
+}
+
+/// The text between the quotes of `test "name"`, which identifies a test.
+fn test_name(identity: &str) -> &str {
+    let quoted = identity.strip_prefix("test ").unwrap_or(identity);
+    let inside = quoted
+        .strip_prefix('"')
+        .and_then(|name| name.strip_suffix('"'));
+    inside.unwrap_or(quoted)
+}

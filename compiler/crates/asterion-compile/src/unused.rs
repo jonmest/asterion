@@ -14,8 +14,7 @@ pub(crate) fn parameters(project: &Project<'_>, declarations: &[Resolved<'_>]) -
     let mut diagnostics = Diagnostics::default();
     let values = used_as_values(declarations);
     let all = declarations.iter();
-    let with_code =
-        all.filter_map(|declaration| Some((declaration.item, declaration.body.as_ref()?)));
+    let with_code = all.filter_map(|declaration| Some((declaration.item, declaration.body?)));
     for (item, body) in with_code {
         let is_function = project
             .item(item)
@@ -49,7 +48,7 @@ fn used_as_values(declarations: &[Resolved<'_>]) -> UnorderedSet<ItemId> {
     let mut values = UnorderedSet::default();
     let bodies = declarations
         .iter()
-        .filter_map(|declaration| declaration.body.as_ref());
+        .filter_map(|declaration| declaration.body);
     for body in bodies {
         let mut called = UnorderedSet::default();
         for (_, expr) in body.expressions.iter() {

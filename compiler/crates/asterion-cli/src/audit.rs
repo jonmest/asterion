@@ -4,7 +4,7 @@ use std::io::{self, Write};
 use std::path::Path;
 use std::process::ExitCode;
 
-use asterion_compile::{Audited, Compilation, Entry, Program, ReachedFrom};
+use asterion_compile::{Audited, Compilation, Entry, Library, Program, ReachedFrom};
 use asterion_span::ItemId;
 
 use crate::packages;
@@ -28,8 +28,13 @@ pub(crate) struct Used {
 /// Lists each dependency of the program at `path` with the system effects that its public
 /// functions use, and whether it contains `extern` declarations, and whether `main` reaches one
 /// (PKG-12).
-pub(crate) fn run(path: &Path, out: &mut impl Write, err: &mut impl Write) -> io::Result<ExitCode> {
-    let Some(compiled) = program::compile_for_audit(path, err)? else {
+pub(crate) fn run(
+    path: &Path,
+    library: &Library,
+    out: &mut impl Write,
+    err: &mut impl Write,
+) -> io::Result<ExitCode> {
+    let Some(compiled) = program::compile_for_audit(path, library, err)? else {
         return Ok(ExitCode::FAILURE);
     };
     if compiled.compilation.program.is_none() {

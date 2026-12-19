@@ -20,6 +20,7 @@ use std::io::{self, StderrLock, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use asterion_compile::Library;
 use clap::{Arg, ArgAction, ArgMatches, Command, value_parser};
 
 use crate::packages::new::{self, Kind};
@@ -46,17 +47,21 @@ fn main() -> io::Result<ExitCode> {
     }
     if let Some(("audit", arguments)) = matches.subcommand() {
         let out = &mut io::stdout().lock();
-        return each(program_path(arguments), Heading::Output, |path, _, err| {
-            audit::run(path, out, err)
-        });
+        return each(
+            program_path(arguments),
+            Heading::Output,
+            |path, std, _, err| audit::run(path, std, out, err),
+        );
     }
     if let Some(("dev", arguments)) = matches.subcommand() {
         return dev(arguments);
     }
     if let Some(("build", arguments)) = matches.subcommand() {
-        return each(program_path(arguments), Heading::Errors, |path, _, err| {
-            build::run(path, err)
-        });
+        return each(
+            program_path(arguments),
+            Heading::Errors,
+            |path, std, _, err| build::run(path, std, err),
+        );
     }
     if let Some(("run", arguments)) = matches.subcommand() {
         let passed = arguments.get_many::<String>("arguments");
@@ -64,17 +69,7 @@ fn main() -> io::Result<ExitCode> {
         return run::run(program_path(arguments), &passed, &mut io::stderr().lock());
     }
     if let Some(("publish", arguments)) = matches.subcommand() {
-        let earlier = arguments.get_one::<PathBuf>("against");
-        let err = &mut io::stderr().lock();
-        return match earlier.filter(|_| arguments.get_flag("check")) {
-            Some(earlier) => publish::check(
-                program_path(arguments),
-                earlier,
-                &mut io::stdout().lock(),
-                err,
-            ),
-            None => publish::not_yet(err),
-        };
+        return publish(arguments);
     }
     if let Some(("test", arguments)) = matches.subcommand() {
         return each(program_path(arguments), Heading::Output, test::run);
@@ -111,6 +106,21 @@ fn start(matches: &ArgMatches) -> io::Result<Option<ExitCode>> {
     }
 }
 
+/// Runs `asterion publish`, which can only compare versions so far.
+fn publish(arguments: &ArgMatches) -> io::Result<ExitCode> {
+    let earlier = arguments.get_one::<PathBuf>("against");
+    let err = &mut io::stderr().lock();
+    match earlier.filter(|_| arguments.get_flag("check")) {
+        Some(earlier) => publish::check(
+            program_path(arguments),
+            earlier,
+            &mut io::stdout().lock(),
+            err,
+        ),
+        None => publish::not_yet(err),
+    }
+}
+
 /// Runs `asterion dev` (PKG-22).
 fn dev(arguments: &ArgMatches) -> io::Result<ExitCode> {
     let options = build::dev::Options {
@@ -136,7 +146,7 @@ enum Heading {
 fn each(
     path: &Path,
     heading: Heading,
-    mut run: impl FnMut(&Path, Replace, &mut StderrLock<'static>) -> io::Result<ExitCode>,
+    mut run: impl FnMut(&Path, &Library, Replace, &mut StderrLock<'static>) -> io::Result<ExitCode>,
 ) -> io::Result<ExitCode> {
     let err = &mut io::stderr().lock();
     let programs = match workspace::programs(path) {
@@ -147,6 +157,8 @@ fn each(
         }
     };
     let is_workspace = programs.first().is_some_and(|program| program != path);
+    // The programs of a workspace share the standard library.
+    let library = Library::new();
     let mut all = ExitCode::SUCCESS;
     for (index, program) in programs.iter().enumerate() {
         let replace = if index + 1 == programs.len() && all == ExitCode::SUCCESS {
@@ -163,7 +175,7 @@ fn each(
                 out.flush()?;
             }
         }
-        let code = run(program, replace, err)?;
+        let code = run(program, &library, replace, err)?;
         // The first failure is the one that the command ends with.
         if all == ExitCode::SUCCESS {
             all = code;
