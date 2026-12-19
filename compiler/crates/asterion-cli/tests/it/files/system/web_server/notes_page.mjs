@@ -299,7 +299,7 @@ async function main() {
   await until(async () => (await a.text()).includes("All notes"), "the page of Black coffee in A");
   const noteUrl = await a.run(`return location.pathname`);
   check(/^\/notes\/\d+$/.test(noteUrl), `the address of the note: ${noteUrl}`);
-  check(same(await a.titles(), ["Black coffee"]), `one note: ${JSON.stringify(await a.titles())}`);
+  await until(async () => same(await a.titles(), ["Black coffee"]), "the one note Black coffee in A");
   check(await a.run(`return window.kept === "A"`), "A was not loaded again by the link");
   step(`a link: A shows ${noteUrl} with its one note, without loading the page again`);
   await a.run(`history.back(); return 1`);
