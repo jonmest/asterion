@@ -12,35 +12,14 @@ use crate::lower::context::Context;
 use crate::lower::effects::exits::{Exit, Handled};
 use crate::lower::function::{Lowering, Valued};
 use crate::lower::types;
-use crate::problem::{Feature, Lowered, Problem};
+use crate::problem::{Lowered, Problem};
 use crate::tree::{
     Block, Class, Convention, Function, FunctionId, Local, LocalId, Statement, Value,
 };
 
 impl Lowering<'_, '_> {
-    /// The handlers for a call with these effects: those that the function got, or a new object
-    /// with the handlers of `try` and `handle` around the call in place of those.
-    pub(crate) fn handlers_for(&mut self, effects: &Effects) -> Lowered<LocalId> {
-        if effects.handlers.is_empty() {
-            return self.handlers.ok_or(Problem::Broken(
-                "a call with effects in a function without them",
-            ));
-        }
-        let row = types::effects_of(&effects.row)?;
-        if row.iter().any(|effect| matches!(effect, Ty::Parameter(_))) {
-            return Err(Problem::NotYet(Feature::HiddenEffects));
-        }
-        let mut fields = Vec::new();
-        for effect in row {
-            let key = self.context.effect_key(effect)?;
-            fields.push(self.local_value("key", Class::Number, Value::Static(key))?);
-            fields.push(self.handler_of(effects, effect)?);
-        }
-        self.local_value("handlers", Class::Object, Value::New { tag: 0, fields })
-    }
-
     /// The handler of one effect of a call or an operation.
-    fn handler_of(&mut self, effects: &Effects, effect: &Ty) -> Lowered<LocalId> {
+    pub(crate) fn handler_of(&mut self, effects: &Effects, effect: &Ty) -> Lowered<LocalId> {
         let body = self.body;
         let mut caught = effects.handlers.iter();
         if let Some(variable) = caught.find(|variable| body.variables[**variable].ty == *effect) {

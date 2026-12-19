@@ -9,6 +9,7 @@
 
 use asterion_core::{Effects, Expr, ExprId, Handler, Return, Ty, Used, VariableId};
 
+use crate::lower::effects::Marked;
 use crate::lower::function::{Lowering, Valued};
 use crate::lower::types::{self, TypeScope};
 use crate::problem::{Feature, Lowered, Problem};
@@ -31,8 +32,8 @@ impl Lowering<'_, '_> {
         let mut all = self.hidden_arguments(used, &code.type_parameters)?;
         let has_effects = !types::effects_of(&code.body.effects)?.is_empty();
         if has_effects {
-            // A row variable of the function can stand for no effects at all.
-            all.push(self.handlers_or_zero(effects)?);
+            let marks = self.marks_for(used, code)?;
+            all.push(self.handlers_with(effects, marks)?);
         }
         for argument in arguments {
             all.push(self.expression(*argument)?.local);
@@ -120,12 +121,19 @@ impl Lowering<'_, '_> {
         Ok(hidden)
     }
 
-    /// The handlers for a call of a closure: those that the function got, or zero.
+    /// The handlers for a call of a closure.
     fn handlers_or_zero(&mut self, effects: &Effects) -> Lowered<LocalId> {
-        if types::effects_of(&effects.row)?.is_empty() {
-            return Ok(self.number(Ty::Unit, 0)?.local);
+        self.handlers_with(effects, Vec::new())
+    }
+
+    /// The handlers for a call. A row variable of the function can stand for no effects at all:
+    /// then it gets an object without handlers.
+    fn handlers_with(&mut self, effects: &Effects, marks: Vec<Marked>) -> Lowered<LocalId> {
+        if types::effects_of(&effects.row)?.is_empty() && marks.is_empty() {
+            let empty = self.context.empty_variant(0)?;
+            return self.local_value("handlers", Class::Object, Value::Static(empty));
         }
-        self.handlers_for(effects)
+        self.handlers_for(effects, marks)
     }
 
     /// Checks the stop signal of a call of a closure, if it has effects.

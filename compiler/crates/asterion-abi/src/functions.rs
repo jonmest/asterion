@@ -28,6 +28,9 @@ macro_rules! with_runtime_functions {
             fn ast_make_static(object) -> Nothing = MakeStatic;
             /// The handler for the effect with the key, among the handlers that a function got.
             fn ast_handler(handlers, key) -> Word = Handler;
+            /// The handlers of a row variable of a function, which are under its key among the
+            /// handlers, or else the handlers themselves (EFF-30).
+            fn ast_row_handlers(handlers, key) -> Word = RowHandlers;
             /// Writes text and a line break to standard output.
             fn ast_print_line(text) -> Nothing = PrintLine;
             /// Writes text to standard output.
