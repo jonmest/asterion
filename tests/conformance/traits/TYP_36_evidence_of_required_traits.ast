@@ -1,0 +1,69 @@
+// Evidence for a trait carries the evidence for the traits that it requires, also when it is made
+// while the program runs, from the evidence for the type parameters of an implementation.
+
+trait Size { fn size(self) -> i32 }
+
+trait Weight: Size {
+  fn weight(self) -> i32 { self.size() * 10 }
+}
+
+trait Cost: Weight {
+  fn cost(self) -> i32 { self.weight() + self.size() }
+}
+
+trait Heavy: Cost {}
+
+type Crate = { side: i32 }
+
+impl Size for Crate { fn size(self) -> i32 { self.side } }
+impl Weight for Crate {}
+impl Cost for Crate {}
+impl Heavy for Crate {}
+
+type Pair[T] = { left: T, right: T }
+
+impl[T: Size] Size for Pair[T] { fn size(self) -> i32 { self.left.size() + self.right.size() } }
+impl[T: Weight] Weight for Pair[T] { fn weight(self) -> i32 { self.left.weight() + 1 } }
+impl[T: Cost] Cost for Pair[T] {}
+impl[T: Heavy] Heavy for Pair[T] {}
+
+fn size_of[T: Size](value: T) -> i32 { value.size() }
+fn through[T: Heavy](value: T) -> i32 { size_of(value) + value.cost() }
+fn paired[T: Heavy](value: T) -> i32 { through(Pair { left: value, right: value }) }
+
+test "a bound reaches the traits that its trait requires" {
+  assert(through(Crate { side: 2 }) == 24)
+}
+
+test "evidence made from a type parameter carries the required traits" {
+  assert(paired(Crate { side: 1 }) == 15)
+  assert(paired(Pair { left: Crate { side: 1 }, right: Crate { side: 2 } }) == 24)
+}
+
+fn apply[A, B](value: A, function: fn(A) -> B) -> B { function(value) }
+
+fn weight_of[T: Heavy]() -> fn(T) -> i32 { T.weight }
+
+test "functions of traits of made evidence are values" {
+  assert(apply(Pair { left: Crate { side: 3 }, right: Crate { side: 4 } }, weight_of()) == 31)
+}
+
+trait Label { fn label[S: Size](self, other: S) -> String }
+
+impl Label for Bool {
+  fn label[S: Size](self, other: S) -> String { if self { "${other.size()}" } else { "none" } }
+}
+
+impl[T: Label] Label for Pair[T] {
+  fn label[S: Size](self, other: S) -> String {
+    "${self.left.label(other)}/${self.right.label(other)}"
+  }
+}
+
+fn labels[T: Label, S: Heavy](value: T, other: S) -> String {
+  value.label(Pair { left: other, right: other })
+}
+
+test "functions of traits with type parameters of their own" {
+  assert(labels(Pair { left: true, right: false }, Crate { side: 5 }) == "10/none")
+}

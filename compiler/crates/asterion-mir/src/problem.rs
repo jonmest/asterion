@@ -26,10 +26,6 @@ pub enum Feature {
     EffectOfTypeParameter,
     /// A built-in function.
     BuiltIn(String),
-    /// An implementation with type parameters, or with functions from other implementations.
-    GenericImplementation,
-    /// A function of a trait with type parameters of its own.
-    GenericTraitFunction,
     /// A type that an implementation chooses (TYP-34).
     AssociatedType,
     /// An object with more than 64 fields.
@@ -40,7 +36,7 @@ pub enum Feature {
     ListLiteral,
     /// A closure that uses a variable from outside that can change (MODE-20).
     SharedVariable,
-    /// Traits that other traits require (TYP-36).
+    /// Evidence of a trait that the own implementation requires (TYP-36).
     RequiredTrait,
     /// Foreign code (FFI-01).
     ForeignCode,
@@ -68,8 +64,6 @@ impl fmt::Display for Feature {
             Feature::SystemEffect(name) => return write!(formatter, "the effect `{name}`"),
             Feature::EffectOfTypeParameter => "effects whose type depends on a type parameter",
             Feature::BuiltIn(name) => return write!(formatter, "the built-in function `{name}`"),
-            Feature::GenericImplementation => "implementations with type parameters",
-            Feature::GenericTraitFunction => "functions of traits with type parameters",
             Feature::AssociatedType => "types that implementations choose",
             Feature::LargeObject => "values with more than 64 fields",
             Feature::ArrayPattern => "patterns of arrays",

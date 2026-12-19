@@ -6,6 +6,7 @@ use asterion_core::{
 use asterion_core::{Function as CoreFunction, Program as CoreProgram};
 use asterion_span::{ItemId, UnorderedMap};
 
+use crate::lower::evidence::objects::{Entry, Made};
 use crate::problem::{Feature, Lowered, Problem};
 use crate::tree::{Function, FunctionId, GlobalId, Static, StaticId};
 
@@ -31,8 +32,12 @@ pub(crate) struct Context<'core> {
     globals: UnorderedMap<ItemId, GlobalId>,
     /// Text that is already a static object.
     texts: UnorderedMap<String, StaticId>,
-    /// The static object of each implementation without type parameters, once it is made.
-    pub(crate) evidence: UnorderedMap<ItemId, StaticId>,
+    /// The static objects of evidence that is known before the program runs, once they are made.
+    pub(crate) evidence: Vec<Made>,
+    /// The static closure of each function of an implementation, once it is made.
+    pub(crate) members: UnorderedMap<Entry, StaticId>,
+    /// The function for each function of a trait as a value.
+    pub(crate) member_adapters: UnorderedMap<Adapter, FunctionId>,
     /// The function for each function as a value, by the number of values that it captures.
     pub(crate) adapters: UnorderedMap<Adapter, FunctionId>,
     /// The functions of the program. Those of Core come first, in their order.
@@ -57,7 +62,9 @@ impl<'core> Context<'core> {
             implementations: UnorderedMap::default(),
             globals: UnorderedMap::default(),
             texts: UnorderedMap::default(),
-            evidence: UnorderedMap::default(),
+            evidence: Vec::new(),
+            members: UnorderedMap::default(),
+            member_adapters: UnorderedMap::default(),
             adapters: UnorderedMap::default(),
             output: Vec::new(),
             statics: Vec::new(),
@@ -138,6 +145,12 @@ impl<'core> Context<'core> {
     pub(crate) fn effect(&self, id: ItemId) -> Lowered<&'core EffectDeclaration> {
         let found = self.effects.get(&id).copied();
         found.ok_or(Problem::Broken("an effect has no declaration"))
+    }
+
+    /// A trait.
+    pub(crate) fn traited(&self, id: ItemId) -> Lowered<&'core Trait> {
+        let found = self.traits.get(&id).copied();
+        found.ok_or(Problem::Broken("a trait does not exist"))
     }
 
     /// An implementation.

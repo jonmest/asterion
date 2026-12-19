@@ -1,8 +1,8 @@
-//! Objects and functions that the program needs once: functions as values, evidence for
-//! implementations without type parameters, and the handlers of the system.
+//! Objects and functions that the program needs once: functions as values, and the handlers of the
+//! system.
 
 use asterion_abi::{Kind, RuntimeFunction};
-use asterion_core::{Evidence, Trait, Ty};
+use asterion_core::Ty;
 use asterion_span::ItemId;
 
 use crate::lower::context::{Adapter, Context};
@@ -19,21 +19,7 @@ const CONSOLE: [(&str, RuntimeFunction); 2] = [
     ("print_line", RuntimeFunction::PrintLine),
 ];
 
-impl<'core> Context<'core> {
-    /// The trait of a function of a trait, and the position of the function in it.
-    pub(crate) fn member(&self, function: ItemId) -> Lowered<(&'core Trait, usize)> {
-        for declared in &self.core.traits {
-            let position = declared
-                .functions
-                .iter()
-                .position(|wanted| wanted.id == function);
-            if let Some(position) = position {
-                return Ok((declared, position));
-            }
-        }
-        Err(Problem::Broken("a function of a trait that does not exist"))
-    }
-
+impl Context<'_> {
     /// A function that calls a function of the program, for its value: it gets itself, the
     /// handlers, and the parameters, and passes on the first `hidden` values that it captured.
     pub(crate) fn adapter(&mut self, target: ItemId, hidden: usize) -> Lowered<FunctionId> {
@@ -100,52 +86,6 @@ impl<'core> Context<'core> {
             tag: 0,
             fields: vec![StaticField::Code(function)],
         })
-    }
-
-    /// The object for an implementation without type parameters: a closure for each function of
-    /// the trait, in the order of the trait, and then the objects of the traits it requires.
-    pub(crate) fn static_evidence(&mut self, id: ItemId) -> Lowered<StaticId> {
-        if let Some(found) = self.evidence.get(&id) {
-            return Ok(*found);
-        }
-        let implementation = self.implementation(id)?;
-        if !implementation.type_parameters.is_empty() || !implementation.needs.is_empty() {
-            return Err(Problem::NotYet(Feature::GenericImplementation));
-        }
-        let mut members = Vec::new();
-        for member in &implementation.functions {
-            let (_, position) = self.member(member.wanted)?;
-            let used = &member.used;
-            let is_plain = used.member.is_none() && used.types.is_empty();
-            if !is_plain || !used.evidence.is_empty() {
-                return Err(Problem::NotYet(Feature::GenericImplementation));
-            }
-            let adapter = self.adapter(used.function, 0)?;
-            members.push((position, StaticField::Static(self.static_closure(adapter)?)));
-        }
-        members.sort_by_key(|(position, _)| *position);
-        let mut fields: Vec<_> = members.into_iter().map(|(_, field)| field).collect();
-        for required in &implementation.required {
-            let Evidence::Implementation {
-                id,
-                types,
-                evidence,
-            } = &required.evidence
-            else {
-                return Err(Problem::NotYet(Feature::RequiredTrait));
-            };
-            if !types.is_empty() || !evidence.is_empty() {
-                return Err(Problem::NotYet(Feature::RequiredTrait));
-            }
-            fields.push(StaticField::Static(self.static_evidence(*id)?));
-        }
-        let object = self.add_static(Static::Object {
-            kind: Kind::Fields,
-            tag: 0,
-            fields,
-        })?;
-        self.evidence.insert(id, object);
-        Ok(object)
     }
 
     /// The text that finds the handler of an effect.
@@ -259,7 +199,7 @@ impl<'core> Context<'core> {
 }
 
 /// Whether a type mentions a type parameter.
-fn has_parameter(ty: &Ty) -> bool {
+pub(crate) fn has_parameter(ty: &Ty) -> bool {
     match ty {
         Ty::Parameter(_) | Ty::Associated(_) => true,
         Ty::Named { arguments, .. } | Ty::Effect { arguments, .. } => {

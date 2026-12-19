@@ -1,7 +1,7 @@
 //! What the lowering of one function keeps track of.
 
 use asterion_core::{Body, LoopId, Ty, VariableId};
-use asterion_span::UnorderedMap;
+use asterion_span::{ItemId, UnorderedMap};
 
 use crate::lower::context::Context;
 use crate::lower::types::TypeScope;
@@ -37,6 +37,8 @@ pub(crate) struct Lowering<'context, 'core> {
     pub(crate) scope: TypeScope,
     /// The evidence that the function gets, in the order of its needs.
     pub(crate) evidence: Vec<LocalId>,
+    /// The trait of each evidence.
+    pub(crate) needs: Vec<ItemId>,
     /// The handlers of its effects, if it has any.
     pub(crate) handlers: Option<LocalId>,
 }
@@ -54,6 +56,7 @@ impl<'context, 'core> Lowering<'context, 'core> {
             labels: 0,
             scope: TypeScope::default(),
             evidence: Vec::new(),
+            needs: Vec::new(),
             handlers: None,
         }
     }

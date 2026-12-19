@@ -1,4 +1,5 @@
-//! Lowers calls, functions as values, closures, evidence, and operations of effects.
+//! Lowers calls, functions as values, closures, and operations of effects. Evidence is in
+//! `evidence`.
 //!
 //! A function of the program gets, in this order: a word with a bit for each type parameter that
 //! says whether it stands for objects (if it has type parameters), the evidence for its needs, the
@@ -6,7 +7,7 @@
 //! function as a value, gets itself, then handlers (zero if it has no effects), then its
 //! parameters.
 
-use asterion_core::{Effects, Evidence, Expr, ExprId, Handler, Return, Ty, Used, VariableId};
+use asterion_core::{Effects, Expr, ExprId, Handler, Return, Ty, Used, VariableId};
 
 use crate::lower::context::Context;
 use crate::lower::function::{Lowering, Valued};
@@ -48,22 +49,13 @@ impl Lowering<'_, '_> {
         arguments: &[ExprId],
         effects: &Effects,
     ) -> Lowered<Valued> {
-        let (traited, position) = self.context.member(used.function)?;
-        let wanted = traited
-            .functions
-            .get(position)
-            .ok_or(Problem::Broken("no member"))?;
-        if wanted.type_parameters.len() > 1 || wanted.needs.len() > 1 {
-            return Err(Problem::NotYet(Feature::GenericTraitFunction));
-        }
-        let evidence = used
-            .evidence
-            .first()
-            .ok_or(Problem::Broken("a member without evidence"))?;
-        let evidence = self.evidence(evidence)?;
+        let (_, position) = self.context.member(used.function)?;
+        let hidden = self.member_hidden(used)?;
+        let evidence = *hidden.first().ok_or(Problem::Broken("no evidence"))?;
         let position = u32::try_from(position).map_err(|_| Problem::Broken("many members"))?;
         let member = self.assign("member", Ty::Unit, Value::Field(evidence, position))?;
         let mut all = vec![self.handlers_or_zero(effects)?];
+        all.extend(hidden);
         for argument in arguments {
             all.push(self.expression(*argument)?.local);
         }
@@ -134,38 +126,8 @@ impl Lowering<'_, '_> {
         self.handlers_for(effects)
     }
 
-    /// The object that says how a type implements a trait.
-    pub(crate) fn evidence(&mut self, evidence: &Evidence) -> Lowered<LocalId> {
-        match evidence {
-            Evidence::Parameter { position, path } => {
-                if path.len() > 1 {
-                    return Err(Problem::NotYet(Feature::RequiredTrait));
-                }
-                let found = self.evidence.get(*position).copied();
-                found.ok_or(Problem::Broken("evidence that the function does not get"))
-            }
-            Evidence::Implementation {
-                id,
-                types,
-                evidence,
-            } => {
-                if !types.is_empty() || !evidence.is_empty() {
-                    return Err(Problem::NotYet(Feature::GenericImplementation));
-                }
-                let object = self.context.static_evidence(*id)?;
-                Ok(self
-                    .assign("evidence", Ty::Unit, Value::Static(object))?
-                    .local)
-            }
-            Evidence::Own => Err(Problem::NotYet(Feature::GenericImplementation)),
-        }
-    }
-
     /// A function of the program as a value.
     pub(crate) fn function_value(&mut self, used: &Used) -> Lowered<Valued> {
-        if used.member.is_some() {
-            return Err(Problem::NotYet(Feature::GenericTraitFunction));
-        }
         let signature = self.context.signature(used.function)?;
         let ty = Ty::Function {
             parameters: signature
@@ -178,6 +140,9 @@ impl Lowering<'_, '_> {
             result: Box::new(self.result_type(used)?),
             effects: Box::new(Ty::Row(Box::new([]))),
         };
+        if used.member.is_some() {
+            return self.member_value(used, ty);
+        }
         let Some(code) = self.context.code(used.function) else {
             return Err(Problem::NotYet(Feature::ForeignCode));
         };
@@ -217,8 +182,10 @@ impl Lowering<'_, '_> {
         let id = self.context.reserve()?;
         let scope = self.scope.clone();
         let evidence = self.evidence.len();
+        let needs = self.needs.clone();
         let body = self.body;
         let mut inner = Lowering::new(self.context, body);
+        inner.needs = needs;
         let (all, result) = inner.closure_body(
             &scope,
             evidence,

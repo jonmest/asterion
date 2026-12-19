@@ -71,9 +71,10 @@ fn lower_function<'core>(
         };
         parameters.push(bits);
     }
-    for _ in &function.needs {
+    for need in &function.needs {
         let evidence = lowering.local("evidence", Class::Object)?;
         lowering.evidence.push(evidence);
+        lowering.needs.push(need.of);
         parameters.push(evidence);
     }
     let Parts {
