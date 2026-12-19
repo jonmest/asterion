@@ -1,0 +1,47 @@
+//! `Notes` as calls over HTTP, with `std/remote`: the operations as data, the handler that turns
+//! each operation into a call, and the function that turns a call back into the operation.
+//!
+//! This is the part that `deriving (Remote)` on the effect would write (`design/later/
+//! remote-calls.md`). Until then it is written once, here, for both programs, and the compiler
+//! checks it: `through` needs a clause for every operation, and `serve` a branch for every call.
+
+import std/remote with Answer, Api, CallProblem
+import lib with NoteInput, Notes
+
+/// The operations of `Notes` as data, with the parameters as fields.
+pub type NotesCall =
+  | List { query: String }
+  | Add { input: NoteInput }
+  | Change { id: i32, input: NoteInput }
+  | Remove { id: i32 }
+  | Stats
+  deriving (Eq, Debug, Codec)
+
+/// Where the service answers calls of `Notes`. The version changes with every change of `Notes`
+/// or of its types that an older page cannot use.
+pub fn api() -> Api { Api { path: "/api/notes", version: "1" } }
+
+/// Runs `body` with each operation of `Notes` sent as a call with `send`.
+pub fn through[T, E](
+  send: fn(NotesCall) -> Answer does (Fail[CallProblem], E),
+  body: fn() -> T does (Notes, E),
+) -> T does Fail[CallProblem], E {
+  handle body() {
+    Notes.list(query) => resume(remote.value(send(List { query })))
+    Notes.add(input) => resume(remote.outcome(send(Add { input })))
+    Notes.change(id, input) => resume(remote.outcome(send(Change { id, input })))
+    Notes.remove(id) => resume(remote.outcome(send(Remove { id })))
+    Notes.stats() => resume(remote.value(send(Stats)))
+  }
+}
+
+/// Performs the operation of `call`, and gives its answer.
+pub fn serve(call: NotesCall) -> Answer does Notes {
+  match call {
+    List { query } => remote.reply(Notes.list(query))
+    Add { input } => remote.reply_failing(fn() Notes.add(input))
+    Change { id, input } => remote.reply_failing(fn() Notes.change(id, input))
+    Remove { id } => remote.reply_failing(fn() Notes.remove(id))
+    Stats => remote.reply(Notes.stats())
+  }
+}

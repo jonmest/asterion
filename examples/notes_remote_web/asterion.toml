@@ -1,0 +1,9 @@
+[package]
+name = "notes_remote_web"
+
+[dependencies]
+notes_remote_shared = { path = "../notes_remote_shared" }
+ui = { path = "../ui" }
+
+[trust]
+foreign = ["ui"]

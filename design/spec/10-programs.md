@@ -400,3 +400,103 @@ Each effect is in the module of the standard library with its name, such as `std
   - `send_stream(request, body)` sends the head of the request with `send`, calls `body` with a writer for the body of the request, waits for the answer with `reply`, and reads the answer whole as `http.send` does. The `body` field of `request` is not sent. `reply` ends the body if it was not ended, and waits for the status and the headers of the answer. Without a `content-length` header, the body is sent in chunks. Because the connection is made while the body is written, a failure of `[PRG-16]`, such as `Refused`, can come from `send`, `write`, or `reply`. A `Get` or `Head` request has no body, and `send` fails with `NoAnswer` for one.
   - In a browser, `fetch` can send a body in parts only over HTTP/2, and not in every browser, and it does not say beforehand whether it can. So where the platform is not Node, `send` fails with `NotAllowed`, as `listen` does.
   - `writer` and `writer_number` let an own handler of `HttpParts` make and read its writers, as a test does.
+
+## 6. Calls Between Programs
+- **[PRG-20]** **An API is an effect:** When two programs talk to each other, as a page and its service do, a package that both depend on declares what one can ask of the other as an effect. The caller performs it, and the service handles it with its real code. `std/remote` carries each operation from one to the other over HTTP with JSON. Next to the effect, the package declares four things, which turn the operations into data and back:
+  ```ml
+  import std/remote with Answer, Api, CallProblem
+
+  pub effect Notes {
+    fn list(query: String) -> Array[NoteView]
+    fn add(input: NoteInput) -> NoteView does Fail[NoteProblem]
+  }
+
+  pub type NotesCall =
+    | List { query: String }
+    | Add { input: NoteInput }
+    deriving (Eq, Debug, Codec)
+
+  pub fn api() -> Api { Api { path: "/api/notes", version: "1" } }
+
+  pub fn through[T, E](
+    send: fn(NotesCall) -> Answer does (Fail[CallProblem], E),
+    body: fn() -> T does (Notes, E),
+  ) -> T does Fail[CallProblem], E {
+    handle body() {
+      Notes.list(query) => resume(remote.value(send(List { query })))
+      Notes.add(input) => resume(remote.outcome(send(Add { input })))
+    }
+  }
+
+  pub fn serve(call: NotesCall) -> Answer does Notes {
+    match call {
+      List { query } => remote.reply(Notes.list(query))
+      Add { input } => remote.reply_failing(fn() Notes.add(input))
+    }
+  }
+  ```
+  - The type of the calls has one variant for each operation, with the name of the operation in upper camel case, and its parameters as fields with their names. Every type of a parameter, a result, and a failure implements `Encode` and `Decode` (`[TYP-39]`), so functions and `local` values cannot be sent. The effect and its operations have no type parameters.
+  - `Api` says where the service answers the calls, and which version of the effect both sides were built with. The version is changed with every change of the effect or of its types that an older caller cannot use.
+  - `through` is a handler function (`[PRG-09]`). Each clause makes the call of its operation with `send`, and reads the answer with `remote.value`, or with `remote.outcome` for an operation that can fail (`[EFF-44]`). `serve` performs the operation of a call, and gives its result with `remote.reply`, or with `remote.reply_failing` for an operation that can fail. `[EFF-39]` and the check of `match` make sure that neither forgets an operation.
+  - A failure that the operation declares reaches the caller as the failure of that one call, as it would without a network. A problem on the way, such as a service that cannot be reached, is a `CallProblem`, which `through` raises: it ends the code under `through`. `CallProblem` is the same type for every API: `Unreachable(reason)`, `OtherVersion { caller, service }`, `Denied(reason)`, `Refused { status, message }` when the service did not accept the call or failed while it answered it, and `Unreadable(reason)` for an answer that is not the result of the operation. It implements `Display`.
+  - The `send` of `through` decides how a call travels. `remote.send(api, address, call)` sends it over HTTP (`[PRG-21]`). `fn(call) serve(call)` gives it to the handler of the service in the same process, with each call encoded and decoded on the way. And without `through`, the code of the caller runs against the handler of the service directly, as in a test.
+
+  | Function | Type |
+  |---|---|
+  | `reply[T: Encode]` | `fn(T) -> Answer` |
+  | `reply_failing[T: Encode, X: Encode, E]` | `fn(fn() -> T does (Fail[X], E)) -> Answer does E` |
+  | `value[T: Decode]` | `fn(Answer) -> T does Fail[CallProblem]` |
+  | `outcome[T: Decode, X: Decode]` | `fn(Answer) -> Result[T, X] does Fail[CallProblem]` |
+  | `send[C: Encode]` | `fn(Api, String, C) -> Answer does (Http, Fail[CallProblem])` |
+  | `with_service[T, E]` | `fn(fn(Request) -> Response does E, fn() -> T does (Http, E)) -> T does E`: answers every request of `Http` in the body with the function, in the same process, as a test of a caller against the real service does |
+
+- **[PRG-21]** **Calls over HTTP:** A call is a request `POST <address><path>/<operation>`, with the name of the operation in lower case with `_` between its words, and the arguments as a JSON object by the names of the parameters, `{}` for none. The request has the headers `content-type: application/json` and `api-version` with the version of the `Api`. So a call can be written by hand:
+  ```sh
+  curl -X POST http://127.0.0.1:8083/api/notes/list -d '{"query":"tea"}'
+  ```
+  `remote.answer(api, request, serve)` answers a request whose path starts with the path of `api`, and gives `None` for another one, which the service can then answer in another way. It reads the call, runs `serve` with it, and answers:
+
+  | Status | When | Body |
+  |---|---|---|
+  | 200 | The operation gave a result | Its JSON |
+  | 422 | The operation failed with the failure that it declares | The JSON of the failure |
+  | 400 | The body is not a JSON object with the arguments of the operation | `{"problem": "<why>"}` |
+  | 403 | `serve` denied the call (`[PRG-22]`) | `{"problem": "<reason>"}` |
+  | 404 | There is no operation with this name | `{"problem": "<why>"}` |
+  | 405 | The method is not `POST` | `{"problem": "<why>"}` |
+  | 409 | The request has an `api-version` that is not the version of the service | `{"problem": "<why>"}` |
+
+  - Every answer has the header `api-version` with the version of the service. A request without the header, as from `curl`, is not checked. The code of the service runs only for a call that could be read.
+  - `remote.request(api, address, call)` makes the request for a call, and `remote.read(api, response)` reads the response of the service: 200 and 422 give the `Answer`, a failed request gives `Unreachable`, 409 with the header gives `OtherVersion`, 403 gives `Denied`, a body of 200 or 422 that is not JSON gives `Unreadable`, and any other status gives `Refused` with the text of `problem`. `remote.send` is both, around `http.send`. `remote.call_of(api, request)` gives the call of a request, if the service would accept it, as a test compares it.
+  - An operation that only reads is sent with `POST` as well, so a call is never cached on the way.
+
+- **[PRG-22]** **Who calls:** The effect of an API says nothing about HTTP. `remote.answer` handles the effect `Caller` of `std/remote` around `serve` for each request, so the code of the service can ask who calls:
+  ```ml
+  pub effect Caller {
+    fn header(name: String) -> Option[String]
+    fn deny(reason: String) -> Never
+  }
+  ```
+  `header` gives the first value of a header of the request, without regard to case. `deny` stops the call, and the caller gets status 403 with the reason, which `read` gives as `Denied(reason)`. A handler of the API that uses `Caller` is installed for each call inside `serve`, as in `remote.answer(api, request, fn(call) signed_in { serve(call) })`, so that the clauses of its operations reach the `Caller` of that request.
+
+- **[PRG-23]** **A call as a value:** A page whose `update` is pure (`examples/ui`) gives back the request that it wants sent, and the function that makes a message of the response. `remote.exchange` makes both from the code of one call:
+  ```ml
+  fn load(query: String) -> Cmd[Msg] {
+    let (request, answer) = remote.exchange(api(), through, fn() Notes.list(query), Listed)
+    ui.send(request, answer)
+  }
+  ```
+  ```ml
+  fn exchange[C: Encode, T, R, Msg](
+    api: Api,
+    through: kept fn(
+      fn(C) -> Answer does (Fail[CallProblem], Fail[Sent[C]]),
+      fn() -> T does R,
+    ) -> T does (Fail[CallProblem], Fail[Sent[C]]),
+    body: kept fn() -> T does R,
+    message: kept fn(Result[T, CallProblem]) -> Msg,
+  ) -> (Request, fn(Result[Response, HttpError]) -> Msg)
+  ```
+  - `exchange` runs `body` under `through` until its first call, which it stops; that call becomes the request, with the address of the page. `answer` reads the response, and runs `body` once more, with the answer as the result of the call, so the message gets the result with the type of the operation. `body` is therefore a function without other effects that makes one call.
+  - A body that makes no call is a panic. If it makes a second call, the message gets `Unreadable`.
+  - A test compares `remote.call_of(api, request)` with the call that it expects, and gives `answer` a response that it made itself, without sending anything.

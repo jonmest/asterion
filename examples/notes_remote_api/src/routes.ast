@@ -1,0 +1,93 @@
+//! The real code behind the effect `Notes` of `notes_remote_shared`, and the route that answers
+//! its calls. Paths, methods, status codes, and JSON are the work of `std/remote`.
+
+import notes_remote_shared with NoteInput, NoteProblem, NoteView, Notes, Stats
+import notes_remote_shared/calls
+import std/http with Method, Request, Response
+import std/remote
+import forms
+import storage with Note, Store
+
+/// Counts the requests since the server started.
+pub effect Requests {
+  /// Counts one more request, and gives its number, counted from 1.
+  fn next() -> i32
+  /// The number of the last request.
+  fn last() -> i32
+}
+
+/// Runs `body` with a counter of requests.
+pub fn with_requests[T, E](body: fn() -> T does (Requests, E)) -> T does E {
+  let mut count = 0
+  handle body() {
+    Requests.next() => {
+      count = count + 1
+      resume(count)
+    }
+    Requests.last() => resume(count)
+  }
+}
+
+/// The name of `method` as it is written on the first line of an HTTP request.
+pub fn method_name(method: Method) -> String {
+  match method {
+    Get => "GET"
+    Head => "HEAD"
+    Post => "POST"
+    Put => "PUT"
+    Patch => "PATCH"
+    Delete => "DELETE"
+    Options => "OPTIONS"
+  }
+}
+
+fn titled(input: NoteInput) -> NoteInput does Fail[NoteProblem] {
+  if input.title.trim().is_empty() { Fail.raise(NoTitle) }
+  input
+}
+
+fn found(id: i32, note: Option[Note]) -> NoteView does Fail[NoteProblem] {
+  match note {
+    Some(note) => forms.view(note)
+    None => Fail.raise(NoNote { id })
+  }
+}
+
+fn listed(query: String) -> Array[NoteView] does Store {
+  let wanted = query.to_lower()
+  let sorted = Store.all().sort_by(fn(a, b) Ord.compare(b.id, a.id))
+  let hits = sorted.filter(fn(note) {
+    note.title.to_lower().contains(wanted) || note.text.to_lower().contains(wanted)
+  })
+  hits.map(fn(note) forms.view(note))
+}
+
+/// Runs `body` with `Notes` done by the stored notes.
+pub fn serving[T, E](body: fn() -> T does (Notes, E)) -> T does Store, Requests, E {
+  handle body() {
+    Notes.list(query) => resume(listed(query))
+    Notes.add(input) => resume(
+      try {
+        let input = titled(input)
+        forms.view(Store.create(input.title, input.text))
+      },
+    )
+    Notes.change(id, input) => resume(
+      try {
+        let input = titled(input)
+        found(id, Store.update(id, input.title, input.text))
+      },
+    )
+    Notes.remove(id) => resume(try found(id, Store.remove(id)))
+    Notes.stats() => resume(Stats { notes: Store.all().len(), requests: Requests.last() })
+  }
+}
+
+/// Answers one request, counting it as a request served.
+pub fn route(request: Request) -> Response does Store, Requests {
+  let _ = Requests.next()
+  match remote.answer(calls.api(), request, fn(call) serving { calls.serve(call) }) {
+    Some(response) => response
+    None => http.response(404, "not found")
+  }
+}

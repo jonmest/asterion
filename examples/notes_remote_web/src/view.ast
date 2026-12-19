@@ -1,0 +1,113 @@
+//! What the page shows for a model.
+//!
+//! The view returns nothing: it says what is on the page, one part after another. The ordinary
+//! parts, the forms, the list, and the actions, are said in words of intent with `Ui`, so a design
+//! decides their look (`ui/plain` or `ui/compact`). Two parts are elements of `Page`, because no
+//! word of `Ui` fits them and a word for one place would not pay: the line with the numbers, which
+//! is small print of this page only, and the search box, which has no label and filters while
+//! people type.
+
+import app with Editing, Model, Msg
+import notes_remote_shared with NoteView
+import ui/compact
+import ui/intent with Ui
+import ui/page with Page
+import ui/plain
+
+pub fn view(model: Model) -> Unit does Ui[Msg], Page[Msg] {
+  intent.screen("Notes") {
+    stats_line(model)
+    add_form(model)
+    search_box(model.query)
+    if let Some(message) = model.problem { intent.problem(message) }
+    notes_part(model)
+  }
+}
+
+/// The view in the design that `name` names: `compact`, or the plain one for any other name.
+pub fn designed(name: Option[String], model: Model) -> Unit does Page[Msg] {
+  match name {
+    Some("compact") => compact.design { view(model) }
+    _ => plain.design { view(model) }
+  }
+}
+
+fn stats_line(model: Model) -> Unit does Page[Msg] {
+  page.p {
+    page.class("stats")
+    if let Some(stats) = model.stats {
+      let notes = if stats.notes == 1 { "1 note" } else { "${stats.notes} notes" }
+      page.text("${notes}, ${stats.requests} requests since the service started")
+    }
+  }
+}
+
+fn search_box(query: String) -> Unit does Page[Msg] {
+  page.input {
+    page.class("search")
+    page.placeholder("Search")
+    page.value(query)
+    page.on_input(Search)
+  }
+}
+
+pub fn add_form(model: Model) -> Unit does Ui[Msg] {
+  intent.section("New note") {
+    intent.field("Title", model.draft.title, DraftTitle)
+    intent.long_field("Text", model.draft.text, DraftText)
+    if model.is_adding { intent.waiting("Add", Main) } else { intent.action("Add", Main, Add) }
+    if let Some(message) = model.draft_error { intent.problem(message) }
+  }
+}
+
+pub fn notes_part(model: Model) -> Unit does Ui[Msg] {
+  match model.notes {
+    Loading => intent.state("Loading notes...")
+    Missing(message) => {
+      intent.problem(message)
+      intent.action("Try again", Plain, Reload)
+    }
+    Shown(notes) if notes.is_empty() && model.query.is_empty() => intent.state("No notes yet.")
+    Shown(notes) if notes.is_empty() => intent.state("No note contains \"${model.query}\".")
+    Shown(notes) => intent.list {
+      for note in notes { note_row(model, note) }
+    }
+  }
+}
+
+fn note_row(model: Model, note: NoteView) -> Unit does Ui[Msg] {
+  intent.row("${note.id}", note.title) {
+    match model.editing {
+      Some(editing) if editing.id == note.id => edit_form(editing)
+      _ => {
+        intent.line(note.text)
+        note_actions(model, note)
+      }
+    }
+  }
+}
+
+fn note_actions(model: Model, note: NoteView) -> Unit does Ui[Msg] {
+  if model.confirming == Some(note.id) {
+    intent.line("Delete this note?")
+    intent.actions {
+      intent.action("Yes, delete", Danger, Delete(note.id))
+      intent.action("Keep it", Plain, CancelDelete)
+    }
+  } else {
+    intent.actions {
+      intent.action("Edit", Plain, Edit(note))
+      intent.action("Delete", Danger, AskDelete(note.id))
+    }
+  }
+}
+
+fn edit_form(editing: Editing) -> Unit does Ui[Msg] {
+  intent.field("Title", editing.title, EditTitle)
+  intent.long_field("Text", editing.text, EditText)
+  intent.actions {
+    intent.action("Save", Main, Save)
+    intent.action("Cancel", Plain, CancelEdit)
+  }
+  if let Some(message) = editing.error { intent.problem(message) }
+}

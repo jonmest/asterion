@@ -6,12 +6,10 @@
 
 **Come back when:** Two programs written in Asterion need to talk to each other.
 
-**What to change then:**
-- The compiler only turns each operation of an effect into data, such as `Place(order)`, and back into a call. Everything else is a library. That leaves about three of the 14 rules.
-- A failed call gives one error type instead of two `Result`s inside each other:
-  ```ml
-  type CallError[E] = Refused(E) | Unreachable | TimedOut
-  ```
+**What happened:** The library part is in the language now: `std/remote`, `[PRG-20]` to `[PRG-23]`, and `decisions/0026-an-api-is-an-effect.md`. A package that both programs use writes the operations as data and back by hand, next to the effect. What is still here:
+- `deriving (Remote)`, which would write that part from the effect. The steps and their sizes are in the record.
+- Time limits, request IDs, retries, one place to observe all calls, `Secret[T]`, the check of compatibility, and an export as OpenAPI (`RMT-04`, `RMT-05`, `RMT-09` to `RMT-14` below).
+- Failures on the way at the place of each call (`RMT-02`). Today they end the code under the handler of calls, and the failures that an operation declares come with the operation, so there are no two `Result`s inside each other.
 
 An effect can describe an API between two programs, typically a frontend and a backend. Both import it from a shared package.
 

@@ -1,0 +1,48 @@
+//! The first page, written on the server with the view of `examples/notes_remote_web` and the handler
+//! `ui/markup`, so that the list is there before the script of the page runs. The list and the
+//! stats also go into the page as JSON, from which the script starts, so it need not load them.
+
+import std/http with Request
+import std/json
+import notes_remote_web/app with Loaded
+import notes_remote_web/view
+import ui/markup
+import forms
+import routes with Requests
+import storage with Store
+
+/// The JSON of `loaded` for a `script` element. `</` would end the element, and JSON allows `\/`
+/// for `/`.
+fn script_text(loaded: Loaded) -> String { json.encode_text(loaded).replace("</", "<\\/") }
+
+/// The element `<main id="app">` with the page for `loaded` in the design that `design` names,
+/// and after it the element `script` with the data, which has the id `first`.
+pub fn written(loaded: Loaded, design: Option[String]) -> String {
+  let (model, _) = app.start_with(loaded)
+  let page = markup.markup { view.designed(design, model) }
+  let data = "<script type=\"application/json\" id=\"first\">${script_text(loaded)}</script>"
+  "<main id=\"app\">${page}</main>${data}"
+}
+
+/// The first page for `request` with the notes that are there now. It counts as a request, as
+/// `/stats` does.
+pub fn for_request(request: Request) -> String does Store, Requests {
+  let notes = Store.all().sort_by(fn(a, b) Ord.compare(b.id, a.id)).map(fn(note) forms.view(note))
+  let stats = forms.Stats { notes: notes.len(), requests: Requests.next() }
+  written(Loaded { notes, stats }, http.query(request, "design"))
+}
+
+test "the first page has the list as HTML, and the data for the script, which cannot end it" {
+  let note = forms.NoteView { id: 4, title: "Tea", text: "</script><b>", created_ms: 1000.0 }
+  let loaded = Loaded { notes: [note], stats: forms.Stats { notes: 1, requests: 2 } }
+  let page = written(loaded, None)
+  assert(page.starts_with("<main id=\"app\"><div class=\"screen\"><h1>Notes</h1>"))
+  assert(page.contains("<li class=\"row\"><h2>Tea</h2><p>&lt;/script&gt;&lt;b&gt;</p>"))
+  assert(page.contains("1 note, 2 requests since the service started"))
+  assert(!page.contains("</script><b>"))
+  let data =
+    page.split("<script type=\"application/json\" id=\"first\">")[1].replace("</script>", "")
+  let decoded: Loaded = json.decode_text(data)
+  assert(decoded == loaded)
+  assert(written(loaded, Some("compact")).contains("<div class=\"c-row\"><strong>Tea</strong>"))
+}

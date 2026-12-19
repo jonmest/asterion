@@ -703,4 +703,4 @@ adapters = { modules = ["adapters"], uses = ["domain", "app"], foreign = true }
 ## What Is Missing
 Channels between tasks, which are the next step of [the plan](../design/plan.md). A web server that encrypts. A server in a browser.
 
-Remote calls between two programs, and a place that all packages are published to. They are ideas for later, in [`design/later/`](../design/later).
+`deriving (Remote)`, which would write the calls of an API from its effect (`std/remote` needs them written by hand next to it), and a place that all packages are published to. They are ideas for later, in [`design/later/`](../design/later).

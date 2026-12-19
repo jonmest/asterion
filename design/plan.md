@@ -56,7 +56,7 @@ Step 6 needs three more things:
 | Output for the browser (done) | `asterion build` writes a program that a page can load, and a page for it if the package has none. `asterion dev` serves it, and builds and loads it again after each change. A program gets only the parts of the runtime that it uses (`PKG-23`), so a page with a button is about 83 kB instead of 171 kB |
 | A small `ui` library (the package `examples/ui`, which `examples/counter`, `examples/cart`, and `examples/notes_web` depend on) | Pure `update` and `view` functions, which show a page and react to clicks and typing. `update` can also ask for a message after some time, or for a request with `Http` whose answer comes back as a message. The loop waits for the next click, typing, or answer with a foreign function that returns a promise (`spec/07-ffi.md`, `FFI-12`). A view can also emit its page through the effect `Page`, or speak intent through `Ui`, instead of returning a tree ([decision 0023](decisions/0023-pages-as-effects.md)); `examples/notes_web` does; `examples/names_page` is the program of part 8 of the guide |
 
-`examples/cart` is a first version: the cart is in memory, and paying gives a pretend answer after a short time. It does not use the types of `shop_api` yet. `Decimal` and JSON, which they need, are in the library now. Remote calls are not part of this step.
+`examples/cart` is a first version: the cart is in memory, and paying gives a pretend answer after a short time. It does not use the types of `shop_api` yet. `Decimal` and JSON, which they need, are in the library now. Remote calls are not part of this step; they are part 7 of step 7.
 
 Step 7 has these parts, in this order:
 
@@ -68,6 +68,7 @@ Step 7 has these parts, in this order:
 | 4. Files that do not stop other tasks | Reading and writing a file lets other tasks run | done. The waiting handler is used when `main` names `Async` and the effect |
 | 5. `Net` and servers | Connections, and programs that answer requests: `examples/echo_server` and `examples/web_server`. Bodies in parts, for uploads, files, and events over time (`PRG-19`) | done, on Node. No encryption |
 | 6. Channels | Tasks that send each other messages. Needs `once`, which is in `later/` | |
+| 7. Calls between programs | A page and its service share an effect as their API, and `std/remote` carries its calls over HTTP with JSON (`PRG-20` to `PRG-23`, [decision 0026](decisions/0026-an-api-is-an-effect.md)). `examples/notes_remote_api` and `examples/notes_remote_web` use it | done as a library. The operations as data, the handler of calls, and the version are written by hand next to the effect until `deriving (Remote)` writes them |
 
 Machine code comes after JavaScript (`decisions/0010-javascript-first.md`).
 

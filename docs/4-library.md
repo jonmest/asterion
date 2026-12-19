@@ -1951,6 +1951,116 @@ fn pick[T](items: local Array[T]) -> Option[T] does Random
 fn text(length: usize, characters: local String) -> String does Random
 ```
 
+## `std/remote`
+Calls to the operations of an effect from another program, over HTTP with JSON (PRG-20).  The effect is the API. A package that both programs use declares it, a sum type with one variant for each operation, a handler that turns each operation into a call, and a function that turns a call back into the operation. This module does the rest: the requests, the answers, and the problems of the way between the two programs.
+
+```ml
+/// Where a service answers the calls of an API, and the version of the API. Both programs use the
+/// same value, from the package that declares the effect.
+pub type Api = {
+  /// The start of the path of every call, such as `/api/notes`.
+  path: String,
+  /// A text that changes when the effect changes in a way that older callers cannot use.
+  version: String,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// What the code of the service gave for one call: the result of the operation, or the failure
+/// that its type declares (EFF-44).
+pub type Answer =
+  | Value(Json)
+  | Refusal(Json)
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Why a call gave no result that the caller can use. The failures that an operation declares are
+/// not here: they are part of its result.
+pub type CallProblem =
+  /// No answer came, as when the service is not running. The text says why.
+  | Unreachable(String)
+  /// The caller and the service were built with different versions of the API.
+  | OtherVersion { caller: String, service: String }
+  /// The service does not let this caller make the call. The text is the reason that it gave.
+  | Denied(String)
+  /// The service did not accept the call, or failed while it answered it.
+  | Refused { status: u16, message: String }
+  /// The answer is not the result that the operation gives.
+  | Unreadable(String)
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+
+/// What the service knows about the caller of the call that it answers. `answer` handles it around
+/// each call, so the API itself says nothing about HTTP.
+pub effect Caller {
+  /// The first value of the header `name` of the request, without regard to case.
+  fn header(name: String) -> Option[String]
+  /// Ends the call with the answer that the caller may not make it, with the reason.
+  fn deny(reason: String) -> Never
+}
+
+/// A call that `exchange` found in the body that it was given.
+pub type Sent[C] = { call: C }
+```
+
+```ml
+/// The answer with the result of an operation that cannot fail.
+fn reply[T: Encode](value: T) -> Answer
+
+/// The answer with the result of `body`, or with the failure that it raised.
+fn reply_failing[T: Encode, X: Encode, E](body: fn() -> T does (Fail[X], E)) -> Answer does E
+
+/// The result in the answer to an operation that cannot fail.
+fn value[T: Decode](answer: Answer) -> T does Fail[CallProblem]
+
+/// The result or the failure in the answer to an operation that can fail.
+fn outcome[T: Decode, X: Decode](answer: Answer) -> Result[T, X] does Fail[CallProblem]
+
+/// The request for `call` to the service at `address`: `POST <address><path>/<operation>` with the
+/// arguments as a JSON object. `address` is empty for a page that calls the service it came from.
+fn request[C: Encode](api: Api, address: String, call: C) -> Request
+
+/// The call that `request` asks for, if it is a call of `api` that the service would accept.
+fn call_of[C: Decode](api: Api, request: Request) -> Option[C]
+
+/// Answers `request` if its path is one of `api`: reads the call, gives it to `serve` with
+/// `Caller` handled for this request, and writes what it gave. `None` for another path, so that
+/// the service can answer the request in another way.
+fn answer[C: Decode, E](
+  api: Api,
+  request: Request,
+  serve: fn(C) -> Answer does (Caller, E),
+) -> Option[Response] does E
+
+/// What the response of the service to a call says, or why the caller cannot use it.
+fn read(api: Api, response: Result[Response, HttpError]) -> Result[Answer, CallProblem]
+
+/// Sends `call` to the service at `address`, and gives its answer.
+fn send[C: Encode](api: Api, address: String, call: C) -> Answer does Http, Fail[CallProblem]
+
+/// The request for the one call that `body` makes, and the function that makes a message of its
+/// response, for a page whose `update` gives back requests as values. `through` is the handler of
+/// the API that turns an operation into a call.
+///
+/// `body` runs once to find the call, which stops it, and once more with the answer, which gives
+/// its result. A body that makes no call is a panic; a second call gets `Unreadable`.
+fn exchange[C: Encode, T, R, Msg](
+  api: Api,
+  through: kept fn(
+    fn(C) -> Answer does (Fail[CallProblem], Fail[Sent[C]]),
+    fn() -> T does R,
+  ) -> T does (Fail[CallProblem], Fail[Sent[C]]),
+  body: kept fn() -> T does R,
+  message: kept fn(Result[T, CallProblem]) -> Msg,
+) -> (Request, fn(Result[Response, HttpError]) -> Msg)
+
+/// Runs `body` with `Http` answered by `route` in this process, as a test that runs a caller
+/// against the real code of the service does. Every request reaches `route`, whatever its address.
+fn with_service[T, E](
+  route: fn(Request) -> Response does E,
+  body: fn() -> T does (Http, E),
+) -> T does E
+```
+
 ## `std/result`
 Functions of `Result`. `value.is_ok()` finds them without an import.
 

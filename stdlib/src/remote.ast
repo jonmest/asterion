@@ -1,0 +1,363 @@
+//! Calls to the operations of an effect from another program, over HTTP with JSON (PRG-20).
+//!
+//! The effect is the API. A package that both programs use declares it, a sum type with one
+//! variant for each operation, a handler that turns each operation into a call, and a function
+//! that turns a call back into the operation. This module does the rest: the requests, the answers,
+//! and the problems of the way between the two programs.
+
+import std/http with Http, HttpError, Request, Response
+import std/json with Decode, Encode, Json
+
+/// Where a service answers the calls of an API, and the version of the API. Both programs use the
+/// same value, from the package that declares the effect.
+pub type Api = {
+  /// The start of the path of every call, such as `/api/notes`.
+  path: String,
+  /// A text that changes when the effect changes in a way that older callers cannot use.
+  version: String,
+} deriving (Eq, Debug)
+
+/// What the code of the service gave for one call: the result of the operation, or the failure
+/// that its type declares (EFF-44).
+pub type Answer =
+  | Value(Json)
+  | Refusal(Json)
+  deriving (Eq, Debug)
+
+/// Why a call gave no result that the caller can use. The failures that an operation declares are
+/// not here: they are part of its result.
+pub type CallProblem =
+  /// No answer came, as when the service is not running. The text says why.
+  | Unreachable(String)
+  /// The caller and the service were built with different versions of the API.
+  | OtherVersion { caller: String, service: String }
+  /// The service does not let this caller make the call. The text is the reason that it gave.
+  | Denied(String)
+  /// The service did not accept the call, or failed while it answered it.
+  | Refused { status: u16, message: String }
+  /// The answer is not the result that the operation gives.
+  | Unreadable(String)
+  deriving (Eq, Debug)
+
+impl Display for CallProblem {
+  fn display(self) -> String {
+    match self {
+      Unreachable(reason) => "the service cannot be reached: ${reason}"
+      OtherVersion { caller, service } =>
+        "the caller has version ${caller} of the API and the service ${service}"
+      Denied(reason) => "the service refused the call: ${reason}"
+      Refused { status, message } => "the service answered ${status}: ${message}"
+      Unreadable(reason) => "the answer cannot be read: ${reason}"
+    }
+  }
+}
+
+/// What the service knows about the caller of the call that it answers. `answer` handles it around
+/// each call, so the API itself says nothing about HTTP.
+pub effect Caller {
+  /// The first value of the header `name` of the request, without regard to case.
+  fn header(name: String) -> Option[String]
+  /// Ends the call with the answer that the caller may not make it, with the reason.
+  fn deny(reason: String) -> Never
+}
+
+/// A call that `exchange` found in the body that it was given.
+pub type Sent[C] = { call: C }
+
+/// The answer with the result of an operation that cannot fail.
+pub fn reply[T: Encode](value: T) -> Answer { Value(value.encode()) }
+
+/// The answer with the result of `body`, or with the failure that it raised.
+pub fn reply_failing[T: Encode, X: Encode, E](body: fn() -> T does (Fail[X], E)) -> Answer does E {
+  match try body() {
+    Ok(value) => Value(value.encode())
+    Err(failure) => Refusal(failure.encode())
+  }
+}
+
+fn decoded[T: Decode](json: Json) -> T does Fail[CallProblem] {
+  match try T.decode(json) {
+    Ok(value) => value
+    Err(error) => Fail.raise(Unreadable(error.display()))
+  }
+}
+
+/// The result in the answer to an operation that cannot fail.
+pub fn value[T: Decode](answer: Answer) -> T does Fail[CallProblem] {
+  match answer {
+    Value(json) => decoded(json)
+    Refusal(_) => Fail.raise(Unreadable("the service refused an operation that cannot fail"))
+  }
+}
+
+/// The result or the failure in the answer to an operation that can fail.
+pub fn outcome[T: Decode, X: Decode](answer: Answer) -> Result[T, X] does Fail[CallProblem] {
+  match answer {
+    Value(json) => Ok(decoded(json))
+    Refusal(json) => Err(decoded(json))
+  }
+}
+
+/// `AddMany` as `add_many`.
+fn snake(name: String) -> String {
+  let mut written = ""
+  for character in name.chars() {
+    let letter = String.from_chars([character])
+    let lower = letter.to_lower()
+    written = if lower != letter && !written.is_empty() {
+      "${written}_${lower}"
+    } else {
+      "${written}${lower}"
+    }
+  }
+  written
+}
+
+/// `add_many` as `AddMany`.
+fn pascal(name: String) -> String {
+  let mut written = ""
+  for part in name.split("_") {
+    written = "${written}${part.take(1).to_upper()}${part.skip(1)}"
+  }
+  written
+}
+
+/// The name of the operation of a call, and its arguments by name.
+fn parts(json: Json) -> (String, Array[(String, Json)]) {
+  let mut operation = ""
+  let mut arguments: Array[(String, Json)] = []
+  match json {
+    Object(fields) => for (name, value) in fields {
+      match value {
+        Text(variant) if name == "type" => operation = snake(variant)
+        _ => arguments = arguments.push((name, value))
+      }
+    }
+    Null | Boolean(_) | Number(_) | Text(_) | List(_) => ()
+  }
+  (operation, arguments)
+}
+
+/// The request for `call` to the service at `address`: `POST <address><path>/<operation>` with the
+/// arguments as a JSON object. `address` is empty for a page that calls the service it came from.
+pub fn request[C: Encode](api: Api, address: String, call: C) -> Request {
+  let (operation, arguments) = parts(call.encode())
+  http
+    .request(Post, "${address}${api.path}/${operation}")
+    .with_text(Json.Object(arguments).to_text())
+    .with_header("content-type", "application/json")
+    .with_header("api-version", api.version)
+}
+
+fn json_response(status: u16, json: Json) -> Response {
+  http.with_header(http.response(status, json.to_text()), "content-type", "application/json")
+}
+
+fn problem(status: u16, text: String) -> Response {
+  json_response(status, Json.Object([("problem", Json.Text(text))]))
+}
+
+/// The call of `operation` that `request` asks for, or the response that refuses it.
+fn call_in[C: Decode](api: Api, request: Request, operation: String) -> Result[C, Response] {
+  if request.method != Post {
+    return Err(http.with_header(problem(405, "a call is sent with POST"), "allow", "POST"))
+  }
+  match http.header(request, "api-version") {
+    Some(version) if version != api.version => {
+      let text = "the caller has version ${version} of the API and the service ${api.version}"
+      return Err(http.with_header(problem(409, text), "api-version", api.version))
+    }
+    _ => ()
+  }
+  let text = match String.from_bytes(request.body) {
+    Some(text) => if text.trim().is_empty() { "{}" } else { text }
+    None => return Err(problem(400, "the body is not text in UTF-8"))
+  }
+  let arguments = match try json.parse(text) {
+    Ok(Object(fields)) => fields
+    Ok(_) => return Err(problem(400, "the arguments are not a JSON object"))
+    Err(error) => return Err(problem(400, error.display()))
+  }
+  let whole = Json.Object([("type", Json.Text(pascal(operation)))].concat(arguments))
+  match try C.decode(whole) {
+    Ok(call) => Ok(call)
+    Err(error) if error.place == "type" => {
+      Err(problem(404, "there is no operation `${operation}`"))
+    }
+    Err(error) => Err(problem(400, error.display()))
+  }
+}
+
+/// The path of `request`, also when its URL is whole, as for a request that a program sends.
+fn path_of(request: Request) -> String {
+  let path = http.path(request)
+  match path.split_once("://") {
+    Some((_, rest)) => match rest.split_once("/") {
+      Some((_, after)) => "/${after}"
+      None => "/"
+    }
+    None => path
+  }
+}
+
+/// The call that `request` asks for, or the response that refuses it. `None` if the path of the
+/// request is not one of `api`.
+fn called[C: Decode](api: Api, request: Request) -> Option[Result[C, Response]] {
+  match path_of(request).strip_prefix("${api.path}/") {
+    Some(operation) if !operation.is_empty() && !operation.contains("/") => {
+      Some(call_in(api, request, operation))
+    }
+    _ => None
+  }
+}
+
+/// The call that `request` asks for, if it is a call of `api` that the service would accept.
+pub fn call_of[C: Decode](api: Api, request: Request) -> Option[C] {
+  match called(api, request) {
+    Some(Ok(call)) => Some(call)
+    Some(Err(_)) | None => None
+  }
+}
+
+/// Answers `request` if its path is one of `api`: reads the call, gives it to `serve` with
+/// `Caller` handled for this request, and writes what it gave. `None` for another path, so that
+/// the service can answer the request in another way.
+pub fn answer[C: Decode, E](
+  api: Api,
+  request: Request,
+  serve: fn(C) -> Answer does (Caller, E),
+) -> Option[Response] does E {
+  let call = match called(api, request) {
+    None => return None
+    Some(Err(refused)) => return Some(refused)
+    Some(Ok(call)) => call
+  }
+  let response = handle {
+    match serve(call) {
+      Value(json) => json_response(200, json)
+      Refusal(json) => json_response(422, json)
+    }
+  } {
+    Caller.header(name) => resume(http.header(request, name))
+    Caller.deny(reason) => problem(403, reason)
+  }
+  Some(http.with_header(response, "api-version", api.version))
+}
+
+/// The text of the field `problem` of a refusal, or one that names the status.
+fn problem_text(parsed: Result[Json, String], status: u16) -> String {
+  match parsed {
+    Ok(json) => match json.field("problem") {
+      Some(Text(text)) => text
+      _ => "the service answered ${status}"
+    }
+    Err(_) => "the service answered ${status}"
+  }
+}
+
+/// What the response of the service to a call says, or why the caller cannot use it.
+pub fn read(api: Api, response: Result[Response, HttpError]) -> Result[Answer, CallProblem] {
+  let response = match response {
+    Ok(response) => response
+    Err(error) => return Err(Unreachable(error.display()))
+  }
+  let parsed = match String.from_bytes(response.body) {
+    Some(text) => (try json.parse(text)).map_err(fn(error) error.display())
+    None => Err("the answer is not text in UTF-8")
+  }
+  match (response.status, parsed) {
+    (200, Ok(json)) => Ok(Value(json))
+    (422, Ok(json)) => Ok(Refusal(json))
+    (200, Err(reason)) | (422, Err(reason)) => Err(Unreadable(reason))
+    (409, _) if http.header(response, "api-version").is_some() => {
+      let service = http.header(response, "api-version").unwrap_or("")
+      Err(OtherVersion { caller: api.version, service })
+    }
+    (403, parsed) => Err(Denied(problem_text(parsed, 403)))
+    (status, parsed) => Err(Refused { status, message: problem_text(parsed, status) })
+  }
+}
+
+/// Sends `call` to the service at `address`, and gives its answer.
+pub fn send[C: Encode](api: Api, address: String, call: C) -> Answer does Http, Fail[CallProblem] {
+  read(api, try http.send(request(api, address, call)))?
+}
+
+/// The request for the one call that `body` makes, and the function that makes a message of its
+/// response, for a page whose `update` gives back requests as values. `through` is the handler of
+/// the API that turns an operation into a call.
+///
+/// `body` runs once to find the call, which stops it, and once more with the answer, which gives
+/// its result. A body that makes no call is a panic; a second call gets `Unreadable`.
+pub fn exchange[C: Encode, T, R, Msg](
+  api: Api,
+  through: kept fn(
+    fn(C) -> Answer does (Fail[CallProblem], Fail[Sent[C]]),
+    fn() -> T does R,
+  ) -> T does (Fail[CallProblem], Fail[Sent[C]]),
+  body: kept fn() -> T does R,
+  message: kept fn(Result[T, CallProblem]) -> Msg,
+) -> (Request, fn(Result[Response, HttpError]) -> Msg) {
+  let found: Result[Result[T, CallProblem], Sent[C]] = try {
+    try through(fn(call) Fail.raise(Sent { call }), body)
+  }
+  let call = match found {
+    Err(sent) => sent.call
+    Ok(_) => panic("the body of `exchange` makes no call")
+  }
+  let answered = fn(response) {
+    match read(api, response) {
+      Err(problem) => message(Err(problem))
+      Ok(answer) => {
+        let mut calls = 0
+        let replayed: Result[Result[T, CallProblem], Sent[C]] = try {
+          try through(
+            fn(_) {
+              calls = calls + 1
+              if calls > 1 { Fail.raise(Unreadable("the body of `exchange` made a second call")) }
+              answer
+            },
+            body,
+          )
+        }
+        match replayed {
+          Ok(result) => message(result)
+          Err(_) => message(Err(Unreadable("the body of `exchange` made a second call")))
+        }
+      }
+    }
+  }
+  (request(api, "", call), answered)
+}
+
+/// One answer of `with_service` that waits to be read.
+type Waiting = { stream: i32, bytes: Array[u8], is_read: Bool }
+
+/// Runs `body` with `Http` answered by `route` in this process, as a test that runs a caller
+/// against the real code of the service does. Every request reaches `route`, whatever its address.
+pub fn with_service[T, E](
+  route: fn(Request) -> Response does E,
+  body: fn() -> T does (Http, E),
+) -> T does E {
+  let mut waiting: Array[Waiting] = []
+  handle body() {
+    Http.open(request) => {
+      let response = route(request)
+      let stream = waiting.len().try_to_i32().unwrap_or(0) + 1
+      waiting = waiting.push(Waiting { stream, bytes: response.body, is_read: false })
+      resume(Ok(http.stream(stream, response.status, response.headers)))
+    }
+    Http.read(stream, _) => {
+      let number = stream.number()
+      match waiting.position(fn(entry) entry.stream == number) {
+        None => resume(Ok([]))
+        Some(position) => {
+          let entry = waiting[position]
+          waiting = waiting.set(position, { entry with is_read: true })
+          resume(Ok(if entry.is_read { [] } else { entry.bytes }))
+        }
+      }
+    }
+    Http.close(_) => resume(())
+  }
+}

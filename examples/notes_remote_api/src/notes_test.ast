@@ -1,0 +1,184 @@
+//! Tests of the service. The page's code performs `Notes`, and runs here against the real code of
+//! the service in one process: through calls that are encoded and decoded, and through the
+//! update loop of the page with `Http` answered by `routes.route`. No network is used.
+
+import notes_remote_shared with NoteInput, NoteView, Notes, Stats
+import notes_remote_shared/calls with NotesCall
+import notes_remote_web/app with Model, Msg
+import std/async with Async
+import std/clock with Clock, Duration, from_unix_millis
+import std/files with FileError, Files
+import std/http with Request, Response
+import std/remote with Answer, CallProblem
+import routes with Requests
+import storage with Store
+import ui
+
+fn with_clock[T, E](start_ms: i64, body: fn() -> T does (Clock, E)) -> T does E {
+  let mut now_ms = start_ms
+  handle body() {
+    Clock.now() => {
+      let now = from_unix_millis(now_ms)
+      now_ms = now_ms + 10
+      resume(now)
+    }
+  }
+}
+
+/// Runs `body` against the service with notes in memory.
+fn with_service[T](body: fn() -> T does (Store, Requests, Async)) -> T {
+  with_clock(1000) {
+    async.simulate { storage.with_memory_notes([]) { routes.with_requests(body) } }
+  }
+}
+
+/// Sends a call to the service as the page would, without a network.
+fn send(call: NotesCall) -> Answer does Store, Requests, Fail[CallProblem] {
+  let response = routes.route(remote.request(calls.api(), "", call))
+  remote.read(calls.api(), Ok(response))?
+}
+
+fn note(id: i32, title: String, text: String, created_ms: f64) -> NoteView {
+  NoteView { id, title, text, created_ms }
+}
+
+test "notes are added, listed, found, changed, counted, and removed through the effect" {
+  let result = with_service {
+    try calls.through(send) {
+      let first = try Notes.add(NoteInput { title: "First", text: "one two" })
+      assert(first == Ok(note(1, "First", "one two", 1000.0)))
+      let _ = try Notes.add(NoteInput { title: "Second", text: "three" })
+      assert(Notes.list("").map(fn(note) note.title) == ["Second", "First"])
+      assert(Notes.list("two").map(fn(note) note.title) == ["First"])
+      assert(Notes.list("SECOND").map(fn(note) note.title) == ["Second"])
+      assert(Notes.list("absent") == [])
+      let changed = try Notes.change(1, NoteInput { title: "First edited", text: "changed" })
+      assert(changed == Ok(note(1, "First edited", "changed", 1000.0)))
+      assert((try Notes.remove(2)).map(fn(note) note.id) == Ok(2))
+      assert(try Notes.remove(2) == Err(NoNote { id: 2 }))
+      assert(try Notes.change(2, NoteInput { title: "A", text: "" }) == Err(NoNote { id: 2 }))
+      assert(try Notes.add(NoteInput { title: "  ", text: "x" }) == Err(NoTitle))
+      Notes.stats()
+    }
+  }
+  assert(result == Ok(Stats { notes: 1, requests: 12 }))
+}
+
+test "the same code runs with the real handler directly, without calls" {
+  let titles = with_service {
+    routes.serving {
+      let _ = try Notes.add(NoteInput { title: "Tea", text: "" })
+      Notes.list("").map(fn(note) note.title)
+    }
+  }
+  assert(titles == ["Tea"])
+}
+
+/// The page after it started and handled `messages`, with every request answered by the service.
+fn page_after(messages: Array[Msg]) -> Model does Store, Requests, Async {
+  remote.with_service(routes.route) {
+    let (model, first) = app.start()
+    let started = match ui.perform(first) {
+      Some(message) => ui.play(model, [message], app.update)
+      None => model
+    }
+    ui.play(started, messages, app.update)
+  }
+}
+
+test "the page's update loop runs against the real service in one process" {
+  let model = with_service {
+    page_after([DraftTitle("Cake"), DraftText("lemon"), Add, DraftTitle(" "), Add, Delete(7)])
+  }
+  assert(model.notes == Shown([note(1, "Cake", "lemon", 1000.0)]))
+  assert(model.draft_error == Some("a note needs a title"))
+  assert(model.problem == Some("there is no note 7"))
+  assert(model.stats.map(fn(stats) stats.notes) == Some(1))
+}
+
+fn status_of(request: Request) -> u16 does Store, Requests { routes.route(request).status }
+
+test "a request that is not a call is refused before the code of the service runs" {
+  with_service {
+    let add =
+      remote.request(calls.api(), "", NotesCall.Add { input: NoteInput { title: "A", text: "" } })
+    assert(status_of(add) == 200)
+    assert(status_of({ add with method: Get }) == 405)
+    assert(status_of(add.with_text("{\"title\":1}")) == 400)
+    assert(status_of(add.with_header("api-version", "0")) == 409)
+    assert(status_of(http.request(Post, "/api/notes/import")) == 404)
+    assert(status_of(http.request(Get, "/elsewhere")) == 404)
+    assert(Store.all().len() == 1)
+  }
+}
+
+test "two calls at the same time do not lose a note" {
+  let notes = with_service {
+    let add = fn(title: String) -> Response does Store, Requests {
+      routes.route(
+        remote.request(calls.api(), "", NotesCall.Add { input: NoteInput { title, text: "" } }),
+      )
+    }
+    let (first, second) = async.scope(fn(scope) {
+      let a = scope.spawn { add("One") }
+      let b = scope.spawn { add("Two") }
+      (a.wait(), b.wait())
+    })
+    assert(first.status == 200 && second.status == 200)
+    Store.all()
+  }
+  assert(notes.map(fn(note) note.id).sort() == [1, 2])
+}
+
+fn with_waiting_files[T, E](body: fn() -> T does (Files, E)) -> T does (Async, E) {
+  let mut next_file = 0
+  handle body() {
+    Files.open(_path, _mode) => {
+      Async.sleep(Duration.millis(1))
+      next_file = next_file + 1
+      resume(Ok(files.file(next_file)))
+    }
+    Files.read(_file, _count) => resume(Ok([]))
+    Files.read_line(_file) => resume(Ok(None))
+    Files.write(_file, _bytes) => {
+      Async.sleep(Duration.millis(50))
+      resume(Ok(()))
+    }
+    Files.seek(_file, _position) => resume(Ok(()))
+    Files.close(file) => {
+      let _ = file.number()
+      resume(())
+    }
+    Files.info(path) => resume(Err(FileError { path, problem: NotFound }))
+    Files.list(_path) => resume(Ok([]))
+    Files.create_folder(_path) => resume(Ok(()))
+    Files.rename(_from, _to) => {
+      Async.sleep(Duration.millis(1))
+      resume(Ok(()))
+    }
+    Files.remove(_path) => resume(Ok(()))
+  }
+}
+
+test "cancelling a save frees the lock for the next one" {
+  with_clock(1000) {
+    async.simulate {
+      with_waiting_files {
+        handle storage.with_file_notes("notes", fn() {
+          let first = async.timeout(Duration.millis(5)) { Store.create("First", "one") }
+          assert(first == None)
+          let second = async.timeout(Duration.millis(200)) { Store.create("Second", "two") }
+          match second {
+            None => panic("the second note waited for the lock forever")
+            Some(note) => {
+              assert(note.title == "Second")
+              assert(Store.all().len() == 1)
+            }
+          }
+        }) {
+          Fail.raise(error) => panic("the file failed: ${error.display()}")
+        }
+      }
+    }
+  }
+}

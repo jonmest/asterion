@@ -1,0 +1,224 @@
+//! Note storage behind the application effect `Store`.
+//!
+//! The real handler keeps all notes in one JSON file and writes a new file, then renames it over
+//! the old one, after every change. A test handler keeps them in memory.
+
+import std/async with Async
+import std/clock with Clock
+import std/files with Files, FileError
+import std/json with DecodeError
+
+/// One stored note, with the time it was made in milliseconds since the start of 1970 in UTC.
+pub type Note = { id: i32, title: String, text: String, created_ms: i64 }
+  deriving (Eq, Debug, Codec)
+
+/// A note to add, before it has an id or a time.
+pub type Draft = { title: String, text: String } deriving (Eq, Debug, Codec)
+
+/// The one file that keeps the notes and the next id.
+pub type StoredFile = { next_id: i32, notes: Array[Note] }
+  deriving (Eq, Debug, Codec)
+
+/// The notes of the service.
+pub effect Store {
+  /// Every note, in the order it was made.
+  fn all() -> Array[Note]
+  /// The note with `id`, if there is one.
+  fn find(id: i32) -> Option[Note]
+  /// Makes a note with the next id and the time from `Clock`.
+  fn create(title: String, text: String) -> Note
+  /// Makes several notes with one change of the store.
+  fn create_many(items: Array[Draft]) -> Array[Note]
+  /// Changes the title and text of `id`, keeping its time.
+  fn update(id: i32, title: String, text: String) -> Option[Note]
+  /// Removes `id`, and gives it back if it was there.
+  fn remove(id: i32) -> Option[Note]
+}
+
+fn make_note(id: i32, title: String, text: String, now: i64) -> Note {
+  Note { id, title, text, created_ms: now }
+}
+
+fn next_id_of(notes: Array[Note]) -> i32 {
+  let mut highest = 0
+  for note in notes {
+    if note.id > highest { highest = note.id }
+  }
+  highest + 1
+}
+
+/// Runs `body` with notes that live only in memory.
+pub fn with_memory_notes[T, E](
+  initial: Array[Note],
+  body: fn() -> T does (Store, E),
+) -> T does (Clock, E) {
+  let mut notes = initial
+  let mut next_id = next_id_of(initial)
+  handle body() {
+    Store.all() => resume(notes)
+    Store.find(id) => resume(notes.find(fn(note) note.id == id))
+    Store.create(title, text) => {
+      let note = make_note(next_id, title, text, Clock.now().unix_millis())
+      next_id = next_id + 1
+      notes = notes.push(note)
+      resume(note)
+    }
+    Store.create_many(items) => {
+      let mut created: Array[Note] = []
+      for item in items {
+        let note = make_note(next_id, item.title, item.text, Clock.now().unix_millis())
+        next_id = next_id + 1
+        notes = notes.push(note)
+        created = created.push(note)
+      }
+      resume(created)
+    }
+    Store.update(id, title, text) => {
+      match notes.find(fn(note) note.id == id) {
+        None => resume(None)
+        Some(old) => {
+          let changed = { old with title: title, text: text }
+          notes = notes.map(fn(note) if note.id == id { changed } else { note })
+          resume(Some(changed))
+        }
+      }
+    }
+    Store.remove(id) => {
+      match notes.find(fn(note) note.id == id) {
+        None => resume(None)
+        Some(old) => {
+          notes = notes.filter(fn(note) note.id != id)
+          resume(Some(old))
+        }
+      }
+    }
+  }
+}
+
+fn load_file(path: String) -> StoredFile does Files, Fail[FileError] {
+  match try Files.info(path) {
+    Err(error) => match error.problem {
+      NotFound => StoredFile { next_id: 1, notes: [] }
+      _ => Fail.raise(error)
+    }
+    Ok(_) => {
+      let text = files.read_text(path)
+      let decoded: Result[StoredFile, DecodeError] = try json.decode_text(text)
+      match decoded {
+        Ok(stored) => stored
+        Err(error) => Fail.raise(FileError {
+          path,
+          problem: Other("the file is not notes JSON: ${error.display()}"),
+        })
+      }
+    }
+  }
+}
+
+fn save_file(folder: String, stored: StoredFile) -> Unit does Files, Fail[FileError] {
+  let path = "${folder}/notes.json"
+  let temp = "${path}.tmp"
+  let text = json.encode_text(stored)
+  // `std/files` has no `write_text(path, text)` like `read_text(path)`, so the path has to be
+  // opened with `with_file` first.
+  files.with_file(temp, Write, fn(file) file.write_text(text))
+  Files.rename(temp, path)
+}
+
+/// Runs `body` with notes that are loaded from and saved to `folder/notes.json`.
+///
+/// A change waits under a lock while another one is writing, so two requests at the same time do
+/// not lose a note. The file itself is replaced only by renaming a complete new file over it.
+///
+/// When `main` names `Files` and `Async`, file operations wait, so two requests can interleave.
+pub fn with_file_notes[T, E](
+  folder: String,
+  body: fn() -> T does (Store, E),
+) -> T does (Files, Clock, Async, Fail[FileError], E) {
+  Files.create_folder(folder)
+  let path = "${folder}/notes.json"
+  let stored = load_file(path)
+  let mut notes = stored.notes
+  let mut next_id = stored.next_id
+  let saving = async.lock()
+  handle body() {
+    Store.all() => resume(notes)
+    Store.find(id) => resume(notes.find(fn(note) note.id == id))
+    Store.create(title, text) => {
+      let outcome: Result[Note, FileError] = try async.alone(saving) {
+        let note = make_note(next_id, title, text, Clock.now().unix_millis())
+        let changed = notes.push(note)
+        let _ = save_file(folder, StoredFile { next_id: next_id + 1, notes: changed })
+        next_id = next_id + 1
+        notes = changed
+        note
+      }
+      match outcome {
+        Ok(note) => resume(note)
+        Err(error) => Fail.raise(error)
+      }
+    }
+    Store.create_many(items) => {
+      if items.is_empty() {
+        resume([])
+      } else {
+        let outcome: Result[Array[Note], FileError] = try async.alone(saving) {
+          let mut created: Array[Note] = []
+          let mut changed = notes
+          let mut id = next_id
+          for item in items {
+            let note = make_note(id, item.title, item.text, Clock.now().unix_millis())
+            id = id + 1
+            changed = changed.push(note)
+            created = created.push(note)
+          }
+          let _ = save_file(folder, StoredFile { next_id: id, notes: changed })
+          next_id = id
+          notes = changed
+          created
+        }
+        match outcome {
+          Ok(created) => resume(created)
+          Err(error) => Fail.raise(error)
+        }
+      }
+    }
+    Store.update(id, title, text) => {
+      let outcome: Result[Option[Note], FileError] = try async.alone(saving) {
+        match notes.find(fn(note) note.id == id) {
+          None => None
+          Some(old) => {
+            let changed_note = { old with title: title, text: text }
+            let changed = notes.map(fn(note) {
+              if note.id == id { changed_note } else { note }
+            })
+            let _ = save_file(folder, StoredFile { next_id: next_id, notes: changed })
+            notes = changed
+            Some(changed_note)
+          }
+        }
+      }
+      match outcome {
+        Ok(found) => resume(found)
+        Err(error) => Fail.raise(error)
+      }
+    }
+    Store.remove(id) => {
+      let outcome: Result[Option[Note], FileError] = try async.alone(saving) {
+        match notes.find(fn(note) note.id == id) {
+          None => None
+          Some(old) => {
+            let changed = notes.filter(fn(note) note.id != id)
+            let _ = save_file(folder, StoredFile { next_id: next_id, notes: changed })
+            notes = changed
+            Some(old)
+          }
+        }
+      }
+      match outcome {
+        Ok(removed) => resume(removed)
+        Err(error) => Fail.raise(error)
+      }
+    }
+  }
+}
