@@ -43,12 +43,31 @@ The code of the image refers to itself and its data by distances, which the comp
 - **A linker of our own.** Static linking against musl needs thread-local storage, GOT relocations, and more; loading an image is a few hundred lines.
 - **A newer Rust.** Cranelift 0.135 and libwild 0.10 need Rust 1.94 or 1.95. The whole compiler would have to move, while other work goes on.
 
+### Effects without moving stacks
+A function with effects, and every closure, gives back two words: its value and a *stop signal*. The signal is zero when the function ends as usual. Otherwise it is the token of the `handle` or `try` whose code stops, and the value is the result of that `handle` (`[ARC-26]`). After each call that can stop, the code checks the signal: it ends its own `handle` of that token, or runs the deferred code of the blocks it leaves and gives the signal to its caller. A failure that no `try` catches ends `main` with the same message as on JavaScript. A handler is a closure that the code of the operation calls at once, so a clause that resumes at its end needs no stack of its own. A clause that does something after `resume`, and the operations of `Async`, need a stack of the task; that comes with tasks (`0027`).
+
 ## Costs
 - Cranelift needs other versions of `hashbrown` and `rustc-hash` than `rowan` does, which the check of dependencies refuses. Every version of Cranelift since 0.112 does. `compiler/deny.toml` therefore skips the two versions that `rowan` needs, and the version of `hashbrown` that `gimli` needs inside Cranelift. That is a change of a check, which a person has to approve.
-- A program is not an ordinary ELF file: tools such as `perf` and debuggers do not see the names of its functions. A debug mode can write a map for `perf` later.
-- The program needs memory that it may first write and then run, which a few hardened systems forbid.
 - The limit of third-party packages in `compiler/ratchet.toml` goes up by the crates of Cranelift: from 61 to 87.
+- Every call that can stop costs a compare and a branch, and every function with effects gives back one more word.
+
+### What leaving out the linker costs
+`0027` expected an ordinary ELF file from libwild. The image after `asterion-start` differs from one in these ways:
+- **No names for tools.** `perf`, `gdb`, and `lldb` see one executable whose code they cannot name: the image is mapped from the end of the file and has no symbols or debug information. A profile shows addresses in an anonymous mapping.
+- **No positions in machine traces.** A panic of the program prints the position that the compiler put into the message, as on JavaScript, so `[MODE-26]` is kept. But a crash in the runtime library, or a stack overflow, cannot say which function of the program it was in, because the runtime library has no table from addresses to functions.
+- **Start time.** Each start reads the trailer, maps the image, fills in the table and the addresses, and changes the protection of the code: one `mmap` and one `mprotect`, plus a loop over those addresses. For the programs of the tests this is far below a millisecond; it grows with the number of those addresses, not the size of the code.
+- **Memory shared between processes.** The image is a private mapping that the start writes to (the table and those addresses), so the pages it writes are copied for each process. The code pages are not written, so they stay shared. An ELF file would share its data pages until written, too, so the difference is the pages of the table and of those addresses.
+- **Writable, then executable memory.** The pages of the code are first writable and then executable. A few hardened systems (SELinux with `execmod` refused, PaX `MPROTECT`) forbid that.
+- **No other tools on the file.** `strip`, `objdump`, `readelf`, and signing tools see only `asterion-start`; something that rewrites the file can drop the image. Only Linux on x86-64 is done; each further system needs its own loader.
+- **No foreign code yet.** Calling C libraries from a native program needs a linker in any case; the loader can only open them with `dlopen` at the start, which a static musl executable does not support.
+
+### Ways out
+1. **The owner allows MPL-2.0 in `compiler/deny.toml`.** MPL-2.0 works file by file: it asks that changes to the files of `colored` stay under MPL-2.0, and nothing more of the code around it. `asterion` would then link with libwild as `0027` planned, after the move to a Rust that libwild 0.10 needs. This is the smallest change of code and gives an ordinary ELF file. It is a decision about licences, so it is not ours to take.
+2. **A small ELF writer of our own.** The image already has everything except the ELF headers: build the runtime library once as an object file instead of an executable, and have `asterion` put the code of the program and the runtime library into one static ELF file with program headers, a symbol table, and, later, line information. Because the image calls the runtime library through a table and refers to itself by distances, this is mostly writing headers and copying sections, not general linking: some hundreds of lines in a crate of its own, no new dependency. It also gives names to `perf` and debuggers.
+3. **Ship `ld.lld` beside `asterion`.** It links anything, including C libraries, but it is a binary of about 50 MB for each platform, and it brings what `0027` wanted to avoid: an outside tool, its versions, and its messages.
+
+**Recommendation.** Keep the image for now: it works, needs no dependency, and costs little at the start. When names for tools or foreign code are needed, ask the owner about MPL-2.0 first, because that is the cheapest way to an ordinary ELF file; if MPL-2.0 is not allowed, write the small ELF writer (2), which keeps the compiler free of outside tools. Shipping `ld.lld` (3) is the last choice, for when foreign C libraries must be linked and neither of the others can.
 
 ## Reconsider if
 - libwild drops `colored` or makes it optional: then real linking with libwild is a small change of the last step.
-- Programs need debuggers or profilers with names: then write a symbol map, or link with libwild.
+- Programs need debuggers or profilers with names, or C libraries: then take one of the ways out above.
