@@ -8,6 +8,7 @@ expressions/EXP_03_order.ast
 expressions/EXP_04_let_patterns.ast
 expressions/EXP_06_shadowing.ast
 expressions/EXP_12_match.ast
+expressions/EXP_13_patterns.ast
 expressions/EXP_14_guards.ast
 expressions/EXP_17_blocks_as_conditions.ast
 expressions/EXP_17_if.ast
@@ -28,6 +29,7 @@ expressions/EXP_48_stack_panic.ast
 expressions/EXP_50_blocks_after_named_arguments.ast
 expressions/template_log.ast
 modes/MODE_01_a_local_value_is_the_same_value.ast
+modes/MODE_05_tuples_taken_apart.ast
 modes/MODE_17_modes_from_the_trait.ast
 modes/MODE_30_mutual_functions.ast
 modes/MODE_41_kept_aliases.ast

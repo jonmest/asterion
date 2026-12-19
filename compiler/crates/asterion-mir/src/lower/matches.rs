@@ -188,32 +188,29 @@ impl Lowering<'_, '_> {
         if !named && fail.is_none() {
             return Ok(());
         }
-        if named && fail.is_some() {
-            return Err(Problem::NotYet(Feature::NamesInAlternatives));
-        }
         let mut variables = Vec::new();
         if let Some(first) = alternatives.first() {
             self.collect_variables(*first, &mut variables);
         }
         let mut shared = Vec::new();
-        for variable in &variables {
-            let declared = &self.body.variables[*variable];
+        for variable in variables {
+            let declared = &self.body.variables[variable];
             let (name, ty) = (declared.name.clone(), declared.ty.clone());
             let local = self.local_of(&name, &ty)?;
             self.emit(Statement::Declare(local));
-            shared.push(local);
+            shared.push((variable, local));
         }
-        self.try_alternatives(alternatives, value, fail, &variables, &shared)?;
-        for (variable, local) in variables.iter().zip(shared) {
-            let declared = &self.body.variables[*variable];
+        self.try_alternatives(alternatives, value, fail, &shared)?;
+        for (variable, local) in shared {
+            let declared = &self.body.variables[variable];
             if declared.is_mutable {
                 // A declared local is set once, so a variable that changes gets a copy.
                 let ty = declared.ty.clone();
                 let name = declared.name.clone();
                 let copy = self.assign(&name, ty, Value::Copy(local))?;
-                self.bind(*variable, copy.local);
+                self.bind(variable, copy.local);
             } else {
-                self.bind(*variable, local);
+                self.bind(variable, local);
             }
         }
         Ok(())
@@ -227,8 +224,7 @@ impl Lowering<'_, '_> {
         alternatives: &[PatternId],
         value: &Valued,
         fail: Option<LabelId>,
-        variables: &[VariableId],
-        shared: &[LocalId],
+        shared: &[(VariableId, LocalId)],
     ) -> Lowered<()> {
         let fits = self.label();
         let (block, ()) = self.block(|this| {
@@ -236,26 +232,36 @@ impl Lowering<'_, '_> {
                 let next = this.label();
                 let (tried, ()) = this.block(|this| {
                     this.test_pattern(*alternative, value, Some(next))?;
-                    for (variable, local) in variables.iter().zip(shared) {
-                        let own = this.variable(*variable)?;
-                        this.emit(Statement::Set(*local, own));
-                    }
+                    this.give_values(shared)?;
                     this.emit(Statement::Break(fits));
                     Ok(())
                 })?;
                 this.emit(Statement::Labeled(next, tried));
             }
-            match fail {
-                Some(fail) => this.emit(Statement::Break(fail)),
-                None => {
-                    let message = this.context.text("no alternative of a pattern fits")?;
-                    let message = this.assign("message", Ty::String, Value::Static(message))?;
-                    this.emit(Statement::Panic(message.local));
-                }
-            }
-            Ok(())
+            this.leave_or_panic(fail)
         })?;
         self.emit(Statement::Labeled(fits, block));
+        Ok(())
+    }
+
+    /// Gives the declared locals the values of the variables that an alternative bound.
+    fn give_values(&mut self, shared: &[(VariableId, LocalId)]) -> Lowered<()> {
+        for (variable, local) in shared {
+            let own = self.variable(*variable)?;
+            self.emit(Statement::Set(*local, own));
+        }
+        Ok(())
+    }
+
+    /// Leaves the block `fail`, or stops the program if there is none.
+    fn leave_or_panic(&mut self, fail: Option<LabelId>) -> Lowered<()> {
+        if let Some(fail) = fail {
+            self.emit(Statement::Break(fail));
+            return Ok(());
+        }
+        let message = self.context.text("no alternative of a pattern fits")?;
+        let message = self.assign("message", Ty::String, Value::Static(message))?;
+        self.emit(Statement::Panic(message.local));
         Ok(())
     }
 

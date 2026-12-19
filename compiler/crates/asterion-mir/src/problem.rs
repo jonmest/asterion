@@ -38,8 +38,6 @@ pub enum Feature {
     LargeObject,
     /// A pattern for the elements of an array.
     ArrayPattern,
-    /// Patterns with `|` that give values names.
-    NamesInAlternatives,
     /// Lists written out (TYP-60).
     ListLiteral,
     /// A closure that uses a variable from outside that can change (MODE-20).
@@ -78,7 +76,6 @@ impl fmt::Display for Feature {
             Feature::AssociatedType => "types that implementations choose",
             Feature::LargeObject => "values with more than 64 fields",
             Feature::ArrayPattern => "patterns of arrays",
-            Feature::NamesInAlternatives => "patterns with `|` that give values names",
             Feature::ListLiteral => "lists",
             Feature::SharedVariable => "closures that use variables that can change",
             Feature::RequiredTrait => "traits that other traits require",
