@@ -5,3 +5,15 @@ fail-fast = false
 [profile.ci]
 slow-timeout = { period = "10s", terminate-after = 3 }
 retries = 0
+
+# The tests that build many programs each use every core, so they take turns.
+[test-groups]
+many-programs = { max-threads = 1 }
+
+[[profile.default.overrides]]
+filter = 'test(programs_do_what_the_rules_say) | test(native_programs_do_what_javascript_does) | test(the_examples_work) | test(examples_pass_their_tests)'
+test-group = 'many-programs'
+
+[[profile.ci.overrides]]
+filter = 'test(programs_do_what_the_rules_say) | test(native_programs_do_what_javascript_does) | test(the_examples_work) | test(examples_pass_their_tests)'
+test-group = 'many-programs'
