@@ -62,6 +62,16 @@ let b = order.discount()     // works for functions in the module that defines O
 let c = order |> discount()  // works for every function
 ```
 
+`x |> f(a)` means `f(x, a)`: what is on the left becomes the first argument, and `_` puts it somewhere else. So several steps read from left to right, without brackets inside of brackets:
+
+```ml
+let best = first.max(last).max(limit)
+let same = first |> i32.max(last) |> i32.max(limit)
+let capped = limit |> i32.clamp(price, 0, _)   // clamp(price, 0, limit)
+```
+
+`i32.max(last)` on its own is not a function that waits for one more number: a call always gets all of its arguments, and a closure such as `fn(x: i32) x.max(5)` is how a function with one of them fixed is written.
+
 ## 3. Effects
 A function that only calculates is called **pure**. Everything else has to say what it does, after `does`:
 
