@@ -1,0 +1,277 @@
+//! The notes app as components: two pages and their addresses, and the parts that they are made
+//! of. Each part keeps what only it needs: the search box its text, the form for a new note its
+//! draft, each row whether it is in edit or asks before a delete. The page loads the list and
+//! keeps it current with the changes that the service tells.
+
+import notes_shared with Change, NoteInput, NoteProblem, NoteView, Notes, Stats
+import std/remote with Problem, Versioned
+import draft with Edit, Form
+import ui/components with
+  Action,
+  Call,
+  Cell,
+  Listen,
+  Updates,
+  View,
+  ask,
+  button,
+  component,
+  field,
+  link,
+  long_field,
+  on_input,
+  state
+import ui/intent
+import ui/data with Data, live
+import ui/named with Named, state_with
+import ui/page
+import ui/routes with Routes, route, route_with
+
+/// The pages of the app.
+pub fn app() -> Routes {
+  routes.routes([route("/", notes_page), route_with("/notes/:id", note_id, note_page)])
+}
+
+/// The id of a note in its address, as `3` in `/notes/3`.
+pub fn note_id(text: String) -> Option[i32] { (try i32.parse(text)).ok() }
+
+/// The address of the page of one note.
+pub fn note_address(id: i32) -> String { "/notes/${id}" }
+
+/// A call of the notes service, with its result or its problem on the line of the call.
+pub fn notes[T, X](body: kept fn() -> T does (Notes, Fail[X])) -> Call[T, X] {
+  components.call(Notes.exchange(body, fn(result) result))
+}
+
+/// The changes of the notes, as the service tells every page that listens.
+pub fn changes() -> Listen[Versioned[Change]] {
+  components.listen(Notes.listen(fn() Notes.changes(), fn(heard) heard))
+}
+
+/// All notes, or those that contain what is typed into the search box.
+fn notes_page() -> Unit does View {
+  let query = state("")
+  let searched = query.now()
+  let list = live(notes { Notes.list(searched) }, changes(), fn(notes, change) {
+    listed_after(notes, change, searched)
+  })
+  let stats = live(notes { Notes.stats() }, changes(), fn(_, change) Some(stats_of(change)))
+  let refresh = fn() {
+    list.reload()
+    stats.reload()
+  }
+  intent.screen("Notes") {
+    stats_line(stats)
+    note_form(on_added: fn(_) refresh())
+    search_box(query)
+    updates_line(data.updates(changes()))
+    notes_part(list, searched, refresh)
+  }
+}
+
+/// One note, at its own address.
+fn note_page(id: i32) -> Unit does View {
+  let all = live(notes { Notes.list("") }, changes(), fn(notes, change) {
+    listed_after(notes, change, "")
+  })
+  intent.screen("Note ${id}") {
+    link("All notes", "/")
+    updates_line(data.updates(changes()))
+    match all.now() {
+      Loading => intent.state("Loading the note...")
+      Failed(problem) => {
+        intent.problem(draft.on_the_way(problem))
+        button("Try again", Plain) { all.reload() }
+      }
+      Loaded(notes) => match notes.find(fn(note: NoteView) note.id == id) {
+        Some(note) => intent.list { note_row(note, fn() all.reload()) }
+        None => intent.state("There is no note ${id}.")
+      }
+    }
+  }
+}
+
+fn stats_line(stats: Data[Stats]) -> Unit does View {
+  page.p {
+    page.class("stats")
+    if let Loaded(stats) = stats.now() {
+      let notes = if stats.notes == 1 { "1 note" } else { "${stats.notes} notes" }
+      page.text("${notes}, ${stats.requests} requests since the service started")
+    }
+  }
+}
+
+fn search_box(query: Cell[String]) -> Unit does View {
+  page.input {
+    page.class("search")
+    page.placeholder("Search")
+    page.value(query.now())
+    on_input(fn(text) query.set(text))
+  }
+}
+
+/// Whether the page shows the changes of other pages: nothing while it does.
+fn updates_line(updates: Updates) -> Unit does View {
+  let again = "Live updates start again in a moment."
+  match updates {
+    Listening => ()
+    Paused(None) => intent.problem("The notes service ended the live updates. ${again}")
+    Paused(Some(problem)) => intent.problem("${draft.on_the_way(problem)} ${again}")
+    Stopped(problem) => intent.problem(draft.on_the_way(problem))
+  }
+}
+
+fn notes_part(
+  list: Data[Array[NoteView]],
+  searched: String,
+  refresh: kept fn() -> Unit does Action,
+) -> Unit does View {
+  match list.now() {
+    Loading => intent.state("Loading notes...")
+    Failed(problem) => {
+      intent.problem(draft.on_the_way(problem))
+      button("Try again", Plain) { list.reload() }
+    }
+    Loaded(notes) if notes.is_empty() && searched.is_empty() => intent.state("No notes yet.")
+    Loaded(notes) if notes.is_empty() => intent.state("No note contains \"${searched}\".")
+    Loaded(notes) => intent.list {
+      for note in notes { note_row(note, refresh) }
+    }
+  }
+}
+
+/// The form for a new note. `on_added` gets the note once the service has it.
+fn note_form(on_added: kept fn(NoteView) -> Unit does Action) -> Unit does View {
+  component("new note") {
+    let form = state_with(draft.filled("", ""), draft.edited)
+    intent.section("New note") {
+      note_fields(form)
+      button("Add", Main) {
+        if let Some(note) = sent(form, fn(input) ask(notes { Notes.add(input) })) {
+          form.send(Cleared)
+          on_added(note)
+        }
+      }
+      if let Some(message) = form.now().errors.other { intent.problem(message) }
+    }
+  }
+}
+
+/// The two fields of a note, each with the reason why it is wrong right after it.
+fn note_fields(form: Named[Form, Edit]) -> Unit does View {
+  let shown = form.now()
+  field("Title", shown.draft.title, fn(title) form.send(Title(title)))
+  if let Some(reason) = shown.errors.title { intent.problem(reason) }
+  long_field("Text", shown.draft.text, fn(text) form.send(Text(text)))
+  if let Some(reason) = shown.errors.text { intent.problem(reason) }
+}
+
+/// Checks the form and sends the note with `send`. Gives the note once the service has it, and
+/// otherwise puts the reasons into the form: nothing is sent while a field is wrong.
+fn sent(
+  form: Named[Form, Edit],
+  send: fn(NoteInput) -> Result[NoteView, Problem[NoteProblem]] does Action,
+) -> Option[NoteView] does Action {
+  let problem = match draft.checked(form.now().draft) {
+    Err(wrong) => wrong
+    Ok(input) => {
+      form.send(Sending)
+      match send(input) {
+        Ok(note) => return Some(note)
+        Err(problem) => draft.errors_of(problem)
+      }
+    }
+  }
+  form.send(Refused(problem))
+  None
+}
+
+/// One note in a list: its text and actions, or a form in its place while it is in edit.
+/// `on_changed` runs once the note was changed or deleted.
+fn note_row(note: NoteView, on_changed: kept fn() -> Unit does Action) -> Unit does View {
+  component("note ${note.id}") {
+    let is_editing = state(false)
+    let is_confirming = state(false)
+    let problem: Cell[Option[String]] = state(None)
+    intent.row("${note.id}", note.title) {
+      if is_editing.now() {
+        note_editor(note, close: fn() is_editing.set(false), on_changed: on_changed)
+      } else if is_confirming.now() {
+        intent.line(note.text)
+        intent.line("Delete this note?")
+        intent.actions {
+          button("Yes, delete", Danger) {
+            is_confirming.set(false)
+            match ask(notes { Notes.remove(note.id) }) {
+              Ok(_) => on_changed()
+              Err(wrong) => problem.set(Some(draft.describe(wrong)))
+            }
+          }
+          button("Keep it", Plain) { is_confirming.set(false) }
+        }
+      } else {
+        intent.line(note.text)
+        intent.actions {
+          button("Edit", Plain) { is_editing.set(true) }
+          button("Delete", Danger) { is_confirming.set(true) }
+          link("Open", note_address(note.id))
+        }
+      }
+      if let Some(message) = problem.now() { intent.problem(message) }
+    }
+  }
+}
+
+/// The form that changes `note`. `close` ends the edit.
+fn note_editor(
+  note: NoteView,
+  close: kept fn() -> Unit does Action,
+  on_changed: kept fn() -> Unit does Action,
+) -> Unit does View {
+  component("editor") {
+    let form = state_with(draft.filled(note.title, note.text), draft.edited)
+    note_fields(form)
+    intent.actions {
+      button("Save", Main) {
+        if let Some(_) = sent(form, fn(input) ask(notes { Notes.change(note.id, input) })) {
+          close()
+          on_changed()
+        }
+      }
+      button("Cancel", Plain) { close() }
+    }
+    if let Some(message) = form.now().errors.other { intent.problem(message) }
+  }
+}
+
+/// The list after `change`, or `None` when only the service can say it. Without a search, a change
+/// is applied to the list as it is. With one, only the service knows whether a changed note matches
+/// it; a note that is gone is gone from every list.
+pub fn listed_after(
+  notes: Array[NoteView],
+  change: Change,
+  searched: String,
+) -> Option[Array[NoteView]] {
+  match change {
+    Put { note, stats: _ } if searched.is_empty() => Some(put(notes, note))
+    Put { note: _, stats: _ } => None
+    Gone { id, stats: _ } => Some(notes.filter(fn(note) note.id != id))
+  }
+}
+
+/// The stats after `change`, which each change has.
+pub fn stats_of(change: Change) -> Stats {
+  match change {
+    Put { note: _, stats } => stats
+    Gone { id: _, stats } => stats
+  }
+}
+
+/// `notes` with `note` in place of the note with its id, or with it added, newest first.
+fn put(notes: Array[NoteView], note: NoteView) -> Array[NoteView] {
+  if notes.any(fn(other) other.id == note.id) {
+    notes.map(fn(other) if other.id == note.id { note } else { other })
+  } else {
+    notes.push(note).sort_by(fn(a, b) Ord.compare(b.id, a.id))
+  }
+}

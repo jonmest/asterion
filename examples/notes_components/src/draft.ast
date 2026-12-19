@@ -1,0 +1,111 @@
+//! The form of a note: what is typed, why it is wrong, and what can happen to it, as named changes
+//! that one pure function applies. The words for problems with the service are here too.
+
+import notes_shared with NoteInput
+import std/remote with CallProblem, Problem
+
+/// What is typed into a form for a note, before it is checked.
+pub type Draft = { title: String, text: String } deriving (Eq, Debug, Codec)
+
+/// What is wrong with a form for a note: the reason beside each field, and a problem with the
+/// note as a whole, such as a service that cannot be reached, below the form.
+pub type DraftErrors = { title: Option[String], text: Option[String], other: Option[String] }
+  deriving (Eq, Debug, Codec)
+
+/// A form without errors.
+pub fn no_errors() -> DraftErrors { DraftErrors { title: None, text: None, other: None } }
+
+/// A form for a note.
+pub type Form = { draft: Draft, errors: DraftErrors } deriving (Eq, Debug, Codec)
+
+/// A form with `title` and `text`, and no errors.
+pub fn filled(title: String, text: String) -> Form {
+  Form { draft: Draft { title, text }, errors: no_errors() }
+}
+
+/// What happens to a form.
+pub type Edit =
+  /// The title was typed.
+  | Title(String)
+  /// The text was typed.
+  | Text(String)
+  /// The fields fit, and the note is on its way: no reason is shown.
+  | Sending
+  /// The note was not sent, or the service did not take it, for these reasons.
+  | Refused(DraftErrors)
+  /// The service has the note: the form is empty again.
+  | Cleared
+  deriving (Eq, Debug, Codec)
+
+/// The form after `edit`. Once a field showed a reason, it is checked again with each change, so
+/// that the reason goes when the field fits.
+pub fn edited(form: Form, edit: Edit) -> Form {
+  match edit {
+    Title(title) => {
+      let errors = if form.errors.title.is_none() {
+        form.errors
+      } else {
+        { form.errors with title: (try notes_shared.title(title)).err() }
+      }
+      Form { draft: { form.draft with title }, errors }
+    }
+    Text(text) => {
+      let errors = if form.errors.text.is_none() {
+        form.errors
+      } else {
+        { form.errors with text: (try notes_shared.note_text(text)).err() }
+      }
+      Form { draft: { form.draft with text }, errors }
+    }
+    Sending => { form with errors: no_errors() }
+    Refused(errors) => { form with errors }
+    Cleared => filled("", "")
+  }
+}
+
+/// The note that `draft` is, or the reason beside each field that is wrong. The page checks with
+/// the functions of `notes_shared` that the service checks with, so no call leaves with a field
+/// that the service would refuse.
+pub fn checked(draft: Draft) -> Result[NoteInput, DraftErrors] {
+  let title = try notes_shared.title(draft.title)
+  let text = try notes_shared.note_text(draft.text)
+  match (title, text) {
+    (Ok(title), Ok(text)) => Ok(NoteInput { title, text })
+    _ => Err(DraftErrors { title: title.err(), text: text.err(), other: None })
+  }
+}
+
+/// The text that the page shows for a problem with a call.
+pub fn describe[X: Display](problem: Problem[X]) -> String {
+  match problem {
+    OnTheWay(problem) => on_the_way(problem)
+    Failed(reason) => "${reason}"
+  }
+}
+
+/// The errors of a form whose call failed: a value that the service refused goes beside its
+/// field, and every other problem below the form.
+pub fn errors_of[X: Display](problem: Problem[X]) -> DraftErrors {
+  let below = { no_errors() with other: Some(describe(problem)) }
+  match problem {
+    OnTheWay(Invalid { at, reason }) => match at {
+      ["input", "title"] => { no_errors() with title: Some(reason) }
+      ["input", "text"] => { no_errors() with text: Some(reason) }
+      _ => below
+    }
+    OnTheWay(_) | Failed(_) => below
+  }
+}
+
+/// The text that the page shows for a problem on the way to the service.
+pub fn on_the_way(problem: CallProblem) -> String {
+  match problem {
+    Unreachable(message) => "The notes service cannot be reached (${message})."
+    OtherVersion { caller: _, service: _ } =>
+      "The notes service was updated. Load the page again to use it."
+    Denied(reason) => reason
+    Invalid { at: _, reason } => "The notes service refused the note: ${reason}."
+    Refused { status: _, message } => "The notes service failed: ${message}."
+    Unreadable(message) => "The notes service sent an answer that the page cannot read: ${message}."
+  }
+}

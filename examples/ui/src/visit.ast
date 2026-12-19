@@ -1,0 +1,242 @@
+/// A page of components in a test, used as a person uses it: open an address, type into a field,
+/// press a button, follow a link, and read what the page shows. Every call is sent with `Http`, so
+/// a test answers them with a pretend service, as with `remote.service`. Nothing waits: the code
+/// of an event and every load that the page wants run to their end before the call returns, and
+/// `halfway` stops the code of an event at a call that has no answer yet.
+///
+/// The session keeps the log of its changes, which `changes` gives as lines.
+
+import std/http with Http, HttpError, Request, Response
+import std/json with Decode, Encode, Json
+import std/remote with Heard, Versioned
+import components with Event, Listen
+import flow with Flow
+import html with Html
+import intent
+import data
+import routes with Routes
+import screen with Shown
+import session with Session
+
+/// A page in a test: the app, the session, and what the page shows.
+pub type Visit = { app: Routes, current: Session, shown: Shown }
+
+/// How many loads one step of a test does at most, so that a page whose loads never end fails.
+fn most_loads() -> usize { 64 }
+
+/// The page at `address` after its first draw and every load that it wants.
+pub fn open(app: Routes, address: String) -> Visit does Http {
+  loaded_all(drawn(app, session.start(address)))
+}
+
+fn drawn(app: Routes, current: Session) -> Visit {
+  let (current, shown) = screen.shown(app, current)
+  Visit { app, current, shown }
+}
+
+/// `visit` after every load that it wants, each answered with `Http`, and the draws after them.
+fn loaded_all(visit: Visit) -> Visit does Http {
+  let mut current = visit
+  let mut count: usize = 0
+  while let Some(next) = session.pending(current.current, current.shown.drawing).first() {
+    count = count + 1
+    if count > most_loads() { panic("the page wants more than ${most_loads()} loads in a row") }
+    current = drawn(current.app, finished(current.current, screen.loading(next)))
+  }
+  current
+}
+
+/// The session after `body` ran to its end, with its calls sent with `Http`.
+fn finished(start: Session, body: fn() -> Unit does Flow[Session]) -> Session does Http {
+  let mut current = start
+  handle body() {
+    Flow.decide(change) => {
+      let (changed, learned) = change(current)
+      current = changed
+      resume(learned)
+    }
+    Flow.send(request) => resume(try http.send(request))
+  }
+  current
+}
+
+/// All that the page shows, as one element.
+fn page_of(visit: Visit) -> Html[Event] {
+  Html.Element { name: "div", attributes: [], children: visit.shown.nodes }
+}
+
+/// The page as HTML text, without what happens on a click or on typing.
+pub fn written(visit: Visit) -> String { html.render(page_of(visit)) }
+
+/// The text of the page, without the elements.
+pub fn text(visit: Visit) -> String { html.text_of(page_of(visit)) }
+
+/// The page as lines of text, as a terminal shows it (`screen.lines`).
+pub fn lines(visit: Visit) -> Array[String] { screen.lines(visit.app, visit.current) }
+
+/// Whether the page shows `content` somewhere in its text.
+pub fn shows(visit: Visit, content: String) -> Bool { text(visit).contains(content) }
+
+/// The element with the key `key`, such as the row of a note, as one element.
+fn keyed(visit: Visit, key: String) -> Html[Event] {
+  let found = visit.shown.nodes.find_map(fn(node) with_key(node, key))
+  match found {
+    Some(node) => node
+    None => panic("the page has no element with the key `${key}`")
+  }
+}
+
+fn with_key(node: Html[Event], key: String) -> Option[Html[Event]] {
+  match node {
+    Text(_) => None
+    Element { name: _, attributes, children } => {
+      let is_it = attributes.any(fn(attribute) match attribute {
+        Key(name) => name == key
+        _ => false
+      })
+      if is_it { Some(node) } else { children.find_map(fn(child) with_key(child, key)) }
+    }
+  }
+}
+
+/// `visit` after the event, the code that it runs, and the loads that follow.
+fn happened(visit: Visit, event: Event) -> Visit does Http {
+  let current = match event {
+    Act { key, overlap, run } => finished(visit.current, screen.as_flow(key, overlap, run))
+    Go(address) => session.applied(visit.current, Went(address))
+    Back => visit.current
+    Streamed { stream, heard } => session.applied(visit.current, Streamed { stream, heard })
+    ListenAgain(stream) => session.applied(visit.current, ListenAgain(stream))
+  }
+  loaded_all(drawn(visit.app, current))
+}
+
+fn pressed(page: Html[Event], label: String) -> Event {
+  match html.click(page, label) {
+    Some(event) => event
+    None => panic("the page has no button `${label}` that can be pressed now")
+  }
+}
+
+/// `visit` after a press on the first button `label` that can be pressed.
+pub fn click(visit: Visit, label: String) -> Visit does Http {
+  happened(visit, pressed(page_of(visit), label))
+}
+
+/// `visit` after a press on the button `label` inside the element with the key `key`, such as the
+/// row of one note.
+pub fn click_in(visit: Visit, key: String, label: String) -> Visit does Http {
+  happened(visit, pressed(keyed(visit, key), label))
+}
+
+fn typed(page: Html[Event], label: String, content: String) -> Event {
+  match html.type_into(page, intent.name_of(label), content) {
+    Some(event) => event
+    None => panic("the page has no field `${label}`")
+  }
+}
+
+/// `visit` after `content` was typed into the field `label`, or the one with the class `label`.
+pub fn type_into(visit: Visit, label: String, content: String) -> Visit does Http {
+  happened(visit, typed(page_of(visit), label, content))
+}
+
+/// `type_into` for the field inside the element with the key `key`.
+pub fn type_in(visit: Visit, key: String, label: String, content: String) -> Visit does Http {
+  happened(visit, typed(keyed(visit, key), label, content))
+}
+
+/// The event of the first link with the text `label`.
+fn link_in(node: Html[Event], label: String) -> Option[Event] {
+  match node {
+    Text(_) => None
+    Element { name, attributes, children } => {
+      let event = attributes.find_map(fn(attribute) match attribute {
+        OnClick(event) => Some(event)
+        _ => None
+      })
+      match event {
+        Some(event) if name == "a" && html.text_of(node) == label => Some(event)
+        _ => children.find_map(fn(child) link_in(child, label))
+      }
+    }
+  }
+}
+
+/// `visit` after a click on the link `label`.
+pub fn follow(visit: Visit, label: String) -> Visit does Http {
+  match link_in(page_of(visit), label) {
+    Some(event) => happened(visit, event)
+    None => panic("the page has no link `${label}`")
+  }
+}
+
+/// `visit` after the browser went back or forward to `address`.
+pub fn back_to(visit: Visit, address: String) -> Visit does Http {
+  loaded_all(drawn(visit.app, session.applied(visit.current, Went(address))))
+}
+
+/// `visit` after the page heard `heard` on the stream of `changes`.
+pub fn hear[C: Encode](
+  visit: Visit,
+  changes: Listen[Versioned[C]],
+  heard: Heard[Versioned[C]],
+) -> Visit does Http {
+  let erased: Heard[Versioned[Json]] = match heard {
+    Opened => Opened
+    Next(change) => Next(Versioned { version: change.version, value: change.value.encode() })
+    Ended => Ended
+    Lost(problem) => Lost(problem)
+  }
+  happened(visit, Streamed { stream: data.key_of(changes.request), heard: erased })
+}
+
+/// `visit` after the stream of `changes` listens again, as after its pause.
+pub fn listen_again[C](visit: Visit, changes: Listen[C]) -> Visit does Http {
+  happened(visit, ListenAgain(data.key_of(changes.request)))
+}
+
+/// Where the code of an event stopped: the page there, and the call that it waits for.
+pub type Halfway = { visit: Visit, waiting: Option[Request] }
+
+/// Presses the button `label` and runs its code with `answers` as the answers to its calls, one
+/// after another, until it waits for one more or ends. So a test sees the page between a press
+/// and the answer. The loads that follow are not done.
+pub fn halfway(
+  visit: Visit,
+  label: String,
+  answers: Array[Result[Response, HttpError]],
+) -> Halfway {
+  halfway_while(visit, label, answers, fn(current) current)
+}
+
+/// `halfway`, where `meanwhile` changes the session just before the last answer comes, as another
+/// event would while the code waits.
+pub fn halfway_while(
+  visit: Visit,
+  label: String,
+  answers: Array[Result[Response, HttpError]],
+  meanwhile: fn(Session) -> Session,
+) -> Halfway {
+  let body = match pressed(page_of(visit), label) {
+    Act { key, overlap, run } => screen.as_flow(key, overlap, run)
+    Go(_) | Back | Streamed { stream: _, heard: _ } | ListenAgain(_) => panic("not a button")
+  }
+  let started: flow.Cmd[Session, Event] = flow.run(body)
+  let point = flow.answered_while(visit.current, started, answers, meanwhile)
+  Halfway { visit: drawn(visit.app, point.model), waiting: point.waiting }
+}
+
+/// The changes of the session so far, oldest first, as lines for people.
+pub fn changes(visit: Visit) -> Array[String] { visit.current.log.map(session.said) }
+
+/// The value of the state at `place`, such as `/note_form#0`, or `None` while it has its first
+/// value.
+pub fn state_at[T: Decode](visit: Visit, place: String) -> Option[T] {
+  visit.current.cells.get(place).map(fn(json: Json) components.decoded(json, place))
+}
+
+/// The requests of the streams that the page wants open now.
+pub fn listening(visit: Visit) -> Array[Request] {
+  session.streams(visit.current, visit.shown.drawing).map(fn(open) open.stream.request)
+}

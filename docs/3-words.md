@@ -78,6 +78,12 @@ Every technical word we use, sorted by where you meet it.
 | **Heartbeat** | A line without a value that a service sends on a quiet stream, so that nothing on the way closes the connection, and so that it finds out when the other side is gone |
 | **Subscription** | A stream that a page keeps open while its model asks for it, as a `Sub` of `examples/ui` |
 | **Flow** | What one action of a page does, from the click to its last change, written as one piece of code that waits for its calls, as a `Cmd` of `ui/flow`. Proposed; `examples/notes_flow` tries it |
+| **Component** | A part of a page that keeps its own state, loads its own data, and says what happens when people use it, as a function with the effect `View` of `ui/components`. Proposed; `examples/notes_components` tries it |
+| **State** (of a component) | A value that a component keeps from one draw to the next, as a `Cell` that `state` gives: read with `now`, changed with `set`, `change`, or `send` |
+| **Draw** | One run of the components of a page, which says what is on it. A draw only reads; it changes nothing |
+| **Session** | Everything that the components of a page keep, as one value, with the *log* of the changes that made it. Each change is a value that a pure function applies |
+| **Load**, **live data** | Data that a component asks a service for while it is drawn, as `load` and `live` of `ui/data`, loaded again when its request changes. Live data also follows a stream of changes |
+| **Route**, **link** | An address of an app and the page that it shows, as a value: `route("/", notes_page)`. A link goes to another address of the app without loading the page again |
 | **Version** (of a value that a page keeps live) | The number of changes that a service had made when it made a value, as a `Versioned[T]` of `std/remote`. A page compares versions to put a value that it loaded and the changes of a stream in the right order; a value that is older than what the page shows is *stale* |
 | **Address**, **port** | Where a server listens: a computer and a port, as in `127.0.0.1:8080`. The port is the number that tells the servers on one computer apart |
 | **Connection** | A line between two programs, on which both can send bytes. `Net` makes them |

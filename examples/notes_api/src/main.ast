@@ -21,6 +21,7 @@ import std/env with Env
 import std/files with FileError, Files
 import std/http with Http, HttpError, HttpParts, HttpServer, Request, Response
 import std/remote with Versioned
+import components_page
 import first_page
 import page
 
@@ -45,6 +46,15 @@ fn page_folder() -> Option[String] does Env {
   }
 }
 
+/// Whether the page folder is that of `examples/notes_components`, which the third argument or
+/// `NOTES_PAGE_KIND` says with `components`. The page of `examples/notes_web` is the other one.
+fn has_components() -> Bool does Env {
+  match Env.args().get(2) {
+    Some(kind) => kind == "components"
+    None => (try Env.var("NOTES_PAGE_KIND")).ok() == Some("components")
+  }
+}
+
 fn address() -> String does Env { (try Env.var("NOTES_ADDRESS")).unwrap_or("127.0.0.1:8082") }
 
 fn read_file(path: String) -> Option[String] does Files {
@@ -54,14 +64,15 @@ fn read_file(path: String) -> Option[String] does Files {
 fn log_request(
   folder: Option[String],
   request: Request,
+  is_components: Bool,
 ) -> Response does Requests, Store, Changes, Http, HttpParts, Async, Clock, Console, Files {
   let started = Clock.now().unix_millis()
-  let response = match page.answer(
-    folder,
-    request,
-    read_file,
-    fn() first_page.for_request(request),
-  ) {
+  let served = if is_components {
+    components_page.answer(folder, request, read_file, fn() components_page.for_request(request))
+  } else {
+    page.answer(folder, request, read_file, fn() first_page.for_request(request))
+  }
+  let response = match served {
     Some(response) => response
     None => routes.route(request)
   }
@@ -87,11 +98,12 @@ fn main() -> Unit
     Fail[FileError], Fail[HttpError] {
   let folder = notes_folder()
   let page_folder = page_folder()
+  let is_components = has_components()
   Console.print_line("the notes service is at http://${address()}")
   with storage.file_notes(folder)
   with routes.counting_requests
   with scope = async.scope
   let changes: Publisher[Versioned[Change]] = scope.publisher()
   with routes.publishing(changes)
-  http.serve(address(), fn(request) log_request(page_folder, request))
+  http.serve(address(), fn(request) log_request(page_folder, request, is_components))
 }

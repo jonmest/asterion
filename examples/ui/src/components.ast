@@ -1,0 +1,278 @@
+/// Components: parts of a page that keep their own state, load their own data, and say in plain
+/// code what happens when people use them.
+///
+/// A component is a function that draws, with the effect `View`. It runs again for every draw. It
+/// keeps state with `state`, which gives back the same state for the same component on every draw,
+/// and reads it with `now`. The code that runs when people use the page, such as the block of a
+/// `button`, has the effect `Action`: it reads state with `now`, changes it with `set`, `change`,
+/// or `send`, and calls a service with `ask`, which waits for the answer.
+///
+/// The rule that holds: a draw changes nothing, and state changes only through changes that are
+/// recorded as values and applied by pure functions (`ui/session`). So a test can list the
+/// changes of a session and compare states, and a server can draw the first page.
+///
+/// ```ml
+/// fn counter() -> Unit does View {
+///   component("counter") {
+///     let count = state(0)
+///     intent.line("${count.now()} clicks")
+///     button("Click", Main) { count.change(fn(old) old + 1) }
+///   }
+/// }
+/// ```
+
+import std/http with HttpError, Request, Response
+import std/json with Decode, Encode, Json
+import std/remote with CallProblem, Heard, Problem, Versioned
+import intent with Kind, Ui
+import page with Page
+
+/// What a component can do while it is drawn: say what is on the page, keep state, and load data.
+pub effect View = Ui[Event], Page[Event], Parts, State
+
+/// What the code of an event can do: read and change state, call a service and wait for it, and go
+/// to another address of the page.
+pub effect Action = Changes, State
+
+/// What people do with the page, as the elements of a draw hold it. A component makes them with
+/// `button`, `field`, `on_input`, and `link`; the runner makes the others.
+pub type Event =
+  /// Runs `run`. With `Once`, a second event with the same key does nothing while the first runs.
+  | Act { key: String, overlap: Overlap, run: fn() -> Unit does Action }
+  /// Goes to an address of the page, as a link does.
+  | Go(String)
+  /// The browser went to another address, with its buttons for back and forward.
+  | Back
+  /// The page heard something on the stream with this key.
+  | Streamed { stream: String, heard: Heard[Versioned[Json]] }
+  /// Listens to the stream with this key again, after a pause.
+  | ListenAgain(String)
+
+/// What happens when an event comes while the code of an earlier one with the same key runs.
+pub type Overlap =
+  /// Both run, as two keys that are typed.
+  | Beside
+  /// The second does nothing, as a second click on Add while the note is sent.
+  | Once
+  deriving (Eq, Debug)
+
+/// What only a draw can do: mark where a component starts and ends, find the place of a state, and
+/// say which data the component wants.
+pub effect Parts {
+  /// Starts the component `name` inside the one that is drawn.
+  fn enter(name: String) -> Unit
+  /// Ends the component that was entered last.
+  fn leave() -> Unit
+  /// The place of the next state of the component that is drawn.
+  fn cell() -> String
+  /// The component that is drawn, as its path from the page, such as `/notes/note 3`.
+  fn here() -> String
+  /// Asks for a load. The runner starts it when the request or the round of the place changed.
+  fn want(wanted: Wanted) -> Unit
+  /// Whether the code of the event with this key runs now.
+  fn running(key: String) -> Bool
+}
+
+/// What a draw and the code of an event can both read.
+pub effect State {
+  /// The value of the state at `place`, or `None` while it has its first value.
+  fn read(place: String) -> Option[Json]
+  /// What was loaded for the place, or `None` before anything was asked.
+  fn slot(place: String) -> Option[Slot]
+  /// Whether the page hears the stream with this key.
+  fn updates(stream: String) -> Updates
+}
+
+/// What only the code of an event can do.
+pub effect Changes {
+  /// Makes the state at `place` what `next` gives for its value now (`None` while it has its first
+  /// value). `named` is the change that was sent to a state with named changes (`state_with`).
+  fn change(place: String, next: kept fn(Option[Json]) -> Json, named: Option[Json]) -> Unit
+  /// Loads the data of `place` again.
+  fn reload(place: String) -> Unit
+  /// Sends `request`, and waits for its response.
+  fn send(request: Request) -> Result[Response, HttpError]
+  /// Goes to `address`, as a link does.
+  fn go(address: String) -> Unit
+}
+
+/// A load that a component wants: the request, how its answer is read, and the stream whose changes
+/// it follows.
+pub type Wanted = {
+  place: String,
+  request: Request,
+  read: fn(Result[Response, HttpError]) -> Result[Got, CallProblem],
+  follows: Option[Follow],
+}
+
+/// A value that was loaded, with the version of the service that made it, if it has one.
+pub type Got = { value: Json, version: Option[u64] } deriving (Eq, Debug)
+
+/// The stream whose changes a load follows, and how a change is applied to the value: `None` means
+/// that only a new load can say what the value is now.
+pub type Follow = { stream: Stream, apply: fn(Json, Json) -> Option[Json] }
+
+/// A stream of changes: the request that opens it, and how what is heard on it is read.
+pub type Stream = { request: Request, heard: fn(remote.Event) -> Heard[Versioned[Json]] }
+
+/// What the page knows of a load: what it asked last, what came, and the versions of the stream.
+pub type Slot = {
+  /// The request and the round of the answer that is shown, or of the load that failed.
+  asked: String,
+  /// Goes up by one for each `reload`, so that the same request is sent again.
+  round: i32,
+  value: Option[Json],
+  problem: Option[CallProblem],
+  versions: remote.Live[Json],
+} deriving (Eq, Debug)
+
+/// Whether the page hears the changes of a stream.
+pub type Updates =
+  | Listening
+  /// The stream ended (`None`) or broke, and the page listens again in a moment.
+  | Paused(Option[CallProblem])
+  /// The page does not listen any more, as when it is older than the service.
+  | Stopped(CallProblem)
+  deriving (Eq, Debug)
+
+/// State that a component keeps between draws. Read it with `now`, in a draw and in the code of an
+/// event alike: there it is the value at that moment, also after a wait.
+pub type Cell[T] = { place: String, first: T }
+
+/// The state of the component that is drawn, with `first` as its value until it is changed. The
+/// component gets the same state on every draw, found by the order of the calls of `state`, which
+/// is therefore the same on every draw: a state that only some draws make, as inside `if`, belongs
+/// in a component of its own. When the component is gone from a draw, its state is gone too.
+pub fn state[T: Encode + Decode](first: T) -> Cell[T] does Parts {
+  Cell { place: Parts.cell(), first }
+}
+
+/// The value of the state now.
+pub fn now[T: Decode](cell: Cell[T]) -> T does State {
+  match State.read(cell.place) {
+    Some(json) => decoded(json, cell.place)
+    None => cell.first
+  }
+}
+
+/// Makes the state `value`.
+pub fn set[T: Encode](cell: Cell[T], value: T) -> Unit does Changes {
+  Changes.change(cell.place, fn(_) value.encode(), None)
+}
+
+/// Makes the state what `next` gives for its value at this moment, in one step, so that no other
+/// change comes between reading and writing it.
+pub fn change[T: Encode + Decode](cell: Cell[T], next: kept fn(T) -> T) -> Unit does Changes {
+  let first = cell.first
+  let place = cell.place
+  let current = fn(old: Option[Json]) -> T {
+    match old {
+      Some(json) => decoded(json, place)
+      None => first
+    }
+  }
+  Changes.change(place, fn(old) next(current(old)).encode(), None)
+}
+
+/// The value that `json` holds, which `state` wrote, so that it has the type of the state. A place
+/// whose value has another type is a mistake of the library, not of the page.
+pub fn decoded[T: Decode](json: Json, place: String) -> T {
+  match try Decode.decode(json) {
+    Ok(value) => value
+    Err(problem) => panic("the state at `${place}` does not have its type: ${problem}")
+  }
+}
+
+/// `top` with `name` inside it: `/` and `form` give `/form`, and `/form` and `Add` give `/form/Add`.
+pub fn inside(top: String, name: String) -> String {
+  if top.ends_with("/") { "${top}${name}" } else { "${top}/${name}" }
+}
+
+/// Draws `body` as the component `name`. Its states belong to it, and are found again on the next
+/// draw by `name`, so two components with the same name in one component are an error: a component
+/// for an item of a list has the key of the item in its name, as `component("note ${note.id}")`.
+pub fn component[E](name: String, body: fn() -> Unit does (Parts, E)) -> Unit does Parts, E {
+  Parts.enter(name)
+  body()
+  Parts.leave()
+}
+
+/// A call of a service: the request, and how its answer is read, as the derived `exchange` of an
+/// API gives them.
+pub type Call[T, X] = {
+  request: Request,
+  read: fn(Result[Response, HttpError]) -> Result[T, Problem[X]],
+}
+
+/// The call that `exchange` sends: `components.call(Notes.exchange(body, fn(result) result))`.
+pub fn call[T, X](
+  exchange: (Request, fn(Result[Response, HttpError]) -> Result[T, Problem[X]]),
+) -> Call[T, X] {
+  let (request, read) = exchange
+  Call { request, read }
+}
+
+/// Sends `call` and waits for it: the result, or why there is none, on the line of the call.
+pub fn ask[T, X](call: Call[T, X]) -> Result[T, Problem[X]] does Changes {
+  (call.read)(Changes.send(call.request))
+}
+
+/// The stream of changes that `listening` opens, as the derived `listen` of an API gives it:
+/// `components.listen(Notes.listen(fn() Notes.changes(), fn(heard) heard))`.
+pub type Listen[C] = { request: Request, heard: fn(remote.Event) -> Heard[C] }
+
+pub fn listen[C](listening: (Request, fn(remote.Event) -> Heard[C])) -> Listen[C] {
+  let (request, heard) = listening
+  Listen { request, heard }
+}
+
+/// Goes to `address` of the page, from the code of an event.
+pub fn go(address: String) -> Unit does Changes { Changes.go(address) }
+
+/// A button that runs `run` when it is pressed. While that code runs, as while it waits for a
+/// service, the button cannot be pressed, and a second press does nothing.
+pub fn button(label: String, kind: Kind, run: kept fn() -> Unit does Action) -> Unit does View {
+  let key = inside(Parts.here(), label)
+  if Parts.running(key) {
+    intent.waiting(label, kind)
+  } else {
+    intent.action(label, kind, Act { key, overlap: Once, run })
+  }
+}
+
+/// A field for one line of text with `value`, and the code that runs for each change of its text.
+pub fn field(
+  label: String,
+  value: String,
+  changed: kept fn(String) -> Unit does Action,
+) -> Unit does View {
+  let key = inside(Parts.here(), label)
+  intent.field(label, value, fn(text) Act { key, overlap: Beside, run: fn() changed(text) })
+}
+
+/// A field for several lines of text, as `field`.
+pub fn long_field(
+  label: String,
+  value: String,
+  changed: kept fn(String) -> Unit does Action,
+) -> Unit does View {
+  let key = inside(Parts.here(), label)
+  intent.long_field(label, value, fn(text) Act { key, overlap: Beside, run: fn() changed(text) })
+}
+
+/// The code that runs for each change of the text of the element that is open, such as a search
+/// box made of elements of `Page`.
+pub fn on_input(changed: kept fn(String) -> Unit does Action) -> Unit does View {
+  let key = inside(Parts.here(), "input")
+  page.on_input(fn(text) Act { key, overlap: Beside, run: fn() changed(text) })
+}
+
+/// A link to `address` of the page. The page goes there without loading again, and the browser's
+/// back button comes back.
+pub fn link(label: String, address: String) -> Unit does View {
+  page.element("a") {
+    page.attribute("href", address)
+    page.on_click(Go(address))
+    page.text(label)
+  }
+}

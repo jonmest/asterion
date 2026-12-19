@@ -1,0 +1,20 @@
+//! The notes page of `examples/notes_web`, written as components (`ui/component`), with a second
+//! page for one note at its own address. It is here to compare the two, and `examples/notes_flow`.
+//! The notes service of `examples/notes_api` serves it, and writes its first page, for every
+//! address of its routes. From the root of the repository:
+//!
+//! ```sh
+//! asterion build examples/notes_components
+//! asterion run examples/notes_api -- /tmp/notes examples/notes_components components
+//! open http://127.0.0.1:8082/
+//! ```
+//!
+//! `asterion test examples/notes_components` runs the tests, which need no browser and no network.
+
+import std/async with Async
+import std/foreign with IO
+import std/http with Http
+import app
+import ui/screen
+
+fn main() -> Unit does IO, Http, Async { screen.run(app.app()) }

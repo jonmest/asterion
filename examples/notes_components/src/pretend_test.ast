@@ -1,0 +1,139 @@
+//! What the tests share: a pretend notes service in this process, a service that is down, and
+//! ways to read the page and the calls that it makes.
+
+import notes_shared with NoteProblem, NotesCall, NoteView, Notes, Stats
+import std/http with Http, HttpError, Request, Response
+import std/json
+import std/remote with Versioned
+import ui/components with Event
+import ui/html with Html
+import ui/visit with Visit
+
+/// A pretend service: the notes in memory, and a count of the requests.
+pub fn pretend_notes[T, E](notes: Array[NoteView], body: fn() -> T does (Notes, E)) -> T does E {
+  let mut stored = notes
+  let mut requests = 0
+  handle body() {
+    Notes.list(query) => {
+      requests = requests + 1
+      let found = stored.filter(fn(note) note.title.contains(query) || note.text.contains(query))
+      resume(Versioned { version: 0, value: found.sort_by(fn(a, b) Ord.compare(b.id, a.id)) })
+    }
+    // The title and the text were checked when the call was read.
+    Notes.add(input) => {
+      let note = NoteView {
+        id: stored.len().try_to_i32().unwrap_or(0) + 1,
+        title: "${input.title}",
+        text: "${input.text}",
+        created_ms: 1000.0,
+      }
+      stored = stored.push(note)
+      resume(Ok(note))
+    }
+    Notes.change(id, input) => match stored.position(fn(note) note.id == id) {
+      Some(at) => {
+        let changed = { stored[at] with title: "${input.title}", text: "${input.text}" }
+        stored = stored.set(at, changed)
+        resume(Ok(changed))
+      }
+      None => resume(Err(NoNote { id }))
+    }
+    Notes.remove(id) => match stored.position(fn(note) note.id == id) {
+      Some(at) => {
+        let gone = stored[at]
+        stored = stored.filter(fn(note) note.id != id)
+        resume(Ok(gone))
+      }
+      None => resume(Err(NoNote { id }))
+    }
+    Notes.stats() => {
+      requests = requests + 1
+      resume(Versioned { version: 0, value: Stats { notes: stored.len(), requests } })
+    }
+    Notes.changes() => panic("the pretend service sends no changes")
+  }
+}
+
+pub fn route(request: Request) -> Response does Notes {
+  match remote.answer(notes_shared.api(), request, Notes.serve) {
+    Some(response) => response
+    None => http.response(404, "not found")
+  }
+}
+
+/// Runs `body` with `Http` answered by the pretend service, which starts with `notes`.
+pub fn pretend_api[T, E](notes: Array[NoteView], body: fn() -> T does (Http, E)) -> T does E {
+  pretend_notes(notes) { remote.service(route, body) }
+}
+
+/// Runs `body` with `Http` that never gets an answer, as when the service is not running.
+pub fn service_down[T, E](body: fn() -> T does (Http, E)) -> T does E {
+  handle body() {
+    Http.open(request) => {
+      resume(Err(HttpError { url: request.url, problem: NoAnswer("connection refused") }))
+    }
+    Http.read(_, _) => panic("nothing was opened")
+    Http.close(_) => panic("nothing was opened")
+  }
+}
+
+pub fn saved() -> Array[NoteView] {
+  [
+    NoteView { id: 1, title: "Shopping", text: "tea, milk", created_ms: 1000.0 },
+    NoteView { id: 2, title: "Holiday", text: "book the train", created_ms: 2000.0 },
+  ]
+}
+
+/// The titles of the notes that the page shows, in their order.
+pub fn titles(page: Visit) -> Array[String] {
+  page.shown.nodes.flat_map(fn(node) headings(node))
+}
+
+/// The titles of the rows inside `node`: the first `h2` of each `li`.
+fn headings(node: Html[Event]) -> Array[String] {
+  match node {
+    Text(_) => []
+    Element { name: "li", attributes: _, children } => children.find_map(fn(child) match child {
+      Element { name: "h2", attributes: _, children: _ } => Some([html.text_of(child)])
+      _ => None
+    }).unwrap_or([])
+    Element { name: _, attributes: _, children } => children.flat_map(fn(child) headings(child))
+  }
+}
+
+/// The call of the notes API that `request` makes.
+pub fn call_of(request: Option[Request]) -> NotesCall {
+  let request = match request {
+    Some(request) => request
+    None => panic("no call is waiting")
+  }
+  match remote.call_of(notes_shared.api(), request) {
+    Some(call) => call
+    None => panic("the request is not a call of the API")
+  }
+}
+
+pub fn json_answer(status: u16, body: String) -> Result[Response, HttpError] {
+  Ok(http.response(status, body))
+}
+
+/// The answer of a service that refused the call for `problem`.
+pub fn refused(problem: NoteProblem) -> Result[Response, HttpError] {
+  json_answer(422, json.encode_text(problem))
+}
+
+/// The answer of a service whose check refused the value at `at`.
+pub fn invalid(at: String, reason: String) -> Result[Response, HttpError] {
+  let place = at.replace("\",\"", ".")
+  let invalid = "{\"at\":[\"${at}\"],\"reason\":\"${reason}\"}"
+  json_answer(400, "{\"problem\":\"${place}: ${reason}\",\"invalid\":${invalid}}")
+}
+
+/// The answer of a service that took the note.
+pub fn took(note: NoteView) -> Result[Response, HttpError] {
+  json_answer(200, json.encode_text(note))
+}
+
+pub fn down(url: String) -> Result[Response, HttpError] {
+  Err(HttpError { url, problem: NoAnswer("connection refused") })
+}
