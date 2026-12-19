@@ -11,13 +11,15 @@ retries = 0
 many-programs = { max-threads = 1 }
 # The native comparison is cut in many tests, and each one starts several programs.
 native-programs = { max-threads = 4 }
+# The conformance programs are cut in many tests, and each one builds one package.
+rule-programs = { max-threads = 4 }
 
 [[profile.default.overrides]]
-filter = 'test(programs_do_what_the_rules_say) | test(the_examples_work) | test(examples_pass_their_tests)'
+filter = 'test(the_examples_work) | test(examples_pass_their_tests)'
 test-group = 'many-programs'
 
 [[profile.ci.overrides]]
-filter = 'test(programs_do_what_the_rules_say) | test(the_examples_work) | test(examples_pass_their_tests)'
+filter = 'test(the_examples_work) | test(examples_pass_their_tests)'
 test-group = 'many-programs'
 
 [[profile.default.overrides]]
@@ -27,3 +29,11 @@ test-group = 'native-programs'
 [[profile.ci.overrides]]
 filter = 'test(/^files::conformance::native::native_/)'
 test-group = 'native-programs'
+
+[[profile.default.overrides]]
+filter = 'test(/^files::conformance::rules::.*_do_what_the_rules_say$/)'
+test-group = 'rule-programs'
+
+[[profile.ci.overrides]]
+filter = 'test(/^files::conformance::rules::.*_do_what_the_rules_say$/)'
+test-group = 'rule-programs'
