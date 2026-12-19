@@ -91,7 +91,7 @@ fn l() -> i32 { [1] }
 => main:7 error[EXP-13] `"a"`: this fits only `String`, but the value is `i32`
 => main:7 error[MOD-29] `a`: this pattern already has a variable called `a`
 => main:8 error[TYP-15] `true`: this element should be `i32`, but is `Bool`
-=> main:9 error[TYP-15] `1`: this element should be `String`, but is `i32` [line 9: this is `String`, and all elements need the same type]
+=> main:9 error[TYP-15] `1`: this element should be `String`, but is `i32` (a number can be shown as text: write `value.display()` or `"${value}"`) [line 9: this is `String`, and all elements need the same type]
 => main:9 error[TYP-15] `2`: this should be `List[i32]`, but is `i32` (`..` adds the elements of a list)
 => main:10 error[MOD-14] `Empty`: only the module that declares `List` can create or open it
 => main:11 error[TYP-41] `[a, ..]`: the type of this has to be known, because it can be a list or an array (write down its type where it is declared)

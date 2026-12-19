@@ -104,6 +104,7 @@ fn list_element(p: &mut Parser<'_>) {
     }
     let rest = p.start();
     p.bump();
+    p.skip_third_dot();
     p.eat(SyntaxKind::LowerIdent);
     rest.complete(p, SyntaxKind::RestPat);
     expect_last(p, SyntaxKind::RBracket);
@@ -121,6 +122,7 @@ fn fields(p: &mut Parser<'_>) {
     p.list(SyntaxKind::RBrace, |p| {
         let field = p.start();
         if p.eat(SyntaxKind::DotDot) {
+            p.skip_third_dot();
             field.complete(p, SyntaxKind::RestPat);
             expect_last(p, SyntaxKind::RBrace);
         } else if p.expect(SyntaxKind::LowerIdent) {

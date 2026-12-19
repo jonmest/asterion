@@ -27,7 +27,7 @@ fn a() -> Unit {
     }
   }
 }
-=> main:5 error[TYP-15] `item`: this should be `String`, but is `i32` [line 5: because of this type]
+=> main:5 error[TYP-15] `item`: this should be `String`, but is `i32` (`i32` can be shown as text: write `value.display()` or `"${value}"`) [line 5: because of this type]
 
 effect Inner { fn item[I: Iter](items: I) -> Option[I.Item] }
 fn a() -> Option[String] does Inner { Inner.item([1]) }

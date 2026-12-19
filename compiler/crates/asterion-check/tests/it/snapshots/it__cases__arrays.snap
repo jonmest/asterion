@@ -14,7 +14,7 @@ fn i() -> Unit { let items = []; assert(items.len() == 0) }
 => main:1 error[EXP-49] `rest`: the rest of an array cannot be a variable, because it would be a copy (write `..` to ignore it, or use a `List`, as in `items.to_list()`)
 => main:1 warning[ARC-21] `rest`: `rest` is never used; write `_` if that is on purpose
 => main:2 error[EXP-15] `match items { [] => 0, [_, _, ..] => 1 }`: this `match` does not cover `[_]`
-=> main:3 error[TYP-17] `1i32`: the position should be `usize`, but is `i32` (numbers are never converted on their own)
+=> main:3 error[TYP-17] `1i32`: the position should be `usize`, but is `i32` (numbers are never converted on their own) (the conversion is `try_to_usize()`: not every `i32` fits `usize`, so it gives `None` for a value that does not fit)
 => main:4 error[EXP-42] `items[0]`: only an `Array` has elements with positions, and this is `List[i32]`
 => main:5 error[TYP-14] `Array`: `Array` needs the type of its elements, as in `Array[i32]`
 => main:6 error[TYP-15] `"a"`: this element should be `i32`, but is `String`

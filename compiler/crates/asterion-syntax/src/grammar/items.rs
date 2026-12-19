@@ -174,12 +174,11 @@ pub(super) fn function(p: &mut Parser<'_>, function: Marker, body: Body) {
         p.list(SyntaxKind::RParen, param);
     }
     params.complete(p, SyntaxKind::ParamList);
+    // A missing result type is reported when the names are resolved, where the value shows which
+    // one it is (TYP-16).
     if p.continues_with(SyntaxKind::Arrow) {
         p.bump();
         types::ty(p);
-    } else {
-        let message = "a function needs the type of its result, as in `-> Unit`";
-        p.error(SpecRule::TYP_16, message);
     }
     types::optional_row(p, types::Effects::Listed);
     if body == Body::Required || p.continues_with(SyntaxKind::LBrace) {
@@ -477,13 +476,9 @@ fn associated_type(p: &mut Parser<'_>, content: AssociatedType) {
 fn constant(p: &mut Parser<'_>, item: Marker) {
     p.bump();
     p.expect(SyntaxKind::LowerIdent);
+    // A missing type is reported when the names are resolved (TYP-16).
     if p.continues_with(SyntaxKind::Colon) {
         types::annotation(p);
-    } else {
-        p.error(
-            SpecRule::TYP_16,
-            "a top-level `let` needs a type, as in `let limit: i32 = 10`",
-        );
     }
     if p.expect(SyntaxKind::Eq) {
         expressions::expr(p);

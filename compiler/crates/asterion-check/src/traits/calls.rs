@@ -128,7 +128,7 @@ impl Checker<'_, '_> {
         let label = format!("`{of_name}` has this function");
         let report = report.label(self.context.name_of(of), label);
         report.note(if let Ty::Param(parameter) = *self.unifier.get(ty) {
-            self.how_to_ask_for(parameter, of)
+            self.how_to_ask_for(parameter, &[of])
         } else {
             format!("`{ty_name}` does not implement `{of_name}`")
         })
@@ -140,12 +140,12 @@ impl Checker<'_, '_> {
     }
 
     /// What to write so that a type parameter implements the trait `of`.
-    pub(crate) fn how_to_ask_for(&self, parameter: ParamId, of: ItemId) -> String {
+    pub(crate) fn how_to_ask_for(&self, parameter: ParamId, ofs: &[ItemId]) -> String {
         let within = Within {
             signature: self.signature,
             clauses: &self.clause_types,
         };
-        how_to_ask_for(&self.context, within, parameter, of)
+        how_to_ask_for(&self.context, within, parameter, ofs)
     }
 
     /// `Shape.area`
@@ -259,24 +259,29 @@ pub(crate) struct Within<'state> {
     pub(crate) clauses: &'state [ClauseTypes],
 }
 
-/// What to write so that a type parameter implements the trait `of`.
+/// What to write so that a type parameter implements the traits `ofs`, which are the traits that
+/// the code needs of it, the first one first.
 pub(crate) fn how_to_ask_for(
     context: &Context<'_>,
     within: Within<'_>,
     parameter: ParamId,
-    of: ItemId,
+    ofs: &[ItemId],
 ) -> String {
-    if context.is_hidden(of) {
-        return hidden(context, of);
+    let Some(first) = ofs.first().copied() else {
+        return String::new();
+    };
+    if let Some(hidden_one) = ofs.iter().find(|of| context.is_hidden(**of)) {
+        return hidden(context, *hidden_one);
     }
-    let of = context.text(of.name);
     let around = within.signature.enclosing.map(|enclosing| enclosing.item);
     let around = around.filter(|item| context.declared_trait(*item).is_some());
     // The first type parameter in a trait is `Self` (TYP-36).
     if let Some(declared) = around.filter(|_| parameter.position() == 0) {
-        let name = context.text(declared.name);
+        let (name, of) = (context.text(declared.name), context.text(first.name));
         return format!("to ask for this in all implementations, write `trait {name}: {of}`");
     }
+    let names: Vec<_> = ofs.iter().map(|of| context.text(of.name)).collect();
+    let of = names.join(" + ");
     let position = parameter.position();
     let generic = within.signature.generics.get(position);
     let name = generic.map_or_else(String::new, |generic| context.text(generic.name));

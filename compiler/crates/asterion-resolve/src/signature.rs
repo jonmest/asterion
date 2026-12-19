@@ -243,9 +243,7 @@ pub fn signature(
             SignatureKind::Function(lowering.function(function, &declaration.parent))
         }
         ast::Item::TypeDecl(item) => lowering.type_declaration(item),
-        ast::Item::Const(item) => {
-            SignatureKind::Const(lowering.optional_type(item.annotation().as_ref(), NodeId::ROOT))
-        }
+        ast::Item::Const(item) => SignatureKind::Const(lowering.constant_type(item)),
         ast::Item::Test(_) => SignatureKind::Test,
         ast::Item::Effect(item) if item.alias().is_some() => {
             SignatureKind::EffectName(lowering.optional_row(item.alias().as_ref()))
@@ -334,6 +332,44 @@ impl Lowering<'_> {
         Bound { of, bindings, node }
     }
 
+    /// The type after `->`. Without one, the person is told what to write.
+    fn result_type(&mut self, function: &ast::Fn) -> TypeId {
+        if function.return_type().is_some() || has_token(function.syntax(), SyntaxKind::Arrow) {
+            return self.optional_type(function.return_type().as_ref(), NodeId::ROOT);
+        }
+        let message = match types::of_result(function) {
+            Some(ty) => format!(
+                "a function needs the type of its result: write `-> {ty}` after the parameters"
+            ),
+            None => "a function needs the type of its result, as in `-> Unit`".to_owned(),
+        };
+        let at = function.params().map(|params| params.syntax().clone());
+        let node = at.map_or(NodeId::ROOT, |at| self.node(at));
+        let error = self.error(SpecRule::TYP_16, node, message);
+        self.add_type(TypeRef::Error(error), NodeId::ROOT)
+    }
+
+    /// The type of a top-level `let`. Without one, the person is told what to write.
+    fn constant_type(&mut self, item: &ast::Const) -> TypeId {
+        if item.annotation().is_some() || has_token(item.syntax(), SyntaxKind::Colon) {
+            return self.optional_type(item.annotation().as_ref(), NodeId::ROOT);
+        }
+        let name = item.name();
+        let written = name.as_ref().map_or("limit", |name| name.text());
+        let found = item.value().map(|value| types::of_value(&value));
+        let example = match found.as_deref() {
+            Some([only]) => format!("`let {written}: {only} = ...`"),
+            Some([first, second]) => {
+                format!("`let {written}: {first} = ...` or `let {written}: {second} = ...`")
+            }
+            _ => "`let limit: i32 = 10`".to_owned(),
+        };
+        let node = name.map_or(NodeId::ROOT, |name| self.node(name));
+        let message = format!("a top-level `let` needs a type, as in {example}");
+        let error = self.error(SpecRule::TYP_16, node, message);
+        self.add_type(TypeRef::Error(error), NodeId::ROOT)
+    }
+
     pub(crate) fn function(&mut self, function: &ast::Fn, parent: &Parent) -> FunctionSignature {
         let list = function.params();
         let params = || list.iter().flat_map(ast::ParamList::params);
@@ -359,7 +395,7 @@ impl Lowering<'_> {
         }
         FunctionSignature {
             parameters,
-            result: self.optional_type(function.return_type().as_ref(), NodeId::ROOT),
+            result: self.result_type(function),
             effects: self.optional_row(function.effects().as_ref()),
         }
     }
@@ -454,4 +490,9 @@ impl Lowering<'_> {
             node,
         }
     }
+}
+
+/// Whether `node` has `kind` as a token. Then the parser reported what is wrong after it.
+fn has_token(node: &asterion_syntax::SyntaxNode, kind: SyntaxKind) -> bool {
+    asterion_syntax::child_tokens(node).any(|token| token.kind() == kind)
 }

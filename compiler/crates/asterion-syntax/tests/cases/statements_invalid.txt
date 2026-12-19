@@ -38,8 +38,6 @@ if a b
 ----
 "${a"
 ----
-fn f() { }
-----
 handle x { foo() => 1 }
 ----
 let x = try

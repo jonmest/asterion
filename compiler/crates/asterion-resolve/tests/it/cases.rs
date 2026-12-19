@@ -105,3 +105,49 @@ fn example_programs() {
     let problems = Project::new(&program).problems();
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
+
+// [TYP-16]
+#[test]
+fn a_missing_type_says_what_to_write_when_the_value_shows_it() {
+    let cases = [
+        (
+            "fn max[T](a: T, b: T) { if a > b { a } else { b } }",
+            "error[TYP-16] `(a: T, b: T)`: a function needs the type of its result: write `-> T` after the parameters",
+        ),
+        (
+            "fn a(x: i32) { x }",
+            "error[TYP-16] `(x: i32)`: a function needs the type of its result: write `-> i32` after the parameters",
+        ),
+        (
+            "fn a() { \"text\" }",
+            "error[TYP-16] `()`: a function needs the type of its result: write `-> String` after the parameters",
+        ),
+        (
+            "fn a(x: i32) { let y = x; y }",
+            "error[TYP-16] `(x: i32)`: a function needs the type of its result, as in `-> Unit`",
+        ),
+        (
+            "let houses = [2, 7, 9]",
+            "error[TYP-16] `houses`: a top-level `let` needs a type, as in `let houses: Array[i32] = ...` or `let houses: List[i32] = ...`",
+        ),
+        (
+            "let limit = 10",
+            "error[TYP-16] `limit`: a top-level `let` needs a type, as in `let limit: i32 = ...`",
+        ),
+        (
+            "let name = \"a\"",
+            "error[TYP-16] `name`: a top-level `let` needs a type, as in `let name: String = ...`",
+        ),
+        (
+            "let other = make()\nfn make() -> i32 { 1 }",
+            "error[TYP-16] `other`: a top-level `let` needs a type, as in `let limit: i32 = 10`",
+        ),
+    ];
+    for (program, expected) in cases {
+        assert_eq!(
+            Project::new(program).problems(),
+            [format!("main:1 {expected}")],
+            "{program}"
+        );
+    }
+}

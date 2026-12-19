@@ -162,6 +162,7 @@ fn element_or_rest(p: &mut Parser<'_>) {
     }
     let rest = p.start();
     p.bump();
+    p.skip_third_dot();
     element(p);
     rest.complete(p, SyntaxKind::RestExpr);
     patterns::expect_last(p, SyntaxKind::RBracket);

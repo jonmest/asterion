@@ -229,6 +229,27 @@ impl Parser<'_> {
         }
     }
 
+    /// Right after a `..`: reports a third dot, which a person used to other languages writes
+    /// (`...tail`), and skips it, so that the rest is read as if there were two (GRM-19).
+    pub(crate) fn skip_third_dot(&mut self) {
+        if !self.at(SyntaxKind::Dot) || self.spacing(0) != Spacing::Joined {
+            return;
+        }
+        let name = (self.nth(1) == SyntaxKind::LowerIdent && self.spacing(1) == Spacing::Joined)
+            .then(|| self.input.text(self.position + 1));
+        let message = match name {
+            Some(name) => format!("write the rest with two dots, as in `..{name}`"),
+            None => "write `..` with two dots, not three".to_owned(),
+        };
+        let first = self.input.range(self.position.saturating_sub(1));
+        let range = first.cover(self.input.range(self.position));
+        self.last_error = Some(self.position);
+        self.errors
+            .push(SyntaxError::new(SpecRule::GRM_19, range, message));
+        // Not an error node: the rest is understood, so the code around it is checked.
+        self.bump();
+    }
+
     /// Runs `parse` with other rules for line breaks and braces.
     pub(crate) fn within<T>(&mut self, context: Context, parse: impl FnOnce(&mut Self) -> T) -> T {
         let outer = mem::replace(&mut self.context, context);

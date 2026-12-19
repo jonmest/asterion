@@ -102,7 +102,19 @@ impl BodyLowering<'_> {
             }
             ast::Pattern::OrPat(or) => return self.or_pattern(or, node, variables),
         };
+        // Skipped code is inside, so what is left fits more than the person meant (ARC-02).
+        let content = if self.is_broken(pattern) {
+            Pattern::Error(self.base.missing(node))
+        } else {
+            content
+        };
         self.add_pattern(content, node)
+    }
+
+    /// Whether the parser skipped code inside of `pattern`.
+    fn is_broken(&self, pattern: &ast::Pattern) -> bool {
+        let mut inside = pattern.syntax().descendants();
+        self.base.has_syntax_error() && inside.any(|node| node.kind() == SyntaxKind::Error)
     }
 
     /// `..` or `..rest` in a list

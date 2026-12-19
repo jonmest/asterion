@@ -283,9 +283,21 @@ impl Checker<'_, '_> {
         };
         if are_numbers {
             let report = self.where_fixed(report, found, node);
-            return report.note("numbers are never converted on their own");
+            return self.number_advice(report, found, want.ty);
+        }
+        if let Some(advice) = self.text_advice(found, want.ty) {
+            return report.note(advice);
         }
         match self.advice(want.ty, found) {
+            Some(advice) => report.note(advice),
+            None => report,
+        }
+    }
+
+    /// Says that numbers are not converted on their own, and which function converts.
+    fn number_advice(&self, report: Report, found: TyId, want: TyId) -> Report {
+        let report = report.note("numbers are never converted on their own");
+        match self.conversion_advice(found, want) {
             Some(advice) => report.note(advice),
             None => report,
         }

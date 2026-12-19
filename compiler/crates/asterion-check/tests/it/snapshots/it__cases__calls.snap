@@ -57,14 +57,14 @@ fn d() -> String { apply(fn(x) -> i32 { 5 }) }
 fn g() -> String { apply(fn(_: Never) "a") }
 fn e() -> String { apply(a) }
 fn f() -> String { apply(fn(x) { if x > 1 { return 2 }; "a" }) }
-=> main:2 error[TYP-15] `x`: this should be `String`, but is `i32` (this is the result of the closure)
+=> main:2 error[TYP-15] `x`: this should be `String`, but is `i32` (this is the result of the closure) (`i32` can be shown as text: write `value.display()` or `"${value}"`)
 => main:3 error[EXP-27] `fn(x, y) "a"`: this closure should have 1 parameter, but has 2
 => main:3 warning[ARC-21] `x`: `x` is never used; write `_` if that is on purpose
 => main:3 warning[ARC-21] `y`: `y` is never used; write `_` if that is on purpose
 => main:4 warning[ARC-21] `x`: `x` is never used; write `_` if that is on purpose
 => main:4 error[TYP-15] `String`: this parameter should be `i32`, but is `String`
 => main:5 warning[ARC-21] `x`: `x` is never used; write `_` if that is on purpose
-=> main:5 error[TYP-15] `i32`: this should be `String`, but is `i32` (this is the result of the closure)
+=> main:5 error[TYP-15] `i32`: this should be `String`, but is `i32` (this is the result of the closure) (`i32` can be shown as text: write `value.display()` or `"${value}"`)
 => main:6 error[TYP-15] `Never`: this parameter should be `i32`, but is `Never`
 => main:7 error[TYP-15] `a`: `f` of `apply` takes 0 parameters, but should take 1 {expected `fn(i32) -> String`, actual `fn() -> String`}
-=> main:8 error[TYP-15] `2`: this should be `String`, but is `i32` (this is the result of the closure)
+=> main:8 error[TYP-15] `2`: this should be `String`, but is `i32` (this is the result of the closure) (a number can be shown as text: write `value.display()` or `"${value}"`)

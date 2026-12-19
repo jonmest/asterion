@@ -199,7 +199,11 @@ fn binary(p: &mut Parser<'_>, levels: &[(TokenSet, Chain)]) -> Option<Value> {
             p.error(SpecRule::GRM_11, message);
         }
         let binary_expr = left.node.precede(p);
+        let is_range = p.at(SyntaxKind::DotDot);
         p.bump();
+        if is_range {
+            p.skip_third_dot();
+        }
         binary(p, tighter);
         left = other(binary_expr.complete(p, SyntaxKind::BinaryExpr));
     }

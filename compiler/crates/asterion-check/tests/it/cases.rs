@@ -460,3 +460,126 @@ fn the_reading_functions_of_the_library_still_do_not_keep_a_local_value() {
 fn blocks_after_calls() {
     assert_snapshot!(report(include_str!("../cases/blocks_after_calls.txt")));
 }
+
+// [EXP-15], [ARC-02]
+#[test]
+fn an_arm_that_did_not_parse_takes_no_part_in_the_coverage() {
+    let programs = [
+        "fn a(x: Option[i32]) -> i32 { match x { Some(n m) => 1, Some(_) => 2, None => 3 } }",
+        "fn a(x: List[i32]) -> i32 { match x { [first, @] => first, [] => 0 } }",
+        "fn a(x: List[i32]) -> i32 { match x { [] => 0, [first, @] => first, [_, ..] => 1 } }",
+    ];
+    for program in programs {
+        let problems = Project::new(program).problems();
+        assert_eq!(problems.len(), 1, "{program}\n{problems:#?}");
+        assert!(problems[0].contains("GRM-21"), "{program}\n{problems:#?}");
+    }
+}
+
+// [TYP-16]
+#[test]
+fn a_missing_result_type_is_one_message_and_nothing_at_the_calls() {
+    let program = "
+fn max[T: Ord](a: T, b: T) { if a > b { a } else { b } }
+fn twice(x: i32) { x + x }
+fn a() -> i32 { max(twice(1), 2) + twice(3) }
+fn b() -> String { twice(4) }
+let size = twice(5)
+";
+    let problems = Project::new(program).problems();
+    let types = problems.iter().filter(|problem| problem.contains("TYP-16"));
+    assert_eq!(types.count(), 3, "{problems:#?}");
+    assert_eq!(problems.len(), 3, "{problems:#?}");
+}
+
+// [TYP-20], [TYP-23], [EXP-28]
+#[test]
+fn several_missing_traits_of_one_type_parameter_are_one_message() {
+    let program = "
+fn many[T](a: T, b: T) -> String {
+  let _c = a > b
+  let _d = a == b
+  \"${a}\"
+}
+";
+    let problems = Project::new(program).problems();
+    let [problem] = &problems[..] else {
+        panic!("{problems:#?}");
+    };
+    assert!(
+        problem.contains("`T` does not implement `Ord`"),
+        "{problem}"
+    );
+    assert!(problem.contains("write `T: Ord + Display` where `T` is declared"));
+    assert!(problem.contains("this needs `Eq` too"), "{problem}");
+    assert!(problem.contains("this needs `Display` too"), "{problem}");
+    // Another type parameter has its own message.
+    let program = "fn two[T, U](a: T, b: U) -> Bool { a == a && b == b }";
+    assert_eq!(Project::new(program).problems().len(), 2);
+}
+
+// [TYP-15], [EXP-28]
+#[test]
+fn a_value_where_text_is_wanted_says_how_to_make_text() {
+    let advice = |program: &str| {
+        let problems = Project::new(program).problems();
+        assert_eq!(problems.len(), 1, "{program}\n{problems:#?}");
+        problems[0].clone()
+    };
+    let display = "`i32` can be shown as text: write `value.display()` or `\"${value}\"`";
+    let program = "fn f(n: i32) -> String { n }";
+    assert!(advice(program).contains(display), "{}", advice(program));
+    let program = "fn f(n: Option[i32]) -> String { n }";
+    let debug = "`Option[i32]` can be shown as text for developers: write `value.debug()`";
+    assert!(advice(program).contains(debug), "{}", advice(program));
+    // A type with neither gets no advice about text.
+    let program = "type P = { x: i32 }\nfn f(p: P) -> String { p }";
+    assert!(
+        !advice(program).contains("shown as text"),
+        "{}",
+        advice(program)
+    );
+}
+
+// [TYP-17], [TYP-46]
+#[test]
+fn numbers_that_do_not_fit_name_the_conversion() {
+    let note = |program: &str| Project::new(program).problems().join("\n");
+    let program = "fn f(items: Array[i32]) -> i32 { items.len() }";
+    let text = "the conversion is `try_to_i32()`: not every `usize` fits `i32`, so it gives `None`";
+    assert!(note(program).contains(text), "{}", note(program));
+    let program = "fn f(n: i32) -> i64 { n }";
+    let text = "the conversion is `to_i64()`: every `i32` fits `i64`, so it cannot fail";
+    assert!(note(program).contains(text), "{}", note(program));
+    let program = "fn f(n: i32) -> f32 { n }";
+    let text = "the conversion is `round_to_f32()`";
+    assert!(note(program).contains(text), "{}", note(program));
+}
+
+// [GRM-19], [EXP-15]
+#[test]
+fn three_dots_in_a_pattern_are_one_message_and_the_rest_is_bound() {
+    let program = "
+fn a(x: List[i32]) -> i32 { match x { [] => 0, [first, ...tail] => first + tail.len().try_to_i32().unwrap_or(0) } }
+fn b(x: List[i32]) -> List[i32] { [0, ...x] }
+fn c(x: List[i32]) -> i32 { match x { [one] => one, [a, b, ...tail] => a, [a, b] => a } }
+";
+    let problems = Project::new(program).problems();
+    let mut rules: Vec<_> = problems
+        .iter()
+        .filter_map(|problem| problem.split_whitespace().nth(1))
+        .collect();
+    rules.sort_unstable();
+    let expected = [
+        "error[EXP-15]",
+        "error[GRM-19]",
+        "error[GRM-19]",
+        "error[GRM-19]",
+    ];
+    assert_eq!(rules[..4], expected, "{problems:#?}");
+    // The names after the dots exist, so nothing else is said about them.
+    assert!(
+        problems.iter().all(|problem| !problem.contains("no name")),
+        "{problems:#?}"
+    );
+}

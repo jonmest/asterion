@@ -53,7 +53,7 @@ fn text[T: Numbers](items: T) -> String {
   for item in items { return item }
   ""
 }
-=> main:3 error[TYP-15] `item`: this should be `String`, but is `i32` [line 2: the type of the result]
+=> main:3 error[TYP-15] `item`: this should be `String`, but is `i32` (`i32` can be shown as text: write `value.display()` or `"${value}"`) [line 2: the type of the result]
 
 trait Numbers: Iter[Item = i32] {}
 trait Takes { fn take[I: Numbers](items: I) -> Unit }

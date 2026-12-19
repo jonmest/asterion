@@ -84,12 +84,10 @@ fn files() {
         "module a { }",
         "pub impl A for B { }",
         "pub\nfn f() -> Unit { }",
-        "fn f() { }",
         "fn f( -> Unit { }",
         "fn f() -> Unit / Http { }\nfn g() -> Unit does {Http} { }\nfn h(x: fn() -> Unit does A, B) -> Unit { }",
         "fn f(a: string) -> Unit { }",
         "fn f(local a: A) -> Unit { }",
-        "let a = 1",
         "trait Into[T] { }",
         "type A = B\n/// nothing follows",
         "fn f() -> Unit {\n  /// not here\n  g()\n}",
@@ -165,4 +163,30 @@ fn a_variant_with_content_needs_the_bar_when_it_is_alone() {
     );
     assert_eq!(errors(Entry::File, "type A = | B(i32)\n"), "");
     assert_eq!(errors(Entry::File, "type A = (i32, String)\n"), "");
+}
+
+// [GRM-19]
+#[test]
+fn three_dots_are_read_as_two() {
+    let named = |name: &str| format!("write the rest with two dots, as in `..{name}`");
+    let bare = "write `..` with two dots, not three";
+    let cases = [
+        (
+            "[first, ...tail]",
+            format!("1:9 GRM-19 {}\n", named("tail")),
+        ),
+        ("[0, ...rest]", format!("1:5 GRM-19 {}\n", named("rest"))),
+        ("let r = 0...3", format!("1:10 GRM-19 {bare}\n")),
+        (
+            "match x { { id, ... } => id }",
+            format!("1:17 GRM-19 {bare}\n"),
+        ),
+        (
+            "match x { [a, ...tail] => a, _ => 0 }",
+            format!("1:15 GRM-19 {}\n", named("tail")),
+        ),
+    ];
+    for (code, expected) in cases {
+        assert_eq!(errors(Entry::Fragment, code), expected, "{code}");
+    }
 }

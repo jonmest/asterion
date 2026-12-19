@@ -144,7 +144,7 @@ impl Unmet<'_> {
             report = report.note(format!("so `{whole}` does not implement `{wanted}` either"));
         }
         if let Ty::Param(parameter) = *unifier.get(ty) {
-            return report.note(calls::how_to_ask_for(context, within, parameter, of));
+            return report.note(calls::how_to_ask_for(context, within, parameter, &[of]));
         }
         let Some(generic) = self.signature.generics.get(self.need.parameter) else {
             return report;

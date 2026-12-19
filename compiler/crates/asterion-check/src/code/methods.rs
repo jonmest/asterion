@@ -5,9 +5,11 @@ use asterion_resolve::{Argument, ExprId, Item, ItemKind, PackageId, Primitive, V
 use asterion_span::{FileId, ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
 
+use crate::checked::Evidence;
 use crate::checker::Checker;
 use crate::code::calls::Call;
 use crate::traits::calls::Form;
+use crate::traits::search::Search;
 use crate::types::mismatch::{Because, Want};
 use crate::types::ty::{Ty, TyId};
 use crate::types::unify::VariableKind;
@@ -223,6 +225,56 @@ impl<'program> Checker<'program, '_> {
         found
             .visible_to(self.item.file, modules)
             .then_some(found.id)
+    }
+
+    /// The function that turns a number of one type into another, when both are known types.
+    pub(crate) fn conversion_advice(&self, found: TyId, want: TyId) -> Option<String> {
+        let (Ty::Primitive(from), Ty::Primitive(to)) =
+            (self.unifier.get(found), self.unifier.get(want))
+        else {
+            return None;
+        };
+        let items = (self.context.program().trees)(self.home(found)?)
+            .items
+            .iter();
+        let modules = self.context.program().modules;
+        let functions = items
+            .filter(|item| is_function(&item.kind) && item.visible_to(self.item.file, modules));
+        let names: Vec<_> = functions.map(|item| self.text(item.id.name)).collect();
+        conversion(*from, &format!("to_{}", to.name()), &names)
+    }
+
+    /// How to turn a value into text, when a `String` was wanted and the value has a type that
+    /// can be shown as text.
+    pub(crate) fn text_advice(&mut self, found: TyId, want: TyId) -> Option<String> {
+        let wanted = matches!(self.unifier.get(want), Ty::Primitive(Primitive::String));
+        let found = self.unifier.resolve(found);
+        if wanted && self.unifier.kind(found).is_some() {
+            // A number that is not decided yet is `i32` or `f64`, and both have `Display`.
+            let advice = "a number can be shown as text: write `value.display()` or `\"${value}\"`";
+            return Some(advice.to_owned());
+        }
+        let is_known = self.unifier.error_in(found).is_none()
+            && !matches!(self.unifier.get(found), Ty::Variable(_));
+        if !wanted || !is_known {
+            return None;
+        }
+        let name = self.writer().text(found);
+        let mut implements = |trait_name: &str| {
+            let of = self.context.prelude_trait(trait_name)?;
+            let mut search = Search::new(self.context, self.signature, &mut self.unifier);
+            let found = search.find(found, of).ok();
+            found.filter(|found| *found != Evidence::Error).map(|_| ())
+        };
+        if implements("Display").is_some() {
+            let advice = format!(
+                "`{name}` can be shown as text: write `value.display()` or `\"${{value}}\"`"
+            );
+            return Some(advice);
+        }
+        implements("Debug").map(|()| {
+            format!("`{name}` can be shown as text for developers: write `value.debug()`")
+        })
     }
 
     /// The module with the functions of a type. Types that are built into the language have one in
