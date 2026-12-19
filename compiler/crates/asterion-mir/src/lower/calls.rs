@@ -32,7 +32,7 @@ impl Lowering<'_, '_> {
         let mut all = self.hidden_arguments(used, &code.type_parameters)?;
         let has_effects = !types::effects_of(&code.body.effects)?.is_empty();
         if has_effects {
-            let marks = self.marks_for(used, code)?;
+            let marks = self.marks_for(used, &code.type_parameters, &code.body.effects)?;
             all.push(self.handlers_with(effects, marks)?);
         }
         for argument in arguments {
@@ -59,7 +59,14 @@ impl Lowering<'_, '_> {
         let evidence = *hidden.first().ok_or(Problem::Broken("no evidence"))?;
         let position = u32::try_from(position).map_err(|_| Problem::Broken("many members"))?;
         let member = self.assign("member", Ty::Unit, Value::Field(evidence, position))?;
-        let mut all = vec![self.handlers_or_zero(effects)?];
+        let (declared, _) = self.context.member(used.function)?;
+        let wanted = declared
+            .functions
+            .iter()
+            .find(|wanted| wanted.id == used.function);
+        let wanted = wanted.ok_or(Problem::Broken("a function of a trait that does not exist"))?;
+        let marks = self.marks_for(used, &wanted.type_parameters, &wanted.effects)?;
+        let mut all = vec![self.handlers_with(effects, marks)?];
         all.extend(hidden);
         for argument in arguments {
             all.push(self.expression(*argument)?.local);

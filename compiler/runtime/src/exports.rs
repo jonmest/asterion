@@ -33,6 +33,22 @@ pub(crate) extern "C" fn ast_handler(handlers: u64, key: u64) -> u64 {
     }
 }
 
+pub(crate) extern "C" fn ast_callee_handlers(handlers: u64, key: u64) -> u64 {
+    let pairs = objects::field_count(handlers) / 2;
+    let mut found = handlers;
+    for pair in 0..pairs {
+        if text::bytes(objects::field(handlers, pair * 2)) == text::bytes(key) {
+            let value = objects::field(handlers, pair * 2 + 1);
+            if value != 0 {
+                found = value;
+            }
+            break;
+        }
+    }
+    objects::retain(found);
+    found
+}
+
 pub(crate) extern "C" fn ast_row_handlers(handlers: u64, key: u64) -> u64 {
     let found = find_handler(handlers, key).filter(|found| *found != 0);
     let found = found.unwrap_or(handlers);

@@ -4,9 +4,15 @@
 //! variable `E` of a function pass through it, also when `E` stands for the same effect. So the
 //! handlers of `E` are kept apart, as JavaScript does with marks: an object of handlers can hold,
 //! under a key of its own for each function and row variable, the handlers that `E` stands for.
-//! A function finds the handlers of its `E` under that key, or, if nobody put them there, they are
-//! the handlers that it got. An object of handlers can also end with a link to another one, the
-//! *parent*, where a key that it does not hold is looked for.
+//! An object of handlers can also end with a link to another one, the *parent*, where a key that it
+//! does not hold is looked for.
+//!
+//! When a function with a row variable starts, it puts the handlers of its variable in front of
+//! the handlers that it got, so that they hide those that an outer call of the same function put
+//! there. A caller says what they are, under the key `&callee` of the object that it passes: the
+//! handlers of its own row variable, if the variable of the function stands for it; otherwise, as
+//! when a function is called as a value, they are the handlers that the function got, as on
+//! JavaScript, where a new mark is made for such a call.
 
 use std::ptr;
 
@@ -20,6 +26,9 @@ use crate::tree::{Class, LocalId, Value};
 
 /// The key that links an object of handlers to its parent. The runtime library knows it.
 const PARENT: &str = "*";
+
+/// The key of the handlers that a caller gives for the row variable of the function it calls.
+const CALLEE: &str = "&callee";
 
 /// A key and a value that an object of handlers for a call holds besides its effects.
 #[derive(Debug, Clone, Copy)]
@@ -81,14 +90,19 @@ impl<'core> Lowering<'_, 'core> {
     /// Where a function that is called finds the handlers of its row variable: those of the row
     /// variable of the caller that it stands for, or, if it stands for other effects, the handlers
     /// that the function gets.
-    pub(crate) fn marks_for(&mut self, used: &Used, code: &CoreFunction) -> Lowered<Vec<Marked>> {
-        let row = types::effects_of(&code.body.effects)?;
+    pub(crate) fn marks_for(
+        &mut self,
+        used: &Used,
+        names: &[String],
+        row: &Ty,
+    ) -> Lowered<Vec<Marked>> {
+        let row = types::effects_of(row)?;
         let mut marks = Vec::new();
         for effect in row {
             let Ty::Parameter(name) = effect else {
                 continue;
             };
-            let position = code.type_parameters.iter().position(|other| other == name);
+            let position = names.iter().position(|other| other == name);
             let position =
                 position.ok_or(Problem::Broken("a row variable that is not declared"))?;
             let argument = used.types.get(position);
@@ -97,10 +111,34 @@ impl<'core> Lowering<'_, 'core> {
                 [Ty::Parameter(own)] => self.row_handlers(own)?,
                 _ => self.number(Ty::Unit, 0)?.local,
             };
-            let key = self.mark_key(code, name)?;
+            let key = self.context.text(CALLEE)?;
+            let key = self.local_value("key", Class::Number, Value::Static(key))?;
             marks.push(Marked { key, value });
         }
         Ok(marks)
+    }
+
+    /// At the start of a function with a row variable: puts the handlers of the variable, which the
+    /// caller gave, in front of the handlers that the function got.
+    pub(crate) fn start_row(&mut self, effects: &Ty) -> Lowered<()> {
+        let row = types::effects_of(effects)?;
+        let Some(Ty::Parameter(parameter)) =
+            row.iter().find(|effect| matches!(effect, Ty::Parameter(_)))
+        else {
+            return Ok(());
+        };
+        let got = self.own_handlers()?;
+        let callee = self.context.text(CALLEE)?;
+        let callee = self.local_value("key", Class::Number, Value::Static(callee))?;
+        let given = Value::Runtime(RuntimeFunction::CalleeHandlers, vec![got, callee]);
+        let given = self.local_value("hidden", Class::Object, given)?;
+        let key = self.mark_key(self.owner()?, parameter)?;
+        let parent = self.context.text(PARENT)?;
+        let parent = self.local_value("key", Class::Number, Value::Static(parent))?;
+        let fields = vec![key, given, parent, got];
+        let started = self.local_value("handlers", Class::Object, Value::New { tag: 0, fields })?;
+        self.handlers = Some(started);
+        Ok(())
     }
 
     /// The handlers of a row variable of the function that is lowered.

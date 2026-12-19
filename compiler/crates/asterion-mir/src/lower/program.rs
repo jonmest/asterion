@@ -123,6 +123,7 @@ fn lower_body(
         let handlers = lowering.local("handlers", Class::Number)?;
         lowering.handlers = Some(handlers);
         parameters.push(handlers);
+        lowering.start_row(&body.effects)?;
     }
     for parameter in &body.parameters {
         let declared = &body.variables[*parameter];

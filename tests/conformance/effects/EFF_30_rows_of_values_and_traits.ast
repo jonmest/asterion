@@ -1,0 +1,38 @@
+// The handlers of a row variable belong to one call: also a call of the same function as a value
+// inside its own call, and a call of a function of a trait, keep them apart.
+
+effect Ask { fn ask() -> i32 }
+
+fn named[E](code: fn() -> i32 does (Ask, E)) -> i32 does E {
+  handle code() { Ask.ask() => resume(2) }
+}
+
+fn apply_to[E](
+  f: fn(fn() -> i32 does (Ask, E)) -> i32 does E,
+  code: fn() -> i32 does (Ask, E),
+) -> i32 does E {
+  f(code)
+}
+
+fn five(code: fn() -> i32 does Ask) -> i32 { handle code() { Ask.ask() => resume(5) } }
+
+trait Runs { fn run[E](self, code: fn() -> i32 does E) -> i32 does E }
+
+type Twice = | Twice
+
+impl Runs for Twice {
+  fn run[E](self, code: fn() -> i32 does E) -> i32 does E {
+    handle code() * 10 + Ask.ask() { Ask.ask() => resume(1) }
+  }
+}
+
+fn through[R: Runs, E](runner: R, code: fn() -> i32 does E) -> i32 does E { runner.run(code) }
+
+test "a function as a value inside its own call" {
+  let result = five(fn() named(fn() apply_to(named, fn() Ask.ask() + 10) * 100 + Ask.ask()))
+  assert(result == 1202)
+}
+
+test "a function of a trait keeps hidden effects apart" {
+  assert(five(fn() through(Twice, Ask.ask)) == 51)
+}

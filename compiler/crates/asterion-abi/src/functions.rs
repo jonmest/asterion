@@ -31,6 +31,9 @@ macro_rules! with_runtime_functions {
             /// The handlers of a row variable of a function, which are under its key among the
             /// handlers, or else the handlers themselves (EFF-30).
             fn ast_row_handlers(handlers, key) -> Word = RowHandlers;
+            /// The handlers under the key in the object of handlers itself, not in its parents, or
+            /// else the handlers themselves (EFF-30).
+            fn ast_callee_handlers(handlers, key) -> Word = CalleeHandlers;
             /// Writes text and a line break to standard output.
             fn ast_print_line(text) -> Nothing = PrintLine;
             /// Writes text to standard output.
