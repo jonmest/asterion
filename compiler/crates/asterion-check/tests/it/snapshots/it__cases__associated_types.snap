@@ -52,9 +52,9 @@ fn wrong() -> String { Pair { items: Box { value: "a" } }.show() }
 => main:29 error[MOD-24] `Nothing`: there is no type called `Nothing` here
 => main:30 error[TYP-15] `items.first()`: this should be `C.Item`, but is `Option[C.Item]` [line 30: the type of the result]
 => main:31 error[TYP-34] `number`: `Item` of `Box[String]` should be `i32`, but is `String`
-=> main:32 error[TYP-15] `Box { value: "a" }.first()`: this should be `Option[i32]`, but is `Option[String]` [line 32: the type of the result]
+=> main:32 error[TYP-15] `Box { value: "a" }.first()`: this `Option` should hold `i32`, but holds `String` {expected `Option[i32]`, actual `Option[String]`} [line 32: the type of the result]
 => main:33 error[TYP-20] `get`: `i32` does not implement `Container`
-=> main:34 error[TYP-15] `items.first()`: this should be `Option[i32]`, but is `Option[C.Item]` [line 34: the type of the result]
+=> main:34 error[TYP-15] `items.first()`: this `Option` should hold `i32`, but holds `C.Item` {expected `Option[i32]`, actual `Option[C.Item]`} [line 34: the type of the result]
 => main:40 error[EXP-39] `Pair { items: Box { value: "a" } }.show()`: there is no function `show` for the type `Pair` (`Pair[Box[String]]` does not implement `Show`) [line 36: `Show` has this function]
 
 trait A { type Item; fn a(self) -> Self.Item }

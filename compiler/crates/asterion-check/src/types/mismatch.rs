@@ -1,16 +1,13 @@
 //! What type code should have, and the messages if it has another one.
 
 use asterion_diag::{ErrorReported, Report};
-use asterion_resolve::{
-    ClosureForm, Expr, ExprId, Primitive, SignatureKind, TypeDefinition, TypeRef,
-};
+use asterion_resolve::{ClosureForm, Expr, ExprId, Primitive};
 use asterion_span::{ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
 
 use crate::checker::Checker;
 use crate::types::ty::{Function, Ty, TyId};
-use crate::types::unify::{Comparison, Mismatch, Origin, Unknown, VariableId, VariableKind};
-use crate::types::written::Written;
+use crate::types::unify::{Mismatch, Origin, Unknown, VariableId, VariableKind};
 
 /// The type that code should have.
 #[derive(Debug, Clone, Copy)]
@@ -196,64 +193,6 @@ impl Checker<'_, '_> {
         self.report(Report::new(SpecRule::TYP_41, place, what).note(note))
     }
 
-    /// The name of the alias that is written for the type that is wanted, if one without type
-    /// arguments is, in the type of a result, a parameter, or an annotation. Types forget their
-    /// aliases (TYP-13), but a message names the type as the code writes it.
-    fn written_alias(&mut self, want: Want) -> Option<String> {
-        let content = match want.because {
-            Because::Result(node) | Because::Annotation(node) => {
-                let in_body = self.body.types.iter().map(|(_, ty)| ty);
-                let mut all = in_body.chain(self.signature.types.iter().map(|(_, ty)| ty));
-                &all.find(|ty| ty.node == node)?.content
-            }
-            Because::Argument {
-                callee: Some(callee),
-                position,
-                ..
-            } => {
-                let signature = (self.context.signatures)(callee)?;
-                let SignatureKind::Function(function) = &signature.kind else {
-                    return None;
-                };
-                let parameter = function.parameters.get(position)?;
-                &signature.types[parameter.ty].content
-            }
-            Because::Argument { .. }
-            | Because::ClosureResult(_)
-            | Because::Test
-            | Because::ClosureParameter
-            | Because::Field(_)
-            | Because::Condition
-            | Because::Logic
-            | Because::Branch(_)
-            | Because::Left(_)
-            | Because::Element(_)
-            | Because::Position
-            | Because::Rest
-            | Because::NoElse
-            | Because::Answer(_)
-            | Because::Handled
-            | Because::Deferred
-            | Because::Loop
-            | Because::For
-            | Because::Assigned(_) => return None,
-        };
-        let TypeRef::Named(alias, arguments) = content else {
-            return None;
-        };
-        let (alias, node) = (*alias, self.node(self.body.value));
-        let declared = self.context.declared(alias)?;
-        if !arguments.is_empty() || !matches!(declared.definition, TypeDefinition::Alias(_)) {
-            return None;
-        }
-        let types = &mut self.unifier.types;
-        let target = Written::silent(self.context, self.item, types, |written| {
-            written.named(alias, Box::new([]), node)
-        });
-        let is_same = self.unifier.compare(target, want.ty) == Comparison::Equal;
-        is_same.then(|| self.text(alias.name))
-    }
-
     /// Why the type of a number was decided where it was.
     fn reason(&self, because: Because) -> String {
         match because {
@@ -299,12 +238,20 @@ impl Checker<'_, '_> {
         let place = self.place(node);
         let (expected, actual) = self.writer().both(want.ty, found);
         let subject = self.subject(want.because);
-        let written = match self.written_alias(want) {
-            Some(alias) if alias != expected => format!("`{alias}` (which is `{expected}`)"),
-            Some(_) | None => format!("`{expected}`"),
+        let alias = self.written_alias(want).filter(|alias| *alias != expected);
+        let written = match &alias {
+            Some(alias) => format!("`{alias}` (which is `{expected}`)"),
+            None => format!("`{expected}`"),
+        };
+        let shown = match mismatch {
+            Mismatch::Different => self.difference(found, want, &subject, alias),
+            Mismatch::Endless | Mismatch::TooLarge | Mismatch::Unclear => None,
         };
         let message = match mismatch {
-            Mismatch::Different => format!("{subject} should be {written}, but is `{actual}`"),
+            Mismatch::Different => match &shown {
+                Some(shown) => shown.message.clone(),
+                None => format!("{subject} should be {written}, but is `{actual}`"),
+            },
             Mismatch::Endless => {
                 format!(
                     "{subject} would need a type that contains itself, because `{actual}` would \
@@ -324,30 +271,16 @@ impl Checker<'_, '_> {
             }
         };
         let are_numbers = self.is_number(want.ty) && self.is_number(found);
-        let rule = match want.because {
-            _ if are_numbers => SpecRule::TYP_17,
-            Because::Condition => SpecRule::EXP_17,
-            Because::NoElse => SpecRule::EXP_18,
-            Because::Logic | Because::Left(_) => SpecRule::TYP_23,
-            Because::Result(_)
-            | Because::ClosureResult(_)
-            | Because::ClosureParameter
-            | Because::Annotation(_)
-            | Because::Test
-            | Because::Argument { .. }
-            | Because::Field(_)
-            | Because::Element(_)
-            | Because::Rest
-            | Because::Handled
-            | Because::Branch(_) => SpecRule::TYP_15,
-            Because::Position => SpecRule::EXP_42,
-            Because::Answer(_) => SpecRule::EFF_12,
-            Because::Deferred => SpecRule::EXP_32,
-            Because::Loop => SpecRule::EXP_20,
-            Because::For => SpecRule::EXP_19,
-            Because::Assigned(_) => SpecRule::EXP_07,
+        let rule = if are_numbers {
+            SpecRule::TYP_17
+        } else {
+            rule(want.because)
         };
         let report = self.explain(Report::new(rule, place, message), want);
+        let report = match shown {
+            Some(shown) => shown.add_to(report),
+            None => report,
+        };
         if are_numbers {
             let report = self.where_fixed(report, found, node);
             return report.note("numbers are never converted on their own");
@@ -477,5 +410,31 @@ impl Checker<'_, '_> {
                 matches!(self.unifier.get(ty), Ty::Primitive(primitive) if primitive.is_number())
             }
         }
+    }
+}
+
+/// The rule that a type that does not fit breaks, by why it should have another type.
+fn rule(because: Because) -> SpecRule {
+    match because {
+        Because::Condition => SpecRule::EXP_17,
+        Because::NoElse => SpecRule::EXP_18,
+        Because::Logic | Because::Left(_) => SpecRule::TYP_23,
+        Because::Result(_)
+        | Because::ClosureResult(_)
+        | Because::ClosureParameter
+        | Because::Annotation(_)
+        | Because::Test
+        | Because::Argument { .. }
+        | Because::Field(_)
+        | Because::Element(_)
+        | Because::Rest
+        | Because::Handled
+        | Because::Branch(_) => SpecRule::TYP_15,
+        Because::Position => SpecRule::EXP_42,
+        Because::Answer(_) => SpecRule::EFF_12,
+        Because::Deferred => SpecRule::EXP_32,
+        Because::Loop => SpecRule::EXP_20,
+        Because::For => SpecRule::EXP_19,
+        Because::Assigned(_) => SpecRule::EXP_07,
     }
 }

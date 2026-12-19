@@ -172,11 +172,13 @@ fn each(
     Ok(all)
 }
 
+/// The command line: what `asterion` accepts.
 fn command() -> Command {
     Command::new("asterion")
         .version(env!("CARGO_PKG_VERSION"))
         .about("The Asterion compiler and tools")
         .arg_required_else_help(true)
+        .arg(color_argument())
         .subcommand(about_program(
             "audit",
             "Lists what each dependency of a program can do",
@@ -229,6 +231,16 @@ fn command() -> Command {
         )
         .subcommand(about_program("test", "Runs the tests of a program"))
         .subcommand(update_command())
+}
+
+/// Whether messages have colors, for every command.
+fn color_argument() -> Arg {
+    Arg::new("color")
+        .long("color")
+        .global(true)
+        .value_parser(["auto", "always", "never"])
+        .default_value("auto")
+        .help("Colors in messages: `auto` in a terminal unless `NO_COLOR` is set")
 }
 
 /// A command that gets only the folder of a program.

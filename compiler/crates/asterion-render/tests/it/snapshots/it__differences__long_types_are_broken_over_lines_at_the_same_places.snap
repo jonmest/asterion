@@ -1,0 +1,20 @@
+---
+source: crates/asterion-render/tests/it/differences.rs
+expression: "shown(message, difference, Color::Plain)"
+---
+error[TYP-15]: an `Array` inside `handler` of `serve` should hold `String`, but holds `i32`, and 1 more part differs
+ --> src/main.ast:2:21
+  |
+2 |   ui.run_page(init, update, view)
+  |                     ^^^^^^
+  |
+  = expected (-) and actual (+):
+  =     fn(
+  =       Request,
+  =   -   Config[Settings, Option[Array[String]]],
+  =   +   Config[Settings, Option[Array[i32]]],
+  =                                     ^^^^^^
+  =       Array[Option[Response]],
+  =   +   Map[String, Array[Option[Response]]],
+  =     ) -> Result[Response, String] does Http
+  = see: asterion explain TYP-15

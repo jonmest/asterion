@@ -368,6 +368,12 @@ impl Project {
                 code.unwrap().lines().next().unwrap_or_default(),
                 report.message()
             );
+            if let Some(difference) = report.compared() {
+                let name = (difference.expected_name.as_ref())
+                    .map_or_else(String::new, |name| format!(" (`{name}`)"));
+                let (expected, actual) = (&difference.expected, &difference.actual);
+                write!(text, " {{expected{name} `{expected}`, actual `{actual}`}}").unwrap();
+            }
             for note in report.notes() {
                 write!(text, " ({note})").unwrap();
             }

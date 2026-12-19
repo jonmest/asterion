@@ -165,6 +165,16 @@ pub(crate) fn cache() -> Option<PathBuf> {
     Some(system?.join("asterion"))
 }
 
+/// Whether the user asked for text without colors, with `NO_COLOR` (<https://no-color.org>).
+pub(crate) fn wants_no_color() -> bool {
+    env::var_os("NO_COLOR").is_some_and(|value| !value.is_empty())
+}
+
+/// The arguments that the command was started with.
+pub(crate) fn arguments() -> env::ArgsOs {
+    env::args_os()
+}
+
 pub(crate) fn is_folder(path: &Path) -> bool {
     path.is_dir()
 }

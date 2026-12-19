@@ -1,7 +1,9 @@
 //! Types, and how they are compared, read, and shown.
 
 pub(crate) mod associated;
+pub(crate) mod compared;
 pub(crate) mod display;
+pub(crate) mod headline;
 pub(crate) mod limits;
 pub(crate) mod mismatch;
 pub(crate) mod modes;

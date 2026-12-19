@@ -1,0 +1,107 @@
+---
+source: crates/asterion-check/tests/it/cases.rs
+expression: "report(include_str!(\"../cases/differences.txt\"))"
+---
+type Cmd[M] = { messages: Array[M] }
+type Model = { count: i32 }
+type Msg =
+  | Increase
+  | Reset
+fn run_page[Model, Msg](model: Model, first: Cmd[Msg], update: fn(Model, Msg) -> (Model, Cmd[Msg])) -> Unit { () }
+fn update[T](model: Model, msg: Msg) -> (Model, Cmd[Msg], T) { panic("not yet") }
+fn main() -> Unit { run_page(Model { count: 0 }, Cmd { messages: [] }, update) }
+=> main:8 error[TYP-15] `update`: `update` of `run_page` returns a group of 3 values, but one of 2 is needed {expected `fn(Model, Msg) -> (Model, Cmd[Msg])`, actual `fn(Model, Msg) -> (Model, Cmd[Msg], _)`} (`_` is `T` of `update`, which nothing here decides)
+
+fn apply(f: fn(i32) -> String) -> Unit { () }
+fn even(x: i32) -> Bool { x % 2 == 0 }
+fn a() -> Unit { apply(even) }
+=> main:3 error[TYP-15] `even`: `f` of `apply` should return `String`, but returns `Bool` {expected `fn(i32) -> String`, actual `fn(i32) -> Bool`}
+
+fn apply(f: fn(i32, i32) -> i32) -> Unit { () }
+fn negate(x: i32) -> i32 { -x }
+fn a() -> Unit { apply(negate) }
+=> main:3 error[TYP-15] `negate`: `f` of `apply` takes 1 parameter, but should take 2 {expected `fn(i32, i32) -> i32`, actual `fn(i32) -> i32`}
+
+fn apply(f: fn(i32, String, Bool) -> Unit) -> Unit { () }
+fn three(x: i32, y: String, z: i64) -> Unit { () }
+fn a() -> Unit { apply(three) }
+=> main:3 error[TYP-15] `three`: the third parameter of `f` of `apply` should be `Bool`, but is `i64` {expected `fn(i32, String, Bool) -> Unit`, actual `fn(i32, String, i64) -> Unit`}
+
+effect Log { fn write(text: String) -> Unit }
+effect Files { fn read(path: String) -> String }
+fn run(f: fn(fn() -> Unit) -> Unit) -> Unit { () }
+fn logs(g: fn() -> Unit does Log) -> Unit { () }
+fn quiet(g: fn() -> Unit) -> Unit does Files { () }
+fn a() -> Unit { run(logs) }
+fn b(h: fn() -> fn() -> Unit) -> fn() -> fn() -> Unit does Files { h }
+=> main:6 error[TYP-15] `logs`: the first parameter of `f` of `run` can use the effect `Log`, which is not allowed here {expected `fn(fn() -> Unit) -> Unit`, actual `fn(fn() -> Unit does Log) -> Unit`}
+=> main:7 error[TYP-15] `h`: the result of this function cannot use the effect `Files`, but should be able to {expected `fn() -> fn() -> Unit does Files`, actual `fn() -> fn() -> Unit`} [line 7: the type of the result]
+
+fn o(x: Option[String]) -> Option[i32] { x }
+fn r(x: Result[i32, String]) -> Result[i32, Bool] { x }
+fn l(x: Array[i32]) -> Array[String] { x }
+=> main:1 error[TYP-15] `x`: this `Option` should hold `i32`, but holds `String` {expected `Option[i32]`, actual `Option[String]`} [line 1: the type of the result]
+=> main:2 error[TYP-15] `x`: `E` of this `Result` should be `Bool`, but is `String` {expected `Result[i32, Bool]`, actual `Result[i32, String]`} [line 2: the type of the result]
+=> main:3 error[TYP-15] `x`: this `Array` should hold `String`, but holds `i32` {expected `Array[String]`, actual `Array[i32]`} [line 3: the type of the result]
+
+type Point = { x: i32, y: i32 }
+type Size = { width: i32, height: i32 }
+fn p(x: Option[Point]) -> Option[Size] { x }
+=> main:3 error[TYP-15] `x`: this `Option` should hold `Size`, but holds `Point` {expected `Option[Size]`, actual `Option[Point]`} [line 3: the type of the result]
+
+fn j() -> i32 { j }
+fn later(f: fn() -> i32) -> Unit { () }
+fn k() -> Unit { later(5) }
+fn m(f: fn() -> i32) -> String { f }
+=> main:1 error[TYP-15] `j`: this should be `i32`, but is `fn() -> i32` (this is a function; add `(...)` to call it) [line 1: the type of the result]
+=> main:3 error[TYP-15] `5`: `f` of `later` should be `fn() -> i32`, but is `i32`
+=> main:4 error[TYP-15] `f`: this should be `String`, but is `fn() -> i32` [line 4: the type of the result]
+
+type Handler = fn(i32) -> String
+fn take(h: Handler) -> Unit { () }
+fn count(x: i32) -> i32 { x }
+fn a() -> Unit { take(count) }
+fn b() -> Handler { count }
+=> main:4 error[TYP-15] `count`: `h` of `take` should return `String`, but returns `i32` {expected (`Handler`) `fn(i32) -> String`, actual `fn(i32) -> i32`}
+=> main:5 error[TYP-15] `count`: this function should return `String`, but returns `i32` {expected (`Handler`) `fn(i32) -> String`, actual `fn(i32) -> i32`} [line 5: the type of the result]
+
+fn deep(f: fn(Array[Option[fn(i32) -> String]]) -> Unit) -> Unit { () }
+fn given(x: Array[Option[fn(i32) -> Bool]]) -> Unit { () }
+fn a() -> Unit { deep(given) }
+=> main:3 error[TYP-15] `given`: a function inside `f` of `deep` should return `String`, but returns `Bool` {expected `fn(Array[Option[fn(i32) -> String]]) -> Unit`, actual `fn(Array[Option[fn(i32) -> Bool]]) -> Unit`}
+
+type Request = { path: String }
+type Response = { status: i32 }
+type Settings = { name: String }
+type Config[S, T] = { settings: S, extra: T }
+fn serve(handler: fn(Request, Config[Settings, Option[Array[String]]], Array[Option[Response]]) -> Result[Response, String]) -> Unit { () }
+fn answer(request: Request, config: Config[Settings, Option[Array[i32]]], earlier: Array[Option[Response]]) -> Result[Response, String] { Err("not yet") }
+fn a() -> Unit { serve(answer) }
+=> main:7 error[TYP-15] `answer`: an `Array` inside `handler` of `serve` should hold `String`, but holds `i32` {expected `fn(Request, Config[Settings, Option[Array[String]]], Array[Option[Response]]) -> Result[Response, String]`, actual `fn(Request, Config[Settings, Option[Array[i32]]], Array[Option[Response]]) -> Result[Response, String]`}
+
+fn both(f: fn(i32, String) -> Option[i32]) -> Unit { () }
+fn wrong(x: i64, y: String) -> Option[Bool] { None }
+fn a() -> Unit { both(wrong) }
+=> main:3 error[TYP-15] `wrong`: the first parameter of `f` of `both` should be `i32`, but is `i64`, and 1 more part differs {expected `fn(i32, String) -> Option[i32]`, actual `fn(i64, String) -> Option[Bool]`}
+
+fn pair() -> (i32, String) { (1, "a", true) }
+fn group(x: (i32, String, Bool)) -> (i32, String) { x }
+fn mixed(x: (i32, Bool)) -> (i32, String) { x }
+=> main:1 error[TYP-15] `(1, "a", true)`: this is a group of 3 values, but one of 2 is needed {expected `(i32, String)`, actual `(i32, String, Bool)`} [line 1: the type of the result]
+=> main:2 error[TYP-15] `x`: this is a group of 3 values, but one of 2 is needed {expected `(i32, String)`, actual `(i32, String, Bool)`} [line 2: the type of the result]
+=> main:3 error[TYP-15] `x`: the second value of this group should be `String`, but is `Bool` {expected `(i32, String)`, actual `(i32, Bool)`} [line 3: the type of the result]
+
+fn each(f: fn(fn(local Array[i32]) -> Unit) -> Unit) -> Unit { () }
+fn keeps(g: fn(Array[i32]) -> Unit) -> Unit { () }
+fn a() -> Unit { each(keeps) }
+=> main:3 error[TYP-15] `keeps`: the first parameter of the first parameter of `f` of `each` should be `local Array[i32]`, but is `Array[i32]` {expected `fn(fn(local Array[i32]) -> Unit) -> Unit`, actual `fn(fn(Array[i32]) -> Unit) -> Unit`}
+
+fn simple() -> i32 { "a" }
+fn short(x: Option[i32]) -> i32 { x }
+=> main:1 error[TYP-15] `"a"`: this should be `i32`, but is `String` [line 1: the type of the result]
+=> main:2 error[TYP-15] `x`: this should be `i32`, but is `Option[i32]` [line 2: the type of the result]
+
+trait Load { fn load(self, from: Result[Array[Option[String]], Array[String]]) -> Unit }
+type Store = { name: String }
+impl Load for Store { fn load(self, from: Result[Array[Option[i32]], Array[String]]) -> Unit { () } }
+=> main:3 error[TYP-19] `Result[Array[Option[i32]], Array[String]]`: the trait needs another type here: an `Option` inside it should hold `String`, but holds `i32` {expected `Result[Array[Option[String]], Array[String]]`, actual `Result[Array[Option[i32]], Array[String]]`} [line 1: the function in the trait `Load`]

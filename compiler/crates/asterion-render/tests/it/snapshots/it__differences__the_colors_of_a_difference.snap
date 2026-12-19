@@ -1,0 +1,14 @@
+---
+source: crates/asterion-render/tests/it/differences.rs
+expression: "shown(THREE_VALUES, three_values(), Color::Ansi)"
+---
+[1;31merror[TYP-15][0m: `update` of `run_page` returns a group of 3 values, but one of 2 is needed
+ [1;34m-->[0m src/main.ast:2:21
+  [1;34m|[0m
+[1;34m2[0m [1;34m|[0m   ui.run_page(init, update, view)
+  [1;34m|[0m                     [1;31m^^^^^^[0m
+  [1;34m|[0m
+  [1;34m=[0m expected: fn(Model, Msg) -> (Model, Cmd[Msg])
+  [1;34m=[0m actual:   fn(Model, Msg) -> (Model, Cmd[Msg][31m, _[0m)
+  [1;34m=[0m                                             [31m+++[0m
+  [1;34m=[0m see: asterion explain TYP-15

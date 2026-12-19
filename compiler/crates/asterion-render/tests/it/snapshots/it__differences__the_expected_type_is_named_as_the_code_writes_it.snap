@@ -1,0 +1,14 @@
+---
+source: crates/asterion-render/tests/it/differences.rs
+expression: "shown(message, difference, Color::Plain)"
+---
+error[TYP-15]: `h` of `take` should return `String`, but returns `i32`
+ --> src/main.ast:2:21
+  |
+2 |   ui.run_page(init, update, view)
+  |                     ^^^^^^
+  |
+  = expected (`Handler`): fn(i32) -> String
+  = actual:               fn(i32) -> i32
+  =                                  ^^^^^^
+  = see: asterion explain TYP-15

@@ -148,10 +148,10 @@ fn shown(keeps: fn(kept fn() -> i32) -> i32) -> i32 { keeps }
 fn in_list(all: List[fn(local Tx) -> i32]) -> List[fn(Tx) -> i32] { all }
 => main:6 error[MODE-17] `kept fn() -> i32`: the trait does not keep this argument, so this function cannot either [line 2: the function in the trait `Runner`]
 => main:8 error[MODE-17] `self`: the trait does not keep this argument, so this function cannot either [line 4: the function in the trait `Reader`]
-=> main:14 error[TYP-15] `keep`: `body` of `transaction` should be `fn(local Tx) -> i32`, but is `fn(Tx) -> i32` (a function that may keep an argument does not fit where that argument is `local`)
-=> main:16 error[TYP-15] `fn(tx: Tx) keep(tx)`: `body` of `transaction` should be `fn(local Tx) -> i32`, but is `fn(Tx) -> i32` (a function that may keep an argument does not fit where that argument is `local`)
+=> main:14 error[TYP-15] `keep`: the first parameter of `body` of `transaction` should be `local Tx`, but is `Tx` {expected `fn(local Tx) -> i32`, actual `fn(Tx) -> i32`} (a function that may keep an argument does not fit where that argument is `local`)
+=> main:16 error[TYP-15] `fn(tx: Tx) keep(tx)`: the first parameter of `body` of `transaction` should be `local Tx`, but is `Tx` {expected `fn(local Tx) -> i32`, actual `fn(Tx) -> i32`} (a function that may keep an argument does not fit where that argument is `local`)
 => main:17 error[TYP-15] `keeps`: this should be `i32`, but is `fn(kept fn() -> i32) -> i32` (this is a function; add `(...)` to call it) [line 17: the type of the result]
-=> main:18 error[TYP-15] `all`: this should be `List[fn(Tx) -> i32]`, but is `List[fn(local Tx) -> i32]` [line 18: the type of the result]
+=> main:18 error[TYP-15] `all`: the first parameter of a function inside this `List` should be `Tx`, but is `local Tx` {expected `List[fn(Tx) -> i32]`, actual `List[fn(local Tx) -> i32]`} [line 18: the type of the result]
 
 type Tx = { id: i32 }
 fn result(tx: Tx) -> local Tx { tx }

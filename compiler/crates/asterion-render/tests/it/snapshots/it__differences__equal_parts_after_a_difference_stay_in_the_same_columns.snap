@@ -1,0 +1,14 @@
+---
+source: crates/asterion-render/tests/it/differences.rs
+expression: "shown(message, difference, Color::Plain)"
+---
+error[TYP-15]: the first parameter of `update` of `run_page` should be `i32`, but is `Option[i32]`, and 1 more part differs
+ --> src/main.ast:2:21
+  |
+2 |   ui.run_page(init, update, view)
+  |                     ^^^^^^
+  |
+  = expected: fn(i32,         String, Array[String]) -> Unit
+  = actual:   fn(Option[i32], String, Bool)          -> Unit
+  =              ^^^^^^^^^^^          ^^^^^^^^^^^^^
+  = see: asterion explain TYP-15

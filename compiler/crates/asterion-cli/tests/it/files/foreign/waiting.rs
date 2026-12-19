@@ -147,9 +147,9 @@ fn main() -> Unit does IO { take_pure(wait) }
         outcome.errors
     );
     assert!(
-        outcome.errors.contains(
-            "`f` of `take_pure` should be `fn() -> Unit`, but is `fn() -> Unit does Async`"
-        ),
+        outcome
+            .errors
+            .contains("`f` of `take_pure` can use the effect `Async`, which is not allowed here"),
         "{}",
         outcome.errors
     );

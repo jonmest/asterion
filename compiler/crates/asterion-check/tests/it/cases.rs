@@ -157,6 +157,12 @@ fn variants_that_effects_place() {
     assert_snapshot!(report(include_str!("../cases/variants_from_effects.txt")));
 }
 
+// [ARC-22], [TYP-15]
+#[test]
+fn differences_inside_types() {
+    assert_snapshot!(report(include_str!("../cases/differences.txt")));
+}
+
 // [TYP-13]
 #[test]
 fn messages_name_aliases_as_they_are_written() {

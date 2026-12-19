@@ -17,6 +17,7 @@ use crate::traits::required;
 use crate::traits::search;
 use crate::traits::search::{Need, Search};
 use crate::types::display::Writer;
+use crate::types::headline;
 use crate::types::parameters;
 use crate::types::ty::{Row, Ty, TyId, Types};
 use crate::types::unify::{Comparison, Unifier};
@@ -231,9 +232,13 @@ pub(crate) fn check(
 
 impl<'program> Pair<'program, '_> {
     fn report(&mut self, rule: SpecRule, place: Location, message: String) {
+        self.add(Report::new(rule, place, message));
+    }
+
+    /// Reports a problem, and points to the function in the trait.
+    fn add(&mut self, report: Report) {
         let of = self.context.text(self.of);
         let wanted = self.context.name_of(self.wanted_item);
-        let report = Report::new(rule, place, message);
         let label = format!("the function in the trait `{of}`");
         self.diagnostics.error(report.label(wanted, label));
     }
@@ -354,9 +359,8 @@ impl<'program> Pair<'program, '_> {
         for ((found, expected), ty) in pairs.zip(nodes) {
             if unifier.compare(*found, *expected) == Comparison::Different {
                 let place = Location::node(self.item, node_of(own.signature, ty));
-                let (found, expected) = self.writer(&unifier).both(*found, *expected);
-                let message = format!("the trait needs `{expected}` here, and not `{found}`");
-                self.report(SpecRule::TYP_19, place, message);
+                let writer = self.writer(&unifier);
+                self.add(headline::needed_here(&writer, *expected, *found, place));
             }
         }
         let modes = found.local.iter().zip(&expected.local);

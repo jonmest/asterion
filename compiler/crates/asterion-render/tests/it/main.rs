@@ -2,3 +2,5 @@
 
 #[cfg(test)]
 mod diagnostics;
+#[cfg(test)]
+mod differences;

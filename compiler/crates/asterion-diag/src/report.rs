@@ -3,6 +3,8 @@
 use asterion_span::{Anchor, ItemId, NodeId, Span};
 use asterion_spec::SpecRule;
 
+use crate::Difference;
+
 /// Where something is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Location {
@@ -56,6 +58,7 @@ pub struct Report {
     labels: Vec<Label>,
     notes: Vec<String>,
     hints: Vec<Hint>,
+    difference: Option<Box<Difference>>,
 }
 
 impl Report {
@@ -77,6 +80,7 @@ impl Report {
             labels: Vec::new(),
             notes: Vec::new(),
             hints: Vec::new(),
+            difference: None,
         }
     }
 
@@ -94,6 +98,14 @@ impl Report {
     #[must_use]
     pub fn note(mut self, note: impl Into<String>) -> Self {
         self.notes.push(note.into());
+        self
+    }
+
+    /// Shows what is needed and what there is under each other, with the parts that differ
+    /// marked.
+    #[must_use]
+    pub fn difference(mut self, difference: Difference) -> Self {
+        self.difference = Some(Box::new(difference));
         self
     }
 
@@ -132,6 +144,12 @@ impl Report {
     #[must_use]
     pub fn notes(&self) -> &[String] {
         &self.notes
+    }
+
+    /// What is needed and what there is, if the message compares them.
+    #[must_use]
+    pub fn compared(&self) -> Option<&Difference> {
+        self.difference.as_deref()
     }
 
     /// Suggested changes.

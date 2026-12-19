@@ -4,7 +4,7 @@ use asterion_resolve::{Generic, Primitive};
 use asterion_span::{FileId, ItemId, Symbol};
 
 use crate::context::Context;
-use crate::types::ty::{Ty, TyId, Types};
+use crate::types::ty::{Function, Ty, TyId, Types};
 use crate::types::unify::{Unifier, VariableKind};
 
 /// How deep a type is written out before the rest becomes `...`.
@@ -107,16 +107,10 @@ impl<T: Lookup> Writer<'_, '_, T> {
                     row if row == "()" => String::new(),
                     row => format!(" does {row}"),
                 };
-                let parameters = function.parameters.iter().zip(&function.local);
-                let parameters = parameters.map(|(parameter, is_local)| {
+                let parameters = function.parameters.iter().enumerate();
+                let parameters = parameters.map(|(at, parameter)| {
                     let text = self.write(*parameter, style, depth + 1);
-                    // A function is `local` without the word, and other types with it (MODE-41).
-                    let is_function = matches!(self.types.look_up(*parameter), Ty::Function(_));
-                    match (is_function, is_local) {
-                        (true, false) => format!("kept {text}"),
-                        (false, true) => format!("local {text}"),
-                        (true, true) | (false, false) => text,
-                    }
+                    format!("{}{text}", self.mode(function, at))
                 });
                 let parameters = parameters.collect::<Vec<_>>().join(", ");
                 format!("fn({parameters}) -> {result}{effects}")
@@ -125,8 +119,42 @@ impl<T: Lookup> Writer<'_, '_, T> {
         }
     }
 
+    /// The word before the type of a parameter that says whether the function keeps it: a
+    /// function is `local` without the word, and other types with it (MODE-41).
+    pub(crate) fn mode(&self, function: &Function, at: usize) -> &'static str {
+        let (Some(parameter), Some(is_local)) =
+            (function.parameters.get(at), function.local.get(at))
+        else {
+            return "";
+        };
+        let is_function = matches!(self.types.look_up(*parameter), Ty::Function(_));
+        match (is_function, is_local) {
+            (true, false) => "kept ",
+            (false, true) => "local ",
+            (true, true) | (false, false) => "",
+        }
+    }
+
+    /// The name of a type, without its type arguments.
+    pub(crate) fn name_of(&self, item: ItemId) -> String {
+        self.name(item, Style::Short)
+    }
+
+    /// The effects of a row, each as text, with the type parameters that stand for others last.
+    pub(crate) fn effects(&self, row: TyId) -> Vec<String> {
+        self.effect_texts(row, Style::Short, 0)
+    }
+
     /// `E`, `Fail[X]`, `(Fail[X], E)`, or `()`, as in a type (GRM-22)
     fn row(&self, row: TyId, style: Style, depth: usize) -> String {
+        let effects = self.effect_texts(row, style, depth);
+        match &effects[..] {
+            [only] => only.clone(),
+            _ => format!("({})", effects.join(", ")),
+        }
+    }
+
+    fn effect_texts(&self, row: TyId, style: Style, depth: usize) -> Vec<String> {
         let mut effects = Vec::new();
         let mut parameters = Vec::new();
         let mut next = Some(row);
@@ -144,10 +172,7 @@ impl<T: Lookup> Writer<'_, '_, T> {
             next = row.rest;
         }
         effects.append(&mut parameters);
-        match &effects[..] {
-            [only] => only.clone(),
-            _ => format!("({})", effects.join(", ")),
-        }
+        effects
     }
 
     fn symbol(&self, symbol: Symbol) -> String {

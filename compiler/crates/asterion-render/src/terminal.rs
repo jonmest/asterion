@@ -6,6 +6,7 @@ use asterion_diag::{Diagnostic, Location, Severity};
 use asterion_span::{LineColumn, Span};
 
 use crate::Sources;
+use crate::difference;
 
 /// Whether to use colors.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -18,10 +19,10 @@ pub enum Color {
 
 const RED: &str = "1;31";
 const YELLOW: &str = "1;33";
-const BLUE: &str = "1;34";
+pub(crate) const BLUE: &str = "1;34";
 
 impl Color {
-    fn paint(self, code: &'static str, text: impl Display) -> String {
+    pub(crate) fn paint(self, code: &'static str, text: impl Display) -> String {
         match self {
             Self::Ansi => format!("\u{1b}[{code}m{text}\u{1b}[0m"),
             Self::Plain => text.to_string(),
@@ -80,6 +81,9 @@ pub fn to_terminal(
         color: BLUE,
     }));
     write_places(out, places, sources, color)?;
+    if let Some(difference) = report.compared() {
+        difference::write(out, difference, color)?;
+    }
 
     for note in report.notes() {
         writeln!(out, "  {} note: {note}", color.paint(BLUE, "="))?;

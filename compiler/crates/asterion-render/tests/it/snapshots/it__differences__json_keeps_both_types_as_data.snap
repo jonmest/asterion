@@ -1,0 +1,38 @@
+---
+source: crates/asterion-render/tests/it/differences.rs
+expression: "serde_json::to_string_pretty(&difference[\"parts\"]).unwrap()"
+---
+[
+  {
+    "close": ")",
+    "items": [
+      {
+        "same": "Model"
+      },
+      {
+        "same": "Msg"
+      }
+    ],
+    "open": "fn("
+  },
+  {
+    "same": " -> "
+  },
+  {
+    "close": ")",
+    "items": [
+      {
+        "same": "Model"
+      },
+      {
+        "same": "Cmd[Msg]"
+      },
+      {
+        "actual": {
+          "same": "_"
+        }
+      }
+    ],
+    "open": "("
+  }
+]

@@ -1,6 +1,6 @@
 //! Diagnostics as JSON, one object each.
 
-use asterion_diag::{Diagnostic, Location, Severity};
+use asterion_diag::{Diagnostic, Location, Part, Severity, Side};
 use asterion_spec::SpecRule;
 use serde_json::{Value, json};
 
@@ -21,6 +21,14 @@ pub fn to_json(diagnostic: &Diagnostic, sources: &Sources<'_>) -> Value {
             json!({ "message": hint.message, "edits": edits })
         })
         .collect();
+    let difference = report.compared().map(|difference| {
+        json!({
+            "expected": difference.expected,
+            "actual": difference.actual,
+            "expected_name": difference.expected_name,
+            "parts": part_to_json(&difference.parts),
+        })
+    });
     json!({
         "severity": match diagnostic.severity() {
             Severity::Error => "error",
@@ -33,7 +41,33 @@ pub fn to_json(diagnostic: &Diagnostic, sources: &Sources<'_>) -> Value {
         "labels": labels,
         "notes": report.notes(),
         "hints": hints,
+        "difference": difference,
     })
+}
+
+/// The parts of a difference, as `{"same": text}`, `{"changed": [expected, actual]}`,
+/// `{"fits": [expected, actual]}`, `{"expected": text}` or `{"actual": text}` for text that only
+/// one side has, a list of parts, or `{"open": text, "items": [...], "close": text}`, where an
+/// item that only one side has is `{"expected": part}` or `{"actual": part}`.
+fn part_to_json(part: &Part) -> Value {
+    match part {
+        Part::Same(text) => json!({ "same": text }),
+        Part::Changed { expected, actual } => json!({ "changed": [expected, actual] }),
+        Part::Fits { expected, actual } => json!({ "fits": [expected, actual] }),
+        Part::Only(Side::Expected, text) => json!({ "expected": text }),
+        Part::Only(Side::Actual, text) => json!({ "actual": text }),
+        Part::Sequence(parts) => Value::Array(parts.iter().map(part_to_json).collect()),
+        Part::List(list) => {
+            let items: Vec<_> = (list.items.iter())
+                .map(|item| match item.only {
+                    Some(Side::Expected) => json!({ "expected": part_to_json(&item.part) }),
+                    Some(Side::Actual) => json!({ "actual": part_to_json(&item.part) }),
+                    None => part_to_json(&item.part),
+                })
+                .collect();
+            json!({ "open": list.open, "items": items, "close": list.close })
+        }
+    }
 }
 
 /// Byte offsets for programs, and line and column for people. `null` if the node is gone.

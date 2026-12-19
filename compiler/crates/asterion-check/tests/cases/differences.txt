@@ -1,0 +1,78 @@
+type Cmd[M] = { messages: Array[M] }
+type Model = { count: i32 }
+type Msg =
+  | Increase
+  | Reset
+fn run_page[Model, Msg](model: Model, first: Cmd[Msg], update: fn(Model, Msg) -> (Model, Cmd[Msg])) -> Unit { () }
+fn update[T](model: Model, msg: Msg) -> (Model, Cmd[Msg], T) { panic("not yet") }
+fn main() -> Unit { run_page(Model { count: 0 }, Cmd { messages: [] }, update) }
+----
+fn apply(f: fn(i32) -> String) -> Unit { () }
+fn even(x: i32) -> Bool { x % 2 == 0 }
+fn a() -> Unit { apply(even) }
+----
+fn apply(f: fn(i32, i32) -> i32) -> Unit { () }
+fn negate(x: i32) -> i32 { -x }
+fn a() -> Unit { apply(negate) }
+----
+fn apply(f: fn(i32, String, Bool) -> Unit) -> Unit { () }
+fn three(x: i32, y: String, z: i64) -> Unit { () }
+fn a() -> Unit { apply(three) }
+----
+effect Log { fn write(text: String) -> Unit }
+effect Files { fn read(path: String) -> String }
+fn run(f: fn(fn() -> Unit) -> Unit) -> Unit { () }
+fn logs(g: fn() -> Unit does Log) -> Unit { () }
+fn quiet(g: fn() -> Unit) -> Unit does Files { () }
+fn a() -> Unit { run(logs) }
+fn b(h: fn() -> fn() -> Unit) -> fn() -> fn() -> Unit does Files { h }
+----
+fn o(x: Option[String]) -> Option[i32] { x }
+fn r(x: Result[i32, String]) -> Result[i32, Bool] { x }
+fn l(x: Array[i32]) -> Array[String] { x }
+----
+type Point = { x: i32, y: i32 }
+type Size = { width: i32, height: i32 }
+fn p(x: Option[Point]) -> Option[Size] { x }
+----
+fn j() -> i32 { j }
+fn later(f: fn() -> i32) -> Unit { () }
+fn k() -> Unit { later(5) }
+fn m(f: fn() -> i32) -> String { f }
+----
+type Handler = fn(i32) -> String
+fn take(h: Handler) -> Unit { () }
+fn count(x: i32) -> i32 { x }
+fn a() -> Unit { take(count) }
+fn b() -> Handler { count }
+----
+fn deep(f: fn(Array[Option[fn(i32) -> String]]) -> Unit) -> Unit { () }
+fn given(x: Array[Option[fn(i32) -> Bool]]) -> Unit { () }
+fn a() -> Unit { deep(given) }
+----
+type Request = { path: String }
+type Response = { status: i32 }
+type Settings = { name: String }
+type Config[S, T] = { settings: S, extra: T }
+fn serve(handler: fn(Request, Config[Settings, Option[Array[String]]], Array[Option[Response]]) -> Result[Response, String]) -> Unit { () }
+fn answer(request: Request, config: Config[Settings, Option[Array[i32]]], earlier: Array[Option[Response]]) -> Result[Response, String] { Err("not yet") }
+fn a() -> Unit { serve(answer) }
+----
+fn both(f: fn(i32, String) -> Option[i32]) -> Unit { () }
+fn wrong(x: i64, y: String) -> Option[Bool] { None }
+fn a() -> Unit { both(wrong) }
+----
+fn pair() -> (i32, String) { (1, "a", true) }
+fn group(x: (i32, String, Bool)) -> (i32, String) { x }
+fn mixed(x: (i32, Bool)) -> (i32, String) { x }
+----
+fn each(f: fn(fn(local Array[i32]) -> Unit) -> Unit) -> Unit { () }
+fn keeps(g: fn(Array[i32]) -> Unit) -> Unit { () }
+fn a() -> Unit { each(keeps) }
+----
+fn simple() -> i32 { "a" }
+fn short(x: Option[i32]) -> i32 { x }
+----
+trait Load { fn load(self, from: Result[Array[Option[String]], Array[String]]) -> Unit }
+type Store = { name: String }
+impl Load for Store { fn load(self, from: Result[Array[Option[i32]], Array[String]]) -> Unit { () } }

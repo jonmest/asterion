@@ -1,0 +1,14 @@
+---
+source: crates/asterion-render/tests/it/differences.rs
+expression: "shown(message, difference, Color::Plain)"
+---
+error[TYP-15]: `update` of `run_page` takes 1 parameter, but should take 2
+ --> src/main.ast:2:21
+  |
+2 |   ui.run_page(init, update, view)
+  |                     ^^^^^^
+  |
+  = expected: fn(Model, Msg) -> Model
+  = actual:   fn(Model)      -> Model
+  =                   -----
+  = see: asterion explain TYP-15

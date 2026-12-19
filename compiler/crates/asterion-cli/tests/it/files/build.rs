@@ -266,3 +266,38 @@ fn a_build_removes_nothing_behind_a_link_in_its_folder() {
         "mine"
     );
 }
+
+// [ARC-22]
+#[test]
+fn messages_have_colors_only_when_asked_for() {
+    let folder = folder::empty("colors of messages");
+    fs::create_dir_all(folder.join("src")).unwrap();
+    let main = "fn apply(f: fn(i32) -> String) -> String { f(1) }\n\
+                fn large(x: i32) -> Bool { x > 1 }\n\
+                fn main() -> Unit { let _ = apply(large) }\n";
+    fs::write(folder.join("src/main.ast"), main).unwrap();
+    let path = folder.to_str().unwrap();
+    let errors = |arguments: &[&str], no_color: Option<&str>| {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_asterion"));
+        command.args(arguments).env_remove("NO_COLOR");
+        if let Some(value) = no_color {
+            command.env("NO_COLOR", value);
+        }
+        String::from_utf8(command.output().unwrap().stderr).unwrap()
+    };
+    let plain = errors(&["build", path], None);
+    assert!(
+        plain.contains("  = expected: fn(i32) -> String\n"),
+        "{plain}"
+    );
+    assert!(plain.contains("  = actual:   fn(i32) -> Bool\n"), "{plain}");
+    assert!(!plain.contains('\u{1b}'), "a pipe gets no colors: {plain}");
+    let colored = errors(&["build", path, "--color", "always"], None);
+    assert!(colored.contains("\u{1b}[31mBool\u{1b}[0m"), "{colored}");
+    let asked = errors(&["--color", "always", "build", path], Some("1"));
+    assert!(
+        asked.contains('\u{1b}'),
+        "`--color always` wins over `NO_COLOR`"
+    );
+    assert_eq!(errors(&["build", path, "--color", "never"], None), plain);
+}
