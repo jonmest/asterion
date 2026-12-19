@@ -1,6 +1,13 @@
 # Plan
 
-The goal is to find out soon whether the language is good. That takes programs, not more rules.
+Asterion is a functional language for writing applications that are correct and safe, with code that is easy to understand. It is not a research language. A person who writes a program in it thinks about the subject of the program, not about plumbing.
+
+So the language comes with what applications need:
+- a web framework in Asterion whose use is obvious: pages, services, and typed calls between them;
+- libraries in the standard library for what most software is built on, such as PostgreSQL, Kafka, and DynamoDB;
+- tools that work from the first minute: one command to start a project, clear messages, and support in editors.
+
+Whether this is reached is found out with programs, not with more rules.
 
 ## Done
 1. Core and JavaScript, and `asterion test`. The first tests run.
