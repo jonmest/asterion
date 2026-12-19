@@ -4,64 +4,48 @@
 import html with Attribute, Html
 import page with Page
 
-/// An element that is open, with what it has so far, the last first. The clauses of the handler
-/// change its state, and an array there would be copied at each change
-/// (`design/decisions/0022-arrays-changed-in-place.md`), so these are lists, which grow at the
-/// front without a copy.
-type Open[Msg] = { name: String, attributes: List[Attribute[Msg]], children: List[Html[Msg]] }
+/// An element that is open, with what it has so far.
+type Open[Msg] = { name: String, attributes: Array[Attribute[Msg]], children: Array[Html[Msg]] }
 
 fn empty[Msg](name: String) -> Open[Msg] { Open { name, attributes: [], children: [] } }
 
-/// The element that is open in `stack`, and the elements around it, the nearest first.
-fn split[Msg](stack: List[Open[Msg]]) -> (Open[Msg], List[Open[Msg]]) {
-  match stack {
-    [top, ..rest] => (top, rest)
-    [] => panic("`Page.close` without an element that is open")
-  }
-}
-
-fn with_child[Msg](stack: List[Open[Msg]], child: Html[Msg]) -> List[Open[Msg]] {
-  let (top, rest) = split(stack)
-  if page.is_void(top.name) { panic("`${top.name}` has no children") }
-  [{ top with children: [child, ..top.children] }, ..rest]
-}
-
 fn closed[Msg](open: Open[Msg]) -> Html[Msg] {
-  Html.Element {
-    name: open.name,
-    attributes: open.attributes.reverse().to_array(),
-    children: open.children.reverse().to_array(),
-  }
+  Html.Element { name: open.name, attributes: open.attributes, children: open.children }
 }
 
-/// The elements that `body` emits at the top, in their order.
+/// The elements that `body` emits at the top, in their order. The clauses change the arrays in the
+/// stack in place (`design/decisions/0022-arrays-changed-in-place.md`).
 pub fn nodes[Msg, E](body: fn() -> Unit does (Page[Msg], E)) -> Array[Html[Msg]] does E {
-  let mut stack: List[Open[Msg]] = [empty("")]
+  let mut stack: Array[Open[Msg]] = [empty("")]
   handle body() {
     Page.open(name) => {
-      stack = [empty(name), ..stack]
+      stack = stack.push(empty(name))
       resume(())
     }
     Page.close() => {
-      let (done, rest) = split(stack)
-      if rest.is_empty() { panic("`Page.close` without an element that is open") }
-      stack = with_child(rest, closed(done))
+      if stack.len() < 2 { panic("`Page.close` without an element that is open") }
+      let done = stack[stack.len() - 1]
+      stack = stack.take(stack.len() - 1)
+      let last = stack.len() - 1
+      if page.is_void(stack[last].name) { panic("`${stack[last].name}` has no children") }
+      stack[last] = { stack[last] with children: stack[last].children.push(closed(done)) }
       resume(())
     }
     Page.attribute(attribute) => {
-      let (top, rest) = split(stack)
-      if !top.children.is_empty() { panic(page.late(top.name)) }
-      stack = [{ top with attributes: [attribute, ..top.attributes] }, ..rest]
+      let last = stack.len() - 1
+      if !stack[last].children.is_empty() { panic(page.late(stack[last].name)) }
+      stack[last] = { stack[last] with attributes: stack[last].attributes.push(attribute) }
       resume(())
     }
     Page.text(content) => {
-      stack = with_child(stack, Html.Text(content))
+      let last = stack.len() - 1
+      if page.is_void(stack[last].name) { panic("`${stack[last].name}` has no children") }
+      stack[last] = { stack[last] with children: stack[last].children.push(Html.Text(content)) }
       resume(())
     }
   }
-  let (top, rest) = split(stack)
-  if !rest.is_empty() { panic("an element was opened and not closed") }
-  top.children.reverse().to_array()
+  if stack.len() != 1 { panic("an element was opened and not closed") }
+  stack[0].children
 }
 
 /// What `body` emits as one value: the node itself if it emits exactly one, otherwise a `div`
