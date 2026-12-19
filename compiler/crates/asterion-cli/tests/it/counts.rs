@@ -1,0 +1,72 @@
+//! The checks that find wrong reference counts on the native target (ARC-19). The compiler leaves
+//! out one release, or adds one, on purpose (`ASTERION_COUNT_SLIP`, which only a debug build of
+//! `asterion` reads), and each check has to find it: the check of MIR in the compiler, and the
+//! runtime library, which counts the objects that are alive. The program `joined` makes text on
+//! the heap and lets go of it. Needs the runtime library next to `asterion`: `just runtime`.
+
+use std::path::Path;
+use std::process::{Command, Output};
+
+/// Runs a program of the folder `counts` natively, with these variables in the environment.
+fn run(program: &str, variables: &[(&str, &str)]) -> Output {
+    let file = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/it/counts")
+        .join(program);
+    Command::new(env!("CARGO_BIN_EXE_asterion"))
+        .args(["run", "--target", "native", file.to_str().unwrap()])
+        .env_remove("ASTERION_CHECK_MIR")
+        .env_remove("ASTERION_CHECK_OBJECTS")
+        .env_remove("ASTERION_COUNT_SLIP")
+        .envs(variables.iter().copied())
+        .output()
+        .unwrap()
+}
+
+fn errors(output: &Output) -> String {
+    String::from_utf8_lossy(&output.stderr).into_owned()
+}
+
+// [ARC-19]
+#[test]
+fn a_release_that_is_left_out_is_found_before_and_after_the_program_runs() {
+    let slip = ("ASTERION_COUNT_SLIP", "leave-out-release");
+    let checked = run("joined", &[slip]);
+    assert_eq!(checked.status.code(), Some(1), "{}", errors(&checked));
+    let found = errors(&checked);
+    assert!(found.contains("in f"), "{found}");
+    assert!(
+        found.contains("the function ends here while it still owns 1 reference"),
+        "{found}"
+    );
+    let unchecked = [
+        slip,
+        ("ASTERION_CHECK_MIR", "0"),
+        ("ASTERION_CHECK_OBJECTS", "1"),
+    ];
+    let ran = run("joined", &unchecked);
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), "hello world\n");
+    assert_eq!(errors(&ran), "objects still alive: 1 of 2\n");
+    assert_eq!(ran.status.code(), Some(3));
+}
+
+// [ARC-19]
+#[test]
+fn a_release_too_many_is_found_before_the_program_runs() {
+    let slip = ("ASTERION_COUNT_SLIP", "add-release");
+    let checked = run("joined", &[slip]);
+    assert_eq!(checked.status.code(), Some(1), "{}", errors(&checked));
+    let found = errors(&checked);
+    assert!(
+        found.contains("it lets go of a reference that it does not own, so a count is one too low"),
+        "{found}"
+    );
+}
+
+// [ARC-14]
+#[test]
+fn a_return_from_a_match_arm_lets_go_of_nothing_that_has_no_value_yet() {
+    let ran = run("early_return", &[("ASTERION_CHECK_OBJECTS", "1")]);
+    assert_eq!(errors(&ran), "");
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), "early\nab!\n");
+    assert_eq!(ran.status.code(), Some(0));
+}

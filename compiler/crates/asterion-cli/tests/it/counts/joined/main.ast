@@ -1,0 +1,4 @@
+fn main() -> Unit does Console {
+  let name = "${"wor"}${"ld"}"
+  print_line("hello ${name}")
+}

@@ -1,0 +1,12 @@
+fn pick(flag: Bool) -> String {
+  let label = match flag {
+    true => return "early"
+    false => "${"a"}${"b"}"
+  }
+  "${label}!"
+}
+
+fn main() -> Unit does Console {
+  print_line(pick(true))
+  print_line(pick(false))
+}
