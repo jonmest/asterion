@@ -499,7 +499,9 @@ pub fn encode_segment(text: local String) -> String {
     if is_unreserved(byte) {
       out = out.push(byte)
     } else {
-      out = out.push(37).push(digits[(byte / 16).to_usize()]).push(digits[(byte % 16).to_usize()])
+      out = out.push(37)
+      out = out.push(digits[(byte / 16).to_usize()])
+      out = out.push(digits[(byte % 16).to_usize()])
     }
   }
   String.from_bytes(out).unwrap_or("")

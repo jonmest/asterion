@@ -3410,7 +3410,9 @@ fn encode_segment(#0 text: String) {
             ()
           }
           false => {
-            #2 = push[u8](push[u8](push[u8](array_share(#2), 37u8), array_element(#1, to_usize(u8.divide(#6, 16u8)))), array_element(#1, to_usize(u8.remainder(#6, 16u8))))
+            #2 = array_push_owned(#2, 37u8)
+            #2 = array_push_owned(#2, array_element(#1, to_usize(u8.divide(#6, 16u8))))
+            #2 = array_push_owned(#2, array_element(#1, to_usize(u8.remainder(#6, 16u8))))
             ()
           }
         }
