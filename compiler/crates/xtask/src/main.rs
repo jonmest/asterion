@@ -7,6 +7,7 @@ mod exceptions;
 mod files;
 mod layers;
 mod layout;
+mod random_programs;
 mod ratchet;
 mod sizes;
 mod spec;
@@ -31,6 +32,8 @@ Usage: cargo xtask <command>
   ratchet        lower the numbers in ratchet.toml after an improvement
   spec-coverage  list the language rules without a test
   exceptions     list all suppressed lints with their reasons
+  random-programs --seed <n> --count <k> --out <folder>
+                 write random test programs into a folder
 ";
 
 fn main() -> Result<ExitCode> {
@@ -50,6 +53,10 @@ fn main() -> Result<ExitCode> {
             for exception in exceptions::find(&repository)? {
                 writeln!(out, "{exception}")?;
             }
+        }
+        "random-programs" => {
+            let arguments: Vec<String> = env::args().skip(2).collect();
+            random_programs::run(&repository, &arguments)?;
         }
         _ => {
             write!(io::stderr().lock(), "{USAGE}")?;

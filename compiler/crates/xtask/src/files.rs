@@ -85,6 +85,71 @@ impl Repository {
     }
 }
 
+/// Writes a file at any path, making its folder first.
+pub(crate) fn write_file(path: &Path, text: &str) -> Result<()> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|error| format!("{}: {error}", parent.display()))?;
+    }
+    fs::write(path, text).map_err(|error| format!("{}: {error}", path.display()))?;
+    Ok(())
+}
+
+/// An empty folder for a test, inside the build folder of the compiler.
+#[cfg(test)]
+pub(crate) fn temporary_folder(repository: &Repository, name: &str) -> Result<PathBuf> {
+    let folder = repository.path("compiler/target/tmp").join(name);
+    if folder.exists() {
+        fs::remove_dir_all(&folder).map_err(|error| format!("{}: {error}", folder.display()))?;
+    }
+    fs::create_dir_all(&folder).map_err(|error| format!("{}: {error}", folder.display()))?;
+    Ok(folder)
+}
+
+/// A file below a folder, with its path relative to that folder.
+#[cfg(test)]
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct FileBytes {
+    /// The path, with `/` on every system.
+    pub(crate) path: String,
+    /// The content.
+    pub(crate) bytes: Vec<u8>,
+}
+
+/// All files below `folder` as relative paths and bytes, sorted by path.
+#[cfg(test)]
+pub(crate) fn files_below(folder: &Path) -> Result<Vec<FileBytes>> {
+    let mut found = Vec::new();
+    if folder.is_dir() {
+        collect_files(folder, "", &mut found)?;
+    }
+    found.sort_by(|left, right| left.path.cmp(&right.path));
+    Ok(found)
+}
+
+#[cfg(test)]
+fn collect_files(folder: &Path, prefix: &str, found: &mut Vec<FileBytes>) -> Result<()> {
+    for entry in fs::read_dir(folder)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        let relative = if prefix.is_empty() {
+            name.to_string_lossy().into_owned()
+        } else {
+            format!("{prefix}/{}", name.to_string_lossy())
+        };
+        let path = entry.path();
+        if entry.file_type()?.is_dir() {
+            collect_files(&path, &relative, found)?;
+        } else {
+            let bytes = fs::read(&path).map_err(|error| format!("{}: {error}", path.display()))?;
+            found.push(FileBytes {
+                path: relative,
+                bytes,
+            });
+        }
+    }
+    Ok(())
+}
+
 /// Whether `xtask codegen` wrote this file.
 pub(crate) fn is_generated(path: &str) -> bool {
     path.ends_with("/generated.rs")

@@ -1,0 +1,95 @@
+//! `cargo xtask random-programs`.
+
+use std::path::{self, Path, PathBuf};
+use std::process::Command;
+
+use super::program;
+use crate::Result;
+use crate::files::{self, Repository};
+
+struct Options {
+    seed: u64,
+    count: usize,
+    out: PathBuf,
+}
+
+impl Options {
+    fn parse(arguments: &[String]) -> Result<Self> {
+        let mut seed = None;
+        let mut count = None;
+        let mut out = None;
+        let mut parts = arguments.iter();
+        while let Some(flag) = parts.next() {
+            let value = parts
+                .next()
+                .ok_or_else(|| format!("{flag} needs a value"))?;
+            match flag.as_str() {
+                "--seed" => {
+                    let parsed = value
+                        .parse::<u64>()
+                        .map_err(|_| format!("--seed needs a number, not `{value}`"))?;
+                    seed = Some(parsed);
+                }
+                "--count" => {
+                    let parsed = value
+                        .parse::<usize>()
+                        .map_err(|_| format!("--count needs a number, not `{value}`"))?;
+                    count = Some(parsed);
+                }
+                "--out" => out = Some(PathBuf::from(value)),
+                _ => return Err(format!("unknown argument `{flag}`").into()),
+            }
+        }
+        Ok(Self {
+            seed: seed.ok_or("random-programs needs --seed <n>")?,
+            count: count.ok_or("random-programs needs --count <k>")?,
+            out: out.ok_or("random-programs needs --out <folder>")?,
+        })
+    }
+}
+
+/// Writes the programs that `arguments` ask for.
+pub(crate) fn run(repository: &Repository, arguments: &[String]) -> Result<()> {
+    let options = Options::parse(arguments)?;
+    let out = path::absolute(&options.out)
+        .map_err(|error| format!("{}: {error}", options.out.display()))?;
+    for position in 0..options.count {
+        write_package(&out, &options, position)?;
+    }
+    format_programs(repository, &out)?;
+    Ok(())
+}
+
+fn write_package(out: &Path, options: &Options, position: usize) -> Result<()> {
+    let number = u64::try_from(position).unwrap_or(0);
+    let name = format!("p{position:03}");
+    let seed = options.seed.wrapping_add(number);
+    let manifest = format!("[package]\nname = \"{name}\"\n");
+    let package = out.join(&name);
+    files::write_file(&package.join("asterion.toml"), &manifest)?;
+    files::write_file(&package.join("src/main.ast"), &program::generate(seed))?;
+    Ok(())
+}
+
+fn format_programs(repository: &Repository, out: &Path) -> Result<()> {
+    let compiler = repository.path("compiler");
+    let output = Command::new(env!("CARGO"))
+        .args([
+            "run",
+            "--quiet",
+            "--locked",
+            "--package",
+            "asterion-cli",
+            "--",
+            "fmt",
+        ])
+        .arg(out)
+        .current_dir(&compiler)
+        .output()
+        .map_err(|error| format!("cannot run the formatter: {error}"))?;
+    if !output.status.success() {
+        let message = String::from_utf8_lossy(&output.stderr);
+        return Err(format!("the formatter failed:\n{message}").into());
+    }
+    Ok(())
+}
