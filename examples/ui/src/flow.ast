@@ -1,0 +1,371 @@
+/// A flow: what one action of a page does, written as code that waits, from the click to the last
+/// change of the page.
+///
+/// `update` stays pure: it gives back a flow as a value, a `Cmd` of this module, and the runner
+/// of the page runs it in a task of its own. The flow changes the model with `change`, which gets
+/// the model as it is at that moment, because other messages change it while the flow waits. It
+/// waits for a call with `call`, which gives the result of the call on the line where it was made.
+///
+/// A handler clause cannot keep `resume` for later (EFF-14), but it may wait before it calls it.
+/// So the runner answers `send` in the clause: it sends the request, waits for the response, and
+/// resumes the flow with it. A test does not wait: `play` runs flows to their end, and `answered`
+/// runs one until it waits for an answer that the test did not give, starting again from the
+/// beginning each time.
+
+import std/async with Async, Channel, Scope
+import std/foreign with IO
+import std/http with Http, HttpError, Request, Response
+import html with Html
+import lib
+import page with Page
+import tree
+
+/// What a flow may do: change the model of the page, and send a request and wait for its answer.
+pub effect Flow[Model] {
+  /// Gives `change` the model as it is now, and makes the model what `change` gives. Gives the
+  /// second part of what `change` gives, so a flow can learn something from the model in the same
+  /// step. A step is whole: no other message changes the model between reading and changing it.
+  fn decide[T](change: kept fn(Model) -> (Model, T)) -> T
+  /// Sends `request`, and waits for its response.
+  fn send(request: Request) -> Result[Response, HttpError]
+}
+
+/// Makes the model what `change` gives for the model as it is now.
+pub fn change[Model](change: kept fn(Model) -> Model) -> Unit does Flow[Model] {
+  Flow.decide(fn(model) (change(model), ()))
+}
+
+/// The model as it is now. What a flow read before it waited may be old.
+pub fn now[Model]() -> Model does Flow[Model] { Flow.decide(fn(model) (model, model)) }
+
+/// Sends the request of one call and waits for it, and gives what `answer` makes of the response,
+/// as the derived `exchange` of an API gives them: `flow.call(Notes.exchange(body, message))`.
+pub fn call[Model, R](
+  exchange: (Request, fn(Result[Response, HttpError]) -> R),
+) -> R does Flow[Model] {
+  let (request, answer) = exchange
+  answer(Flow.send(request))
+}
+
+/// What should happen after a message was handled, in a page with flows.
+pub type Cmd[Model, Msg] =
+  /// A command of `ui`.
+  | Plain(lib.Cmd[Msg])
+  /// A flow. With a key, starting it stops the flow with the same key that still runs.
+  | Run { key: Option[String], body: fn() -> Unit does Flow[Model] }
+
+pub fn none[Model, Msg]() -> Cmd[Model, Msg] { Plain(Nothing) }
+
+pub fn plain[Model, Msg](cmd: lib.Cmd[Msg]) -> Cmd[Model, Msg] { Plain(cmd) }
+
+/// A flow that runs beside every other one, as two clicks on a button start two.
+pub fn run[Model, Msg](body: kept fn() -> Unit does Flow[Model]) -> Cmd[Model, Msg] {
+  Run { key: None, body }
+}
+
+/// A flow that stops the one with the same `key` when it starts, as a search box wants: the latest
+/// wins. The one that stops ends at its wait, its `defer`s run, and nothing that it changes from
+/// then on reaches the page.
+pub fn latest[Model, Msg](
+  key: String,
+  body: kept fn() -> Unit does Flow[Model],
+) -> Cmd[Model, Msg] {
+  Run { key: Some(key), body }
+}
+
+/// Handles `messages` one after another as the page would, runs each flow to its end, and gives
+/// the model at the end. Requests go to `Http`, so a test can answer them with its own handler,
+/// as with `ui.play`.
+pub fn play[Model, Msg](
+  model: Model,
+  messages: Array[Msg],
+  update: fn(Model, Msg) -> (Model, Cmd[Model, Msg]),
+) -> Model does Http, Async {
+  let mut current = model
+  let mut waiting = messages
+  while !waiting.is_empty() {
+    let mut later: Array[Msg] = []
+    for message in waiting {
+      let (changed, cmd) = update(current, message)
+      let (done, answer) = ran(changed, cmd)
+      current = done
+      if let Some(answer) = answer { later = later.push(answer) }
+    }
+    waiting = later
+  }
+  current
+}
+
+/// `play` from a model and the command that comes with it, as `start` of a page gives them: the
+/// command and what follows from it first, and then `messages`.
+pub fn play_from[Model, Msg](
+  start: (Model, Cmd[Model, Msg]),
+  messages: Array[Msg],
+  update: fn(Model, Msg) -> (Model, Cmd[Model, Msg]),
+) -> Model does Http, Async {
+  let (model, first) = start
+  let (started, answer) = ran(model, first)
+  let answers = match answer {
+    Some(answer) => [answer]
+    None => []
+  }
+  play(play(started, answers, update), messages, update)
+}
+
+/// The model after `cmd` ran, and the message that it gave, if it is a command of `ui`.
+fn ran[Model, Msg](model: Model, cmd: Cmd[Model, Msg]) -> (Model, Option[Msg]) does Http, Async {
+  match cmd {
+    Plain(plain) => (model, lib.perform(plain))
+    Run { key: _, body } => (finished(model, body), None)
+  }
+}
+
+/// The model after `body` ran to its end, with its requests sent with `Http`.
+fn finished[Model](model: Model, body: fn() -> Unit does Flow[Model]) -> Model does Http {
+  let mut current = model
+  handle body() {
+    Flow.decide(change) => {
+      let (changed, learned) = change(current)
+      current = changed
+      resume(learned)
+    }
+    Flow.send(request) => resume(try http.send(request))
+  }
+  current
+}
+
+/// Where a flow is, for a test: the model, and the request that the flow waits for, or `None`
+/// when it ended.
+pub type Point[Model] = { model: Model, waiting: Option[Request] }
+
+/// Runs the flow of `cmd` from `model`, with `answers` as the responses to its requests, one after
+/// another, until it waits for one more or ends. So a test sees the model between a click and the
+/// answer, and the next request. The flow starts from the beginning for each call: it is a value.
+pub fn answered[Model, Msg](
+  model: Model,
+  cmd: Cmd[Model, Msg],
+  answers: Array[Result[Response, HttpError]],
+) -> Point[Model] {
+  answered_while(model, cmd, answers, fn(model) model)
+}
+
+/// `answered`, where `meanwhile` changes the model just before the last answer comes, as another
+/// message would while the flow waits: `answered_while(searching, cmd, [list], fn(model) { model
+/// with query: "tea" })`.
+pub fn answered_while[Model, Msg](
+  model: Model,
+  cmd: Cmd[Model, Msg],
+  answers: Array[Result[Response, HttpError]],
+  meanwhile: fn(Model) -> Model,
+) -> Point[Model] {
+  let body = match cmd {
+    Run { key: _, body } => body
+    Plain(_) => panic("the command is not a flow")
+  }
+  let mut current = model
+  let mut given: usize = 0
+  // Once the flow waits, the handler stops it, and the changes of its `defer`s are not counted.
+  let mut is_waiting = false
+  handle {
+    body()
+    Point { model: current, waiting: None }
+  } {
+    Flow.decide(change) => {
+      let (changed, learned) = change(current)
+      if !is_waiting { current = changed }
+      resume(learned)
+    }
+    Flow.send(request) => match answers.get(given) {
+      Some(answer) => {
+        given = given + 1
+        if given == answers.len() { current = meanwhile(current) }
+        resume(answer)
+      }
+      None => {
+        is_waiting = true
+        Point { model: current, waiting: Some(request) }
+      }
+    }
+  }
+}
+
+/// What the runner of a page with flows hears.
+pub(pkg) type Input[Model, Msg] =
+  /// A message for `update`.
+  | Message(Msg)
+  /// A step of a flow.
+  | Stepped(Step[Model])
+  /// The flow `id` ended.
+  | Ended(i32)
+
+/// A step of the flow `id`, which has `key`, and the channel that gets the model before the step.
+pub(pkg) type Step[Model] = {
+  id: i32,
+  key: Option[String],
+  change: fn(Model) -> Model,
+  before: Channel[Model],
+}
+
+/// A flow with a key that runs, and the channel that stops it.
+type Running = { id: i32, key: String, stop: Channel[Unit] }
+
+/// What the runner keeps between two inputs.
+type Loop[Model] = { model: Model, running: Array[Running], count: i32 }
+
+/// `ui.run_page_subscribed` for a page whose `update` gives flows. One loop owns the model: it
+/// handles the messages of the page, of commands, and of streams, and the steps of flows, one at a
+/// time, in the order in which they come, and shows the page after each.
+pub fn run_page[Model, Msg](
+  model: Model,
+  first: Cmd[Model, Msg],
+  update: fn(Model, Msg) -> (Model, Cmd[Model, Msg]),
+  view: fn(Model) -> Unit does Page[Msg],
+  subscriptions: fn(Model) -> Array[lib.Sub[Msg]],
+) -> Unit does IO, Http, Async {
+  async.scope(fn(scope) {
+    let inbox: Channel[Input[Model, Msg]] = scope.channel(64)
+    let handles: Channel[Channel[Unit]] = scope.channel(1)
+    scope.start { forward(inbox) }
+    let mut open: Array[lib.Open] = []
+    let mut state = begin(scope, inbox, handles, Loop { model, running: [], count: 0 }, first)
+    lib.show(tree.nodes { view(state.model) })
+    while true {
+      open = lib.keep_open(scope, handles, open, subscriptions(state.model))
+      state = match inbox.receive() {
+        Some(Message(message)) => {
+          let (changed, cmd) = update(state.model, message)
+          begin(scope, inbox, handles, { state with model: changed }, cmd)
+        }
+        Some(Stepped(step)) => stepped(state, step)
+        Some(Ended(id)) => { state with running: state.running.filter(fn(flow) flow.id != id) }
+        None => state
+      }
+      lib.show(tree.nodes { view(state.model) })
+    }
+  })
+}
+
+/// Gives the runner each message that people send from the page.
+fn forward[Model, Msg](inbox: Channel[Input[Model, Msg]]) -> Unit does IO, Async {
+  let shown: Array[Html[Msg]] = []
+  while true {
+    for message in lib.next(shown) {
+      let _ = try inbox.send(Message(message))
+    }
+  }
+}
+
+/// Applies a step of a flow, unless a flow with the same key replaced it, and gives the flow the
+/// model before the step.
+fn stepped[Model](state: Loop[Model], step: Step[Model]) -> Loop[Model] does Async {
+  let _ = step.before.try_send(state.model)
+  let is_replaced = step.key.is_some() && !state.running.any(fn(flow) flow.id == step.id)
+  if is_replaced { state } else { { state with model: (step.change)(state.model) } }
+}
+
+/// Starts what `cmd` asks for in `scope`.
+fn begin[Model, Msg](
+  scope: local Scope[(IO, Http)],
+  inbox: Channel[Input[Model, Msg]],
+  handles: Channel[Channel[Unit]],
+  state: Loop[Model],
+  cmd: Cmd[Model, Msg],
+) -> Loop[Model] does IO, Http, Async {
+  match cmd {
+    Plain(plain) => {
+      scope.start { lib.answer_later(plain) }
+      state
+    }
+    Run { key, body } => {
+      let id = state.count + 1
+      scope.start { story(inbox, handles, Started { id, key, body }, exchanged) }
+      let stop = match handles.receive() {
+        Some(stop) => stop
+        None => panic("the runner of the page ended")
+      }
+      let running = match key {
+        None => state.running
+        Some(key) => {
+          for flow in state.running {
+            if flow.key == key { flow.stop.close() }
+          }
+          state.running.filter(fn(flow) flow.key != key).push(Running { id, key, stop })
+        }
+      }
+      { state with running, count: id }
+    }
+  }
+}
+
+/// A flow that the runner started, with its number.
+pub(pkg) type Started[Model] = { id: i32, key: Option[String], body: fn() -> Unit does Flow[Model] }
+
+/// Runs a flow: each step goes to the runner, and each request is sent here with `send`, while the
+/// flow waits. When the runner closes the channel that this gives through `handles`, the flow ends
+/// at its wait, and its `defer`s run.
+pub(pkg) fn story[Model, Msg, E](
+  inbox: Channel[Input[Model, Msg]],
+  handles: Channel[Channel[Unit]],
+  flow: Started[Model],
+  send: kept fn(Request) -> Result[Response, HttpError] does (Async, E),
+) -> Unit does Async, E {
+  let Started { id, key, body } = flow
+  async.scope(fn(inner) {
+    let stop: Channel[Unit] = inner.channel(1)
+    let before: Channel[Model] = inner.channel(1)
+    let _ = try handles.send(stop)
+    handle body() {
+      Flow.decide(change) => {
+        let step = Step { id, key, change: fn(model) change(model).0, before }
+        let _ = try inbox.send(Stepped(step))
+        match before.receive() {
+          Some(model) => resume(change(model).1)
+          None => ()
+        }
+      }
+      Flow.send(request) => match waited(stop, request, send) {
+        Some(response) => resume(response)
+        None => ()
+      }
+    }
+    let _ = try inbox.send(Ended(id))
+  })
+}
+
+/// The response to `request`, or `None` if `stop` is closed first.
+fn waited[E](
+  stop: Channel[Unit],
+  request: Request,
+  send: kept fn(Request) -> Result[Response, HttpError] does (Async, E),
+) -> Option[Result[Response, HttpError]] does Async, E {
+  let raced = try async.scope(fn(inner) {
+    let first: Channel[Option[Result[Response, HttpError]]] = inner.channel(2)
+    inner.start { let _ = first.try_send(Some(send(request))) }
+    inner.start {
+      let _ = stop.receive()
+      let _ = first.try_send(None)
+    }
+    // The first one decides, and raising it stops the other task.
+    Fail.raise(Decided { first: first.receive() })
+  })
+  match raced {
+    Err(Decided { first: Some(Some(response)) }) => Some(response)
+    Err(Decided { first: Some(None) | None }) => None
+  }
+}
+
+/// What came first while a flow waited: the response, or the stop.
+type Decided = { first: Option[Option[Result[Response, HttpError]]] }
+
+/// Sends `request` as a command of `ui` does: with a `request-id`, and a time limit that the text
+/// of `TimedOut` names it in.
+fn exchanged(request: Request) -> Result[Response, HttpError] does IO, Http, Async {
+  let id = lib.random_id()
+  let answer = lib.naming(fn(result) result, id)
+  let sent =
+    lib.Cmd.Send { request: lib.identified(request, id), answer, limit: lib.waiting_time() }
+  match lib.perform(sent) {
+    Some(result) => result
+    None => panic("a request without an answer")
+  }
+}

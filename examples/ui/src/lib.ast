@@ -72,10 +72,10 @@ pub fn send[Msg](
 
 extern "js" from "./page.js" {
   /// Makes the container of the page hold `view`, which are the nodes at its top.
-  fn show[Msg](view: Array[Html[Msg]]) -> Unit does IO
+  pub(pkg) fn show[Msg](view: Array[Html[Msg]]) -> Unit does IO
   /// The messages that people sent from the page since the last call, oldest first. Waits until
   /// there is at least one.
-  fn next[Msg](view: Array[Html[Msg]]) -> Array[Msg] does IO, Async
+  pub(pkg) fn next[Msg](view: Array[Html[Msg]]) -> Array[Msg] does IO, Async
   /// Puts a message after the ones that `next` gives, and wakes it if it waits.
   fn post[Msg](message: Msg) -> Unit does IO
   /// The scheme, name, and port of the page, such as `http://127.0.0.1:8082`.
@@ -85,7 +85,7 @@ extern "js" from "./page.js" {
   /// The text of the element with the id `id`, or an empty text if there is none.
   fn text_by_id(id: String) -> String does IO
   /// 16 hex digits from the random source of the browser.
-  fn random_id() -> String does IO
+  pub(pkg) fn random_id() -> String does IO
   /// The answer that the server wrote into the page for `request`, which is used up then, or none.
   /// It is found as `answers.take` finds it, and read in JavaScript, so that a page needs no
   /// decoder of JSON for it.
@@ -135,7 +135,7 @@ fn sent(request: Request, limit: Duration) -> Result[Response, HttpError] does H
 /// `request` with the header `request-id`, so that a problem that a person reports can be found in
 /// the log of the service (PRG-21). Only a page in a browser has one, so a test that plays the page
 /// gets the same requests every time.
-fn identified(request: Request, id: String) -> Request {
+pub(pkg) fn identified(request: Request, id: String) -> Request {
   http.add_header(request, "request-id", id)
 }
 
@@ -312,7 +312,7 @@ pub fn follow[Msg, E](sub: Sub[Msg], each: fn(Msg) -> Unit does E) -> Unit does 
 }
 
 /// A stream that is open, and the channel that stops its task.
-type Open = { request: Request, stop: Channel[Unit] }
+pub(pkg) type Open = { request: Request, stop: Channel[Unit] }
 
 /// What stops the task of a stream.
 type Stopped =
@@ -341,7 +341,7 @@ fn open_stream[Msg](
 
 /// Stops the streams of `open` that `wanted` does not ask for, and opens in `scope` those that it
 /// asks for and are not open. Gives the streams that are open afterwards.
-fn keep_open[Msg](
+pub(pkg) fn keep_open[Msg](
   scope: local Scope[(IO, Http)],
   handles: Channel[Channel[Unit]],
   open: Array[Open],
@@ -431,7 +431,7 @@ pub fn run_page_subscribed[Model, Msg](
   })
 }
 
-fn answer_later[Msg](cmd: Cmd[Msg]) -> Unit does IO, Http, Async {
+pub(pkg) fn answer_later[Msg](cmd: Cmd[Msg]) -> Unit does IO, Http, Async {
   let cmd = match cmd {
     Send { request, answer, limit } => {
       let id = random_id()

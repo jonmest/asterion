@@ -291,6 +291,49 @@ What was decided:
 
 What it costs: four more functions in the surface of every API package with `api` (`[PKG-14]`), the names `http` and `async` fixed in the written code as `remote` was, four more reserved names for operations, about 160 lines in `derive/remote_short.rs` and 27 in `paths.rs`, and `ui.call` and `ui.listen` changed their arguments.
 
+## Flows (proposed, added after review)
+A page cut one story into several arms of `update`, tied together only by the names of messages: `Add` sent the call, `Added(Ok(_))` emptied the form and loaded the list, and `Listed(_, Ok(notes))` showed it. `ui/flow` of `examples/ui` lets a page write the story as code that waits, and `examples/notes_flow` is the notes page written so, next to `examples/notes_web`, to be compared file by file. Nothing of the language changed.
+
+```ml
+pub fn update(model: Model, msg: Msg) -> (Model, Cmd[Model, Msg]) {
+  match msg {
+    Add if model.is_adding => only(model)
+    Add => match checked(model.draft) {
+      Ok(input) => {
+        let sending = { model with is_adding: true, draft_errors: no_errors() }
+        (sending, flow.run { adding(input) })
+      }
+      Err(errors) => only({ model with draft_errors: errors })
+    }
+    _ => change(model, msg)
+  }
+}
+
+fn adding(input: NoteInput) -> Unit does Flow[Model] {
+  let added = {
+    defer flow.change(fn(model) { model with is_adding: false })
+    ask(fn() Notes.add(input))
+  }
+  match added {
+    Ok(_) => {
+      flow.change(fn(model) { model with draft: Draft { title: "", text: "" }, draft_errors: no_errors() })
+      listing()
+    }
+    Err(problem) => flow.change(fn(model) { model with draft_errors: errors_of(problem) })
+  }
+}
+```
+
+- **A flow is a value.** `update` stays pure and gives back a `Cmd[Model, Msg]` of `ui/flow`: `Plain` with a command of `ui`, or `Run` with the body of a flow, a function with the effect `Flow[Model]`. The runner (`flow.run_page`) starts each flow in a task of its own. `ui.Cmd[Msg]` could not hold it: the body changes the model, so its type names `Model`, and adding a parameter to `ui.Cmd` would change every page. A body holds a closure, so a test does not compare flows with `==`; it runs them (below).
+- **How the flow waits.** A clause cannot keep `resume` to call it when the answer comes: `[EFF-14]` says that it is not a value and SHALL NOT be used in a closure, and the compiler says so. But a clause may wait before it calls `resume`, because its own operations go to the handlers further out (`[EFF-12]`). So the clause of `Flow.send` in the runner sends the request, waits for the response in the task of the flow, and resumes with it. Running the body again from the start with the answers so far, as `exchange` does with one call, was the other way; it is used only by tests, because in a page it would apply every change of the model again.
+- **How a flow changes the model.** The model belongs to the loop of the runner, and other messages change it while a flow waits. So a flow never sets a model: `flow.change(fn(model) ...)` gives a function that the loop applies to the model as it is at that moment, and `flow.now()` reads it. Both are made of one operation, `Flow.decide(fn(model) (changed, learned))`, which changes the model and tells the flow something in the same step, so that no message comes between reading and changing; the list uses it to drop an answer for an older query and to learn whether the stats come next. Computing the new model from the `model` that `update` had when the flow started was run and lost: a search typed while the note was on its way was undone when the form was emptied.
+- **Failures on the line.** A call is `flow.call(Notes.exchange(body, message))`: the same request as `ui.call` sends, and the same `Result[T, Problem[X]]`, on the line of the call. The page has a function `ask` of three lines that gives `fn(result) result` as the message. Putting the whole flow under `Notes.through`, so that a `CallProblem` ends it, was run and lost: the problem then reaches the end of the flow, and a list that cannot be loaded after a note was added showed its problem below the form of the new note. `defer` works in a flow: it switches `is_adding` off in every case, also when the flow is stopped.
+- **Overlap.** Flows run side by side by default, as commands do. `flow.latest(key) { ... }` stops the flow with the same key that still runs: it ends at its wait, the request is cancelled, its `defer`s run, and the loop drops what it changes from then on. Every load of the notes list is `latest("list")`. A second click on Add is an arm, `Add if model.is_adding => only(model)`, because `update` sets `is_adding` before the flow starts; a key that ignores the new flow while the old one runs would say the same thing in a second place. In headless Chrome, two clicks on Add in one task made two notes without the arm, and so does `notes_web` today; with it, one. A list that was held on its way while another search was typed was cancelled by the page; without the key it came, and the comparison of the query dropped it, as in `notes_web`. The comparison stays, because a list that a flow of Add loads is not under the key.
+- **Tests.** `flow.answered(model, cmd, answers)` runs a flow from `model` with responses made by hand, until it waits for one more, and gives the model there and the request that it waits for: so a test sees `is_adding` between the click and the answer, and compares the call as before with `remote.call_of`. It runs the flow again from the start each time, which is safe because a flow is a value and a test gives the same answers. `answered_while` changes the model before the last answer, as a message would. `flow.play` runs flows to their end against a pretend service, as `ui.play` does. The tests of `notes_web` are ported case by case; a message such as `Added(Ok(created))` is no longer a value that a test can see.
+- **Where flows are not used.** A change of the model without a call stays an arm: typing, `Edit`, `AskDelete`, and what the stream of changes brings. Pausing before the stream is opened again stays `ui.after` and the message `Listen`.
+
+The library is `examples/ui/src/flow.ast`, about 370 lines with the runner, and `lib.ast` gives seven of its functions and one type to the package with `pub(pkg)`. The page has 15 messages instead of 20 (`Listed`, `Counted`, `Added`, `Saved`, and `Deleted` are gone), `update` and `change` have 64 lines instead of 106, and `app.ast` has 437 instead of 394, because the five flows and their types are written out. What is left: a flow has no time limit of its own (`ui.within`), the type of a call that declares no failure has to be written where the type of its message does not say it, as `Problem[Never]` for the stats, and the runner is not tested without a browser, because it needs `IO`; only its part that runs one flow is.
+
 ## Reconsider if
 - An API needs other names for its calls than those of its operations: it then writes the declarations of `[PRG-20]` by hand, and if that becomes common, `deriving (Remote)` needs a way to name them.
 - A program that is not a page needs to call another service in many places: `through` around all of its code may then be too coarse, and a failure on the way should be at the place of each call, as `RMT-02` wanted.

@@ -1,0 +1,40 @@
+//! The page of `examples/notes_flow`, with flows: each action that calls the service is written as
+//! one piece of code that waits (`ui/flow`), instead of a message for each answer. It is here to
+//! compare the two, file by file. The notes service of `examples/notes_api` serves it. From the
+//! root of the repository:
+//!
+//! ```sh
+//! asterion build examples/notes_flow
+//! asterion run examples/notes_api -- /tmp/notes examples/notes_flow
+//! open http://127.0.0.1:8082/
+//! open http://127.0.0.1:8082/?design=compact
+//! ```
+//!
+//! The first folder keeps the notes; the second is this folder, with `index.html` and the `dist`
+//! that `asterion build` wrote. `asterion test examples/notes_flow` runs the tests, which need no
+//! browser and no network.
+
+import std/async with Async
+import std/foreign with IO
+import std/http with Http
+import std/json with DecodeError
+import app with Loaded, Model, Msg
+import view
+import ui
+import ui/flow with Cmd
+
+/// The page with what the service wrote into it, if it did, and otherwise one that loads the list.
+fn started() -> (Model, Cmd[Model, Msg]) does IO {
+  let loaded: Result[Loaded, DecodeError] = try json.decode_text(ui.embedded("first"))
+  match loaded {
+    Ok(loaded) => app.start_with(loaded)
+    Err(_) => app.start()
+  }
+}
+
+fn main() -> Unit does IO, Http, Async {
+  let (model, first) = started()
+  let design = ui.query("design")
+  let view = fn(current) view.designed(design, current)
+  flow.run_page(model, first, app.update, view, app.subscriptions)
+}
