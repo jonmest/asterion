@@ -1,0 +1,216 @@
+//! The counts and the check of MIR around calls that can be stopped, cells, and parameters.
+
+use asterion_mir::{Block, Function, Program, Stage, Statement, Value};
+
+use crate::mir;
+
+/// `make`: gives back new text.
+fn make() -> Function {
+    mir::function(
+        "make",
+        1,
+        "handlers s* t*",
+        vec![
+            mir::define(1, mir::static_text()),
+            mir::define(2, mir::join(1, 1)),
+            mir::ret(2),
+        ],
+    )
+}
+
+/// After `l3 = call f1(l0)`: passes a stop signal on with `then`.
+fn stopped(then: Vec<Statement>) -> Statement {
+    Statement::Stopped {
+        value: mir::l(4),
+        signal: mir::l(5),
+        then: Block(then),
+    }
+}
+
+/// `Unwind` of what `stopped` gave.
+fn unwind() -> Statement {
+    Statement::Unwind {
+        value: mir::l(4),
+        signal: mir::l(5),
+    }
+}
+
+/// `main`: makes text, calls `make`, which can be stopped, and gives back what it made.
+fn calls_make(then: Vec<Statement>) -> Program {
+    let main = mir::function(
+        "main",
+        1,
+        "handlers s* t* made* stopped signal",
+        vec![
+            mir::define(1, mir::static_text()),
+            mir::define(2, mir::join(1, 1)),
+            mir::define(3, mir::call(1, &[0])),
+            stopped(then),
+            mir::ret(3),
+        ],
+    );
+    mir::program(vec![main, make()])
+}
+
+// [ARC-14]
+#[test]
+fn a_call_that_was_stopped_has_no_value_to_let_go_of_on_the_way_out() {
+    assert_eq!(
+        mir::counted(calls_make(vec![unwind()]), 0),
+        "\
+main(l0)
+  locals: l0 handlers (number), l1 s (object), l2 t (object), l3 made (object), l4 stopped (number), l5 signal (number)
+ 0  l1 = static s0
+ 1  l2 = runtime ast_text_join(l1, l1)
+ 2  l3 = call f1(l0)
+ 3  if stopped l4 l5 {
+ 4    drop l2
+ 5    drop l1
+ 6    unwind l4 l5
+    }
+ 7  dup l3
+ 8  drop l3
+ 9  drop l2
+10  drop l1
+11  return l3
+"
+    );
+}
+
+// [ARC-19]
+#[test]
+fn the_local_of_a_call_that_was_stopped_holds_nothing_to_let_go_of() {
+    let mut program = asterion_mir::add_counts(calls_make(vec![unwind()]));
+    let main = program.functions.first_mut().unwrap();
+    let Some(Statement::Stopped { then, .. }) = main.body.0.get_mut(3) else {
+        panic!("no `Stopped` at statement 3");
+    };
+    then.0.insert(0, mir::release(3));
+    assert_eq!(
+        mir::lines(&asterion_mir::verify(&program, Stage::Counted)),
+        "in f0 `main`, local l3 `made`, statement 4: it lets go of a value that it does not have yet, which would crash the program"
+    );
+}
+
+// [ARC-19]
+#[test]
+fn a_check_for_a_stop_signal_comes_right_after_a_call() {
+    let main = mir::function(
+        "main",
+        0,
+        "s* stopped signal",
+        vec![
+            mir::define(0, mir::static_text()),
+            Statement::Stopped {
+                value: mir::l(1),
+                signal: mir::l(2),
+                then: Block(vec![Statement::Unwind {
+                    value: mir::l(1),
+                    signal: mir::l(2),
+                }]),
+            },
+            mir::ret(0),
+        ],
+    );
+    let program = mir::program(vec![main]);
+    assert_eq!(
+        mir::lines(&asterion_mir::verify(&program, Stage::Lowered)),
+        "in f0 `main`, statement 1: it checks for a stop signal right after no call"
+    );
+}
+
+// [ARC-14]
+#[test]
+fn a_cell_takes_over_its_new_value_and_reads_borrow_it() {
+    let main = mir::function(
+        "main",
+        0,
+        "s* cell* t* read* length",
+        vec![
+            mir::define(0, mir::static_text()),
+            mir::define(
+                1,
+                Value::New {
+                    tag: 0,
+                    fields: vec![mir::l(0)],
+                },
+            ),
+            mir::define(2, mir::join(0, 0)),
+            Statement::SetField {
+                object: mir::l(1),
+                field: 0,
+                value: mir::l(2),
+            },
+            mir::define(3, Value::Field(mir::l(1), 0)),
+            mir::define(4, Value::Length(mir::l(3))),
+            mir::ret(4),
+        ],
+    );
+    assert_eq!(
+        mir::counted(mir::program(vec![main]), 0),
+        "\
+main()
+  locals: l0 s (object), l1 cell (object), l2 t (object), l3 read (object), l4 length (number)
+ 0  l0 = static s0
+ 1  dup l0
+ 2  l1 = new 0 {l0}
+ 3  l2 = runtime ast_text_join(l0, l0)
+ 4  dup l2
+ 5  set l1.0 = l2
+ 6  l3 = field l1.0
+ 7  dup l3
+ 8  l4 = length l3
+ 9  drop l3
+10  drop l2
+11  drop l1
+12  drop l0
+13  return l4
+"
+    );
+}
+
+// [ARC-14]
+#[test]
+fn a_parameter_is_borrowed_again_after_it_hands_over_a_reference_of_its_own() {
+    let one = |field: u32| Value::New {
+        tag: 0,
+        fields: vec![mir::l(field)],
+    };
+    let main = mir::function(
+        "main",
+        1,
+        "p* first* second*",
+        vec![mir::define(1, one(0)), mir::define(2, one(0)), mir::ret(2)],
+    );
+    assert_eq!(
+        mir::counted(mir::program(vec![main]), 0),
+        "\
+main(l0)
+  locals: l0 p (object), l1 first (object), l2 second (object)
+0  dup l0
+1  l1 = new 0 {l0}
+2  dup l0
+3  l2 = new 0 {l0}
+4  dup l2
+5  drop l2
+6  drop l1
+7  return l2
+"
+    );
+}
+
+// [ARC-19]
+#[test]
+fn a_local_that_holds_objects_never_gets_a_number() {
+    let main = mir::function(
+        "main",
+        0,
+        "shown*",
+        vec![mir::define(0, Value::Number(0)), mir::ret(0)],
+    );
+    let program = mir::program(vec![main]);
+    assert_eq!(
+        mir::lines(&asterion_mir::verify(&program, Stage::Lowered)),
+        "in f0 `main`, local l0 `shown`, statement 0: it gets a number but holds objects, so letting go of it would crash the program"
+    );
+}

@@ -2,8 +2,8 @@
 
 use asterion_abi::RuntimeFunction;
 use asterion_mir::{
-    Block, Class, Convention, Function, FunctionId, LabelId, Local, LocalId, Program, Statement,
-    Static, StaticId, Value,
+    Block, Class, Convention, Function, FunctionId, LabelId, Local, LocalId, Program, Stage,
+    Statement, Static, StaticId, Value,
 };
 
 /// A local by its number.
@@ -129,6 +129,17 @@ pub(crate) fn release(local: u32) -> Statement {
 /// `Dup`.
 pub(crate) fn dup(local: u32) -> Statement {
     Statement::Dup(l(local))
+}
+
+/// Adds the counts, checks that the check of MIR finds nothing, and gives back the printed form
+/// of function `id`.
+pub(crate) fn counted(program: Program, id: usize) -> String {
+    let lowered = asterion_mir::verify(&program, Stage::Lowered);
+    assert!(lowered.is_empty(), "{}", lines(&lowered));
+    let program = asterion_mir::add_counts(program);
+    let mistakes = asterion_mir::verify(&program, Stage::Counted);
+    assert!(mistakes.is_empty(), "{}\n{program}", lines(&mistakes));
+    program.functions.get(id).unwrap().to_string()
 }
 
 /// The mistakes, one on each line.

@@ -1,31 +1,64 @@
 //! Adds reference counts to MIR (ARC-14): `Dup` where a value gets another owner, and `Drop` where
-//! an owner lets go of it.
+//! an owner lets go of it. The check of MIR (ARC-19, `verify.rs`) proves the result for every
+//! function, on every way through it.
 //!
-//! The rules are simple, and the balance check proves them for every function:
-//! - A local owns its value, unless it is a parameter: a function borrows its arguments.
-//! - A value that a local gets from another place (a copy of a local, a field, an element, or a
-//!   value outside of functions) is borrowed, so the local adds a reference with `Dup`.
-//! - Where a value is taken over (by a new object, a closure, `Set`, `SetField`, `SetGlobal`,
-//!   `Return`, or `Unwind`), the local adds a reference for the new owner first.
-//! - The value that `Stopped` gives is in a local without counts: the code passes it on as it is.
-//! - At the end of a block, and before every way out of it, each local of the block lets go of its
-//!   value.
+//! # The rule
+//!
+//! A reference is owned by exactly one local at a time, or by an object, a value outside of
+//! functions, or the caller. Each statement does this with the references:
+//!
+//! - A parameter is borrowed: the caller keeps its reference, and the function never lets go of it.
+//!   It can still hand over a reference that a `Dup` added, and is borrowed again afterwards.
+//! - `Let` of a new value (a call, a new object, text from the runtime library, a number, a static
+//!   object) makes the local the owner of the one reference that the value comes with. A local
+//!   that holds objects never gets a number: a `Drop` would take it for an object. One that gets
+//!   its value later is declared.
+//! - `Let` of a value that is read from somewhere else (`Copy` of a local, `Field`, `Element`, or
+//!   `Global`) only borrows it, so the count goes up: a `Dup` right after it makes the local an
+//!   owner.
+//! - Calls borrow their arguments, of compiled code and of the runtime library alike: no count
+//!   changes for them. A function that keeps an argument, in an object or as its result, adds the
+//!   reference itself.
+//! - Where a value is handed over (to a new object, array, or closure, to `Set`, `SetField`, or
+//!   `SetGlobal`, or to the caller with `Return` or `Unwind`), the local keeps its own reference: a
+//!   `Dup` right before the statement makes the reference that is handed over. `SetField` lets go
+//!   of the old value of the field itself.
+//! - `Set` lets go of the old value of the local with a `Drop` first, unless the local was declared
+//!   and surely has no value yet on the way to the `Set`.
+//! - At the end of a block, each local that the block defined lets go of its value, in the reverse
+//!   order of their definitions. `Break` and `Continue` do the same for every block that they
+//!   leave, and `Return` for every block of the function. A declared local that surely has no value
+//!   yet on that way is left out: there is nothing to let go of.
+//! - A call that was stopped gives back zero, so in the block of the `Stopped` after it, its local
+//!   has no value. The value that `Stopped` gives is in a local without counts: it holds the one
+//!   reference of the result of a `handle`, which the code passes on as it is, to `Unwind` or to
+//!   the `Set` of the result of the `handle`.
+//! - `Panic` ends the program, so it lets go of nothing. `TailCall` lets go of nothing either: the
+//!   called function borrows its arguments, so no local may own a reference when it runs, which
+//!   the check makes sure of.
+//!
+//! So a count goes up exactly where a second owner appears (a borrowed value becomes owned, or a
+//! value is handed over while the local still needs its own), and goes down exactly where an owner
+//! ends (its block ends, or a way out leaves it, or `Set` replaces its value).
 
 use std::collections::BTreeSet;
 use std::mem;
 
+use crate::ends::Ends;
+use crate::print;
 use crate::tree::{Block, Function, LabelId, LocalId, Program, Statement, Value};
 
 /// Adds reference counts to every function of a program.
 #[must_use]
 pub fn add_counts(mut program: Program) -> Program {
+    let ends = Ends::of(&program);
     for function in &mut program.functions {
-        add_to_function(function);
+        add_to_function(function, &ends);
     }
     program
 }
 
-fn add_to_function(function: &mut Function) {
+fn add_to_function(function: &mut Function, ends: &Ends) {
     let counted: BTreeSet<LocalId> = (0..function.locals.len())
         .filter_map(|position| {
             let local = function.locals.get(position)?;
@@ -34,50 +67,66 @@ fn add_to_function(function: &mut Function) {
         })
         .collect();
     let mut adder = Adder {
+        ends,
         counted,
         scopes: Vec::new(),
         labels: Vec::new(),
-        declared: BTreeSet::new(),
+        flow: Some(BTreeSet::new()),
+        last_let: None,
     };
     let body = mem::take(&mut function.body);
     function.body = adder.block(body, None);
 }
 
+/// The declared locals that surely have no value yet on every way that reaches a statement, or
+/// `None` if no way reaches it.
+type Flow = Option<BTreeSet<LocalId>>;
+
+/// A loop or block that `Break` can leave.
+struct Label {
+    /// Its label.
+    id: LabelId,
+    /// How many scopes are outside of it.
+    outside: usize,
+    /// What holds after it, from the `Break`s that leave it so far.
+    after: Flow,
+}
+
 /// The state of the pass in one function.
-struct Adder {
+struct Adder<'ends> {
+    /// The calls that never come back.
+    ends: &'ends Ends,
     /// The locals that can hold objects.
     counted: BTreeSet<LocalId>,
     /// For each block around the current statement, the locals that it owns, in their order.
     scopes: Vec<Vec<LocalId>>,
-    /// The labels of the loops and blocks around the current statement, with the number of
-    /// scopes outside of each.
-    labels: Vec<(LabelId, usize)>,
-    /// The locals that `Declare` made, which get their value from `Set` once on each path.
-    declared: BTreeSet<LocalId>,
+    /// The loops and blocks around the current statement, the innermost last.
+    labels: Vec<Label>,
+    /// What holds before the current statement.
+    flow: Flow,
+    /// The local of the last `Let`, which a `Stopped` right after it is about.
+    last_let: Option<LocalId>,
 }
 
-impl Adder {
-    /// Adds counts to a block, which is a scope of its own, labeled if a `Break` can leave it.
+impl Adder<'_> {
+    /// Adds counts to a block, which is a scope of its own. With a label, the label's `Break`s
+    /// are collected in `labels` while the block is added to.
     fn block(&mut self, Block(statements): Block, label: Option<LabelId>) -> Block {
-        if let Some(label) = label {
-            self.labels.push((label, self.scopes.len()));
+        if let Some(id) = label {
+            let outside = self.scopes.len();
+            self.labels.push(Label {
+                id,
+                outside,
+                after: None,
+            });
         }
         self.scopes.push(Vec::new());
         let mut output = Vec::new();
-        let mut ended = false;
         for statement in statements {
-            ended = ends_block(&statement);
             self.statement(statement, &mut output);
         }
         let owned = self.scopes.pop().unwrap_or_default();
-        if !ended {
-            for local in owned.iter().rev() {
-                output.push(Statement::Drop(*local));
-            }
-        }
-        if label.is_some() {
-            self.labels.pop();
-        }
+        self.drop_all(&owned, &mut output);
         Block(output)
     }
 
@@ -85,7 +134,9 @@ impl Adder {
         match statement {
             Statement::Let(local, value) => self.define(local, value, output),
             Statement::Declare(local) => {
-                self.declared.insert(local);
+                if let Some(unset) = &mut self.flow {
+                    unset.insert(local);
+                }
                 self.own(local);
                 output.push(Statement::Declare(local));
             }
@@ -98,60 +149,103 @@ impl Adder {
                 condition,
                 then,
                 otherwise,
-            } => output.push(Statement::If {
-                condition,
-                then: self.block(then, None),
-                otherwise: self.block(otherwise, None),
-            }),
-            Statement::Switch { value, cases } => {
-                let cases = cases.into_iter().map(|case| self.block(case, None));
-                output.push(Statement::Switch {
-                    value,
-                    cases: cases.collect(),
+            } => {
+                let mut done = self.branches(vec![then, otherwise]).into_iter();
+                let (then, otherwise) = (done.next(), done.next());
+                output.push(Statement::If {
+                    condition,
+                    then: then.unwrap_or_default(),
+                    otherwise: otherwise.unwrap_or_default(),
                 });
             }
-            Statement::Loop(label, body) => {
-                output.push(Statement::Loop(label, self.block(body, Some(label))));
+            Statement::Switch { value, cases } => {
+                let cases = self.branches(cases);
+                output.push(Statement::Switch { value, cases });
             }
+            Statement::Loop(label, body) => output.push(self.loop_statement(label, body)),
             Statement::Labeled(label, body) => {
-                output.push(Statement::Labeled(label, self.block(body, Some(label))));
+                let body = self.block(body, Some(label));
+                let after = self.labels.pop().and_then(|label| label.after);
+                self.flow = meet(self.flow.take(), after);
+                output.push(Statement::Labeled(label, body));
             }
             Statement::Break(label) | Statement::Continue(label) => {
-                self.leave(label, output);
+                self.leave(label, &statement, output);
                 output.push(statement);
             }
             Statement::Return(value) | Statement::Unwind { value, .. } => {
                 self.give(value, output);
                 self.drop_scopes(0, output);
                 output.push(statement);
+                self.flow = None;
             }
             Statement::Stopped {
                 value,
                 signal,
                 then,
-            } => {
-                let then = self.block(then, None);
-                output.push(Statement::Stopped {
-                    value,
-                    signal,
-                    then,
-                });
+            } => output.push(self.stopped(value, signal, then)),
+            Statement::TailCall(..) | Statement::Panic(_) => {
+                output.push(statement);
+                self.flow = None;
             }
-            Statement::TailCall(..)
-            | Statement::Panic(_)
-            | Statement::Dup(_)
-            | Statement::Drop(_) => output.push(statement),
+            Statement::Dup(_) | Statement::Drop(_) => output.push(statement),
         }
     }
 
-    /// `Set`: the new value gets a reference for the local.
+    /// `Set`: the new value gets a reference for the local, which lets go of its old value first,
+    /// unless it surely has none.
     fn set(&mut self, local: LocalId, value: LocalId, output: &mut Vec<Statement>) {
         self.give(value, output);
-        // A declared local has no value before its `Set`; another one lets go of its old value.
-        if self.counted.contains(&local) && !self.declared.contains(&local) {
+        if self.counted.contains(&local) && !self.is_unset(local) {
             output.push(Statement::Drop(local));
         }
+        if let Some(unset) = &mut self.flow {
+            unset.remove(&local);
+        }
         output.push(Statement::Set(local, value));
+    }
+
+    /// `Stopped`, in whose block the call just before has no value.
+    fn stopped(&mut self, value: LocalId, signal: LocalId, then: Block) -> Statement {
+        let before = self.flow.clone();
+        if let (Some(unset), Some(call)) = (&mut self.flow, self.last_let) {
+            unset.insert(call);
+        }
+        let then = self.block(then, None);
+        self.flow = meet(before, self.flow.take());
+        Statement::Stopped {
+            value,
+            signal,
+            then,
+        }
+    }
+
+    /// The blocks of an `if` or a `switch`, each from the state before it. Afterwards, the state
+    /// is what holds after all of them.
+    fn branches(&mut self, blocks: Vec<Block>) -> Vec<Block> {
+        let before = self.flow.clone();
+        let mut after = None;
+        let mut done = Vec::new();
+        for block in blocks {
+            self.flow.clone_from(&before);
+            done.push(self.block(block, None));
+            after = meet(after, self.flow.take());
+        }
+        self.flow = after;
+        done
+    }
+
+    /// A loop. A declared local that its body gives a value may have one at the start of a later
+    /// round, so it counts as having one inside of the loop.
+    fn loop_statement(&mut self, label: LabelId, body: Block) -> Statement {
+        let mut changed = BTreeSet::new();
+        set_in(&body, &mut changed);
+        if let Some(unset) = &mut self.flow {
+            unset.retain(|local| !changed.contains(local));
+        }
+        let body = self.block(body, Some(label));
+        self.flow = self.labels.pop().and_then(|label| label.after);
+        Statement::Loop(label, body)
     }
 
     /// `Let`: the operands that the value takes over get a reference first, and a borrowed value
@@ -161,7 +255,13 @@ impl Adder {
             self.give(taken, output);
         }
         let borrowed = is_borrowed(&value);
+        let comes_back = !self.ends.never_returns(&value);
         output.push(Statement::Let(local, value));
+        self.last_let = Some(local);
+        if !comes_back {
+            self.flow = None;
+            return;
+        }
         if self.counted.contains(&local) {
             if borrowed {
                 output.push(Statement::Dup(local));
@@ -186,45 +286,67 @@ impl Adder {
         }
     }
 
-    /// Lets go of the values of the blocks that a `Break` or `Continue` leaves.
-    fn leave(&self, label: LabelId, output: &mut Vec<Statement>) {
-        let found = self.labels.iter().rev().find(|(other, _)| *other == label);
-        let outside = found.map_or(0, |(_, outside)| *outside);
+    /// Whether a local surely has no value yet, or no way reaches the current statement.
+    fn is_unset(&self, local: LocalId) -> bool {
+        self.flow
+            .as_ref()
+            .is_none_or(|unset| unset.contains(&local))
+    }
+
+    /// Lets go of the values of the blocks that a `Break` or `Continue` leaves, and remembers what
+    /// holds after the label that a `Break` leaves.
+    fn leave(&mut self, label: LabelId, statement: &Statement, output: &mut Vec<Statement>) {
+        let found = self.labels.iter().rposition(|other| other.id == label);
+        let outside = found
+            .and_then(|position| self.labels.get(position))
+            .map_or(0, |label| label.outside);
         self.drop_scopes(outside, output);
+        let flow = self.flow.take();
+        if let (Statement::Break(_), Some(position)) = (statement, found)
+            && let Some(label) = self.labels.get_mut(position)
+        {
+            label.after = meet(label.after.take(), flow);
+        }
     }
 
     /// Lets go of the values of all blocks inside of the first `outside` ones.
     fn drop_scopes(&self, outside: usize, output: &mut Vec<Statement>) {
         let inside = self.scopes.iter().skip(outside).rev();
         for scope in inside {
-            for local in scope.iter().rev() {
+            self.drop_all(scope, output);
+        }
+    }
+
+    /// Lets go of the values of the locals of a scope that have one, the last one first.
+    fn drop_all(&self, scope: &[LocalId], output: &mut Vec<Statement>) {
+        if self.flow.is_none() {
+            return;
+        }
+        for local in scope.iter().rev() {
+            if !self.is_unset(*local) {
                 output.push(Statement::Drop(*local));
             }
         }
     }
 }
 
-/// Whether a statement leaves its block, so that nothing after it runs.
-fn ends_block(statement: &Statement) -> bool {
-    match statement {
-        Statement::Break(_)
-        | Statement::Continue(_)
-        | Statement::Return(_)
-        | Statement::TailCall(..)
-        | Statement::Unwind { .. }
-        | Statement::Panic(_) => true,
-        Statement::Let(..)
-        | Statement::Declare(_)
-        | Statement::Set(..)
-        | Statement::SetGlobal(..)
-        | Statement::If { .. }
-        | Statement::Switch { .. }
-        | Statement::Loop(..)
-        | Statement::Labeled(..)
-        | Statement::Stopped { .. }
-        | Statement::SetField { .. }
-        | Statement::Dup(_)
-        | Statement::Drop(_) => false,
+/// What holds after two ways meet: a local surely has no value only if it has none on both.
+fn meet(left: Flow, right: Flow) -> Flow {
+    match (left, right) {
+        (None, other) | (other, None) => other,
+        (Some(left), Some(right)) => Some(left.intersection(&right).copied().collect()),
+    }
+}
+
+/// Adds the locals that `Set` gives a value anywhere in a block.
+fn set_in(Block(statements): &Block, changed: &mut BTreeSet<LocalId>) {
+    for statement in statements {
+        if let Statement::Set(local, _) = statement {
+            changed.insert(*local);
+        }
+        for inner in print::inner_blocks(statement) {
+            set_in(inner, changed);
+        }
     }
 }
 
