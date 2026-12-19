@@ -182,7 +182,7 @@ impl BodyLowering<'_> {
     }
 
     /// Resolves arguments. `placeholder` is the value that `_` stands for.
-    fn arguments(
+    pub(crate) fn arguments(
         &mut self,
         arguments: impl Iterator<Item = ast::Arg>,
         placeholder: Option<ExprId>,
@@ -305,15 +305,7 @@ impl BodyLowering<'_> {
         let params = closure.params().into_iter().flat_map(|list| list.params());
         let params: Vec<_> = params.collect();
         let closure = self.inside(Surrounding::Closure, |this| {
-            let patterns = params.iter().map(ast::ClosureParam::pattern);
-            let patterns = this.patterns(patterns, node);
-            let mut parameters = Vec::new();
-            for (pattern, param) in patterns.into_iter().zip(&params) {
-                parameters.push(ClosureParameter {
-                    pattern,
-                    annotation: param.annotation().map(|ty| this.base.ty(&ty)),
-                });
-            }
+            let parameters = this.closure_parameters(&params, node);
             let effects = match (closure.effects(), closure.return_type()) {
                 (Some(row), _) => Some(this.base.row(&row)),
                 // `-> T` without effects means that there are none.
@@ -333,6 +325,24 @@ impl BodyLowering<'_> {
             }
         });
         Expr::Closure(Box::new(closure))
+    }
+
+    /// Resolves the parameters of a closure, and makes their variables visible.
+    pub(crate) fn closure_parameters(
+        &mut self,
+        params: &[ast::ClosureParam],
+        node: NodeId,
+    ) -> Vec<ClosureParameter> {
+        let patterns = params.iter().map(ast::ClosureParam::pattern);
+        let patterns = self.patterns(patterns, node);
+        let mut parameters = Vec::new();
+        for (pattern, param) in patterns.into_iter().zip(params) {
+            parameters.push(ClosureParameter {
+                pattern,
+                annotation: param.annotation().map(|ty| self.base.ty(&ty)),
+            });
+        }
+        parameters
     }
 
     fn binary(&mut self, binary: &ast::BinaryExpr, node: NodeId) -> Expr {
@@ -358,7 +368,7 @@ impl BodyLowering<'_> {
 }
 
 /// `value.f(arguments)` or `f(arguments)`
-fn apply(callee: Callee, arguments: Vec<Argument>) -> Expr {
+pub(crate) fn apply(callee: Callee, arguments: Vec<Argument>) -> Expr {
     let arguments = arguments.into();
     match callee {
         Callee::Value(function) => Expr::Call {

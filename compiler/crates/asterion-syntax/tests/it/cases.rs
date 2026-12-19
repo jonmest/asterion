@@ -164,6 +164,47 @@ fn blocks_after_calls(code: &str) -> usize {
         .count()
 }
 
+// [EXP-51], [GRM-02]
+#[test]
+fn with_starts_a_statement_that_may_name_parameters() {
+    let tree = |code: &str| meaning(&assert_valid(Entry::Fragment, code).syntax());
+    assert_eq!(
+        tree("with f(a)\nb"),
+        "SourceFile(WithStmt(with CallExpr(NameExpr(f) ArgList(( Arg(NameExpr(a)) )))) \
+         ExprStmt(NameExpr(b)))"
+    );
+    assert_eq!(
+        tree("with x, (y, z): T = f(a == b)"),
+        "SourceFile(WithStmt(with ClosureParam(BindPat(x)) ClosureParam(TuplePat(( BindPat(y) \
+         BindPat(z) )) : PathType(TypeName(T))) = CallExpr(NameExpr(f) ArgList(( \
+         Arg(BinaryExpr(NameExpr(a) == NameExpr(b))) )))))"
+    );
+    // A `with` at the start of a line starts a statement, also after the first one of a block,
+    // unless a field of a record update follows it. In the middle of a line it updates a record.
+    assert_eq!(
+        tree("{ a\nwith f(b)\nc }"),
+        "SourceFile(ExprStmt(Block({ ExprStmt(NameExpr(a)) WithStmt(with CallExpr(NameExpr(f) \
+         ArgList(( Arg(NameExpr(b)) )))) ExprStmt(NameExpr(c)) })))"
+    );
+    assert_eq!(
+        tree("{ a\nwith b, c = f\nc }"),
+        "SourceFile(ExprStmt(Block({ ExprStmt(NameExpr(a)) WithStmt(with ClosureParam(BindPat(b)) \
+         ClosureParam(BindPat(c)) = NameExpr(f)) ExprStmt(NameExpr(c)) })))"
+    );
+    assert_eq!(
+        tree("{ a\nwith b }"),
+        "SourceFile(ExprStmt(UpdateExpr({ NameExpr(a) with RecordExprField(b) })))"
+    );
+    assert_eq!(
+        tree("{ with b\na }"),
+        "SourceFile(ExprStmt(Block({ WithStmt(with NameExpr(b)) ExprStmt(NameExpr(a)) })))"
+    );
+    assert_eq!(
+        tree("{ a with b }"),
+        "SourceFile(ExprStmt(UpdateExpr({ NameExpr(a) with RecordExprField(b) })))"
+    );
+}
+
 // [EXP-50], [GRM-13], [GRM-23]
 #[test]
 fn a_block_after_a_call_is_its_last_argument() {

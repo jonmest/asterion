@@ -81,6 +81,8 @@ pub(crate) enum Surrounding {
     Closure,
     /// A block after a call (EXP-50), which `return`, `break`, and `continue` cannot leave.
     BlockAfterCall,
+    /// The code after `with` (EXP-51), which they cannot leave either.
+    With,
     Clause,
     /// The `return` clause of a `handle`. It is a handler clause without `resume`.
     ReturnClause,

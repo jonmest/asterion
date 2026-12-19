@@ -476,6 +476,12 @@ fn blocks_after_calls() {
     assert_snapshot!(report(include_str!("../cases/blocks_after_calls.txt")));
 }
 
+// [EXP-51]
+#[test]
+fn with_statements() {
+    assert_snapshot!(report(include_str!("../cases/with_statements.txt")));
+}
+
 // [EXP-15], [ARC-02]
 #[test]
 fn an_arm_that_did_not_parse_takes_no_part_in_the_coverage() {

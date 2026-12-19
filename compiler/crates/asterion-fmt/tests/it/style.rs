@@ -234,6 +234,18 @@ fn a_block_after_a_call_keeps_its_form() {
     assert_eq!(tidy(&broken), broken);
 }
 
+// [EXP-51]
+#[test]
+fn with_keeps_its_form() {
+    let code = "fn f() -> i32 {\n  with   x ,y:i32=   pair( 1,2 )\n  with run\n  x\n}\n";
+    let flat = "fn f() -> i32 {\n  with x, y: i32 = pair(1, 2)\n  with run\n  x\n}\n";
+    assert_eq!(tidy(code), flat);
+    assert_eq!(tidy(flat), flat);
+    // The nested form stays nested.
+    let nested = "fn f() -> i32 {\n  run {\n    pair(1, 2, fn(x, y) { x })\n  }\n}\n";
+    assert_eq!(tidy(nested), nested);
+}
+
 // [ARC-24], [EXP-26]
 #[test]
 fn a_function_keeps_the_form_of_its_body() {

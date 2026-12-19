@@ -109,6 +109,7 @@ EffectRef = { name = "TypeName", arguments = "TypeArgs" }
 Block = { statements = "Statement*" }
 LetStmt = { mutable = "MutKw", pattern = "Pattern", annotation = "Type", value = "Expr" }
 DeferStmt = { value = "Expr" }
+WithStmt = { params = "ClosureParam*", value = "Expr" }
 Assignment = { place = "Expr", value = "Expr#2" }
 ExprStmt = { value = "Expr" }
 
@@ -173,7 +174,7 @@ ListPat = { elements = "Pattern*", rest = "RestPat" }
 [groups]
 Item = ["Fn", "TypeDecl", "Trait", "Impl", "Effect", "Extern", "Const", "Test"]
 Type = ["ModeType", "PathType", "TupleType", "FnType"]
-Statement = ["LetStmt", "DeferStmt", "Assignment", "ExprStmt"]
+Statement = ["LetStmt", "DeferStmt", "WithStmt", "Assignment", "ExprStmt"]
 Expr = [
   "Literal", "StringLit", "TemplateExpr", "NameExpr", "HoleExpr", "ParenExpr", "TupleExpr",
   "ArrayExpr", "RecordExpr", "UpdateExpr", "Block", "IfExpr", "MatchExpr", "HandleExpr", "ForExpr",

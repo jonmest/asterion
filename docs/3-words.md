@@ -17,6 +17,7 @@ Every technical word we use, sorted by where you meet it.
 | **Bound** | What a type parameter has to offer: the `Show` in `[T: Show]` |
 | **Closure** | A function without a name, written where it is needed: `fn(x) x + 1` |
 | **Block after a call** | A block written after a call, which passes it as the last argument, as a closure without parameters: `lock.alone { ... }` |
+| **`with`** (a statement) | A statement that passes the rest of its block to a call, as the block after the call: `with routes.with_requests`. With names before `=`, the rest is a closure with these parameters: `with scope = async.scope` |
 | **Callback** | A function that you give to another function, which then calls it |
 | **Module** | One file |
 | **Package** | A folder with the modules of one program or one library |

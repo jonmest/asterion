@@ -1,0 +1,178 @@
+// `with` passes the rest of its block to a call, as the block after the call would be.
+
+import std/async
+
+effect Log { fn write(step: i32) -> Unit }
+
+// The steps in the order in which they happen, as the digits of a number.
+fn order[E](code: fn() -> Unit does (Log, E)) -> i32 does E {
+  let (steps, _) = handle code() {
+    Log.write(step) => {
+      let (later, place) = resume(())
+      (step * place + later, place * 10)
+    }
+    return () => (0, 1)
+  }
+  steps
+}
+
+fn run[T, E](body: fn() -> T does E) -> T does E { body() }
+
+fn twice(count: i32, body: fn() -> i32) -> i32 { count * (body() + body()) }
+
+fn given[T, E](value: i32, body: fn(i32) -> T does E) -> T does E { body(value) }
+
+fn pair[T, E](body: fn(i32, String) -> T does E) -> T does E { body(2, "b") }
+
+fn tuple[T, E](body: fn((i32, i32)) -> T does E) -> T does E { body((3, 4)) }
+
+// Writes `before`, runs `body`, and writes `after`.
+fn around[T](before: i32, after: i32, body: fn() -> T does Log) -> T does Log {
+  Log.write(before)
+  let value = body()
+  Log.write(after)
+  value
+}
+
+test "the rest of the block is the last argument" {
+  let flat = {
+    with twice(2)
+    3
+  }
+  assert(flat == twice(2) { 3 })
+  assert(flat == 12)
+}
+
+test "the value of the rest goes through the call and is the value of the block" {
+  let total = {
+    with run
+    let a = 1
+    let b = 2
+    a + b
+  }
+  assert(total == 3)
+}
+
+test "a name before `=` is the parameter of the rest" {
+  let found = {
+    with number = given(5)
+    number + 1
+  }
+  assert(found == 6)
+  let typed = {
+    with number: i32 = given(7)
+    number
+  }
+  assert(typed == 7)
+}
+
+test "several names are several parameters, and a pattern in parentheses is one" {
+  let both = {
+    with count, text = pair
+    "${count}${text}"
+  }
+  assert(both == "2b")
+  let sum = {
+    with (a, b) = tuple
+    a + b
+  }
+  assert(sum == 7)
+}
+
+test "several `with` statements nest in the order in which they are written" {
+  let steps = order(fn() {
+    with around(1, 5)
+    with around(2, 4)
+    Log.write(3)
+  })
+  assert(steps == 12345)
+}
+
+test "the same as the nested form" {
+  let flat = order(fn() {
+    with around(1, 4)
+    with value = given(2)
+    Log.write(value)
+    Log.write(3)
+  })
+  let nested = order(fn() {
+    around(1, 4) {
+      given(2, fn(value) {
+        Log.write(value)
+        Log.write(3)
+      })
+    }
+  })
+  assert(flat == nested && flat == 1234)
+}
+
+test "a `defer` before a `with` runs after the call, and one after it at the end of the rest" {
+  let steps = order(fn() {
+    defer Log.write(6)
+    with around(1, 5)
+    defer Log.write(4)
+    Log.write(2)
+    Log.write(3)
+  })
+  assert(steps == 123456)
+}
+
+test "the rest uses and changes variables from outside, as a closure does" {
+  let mut count = 0
+  let start = 10
+  {
+    with run
+    count = count + start
+  }
+  assert(count == 10)
+}
+
+fn number(text: String) -> Result[i32, String] {
+  if text == "1" { Ok(1) } else { Err("not a number") }
+}
+
+fn parse(text: String) -> i32 does Fail[String] {
+  with run
+  let value = number(text)?
+  value + 1
+}
+
+test "`?` and `Fail` leave the rest as they leave a closure" {
+  assert(try parse("1") == Ok(2))
+  assert(try parse("a") == Err("not a number"))
+}
+
+test "`with` works in branches, loops, and closures, and with a method" {
+  let mut seen = 0
+  for item in [1, 2] {
+    with run
+    seen = seen + item
+  }
+  let doubled = if seen == 3 {
+    with twice(1)
+    seen
+  } else {
+    0
+  }
+  let add = fn(x: i32) {
+    with run
+    x + 1
+  }
+  assert(seen == 3 && doubled == 6 && add(1) == 2)
+  let pages = async.simulate {
+    let lock = async.lock()
+    with lock.alone
+    "alone"
+  }
+  assert(pages == "alone")
+}
+
+test "tasks read well with `with`" {
+  let pages = async.simulate {
+    with scope = async.scope
+    let first = scope.spawn { "intro" }
+    let second = scope.spawn { "guide" }
+    "${first.wait()} ${second.wait()}"
+  }
+  assert(pages == "intro guide")
+}

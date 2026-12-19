@@ -1,0 +1,277 @@
+//! Closures (section 7 of the expressions chapter).
+
+use std::mem;
+
+use asterion_diag::Report;
+use asterion_resolve::{
+    Argument, Closure, ClosureForm, ClosureParameter, Expr, ExprId, Primitive, TypeId,
+};
+use asterion_span::NodeId;
+use asterion_spec::SpecRule;
+
+use crate::checker::Checker;
+use crate::code::calls;
+use crate::code::effects::resume::Impossible;
+use crate::code::effects::scopes::Limit;
+use crate::types::mismatch::{Because, Want};
+use crate::types::modes::Parameter;
+use crate::types::ty::{Function, Ty, TyId};
+use crate::types::unify::{Origin, VariableKind};
+
+impl Checker<'_, '_> {
+    // [EXP-26], [EXP-27]
+    pub(crate) fn closure(&mut self, closure: &Closure, node: NodeId, want: Option<Want>) -> TyId {
+        let wanted = match want.map(|want| self.unifier.get(want.ty)) {
+            Some(Ty::Function(function)) => Some(function.clone()),
+            _ => None,
+        };
+        if closure.form != ClosureForm::Fn
+            && let Some(error) = self.misplaced_block(closure, want, wanted.as_ref(), node)
+        {
+            return error;
+        }
+        if let Some(Function { parameters, .. }) = &wanted
+            && parameters.len() != closure.parameters.len()
+        {
+            let (expected, found) = (parameters.len(), closure.parameters.len());
+            let message = format!(
+                "this closure should have {}, but has {found}",
+                calls::count(expected, "parameter")
+            );
+            self.fail(SpecRule::EXP_27, node, message);
+            return want.map_or_else(|| self.lost_variable(node), |want| want.ty);
+        }
+        self.scoped(|checker| {
+            let wanted_parameters = wanted.iter().flat_map(|function| {
+                let parameters = function.parameters.iter().zip(&function.local);
+                parameters.map(|(ty, is_local)| Parameter {
+                    ty: *ty,
+                    is_local: *is_local,
+                })
+            });
+            let mut wanted_parameters = wanted_parameters.collect::<Vec<_>>().into_iter();
+            let parameters = closure.parameters.iter().map(|parameter| {
+                let wanted = wanted_parameters.next();
+                checker.closure_parameter(*parameter, wanted)
+            });
+            let parameters: Vec<Parameter> = parameters.collect();
+            for (written, parameter) in closure.parameters.iter().zip(&parameters) {
+                if parameter.is_local {
+                    checker.found.passed.local.insert(written.pattern);
+                }
+            }
+            let local = parameters
+                .iter()
+                .map(|parameter| parameter.is_local)
+                .collect();
+            let parameters = parameters.iter().map(|parameter| parameter.ty).collect();
+            let row = checker.closure_row(closure, wanted.as_ref(), node);
+            let wanted = wanted.map(|function| function.result);
+            let result = checker.in_function(row, limit(closure.form), |checker| {
+                checker.without_resume(Impossible::Closure, |checker| {
+                    checker.closure_result(closure, wanted)
+                })
+            });
+            let function = Function {
+                parameters,
+                local,
+                result,
+                row,
+            };
+            checker.unifier.types.add(Ty::Function(function))
+        })
+    }
+
+    /// The report that the type of a parameter of a closure has to be known at `node`, where
+    /// `need` says why, if the unknown type `ty` is that of such a parameter (TYP-41).
+    pub(crate) fn unknown_parameter(
+        &self,
+        rule: SpecRule,
+        node: NodeId,
+        ty: TyId,
+        need: &str,
+    ) -> Option<Report> {
+        let (parameter, name) = self.closure_parameter_of(ty)?;
+        let name = self.text(name);
+        let message = format!("the type of `{name}` has to be known{need}");
+        let report = Report::new(rule, self.place(parameter), message);
+        let report = report.label(self.place(node), "it is needed here");
+        Some(report.note(format!(
+            "write it after the parameter, as in `fn({name}: i32)`"
+        )))
+    }
+
+    /// Lets the types that are written for all parameters of a closure that is an argument decide
+    /// the types of its parameter in `parameters` before the body of the closure is checked, so
+    /// that the other arguments of the call can use them (TYP-40). `at` is the position of the
+    /// parameter of each argument.
+    pub(crate) fn use_written_parameters(
+        &mut self,
+        parameters: &[TyId],
+        arguments: &[Argument],
+        at: &[usize],
+    ) {
+        for (argument, position) in arguments.iter().zip(at) {
+            if let Some(parameter) = parameters.get(*position) {
+                self.use_written_signature(argument.value, *parameter);
+            }
+        }
+    }
+
+    /// The same for one argument. The closure itself is checked later, and reports what does not
+    /// fit.
+    fn use_written_signature(&mut self, argument: ExprId, want: TyId) {
+        let body = self.body;
+        let Expr::Closure(closure) = &body.expressions[argument].content else {
+            return;
+        };
+        let Ty::Function(wanted) = self.unifier.get(want) else {
+            return;
+        };
+        let wanted = wanted.parameters.clone();
+        let written: Option<Vec<TypeId>> = closure
+            .parameters
+            .iter()
+            .map(|parameter| parameter.annotation)
+            .collect();
+        let Some(written) = written.filter(|written| written.len() == wanted.len()) else {
+            return;
+        };
+        for (annotation, wanted) in written.into_iter().zip(wanted) {
+            let ty = self.quiet_parameter_annotation(annotation).ty;
+            // If they do not fit, checking the closure reports it.
+            let _is_possible = self.unifier.unify(wanted, ty);
+        }
+    }
+
+    /// The type that is written for a parameter of a closure, without reporting anything: that
+    /// happens when the closure is checked.
+    pub(super) fn quiet_parameter_annotation(&mut self, annotation: TypeId) -> Parameter {
+        let diagnostics = mem::take(&mut self.diagnostics);
+        let (error, named, waiting) = (self.error, self.found.named.len(), self.waiting.len());
+        let parameter = self.parameter_annotation(annotation);
+        self.diagnostics = diagnostics;
+        self.error = error;
+        self.found.named.truncate(named);
+        self.waiting.truncate(waiting);
+        parameter
+    }
+
+    fn closure_parameter(
+        &mut self,
+        ClosureParameter {
+            pattern,
+            annotation,
+        }: ClosureParameter,
+        wanted: Option<Parameter>,
+    ) -> Parameter {
+        let node = self.body.patterns[pattern].node;
+        let own = match (annotation, wanted) {
+            (Some(annotation), wanted) => {
+                let own = self.parameter_annotation(annotation);
+                if let Some(wanted) = wanted {
+                    let because = Because::ClosureParameter;
+                    let want = Want {
+                        ty: wanted.ty,
+                        because,
+                    };
+                    self.agree(own.ty, want, annotation);
+                }
+                own
+            }
+            (None, Some(wanted)) => wanted,
+            (None, None) => {
+                let kind = VariableKind::Any;
+                let ty = self.unifier.variable(kind, Origin::Parameter, node);
+                Parameter {
+                    ty,
+                    is_local: false,
+                }
+            }
+        };
+        self.only_pattern(pattern, own.ty);
+        // If the two are different, that has been reported, so the code around it may continue.
+        Parameter {
+            ty: wanted.map_or(own.ty, |wanted| wanted.ty),
+            is_local: own.is_local,
+        }
+    }
+
+    /// Checks a type that is written in a closure against the one that the code around it needs.
+    fn agree(&mut self, ty: TyId, want: Want, annotation: TypeId) {
+        // Unlike a value, a type that is written down has to be exactly the same, even `Never`.
+        if let Err(mismatch) = self.unifier.unify(want.ty, ty) {
+            let node = self.body.types[annotation].node;
+            let report = self.mismatch(mismatch, ty, want, node);
+            self.report(report);
+        }
+    }
+
+    /// The effects that a closure may have: what is written, what the code around it allows, or
+    /// whatever it needs.
+    fn closure_row(&mut self, closure: &Closure, wanted: Option<&Function>, node: NodeId) -> TyId {
+        if let Some(row) = &closure.effects {
+            return self.written_row(row, node);
+        }
+        let unknown = || {
+            let kind = VariableKind::Row;
+            self.unifier.variable(kind, Origin::Effects, node)
+        };
+        wanted.map_or_else(unknown, |function| function.row)
+    }
+
+    fn closure_result(&mut self, closure: &Closure, wanted: Option<TyId>) -> TyId {
+        let want = if let Some(result) = closure.result {
+            let ty = self.annotation(result);
+            if let Some(wanted) = wanted {
+                let because = Because::ClosureResult(closure.form);
+                let want = Want {
+                    ty: wanted,
+                    because,
+                };
+                self.agree(ty, want, result);
+            }
+            Want {
+                ty,
+                because: Because::Annotation(self.body.types[result].node),
+            }
+        } else {
+            let unknown = || {
+                let node = self.node(closure.value);
+                let kind = VariableKind::Any;
+                self.unifier.variable(kind, Origin::Result, node)
+            };
+            Want {
+                ty: wanted.unwrap_or_else(unknown),
+                because: Because::ClosureResult(closure.form),
+            }
+        };
+        self.results.push(want);
+        self.expr(closure.value, Some(want));
+        self.results.pop();
+        if self.unifier.kind(want.ty) == Some(VariableKind::Any) && self.never_ends(closure.value) {
+            let never = self.unifier.types.primitive(Primitive::Never);
+            // An unknown type can become any other.
+            let _is_possible = self.unifier.unify(want.ty, never);
+        }
+        wanted.unwrap_or(want.ty)
+    }
+
+    /// Whether an expression that was checked has no value, because it never gets there.
+    fn never_ends(&self, id: ExprId) -> bool {
+        if let Expr::Block { value, .. } = self.body.expressions[id].content {
+            return value.is_some_and(|value| self.never_ends(value));
+        }
+        let ty = self.found.type_of(id);
+        ty.is_some_and(|ty| self.unifier.is(ty, Primitive::Never))
+    }
+}
+
+/// What limits the effects of a closure, which messages call by how it is written.
+fn limit(form: ClosureForm) -> Limit {
+    match form {
+        ClosureForm::Fn => Limit::Closure,
+        ClosureForm::BlockAfterCall => Limit::BlockAfterCall,
+        ClosureForm::With => Limit::With,
+    }
+}

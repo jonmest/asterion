@@ -18,7 +18,7 @@ pub use generated::{
     RecordExprField, RecordExprFields, RecordPat, RecordPatField, RestExpr, RestPat, ReturnClause,
     ReturnExpr, Row, SelfParam, SourceFile, Stage, Statement, StringLit, TemplateExpr, Test, Trait,
     TryExpr, TupleExpr, TuplePat, TupleType, Type, TypeArgs, TypeDecl, TypeName, UnaryExpr,
-    UpdateExpr, Variant, VariantPat, Visibility, WhileExpr, WildcardPat,
+    UpdateExpr, Variant, VariantPat, Visibility, WhileExpr, WildcardPat, WithStmt,
 };
 pub use node::AstNode;
 pub use support::Children;

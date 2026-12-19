@@ -1,0 +1,84 @@
+fn repeat(count: i32, times: i32) -> i32 { count * times }
+fn one(count: i32) -> i32 { count }
+fn a() -> i32 {
+  with repeat(1)
+  2
+}
+fn b() -> i32 {
+  with one(1)
+  2
+}
+
+----
+fn run(body: fn() -> i32) -> i32 { body() }
+fn given(body: fn(i32) -> i32) -> i32 { body(1) }
+fn a() -> i32 {
+  with given
+  2
+}
+fn b() -> i32 {
+  with x, y = given
+  x + y
+}
+fn c() -> i32 {
+  with x = run
+  x
+}
+----
+fn run(body: fn() -> i32) -> i32 { body() }
+fn a() -> i32 {
+  let x = 1
+  with run
+}
+fn b() -> i32 {
+  with run()
+  1
+}
+fn c() -> i32 {
+  with run { 1 }
+  2
+}
+fn d() -> i32 {
+  with try run
+  1
+}
+fn e() -> i32 {
+  with 1 + 2
+  3
+}
+----
+fn twice(count: i32, body: fn() -> i32) -> i32 { count * body() }
+fn a() -> i32 {
+  with twice(count: 1)
+  2
+}
+fn b() -> i32 {
+  with twice(1)
+  "a"
+}
+fn c(x: i32) -> i32 {
+  with twice(1)
+  if x > 1 { return 2 }
+  1
+}
+fn each(body: fn() -> Unit) -> Unit { body() }
+fn d() -> Unit {
+  for x in [1, 2] {
+    with each
+    if x > 1 { break }
+  }
+}
+----
+effect Log {
+  fn write(text: String) -> Unit
+}
+fn run(body: fn() -> Unit) -> Unit { body() }
+fn a() -> Unit {
+  with run
+  Log.write("a")
+}
+fn keep(body: kept fn() -> Unit) -> fn() -> Unit { body }
+fn b(text: local String) -> fn() -> Unit {
+  with keep
+  let _ = text
+}

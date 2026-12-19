@@ -61,30 +61,39 @@ impl BodyLowering<'_> {
 
     pub(crate) fn block(&mut self, block: &ast::Block) -> ExprId {
         let node = self.node(block);
-        let content = self.scoped(|this| {
-            let mut statements: Vec<_> = block
-                .statements()
-                .map(|statement| this.statement(&statement))
-                .collect();
-            // An assignment at the end is a statement and not the value (EXP-02).
-            let value = match statements.last() {
-                Some(Statement::Expression(last)) => {
-                    let last = *last;
-                    let is_assignment =
-                        matches!(this.expressions[last].content, Expr::Assign { .. });
-                    (!is_assignment).then(|| {
-                        statements.pop();
-                        last
-                    })
-                }
-                _ => None,
-            };
-            Expr::Block {
-                statements: statements.into(),
-                value,
-            }
-        });
+        let statements: Vec<_> = block.statements().collect();
+        let content = self.scoped(|this| this.statements(&statements));
         self.add(content, node)
+    }
+
+    /// Resolves statements and the value at their end. From a `with` on, the statements are one
+    /// call (EXP-51).
+    pub(crate) fn statements(&mut self, statements: &[ast::Statement]) -> Expr {
+        let mut lowered = Vec::new();
+        for (position, statement) in statements.iter().enumerate() {
+            if let ast::Statement::WithStmt(with) = statement {
+                let rest = statements.get(position + 1..).unwrap_or_default();
+                lowered.push(Statement::Expression(self.with(with, rest)));
+                break;
+            }
+            lowered.push(self.statement(statement));
+        }
+        // An assignment at the end is a statement and not the value (EXP-02).
+        let value = match lowered.last() {
+            Some(Statement::Expression(last)) => {
+                let last = *last;
+                let is_assignment = matches!(self.expressions[last].content, Expr::Assign { .. });
+                (!is_assignment).then(|| {
+                    lowered.pop();
+                    last
+                })
+            }
+            _ => None,
+        };
+        Expr::Block {
+            statements: lowered.into(),
+            value,
+        }
     }
 
     fn statement(&mut self, statement: &ast::Statement) -> Statement {
@@ -110,6 +119,8 @@ impl BodyLowering<'_> {
                     this.optional_expr(defer.value().as_ref(), node)
                 }))
             }
+            // `statements` passes the rest of the block, so this one is the last.
+            ast::Statement::WithStmt(with) => Statement::Expression(self.with(with, &[])),
             ast::Statement::Assignment(assignment) => {
                 Statement::Expression(self.assignment(assignment))
             }
@@ -254,7 +265,7 @@ impl BodyLowering<'_> {
         })
     }
 
-    // [EXP-21], [EXP-22], [EXP-36], [EXP-50]
+    // [EXP-21], [EXP-22], [EXP-36], [EXP-50], [EXP-51]
     fn jump(&mut self, jump: Expr, word: &str, node: NodeId) -> Expr {
         let (rule, what) = match self.surroundings.last() {
             Some(Surrounding::Loop) => return jump,
@@ -263,6 +274,7 @@ impl BodyLowering<'_> {
             Some(Surrounding::BlockAfterCall) => {
                 (SpecRule::EXP_50, "cannot leave the block after a call")
             }
+            Some(Surrounding::With) => (SpecRule::EXP_51, "cannot leave the code after `with`"),
             Some(Surrounding::Clause | Surrounding::ReturnClause) => {
                 (SpecRule::EXP_22, "cannot leave a handler clause")
             }
@@ -271,7 +283,7 @@ impl BodyLowering<'_> {
         Expr::Error(self.base.error(rule, node, format!("`{word}` {what}")))
     }
 
-    // [EXP-22], [EXP-36], [EXP-50]
+    // [EXP-22], [EXP-36], [EXP-50], [EXP-51]
     fn check_return(&mut self, node: NodeId) {
         let around = self.surroundings.iter().rev();
         let mut around = around.filter(|surrounding| **surrounding != Surrounding::Loop);
@@ -283,6 +295,10 @@ impl BodyLowering<'_> {
             Some(Surrounding::BlockAfterCall) => (
                 SpecRule::EXP_50,
                 "cannot leave the block after a call; its last expression is its value",
+            ),
+            Some(Surrounding::With) => (
+                SpecRule::EXP_51,
+                "cannot leave the code after `with`; its last expression is its value",
             ),
             Some(Surrounding::Value) => (
                 SpecRule::EXP_22,

@@ -410,6 +410,9 @@ impl Checker<'_, '_> {
             Because::ClosureResult(ClosureForm::BlockAfterCall) => {
                 report.note("this is the value of the block after the call")
             }
+            Because::ClosureResult(ClosureForm::With) => {
+                report.note("this is the value of the code after `with`")
+            }
             Because::Argument { .. }
             | Because::ClosureParameter
             | Because::Field(_)

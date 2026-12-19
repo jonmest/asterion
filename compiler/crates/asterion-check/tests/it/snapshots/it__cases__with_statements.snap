@@ -1,0 +1,104 @@
+---
+source: crates/asterion-check/tests/it/cases.rs
+expression: "report(include_str!(\"../cases/with_statements.txt\"))"
+---
+fn repeat(count: i32, times: i32) -> i32 { count * times }
+fn one(count: i32) -> i32 { count }
+fn a() -> i32 {
+  with repeat(1)
+  2
+}
+fn b() -> i32 {
+  with one(1)
+  2
+}
+
+=> main:4 error[EXP-51] `with repeat(1)`: `times` of `repeat` is `i32`, not a function, so `with` cannot pass the rest of the block to it (`with` passes the rest of the block as the last argument, a function with the parameters named before `=`, as in `with scope = async.scope`)
+=> main:8 error[EXP-08] `with one(1)`: `one` needs 1 argument, but gets 2 (`with` passes the rest of the block as its last argument)
+
+fn run(body: fn() -> i32) -> i32 { body() }
+fn given(body: fn(i32) -> i32) -> i32 { body(1) }
+fn a() -> i32 {
+  with given
+  2
+}
+fn b() -> i32 {
+  with x, y = given
+  x + y
+}
+fn c() -> i32 {
+  with x = run
+  x
+}
+=> main:4 error[EXP-51] `with given`: `body` of `given` takes 1 parameter, but `with` gives the rest none (`with` passes the rest of the block as the last argument, a function with the parameters named before `=`, as in `with scope = async.scope`)
+=> main:8 error[EXP-51] `with x, y = given`: `body` of `given` takes 1 parameter, but `with` gives the rest 2 parameters (`with` passes the rest of the block as the last argument, a function with the parameters named before `=`, as in `with scope = async.scope`)
+=> main:12 error[EXP-51] `with x = run`: `body` of `run` takes no parameters, but `with` gives the rest 1 parameter (`with` passes the rest of the block as the last argument, a function with the parameters named before `=`, as in `with scope = async.scope`)
+
+fn run(body: fn() -> i32) -> i32 { body() }
+fn a() -> i32 {
+  let x = 1
+  with run
+}
+fn b() -> i32 {
+  with run()
+  1
+}
+fn c() -> i32 {
+  with run { 1 }
+  2
+}
+fn d() -> i32 {
+  with try run
+  1
+}
+fn e() -> i32 {
+  with 1 + 2
+  3
+}
+=> main:4 error[EXP-51] `with run`: `with` passes the rest of its block to the call, but nothing follows it
+=> main:7 error[EXP-51] `run()`: leave out the empty `()`, because `with f` says the same as `with f()`
+=> main:11 error[EXP-51] `run { 1 }`: the call after `with` cannot have a block, because the rest of the block is its block
+=> main:15 error[EXP-51] `try run`: `try` cannot follow `with`; put the `with` statements in a block or a function, and use `try` on that
+=> main:19 error[EXP-51] `1 + 2`: `with` takes a call or the name of a function, as in `with f(a)` or `with f`
+
+fn twice(count: i32, body: fn() -> i32) -> i32 { count * body() }
+fn a() -> i32 {
+  with twice(count: 1)
+  2
+}
+fn b() -> i32 {
+  with twice(1)
+  "a"
+}
+fn c(x: i32) -> i32 {
+  with twice(1)
+  if x > 1 { return 2 }
+  1
+}
+fn each(body: fn() -> Unit) -> Unit { body() }
+fn d() -> Unit {
+  for x in [1, 2] {
+    with each
+    if x > 1 { break }
+  }
+}
+=> main:3 error[EXP-51] `twice(count: 1)`: the rest of the block is an argument without a name, so it cannot follow an argument with one
+=> main:8 error[TYP-15] `"a"`: this should be `i32`, but is `String` (this is the value of the code after `with`)
+=> main:12 error[EXP-51] `return 2`: `return` cannot leave the code after `with`; its last expression is its value
+=> main:19 error[EXP-51] `break`: `break` cannot leave the code after `with`
+
+effect Log {
+  fn write(text: String) -> Unit
+}
+fn run(body: fn() -> Unit) -> Unit { body() }
+fn a() -> Unit {
+  with run
+  Log.write("a")
+}
+fn keep(body: kept fn() -> Unit) -> fn() -> Unit { body }
+fn b(text: local String) -> fn() -> Unit {
+  with keep
+  let _ = text
+}
+=> main:7 error[EFF-06] `Log.write("a")`: `write` can use the effect `Log`, but the code after `with` should not (handle the effect with `handle`)
+=> main:11 error[MODE-05] `with keep`: the code after `with` uses `text`, which is `local`, so it cannot be passed to a parameter that may keep it

@@ -38,6 +38,8 @@ pub(crate) enum Limit {
     Closure,
     /// The same for a block after a call (EXP-50).
     BlockAfterCall,
+    /// The same for the code after `with` (EXP-51).
+    With,
     /// A top-level value has none.
     Constant,
     /// The condition of an arm has none.
@@ -351,6 +353,11 @@ impl Checker<'_, '_> {
             Limit::BlockAfterCall => (
                 SpecRule::EFF_06,
                 "the block after the call should not".to_owned(),
+                handle.to_owned(),
+            ),
+            Limit::With => (
+                SpecRule::EFF_06,
+                "the code after `with` should not".to_owned(),
                 handle.to_owned(),
             ),
             Limit::Value => (

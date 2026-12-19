@@ -5,7 +5,7 @@ use asterion_spec::SpecRule;
 use super::expressions::{self, Shape, Value};
 use super::{SEMICOLON, patterns, types};
 use crate::SyntaxKind;
-use crate::parser::{Completed, Context, NameCase, Parser};
+use crate::parser::{Completed, Context, NameCase, Parser, Spacing};
 
 /// What [`body`] found.
 #[derive(Debug, Clone, Copy)]
@@ -67,9 +67,82 @@ pub(super) fn statement(p: &mut Parser<'_>) {
         p.bump();
         expressions::expr(p);
         defer.complete(p, SyntaxKind::DeferStmt);
+    } else if p.at(SyntaxKind::WithKw) && !p.at_recovered_keyword() {
+        with_statement(p);
     } else if let Some(Body::Value(value)) = body(p) {
         value.precede(p).complete(p, SyntaxKind::ExprStmt);
     }
+}
+
+/// Reads `with f(a)` or `with x, y = f(a)`, which passes the rest of the block to the call
+/// (EXP-51). What may follow `with` is checked later, where the call is lowered.
+fn with_statement(p: &mut Parser<'_>) {
+    let statement = p.start();
+    p.bump();
+    if has_parameters(p, 0) {
+        loop {
+            let param = p.start();
+            patterns::pattern(p);
+            if p.at(SyntaxKind::Colon) {
+                types::annotation(p);
+            }
+            param.complete(p, SyntaxKind::ClosureParam);
+            if !p.eat(SyntaxKind::Comma) {
+                break;
+            }
+        }
+        p.expect(SyntaxKind::Eq);
+    }
+    expressions::expr(p);
+    statement.complete(p, SyntaxKind::WithStmt);
+}
+
+/// Whether a `with` before the token `start` ahead names parameters, because a `=` follows on its
+/// line outside of brackets.
+fn has_parameters(p: &Parser<'_>, start: usize) -> bool {
+    let mut depth = 0_usize;
+    let mut ahead = start;
+    loop {
+        let kind = p.nth(ahead);
+        let is_new_line = ahead > start && p.spacing(ahead) == Spacing::NewLine;
+        if kind == SyntaxKind::EndOfFile || depth == 0 && is_new_line {
+            return false;
+        }
+        if depth == 0 && kind == SyntaxKind::Eq {
+            return true;
+        }
+        if depth == 0 && kind == SyntaxKind::Semicolon {
+            return false;
+        }
+        if matches!(
+            kind,
+            SyntaxKind::LParen | SyntaxKind::LBracket | SyntaxKind::LBrace
+        ) {
+            depth += 1;
+        } else if matches!(
+            kind,
+            SyntaxKind::RParen | SyntaxKind::RBracket | SyntaxKind::RBrace
+        ) {
+            let Some(outer) = depth.checked_sub(1) else {
+                return false;
+            };
+            depth = outer;
+        }
+        ahead += 1;
+    }
+}
+
+/// Whether the `with` at the start of a line goes on with a record update, because a field
+/// follows it, as in `with total: 5`, `with total,` or `with total }` (GRM-01). A `with` statement
+/// is never followed by that: its parameters end with `=`, and it needs a statement after it.
+pub(super) fn continues_update(p: &Parser<'_>) -> bool {
+    p.at(SyntaxKind::WithKw)
+        && p.nth(1) == SyntaxKind::LowerIdent
+        && matches!(
+            p.nth(2),
+            SyntaxKind::Colon | SyntaxKind::Comma | SyntaxKind::RBrace
+        )
+        && !has_parameters(p, 1)
 }
 
 fn let_statement(p: &mut Parser<'_>) {

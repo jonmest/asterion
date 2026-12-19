@@ -36,6 +36,32 @@
   - Between `if`, `while`, `match`, `handle`, or `in` and their `{`, a block never follows a call (`[GRM-13]`): `if ready(x) { a }` runs `a` when `ready(x)` is true.
   - The block is an argument without a name, so it SHALL NOT follow an argument with a name (`[EXP-08]`).
   - The block follows every rule of a closure: what it may use from outside (`[MODE-20]`), `local` and `kept` (`[MODE-41]`), and its effects, which the type of the function's parameter allows and passes on to the caller. Its value is its last expression. `return`, `break`, and `continue` SHALL NOT leave it, because they would look as if they left the function or loop around the call (`[EXP-22]`). `?` and `Fail` leave it as from any closure.
+- **[EXP-51]** **`with`:** **Proposed by Claude, not yet accepted by the owner.** `with` at the start of a statement passes the rest of its block to a call, so that functions that each take a block, such as handlers, do not nest one inside the other. `with f(a)` followed by the statements `rest` up to the end of the block means `f(a) { rest }` (`[EXP-50]`). With names of parameters before `=`, the rest becomes a closure with these parameters: `with x = f(a)` means `f(a, fn(x) { rest })`, and `with x, y = f(a)` means `f(a, fn(x, y) { rest })`. A parameter is a pattern and may have a type, as in a closure (`[EXP-26]`): `with (key, value): (String, i32) = f(a)` has one parameter, a tuple.
+  ```ml
+  fn main() -> Unit does Store, Requests, Async, Http {
+    with storage.with_file_notes(folder)
+    with routes.with_requests
+    with scope = async.scope
+    http.serve(address(), answer)
+  }
+  // means
+  fn main() -> Unit does Store, Requests, Async, Http {
+    storage.with_file_notes(folder) {
+      routes.with_requests {
+        async.scope(fn(scope) {
+          http.serve(address(), answer)
+        })
+      }
+    }
+  }
+  ```
+  - It is only another way to write the nested form, and it means exactly the same: the types, the effects, the modes, and the order of evaluation are those of the nested form. The call is the last statement of the block, so its value is the value of the block, and the value of the rest is its last expression, which the call gets from the closure.
+  - What follows `with` (and `=`) SHALL be a call with its arguments in parentheses or a function named by a name, alone or after `.`, as before a block (`[EXP-50]`): `with f(a)`, `with f`, `with lock.alone`, `with Ui.section`. `with f()` is a compile-time error, because `with f` says the same. The rest is an argument without a name, so it SHALL NOT follow an argument with a name (`[EXP-08]`). The call SHALL NOT have a block after it, because the rest is its block. Anything else after `with`, such as `with try f(a)` or `with x + 1`, is a compile-time error. To handle a failure of the whole rest, put the `with` statements in a block or a function, and use `try` on it.
+  - A `with` SHALL have at least one statement after it in its block. Otherwise it is a compile-time error, because it would pass nothing to the call.
+  - The rest follows every rule of a block after a call (`[EXP-50]`), also with parameters: `return`, `break`, and `continue` SHALL NOT leave it, because they would look as if they left the function or loop around the `with`. `?` and `Fail` leave it as from any closure.
+  - A `with` may be in any block with statements: the body of a function or test, a branch, a loop, a closure, a block after a call, and the rest of another `with`. A `defer` before a `with` belongs to the block around it, and runs after the call has ended (`[EXP-34]`). A `defer` after a `with` belongs to the rest, and runs when the rest ends, while the function that was called still runs.
+  - A message about the call, such as a function that takes no function as its last parameter, or a function whose last parameter takes another number of parameters than `with` gives, names the line of the `with`. A message about the rest names the line in the rest.
+  - The formatter keeps each form as it is written; it never turns one into the other.
 
 ## 4. Pattern Matching & Exhaustiveness
 - **[EXP-12]** `match scrutinee { pat1 => expr1, pat2 => expr2 }` evaluates arms top-to-bottom and executes the first matching arm.

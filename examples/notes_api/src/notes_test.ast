@@ -101,18 +101,16 @@ fn with_table[T](
   table: Array[FakeRoute],
   body: fn() -> T does (Store, Requests, Changes, Http, HttpParts, Async),
 ) -> T {
-  with_clock(1000) {
-    async.simulate {
-      storage.with_memory_notes([]) {
-        routes.with_requests {
-          async.scope(fn(scope) {
-            let changes: Publisher[Versioned[Change]] = scope.publisher()
-            routes.publishing(changes) { without_parts { with_fake_http(table) { body() } } }
-          })
-        }
-      }
-    }
-  }
+  with with_clock(1000)
+  with async.simulate
+  with storage.with_memory_notes([])
+  with routes.with_requests
+  with scope = async.scope
+  let changes: Publisher[Versioned[Change]] = scope.publisher()
+  with routes.publishing(changes)
+  with without_parts
+  with with_fake_http(table)
+  body()
 }
 
 /// Runs `body` against the service with notes in memory and no other server.

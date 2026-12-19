@@ -374,6 +374,8 @@ pub enum SyntaxKind {
     WhileExpr,
     /// A node.
     WildcardPat,
+    /// A node.
+    WithStmt,
 }
 
 /// All kinds in order, with the words that describe them.
@@ -563,6 +565,7 @@ pub(crate) const KINDS: &[(SyntaxKind, &str)] = &[
     (SyntaxKind::Visibility, "code"),
     (SyntaxKind::WhileExpr, "code"),
     (SyntaxKind::WildcardPat, "code"),
+    (SyntaxKind::WithStmt, "code"),
 ];
 
 /// Keywords, sorted by text.

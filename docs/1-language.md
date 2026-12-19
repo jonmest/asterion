@@ -248,6 +248,19 @@ missing.unwrap_or_else(fn() { 6 * 7 })   // 42
 missing.unwrap_or_else { 6 * 7 }   // the same
 ```
 
+Functions that each take a block, such as handlers, nest one inside the other, and the code drifts to the right. `with` at the start of a statement passes the rest of the block to a call instead, as the block after it: `with f(a)` followed by more lines means `f(a) { more lines }`. Names before `=` are the parameters of that block, so `with scope = async.scope` means `async.scope(fn(scope) { ... })`. It is only a way of writing: the two forms mean the same, and the rest still cannot `return` from the function around it. A `with` needs lines after it in its block. This is `main` of `examples/notes_api`:
+
+```ml
+fn main() -> Unit does Http, Async, Console, Files {
+  with storage.with_file_notes(folder)
+  with routes.with_requests
+  with scope = async.scope
+  let changes: Publisher[Versioned[Change]] = scope.publisher()
+  with routes.publishing(changes)
+  http.serve(address(), answer)
+}
+```
+
 `Map` keeps values by key, and `Set` keeps different values in order:
 
 ```ml

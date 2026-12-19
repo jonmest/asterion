@@ -7,6 +7,7 @@ use asterion_spec::SpecRule;
 
 use crate::checked::Use;
 use crate::checker::Checker;
+use crate::code::closures;
 use crate::types::mismatch::{Because, Want};
 use crate::types::modes;
 use crate::types::ty::{Function, Ty, TyId};
@@ -331,11 +332,11 @@ impl Checker<'_, '_> {
             let extra = arguments.get(expected.saturating_sub(taken));
             let node = extra.map_or(self.node(call), |argument| argument.node);
             let mut report = Report::new(SpecRule::EXP_08, self.place(node), message);
-            if arguments
+            let last = arguments
                 .last()
-                .is_some_and(|last| self.is_block(last.value))
-            {
-                report = report.note("the block after the call is its last argument");
+                .and_then(|last| self.block_form(last.value));
+            if let Some(note) = last.and_then(closures::last_argument_note) {
+                report = report.note(note);
             }
             self.report(report);
             return None;

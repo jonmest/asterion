@@ -36,7 +36,6 @@ const CONTINUES_LINE: TokenSet = TokenSet::new(&[
     SyntaxKind::DotDot,
     SyntaxKind::DotDotEq,
     SyntaxKind::ElseKw,
-    SyntaxKind::WithKw,
     SyntaxKind::DoesKw,
     SyntaxKind::DerivingKw,
 ]);

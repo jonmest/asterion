@@ -412,6 +412,8 @@ pub enum ClosureForm {
     Fn,
     /// `{ b }` after a call, which passes it as the last argument (EXP-50).
     BlockAfterCall,
+    /// The code after `with` in its block, which `with` passes as the last argument (EXP-51).
+    With,
 }
 
 /// `b: T` in front of the code of a closure.

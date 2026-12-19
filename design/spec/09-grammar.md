@@ -8,8 +8,8 @@ Notation: `"x"` is a literal token, `[ a ]` is optional, `{ a }` is zero or more
 - **[GRM-01]** Statements end at a newline or `;`. A newline does **not** end a statement when any of these holds:
   - The innermost brackets around it are `( )`, `[ ]`, or the `{ }` of a record or record update.
   - The line is unfinished: its last token cannot end an expression, such as an operator, `,`, `=`, `=>`, `->`, or an opening bracket.
-  - The next line starts with `|>`, `->`, `.`, `+`, `*`, `/`, `%`, `&&`, `||`, `==`, `!=`, `<`, `<=`, `>`, `>=`, `..`, `..=`, `else`, `with`, `does`, or `deriving`.
-- **[GRM-02]** A line starting with `-`, `(`, `[`, `{`, or `?` begins a new statement, because each of these can start an expression. To split a long expression at `-`, put the operator at the end of the line.
+  - The next line starts with `|>`, `->`, `.`, `+`, `*`, `/`, `%`, `&&`, `||`, `==`, `!=`, `<`, `<=`, `>`, `>=`, `..`, `..=`, `else`, `does`, or `deriving`. It also does not end when the next line starts with the `with` of an import, or with `with`, a lower-case name, and `:`, `,`, or `}`, and no `=` follows on that line outside of brackets. These go on with the fields of a record update (`[EXP-23]`); a `with` statement always has a `=` after its parameters, and a statement after it.
+- **[GRM-02]** A line starting with `-`, `(`, `[`, `{`, or `?` begins a new statement, because each of these can start an expression. A line in a block starting with `with` begins a new statement too (`[EXP-51]`), unless `[GRM-01]` makes it go on with a record update. To split a long expression at `-`, put the operator at the end of the line.
 - **[GRM-03]** A line starting with `|` continues the previous line inside a sum type declaration or a pattern.
 - **[GRM-04]** Match arms, handler clauses, and the signatures inside `effect`, `trait`, and `extern` are separated by a newline, `,`, or `;`. Record fields and arguments are separated by `,`.
 
@@ -68,6 +68,7 @@ effect_ref  = type_name [ type_args ] ;
 block       = "{" { statement separator } [ statement ] "}" ;
 statement   = "let" ( "mut" lower | pattern ) [ ":" type ] "=" expr
             | "defer" expr
+            | "with" [ closure_param { "," closure_param } "=" ] expr
             | body ;
 body        = assignment | expr ;
 assignment  = lower { "." lower | "." digits | "[" expr "]" } "=" expr ;

@@ -38,6 +38,7 @@ pub(super) fn block_or_update(p: &mut Parser<'_>) -> Completed {
     p.bump();
     let is_statement = p.at(SyntaxKind::LetKw)
         || p.at(SyntaxKind::DeferKw)
+        || p.at(SyntaxKind::WithKw)
         || p.at(SyntaxKind::RBrace)
         || p.at_declaration();
     if !is_statement && first_is_base(p) {
@@ -54,7 +55,9 @@ pub(super) fn block_or_update(p: &mut Parser<'_>) -> Completed {
 fn first_is_base(p: &mut Parser<'_>) -> bool {
     p.within(Context::BLOCK, |p| {
         let body = statements::body(p);
-        if p.at(SyntaxKind::WithKw) {
+        // A `with` at the start of a line starts a statement, unless a field follows it (GRM-01,
+        // GRM-02, EXP-51).
+        if p.continues_with(SyntaxKind::WithKw) || statements::continues_update(p) {
             if !matches!(body, Some(statements::Body::Value(_))) {
                 p.error(SpecRule::GRM_21, "expected a record before `with`");
             }

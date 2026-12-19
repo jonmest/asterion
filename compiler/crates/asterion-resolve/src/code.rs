@@ -8,3 +8,4 @@ pub(crate) mod paths;
 pub(crate) mod pattern_tree;
 pub(crate) mod patterns;
 pub(crate) mod tree;
+pub(crate) mod with;

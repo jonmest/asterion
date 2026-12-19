@@ -1,7 +1,7 @@
 //! The reports about `local` values that would be kept.
 
 use asterion_diag::{Location, Report};
-use asterion_resolve::{Expr, ExprId, LocalId, SignatureKind, TypeRef};
+use asterion_resolve::{ClosureForm, Expr, ExprId, LocalId, SignatureKind, TypeRef};
 use asterion_span::UnorderedSet;
 use asterion_spec::SpecRule;
 
@@ -90,10 +90,10 @@ impl Checker<'_, '_> {
 
     fn kept(&self, Problem { limit, how }: Problem) -> Report {
         let name = self.variable_name(limit.variable);
-        let closure = if self.is_block_at(limit.node) {
-            "the block after the call"
-        } else {
-            "this closure"
+        let closure = match self.block_form_at(limit.node) {
+            Some(ClosureForm::BlockAfterCall) => "the block after the call",
+            Some(ClosureForm::With) => "the code after `with`",
+            Some(ClosureForm::Fn) | None => "this closure",
         };
         let what = match limit.reason {
             Reason::Parameter => format!("`{name}` is `local`"),

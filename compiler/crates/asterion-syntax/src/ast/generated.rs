@@ -2736,6 +2736,35 @@ impl AstNode for WildcardPat {
     }
 }
 
+/// A `WithStmt` node.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct WithStmt {
+    syntax: SyntaxNode,
+}
+
+impl AstNode for WithStmt {
+    fn cast(syntax: SyntaxNode) -> Option<Self> {
+        (syntax.kind() == SyntaxKind::WithStmt).then_some(Self { syntax })
+    }
+
+    fn syntax(&self) -> &SyntaxNode {
+        &self.syntax
+    }
+}
+
+impl WithStmt {
+    /// The params, if present.
+    #[must_use]
+    pub fn params(&self) -> Children<ClosureParam> {
+        support::children(&self.syntax)
+    }
+    /// The value, if present.
+    #[must_use]
+    pub fn value(&self) -> Option<Expr> {
+        support::child(&self.syntax, 0)
+    }
+}
+
 /// One of several kinds of nodes.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Expr {
@@ -2967,6 +2996,8 @@ pub enum Statement {
     LetStmt(LetStmt),
     /// A `DeferStmt` node.
     DeferStmt(DeferStmt),
+    /// A `WithStmt` node.
+    WithStmt(WithStmt),
     /// A `Assignment` node.
     Assignment(Assignment),
     /// A `ExprStmt` node.
@@ -2978,6 +3009,7 @@ impl AstNode for Statement {
         None
             .or_else(|| LetStmt::cast(syntax.clone()).map(Self::LetStmt))
             .or_else(|| DeferStmt::cast(syntax.clone()).map(Self::DeferStmt))
+            .or_else(|| WithStmt::cast(syntax.clone()).map(Self::WithStmt))
             .or_else(|| Assignment::cast(syntax.clone()).map(Self::Assignment))
             .or_else(|| ExprStmt::cast(syntax.clone()).map(Self::ExprStmt))
     }
@@ -2986,6 +3018,7 @@ impl AstNode for Statement {
         match self {
             Self::LetStmt(node) => node.syntax(),
             Self::DeferStmt(node) => node.syntax(),
+            Self::WithStmt(node) => node.syntax(),
             Self::Assignment(node) => node.syntax(),
             Self::ExprStmt(node) => node.syntax(),
         }
