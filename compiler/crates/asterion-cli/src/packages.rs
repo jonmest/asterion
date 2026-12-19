@@ -1,5 +1,6 @@
 //! The packages of a program: what their files say, and where they are.
 
+pub(crate) mod editor;
 pub(crate) mod git;
 pub(crate) mod layers;
 pub(crate) mod lock;

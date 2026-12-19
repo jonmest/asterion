@@ -20,7 +20,7 @@ Core ──────────────────►   asterion-js: tu
 messages from every step ►  asterion-render: shows them in the terminal
 ```
 
-`asterion run` runs all steps, and then the program with Node. `asterion test` runs its tests instead. `asterion build` writes the JavaScript into the folder `dist`, where a page can load it, and a file `build.json` that says what went into the build and what the program can do. `asterion dev` builds a page, serves it, and builds it again after each change. `asterion new` and `asterion init` make a new package. `asterion fmt` formats code, `asterion audit` lists what the dependencies of a program can do and whether the program reaches their foreign code, and `asterion publish --check` and `asterion update` compare two states of a package. The commands for packages are in `asterion-cli`, which also reads `asterion.toml` and fetches dependencies.
+`asterion run` runs all steps, and then the program with Node. `asterion test` runs its tests instead. `asterion build` writes the JavaScript into the folder `dist`, where a page can load it, and a file `build.json` that says what went into the build and what the program can do. `asterion dev` builds a page, serves it, and builds it again after each change. `asterion lsp` is the language server, which shows the messages, types, and declarations in an editor. `asterion new` and `asterion init` make a new package. `asterion fmt` formats code, `asterion audit` lists what the dependencies of a program can do and whether the program reaches their foreign code, and `asterion publish --check` and `asterion update` compare two states of a package. The commands for packages are in `asterion-cli`, which also reads `asterion.toml` and fetches dependencies.
 
 We will follow this line through the steps:
 
@@ -232,6 +232,7 @@ This crate sees only Core. Machine code will start from Core as well, so nothing
 | `asterion-diag` | What a message consists of: a rule, a place, a text, and hints |
 | `asterion-render` | Shows messages in color, or as data for other programs |
 | `asterion-fmt` | The formatter |
+| `asterion-lsp` | The language server. It speaks the Language Server Protocol over the streams that `asterion lsp` gives it, and gets the files from there as well. After a change, it compiles the package again with `asterion_compile::analyze`, which also makes an `Index`: the type and the declaration at each place of the code ([decision 0025](../design/decisions/0025-a-language-server.md)) |
 | `asterion-cli` | The `asterion` command |
 | `xtask` | Our own checks of the repository. It is not part of the compiler |
 

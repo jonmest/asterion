@@ -5,6 +5,7 @@ mod dev;
 mod foreign;
 pub(crate) mod helpers;
 mod layers;
+mod lsp;
 mod new;
 mod programs;
 mod trust;

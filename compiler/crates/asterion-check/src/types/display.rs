@@ -51,6 +51,18 @@ impl Lookup for Types {
     }
 }
 
+/// A type as messages write it, in the code of a declaration with the type parameters `generics`.
+/// A type that the checker could not find out is `_`.
+#[must_use]
+pub fn type_text(context: Context<'_>, generics: &[Generic], types: &Types, ty: TyId) -> String {
+    let writer = Writer {
+        context,
+        generics,
+        types,
+    };
+    writer.text(ty)
+}
+
 /// Writes types as text.
 pub(crate) struct Writer<'program, 'types, T> {
     pub(crate) context: Context<'program>,

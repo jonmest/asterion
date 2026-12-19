@@ -15,6 +15,7 @@ use asterion_span::{FileId, ItemId, Symbol, SymbolTable};
 use crate::files::{Dependency, File, Origin, Used};
 use crate::project::checking::{self, FindChecked, Known};
 use crate::project::declarations::Resolution;
+use crate::project::index::{self, Index};
 use crate::project::reuse::{self, Reuse};
 use crate::project::{Prepared, Resolved};
 use crate::surface::{Surface, View};
@@ -66,10 +67,12 @@ impl Project<'_> {
     /// Runs all steps after parsing. Adds problems to `found`, and returns the program if none of
     /// them is an error. What `library` found out about the standard library alone is used where
     /// the program cannot change it.
+    /// With `index`, also fills it with what is at each place of the code.
     pub(crate) fn compile(
         &self,
         library: &Prepared,
         found: &mut Vec<Diagnostics>,
+        index: Option<&mut Index>,
     ) -> Option<Compiled> {
         let modules = self.modules();
         let tree = |file| &self.file(file).tree;
@@ -99,6 +102,9 @@ impl Project<'_> {
             Reuse::Again => checking::check_code(known, &declarations, found),
         };
         let checked = |item| checked.get(&item).or_else(|| library.checked.get(&item));
+        if let Some(index) = index {
+            *index = index::build(self, known, &own, &checked);
+        }
         let whole = Whole {
             known,
             modules: &modules,

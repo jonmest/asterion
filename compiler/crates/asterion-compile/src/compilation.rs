@@ -8,7 +8,7 @@ use asterion_resolve::{PackageId, SourceMap};
 use asterion_span::{Anchor, FileId, SourceFiles, Span, SymbolTable, TextSize, UnorderedMap};
 
 use crate::files::{File, Origin, Package, Source};
-use crate::project::{Link, Prepared, Project};
+use crate::project::{Index, Link, Prepared, Project};
 use crate::surface::Surface;
 use crate::trust::Audited;
 
@@ -108,6 +108,8 @@ pub struct Compilation {
     pub diagnostics: Vec<Diagnostic>,
     /// The files that the diagnostics refer to.
     pub files: SourceFiles,
+    /// What is at each place of the code. Only [`analyze`] fills it.
+    pub index: Index,
     maps: UnorderedMap<FileId, SourceMap>,
     /// The path of the module in each file, such as `ui/page`.
     modules: UnorderedMap<FileId, String>,
@@ -207,6 +209,26 @@ pub fn library() -> impl Iterator<Item = (&'static str, &'static str)> {
 /// that it needs.
 #[must_use]
 pub fn compile_packages(library: &Library, packages: Vec<Package>) -> Compilation {
+    run(library, packages, Wanted::Program)
+}
+
+/// Compiles a program as [`compile_packages`] does, and also finds out what is at each place of
+/// its code, for an editor.
+#[must_use]
+pub fn analyze(library: &Library, packages: Vec<Package>) -> Compilation {
+    run(library, packages, Wanted::Index)
+}
+
+/// What a compilation is for.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Wanted {
+    /// The program and its problems.
+    Program,
+    /// Also its [`Index`].
+    Index,
+}
+
+fn run(library: &Library, packages: Vec<Package>, wanted: Wanted) -> Compilation {
     let symbols = library.symbols.clone();
     let mut compilation = Compilation {
         files: library.files.clone(),
@@ -225,12 +247,15 @@ pub fn compile_packages(library: &Library, packages: Vec<Package>) -> Compilatio
     });
     let mut found = vec![syntax];
     if let Some((prepared, Ok(project))) = parsed {
-        if let Some(compiled) = project.compile(prepared, &mut found) {
+        let mut index = Index::default();
+        let wanted = (wanted == Wanted::Index).then_some(&mut index);
+        if let Some(compiled) = project.compile(prepared, &mut found, wanted) {
             compilation.program = Some(compiled.program);
             compilation.surface = Some(compiled.surface);
             compilation.audit = compiled.audit;
             compilation.effects = compiled.effects;
         }
+        compilation.index = index;
         let modules = project.modules();
         for file in project.files() {
             compilation.maps.insert(file.id, file.map.clone());

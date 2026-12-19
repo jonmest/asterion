@@ -1,0 +1,38 @@
+//! What the server gets from the program that starts it: the files on the disk. The server reads
+//! no file itself (STD-12).
+
+use std::path::{Path, PathBuf};
+
+use asterion_compile::Package;
+
+/// Reads the packages of a program from the disk.
+pub trait Host {
+    /// The packages of the program that the file at `path` belongs to, with its test files: its
+    /// own package first, and then those that it needs (PKG-01). The paths of the sources are
+    /// written as [`Host::real_path`] writes them.
+    ///
+    /// # Errors
+    /// If the packages cannot be found or read, with the message that `asterion build` would show.
+    fn packages(&mut self, path: &Path) -> Result<Loaded, Unreadable>;
+
+    /// The path without links and without `.` and `..`, or the path itself if there is no such
+    /// file.
+    fn real_path(&mut self, path: &Path) -> PathBuf;
+}
+
+/// The packages of a program.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Loaded {
+    /// The folder of the package that the file belongs to, or the file itself if it belongs to no
+    /// package. Files with the same folder are analyzed together.
+    pub root: PathBuf,
+    /// The packages, that of the file first.
+    pub packages: Vec<Package>,
+}
+
+/// Why the packages of a file cannot be read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Unreadable {
+    /// The packages or their files are wrong, as the message says.
+    Packages(String),
+}

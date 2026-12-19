@@ -21,10 +21,11 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use asterion_compile::Library;
+use asterion_lsp::Ending;
 use clap::{Arg, ArgAction, ArgMatches, Command, value_parser};
 
 use crate::packages::new::{self, Kind};
-use crate::packages::{update, workspace};
+use crate::packages::{editor, update, workspace};
 use crate::run::Replace;
 
 fn main() -> io::Result<ExitCode> {
@@ -55,6 +56,9 @@ fn main() -> io::Result<ExitCode> {
     }
     if let Some(("dev", arguments)) = matches.subcommand() {
         return dev(arguments);
+    }
+    if let Some(("lsp", _)) = matches.subcommand() {
+        return lsp();
     }
     if let Some(("build", arguments)) = matches.subcommand() {
         return each(
@@ -129,6 +133,18 @@ fn dev(arguments: &ArgMatches) -> io::Result<ExitCode> {
     };
     let (out, err) = (&mut io::stdout().lock(), &mut io::stderr().lock());
     build::dev::run(program_path(arguments), &options, out, err)
+}
+
+/// Runs `asterion lsp`: the language server, which speaks with an editor over the standard input
+/// and output until the editor ends it (PKG-24).
+fn lsp() -> io::Result<ExitCode> {
+    let library = Library::new();
+    let input = io::stdin().lock();
+    let output = &mut io::stdout().lock();
+    match asterion_lsp::serve(input, output, &mut editor::Disk, &library)? {
+        Ending::Asked => Ok(ExitCode::SUCCESS),
+        Ending::Abrupt => Ok(ExitCode::FAILURE),
+    }
 }
 
 /// Where the folder of each package of a workspace is written: where the command writes what it
@@ -227,6 +243,7 @@ fn command() -> Command {
                 ),
         )
         .subcommand(init_command())
+        .subcommand(lsp_command())
         .subcommand(new_command())
         .subcommand(publish_command())
         .subcommand(
@@ -334,6 +351,10 @@ fn dev_command() -> Command {
                 .long("api")
                 .help("A server, such as http://127.0.0.1:8082, for what no file answers"),
         )
+}
+
+fn lsp_command() -> Command {
+    Command::new("lsp").about("Starts the language server, which an editor runs and speaks with")
 }
 
 fn library_flag() -> Arg {

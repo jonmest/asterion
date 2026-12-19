@@ -7,6 +7,8 @@ mod copies;
 #[cfg(test)]
 mod core;
 #[cfg(test)]
+mod index;
+#[cfg(test)]
 mod library;
 #[cfg(test)]
 mod packages;

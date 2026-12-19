@@ -163,7 +163,7 @@ fn shown_path(path: &str, module: &str, origin: Origin) -> String {
 
 /// Code on one line: each line without the spaces around it, and a space between two lines unless
 /// one of them is next to a bracket. A comma before a closing bracket is left out.
-fn one_line(code: &str) -> String {
+pub(crate) fn one_line(code: &str) -> String {
     let mut joined = String::new();
     let lines = code.lines().map(str::trim).filter(|line| !line.is_empty());
     for line in lines {

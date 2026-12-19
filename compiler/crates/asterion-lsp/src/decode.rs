@@ -1,0 +1,271 @@
+//! The messages that the server understands, read from JSON. Only this file looks into JSON that
+//! came from the editor.
+
+use serde_json::{Map, Value};
+
+use crate::text::{Encoding, Position, Range};
+
+/// The number or text that a request is answered with.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum RequestId {
+    Number(i64),
+    Text(String),
+}
+
+/// A message from the editor.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Incoming {
+    Request {
+        id: RequestId,
+        request: Request,
+    },
+    Notification(Notification),
+    /// A request that the server does not know.
+    Unknown {
+        id: RequestId,
+    },
+    /// A message that cannot be understood. A request among them gets an error.
+    Invalid {
+        id: Option<RequestId>,
+        problem: Problem,
+    },
+    /// An answer to a request of the server, which sends none, or a notification that the server
+    /// does not need.
+    Ignored,
+}
+
+/// Why a message cannot be understood.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Problem {
+    /// It is not JSON.
+    NotJson,
+    /// It is JSON, but not a message.
+    NotMessage,
+    /// The parameters of a request lack something.
+    Parameters,
+}
+
+/// A request that the server answers.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Request {
+    Initialize { encoding: Encoding },
+    Shutdown,
+    Hover(At),
+    Definition(At),
+    Symbols { uri: String },
+    Formatting { uri: String },
+}
+
+/// A place in a document.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct At {
+    pub(crate) uri: String,
+    pub(crate) position: Position,
+}
+
+/// A notification that the server acts on.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Notification {
+    Initialized,
+    Exit,
+    Opened { uri: String, text: String },
+    Changed { uri: String, changes: Vec<Change> },
+    Closed { uri: String },
+    Saved { uri: String },
+}
+
+/// A change of a document: its whole text, or the text of a range.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct Change {
+    pub(crate) range: Option<Range>,
+    pub(crate) text: String,
+}
+
+/// Reads a message.
+pub(crate) fn decode(bytes: &[u8]) -> Incoming {
+    let Ok(value) = serde_json::from_slice::<Value>(bytes) else {
+        return invalid(None, Problem::NotJson);
+    };
+    let Some(message) = value.as_object() else {
+        return invalid(None, Problem::NotMessage);
+    };
+    let id = message.get("id").and_then(request_id);
+    let has_id = message.get("id").is_some_and(|id| !id.is_null());
+    let Some(method) = message.get("method").and_then(Value::as_str) else {
+        if has_id && (message.contains_key("result") || message.contains_key("error")) {
+            return Incoming::Ignored;
+        }
+        return invalid(id, Problem::NotMessage);
+    };
+    let empty = Value::Object(Map::new());
+    let params = message.get("params").unwrap_or(&empty);
+    match id {
+        Some(id) => request(id, method, params),
+        None if has_id => invalid(None, Problem::NotMessage),
+        None => notification(method, params).map_or(Incoming::Ignored, Incoming::Notification),
+    }
+}
+
+fn invalid(id: Option<RequestId>, problem: Problem) -> Incoming {
+    Incoming::Invalid { id, problem }
+}
+
+fn request_id(value: &Value) -> Option<RequestId> {
+    match value {
+        Value::Number(number) => number.as_i64().map(RequestId::Number),
+        Value::String(text) => Some(RequestId::Text(text.clone())),
+        Value::Null | Value::Bool(_) | Value::Array(_) | Value::Object(_) => None,
+    }
+}
+
+fn request(id: RequestId, method: &str, params: &Value) -> Incoming {
+    let request = match method {
+        "initialize" => Some(Request::Initialize {
+            encoding: encoding(params),
+        }),
+        "shutdown" => Some(Request::Shutdown),
+        "textDocument/hover" => at(params).map(Request::Hover),
+        "textDocument/definition" => at(params).map(Request::Definition),
+        "textDocument/documentSymbol" => document(params).map(|uri| Request::Symbols { uri }),
+        "textDocument/formatting" => document(params).map(|uri| Request::Formatting { uri }),
+        _ => return Incoming::Unknown { id },
+    };
+    match request {
+        Some(request) => Incoming::Request { id, request },
+        None => invalid(Some(id), Problem::Parameters),
+    }
+}
+
+fn notification(method: &str, params: &Value) -> Option<Notification> {
+    match method {
+        "initialized" => Some(Notification::Initialized),
+        "exit" => Some(Notification::Exit),
+        "textDocument/didOpen" => {
+            let document = params.get("textDocument")?;
+            Some(Notification::Opened {
+                uri: text(document.get("uri"))?,
+                text: text(document.get("text"))?,
+            })
+        }
+        "textDocument/didChange" => {
+            let changes = params.get("contentChanges")?.as_array()?;
+            let changes = changes.iter().map(change).collect::<Option<_>>()?;
+            Some(Notification::Changed {
+                uri: document(params)?,
+                changes,
+            })
+        }
+        "textDocument/didClose" => Some(Notification::Closed {
+            uri: document(params)?,
+        }),
+        "textDocument/didSave" => Some(Notification::Saved {
+            uri: document(params)?,
+        }),
+        _ => None,
+    }
+}
+
+fn change(value: &Value) -> Option<Change> {
+    let range = match value.get("range") {
+        Some(range) => Some(Range {
+            start: position(range.get("start")?)?,
+            end: position(range.get("end")?)?,
+        }),
+        None => None,
+    };
+    Some(Change {
+        range,
+        text: text(value.get("text"))?,
+    })
+}
+
+/// UTF-8 if the editor offers it, as it is what the compiler counts.
+fn encoding(params: &Value) -> Encoding {
+    let offered = params.pointer("/capabilities/general/positionEncodings");
+    let offered = offered.and_then(Value::as_array).into_iter().flatten();
+    let mut offered = offered.filter_map(Value::as_str);
+    if offered.any(|name| name == Encoding::Utf8.name()) {
+        Encoding::Utf8
+    } else {
+        Encoding::Utf16
+    }
+}
+
+fn document(params: &Value) -> Option<String> {
+    text(params.get("textDocument")?.get("uri"))
+}
+
+fn at(params: &Value) -> Option<At> {
+    Some(At {
+        uri: document(params)?,
+        position: position(params.get("position")?)?,
+    })
+}
+
+fn position(value: &Value) -> Option<Position> {
+    let number = |name| {
+        let number = value.get(name)?.as_u64()?;
+        u32::try_from(number).ok()
+    };
+    Some(Position {
+        line: number("line")?,
+        character: number("character")?,
+    })
+}
+
+fn text(value: Option<&Value>) -> Option<String> {
+    value?.as_str().map(str::to_owned)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Incoming, Notification, Problem, Request, RequestId, decode};
+    use crate::text::Encoding;
+
+    #[test]
+    fn requests_and_notifications_are_told_apart() {
+        let initialize = r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":
+            {"capabilities":{"general":{"positionEncodings":["utf-16","utf-8"]}}}}"#;
+        assert_eq!(
+            decode(initialize.as_bytes()),
+            Incoming::Request {
+                id: RequestId::Number(1),
+                request: Request::Initialize {
+                    encoding: Encoding::Utf8
+                }
+            }
+        );
+        let exit = r#"{"jsonrpc":"2.0","method":"exit"}"#;
+        assert_eq!(
+            decode(exit.as_bytes()),
+            Incoming::Notification(Notification::Exit)
+        );
+        let unknown = r#"{"jsonrpc":"2.0","id":"a","method":"textDocument/rename","params":{}}"#;
+        assert_eq!(
+            decode(unknown.as_bytes()),
+            Incoming::Unknown {
+                id: RequestId::Text("a".to_owned())
+            }
+        );
+    }
+
+    #[test]
+    fn broken_messages_are_named() {
+        let problem = |text: &str| match decode(text.as_bytes()) {
+            Incoming::Invalid { problem, .. } => Some(problem),
+            Incoming::Request { .. }
+            | Incoming::Notification(_)
+            | Incoming::Unknown { .. }
+            | Incoming::Ignored => None,
+        };
+        assert_eq!(problem("{"), Some(Problem::NotJson));
+        assert_eq!(problem("[1]"), Some(Problem::NotMessage));
+        assert_eq!(problem(r#"{"id":2}"#), Some(Problem::NotMessage));
+        let hover = r#"{"id":3,"method":"textDocument/hover","params":{"position":{"line":-1}}}"#;
+        assert_eq!(problem(hover), Some(Problem::Parameters));
+        assert_eq!(
+            problem(r#"{"method":"$/cancelRequest","params":{"id":3}}"#),
+            None
+        );
+    }
+}

@@ -346,7 +346,11 @@ fn find(target: &Target<'_>, mode: Mode, err: &mut impl Write) -> io::Result<Opt
 }
 
 /// Reads the source files of the package at `path`. `None` if one of them cannot be read.
-fn sources(path: &Path, files: Files, err: &mut impl Write) -> io::Result<Option<Vec<Source>>> {
+pub(crate) fn sources(
+    path: &Path,
+    files: Files,
+    err: &mut impl Write,
+) -> io::Result<Option<Vec<Source>>> {
     let root = root(path);
     // The modules in `tests/` next to `src/` have paths that start with `tests/`.
     let tests = path.join("tests");

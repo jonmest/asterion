@@ -34,5 +34,6 @@ pub use traits::contents::{Chosen, Contents, Part, Required, Source, contents};
 pub use traits::functions::needs;
 pub use traits::implementations::Implementations;
 pub use traits::search::{Need, path};
+pub use types::display::type_text;
 pub use types::ty::{Associated, Function, Row, Ty, TyId, Types};
 pub use types::unify::VariableId;

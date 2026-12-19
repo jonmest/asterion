@@ -89,6 +89,11 @@ impl SourceFiles {
             text: text.into(),
         }))
     }
+
+    /// All files, in the order in which they were added.
+    pub fn iter(&self) -> impl Iterator<Item = (FileId, &SourceFile)> {
+        self.files.iter().map(|(index, file)| (FileId(index), file))
+    }
 }
 
 impl Index<FileId> for SourceFiles {

@@ -15,6 +15,7 @@ asterion-core = { path = "crates/asterion-core" }
 asterion-diag = { path = "crates/asterion-diag" }
 asterion-fmt = { path = "crates/asterion-fmt" }
 asterion-js = { path = "crates/asterion-js" }
+asterion-lsp = { path = "crates/asterion-lsp" }
 asterion-render = { path = "crates/asterion-render" }
 asterion-resolve = { path = "crates/asterion-resolve" }
 asterion-span = { path = "crates/asterion-span" }

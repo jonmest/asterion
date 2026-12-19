@@ -29,6 +29,7 @@ dependencies = [
  "asterion-diag",
  "asterion-fmt",
  "asterion-js",
+ "asterion-lsp",
  "asterion-render",
  "asterion-span",
  "asterion-spec",
@@ -82,6 +83,17 @@ dependencies = [
  "asterion-core",
  "asterion-span",
  "insta",
+]
+
+[[package]]
+name = "asterion-lsp"
+version = "0.0.0"
+dependencies = [
+ "asterion-compile",
+ "asterion-diag",
+ "asterion-fmt",
+ "asterion-span",
+ "serde_json",
 ]
 
 [[package]]
