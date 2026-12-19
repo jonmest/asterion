@@ -1,0 +1,94 @@
+//! The trading floor page driven against the real exchange and clearing code in one process: no
+//! browser, no network, no fake answers. The page checks its fields with the shared functions,
+//! sends calls through the API, and reloads its live values from the answer.
+
+import exchange_web/app
+import main
+import sim
+import std/http with Http, HttpParts
+import std/remote
+import ui/visit
+
+/// `HttpParts` for code that never answers a request in parts.
+fn without_parts[T, E](body: fn() -> T does (HttpParts, E)) -> T does E {
+  handle body() {
+    HttpParts.listen(_) => panic("nothing is sent in parts")
+    HttpParts.answer(_, _, _) => panic("nothing is sent in parts")
+    HttpParts.send(_) => panic("nothing is sent in parts")
+    HttpParts.write(_, _) => panic("nothing is sent in parts")
+    HttpParts.end(_) => panic("nothing is sent in parts")
+    HttpParts.reply(_) => panic("nothing is sent in parts")
+    HttpParts.stop(_) => panic("nothing is sent in parts")
+  }
+}
+
+/// `Http` for a route that only uses the service's in-process calls.
+fn without_http[T, E](body: fn() -> T does (Http, E)) -> T does E {
+  handle body() {
+    Http.open(_) => panic("the route should not send a request")
+    Http.read(_, _) => panic("the route should not read a stream")
+    Http.close(_) => panic("the route should not close a stream")
+  }
+}
+
+test "the trading floor page validates, submits, and cancels against the real exchange" {
+  let opened = sim.simulated(0, fn() {
+    without_parts(fn() {
+      without_http(fn() {
+        remote.service(fn(request) main.exchange_answer(request), fn() {
+          visit.open(app.app(), "/")
+        })
+      })
+    })
+  })
+  assert(opened.shows("Account: ada"))
+  assert(opened.shows("Cash 100000 (held 0)"))
+  assert(opened.shows("The book is empty."))
+  assert(opened.shows("No trades yet."))
+
+  let refused = sim.simulated(0, fn() {
+    without_parts(fn() {
+      without_http(fn() {
+        remote.service(fn(request) main.exchange_answer(request), fn() {
+          visit.open(app.app(), "/").type_into("Price", "1.234").click("Submit order")
+        })
+      })
+    })
+  })
+  assert(refused.shows("a price has at most two decimal places"))
+  assert(!refused.shows("Order 1:"))
+
+  let submitted = sim.simulated(0, fn() {
+    without_parts(fn() {
+      without_http(fn() {
+        remote.service(fn(request) main.exchange_answer(request), fn() {
+          visit
+            .open(app.app(), "/")
+            .type_into("Price", "1.234")
+            .click("Submit order")
+            .type_into("Price", "10.00")
+            .click("Submit order")
+        })
+      })
+    })
+  })
+  assert(submitted.shows("Order 1: open"))
+  assert(submitted.shows("Best bid 1 at 10"))
+  assert(submitted.shows("Cash 100000 (held 10)"))
+
+  let cancelled = sim.simulated(0, fn() {
+    without_parts(fn() {
+      without_http(fn() {
+        remote.service(fn(request) main.exchange_answer(request), fn() {
+          visit
+            .open(app.app(), "/")
+            .click("Submit order")
+            .click("Cancel")
+        })
+      })
+    })
+  })
+  assert(cancelled.shows("Cancelled order 1"))
+  assert(cancelled.shows("The book is empty."))
+  assert(cancelled.shows("Cash 100000 (held 0)"))
+}

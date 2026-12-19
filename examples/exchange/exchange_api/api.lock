@@ -1,0 +1,29 @@
+# Written by `asterion api accept`. `asterion api check` compares the APIs with it.
+api lib.Exchange at "/api/exchange" version "1"
+  read account(trader: lib.Trader) -> Versioned[lib.AccountView]
+  read book(symbol: lib.Symbol) -> Versioned[lib.BookView]
+  call cancel(id: i32) -> lib.OrderView fails lib.CancelProblem
+  call changes() -> stream Versioned[lib.Change]
+  read orders() -> Versioned[Array[lib.OrderView]]
+  read stats() -> Versioned[lib.Stats]
+  call submit(input: lib.OrderInput) -> lib.OrderView fails lib.OrderProblem
+  read tape() -> Versioned[Array[lib.TradeView]]
+  type lib.AccountView = { cash: Decimal, held_cash: Decimal, positions: Array[lib.PositionView], trader: lib.Trader }
+  type lib.BookLevel = { orders: i32, price: lib.Price, quantity: i32 }
+  type lib.BookView = { asks: Array[lib.BookLevel], bids: Array[lib.BookLevel], symbol: lib.Symbol }
+  type lib.CancelProblem = | ClearingUnavailable(String) | NoOrder { id: i32 } | NotOpen { id: i32, status: lib.OrderStatus }
+  type lib.Change = | AccountUpdated { account: lib.AccountView } | BookUpdated { book: lib.BookView } | OrderUpdated { book: lib.BookView, order: lib.OrderView } | TradeSettled { trade: lib.TradeView } | Traded { book: lib.BookView, trade: lib.TradeView }
+  type lib.ClientId = String checked by lib.client_id 07878ee8ee8303cf
+  type lib.OrderInput = { client_id: lib.ClientId, kind: lib.OrderKind, price: lib.Price, quantity: lib.Quantity, side: lib.Side, symbol: lib.Symbol, trader: lib.Trader }
+  type lib.OrderKind = | AllOrNothing | Resting
+  type lib.OrderProblem = | CannotFill { available: i32, wanted: i32 } | ClearingUnavailable(String) | InsufficientCash { available: Decimal, needed: Decimal } | InsufficientShares { available: i32, needed: i32, symbol: String } | UnknownSymbol { symbol: String } | UnknownTrader { trader: String }
+  type lib.OrderStatus = | Cancelled | Filled | Open
+  type lib.OrderView = { client_id: String, filled: i32, id: i32, kind: lib.OrderKind, price: lib.Price, quantity: i32, side: lib.Side, status: lib.OrderStatus, symbol: lib.Symbol, trader: lib.Trader }
+  type lib.PositionView = { held: i32, shares: i32, symbol: String }
+  type lib.Price = Decimal checked by lib.price 397c58cbb049dfa9
+  type lib.Quantity = i32 checked by lib.quantity 7b7ed4076e274042
+  type lib.Side = | Buy | Sell
+  type lib.Stats = { accounts: i32, open_orders: i32, orders: i32, trades: i32 }
+  type lib.Symbol = String checked by lib.symbol 580ea30872f9d9e8
+  type lib.TradeView = { at_ms: f64, buyer: lib.Trader, buyer_order: i32, id: i32, price: lib.Price, quantity: i32, seller: lib.Trader, seller_order: i32, settled: Bool, symbol: lib.Symbol }
+  type lib.Trader = String checked by lib.trader 4a2d1a408908bcfd

@@ -1,0 +1,85 @@
+//! The clearing house with its ledger in a file.
+//!
+//! Every change is saved with `Files.save_text`, which writes a new file and renames it over the
+//! old one, before the answer is resumed. A crash leaves the old ledger or the new one, never
+//! half of one. One lock keeps two requests from reading the same old ledger while both save.
+
+import clearing_api with Clearing, ClearingProblem
+import clearing_room
+import ledger
+import ledger_file
+import std/async with Async
+import std/files with Files
+
+fn storage_failed(reason: String) -> ClearingProblem {
+  ClearingProblem.StorageFailed { reason }
+}
+
+/// Runs `body` with `Clearing` answered by a ledger that is loaded from `folder/ledger.json` and
+/// saved after every change. The first `fail_settles` settlement calls fail, as in
+/// `clearing_room.memory_with_failures`.
+pub fn persistent[T, E](
+  folder: String,
+  fail_settles: i32,
+  body: fn() -> T does (Clearing, E),
+) -> T does (Files, Async, Fail[String], E) {
+  let loaded = match ledger_file.load(folder) {
+    Ok(found) => found
+    Err(reason) => Fail.raise(reason)
+  }
+  let mut current = loaded
+  let mut failing = fail_settles
+  let saving = async.lock()
+  handle body() {
+    Clearing.hold(order, trader, side, symbol, price, quantity) => {
+      let outcome: Result[Unit, ClearingProblem] = async.alone(saving, fn() {
+        match current.hold(order, trader, side, symbol, price, quantity) {
+          Err(problem) => Err(problem)
+          Ok(next) => match ledger_file.save(folder, next) {
+            Ok(_) => {
+              current = next
+              Ok(())
+            }
+            Err(reason) => Err(storage_failed(reason))
+          }
+        }
+      })
+      resume(outcome)
+    }
+    Clearing.settle(trade) => {
+      let outcome: Result[Unit, ClearingProblem] = async.alone(saving, fn() {
+        if failing > 0 {
+          failing = failing - 1
+          Err(clearing_room.simulated_outage(trade))
+        } else {
+          match current.settle(trade) {
+            Err(problem) => Err(problem)
+            Ok(next) => match ledger_file.save(folder, next) {
+              Ok(_) => {
+                current = next
+                Ok(())
+              }
+              Err(reason) => Err(storage_failed(reason))
+            }
+          }
+        }
+      })
+      resume(outcome)
+    }
+    Clearing.release(order) => {
+      let outcome: Result[Unit, ClearingProblem] = async.alone(saving, fn() {
+        let next = current.release(order)
+        match ledger_file.save(folder, next) {
+          Ok(_) => {
+            current = next
+            Ok(())
+          }
+          Err(reason) => Err(storage_failed(reason))
+        }
+      })
+      resume(outcome)
+    }
+    Clearing.account(trader) => resume(Ok(current.account_view(trader)))
+    Clearing.ledger() => resume(Ok(current.views()))
+  }
+}

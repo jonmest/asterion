@@ -1,0 +1,37 @@
+//! Reading and writing the clearing service's ledger file, with the atomic whole-file save of
+//! `std/files`.
+
+import ledger
+import std/files with Files, FileProblem
+import std/json with DecodeError
+
+fn file_of(folder: String) -> String { "${folder}/ledger.json" }
+
+/// Loads the ledger in `folder`, or the fresh starting ledger when the file does not exist yet.
+/// Corrupt or unreadable content is an error, never silently replaced.
+pub fn load(folder: String) -> Result[ledger.Ledger, String] does Files {
+  let path = file_of(folder)
+  match try Files.read_text(path) {
+    Err(error) => match error.problem {
+      FileProblem.NotFound => Ok(ledger.initial())
+      _ => Err("cannot read `${path}`: ${error.display()}")
+    }
+    Ok(text) => {
+      let decoded: Result[ledger.LedgerFile, DecodeError] = try json.decode_text(text)
+      match decoded {
+        Ok(file) => Ok(ledger.from_file(file))
+        Err(error) => Err("`${path}` is not a ledger file: ${error.display()}")
+      }
+    }
+  }
+}
+
+/// Saves `value` to `folder/ledger.json`, replacing the whole file atomically.
+pub fn save(folder: String, value: ledger.Ledger) -> Result[Unit, String] does Files {
+  let _ = try Files.create_folder(folder)
+  let path = file_of(folder)
+  match try Files.save_text(path, json.encode_text(ledger.to_file(value))) {
+    Ok(_) => Ok(())
+    Err(error) => Err("cannot write `${path}`: ${error.display()}")
+  }
+}

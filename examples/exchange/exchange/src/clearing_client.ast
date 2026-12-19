@@ -1,0 +1,77 @@
+//! A `Clearing` handler that sends each operation to the clearing service over HTTP.
+//!
+//! The operations of `Clearing` declare `Fail[ClearingProblem]`. A problem on the way, such as a
+//! service that is down or an answer that cannot be read, is turned into
+//! `ClearingProblem.Unreachable`, so the engine sees one failure type and can leave a trade
+//! unsettled for the next message to retry.
+
+import clearing_api with Clearing, ClearingProblem
+import exchange_api with AccountView
+import std/async with Async
+import std/http with Http
+import std/remote with CallProblem
+
+/// Runs `body` with every `Clearing` operation sent to the service at `url`.
+pub fn through_http[T, E](
+  url: String,
+  body: fn() -> T does (Clearing, E),
+) -> T does (Http, Async, E) {
+  handle body() {
+    Clearing.hold(order, trader, side, symbol, price, quantity) => {
+      let outcome: Result[Result[Unit, ClearingProblem], CallProblem] = try Clearing.at(url) {
+        let inside: Result[Unit, ClearingProblem] =
+          try Clearing.hold(order, trader, side, symbol, price, quantity)
+        inside
+      }
+      resume(match outcome {
+        Ok(inner) => inner
+        Err(call) => Err(ClearingProblem.Unreachable { reason: "${call}" })
+      })
+    }
+    Clearing.settle(trade) => {
+      let outcome: Result[Result[Unit, ClearingProblem], CallProblem] = try Clearing.at(url) {
+        let inside: Result[Unit, ClearingProblem] = try Clearing.settle(trade)
+        inside
+      }
+      resume(match outcome {
+        Ok(inner) => inner
+        Err(call) => Err(ClearingProblem.Unreachable { reason: "${call}" })
+      })
+    }
+    Clearing.release(order) => {
+      let outcome: Result[Result[Unit, ClearingProblem], CallProblem] = try Clearing.at(url) {
+        let inside: Result[Unit, ClearingProblem] = try Clearing.release(order)
+        inside
+      }
+      resume(match outcome {
+        Ok(inner) => inner
+        Err(call) => Err(ClearingProblem.Unreachable { reason: "${call}" })
+      })
+    }
+    Clearing.account(trader) => {
+      let outcome: Result[Result[AccountView, ClearingProblem], CallProblem] = try Clearing.at(
+        url,
+      ) {
+        let inside: Result[AccountView, ClearingProblem] = try Clearing.account(trader)
+        inside
+      }
+      resume(match outcome {
+        Ok(inner) => inner
+        Err(call) => Err(ClearingProblem.Unreachable { reason: "${call}" })
+      })
+    }
+    Clearing.ledger() => {
+      let outcome: Result[
+        Result[Array[AccountView], ClearingProblem],
+        CallProblem,
+      ] = try Clearing.at(url) {
+        let inside: Result[Array[AccountView], ClearingProblem] = try Clearing.ledger()
+        inside
+      }
+      resume(match outcome {
+        Ok(inner) => inner
+        Err(call) => Err(ClearingProblem.Unreachable { reason: "${call}" })
+      })
+    }
+  }
+}
