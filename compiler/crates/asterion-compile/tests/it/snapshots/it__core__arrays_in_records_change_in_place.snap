@@ -1,0 +1,63 @@
+---
+source: crates/asterion-compile/tests/it/core.rs
+expression: "core(\"\ntype Inner = { items: Array[i32] }\ntype State = { items: Array[i32], count: i32, inner: Inner }\neffect Emit { fn item(n: i32) -> Unit }\nfn grown(n: i32) -> State {\n  let mut state = State { items: [], count: 0, inner: Inner { items: [] } }\n  state = { state with items: state.items.push(n), count: state.count + 1 }\n  state.items = state.items.push(n)\n  state.items[0] = state.items[1]\n  state.inner.items = state.inner.items.push(n)\n  state.count = state.count + 1\n  let inner = state.inner\n  state = { state with items: state.items.push(1), count: state.items[0] }\n  state = { state with items: state.items.push(2), inner }\n  state\n}\nfn collected(body: fn() -> Unit does Emit) -> Array[i32] {\n  let mut state = State { items: [], count: 0, inner: Inner { items: [] } }\n  handle body() {\n    Emit.item(n) => {\n      state = { state with items: state.items.push(n) }\n      resume(())\n    }\n  }\n  state.items\n}\n\")"
+---
+fn grown(#0 n: i32) {
+  let mut #1 state: State = State { items: Array[i32].of(), count: 0i32, inner: Inner { items: Array[i32].of() } }
+  #1 = {
+    let #2 record: State = #1
+    State { items: array_push_owned(#1.items, #0), count: i32.add(#1.count, 1i32), inner: #2.inner }
+  }
+  {
+    let #3 old: State = #1
+    #1 = State { items: array_push_owned(#1.items, #0), count: #3.count, inner: #3.inner }
+  }
+  {
+    let #5 old: State = #1
+    let #4 position: usize = 0usize
+    #1 = State { items: array_with_owned(#5.items, #4, array_element(#1.items, 1usize, "main.ast:9"), "main.ast:9"), count: #5.count, inner: #5.inner }
+  }
+  {
+    let #6 old: State = #1
+    #1 = State { inner: Inner { items: array_push_owned(#1.inner.items, #0) }, items: #6.items, count: #6.count }
+  }
+  {
+    let #7 old: State = #1
+    #1 = State { count: i32.add(#1.count, 1i32), items: #7.items, inner: #7.inner }
+  }
+  let #8 inner: Inner = {
+    array_share(#1.inner.items)
+    #1.inner
+  }
+  #1 = {
+    let #9 record: State = {
+      array_share(#1.items)
+      array_share(#1.inner.items)
+      #1
+    }
+    State { items: push[i32](array_share(#1.items), 1i32), count: array_element(#1.items, 0usize, "main.ast:13"), inner: #9.inner }
+  }
+  #1 = {
+    let #10 record: State = #1
+    State { items: array_push_owned(#1.items, 2i32), inner: #8, count: #10.count }
+  }
+  {
+    array_share(#1.items)
+    array_share(#1.inner.items)
+    #1
+  }
+}
+fn collected(#0 body: fn() -> Unit does Emit) {
+  let mut #1 state: State = State { items: Array[i32].of(), count: 0i32, inner: Inner { items: Array[i32].of() } }
+  handle #0() with #4 {
+    #4 handler: Emit
+      item(#2 n: i32) => {
+        #1 = {
+          let #3 record: State = #1
+          State { items: array_push_owned(#1.items, #2), count: #3.count, inner: #3.inner }
+        }
+        resume(())
+      }
+  }
+  array_share(#1.items)
+}

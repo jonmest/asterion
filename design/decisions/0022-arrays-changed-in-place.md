@@ -56,6 +56,26 @@ copied the array at each operation, because the clause uses `items`. For 20,000 
 
 The same change made `items = items.push(x)` in place where a closure that only reads `items` exists, and it found a mistake: `items[{ items[0] = 5; 0 }]` read the element after the change, because the read of `items` kept the mark while the position changed it. Such a read now goes through `array_share`.
 
+### Arrays in records
+Added on 2026-12-19. State that a loop or a handler keeps in a record copied its arrays at each change:
+
+```ml
+let mut state = State { items: [], count: 0 }
+state = { state with items: state.items.push(x) }
+state.items = state.items.push(x)
+```
+
+Both lines give `state` a new record, and the new record got a copy of the array. The mark now also says that an array in a field can be changed in place:
+- **What is owned:** an array in a field of the record in one of the variables above, or in a field of a record inside it, such as `state.items` or `state.inner.items`. The mark means what it meant: only one place can reach the array. That place is now either a variable or a field of the record in a variable.
+- **When ownership passes:** in a step that gives the variable a new record made from the old one, such as `state = { state with items: state.items.push(x) }`, `state.items = state.items.push(x)`, `state.items[i] = x`, and `state.inner.items = state.inner.items.push(x)`, with `push`, `set`, `concat`, or `items[i] = x`. Each field of the new record is new code, the same field of the old record, or a change of the same field of the old record. The change is made by `array_push_owned` and the others like it, as for a variable. The old record is not the value of the variable any more, and nothing else has it, so the array goes from the old record to the new one. The step keeps the mark only if nothing in it can change the variable, by the same measure as above, and nothing else in it reads the field that it changes, other than the arguments of the change, which run before it: `state.items[0] = state.items[1]` is in place, but `{ state with items: state.items.push(1), count: state.items[0] }` copies. A step that only takes the field over, such as `state.count = state.count + 1`, keeps the mark.
+- **When it is lost:** every other read that can reach a field that is changed in this way gives the array away, as a read of an array variable does: `let copy = state`, `{ state with count: 1 }` into another variable, `match state`, `fn() state`, passing `state` or `state.items` to a function that keeps it, and returning `state`. A read of the field goes through `array_share`. A read of the whole record, or of a record inside it that has the field, first gives each such field to `array_share`. Reading another field, as `state.count`, and giving the field to `len` or `get` keep the mark.
+
+This needs no new built-in function and no change to the runtime, and code that changes no field of a record in this way gets nothing.
+
+Not covered:
+- **An array in a record in an array,** as a stack of open elements: `stack[last] = { stack[last] with children: stack[last].children.push(node) }`. The record in `stack[last]` is reachable through every array that has the same records, such as a copy made by `stack.take(n)` or `let copy = stack`, and the mark of the inner array cannot be removed from all of them when the outer array is given away without going through every element. A sound way: the mark of an inner array names the outer array that holds it (a `WeakMap` instead of the `WeakSet`), and an inner change is in place only if that outer array is the one in the variable and has the mark itself. Giving the outer array away then takes the mark from all inner arrays at once. A read that gives an element away, as `let done = stack[top]`, gives each changed field of it to `array_share`. That needs three more built-in functions with the outer array as an argument, a map instead of the set in the runtime, and a pass over paths through elements. It also needs `stack = stack.take(n)` in place, because the handler in `examples/ui/src/tree.ast` takes the top off the stack at each closing element, and `take` copies the stack and gives the old one away: after that, the next change of the inner array would copy it again. `take` is a function of the library that is not only a call of a built-in function, so it would need a built-in function of its own. Together about twice the code of this step, and a change to the library.
+- **A variant,** as `node = match node { Element(tag, children) => Element(tag, children.push(x)) }`. The pattern gives `children` to a new variable, which gives the array away, as `let a = items` does for a variable.
+
 ## What we did not choose
 - **Only at compile time:** a change happens in place only where the compiler can prove that the array is fresh and nobody has it. That needs the order of all reads and changes through loops, `break`, and handlers, and a variable that gets its array from a call, as in `let mut grid = zeros.to_array()`, could never be changed in place, because nothing says that the result is fresh. The mark gets both with less code: the compiler only finds the reads that give the array away.
 - **A mark per variable instead of per array:** a second hidden variable would have to change at every read that gives the array away. Core has no expression for "do this, then read", and a block in an argument becomes a function in JavaScript.
@@ -66,7 +86,8 @@ The same change made `items = items.push(x)` in place where a closure that only 
 ## Costs
 - An array that is never changed in this way costs nothing: no mark, and no code.
 - A variable that is changed in place pays a look into the set for each change, and a removal from it for each read that gives the array away.
-- A loop that gives the array away in each round, as in `for i in 0..n { items = items.push(i); log(items) }`, still copies in each round. So does a change inside of a record, as in `order.lines[i] = x`, where only the outer value is a variable. A handler that keeps open elements in a stack of records, as `examples/ui/src/tree.ast` would with arrays, therefore still copies: the array version of it took 1,061 ms for 20,000 elements, against 152 ms with lists.
+- A loop that gives the array away in each round, as in `for i in 0..n { items = items.push(i); log(items) }`, still copies in each round. So does a change of an array in a record in an array, or in a variant. A handler that keeps open elements in a stack of records, as `examples/ui/src/tree.ast` would with arrays, therefore still copies: the array version of it took 1,061 ms for 20,000 elements, against 152 ms with lists.
+- A function that changes an array in a record in place pays a removal from the set for each changed field at each read that gives the record away.
 - A change whose new value comes from a call with effects, in a variable that a clause changes, copies, as in `items = items.push(render(x))` where `render` performs an operation. So does every change of a variable that a closure changes, if the new value comes from a call. Writing `let next = render(x)` first, and then `items = items.push(next)`, makes it in place.
 - A clause that reads the variable, resumes or waits, and then changes it, as in `let old = items; resume(()); items = old.push(n)`, copies, because `old` is given away.
 - The compiler knows the functions that only read their first parameter by looking at their Core, not at their type. A function of another kind, such as one that takes a `local` array, is treated as one that keeps it. Core has no modes, and a `local` parameter would not be enough by itself: the function may put the array into a `mut` variable of its own (`[MODE-05]`) and change that in place, which would change the array of the caller.
@@ -74,4 +95,4 @@ The same change made `items = items.push(x)` in place where a closure that only 
 
 ## Reconsider if
 - A target for machine code arrives, which can count names exactly. It could keep the same built-in functions and decide differently inside them.
-- Changes inside of records turn out to matter in real programs, such as a stack of open elements in a handler.
+- Changes of arrays in records in arrays turn out to matter in real programs, such as a stack of open elements in a handler.

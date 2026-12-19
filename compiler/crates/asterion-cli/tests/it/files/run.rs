@@ -324,6 +324,44 @@ fn pushing_from_a_closure_in_a_loop_takes_time_in_proportion_to_the_length() {
     assert!(took < 20000, "200,000 pushes from a closure took {took} ms");
 }
 
+/// Collects 200,000 numbers into an array in a field of a record in a handler, and prints how many
+/// milliseconds that took. Copying the array for each one would take minutes.
+const RECORD_LOOP: &str = "import std/clock with Clock
+import std/console with Console
+
+type State = { items: Array[usize], count: usize }
+
+effect Emit {
+  fn item(n: usize) -> Unit
+}
+
+fn main() -> Unit does Clock, Console {
+  let count: usize = 200000
+  let mut zeros: List[usize] = []
+  for _ in 0..count { zeros = [0, ..zeros] }
+  let mut state = State { items: zeros.to_array().take(0), count: 0 }
+  let start = Clock.now().unix_millis()
+  handle { for i in 0..count { Emit.item(i) } } {
+    Emit.item(i) => {
+      state = { state with items: state.items.push(i), count: state.count + 1 }
+      resume(())
+    }
+  }
+  let took = Clock.now().unix_millis() - start
+  assert(state.items.len() == count && state.items[count - 1] == count - 1 && state.count == count)
+  Console.print_line(\"${took}\")
+}
+";
+
+// [EXP-07]
+#[test]
+fn pushing_into_a_record_in_a_handler_takes_time_in_proportion_to_the_length() {
+    let outcome = run_main("run_record_pushes", RECORD_LOOP);
+    assert_eq!((outcome.errors.as_str(), outcome.code), ("", Some(0)));
+    let took: i64 = outcome.output.trim().parse().unwrap();
+    assert!(took < 20000, "200,000 pushes into a record took {took} ms");
+}
+
 const FOREIGN: &str = "extern \"js\" from \"./page.js\" {\n  fn go() -> Unit does ()\n}\n\
                        fn main() -> Unit { go() }\ntest \"a\" { go() }\n";
 

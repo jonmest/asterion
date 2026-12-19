@@ -4,10 +4,11 @@ use asterion_span::UnorderedMap;
 
 use crate::built_in::BuiltIn;
 use crate::in_place::library::Library;
+use crate::in_place::records::{self, Sharing};
 use crate::in_place::tree::{self, Tree};
 use crate::in_place::users::{self, Changers, Region};
 use crate::pattern::Pattern;
-use crate::tree::{Body, Effects, Expr, ExprId, Program, VariableId};
+use crate::tree::{Body, Effects, Expr, ExprId, Program, Step, VariableId};
 use crate::ty::Ty;
 
 impl Program {
@@ -26,13 +27,13 @@ impl Program {
 }
 
 /// A change of a variable that may happen in place.
-struct Change {
+pub(super) struct Change {
     /// Reads the old array from the variable, and stays as it is.
-    receiver: ExprId,
+    pub(super) receiver: ExprId,
     /// The call that makes the new array.
-    call: ExprId,
+    pub(super) call: ExprId,
     /// What it becomes.
-    owned: BuiltIn,
+    pub(super) owned: BuiltIn,
 }
 
 /// What [`change_in_place`] does.
@@ -42,17 +43,18 @@ struct Plan {
     shared: Vec<ExprId>,
     /// Calls that change an array.
     changes: Vec<Change>,
+    /// Reads that give away arrays in records.
+    sharings: Vec<Sharing>,
 }
 
 fn change_in_place(body: &mut Body, library: &Library) {
     let plan = Code::new(body, library).plan();
     for read in plan.shared {
         let variable = body.expressions.alloc(body.expressions[read].clone());
-        body.expressions[read] = Expr::BuiltIn {
-            function: BuiltIn::ArrayShare,
-            arguments: [variable].into(),
-            effects: Effects::none(),
-        };
+        body.expressions[read] = shared(variable);
+    }
+    for sharing in plan.sharings {
+        share(body, sharing);
     }
     for change in plan.changes {
         let (Expr::Call { arguments, .. } | Expr::BuiltIn { arguments, .. }) =
@@ -68,15 +70,55 @@ fn change_in_place(body: &mut Body, library: &Library) {
     }
 }
 
+/// Gives a read of a record the value it had, after it gives the arrays inside to
+/// [`BuiltIn::ArrayShare`], or gives a read of an array to it.
+fn share(body: &mut Body, sharing: Sharing) {
+    let read = body
+        .expressions
+        .alloc(body.expressions[sharing.read].clone());
+    if sharing.inside.iter().all(Vec::is_empty) {
+        body.expressions[sharing.read] = shared(read);
+        return;
+    }
+    let mut steps = Vec::new();
+    for inside in sharing.inside {
+        let mut array = body.expressions.alloc(Expr::Variable(sharing.variable));
+        for name in sharing.fields.iter().chain(&inside) {
+            let field = Expr::Field {
+                value: array,
+                name: name.clone(),
+            };
+            array = body.expressions.alloc(field);
+        }
+        steps.push(Step {
+            pattern: body.patterns.alloc(Pattern::Any),
+            value: body.expressions.alloc(shared(array)),
+        });
+    }
+    body.expressions[sharing.read] = Expr::Block {
+        steps: steps.into(),
+        value: read,
+    };
+}
+
+/// Gives an array to [`BuiltIn::ArrayShare`].
+fn shared(array: ExprId) -> Expr {
+    Expr::BuiltIn {
+        function: BuiltIn::ArrayShare,
+        arguments: [array].into(),
+        effects: Effects::none(),
+    }
+}
+
 /// What is known about a body.
-struct Code<'body> {
-    body: &'body Body,
-    library: &'body Library,
-    tree: Tree,
+pub(super) struct Code<'body> {
+    pub(super) body: &'body Body,
+    pub(super) library: &'body Library,
+    pub(super) tree: Tree,
     /// Where each variable is read.
-    reads: UnorderedMap<VariableId, Vec<ExprId>>,
+    pub(super) reads: UnorderedMap<VariableId, Vec<ExprId>>,
     /// Where each variable is changed.
-    changes: UnorderedMap<VariableId, Vec<ExprId>>,
+    pub(super) changes: UnorderedMap<VariableId, Vec<ExprId>>,
     /// The block that declares each variable in one of its steps.
     blocks: UnorderedMap<VariableId, ExprId>,
 }
@@ -114,6 +156,12 @@ impl<'body> Code<'body> {
             let Some(region) = self.region(variable) else {
                 continue;
             };
+            if !matches!(self.body.variables[variable].ty, Ty::Array(_)) {
+                let planned = records::plan(self, &region);
+                plan.changes.extend(planned.changes);
+                plan.sharings.extend(planned.sharings);
+                continue;
+            }
             let changes = self.changes.get(&variable).into_iter().flatten();
             let changes = changes.filter_map(|assign| self.change(&region, *assign));
             let changes: Vec<Change> = changes.collect();
@@ -131,10 +179,9 @@ impl<'body> Code<'body> {
         plan
     }
 
-    /// A `mut` variable that holds an array, and the code that changes it.
+    /// A `mut` variable whose reads and changes are all known, and the code that changes it.
     fn region(&self, variable: VariableId) -> Option<Region<'_>> {
-        let declared = &self.body.variables[variable];
-        if !declared.is_mutable || !matches!(declared.ty, Ty::Array(_)) {
+        if !self.body.variables[variable].is_mutable {
             return None;
         }
         let block = *self.blocks.get(&variable)?;
@@ -196,7 +243,7 @@ impl<'body> Code<'body> {
 
     /// Whether a read of an array only gives it to a call that reads elements or the length, and
     /// nothing changes the variable while the call has the array.
-    fn keeps_nothing(&self, region: &Region<'_>, read: ExprId) -> bool {
+    pub(super) fn keeps_nothing(&self, region: &Region<'_>, read: ExprId) -> bool {
         let parent = self
             .tree
             .parent(read)

@@ -1,0 +1,258 @@
+// An array in a field of a record in a `mut` variable may be changed in place, but nobody else
+// may see the change (EXP-07). Each test first changes the array once, so that the later changes
+// could happen in place, and then looks at every other name that had the record or the array.
+
+type Inner = { items: Array[i32], name: String } deriving (Eq, Debug)
+
+type State = { items: Array[i32], count: usize, inner: Inner } deriving (Eq, Debug)
+
+type Node =
+  | Text(String)
+  | Element(String, Array[Node])
+
+effect Emit {
+  fn item(n: i32) -> Unit
+}
+
+effect Ask {
+  fn number() -> i32
+}
+
+fn fresh() -> State { State { items: [], count: 0, inner: Inner { items: [], name: "a" } } }
+
+fn emitted(count: i32) -> Unit does Emit {
+  for i in 0..count { Emit.item(i) }
+}
+
+fn twice(state: State) -> Array[State] { [state, state] }
+
+fn size(node: Node) -> usize {
+  match node {
+    Text(_) => 1
+    Element(_, children) => children.len()
+  }
+}
+
+test "the three ways to write a change of the field" {
+  let mut state = fresh()
+  state = { state with items: state.items.push(1) }
+  state.items = state.items.push(2)
+  state.items[0] = 5
+  state = { state with items: state.items.push(3), count: state.count + 1 }
+  state.count = state.count + 1
+  state.items = state.items.push(4)
+  assert(state.items == [5, 2, 3, 4] && state.count == 2)
+  state.items[1] = state.items[0] * 10
+  let mut held: Array[i32] = []
+  state.items[2] = {
+    held = state.items
+    7
+  }
+  state.items[3] = state.items[2] + state.items.get(1).unwrap_or(0)
+  assert(held == [5, 50, 3, 4] && state.items == [5, 50, 7, 57])
+}
+
+test "a copy made with `with` keeps its array" {
+  let mut state = fresh()
+  state.items = state.items.push(1)
+  let copy = { state with count: 7 }
+  state.items = state.items.push(2)
+  state.items[0] = 9
+  assert(copy.items == [1] && copy.count == 7 && state.items == [9, 2])
+  let whole = state
+  state = { state with items: state.items.push(3) }
+  assert(whole.items == [9, 2] && state.items == [9, 2, 3])
+}
+
+test "the array read into a variable, then changed through the record" {
+  let mut state = fresh()
+  state.items = state.items.push(1)
+  let items = state.items
+  state.items = state.items.push(2)
+  state.items[0] = 8
+  let length = state.items.len()
+  state.items = state.items.push(3)
+  assert(items == [1] && length == 2 && state.items == [8, 2, 3])
+}
+
+test "the old array read again in the same change" {
+  let mut state = fresh()
+  state.items = state.items.push(1)
+  state = { state with items: state.items.push(2), count: state.items.len() + 10 }
+  assert(state.items == [1, 2] && state.count == 11)
+  let mut pair = { state with count: 0 }
+  pair.items = pair.items.push(3)
+  pair = { pair with items: pair.items.push(4), inner: { pair.inner with items: pair.items } }
+  assert(pair.items == [1, 2, 3, 4] && pair.inner.items == [1, 2, 3] && state.items == [1, 2])
+}
+
+test "the same record in two elements of an array" {
+  let mut state = fresh()
+  state.items = state.items.push(1)
+  let rows = [state, state]
+  state.items = state.items.push(2)
+  let mut table = rows
+  table[0] = { table[0] with items: table[0].items.push(3) }
+  table[0] = { table[0] with items: table[0].items.push(4) }
+  assert(rows[0].items == [1] && rows[1].items == [1] && table[1].items == [1])
+  assert(table[0].items == [1, 3, 4] && state.items == [1, 2])
+}
+
+test "a record held by a closure" {
+  let mut state = fresh()
+  state.items = state.items.push(1)
+  let read = fn() state
+  let now = state
+  let saved = fn() now
+  state.items = state.items.push(2)
+  let add = fn(n: i32) { state.items = state.items.push(n) }
+  add(3)
+  state.items = state.items.push({ add(4); 5 })
+  assert(saved().items == [1] && read().items == [1, 2, 3, 5])
+}
+
+test "a record passed to a function that keeps it" {
+  let mut state = fresh()
+  state.items = state.items.push(1)
+  let both = twice(state)
+  state.items = state.items.push(2)
+  state.items[0] = 6
+  assert(both[0].items == [1] && both[1].items == [1] && state.items == [6, 2])
+}
+
+test "a record inside a record" {
+  let mut state = fresh()
+  state.inner.items = state.inner.items.push(1)
+  let inner = state.inner
+  state.inner.items = state.inner.items.push(2)
+  state = { state with inner: { state.inner with items: state.inner.items.push(3) } }
+  let name = state.inner.name
+  state.inner.items[0] = 7
+  state.items = state.items.push(4)
+  assert(inner.items == [1] && name == "a" && state.inner.items == [7, 2, 3] && state.items == [4])
+}
+
+test "a handler clause collects into the record" {
+  let mut state = fresh()
+  state.items = state.items.push(9)
+  let before = state
+  handle emitted(4) {
+    Emit.item(n) => {
+      state = { state with items: state.items.push(n), count: state.count + 1 }
+      resume(())
+    }
+  }
+  let after = state
+  state.items = state.items.push(10)
+  assert(before.items == [9] && after.items == [9, 0, 1, 2, 3] && after.count == 4)
+  assert(state.items == [9, 0, 1, 2, 3, 10])
+}
+
+test "a clause changes the record while a change waits" {
+  let mut state = fresh()
+  state.items = state.items.push(1)
+  handle {
+    state.items = state.items.push(Ask.number())
+  } {
+    Ask.number() => {
+      state.items[0] = 20
+      resume(7)
+    }
+  }
+  assert(state.items == [1, 7])
+  let mut other = fresh()
+  other.items = other.items.push(1)
+  handle emitted(2) {
+    Emit.item(n) => {
+      let old = other
+      resume(())
+      other = { old with items: old.items.push(n) }
+    }
+  }
+  assert(other.items == [1, 0])
+}
+
+test "a loop with a copy in each round" {
+  let mut state = fresh()
+  let mut seen: Array[State] = []
+  for i in 0..4 {
+    state.items = state.items.push(i)
+    if i % 2 == 0 { seen = seen.push(state) }
+  }
+  let lengths = seen.map(fn(s) s.items.len())
+  assert(lengths == [1, 3] && state.items == [0, 1, 2, 3])
+}
+
+test "a match on the record keeps the array" {
+  let mut state = fresh()
+  state.items = state.items.push(1)
+  let held = match state {
+    State { items, .. } => items
+  }
+  state.items = state.items.push(2)
+  assert(held == [1] && state.items == [1, 2])
+}
+
+test "a variant with an array in a field" {
+  let mut node = Element("ul", [])
+  for i in 0..3 {
+    node = match node {
+      Element(tag, children) => Element(tag, children.push(Text("${i}")))
+      other => other
+    }
+  }
+  let before = node
+  node = match node {
+    Element(tag, children) => Element(tag, children.push(Text("x")))
+    other => other
+  }
+  assert(size(before) == 3 && size(node) == 4)
+}
+
+test "equality and Debug after the changes" {
+  let mut state = fresh()
+  state.items = state.items.push(1)
+  let copy = state
+  state.items = state.items.push(2)
+  state.inner.items = state.inner.items.push(3)
+  let expected = State { items: [1, 2], count: 0, inner: Inner { items: [3], name: "a" } }
+  assert(state == expected && copy != state)
+  assert(copy.debug() == "State { items: [1], count: 0, inner: Inner { items: [], name: \"a\" } }")
+  assert(
+    state.debug() == "State { items: [1, 2], count: 0, inner: Inner { items: [3], name: \"a\" } }",
+  )
+}
+
+test "a closure changes the record while a change made with `with` waits" {
+  let mut state = fresh()
+  state.items = state.items.push(1)
+  let add = fn(n: i32) { state.items = state.items.push(n) }
+  add(2)
+  state = { state with items: state.items.push({ add(3); 4 }) }
+  assert(state.items == [1, 2, 4])
+}
+
+test "a copy of the old record written by hand" {
+  let mut state = fresh()
+  state.items = state.items.push(1)
+  let saved = {
+    let old = state
+    state = State { items: state.items.push(2), count: old.count, inner: old.inner }
+    old
+  }
+  assert(saved.items == [1] && state.items == [1, 2])
+}
+
+test "the record changes between a copy written by hand and the step" {
+  let mut state = fresh()
+  state.items = state.items.push(1)
+  let add = fn(n: i32) { state.items = state.items.push(n) }
+  add(2)
+  let taken = {
+    let old = state
+    add(3)
+    state = State { items: old.items, count: 1, inner: old.inner }
+    state.items
+  }
+  assert(taken == [1, 2] && state.items == [1, 2])
+}

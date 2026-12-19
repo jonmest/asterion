@@ -231,6 +231,40 @@ fn closures() -> Array[i32] {
     ));
 }
 
+// [EXP-07]
+#[test]
+fn arrays_in_records_change_in_place() {
+    assert_snapshot!(core(
+        "
+type Inner = { items: Array[i32] }
+type State = { items: Array[i32], count: i32, inner: Inner }
+effect Emit { fn item(n: i32) -> Unit }
+fn grown(n: i32) -> State {
+  let mut state = State { items: [], count: 0, inner: Inner { items: [] } }
+  state = { state with items: state.items.push(n), count: state.count + 1 }
+  state.items = state.items.push(n)
+  state.items[0] = state.items[1]
+  state.inner.items = state.inner.items.push(n)
+  state.count = state.count + 1
+  let inner = state.inner
+  state = { state with items: state.items.push(1), count: state.items[0] }
+  state = { state with items: state.items.push(2), inner }
+  state
+}
+fn collected(body: fn() -> Unit does Emit) -> Array[i32] {
+  let mut state = State { items: [], count: 0, inner: Inner { items: [] } }
+  handle body() {
+    Emit.item(n) => {
+      state = { state with items: state.items.push(n) }
+      resume(())
+    }
+  }
+  state.items
+}
+"
+    ));
+}
+
 // [EXP-32]
 #[test]
 fn deferred_code() {

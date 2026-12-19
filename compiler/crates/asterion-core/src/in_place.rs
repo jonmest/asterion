@@ -16,8 +16,11 @@
 //! - Every other read gives the array to someone else, so it goes through
 //!   [`BuiltIn::ArrayShare`], which takes the mark away. Reading an element or the length keeps
 //!   nothing, so it does not, as long as nothing can change the variable during the read.
+//! - An array in a field of the record in such a variable is changed in the same way, when a
+//!   step gives the variable a new record made from the old one (`records`).
 
 mod library;
+mod records;
 mod tree;
 mod users;
 mod variables;
