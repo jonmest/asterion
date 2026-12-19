@@ -224,6 +224,26 @@ This crate sees only Core. Machine code will start from Core as well, so nothing
 
 **Start reading at:** `code.rs`, then the files in `effects/`. `traits.rs` is about implementations.
 
+## The Native Target
+`asterion build`, `run`, and `test` take `--target native`. The program is then turned into machine code, and not into JavaScript. It starts from Core as well. Core becomes MIR, MIR gets its reference counts, and Cranelift writes the machine code. The result is joined to the runtime, a small program that is already built, and put in one executable for x86-64 Linux. `build` writes it to `dist/` next to the package, `run` starts it from a temporary file and ends with its exit code, and `test` does the same for the tests. [Decision 0029](../design/decisions/0029-the-native-spine.md) says why.
+
+For example, `asterion run --target native <folder>`.
+
+What MIR cannot turn into machine code yet, the compiler refuses with `not yet on the native target: ...` and the name of the thing. It never makes a program that does something else.
+
+**The runtime.** `asterion` looks for it in the file that `ASTERION_RUNTIME` names, and otherwise for `asterion-start` in the folder of `asterion` itself. `just runtime` builds it, and puts it in `compiler/target/debug` and `compiler/target/release`. `just install` puts it next to the installed `asterion`.
+
+**Switches for people who work on the compiler.**
+- `ASTERION_CHECK_OBJECTS=1`: when the executable ends, the runtime says if a value is still alive and fails. `asterion test --target native` sets it for you. A value left alive means that a reference count is wrong. Any value except `0` turns it on.
+- `ASTERION_DEBUG_CORE=1`: the compiler prints Core to the error stream before it goes on.
+- `ASTERION_DEBUG_MIR=1`: the compiler prints MIR, with its reference counts, to the error stream.
+
+**The list of programs.** `tests/native.txt` names the conformance programs that give the same output and the same exit code on both targets, with no value left alive. The test `native_programs_do_what_javascript_does` runs each of them on both. The ratchet `conformance files not on the native target` in `compiler/ratchet.toml` counts the files that are not in the list yet. It only goes down: add a file to the list when it works, then run `cargo xtask ratchet`.
+
+**Two recipes.**
+- `just random-native seed count` makes random programs, runs them on both targets, and compares what they print and how they end. This is differential testing. The same test runs in `just check` with 40 programs. A program that the native target refuses is counted as skipped.
+- `just native-memory` runs the programs of `tests/native.txt` under valgrind. It stops with a message if valgrind is not installed.
+
 ## The Small Crates
 | Crate | Job |
 |---|---|
