@@ -12,7 +12,7 @@ use asterion_resolve::{
     Body, Declaration, EffectNames, ItemTree, ModuleScope, Modules, Names, Program, Signature,
     SourceMap,
 };
-use asterion_span::{FileId, ItemId, SourceFiles, SymbolTable, TextRange};
+use asterion_span::{FileId, ItemId, SourceFiles, SymbolTable, TextRange, UnorderedMap};
 use asterion_syntax::ast::{AstNode, SourceFile};
 
 pub(crate) const PRELUDE: &str = include_str!("../../../../../stdlib/src/prelude.ast");
@@ -159,7 +159,8 @@ impl Library {
             .iter()
             .map(|(item, signature)| (*item, signature))
             .collect();
-        let find = |item| signature_in(&combined, item);
+        let positions = positions_of(combined.iter().map(|(item, _)| *item));
+        let find = |item| signature_in(&combined, &positions, item);
         let implementations = implementations(&combined);
         let context = |index: usize| Context {
             names: Names {
@@ -321,7 +322,8 @@ impl Project {
             .chain(signatures.iter())
             .map(|(item, signature)| (*item, signature))
             .collect();
-        let find = |item| signature_in(&combined, item);
+        let positions = positions_of(combined.iter().map(|(item, _)| *item));
+        let find = |item| signature_in(&combined, &positions, item);
         let implementations = implementations(&combined);
         let context = |index: usize| Context {
             names: Names {
@@ -334,7 +336,8 @@ impl Project {
         };
         let checked = check_all(&context, bodies, &mut self.diagnostics);
         self.bodies.extend(checked);
-        let checked_code = |item| checked_code(&self.bodies, item);
+        let body_positions = positions_of(self.bodies.iter().map(|body| body.item));
+        let checked_code = |item| checked_code(&self.bodies, &body_positions, item);
         let items: Vec<_> = combined.iter().map(|(item, _)| *item).collect();
         let context = context(files.len() - 1);
         let endless = asterion_check::endless_types(&items, &context, &checked_code);
@@ -526,16 +529,32 @@ fn implementations(signatures: &[(ItemId, &Signature)]) -> Implementations {
     Implementations::new(signatures.map(|(item, signature)| (*item, *signature)))
 }
 
+/// Where each item is in a list, so that finding one does not read the whole list.
+fn positions_of(items: impl Iterator<Item = ItemId>) -> UnorderedMap<ItemId, usize> {
+    let mut positions = UnorderedMap::default();
+    for (position, item) in items.enumerate() {
+        if positions.get(&item).is_none() {
+            positions.insert(item, position);
+        }
+    }
+    positions
+}
+
 fn signature_in<'signature>(
     signatures: &[(ItemId, &'signature Signature)],
+    positions: &UnorderedMap<ItemId, usize>,
     item: ItemId,
 ) -> Option<&'signature Signature> {
-    let (_, signature) = signatures.iter().find(|(other, _)| *other == item)?;
+    let (_, signature) = signatures.get(*positions.get(&item)?)?;
     Some(*signature)
 }
 
-fn checked_code(bodies: &[CheckedBody], item: ItemId) -> Option<&Checked> {
-    let found = bodies.iter().find(|body| body.item == item)?;
+fn checked_code<'bodies>(
+    bodies: &'bodies [CheckedBody],
+    positions: &UnorderedMap<ItemId, usize>,
+    item: ItemId,
+) -> Option<&'bodies Checked> {
+    let found = bodies.get(*positions.get(&item)?)?;
     Some(found.checked.as_ref())
 }
 
