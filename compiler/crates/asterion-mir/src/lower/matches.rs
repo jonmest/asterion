@@ -4,7 +4,7 @@ use asterion_core::{Arm, Definition, ExprId, Literal, Pattern, PatternId, Ty, Va
 
 use crate::lower::function::{Lowering, Valued};
 use crate::lower::types;
-use crate::problem::{Feature, Lowered, Problem};
+use crate::problem::{Lowered, Problem};
 use crate::tree::{Block, Compared, Comparison, LabelId, LocalId, Statement, Value};
 
 impl Lowering<'_, '_> {
