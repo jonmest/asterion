@@ -68,6 +68,7 @@ impl Names {
                 effects: Ty::pure(),
                 needs: vec![Need { parameter: 0, of }],
             }],
+            required: Vec::new(),
         }
     }
 

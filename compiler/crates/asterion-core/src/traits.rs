@@ -13,6 +13,9 @@ pub struct Trait {
     pub name: String,
     /// Its functions.
     pub functions: Vec<TraitFunction>,
+    /// The traits that it requires, each once, in the order of the declaration (TYP-36). The
+    /// `required` of each of its implementations has the same order.
+    pub required: Vec<ItemId>,
 }
 
 /// A function that a trait asks for. If it has a body, it is also a [`Function`](crate::Function).

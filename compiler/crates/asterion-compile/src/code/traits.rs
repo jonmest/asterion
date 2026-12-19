@@ -39,10 +39,18 @@ pub(crate) fn declared(
     if !problems.is_empty() {
         return Err(problems);
     }
+    let mut required = Vec::new();
+    let bounds = declared.required.iter().filter_map(|bound| bound.of.ok());
+    for of in bounds {
+        if !required.contains(&of) {
+            required.push(of);
+        }
+    }
     Ok(Trait {
         id,
         name: project.text(id.name),
         functions,
+        required,
     })
 }
 
