@@ -10,7 +10,7 @@ type Msg =
 fn run_page[Model, Msg](model: Model, first: Cmd[Msg], update: fn(Model, Msg) -> (Model, Cmd[Msg])) -> Unit { () }
 fn update[T](model: Model, msg: Msg) -> (Model, Cmd[Msg], T) { panic("not yet") }
 fn main() -> Unit { run_page(Model { count: 0 }, Cmd { messages: [] }, update) }
-=> main:8 error[TYP-15] `update`: `update` of `run_page` returns a group of 3 values, but one of 2 is needed {expected `fn(Model, Msg) -> (Model, Cmd[Msg])`, actual `fn(Model, Msg) -> (Model, Cmd[Msg], _)`} (`_` is `T` of `update`, which nothing here decides)
+=> main:8 error[TYP-15] `update`: `update` of `run_page` returns a group of 3 values, but one of 2 is needed {expected `fn(Model, Msg) -> (Model, Cmd[Msg])`, actual `fn(Model, Msg) -> (Model, Cmd[Msg], _)`} (`_` stands for the type parameter `T` of `update`, which is not known here)
 
 fn apply(f: fn(i32) -> String) -> Unit { () }
 fn even(x: i32) -> Bool { x % 2 == 0 }

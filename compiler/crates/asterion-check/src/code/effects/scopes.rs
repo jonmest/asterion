@@ -308,9 +308,8 @@ impl Checker<'_, '_> {
             "{subject} has the effects `{first}` and `{second}`, and it is not clear which one \
              {which} and which one goes on with the other effects"
         );
-        let note = "nothing here decides it, and a call cannot be given type arguments: let the \
-                    function that is passed here have only one of the two, for example with a \
-                    closure that catches the other one with `try` or `handle`";
+        let note = "pass a function that has only one of the two, for example a closure that \
+                    catches the other one with `try` or `handle`";
         let place = self.place(performed.node);
         let error = self.report(Report::new(SpecRule::EFF_07, place, message).note(note));
         // What the effects would have decided is not known, which is reported once.

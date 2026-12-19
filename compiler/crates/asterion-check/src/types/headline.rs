@@ -183,9 +183,11 @@ impl Checker<'_, '_> {
         }
         match &generics[..] {
             [] => None,
-            [only] => Some(format!("`_` is {only}, which nothing here decides")),
+            [only] => Some(format!(
+                "`_` stands for the type parameter {only}, which is not known here"
+            )),
             [_, _, ..] => Some(format!(
-                "each `_` is one of {}, which nothing here decides",
+                "each `_` stands for one of the type parameters {}, which are not known here",
                 listed(&generics)
             )),
         }
