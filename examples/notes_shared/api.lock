@@ -3,9 +3,9 @@ api lib.Notes at "/api/notes" version "2"
   call add(input: lib.NoteInput) -> lib.NoteView fails lib.NoteProblem
   call change(id: i32, input: lib.NoteInput) -> lib.NoteView fails lib.NoteProblem
   call changes() -> stream Versioned[lib.Change]
-  call list(query: String) -> Versioned[Array[lib.NoteView]]
+  read list(query: String) -> Versioned[Array[lib.NoteView]]
   call remove(id: i32) -> lib.NoteView fails lib.NoteProblem
-  call stats() -> Versioned[lib.Stats]
+  read stats() -> Versioned[lib.Stats]
   type lib.Change = | Gone { id: i32, stats: lib.Stats } | Put { note: lib.NoteView, stats: lib.Stats }
   type lib.NoteInput = { text: lib.NoteText, title: lib.Title }
   type lib.NoteProblem = | NoNote { id: i32 }

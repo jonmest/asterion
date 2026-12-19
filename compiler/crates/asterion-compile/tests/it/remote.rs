@@ -359,3 +359,16 @@ fn the_values_of_a_stream_are_what_has_to_be_sent() {
     assert_eq!(found.matches("error[").count(), 1, "{found}");
     assert!(found.contains(wanted), "{found}");
 }
+
+const READS: &str = r"
+effect Notes {
+  fn list(query: String) -> Array[String]
+  fn add(title: String) -> i32
+} deriving (Remote(list, lists, list, add_note))
+";
+
+// [PRG-21]
+#[test]
+fn a_name_in_remote_that_is_no_operation_or_is_there_twice_is_reported() {
+    assert_snapshot!(report(READS));
+}

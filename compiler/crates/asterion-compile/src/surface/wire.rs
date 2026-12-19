@@ -52,6 +52,8 @@ impl Display for Unread {
 /// An operation as a call.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Call {
+    /// Whether it only reads, so that a caller sends it with `GET` (PRG-21).
+    pub(crate) only_reads: bool,
     pub(crate) parameters: Vec<Field>,
     pub(crate) answer: Answer,
     /// The result, or the type of each value of a stream.
@@ -189,7 +191,8 @@ impl Api {
             });
         let mut lines = vec![format!("api {name} at {place}")];
         for (name, call) in &self.calls {
-            lines.push(format!("  call {name}{call}"));
+            let word = if call.only_reads { "read" } else { "call" };
+            lines.push(format!("  {word} {name}{call}"));
         }
         for (name, declared) in &self.types {
             let generics = vec!["_"; declared.generics];

@@ -1,6 +1,7 @@
 //! Convenience methods on generated AST enums.
 
-use super::{GenericParams, Item, Visibility};
+use super::{AstNode, DerivedTrait, GenericParams, Item, Visibility, support};
+use crate::{SyntaxKind, SyntaxToken};
 
 impl Item {
     /// The visibility modifier on this declaration, if it has one.
@@ -26,5 +27,12 @@ impl Item {
             Self::Impl(item) => item.generics(),
             Self::Trait(_) | Self::Extern(_) | Self::Const(_) | Self::Test(_) => None,
         }
+    }
+}
+
+impl DerivedTrait {
+    /// The names in `( )` after the derived name, as the operations in `Remote(list, stats)`.
+    pub fn names(&self) -> impl Iterator<Item = SyntaxToken> + use<> {
+        support::tokens(self.syntax(), SyntaxKind::LowerIdent)
     }
 }

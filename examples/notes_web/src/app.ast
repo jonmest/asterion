@@ -354,7 +354,7 @@ fn apply_all(model: Model, changes: Array[Change]) -> (Model, Cmd[Msg]) {
     current = applied
     match asked {
       Nothing => ()
-      After { time: _, message: _ } | Send { request: _, answer: _ } => cmd = asked
+      After { time: _, message: _ } | Send { request: _, answer: _, limit: _ } => cmd = asked
     }
   }
   (current, cmd)
@@ -364,7 +364,7 @@ fn apply_all(model: Model, changes: Array[Change]) -> (Model, Cmd[Msg]) {
 fn or_count(cmd: Cmd[Msg]) -> Cmd[Msg] {
   match cmd {
     Nothing => count()
-    After { time: _, message: _ } | Send { request: _, answer: _ } => cmd
+    After { time: _, message: _ } | Send { request: _, answer: _, limit: _ } => cmd
   }
 }
 

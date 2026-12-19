@@ -2096,10 +2096,14 @@ pub effect Caller {
 }
 
 /// The calls of an API. `deriving (Remote)` implements it for the type of the calls, which tells
-/// `answer` the calls of an operation that gives a `Stream` before the code of the service runs.
+/// `answer` the calls of an operation that gives a `Stream` before the code of the service runs,
+/// and which operations only read.
 pub trait Call {
   /// Whether the operation of the call gives a `Stream` (PRG-24).
   fn gives_stream(local self) -> Bool { false }
+  /// Whether the operation with this name on the way only reads, so that it is sent with `GET`
+  /// (PRG-21).
+  fn reads(operation: String) -> Bool { false }
 }
 
 /// A call that `exchange` found in the body that it was given.
@@ -2175,11 +2179,23 @@ fn loaded[C](live: Live[C], version: u64) -> (Live[C], Load[C])
 fn is_current[C](live: Live[C], version: u64) -> Bool
 
 /// The request for `call` to the service at `address`: `POST <address><path>/<operation>` with the
-/// arguments as a JSON object. `address` is empty for a page that calls the service it came from.
-fn request[C: Encode](api: Api, address: String, call: C) -> Request
+/// arguments as a JSON object, or `GET` with each argument in the query for an operation that only
+/// reads. `address` is empty for a page that calls the service it came from.
+fn request[C: Encode + Call](api: Api, address: String, call: C) -> Request
 
 /// The call that `request` asks for, if it is a call of `api` that the service would accept.
-fn call_of[C: Decode](api: Api, request: Request) -> Option[C]
+fn call_of[C: Decode + Call](api: Api, request: Request) -> Option[C]
+
+/// The header `request-id` of a request or a response, which a page sends with each call so that a
+/// problem that a person reports can be found in the log of the service. `None` without one, or
+/// for one that has more than 64 characters or others than letters of English, digits, `-`, and
+/// `_`, so that it can be written into a log as it is.
+fn request_id[T: HasHeaders](message: T) -> Option[String]
+
+/// The name of the operation that `request` calls, if its path is one of `api`, whether or not the
+/// service has such an operation, so that the log of a service names each call without reading
+/// paths. Its status says whether the service took the call.
+fn operation_of(api: Api, request: Request) -> Option[String]
 
 /// Answers `request` if its path is one of `api`: reads the call, gives it to `serve` with
 /// `Caller` handled for this request, and writes what it gave. `None` for another path, so that
@@ -2194,7 +2210,7 @@ fn answer[C: Decode + Call, E](
 
 /// `answer` for a service whose API has operations that give a `Stream`: the values of such a call
 /// are sent one after another, as the events of one long response (PRG-24).
-fn answer_in_parts[C: Decode, E](
+fn answer_in_parts[C: Decode + Call, E](
   api: Api,
   request: Request,
   serve: fn(C) -> Answer does (Caller, E),
@@ -2205,7 +2221,11 @@ fn read(api: Api, response: Result[Response, HttpError]) -> Result[Answer, CallP
 
 /// Sends `call` to the service at `address`, and gives its answer. For an operation that gives a
 /// `Stream`, the answer has the stream, whose values are read as they come.
-fn send[C: Encode](api: Api, address: String, call: C) -> Answer does Http, Fail[CallProblem]
+fn send[C: Encode + Call](
+  api: Api,
+  address: String,
+  call: C,
+) -> Answer does Http, Fail[CallProblem]
 
 /// The request for the one call that `body` makes, and the function that makes a message of its
 /// response, for a page whose `update` gives back requests as values. `through` is the handler of
@@ -2214,7 +2234,7 @@ fn send[C: Encode](api: Api, address: String, call: C) -> Answer does Http, Fail
 ///
 /// `body` runs once to find the call, which stops it, and once more with the answer, which gives
 /// its result. A body that makes no call is a panic; a second call gets `Unreadable`.
-fn exchange[C: Encode, T, X, R, Msg](
+fn exchange[C: Encode + Call, T, X, R, Msg](
   api: Api,
   through: kept fn(
     fn(C) -> Answer does (Fail[CallProblem], Fail[Sent[C]]),
@@ -2231,7 +2251,7 @@ fn exchange[C: Encode, T, X, R, Msg](
 ///
 /// `body` runs once to find the call, which stops it, and once more to learn how a value of the
 /// stream is read. A body that makes no call is a panic.
-fn listen[C: Encode, T, R, Msg](
+fn listen[C: Encode + Call, T, R, Msg](
   api: Api,
   through: kept fn(
     fn(C) -> Answer does (Fail[CallProblem], Fail[Sent[C]]),
@@ -2250,7 +2270,7 @@ fn follow[E](request: Request, each: fn(Event) -> Unit does E) -> Unit does Http
 /// calls of `api` over HTTP, with the values of a stream as they come. A request that is not a
 /// call of `api` gets 404. Closing the stream of a response that sends values ends that stream on
 /// the side of the service too.
-fn with_api[C: Decode, T, E](
+fn with_api[C: Decode + Call, T, E](
   api: Api,
   serve: fn(C) -> Answer does (Caller, E),
   body: fn() -> T does (Http, E),

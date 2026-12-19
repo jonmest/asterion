@@ -7,7 +7,7 @@
 
 import std/async with Async, Channel
 import std/clock with Duration
-import std/http with Header, Http, HttpError, HttpParts, Request, Response, Writer
+import std/http with HasHeaders, Header, Http, HttpError, HttpParts, Request, Response, Writer
 import std/json with Decode, DecodeError, Encode, Json
 
 /// Where a service answers the calls of an API, and the version of the API. Both programs use the
@@ -145,10 +145,14 @@ pub effect Caller {
 }
 
 /// The calls of an API. `deriving (Remote)` implements it for the type of the calls, which tells
-/// `answer` the calls of an operation that gives a `Stream` before the code of the service runs.
+/// `answer` the calls of an operation that gives a `Stream` before the code of the service runs,
+/// and which operations only read.
 pub trait Call {
   /// Whether the operation of the call gives a `Stream` (PRG-24).
   fn gives_stream(local self) -> Bool { false }
+  /// Whether the operation with this name on the way only reads, so that it is sent with `GET`
+  /// (PRG-21).
+  fn reads(operation: String) -> Bool { false }
 }
 
 /// A call that `exchange` found in the body that it was given.
@@ -391,15 +395,30 @@ fn parts(json: Json) -> (String, Array[(String, Json)]) {
   (operation, arguments)
 }
 
+/// How many bytes the URL of a read may have. A longer one is sent with `POST`, because servers
+/// and proxies refuse URLs that are much longer.
+fn longest_url() -> usize { 8000 }
+
 /// The request for `call` to the service at `address`: `POST <address><path>/<operation>` with the
-/// arguments as a JSON object. `address` is empty for a page that calls the service it came from.
-pub fn request[C: Encode](api: Api, address: String, call: C) -> Request {
+/// arguments as a JSON object, or `GET` with each argument in the query for an operation that only
+/// reads. `address` is empty for a page that calls the service it came from.
+pub fn request[C: Encode + Call](api: Api, address: String, call: C) -> Request {
   let (operation, arguments) = parts(call.encode())
-  http
-    .request(Post, "${address}${api.path}/${operation}")
-    .with_text(Json.Object(arguments).to_text())
-    .with_header("content-type", "application/json")
-    .with_header("api-version", api.version)
+  let url = "${address}${api.path}/${operation}"
+  let read = if arguments.is_empty() {
+    url
+  } else {
+    "${url}?${http.encode_query(arguments.map(fn(argument) (argument.0, argument.1.to_text())))}"
+  }
+  let request = if C.reads(operation) && read.byte_len() <= longest_url() {
+    http.request(Get, read)
+  } else {
+    http
+      .request(Post, url)
+      .with_text(Json.Object(arguments).to_text())
+      .with_header("content-type", "application/json")
+  }
+  request.with_header("api-version", api.version)
 }
 
 fn json_response(status: u16, json: Json) -> Response {
@@ -421,40 +440,102 @@ fn unreadable_arguments(error: DecodeError) -> Response {
   json_response(400, Json.Object([("problem", Json.Text(error.display())), ("invalid", invalid)]))
 }
 
-/// The call of `operation` that `request` asks for, or the response that refuses it.
-fn call_in[C: Decode](api: Api, request: Request, operation: String) -> Result[C, Response] {
-  if request.method != Post {
-    return Err(http.with_header(problem(405, "a call is sent with POST"), "allow", "POST"))
-  }
+/// The call of `operation` that `request` asks for, or the response that refuses it. The version
+/// is checked first, so that an older caller that sends `GET` for an operation that no longer only
+/// reads gets 409 and loads the page again.
+fn call_in[C: Decode + Call](api: Api, request: Request, operation: String) -> Result[C, Response] {
+  try call_or_refusal(api, request, operation)
+}
+
+fn call_or_refusal[C: Decode + Call](
+  api: Api,
+  request: Request,
+  operation: String,
+) -> C does Fail[Response] {
   match http.header(request, "api-version") {
     Some(version) if version != api.version => {
       let text = "the caller has version ${version} of the API and the service ${api.version}"
-      return Err(http.with_header(problem(409, text), "api-version", api.version))
+      Fail.raise(http.with_header(problem(409, text), "api-version", api.version))
     }
     _ => ()
   }
-  let text = match String.from_bytes(request.body) {
-    Some(text) => if text.trim().is_empty() { "{}" } else { text }
-    None => return Err(problem(400, "the body is not text in UTF-8"))
-  }
-  let arguments = match try json.parse(text) {
-    Ok(Object(fields)) => fields
-    Ok(_) => return Err(problem(400, "the arguments are not a JSON object"))
-    Err(error) => return Err(problem(400, error.display()))
-  }
+  let missing = fn() problem(404, "there is no operation `${operation}`")
   // A name is in lower case with `_` between its words, so `Small` names no operation.
-  if snake(pascal(operation)) != operation {
-    return Err(problem(404, "there is no operation `${operation}`"))
+  if snake(pascal(operation)) != operation { Fail.raise(missing()) }
+  let named = fn(arguments: Array[(String, Json)]) {
+    Json.Object([("type", Json.Text(pascal(operation)))].concat(arguments))
   }
-  let whole = Json.Object([("type", Json.Text(pascal(operation)))].concat(arguments))
-  match try C.decode(whole) {
-    Ok(call) => Ok(call)
-    Err(error) if error.place == "type" => {
-      Err(problem(404, "there is no operation `${operation}`"))
+  let reads = C.reads(operation)
+  let arguments = match request.method {
+    Post => body_arguments(request)
+    Get if reads => query_arguments(request)
+    _ => {
+      // Another method for an operation that does not exist is still 404.
+      let only_named: Result[C, DecodeError] = try C.decode(named([]))
+      match only_named {
+        Err(error) if error.place == "type" => Fail.raise(missing())
+        Ok(_) | Err(_) => ()
+      }
+      Fail.raise(if reads {
+        wrong_method("GET or POST", "GET, POST")
+      } else {
+        wrong_method("POST", "POST")
+      })
     }
-    Err(error) => Err(unreadable_arguments(error))
+  }
+  let decoded: Result[C, DecodeError] = try C.decode(named(arguments))
+  match decoded {
+    Ok(call) => call
+    Err(error) if error.place == "type" => Fail.raise(missing())
+    Err(error) => Fail.raise(unreadable_arguments(error))
   }
 }
+
+/// The answer 405 for a method that the operation is not sent with.
+fn wrong_method(methods: String, allow: String) -> Response {
+  http.with_header(problem(405, "a call is sent with ${methods}"), "allow", allow)
+}
+
+/// The arguments in the body of a call with `POST`: a JSON object, or nothing for none.
+fn body_arguments(request: Request) -> Array[(String, Json)] does Fail[Response] {
+  let text = match String.from_bytes(request.body) {
+    Some(text) => if text.trim().is_empty() { "{}" } else { text }
+    None => Fail.raise(problem(400, "the body is not text in UTF-8"))
+  }
+  match try json.parse(text) {
+    Ok(Object(fields)) => fields
+    Ok(_) => Fail.raise(problem(400, "the arguments are not a JSON object"))
+    Err(error) => Fail.raise(problem(400, error.display()))
+  }
+}
+
+/// The arguments in the query of a call with `GET`: each name with the JSON of its value, with `%`
+/// codes, and `+` for a space.
+fn query_arguments(request: Request) -> Array[(String, Json)] does Fail[Response] {
+  let query = match request.url.split_once("?") {
+    Some((_, rest)) => rest
+    None => return []
+  }
+  let mut arguments: Array[(String, Json)] = []
+  for pair in query.split("&") {
+    if pair.is_empty() { continue }
+    let (name, value) = match pair.split_once("=") {
+      Some((name, value)) => (from_query(name), from_query(value))
+      None => (from_query(pair), "")
+    }
+    match try json.parse(value) {
+      Ok(json) => arguments = arguments.push((name, json))
+      Err(_) => {
+        let text = "the argument `${name}` in the query is not JSON; a text is in quotes, as in `${name}=%22tea%22`"
+        Fail.raise(problem(400, text))
+      }
+    }
+  }
+  arguments
+}
+
+/// A name or a value of a query with its `%` codes read, and `+` read as a space.
+fn from_query(text: String) -> String { http.decode_segment(text.replace("+", "%20")) }
 
 /// The path of `request`, also when its URL is whole, as for a request that a program sends.
 fn path_of(request: Request) -> String {
@@ -470,17 +551,12 @@ fn path_of(request: Request) -> String {
 
 /// The call that `request` asks for, or the response that refuses it. `None` if the path of the
 /// request is not one of `api`.
-fn called[C: Decode](api: Api, request: Request) -> Option[Result[C, Response]] {
-  match path_of(request).strip_prefix("${api.path}/") {
-    Some(operation) if !operation.is_empty() && !operation.contains("/") => {
-      Some(call_in(api, request, operation))
-    }
-    _ => None
-  }
+fn called[C: Decode + Call](api: Api, request: Request) -> Option[Result[C, Response]] {
+  operation_of(api, request).map(fn(operation) call_in(api, request, operation))
 }
 
 /// The call that `request` asks for, if it is a call of `api` that the service would accept.
-pub fn call_of[C: Decode](api: Api, request: Request) -> Option[C] {
+pub fn call_of[C: Decode + Call](api: Api, request: Request) -> Option[C] {
   match called(api, request) {
     Some(Ok(call)) => Some(call)
     Some(Err(_)) | None => None
@@ -494,14 +570,14 @@ type Reply =
 
 /// The reply to `request` if its path is one of `api`: reads the call, and gives it to `serve`
 /// with `Caller` handled for this request.
-fn respond[C: Decode, E](
+fn respond[C: Decode + Call, E](
   api: Api,
   request: Request,
   serve: fn(C) -> Answer does (Caller, E),
 ) -> Option[Reply] does E {
   match called(api, request) {
     None => None
-    Some(Err(refused)) => Some(Whole(versioned(api, refused)))
+    Some(Err(refused)) => Some(Whole(finished(api, request, refused)))
     Some(Ok(call)) => Some(served(api, request, call, serve))
   }
 }
@@ -524,7 +600,7 @@ fn served[C, E](
     Caller.deny(reason) => Whole(problem(403, reason))
   }
   match reply {
-    Whole(response) => Whole(versioned(api, response))
+    Whole(response) => Whole(finished(api, request, response))
     Events(stream) => Events(stream)
   }
 }
@@ -532,6 +608,48 @@ fn served[C, E](
 /// `response` with the header `api-version`, which every answer of a service has.
 fn versioned(api: Api, response: Response) -> Response {
   http.with_header(response, "api-version", api.version)
+}
+
+/// The answer to `request` with the header `api-version`, the `request-id` of the request if it
+/// has one that `request_id` accepts, and for a call with `GET`, `cache-control: no-store`, so
+/// that no copy of the answer is kept on the way.
+fn finished(api: Api, request: Request, response: Response) -> Response {
+  let response = versioned(api, response)
+  let response = match request_id(request) {
+    Some(id) => http.with_header(response, "request-id", id)
+    None => response
+  }
+  if request.method == Get {
+    http.with_header(response, "cache-control", "no-store")
+  } else {
+    response
+  }
+}
+
+/// The header `request-id` of a request or a response, which a page sends with each call so that a
+/// problem that a person reports can be found in the log of the service. `None` without one, or
+/// for one that has more than 64 characters or others than letters of English, digits, `-`, and
+/// `_`, so that it can be written into a log as it is.
+pub fn request_id[T: HasHeaders](message: T) -> Option[String] {
+  let id = match http.header(message, "request-id") {
+    Some(id) => id
+    None => return None
+  }
+  let is_plain = fn(character: Char) {
+    character.is_ascii_letter() || character.is_digit() || character == '-' || character == '_'
+  }
+  if id.is_empty() || id.chars().len() > 64 || !id.chars().all(is_plain) { return None }
+  Some(id)
+}
+
+/// The name of the operation that `request` calls, if its path is one of `api`, whether or not the
+/// service has such an operation, so that the log of a service names each call without reading
+/// paths. Its status says whether the service took the call.
+pub fn operation_of(api: Api, request: Request) -> Option[String] {
+  match path_of(request).strip_prefix("${api.path}/") {
+    Some(operation) if !operation.is_empty() && !operation.contains("/") => Some(operation)
+    _ => None
+  }
 }
 
 /// Answers `request` if its path is one of `api`: reads the call, gives it to `serve` with
@@ -546,7 +664,7 @@ pub fn answer[C: Decode + Call, E](
 ) -> Option[Response] does E {
   let call: C = match called(api, request) {
     None => return None
-    Some(Err(refused)) => return Some(versioned(api, refused))
+    Some(Err(refused)) => return Some(finished(api, request, refused))
     Some(Ok(call)) => call
   }
   if call.gives_stream() { return Some(not_in_parts(api)) }
@@ -565,7 +683,7 @@ fn not_in_parts(api: Api) -> Response {
 
 /// `answer` for a service whose API has operations that give a `Stream`: the values of such a call
 /// are sent one after another, as the events of one long response (PRG-24).
-pub fn answer_in_parts[C: Decode, E](
+pub fn answer_in_parts[C: Decode + Call, E](
   api: Api,
   request: Request,
   serve: fn(C) -> Answer does (Caller, E),
@@ -790,7 +908,11 @@ fn next_event(body: local http.Stream) -> Option[String] does Http, Fail[ReadPro
 
 /// Sends `call` to the service at `address`, and gives its answer. For an operation that gives a
 /// `Stream`, the answer has the stream, whose values are read as they come.
-pub fn send[C: Encode](api: Api, address: String, call: C) -> Answer does Http, Fail[CallProblem] {
+pub fn send[C: Encode + Call](
+  api: Api,
+  address: String,
+  call: C,
+) -> Answer does Http, Fail[CallProblem] {
   let body = match try Http.open(request(api, address, call)) {
     Ok(body) => body
     Err(error) => return Fail.raise(Unreachable(error.display()))
@@ -812,7 +934,7 @@ pub fn send[C: Encode](api: Api, address: String, call: C) -> Answer does Http, 
 ///
 /// `body` runs once to find the call, which stops it, and once more with the answer, which gives
 /// its result. A body that makes no call is a panic; a second call gets `Unreadable`.
-pub fn exchange[C: Encode, T, X, R, Msg](
+pub fn exchange[C: Encode + Call, T, X, R, Msg](
   api: Api,
   through: kept fn(
     fn(C) -> Answer does (Fail[CallProblem], Fail[Sent[C]]),
@@ -870,7 +992,7 @@ fn flat[T, X, C](
 ///
 /// `body` runs once to find the call, which stops it, and once more to learn how a value of the
 /// stream is read. A body that makes no call is a panic.
-pub fn listen[C: Encode, T, R, Msg](
+pub fn listen[C: Encode + Call, T, R, Msg](
   api: Api,
   through: kept fn(
     fn(C) -> Answer does (Fail[CallProblem], Fail[Sent[C]]),
@@ -969,7 +1091,7 @@ fn pull_here(stream: Stream[Json]) -> Option[Json] does Async {
 /// calls of `api` over HTTP, with the values of a stream as they come. A request that is not a
 /// call of `api` gets 404. Closing the stream of a response that sends values ends that stream on
 /// the side of the service too.
-pub fn with_api[C: Decode, T, E](
+pub fn with_api[C: Decode + Call, T, E](
   api: Api,
   serve: fn(C) -> Answer does (Caller, E),
   body: fn() -> T does (Http, E),

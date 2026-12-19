@@ -46,7 +46,7 @@ type Held = {
 
 fn send_now(cmd: Cmd[Msg]) -> Held does Http {
   match cmd {
-    Send { request, answer } => Held { answer, response: try http.send(request) }
+    Send { request, answer, limit: _ } => Held { answer, response: try http.send(request) }
     _ => panic("the page asked for no request")
   }
 }

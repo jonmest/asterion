@@ -3,12 +3,31 @@
 use std::iter;
 
 use asterion_diag::Report;
+use asterion_span::{NodeId, Symbol};
 use asterion_spec::SpecRule;
 use asterion_syntax::ast;
 
 use crate::lowering::Lowering;
-use crate::signature::{Generic, Operation};
+use crate::signature::{FunctionSignature, Generic};
 use crate::source_map::Parent;
+
+/// An operation of an effect.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Operation {
+    /// Its name.
+    pub name: Symbol,
+    /// Its own type parameters (EFF-02). Their positions come after those of the effect and of the
+    /// operations before it, so that a position has one meaning in the whole effect.
+    pub generics: Vec<Generic>,
+    /// Its parameters, result, and effects.
+    pub function: FunctionSignature,
+    /// Its place.
+    pub node: NodeId,
+    /// What `deriving (Remote)` sends for it, so that those types need to be sent (PRG-20).
+    pub sent: Sent,
+    /// Whether `deriving (Remote( ))` names it as an operation that only reads (PRG-21).
+    pub only_reads: bool,
+}
 
 /// What another program gets of an operation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -46,6 +65,7 @@ impl Lowering<'_> {
                 function: self.function(function, &Parent::File),
                 node: self.node(name),
                 sent: Sent::Nothing,
+                only_reads: false,
             });
         }
         operations

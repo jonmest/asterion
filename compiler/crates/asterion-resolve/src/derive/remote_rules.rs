@@ -8,8 +8,8 @@ use asterion_syntax::{SyntaxElement, SyntaxKind, SyntaxNode, SyntaxToken};
 
 use crate::derive::remote_streams::{self, Answer, StreamProblem};
 use crate::lowering::Lowering;
-use crate::operations::Sent;
-use crate::signature::{Operation as SignatureOperation, SignatureKind};
+use crate::operations::{Operation as SignatureOperation, Sent};
+use crate::signature::SignatureKind;
 
 /// The name after `deriving` that an effect can have.
 const REMOTE: &str = "Remote";
@@ -27,6 +27,8 @@ pub(crate) struct Operation {
     pub(crate) result: TextRange,
     /// What the answer to a call carries.
     pub(crate) answer: Answer,
+    /// Whether `Remote( )` names it, so that it is sent with `GET` (PRG-21).
+    pub(crate) only_reads: bool,
     problem: Option<Problem>,
 }
 
@@ -34,6 +36,18 @@ impl Operation {
     /// Whether it can be called from another program. If not, the effect reports why.
     pub(crate) fn is_sent(&self) -> bool {
         self.problem.is_none()
+    }
+
+    /// Its name on the way: the variant in lower case with `_` between its words (PRG-21).
+    pub(crate) fn wire_name(&self) -> String {
+        let mut written = String::new();
+        for character in self.variant.chars() {
+            if character.is_uppercase() && !written.is_empty() {
+                written.push('_');
+            }
+            written.extend(character.to_lowercase());
+        }
+        written
     }
 }
 
@@ -59,12 +73,25 @@ enum Problem {
 
 /// `Remote` after the `deriving` of an effect.
 pub(crate) fn remote_after_deriving(effect: &ast::Effect) -> Option<SyntaxToken> {
-    let traits = effect.deriving().into_iter().flat_map(|list| list.traits());
-    let mut plain = traits.filter(|derived| derived.function().is_none());
-    let mut names = plain
-        .by_ref()
-        .filter_map(|derived| single_word(&derived.name()?));
-    names.find(|name| name.text() == REMOTE)
+    remote_derived(effect).and_then(|derived| single_word(&derived.name()?))
+}
+
+/// `Remote` after the `deriving` of an effect, with the operations in `( )` after it.
+fn remote_derived(effect: &ast::Effect) -> Option<ast::DerivedTrait> {
+    let mut traits = effect.deriving().into_iter().flat_map(|list| list.traits());
+    traits.find(|derived| {
+        derived
+            .name()
+            .and_then(|name| single_word(&name))
+            .is_some_and(|name| name.text() == REMOTE)
+    })
+}
+
+/// The names in `Remote(list, stats)`: the operations that only read (PRG-21).
+pub(crate) fn read_names(effect: &ast::Effect) -> Vec<SyntaxToken> {
+    remote_derived(effect)
+        .map(|derived| derived.names().collect())
+        .unwrap_or_default()
 }
 
 /// The name, if it is one word without a module.
@@ -81,11 +108,15 @@ pub(crate) fn operations(effect: &ast::Effect) -> Vec<Operation> {
         .members()
         .into_iter()
         .flat_map(|list| list.functions());
+    let reads = read_names(effect);
     let mut operations: Vec<Operation> = Vec::new();
     for function in functions {
         let Some(mut operation) = operation(&function) else {
             continue;
         };
+        operation.only_reads = reads
+            .iter()
+            .any(|read| read.text() == operation.name.text());
         let earlier = operations
             .iter()
             .find(|other| other.variant == operation.variant);
@@ -130,6 +161,7 @@ fn operation(function: &ast::Fn) -> Option<Operation> {
                 Answer::Value
             },
         ),
+        only_reads: false,
         problem,
     })
 }
@@ -228,9 +260,11 @@ pub(crate) fn written_derived(derived: &ast::DerivedTrait) -> String {
         let tokens = tokens.filter(|token| !token.kind().is_trivia());
         tokens.map(|token| token.text().to_owned()).collect()
     });
-    match derived.function() {
-        Some(function) => format!("{name}({})", function.text()),
-        None => name,
+    let names: Vec<_> = derived.names().map(|name| name.text().to_owned()).collect();
+    if names.is_empty() {
+        name
+    } else {
+        format!("{name}({})", names.join(", "))
     }
 }
 
@@ -258,6 +292,7 @@ pub(crate) fn mark_remote(
             Some(Answer::Values) => Sent::Values,
             Some(Answer::Value | Answer::Outcome) => Sent::Answer,
         };
+        operation.only_reads = same.is_some_and(|other| other.only_reads);
     }
 }
 
@@ -334,6 +369,31 @@ impl Lowering<'_> {
             if let Some(problem) = &operation.problem {
                 self.report_problem(&name, operation, problem);
             }
+        }
+        self.check_reads(&name, &operations, read_names(effect));
+    }
+
+    /// Each name in `Remote( )` is an operation of the effect, named once (PRG-21).
+    fn check_reads(&mut self, effect: &str, operations: &[Operation], reads: Vec<SyntaxToken>) {
+        let mut seen: Vec<String> = Vec::new();
+        for read in reads {
+            let name = read.text().to_owned();
+            let message = if seen.contains(&name) {
+                format!("`{name}` is named twice; name each operation that only reads once")
+            } else if operations
+                .iter()
+                .any(|operation| operation.name.text() == name)
+            {
+                seen.push(name);
+                continue;
+            } else {
+                format!(
+                    "`{effect}` has no operation `{name}`; the names in `Remote( )` are the \
+                     operations of the effect that only read, which are sent with `GET`"
+                )
+            };
+            let node = self.node(read);
+            self.error(SpecRule::PRG_21, node, message);
         }
     }
 

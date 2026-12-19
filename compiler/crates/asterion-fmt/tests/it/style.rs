@@ -292,3 +292,14 @@ fn an_effect_keeps_deriving_remote() {
     assert_eq!(asterion_fmt::format(code).unwrap(), tidy);
     assert_eq!(asterion_fmt::format(tidy).unwrap(), tidy);
 }
+
+// [PRG-21]
+#[test]
+fn the_operations_that_only_read_have_a_space_after_each_comma() {
+    let code = "pub effect Notes{\n  fn list( query:String )->Array[String]\n  fn stats()->i32\n}\
+                deriving( Remote( list ,stats ) )\n";
+    let tidy = "pub effect Notes {\n  fn list(query: String) -> Array[String]\n  fn stats() -> i32\n} \
+                deriving (Remote(list, stats))\n";
+    assert_eq!(asterion_fmt::format(code).unwrap(), tidy);
+    assert_eq!(asterion_fmt::format(tidy).unwrap(), tidy);
+}

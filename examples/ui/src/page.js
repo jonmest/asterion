@@ -121,3 +121,7 @@ export const origin = () => globalThis.location.origin;
 export const search = () => globalThis.location.search;
 
 export const text_by_id = (id) => document.getElementById(id)?.textContent ?? "";
+
+export const random_id = () =>
+  Array.from(globalThis.crypto.getRandomValues(new Uint8Array(8)), (byte) =>
+    byte.toString(16).padStart(2, "0")).join("");

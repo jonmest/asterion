@@ -10,7 +10,7 @@ import std/clock with Duration
 import std/foreign with IO
 import std/http with Http, HttpError, Request, Response
 import std/json with Encode
-import std/remote with Answer, Api, CallProblem, Event, Heard, Problem, Sent, Stream
+import std/remote with Answer, Api, Call, CallProblem, Event, Heard, Problem, Sent, Stream
 import html with Html
 import page with Page
 import tree
@@ -20,8 +20,10 @@ pub type Cmd[Msg] =
   | Nothing
   /// Sends the message that the function gives, after a time in milliseconds.
   | After { time: i32, message: fn() -> Msg }
-  /// Sends the request with `Http`, and then the message that `answer` makes of the response.
-  | Send { request: Request, answer: fn(Result[Response, HttpError]) -> Msg }
+  /// Sends the request with `Http`, and then the message that `answer` makes of the response. If
+  /// no whole answer came within `limit`, the request is stopped, and `answer` gets the failure
+  /// `TimedOut`, which `remote.read` gives as `Unreachable`.
+  | Send { request: Request, answer: fn(Result[Response, HttpError]) -> Msg, limit: Duration }
 
 /// A stream that the page wants open: the request that opens it, and the message for each thing
 /// that the page hears on it, as `remote.listen` gives them.
@@ -29,10 +31,23 @@ pub type Sub[Msg] = { request: Request, heard: fn(Event) -> Msg }
 
 pub fn none[Msg]() -> Cmd[Msg] { Nothing }
 
+/// How long a command waits for the answer to its request, unless `within` says otherwise.
+pub fn waiting_time() -> Duration { Duration.seconds(30) }
+
+/// `cmd` with another time limit for its request, as a page's own function for the calls of one API
+/// sets it: `ui.within(Duration.seconds(5), ui.call(...))`. Another command stays as it is.
+pub fn within[Msg](limit: Duration, cmd: Cmd[Msg]) -> Cmd[Msg] {
+  match cmd {
+    Send { request, answer, limit: _ } => Send { request, answer, limit }
+    Nothing => Nothing
+    After { time, message } => After { time, message }
+  }
+}
+
 /// The command that makes the one call of an API that `body` makes, and sends the message that
 /// `message` makes of its result, as `remote.exchange` gives them. `api` and `through` are those of
 /// the API, such as `notes_shared.api()` and `Notes.through`.
-pub fn call[C: Encode, T, X, R, Msg](
+pub fn call[C: Encode + Call, T, X, R, Msg](
   api: Api,
   through: kept fn(
     fn(C) -> Answer does (Fail[CallProblem], Fail[Sent[C]]),
@@ -42,12 +57,12 @@ pub fn call[C: Encode, T, X, R, Msg](
   message: kept fn(Result[T, Problem[X]]) -> Msg,
 ) -> Cmd[Msg] {
   let (request, answer) = remote.exchange(api, through, body, message)
-  Send { request, answer }
+  Send { request, answer, limit: waiting_time() }
 }
 
 /// The subscription to the stream of an API that `body` asks for, with the message that `message`
 /// makes of each thing that the page hears on it, as `remote.listen` gives them.
-pub fn listen[C: Encode, T, R, Msg](
+pub fn listen[C: Encode + Call, T, R, Msg](
   api: Api,
   through: kept fn(
     fn(C) -> Answer does (Fail[CallProblem], Fail[Sent[C]]),
@@ -66,7 +81,7 @@ pub fn send[Msg](
   request: Request,
   answer: kept fn(Result[Response, HttpError]) -> Msg,
 ) -> Cmd[Msg] {
-  Send { request, answer }
+  Send { request, answer, limit: waiting_time() }
 }
 
 extern "js" from "./page.js" {
@@ -83,6 +98,8 @@ extern "js" from "./page.js" {
   fn search() -> String does IO
   /// The text of the element with the id `id`, or an empty text if there is none.
   fn text_by_id(id: String) -> String does IO
+  /// 16 hex digits from the random source of the browser.
+  fn random_id() -> String does IO
 }
 
 /// The address that the page came from. `Http` needs whole URLs, also in a page, so a request to
@@ -107,7 +124,43 @@ pub fn perform[Msg](cmd: Cmd[Msg]) -> Option[Msg] does Http, Async {
       Async.sleep(Duration.millis(time.to_i64()))
       Some(message())
     }
-    Send { request, answer } => Some(answer(try http.send(request)))
+    Send { request, answer, limit } => Some(answer(sent(request, limit)))
+  }
+}
+
+/// The response to `request`, or `TimedOut` if none came within `limit`, with a text that says how
+/// long the page waited. The text is written without the `Display` of `Duration`, which would
+/// bring the functions for texts of the runtime into every page.
+fn sent(request: Request, limit: Duration) -> Result[Response, HttpError] does Http, Async {
+  match async.timeout(limit, fn() try http.send(request)) {
+    Some(result) => result
+    None => {
+      let millis = limit.to_millis()
+      let waited = if millis % 1000 == 0 { "${millis / 1000}s" } else { "${millis}ms" }
+      Err(HttpError { url: request.url, problem: TimedOut("no answer within ${waited}") })
+    }
+  }
+}
+
+/// `request` with the header `request-id`, so that a problem that a person reports can be found in
+/// the log of the service (PRG-21). Only a page in a browser has one, so a test that plays the page
+/// gets the same requests every time.
+fn identified(request: Request, id: String) -> Request {
+  http.add_header(request, "request-id", id)
+}
+
+/// `answer`, which names the request `id` when no answer came in time.
+pub(pkg) fn naming[Msg](
+  answer: kept fn(Result[Response, HttpError]) -> Msg,
+  id: String,
+) -> fn(Result[Response, HttpError]) -> Msg {
+  fn(result) {
+    match result {
+      Err({ url, problem: TimedOut(text) }) => {
+        answer(Err(HttpError { url, problem: TimedOut("${text}, request ${id}") }))
+      }
+      Ok(_) | Err(_) => answer(result)
+    }
   }
 }
 
@@ -186,7 +239,7 @@ fn open_stream[Msg](
     let _ = try async.scope(fn(inner) {
       let stop: Channel[Unit] = inner.channel(1)
       let _ = try handles.send(stop)
-      inner.start { follow(sub, post) }
+      inner.start { follow({ sub with request: identified(sub.request, random_id()) }, post) }
       let _ = stop.receive()
       Fail.raise(Stopped)
     })
@@ -288,6 +341,14 @@ pub fn run_page_subscribed[Model, Msg](
 }
 
 fn answer_later[Msg](cmd: Cmd[Msg]) -> Unit does IO, Http, Async {
+  let cmd = match cmd {
+    Send { request, answer, limit } => {
+      let id = random_id()
+      Send { request: identified(request, id), answer: naming(answer, id), limit }
+    }
+    Nothing => Nothing
+    After { time, message } => After { time, message }
+  }
   match perform(cmd) {
     Some(message) => post(message)
     None => ()

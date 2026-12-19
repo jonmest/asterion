@@ -246,18 +246,45 @@ impl Writer {
     }
 
     /// The implementation of `remote.Call`, which says which calls give a stream (PRG-24), so that
-    /// `remote.answer` refuses them before the service's code runs.
+    /// `remote.answer` refuses them before the service's code runs, and which operations only read
+    /// (PRG-21).
     fn call_trait(&mut self, operations: &[&Operation]) {
         let effect = self.effect.clone();
         self.push(&format!("impl remote.Call for {effect}Call {{"));
-        if operations
+        let has_streams = operations
             .iter()
-            .all(|operation| operation.answer != Answer::Values)
-        {
+            .any(|operation| operation.answer == Answer::Values);
+        let reads: Vec<_> = operations
+            .iter()
+            .filter(|operation| operation.only_reads)
+            .collect();
+        if !has_streams && reads.is_empty() {
             self.push("}\n\n");
             return;
         }
-        self.push("\n  fn gives_stream(local self) -> Bool {\n    match self {\n");
+        self.push("\n");
+        if has_streams {
+            self.gives_stream(operations);
+        }
+        if !reads.is_empty() {
+            self.push("  fn reads(operation: String) -> Bool {\n    ");
+            for (position, operation) in reads.into_iter().enumerate() {
+                if position > 0 {
+                    self.push(" || ");
+                }
+                let name = operation.wire_name();
+                self.stand_for(operation.name.text_range(), |writer| {
+                    writer.push(&format!("operation == \"{name}\""));
+                });
+            }
+            self.push("\n  }\n");
+        }
+        self.push("}\n\n");
+    }
+
+    fn gives_stream(&mut self, operations: &[&Operation]) {
+        let effect = self.effect.clone();
+        self.push("  fn gives_stream(local self) -> Bool {\n    match self {\n");
         for operation in operations {
             self.push(&format!("      {effect}Call"));
             self.push(".");
@@ -265,7 +292,7 @@ impl Writer {
             let gives = operation.answer == Answer::Values;
             self.push(&format!(" => {gives}\n"));
         }
-        self.push("    }\n  }\n}\n\n");
+        self.push("    }\n  }\n");
     }
 
     fn through(&mut self, operations: &[Operation]) {

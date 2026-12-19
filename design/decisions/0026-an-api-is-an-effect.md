@@ -35,7 +35,7 @@ The functions are named after the effect, as `Notes.through`, which `[EXP-40]` a
 
 What cannot be written is an error at the operation: type parameters, a `local` parameter or a function, failures of more than one type, the names `through` and `serve`, two operations with the same variant, and a type without `Encode` or `Decode`. Other effects than `Fail` are already an error of `[EFF-44]`.
 
-`Api`, the path and the version, stays a function that a person writes, one line next to the effect. `deriving (Remote)` takes no arguments: the grammar of `deriving` has room only for the name of a function, and a version in a list of derived traits is easy to overlook when the effect changes.
+`Api`, the path and the version, stays a function that a person writes, one line next to the effect. `deriving (Remote)` takes no path and no version: a version in a list of derived traits is easy to overlook when the effect changes. It takes the names of the operations that only read (proposed, added later, see "Care for calls").
 
 The library `std/remote` does everything else: requests, answers, the version, problems, the effect `Caller`, the commands of a page, and the service in the same process for tests (`[PRG-20]` to `[PRG-23]`).
 
@@ -83,7 +83,7 @@ and `api.ast` is gone. What was decided:
 ## The wire
 - **One request for each call:** `POST <path>/<operation>`, such as `POST /api/notes/list`, with the arguments as a JSON object by the names of the parameters: `{"query":"tea"}`. The operation's name is the variant's name in lower case with `_` between words. The result is the JSON of the value. So it works with `curl`, and each operation has its own line in the log of the service.
 - **Status codes:** 200 with the result, 422 with the operation's own failure, and 400, 403, 404, 405, and 409 with `{"problem": "..."}` for calls that the service refused before its code ran.
-- **Only `POST` for now.** A `GET` for operations that only read would let the browser and proxies cache them, and would give links. But the effect would have to say which operations only read, which needs a way to mark an operation that the language does not have, and the arguments would need a second encoding in the query. It can come later without changing the calls that are there: a call with `POST` stays valid.
+- **`POST` for every operation, and `GET` for one that only reads** (proposed, added later, see "Care for calls"). A call with `POST` stays valid for every operation.
 - **The arguments are one object, not the encoded variant.** `{"type":"List","query":"tea"}` in the body would have needed no work, but the name of the operation then is in two places, and the path is what logs, proxies, and people look at.
 
 ## Compatibility
@@ -194,11 +194,64 @@ Added later (proposed): a form with several fields shows each problem beside its
 - **No library type for a list of field problems in 422.** A failure that the operation declares about fields needs a rule of the application, such as a title that another note has already; no program here has one, so each application declares its own type when it does.
 
 ## What is left for later
-- **Time limits, request IDs, retries, logs of all calls, and `Secret[T]`** (`RMT-04`, `RMT-05`, `RMT-09` to `RMT-11`). A `send` can add a time limit with `async.timeout`, and the service can log in its route; nothing more is decided.
-- **`GET` for operations that only read** (see "The wire").
+- **What "Care for calls" leaves out:** a time limit that the service learns, so that it stops work that nobody waits for; a time limit for opening a stream; a `request-id` from `remote.send` and on the answer of a stream; answers that a service remembers by the `request-id`, so that a call that changes something can be sent again safely (`RMT-09`); one place that observes every call without code of the service (`RMT-10`); `Secret[T]` (`RMT-11`); and who decides how long an answer of a read may be kept.
 - **Calls of a page without a function of the page** (proposed, after review): `deriving (Remote)` writes `Notes.exchange` and `Notes.listen` with the `api` of the module, and `ui` takes what they give, so that a page needs no function of its own for its calls (see "The call site").
 - **One connection for the streams of a page and its tabs** (proposed, after review). Two ways, both larger than the rule that says the limit: (a) the page opens one stream for each API, and the derived code sends the values of several operations over it, each event with the name of its operation and of the subscription, and asks the service to add and drop subscriptions with ordinary calls. It needs a second kind of call (subscribe to this, on that connection), and the service must keep the subscriptions of a connection. (b) The tabs of one page share one stream: one tab listens, and hands what it hears to the others with a `BroadcastChannel`; when it closes, another one takes over. It needs foreign code in `ui` for the channel and for choosing the tab, and the tabs must agree on the version of the API. Serving the page over HTTP/2, which a proxy in front of the service can do, removes the limit without either.
 - **A name for `Stream`** (open). It reads well in an effect, `fn changes() -> Stream[Change]`, and the other names are worse: `Values[T]` is the name of a variant of `Answer`, `Feed[T]` and `Updates[T]` say more than it is. Its cost is that `std/http` has a `Stream` too, so a file that uses both imports one by its module. Recommended: keep the name.
+
+## Care for calls
+Added later (proposed): a review of the design listed what the protocol and the runtime still lacked. Every call was a `POST`, so nothing could be linked or safely sent again; a call of a page had no time limit, so a service that took the connection and never answered left the page waiting forever; nothing tied a problem that a person saw to a line of the log; and nothing protected the page from breaking, because the scripts that drove it in a browser were not in the repository. What stays as it was: HTTP is not in the effect, nor in what a person writes; no call is sent again blindly; `update` stays pure, with commands as values; and there is no new syntax but one list of names where the grammar already had one name.
+
+### Operations that only read
+**The mark.** Four ways were weighed:
+- (a) A word on the operation, as an attribute. The language has none, and `design/later/` has none: a system of attributes for one use is a large change of the language, and the next use would want another kind.
+- (b) A second effect, with the reads in one and the writes in the other. It needs nothing new, but it splits what belongs together: a page then has two handlers, two functions for its calls, and two lines in `api.lock`, and whether `list` only reads is not a property that should move it into another API.
+- (c) The type, as "a handler that needs no write". It cannot be known: the effect says what the caller may ask, and the handler of the service is code that the shared package does not see.
+- (d) Names after `Remote`: `} deriving (Remote(list, stats))` (chosen). The grammar of `deriving` already had one name in `( )` after a derived name, as in `Decode(parse)` (`[MOD-21]`). For an effect it now takes a list: about 20 lines of the parser and 5 of the formatter. A type still takes one name, so `Decode(a, b)` stays an error. The compiler checks that each name is an operation and is there once, the description shows the mark, and `api check` knows what it means for callers.
+
+No label, as `Remote(reads: list, stats)`: it would be the only labelled argument after `deriving`, a piece of syntax for one use. Its cost is that a person has to learn what the names after `Remote` are; the error for a wrong one says it. An operation that gives a stream is not a read unless it is named, although it only reads by its nature: making it one without its name would change the request of every stream there is, and a newer page would get 405 from every older service that nobody had marked.
+
+The derived code implements `reads(operation: String) -> Bool` of `remote.Call`, a function of the type and not of a call, because the service decides the method before it reads the arguments: a `GET` of `add` without arguments has to be 405, not 400 for a missing title. So `request`, `send`, `exchange`, `listen`, `call_of`, `answer_in_parts`, `with_api`, `ui.call`, and `ui.listen` need `C: Call`, which every type of calls already had, derived or by hand.
+
+**The wire.** `GET <path>/<operation>?<name>=<JSON>&...`, each parameter by its name, with its JSON in `%` codes: `GET /api/notes/list?query=%22tea%22`. Not chosen:
+- One value `args=<the JSON object>`: exact as well, but longer and harder to read in a log, and the names of the parameters are no longer names of the query.
+- The text of a value without its JSON, as `?query=tea`: the service could not tell the text `3` from the number `3` without the type, and it would be a second encoding of every value next to JSON.
+
+A URL of more than 8,000 bytes is refused by many servers and proxies, so a read with such arguments is sent with `POST`, which the service takes for every operation. The service answers `GET` with `cache-control: no-store`: a copy of an answer that a browser or a proxy keeps would be older than the changes that the page gets on its stream, `remote.loaded` would call it `Stale`, and the page would show nothing new until the next change. Who decides that an answer may be kept, and for how long, is not decided: the handler cannot, because HTTP is not in the effect, and a function next to `api()` is for when a program needs it.
+
+The service checks the version before the method, so an older caller that sends `GET` for an operation that no longer only reads gets `OtherVersion` and loads again, instead of `Refused`.
+
+**Compatibility.** Marking a read: an older caller sends `POST`, which works; a newer caller sends `GET` to an older service, which answers 405, `Refused`. It is a change for newer callers only, so it needs no version, and the service is updated first. Removing the mark: an older caller sends `GET`, which the service answers with 405, so the version changes. `api describe` writes `read list(...)` instead of `call list(...)`, so the mark is one changed line in a diff of `api.lock`.
+
+### Time limits
+**Where the limit is.** On the command of the page: `Send { request, answer, limit }` of `ui`, 30 seconds unless `ui.within(limit, cmd)` says otherwise, so a page that wants another limit for one API sets it in its one function for the calls. Not chosen:
+- A field `timeout` of `Api`: every `api()` of every program would change, `api describe` reads that function as a literal, and how long to wait is a matter of the caller, not of what goes over the wire.
+- A limit in `remote.send`: its row has no `Async`, and adding it would change every program that calls it. Code that is not a page and waits puts `async.timeout` around `through`, which it can do today.
+- A limit for every command applied by `ui` without a way to change it: an import that takes a minute would need its own path.
+
+A stream has no time limit: it is open as long as the page listens, and the service sends a heartbeat (`[PRG-24]`).
+
+**The problem.** `answer` gets the `HttpError` `TimedOut("no answer within 30s, request <id>")`, which `remote.read` makes `Unreachable`. Not a new variant `TimedOut` of `CallProblem`: it would break every `match` on `CallProblem`, in every page and every test, and a page does the same for both, says that the service did not answer and offers to try again. The text tells them apart for a person.
+
+### Sending again
+Nothing is sent again by itself. A read may be: the page returns the same command again, as the notes page does with "Try again", or after a while with `ui.after`, as it already does for its stream. A call that changes something may have been done by the service although no answer came, so it is not sent again by `ui`; the page shows the problem, and a person decides. Sending such a call again safely needs a service that remembers answers by request (`RMT-09`), which is for later.
+
+### Request IDs
+A page in a browser gives each request of `Send`, and each request that opens a stream, the header `request-id` with 16 random hex digits, from the random source of the browser, when `run` sends it. `update` stays pure, and `perform` and `play` add none, so a test under `async.simulate` sees the same requests in every run, and a subscription is still compared by its request without the header. The service sends the header back on every whole answer, if it has 1 to 64 letters of English, digits, `-`, or `_`, so a log can show it as it is. The text of `TimedOut` names it, so a person who reports what the page says gives what finds the call in the log. `remote.send` adds none: it has no source of random numbers, and nothing yet needs one there.
+
+**Observing calls.** An effect `Observed` that `remote.answer` performs for each call would be in the row of `answer`, and every service would have to handle it: the language has no default handler, so it cannot cost nothing and need no code. Instead, `remote.operation_of(api, request)` gives the name of the operation, `remote.request_id(request)` the request ID, and the status of the response is the outcome. The log of the notes service has them:
+```text
+GET /api/notes/list 200 1ms list request 9a192a3e668c5079
+```
+
+### A test in a browser
+`compiler/crates/asterion-cli/tests/it/files/system/web_server/notes_page.mjs`, 253 lines with no packages, drives the notes page in headless Chrome over the DevTools protocol: two tabs load the list (with `GET`), a form with two wrong fields shows both reasons and sends nothing, a note is added, found, changed, and deleted, the other tab sees each change without loading again, the service is stopped and started again and both tabs listen again, the log has a call with its `request-id`, and the consoles have no errors but those that the stopped service causes. It chooses its ports at run time (Chrome writes its own port into its profile), stops what it started also when a step fails, and takes about 3.5 seconds. `notes_page.rs` copies and builds the examples and runs it. Node is needed by many tests; Chrome is the first tool of the tests that may be missing, so without `ASTERION_CHROME` or `google-chrome`, `chromium`, or `chromium-browser` on the `PATH` the test passes after one line that says that it did not run and how to make it run. It writes that line, or the time it took, into `target/tmp/browser-test.txt`, and `just test`, the last part of `just check`, prints the file at its end, so that a test that did not run never looks like one that passed.
+
+### What it costs
+- The grammar has a second form of names after a derived name, for one use.
+- A newer page meets an older service with 405 for a read that was marked, until the service is updated.
+- `Cmd.Send` has a third field, so a pattern that names its fields names `limit` as well; four tests and two examples changed.
+- A stream has no time limit and its answer has no `request-id`; `remote.send` sends none.
 
 ## Reconsider if
 - An API needs other names for its calls than those of its operations: it then writes the declarations of `[PRG-20]` by hand, and if that becomes common, `deriving (Remote)` needs a way to name them.

@@ -21,9 +21,12 @@ lint:
     cargo deny check bans licenses sources
     cargo machete
 
+# The browser test passes without a browser, so the last line says whether it ran.
 test:
+    rm -f target/tmp/browser-test.txt
     cargo nextest run --workspace --locked
     cargo test --workspace --locked --doc --quiet
+    @cat target/tmp/browser-test.txt 2>/dev/null || echo "the browser test did not run: it wrote no report"
 
 fmt:
     cargo fmt

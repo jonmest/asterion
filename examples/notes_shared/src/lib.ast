@@ -86,7 +86,7 @@ pub effect Notes {
   fn stats() -> Versioned[Stats]
   /// Every change of the notes from now on, as it happens.
   fn changes() -> Stream[Versioned[Change]]
-} deriving (Remote)
+} deriving (Remote(list, stats))
 
 /// Where the service answers calls of `Notes`. The version changes with every change of `Notes`
 /// or of its types that an older page cannot use.

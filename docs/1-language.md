@@ -655,12 +655,30 @@ asterion run examples/notes_api -- /tmp/notes examples/notes_web
 open http://127.0.0.1:8082/
 ```
 
-The first folder keeps the notes and the second is the page. `NOTES_ADDRESS` changes the address. `?design=compact` shows the page in the other design. The same calls with `curl`, as a program that is not a page would write them:
+The first folder keeps the notes and the second is the page. `NOTES_ADDRESS` changes the address. `?design=compact` shows the page in the other design.
+
+`list` and `stats` only read, so the shared package names them after `Remote`: `} deriving (Remote(list, stats))`. A page sends them with `GET`, with each argument as JSON in the query, so they can be linked and sent again, and the service refuses `GET` for every other operation, so neither a link nor a browser that loads a page ahead ever changes a note. The same calls with `curl`, as a program that is not a page would write them, with what the service answered:
 
 ```sh
 curl -s -X POST http://127.0.0.1:8082/api/notes/add -d '{"input":{"title":"Tea","text":"green"}}'
-curl -s -X POST http://127.0.0.1:8082/api/notes/list -d '{"query":""}'
+# {"id":1,"title":"Tea","text":"green","created_ms":1797697093636}
+curl -s 'http://127.0.0.1:8082/api/notes/list?query=%22tea%22'
+# {"version":"1","value":[{"id":1,"title":"Tea","text":"green","created_ms":1797697093636}]}
+curl -s http://127.0.0.1:8082/api/notes/stats
+# {"version":"1","value":{"notes":1,"requests":3}}
+curl -s http://127.0.0.1:8082/api/notes/add
+# {"problem":"a call is sent with POST"}
 ```
+
+A text in the query has its quotes, `%22`, because each value is its JSON; `curl -G --data-urlencode 'query="tea"'` writes them. A read with `POST` and the arguments in the body works as well.
+
+A call of a page waits at most 30 seconds for its answer. A service that takes the connection and never answers then gives the message `OnTheWay(Unreachable(...))`, as a service that is not running does, and the notes page says, after 30.2 seconds:
+
+```text
+The notes service cannot be reached (`/api/notes/list?query=%22%22`: the time to wait for an answer ran out (no answer within 30s, request bdb96a53f2a8e71f)).
+```
+
+In a browser, each request of a page has a `request-id`, which the text names and the log of the service shows beside the operation, so a person who reports the text gives what finds the call: `GET /api/notes/list 200 1ms list request bdb96a53f2a8e71f`. A page that wants another limit for one API sets it in its function for the calls, as `ui.within(Duration.seconds(5), ui.call(...))`. Nothing is sent again by itself. A read can be asked for again by returning the same command, at once or later with `ui.after`, as the "Try again" of the notes page does. A call that changes something is left to the person, because the service may have done it although no answer came.
 
 A page that is open while the service is updated gets the text "Load the page again", because every call carries the version of `api`. `asterion api check examples/notes_shared` says when that version has to change: it compares the API with `api.lock`, the one that was accepted last, and fails with each change that an older page cannot use if the version stayed the same. `asterion api accept examples/notes_shared` writes `api.lock` once the API is as it should be, and `asterion build` and `asterion test` warn about such a change at once. `asterion test examples/notes_api` runs the page's code against the service's code in one process, with no network and no browser.
 

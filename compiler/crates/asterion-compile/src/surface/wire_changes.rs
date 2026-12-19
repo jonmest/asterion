@@ -147,12 +147,34 @@ fn compare(name: &str, before: &Api, now: &Api) -> ApiChange {
         (None, _) | (_, None) => VersionChange::Unknown,
     };
     ApiChange {
-        older: reading::problems(older),
-        newer: reading::problems(newer),
+        older: [methods(&older), reading::problems(older)].concat(),
+        newer: [methods(&newer), reading::problems(newer)].concat(),
         notices: notices(before, now),
         version,
         ..change(name, &before.lines(name), &now.lines(name))
     }
+}
+
+/// The reads that the caller sends with `GET` and the service takes only with `POST` (PRG-21).
+fn methods(meeting: &Meeting<'_>) -> Vec<String> {
+    let Meeting {
+        caller,
+        service,
+        caller_name,
+        service_name,
+    } = meeting;
+    let calls = caller.calls.iter();
+    let sent = calls.filter(|(operation, call)| {
+        let served = service.calls.get(*operation);
+        call.only_reads && served.is_some_and(|served| !served.only_reads)
+    });
+    let sent = sent.map(|(operation, _)| {
+        format!(
+            "{caller_name} sends `{operation}` with `GET`, as an operation that only reads, and \
+             {service_name} takes it only with `POST`: `Refused`"
+        )
+    });
+    sent.collect()
 }
 
 /// The types whose JSON the description cannot see, and whose code changed or is new (PRG-26).

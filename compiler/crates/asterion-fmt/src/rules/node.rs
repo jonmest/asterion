@@ -119,7 +119,6 @@ fn has_space(parent: SyntaxKind, left: SyntaxKind, right: SyntaxKind) -> bool {
         SyntaxKind::TemplateExpr,
         SyntaxKind::ParenExpr,
         SyntaxKind::IndexExpr,
-        SyntaxKind::DerivedTrait,
         SyntaxKind::Stage,
     ];
     /// Parts that touch what is before them.
@@ -136,6 +135,10 @@ fn has_space(parent: SyntaxKind, left: SyntaxKind, right: SyntaxKind) -> bool {
         SyntaxKind::TypeArgs,
         SyntaxKind::PatternList,
     ];
+    if parent == SyntaxKind::DerivedTrait {
+        // `Remote(list, stats)`: a space only after a comma.
+        return left == SyntaxKind::Comma;
+    }
     if TIGHT.contains(&parent) || NONE_BEFORE.contains(&right) {
         return false;
     }

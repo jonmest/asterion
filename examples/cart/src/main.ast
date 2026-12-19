@@ -221,7 +221,7 @@ let cup: Product = Product { name: "Cup", price: shop.price("12") }
 fn is_nothing(cmd: Cmd[Msg]) -> Bool {
   match cmd {
     Nothing => true
-    After { time: _, message: _ } | Send { request: _, answer: _ } => false
+    After { time: _, message: _ } | Send { request: _, answer: _, limit: _ } => false
   }
 }
 

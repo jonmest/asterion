@@ -520,8 +520,53 @@ fn a_description_that_cannot_be_read_names_its_line() {
     );
     assert_eq!(
         error(&format!("{api}  fn count() -> i32\n")).as_deref(),
-        Some("line 2 is not `api`, `call`, or `type`")
+        Some("line 2 is not `api`, `call`, `read`, or `type`")
     );
     let commented = format!("# A comment.\n{api}  call count() -> i32\n");
     assert!(Apis::read(&commented).is_ok());
+}
+
+/// `package` with `Remote(reads)`.
+fn package_with_reads(types: &str, operations: &str, reads: &str) -> String {
+    package(types, operations).replace("deriving (Remote)", &format!("deriving (Remote({reads}))"))
+}
+
+// [PRG-25]
+#[test]
+fn an_operation_that_only_reads_is_described_as_read() {
+    let text = package_with_reads(
+        SHOWN,
+        &format!("{SHOW}\nfn rename(title: String) -> Unit"),
+        "show",
+    );
+    let described = apis(&text);
+    assert_eq!(
+        described.to_string(),
+        "api lib.Notes at \"/api/notes\" version \"1\"\n  \
+           call rename(title: String) -> Unit\n  \
+           read show() -> lib.Shown\n  \
+           type lib.Shown = { title: String }\n"
+    );
+    assert_eq!(Apis::read(&described.to_string()), Ok(described));
+}
+
+// [PRG-26]
+#[test]
+fn marking_a_read_breaks_only_newer_callers_and_unmarking_it_older_ones() {
+    let call = package(SHOWN, SHOW);
+    let read = package_with_reads(SHOWN, SHOW, "show");
+    let marked = change(&call, &read);
+    assert!(marked.older.is_empty(), "{:?}", marked.older);
+    assert_eq!(
+        marked.newer,
+        [
+            "a newer caller sends `show` with `GET`, as an operation that only reads, and an older \
+          service takes it only with `POST`: `Refused`"
+        ]
+    );
+    assert!(!marked.needs_version());
+    let unmarked = change(&read, &call);
+    assert!(unmarked.newer.is_empty(), "{:?}", unmarked.newer);
+    assert_eq!(unmarked.older.len(), 1);
+    assert!(unmarked.needs_version());
 }

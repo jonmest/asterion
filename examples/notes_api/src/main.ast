@@ -8,8 +8,11 @@
 //!
 //! ```sh
 //! curl -s -X POST http://127.0.0.1:8082/api/notes/add -d '{"input":{"title":"Tea","text":"green"}}'
-//! curl -s -X POST http://127.0.0.1:8082/api/notes/list -d '{"query":""}'
+//! curl -s 'http://127.0.0.1:8082/api/notes/list?query=%22tea%22'
 //! ```
+//!
+//! `list` and `stats` only read, so they are sent with `GET`, with each argument as JSON in the
+//! query; `POST` with the arguments in the body works for them too.
 
 import std/async with Async, Publisher
 import std/clock with Clock
@@ -63,9 +66,19 @@ fn log_request(
     None => routes.route(request)
   }
   let elapsed = Clock.now().unix_millis() - started
-  Console.print_line(
-    "${routes.method_name(request.method)} ${http.path(request)} ${response.status} ${elapsed}ms",
-  )
+  let line =
+    "${routes.method_name(request.method)} ${http.path(request)} ${response.status} ${elapsed}ms"
+  // A call names its operation, and the request-id that the page sent, by which a problem that a
+  // person reports is found here.
+  let operation = match remote.operation_of(notes_shared.api(), request) {
+    Some(operation) => " ${operation}"
+    None => ""
+  }
+  let id = match remote.request_id(request) {
+    Some(id) => " request ${id}"
+    None => ""
+  }
+  Console.print_line("${line}${operation}${id}")
   response
 }
 

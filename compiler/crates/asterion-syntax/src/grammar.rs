@@ -3,6 +3,7 @@
 mod atoms;
 mod calls;
 mod control;
+mod deriving;
 mod expressions;
 mod foreign;
 mod items;

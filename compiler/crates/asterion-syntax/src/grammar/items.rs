@@ -2,6 +2,7 @@
 
 use asterion_spec::SpecRule;
 
+use super::deriving::{self, Named};
 use super::{SEMICOLON, SEMICOLON_OR_COMMA, atoms, expressions, foreign, statements, types};
 use crate::SyntaxKind;
 use crate::kind::TokenSet;
@@ -305,7 +306,7 @@ fn type_declaration(p: &mut Parser<'_>, item: Marker) {
             types::ty(p);
         }
     }
-    deriving(p);
+    deriving::deriving(p, Named::One);
     item.complete(p, SyntaxKind::TypeDecl);
 }
 
@@ -349,26 +350,6 @@ fn fields(p: &mut Parser<'_>) {
     fields.complete(p, SyntaxKind::FieldList);
 }
 
-fn deriving(p: &mut Parser<'_>) {
-    if !p.at(SyntaxKind::DerivingKw) {
-        return;
-    }
-    let deriving = p.start();
-    p.bump();
-    if p.expect(SyntaxKind::LParen) {
-        p.list(SyntaxKind::RParen, |p| {
-            let derived = p.start();
-            types::type_name(p);
-            if p.eat(SyntaxKind::LParen) {
-                p.expect(SyntaxKind::LowerIdent);
-                p.expect(SyntaxKind::RParen);
-            }
-            derived.complete(p, SyntaxKind::DerivedTrait);
-        });
-    }
-    deriving.complete(p, SyntaxKind::DerivingClause);
-}
-
 fn trait_declaration(p: &mut Parser<'_>, item: Marker) {
     p.bump();
     p.expect(SyntaxKind::UpperIdent);
@@ -405,7 +386,7 @@ fn effect(p: &mut Parser<'_>, item: Marker) {
         types::row(p, types::Effects::Listed);
     } else {
         signatures(p);
-        deriving(p);
+        deriving::deriving(p, Named::Several);
     }
     item.complete(p, SyntaxKind::Effect);
 }

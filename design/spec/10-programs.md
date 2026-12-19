@@ -440,7 +440,7 @@ Each effect is in the module of the standard library with its name, such as `std
   }
   ```
   - What `deriving (Remote)` writes differs from this text in three ways only. Its two functions are named after the effect, as `Notes.through` and `Notes.serve` (`[EXP-40]`), so that two effects of a module can both have them. In its code, `remote` is always `std/remote`, which the module need not import. And its declarations are public when the effect is, and private when it is not. A package MAY write the five declarations by hand instead; the program is the same.
-  - The trait `Call` has one function, `gives_stream(self) -> Bool`, which is `false` unless an implementation says otherwise. It tells `remote.answer` which calls give a `Stream` (`[PRG-24]`), before the code of the service runs.
+  - The trait `Call` has two functions, which are `false` unless an implementation says otherwise. `gives_stream(self) -> Bool` tells `remote.answer` which calls give a `Stream` (`[PRG-24]`), before the code of the service runs. `reads(operation: String) -> Bool` says whether the operation with this name on the way only reads (`[PRG-21]`).
   - The type of the calls is called like the effect with `Call` after it. It has one variant for each operation, with the name of the operation in upper camel case, as `AddMany` for `add_many`, and its parameters as fields with their names. Every type of a parameter, a result, and a failure implements `Encode` and `Decode` (`[TYP-39]`), so functions and `local` values cannot be sent. Every type of a parameter implements `Eq` and `Debug` as well, which the type of the calls derives, so that a test can compare calls. The effect and its operations have no type parameters.
   - **What cannot be derived:** Each of these is an error at the effect or at the operation, which says what to do instead: the effect has type parameters or no operations; an operation has type parameters, a `local` parameter or one whose type is a function, effects other than one `Fail[X]`, or the name `through` or `serve`; two operations give the same variant; a type of a parameter, a result, or a failure does not implement a trait that it needs, which is one error for each trait. Another declaration called like the type of the calls is an error as two declarations with one name are. The code that `deriving (Remote)` writes names every variant with its type, as in `NotesCall.Stats`, so a variant may have the name of another type of the module, such as a record `Stats`.
   - `Api` says where the service answers the calls, and which version of the effect both sides were built with. The version is changed with every change of the effect or of its types that an older caller cannot use. `deriving (Remote)` does not write it: a person decides when it changes, and `asterion api check` says which changes need another one (`[PRG-26]`).
@@ -454,13 +454,14 @@ Each effect is in the module of the standard library with its name, such as `std
   | `reply_failing[T: Encode, X: Encode, E]` | `fn(fn() -> T does (Fail[X], E)) -> Answer does E` |
   | `value[T: Decode]` | `fn(Answer) -> T does Fail[CallProblem]` |
   | `outcome[T: Decode, X: Decode]` | `fn(Answer) -> Result[T, X] does Fail[CallProblem]` |
-  | `send[C: Encode]` | `fn(Api, String, C) -> Answer does (Http, Fail[CallProblem])` |
+  | `send[C: Encode + Call]` | `fn(Api, String, C) -> Answer does (Http, Fail[CallProblem])` |
   | `with_service[T, E]` | `fn(fn(Request) -> Response does E, fn() -> T does (Http, E)) -> T does E`: answers every request of `Http` in the body with the function, in the same process, as a test of a caller against the real service does |
 
 - **[PRG-21]** **Calls over HTTP:** A call is a request `POST <address><path>/<operation>`, with the name of the operation in lower case with `_` between its words, and the arguments as a JSON object by the names of the parameters, `{}` for none. The request has the headers `content-type: application/json` and `api-version` with the version of the `Api`. So a call can be written by hand:
   ```sh
-  curl -X POST http://127.0.0.1:8083/api/notes/list -d '{"query":"tea"}'
+  curl -X POST http://127.0.0.1:8083/api/notes/add -d '{"input":{"title":"Tea","text":""}}'
   ```
+  - **Operations that only read:** The names in `( )` after `Remote` are the operations that only read, which neither change what the service keeps nor do anything else that a second call would do again: `} deriving (Remote(list, stats))`. Each name is an operation of the effect, once; another name is an error at it. Such a call is a request `GET <address><path>/<operation>`, with each argument in the query by the name of its parameter, as its JSON with `%` codes, and no query for none: `GET /api/notes/list?query=%22tea%22`. So a link, a browser, and a proxy can send it again without changing anything, and it can be written by hand as `curl 'http://127.0.0.1:8083/api/notes/list?query=%22tea%22'`. A call whose URL would have more than 8,000 bytes is sent with `POST`, as servers refuse longer ones. The code that `deriving (Remote)` writes implements `reads` of `Call` with the names: `fn reads(operation: String) -> Bool { operation == "list" || operation == "stats" }`. An operation that gives a stream (`[PRG-24]`) MAY be named; it is not a read without its name.
   `remote.answer(api, request, serve)` answers a request whose path starts with the path of `api`, and gives `None` for another one, which the service can then answer in another way. It reads the call, runs `serve` with it, and answers:
 
   | Status | When | Body |
@@ -470,12 +471,16 @@ Each effect is in the module of the standard library with its name, such as `std
   | 400 | The body is not a JSON object with the arguments of the operation | `{"problem": "<why>"}`, and when the function that checks an opaque type refused a value, also `"invalid": {"at": [...], "reason": "<why>"}` |
   | 403 | `serve` denied the call (`[PRG-22]`) | `{"problem": "<reason>"}` |
   | 404 | There is no operation with this name; a name that is not in lower case, such as `Small`, names none | `{"problem": "<why>"}` |
-  | 405 | The method is not `POST` | `{"problem": "<why>"}` |
+  | 405 | The method is not `POST`, or for an operation that only reads, neither `GET` nor `POST`; the header `allow` names the methods | `{"problem": "<why>"}` |
   | 409 | The request has an `api-version` that is not the version of the service | `{"problem": "<why>"}` |
 
-  - Every answer has the header `api-version` with the version of the service. A request without the header, as from `curl`, is not checked. The code of the service runs only for a call that could be read.
+  - Every answer has the header `api-version` with the version of the service. A request without the header, as from `curl`, is not checked. The version is checked before the method, so an older caller that sends `GET` for an operation that no longer only reads gets 409. The code of the service runs only for a call that could be read.
+  - `answer` takes every operation with `POST`, and an operation that only reads with `GET` as well, with the same answers. A `GET` of another operation is 405, so neither a link nor a browser that loads a page ahead ever changes anything. In the query, `+` is a space, and a value that is not JSON is 400. An answer to a `GET` has the header `cache-control: no-store`, so that no copy of it is kept on the way: a page that puts an answer together with the changes of a stream (`[PRG-24]`) needs the newest one.
+  - **Request IDs:** A request MAY have the header `request-id`, as each request of a page has (`[PRG-23]`). An answer that is not a stream has the same header with the same value, if it has 1 to 64 characters, each a letter of English, a digit, `-`, or `_`, so that a log can show it as it is; `remote.request_id(message)` gives it then. `remote.operation_of(api, request)` gives the name of the operation in the path of a call of `api`, whether or not the service has one, so that the log of a service names each call without reading paths:
+    ```text
+    GET /api/notes/list 200 1ms list request 9a192a3e668c5079
+    ```
   - `remote.request(api, address, call)` makes the request for a call, and `remote.read(api, response)` reads the response of the service: 200 and 422 give the `Answer`, a failed request gives `Unreachable`, 409 with the header gives `OtherVersion`, 403 gives `Denied`, 400 with `invalid` gives `Invalid` with its `at` and `reason`, a body of 200 or 422 that is not JSON gives `Unreadable`, and any other status gives `Refused` with the text of `problem`. `problem` keeps the whole text with the place, as in `"order.items[0].quantity: the quantity must be 1 to 99"`, so that a caller that does not know `invalid` reads the same `Refused` as before. `remote.send` is both, around `http.send`. `remote.call_of(api, request)` gives the call of a request, if the service would accept it, as a test compares it.
-  - An operation that only reads is sent with `POST` as well, so a call is never cached on the way.
 
 - **[PRG-22]** **Who calls:** The effect of an API says nothing about HTTP. `remote.answer` handles the effect `Caller` of `std/remote` around `serve` for each request, so the code of the service can ask who calls:
   ```ml
@@ -526,6 +531,9 @@ Each effect is in the module of the standard library with its name, such as `std
       call(fn() Notes.list(query), fn(result) Listed(query, result))
     }
     ```
+  - **A time limit:** The command `Send { request, answer, limit }` of `ui` waits at most `limit` for the whole answer, `ui.waiting_time()`, 30 seconds, unless `ui.within(limit, cmd)` gives it another one. Then the request is stopped, and `answer` gets the `HttpError` `TimedOut` with the text `no answer within 30s`, which `read` gives as `Unreachable`, as for a service that cannot be reached: so a service that takes the connection and never answers does not leave the page waiting. A page that wants another limit for one API sets it in its function for the calls: `ui.within(Duration.seconds(5), ui.call(...))`. A stream (`[PRG-24]`) has no time limit, because it is open as long as the page listens. Code that is not a page and waits, with `Async`, puts `async.timeout` around `through`.
+  - **Request IDs:** In a browser, each request of `Send`, and each request that opens a stream, gets the header `request-id` with 16 random hex digits when it is sent, which `answer` sends back and the log of a service shows (`[PRG-21]`). The text of `TimedOut` names it, as in `no answer within 30s, request 9a192a3e668c5079`, so that a person who reports what the page shows gives what finds the call in the log. `perform` and `play` add none, so a test sees the same requests in every run.
+  - **No call is sent again by itself.** A page that wants to try a read again after `OnTheWay` returns the same command again, at once or after a while with `ui.after`. A call that changes something is not sent again by `ui`, because a call without an answer may have been done by the service: the page shows the problem, and a person decides.
 
 - **[PRG-24]** **Values over time:** An operation of an API MAY give many values over time instead of one, as for a list that a page keeps live while the service changes it. Its result is then `Stream[T]` of `std/remote`. The service sends each value when it has it, and the caller reads the values as they come, all in one long response:
   ```ml
@@ -630,13 +638,13 @@ Each effect is in the module of the standard library with its name, such as `std
   api lib.Notes at "/api/notes" version "1"
     call add(input: lib.NoteInput) -> lib.NoteView fails lib.NoteProblem
     call changes() -> stream lib.Change
-    call list(query: String) -> Array[lib.NoteView]
+    read list(query: String) -> Array[lib.NoteView]
     type lib.Change = | Gone { id: i32, stats: lib.Stats } | Put { note: lib.NoteView, stats: lib.Stats }
     type lib.NoteInput = { text: String, title: String }
     type lib.NoteProblem = | NoNote { id: i32 } | NoTitle
     type lib.Quantity = i32 checked by lib.quantity b04db032dced7fe0
   ```
-  - Each effect has a line `api <effect> at "<path>" version "<version>"`, and under it one line for each operation, `call`, and one for each type of the package or of another package that the operations reach, however deep, `type`. These lines are indented by two spaces and sorted, calls before types. Effects are sorted by their names, with an empty line between two of them. Effects in test files (`[MOD-03]`) are not described.
+  - Each effect has a line `api <effect> at "<path>" version "<version>"`, and under it one line for each operation, `read` for one that only reads (`[PRG-21]`) and `call` for another, and one for each type of the package or of another package that the operations reach, however deep, `type`. These lines are indented by two spaces, the operations sorted by their names before the types sorted by theirs. Effects are sorted by their names, with an empty line between two of them. Effects in test files (`[MOD-03]`) are not described.
   - A call has the name of the operation on the way (`[PRG-21]`), its parameters, then `-> ` and its result, or `-> stream ` and the type of its values (`[PRG-24]`), then ` fails ` and its failure if it declares one.
   - A type of the package or of another package is named with its module, as in `[PKG-14]`: `lib.NoteView`, `@shop_api.Item`. A type of the standard library is named by its name alone, as `String`, `Option[String]`, `Decimal`, or `Json`, and has no line, because its JSON is fixed (`[TYP-26]`). A type with type parameters has `[_, _]` after its name, and they are `#0`, `#1`, ... inside.
   - A record is `{ ... }` with its fields sorted by their names, because JSON finds a field by its name. A sum type is its variants sorted by their names, each after `| `; a variant has its name, which is its tag in the JSON, and then `{ ... }` with its fields, `(...)` with the types of its values, or nothing. A field or a parameter whose type is `Option`, `Unit`, or `Json` has `?` after its name, because decoding reads one that is missing as `null` (`[TYP-39]`). A field that the type does not declare is ignored when decoding, so it has no mark.
@@ -670,6 +678,8 @@ Each effect is in the module of the standard library with its name, such as `std
   | An operation can fail now | `Unreadable` when it fails | works |
   | An operation cannot fail any more | works | `Unreadable` when it fails |
   | An operation gives a stream instead of one value, or one value instead of a stream | `Unreadable` | `Unreadable` |
+  | An operation is named as one that only reads (`read` instead of `call`) | works: the older caller sends `POST` | `Refused`: the older service answers `GET` with 405 |
+  | An operation is no longer named as one that only reads | `Refused`: the service answers `GET` with 405 | works |
   | The path changes | `Refused` | `Refused` |
   | The function that checks an `opaque` type changes, a checked type is new in the description, as when a `String` becomes such a type, or the code of a type whose JSON is written by hand changes | look at it | look at it |
 

@@ -39,11 +39,11 @@ pub use modules::names::{Constructor, Definition, Names, Primitive, Program};
 pub use modules::packages::{Modules, Offer, OnlyForTests, PackageId};
 pub use modules::suggest::did_you_mean;
 pub use modules::unused::unused_imports;
-pub use operations::Sent;
+pub use operations::{Operation, Sent};
 pub use signature::{
     AssociatedType, Binding, Bound, Derived, Enclosing, Field, FunctionSignature, Generic,
-    Implementation, Operation, Parameter, Payload, Signature, SignatureKind, Trait, TypeDefinition,
-    Variant, signature,
+    Implementation, Parameter, Payload, Signature, SignatureKind, Trait, TypeDefinition, Variant,
+    signature,
 };
 pub use source_map::{Declaration, Member, SourceMap, declarations};
 pub use types::{

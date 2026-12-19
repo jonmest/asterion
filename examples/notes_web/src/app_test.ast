@@ -23,7 +23,7 @@ fn shown(notes: Array[NoteView]) -> Model {
 
 fn request_of(cmd: Cmd[Msg]) -> Request {
   match cmd {
-    Send { request, answer: _ } => request
+    Send { request, answer: _, limit: _ } => request
     _ => panic("the command sends no request")
   }
 }
@@ -38,7 +38,7 @@ fn call_of(cmd: Cmd[Msg]) -> NotesCall {
 
 fn answer_of(cmd: Cmd[Msg], answer: Result[Response, HttpError]) -> Msg {
   match cmd {
-    Send { request: _, answer: make } => make(answer)
+    Send { request: _, answer: make, limit: _ } => make(answer)
     _ => panic("the command sends no request")
   }
 }

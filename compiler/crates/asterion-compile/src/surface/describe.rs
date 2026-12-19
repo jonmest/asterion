@@ -136,6 +136,7 @@ impl Describer<'_, '_> {
                 });
             let failure = failure.map(|failure| self.ty(signature, failure));
             let call = Call {
+                only_reads: operation.only_reads,
                 parameters,
                 answer,
                 result,

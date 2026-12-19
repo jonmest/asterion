@@ -18,7 +18,7 @@ pub struct ReadError {
 /// What is wrong with a line.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReadProblem {
-    /// It is not `api`, `call`, `type`, a comment, or empty.
+    /// It is not `api`, `call`, `read`, `type`, a comment, or empty.
     Unknown,
     /// A `call` or a `type` before the first `api`.
     OutsideApi,
@@ -29,7 +29,7 @@ pub enum ReadProblem {
 impl Display for ReadError {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         let what = match self.problem {
-            ReadProblem::Unknown => "is not `api`, `call`, or `type`",
+            ReadProblem::Unknown => "is not `api`, `call`, `read`, or `type`",
             ReadProblem::OutsideApi => "comes before the first `api`",
             ReadProblem::Form => "does not have the form of the description",
         };
@@ -61,9 +61,11 @@ impl Apis {
             let Some((_, api)) = current.as_mut() else {
                 return Err(error(ReadProblem::OutsideApi));
             };
-            let read = if let Some(rest) = line.strip_prefix("  call ") {
+            let call = line.strip_prefix("  call ").map(|rest| (rest, false));
+            let read = line.strip_prefix("  read ").map(|rest| (rest, true));
+            let read = if let Some((rest, only_reads)) = call.or(read) {
                 call_line(rest).map(|(name, call)| {
-                    api.calls.insert(name, call);
+                    api.calls.insert(name, Call { only_reads, ..call });
                 })
             } else if let Some(rest) = line.strip_prefix("  type ") {
                 type_line(rest).map(|(name, declared)| {
@@ -122,6 +124,7 @@ fn call_line(text: &str) -> Option<(String, Call)> {
     };
     cursor.end()?;
     let call = Call {
+        only_reads: false,
         parameters,
         answer,
         result,

@@ -11,7 +11,7 @@ use crate::derive;
 use crate::lowering::{self, Lowering};
 use crate::modules::item_tree::Visibility;
 use crate::modules::names::Names;
-use crate::operations::Sent;
+use crate::operations::Operation;
 use crate::source_map::{Declaration, Member, Parent};
 use crate::types::{self, Row, TypeId, TypeRef};
 
@@ -142,22 +142,6 @@ pub struct FunctionSignature {
     pub result: TypeId,
     /// The effects.
     pub effects: Row,
-}
-
-/// An operation of an effect.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Operation {
-    /// Its name.
-    pub name: Symbol,
-    /// Its own type parameters (EFF-02). Their positions come after those of the effect and of the
-    /// operations before it, so that a position has one meaning in the whole effect.
-    pub generics: Vec<Generic>,
-    /// Its parameters, result, and effects.
-    pub function: FunctionSignature,
-    /// Its place.
-    pub node: NodeId,
-    /// What `deriving (Remote)` sends for it, so that those types need to be sent (PRG-20).
-    pub sent: Sent,
 }
 
 /// A parameter of a function.

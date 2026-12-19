@@ -1,0 +1,15 @@
+---
+source: crates/asterion-compile/tests/it/remote.rs
+expression: report(READS)
+---
+
+effect Notes {
+  fn list(query: String) -> Array[String]
+  fn add(title: String) -> i32
+} deriving (Remote(list, lists, list, add_note))
+=> 5:26 error[PRG-21] `Notes` has no operation `lists`; the names in `Remote( )` are the operations of the effect that only read, which are sent with `GET`
+   at `lists`
+=> 5:33 error[PRG-21] `list` is named twice; name each operation that only reads once
+   at `list`
+=> 5:39 error[PRG-21] `Notes` has no operation `add_note`; the names in `Remote( )` are the operations of the effect that only read, which are sent with `GET`
+   at `add_note`

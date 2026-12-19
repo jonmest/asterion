@@ -37,7 +37,7 @@ fn heard(model: Model, event: Event) -> Msg { (only_sub(model).heard)(event) }
 
 fn call_of(cmd: Cmd[Msg]) -> Option[NotesCall] {
   match cmd {
-    Send { request, answer: _ } => remote.call_of(notes_shared.api(), request)
+    Send { request, answer: _, limit: _ } => remote.call_of(notes_shared.api(), request)
     _ => None
   }
 }

@@ -38,7 +38,8 @@ fields      = "{" list(lower ":" type) "}" ;
 trait       = "trait" Upper [ ":" bounds ] "{" { "type" Upper | signature [ block | "=" expr ] } "}" ;
 impl        = "impl" [ generics ] type_name "for" type "{" { "type" Upper "=" type | function } "}" ;
 effect      = "effect" Upper "=" row
-            | "effect" Upper [ generics ] "{" { signature } "}" [ "deriving" "(" "Remote" ")" ] ;
+            | "effect" Upper [ generics ] "{" { signature } "}"
+              [ "deriving" "(" "Remote" [ "(" list(lower) ")" ] ")" ] ;
 constant    = "let" lower ":" type "=" expr ;
 test        = "test" string block ;
 extern      = "extern" string [ "from" string ] "{" { [ visibility ] signature } "}" ;
