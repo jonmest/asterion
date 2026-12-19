@@ -23,7 +23,12 @@ impl Lowering<'_, '_> {
             Expr::Continue(loop_id) => self.leave(Leaving::Continue(*loop_id)),
             Expr::Return(value) => self.leave(Leaving::Return(*value)),
             Expr::Panic(message) => self.leave(Leaving::Panic(*message)),
-            Expr::Handle { .. } | Expr::Resume(_) => Err(Problem::NotYet(Feature::Handlers)),
+            Expr::Handle {
+                handlers,
+                value,
+                on_return,
+            } => self.handle_expression(handlers, *value, on_return.as_ref()),
+            Expr::Resume(value) => self.resume(*value),
             Expr::Defer(_) => Err(Problem::NotYet(Feature::Defer)),
             Expr::Try { handler, value } => self.try_expression(*handler, *value),
             Expr::List { ty, elements, rest } => self.list(ty, elements, *rest),
@@ -137,6 +142,9 @@ impl Lowering<'_, '_> {
         let local = self.variable(variable)?;
         let declared = &self.body.variables[variable];
         let ty = declared.ty.clone();
+        if self.is_cell(variable) {
+            return self.assign(&declared.name, ty, Value::Field(local, 0));
+        }
         if declared.is_mutable {
             return self.assign(&declared.name, ty, Value::Copy(local));
         }
@@ -167,7 +175,15 @@ impl Lowering<'_, '_> {
     fn change(&mut self, variable: VariableId, value: ExprId) -> Lowered<Valued> {
         let value = self.expression(value)?;
         let local = self.variable(variable)?;
-        self.emit(Statement::Set(local, value.local));
+        if self.is_cell(variable) {
+            self.emit(Statement::SetField {
+                object: local,
+                field: 0,
+                value: value.local,
+            });
+        } else {
+            self.emit(Statement::Set(local, value.local));
+        }
         self.unit()
     }
 

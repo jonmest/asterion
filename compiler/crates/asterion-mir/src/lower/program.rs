@@ -123,7 +123,7 @@ fn lower_body(
             // The caller keeps its value; the function changes its own.
             let own = lowering.local_of(&declared.name, &declared.ty)?;
             lowering.emit(Statement::Let(own, Value::Copy(local)));
-            lowering.bind(*parameter, own);
+            lowering.bind_value(*parameter, own)?;
         } else {
             lowering.bind(*parameter, local);
         }

@@ -76,7 +76,7 @@ impl Lowering<'_, '_> {
                 } else {
                     value.local
                 };
-                self.bind(*variable, local);
+                self.bind_value(*variable, local)?;
                 match inner {
                     Some(inner) => self.test_pattern(*inner, value, fail),
                     None => Ok(()),

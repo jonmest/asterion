@@ -277,7 +277,11 @@ impl Lowering<'_, '_> {
     }
 
     /// The variables from outside that the code of a closure uses.
-    fn free_variables(&self, parameters: &[VariableId], value: ExprId) -> Lowered<Vec<VariableId>> {
+    pub(crate) fn free_variables(
+        &self,
+        parameters: &[VariableId],
+        value: ExprId,
+    ) -> Lowered<Vec<VariableId>> {
         let mut used = Vec::new();
         collect_variables(self.body, value, &mut used);
         let mut free = Vec::new();
@@ -288,7 +292,7 @@ impl Lowering<'_, '_> {
             if !self.has_variable(variable) {
                 continue;
             }
-            if self.body.variables[variable].is_mutable {
+            if self.body.variables[variable].is_mutable && !self.is_cell(variable) {
                 return Err(Problem::NotYet(Feature::SharedVariable));
             }
             free.push(variable);
@@ -305,7 +309,11 @@ struct ClosureCode<'code> {
 }
 
 /// Adds the variables that an expression uses or changes to `found`.
-fn collect_variables(body: &asterion_core::Body, id: ExprId, found: &mut Vec<VariableId>) {
+pub(crate) fn collect_variables(
+    body: &asterion_core::Body,
+    id: ExprId,
+    found: &mut Vec<VariableId>,
+) {
     let mut left = vec![id];
     while let Some(id) = left.pop() {
         let expression = &body.expressions[id];
@@ -321,7 +329,7 @@ fn collect_variables(body: &asterion_core::Body, id: ExprId, found: &mut Vec<Var
 }
 
 /// The expressions directly inside an expression.
-fn children(expression: &Expr) -> Vec<ExprId> {
+pub(crate) fn children(expression: &Expr) -> Vec<ExprId> {
     let mut all = Vec::new();
     match expression {
         Expr::Literal(_)

@@ -14,8 +14,10 @@ pub enum Problem {
 /// A part of the language that the native target cannot compile yet.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Feature {
-    /// Handlers that the program writes (EFF-11).
+    /// Clauses of handlers for operations with type parameters (EFF-02).
     Handlers,
+    /// Clauses that do something after `resume` (EFF-12).
+    ResumeLater,
     /// `defer` (EXP-33).
     Defer,
     /// An effect of the system other than `Console`, or an operation of `Console`.
@@ -56,7 +58,8 @@ impl fmt::Display for Problem {
 impl fmt::Display for Feature {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         let text = match self {
-            Feature::Handlers => "handlers",
+            Feature::Handlers => "clauses of operations with type parameters",
+            Feature::ResumeLater => "clauses that do something after `resume`",
             Feature::Defer => "`defer`",
             Feature::SystemEffect(name) => return write!(formatter, "the effect `{name}`"),
             Feature::EffectOfTypeParameter => "effects whose type depends on a type parameter",

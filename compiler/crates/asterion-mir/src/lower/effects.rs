@@ -1,11 +1,14 @@
-//! Lowers effects: handlers, `try`, the stop signal that leaves code (ARC-26), and the handlers of
+//! Lowers effects: handlers, `handle`, `try`, variables that clauses share, the stop signal that leaves code (ARC-26), and the handlers of
 //! the system for failures.
 
+mod cells;
+mod clauses;
 mod exits;
 mod failures;
 mod handlers;
 mod show;
 
+pub(crate) use cells::shared_variables;
 pub(crate) use exits::{Exit, passed_on};
 pub(crate) use failures::Written;
 pub(crate) use show::Shown;
