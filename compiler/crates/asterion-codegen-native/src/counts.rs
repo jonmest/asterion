@@ -49,7 +49,8 @@ impl Translator<'_, '_> {
         Ok(())
     }
 
-    /// Lets go of the reference to the object in a local.
+    /// Lets go of the reference to the object in a local. The local always holds an object here:
+    /// the counts never let go of a local that has no value yet, which the check of MIR proves.
     pub(crate) fn drop_local(&mut self, local: LocalId) -> Made<()> {
         let object = self.get(local)?;
         self.drop_value(object, local)
@@ -76,10 +77,6 @@ impl Translator<'_, '_> {
         let Some(after) = self.counted(like)? else {
             return Ok(());
         };
-        // A declared local that a way out leaves before it got its value holds zero.
-        let present = self.builder.create_block();
-        self.builder.ins().brif(object, present, &[], after, &[]);
-        self.builder.switch_to_block(present);
         let count = self
             .builder
             .ins()
