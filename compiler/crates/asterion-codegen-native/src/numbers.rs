@@ -238,7 +238,7 @@ impl Translator<'_, '_> {
         Ok(self.as_word(number, result))
     }
 
-    fn as_float(&mut self, number: NumberType, word: Value) -> Value {
+    pub(crate) fn as_float(&mut self, number: NumberType, word: Value) -> Value {
         let flags = MemFlags::new();
         if number == NumberType::F32 {
             let low = self.builder.ins().ireduce(I32, word);
@@ -247,7 +247,7 @@ impl Translator<'_, '_> {
         self.builder.ins().bitcast(F64, flags, word)
     }
 
-    fn as_word(&mut self, number: NumberType, value: Value) -> Value {
+    pub(crate) fn as_word(&mut self, number: NumberType, value: Value) -> Value {
         let flags = MemFlags::new();
         if number == NumberType::F32 {
             let bits = self.builder.ins().bitcast(I32, flags, value);

@@ -242,6 +242,10 @@ pub(crate) fn taken_over(value: &Value) -> Vec<LocalId> {
         | Value::Negate { .. }
         | Value::Compare { .. }
         | Value::Not(_)
+        | Value::Convert { .. }
+        | Value::Wrapping { .. }
+        | Value::Bits { .. }
+        | Value::Float { .. }
         | Value::Call(..)
         | Value::CallClosure(..)
         | Value::Runtime(..)
@@ -264,6 +268,10 @@ pub(crate) fn is_borrowed(value: &Value) -> bool {
         | Value::Negate { .. }
         | Value::Compare { .. }
         | Value::Not(_)
+        | Value::Convert { .. }
+        | Value::Wrapping { .. }
+        | Value::Bits { .. }
+        | Value::Float { .. }
         | Value::Call(..)
         | Value::CallClosure(..)
         | Value::Runtime(..)

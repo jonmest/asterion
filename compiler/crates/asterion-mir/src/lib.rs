@@ -11,6 +11,7 @@ pub use counts::add_counts;
 pub use lower::lower;
 pub use problem::{Feature, Problem};
 pub use tree::{
-    Block, Class, Compared, Comparison, Convention, Function, FunctionId, GlobalId, LabelId, Local,
-    LocalId, Operator, Program, Statement, Static, StaticField, StaticId, Test, TypeBit, Value,
+    BitOperator, Block, Class, Compared, Comparison, Convention, FloatOperator, Function,
+    FunctionId, GlobalId, LabelId, Local, LocalId, Operator, Program, Statement, Static,
+    StaticField, StaticId, Test, TypeBit, Value,
 };

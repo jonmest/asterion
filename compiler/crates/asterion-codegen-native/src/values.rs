@@ -40,6 +40,10 @@ impl Translator<'_, '_> {
                 let operand = self.get(*operand)?;
                 Ok(self.builder.ins().bxor_imm(operand, 1))
             }
+            MirValue::Convert { .. }
+            | MirValue::Wrapping { .. }
+            | MirValue::Bits { .. }
+            | MirValue::Float { .. } => self.number_value(value),
             MirValue::Call(function, arguments) => self.call(local, *function, arguments),
             MirValue::CallClosure(closure, arguments) => {
                 self.call_closure(local, *closure, arguments)

@@ -1,6 +1,7 @@
 //! Machine code for x86-64 Linux from MIR, with Cranelift, and the image of the program that the
 //! runtime library loads (see `asterion-abi` and `design/decisions/0029-the-native-spine.md`).
 
+mod conversions;
 mod counts;
 mod function;
 mod image;

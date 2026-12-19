@@ -166,6 +166,33 @@ macro_rules! with_runtime_functions {
             fn ast_clock_now() -> Word = ClockNow;
             /// `count` bytes from the secure source of the system, as an array of `u8` (PRG-15).
             fn ast_random_bytes(count) -> Word = RandomBytes;
+
+            // Numbers: reading them, checking that a number fits, converting, and the operations
+            // that are not a machine instruction (TYP-43, TYP-46, TYP-47, TYP-48, TYP-53, TYP-57).
+            /// One if the whole number in the text fits the type `number` (TYP-53).
+            fn ast_fits(text, number) -> Word = Fits;
+            /// The whole number of the type `number` in the text (TYP-53).
+            fn ast_read_integer(text, number) -> Word = ReadInteger;
+            /// The floating-point number of the type `number` nearest to the text (TYP-53).
+            fn ast_read_float(text, number) -> Word = ReadFloat;
+            /// The converted number as an `Option`, given the types `from` and `to` (TYP-46).
+            fn ast_try_convert(value, from, to) -> Word = TryConvert;
+            /// The nearest whole number, with a half going away from zero (TYP-47).
+            fn ast_float_round(value, number) -> Word = FloatRound;
+            /// A number raised to a power (TYP-47).
+            fn ast_float_pow(value, power, number) -> Word = FloatPow;
+            /// The sine of an angle in radians (TYP-47).
+            fn ast_float_sin(value, number) -> Word = FloatSin;
+            /// The cosine of an angle in radians (TYP-47).
+            fn ast_float_cos(value, number) -> Word = FloatCos;
+            /// The tangent of an angle in radians (TYP-47).
+            fn ast_float_tan(value, number) -> Word = FloatTan;
+            /// `e` raised to the number (TYP-47).
+            fn ast_float_exp(value, number) -> Word = FloatExp;
+            /// The natural logarithm of the number (TYP-47).
+            fn ast_float_ln(value, number) -> Word = FloatLn;
+            /// Stops the program because a shift is by the width of its type or more (TYP-48).
+            fn ast_shift_too_wide(count, number) -> Never = ShiftTooWide;
         }
     };
 }

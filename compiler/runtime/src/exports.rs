@@ -312,3 +312,51 @@ pub(crate) extern "C" fn ast_clock_now() -> u64 {
 pub(crate) extern "C" fn ast_random_bytes(count: u64) -> u64 {
     random::bytes(count)
 }
+
+pub(crate) extern "C" fn ast_fits(text: u64, number: u64) -> u64 {
+    numbers::fits(text, number)
+}
+
+pub(crate) extern "C" fn ast_read_integer(text: u64, number: u64) -> u64 {
+    numbers::read_integer(text, number)
+}
+
+pub(crate) extern "C" fn ast_read_float(text: u64, number: u64) -> u64 {
+    numbers::read_float(text, number)
+}
+
+pub(crate) extern "C" fn ast_try_convert(value: u64, from: u64, to: u64) -> u64 {
+    numbers::try_convert(value, from, to)
+}
+
+pub(crate) extern "C" fn ast_float_round(value: u64, number: u64) -> u64 {
+    numbers::float_round(value, number)
+}
+
+pub(crate) extern "C" fn ast_float_pow(value: u64, power: u64, number: u64) -> u64 {
+    numbers::float_pow(value, power, number)
+}
+
+pub(crate) extern "C" fn ast_float_sin(value: u64, number: u64) -> u64 {
+    numbers::float_sin(value, number)
+}
+
+pub(crate) extern "C" fn ast_float_cos(value: u64, number: u64) -> u64 {
+    numbers::float_cos(value, number)
+}
+
+pub(crate) extern "C" fn ast_float_tan(value: u64, number: u64) -> u64 {
+    numbers::float_tan(value, number)
+}
+
+pub(crate) extern "C" fn ast_float_exp(value: u64, number: u64) -> u64 {
+    numbers::float_exp(value, number)
+}
+
+pub(crate) extern "C" fn ast_float_ln(value: u64, number: u64) -> u64 {
+    numbers::float_ln(value, number)
+}
+
+pub(crate) extern "C" fn ast_shift_too_wide(count: u64, number: u64) -> ! {
+    numbers::shift_too_wide(count, number)
+}

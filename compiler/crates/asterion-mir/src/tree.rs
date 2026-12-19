@@ -269,6 +269,46 @@ pub enum Value {
     },
     /// 1 for 0, and 0 for 1.
     Not(LocalId),
+    /// Converts a number to another type (TYP-46).
+    Convert {
+        /// The type of the number.
+        from: NumberType,
+        /// The type to convert it to.
+        to: NumberType,
+        /// The number.
+        operand: LocalId,
+    },
+    /// Arithmetic on a whole number that goes around at the ends of its type (TYP-43).
+    Wrapping {
+        /// What is calculated.
+        operator: Operator,
+        /// The type of both numbers.
+        number: NumberType,
+        /// The left number.
+        left: LocalId,
+        /// The right number.
+        right: LocalId,
+    },
+    /// An operation on the bits of a whole number (TYP-48).
+    Bits {
+        /// What is calculated.
+        operator: BitOperator,
+        /// The type of both numbers.
+        number: NumberType,
+        /// The left number.
+        left: LocalId,
+        /// The right number, which for a shift is how far to shift.
+        right: LocalId,
+    },
+    /// An operation on a floating-point number that machine instructions do (TYP-47).
+    Float {
+        /// What is calculated.
+        operator: FloatOperator,
+        /// The type of the number.
+        number: NumberType,
+        /// The number.
+        operand: LocalId,
+    },
     /// Calls a function. It gives back a new value.
     Call(FunctionId, Vec<LocalId>),
     /// Calls a closure with arguments. The closure is the first argument of its function.
@@ -331,6 +371,40 @@ pub enum Operator {
     Divide,
     /// `%`
     Remainder,
+}
+
+/// What an operation on bits calculates (TYP-48).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BitOperator {
+    /// And.
+    And,
+    /// Or.
+    Or,
+    /// Exclusive or.
+    Xor,
+    /// Shift to the left.
+    ShiftLeft,
+    /// Shift to the right.
+    ShiftRight,
+}
+
+/// What an operation on a floating-point number calculates with a machine instruction (TYP-47).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FloatOperator {
+    /// The square root.
+    Sqrt,
+    /// The number without its sign.
+    Abs,
+    /// The largest whole number not above it.
+    Floor,
+    /// The smallest whole number not below it.
+    Ceil,
+    /// The number without its fraction.
+    Trunc,
+    /// Whether it is `NaN`.
+    IsNan,
+    /// Whether it is finite, which is neither infinite nor `NaN`.
+    IsFinite,
 }
 
 /// What a comparison asks.
