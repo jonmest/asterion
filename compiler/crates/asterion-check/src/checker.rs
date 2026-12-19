@@ -25,6 +25,7 @@ use crate::traits::associated::{Waiting, WithoutTrait};
 use crate::traits::functions;
 use crate::types::display::Writer;
 use crate::types::mismatch::{Because, Want};
+use crate::types::modes;
 use crate::types::modes::Parameter;
 use crate::types::parameters;
 use crate::types::rows::When;
@@ -139,11 +140,17 @@ impl<'program> Checker<'program, '_> {
         let mut limit = Limit::Constant;
         let want = match &signature.kind {
             SignatureKind::Function(function) => {
+                let from_trait = modes::from_trait(self.item, self.signature, &self.context);
                 let parameters = self.body.parameters.iter().zip(&function.parameters);
-                for (local, parameter) in parameters {
+                for (position, (local, parameter)) in parameters.enumerate() {
                     let Parameter { ty, is_local } = self.own_parameter(parameter.ty);
                     self.found.locals.insert(*local, ty);
-                    if is_local {
+                    let is_from_trait = from_trait.get(position) == Some(&true)
+                        && !modes::is_copied(self.unifier.get(ty));
+                    if is_from_trait {
+                        self.found.passed.from_trait.push(*local);
+                    }
+                    if is_local || is_from_trait {
                         self.found.passed.parameters.push(*local);
                     }
                     self.visible.push(*local);

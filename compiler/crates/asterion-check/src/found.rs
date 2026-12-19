@@ -98,6 +98,9 @@ pub(crate) struct Passed {
     pub(crate) local: UnorderedSet<PatternId>,
     /// The parameters of the declaration that are `local`.
     pub(crate) parameters: Vec<LocalId>,
+    /// Those of them that are `local` only because the trait of the implementation does not keep
+    /// the argument (MODE-17).
+    pub(crate) from_trait: Vec<LocalId>,
 }
 
 impl Found {

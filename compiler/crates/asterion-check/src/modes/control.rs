@@ -31,13 +31,13 @@ impl Values<'_> {
             return self.either(*then, *otherwise);
         }
         if let Expr::Match { value, arms } = content {
-            let matched = self.value(*value);
+            let mut matched = self.matched(*value);
             let mut limit = None;
             let before = self.resumed();
             let mut after = before.clone();
             for arm in arms {
                 self.set_resumed(&before);
-                self.bind(arm.pattern, matched);
+                self.bind_matched(arm.pattern, &mut matched);
                 if let Some(guard) = arm.guard {
                     self.value(guard);
                 }

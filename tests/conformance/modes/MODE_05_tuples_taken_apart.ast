@@ -1,0 +1,35 @@
+type Name = { text: String } deriving (Eq)
+
+fn both(a: local Name, b: local Name) -> Bool {
+  match (a, b) {
+    (first, second) => first == second
+  }
+}
+
+fn with_let(a: local Name, b: local Name) -> String {
+  let (first, second) = (a, b)
+  "${first.text}${second.text}"
+}
+
+fn either(a: local Name, b: local Name, c: Name) -> Name {
+  match (a, b, c) {
+    (Name { text: "" }, _, other) | (_, Name { text: "" }, other) => other
+    (first, _, _) => Name { text: first.text }
+  }
+}
+
+fn from_a_call(a: local Name, b: local Name) -> Name {
+  match (copied(a), b) {
+    (first, _) => first
+  }
+}
+
+fn copied(name: local Name) -> Name { Name { text: name.text } }
+
+// [MODE-05]
+test "a tuple written directly after match or let is taken apart, not built" {
+  let a = Name { text: "a" }
+  let b = Name { text: "b" }
+  assert(both(a, a) && !both(a, b) && with_let(a, b) == "ab")
+  assert(either(Name { text: "" }, b, a) == a && either(a, b, b) == a && from_a_call(a, b) == a)
+}

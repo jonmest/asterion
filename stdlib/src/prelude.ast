@@ -25,12 +25,12 @@ pub type Ordering =
 
 /// Types whose values can be equal. `==` and `!=` call it.
 pub trait Eq {
-  fn eq(self, other: Self) -> Bool
+  fn eq(local self, other: local Self) -> Bool
 }
 
 /// Types whose values have an order. `<`, `<=`, `>`, and `>=` call it.
 pub trait Ord: Eq {
-  fn compare(self, other: Self) -> Ordering
+  fn compare(local self, other: local Self) -> Ordering
 }
 
 /// Types whose values can be added. `+` calls it.
@@ -65,13 +65,13 @@ pub trait Neg {
 
 /// Types whose values can be written as text for people. `"${value}"` calls it.
 pub trait Display {
-  fn display(self) -> String
+  fn display(local self) -> String
 }
 
 /// Types whose values can be written as text for developers. It looks like the code that creates
 /// the value.
 pub trait Debug {
-  fn debug(self) -> String
+  fn debug(local self) -> String
 }
 
 /// Types that `for` can go through.
@@ -177,7 +177,7 @@ impl Display for f64 { fn display(self) -> String { "${self}" } }
 impl Display for Bool { fn display(self) -> String { "${self}" } }
 impl Display for Char { fn display(self) -> String { "${self}" } }
 impl Display for String { fn display(self) -> String { "${self}" } }
-impl Display for Never { fn display(self) -> String { self } }
+impl Display for Never { fn display(self) -> String { match self {} } }
 
 impl Debug for i8 { fn debug(self) -> String { "${self}" } }
 impl Debug for i16 { fn debug(self) -> String { "${self}" } }
@@ -194,7 +194,7 @@ impl Debug for Bool { fn debug(self) -> String { "${self}" } }
 impl Debug for Char { fn debug(self) -> String { quote_character(self) } }
 impl Debug for String { fn debug(self) -> String { quote(self) } }
 impl Debug for Unit { fn debug(self) -> String { "()" } }
-impl Debug for Never { fn debug(self) -> String { self } }
+impl Debug for Never { fn debug(self) -> String { match self {} } }
 
 impl Ord for i8 {
   fn compare(self, other: Self) -> Ordering {

@@ -36,13 +36,13 @@ pub fn insert[T: Ord](set: local Set[T], item: T) -> Set[T] {
 }
 
 /// Whether the set has `item`.
-pub fn contains[T: Ord](set: local Set[T], item: T) -> Bool {
+pub fn contains[T: Ord](set: local Set[T], item: local T) -> Bool {
   let Set(map) = set
   map.contains(item)
 }
 
 /// A set without `item`, if it had it.
-pub fn remove[T: Ord](set: local Set[T], item: T) -> Set[T] {
+pub fn remove[T: Ord](set: local Set[T], item: local T) -> Set[T] {
   let Set(map) = set
   Set(map.remove(item))
 }

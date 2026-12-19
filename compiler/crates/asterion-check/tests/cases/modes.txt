@@ -89,7 +89,8 @@ trait Reader { fn read(local self) -> i32 }
 type A = { a: i32 }
 impl Runner for A { fn run(self, body: kept fn() -> i32) -> i32 { body() } }
 impl Keeper for A { fn keep(self, body: fn() -> i32) -> i32 { body() } }
-impl Reader for A { fn read(self) -> i32 { self.a } }
+impl Reader for A { fn read(self) -> i32 { keep_a(self) } }
+fn keep_a(a: A) -> i32 { a.a }
 impl Reader for Tx { fn read(local self) -> i32 { self.id } }
 fn keep(tx: Tx) -> i32 { tx.id }
 fn load(tx: local Tx) -> i32 { tx.id }
@@ -386,3 +387,37 @@ fn record(point: local Point) -> Point { point }
 fn generic[T](value: local T) -> T { value }
 fn duration(value: local Duration) -> Duration { value }
 fn named(value: local Name) -> Name { value }
+----
+type Name = { text: String }
+fn keep(name: Name) -> Bool { true }
+fn later(make: kept fn() -> String) -> Bool { true }
+impl Eq for Name {
+  fn eq(self, other: Self) -> Bool {
+    let mut saved = Name { text: "" }
+    saved = other
+    keep(self) && saved.text == ""
+  }
+}
+impl Ord for Name {
+  fn compare(self, other: Self) -> Ordering {
+    let _ = Some(self)
+    if later(fn() other.text) { Ordering.Equal } else { Ordering.Less }
+  }
+}
+impl Display for Name { fn display(local self) -> String { if keep(self) { "a" } else { "b" } } }
+impl Debug for Name { fn debug(kept self) -> String { self.text } }
+----
+type Name = { text: String }
+fn keep(pair: (Name, Name)) -> Bool { true }
+fn whole(a: local Name, b: local Name) -> Bool { match (a, b) { pair => keep(pair) } }
+fn all_of(a: local Name, b: local Name) -> Bool { match (a, b) { all @ (_, _) => keep(all) } }
+fn passed(a: local Name, b: local Name) -> Bool { keep((a, b)) }
+fn stored_first(a: local Name, b: local Name) -> Bool { let pair = (a, b); match pair { (_, _) => true } }
+fn nested(a: local Name, b: local Name, c: local Name) -> Bool { match ((a, b), c) { ((_, _), _) => true } }
+fn not_a_pattern_of_parts(a: local Name, b: local Name) -> Bool { let _ = (a, b); true }
+fn part_kept(a: local Name, b: local Name) -> Name { match (a, b) { (x, _) => x } }
+fn let_part_kept(a: local Name, b: local Name) -> Name { let (x, _) = (a, b); x }
+fn alternatives(a: local Name, b: local Name) -> Name { match (a, b) { (x, _) | (_, x) => x } }
+fn fine(a: local Name, b: local Name, c: Name) -> Name { match (a, b, c) { (x, y, z) => if x.text == y.text { z } else { c } } }
+fn call_part(a: local Name, b: local Name) -> Name { match (copy(a), b) { (x, _) => x } }
+fn copy(name: local Name) -> Name { Name { text: name.text } }

@@ -135,7 +135,8 @@ trait Reader { fn read(local self) -> i32 }
 type A = { a: i32 }
 impl Runner for A { fn run(self, body: kept fn() -> i32) -> i32 { body() } }
 impl Keeper for A { fn keep(self, body: fn() -> i32) -> i32 { body() } }
-impl Reader for A { fn read(self) -> i32 { self.a } }
+impl Reader for A { fn read(self) -> i32 { keep_a(self) } }
+fn keep_a(a: A) -> i32 { a.a }
 impl Reader for Tx { fn read(local self) -> i32 { self.id } }
 fn keep(tx: Tx) -> i32 { tx.id }
 fn load(tx: local Tx) -> i32 { tx.id }
@@ -147,11 +148,11 @@ fn annotated() -> i32 { ordinary(fn(tx: local Tx) load(tx)) + transaction(fn(tx:
 fn shown(keeps: fn(kept fn() -> i32) -> i32) -> i32 { keeps }
 fn in_list(all: List[fn(local Tx) -> i32]) -> List[fn(Tx) -> i32] { all }
 => main:6 error[MODE-17] `kept fn() -> i32`: the trait does not keep this argument, so this function cannot either [line 2: the function in the trait `Runner`]
-=> main:8 error[MODE-17] `self`: the trait does not keep this argument, so this function cannot either [line 4: the function in the trait `Reader`]
-=> main:14 error[TYP-15] `keep`: the first parameter of `body` of `transaction` should be `local Tx`, but is `Tx` {expected `fn(local Tx) -> i32`, actual `fn(Tx) -> i32`} (a function that may keep an argument does not fit where that argument is `local`)
-=> main:16 error[TYP-15] `fn(tx: Tx) keep(tx)`: the first parameter of `body` of `transaction` should be `local Tx`, but is `Tx` {expected `fn(local Tx) -> i32`, actual `fn(Tx) -> i32`} (a function that may keep an argument does not fit where that argument is `local`)
-=> main:17 error[TYP-15] `keeps`: this should be `i32`, but is `fn(kept fn() -> i32) -> i32` (this is a function; add `(...)` to call it) [line 17: the type of the result]
-=> main:18 error[TYP-15] `all`: the first parameter of a function inside this `List` should be `Tx`, but is `local Tx` {expected `List[fn(Tx) -> i32]`, actual `List[fn(local Tx) -> i32]`} [line 18: the type of the result]
+=> main:8 error[MODE-17] `self`: `self` is `local`, so it cannot be passed to a parameter that may keep it (the trait `Reader` does not keep this argument, so this function cannot either; the implementation writes no mode for it, so it has the mode of the trait)
+=> main:15 error[TYP-15] `keep`: the first parameter of `body` of `transaction` should be `local Tx`, but is `Tx` {expected `fn(local Tx) -> i32`, actual `fn(Tx) -> i32`} (a function that may keep an argument does not fit where that argument is `local`)
+=> main:17 error[TYP-15] `fn(tx: Tx) keep(tx)`: the first parameter of `body` of `transaction` should be `local Tx`, but is `Tx` {expected `fn(local Tx) -> i32`, actual `fn(Tx) -> i32`} (a function that may keep an argument does not fit where that argument is `local`)
+=> main:18 error[TYP-15] `keeps`: this should be `i32`, but is `fn(kept fn() -> i32) -> i32` (this is a function; add `(...)` to call it) [line 18: the type of the result]
+=> main:19 error[TYP-15] `all`: the first parameter of a function inside this `List` should be `Tx`, but is `local Tx` {expected `List[fn(Tx) -> i32]`, actual `List[fn(local Tx) -> i32]`} [line 19: the type of the result]
 
 type Tx = { id: i32 }
 fn result(tx: Tx) -> local Tx { tx }
@@ -511,3 +512,59 @@ fn named(value: local Name) -> Name { value }
 => main:6 error[MODE-05] `value`: `value` is `local`, so it cannot be returned
 => main:7 error[MODE-05] `value`: `value` is `local`, so it cannot be returned
 => main:8 error[MODE-05] `value`: `value` is `local`, so it cannot be returned
+
+type Name = { text: String }
+fn keep(name: Name) -> Bool { true }
+fn later(make: kept fn() -> String) -> Bool { true }
+impl Eq for Name {
+  fn eq(self, other: Self) -> Bool {
+    let mut saved = Name { text: "" }
+    saved = other
+    keep(self) && saved.text == ""
+  }
+}
+impl Ord for Name {
+  fn compare(self, other: Self) -> Ordering {
+    let _ = Some(self)
+    if later(fn() other.text) { Ordering.Equal } else { Ordering.Less }
+  }
+}
+impl Display for Name { fn display(local self) -> String { if keep(self) { "a" } else { "b" } } }
+impl Debug for Name { fn debug(kept self) -> String { self.text } }
+=> main:7 error[MODE-17] `other`: `other` is `local`, so it cannot be put into `saved`, which holds values that may be kept (the trait `Eq` does not keep this argument, so this function cannot either; the implementation writes no mode for it, so it has the mode of the trait)
+=> main:8 error[MODE-17] `self`: `self` is `local`, so it cannot be passed to a parameter that may keep it (the trait `Eq` does not keep this argument, so this function cannot either; the implementation writes no mode for it, so it has the mode of the trait)
+=> main:13 error[MODE-17] `self`: `self` is `local`, so it cannot be put into another value (the trait `Ord` does not keep this argument, so this function cannot either; the implementation writes no mode for it, so it has the mode of the trait)
+=> main:14 error[MODE-17] `fn() other.text`: this closure uses `other`, which is `local`, so it cannot be passed to a parameter that may keep it (the trait `Ord` does not keep this argument, so this function cannot either; the implementation writes no mode for it, so it has the mode of the trait)
+=> main:17 error[MODE-05] `self`: `self` is `local`, so it cannot be passed to a parameter that may keep it
+=> main:18 error[MODE-17] `kept self`: the trait does not keep this argument, so this function cannot either [line 74: the function in the trait `Debug`]
+=> main:18 error[MODE-41] `kept self`: `kept` is written only before the type of a function
+
+type Name = { text: String }
+fn keep(pair: (Name, Name)) -> Bool { true }
+fn whole(a: local Name, b: local Name) -> Bool { match (a, b) { pair => keep(pair) } }
+fn all_of(a: local Name, b: local Name) -> Bool { match (a, b) { all @ (_, _) => keep(all) } }
+fn passed(a: local Name, b: local Name) -> Bool { keep((a, b)) }
+fn stored_first(a: local Name, b: local Name) -> Bool { let pair = (a, b); match pair { (_, _) => true } }
+fn nested(a: local Name, b: local Name, c: local Name) -> Bool { match ((a, b), c) { ((_, _), _) => true } }
+fn not_a_pattern_of_parts(a: local Name, b: local Name) -> Bool { let _ = (a, b); true }
+fn part_kept(a: local Name, b: local Name) -> Name { match (a, b) { (x, _) => x } }
+fn let_part_kept(a: local Name, b: local Name) -> Name { let (x, _) = (a, b); x }
+fn alternatives(a: local Name, b: local Name) -> Name { match (a, b) { (x, _) | (_, x) => x } }
+fn fine(a: local Name, b: local Name, c: Name) -> Name { match (a, b, c) { (x, y, z) => if x.text == y.text { z } else { c } } }
+fn call_part(a: local Name, b: local Name) -> Name { match (copy(a), b) { (x, _) => x } }
+fn copy(name: local Name) -> Name { Name { text: name.text } }
+=> main:3 error[MODE-05] `a`: `a` is `local`, so it cannot be put into another value
+=> main:3 error[MODE-05] `b`: `b` is `local`, so it cannot be put into another value
+=> main:4 error[MODE-05] `a`: `a` is `local`, so it cannot be put into another value
+=> main:4 error[MODE-05] `b`: `b` is `local`, so it cannot be put into another value
+=> main:5 error[MODE-05] `a`: `a` is `local`, so it cannot be put into another value
+=> main:5 error[MODE-05] `b`: `b` is `local`, so it cannot be put into another value
+=> main:6 error[MODE-05] `a`: `a` is `local`, so it cannot be put into another value
+=> main:6 error[MODE-05] `b`: `b` is `local`, so it cannot be put into another value
+=> main:7 error[MODE-05] `a`: `a` is `local`, so it cannot be put into another value
+=> main:7 error[MODE-05] `b`: `b` is `local`, so it cannot be put into another value
+=> main:8 error[MODE-05] `a`: `a` is `local`, so it cannot be put into another value
+=> main:8 error[MODE-05] `b`: `b` is `local`, so it cannot be put into another value
+=> main:9 error[MODE-05] `x`: `a` is `local`, so it cannot be returned
+=> main:10 error[MODE-05] `x`: `a` is `local`, so it cannot be returned
+=> main:11 error[MODE-05] `x`: `a` is `local`, so it cannot be returned

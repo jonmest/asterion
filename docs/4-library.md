@@ -34,12 +34,12 @@ pub type Ordering =
 
 /// Types whose values can be equal. `==` and `!=` call it.
 pub trait Eq {
-  fn eq(self, other: Self) -> Bool
+  fn eq(local self, other: local Self) -> Bool
 }
 
 /// Types whose values have an order. `<`, `<=`, `>`, and `>=` call it.
 pub trait Ord: Eq {
-  fn compare(self, other: Self) -> Ordering
+  fn compare(local self, other: local Self) -> Ordering
 }
 
 /// Types whose values can be added. `+` calls it.
@@ -74,13 +74,13 @@ pub trait Neg {
 
 /// Types whose values can be written as text for people. `"${value}"` calls it.
 pub trait Display {
-  fn display(self) -> String
+  fn display(local self) -> String
 }
 
 /// Types whose values can be written as text for developers. It looks like the code that creates
 /// the value.
 pub trait Debug {
-  fn debug(self) -> String
+  fn debug(local self) -> String
 }
 
 /// Types that `for` can go through.
@@ -1550,13 +1550,17 @@ fn from_array[K: Ord, V](pairs: local Array[(K, V)]) -> Map[K, V]
 fn insert[K: Ord, V](map: local Map[K, V], key: K, value: V) -> Map[K, V]
 
 /// The value linked to `key`, if it is in the map.
-fn get[K: Ord, V](map: local Map[K, V], key: K) -> Option[V]
+fn get[K: Ord, V](map: local Map[K, V], key: local K) -> Option[V]
 
 /// The value linked to `key`, or `default` if `key` is not in the map.
-fn get_or[K: Ord, V](map: local Map[K, V], key: K, default: V) -> V
+fn get_or[K: Ord, V](map: local Map[K, V], key: local K, default: V) -> V
 
 /// The value linked to `key`, or what `make` gives if `key` is not in the map.
-fn get_or_else[K: Ord, V, E](map: local Map[K, V], key: K, make: fn() -> V does E) -> V does E
+fn get_or_else[K: Ord, V, E](
+  map: local Map[K, V],
+  key: local K,
+  make: fn() -> V does E,
+) -> V does E
 
 /// A map where the value for `key` is replaced by calling `change` on the old value, if there
 /// was one, or `None`. If an equal key by `Ord` is already in the map, that earlier key stays.
@@ -1567,10 +1571,10 @@ fn update[K: Ord, V, E](
 ) -> Map[K, V] does E
 
 /// Whether the map has `key`.
-fn contains[K: Ord, V](map: local Map[K, V], key: K) -> Bool
+fn contains[K: Ord, V](map: local Map[K, V], key: local K) -> Bool
 
 /// A map without `key`, if it had it.
-fn remove[K: Ord, V](map: Map[K, V], key: K) -> Map[K, V]
+fn remove[K: Ord, V](map: Map[K, V], key: local K) -> Map[K, V]
 
 /// How many entries the map has.
 fn len[K, V](map: local Map[K, V]) -> usize
@@ -1891,10 +1895,10 @@ fn from_array[T: Ord](items: local Array[T]) -> Set[T]
 fn insert[T: Ord](set: local Set[T], item: T) -> Set[T]
 
 /// Whether the set has `item`.
-fn contains[T: Ord](set: local Set[T], item: T) -> Bool
+fn contains[T: Ord](set: local Set[T], item: local T) -> Bool
 
 /// A set without `item`, if it had it.
-fn remove[T: Ord](set: local Set[T], item: T) -> Set[T]
+fn remove[T: Ord](set: local Set[T], item: local T) -> Set[T]
 
 /// How many elements the set has.
 fn len[T](set: local Set[T]) -> usize

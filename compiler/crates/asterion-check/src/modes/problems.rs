@@ -139,12 +139,40 @@ impl Checker<'_, '_> {
             (_, Use::Leaves | Use::Outlived(_) | Use::AfterResume) => SpecRule::MODE_04,
             (Reason::Parameter | Reason::Uses | Reason::Element, _) => SpecRule::MODE_05,
         };
-        let place = Location::node(self.item, limit.node);
-        let report = Report::new(rule, place, format!("{what}, so {consequence}"));
-        match self.advice_to_keep(limit) {
+        self.report_kept(rule, limit, format!("{what}, so {consequence}"))
+    }
+
+    /// The report, with a note on why the value is `local` or how to keep it.
+    fn report_kept(&self, rule: SpecRule, limit: Limit, message: String) -> Report {
+        let mode_of_trait = self.mode_of_trait(limit);
+        // The rule that gives the parameter its mode says why (MODE-17).
+        let rule = if mode_of_trait.is_some() && rule == SpecRule::MODE_05 {
+            SpecRule::MODE_17
+        } else {
+            rule
+        };
+        let report = Report::new(rule, Location::node(self.item, limit.node), message);
+        match mode_of_trait.or_else(|| self.advice_to_keep(limit)) {
             Some(advice) => report.note(advice),
             None => report,
         }
+    }
+
+    /// Why a parameter of a function of an implementation is `local` without the word (MODE-17).
+    fn mode_of_trait(&self, limit: Limit) -> Option<String> {
+        let is_parameter = matches!(limit.reason, Reason::Parameter | Reason::Uses);
+        if !is_parameter || !self.found.passed.from_trait.contains(&limit.variable) {
+            return None;
+        }
+        let around = self
+            .context
+            .implementation(self.signature.enclosing?.item)?;
+        let name = self.text(around.implementation.of.ok()?.name);
+        let note = format!(
+            "the trait `{name}` does not keep this argument, so this function cannot either; the \
+             implementation writes no mode for it, so it has the mode of the trait"
+        );
+        Some(note)
     }
 
     fn advice_to_keep(&self, limit: Limit) -> Option<String> {

@@ -8,6 +8,7 @@ use asterion_spec::SpecRule;
 use crate::checked::Use;
 use crate::checker::Checker;
 use crate::types::mismatch::{Because, Want};
+use crate::types::modes;
 use crate::types::ty::{Function, Ty, TyId};
 use crate::types::unify::VariableKind;
 use crate::types::written;
@@ -215,7 +216,14 @@ impl Checker<'_, '_> {
         let types = Written::silent(self.context, item, &mut self.unifier.types, |written| {
             written::function_types(written, function, source)
         });
-        let types = types.change(|ty| self.simplify(ty, node));
+        let mut types = types.change(|ty| self.simplify(ty, node));
+        let from_trait = modes::from_trait(item, signature, &self.context);
+        modes::with_trait(
+            &mut types.local,
+            &from_trait,
+            &types.parameters,
+            &self.unifier.types,
+        );
         self.fix_types(signature, &arguments, node);
         let used = Use {
             item,

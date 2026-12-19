@@ -2,6 +2,7 @@
 //! specification).
 
 mod control;
+mod groups;
 pub(crate) mod problems;
 mod reads;
 mod resume;

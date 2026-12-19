@@ -1,0 +1,77 @@
+import std/map with Map
+import std/set with Set
+
+type Name = { text: String } deriving (Eq, Ord, Debug)
+
+impl Display for Name {
+  fn display(self) -> String { self.text }
+}
+
+fn shown(name: local String) -> String { Debug.debug(name) }
+
+fn same(a: local Name, b: local Name) -> Bool {
+  let by_function = Eq.eq(a, b)
+  let by_method = a.eq(b)
+  let by_operator = a == b
+  by_function == by_method && by_method == by_operator && by_function
+}
+
+fn ordered(a: local Name, b: local Name) -> Ordering {
+  let by_function = Ord.compare(a, b)
+  let by_method = a.compare(b)
+  let by_operator =
+    if a < b { Ordering.Less } else if a > b { Ordering.Greater } else { Ordering.Equal }
+  if by_function == by_method && by_method == by_operator { by_function } else { Ordering.Equal }
+}
+
+fn texts(name: local Name) -> String {
+  "${name.display()} ${Display.display(name)} ${name} ${name.debug()}"
+}
+
+fn smallest[T: Ord](items: local Array[T]) -> Option[usize] {
+  let mut best: Option[usize] = None
+  for index in 0..items.len() {
+    best = match best {
+      None => Some(index)
+      Some(other) => if items[index] < items[other] { Some(index) } else { Some(other) }
+    }
+  }
+  best
+}
+
+fn age(ages: local Map[String, i32], key: local String) -> Option[i32] { ages.get(key) }
+
+fn ages_of(ages: local Map[String, i32], key: local String) -> i32 {
+  ages.get_or(key, 0) + ages.get_or_else(key, fn() 0) + if ages.contains(key) { 1 } else { 0 }
+}
+
+fn without(ages: Map[String, i32], key: local String) -> Map[String, i32] { ages.remove(key) }
+
+fn in_set(names: local Set[String], name: local String) -> Bool { names.contains(name) }
+
+fn set_without(names: Set[String], name: local String) -> Set[String] { names.remove(name) }
+
+// [MODE-05]
+test "the functions of Eq, Ord, Display, and Debug read a local value, as the operators do" {
+  let a = Name { text: "a" }
+  let b = Name { text: "b" }
+  assert(shown("x") == "\"x\"" && same(a, a) && !same(a, b))
+  assert(ordered(a, b) == Ordering.Less && ordered(b, a) == Ordering.Greater)
+  assert(texts(a) == "a a a Name { text: \"a\" }")
+}
+
+// [MODE-05]
+test "a generic function compares local elements" {
+  assert(
+    smallest([3, 1, 2]) == Some(1) && smallest([Name { text: "b" }, Name { text: "a" }]) == Some(1),
+  )
+}
+
+// [MODE-05]
+test "maps and sets look up a local key" {
+  let ages = Map.from_array([("a", 1)])
+  assert(age(ages, "a") == Some(1) && age(ages, "b") == None && ages_of(ages, "a") == 3)
+  assert(without(ages, "a").len() == 0)
+  let names = Set.from_array(["a"])
+  assert(in_set(names, "a") && !in_set(names, "b") && set_without(names, "a").len() == 0)
+}

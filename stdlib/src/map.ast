@@ -200,7 +200,7 @@ fn pop_min[K, V](tree: local Tree[K, V]) -> Option[(K, V, Tree[K, V])] {
   }
 }
 
-fn remove_tree[K: Ord, V](tree: local Tree[K, V], key: K) -> Tree[K, V] {
+fn remove_tree[K: Ord, V](tree: local Tree[K, V], key: local K) -> Tree[K, V] {
   match tree {
     Empty => Empty
     Node(node_key, node_value, left, right, _) => match Ord.compare(key, node_key) {
@@ -251,7 +251,7 @@ fn collect_values[K, V](tree: local Tree[K, V], items: Array[V]) -> Array[V] {
   }
 }
 
-fn find[K: Ord, V](tree: local Tree[K, V], key: K) -> Option[V] {
+fn find[K: Ord, V](tree: local Tree[K, V], key: local K) -> Option[V] {
   match tree {
     Empty => None
     Node(node_key, value, left, right, _) => match Ord.compare(key, node_key) {
@@ -450,10 +450,10 @@ pub fn insert[K: Ord, V](map: local Map[K, V], key: K, value: V) -> Map[K, V] {
 }
 
 /// The value linked to `key`, if it is in the map.
-pub fn get[K: Ord, V](map: local Map[K, V], key: K) -> Option[V] { find(map.tree, key) }
+pub fn get[K: Ord, V](map: local Map[K, V], key: local K) -> Option[V] { find(map.tree, key) }
 
 /// The value linked to `key`, or `default` if `key` is not in the map.
-pub fn get_or[K: Ord, V](map: local Map[K, V], key: K, default: V) -> V {
+pub fn get_or[K: Ord, V](map: local Map[K, V], key: local K, default: V) -> V {
   match find(map.tree, key) {
     Some(value) => value
     None => default
@@ -461,7 +461,11 @@ pub fn get_or[K: Ord, V](map: local Map[K, V], key: K, default: V) -> V {
 }
 
 /// The value linked to `key`, or what `make` gives if `key` is not in the map.
-pub fn get_or_else[K: Ord, V, E](map: local Map[K, V], key: K, make: fn() -> V does E) -> V does E {
+pub fn get_or_else[K: Ord, V, E](
+  map: local Map[K, V],
+  key: local K,
+  make: fn() -> V does E,
+) -> V does E {
   match find(map.tree, key) {
     Some(value) => value
     None => make()
@@ -480,7 +484,7 @@ pub fn update[K: Ord, V, E](
 }
 
 /// Whether the map has `key`.
-pub fn contains[K: Ord, V](map: local Map[K, V], key: K) -> Bool {
+pub fn contains[K: Ord, V](map: local Map[K, V], key: local K) -> Bool {
   match find(map.tree, key) {
     Some(_) => true
     None => false
@@ -488,7 +492,7 @@ pub fn contains[K: Ord, V](map: local Map[K, V], key: K) -> Bool {
 }
 
 /// A map without `key`, if it had it.
-pub fn remove[K: Ord, V](map: Map[K, V], key: K) -> Map[K, V] {
+pub fn remove[K: Ord, V](map: Map[K, V], key: local K) -> Map[K, V] {
   if map.contains(key) {
     Map { tree: remove_tree(map.tree, key), count: map.count - 1 }
   } else {

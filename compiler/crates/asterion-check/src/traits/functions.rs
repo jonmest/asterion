@@ -18,6 +18,7 @@ use crate::traits::search;
 use crate::traits::search::{Need, Search};
 use crate::types::display::Writer;
 use crate::types::headline;
+use crate::types::modes;
 use crate::types::parameters;
 use crate::types::ty::{Row, Ty, TyId, Types};
 use crate::types::unify::{Comparison, Unifier};
@@ -84,8 +85,7 @@ pub(crate) fn trait_function(
 }
 
 /// What the type parameters of a declaration have to implement, as its callers see it. A function of
-/// an implementation gets what the trait promises, because it is called in the same way as all
-/// others.
+/// an implementation gets what the trait promises, because it is called as all others are.
 #[must_use]
 pub fn needs(item: ItemId, signature: &Signature, context: &Context<'_>) -> Vec<Need> {
     let mut needs = search::needs(signature, context);
@@ -134,7 +134,6 @@ struct Pair<'program, 'state> {
     /// The function in the trait.
     wanted: Side<'program>,
     wanted_item: ItemId,
-    /// The name of the trait.
     of: Symbol,
     diagnostics: &'state mut Diagnostics,
 }
@@ -363,9 +362,10 @@ impl<'program> Pair<'program, '_> {
                 self.add(headline::needed_here(&writer, *expected, *found, place));
             }
         }
-        let modes = found.local.iter().zip(&expected.local);
-        for ((keeps_nothing, wanted), parameter) in modes.zip(&own.function.parameters) {
-            if *wanted && !*keeps_nothing {
+        let from_trait = modes::from_trait(self.item, own.signature, &context);
+        let keeps_more = modes::keeps_more(&from_trait, &found, &expected.local, &unifier.types);
+        for (keeps_more, parameter) in keeps_more.iter().zip(&own.function.parameters) {
+            if *keeps_more {
                 let place = Location::node(self.item, node_of(own.signature, parameter.ty));
                 let message =
                     "the trait does not keep this argument, so this function cannot either";

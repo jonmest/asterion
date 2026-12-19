@@ -1,12 +1,17 @@
 //! `local` and `kept` before the type of a parameter (MODE-36, MODE-41).
 
-use asterion_resolve::{Located, Mode, Primitive, TypeDefinition, TypeId, TypeRef};
-use asterion_span::NodeId;
+use asterion_resolve::{
+    Located, Mode, Primitive, Signature, SignatureKind, TypeDefinition, TypeId, TypeRef,
+};
+use asterion_span::{ItemId, NodeId};
 use asterion_spec::SpecRule;
 
+use crate::checker;
+use crate::context::Context;
+use crate::traits::functions;
 use crate::types::limits::ALIAS_DEPTH;
-use crate::types::ty::{Ty, TyId};
-use crate::types::written::{Source, Written};
+use crate::types::ty::{Ty, TyId, Types};
+use crate::types::written::{FunctionTypes, Source, Written};
 
 /// Whether `ty` is copied when it is passed or stored, so `local` says nothing about it (MODE-05).
 pub(crate) fn is_copied(ty: &Ty) -> bool {
@@ -29,6 +34,75 @@ pub(crate) fn is_copied(ty: &Ty) -> bool {
                 | Primitive::Unit
         )
     )
+}
+
+/// For each parameter of a function of an implementation, whether it is `local` because the
+/// implementation writes no mode for it and the trait does not keep the argument (MODE-17). Empty
+/// for other functions.
+pub(crate) fn from_trait(item: ItemId, signature: &Signature, context: &Context<'_>) -> Vec<bool> {
+    let SignatureKind::Function(own) = &signature.kind else {
+        return Vec::new();
+    };
+    let Some(wanted_item) = functions::trait_function(item, signature, context) else {
+        return Vec::new();
+    };
+    let Some(wanted) = (context.signatures)(wanted_item) else {
+        return Vec::new();
+    };
+    let SignatureKind::Function(function) = &wanted.kind else {
+        return Vec::new();
+    };
+    let mut types = Types::default();
+    let arguments = checker::own_parameters(wanted_item, wanted, context, &mut types);
+    let source = Source::new(wanted, &arguments);
+    let ids: Vec<_> = function
+        .parameters
+        .iter()
+        .map(|parameter| parameter.ty)
+        .collect();
+    let local = Written::silent(*context, wanted_item, &mut types, |written| {
+        written.parameters(&ids, source).local
+    });
+    let written = own
+        .parameters
+        .iter()
+        .map(|parameter| &signature.types[parameter.ty]);
+    let has_mode = written.map(|written| matches!(written.content, TypeRef::WithModes(..)));
+    let pairs = has_mode.zip(local);
+    pairs.map(|(has_mode, local)| local && !has_mode).collect()
+}
+
+/// Makes the parameters `local` that are `local` because of the trait (`from_trait`), unless
+/// their type is copied, so that `local` says nothing about it (MODE-05).
+pub(crate) fn with_trait(
+    local: &mut [bool],
+    from_trait: &[bool],
+    parameters: &[TyId],
+    types: &Types,
+) {
+    let all = local.iter_mut().zip(from_trait).zip(parameters);
+    for ((local, from_trait), ty) in all {
+        if *from_trait && !is_copied(types.get(*ty)) {
+            *local = true;
+        }
+    }
+}
+
+/// For each parameter of a function of an implementation, whether it keeps an argument that the
+/// trait does not keep (MODE-17). `from_trait` says which ones have the mode of the trait.
+pub(crate) fn keeps_more(
+    from_trait: &[bool],
+    found: &FunctionTypes,
+    wanted: &[bool],
+    types: &Types,
+) -> Vec<bool> {
+    let mut keeps_nothing = found.local.to_vec();
+    with_trait(&mut keeps_nothing, from_trait, &found.parameters, types);
+    let all = keeps_nothing.iter().zip(wanted).zip(&found.parameters);
+    let keeps_more = all.map(|((keeps_nothing, wanted), ty)| {
+        *wanted && !*keeps_nothing && !is_copied(types.get(*ty))
+    });
+    keeps_more.collect()
 }
 
 /// The type of a parameter.

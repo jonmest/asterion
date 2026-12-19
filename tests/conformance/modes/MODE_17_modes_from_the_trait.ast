@@ -1,0 +1,58 @@
+type Name = { text: String }
+
+impl Eq for Name {
+  fn eq(self, other: Self) -> Bool { self.text == other.text }
+}
+
+impl Ord for Name {
+  fn compare(local self, other: local Self) -> Ordering { Ord.compare(self.text, other.text) }
+}
+
+impl Display for Name {
+  fn display(self) -> String { self.text }
+}
+
+impl Debug for Name {
+  fn debug(self) -> String { "Name(${Debug.debug(self.text)})" }
+}
+
+type Shape = Dot | Line(Name, i32) | Pair(Shape, Shape) deriving (Eq, Ord, Debug)
+
+type Boxed[T] = { inside: T, shape: Shape } deriving (Eq, Ord, Debug)
+
+opaque type Count = i32 deriving (Eq, Ord, Debug)
+
+type Tree = Leaf | Node(Tree, Count, Tree)
+
+impl Eq for Tree {
+  fn eq(self, other: Self) -> Bool {
+    match (self, other) {
+      (Leaf, Leaf) => true
+      (Node(left, count, right), Node(other_left, other_count, other_right)) =>
+        count == other_count && left == other_left && right == other_right
+      _ => false
+    }
+  }
+}
+
+fn read_all(a: local Boxed[Name], b: local Boxed[Name]) -> Bool {
+  a == b && Eq.eq(a, b) && Ord.compare(a, b) == Ordering.Equal && a.debug() != ""
+}
+
+fn trees(a: local Tree, b: local Tree) -> Bool { Eq.eq(a, b) }
+
+fn counted(a: local Count, b: local Count) -> Bool { a.eq(b) && a <= b }
+
+// [MODE-17]
+test "an implementation that writes no mode reads its arguments as the trait does" {
+  let name = Name { text: "a" }
+  let shape = Pair(Line(name, 1), Dot)
+  assert(read_all(Boxed { inside: name, shape }, Boxed { inside: name, shape }))
+  assert("${name}" == "a" && name.compare(Name { text: "b" }) == Ordering.Less)
+}
+
+// [MODE-17]
+test "a written implementation matches both of its local arguments at once" {
+  let tree = Node(Leaf, Count(1), Leaf)
+  assert(trees(tree, tree) && !trees(tree, Leaf) && counted(Count(1), Count(1)))
+}

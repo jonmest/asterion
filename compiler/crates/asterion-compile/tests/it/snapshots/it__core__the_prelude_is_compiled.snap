@@ -113,7 +113,8 @@ fn impl Display for f64.display(#0 self: f64) join(f64.text(#0))
 fn impl Display for Bool.display(#0 self: Bool) join(Bool.text(#0))
 fn impl Display for Char.display(#0 self: Char) join(Char.text(#0))
 fn impl Display for String.display(#0 self: String) join(#0)
-fn impl Display for Never.display(#0 self: Never) #0
+fn impl Display for Never.display(#0 self: Never) match #0 {
+}
 fn impl Debug for i8.debug(#0 self: i8) join(i8.text(#0))
 fn impl Debug for i16.debug(#0 self: i16) join(i16.text(#0))
 fn impl Debug for i32.debug(#0 self: i32) join(i32.text(#0))
@@ -129,7 +130,8 @@ fn impl Debug for Bool.debug(#0 self: Bool) join(Bool.text(#0))
 fn impl Debug for Char.debug(#0 self: Char) quote_character(#0)
 fn impl Debug for String.debug(#0 self: String) quote(#0)
 fn impl Debug for Unit.debug(#0 self: Unit) "()"
-fn impl Debug for Never.debug(#0 self: Never) #0
+fn impl Debug for Never.debug(#0 self: Never) match #0 {
+}
 fn impl Ord for i8.compare(#0 self: i8, #1 other: i8) match i8.less(#0, #1) {
   true => Ordering.Less { }
   false => match i8.greater(#0, #1) {

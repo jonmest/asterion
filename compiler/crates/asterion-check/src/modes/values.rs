@@ -101,7 +101,7 @@ pub(super) struct Values<'body> {
     pub(super) resumable: Vec<Resumable>,
     pub(super) problems: Vec<Problem>,
     /// Whether a pattern after `|` is read, whose variables were declared by the one before.
-    is_alternative: bool,
+    pub(super) is_alternative: bool,
 }
 
 /// The places in the code of a declaration where a `local` value would be kept.
@@ -401,8 +401,8 @@ impl Values<'_> {
             for statement in statements {
                 match *statement {
                     Statement::Let { pattern, value, .. } => {
-                        let limit = values.value(value);
-                        values.bind(pattern, limit);
+                        let mut matched = values.matched_by_let(pattern, value);
+                        values.bind_matched(pattern, &mut matched);
                     }
                     Statement::Defer(value) => deferred.push(value),
                     Statement::Expression(value) => {
