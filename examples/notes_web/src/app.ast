@@ -218,6 +218,8 @@ pub fn update(model: Model, msg: Msg) -> (Model, Cmd[Msg]) {
         draft: { model.draft with text: text },
         draft_errors: retexted(model.draft_errors, text),
     })
+    // A second click before the first note is there does nothing.
+    Add if model.is_adding => only(model)
     // Nothing is sent while a field is wrong: the reasons show beside the fields instead.
     Add => match checked(model.draft) {
       Ok(input) => {

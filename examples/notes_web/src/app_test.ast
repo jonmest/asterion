@@ -146,6 +146,13 @@ test "adding sends the draft, and the new note reloads the list" {
   assert(call_of(reload) == List { query: "" })
 }
 
+test "a second click on Add before the note is there sends nothing" {
+  let filled = { shown([]) with draft: Draft { title: "Shopping", text: "tea" } }
+  let (adding, _) = app.update(filled, Add)
+  let (twice, none) = app.update(adding, Add)
+  assert(twice == adding && is_nothing(none))
+}
+
 test "a draft with two wrong fields shows each reason beside its field, and sends nothing" {
   let wrong = { shown([]) with draft: Draft { title: " ", text: "a".repeat(2001) } }
   let (checked, none) = app.update(wrong, Add)
