@@ -47,7 +47,8 @@ pub(crate) fn run(path: &Path, arguments: &[String], err: &mut impl Write) -> io
 }
 
 /// Runs the tests of the program at `path`. The runtime library counts the objects, and a test
-/// that leaves one alive fails.
+/// that leaves one alive fails. It also marks each object and keeps freed ones, so that a count
+/// that is one too low stops the test (`ASTERION_CHECK_OBJECTS=2`).
 pub(crate) fn test(path: &Path, library: &Library, err: &mut impl Write) -> io::Result<ExitCode> {
     let Some(Executable { bytes, .. }) = executable(path, library, Purpose::Tests, err)? else {
         return Ok(ExitCode::FAILURE);
@@ -55,7 +56,8 @@ pub(crate) fn test(path: &Path, library: &Library, err: &mut impl Write) -> io::
     start(&bytes, &[], Objects::Checked)
 }
 
-/// Whether the runtime library counts the objects that are alive, and fails if one is left.
+/// Whether the runtime library checks the objects: it fails if one is left alive, and stops when
+/// a count changes after its object was freed.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Objects {
     Checked,
@@ -68,7 +70,7 @@ fn start(bytes: &[u8], arguments: &[String], objects: Objects) -> io::Result<Exi
     let mut command = Command::new(&file);
     command.args(arguments);
     if objects == Objects::Checked {
-        command.env("ASTERION_CHECK_OBJECTS", "1");
+        command.env("ASTERION_CHECK_OBJECTS", "2");
     }
     let status = command.status();
     disk::remove(&file)?;

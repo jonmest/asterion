@@ -1,8 +1,9 @@
 //! The checks that find wrong reference counts on the native target (ARC-19). The compiler leaves
 //! out one release, or adds one, on purpose (`ASTERION_COUNT_SLIP`, which only a debug build of
 //! `asterion` reads), and each check has to find it: the check of MIR in the compiler, and the
-//! runtime library, which counts the objects that are alive. The program `joined` makes text on
-//! the heap and lets go of it. Needs the runtime library next to `asterion`: `just runtime`.
+//! runtime library, which counts the objects that are alive and, with `ASTERION_CHECK_OBJECTS=2`,
+//! marks every object. The program `joined` makes text on the heap and lets go of it. Needs the
+//! runtime library next to `asterion`: `just runtime`.
 
 use std::path::Path;
 use std::process::{Command, Output};
@@ -51,7 +52,7 @@ fn a_release_that_is_left_out_is_found_before_and_after_the_program_runs() {
 
 // [ARC-19]
 #[test]
-fn a_release_too_many_is_found_before_the_program_runs() {
+fn a_release_too_many_is_found_before_the_program_runs_and_when_the_object_is_freed() {
     let slip = ("ASTERION_COUNT_SLIP", "add-release");
     let checked = run("joined", &[slip]);
     assert_eq!(checked.status.code(), Some(1), "{}", errors(&checked));
@@ -60,12 +61,25 @@ fn a_release_too_many_is_found_before_the_program_runs() {
         found.contains("it lets go of a reference that it does not own, so a count is one too low"),
         "{found}"
     );
+    let unchecked = [
+        slip,
+        ("ASTERION_CHECK_MIR", "0"),
+        ("ASTERION_CHECK_OBJECTS", "2"),
+    ];
+    let ran = run("joined", &unchecked);
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), "hello world\n");
+    assert_eq!(
+        errors(&ran),
+        "panic: the compiler made a mistake: the reference count of an object changed after it \
+         was freed, so a count was one too low before\n"
+    );
+    assert_eq!(ran.status.code(), Some(101));
 }
 
 // [ARC-14]
 #[test]
 fn a_return_from_a_match_arm_lets_go_of_nothing_that_has_no_value_yet() {
-    let ran = run("early_return", &[("ASTERION_CHECK_OBJECTS", "1")]);
+    let ran = run("early_return", &[("ASTERION_CHECK_OBJECTS", "2")]);
     assert_eq!(errors(&ran), "");
     assert_eq!(String::from_utf8_lossy(&ran.stdout), "early\nab!\n");
     assert_eq!(ran.status.code(), Some(0));

@@ -55,6 +55,13 @@ pub(crate) fn copy(object: u64, offset: i32, bytes: &[u8]) {
     unsafe { ptr::copy_nonoverlapping(bytes.as_ptr(), start, bytes.len()) }
 }
 
+/// Overwrites the `length` bytes from `object` with `byte`.
+pub(crate) fn fill(object: u64, length: usize, byte: u8) {
+    let start = pointer::<u8>(object);
+    // SAFETY: the caller owns the `length` bytes of a freed object, which nothing else uses.
+    unsafe { ptr::write_bytes(start, byte, length) }
+}
+
 fn shifted(object: u64, offset: i32) -> u64 {
     object.wrapping_add_signed(i64::from(offset))
 }

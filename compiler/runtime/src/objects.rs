@@ -2,8 +2,18 @@
 //!
 //! Compiled code changes the count of an object that one task owns itself. It calls this library
 //! when the count is not above one, or when tasks share the object.
+//!
+//! With `ASTERION_CHECK_OBJECTS=2`, every object has a mark before it, which this library checks
+//! whenever it changes a count. A freed object gets another mark, its words are overwritten with a
+//! pattern whose count is negative, and its memory is kept for a while instead of being reused. So
+//! a count that is one too low shows up as soon as the code changes the count of the freed object
+//! again: compiled code sees the negative count, as if tasks shared the object, and calls this
+//! library, which finds the mark of a freed object and stops the program.
 
+use std::collections::VecDeque;
+use std::env;
 use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::{Mutex, OnceLock, PoisonError};
 
 use asterion_abi::{COUNT, FIELDS, Kind, LENGTH, MASK, SHAPE, STATIC, Shape, WORD};
 
@@ -20,9 +30,35 @@ pub(crate) fn alive() -> (i64, i64) {
     (ALIVE.load(Ordering::Relaxed), MADE.load(Ordering::Relaxed))
 }
 
+/// The words before an object while objects are marked: the mark, and the size of the object.
+const MARKS: u64 = 16;
+
+/// The mark of an object that is alive.
+const ALIVE_MARK: u64 = u64::from_le_bytes(*b"ASTALIVE");
+
+/// The mark of an object that was freed.
+const FREED_MARK: u64 = u64::from_le_bytes(*b"ASTFREED");
+
+/// The byte that overwrites a freed object. Its words are negative, so that compiled code calls
+/// this library for any change of the count.
+const POISON: u8 = 0xdb;
+
+/// How many freed objects are kept before their memory is reused.
+const KEPT: usize = 1 << 18;
+
+/// The freed objects that are kept, the oldest first.
+static FREED: Mutex<VecDeque<u64>> = Mutex::new(VecDeque::new());
+
+/// Whether objects are marked: `ASTERION_CHECK_OBJECTS=2`.
+fn marked() -> bool {
+    static MARKED: OnceLock<bool> = OnceLock::new();
+    *MARKED.get_or_init(|| env::var_os("ASTERION_CHECK_OBJECTS").is_some_and(|value| value == "2"))
+}
+
 /// Reserves memory for an object of `bytes` bytes.
 pub(crate) fn allocate(bytes: u64) -> u64 {
-    let size = usize::try_from(bytes.max(8)).unwrap_or(usize::MAX);
+    let marks = if marked() { MARKS } else { 0 };
+    let size = usize::try_from(bytes.max(8).saturating_add(marks)).unwrap_or(usize::MAX);
     // SAFETY: `malloc` has no requirements; a null result is handled below.
     let pointer = unsafe { libc::malloc(size) };
     if pointer.is_null() {
@@ -30,7 +66,32 @@ pub(crate) fn allocate(bytes: u64) -> u64 {
     }
     ALIVE.fetch_add(1, Ordering::Relaxed);
     MADE.fetch_add(1, Ordering::Relaxed);
-    memory::address(pointer)
+    let start = memory::address(pointer);
+    if marks == 0 {
+        return start;
+    }
+    memory::write(start, 0, ALIVE_MARK);
+    memory::write(start, 8, bytes.max(8));
+    start + MARKS
+}
+
+/// Stops the program if objects are marked and `object` does not have the mark of one that is
+/// alive. Static objects have no mark.
+fn check(object: u64) {
+    if !marked() || count(object) == STATIC {
+        return;
+    }
+    match memory::read(object, -16) {
+        ALIVE_MARK => {}
+        FREED_MARK => failure::panic(
+            "the compiler made a mistake: the reference count of an object changed after it was \
+             freed, so a count was one too low before",
+        ),
+        _ => failure::panic(
+            "the compiler made a mistake: a reference count changed in memory that is not an \
+             object",
+        ),
+    }
 }
 
 /// A new array of `length` elements, which the caller fills in.
@@ -53,6 +114,7 @@ pub(crate) fn release(object: u64) {
     let mut left = Vec::new();
     let mut next = Some(object);
     while let Some(object) = next {
+        check(object);
         if is_last(object) {
             push_objects(object, &mut left);
             free(object);
@@ -75,6 +137,7 @@ fn is_last(object: u64) -> bool {
 
 /// Adds a reference to any object.
 pub(crate) fn retain(object: u64) {
+    check(object);
     let count = count(object);
     if count > 0 {
         memory::write(object, COUNT, (count + 1).cast_unsigned());
@@ -95,6 +158,7 @@ pub(crate) fn field_count(object: u64) -> u32 {
 
 /// Adds a reference to an object that tasks share.
 pub(crate) fn retain_shared(object: u64) {
+    check(object);
     memory::atomic_count(object).fetch_sub(1, Ordering::Relaxed);
 }
 
@@ -105,6 +169,7 @@ pub(crate) fn make_static(object: u64) {
         if count(object) == STATIC {
             continue;
         }
+        check(object);
         memory::write(object, COUNT, STATIC.cast_unsigned());
         ALIVE.fetch_sub(1, Ordering::Relaxed);
         push_objects(object, &mut left);
@@ -147,6 +212,20 @@ pub(crate) fn field_offset(field: u32) -> i32 {
 
 fn free(object: u64) {
     ALIVE.fetch_sub(1, Ordering::Relaxed);
-    // SAFETY: `object` came from `malloc` in `allocate`, and this was its last reference.
-    unsafe { libc::free(memory::pointer(object)) }
+    if !marked() {
+        // SAFETY: `object` came from `malloc` in `allocate`, and this was its last reference.
+        unsafe { libc::free(memory::pointer(object)) }
+        return;
+    }
+    let size = memory::read(object, -8);
+    memory::write(object, -16, FREED_MARK);
+    memory::fill(object, usize::try_from(size).unwrap_or(0), POISON);
+    let mut freed = FREED.lock().unwrap_or_else(PoisonError::into_inner);
+    freed.push_back(object - MARKS);
+    if freed.len() > KEPT
+        && let Some(oldest) = freed.pop_front()
+    {
+        // SAFETY: `oldest` came from `malloc` in `allocate`, and it was freed long enough ago.
+        unsafe { libc::free(memory::pointer(oldest)) }
+    }
 }
