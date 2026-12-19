@@ -1,0 +1,456 @@
+//! The exchange trading floor as a component page: a live book, tape, and order list that follow
+//! the service's one change stream, a portfolio for `ada`, and an order form that checks every
+//! field with the shared functions before anything is sent.
+//!
+//! The annotations, the live values, and the form are all pure functions from a model and a
+//! message. A change on the stream is applied to the loaded values by `apply_book`,
+//! `apply_orders`, `apply_tape`, and `apply_account`, so a page that stays open needs a new load
+//! only when its stream reopens.
+
+import exchange_api with
+  AccountView,
+  BookView,
+  Change,
+  Exchange,
+  OrderKind,
+  OrderProblem,
+  OrderStatus,
+  OrderView,
+  Side,
+  Symbol,
+  TradeView,
+  known_symbols,
+  known_traders,
+  symbol_text,
+  trader_text
+import forms with Edit, Form, checked, describe, edited, errors_of, initial, on_the_way
+import std/remote with Problem, Versioned
+import ui/components with
+  Action,
+  Cell,
+  Listen,
+  Run,
+  Updates,
+  View,
+  ask,
+  button,
+  field,
+  keyed,
+  listen,
+  state
+import ui/data with Data, live
+import ui/intent
+import ui/named with Named, state_with
+import ui/routes with Routes, route
+
+/// The pages of the app: the trading floor at `/`.
+pub fn app() -> Routes { routes.routes([route("/", market_page)]) }
+
+/// The changes of the exchange, as the service tells every page that listens.
+pub fn changes() -> Listen[Versioned[Change]] { listen(Exchange.listen) { Exchange.changes() } }
+
+fn initial_symbol() -> Symbol {
+  match known_symbols().first() {
+    Some(symbol) => symbol
+    None => panic("the exchange has no known symbols")
+  }
+}
+
+fn page_trader() -> exchange_api.Trader {
+  match known_traders().find(fn(trader) trader_text(trader) == "ada") {
+    Some(trader) => trader
+    None => panic("the exchange has no trader `ada`")
+  }
+}
+
+/// The book after `change`, when the change carries a new book for this symbol.
+pub fn apply_book(book: BookView, change: Change) -> Option[BookView] {
+  match change {
+    BookUpdated { book: next } => if next.symbol == book.symbol { Some(next) } else { Some(book) }
+    OrderUpdated { order: _, book: next } =>
+      if next.symbol == book.symbol { Some(next) } else { Some(book) }
+    Traded { trade: _, book: next } =>
+      if next.symbol == book.symbol { Some(next) } else { Some(book) }
+    TradeSettled { trade: _ } => Some(book)
+    AccountUpdated { account: _ } => Some(book)
+  }
+}
+
+fn put_order(orders: Array[OrderView], order: OrderView) -> Array[OrderView] {
+  if orders.any(fn(other) other.id == order.id) {
+    orders.map(fn(other) if other.id == order.id { order } else { other })
+  } else {
+    orders.push(order).sort_by(fn(a, b) Ord.compare(b.id, a.id))
+  }
+}
+
+/// The orders after `change`: an order update replaces or adds its row.
+pub fn apply_orders(orders: Array[OrderView], change: Change) -> Option[Array[OrderView]] {
+  match change {
+    OrderUpdated { order, book: _ } => Some(put_order(orders, order))
+    BookUpdated { book: _ } => Some(orders)
+    Traded { trade: _, book: _ } => Some(orders)
+    TradeSettled { trade: _ } => Some(orders)
+    AccountUpdated { account: _ } => Some(orders)
+  }
+}
+
+fn put_trade(tape: Array[TradeView], trade: TradeView) -> Array[TradeView] {
+  if tape.any(fn(other) other.id == trade.id) {
+    tape.map(fn(other) if other.id == trade.id { trade } else { other })
+  } else {
+    [trade].concat(tape).take(100)
+  }
+}
+
+/// The tape after `change`: a new trade goes to the front, and a settlement updates its row.
+pub fn apply_tape(tape: Array[TradeView], change: Change) -> Option[Array[TradeView]] {
+  match change {
+    Traded { trade, book: _ } => Some(put_trade(tape, trade))
+    TradeSettled { trade } => Some(put_trade(tape, trade))
+    BookUpdated { book: _ } => Some(tape)
+    OrderUpdated { order: _, book: _ } => Some(tape)
+    AccountUpdated { account: _ } => Some(tape)
+  }
+}
+
+/// The account after `change`, when the change is for this account.
+pub fn apply_account(account: AccountView, change: Change) -> Option[AccountView] {
+  match change {
+    AccountUpdated { account: next } =>
+      if next.trader == account.trader { Some(next) } else { Some(account) }
+    BookUpdated { book: _ } => Some(account)
+    OrderUpdated { order: _, book: _ } => Some(account)
+    Traded { trade: _, book: _ } => Some(account)
+    TradeSettled { trade: _ } => Some(account)
+  }
+}
+
+/// The trading floor at `/`.
+fn market_page() -> Unit does View {
+  let form = state_with(initial(), edited)
+  let notice: Cell[Option[String]] = state(None)
+  let stream = changes()
+  let book = live(Exchange.exchange, stream, apply_book) { Exchange.book(initial_symbol()) }
+  let orders = live(Exchange.exchange, stream, apply_orders) { Exchange.orders() }
+  let tape = live(Exchange.exchange, stream, apply_tape) { Exchange.tape() }
+  let account = live(Exchange.exchange, stream, apply_account) { Exchange.account(page_trader()) }
+  let refresh = fn() {
+    book.reload()
+    orders.reload()
+    tape.reload()
+    account.reload()
+  }
+  intent.screen("Exchange") {
+    updates_line(data.updates(stream))
+    if let Some(message) = notice.now() { intent.problem(message) }
+    account_line(account)
+    order_form(form, notice, refresh)
+    book_section(book)
+    tape_section(tape)
+    orders_section(orders, notice, refresh)
+  }
+}
+
+/// Whether the page hears the changes of the service: nothing while it does.
+fn updates_line(updates: Updates) -> Unit does View {
+  let again = "Live updates start again in a moment."
+  match updates {
+    Listening => ()
+    Paused(None) => intent.problem("The exchange service ended the live updates. ${again}")
+    Paused(Some(problem)) => intent.problem("${on_the_way(problem)} ${again}")
+    Stopped(problem) => intent.problem(on_the_way(problem))
+  }
+}
+
+/// The portfolio of `ada`: cash, held cash, and every position.
+fn account_line(account: Data[AccountView]) -> Unit does View {
+  intent.section("Account: ada") {
+    match account.now() {
+      Loading => intent.state("Loading the account...")
+      Failed(problem) => {
+        intent.problem(on_the_way(problem))
+        button("Try again", kind: Plain) { account.reload() }
+      }
+      Loaded(account) => {
+        intent.line("Cash ${account.cash} (held ${account.held_cash})")
+        for position in account.positions {
+          intent.line(
+            "${position.symbol}: ${position.shares} shares, ${position.held} held for sells",
+          )
+        }
+      }
+    }
+  }
+}
+
+/// The order form. Every field is checked with the shared functions of `exchange_api`.
+fn order_form(
+  form: Named[Form, Edit],
+  notice: Cell[Option[String]],
+  refresh: Run,
+) -> Unit does View {
+  let shown = form.now()
+  intent.section("New order") {
+    intent.actions {
+      for symbol in known_symbols() {
+        button(symbol_text(symbol), kind: if shown.draft.symbol == symbol { Main } else { Plain }) {
+          form.send(UseSymbol(symbol))
+        }
+      }
+    }
+    intent.actions {
+      button("Buy", kind: if shown.draft.side == Side.Buy { Main } else { Plain }) {
+        form.send(UseSide(Side.Buy))
+      }
+      button("Sell", kind: if shown.draft.side == Side.Sell { Main } else { Plain }) {
+        form.send(UseSide(Side.Sell))
+      }
+      button("Good till cancelled", kind: if shown.draft.kind == OrderKind.Resting {
+        Main
+      } else {
+        Plain
+      }) {
+        form.send(UseKind(OrderKind.Resting))
+      }
+      button("Fill or kill", kind: if shown.draft.kind == OrderKind.AllOrNothing {
+        Main
+      } else {
+        Plain
+      }) {
+        form.send(UseKind(OrderKind.AllOrNothing))
+      }
+    }
+    field("Client id", shown.draft.client_id, fn(text) form.send(ClientId(text)))
+    if let Some(reason) = shown.errors.client_id { intent.problem(reason) }
+    field("Price", shown.draft.price, fn(text) form.send(Price(text)))
+    if let Some(reason) = shown.errors.price { intent.problem(reason) }
+    field("Quantity", shown.draft.quantity, fn(text) form.send(Quantity(text)))
+    if let Some(reason) = shown.errors.quantity { intent.problem(reason) }
+    button("Submit order") {
+      if let Some(input) = ready(form) {
+        let result = ask(Exchange.exchange) { Exchange.submit(input) }
+        if let Some(order) = accepted(form, result) {
+          notice.set(
+            Some(
+              "Order ${order.id}: ${order.status.display()}, filled ${order.filled} of ${order.quantity}",
+            ),
+          )
+          form.send(Cleared)
+          refresh()
+        }
+      }
+    }
+    if let Some(message) = shown.errors.other { intent.problem(message) }
+  }
+}
+
+/// The order that `form` holds, or `None` after the form shows why each wrong field is wrong:
+/// nothing is sent while a field is wrong.
+fn ready(form: Named[Form, Edit]) -> Option[exchange_api.OrderInput] does Action {
+  match checked(form.now().draft, page_trader()) {
+    Ok(input) => {
+      form.send(Sending)
+      Some(input)
+    }
+    Err(wrong) => {
+      form.send(Refused(wrong))
+      None
+    }
+  }
+}
+
+/// The order that the service accepted, or `None` after the form shows why it did not.
+fn accepted(
+  form: Named[Form, Edit],
+  result: Result[OrderView, Problem[OrderProblem]],
+) -> Option[OrderView] does Action {
+  match result {
+    Ok(order) => Some(order)
+    Err(problem) => {
+      form.send(Refused(errors_of(problem)))
+      None
+    }
+  }
+}
+
+/// The book of the selected symbol, best price first on each side.
+fn book_section(book: Data[BookView]) -> Unit does View {
+  intent.section("Book") {
+    match book.now() {
+      Loading => intent.state("Loading the book...")
+      Failed(problem) => {
+        intent.problem(on_the_way(problem))
+        button("Try again", kind: Plain) { book.reload() }
+      }
+      Loaded(book) => {
+        if book.bids.is_empty() && book.asks.is_empty() {
+          intent.state("The book is empty.")
+        } else {
+          if let Some(ask) = book.asks.first() {
+            intent.line("Best ask ${ask.quantity} at ${ask.price}")
+          }
+          if let Some(bid) = book.bids.first() {
+            intent.line("Best bid ${bid.quantity} at ${bid.price}")
+          }
+          intent.list {
+            for level in book.bids {
+              keyed("bid-${level.price}") {
+                intent.row(
+                  "bid-${level.price}",
+                  "Bid ${level.quantity} at ${level.price} (${level.orders} orders)",
+                ) {
+                  intent.line("")
+                }
+              }
+            }
+            for level in book.asks {
+              keyed("ask-${level.price}") {
+                intent.row(
+                  "ask-${level.price}",
+                  "Ask ${level.quantity} at ${level.price} (${level.orders} orders)",
+                ) {
+                  intent.line("")
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+/// The tape, newest trade first.
+fn tape_section(tape: Data[Array[TradeView]]) -> Unit does View {
+  intent.section("Tape") {
+    match tape.now() {
+      Loading => intent.state("Loading the tape...")
+      Failed(problem) => {
+        intent.problem(on_the_way(problem))
+        button("Try again", kind: Plain) { tape.reload() }
+      }
+      Loaded(trades) => {
+        if trades.is_empty() {
+          intent.state("No trades yet.")
+        } else {
+          for trade in trades {
+            let settled = if trade.settled { "" } else { " (settling)" }
+            intent.line(
+              "#${trade.id} ${trade.quantity} ${trade.symbol} at ${trade.price}: ${trade.buyer} bought from ${trade.seller}${settled}",
+            )
+          }
+        }
+      }
+    }
+  }
+}
+
+/// The orders, newest first, with a cancel button on every open one.
+fn orders_section(
+  orders: Data[Array[OrderView]],
+  notice: Cell[Option[String]],
+  refresh: Run,
+) -> Unit does View {
+  intent.section("Orders") {
+    match orders.now() {
+      Loading => intent.state("Loading orders...")
+      Failed(problem) => {
+        intent.problem(on_the_way(problem))
+        button("Try again", kind: Plain) { orders.reload() }
+      }
+      Loaded(all) => {
+        if all.is_empty() {
+          intent.state("No orders yet.")
+        } else {
+          intent.list {
+            for order in all.take(30) {
+              keyed("order-${order.id}") { order_row(order, notice, refresh) }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+fn order_row(order: OrderView, notice: Cell[Option[String]], refresh: Run) -> Unit does View {
+  intent.row(
+    "${order.id}",
+    "#${order.id} ${order.side.display()} ${order.quantity} ${order.symbol} at ${order.price}: ${order.status.display()}",
+  ) {
+    intent.line(
+      "${order.trader}, ${order.kind.display()}, filled ${order.filled} of ${order.quantity}, client ${order.client_id}",
+    )
+    if order.status == OrderStatus.Open {
+      intent.actions {
+        button("Cancel", kind: Danger) {
+          let result = ask(Exchange.exchange) { Exchange.cancel(order.id) }
+          match result {
+            Ok(cancelled) => {
+              notice.set(Some("Cancelled order ${cancelled.id}"))
+              refresh()
+            }
+            Err(problem) => notice.set(Some(describe(problem)))
+          }
+        }
+      }
+    }
+  }
+}
+
+test "a change for one symbol leaves another symbol's book alone" {
+  let tea = exchange_api.BookView { symbol: symbol_ok("TEA"), bids: [], asks: [] }
+  let bean = exchange_api.BookView { symbol: symbol_ok("BEAN"), bids: [], asks: [] }
+  let change: Change = Change.BookUpdated { book: bean }
+  assert(apply_book(tea, change) == Some(tea))
+  assert(apply_book(bean, change) == Some(bean))
+}
+
+test "a trade goes to the front of the tape and a settlement updates it in place" {
+  let trade = trade_fixture(false)
+  let settled = { trade with settled: true }
+  let tape = apply_tape([], Change.Traded {
+    trade,
+    book: BookView { symbol: trade.symbol, bids: [], asks: [] },
+  })
+  assert(tape == Some([trade]))
+  let after = apply_tape(tape.unwrap_or([]), Change.TradeSettled { trade: settled })
+  assert(after == Some([settled]))
+}
+
+fn symbol_ok(text: String) -> Symbol {
+  match try exchange_api.symbol(text) {
+    Ok(value) => value
+    Err(_) => panic("the test symbol `${text}` is not valid")
+  }
+}
+
+fn trade_fixture(settled: Bool) -> TradeView {
+  TradeView {
+    id: 1,
+    symbol: symbol_ok("TEA"),
+    price: price_fixture(),
+    quantity: 2,
+    buyer_order: 1,
+    seller_order: 2,
+    buyer: trader_fixture("ada"),
+    seller: trader_fixture("maker"),
+    at_ms: 0.0,
+    settled,
+  }
+}
+
+fn price_fixture() -> exchange_api.Price {
+  match exchange_api.parse_price("10.00") {
+    Ok(price) => price
+    Err(_) => panic("the test price is not valid")
+  }
+}
+
+fn trader_fixture(name: String) -> exchange_api.Trader {
+  match try exchange_api.trader(name) {
+    Ok(value) => value
+    Err(_) => panic("the test trader `${name}` is not valid")
+  }
+}

@@ -1,0 +1,6 @@
+[package]
+name = "clearing_api"
+version = "1.0.0"
+
+[dependencies]
+exchange_api = { path = "../exchange_api" }

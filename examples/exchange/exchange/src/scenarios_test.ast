@@ -1,0 +1,49 @@
+//! Tests of the showcase scenarios: every scenario runs the real engine and clearing code under
+//! the simulated clock and must leave every invariant holding.
+
+import scenarios
+import sim
+
+fn has_line(lines: Array[String], part: String) -> Bool {
+  lines.any(fn(line) line.contains(part))
+}
+
+test "the calm market fills at the maker's price, refuses what it cannot fill, and is idempotent" {
+  let report = sim.simulated(0, fn() scenarios.calm())
+  assert(report.problems.is_empty())
+  assert(has_line(report.lines, "ben buys 2 at 10.50: order 2 is filled, filled 2"))
+  assert(has_line(report.lines, "best ask is 10, 3 shares left"))
+  assert(has_line(report.lines, "fill-or-kill for 1 when the book is empty is refused"))
+  assert(has_line(report.lines, "resending client id ben-1 returns order 2 again"))
+  assert(has_line(report.lines, "ada cash 99970, maker cash 100050"))
+  assert(has_line(report.lines, "tape has 2 trades"))
+}
+
+test "a hold is placed and freed, and impossible orders are refused" {
+  let report = sim.simulated(0, fn() scenarios.holds())
+  assert(report.problems.is_empty())
+  assert(has_line(report.lines, "maker holds 4 TEA shares"))
+  assert(has_line(report.lines, "cancel 1: status cancelled"))
+  assert(has_line(report.lines, "after cancel, maker holds 0 TEA shares"))
+  assert(has_line(report.lines, "order 1 is cancelled, not open"))
+  assert(has_line(report.lines, "sell 1001 TEA is refused"))
+  assert(has_line(report.lines, "buy 1000 TEA at 500 is refused"))
+}
+
+test "a trade whose settlement fails stays unsettled, then settles once on the next tick" {
+  let report = sim.simulated(1, fn() scenarios.outage())
+  assert(report.problems.is_empty())
+  assert(has_line(report.lines, "trade 1 settled=false"))
+  assert(has_line(report.lines, "while unsettled, checks report 0 problems"))
+  assert(has_line(report.lines, "after 300ms, trade 1 settled=true"))
+  assert(has_line(report.lines, "trade 1 settled=true with 1 trade"))
+  assert(has_line(report.lines, "ada cash 99980, maker cash 100020"))
+}
+
+test "with the clearing house down, an order is refused and nothing changes" {
+  let report = sim.offline(fn() scenarios.offline_orders())
+  assert(report.problems.is_empty())
+  assert(has_line(report.lines, "the clearing house is not running"))
+  assert(has_line(report.lines, "book after refusal: 0 bids, 0 asks"))
+  assert(has_line(report.lines, "orders kept: 0, trades: 0"))
+}

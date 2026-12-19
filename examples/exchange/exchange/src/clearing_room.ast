@@ -1,0 +1,112 @@
+//! The clearing house in memory: the `Clearing` effect handled by the pure ledger.
+//!
+//! `memory_with_failures` does the same, but refuses the first `fail_settles` settlement calls as
+//! if the clearing house were having a bad day. A test uses it to see that trades stay unsettled
+//! until the clearing house works again, and that settling twice moves nothing twice.
+
+import clearing_api with Clearing, ClearingProblem
+import exchange_api with Trader, TradeView, known_traders
+import ledger
+import std/decimal with Decimal
+
+/// Runs `body` with `Clearing` answered by a ledger that starts fresh and lives in memory.
+pub fn memory[T, E](body: fn() -> T does (Clearing, E)) -> T does E {
+  memory_with_failures(0, body)
+}
+
+/// Runs `body` as `memory` does, but the first `fail_settles` calls of `Clearing.settle` fail with
+/// a `BrokenHold` that names the simulated outage.
+pub fn memory_with_failures[T, E](
+  fail_settles: i32,
+  body: fn() -> T does (Clearing, E),
+) -> T does E {
+  let mut current = ledger.initial()
+  let mut failing = fail_settles
+  handle body() {
+    Clearing.hold(order, trader, side, symbol, price, quantity) => {
+      match current.hold(order, trader, side, symbol, price, quantity) {
+        Ok(next) => {
+          current = next
+          resume(Ok(()))
+        }
+        Err(problem) => resume(Err(problem))
+      }
+    }
+    Clearing.settle(trade) => {
+      if failing > 0 {
+        failing = failing - 1
+        resume(Err(simulated_outage(trade)))
+      } else {
+        match current.settle(trade) {
+          Ok(next) => {
+            current = next
+            resume(Ok(()))
+          }
+          Err(problem) => resume(Err(problem))
+        }
+      }
+    }
+    Clearing.release(order) => {
+      current = current.release(order)
+      resume(Ok(()))
+    }
+    Clearing.account(trader) => resume(Ok(current.account_view(trader)))
+    Clearing.ledger() => resume(Ok(current.views()))
+  }
+}
+
+/// The problem that a simulated outage gives for a trade. It is a `ClearingProblem`, so every
+/// caller handles it as it handles a real refusal.
+pub fn simulated_outage(trade: TradeView) -> ClearingProblem {
+  BrokenHold { order: trade.id, reason: "the clearing house is having a simulated outage" }
+}
+
+test "the memory clearing house starts every known trader with cash and all the symbols" {
+  memory(fn() {
+    let account = match try Clearing.account(first_trader()) {
+      Ok(account) => account
+      Err(problem) => panic("the memory clearing house should have the account: ${problem}")
+    }
+    assert(account.cash == Decimal.from(100000))
+    assert(account.positions.len() == 3)
+  })
+}
+
+fn first_trader() -> Trader {
+  match known_traders().first() {
+    Some(trader) => trader
+    None => panic("the exchange has no known traders")
+  }
+}
+
+/// Runs `body` with every clearing operation failing as if the clearing house were down. A test
+/// uses it to see the exchange refuse orders cleanly and leave its book alone.
+pub fn unreachable[T, E](body: fn() -> T does (Clearing, E)) -> T does E {
+  handle body() {
+    Clearing.hold(_, _, _, _, _, _) => resume(
+      Err(Unreachable {
+        reason: "the clearing house is not running",
+      }),
+    )
+    Clearing.settle(_) => resume(
+      Err(Unreachable {
+        reason: "the clearing house is not running",
+      }),
+    )
+    Clearing.release(_) => resume(
+      Err(Unreachable {
+        reason: "the clearing house is not running",
+      }),
+    )
+    Clearing.account(_) => resume(
+      Err(Unreachable {
+        reason: "the clearing house is not running",
+      }),
+    )
+    Clearing.ledger() => resume(
+      Err(Unreachable {
+        reason: "the clearing house is not running",
+      }),
+    )
+  }
+}

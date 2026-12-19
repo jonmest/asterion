@@ -1,0 +1,2 @@
+[workspace]
+packages = ["exchange_api", "clearing_api", "exchange", "exchange_web"]
