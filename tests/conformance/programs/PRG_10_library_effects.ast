@@ -32,7 +32,7 @@ fn capture_console[T, E](body: fn() -> T does (Console, E)) -> (T, List[String])
   }
 }
 
-fn with_fixed_clock[T, E](millis: i64, body: fn() -> T does (Clock, E)) -> T does E {
+fn stopped_clock[T, E](millis: i64, body: fn() -> T does (Clock, E)) -> T does E {
   handle body() { Clock.now() => resume(Time.from_unix_millis(millis)) }
 }
 
@@ -46,8 +46,8 @@ test "library code using Console works with any handler installed by its caller"
 }
 
 test "library code using Clock sees the caller's handler, not the real clock" {
-  let a = with_fixed_clock(0, fn() stamp("start"))
-  let b = with_fixed_clock(1000, fn() stamp("next"))
+  let a = stopped_clock(0, fn() stamp("start"))
+  let b = stopped_clock(1000, fn() stamp("next"))
   assert(a == "start@1970-01-01T00:00:00.000Z")
   assert(b == "next@1970-01-01T00:00:01.000Z")
 }

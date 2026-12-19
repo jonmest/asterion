@@ -252,8 +252,8 @@ Functions that each take a block, such as handlers, nest one inside the other, a
 
 ```ml
 fn main() -> Unit does Http, Async, Console, Files {
-  with storage.with_file_notes(folder)
-  with routes.with_requests
+  with storage.file_notes(folder)
+  with routes.counting_requests
   with scope = async.scope
   let changes: Publisher[Versioned[Change]] = scope.publisher()
   with routes.publishing(changes)
@@ -761,41 +761,40 @@ pub fn taking_orders[T, E](body: fn() -> T does (Orders, E)) -> T does Stock, Bo
 }
 ```
 
-Next to `fn api() -> Api`, `deriving (Remote)` writes one phrase for each side. `Stock.at(address) { ... }` says that `Stock` is answered by the service at that address, and `Orders.receive(request, taking_orders)` says that a request asks for `Orders`, which `taking_orders` does; it gives `None` for a request that is not a call of `Orders`. `main` starts what the service keeps, the orders, and serves; each request is answered by `answer`:
+Next to `fn api() -> Api`, `deriving (Remote)` writes one phrase for each side. `Stock.at(address) { ... }` says that `Stock` is answered by the service at that address, and `Orders.receive(request, taking_orders)` says that a request asks for `Orders`, which `taking_orders` does; it gives `None` for a request that is not a call of `Orders`. `main` starts what the service keeps, the orders, and serves; each request is answered by `answer`, and `logged` writes a line for it:
 
 ```ml
 fn main() -> Unit does Env, Console, Http, HttpServer, Async, Fail[HttpError] {
   Console.print_line("the order service is at http://${address()}, the stock at ${stock_url()}")
   taking.in_memory {
-    http.serve(address(), answer)
+    http.serve(address(), fn(request) logged(request, answer(request)))
   }
 }
 
 pub fn answer(request: Request) -> Response does Http, Async, Env, Book {
+  with remote.on_behalf_of(request)
   let answered = try Stock.at(stock_url()) { Orders.receive(request, taking.taking_orders) }
   match answered {
     Ok(Some(response)) => response
     Ok(None) => http.response(404, "not found")
-    Err(problem) => remote.unavailable(problem)
+    Err(problem) => remote.unavailable(orders_api.api(), request, problem)
   }
 }
 ```
 
-`Stock.at` is inside `answer`, around one request, and not around `http.serve`. A call that does not reach the stock service ends the code under `at` with a `CallProblem`, so here it ends one request, which gets 503 with the reason from `remote.unavailable`, and the service goes on. Around `http.serve`, the same problem would end the server. `at` also waits at most 30 seconds for each answer; another limit is the long form, `Stock.through(fn(call) remote.send_within(stock_api.api(), address, limit, call)) { ... }`.
+`Stock.at` is inside `answer`, around one request, and not around `http.serve`. A call that does not reach the stock service ends the code under `at` with a `CallProblem`, so here it ends one request, which gets 503 with the reason from `remote.unavailable`, and the service goes on. Around `http.serve`, the same problem would end the server. `remote.on_behalf_of(request)` puts the `request-id` of the order on each call of the stock service, so that one ID finds the order in the logs of both services; it is around `at`, because `receive` is inside `at` and does not see the calls that `at` sends. `at` also waits at most 30 seconds for each answer; another limit is the long form, `Stock.through(fn(call) remote.send_within(stock_api.api(), address, limit, call)) { ... }`.
 
 A test runs `place` against the real code of the stock service in one process, with no calls at all, because without `at` the effect is handled by the shelf directly:
 
 ```ml
 test "an order takes the items from the stock, and the stock refuses more than it has" {
   let result = shelf.shelf(rows()) {
-    taking.in_memory {
-      taking.taking_orders {
-        let first = try Orders.place("tea", 2)
-        let second = try Orders.place("tea", 2)
-        let none = try Orders.place("tea", 0)
-        (first, second, none, Orders.placed(), Stock.left("tea"))
-      }
-    }
+    with taking.in_memory
+    with taking.taking_orders
+    let first = try Orders.place("tea", 2)
+    let second = try Orders.place("tea", 2)
+    let none = try Orders.place("tea", 0)
+    (first, second, none, Orders.placed(), Stock.left("tea"))
   }
   let order = Order { number: 1, item: "tea", count: 2 }
   assert(
@@ -811,15 +810,22 @@ test "an order takes the items from the stock, and the stock refuses more than i
 }
 ```
 
-Another test of `examples/orders` answers requests of the order service with `Http` answered by the `answer` of the stock service, with `remote.with_service`, so that both services are run as they are over HTTP. With both programs running, from the root of the repository:
+Another test of `examples/orders` answers requests of the order service with `Http` answered by the `answer` of the stock service, with `remote.service`, so that both services are run as they are over HTTP. With both programs running, from the root of the repository:
 
 ```sh
 asterion run examples/stock &
 asterion run examples/orders &
-curl -s -X POST http://127.0.0.1:8091/api/orders/place -d '{"item":"tea","count":2}'
+curl -s -X POST http://127.0.0.1:8091/api/orders/place -H 'request-id: 7c41e0b29a5d83f6' -d '{"item":"tea","count":2}'
 # {"number":1,"item":"tea","count":2}
 curl -s -X POST http://127.0.0.1:8091/api/orders/place -d '{"item":"tea","count":4}'
 # {"type":"NotInStock","item":"tea","left":3}
+```
+
+Each service writes a line for each call, with its operation and its `request-id`. The first order is in both logs under the ID that `curl` sent:
+
+```text
+POST /api/orders/place 200 place request 7c41e0b29a5d83f6
+POST /api/stock/reserve 200 reserve request 7c41e0b29a5d83f6
 ```
 
 When the stock service is stopped, an order gets 503, and the order service goes on answering, as `curl -s http://127.0.0.1:8091/api/orders/placed` shows:

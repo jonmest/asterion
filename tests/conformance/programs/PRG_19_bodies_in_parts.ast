@@ -23,7 +23,7 @@ fn part_of(incoming: Array[Incoming], number: i32, index: usize) -> String {
 
 /// Runs `body` with a server in parts that gives the requests of `incoming`, numbered from 1, and
 /// a client whose request in parts has the writer 100 and whose answer is the stream 200.
-fn with_fake[T, E](
+fn fake_parts[T, E](
   incoming: Array[Incoming],
   body: fn() -> T does (HttpServer, HttpParts, Http, E),
 ) -> (T, Array[String]) does Async, E {
@@ -155,7 +155,7 @@ fn answer(request: Request) -> Response does Http, HttpParts, Async, Fail[HttpEr
 /// Serves `incoming` with `answer` for a while, and gives the log.
 fn serve_for_a_while(incoming: Array[Incoming]) -> Array[String] {
   let outcome = async.simulate(fn() {
-    with_fake(incoming, fn() {
+    fake_parts(incoming, fn() {
       async.timeout(Duration.millis(500), fn() try http.serve_in_parts("127.0.0.1:0", answer))
     })
   })
@@ -203,7 +203,7 @@ test "a write under a time limit that runs out leaves the writer usable" {
 
 test "send_stream sends the head and the parts, and reads the whole reply" {
   let outcome = async.simulate(fn() {
-    with_fake([], fn() {
+    fake_parts([], fn() {
       try http.send_stream(http.request(Put, "https://example.test/files/a"), fn(out) {
         out.write_text("a")
         out.write([98])
@@ -244,6 +244,6 @@ test "body_stream outside of a request function panics" {
 // panics: `response_stream` needs the task of a request function of a server whose request is not answered yet
 test "response_stream outside of a request function panics" {
   let _ = async.simulate(fn() {
-    with_fake([], fn() try http.response_stream(200, [], fn(out) out.write_text("never")))
+    fake_parts([], fn() try http.response_stream(200, [], fn(out) out.write_text("never")))
   })
 }

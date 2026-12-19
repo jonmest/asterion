@@ -29,7 +29,7 @@ fn main() -> Unit does Env, Net, IO, Async, Console, Random, StartupFailures {
   let config = load_config()
   log.to_console(fn() {
     postgres.connect(config.database, fn() {
-      store.with_postgres(fn() {
+      store.postgres_orders(fn() {
         Async.scope(fn(s) {
           s.start(fn() http.serve(config.port, [api.route()]))
           s.start(fn() kafka.consumer(config.brokers, "payments", payments.consume))

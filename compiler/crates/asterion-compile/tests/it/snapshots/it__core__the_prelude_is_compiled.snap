@@ -2886,7 +2886,7 @@ fn impl Display for FileError.display(#0 self: FileError) {
     Other{_0: #2 message: String} => join("`", #1, "`: ", #2)
   }
 }
-fn with_file[T, E](#0 path: String, #1 mode: Mode, #2 body: fn(File) -> T does (Files, E)) does (Files, Fail[FileError], E) {
+fn opened[T, E](#0 path: String, #1 mode: Mode, #2 body: fn(File) -> T does (Files, E)) does (Files, Fail[FileError], E) {
   let #5 file: File = match perform Files.open(#0, #1) {
     Ok{_0: #3 value: File} => #3
     Err{_0: #4 error: FileError} => perform Fail[FileError].raise(#4)
@@ -2894,7 +2894,7 @@ fn with_file[T, E](#0 path: String, #1 mode: Mode, #2 body: fn(File) -> T does (
   defer perform Files.close(#5)
   #2(#5)
 }
-fn read_bytes(#0 path: String) does (Files, Fail[FileError]) with_file[Array[u8], Fail[FileError]](#0, Mode.Read { }, fn(#1 file: File) does (Files, Fail[FileError]) {
+fn read_bytes(#0 path: String) does (Files, Fail[FileError]) opened[Array[u8], Fail[FileError]](#0, Mode.Read { }, fn(#1 file: File) does (Files, Fail[FileError]) {
   let mut #2 all: Array[u8] = Array[u8].of()
   let mut #5 part: Array[u8] = match perform Files.read(#1, 1048576usize) {
     Ok{_0: #3 value: Array[u8]} => #3
@@ -3171,7 +3171,7 @@ fn with_header[T: HasHeaders](#0 message: T, #1 name: String, #2 value: String) 
 fn add_header[T: HasHeaders](#0 message: T, #1 name: String, #2 value: String) with_header_list[T] by {#0}(#0, push[Header](header_list[T] by {#0}(#0), Header { name: #1, value: #2 }))
 fn with_body(#0 request: Request, #1 body: Array[u8]) Request { body: #1, method: #0.method, url: #0.url, headers: #0.headers }
 fn with_text(#0 request: Request, #1 text: String) Request { body: to_bytes(#1), method: #0.method, url: #0.url, headers: #0.headers }
-fn with_stream[T, E](#0 request: Request, #1 body: fn(Stream) -> T does (Http, E)) does (Http, Fail[HttpError], E) {
+fn opened[T, E](#0 request: Request, #1 body: fn(Stream) -> T does (Http, E)) does (Http, Fail[HttpError], E) {
   let #4 stream: Stream = match perform Http.open(#0) {
     Ok{_0: #2 value: Stream} => #2
     Err{_0: #3 error: HttpError} => perform Fail[HttpError].raise(#3)
@@ -3203,7 +3203,7 @@ fn read_whole(#0 stream: Stream) does (Http, Fail[HttpError]) {
   }
   Response { status: status(#0), headers: headers(#0), body: #8 }
 }
-fn send(#0 request: Request) does (Http, Fail[HttpError]) with_stream[Response, Fail[HttpError]](#0, read_whole)
+fn send(#0 request: Request) does (Http, Fail[HttpError]) opened[Response, Fail[HttpError]](#0, read_whole)
 fn send_stream[E](#0 request: Request, #1 body: fn(Writer) -> Unit does (HttpParts, Fail[HttpError], E)) does (HttpParts, Fail[HttpError], E, Http) {
   let #4 out: Writer = match perform HttpParts.send(#0) {
     Ok{_0: #2 value: Writer} => #2
@@ -3557,7 +3557,7 @@ fn serve[E](#0 address: String, #1 handler: fn(Connection) -> Unit does (Net, E,
     false => break loop0
   }
 })
-fn with_connection[T, E](#0 address: String, #1 body: fn(Connection) -> T does (Net, E)) does (Net, Fail[NetError], E) {
+fn connected[T, E](#0 address: String, #1 body: fn(Connection) -> T does (Net, E)) does (Net, Fail[NetError], E) {
   let #4 connection: Connection = match perform Net.connect(#0) {
     Ok{_0: #2 value: Connection} => #2
     Err{_0: #3 error: NetError} => perform Fail[NetError].raise(#3)
@@ -3728,8 +3728,9 @@ fn impl Display for CallProblem.display(#0 self: CallProblem) match #0 {
   Denied{_0: #4 reason: String} => join("the service refused the call: ", #4)
   Invalid{at: #5 at: Array[String], reason: #6 reason: String} if is_empty[String](#5) => join("the service refused a value: ", #6)
   Invalid{at: #7 at: Array[String], reason: #8 reason: String} => join("the service refused the value at ", join(".", #7), ": ", #8)
-  Refused{status: #9 status: u16, message: #10 message: String} => join("the service answered ", u16.text(#9), ": ", #10)
-  Unreadable{_0: #11 reason: String} => join("the answer cannot be read: ", #11)
+  Refused{status: #9 status: u16, message: #10 message: String} if String.equal(#10, answered(#9)) => #10
+  Refused{status: #11 status: u16, message: #12 message: String} => join(answered(#11), ": ", #12)
+  Unreadable{_0: #13 reason: String} => join("the answer cannot be read: ", #13)
 }
 fn impl Eq for Problem[X].eq[X: Eq](#0 self: Problem[X], #1 other: Problem[X]) match #0 {
   OnTheWay{_0: #2 left_0: CallProblem} => match #1 {
@@ -3965,7 +3966,7 @@ fn request[C: Encode + Call](#0 api: Api, #1 address: String, #2 call: C) {
 }
 fn json_response(#0 status: u16, #1 json: Json) with_header[Response] by {impl HasHeaders for Response}(response(#0, to_text(#1)), "content-type", "application/json")
 fn problem(#0 status: u16, #1 text: String) json_response(#0, Json.Object { _0: Array[(String, Json)].of(("problem", Json.Text { _0: #1 })) })
-fn unavailable(#0 cause: CallProblem) problem(503u16, impl Display for CallProblem.display(#0))
+fn unavailable(#0 api: Api, #1 request: Request, #2 cause: CallProblem) finished(#0, #1, problem(503u16, impl Display for CallProblem.display(#2)))
 fn unreadable_arguments(#0 error: DecodeError) {
   match not(#0.by_check) {
     true => return problem(400u16, impl Display for DecodeError.display(#0))
@@ -4137,6 +4138,27 @@ fn request_id[T: HasHeaders](#0 message: T) {
   }
   Option[String].Some { _0: #2 }
 }
+fn on_behalf_of[T, E](#0 request: Request, #1 body: fn() -> T does (E, Http)) does (E, Http) {
+  let #2 id: Option[String] = request_id[Request] by {impl HasHeaders for Request}(#0)
+  handle #1() with #9 {
+    #9 handler: Http
+      open(#3 sent: Request) => {
+        let #5 passed_on: Request = match #2 {
+          Some{_0: #4 id: String} => with_header[Request] by {impl HasHeaders for Request}(#3, "request-id", #4)
+          None{} => #3
+        }
+        resume(try #6 handler: Fail[HttpError] match perform Http.open(#5) {
+          Ok{_0: #7 value: Stream} => #7
+          Err{_0: #8 error: HttpError} => perform Fail[HttpError].raise(#8) with #6
+        })
+      }
+      read(#10 stream: Stream, #11 count: usize) => resume(try #12 handler: Fail[HttpError] match perform Http.read(#10, #11) {
+        Ok{_0: #13 value: Array[u8]} => #13
+        Err{_0: #14 error: HttpError} => perform Fail[HttpError].raise(#14) with #12
+      })
+      close(#15 stream: Stream) => resume(perform Http.close(#15))
+  }
+}
 fn operation_of(#0 api: Api, #1 request: Request) match strip_prefix(path_of(#1), join(#0.path, "/")) {
   Some{_0: #2 operation: String} if match not(is_empty(#2)) {
     true => not(contains(#2, "/"))
@@ -4203,10 +4225,11 @@ fn write_events(#0 out: Writer, #1 stream: Stream[Json]) does (Async, Http, Fail
 fn problem_text(#0 parsed: Result[Json, String], #1 status: u16) match #0 {
   Ok{_0: #2 json: Json} => match field(#2, "problem") {
     Some{_0: Text{_0: #3 text: String}} => #3
-    _ => join("the service answered ", u16.text(#1))
+    _ => answered(#1)
   }
-  Err{_0: _} => join("the service answered ", u16.text(#1))
+  Err{_0: _} => answered(#1)
 }
+fn answered(#0 status: u16) join("the service answered ", u16.text(#0))
 fn invalid_in(#0 parsed: Result[Json, String]) {
   let #3 invalid: Json = match #0 {
     Ok{_0: #1 json: Json} => match field(#1, "invalid") {
@@ -4504,7 +4527,7 @@ fn pull_here(#0 stream: Stream[Json]) does Async match #0 {
   Read{source: Pulled{pull: #2 pull: fn() -> Option[Json] does Async, stop: _}, decode: #3 decode: fn(Json) -> Result[Json, String]} => and_then[Json, Json, ()](#2(), fn(#4 json: Json) ok[Json, String](#3(#4)))
   Read{source: Body{_0: _}, decode: _} => Option[Json].None { }
 }
-fn with_api[C: Decode + Call, T, E](#0 api: Api, #1 serve: fn(C) -> Answer does (E, Caller), #2 body: fn() -> T does (E, Http)) does (E, Async) {
+fn api_service[C: Decode + Call, T, E](#0 api: Api, #1 serve: fn(C) -> Answer does (E, Caller), #2 body: fn() -> T does (E, Http)) does (E, Async) {
   let mut #3 open: Array[Open] = Array[Open].of()
   let mut #4 count: i32 = 0i32
   handle #2() with #10 {
@@ -4558,7 +4581,7 @@ fn with_api[C: Decode + Call, T, E](#0 api: Api, #1 serve: fn(C) -> Answer does 
       }
   }
 }
-fn with_service[T, E](#0 route: fn(Request) -> Response does E, #1 body: fn() -> T does (E, Http)) does E {
+fn service[T, E](#0 route: fn(Request) -> Response does E, #1 body: fn() -> T does (E, Http)) does E {
   let mut #2 waiting: Array[Waiting] = Array[Waiting].of()
   handle #1() with #6 {
     #6 handler: Http

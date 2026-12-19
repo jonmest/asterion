@@ -88,8 +88,8 @@ fn main() -> Unit
   let folder = notes_folder()
   let page_folder = page_folder()
   Console.print_line("the notes service is at http://${address()}")
-  with storage.with_file_notes(folder)
-  with routes.with_requests
+  with storage.file_notes(folder)
+  with routes.counting_requests
   with scope = async.scope
   let changes: Publisher[Versioned[Change]] = scope.publisher()
   with routes.publishing(changes)

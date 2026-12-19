@@ -167,9 +167,9 @@ test "request builders and post pass method, headers, and body" {
   assert(log.closed == [1, 2, 3])
 }
 
-test "with_stream exposes stream fields and closes on return and Fail" {
+test "opened exposes stream fields and closes on return and Fail" {
   let (outcome, log) = fake_server(fn() {
-    let normal = try http.with_stream(http.request(Get, "https://example.test/parts"), fn(stream) {
+    let normal = try http.opened(http.request(Get, "https://example.test/parts"), fn(stream) {
       let seen_id = stream.number()
       let seen_status = stream.status()
       let seen_headers = stream.headers()
@@ -177,7 +177,7 @@ test "with_stream exposes stream fields and closes on return and Fail" {
       (seen_id, seen_status, seen_headers.len(), first)
     })
     let failed: Result[Unit, String] = try {
-      let _: Result[Unit, HttpError] = try http.with_stream(
+      let _: Result[Unit, HttpError] = try http.opened(
         http.request(Get, "https://example.test/parts"),
         fn(stream) {
           let _ = stream.status()
@@ -252,7 +252,7 @@ test "waiting own handler runs under async.simulate and timeout closes open stre
         (a.wait(), b.wait())
       })
       let slow = async.timeout(Duration.millis(10), fn() {
-        try http.with_stream(http.request(Get, "https://example.test/slow"), fn(stream) {
+        try http.opened(http.request(Get, "https://example.test/slow"), fn(stream) {
           Http.read(stream, 16)
         })
       })

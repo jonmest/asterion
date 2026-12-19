@@ -20,7 +20,7 @@ type FakeRoute = { url: String, status: u16, body: String, delay_ms: i64 }
 
 type FakeStream = { id: i32, body: String, sent: Bool, closed: Bool }
 
-fn with_clock[T, E](start_ms: i64, body: fn() -> T does (Clock, E)) -> T does E {
+fn clock_at[T, E](start_ms: i64, body: fn() -> T does (Clock, E)) -> T does E {
   let mut now_ms = start_ms
   handle body() {
     Clock.now() => {
@@ -31,10 +31,7 @@ fn with_clock[T, E](start_ms: i64, body: fn() -> T does (Clock, E)) -> T does E 
   }
 }
 
-fn with_fake_http[T, E](
-  table: Array[FakeRoute],
-  body: fn() -> T does (Http, E),
-) -> T does (Async, E) {
+fn fake_http[T, E](table: Array[FakeRoute], body: fn() -> T does (Http, E)) -> T does (Async, E) {
   let mut next_stream = 0
   let mut streams: Array[FakeStream] = []
   handle body() {
@@ -97,25 +94,25 @@ fn without_parts[T, E](body: fn() -> T does (HttpParts, E)) -> T does E {
 }
 
 /// Runs `body` against the service with notes in memory, and `table` as the other servers.
-fn with_table[T](
+fn service_among[T](
   table: Array[FakeRoute],
   body: fn() -> T does (Store, Requests, Changes, Http, HttpParts, Async),
 ) -> T {
-  with with_clock(1000)
+  with clock_at(1000)
   with async.simulate
-  with storage.with_memory_notes([])
-  with routes.with_requests
+  with storage.memory_notes([])
+  with routes.counting_requests
   with scope = async.scope
   let changes: Publisher[Versioned[Change]] = scope.publisher()
   with routes.publishing(changes)
   with without_parts
-  with with_fake_http(table)
+  with fake_http(table)
   body()
 }
 
 /// Runs `body` against the service with notes in memory and no other server.
-fn with_service[T](body: fn() -> T does (Store, Requests, Changes, Http, HttpParts, Async)) -> T {
-  with_table([], body)
+fn service_alone[T](body: fn() -> T does (Store, Requests, Changes, Http, HttpParts, Async)) -> T {
+  service_among([], body)
 }
 
 /// Sends a call to the service as the page would, without a network.
@@ -139,7 +136,7 @@ fn note(id: i32, title: String, text: String, created_ms: f64) -> NoteView {
 }
 
 test "notes are added, listed, found, changed, counted, and removed through the effect" {
-  let result = with_service {
+  let result = service_alone {
     try Notes.through(send) {
       let first = try Notes.add(input("First", "one two"))
       assert(first == Ok(note(1, "First", "one two", 1000.0)))
@@ -160,7 +157,7 @@ test "notes are added, listed, found, changed, counted, and removed through the 
 }
 
 test "the same code runs with the real handler directly, without calls" {
-  let titles = with_service {
+  let titles = service_alone {
     routes.serving {
       let _ = try Notes.add(input("Tea", ""))
       Notes.list("").value.map(fn(note) note.title)
@@ -171,7 +168,7 @@ test "the same code runs with the real handler directly, without calls" {
 
 /// The page after it started and handled `messages`, with every request answered by the service.
 fn page_after(messages: Array[Msg]) -> Model does Store, Requests, Changes, Http, HttpParts, Async {
-  remote.with_service(routes.route) {
+  remote.service(routes.route) {
     let (model, first) = app.start()
     let started = match ui.perform(first) {
       Some(message) => ui.play(model, [message], app.update)
@@ -182,10 +179,10 @@ fn page_after(messages: Array[Msg]) -> Model does Store, Requests, Changes, Http
 }
 
 test "the page's update loop runs against the real service in one process" {
-  let model = with_service {
+  let model = service_alone {
     let added = page_after([DraftTitle("Cake"), DraftText("lemon"), Add])
     // A title that does not fit stays on the page; the delete reaches the service.
-    remote.with_service(routes.route) {
+    remote.service(routes.route) {
       ui.play(added, [DraftTitle(" "), Add, Delete(7)], app.update)
     }
   }
@@ -200,7 +197,7 @@ fn status_of(request: Request) -> u16 does Store, Requests, Changes, Http, HttpP
 }
 
 test "a request that is not a call is refused before the code of the service runs" {
-  with_service {
+  service_alone {
     let add = remote.request(api(), "", NotesCall.Add { input: input("A", "") })
     assert(status_of(add) == 200)
     assert(status_of({ add with method: Get }) == 405)
@@ -217,7 +214,7 @@ test "a request that is not a call is refused before the code of the service run
 // come from an older page or from elsewhere: each value that does not fit is refused with its
 // place, before the code of the service runs.
 test "the service refuses a title or a text that does not fit, with the place of each" {
-  with_service {
+  service_alone {
     let add = fn(body: String) -> Response does Store, Requests, Changes, Http, HttpParts, Async {
       routes.route(http.request(Post, "/api/notes/add").with_text(body))
     }
@@ -262,7 +259,7 @@ fn check_error(response: Response, status: u16) -> Unit {
 fn titles() -> Array[String] does Notes { Notes.list("").value.map(fn(note) note.title) }
 
 test "a search with spaces, signs, and letters outside ASCII finds its note" {
-  let outcome = with_service {
+  let outcome = service_alone {
     try Notes.through(send) {
       let _ = try Notes.add(input("Fish & chips = 100%", "caf\u{e9} \"x\"?q=1"))
       let _ = try Notes.add(input("Other", ""))
@@ -285,7 +282,7 @@ test "import uses the Http effect and a bad source gives 502" {
     FakeRoute { url: "http://broken.test/notes", status: 200, body: "{", delay_ms: 0 },
     FakeRoute { url: "http://slow.test/notes", status: 200, body: "[]", delay_ms: 5000 },
   ]
-  with_table(table) {
+  service_among(table) {
     let imported = routes.route(http.request(Get, "/import?url=http%3A%2F%2Fother.test%2Fnotes"))
     assert(imported.status == 200)
     let result = decode_import(imported)
@@ -314,7 +311,7 @@ test "import uses the Http effect and a bad source gives 502" {
 test "two calls and two imports at the same time do not lose a note" {
   let body = json.encode_text([input("Concurrent remote", "imported")])
   let table = [FakeRoute { url: "http://slow.test/notes", status: 200, body, delay_ms: 20 }]
-  let notes = with_table(table) {
+  let notes = service_among(table) {
     let add = fn(title: String) -> Response does Store, Requests, Changes, Http, HttpParts, Async {
       routes.route(remote.request(api(), "", NotesCall.Add { input: input(title, "") }))
     }
@@ -340,7 +337,7 @@ test "two calls and two imports at the same time do not lose a note" {
   assert(notes.filter(fn(note) note.title == "Concurrent remote").len() == 2)
 }
 
-fn with_waiting_files[T, E](body: fn() -> T does (Files, E)) -> T does (Async, E) {
+fn waiting_files[T, E](body: fn() -> T does (Files, E)) -> T does (Async, E) {
   let mut next_file = 0
   handle body() {
     Files.open(_path, _mode) => {
@@ -371,24 +368,21 @@ fn with_waiting_files[T, E](body: fn() -> T does (Files, E)) -> T does (Async, E
 }
 
 test "cancelling a save frees the lock for the next one" {
-  with_clock(1000) {
-    async.simulate {
-      with_waiting_files {
-        handle storage.with_file_notes("notes", fn() {
-          let first = async.timeout(Duration.millis(5)) { Store.create("First", "one") }
-          assert(first == None)
-          let second = async.timeout(Duration.millis(200)) { Store.create("Second", "two") }
-          match second {
-            None => panic("the second note waited for the lock forever")
-            Some(note) => {
-              assert(note.title == "Second")
-              assert(Store.all().len() == 1)
-            }
-          }
-        }) {
-          Fail.raise(error) => panic("the file failed: ${error.display()}")
-        }
+  with clock_at(1000)
+  with async.simulate
+  with waiting_files
+  handle storage.file_notes("notes", fn() {
+    let first = async.timeout(Duration.millis(5)) { Store.create("First", "one") }
+    assert(first == None)
+    let second = async.timeout(Duration.millis(200)) { Store.create("Second", "two") }
+    match second {
+      None => panic("the second note waited for the lock forever")
+      Some(note) => {
+        assert(note.title == "Second")
+        assert(Store.all().len() == 1)
       }
     }
+  }) {
+    Fail.raise(error) => panic("the file failed: ${error.display()}")
   }
 }

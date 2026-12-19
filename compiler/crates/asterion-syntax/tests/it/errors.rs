@@ -148,6 +148,43 @@ fn blocks_after_calls_that_are_refused() {
     insta::assert_snapshot!(shown);
 }
 
+// [GRM-13]
+#[test]
+fn a_block_after_a_call_in_a_header_says_what_to_write() {
+    let message = "a block after a call cannot be in the header of `if`, `match`, `for`, \
+                   `while`, or `handle`, because the first `{` after it starts their body; put \
+                   the call in parentheses, as in `match (f(a) { ... }) {`, or give its value a \
+                   name with `let` first";
+    for code in [
+        "match twice { 21 } {\n  _ => 1\n}",
+        "match f(a) { b } { _ => 1 }",
+        "if ready { b } { c }",
+        "while go(x) { b } { c }",
+        "for x in list(items) { b } { c }",
+        "handle run(a) { b } { return x => x }",
+        "match try Stock.at(u) { b } { _ => 1 }",
+    ] {
+        assert_eq!(
+            errors(Entry::Fragment, code),
+            format!(
+                "1:{} GRM-13 {message}\n",
+                code.find(" {").map_or(0, |at| at + 2)
+            ),
+            "{code}"
+        );
+    }
+    // In parentheses or brackets, and with a body on the next line, the code is valid.
+    for code in [
+        "match (twice { 21 }) { _ => 1 }",
+        "for x in [twice { 1 }] { a }",
+        "if ready { b }\n{ c }",
+        "while match rounds { 2 => true, _ => false } { a }",
+        "for x in match f(a) { _ => items } { b }",
+    ] {
+        assert_eq!(errors(Entry::Fragment, code), "", "{code}");
+    }
+}
+
 // [GRM-05]
 #[test]
 fn a_variant_with_content_needs_the_bar_when_it_is_alone() {

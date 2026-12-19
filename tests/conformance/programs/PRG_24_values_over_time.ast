@@ -90,7 +90,7 @@ test "over HTTP, the answer opens a stream of events, one line of JSON for each 
     async.scope(fn(s) {
       let news: Publisher[Change] = s.publisher()
       let serve = fn(call) serving(news) { Notes.serve(call) }
-      remote.with_api(api(), serve) {
+      remote.api_service(api(), serve) {
         let request = remote.request(api(), "", NotesCall.Changes)
         let head = Http.open(request)
         let kind =
@@ -110,7 +110,7 @@ test "over HTTP, the derived calls read the values, and closing ends the subscri
     async.scope(fn(s) {
       let news: Publisher[Change] = s.publisher()
       let serve = fn(call) serving(news) { Notes.serve(call) }
-      remote.with_api(api(), serve) {
+      remote.api_service(api(), serve) {
         try Notes.through(fn(call) remote.send(api(), "", call)) {
           let changes = Notes.changes()
           let open = news.subscribers()
@@ -130,7 +130,7 @@ test "a call that the service does not take is answered whole, before any value"
     async.scope(fn(s) {
       let news: Publisher[Change] = s.publisher()
       let serve = fn(call) serving(news) { Notes.serve(call) }
-      remote.with_api(api(), serve) {
+      remote.api_service(api(), serve) {
         let older = { api() with version: "0" }
         try Notes.through(fn(call) remote.send(older, "", call)) { Notes.changes() }
       }

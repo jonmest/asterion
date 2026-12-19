@@ -18,7 +18,7 @@ pub effect Requests {
 }
 
 /// Runs `body` with a counter of requests.
-pub fn with_requests[T, E](body: fn() -> T does (Requests, E)) -> T does E {
+pub fn counting_requests[T, E](body: fn() -> T does (Requests, E)) -> T does E {
   let mut count = 0
   handle body() {
     Requests.next() => {

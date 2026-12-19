@@ -7,7 +7,7 @@ import shop_api with OrderId
 import std/json
 import std/random with Random
 
-pub fn with_postgres[T, E](body: fn() -> T does (OrderStore, E)) -> T does Db, Random, E {
+pub fn postgres_orders[T, E](body: fn() -> T does (OrderStore, E)) -> T does Db, Random, E {
   handle body() {
     OrderStore.new_id() => resume(random_id())
     OrderStore.load(id) => resume((try load(id)).map_err(explain))

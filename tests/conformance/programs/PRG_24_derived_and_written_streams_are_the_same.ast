@@ -76,11 +76,11 @@ test "through both, the caller reads the same values over HTTP" {
       async.scope(fn(s) {
         let titles: Channel[String] = s.channel(4)
         if derived {
-          remote.with_api(api(), fn(call) serving(titles) { Notes.serve(call) }) {
+          remote.api_service(api(), fn(call) serving(titles) { Notes.serve(call) }) {
             try Notes.through(fn(call) remote.send(api(), "", call), work)
           }
         } else {
-          remote.with_api(api(), fn(call) serving(titles) { written_serve(call) }) {
+          remote.api_service(api(), fn(call) serving(titles) { written_serve(call) }) {
             try written_through(fn(call) remote.send(api(), "", call), work)
           }
         }

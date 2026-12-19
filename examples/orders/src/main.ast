@@ -25,17 +25,34 @@ fn stock_url() -> String does Env { (try Env.var("STOCK_URL")).unwrap_or("http:/
 fn main() -> Unit does Env, Console, Http, HttpServer, Async, Fail[HttpError] {
   Console.print_line("the order service is at http://${address()}, the stock at ${stock_url()}")
   taking.in_memory {
-    http.serve(address(), answer)
+    http.serve(address(), fn(request) logged(request, answer(request)))
   }
 }
 
-/// Answers a call of `Orders`, with `Stock` answered by the stock service. When the stock service
-/// cannot be reached, this request gets 503, and the service goes on.
+/// Answers a call of `Orders`, with `Stock` answered by the stock service, and the `request-id` of
+/// `request` on each call of it. When the stock service cannot be reached, this request gets 503,
+/// and the service goes on.
 pub fn answer(request: Request) -> Response does Http, Async, Env, Book {
+  with remote.on_behalf_of(request)
   let answered = try Stock.at(stock_url()) { Orders.receive(request, taking.taking_orders) }
   match answered {
     Ok(Some(response)) => response
     Ok(None) => http.response(404, "not found")
-    Err(problem) => remote.unavailable(problem)
+    Err(problem) => remote.unavailable(orders_api.api(), request, problem)
   }
+}
+
+/// Writes a line for `request` into the log, with the operation and the `request-id`, by which
+/// the line of the stock service for the same order is found, and gives `response`.
+fn logged(request: Request, response: Response) -> Response does Console {
+  let operation = match remote.operation_of(orders_api.api(), request) {
+    Some(operation) => " ${operation}"
+    None => ""
+  }
+  let id = match remote.request_id(request) {
+    Some(id) => " request ${id}"
+    None => ""
+  }
+  Console.print_line("${request.method} ${http.path(request)} ${response.status}${operation}${id}")
+  response
 }

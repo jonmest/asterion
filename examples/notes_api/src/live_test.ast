@@ -11,28 +11,23 @@ import routes with Changes, Requests
 import storage with Store
 import ui
 
-fn with_clock[T, E](body: fn() -> T does (Clock, E)) -> T does E {
+fn stopped_clock[T, E](body: fn() -> T does (Clock, E)) -> T does E {
   handle body() {
     Clock.now() => resume(from_unix_millis(1000))
   }
 }
 
 /// Runs `body` with the service's notes in memory and its changes published to `changes`.
-fn with_live[T](
+fn live_service[T](
   body: fn(Publisher[Versioned[Change]]) -> T does (Store, Requests, Changes, Async),
 ) -> T {
-  with_clock {
-    async.simulate {
-      storage.with_memory_notes([]) {
-        routes.with_requests {
-          async.scope(fn(scope) {
-            let changes: Publisher[Versioned[Change]] = scope.publisher()
-            routes.publishing(changes) { body(changes) }
-          })
-        }
-      }
-    }
-  }
+  with stopped_clock
+  with async.simulate
+  with storage.memory_notes([])
+  with routes.counting_requests
+  with scope = async.scope
+  let changes: Publisher[Versioned[Change]] = scope.publisher()
+  routes.publishing(changes) { body(changes) }
 }
 
 /// The input of a page with fields that fit.
@@ -55,7 +50,7 @@ fn all(changes: Channel[Versioned[Change]]) -> Array[Versioned[Change]] does Asy
 }
 
 test "every change of the notes is published, with the stats after it" {
-  let published = with_live(fn(_) {
+  let published = live_service(fn(_) {
     let mine = Changes.subscribe()
     routes.serving {
       let _ = try Notes.add(input("Tea", "green"))
@@ -97,33 +92,32 @@ fn titles(model: Model) -> Array[String] {
 }
 
 test "a note added on one page appears on another that listens, and goes when it is deleted" {
-  let left = with_live(fn(changes) {
-    remote.with_api(api(), fn(call) routes.serving { Notes.serve(call) }) {
-      let _ = try async.scope(fn(scope) {
-        let heard: Channel[Msg] = scope.channel(16)
-        let (first, _) = app.start()
-        let listening = match app.subscriptions(first).first() {
-          Some(sub) => sub
-          None => panic("the page does not listen")
-        }
-        scope.start { ui.follow(listening, fn(message) { let _ = heard.try_send(message) }) }
-        let mut seen = first
-        let next_message = fn() heard.receive().expect("a message from the stream")
-        seen = after(seen, next_message())
-        assert(seen.notes == Shown([]))
-        assert(changes.subscribers() == 1)
-        let (other, _) = app.start()
-        let added = ui.play(other, [DraftTitle("Cake"), DraftText("lemon"), Add], app.update)
-        seen = after(seen, next_message())
-        assert(titles(seen) == ["Cake"] && seen.stats.map(fn(stats) stats.notes) == Some(1))
-        let _ = ui.play(added, [AskDelete(1), Delete(1)], app.update)
-        seen = after(seen, next_message())
-        assert(titles(seen).is_empty() && seen.stats.map(fn(stats) stats.notes) == Some(0))
-        Fail.raise(Done)
-      })
-      // The page went away: its stream was closed, and so was its subscription.
-      changes.subscribers()
-    }
+  let left = live_service(fn(changes) {
+    with remote.api_service(api(), fn(call) routes.serving { Notes.serve(call) })
+    let _ = try async.scope(fn(scope) {
+      let heard: Channel[Msg] = scope.channel(16)
+      let (first, _) = app.start()
+      let listening = match app.subscriptions(first).first() {
+        Some(sub) => sub
+        None => panic("the page does not listen")
+      }
+      scope.start { ui.follow(listening, fn(message) { let _ = heard.try_send(message) }) }
+      let mut seen = first
+      let next_message = fn() heard.receive().expect("a message from the stream")
+      seen = after(seen, next_message())
+      assert(seen.notes == Shown([]))
+      assert(changes.subscribers() == 1)
+      let (other, _) = app.start()
+      let added = ui.play(other, [DraftTitle("Cake"), DraftText("lemon"), Add], app.update)
+      seen = after(seen, next_message())
+      assert(titles(seen) == ["Cake"] && seen.stats.map(fn(stats) stats.notes) == Some(1))
+      let _ = ui.play(added, [AskDelete(1), Delete(1)], app.update)
+      seen = after(seen, next_message())
+      assert(titles(seen).is_empty() && seen.stats.map(fn(stats) stats.notes) == Some(0))
+      Fail.raise(Done)
+    })
+    // The page went away: its stream was closed, and so was its subscription.
+    changes.subscribers()
   })
   assert(left == 0)
 }

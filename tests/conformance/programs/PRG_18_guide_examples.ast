@@ -22,7 +22,7 @@ fn title(url: String) -> String does Http, Fail[HttpError] {
   if response.is_ok() { response.text() } else { "no title (${response.status})" }
 }
 
-fn with_visits[T, E](body: fn() -> T does (Visits, E)) -> T does E {
+fn counting_visits[T, E](body: fn() -> T does (Visits, E)) -> T does E {
   let mut visits = 0
   handle body() {
     Visits.next() => {
@@ -33,7 +33,7 @@ fn with_visits[T, E](body: fn() -> T does (Visits, E)) -> T does E {
 }
 
 // Gives `serve` the requests one after another, and records the text of each answer.
-fn with_requests[T, E](
+fn replaying[T, E](
   urls: Array[String],
   body: fn() -> T does (HttpServer, E),
 ) -> (T, Array[String]) does Async, E {
@@ -66,7 +66,7 @@ fn with_requests[T, E](
 }
 
 test "the request function is called with a request, without a server" {
-  let (named, plain, missing) = with_visits(fn() {
+  let (named, plain, missing) = counting_visits(fn() {
     (
       answer(http.request(Get, "/hello?name=Ada")),
       answer(http.request(Get, "/hello")),
@@ -81,8 +81,10 @@ test "the request function is called with a request, without a server" {
 test "a handler around serve keeps its state between requests" {
   let urls = ["/count", "/hello?name=Ada", "/count"]
   let outcome: Result[(Option[Unit], Array[String]), HttpError] = async.simulate(fn() {
-    try with_requests(urls, fn() {
-      with_visits(fn() async.timeout(Duration.millis(50), fn() http.serve("127.0.0.1:0", answer)))
+    try replaying(urls, fn() {
+      counting_visits(
+        fn() async.timeout(Duration.millis(50), fn() http.serve("127.0.0.1:0", answer)),
+      )
     })
   })
   assert(outcome == Ok((None, ["visit 1", "hello Ada", "visit 2"])))

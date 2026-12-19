@@ -288,7 +288,7 @@ fn postfix(p: &mut Parser<'_>) -> Option<Value> {
             let record = value.node.precede(p);
             records::fields(p);
             other(record.complete(p, SyntaxKind::RecordExpr))
-        } else if calls::at_block(p) && last == Tail::Name {
+        } else if last == Tail::Name && (calls::at_block(p) || calls::at_block_in_header(p)) {
             tail = Tail::Block;
             calls::call_with_block(p, value)
         } else {

@@ -264,7 +264,7 @@ pub fn with_text(request: local Request, text: local String) -> Request {
 
 /// Opens a stream for `request`, runs `body` with it, and closes it however `body` ends. The
 /// stream cannot be kept.
-pub fn with_stream[T, E](
+pub fn opened[T, E](
   request: Request,
   body: fn(local Stream) -> T does (Http, E),
 ) -> T does Http, Fail[HttpError], E {
@@ -291,7 +291,7 @@ fn read_whole(stream: local Stream) -> Response does Http, Fail[HttpError] {
 
 /// Sends `request`, reads its whole body, and closes the stream.
 pub fn send(request: Request) -> Response does Http, Fail[HttpError] {
-  with_stream(request, read_whole)
+  opened(request, read_whole)
 }
 
 /// Sends the head of `request`, lets `body` write the body of the request in parts, and reads the

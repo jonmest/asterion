@@ -17,14 +17,12 @@ fn rows() -> Array[Row] { [Row { item: "tea", count: 3 }] }
 
 test "an order takes the items from the stock, and the stock refuses more than it has" {
   let result = shelf.shelf(rows()) {
-    taking.in_memory {
-      taking.taking_orders {
-        let first = try Orders.place("tea", 2)
-        let second = try Orders.place("tea", 2)
-        let none = try Orders.place("tea", 0)
-        (first, second, none, Orders.placed(), Stock.left("tea"))
-      }
-    }
+    with taking.in_memory
+    with taking.taking_orders
+    let first = try Orders.place("tea", 2)
+    let second = try Orders.place("tea", 2)
+    let none = try Orders.place("tea", 0)
+    (first, second, none, Orders.placed(), Stock.left("tea"))
   }
   let order = Order { number: 1, item: "tea", count: 2 }
   assert(
@@ -50,15 +48,12 @@ fn by_default[T, E](body: fn() -> T does (Env, E)) -> T does E {
 /// The answer of the order service to `request`, with its calls of `Stock` answered by the stock
 /// service as it answers requests, in this process.
 fn both(requests: Array[Request]) -> Array[Response] {
-  async.simulate {
-    by_default {
-      shelf.shelf(rows()) {
-        remote.with_service(stock_main.answer) {
-          taking.in_memory { requests.map(fn(request) main.answer(request)) }
-        }
-      }
-    }
-  }
+  with async.simulate
+  with by_default
+  with shelf.shelf(rows())
+  with remote.service(stock_main.answer)
+  with taking.in_memory
+  requests.map(fn(request) main.answer(request))
 }
 
 fn place(item: String, count: i32) -> Request {
@@ -80,14 +75,12 @@ test "the order service calls the stock service with requests, and tells the cal
 
 test "when the stock service fails, the caller of the order gets 503 and what went wrong" {
   let response = async.simulate {
-    by_default {
-      taking.in_memory {
-        remote.with_service(fn(_) http.response(502, "down")) { main.answer(place("tea", 1)) }
-      }
-    }
+    with by_default
+    with taking.in_memory
+    remote.service(fn(_) http.response(502, "down")) { main.answer(place("tea", 1)) }
   }
   // The text of the problem of the order service, whose own call got 502 without a text.
-  let message = "the service answered 502: the service answered 502"
+  let message = "the service answered 502"
   let expected = CallProblem.Refused { status: 503, message }
   assert((remote.read(orders_api.api(), Ok(response))).err() == Some(expected))
 }
@@ -98,13 +91,34 @@ test "when the stock service does not answer within 30 seconds, the order gets 5
     http.response(200, "")
   }
   let response = async.simulate {
-    by_default {
-      taking.in_memory { remote.with_service(slow) { main.answer(place("tea", 1)) } }
-    }
+    with by_default
+    with taking.in_memory
+    remote.service(slow) { main.answer(place("tea", 1)) }
   }
   let message = match remote.read(orders_api.api(), Ok(response)) {
     Err(Refused { status: 503, message }) => message
     _ => ""
   }
   assert(message.ends_with("the time to wait for an answer ran out (no answer within 30s)"))
+}
+
+test "the call of the stock service carries the request-id of the order, and so does the 503" {
+  let order = place("tea", 1).with_header("request-id", "3fa9c0d2e1b4a7f6")
+  // The stock service refuses the call, with the request-id that it got as the reason.
+  let seen = fn(request: Request) -> Response {
+    http.response(502, "{\"problem\": \"${remote.request_id(request).unwrap_or("none")}\"}")
+  }
+  let response = async.simulate {
+    with by_default
+    with taking.in_memory
+    remote.service(seen) { main.answer(order) }
+  }
+  assert(response.status == 503)
+  assert(remote.request_id(response) == Some("3fa9c0d2e1b4a7f6"))
+  assert(http.header(response, "api-version") == Some(orders_api.api().version))
+  let stock_said = match remote.read(orders_api.api(), Ok(response)) {
+    Err(Refused { status: 503, message }) => message
+    _ => ""
+  }
+  assert(stock_said == "the service answered 502: 3fa9c0d2e1b4a7f6")
 }

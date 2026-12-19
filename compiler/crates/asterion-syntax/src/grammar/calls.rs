@@ -14,12 +14,54 @@ pub(super) fn at_block(p: &Parser<'_>) -> bool {
     p.at(SyntaxKind::LBrace) && p.spacing(0) != Spacing::NewLine && p.braces() == Braces::Allowed
 }
 
+/// Whether a `{` here, between `if`, `match`, `for`, `while`, or `handle` and its body, is most
+/// likely a block after a call that a person wrote there: the block that it starts has no `=>` of
+/// its own, so it holds no arms of a `match` in the header, and it ends on a line where another
+/// `{` follows it, which can only be the body. Reports it, so that the block is read as the one
+/// after the call, and the body after it as the body (GRM-13).
+pub(super) fn at_block_in_header(p: &mut Parser<'_>) -> bool {
+    let is_header = p.braces() == Braces::Forbidden;
+    if !is_header || !p.at(SyntaxKind::LBrace) || p.spacing(0) == Spacing::NewLine {
+        return false;
+    }
+    let mut depth = 0_usize;
+    let mut ahead = 0_usize;
+    let is_mistake = loop {
+        let kind = p.nth(ahead);
+        if kind == SyntaxKind::EndOfFile || (kind == SyntaxKind::FatArrow && depth == 1) {
+            break false;
+        }
+        if kind == SyntaxKind::LBrace {
+            depth += 1;
+        } else if kind == SyntaxKind::RBrace && depth > 1 {
+            depth -= 1;
+        } else if kind == SyntaxKind::RBrace {
+            let next = ahead + 1;
+            break p.nth(next) == SyntaxKind::LBrace && p.spacing(next) != Spacing::NewLine;
+        }
+        ahead += 1;
+    };
+    if is_mistake {
+        p.error(
+            SpecRule::GRM_13,
+            "a block after a call cannot be in the header of `if`, `match`, `for`, `while`, or \
+             `handle`, because the first `{` after it starts their body; put the call in \
+             parentheses, as in `match (f(a) { ... }) {`, or give its value a name with `let` \
+             first",
+        );
+    }
+    is_mistake
+}
+
 /// Reads `(a, b)` after `value`, and a block after it. Also says where a further block would be.
 pub(super) fn call(p: &mut Parser<'_>, value: Value) -> (Value, Tail) {
     let call = value.node.precede(p);
     let arguments = atoms::arguments(p, atoms::Placeholders::Forbidden);
     let mut tail = Tail::Value;
-    if at_block(p) {
+    if at_block_in_header(p) {
+        tail = Tail::Block;
+        block(p);
+    } else if at_block(p) {
         tail = Tail::Block;
         match arguments {
             Arguments::None => p.error(

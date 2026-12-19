@@ -27,7 +27,7 @@ type FakeLog = {
 }
 
 /// Answers `HttpServer` from two requests, and records every answer and the stop.
-fn with_fake_server[T, E](
+fn fake_server[T, E](
   requests: Array[(Request, String)],
   body: fn() -> T does (HttpServer, E),
 ) -> (T, FakeLog) does Async, E {
@@ -146,7 +146,7 @@ test "serve starts one task per request and stops the server when cancelled" {
     (http.request(Get, "/fast"), "10.0.0.2:2"),
   ]
   let outcome: Result[(Option[Unit], FakeLog), HttpError] = async.simulate(fn() {
-    try with_fake_server(requests, fn() {
+    try fake_server(requests, fn() {
       async.timeout(Duration.millis(20), fn() {
         http.serve("127.0.0.1:0", fn(request) {
           if request.path() == "/slow" {
@@ -179,7 +179,7 @@ test "a failing request function gives 500 and the next request is still answere
     (http.request(Get, "/ok"), "10.0.0.2:2"),
   ]
   let outcome: Result[(Option[Unit], FakeLog), HttpError] = async.simulate(fn() {
-    try with_fake_server(requests, fn() {
+    try fake_server(requests, fn() {
       async.timeout(Duration.millis(50), fn() {
         http.serve("127.0.0.1:0", failing)
       })

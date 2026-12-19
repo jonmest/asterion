@@ -30,19 +30,19 @@ effect Notes {
 fn api() -> Api { Api { path: "/api/notes", version: "1" } }
 
 fn count_with(response: Response) -> Result[i32, CallProblem] {
-  remote.with_service(fn(_) response) {
+  remote.service(fn(_) response) {
     try Notes.through(fn(call) remote.send(api(), "", call)) { Notes.count() }
   }
 }
 
 fn add_with(response: Response) -> Result[Result[i32, NoteProblem], CallProblem] {
-  remote.with_service(fn(_) response) {
+  remote.service(fn(_) response) {
     try Notes.through(fn(call) remote.send(api(), "", call)) { try Notes.add("x") }
   }
 }
 
 fn amount_with(response: Response) -> Result[Quantity, CallProblem] {
-  remote.with_service(fn(_) response) {
+  remote.service(fn(_) response) {
     try Notes.through(fn(call) remote.send(api(), "", call)) { Notes.amount() }
   }
 }
@@ -59,7 +59,7 @@ fn stream_response(body: String) -> Response {
 }
 
 fn next_change(response: Response) -> Result[Option[Change], CallProblem] {
-  remote.with_service(fn(_) response) {
+  remote.service(fn(_) response) {
     async.simulate(fn() {
       try Notes.through(fn(call) remote.send(api(), "", call)) {
         let changes = Notes.changes()

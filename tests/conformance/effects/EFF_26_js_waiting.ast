@@ -246,7 +246,7 @@ effect Db { fn load(id: i32) -> String }
 
 fn find(id: i32) -> String does Db { Db.load(id) }
 
-fn with_db[T, E](body: fn() -> T does (Db, E)) -> T does (Async, E) {
+fn waiting_db[T, E](body: fn() -> T does (Db, E)) -> T does (Async, E) {
   handle body() {
     Db.load(id) => {
       Async.sleep(Duration.millis(5))
@@ -255,7 +255,7 @@ fn with_db[T, E](body: fn() -> T does (Db, E)) -> T does (Async, E) {
   }
 }
 
-fn with_sync_db[T, E](body: fn() -> T does (Db, E)) -> T does E {
+fn sync_db[T, E](body: fn() -> T does (Db, E)) -> T does E {
   handle body() { Db.load(id) => resume("mem ${id}") }
 }
 
@@ -288,7 +288,7 @@ test "waiting handler for another effect works directly, via map, records, and t
   let stored_closure = Loader { load: fn(id) "c:${find(id)}" }
   let stored_op = Loader { load: Db.load }
   let (values, seen) = collect(fn() {
-    with_db(fn() {
+    waiting_db(fn() {
       let direct = find(1)
       let mapped = [2, 3].map(find)
       let from_record = (stored.load)(4)
@@ -309,28 +309,28 @@ test "waiting handler for another effect works directly, via map, records, and t
 }
 
 test "same function works under both waiting and plain handlers, including stored values" {
-  let plain_direct = with_sync_db(fn() find(1))
+  let plain_direct = sync_db(fn() find(1))
   let shared = find
   let shared_closure = fn() find(2)
   let wrapped = wrap_db(fn() find(3))
   let db_map: fn(Array[i32], fn(i32) -> String does Db) -> Array[String] does Db = array.map
-  assert(with_sync_db(fn() shared(1)) == "mem 1")
-  assert(with_sync_db(shared_closure) == "mem 2")
-  assert(with_sync_db(wrapped) == "mem 3")
-  assert(with_sync_db(fn() db_map([4, 5], find)) == ["mem 4", "mem 5"])
+  assert(sync_db(fn() shared(1)) == "mem 1")
+  assert(sync_db(shared_closure) == "mem 2")
+  assert(sync_db(wrapped) == "mem 3")
+  assert(sync_db(fn() db_map([4, 5], find)) == ["mem 4", "mem 5"])
   let (result, seen) = collect(fn() {
-    let a = with_db(fn() find(1))
-    let b = with_db(fn() shared(1))
-    let c = with_db(shared_closure)
-    let d = with_db(wrapped)
-    let e = with_db(fn() db_map([4, 5], find))
-    let escaped = with_db(fn() {
+    let a = waiting_db(fn() find(1))
+    let b = waiting_db(fn() shared(1))
+    let c = waiting_db(shared_closure)
+    let d = waiting_db(wrapped)
+    let e = waiting_db(fn() db_map([4, 5], find))
+    let escaped = waiting_db(fn() {
       let _ = find(9)
       identity_fn(find)
     })
-    let f = with_sync_db(fn() escaped(6))
-    let g = with_db(fn() {
-      let inner = with_sync_db(fn() find(7))
+    let f = sync_db(fn() escaped(6))
+    let g = waiting_db(fn() {
+      let inner = sync_db(fn() find(7))
       let outer = find(8)
       "${inner}/${outer}"
     })
@@ -345,7 +345,7 @@ test "same function works under both waiting and plain handlers, including store
 
 effect Cache { fn get(id: i32) -> String }
 
-fn with_cache[T, E](body: fn() -> T does (Cache, E)) -> T does E {
+fn memory_cache[T, E](body: fn() -> T does (Cache, E)) -> T does E {
   handle body() { Cache.get(id) => resume("cache ${id}") }
 }
 
@@ -357,12 +357,12 @@ fn hidden_db[E](outer: fn() -> String does E) -> String does E {
 
 test "waiting and plain effects compose in both nestings and respect shadowing" {
   let (result, seen) = collect(fn() {
-    let db_outer = with_db(fn() with_cache(fn() find_and_cache(1)))
-    let cache_outer = with_cache(fn() with_db(fn() find_and_cache(2)))
-    let after_resume = handle with_db(fn() find_and_cache(3)) {
+    let db_outer = waiting_db(fn() memory_cache(fn() find_and_cache(1)))
+    let cache_outer = memory_cache(fn() waiting_db(fn() find_and_cache(2)))
+    let after_resume = handle waiting_db(fn() find_and_cache(3)) {
       Cache.get(id) => "${resume("hit ${id}")}!"
     }
-    let shadowed = with_db(fn() hidden_db(fn() find(4)))
+    let shadowed = waiting_db(fn() hidden_db(fn() find(4)))
     (db_outer, cache_outer, after_resume, shadowed)
   })
   assert(result == ("cache 1+row 1", "cache 2+row 2", "hit 3+row 3!", "row 4|local 99"))
@@ -413,10 +413,10 @@ fn find_or_fail(id: i32) -> String does Db, Fail[String] {
 
 test "try and Fail work inside and outside a waiting handler" {
   let (result, seen) = collect(fn() {
-    let inside_err: Result[String, String] = with_db(fn() try find_or_fail(-1))
-    let inside_ok: Result[String, String] = with_db(fn() try find_or_fail(2))
-    let outside_err: Result[String, String] = try with_db(fn() find_or_fail(-3))
-    let outside_ok: Result[String, String] = try with_db(fn() find_or_fail(4))
+    let inside_err: Result[String, String] = waiting_db(fn() try find_or_fail(-1))
+    let inside_ok: Result[String, String] = waiting_db(fn() try find_or_fail(2))
+    let outside_err: Result[String, String] = try waiting_db(fn() find_or_fail(-3))
+    let outside_ok: Result[String, String] = try waiting_db(fn() find_or_fail(4))
     let clause_err: Result[String, String] = try {
       handle find(5) {
         Db.load(id) => {
@@ -452,8 +452,8 @@ test "defer runs in order under a waiting handler on return, failure, and stop" 
   let mut steps: Array[String] = []
   let (result, seen) = collect(fn() {
     handle {
-      let ok: Result[String, String] = with_db(fn() try traced_db(false))
-      let err: Result[String, String] = with_db(fn() try traced_db(true))
+      let ok: Result[String, String] = waiting_db(fn() try traced_db(false))
+      let err: Result[String, String] = waiting_db(fn() try traced_db(true))
       let stopped = handle {
         defer Trace.note("stopped_defer")
         let _ = find(1)
@@ -494,11 +494,11 @@ test "defer runs in order under a waiting handler on return, failure, and stop" 
 
 effect Net2 { fn fetch(id: i32) -> String }
 
-fn with_net_db[T, E](body: fn() -> T does (Db, E)) -> T does (Net2, E) {
+fn db_over_net[T, E](body: fn() -> T does (Db, E)) -> T does (Net2, E) {
   handle body() { Db.load(id) => resume(Net2.fetch(id)) }
 }
 
-fn with_net[T, E](body: fn() -> T does (Net2, E)) -> T does (Async, E) {
+fn waiting_net[T, E](body: fn() -> T does (Net2, E)) -> T does (Async, E) {
   handle body() {
     Net2.fetch(id) => {
       Async.sleep(Duration.millis(7))
@@ -507,13 +507,13 @@ fn with_net[T, E](body: fn() -> T does (Net2, E)) -> T does (Async, E) {
   }
 }
 
-fn with_sync_net[T, E](body: fn() -> T does (Net2, E)) -> T does E {
+fn sync_net[T, E](body: fn() -> T does (Net2, E)) -> T does E {
   handle body() { Net2.fetch(id) => resume("localnet ${id}") }
 }
 
 test "two-level handler propagates waiting from outer effect through inner handler" {
-  let plain = with_sync_net(fn() with_net_db(fn() [1, 2].map(find)))
-  let (waited, seen) = collect(fn() with_net(fn() with_net_db(fn() [3, 4].map(find))))
+  let plain = sync_net(fn() db_over_net(fn() [1, 2].map(find)))
+  let (waited, seen) = collect(fn() waiting_net(fn() db_over_net(fn() [3, 4].map(find))))
   assert(plain == ["localnet 1", "localnet 2"])
   assert(waited == ["net 3", "net 4"])
   assert(seen == [7, 7])
@@ -531,7 +531,7 @@ fn count_db(left: i32) -> i32 does Db {
 test "tail recursion under a waiting handler runs 100000 deep" {
   let mut count = 0
   let result = handle {
-    with_db(fn() count_db(100000))
+    waiting_db(fn() count_db(100000))
   } {
     Async.sleep(_) => {
       count = count + 1
@@ -648,29 +648,28 @@ test "edge cases: trait wrappers, kept closures, trait values, defaults, multi-o
   let wrapped_method = call_wrap_row(MethodWrapper {}, fn() find(4))
   let wrapped_pure = call_wrap_row(MethodWrapper {}, fn() "pure")
   assert(wrapped_pure() == "pure")
-  assert(with_sync_db(wrapped_db) == "mem 3")
-  assert(with_sync_db(wrapped_method) == "mem 4")
-  assert(with_sync_db(fn() (top_loader.load)(2)) == "mem 2")
+  assert(sync_db(wrapped_db) == "mem 3")
+  assert(sync_db(wrapped_method) == "mem 4")
+  assert(sync_db(fn() (top_loader.load)(2)) == "mem 2")
 
-  let (sync_now, sync_later) = with_sync_db(fn() run_and_keep(fn() find(5)))
+  let (sync_now, sync_later) = sync_db(fn() run_and_keep(fn() find(5)))
   assert(sync_now == "mem 5")
 
   let live_fetch: fn(LiveRepo, i32) -> String does Db = get_repo_fetch()
   let fixed_fetch: fn(FixedRepo, i32) -> String does Db = get_repo_fetch()
-  assert(with_sync_db(fn() live_fetch(LiveRepo {}, 6)) == "mem 6")
+  assert(sync_db(fn() live_fetch(LiveRepo {}, 6)) == "mem 6")
 
   let (res, seen) = collect(fn() {
-    let a =
-      "${with_db(wrapped_db)}/${with_db(wrapped_method)}/${with_db(fn() (top_loader.load)(2))}"
-    let b = with_db(sync_later)
-    let (wait_now, wait_later) = with_db(fn() run_and_keep(fn() find(7)))
-    let c = with_sync_db(wait_later)
-    let d = with_db(fn() inner_sync_db(fn() find(8)))
-    let e = with_sync_db(fn() inner_wait_db(fn() find(9)))
-    let f = with_db(fn() inner_wait_db(fn() find(10)))
-    let g = with_db(fn() read_default(FortyTwo {}))
-    let h = with_db(fn() live_fetch(LiveRepo {}, 11))
-    let i = with_db(fn() fixed_fetch(FixedRepo { label: "z" }, 12))
+    let a = "${waiting_db(wrapped_db)}/${waiting_db(wrapped_method)}/${waiting_db(fn() (top_loader.load)(2))}"
+    let b = waiting_db(sync_later)
+    let (wait_now, wait_later) = waiting_db(fn() run_and_keep(fn() find(7)))
+    let c = sync_db(wait_later)
+    let d = waiting_db(fn() inner_sync_db(fn() find(8)))
+    let e = sync_db(fn() inner_wait_db(fn() find(9)))
+    let f = waiting_db(fn() inner_wait_db(fn() find(10)))
+    let g = waiting_db(fn() read_default(FortyTwo {}))
+    let h = waiting_db(fn() live_fetch(LiveRepo {}, 11))
+    let i = waiting_db(fn() fixed_fetch(FixedRepo { label: "z" }, 12))
     let j = handle use_multi() {
       MultiOp.slow(x) => {
         Async.sleep(Duration.millis(4))
@@ -688,7 +687,7 @@ test "edge cases: trait wrappers, kept closures, trait values, defaults, multi-o
         "caught:${msg}"
       }
     }
-    let l = with_db(fn() {
+    let l = waiting_db(fn() {
       handle {
         Async.sleep(Duration.millis(9))
         "inner_async"

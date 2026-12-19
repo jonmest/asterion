@@ -45,7 +45,7 @@
 - **[PRG-09]** An application effect such as `Db` or `Orders` is connected to the real world by a **handler function**: a function that takes a body using the effect and handles it, using system effects to do so. `main` combines handler functions.
   ```ml
   // in an adapter module
-  pub fn with_postgres[T, E](url: String, body: fn() -> T does (Db, E))
+  pub fn database[T, E](url: String, body: fn() -> T does (Db, E))
     -> T does Net, Fail[DbError], E {
     let pool = Pool.open(url)     // can fail: no database, no program
     defer pool.close()
@@ -57,7 +57,7 @@
   // in main.ast
   fn main() -> Unit does Env, Net, Fail[StartupError], Fail[DbError] {
     let config = load_config()
-    postgres.with_postgres(config.db_url, fn() {
+    postgres.database(config.db_url, fn() {
       server.run(config.port, orders.handle_request)
     })
   }
@@ -123,7 +123,7 @@ Each effect is in the module of the standard library with its name, such as `std
 
   | Function | Type |
   |---|---|
-  | `with_file[T, E]` | `fn(String, Mode, fn(local File) -> T does (Files, E)) -> T does (Files, Fail[FileError], E)` |
+  | `opened[T, E]` | `fn(String, Mode, fn(local File) -> T does (Files, E)) -> T does (Files, Fail[FileError], E)` |
   | `read_text` | `fn(String) -> String does (Files, Fail[FileError])` |
   | `write_text` | `fn(local File, String) -> Unit does (Files, Fail[FileError])` |
   | `read_bytes` | `fn(String) -> Array[u8] does (Files, Fail[FileError])` |
@@ -136,7 +136,7 @@ Each effect is in the module of the standard library with its name, such as `std
   - **`open`:** `Read` needs a file that exists. `Write` creates the file, or empties it. `Append` creates the file if needed, and everything is written at its end. `CreateNew` creates the file, and fails with `Exists` if it is there. A file that was opened with `Read` cannot be written, and one that was opened with another mode cannot be read: both fail with `NotAllowed`. Opening a folder fails with `IsFolder`.
   - **`read`** returns the next bytes, at most `count`, and at least one unless the file has ended. At the end, it returns an empty array. **`read_line`** returns the next line without its line end, and `None` at the end. It fails with `NotText` if the line is not UTF-8. Both go on where the last one stopped.
   - **`write`** writes all bytes. **`seek`** sets the place of the next `read` or `write`, counted in bytes from the start of the file.
-  - **`close`** ends the use of the file. Using a file after `close`, or closing it twice, is a panic. A program SHOULD close a file with `defer`, or use `with_file`, which passes the file as a `local` value and closes it however `body` ends (`[MODE-25]`):
+  - **`close`** ends the use of the file. Using a file after `close`, or closing it twice, is a panic. A program SHOULD close a file with `defer`, or use `opened`, which passes the file as a `local` value and closes it however `body` ends (`[MODE-25]`):
     ```ml
     let file = Files.open("orders.csv", Read)
     defer Files.close(file)
@@ -144,7 +144,7 @@ Each effect is in the module of the standard library with its name, such as `std
     ```
   - **`info`** describes a file or folder. **`list`** returns the names in a folder, without the path, in the order of `Ord` for `String`. **`create_folder`** also creates the folders above it that are missing, and does nothing if the folder exists. **`rename`** replaces a file that has the new name. **`remove`** deletes a file, or a folder that is empty.
   - **Errors:** `path` is the path that was passed, or the one that the file was opened with. `Other` holds the message of the system. `FileError` implements `Display`.
-  - `with_file` takes a path, a mode, and the code that uses the file. `read_text` takes a path, returns the whole file, and fails with `NotText` if it is not UTF-8. `write_text` writes the text as UTF-8. `read_bytes` takes a path and returns the whole file. `file(number)` makes a `File` and `number(file)` returns its number, so that a test can handle `Files`.
+  - `opened` takes a path, a mode, and the code that uses the file. `read_text` takes a path, returns the whole file, and fails with `NotText` if it is not UTF-8. `write_text` writes the text as UTF-8. `read_bytes` takes a path and returns the whole file. `file(number)` makes a `File` and `number(file)` returns its number, so that a test can handle `Files`.
   - `save_text(path, text)` and `save_bytes(path, bytes)` replace the whole file at `path`, or create it. They write a new file whose path is `path` with `.tmp` at its end, close it, and rename it to `path`, so that a crash or a failure leaves the whole old file or the whole new one, and never a part. If writing or renaming fails, they remove the new file and fail with the error of the operation that failed; its path is the one of the new file, except for renaming, whose error has `path`. A program SHOULD NOT save to the same path from two tasks at the same time, because both write the same new file. `save_text` writes the text as UTF-8.
 - The real `Files` handler waits for every operation only when `main` names both `Async` and `Files`; otherwise it blocks.
 - **[PRG-14]** **`Clock`:**
@@ -231,7 +231,7 @@ Each effect is in the module of the standard library with its name, such as `std
   | `send` | `fn(Request) -> Response does (Http, Fail[HttpError])` |
   | `get` | `fn(String) -> Response does (Http, Fail[HttpError])` |
   | `post` | `fn(String, String) -> Response does (Http, Fail[HttpError])` |
-  | `with_stream[T, E]` | `fn(Request, fn(local Stream) -> T does (Http, E)) -> T does (Http, Fail[HttpError], E)` |
+  | `opened[T, E]` | `fn(Request, fn(local Stream) -> T does (Http, E)) -> T does (Http, Fail[HttpError], E)` |
   | `is_ok` | `fn(Response) -> Bool` |
   | `header[T: HasHeaders]` | `fn(T, String) -> Option[String]` |
   | `header_values[T: HasHeaders]` | `fn(T, String) -> Array[String]` |
@@ -248,7 +248,7 @@ Each effect is in the module of the standard library with its name, such as `std
   }
   ```
   - `open` sends the request and waits for the status and the headers of the answer. The body of the answer is then read in parts: `read` gives the next bytes, at most `count`, and at least one unless the body has ended; at the end, the array is empty. `close` ends the use of the stream, and stops the transfer if the body has not ended. Using a stream afterwards, or closing it twice, is a panic.
-  - `send` is `open`, reading to the end, and `close`. `get(url)` and `post(url, text)` are `send` for the common cases; `post` sends the text as UTF-8. `with_stream` opens a stream, runs the code with it, and closes it however the code ends.
+  - `send` is `open`, reading to the end, and `close`. `get(url)` and `post(url, text)` are `send` for the common cases; `post` sends the text as UTF-8. `opened` opens a stream, runs the code with it, and closes it however the code ends.
   - A status that says the server refused or failed, such as 404 or 500, is an answer and not a failure: `is_ok` says whether the status is from 200 to 299. `open` fails with `BadUrl` if the URL cannot be read or is not `http` or `https`. If no answer came, `open` fails with `Refused` if the server refused the connection, `NameNotFound` if the name of the server was not found, `TimedOut` if the platform stopped waiting for an answer, and `Closed` if the connection was closed before the answer was whole; `read` fails with `Closed` and `TimedOut` in the same way. Another reason, such as a certificate that was not accepted, or a browser that does not say why, gives `NoAnswer`. Each of these holds the message of the system; that of `NoAnswer` starts with the words `no answer came`. The `Display` text of such an `HttpError` starts with the URL and words that say what happened, and gives the message of the system after them in parentheses.
   - In a browser, a URL without a scheme, such as `/notes`, is read relative to the address of the page, as `fetch` does. Where there is no page, as under Node, it fails with `BadUrl`, and the `Display` text of a URL that starts with `/`, `.`, `?`, or `#` says that it needs a page.
   - Answers that point to another address are followed. The names of headers are compared without regard to upper and lower case. `header` gives the value of the first header with a name, and `header_values` the values of all of them, in order. `with_header` replaces all headers with the name by one, at the place of the first one or at the end; `add_header` adds one at the end and keeps those with the same name, for a header that HTTP allows several times. `Request` and `Response` implement `HasHeaders`, which these four functions use. `text` fails with `NotText` if the body is not UTF-8.
@@ -279,7 +279,7 @@ Each effect is in the module of the standard library with its name, such as `std
   | Function | Type |
   |---|---|
   | `serve[E]` | `fn(String, kept fn(Connection) -> Unit does (Net, Async, E)) -> Unit does (Net, Async, Fail[NetError], E)` |
-  | `with_connection[T, E]` | `fn(String, fn(local Connection) -> T does (Net, E)) -> T does (Net, Fail[NetError], E)` |
+  | `connected[T, E]` | `fn(String, fn(local Connection) -> T does (Net, E)) -> T does (Net, Fail[NetError], E)` |
   | `read_line` | `fn(local Connection) -> Option[String] does (Net, Fail[NetError])` |
   | `write_text` | `fn(local Connection, String) -> Unit does (Net, Fail[NetError])` |
   | `address` | `fn(local Listener) -> String` |
@@ -481,14 +481,15 @@ Each effect is in the module of the standard library with its name, such as `std
     - `Notes.receive(request, code)` answers a request whose path is one of `api()`, with the operation done under `code`, the handler of the service, and gives `None` for another request, as `remote.answer` does. The handler is passed as a value: `Notes.receive(request, serving)`. A handler that is around the whole server, because it keeps what the service knows, is given as `fn(call) call()`. For an API with an operation that gives a stream, `receive` calls `remote.answer_in_parts` instead, and its row has `Http`, `HttpParts`, and `Async` before `E`.
     - `exchange` and `listen` are for a page (`[PRG-23]`, `[PRG-24]`). `listen` is written also for an API without a stream, so that all four are there whenever `api` is.
     - Without such a function, the four are not written, and a use of one, as `Notes.at`, is an error that says to declare `api` in the module of the effect. The long form stays the same program, for an API whose `api` is elsewhere, and for a call that needs something that the short forms do not say.
-    - **A service that calls another service** puts `at` around the code of one request, inside the function that `http.serve` calls, and not around `http.serve`: a problem on the way then ends that one request, and the service goes on. Around `http.serve`, it would end the server. `remote.unavailable(problem)` answers such a request with status 503 and `{"problem": "<text>"}`, which `read` gives to the caller as `Refused { status: 503, message }` (`[PRG-21]`):
+    - **A service that calls another service** puts `at` around the code of one request, inside the function that `http.serve` calls, and not around `http.serve`: a problem on the way then ends that one request, and the service goes on. Around `http.serve`, it would end the server. `remote.unavailable(api, request, problem)` answers such a request with status 503 and `{"problem": "<text>"}`, which `read` gives to the caller as `Refused { status: 503, message }`, and with the headers `api-version` and `request-id` that every other answer of `api` to `request` has (`[PRG-21]`) (proposed by Claude). `remote.on_behalf_of(request)` around `at` passes the `request-id` of the request on to the other service (`[PRG-21]`) (proposed by Claude):
       ```ml
       fn answer(request: Request) -> Response does Http, Async, Env, Book {
+        with remote.on_behalf_of(request)
         let answered = try Stock.at(stock_url()) { Orders.receive(request, taking_orders) }
         match answered {
           Ok(Some(response)) => response
           Ok(None) => http.response(404, "not found")
-          Err(problem) => remote.unavailable(problem)
+          Err(problem) => remote.unavailable(orders_api.api(), request, problem)
         }
       }
       ```
@@ -502,8 +503,9 @@ Each effect is in the module of the standard library with its name, such as `std
   | `send[C: Encode + Call]` | `fn(Api, String, C) -> Answer does (Http, Fail[CallProblem])` |
   | `send_within[C: Encode + Call]` | `fn(Api, String, Duration, C) -> Answer does (Http, Async, Fail[CallProblem])` |
   | `waiting_time` | `fn() -> Duration`: 30 seconds |
-  | `unavailable` | `fn(CallProblem) -> Response`: status 503 with the text of the problem |
-  | `with_service[T, E]` | `fn(fn(Request) -> Response does E, fn() -> T does (Http, E)) -> T does E`: answers every request of `Http` in the body with the function, in the same process, as a test of a caller against the real service does |
+  | `unavailable` | `fn(Api, Request, CallProblem) -> Response`: status 503 with the text of the problem, and the headers of `[PRG-21]` |
+  | `on_behalf_of[T, E]` | `fn(Request, fn() -> T does (Http, E)) -> T does (Http, E)`: each request of `body` carries the `request-id` of the request (`[PRG-21]`) |
+  | `service[T, E]` | `fn(fn(Request) -> Response does E, fn() -> T does (Http, E)) -> T does E`: answers every request of `Http` in the body with the function, in the same process, as a test of a caller against the real service does |
 
 - **[PRG-21]** **Calls over HTTP:** A call is a request `POST <address><path>/<operation>`, with the name of the operation in lower case with `_` between its words, and the arguments as a JSON object by the names of the parameters, `{}` for none. The request has the headers `content-type: application/json` and `api-version` with the version of the `Api`. So a call can be written by hand:
   ```sh
@@ -528,7 +530,8 @@ Each effect is in the module of the standard library with its name, such as `std
     ```text
     GET /api/notes/list 200 1ms list request 9a192a3e668c5079
     ```
-  - `remote.request(api, address, call)` makes the request for a call, and `remote.read(api, response)` reads the response of the service: 200 and 422 give the `Answer`, a failed request gives `Unreachable`, 409 with the header gives `OtherVersion`, 403 gives `Denied`, 400 with `invalid` gives `Invalid` with its `at` and `reason`, a body of 200 or 422 that is not JSON gives `Unreadable`, and any other status gives `Refused` with the text of `problem`. `problem` keeps the whole text with the place, as in `"order.items[0].quantity: the quantity must be 1 to 99"`, so that a caller that does not know `invalid` reads the same `Refused` as before. `remote.send` is both, around `http.send`. `remote.call_of(api, request)` gives the call of a request, if the service would accept it, as a test compares it.
+    (Proposed by Claude.) A service that calls another service for a request passes its ID on with `remote.on_behalf_of(request) { body }`, a handler of `Http` that puts the `request-id` of `request`, as `request_id` gives it, on each request that `body` sends, in place of one that the request had, and sends them as they are when `request` has none. So one ID finds the lines of one call in the logs of both services. It goes around `at` (`[PRG-20]`): the clause of `at` that sends runs outside `receive`, so `receive` cannot see the request and cannot pass its ID on by itself.
+  - `remote.request(api, address, call)` makes the request for a call, and `remote.read(api, response)` reads the response of the service: 200 and 422 give the `Answer`, a failed request gives `Unreachable`, 409 with the header gives `OtherVersion`, 403 gives `Denied`, 400 with `invalid` gives `Invalid` with its `at` and `reason`, a body of 200 or 422 that is not JSON gives `Unreadable`, and any other status gives `Refused` with the text of `problem`, or `the service answered <status>` without one; the text of such a `Refused` (its `Display`) then names the status once (proposed by Claude). `problem` keeps the whole text with the place, as in `"order.items[0].quantity: the quantity must be 1 to 99"`, so that a caller that does not know `invalid` reads the same `Refused` as before. `remote.send` is both, around `http.send`. `remote.call_of(api, request)` gives the call of a request, if the service would accept it, as a test compares it.
 
 - **[PRG-22]** **Who calls:** The effect of an API says nothing about HTTP. `remote.answer` handles the effect `Caller` of `std/remote` around `serve` for each request, so the code of the service can ask who calls:
   ```ml
@@ -628,7 +631,7 @@ Each effect is in the module of the standard library with its name, such as `std
   | `close[T]` | `fn(Stream[T]) -> Unit does (Http, Async)` |
   | `answer_in_parts[C: Decode, E]` | `fn(Api, Request, fn(C) -> Answer does (Caller, E)) -> Option[Response] does (Http, HttpParts, Async, E)` |
   | `follow[E]` | `fn(Request, fn(Event) -> Unit does E) -> Unit does (Http, E)` |
-  | `with_api[C: Decode, T, E]` | `fn(Api, fn(C) -> Answer does (Caller, E), fn() -> T does (Http, E)) -> T does (Async, E)` |
+  | `api_service[C: Decode, T, E]` | `fn(Api, fn(C) -> Answer does (Caller, E), fn() -> T does (Http, E)) -> T does (Async, E)` |
   | `live[C]` | `fn() -> Live[C]` |
   | `changed[C]` | `fn(Live[C], Versioned[C]) -> (Live[C], Array[C])` |
   | `loaded[C]` | `fn(Live[C], u64) -> (Live[C], Load[C])` |
@@ -665,7 +668,7 @@ Each effect is in the module of the standard library with its name, such as `std
       message: kept fn(Heard[T]) -> Msg,
     ) -> (Request, fn(Event) -> Msg)
     ```
-  - `with_api(api, serve, body)` answers `Http` in `body` with `serve` in the same process, as `answer_in_parts` would over HTTP, with the values of a stream as they come, so that a test runs a page against the real service. A request that is not a call of `api` gets 404. Closing the stream of an answer ends the stream at the service.
+  - `api_service(api, serve, body)` answers `Http` in `body` with `serve` in the same process, as `answer_in_parts` would over HTTP, with the values of a stream as they come, so that a test runs a page against the real service. A request that is not a call of `api` gets 404. Closing the stream of an answer ends the stream at the service.
   - **A value that a page keeps live:** The answer of the load after `Opened` and the changes of the stream come on two connections, so a change that the service made after the answer can come first, and the answer would then hide it. So the service gives the value and each change as a `Versioned[T]` of `std/remote`, `{ version: u64, value: T }`, where the version is the number of changes that the service had made: the version of a value is read before the value, and each change has the version one higher than the one before. The page keeps a `Live[C]`, starting with `remote.live()` and again at `Opened`, `Ended`, and `Lost`. `changed(live, change)` gives the changes to apply now: none that the page has, and none before the first value after `Opened` or after a change that did not come, which then wait. `loaded(live, version)` gives `Fresh(changes)`, the changes that came after the value, to apply on top of it, or `Stale` for a value that is older than what the page shows or misses changes that the stream did not give, which the page drops because a newer one comes. `is_current(live, version)` says whether another value, such as a count, is as new as what the page shows. A change can come twice, once in the value and once on the stream, so it says how a thing is now, not what to add.
     ```ml
     pub type Versioned[T] = { version: u64, value: T } deriving (Eq, Debug, Codec)

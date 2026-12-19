@@ -5,7 +5,7 @@ import std/clock with Duration
 import account with Message, Refused
 
 /// Runs `body` with an account, and closes its inbox when `body` is done.
-fn with_account[T](body: fn(Channel[Message]) -> T does Async) -> T {
+fn open_account[T](body: fn(Channel[Message]) -> T does Async) -> T {
   async.simulate(fn() {
     async.scope(fn(s) {
       let inbox: Channel[Message] = s.channel(4)
@@ -17,7 +17,7 @@ fn with_account[T](body: fn(Channel[Message]) -> T does Async) -> T {
 }
 
 test "deposits, a withdrawal, and the balance" {
-  let result = with_account(fn(inbox) {
+  let result = open_account(fn(inbox) {
     let _ = account.deposit(inbox, 70)
     let _ = account.deposit(inbox, 30)
     let paid = account.withdraw(inbox, 40)
@@ -27,7 +27,7 @@ test "deposits, a withdrawal, and the balance" {
 }
 
 test "a withdrawal of more than the balance is refused and changes nothing" {
-  let result = with_account(fn(inbox) {
+  let result = open_account(fn(inbox) {
     let _ = account.deposit(inbox, 10)
     (account.withdraw(inbox, 11), account.balance(inbox))
   })
@@ -35,7 +35,7 @@ test "a withdrawal of more than the balance is refused and changes nothing" {
 }
 
 test "deposits from a hundred tasks at once are all counted" {
-  let total = with_account(fn(inbox) {
+  let total = open_account(fn(inbox) {
     async.scope(fn(s) {
       for i in 1..=100 {
         s.start(fn() {

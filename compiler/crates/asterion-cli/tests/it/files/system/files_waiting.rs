@@ -246,10 +246,10 @@ fn main() -> Unit does Async, Console, Files, Fail[FileError] {
   let second = "B".repeat(250000)
   async.scope(fn(scope) {
     scope.start(fn() {
-      files.with_file("one.txt", Write, fn(file) file.write_text(first))
+      files.opened("one.txt", Write, fn(file) file.write_text(first))
     })
     scope.start(fn() {
-      files.with_file("two.txt", Write, fn(file) file.write_text(second))
+      files.opened("two.txt", Write, fn(file) file.write_text(second))
     })
   })
   let one = files.read_text("one.txt")

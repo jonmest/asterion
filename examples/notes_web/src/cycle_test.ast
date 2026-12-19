@@ -1,5 +1,5 @@
 //! Tests of the whole cycle: `update` asks for a call, `ui.play` sends it with `Http`, and the
-//! answer comes back as a message. `remote.with_service` answers `Http` in this process with the
+//! answer comes back as a message. `remote.service` answers `Http` in this process with the
 //! service side of the API, and a handler of `Notes` with the notes in memory pretends to be the
 //! code of the service. `examples/notes_api` runs the same cycle with the real code.
 
@@ -11,7 +11,7 @@ import std/remote with Versioned
 import ui
 
 /// A pretend service: the notes in memory, and a count of the requests.
-fn with_notes[T, E](notes: Array[NoteView], body: fn() -> T does (Notes, E)) -> T does E {
+fn pretend_notes[T, E](notes: Array[NoteView], body: fn() -> T does (Notes, E)) -> T does E {
   let mut stored = notes
   let mut requests = 0
   handle body() {
@@ -63,12 +63,12 @@ fn route(request: Request) -> Response does Notes {
 }
 
 /// Runs `body` with `Http` answered by the pretend service, which starts with `notes`.
-fn with_api[T, E](notes: Array[NoteView], body: fn() -> T does (Http, E)) -> T does E {
-  with_notes(notes) { remote.with_service(route, body) }
+fn pretend_api[T, E](notes: Array[NoteView], body: fn() -> T does (Http, E)) -> T does E {
+  pretend_notes(notes) { remote.service(route, body) }
 }
 
 /// Runs `body` with `Http` that never gets an answer, as when the service is not running.
-fn with_service_down[T, E](body: fn() -> T does (Http, E)) -> T does E {
+fn service_down[T, E](body: fn() -> T does (Http, E)) -> T does E {
   handle body() {
     Http.open(request) => {
       resume(Err(HttpError { url: request.url, problem: NoAnswer("connection refused") }))
@@ -103,14 +103,14 @@ fn saved() -> Array[NoteView] {
 }
 
 test "the page loads the notes newest first, and the stats" {
-  let model = async.simulate { with_api(saved()) { after([]) } }
+  let model = async.simulate { pretend_api(saved()) { after([]) } }
   assert(titles(model) == ["Holiday", "Shopping"])
   assert(model.stats == Some(Stats { notes: 2, requests: 2 }))
 }
 
 test "a note is added, found, changed, and deleted through the API" {
   let model = async.simulate {
-    with_api(saved()) {
+    pretend_api(saved()) {
       let added = after([DraftTitle("Cake"), DraftText("lemon"), Add])
       assert(titles(added) == ["Cake", "Holiday", "Shopping"])
       assert(added.draft == Draft { title: "", text: "" })
@@ -129,7 +129,7 @@ test "a note is added, found, changed, and deleted through the API" {
 
 test "a wrong field stays on the page, and the service's refusals reach the line above the list" {
   let model = async.simulate {
-    with_api(saved()) { after([DraftTitle("  "), DraftText("no title"), Add, Delete(9)]) }
+    pretend_api(saved()) { after([DraftTitle("  "), DraftText("no title"), Add, Delete(9)]) }
   }
   assert(model.draft_errors.title == Some("a note needs a title"))
   assert(model.draft == Draft { title: "  ", text: "no title" })
@@ -138,7 +138,7 @@ test "a wrong field stays on the page, and the service's refusals reach the line
 }
 
 test "a service that is down gives the reason, and Try again loads the list once it is up" {
-  let down = async.simulate { with_service_down { after([DraftTitle("Lost"), Add]) } }
+  let down = async.simulate { service_down { after([DraftTitle("Lost"), Add]) } }
   assert(
     down.notes
       == Missing(
@@ -146,6 +146,6 @@ test "a service that is down gives the reason, and Try again loads the list once
       ),
   )
   assert(down.draft_errors.other.unwrap_or("").contains("cannot be reached"))
-  let up = async.simulate { with_api(saved()) { ui.play(down, [Reload], app.update) } }
+  let up = async.simulate { pretend_api(saved()) { ui.play(down, [Reload], app.update) } }
   assert(titles(up) == ["Holiday", "Shopping"])
 }

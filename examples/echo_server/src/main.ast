@@ -38,7 +38,7 @@ fn connection_at(connections: Array[Incoming], id: i32) -> usize {
 }
 
 // Answers `Net` from the connections above instead of using the network.
-fn with_fake_net[T, E](
+fn fake_net[T, E](
   initial: Array[Incoming],
   incoming: Array[i32],
   body: fn() -> T does (Net, E),
@@ -126,11 +126,9 @@ test "the server echoes each line of every connection" {
     closed: false,
   }
   let outcome: Result[(Option[Unit], Log), NetError] = try async.simulate {
-    with_fake_net([first, second], [1, 2]) {
-      async.timeout(Duration.millis(50)) {
-        net.serve("127.0.0.1:0", echo)
-      }
-    }
+    with fake_net([first, second], [1, 2])
+    with async.timeout(Duration.millis(50))
+    net.serve("127.0.0.1:0", echo)
   }
   match outcome {
     Err(error) => panic(error.display())

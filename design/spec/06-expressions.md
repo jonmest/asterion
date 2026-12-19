@@ -39,15 +39,15 @@
 - **[EXP-51]** **`with`:** **Proposed by Claude, not yet accepted by the owner.** `with` at the start of a statement passes the rest of its block to a call, so that functions that each take a block, such as handlers, do not nest one inside the other. `with f(a)` followed by the statements `rest` up to the end of the block means `f(a) { rest }` (`[EXP-50]`). With names of parameters before `=`, the rest becomes a closure with these parameters: `with x = f(a)` means `f(a, fn(x) { rest })`, and `with x, y = f(a)` means `f(a, fn(x, y) { rest })`. A parameter is a pattern and may have a type, as in a closure (`[EXP-26]`): `with (key, value): (String, i32) = f(a)` has one parameter, a tuple.
   ```ml
   fn main() -> Unit does Store, Requests, Async, Http {
-    with storage.with_file_notes(folder)
-    with routes.with_requests
+    with storage.file_notes(folder)
+    with routes.counting_requests
     with scope = async.scope
     http.serve(address(), answer)
   }
   // means
   fn main() -> Unit does Store, Requests, Async, Http {
-    storage.with_file_notes(folder) {
-      routes.with_requests {
+    storage.file_notes(folder) {
+      routes.counting_requests {
         async.scope(fn(scope) {
           http.serve(address(), answer)
         })

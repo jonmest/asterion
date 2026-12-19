@@ -440,7 +440,7 @@ fn db_work(should_fail: Bool) -> i32 does Db, Fail[Problem] {
   first + second
 }
 
-fn with_db[E](code: fn() -> i32 does (Db, E)) -> i32 does E {
+fn checked_db[E](code: fn() -> i32 does (Db, E)) -> i32 does E {
   handle code() {
     Db.query(x) => match try {
       let checked = check_problem(x)
@@ -459,13 +459,13 @@ fn with_db[E](code: fn() -> i32 does (Db, E)) -> i32 does E {
 }
 
 test "resume in a try for an operation that can fail" {
-  assert(with_db(fn() db_work(false)) == 12)
-  assert(with_db(fn() Db.query(200)) == -100)
+  assert(checked_db(fn() db_work(false)) == 12)
+  assert(checked_db(fn() Db.query(200)) == -100)
 
-  let failure: Result[i32, Problem] = try with_db(fn() Db.query(5))
+  let failure: Result[i32, Problem] = try checked_db(fn() Db.query(5))
   assert(failure == Err(Bad(5)))
 
-  let continued: Result[i32, Problem] = try with_db(fn() db_work(true))
+  let continued: Result[i32, Problem] = try checked_db(fn() db_work(true))
   assert(continued == Err(Broken))
 }
 

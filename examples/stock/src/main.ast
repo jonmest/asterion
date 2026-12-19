@@ -10,6 +10,7 @@ import std/console with Console
 import std/env with Env
 import std/http with HttpError, HttpServer, Request, Response
 import std/async with Async
+import std/remote
 import stock_api with Stock
 import shelf
 
@@ -18,7 +19,7 @@ fn address() -> String does Env { (try Env.var("STOCK_ADDRESS")).unwrap_or("127.
 fn main() -> Unit does Env, Console, HttpServer, Async, Fail[HttpError] {
   Console.print_line("the stock service is at http://${address()}")
   shelf.shelf(shelf.first_rows()) {
-    http.serve(address(), answer)
+    http.serve(address(), fn(request) logged(request, answer(request)))
   }
 }
 
@@ -26,4 +27,19 @@ fn main() -> Unit does Env, Console, HttpServer, Async, Fail[HttpError] {
 /// performs it.
 pub fn answer(request: Request) -> Response does Stock {
   Stock.receive(request, fn(call) call()).unwrap_or(http.response(404, "not found"))
+}
+
+/// Writes a line for `request` into the log, with the operation and the `request-id`, which the
+/// order service passes on from the order that it answers, and gives `response`.
+fn logged(request: Request, response: Response) -> Response does Console {
+  let operation = match remote.operation_of(stock_api.api(), request) {
+    Some(operation) => " ${operation}"
+    None => ""
+  }
+  let id = match remote.request_id(request) {
+    Some(id) => " request ${id}"
+    None => ""
+  }
+  Console.print_line("${request.method} ${http.path(request)} ${response.status}${operation}${id}")
+  response
 }

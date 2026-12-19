@@ -792,7 +792,7 @@ fn file(number: i32) -> File
 fn number(file: local File) -> i32
 
 /// Opens a file, runs `body` with it, and closes it however `body` ends. The file cannot be kept.
-fn with_file[T, E](
+fn opened[T, E](
   path: String,
   mode: Mode,
   body: fn(local File) -> T does (Files, E),
@@ -1002,7 +1002,7 @@ fn with_text(request: local Request, text: local String) -> Request
 
 /// Opens a stream for `request`, runs `body` with it, and closes it however `body` ends. The
 /// stream cannot be kept.
-fn with_stream[T, E](
+fn opened[T, E](
   request: Request,
   body: fn(local Stream) -> T does (Http, E),
 ) -> T does Http, Fail[HttpError], E
@@ -1883,7 +1883,7 @@ fn serve[E](
 ) -> Unit does Net, Async, Fail[NetError], E
 
 /// Connects to `address`, runs `body` with the connection, and closes it however `body` ends.
-fn with_connection[T, E](
+fn connected[T, E](
   address: String,
   body: fn(local Connection) -> T does (Net, E),
 ) -> T does Net, Fail[NetError], E
@@ -2183,11 +2183,12 @@ fn is_current[C](live: Live[C], version: u64) -> Bool
 /// reads. `address` is empty for a page that calls the service it came from.
 fn request[C: Encode + Call](api: Api, address: String, call: C) -> Request
 
-/// The answer of a service whose own call of another service did not work, as when `at` failed
-/// with `cause`: status 503, and `{"problem": "<text>"}`, which `read` gives to its caller as
-/// `Refused { status: 503, message }`. So one service that cannot be reached costs one request,
-/// and the service goes on.
-fn unavailable(cause: CallProblem) -> Response
+/// The answer of a service of `api` to `request` when its own call of another service did not
+/// work, as when `at` failed with `cause`: status 503, and `{"problem": "<text>"}`, which `read`
+/// gives to its caller as `Refused { status: 503, message }`, with the headers that every answer
+/// of the service has. So one service that cannot be reached costs one request, and the service
+/// goes on.
+fn unavailable(api: Api, request: Request, cause: CallProblem) -> Response
 
 /// The call that `request` asks for, if it is a call of `api` that the service would accept.
 fn call_of[C: Decode + Call](api: Api, request: Request) -> Option[C]
@@ -2197,6 +2198,12 @@ fn call_of[C: Decode + Call](api: Api, request: Request) -> Option[C]
 /// for one that has more than 64 characters or others than letters of English, digits, `-`, and
 /// `_`, so that it can be written into a log as it is.
 fn request_id[T: HasHeaders](message: T) -> Option[String]
+
+/// Runs `body` with each request that it sends carrying the `request-id` of `request`, as
+/// `request_id` gives it, in place of one that the request had. So a service that calls another
+/// service for a request passes its ID on, and one ID finds the lines of one call in the logs of
+/// both. Without such an ID, the requests are sent as they are.
+fn on_behalf_of[T, E](request: Request, body: fn() -> T does (Http, E)) -> T does Http, E
 
 /// The name of the operation that `request` calls, if its path is one of `api`, whether or not the
 /// service has such an operation, so that the log of a service names each call without reading
@@ -2290,7 +2297,7 @@ fn follow[E](request: Request, each: fn(Event) -> Unit does E) -> Unit does Http
 /// calls of `api` over HTTP, with the values of a stream as they come. A request that is not a
 /// call of `api` gets 404. Closing the stream of a response that sends values ends that stream on
 /// the side of the service too.
-fn with_api[C: Decode + Call, T, E](
+fn api_service[C: Decode + Call, T, E](
   api: Api,
   serve: fn(C) -> Answer does (Caller, E),
   body: fn() -> T does (Http, E),
@@ -2298,7 +2305,7 @@ fn with_api[C: Decode + Call, T, E](
 
 /// Runs `body` with `Http` answered by `route` in this process, as a test that runs a caller
 /// against the real code of the service does. Every request reaches `route`, whatever its address.
-fn with_service[T, E](
+fn service[T, E](
   route: fn(Request) -> Response does E,
   body: fn() -> T does (Http, E),
 ) -> T does E

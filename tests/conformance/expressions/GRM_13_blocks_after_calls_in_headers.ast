@@ -1,0 +1,28 @@
+// Between `if`, `match`, `for`, `while`, or `handle` and its body, a call with a block after it is
+// written in parentheses or brackets, or its value is named with `let` first.
+
+fn twice(body: fn() -> i32) -> i32 { body() * 2 }
+
+test "a call with a block in parentheses is the subject of a match" {
+  let said = match (twice { 21 }) {
+    42 => "yes"
+    _ => "no"
+  }
+  assert(said == "yes")
+}
+
+test "in parentheses or brackets, it is the condition of an if and the items of a for" {
+  let mut seen: Array[i32] = []
+  if (twice { 1 }) == 2 { seen = seen.push(0) }
+  for item in [twice { 1 }, twice { 2 }] { seen = seen.push(item) }
+  assert(seen == [0, 2, 4])
+}
+
+test "a value named with let first is the same" {
+  let doubled = twice { 21 }
+  let said = match doubled {
+    42 => "yes"
+    _ => "no"
+  }
+  assert(said == "yes")
+}

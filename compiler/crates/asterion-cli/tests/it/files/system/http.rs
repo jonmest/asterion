@@ -393,7 +393,7 @@ fn a_large_body_is_read_in_parts_of_64_kb() {
 import std/http with Http, HttpError
 
 fn main() -> Unit does Console, Http, Fail[HttpError] {
-  let (bytes, sum) = http.with_stream(http.request(Get, "__BASE__/large"), fn(stream) {
+  let (bytes, sum) = http.opened(http.request(Get, "__BASE__/large"), fn(stream) {
     let mut bytes: usize = 0
     let mut sum: usize = 0
     let mut part = Http.read(stream, 65536)
@@ -564,7 +564,7 @@ import std/http with Http, HttpError
 
 fn main() -> Unit does Async, Console, Http, Fail[HttpError] {
   let result = async.timeout(Duration.seconds(3), fn() {
-    http.with_stream(http.request(Get, "__BASE__/open"), fn(stream) {
+    http.opened(http.request(Get, "__BASE__/open"), fn(stream) {
       let first = Http.read(stream, 4)
       let second = Http.read(stream, 65536)
       first.len() + second.len()

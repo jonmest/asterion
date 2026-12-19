@@ -286,7 +286,7 @@ import std/files with FileError, Files
 
 fn main() -> Unit does Async, Console, Files, Fail[FileError] {{
   let path = "{}"
-  files.with_file(path, Write, fn(file) file.write_text("0"))
+  files.opened(path, Write, fn(file) file.write_text("0"))
   let lock = async.lock()
   let last = async.scope(fn(s) {{
     let mut tasks: Array[Task[i32]] = []
@@ -300,7 +300,7 @@ fn main() -> Unit does Async, Console, Files, Fail[FileError] {{
             Ok(number) => number
             Err(_) => panic("the file is not a number")
           }}
-          files.with_file(path, Write, fn(file) file.write_text("${{value + 1}}"))
+          files.opened(path, Write, fn(file) file.write_text("${{value + 1}}"))
           value + 1
         }})
       }}))

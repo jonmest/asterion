@@ -68,7 +68,7 @@ test "follow gives the answer, the data of each event, and the end, to the funct
   let heard = async.simulate {
     async.scope(fn(outer) {
       let changes: Channel[Change] = outer.channel(4)
-      remote.with_api(api(), fn(call) from_channel(changes) { Notes.serve(call) }) {
+      remote.api_service(api(), fn(call) from_channel(changes) { Notes.serve(call) }) {
         async.scope(fn(inner) {
           let reader = inner.spawn {
             let mut events: Array[String] = []
@@ -90,7 +90,7 @@ test "follow gives a refusal whole, and a request that fails as broken" {
   let heard = async.simulate {
     async.scope(fn(outer) {
       let changes: Channel[Change] = outer.channel(4)
-      remote.with_api(api(), fn(call) from_channel(changes) { Notes.serve(call) }) {
+      remote.api_service(api(), fn(call) from_channel(changes) { Notes.serve(call) }) {
         let mut events: Array[String] = []
         let older = remote.request({ api() with version: "0" }, "", NotesCall.Changes { query: "" })
         remote.follow(older, fn(event) { events = events.push(shown(event)) })

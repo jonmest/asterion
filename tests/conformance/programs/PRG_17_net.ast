@@ -54,7 +54,7 @@ fn make_connection(id: i32, peer: String, parts: Array[String]) -> FakeConnectio
   }
 }
 
-fn with_network[T, E](
+fn fake_network[T, E](
   initial: Array[FakeConnection],
   incoming: Array[i32],
   body: fn() -> T does (Net, E),
@@ -173,8 +173,8 @@ fn unwrap_net[T](result: Result[T, NetError]) -> T {
 test "read_line handles every line end and reads across parts" {
   let input = make_connection(1, "fake:1", ["a\r", "\nb\nc", "\r\nlast"])
   let (outcome, log) = async.simulate(fn() {
-    with_network([input], [], fn() {
-      try net.with_connection("fake:1", fn(connection) {
+    fake_network([input], [], fn() {
+      try net.connected("fake:1", fn(connection) {
         let mut lines: Array[String] = []
         while let Some(line) = net.read_line(connection) { lines = lines.push(line) }
         lines
@@ -188,8 +188,8 @@ test "read_line handles every line end and reads across parts" {
 test "write_text writes UTF-8 through the handler" {
   let input = make_connection(1, "fake:1", [])
   let (outcome, log) = async.simulate(fn() {
-    with_network([input], [], fn() {
-      try net.with_connection("fake:1", fn(connection) {
+    fake_network([input], [], fn() {
+      try net.connected("fake:1", fn(connection) {
         net.write_text(connection, "café\n")
       })
     })
@@ -198,15 +198,15 @@ test "write_text writes UTF-8 through the handler" {
   assert(log.connections[0].written == "café\n".to_bytes())
 }
 
-test "with_connection closes however the code ends" {
+test "connected closes however the code ends" {
   let first = make_connection(1, "fake:1", [])
   let second = make_connection(2, "fake:1", [])
   let (values, log) = async.simulate(fn() {
-    with_network([first, second], [], fn() {
-      let normal = try net.with_connection("fake:1", fn(connection) {
+    fake_network([first, second], [], fn() {
+      let normal = try net.connected("fake:1", fn(connection) {
         net.write_text(connection, "before end")
       })
-      let failed: Result[Unit, NetError] = try net.with_connection("fake:1", fn(connection) {
+      let failed: Result[Unit, NetError] = try net.connected("fake:1", fn(connection) {
         net.write_text(connection, "before fail")
         Fail.raise(NetError { address: "fake:1", problem: Other("stop early") })
       })
@@ -224,7 +224,7 @@ test "serve starts a task per connection and ends with the failure of one" {
   let first = make_connection(1, "client:1", [])
   let second = make_connection(2, "client:2", [])
   let (outcome, log) = async.simulate(fn() {
-    with_network([first, second], [1, 2], fn() {
+    fake_network([first, second], [1, 2], fn() {
       let result: Result[Unit, NetError] = try net.serve("127.0.0.1:0", fn(connection) {
         defer Net.close(connection)
         let id = net.number(connection)
@@ -260,7 +260,7 @@ test "address and peer read listeners and connections" {
   let incoming = make_connection(1, "client:1", [])
   let outgoing = make_connection(2, "other:2", [])
   let (values, log) = async.simulate(fn() {
-    with_network([incoming, outgoing], [1], fn() {
+    fake_network([incoming, outgoing], [1], fn() {
       let listener = unwrap_net(try Net.listen("127.0.0.1:0"))
       let accepted = unwrap_net(try Net.accept(listener))
       let connected = unwrap_net(try Net.connect("other:2"))

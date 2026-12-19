@@ -12,7 +12,7 @@ import routes with Changes, Requests
 import storage with Store
 import ui with Cmd
 
-fn with_clock[T, E](body: fn() -> T does (Clock, E)) -> T does E {
+fn stopped_clock[T, E](body: fn() -> T does (Clock, E)) -> T does E {
   handle body() {
     Clock.now() => resume(from_unix_millis(1000))
   }
@@ -20,21 +20,15 @@ fn with_clock[T, E](body: fn() -> T does (Clock, E)) -> T does E {
 
 /// Runs `body` with the service's notes in memory, its changes published, and `Http` answered by
 /// the service.
-fn with_service[T](body: fn() -> T does (Http, Store, Requests, Changes, Async)) -> T {
-  with_clock {
-    async.simulate {
-      storage.with_memory_notes([]) {
-        routes.with_requests {
-          async.scope(fn(scope) {
-            let changes: Publisher[Versioned[Change]] = scope.publisher()
-            routes.publishing(changes) {
-              remote.with_api(api(), fn(call) routes.serving { Notes.serve(call) }, body)
-            }
-          })
-        }
-      }
-    }
-  }
+fn service_in_process[T](body: fn() -> T does (Http, Store, Requests, Changes, Async)) -> T {
+  with stopped_clock
+  with async.simulate
+  with storage.memory_notes([])
+  with routes.counting_requests
+  with scope = async.scope
+  let changes: Publisher[Versioned[Change]] = scope.publisher()
+  with routes.publishing(changes)
+  remote.api_service(api(), fn(call) routes.serving { Notes.serve(call) }, body)
 }
 
 /// A request that a command asks for, sent now, with the message for its answer, which the test
@@ -90,7 +84,7 @@ fn listening[T](
 }
 
 test "a change that comes before the answer of an older load stays on the page" {
-  let shown = with_service {
+  let shown = service_in_process {
     listening(fn(first, next_message) {
       // The stream opened, and the page loads the list: the service answers it now, but the
       // answer comes after the next change.
@@ -107,7 +101,7 @@ test "a change that comes before the answer of an older load stays on the page" 
 }
 
 test "a change that the answer of a load has already is shown once" {
-  let shown = with_service {
+  let shown = service_in_process {
     listening(fn(first, next_message) {
       let (opened, load) = app.update(first, next_message())
       // The note is added before the service answers the load, but its change comes after the
@@ -122,7 +116,7 @@ test "a change that the answer of a load has already is shown once" {
 }
 
 test "during a search, the answer of an older load does not hide a newer one" {
-  let shown = with_service {
+  let shown = service_in_process {
     listening(fn(first, next_message) {
       let (opened, load) = app.update(first, next_message())
       let (listed, _) = deliver(opened, send_now(load))

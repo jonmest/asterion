@@ -38,7 +38,7 @@
 - **[EFF-10]** Effect row variables in local closures and function calls SHALL be inferred automatically by the type checker.
 - **[EFF-45]** **Effects that cannot fail:** The bound `NoFail` after a row variable allows only effects whose operations can all return. An effect with an operation that returns `Never`, such as `Fail`, is then a compile-time error where the function is used, and so is another row variable without this bound. `NoFail` cannot be implemented, and is only for row variables.
   ```ml
-  fn with_cleanup[T, E: NoFail](close: fn() -> Unit does E, body: fn() -> T does E) -> T does E {
+  fn cleaning_up[T, E: NoFail](close: fn() -> Unit does E, body: fn() -> T does E) -> T does E {
     defer close()
     body()
   }

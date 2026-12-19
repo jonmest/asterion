@@ -4,13 +4,13 @@ type Problem = | Missing deriving (Eq)
 
 effect Db { fn load(id: i32) -> i32 does Fail[Problem] }
 
-fn with_memory[T, E](body: fn() -> T does (Db, E)) -> T does Fail[Problem], E {
+fn memory_db[T, E](body: fn() -> T does (Db, E)) -> T does Fail[Problem], E {
   handle body() {
     Db.load(id) => if id == 1 { resume(Ok(10)) } else { resume(Err(Missing)) }
   }
 }
 
-fn with_logging[T, E](body: fn() -> T does (Db, E)) -> T does Console, E {
+fn logged_db[T, E](body: fn() -> T does (Db, E)) -> T does Console, E {
   handle body() {
     Db.load(id) => {
       Console.print_line("load")
@@ -31,8 +31,8 @@ fn body() -> i32 does Db, Fail[Problem] {
 test "a handler function connects an effect and may use another" {
   let mut prints = 0
   let value = handle {
-    let loaded = with_memory(fn() Db.load(1))
-    let logged = handle with_logging(fn() loaded + Db.load(2)) {
+    let loaded = memory_db(fn() Db.load(1))
+    let logged = handle logged_db(fn() loaded + Db.load(2)) {
       Console.print(_) => resume(())
       Console.read_line() => resume(None)
       Console.read_all() => resume("")
@@ -50,6 +50,6 @@ test "a handler function connects an effect and may use another" {
 }
 
 test "a handler function reports a failure where it was made" {
-  let result: Result[i32, Problem] = try with_memory(body)
+  let result: Result[i32, Problem] = try memory_db(body)
   assert(result == Ok(110))
 }

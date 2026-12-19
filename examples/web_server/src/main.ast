@@ -17,7 +17,7 @@ pub effect Counter {
 }
 
 /// Runs `body` with a counter that starts at 1.
-pub fn with_counter[T, E](body: fn() -> T does (Counter, E)) -> T does E {
+pub fn counting[T, E](body: fn() -> T does (Counter, E)) -> T does E {
   let mut count = 0
   handle body() {
     Counter.next() => {
@@ -116,11 +116,11 @@ fn route(request: Request) -> Response does Async, Counter, Files, HttpParts, Fa
 }
 
 fn main() -> Unit does Files, HttpParts, HttpServer, Async, Fail[HttpError] {
-  with_counter { http.serve("127.0.0.1:8081", route) }
+  counting { http.serve("127.0.0.1:8081", route) }
 }
 
 test "the request function answers the three paths directly" {
-  let greetings = with_counter {
+  let greetings = counting {
     (
       answer(http.request(Get, "/hello?name=Ada%20Lovelace")),
       answer(http.request(Get, "/hello")),
@@ -137,10 +137,10 @@ test "the request function answers the three paths directly" {
 }
 
 test "the handler keeps the counter between requests" {
-  let first = with_counter { answer(http.request(Get, "/count")) }
+  let first = counting { answer(http.request(Get, "/count")) }
   assert(first.status == 200)
   assert((try first.text()) == Ok("count 1"))
-  let (second, third, greeting) = with_counter {
+  let (second, third, greeting) = counting {
     (
       answer(http.request(Get, "/count")),
       answer(http.request(Get, "/count")),

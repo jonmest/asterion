@@ -11,7 +11,7 @@ fn ask() -> Unit does Console {
   Console.print(Console.read_all())
 }
 
-fn with_input[E](lines: Array[String], code: fn() -> Unit does (Console, E)) -> String does E {
+fn typed_lines[E](lines: Array[String], code: fn() -> Unit does (Console, E)) -> String does E {
   let mut next = 0
   handle code() {
     Console.print(text) => { let rest = resume(()); "${text}${rest}" }
@@ -34,9 +34,9 @@ fn with_input[E](lines: Array[String], code: fn() -> Unit does (Console, E)) -> 
 }
 
 test "a line is read, and text is written with and without a line end" {
-  assert(with_input(["Anna", "b", "c"], ask) == "Name: Hello, Anna!\nb\nc\n")
+  assert(typed_lines(["Anna", "b", "c"], ask) == "Name: Hello, Anna!\nb\nc\n")
 }
 
 test "there is no line at the end of the input" {
-  assert(with_input([], ask) == "Name: Nobody is there.\n")
+  assert(typed_lines([], ask) == "Name: Nobody is there.\n")
 }

@@ -86,13 +86,13 @@ The system handles these effects when a program runs. "Yes" means that the effec
 | | A type for paths | | | open | Paths are text until then |
 | | Temporary files | | | open | |
 | | Notice changes to files | | | open | `Async` |
-| `Net` | Connect and listen (TCP), and a server with a task for each connection | `listen`, `accept`, `connect`, `read`, `write`, `close`, `stop`, and `serve`, `with_connection`, `read_line`, `write_text` of `std/net` | `PRG-17` | done | Node only. In a browser, `listen` and `connect` fail |
+| `Net` | Connect and listen (TCP), and a server with a task for each connection | `listen`, `accept`, `connect`, `read`, `write`, `close`, `stop`, and `serve`, `connected`, `read_line`, `write_text` of `std/net` | `PRG-17` | done | Node only. In a browser, `listen` and `connect` fail |
 | | Encrypted connections (TLS) | | | open | The same |
 | | Single messages (UDP) | | | open | The same |
 | | Look up the address of a name | | | open | The same |
 | | WebSocket | | `later/backends.md` | deferred | A library on top of `Net` |
 | `HttpServer` | Answer requests | `listen`, `next`, `answer`, `stop`, and `serve` of `std/http` | `PRG-18` | done | Node only. Bodies are whole, at most 16 MB, and there is no encryption |
-| `Http` | Send a request and read the answer, also in parts | `open`, `read`, `close`, and `send`, `get`, `post`, `with_stream` of `std/http` | `PRG-16` | done | |
+| `Http` | Send a request and read the answer, also in parts | `open`, `read`, `close`, and `send`, `get`, `post`, `opened` of `std/http` | `PRG-16` | done | |
 | `HttpParts` | Bodies in parts: a server reads uploads and sends answers in parts, also events over time, and the client sends a request body in parts | `listen`, `answer`, `send`, `write`, `end`, `reply`, `stop`, and `serve_in_parts`, `body_stream`, `response_stream`, `send_stream`, `write`, `write_text` of `std/http` | `PRG-19` | done | Node only. A browser cannot send a request body in parts |
 | `Process` | Start a program, and wait for its exit code | | `later/backends.md` | deferred | `Async` |
 | | Its input and output | | | open | The same |

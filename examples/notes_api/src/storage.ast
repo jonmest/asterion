@@ -48,7 +48,7 @@ fn next_id_of(notes: Array[Note]) -> i32 {
 }
 
 /// Runs `body` with notes that live only in memory.
-pub fn with_memory_notes[T, E](
+pub fn memory_notes[T, E](
   initial: Array[Note],
   body: fn() -> T does (Store, E),
 ) -> T does (Clock, E) {
@@ -120,8 +120,8 @@ fn save_file(folder: String, stored: StoredFile) -> Unit does Files, Fail[FileEr
   let temp = "${path}.tmp"
   let text = json.encode_text(stored)
   // `std/files` has no `write_text(path, text)` like `read_text(path)`, so the path has to be
-  // opened with `with_file` first.
-  files.with_file(temp, Write, fn(file) file.write_text(text))
+  // opened with `files.opened` first.
+  files.opened(temp, Write, fn(file) file.write_text(text))
   Files.rename(temp, path)
 }
 
@@ -131,7 +131,7 @@ fn save_file(folder: String, stored: StoredFile) -> Unit does Files, Fail[FileEr
 /// not lose a note. The file itself is replaced only by renaming a complete new file over it.
 ///
 /// When `main` names `Files` and `Async`, file operations wait, so two requests can interleave.
-pub fn with_file_notes[T, E](
+pub fn file_notes[T, E](
   folder: String,
   body: fn() -> T does (Store, E),
 ) -> T does (Files, Clock, Async, Fail[FileError], E) {

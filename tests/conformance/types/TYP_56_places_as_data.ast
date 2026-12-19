@@ -75,7 +75,7 @@ test "a place outside of every value is empty as data" {
 }
 
 /// Runs `body` with one file, `config.json`, that has `content`.
-fn with_config[T, E](content: String, body: fn() -> T does (Files, E)) -> T does E {
+fn config_file[T, E](content: String, body: fn() -> T does (Files, E)) -> T does E {
   let mut left = content.to_bytes()
   let missing = fn(path: String) FileError { path, problem: NotFound }
   handle body() {
@@ -106,7 +106,7 @@ fn load(path: String) -> Config does Files, Fail[FileError], Fail[DecodeError] {
 
 /// What loading the configuration gave, as a test compares it.
 fn loaded(content: String) -> Result[Config, Array[String]] {
-  with_config(content) {
+  config_file(content) {
     let read: Result[Result[Config, FileError], DecodeError] = try { try load("config.json") }
     match read {
       Ok(Ok(config)) => Ok(config)

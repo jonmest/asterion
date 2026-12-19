@@ -1,6 +1,6 @@
 effect Log { fn write(n: i32) -> Unit }
 
-fn with_log[E](body: fn() -> i32 does (Log, E)) -> i32 does E {
+fn logging[E](body: fn() -> i32 does (Log, E)) -> i32 does E {
   handle body() { Log.write(_) => resume(()) }
 }
 
@@ -21,13 +21,13 @@ test "effect rows of local closures are inferred" {
     }
   }
   assert(result == 4)
-  let via_helper = with_log(fn() {
+  let via_helper = logging(fn() {
     Log.write(5)
     7
   })
   assert(via_helper == 7)
   let pure = fn() 9
-  assert(pure() == 9 && with_log(fn() 11) == 11)
+  assert(pure() == 9 && logging(fn() 11) == 11)
 }
 
 test "effect rows of function calls are inferred" {
