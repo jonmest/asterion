@@ -166,7 +166,8 @@ impl Lowering<'_, '_> {
         let body = self.body;
         if let Expr::Variable(variable) = &body.expressions[argument] {
             let declared = &body.variables[*variable];
-            if declared.is_mutable {
+            // A variable in a cell is read from the cell, and its array copied if it is shared.
+            if declared.is_mutable && !self.is_cell(*variable) {
                 let local = self.variable(*variable)?;
                 let ty = declared.ty.clone();
                 return Ok(Valued { local, ty });

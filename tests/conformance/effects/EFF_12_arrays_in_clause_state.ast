@@ -1,0 +1,22 @@
+// A clause changes an array in a `let mut` variable of the function around its `handle`.
+
+effect Write { fn write(bytes: Array[u8]) -> Unit }
+
+fn written(code: fn() -> Unit does Write) -> Array[u8] {
+  let mut stored: Array[u8] = [1]
+  handle code() {
+    Write.write(bytes) => {
+      stored = stored.concat(bytes)
+      resume(())
+    }
+    return _ => stored
+  }
+}
+
+test "each write adds to the array" {
+  let all = written(fn() {
+    Write.write([2, 3])
+    Write.write([4])
+  })
+  assert(all == [1, 2, 3, 4])
+}

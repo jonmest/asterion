@@ -8,6 +8,7 @@ effects/EFF_05_pure_by_default.ast
 effects/EFF_07_one_effect_twice_in_an_implementation.ast
 effects/EFF_08_effects_of_parameters.ast
 effects/EFF_08_rows_reach_the_handlers.ast
+effects/EFF_12_arrays_in_clause_state.ast
 effects/EFF_12_state_of_clauses.ast
 effects/EFF_16_implicit_return_clause.ast
 effects/EFF_17_fail_in_prelude.ast
