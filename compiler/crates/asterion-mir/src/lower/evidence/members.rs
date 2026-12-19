@@ -4,6 +4,7 @@ use asterion_core::{Evidence, TraitFunction, Ty, Used};
 use asterion_span::ItemId;
 
 use crate::lower::context::{Adapter, Context};
+use crate::lower::effects;
 use crate::lower::evidence::chosen;
 use crate::lower::evidence::objects::{self, Builder, Code, Entry, Given};
 use crate::lower::function::{Lowering, Valued};
@@ -108,6 +109,7 @@ impl Context<'_> {
         arguments.extend(parameters.iter().copied());
         let value = Value::CallClosure(member, arguments);
         let result = code.let_local("result", Class::Number, value)?;
+        pass_on_stop(&mut code)?;
         code.add(Statement::Return(result));
         let mut all = vec![itself, handlers];
         all.extend(parameters);
@@ -163,11 +165,13 @@ fn forward(
         arguments.extend(forwarded.types);
         arguments.extend(forwarded.evidence.iter().copied());
         arguments.extend(forwarded.parameters.iter().copied());
-        return code.let_local(
+        let result = code.let_local(
             "result",
             Class::Number,
             Value::CallClosure(member, arguments),
-        );
+        )?;
+        pass_on_stop(code)?;
+        return Ok(result);
     }
     let function = code.context().code(used.function);
     let function = function.ok_or(Problem::NotYet(Feature::ForeignCode))?;
@@ -198,7 +202,20 @@ fn forward(
     }
     arguments.extend(forwarded.parameters.iter().copied());
     let called = code.context().function(used.function)?;
-    code.let_local("result", Class::Number, Value::Call(called, arguments))
+    let result = code.let_local("result", Class::Number, Value::Call(called, arguments))?;
+    if !types::effects_of(&function.body.effects)?.is_empty() {
+        pass_on_stop(code)?;
+    }
+    Ok(result)
+}
+
+/// After the call of a function that can be stopped: gives its stop signal to the caller (ARC-26),
+/// as the closure of a function as a value does.
+fn pass_on_stop(code: &mut Code<'_, '_>) -> Lowered<()> {
+    let value = code.add_local("stopped", Class::Number)?;
+    let signal = code.add_local("signal", Class::Number)?;
+    code.add(effects::passed_on(value, signal));
+    Ok(())
 }
 
 /// `Value::Field` with a position that fits.

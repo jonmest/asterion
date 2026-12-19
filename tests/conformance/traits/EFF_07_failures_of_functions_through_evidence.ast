@@ -1,0 +1,25 @@
+trait Decode {
+  fn decode(number: i32) -> Self does Fail[String]
+}
+
+impl Decode for u8 {
+  fn decode(number: i32) -> Self does Fail[String] {
+    match number.try_to_u8() {
+      Some(small) => small
+      None => Fail.raise("too big")
+    }
+  }
+}
+
+fn decoded[T: Decode](number: i32) -> T does Fail[String] { T.decode(number) }
+
+fn tried[T: Decode](number: i32) -> Result[T, String] { try T.decode(number) }
+
+test "a failure of a function that evidence gives reaches `try`" {
+  let outside: Result[u8, String] = try decoded(256)
+  assert(outside == Err("too big"))
+  let inside: Result[u8, String] = tried(256)
+  assert(inside == Err("too big"))
+  let fine: Result[u8, String] = tried(7)
+  assert(fine == Ok(7))
+}
