@@ -9,7 +9,7 @@ use std::{env, fs};
 use crate::program;
 
 /// The number of programs that must run on the native target, not counting the ones it refuses.
-const AT_LEAST: usize = 0;
+const AT_LEAST: usize = 12;
 
 const REFUSED: &str = "not yet on the native target";
 
