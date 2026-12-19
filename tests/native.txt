@@ -2,15 +2,28 @@
 # test native_programs_do_what_javascript_does runs each on both targets. Paths are below
 # tests/conformance. Add a file once it passes; `cargo xtask ratchet` then lowers the number of
 # conformance files not on the native target.
+effects/EFF_01_effect_operations.ast
+effects/EFF_04_function_type_rows.ast
 effects/EFF_05_pure_by_default.ast
 effects/EFF_07_one_effect_twice_in_an_implementation.ast
+effects/EFF_08_effects_of_parameters.ast
 effects/EFF_08_rows_reach_the_handlers.ast
+effects/EFF_12_state_of_clauses.ast
+effects/EFF_16_implicit_return_clause.ast
+effects/EFF_17_fail_in_prelude.ast
+effects/EFF_18_question_mark.ast
+effects/EFF_19_try.ast
+effects/EFF_37_names_for_several_effects.ast
+effects/MODE_26_panic.ast
 effects/MODE_26_where_a_panic_is.ast
+expressions/EXP_01_expression_values.ast
 expressions/EXP_02_blocks.ast
 expressions/EXP_03_order.ast
 expressions/EXP_04_let_patterns.ast
 expressions/EXP_06_shadowing.ast
+expressions/EXP_07_array_assignments.ast
 expressions/EXP_07_arrays_that_grow_in_place.ast
+expressions/EXP_07_assignments.ast
 expressions/EXP_08_default_values.ast
 expressions/EXP_12_match.ast
 expressions/EXP_13_patterns.ast
@@ -19,11 +32,13 @@ expressions/EXP_17_blocks_as_conditions.ast
 expressions/EXP_17_if.ast
 expressions/EXP_18_if_without_else.ast
 expressions/EXP_20_while.ast
+expressions/EXP_22_return.ast
 expressions/EXP_23_fields_without_values_in_updates.ast
 expressions/EXP_23_updates.ast
 expressions/EXP_25_elements.ast
 expressions/EXP_26_closures.ast
 expressions/EXP_26_closures_with_fn.ast
+expressions/EXP_27_closure_inference.ast
 expressions/EXP_29_template_forms.ast
 expressions/EXP_30_closures_in_loops.ast
 expressions/EXP_30_return_itself.ast
@@ -44,6 +59,7 @@ expressions/template_log.ast
 modes/MODE_01_a_local_value_is_the_same_value.ast
 modes/MODE_02_values_are_ordinary_without_a_word.ast
 modes/MODE_05_for_over_local_collections.ast
+modes/MODE_05_local_values.ast
 modes/MODE_05_reading_local_values.ast
 modes/MODE_05_reading_traits.ast
 modes/MODE_05_tuples_taken_apart.ast
@@ -55,6 +71,8 @@ modules/MOD_08_imports_with_names.ast
 modules/MOD_15_opaque_types.ast
 modules/MOD_19_functions_of_lists.ast
 modules/MOD_23_failing_tests.ast
+modules/MOD_23_failures_in_tests.ast
+modules/MOD_24_own_names_before_the_prelude.ast
 modules/marks.ast
 modules/numbers.ast
 opaque_types/MOD_13_opaque_declaration.ast
@@ -78,6 +96,7 @@ traits/TYP_23_calculations.ast
 traits/TYP_23_comparisons.ast
 traits/TYP_24_deriving_text.ast
 traits/TYP_25_deriving.ast
+traits/TYP_34_types_of_required_traits.ast
 traits/TYP_35_bounds_of_functions.ast
 traits/TYP_36_evidence_of_required_traits.ast
 traits/TYP_36_required_traits.ast
@@ -85,6 +104,8 @@ traits/TYP_50_quoted_text.ast
 types/TYP_01_integers.ast
 types/TYP_02_floating_point_types.ast
 types/TYP_03_characters.ast
+types/TYP_04_special_types.ast
+types/TYP_07_record_updates.ast
 types/TYP_09_tuples.ast
 types/TYP_10_sum_types.ast
 types/TYP_11_variants.ast
@@ -94,22 +115,28 @@ types/TYP_16_literals_without_a_type.ast
 types/TYP_28_option.ast
 types/TYP_29_result.ast
 types/TYP_30_arrays.ast
+types/TYP_30_arrays_from_arrays.ast
 types/TYP_30_collection_balance.ast
 types/TYP_30_maps.ast
 types/TYP_40_variants_that_effects_place.ast
 types/TYP_40_variants_that_other_arguments_place.ast
 types/TYP_40_variants_that_written_closures_place.ast
+types/TYP_41_closure_types_from_later_uses.ast
 types/TYP_43_checked_division.ast
 types/TYP_43_overflow.ast
 types/TYP_44_division.ast
 types/TYP_45_usize.ast
 types/TYP_47_floating_point_numbers.ast
+types/TYP_49_bytes_of_text.ast
 types/TYP_49_equal_text.ast
 types/TYP_49_more_text_functions.ast
 types/TYP_49_order_of_text.ast
 types/TYP_49_text_functions.ast
 types/TYP_49_text_functions_at_the_edges.ast
 types/TYP_50_text_of_floating_point_numbers.ast
+types/TYP_54_exact_numbers.ast
+types/TYP_54_exact_numbers_at_the_edges.ast
+types/TYP_55_the_one_form_of_exact_numbers.ast
 types/TYP_57_numbers_of_characters.ast
 types/TYP_58_asking_options_and_results.ast
 types/TYP_60_arrays_made_from_others.ast
