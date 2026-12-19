@@ -52,6 +52,8 @@ pub(crate) enum Request {
     Shutdown,
     Hover(At),
     Definition(At),
+    Completion(At),
+    Signature(At),
     Symbols { uri: String },
     Formatting { uri: String },
 }
@@ -126,6 +128,8 @@ fn request(id: RequestId, method: &str, params: &Value) -> Incoming {
         "shutdown" => Some(Request::Shutdown),
         "textDocument/hover" => at(params).map(Request::Hover),
         "textDocument/definition" => at(params).map(Request::Definition),
+        "textDocument/completion" => at(params).map(Request::Completion),
+        "textDocument/signatureHelp" => at(params).map(Request::Signature),
         "textDocument/documentSymbol" => document(params).map(|uri| Request::Symbols { uri }),
         "textDocument/formatting" => document(params).map(|uri| Request::Formatting { uri }),
         _ => return Incoming::Unknown { id },

@@ -81,8 +81,9 @@ fn definition_leads_to_the_declaration_in_another_file() {
         (shapes.clone(), json!({ "line": 6, "character": 7 }))
     );
     assert_eq!(place(2), (shapes, json!({ "line": 3, "character": 4 })));
-    // `len` is in the standard library, which has no file.
-    assert_eq!(memory::answer(&answers, 3)["result"], Value::Null);
+    // `len` is in the standard library, in the file that the host wrote for it.
+    let library = json!(format!("file://{}/array.ast", memory::LIBRARY_FOLDER));
+    assert_eq!(place(3), (library, json!({ "line": 17, "character": 7 })));
     // A variable.
     assert_eq!(
         place(4),
@@ -191,4 +192,65 @@ fn what_deriving_remote_writes_is_found_at_remote() {
         .map(|symbol| symbol["name"].clone())
         .collect();
     assert_eq!(names, [json!("Note"), json!("Notes"), json!("sent")]);
+}
+
+const OPTIONS: &str = "import std/list
+
+fn first(items: list.List[i32]) -> Option[i32] {
+  list.first(items)
+}
+";
+
+// [PKG-24]
+#[test]
+fn definition_leads_into_the_files_of_the_standard_library() {
+    let library = |name: &str| json!(format!("file://{}/{name}", memory::LIBRARY_FOLDER));
+    let in_library = format!("{}/list.ast", memory::LIBRARY_FOLDER);
+    let messages = [
+        memory::initialize(&[]),
+        memory::open("src/main.ast", OPTIONS),
+        memory::at(1, "textDocument/definition", "src/main.ast", 2, 38),
+        memory::at(2, "textDocument/definition", "src/main.ast", 0, 12),
+        memory::at(3, "textDocument/definition", "src/main.ast", 3, 8),
+        memory::at(4, "textDocument/hover", "src/main.ast", 3, 8),
+        // A file of the library that the editor opens is shown, but not analyzed.
+        memory::notification(
+            "textDocument/didOpen",
+            &json!({ "textDocument": { "uri": format!("file://{in_library}"), "languageId": "asterion", "version": 1, "text": "fn broken(" } }),
+        ),
+        memory::request(
+            5,
+            "textDocument/hover",
+            &json!({ "textDocument": { "uri": format!("file://{in_library}") }, "position": { "line": 0, "character": 3 } }),
+        ),
+    ];
+    let mut package = Memory::new(&[("src/main.ast", OPTIONS)]);
+    let (answers, _) = memory::session(&mut package, &messages);
+    let place = |id| {
+        let result = &memory::answer(&answers, id)["result"];
+        (result["uri"].clone(), result["range"]["start"].clone())
+    };
+    // `Option` is declared in the prelude.
+    assert_eq!(
+        place(1),
+        (library("prelude.ast"), json!({ "line": 9, "character": 9 }))
+    );
+    // A module leads to the start of its file.
+    assert_eq!(
+        place(2),
+        (library("list.ast"), json!({ "line": 0, "character": 0 }))
+    );
+    let (uri, _) = place(3);
+    assert_eq!(uri, library("list.ast"));
+    let hover = memory::answer(&answers, 4)["result"]["contents"]["value"].clone();
+    assert!(
+        hover.as_str().unwrap().contains("pub fn first[T]"),
+        "{hover}"
+    );
+    assert_eq!(memory::answer(&answers, 5)["result"], Value::Null);
+    let published = memory::published(&answers);
+    assert!(
+        published.iter().all(|(uri, _)| !uri.contains("/stdlib/")),
+        "{published:?}"
+    );
 }

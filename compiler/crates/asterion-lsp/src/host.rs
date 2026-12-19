@@ -18,6 +18,18 @@ pub trait Host {
     /// The path without links and without `.` and `..`, or the path itself if there is no such
     /// file.
     fn real_path(&mut self, path: &Path) -> PathBuf;
+
+    /// The folder with the sources of the standard library that this program brings, each written
+    /// where [`library_file`] says, so that the editor can show them. `None` if there is none.
+    fn library_folder(&mut self) -> Option<PathBuf>;
+}
+
+/// Where the source of a module of the standard library, such as `std/list` or `prelude`, is in
+/// the folder of [`Host::library_folder`]: `list.ast` and `prelude.ast`, as in `stdlib/src`.
+#[must_use]
+pub fn library_file(folder: &Path, module: &str) -> PathBuf {
+    let name = module.strip_prefix("std/").unwrap_or(module);
+    folder.join(format!("{name}.ast"))
 }
 
 /// The packages of a program.

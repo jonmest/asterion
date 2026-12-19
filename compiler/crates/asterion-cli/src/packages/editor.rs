@@ -6,8 +6,10 @@ use std::path::{Path, PathBuf};
 
 use asterion_compile::Package;
 use asterion_lsp::{Host, Loaded, Unreadable};
+use sha2::{Digest, Sha256};
 
 use crate::disk;
+use crate::packages::lock;
 use crate::packages::manifest;
 use crate::packages::offers;
 use crate::packages::search;
@@ -17,6 +19,9 @@ use crate::program::{self, Files};
 
 /// The disk, as the language server sees it.
 pub(crate) struct Disk;
+
+/// How many characters of the hash of the standard library are in the name of its folder.
+const HASH_LENGTH: usize = 12;
 
 impl Host for Disk {
     fn packages(&mut self, path: &Path) -> Result<Loaded, Unreadable> {
@@ -46,6 +51,35 @@ impl Host for Disk {
     fn real_path(&mut self, path: &Path) -> PathBuf {
         disk::full_path(path).unwrap_or_else(|_| path.to_owned())
     }
+
+    /// `<cache>/<version>/stdlib`, such as `~/.cache/asterion/0.1.0-3fa2c91b07de/stdlib`. The
+    /// version is that of the program and the start of a hash of all modules of the library, so
+    /// that a program with other sources writes them into another folder. A file that is missing
+    /// or differs is written again.
+    fn library_folder(&mut self) -> Option<PathBuf> {
+        let folder = disk::cache()?.join(library_version()).join("stdlib");
+        for (module, text) in asterion_compile::library() {
+            let path = asterion_lsp::library_file(&folder, module);
+            if disk::read(&path).ok().as_deref() != Some(text.as_bytes()) {
+                disk::write_read_only(&path, text.as_bytes()).ok()?;
+            }
+        }
+        Some(folder)
+    }
+}
+
+/// The name of the folder of the standard library of this program.
+fn library_version() -> String {
+    let mut hash = Sha256::new();
+    for (module, text) in asterion_compile::library() {
+        hash.update(module.as_bytes());
+        hash.update([0]);
+        hash.update(text.as_bytes());
+        hash.update([0]);
+    }
+    let hex = lock::hex(&hash.finalize());
+    let short = hex.get(..HASH_LENGTH).unwrap_or(&hex);
+    format!("{}-{short}", env!("CARGO_PKG_VERSION"))
 }
 
 /// The folder of the package of a file: the nearest folder above it with an `asterion.toml`. A

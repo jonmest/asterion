@@ -1,15 +1,18 @@
 //! All files of a program together, and the steps that run on all of them.
 
 mod checking;
+mod completion;
 mod declarations;
 mod index;
 mod library;
 mod lower;
+mod members;
 mod outline;
 mod places;
 mod program;
 mod reuse;
 
+pub use completion::{Candidate, CandidateKind};
 pub(crate) use declarations::Resolved;
 pub use index::{Index, Spot};
 pub(crate) use library::Prepared;

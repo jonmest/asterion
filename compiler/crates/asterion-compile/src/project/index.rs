@@ -12,6 +12,7 @@ use asterion_syntax::ast::{AstNode, Item};
 
 use crate::files::File;
 use crate::project::checking::{FindChecked, Known};
+use crate::project::completion::{Kept, Owner};
 use crate::project::outline::{self, Outline};
 use crate::project::places::{self, Referred};
 use crate::project::{Project, Resolved};
@@ -19,8 +20,10 @@ use crate::project::{Project, Resolved};
 /// What the language server can ask about the code of a program.
 #[derive(Debug, Default)]
 pub struct Index {
-    entries: UnorderedMap<FileId, Vec<Spot>>,
+    pub(crate) entries: UnorderedMap<FileId, Vec<Spot>>,
     outlines: UnorderedMap<FileId, Vec<Outline>>,
+    /// What completion needs of the program, which only [`analyze`](crate::analyze) keeps.
+    pub(crate) kept: Option<Kept>,
 }
 
 /// Something at a place in the code.
@@ -34,6 +37,8 @@ pub struct Spot {
     pub ty: Option<String>,
     /// The declaration or variable that it refers to.
     pub referred: Option<Referred>,
+    /// The type of the code, as far as completion needs it.
+    pub(crate) owner: Option<Owner>,
 }
 
 impl Index {
@@ -126,12 +131,11 @@ fn imports(project: &Project<'_>, modules: &asterion_resolve::Modules, file: &Fi
             continue;
         };
         let target = project.file(target);
-        let place = (!modules.is_in_library(target.id)).then_some(Span {
-            file: target.id,
-            range: TextRange::empty(TextSize::default()),
-        });
         let referred = Referred {
-            place,
+            place: Some(Span {
+                file: target.id,
+                range: TextRange::empty(TextSize::default()),
+            }),
             header: format!("import {path}"),
             doc: String::new(),
         };
@@ -177,6 +181,7 @@ fn spot(
         name,
         ty,
         referred,
+        owner: None,
     }
 }
 
@@ -281,18 +286,20 @@ impl Builder<'_> {
     ) -> Option<Spot> {
         let checked = declared.checked?;
         let range = range(declared, body.expressions[id].node)?;
-        let ty = checked
-            .expressions
-            .get(&id)
-            .map(|ty| type_text(declared, *ty));
+        let found_ty = checked.expressions.get(&id).copied();
+        let ty = found_ty.map(|ty| type_text(declared, ty));
+        let owner = found_ty.and_then(|ty| owner(declared, ty));
         if let Expr::Local(local) = expression {
             let mut found = local_entry(declared, body, *local)?;
             found.range = range;
             found.ty = ty.or(found.ty);
+            found.owner = owner.or(found.owner);
             return Some(found);
         }
         let referred = self.referred_by(declared, id, expression);
-        Some(spot(range, None, ty, referred))
+        let mut found = spot(range, None, ty, referred);
+        found.owner = owner;
+        Some(found)
     }
 
     /// What an expression refers to.
@@ -335,11 +342,13 @@ impl Builder<'_> {
     ) -> Option<Spot> {
         let checked = declared.checked?;
         let range = range(declared, body.patterns[id].node)?;
-        let ty = checked.patterns.get(&id).map(|ty| type_text(declared, *ty));
+        let found_ty = checked.patterns.get(&id).copied();
+        let ty = found_ty.map(|ty| type_text(declared, ty));
         if let Pattern::Variable(local, _) = pattern {
             let mut found = local_entry(declared, body, *local)?;
             found.range = range;
             found.ty = ty.or(found.ty);
+            found.owner = found_ty.and_then(|ty| owner(declared, ty)).or(found.owner);
             return Some(found);
         }
         let referred = match checked.expected.get(&id) {
@@ -375,10 +384,8 @@ fn local_entry(declared: &Declared<'_>, body: &Body, local: LocalId) -> Option<S
     let checked = declared.checked?;
     let variable = &body.locals[local];
     let range = range(declared, variable.node)?;
-    let ty = checked
-        .locals
-        .get(&local)
-        .map(|ty| type_text(declared, *ty));
+    let found_ty = checked.locals.get(&local).copied();
+    let ty = found_ty.map(|ty| type_text(declared, ty));
     let referred = Referred {
         place: Some(Span {
             file: declared.file.id,
@@ -387,7 +394,28 @@ fn local_entry(declared: &Declared<'_>, body: &Body, local: LocalId) -> Option<S
         ..Referred::default()
     };
     let name = text(declared, variable.name);
-    Some(spot(range, Some(name), ty, Some(referred)))
+    let mut found = spot(range, Some(name), ty, Some(referred));
+    found.owner = found_ty.and_then(|ty| owner(declared, ty));
+    Some(found)
+}
+
+/// What completion needs to know of a type: the declaration or built-in type whose module has its
+/// functions.
+fn owner(declared: &Declared<'_>, ty: TyId) -> Option<Owner> {
+    let types = &declared.checked?.types;
+    match types.get(ty) {
+        Ty::Named(item, _) => Some(Owner::Named(*item)),
+        Ty::Primitive(primitive) => Some(Owner::Primitive(*primitive)),
+        Ty::Array(_) => Some(Owner::Array),
+        Ty::Error(_)
+        | Ty::Param(_)
+        | Ty::Associated(_)
+        | Ty::Tuple(_)
+        | Ty::Function(_)
+        | Ty::Row(_)
+        | Ty::Effect(..)
+        | Ty::Variable(_) => None,
+    }
 }
 
 /// Where a node of a declaration is.

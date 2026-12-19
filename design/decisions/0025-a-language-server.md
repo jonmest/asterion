@@ -22,8 +22,15 @@ The compiler already has what such a server needs: the messages with their place
 - **A library for the protocol (`tower-lsp`, `lsp-server`, `lsp-types`).** They save the framing and the types, which are a few hundred lines, and bring an async runtime or many types that the server does not use. What the server does is small and has to be exactly right; it is easier to keep right where all of it can be read.
 - **An async runtime, or a thread that analyzes in the background.** It would answer a hover while a package is analyzed. An analysis of a real package takes a tenth of a second, and a second thread needs shared state, which the compiler avoids (`[STD-14]`).
 - **Analysing only the changed file, or keeping results between changes.** Faster for large programs, but it needs a compiler that knows which results depend on which file (`design/later/backends.md`, `[ARC-01]`). Until programs are that large, compiling the package again gives results that are always the same as those of the command line.
-- **Jumping into the standard library.** Its files are inside the compiler and not on the disk. Writing them into a folder of the cache would make it possible; hover already shows the header and doc comment of its declarations.
-- **Completion now.** It needs the type of the code before a `.` while the code is not finished, and a list of what can be called on a type, which the checker only looks up by name so far. Half a completion is worse than none.
+- **Jumping into the standard library** at first. It came later, see below.
+- **Completion** at first. It came later, see below.
+
+## Later: completion, signature help, and the standard library on the disk
+- **Completion uses the analyses that there are.** An analysis keeps what the program declares (its parsed files, module scopes, signatures, and modules), and the `Index` keeps the type of each piece of code as far as completion needs it: the declaration or built-in type whose module has its functions. `Compilation::members`, `names`, and `variants` turn them into candidates when they are asked, so an analysis does not make a list for every place. The server reads the text in the editor to find out what is asked, and does not analyze the latest change first: a place whose line is the same up to it in an older text is the same place there. So the answer after a `.` takes about a millisecond once an analysis is there.
+- **Code before an unfinished `.`.** The parser keeps `model.title` before a `.` without a name, but nothing checks it, since the expression around it is an error. The server then asks the analysis before the latest one, in which the code was often still complete, then analyzes the latest change, and at last the text without the dot and the name after it, an analysis that is not kept and whose diagnostics are not shown. We did not change the parser or the checker to type such code, because what they report for incomplete code would then change too.
+- **Signature help** finds the function of the call around the place among the same candidates, and the parameters in its header.
+- **The library on the disk.** `asterion-cli` writes the sources that it brings into `<cache>/<version>-<hash>/stdlib` when the server starts, read-only, and the server leads there. The hash of all sources is in the name, so a program built from other sources never shows a file that is not the one it compiled. A file of that folder that is open in the editor is not analyzed, since it is no program of its own.
+- **Changes in a row are analyzed once, but no analysis is stopped.** A change is analyzed only when no other message is waiting, so a burst of changes is analyzed once. An analysis that has started cannot be stopped when the next change comes: that needs a second thread or a look into the pipe without waiting, which only some systems have. On `examples/notes_web` an analysis takes about 70 to 150 ms with an error and 150 to 350 ms without one, on a busy machine.
 
 ## Costs
 - A large program is compiled whole after each change. With the standard library prepared, `examples/notes_web` with its dependencies takes about 50 ms with an error and about 110 ms without one in a release build on a busy machine; a program ten times as large would make typing feel slow.
@@ -32,5 +39,6 @@ The compiler already has what such a server needs: the messages with their place
 
 ## Reconsider if
 - Analysing a package after a change takes longer than about 300 ms for programs that people write.
-- Completion, renaming, or finding all uses are wanted: they need the index to know the uses of each declaration, and completion needs the parser to keep the code before an unfinished `.`.
+- Renaming or finding all uses are wanted: they need the index to know the uses of each declaration.
+- Completion is often empty after a `.`, because neither analysis knows the code before it: then the checker should type the code before an unfinished `.`.
 - The protocol needs many more types, so that writing them by hand costs more than a library would.

@@ -129,12 +129,21 @@ fn names_have_types_and_declarations() {
 
 // [TYP-15]
 #[test]
-fn library_functions_have_no_place() {
+fn library_functions_have_their_place_in_the_library() {
     let compilation =
         analyze("//! file: main\nfn size(items: Array[i32]) -> usize { items.len() }\n");
     let described = at(&compilation, "main.ast", "len()", 0);
     assert!(described.starts_with("usize => "), "{described}");
-    assert!(!described.contains(" @ "), "{described}");
+    assert!(described.ends_with(" @ std/array.ast:18"), "{described}");
+    let library = Library::new();
+    let place = compilation
+        .index
+        .at(file(&compilation, "main.ast"), TextSize::from(44));
+    let place = place
+        .and_then(|spot| spot.referred.as_ref()?.place)
+        .unwrap();
+    assert_eq!(library.module_of(place.file), Some("std/array"));
+    assert_eq!(library.module_of(file(&compilation, "main.ast")), None);
 }
 
 // [TYP-15]

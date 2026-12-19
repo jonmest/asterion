@@ -14,6 +14,7 @@ use asterion_span::{FileId, ItemId, Symbol, SymbolTable};
 
 use crate::files::{Dependency, File, Origin, Used};
 use crate::project::checking::{self, FindChecked, Known};
+use crate::project::completion::Kept;
 use crate::project::declarations::Resolution;
 use crate::project::index::{self, Index};
 use crate::project::reuse::{self, Reuse};
@@ -106,9 +107,10 @@ impl Project<'_> {
             Reuse::Again => checking::check_code(known, &declarations, found),
         };
         let checked = |item| checked.get(&item).or_else(|| library.checked.get(&item));
-        if let Some(index) = index {
+        let index = index.map(|index| {
             *index = index::build(self, known, &own, &checked);
-        }
+            index
+        });
         let whole = Whole {
             known,
             modules: &modules,
@@ -118,7 +120,11 @@ impl Project<'_> {
             library,
             checked: &checked,
         };
-        self.finish(&whole, found)
+        let compiled = self.finish(&whole, found);
+        if let Some(index) = index {
+            index.kept = Some(Kept::new(modules, scopes, resolution));
+        }
+        compiled
     }
 
     /// The names that each file outside of the standard library declares and imports.

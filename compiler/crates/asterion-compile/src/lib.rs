@@ -20,7 +20,7 @@ pub use asterion_resolve::{Layer, LayerForeign};
 pub use asterion_syntax::is_keyword;
 pub use compilation::{Compilation, Library, analyze, compile, compile_packages, library};
 pub use files::{Dependency, Origin, Package, Source, Used};
-pub use project::{Index, Outline, OutlineKind, Referred, Spot};
+pub use project::{Candidate, CandidateKind, Index, Outline, OutlineKind, Referred, Spot};
 pub use surface::{
     ApiChange, ApiChanges, Apis, Change, Number, ReadError, ReadProblem, Surface, VersionChange,
     number,

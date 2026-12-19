@@ -14,6 +14,7 @@ use crate::decode::{self, At, Incoming, Notification, Problem, Request, RequestI
 use crate::host::Host;
 use crate::reply::{self, Failure};
 use crate::text::Encoding;
+use crate::typing::{completion, signature};
 use crate::wire::{self, Frame, Reader};
 use crate::workspace::{Publication, Workspace};
 
@@ -154,6 +155,8 @@ impl<W: Write, H: Host> Server<'_, W, H> {
             Request::Initialize { encoding } => {
                 self.phase = Phase::Running;
                 self.encoding = encoding;
+                let folder = self.host.library_folder();
+                self.workspace.library = folder.map(|folder| self.host.real_path(&folder));
                 capabilities(encoding)
             }
             Request::Shutdown => {
@@ -162,6 +165,8 @@ impl<W: Write, H: Host> Server<'_, W, H> {
             }
             Request::Hover(at) => self.about(&at, Question::Hover)?,
             Request::Definition(at) => self.about(&at, Question::Definition)?,
+            Request::Completion(at) => self.complete(&at)?,
+            Request::Signature(at) => self.signature(&at)?,
             Request::Symbols { uri } => {
                 self.refresh()?;
                 let analyzed = self.workspace.analyzed(&uri);
@@ -183,9 +188,64 @@ impl<W: Write, H: Host> Server<'_, W, H> {
         Ok(match question {
             Question::Hover => answers::hover(&analyzed, at.position, self.encoding),
             Question::Definition => {
-                answers::definition(&self.workspace, &analyzed, at.position, self.encoding)
+                let asked = answers::Asked {
+                    analyzed: &analyzed,
+                    position: at.position,
+                    encoding: self.encoding,
+                };
+                answers::definition(&self.workspace, self.library, &asked)
             }
         })
+    }
+
+    /// The answer to `textDocument/completion`. The analyses that there are answer it, also if a
+    /// change came after them. If none of them knows the code before the place, the changes are
+    /// analyzed; if that does not help either, as for `model.title.` where `model.title` is not
+    /// checked, the text without the dot is analyzed, which is not kept.
+    fn complete(&mut self, at: &At) -> io::Result<Value> {
+        if self.workspace.analyzed(&at.uri).is_none() {
+            self.refresh()?;
+        }
+        let Some(text) = self.workspace.text(&at.uri).map(str::to_owned) else {
+            return Ok(Value::Null);
+        };
+        let question = completion::Question::new(&text, at.position, self.encoding);
+        let mut found = question.candidates(&self.workspace.analyses(&at.uri), self.library, &text);
+        if found.is_none() && self.workspace.has_changes() {
+            self.refresh()?;
+            let analyses = self.workspace.analyses(&at.uri);
+            found = question.candidates(&analyses, self.library, &text);
+        }
+        if found.is_none()
+            && let Some(complete) = question.without_member(&text)
+            && let Some(compilation) =
+                self.workspace
+                    .analyze_instead(&at.uri, complete, self.host, self.library)
+        {
+            let analyzed = self.workspace.find(&at.uri, &compilation);
+            found = question.candidates(analyzed.as_slice(), self.library, &text);
+        }
+        Ok(question.answer(&found.unwrap_or_default()))
+    }
+
+    /// The answer to `textDocument/signatureHelp`, from the analyses that there are as for
+    /// completion, or after the changes are analyzed if none of them knows the function.
+    fn signature(&mut self, at: &At) -> io::Result<Value> {
+        if self.workspace.analyzed(&at.uri).is_none() {
+            self.refresh()?;
+        }
+        let Some(text) = self.workspace.text(&at.uri).map(str::to_owned) else {
+            return Ok(Value::Null);
+        };
+        let Some(call) = signature::Call::find(&text, at.position, self.encoding) else {
+            return Ok(Value::Null);
+        };
+        let mut called = call.called(&self.workspace.analyses(&at.uri), self.library, &text);
+        if called.is_none() && self.workspace.has_changes() {
+            self.refresh()?;
+            called = call.called(&self.workspace.analyses(&at.uri), self.library, &text);
+        }
+        Ok(called.map_or(Value::Null, |called| call.answer(&called)))
     }
 
     fn format(&mut self, uri: &str) -> io::Result<Value> {
@@ -243,6 +303,8 @@ fn capabilities(encoding: Encoding) -> Value {
             "textDocumentSync": { "openClose": true, "change": 1, "save": { "includeText": false } },
             "hoverProvider": true,
             "definitionProvider": true,
+            "completionProvider": { "triggerCharacters": ["."] },
+            "signatureHelpProvider": { "triggerCharacters": ["(", ","] },
             "documentSymbolProvider": true,
             "documentFormattingProvider": true,
         },

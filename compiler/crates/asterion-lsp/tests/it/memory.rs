@@ -72,7 +72,14 @@ impl Host for Memory {
     fn real_path(&mut self, path: &Path) -> PathBuf {
         path.to_owned()
     }
+
+    fn library_folder(&mut self) -> Option<PathBuf> {
+        Some(PathBuf::from(LIBRARY_FOLDER))
+    }
 }
+
+/// Where the sources of the standard library are said to be. Nothing is written there.
+pub(crate) const LIBRARY_FOLDER: &str = "/cache/asterion/0.0.0-test/stdlib";
 
 /// The address of a file of the package.
 pub(crate) fn uri(path: &str) -> String {

@@ -10,9 +10,10 @@ mod host;
 mod reply;
 mod server;
 mod text;
+mod typing;
 mod uri;
 mod wire;
 mod workspace;
 
-pub use host::{Host, Loaded, Unreadable};
+pub use host::{Host, Loaded, Unreadable, library_file};
 pub use server::{Ending, serve};

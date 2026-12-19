@@ -20,7 +20,10 @@ fn a_session_starts_and_ends_as_the_protocol_says() {
     assert_eq!(capabilities["positionEncoding"], "utf-8");
     assert_eq!(capabilities["textDocumentSync"]["change"], 1);
     assert_eq!(capabilities["hoverProvider"], true);
-    assert_eq!(capabilities["completionProvider"], Value::Null);
+    assert_eq!(
+        capabilities["completionProvider"],
+        json!({ "triggerCharacters": ["."] })
+    );
     assert_eq!(memory::answer(&answers, 1)["result"], Value::Null);
 }
 

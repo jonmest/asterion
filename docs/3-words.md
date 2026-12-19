@@ -120,6 +120,8 @@ Every technical word we use, sorted by where you meet it.
 | **Promise** | A JavaScript value for a result that comes later, such as the answer of `fetch` |
 | **Language server** | A program that an editor starts and asks about the code: its errors, the type at a place, where a name is declared. `asterion lsp` is the one for Asterion |
 | **Language Server Protocol**, **LSP** | How editors and language servers speak with each other, so that one server works in every editor |
+| **Completion** | What an editor offers to write at the place of the cursor while code is typed, such as the fields and functions after `value.`. The language server finds them |
+| **Signature help** | What an editor shows inside the parentheses of a call: the declaration of the function, with the parameter at the cursor marked |
 | **JSON-RPC** | Messages in JSON that ask a program to do something and carry its answer. The Language Server Protocol is built on it |
 | **Hover** | What an editor shows when the mouse or cursor rests on a name: for Asterion, its type and its doc comment |
 | **UTF-8**, **UTF-16** | Two ways to store text as numbers. A place in a line counts bytes of UTF-8 in the compiler, and units of UTF-16 in most editors, so the language server converts them |

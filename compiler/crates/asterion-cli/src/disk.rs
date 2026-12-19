@@ -195,6 +195,19 @@ pub(crate) fn remove_folder(path: &Path) -> io::Result<()> {
     }
 }
 
+/// Writes a file that nobody is meant to change, and creates the folders around it. The text is
+/// written next to it first and then put in its place, so that a reader never sees half of it.
+pub(crate) fn write_read_only(path: &Path, content: &[u8]) -> io::Result<()> {
+    let mut written = path.as_os_str().to_owned();
+    written.push(format!(".{}", process::id()));
+    let written = PathBuf::from(written);
+    write(&written, content)?;
+    let mut permissions = fs::metadata(&written)?.permissions();
+    permissions.set_readonly(true);
+    fs::set_permissions(&written, permissions)?;
+    fs::rename(&written, path)
+}
+
 pub(crate) fn rename(from: &Path, to: &Path) -> io::Result<()> {
     fs::rename(from, to)
 }

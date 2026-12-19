@@ -174,6 +174,20 @@ pub struct Library {
 }
 
 impl Library {
+    /// What the steps made of it, unless it could not be parsed.
+    pub(crate) fn prepared(&self) -> Option<&Prepared> {
+        self.prepared.as_ref().ok()
+    }
+
+    /// The module of the standard library in a file, such as `std/list` or `prelude`, if the file
+    /// is one of its files.
+    #[must_use]
+    pub fn module_of(&self, file: FileId) -> Option<&str> {
+        let mut files = self.files.iter();
+        let (_, found) = files.find(|(id, _)| *id == file)?;
+        found.path().strip_suffix(".ast")
+    }
+
     /// Runs the steps on the standard library.
     #[must_use]
     pub fn new() -> Self {
@@ -267,7 +281,6 @@ fn run(library: &Library, packages: Vec<Package>, wanted: Wanted) -> Compilation
             compilation.public_functions = compiled.public_functions;
             compilation.effects = compiled.effects;
         }
-        compilation.index = index;
         let modules = project.modules();
         for file in project.files() {
             compilation.maps.insert(file.id, file.map.clone());
@@ -275,6 +288,11 @@ fn run(library: &Library, packages: Vec<Package>, wanted: Wanted) -> Compilation
             let module = module.unwrap_or_else(|| file.module.clone());
             compilation.modules.insert(file.id, module);
         }
+        if let Some(kept) = &mut index.kept {
+            kept.files = project.others;
+            kept.symbols = symbols;
+        }
+        compilation.index = index;
     }
     let diagnostics = found.iter().flat_map(Diagnostics::iter);
     compilation.diagnostics = diagnostics.cloned().collect();

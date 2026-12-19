@@ -26,6 +26,8 @@ struct Document {
 struct Analysis {
     /// Unless the packages could not be read.
     compilation: Option<Compilation>,
+    /// The analysis before it, for completion after code that the latest one could not check.
+    earlier: Option<Compilation>,
     /// The files that have diagnostics in the editor, by their address.
     published: BTreeSet<String>,
 }
@@ -52,6 +54,8 @@ pub(crate) struct Workspace {
     analyzes: BTreeMap<PathBuf, Analysis>,
     /// The documents whose packages have to be analyzed again.
     changed: BTreeSet<String>,
+    /// The folder with the sources of the standard library, whose files are not analyzed.
+    pub(crate) library: Option<PathBuf>,
 }
 
 impl Workspace {
@@ -60,6 +64,14 @@ impl Workspace {
             return;
         };
         let path = host.real_path(&path);
+        // A file of the standard library is shown, but it is no program of its own.
+        if self
+            .library
+            .as_ref()
+            .is_some_and(|folder| path.starts_with(folder))
+        {
+            return;
+        }
         self.documents.insert(uri.clone(), Document { path, text });
         self.changed.insert(uri);
     }
@@ -139,7 +151,7 @@ impl Workspace {
                         continue;
                     }
                     let own = own_files(&loaded);
-                    let compilation = self.analyze(loaded, library);
+                    let compilation = self.analyze(loaded, library, None);
                     let uri_of = |path: &str| self.uri_of(&own, path);
                     let shown = Shown {
                         uri_of: &uri_of,
@@ -168,10 +180,10 @@ impl Workspace {
         compilation: Option<Compilation>,
         found: BTreeMap<String, Vec<Value>>,
     ) -> Vec<Publication> {
-        let before = self.analyzes.remove(&root);
-        let before = before
-            .map(|analysis| analysis.published)
-            .unwrap_or_default();
+        let (before, earlier) = match self.analyzes.remove(&root) {
+            Some(analysis) => (analysis.published, analysis.compilation),
+            None => (BTreeSet::new(), None),
+        };
         let gone = before.into_iter().filter(|uri| !found.contains_key(uri));
         let mut publications: Vec<_> = gone.map(cleared).collect();
         let published = found.keys().cloned().collect();
@@ -184,28 +196,59 @@ impl Workspace {
             root,
             Analysis {
                 compilation,
+                earlier,
                 published,
             },
         );
         publications
     }
 
-    /// Compiles the packages, with the texts of the open documents.
-    fn analyze(&self, loaded: Loaded, library: &Library) -> Compilation {
+    /// Compiles the packages, with the texts of the open documents, and that of `instead` instead
+    /// of the one of its document.
+    fn analyze(
+        &self,
+        loaded: Loaded,
+        library: &Library,
+        instead: Option<&Document>,
+    ) -> Compilation {
         let mut packages = loaded.packages;
         for package in &mut packages {
             for source in &mut package.sources {
                 let path = Path::new(&source.path);
-                let open = self
-                    .documents
-                    .values()
-                    .find(|document| document.path == path);
-                if let Some(document) = open {
+                let mut open = instead.into_iter().chain(self.documents.values());
+                if let Some(document) = open.find(|document| document.path == path) {
                     source.text.clone_from(&document.text);
                 }
             }
         }
         asterion_compile::analyze(library, packages)
+    }
+
+    /// The package of a document analyzed with another text for it, which is not kept and whose
+    /// diagnostics are not shown.
+    pub(crate) fn analyze_instead(
+        &self,
+        uri: &str,
+        text: String,
+        host: &mut impl Host,
+        library: &Library,
+    ) -> Option<Compilation> {
+        let path = self.documents.get(uri)?.path.clone();
+        let loaded = host.packages(&path).ok()?;
+        let instead = Document { path, text };
+        Some(self.analyze(loaded, library, Some(&instead)))
+    }
+
+    /// The document in a compilation of its package.
+    pub(crate) fn find<'analysis>(
+        &self,
+        uri: &str,
+        compilation: &'analysis Compilation,
+    ) -> Option<Analyzed<'analysis>> {
+        let document = self.documents.get(uri)?;
+        let mut files = compilation.files.iter();
+        let (file, _) = files.find(|(_, file)| Path::new(file.path()) == document.path)?;
+        Some(Analyzed { compilation, file })
     }
 
     /// The address of a file of the package: that of its document if it is open.
@@ -223,12 +266,20 @@ impl Workspace {
 
     /// The analysis of the package of a document, and the document in it.
     pub(crate) fn analyzed(&self, uri: &str) -> Option<Analyzed<'_>> {
-        let document = self.documents.get(uri)?;
-        let root = self.roots.get(uri)?;
-        let compilation = self.analyzes.get(root)?.compilation.as_ref()?;
-        let mut files = compilation.files.iter();
-        let (file, _) = files.find(|(_, file)| Path::new(file.path()) == document.path)?;
-        Some(Analyzed { compilation, file })
+        self.analyses(uri).into_iter().next()
+    }
+
+    /// The latest analysis of the package of a document and the one before it, which may be of
+    /// texts that have changed since.
+    pub(crate) fn analyses(&self, uri: &str) -> Vec<Analyzed<'_>> {
+        let analysis = self.roots.get(uri).and_then(|root| self.analyzes.get(root));
+        let compilations = analysis
+            .into_iter()
+            .flat_map(|analysis| [&analysis.compilation, &analysis.earlier]);
+        let found = compilations
+            .flatten()
+            .filter_map(|compilation| self.find(uri, compilation));
+        found.collect()
     }
 
     /// The address of a file that the compilation of a document read.

@@ -1,12 +1,14 @@
 //! The answers to the requests about a document: what is at a place, where it is declared, the
 //! outline, and the formatted text.
 
-use asterion_compile::{Outline, OutlineKind, Spot};
+use asterion_compile::{Library, Outline, OutlineKind, Spot};
 use asterion_span::TextSize;
 use serde_json::{Value, json};
 
+use crate::host;
 use crate::reply;
 use crate::text::{self, Encoding, Position, Range};
+use crate::uri;
 use crate::workspace::{Analyzed, Workspace};
 
 /// What `textDocument/hover` shows: the type of the code at the place, and the declaration that
@@ -43,22 +45,32 @@ pub(crate) fn hover(analyzed: &Analyzed<'_>, position: Position, encoding: Encod
     })
 }
 
-/// What `textDocument/definition` answers: where the name at the place is declared. Names of the
-/// standard library have no place: its files are inside the compiler.
-pub(crate) fn definition(
-    workspace: &Workspace,
-    analyzed: &Analyzed<'_>,
-    position: Position,
-    encoding: Encoding,
-) -> Value {
-    let found = spot(analyzed, position, encoding);
+/// A place in an analyzed document.
+pub(crate) struct Asked<'analysis> {
+    pub(crate) analyzed: &'analysis Analyzed<'analysis>,
+    pub(crate) position: Position,
+    pub(crate) encoding: Encoding,
+}
+
+/// What `textDocument/definition` answers: where the name at the place is declared. A declaration
+/// of the standard library is in the file that the host wrote for it.
+pub(crate) fn definition(workspace: &Workspace, library: &Library, asked: &Asked<'_>) -> Value {
+    let analyzed = asked.analyzed;
+    let found = spot(analyzed, asked.position, asked.encoding);
     let place = found.and_then(|(spot, _)| spot.referred.as_ref()?.place);
     let Some(place) = place else {
         return Value::Null;
     };
     let file = &analyzed.compilation.files[place.file];
-    let range = text::range(file.text(), place.range, encoding);
-    json!({ "uri": workspace.address(file.path()), "range": reply::range(range) })
+    let uri = match library.module_of(place.file) {
+        Some(module) => match &workspace.library {
+            Some(folder) => uri::from_path(&host::library_file(folder, module)),
+            None => return Value::Null,
+        },
+        None => workspace.address(file.path()),
+    };
+    let range = text::range(file.text(), place.range, asked.encoding);
+    json!({ "uri": uri, "range": reply::range(range) })
 }
 
 /// What `textDocument/documentSymbol` answers: the declarations of the file as a tree.

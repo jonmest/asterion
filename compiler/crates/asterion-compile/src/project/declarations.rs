@@ -40,6 +40,19 @@ impl Resolution {
         all.map(|declared| (declared.item, &declared.signature))
     }
 
+    /// The signature of a declaration.
+    pub(crate) fn signature(&self, item: ItemId) -> Option<&Signature> {
+        let files = self.declared.iter();
+        let mut file = files.filter(|declared| {
+            declared
+                .first()
+                .is_some_and(|first| first.item.file == item.file)
+        });
+        let found =
+            file.find_map(|declared| declared.iter().find(|declared| declared.item == item));
+        found.map(|declared| &declared.signature)
+    }
+
     /// Replaces each name for several effects by its effects (EFF-37).
     pub(crate) fn expand(&mut self, names: &EffectNames) {
         for declared in self.declared.iter_mut().flatten() {

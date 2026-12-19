@@ -21,7 +21,9 @@ pub struct ModuleScope {
 }
 
 impl ModuleScope {
-    pub(crate) fn find(&self, name: Symbol) -> Option<Definition> {
+    /// What `name` stands for in the module, apart from the prelude.
+    #[must_use]
+    pub fn find(&self, name: Symbol) -> Option<Definition> {
         self.definitions.get(&name).copied()
     }
 
@@ -30,7 +32,9 @@ impl ModuleScope {
         self.owners.get(&name).map_or(&[], Vec::as_slice)
     }
 
-    pub(crate) fn names(&self) -> &[Symbol] {
+    /// All names that the module declares and imports, in the order in which they were added.
+    #[must_use]
+    pub fn names(&self) -> &[Symbol] {
         &self.names
     }
 }

@@ -1,6 +1,5 @@
 //! Where declarations are written, and how they look, for the language server.
 
-use asterion_resolve::PackageId;
 use asterion_span::{ItemId, Span, TextRange};
 use asterion_syntax::ast::AstNode;
 use asterion_syntax::{SyntaxKind, SyntaxNode, SyntaxToken};
@@ -13,8 +12,8 @@ const LINES: usize = 20;
 /// A declaration that code refers to.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Referred {
-    /// Where its name is written. `None` in the standard library, whose files the compiler brings
-    /// along and which have no place on the disk.
+    /// Where its name is written, also in the standard library, whose files the compiler brings
+    /// along: [`Library::module_of`](crate::Library::module_of) says which module such a file is.
     pub place: Option<Span>,
     /// The declaration as it is written: for a function the line up to its code, such as
     /// `pub fn view(model: Model) -> Unit does Page[Msg]`.
@@ -35,12 +34,11 @@ pub(crate) fn referred(file: &File, item: ItemId, member: Option<&str>) -> Optio
     let name = name_token(&node).map_or_else(|| trimmed(&node), |token| token.text_range());
     // What `deriving (Remote)` wrote is not in the file, and is found at `Remote` (PRG-20).
     let name = declaration.written_at().unwrap_or(name);
-    let place = (file.package != PackageId::LIBRARY).then_some(Span {
-        file: file.id,
-        range: name,
-    });
     Some(Referred {
-        place,
+        place: Some(Span {
+            file: file.id,
+            range: name,
+        }),
         header: header(&node),
         doc: doc(&node),
     })

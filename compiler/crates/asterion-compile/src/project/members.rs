@@ -1,0 +1,274 @@
+//! What can follow a dot (EXP-39, EXP-40): the public names of a module, the operations of an
+//! effect, the functions of a type, and the fields and functions of a value.
+
+use asterion_resolve::{
+    Definition, FunctionSignature, Implementation, ItemKind, Signature, SignatureKind,
+    TypeDefinition, TypeId, TypeRef,
+};
+use asterion_span::{FileId, ItemId, TextRange, TextSize};
+
+use crate::project::completion::{self, Asked, Candidate, CandidateKind, Found, Owner};
+
+/// Whether the functions of a type are those that it can be the first argument of, as for
+/// `value.name()`, or all of them, as for `Type.name()`.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Form {
+    Value,
+    Type,
+}
+
+/// What can follow `name.`, where `name` ends at `end` and is a module, a type, an effect, or a
+/// trait. `None` if it is something else, such as a variable.
+pub(crate) fn of_name(asked: &Asked<'_>, end: TextSize) -> Option<Vec<Candidate>> {
+    let before = asked.text.get(..usize::from(end))?;
+    let word = before
+        .rsplit(|character: char| !character.is_alphanumeric() && character != '_')
+        .next()?;
+    let start = before.len().checked_sub(word.len())?;
+    let is_part_of_path = before.get(..start).is_some_and(|text| text.ends_with('.'));
+    let range = TextRange::new(TextSize::try_from(start).ok()?, end);
+    if word.is_empty() || is_part_of_path || asked.is_variable(range) {
+        return None;
+    }
+    let symbol = asked.kept.symbols.find(word)?;
+    let definition = asked.with_names(|names| names.find(symbol)).flatten()?;
+    let found = match definition {
+        Definition::Module(file) => module(asked, file),
+        Definition::Type(item) => functions(asked, Owner::Named(item), Form::Type),
+        Definition::Primitive(primitive) => {
+            functions(asked, Owner::Primitive(primitive), Form::Type)
+        }
+        Definition::Array => functions(asked, Owner::Array, Form::Type),
+        Definition::Effect(item) => effect(asked, item),
+        Definition::Trait(item) => trait_functions(asked, item, Form::Type),
+        Definition::Function(_) | Definition::Const(_) | Definition::Error(_) => return None,
+    };
+    Some(found)
+}
+
+/// The fields of a value of a type, and the functions that can be called on it.
+pub(crate) fn of_value(asked: &Asked<'_>, owner: Owner) -> Vec<Candidate> {
+    let mut found = Found::default();
+    if let Owner::Named(item) = owner {
+        for field in fields(asked, item) {
+            found.add(field);
+        }
+    }
+    for function in functions(asked, owner, Form::Value) {
+        found.add(function);
+    }
+    found.all
+}
+
+/// The variants of a sum type that the file that asks can see.
+pub(crate) fn variants(asked: &Asked<'_>, item: ItemId) -> Vec<Candidate> {
+    let Some(declared) = asked.item(item) else {
+        return Vec::new();
+    };
+    let variants = declared.variants(asked.from).iter();
+    let variants = variants.map(|variant| {
+        let name = asked.text_of(*variant);
+        asked.candidate(item, Some(&name), CandidateKind::Variant)
+    });
+    variants.flatten().collect()
+}
+
+/// The declaration that a name in a module refers to, and what it is.
+pub(crate) fn declared(definition: Definition) -> Option<(ItemId, CandidateKind)> {
+    match definition {
+        Definition::Function(item) => Some((item, CandidateKind::Function)),
+        Definition::Const(item) => Some((item, CandidateKind::Value)),
+        Definition::Type(item) => Some((item, CandidateKind::Type)),
+        Definition::Trait(item) => Some((item, CandidateKind::Trait)),
+        Definition::Effect(item) => Some((item, CandidateKind::Effect)),
+        Definition::Module(_)
+        | Definition::Primitive(_)
+        | Definition::Array
+        | Definition::Error(_) => None,
+    }
+}
+
+/// The names of a module that the file that asks can use.
+fn module(asked: &Asked<'_>, file: FileId) -> Vec<Candidate> {
+    let items = asked.tree(file).items.iter();
+    let usable = items.filter(|item| {
+        completion::has_own_name(item) && item.visible_to(asked.from, &asked.kept.modules)
+    });
+    let candidates = usable.filter_map(|item| {
+        let kind = match &item.kind {
+            ItemKind::Function | ItemKind::ExternFunction(_) => CandidateKind::Function,
+            ItemKind::Const => CandidateKind::Value,
+            ItemKind::Type(..) => CandidateKind::Type,
+            ItemKind::Trait => CandidateKind::Trait,
+            ItemKind::Effect(_) | ItemKind::EffectAlias => CandidateKind::Effect,
+            ItemKind::TraitFunction | ItemKind::ImplFunction | ItemKind::Impl | ItemKind::Test => {
+                return None;
+            }
+        };
+        asked.candidate(item.id, None, kind)
+    });
+    candidates.collect()
+}
+
+/// The operations of an effect, and the functions that `deriving (Remote)` wrote for it.
+fn effect(asked: &Asked<'_>, effect: ItemId) -> Vec<Candidate> {
+    let mut found = Vec::new();
+    if let Some(ItemKind::Effect(operations)) = asked.item(effect).map(|item| &item.kind) {
+        for operation in operations {
+            let name = asked.text_of(*operation);
+            found.extend(asked.candidate(effect, Some(&name), CandidateKind::Operation));
+        }
+    }
+    let items = asked.tree(effect.file).items.iter();
+    let written = items.filter(|item| item.written_for == Some(effect));
+    for item in written {
+        found.extend(asked.candidate(item.id, None, CandidateKind::Function));
+    }
+    found
+}
+
+/// The fields of a record that the file that asks can see.
+fn fields(asked: &Asked<'_>, item: ItemId) -> Vec<Candidate> {
+    let is_open = asked
+        .item(item)
+        .is_some_and(|declared| declared.is_open_to(asked.from));
+    let Some(signature) = asked.signature(item).filter(|_| is_open) else {
+        return Vec::new();
+    };
+    let SignatureKind::Type(TypeDefinition::Record(fields), _) = &signature.kind else {
+        return Vec::new();
+    };
+    let fields = fields.iter().map(|field| {
+        let name = asked.text_of(field.name);
+        asked.candidate(item, Some(&name), CandidateKind::Field)
+    });
+    fields.flatten().collect()
+}
+
+/// The functions of the module of a type, and those of the traits that it implements and that
+/// the file that asks can name.
+fn functions(asked: &Asked<'_>, owner: Owner, form: Form) -> Vec<Candidate> {
+    let mut found = Found::default();
+    for module in [home(asked, owner), own_module(asked, owner)]
+        .into_iter()
+        .flatten()
+    {
+        let items = asked.tree(module).items.iter();
+        let usable = items.filter(|item| {
+            matches!(item.kind, ItemKind::Function | ItemKind::ExternFunction(_))
+                && item.written_for.is_none()
+                && item.visible_to(asked.from, &asked.kept.modules)
+        });
+        for item in usable {
+            let signature = asked.signature(item.id);
+            let fits = form == Form::Type || signature.is_some_and(|it| takes(it, owner));
+            if fits && let Some(candidate) = asked.candidate(item.id, None, CandidateKind::Function)
+            {
+                found.add(candidate);
+            }
+        }
+    }
+    for implemented in implemented(asked, owner) {
+        for function in trait_functions(asked, implemented, form) {
+            found.add(function);
+        }
+    }
+    found.all
+}
+
+/// The module that declares a type, or that has the functions of a built-in type (EXP-39).
+fn home(asked: &Asked<'_>, owner: Owner) -> Option<FileId> {
+    let modules = &asked.kept.modules;
+    match owner {
+        Owner::Named(item) => Some(item.file),
+        Owner::Primitive(primitive) => modules.find(&primitive.module()),
+        Owner::Array => modules.find("std/array"),
+    }
+}
+
+/// The module of its own that a type of the standard library has, such as `std/option` for
+/// `Option`, which the prelude declares.
+fn own_module(asked: &Asked<'_>, owner: Owner) -> Option<FileId> {
+    let Owner::Named(item) = owner else {
+        return None;
+    };
+    let modules = &asked.kept.modules;
+    if !modules.is_in_library(item.file) {
+        return None;
+    }
+    let name = asked.text_of(item.name).to_lowercase();
+    modules.find(&format!("std/{name}"))
+}
+
+/// Whether a function takes a value of the type as its first argument, or a value of any type.
+fn takes(signature: &Signature, owner: Owner) -> bool {
+    let SignatureKind::Function(FunctionSignature { parameters, .. }) = &signature.kind else {
+        return false;
+    };
+    let first = parameters.first();
+    first.is_some_and(|first| is_for(signature, first.ty, owner))
+}
+
+/// Whether a type in a signature is the type of the owner, or a type parameter.
+fn is_for(signature: &Signature, ty: TypeId, owner: Owner) -> bool {
+    match &signature.types[ty].content {
+        TypeRef::Named(item, _) => owner == Owner::Named(*item),
+        TypeRef::Primitive(primitive) => owner == Owner::Primitive(*primitive),
+        TypeRef::Array(_) => owner == Owner::Array,
+        TypeRef::Param(_) => true,
+        TypeRef::WithModes(_, inner) | TypeRef::Own(inner) => is_for(signature, *inner, owner),
+        TypeRef::Error(_)
+        | TypeRef::Associated(..)
+        | TypeRef::Chosen(..)
+        | TypeRef::Tuple(_)
+        | TypeRef::Function(_)
+        | TypeRef::Row(_) => false,
+    }
+}
+
+/// The traits that the type implements and that the file that asks can name, without
+/// implementations for every type.
+fn implemented(asked: &Asked<'_>, owner: Owner) -> Vec<ItemId> {
+    let mut traits = Vec::new();
+    for (_, signature) in asked.signatures() {
+        let SignatureKind::Impl(Implementation {
+            of: Ok(of), target, ..
+        }) = &signature.kind
+        else {
+            continue;
+        };
+        let is_for_type = !matches!(signature.types[*target].content, TypeRef::Param(_));
+        if is_for_type && is_for(signature, *target, owner) && !traits.contains(of) {
+            traits.push(*of);
+        }
+    }
+    let nameable = |of: &ItemId| {
+        let named = asked.with_names(|names| names.can_name_trait(*of, asked.from));
+        named.unwrap_or(false)
+    };
+    traits.retain(nameable);
+    traits
+}
+
+/// The functions of a trait: those that take `self` for a value, or all of them for a type.
+fn trait_functions(asked: &Asked<'_>, of: ItemId, form: Form) -> Vec<Candidate> {
+    let Some(SignatureKind::Trait(declared)) = asked.signature(of).map(|it| &it.kind) else {
+        return Vec::new();
+    };
+    let members = declared.members.iter().filter(|member| {
+        let signature = asked.signature(member.item).map(|it| &it.kind);
+        let Some(SignatureKind::Function(function)) = signature else {
+            return false;
+        };
+        let first = function.parameters.first();
+        let takes_self = first.is_some_and(|first| asked.text_of(first.name) == "self");
+        form == Form::Type || takes_self
+    });
+    let candidates = members.filter_map(|member| {
+        let mut candidate = asked.candidate(member.item, None, CandidateKind::Function)?;
+        // The function is named after its trait, as in `Eq.eq`.
+        candidate.label = asked.text_of(member.name);
+        Some(candidate)
+    });
+    candidates.collect()
+}
