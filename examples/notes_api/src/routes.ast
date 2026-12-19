@@ -1,9 +1,9 @@
 //! The real code behind the effect `Notes` of `notes_shared`, and the route that answers
 //! its calls. Paths, methods, status codes, and JSON are the work of `std/remote`.
 
-import notes_shared with NoteInput, NoteProblem, NoteView, Notes, Stats
-import std/async with Async
-import std/http with Http, Method, Request, Response
+import notes_shared with Change, NoteInput, NoteProblem, NoteView, Notes, Stats
+import std/async with Async, Channel, Publisher
+import std/http with Http, HttpParts, Method, Request, Response
 import std/remote
 import forms
 import importer
@@ -26,6 +26,54 @@ pub fn with_requests[T, E](body: fn() -> T does (Requests, E)) -> T does E {
       resume(count)
     }
     Requests.last() => resume(count)
+  }
+}
+
+/// The changes of the notes, which every page that is open listens to.
+pub effect Changes {
+  /// A channel that gets every change from now on, until it is closed.
+  fn subscribe() -> Channel[Change]
+}
+
+/// How many changes wait for a page that reads them slowly. A page that falls further behind is
+/// dropped: its stream ends, and it loads the list again when it listens again.
+fn waiting_changes() -> usize { 64 }
+
+fn current_stats() -> Stats does Store, Requests {
+  Stats { notes: Store.all().len(), requests: Requests.last() }
+}
+
+/// Runs `body` with every change of `Store` published to `changes`, and with `Changes` answered by
+/// subscriptions to it.
+pub fn publishing[T, E](
+  changes: Publisher[Change],
+  body: fn() -> T does (Store, Changes, E),
+) -> T does Store, Requests, Async, E {
+  let put = fn(note: Note) changes.publish(Put { note: forms.view(note), stats: current_stats() })
+  handle body() {
+    Store.all() => resume(Store.all())
+    Store.find(id) => resume(Store.find(id))
+    Store.create(title, text) => {
+      let note = Store.create(title, text)
+      put(note)
+      resume(note)
+    }
+    Store.create_many(items) => {
+      let notes = Store.create_many(items)
+      for note in notes { put(note) }
+      resume(notes)
+    }
+    Store.update(id, title, text) => {
+      let note = Store.update(id, title, text)
+      if let Some(changed) = note { put(changed) }
+      resume(note)
+    }
+    Store.remove(id) => {
+      let note = Store.remove(id)
+      if note.is_some() { changes.publish(Gone { id, stats: current_stats() }) }
+      resume(note)
+    }
+    Changes.subscribe() => resume(changes.subscribe(waiting_changes()))
   }
 }
 
@@ -64,7 +112,7 @@ fn listed(query: String) -> Array[NoteView] does Store {
 }
 
 /// Runs `body` with `Notes` done by the stored notes.
-pub fn serving[T, E](body: fn() -> T does (Notes, E)) -> T does Store, Requests, E {
+pub fn serving[T, E](body: fn() -> T does (Notes, E)) -> T does Store, Requests, Changes, E {
   handle body() {
     Notes.list(query) => resume(listed(query))
     Notes.add(input) => resume(
@@ -80,16 +128,18 @@ pub fn serving[T, E](body: fn() -> T does (Notes, E)) -> T does Store, Requests,
       },
     )
     Notes.remove(id) => resume(try found(id, Store.remove(id)))
-    Notes.stats() => resume(Stats { notes: Store.all().len(), requests: Requests.last() })
+    Notes.stats() => resume(current_stats())
+    Notes.changes() => resume(remote.stream(Changes.subscribe()))
   }
 }
 
 /// Answers one request, counting it as a request served. The calls of `Notes` go to
-/// `remote.answer`, which gives `None` for any other path, and the service answers those itself.
-pub fn route(request: Request) -> Response does Store, Requests, Http, Async {
+/// `remote.answer_in_parts`, which sends the changes as they come, and gives `None` for any other
+/// path, which the service answers itself.
+pub fn route(request: Request) -> Response does Store, Requests, Changes, Http, HttpParts, Async {
   let _ = Requests.next()
   let api = notes_shared.api()
-  match remote.answer(api, request, fn(call) serving { Notes.serve(call) }) {
+  match remote.answer_in_parts(api, request, fn(call) serving { Notes.serve(call) }) {
     Some(response) => response
     None => match http.path(request) {
       "/import" => importer.answer(request)

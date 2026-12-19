@@ -2433,6 +2433,78 @@ const $ = (() => {
     async_close: closeChannel,
   });
 
+  // part: publishers needs: channels, core, tasks
+  // Sending without waiting (EFF-23), and publishers (EFF-48), apart from the channels so that a
+  // program that does not use them does not grow.
+  const trySend = (channel, value) => {
+    if (channel.closed) return false;
+    const receiver = firstOf(channel.receivers);
+    if (receiver !== undefined) {
+      giveTo(channel, receiver, value);
+      return true;
+    }
+    if (channel.count < channel.capacity) {
+      pushBack(channel.values, value);
+      channel.count += 1;
+      return true;
+    }
+    return false;
+  };
+
+  // A publisher keeps the channels of its subscribers in the order in which they came, each with
+  // the function that drops it. The channels belong to the scope of the publisher, which drops
+  // them all when it ends, but they put nothing into the scope, so a subscriber that leaves keeps
+  // nothing there. A closed channel leaves the publisher at its next operation.
+  const asyncPublisher = (scope) => {
+    if (scope.closed) panic("the scope has already ended");
+    const publisher = { scope, subscribers: new Map() };
+    if (scope.finishers === null) scope.finishers = [];
+    scope.finishers.push(() => {
+      for (const drop of [...publisher.subscribers.values()]) drop();
+      publisher.subscribers.clear();
+    });
+    return publisher;
+  };
+
+  const leaveClosed = (publisher) => {
+    for (const channel of [...publisher.subscribers.keys()]) {
+      if (channel.closed) publisher.subscribers.delete(channel);
+    }
+  };
+
+  // `asyncChannel` reads only these three fields of a scope, and puts the function that drops the
+  // channel into `finishers`, which the publisher keeps instead.
+  const asyncSubscribe = (publisher, capacity) => {
+    leaveClosed(publisher);
+    const { scope } = publisher;
+    const own = { closed: scope.closed, scheduler: scope.scheduler, finishers: [] };
+    const channel = asyncChannel(own, capacity);
+    publisher.subscribers.set(channel, own.finishers[0]);
+    return channel;
+  };
+
+  // A subscriber without room is closed, so it learns that it missed a value.
+  const asyncPublish = (publisher, value) => {
+    for (const channel of [...publisher.subscribers.keys()]) {
+      if (!trySend(channel, value)) {
+        closeChannel(channel);
+        publisher.subscribers.delete(channel);
+      }
+    }
+  };
+
+  const asyncSubscribers = (publisher) => {
+    leaveClosed(publisher);
+    return publisher.subscribers.size;
+  };
+
+  Object.assign(exported, {
+    async_try_send: trySend,
+    async_publisher: asyncPublisher,
+    async_subscribe: asyncSubscribe,
+    async_publish: asyncPublish,
+    async_subscribers: asyncSubscribers,
+  });
   // part: catching needs: core
   // The message of the panic that ended `body`, as `Some`, or `None` if `body` came to its end. The
   // panic has passed everything inside of `body` as it passes a program, so no `defer` expression

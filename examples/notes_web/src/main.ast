@@ -32,5 +32,6 @@ fn started() -> (Model, Cmd[Msg]) does IO {
 fn main() -> Unit does IO, Http, Async {
   let (model, first) = started()
   let design = ui.query("design")
-  ui.run_page(model, first, app.update, fn(current) view.designed(design, current))
+  let view = fn(current) view.designed(design, current)
+  ui.run_page_subscribed(model, first, app.update, view, app.subscriptions)
 }

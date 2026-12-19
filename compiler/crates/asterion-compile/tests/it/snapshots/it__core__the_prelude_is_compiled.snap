@@ -2344,6 +2344,11 @@ fn send[T](#0 channel: Channel[T], #1 value: T) does (Async, Fail[Closed]) match
 }
 fn receive[T](#0 channel: Channel[T]) does Async async_receive(#0)
 fn close[T](#0 channel: Channel[T]) does Async async_close(#0)
+fn try_send[T](#0 channel: Channel[T], #1 value: T) does Async async_try_send(#0, #1)
+fn publisher[T, E](#0 scope: Scope[E]) does Async async_publisher(#0)
+fn subscribe[T](#0 publisher: Publisher[T], #1 capacity: usize) does Async async_subscribe(#0, #1)
+fn publish[T](#0 publisher: Publisher[T], #1 value: T) does Async async_publish(#0, #1)
+fn subscribers[T](#0 publisher: Publisher[T]) does Async async_subscribers(#0)
 fn impl Eq for Weekday.eq(#0 self: Weekday, #1 other: Weekday) match #0 {
   Monday{} => match #1 {
     Monday{} => true
@@ -3619,10 +3624,71 @@ fn impl Eq for Answer.eq(#0 self: Answer, #1 other: Answer) match #0 {
     Refusal{_0: #5 right_0: Json} => impl Eq for Json.eq(#4, #5)
     _ => false
   }
+  Values{_0: #6 left_0: Stream[Json]} => match #1 {
+    Values{_0: #7 right_0: Stream[Json]} => impl Eq for Stream[T].eq[Json](#6, #7)
+    _ => false
+  }
 }
 fn impl Debug for Answer.debug(#0 self: Answer) match #0 {
   Value{_0: #1 part_0: Json} => join("Value(", impl Debug for Json.debug(#1), ")")
   Refusal{_0: #2 part_0: Json} => join("Refusal(", impl Debug for Json.debug(#2), ")")
+  Values{_0: #3 part_0: Stream[Json]} => join("Values(", impl Debug for Stream[T].debug[Json](#3), ")")
+}
+fn impl Eq for Stream[T].eq[T](#0 self: Stream[T], #1 other: Stream[T]) match (#0, #1) {
+  (Read{source: Body{_0: #2 one: Stream}, decode: _}, Read{source: Body{_0: #3 two: Stream}, decode: _}) => i32.equal(number(#2), number(#3))
+  _ => false
+}
+fn impl Debug for Stream[T].debug[T](#0 self: Stream[T]) match #0 {
+  Read{source: Body{_0: #1 body: Stream}, decode: _} => join("Stream(response ", i32.text(number(#1)), ")")
+  _ => "Stream"
+}
+fn impl Eq for Event.eq(#0 self: Event, #1 other: Event) match #0 {
+  Answered{_0: #2 left_0: Response} => match #1 {
+    Answered{_0: #3 right_0: Response} => impl Eq for Response.eq(#2, #3)
+    _ => false
+  }
+  Data{_0: #4 left_0: String} => match #1 {
+    Data{_0: #5 right_0: String} => String.equal(#4, #5)
+    _ => false
+  }
+  End{} => match #1 {
+    End{} => true
+    _ => false
+  }
+  Broken{_0: #6 left_0: HttpError} => match #1 {
+    Broken{_0: #7 right_0: HttpError} => impl Eq for HttpError.eq(#6, #7)
+    _ => false
+  }
+}
+fn impl Debug for Event.debug(#0 self: Event) match #0 {
+  Answered{_0: #1 part_0: Response} => join("Answered(", impl Debug for Response.debug(#1), ")")
+  Data{_0: #2 part_0: String} => join("Data(", impl Debug for String.debug(#2), ")")
+  End{} => join("End")
+  Broken{_0: #3 part_0: HttpError} => join("Broken(", impl Debug for HttpError.debug(#3), ")")
+}
+fn impl Eq for Heard[T].eq[T: Eq](#0 self: Heard[T], #1 other: Heard[T]) match #0 {
+  Opened{} => match #1 {
+    Opened{} => true
+    _ => false
+  }
+  Next{_0: #2 left_0: T} => match #1 {
+    Next{_0: #3 right_0: T} => eq[T] by {#0}(#2, #3)
+    _ => false
+  }
+  Ended{} => match #1 {
+    Ended{} => true
+    _ => false
+  }
+  Lost{_0: #4 left_0: CallProblem} => match #1 {
+    Lost{_0: #5 right_0: CallProblem} => impl Eq for CallProblem.eq(#4, #5)
+    _ => false
+  }
+}
+fn impl Debug for Heard[T].debug[T: Debug](#0 self: Heard[T]) match #0 {
+  Opened{} => join("Opened")
+  Next{_0: #1 part_0: T} => join("Next(", debug[T] by {#0}(#1), ")")
+  Ended{} => join("Ended")
+  Lost{_0: #2 part_0: CallProblem} => join("Lost(", impl Debug for CallProblem.debug(#2), ")")
 }
 fn impl Eq for CallProblem.eq(#0 self: CallProblem, #1 other: CallProblem) match #0 {
   Unreachable{_0: #2 left_0: String} => match #1 {
@@ -3675,13 +3741,63 @@ fn decoded[T: Decode](#0 json: Json) does Fail[CallProblem] match try #1 handler
   Ok{_0: #2 value: T} => #2
   Err{_0: #3 error: DecodeError} => perform Fail[CallProblem].raise(CallProblem.Unreadable { _0: impl Display for DecodeError.display(#3) })
 }
+fn not_one() "the service gave a stream where the operation gives one value"
 fn value[T: Decode](#0 answer: Answer) does Fail[CallProblem] match #0 {
   Value{_0: #1 json: Json} => decoded[T] by {#0}(#1)
   Refusal{_0: _} => perform Fail[CallProblem].raise(CallProblem.Unreadable { _0: "the service refused an operation that cannot fail" })
+  Values{_0: _} => perform Fail[CallProblem].raise(CallProblem.Unreadable { _0: not_one() })
 }
 fn outcome[T: Decode, X: Decode](#0 answer: Answer) does Fail[CallProblem] match #0 {
   Value{_0: #1 json: Json} => Result[T, X].Ok { _0: decoded[T] by {#0}(#1) }
   Refusal{_0: #2 json: Json} => Result[T, X].Err { _0: decoded[X] by {#1}(#2) }
+  Values{_0: _} => perform Fail[CallProblem].raise(CallProblem.Unreadable { _0: not_one() })
+}
+fn stream[T](#0 channel: Channel[T]) Stream[T].Local { _0: #0 }
+fn reply_stream[T: Encode](#0 stream: Stream[T]) match #0 {
+  Local{_0: #1 channel: Channel[T]} => {
+    let #3 pull: fn() -> Option[Json] does Async = fn() does Async map[T, Json, ()](receive[T](#1), fn(#2 value: T) encode[T] by {#0}(#2))
+    Answer.Values { _0: Stream[Json].Read { source: Source.Pulled { pull: #3, stop: fn() does Async close[T](#1) }, decode: fn(#4 json: Json) Result[Json, String].Ok { _0: #4 } } }
+  }
+  Read{source: #5 source: Source, decode: #6 decode: fn(Json) -> Result[T, String]} => Answer.Values { _0: Stream[Json].Read { source: #5, decode: fn(#7 json: Json) map[T, Json, String, ()](#6(#7), fn(#8 value: T) encode[T] by {#0}(#8)) } }
+}
+fn values[T: Decode](#0 answer: Answer) does Fail[CallProblem] match #0 {
+  Values{_0: Read{source: #1 source: Source, decode: #2 decode: fn(Json) -> Result[Json, String]}} => {
+    let #8 read: fn(Json) -> Result[T, String] = fn(#3 json: Json) match #2(#3) {
+      Ok{_0: #4 inner: Json} => map_err[T, DecodeError, String, ()](try #5 handler: Fail[DecodeError] decode[T] by {#0}(#4) with #5, fn(#6 error: DecodeError) impl Display for DecodeError.display(#6))
+      Err{_0: #7 reason: String} => Result[T, String].Err { _0: #7 }
+    }
+    Stream[T].Read { source: #1, decode: #8 }
+  }
+  Values{_0: Local{_0: #9 channel: Channel[Json]}} => Stream[T].Read { source: Source.Pulled { pull: fn() does Async receive[Json](#9), stop: fn() does Async close[Json](#9) }, decode: fn(#10 json: Json) map_err[T, DecodeError, String, ()](try #11 handler: Fail[DecodeError] decode[T] by {#0}(#10) with #11, fn(#12 error: DecodeError) impl Display for DecodeError.display(#12)) }
+  (Value{_0: _} | Refusal{_0: _}) => perform Fail[CallProblem].raise(CallProblem.Unreadable { _0: "the service gave one value where the operation gives a stream" })
+}
+fn next[T](#0 stream: Stream[T]) does (Async, Http, Fail[CallProblem]) match #0 {
+  Local{_0: #1 channel: Channel[T]} => receive[T](#1)
+  Read{source: #2 source: Source, decode: #3 decode: fn(Json) -> Result[T, String]} => {
+    let #12 json: Option[Json] = match #2 {
+      Pulled{pull: #4 pull: fn() -> Option[Json] does Async, stop: _} => #4()
+      Body{_0: #5 body: Stream} => match try #6 handler: Fail[HttpError] next_event(#5) with #6 {
+        Ok{_0: None{}} => Option[Json].None { }
+        Ok{_0: Some{_0: #7 text: String}} => match try #8 handler: Fail[DecodeError] parse(#7) with #8 {
+          Ok{_0: #9 json: Json} => Option[Json].Some { _0: #9 }
+          Err{_0: #10 error: DecodeError} => perform Fail[CallProblem].raise(CallProblem.Unreadable { _0: impl Display for DecodeError.display(#10) })
+        }
+        Err{_0: #11 error: HttpError} => perform Fail[CallProblem].raise(CallProblem.Unreachable { _0: impl Display for HttpError.display(#11) })
+      }
+    }
+    match #12 {
+      None{} => Option[T].None { }
+      Some{_0: #13 json: Json} => match #3(#13) {
+        Ok{_0: #14 value: T} => Option[T].Some { _0: #14 }
+        Err{_0: #15 reason: String} => perform Fail[CallProblem].raise(CallProblem.Unreadable { _0: #15 })
+      }
+    }
+  }
+}
+fn close[T](#0 stream: Stream[T]) does (Async, Http) match #0 {
+  Local{_0: #1 channel: Channel[T]} => close[T](#1)
+  Read{source: Pulled{pull: _, stop: #2 stop: fn() -> Unit does Async}, decode: _} => #2()
+  Read{source: Body{_0: #3 body: Stream}, decode: _} => perform Http.close(#3)
 }
 fn snake(#0 name: String) {
   let mut #1 written: String = ""
@@ -3807,21 +3923,71 @@ fn call_of[C: Decode](#0 api: Api, #1 request: Request) match called[C] by {#0}(
   Some{_0: Ok{_0: #2 call: C}} => Option[C].Some { _0: #2 }
   (Some{_0: Err{_0: _}} | None{}) => Option[C].None { }
 }
-fn answer[C: Decode, E](#0 api: Api, #1 request: Request, #2 serve: fn(C) -> Answer does (E, Caller)) does E {
+fn respond[C: Decode, E](#0 api: Api, #1 request: Request, #2 serve: fn(C) -> Answer does (E, Caller)) does E {
   let #5 call: C = match called[C] by {#0}(#0, #1) {
-    None{} => return Option[Response].None { }
-    Some{_0: Err{_0: #3 refused: Response}} => return Option[Response].Some { _0: #3 }
+    None{} => return Option[Reply].None { }
+    Some{_0: Err{_0: #3 refused: Response}} => return Option[Reply].Some { _0: Reply.Whole { _0: versioned(#0, #3) } }
     Some{_0: Ok{_0: #4 call: C}} => #4
   }
-  let #11 response: Response = handle match #2(#5) with #7 {
-    Value{_0: #9 json: Json} => json_response(200u16, #9)
-    Refusal{_0: #10 json: Json} => json_response(422u16, #10)
+  let #12 reply: Reply = handle match #2(#5) with #7 {
+    Value{_0: #9 json: Json} => Reply.Whole { _0: json_response(200u16, #9) }
+    Refusal{_0: #10 json: Json} => Reply.Whole { _0: json_response(422u16, #10) }
+    Values{_0: #11 stream: Stream[Json]} => Reply.Events { _0: #11 }
   } {
     #7 handler: Caller
       header(#6 name: String) => resume(header[Request] by {impl HasHeaders for Request}(#1, #6))
-      deny(#8 reason: String) => problem(403u16, #8)
+      deny(#8 reason: String) => Reply.Whole { _0: problem(403u16, #8) }
   }
-  Option[Response].Some { _0: with_header[Response] by {impl HasHeaders for Response}(#11, "api-version", #0.version) }
+  match #12 {
+    Whole{_0: #13 response: Response} => Option[Reply].Some { _0: Reply.Whole { _0: versioned(#0, #13) } }
+    Events{_0: #14 stream: Stream[Json]} => Option[Reply].Some { _0: Reply.Events { _0: #14 } }
+  }
+}
+fn versioned(#0 api: Api, #1 response: Response) with_header[Response] by {impl HasHeaders for Response}(#1, "api-version", #0.version)
+fn answer[C: Decode, E](#0 api: Api, #1 request: Request, #2 serve: fn(C) -> Answer does (Caller, E)) does E match respond[C, E] by {#0}(#0, #1, #2) {
+  None{} => Option[Response].None { }
+  Some{_0: Whole{_0: #3 response: Response}} => Option[Response].Some { _0: #3 }
+  Some{_0: Events{_0: _}} => {
+    let #4 text: String = "the operation gives a stream, which the service sends with `remote.answer_in_parts`"
+    Option[Response].Some { _0: versioned(#0, problem(501u16, #4)) }
+  }
+}
+fn answer_in_parts[C: Decode, E](#0 api: Api, #1 request: Request, #2 serve: fn(C) -> Answer does (Caller, E)) does (E, Http, HttpParts, Async) match respond[C, E] by {#0}(#0, #1, #2) {
+  None{} => Option[Response].None { }
+  Some{_0: Whole{_0: #3 response: Response}} => Option[Response].Some { _0: #3 }
+  Some{_0: Events{_0: #4 stream: Stream[Json]}} => Option[Response].Some { _0: send_events(#0, #4) }
+}
+fn heartbeat() seconds(15i64)
+fn event_headers(#0 api: Api) Array[Header].of(Header { name: "content-type", value: "text/event-stream" }, Header { name: "cache-control", value: "no-cache" }, Header { name: "api-version", value: #0.version })
+fn event_text(#0 json: Json) join("data: ", to_text(#0), "\n\n")
+fn send_events(#0 api: Api, #1 stream: Stream[Json]) does (HttpParts, Http, Async) {
+  let #2 headers: Array[Header] = event_headers(#0)
+  let #5 sent: Result[Response, HttpError] = try #3 handler: Fail[HttpError] response_stream[(Http, Async)](200u16, #2, fn(#4 out: Writer) does (HttpParts, Fail[HttpError], Http, Async) {
+    defer close[Json](#1)
+    write_events(#4, #1)
+  }) with #3
+  unwrap_or[Response, HttpError](#5, Response { status: 200u16, headers: #2, body: Array[u8].of() })
+}
+fn write_events(#0 out: Writer, #1 stream: Stream[Json]) does (Async, Http, Fail[HttpError], HttpParts) {
+  let #2 beats: Bool = match #1 {
+    Read{source: Body{_0: _}, decode: _} => false
+    _ => true
+  }
+  loop0 match true {
+    true => {
+      let #5 next_value: Option[Result[Option[Json], CallProblem]] = match #2 {
+        true => timeout[Result[Option[Json], CallProblem], Http](heartbeat(), fn() does (Async, Http) try #3 handler: Fail[CallProblem] next[Json](#1) with #3)
+        false => Option[Result[Option[Json], CallProblem]].Some { _0: try #4 handler: Fail[CallProblem] next[Json](#1) with #4 }
+      }
+      match #5 {
+        None{} => write_text(#0, ":\n\n")
+        Some{_0: Ok{_0: Some{_0: #6 json: Json}}} => write_text(#0, event_text(#6))
+        Some{_0: Ok{_0: None{}}} => return ()
+        Some{_0: Err{_0: #7 problem: CallProblem}} => perform Fail[HttpError].raise(HttpError { url: "", problem: HttpProblem.NoAnswer { _0: impl Display for CallProblem.display(#7) } })
+      }
+    }
+    false => break loop0
+  }
 }
 fn problem_text(#0 parsed: Result[Json, String], #1 status: u16) match #0 {
   Ok{_0: #2 json: Json} => match field(#2, "problem") {
@@ -3851,9 +4017,92 @@ fn read(#0 api: Api, #1 response: Result[Response, HttpError]) {
     (#14 status: u16, #15 parsed: Result[Json, String]) => Result[Answer, CallProblem].Err { _0: CallProblem.Refused { status: #14, message: problem_text(#15, #14) } }
   }
 }
-fn send[C: Encode](#0 api: Api, #1 address: String, #2 call: C) does (Http, Fail[CallProblem]) match read(#0, try #3 handler: Fail[HttpError] send(request[C] by {#0}(#0, #1, #2)) with #3) {
-  Ok{_0: #4 value: Answer} => #4
-  Err{_0: #5 error: CallProblem} => perform Fail[CallProblem].raise(#5)
+fn opens_stream(#0 status: u16, #1 headers: Array[Header]) {
+  let #2 response: Response = Response { status: #0, headers: #1, body: Array[u8].of() }
+  let #3 kind: String = unwrap_or[String](header[Response] by {impl HasHeaders for Response}(#2, "content-type"), "")
+  match u16.equal(#0, 200u16) {
+    true => String.equal(to_lower(trim(unwrap_or[String](first[String](split(#3, ";")), ""))), "text/event-stream")
+    false => false
+  }
+}
+fn rest(#0 body: Stream) does (Http, Fail[HttpError]) {
+  let mut #1 parts: List[Array[u8]] = List[Array[u8]].of()
+  let mut #4 part: Array[u8] = match perform Http.read(#0, 65536usize) {
+    Ok{_0: #2 value: Array[u8]} => #2
+    Err{_0: #3 error: HttpError} => perform Fail[HttpError].raise(#3)
+  }
+  loop0 match usize.greater(len[u8](#4), 0usize) {
+    true => {
+      #1 = List[Array[u8]].of(#4).before(#1)
+      #4 = match perform Http.read(#0, 65536usize) {
+        Ok{_0: #5 value: Array[u8]} => #5
+        Err{_0: #6 error: HttpError} => perform Fail[HttpError].raise(#6)
+      }
+      ()
+    }
+    false => break loop0
+  }
+  flatten[u8](to_array[Array[u8]](reverse[Array[u8]](#1)))
+}
+fn next_event(#0 body: Stream) does (Http, Fail[HttpError]) {
+  let mut #1 data: List[String] = List[String].of()
+  let mut #2 line: List[u8] = List[u8].of()
+  loop0 match true {
+    true => {
+      let #6 byte: u8 = match first[u8](match perform Http.read(#0, 1usize) {
+        Ok{_0: #3 value: Array[u8]} => #3
+        Err{_0: #4 error: HttpError} => perform Fail[HttpError].raise(#4)
+      }) {
+        Some{_0: #5 byte: u8} => #5
+        None{} => return Option[String].None { }
+      }
+      match u8.not_equal(#6, 10u8) {
+        true => {
+          #2 = List[u8].of(#6).before(#2)
+          continue loop0
+        }
+        false => ()
+      }
+      let #7 text: String = unwrap_or[String](from_bytes(to_array[u8](reverse[u8](#2))), "")
+      let #8 text: String = unwrap_or[String](strip_suffix(#7, "\r"), #7)
+      #2 = List[u8].of()
+      match is_empty(#8) {
+        true => match not(is_empty[String](#1)) {
+          true => return Option[String].Some { _0: join(to_array[String](reverse[String](#1)), "\n") }
+          false => ()
+        }
+        false => match strip_prefix(#8, "data:") {
+          Some{_0: #9 value: String} => {
+            #1 = List[String].of(unwrap_or[String](strip_prefix(#9, " "), #9)).before(#1)
+            ()
+          }
+          _ => ()
+        }
+      }
+    }
+    false => break loop0
+  }
+  Option[String].None { }
+}
+fn send[C: Encode](#0 api: Api, #1 address: String, #2 call: C) does (Http, Fail[CallProblem]) {
+  let #8 body: Stream = match try #3 handler: Fail[HttpError] match perform Http.open(request[C] by {#0}(#0, #1, #2)) {
+    Ok{_0: #4 value: Stream} => #4
+    Err{_0: #5 error: HttpError} => perform Fail[HttpError].raise(#5) with #3
+  } {
+    Ok{_0: #6 body: Stream} => #6
+    Err{_0: #7 error: HttpError} => return perform Fail[CallProblem].raise(CallProblem.Unreachable { _0: impl Display for HttpError.display(#7) })
+  }
+  match opens_stream(status(#8), headers(#8)) {
+    true => return Answer.Values { _0: Stream[Json].Read { source: Source.Body { _0: #8 }, decode: fn(#9 json: Json) Result[Json, String].Ok { _0: #9 } } }
+    false => ()
+  }
+  let #11 whole: Result[Array[u8], HttpError] = try #10 handler: Fail[HttpError] rest(#8) with #10
+  let #13 response: Result[Response, HttpError] = map[Array[u8], Response, HttpError, ()](#11, fn(#12 bytes: Array[u8]) Response { status: status(#8), headers: headers(#8), body: #12 })
+  perform Http.close(#8)
+  match read(#0, #13) {
+    Ok{_0: #14 value: Answer} => #14
+    Err{_0: #15 error: CallProblem} => perform Fail[CallProblem].raise(#15)
+  }
 }
 fn exchange[C: Encode, T, R, Msg](#0 api: Api, #1 through: fn(fn(C) -> Answer does (Fail[CallProblem], Fail[Sent[C]]), fn() -> T does R) -> T does (Fail[CallProblem], Fail[Sent[C]]), #2 body: fn() -> T does R, #3 message: fn(Result[T, CallProblem]) -> Msg) {
   let #7 found: Result[Result[T, CallProblem], Sent[C]] = try #4 handler: Fail[Sent[C]] try #5 handler: Fail[CallProblem] #1(fn(#6 call: C) does (Fail[CallProblem], Fail[Sent[C]]) perform Fail[Sent[C]].raise(Sent[C] { call: #6 }), #2) with #5, #4
@@ -3881,6 +4130,128 @@ fn exchange[C: Encode, T, R, Msg](#0 api: Api, #1 through: fn(fn(C) -> Answer do
   }
   (request[C] by {#0}(#0, "", #9), #19)
 }
+fn listen[C: Encode, T, R, Msg](#0 api: Api, #1 through: fn(fn(C) -> Answer does (Fail[CallProblem], Fail[Sent[C]]), fn() -> Stream[T] does R) -> Stream[T] does (Fail[CallProblem], Fail[Sent[C]]), #2 body: fn() -> Stream[T] does R, #3 message: fn(Heard[T]) -> Msg) {
+  let #7 found: Result[Result[Stream[T], CallProblem], Sent[C]] = try #4 handler: Fail[Sent[C]] try #5 handler: Fail[CallProblem] #1(fn(#6 call: C) does (Fail[CallProblem], Fail[Sent[C]]) perform Fail[Sent[C]].raise(Sent[C] { call: #6 }), #2) with #5, #4
+  let #9 call: C = match #7 {
+    Err{_0: #8 sent: Sent[C]} => #8.call
+    Ok{_0: _} => panic("the body of `listen` makes no call")
+  }
+  let #11 nothing: Stream[Json] = Stream[Json].Read { source: Source.Pulled { pull: fn() does Async Option[Json].None { }, stop: fn() does Async () }, decode: fn(#10 json: Json) Result[Json, String].Ok { _0: #10 } }
+  let #15 replayed: Result[Result[Stream[T], CallProblem], Sent[C]] = try #12 handler: Fail[Sent[C]] try #13 handler: Fail[CallProblem] #1(fn(#14 value: C) does (Fail[CallProblem], Fail[Sent[C]]) Answer.Values { _0: #11 }, #2) with #13, #12
+  let #18 decode: fn(Json) -> Result[T, String] = fn(#16 json: Json) match #15 {
+    Ok{_0: Ok{_0: Read{source: _, decode: #17 decode: fn(Json) -> Result[T, String]}}} => #17(#16)
+    _ => Result[T, String].Err { _0: "the body of `listen` does not give the stream of its call" }
+  }
+  (request[C] by {#0}(#0, "", #9), fn(#19 event: Event) #3(heard[T](#0, #18, #19)))
+}
+fn heard[T](#0 api: Api, #1 decode: fn(Json) -> Result[T, String], #2 event: Event) match #2 {
+  Answered{_0: #3 response: Response} => match opens_stream(#3.status, #3.headers) {
+    true => Heard[T].Opened { }
+    false => match read(#0, Result[Response, HttpError].Ok { _0: #3 }) {
+      Err{_0: #4 problem: CallProblem} => Heard[T].Lost { _0: #4 }
+      Ok{_0: _} => Heard[T].Lost { _0: CallProblem.Unreadable { _0: "the service gave one value where the operation gives a stream" } }
+    }
+  }
+  Data{_0: #5 text: String} => {
+    let #8 parsed: Result[Json, String] = map_err[Json, DecodeError, String, ()](try #6 handler: Fail[DecodeError] parse(#5) with #6, fn(#7 error: DecodeError) impl Display for DecodeError.display(#7))
+    match and_then[Json, T, String, ()](#8, #1) {
+      Ok{_0: #9 value: T} => Heard[T].Next { _0: #9 }
+      Err{_0: #10 reason: String} => Heard[T].Lost { _0: CallProblem.Unreadable { _0: #10 } }
+    }
+  }
+  End{} => Heard[T].Ended { }
+  Broken{_0: #11 error: HttpError} => Heard[T].Lost { _0: CallProblem.Unreachable { _0: impl Display for HttpError.display(#11) } }
+}
+fn follow[E](#0 request: Request, #1 each: fn(Event) -> Unit does E) does (Http, E) {
+  let #7 body: Stream = match try #2 handler: Fail[HttpError] match perform Http.open(#0) {
+    Ok{_0: #3 value: Stream} => #3
+    Err{_0: #4 error: HttpError} => perform Fail[HttpError].raise(#4) with #2
+  } {
+    Ok{_0: #5 body: Stream} => #5
+    Err{_0: #6 error: HttpError} => return #1(Event.Broken { _0: #6 })
+  }
+  defer perform Http.close(#7)
+  let #8 status: u16 = status(#7)
+  let #9 headers: Array[Header] = headers(#7)
+  match not(opens_stream(#8, #9)) {
+    true => {
+      match try #10 handler: Fail[HttpError] rest(#7) with #10 {
+        Ok{_0: #11 bytes: Array[u8]} => #1(Event.Answered { _0: Response { status: #8, headers: #9, body: #11 } })
+        Err{_0: #12 error: HttpError} => #1(Event.Broken { _0: #12 })
+      }
+      return ()
+    }
+    false => ()
+  }
+  #1(Event.Answered { _0: Response { status: #8, headers: #9, body: Array[u8].of() } })
+  loop0 match true {
+    true => match try #13 handler: Fail[HttpError] next_event(#7) with #13 {
+      Ok{_0: Some{_0: #14 text: String}} => #1(Event.Data { _0: #14 })
+      Ok{_0: None{}} => return #1(Event.End { })
+      Err{_0: #15 error: HttpError} => return #1(Event.Broken { _0: #15 })
+    }
+    false => break loop0
+  }
+}
+fn pull_here(#0 stream: Stream[Json]) does Async match #0 {
+  Local{_0: #1 channel: Channel[Json]} => receive[Json](#1)
+  Read{source: Pulled{pull: #2 pull: fn() -> Option[Json] does Async, stop: _}, decode: #3 decode: fn(Json) -> Result[Json, String]} => and_then[Json, Json, ()](#2(), fn(#4 json: Json) ok[Json, String](#3(#4)))
+  Read{source: Body{_0: _}, decode: _} => Option[Json].None { }
+}
+fn with_api[C: Decode, T, E](#0 api: Api, #1 serve: fn(C) -> Answer does (E, Caller), #2 body: fn() -> T does (E, Http)) does (E, Async) {
+  let mut #3 open: Array[Open] = Array[Open].of()
+  let mut #4 count: i32 = 0i32
+  handle #2() with #10 {
+    #10 handler: Http
+      open(#5 request: Request) => {
+        #4 = i32.add(#4, 1i32)
+        let (#8 head: Response, #9 events: Option[Stream[Json]]) = match respond[C, E] by {#0}(#0, #5, #1) {
+          None{} => (problem(404u16, "there is no such call"), Option[Stream[Json]].None { })
+          Some{_0: Whole{_0: #6 response: Response}} => (#6, Option[Stream[Json]].None { })
+          Some{_0: Events{_0: #7 stream: Stream[Json]}} => (Response { status: 200u16, headers: event_headers(#0), body: Array[u8].of() }, Option[Stream[Json]].Some { _0: #7 })
+        }
+        #3 = array_push_owned(#3, Open { number: #4, bytes: #8.body, events: #9 })
+        resume(Result[Stream, HttpError].Ok { _0: stream(#4, #8.status, #8.headers) })
+      }
+      read(#11 stream: Stream, #12 wanted: usize) => {
+        let #13 number: i32 = number(#11)
+        let #16 entry: Open = match find[Open, ()](#3, fn(#14 entry: Open) i32.equal(#14.number, #13)) {
+          Some{_0: #15 entry: Open} => #15
+          None{} => panic("the stream was closed")
+        }
+        let #19 bytes: Array[u8] = match (is_empty[u8](#16.bytes), #16.events) {
+          (true, Some{_0: #17 events: Stream[Json]}) => match pull_here(#17) {
+            Some{_0: #18 json: Json} => to_bytes(event_text(#18))
+            None{} => Array[u8].of()
+          }
+          _ => #16.bytes
+        }
+        #3 = map[Open, Open, ()](#3, fn(#20 other: Open) match i32.equal(#20.number, #13) {
+          true => Open { bytes: skip[u8](#19, #12), number: #20.number, events: #20.events }
+          false => #20
+        })
+        resume(Result[Array[u8], HttpError].Ok { _0: take[u8](#19, #12) })
+      }
+      close(#21 stream: Stream) => {
+        let #22 number: i32 = number(#21)
+        match position[Open, ()](#3, fn(#23 entry: Open) i32.equal(#23.number, #22)) {
+          None{} => panic("the stream was closed")
+          Some{_0: #24 at: usize} => {
+            match array_element(#3, #24).events {
+              Some{_0: #25 events: Stream[Json]} => match #25 {
+                Local{_0: #26 channel: Channel[Json]} => close[Json](#26)
+                Read{source: Pulled{pull: _, stop: #27 stop: fn() -> Unit does Async}, decode: _} => #27()
+                Read{source: Body{_0: _}, decode: _} => ()
+              }
+              None{} => ()
+            }
+            #3 = filter[Open, ()](#3, fn(#28 entry: Open) i32.not_equal(#28.number, #22))
+            resume(())
+          }
+        }
+      }
+  }
+}
 fn with_service[T, E](#0 route: fn(Request) -> Response does E, #1 body: fn() -> T does (E, Http)) does E {
   let mut #2 waiting: Array[Waiting] = Array[Waiting].of()
   handle #1() with #6 {
@@ -3888,20 +4259,17 @@ fn with_service[T, E](#0 route: fn(Request) -> Response does E, #1 body: fn() ->
       open(#3 request: Request) => {
         let #4 response: Response = #0(#3)
         let #5 stream: i32 = i32.add(unwrap_or[i32](try_to_i32(len[Waiting](#2)), 0i32), 1i32)
-        #2 = array_push_owned(#2, Waiting { stream: #5, bytes: #4.body, is_read: false })
+        #2 = array_push_owned(#2, Waiting { stream: #5, bytes: #4.body })
         resume(Result[Stream, HttpError].Ok { _0: stream(#5, #4.status, #4.headers) })
       }
-      read(#7 stream: Stream, #8 value: usize) => {
+      read(#7 stream: Stream, #8 count: usize) => {
         let #9 number: i32 = number(#7)
         match position[Waiting, ()](#2, fn(#10 entry: Waiting) i32.equal(#10.stream, #9)) {
           None{} => resume(Result[Array[u8], HttpError].Ok { _0: Array[u8].of() })
           Some{_0: #11 position: usize} => {
             let #12 entry: Waiting = array_element(#2, #11)
-            #2 = array_with_owned(#2, #11, Waiting { is_read: true, stream: #12.stream, bytes: #12.bytes })
-            resume(Result[Array[u8], HttpError].Ok { _0: match #12.is_read {
-              true => Array[u8].of()
-              false => #12.bytes
-            } })
+            #2 = array_with_owned(#2, #11, Waiting { bytes: skip[u8](#12.bytes, #8), stream: #12.stream })
+            resume(Result[Array[u8], HttpError].Ok { _0: take[u8](#12.bytes, #8) })
           }
         }
       }
@@ -7373,6 +7741,24 @@ impl Eq for Answer {
 }
 impl Debug for Answer {
   debug = impl Debug for Answer.debug
+}
+impl Eq for Stream[T][T] {
+  eq = impl Eq for Stream[T].eq[T]
+}
+impl Debug for Stream[T][T] {
+  debug = impl Debug for Stream[T].debug[T]
+}
+impl Eq for Event {
+  eq = impl Eq for Event.eq
+}
+impl Debug for Event {
+  debug = impl Debug for Event.debug
+}
+impl Eq for Heard[T][T: Eq] {
+  eq = impl Eq for Heard[T].eq[T] by {#0}
+}
+impl Debug for Heard[T][T: Debug] {
+  debug = impl Debug for Heard[T].debug[T] by {#0}
 }
 impl Eq for CallProblem {
   eq = impl Eq for CallProblem.eq

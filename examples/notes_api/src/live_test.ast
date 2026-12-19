@@ -1,0 +1,113 @@
+//! Tests of the live list: the service publishes every change of the notes, and a page that
+//! listens sees the changes that another page makes, all in one process without a network.
+
+import notes_shared with Change, NoteInput, NoteView, Notes, Stats, api
+import notes_web/app with Model, Msg
+import std/async with Async, Channel, Publisher
+import std/clock with Clock, from_unix_millis
+import std/http with Http
+import std/remote
+import routes with Changes, Requests
+import storage with Store
+import ui
+
+fn with_clock[T, E](body: fn() -> T does (Clock, E)) -> T does E {
+  handle body() {
+    Clock.now() => resume(from_unix_millis(1000))
+  }
+}
+
+/// Runs `body` with the service's notes in memory and its changes published to `changes`.
+fn with_live[T](body: fn(Publisher[Change]) -> T does (Store, Requests, Changes, Async)) -> T {
+  with_clock {
+    async.simulate {
+      storage.with_memory_notes([]) {
+        routes.with_requests {
+          async.scope(fn(scope) {
+            let changes: Publisher[Change] = scope.publisher()
+            routes.publishing(changes) { body(changes) }
+          })
+        }
+      }
+    }
+  }
+}
+
+fn view(id: i32, title: String, text: String) -> NoteView {
+  NoteView { id, title, text, created_ms: 1000.0 }
+}
+
+fn all(changes: Channel[Change]) -> Array[Change] does Async {
+  changes.close()
+  let mut got: Array[Change] = []
+  while let Some(change) = changes.receive() { got = got.push(change) }
+  got
+}
+
+test "every change of the notes is published, with the stats after it" {
+  let published = with_live(fn(_) {
+    let mine = Changes.subscribe()
+    routes.serving {
+      let _ = try Notes.add(NoteInput { title: "Tea", text: "green" })
+      let _ = try Notes.change(1, NoteInput { title: "Tea", text: "black" })
+      let _ = try Notes.add(NoteInput { title: " ", text: "refused, so not published" })
+      let _ = try Notes.remove(1)
+      let _ = try Notes.remove(1)
+    }
+    all(mine)
+  })
+  assert(
+    published
+      == [
+        Put { note: view(1, "Tea", "green"), stats: Stats { notes: 1, requests: 0 } },
+        Put { note: view(1, "Tea", "black"), stats: Stats { notes: 1, requests: 0 } },
+        Gone { id: 1, stats: Stats { notes: 0, requests: 0 } },
+      ],
+  )
+}
+
+type Done = | Done
+
+/// The model after `message`, and after the messages that its commands give.
+fn after(model: Model, message: Msg) -> Model does Http, Async {
+  ui.play(model, [message], app.update)
+}
+
+fn titles(model: Model) -> Array[String] {
+  match model.notes {
+    Shown(notes) => notes.map(fn(note) note.title)
+    _ => []
+  }
+}
+
+test "a note added on one page appears on another that listens, and goes when it is deleted" {
+  let left = with_live(fn(changes) {
+    remote.with_api(api(), fn(call) routes.serving { Notes.serve(call) }) {
+      let _ = try async.scope(fn(scope) {
+        let heard: Channel[Msg] = scope.channel(16)
+        let (first, _) = app.start()
+        let listening = match app.subscriptions(first).first() {
+          Some(sub) => sub
+          None => panic("the page does not listen")
+        }
+        scope.start { ui.follow(listening, fn(message) { let _ = heard.try_send(message) }) }
+        let mut seen = first
+        let next_message = fn() heard.receive().expect("a message from the stream")
+        seen = after(seen, next_message())
+        assert(seen.notes == Shown([]))
+        assert(changes.subscribers() == 1)
+        let (other, _) = app.start()
+        let added = ui.play(other, [DraftTitle("Cake"), DraftText("lemon"), Add], app.update)
+        seen = after(seen, next_message())
+        assert(titles(seen) == ["Cake"] && seen.stats.map(fn(stats) stats.notes) == Some(1))
+        let _ = ui.play(added, [AskDelete(1), Delete(1)], app.update)
+        seen = after(seen, next_message())
+        assert(titles(seen).is_empty() && seen.stats.map(fn(stats) stats.notes) == Some(0))
+        Fail.raise(Done)
+      })
+      // The page went away: its stream was closed, and so was its subscription.
+      changes.subscribers()
+    }
+  })
+  assert(left == 0)
+}

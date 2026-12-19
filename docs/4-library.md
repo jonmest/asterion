@@ -265,6 +265,7 @@ Waiting and running tasks without using the processor.
 - `Task[T]`, an opaque type. A task whose result has type `T`.
 - `Lock`, an opaque type. A lock that lets only one task at a time run code under it.
 - `Channel[T]`, an opaque type. A line of values of type `T` that tasks send each other, made for a scope.
+- `Publisher[T]`, an opaque type. Values that go to every task that subscribed, each through a channel of its own, made for a scope.
 
 ```ml
 /// Waiting for a timer.
@@ -328,6 +329,24 @@ fn receive[T](channel: Channel[T]) -> Option[T] does Async
 
 /// Closes `channel`: no value can be sent any more, and the values in it can still be received.
 fn close[T](channel: Channel[T]) -> Unit does Async
+
+/// Puts `value` into `channel` if a task waits for it or there is room, and never waits. Gives
+/// whether the value went in: `false` if the channel is full or closed.
+fn try_send[T](channel: Channel[T], value: T) -> Bool does Async
+
+/// Makes a publisher in `scope`. When the scope ends, the channels of its subscribers are closed.
+fn publisher[T, E](scope: local Scope[E]) -> Publisher[T] does Async
+
+/// A channel in which up to `capacity` of the values that `publisher` publishes from now on wait.
+/// Closing it ends the subscription.
+fn subscribe[T](publisher: Publisher[T], capacity: usize) -> Channel[T] does Async
+
+/// Puts `value` into the channel of every subscriber, and never waits. A subscriber whose channel
+/// is full is dropped: its channel is closed, so it gets the values in it and then `None`.
+fn publish[T](publisher: Publisher[T], value: T) -> Unit does Async
+
+/// The number of subscribers whose channels are open.
+fn subscribers[T](publisher: Publisher[T]) -> usize does Async
 ```
 
 ## `std/char`
@@ -812,7 +831,7 @@ pub effect IO {}
 ## `std/http`
 Requests to web servers, and web servers that answer them.
 
-- `Stream`, an opaque type. An answer whose body is read in parts. `Http.close` ends its use.
+- `Stream`, an opaque type. An answer whose body is read in parts. `Http.close` ends its use. Traits: `Eq`, `Debug`.
 - `Server`, an opaque type. A web server that waits for requests. `HttpServer.stop` ends its use.
 - `Asked`, an opaque type. A request that waits to be answered.
 - `Writer`, an opaque type. A body that is sent in parts. `HttpParts.stop` ends its use.
@@ -1975,6 +1994,8 @@ fn text(length: usize, characters: local String) -> String does Random
 ## `std/remote`
 Calls to the operations of an effect from another program, over HTTP with JSON (PRG-20).  The effect is the API. A package that both programs use declares it, a sum type with one variant for each operation, a handler that turns each operation into a call, and a function that turns a call back into the operation. This module does the rest: the requests, the answers, and the problems of the way between the two programs.
 
+- `Stream[T]`, an opaque type. Values of type `T` that come one after another, the result of an operation that gives many values over time (PRG-24). The service makes one from a channel with `stream`, and the caller reads it with `next`. Traits: `Eq`, `Debug`.
+
 ```ml
 /// Where a service answers the calls of an API, and the version of the API. Both programs use the
 /// same value, from the package that declares the effect.
@@ -1986,11 +2007,40 @@ pub type Api = {
 } deriving (Eq, Debug)
 // Traits: Eq, Debug
 
-/// What the code of the service gave for one call: the result of the operation, or the failure
-/// that its type declares (EFF-44).
+/// What the code of the service gave for one call: the result of the operation, the failure that
+/// its type declares (EFF-44), or the values of an operation that gives a `Stream` (PRG-24).
 pub type Answer =
   | Value(Json)
   | Refusal(Json)
+  | Values(Stream[Json])
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// What a page heard on a stream that it opened, as `follow` reads it and `listen` turns it into a
+/// message.
+pub type Event =
+  /// The service answered: with status 200 and `text/event-stream` the stream is open, and
+  /// otherwise this is the whole answer that refused the call.
+  | Answered(Response)
+  /// The data of the next event, which is one value in JSON.
+  | Data(String)
+  /// The service ended the stream.
+  | End
+  /// The request failed, or the connection broke.
+  | Broken(HttpError)
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// What a page learns about a stream that it listens to.
+pub type Heard[T] =
+  /// The service took the call. What happens from now on comes through the stream.
+  | Opened
+  /// The next value.
+  | Next(T)
+  /// The service ended the stream.
+  | Ended
+  /// The stream did not open, or it broke. Nothing more comes.
+  | Lost(CallProblem)
   deriving (Eq, Debug)
 // Traits: Eq, Debug
 
@@ -2036,6 +2086,26 @@ fn value[T: Decode](answer: Answer) -> T does Fail[CallProblem]
 /// The result or the failure in the answer to an operation that can fail.
 fn outcome[T: Decode, X: Decode](answer: Answer) -> Result[T, X] does Fail[CallProblem]
 
+/// The stream of the values of a channel, for the handler of an operation that gives a `Stream`.
+/// The stream ends when the channel is closed and empty. When the caller goes away, the channel is
+/// closed, so a task that sends to it gets `Closed`, and a subscription of a `Publisher` ends.
+fn stream[T](channel: Channel[T]) -> Stream[T]
+
+/// The answer with the values of `stream`, for an operation that gives a `Stream`.
+fn reply_stream[T: Encode](stream: Stream[T]) -> Answer
+
+/// The stream in the answer to an operation that gives a `Stream`.
+fn values[T: Decode](answer: Answer) -> Stream[T] does Fail[CallProblem]
+
+/// The next value of `stream`, after waiting for it, or `None` once the service has ended the
+/// stream. Raises `Unreachable` when the connection breaks, and `Unreadable` for a value that is
+/// not one of the stream.
+fn next[T](stream: Stream[T]) -> Option[T] does Http, Async, Fail[CallProblem]
+
+/// Ends the use of `stream` before its end, so the service sees the caller go away. Using it
+/// afterwards, or closing it twice, is a panic for a stream of a response.
+fn close[T](stream: Stream[T]) -> Unit does Http, Async
+
 /// The request for `call` to the service at `address`: `POST <address><path>/<operation>` with the
 /// arguments as a JSON object. `address` is empty for a page that calls the service it came from.
 fn request[C: Encode](api: Api, address: String, call: C) -> Request
@@ -2045,17 +2115,27 @@ fn call_of[C: Decode](api: Api, request: Request) -> Option[C]
 
 /// Answers `request` if its path is one of `api`: reads the call, gives it to `serve` with
 /// `Caller` handled for this request, and writes what it gave. `None` for another path, so that
-/// the service can answer the request in another way.
+/// the service can answer the request in another way. A stream cannot be written without
+/// `HttpParts`, so a call of an operation that gives one gets 501, and `answer_in_parts` answers it.
 fn answer[C: Decode, E](
   api: Api,
   request: Request,
   serve: fn(C) -> Answer does (Caller, E),
 ) -> Option[Response] does E
 
+/// `answer` for a service whose API has operations that give a `Stream`: the values of such a call
+/// are sent one after another, as the events of one long response (PRG-24).
+fn answer_in_parts[C: Decode, E](
+  api: Api,
+  request: Request,
+  serve: fn(C) -> Answer does (Caller, E),
+) -> Option[Response] does Http, HttpParts, Async, E
+
 /// What the response of the service to a call says, or why the caller cannot use it.
 fn read(api: Api, response: Result[Response, HttpError]) -> Result[Answer, CallProblem]
 
-/// Sends `call` to the service at `address`, and gives its answer.
+/// Sends `call` to the service at `address`, and gives its answer. For an operation that gives a
+/// `Stream`, the answer has the stream, whose values are read as they come.
 fn send[C: Encode](api: Api, address: String, call: C) -> Answer does Http, Fail[CallProblem]
 
 /// The request for the one call that `body` makes, and the function that makes a message of its
@@ -2073,6 +2153,38 @@ fn exchange[C: Encode, T, R, Msg](
   body: kept fn() -> T does R,
   message: kept fn(Result[T, CallProblem]) -> Msg,
 ) -> (Request, fn(Result[Response, HttpError]) -> Msg)
+
+/// The request for the stream that `body` asks for, and the function that makes a message of each
+/// thing that a page hears on it, for a page whose `update` gives back what it wants as values.
+/// `through` is the handler of the API that turns an operation into a call. `follow` reads the
+/// stream and gives what it hears to the function.
+///
+/// `body` runs once to find the call, which stops it, and once more to learn how a value of the
+/// stream is read. A body that makes no call is a panic.
+fn listen[C: Encode, T, R, Msg](
+  api: Api,
+  through: kept fn(
+    fn(C) -> Answer does (Fail[CallProblem], Fail[Sent[C]]),
+    fn() -> Stream[T] does R,
+  ) -> Stream[T] does (Fail[CallProblem], Fail[Sent[C]]),
+  body: kept fn() -> Stream[T] does R,
+  message: kept fn(Heard[T]) -> Msg,
+) -> (Request, fn(Event) -> Msg)
+
+/// Sends `request`, and gives `each` what comes back, until the stream ends or breaks: first the
+/// answer, then the data of each event, then `End` or `Broken`. An answer that does not open a
+/// stream is given whole, and nothing comes after it.
+fn follow[E](request: Request, each: fn(Event) -> Unit does E) -> Unit does Http, E
+
+/// Runs `body` with `Http` answered by `serve` in this process, as `answer_in_parts` answers the
+/// calls of `api` over HTTP, with the values of a stream as they come. A request that is not a
+/// call of `api` gets 404. Closing the stream of a response that sends values ends that stream on
+/// the side of the service too.
+fn with_api[C: Decode, T, E](
+  api: Api,
+  serve: fn(C) -> Answer does (Caller, E),
+  body: fn() -> T does (Http, E),
+) -> T does Async, E
 
 /// Runs `body` with `Http` answered by `route` in this process, as a test that runs a caller
 /// against the real code of the service does. Every request reaches `route`, whatever its address.

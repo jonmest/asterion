@@ -52,6 +52,7 @@ fn with_notes[T, E](notes: Array[NoteView], body: fn() -> T does (Notes, E)) -> 
       requests = requests + 1
       resume(Stats { notes: stored.len(), requests })
     }
+    Notes.changes() => panic("the pretend service sends no changes")
   }
 }
 

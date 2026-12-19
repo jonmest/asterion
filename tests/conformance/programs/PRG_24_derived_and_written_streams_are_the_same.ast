@@ -1,0 +1,83 @@
+// `deriving (Remote)` writes for an operation that gives a `Stream` what a person would write with
+// `remote.values` and `remote.reply_stream`. Here both exist for one effect: the requests are the
+// same, and so are the values that the caller reads through each of them.
+
+import std/async with Async, Channel
+import std/http with Http
+import std/remote with Answer, Api, CallProblem, Stream
+
+effect Notes {
+  fn add(title: String) -> Unit
+  fn changes(query: String) -> Stream[String]
+} deriving (Remote)
+
+/// What `deriving (Remote)` writes, by hand, with other names.
+type WrittenCall =
+  | Add { title: String }
+  | Changes { query: String }
+  deriving (Eq, Debug, Codec)
+
+fn written_through[T, E](
+  send: fn(WrittenCall) -> Answer does (Fail[CallProblem], E),
+  body: fn() -> T does (Notes, E),
+) -> T does Fail[CallProblem], E {
+  handle body() {
+    Notes.add(title) => resume(remote.value(send(WrittenCall.Add { title })))
+    Notes.changes(query) => resume(remote.values(send(WrittenCall.Changes { query })))
+  }
+}
+
+fn written_serve(call: WrittenCall) -> Answer does Notes {
+  match call {
+    WrittenCall.Add { title } => remote.reply(Notes.add(title))
+    WrittenCall.Changes { query } => remote.reply_stream(Notes.changes(query))
+  }
+}
+
+fn api() -> Api { Api { path: "/api/notes", version: "1" } }
+
+/// The service: the titles that are added go into `titles`, and every stream reads it.
+fn serving[T, E](titles: Channel[String], body: fn() -> T does (Notes, E)) -> T does Async, E {
+  handle body() {
+    Notes.add(title) => {
+      let _ = titles.try_send(title)
+      resume(())
+    }
+    Notes.changes(_) => resume(remote.stream(titles))
+  }
+}
+
+/// Adds two titles, and reads them from the stream.
+fn work() -> Array[Option[String]] does Notes, Http, Async, Fail[CallProblem] {
+  let changes = Notes.changes("t")
+  Notes.add("tea")
+  Notes.add("toast")
+  [changes.next(), changes.next()]
+}
+
+test "the derived and the written code make the same request" {
+  let derived = remote.request(api(), "", NotesCall.Changes { query: "t" })
+  let written = remote.request(api(), "", WrittenCall.Changes { query: "t" })
+  assert(derived == written)
+}
+
+test "through both, the caller reads the same values over HTTP" {
+  let read = fn(derived: Bool) {
+    async.simulate {
+      async.scope(fn(s) {
+        let titles: Channel[String] = s.channel(4)
+        if derived {
+          remote.with_api(api(), fn(call) serving(titles) { Notes.serve(call) }) {
+            try Notes.through(fn(call) remote.send(api(), "", call), work)
+          }
+        } else {
+          remote.with_api(api(), fn(call) serving(titles) { written_serve(call) }) {
+            try written_through(fn(call) remote.send(api(), "", call), work)
+          }
+        }
+      })
+    }
+  }
+  assert(read(true) == Ok([Some("tea"), Some("toast")]))
+  assert(read(true) == read(false))
+}

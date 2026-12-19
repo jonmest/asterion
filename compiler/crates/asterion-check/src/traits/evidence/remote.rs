@@ -8,7 +8,7 @@
 
 use asterion_diag::Diagnostics;
 use asterion_resolve::{
-    ItemKind, Operation, Payload, Signature, SignatureKind, TypeDefinition, TypeId,
+    ItemKind, Operation, Payload, Sent, Signature, SignatureKind, TypeDefinition, TypeId,
 };
 use asterion_span::{ItemId, NodeId};
 
@@ -125,18 +125,36 @@ impl<'program, 'state> Scan<'program, 'state> {
         uses.push(UseSite { ty, node, role });
     }
 
+    /// The `T` of a result `Stream[T]`, which is what the answer carries (PRG-24).
+    fn value_of_stream(&self, stream: TypeId) -> TypeId {
+        if let asterion_resolve::TypeRef::Named(_, arguments) =
+            &self.signature.types[stream].content
+        {
+            return arguments.first().copied().unwrap_or(stream);
+        }
+        stream
+    }
+
     fn uses(&mut self) -> Vec<UseSite> {
         let signature = self.signature;
         let SignatureKind::Effect(operations) = &signature.kind else {
             return Vec::new();
         };
         let mut uses = Vec::new();
-        let remote = operations.iter().filter(|operation| operation.remote);
+        let remote = operations
+            .iter()
+            .filter(|operation| operation.sent != Sent::Nothing);
         for operation in remote {
             for parameter in &operation.function.parameters {
                 self.add(&mut uses, parameter.ty, Role::Call);
             }
-            self.add(&mut uses, operation.function.result, Role::Answer);
+            let result = operation.function.result;
+            let sent = if operation.sent == Sent::Values {
+                self.value_of_stream(result)
+            } else {
+                result
+            };
+            self.add(&mut uses, sent, Role::Answer);
             if let Some(failure) = failure(self.context, operation) {
                 self.add(&mut uses, failure, Role::Answer);
             }

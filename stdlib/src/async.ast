@@ -20,6 +20,10 @@ pub opaque type Lock = {}
 /// A line of values of type `T` that tasks send each other, made for a scope.
 pub opaque type Channel[T] = fn() -> T
 
+/// Values that go to every task that subscribed, each through a channel of its own, made for a
+/// scope.
+pub opaque type Publisher[T] = fn() -> T
+
 /// What `send` raises when the channel is closed.
 pub type Closed = | Closed
   deriving (Eq, Debug)
@@ -47,6 +51,11 @@ extern "intrinsic" {
   fn async_send[T](channel: Channel[T], value: T) -> Bool does Async
   fn async_receive[T](channel: Channel[T]) -> Option[T] does Async
   fn async_close[T](channel: Channel[T]) -> Unit does Async
+  fn async_try_send[T](channel: Channel[T], value: T) -> Bool does Async
+  fn async_publisher[T, E](scope: local Scope[E]) -> Publisher[T] does Async
+  fn async_subscribe[T](publisher: Publisher[T], capacity: usize) -> Channel[T] does Async
+  fn async_publish[T](publisher: Publisher[T], value: T) -> Unit does Async
+  fn async_subscribers[T](publisher: Publisher[T]) -> usize does Async
 }
 
 /// Runs `body` with a new scope, and waits until `body` and every task in the scope have ended.
@@ -112,3 +121,31 @@ pub fn receive[T](channel: Channel[T]) -> Option[T] does Async { async_receive(c
 
 /// Closes `channel`: no value can be sent any more, and the values in it can still be received.
 pub fn close[T](channel: Channel[T]) -> Unit does Async { async_close(channel) }
+
+/// Puts `value` into `channel` if a task waits for it or there is room, and never waits. Gives
+/// whether the value went in: `false` if the channel is full or closed.
+pub fn try_send[T](channel: Channel[T], value: T) -> Bool does Async {
+  async_try_send(channel, value)
+}
+
+/// Makes a publisher in `scope`. When the scope ends, the channels of its subscribers are closed.
+pub fn publisher[T, E](scope: local Scope[E]) -> Publisher[T] does Async {
+  async_publisher(scope)
+}
+
+/// A channel in which up to `capacity` of the values that `publisher` publishes from now on wait.
+/// Closing it ends the subscription.
+pub fn subscribe[T](publisher: Publisher[T], capacity: usize) -> Channel[T] does Async {
+  async_subscribe(publisher, capacity)
+}
+
+/// Puts `value` into the channel of every subscriber, and never waits. A subscriber whose channel
+/// is full is dropped: its channel is closed, so it gets the values in it and then `None`.
+pub fn publish[T](publisher: Publisher[T], value: T) -> Unit does Async {
+  async_publish(publisher, value)
+}
+
+/// The number of subscribers whose channels are open.
+pub fn subscribers[T](publisher: Publisher[T]) -> usize does Async {
+  async_subscribers(publisher)
+}

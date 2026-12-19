@@ -11,6 +11,7 @@ use crate::derive;
 use crate::lowering::{self, Lowering};
 use crate::modules::item_tree::Visibility;
 use crate::modules::names::Names;
+use crate::operations::Sent;
 use crate::source_map::{Declaration, Member, Parent};
 use crate::types::{self, Row, TypeId, TypeRef};
 
@@ -155,8 +156,8 @@ pub struct Operation {
     pub function: FunctionSignature,
     /// Its place.
     pub node: NodeId,
-    /// Whether `deriving (Remote)` sends this operation, so its types need to be sent (PRG-20).
-    pub remote: bool,
+    /// What `deriving (Remote)` sends for it, so that those types need to be sent (PRG-20).
+    pub sent: Sent,
 }
 
 /// A parameter of a function.

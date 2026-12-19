@@ -5,7 +5,9 @@
 //! that turns a call back into the operation. This module does the rest: the requests, the answers,
 //! and the problems of the way between the two programs.
 
-import std/http with Http, HttpError, Request, Response
+import std/async with Async, Channel
+import std/clock with Duration
+import std/http with Header, Http, HttpError, HttpParts, Request, Response, Writer
 import std/json with Decode, Encode, Json
 
 /// Where a service answers the calls of an API, and the version of the API. Both programs use the
@@ -17,11 +19,77 @@ pub type Api = {
   version: String,
 } deriving (Eq, Debug)
 
-/// What the code of the service gave for one call: the result of the operation, or the failure
-/// that its type declares (EFF-44).
+/// What the code of the service gave for one call: the result of the operation, the failure that
+/// its type declares (EFF-44), or the values of an operation that gives a `Stream` (PRG-24).
 pub type Answer =
   | Value(Json)
   | Refusal(Json)
+  | Values(Stream[Json])
+  deriving (Eq, Debug)
+
+/// Values of type `T` that come one after another, the result of an operation that gives many
+/// values over time (PRG-24). The service makes one from a channel with `stream`, and the caller
+/// reads it with `next`.
+pub opaque type Stream[T] =
+  /// The values of a channel of this program.
+  | Local(Channel[T])
+  /// Values in JSON, and how one of them is read.
+  | Read { source: Source, decode: fn(Json) -> Result[T, String] }
+
+/// Where the JSON values of a stream come from.
+type Source =
+  /// A function of this program, as for a call that `serve` answers in the same process. `stop`
+  /// ends the stream early.
+  | Pulled { pull: fn() -> Option[Json] does Async, stop: fn() -> Unit does Async }
+  /// The events of the body of a response.
+  | Body(http.Stream)
+
+/// Two streams are the same when they read the same response. A stream of this program is the same
+/// as no other stream, as `nan` is no other number.
+impl[T] Eq for Stream[T] {
+  fn eq(local self, other: local Stream[T]) -> Bool {
+    match (self, other) {
+      (Read { source: Body(one), decode: _ }, Read { source: Body(two), decode: _ }) => {
+        one.number() == two.number()
+      }
+      _ => false
+    }
+  }
+}
+
+impl[T] Debug for Stream[T] {
+  fn debug(local self) -> String {
+    match self {
+      Read { source: Body(body), decode: _ } => "Stream(response ${body.number()})"
+      _ => "Stream"
+    }
+  }
+}
+
+/// What a page heard on a stream that it opened, as `follow` reads it and `listen` turns it into a
+/// message.
+pub type Event =
+  /// The service answered: with status 200 and `text/event-stream` the stream is open, and
+  /// otherwise this is the whole answer that refused the call.
+  | Answered(Response)
+  /// The data of the next event, which is one value in JSON.
+  | Data(String)
+  /// The service ended the stream.
+  | End
+  /// The request failed, or the connection broke.
+  | Broken(HttpError)
+  deriving (Eq, Debug)
+
+/// What a page learns about a stream that it listens to.
+pub type Heard[T] =
+  /// The service took the call. What happens from now on comes through the stream.
+  | Opened
+  /// The next value.
+  | Next(T)
+  /// The service ended the stream.
+  | Ended
+  /// The stream did not open, or it broke. Nothing more comes.
+  | Lost(CallProblem)
   deriving (Eq, Debug)
 
 /// Why a call gave no result that the caller can use. The failures that an operation declares are
@@ -82,11 +150,15 @@ fn decoded[T: Decode](json: Json) -> T does Fail[CallProblem] {
   }
 }
 
+/// The text of `Unreadable` for a stream where one value was expected.
+fn not_one() -> String { "the service gave a stream where the operation gives one value" }
+
 /// The result in the answer to an operation that cannot fail.
 pub fn value[T: Decode](answer: Answer) -> T does Fail[CallProblem] {
   match answer {
     Value(json) => decoded(json)
     Refusal(_) => Fail.raise(Unreadable("the service refused an operation that cannot fail"))
+    Values(_) => Fail.raise(Unreadable(not_one()))
   }
 }
 
@@ -95,6 +167,89 @@ pub fn outcome[T: Decode, X: Decode](answer: Answer) -> Result[T, X] does Fail[C
   match answer {
     Value(json) => Ok(decoded(json))
     Refusal(json) => Err(decoded(json))
+    Values(_) => Fail.raise(Unreadable(not_one()))
+  }
+}
+
+/// The stream of the values of a channel, for the handler of an operation that gives a `Stream`.
+/// The stream ends when the channel is closed and empty. When the caller goes away, the channel is
+/// closed, so a task that sends to it gets `Closed`, and a subscription of a `Publisher` ends.
+pub fn stream[T](channel: Channel[T]) -> Stream[T] { Local(channel) }
+
+/// The answer with the values of `stream`, for an operation that gives a `Stream`.
+pub fn reply_stream[T: Encode](stream: Stream[T]) -> Answer {
+  match stream {
+    Local(channel) => {
+      let pull = fn() channel.receive().map(fn(value) value.encode())
+      Values(Read {
+        source: Pulled { pull, stop: fn() channel.close() },
+        decode: fn(json) Ok(json),
+      })
+    }
+    Read { source, decode } => {
+      Values(Read { source, decode: fn(json) decode(json).map(fn(value) value.encode()) })
+    }
+  }
+}
+
+/// The stream in the answer to an operation that gives a `Stream`.
+pub fn values[T: Decode](answer: Answer) -> Stream[T] does Fail[CallProblem] {
+  match answer {
+    Values(Read { source, decode }) => {
+      let read = fn(json) {
+        match decode(json) {
+          Ok(inner) => (try T.decode(inner)).map_err(fn(error) error.display())
+          Err(reason) => Err(reason)
+        }
+      }
+      Read { source, decode: read }
+    }
+    Values(Local(channel)) => Read {
+      source: Pulled { pull: fn() channel.receive(), stop: fn() channel.close() },
+      decode: fn(json) (try T.decode(json)).map_err(fn(error) error.display()),
+    }
+    Value(_) | Refusal(_) => {
+      Fail.raise(Unreadable("the service gave one value where the operation gives a stream"))
+    }
+  }
+}
+
+/// The next value of `stream`, after waiting for it, or `None` once the service has ended the
+/// stream. Raises `Unreachable` when the connection breaks, and `Unreadable` for a value that is
+/// not one of the stream.
+pub fn next[T](stream: Stream[T]) -> Option[T] does Http, Async, Fail[CallProblem] {
+  match stream {
+    Local(channel) => channel.receive()
+    Read { source, decode } => {
+      let json = match source {
+        Pulled { pull, stop: _ } => pull()
+        Body(body) => match try next_event(body) {
+          Ok(None) => None
+          Ok(Some(text)) => match try json.parse(text) {
+            Ok(json) => Some(json)
+            Err(error) => Fail.raise(Unreadable(error.display()))
+          }
+          Err(error) => Fail.raise(Unreachable(error.display()))
+        }
+      }
+      match json {
+        None => None
+        Some(json) => match decode(json) {
+          Ok(value) => Some(value)
+          Err(reason) => Fail.raise(Unreadable(reason))
+        }
+      }
+    }
+  }
+}
+
+/// Ends the use of `stream` before its end, so the service sees the caller go away. Using it
+/// afterwards, or closing it twice, is a panic for a stream of a response.
+pub fn close[T](stream: Stream[T]) -> Unit does Http, Async {
+  match stream {
+    Local(channel) => channel.close()
+    Read { source: Pulled { pull: _, stop }, decode: _ } => stop()
+    Read { source: Body(body), decode: _ } => Http.close(body)
   }
 }
 
@@ -219,29 +374,129 @@ pub fn call_of[C: Decode](api: Api, request: Request) -> Option[C] {
   }
 }
 
+/// How the service answers a call: with one whole response, or with the values of a stream.
+type Reply =
+  | Whole(Response)
+  | Events(Stream[Json])
+
+/// The reply to `request` if its path is one of `api`: reads the call, and gives it to `serve`
+/// with `Caller` handled for this request.
+fn respond[C: Decode, E](
+  api: Api,
+  request: Request,
+  serve: fn(C) -> Answer does (Caller, E),
+) -> Option[Reply] does E {
+  let call = match called(api, request) {
+    None => return None
+    Some(Err(refused)) => return Some(Whole(versioned(api, refused)))
+    Some(Ok(call)) => call
+  }
+  let reply = handle {
+    match serve(call) {
+      Value(json) => Whole(json_response(200, json))
+      Refusal(json) => Whole(json_response(422, json))
+      Values(stream) => Events(stream)
+    }
+  } {
+    Caller.header(name) => resume(http.header(request, name))
+    Caller.deny(reason) => Whole(problem(403, reason))
+  }
+  match reply {
+    Whole(response) => Some(Whole(versioned(api, response)))
+    Events(stream) => Some(Events(stream))
+  }
+}
+
+/// `response` with the header `api-version`, which every answer of a service has.
+fn versioned(api: Api, response: Response) -> Response {
+  http.with_header(response, "api-version", api.version)
+}
+
 /// Answers `request` if its path is one of `api`: reads the call, gives it to `serve` with
 /// `Caller` handled for this request, and writes what it gave. `None` for another path, so that
-/// the service can answer the request in another way.
+/// the service can answer the request in another way. A stream cannot be written without
+/// `HttpParts`, so a call of an operation that gives one gets 501, and `answer_in_parts` answers it.
 pub fn answer[C: Decode, E](
   api: Api,
   request: Request,
   serve: fn(C) -> Answer does (Caller, E),
 ) -> Option[Response] does E {
-  let call = match called(api, request) {
-    None => return None
-    Some(Err(refused)) => return Some(refused)
-    Some(Ok(call)) => call
-  }
-  let response = handle {
-    match serve(call) {
-      Value(json) => json_response(200, json)
-      Refusal(json) => json_response(422, json)
+  match respond(api, request, serve) {
+    None => None
+    Some(Whole(response)) => Some(response)
+    Some(Events(_)) => {
+      let text =
+        "the operation gives a stream, which the service sends with `remote.answer_in_parts`"
+      Some(versioned(api, problem(501, text)))
     }
-  } {
-    Caller.header(name) => resume(http.header(request, name))
-    Caller.deny(reason) => problem(403, reason)
   }
-  Some(http.with_header(response, "api-version", api.version))
+}
+
+/// `answer` for a service whose API has operations that give a `Stream`: the values of such a call
+/// are sent one after another, as the events of one long response (PRG-24).
+pub fn answer_in_parts[C: Decode, E](
+  api: Api,
+  request: Request,
+  serve: fn(C) -> Answer does (Caller, E),
+) -> Option[Response] does Http, HttpParts, Async, E {
+  match respond(api, request, serve) {
+    None => None
+    Some(Whole(response)) => Some(response)
+    Some(Events(stream)) => Some(send_events(api, stream))
+  }
+}
+
+/// How long a stream may be silent before the service sends a comment, so that a proxy on the way
+/// does not take the connection for a dead one, and the service learns when the caller is gone.
+fn heartbeat() -> Duration { Duration.seconds(15) }
+
+/// The headers of a response with the values of a stream.
+fn event_headers(api: Api) -> Array[Header] {
+  [
+    Header { name: "content-type", value: "text/event-stream" },
+    Header { name: "cache-control", value: "no-cache" },
+    Header { name: "api-version", value: api.version },
+  ]
+}
+
+/// The event with one value.
+fn event_text(json: Json) -> String { "data: ${json.to_text()}\n\n" }
+
+/// Sends the values of `stream` as the events of the answer to the request of this task. The
+/// stream is closed however the answer ends, as when the caller goes away.
+fn send_events(api: Api, stream: Stream[Json]) -> Response does Http, HttpParts, Async {
+  let headers = event_headers(api)
+  let sent = try http.response_stream(200, headers, fn(out) {
+    defer close(stream)
+    write_events(out, stream)
+  })
+  sent.unwrap_or(Response { status: 200, headers, body: [] })
+}
+
+fn write_events(
+  out: local Writer,
+  stream: Stream[Json],
+) -> Unit does Http, HttpParts, Async, Fail[HttpError] {
+  // The events of another response have no heartbeat of their own: a time limit would end the
+  // reading of that response.
+  let beats = match stream {
+    Read { source: Body(_), decode: _ } => false
+    _ => true
+  }
+  while true {
+    let next_value = if beats {
+      async.timeout(heartbeat()) { try next(stream) }
+    } else {
+      Some(try next(stream))
+    }
+    match next_value {
+      None => out.write_text(":\n\n")
+      Some(Ok(Some(json))) => out.write_text(event_text(json))
+      Some(Ok(None)) => return ()
+      // What the stream reads broke off, so this answer breaks off too, and the caller learns it.
+      Some(Err(problem)) => Fail.raise(HttpError { url: "", problem: NoAnswer(problem.display()) })
+    }
+  }
 }
 
 /// The text of the field `problem` of a refusal, or one that names the status.
@@ -278,9 +533,66 @@ pub fn read(api: Api, response: Result[Response, HttpError]) -> Result[Answer, C
   }
 }
 
-/// Sends `call` to the service at `address`, and gives its answer.
+/// Whether a response is the start of a stream: status 200 and `text/event-stream`.
+fn opens_stream(status: u16, headers: Array[Header]) -> Bool {
+  let response = Response { status, headers, body: [] }
+  let kind = http.header(response, "content-type").unwrap_or("")
+  status == 200 && kind.split(";").first().unwrap_or("").trim().to_lower() == "text/event-stream"
+}
+
+/// The rest of the body of `body`.
+fn rest(body: local http.Stream) -> Array[u8] does Http, Fail[HttpError] {
+  let mut parts: List[Array[u8]] = []
+  let mut part = Http.read(body, 65536)
+  while part.len() > 0 {
+    parts = [part, ..parts]
+    part = Http.read(body, 65536)
+  }
+  parts.reverse().to_array().flatten()
+}
+
+/// The data of the next event of the body of a stream, or `None` at its end. A line that starts
+/// with `:` is a comment, as the heartbeat of the service is, and other fields than `data` are left
+/// out. The body is read a byte at a time, so nothing of the next event is taken from it.
+fn next_event(body: local http.Stream) -> Option[String] does Http, Fail[HttpError] {
+  let mut data: List[String] = []
+  let mut line: List[u8] = []
+  while true {
+    let byte = match Http.read(body, 1).first() {
+      Some(byte) => byte
+      None => return None
+    }
+    if byte != 10 {
+      line = [byte, ..line]
+      continue
+    }
+    let text = String.from_bytes(line.reverse().to_array()).unwrap_or("")
+    let text = text.strip_suffix("\r").unwrap_or(text)
+    line = []
+    if text.is_empty() {
+      if !data.is_empty() { return Some(data.reverse().to_array().join("\n")) }
+    } else if let Some(value) = text.strip_prefix("data:") {
+      data = [value.strip_prefix(" ").unwrap_or(value), ..data]
+    }
+  }
+  None
+}
+
+/// Sends `call` to the service at `address`, and gives its answer. For an operation that gives a
+/// `Stream`, the answer has the stream, whose values are read as they come.
 pub fn send[C: Encode](api: Api, address: String, call: C) -> Answer does Http, Fail[CallProblem] {
-  read(api, try http.send(request(api, address, call)))?
+  let body = match try Http.open(request(api, address, call)) {
+    Ok(body) => body
+    Err(error) => return Fail.raise(Unreachable(error.display()))
+  }
+  if opens_stream(body.status(), body.headers()) {
+    return Values(Read { source: Body(body), decode: fn(json) Ok(json) })
+  }
+  let whole = try rest(body)
+  let response =
+    whole.map(fn(bytes) Response { status: body.status(), headers: body.headers(), body: bytes })
+  Http.close(body)
+  read(api, response)?
 }
 
 /// The request for the one call that `body` makes, and the function that makes a message of its
@@ -330,8 +642,172 @@ pub fn exchange[C: Encode, T, R, Msg](
   (request(api, "", call), answered)
 }
 
-/// One answer of `with_service` that waits to be read.
-type Waiting = { stream: i32, bytes: Array[u8], is_read: Bool }
+/// The request for the stream that `body` asks for, and the function that makes a message of each
+/// thing that a page hears on it, for a page whose `update` gives back what it wants as values.
+/// `through` is the handler of the API that turns an operation into a call. `follow` reads the
+/// stream and gives what it hears to the function.
+///
+/// `body` runs once to find the call, which stops it, and once more to learn how a value of the
+/// stream is read. A body that makes no call is a panic.
+pub fn listen[C: Encode, T, R, Msg](
+  api: Api,
+  through: kept fn(
+    fn(C) -> Answer does (Fail[CallProblem], Fail[Sent[C]]),
+    fn() -> Stream[T] does R,
+  ) -> Stream[T] does (Fail[CallProblem], Fail[Sent[C]]),
+  body: kept fn() -> Stream[T] does R,
+  message: kept fn(Heard[T]) -> Msg,
+) -> (Request, fn(Event) -> Msg) {
+  let found: Result[Result[Stream[T], CallProblem], Sent[C]] = try {
+    try through(fn(call) Fail.raise(Sent { call }), body)
+  }
+  let call = match found {
+    Err(sent) => sent.call
+    Ok(_) => panic("the body of `listen` makes no call")
+  }
+  let nothing =
+    Read { source: Pulled { pull: fn() None, stop: fn() () }, decode: fn(json) Ok(json) }
+  let replayed: Result[Result[Stream[T], CallProblem], Sent[C]] = try {
+    try through(fn(_) Values(nothing), body)
+  }
+  let decode = fn(json: Json) -> Result[T, String] {
+    match replayed {
+      Ok(Ok(Read { source: _, decode })) => decode(json)
+      _ => Err("the body of `listen` does not give the stream of its call")
+    }
+  }
+  (request(api, "", call), fn(event) message(heard(api, decode, event)))
+}
+
+/// What `event` tells a page that listens to a stream whose values `decode` reads.
+fn heard[T](api: Api, decode: fn(Json) -> Result[T, String], event: Event) -> Heard[T] {
+  match event {
+    Answered(response) => if opens_stream(response.status, response.headers) {
+      Opened
+    } else {
+      match read(api, Ok(response)) {
+        Err(problem) => Lost(problem)
+        Ok(_) => Lost(Unreadable("the service gave one value where the operation gives a stream"))
+      }
+    }
+    Data(text) => {
+      let parsed = (try json.parse(text)).map_err(fn(error) error.display())
+      match parsed.and_then(decode) {
+        Ok(value) => Next(value)
+        Err(reason) => Lost(Unreadable(reason))
+      }
+    }
+    End => Ended
+    Broken(error) => Lost(Unreachable(error.display()))
+  }
+}
+
+/// Sends `request`, and gives `each` what comes back, until the stream ends or breaks: first the
+/// answer, then the data of each event, then `End` or `Broken`. An answer that does not open a
+/// stream is given whole, and nothing comes after it.
+pub fn follow[E](request: Request, each: fn(Event) -> Unit does E) -> Unit does Http, E {
+  let body = match try Http.open(request) {
+    Ok(body) => body
+    Err(error) => return each(Broken(error))
+  }
+  defer Http.close(body)
+  let status = body.status()
+  let headers = body.headers()
+  if !opens_stream(status, headers) {
+    match try rest(body) {
+      Ok(bytes) => each(Answered(Response { status, headers, body: bytes }))
+      Err(error) => each(Broken(error))
+    }
+    return ()
+  }
+  each(Answered(Response { status, headers, body: [] }))
+  while true {
+    match try next_event(body) {
+      Ok(Some(text)) => each(Data(text))
+      Ok(None) => return each(End)
+      Err(error) => return each(Broken(error))
+    }
+  }
+}
+
+/// One answer of `with_api` that waits to be read: the bytes that are left of it, and the stream
+/// whose events come after them.
+type Open = { number: i32, bytes: Array[u8], events: Option[Stream[Json]] }
+
+/// The JSON values of a stream of this program, without `Http`.
+fn pull_here(stream: Stream[Json]) -> Option[Json] does Async {
+  match stream {
+    Local(channel) => channel.receive()
+    Read { source: Pulled { pull, stop: _ }, decode } => pull().and_then(fn(json) decode(json).ok())
+    Read { source: Body(_), decode: _ } => None
+  }
+}
+
+/// Runs `body` with `Http` answered by `serve` in this process, as `answer_in_parts` answers the
+/// calls of `api` over HTTP, with the values of a stream as they come. A request that is not a
+/// call of `api` gets 404. Closing the stream of a response that sends values ends that stream on
+/// the side of the service too.
+pub fn with_api[C: Decode, T, E](
+  api: Api,
+  serve: fn(C) -> Answer does (Caller, E),
+  body: fn() -> T does (Http, E),
+) -> T does Async, E {
+  let mut open: Array[Open] = []
+  let mut count = 0
+  handle body() {
+    Http.open(request) => {
+      count = count + 1
+      let (head, events) = match respond(api, request, serve) {
+        None => (problem(404, "there is no such call"), None)
+        Some(Whole(response)) => (response, None)
+        Some(Events(stream)) =>
+          (Response { status: 200, headers: event_headers(api), body: [] }, Some(stream))
+      }
+      open = open.push(Open { number: count, bytes: head.body, events })
+      resume(Ok(http.stream(count, head.status, head.headers)))
+    }
+    Http.read(stream, wanted) => {
+      let number = stream.number()
+      let entry = match open.find(fn(entry) entry.number == number) {
+        Some(entry) => entry
+        None => panic("the stream was closed")
+      }
+      // Other tasks can open and close streams while this one waits for a value.
+      let bytes = match (entry.bytes.is_empty(), entry.events) {
+        (true, Some(events)) => match pull_here(events) {
+          Some(json) => event_text(json).to_bytes()
+          None => []
+        }
+        _ => entry.bytes
+      }
+      open = open.map(fn(other) {
+        if other.number == number { { other with bytes: bytes.skip(wanted) } } else { other }
+      })
+      resume(Ok(bytes.take(wanted)))
+    }
+    Http.close(stream) => {
+      let number = stream.number()
+      match open.position(fn(entry) entry.number == number) {
+        None => panic("the stream was closed")
+        Some(at) => {
+          match open[at].events {
+            Some(events) => match events {
+              Local(channel) => channel.close()
+              Read { source: Pulled { pull: _, stop }, decode: _ } => stop()
+              Read { source: Body(_), decode: _ } => ()
+            }
+            None => ()
+          }
+          open = open.filter(fn(entry) entry.number != number)
+          resume(())
+        }
+      }
+    }
+  }
+}
+
+/// One answer of `with_service` that waits to be read, with the bytes that are left of it.
+type Waiting = { stream: i32, bytes: Array[u8] }
 
 /// Runs `body` with `Http` answered by `route` in this process, as a test that runs a caller
 /// against the real code of the service does. Every request reaches `route`, whatever its address.
@@ -344,17 +820,17 @@ pub fn with_service[T, E](
     Http.open(request) => {
       let response = route(request)
       let stream = waiting.len().try_to_i32().unwrap_or(0) + 1
-      waiting = waiting.push(Waiting { stream, bytes: response.body, is_read: false })
+      waiting = waiting.push(Waiting { stream, bytes: response.body })
       resume(Ok(http.stream(stream, response.status, response.headers)))
     }
-    Http.read(stream, _) => {
+    Http.read(stream, count) => {
       let number = stream.number()
       match waiting.position(fn(entry) entry.stream == number) {
         None => resume(Ok([]))
         Some(position) => {
           let entry = waiting[position]
-          waiting = waiting.set(position, { entry with is_read: true })
-          resume(Ok(if entry.is_read { [] } else { entry.bytes }))
+          waiting = waiting.set(position, { entry with bytes: entry.bytes.skip(count) })
+          resume(Ok(entry.bytes.take(count)))
         }
       }
     }

@@ -241,8 +241,8 @@ impl TextOperation {
     }
 }
 
-/// A runtime function for tasks, scopes, time limits, locks, channels, and simulation (EFF-21,
-/// EFF-23, EFF-24, EFF-36, EFF-46, EFF-47).
+/// A runtime function for tasks, scopes, time limits, locks, channels, publishers, and simulation
+/// (EFF-21, EFF-23, EFF-24, EFF-36, EFF-46, EFF-47, EFF-48).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AsyncOperation {
     /// Runs a body with a new scope and waits for all of its tasks.
@@ -269,11 +269,21 @@ pub enum AsyncOperation {
     Receive,
     /// Closes a channel.
     Close,
+    /// Puts a value into a channel if there is room, without waiting.
+    TrySend,
+    /// Makes a publisher in a scope.
+    Publisher,
+    /// Makes a channel that gets what a publisher publishes.
+    Subscribe,
+    /// Puts a value into the channel of every subscriber that has room, and drops the others.
+    Publish,
+    /// Counts the subscribers of a publisher.
+    Subscribers,
 }
 
 impl AsyncOperation {
     /// All of them.
-    pub(super) const ALL: [Self; 12] = [
+    pub(super) const ALL: [Self; 17] = [
         Self::Scope,
         Self::Spawn,
         Self::Wait,
@@ -286,6 +296,11 @@ impl AsyncOperation {
         Self::Send,
         Self::Receive,
         Self::Close,
+        Self::TrySend,
+        Self::Publisher,
+        Self::Subscribe,
+        Self::Publish,
+        Self::Subscribers,
     ];
 
     /// Its name in code.
@@ -303,6 +318,11 @@ impl AsyncOperation {
             Self::Send => "async_send",
             Self::Receive => "async_receive",
             Self::Close => "async_close",
+            Self::TrySend => "async_try_send",
+            Self::Publisher => "async_publisher",
+            Self::Subscribe => "async_subscribe",
+            Self::Publish => "async_publish",
+            Self::Subscribers => "async_subscribers",
         }
     }
 }

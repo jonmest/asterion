@@ -4,8 +4,8 @@
 //! the call without sending it.
 
 import notes_shared with NoteProblem, Notes
-import std/remote with CallProblem
-import ui with Cmd
+import std/remote with CallProblem, Heard, Stream
+import ui with Cmd, Sub
 
 /// Why a call gave no value that the page can use.
 pub type Problem =
@@ -37,6 +37,16 @@ pub fn call[T, Msg](
 ) -> Cmd[Msg] {
   let (request, answer) = remote.exchange(notes_shared.api(), Notes.through, body, message)
   ui.send(request, answer)
+}
+
+/// The subscription to the stream that `body` asks for, with the message that `message` makes of
+/// each thing that the page hears on it.
+pub fn listen[T, Msg](
+  body: kept fn() -> Stream[T] does Notes,
+  message: kept fn(Heard[T]) -> Msg,
+) -> Sub[Msg] {
+  let (request, heard) = remote.listen(notes_shared.api(), Notes.through, body, message)
+  ui.listen(request, heard)
 }
 
 /// The result of an operation that can fail, with both kinds of problems in one.

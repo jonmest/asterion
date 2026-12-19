@@ -1,0 +1,110 @@
+// A page whose `update` is pure listens to a stream as a value: the request, and a function that
+// makes a message of what the page hears. `follow` reads the stream and gives what it hears.
+
+import std/async with Channel
+import std/http with Header, Http, HttpError, Response
+import std/remote with Api, Event, Heard, Stream
+
+type Change = { title: String } deriving (Eq, Debug, Codec)
+
+effect Notes {
+  fn changes(query: String) -> Stream[Change]
+} deriving (Remote)
+
+fn api() -> Api { Api { path: "/api/notes", version: "1" } }
+
+type Msg = | Heard(Heard[Change]) deriving (Eq, Debug)
+
+fn opened() -> Response {
+  let headers = [Header { name: "content-type", value: "text/event-stream" }]
+  Response { status: 200, headers, body: [] }
+}
+
+test "the request is the call, and each thing that the page hears becomes a message" {
+  let (request, heard) = remote.listen(api(), Notes.through, fn() Notes.changes("tea"), Heard)
+  assert(remote.call_of(api(), request) == Some(Changes { query: "tea" }))
+  assert(request.url == "/api/notes/changes")
+  assert(heard(Answered(opened())) == Heard(Opened))
+  assert(heard(Data("{\"title\":\"tea\"}")) == Heard(Next(Change { title: "tea" })))
+  assert(heard(End) == Heard(Ended))
+  let down = HttpError { url: "/api/notes/changes", problem: NoAnswer("refused") }
+  assert(heard(Broken(down)) == Heard(Lost(Unreachable("`/api/notes/changes`: refused"))))
+  match heard(Data("{\"name\":1}")) {
+    Heard(Lost(Unreadable(_))) => ()
+    other => panic("expected an unreadable value, got ${other.debug()}")
+  }
+}
+
+test "an answer that does not open the stream is lost with its problem" {
+  let (_, heard) = remote.listen(api(), Notes.through, fn() Notes.changes(""), Heard)
+  let older = http.response(409, "{}").with_header("api-version", "2")
+  assert(heard(Answered(older)) == Heard(Lost(OtherVersion { caller: "1", service: "2" })))
+  let denied = http.response(403, "{\"problem\":\"sign in first\"}")
+  assert(heard(Answered(denied)) == Heard(Lost(Denied("sign in first"))))
+  match heard(Answered(http.response(200, "[]"))) {
+    Heard(Lost(Unreadable(_))) => ()
+    other => panic("expected an unreadable answer, got ${other.debug()}")
+  }
+}
+
+/// The service, with every stream from `changes`.
+fn from_channel[T, E](changes: Channel[Change], body: fn() -> T does (Notes, E)) -> T does E {
+  handle body() {
+    Notes.changes(_) => resume(remote.stream(changes))
+  }
+}
+
+fn shown(event: Event) -> String {
+  match event {
+    Answered(response) => "answered ${response.status}"
+    Data(text) => text
+    End => "end"
+    Broken(_) => "broken"
+  }
+}
+
+test "follow gives the answer, the data of each event, and the end, to the function" {
+  let heard = async.simulate {
+    async.scope(fn(outer) {
+      let changes: Channel[Change] = outer.channel(4)
+      remote.with_api(api(), fn(call) from_channel(changes) { Notes.serve(call) }) {
+        async.scope(fn(inner) {
+          let reader = inner.spawn {
+            let mut events: Array[String] = []
+            let request = remote.request(api(), "", NotesCall.Changes { query: "" })
+            remote.follow(request, fn(event) { events = events.push(shown(event)) })
+            events
+          }
+          changes.send(Change { title: "tea" })
+          changes.close()
+          reader.wait()
+        })
+      }
+    })
+  }
+  assert(heard == ["answered 200", "{\"title\":\"tea\"}", "end"])
+}
+
+test "follow gives a refusal whole, and a request that fails as broken" {
+  let heard = async.simulate {
+    async.scope(fn(outer) {
+      let changes: Channel[Change] = outer.channel(4)
+      remote.with_api(api(), fn(call) from_channel(changes) { Notes.serve(call) }) {
+        let mut events: Array[String] = []
+        let older = remote.request({ api() with version: "0" }, "", NotesCall.Changes { query: "" })
+        remote.follow(older, fn(event) { events = events.push(shown(event)) })
+        events
+      }
+    })
+  }
+  assert(heard == ["answered 409"])
+  let mut events: Array[String] = []
+  handle remote.follow(http.request(Post, "/api/notes/changes"), fn(event) {
+    events = events.push(shown(event))
+  }) {
+    Http.open(request) => resume(Err(HttpError { url: request.url, problem: NoAnswer("refused") }))
+    Http.read(_, _) => panic("nothing was opened")
+    Http.close(_) => panic("nothing was opened")
+  }
+  assert(events == ["broken"])
+}

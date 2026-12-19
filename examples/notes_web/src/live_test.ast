@@ -1,0 +1,130 @@
+//! Tests of the live list: the stream that the page listens to, and what each change does to the
+//! list and the stats. Nothing is sent; what the page hears is made by hand and given to the
+//! function of the subscription.
+
+import app with Model, Msg
+import notes_shared with Change, NotesCall, NoteView, Stats
+import std/http with Header, HttpError, Response
+import std/json
+import std/remote with Event
+import ui with Cmd, Sub
+
+fn note(id: i32, title: String) -> NoteView { NoteView { id, title, text: "", created_ms: 1000.0 } }
+
+fn shown(notes: Array[NoteView], query: String) -> Model {
+  let (model, _) = app.start()
+  {
+    model with
+      notes: Shown(notes),
+      query: query,
+      stats: Some(Stats { notes: notes.len(), requests: 2 }),
+  }
+}
+
+fn only_sub(model: Model) -> Sub[Msg] {
+  match app.subscriptions(model).first() {
+    Some(sub) => sub
+    None => panic("the page listens to nothing")
+  }
+}
+
+fn heard(model: Model, event: Event) -> Msg { (only_sub(model).heard)(event) }
+
+fn call_of(cmd: Cmd[Msg]) -> Option[NotesCall] {
+  match cmd {
+    Send { request, answer: _ } => remote.call_of(notes_shared.api(), request)
+    _ => None
+  }
+}
+
+fn waits(cmd: Cmd[Msg]) -> Option[Msg] {
+  match cmd {
+    After { time, message } if time == app.pause_ms() => Some(message())
+    _ => None
+  }
+}
+
+fn is_nothing(cmd: Cmd[Msg]) -> Bool {
+  match cmd {
+    Nothing => true
+    _ => false
+  }
+}
+
+fn change(value: Change) -> Event { Data(json.encode_text(value)) }
+
+fn opened() -> Event {
+  let headers = [Header { name: "content-type", value: "text/event-stream" }]
+  Answered(Response { status: 200, headers, body: [] })
+}
+
+test "the page listens to the changes, and loads the list when the stream opens" {
+  let (model, _) = app.start()
+  let subs = app.subscriptions(model)
+  assert(subs.len() == 1)
+  assert(remote.call_of(notes_shared.api(), only_sub(model).request) == Some(NotesCall.Changes))
+  let message = heard(model, opened())
+  assert(message == Live(Opened))
+  let (_, cmd) = app.update(model, message)
+  assert(call_of(cmd) == Some(List { query: "" }))
+}
+
+test "without a search, a new note goes to the top and a changed one stays in its place" {
+  let model = shown([note(2, "B"), note(1, "A")], "")
+  let stats = Stats { notes: 3, requests: 9 }
+  let message = heard(model, change(Put { note: note(3, "C"), stats }))
+  assert(message == Live(Next(Put { note: note(3, "C"), stats })))
+  let (added, none) = app.update(model, message)
+  assert(added.notes == Shown([note(3, "C"), note(2, "B"), note(1, "A")]))
+  assert(added.stats == Some(stats) && is_nothing(none))
+  let (changed, _) = app.update(added, heard(added, change(Put { note: note(2, "B2"), stats })))
+  assert(changed.notes == Shown([note(3, "C"), note(2, "B2"), note(1, "A")]))
+}
+
+test "a note that is gone leaves the list, also during a search" {
+  let stats = Stats { notes: 1, requests: 9 }
+  let (all, _) =
+    app.update(shown([note(2, "B"), note(1, "A")], ""), Live(Next(Gone { id: 2, stats })))
+  assert(all.notes == Shown([note(1, "A")]) && all.stats == Some(stats))
+  let (found, none) = app.update(shown([note(2, "B")], "b"), Live(Next(Gone { id: 2, stats })))
+  assert(found.notes == Shown([]) && is_nothing(none))
+}
+
+test "during a search, a new or changed note loads the list for the search again" {
+  let stats = Stats { notes: 2, requests: 9 }
+  let (model, cmd) =
+    app.update(shown([note(1, "Tea")], "tea"), Live(Next(Put { note: note(2, "Cake"), stats })))
+  assert(model.notes == Shown([note(1, "Tea")]))
+  assert(call_of(cmd) == Some(List { query: "tea" }))
+}
+
+test "a stream that breaks pauses the updates, says why, and listens again later" {
+  let model = shown([], "")
+  let down = HttpError { url: "/api/notes/changes", problem: NoAnswer("refused") }
+  let (paused, cmd) = app.update(model, heard(model, Broken(down)))
+  assert(match paused.updates {
+    Paused(reason) => reason.contains("cannot be reached")
+    _ => false
+  })
+  assert(app.subscriptions(paused).is_empty())
+  let again = match waits(cmd) {
+    Some(message) => message
+    None => panic("the page does not listen again")
+  }
+  assert(again == Listen)
+  let (listening, _) = app.update(paused, again)
+  assert(listening.updates == On && app.subscriptions(listening).len() == 1)
+  let (ended, later) = app.update(model, heard(model, End))
+  assert(
+    ended.updates == Paused("The notes service ended the live updates.")
+      && waits(later) == Some(Listen),
+  )
+}
+
+test "a page of an older version stops listening" {
+  let model = shown([], "")
+  let older = http.response(409, "{}").with_header("api-version", "2")
+  let (stopped, cmd) = app.update(model, heard(model, Answered(older)))
+  assert(stopped.updates == Off("The notes service was updated. Load the page again to use it."))
+  assert(is_nothing(cmd) && app.subscriptions(stopped).is_empty())
+}

@@ -6,7 +6,9 @@ use asterion_spec::SpecRule;
 use asterion_syntax::ast::{self, AstNode};
 use asterion_syntax::{SyntaxElement, SyntaxKind, SyntaxNode, SyntaxToken};
 
+use crate::derive::remote_streams::{self, Answer, StreamProblem};
 use crate::lowering::Lowering;
+use crate::operations::Sent;
 use crate::signature::{Operation as SignatureOperation, SignatureKind};
 
 /// The name after `deriving` that an effect can have.
@@ -23,8 +25,8 @@ pub(crate) struct Operation {
     pub(crate) parameters: Vec<Parameter>,
     /// The result and the effects after it, which the answer to a call carries.
     pub(crate) result: TextRange,
-    /// Whether it does `Fail[X]`.
-    pub(crate) fails: bool,
+    /// What the answer to a call carries.
+    pub(crate) answer: Answer,
     problem: Option<Problem>,
 }
 
@@ -52,6 +54,7 @@ enum Problem {
     Reserved,
     /// Another operation before it gives the same variant.
     SameVariant(String),
+    Stream(StreamProblem),
 }
 
 /// `Remote` after the `deriving` of an effect.
@@ -119,7 +122,14 @@ fn operation(function: &ast::Fn) -> Option<Operation> {
         name,
         parameters,
         result,
-        fails: effects.is_some_and(|row| failures(&row) == Failures::One),
+        answer: remote_streams::answer(
+            function.return_type().as_ref(),
+            if effects.is_some_and(|row| failures(&row) == Failures::One) {
+                Answer::Outcome
+            } else {
+                Answer::Value
+            },
+        ),
         problem,
     })
 }
@@ -142,6 +152,14 @@ fn problem(function: &ast::Fn, name: &SyntaxToken, parameters: &[Parameter]) -> 
         if let ast::Type::FnType(_) = ty {
             return Some(Problem::Function(parameter.ty.clone()));
         }
+    }
+    let streams = remote_streams::problem(
+        parameters,
+        function.return_type().as_ref(),
+        function.effects().as_ref(),
+    );
+    if let Some(streams) = streams {
+        return Some(Problem::Stream(streams));
     }
     if let Some(row) = function.effects() {
         match failures(&row) {
@@ -232,9 +250,14 @@ pub(crate) fn mark_remote(
     let sent = operations(effect);
     for operation in found {
         let name = lowering.text(operation.name);
-        operation.remote = sent
+        let same = sent
             .iter()
-            .any(|other| other.is_sent() && other.name.text() == name);
+            .find(|other| other.is_sent() && other.name.text() == name);
+        operation.sent = match same.map(|other| other.answer) {
+            None => Sent::Nothing,
+            Some(Answer::Values) => Sent::Values,
+            Some(Answer::Value | Answer::Outcome) => Sent::Answer,
+        };
     }
 }
 
@@ -343,6 +366,10 @@ impl Lowering<'_> {
             ),
             // `[EFF-44]` reports it.
             Problem::OtherEffects => return,
+            Problem::Stream(problem) => {
+                self.report_stream_problem(problem);
+                return;
+            }
             Problem::Reserved => (
                 operation.name.clone().into(),
                 format!(

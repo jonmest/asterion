@@ -10,6 +10,17 @@ use crate::lowering::Lowering;
 use crate::signature::{Generic, Operation};
 use crate::source_map::Parent;
 
+/// What another program gets of an operation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Sent {
+    /// The effect has no `deriving (Remote)`, or the operation cannot be sent.
+    Nothing,
+    /// Its parameters, and its result and failure in one answer (PRG-20).
+    Answer,
+    /// Its parameters, and each value of its result `Stream[T]` (PRG-24).
+    Values,
+}
+
 impl Lowering<'_> {
     pub(crate) fn operations(&mut self, list: Option<ast::MemberList>) -> Vec<Operation> {
         let list = list.into_iter().flat_map(|list| list.functions());
@@ -34,7 +45,7 @@ impl Lowering<'_> {
                 generics,
                 function: self.function(function, &Parent::File),
                 node: self.node(name),
-                remote: false,
+                sent: Sent::Nothing,
             });
         }
         operations

@@ -4,9 +4,10 @@
 //! package, so an operation or a field that changes here is a compile error on both sides instead
 //! of a request that fails at run time. `deriving (Remote)` connects the two over HTTP: it writes
 //! the type `NotesCall`, `Notes.through` for the page, and `Notes.serve` for the service.
+//! `changes` gives values over time: the service tells every page that listens what changed.
 
 import std/json
-import std/remote with Api
+import std/remote with Api, Stream
 
 /// A note as the API shows it. `created_ms` is milliseconds since the start of 1970 in UTC. JSON
 /// writes an `i64` as text, so this is an `f64`, which it writes as a number.
@@ -38,6 +39,15 @@ impl Display for NoteProblem {
   }
 }
 
+/// What changed in the notes, as the service tells the pages that listen. Each change has the
+/// stats after it.
+pub type Change =
+  /// A note was added or changed, and this is how it is now.
+  | Put { note: NoteView, stats: Stats }
+  /// The note `id` was removed.
+  | Gone { id: i32, stats: Stats }
+  deriving (Eq, Debug, Codec)
+
 /// What the notes service can do.
 pub effect Notes {
   /// The notes whose title or text contains `query`, without regard to case, newest first.
@@ -46,6 +56,8 @@ pub effect Notes {
   fn change(id: i32, input: NoteInput) -> NoteView does Fail[NoteProblem]
   fn remove(id: i32) -> NoteView does Fail[NoteProblem]
   fn stats() -> Stats
+  /// Every change of the notes from now on, as it happens.
+  fn changes() -> Stream[Change]
 } deriving (Remote)
 
 /// Where the service answers calls of `Notes`. The version changes with every change of `Notes`
@@ -60,4 +72,12 @@ test "the forms have the JSON that the API documents" {
   assert(json.encode_text(NoNote { id: 4 }) == "{\"type\":\"NoNote\",\"id\":4}")
   let note = NoteView { id: 3, title: "T", text: "x", created_ms: 1000.0 }
   assert(json.encode_text(note) == "{\"id\":3,\"title\":\"T\",\"text\":\"x\",\"created_ms\":1000}")
+}
+
+test "a change has the JSON that a page reads from the stream" {
+  let stats = Stats { notes: 0, requests: 9 }
+  assert(
+    json.encode_text(Gone { id: 4, stats })
+      == "{\"type\":\"Gone\",\"id\":4,\"stats\":{\"notes\":0,\"requests\":9}}",
+  )
 }

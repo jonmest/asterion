@@ -504,3 +504,81 @@ Each effect is in the module of the standard library with its name, such as `std
   - `exchange` runs `body` under `through` until its first call, which it stops; that call becomes the request, with the address of the page. `answer` reads the response, and runs `body` once more, with the answer as the result of the call, so the message gets the result with the type of the operation. `body` is therefore a function without other effects that makes one call.
   - A body that makes no call is a panic. If it makes a second call, the message gets `Unreadable`.
   - A test compares `remote.call_of(api, request)` with the call that it expects, and gives `answer` a response that it made itself, without sending anything.
+
+- **[PRG-24]** **Values over time:** An operation of an API MAY give many values over time instead of one, as for a list that a page keeps live while the service changes it. Its result is then `Stream[T]` of `std/remote`. The service sends each value when it has it, and the caller reads the values as they come, all in one long response:
+  ```ml
+  import std/remote with Api, Stream
+
+  pub effect Notes {
+    fn list(query: String) -> Array[NoteView]
+    fn changes() -> Stream[Change]
+  } deriving (Remote)
+  ```
+  For such an operation, the `through` and the `serve` of `[PRG-20]` read the answer with `remote.values` and give it with `remote.reply_stream`. `deriving (Remote)` is the same as writing:
+  ```ml
+  pub type NotesCall =
+    | List { query: String }
+    | Changes
+    deriving (Eq, Debug, Codec)
+
+  pub fn through[T, E](
+    send: fn(NotesCall) -> Answer does (Fail[CallProblem], E),
+    body: fn() -> T does (Notes, E),
+  ) -> T does Fail[CallProblem], E {
+    handle body() {
+      Notes.list(query) => resume(remote.value(send(NotesCall.List { query })))
+      Notes.changes() => resume(remote.values(send(NotesCall.Changes)))
+    }
+  }
+
+  pub fn serve(call: NotesCall) -> Answer does Notes {
+    match call {
+      NotesCall.List { query } => remote.reply(Notes.list(query))
+      NotesCall.Changes => remote.reply_stream(Notes.changes())
+    }
+  }
+  ```
+
+  | Function | Type |
+  |---|---|
+  | `stream[T]` | `fn(Channel[T]) -> Stream[T]` |
+  | `reply_stream[T: Encode]` | `fn(Stream[T]) -> Answer` |
+  | `values[T: Decode]` | `fn(Answer) -> Stream[T] does Fail[CallProblem]` |
+  | `next[T]` | `fn(Stream[T]) -> Option[T] does (Http, Async, Fail[CallProblem])` |
+  | `close[T]` | `fn(Stream[T]) -> Unit does (Http, Async)` |
+  | `answer_in_parts[C: Decode, E]` | `fn(Api, Request, fn(C) -> Answer does (Caller, E)) -> Option[Response] does (Http, HttpParts, Async, E)` |
+  | `follow[E]` | `fn(Request, fn(Event) -> Unit does E) -> Unit does (Http, E)` |
+  | `with_api[C: Decode, T, E]` | `fn(Api, fn(C) -> Answer does (Caller, E), fn() -> T does (Http, E)) -> T does (Async, E)` |
+
+  ```ml
+  // The service: each caller gets a channel of its own.
+  fn serving[T, E](changes: Publisher[Change], body: fn() -> T does (Notes, E)) -> T does Async, E {
+    handle body() {
+      Notes.list(query) => resume(listed(query))
+      Notes.changes() => resume(remote.stream(changes.subscribe(16)))
+    }
+  }
+
+  // A caller that is not a page.
+  let changes = Notes.changes()
+  while let Some(change) = changes.next() { show(change) }
+  ```
+  - The handler of the operation gives `remote.stream(channel)`: the values that tasks put into the channel, in their order, until the channel is closed and empty. The channel is often the subscription to a `Publisher` (`[EFF-48]`). When the caller goes away, the service closes the channel, so a task that sends into it gets `Closed`, and a subscription ends.
+  - On the way, the call is a request as in `[PRG-21]`. If the service takes it, the answer has status 200, the headers `content-type: text/event-stream`, `cache-control: no-cache`, and `api-version`, and a body that goes on as long as the stream: each value is an event, a line `data: ` with its JSON and an empty line. So `curl -N` and the tools of a browser show the values as they come, and a proxy knows not to wait for the end of the body. Where no value came for 15 seconds, the service sends a comment, a line `:` and an empty line, so that a proxy does not close the connection as idle, and so that writing it shows that a caller went away without closing the connection. The end of the body ends the stream. A call that the service does not take, as with a wrong version or `deny` (`[PRG-22]`), is answered as in `[PRG-21]`, with a whole body.
+  - `remote.answer_in_parts` answers the calls of such an API: a stream in parts, and every other call as `answer` does. `answer` cannot send a body in parts, because it has no `HttpParts`, and answers the call of an operation that gives a stream with status 501, which `read` gives as `Refused`.
+  - `remote.send` gives `Values` with the stream as soon as an answer opens one, without waiting for its body. `next` waits for the next value, and gives `None` once the service has ended the stream. It raises `Unreachable` when the connection breaks, and `Unreadable` for an event that is not a value of the stream. `close` ends the use of a stream before its end, so that the service sees the caller go away. Through `fn(call) serve(call)` in the same process, the values come from the channel of the service, encoded and decoded on the way. Two streams are equal only when they read the same response.
+  - An operation that gives a stream does not declare `Fail`. What goes wrong before the first value is a `CallProblem`, and what goes wrong later ends the stream.
+  - What cannot be derived, in addition to `[PRG-20]`: a `Stream` in the type of a parameter, a `Stream` inside another type, and an operation that gives a stream and declares `Fail`. `T` implements `Encode` and `Decode`, as the result of every operation does.
+  - A page whose `update` is pure (`[PRG-23]`) listens to a stream with `remote.listen(api, through, body, message)`, which gives the request for the stream that `body` asks for, and a function that makes a message of each `Event` that the page hears. `follow(request, each)` sends the request and gives `each` what it hears: `Answered` with the answer, then `Data` with the JSON of each value, then `End`, or `Broken` when the request fails or the connection breaks. The message gets a `Heard[T]`: `Opened` when the service took the call, so that the page loads what it shows from that moment on and misses no change; `Next(value)`; `Ended`; and `Lost(problem)` when the stream did not open or broke.
+    ```ml
+    fn listen[C: Encode, T, R, Msg](
+      api: Api,
+      through: kept fn(
+        fn(C) -> Answer does (Fail[CallProblem], Fail[Sent[C]]),
+        fn() -> Stream[T] does R,
+      ) -> Stream[T] does (Fail[CallProblem], Fail[Sent[C]]),
+      body: kept fn() -> Stream[T] does R,
+      message: kept fn(Heard[T]) -> Msg,
+    ) -> (Request, fn(Event) -> Msg)
+    ```
+  - `with_api(api, serve, body)` answers `Http` in `body` with `serve` in the same process, as `answer_in_parts` would over HTTP, with the values of a stream as they come, so that a test runs a page against the real service. A request that is not a call of `api` gets 404. Closing the stream of an answer ends the stream at the service.

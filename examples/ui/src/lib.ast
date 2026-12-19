@@ -1,12 +1,15 @@
 /// Shows a page, and reacts to what people do with it.
 ///
 /// `update` and `view` are pure. What should happen outside, such as a request to a server, is a
-/// `Cmd` that `update` gives back, and `run` does it and sends its answer as a message.
+/// `Cmd` that `update` gives back, and `run` does it and sends its answer as a message. The streams
+/// that the page wants open, as a list that the service keeps live, are a `Sub` for each, which
+/// `subscriptions` gives for the model, and `run_page_subscribed` keeps them open.
 
-import std/async with Async
+import std/async with Async, Channel, Scope
 import std/clock with Duration
 import std/foreign with IO
 import std/http with Http, HttpError, Request, Response
+import std/remote with Event
 import html with Html
 import page with Page
 import tree
@@ -19,7 +22,15 @@ pub type Cmd[Msg] =
   /// Sends the request with `Http`, and then the message that `answer` makes of the response.
   | Send { request: Request, answer: fn(Result[Response, HttpError]) -> Msg }
 
+/// A stream that the page wants open: the request that opens it, and the message for each thing
+/// that the page hears on it, as `remote.listen` gives them.
+pub type Sub[Msg] = { request: Request, heard: fn(Event) -> Msg }
+
 pub fn none[Msg]() -> Cmd[Msg] { Nothing }
+
+pub fn listen[Msg](request: Request, heard: kept fn(Event) -> Msg) -> Sub[Msg] {
+  Sub { request, heard }
+}
 
 pub fn after[Msg](time: i32, message: kept fn() -> Msg) -> Cmd[Msg] { After { time, message } }
 
@@ -108,6 +119,73 @@ pub fn run[Model, Msg](
   run_nodes(model, first, update, fn(current) [view(current)])
 }
 
+/// What changes when the page wants the streams of `wanted` open and those of `open` are: the
+/// requests to stop and the subscriptions to start. Two subscriptions with the same request are the
+/// same stream, so a stream stays open as long as the model asks for its request.
+pub fn compare[Msg](
+  open: Array[Request],
+  wanted: Array[Sub[Msg]],
+) -> (Array[Request], Array[Sub[Msg]]) {
+  let stop = open.filter(fn(request) !wanted.any(fn(sub) sub.request == request))
+  let mut start: Array[Sub[Msg]] = []
+  for sub in wanted {
+    let is_known = open.contains(sub.request) || start.any(fn(other) other.request == sub.request)
+    if !is_known { start = start.push(sub) }
+  }
+  (stop, start)
+}
+
+/// Reads the stream of `sub`, and gives `each` the message for each thing that the page hears on
+/// it, until the stream ends or breaks.
+pub fn follow[Msg, E](sub: Sub[Msg], each: fn(Msg) -> Unit does E) -> Unit does Http, E {
+  remote.follow(sub.request, fn(event) each((sub.heard)(event)))
+}
+
+/// A stream that is open, and the channel that stops its task.
+type Open = { request: Request, stop: Channel[Unit] }
+
+/// What stops the task of a stream.
+type Stopped =
+  | Stopped
+
+/// Follows `sub` in a task of `scope` until the channel that it gives through `handles` is closed.
+fn open_stream[Msg](
+  scope: local Scope[(IO, Http)],
+  handles: Channel[Channel[Unit]],
+  sub: Sub[Msg],
+) -> Open does IO, Http, Async {
+  scope.start {
+    let _ = try async.scope(fn(inner) {
+      let stop: Channel[Unit] = inner.channel(1)
+      let _ = try handles.send(stop)
+      inner.start { follow(sub, post) }
+      let _ = stop.receive()
+      Fail.raise(Stopped)
+    })
+  }
+  match handles.receive() {
+    Some(stop) => Open { request: sub.request, stop }
+    None => panic("the runner of the page ended")
+  }
+}
+
+/// Stops the streams of `open` that `wanted` does not ask for, and opens in `scope` those that it
+/// asks for and are not open. Gives the streams that are open afterwards.
+fn keep_open[Msg](
+  scope: local Scope[(IO, Http)],
+  handles: Channel[Channel[Unit]],
+  open: Array[Open],
+  wanted: Array[Sub[Msg]],
+) -> Array[Open] does IO, Http, Async {
+  let (stop, start) = compare(open.map(fn(entry) entry.request), wanted)
+  for entry in open {
+    if stop.contains(entry.request) { entry.stop.close() }
+  }
+  let mut still = open.filter(fn(entry) !stop.contains(entry.request))
+  for sub in start { still = still.push(open_stream(scope, handles, sub)) }
+  still
+}
+
 /// `run` for a view that gives the nodes at the top of the page, none or many.
 fn run_nodes[Model, Msg](
   model: Model,
@@ -143,6 +221,42 @@ pub fn run_page[Model, Msg](
   view: fn(Model) -> Unit does Page[Msg],
 ) -> Unit does IO, Http, Async {
   run_nodes(model, first, update, fn(current) tree.nodes { view(current) })
+}
+
+/// `run_page` for a page that keeps streams open: after each message, the runner opens the stream
+/// of each `Sub` that `subscriptions` gives for the model and is not open, and stops each open one
+/// that it no longer gives, compared by the request (`compare`). Each stream is read in a task of
+/// its own, and what the page hears on it becomes a message for `update`, with the function of the
+/// `Sub` that opened it. When a stream ends, the message says so, and the stream counts as open
+/// until the model stops asking for it, so `update` decides whether and when to listen again.
+///
+/// It is the loop of `run_nodes` with streams, apart from it so that a page without streams does
+/// not get their code.
+pub fn run_page_subscribed[Model, Msg](
+  model: Model,
+  first: Cmd[Msg],
+  update: fn(Model, Msg) -> (Model, Cmd[Msg]),
+  view: fn(Model) -> Unit does Page[Msg],
+  subscriptions: fn(Model) -> Array[Sub[Msg]],
+) -> Unit does IO, Http, Async {
+  async.scope(fn(scope) {
+    let handles: Channel[Channel[Unit]] = scope.channel(1)
+    let mut open: Array[Open] = []
+    let mut current = model
+    let mut page = tree.nodes { view(current) }
+    show(page)
+    scope.start { answer_later(first) }
+    while true {
+      open = keep_open(scope, handles, open, subscriptions(current))
+      for message in next(page) {
+        let (changed, cmd) = update(current, message)
+        current = changed
+        scope.start { answer_later(cmd) }
+      }
+      page = tree.nodes { view(current) }
+      show(page)
+    }
+  })
 }
 
 fn answer_later[Msg](cmd: Cmd[Msg]) -> Unit does IO, Http, Async {

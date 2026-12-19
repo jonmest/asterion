@@ -1,8 +1,10 @@
-//! What the page knows, the messages that change it, and the requests that they start.
+//! What the page knows, the messages that change it, the requests that they start, and the
+//! stream of changes that the page listens to while it is open.
 
 import api with Problem
-import notes_shared with NoteInput, NoteView, Notes, Stats
-import ui with Cmd
+import notes_shared with Change, NoteInput, NoteView, Notes, Stats
+import std/remote with Heard
+import ui with Cmd, Sub
 
 /// The notes as far as the page knows them.
 pub type NoteList =
@@ -10,6 +12,16 @@ pub type NoteList =
   | Shown(Array[NoteView])
   /// The list could not be loaded. The text says why.
   | Missing(String)
+  deriving (Eq, Debug)
+
+/// Whether the page hears the changes that other pages make.
+pub type Updates =
+  /// It listens, or is about to.
+  | On
+  /// The stream ended or broke, and the page listens again in a moment. The text says why.
+  | Paused(String)
+  /// The page does not listen any more. The text says why.
+  | Off(String)
   deriving (Eq, Debug)
 
 /// A note that is being changed in place.
@@ -32,6 +44,7 @@ pub type Model = {
   stats: Option[Stats],
   /// A problem with a change that is not shown at a form, such as a failed delete.
   problem: Option[String],
+  updates: Updates,
 } deriving (Eq, Debug)
 
 /// What the service puts into the first page, so that the page starts with the list instead of
@@ -59,7 +72,14 @@ pub type Msg =
   | Deleted(Result[NoteView, Problem])
   /// Loads the list and the stats again, as after the service was down.
   | Reload
+  /// What the page heard on the stream of changes.
+  | Live(Heard[Change])
+  /// Listens to the changes again, after the stream ended.
+  | Listen
   deriving (Eq, Debug)
+
+/// How long the page waits before it listens again, in milliseconds.
+pub fn pause_ms() -> i32 { 2000 }
 
 /// The page before anything is loaded, and the request that loads the list.
 pub fn start() -> (Model, Cmd[Msg]) {
@@ -73,8 +93,17 @@ pub fn start() -> (Model, Cmd[Msg]) {
     confirming: None,
     stats: None,
     problem: None,
+    updates: On,
   }
   (model, load(model))
+}
+
+/// The stream that the page keeps open: the changes, while it listens.
+pub fn subscriptions(model: Model) -> Array[Sub[Msg]] {
+  match model.updates {
+    On => [api.listen(fn() Notes.changes(), Live)]
+    Paused(_) | Off(_) => []
+  }
 }
 
 /// The page with the list and the stats that the service sent with it. Nothing has to be loaded.
@@ -164,7 +193,65 @@ fn change(model: Model, msg: Msg) -> (Model, Cmd[Msg]) {
     }
     (Deleted(Err(problem)), _) => only({ model with problem: Some(api.describe(problem)) })
     (Reload, _) => ({ model with notes: Loading }, load(model))
+    (Live(heard), _) => live(model, heard)
+    (Listen, _) => only({ model with updates: On })
     // Typing or saving without a note in edit, or a message that `update` handles itself.
     _ => only(model)
+  }
+}
+
+/// What the page does with what it heard on the stream of changes.
+fn live(model: Model, heard: Heard[Change]) -> (Model, Cmd[Msg]) {
+  match heard {
+    // Whatever changed before the stream opened is in the list that is loaded now.
+    Opened => ({ model with updates: On }, load(model))
+    Next(change) => apply(model, change)
+    Ended => pause(model, "The notes service ended the live updates.")
+    // A page of an older version stays as it is: listening again would not help.
+    Lost(problem) => match problem {
+      OtherVersion { caller: _, service: _ } => {
+        only({ model with updates: Off(api.describe(OnTheWay(problem))) })
+      }
+      Unreachable(_) | Denied(_) | Refused { status: _, message: _ } | Unreadable(_) => {
+        pause(model, api.describe(OnTheWay(problem)))
+      }
+    }
+  }
+}
+
+fn pause(model: Model, reason: String) -> (Model, Cmd[Msg]) {
+  ({ model with updates: Paused(reason) }, ui.after(pause_ms()) { Listen })
+}
+
+/// The list and the stats after `change`. Without a search, the change is applied to the list as it
+/// is. With one, only the service knows whether a changed note matches it, so the list is loaded
+/// again; a note that is gone is gone from every list.
+fn apply(model: Model, change: Change) -> (Model, Cmd[Msg]) {
+  match change {
+    Put { note, stats } => {
+      let counted = { model with stats: Some(stats) }
+      match counted.notes {
+        Shown(notes) if counted.query.is_empty() =>
+          only({ counted with notes: Shown(put(notes, note)) })
+        Shown(_) => (counted, load(counted))
+        Loading | Missing(_) => only(counted)
+      }
+    }
+    Gone { id, stats } => {
+      let notes = match model.notes {
+        Shown(notes) => Shown(notes.filter(fn(note) note.id != id))
+        other => other
+      }
+      only({ model with notes: notes, stats: Some(stats) })
+    }
+  }
+}
+
+/// `notes` with `note` in place of the note with its id, or with it added, newest first.
+fn put(notes: Array[NoteView], note: NoteView) -> Array[NoteView] {
+  if notes.any(fn(other) other.id == note.id) {
+    notes.map(fn(other) if other.id == note.id { note } else { other })
+  } else {
+    notes.push(note).sort_by(fn(a, b) Ord.compare(b.id, a.id))
   }
 }

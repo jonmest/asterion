@@ -174,6 +174,7 @@
   fn send[T](channel: Channel[T], value: T) -> Unit does (Async, Fail[Closed])
   fn receive[T](channel: Channel[T]) -> Option[T] does Async
   fn close[T](channel: Channel[T]) -> Unit does Async
+  fn try_send[T](channel: Channel[T], value: T) -> Bool does Async
   ```
   ```ml
   fn total(count: i32) -> i32 does Async {
@@ -191,13 +192,33 @@
   ```
   - `send` puts the value into the channel. While the channel holds `capacity` values, it waits until a task takes one. `receive` gives `Some` with the oldest value, and waits while the channel is empty. Values come out in the order in which they went in, and each one goes to one receiver.
   - Tasks that wait on the same channel get their turn in the order in which they began to wait: the receiver that waits longest gets the next value, and the sender that waits longest puts its value in next.
+  - `try_send` puts the value into the channel when a receiver waits or the channel has room, and gives `true`. It never waits: when the channel is full or closed, it gives `false` and sends nothing. So a task can hand on a value without being held up by a receiver that is slow.
   - `close` ends the channel. Afterwards, `send` raises `Closed` and sends nothing, and `receive` gives the values that are still in the channel and then `None`. Senders that wait when the channel is closed raise `Closed` too, and receivers that wait get `None`. Closing a channel that is closed does nothing.
   - When the scope of a channel ends, the channel is closed, and the values still in it are dropped. A channel can leave its scope as a value, but nobody waits on it afterwards.
   - A capacity of 0 is a panic.
   - A value that is sent is an ordinary value (`[MODE-05]`): a `local` value, or a closure that uses a `mut` variable from outside (`[MODE-20]`), cannot be sent. Values do not change (`[EXP-07]`), so the receiver gets the value as it was sent, whatever the sender does afterwards.
   - Cancelling (`[EFF-36]`) a task that waits in `send` or `receive` takes it out of the line, and a `send` that is cancelled while it waits sends nothing. If a value was given to a waiting `receive` and its task is cancelled before it runs again, the value goes back to the front of the channel. So no value is lost or given twice, also when `async.timeout` ends a `receive`. A `send` whose value was taken has sent it, even if its task is cancelled before it runs again.
   - `for` cannot read a channel, because `next` of `Iter` cannot wait; `while let Some(value) = channel.receive()` does. Nothing waits on several channels at once: several senders can share one channel instead.
-  - `Channel` and `Closed` are in `std/async`, and the four functions are functions of the library with `Async`, as `lock` is. They work under `async.simulate` in the same way.
+  - `Channel` and `Closed` are in `std/async`, and the five functions are functions of the library with `Async`, as `lock` is. They work under `async.simulate` in the same way.
+- **[EFF-48]** **Publishers:** A `Publisher[T]` hands each value to every task that subscribed, each through a channel of its own, as a service tells every page that is open about a change:
+  ```ml
+  fn publisher[T, E](scope: local Scope[E]) -> Publisher[T] does Async
+  fn subscribe[T](publisher: Publisher[T], capacity: usize) -> Channel[T] does Async
+  fn publish[T](publisher: Publisher[T], value: T) -> Unit does Async
+  fn subscribers[T](publisher: Publisher[T]) -> usize does Async
+  ```
+  ```ml
+  async.scope(fn(s) {
+    let news: Publisher[String] = s.publisher()
+    let mine = news.subscribe(16)
+    news.publish("hello")
+    assert(mine.receive() == Some("hello"))
+  })
+  ```
+  - `subscribe` makes a channel with the capacity, for the scope of the publisher, that gets every value published from then on. Closing the channel ends the subscription. When the scope of the publisher ends, the channels of its subscribers are closed, as the channels of a scope are.
+  - `publish` puts the value into the channel of each subscriber with `try_send`, in the order in which they subscribed, and never waits. A subscriber whose channel is full is dropped: its channel is closed, so that subscriber gets the values in it and then `None`, and knows that it missed a value. So one slow subscriber cannot hold up the publisher or the others.
+  - `subscribers` gives the number of subscribers whose channels are open.
+  - A `Publisher` is an ordinary value, as a `Lock` is. It is in `std/async`, its functions are functions of the library with `Async`, and they work under `async.simulate` in the same way.
 - **[EFF-43]** **Waiting forever:** If every task waits, and nothing can wake one, the program panics with a list of what each task waits for. Nothing can wake a task when no timer is set and nothing from outside is awaited, such as a request, a connection, or a promise of foreign code. Under `async.simulate`, that is when no task is ready and no timer is left.
   ```text
   `async.simulate` cannot go on: every task waits, and nothing can wake one

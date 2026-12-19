@@ -1,0 +1,99 @@
+// A publisher hands each value to every subscriber through a channel of its own, and drops a
+// subscriber whose channel is full instead of waiting for it.
+
+import std/async with Async, Channel, Publisher
+import std/clock with Duration
+
+fn all[T](channel: Channel[T]) -> Array[T] does Async {
+  let mut got: Array[T] = []
+  while let Some(value) = channel.receive() { got = got.push(value) }
+  got
+}
+
+test "every subscriber gets every value published after it subscribed, in order" {
+  let got = async.simulate {
+    async.scope(fn(s) {
+      let news: Publisher[String] = s.publisher()
+      news.publish("before anyone listened")
+      let one = news.subscribe(4)
+      news.publish("a")
+      let two = news.subscribe(4)
+      news.publish("b")
+      one.close()
+      two.close()
+      (all(one), all(two))
+    })
+  }
+  assert(got == (["a", "b"], ["b"]))
+}
+
+test "a subscriber whose channel is full is dropped, and the others go on" {
+  let got = async.simulate {
+    async.scope(fn(s) {
+      let news: Publisher[i32] = s.publisher()
+      let slow = news.subscribe(1)
+      let quick = news.subscribe(8)
+      for n in 1..=3 { news.publish(n) }
+      let count = news.subscribers()
+      quick.close()
+      (count, all(slow), all(quick))
+    })
+  }
+  assert(got == (1, [1], [1, 2, 3]))
+}
+
+test "a subscriber that waits gets each value at once" {
+  let got = async.simulate {
+    async.scope(fn(s) {
+      let news: Publisher[i32] = s.publisher()
+      let mine = news.subscribe(1)
+      let reader = s.spawn {
+        let mut total = 0
+        while let Some(n) = mine.receive() { total = total + n }
+        total
+      }
+      for n in 1..=5 {
+        news.publish(n)
+        Async.sleep(Duration.millis(1))
+      }
+      mine.close()
+      reader.wait()
+    })
+  }
+  assert(got == 15)
+}
+
+test "closing the channel ends the subscription" {
+  let counts = async.simulate {
+    async.scope(fn(s) {
+      let news: Publisher[i32] = s.publisher()
+      let one = news.subscribe(2)
+      let two = news.subscribe(2)
+      let both = news.subscribers()
+      one.close()
+      let left = news.subscribers()
+      news.publish(1)
+      (both, left, one.receive(), two.receive())
+    })
+  }
+  assert(counts == (2, 1, None, Some(1)))
+}
+
+test "when the scope of the publisher ends, its subscribers' channels are closed" {
+  let got = async.simulate {
+    async.scope(fn(outer) {
+      let found: Channel[Channel[i32]] = outer.channel(1)
+      async.scope(fn(inner) {
+        let news: Publisher[i32] = inner.publisher()
+        let mine = news.subscribe(4)
+        news.publish(1)
+        found.send(mine)
+      })
+      match found.receive() {
+        Some(mine) => (mine.try_send(2), mine.receive())
+        None => (true, Some(0))
+      }
+    })
+  }
+  assert(got == (false, None))
+}

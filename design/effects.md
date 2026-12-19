@@ -102,7 +102,8 @@ The system handles these effects when a program runs. "Yes" means that the effec
 | | Time limits | `timeout` | `EFF-46` | done | |
 | | One task at a time | `lock`, `alone` | `EFF-47` | done | |
 | | Running it in a test | `simulate` | `EFF-24` | done | |
-| | Channels | `channel`, `send`, `receive`, `close` | `EFF-23` | done | `for` cannot read a channel, because `next` of `Iter` cannot wait. Nothing waits on several channels at once |
+| | Channels | `channel`, `send`, `try_send`, `receive`, `close` | `EFF-23` | done | `for` cannot read a channel, because `next` of `Iter` cannot wait. Nothing waits on several channels at once |
+| | Publishers, which hand each value to every subscriber, and drop one that is full | `publisher`, `subscribe`, `publish`, `subscribers` | `EFF-48` | done | |
 | | Replies that cannot be forgotten | `reply` | `EFF-42` | deferred | `once` (`later/once.md`). A question can carry a channel for its answer until then, as `examples/account_actor` does |
 | | A panic when every task waits forever, with what each one waits for | none | `EFF-43` | done | |
 | | Cancel long calculations | `check` | `EFF-36` | deferred | The same |

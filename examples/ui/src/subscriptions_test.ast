@@ -1,0 +1,78 @@
+//! Tests of subscriptions: which streams the runner opens and stops, compared as values, and what
+//! a stream that is driven by hand gives, without a network.
+
+import std/http with Header, Http, HttpError, Request
+import std/remote with Event
+import lib with Sub
+
+fn shown(event: Event) -> String {
+  match event {
+    Answered(response) => "answered ${response.status}"
+    Data(text) => "data ${text}"
+    End => "end"
+    Broken(error) => "broken ${error.display()}"
+  }
+}
+
+fn sub(url: String) -> Sub[String] { lib.listen(http.request(Post, url), shown) }
+
+fn urls(requests: Array[Request]) -> Array[String] { requests.map(fn(request) request.url) }
+
+fn sub_urls(subs: Array[Sub[String]]) -> Array[String] { subs.map(fn(sub) sub.request.url) }
+
+test "the runner starts what the model asks for, and stops what it no longer asks for" {
+  let (stop, start) = lib.compare([], [sub("/a"), sub("/b")])
+  assert(stop == [] && sub_urls(start) == ["/a", "/b"])
+  let open = [http.request(Post, "/a"), http.request(Post, "/b")]
+  let (stop, start) = lib.compare(open, [sub("/b"), sub("/c")])
+  assert(urls(stop) == ["/a"] && sub_urls(start) == ["/c"])
+  let (stop, start) = lib.compare(open, [])
+  assert(urls(stop) == ["/a", "/b"] && sub_urls(start).is_empty())
+}
+
+test "a subscription with the same request is the same stream, whatever its function" {
+  let open = [http.request(Post, "/a")]
+  let other = lib.listen(http.request(Post, "/a"), fn(_) "another message")
+  let (stop, start) = lib.compare(open, [other])
+  assert(urls(stop).is_empty() && sub_urls(start).is_empty())
+  let (_, twice) = lib.compare([], [sub("/a"), other])
+  assert(sub_urls(twice) == ["/a"])
+  let changed = lib.listen(http.request(Post, "/a").with_text("{\"query\":\"tea\"}"), shown)
+  let (stop, start) = lib.compare(open, [changed])
+  assert(urls(stop) == ["/a"] && sub_urls(start) == ["/a"])
+}
+
+/// `Http` that answers with the events in `text` and then ends the body.
+fn events[T, E](text: String, body: fn() -> T does (Http, E)) -> T does E {
+  let mut left = text.to_bytes()
+  handle body() {
+    Http.open(_) => {
+      let headers = [Header { name: "content-type", value: "text/event-stream" }]
+      resume(Ok(http.stream(1, 200, headers)))
+    }
+    Http.read(_, count) => {
+      let part = left.take(count)
+      left = left.skip(count)
+      resume(Ok(part))
+    }
+    Http.close(_) => resume(())
+  }
+}
+
+test "following a stream gives a message for the answer, each event, and the end" {
+  let mut messages: Array[String] = []
+  events(": a heartbeat\n\ndata: 1\n\ndata: {\"a\":\n\n") {
+    lib.follow(sub("/a"), fn(message) { messages = messages.push(message) })
+  }
+  assert(messages == ["answered 200", "data 1", "data {\"a\":", "end"])
+}
+
+test "a stream that cannot be opened gives one message" {
+  let mut messages: Array[String] = []
+  handle lib.follow(sub("/a"), fn(message) { messages = messages.push(message) }) {
+    Http.open(request) => resume(Err(HttpError { url: request.url, problem: NoAnswer("refused") }))
+    Http.read(_, _) => panic("nothing was opened")
+    Http.close(_) => panic("nothing was opened")
+  }
+  assert(messages == ["broken `/a`: refused"])
+}

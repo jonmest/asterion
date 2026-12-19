@@ -289,3 +289,73 @@ effect Notes { fn add(wrapper: Wrapper) -> i32 } deriving (Remote)
 fn a_nested_type_is_reported_at_the_innermost_type_with_its_path() {
     assert_snapshot!(report(NESTED_TYPES));
 }
+
+const STREAM_PROBLEMS: &str = r"
+import std/remote with Stream
+effect Notes {
+  fn add_all(titles: Stream[String]) -> Unit
+  fn count() -> i32
+} deriving (Remote)
+----
+import std/remote with Stream
+effect Notes {
+  fn maybe() -> Option[Stream[String]]
+  fn pages() -> Stream[Stream[String]]
+  fn count() -> i32
+} deriving (Remote)
+----
+import std/remote with Stream
+effect Notes {
+  fn changes() -> Stream[String] does Fail[String]
+  fn count() -> i32
+} deriving (Remote)
+----
+import std/remote with Stream
+type Note = { title: String }
+effect Notes { fn changes() -> Stream[Note] } deriving (Remote)
+";
+
+// [PRG-24]
+#[test]
+fn what_cannot_be_derived_for_a_stream_is_reported_at_the_operation() {
+    assert_snapshot!(report(STREAM_PROBLEMS));
+}
+
+const VALID_STREAMS: &str = r#"
+import std/remote with Stream
+
+pub effect Notes {
+  fn changes(query: String) -> Stream[String]
+  fn count() -> i32
+} deriving (Remote)
+
+fn main() -> Unit {
+  assert(NotesCall.Changes { query: "tea" } != NotesCall.Count)
+}
+"#;
+
+// [PRG-24]
+#[test]
+fn an_operation_that_gives_a_stream_is_derived() {
+    let compilation = program::compile(VALID_STREAMS);
+    assert_eq!(program::problems(&compilation), Vec::<String>::new());
+}
+
+const STREAM_OF_PLAIN_TYPE: &str = r"
+import std/remote with Stream
+type Change = { id: i32 }
+effect Notes {
+  fn changes() -> Stream[Change]
+  fn count() -> i32
+} deriving (Remote)
+";
+
+// [PRG-24]
+#[test]
+fn the_values_of_a_stream_are_what_has_to_be_sent() {
+    let found = report(STREAM_OF_PLAIN_TYPE);
+    let wanted = "`Change` cannot be sent in an answer of `Notes`: it does not implement `Encode` \
+                  and `Decode`";
+    assert_eq!(found.matches("error[").count(), 1, "{found}");
+    assert!(found.contains(wanted), "{found}");
+}

@@ -7,7 +7,7 @@
 //! is small print of this page only, and the search box, which has no label and filters while
 //! people type.
 
-import app with Editing, Model, Msg
+import app with Editing, Model, Msg, Updates
 import notes_shared with NoteView
 import ui/compact
 import ui/intent with Ui
@@ -20,6 +20,7 @@ pub fn view(model: Model) -> Unit does Ui[Msg], Page[Msg] {
     add_form(model)
     search_box(model.query)
     if let Some(message) = model.problem { intent.problem(message) }
+    updates_line(model.updates)
     notes_part(model)
   }
 }
@@ -48,6 +49,15 @@ fn search_box(query: String) -> Unit does Page[Msg] {
     page.placeholder("Search")
     page.value(query)
     page.on_input(Search)
+  }
+}
+
+/// Whether the list shows the changes of other pages: nothing while it does.
+fn updates_line(updates: Updates) -> Unit does Ui[Msg] {
+  match updates {
+    On => ()
+    Paused(reason) => intent.problem("${reason} Live updates start again in a moment.")
+    Off(reason) => intent.problem(reason)
   }
 }
 

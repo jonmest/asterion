@@ -12,6 +12,7 @@ use asterion_syntax::SyntaxKind;
 use asterion_syntax::ast::{self, AstNode};
 
 use crate::derive::remote_rules::{self, Operation};
+use crate::derive::remote_streams::Answer;
 use crate::source_map::{self, Declaration, Ids, Parent};
 
 /// The module whose functions the written code calls.
@@ -280,7 +281,11 @@ impl Writer {
             return;
         }
         self.push("resume(");
-        let reads = if operation.fails { "outcome" } else { "value" };
+        let reads = match operation.answer {
+            Answer::Value => "value",
+            Answer::Outcome => "outcome",
+            Answer::Values => "values",
+        };
         self.stand_for(operation.result, |writer| {
             writer.push(&format!("remote.{reads}(send({effect}Call"));
             writer.push(".");
@@ -322,11 +327,12 @@ impl Writer {
         );
         self.push(" => ");
         self.stand_for(operation.result, |writer| {
-            if operation.fails {
-                writer.push(&format!("remote.reply_failing(fn() {call})"));
-            } else {
-                writer.push(&format!("remote.reply({call})"));
-            }
+            let reply = match operation.answer {
+                Answer::Value => format!("remote.reply({call})"),
+                Answer::Outcome => format!("remote.reply_failing(fn() {call})"),
+                Answer::Values => format!("remote.reply_stream({call})"),
+            };
+            writer.push(&reply);
         });
     }
 }

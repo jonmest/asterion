@@ -645,6 +645,37 @@ curl -s -X POST http://127.0.0.1:8082/api/notes/list -d '{"query":""}'
 
 A page that is open while the service is updated gets the text "Load the page again", because every call carries the version of `api`. `asterion test examples/notes_api` runs the page's code against the service's code in one process, with no network and no browser.
 
+An operation can also give values over time: the notes page shows a note that another page adds, without loading again. The shared effect has `fn changes() -> Stream[Change]`. The service makes a publisher in a scope around `http.serve`, publishes a `Change` whenever the stored notes change, and answers the operation with a subscription, a channel of the publisher that `Changes.subscribe()` gives. `remote.answer_in_parts` sends it as `text/event-stream`, one JSON value for each change:
+
+```ml
+// Around the stored notes: every change is published, and a subscription is a channel.
+handle body() {
+  Store.remove(id) => {
+    let note = Store.remove(id)
+    if note.is_some() { changes.publish(Gone { id, stats: current_stats() }) }
+    resume(note)
+  }
+  Changes.subscribe() => resume(changes.subscribe(64))
+}
+// In the handler of `Notes`: a call of `changes` gets a subscription as a stream.
+handle body() {
+  Notes.changes() => resume(remote.stream(Changes.subscribe()))
+}
+```
+
+The page says which streams it wants as a value, from its model, and `ui.run_page_subscribed` opens the ones that are new and closes the ones that the model no longer asks for. What the page hears is a message for `update`:
+
+```ml
+pub fn subscriptions(model: Model) -> Array[Sub[Msg]] {
+  match model.updates {
+    On => [api.listen(fn() Notes.changes(), Live)]
+    Paused(_) | Off(_) => []
+  }
+}
+```
+
+`Opened` comes first, and the page loads the list then, so that it misses no change. `Next(change)` puts a note into the list or takes it out. During a search, a new note loads the list for the search again, because only the service knows what matches. `Lost(problem)` and `Ended` pause the updates, and `ui.after` listens again two seconds later, so a page recovers by itself when the service is back. A subscriber that reads too slowly is dropped, and loads the list again when it listens again. To see it, open the page in two tabs, or watch the changes with `curl -N -X POST http://127.0.0.1:8082/api/notes/changes`.
+
 ## 9. `local` and `kept`
 You rarely write these words yourself, but you will see them in libraries.
 

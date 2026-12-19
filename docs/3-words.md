@@ -51,6 +51,7 @@ Every technical word we use, sorted by where you meet it.
 | **Lock** | A value that lets only one task at a time run a piece of code |
 | **Cancelled** | Stopped from outside before it ended, so its pending `defer` expressions run and the rest does not |
 | **Channel** | A line of values that tasks send each other. Its *capacity* is how many values can wait in it |
+| **Publisher**, **subscriber** | A publisher hands each value to every task that asked for it, its subscribers, each through a channel of its own. A subscriber that falls too far behind is dropped |
 | **Mode** | A restriction on how a value is used. There is one: `local`, which means "do not keep it" |
 | **Kept** | A function argument that is still used after the call, such as what happens on a click |
 | **Network** | The connections between programs, also on other computers |
@@ -66,6 +67,9 @@ Every technical word we use, sorted by where you meet it.
 | **Header** | A name and a value sent with a request or a response: `content-type: text/plain` |
 | **Body** (of a request) | The data that a request or a response carries |
 | **In parts**, **stream**, **writer** | A body that is read or sent a piece at a time, so that it is never in memory at once. A `Stream` reads one, and a `Writer` sends one. Without a length in its head, HTTP/1.1 sends it in *chunks*, each with its own length |
+| **Values over time**, **event** | The result of an operation that gives one value after another as they happen, such as the changes of a list, as a `Stream[T]` of `std/remote`. On the way, each value is an *event*: a line `data:` with its JSON, in a body of the type `text/event-stream` that stays open |
+| **Heartbeat** | A line without a value that a service sends on a quiet stream, so that nothing on the way closes the connection, and so that it finds out when the other side is gone |
+| **Subscription** | A stream that a page keeps open while its model asks for it, as a `Sub` of `examples/ui` |
 | **Address**, **port** | Where a server listens: a computer and a port, as in `127.0.0.1:8080`. The port is the number that tells the servers on one computer apart |
 | **Connection** | A line between two programs, on which both can send bytes. `Net` makes them |
 | **Encrypt** | Change data so that only the other side can read it. HTTPS is HTTP that does this |

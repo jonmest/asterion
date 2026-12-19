@@ -2,16 +2,16 @@
 //! the service in one process: through calls that are encoded and decoded, and through the
 //! update loop of the page with `Http` answered by `routes.route`. No network is used.
 
-import notes_shared with NoteInput, NotesCall, NoteView, Notes, Stats, api
+import notes_shared with Change, NoteInput, NotesCall, NoteView, Notes, Stats, api
 import notes_web/app with Model, Msg
-import std/async with Async
+import std/async with Async, Publisher
 import std/clock with Clock, Duration, from_unix_millis
 import std/files with FileError, Files
-import std/http with Http, HttpError, Request, Response
+import std/http with Http, HttpError, HttpParts, Request, Response
 import std/json with DecodeError
 import std/remote with Answer, CallProblem
 import forms
-import routes with Requests
+import routes with Changes, Requests
 import storage with Store
 import ui
 
@@ -83,25 +83,47 @@ fn with_fake_http[T, E](
   }
 }
 
+/// `HttpParts` for code that sends no body in parts.
+fn without_parts[T, E](body: fn() -> T does (HttpParts, E)) -> T does E {
+  handle body() {
+    HttpParts.listen(_) => panic("nothing is sent in parts")
+    HttpParts.answer(_, _, _) => panic("nothing is sent in parts")
+    HttpParts.send(_) => panic("nothing is sent in parts")
+    HttpParts.write(_, _) => panic("nothing is sent in parts")
+    HttpParts.end(_) => panic("nothing is sent in parts")
+    HttpParts.reply(_) => panic("nothing is sent in parts")
+    HttpParts.stop(_) => panic("nothing is sent in parts")
+  }
+}
+
 /// Runs `body` against the service with notes in memory, and `table` as the other servers.
 fn with_table[T](
   table: Array[FakeRoute],
-  body: fn() -> T does (Store, Requests, Http, Async),
+  body: fn() -> T does (Store, Requests, Changes, Http, HttpParts, Async),
 ) -> T {
   with_clock(1000) {
     async.simulate {
-      storage.with_memory_notes([]) { routes.with_requests { with_fake_http(table) { body() } } }
+      storage.with_memory_notes([]) {
+        routes.with_requests {
+          async.scope(fn(scope) {
+            let changes: Publisher[Change] = scope.publisher()
+            routes.publishing(changes) { without_parts { with_fake_http(table) { body() } } }
+          })
+        }
+      }
     }
   }
 }
 
 /// Runs `body` against the service with notes in memory and no other server.
-fn with_service[T](body: fn() -> T does (Store, Requests, Http, Async)) -> T {
+fn with_service[T](body: fn() -> T does (Store, Requests, Changes, Http, HttpParts, Async)) -> T {
   with_table([], body)
 }
 
 /// Sends a call to the service as the page would, without a network.
-fn send(call: NotesCall) -> Answer does Store, Requests, Http, Async, Fail[CallProblem] {
+fn send(
+  call: NotesCall,
+) -> Answer does Store, Requests, Changes, Http, HttpParts, Async, Fail[CallProblem] {
   let response = routes.route(remote.request(api(), "", call))
   remote.read(api(), Ok(response))?
 }
@@ -143,7 +165,7 @@ test "the same code runs with the real handler directly, without calls" {
 }
 
 /// The page after it started and handled `messages`, with every request answered by the service.
-fn page_after(messages: Array[Msg]) -> Model does Store, Requests, Http, Async {
+fn page_after(messages: Array[Msg]) -> Model does Store, Requests, Changes, Http, HttpParts, Async {
   remote.with_service(routes.route) {
     let (model, first) = app.start()
     let started = match ui.perform(first) {
@@ -164,7 +186,7 @@ test "the page's update loop runs against the real service in one process" {
   assert(model.stats.map(fn(stats) stats.notes) == Some(1))
 }
 
-fn status_of(request: Request) -> u16 does Store, Requests, Http, Async {
+fn status_of(request: Request) -> u16 does Store, Requests, Changes, Http, HttpParts, Async {
   routes.route(request).status
 }
 
@@ -262,7 +284,7 @@ test "two calls and two imports at the same time do not lose a note" {
   let body = json.encode_text([NoteInput { title: "Concurrent remote", text: "imported" }])
   let table = [FakeRoute { url: "http://slow.test/notes", status: 200, body, delay_ms: 20 }]
   let notes = with_table(table) {
-    let add = fn(title: String) -> Response does Store, Requests, Http, Async {
+    let add = fn(title: String) -> Response does Store, Requests, Changes, Http, HttpParts, Async {
       routes.route(
         remote.request(api(), "", NotesCall.Add { input: NoteInput { title, text: "" } }),
       )
