@@ -1,0 +1,281 @@
+================================================================================
+Declarations and imports
+================================================================================
+
+/// Module doc comment.
+
+import std/list with List
+import std/text as text
+
+pub type Option[T] =
+  | Some(T)
+  | None
+  deriving (Eq, Debug)
+
+pub fn add(a: i32, b: i32) -> i32 {
+  a + b
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (doc_comment)
+  (import_declaration
+    path: (module_path
+      (identifier)
+      (identifier))
+    (type_identifier))
+  (import_declaration
+    path: (module_path
+      (identifier)
+      (identifier))
+    alias: (identifier))
+  (type_declaration
+    (visibility)
+    name: (type_identifier)
+    type_parameters: (type_parameters
+      (type_parameter
+        name: (type_identifier)))
+    body: (sum_variants
+      (variant
+        name: (type_identifier)
+        (type_name
+          (type_identifier)))
+      (variant
+        name: (type_identifier)))
+    (deriving_clause
+      (deriving_item
+        trait: (type_name
+          (type_identifier)))
+      (deriving_item
+        trait: (type_name
+          (type_identifier)))))
+  (function_declaration
+    (visibility)
+    (function_signature
+      name: (identifier)
+      parameters: (parameters
+        (parameter
+          name: (identifier)
+          type: (type_name
+            (primitive_type)))
+        (parameter
+          name: (identifier)
+          type: (type_name
+            (primitive_type))))
+      return_type: (type_name
+        (primitive_type)))
+    body: (block
+      (binary_expression
+        left: (identifier)
+        right: (identifier)))))
+
+================================================================================
+Effects, handlers, and strings
+================================================================================
+
+pub effect Log {
+  fn info(message: String) -> Unit
+}
+
+fn greet(name: String) -> String does Log {
+  /* outer /* nested */ comment */
+  let msg = "hello ${name}\n"
+  let query = sql"""
+    SELECT * FROM users WHERE name = ${name}
+  """
+  handle Log.info(msg) {
+    Log.info(m) => resume(())
+    return x => x
+  }
+  msg
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (effect_declaration
+    (visibility)
+    name: (type_identifier)
+    (function_signature
+      name: (identifier)
+      parameters: (parameters
+        (parameter
+          name: (identifier)
+          type: (type_name
+            (type_identifier))))
+      return_type: (type_name
+        (type_identifier))))
+  (function_declaration
+    (function_signature
+      name: (identifier)
+      parameters: (parameters
+        (parameter
+          name: (identifier)
+          type: (type_name
+            (type_identifier))))
+      return_type: (type_name
+        (type_identifier))
+      effects: (effect_row
+        (effect_ref
+          name: (type_name
+            (type_identifier)))))
+    body: (block
+      (block_comment)
+      (let_statement
+        pattern: (identifier)
+        value: (string_literal
+          (string_content)
+          (interpolation
+            (identifier))
+          (escape_sequence)))
+      (let_statement
+        pattern: (identifier)
+        value: (tagged_template
+          tag: (identifier)
+          (string_content)
+          (interpolation
+            (identifier))
+          (string_content)))
+      (handle_expression
+        value: (call_expression
+          function: (field_expression
+            value: (type_identifier)
+            field: (identifier))
+          arguments: (arguments
+            (argument
+              (identifier))))
+        (handle_clause
+          effect: (effect_ref
+            name: (type_name
+              (type_identifier)))
+          operation: (identifier)
+          (identifier)
+          body: (call_expression
+            function: (resume_expression)
+            arguments: (arguments
+              (argument
+                (tuple_expression)))))
+        (handle_clause
+          pattern: (identifier)
+          body: (identifier)))
+      (identifier))))
+
+==================
+Newer forms
+==================
+
+let limit = 10
+
+type Side = Left(i32) | Right
+
+effect Notes {
+  fn list(query: String) -> Array[String]
+} deriving (Remote(list))
+
+fn double(n: i32) -> i32 = n * 2
+
+fn main() -> Unit {
+  with clock(1000)
+  with scope = async.scope
+  let task = scope.spawn { load() }
+  div { text("x") }
+  if ready(task) { done() }
+}
+
+---
+
+(source_file
+  (constant_declaration
+    (identifier)
+    (integer_literal))
+  (type_declaration
+    (type_identifier)
+    (sum_variants
+      (variant
+        (type_identifier)
+        (type_name
+          (primitive_type)))
+      (variant
+        (type_identifier))))
+  (effect_declaration
+    (type_identifier)
+    (function_signature
+      (identifier)
+      (parameters
+        (parameter
+          (identifier)
+          (type_name
+            (type_identifier))))
+      (generic_type
+        (type_name
+          (type_identifier))
+        (type_arguments
+          (type_name
+            (type_identifier)))))
+    (deriving_clause
+      (deriving_item
+        (type_name
+          (type_identifier))
+        (identifier))))
+  (function_declaration
+    (function_signature
+      (identifier)
+      (parameters
+        (parameter
+          (identifier)
+          (type_name
+            (primitive_type))))
+      (type_name
+        (primitive_type)))
+    (binary_expression
+      (identifier)
+      (integer_literal)))
+  (function_declaration
+    (function_signature
+      (identifier)
+      (parameters)
+      (type_name
+        (type_identifier)))
+    (block
+      (with_statement
+        (call_expression
+          (identifier)
+          (arguments
+            (argument
+              (integer_literal)))))
+      (with_statement
+        (with_parameter
+          (identifier))
+        (field_expression
+          (identifier)
+          (identifier)))
+      (let_statement
+        (identifier)
+        (block_call_expression
+          (field_expression
+            (identifier)
+            (identifier))
+          (block
+            (call_expression
+              (identifier)
+              (arguments)))))
+      (block_call_expression
+        (identifier)
+        (block
+          (call_expression
+            (identifier)
+            (arguments
+              (argument
+                (string_literal
+                  (string_content)))))))
+      (if_expression
+        (call_expression
+          (identifier)
+          (arguments
+            (argument
+              (identifier))))
+        (block
+          (call_expression
+            (identifier)
+            (arguments)))))))

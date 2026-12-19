@@ -1,0 +1,157 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
+
+const require = createRequire(import.meta.url);
+const vsctm = require("vscode-textmate");
+const oniguruma = require("vscode-oniguruma");
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const extRoot = path.resolve(__dirname, "..");
+const repoRoot = path.resolve(extRoot, "../..");
+const grammarPath = path.join(extRoot, "syntaxes/asterion.tmLanguage.json");
+
+const wasmBin = fs.readFileSync(
+  require.resolve("vscode-oniguruma/release/onig.wasm"),
+).buffer;
+
+await oniguruma.loadWASM(wasmBin);
+
+const registry = new vsctm.Registry({
+  onigLib: Promise.resolve({
+    createOnigScanner: (sources) => new oniguruma.OnigScanner(sources),
+    createOnigString: (str) => new oniguruma.OnigString(str),
+  }),
+  loadGrammar: async (scopeName) => {
+    if (scopeName === "source.asterion") {
+      const content = fs.readFileSync(grammarPath, "utf8");
+      return vsctm.parseRawGrammar(content, grammarPath);
+    }
+    return null;
+  },
+});
+
+const grammar = await registry.loadGrammar("source.asterion");
+assert.ok(grammar, "Failed to load source.asterion grammar");
+
+function tokenize(source) {
+  let ruleStack = vsctm.INITIAL;
+  const lines = source.split(/\r?\n/);
+  const result = [];
+  for (const line of lines) {
+    const lineTokens = grammar.tokenizeLine(line, ruleStack);
+    ruleStack = lineTokens.ruleStack;
+    result.push(
+      lineTokens.tokens.map((t) => ({
+        text: line.slice(t.startIndex, t.endIndex),
+        scopes: t.scopes,
+      })),
+    );
+  }
+  return { lines: result, finalStack: ruleStack };
+}
+
+function findToken(tokens, text) {
+  for (const line of tokens.lines) {
+    for (const tok of line) {
+      if (tok.text === text) return tok;
+    }
+  }
+  return null;
+}
+
+function assertScope(tokens, text, expectedScope) {
+  const tok = findToken(tokens, text);
+  assert.ok(tok, `Token ${JSON.stringify(text)} not found`);
+  assert.ok(
+    tok.scopes.some((s) => s === expectedScope || s.startsWith(expectedScope + ".")),
+    `Token ${JSON.stringify(text)} expected scope ${expectedScope}, got ${JSON.stringify(tok.scopes)}`,
+  );
+}
+
+// 1. Targeted scope assertions covering all Asterion lexical features
+const sample = `/// Module doc comment
+import std/text as text
+pub(pkg) type Line = { from: i32, to: i32 }
+extern "js" from "./mod.js" {
+  fn host_call(x: f64) -> Bool
+}
+pub fn demo[T: Ord](x: T) -> String does Fail[T] {
+  /* outer /* nested */ comment */
+  let n = i32.parse("42\\n")?
+  let s = "val = \${Point { x: 1, y: 2 }}"
+  let raw = """
+    literal \$\${not_interp} and \${n}
+  """
+  let q = sql"SELECT * FROM t WHERE id = \${n}"
+  let c = '\\u{1F600}'
+  let hex = 0x2Au32
+  let hole = ?todo
+  n |> helper(_)
+}`;
+
+const sampleTokens = tokenize(sample);
+assertScope(sampleTokens, "/// Module doc comment", "comment.line.documentation.asterion");
+assertScope(sampleTokens, "import", "keyword.control.import.asterion");
+assertScope(sampleTokens, "as", "keyword.control.import.as.asterion");
+assertScope(sampleTokens, "pkg", "keyword.other.pkg.asterion");
+assertScope(sampleTokens, "from", "variable.other.asterion");
+assertScope(sampleTokens, "i32", "support.type.primitive.asterion");
+assertScope(sampleTokens, "demo", "entity.name.function.asterion");
+assertScope(sampleTokens, "Ord", "entity.name.type.asterion");
+assertScope(sampleTokens, "String", "support.type.primitive.asterion");
+assertScope(sampleTokens, "does", "keyword.control.asterion");
+assertScope(sampleTokens, " nested ", "comment.block.asterion");
+assertScope(sampleTokens, "parse", "entity.name.function.call.asterion");
+assertScope(sampleTokens, "\\n", "constant.character.escape.asterion");
+assertScope(sampleTokens, "${", "punctuation.section.interpolation.begin.asterion");
+assertScope(sampleTokens, "Point", "entity.name.type.asterion");
+assertScope(sampleTokens, "$${", "constant.character.escape.asterion");
+assertScope(sampleTokens, "sql", "entity.name.function.tagged-template.asterion");
+assertScope(sampleTokens, "\\u{1F600}", "constant.character.escape.asterion");
+assertScope(sampleTokens, "0x2Au32", "constant.numeric.hex.asterion");
+assertScope(sampleTokens, "?todo", "variable.other.hole.asterion");
+assertScope(sampleTokens, "|>", "keyword.operator.pipeline.asterion");
+assertScope(sampleTokens, "helper", "entity.name.function.call.asterion");
+
+// Verify nested block comment and multiline string close cleanly at EOF
+const finalScopes = sampleTokens.finalStack.contentNameScopesList?.toString() ?? "";
+assert.equal(finalScopes, "source.asterion", `Unexpected unclosed scope at EOF: ${finalScopes}`);
+assert.equal(
+  sampleTokens.finalStack.depth,
+  1,
+  `Expected ruleStack depth 1 at EOF, got ${sampleTokens.finalStack.depth}`,
+);
+
+// 2. Tokenize every .ast file in the repository and verify clean EOF state
+function collectAstFiles(dir, out = []) {
+  if (!fs.existsSync(dir)) return out;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) collectAstFiles(full, out);
+    else if (entry.name.endsWith(".ast")) out.push(full);
+  }
+  return out;
+}
+
+const astFiles = [
+  ...collectAstFiles(path.join(repoRoot, "stdlib")),
+  ...collectAstFiles(path.join(repoRoot, "design/examples")),
+  ...collectAstFiles(path.join(repoRoot, "tests/conformance")),
+].sort();
+
+assert.ok(astFiles.length >= 100, `Expected >=100 .ast files, found ${astFiles.length}`);
+
+for (const file of astFiles) {
+  const src = fs.readFileSync(file, "utf8");
+  const res = tokenize(src);
+  assert.equal(
+    res.finalStack.depth,
+    1,
+    `Unclosed TextMate scope at EOF in ${path.relative(repoRoot, file)} (depth=${res.finalStack.depth})`,
+  );
+}
+
+console.log(`TextMate grammar tests passed (22 scope assertions + ${astFiles.length} repo .ast files).`);

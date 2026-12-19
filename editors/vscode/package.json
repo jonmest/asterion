@@ -1,0 +1,59 @@
+{
+  "name": "asterion",
+  "displayName": "Asterion",
+  "description": "Syntax highlighting, language configuration, and the language server for the Asterion programming language",
+  "version": "0.1.0",
+  "publisher": "asterion",
+  "engines": {
+    "vscode": "^1.82.0"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
+  "main": "./extension.js",
+  "activationEvents": [
+    "onLanguage:asterion"
+  ],
+  "scripts": {
+    "test": "node test/grammar.test.mjs"
+  },
+  "dependencies": {
+    "vscode-languageclient": "^9.0.1"
+  },
+  "devDependencies": {
+    "vscode-oniguruma": "^2.0.1",
+    "vscode-textmate": "^9.2.0"
+  },
+  "contributes": {
+    "languages": [
+      {
+        "id": "asterion",
+        "aliases": [
+          "Asterion",
+          "asterion"
+        ],
+        "extensions": [
+          ".ast"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "asterion",
+        "scopeName": "source.asterion",
+        "path": "./syntaxes/asterion.tmLanguage.json"
+      }
+    ],
+    "configuration": {
+      "title": "Asterion",
+      "properties": {
+        "asterion.server.path": {
+          "type": "string",
+          "default": "asterion",
+          "description": "The `asterion` program that runs the language server with `asterion lsp`."
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,167 @@
+; Comments
+(line_comment) @comment
+(block_comment) @comment
+(doc_comment) @comment.documentation
+
+; Keywords
+[
+  "import"
+  "type"
+  "opaque"
+  "unboxed"
+  "trait"
+  "impl"
+  "effect"
+  "fn"
+  "let"
+  "extern"
+  "test"
+  "deriving"
+  "does"
+] @keyword
+
+; Contextual keywords (only in keyword positions per [GRM-06])
+(import_declaration "as" @keyword)
+(extern_declaration "from" @keyword)
+(visibility "pkg" @keyword.modifier)
+
+[
+  "pub"
+  "mut"
+  "local"
+  "kept"
+  "unique"
+  "once"
+] @keyword.modifier
+
+[
+  "if"
+  "else"
+  "match"
+  "handle"
+  "with"
+] @keyword.conditional
+
+[
+  "for"
+  "while"
+  "in"
+  (break_expression)
+  (continue_expression)
+] @keyword.repeat
+
+[
+  "return"
+  "defer"
+  (resume_expression)
+  "try"
+] @keyword.return
+
+; Builtins & special identifiers
+(self) @variable.builtin
+(self_type) @type.builtin
+(wildcard) @variable.builtin
+(typed_hole) @variable.special
+(boolean_literal) @boolean
+
+; Types
+(primitive_type) @type.builtin
+(type_identifier) @type
+
+((type_identifier) @type.builtin
+  (#any-of? @type.builtin "Bool" "Char" "String" "Unit" "Never"))
+
+; Variants / constructors
+(variant name: (type_identifier) @constructor)
+(constructor_pattern type: (type_name (type_identifier) @constructor))
+
+; Modules & imports
+(module_path (identifier) @module)
+(import_declaration alias: (identifier) @module)
+
+; Parameters & fields (before method calls so method calls take precedence)
+(parameter name: (identifier) @variable.parameter)
+(closure_parameter pattern: (identifier) @variable.parameter)
+(record_field name: (identifier) @variable.member)
+(record_field_init name: (identifier) @variable.member)
+(field_expression field: (identifier) @variable.member)
+(field_pattern name: (identifier) @variable.member)
+(argument name: (identifier) @variable.parameter)
+
+; Functions & methods
+(function_signature name: (identifier) @function)
+(call_expression function: (identifier) @function.call)
+(call_expression function: (field_expression field: (identifier) @function.method.call))
+(pipeline_expression right: (identifier) @function.call)
+(pipeline_expression right: (field_expression field: (identifier) @function.method.call))
+(handle_clause operation: (identifier) @function.method)
+(tagged_template tag: (identifier) @function.call)
+
+; Literals
+(integer_literal) @number
+(tuple_index) @number
+(float_literal) @number.float
+(char_literal) @character
+(string_literal) @string
+(raw_string_literal) @string
+(tagged_template
+  [
+    "\""
+    "\"\"\""
+    (string_content)
+  ] @string)
+(escape_sequence) @string.escape
+(char_escape_sequence) @string.escape
+(raw_escape_sequence) @string.escape
+
+; Operators
+[
+  "|>"
+  "=="
+  "!="
+  "<"
+  "<="
+  ">"
+  ">="
+  "&&"
+  "||"
+  "!"
+  "+"
+  "-"
+  "*"
+  "/"
+  "%"
+  ".."
+  "..="
+  "="
+  "->"
+  "=>"
+  "|"
+  "?"
+  "@"
+] @operator
+
+; Punctuation
+[
+  "("
+  ")"
+  "["
+  "]"
+  "{"
+  "}"
+] @punctuation.bracket
+
+[
+  ","
+  ":"
+  "."
+  ";"
+] @punctuation.delimiter
+
+(interpolation
+  "${" @punctuation.special
+  "}" @punctuation.special)
+
+(with_statement
+  parameter: (with_parameter
+    pattern: (identifier) @variable.parameter))

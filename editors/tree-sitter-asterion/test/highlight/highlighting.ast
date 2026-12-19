@@ -1,0 +1,54 @@
+/// Module doc comment.
+// <- comment.documentation
+
+import std/text as text
+// ^ keyword
+//     ^ module
+//              ^ keyword
+//                 ^ module
+
+pub(pkg) type Line = { from: i32, to: i32 }
+// <- keyword.modifier
+//  ^ keyword.modifier
+//       ^ keyword
+//            ^ type
+//                     ^ variable.member
+//                           ^ type.builtin
+
+pub fn demo[T: Ord](x: T) -> String does Fail[T] {
+// <- keyword.modifier
+//  ^ keyword
+//     ^ function
+//          ^ type
+//             ^ type
+//                  ^ variable.parameter
+//                           ^ type.builtin
+//                                  ^ keyword
+//                                       ^ type
+  /* outer /* nested */ comment */
+  // ^ comment
+  let n = i32.parse("42\n")?
+  // <- keyword
+  //      ^ type.builtin
+  //          ^ function.method.call
+  //                ^ string
+  //                   ^ string.escape
+  let s = "val = ${n}"
+  //      ^ string
+  //             ^ punctuation.special
+  let q = sql"""SELECT $${id} ${n}"""
+  //      ^ function.call
+  //         ^ string
+  //                   ^ string.escape
+  //                          ^ punctuation.special
+  let h = ?todo
+  //      ^ variable.special
+  match n {
+  // <- keyword.conditional
+    -1 => "neg"
+    // <- operator
+  // ^ number
+    _ => s
+    // <- variable.builtin
+  }
+}
