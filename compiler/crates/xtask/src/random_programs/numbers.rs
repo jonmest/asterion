@@ -33,9 +33,38 @@ impl Random {
         let offset = i32::try_from(self.below(span)).unwrap_or(0);
         low + offset
     }
+}
 
-    /// A number from `low` to `high` as an `i64`.
-    pub(crate) fn range_i64(&mut self, low: i32, high: i32) -> i64 {
-        i64::from(self.range(low, high))
-    }
+const UPPER_WORDS: [&str; 16] = [
+    "Alder", "Birch", "Cedar", "Dune", "Ember", "Frost", "Grove", "Haze", "Iron", "Jade", "Kelp",
+    "Larch", "Moss", "Nova", "Opal", "Pine",
+];
+
+const LOWER_WORDS: [&str; 16] = [
+    "alder", "birch", "cedar", "dune", "ember", "frost", "grove", "haze", "iron", "jade", "kelp",
+    "larch", "moss", "nova", "opal", "pine",
+];
+
+const TEXT_WORDS: [&str; 10] = [
+    "alpha", "beta", "gamma", "delta", "omega", "tea", "pear", "red", "stone", "cloud",
+];
+
+/// A capitalized type name that depends on the seed and the declaration position.
+pub(crate) fn type_name(rng: &mut Random, position: usize, tag: &str) -> String {
+    let word = usize::try_from(rng.below(16)).unwrap_or(0);
+    let picked = UPPER_WORDS.get(word).copied().unwrap_or("Alder");
+    format!("{picked}{tag}{position}")
+}
+
+/// A lower-case function name that depends on the seed and the declaration position.
+pub(crate) fn function_name(rng: &mut Random, position: usize) -> String {
+    let word = usize::try_from(rng.below(16)).unwrap_or(0);
+    let picked = LOWER_WORDS.get(word).copied().unwrap_or("alder");
+    format!("{picked}f{position}")
+}
+
+/// A short word used in generated text.
+pub(crate) fn text_word(rng: &mut Random) -> &'static str {
+    let word = usize::try_from(rng.below(10)).unwrap_or(0);
+    TEXT_WORDS.get(word).copied().unwrap_or("alpha")
 }

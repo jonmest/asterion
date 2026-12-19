@@ -2,10 +2,15 @@
 
 mod body;
 mod command;
+mod env;
+mod expr;
+mod features;
+mod functions;
 mod numbers;
 mod program;
 #[cfg(test)]
 mod tests;
+mod types;
 mod values;
 
 pub(crate) use command::run;

@@ -1,5 +1,6 @@
 //! Tests that random programs compile, run, and come out the same every time.
 
+use std::collections::BTreeSet;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -7,6 +8,8 @@ use std::thread;
 use std::time::Duration;
 
 use super::command;
+use super::features::Features;
+use super::program;
 use crate::files::{self, Repository};
 
 fn arguments(seed: u64, count: usize, out: &Path) -> Vec<String> {
@@ -127,4 +130,73 @@ fn random_programs_compile_run_and_repeat() {
             handle.join().unwrap();
         }
     });
+}
+
+fn declared_names(source: &str) -> BTreeSet<String> {
+    let mut names = BTreeSet::new();
+    for line in source.lines() {
+        let line = line.trim_start();
+        let (prefix, rest) = if let Some(rest) = line.strip_prefix("type ") {
+            ("type", rest)
+        } else if let Some(rest) = line.strip_prefix("fn ") {
+            ("fn", rest)
+        } else {
+            continue;
+        };
+        let name: String = rest
+            .chars()
+            .take_while(|character| character.is_ascii_alphanumeric() || *character == '_')
+            .collect();
+        names.insert(format!("{prefix} {name}"));
+    }
+    names
+}
+
+fn uses_only_core_groups(source: &str) -> bool {
+    let forbidden = [
+        "Array[", "List[", "Option[", "Result[", "Fail.", "try ", "for ", ".map(", ".filter(",
+        ".len()", "[T: ",
+    ];
+    !forbidden.iter().any(|part| source.contains(part))
+}
+
+// [TST-06]
+#[test]
+fn random_program_shapes_are_varied() {
+    let mut shapes = BTreeSet::new();
+    for offset in 0..60_u64 {
+        let source = program::generate(7 + offset);
+        shapes.insert(declared_names(&source));
+    }
+    assert!(
+        shapes.len() >= 15,
+        "only {} different declaration name sets among 60 programs",
+        shapes.len()
+    );
+}
+
+// [TST-06]
+#[test]
+fn enough_programs_use_only_core_groups() {
+    let mut core_count = 0;
+    for offset in 0..60_u64 {
+        let seed = 7 + offset;
+        let source = program::generate(seed);
+        let features = Features::for_seed(seed);
+        let core = !features.lists_and_arrays()
+            && !features.options_and_fail()
+            && !features.generic_bound();
+        assert_eq!(
+            core,
+            uses_only_core_groups(&source),
+            "seed {seed} feature flag and source disagree"
+        );
+        if core {
+            core_count += 1;
+        }
+    }
+    assert!(
+        core_count >= 20,
+        "only {core_count} programs use only groups A to C"
+    );
 }

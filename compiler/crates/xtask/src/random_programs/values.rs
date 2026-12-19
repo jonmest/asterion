@@ -1,190 +1,74 @@
 //! Scalar expressions of the random programs.
 
-use super::numbers::Random;
+use super::env::Env;
+use super::numbers::{self, Random};
+use super::types::Type;
 
-/// A kind of value that a random program can make.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Scalar {
-    I32,
-    I64,
-    F64,
-    Bool,
-    String,
-}
-
-impl Scalar {
-    /// A kind chosen at random.
-    pub(crate) fn random(rng: &mut Random) -> Self {
-        match rng.below(5) {
-            0 => Self::I32,
-            1 => Self::I64,
-            2 => Self::F64,
-            3 => Self::Bool,
-            _ => Self::String,
-        }
-    }
-
-    /// Its name in Asterion.
-    pub(crate) fn ty(self) -> &'static str {
-        match self {
-            Self::I32 => "i32",
-            Self::I64 => "i64",
-            Self::F64 => "f64",
-            Self::Bool => "Bool",
-            Self::String => "String",
-        }
-    }
-
-    /// An expression of this kind.
-    pub(crate) fn expr(self, rng: &mut Random, depth: u32, names: &Names) -> String {
-        match self {
-            Self::I32 => i32_expr(rng, depth, names),
-            Self::I64 => i64_expr(rng, depth, names),
-            Self::F64 => f64_expr(rng, depth, names),
-            Self::Bool => bool_expr(rng, depth, names),
-            Self::String => string_expr(rng, names),
-        }
-    }
-}
-
-/// A field of a random record.
-pub(crate) struct Field {
-    pub(crate) name: String,
-    pub(crate) ty: Scalar,
-}
-
-/// What a random sum type carries.
-pub(crate) struct Choice {
-    pub(crate) one: Scalar,
-    pub(crate) left: Scalar,
-    pub(crate) right: Scalar,
-    pub(crate) picked: u64,
-}
-
-/// Names of values that later expressions may read.
-#[derive(Default)]
-pub(crate) struct Names {
-    pub(crate) i32: Vec<String>,
-    pub(crate) i64: Vec<String>,
-    pub(crate) f64: Vec<String>,
-    pub(crate) bool: Vec<String>,
-    pub(crate) string: Vec<String>,
-}
-
-impl Names {
-    /// Adds a value of this kind.
-    pub(crate) fn add(&mut self, ty: Scalar, name: &str) {
-        let list = match ty {
-            Scalar::I32 => &mut self.i32,
-            Scalar::I64 => &mut self.i64,
-            Scalar::F64 => &mut self.f64,
-            Scalar::Bool => &mut self.bool,
-            Scalar::String => &mut self.string,
-        };
-        list.push(name.to_owned());
-    }
-}
-
-fn pick_name(rng: &mut Random, names: &[String]) -> Option<String> {
-    if names.is_empty() {
-        return None;
-    }
-    let bound = u64::try_from(names.len()).unwrap_or(1);
-    let at = usize::try_from(rng.below(bound)).unwrap_or(0);
-    names.get(at).cloned()
-}
-
-fn maybe_name(rng: &mut Random, names: &[String]) -> Option<String> {
-    if !names.is_empty() && rng.below(10) < 3 {
-        pick_name(rng, names)
-    } else {
-        None
-    }
-}
-
-fn any_name(rng: &mut Random, names: &Names) -> Option<String> {
-    match rng.below(5) {
-        0 => pick_name(rng, &names.i32),
-        1 => pick_name(rng, &names.i64),
-        2 => pick_name(rng, &names.f64),
-        3 => pick_name(rng, &names.bool),
-        _ => pick_name(rng, &names.string),
-    }
-}
-
-fn i32_leaf(rng: &mut Random, names: &Names) -> String {
-    if let Some(name) = maybe_name(rng, &names.i32) {
+fn i32_leaf(rng: &mut Random, env: &Env) -> String {
+    if let Some(name) = env.maybe_pick(rng, &Type::I32) {
         return name;
     }
     format!("{}", rng.range(-4, 4))
 }
 
-pub(crate) fn i32_expr(rng: &mut Random, depth: u32, names: &Names) -> String {
-    if depth == 0 || rng.below(5) == 0 {
-        return i32_leaf(rng, names);
+/// A small `i32` expression with no overflow or division by zero.
+pub(crate) fn i32_expr(rng: &mut Random, depth: u32, env: &Env) -> String {
+    if depth == 0 || rng.below(6) == 0 {
+        return i32_leaf(rng, env);
     }
-    let left = i32_expr(rng, depth - 1, names);
-    match rng.below(10) {
+    let left = i32_expr(rng, depth - 1, env);
+    match rng.below(9) {
         0 => {
-            let right = i32_expr(rng, depth - 1, names);
+            let right = i32_expr(rng, depth - 1, env);
             format!("({left} + {right})")
         }
         1 => {
-            let right = i32_expr(rng, depth - 1, names);
+            let right = i32_expr(rng, depth - 1, env);
             format!("({left} - {right})")
         }
-        2 => {
-            let factor = rng.range(-3, 3);
-            format!("({left} * {factor})")
+        2 => format!("({left} * {})", rng.range(-3, 3)),
+        3 => format!("(-({left}))"),
+        4 => format!("({left} / {})", rng.range(1, 4)),
+        5 => format!("({left} % {})", rng.range(1, 4)),
+        6 => {
+            let right = i32_expr(rng, depth - 1, env);
+            format!("({left} * {right} % {})", rng.range(1, 4))
         }
-        3 => format!("(-{left})"),
-        4 => {
-            let divisor = rng.range(1, 5);
-            format!("({left} / {divisor})")
-        }
-        5 => {
-            let divisor = rng.range(1, 5);
-            format!("({left} % {divisor})")
-        }
-        _ => i32_leaf(rng, names),
+        _ => i32_leaf(rng, env),
     }
 }
 
-fn i64_leaf(rng: &mut Random, names: &Names) -> String {
-    if let Some(name) = maybe_name(rng, &names.i64) {
+fn i64_leaf(rng: &mut Random, env: &Env) -> String {
+    if let Some(name) = env.maybe_pick(rng, &Type::I64) {
         return name;
     }
     format!("{}", rng.range(-4, 4))
 }
 
-pub(crate) fn i64_expr(rng: &mut Random, depth: u32, names: &Names) -> String {
-    if depth == 0 || rng.below(5) == 0 {
-        return i64_leaf(rng, names);
+/// A small `i64` expression with no overflow or division by zero.
+pub(crate) fn i64_expr(rng: &mut Random, depth: u32, env: &Env) -> String {
+    if depth == 0 || rng.below(6) == 0 {
+        return i64_leaf(rng, env);
     }
-    let left = i64_expr(rng, depth - 1, names);
-    match rng.below(10) {
+    let left = i64_expr(rng, depth - 1, env);
+    match rng.below(9) {
         0 => {
-            let right = i64_expr(rng, depth - 1, names);
+            let right = i64_expr(rng, depth - 1, env);
             format!("({left} + {right})")
         }
         1 => {
-            let right = i64_expr(rng, depth - 1, names);
+            let right = i64_expr(rng, depth - 1, env);
             format!("({left} - {right})")
         }
-        2 => {
-            let factor = rng.range(-3, 3);
-            format!("({left} * {factor})")
+        2 => format!("({left} * {})", rng.range(-3, 3)),
+        3 => format!("(-({left}))"),
+        4 => format!("({left} / {})", rng.range(1, 4)),
+        5 => format!("({left} % {})", rng.range(1, 4)),
+        6 => {
+            let right = i64_expr(rng, depth - 1, env);
+            format!("({left} * {right} % {})", rng.range(1, 4))
         }
-        3 => format!("(-{left})"),
-        4 => {
-            let divisor = rng.range(1, 5);
-            format!("({left} / {divisor})")
-        }
-        5 => {
-            let divisor = rng.range(1, 5);
-            format!("({left} % {divisor})")
-        }
-        _ => i64_leaf(rng, names),
+        _ => i64_leaf(rng, env),
     }
 }
 
@@ -202,25 +86,26 @@ fn f64_literal(rng: &mut Random) -> &'static str {
     }
 }
 
-fn f64_leaf(rng: &mut Random, names: &Names) -> String {
-    if let Some(name) = maybe_name(rng, &names.f64) {
+fn f64_leaf(rng: &mut Random, env: &Env) -> String {
+    if let Some(name) = env.maybe_pick(rng, &Type::F64) {
         return name;
     }
     f64_literal(rng).to_owned()
 }
 
-pub(crate) fn f64_expr(rng: &mut Random, depth: u32, names: &Names) -> String {
-    if depth == 0 || rng.below(5) == 0 {
-        return f64_leaf(rng, names);
+/// A small `f64` expression that never divides by zero.
+pub(crate) fn f64_expr(rng: &mut Random, depth: u32, env: &Env) -> String {
+    if depth == 0 || rng.below(6) == 0 {
+        return f64_leaf(rng, env);
     }
-    let left = f64_expr(rng, depth - 1, names);
+    let left = f64_expr(rng, depth - 1, env);
     match rng.below(8) {
         0 => {
-            let right = f64_expr(rng, depth - 1, names);
+            let right = f64_expr(rng, depth - 1, env);
             format!("({left} + {right})")
         }
         1 => {
-            let right = f64_expr(rng, depth - 1, names);
+            let right = f64_expr(rng, depth - 1, env);
             format!("({left} - {right})")
         }
         2 => {
@@ -233,7 +118,7 @@ pub(crate) fn f64_expr(rng: &mut Random, depth: u32, names: &Names) -> String {
             };
             format!("({left} * {factor})")
         }
-        3 => format!("(-{left})"),
+        3 => format!("(-({left}))"),
         4 => {
             let divisor = match rng.below(3) {
                 0 => "2.0",
@@ -242,7 +127,7 @@ pub(crate) fn f64_expr(rng: &mut Random, depth: u32, names: &Names) -> String {
             };
             format!("({left} / {divisor})")
         }
-        _ => f64_leaf(rng, names),
+        _ => f64_leaf(rng, env),
     }
 }
 
@@ -262,82 +147,116 @@ fn comparison(rng: &mut Random, left: &str, right: &str) -> String {
     format!("({left} {op} {right})")
 }
 
-pub(crate) fn bool_expr(rng: &mut Random, depth: u32, names: &Names) -> String {
-    if depth == 0 || rng.below(5) == 0 {
-        if let Some(name) = maybe_name(rng, &names.bool) {
+/// A `Bool` expression built from comparisons and Boolean operators.
+pub(crate) fn bool_expr(rng: &mut Random, depth: u32, env: &Env) -> String {
+    if depth == 0 || rng.below(6) == 0 {
+        if let Some(name) = env.maybe_pick(rng, &Type::Bool) {
             return name;
         }
         return if rng.below(3) == 0 { "false" } else { "true" }.to_owned();
     }
-    match rng.below(7) {
+    match rng.below(9) {
         0 => {
-            let left = i32_expr(rng, 0, names);
-            let right = i32_expr(rng, 0, names);
+            let left = i32_expr(rng, 0, env);
+            let right = i32_expr(rng, 0, env);
             comparison(rng, &left, &right)
         }
         1 => {
-            let left = i64_expr(rng, 0, names);
-            let right = i64_expr(rng, 0, names);
+            let left = i64_expr(rng, 0, env);
+            let right = i64_expr(rng, 0, env);
             comparison(rng, &left, &right)
         }
         2 => {
-            let left = f64_expr(rng, 0, names);
-            let right = f64_expr(rng, 0, names);
+            let left = f64_expr(rng, 0, env);
+            let right = f64_expr(rng, 0, env);
             comparison(rng, &left, &right)
         }
         3 => {
-            let left = bool_expr(rng, depth - 1, names);
-            let right = bool_expr(rng, depth - 1, names);
+            let left = string_expr(rng, env);
+            let right = string_expr(rng, env);
             let op = if rng.below(2) == 0 { "==" } else { "!=" };
             format!("({left} {op} {right})")
         }
         4 => {
-            let value = bool_expr(rng, depth - 1, names);
-            format!("(!{value})")
+            let left = bool_expr(rng, depth - 1, env);
+            let right = bool_expr(rng, depth - 1, env);
+            let op = if rng.below(2) == 0 { "==" } else { "!=" };
+            format!("({left} {op} {right})")
         }
-        5 => {
-            let left = bool_expr(rng, depth - 1, names);
-            let right = bool_expr(rng, depth - 1, names);
+        5 => format!("(!({}))", bool_expr(rng, depth - 1, env)),
+        6 => {
+            let left = bool_expr(rng, depth - 1, env);
+            let right = bool_expr(rng, depth - 1, env);
             format!("({left} && {right})")
         }
-        _ => {
-            let left = bool_expr(rng, depth - 1, names);
-            let right = bool_expr(rng, depth - 1, names);
+        7 => {
+            let left = bool_expr(rng, depth - 1, env);
+            let right = bool_expr(rng, depth - 1, env);
             format!("({left} || {right})")
+        }
+        _ => {
+            let left = i32_expr(rng, 0, env);
+            let right = i32_expr(rng, 0, env);
+            let op = if rng.below(2) == 0 { "==" } else { "!=" };
+            format!("({left} {op} {right})")
         }
     }
 }
 
-pub(crate) fn word(rng: &mut Random) -> &'static str {
+fn display_piece(rng: &mut Random, env: &Env) -> String {
     match rng.below(8) {
-        0 => "alpha",
-        1 => "beta",
-        2 => "gamma",
-        3 => "delta",
-        4 => "omega",
-        5 => "tea",
-        6 => "pear",
-        _ => "red",
+        0 => format!("{}", rng.range(-4, 4)),
+        1 => f64_literal(rng).to_owned(),
+        2 => if rng.below(2) == 0 { "true" } else { "false" }.to_owned(),
+        3 => format!("\"{}\"", numbers::text_word(rng)),
+        4 => env
+            .pick(rng, &Type::I32)
+            .unwrap_or_else(|| format!("{}", rng.range(-4, 4))),
+        5 => env
+            .pick(rng, &Type::String)
+            .unwrap_or_else(|| format!("\"{}\"", numbers::text_word(rng))),
+        6 => env
+            .pick(rng, &Type::Bool)
+            .unwrap_or_else(|| "true".to_owned()),
+        _ => env
+            .pick(rng, &Type::I64)
+            .unwrap_or_else(|| format!("{}", rng.range(-4, 4))),
     }
 }
 
-fn template_value(rng: &mut Random, names: &Names) -> String {
-    match rng.below(6) {
-        0 | 1 => format!("{}", rng.range(-4, 4)),
-        2 => f64_literal(rng).to_owned(),
-        3 => if rng.below(2) == 0 { "true" } else { "false" }.to_owned(),
-        4 => format!("\"{}\"", word(rng)),
-        _ => any_name(rng, names).unwrap_or_else(|| format!("{}", rng.range(-4, 4))),
+/// A text expression with `${...}` parts.
+pub(crate) fn string_expr(rng: &mut Random, env: &Env) -> String {
+    if rng.below(5) == 0 {
+        return format!("\"{}\"", numbers::text_word(rng));
     }
-}
-
-pub(crate) fn string_expr(rng: &mut Random, names: &Names) -> String {
-    if rng.below(4) == 0 {
-        return format!("\"{}\"", word(rng));
-    }
-    let first = word(rng);
-    let second = word(rng);
-    let left = template_value(rng, names);
-    let right = template_value(rng, names);
+    let first = numbers::text_word(rng);
+    let second = numbers::text_word(rng);
+    let left = template_value(rng, env);
+    let right = template_value(rng, env);
     format!("\"{first} ${{{left}}} {second} ${{{right}}}\"")
+}
+
+fn template_value(rng: &mut Random, env: &Env) -> String {
+    match rng.below(6) {
+        0 => format!("{}", rng.range(-4, 4)),
+        1 => f64_literal(rng).to_owned(),
+        2 => if rng.below(2) == 0 { "true" } else { "false" }.to_owned(),
+        3 => format!("\"{}\"", numbers::text_word(rng)),
+        4 => display_piece(rng, env),
+        _ => env
+            .pick(rng, &Type::String)
+            .unwrap_or_else(|| format!("\"{}\"", numbers::text_word(rng))),
+    }
+}
+
+/// A scalar expression of `ty`.
+pub(crate) fn scalar_expr(rng: &mut Random, ty: Type, depth: u32, env: &Env) -> String {
+    match ty {
+        Type::I32 => i32_expr(rng, depth, env),
+        Type::I64 => i64_expr(rng, depth, env),
+        Type::F64 => f64_expr(rng, depth, env),
+        Type::Bool => bool_expr(rng, depth, env),
+        Type::String => string_expr(rng, env),
+        Type::Record(_) | Type::Sum(_) => i32_leaf(rng, env),
+    }
 }
