@@ -2214,10 +2214,20 @@ fn operation_of(api: Api, request: Request) -> Option[String]
 /// `Caller` handled for this request, and writes what it gave. `None` for another path, so that
 /// the service can answer the request in another way. A stream cannot be written without
 /// `HttpParts`, so a call of an operation that gives one gets 501 before `serve` runs, and
-/// `answer_in_parts` answers it.
+/// `answer_in_parts` answers it. A body larger than 1 MiB is refused with status 413 before it is
+/// decoded.
 fn answer[C: Decode + Call, E](
   api: Api,
   request: Request,
+  serve: fn(C) -> Answer does (Caller, E),
+) -> Option[Response] does E
+
+/// `answer`, with `limit` bytes as the largest body that it takes. A larger body is answered with
+/// status 413 and `{"problem": "<why>"}` before it is decoded.
+fn answer_within[C: Decode + Call, E](
+  api: Api,
+  request: Request,
+  limit: usize,
   serve: fn(C) -> Answer does (Caller, E),
 ) -> Option[Response] does E
 

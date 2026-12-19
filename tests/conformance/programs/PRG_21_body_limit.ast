@@ -1,0 +1,69 @@
+// `answer` takes a request body of at most 1 MiB and refuses a larger one with status 413 before
+// it is decoded; `answer_within` changes the limit for one API. [PRG-21].
+
+import std/http with Request, Response
+import std/remote with Answer, Api, CallProblem
+
+type ShopCall = | Count deriving (Eq, Debug, Codec)
+
+impl remote.Call for ShopCall {}
+
+fn api() -> Api { Api { path: "/api/shop", version: "1" } }
+
+fn serve(call: ShopCall) -> Answer {
+  match call {
+    Count => remote.reply(0)
+  }
+}
+
+fn default_route(request: Request) -> Response {
+  match remote.answer(api(), request, serve) {
+    Some(response) => response
+    None => http.response(404, "not found")
+  }
+}
+
+fn small_route(request: Request) -> Response {
+  match remote.answer_within(api(), request, 32, serve) {
+    Some(response) => response
+    None => http.response(404, "not found")
+  }
+}
+
+fn post(route: fn(Request) -> Response, body: String) -> Response {
+  route(http.request(Post, "/api/shop/count").with_text(body))
+}
+
+fn text(response: Response) -> String {
+  String.from_bytes(response.body).unwrap_or("")
+}
+
+test "a body of 1 MiB is taken and a larger one is refused before it is decoded" {
+  let at_limit = "{}${" ".repeat(1048576 - 2)}"
+  let response = post(default_route, at_limit)
+  assert(response.status == 200 && text(response) == "0")
+  let invalid = "{${" ".repeat(1048576)}"
+  let refused = post(default_route, invalid)
+  assert(refused.status == 413)
+  let why = "the body is larger than 1048576 bytes"
+  assert(text(refused) == "{\"problem\":\"${why}\"}")
+  assert(
+    remote.read(api(), Ok(refused)).err()
+      == Some(CallProblem.Refused { status: 413, message: why }),
+  )
+}
+
+test "answer_within changes the limit for one API" {
+  let at_limit = "{}${" ".repeat(30)}"
+  let response = post(small_route, at_limit)
+  assert(response.status == 200 && text(response) == "0")
+  let over = "{}${" ".repeat(31)}"
+  let refused = post(small_route, over)
+  assert(refused.status == 413)
+  let why = "the body is larger than 32 bytes"
+  assert(text(refused) == "{\"problem\":\"${why}\"}")
+  assert(
+    remote.read(api(), Ok(refused)).err()
+      == Some(CallProblem.Refused { status: 413, message: why }),
+  )
+}

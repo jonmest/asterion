@@ -400,6 +400,10 @@ fn parts(json: Json) -> (String, Array[(String, Json)]) {
 /// and proxies refuse URLs that are much longer.
 fn longest_url() -> usize { 8000 }
 
+/// How many bytes the body of a call that `answer` takes may have, unless `answer_within` is given
+/// another limit: 1 MiB.
+fn longest_body() -> usize { 1048576 }
+
 /// The request for `call` to the service at `address`: `POST <address><path>/<operation>` with the
 /// arguments as a JSON object, or `GET` with each argument in the query for an operation that only
 /// reads. `address` is empty for a page that calls the service it came from.
@@ -453,14 +457,20 @@ fn unreadable_arguments(error: DecodeError) -> Response {
 /// The call of `operation` that `request` asks for, or the response that refuses it. The version
 /// is checked first, so that an older caller that sends `GET` for an operation that no longer only
 /// reads gets 409 and loads the page again.
-fn call_in[C: Decode + Call](api: Api, request: Request, operation: String) -> Result[C, Response] {
-  try call_or_refusal(api, request, operation)
+fn call_in[C: Decode + Call](
+  api: Api,
+  request: Request,
+  operation: String,
+  limit: usize,
+) -> Result[C, Response] {
+  try call_or_refusal(api, request, operation, limit)
 }
 
 fn call_or_refusal[C: Decode + Call](
   api: Api,
   request: Request,
   operation: String,
+  limit: usize,
 ) -> C does Fail[Response] {
   match http.header(request, "api-version") {
     Some(version) if version != api.version => {
@@ -472,6 +482,9 @@ fn call_or_refusal[C: Decode + Call](
   let missing = fn() problem(404, "there is no operation `${operation}`")
   // A name is in lower case with `_` between its words, so `Small` names no operation.
   if snake(pascal(operation)) != operation { Fail.raise(missing()) }
+  if request.body.len() > limit {
+    Fail.raise(problem(413, "the body is larger than ${limit} bytes"))
+  }
   let named = fn(arguments: Array[(String, Json)]) {
     Json.Object([("type", Json.Text(pascal(operation)))].concat(arguments))
   }
@@ -506,7 +519,8 @@ fn wrong_method(methods: String, allow: String) -> Response {
   http.with_header(problem(405, "a call is sent with ${methods}"), "allow", allow)
 }
 
-/// The arguments in the body of a call with `POST`: a JSON object, or nothing for none.
+/// The arguments in the body of a call with `POST`: a JSON object, or nothing for none. A body
+/// larger than the limit is refused before it is decoded (PRG-21).
 fn body_arguments(request: Request) -> Array[(String, Json)] does Fail[Response] {
   let text = match String.from_bytes(request.body) {
     Some(text) => if text.trim().is_empty() { "{}" } else { text }
@@ -561,8 +575,17 @@ fn path_of(request: Request) -> String {
 
 /// The call that `request` asks for, or the response that refuses it. `None` if the path of the
 /// request is not one of `api`.
+fn called_within[C: Decode + Call](
+  api: Api,
+  request: Request,
+  limit: usize,
+) -> Option[Result[C, Response]] {
+  operation_of(api, request).map(fn(operation) call_in(api, request, operation, limit))
+}
+
+/// The call that `request` asks for with the default body limit, or the response that refuses it.
 fn called[C: Decode + Call](api: Api, request: Request) -> Option[Result[C, Response]] {
-  operation_of(api, request).map(fn(operation) call_in(api, request, operation))
+  called_within(api, request, longest_body())
 }
 
 /// The call that `request` asks for, if it is a call of `api` that the service would accept.
@@ -685,13 +708,25 @@ pub fn operation_of(api: Api, request: Request) -> Option[String] {
 /// `Caller` handled for this request, and writes what it gave. `None` for another path, so that
 /// the service can answer the request in another way. A stream cannot be written without
 /// `HttpParts`, so a call of an operation that gives one gets 501 before `serve` runs, and
-/// `answer_in_parts` answers it.
+/// `answer_in_parts` answers it. A body larger than 1 MiB is refused with status 413 before it is
+/// decoded.
 pub fn answer[C: Decode + Call, E](
   api: Api,
   request: Request,
   serve: fn(C) -> Answer does (Caller, E),
 ) -> Option[Response] does E {
-  let call: C = match called(api, request) {
+  answer_within(api, request, longest_body(), serve)
+}
+
+/// `answer`, with `limit` bytes as the largest body that it takes. A larger body is answered with
+/// status 413 and `{"problem": "<why>"}` before it is decoded.
+pub fn answer_within[C: Decode + Call, E](
+  api: Api,
+  request: Request,
+  limit: usize,
+  serve: fn(C) -> Answer does (Caller, E),
+) -> Option[Response] does E {
+  let call: C = match called_within(api, request, limit) {
     None => return None
     Some(Err(refused)) => return Some(finished(api, request, refused))
     Some(Ok(call)) => call

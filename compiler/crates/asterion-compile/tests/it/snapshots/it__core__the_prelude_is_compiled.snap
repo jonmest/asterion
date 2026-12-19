@@ -3948,6 +3948,7 @@ fn parts(#0 json: Json) {
   (#1, array_share(#2))
 }
 fn longest_url() 8000usize
+fn longest_body() 1048576usize
 fn request[C: Encode + Call](#0 api: Api, #1 address: String, #2 call: C) {
   let (#3 operation: String, #4 arguments: Array[(String, Json)]) = parts(encode[C] by {#0}(#2))
   let #5 url: String = join(#1, #0.path, "/", #3)
@@ -3975,42 +3976,46 @@ fn unreadable_arguments(#0 error: DecodeError) {
   let #2 invalid: Json = Json.Object { _0: Array[(String, Json)].of(("at", Json.List { _0: map[String, Json, ()](#0.at, fn(#1 step: String) Json.Text { _0: #1 }) }), ("reason", Json.Text { _0: #0.problem })) }
   json_response(400u16, Json.Object { _0: Array[(String, Json)].of(("problem", Json.Text { _0: impl Display for DecodeError.display(#0) }), ("invalid", #2)) })
 }
-fn call_in[C: Decode + Call](#0 api: Api, #1 request: Request, #2 operation: String) try #3 handler: Fail[Response] call_or_refusal[C] by {#0, #1}(#0, #1, #2) with #3
-fn call_or_refusal[C: Decode + Call](#0 api: Api, #1 request: Request, #2 operation: String) does Fail[Response] {
+fn call_in[C: Decode + Call](#0 api: Api, #1 request: Request, #2 operation: String, #3 limit: usize) try #4 handler: Fail[Response] call_or_refusal[C] by {#0, #1}(#0, #1, #2, #3) with #4
+fn call_or_refusal[C: Decode + Call](#0 api: Api, #1 request: Request, #2 operation: String, #3 limit: usize) does Fail[Response] {
   match header[Request] by {impl HasHeaders for Request}(#1, "api-version") {
-    Some{_0: #3 version: String} if String.not_equal(#3, #0.version) => {
-      let #4 text: String = join("the caller has version ", #3, " of the API and the service ", #0.version)
-      perform Fail[Response].raise(with_header[Response] by {impl HasHeaders for Response}(problem(409u16, #4), "api-version", #0.version))
+    Some{_0: #4 version: String} if String.not_equal(#4, #0.version) => {
+      let #5 text: String = join("the caller has version ", #4, " of the API and the service ", #0.version)
+      perform Fail[Response].raise(with_header[Response] by {impl HasHeaders for Response}(problem(409u16, #5), "api-version", #0.version))
     }
     _ => ()
   }
-  let #5 missing: fn() -> Response = fn() problem(404u16, join("there is no operation `", #2, "`"))
+  let #6 missing: fn() -> Response = fn() problem(404u16, join("there is no operation `", #2, "`"))
   match String.not_equal(snake(pascal(#2)), #2) {
-    true => perform Fail[Response].raise(#5())
+    true => perform Fail[Response].raise(#6())
     false => ()
   }
-  let #7 named: fn(Array[(String, Json)]) -> Json = fn(#6 arguments: Array[(String, Json)]) Json.Object { _0: concat[(String, Json)](Array[(String, Json)].of(("type", Json.Text { _0: pascal(#2) })), #6) }
-  let #8 reads: Bool = reads[C] by {#1}(#2)
-  let #12 arguments: Array[(String, Json)] = match #1.method {
+  match usize.greater(len[u8](#1.body), #3) {
+    true => perform Fail[Response].raise(problem(413u16, join("the body is larger than ", usize.text(#3), " bytes")))
+    false => ()
+  }
+  let #8 named: fn(Array[(String, Json)]) -> Json = fn(#7 arguments: Array[(String, Json)]) Json.Object { _0: concat[(String, Json)](Array[(String, Json)].of(("type", Json.Text { _0: pascal(#2) })), #7) }
+  let #9 reads: Bool = reads[C] by {#1}(#2)
+  let #13 arguments: Array[(String, Json)] = match #1.method {
     Post{} => body_arguments(#1)
-    Get{} if #8 => query_arguments(#1)
+    Get{} if #9 => query_arguments(#1)
     _ => {
-      let #10 only_named: Result[C, DecodeError] = try #9 handler: Fail[DecodeError] decode[C] by {#0}(#7(Array[(String, Json)].of())) with #9
-      match #10 {
-        Err{_0: #11 error: DecodeError} if String.equal(#11.place, "type") => perform Fail[Response].raise(#5())
+      let #11 only_named: Result[C, DecodeError] = try #10 handler: Fail[DecodeError] decode[C] by {#0}(#8(Array[(String, Json)].of())) with #10
+      match #11 {
+        Err{_0: #12 error: DecodeError} if String.equal(#12.place, "type") => perform Fail[Response].raise(#6())
         (Ok{_0: _} | Err{_0: _}) => ()
       }
-      perform Fail[Response].raise(match #8 {
+      perform Fail[Response].raise(match #9 {
         true => wrong_method("GET or POST", "GET, POST")
         false => wrong_method("POST", "POST")
       })
     }
   }
-  let #14 decoded: Result[C, DecodeError] = try #13 handler: Fail[DecodeError] decode[C] by {#0}(#7(#12)) with #13
-  match #14 {
-    Ok{_0: #15 call: C} => #15
-    Err{_0: #16 error: DecodeError} if String.equal(#16.place, "type") => perform Fail[Response].raise(#5())
-    Err{_0: #17 error: DecodeError} => perform Fail[Response].raise(unreadable_arguments(#17))
+  let #15 decoded: Result[C, DecodeError] = try #14 handler: Fail[DecodeError] decode[C] by {#0}(#8(#13)) with #14
+  match #15 {
+    Ok{_0: #16 call: C} => #16
+    Err{_0: #17 error: DecodeError} if String.equal(#17.place, "type") => perform Fail[Response].raise(#6())
+    Err{_0: #18 error: DecodeError} => perform Fail[Response].raise(unreadable_arguments(#18))
   }
 }
 fn wrong_method(#0 methods: String, #1 allow: String) with_header[Response] by {impl HasHeaders for Response}(problem(405u16, join("a call is sent with ", #0)), "allow", #1)
@@ -4074,7 +4079,8 @@ fn path_of(#0 request: Request) {
     None{} => #1
   }
 }
-fn called[C: Decode + Call](#0 api: Api, #1 request: Request) map[String, Result[C, Response], ()](operation_of(#0, #1), fn(#2 operation: String) call_in[C] by {#0, #1}(#0, #1, #2))
+fn called_within[C: Decode + Call](#0 api: Api, #1 request: Request, #2 limit: usize) map[String, Result[C, Response], ()](operation_of(#0, #1), fn(#3 operation: String) call_in[C] by {#0, #1}(#0, #1, #3, #2))
+fn called[C: Decode + Call](#0 api: Api, #1 request: Request) called_within[C] by {#0, #1}(#0, #1, longest_body())
 fn call_of[C: Decode + Call](#0 api: Api, #1 request: Request) match called[C] by {#0, #1}(#0, #1) {
   Some{_0: Ok{_0: #2 call: C}} => Option[C].Some { _0: #2 }
   (Some{_0: Err{_0: _}} | None{}) => Option[C].None { }
@@ -4166,18 +4172,19 @@ fn operation_of(#0 api: Api, #1 request: Request) match strip_prefix(path_of(#1)
   } => Option[String].Some { _0: #2 }
   _ => Option[String].None { }
 }
-fn answer[C: Decode + Call, E](#0 api: Api, #1 request: Request, #2 serve: fn(C) -> Answer does (Caller, E)) does E {
-  let #5 call: C = match called[C] by {#0, #1}(#0, #1) {
+fn answer[C: Decode + Call, E](#0 api: Api, #1 request: Request, #2 serve: fn(C) -> Answer does (Caller, E)) does E answer_within[C, E] by {#0, #1}(#0, #1, longest_body(), #2)
+fn answer_within[C: Decode + Call, E](#0 api: Api, #1 request: Request, #2 limit: usize, #3 serve: fn(C) -> Answer does (Caller, E)) does E {
+  let #6 call: C = match called_within[C] by {#0, #1}(#0, #1, #2) {
     None{} => return Option[Response].None { }
-    Some{_0: Err{_0: #3 refused: Response}} => return Option[Response].Some { _0: finished(#0, #1, #3) }
-    Some{_0: Ok{_0: #4 call: C}} => #4
+    Some{_0: Err{_0: #4 refused: Response}} => return Option[Response].Some { _0: finished(#0, #1, #4) }
+    Some{_0: Ok{_0: #5 call: C}} => #5
   }
-  match gives_stream[C] by {#1}(#5) {
+  match gives_stream[C] by {#1}(#6) {
     true => return Option[Response].Some { _0: not_in_parts(#0) }
     false => ()
   }
-  match served[C, E](#0, #1, #5, #2) {
-    Whole{_0: #6 response: Response} => Option[Response].Some { _0: #6 }
+  match served[C, E](#0, #1, #6, #3) {
+    Whole{_0: #7 response: Response} => Option[Response].Some { _0: #7 }
     Events{_0: _} => Option[Response].Some { _0: not_in_parts(#0) }
   }
 }
