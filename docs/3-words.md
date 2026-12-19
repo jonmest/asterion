@@ -23,6 +23,7 @@ Every technical word we use, sorted by where you meet it.
 | **Dependency** | A package that another package uses |
 | **Content hash** | A short text that is calculated from the content of files. If one byte changes, the text is different |
 | **Lock file** | The file `asterion.lock`, which records exactly which content each dependency has |
+| **Trust**, **`[trust]`** | The list in `asterion.toml` of dependencies whose foreign code a program may reach. A program needs it only for foreign code that its `main` or tests reach |
 | **Layer** | A group of modules of a package. `asterion.toml` says which layers a layer may import from |
 | **Workspace** | A folder with several packages that share one `asterion.lock` |
 | **JSON** | A common text format for data, such as `{"name": "Tea", "count": 2}` |
@@ -30,8 +31,10 @@ Every technical word we use, sorted by where you meet it.
 | **ISO 8601**, **RFC 3339** | Standards for writing a time as text, such as `2026-12-18T19:31:52.004Z`. RFC 3339 is the smaller one |
 | **Prelude** | What every file can use without an import, such as `Option` |
 | **Pure** | Only calculates. The same input always gives the same output |
+| **In place** | Changed without making a copy, when no other variable or value can see the old one |
 | **Effect** | Something that a function needs from outside, such as a store or the clock |
 | **System effect** | An effect that the system handles when a program runs, such as `Console` |
+| **Foreign code** | Code in another language, such as JavaScript, that an `extern` block calls. It can do what the program's effects do not show |
 | **Operation** | One function of an effect, such as `Store.load` |
 | **Row** | The list of effects in a function's type, after `does`: `does Store, Clock` |
 | **Row variable** | "And whatever else": the `E` in `does Store, E` |

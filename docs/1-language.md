@@ -13,7 +13,11 @@ type Order = { id: i32, total: i32 }
 type Problem =
   | Empty
   | TooExpensive { limit: i32 }
+
+type Ready = | Ready
 ```
+
+A sum type with one variant writes `|` before it, as `Ready` does. Without the `|`, `type Msg = AddName` would make `Msg` another name for an existing type, so the compiler asks for the `|`.
 
 There is no `null`. A value that may be missing is an `Option`: `Some(5)` or `None`.
 
@@ -196,6 +200,16 @@ let list: List[i32] = [3, 1, 2]
 list.map(fn(n) n * 2)   // [6, 2, 4]
 ```
 
+```ml
+fn numbers(count: i32) -> Array[i32] {
+  let mut items: Array[i32] = []
+  for number in 0..count { items = items.push(number) }
+  items
+}
+```
+
+Assigning a new array to the same `mut` variable, as in `items = items.push(x)` or `items[i] = x`, is fast in a loop: while only that variable can reach the array, it is changed **in place** instead of copied. The same holds for an array in a field of a record in a `mut` variable, such as `state.items = state.items.push(x)`, and for an array that a handler collects into. It copies when the old array can still be seen, such as after `let copy = items`, after passing it to a function that keeps it or returning it, or when it is put in a variant or another array. A change also copies when the code that computes it can change the variable: in a handler, an operation, `resume`, or a call with effects; in a closure, any call. The first change after the array comes from elsewhere makes one copy.
+
 `fn(n) n * 2` is a closure: a function without a name. When the last argument is a closure without parameters, its block can follow the call instead. `f(a) { ... }` means `f(a, fn() { ... })`, and without other arguments the parentheses go away. The block is still a closure: its last line is its value, and `return` cannot leave it.
 
 ```ml
@@ -235,6 +249,18 @@ import std/clock with Duration
 
 fn main() -> Unit does Async {
   Async.sleep(Duration.millis(500))
+}
+```
+
+`Duration` is shown as text, such as `250ms`, `1.5s`, `1m 30s`, `2h 5m`, or `3d 4h`. A `Time` is shown in UTC as ISO 8601 with milliseconds, and `Time.parse` reads that text:
+
+```ml
+import std/clock with Duration, Time, TimeError
+import std/console with Console
+
+fn main() -> Unit does Console, Fail[TimeError] {
+  let at = Time.parse("2026-12-18T19:31:52.004Z")
+  Console.print_line("${Duration.millis(90000)} ${at}")
 }
 ```
 
@@ -282,6 +308,28 @@ error[EFF-31]: the block after the call shares the variable `total`, so it canno
   = note: to use the value that `total` has now, copy it first, as in `let now = total`
 ```
 
+Tasks can share something outside the program, such as a file. Code that waits lets other tasks run, so two tasks that read it, wait, and then write it can undo each other's work. `async.lock()` makes a `Lock`, and `async.alone(lock) { ... }` runs the body when no other task runs code under that lock. Tasks get their turn in the order in which they came, and the lock is free again however the body ends: with a result, a failure, or cancellation. Calling `alone` with a lock inside its own body waits forever, so it is a panic.
+
+```ml
+import std/async with Async
+import std/clock with Duration
+import std/console with Console
+
+fn main() -> Unit does Async, Console {
+  let lock = async.lock()
+  async.scope(fn(s) {
+    s.start {
+      async.alone(lock) {
+        Console.print_line("first")
+        Async.sleep(Duration.millis(10))
+        Console.print_line("first done")
+      }
+    }
+    s.start { async.alone(lock) { Console.print_line("second") } }
+  })
+}
+```
+
 A test has no effects, so it runs waiting code with `async.simulate`. No real time passes, and tasks take turns in a fixed order:
 
 ```ml
@@ -316,7 +364,7 @@ title("http://127.0.0.1:8000/books/2")   // "no title (404)"
 title("http://127.0.0.1:9999/books/1")   // fails: `http://127.0.0.1:9999/books/1`: connect ECONNREFUSED 127.0.0.1:9999
 ```
 
-A server that says 404 has still answered, so this is not a failure. `is_ok` says whether the status is from 200 to 299, and `text` reads the body as text. `http.get` fails with an `HttpError` only when no answer came.
+A server that says 404 has still answered, so this is not a failure. `is_ok` says whether the status is from 200 to 299, and `text` reads the body as text. `http.get` fails with an `HttpError` when the request fails or the answer is not whole.
 
 A request waits, so several can run at once, with the tools of part 6. This asks for all pages at once, and gives `None` if they take longer than two seconds:
 
@@ -331,7 +379,7 @@ fn load_all(urls: Array[String]) -> Option[Array[Response]] does Http, Async, Fa
 }
 ```
 
-A web server is the effect `HttpServer`. `http.serve` answers each request with an ordinary function, in a task of its own, so a slow request does not hold up the others:
+A web server is the effect `HttpServer`. `http.serve` answers each request with a function of yours, in a task of its own, so a slow request does not hold up the others:
 
 ```ml
 fn answer(request: Request) -> Response {
@@ -346,7 +394,7 @@ fn main() -> Unit does HttpServer, Async, Fail[HttpError] {
 }
 ```
 
-`path` is the part of the URL before `?`, and `query` reads one value after it. `curl 'http://127.0.0.1:8080/hello?name=Ada'` then gives `hello Ada`. If the function fails, that request gets status 500, the failure is written to the error output, and the server goes on. The type of `serve` still names the failure, so `main` has to name it too.
+`path` is the part of the URL before `?`, and `query` reads one value after it. `curl 'http://127.0.0.1:8080/hello?name=Ada'` then gives `hello Ada`. If the function fails, that request gets status 500, the failure is written to the error output, and the server goes on. `serve` handles that failure, so `main` does not name it; `main` still names `Fail[HttpError]` for the failures of the server itself.
 
 A test calls `answer` itself, without a server. Code that asks servers is tested with an own handler of `Http`: `open` gives the status, `read` the body in parts and then an empty array, and `close` ends the request. `open` and `read` can fail, so their clauses resume with a `Result`:
 
@@ -409,7 +457,7 @@ fn ticks(_request: Request) -> Response does Async, HttpParts, Fail[HttpError] {
 Not there yet: a server cannot encrypt, so one that the world can reach stands behind a program that does. A program in a browser can ask servers, but cannot be one: `serve` fails there with `NotAllowed`. It cannot send a body in parts either, because `fetch` in a browser cannot do that everywhere.
 
 ## 8. Pages
-`asterion new --page hello` writes a page of its own, without the library of this part: `src/main.ast` has a `main` and a test, and `src/page.js` has the few lines of JavaScript that put text and a button on the page. `asterion dev hello` serves it. That is the smallest page, and it needs nothing else. The pages below are written with the library `ui` instead, which is an example package of this repository (`examples/ui`) and not a published library. So a package that uses it needs `ui` as a dependency, with the `path` to that folder, and names it under `[trust]` (part 11), as `ui` has foreign code. In the `asterion.toml` of such a package, with this repository next to it:
+`asterion new --page hello` writes a page of its own, without the library of this part: `src/main.ast` has a `main` and a test, and `src/page.js` has the few lines of JavaScript that put text and a button on the page. `asterion dev hello` serves it. That is the smallest page, and it needs nothing else. The pages below are written with the library `ui` instead, which is an example package of this repository (`examples/ui`) and not a published library. A package that uses it needs `ui` as a dependency, with the `path` to that folder, and names it under `[trust]` (part 11), because the page reaches the foreign code of `ui`. In the `asterion.toml` of such a package, with this repository next to it:
 
 ```toml
 [dependencies]
@@ -470,7 +518,7 @@ test "the button is there while there are fewer than three names" {
 `ui.run_page(model, first, update, view)` shows such a view in the browser and gives each message of the page to `update`. A view may have any number of elements and texts at the top: they are the content of the page. `tree.tree` puts them into a `div` when there is not exactly one, and `tree.nodes` gives them as they are. For forms, lists, and buttons, a view can instead say what is there with `Ui` of `ui/intent`, such as `intent.section("New note") { intent.field("Title", model.title, Msg.Title) }`. That is intent only: how it looks is decided by a **design**, a handler of `Ui` that emits elements, such as `plain.design { view(model) }` or `compact.design { view(model) }`. A test is a handler too. `tree.tree` collects the elements into a value that the test compares or clicks, and `markup.markup` writes them as HTML text, so a test needs no browser. `examples/notes_web/src/view_test.ast` does this for a whole page.
 
 ## 9. `local` and `kept`
-You may never write these words yourself, but you will see them in libraries.
+You rarely write these words yourself, but you will see them in libraries.
 
 **`local` means: use it, but do not keep it.**
 
@@ -486,6 +534,22 @@ fn transaction[T, E](body: fn(local Tx) -> T does E) -> T does Db, E
 ```
 
 The functions of the library that only read a value, such as `len`, `get`, `contains`, and `fold`, take it as `local`, so you can call them with a `local` value.
+
+```ml
+fn plain(count: i32) -> i32 { count + 1 }
+
+fn use(count: local i32) -> i32 { plain(count) + count }
+
+fn total(items: local Array[i32]) -> i32 {
+  let mut sum = 0
+  for item in items { sum = sum + item }
+  sum
+}
+```
+
+A number, `Bool`, `Char`, or `Unit` is copied when it is passed or stored, so `local` says nothing for it: `use` can pass `count` to `plain`, which does not take a `local` value, and it can be returned or stored like any other value. No other type is like this; a `String`, a record, or an `opaque` type such as `Duration` is not copied.
+
+A `for` loop can go through a `local` `Array`, `List`, `Map`, `Set`, or `Range`. Each item that it binds is `local` too, except for these copied types, so the loop can read `item` but cannot keep it in another array or in a returned value.
 
 A function that you pass to another one is `local` automatically. Here, `map` uses `change`, but cannot keep it:
 
@@ -507,8 +571,12 @@ import std/json
 
 type Item = { name: String, count: i32 } deriving (Eq, Codec)
 
-let text = json.encode_text(Item { name: "Tea", count: 2 })   // {"name":"Tea","count":2}
-let item: Item = json.decode_text(text)                        // or Fail[DecodeError]
+test "an item as JSON" {
+  let text: String = json.encode_text(Item { name: "Tea", count: 2 })   // {"name":"Tea","count":2}
+  let item: Item = json.decode_text(text)                                // or Fail[DecodeError]
+  assert(text == "{\"name\":\"Tea\",\"count\":2}")
+  assert(item == Item { name: "Tea", count: 2 })
+}
 ```
 
 A `DecodeError` says where the JSON does not fit, such as `items[3].price`.
@@ -541,8 +609,10 @@ import std/json                    // used as `json.parse(...)`
 import std/http with Method
 
 fn is_read(method: Method) -> Bool { method == Get || method == Head }
-let first = Method.Get
+let first: Method = Method.Get
 ```
+
+A variant written alone can also take its type from the effects of a call. In a view with `does Page[Msg]`, `page.on_click(AddName)` finds that `AddName` is a `Msg` from `Page[Msg]`. If the effects do not decide it, write the type, as `Method.Get`.
 
 `asterion.toml` names the package and what it uses:
 
@@ -562,13 +632,13 @@ fixtures = { path = "../fixtures" }
 foreign = ["ui"]
 ```
 
-- `asterion new shop` makes the folder `shop` with an `asterion.toml`, a small program, and its test. `asterion init` does the same in the current folder, and keeps the files there. With `--library`, the package has a public function in `src/lib.ast` instead of `main`. With `--page`, it is a page for a browser, with its JavaScript in `src/page.js`.
+- `asterion new shop` makes the folder `shop` with an `asterion.toml`, a small program, and its test. `asterion init` does the same in the current folder, and keeps the files there. With `--library`, the package has a public function in `src/lib.ast` instead of `main`. With `--page`, it is a page for a browser, with its JavaScript in `src/page.js`. Inside a workspace, `asterion new` and `asterion init` add the package to the workspace's list.
 - A dependency is a folder, or one commit of a Git repository. `asterion.lock` records the content hash of each one from Git, and a build stops if the content is different.
 - `[dev_dependencies]` are only for test files: modules whose names end in `_test`, and those in `tests/` next to `src/`.
 - A folder whose `asterion.toml` has `[workspace]` with `packages = ["shop", "shop_api"]` is a **workspace**. Its packages share one `asterion.lock`, and `asterion test` there runs the tests of each.
 - Nothing from a package runs when it is fetched or built.
-- A package with `extern` declarations can do what its types do not show. The program has to name it under `[trust]`. `asterion audit` lists what each dependency can do.
-- `asterion build` writes the program into `dist`, where a browser or Node can load it, with a `dist/index.html` if the package has no `index.html` of its own. It also writes `dist/build.json` next to the program. It lists the system effects of `main`, which is everything the program can do, every package with its commit and content hash, one hash of all that the build read, and the hash of each file that it wrote. The same input gives the same bytes on every machine, so a build can be checked by building it again.
+- A package with `extern` declarations can do what its types do not show. A function in an `extern` block can be `pub` or `pub(pkg)`, like any other function, so another module can call it without a wrapper. The program has to name a dependency under `[trust]` only when the program reaches one of its `extern` functions: from `main` for a build or run, or from a test for `asterion test`. The message says which function and the way there. `asterion audit` lists each dependency, its system effects, whether it has `extern` declarations, and for one that has them, whether `main` reaches one and the way there.
+- `asterion build` writes the program into `dist`, where a browser or Node can load it, with a `dist/index.html` if the package has no `index.html` of its own. It also writes `dist/build.json` next to the program. It lists the system effects of `main`, whether the build contains foreign code, every package with its commit and content hash, one hash of all that the build read, and the hash of each file that it wrote. The same input gives the same bytes on every machine, so a build can be checked by building it again.
 - `asterion publish --check --against <folder>` compares a package with an earlier state of it, and says which number of the version has to rise. `asterion update` does the same before it moves a dependency to another commit.
 
 A page is a program that runs in a browser. Three commands make one and show it:
@@ -591,6 +661,6 @@ adapters = { modules = ["adapters"], uses = ["domain", "app"], foreign = true }
 ```
 
 ## What Is Missing
-Channels between tasks, which are the next step of [the plan](../design/plan.md). A web server that encrypts, or that reads or sends a body in parts. A server in a browser.
+Channels between tasks, which are the next step of [the plan](../design/plan.md). A web server that encrypts. A server in a browser.
 
 Remote calls between two programs, and a place that all packages are published to. They are ideas for later, in [`design/later/`](../design/later).
