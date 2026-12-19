@@ -6,7 +6,7 @@ use super::calls::{self, Tail};
 use super::{atoms, patterns, records, statements, types};
 use crate::SyntaxKind;
 use crate::kind::TokenSet;
-use crate::parser::{Braces, Completed, Context, Parser};
+use crate::parser::{Braces, Completed, Context, NameCase, Parser};
 
 /// A finished expression.
 #[derive(Debug, Clone, Copy)]
@@ -164,17 +164,20 @@ fn pipeline(p: &mut Parser<'_>) -> Option<Value> {
 /// Reads `Queue.push(_, item)` after `|>`.
 fn stage(p: &mut Parser<'_>) {
     const NAME: TokenSet = TokenSet::new(&[SyntaxKind::LowerIdent, SyntaxKind::UpperIdent]);
-    if !p.at_any(NAME) && !p.at(SyntaxKind::SelfTypeKw) && !p.at_recovered_keyword() {
+    let is_name = |p: &Parser<'_>| {
+        p.at_any(NAME) || p.at(SyntaxKind::SelfTypeKw) || p.current().is_keyword_token()
+    };
+    if !is_name(p) {
         return p.error(
             SpecRule::GRM_21,
             "a pipeline continues with the name of a function",
         );
     }
     let stage = p.start();
-    p.bump();
-    while p.at(SyntaxKind::Dot) && NAME.contains(p.nth(1)) {
+    stage_name(p);
+    while p.at(SyntaxKind::Dot) && is_name_at(p, 1) {
         p.bump();
-        p.bump();
+        stage_name(p);
     }
     if p.continues_with(SyntaxKind::LParen) {
         atoms::arguments(p, atoms::Placeholders::Allowed);
@@ -182,6 +185,25 @@ fn stage(p: &mut Parser<'_>) {
     stage.complete(p, SyntaxKind::Stage);
     if calls::at_block(p) {
         calls::misplaced_block(p, Tail::Stage);
+    }
+}
+
+/// Whether the token `ahead` places ahead is a name, including a keyword used as one.
+fn is_name_at(p: &Parser<'_>, ahead: usize) -> bool {
+    let kind = p.nth(ahead);
+    matches!(kind, SyntaxKind::LowerIdent | SyntaxKind::UpperIdent)
+        || kind.is_keyword_token() && kind != SyntaxKind::SelfTypeKw
+}
+
+/// Reads a name in a stage, with a keyword as that name for recovery.
+fn stage_name(p: &mut Parser<'_>) {
+    if p.at(SyntaxKind::SelfTypeKw) {
+        p.bump();
+    } else if p.current().is_keyword_token() {
+        let case = p.recovered_case().unwrap_or(NameCase::Lower);
+        p.keyword_name(case);
+    } else {
+        p.bump();
     }
 }
 
@@ -289,7 +311,18 @@ fn creates_record(p: &Parser<'_>, shape: Shape) -> bool {
 fn field(p: &mut Parser<'_>, value: Value) -> Value {
     let field = value.node.precede(p);
     p.bump();
-    let shape = if p.eat(SyntaxKind::LowerIdent) {
+    let keyword_field =
+        p.current().is_keyword_token() && !p.at(SyntaxKind::SelfTypeKw) && !p.at_new_statement();
+    let shape = if keyword_field {
+        let case = p.recovered_case().unwrap_or(NameCase::Lower);
+        p.keyword_name(case);
+        match value.shape {
+            Shape::Name | Shape::Place => value.shape,
+            Shape::TypeName | Shape::TypeOfModule | Shape::QualifiedTypeName | Shape::Other => {
+                Shape::Other
+            }
+        }
+    } else if p.eat(SyntaxKind::LowerIdent) {
         match value.shape {
             Shape::Name | Shape::Place => value.shape,
             Shape::TypeName | Shape::TypeOfModule | Shape::QualifiedTypeName | Shape::Other => {

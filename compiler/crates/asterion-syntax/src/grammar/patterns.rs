@@ -96,6 +96,9 @@ fn keyword_atom(p: &mut Parser<'_>) -> Option<SyntaxKind> {
     if !p.current().is_keyword_token() {
         return None;
     }
+    if p.recovered_case() == Some(NameCase::Upper) {
+        return Some(named(p));
+    }
     p.keyword_as_name(NameCase::Lower);
     if p.eat(SyntaxKind::At) {
         atom(p);
@@ -127,7 +130,12 @@ fn list_element(p: &mut Parser<'_>) {
     let rest = p.start();
     p.bump();
     p.skip_third_dot();
-    p.eat(SyntaxKind::LowerIdent);
+    if p.current().is_keyword_token() {
+        let case = p.recovered_case().unwrap_or(NameCase::Lower);
+        p.keyword_as_name(case);
+    } else {
+        p.eat(SyntaxKind::LowerIdent);
+    }
     rest.complete(p, SyntaxKind::RestPat);
     expect_last(p, SyntaxKind::RBracket);
 }

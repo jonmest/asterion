@@ -4,7 +4,7 @@ use asterion_spec::SpecRule;
 
 use super::{SEMICOLON, expressions, statements};
 use crate::SyntaxKind;
-use crate::parser::{Completed, Context, Parser};
+use crate::parser::{Completed, Context, NameCase, Parser};
 
 /// Reads `{ id, total: 5 }` after the name of a record.
 pub(super) fn fields(p: &mut Parser<'_>) {
@@ -17,7 +17,12 @@ pub(super) fn fields(p: &mut Parser<'_>) {
 /// Reads `total: 5`, or `total` for `total: total`.
 fn field(p: &mut Parser<'_>) {
     let field = p.start();
-    if !p.expect(SyntaxKind::LowerIdent) {
+    let has_name = if p.current().is_keyword_token() {
+        p.keyword_name(NameCase::Lower)
+    } else {
+        p.expect(SyntaxKind::LowerIdent)
+    };
+    if !has_name {
         return;
     }
     if p.eat(SyntaxKind::Colon) {

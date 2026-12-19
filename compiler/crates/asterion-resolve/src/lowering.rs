@@ -188,6 +188,10 @@ impl<'program> Lowering<'program> {
         more: &[Symbol],
         note: Option<String>,
     ) -> ErrorReported {
+        if asterion_syntax::is_keyword(token.text()) {
+            let place_node = self.node(token.clone());
+            return self.missing(place_node);
+        }
         let text = token.text();
         let place = self.place(self.node(token.clone()));
         let message = format!("there is no {what} called `{text}` here");

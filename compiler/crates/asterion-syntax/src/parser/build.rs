@@ -31,7 +31,7 @@ pub(super) fn build(
         match step {
             Step::Start(kind) => builder.start(kind),
             Step::Finish => builder.finish(),
-            Step::Token => builder.token(),
+            Step::Token(kind) => builder.token(kind),
         }
     }
     builder.green.finish()
@@ -41,7 +41,7 @@ pub(super) fn build(
 enum Step {
     Start(SyntaxKind),
     Finish,
-    Token,
+    Token(Option<SyntaxKind>),
 }
 
 /// Moves nodes that were started late, around ones that were already there, to their place.
@@ -64,7 +64,8 @@ fn resolve_parents(mut events: Vec<Event>) -> Vec<Step> {
                 }
             }
             Some(Event::Finish) => steps.push(Step::Finish),
-            Some(Event::Token) => steps.push(Step::Token),
+            Some(Event::Token) => steps.push(Step::Token(None)),
+            Some(Event::TokenAs(kind)) => steps.push(Step::Token(Some(*kind))),
             None => {}
         }
     }
@@ -143,9 +144,9 @@ impl Builder<'_> {
         self.depth -= 1;
     }
 
-    fn token(&mut self) {
+    fn token(&mut self, kind: Option<SyntaxKind>) {
         self.plain_trivia(self.leading_trivia());
-        self.add(1);
+        self.add_as(1, kind);
     }
 
     /// How many comments and spaces come next.
@@ -216,14 +217,20 @@ impl Builder<'_> {
 
     /// Adds the next `count` tokens to the current node.
     fn add(&mut self, count: usize) {
+        self.add_as(count, None);
+    }
+
+    /// Adds the next `count` tokens, with the first as `kind` if it is given.
+    fn add_as(&mut self, count: usize, kind: Option<SyntaxKind>) {
         let (added, rest) = self
             .tokens
             .split_at_checked(count)
             .unwrap_or((self.tokens, &[]));
         self.tokens = rest;
         for token in added {
-            let kind = Asterion::kind_to_raw(token.kind);
-            self.green.token(kind, lexer::slice(self.text, token.range));
+            let kind = kind.unwrap_or(token.kind);
+            let raw = Asterion::kind_to_raw(kind);
+            self.green.token(raw, lexer::slice(self.text, token.range));
         }
     }
 

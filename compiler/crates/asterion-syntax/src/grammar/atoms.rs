@@ -32,10 +32,16 @@ const ATOMS: &[(SyntaxKind, Atom)] = &[
 ];
 
 pub(super) fn atom(p: &mut Parser<'_>) -> Option<Value> {
-    if p.at_recovered_keyword() {
+    if let Some(case) = p.recovered_case() {
+        let name = p.start();
+        p.bump_as(case.token());
+        let shape = match case {
+            NameCase::Lower => Shape::Name,
+            NameCase::Upper => Shape::TypeName,
+        };
         return Some(Value {
-            node: name(p),
-            shape: Shape::Name,
+            node: name.complete(p, SyntaxKind::NameExpr),
+            shape,
         });
     }
     if p.at(SyntaxKind::LowerIdent) {
@@ -217,7 +223,7 @@ fn argument(p: &mut Parser<'_>, placeholders: Placeholders) -> Arguments {
     let keyword_label = p.current().is_keyword_token() && p.nth(1) == SyntaxKind::Colon;
     let has_name = keyword_label || p.at(SyntaxKind::LowerIdent) && p.nth(1) == SyntaxKind::Colon;
     if keyword_label {
-        p.keyword_as_name(NameCase::Lower);
+        p.keyword_name(NameCase::Lower);
         p.bump();
     } else if has_name {
         p.bump();

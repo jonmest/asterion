@@ -139,7 +139,13 @@ fn imported_names(p: &mut Parser<'_>) {
     let list = p.start();
     loop {
         let name = p.start();
-        let is_name = p.eat(SyntaxKind::UpperIdent) || p.eat(SyntaxKind::LowerIdent);
+        let is_name = if p.current().is_keyword_token() {
+            let case = p.recovered_case().unwrap_or(NameCase::Lower);
+            p.keyword_as_name(case);
+            true
+        } else {
+            p.eat(SyntaxKind::UpperIdent) || p.eat(SyntaxKind::LowerIdent)
+        };
         if !is_name {
             p.expected("a name to import");
         }
@@ -284,14 +290,16 @@ fn type_declaration(p: &mut Parser<'_>, item: Marker) {
     p.expect(SyntaxKind::UpperIdent);
     generics(p);
     if p.expect(SyntaxKind::Eq) {
-        if p.at(SyntaxKind::Pipe) || starts_variants(p) {
+        if p.at(SyntaxKind::Pipe) || types::starts_variants(p) {
             variant(p);
             while p.at(SyntaxKind::Pipe) {
                 variant(p);
             }
         } else if p.at(SyntaxKind::LBrace) {
             fields(p);
-        } else if p.at(SyntaxKind::UpperIdent) && p.nth(1) == SyntaxKind::LParen {
+        } else if (p.at(SyntaxKind::UpperIdent) || p.recovered_case() == Some(NameCase::Upper))
+            && p.nth(1) == SyntaxKind::LParen
+        {
             alias_with_content(p);
         } else {
             types::ty(p);
@@ -310,35 +318,6 @@ fn alias_with_content(p: &mut Parser<'_>) {
          `type A = | B(...)`",
     );
     variant(p);
-}
-
-/// Whether a sum type begins here without a `|`: a variant that is followed by `|` (GRM-05).
-/// Without that `|` it is the type of an alias.
-fn starts_variants(p: &Parser<'_>) -> bool {
-    if !p.at(SyntaxKind::UpperIdent) {
-        return false;
-    }
-    let is_open = |kind| matches!(kind, SyntaxKind::LParen | SyntaxKind::LBrace);
-    let is_close = |kind| matches!(kind, SyntaxKind::RParen | SyntaxKind::RBrace);
-    let mut ahead = 1;
-    let mut depth = 0_usize;
-    // What a variant holds is in brackets after its name.
-    while is_open(p.nth(ahead)) || depth > 0 {
-        let kind = p.nth(ahead);
-        if kind == SyntaxKind::EndOfFile {
-            return false;
-        }
-        if is_open(kind) {
-            depth += 1;
-        } else if is_close(kind) {
-            depth = depth.saturating_sub(1);
-        }
-        ahead += 1;
-        if depth == 0 {
-            break;
-        }
-    }
-    p.nth(ahead) == SyntaxKind::Pipe
 }
 
 fn variant(p: &mut Parser<'_>) {

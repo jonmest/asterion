@@ -16,6 +16,8 @@ pub(super) enum Event {
     Finish,
     /// Adds the next token.
     Token,
+    /// Adds the next token as another kind, for recovery after a mistake.
+    TokenAs(SyntaxKind),
 }
 
 /// The start of a node. Without a call to [`Marker::complete`], there is no node.

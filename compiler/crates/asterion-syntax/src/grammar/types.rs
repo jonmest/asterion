@@ -23,6 +23,19 @@ pub(super) fn at_mode(p: &Parser<'_>) -> bool {
     p.at_any(MODES)
 }
 
+/// Whether a mode word is followed by a type, so that it is a mode and not a name.
+fn at_mode_type(p: &Parser<'_>) -> bool {
+    at_mode(p)
+        && (matches!(
+            p.nth(1),
+            SyntaxKind::LowerIdent
+                | SyntaxKind::UpperIdent
+                | SyntaxKind::SelfTypeKw
+                | SyntaxKind::LParen
+                | SyntaxKind::FnKw
+        ) || p.nth(1).is_keyword_token())
+}
+
 /// Reads `: Type`.
 pub(super) fn annotation(p: &mut Parser<'_>) {
     if p.expect(SyntaxKind::Colon) {
@@ -33,8 +46,8 @@ pub(super) fn annotation(p: &mut Parser<'_>) {
 pub(super) fn ty(p: &mut Parser<'_>) {
     p.nested(|p| {
         let ty = p.start();
-        if at_mode(p) {
-            while at_mode(p) {
+        if !p.at_recovered_keyword() && at_mode_type(p) {
+            while at_mode_type(p) {
                 p.bump();
             }
             self::ty(p);
@@ -75,8 +88,17 @@ fn function_type(p: &mut Parser<'_>, function: Marker) {
 pub(super) fn type_name(p: &mut Parser<'_>) {
     let name = p.start();
     let mut has_module = false;
-    while p.at(SyntaxKind::LowerIdent) && p.nth(1) == SyntaxKind::Dot {
-        p.bump();
+    loop {
+        let is_module = p.at(SyntaxKind::LowerIdent)
+            || p.current().is_keyword_token() && p.recovered_case() == Some(NameCase::Lower);
+        if !is_module || p.nth(1) != SyntaxKind::Dot {
+            break;
+        }
+        if p.at(SyntaxKind::LowerIdent) {
+            p.bump();
+        } else {
+            p.keyword_name(NameCase::Lower);
+        }
         p.bump();
         has_module = true;
     }
@@ -95,7 +117,7 @@ pub(super) fn type_name(p: &mut Parser<'_>) {
         }
         p.bump();
     } else if p.current().is_keyword_token() {
-        p.keyword_as_name(NameCase::Upper);
+        p.keyword_name(NameCase::Upper);
         if p.at(SyntaxKind::Dot) && p.nth(1) == SyntaxKind::UpperIdent {
             p.bump();
             p.bump();
@@ -169,4 +191,36 @@ pub(super) fn effect_ref(p: &mut Parser<'_>) {
     type_name(p);
     type_arguments(p);
     effect.complete(p, SyntaxKind::EffectRef);
+}
+
+/// Whether a sum type begins here without a `|`: a variant that is followed by `|` (GRM-05).
+/// Without that `|` it is the type of an alias.
+pub(super) fn starts_variants(p: &Parser<'_>) -> bool {
+    let keyword_name = p.current().is_keyword_token()
+        && !matches!(p.current(), SyntaxKind::SelfTypeKw | SyntaxKind::FnKw);
+    let is_name = p.at(SyntaxKind::UpperIdent) || keyword_name;
+    if !is_name {
+        return false;
+    }
+    let is_open = |kind| matches!(kind, SyntaxKind::LParen | SyntaxKind::LBrace);
+    let is_close = |kind| matches!(kind, SyntaxKind::RParen | SyntaxKind::RBrace);
+    let mut ahead = 1;
+    let mut depth = 0_usize;
+    // What a variant holds is in brackets after its name.
+    while is_open(p.nth(ahead)) || depth > 0 {
+        let kind = p.nth(ahead);
+        if kind == SyntaxKind::EndOfFile {
+            return false;
+        }
+        if is_open(kind) {
+            depth += 1;
+        } else if is_close(kind) {
+            depth = depth.saturating_sub(1);
+        }
+        ahead += 1;
+        if depth == 0 {
+            break;
+        }
+    }
+    p.nth(ahead) == SyntaxKind::Pipe
 }

@@ -79,6 +79,14 @@ impl NameCase {
             Self::Lower
         }
     }
+
+    /// The token kind that a name of this case has in the tree.
+    pub(crate) fn token(self) -> SyntaxKind {
+        match self {
+            Self::Lower => SyntaxKind::LowerIdent,
+            Self::Upper => SyntaxKind::UpperIdent,
+        }
+    }
 }
 
 /// Reads tokens and writes events.
@@ -96,7 +104,7 @@ pub(crate) struct Parser<'input> {
     /// Whether something other than an import was found (MOD-07).
     has_declarations: bool,
     /// Keywords reported as a name, which later uses may read as that name for recovery.
-    recovered_words: Vec<SyntaxKind>,
+    recovered_words: Vec<(SyntaxKind, NameCase)>,
 }
 
 impl Parser<'_> {
@@ -174,6 +182,14 @@ impl Parser<'_> {
         }
     }
 
+    /// Adds the current token to the tree as `kind`.
+    pub(crate) fn bump_as(&mut self, kind: SyntaxKind) {
+        if !self.at_end() {
+            self.events.push(Event::TokenAs(kind));
+            self.position += 1;
+        }
+    }
+
     pub(crate) fn eat(&mut self, kind: SyntaxKind) -> bool {
         let found = self.at(kind);
         if found {
@@ -218,7 +234,20 @@ impl Parser<'_> {
 
     /// Whether the current token is a keyword already reported as a name.
     pub(crate) fn at_recovered_keyword(&self) -> bool {
-        self.current().is_keyword_token() && self.recovered_words.contains(&self.current())
+        self.current().is_keyword_token() && self.recovered(self.current()).is_some()
+    }
+
+    /// How a keyword already reported as a name was written there, if it was.
+    pub(crate) fn recovered_case(&self) -> Option<NameCase> {
+        self.recovered(self.current())
+    }
+
+    fn recovered(&self, kind: SyntaxKind) -> Option<NameCase> {
+        let found = self
+            .recovered_words
+            .iter()
+            .find(|(other, _)| *other == kind);
+        found.map(|(_, case)| *case)
     }
 
     /// Reads an optional `prefix` word before an uppercase name, or the word as the name itself.
@@ -234,17 +263,36 @@ impl Parser<'_> {
         self.expect(SyntaxKind::UpperIdent)
     }
 
-    /// Reports a keyword used where a name belongs, and treats it as that name for recovery.
+    /// Reports a keyword used where a name belongs, and binds it as that name.
     pub(crate) fn keyword_as_name(&mut self, case: NameCase) -> bool {
         let kind = self.current();
         if !kind.is_keyword_token() {
             return false;
         }
-        if self.recovered_words.contains(&kind) {
-            self.bump();
-            return true;
+        if self.recovered(kind).is_none() {
+            self.recovered_words.push((kind, case));
+            self.report_keyword(kind, case);
         }
-        self.recovered_words.push(kind);
+        self.bump_as(case.token());
+        true
+    }
+
+    /// Reads a keyword where a name belongs, which was already declared or is only an error.
+    pub(crate) fn keyword_name(&mut self, case: NameCase) -> bool {
+        let kind = self.current();
+        if !kind.is_keyword_token() {
+            return false;
+        }
+        if self.recovered(kind).is_some() {
+            self.bump_as(case.token());
+        } else {
+            self.report_keyword(kind, case);
+            self.bump();
+        }
+        true
+    }
+
+    fn report_keyword(&mut self, kind: SyntaxKind, case: NameCase) {
         let word = self.current_text().to_owned();
         let suggestion = suggested_name(&word, case);
         let what = if reserved_for_later(kind) {
@@ -256,8 +304,6 @@ impl Parser<'_> {
             "`{word}` is {what} and cannot be a name: choose another name, such as `{suggestion}`"
         );
         self.error(SpecRule::LEX_11, message);
-        self.bump();
-        true
     }
 
     /// Reports that `what` should be here.

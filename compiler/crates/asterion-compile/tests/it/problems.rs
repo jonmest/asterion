@@ -364,3 +364,136 @@ fn scope_and_type_row_arguments_are_checked() {
     );
     assert_eq!(program::problems(&valid), Vec::<String>::new());
 }
+
+/// Programs whose only problem is one reserved word used as a name.
+fn keyword_cases(cases: &[(&str, &str)]) {
+    for &(code, expected) in cases {
+        let compilation = program::compile(code);
+        assert_eq!(program::problems(&compilation), [expected], "{code}");
+    }
+}
+
+// [LEX-11]
+#[test]
+fn a_reserved_word_in_a_value_name_gives_one_message_for_the_declaration_and_its_uses() {
+    keyword_cases(&[
+        (
+            "fn f(a: i32, b: i32) -> i32 = a + b\n\n\
+             fn main() -> Unit does Console {\n  \
+               let kept = 5\n  \
+               let _ = kept + 1\n  \
+               let _ = [kept]\n  \
+               let _ = kept.max(1)\n  \
+               let _ = f(3, kept)\n\
+             }",
+            "main.ast:4 error[LEX-11] `kept` is a word of the language and cannot be a name: choose another name, such as `kept_value`",
+        ),
+        (
+            "fn main() -> Unit {\n  let mut kept = 0\n  kept = kept + 1\n  let _ = kept\n}",
+            "main.ast:2 error[LEX-11] `kept` is a word of the language and cannot be a name: choose another name, such as `kept_value`",
+        ),
+        (
+            "fn f(with: i32) -> i32 { with }\n\nfn main() -> Unit { let _ = f(1) }",
+            "main.ast:1 error[LEX-11] `with` is a word of the language and cannot be a name: choose another name, such as `with_value`",
+        ),
+        (
+            "fn local() -> i32 { 1 }\n\nfn main() -> Unit { let _ = local() }",
+            "main.ast:1 error[LEX-11] `local` is a word of the language and cannot be a name: choose another name, such as `local_value`",
+        ),
+        (
+            "fn main() -> Unit {\n  let _ = match 1 {\n    kept => kept\n  }\n}",
+            "main.ast:3 error[LEX-11] `kept` is a word of the language and cannot be a name: choose another name, such as `kept_value`",
+        ),
+        (
+            "fn main() -> Unit {\n  let f = fn(kept) kept\n  let _ = f(1)\n}",
+            "main.ast:2 error[LEX-11] `kept` is a word of the language and cannot be a name: choose another name, such as `kept_value`",
+        ),
+        (
+            "fn main() -> Unit {\n  for kept in [1, 2] {\n    let _ = kept\n  }\n}",
+            "main.ast:2 error[LEX-11] `kept` is a word of the language and cannot be a name: choose another name, such as `kept_value`",
+        ),
+    ]);
+}
+
+// [LEX-11]
+#[test]
+fn a_reserved_word_in_a_type_variant_field_or_module_gives_one_message() {
+    keyword_cases(&[
+        (
+            "type kept = i32\n\nfn main() -> Unit {\n  let x: kept = 1\n  let _ = x\n}",
+            "main.ast:1 error[LEX-11] `kept` is a word of the language and cannot be a name: choose another name, such as `KeptValue`",
+        ),
+        (
+            "type kept = { value: i32 }\n\nfn main() -> Unit {\n  let x: kept = kept { value: 1 }\n  let _ = x\n}",
+            "main.ast:1 error[LEX-11] `kept` is a word of the language and cannot be a name: choose another name, such as `KeptValue`",
+        ),
+        (
+            "type Mode = | once | Many\n\nfn main() -> Unit {\n  let x: Mode = once\n  let _ = x\n}",
+            "main.ast:1 error[LEX-11] `once` is reserved for later and cannot be a name: choose another name, such as `OnceValue`",
+        ),
+        (
+            "type Mode = once | Many\n\nfn main() -> Unit {\n  let x: Mode = once\n  let _ = x\n}",
+            "main.ast:1 error[LEX-11] `once` is reserved for later and cannot be a name: choose another name, such as `OnceValue`",
+        ),
+        (
+            "type Mode = | once | Many\n\nfn f(m: Mode) -> i32 { match m { once => 1, Many => 2 } }\n\nfn main() -> Unit { let _ = f(once) }",
+            "main.ast:1 error[LEX-11] `once` is reserved for later and cannot be a name: choose another name, such as `OnceValue`",
+        ),
+        (
+            "type T = { type: i32 }\n\nfn main() -> Unit {\n  let value = T { type: 1 }\n  let _ = value.type\n}",
+            "main.ast:1 error[LEX-11] `type` is a word of the language and cannot be a name: choose another name, such as `type_value`",
+        ),
+        (
+            "//! file: kept\npub fn value() -> i32 = 1\n//! file: main\nimport kept\nfn main() -> Unit { let _ = kept.value() }",
+            "main.ast:1 error[LEX-11] `kept` is a word of the language and cannot be a name: choose another name, such as `kept_value`",
+        ),
+        (
+            "//! file: kept\npub type Item = i32\n//! file: main\nimport kept\nfn main() -> Unit { let _: kept.Item = 1 }",
+            "main.ast:1 error[LEX-11] `kept` is a word of the language and cannot be a name: choose another name, such as `kept_value`",
+        ),
+    ]);
+}
+
+// [LEX-11]
+#[test]
+fn a_keyword_used_as_a_name_without_a_declaration_gives_one_message() {
+    let cases = [
+        (
+            "fn f(x: i32) -> i32 = x\n\nfn main() -> Unit {\n  let _ = f(local)\n}",
+            "main.ast:4 error[GRM-21] expected an expression, found `local`",
+        ),
+        (
+            "fn f(x: i32) -> i32 = x\n\nfn main() -> Unit {\n  let _ = f(with)\n}",
+            "main.ast:4 error[GRM-21] expected an expression, found `with`",
+        ),
+        (
+            "fn main() -> Unit {\n  let value = 1\n  let _ = value.type\n}",
+            "main.ast:3 error[LEX-11] `type` is a word of the language and cannot be a name: choose another name, such as `type_value`",
+        ),
+        (
+            "fn main() -> Unit {\n  let _ = 1 |> local()\n}",
+            "main.ast:2 error[LEX-11] `local` is a word of the language and cannot be a name: choose another name, such as `local_value`",
+        ),
+        (
+            "fn main() -> Unit {\n  let x: kept = 1\n  let _ = x\n}",
+            "main.ast:2 error[LEX-11] `kept` is a word of the language and cannot be a name: choose another name, such as `KeptValue`",
+        ),
+    ];
+    for (code, expected) in cases {
+        let compilation = program::compile(code);
+        assert_eq!(program::problems(&compilation), [expected], "{code}");
+    }
+}
+
+// [LEX-11]
+#[test]
+fn a_reserved_word_declared_in_a_function_gives_one_message() {
+    let code = "fn f(a: i32) -> i32 = a\n\nfn main() -> Unit does Console {\n  let kept = 5\n  let x = f(kept)\n}";
+    let compilation = program::compile(code);
+    assert_eq!(
+        program::problems(&compilation),
+        [
+            "main.ast:4 error[LEX-11] `kept` is a word of the language and cannot be a name: choose another name, such as `kept_value`"
+        ]
+    );
+}
