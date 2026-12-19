@@ -137,13 +137,12 @@ pub fn serving[T, E](body: fn() -> T does (Notes, E)) -> T does Store, Requests,
   }
 }
 
-/// Answers one request, counting it as a request served. The calls of `Notes` go to
-/// `remote.answer_in_parts`, which sends the changes as they come, and gives `None` for any other
-/// path, which the service answers itself.
+/// Answers one request, counting it as a request served. A call of `Notes` is done by `serving`,
+/// and the changes are sent as they come; for any other path `receive` gives `None`, and the
+/// service answers the request itself.
 pub fn route(request: Request) -> Response does Store, Requests, Changes, Http, HttpParts, Async {
   let _ = Requests.next()
-  let api = notes_shared.api()
-  match remote.answer_in_parts(api, request, fn(call) serving { Notes.serve(call) }) {
+  match Notes.receive(request, serving) {
     Some(response) => response
     None => match http.path(request) {
       "/import" => importer.answer(request)

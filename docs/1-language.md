@@ -630,20 +630,13 @@ test "the page's calls are answered by the service's code in this process" {
 
 A failure that the operation declares, as `Fail[String]` of `add`, reaches the page as `Failed` with the failure of that one call. A problem of the call itself, as a service that cannot be reached, one of another version, or a value that the check of an opaque type refused (`Invalid` with its place), is `OnTheWay` with a `CallProblem`. Both are a `Problem` of `std/remote`, so the message has one `Result`, and the body of the call needs no `try`. For an operation that cannot fail, as `list`, the message says `Problem[Never]`.
 
-In a page of `ui`, `ui.call` takes the same arguments as `remote.exchange` and gives the command. The page writes one small function that names its API, so that each call is one line, `call(fn() Notes.add(input), Added)`. From `examples/notes_web/src/app.ast`:
+Next to `api`, `deriving (Remote)` also writes `Notes.exchange(body, message)`, which is `remote.exchange` with `api()` and `Notes.through` filled in. In a page of `ui`, `ui.call` takes what it gives and makes the command, so that each call is one line. From `examples/notes_web/src/app.ast`:
 
 ```ml
-fn call[T, X](
-  body: kept fn() -> T does (Notes, Fail[X]),
-  message: kept fn(Result[T, Problem[X]]) -> Msg,
-) -> Cmd[Msg] {
-  ui.call(notes_shared.api(), Notes.through, body, message)
-}
-
 /// Asks for the list for the current query. The stats are loaded when it comes.
 fn load(model: Model) -> Cmd[Msg] {
   let query = model.query
-  call(fn() Notes.list(query), fn(result) Listed(query, result))
+  ui.call(Notes.exchange(fn() Notes.list(query), fn(result) Listed(query, result)))
 }
 ```
 
@@ -678,11 +671,11 @@ A call of a page waits at most 30 seconds for its answer. A service that takes t
 The notes service cannot be reached (`/api/notes/list?query=%22%22`: the time to wait for an answer ran out (no answer within 30s, request bdb96a53f2a8e71f)).
 ```
 
-In a browser, each request of a page has a `request-id`, which the text names and the log of the service shows beside the operation, so a person who reports the text gives what finds the call: `GET /api/notes/list 200 1ms list request bdb96a53f2a8e71f`. A page that wants another limit for one API sets it in its function for the calls, as `ui.within(Duration.seconds(5), ui.call(...))`. Nothing is sent again by itself. A read can be asked for again by returning the same command, at once or later with `ui.after`, as the "Try again" of the notes page does. A call that changes something is left to the person, because the service may have done it although no answer came.
+In a browser, each request of a page has a `request-id`, which the text names and the log of the service shows beside the operation, so a person who reports the text gives what finds the call: `GET /api/notes/list 200 1ms list request bdb96a53f2a8e71f`. A page that wants another limit for a call sets it around the command, as `ui.within(Duration.seconds(5), ui.call(...))`. Nothing is sent again by itself. A read can be asked for again by returning the same command, at once or later with `ui.after`, as the "Try again" of the notes page does. A call that changes something is left to the person, because the service may have done it although no answer came.
 
 A page that is open while the service is updated gets the text "Load the page again", because every call carries the version of `api`. `asterion api check examples/notes_shared` says when that version has to change: it compares the API with `api.lock`, the one that was accepted last, and fails with each change that an older page cannot use if the version stayed the same. `asterion api accept examples/notes_shared` writes `api.lock` once the API is as it should be, and `asterion build` and `asterion test` warn about such a change at once. `asterion test examples/notes_api` runs the page's code against the service's code in one process, with no network and no browser.
 
-An operation can also give values over time: the notes page shows a note that another page adds, without loading again. The shared effect has `fn changes() -> Stream[Versioned[Change]]`. The service makes a publisher in a scope around `http.serve`, publishes a `Change` with the number of the change, its version, whenever the stored notes change, and answers the operation with a subscription, a channel of the publisher that `Changes.subscribe()` gives. `remote.answer_in_parts` sends it as `text/event-stream`, one JSON value for each change:
+An operation can also give values over time: the notes page shows a note that another page adds, without loading again. The shared effect has `fn changes() -> Stream[Versioned[Change]]`. The service makes a publisher in a scope around `http.serve`, publishes a `Change` with the number of the change, its version, whenever the stored notes change, and answers the operation with a subscription, a channel of the publisher that `Changes.subscribe()` gives. `Notes.receive(request, serving)` in `routes.ast` gives each call to `serving`, the handler of `Notes`, and sends a stream as `text/event-stream`, one JSON value for each change:
 
 ```ml
 // Around the stored notes: every change is published with its version, and a subscription is a
@@ -712,13 +705,115 @@ The page says which streams it wants as a value, from its model, and `ui.run_pag
 ```ml
 pub fn subscriptions(model: Model) -> Array[Sub[Msg]] {
   match model.updates {
-    On => [ui.listen(notes_shared.api(), Notes.through, fn() Notes.changes(), Live)]
+    On => [ui.listen(Notes.listen(fn() Notes.changes(), Live))]
     Paused(_) | Off(_) => []
   }
 }
 ```
 
 `Opened` comes first, and the page loads the list then, so that it misses no change. `Next(change)` puts a note into the list or takes it out. The list comes with the version at which the service made it, so the page keeps a `remote.Live` that drops a list that is older than a change that it applied already, and applies the changes that came before the list on top of it. During a search, a new note loads the list for the search again, because only the service knows what matches. `Lost(problem)` and `Ended` pause the updates, and `ui.after` listens again two seconds later, so a page recovers by itself when the service is back. A subscriber that reads too slowly is dropped, and loads the list again when it listens again. To see it, open the page in two tabs, or watch the changes with `curl -N -X POST http://127.0.0.1:8082/api/notes/changes`.
+
+### A service that calls another service
+`examples/orders` is a service whose own code calls another service, `examples/stock`. Each of the two APIs is an effect in a package of its own, `stock_api` and `orders_api`, next to its `api`:
+
+```ml
+/// What the stock service can do.
+pub effect Stock {
+  /// How many of `item` are on the shelf, 0 for an item that it does not have.
+  fn left(item: String) -> i32
+  /// Takes `count` of `item` from the shelf, and gives how many are left.
+  fn reserve(item: String, count: i32) -> i32 does Fail[StockProblem]
+} deriving (Remote(left))
+
+/// Where the stock service answers calls of `Stock`.
+pub fn api() -> Api { Api { path: "/api/stock", version: "1" } }
+```
+
+The real code of the order service is an ordinary handler of `Orders`. It uses `Stock` as it would use any other effect, and does not know that the stock is in another program:
+
+```ml
+fn place(item: String, count: i32) -> Order does Stock, Book, Fail[OrderProblem] {
+  if count < 1 { Fail.raise(NoCount) }
+  match try Stock.reserve(item, count) {
+    Ok(_) => Book.keep(item, count)
+    Err(problem) => Fail.raise(refused(problem))
+  }
+}
+
+pub fn taking_orders[T, E](body: fn() -> T does (Orders, E)) -> T does Stock, Book, E {
+  handle body() {
+    Orders.place(item, count) => resume(try place(item, count))
+    Orders.placed() => resume(Book.all())
+  }
+}
+```
+
+Next to `fn api() -> Api`, `deriving (Remote)` writes one phrase for each side. `Stock.at(address) { ... }` says that `Stock` is answered by the service at that address, and `Orders.receive(request, taking_orders)` says that a request asks for `Orders`, which `taking_orders` does; it gives `None` for a request that is not a call of `Orders`. `main` starts what the service keeps, the orders, and serves; each request is answered by `answer`:
+
+```ml
+fn main() -> Unit does Env, Console, Http, HttpServer, Async, Fail[HttpError] {
+  Console.print_line("the order service is at http://${address()}, the stock at ${stock_url()}")
+  taking.in_memory {
+    http.serve(address(), answer)
+  }
+}
+
+pub fn answer(request: Request) -> Response does Http, Async, Env, Book {
+  let answered = try Stock.at(stock_url()) { Orders.receive(request, taking.taking_orders) }
+  match answered {
+    Ok(Some(response)) => response
+    Ok(None) => http.response(404, "not found")
+    Err(problem) => remote.unavailable(problem)
+  }
+}
+```
+
+`Stock.at` is inside `answer`, around one request, and not around `http.serve`. A call that does not reach the stock service ends the code under `at` with a `CallProblem`, so here it ends one request, which gets 503 with the reason from `remote.unavailable`, and the service goes on. Around `http.serve`, the same problem would end the server. `at` also waits at most 30 seconds for each answer; another limit is the long form, `Stock.through(fn(call) remote.send_within(stock_api.api(), address, limit, call)) { ... }`.
+
+A test runs `place` against the real code of the stock service in one process, with no calls at all, because without `at` the effect is handled by the shelf directly:
+
+```ml
+test "an order takes the items from the stock, and the stock refuses more than it has" {
+  let result = shelf.shelf(rows()) {
+    taking.in_memory {
+      taking.taking_orders {
+        let first = try Orders.place("tea", 2)
+        let second = try Orders.place("tea", 2)
+        let none = try Orders.place("tea", 0)
+        (first, second, none, Orders.placed(), Stock.left("tea"))
+      }
+    }
+  }
+  let order = Order { number: 1, item: "tea", count: 2 }
+  assert(
+    result
+      == (
+        Ok(order),
+        Err(OrderProblem.NotInStock { item: "tea", left: 1 }),
+        Err(OrderProblem.NoCount),
+        [order],
+        1,
+      ),
+  )
+}
+```
+
+Another test of `examples/orders` answers requests of the order service with `Http` answered by the `answer` of the stock service, with `remote.with_service`, so that both services are run as they are over HTTP. With both programs running, from the root of the repository:
+
+```sh
+asterion run examples/stock &
+asterion run examples/orders &
+curl -s -X POST http://127.0.0.1:8091/api/orders/place -d '{"item":"tea","count":2}'
+# {"number":1,"item":"tea","count":2}
+curl -s -X POST http://127.0.0.1:8091/api/orders/place -d '{"item":"tea","count":4}'
+# {"type":"NotInStock","item":"tea","left":3}
+```
+
+When the stock service is stopped, an order gets 503, and the order service goes on answering, as `curl -s http://127.0.0.1:8091/api/orders/placed` shows:
+
+```text
+{"problem":"the service cannot be reached: `http://127.0.0.1:8090/api/stock/reserve`: the server refused the connection (connect ECONNREFUSED 127.0.0.1:8090)"}
+```
 
 ## 9. `local` and `kept`
 You rarely write these words yourself, but you will see them in libraries.

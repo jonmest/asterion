@@ -13,6 +13,7 @@ use asterion_syntax::{SyntaxKind, SyntaxToken};
 
 use crate::code::body::{BodyLowering, Surrounding};
 use crate::code::tree::{Expr, ExprId, FunctionOwner};
+use crate::derive::remote_short;
 use crate::modules::item_tree::ItemKind;
 use crate::modules::module_scope;
 use crate::modules::names::{Constructor, Definition};
@@ -307,6 +308,9 @@ impl BodyLowering<'_> {
         if let Some(written) = self.written_for(effect, function) {
             return written;
         }
+        if let Some(error) = self.short_form_without_api(effect, function) {
+            return Expr::Error(error);
+        }
         let (text, owner) = (function.text(), self.base.text(effect.name));
         if let Some(ItemKind::EffectAlias) = item.map(|item| &item.kind) {
             let node = self.base.node(function.clone());
@@ -328,6 +332,29 @@ impl BodyLowering<'_> {
             }
             Err(error) => Expr::Error(error),
         }
+    }
+
+    /// The error for `Notes.at` and the other short forms of `deriving (Remote)` when the module of
+    /// the effect has no function `fn api() -> Api`, without which they are not written (PRG-20).
+    fn short_form_without_api(
+        &mut self,
+        effect: ItemId,
+        function: &SyntaxToken,
+    ) -> Option<ErrorReported> {
+        let program = self.base.names.program;
+        let owner = program.text(effect.name);
+        let through = program.symbols.intern(&format!("{owner}.through"));
+        let derived = (program.trees)(effect.file).named(through)?;
+        if derived.written_for != Some(effect) || !remote_short::is_short_form(function.text()) {
+            return None;
+        }
+        let node = self.base.node(function.clone());
+        let message = format!(
+            "`deriving (Remote)` writes `{owner}.{}` only next to a function `api() -> Api`, which \
+             says where the service answers; declare it in the module of `{owner}`",
+            function.text()
+        );
+        Some(self.base.error(SpecRule::PRG_20, node, message))
     }
 
     /// `Notes.through`, which `deriving (Remote)` wrote for the effect (PRG-20).

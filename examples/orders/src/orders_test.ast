@@ -1,0 +1,110 @@
+//! Tests of the order service against the real code of the stock service: once in one process
+//! with no calls at all, and once with both services answering requests as they do over HTTP.
+
+import orders_api with Order, OrderProblem, Orders, OrdersCall
+import std/async with Async
+import std/clock with Duration
+import std/env with Env
+import std/http with Request, Response
+import std/remote with CallProblem
+import stock/shelf with Row
+import stock_api with Stock
+import taking
+import main
+import stock/main as stock_main
+
+fn rows() -> Array[Row] { [Row { item: "tea", count: 3 }] }
+
+test "an order takes the items from the stock, and the stock refuses more than it has" {
+  let result = shelf.shelf(rows()) {
+    taking.in_memory {
+      taking.taking_orders {
+        let first = try Orders.place("tea", 2)
+        let second = try Orders.place("tea", 2)
+        let none = try Orders.place("tea", 0)
+        (first, second, none, Orders.placed(), Stock.left("tea"))
+      }
+    }
+  }
+  let order = Order { number: 1, item: "tea", count: 2 }
+  assert(
+    result
+      == (
+        Ok(order),
+        Err(OrderProblem.NotInStock { item: "tea", left: 1 }),
+        Err(OrderProblem.NoCount),
+        [order],
+        1,
+      ),
+  )
+}
+
+/// Runs `body` without arguments and environment variables, so that the service uses its defaults.
+fn by_default[T, E](body: fn() -> T does (Env, E)) -> T does E {
+  handle body() {
+    Env.args() => resume([])
+    Env.var(name) => resume(Err(Missing(name)))
+  }
+}
+
+/// The answer of the order service to `request`, with its calls of `Stock` answered by the stock
+/// service as it answers requests, in this process.
+fn both(requests: Array[Request]) -> Array[Response] {
+  async.simulate {
+    by_default {
+      shelf.shelf(rows()) {
+        remote.with_service(stock_main.answer) {
+          taking.in_memory { requests.map(fn(request) main.answer(request)) }
+        }
+      }
+    }
+  }
+}
+
+fn place(item: String, count: i32) -> Request {
+  remote.request(orders_api.api(), "", OrdersCall.Place { item, count })
+}
+
+test "the order service calls the stock service with requests, and tells the caller what it said" {
+  let answers = both([place("tea", 2), place("tea", 2)])
+  let texts =
+    answers.map(fn(response) "${response.status} ${String.from_bytes(response.body).unwrap_or("")}")
+  assert(
+    texts
+      == [
+        "200 {\"number\":1,\"item\":\"tea\",\"count\":2}",
+        "422 {\"type\":\"NotInStock\",\"item\":\"tea\",\"left\":1}",
+      ],
+  )
+}
+
+test "when the stock service fails, the caller of the order gets 503 and what went wrong" {
+  let response = async.simulate {
+    by_default {
+      taking.in_memory {
+        remote.with_service(fn(_) http.response(502, "down")) { main.answer(place("tea", 1)) }
+      }
+    }
+  }
+  // The text of the problem of the order service, whose own call got 502 without a text.
+  let message = "the service answered 502: the service answered 502"
+  let expected = CallProblem.Refused { status: 503, message }
+  assert((remote.read(orders_api.api(), Ok(response))).err() == Some(expected))
+}
+
+test "when the stock service does not answer within 30 seconds, the order gets 503" {
+  let slow = fn(_) {
+    Async.sleep(Duration.seconds(31))
+    http.response(200, "")
+  }
+  let response = async.simulate {
+    by_default {
+      taking.in_memory { remote.with_service(slow) { main.answer(place("tea", 1)) } }
+    }
+  }
+  let message = match remote.read(orders_api.api(), Ok(response)) {
+    Err(Refused { status: 503, message }) => message
+    _ => ""
+  }
+  assert(message.ends_with("the time to wait for an answer ran out (no answer within 30s)"))
+}

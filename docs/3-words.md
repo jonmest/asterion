@@ -29,6 +29,7 @@ Every technical word we use, sorted by where you meet it.
 | **JSON** | A common text format for data, such as `{"name": "Tea", "count": 2}` |
 | **API** | What one program can ask of another, such as what a page can ask of its service. In Asterion it is an effect |
 | **Call** | One use of an operation of an API by another program, sent as a request |
+| **Long form**, **short form** (of an API) | The long form joins the parts of `std/remote` by hand, as `Stock.through(fn(call) remote.send(api, address, call)) { ... }`. A short form says the same in one phrase, as `Stock.at(address) { ... }`, which `deriving (Remote)` writes next to `api` |
 | **Read** (an operation that only reads) | An operation that changes nothing, so that sending it again does no harm, as `list`. It is named after `Remote`, and sent with `GET` |
 | **Request ID** | A random text that a page sends with each request in the header `request-id`, which the answer and the log of the service show, so that a problem that a person reports can be found |
 | **Time limit** | How long a caller waits for an answer before it stops, as the 30 seconds of a command of a page |

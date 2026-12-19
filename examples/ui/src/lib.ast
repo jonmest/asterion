@@ -9,8 +9,7 @@ import std/async with Async, Channel, Scope
 import std/clock with Duration
 import std/foreign with IO
 import std/http with Http, HttpError, Request, Response
-import std/json with Encode
-import std/remote with Answer, Api, Call, CallProblem, Event, Heard, Problem, Sent, Stream
+import std/remote with Event
 import html with Html
 import page with Page
 import tree
@@ -34,8 +33,8 @@ pub fn none[Msg]() -> Cmd[Msg] { Nothing }
 /// How long a command waits for the answer to its request, unless `within` says otherwise.
 pub fn waiting_time() -> Duration { Duration.seconds(30) }
 
-/// `cmd` with another time limit for its request, as a page's own function for the calls of one API
-/// sets it: `ui.within(Duration.seconds(5), ui.call(...))`. Another command stays as it is.
+/// `cmd` with another time limit for its request, as a page sets it around a call:
+/// `ui.within(Duration.seconds(5), ui.call(...))`. Another command stays as it is.
 pub fn within[Msg](limit: Duration, cmd: Cmd[Msg]) -> Cmd[Msg] {
   match cmd {
     Send { request, answer, limit: _ } => Send { request, answer, limit }
@@ -44,34 +43,19 @@ pub fn within[Msg](limit: Duration, cmd: Cmd[Msg]) -> Cmd[Msg] {
   }
 }
 
-/// The command that makes the one call of an API that `body` makes, and sends the message that
-/// `message` makes of its result, as `remote.exchange` gives them. `api` and `through` are those of
-/// the API, such as `notes_shared.api()` and `Notes.through`.
-pub fn call[C: Encode + Call, T, X, R, Msg](
-  api: Api,
-  through: kept fn(
-    fn(C) -> Answer does (Fail[CallProblem], Fail[Sent[C]]),
-    fn() -> Result[T, X] does R,
-  ) -> Result[T, X] does (Fail[CallProblem], Fail[Sent[C]]),
-  body: kept fn() -> T does (Fail[X], R),
-  message: kept fn(Result[T, Problem[X]]) -> Msg,
-) -> Cmd[Msg] {
-  let (request, answer) = remote.exchange(api, through, body, message)
+/// The command that sends the request of one call and sends the message that its answer gives,
+/// as the derived `exchange` of an API gives them: `ui.call(Notes.exchange(fn() Notes.add(draft),
+/// Added))`.
+pub fn call[Msg](exchange: (Request, fn(Result[Response, HttpError]) -> Msg)) -> Cmd[Msg] {
+  let (request, answer) = exchange
   Send { request, answer, limit: waiting_time() }
 }
 
-/// The subscription to the stream of an API that `body` asks for, with the message that `message`
-/// makes of each thing that the page hears on it, as `remote.listen` gives them.
-pub fn listen[C: Encode + Call, T, R, Msg](
-  api: Api,
-  through: kept fn(
-    fn(C) -> Answer does (Fail[CallProblem], Fail[Sent[C]]),
-    fn() -> Stream[T] does R,
-  ) -> Stream[T] does (Fail[CallProblem], Fail[Sent[C]]),
-  body: kept fn() -> Stream[T] does R,
-  message: kept fn(Heard[T]) -> Msg,
-) -> Sub[Msg] {
-  let (request, heard) = remote.listen(api, through, body, message)
+/// The subscription to the stream of an API, as the derived `listen` of the API gives it, with the
+/// message for each thing that the page hears on it: `ui.listen(Notes.listen(fn() Notes.changes(),
+/// Live))`.
+pub fn listen[Msg](listening: (Request, fn(Event) -> Msg)) -> Sub[Msg] {
+  let (request, heard) = listening
   Sub { request, heard }
 }
 

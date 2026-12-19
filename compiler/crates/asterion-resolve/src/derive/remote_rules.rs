@@ -6,6 +6,7 @@ use asterion_spec::SpecRule;
 use asterion_syntax::ast::{self, AstNode};
 use asterion_syntax::{SyntaxElement, SyntaxKind, SyntaxNode, SyntaxToken};
 
+use crate::derive::remote_short;
 use crate::derive::remote_streams::{self, Answer, StreamProblem};
 use crate::lowering::Lowering;
 use crate::operations::{Operation as SignatureOperation, Sent};
@@ -14,7 +15,7 @@ use crate::signature::SignatureKind;
 /// The name after `deriving` that an effect can have.
 const REMOTE: &str = "Remote";
 
-/// The functions that `deriving (Remote)` writes, which no operation can be called.
+/// The functions of the long form that `deriving (Remote)` writes, which no operation can be called.
 const FUNCTIONS: [&str; 2] = ["through", "serve"];
 
 /// An operation, as `deriving (Remote)` sees it.
@@ -200,9 +201,8 @@ fn problem(function: &ast::Fn, name: &SyntaxToken, parameters: &[Parameter]) -> 
             Failures::Others => return Some(Problem::OtherEffects),
         }
     }
-    FUNCTIONS
-        .contains(&name.text())
-        .then_some(Problem::Reserved)
+    let reserved = FUNCTIONS.contains(&name.text()) || remote_short::is_short_form(name.text());
+    reserved.then_some(Problem::Reserved)
 }
 
 fn has_token(node: &SyntaxNode, kind: SyntaxKind) -> bool {

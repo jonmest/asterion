@@ -3965,6 +3965,7 @@ fn request[C: Encode + Call](#0 api: Api, #1 address: String, #2 call: C) {
 }
 fn json_response(#0 status: u16, #1 json: Json) with_header[Response] by {impl HasHeaders for Response}(response(#0, to_text(#1)), "content-type", "application/json")
 fn problem(#0 status: u16, #1 text: String) json_response(#0, Json.Object { _0: Array[(String, Json)].of(("problem", Json.Text { _0: #1 })) })
+fn unavailable(#0 cause: CallProblem) problem(503u16, impl Display for CallProblem.display(#0))
 fn unreadable_arguments(#0 error: DecodeError) {
   match not(#0.by_check) {
     true => return problem(400u16, impl Display for DecodeError.display(#0))
@@ -4387,6 +4388,20 @@ fn send[C: Encode + Call](#0 api: Api, #1 address: String, #2 call: C) does (Htt
   match read(#0, #13) {
     Ok{_0: #14 value: Answer} => #14
     Err{_0: #15 error: CallProblem} => perform Fail[CallProblem].raise(#15)
+  }
+}
+fn waiting_time() seconds(30i64)
+fn send_within[C: Encode + Call](#0 api: Api, #1 address: String, #2 limit: Duration, #3 call: C) does (Async, Http, Fail[CallProblem]) {
+  let #4 url: String = request[C] by {#0, #1}(#0, #1, #3).url
+  match timeout[Result[Answer, CallProblem], Http](#2, fn() does (Async, Http) try #5 handler: Fail[CallProblem] send[C] by {#0, #1}(#0, #1, #3) with #5) {
+    Some{_0: #6 answered: Result[Answer, CallProblem]} => match #6 {
+      Ok{_0: #7 value: Answer} => #7
+      Err{_0: #8 error: CallProblem} => perform Fail[CallProblem].raise(#8)
+    }
+    None{} => {
+      let #9 ran_out: HttpError = HttpError { url: #4, problem: HttpProblem.TimedOut { _0: join("no answer within ", impl Display for Duration.display(#2)) } }
+      perform Fail[CallProblem].raise(CallProblem.Unreachable { _0: impl Display for HttpError.display(#9) })
+    }
   }
 }
 fn exchange[C: Encode + Call, T, X, R, Msg](#0 api: Api, #1 through: fn(fn(C) -> Answer does (Fail[CallProblem], Fail[Sent[C]]), fn() -> Result[T, X] does R) -> Result[T, X] does (Fail[CallProblem], Fail[Sent[C]]), #2 body: fn() -> T does (R, Fail[X]), #3 message: fn(Result[T, Problem[X]]) -> Msg) {

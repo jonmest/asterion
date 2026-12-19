@@ -2183,6 +2183,12 @@ fn is_current[C](live: Live[C], version: u64) -> Bool
 /// reads. `address` is empty for a page that calls the service it came from.
 fn request[C: Encode + Call](api: Api, address: String, call: C) -> Request
 
+/// The answer of a service whose own call of another service did not work, as when `at` failed
+/// with `cause`: status 503, and `{"problem": "<text>"}`, which `read` gives to its caller as
+/// `Refused { status: 503, message }`. So one service that cannot be reached costs one request,
+/// and the service goes on.
+fn unavailable(cause: CallProblem) -> Response
+
 /// The call that `request` asks for, if it is a call of `api` that the service would accept.
 fn call_of[C: Decode + Call](api: Api, request: Request) -> Option[C]
 
@@ -2226,6 +2232,20 @@ fn send[C: Encode + Call](
   address: String,
   call: C,
 ) -> Answer does Http, Fail[CallProblem]
+
+/// How long a call that `at` sends waits for its answer, unless `send_within` is given another
+/// limit: 30 seconds, as a page waits (PRG-23).
+fn waiting_time() -> Duration
+
+/// `send`, waiting at most `limit` for the answer. A service that does not answer in time is
+/// `Unreachable`, with the same text as for a page, such as `no answer within 30s`. For an
+/// operation that gives a `Stream`, the limit is for the start of the answer, not for its values.
+fn send_within[C: Encode + Call](
+  api: Api,
+  address: String,
+  limit: Duration,
+  call: C,
+) -> Answer does Http, Async, Fail[CallProblem]
 
 /// The request for the one call that `body` makes, and the function that makes a message of its
 /// response, for a page whose `update` gives back requests as values. `through` is the handler of

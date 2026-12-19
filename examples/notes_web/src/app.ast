@@ -114,7 +114,7 @@ pub fn start() -> (Model, Cmd[Msg]) {
 /// The stream that the page keeps open: the changes, while it listens.
 pub fn subscriptions(model: Model) -> Array[Sub[Msg]] {
   match model.updates {
-    On => [ui.listen(notes_shared.api(), Notes.through, fn() Notes.changes(), Live)]
+    On => [ui.listen(Notes.listen(fn() Notes.changes(), Live))]
     Paused(_) | Off(_) => []
   }
 }
@@ -125,22 +125,13 @@ pub fn start_with(loaded: Loaded) -> (Model, Cmd[Msg]) {
   ({ model with notes: Shown(loaded.notes), stats: Some(loaded.stats) }, ui.none())
 }
 
-/// The command for the one call of `Notes` that `body` makes, and the message that its result
-/// becomes.
-fn call[T, X](
-  body: kept fn() -> T does (Notes, Fail[X]),
-  message: kept fn(Result[T, Problem[X]]) -> Msg,
-) -> Cmd[Msg] {
-  ui.call(notes_shared.api(), Notes.through, body, message)
-}
-
 /// Asks for the list for the current query. The stats are loaded when it comes.
 fn load(model: Model) -> Cmd[Msg] {
   let query = model.query
-  call(fn() Notes.list(query), fn(result) Listed(query, result))
+  ui.call(Notes.exchange(fn() Notes.list(query), fn(result) Listed(query, result)))
 }
 
-fn count() -> Cmd[Msg] { call(fn() Notes.stats(), Counted) }
+fn count() -> Cmd[Msg] { ui.call(Notes.exchange(fn() Notes.stats(), Counted)) }
 
 /// The text that the page shows for a problem with a call.
 pub fn describe[X: Display](problem: Problem[X]) -> String {
@@ -241,7 +232,7 @@ pub fn update(model: Model, msg: Msg) -> (Model, Cmd[Msg]) {
     Add => match checked(model.draft) {
       Ok(input) => {
         let adding = { model with is_adding: true, draft_errors: no_errors() }
-        (adding, call(fn() Notes.add(input), Added))
+        (adding, ui.call(Notes.exchange(fn() Notes.add(input), Added)))
       }
       Err(errors) => only({ model with draft_errors: errors })
     }
@@ -286,7 +277,7 @@ fn change(model: Model, msg: Msg) -> (Model, Cmd[Msg]) {
         }),
     })
     (Save, Some(editing)) => match checked(editing.draft) {
-      Ok(input) => (model, call(fn() Notes.change(editing.id, input), Saved))
+      Ok(input) => (model, ui.call(Notes.exchange(fn() Notes.change(editing.id, input), Saved)))
       Err(errors) => only({ model with editing: Some({ editing with errors: errors }) })
     }
     (CancelEdit, _) => only({ model with editing: None })
@@ -299,7 +290,8 @@ fn change(model: Model, msg: Msg) -> (Model, Cmd[Msg]) {
     }
     (AskDelete(id), _) => only({ model with confirming: Some(id) })
     (CancelDelete, _) => only({ model with confirming: None })
-    (Delete(id), _) => ({ model with confirming: None }, call(fn() Notes.remove(id), Deleted))
+    (Delete(id), _) =>
+      ({ model with confirming: None }, ui.call(Notes.exchange(fn() Notes.remove(id), Deleted)))
     (Deleted(Ok(_)), _) => {
       let deleted = { model with problem: None }
       (deleted, load(deleted))

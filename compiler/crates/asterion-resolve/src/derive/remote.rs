@@ -12,14 +12,22 @@ use asterion_syntax::SyntaxKind;
 use asterion_syntax::ast::{self, AstNode};
 
 use crate::derive::remote_rules::{self, Operation};
+use crate::derive::remote_short::ApiFunction;
 use crate::derive::remote_streams::Answer;
 use crate::source_map::{self, Declaration, Ids, Parent};
 
-/// The module whose functions the written code calls.
-pub(crate) const MODULE: &str = "std/remote";
+/// The modules of the library that the written code names, with the names that stand for them.
+const MODULES: [(&str, &str); 3] = [
+    ("remote", "std/remote"),
+    ("http", "std/http"),
+    ("async", "std/async"),
+];
 
-/// The name that stands for `MODULE` in the written code.
-pub(crate) const MODULE_NAME: &str = "remote";
+/// The module of the library that `name` stands for in the written code.
+pub(crate) fn library_module(name: &str) -> Option<&'static str> {
+    let found = MODULES.iter().find(|(written, _)| *written == name);
+    found.map(|(_, module)| *module)
+}
 
 /// Where the code that `deriving (Remote)` wrote comes from.
 #[derive(Debug)]
@@ -76,11 +84,16 @@ impl Origin {
 
 /// The declarations that `deriving (Remote)` writes for `item`, with the implementations that
 /// their own `deriving` writes.
-pub(crate) fn declarations(item: &ast::Item, id: ItemId, ids: &mut Ids<'_>) -> Vec<Declaration> {
+pub(crate) fn declarations(
+    item: &ast::Item,
+    id: ItemId,
+    api: ApiFunction,
+    ids: &mut Ids<'_>,
+) -> Vec<Declaration> {
     let ast::Item::Effect(effect) = item else {
         return Vec::new();
     };
-    let Some((text, origin)) = written(effect, id) else {
+    let Some((text, origin)) = written(effect, id, api) else {
         return Vec::new();
     };
     let origin = Arc::new(origin);
@@ -126,8 +139,9 @@ pub(crate) fn declarations(item: &ast::Item, id: ItemId, ids: &mut Ids<'_>) -> V
 }
 
 /// The text of what `deriving (Remote)` writes for `effect`, and where its parts come from. `None`
-/// without `Remote`, or when nothing can be written, which the effect reports.
-fn written(effect: &ast::Effect, id: ItemId) -> Option<(String, Origin)> {
+/// without `Remote`, or when nothing can be written, which the effect reports. The short forms
+/// are written only next to a function `api`.
+fn written(effect: &ast::Effect, id: ItemId, api: ApiFunction) -> Option<(String, Origin)> {
     let place = remote_rules::remote_after_deriving(effect)?;
     let has_errors = effect
         .syntax()
@@ -154,6 +168,9 @@ fn written(effect: &ast::Effect, id: ItemId) -> Option<(String, Origin)> {
     writer.call_trait(&operations);
     writer.through(&all);
     writer.serve(&operations);
+    if api == ApiFunction::Declared {
+        writer.short_forms(&operations);
+    }
     let origin = Origin {
         effect: id,
         place: place.text_range(),
@@ -162,17 +179,17 @@ fn written(effect: &ast::Effect, id: ItemId) -> Option<(String, Origin)> {
     Some((writer.text, origin))
 }
 
-struct Writer {
+pub(crate) struct Writer {
     text: String,
     parts: Vec<Part>,
     /// The name of the effect.
-    effect: String,
+    pub(crate) effect: String,
     /// `pub ` if the effect is public.
-    visibility: String,
+    pub(crate) visibility: String,
 }
 
 impl Writer {
-    fn push(&mut self, text: &str) {
+    pub(crate) fn push(&mut self, text: &str) {
         self.text.push_str(text);
     }
 
@@ -367,7 +384,7 @@ impl Writer {
             });
             self.push("\n");
         }
-        self.push("  }\n}\n");
+        self.push("  }\n}\n\n");
     }
 
     /// `NotesCall.Add { input: argument_1 } => remote.reply_failing(fn() Notes.add(argument_1))`

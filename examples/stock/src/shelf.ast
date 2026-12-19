@@ -1,0 +1,39 @@
+//! The real code of the stock service: a shelf in memory.
+
+import stock_api with Stock
+
+/// How many of one item are on the shelf.
+pub type Row = { item: String, count: i32 } deriving (Eq, Debug)
+
+/// Runs `body` with `Stock` done by a shelf that starts with `rows`.
+pub fn shelf[T, E](rows: Array[Row], body: fn() -> T does (Stock, E)) -> T does E {
+  let mut rows = rows
+  handle body() {
+    Stock.left(item) =>
+      resume(rows.find(fn(row) row.item == item).map(fn(row) row.count).unwrap_or(0))
+    Stock.reserve(item, count) => match rows.position(fn(row) row.item == item) {
+      None => resume(Err(NoItem { item }))
+      Some(at) if rows[at].count < count => resume(Err(TooFew { item, left: rows[at].count }))
+      Some(at) => {
+        let left = rows[at].count - count
+        rows = rows.set(at, { rows[at] with count: left })
+        resume(Ok(left))
+      }
+    }
+  }
+}
+
+/// What the shelf has when the service starts.
+pub fn first_rows() -> Array[Row] {
+  [Row { item: "tea", count: 5 }, Row { item: "cups", count: 2 }]
+}
+
+test "the shelf gives what it has, and refuses more than that" {
+  let result = shelf(first_rows()) {
+    let taken = try Stock.reserve("tea", 3)
+    let too_many = try Stock.reserve("tea", 3)
+    let unknown = try Stock.reserve("cake", 1)
+    (taken, too_many, unknown, Stock.left("tea"))
+  }
+  assert(result == (Ok(2), Err(TooFew { item: "tea", left: 2 }), Err(NoItem { item: "cake" }), 2))
+}

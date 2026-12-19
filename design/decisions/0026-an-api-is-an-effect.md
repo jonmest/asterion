@@ -253,6 +253,45 @@ GET /api/notes/list 200 1ms list request 9a192a3e668c5079
 - `Cmd.Send` has a third field, so a pattern that names its fields names `limit` as well; four tests and two examples changed.
 - A stream has no time limit and its answer has no `request-id`; `remote.send` sends none.
 
+## One phrase for each side (proposed, added after review)
+A review of a service that calls another service (`examples/orders`, which calls `examples/stock`) found it hard to read. With the long form, its function for a request was
+```ml
+let to_stock = fn(call) remote.send(stock_api.api(), stock_url, call)
+let answered = try Stock.through(to_stock) {
+  remote.answer(orders_api.api(), request, fn(call) taking.taking_orders { Orders.serve(call) })
+}
+```
+A person assembles a call from the parts that the library is built of: `through`, `send`, `serve`, `answer`, an `api` value, and a `fn(call)` around each handler. The names do not say which way they face, and the outgoing part is around the incoming one. Writing the example showed more places where it hurt:
+- `Stock.through` needs a `send`, which needs `stock_api.api()`, which the program must import and name although the effect knows its API.
+- `remote.answer` takes `Orders.serve` and the handler of the service separately, and they are joined by a `fn(call) handler { Orders.serve(call) }` that only plumbs. The notes service had the same line, with `answer_in_parts` because one operation gives a stream; changing an API by adding a stream changes this line.
+- The obvious shape, `Stock.through` around `http.serve`, as one would install any other handler of the program, ends the server at the first call that does not reach the stock service: the `CallProblem` is raised by the clause of `through`, outside the task of the request, so it is not the failure of that request that `http.serve` answers with 500. In a run, the first order after the stock service stopped got no answer at all (`curl` said "empty reply from server"), and the program ended. Nothing in the types warns about it, since the failure is in the row of `main`.
+- A call to another service had no time limit; a page had one in `ui`.
+- A plain-text 503 reaches the caller of the order service as `Refused` with the text "the service answered 503", without the reason, because `read` takes the text from `{"problem": ...}`.
+
+There are only two things to say: "that effect is answered by a service over there", and "this request asks for my effect; answer it with my code". So `deriving (Remote)` writes four more functions next to `fn api() -> Api`, each a line of the long form with `api()` and the handlers filled in (`[PRG-20]`):
+```ml
+fn answer(request: Request) -> Response does Http, Async, Env, Book {
+  let answered = try Stock.at(stock_url()) { Orders.receive(request, taking.taking_orders) }
+  match answered {
+    Ok(Some(response)) => response
+    Ok(None) => http.response(404, "not found")
+    Err(problem) => remote.unavailable(problem)
+  }
+}
+```
+What was decided:
+- **Where `at` goes: around one request, inside the function of `http.serve`.** Both places were written and run. Around `http.serve`, `main` reads well ("the stock is over there; then serve"), but one outage ends the server, as above. Inside the function for a request, it installs one handler for each request and opens no connection until an operation is called (not measured), the failure is the failure of that request, and `answer` turns it into 503 with `remote.unavailable`. `main` stays what it is for any service: start what it keeps, and serve. Not chosen: a `CallProblem` at the place of each call, as `RMT-02` of `later/` wanted. An operation declares one `Fail[X]` (`[EFF-44]`), which is the failure of the service's code; a second one in the type of every operation would be in every handler of the service as well. And `receive` catching the `CallProblem`: the clause of `at` that raises it runs outside `receive`, so `receive` cannot see it without `at` inside the code of the service, `Orders.receive(request, fn(call) Stock.at(url) { taking_orders(call) })`, which is the shape that the review found hard.
+- **How `at` and `receive` find the API: the function `api` of the module of the effect**, which `asterion api describe` already reads (`[PRG-25]`). Only a function written `fn api() -> Api` (or `-> remote.Api`) without parameters counts, read from the text; with none, the short forms are not written, and a use of one says "`deriving (Remote)` writes `Stock.at` only next to a function `api() -> Api`, which says where the service answers; declare it in the module of `Stock`". They are not required: 33 cases in the tests of the compiler derive an effect without `api`, and an API may have its `api` elsewhere, which the long form serves.
+- **`receive` takes the handler as a value.** `Orders.receive(request, taking.taking_orders)` type-checks with the generic handler function `taking_orders[T, E]`, as `remote.exchange` takes `Notes.through`: inside `receive`, the result of the body is always `Answer`, so one instance of the handler is enough, and no special form is needed. A handler that is around the whole server, because it keeps state, as the shelf of the stock service, is given as `fn(call) call()`. For an API with a stream, `receive` calls `answer_in_parts`, so the line of the notes service did not change when it got one.
+- **A time limit.** `at` sends with `remote.send_within(api, address, limit, call)`, which is `send` under `async.timeout`, with `remote.waiting_time()`, 30 seconds, as a page waits. A timeout gives `Unreachable` with the same text as on a page. Another limit is the long form with `send_within`, not a second argument or a second function: no example needs it, and the long form is one line. So `at` needs `Async`, which every program that serves has.
+- **The page side.** The derive cannot name `ui`, which is an example, so it writes `Notes.exchange(body, message)` and `Notes.listen(body, message)`, which give what `remote.exchange` and `remote.listen` give, and `ui.call` and `ui.listen` take that one value. The page's own function `call`, 7 lines with a signature of `kept`, `Fail[X]`, and `Problem[X]`, is gone: each call is `ui.call(Notes.exchange(fn() Notes.add(input), Added))`, 17 characters longer than `call(...)`, but it says what it is and needs no function of the page. This is what "Where the helper lives" above left for later.
+- **Names.** `at` and `receive` are the working names. `serve` is taken by the derived function and by `http.serve`, `handle` is a keyword, and `answer` is `remote.answer` and the usual name of the function of a request, as in both examples. `at` reads as a place, `Stock.at(url) { ... }`, and `receive` as the side that gets the request; `Orders.answer(request, code)` would read better than `receive` if it did not clash with the function that calls it. Each name is one constant in `derive/remote_short.rs` and one in the text that it writes. The six names are reserved for operations of an effect with `deriving (Remote)`, which no API of the repository uses.
+- **503.** `remote.unavailable(problem)` gives 503 with `{"problem": "<text>"}`, so that the caller of the order service sees why: `Refused { status: 503, message: "the service cannot be reached: ..." }`.
+- **The `request-id` is not passed on** (`[PRG-21]`). `at` is outside `receive`, so it does not see the request, and the clause that sends runs outside the code of the request. The design, for when a log needs it: `remote.on_behalf_of(request) { ... }`, a handler of `Http` around `at` that adds the `request-id` of `request` to each request that is sent under it, about 15 lines in `std/remote` and no change to the derive. `answer` would then have one more layer.
+
+What it costs: four more functions in the surface of every API package with `api` (`[PKG-14]`), the names `http` and `async` fixed in the written code as `remote` was, four more reserved names for operations, about 160 lines in `derive/remote_short.rs` and 27 in `paths.rs`, and `ui.call` and `ui.listen` changed their arguments.
+
 ## Reconsider if
 - An API needs other names for its calls than those of its operations: it then writes the declarations of `[PRG-20]` by hand, and if that becomes common, `deriving (Remote)` needs a way to name them.
 - A program that is not a page needs to call another service in many places: `through` around all of its code may then be too coarse, and a failure on the way should be at the place of each call, as `RMT-02` wanted.
+- A service needs a call to another service that goes on after one call failed, inside one request: `at` ends the code under it at the first `CallProblem`, so such a service writes a `try Stock.at(...)` around each part that may fail alone.

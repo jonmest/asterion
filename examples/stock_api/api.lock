@@ -1,0 +1,5 @@
+# Written by `asterion api accept`. `asterion api check` compares the APIs with it.
+api lib.Stock at "/api/stock" version "1"
+  read left(item: String) -> i32
+  call reserve(count: i32, item: String) -> i32 fails lib.StockProblem
+  type lib.StockProblem = | NoItem { item: String } | TooFew { item: String, left: i32 }

@@ -11,6 +11,7 @@ use asterion_syntax::ast::{self, AstNode, Item};
 use asterion_syntax::{SyntaxElement, SyntaxKind, SyntaxNode, SyntaxToken};
 
 use crate::derive::remote::{self, Origin};
+use crate::derive::remote_short::ApiFunction;
 use crate::derive::signature;
 use crate::derive::signature::Derivable;
 
@@ -133,6 +134,7 @@ pub fn declarations(
         symbols,
         counts: UnorderedMap::default(),
     };
+    let api = ApiFunction::of(source);
     let mut found = Vec::new();
     for item in source.items() {
         let parent = match &item {
@@ -142,7 +144,7 @@ pub fn declarations(
             Item::Fn(_) | Item::TypeDecl(_) | Item::Effect(_) | Item::Const(_) | Item::Test(_) => {
                 let id = ids.next(&identity(&item));
                 let derived = derived(&item, id, &mut ids);
-                let written = remote::declarations(&item, id, &mut ids);
+                let written = remote::declarations(&item, id, api, &mut ids);
                 found.push(Declaration {
                     id,
                     syntax: item,

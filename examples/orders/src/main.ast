@@ -1,0 +1,41 @@
+//! The order service. Its API is the effect `Orders` of `orders_api`, and its real code
+//! (`src/taking.ast`) uses `Stock`, which the stock service of `examples/stock` answers over HTTP.
+//! It listens at `127.0.0.1:8091`, or at the address in `ORDERS_ADDRESS`, and finds the stock
+//! service at `http://127.0.0.1:8090`, or at the address in `STOCK_URL`:
+//!
+//! ```sh
+//! asterion run examples/stock &
+//! asterion run examples/orders
+//! curl -s -X POST http://127.0.0.1:8091/api/orders/place -d '{"item":"tea","count":2}'
+//! ```
+
+import std/async with Async
+import std/console with Console
+import std/env with Env
+import std/http with Http, HttpError, HttpServer, Request, Response
+import std/remote
+import orders_api with Orders
+import stock_api with Stock
+import taking with Book
+
+fn address() -> String does Env { (try Env.var("ORDERS_ADDRESS")).unwrap_or("127.0.0.1:8091") }
+
+fn stock_url() -> String does Env { (try Env.var("STOCK_URL")).unwrap_or("http://127.0.0.1:8090") }
+
+fn main() -> Unit does Env, Console, Http, HttpServer, Async, Fail[HttpError] {
+  Console.print_line("the order service is at http://${address()}, the stock at ${stock_url()}")
+  taking.in_memory {
+    http.serve(address(), answer)
+  }
+}
+
+/// Answers a call of `Orders`, with `Stock` answered by the stock service. When the stock service
+/// cannot be reached, this request gets 503, and the service goes on.
+pub fn answer(request: Request) -> Response does Http, Async, Env, Book {
+  let answered = try Stock.at(stock_url()) { Orders.receive(request, taking.taking_orders) }
+  match answered {
+    Ok(Some(response)) => response
+    Ok(None) => http.response(404, "not found")
+    Err(problem) => remote.unavailable(problem)
+  }
+}

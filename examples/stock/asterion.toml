@@ -1,0 +1,5 @@
+[package]
+name = "stock"
+
+[dependencies]
+stock_api = { path = "../stock_api" }

@@ -1,0 +1,39 @@
+//! The API of the stock service: how many of an item are on the shelf, and taking some of them
+//! for an order. The stock service handles it with its real code, and the order service calls it.
+
+import std/json
+import std/remote with Api
+
+/// Why the stock service did not reserve what was asked.
+pub type StockProblem =
+  /// The shelf has no such item.
+  | NoItem { item: String }
+  /// The shelf has fewer than were asked for.
+  | TooFew { item: String, left: i32 }
+  deriving (Eq, Debug, Codec)
+
+impl Display for StockProblem {
+  fn display(self) -> String {
+    match self {
+      NoItem { item } => "there is no ${item}"
+      TooFew { item, left } => "only ${left} of ${item} are left"
+    }
+  }
+}
+
+/// What the stock service can do.
+pub effect Stock {
+  /// How many of `item` are on the shelf, 0 for an item that it does not have.
+  fn left(item: String) -> i32
+  /// Takes `count` of `item` from the shelf, and gives how many are left.
+  fn reserve(item: String, count: i32) -> i32 does Fail[StockProblem]
+} deriving (Remote(left))
+
+/// Where the stock service answers calls of `Stock`.
+pub fn api() -> Api { Api { path: "/api/stock", version: "1" } }
+
+test "a problem has the JSON that the order service reads, and a text for a person" {
+  let problem = TooFew { item: "tea", left: 2 }
+  assert(json.encode_text(problem) == "{\"type\":\"TooFew\",\"item\":\"tea\",\"left\":2}")
+  assert("${problem}" == "only 2 of tea are left")
+}

@@ -166,6 +166,37 @@ fn what_cannot_be_derived_is_reported_at_the_operation() {
     assert_snapshot!(report(PROBLEMS));
 }
 
+const SHORT_FORMS: &str = r#"
+import std/remote with Api
+effect Stock {
+  fn at(item: String) -> i32
+  fn receive(item: String) -> i32
+  fn exchange(item: String) -> i32
+  fn listen(item: String) -> i32
+  fn count() -> i32
+} deriving (Remote)
+fn api() -> Api { Api { path: "/api/stock", version: "1" } }
+----
+effect Stock { fn count() -> i32 } deriving (Remote)
+fn main() -> Unit {
+  let _ = Stock.at
+  let _ = Stock.receive
+}
+----
+effect Stock { fn count() -> i32 } deriving (Remote)
+/// Not the `api` of an API: it gives no `Api`.
+fn api() -> String { "/api/stock" }
+fn main() -> Unit {
+  let _ = Stock.exchange
+}
+"#;
+
+// [PRG-20]
+#[test]
+fn the_short_forms_need_their_names_and_a_function_api() {
+    assert_snapshot!(report(SHORT_FORMS));
+}
+
 const VALID: &str = r#"
 /// `remote` is a function here. The code that `deriving (Remote)` writes uses `std/remote` all the
 /// same, and the module does not import it.

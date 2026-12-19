@@ -429,6 +429,12 @@ fn problem(status: u16, text: String) -> Response {
   json_response(status, Json.Object([("problem", Json.Text(text))]))
 }
 
+/// The answer of a service whose own call of another service did not work, as when `at` failed
+/// with `cause`: status 503, and `{"problem": "<text>"}`, which `read` gives to its caller as
+/// `Refused { status: 503, message }`. So one service that cannot be reached costs one request,
+/// and the service goes on.
+pub fn unavailable(cause: CallProblem) -> Response { problem(503, cause.display()) }
+
 /// The answer 400 for arguments that cannot be read. When a function that checks an opaque type
 /// refused a value, the answer also has the place and the reason as data, in `invalid`.
 fn unreadable_arguments(error: DecodeError) -> Response {
@@ -925,6 +931,29 @@ pub fn send[C: Encode + Call](
     whole.map(fn(bytes) Response { status: body.status(), headers: body.headers(), body: bytes })
   Http.close(body)
   read(api, response)?
+}
+
+/// How long a call that `at` sends waits for its answer, unless `send_within` is given another
+/// limit: 30 seconds, as a page waits (PRG-23).
+pub fn waiting_time() -> Duration { Duration.seconds(30) }
+
+/// `send`, waiting at most `limit` for the answer. A service that does not answer in time is
+/// `Unreachable`, with the same text as for a page, such as `no answer within 30s`. For an
+/// operation that gives a `Stream`, the limit is for the start of the answer, not for its values.
+pub fn send_within[C: Encode + Call](
+  api: Api,
+  address: String,
+  limit: Duration,
+  call: C,
+) -> Answer does Http, Async, Fail[CallProblem] {
+  let url = request(api, address, call).url
+  match async.timeout(limit, fn() try send(api, address, call)) {
+    Some(answered) => answered?
+    None => {
+      let ran_out = HttpError { url, problem: TimedOut("no answer within ${limit}") }
+      Fail.raise(Unreachable(ran_out.display()))
+    }
+  }
 }
 
 /// The request for the one call that `body` makes, and the function that makes a message of its

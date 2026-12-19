@@ -1,0 +1,43 @@
+// `Notes.exchange(body, message)` and `Notes.listen(body, message)`, which `deriving (Remote)`
+// writes next to `fn api() -> Api`, are `remote.exchange` and `remote.listen` with the `api` of the
+// module and `Notes.through`, so that a page names only the operation and the message.
+
+import std/http with Header, HttpError, Response
+import std/remote with Api, Heard, Problem, Stream
+
+type Change = { title: String } deriving (Eq, Debug, Codec)
+
+type NoteProblem = { reason: String } deriving (Eq, Debug, Codec)
+
+effect Notes {
+  fn add(title: String) -> i32 does Fail[NoteProblem]
+  fn changes(query: String) -> Stream[Change]
+} deriving (Remote)
+
+fn api() -> Api { Api { path: "/api/notes", version: "1" } }
+
+type Msg =
+  | Added(Result[i32, Problem[NoteProblem]])
+  | Heard(Heard[Change])
+  deriving (Eq, Debug)
+
+test "exchange gives the request and the answer of remote.exchange with the api of the module" {
+  let (request, answered) = Notes.exchange(fn() Notes.add("tea"), Added)
+  let (long, _) = remote.exchange(api(), Notes.through, fn() Notes.add("tea"), Added)
+  assert(request == long)
+  assert(remote.call_of(api(), request) == Some(Add { title: "tea" }))
+  assert(answered(Ok(http.response(200, "3"))) == Added(Ok(3)))
+  let refused = http.response(422, "{\"reason\":\"taken\"}")
+  assert(answered(Ok(refused)) == Added(Err(Failed(NoteProblem { reason: "taken" }))))
+  let down = Err(HttpError { url: "/api/notes/add", problem: NoAnswer("refused") })
+  assert(answered(down) == Added(Err(OnTheWay(Unreachable("`/api/notes/add`: refused")))))
+}
+
+test "listen gives the request and the messages of remote.listen with the api of the module" {
+  let (request, heard) = Notes.listen(fn() Notes.changes("tea"), Heard)
+  let (long, _) = remote.listen(api(), Notes.through, fn() Notes.changes("tea"), Heard)
+  assert(request == long)
+  let headers = [Header { name: "content-type", value: "text/event-stream" }]
+  assert(heard(Answered(Response { status: 200, headers, body: [] })) == Heard(Opened))
+  assert(heard(Data("{\"title\":\"tea\"}")) == Heard(Next(Change { title: "tea" })))
+}

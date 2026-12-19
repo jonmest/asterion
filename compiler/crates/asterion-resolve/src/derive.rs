@@ -6,6 +6,7 @@ mod compare;
 mod json;
 pub(crate) mod remote;
 pub(crate) mod remote_rules;
+pub(crate) mod remote_short;
 mod remote_streams;
 pub(crate) mod signature;
 mod text;

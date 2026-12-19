@@ -439,14 +439,59 @@ Each effect is in the module of the standard library with its name, such as `std
     }
   }
   ```
-  - What `deriving (Remote)` writes differs from this text in three ways only. Its two functions are named after the effect, as `Notes.through` and `Notes.serve` (`[EXP-40]`), so that two effects of a module can both have them. In its code, `remote` is always `std/remote`, which the module need not import. And its declarations are public when the effect is, and private when it is not. A package MAY write the five declarations by hand instead; the program is the same.
+  - What `deriving (Remote)` writes differs from this text in three ways only. Its functions are named after the effect, as `Notes.through` and `Notes.serve` (`[EXP-40]`), so that two effects of a module can both have them. In its code, `remote`, `http`, and `async` are always `std/remote`, `std/http`, and `std/async`, which the module need not import. And its declarations are public when the effect is, and private when it is not. A package MAY write the five declarations by hand instead; the program is the same.
   - The trait `Call` has two functions, which are `false` unless an implementation says otherwise. `gives_stream(self) -> Bool` tells `remote.answer` which calls give a `Stream` (`[PRG-24]`), before the code of the service runs. `reads(operation: String) -> Bool` says whether the operation with this name on the way only reads (`[PRG-21]`).
   - The type of the calls is called like the effect with `Call` after it. It has one variant for each operation, with the name of the operation in upper camel case, as `AddMany` for `add_many`, and its parameters as fields with their names. Every type of a parameter, a result, and a failure implements `Encode` and `Decode` (`[TYP-39]`), so functions and `local` values cannot be sent. Every type of a parameter implements `Eq` and `Debug` as well, which the type of the calls derives, so that a test can compare calls. The effect and its operations have no type parameters.
-  - **What cannot be derived:** Each of these is an error at the effect or at the operation, which says what to do instead: the effect has type parameters or no operations; an operation has type parameters, a `local` parameter or one whose type is a function, effects other than one `Fail[X]`, or the name `through` or `serve`; two operations give the same variant; a type of a parameter, a result, or a failure does not implement a trait that it needs, which is one error for each trait. Another declaration called like the type of the calls is an error as two declarations with one name are. The code that `deriving (Remote)` writes names every variant with its type, as in `NotesCall.Stats`, so a variant may have the name of another type of the module, such as a record `Stats`.
+  - **What cannot be derived:** Each of these is an error at the effect or at the operation, which says what to do instead: the effect has type parameters or no operations; an operation has type parameters, a `local` parameter or one whose type is a function, effects other than one `Fail[X]`, or the name of a function that `deriving (Remote)` writes: `through`, `serve`, `at`, `receive`, `exchange`, or `listen`; two operations give the same variant; a type of a parameter, a result, or a failure does not implement a trait that it needs, which is one error for each trait. Another declaration called like the type of the calls is an error as two declarations with one name are. The code that `deriving (Remote)` writes names every variant with its type, as in `NotesCall.Stats`, so a variant may have the name of another type of the module, such as a record `Stats`.
   - `Api` says where the service answers the calls, and which version of the effect both sides were built with. The version is changed with every change of the effect or of its types that an older caller cannot use. `deriving (Remote)` does not write it: a person decides when it changes, and `asterion api check` says which changes need another one (`[PRG-26]`).
   - `through` is a handler function (`[PRG-09]`). Each clause makes the call of its operation with `send`, and reads the answer with `remote.value`, or with `remote.outcome` for an operation that can fail (`[EFF-44]`). `serve` performs the operation of a call, and gives its result with `remote.reply`, or with `remote.reply_failing` for an operation that can fail. `[EFF-39]` and the check of `match` make sure that neither forgets an operation.
-  - A failure that the operation declares reaches the caller as the failure of that one call, as it would without a network. A problem on the way, such as a service that cannot be reached, is a `CallProblem`, which `through` raises: it ends the code under `through`. `CallProblem` is the same type for every API: `Unreachable(reason)`, `OtherVersion { caller, service }`, `Denied(reason)`, `Invalid { at, reason }` when the function that checks an opaque type (`[MOD-21]`) refused a value of the arguments, `Refused { status, message }` when the service did not accept the call for another reason or failed while it answered it, and `Unreadable(reason)` for an answer that is not the result of the operation. `at` of `Invalid` is the place of the value as `[TYP-56]` gives it, starting with the name of the parameter, as `["input", "title"]`, and `reason` is the text of the error of the function, so that a page can show it beside the field that holds the value, also when the page did not check the value itself, or checked it with an older function than the service. It implements `Display`.
-  - The `send` of `through` decides how a call travels. `remote.send(api, address, call)` sends it over HTTP (`[PRG-21]`). `fn(call) serve(call)` gives it to the handler of the service in the same process, with each call encoded and decoded on the way. And without `through`, the code of the caller runs against the handler of the service directly, as in a test.
+  - A failure that the operation declares reaches the caller as the failure of that one call, as it would without a network. A problem on the way, such as a service that cannot be reached, is a `CallProblem`, which `through` raises: it ends the code under `through`, and the operation that was called does not get it. `CallProblem` is the same type for every API: `Unreachable(reason)`, `OtherVersion { caller, service }`, `Denied(reason)`, `Invalid { at, reason }` when the function that checks an opaque type (`[MOD-21]`) refused a value of the arguments, `Refused { status, message }` when the service did not accept the call for another reason or failed while it answered it, and `Unreadable(reason)` for an answer that is not the result of the operation. `at` of `Invalid` is the place of the value as `[TYP-56]` gives it, starting with the name of the parameter, as `["input", "title"]`, and `reason` is the text of the error of the function, so that a page can show it beside the field that holds the value, also when the page did not check the value itself, or checked it with an older function than the service. It implements `Display`.
+  - The `send` of `through` decides how a call travels. `remote.send(api, address, call)` sends it over HTTP (`[PRG-21]`), and `remote.send_within(api, address, limit, call)` as well, waiting at most `limit` for the answer; a service that does not answer in time is `Unreachable` with the text of `[PRG-23]`, `no answer within 30s`, and for an operation that gives a stream (`[PRG-24]`) the limit is for the start of the answer. `fn(call) serve(call)` gives it to the handler of the service in the same process, with each call encoded and decoded on the way. And without `through`, the code of the caller runs against the handler of the service directly, as in a test.
+  - **One phrase for each side:** Next to a function `fn api() -> Api` of the module of the effect, the one that `asterion api describe` reads (`[PRG-25]`), `deriving (Remote)` writes four more functions. Each is the long form above with `api()` and the handlers of the effect filled in, so that a program says in one phrase that an effect is answered by a service at an address, or that a request asks for its own effect:
+    ```ml
+    pub fn at[T, E](
+      address: String,
+      body: fn() -> T does (Notes, E),
+    ) -> T does Http, Async, Fail[CallProblem], E {
+      Notes.through(fn(call) remote.send_within(api(), address, remote.waiting_time(), call), body)
+    }
+
+    pub fn receive[E](
+      request: Request,
+      code: fn(fn() -> Answer does Notes) -> Answer does (Caller, E),
+    ) -> Option[Response] does E {
+      remote.answer(api(), request, fn(call) code(fn() Notes.serve(call)))
+    }
+
+    pub fn exchange[T, X, Msg](
+      body: kept fn() -> T does (Notes, Fail[X]),
+      message: kept fn(Result[T, Problem[X]]) -> Msg,
+    ) -> (Request, fn(Result[Response, HttpError]) -> Msg) {
+      remote.exchange(api(), Notes.through, body, message)
+    }
+
+    pub fn listen[T, Msg](
+      body: kept fn() -> Stream[T] does Notes,
+      message: kept fn(Heard[T]) -> Msg,
+    ) -> (Request, fn(Event) -> Msg) {
+      remote.listen(api(), Notes.through, body, message)
+    }
+    ```
+    - `Notes.at(address) { body }` runs `body` with each operation sent to the service at `address` over HTTP, and waits at most `remote.waiting_time()`, 30 seconds, for each answer. A program that wants another limit writes the long form with `remote.send_within`.
+    - `Notes.receive(request, code)` answers a request whose path is one of `api()`, with the operation done under `code`, the handler of the service, and gives `None` for another request, as `remote.answer` does. The handler is passed as a value: `Notes.receive(request, serving)`. A handler that is around the whole server, because it keeps what the service knows, is given as `fn(call) call()`. For an API with an operation that gives a stream, `receive` calls `remote.answer_in_parts` instead, and its row has `Http`, `HttpParts`, and `Async` before `E`.
+    - `exchange` and `listen` are for a page (`[PRG-23]`, `[PRG-24]`). `listen` is written also for an API without a stream, so that all four are there whenever `api` is.
+    - Without such a function, the four are not written, and a use of one, as `Notes.at`, is an error that says to declare `api` in the module of the effect. The long form stays the same program, for an API whose `api` is elsewhere, and for a call that needs something that the short forms do not say.
+    - **A service that calls another service** puts `at` around the code of one request, inside the function that `http.serve` calls, and not around `http.serve`: a problem on the way then ends that one request, and the service goes on. Around `http.serve`, it would end the server. `remote.unavailable(problem)` answers such a request with status 503 and `{"problem": "<text>"}`, which `read` gives to the caller as `Refused { status: 503, message }` (`[PRG-21]`):
+      ```ml
+      fn answer(request: Request) -> Response does Http, Async, Env, Book {
+        let answered = try Stock.at(stock_url()) { Orders.receive(request, taking_orders) }
+        match answered {
+          Ok(Some(response)) => response
+          Ok(None) => http.response(404, "not found")
+          Err(problem) => remote.unavailable(problem)
+        }
+      }
+      ```
 
   | Function | Type |
   |---|---|
@@ -455,6 +500,9 @@ Each effect is in the module of the standard library with its name, such as `std
   | `value[T: Decode]` | `fn(Answer) -> T does Fail[CallProblem]` |
   | `outcome[T: Decode, X: Decode]` | `fn(Answer) -> Result[T, X] does Fail[CallProblem]` |
   | `send[C: Encode + Call]` | `fn(Api, String, C) -> Answer does (Http, Fail[CallProblem])` |
+  | `send_within[C: Encode + Call]` | `fn(Api, String, Duration, C) -> Answer does (Http, Async, Fail[CallProblem])` |
+  | `waiting_time` | `fn() -> Duration`: 30 seconds |
+  | `unavailable` | `fn(CallProblem) -> Response`: status 503 with the text of the problem |
   | `with_service[T, E]` | `fn(fn(Request) -> Response does E, fn() -> T does (Http, E)) -> T does E`: answers every request of `Http` in the body with the function, in the same process, as a test of a caller against the real service does |
 
 - **[PRG-21]** **Calls over HTTP:** A call is a request `POST <address><path>/<operation>`, with the name of the operation in lower case with `_` between its words, and the arguments as a JSON object by the names of the parameters, `{}` for none. The request has the headers `content-type: application/json` and `api-version` with the version of the `Api`. So a call can be written by hand:
@@ -489,11 +537,11 @@ Each effect is in the module of the standard library with its name, such as `std
     fn deny(reason: String) -> Never
   }
   ```
-  `header` gives the first value of a header of the request, without regard to case. `deny` stops the call, and the caller gets status 403 with the reason, which `read` gives as `Denied(reason)`. A handler of the API that uses `Caller` is installed for each call inside `serve`, as in `remote.answer(api, request, fn(call) signed_in { serve(call) })`, so that the clauses of its operations reach the `Caller` of that request.
+  `header` gives the first value of a header of the request, without regard to case. `deny` stops the call, and the caller gets status 403 with the reason, which `read` gives as `Denied(reason)`. A handler of the API that uses `Caller` is installed for each call inside `serve`, as in `remote.answer(api, request, fn(call) signed_in { serve(call) })`, or `Notes.receive(request, signed_in)` (`[PRG-20]`), so that the clauses of its operations reach the `Caller` of that request.
 
-- **[PRG-23]** **A call as a value:** A page whose `update` is pure (`examples/ui`) gives back the request that it wants sent, and the function that makes a message of the response. `remote.exchange` makes both from the code of one call, and `ui.call` makes a command of them:
+- **[PRG-23]** **A call as a value:** A page whose `update` is pure (`examples/ui`) gives back the request that it wants sent, and the function that makes a message of the response. `remote.exchange` makes both from the code of one call, `Notes.exchange` (`[PRG-20]`) is it for one API, and `ui.call` makes a command of them:
   ```ml
-  fn add(draft: NoteInput) -> Cmd[Msg] { ui.call(api(), Notes.through, fn() Notes.add(draft), Added) }
+  fn add(draft: NoteInput) -> Cmd[Msg] { ui.call(Notes.exchange(fn() Notes.add(draft), Added)) }
   ```
   ```ml
   pub type Problem[X] =
@@ -516,22 +564,15 @@ Each effect is in the module of the standard library with its name, such as `std
   - The message gets one `Result`: the result of the operation, or a `Problem[X]` of `std/remote`, which is `OnTheWay` with a `CallProblem`, or `Failed` with the failure that the operation declares, as `Fail[X]` of the operation names it. `OnTheWay` is everything that kept the call itself from working, so a value that the check of the service refused is `OnTheWay(Invalid { at, reason })` too, and a page that knows the place shows the reason beside the field. `exchange` catches that failure itself, so the body has no `try`. For an operation that declares no failure, the type of the message says `Problem[Never]`: the type of `message` decides `X`, and a `message` that leaves it open is an error where `X` cannot be decided. `Problem[X]` implements `Display` when `X` does, with the text of its part.
   - A body that makes no call is a panic. If it makes a second call, the message gets `OnTheWay(Unreadable(reason))`.
   - A test compares `remote.call_of(api, request)` with the call that it expects, and gives `answer` a response that it made itself, without sending anything.
-  - `ui.call(api, through, body, message)` takes the same arguments as `exchange`, and gives the command that sends the request. A page that makes many calls of one API writes a function that fixes the first two, so that each call names only the operation and the message:
+  - `ui.call(exchange)` takes the request and the function that `exchange` gives, and gives the command that sends the request, so that each call of a page names only the operation and the message:
     ```ml
-    fn call[T, X](
-      body: kept fn() -> T does (Notes, Fail[X]),
-      message: kept fn(Result[T, Problem[X]]) -> Msg,
-    ) -> Cmd[Msg] {
-      ui.call(notes_shared.api(), Notes.through, body, message)
-    }
-
-    fn add(draft: NoteInput) -> Cmd[Msg] { call(fn() Notes.add(draft), Added) }
+    fn add(draft: NoteInput) -> Cmd[Msg] { ui.call(Notes.exchange(fn() Notes.add(draft), Added)) }
 
     fn load(query: String) -> Cmd[Msg] {
-      call(fn() Notes.list(query), fn(result) Listed(query, result))
+      ui.call(Notes.exchange(fn() Notes.list(query), fn(result) Listed(query, result)))
     }
     ```
-  - **A time limit:** The command `Send { request, answer, limit }` of `ui` waits at most `limit` for the whole answer, `ui.waiting_time()`, 30 seconds, unless `ui.within(limit, cmd)` gives it another one. Then the request is stopped, and `answer` gets the `HttpError` `TimedOut` with the text `no answer within 30s`, which `read` gives as `Unreachable`, as for a service that cannot be reached: so a service that takes the connection and never answers does not leave the page waiting. A page that wants another limit for one API sets it in its function for the calls: `ui.within(Duration.seconds(5), ui.call(...))`. A stream (`[PRG-24]`) has no time limit, because it is open as long as the page listens. Code that is not a page and waits, with `Async`, puts `async.timeout` around `through`.
+  - **A time limit:** The command `Send { request, answer, limit }` of `ui` waits at most `limit` for the whole answer, `ui.waiting_time()`, 30 seconds, unless `ui.within(limit, cmd)` gives it another one. Then the request is stopped, and `answer` gets the `HttpError` `TimedOut` with the text `no answer within 30s`, which `read` gives as `Unreachable`, as for a service that cannot be reached: so a service that takes the connection and never answers does not leave the page waiting. A page that wants another limit for a call sets it around its command: `ui.within(Duration.seconds(5), ui.call(...))`. A stream (`[PRG-24]`) has no time limit, because it is open as long as the page listens. Code that is not a page and waits, with `Async`, uses `at`, which waits at most `remote.waiting_time()` for each answer, or the long form with `remote.send_within` for another limit (`[PRG-20]`).
   - **Request IDs:** In a browser, each request of `Send`, and each request that opens a stream, gets the header `request-id` with 16 random hex digits when it is sent, which `answer` sends back and the log of a service shows (`[PRG-21]`). The text of `TimedOut` names it, as in `no answer within 30s, request 9a192a3e668c5079`, so that a person who reports what the page shows gives what finds the call in the log. `perform` and `play` add none, so a test sees the same requests in every run.
   - **No call is sent again by itself.** A page that wants to try a read again after `OnTheWay` returns the same command again, at once or after a while with `ui.after`. A call that changes something is not sent again by `ui`, because a call without an answer may have been done by the service: the page shows the problem, and a person decides.
 
@@ -612,7 +653,7 @@ Each effect is in the module of the standard library with its name, such as `std
   - `remote.send` gives `Values` with the stream as soon as an answer opens one, without waiting for its body. `next` waits for the next value, and gives `None` once the service has ended the stream. It raises `Unreachable` when the connection breaks, and `Unreadable` for an event that is not a value of the stream, is longer than 1 MiB, or is cut by the end of the body. `close` ends the use of a stream before its end, so that the service sees the caller go away. Through `fn(call) serve(call)` in the same process, the values come from the channel of the service, encoded and decoded on the way. A stream is a connection or a channel, not a value, so neither `Stream` nor `Answer` implements `Eq`.
   - An operation that gives a stream does not declare `Fail`. What goes wrong before the first value is a `CallProblem`, and what goes wrong later ends the stream.
   - What cannot be derived, in addition to `[PRG-20]`: a `Stream` in the type of a parameter, a `Stream` inside another type, and an operation that gives a stream and declares `Fail`. `T` implements `Encode` and `Decode`, as the result of every operation does.
-  - A page whose `update` is pure (`[PRG-23]`) listens to a stream with `remote.listen(api, through, body, message)`, which gives the request for the stream that `body` asks for, and a function that makes a message of each `Event` that the page hears. `follow(request, each)` sends the request and gives `each` what it hears: `Answered` with the answer, then `Data` with the JSON of each value, then `End`, or `Broken` when the request fails or the connection breaks, or `Garbled` with the reason for an event that is longer than 1 MiB or is cut by the end of the body. The message gets a `Heard[T]`: `Opened` when the service took the call, so that the page loads what it shows from that moment on and misses no change; `Next(value)`; `Ended`; and `Lost(problem)` when the stream did not open or broke, or with `Unreadable` after `Garbled`. `ui.listen(api, through, body, message)` of `examples/ui` takes the same arguments as `remote.listen`, and gives the subscription, as in `ui.listen(notes_shared.api(), Notes.through, fn() Notes.changes(), Live)`.
+  - A page whose `update` is pure (`[PRG-23]`) listens to a stream with `remote.listen(api, through, body, message)`, which gives the request for the stream that `body` asks for, and a function that makes a message of each `Event` that the page hears. `follow(request, each)` sends the request and gives `each` what it hears: `Answered` with the answer, then `Data` with the JSON of each value, then `End`, or `Broken` when the request fails or the connection breaks, or `Garbled` with the reason for an event that is longer than 1 MiB or is cut by the end of the body. The message gets a `Heard[T]`: `Opened` when the service took the call, so that the page loads what it shows from that moment on and misses no change; `Next(value)`; `Ended`; and `Lost(problem)` when the stream did not open or broke, or with `Unreadable` after `Garbled`. `Notes.listen(body, message)` is `remote.listen` for one API (`[PRG-20]`), and `ui.listen(listening)` of `examples/ui` takes what it gives, and gives the subscription, as in `ui.listen(Notes.listen(fn() Notes.changes(), Live))`.
     ```ml
     fn listen[C: Encode, T, R, Msg](
       api: Api,

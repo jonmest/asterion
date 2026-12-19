@@ -278,13 +278,13 @@ impl<'program> Lowering<'program> {
     }
 
     /// What the name `token` stands for, apart from local variables and type parameters. In the
-    /// code that `deriving (Remote)` wrote, `remote` is `std/remote`, except in what it copied
-    /// from the effect (PRG-20).
+    /// code that `deriving (Remote)` wrote, `remote`, `http`, and `async` are the modules of the
+    /// library, except in what it copied from the effect (PRG-20).
     pub(crate) fn find(&self, token: &SyntaxToken) -> Option<Definition> {
         if let Some(origin) = &self.origin
-            && token.text() == remote::MODULE_NAME
             && !origin.is_copied(token.text_range())
-            && let Some(file) = self.names.program.modules.find(remote::MODULE)
+            && let Some(module) = remote::library_module(token.text())
+            && let Some(file) = self.names.program.modules.find(module)
         {
             return Some(Definition::Module(file));
         }

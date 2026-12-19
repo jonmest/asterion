@@ -1,0 +1,52 @@
+//! The real code of the order service: it asks `Stock` for what an order needs, and keeps the
+//! orders in `Book`.
+
+import orders_api with Order, OrderProblem, Orders
+import stock_api with Stock, StockProblem
+
+/// The orders that were placed, which the service keeps while it runs.
+pub effect Book {
+  /// Keeps an order for `count` of `item`, and gives it with its number.
+  fn keep(item: String, count: i32) -> Order
+  /// The orders kept so far, oldest first.
+  fn all() -> Array[Order]
+}
+
+/// Runs `body` with `Book` kept in memory.
+pub fn in_memory[T, E](body: fn() -> T does (Book, E)) -> T does E {
+  let mut orders: Array[Order] = []
+  handle body() {
+    Book.keep(item, count) => {
+      let number = orders.len().try_to_i32().unwrap_or(0) + 1
+      let order = Order { number, item, count }
+      orders = orders.push(order)
+      resume(order)
+    }
+    Book.all() => resume(orders)
+  }
+}
+
+/// What an order says when the stock refuses it.
+fn refused(problem: StockProblem) -> OrderProblem {
+  match problem {
+    NoItem { item } => NotInStock { item, left: 0 }
+    TooFew { item, left } => NotInStock { item, left }
+  }
+}
+
+/// Takes `count` of `item` from the stock, and keeps the order.
+fn place(item: String, count: i32) -> Order does Stock, Book, Fail[OrderProblem] {
+  if count < 1 { Fail.raise(NoCount) }
+  match try Stock.reserve(item, count) {
+    Ok(_) => Book.keep(item, count)
+    Err(problem) => Fail.raise(refused(problem))
+  }
+}
+
+/// Runs `body` with `Orders` done by taking the items from `Stock` and keeping the orders in `Book`.
+pub fn taking_orders[T, E](body: fn() -> T does (Orders, E)) -> T does Stock, Book, E {
+  handle body() {
+    Orders.place(item, count) => resume(try place(item, count))
+    Orders.placed() => resume(Book.all())
+  }
+}
