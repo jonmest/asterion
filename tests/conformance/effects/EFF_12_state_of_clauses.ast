@@ -1,0 +1,70 @@
+effect Tally { fn next() -> i32 }
+effect Log { fn write(text: String) -> Unit }
+
+fn count_three() -> i32 does Tally { Tally.next() + Tally.next() + Tally.next() }
+
+fn counted(start: i32) -> (i32, i32) {
+  let mut seen = start
+  let total = handle count_three() {
+    Tally.next() => {
+      seen = seen + 1
+      resume(seen)
+    }
+    return value => value * 100
+  }
+  (total, seen)
+}
+
+test "state in let mut and a return clause" {
+  let (a, b) = counted(0)
+  assert(a == 600 && b == 3)
+  let (c, d) = counted(10)
+  assert(c == 3600 && d == 13)
+}
+
+fn stop_at(limit: i32) -> String {
+  let mut lines = ""
+  let result = handle {
+    handle {
+      Log.write("a")
+      let n = Tally.next()
+      Log.write("b ${n}")
+      "done"
+    } {
+      Tally.next() => if limit > 0 { resume(limit) } else { "stopped" }
+    }
+  } {
+    Log.write(text) => {
+      lines = "${lines}${text};"
+      resume(())
+    }
+  }
+  "${result}: ${lines}"
+}
+
+test "nested handles, a clause that stops" {
+  assert(stop_at(2) == "done: a;b 2;")
+  assert(stop_at(0) == "stopped: a;")
+}
+
+fn inner_log() -> i32 does Log {
+  handle {
+    Tally.next() + 1
+  } {
+    Tally.next() => {
+      Log.write("asked")
+      resume(41)
+    }
+  }
+}
+
+test "a clause uses the handlers around its handle" {
+  let mut count = 0
+  let answer = handle inner_log() {
+    Log.write(_) => {
+      count = count + 1
+      resume(())
+    }
+  }
+  assert(answer == 42 && count == 1)
+}
