@@ -5,7 +5,7 @@ use asterion_span::UnorderedMap;
 
 use crate::lower::context::Context;
 use crate::lower::types::TypeScope;
-use crate::problem::{Lowered, Problem};
+use crate::problem::{Feature, Lowered, Problem};
 use crate::tree::{Block, Class, LabelId, Local, LocalId, Statement, Value};
 
 /// A value that lowered code computed: the local that holds it, and its type.
@@ -154,5 +154,5 @@ impl<'context, 'core> Lowering<'context, 'core> {
 }
 
 fn too_many() -> Problem {
-    Problem::NotYet(crate::problem::Feature::LargeObject)
+    Problem::NotYet(Feature::LargeObject)
 }

@@ -4,8 +4,8 @@ use asterion_abi::RuntimeFunction;
 use asterion_mir::{Block as MirBlock, Convention, Function, LabelId, LocalId, Program, Statement};
 use cranelift_codegen::ir::types::I64;
 use cranelift_codegen::ir::{
-    AbiParam, Block, ExtFuncData, ExternalName, FuncRef, GlobalValueData, InstBuilder, Signature,
-    TrapCode, Value,
+    AbiParam, Block, ExtFuncData, ExternalName, FuncRef, GlobalValueData, InstBuilder, MemFlags,
+    Signature, TrapCode, Value,
 };
 use cranelift_codegen::isa::CallConv;
 use cranelift_frontend::{FunctionBuilder, Variable};
@@ -150,7 +150,7 @@ impl<'program, 'builder> Translator<'program, 'builder> {
             }
             Statement::SetGlobal(global, from) => {
                 let value = self.get(*from)?;
-                let place = self.global_place(global.0)?;
+                let place = self.global_place(global.0);
                 self.builder.ins().store(trusted(), value, place, 0);
                 Ok(())
             }
@@ -162,8 +162,8 @@ impl<'program, 'builder> Translator<'program, 'builder> {
             Statement::Switch { value, cases } => self.switch(*value, cases),
             Statement::Loop(label, body) => self.repeat(*label, body),
             Statement::Labeled(label, body) => self.labeled(*label, body),
-            Statement::Break(label) => self.jump_to(*label, false),
-            Statement::Continue(label) => self.jump_to(*label, true),
+            Statement::Break(label) => self.jump_to(*label, Jump::Break),
+            Statement::Continue(label) => self.jump_to(*label, Jump::Continue),
             Statement::Return(local) => self.leave(*local),
             Statement::TailCall(..) => Err(Problem::Broken("tail calls are not made yet")),
             Statement::Panic(message) => {
@@ -253,10 +253,13 @@ impl<'program, 'builder> Translator<'program, 'builder> {
         Ok(())
     }
 
-    fn jump_to(&mut self, label: LabelId, again: bool) -> Made<()> {
+    fn jump_to(&mut self, label: LabelId, jump: Jump) -> Made<()> {
         let found = self.labels.iter().rev().find(|(other, ..)| *other == label);
         let (_, header, after) = found.ok_or(Problem::Broken("a label that is not around"))?;
-        let target = if again { *header } else { *after };
+        let target = match jump {
+            Jump::Continue => *header,
+            Jump::Break => *after,
+        };
         self.builder.ins().jump(target, &[]);
         Ok(())
     }
@@ -284,10 +287,10 @@ impl<'program, 'builder> Translator<'program, 'builder> {
     }
 
     /// The address of the word of a value outside of functions.
-    fn global_place(&mut self, global: u32) -> Made<Value> {
+    fn global_place(&mut self, global: u32) -> Value {
         let base = self.address(Symbol::Globals);
         let offset = i64::from(global) * 8;
-        Ok(self.builder.ins().iadd_imm(base, offset))
+        self.builder.ins().iadd_imm(base, offset)
     }
 
     /// A function of the program, to call directly.
@@ -311,6 +314,15 @@ impl<'program, 'builder> Translator<'program, 'builder> {
 }
 
 /// Memory accesses that never fail and are aligned.
-pub(crate) fn trusted() -> cranelift_codegen::ir::MemFlags {
-    cranelift_codegen::ir::MemFlags::trusted()
+pub(crate) fn trusted() -> MemFlags {
+    MemFlags::trusted()
+}
+
+/// Where a jump to a label goes.
+#[derive(Clone, Copy)]
+enum Jump {
+    /// To the start of the loop.
+    Continue,
+    /// To the code after it.
+    Break,
 }

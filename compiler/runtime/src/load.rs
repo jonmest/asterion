@@ -51,12 +51,13 @@ pub(crate) fn load() -> Result<Image, Problem> {
     let file = File::open("/proc/self/exe").map_err(Problem::Read)?;
     let length = file.metadata().map_err(Problem::Read)?.len();
     let mut bytes = [0; TRAILER_SIZE];
-    let at = length.checked_sub(u64::try_from(TRAILER_SIZE).unwrap_or(u64::MAX)).ok_or(Problem::NoImage)?;
+    let at = length
+        .checked_sub(u64::try_from(TRAILER_SIZE).unwrap_or(u64::MAX))
+        .ok_or(Problem::NoImage)?;
     file.read_exact_at(&mut bytes, at).map_err(Problem::Read)?;
     let trailer = Trailer::read(&bytes).ok_or(Problem::NoImage)?;
     let functions = u64::try_from(RuntimeFunction::ALL.len()).unwrap_or_default();
-    if trailer.functions != functions || u64::try_from(size_of::<Table>()) != Ok(functions * 8)
-    {
+    if trailer.functions != functions || u64::try_from(size_of::<Table>()) != Ok(functions * 8) {
         return Err(Problem::OtherRuntime);
     }
     let base = map(&file, &trailer)?;

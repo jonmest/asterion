@@ -75,6 +75,15 @@ fn decimal(scientific: &str) -> String {
     format!("{sign}{whole}.{fraction}")
 }
 
+/// The remainder of two floating-point numbers, given by their bits, as bits.
+pub(crate) fn float_remainder(left: u64, right: u64, number: u64) -> u64 {
+    if NumberType::from_code(number) == Some(NumberType::F32) {
+        let bits = |word: u64| f32::from_bits(u32::try_from(word & 0xffff_ffff).unwrap_or(0));
+        return u64::from((bits(left) % bits(right)).to_bits());
+    }
+    (f64::from_bits(left) % f64::from_bits(right)).to_bits()
+}
+
 #[cfg(test)]
 mod tests {
     use asterion_abi::NumberType;
@@ -101,13 +110,4 @@ mod tests {
         assert_eq!(text(0.0), "0.0");
         assert_eq!(text(-0.0), "-0.0");
     }
-}
-
-/// The remainder of two floating-point numbers, given by their bits, as bits.
-pub(crate) fn float_remainder(left: u64, right: u64, number: u64) -> u64 {
-    if NumberType::from_code(number) == Some(NumberType::F32) {
-        let bits = |word: u64| f32::from_bits(u32::try_from(word & 0xffff_ffff).unwrap_or(0));
-        return u64::from((bits(left) % bits(right)).to_bits());
-    }
-    (f64::from_bits(left) % f64::from_bits(right)).to_bits()
 }

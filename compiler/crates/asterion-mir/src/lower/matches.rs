@@ -5,7 +5,7 @@ use asterion_core::{Arm, Definition, ExprId, Literal, Pattern, PatternId, Ty};
 use crate::lower::function::{Lowering, Valued};
 use crate::lower::types;
 use crate::problem::{Feature, Lowered, Problem};
-use crate::tree::{Block, Compared, Comparison, LabelId, Statement, Value};
+use crate::tree::{Block, Compared, Comparison, LabelId, LocalId, Statement, Value};
 
 impl Lowering<'_, '_> {
     /// `match value { ... }`: each arm is a block that the arm leaves when its pattern does not fit
@@ -161,12 +161,7 @@ impl Lowering<'_, '_> {
     }
 
     /// Leaves the block `fail` unless the word in `local` is `expected`.
-    fn test_word(
-        &mut self,
-        local: crate::tree::LocalId,
-        expected: u64,
-        fail: LabelId,
-    ) -> Lowered<()> {
+    fn test_word(&mut self, local: LocalId, expected: u64, fail: LabelId) -> Lowered<()> {
         let expected = self.number(Ty::Integer(asterion_core::Integer::U16), expected)?;
         let comparison = Value::Compare {
             operator: Comparison::Equal,
@@ -230,7 +225,7 @@ impl Lowering<'_, '_> {
     }
 
     /// Leaves the block with the label unless the condition is 1.
-    pub(crate) fn leave_unless(&mut self, condition: crate::tree::LocalId, label: LabelId) {
+    pub(crate) fn leave_unless(&mut self, condition: LocalId, label: LabelId) {
         self.emit(Statement::If {
             condition,
             then: Block::default(),

@@ -6,7 +6,7 @@ use asterion_core::{BuiltIn, ExprId, Integer, TextOperation, Ty};
 use crate::lower::function::{Lowering, Valued};
 use crate::lower::types;
 use crate::problem::{Feature, Lowered, Problem};
-use crate::tree::{Block, Compared, Comparison, Statement, Value};
+use crate::tree::{Block, Compared, Comparison, LocalId, Statement, Value};
 
 impl Lowering<'_, '_> {
     /// A function that every target has itself.
@@ -137,10 +137,10 @@ impl Lowering<'_, '_> {
     }
 
     /// `true` or `false`.
-    fn bool_text(&mut self, value: crate::tree::LocalId) -> Lowered<Valued> {
+    fn bool_text(&mut self, value: LocalId) -> Lowered<Valued> {
         let result = self.local_of("text", &Ty::String)?;
         self.emit(Statement::Declare(result));
-        let mut branch = |this: &mut Self, text: &str| -> Lowered<Block> {
+        let branch = |this: &mut Self, text: &str| -> Lowered<Block> {
             let text = this.context.text(text)?;
             let (block, ()) = this.block(|this| {
                 let text = this.assign("text", Ty::String, Value::Static(text))?;
@@ -176,12 +176,10 @@ impl Lowering<'_, '_> {
                 }
             });
         }
-        match joined {
-            Some(joined) => Ok(joined),
-            None => {
-                let empty = self.context.text("")?;
-                self.assign("text", Ty::String, Value::Static(empty))
-            }
+        if let Some(joined) = joined {
+            return Ok(joined);
         }
+        let empty = self.context.text("")?;
+        self.assign("text", Ty::String, Value::Static(empty))
     }
 }

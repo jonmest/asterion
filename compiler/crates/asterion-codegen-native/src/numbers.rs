@@ -4,8 +4,8 @@
 use asterion_abi::{NumberType, RuntimeFunction};
 use asterion_mir::{Comparison, LocalId, Operator, StaticId};
 use cranelift_codegen::ir::condcodes::{FloatCC, IntCC};
-use cranelift_codegen::ir::types::{F32, F64, I32, I64};
-use cranelift_codegen::ir::{InstBuilder, Value};
+use cranelift_codegen::ir::types::{F32, F64, I8, I32, I64};
+use cranelift_codegen::ir::{InstBuilder, MemFlags, Value};
 
 use crate::function::Translator;
 use crate::problem::{Made, Problem};
@@ -18,6 +18,13 @@ pub(crate) struct Operands<T> {
     pub(crate) left: T,
     /// The right one.
     pub(crate) right: T,
+}
+
+impl<T> Operands<T> {
+    /// The operands `left` and `right`.
+    pub(crate) fn of(left: T, right: T) -> Self {
+        Operands { left, right }
+    }
 }
 
 /// How a type of numbers is kept in a word.
@@ -117,12 +124,7 @@ impl Translator<'_, '_> {
                     value,
                     max.cast_signed(),
                 );
-                (
-                    self.builder
-                        .ins()
-                        .iconst(cranelift_codegen::ir::types::I8, 0),
-                    above,
-                )
+                (self.builder.ins().iconst(I8, 0), above)
             }
         };
         let either = self.builder.ins().bor(below, above);
@@ -226,18 +228,18 @@ impl Translator<'_, '_> {
             let code = self.builder.ins().iconst(I64, number.code().cast_signed());
             return self.runtime(RuntimeFunction::FloatRemainder, &[left, right, code]);
         }
-        let (left, right) = (self.to_float(number, left), self.to_float(number, right));
+        let (left, right) = (self.as_float(number, left), self.as_float(number, right));
         let result = match operator {
             Operator::Add => self.builder.ins().fadd(left, right),
             Operator::Subtract => self.builder.ins().fsub(left, right),
             Operator::Multiply => self.builder.ins().fmul(left, right),
             Operator::Divide | Operator::Remainder => self.builder.ins().fdiv(left, right),
         };
-        Ok(self.from_float(number, result))
+        Ok(self.as_word(number, result))
     }
 
-    fn to_float(&mut self, number: NumberType, word: Value) -> Value {
-        let flags = cranelift_codegen::ir::MemFlags::new();
+    fn as_float(&mut self, number: NumberType, word: Value) -> Value {
+        let flags = MemFlags::new();
         if number == NumberType::F32 {
             let low = self.builder.ins().ireduce(I32, word);
             return self.builder.ins().bitcast(F32, flags, low);
@@ -245,8 +247,8 @@ impl Translator<'_, '_> {
         self.builder.ins().bitcast(F64, flags, word)
     }
 
-    fn from_float(&mut self, number: NumberType, value: Value) -> Value {
-        let flags = cranelift_codegen::ir::MemFlags::new();
+    fn as_word(&mut self, number: NumberType, value: Value) -> Value {
+        let flags = MemFlags::new();
         if number == NumberType::F32 {
             let bits = self.builder.ins().bitcast(I32, flags, value);
             return self.builder.ins().uextend(I64, bits);
@@ -264,9 +266,9 @@ impl Translator<'_, '_> {
         let operand = self.get(operand)?;
         match family(number) {
             Family::F32 | Family::F64 => {
-                let value = self.to_float(number, operand);
+                let value = self.as_float(number, operand);
                 let negated = self.builder.ins().fneg(value);
-                Ok(self.from_float(number, negated))
+                Ok(self.as_word(number, negated))
             }
             Family::Signed(..) | Family::Unsigned(_) => {
                 let zero = self.builder.ins().iconst(I64, 0);
@@ -339,7 +341,7 @@ impl Translator<'_, '_> {
         left: Value,
         right: Value,
     ) -> Value {
-        let (left, right) = (self.to_float(number, left), self.to_float(number, right));
+        let (left, right) = (self.as_float(number, left), self.as_float(number, right));
         let left_nan = self.builder.ins().fcmp(FloatCC::Unordered, left, left);
         let right_nan = self.builder.ins().fcmp(FloatCC::Unordered, right, right);
         let ordered = |this: &mut Self, condition| this.builder.ins().fcmp(condition, left, right);

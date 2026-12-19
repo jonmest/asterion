@@ -17,27 +17,14 @@ impl Translator<'_, '_> {
             MirValue::Copy(from) => self.get(*from),
             MirValue::Number(bits) => Ok(self.builder.ins().iconst(I64, bits.cast_signed())),
             MirValue::Static(id) => Ok(self.address(Symbol::Static(*id))),
-            MirValue::Global(global) => {
-                let base = self.address(Symbol::Globals);
-                let offset = i32::try_from(global.0).map_err(|_| Problem::TooLarge)?;
-                Ok(self
-                    .builder
-                    .ins()
-                    .load(I64, function::trusted(), base, offset * 8))
-            }
+            MirValue::Global(global) => self.global(global.0),
             MirValue::Arithmetic {
                 operator,
                 number,
                 left,
                 right,
                 place,
-            } => {
-                let operands = Operands {
-                    left: *left,
-                    right: *right,
-                };
-                self.arithmetic(*operator, *number, operands, *place)
-            }
+            } => self.arithmetic(*operator, *number, Operands::of(*left, *right), *place),
             MirValue::Negate {
                 number,
                 operand,
@@ -62,42 +49,50 @@ impl Translator<'_, '_> {
             MirValue::New { tag, fields } => self.new_object(*tag, fields),
             MirValue::Closure(function, captured) => self.new_closure(*function, captured),
             MirValue::Array(elements) => self.new_array(local, elements),
-            MirValue::Field(object, field) => {
-                let object = self.get(*object)?;
-                let offset = field_offset(*field)?;
-                Ok(self
-                    .builder
-                    .ins()
-                    .load(I64, function::trusted(), object, offset))
-            }
+            MirValue::Field(object, field) => self.field(*object, *field),
             MirValue::Tag(object) => {
-                let object = self.get(*object)?;
-                let shape = self
-                    .builder
-                    .ins()
-                    .load(I64, function::trusted(), object, SHAPE);
+                let shape = self.load(*object, SHAPE)?;
                 let tag = self.builder.ins().ushr_imm(shape, 16);
                 Ok(self.builder.ins().band_imm(tag, 0xffff))
             }
-            MirValue::Length(object) => {
-                let object = self.get(*object)?;
-                Ok(self
-                    .builder
-                    .ins()
-                    .load(I64, function::trusted(), object, LENGTH))
-            }
-            MirValue::Element(array, position) => {
-                let array = self.get(*array)?;
-                let position = self.get(*position)?;
-                let offset = self.builder.ins().ishl_imm(position, 3);
-                let place = self.builder.ins().iadd(array, offset);
-                Ok(self
-                    .builder
-                    .ins()
-                    .load(I64, function::trusted(), place, FIELDS))
-            }
+            MirValue::Length(object) => self.load(*object, LENGTH),
+            MirValue::Element(array, position) => self.element(*array, *position),
             MirValue::Types(bits) => self.types(bits),
         }
+    }
+
+    /// The word at `offset` in the object in a local.
+    fn load(&mut self, object: LocalId, offset: i32) -> Made<Value> {
+        let object = self.get(object)?;
+        Ok(self
+            .builder
+            .ins()
+            .load(I64, function::trusted(), object, offset))
+    }
+
+    fn field(&mut self, object: LocalId, field: u32) -> Made<Value> {
+        let offset = field_offset(field)?;
+        self.load(object, offset)
+    }
+
+    fn element(&mut self, array: LocalId, position: LocalId) -> Made<Value> {
+        let array = self.get(array)?;
+        let position = self.get(position)?;
+        let offset = self.builder.ins().ishl_imm(position, 3);
+        let place = self.builder.ins().iadd(array, offset);
+        Ok(self
+            .builder
+            .ins()
+            .load(I64, function::trusted(), place, FIELDS))
+    }
+
+    fn global(&mut self, global: u32) -> Made<Value> {
+        let base = self.address(Symbol::Globals);
+        let offset = i32::try_from(global).map_err(|_| Problem::TooLarge)?;
+        Ok(self
+            .builder
+            .ins()
+            .load(I64, function::trusted(), base, offset * 8))
     }
 
     /// The values of locals.

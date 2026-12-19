@@ -132,5 +132,7 @@ pub(crate) extern "C" fn ast_quote(text: u64) -> u64 {
 
 pub(crate) extern "C" fn ast_quote_character(code: u64) -> u64 {
     let character = u32::try_from(code).ok().and_then(char::from_u32);
-    text::new(&text::quote_character(character.unwrap_or(char::REPLACEMENT_CHARACTER)))
+    text::new(&text::quote_character(
+        character.unwrap_or(char::REPLACEMENT_CHARACTER),
+    ))
 }

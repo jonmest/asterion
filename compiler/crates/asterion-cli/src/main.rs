@@ -61,23 +61,10 @@ fn main() -> io::Result<ExitCode> {
         return lsp();
     }
     if let Some(("build", arguments)) = matches.subcommand() {
-        return each(
-            program_path(arguments),
-            Heading::Errors,
-            |path, std, _, err| match target(arguments) {
-                Target::JavaScript => build::run(path, std, err),
-                Target::Native => build::native::build(path, std, err),
-            },
-        );
+        return build_program(arguments);
     }
     if let Some(("run", arguments)) = matches.subcommand() {
-        let passed = arguments.get_many::<String>("arguments");
-        let passed: Vec<String> = passed.into_iter().flatten().cloned().collect();
-        let (path, err) = (program_path(arguments), &mut io::stderr().lock());
-        return match target(arguments) {
-            Target::JavaScript => run::run(path, &passed, err),
-            Target::Native => build::native::run(path, &passed, err),
-        };
+        return run_program(arguments);
     }
     if let Some(("publish", arguments)) = matches.subcommand() {
         return publish(arguments);
@@ -86,14 +73,7 @@ fn main() -> io::Result<ExitCode> {
         return api(arguments);
     }
     if let Some(("test", arguments)) = matches.subcommand() {
-        return match target(arguments) {
-            Target::JavaScript => each(program_path(arguments), Heading::Output, test::run),
-            Target::Native => each(
-                program_path(arguments),
-                Heading::Output,
-                |path, std, _, err| build::native::test(path, std, err),
-            ),
-        };
+        return test_program(arguments);
     }
     if let Some(("update", arguments)) = matches.subcommand() {
         let accepted = arguments.get_many::<String>("accept");
@@ -103,6 +83,41 @@ fn main() -> io::Result<ExitCode> {
     }
     write!(io::stderr().lock(), "{}", command().render_help())?;
     Ok(ExitCode::from(2))
+}
+
+/// Runs `asterion build`, for the target that the arguments choose.
+fn build_program(arguments: &ArgMatches) -> io::Result<ExitCode> {
+    let target = target(arguments);
+    each(
+        program_path(arguments),
+        Heading::Errors,
+        |path, std, _, err| match target {
+            Target::JavaScript => build::run(path, std, err),
+            Target::Native => build::native::build(path, std, err),
+        },
+    )
+}
+
+/// Runs `asterion run`, on the target that the arguments choose.
+fn run_program(arguments: &ArgMatches) -> io::Result<ExitCode> {
+    let passed = arguments.get_many::<String>("arguments");
+    let passed: Vec<String> = passed.into_iter().flatten().cloned().collect();
+    let (path, err) = (program_path(arguments), &mut io::stderr().lock());
+    match target(arguments) {
+        Target::JavaScript => run::run(path, &passed, err),
+        Target::Native => build::native::run(path, &passed, err),
+    }
+}
+
+/// Runs `asterion test`, on the target that the arguments choose.
+fn test_program(arguments: &ArgMatches) -> io::Result<ExitCode> {
+    let path = program_path(arguments);
+    match target(arguments) {
+        Target::JavaScript => each(path, Heading::Output, test::run),
+        Target::Native => each(path, Heading::Output, |path, std, _, err| {
+            build::native::test(path, std, err)
+        }),
+    }
 }
 
 /// Runs `asterion new` or `asterion init`, if it is one of them (PKG-20).

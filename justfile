@@ -9,6 +9,7 @@ check: quick lint test
 # Formatting, patterns, spelling, and the repository's own rules. Run this before every commit.
 quick:
     cargo fmt --check
+    cd runtime && cargo fmt --check
     ast-grep test --skip-snapshot-tests
     ast-grep scan
     typos
@@ -18,6 +19,7 @@ quick:
 
 lint:
     cargo clippy --workspace --all-targets --locked -- -D warnings
+    cd runtime && cargo clippy --all-targets --locked --target x86_64-unknown-linux-musl -- -D warnings
     cargo deny check bans licenses sources
     cargo machete
 
@@ -25,11 +27,13 @@ lint:
 test: runtime
     rm -f target/tmp/browser-test.txt
     cargo nextest run --workspace --locked
+    cd runtime && cargo test --locked --target x86_64-unknown-linux-musl --quiet
     cargo test --workspace --locked --doc --quiet
     @cat target/tmp/browser-test.txt 2>/dev/null || echo "the browser test did not run: it wrote no report"
 
 fmt:
     cargo fmt
+    cd runtime && cargo fmt
 
 # The runtime library of the native target, next to `asterion` in `target/debug` and `target/release`
 # (decision 0029). Needs the target `x86_64-unknown-linux-musl`, which `rust-toolchain.toml` lists.

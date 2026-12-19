@@ -6,8 +6,9 @@
 //! function as a value, gets itself, then handlers (zero if it has no effects), then its
 //! parameters.
 
-use asterion_core::{Effects, Evidence, Expr, ExprId, Ty, Used, VariableId};
+use asterion_core::{Effects, Evidence, Expr, ExprId, Handler, Return, Ty, Used, VariableId};
 
+use crate::lower::context::Context;
 use crate::lower::function::{Lowering, Valued};
 use crate::lower::types::{self, TypeScope};
 use crate::problem::{Feature, Lowered, Problem};
@@ -27,7 +28,7 @@ impl Lowering<'_, '_> {
         let Some(code) = self.context.code(used.function) else {
             return Err(Problem::NotYet(Feature::ForeignCode));
         };
-        let mut all = self.hidden_arguments(used, !code.type_parameters.is_empty())?;
+        let mut all = self.hidden_arguments(used, &code.type_parameters)?;
         if !types::effects_of(&code.body.effects)?.is_empty() {
             all.push(self.handlers_for(effects)?);
         }
@@ -99,9 +100,9 @@ impl Lowering<'_, '_> {
     }
 
     /// The arguments for the type parameters and the needs of a called function.
-    fn hidden_arguments(&mut self, used: &Used, has_types: bool) -> Lowered<Vec<LocalId>> {
+    fn hidden_arguments(&mut self, used: &Used, names: &[String]) -> Lowered<Vec<LocalId>> {
         let mut hidden = Vec::new();
-        if has_types {
+        if !names.is_empty() {
             let mut bits = Vec::new();
             for ty in &used.types {
                 bits.push(self.context.type_bit(ty, &self.scope)?);
@@ -179,7 +180,7 @@ impl Lowering<'_, '_> {
         let Some(code) = self.context.code(used.function) else {
             return Err(Problem::NotYet(Feature::ForeignCode));
         };
-        let hidden = self.hidden_arguments(used, !code.type_parameters.is_empty())?;
+        let hidden = self.hidden_arguments(used, &code.type_parameters)?;
         let adapter = self.context.adapter(used.function, hidden.len())?;
         if hidden.is_empty() {
             let object = self.context.static_closure(adapter)?;
@@ -217,7 +218,15 @@ impl Lowering<'_, '_> {
         let evidence = self.evidence.len();
         let body = self.body;
         let mut inner = Lowering::new(self.context, body);
-        let (all, result) = inner.closure_body(&scope, evidence, &free, parameters, value)?;
+        let (all, result) = inner.closure_body(
+            &scope,
+            evidence,
+            &ClosureCode {
+                free: &free,
+                parameters,
+                value,
+            },
+        )?;
         let (code, locals) = inner.finish();
         let function = Function {
             name: "closure".to_owned(),
@@ -244,10 +253,13 @@ impl Lowering<'_, '_> {
         &mut self,
         scope: &TypeScope,
         evidence: usize,
-        free: &[VariableId],
-        parameters: &[VariableId],
-        value: ExprId,
+        code: &ClosureCode<'_>,
     ) -> Lowered<(Vec<LocalId>, Ty)> {
+        let ClosureCode {
+            free,
+            parameters,
+            value,
+        } = *code;
         let itself = self.local("closure", Class::Object)?;
         let handlers = self.local("handlers", Class::Number)?;
         self.handlers = Some(handlers);
@@ -347,7 +359,7 @@ impl Lowering<'_, '_> {
         let mut all_types: Vec<Ty> = effect_types.to_vec();
         all_types.extend(own_types.iter().cloned());
         let ty = types::substitute(&declared.result, &names, &all_types);
-        self.context.check_operation(effect, operation)?;
+        Context::check_operation(effect, operation)?;
         let handlers = self.handlers_for(effects)?;
         let key = self.context.effect_key(effect)?;
         let key = self.assign("key", Ty::Unit, Value::Static(key))?;
@@ -369,17 +381,25 @@ impl Lowering<'_, '_> {
     }
 }
 
+/// The code of a closure: the variables from outside that it uses, its parameters, and its result.
+struct ClosureCode<'code> {
+    free: &'code [VariableId],
+    parameters: &'code [VariableId],
+    value: ExprId,
+}
+
 /// Adds the variables that an expression uses or changes to `found`.
 fn collect_variables(body: &asterion_core::Body, id: ExprId, found: &mut Vec<VariableId>) {
     let mut left = vec![id];
     while let Some(id) = left.pop() {
-        match &body.expressions[id] {
-            Expr::Variable(variable) => found.push(*variable),
-            Expr::Assign { variable, value } => {
-                found.push(*variable);
-                left.push(*value);
-            }
-            expression => left.extend(children(expression)),
+        let expression = &body.expressions[id];
+        if let Expr::Variable(variable) = expression {
+            found.push(*variable);
+        } else if let Expr::Assign { variable, value } = expression {
+            found.push(*variable);
+            left.push(*value);
+        } else {
+            left.extend(children(expression));
         }
     }
 }
@@ -400,10 +420,10 @@ fn children(expression: &Expr) -> Vec<ExprId> {
         }
         Expr::Match { value, arms } => {
             all.push(*value);
-            for arm in arms {
-                all.extend(arm.condition);
-                all.push(arm.value);
-            }
+            all.extend(
+                arms.iter()
+                    .flat_map(|arm| arm.condition.into_iter().chain([arm.value])),
+            );
         }
         Expr::Call { arguments, .. }
         | Expr::BuiltIn { arguments, .. }
@@ -412,10 +432,7 @@ fn children(expression: &Expr) -> Vec<ExprId> {
             function,
             arguments,
             ..
-        } => {
-            all.push(*function);
-            all.extend(arguments.iter().copied());
-        }
+        } => all.extend([*function].into_iter().chain(arguments.iter().copied())),
         Expr::Closure { value, .. }
         | Expr::Wrap { value, .. }
         | Expr::Element { value, .. }
@@ -445,13 +462,15 @@ fn children(expression: &Expr) -> Vec<ExprId> {
             handlers,
             value,
             on_return,
-        } => {
-            all.push(*value);
-            for handler in handlers {
-                all.extend(handler.clauses.iter().map(|clause| clause.value));
-            }
-            all.extend(on_return.iter().map(|on_return| on_return.value));
-        }
+        } => handled(handlers, *value, on_return.as_ref(), &mut all),
     }
     all
+}
+
+/// Adds the code of a `Handle`, its clauses, and its `return` clause to `all`.
+fn handled(handlers: &[Handler], value: ExprId, on_return: Option<&Return>, all: &mut Vec<ExprId>) {
+    all.push(value);
+    let clauses = handlers.iter().flat_map(|handler| handler.clauses.iter());
+    all.extend(clauses.map(|clause| clause.value));
+    all.extend(on_return.map(|on_return| on_return.value));
 }

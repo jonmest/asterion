@@ -1,5 +1,7 @@
 //! Text objects: their count, shape, length in bytes, and then the bytes in UTF-8.
 
+use std::fmt::Write;
+
 use asterion_abi::{COUNT, FIELDS, Kind, LENGTH, SHAPE, Shape};
 
 use crate::memory;
@@ -95,10 +97,41 @@ fn escaped(text: &str) -> String {
             '\\' => quoted.push_str("\\\\"),
             '$' if characters.peek() == Some(&'{') => quoted.push_str("\\$"),
             control if control.is_control() => {
-                quoted.push_str(&format!("\\u{{{:x}}}", u32::from(control)));
+                write!(quoted, "\\u{{{:x}}}", u32::from(control)).ok();
             }
             other => quoted.push(other),
         }
     }
     quoted
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{bytes, find, quote, quote_character, replace, string};
+    use crate::objects;
+
+    #[test]
+    fn text_is_quoted_as_it_is_written_in_code() {
+        assert_eq!(
+            quote("a\"b\\c\n${x}$y\u{1}"),
+            "\"a\\\"b\\\\c\\n\\${x}$y\\u{1}\""
+        );
+        assert_eq!(quote_character('\''), "'\\''");
+        assert_eq!(quote_character('"'), "'\"'");
+        assert_eq!(quote_character('\t'), "'\\t'");
+    }
+
+    #[test]
+    fn parts_are_found_and_replaced_from_the_left() {
+        assert_eq!(find(b"banana", b"an"), Some(1));
+        assert_eq!(find(b"banana", b""), Some(0));
+        assert_eq!(find(b"banana", b"x"), None);
+        let (text, part, by) = (super::new("aaa"), super::new("aa"), super::new("o"));
+        let replaced = replace(text, part, by);
+        assert_eq!(string(replaced), "oa");
+        assert_eq!(bytes(replaced).len(), 2);
+        for object in [text, part, by, replaced] {
+            objects::release(object);
+        }
+    }
 }

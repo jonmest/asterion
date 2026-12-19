@@ -11,6 +11,7 @@
 //!   value.
 
 use std::collections::BTreeSet;
+use std::mem;
 
 use crate::tree::{Block, Function, LabelId, LocalId, Program, Statement, Value};
 
@@ -37,7 +38,7 @@ fn add_to_function(function: &mut Function) {
         labels: Vec::new(),
         declared: BTreeSet::new(),
     };
-    let body = std::mem::take(&mut function.body);
+    let body = mem::take(&mut function.body);
     function.body = adder.block(body, None);
 }
 

@@ -28,12 +28,12 @@ pub fn lower(core: &CoreProgram) -> Result<Program, Problem> {
             if !main.failures.is_empty() {
                 return Err(Problem::NotYet(Feature::SystemEffect("Fail".to_owned())));
             }
-            let code = context
+            let main_code = context
                 .code(main.function)
                 .ok_or(Problem::Broken("no main"))?;
             let target = context.function(main.function)?;
             let result = context.signature(main.function)?.result.clone();
-            Some(entry(&mut context, target, &code.body, &result)?)
+            Some(entry(&mut context, target, &main_code.body, &result)?)
         }
         None => None,
     };
@@ -76,7 +76,11 @@ fn lower_function<'core>(
         lowering.evidence.push(evidence);
         parameters.push(evidence);
     }
-    let (parameters, locals, body) = lower_body(lowering, &function.body, parameters)?;
+    let Parts {
+        parameters,
+        locals,
+        body,
+    } = lower_body(lowering, &function.body, parameters)?;
     context.define(
         id,
         Function {
@@ -89,12 +93,19 @@ fn lower_function<'core>(
     )
 }
 
+/// The parameters, the locals, and the code of a lowered function.
+struct Parts {
+    parameters: Vec<LocalId>,
+    locals: Vec<Local>,
+    body: Block,
+}
+
 /// Lowers the handlers, parameters, and code of a function, after its hidden parameters.
 fn lower_body(
     mut lowering: Lowering<'_, '_>,
     body: &Body,
     mut parameters: Vec<LocalId>,
-) -> Lowered<(Vec<LocalId>, Vec<Local>, Block)> {
+) -> Lowered<Parts> {
     if !types::effects_of(&body.effects)?.is_empty() {
         let handlers = lowering.local("handlers", Class::Number)?;
         lowering.handlers = Some(handlers);
@@ -116,14 +127,22 @@ fn lower_body(
     let result = lowering.expression(body.value)?;
     lowering.emit(Statement::Return(result.local));
     let (code, locals) = lowering.finish();
-    Ok((parameters, locals, code))
+    Ok(Parts {
+        parameters,
+        locals,
+        body: code,
+    })
 }
 
 /// A test: its code as a function, and a function that the runtime library calls.
 fn lower_test<'core>(context: &mut Context<'core>, test: &'core CoreTest) -> Lowered<Test> {
     let id = context.reserve()?;
     let lowering = Lowering::new(context, &test.body);
-    let (parameters, locals, body) = lower_body(lowering, &test.body, Vec::new())?;
+    let Parts {
+        parameters,
+        locals,
+        body,
+    } = lower_body(lowering, &test.body, Vec::new())?;
     context.define(
         id,
         Function {

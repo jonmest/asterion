@@ -160,7 +160,7 @@ impl<'core> Context<'core> {
     }
 
     /// Checks that the system can handle an operation.
-    pub(crate) fn check_operation(&self, effect: &Ty, operation: &str) -> Lowered<()> {
+    pub(crate) fn check_operation(effect: &Ty, operation: &str) -> Lowered<()> {
         let Ty::Effect { name, .. } = effect else {
             return Err(Problem::Broken(
                 "an operation of something that is not an effect",
@@ -231,19 +231,18 @@ impl<'core> Context<'core> {
         };
         let names = ["closure", "handlers", "text", "done", "unit"];
         let locals = names.into_iter().map(local).collect();
-        let statements = match runtime {
-            Some(runtime) => vec![
+        let statements = if let Some(runtime) = runtime {
+            vec![
                 Statement::Let(LocalId(3), Value::Runtime(runtime, vec![LocalId(2)])),
                 Statement::Let(LocalId(4), Value::Number(0)),
                 Statement::Return(LocalId(4)),
-            ],
-            None => {
-                let message = self.text(&format!("not yet on the native target: {name}"))?;
-                vec![
-                    Statement::Let(LocalId(3), Value::Static(message)),
-                    Statement::Panic(LocalId(3)),
-                ]
-            }
+            ]
+        } else {
+            let message = self.text(&format!("not yet on the native target: {name}"))?;
+            vec![
+                Statement::Let(LocalId(3), Value::Static(message)),
+                Statement::Panic(LocalId(3)),
+            ]
         };
         self.define(
             id,

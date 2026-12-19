@@ -2,6 +2,8 @@
 //! table of the runtime library, the values outside of functions, the static objects, the tests,
 //! and the fixups (see `asterion-abi`, `image.rs`).
 
+use std::mem;
+
 use asterion_abi::{HEADER_SIZE, Header, PAGE, RuntimeFunction, TRAILER_SIZE, Trailer};
 use asterion_mir::{Program, Static};
 use cranelift_codegen::binemit::Reloc;
@@ -13,6 +15,7 @@ use cranelift_codegen::{Context, FinalizedRelocTarget};
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 
 use crate::function::{Translator, results, signature};
+use crate::image_statics::{self, Word};
 use crate::problem::{self, Made, Problem};
 use crate::symbols::Symbol;
 
@@ -190,24 +193,27 @@ impl Layout {
     fn resolve(&self, image: &mut Image, start: u64, reference: &Reference) -> Made<()> {
         let at = start + reference.offset;
         let target = self.place(reference.symbol)?.cast_signed() + reference.addend;
-        match reference.kind {
-            Reloc::X86PCRel4 | Reloc::X86CallPCRel4 | Reloc::X86CallPLTRel4 => {
-                let distance =
-                    i32::try_from(target - at.cast_signed()).map_err(problem::too_large)?;
-                image.put(at, &distance.to_le_bytes())
-            }
-            Reloc::Abs8 => image.address(at, target.cast_unsigned()),
-            other => Err(Problem::Relocation(format!("{other:?}"))),
+        let kind = reference.kind;
+        if matches!(
+            kind,
+            Reloc::X86PCRel4 | Reloc::X86CallPCRel4 | Reloc::X86CallPLTRel4
+        ) {
+            let distance = i32::try_from(target - at.cast_signed()).map_err(problem::too_large)?;
+            return image.put(at, &distance.to_le_bytes());
         }
+        if kind == Reloc::Abs8 {
+            return image.address(at, target.cast_unsigned());
+        }
+        Err(Problem::Relocation(format!("{kind:?}")))
     }
 
     fn write_static(&self, image: &mut Image, start: u64, object: &Static) -> Made<()> {
-        let words = crate::image_statics::words(object, |symbol| self.place(symbol))?;
+        let words = image_statics::words(object, |symbol| self.place(symbol))?;
         for (position, word) in words.into_iter().enumerate() {
             let at = start + 8 * count(position)?;
             match word {
-                crate::image_statics::Word::Plain(bytes) => image.put(at, &bytes)?,
-                crate::image_statics::Word::Address(place) => image.address(at, place)?,
+                Word::Plain(bytes) => image.put(at, &bytes)?,
+                Word::Address(place) => image.address(at, place)?,
             }
         }
         Ok(())
@@ -217,7 +223,7 @@ impl Layout {
         let fixups = image.bytes.len().next_multiple_of(8);
         image.bytes.resize(fixups, 0);
         let fixup_count = count(image.fixups.len())?;
-        for fixup in std::mem::take(&mut image.fixups) {
+        for fixup in mem::take(&mut image.fixups) {
             image.bytes.extend_from_slice(&fixup.to_le_bytes());
         }
         let entry = |function: Option<asterion_mir::FunctionId>| -> Made<u64> {
@@ -273,7 +279,7 @@ impl Image {
 }
 
 fn static_size(object: &Static) -> Made<u64> {
-    let words = crate::image_statics::words(object, |_| Ok(0))?;
+    let words = image_statics::words(object, |_| Ok(0))?;
     Ok(8 * count(words.len())?)
 }
 

@@ -27,23 +27,9 @@ impl Lowering<'_, '_> {
             Expr::Defer(_) => Err(Problem::NotYet(Feature::Defer)),
             Expr::Try { .. } => Err(Problem::NotYet(Feature::Try)),
             Expr::List { .. } => Err(Problem::NotYet(Feature::ListLiteral)),
-            Expr::Call {
-                used,
-                arguments,
-                effects,
-            } => self.call(used, arguments, effects),
-            Expr::Apply {
-                function,
-                arguments,
-                effects,
-            } => self.apply(*function, arguments, effects),
+            Expr::Call { .. } | Expr::Apply { .. } | Expr::Closure { .. } => self.calling(id),
             Expr::Function(used) => self.function_value(used),
             Expr::Value(item) => self.global(*item),
-            Expr::Closure {
-                parameters,
-                effects,
-                value,
-            } => self.closure(parameters, effects, *value),
             Expr::BuiltIn {
                 function,
                 arguments,
@@ -72,6 +58,37 @@ impl Lowering<'_, '_> {
             Expr::Text { ty, value } => self.text_of(ty, *value),
             Expr::Join(parts) => self.join(parts),
         }
+    }
+
+    /// Calls, and closures.
+    fn calling(&mut self, id: ExprId) -> Lowered<Valued> {
+        let body = self.body;
+        let expression = &body.expressions[id];
+        if let Expr::Call {
+            used,
+            arguments,
+            effects,
+        } = expression
+        {
+            return self.call(used, arguments, effects);
+        }
+        if let Expr::Apply {
+            function,
+            arguments,
+            effects,
+        } = expression
+        {
+            return self.apply(*function, arguments, effects);
+        }
+        if let Expr::Closure {
+            parameters,
+            effects,
+            value,
+        } = expression
+        {
+            return self.closure(parameters, effects, *value);
+        }
+        Err(Problem::Broken("a call that is not one"))
     }
 
     /// `break`, `continue`, `return`, and a panic, which never give a value.
@@ -305,6 +322,7 @@ impl Lowering<'_, '_> {
 }
 
 /// A way to leave code.
+#[derive(Debug, Clone, Copy)]
 enum Leaving {
     Break(LoopId),
     Continue(LoopId),

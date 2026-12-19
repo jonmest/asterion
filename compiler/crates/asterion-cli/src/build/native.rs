@@ -22,7 +22,7 @@ enum Purpose {
 
 /// Writes the executable of the program at `path` into `dist`, named after the package.
 pub(crate) fn build(path: &Path, library: &Library, err: &mut impl Write) -> io::Result<ExitCode> {
-    let Some((bytes, name)) = executable(path, library, Purpose::Main, err)? else {
+    let Some(Executable { bytes, name }) = executable(path, library, Purpose::Main, err)? else {
         return Ok(ExitCode::FAILURE);
     };
     let folder = if disk::is_folder(path) {
@@ -39,7 +39,7 @@ pub(crate) fn build(path: &Path, library: &Library, err: &mut impl Write) -> io:
 /// Runs the program at `path` with `arguments`, and ends with its exit code (PRG-05).
 pub(crate) fn run(path: &Path, arguments: &[String], err: &mut impl Write) -> io::Result<ExitCode> {
     let library = Library::new();
-    let Some((bytes, _)) = executable(path, &library, Purpose::Main, err)? else {
+    let Some(Executable { bytes, .. }) = executable(path, &library, Purpose::Main, err)? else {
         return Ok(ExitCode::FAILURE);
     };
     start(&bytes, arguments, Objects::Unchecked)
@@ -48,7 +48,7 @@ pub(crate) fn run(path: &Path, arguments: &[String], err: &mut impl Write) -> io
 /// Runs the tests of the program at `path`. The runtime library counts the objects, and a test
 /// that leaves one alive fails.
 pub(crate) fn test(path: &Path, library: &Library, err: &mut impl Write) -> io::Result<ExitCode> {
-    let Some((bytes, _)) = executable(path, library, Purpose::Tests, err)? else {
+    let Some(Executable { bytes, .. }) = executable(path, library, Purpose::Tests, err)? else {
         return Ok(ExitCode::FAILURE);
     };
     start(&bytes, &[], Objects::Checked)
@@ -77,13 +77,19 @@ fn start(bytes: &[u8], arguments: &[String], objects: Objects) -> io::Result<Exi
         .map_or(ExitCode::FAILURE, ExitCode::from))
 }
 
-/// The bytes of the executable and its name, or `None` after the problems were shown.
+/// An executable, and the name of its file.
+struct Executable {
+    bytes: Vec<u8>,
+    name: String,
+}
+
+/// The executable of a program, or `None` after the problems were shown.
 fn executable(
     path: &Path,
     library: &Library,
     purpose: Purpose,
     err: &mut impl Write,
-) -> io::Result<Option<(Vec<u8>, String)>> {
+) -> io::Result<Option<Executable>> {
     let compiled = match purpose {
         Purpose::Main => program::compile(path, library, err)?,
         Purpose::Tests => program::compile_tests(path, library, err)?,
@@ -110,7 +116,10 @@ fn executable(
         return Ok(None);
     };
     let bytes = asterion_codegen_native::executable(&start, &image);
-    Ok(Some((bytes, name.unwrap_or_else(|| "main".to_owned()))))
+    Ok(Some(Executable {
+        bytes,
+        name: name.unwrap_or_else(|| "main".to_owned()),
+    }))
 }
 
 /// The image of the compiled program, or `None` after its problem was shown.

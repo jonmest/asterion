@@ -6,7 +6,7 @@ use asterion_core::{
 use asterion_core::{Function as CoreFunction, Program as CoreProgram};
 use asterion_span::{ItemId, UnorderedMap};
 
-use crate::problem::{Lowered, Problem};
+use crate::problem::{Feature, Lowered, Problem};
 use crate::tree::{Function, FunctionId, GlobalId, Static, StaticId};
 
 /// The whole program while it is lowered.
@@ -140,12 +140,6 @@ impl<'core> Context<'core> {
         found.ok_or(Problem::Broken("an effect has no declaration"))
     }
 
-    /// A trait.
-    pub(crate) fn declared_trait(&self, id: ItemId) -> Lowered<&'core Trait> {
-        let found = self.traits.get(&id).copied();
-        found.ok_or(Problem::Broken("a trait does not exist"))
-    }
-
     /// An implementation.
     pub(crate) fn implementation(&self, id: ItemId) -> Lowered<&'core Implementation> {
         let found = self.implementations.get(&id).copied();
@@ -192,7 +186,7 @@ impl<'core> Context<'core> {
     }
 
     /// The fields of a record or a variant, and the position of the variant.
-    pub(crate) fn fields_of(&self, ty: &Ty, variant: Option<&str>) -> Lowered<Fields<'core>> {
+    pub(crate) fn fields_of(&self, ty: &Ty, variant: Option<&str>) -> Lowered<Layout<'core>> {
         let Ty::Named { id, arguments, .. } = ty else {
             return Err(Problem::Broken("fields of a type that has none"));
         };
@@ -215,7 +209,7 @@ impl<'core> Context<'core> {
             }
             (Definition::Sum(_), None) => return Err(Problem::Broken("a variant without a name")),
         };
-        Ok(Fields {
+        Ok(Layout {
             tag,
             fields,
             parameters: &declaration.type_parameters,
@@ -234,7 +228,7 @@ pub(crate) struct Adapter {
 }
 
 /// The fields of a record or a variant of a type.
-pub(crate) struct Fields<'core> {
+pub(crate) struct Layout<'core> {
     /// The position of the variant.
     pub(crate) tag: u16,
     /// The fields, in their order in memory.
@@ -245,7 +239,7 @@ pub(crate) struct Fields<'core> {
     pub(crate) arguments: Box<[Ty]>,
 }
 
-impl Fields<'_> {
+impl Layout<'_> {
     /// The position and type of a field.
     pub(crate) fn field(&self, name: &str) -> Lowered<(u32, Ty)> {
         let position = self.fields.iter().position(|field| field.name == name);
@@ -261,5 +255,5 @@ impl Fields<'_> {
 
 /// The error for a program that has more of something than fits.
 pub(crate) fn too_large() -> Problem {
-    Problem::NotYet(crate::problem::Feature::LargeObject)
+    Problem::NotYet(Feature::LargeObject)
 }
