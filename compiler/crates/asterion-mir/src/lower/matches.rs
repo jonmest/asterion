@@ -1,6 +1,6 @@
 //! Lowers `match`, and the patterns of `let` and of parameters.
 
-use asterion_core::{Arm, Definition, ExprId, Literal, Pattern, PatternId, Ty};
+use asterion_core::{Arm, Definition, ExprId, Literal, Pattern, PatternId, Ty, VariableId};
 
 use crate::lower::function::{Lowering, Valued};
 use crate::lower::types;
@@ -174,38 +174,123 @@ impl Lowering<'_, '_> {
         Ok(())
     }
 
-    /// `A | B`, whose alternatives name no values: the pattern fits if one of them does.
+    /// `A | B`: the pattern fits if one of the alternatives does. All of them have the same
+    /// variables: these are declared before the test, and the alternative that fits sets them.
     fn test_alternatives(
         &mut self,
         alternatives: &[PatternId],
         value: &Valued,
         fail: Option<LabelId>,
     ) -> Lowered<()> {
-        let Some(fail) = fail else {
-            return Ok(());
-        };
-        if alternatives
+        let named = alternatives
             .iter()
-            .any(|alternative| self.names_values(*alternative))
-        {
+            .any(|alternative| self.names_values(*alternative));
+        if !named && fail.is_none() {
+            return Ok(());
+        }
+        if named && fail.is_some() {
             return Err(Problem::NotYet(Feature::NamesInAlternatives));
         }
+        let mut variables = Vec::new();
+        if let Some(first) = alternatives.first() {
+            self.collect_variables(*first, &mut variables);
+        }
+        let mut shared = Vec::new();
+        for variable in &variables {
+            let declared = &self.body.variables[*variable];
+            let (name, ty) = (declared.name.clone(), declared.ty.clone());
+            let local = self.local_of(&name, &ty)?;
+            self.emit(Statement::Declare(local));
+            shared.push(local);
+        }
+        self.try_alternatives(alternatives, value, fail, &variables, &shared)?;
+        for (variable, local) in variables.iter().zip(shared) {
+            let declared = &self.body.variables[*variable];
+            if declared.is_mutable {
+                // A declared local is set once, so a variable that changes gets a copy.
+                let ty = declared.ty.clone();
+                let name = declared.name.clone();
+                let copy = self.assign(&name, ty, Value::Copy(local))?;
+                self.bind(*variable, copy.local);
+            } else {
+                self.bind(*variable, local);
+            }
+        }
+        Ok(())
+    }
+
+    /// Tries the alternatives in order, and leaves the block `fail` if none fits. Without a label
+    /// the checker has shown that one fits. The alternative that fits gives its values to the
+    /// declared locals only after all its tests passed, so that each is set once.
+    fn try_alternatives(
+        &mut self,
+        alternatives: &[PatternId],
+        value: &Valued,
+        fail: Option<LabelId>,
+        variables: &[VariableId],
+        shared: &[LocalId],
+    ) -> Lowered<()> {
         let fits = self.label();
         let (block, ()) = self.block(|this| {
             for alternative in alternatives {
                 let next = this.label();
                 let (tried, ()) = this.block(|this| {
                     this.test_pattern(*alternative, value, Some(next))?;
+                    for (variable, local) in variables.iter().zip(shared) {
+                        let own = this.variable(*variable)?;
+                        this.emit(Statement::Set(*local, own));
+                    }
                     this.emit(Statement::Break(fits));
                     Ok(())
                 })?;
                 this.emit(Statement::Labeled(next, tried));
             }
-            this.emit(Statement::Break(fail));
+            match fail {
+                Some(fail) => this.emit(Statement::Break(fail)),
+                None => {
+                    let message = this.context.text("no alternative of a pattern fits")?;
+                    let message = this.assign("message", Ty::String, Value::Static(message))?;
+                    this.emit(Statement::Panic(message.local));
+                }
+            }
             Ok(())
         })?;
         self.emit(Statement::Labeled(fits, block));
         Ok(())
+    }
+
+    /// The variables that a pattern gives values to.
+    fn collect_variables(&self, pattern: PatternId, found: &mut Vec<VariableId>) {
+        match &self.body.patterns[pattern] {
+            Pattern::Variable(variable, inner) => {
+                found.push(*variable);
+                if let Some(inner) = inner {
+                    self.collect_variables(*inner, found);
+                }
+            }
+            Pattern::Any | Pattern::Literal(_) => {}
+            Pattern::Tuple(parts) => {
+                for part in parts {
+                    self.collect_variables(*part, found);
+                }
+            }
+            Pattern::Or(parts) => {
+                if let Some(first) = parts.first() {
+                    self.collect_variables(*first, found);
+                }
+            }
+            Pattern::Array { elements, .. } => {
+                for part in elements {
+                    self.collect_variables(*part, found);
+                }
+            }
+            Pattern::Fields { fields, .. } => {
+                for field in fields {
+                    self.collect_variables(field.pattern, found);
+                }
+            }
+            Pattern::Wrapped(inner) => self.collect_variables(*inner, found),
+        }
     }
 
     /// Whether a pattern gives a value a name.

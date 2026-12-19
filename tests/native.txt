@@ -5,6 +5,7 @@
 effects/EFF_05_pure_by_default.ast
 expressions/EXP_02_blocks.ast
 expressions/EXP_03_order.ast
+expressions/EXP_04_let_patterns.ast
 expressions/EXP_06_shadowing.ast
 expressions/EXP_12_match.ast
 expressions/EXP_14_guards.ast
