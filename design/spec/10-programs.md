@@ -486,27 +486,46 @@ Each effect is in the module of the standard library with its name, such as `std
   ```
   `header` gives the first value of a header of the request, without regard to case. `deny` stops the call, and the caller gets status 403 with the reason, which `read` gives as `Denied(reason)`. A handler of the API that uses `Caller` is installed for each call inside `serve`, as in `remote.answer(api, request, fn(call) signed_in { serve(call) })`, so that the clauses of its operations reach the `Caller` of that request.
 
-- **[PRG-23]** **A call as a value:** A page whose `update` is pure (`examples/ui`) gives back the request that it wants sent, and the function that makes a message of the response. `remote.exchange` makes both from the code of one call:
+- **[PRG-23]** **A call as a value:** A page whose `update` is pure (`examples/ui`) gives back the request that it wants sent, and the function that makes a message of the response. `remote.exchange` makes both from the code of one call, and `ui.call` makes a command of them:
   ```ml
-  fn load(query: String) -> Cmd[Msg] {
-    let (request, answer) = remote.exchange(api(), through, fn() Notes.list(query), Listed)
-    ui.send(request, answer)
-  }
+  fn add(draft: NoteInput) -> Cmd[Msg] { ui.call(api(), Notes.through, fn() Notes.add(draft), Added) }
   ```
   ```ml
-  fn exchange[C: Encode, T, R, Msg](
+  pub type Problem[X] =
+    | OnTheWay(CallProblem)
+    | Refused(X)
+    deriving (Eq, Debug)
+  ```
+  ```ml
+  fn exchange[C: Encode, T, X, R, Msg](
     api: Api,
     through: kept fn(
       fn(C) -> Answer does (Fail[CallProblem], Fail[Sent[C]]),
-      fn() -> T does R,
-    ) -> T does (Fail[CallProblem], Fail[Sent[C]]),
-    body: kept fn() -> T does R,
-    message: kept fn(Result[T, CallProblem]) -> Msg,
+      fn() -> Result[T, X] does R,
+    ) -> Result[T, X] does (Fail[CallProblem], Fail[Sent[C]]),
+    body: kept fn() -> T does (Fail[X], R),
+    message: kept fn(Result[T, Problem[X]]) -> Msg,
   ) -> (Request, fn(Result[Response, HttpError]) -> Msg)
   ```
-  - `exchange` runs `body` under `through` until its first call, which it stops; that call becomes the request, with the address of the page. `answer` reads the response, and runs `body` once more, with the answer as the result of the call, so the message gets the result with the type of the operation. `body` is therefore a function without other effects that makes one call.
-  - A body that makes no call is a panic. If it makes a second call, the message gets `Unreadable`.
+  - `exchange` runs `body` under `through` until its first call, which it stops; that call becomes the request, with the address of the page. `answer` reads the response, and runs `body` once more, with the answer as the result of the call. `body` is therefore a function without other effects that makes one call.
+  - The message gets one `Result`: the result of the operation, or a `Problem[X]` of `std/remote`, which is `OnTheWay` with a `CallProblem`, or `Refused` with the failure that the operation declares. `exchange` catches that failure itself, so the body has no `try`. For an operation that declares no failure, the type of the message says `Problem[Never]`: the type of `message` decides `X`, and a `message` that leaves it open is an error where `X` cannot be decided. `Problem[X]` implements `Display` when `X` does, with the text of its part.
+  - A body that makes no call is a panic. If it makes a second call, the message gets `OnTheWay(Unreadable(reason))`.
   - A test compares `remote.call_of(api, request)` with the call that it expects, and gives `answer` a response that it made itself, without sending anything.
+  - `ui.call(api, through, body, message)` takes the same arguments as `exchange`, and gives the command that sends the request. A page that makes many calls of one API writes a function that fixes the first two, so that each call names only the operation and the message:
+    ```ml
+    fn call[T, X](
+      body: kept fn() -> T does (Notes, Fail[X]),
+      message: kept fn(Result[T, Problem[X]]) -> Msg,
+    ) -> Cmd[Msg] {
+      ui.call(notes_shared.api(), Notes.through, body, message)
+    }
+
+    fn add(draft: NoteInput) -> Cmd[Msg] { call(fn() Notes.add(draft), Added) }
+
+    fn load(query: String) -> Cmd[Msg] {
+      call(fn() Notes.list(query), fn(result) Listed(query, result))
+    }
+    ```
 
 - **[PRG-24]** **Values over time:** An operation of an API MAY give many values over time instead of one, as for a list that a page keeps live while the service changes it. Its result is then `Stream[T]` of `std/remote`. The service sends each value when it has it, and the caller reads the values as they come, all in one long response:
   ```ml
@@ -585,7 +604,7 @@ Each effect is in the module of the standard library with its name, such as `std
   - `remote.send` gives `Values` with the stream as soon as an answer opens one, without waiting for its body. `next` waits for the next value, and gives `None` once the service has ended the stream. It raises `Unreachable` when the connection breaks, and `Unreadable` for an event that is not a value of the stream, is longer than 1 MiB, or is cut by the end of the body. `close` ends the use of a stream before its end, so that the service sees the caller go away. Through `fn(call) serve(call)` in the same process, the values come from the channel of the service, encoded and decoded on the way. A stream is a connection or a channel, not a value, so neither `Stream` nor `Answer` implements `Eq`.
   - An operation that gives a stream does not declare `Fail`. What goes wrong before the first value is a `CallProblem`, and what goes wrong later ends the stream.
   - What cannot be derived, in addition to `[PRG-20]`: a `Stream` in the type of a parameter, a `Stream` inside another type, and an operation that gives a stream and declares `Fail`. `T` implements `Encode` and `Decode`, as the result of every operation does.
-  - A page whose `update` is pure (`[PRG-23]`) listens to a stream with `remote.listen(api, through, body, message)`, which gives the request for the stream that `body` asks for, and a function that makes a message of each `Event` that the page hears. `follow(request, each)` sends the request and gives `each` what it hears: `Answered` with the answer, then `Data` with the JSON of each value, then `End`, or `Broken` when the request fails or the connection breaks, or `Garbled` with the reason for an event that is longer than 1 MiB or is cut by the end of the body. The message gets a `Heard[T]`: `Opened` when the service took the call, so that the page loads what it shows from that moment on and misses no change; `Next(value)`; `Ended`; and `Lost(problem)` when the stream did not open or broke, or with `Unreadable` after `Garbled`.
+  - A page whose `update` is pure (`[PRG-23]`) listens to a stream with `remote.listen(api, through, body, message)`, which gives the request for the stream that `body` asks for, and a function that makes a message of each `Event` that the page hears. `follow(request, each)` sends the request and gives `each` what it hears: `Answered` with the answer, then `Data` with the JSON of each value, then `End`, or `Broken` when the request fails or the connection breaks, or `Garbled` with the reason for an event that is longer than 1 MiB or is cut by the end of the body. The message gets a `Heard[T]`: `Opened` when the service took the call, so that the page loads what it shows from that moment on and misses no change; `Next(value)`; `Ended`; and `Lost(problem)` when the stream did not open or broke, or with `Unreadable` after `Garbled`. `ui.listen(api, through, body, message)` of `examples/ui` takes the same arguments as `remote.listen`, and gives the subscription, as in `ui.listen(notes_shared.api(), Notes.through, fn() Notes.changes(), Live)`.
     ```ml
     fn listen[C: Encode, T, R, Msg](
       api: Api,

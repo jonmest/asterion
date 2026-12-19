@@ -1,12 +1,11 @@
 //! Tests of `update`: each message, the call that it asks for, and what the answer does. Nothing
 //! is sent; an answer is made by hand and given to the function that the command carries.
 
-import api with Problem
 import app with Editing, Model, Msg
 import notes_shared with NoteInput, NoteProblem, NotesCall, NoteView, Stats
 import std/http with HttpError, Request, Response
 import std/json
-import std/remote with CallProblem, Versioned
+import std/remote with CallProblem, Problem, Versioned
 import ui with Cmd
 
 fn note(id: i32, title: String, text: String) -> NoteView {
@@ -221,12 +220,12 @@ test "a delete that fails says why above the list" {
 }
 
 test "problems are told in words for people" {
-  assert(api.describe(Refused(NoTitle)) == "a note needs a title")
+  assert(app.describe(Refused(NoteProblem.NoTitle)) == "a note needs a title")
   assert(
-    api.describe(OnTheWay(Unreadable("x")))
+    app.on_the_way(Unreadable("x"))
       == "The notes service sent an answer that the page cannot read: x.",
   )
-  let problem: Problem = OnTheWay(CallProblem.Unreachable("`u`: down"))
-  assert(api.describe(problem) == "The notes service cannot be reached (`u`: down).")
-  assert(api.describe(OnTheWay(Denied("sign in first"))) == "sign in first")
+  let problem: Problem[NoteProblem] = OnTheWay(CallProblem.Unreachable("`u`: down"))
+  assert(app.describe(problem) == "The notes service cannot be reached (`u`: down).")
+  assert(app.on_the_way(Denied("sign in first")) == "sign in first")
 }

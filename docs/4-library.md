@@ -2064,6 +2064,16 @@ pub type CallProblem =
   deriving (Eq, Debug)
 // Traits: Eq, Display, Debug
 
+/// Why a call of a page gave no result: a problem on the way, or the failure `X` that the
+/// operation declares. For an operation that declares none, `X` is `Never` (PRG-23).
+pub type Problem[X] =
+  /// The call did not get through, or its answer could not be read.
+  | OnTheWay(CallProblem)
+  /// The service did not do what was asked, for the reason that the operation declares.
+  | Refused(X)
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+
 /// What the service knows about the caller of the call that it answers. `answer` handles it around
 /// each call, so the API itself says nothing about HTTP.
 pub effect Caller {
@@ -2187,18 +2197,19 @@ fn send[C: Encode](api: Api, address: String, call: C) -> Answer does Http, Fail
 
 /// The request for the one call that `body` makes, and the function that makes a message of its
 /// response, for a page whose `update` gives back requests as values. `through` is the handler of
-/// the API that turns an operation into a call.
+/// the API that turns an operation into a call. The message gets the result of the operation, or
+/// the problem on the way or the failure that the operation declares, as one `Problem[X]`.
 ///
 /// `body` runs once to find the call, which stops it, and once more with the answer, which gives
 /// its result. A body that makes no call is a panic; a second call gets `Unreadable`.
-fn exchange[C: Encode, T, R, Msg](
+fn exchange[C: Encode, T, X, R, Msg](
   api: Api,
   through: kept fn(
     fn(C) -> Answer does (Fail[CallProblem], Fail[Sent[C]]),
-    fn() -> T does R,
-  ) -> T does (Fail[CallProblem], Fail[Sent[C]]),
-  body: kept fn() -> T does R,
-  message: kept fn(Result[T, CallProblem]) -> Msg,
+    fn() -> Result[T, X] does R,
+  ) -> Result[T, X] does (Fail[CallProblem], Fail[Sent[C]]),
+  body: kept fn() -> T does (Fail[X], R),
+  message: kept fn(Result[T, Problem[X]]) -> Msg,
 ) -> (Request, fn(Result[Response, HttpError]) -> Msg)
 
 /// The request for the stream that `body` asks for, and the function that makes a message of each

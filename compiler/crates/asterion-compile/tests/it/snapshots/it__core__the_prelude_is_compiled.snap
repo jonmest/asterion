@@ -99,6 +99,8 @@ fn impl Eq for Bool.eq(#0 self: Bool, #1 other: Bool) Bool.equal(#0, #1)
 fn impl Eq for Char.eq(#0 self: Char, #1 other: Char) Char.equal(#0, #1)
 fn impl Eq for String.eq(#0 self: String, #1 other: String) String.equal(#0, #1)
 fn impl Eq for Unit.eq(#0 self: Unit, #1 other: Unit) Unit.equal(#0, #1)
+fn impl Eq for Never.eq(#0 self: Never, #1 other: Never) match #0 {
+}
 fn impl Display for i8.display(#0 self: i8) join(i8.text(#0))
 fn impl Display for i16.display(#0 self: i16) join(i16.text(#0))
 fn impl Display for i32.display(#0 self: i32) join(i32.text(#0))
@@ -3719,6 +3721,24 @@ fn impl Display for CallProblem.display(#0 self: CallProblem) match #0 {
   Refused{status: #5 status: u16, message: #6 message: String} => join("the service answered ", u16.text(#5), ": ", #6)
   Unreadable{_0: #7 reason: String} => join("the answer cannot be read: ", #7)
 }
+fn impl Eq for Problem[X].eq[X: Eq](#0 self: Problem[X], #1 other: Problem[X]) match #0 {
+  OnTheWay{_0: #2 left_0: CallProblem} => match #1 {
+    OnTheWay{_0: #3 right_0: CallProblem} => impl Eq for CallProblem.eq(#2, #3)
+    _ => false
+  }
+  Refused{_0: #4 left_0: X} => match #1 {
+    Refused{_0: #5 right_0: X} => eq[X] by {#0}(#4, #5)
+    _ => false
+  }
+}
+fn impl Debug for Problem[X].debug[X: Debug](#0 self: Problem[X]) match #0 {
+  OnTheWay{_0: #1 part_0: CallProblem} => join("OnTheWay(", impl Debug for CallProblem.debug(#1), ")")
+  Refused{_0: #2 part_0: X} => join("Refused(", debug[X] by {#0}(#2), ")")
+}
+fn impl Display for Problem[X].display[X: Display](#0 self: Problem[X]) match #0 {
+  OnTheWay{_0: #1 problem: CallProblem} => impl Display for CallProblem.display(#1)
+  Refused{_0: #2 reason: X} => display[X] by {#0}(#2)
+}
 fn Call.gives_stream[Self: Call](#0 self: Self) false
 fn reply[T: Encode](#0 value: T) Answer.Value { _0: encode[T] by {#0}(#0) }
 fn reply_failing[T: Encode, X: Encode, E](#0 body: fn() -> T does (E, Fail[X])) does E match try #1 handler: Fail[X] #0() with #1 {
@@ -4219,31 +4239,35 @@ fn send[C: Encode](#0 api: Api, #1 address: String, #2 call: C) does (Http, Fail
     Err{_0: #15 error: CallProblem} => perform Fail[CallProblem].raise(#15)
   }
 }
-fn exchange[C: Encode, T, R, Msg](#0 api: Api, #1 through: fn(fn(C) -> Answer does (Fail[CallProblem], Fail[Sent[C]]), fn() -> T does R) -> T does (Fail[CallProblem], Fail[Sent[C]]), #2 body: fn() -> T does R, #3 message: fn(Result[T, CallProblem]) -> Msg) {
-  let #7 found: Result[Result[T, CallProblem], Sent[C]] = try #4 handler: Fail[Sent[C]] try #5 handler: Fail[CallProblem] #1(fn(#6 call: C) does (Fail[CallProblem], Fail[Sent[C]]) perform Fail[Sent[C]].raise(Sent[C] { call: #6 }), #2) with #5, #4
-  let #9 call: C = match #7 {
-    Err{_0: #8 sent: Sent[C]} => #8.call
+fn exchange[C: Encode, T, X, R, Msg](#0 api: Api, #1 through: fn(fn(C) -> Answer does (Fail[CallProblem], Fail[Sent[C]]), fn() -> Result[T, X] does R) -> Result[T, X] does (Fail[CallProblem], Fail[Sent[C]]), #2 body: fn() -> T does (R, Fail[X]), #3 message: fn(Result[T, Problem[X]]) -> Msg) {
+  let #5 caught: fn() -> Result[T, X] does R = fn() does R try #4 handler: Fail[X] #2() with #4
+  let #9 found: Result[Result[Result[T, X], CallProblem], Sent[C]] = try #6 handler: Fail[Sent[C]] try #7 handler: Fail[CallProblem] #1(fn(#8 call: C) does (Fail[CallProblem], Fail[Sent[C]]) perform Fail[Sent[C]].raise(Sent[C] { call: #8 }), #5) with #7, #6
+  let #11 call: C = match #9 {
+    Err{_0: #10 sent: Sent[C]} => #10.call
     Ok{_0: _} => panic("the body of `exchange` makes no call")
   }
-  let #19 answered: fn(Result[Response, HttpError]) -> Msg = fn(#10 response: Result[Response, HttpError]) match read(#0, #10) {
-    Err{_0: #11 problem: CallProblem} => #3(Result[T, CallProblem].Err { _0: #11 })
-    Ok{_0: #12 answer: Answer} => {
-      let mut #13 calls: i32 = 0i32
-      let #17 replayed: Result[Result[T, CallProblem], Sent[C]] = try #14 handler: Fail[Sent[C]] try #15 handler: Fail[CallProblem] #1(fn(#16 value: C) does (Fail[CallProblem], Fail[Sent[C]]) {
-        #13 = i32.add(#13, 1i32)
-        match i32.greater(#13, 1i32) {
+  let #20 answered: fn(Result[Response, HttpError]) -> Msg = fn(#12 response: Result[Response, HttpError]) match read(#0, #12) {
+    Err{_0: #13 problem: CallProblem} => #3(Result[T, Problem[X]].Err { _0: Problem[X].OnTheWay { _0: #13 } })
+    Ok{_0: #14 answer: Answer} => {
+      let mut #15 calls: i32 = 0i32
+      let #19 replayed: Result[Result[Result[T, X], CallProblem], Sent[C]] = try #16 handler: Fail[Sent[C]] try #17 handler: Fail[CallProblem] #1(fn(#18 value: C) does (Fail[CallProblem], Fail[Sent[C]]) {
+        #15 = i32.add(#15, 1i32)
+        match i32.greater(#15, 1i32) {
           true => perform Fail[CallProblem].raise(CallProblem.Unreadable { _0: "the body of `exchange` made a second call" })
           false => ()
         }
-        #12
-      }, #2) with #15, #14
-      match #17 {
-        Ok{_0: #18 result: Result[T, CallProblem]} => #3(#18)
-        Err{_0: _} => #3(Result[T, CallProblem].Err { _0: CallProblem.Unreadable { _0: "the body of `exchange` made a second call" } })
-      }
+        #14
+      }, #5) with #17, #16
+      #3(flat[T, X, C](#19))
     }
   }
-  (request[C] by {#0}(#0, "", #9), #19)
+  (request[C] by {#0}(#0, "", #11), #20)
+}
+fn flat[T, X, C](#0 replayed: Result[Result[Result[T, X], CallProblem], Sent[C]]) match #0 {
+  Ok{_0: Ok{_0: Ok{_0: #1 value: T}}} => Result[T, Problem[X]].Ok { _0: #1 }
+  Ok{_0: Ok{_0: Err{_0: #2 reason: X}}} => Result[T, Problem[X]].Err { _0: Problem[X].Refused { _0: #2 } }
+  Ok{_0: Err{_0: #3 problem: CallProblem}} => Result[T, Problem[X]].Err { _0: Problem[X].OnTheWay { _0: #3 } }
+  Err{_0: _} => Result[T, Problem[X]].Err { _0: Problem[X].OnTheWay { _0: CallProblem.Unreadable { _0: "the body of `exchange` made a second call" } } }
 }
 fn listen[C: Encode, T, R, Msg](#0 api: Api, #1 through: fn(fn(C) -> Answer does (Fail[CallProblem], Fail[Sent[C]]), fn() -> Stream[T] does R) -> Stream[T] does (Fail[CallProblem], Fail[Sent[C]]), #2 body: fn() -> Stream[T] does R, #3 message: fn(Heard[T]) -> Msg) {
   let #7 found: Result[Result[Stream[T], CallProblem], Sent[C]] = try #4 handler: Fail[Sent[C]] try #5 handler: Fail[CallProblem] #1(fn(#6 call: C) does (Fail[CallProblem], Fail[Sent[C]]) perform Fail[Sent[C]].raise(Sent[C] { call: #6 }), #2) with #5, #4
@@ -7173,6 +7197,9 @@ impl Eq for String {
 impl Eq for Unit {
   eq = impl Eq for Unit.eq
 }
+impl Eq for Never {
+  eq = impl Eq for Never.eq
+}
 impl Display for i8 {
   display = impl Display for i8.display
 }
@@ -7879,6 +7906,15 @@ impl Debug for CallProblem {
 }
 impl Display for CallProblem {
   display = impl Display for CallProblem.display
+}
+impl Eq for Problem[X][X: Eq] {
+  eq = impl Eq for Problem[X].eq[X] by {#0}
+}
+impl Debug for Problem[X][X: Debug] {
+  debug = impl Debug for Problem[X].debug[X] by {#0}
+}
+impl Display for Problem[X][X: Display] {
+  display = impl Display for Problem[X].display[X] by {#0}
 }
 impl Eq for Versioned[T][T: Eq] {
   eq = impl Eq for Versioned[T].eq[T] by {#0}

@@ -42,3 +42,9 @@ test "a failure is a Never value" {
     Err(message) => assert(message == "boom")
   }
 }
+
+test "a type with Never inside compares and shows its other values" {
+  let none: Result[i32, Never] = Ok(3)
+  assert(none == Ok(3) && none != Ok(4))
+  assert(none.debug() == "Ok(3)")
+}

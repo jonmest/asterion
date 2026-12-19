@@ -164,6 +164,7 @@ impl Eq for Bool { fn eq(self, other: Self) -> Bool { self == other } }
 impl Eq for Char { fn eq(self, other: Self) -> Bool { self == other } }
 impl Eq for String { fn eq(self, other: Self) -> Bool { self == other } }
 impl Eq for Unit { fn eq(self, other: Self) -> Bool { self == other } }
+impl Eq for Never { fn eq(self, other: Self) -> Bool { match self {} } }
 
 impl Display for i8 { fn display(self) -> String { "${self}" } }
 impl Display for i16 { fn display(self) -> String { "${self}" } }

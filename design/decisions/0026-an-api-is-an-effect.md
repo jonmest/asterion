@@ -52,12 +52,33 @@ It reads well, but `Cmd` would need a new variant and a row for its effects, and
 ```ml
 fn load(model: Model) -> Cmd[Msg] {
   let query = model.query
-  api.call(fn() Notes.list(query), fn(result) Listed(query, api.only(result)))
+  call(fn() Notes.list(query), fn(result) Listed(query, result))
 }
 ```
-`api.call` is three lines of the page around `remote.exchange` and `ui.send`. `ui` is unchanged, and a test compares the call: `call_of(cmd) == List { query: "" }`. Running the code twice is safe because it is a function that only makes the call. A body that makes no call is a panic, and a second call gets `Unreadable`.
+`call` is five lines of the page around `ui.call`, which is `remote.exchange` with the request in a command (see "The call site" below). A test compares the call: `call_of(cmd) == List { query: "" }`. Running the code twice is safe because it is a function that only makes the call. A body that makes no call is a panic, and a second call gets `Unreadable`.
 
 Code that is not a page, such as a program that calls a service or a test, uses `through` directly: `Notes.through(fn(call) remote.send(api, address, call), work)`. A problem on the way then ends the code under `through`, as a failed connection would.
+
+### The call site (proposed, added after review)
+A review of the design named the call site of the page as its weakest part. It was
+```ml
+api.call(fn() try Notes.add(draft), fn(result) Added(api.either(result)))
+api.call(fn() Notes.list(query), fn(result) Listed(query, api.only(result)))
+```
+with a thunk, a callback, a `Result` inside a `Result`, `try`, `either`, and `only`, and every page wrote its own module for them (`api.ast` of `examples/notes_web`, 64 lines: `Problem`, `describe`, `call`, `listen`, `either`, `only`). Now it is
+```ml
+call(fn() Notes.add(model.draft), Added)
+call(fn() Notes.list(query), fn(result) Listed(query, result))
+```
+and `api.ast` is gone. What was decided:
+- **One problem type, in the library.** `std/remote` has `Problem[X] = OnTheWay(CallProblem) | Refused(X)`, and `exchange` catches the failure `Fail[X]` of the operation itself, so the message gets `Result[T, Problem[X]]` and nobody writes `try`, `either`, or `only`. `exchange` changed instead of getting a second function beside it: every page wants the flat form, and one way to make a call is enough.
+- **One function for both kinds of operation.** The body has the row `(Fail[X], R)`. A body that cannot fail has no `Fail` there, and `[EFF-09]` lets it in; the type of `message` then decides `X`, which is `Never` in the message of the page, as `Counted(Result[Versioned[Stats], Problem[Never]])`. That says honestly that the service cannot refuse, and needs no second name such as `call_failing`. A `message` that leaves `X` open, such as a function generic over it, is an error where `X` cannot be decided; no page needs one. For it, `Never` implements `Eq` now, as it already implemented `Display` and `Debug` (`[TYP-04]`), so a message with `Problem[Never]` derives `Eq`.
+- **Where the helper lives: `ui.call(api, through, body, message)`, and one function in the page.** `std/remote` cannot know `ui`, so `ui.call` and `ui.listen` put what `exchange` and `listen` give into a `Cmd` and a `Sub`, and a page writes one function of five lines that fixes `api` and `through` for its API. The other way, a bundle of `api` and `through` that `deriving (Remote)` writes, as `ui.call(Notes.remote, ...)`, cannot be a value: `through` is generic over the result and the row of its body, and a field of a record holds one type, so a bundle would fix the result of one operation. It can be functions: `deriving (Remote)` could write `Notes.exchange(body, message)` and `Notes.listen(body, message)` around `remote.exchange(api(), Notes.through, ...)`, if it takes the convention that the function `api` of the module of the effect is the one, which a service needs anyway. That removes the function of the page as well, for about 60 lines in `derive/remote.rs`, a message for a module without `api`, and a rule. It is left for later: the page's function is five lines, written once, and the convention ties `deriving` to a name that a person writes.
+- **The texts.** `Problem[X]` implements `Display` when `X` does, with the plain texts of `CallProblem` and of `X`. The page keeps its own words in `describe` and `on_the_way` of `app.ast`, as "Load the page again to use it" for `OtherVersion`, which its tests pin; a page that does not care uses `Display`. A `Lost` of a stream has a `CallProblem`, so `on_the_way` takes one, and the page tells `OtherVersion` apart with one pattern.
+- **No labels.** The language has labelled arguments (`[EXP-08]`), and `call(body: fn() Notes.add(draft), message: Added)` works, but the call reads well without them: the operation comes first and the message after it.
+- **No helper for each action.** With `call`, each call is one line in `update`; a function such as `add(draft)` around it would be one more name for the same line. `load` and `count` stay, because several messages use them.
+- **The versions of a live value stay as they are.** `remote.loaded`, `changed`, and `is_current` are what the page decides about the order of answers and changes, and the page applies the changes with its own `apply`, so a helper that pairs "load" and "changes" would need that function and the list as arguments and would hide only two `match` arms.
+- **Tests.** Every test of `notes_web`, `notes_api`, and `ui` keeps its assertions. The page's tests still compare calls as data and run the whole loop against the service in one process.
 
 ## The wire
 - **One request for each call:** `POST <path>/<operation>`, such as `POST /api/notes/list`, with the arguments as a JSON object by the names of the parameters: `{"query":"tea"}`. The operation's name is the variant's name in lower case with `_` between words. The result is the JSON of the value. So it works with `curl`, and each operation has its own line in the log of the service.
@@ -120,7 +141,7 @@ The difference from tRPC, server functions, gRPC, and generators of OpenAPI: one
 ## What it costs
 - The operation's name is a variant, so code that is not written by `deriving (Remote)` may have to name the type of the variant, as a test does with `NotesCall.Stats` next to the record `Stats`.
 - An effect in the shared package with the same name as a type of the page clashes. In the copy of the page, the type `Notes` of the model became `NoteList`.
-- A result of an operation that can fail is a `Result` inside the `Result` of the call, in a page message. The page has a function `either` that makes one `Result` with both kinds of problems.
+- A result of an operation that can fail was a `Result` inside the `Result` of the call, in a page message, and each page had a function `either` that made one `Result` of them. Now `exchange` makes it, with `Problem[X]` (proposed, after review; see "The call site").
 - The code of `exchange` runs twice. It is cheap, but code that only reads a value in the second run sees the answer; there is nothing else for it to do.
 - The type of the calls derives `Eq` and `Debug`, so that a test can compare calls, and every type of a parameter needs them as well.
 - A type without `deriving` that a call sends gets one message for each trait that it lacks, at the same place, up to four.
@@ -164,6 +185,7 @@ What it costs:
 ## What is left for later
 - **Time limits, request IDs, retries, logs of all calls, and `Secret[T]`** (`RMT-04`, `RMT-05`, `RMT-09` to `RMT-11`). A `send` can add a time limit with `async.timeout`, and the service can log in its route; nothing more is decided.
 - **`GET` for operations that only read** (see "The wire").
+- **Calls of a page without a function of the page** (proposed, after review): `deriving (Remote)` writes `Notes.exchange` and `Notes.listen` with the `api` of the module, and `ui` takes what they give, so that a page needs no function of its own for its calls (see "The call site").
 - **One connection for the streams of a page and its tabs** (proposed, after review). Two ways, both larger than the rule that says the limit: (a) the page opens one stream for each API, and the derived code sends the values of several operations over it, each event with the name of its operation and of the subscription, and asks the service to add and drop subscriptions with ordinary calls. It needs a second kind of call (subscribe to this, on that connection), and the service must keep the subscriptions of a connection. (b) The tabs of one page share one stream: one tab listens, and hands what it hears to the others with a `BroadcastChannel`; when it closes, another one takes over. It needs foreign code in `ui` for the channel and for choosing the tab, and the tabs must agree on the version of the API. Serving the page over HTTP/2, which a proxy in front of the service can do, removes the limit without either.
 - **A name for `Stream`** (open). It reads well in an effect, `fn changes() -> Stream[Change]`, and the other names are worse: `Values[T]` is the name of a variant of `Answer`, `Feed[T]` and `Updates[T]` say more than it is. Its cost is that `std/http` has a `Stream` too, so a file that uses both imports one by its module. Recommended: keep the name.
 

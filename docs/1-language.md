@@ -581,12 +581,12 @@ test "the button is there while there are fewer than three names" {
 
 `ui.run_page(model, first, update, view)` shows such a view in the browser and gives each message of the page to `update`. A view may have any number of elements and texts at the top: they are the content of the page. `tree.tree` puts them into a `div` when there is not exactly one, and `tree.nodes` gives them as they are. For forms, lists, and buttons, a view can instead say what is there with `Ui` of `ui/intent`, such as `intent.section("New note") { intent.field("Title", model.title, Msg.Title) }`. That is intent only: how it looks is decided by a **design**, a handler of `Ui` that emits elements, such as `plain.design { view(model) }` or `compact.design { view(model) }`. A test is a handler too. `tree.tree` collects the elements into a value that the test compares or clicks, and `markup.markup` writes them as HTML text, so a test needs no browser. `examples/notes_web/src/view_test.ast` does this for a whole page.
 
-A page and its service talk through an effect. A package that both depend on declares what the page can ask, and `deriving (Remote)` writes what carries each operation over HTTP with JSON: the type `NotesCall`, `Notes.through`, which turns each operation of the page into a request, and `Notes.serve`, which turns a request back into the operation for the service. Only `api`, the path and a version that a person changes when an older page can no longer use the effect, is written by hand. The service handles `Notes` with its real code, and `remote.answer` gives each request to it. The page gets a request and a function for its answer from `remote.exchange`, which `ui.send` makes a command of. In one file, with a test that runs the page's calls against the service's code in one process, without a network:
+A page and its service talk through an effect. A package that both depend on declares what the page can ask, and `deriving (Remote)` writes what carries each operation over HTTP with JSON: the type `NotesCall`, `Notes.through`, which turns each operation of the page into a request, and `Notes.serve`, which turns a request back into the operation for the service. Only `api`, the path and a version that a person changes when an older page can no longer use the effect, is written by hand. The service handles `Notes` with its real code, and `remote.answer` gives each request to it. The page gets a request and a function for its answer from `remote.exchange`, and the message gets the result of the operation or a `Problem` that says what went wrong. In one file, with a test that runs the page's calls against the service's code in one process, without a network:
 
 <!-- file: tests/conformance/programs/PRG_20_a_page_and_its_service.ast -->
 ```ml
 import std/http with HttpError, Request, Response
-import std/remote with Api, CallProblem
+import std/remote with Api, Problem
 
 /// What the page can ask of the service, in the package that both use.
 pub effect Notes {
@@ -611,8 +611,8 @@ fn route(request: Request) -> Response does Notes {
 
 /// The page: the request for a call, and the message that its answer becomes.
 type Msg =
-  | Listed(Result[Array[String], CallProblem])
-  | Added(Result[Result[Unit, String], CallProblem])
+  | Listed(Result[Array[String], Problem[Never]])
+  | Added(Result[Unit, Problem[String]])
   deriving (Eq, Debug)
 
 fn load(query: String) -> (Request, fn(Result[Response, HttpError]) -> Msg) {
@@ -623,12 +623,31 @@ test "the page's calls are answered by the service's code in this process" {
   let (request, answer) = load("t")
   let response = stored(["tea", "cake", "toast"]) { route(request) }
   assert(answer(Ok(response)) == Listed(Ok(["tea", "toast"])))
-  let (request, answer) = remote.exchange(api(), Notes.through, fn() try Notes.add(""), Added)
-  assert(answer(Ok(stored([]) { route(request) })) == Added(Ok(Err("a note needs a title"))))
+  let (request, answer) = remote.exchange(api(), Notes.through, fn() Notes.add(""), Added)
+  assert(answer(Ok(stored([]) { route(request) })) == Added(Err(Refused("a note needs a title"))))
 }
 ```
 
-A failure that the operation declares, as `Fail[String]` of `add`, reaches the page as the result of that one call. A problem on the way, as a service that cannot be reached or one of another version, is a `CallProblem`. `examples/notes_shared`, `notes_web`, and `notes_api` are a whole page and service written this way: the shared package declares `Notes` and `api`, the page performs `Notes` and its tests compare the calls, and the service handles `Notes` with the stored notes. Everything else that the service answers is an ordinary route beside `remote.answer`, which gives `None` for a path that is not the API's. `GET /import?url=...` is one: it is not a call of the page, and it reads a list from a server that need not be written in Asterion, with `http.get` and a hand-written decoding, as `examples/web_server` and `examples/fetch_all` also show without `std/remote`. From the root of the repository, to run the example and open the page:
+A failure that the operation declares, as `Fail[String]` of `add`, reaches the page as `Refused` with the failure of that one call. A problem on the way, as a service that cannot be reached or one of another version, is `OnTheWay` with a `CallProblem`. Both are a `Problem` of `std/remote`, so the message has one `Result`, and the body of the call needs no `try`. For an operation that cannot fail, as `list`, the message says `Problem[Never]`.
+
+In a page of `ui`, `ui.call` takes the same arguments as `remote.exchange` and gives the command. The page writes one small function that names its API, so that each call is one line, `call(fn() Notes.add(model.draft), Added)`. From `examples/notes_web/src/app.ast`:
+
+```ml
+fn call[T, X](
+  body: kept fn() -> T does (Notes, Fail[X]),
+  message: kept fn(Result[T, Problem[X]]) -> Msg,
+) -> Cmd[Msg] {
+  ui.call(notes_shared.api(), Notes.through, body, message)
+}
+
+/// Asks for the list for the current query. The stats are loaded when it comes.
+fn load(model: Model) -> Cmd[Msg] {
+  let query = model.query
+  call(fn() Notes.list(query), fn(result) Listed(query, result))
+}
+```
+
+The page tells a `Problem` in its own words, as "Load the page again" for `OtherVersion`; `Problem` also implements `Display`, with plain texts such as "the service cannot be reached: ...". `examples/notes_shared`, `notes_web`, and `notes_api` are a whole page and service written this way: the shared package declares `Notes` and `api`, the page performs `Notes` and its tests compare the calls, and the service handles `Notes` with the stored notes. Everything else that the service answers is an ordinary route beside `remote.answer`, which gives `None` for a path that is not the API's. `GET /import?url=...` is one: it is not a call of the page, and it reads a list from a server that need not be written in Asterion, with `http.get` and a hand-written decoding, as `examples/web_server` and `examples/fetch_all` also show without `std/remote`. From the root of the repository, to run the example and open the page:
 
 ```sh
 asterion build examples/notes_web
@@ -675,7 +694,7 @@ The page says which streams it wants as a value, from its model, and `ui.run_pag
 ```ml
 pub fn subscriptions(model: Model) -> Array[Sub[Msg]] {
   match model.updates {
-    On => [api.listen(fn() Notes.changes(), Live)]
+    On => [ui.listen(notes_shared.api(), Notes.through, fn() Notes.changes(), Live)]
     Paused(_) | Off(_) => []
   }
 }

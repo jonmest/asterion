@@ -15,7 +15,7 @@ fn shown(event: Event) -> String {
   }
 }
 
-fn sub(url: String) -> Sub[String] { lib.listen(http.request(Post, url), shown) }
+fn sub(url: String) -> Sub[String] { Sub { request: http.request(Post, url), heard: shown } }
 
 fn urls(requests: Array[Request]) -> Array[String] { requests.map(fn(request) request.url) }
 
@@ -33,12 +33,13 @@ test "the runner starts what the model asks for, and stops what it no longer ask
 
 test "a subscription with the same request is the same stream, whatever its function" {
   let open = [http.request(Post, "/a")]
-  let other = lib.listen(http.request(Post, "/a"), fn(_) "another message")
+  let other = Sub { request: http.request(Post, "/a"), heard: fn(_) "another message" }
   let (stop, start) = lib.compare(open, [other])
   assert(urls(stop).is_empty() && sub_urls(start).is_empty())
   let (_, twice) = lib.compare([], [sub("/a"), other])
   assert(sub_urls(twice) == ["/a"])
-  let changed = lib.listen(http.request(Post, "/a").with_text("{\"query\":\"tea\"}"), shown)
+  let changed =
+    Sub { request: http.request(Post, "/a").with_text("{\"query\":\"tea\"}"), heard: shown }
   let (stop, start) = lib.compare(open, [changed])
   assert(urls(stop) == ["/a"] && sub_urls(start) == ["/a"])
 }

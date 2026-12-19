@@ -9,7 +9,8 @@ import std/async with Async, Channel, Scope
 import std/clock with Duration
 import std/foreign with IO
 import std/http with Http, HttpError, Request, Response
-import std/remote with Event
+import std/json with Encode
+import std/remote with Answer, Api, CallProblem, Event, Heard, Problem, Sent, Stream
 import html with Html
 import page with Page
 import tree
@@ -28,7 +29,34 @@ pub type Sub[Msg] = { request: Request, heard: fn(Event) -> Msg }
 
 pub fn none[Msg]() -> Cmd[Msg] { Nothing }
 
-pub fn listen[Msg](request: Request, heard: kept fn(Event) -> Msg) -> Sub[Msg] {
+/// The command that makes the one call of an API that `body` makes, and sends the message that
+/// `message` makes of its result, as `remote.exchange` gives them. `api` and `through` are those of
+/// the API, such as `notes_shared.api()` and `Notes.through`.
+pub fn call[C: Encode, T, X, R, Msg](
+  api: Api,
+  through: kept fn(
+    fn(C) -> Answer does (Fail[CallProblem], Fail[Sent[C]]),
+    fn() -> Result[T, X] does R,
+  ) -> Result[T, X] does (Fail[CallProblem], Fail[Sent[C]]),
+  body: kept fn() -> T does (Fail[X], R),
+  message: kept fn(Result[T, Problem[X]]) -> Msg,
+) -> Cmd[Msg] {
+  let (request, answer) = remote.exchange(api, through, body, message)
+  Send { request, answer }
+}
+
+/// The subscription to the stream of an API that `body` asks for, with the message that `message`
+/// makes of each thing that the page hears on it, as `remote.listen` gives them.
+pub fn listen[C: Encode, T, R, Msg](
+  api: Api,
+  through: kept fn(
+    fn(C) -> Answer does (Fail[CallProblem], Fail[Sent[C]]),
+    fn() -> Stream[T] does R,
+  ) -> Stream[T] does (Fail[CallProblem], Fail[Sent[C]]),
+  body: kept fn() -> Stream[T] does R,
+  message: kept fn(Heard[T]) -> Msg,
+) -> Sub[Msg] {
+  let (request, heard) = remote.listen(api, through, body, message)
   Sub { request, heard }
 }
 
