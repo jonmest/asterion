@@ -181,14 +181,15 @@ pub(super) fn function(p: &mut Parser<'_>, function: Marker, body: Body) {
         types::ty(p);
     }
     types::optional_row(p, types::Effects::Listed);
-    if body == Body::Required || p.continues_with(SyntaxKind::LBrace) {
+    let has_body = p.continues_with(SyntaxKind::LBrace) || p.continues_with(SyntaxKind::Eq);
+    if body == Body::Required || has_body {
         if body == Body::Forbidden {
             p.error(
                 SpecRule::GRM_21,
                 "a function that is only declared here has no body",
             );
         }
-        statements::block(p);
+        statements::function_body(p);
     }
     function.complete(p, SyntaxKind::Fn);
 }
@@ -494,6 +495,6 @@ fn constant(p: &mut Parser<'_>, item: Marker) {
 fn test(p: &mut Parser<'_>, item: Marker) {
     p.bump();
     atoms::expect_string(p);
-    statements::block(p);
+    statements::test_body(p);
     item.complete(p, SyntaxKind::Test);
 }

@@ -36,9 +36,9 @@ fn written[Msg](attribute: Attribute[Msg]) -> String {
   }
 }
 
-fn top_of(stack: Array[Open]) -> Option[Open] { stack.last() }
+fn top_of(stack: Array[Open]) -> Option[Open] = stack.last()
 
-fn without_top(stack: Array[Open]) -> Array[Open] { stack.take(stack.len() - 1) }
+fn without_top(stack: Array[Open]) -> Array[Open] = stack.take(stack.len() - 1)
 
 /// The HTML text of what `body` emits.
 pub fn markup[Msg, E](body: fn() -> Unit does (Page[Msg], E)) -> String does E {

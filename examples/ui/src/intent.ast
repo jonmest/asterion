@@ -121,4 +121,4 @@ pub fn problem[Msg](message: String) -> Unit does Ui[Msg] { Ui.show(Problem(mess
 
 /// The name of a field with `label`, for its attribute `name` and for tests: `"New title"` gives
 /// `"new-title"`.
-pub fn name_of(label: String) -> String { label.to_lower().replace(" ", "-") }
+pub fn name_of(label: String) -> String = label.to_lower().replace(" ", "-")

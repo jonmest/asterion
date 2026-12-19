@@ -23,7 +23,7 @@ declaration = [ visibility ] ( function | type_decl | trait | effect | constant 
             | impl | extern | test ;
 visibility  = "pub" [ "(" "pkg" ")" ] ;
 
-function    = signature block ;
+function    = signature ( block | "=" expr ) ;
 signature   = "fn" lower [ generics ] "(" list(param) ")" "->" type [ "does" row ] ;
 param       = [ "local" | "unique" | "once" ] "self" | [ "mut" ] lower ":" type ;
 generics    = "[" list([ "once" ] Upper [ ":" bounds ]) "]" ;
@@ -35,7 +35,7 @@ type_decl   = [ "opaque" ] "type" Upper [ generics ] "="
 variant     = "|" Upper [ "(" list(type) ")" | fields ] ;
 fields      = "{" list(lower ":" type) "}" ;
 
-trait       = "trait" Upper [ ":" bounds ] "{" { "type" Upper | signature [ block ] } "}" ;
+trait       = "trait" Upper [ ":" bounds ] "{" { "type" Upper | signature [ block | "=" expr ] } "}" ;
 impl        = "impl" [ generics ] type_name "for" type "{" { "type" Upper "=" type | function } "}" ;
 effect      = "effect" Upper "=" row
             | "effect" Upper [ generics ] "{" { signature } "}" [ "deriving" "(" "Remote" ")" ] ;

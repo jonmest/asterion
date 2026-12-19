@@ -163,7 +163,9 @@ fn cut(node: &SyntaxNode) -> Option<usize> {
         |kind: SyntaxKind| asterion_syntax::child_tokens(node).find(|token| token.kind() == kind);
     let kind = node.kind();
     if kind == SyntaxKind::Fn {
-        Some(before(SyntaxKind::Block).unwrap_or(end))
+        // A body that is one expression starts at its `=`.
+        let equals = token(SyntaxKind::Eq).map(|equals| usize::from(equals.text_range().start()));
+        Some(equals.or_else(|| before(SyntaxKind::Block)).unwrap_or(end))
     } else if kind == SyntaxKind::TypeDecl && is_opaque(node) {
         Some(usize::from(token(SyntaxKind::Eq)?.text_range().start()))
     } else {
@@ -182,6 +184,14 @@ mod tests {
         let text = "/// Adds one.\npub fn next(number: i32) -> i32 { number + 1 }\n\n\
                     /// Package helper.\npub(pkg) fn inside() -> i32 { 1 }\n\n\
                     fn hidden() -> i32 { 1 }\n";
+        let expected = ["/// Adds one.\nfn next(number: i32) -> i32"];
+        assert_eq!(items(text, &Traits::default()).functions, expected);
+    }
+
+    // [EXP-26]
+    #[test]
+    fn a_function_with_equals_is_shown_without_its_code() {
+        let text = "/// Adds one.\npub fn next(number: i32) -> i32 =\n  number + 1\n";
         let expected = ["/// Adds one.\nfn next(number: i32) -> i32"];
         assert_eq!(items(text, &Traits::default()).functions, expected);
     }

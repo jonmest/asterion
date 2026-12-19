@@ -106,6 +106,28 @@ fn example_programs() {
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
 
+// [TYP-16], [EXP-26]
+#[test]
+fn a_function_with_equals_still_needs_the_type_of_its_result() {
+    let cases = [
+        (
+            "fn double(x: i32) = x",
+            "error[TYP-16] `(x: i32)`: a function needs the type of its result: write `-> i32` after the parameters",
+        ),
+        (
+            "fn double(x: i32) = x * 2",
+            "error[TYP-16] `(x: i32)`: a function needs the type of its result, as in `-> Unit`",
+        ),
+    ];
+    for (program, expected) in cases {
+        assert_eq!(
+            Project::new(program).problems(),
+            [format!("main:1 {expected}")],
+            "{program}"
+        );
+    }
+}
+
 // [TYP-16]
 #[test]
 fn a_missing_type_says_what_to_write_when_the_value_shows_it() {

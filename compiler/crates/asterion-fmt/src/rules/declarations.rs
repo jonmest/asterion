@@ -55,6 +55,8 @@ pub(super) fn function(function: &SyntaxNode) -> Doc {
     }
     let mut head: Vec<SyntaxElement> = function.children_with_tokens().collect();
     let body = split_at(&mut head, SyntaxKind::Block);
+    // The `=` of a body that is one expression is written with the body.
+    head.retain(|child| child.kind() != SyntaxKind::Eq);
     let effects = split_at(&mut head, SyntaxKind::DoesKw);
     let signature = split_at(&mut head, SyntaxKind::ParamList);
     let breaks_params = parameters(&signature) >= MIN_BROKEN_PARAMS;
@@ -79,9 +81,35 @@ pub(super) fn function(function: &SyntaxNode) -> Doc {
     }
     let mut whole = vec![docs, whole];
     if !body.is_empty() {
-        whole.extend([" ".into(), super::join(kind, body)]);
+        whole.extend([" ".into(), self::body(kind, body)]);
     }
     Doc::Concat(whole)
+}
+
+/// Formats the body of a function. The expression after `=` goes on the next line if it fits there
+/// but not after the signature, as the value of a `let` does. `= { ... }` is written as the block
+/// alone, which means the same (EXP-26).
+fn body(kind: SyntaxKind, body: Vec<SyntaxElement>) -> Doc {
+    let block = body.first().and_then(SyntaxElement::as_node);
+    match block.and_then(expression_body) {
+        Some(value) if value.kind() == SyntaxKind::Block => super::node(&value),
+        Some(value) => Doc::from(["=".into(), Doc::Value(Box::new(super::node(&value)))]),
+        None => super::join(kind, body),
+    }
+}
+
+/// The expression of a function body that is written with `=`: the parser puts it alone in a block
+/// without braces.
+pub(crate) fn expression_body(block: &SyntaxNode) -> Option<SyntaxNode> {
+    let is_braced =
+        asterion_syntax::child_tokens(block).any(|token| token.kind() == SyntaxKind::LBrace);
+    let is_body = block
+        .parent()
+        .is_some_and(|parent| parent.kind() == SyntaxKind::Fn);
+    if is_braced || !is_body || block.kind() != SyntaxKind::Block {
+        return None;
+    }
+    block.first_child()?.first_child()
 }
 
 /// The number of parameters in the list at the start of `signature`.

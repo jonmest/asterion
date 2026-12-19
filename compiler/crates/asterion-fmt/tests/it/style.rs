@@ -233,3 +233,52 @@ fn a_block_after_a_call_keeps_its_form() {
     assert_eq!(tidy(&long), broken);
     assert_eq!(tidy(&broken), broken);
 }
+
+// [ARC-24], [EXP-26]
+#[test]
+fn a_function_keeps_the_form_of_its_body() {
+    let tidy = |code: &str| asterion_fmt::format(code).unwrap();
+    // Each form stays as it is written.
+    let short = "fn double(x: i32) -> i32 = x * 2\n";
+    assert_eq!(tidy("fn  double( x : i32 )->i32=x*2\n"), short);
+    assert_eq!(tidy("fn double(x: i32) -> i32 =\n  x * 2\n"), short);
+    let block = "fn double(x: i32) -> i32 { x * 2 }\n";
+    assert_eq!(tidy(block), block);
+    let member = "trait A {\n  fn a(self) -> i32\n  fn b(self) -> i32 = self.a() + 1\n}\n";
+    assert_eq!(tidy(member), member);
+    // A block after `=` loses the `=`, but a record update keeps it.
+    assert_eq!(tidy("fn one() -> i32 = { 1 }\n"), "fn one() -> i32 { 1 }\n");
+    let update = "fn a(x: A) -> A = { x with a: 1 }\n";
+    assert_eq!(tidy(update), update);
+    // An expression that does not fit after the signature goes on the next line.
+    let product = format!("{} * {}", "a".repeat(40), "b".repeat(40));
+    let long = format!("fn f(a: i32) -> i32 = {product}\n");
+    assert_eq!(tidy(&long), format!("fn f(a: i32) -> i32 =\n  {product}\n"));
+    // If it does not fit there either, it breaks where it is, as other code does.
+    let sum = [
+        "a".repeat(30),
+        "b".repeat(30),
+        "c".repeat(30),
+        "d".repeat(30),
+    ]
+    .join(" + ");
+    let broken = format!(
+        "fn f(a: i32) -> i32 = {}\n  + {}\n  + {}\n  + {}\n",
+        "a".repeat(30),
+        "b".repeat(30),
+        "c".repeat(30),
+        "d".repeat(30)
+    );
+    assert_eq!(tidy(&format!("fn f(a: i32) -> i32 = {sum}\n")), broken);
+    let matched = "fn sign(x: i32) -> String = match x {\n  0 => \"zero\"\n  _ => \"other\"\n}\n";
+    assert_eq!(
+        tidy(
+            "fn sign(x: i32) -> String =\n  match x {\n    0 => \"zero\"\n    _ => \"other\"\n  }\n"
+        ),
+        matched
+    );
+    assert_eq!(tidy(matched), matched);
+    for code in [short, block, member, &long, &broken, matched] {
+        assert_eq!(tidy(&tidy(code)), tidy(code));
+    }
+}

@@ -198,6 +198,19 @@ fn unused_parameters_and_variables_that_only_get_values() {
     assert_eq!(program::problems(&compilation), expected);
 }
 
+// [ARC-21], [EXP-26]
+#[test]
+fn a_body_after_equals_warns_about_unused_parameters() {
+    let compilation = program::compile(
+        "fn f(used: i32, unused: i32) -> i32 = used\n\
+         fn h(value: i32) -> i32 =\n  value * 2\n",
+    );
+    let expected = [
+        "main.ast:1 warning[ARC-21] `unused` is never used; write `_unused` if that is on purpose",
+    ];
+    assert_eq!(program::problems(&compilation), expected);
+}
+
 // [ARC-21]
 #[test]
 fn a_function_used_as_a_value_through_its_type_has_no_unused_parameters() {

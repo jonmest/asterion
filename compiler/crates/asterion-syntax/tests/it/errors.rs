@@ -319,3 +319,33 @@ fn three_dots_are_read_as_two() {
         assert_eq!(errors(Entry::Fragment, code), expected, "{code}");
     }
 }
+
+// [EXP-26], [MOD-22], [GRM-21]
+#[test]
+fn only_a_function_with_a_body_has_equals() {
+    let cases = [
+        (
+            "effect Log {\n  fn write(entry: String) -> Unit = ()\n}",
+            "2:35 GRM-21 a function that is only declared here has no body\n",
+        ),
+        (
+            "extern \"js\" from \"./a.js\" {\n  fn now() -> i64 does Io = 1\n}",
+            "2:27 GRM-21 a function that is only declared here has no body\n",
+        ),
+        (
+            "test \"a\" = assert(true)",
+            "1:10 MOD-22 a test has a block, as in `test \"name\" { ... }`, and no `=`\n",
+        ),
+        (
+            "fn f() -> i32 =\nfn g() -> i32 = 1",
+            "1:16 GRM-21 expected an expression before the end of the line\n",
+        ),
+        (
+            "fn f() -> i32\n  = 1",
+            "1:14 GRM-21 expected `{` before the end of the line\n",
+        ),
+    ];
+    for (code, expected) in cases {
+        assert_eq!(errors(Entry::File, code), expected, "{code}");
+    }
+}

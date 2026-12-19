@@ -606,3 +606,29 @@ fn c(x: List[i32]) -> i32 { match x { [one] => one, [a, b, ...tail] => a, [a, b]
         "{problems:#?}"
     );
 }
+
+// [EXP-26], [EXP-22], [EFF-06]
+#[test]
+fn a_body_after_equals_is_checked_as_a_block() {
+    let program = "
+effect Log { fn write(entry: String) -> Unit }
+fn a(x: i32) -> i32 = \"text\"
+fn b(x: i32) -> String = match x { 0 => \"zero\", _ => x }
+fn c(x: i32) -> i32 = if x > 0 { return 1 } else { x }
+fn d() -> Unit = Log.write(\"a\")
+fn e(items: List[i32]) -> i32 = items.len()
+";
+    let expected = [
+        "main:3 error[TYP-15] `\"text\"`: this should be `i32`, but is `String` [line 3: the type of \
+         the result]",
+        "main:4 error[TYP-15] `x`: this should be `String`, but is `i32` (`i32` can be shown as \
+         text: write `value.display()` or `\"${value}\"`) [line 4: the type of the result]",
+        "main:6 error[EFF-06] `Log.write(\"a\")`: `write` can use the effect `Log`, but the type of \
+         `d` does not say so (write `does Log` after the type of the result)",
+        "main:7 error[TYP-17] `items.len()`: this should be `i32`, but is `usize` (numbers are \
+         never converted on their own) (the conversion is `try_to_i32()`: not every `usize` fits \
+         `i32`, so it gives `None` for a value that does not fit) [line 7: the type of the result]",
+    ];
+    // The `return` in `c` is allowed, as in a block.
+    assert_eq!(Project::new(program).problems(), expected);
+}

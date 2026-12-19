@@ -219,3 +219,70 @@ fn a_block_after_a_call_is_its_last_argument() {
     );
     assert_eq!(blocks_after_calls("if (any { a }) { b }"), 1);
 }
+
+/// The statements of each function, as [`meaning`] writes them.
+fn function_bodies(code: &str) -> Vec<String> {
+    let parsed = assert_valid(Entry::File, code);
+    let functions = parsed.syntax().descendants();
+    let functions = functions.filter(|node| node.kind() == SyntaxKind::Fn);
+    let bodies = functions.filter_map(|function| {
+        let body = function
+            .children()
+            .find(|child| child.kind() == SyntaxKind::Block)?;
+        let statements: Vec<String> = body.children().map(|child| meaning(&child)).collect();
+        Some(statements.join(" "))
+    });
+    bodies.collect()
+}
+
+// [EXP-26], [GRM-01]
+#[test]
+fn a_body_after_equals_is_a_block_with_one_expression() {
+    let cases = [
+        (
+            "fn f(x: i32) -> i32 = x * 2",
+            "fn f(x: i32) -> i32 { x * 2 }",
+        ),
+        (
+            "fn f(x: i32) -> i32 =\n  x * 2",
+            "fn f(x: i32) -> i32 { x * 2 }",
+        ),
+        (
+            "fn f(x: i32) -> i32 = x\n  + 2",
+            "fn f(x: i32) -> i32 { x + 2 }",
+        ),
+        (
+            "fn f(x: i32) -> i32 =\n  if x > 0 {\n    1\n  } else {\n    2\n  }\nfn g() -> i32 = 3",
+            "fn f(x: i32) -> i32 { if x > 0 { 1 } else { 2 } }\nfn g() -> i32 { 3 }",
+        ),
+        (
+            "fn f(x: i32) -> i32 =\n  match x {\n    0 => 1\n    _ => 2\n  }\nfn g() -> i32 = 3",
+            "fn f(x: i32) -> i32 { match x { 0 => 1, _ => 2 } }\nfn g() -> i32 { 3 }",
+        ),
+        (
+            "fn f(x: i32) -> i32 =\n  x\n    |> g()\n    |> h()\nfn g(x: i32) -> i32 = x",
+            "fn f(x: i32) -> i32 { x |> g() |> h() }\nfn g(x: i32) -> i32 { x }",
+        ),
+        (
+            "pub fn f[T: Ord](a: T) -> T does Log = a",
+            "pub fn f[T: Ord](a: T) -> T does Log { a }",
+        ),
+        (
+            "trait A {\n  fn a(self) -> i32\n  fn b(self) -> i32 = 1\n}\n\
+             impl A for B { fn a(self) -> i32 = 2 }",
+            "trait A {\n  fn a(self) -> i32\n  fn b(self) -> i32 { 1 }\n}\n\
+             impl A for B { fn a(self) -> i32 { 2 } }",
+        ),
+        ("fn f() -> i32 = { 1 }", "fn f() -> i32 { { 1 } }"),
+    ];
+    for (short, long) in cases {
+        let body = function_bodies(short);
+        assert!(!body.is_empty(), "{short}");
+        assert_eq!(body, function_bodies(long), "{short}");
+    }
+    // A trait function without a body stays without one.
+    assert_eq!(
+        function_bodies("trait A {\n  fn a(self) -> i32\n}").len(),
+        0
+    );
+}

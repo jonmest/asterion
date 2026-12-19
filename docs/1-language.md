@@ -54,6 +54,12 @@ fn describe(problem: Problem) -> String {
 
 If you forget a case, the compiler says which one. When you add a variant later, it shows you every place that has to handle it.
 
+A function whose body is one expression can write it after `=` instead of in braces. It means the same as the block:
+
+```ml
+fn is_free(order: Order) -> Bool = order.total == 0
+```
+
 You can call a function in three ways. They mean the same:
 
 ```ml

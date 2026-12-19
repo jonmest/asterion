@@ -22,6 +22,32 @@ pub(super) fn block(p: &mut Parser<'_>) {
     block.complete(p, SyntaxKind::Block);
 }
 
+/// The body of a function: a block, or `=` and one expression. The expression becomes the only
+/// statement of a block without braces, so that what comes after sees a block (EXP-26). Without
+/// the expression there is no block, and only the missing expression is reported.
+pub(super) fn function_body(p: &mut Parser<'_>) {
+    if !p.continues_with(SyntaxKind::Eq) {
+        return block(p);
+    }
+    p.bump();
+    if let Some(value) = expressions::expr(p) {
+        let statement = value.node.precede(p).complete(p, SyntaxKind::ExprStmt);
+        statement.precede(p).complete(p, SyntaxKind::Block);
+    }
+}
+
+/// The body of a `test`, which is a block (MOD-22). After `=`, the expression is read as a body
+/// still, so that the mistake gives one error.
+pub(super) fn test_body(p: &mut Parser<'_>) {
+    if p.continues_with(SyntaxKind::Eq) {
+        p.error(
+            SpecRule::MOD_22,
+            "a test has a block, as in `test \"name\" { ... }`, and no `=`",
+        );
+    }
+    function_body(p);
+}
+
 /// Reads statements and the closing brace.
 pub(super) fn rest_of_block(p: &mut Parser<'_>) {
     p.within(Context::BLOCK, |p| {

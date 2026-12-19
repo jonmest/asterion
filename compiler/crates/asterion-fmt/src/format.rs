@@ -51,11 +51,33 @@ fn is_first_bar(token: &SyntaxToken) -> bool {
     is_first && has_more
 }
 
+/// Whether this is a part of `= { ... }` in a function that formatting leaves out: the `=`, and the
+/// block without braces and the statement around the block that the parser makes for it (EXP-26).
+fn is_needless(element: &SyntaxElement) -> bool {
+    let block = match element {
+        SyntaxElement::Token(token) if token.kind() == SyntaxKind::Eq => {
+            let function = token.parent();
+            let function = function.filter(|parent| parent.kind() == SyntaxKind::Fn);
+            function.and_then(|function| {
+                function
+                    .children()
+                    .find(|child| child.kind() == SyntaxKind::Block)
+            })
+        }
+        SyntaxElement::Token(_) => None,
+        SyntaxElement::Node(node) if node.kind() == SyntaxKind::ExprStmt => node.parent(),
+        SyntaxElement::Node(node) => Some(node.clone()),
+    };
+    let value = block.as_ref().and_then(rules::expression_body);
+    value.is_some_and(|value| value.kind() == SyntaxKind::Block)
+}
+
 /// Everything that formatting has to preserve: the structure, the tokens other than separators, and
 /// the comments.
 fn content(root: &SyntaxNode) -> Vec<(SyntaxKind, String)> {
     let elements = root
         .descendants_with_tokens()
+        .filter(|element| !is_needless(element))
         .filter_map(|element| match element {
             SyntaxElement::Node(node) => Some((node.kind(), String::new())),
             SyntaxElement::Token(token) => {

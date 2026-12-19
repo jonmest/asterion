@@ -1,0 +1,103 @@
+// A function whose body is one expression can be written with `=` instead of a block.
+
+import std/testing with assert_panics
+
+pub effect Log {
+  fn write(entry: String) -> Unit
+}
+
+pub type Order = Paid(String) | Open
+
+type Area = { width: f64, height: f64 }
+
+trait Size {
+  fn size(self) -> i32
+  fn double_size(self) -> i32 = self.size() * 2
+}
+
+fn double(x: i32) -> i32 = x * 2
+
+fn max[T: Ord](a: T, b: T) -> T = if a > b { a } else { b }
+
+pub fn shown(order: Order) -> String does Log = match order { Paid(p) => p, Open => "open" }
+
+pub(pkg) fn triple(x: i32) -> i32 = x * 3
+
+trait Shape {
+  fn area(self) -> f64
+}
+
+impl Shape for Area {
+  fn area(self) -> f64 = self.width * self.height
+}
+
+impl Size for Area {
+  fn size(self) -> i32 = 2
+}
+
+impl Size for i32 {
+  fn size(self) -> i32 = self
+  fn double_size(self) -> i32 = self + self + 1
+}
+
+test "the body is one expression" {
+  assert(double(4) == 8 && triple(2) == 6 && max(3, 9) == 9 && max("b", "a") == "b")
+  assert(Area { width: 2.0, height: 3.0 }.area() == 6.0)
+  let written = handle shown(Paid("paid")) {
+    Log.write(_) => resume(())
+  }
+  assert(written == "paid")
+}
+
+test "functions of traits and of their implementations" {
+  assert(Area { width: 1.0, height: 1.0 }.double_size() == 4)
+  assert(5.size() == 5 && 5.double_size() == 11)
+}
+
+// The expression goes on over several lines as the value of a `let` does, and starts on the next
+// line when it does not fit after the signature.
+fn label(count: i32) -> String = if count == 0 {
+  "none"
+} else if count == 1 {
+  "one"
+} else {
+  "many"
+}
+
+fn sign(number: i32) -> String = match number {
+  0 => "zero"
+  n if n < 0 => "minus"
+  _ => "plus"
+}
+
+fn steps(number: i32) -> i32 = number
+  |> double()
+  |> triple()
+
+fn sum(first_number: i32, second_number: i32, third_number: i32) -> i32 =
+  first_number * 100 + second_number * 10 + third_number + first_number * second_number
+
+test "the expression can go over several lines" {
+  assert(label(0) == "none" && label(1) == "one" && label(5) == "many")
+  assert(sign(0) == "zero" && sign(-3) == "minus" && sign(2) == "plus")
+  assert(steps(1) == 6 && sum(1, 2, 3) == 125)
+}
+
+fn first_positive(numbers: List[i32]) -> i32 = match numbers {
+  [first, ..rest] => if first > 0 { return first } else { first_positive(rest) }
+  [] => 0
+}
+
+fn pushed(items: Array[i32]) -> Array[i32] = items.push(items.len().try_to_i32().unwrap_or(0))
+
+test "a body with `=` is a block with one expression" {
+  assert(first_positive([-1, 0, 4, 5]) == 4 && first_positive([]) == 0)
+  assert(pushed([7]) == [7, 1])
+}
+
+fn broken(items: Array[i32], position: usize) -> i32 = items[position]
+
+test "a panic in the expression shows its line" {
+  let message = assert_panics { broken([1, 2, 3], 9) }
+  assert(message.contains("EXP_26_functions_with_one_expression.ast:98"))
+}
