@@ -4,9 +4,10 @@ use asterion_abi::RuntimeFunction;
 use asterion_core::{Body, Function as CoreFunction, Program as CoreProgram, Test as CoreTest, Ty};
 
 use crate::lower::context::Context;
+use crate::lower::effects::{self, Written};
 use crate::lower::function::Lowering;
 use crate::lower::types::{self, TypeScope};
-use crate::problem::{Feature, Lowered, Problem};
+use crate::problem::{Lowered, Problem};
 use crate::tree::{
     Block, Class, Convention, Function, FunctionId, GlobalId, Local, LocalId, Program, Statement,
     Test, Value,
@@ -25,15 +26,17 @@ pub fn lower(core: &CoreProgram) -> Result<Program, Problem> {
     let start = start(&mut context)?;
     let main = match &core.main {
         Some(main) => {
-            if !main.failures.is_empty() {
-                return Err(Problem::NotYet(Feature::SystemEffect("Fail".to_owned())));
-            }
             let main_code = context
                 .code(main.function)
                 .ok_or(Problem::Broken("no main"))?;
             let target = context.function(main.function)?;
             let result = context.signature(main.function)?.result.clone();
-            Some(entry(&mut context, target, &main_code.body, &result)?)
+            let called = Called {
+                target,
+                body: &main_code.body,
+                written: Written::Main(&main.failures),
+            };
+            Some(entry(&mut context, called, &result)?)
         }
         None => None,
     };
@@ -154,7 +157,12 @@ fn lower_test<'core>(context: &mut Context<'core>, test: &'core CoreTest) -> Low
             body,
         },
     )?;
-    let function = entry(context, id, &test.body, &Ty::Unit)?;
+    let called = Called {
+        target: id,
+        body: &test.body,
+        written: Written::Test,
+    };
+    let function = entry(context, called, &Ty::Unit)?;
     Ok(Test {
         module: context.text(&test.module)?,
         name: context.text(&test.name)?,
@@ -162,32 +170,53 @@ fn lower_test<'core>(context: &mut Context<'core>, test: &'core CoreTest) -> Low
     })
 }
 
-/// A function that the runtime library calls, which calls `target` with the handlers of the
-/// system, and gives back the stop signal zero.
-fn entry(
-    context: &mut Context<'_>,
+/// The function that an entry calls.
+#[derive(Clone, Copy)]
+struct Called<'core> {
+    /// The function.
     target: FunctionId,
-    body: &Body,
+    /// Its code in Core.
+    body: &'core Body,
+    /// How the failures that end it are written.
+    written: Written<'core>,
+}
+
+/// A function that the runtime library calls, which calls a function with the handlers of the
+/// system, and gives back the stop signal zero, or the text of a failure with the signal of
+/// failures.
+fn entry<'core>(
+    context: &mut Context<'core>,
+    called: Called<'core>,
     result: &Ty,
 ) -> Lowered<FunctionId> {
+    let Called {
+        target,
+        body,
+        written,
+    } = called;
     let id = context.reserve()?;
     let class = context.class(result, &TypeScope::default())?;
-    let mut locals = vec![
+    let locals = vec![
         local("handlers", Class::Number),
         local("result", class),
         local("signal", Class::Number),
+        local("stopped", Class::Number),
+        local("stop signal", Class::Number),
     ];
     let mut statements = Vec::new();
     let mut arguments = Vec::new();
-    if !types::effects_of(&body.effects)?.is_empty() {
-        let handlers = context.system_handlers(&body.effects)?;
+    let has_effects = !types::effects_of(&body.effects)?.is_empty();
+    if has_effects {
+        let handlers = context.system_handlers(body, written)?;
         statements.push(Statement::Let(LocalId(0), Value::Static(handlers)));
         arguments.push(LocalId(0));
     }
     statements.push(Statement::Let(LocalId(1), Value::Call(target, arguments)));
+    if has_effects {
+        statements.push(effects::passed_on(LocalId(3), LocalId(4)));
+    }
     statements.push(Statement::Let(LocalId(2), Value::Number(0)));
     statements.push(Statement::Return(LocalId(2)));
-    locals.truncate(3);
     context.define(
         id,
         Function {

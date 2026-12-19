@@ -35,12 +35,19 @@ fn run_image(image: &Image) -> i32 {
     if header.main == 0 {
         return tests::run(image);
     }
-    Image::call(image.address(header.main));
+    let ended = Image::call(image.address(header.main));
+    let code = match failure::failed(ended) {
+        Some(message) => {
+            eprintln!("error: {message}");
+            failure::FAILED
+        }
+        None => 0,
+    };
     if failure::checks_objects()
         && let Some(message) = failure::objects_left()
     {
         eprintln!("{message}");
         return failure::OBJECTS_LEFT;
     }
-    0
+    code
 }

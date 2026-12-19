@@ -4,10 +4,15 @@ use std::env;
 use std::process;
 use std::sync::atomic::{AtomicI32, Ordering};
 
+use crate::table::Pair;
 use crate::{console, objects, text};
 
 /// The exit code of a program that panicked (PRG-05).
 pub(crate) const PANICKED: i32 = 101;
+
+/// The exit code of a program that failed: a failure that no handler of the program caught ended
+/// `main` (PRG-05).
+pub(crate) const FAILED: i32 = 1;
 
 /// The exit code of a program that left objects alive while they were checked.
 pub(crate) const OBJECTS_LEFT: i32 = 3;
@@ -55,6 +60,17 @@ pub(crate) fn panic_at(message: &str, place: u64) -> ! {
         panic(message)
     }
     panic(&format!("{message}\n  {}", text::string(place)))
+}
+
+/// The message of a failure that ended `main` or a test, from what its function gave back: a
+/// stop signal, with the text of the failure as the value (ARC-26). The text is let go of.
+pub(crate) fn failed(ended: Pair) -> Option<String> {
+    if ended.status == 0 {
+        return None;
+    }
+    let message = text::string(ended.value);
+    objects::release(ended.value);
+    Some(message)
 }
 
 /// Ends the process after writing everything that waits.

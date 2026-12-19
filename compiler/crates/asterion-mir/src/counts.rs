@@ -5,8 +5,9 @@
 //! - A local owns its value, unless it is a parameter: a function borrows its arguments.
 //! - A value that a local gets from another place (a copy of a local, a field, an element, or a
 //!   value outside of functions) is borrowed, so the local adds a reference with `Dup`.
-//! - Where a value is taken over (by a new object, a closure, `Set`, `SetGlobal`, or `Return`), the
-//!   local adds a reference for the new owner first.
+//! - Where a value is taken over (by a new object, a closure, `Set`, `SetField`, `SetGlobal`,
+//!   `Return`, or `Unwind`), the local adds a reference for the new owner first.
+//! - The value that `Stopped` gives is in a local without counts: the code passes it on as it is.
 //! - At the end of a block, and before every way out of it, each local of the block lets go of its
 //!   value.
 
@@ -88,18 +89,10 @@ impl Adder {
                 self.own(local);
                 output.push(Statement::Declare(local));
             }
-            Statement::Set(local, value) => {
+            Statement::Set(local, value) => self.set(local, value, output),
+            Statement::SetGlobal(_, value) | Statement::SetField { value, .. } => {
                 self.give(value, output);
-                // A declared local has no value before its `Set`; another one lets go of its old
-                // value.
-                if self.counted.contains(&local) && !self.declared.contains(&local) {
-                    output.push(Statement::Drop(local));
-                }
-                output.push(Statement::Set(local, value));
-            }
-            Statement::SetGlobal(global, value) => {
-                self.give(value, output);
-                output.push(Statement::SetGlobal(global, value));
+                output.push(statement);
             }
             Statement::If {
                 condition,
@@ -127,16 +120,38 @@ impl Adder {
                 self.leave(label, output);
                 output.push(statement);
             }
-            Statement::Return(value) => {
+            Statement::Return(value) | Statement::Unwind { value, .. } => {
                 self.give(value, output);
                 self.drop_scopes(0, output);
-                output.push(Statement::Return(value));
+                output.push(statement);
+            }
+            Statement::Stopped {
+                value,
+                signal,
+                then,
+            } => {
+                let then = self.block(then, None);
+                output.push(Statement::Stopped {
+                    value,
+                    signal,
+                    then,
+                });
             }
             Statement::TailCall(..)
             | Statement::Panic(_)
             | Statement::Dup(_)
             | Statement::Drop(_) => output.push(statement),
         }
+    }
+
+    /// `Set`: the new value gets a reference for the local.
+    fn set(&mut self, local: LocalId, value: LocalId, output: &mut Vec<Statement>) {
+        self.give(value, output);
+        // A declared local has no value before its `Set`; another one lets go of its old value.
+        if self.counted.contains(&local) && !self.declared.contains(&local) {
+            output.push(Statement::Drop(local));
+        }
+        output.push(Statement::Set(local, value));
     }
 
     /// `Let`: the operands that the value takes over get a reference first, and a borrowed value
@@ -196,6 +211,7 @@ fn ends_block(statement: &Statement) -> bool {
         | Statement::Continue(_)
         | Statement::Return(_)
         | Statement::TailCall(..)
+        | Statement::Unwind { .. }
         | Statement::Panic(_) => true,
         Statement::Let(..)
         | Statement::Declare(_)
@@ -205,6 +221,8 @@ fn ends_block(statement: &Statement) -> bool {
         | Statement::Switch { .. }
         | Statement::Loop(..)
         | Statement::Labeled(..)
+        | Statement::Stopped { .. }
+        | Statement::SetField { .. }
         | Statement::Dup(_)
         | Statement::Drop(_) => false,
     }
@@ -231,7 +249,8 @@ pub(crate) fn taken_over(value: &Value) -> Vec<LocalId> {
         | Value::Tag(_)
         | Value::Length(_)
         | Value::Element(..)
-        | Value::Types(_) => Vec::new(),
+        | Value::Types(_)
+        | Value::Token => Vec::new(),
     }
 }
 
@@ -253,6 +272,7 @@ pub(crate) fn is_borrowed(value: &Value) -> bool {
         | Value::Array(_)
         | Value::Tag(_)
         | Value::Length(_)
-        | Value::Types(_) => false,
+        | Value::Types(_)
+        | Value::Token => false,
     }
 }

@@ -128,13 +128,13 @@ impl Image {
     }
 
     /// Runs the function at the address `function`, which compiled code made for the runtime
-    /// library to call, and gives back its stop signal.
-    pub(crate) fn call(function: u64) -> u64 {
+    /// library to call, and gives back its value and stop signal.
+    pub(crate) fn call(function: u64) -> Pair {
         let pointer = memory::pointer::<u8>(function).cast_const();
         // SAFETY: the image puts the addresses of functions without parameters, with the C calling
         // convention, at the places that the runtime library calls; the code is mapped as code.
         let function: extern "C" fn() -> Pair = unsafe { mem::transmute(pointer) };
-        function().status
+        function()
     }
 
     /// The address of a place in the image.

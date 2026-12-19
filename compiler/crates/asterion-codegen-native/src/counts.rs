@@ -10,11 +10,13 @@ use cranelift_codegen::ir::{Block, InstBuilder, Value};
 
 use crate::function::{self, Translator};
 use crate::problem::Made;
+use crate::values;
 
 impl Translator<'_, '_> {
     /// Adds a reference to the object in a local.
     pub(crate) fn dup(&mut self, local: LocalId) -> Made<()> {
-        let Some((object, after)) = self.counted(local)? else {
+        let object = self.get(local)?;
+        let Some(after) = self.counted(local)? else {
             return Ok(());
         };
         let count = self
@@ -49,7 +51,29 @@ impl Translator<'_, '_> {
 
     /// Lets go of the reference to the object in a local.
     pub(crate) fn drop_local(&mut self, local: LocalId) -> Made<()> {
-        let Some((object, after)) = self.counted(local)? else {
+        let object = self.get(local)?;
+        self.drop_value(object, local)
+    }
+
+    /// Changes a field of an object, and lets go of the value that it held, which is of the same
+    /// class as the new one in `value`.
+    pub(crate) fn set_field(&mut self, object: LocalId, field: u32, value: LocalId) -> Made<()> {
+        let object = self.get(object)?;
+        let offset = values::field_offset(field)?;
+        let old = self
+            .builder
+            .ins()
+            .load(I64, function::trusted(), object, offset);
+        let new = self.get(value)?;
+        self.builder
+            .ins()
+            .store(function::trusted(), new, object, offset);
+        self.drop_value(old, value)
+    }
+
+    /// Lets go of a reference to `object`, which is of the class of the local `like`.
+    fn drop_value(&mut self, object: Value, like: LocalId) -> Made<()> {
+        let Some(after) = self.counted(like)? else {
             return Ok(());
         };
         // A declared local that a way out leaves before it got its value holds zero.
@@ -86,21 +110,20 @@ impl Translator<'_, '_> {
         Ok(())
     }
 
-    /// The object in a local and the block after the change of its count, or `None` if the local
-    /// never holds objects. For a local whose class depends on a type parameter, the code jumps
-    /// to that block already when it holds a number.
-    fn counted(&mut self, local: LocalId) -> Made<Option<(Value, Block)>> {
+    /// The block after the change of the count of a value of the class of a local, or `None` if
+    /// the local never holds objects. For a local whose class depends on a type parameter, the
+    /// code jumps to that block already when it holds a number.
+    fn counted(&mut self, local: LocalId) -> Made<Option<Block>> {
         let class = self.class(local)?;
-        let object = self.get(local)?;
         match class {
             Class::Number => Ok(None),
-            Class::Object => Ok(Some((object, self.builder.create_block()))),
+            Class::Object => Ok(Some(self.builder.create_block())),
             Class::Unknown { .. } => {
                 let is_object = self.is_object(local)?;
                 let (change, after) = (self.builder.create_block(), self.builder.create_block());
                 self.builder.ins().brif(is_object, change, &[], after, &[]);
                 self.builder.switch_to_block(change);
-                Ok(Some((object, after)))
+                Ok(Some(after))
             }
         }
     }

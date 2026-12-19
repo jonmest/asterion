@@ -82,9 +82,11 @@ pub enum StaticField {
 /// How a function is called.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Convention {
-    /// By compiled code, which can also end it with a tail call.
+    /// By compiled code, which can also end it with a tail call. It gives back its value and a stop
+    /// signal, which is zero unless the code was stopped (ARC-26).
     Code,
-    /// By the runtime library, without parameters. It gives back a stop signal.
+    /// By the runtime library, without parameters. It gives back zero, or a value and a stop signal
+    /// (`Unwind`).
     Entry,
 }
 
@@ -183,6 +185,36 @@ pub enum Statement {
     Return(LocalId),
     /// Ends the function by calling another one, with the same arguments as `Value::Call`.
     TailCall(FunctionId, Vec<LocalId>),
+    /// Comes right after the `Let` of a call that can be stopped (ARC-26). If the call gave back a
+    /// stop signal, the local of the call gets zero, `value` and `signal` get what the call gave
+    /// back, and the block runs, which leaves. `value` is the result of the `handle` that `signal`
+    /// names, and the block takes it over.
+    Stopped {
+        /// The value that the call gave back with the signal.
+        value: LocalId,
+        /// The signal.
+        signal: LocalId,
+        /// What runs if the call was stopped.
+        then: Block,
+    },
+    /// Ends the function with a stop signal and a value, which it takes over (ARC-26).
+    Unwind {
+        /// The result of the `handle` that the signal names.
+        value: LocalId,
+        /// The signal: never zero.
+        signal: LocalId,
+    },
+    /// Changes a field of an object that only this function and its closures reach: a cell that
+    /// holds a variable that can change, which they share. It takes over the new value and lets go
+    /// of the old one.
+    SetField {
+        /// The object.
+        object: LocalId,
+        /// The position of the field.
+        field: u32,
+        /// The new value.
+        value: LocalId,
+    },
     /// Stops the program with a message.
     Panic(LocalId),
     /// Adds a reference to the object in a local.
@@ -265,6 +297,9 @@ pub enum Value {
     Element(LocalId, LocalId),
     /// The bits that say which type parameters stand for objects, for a call.
     Types(Vec<TypeBit>),
+    /// A word that no other running `handle` has: the address of a place on the stack of the
+    /// function. It is the stop signal of a `handle` (ARC-26).
+    Token,
 }
 
 /// Whether a type parameter of a called function stands for objects.

@@ -3,9 +3,9 @@
 use asterion_abi::{FIELDS, LENGTH, Returns, RuntimeFunction, SHAPE};
 use asterion_mir::{Compared, LocalId, TypeBit, Value as MirValue};
 use cranelift_codegen::ir::types::I64;
-use cranelift_codegen::ir::{InstBuilder, Value};
+use cranelift_codegen::ir::{Inst, InstBuilder, StackSlotData, StackSlotKind, Value};
 
-use crate::function::{self, Translator, UNREACHABLE, signature};
+use crate::function::{self, LastCall, RESULTS, Translator, UNREACHABLE, signature};
 use crate::numbers::Operands;
 use crate::problem::{Made, Problem};
 use crate::symbols::Symbol;
@@ -40,8 +40,10 @@ impl Translator<'_, '_> {
                 let operand = self.get(*operand)?;
                 Ok(self.builder.ins().bxor_imm(operand, 1))
             }
-            MirValue::Call(function, arguments) => self.call(*function, arguments),
-            MirValue::CallClosure(closure, arguments) => self.call_closure(*closure, arguments),
+            MirValue::Call(function, arguments) => self.call(local, *function, arguments),
+            MirValue::CallClosure(closure, arguments) => {
+                self.call_closure(local, *closure, arguments)
+            }
             MirValue::Runtime(function, arguments) => {
                 let arguments = self.all(arguments)?;
                 self.runtime(*function, &arguments)
@@ -58,6 +60,11 @@ impl Translator<'_, '_> {
             MirValue::Length(object) => self.load(*object, LENGTH),
             MirValue::Element(array, position) => self.element(*array, *position),
             MirValue::Types(bits) => self.types(bits),
+            MirValue::Token => {
+                let place = StackSlotData::new(StackSlotKind::ExplicitSlot, 8, 3);
+                let slot = self.builder.create_sized_stack_slot(place);
+                Ok(self.builder.ins().stack_addr(I64, slot, 0))
+            }
         }
     }
 
@@ -100,15 +107,37 @@ impl Translator<'_, '_> {
         locals.iter().map(|local| self.get(*local)).collect()
     }
 
-    fn call(&mut self, function: asterion_mir::FunctionId, arguments: &[LocalId]) -> Made<Value> {
+    fn call(
+        &mut self,
+        local: LocalId,
+        function: asterion_mir::FunctionId,
+        arguments: &[LocalId],
+    ) -> Made<Value> {
         let arguments = self.all(arguments)?;
         let callee = self.callee(function)?;
         let call = self.builder.ins().call(callee, &arguments);
-        let first = self.builder.inst_results(call).first().copied();
-        first.ok_or(Problem::Broken("a call without a result"))
+        self.results(local, call)
     }
 
-    fn call_closure(&mut self, closure: LocalId, arguments: &[LocalId]) -> Made<Value> {
+    /// The value that a call gave back. Its stop signal is kept for a `Stopped` after it.
+    fn results(&mut self, local: LocalId, call: Inst) -> Made<Value> {
+        let &[value, signal] = self.builder.inst_results(call) else {
+            return Err(Problem::Broken("a call without a value and a signal"));
+        };
+        self.last_call = Some(LastCall {
+            local,
+            value,
+            signal,
+        });
+        Ok(value)
+    }
+
+    fn call_closure(
+        &mut self,
+        local: LocalId,
+        closure: LocalId,
+        arguments: &[LocalId],
+    ) -> Made<Value> {
         let closure = self.get(closure)?;
         let mut all = vec![closure];
         all.extend(self.all(arguments)?);
@@ -116,10 +145,9 @@ impl Translator<'_, '_> {
             .builder
             .ins()
             .load(I64, function::trusted(), closure, FIELDS);
-        let signature = self.builder.import_signature(signature(all.len(), 1));
+        let signature = self.builder.import_signature(signature(all.len(), RESULTS));
         let call = self.builder.ins().call_indirect(signature, code, &all);
-        let first = self.builder.inst_results(call).first().copied();
-        first.ok_or(Problem::Broken("a call without a result"))
+        self.results(local, call)
     }
 
     /// Calls a function of the runtime library through the table. A function that gives back

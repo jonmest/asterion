@@ -170,6 +170,10 @@ macro_rules! with_runtime_functions {
     };
 }
 
+/// The stop signal of a failure that no handler of the program catches (ARC-26). The value with it
+/// is the text of the failure, which the runtime library writes before it ends `main` or the test.
+pub const FAILED: u64 = 1;
+
 /// What a function of the runtime library gives back.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Returns {

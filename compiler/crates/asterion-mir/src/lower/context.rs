@@ -6,6 +6,7 @@ use asterion_core::{
 use asterion_core::{Function as CoreFunction, Program as CoreProgram};
 use asterion_span::{ItemId, UnorderedMap};
 
+use crate::lower::effects::Shown;
 use crate::lower::evidence::objects::{Entry, Made};
 use crate::problem::{Feature, Lowered, Problem};
 use crate::tree::{Function, FunctionId, GlobalId, Static, StaticId};
@@ -46,6 +47,8 @@ pub(crate) struct Context<'core> {
     pub(crate) statics: Vec<Static>,
     /// The static object for each variant without fields, by its position.
     variants: UnorderedMap<u16, StaticId>,
+    /// The functions that show values of types, for failures that end tests.
+    pub(crate) shown: Vec<Shown>,
 }
 
 impl<'core> Context<'core> {
@@ -69,6 +72,7 @@ impl<'core> Context<'core> {
             output: Vec::new(),
             statics: Vec::new(),
             variants: UnorderedMap::default(),
+            shown: Vec::new(),
         };
         for function in &core.functions {
             let id = context.reserve()?;

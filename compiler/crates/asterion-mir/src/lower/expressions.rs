@@ -25,7 +25,7 @@ impl Lowering<'_, '_> {
             Expr::Panic(message) => self.leave(Leaving::Panic(*message)),
             Expr::Handle { .. } | Expr::Resume(_) => Err(Problem::NotYet(Feature::Handlers)),
             Expr::Defer(_) => Err(Problem::NotYet(Feature::Defer)),
-            Expr::Try { .. } => Err(Problem::NotYet(Feature::Try)),
+            Expr::Try { handler, value } => self.try_expression(*handler, *value),
             Expr::List { ty, elements, rest } => self.list(ty, elements, *rest),
             Expr::Call { .. } | Expr::Apply { .. } | Expr::Closure { .. } => self.calling(id),
             Expr::Function(used) => self.function_value(used),

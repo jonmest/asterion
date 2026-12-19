@@ -2,10 +2,11 @@
 //! system.
 
 use asterion_abi::{Kind, Returns, RuntimeFunction};
-use asterion_core::{OperationType, Ty};
+use asterion_core::{Body, OperationType, Ty};
 use asterion_span::ItemId;
 
 use crate::lower::context::{Adapter, Context};
+use crate::lower::effects::{self, Written};
 use crate::lower::types;
 use crate::problem::{Feature, Lowered, Problem};
 use crate::tree::{
@@ -78,7 +79,7 @@ fn system_runtime(effect: &str, operation: &str) -> Option<RuntimeFunction> {
         .map(|known| known.runtime)
 }
 
-impl Context<'_> {
+impl<'core> Context<'core> {
     /// A function that calls a function of the program, for its value: it gets itself, the
     /// handlers, and the parameters, and passes on the first `hidden` values that it captured.
     pub(crate) fn adapter(&mut self, target: ItemId, hidden: usize) -> Lowered<FunctionId> {
@@ -121,6 +122,9 @@ impl Context<'_> {
         arguments.extend(parameters.iter().copied());
         let result = local("result");
         statements.push(Statement::Let(result, Value::Call(function, arguments)));
+        if !types::effects_of(&code.body.effects)?.is_empty() {
+            statements.push(effects::passed_on(local("stopped"), local("signal")));
+        }
         statements.push(Statement::Return(result));
         let mut all = vec![itself, handlers];
         all.extend(parameters);
@@ -173,15 +177,25 @@ impl Context<'_> {
         ))))
     }
 
-    /// The handlers of the system for a row of effects, as pairs of a key and a handler.
-    pub(crate) fn system_handlers(&mut self, row: &Ty) -> Lowered<StaticId> {
+    /// The handlers of the system for the effects of `body`, as pairs of a key and a handler.
+    pub(crate) fn system_handlers(
+        &mut self,
+        body: &'core Body,
+        written: Written<'core>,
+    ) -> Lowered<StaticId> {
         let mut fields = Vec::new();
-        for effect in types::effects_of(row)? {
+        for effect in types::effects_of(&body.effects)? {
             let Ty::Effect { id, name, .. } = effect else {
                 return Err(Problem::Broken(
                     "a row with something that is not an effect",
                 ));
             };
+            if name == "Fail" {
+                fields.push(StaticField::Static(self.effect_key(effect)?));
+                let handler = self.system_failure(effect, body, written)?;
+                fields.push(StaticField::Static(handler));
+                continue;
+            }
             if !SYSTEM_EFFECTS.contains(&name.as_str()) {
                 return Err(Problem::NotYet(Feature::SystemEffect(name.clone())));
             }

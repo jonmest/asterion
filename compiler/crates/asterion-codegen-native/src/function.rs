@@ -28,13 +28,8 @@ pub(crate) fn signature(parameters: usize, results: usize) -> Signature {
     signature
 }
 
-/// How many words a function of MIR gives back.
-pub(crate) fn results(function: &Function) -> usize {
-    match function.convention {
-        Convention::Code => 1,
-        Convention::Entry => 2,
-    }
-}
+/// How many words a function of MIR gives back: a value and a stop signal (ARC-26).
+pub(crate) const RESULTS: usize = 2;
 
 /// The translation of one function.
 pub(crate) struct Translator<'program, 'builder> {
@@ -48,6 +43,19 @@ pub(crate) struct Translator<'program, 'builder> {
     variables: Vec<Variable>,
     /// The labels around the current statement: where `Continue` and `Break` go.
     labels: Vec<(LabelId, Block, Block)>,
+    /// The call just before, for `Stopped`.
+    pub(crate) last_call: Option<LastCall>,
+}
+
+/// A call that gave back a value and a stop signal (ARC-26).
+#[derive(Clone, Copy)]
+pub(crate) struct LastCall {
+    /// The local that got the value.
+    pub(crate) local: LocalId,
+    /// The value.
+    pub(crate) value: Value,
+    /// The stop signal.
+    pub(crate) signal: Value,
 }
 
 impl<'program, 'builder> Translator<'program, 'builder> {
@@ -68,6 +76,7 @@ impl<'program, 'builder> Translator<'program, 'builder> {
             builder,
             variables,
             labels: Vec::new(),
+            last_call: None,
         }
     }
 
@@ -165,6 +174,21 @@ impl<'program, 'builder> Translator<'program, 'builder> {
             Statement::Break(label) => self.jump_to(*label, Jump::Break),
             Statement::Continue(label) => self.jump_to(*label, Jump::Continue),
             Statement::Return(local) => self.leave(*local),
+            Statement::Stopped {
+                value,
+                signal,
+                then,
+            } => self.stopped(*value, *signal, then),
+            Statement::Unwind { value, signal } => {
+                let (value, signal) = (self.get(*value)?, self.get(*signal)?);
+                self.builder.ins().return_(&[value, signal]);
+                Ok(())
+            }
+            Statement::SetField {
+                object,
+                field,
+                value,
+            } => self.set_field(*object, *field, *value),
             Statement::TailCall(..) => Err(Problem::Broken("tail calls are not made yet")),
             Statement::Panic(message) => {
                 let message = self.get(*message)?;
@@ -179,12 +203,39 @@ impl<'program, 'builder> Translator<'program, 'builder> {
     fn leave(&mut self, local: LocalId) -> Made<()> {
         let value = self.get(local)?;
         match self.function.convention {
-            Convention::Code => self.builder.ins().return_(&[value]),
+            Convention::Code => {
+                let zero = self.builder.ins().iconst(I64, 0);
+                self.builder.ins().return_(&[value, zero])
+            }
             Convention::Entry => {
                 let zero = self.builder.ins().iconst(I64, 0);
                 self.builder.ins().return_(&[zero, value])
             }
         };
+        Ok(())
+    }
+
+    /// Runs `then` if the call just before gave back a stop signal.
+    fn stopped(&mut self, value: LocalId, signal: LocalId, then: &MirBlock) -> Made<()> {
+        let last = self.last_call.take();
+        let LastCall {
+            local: call,
+            value: given,
+            signal: stop,
+        } = last.ok_or(Problem::Broken("`Stopped` after no call"))?;
+        let (stopping, after) = (self.new_block(), self.new_block());
+        self.builder.ins().brif(stop, stopping, &[], after, &[]);
+        self.builder.set_cold_block(stopping);
+        self.builder.switch_to_block(stopping);
+        let zero = self.builder.ins().iconst(I64, 0);
+        self.set(call, zero)?;
+        self.set(value, given)?;
+        self.set(signal, stop)?;
+        self.block(then)?;
+        if !self.is_ended() {
+            self.builder.ins().jump(after, &[]);
+        }
+        self.builder.switch_to_block(after);
         Ok(())
     }
 
@@ -298,7 +349,7 @@ impl<'program, 'builder> Translator<'program, 'builder> {
         let position = usize::try_from(function.0).map_err(|_| Problem::TooLarge)?;
         let called = self.program.functions.get(position);
         let called = called.ok_or(Problem::Broken("a call of a function that does not exist"))?;
-        let signature = signature(called.parameters.len(), results(called));
+        let signature = signature(called.parameters.len(), RESULTS);
         let signature = self.builder.import_signature(signature);
         let name = self
             .builder

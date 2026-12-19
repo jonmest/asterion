@@ -9,7 +9,6 @@
 
 use asterion_core::{Effects, Expr, ExprId, Handler, Return, Ty, Used, VariableId};
 
-use crate::lower::context::Context;
 use crate::lower::function::{Lowering, Valued};
 use crate::lower::types::{self, TypeScope};
 use crate::problem::{Feature, Lowered, Problem};
@@ -30,7 +29,8 @@ impl Lowering<'_, '_> {
             return Err(Problem::NotYet(Feature::ForeignCode));
         };
         let mut all = self.hidden_arguments(used, &code.type_parameters)?;
-        if !types::effects_of(&code.body.effects)?.is_empty() {
+        let has_effects = !types::effects_of(&code.body.effects)?.is_empty();
+        if has_effects {
             // A row variable of the function can stand for no effects at all.
             all.push(self.handlers_or_zero(effects)?);
         }
@@ -39,7 +39,11 @@ impl Lowering<'_, '_> {
         }
         let function = self.context.function(used.function)?;
         let ty = self.result_type(used)?;
-        self.assign("called", ty, Value::Call(function, all))
+        let called = self.assign("called", ty, Value::Call(function, all))?;
+        if has_effects {
+            self.check_stop()?;
+        }
+        Ok(called)
     }
 
     /// `x.f()` where `x` is of a type parameter: the function comes from the evidence.
@@ -60,7 +64,9 @@ impl Lowering<'_, '_> {
             all.push(self.expression(*argument)?.local);
         }
         let ty = self.result_type(used)?;
-        self.assign("called", ty, Value::CallClosure(member.local, all))
+        let called = self.assign("called", ty, Value::CallClosure(member.local, all))?;
+        self.check_stop_of(effects)?;
+        Ok(called)
     }
 
     /// `f(a)` where `f` is a value.
@@ -79,7 +85,9 @@ impl Lowering<'_, '_> {
         for argument in arguments {
             all.push(self.expression(*argument)?.local);
         }
-        self.assign("called", ty, Value::CallClosure(function.local, all))
+        let called = self.assign("called", ty, Value::CallClosure(function.local, all))?;
+        self.check_stop_of(effects)?;
+        Ok(called)
     }
 
     /// The type of the result of a call.
@@ -93,7 +101,11 @@ impl Lowering<'_, '_> {
     }
 
     /// The arguments for the type parameters and the needs of a called function.
-    fn hidden_arguments(&mut self, used: &Used, names: &[String]) -> Lowered<Vec<LocalId>> {
+    pub(crate) fn hidden_arguments(
+        &mut self,
+        used: &Used,
+        names: &[String],
+    ) -> Lowered<Vec<LocalId>> {
         let mut hidden = Vec::new();
         if !names.is_empty() {
             let mut bits = Vec::new();
@@ -108,22 +120,20 @@ impl Lowering<'_, '_> {
         Ok(hidden)
     }
 
-    /// The handlers for a call with these effects: those that the function got.
-    fn handlers_for(&mut self, effects: &Effects) -> Lowered<LocalId> {
-        if !effects.handlers.is_empty() {
-            return Err(Problem::NotYet(Feature::Handlers));
-        }
-        self.handlers.ok_or(Problem::Broken(
-            "a call with effects in a function without them",
-        ))
-    }
-
     /// The handlers for a call of a closure: those that the function got, or zero.
     fn handlers_or_zero(&mut self, effects: &Effects) -> Lowered<LocalId> {
         if types::effects_of(&effects.row)?.is_empty() {
             return Ok(self.number(Ty::Unit, 0)?.local);
         }
         self.handlers_for(effects)
+    }
+
+    /// Checks the stop signal of a call of a closure, if it has effects.
+    fn check_stop_of(&mut self, effects: &Effects) -> Lowered<()> {
+        if types::effects_of(&effects.row)?.is_empty() {
+            return Ok(());
+        }
+        self.check_stop()
     }
 
     /// A function of the program as a value.
@@ -284,68 +294,6 @@ impl Lowering<'_, '_> {
             free.push(variable);
         }
         Ok(free)
-    }
-
-    /// `Effect.operation(a)`: asks the handler of the effect, which the function got.
-    pub(crate) fn perform(&mut self, id: ExprId) -> Lowered<Valued> {
-        let body = self.body;
-        let Expr::Perform {
-            operation,
-            types: own_types,
-            arguments,
-            effects,
-            ..
-        } = &body.expressions[id]
-        else {
-            return Err(Problem::Broken("an operation that is not one"));
-        };
-        let [effect] = types::effects_of(&effects.row)? else {
-            return Err(Problem::Broken("an operation of more than one effect"));
-        };
-        let Ty::Effect {
-            id: effect_id,
-            arguments: effect_types,
-            ..
-        } = effect
-        else {
-            return Err(Problem::Broken(
-                "an operation of something that is not an effect",
-            ));
-        };
-        let declaration = self.context.effect(*effect_id)?;
-        let position = declaration
-            .operations
-            .iter()
-            .position(|other| other.name == *operation);
-        let position = position.ok_or(Problem::Broken("an operation that does not exist"))?;
-        let declared = declaration
-            .operations
-            .get(position)
-            .ok_or(Problem::Broken("none"))?;
-        let mut names = declaration.type_parameters.clone();
-        names.extend(declared.type_parameters.iter().cloned());
-        let mut all_types: Vec<Ty> = effect_types.to_vec();
-        all_types.extend(own_types.iter().cloned());
-        let ty = types::substitute(&declared.result, &names, &all_types);
-        Context::check_operation(effect, operation)?;
-        let handlers = self.handlers_for(effects)?;
-        let key = self.context.effect_key(effect)?;
-        let key = self.assign("key", Ty::Unit, Value::Static(key))?;
-        let handler = self.assign(
-            "handler",
-            Ty::String,
-            Value::Runtime(
-                asterion_abi::RuntimeFunction::Handler,
-                vec![handlers, key.local],
-            ),
-        )?;
-        let position = u32::try_from(position).map_err(|_| Problem::Broken("many operations"))?;
-        let clause = self.assign("clause", Ty::Unit, Value::Field(handler.local, position))?;
-        let mut all = vec![self.number(Ty::Unit, 0)?.local];
-        for argument in arguments {
-            all.push(self.expression(*argument)?.local);
-        }
-        self.assign("answer", ty, Value::CallClosure(clause.local, all))
     }
 }
 

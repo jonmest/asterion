@@ -4,6 +4,7 @@ use asterion_core::{Body, LoopId, Ty, VariableId};
 use asterion_span::{ItemId, UnorderedMap};
 
 use crate::lower::context::Context;
+use crate::lower::effects::Exit;
 use crate::lower::types::TypeScope;
 use crate::problem::{Feature, Lowered, Problem};
 use crate::tree::{Block, Class, LabelId, Local, LocalId, Statement, Value};
@@ -41,6 +42,8 @@ pub(crate) struct Lowering<'context, 'core> {
     pub(crate) needs: Vec<ItemId>,
     /// The handlers of its effects, if it has any.
     pub(crate) handlers: Option<LocalId>,
+    /// What the ways out of the current code pass, the innermost last (ARC-26).
+    pub(crate) exits: Vec<Exit>,
 }
 
 impl<'context, 'core> Lowering<'context, 'core> {
@@ -58,6 +61,7 @@ impl<'context, 'core> Lowering<'context, 'core> {
             evidence: Vec::new(),
             needs: Vec::new(),
             handlers: None,
+            exits: Vec::new(),
         }
     }
 

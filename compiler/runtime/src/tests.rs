@@ -63,14 +63,17 @@ fn run_one(function: u64) -> Option<String> {
 
 /// The child: runs the test, and checks that it left no object alive.
 fn run_child(function: u64, report: i32) -> ! {
-    Image::call(function);
+    let failed = failure::failed(Image::call(function));
+    if let Some(message) = &failed {
+        failure::write_all(report, format!("it failed with {message}").as_bytes());
+    }
     if failure::checks_objects()
         && let Some(message) = failure::objects_left()
     {
         failure::write_all(report, message.as_bytes());
         failure::end(OBJECTS_LEFT);
     }
-    failure::end(0)
+    failure::end(i32::from(failed.is_some()))
 }
 
 fn read_all(file: i32) -> String {

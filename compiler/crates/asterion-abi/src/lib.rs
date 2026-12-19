@@ -7,7 +7,7 @@ mod functions;
 mod image;
 mod layout;
 
-pub use functions::{Returns, RuntimeFunction};
+pub use functions::{FAILED, Returns, RuntimeFunction};
 pub use image::{HEADER_SIZE, Header, IMAGE_MAGIC, PAGE, TRAILER_MAGIC, TRAILER_SIZE, Trailer};
 pub use layout::{
     COUNT, FIELDS, Kind, LENGTH, MASK, MAX_FIELDS, NumberType, SHAPE, STATIC, Shape, WORD,

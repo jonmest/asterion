@@ -16,8 +16,6 @@ pub enum Problem {
 pub enum Feature {
     /// Handlers that the program writes (EFF-11).
     Handlers,
-    /// `try` (EFF-19).
-    Try,
     /// `defer` (EXP-33).
     Defer,
     /// An effect of the system other than `Console`, or an operation of `Console`.
@@ -38,6 +36,10 @@ pub enum Feature {
     ForeignCode,
     /// Values outside of functions that need effects.
     Program,
+    /// The text of a failure that ends `main`, given by a function of a trait (MOD-23).
+    TraitFailureText,
+    /// The text of a failure of a type that ends a test (MOD-23).
+    FailureText(String),
 }
 
 impl fmt::Display for Problem {
@@ -55,7 +57,6 @@ impl fmt::Display for Feature {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         let text = match self {
             Feature::Handlers => "handlers",
-            Feature::Try => "`try`",
             Feature::Defer => "`defer`",
             Feature::SystemEffect(name) => return write!(formatter, "the effect `{name}`"),
             Feature::EffectOfTypeParameter => "effects whose type depends on a type parameter",
@@ -66,6 +67,10 @@ impl fmt::Display for Feature {
             Feature::RequiredTrait => "traits that other traits require",
             Feature::ForeignCode => "foreign code",
             Feature::Program => "this kind of program",
+            Feature::TraitFailureText => "failures of `main` whose text a trait gives",
+            Feature::FailureText(ty) => {
+                return write!(formatter, "failures of the type `{ty}` that end a test");
+            }
         };
         formatter.write_str(text)
     }

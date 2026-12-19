@@ -14,7 +14,7 @@ use cranelift_codegen::settings::{self, Configurable};
 use cranelift_codegen::{Context, FinalizedRelocTarget};
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 
-use crate::function::{Translator, results, signature};
+use crate::function::{RESULTS, Translator, signature};
 use crate::image_statics::{self, Word};
 use crate::problem::{self, Made, Problem};
 use crate::symbols::Symbol;
@@ -49,7 +49,7 @@ pub fn compile(program: &Program) -> Result<Vec<u8>, Problem> {
         let index = u32::try_from(position).map_err(problem::too_large)?;
         let mut func = Function::with_name_signature(
             UserFuncName::user(0, index),
-            signature(function.parameters.len(), results(function)),
+            signature(function.parameters.len(), RESULTS),
         );
         let builder = FunctionBuilder::new(&mut func, &mut builder_context);
         Translator::new(program, function, builder).translate()?;
