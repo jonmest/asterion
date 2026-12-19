@@ -1,0 +1,209 @@
+//! Runs the conformance programs that the native target can compile on both targets, and checks that
+//! they print the same and end the same (decision 0029). The runtime library counts the objects, so
+//! a program that leaves one alive fails. Needs the runtime library next to `asterion`: `just runtime`.
+//!
+//! One test runs the listed files of one folder, and the three large folders are cut in four parts,
+//! so that no test comes near the time limit of the test runner.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Output;
+use std::thread;
+
+use crate::program;
+
+/// The folders of `tests/conformance`. A listed file must be in one of them.
+const FOLDERS: [&str; 10] = [
+    "effects",
+    "expressions",
+    "ffi",
+    "modes",
+    "modules",
+    "opaque_types",
+    "programs",
+    "same_names",
+    "traits",
+    "types",
+];
+
+/// The folder `tests`.
+fn tests_folder() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../tests")
+}
+
+/// The lines of `tests/native.txt`: the files below `tests/conformance`.
+fn listed_names() -> Vec<String> {
+    let list = fs::read_to_string(tests_folder().join("native.txt")).unwrap();
+    let lines = list.lines().map(str::trim);
+    let files = lines.filter(|line| !line.is_empty() && !line.starts_with('#'));
+    files.map(str::to_owned).collect()
+}
+
+/// The listed files of `folder`, sorted, of which every `of`th one from `index` on.
+fn part(folder: &str, index: usize, of: usize) -> Vec<PathBuf> {
+    let mut names: Vec<String> = listed_names()
+        .into_iter()
+        .filter(|name| {
+            name.split_once('/')
+                .is_some_and(|(first, _)| first == folder)
+        })
+        .collect();
+    names.sort();
+    let root = tests_folder().join("conformance");
+    let taken = names.into_iter().skip(index).step_by(of);
+    taken.map(|name| root.join(name)).collect()
+}
+
+/// What is different when the program at `path` runs on the native target, if anything.
+fn difference(path: &Path) -> Option<String> {
+    let path = path.to_str().unwrap();
+    let expected = program::asterion(&["test", path]);
+    let native = program::asterion(&["test", "--target", "native", path]);
+    let printed = |output: &Output| String::from_utf8_lossy(&output.stdout).into_owned();
+    if printed(&native) == printed(&expected) && native.status.code() == expected.status.code() {
+        return None;
+    }
+    Some(format!(
+        "{path}\n--- JavaScript ({:?})\n{}--- native ({:?})\n{}{}",
+        expected.status.code(),
+        printed(&expected),
+        native.status.code(),
+        printed(&native),
+        String::from_utf8_lossy(&native.stderr),
+    ))
+}
+
+/// Runs the files on both targets, on a few threads, and fails with every difference.
+fn same_as_javascript(files: &[PathBuf]) {
+    let Some(size) = Some(files.len().div_ceil(4)).filter(|size| *size > 0) else {
+        return;
+    };
+    let differences: Vec<String> = thread::scope(|scope| {
+        let running: Vec<_> = files
+            .chunks(size)
+            .map(|chunk| {
+                scope.spawn(|| {
+                    chunk
+                        .iter()
+                        .filter_map(|file| difference(file))
+                        .collect::<Vec<_>>()
+                })
+            })
+            .collect();
+        running
+            .into_iter()
+            .flat_map(|thread| thread.join().unwrap())
+            .collect()
+    });
+    assert!(differences.is_empty(), "{}", differences.join("\n"));
+}
+
+#[test]
+fn every_native_file_is_run() {
+    let names = listed_names();
+    assert!(!names.is_empty());
+    for name in &names {
+        let folder = name.split_once('/').map(|(first, _)| first);
+        assert!(
+            folder.is_some_and(|folder| FOLDERS.contains(&folder)),
+            "{name} is in no folder that a test runs: add a test for the folder"
+        );
+        let path = tests_folder().join("conformance").join(name);
+        assert!(path.is_file(), "{name} is listed but does not exist");
+    }
+}
+
+#[test]
+fn native_effects_1_of_4_do_what_javascript_does() {
+    same_as_javascript(&part("effects", 0, 4));
+}
+
+#[test]
+fn native_effects_2_of_4_do_what_javascript_does() {
+    same_as_javascript(&part("effects", 1, 4));
+}
+
+#[test]
+fn native_effects_3_of_4_do_what_javascript_does() {
+    same_as_javascript(&part("effects", 2, 4));
+}
+
+#[test]
+fn native_effects_4_of_4_do_what_javascript_does() {
+    same_as_javascript(&part("effects", 3, 4));
+}
+
+#[test]
+fn native_expressions_1_of_4_do_what_javascript_does() {
+    same_as_javascript(&part("expressions", 0, 4));
+}
+
+#[test]
+fn native_expressions_2_of_4_do_what_javascript_does() {
+    same_as_javascript(&part("expressions", 1, 4));
+}
+
+#[test]
+fn native_expressions_3_of_4_do_what_javascript_does() {
+    same_as_javascript(&part("expressions", 2, 4));
+}
+
+#[test]
+fn native_expressions_4_of_4_do_what_javascript_does() {
+    same_as_javascript(&part("expressions", 3, 4));
+}
+
+#[test]
+fn native_ffi_do_what_javascript_does() {
+    same_as_javascript(&part("ffi", 0, 1));
+}
+
+#[test]
+fn native_modes_do_what_javascript_does() {
+    same_as_javascript(&part("modes", 0, 1));
+}
+
+#[test]
+fn native_modules_do_what_javascript_does() {
+    same_as_javascript(&part("modules", 0, 1));
+}
+
+#[test]
+fn native_opaque_types_do_what_javascript_does() {
+    same_as_javascript(&part("opaque_types", 0, 1));
+}
+
+#[test]
+fn native_programs_do_what_javascript_does() {
+    same_as_javascript(&part("programs", 0, 1));
+}
+
+#[test]
+fn native_same_names_do_what_javascript_does() {
+    same_as_javascript(&part("same_names", 0, 1));
+}
+
+#[test]
+fn native_traits_do_what_javascript_does() {
+    same_as_javascript(&part("traits", 0, 1));
+}
+
+#[test]
+fn native_types_1_of_4_do_what_javascript_does() {
+    same_as_javascript(&part("types", 0, 4));
+}
+
+#[test]
+fn native_types_2_of_4_do_what_javascript_does() {
+    same_as_javascript(&part("types", 1, 4));
+}
+
+#[test]
+fn native_types_3_of_4_do_what_javascript_does() {
+    same_as_javascript(&part("types", 2, 4));
+}
+
+#[test]
+fn native_types_4_of_4_do_what_javascript_does() {
+    same_as_javascript(&part("types", 3, 4));
+}
