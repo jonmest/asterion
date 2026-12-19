@@ -11,12 +11,14 @@ publish = false
 [workspace.dependencies]
 asterion-abi = { path = "crates/asterion-abi" }
 asterion-check = { path = "crates/asterion-check" }
+asterion-codegen-native = { path = "crates/asterion-codegen-native" }
 asterion-compile = { path = "crates/asterion-compile" }
 asterion-core = { path = "crates/asterion-core" }
 asterion-diag = { path = "crates/asterion-diag" }
 asterion-fmt = { path = "crates/asterion-fmt" }
 asterion-js = { path = "crates/asterion-js" }
 asterion-lsp = { path = "crates/asterion-lsp" }
+asterion-mir = { path = "crates/asterion-mir" }
 asterion-render = { path = "crates/asterion-render" }
 asterion-resolve = { path = "crates/asterion-resolve" }
 asterion-span = { path = "crates/asterion-span" }
@@ -24,6 +26,8 @@ asterion-spec = { path = "crates/asterion-spec" }
 asterion-syntax = { path = "crates/asterion-syntax" }
 
 clap = { version = "4", default-features = false, features = ["std", "help", "usage", "error-context"] }
+cranelift-codegen = { version = "=0.132.3", default-features = false, features = ["std", "x86"] }
+cranelift-frontend = { version = "=0.132.3", default-features = false, features = ["std"] }
 insta = { version = "1", default-features = false }
 proptest = { version = "1", default-features = false, features = ["std"] }
 rowan = "0.16"

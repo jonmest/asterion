@@ -64,13 +64,20 @@ fn main() -> io::Result<ExitCode> {
         return each(
             program_path(arguments),
             Heading::Errors,
-            |path, std, _, err| build::run(path, std, err),
+            |path, std, _, err| match target(arguments) {
+                Target::JavaScript => build::run(path, std, err),
+                Target::Native => build::native::build(path, std, err),
+            },
         );
     }
     if let Some(("run", arguments)) = matches.subcommand() {
         let passed = arguments.get_many::<String>("arguments");
         let passed: Vec<String> = passed.into_iter().flatten().cloned().collect();
-        return run::run(program_path(arguments), &passed, &mut io::stderr().lock());
+        let (path, err) = (program_path(arguments), &mut io::stderr().lock());
+        return match target(arguments) {
+            Target::JavaScript => run::run(path, &passed, err),
+            Target::Native => build::native::run(path, &passed, err),
+        };
     }
     if let Some(("publish", arguments)) = matches.subcommand() {
         return publish(arguments);
@@ -79,7 +86,14 @@ fn main() -> io::Result<ExitCode> {
         return api(arguments);
     }
     if let Some(("test", arguments)) = matches.subcommand() {
-        return each(program_path(arguments), Heading::Output, test::run);
+        return match target(arguments) {
+            Target::JavaScript => each(program_path(arguments), Heading::Output, test::run),
+            Target::Native => each(
+                program_path(arguments),
+                Heading::Output,
+                |path, std, _, err| build::native::test(path, std, err),
+            ),
+        };
     }
     if let Some(("update", arguments)) = matches.subcommand() {
         let accepted = arguments.get_many::<String>("accept");
@@ -226,10 +240,13 @@ fn command() -> Command {
         .arg(color_argument())
         .subcommand(api_command())
         .subcommand(audit_command())
-        .subcommand(about_program(
-            "build",
-            "Writes a program as JavaScript that a page can load, into `dist`",
-        ))
+        .subcommand(
+            about_program(
+                "build",
+                "Writes a program as JavaScript that a page can load, or as an executable, into `dist`",
+            )
+            .arg(target_argument()),
+        )
         .subcommand(dev_command())
         .subcommand(
             Command::new("explain")
@@ -265,6 +282,7 @@ fn command() -> Command {
             Command::new("run")
                 .about("Runs a program")
                 .arg(program_argument())
+                .arg(target_argument())
                 .arg(
                     Arg::new("arguments")
                         .num_args(0..)
@@ -273,7 +291,7 @@ fn command() -> Command {
                         .help("What the program gets as its arguments"),
                 ),
         )
-        .subcommand(about_program("test", "Runs the tests of a program"))
+        .subcommand(about_program("test", "Runs the tests of a program").arg(target_argument()))
         .subcommand(update_command())
 }
 
@@ -420,6 +438,30 @@ fn program_argument() -> Arg {
         .default_value(".")
         .value_parser(value_parser!(PathBuf))
         .help("The folder of the program, or a single file")
+}
+
+/// What a program is compiled to.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Target {
+    /// JavaScript, for Node and browsers.
+    JavaScript,
+    /// An executable for x86-64 Linux (decision 0027).
+    Native,
+}
+
+fn target_argument() -> Arg {
+    Arg::new("target")
+        .long("target")
+        .value_parser(["javascript", "native"])
+        .default_value("javascript")
+        .help("What the program is compiled to: JavaScript, or an executable for x86-64 Linux")
+}
+
+fn target(arguments: &ArgMatches) -> Target {
+    match arguments.get_one::<String>("target").map(String::as_str) {
+        Some("native") => Target::Native,
+        Some(_) | None => Target::JavaScript,
+    }
 }
 
 fn program_path(arguments: &ArgMatches) -> &Path {

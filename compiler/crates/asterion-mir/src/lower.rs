@@ -1,0 +1,13 @@
+//! Lowers Core to MIR.
+
+mod built_in;
+mod calls;
+mod context;
+mod expressions;
+mod function;
+mod matches;
+mod program;
+mod statics;
+mod types;
+
+pub use program::lower;

@@ -1,0 +1,208 @@
+//! Translates the values that `Let` gives locals.
+
+use asterion_abi::{FIELDS, LENGTH, Returns, RuntimeFunction, SHAPE};
+use asterion_mir::{Compared, LocalId, TypeBit, Value as MirValue};
+use cranelift_codegen::ir::types::I64;
+use cranelift_codegen::ir::{InstBuilder, Value};
+
+use crate::function::{self, Translator, UNREACHABLE, signature};
+use crate::numbers::Operands;
+use crate::problem::{Made, Problem};
+use crate::symbols::Symbol;
+
+impl Translator<'_, '_> {
+    /// The value for a `Let` of `local`.
+    pub(crate) fn value(&mut self, local: LocalId, value: &MirValue) -> Made<Value> {
+        match value {
+            MirValue::Copy(from) => self.get(*from),
+            MirValue::Number(bits) => Ok(self.builder.ins().iconst(I64, bits.cast_signed())),
+            MirValue::Static(id) => Ok(self.address(Symbol::Static(*id))),
+            MirValue::Global(global) => {
+                let base = self.address(Symbol::Globals);
+                let offset = i32::try_from(global.0).map_err(|_| Problem::TooLarge)?;
+                Ok(self
+                    .builder
+                    .ins()
+                    .load(I64, function::trusted(), base, offset * 8))
+            }
+            MirValue::Arithmetic {
+                operator,
+                number,
+                left,
+                right,
+                place,
+            } => {
+                let operands = Operands {
+                    left: *left,
+                    right: *right,
+                };
+                self.arithmetic(*operator, *number, operands, *place)
+            }
+            MirValue::Negate {
+                number,
+                operand,
+                place,
+            } => self.negate(*number, *operand, *place),
+            MirValue::Compare {
+                operator,
+                compared,
+                left,
+                right,
+            } => self.compare(*operator, *compared, *left, *right),
+            MirValue::Not(operand) => {
+                let operand = self.get(*operand)?;
+                Ok(self.builder.ins().bxor_imm(operand, 1))
+            }
+            MirValue::Call(function, arguments) => self.call(*function, arguments),
+            MirValue::CallClosure(closure, arguments) => self.call_closure(*closure, arguments),
+            MirValue::Runtime(function, arguments) => {
+                let arguments = self.all(arguments)?;
+                self.runtime(*function, &arguments)
+            }
+            MirValue::New { tag, fields } => self.new_object(*tag, fields),
+            MirValue::Closure(function, captured) => self.new_closure(*function, captured),
+            MirValue::Array(elements) => self.new_array(local, elements),
+            MirValue::Field(object, field) => {
+                let object = self.get(*object)?;
+                let offset = field_offset(*field)?;
+                Ok(self
+                    .builder
+                    .ins()
+                    .load(I64, function::trusted(), object, offset))
+            }
+            MirValue::Tag(object) => {
+                let object = self.get(*object)?;
+                let shape = self
+                    .builder
+                    .ins()
+                    .load(I64, function::trusted(), object, SHAPE);
+                let tag = self.builder.ins().ushr_imm(shape, 16);
+                Ok(self.builder.ins().band_imm(tag, 0xffff))
+            }
+            MirValue::Length(object) => {
+                let object = self.get(*object)?;
+                Ok(self
+                    .builder
+                    .ins()
+                    .load(I64, function::trusted(), object, LENGTH))
+            }
+            MirValue::Element(array, position) => {
+                let array = self.get(*array)?;
+                let position = self.get(*position)?;
+                let offset = self.builder.ins().ishl_imm(position, 3);
+                let place = self.builder.ins().iadd(array, offset);
+                Ok(self
+                    .builder
+                    .ins()
+                    .load(I64, function::trusted(), place, FIELDS))
+            }
+            MirValue::Types(bits) => self.types(bits),
+        }
+    }
+
+    /// The values of locals.
+    pub(crate) fn all(&mut self, locals: &[LocalId]) -> Made<Vec<Value>> {
+        locals.iter().map(|local| self.get(*local)).collect()
+    }
+
+    fn call(&mut self, function: asterion_mir::FunctionId, arguments: &[LocalId]) -> Made<Value> {
+        let arguments = self.all(arguments)?;
+        let callee = self.callee(function)?;
+        let call = self.builder.ins().call(callee, &arguments);
+        let first = self.builder.inst_results(call).first().copied();
+        first.ok_or(Problem::Broken("a call without a result"))
+    }
+
+    fn call_closure(&mut self, closure: LocalId, arguments: &[LocalId]) -> Made<Value> {
+        let closure = self.get(closure)?;
+        let mut all = vec![closure];
+        all.extend(self.all(arguments)?);
+        let code = self
+            .builder
+            .ins()
+            .load(I64, function::trusted(), closure, FIELDS);
+        let signature = self.builder.import_signature(signature(all.len(), 1));
+        let call = self.builder.ins().call_indirect(signature, code, &all);
+        let first = self.builder.inst_results(call).first().copied();
+        first.ok_or(Problem::Broken("a call without a result"))
+    }
+
+    /// Calls a function of the runtime library through the table. A function that gives back
+    /// nothing gives zero, and one that never comes back ends the block.
+    pub(crate) fn runtime(
+        &mut self,
+        function: RuntimeFunction,
+        arguments: &[Value],
+    ) -> Made<Value> {
+        let table = self.address(Symbol::Table);
+        let offset = i32::try_from(function.index() * 8).map_err(|_| Problem::TooLarge)?;
+        let code = self
+            .builder
+            .ins()
+            .load(I64, function::trusted(), table, offset);
+        let results = match function.returns() {
+            Returns::Nothing | Returns::Never => 0,
+            Returns::Word => 1,
+            Returns::Pair => 2,
+        };
+        // A function that never comes back ends the block, so the value for the code after it,
+        // which never runs, comes first.
+        let nothing = self.builder.ins().iconst(I64, 0);
+        let signature = self
+            .builder
+            .import_signature(signature(arguments.len(), results));
+        let call = self.builder.ins().call_indirect(signature, code, arguments);
+        let first = self.builder.inst_results(call).first().copied();
+        match function.returns() {
+            Returns::Never => {
+                self.builder.ins().trap(UNREACHABLE);
+                Ok(nothing)
+            }
+            Returns::Nothing => Ok(nothing),
+            Returns::Word | Returns::Pair => first.ok_or(Problem::Broken("no result")),
+        }
+    }
+
+    fn types(&mut self, bits: &[TypeBit]) -> Made<Value> {
+        let mut word = self.builder.ins().iconst(I64, 0);
+        for (position, bit) in bits.iter().enumerate() {
+            let position = i64::try_from(position).map_err(|_| Problem::TooLarge)?;
+            let value = match bit {
+                TypeBit::Number => continue,
+                TypeBit::Object => self.builder.ins().iconst(I64, 1),
+                TypeBit::From { types, bit } => {
+                    let types = self.get(*types)?;
+                    let shifted = self.builder.ins().ushr_imm(types, i64::from(*bit));
+                    self.builder.ins().band_imm(shifted, 1)
+                }
+            };
+            let value = self.builder.ins().ishl_imm(value, position);
+            word = self.builder.ins().bor(word, value);
+        }
+        Ok(word)
+    }
+
+    fn compare(
+        &mut self,
+        operator: asterion_mir::Comparison,
+        compared: Compared,
+        left: LocalId,
+        right: LocalId,
+    ) -> Made<Value> {
+        let (left, right) = (self.get(left)?, self.get(right)?);
+        match compared {
+            Compared::Number(number) => Ok(self.compare_numbers(operator, number, left, right)),
+            Compared::Word => Ok(self.compare_words(operator, left, right)),
+            Compared::Text => self.compare_text(operator, left, right),
+        }
+    }
+}
+
+/// Where field `field` of an object is.
+pub(crate) fn field_offset(field: u32) -> Made<i32> {
+    let field = i32::try_from(field).map_err(|_| Problem::TooLarge)?;
+    field
+        .checked_mul(8)
+        .and_then(|offset| offset.checked_add(FIELDS))
+        .ok_or(Problem::TooLarge)
+}

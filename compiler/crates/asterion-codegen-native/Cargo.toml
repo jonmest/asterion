@@ -1,0 +1,15 @@
+[package]
+name = "asterion-codegen-native"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+asterion-abi.workspace = true
+asterion-mir.workspace = true
+cranelift-codegen.workspace = true
+cranelift-frontend.workspace = true
+
+[lints]
+workspace = true

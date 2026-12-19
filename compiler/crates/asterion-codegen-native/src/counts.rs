@@ -1,0 +1,107 @@
+//! Changes of reference counts, inline: plain while one task owns an object (a positive count),
+//! nothing for static objects (count zero), and a call of the runtime library for the rest
+//! (`0027-the-native-target.md`, the scheme of Lean 4).
+
+use asterion_abi::{COUNT, RuntimeFunction};
+use asterion_mir::{Class, LocalId};
+use cranelift_codegen::ir::condcodes::IntCC;
+use cranelift_codegen::ir::types::I64;
+use cranelift_codegen::ir::{Block, InstBuilder, Value};
+
+use crate::function::{self, Translator};
+use crate::problem::Made;
+
+impl Translator<'_, '_> {
+    /// Adds a reference to the object in a local.
+    pub(crate) fn dup(&mut self, local: LocalId) -> Made<()> {
+        let Some((object, after)) = self.counted(local)? else {
+            return Ok(());
+        };
+        let count = self
+            .builder
+            .ins()
+            .load(I64, function::trusted(), object, COUNT);
+        let (plain, other, shared) = (
+            self.builder.create_block(),
+            self.builder.create_block(),
+            self.builder.create_block(),
+        );
+        let positive = self
+            .builder
+            .ins()
+            .icmp_imm(IntCC::SignedGreaterThan, count, 0);
+        self.builder.ins().brif(positive, plain, &[], other, &[]);
+        self.builder.switch_to_block(plain);
+        let more = self.builder.ins().iadd_imm(count, 1);
+        self.builder
+            .ins()
+            .store(function::trusted(), more, object, COUNT);
+        self.builder.ins().jump(after, &[]);
+        self.builder.switch_to_block(other);
+        let negative = self.builder.ins().icmp_imm(IntCC::SignedLessThan, count, 0);
+        self.builder.ins().brif(negative, shared, &[], after, &[]);
+        self.builder.switch_to_block(shared);
+        self.runtime(RuntimeFunction::RetainShared, &[object])?;
+        self.builder.ins().jump(after, &[]);
+        self.builder.switch_to_block(after);
+        Ok(())
+    }
+
+    /// Lets go of the reference to the object in a local.
+    pub(crate) fn drop_local(&mut self, local: LocalId) -> Made<()> {
+        let Some((object, after)) = self.counted(local)? else {
+            return Ok(());
+        };
+        // A declared local that a way out leaves before it got its value holds zero.
+        let present = self.builder.create_block();
+        self.builder.ins().brif(object, present, &[], after, &[]);
+        self.builder.switch_to_block(present);
+        let count = self
+            .builder
+            .ins()
+            .load(I64, function::trusted(), object, COUNT);
+        let (plain, other, release) = (
+            self.builder.create_block(),
+            self.builder.create_block(),
+            self.builder.create_block(),
+        );
+        let many = self
+            .builder
+            .ins()
+            .icmp_imm(IntCC::SignedGreaterThan, count, 1);
+        self.builder.ins().brif(many, plain, &[], other, &[]);
+        self.builder.switch_to_block(plain);
+        let fewer = self.builder.ins().iadd_imm(count, -1);
+        self.builder
+            .ins()
+            .store(function::trusted(), fewer, object, COUNT);
+        self.builder.ins().jump(after, &[]);
+        self.builder.switch_to_block(other);
+        self.builder.ins().brif(count, release, &[], after, &[]);
+        self.builder.set_cold_block(release);
+        self.builder.switch_to_block(release);
+        self.runtime(RuntimeFunction::Release, &[object])?;
+        self.builder.ins().jump(after, &[]);
+        self.builder.switch_to_block(after);
+        Ok(())
+    }
+
+    /// The object in a local and the block after the change of its count, or `None` if the local
+    /// never holds objects. For a local whose class depends on a type parameter, the code jumps
+    /// to that block already when it holds a number.
+    fn counted(&mut self, local: LocalId) -> Made<Option<(Value, Block)>> {
+        let class = self.class(local)?;
+        let object = self.get(local)?;
+        match class {
+            Class::Number => Ok(None),
+            Class::Object => Ok(Some((object, self.builder.create_block()))),
+            Class::Unknown { .. } => {
+                let is_object = self.is_object(local)?;
+                let (change, after) = (self.builder.create_block(), self.builder.create_block());
+                self.builder.ins().brif(is_object, change, &[], after, &[]);
+                self.builder.switch_to_block(change);
+                Ok(Some((object, after)))
+            }
+        }
+    }
+}

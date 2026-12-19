@@ -57,6 +57,9 @@ macro_rules! with_runtime_functions {
             /// A new array with `length` elements that the caller fills in. `objects` is one if the
             /// elements are objects.
             fn ast_array_new(length, objects) -> Word = ArrayNew;
+            /// The remainder of two floating-point numbers of the type `number`, given by their
+            /// bits, with the sign of the left one (TYP-47).
+            fn ast_float_remainder(left, right, number) -> Word = FloatRemainder;
         }
     };
 }

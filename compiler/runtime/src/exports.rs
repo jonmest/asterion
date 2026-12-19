@@ -105,3 +105,7 @@ pub(crate) extern "C" fn ast_no_element(position: u64, length: u64) -> ! {
         "there is no element at position {position} in an array with {count}"
     ))
 }
+
+pub(crate) extern "C" fn ast_float_remainder(left: u64, right: u64, number: u64) -> u64 {
+    numbers::float_remainder(left, right, number)
+}

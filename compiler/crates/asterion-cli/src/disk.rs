@@ -288,3 +288,33 @@ mod tests {
         fs::remove_dir_all(&folder).unwrap();
     }
 }
+
+/// Writes a file that the system may run, and creates the folders around it.
+pub(crate) fn write_executable(path: &Path, content: &[u8]) -> io::Result<()> {
+    write(path, content)?;
+    let mut permissions = fs::metadata(path)?.permissions();
+    std::os::unix::fs::PermissionsExt::set_mode(&mut permissions, 0o755);
+    fs::set_permissions(path, permissions)
+}
+
+/// Writes an executable that is needed only for a short time, into the folder of the system for
+/// such files. The name of the file starts with `name`.
+pub(crate) fn temporary_executable(name: &str, content: &[u8]) -> io::Result<PathBuf> {
+    let path = env::temp_dir().join(format!("{name}-{}", process::id()));
+    write_executable(&path, content)?;
+    Ok(path)
+}
+
+/// The value of a variable of the environment, if it is set.
+pub(crate) fn variable(name: &str) -> Option<std::ffi::OsString> {
+    env::var_os(name)
+}
+
+/// A file named `name` in the folder of the running `asterion`.
+pub(crate) fn next_to_self(name: &str) -> io::Result<PathBuf> {
+    let program = env::current_exe()?;
+    Ok(program
+        .parent()
+        .map_or_else(PathBuf::new, Path::to_owned)
+        .join(name))
+}

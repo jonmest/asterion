@@ -10,11 +10,13 @@ name = "asterion"
 path = "src/main.rs"
 
 [dependencies]
+asterion-codegen-native.workspace = true
 asterion-compile.workspace = true
 asterion-diag.workspace = true
 asterion-fmt.workspace = true
 asterion-js.workspace = true
 asterion-lsp.workspace = true
+asterion-mir.workspace = true
 asterion-render.workspace = true
 asterion-span.workspace = true
 asterion-spec.workspace = true

@@ -1,0 +1,229 @@
+//! Lowers a whole program: its functions, the values outside of functions, `main`, and the tests.
+
+use asterion_abi::RuntimeFunction;
+use asterion_core::{Body, Function as CoreFunction, Program as CoreProgram, Test as CoreTest, Ty};
+
+use crate::lower::context::Context;
+use crate::lower::function::Lowering;
+use crate::lower::types::{self, TypeScope};
+use crate::problem::{Feature, Lowered, Problem};
+use crate::tree::{
+    Block, Class, Convention, Function, FunctionId, GlobalId, Local, LocalId, Program, Statement,
+    Test, Value,
+};
+
+/// Lowers a program, which Core has already reduced to what `main` or the tests need.
+///
+/// # Errors
+/// If the program uses something that the native target cannot compile yet, or if Core is not as
+/// the compiler should have made it.
+pub fn lower(core: &CoreProgram) -> Result<Program, Problem> {
+    let mut context = Context::new(core)?;
+    for function in &core.functions {
+        lower_function(&mut context, function)?;
+    }
+    let start = start(&mut context)?;
+    let main = match &core.main {
+        Some(main) => {
+            if !main.failures.is_empty() {
+                return Err(Problem::NotYet(Feature::SystemEffect("Fail".to_owned())));
+            }
+            let code = context
+                .code(main.function)
+                .ok_or(Problem::Broken("no main"))?;
+            let target = context.function(main.function)?;
+            let result = context.signature(main.function)?.result.clone();
+            Some(entry(&mut context, target, &code.body, &result)?)
+        }
+        None => None,
+    };
+    let mut tests = Vec::new();
+    for test in &core.tests {
+        tests.push(lower_test(&mut context, test)?);
+    }
+    let mut functions = Vec::new();
+    for function in context.output {
+        functions.push(function.ok_or(Problem::Broken("a function was not lowered"))?);
+    }
+    Ok(Program {
+        functions,
+        statics: context.statics,
+        globals: u32::try_from(core.values.len()).map_err(|_| Problem::Broken("many values"))?,
+        start: Some(start),
+        main,
+        tests,
+    })
+}
+
+/// Lowers a function of Core into the place that the context reserved for it.
+fn lower_function<'core>(
+    context: &mut Context<'core>,
+    function: &'core CoreFunction,
+) -> Lowered<()> {
+    let id = context.function(function.id)?;
+    let mut lowering = Lowering::new(context, &function.body);
+    let mut parameters = Vec::new();
+    if !function.type_parameters.is_empty() {
+        let bits = lowering.local("types", Class::Number)?;
+        lowering.scope = TypeScope {
+            names: function.type_parameters.clone(),
+            bits: Some(bits),
+        };
+        parameters.push(bits);
+    }
+    for _ in &function.needs {
+        let evidence = lowering.local("evidence", Class::Object)?;
+        lowering.evidence.push(evidence);
+        parameters.push(evidence);
+    }
+    let (parameters, locals, body) = lower_body(lowering, &function.body, parameters)?;
+    context.define(
+        id,
+        Function {
+            name: function.name.clone(),
+            convention: Convention::Code,
+            parameters,
+            locals,
+            body,
+        },
+    )
+}
+
+/// Lowers the handlers, parameters, and code of a function, after its hidden parameters.
+fn lower_body(
+    mut lowering: Lowering<'_, '_>,
+    body: &Body,
+    mut parameters: Vec<LocalId>,
+) -> Lowered<(Vec<LocalId>, Vec<Local>, Block)> {
+    if !types::effects_of(&body.effects)?.is_empty() {
+        let handlers = lowering.local("handlers", Class::Number)?;
+        lowering.handlers = Some(handlers);
+        parameters.push(handlers);
+    }
+    for parameter in &body.parameters {
+        let declared = &body.variables[*parameter];
+        let local = lowering.local_of(&declared.name, &declared.ty)?;
+        parameters.push(local);
+        if declared.is_mutable {
+            // The caller keeps its value; the function changes its own.
+            let own = lowering.local_of(&declared.name, &declared.ty)?;
+            lowering.emit(Statement::Let(own, Value::Copy(local)));
+            lowering.bind(*parameter, own);
+        } else {
+            lowering.bind(*parameter, local);
+        }
+    }
+    let result = lowering.expression(body.value)?;
+    lowering.emit(Statement::Return(result.local));
+    let (code, locals) = lowering.finish();
+    Ok((parameters, locals, code))
+}
+
+/// A test: its code as a function, and a function that the runtime library calls.
+fn lower_test<'core>(context: &mut Context<'core>, test: &'core CoreTest) -> Lowered<Test> {
+    let id = context.reserve()?;
+    let lowering = Lowering::new(context, &test.body);
+    let (parameters, locals, body) = lower_body(lowering, &test.body, Vec::new())?;
+    context.define(
+        id,
+        Function {
+            name: format!("test {}", test.name),
+            convention: Convention::Code,
+            parameters,
+            locals,
+            body,
+        },
+    )?;
+    let function = entry(context, id, &test.body, &Ty::Unit)?;
+    Ok(Test {
+        module: context.text(&test.module)?,
+        name: context.text(&test.name)?,
+        function,
+    })
+}
+
+/// A function that the runtime library calls, which calls `target` with the handlers of the
+/// system, and gives back the stop signal zero.
+fn entry(
+    context: &mut Context<'_>,
+    target: FunctionId,
+    body: &Body,
+    result: &Ty,
+) -> Lowered<FunctionId> {
+    let id = context.reserve()?;
+    let class = context.class(result, &TypeScope::default())?;
+    let mut locals = vec![
+        local("handlers", Class::Number),
+        local("result", class),
+        local("signal", Class::Number),
+    ];
+    let mut statements = Vec::new();
+    let mut arguments = Vec::new();
+    if !types::effects_of(&body.effects)?.is_empty() {
+        let handlers = context.system_handlers(&body.effects)?;
+        statements.push(Statement::Let(LocalId(0), Value::Static(handlers)));
+        arguments.push(LocalId(0));
+    }
+    statements.push(Statement::Let(LocalId(1), Value::Call(target, arguments)));
+    statements.push(Statement::Let(LocalId(2), Value::Number(0)));
+    statements.push(Statement::Return(LocalId(2)));
+    locals.truncate(3);
+    context.define(
+        id,
+        Function {
+            name: "entry".to_owned(),
+            convention: Convention::Entry,
+            parameters: Vec::new(),
+            locals,
+            body: Block(statements),
+        },
+    )?;
+    Ok(id)
+}
+
+/// The function that computes the values outside of functions, in their order, and makes them
+/// static.
+fn start(context: &mut Context<'_>) -> Lowered<FunctionId> {
+    let id = context.reserve()?;
+    let mut locals = Vec::new();
+    let mut statements = Vec::new();
+    let core = context.core;
+    for (position, value) in core.values.iter().enumerate() {
+        let function = context.function(*value)?;
+        let ty = context.signature(*value)?.result.clone();
+        let class = context.class(&ty, &TypeScope::default())?;
+        let computed = LocalId(u32::try_from(locals.len()).map_err(|_| Problem::Broken("many"))?);
+        locals.push(local("value", class));
+        statements.push(Statement::Let(computed, Value::Call(function, Vec::new())));
+        if class.is_counted() {
+            let done = LocalId(u32::try_from(locals.len()).map_err(|_| Problem::Broken("many"))?);
+            locals.push(local("static", Class::Number));
+            let runtime = Value::Runtime(RuntimeFunction::MakeStatic, vec![computed]);
+            statements.push(Statement::Let(done, runtime));
+        }
+        let global = GlobalId(u32::try_from(position).map_err(|_| Problem::Broken("many"))?);
+        statements.push(Statement::SetGlobal(global, computed));
+    }
+    let signal = LocalId(u32::try_from(locals.len()).map_err(|_| Problem::Broken("many"))?);
+    locals.push(local("signal", Class::Number));
+    statements.push(Statement::Let(signal, Value::Number(0)));
+    statements.push(Statement::Return(signal));
+    context.define(
+        id,
+        Function {
+            name: "start".to_owned(),
+            convention: Convention::Entry,
+            parameters: Vec::new(),
+            locals,
+            body: Block(statements),
+        },
+    )?;
+    Ok(id)
+}
+
+fn local(name: &str, class: Class) -> Local {
+    Local {
+        name: name.to_owned(),
+        class,
+    }
+}

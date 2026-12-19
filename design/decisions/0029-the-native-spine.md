@@ -29,6 +29,11 @@ The runtime library is built once, as a static executable, `asterion-start`. `as
 
 The code of the image refers to itself and its data by distances, which the compiler resolves. It calls the runtime library through the table, whose order is the list in `asterion-abi`. So nothing in the code changes when it is loaded, and no linker is involved at all: the developer installs nothing, and `asterion` ships one extra file of about 0.5 MB instead of a C library, start files, and an archive.
 
+### How `asterion` finds the runtime library
+`asterion` reads the start program from the file that the variable `ASTERION_RUNTIME` names, or else from `asterion-start` in the folder of `asterion` itself. `just runtime` builds it and puts it next to the `asterion` of `compiler/target/debug` and `compiler/target/release`; `just install` puts it next to the installed one. A release of `asterion` ships the file beside it. Building the runtime library inside the build of `asterion` (a build script that runs `cargo` for another target) was the other way: it makes every build of the compiler slower and needs the musl target for work that never touches the native target.
+
+`asterion build --target native` writes the executable to `dist/<name of the package>`. `asterion run` and `asterion test` with `--target native` write it to a temporary file, run it, and remove it.
+
 ### The toolchain
 `compiler/rust-toolchain.toml` lists the target `x86_64-unknown-linux-musl`, which `rustup` installs by itself.
 
@@ -42,7 +47,7 @@ The code of the image refers to itself and its data by distances, which the comp
 - Cranelift needs other versions of `hashbrown` and `rustc-hash` than `rowan` does, which the check of dependencies refuses. Every version of Cranelift since 0.112 does. `compiler/deny.toml` therefore skips the two versions that `rowan` needs, and the version of `hashbrown` that `gimli` needs inside Cranelift. That is a change of a check, which a person has to approve.
 - A program is not an ordinary ELF file: tools such as `perf` and debuggers do not see the names of its functions. A debug mode can write a map for `perf` later.
 - The program needs memory that it may first write and then run, which a few hardened systems forbid.
-- The limit of third-party packages in `compiler/ratchet.toml` goes up by the crates of Cranelift.
+- The limit of third-party packages in `compiler/ratchet.toml` goes up by the crates of Cranelift: from 61 to 87.
 
 ## Reconsider if
 - libwild drops `colored` or makes it optional: then real linking with libwild is a small change of the last step.

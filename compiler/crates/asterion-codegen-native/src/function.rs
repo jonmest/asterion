@@ -1,0 +1,316 @@
+//! Translates one MIR function to Cranelift: its statements and control flow.
+
+use asterion_abi::RuntimeFunction;
+use asterion_mir::{Block as MirBlock, Convention, Function, LabelId, LocalId, Program, Statement};
+use cranelift_codegen::ir::types::I64;
+use cranelift_codegen::ir::{
+    AbiParam, Block, ExtFuncData, ExternalName, FuncRef, GlobalValueData, InstBuilder, Signature,
+    TrapCode, Value,
+};
+use cranelift_codegen::isa::CallConv;
+use cranelift_frontend::{FunctionBuilder, Variable};
+
+use crate::problem::{Made, Problem};
+use crate::symbols::Symbol;
+
+/// The trap after code that never comes back, such as a call of `ast_panic`.
+pub(crate) const UNREACHABLE: TrapCode = TrapCode::unwrap_user(1);
+
+/// The signature of a function with `parameters` words that gives back `results` words.
+pub(crate) fn signature(parameters: usize, results: usize) -> Signature {
+    let mut signature = Signature::new(CallConv::SystemV);
+    signature
+        .params
+        .extend((0..parameters).map(|_| AbiParam::new(I64)));
+    signature
+        .returns
+        .extend((0..results).map(|_| AbiParam::new(I64)));
+    signature
+}
+
+/// How many words a function of MIR gives back.
+pub(crate) fn results(function: &Function) -> usize {
+    match function.convention {
+        Convention::Code => 1,
+        Convention::Entry => 2,
+    }
+}
+
+/// The translation of one function.
+pub(crate) struct Translator<'program, 'builder> {
+    /// The whole program.
+    pub(crate) program: &'program Program,
+    /// The function.
+    pub(crate) function: &'program Function,
+    /// Where the code goes.
+    pub(crate) builder: FunctionBuilder<'builder>,
+    /// The variable of each local.
+    variables: Vec<Variable>,
+    /// The labels around the current statement: where `Continue` and `Break` go.
+    labels: Vec<(LabelId, Block, Block)>,
+}
+
+impl<'program, 'builder> Translator<'program, 'builder> {
+    /// Starts the translation of a function.
+    pub(crate) fn new(
+        program: &'program Program,
+        function: &'program Function,
+        mut builder: FunctionBuilder<'builder>,
+    ) -> Self {
+        let variables = function
+            .locals
+            .iter()
+            .map(|_| builder.declare_var(I64))
+            .collect();
+        Translator {
+            program,
+            function,
+            builder,
+            variables,
+            labels: Vec::new(),
+        }
+    }
+
+    /// Translates the whole function.
+    pub(crate) fn translate(mut self) -> Made<()> {
+        let entry = self.builder.create_block();
+        self.builder.append_block_params_for_function_params(entry);
+        self.builder.switch_to_block(entry);
+        let parameters = self.builder.block_params(entry).to_vec();
+        let zero = self.builder.ins().iconst(I64, 0);
+        for variable in self.variables.clone() {
+            self.builder.def_var(variable, zero);
+        }
+        for (local, value) in self.function.parameters.iter().zip(parameters) {
+            self.set(*local, value)?;
+        }
+        self.block(&self.function.body)?;
+        if !self.is_ended() {
+            self.builder.ins().trap(UNREACHABLE);
+        }
+        self.builder.seal_all_blocks();
+        self.builder.finalize();
+        Ok(())
+    }
+
+    /// The value of a local.
+    pub(crate) fn get(&mut self, local: LocalId) -> Made<Value> {
+        let variable = self.variable(local)?;
+        Ok(self.builder.use_var(variable))
+    }
+
+    /// Gives a local a value.
+    pub(crate) fn set(&mut self, local: LocalId, value: Value) -> Made<()> {
+        let variable = self.variable(local)?;
+        self.builder.def_var(variable, value);
+        Ok(())
+    }
+
+    fn variable(&self, LocalId(local): LocalId) -> Made<Variable> {
+        let position = usize::try_from(local).map_err(|_| Problem::Broken("a local"))?;
+        let found = self.variables.get(position).copied();
+        found.ok_or(Problem::Broken("a local that does not exist"))
+    }
+
+    /// Whether the current block has ended, so that code after it is never reached.
+    fn is_ended(&self) -> bool {
+        let Some(block) = self.builder.current_block() else {
+            return true;
+        };
+        let last = self.builder.func.layout.last_inst(block);
+        last.is_some_and(|inst| self.builder.func.dfg.insts[inst].opcode().is_terminator())
+    }
+
+    /// Continues in a new block that nothing jumps to, after code that ended its block.
+    fn after_end(&mut self) {
+        let next = self.builder.create_block();
+        self.builder.switch_to_block(next);
+    }
+
+    fn block(&mut self, MirBlock(statements): &MirBlock) -> Made<()> {
+        for statement in statements {
+            if self.is_ended() {
+                self.after_end();
+            }
+            self.statement(statement)?;
+        }
+        Ok(())
+    }
+
+    fn statement(&mut self, statement: &Statement) -> Made<()> {
+        match statement {
+            Statement::Let(local, value) => {
+                let value = self.value(*local, value)?;
+                self.set(*local, value)
+            }
+            Statement::Declare(_) => Ok(()),
+            Statement::Set(local, from) => {
+                let value = self.get(*from)?;
+                self.set(*local, value)
+            }
+            Statement::SetGlobal(global, from) => {
+                let value = self.get(*from)?;
+                let place = self.global_place(global.0)?;
+                self.builder.ins().store(trusted(), value, place, 0);
+                Ok(())
+            }
+            Statement::If {
+                condition,
+                then,
+                otherwise,
+            } => self.branch(*condition, then, otherwise),
+            Statement::Switch { value, cases } => self.switch(*value, cases),
+            Statement::Loop(label, body) => self.repeat(*label, body),
+            Statement::Labeled(label, body) => self.labeled(*label, body),
+            Statement::Break(label) => self.jump_to(*label, false),
+            Statement::Continue(label) => self.jump_to(*label, true),
+            Statement::Return(local) => self.leave(*local),
+            Statement::TailCall(..) => Err(Problem::Broken("tail calls are not made yet")),
+            Statement::Panic(message) => {
+                let message = self.get(*message)?;
+                self.runtime(RuntimeFunction::Panic, &[message])?;
+                Ok(())
+            }
+            Statement::Dup(local) => self.dup(*local),
+            Statement::Drop(local) => self.drop_local(*local),
+        }
+    }
+
+    fn leave(&mut self, local: LocalId) -> Made<()> {
+        let value = self.get(local)?;
+        match self.function.convention {
+            Convention::Code => self.builder.ins().return_(&[value]),
+            Convention::Entry => {
+                let zero = self.builder.ins().iconst(I64, 0);
+                self.builder.ins().return_(&[zero, value])
+            }
+        };
+        Ok(())
+    }
+
+    fn branch(&mut self, condition: LocalId, then: &MirBlock, otherwise: &MirBlock) -> Made<()> {
+        let condition = self.get(condition)?;
+        let (yes, no, after) = (self.new_block(), self.new_block(), self.new_block());
+        self.builder.ins().brif(condition, yes, &[], no, &[]);
+        for (start, code) in [(yes, then), (no, otherwise)] {
+            self.builder.switch_to_block(start);
+            self.block(code)?;
+            if !self.is_ended() {
+                self.builder.ins().jump(after, &[]);
+            }
+        }
+        self.builder.switch_to_block(after);
+        Ok(())
+    }
+
+    fn switch(&mut self, value: LocalId, cases: &[MirBlock]) -> Made<()> {
+        let value = self.get(value)?;
+        let after = self.new_block();
+        let starts: Vec<Block> = cases.iter().map(|_| self.new_block()).collect();
+        let Some((last, others)) = starts.split_last() else {
+            return Err(Problem::Broken("a switch without cases"));
+        };
+        let mut switch = cranelift_frontend::Switch::new();
+        for (position, start) in others.iter().enumerate() {
+            let position = u128::try_from(position).map_err(|_| Problem::TooLarge)?;
+            switch.set_entry(position, *start);
+        }
+        switch.emit(&mut self.builder, value, *last);
+        for (start, code) in starts.iter().zip(cases) {
+            self.builder.switch_to_block(*start);
+            self.block(code)?;
+            if !self.is_ended() {
+                self.builder.ins().jump(after, &[]);
+            }
+        }
+        self.builder.switch_to_block(after);
+        Ok(())
+    }
+
+    fn repeat(&mut self, label: LabelId, body: &MirBlock) -> Made<()> {
+        let (header, after) = (self.new_block(), self.new_block());
+        self.builder.ins().jump(header, &[]);
+        self.builder.switch_to_block(header);
+        self.labels.push((label, header, after));
+        self.block(body)?;
+        self.labels.pop();
+        if !self.is_ended() {
+            self.builder.ins().jump(header, &[]);
+        }
+        self.builder.switch_to_block(after);
+        Ok(())
+    }
+
+    fn labeled(&mut self, label: LabelId, body: &MirBlock) -> Made<()> {
+        let after = self.new_block();
+        self.labels.push((label, after, after));
+        self.block(body)?;
+        self.labels.pop();
+        if !self.is_ended() {
+            self.builder.ins().jump(after, &[]);
+        }
+        self.builder.switch_to_block(after);
+        Ok(())
+    }
+
+    fn jump_to(&mut self, label: LabelId, again: bool) -> Made<()> {
+        let found = self.labels.iter().rev().find(|(other, ..)| *other == label);
+        let (_, header, after) = found.ok_or(Problem::Broken("a label that is not around"))?;
+        let target = if again { *header } else { *after };
+        self.builder.ins().jump(target, &[]);
+        Ok(())
+    }
+
+    fn new_block(&mut self) -> Block {
+        self.builder.create_block()
+    }
+
+    /// The address of a place in the image.
+    pub(crate) fn address(&mut self, symbol: Symbol) -> Value {
+        let name = self
+            .builder
+            .func
+            .declare_imported_user_function(symbol.name());
+        let global = self
+            .builder
+            .func
+            .create_global_value(GlobalValueData::Symbol {
+                name: ExternalName::user(name),
+                offset: 0.into(),
+                colocated: true,
+                tls: false,
+            });
+        self.builder.ins().symbol_value(I64, global)
+    }
+
+    /// The address of the word of a value outside of functions.
+    fn global_place(&mut self, global: u32) -> Made<Value> {
+        let base = self.address(Symbol::Globals);
+        let offset = i64::from(global) * 8;
+        Ok(self.builder.ins().iadd_imm(base, offset))
+    }
+
+    /// A function of the program, to call directly.
+    pub(crate) fn callee(&mut self, function: asterion_mir::FunctionId) -> Made<FuncRef> {
+        let position = usize::try_from(function.0).map_err(|_| Problem::TooLarge)?;
+        let called = self.program.functions.get(position);
+        let called = called.ok_or(Problem::Broken("a call of a function that does not exist"))?;
+        let signature = signature(called.parameters.len(), results(called));
+        let signature = self.builder.import_signature(signature);
+        let name = self
+            .builder
+            .func
+            .declare_imported_user_function(Symbol::Function(function).name());
+        Ok(self.builder.import_function(ExtFuncData {
+            name: ExternalName::user(name),
+            signature,
+            colocated: true,
+            patchable: false,
+        }))
+    }
+}
+
+/// Memory accesses that never fail and are aligned.
+pub(crate) fn trusted() -> cranelift_codegen::ir::MemFlags {
+    cranelift_codegen::ir::MemFlags::trusted()
+}

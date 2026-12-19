@@ -65,6 +65,16 @@ internal = [
 ]
 external = []
 
+# MIR, the lowering of Core to it, and the reference counts (decision 0029).
+[crates.asterion-mir]
+internal = ["asterion-abi", "asterion-core", "asterion-span"]
+external = []
+
+# Machine code from MIR with Cranelift, and the image of the program (decision 0029).
+[crates.asterion-codegen-native]
+internal = ["asterion-abi", "asterion-mir"]
+external = ["cranelift-codegen", "cranelift-frontend"]
+
 [crates.asterion-js]
 internal = ["asterion-core", "asterion-span"]
 external = []
@@ -87,10 +97,12 @@ internal = [
   "asterion-diag",
   "asterion-span",
   "asterion-spec",
+  "asterion-codegen-native",
   "asterion-compile",
   "asterion-fmt",
   "asterion-js",
   "asterion-lsp",
+  "asterion-mir",
   "asterion-render",
 ]
 external = ["clap", "sha2", "toml"]

@@ -31,6 +31,14 @@ test:
 fmt:
     cargo fmt
 
+# The runtime library of the native target, next to `asterion` in `target/debug` and `target/release`
+# (decision 0029). Needs the target `x86_64-unknown-linux-musl`, which `rust-toolchain.toml` lists.
+runtime:
+    cd runtime && cargo build --release --target x86_64-unknown-linux-musl
+    mkdir -p target/debug target/release
+    cp runtime/target/x86_64-unknown-linux-musl/release/asterion-start target/debug/
+    cp runtime/target/x86_64-unknown-linux-musl/release/asterion-start target/release/
+
 # The Lean proofs. Not part of `check`, because not everyone has Lean.
 [working-directory: "design/formal"]
 formal:
@@ -43,6 +51,8 @@ advisories:
 # Installs `asterion` for this user, and `ast` as a short name for it.
 install:
     cargo install --locked --path crates/asterion-cli
+    cd runtime && cargo build --release --target x86_64-unknown-linux-musl
+    cp runtime/target/x86_64-unknown-linux-musl/release/asterion-start "${CARGO_HOME:-$HOME/.cargo}/bin/"
     ln -sf asterion "${CARGO_HOME:-$HOME/.cargo}/bin/ast"
 
 # Installs the tools that the other commands need.
