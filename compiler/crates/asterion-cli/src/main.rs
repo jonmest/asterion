@@ -51,7 +51,7 @@ fn main() -> io::Result<ExitCode> {
         return each(
             program_path(arguments),
             Heading::Output,
-            |path, std, _, err| audit::run(path, std, out, err),
+            |path, std, _, err| audit::run(path, audit::files(arguments), std, out, err),
         );
     }
     if let Some(("dev", arguments)) = matches.subcommand() {
@@ -225,10 +225,7 @@ fn command() -> Command {
         .arg_required_else_help(true)
         .arg(color_argument())
         .subcommand(api_command())
-        .subcommand(about_program(
-            "audit",
-            "Lists what each dependency of a program can do",
-        ))
+        .subcommand(audit_command())
         .subcommand(about_program(
             "build",
             "Writes a program as JavaScript that a page can load, into `dist`",
@@ -374,6 +371,15 @@ fn page_flag() -> Arg {
         .action(ArgAction::SetTrue)
         .conflicts_with("library")
         .help("Makes a page for a browser, which `asterion dev` serves")
+}
+
+fn audit_command() -> Command {
+    about_program("audit", "Lists what each dependency of a program can do").arg(
+        Arg::new("tests")
+            .long("tests")
+            .action(ArgAction::SetTrue)
+            .help("Also follows the tests of the package"),
+    )
 }
 
 fn dev_command() -> Command {

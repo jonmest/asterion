@@ -288,6 +288,112 @@ fn audit_says_whether_main_reaches_foreign_code() {
     );
 }
 
+// [PKG-12]
+#[test]
+fn audit_follows_a_library_without_main_from_every_public_function() {
+    let plain = "import ui\n\npub fn plain() -> String { ui.html(\"plain\") }\n";
+    let page = "import std/foreign with IO\nimport ui\n\n\
+                pub fn plain() -> String { ui.html(\"plain\") }\n\
+                pub fn page() -> Unit does IO { ui.show(\"page\") }\n";
+    let trusted = format!(
+        "{}\n[trust]\nforeign = [\"ui\"]\n",
+        manifest("shop", &["ui"])
+    );
+    let folder = helpers::folder_with(
+        "trust_audit_library",
+        &[
+            ("shop/asterion.toml", &manifest("shop", &["ui"])),
+            ("shop/src/lib.ast", plain),
+            ("ui/asterion.toml", &manifest("ui", &[])),
+            ("ui/src/lib.ast", UI),
+            ("ui/src/page.js", PAGE),
+        ],
+    );
+    let shop = folder.join("shop");
+    let output = program::asterion(&["audit", shop.to_str().unwrap()]);
+    assert_eq!(String::from_utf8(output.stderr).unwrap(), "");
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(
+        String::from_utf8(output.stdout).unwrap(),
+        "ui  uses IO, and has `extern` declarations, and is not trusted\n    \
+         from every public function: none reaches them\n"
+    );
+    fs::write(shop.join("src/lib.ast"), page).unwrap();
+    let output = program::asterion(&["audit", shop.to_str().unwrap()]);
+    let way = "from every public function: `lib.page` reaches `ui.draw` through `ui.show`";
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(
+        String::from_utf8(output.stderr)
+            .unwrap()
+            .replace(&format!("{}/", folder.display()), ""),
+        wanted(way)
+    );
+    assert_eq!(
+        String::from_utf8(output.stdout).unwrap(),
+        "ui  uses IO, and has `extern` declarations, and is not trusted\n    \
+         from every public function: `lib.page` reaches `ui.draw` through `ui.show`\n"
+    );
+    fs::write(shop.join("asterion.toml"), trusted).unwrap();
+    let output = program::asterion(&["audit", shop.to_str().unwrap()]);
+    assert_eq!(String::from_utf8(output.stderr).unwrap(), "");
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(
+        String::from_utf8(output.stdout).unwrap(),
+        "ui  uses IO, and has `extern` declarations\n    \
+         from every public function: `lib.page` reaches `ui.draw` through `ui.show`\n"
+    );
+}
+
+// [PKG-12]
+#[test]
+fn audit_with_tests_lists_what_only_tests_reach() {
+    let folder = shop(
+        "trust_audit_tests",
+        "fn main() -> Unit does Console { Console.print_line(ui.html(\"hi\")) }\n",
+    );
+    let shop = folder.join("shop");
+    let test =
+        "import ui\n\ntest \"measures\" { assert(\"${ui.widget(\"ab\")}\" == \"widget 2\") }\n";
+    fs::write(shop.join("src/main_test.ast"), test).unwrap();
+    let test_way = "the test \"measures\" in `main_test` reaches `ui.measure` through \
+                    `impl Display for Widget.display` in `ui`";
+    let output = program::asterion(&["audit", "--tests", shop.to_str().unwrap()]);
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(
+        String::from_utf8(output.stderr)
+            .unwrap()
+            .replace(&format!("{}/", folder.display()), ""),
+        wanted(test_way)
+    );
+    assert_eq!(
+        String::from_utf8(output.stdout).unwrap(),
+        "ui  uses IO, and has `extern` declarations, and is not trusted\n    \
+         `main` reaches none of them\n    \
+         only tests reach:\n      \
+         the test \"measures\" in `main_test` reaches `ui.measure` through `impl Display for \
+         Widget.display` in `ui`\n"
+    );
+    let main = "import std/foreign with IO\nimport ui\n\n\
+                fn main() -> Unit does IO { ui.show(\"hi\") }\n";
+    fs::write(shop.join("src/main.ast"), main).unwrap();
+    let trusting = format!(
+        "{}\n[trust]\nforeign = [\"ui\"]\n",
+        manifest("shop", &["ui"])
+    );
+    fs::write(shop.join("asterion.toml"), trusting).unwrap();
+    let output = program::asterion(&["audit", "--tests", shop.to_str().unwrap()]);
+    assert_eq!(String::from_utf8(output.stderr).unwrap(), "");
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(
+        String::from_utf8(output.stdout).unwrap(),
+        "ui  uses IO, and has `extern` declarations\n    \
+         `main` reaches `ui.draw` through `ui.show`\n    \
+         only tests reach:\n      \
+         the test \"measures\" in `main_test` reaches `ui.measure` through `impl Display for \
+         Widget.display` in `ui`\n"
+    );
+}
+
 // [PKG-11]
 #[test]
 fn a_library_without_main_counts_all_foreign_code() {

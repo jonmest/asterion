@@ -51,6 +51,8 @@ pub(crate) struct Compiled {
     /// Its APIs, as other programs see them (PRG-25).
     pub(crate) apis: Apis,
     pub(crate) audit: Vec<Audited>,
+    /// The public functions of the program itself, in declaration order.
+    pub(crate) public_functions: Vec<ItemId>,
     /// The system effects in the row of `main` (PRG-03).
     pub(crate) effects: Vec<String>,
 }
@@ -167,7 +169,11 @@ impl Project<'_> {
         let apis = self.apis(whole);
         let all = whole.declarations.iter();
         let all = all.map(|declaration| (declaration.item, declaration.signature));
-        let Audit { own, audit } = trust::audit(self, whole.modules, &context, all);
+        let Audit {
+            own,
+            packages,
+            public_functions,
+        } = trust::audit(self, whole.modules, &context, all);
         surface.system_effects = own;
         let effects = main
             .as_ref()
@@ -181,7 +187,8 @@ impl Project<'_> {
             program,
             surface,
             apis,
-            audit,
+            audit: packages,
+            public_functions,
             effects: effects.unwrap_or_default(),
         })
     }

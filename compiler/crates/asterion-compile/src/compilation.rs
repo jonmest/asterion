@@ -5,7 +5,9 @@ use std::mem;
 use asterion_core::Program;
 use asterion_diag::{Diagnostic, Diagnostics, ErrorReported, Location};
 use asterion_resolve::{PackageId, SourceMap};
-use asterion_span::{Anchor, FileId, SourceFiles, Span, SymbolTable, TextSize, UnorderedMap};
+use asterion_span::{
+    Anchor, FileId, ItemId, SourceFiles, Span, SymbolTable, TextSize, UnorderedMap,
+};
 
 use crate::files::{File, Origin, Package, Source};
 use crate::project::{Index, Link, Prepared, Project};
@@ -107,6 +109,8 @@ pub struct Compilation {
     pub apis: Apis,
     /// What each dependency of the program can do, unless the program has errors (PKG-12).
     pub audit: Vec<Audited>,
+    /// The public functions of the program itself, in declaration order.
+    pub public_functions: Vec<ItemId>,
     /// The system effects in the row of `main`, sorted: everything that the program can do to the
     /// outside world (PRG-03). Empty if there is no `main`, or if the program has errors.
     pub effects: Vec<String>,
@@ -260,6 +264,7 @@ fn run(library: &Library, packages: Vec<Package>, wanted: Wanted) -> Compilation
             compilation.surface = Some(compiled.surface);
             compilation.apis = compiled.apis;
             compilation.audit = compiled.audit;
+            compilation.public_functions = compiled.public_functions;
             compilation.effects = compiled.effects;
         }
         compilation.index = index;

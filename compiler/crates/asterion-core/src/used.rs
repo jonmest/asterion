@@ -117,6 +117,18 @@ impl Program {
         search.finish_with_ways()
     }
 
+    /// Everything that any of `starts` can reach, the same way as [`Program::reach`] follows a
+    /// program that starts at `main` or at its tests. A way starts at one of `starts`.
+    #[must_use]
+    pub fn reach_from(&self, starts: &[ItemId]) -> Reach {
+        let mut search = Search::new(self);
+        for start in starts {
+            search.roots.insert(*start);
+            search.left.push_back(*start);
+        }
+        search.finish_with_ways()
+    }
+
     /// Keeps the functions and implementations in `reach`. Everything that is left is in the same
     /// order as before. Traits only describe, so all of them stay.
     fn only(mut self, reach: &Reach) -> Self {
@@ -142,6 +154,8 @@ pub(crate) struct Search<'program> {
     from: Option<ReachedFrom>,
     /// What reached each item first.
     ways: UnorderedMap<ItemId, ReachedFrom>,
+    /// The items that the search starts at, which have no earlier item on their way.
+    roots: UnorderedSet<ItemId>,
 }
 
 impl<'program> Search<'program> {
@@ -161,6 +175,7 @@ impl<'program> Search<'program> {
             left: VecDeque::new(),
             from: None,
             ways: UnorderedMap::default(),
+            roots: UnorderedSet::default(),
         }
     }
 
@@ -191,7 +206,9 @@ impl<'program> Search<'program> {
 
     /// Adds an item to look into.
     fn push(&mut self, item: ItemId) {
-        let is_new = !self.found.contains(&item) && self.ways.get(&item).is_none();
+        let is_new = !self.found.contains(&item)
+            && self.ways.get(&item).is_none()
+            && !self.roots.contains(&item);
         if let Some(from) = self.from.filter(|_| is_new) {
             self.ways.insert(item, from);
         }

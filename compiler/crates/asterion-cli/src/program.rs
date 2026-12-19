@@ -53,21 +53,6 @@ pub(crate) fn compile(
     compile_as(path, Mode::Keep, library, err)
 }
 
-/// Compiles the program at `path` for `asterion audit`, without checking `[trust]` (PKG-11).
-pub(crate) fn compile_for_audit(
-    path: &Path,
-    library: &Library,
-    err: &mut impl Write,
-) -> io::Result<Option<Compiled>> {
-    let request = Request {
-        mode: Mode::Keep,
-        files: Files::Program,
-        trust: Trust::Skipped,
-        library,
-    };
-    compile_files(&Target::Program(path), &request, err)
-}
-
 /// Compiles the program at `path` together with its test files (MOD-03).
 pub(crate) fn compile_tests(
     path: &Path,
@@ -84,7 +69,7 @@ pub(crate) fn compile_tests(
 }
 
 /// Where the package to compile is.
-enum Target<'disk> {
+pub(crate) enum Target<'disk> {
     /// A program or package in this folder of the user.
     Program(&'disk Path),
     /// A package from Git in `folder`, which is inside `checkout`, with the lock folder `lock`.
@@ -116,17 +101,17 @@ pub(crate) enum Files {
 
 /// How a package is compiled.
 #[derive(Clone, Copy)]
-struct Request<'library> {
-    mode: Mode,
-    files: Files,
-    trust: Trust,
+pub(crate) struct Request<'library> {
+    pub(crate) mode: Mode,
+    pub(crate) files: Files,
+    pub(crate) trust: Trust,
     /// The standard library, which the compilations of one process share.
-    library: &'library Library,
+    pub(crate) library: &'library Library,
 }
 
 /// Whether the list of trusted packages is checked (PKG-11).
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Trust {
+pub(crate) enum Trust {
     /// Report the packages that are missing from `[trust]`.
     Checked,
     /// Leave the check to the caller.
@@ -189,7 +174,7 @@ fn files_of(wanted: Files, before: &[Package]) -> Files {
     }
 }
 
-fn compile_files(
+pub(crate) fn compile_files(
     target: &Target<'_>,
     request: &Request<'_>,
     err: &mut impl Write,

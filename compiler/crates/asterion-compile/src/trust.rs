@@ -36,6 +36,7 @@ pub(crate) fn audit<'program>(
 ) -> Audit {
     let mut effects: BTreeMap<PackageId, BTreeSet<String>> = BTreeMap::new();
     let mut foreign: BTreeMap<PackageId, BTreeSet<String>> = BTreeMap::new();
+    let mut public_functions = Vec::new();
     let declarations: Vec<_> = declarations.collect();
     let written = declarations.iter().map(|(_, signature)| *signature);
     let written: Vec<_> = written.filter(|signature| is_written(signature)).collect();
@@ -50,6 +51,12 @@ pub(crate) fn audit<'program>(
         }
         if !is_public_signature(project, context, id, signature) {
             continue;
+        }
+        if package == PackageId::PROGRAM
+            && matches!(signature.kind, SignatureKind::Function(_))
+            && !modules.is_test_file(id.file)
+        {
+            public_functions.push(id);
         }
         let used = collect_effects(project, context, id, signature, &written);
         if !used.is_empty() {
@@ -73,7 +80,8 @@ pub(crate) fn audit<'program>(
     });
     Audit {
         own,
-        audit: audited.collect(),
+        packages: audited.collect(),
+        public_functions,
     }
 }
 
@@ -445,6 +453,8 @@ pub(crate) fn of_main(project: &Project<'_>, context: &Context<'_>, main: ItemId
 pub(crate) struct Audit {
     /// The system effects that the public functions of the program itself use.
     pub(crate) own: BTreeSet<String>,
-    /// Its dependencies.
-    pub(crate) audit: Vec<Audited>,
+    /// The dependencies.
+    pub(crate) packages: Vec<Audited>,
+    /// The public functions of the program itself, in declaration order.
+    pub(crate) public_functions: Vec<ItemId>,
 }

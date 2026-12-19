@@ -14,7 +14,7 @@ mod surface;
 mod trust;
 mod warnings;
 
-pub use asterion_core::{Entry, Program, ReachedFrom};
+pub use asterion_core::{Entry, Program, Reach, ReachedFrom};
 pub use asterion_resolve::Offer;
 pub use asterion_resolve::{Layer, LayerForeign};
 pub use asterion_syntax::is_keyword;
