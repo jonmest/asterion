@@ -4,11 +4,13 @@
 //! changing them changes no number either.
 
 use std::iter;
+use std::sync::Arc;
 
 use asterion_span::{Anchor, FileId, ItemId, NodeId, Symbol, SymbolTable, TextRange, UnorderedMap};
 use asterion_syntax::ast::{self, AstNode, Item};
 use asterion_syntax::{SyntaxElement, SyntaxKind, SyntaxNode, SyntaxToken};
 
+use crate::derive::remote::{self, Origin};
 use crate::derive::signature;
 use crate::derive::signature::Derivable;
 
@@ -50,6 +52,8 @@ pub struct Declaration {
     pub(crate) parent: Parent,
     /// The functions of a trait or an implementation.
     pub(crate) members: Vec<Member>,
+    /// Where it comes from, if `deriving (Remote)` wrote it (PRG-20).
+    pub(crate) origin: Option<Arc<Origin>>,
 }
 
 /// A function of a trait or an implementation.
@@ -100,6 +104,22 @@ impl Declaration {
     pub(crate) fn numbers(&self) -> Numbers {
         Numbers::new(self.elements())
     }
+
+    /// Where `deriving (Remote)` is written, if that wrote the declaration (PRG-20). Its code is
+    /// not in the file.
+    #[must_use]
+    pub fn written_at(&self) -> Option<TextRange> {
+        self.origin.as_ref().map(|origin| origin.place)
+    }
+
+    /// The places of its elements in the file.
+    fn ranges(&self) -> Vec<TextRange> {
+        let ranges = numbered(self.elements()).map(|(_, element)| trimmed(&element));
+        match &self.origin {
+            Some(origin) => ranges.map(|range| origin.source_of(range)).collect(),
+            None => ranges.collect(),
+        }
+    }
 }
 
 /// All declarations of a file, in the order of the text.
@@ -122,13 +142,16 @@ pub fn declarations(
             Item::Fn(_) | Item::TypeDecl(_) | Item::Effect(_) | Item::Const(_) | Item::Test(_) => {
                 let id = ids.next(&identity(&item));
                 let derived = derived(&item, id, &mut ids);
+                let written = remote::declarations(&item, id, &mut ids);
                 found.push(Declaration {
                     id,
                     syntax: item,
                     parent: Parent::File,
                     members: Vec::new(),
+                    origin: None,
                 });
                 found.extend(derived);
+                found.extend(written);
                 continue;
             }
         };
@@ -142,6 +165,7 @@ pub fn declarations(
                     .iter()
                     .filter_map(|function| member(function, symbols))
                     .collect(),
+                origin: None,
             });
         }
         found.extend(functions);
@@ -150,15 +174,15 @@ pub fn declarations(
 }
 
 /// Gives each declaration of a file its identity.
-struct Ids<'symbols> {
+pub(crate) struct Ids<'symbols> {
     file: FileId,
-    symbols: &'symbols SymbolTable,
+    pub(crate) symbols: &'symbols SymbolTable,
     /// How often each name occurred.
     counts: UnorderedMap<Symbol, u32>,
 }
 
 impl Ids<'_> {
-    fn next(&mut self, name: &str) -> ItemId {
+    pub(crate) fn next(&mut self, name: &str) -> ItemId {
         let name = self.symbols.intern(name);
         let earlier_duplicates = self.counts.get(&name).copied().unwrap_or(0);
         self.counts
@@ -193,13 +217,14 @@ fn functions(parent: &Parent, ids: &mut Ids<'_>) -> Vec<Declaration> {
             syntax,
             parent: parent.clone(),
             members: Vec::new(),
+            origin: None,
         }
     });
     functions.collect()
 }
 
 /// The implementations after `deriving`, each with its function if it has one.
-fn derived(item: &Item, ty: ItemId, ids: &mut Ids<'_>) -> Vec<Declaration> {
+pub(crate) fn derived(item: &Item, ty: ItemId, ids: &mut Ids<'_>) -> Vec<Declaration> {
     let Item::TypeDecl(declared) = item else {
         return Vec::new();
     };
@@ -286,6 +311,7 @@ fn implementation(
         syntax: item.clone(),
         parent: Parent::Derived(derivation.clone()),
         members: function.into_iter().collect(),
+        origin: None,
     }];
     found.extend(function.map(|function| Declaration {
         id: function.item,
@@ -295,6 +321,7 @@ fn implementation(
             ..derivation
         }),
         members: Vec::new(),
+        origin: None,
     }));
     found
 }
@@ -329,7 +356,7 @@ pub(crate) fn imports_id(file: FileId, symbols: &SymbolTable) -> ItemId {
 }
 
 /// The text that identifies a declaration. A missing name becomes `?`, which nothing can refer to.
-fn identity(item: &Item) -> String {
+pub(crate) fn identity(item: &Item) -> String {
     let name = match item {
         Item::Fn(item) => item.name(),
         Item::TypeDecl(item) => item.name(),
@@ -420,7 +447,7 @@ impl SourceMap {
         let imports = imports.flat_map(|import| import.syntax().descendants_with_tokens());
         items.insert(imports_id(file, symbols), ranges(imports));
         for declaration in declarations(source, file, symbols) {
-            items.insert(declaration.id, ranges(declaration.elements()));
+            items.insert(declaration.id, declaration.ranges());
         }
         Self { items }
     }

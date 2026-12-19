@@ -89,6 +89,11 @@ pub(crate) fn build<'program>(
         found: UnorderedMap::default(),
     };
     for declaration in own {
+        // What `deriving (Remote)` wrote has no places of its own in the file (PRG-20).
+        let item = project.item(declaration.item);
+        if item.is_some_and(|item| item.written_for.is_some()) {
+            continue;
+        }
         let file = project.file(declaration.item.file);
         let declared = Declared {
             file,

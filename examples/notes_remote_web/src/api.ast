@@ -4,7 +4,6 @@
 //! the call without sending it.
 
 import notes_remote_shared with NoteProblem, Notes
-import notes_remote_shared/calls
 import std/remote with CallProblem
 import ui with Cmd
 
@@ -36,7 +35,7 @@ pub fn call[T, Msg](
   body: kept fn() -> T does Notes,
   message: kept fn(Result[T, CallProblem]) -> Msg,
 ) -> Cmd[Msg] {
-  let (request, answer) = remote.exchange(calls.api(), calls.through, body, message)
+  let (request, answer) = remote.exchange(notes_remote_shared.api(), Notes.through, body, message)
   ui.send(request, answer)
 }
 

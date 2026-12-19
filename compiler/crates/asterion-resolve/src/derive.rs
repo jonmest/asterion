@@ -1,7 +1,10 @@
-//! Implementations that the compiler writes, because of `deriving (Eq, Ord, Debug)` (TYP-24).
+//! Implementations that the compiler writes, because of `deriving (Eq, Ord, Debug)` (TYP-24), and
+//! the declarations that `deriving (Remote)` writes for an effect (PRG-20).
 
 pub(crate) mod code;
 mod compare;
 mod json;
+pub(crate) mod remote;
+pub(crate) mod remote_rules;
 pub(crate) mod signature;
 mod text;

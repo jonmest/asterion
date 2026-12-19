@@ -2,8 +2,7 @@
 //! the service in one process: through calls that are encoded and decoded, and through the
 //! update loop of the page with `Http` answered by `routes.route`. No network is used.
 
-import notes_remote_shared with NoteInput, NoteView, Notes, Stats
-import notes_remote_shared/calls with NotesCall
+import notes_remote_shared with NoteInput, NotesCall, NoteView, Notes, Stats, api
 import notes_remote_web/app with Model, Msg
 import std/async with Async
 import std/clock with Clock, Duration, from_unix_millis
@@ -34,8 +33,8 @@ fn with_service[T](body: fn() -> T does (Store, Requests, Async)) -> T {
 
 /// Sends a call to the service as the page would, without a network.
 fn send(call: NotesCall) -> Answer does Store, Requests, Fail[CallProblem] {
-  let response = routes.route(remote.request(calls.api(), "", call))
-  remote.read(calls.api(), Ok(response))?
+  let response = routes.route(remote.request(api(), "", call))
+  remote.read(api(), Ok(response))?
 }
 
 fn note(id: i32, title: String, text: String, created_ms: f64) -> NoteView {
@@ -44,7 +43,7 @@ fn note(id: i32, title: String, text: String, created_ms: f64) -> NoteView {
 
 test "notes are added, listed, found, changed, counted, and removed through the effect" {
   let result = with_service {
-    try calls.through(send) {
+    try Notes.through(send) {
       let first = try Notes.add(NoteInput { title: "First", text: "one two" })
       assert(first == Ok(note(1, "First", "one two", 1000.0)))
       let _ = try Notes.add(NoteInput { title: "Second", text: "three" })
@@ -100,8 +99,7 @@ fn status_of(request: Request) -> u16 does Store, Requests { routes.route(reques
 
 test "a request that is not a call is refused before the code of the service runs" {
   with_service {
-    let add =
-      remote.request(calls.api(), "", NotesCall.Add { input: NoteInput { title: "A", text: "" } })
+    let add = remote.request(api(), "", NotesCall.Add { input: NoteInput { title: "A", text: "" } })
     assert(status_of(add) == 200)
     assert(status_of({ add with method: Get }) == 405)
     assert(status_of(add.with_text("{\"title\":1}")) == 400)
@@ -116,7 +114,7 @@ test "two calls at the same time do not lose a note" {
   let notes = with_service {
     let add = fn(title: String) -> Response does Store, Requests {
       routes.route(
-        remote.request(calls.api(), "", NotesCall.Add { input: NoteInput { title, text: "" } }),
+        remote.request(api(), "", NotesCall.Add { input: NoteInput { title, text: "" } }),
       )
     }
     let (first, second) = async.scope(fn(scope) {

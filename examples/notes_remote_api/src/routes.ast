@@ -2,7 +2,6 @@
 //! its calls. Paths, methods, status codes, and JSON are the work of `std/remote`.
 
 import notes_remote_shared with NoteInput, NoteProblem, NoteView, Notes, Stats
-import notes_remote_shared/calls
 import std/http with Method, Request, Response
 import std/remote
 import forms
@@ -86,7 +85,8 @@ pub fn serving[T, E](body: fn() -> T does (Notes, E)) -> T does Store, Requests,
 /// Answers one request, counting it as a request served.
 pub fn route(request: Request) -> Response does Store, Requests {
   let _ = Requests.next()
-  match remote.answer(calls.api(), request, fn(call) serving { calls.serve(call) }) {
+  let api = notes_remote_shared.api()
+  match remote.answer(api, request, fn(call) serving { Notes.serve(call) }) {
     Some(response) => response
     None => http.response(404, "not found")
   }

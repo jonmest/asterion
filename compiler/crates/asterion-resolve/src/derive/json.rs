@@ -172,7 +172,9 @@ impl Writer<'_> {
         for (name, node) in fields {
             let whole = self.read(of);
             let text = self.string(&self.symbols.text(name));
-            let value = self.call_function(json.decode_field, &[whole, text]);
+            // At the field, so that a type without `Decode` is reported there.
+            let function = self.add(Expr::Function(json.decode_field), node);
+            let value = self.apply(function, &[whole, text], node);
             values.push(FieldValue { name, value, node });
         }
         let fields = values.into();

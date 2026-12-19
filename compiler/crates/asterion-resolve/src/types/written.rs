@@ -339,7 +339,7 @@ impl Lowering<'_> {
                 self.error(SpecRule::TYP_19, self.node(token.clone()), message)
             });
         }
-        match self.names.find(name) {
+        match self.find(token) {
             // Functions, constants, and modules are not types, even if they are called `i32`.
             Some(Definition::Module(_) | Definition::Function(_) | Definition::Const(_)) => {
                 match Primitive::named(token.text()) {
@@ -371,7 +371,8 @@ impl Lowering<'_> {
 
     // [MOD-12]
     fn check_audience(&mut self, item: &Item, token: &SyntaxToken) {
-        if item.visibility >= self.audience {
+        // The effect reports its own types.
+        if item.visibility >= self.audience || self.is_copied(token) {
             return;
         }
         let who = match self.audience {

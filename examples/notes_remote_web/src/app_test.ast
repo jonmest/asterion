@@ -3,8 +3,7 @@
 
 import api with Problem
 import app with Editing, Model, Msg
-import notes_remote_shared with NoteInput, NoteProblem, NoteView, Stats
-import notes_remote_shared/calls with NotesCall
+import notes_remote_shared with NoteInput, NoteProblem, NotesCall, NoteView, Stats
 import std/http with HttpError, Request, Response
 import std/json
 import std/remote with CallProblem
@@ -32,7 +31,7 @@ fn request_of(cmd: Cmd[Msg]) -> Request {
 
 /// The call that the command asks for.
 fn call_of(cmd: Cmd[Msg]) -> NotesCall {
-  match remote.call_of(calls.api(), request_of(cmd)) {
+  match remote.call_of(notes_remote_shared.api(), request_of(cmd)) {
     Some(call) => call
     None => panic("the request is not a call of the API")
   }

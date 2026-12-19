@@ -1,0 +1,169 @@
+// `deriving (Remote)` is the same as writing the type of the calls, `through`, and `serve` by hand.
+// Here both exist for one effect, and every operation is called through both: the requests and the
+// answers of the service are the same, byte for byte.
+//
+// The operation `stats` has a variant `Stats`, and the module has a record `Stats` as well. The
+// code that `deriving (Remote)` writes names the variant with its type, so the two do not clash.
+
+import std/http with Header, Request, Response
+import std/remote with Answer, Api, CallProblem
+
+type NoteProblem =
+  | NoTitle
+  | NoNote { id: i32 }
+  deriving (Eq, Debug, Codec)
+
+type Stats = { notes: usize } deriving (Eq, Debug, Codec)
+
+effect Notes {
+  fn list(query: String, limit: Option[i32]) -> Array[String]
+  fn add_many(titles: Array[String]) -> usize does Fail[NoteProblem]
+  fn remove(id: i32) -> Unit does Fail[NoteProblem]
+  fn stats() -> Stats
+} deriving (Remote)
+
+/// What `deriving (Remote)` writes, by hand, with other names.
+type WrittenCall =
+  | List { query: String, limit: Option[i32] }
+  | AddMany { titles: Array[String] }
+  | Remove { id: i32 }
+  | Stats
+  deriving (Eq, Debug, Codec)
+
+fn written_through[T, E](
+  send: fn(WrittenCall) -> Answer does (Fail[CallProblem], E),
+  body: fn() -> T does (Notes, E),
+) -> T does Fail[CallProblem], E {
+  handle body() {
+    Notes.list(query, limit) => resume(remote.value(send(WrittenCall.List { query, limit })))
+    Notes.add_many(titles) => resume(remote.outcome(send(WrittenCall.AddMany { titles })))
+    Notes.remove(id) => resume(remote.outcome(send(WrittenCall.Remove { id })))
+    Notes.stats() => resume(remote.value(send(WrittenCall.Stats)))
+  }
+}
+
+fn written_serve(call: WrittenCall) -> Answer does Notes {
+  match call {
+    WrittenCall.List { query, limit } => remote.reply(Notes.list(query, limit))
+    WrittenCall.AddMany { titles } => remote.reply_failing(fn() Notes.add_many(titles))
+    WrittenCall.Remove { id } => remote.reply_failing(fn() Notes.remove(id))
+    WrittenCall.Stats => remote.reply(Notes.stats())
+  }
+}
+
+fn api() -> Api { Api { path: "/api/notes", version: "3" } }
+
+fn in_memory[T, E](body: fn() -> T does (Notes, E)) -> T does E {
+  let mut titles: Array[String] = []
+  handle body() {
+    Notes.list(query, limit) => {
+      let found = titles.filter(fn(title) title.contains(query))
+      resume(match limit {
+        Some(most) => found.take(most.try_to_usize().unwrap_or(0))
+        None => found
+      })
+    }
+    Notes.add_many(added) => if added.is_empty() {
+      resume(Err(NoTitle))
+    } else {
+      titles = titles.concat(added)
+      resume(Ok(titles.len()))
+    }
+    Notes.remove(id) => resume(Err(NoNote { id }))
+    Notes.stats() => resume(Stats { notes: titles.len() })
+  }
+}
+
+/// Every operation, with and without a failure.
+fn work() -> Unit does Notes {
+  let _ = try Notes.add_many(["tea", "toast", "cake"])
+  let _ = try Notes.add_many([])
+  let _ = Notes.list("t", Some(1))
+  let _ = Notes.list("", None)
+  let _ = try Notes.remove(7)
+  let _ = Notes.stats()
+}
+
+fn text(bytes: Array[u8]) -> String { String.from_bytes(bytes).unwrap_or("not UTF-8") }
+
+fn headers(all: Array[Header]) -> String {
+  all.map(fn(header) "${header.name}: ${header.value}").join(", ")
+}
+
+/// A request and its answer as text, with the bodies as they were sent.
+fn shown(request: Request, response: Response) -> String {
+  let asked = "${request.method.debug()} ${request.url} (${headers(request.headers)})"
+  let answered = "${response.status} (${headers(response.headers)})"
+  "${asked} ${text(request.body)}\n${answered} ${text(response.body)}"
+}
+
+fn answered(response: Option[Response]) -> Response {
+  response.unwrap_or(http.response(404, "not found"))
+}
+
+/// The requests of `work` through the handwritten declarations, each with the answer of the service.
+fn by_hand() -> Array[String] {
+  let mut exchanges: Array[String] = []
+  let _ = in_memory {
+    try written_through(
+      fn(call) {
+        let request = remote.request(api(), "", call)
+        let response = answered(remote.answer(api(), request, written_serve))
+        exchanges = exchanges.push(shown(request, response))
+        remote.read(api(), Ok(response))?
+      },
+      work,
+    )
+  }
+  exchanges
+}
+
+/// The same through the declarations that `deriving (Remote)` wrote.
+fn derived() -> Array[String] {
+  let mut exchanges: Array[String] = []
+  let _ = in_memory {
+    try Notes.through(
+      fn(call) {
+        let request = remote.request(api(), "", call)
+        let response = answered(remote.answer(api(), request, Notes.serve))
+        exchanges = exchanges.push(shown(request, response))
+        remote.read(api(), Ok(response))?
+      },
+      work,
+    )
+  }
+  exchanges
+}
+
+test "every call gives the same request and the same answer through both" {
+  let written = by_hand()
+  let made = derived()
+  assert(written.len() == 6)
+  assert(made == written)
+  let json = "(content-type: application/json, api-version: 3)"
+  assert(
+    made.first()
+      == Some(
+        "Post /api/notes/add_many ${json} {\"titles\":[\"tea\",\"toast\",\"cake\"]}\n200 ${json} 3",
+      ),
+  )
+  assert(
+    made.get(1)
+      == Some(
+        "Post /api/notes/add_many ${json} {\"titles\":[]}\n422 ${json} {\"type\":\"NoTitle\"}",
+      ),
+  )
+  assert(
+    made.get(3)
+      == Some(
+        "Post /api/notes/list ${json} {\"query\":\"\",\"limit\":null}\n200 ${json} [\"tea\",\"toast\",\"cake\"]",
+      ),
+  )
+  assert(made.get(5) == Some("Post /api/notes/stats ${json} {}\n200 ${json} {\"notes\":3}"))
+}
+
+test "the variant of an operation and a record of the module can have the same name" {
+  assert(NotesCall.Stats != NotesCall.Remove { id: 1 })
+  assert(Stats { notes: 2 }.notes == 2)
+  assert(remote.call_of(api(), remote.request(api(), "", NotesCall.Stats)) == Some(NotesCall.Stats))
+}

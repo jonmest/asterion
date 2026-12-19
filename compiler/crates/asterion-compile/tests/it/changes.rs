@@ -619,3 +619,33 @@ fn an_alias_that_stands_for_a_large_type_is_compared_with_its_name() {
     assert_eq!(changes(&with, &with), (Number::Third, Vec::new()));
     assert_eq!(changes(&with, &code).0, Number::First);
 }
+
+const NOTES: &str = "pub type Note = { title: String } deriving (Eq, Debug, Codec)\n\
+                     pub effect Notes {\n  fn add(note: Note) -> i32\n  fn count() -> i32\n} \
+                     deriving (Remote)\n";
+
+// [PKG-14], [PRG-20]
+#[test]
+fn a_change_of_an_effect_with_deriving_remote_is_one_change() {
+    let added = NOTES.replace("  fn count", "  fn remove(id: i32) -> Unit\n  fn count");
+    let removed = NOTES.replace("  fn count() -> i32\n", "");
+    let changed = NOTES.replace("add(note: Note)", "add(note: Note, at: i32)");
+    for new in [added, removed, changed] {
+        let (number, reasons) = changes(NOTES, &new);
+        assert_eq!(number, Number::First, "{new}");
+        assert_eq!(reasons.len(), 1, "{new}\n{reasons:?}");
+        assert!(
+            reasons[0].starts_with("`main.Notes` changed"),
+            "{reasons:?}"
+        );
+    }
+    let plain = NOTES.replace(" deriving (Remote)", "");
+    let (number, reasons) = changes(&plain, NOTES);
+    assert_eq!(number, Number::Second, "{reasons:?}");
+    let (number, reasons) = changes(NOTES, &plain);
+    assert_eq!(number, Number::First, "{reasons:?}");
+    assert!(
+        reasons.iter().all(|reason| reason.ends_with("is gone")),
+        "{reasons:?}"
+    );
+}

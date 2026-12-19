@@ -1,0 +1,41 @@
+import std/http with HttpError, Request, Response
+import std/remote with Api, CallProblem
+
+/// What the page can ask of the service, in the package that both use.
+pub effect Notes {
+  fn list(query: String) -> Array[String]
+  fn add(title: String) -> Unit does Fail[String]
+} deriving (Remote)
+
+pub fn api() -> Api { Api { path: "/api/notes", version: "1" } }
+
+/// The service: its real code handles `Notes`.
+fn stored[T, E](titles: Array[String], body: fn() -> T does (Notes, E)) -> T does E {
+  handle body() {
+    Notes.list(query) => resume(titles.filter(fn(title) title.contains(query)))
+    Notes.add(title) => resume(if title.is_empty() { Err("a note needs a title") } else { Ok(()) })
+  }
+}
+
+/// The service answers each call with it.
+fn route(request: Request) -> Response does Notes {
+  remote.answer(api(), request, Notes.serve).unwrap_or(http.response(404, "not found"))
+}
+
+/// The page: the request for a call, and the message that its answer becomes.
+type Msg =
+  | Listed(Result[Array[String], CallProblem])
+  | Added(Result[Result[Unit, String], CallProblem])
+  deriving (Eq, Debug)
+
+fn load(query: String) -> (Request, fn(Result[Response, HttpError]) -> Msg) {
+  remote.exchange(api(), Notes.through, fn() Notes.list(query), Listed)
+}
+
+test "the page's calls are answered by the service's code in this process" {
+  let (request, answer) = load("t")
+  let response = stored(["tea", "cake", "toast"]) { route(request) }
+  assert(answer(Ok(response)) == Listed(Ok(["tea", "toast"])))
+  let (request, answer) = remote.exchange(api(), Notes.through, fn() try Notes.add(""), Added)
+  assert(answer(Ok(stored([]) { route(request) })) == Added(Ok(Err("a note needs a title"))))
+}

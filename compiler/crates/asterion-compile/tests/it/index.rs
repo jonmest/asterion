@@ -168,3 +168,59 @@ fn the_outline_lists_declarations() {
     assert_eq!(names, ["Type Shape [Square, Circle]", "Function area []"]);
     assert_eq!(outline[0].children[0].kind, OutlineKind::Variant);
 }
+
+const REMOTE: &str = r#"//! file: shared
+pub type Note = { title: String } deriving (Eq, Debug, Codec)
+
+/// What the service can do.
+pub effect Notes {
+  fn add(note: Note) -> i32
+} deriving (Remote)
+//! file: main
+import shared with Note, Notes, NotesCall
+
+fn sent() -> i32 does Notes {
+  (try Notes.through(fn(call) Notes.serve(call), fn() Notes.add(Note { title: "a" }))).unwrap_or(0)
+}
+
+fn call() -> NotesCall { NotesCall.Add { note: Note { title: "b" } } }
+"#;
+
+// [PRG-20], [MOD-01]
+#[test]
+fn what_deriving_remote_writes_points_at_remote_and_is_not_in_the_outline() {
+    let compilation = analyze(REMOTE);
+    assert!(
+        compilation.diagnostics.is_empty(),
+        "{:?}",
+        compilation.diagnostics
+    );
+    let at_main = |needle, offset| at(&compilation, "main.ast", needle, offset);
+    let through = at_main("through(", 0);
+    assert!(through.starts_with("fn(fn(NotesCall) -> "), "{through}");
+    assert!(
+        through.contains("=> pub fn through[T, E](") && through.ends_with("@ shared.ast:6"),
+        "{through}"
+    );
+    let serve = at_main("serve(call)", 0);
+    assert!(
+        serve.contains("=> pub fn serve(call: NotesCall) -> remote.Answer does Notes"),
+        "{serve}"
+    );
+    let ty = at_main("NotesCall {", 0);
+    assert!(
+        ty.contains("=> pub type NotesCall =\n  | Add { note: Note }"),
+        "{ty}"
+    );
+    assert!(ty.ends_with("@ shared.ast:6"), "{ty}");
+    // In the effect, the names are the effect's own, and `Remote` has nothing of its own.
+    let at_shared = |needle, offset| at(&compilation, "shared.ast", needle, offset);
+    assert_eq!(
+        at_shared("Note) -> i32", 0).split(" @").next().unwrap(),
+        "- => pub type Note = { title: String } deriving (Eq, Debug, Codec)"
+    );
+    assert_eq!(at_shared("Remote", 0), "nothing");
+    let outline = compilation.index.outline(file(&compilation, "shared.ast"));
+    let names: Vec<_> = outline.iter().map(|item| item.name.as_str()).collect();
+    assert_eq!(names, ["Note", "Notes"]);
+}

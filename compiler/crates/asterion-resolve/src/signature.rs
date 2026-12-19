@@ -242,13 +242,16 @@ pub fn signature(
         ast::Item::Fn(function) => {
             SignatureKind::Function(lowering.function(function, &declaration.parent))
         }
-        ast::Item::TypeDecl(item) => lowering.type_declaration(item),
+        ast::Item::TypeDecl(item) => lowering.type_or_calls(item),
         ast::Item::Const(item) => SignatureKind::Const(lowering.constant_type(item)),
         ast::Item::Test(_) => SignatureKind::Test,
         ast::Item::Effect(item) if item.alias().is_some() => {
             SignatureKind::EffectName(lowering.optional_row(item.alias().as_ref()))
         }
-        ast::Item::Effect(item) => SignatureKind::Effect(lowering.operations(item.members())),
+        ast::Item::Effect(item) => {
+            lowering.check_deriving(item);
+            SignatureKind::Effect(lowering.operations(item.members()))
+        }
         ast::Item::Trait(item) => {
             lowering.check_members(item.members());
             SignatureKind::Trait(Trait {

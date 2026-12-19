@@ -2,9 +2,11 @@
 //!
 //! The page performs `Notes`, and the service handles it with its real code. Both depend on this
 //! package, so an operation or a field that changes here is a compile error on both sides instead
-//! of a request that fails at run time. `calls` connects the two over HTTP.
+//! of a request that fails at run time. `deriving (Remote)` connects the two over HTTP: it writes
+//! the type `NotesCall`, `Notes.through` for the page, and `Notes.serve` for the service.
 
 import std/json
+import std/remote with Api
 
 /// A note as the API shows it. `created_ms` is milliseconds since the start of 1970 in UTC. JSON
 /// writes an `i64` as text, so this is an `f64`, which it writes as a number.
@@ -44,7 +46,11 @@ pub effect Notes {
   fn change(id: i32, input: NoteInput) -> NoteView does Fail[NoteProblem]
   fn remove(id: i32) -> NoteView does Fail[NoteProblem]
   fn stats() -> Stats
-}
+} deriving (Remote)
+
+/// Where the service answers calls of `Notes`. The version changes with every change of `Notes`
+/// or of its types that an older page cannot use.
+pub fn api() -> Api { Api { path: "/api/notes", version: "1" } }
 
 test "the forms have the JSON that the API documents" {
   assert(

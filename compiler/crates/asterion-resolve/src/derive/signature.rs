@@ -89,6 +89,9 @@ pub(crate) fn parts(name: &str) -> &'static [Option<Derivable>] {
 /// The name after `deriving` that stands for `Encode` and `Decode` together.
 const CODEC: &str = "Codec";
 
+/// The name after `deriving` that only an effect can have (PRG-20).
+const REMOTE: &str = "Remote";
+
 /// The names of the parameters of the function.
 pub(crate) fn parameters(of: Derivable, symbols: &SymbolTable) -> Vec<Symbol> {
     let names: &[&str] = match of {
@@ -318,6 +321,11 @@ impl Lowering<'_> {
             Derivable::named(text).filter(|of| of.module().is_some())
         };
         let own = self.names.find(self.names.program.symbols.intern(text));
+        if text == REMOTE && own.is_none() {
+            let message = "`Remote` can be derived only for an effect, for which it writes the \
+                           calls between two programs";
+            return Err(self.error(SpecRule::TYP_24, self.node(name.syntax().clone()), message));
+        }
         match stated.and_then(|of| home(&self.names, of)) {
             Some(found) if own.is_none() => Ok(found),
             _ => self.trait_name(name),

@@ -555,6 +555,55 @@ test "the button is there while there are fewer than three names" {
 
 `ui.run_page(model, first, update, view)` shows such a view in the browser and gives each message of the page to `update`. A view may have any number of elements and texts at the top: they are the content of the page. `tree.tree` puts them into a `div` when there is not exactly one, and `tree.nodes` gives them as they are. For forms, lists, and buttons, a view can instead say what is there with `Ui` of `ui/intent`, such as `intent.section("New note") { intent.field("Title", model.title, Msg.Title) }`. That is intent only: how it looks is decided by a **design**, a handler of `Ui` that emits elements, such as `plain.design { view(model) }` or `compact.design { view(model) }`. A test is a handler too. `tree.tree` collects the elements into a value that the test compares or clicks, and `markup.markup` writes them as HTML text, so a test needs no browser. `examples/notes_web/src/view_test.ast` does this for a whole page.
 
+A page and its service talk through an effect. A package that both depend on declares what the page can ask, and `deriving (Remote)` writes what carries each operation over HTTP with JSON: the type `NotesCall`, `Notes.through`, which turns each operation of the page into a request, and `Notes.serve`, which turns a request back into the operation for the service. Only `api`, the path and a version that a person changes when an older page can no longer use the effect, is written by hand. The service handles `Notes` with its real code, and `remote.answer` gives each request to it. The page gets a request and a function for its answer from `remote.exchange`, which `ui.send` makes a command of. In one file, with a test that runs the page's calls against the service's code in one process, without a network:
+
+<!-- file: tests/conformance/programs/PRG_20_a_page_and_its_service.ast -->
+```ml
+import std/http with HttpError, Request, Response
+import std/remote with Api, CallProblem
+
+/// What the page can ask of the service, in the package that both use.
+pub effect Notes {
+  fn list(query: String) -> Array[String]
+  fn add(title: String) -> Unit does Fail[String]
+} deriving (Remote)
+
+pub fn api() -> Api { Api { path: "/api/notes", version: "1" } }
+
+/// The service: its real code handles `Notes`.
+fn stored[T, E](titles: Array[String], body: fn() -> T does (Notes, E)) -> T does E {
+  handle body() {
+    Notes.list(query) => resume(titles.filter(fn(title) title.contains(query)))
+    Notes.add(title) => resume(if title.is_empty() { Err("a note needs a title") } else { Ok(()) })
+  }
+}
+
+/// The service answers each call with it.
+fn route(request: Request) -> Response does Notes {
+  remote.answer(api(), request, Notes.serve).unwrap_or(http.response(404, "not found"))
+}
+
+/// The page: the request for a call, and the message that its answer becomes.
+type Msg =
+  | Listed(Result[Array[String], CallProblem])
+  | Added(Result[Result[Unit, String], CallProblem])
+  deriving (Eq, Debug)
+
+fn load(query: String) -> (Request, fn(Result[Response, HttpError]) -> Msg) {
+  remote.exchange(api(), Notes.through, fn() Notes.list(query), Listed)
+}
+
+test "the page's calls are answered by the service's code in this process" {
+  let (request, answer) = load("t")
+  let response = stored(["tea", "cake", "toast"]) { route(request) }
+  assert(answer(Ok(response)) == Listed(Ok(["tea", "toast"])))
+  let (request, answer) = remote.exchange(api(), Notes.through, fn() try Notes.add(""), Added)
+  assert(answer(Ok(stored([]) { route(request) })) == Added(Ok(Err("a note needs a title"))))
+}
+```
+
+A failure that the operation declares, as `Fail[String]` of `add`, reaches the page as the result of that one call. A problem on the way, as a service that cannot be reached or one of another version, is a `CallProblem`. `examples/notes_remote_shared`, `notes_remote_web`, and `notes_remote_api` are a whole page and service written this way.
+
 ## 9. `local` and `kept`
 You rarely write these words yourself, but you will see them in libraries.
 
@@ -703,4 +752,4 @@ adapters = { modules = ["adapters"], uses = ["domain", "app"], foreign = true }
 ## What Is Missing
 Channels between tasks, which are the next step of [the plan](../design/plan.md). A web server that encrypts. A server in a browser.
 
-`deriving (Remote)`, which would write the calls of an API from its effect (`std/remote` needs them written by hand next to it), and a place that all packages are published to. They are ideas for later, in [`design/later/`](../design/later).
+A place that all packages are published to, and time limits, retries, and one log of all calls between a page and its service. They are ideas for later, in [`design/later/`](../design/later).

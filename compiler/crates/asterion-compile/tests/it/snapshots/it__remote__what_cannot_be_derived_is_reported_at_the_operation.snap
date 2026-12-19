@@ -1,0 +1,114 @@
+---
+source: crates/asterion-compile/tests/it/remote.rs
+expression: report(PROBLEMS)
+---
+
+type Note = { title: String } deriving (Codec)
+effect Notes { fn list() -> Array[Note] } deriving (Codex)
+=> 3:53 error[TYP-24] `Codex` cannot be derived for an effect; the one name that can be is `Remote`, which writes the calls of the effect between two programs
+   at `Codex`
+
+effect Notes { fn list() -> i32 } deriving (Eq, Remote)
+=> 1:45 error[TYP-24] `Eq` cannot be derived for an effect; the one name that can be is `Remote`, which writes the calls of the effect between two programs
+   at `Eq`
+
+type Note = { title: String } deriving (Codec, Remote)
+=> 1:48 error[TYP-24] `Remote` can be derived only for an effect, for which it writes the calls between two programs
+   at `Remote`
+
+effect Notes[T] { fn list() -> Array[T] } deriving (Remote)
+=> 1:13 error[PRG-20] an effect with type parameters cannot be derived as `Remote`, because a call names the types that it sends; write the types into the operations
+   at `[T]`
+
+effect Notes {} deriving (Remote)
+=> 1:27 error[PRG-20] the effect has no operations, so there is nothing to call; add the operations that the other program calls
+   at `Remote`
+
+effect Notes {
+  fn first[T](items: Array[T]) -> Option[T]
+  fn count() -> i32
+} deriving (Remote)
+=> 2:11 error[PRG-20] an operation with type parameters cannot be called from another program, which would not know the types; write the types that it is called with
+   at `[T]`
+
+effect Notes {
+  fn add(title: local String) -> i32
+  fn count() -> i32
+} deriving (Remote)
+=> 2:17 error[PRG-20] a `local` value cannot be sent to another program, which keeps what it gets; take the parameter without `local`
+   at `local String`
+
+effect Notes {
+  fn each(visit: fn(String) -> Unit) -> Unit
+  fn count() -> i32
+} deriving (Remote)
+=> 2:18 error[PRG-20] a function cannot be sent to another program; send the data that it would work on, and let the service run the code
+   at `fn(String) -> Unit`
+
+import std/console with Console
+effect Notes {
+  fn add(title: String) -> i32 does Console
+  fn remove(id: i32) -> Unit does (Fail[String], Console)
+  fn count() -> i32
+} deriving (Remote)
+=> 3:37 error[EFF-44] an operation can have only the effect `Fail`
+   at `Console`
+   note: what it needs to do its work belongs to its handler
+=> 4:50 error[EFF-44] an operation can have only the effect `Fail`
+   at `Console`
+   note: what it needs to do its work belongs to its handler
+
+effect Notes {
+  fn through(id: i32) -> i32
+  fn serve() -> Unit
+  fn count() -> i32
+} deriving (Remote)
+=> 2:6 error[PRG-20] `Notes.through` is the function that `deriving (Remote)` writes, so no operation can have this name; rename the operation
+   at `through`
+=> 3:6 error[PRG-20] `Notes.serve` is the function that `deriving (Remote)` writes, so no operation can have this name; rename the operation
+   at `serve`
+
+effect Notes {
+  fn item_2() -> i32
+  fn item2() -> i32
+  fn add(title: String) -> i32 does (Fail[String], Fail[i32])
+} deriving (Remote)
+=> 3:6 error[PRG-20] `item_2` and `item2` both become the variant `Item2` of `NotesCall`; rename one of them
+   at `item2`
+=> 4:37 error[PRG-20] an operation that another program calls fails with one type at most, which its answer names; put the failures into one type
+   at `(Fail[String], Fail[i32])`
+
+type Note = { title: String }
+effect Notes { fn add(note: Note) -> i32 } deriving (Remote)
+=> 2:23 error[TYP-25] `Note` does not implement `Eq`
+   at `note`
+   note: a call of `Notes` carries this type, so it needs `Eq`, `Debug`, `Encode`, and `Decode`; write `deriving (Eq, Debug, Codec)` after it
+=> 2:23 error[TYP-25] `Note` does not implement `Debug`
+   at `note`
+   note: a call of `Notes` carries this type, so it needs `Eq`, `Debug`, `Encode`, and `Decode`; write `deriving (Eq, Debug, Codec)` after it
+=> 2:23 error[TYP-25] `Note` does not implement `Encode`
+   at `note`
+   note: a call of `Notes` carries this type, so it needs `Eq`, `Debug`, `Encode`, and `Decode`; write `deriving (Eq, Debug, Codec)` after it
+=> 2:23 error[TYP-25] `Note` does not implement `Decode`
+   at `note`
+   note: a call of `Notes` carries this type, so it needs `Eq`, `Debug`, `Encode`, and `Decode`; write `deriving (Eq, Debug, Codec)` after it
+
+type Note = { title: String } deriving (Encode)
+effect Notes { fn latest() -> Note } deriving (Remote)
+=> 2:31 error[TYP-20] `Note` does not implement `Decode`
+   at `Note`
+   note: an answer of `Notes` carries this type, so it needs `Encode` and `Decode`; write `deriving (Codec)` after it
+
+type Problem = | Missing
+effect Notes { fn remove(id: i32) -> Unit does Fail[Problem] } deriving (Remote)
+=> 2:38 error[TYP-20] `Problem` does not implement `Decode`
+   at `Unit does Fail[Problem]`
+   note: an answer of `Notes` carries this type, so it needs `Encode` and `Decode`; write `deriving (Codec)` after it
+=> 2:38 error[TYP-20] `Problem` does not implement `Encode`
+   at `Unit does Fail[Problem]`
+   note: an answer of `Notes` carries this type, so it needs `Encode` and `Decode`; write `deriving (Codec)` after it
+
+effect Notes { fn count() -> i32 } deriving (Remote)
+type NotesCall = | Count
+=> 2:6 error[MOD-29] this module already has something called `NotesCall`
+   at `NotesCall`

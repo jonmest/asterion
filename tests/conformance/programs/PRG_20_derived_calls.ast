@@ -1,0 +1,116 @@
+// The same program as `PRG_20_an_api_as_an_effect.ast`, with the type of the calls, `through`, and
+// `serve` written by `deriving (Remote)` instead of by hand. It has to behave the same.
+
+import std/remote with Api, CallProblem
+
+/// Why the service did not do what was asked.
+type NoteProblem =
+  | NoTitle
+  | NoNote { id: i32 }
+  deriving (Eq, Debug, Codec)
+
+/// The API.
+effect Notes {
+  fn list(query: String) -> Array[String]
+  fn add(title: String) -> i32 does Fail[NoteProblem]
+  fn rename(id: i32, title: String) -> Unit does Fail[NoteProblem]
+  fn count() -> usize
+} deriving (Remote)
+
+fn api() -> Api { Api { path: "/api/notes", version: "1" } }
+
+/// The real code of the service, with the notes in memory.
+fn in_memory[T, E](body: fn() -> T does (Notes, E)) -> T does E {
+  let mut titles: Array[String] = []
+  handle body() {
+    Notes.list(query) => resume(titles.filter(fn(title) title.contains(query)))
+    Notes.add(title) => if title.is_empty() {
+      resume(Err(NoTitle))
+    } else {
+      titles = titles.push(title)
+      resume(Ok(titles.len().try_to_i32().unwrap_or(0)))
+    }
+    Notes.rename(id, title) => match id.try_to_usize() {
+      Some(index) if index >= 1 && index <= titles.len() => {
+        titles = titles.set(index - 1, title)
+        resume(Ok(()))
+      }
+      _ => resume(Err(NoNote { id }))
+    }
+    Notes.count() => resume(titles.len())
+  }
+}
+
+/// Code of the caller, which knows only the effect.
+fn work() -> (Array[String], Result[i32, NoteProblem], Result[Unit, NoteProblem]) does Notes {
+  let _ = try Notes.add("tea")
+  let _ = try Notes.add("toast")
+  let missing = try Notes.add("")
+  let renamed = try Notes.rename(7, "cake")
+  (Notes.list("t"), missing, renamed)
+}
+
+test "the caller's code runs against the service's handler, through calls" {
+  let result = in_memory { try Notes.through(fn(call) Notes.serve(call), work) }
+  assert(result == Ok((["tea", "toast"], Err(NoTitle), Err(NoNote { id: 7 }))))
+}
+
+test "without the handler of calls, the same code runs against the service's handler directly" {
+  assert(in_memory(work) == (["tea", "toast"], Err(NoTitle), Err(NoNote { id: 7 })))
+}
+
+test "each operation becomes the call with its name and its arguments" {
+  let mut sent: Array[NotesCall] = []
+  let _ = in_memory {
+    try Notes.through(
+      fn(call) {
+        sent = sent.push(call)
+        Notes.serve(call)
+      },
+      work,
+    )
+  }
+  assert(
+    sent
+      == [
+        Add { title: "tea" },
+        Add { title: "toast" },
+        Add { title: "" },
+        Rename { id: 7, title: "cake" },
+        List { query: "t" },
+      ],
+  )
+}
+
+test "a problem on the way ends the code that made the call, and the failure of an operation does not" {
+  let down: Result[usize, CallProblem] = try Notes.through(
+    fn(_) Fail.raise(CallProblem.Unreachable("down")),
+  ) {
+    Notes.count()
+  }
+  assert(down == Err(Unreachable("down")))
+  let refused = in_memory {
+    try Notes.through(fn(call) Notes.serve(call)) {
+      let first = try Notes.add("")
+      (first, Notes.count())
+    }
+  }
+  assert(refused == Ok((Err(NoTitle), 0)))
+}
+
+fn refuse() -> usize does Fail[NoteProblem] { Fail.raise(NoTitle) }
+
+test "an answer that does not fit the operation is unreadable" {
+  let wrong: Result[usize, CallProblem] = try Notes.through(fn(_) remote.reply("many")) {
+    Notes.count()
+  }
+  assert(wrong.is_err())
+  let refusal = try Notes.through(fn(_) remote.reply_failing(refuse)) {
+    Notes.count()
+  }
+  assert(refusal == Err(Unreadable("the service refused an operation that cannot fail")))
+  assert(
+    "${CallProblem.Unreadable("the service refused an operation that cannot fail")}"
+      == "the answer cannot be read: the service refused an operation that cannot fail",
+  )
+}

@@ -208,7 +208,7 @@ impl BodyLowering<'_> {
             let error = self.base.error(SpecRule::TYP_19, first.node, message);
             return Start::new(1, Expr::Error(error));
         }
-        match self.base.names.find(name) {
+        match self.base.find(token) {
             Some(Definition::Module(_)) => self.in_module(first, rest),
             Some(Definition::Function(item)) => Start::new(1, Expr::Function(item)),
             Some(Definition::Const(item)) => Start::new(1, Expr::Const(item)),
@@ -304,6 +304,9 @@ impl BodyLowering<'_> {
         if operations.contains(&name) {
             return Expr::Operation { effect, name };
         }
+        if let Some(written) = self.written_for(effect, function) {
+            return written;
+        }
         let (text, owner) = (function.text(), self.base.text(effect.name));
         if let Some(ItemKind::EffectAlias) = item.map(|item| &item.kind) {
             let node = self.base.node(function.clone());
@@ -325,6 +328,23 @@ impl BodyLowering<'_> {
             }
             Err(error) => Expr::Error(error),
         }
+    }
+
+    /// `Notes.through`, which `deriving (Remote)` wrote for the effect (PRG-20).
+    fn written_for(&mut self, effect: ItemId, function: &SyntaxToken) -> Option<Expr> {
+        let program = self.base.names.program;
+        let name = format!("{}.{}", program.text(effect.name), function.text());
+        let tree = (program.trees)(effect.file);
+        let item = tree.named(program.symbols.intern(&name))?;
+        if item.written_for != Some(effect) {
+            return None;
+        }
+        if !item.visible_to(self.base.item.file, program.modules) {
+            let place = self.base.place(self.base.node(function.clone()));
+            let report = module_scope::private(item, &name, place);
+            return Some(Expr::Error(self.base.diagnostics.error(report)));
+        }
+        Some(Expr::Function(item.id))
     }
 
     pub(crate) fn constructor(

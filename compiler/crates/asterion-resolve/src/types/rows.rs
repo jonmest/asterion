@@ -90,11 +90,11 @@ impl Lowering<'_> {
             [only] if only.kind() == SyntaxKind::UpperIdent => {
                 let symbol = self.symbol(only);
                 self.type_param(symbol).is_none()
-                    && matches!(self.names.find(symbol), Some(Definition::Effect(_)))
+                    && matches!(self.find(only), Some(Definition::Effect(_)))
             }
             // `net.Net`
             [module, name] if module.kind() == SyntaxKind::LowerIdent => {
-                let Some(Definition::Module(file)) = self.names.find(self.symbol(module)) else {
+                let Some(Definition::Module(file)) = self.find(module) else {
                     return false;
                 };
                 let tree = (self.names.program.trees)(file);

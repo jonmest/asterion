@@ -6,8 +6,7 @@
 
 **Come back when:** Two programs written in Asterion need to talk to each other.
 
-**What happened:** The library part is in the language now: `std/remote`, `[PRG-20]` to `[PRG-23]`, and `decisions/0026-an-api-is-an-effect.md`. A package that both programs use writes the operations as data and back by hand, next to the effect. What is still here:
-- `deriving (Remote)`, which would write that part from the effect. The steps and their sizes are in the record.
+**What happened:** The language has it now: `std/remote`, `deriving (Remote)` on an effect, `[PRG-20]` to `[PRG-23]`, and `decisions/0026-an-api-is-an-effect.md`. It differs from the rules below: the written functions are `Notes.through` and `Notes.serve`, the type of the calls is `NotesCall`, and the version is a text that a person changes. What is still here:
 - Time limits, request IDs, retries, one place to observe all calls, `Secret[T]`, the check of compatibility, and an export as OpenAPI (`RMT-04`, `RMT-05`, `RMT-09` to `RMT-14` below).
 - Failures on the way at the place of each call (`RMT-02`). Today they end the code under the handler of calls, and the failures that an operation declares come with the operation, so there are no two `Result`s inside each other.
 

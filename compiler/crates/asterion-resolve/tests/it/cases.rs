@@ -39,6 +39,16 @@ pub fn checked[A, T, X](value: A, check: fn(A) -> T does Fail[X]) -> T does Fail
 fn stop[T]() -> T does Fail[DecodeError] { Fail.raise(DecodeError { place: \"\" }) }
 ";
 
+/// What the code that `deriving (Remote)` writes needs of `std/remote` (PRG-20).
+const REMOTE: &str = "
+pub type Answer = | Value
+pub type CallProblem = | Unreachable
+pub fn value[T](answer: Answer) -> T { value(answer) }
+pub fn outcome[T](answer: Answer) -> T { outcome(answer) }
+pub fn reply[T](value: T) -> Answer { Value }
+pub fn reply_failing[T](body: fn() -> T) -> Answer { Value }
+";
+
 // [MOD-06], [MOD-08], [MOD-11], [MOD-24]
 #[test]
 fn valid_programs() {
@@ -100,7 +110,7 @@ fn example_programs() {
     let decimal = "pub type Decimal = | Zero\npub fn zero() -> Decimal { Zero }";
     let program = format!(
         "//! file: shop_api\n{api}//! file: domain/order\n{order}//! file: std/decimal\n{decimal}\n\
-         //! file: std/json\n{JSON}"
+         //! file: std/json\n{JSON}//! file: std/remote\n{REMOTE}"
     );
     let problems = Project::new(&program).problems();
     assert!(problems.is_empty(), "{}", problems.join("\n"));

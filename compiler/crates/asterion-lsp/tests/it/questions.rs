@@ -146,3 +146,49 @@ fn formatting_replaces_the_whole_text_or_refuses() {
     assert_eq!(memory::answer(&answers, 2)["result"], Value::Null);
     assert_eq!(memory::answer(&answers, 3)["result"], json!([]));
 }
+
+const REMOTE: &str = "pub type Note = { title: String } deriving (Eq, Debug, Codec)
+
+pub effect Notes {
+  fn add(note: Note) -> i32
+} deriving (Remote)
+
+fn sent() -> i32 does Notes {
+  (try Notes.through(fn(call) Notes.serve(call), fn() Notes.add(Note { title: \"a\" }))).unwrap_or(0)
+}
+";
+
+// [PKG-24], [PRG-20]
+#[test]
+fn what_deriving_remote_writes_is_found_at_remote() {
+    let messages = [
+        memory::initialize(&[]),
+        memory::open("src/main.ast", REMOTE),
+        memory::at(1, "textDocument/hover", "src/main.ast", 4, 14),
+        memory::at(2, "textDocument/hover", "src/main.ast", 7, 14),
+        memory::at(3, "textDocument/definition", "src/main.ast", 7, 14),
+        memory::request(
+            4,
+            "textDocument/documentSymbol",
+            &json!({ "textDocument": { "uri": memory::uri("src/main.ast") } }),
+        ),
+    ];
+    let mut package = Memory::new(&[("src/main.ast", REMOTE)]);
+    let (answers, _) = memory::session(&mut package, &messages);
+    // `Remote` itself shows nothing, and is no declaration of its own.
+    assert_eq!(memory::answer(&answers, 1)["result"], Value::Null);
+    let hover = memory::answer(&answers, 2)["result"]["contents"]["value"].clone();
+    let hover = hover.as_str().unwrap();
+    assert!(hover.contains("pub fn through[T, E]("), "{hover}");
+    let definition = &memory::answer(&answers, 3)["result"]["range"]["start"];
+    assert_eq!(definition, &json!({ "line": 4, "character": 12 }));
+    let symbols = memory::answer(&answers, 4)["result"]
+        .as_array()
+        .unwrap()
+        .clone();
+    let names: Vec<_> = symbols
+        .iter()
+        .map(|symbol| symbol["name"].clone())
+        .collect();
+    assert_eq!(names, [json!("Note"), json!("Notes"), json!("sent")]);
+}

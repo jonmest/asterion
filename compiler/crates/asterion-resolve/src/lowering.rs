@@ -1,6 +1,7 @@
 //! What resolving signatures and resolving code have in common.
 
 use std::mem;
+use std::sync::Arc;
 
 use asterion_diag::{Diagnostics, ErrorReported, Location, Report, ice};
 use asterion_span::{Arena, FileId, ItemId, NodeId, Symbol};
@@ -9,6 +10,7 @@ use asterion_syntax::ast;
 use asterion_syntax::{SyntaxElement, SyntaxToken};
 
 use crate::code::tree::Located;
+use crate::derive::remote::{self, Origin};
 use crate::modules::item_tree::{Item, Visibility};
 use crate::modules::module_scope::ModuleScope;
 use crate::modules::names::{Definition, Names, Primitive};
@@ -44,6 +46,8 @@ pub(crate) struct Lowering<'program> {
     /// Proof that the file has syntax errors, if it does. Only then can parts of the tree be
     /// missing.
     syntax_error: Option<ErrorReported>,
+    /// Where the declaration comes from, if `deriving (Remote)` wrote it (PRG-20).
+    pub(crate) origin: Option<Arc<Origin>>,
 }
 
 impl<'program> Lowering<'program> {
@@ -66,6 +70,7 @@ impl<'program> Lowering<'program> {
             audience: Visibility::Private,
             diagnostics: Diagnostics::default(),
             syntax_error,
+            origin: declaration.origin.clone(),
         };
         let is_trait = matches!(declaration.syntax, ast::Item::Trait(_));
         if matches!(declaration.parent, Parent::Trait(..)) || is_trait {
@@ -264,9 +269,30 @@ impl<'program> Lowering<'program> {
         self.item_of_module(file, name, &missing, &[])
     }
 
+    /// What the name `token` stands for, apart from local variables and type parameters. In the
+    /// code that `deriving (Remote)` wrote, `remote` is `std/remote`, except in what it copied
+    /// from the effect (PRG-20).
+    pub(crate) fn find(&self, token: &SyntaxToken) -> Option<Definition> {
+        if let Some(origin) = &self.origin
+            && token.text() == remote::MODULE_NAME
+            && !origin.is_copied(token.text_range())
+            && let Some(file) = self.names.program.modules.find(remote::MODULE)
+        {
+            return Some(Definition::Module(file));
+        }
+        self.names.find(self.symbol(token))
+    }
+
+    /// Whether `token` is in a part of the effect that `deriving (Remote)` copied, which the effect
+    /// itself resolves and reports (PRG-20).
+    pub(crate) fn is_copied(&self, token: &SyntaxToken) -> bool {
+        let origin = self.origin.as_ref();
+        origin.is_some_and(|origin| origin.is_copied(token.text_range()))
+    }
+
     /// Finds the module that `token` stands for.
     pub(crate) fn module(&mut self, token: &SyntaxToken) -> Result<FileId, ErrorReported> {
-        match self.names.find(self.symbol(token)) {
+        match self.find(token) {
             Some(Definition::Module(file)) => Ok(file),
             Some(Definition::Error(error)) => Err(error),
             _ => Err(self.unknown(token, "module", &[])),

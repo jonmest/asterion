@@ -57,6 +57,8 @@ pub struct Item {
     pub name: NodeId,
     /// Whether the compiler writes it, because of `deriving` (TYP-24).
     pub is_derived: bool,
+    /// The effect whose `deriving (Remote)` wrote it, if one did (PRG-20).
+    pub written_for: Option<ItemId>,
 }
 
 /// Who can use a declaration (MOD-11). Sorted from few to many.
@@ -161,6 +163,10 @@ impl Item {
 
     /// Whether code can refer to this declaration by its name alone.
     pub(crate) fn has_own_name(&self) -> bool {
+        // `Notes.through` is found only through its effect (EXP-40).
+        if self.written_for.is_some() && self.kind == ItemKind::Function {
+            return false;
+        }
         match self.kind {
             ItemKind::Impl | ItemKind::TraitFunction | ItemKind::ImplFunction | ItemKind::Test => {
                 false
@@ -302,6 +308,7 @@ fn lower_item(declaration: &Declaration, symbols: &SymbolTable) -> Item {
             (None, None, None) => NodeId::ROOT,
         },
         is_derived,
+        written_for: declaration.origin.as_ref().map(|origin| origin.effect),
     }
 }
 

@@ -1,0 +1,74 @@
+// The same program as `PRG_22_who_calls.ast`, with what carries the calls written by
+// `deriving (Remote)`.
+
+import std/http with Request, Response
+import std/remote with Api, CallProblem, Caller
+
+type NoteProblem = { reason: String } deriving (Eq, Debug, Codec)
+
+effect Notes {
+  fn add(title: String) -> i32 does Fail[NoteProblem]
+  fn count() -> usize
+} deriving (Remote)
+
+fn api() -> Api { Api { path: "/api/notes", version: "1" } }
+
+fn in_memory[T, E](body: fn() -> T does (Notes, E)) -> T does E {
+  let mut total: usize = 0
+  handle body() {
+    Notes.add(title) => if title.is_empty() {
+      resume(Err(NoteProblem { reason: "a note needs a title" }))
+    } else {
+      total = total + 1
+      resume(Ok(total.try_to_i32().unwrap_or(0)))
+    }
+    Notes.count() => resume(total)
+  }
+}
+
+/// The real handler of the service for one call: only a caller with the right header may add.
+fn guarded[T, E](body: fn() -> T does (Notes, E)) -> T does Notes, Caller, E {
+  handle body() {
+    Notes.add(title) => {
+      if Caller.header("Authorization") != Some("Bearer friend") {
+        Caller.deny("sign in to add notes")
+      }
+      resume(try Notes.add(title))
+    }
+    Notes.count() => resume(Notes.count())
+  }
+}
+
+fn route(request: Request) -> Response does Notes {
+  let answered = remote.answer(api(), request, fn(call) guarded { Notes.serve(call) })
+  match answered {
+    Some(response) => response
+    None => http.response(404, "not found")
+  }
+}
+
+fn add(token: String) -> Result[Result[i32, NoteProblem], CallProblem] does Notes {
+  let request = remote.request(api(), "", Add { title: "tea" })
+  let signed = if token.is_empty() { request } else { request.with_header("authorization", token) }
+  let response = route(signed)
+  match remote.read(api(), Ok(response)) {
+    Ok(answer) => try remote.outcome(answer)
+    Err(problem) => Err(problem)
+  }
+}
+
+test "the handler of the service reads a header of the request through Caller" {
+  let result = in_memory {
+    let refused = add("")
+    let allowed = add("Bearer friend")
+    (refused, allowed, Notes.count())
+  }
+  assert(result == (Err(Denied("sign in to add notes")), Ok(Ok(1)), 1))
+}
+
+test "a denied call is answered 403 with the reason, and its operation does not run" {
+  let response = in_memory { route(remote.request(api(), "", Add { title: "tea" })) }
+  assert(response.status == 403)
+  assert(String.from_bytes(response.body) == Some("{\"problem\":\"sign in to add notes\"}"))
+  assert("${CallProblem.Denied("sign in")}" == "the service refused the call: sign in")
+}

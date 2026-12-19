@@ -1,0 +1,155 @@
+// The same program as `PRG_21_calls_over_http.ast`, with what carries the calls written by
+// `deriving (Remote)`. The requests and the answers have to be the same.
+
+import std/http with HttpError, Request, Response
+import std/remote with Api
+
+type NoteProblem = { reason: String } deriving (Eq, Debug, Codec)
+
+effect Notes {
+  fn add(title: String) -> i32 does Fail[NoteProblem]
+  fn count() -> usize
+} deriving (Remote)
+
+fn api() -> Api { Api { path: "/api/notes", version: "1" } }
+
+fn in_memory[T, E](body: fn() -> T does (Notes, E)) -> T does E {
+  let mut total: usize = 0
+  handle body() {
+    Notes.add(title) => if title.is_empty() {
+      resume(Err(NoteProblem { reason: "a note needs a title" }))
+    } else {
+      total = total + 1
+      resume(Ok(total.try_to_i32().unwrap_or(0)))
+    }
+    Notes.count() => resume(total)
+  }
+}
+
+fn route(request: Request) -> Response does Notes {
+  match remote.answer(api(), request, Notes.serve) {
+    Some(response) => response
+    None => http.response(404, "not found")
+  }
+}
+
+fn body_of(message: Request) -> String { String.from_bytes(message.body).unwrap_or("") }
+
+fn text_of(response: Response) -> String { String.from_bytes(response.body).unwrap_or("") }
+
+fn status_of(request: Request) -> (u16, String) {
+  let response = in_memory { route(request) }
+  (response.status, text_of(response))
+}
+
+test "a call is a POST to the path of the operation, with the arguments by name" {
+  let request = remote.request(api(), "http://127.0.0.1:9", Add { title: "tea" })
+  assert(request.method == Post)
+  assert(request.url == "http://127.0.0.1:9/api/notes/add")
+  assert(body_of(request) == "{\"title\":\"tea\"}")
+  assert(http.header(request, "content-type") == Some("application/json"))
+  assert(http.header(request, "api-version") == Some("1"))
+  let count = remote.request(api(), "", Count)
+  assert(count.url == "/api/notes/count" && body_of(count) == "{}")
+  assert(remote.call_of(api(), request) == Some(Add { title: "tea" }))
+  assert(remote.call_of(api(), count) == Some(Count))
+}
+
+test "the service answers 200 with the result, and 422 with the failure that the operation declares" {
+  assert(status_of(remote.request(api(), "", Add { title: "tea" })) == (200, "1"))
+  assert(
+    status_of(remote.request(api(), "", Add { title: "" }))
+      == (422, "{\"reason\":\"a note needs a title\"}"),
+  )
+  let response = in_memory { route(remote.request(api(), "", Count)) }
+  assert(http.header(response, "content-type") == Some("application/json"))
+  assert(http.header(response, "api-version") == Some("1"))
+}
+
+test "a request without the header of the version, as from curl, is answered" {
+  let plain = http.request(Post, "/api/notes/add").with_text("{\"title\":\"tea\"}")
+  assert(status_of(plain) == (200, "1"))
+  let empty = http.request(Post, "/api/notes/count")
+  assert(status_of(empty) == (200, "0"))
+}
+
+test "a request that is not a call that the service can read is refused before its code runs" {
+  let call = remote.request(api(), "", Add { title: "tea" })
+  assert(status_of({ call with method: Get }).0 == 405)
+  assert(
+    status_of(http.request(Post, "/api/notes/remove"))
+      == (404, "{\"problem\":\"there is no operation `remove`\"}"),
+  )
+  assert(status_of(http.request(Post, "/api/notes/add").with_text("[1]")).0 == 400)
+  assert(status_of(http.request(Post, "/api/notes/add").with_text("{\"name\":1}")).0 == 400)
+  assert(status_of(http.request(Post, "/api/notes/add").with_text("{")).0 == 400)
+  assert(status_of(http.request(Post, "/other")) == (404, "not found"))
+  assert(status_of(http.request(Post, "/api/notes/add/more")) == (404, "not found"))
+  let older = call.with_header("api-version", "0")
+  let (status, text) = status_of(older)
+  assert(status == 409)
+  assert(text == "{\"problem\":\"the caller has version 0 of the API and the service 1\"}")
+}
+
+test "the answer of the service becomes the result, or the problem on the way" {
+  let api = api()
+  let answer = fn(status: u16, text: String) -> Result[Response, HttpError] {
+    Ok(http.response(status, text))
+  }
+  assert(remote.read(api, answer(200, "3")) == Ok(Value(Number(3.0))))
+  assert(remote.read(api, answer(422, "{\"reason\":\"no\"}")).is_ok())
+  let down = Err(HttpError { url: "/api/notes/count", problem: NoAnswer("refused") })
+  assert(remote.read(api, down) == Err(Unreachable("`/api/notes/count`: refused")))
+  assert(remote.read(api, answer(200, "{")).is_err())
+  assert(
+    remote.read(api, answer(500, ""))
+      == Err(Refused { status: 500, message: "the service answered 500" }),
+  )
+  assert(
+    remote.read(api, answer(404, "{\"problem\":\"no such\"}"))
+      == Err(Refused { status: 404, message: "no such" }),
+  )
+  assert(remote.read(api, answer(403, "{\"problem\":\"sign in\"}")) == Err(Denied("sign in")))
+  let newer = answer(409, "{}").map(fn(response) response.with_header("api-version", "2"))
+  assert(remote.read(api, newer) == Err(OtherVersion { caller: "1", service: "2" }))
+  assert(remote.read(api, answer(403, "")) == Err(Denied("the service answered 403")))
+  let broken = Ok(Response { status: 500, headers: [], body: [255] })
+  assert(
+    remote.read(api, broken) == Err(Refused { status: 500, message: "the service answered 500" }),
+  )
+  assert(
+    remote.read(api, answer(409, "{}"))
+      == Err(Refused { status: 409, message: "the service answered 409" }),
+  )
+  let bytes = Ok(Response { status: 200, headers: [], body: [255] })
+  assert(remote.read(api, bytes) == Err(Unreadable("the answer is not text in UTF-8")))
+}
+
+/// Code of the caller, which knows only the effect.
+fn work() -> (Result[i32, NoteProblem], Result[i32, NoteProblem], usize) does Notes {
+  let first = try Notes.add("tea")
+  let refused = try Notes.add("")
+  (first, refused, Notes.count())
+}
+
+test "the caller's code runs over HTTP against the service's function in the same process" {
+  let result = in_memory {
+    remote.with_service(route) { try Notes.through(fn(call) remote.send(api(), "", call), work) }
+  }
+  assert(result == Ok((Ok(1), Err(NoteProblem { reason: "a note needs a title" }), 1)))
+}
+
+test "a caller of another version gets that problem, and not one about the data" {
+  let older = Api { path: "/api/notes", version: "0" }
+  let result = in_memory {
+    remote.with_service(route) { try Notes.through(fn(call) remote.send(older, "", call), work) }
+  }
+  assert(result == Err(OtherVersion { caller: "0", service: "1" }))
+}
+
+test "a service that cannot be reached ends the caller's code with that problem" {
+  let result = remote.with_service(fn(_) http.response(502, "")) {
+    try Notes.through(fn(call) remote.send(api(), "", call), work)
+  }
+  assert(result == Err(Refused { status: 502, message: "the service answered 502" }))
+}

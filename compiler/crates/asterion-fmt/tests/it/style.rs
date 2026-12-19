@@ -282,3 +282,13 @@ fn a_function_keeps_the_form_of_its_body() {
         assert_eq!(tidy(&tidy(code)), tidy(code));
     }
 }
+
+// [PRG-20]
+#[test]
+fn an_effect_keeps_deriving_remote() {
+    let code = "pub effect Notes{\n  fn list( query:String )->Array[String]\n}deriving( Remote )\n";
+    let tidy =
+        "pub effect Notes {\n  fn list(query: String) -> Array[String]\n} deriving (Remote)\n";
+    assert_eq!(asterion_fmt::format(code).unwrap(), tidy);
+    assert_eq!(asterion_fmt::format(tidy).unwrap(), tidy);
+}

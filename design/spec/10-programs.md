@@ -402,41 +402,45 @@ Each effect is in the module of the standard library with its name, such as `std
   - `writer` and `writer_number` let an own handler of `HttpParts` make and read its writers, as a test does.
 
 ## 6. Calls Between Programs
-- **[PRG-20]** **An API is an effect:** When two programs talk to each other, as a page and its service do, a package that both depend on declares what one can ask of the other as an effect. The caller performs it, and the service handles it with its real code. `std/remote` carries each operation from one to the other over HTTP with JSON. Next to the effect, the package declares four things, which turn the operations into data and back:
+- **[PRG-20]** **An API is an effect:** When two programs talk to each other, as a page and its service do, a package that both depend on declares what one can ask of the other as an effect. The caller performs it, and the service handles it with its real code. `std/remote` carries each operation from one to the other over HTTP with JSON. Next to the effect, the package declares four things, which turn the operations into data and back. `deriving (Remote)` after the effect writes three of them, and a person writes the fourth, `api`:
   ```ml
-  import std/remote with Answer, Api, CallProblem
+  import std/remote with Api
 
   pub effect Notes {
     fn list(query: String) -> Array[NoteView]
     fn add(input: NoteInput) -> NoteView does Fail[NoteProblem]
-  }
+  } deriving (Remote)
 
+  pub fn api() -> Api { Api { path: "/api/notes", version: "1" } }
+  ```
+  `deriving (Remote)` is the same as writing these declarations next to the effect, where `Answer` and `CallProblem` are those of `std/remote`:
+  ```ml
   pub type NotesCall =
     | List { query: String }
     | Add { input: NoteInput }
     deriving (Eq, Debug, Codec)
-
-  pub fn api() -> Api { Api { path: "/api/notes", version: "1" } }
 
   pub fn through[T, E](
     send: fn(NotesCall) -> Answer does (Fail[CallProblem], E),
     body: fn() -> T does (Notes, E),
   ) -> T does Fail[CallProblem], E {
     handle body() {
-      Notes.list(query) => resume(remote.value(send(List { query })))
-      Notes.add(input) => resume(remote.outcome(send(Add { input })))
+      Notes.list(query) => resume(remote.value(send(NotesCall.List { query })))
+      Notes.add(input) => resume(remote.outcome(send(NotesCall.Add { input })))
     }
   }
 
   pub fn serve(call: NotesCall) -> Answer does Notes {
     match call {
-      List { query } => remote.reply(Notes.list(query))
-      Add { input } => remote.reply_failing(fn() Notes.add(input))
+      NotesCall.List { query } => remote.reply(Notes.list(query))
+      NotesCall.Add { input } => remote.reply_failing(fn() Notes.add(input))
     }
   }
   ```
-  - The type of the calls has one variant for each operation, with the name of the operation in upper camel case, and its parameters as fields with their names. Every type of a parameter, a result, and a failure implements `Encode` and `Decode` (`[TYP-39]`), so functions and `local` values cannot be sent. The effect and its operations have no type parameters.
-  - `Api` says where the service answers the calls, and which version of the effect both sides were built with. The version is changed with every change of the effect or of its types that an older caller cannot use.
+  - What `deriving (Remote)` writes differs from this text in three ways only. Its two functions are named after the effect, as `Notes.through` and `Notes.serve` (`[EXP-40]`), so that two effects of a module can both have them. In its code, `remote` is always `std/remote`, which the module need not import. And its declarations are public when the effect is, and private when it is not. A package MAY write the four declarations by hand instead; the program is the same.
+  - The type of the calls is called like the effect with `Call` after it. It has one variant for each operation, with the name of the operation in upper camel case, as `AddMany` for `add_many`, and its parameters as fields with their names. Every type of a parameter, a result, and a failure implements `Encode` and `Decode` (`[TYP-39]`), so functions and `local` values cannot be sent. Every type of a parameter implements `Eq` and `Debug` as well, which the type of the calls derives, so that a test can compare calls. The effect and its operations have no type parameters.
+  - **What cannot be derived:** Each of these is an error at the effect or at the operation, which says what to do instead: the effect has type parameters or no operations; an operation has type parameters, a `local` parameter or one whose type is a function, effects other than one `Fail[X]`, or the name `through` or `serve`; two operations give the same variant; a type of a parameter, a result, or a failure does not implement a trait that it needs, which is one error for each trait. Another declaration called like the type of the calls is an error as two declarations with one name are. The code that `deriving (Remote)` writes names every variant with its type, as in `NotesCall.Stats`, so a variant may have the name of another type of the module, such as a record `Stats`.
+  - `Api` says where the service answers the calls, and which version of the effect both sides were built with. The version is changed with every change of the effect or of its types that an older caller cannot use. `deriving (Remote)` does not write it: which changes an older caller can use is a decision of a person.
   - `through` is a handler function (`[PRG-09]`). Each clause makes the call of its operation with `send`, and reads the answer with `remote.value`, or with `remote.outcome` for an operation that can fail (`[EFF-44]`). `serve` performs the operation of a call, and gives its result with `remote.reply`, or with `remote.reply_failing` for an operation that can fail. `[EFF-39]` and the check of `match` make sure that neither forgets an operation.
   - A failure that the operation declares reaches the caller as the failure of that one call, as it would without a network. A problem on the way, such as a service that cannot be reached, is a `CallProblem`, which `through` raises: it ends the code under `through`. `CallProblem` is the same type for every API: `Unreachable(reason)`, `OtherVersion { caller, service }`, `Denied(reason)`, `Refused { status, message }` when the service did not accept the call or failed while it answered it, and `Unreadable(reason)` for an answer that is not the result of the operation. It implements `Display`.
   - The `send` of `through` decides how a call travels. `remote.send(api, address, call)` sends it over HTTP (`[PRG-21]`). `fn(call) serve(call)` gives it to the handler of the service in the same process, with each call encoded and decoded on the way. And without `through`, the code of the caller runs against the handler of the service directly, as in a test.

@@ -5,7 +5,6 @@
 
 import app with Model, Msg
 import notes_remote_shared with NoteInput, NoteView, Notes, Stats
-import notes_remote_shared/calls
 import std/async with Async
 import std/http with Http, HttpError, Request, Response
 import std/remote
@@ -57,7 +56,7 @@ fn with_notes[T, E](notes: Array[NoteView], body: fn() -> T does (Notes, E)) -> 
 }
 
 fn route(request: Request) -> Response does Notes {
-  match remote.answer(calls.api(), request, calls.serve) {
+  match remote.answer(notes_remote_shared.api(), request, Notes.serve) {
     Some(response) => response
     None => http.response(404, "not found")
   }

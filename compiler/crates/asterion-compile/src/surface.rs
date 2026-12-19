@@ -81,6 +81,10 @@ impl View<'_> {
             }
             SignatureKind::Const(ty) => format!("let: {}", writer.ty(*ty)),
             SignatureKind::Type(..) if is_opaque => format!("opaque type{generics}"),
+            // Its variants are the operations of the effect, which changes with it (PKG-14).
+            SignatureKind::Type(..) if item.written_for.is_some() => {
+                "type = the calls of the effect, written by `deriving (Remote)`".to_owned()
+            }
             SignatureKind::Type(definition, _) => {
                 format!("type{generics} = {}", writer.definition(definition))
             }

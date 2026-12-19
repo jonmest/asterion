@@ -52,10 +52,11 @@ pub type OrderError =
 pub type OrderStatus = Open | Paid | Cancelled
   deriving (Eq, Debug, Codec)
 
-/// The answers are sent over the network, so a refused order is a value and not a `Fail`.
+/// What a page can ask of the shop. A refused order is the failure of that one call, which the
+/// answer carries to the caller.
 pub effect OrderApi {
-  fn place(order: NewOrder) -> Result[OrderId, OrderError]
-  fn status(id: OrderId) -> Result[OrderStatus, OrderError]
+  fn place(order: NewOrder) -> OrderId does Fail[OrderError]
+  fn status(id: OrderId) -> OrderStatus does Fail[OrderError]
 } deriving (Remote)
 
 test "a quantity is never zero" {

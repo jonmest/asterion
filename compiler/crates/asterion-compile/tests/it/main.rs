@@ -16,3 +16,5 @@ mod packages;
 mod problems;
 #[cfg(test)]
 mod program;
+#[cfg(test)]
+mod remote;

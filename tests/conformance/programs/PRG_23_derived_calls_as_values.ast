@@ -1,0 +1,72 @@
+// The same program as `PRG_23_calls_as_values.ast`, with what carries the calls written by
+// `deriving (Remote)`.
+
+import std/http with HttpError, Request, Response
+import std/remote with Api, CallProblem
+import std/testing
+
+type NoteProblem = { reason: String } deriving (Eq, Debug, Codec)
+
+effect Notes {
+  fn add(title: String) -> i32 does Fail[NoteProblem]
+  fn count() -> usize
+} deriving (Remote)
+
+fn api() -> Api { Api { path: "/api/notes", version: "1" } }
+
+fn in_memory[T, E](body: fn() -> T does (Notes, E)) -> T does E {
+  let mut total: usize = 0
+  handle body() {
+    Notes.add(title) => if title.is_empty() {
+      resume(Err(NoteProblem { reason: "a note needs a title" }))
+    } else {
+      total = total + 1
+      resume(Ok(total.try_to_i32().unwrap_or(0)))
+    }
+    Notes.count() => resume(total)
+  }
+}
+
+type Msg =
+  | Counted(Result[usize, CallProblem])
+  | Added(Result[Result[i32, NoteProblem], CallProblem])
+  deriving (Eq, Debug)
+
+fn route(request: Request) -> Response does Notes {
+  match remote.answer(api(), request, Notes.serve) {
+    Some(response) => response
+    None => http.response(404, "not found")
+  }
+}
+
+test "the request is the call that the code makes, and the answer becomes the message" {
+  let (request, answered) = remote.exchange(api(), Notes.through, fn() Notes.count(), Counted)
+  assert(remote.call_of(api(), request) == Some(Count))
+  assert(request.url == "/api/notes/count")
+  assert(answered(Ok(http.response(200, "4"))) == Counted(Ok(4)))
+  let down = Err(HttpError { url: "/api/notes/count", problem: NoAnswer("refused") })
+  assert(answered(down) == Counted(Err(Unreachable("`/api/notes/count`: refused"))))
+  match answered(Ok(http.response(200, "\"four\""))) {
+    Counted(Err(Unreadable(_))) => ()
+    other => panic("expected an unreadable answer, got ${other.debug()}")
+  }
+}
+
+test "the failure of an operation is in the message, apart from the problems on the way" {
+  let (request, answered) = remote.exchange(api(), Notes.through, fn() try Notes.add(""), Added)
+  assert(remote.call_of(api(), request) == Some(Add { title: "" }))
+  let refused = in_memory { route(request) }
+  assert(refused.status == 422)
+  assert(answered(Ok(refused)) == Added(Ok(Err(NoteProblem { reason: "a note needs a title" }))))
+  let older = http.response(409, "{}").with_header("api-version", "2")
+  assert(answered(Ok(older)) == Added(Err(OtherVersion { caller: "1", service: "2" })))
+}
+
+test "a body that makes a second call gets a problem, and one without a call panics" {
+  let (_, answered) =
+    remote.exchange(api(), Notes.through, fn() Notes.count() + Notes.count(), Counted)
+  let message = answered(Ok(http.response(200, "4")))
+  assert(message == Counted(Err(Unreadable("the body of `exchange` made a second call"))))
+  let panicked = testing.assert_panics { remote.exchange(api(), Notes.through, fn() 1, Counted) }
+  assert(panicked == "the body of `exchange` makes no call")
+}
