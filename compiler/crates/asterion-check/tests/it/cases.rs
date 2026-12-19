@@ -319,6 +319,21 @@ fn resume_twice_through_a_nested_try_is_refused() {
     );
 }
 
+// [EFF-33]
+#[test]
+fn handlers_that_tasks_share() {
+    assert_snapshot!(report(include_str!("../cases/tasks.txt")));
+}
+
+// [EFF-33]
+#[test]
+fn handlers_that_tasks_share_valid() {
+    for case in split(include_str!("../cases/tasks_valid.txt")) {
+        let problems = Project::new(case).problems();
+        assert!(problems.is_empty(), "{case}\n{}", problems.join("\n"));
+    }
+}
+
 // [EFF-02]
 #[test]
 fn operation_types() {

@@ -9,6 +9,7 @@ use asterion_spec::SpecRule;
 
 use crate::checked::{Checked, ConstantUse, Creator, Evidence, Performed, Placed, Use};
 use crate::checker::Checker;
+use crate::code::effects::tasks::HandledCode;
 use crate::types::mismatch::FixedNumber;
 use crate::types::ty::{TyId, Types};
 use crate::types::unify::Mismatch;
@@ -72,6 +73,8 @@ pub(crate) struct Found {
     pub(crate) rounds: Vec<TypeAt>,
     /// For each `handle`, the effect of each clause.
     pub(crate) handled: Vec<TypesAt>,
+    /// For each `handle`, the effects of the code that it handles (EFF-33).
+    pub(crate) handlers: Vec<HandledCode>,
     /// Functions, and the types that are expected of them.
     pub(crate) wanted: Vec<TypeAt>,
     /// The effects of the declaration.

@@ -1,0 +1,46 @@
+import std/async with Async
+effect Counter { fn inc() -> Unit }
+fn after_the_handle() -> i32 does Async {
+  let mut count = 0
+  handle async.scope(fn(s) { s.start(fn() { Counter.inc() }) }) {
+    Counter.inc() => { count = count + 1; resume(()) }
+  }
+  count
+}
+----
+import std/async with Async
+effect Counter { fn inc() -> Unit }
+fn in_the_return_clause() -> i32 does Async {
+  let mut count = 0
+  handle async.scope(fn(s) { s.start(fn() { Counter.inc() }) }) {
+    Counter.inc() => { count = count + 1; resume(()) }
+    return () => count
+  }
+}
+----
+import std/async with Async
+effect Counter { fn inc() -> Unit }
+fn a_copy_from_before() -> i32 does Async {
+  let mut count = 0
+  let before = count
+  handle async.scope(fn(s) { s.start(fn() { Counter.inc() }); before }) {
+    Counter.inc() => { count = count + 1; resume(()) }
+  }
+}
+----
+effect Counter { fn inc() -> Unit }
+fn no_tasks(work: fn() -> Unit does Counter) -> i32 {
+  let mut count = 0
+  handle { work(); count } {
+    Counter.inc() => { count = count + 1; resume(()) }
+  }
+}
+----
+import std/async with Async
+effect Counter { fn inc() -> Unit }
+fn under_simulate(work: fn() -> Unit does (Async, Counter)) -> i32 {
+  let mut count = 0
+  handle async.simulate(fn() { work(); count }) {
+    Counter.inc() => { count = count + 1; resume(()) }
+  }
+}

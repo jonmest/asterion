@@ -98,6 +98,8 @@ The system handles these effects when a program runs. "Yes" means that the effec
 | | Its input and output | | | open | The same |
 | | Stop it | | | open | The same |
 | `Async` | Tasks that belong to a scope | `scope`, `spawn`, `start`, `wait`, `check` | `EFF-21`, `EFF-22`, `EFF-31`, `EFF-35`, `EFF-36` | done | |
+| | Tasks in parallel, and handlers that tasks share | none | `EFF-32`, `EFF-33` | partial | Checked on every target. The turn of a clause needs a lock in machine code, which does not exist yet; on JavaScript it holds by itself. `async.simulate` tries only one order |
+| | Clauses that go on after `resume` around code that runs tasks | none | `EFF-34` (`later/tasks.md`) | open | The owner decides between a bound such as `NoAsync`, a check at the call, and no rule |
 | | Wait | `sleep` | `EFF-41` | done | |
 | | Time limits | `timeout` | `EFF-46` | done | |
 | | One task at a time | `lock`, `alone` | `EFF-47` | done | |

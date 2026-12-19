@@ -12,6 +12,7 @@ use crate::code::calls;
 use crate::code::effects::operations::{Handled, Version};
 use crate::code::effects::resume::{Answer, Impossible, Resume};
 use crate::code::effects::scopes::{Performed, Scope};
+use crate::code::effects::tasks::HandledCode;
 use crate::found::TypesAt;
 use crate::types::mismatch::{Because, Want};
 use crate::types::ty::{Ty, TyId};
@@ -95,6 +96,7 @@ impl<'program> Checker<'program, '_> {
             let error = self.broken(node, "a `handle` is lost");
             return self.poison(error);
         };
+        self.record_handled_code(handle.id, &performed, groups.as_deref());
         let versions = groups.and_then(|groups| self.versions(&performed, groups));
         let Some(groups) = versions else {
             return self.lost_variable(node);
@@ -354,6 +356,23 @@ impl<'program> Checker<'program, '_> {
             }
             (_, _) => result,
         }
+    }
+
+    /// Keeps the effects of the handled code for the check of handlers that tasks share.
+    fn record_handled_code(
+        &mut self,
+        id: ExprId,
+        performed: &[Performed],
+        groups: Option<&[Group<'_>]>,
+    ) {
+        let waiting = self.context.async_effect();
+        let mut groups = groups.into_iter().flatten();
+        let handles_async = groups.any(|group| Some(group.handled.effect) == waiting);
+        self.found.handlers.push(HandledCode {
+            id,
+            performed: performed.to_vec(),
+            handles_async,
+        });
     }
 
     fn record_handled(&mut self, handle: Handle<'_>, groups: &[Group<'_>]) {

@@ -1,0 +1,71 @@
+import std/async with Async
+effect Counter { fn inc() -> Unit }
+fn counted() -> i32 does Async {
+  let mut count = 0
+  handle async.scope(fn(s) {
+    s.start(fn() { Counter.inc() })
+    count
+  }) {
+    Counter.inc() => { count = count + 1; resume(()) }
+  }
+}
+----
+import std/async with Async
+effect Counter { fn inc() -> Unit }
+fn through_a_closure() -> i32 does Async {
+  let mut count = 0
+  let peek = fn() count
+  handle async.scope(fn(s) {
+    s.start(fn() { Counter.inc() })
+    peek()
+  }) {
+    Counter.inc() => { count = count + 1; resume(()) }
+  }
+}
+----
+import std/async with Async
+effect Counter { fn inc() -> Unit }
+fn changed_through_a_closure() -> Unit does Async {
+  let mut count = 0
+  let bump = fn() { count = count + 1 }
+  handle async.scope(fn(s) {
+    s.start(fn() { Counter.inc() })
+    count = 5
+  }) {
+    Counter.inc() => { bump(); resume(()) }
+  }
+}
+----
+effect Counter { fn inc() -> Unit }
+fn generic[E](work: fn() -> Unit does (Counter, E)) -> i32 does E {
+  let mut count = 0
+  handle { work(); count } {
+    Counter.inc() => { count = count + 1; resume(()) }
+  }
+}
+----
+import std/async with Async
+effect Counter { fn inc() -> Unit }
+fn apply(f: fn(fn() -> i32 does (Async, Counter)) -> i32 does Async) -> i32 does Async {
+  f(fn() 1)
+}
+fn through_a_parameter() -> i32 does Async {
+  let mut count = 0
+  apply(fn(given) {
+    handle given() {
+      Counter.inc() => { count = count + 1; resume(()) }
+    }
+  })
+}
+----
+import std/async with Async
+effect Collect { fn item(value: i32) -> Unit }
+fn array_changed_in_place() -> usize does Async {
+  let mut items: Array[i32] = []
+  handle async.scope(fn(s) {
+    s.start(fn() { Collect.item(1) })
+    items.len()
+  }) {
+    Collect.item(value) => { items = items.push(value); resume(()) }
+  }
+}

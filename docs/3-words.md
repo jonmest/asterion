@@ -56,6 +56,7 @@ Every technical word we use, sorted by where you meet it.
 | **Task** | Code that runs while other code goes on |
 | **Scope** | A place where tasks run, which ends only when all of them have ended or been cancelled |
 | **Lock** | A value that lets only one task at a time run a piece of code |
+| **Turn** | The time in which a clause of a handler that tasks share deals with one operation alone, from its start until it calls `resume`, ends, or waits |
 | **Cancelled** | Stopped from outside before it ended, so its pending `defer` expressions run and the rest does not |
 | **Channel** | A line of values that tasks send each other. Its *capacity* is how many values can wait in it |
 | **Publisher**, **subscriber** | A publisher hands each value to every task that asked for it, its subscribers, each through a channel of its own. A subscriber that falls too far behind is dropped |

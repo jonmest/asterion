@@ -1,0 +1,38 @@
+import std/async with Async
+import std/clock with Duration
+
+effect Stock {
+  /// Takes `amount` if there is that much, in one turn of the clause, and says whether it did.
+  fn take(amount: i32) -> Bool
+}
+
+/// Two tasks take from the same stock. Each check and change is one operation, so no other task
+/// comes between them, wherever the tasks run. The results are joined in a fixed order by `wait`.
+fn take_twice(stock: i32) -> ((Bool, Bool), i32) does Async {
+  let mut left = stock
+  let taken = handle {
+    with s = async.scope
+    let first = s.spawn {
+      Async.sleep(Duration.millis(1))
+      Stock.take(2)
+    }
+    let second = s.spawn { Stock.take(2) }
+    (first.wait(), second.wait())
+  } {
+    Stock.take(amount) => if left >= amount {
+      left = left - amount
+      resume(true)
+    } else {
+      resume(false)
+    }
+  }
+  (taken, left)
+}
+
+test "one operation checks and changes the shared stock, and wait fixes the order of the results" {
+  let ((first, second), left) = async.simulate { take_twice(3) }
+  assert(left == 1)
+  // Which task got the stock depends on their order; that only one did does not.
+  assert(first != second)
+  assert(async.simulate { take_twice(4) } == ((true, true), 0))
+}

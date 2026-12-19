@@ -1,0 +1,84 @@
+import std/async with Async
+import std/clock with Duration
+
+effect Tally {
+  fn add(amount: i32) -> Unit
+  fn read() -> i32
+}
+
+/// Counts what the tasks add. The handled code can run tasks, so it never uses `count` itself: the
+/// `return` clause and the code after the `handle` do, when the tasks have ended.
+fn counted(work: fn() -> Unit does (Async, Tally)) -> (i32, i32) does Async {
+  let mut count = 0
+  let mut reads = 0
+  let total = handle work() {
+    Tally.add(amount) => {
+      count = count + amount
+      resume(())
+    }
+    Tally.read() => {
+      reads = reads + 1
+      resume(count)
+    }
+    return () => count
+  }
+  (total, reads)
+}
+
+test "tasks share a handler that keeps a mut variable, and the count is read when they have ended" {
+  let (total, reads) = async.simulate {
+    counted {
+      with s = async.scope
+      for amount in [1, 2, 3] {
+        s.start { Tally.add(amount) }
+      }
+      let seen = Tally.read()
+      assert(seen >= 0)
+    }
+  }
+  assert(total == 6)
+  assert(reads == 1)
+}
+
+test "a clause that waits gives up its turn, so another clause can run in between" {
+  let mut log: Array[String] = []
+  let mut stock = 1
+  async.simulate {
+    handle {
+      with s = async.scope
+      let first = s.spawn { Tally.add(-1) }
+      let second = s.spawn { Tally.add(-1) }
+      first.wait()
+      second.wait()
+    } {
+      Tally.add(amount) => {
+        let before = stock
+        Async.sleep(Duration.millis(1))
+        stock = stock + amount
+        log = log.push("${before}->${stock}")
+        resume(())
+      }
+      Tally.read() => resume(stock)
+    }
+  }
+  // Both clauses read the stock before either changed it.
+  assert(log == ["1->0", "1->-1"])
+}
+
+test "code that cannot run tasks may use the variable of a clause" {
+  let mut count = 0
+  let seen = handle {
+    Tally.add(2)
+    let now = count
+    Tally.add(3)
+    now
+  } {
+    Tally.add(amount) => {
+      count = count + amount
+      resume(())
+    }
+    Tally.read() => resume(count)
+  }
+  assert(seen == 2)
+  assert(count == 5)
+}

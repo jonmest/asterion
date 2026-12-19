@@ -1,0 +1,81 @@
+---
+source: crates/asterion-check/tests/it/cases.rs
+expression: "report(include_str!(\"../cases/tasks.txt\"))"
+---
+import std/async with Async
+effect Counter { fn inc() -> Unit }
+fn counted() -> i32 does Async {
+  let mut count = 0
+  handle async.scope(fn(s) {
+    s.start(fn() { Counter.inc() })
+    count
+  }) {
+    Counter.inc() => { count = count + 1; resume(()) }
+  }
+}
+=> main:7 error[EFF-33] `count`: the code under this `handle` uses `count`, and a clause of the `handle` uses it; the code can run tasks, and the clause can run for one of them at the same time (use `count` after the `handle` or in its `return` clause, when the tasks have ended; to read it earlier, give the effect an operation whose clause gives its value) [line 9: the clause uses it here] [line 5: this `handle`]
+
+import std/async with Async
+effect Counter { fn inc() -> Unit }
+fn through_a_closure() -> i32 does Async {
+  let mut count = 0
+  let peek = fn() count
+  handle async.scope(fn(s) {
+    s.start(fn() { Counter.inc() })
+    peek()
+  }) {
+    Counter.inc() => { count = count + 1; resume(()) }
+  }
+}
+=> main:8 error[EFF-33] `peek`: the code under this `handle` uses `count` through `peek`, and a clause of the `handle` uses it; the code can run tasks, and the clause can run for one of them at the same time (use `count` after the `handle` or in its `return` clause, when the tasks have ended; to read it earlier, give the effect an operation whose clause gives its value) [line 10: the clause uses it here] [line 6: this `handle`]
+
+import std/async with Async
+effect Counter { fn inc() -> Unit }
+fn changed_through_a_closure() -> Unit does Async {
+  let mut count = 0
+  let bump = fn() { count = count + 1 }
+  handle async.scope(fn(s) {
+    s.start(fn() { Counter.inc() })
+    count = 5
+  }) {
+    Counter.inc() => { bump(); resume(()) }
+  }
+}
+=> main:8 error[EFF-33] `count`: the code under this `handle` uses `count`, and a clause of the `handle` uses it through `bump`; the code can run tasks, and the clause can run for one of them at the same time (use `count` after the `handle` or in its `return` clause, when the tasks have ended; to read it earlier, give the effect an operation whose clause gives its value) [line 10: the clause uses it here] [line 6: this `handle`]
+
+effect Counter { fn inc() -> Unit }
+fn generic[E](work: fn() -> Unit does (Counter, E)) -> i32 does E {
+  let mut count = 0
+  handle { work(); count } {
+    Counter.inc() => { count = count + 1; resume(()) }
+  }
+}
+=> main:4 error[EFF-33] `count`: the code under this `handle` uses `count`, and a clause of the `handle` uses it; the code can run tasks, and the clause can run for one of them at the same time (use `count` after the `handle` or in its `return` clause, when the tasks have ended; to read it earlier, give the effect an operation whose clause gives its value) [line 5: the clause uses it here] [line 4: this `handle`]
+
+import std/async with Async
+effect Counter { fn inc() -> Unit }
+fn apply(f: fn(fn() -> i32 does (Async, Counter)) -> i32 does Async) -> i32 does Async {
+  f(fn() 1)
+}
+fn through_a_parameter() -> i32 does Async {
+  let mut count = 0
+  apply(fn(given) {
+    handle given() {
+      Counter.inc() => { count = count + 1; resume(()) }
+    }
+  })
+}
+=> main:9 error[EFF-33] `given`: the code under this `handle` uses `count` through `given`, and a clause of the `handle` uses it; the code can run tasks, and the clause can run for one of them at the same time (use `count` after the `handle` or in its `return` clause, when the tasks have ended; to read it earlier, give the effect an operation whose clause gives its value) [line 10: the clause uses it here] [line 9: this `handle`]
+
+import std/async with Async
+effect Collect { fn item(value: i32) -> Unit }
+fn array_changed_in_place() -> usize does Async {
+  let mut items: Array[i32] = []
+  handle async.scope(fn(s) {
+    s.start(fn() { Collect.item(1) })
+    items.len()
+  }) {
+    Collect.item(value) => { items = items.push(value); resume(()) }
+  }
+}
+=> main:7 error[EFF-33] `items`: the code under this `handle` uses `items`, and a clause of the `handle` uses it; the code can run tasks, and the clause can run for one of them at the same time (use `items` after the `handle` or in its `return` clause, when the tasks have ended; to read it earlier, give the effect an operation whose clause gives its value) [line 9: the clause uses it here] [line 5: this `handle`]

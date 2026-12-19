@@ -8,3 +8,4 @@ pub(crate) mod handlers;
 pub(crate) mod operations;
 pub(crate) mod resume;
 pub(crate) mod scopes;
+pub(crate) mod tasks;

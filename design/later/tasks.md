@@ -1,6 +1,6 @@
 # Tasks: Doing Several Things at Once
 
-**What:** Replies that cannot be forgotten, tasks on several cores, and `resume` that is saved for later.
+**What:** Replies that cannot be forgotten, `resume` that is saved for later, and clauses that go on after `resume` around tasks.
 
 **Why later:** Everything else has to work first, and these rules are the hardest to get right.
 
@@ -15,19 +15,11 @@
   account.send(Balance(reply))?
   let balance = answer.wait()
   ```
-- **[EFF-32]** **Tasks run in parallel:** On native targets, tasks MAY run at the same time on different cores. Programs SHALL NOT rely on the order in which tasks make progress, except where a channel or `wait` fixes it. On JS, tasks take turns on one thread. The same compile-time rules apply on every target.
-- **[EFF-33]** **Variables used by handlers:** Tasks on different cores can reach the same handler. If an operation clause uses a `mut` variable from outside the `handle` expression:
-  - The handled computation SHALL NOT use that variable, directly or through a closure that shares it. When the compiler cannot tell, it SHALL reject the program. The `return` clause and code after the `handle` expression MAY use it.
-  - The handler deals with one operation at a time. Its turn lasts until the clause calls `resume`, finishes, or waits. Handlers that use no outside `mut` variable have no such limit.
-  ```ml
-  let mut count = 0
-  handle work() {
-    Counter.inc() => { count = count + 1; resume(()) }
-  }
-  Console.print_line("${count}")   // fine: work has finished
-  ```
-- **[EFF-34]** **Handlers that pause:** A handler outside a scope can answer or stop a task inside it, but cannot pause it, because the other tasks keep running. Therefore, if a clause saves `resume` or does anything after calling it, the effect row of the handled computation SHALL NOT contain `Async` or a row variable. Handlers for `Async` itself, such as a test scheduler, are exempt.
-- **[EFF-27]** **Saving `resume`:** A handler clause MAY save `resume` and finish, leaving the computation paused so it can be continued later. `resume` follows the closure rule `[MODE-20]`: if the handled computation or the handler's clauses use a `local` value or a `mut` variable from outside, `resume` cannot leave the block it belongs to. If they use none, it MAY be returned, stored, or sent anywhere a `once` function may go. This applies to every handler, including the standard `Async` scheduler.
+- **[EFF-34]** **Clauses that go on after `resume`:** A clause that does more after `resume` goes on only once the whole handled code has ended (`[EFF-12]`). In a `handle` whose handled code can run tasks (`[EFF-33]`), the operation can come from a task, and the clause would go on after that task and every other one has ended, for every such operation. So such a `handle` SHALL NOT have a clause that does more after `resume`: one where the result of `resume` is used, code follows it, or a `defer` of the clause runs after it. A `handle` that handles `Async` itself is exempt.
+  - *Open, for the owner.* A check was built and run on 2026-12-19. It rejected nothing in `examples/`, `stdlib/src`, or `design/examples`, and 20 clauses in 13 conformance tests: 16 only because a generic helper has a row variable in the handled code, as `capture_console[T, E]`, `counted[R, E]`, and `collect_queue[E]`, and 4 around code that names `Async`, in tests of `[EFF-12]` and `[EFF-26]`. A generic handler that collects after `resume` is a central idiom and has to stay.
+  - The rule is about cost and surprise, not about safety: the parts after `resume` run one after another when the handled code ends, so no two of them run at the same time. In machine code each such operation keeps a stack until the end, which in a server under such a handler never comes, and a clause that measures a span measures until the end of everything.
+  - The options: a bound on a row variable, such as `E: NoAsync` beside `NoFail` (`[EFF-45]`), that a helper writes when it collects after `resume`; a check at each call of such a helper that its row has no `Async`, passed on through other generic functions; or no rule, and the cost in machine code.
+- **[EFF-27]** **Saving `resume`:** A handler clause MAY save `resume` and finish, leaving the computation paused so it can be continued later. A `handle` whose handled code can run tasks (`[EFF-33]`) SHALL NOT have such a clause, unless it handles `Async` itself: it can answer or stop a task, but not pause it, because the other tasks go on. `resume` follows the closure rule `[MODE-20]`: if the handled computation or the handler's clauses use a `local` value or a `mut` variable from outside, `resume` cannot leave the block it belongs to. If they use none, it MAY be returned, stored, or sent anywhere a `once` function may go. This applies to every handler, including the standard `Async` scheduler.
   ```ml
   effect Wait { fn wait() -> Unit }
   type Step = Paused(once fn(Unit) -> Step) | Done
@@ -52,11 +44,17 @@
   - If the cleanup performs an operation whose handler saves `resume` again instead of calling it, the program panics.
 
 ## What is in the specification
-Waiting, timers, scopes, tasks, cancelling, time limits, locks, channels, the panic when every task waits forever, and `simulate` for tests are in `spec/04-effects.md`, section 6 (`[EFF-20]` to `[EFF-24]`, `[EFF-26]`, `[EFF-31]`, `[EFF-35]`, `[EFF-36]`, `[EFF-41]`, `[EFF-43]`, `[EFF-46]`, `[EFF-47]`). They need no `once`, because only the runtime continues code that waits: the function of a task is an ordinary function that the runtime calls once.
+Waiting, timers, scopes, tasks, tasks in parallel and the handlers that they share, cancelling, time limits, locks, channels, publishers, the panic when every task waits forever, and `simulate` for tests are in `spec/04-effects.md`, section 6 (`[EFF-20]` to `[EFF-24]`, `[EFF-26]`, `[EFF-31]` to `[EFF-33]`, `[EFF-35]`, `[EFF-36]`, `[EFF-41]`, `[EFF-43]`, `[EFF-46]` to `[EFF-48]`). They need no `once`, because only the runtime continues code that waits: the function of a task is an ordinary function that the runtime calls once.
 
 Channels need no `once` either. A value that is sent cannot change, so the sender and the receiver can both keep it. An array that the sender changed in place loses its mark when it is passed to `send` (`decisions/0022-arrays-changed-in-place.md`), so the next change on either side copies it once. A `local` value, and a closure that shares a `mut` variable, cannot be passed to `send` at all (`[MODE-05]`, `[MODE-20]`). So the worst that sending does is one copy, never two tasks that change the same array.
 
 What stays here needs more:
 - Replies: a reply is a function that is stored and called once, which needs `once`. What `once` adds is that the compiler sees when the reply goes away without being called, so the one who asked gets `None` at once. Until then, a question carries a channel for its answer, as `examples/account_actor` does. An actor that forgets to answer leaves the asker waiting, which `[EFF-43]` reports only if nothing else can wake the program.
 - Saved `resume`, and handlers for `Async` that do more than answer `sleep`.
-- Tasks on several cores, and the rules about handlers that they need (`[EFF-32]` to `[EFF-34]`). On JavaScript, tasks take turns, and a clause of a handler runs without a break until it waits.
+- Whether clauses that go on after `resume` may handle code that runs tasks (`[EFF-34]`).
+
+## A test scheduler that tries other orders
+`async.simulate` runs tasks in one fixed order (`[EFF-24]`), first in, first out, and switches only when a task waits. So a test sees one of the orders that `[EFF-32]` allows, and never the case where another task comes between two operations that do not wait. What it would need:
+- **A seed:** `async.simulate_with(seed, body)`, or a seed given by `asterion test --orders 100`, picks which ready task runs next, and which of the timers that are due at the same moment fires first. The same seed gives the same run, and a failing test prints its seed.
+- **More places to switch:** with `[EFF-31]` and `[EFF-33]`, tasks can only meet through operations: of a handler around their scope, whose clause has a turn, and of `Async` (channels, locks, publishers, `wait`). Switching at each of these is therefore enough to produce every result that tasks in parallel can produce. On JavaScript, a switch at an operation that is not of `Async` needs that operation to be called through the waiting copy of the code (`0021`), so under this scheduler every operation of a handler around a scope would count as one that can wait.
+- **Searching:** trying random seeds finds most mistakes; a search that tries each different order of the operations of two or three tasks once (as Loom does for Rust) finds all of them in small tests.

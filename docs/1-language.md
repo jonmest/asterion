@@ -360,7 +360,34 @@ error[EFF-31]: the block after the call shares the variable `total`, so it canno
   = note: to use the value that `total` has now, copy it first, as in `let now = total`
 ```
 
-Tasks can share something outside the program, such as a file. Code that waits lets other tasks run, so two tasks that read it, wait, and then write it can undo each other's work. `async.lock()` makes a `Lock`, and `async.alone(lock) { ... }` runs the body when no other task runs code under that lock. Tasks get their turn in the order in which they came, and the lock is free again however the body ends: with a result, a failure, or cancellation. Calling `alone` with a lock inside its own body waits forever, so it is a panic.
+Tasks can run at the same time, on different processor cores, as they do in machine code. In JavaScript they take turns, but a program must not rely on that: the compiler checks the same rules for both, so that a program that works in one works in the other.
+
+The one place where tasks meet is a handler around their scope, because every task uses it. A clause of such a handler may keep a `mut` variable: the handler then deals with one operation at a time, as if the clause had a lock, until the clause calls `resume`, ends, or waits. The code under the `handle` must not use that variable while its tasks run; the `return` clause and the code after the `handle` can:
+
+```ml
+fn count_visits() -> i32 does Async {
+  let mut count = 0
+  handle async.scope(fn(s) {
+    s.start { Counter.add(1) }
+    s.start { Counter.add(1) }
+    count
+  }) {
+    Counter.add(amount) => {
+      count = count + amount
+      resume(())
+    }
+  }
+}
+```
+
+```text
+error[EFF-33]: the code under this `handle` uses `count`, and a clause of the `handle` uses it; the code can run tasks, and the clause can run for one of them at the same time
+  = note: use `count` after the `handle` or in its `return` clause, when the tasks have ended; to read it earlier, give the effect an operation whose clause gives its value
+```
+
+Another task can come between two operations, even when neither waits. To read and change the count together, write one operation that does both, such as `Counter.add(1)`, rather than `Counter.get()` and then `Counter.set(...)`.
+
+Tasks can also share something outside the program, such as a file. Other tasks can run while a task waits, so two tasks that read it, wait, and then write it can undo each other's work. `async.lock()` makes a `Lock`, and `async.alone(lock) { ... }` runs the body when no other task runs code under that lock. Tasks get their turn in the order in which they came, and the lock is free again however the body ends: with a result, a failure, or cancellation. Calling `alone` with a lock inside its own body waits forever, so it is a panic.
 
 ```ml
 import std/async with Async

@@ -131,8 +131,13 @@
   - The result of `body` is the result of the scope, once all tasks have ended.
   - A task uses the handlers around `async.scope`, not those around the `spawn` or `start` call.
   - A scope needs the handler of `Async` that the runtime gives to `main`, or the one of `async.simulate`. Under a `handle` for `Async` that the program wrote, `async.scope`, `async.timeout`, and `async.check` panic, because such a handler can only answer `sleep`.
-  - Tasks take turns: a task runs until it waits, and then another one runs. Programs SHALL NOT rely on which task goes on first, except where `wait` fixes it.
+  - Tasks run at the same time as each other and as `body` (`[EFF-32]`).
 - **[EFF-22]** Tasks that outlive every scope do not exist. Work that should run as long as the program does belongs in a scope in `main`.
+- **[EFF-32]** **Tasks run in parallel:** Tasks MAY run at the same time, on different processor cores, as they do in machine code. On JavaScript they take turns on one thread: a task runs until it waits, and then another one runs. A program SHALL NOT rely on either of these:
+  - The order in which tasks make progress, except where `wait`, a channel, a `Lock`, or a publisher fixes it.
+  - A task running alone between two of its waits. Another task can run between any two operations, also when neither waits: between `let n = Counter.get()` and `Counter.set(n + 1)`, another task can set the counter. One operation whose clause does both, as `Counter.add(1)`, cannot be split (`[EFF-33]`), and `async.alone` keeps several together (`[EFF-47]`).
+
+  The compiler cannot check these two. What it checks, on every target, is that two tasks never use the same variable at the same time (`[EFF-31]`, `[EFF-33]`), so that a program that compiles for JavaScript is also safe where tasks run in parallel.
 - **[EFF-31]** **What a task may use:** The function of a task SHALL NOT be `local`. A task therefore cannot use `mut` variables or `local` values from outside. Tasks share results by returning them.
   ```ml
   let mut total = 0
@@ -140,17 +145,38 @@
     s.start(fn() { total = total + 1 })   // error: total is a mut variable from outside
   })
   ```
+- **[EFF-33]** **Handlers that tasks share:** Tasks use the handlers around their scope (`[EFF-21]`), so a clause can run for several tasks at the same time. This rule is about a `handle` whose handled code **can run tasks**: an effect of that code that no handler inside it handles is `Async` or a row variable (`[EFF-08]`), and the `handle` does not handle `Async` itself. For each `mut` variable from outside the `handle` that one of its operation clauses uses, directly or through a closure that shares it (`[MODE-20]`):
+  - The handled code SHALL NOT use that variable. It uses it where it names the variable, or a function value that may share it. The compiler decides this from the names in the code, without following values through calls, so a value may share the variable if it is:
+    - a closure that names the variable;
+    - a variable of function type whose value comes from code that names such a value;
+    - a parameter of function type of a closure or clause that contains the `handle` and is inside the block of the variable, because the compiler cannot tell what is passed to it.
+
+    The `return` clause and code after the `handle` MAY use the variable, because the tasks have ended there.
+  - The handler deals with one operation at a time: while a clause has its **turn**, no other clause of the same `handle` runs. The turn begins when the clause begins, and ends when it calls `resume`, when it ends, and when it calls code that can wait, which is code whose effects contain `Async`. After the wait, the clause gets the turn again before it goes on. So a clause that reads the variable, waits, and then changes it can have another clause in between, on every target; `async.alone` keeps them together (`[EFF-47]`). A clause never holds its turn while it waits, so the turn alone never leaves tasks waiting for each other forever.
+  - A handler whose clauses use no `mut` variable from outside has no turn: its clauses MAY run at the same time.
+  ```ml
+  let mut count = 0
+  handle async.scope(fn(s) {
+    s.start(fn() { Counter.inc() })
+    s.start(fn() { Counter.inc() })
+    count                                 // error: a clause changes count while tasks run
+  }) {
+    Counter.inc() => { count = count + 1; resume(()) }
+    return _ => count                     // fine: the tasks have ended
+  }
+  ```
+  On JavaScript a clause runs alone until it waits, so the turn costs nothing there. In machine code it is a lock.
 - **[EFF-35]** **When a task fails:** If a task raises a `Fail` that is handled outside of the scope, or panics, every other task of the scope is cancelled. Once all of them have run their pending `defer` expressions, the failure goes on from `async.scope` as if the scope had raised it. If several tasks fail, the first failure is the one that goes on. A panic in a `defer` of a task that is being cancelled goes on in place of a `Fail`, because a panic is never dropped. To keep the failure of one task from the others, handle it inside the task, for example with `try`.
 - **[EFF-36]** **When cancelling takes effect:** A task that waits is cancelled at once. A task that runs is cancelled at its next operation of `Async`. A long calculation can call `async.check()` to allow it. Cancelling a task stops it as a handler that does not call `resume` stops code (`[EFF-13]`): its pending `defer` expressions run, last one first, and `[EXP-36]` still protects them. A task that is cancelled while another one waits for it makes that `wait` be cancelled too.
 - **[EFF-46]** **Time limits:** `async.timeout(limit, body)` gives `Some(result)`, or cancels `body` and gives `None` when the time is up:
   ```ml
   fn timeout[T, E](limit: Duration, body: fn() -> T does (Async, E)) -> Option[T] does (Async, E)
   ```
-- **[EFF-24]** **Tests:** A test has no effects. `async.simulate(body)` runs code that waits inside of one: tasks take turns in a fixed order, the one that was started first goes first, and `sleep` takes no time, because the clock of the simulation jumps to the next timer. Two runs of the same test therefore do the same. A task that is woken, by a timer, a task that ended, a lock, or a channel, joins the end of the line of tasks that are ready, so tasks that become ready at the same moment run in the order in which they were woken: first in, first out. Timers that are due at the same moment wake their tasks in the order in which they were set.
+- **[EFF-24]** **Tests:** A test has no effects. `async.simulate(body)` runs code that waits inside of one: tasks take turns in a fixed order, the one that was started first goes first, and `sleep` takes no time, because the clock of the simulation jumps to the next timer. Two runs of the same test therefore do the same. Tasks never run at the same time there, so a test sees one of the orders that `[EFF-32]` allows, always the same one. A task that is woken, by a timer, a task that ended, a lock, or a channel, joins the end of the line of tasks that are ready, so tasks that become ready at the same moment run in the order in which they were woken: first in, first out. Timers that are due at the same moment wake their tasks in the order in which they were set.
   ```ml
   fn simulate[T, E](body: fn() -> T does (Async, E)) -> T does E
   ```
-- **[EFF-47]** **One task at a time:** Code that waits lets other tasks run, so two tasks that read something, wait, and then write it can undo each other's work. A `Lock` lets only one task at a time run a piece of code:
+- **[EFF-47]** **One task at a time:** Other tasks can run between any two operations of a task (`[EFF-32]`), so two tasks that read something, wait, and then write it can undo each other's work. A `Lock` lets only one task at a time run a piece of code:
   ```ml
   fn lock() -> Lock does Async
   fn alone[T, E](lock: Lock, body: fn() -> T does (Async, E)) -> T does (Async, E)
@@ -216,7 +242,7 @@
   })
   ```
   - `subscribe` makes a channel with the capacity, for the scope of the publisher, that gets every value published from then on. Closing the channel ends the subscription at once: the subscriber leaves the publisher, and nothing of it stays in the publisher or in its scope. When the scope of the publisher ends, the channels of its subscribers are closed, as the channels of a scope are.
-  - `publish` puts the value into the channel of each subscriber with `try_send`, in the order in which they subscribed, and never waits. A subscriber whose channel is full is dropped: its channel is closed, so that subscriber gets the values in it and then `None`, and knows that it missed a value. So one slow subscriber cannot hold up the publisher or the others.
+  - `publish` puts the value into the channel of each subscriber with `try_send`, in the order in which they subscribed, and never waits. One `publish` reaches every subscriber before another `publish` of the same publisher reaches any, so all subscribers get the values in the same order, also when tasks publish at the same time (`[EFF-32]`). A subscriber whose channel is full is dropped: its channel is closed, so that subscriber gets the values in it and then `None`, and knows that it missed a value. So one slow subscriber cannot hold up the publisher or the others.
   - `subscribers` gives the number of subscribers whose channels are open.
   - A `Publisher` is an ordinary value, as a `Lock` is. It is in `std/async`, its functions are functions of the library with `Async`, and they work under `async.simulate` in the same way.
 - **[EFF-43]** **Waiting forever:** If every task waits, and nothing can wake one, the program panics with a list of what each task waits for. Nothing can wake a task when no timer is set and nothing from outside is awaited, such as a request, a connection, or a promise of foreign code. Under `async.simulate`, that is when no task is ready and no timer is left.
