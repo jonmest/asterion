@@ -236,6 +236,8 @@ pub(crate) extern "C" fn ast_is_whole_number(text: u64) -> u64 {
 
 pub(crate) extern "C" fn ast_is_decimal_number(text: u64) -> u64 {
     text::is_decimal_number(text)
+}
+
 pub(crate) extern "C" fn ast_array_from_list(list: u64, link: u64, objects: u64) -> u64 {
     lists::to_array(list, link, objects)
 }
