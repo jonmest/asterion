@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-19
 
-**Status:** PROPOSAL for the owner. Nothing here is decided until the owner accepts it. Until then `later/backends.md` and the other decisions stay as they are; the sentences that would change are listed at the end.
+**Status:** Accepted. The sentences that change in other documents are listed at the end, and are changed as each part is built.
 
 ## Context
 Asterion has two targets: JavaScript for the browser, and machine code for services. Node runs services until machine code exists (`0010-javascript-first.md`). The owner wants:
