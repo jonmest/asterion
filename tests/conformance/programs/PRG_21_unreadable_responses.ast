@@ -1,0 +1,110 @@
+// A pretend service that answers a call badly makes `remote.read` give `Unreadable`, or `Refused`
+// for a 500, never a wrong value and never a panic: [PRG-21], [PRG-24].
+
+import std/async
+import std/http with Header, Response
+import std/remote with Api, CallProblem, Stream
+
+type NoteProblem = { reason: String } deriving (Eq, Debug, Codec)
+
+type Change = { title: String } deriving (Eq, Debug, Codec)
+
+opaque type Quantity = i32
+  deriving (Eq, Ord, Debug, Display, Encode, Decode(quantity))
+
+fn quantity(count: i32) -> Quantity does Fail[String] {
+  if count >= 1 && count <= 99 {
+    Quantity(count)
+  } else {
+    Fail.raise("the quantity must be 1 to 99")
+  }
+}
+
+effect Notes {
+  fn count() -> i32
+  fn add(title: String) -> i32 does Fail[NoteProblem]
+  fn amount() -> Quantity
+  fn changes() -> Stream[Change]
+} deriving (Remote)
+
+fn api() -> Api { Api { path: "/api/notes", version: "1" } }
+
+fn count_with(response: Response) -> Result[i32, CallProblem] {
+  remote.with_service(fn(_) response) {
+    try Notes.through(fn(call) remote.send(api(), "", call)) { Notes.count() }
+  }
+}
+
+fn add_with(response: Response) -> Result[Result[i32, NoteProblem], CallProblem] {
+  remote.with_service(fn(_) response) {
+    try Notes.through(fn(call) remote.send(api(), "", call)) { try Notes.add("x") }
+  }
+}
+
+fn amount_with(response: Response) -> Result[Quantity, CallProblem] {
+  remote.with_service(fn(_) response) {
+    try Notes.through(fn(call) remote.send(api(), "", call)) { Notes.amount() }
+  }
+}
+
+fn stream_response(body: String) -> Response {
+  Response {
+    status: 200,
+    headers: [
+      Header { name: "content-type", value: "text/event-stream" },
+      Header { name: "api-version", value: "1" },
+    ],
+    body: body.to_bytes(),
+  }
+}
+
+fn next_change(response: Response) -> Result[Option[Change], CallProblem] {
+  remote.with_service(fn(_) response) {
+    async.simulate(fn() {
+      try Notes.through(fn(call) remote.send(api(), "", call)) {
+        let changes = Notes.changes()
+        changes.next()
+      }
+    })
+  }
+}
+
+test "a 200 or 422 answer that does not fit the operation is Unreadable" {
+  assert(
+    count_with(http.response(200, "not json"))
+      == Err(Unreadable("character 1: this is not a value. Did you mean `null`?")),
+  )
+  assert(
+    count_with(http.response(200, "\"text\""))
+      == Err(Unreadable("expected a whole number, found a string")),
+  )
+  assert(amount_with(http.response(200, "0")) == Err(Unreadable("the quantity must be 1 to 99")))
+  assert(
+    add_with(http.response(422, "{\"wrong\":1}"))
+      == Err(Unreadable("the field `reason` is missing")),
+  )
+  assert(
+    count_with(http.response(200, ""))
+      == Err(Unreadable("character 1: the text ends where a value has to be")),
+  )
+}
+
+test "a 500 answer is Refused, and a 200 with an HTML body is Unreadable" {
+  assert(
+    count_with(http.response(500, "<html>broken</html>"))
+      == Err(Refused { status: 500, message: "the service answered 500" }),
+  )
+  let html = http.response(200, "<html>5</html>").with_header("content-type", "text/html")
+  assert(count_with(html) == Err(Unreadable("character 1: this is not a value")))
+}
+
+test "a stream whose event is not JSON or not the value is Unreadable" {
+  assert(
+    next_change(stream_response("data: not json\n\n"))
+      == Err(Unreadable("character 1: this is not a value. Did you mean `null`?")),
+  )
+  assert(
+    next_change(stream_response("data: {\"name\":1}\n\n"))
+      == Err(Unreadable("the field `title` is missing")),
+  )
+}

@@ -1,0 +1,156 @@
+// Requests that do not fit the API are answered 400 with `{"problem": ...}`, and never reach the
+// code of the service: [PRG-21], [TYP-39], [TYP-42], [MOD-21]. The handler panics if reached.
+
+import std/http with Request, Response
+import std/remote with Api
+
+type Item = { name: String, count: u8 } deriving (Eq, Debug, Codec)
+
+type Status = Open | Closed deriving (Eq, Debug, Codec)
+
+opaque type Quantity = i32
+  deriving (Eq, Ord, Debug, Display, Encode, Decode(quantity))
+
+fn quantity(count: i32) -> Quantity does Fail[String] {
+  if count >= 1 && count <= 99 {
+    Quantity(count)
+  } else {
+    Fail.raise("the quantity must be 1 to 99")
+  }
+}
+
+effect Shop {
+  fn small(n: u8) -> Unit
+  fn whole(n: i32) -> Unit
+  fn big(n: i64) -> Unit
+  fn title(text: String) -> Unit
+  fn letter(ch: Char) -> Unit
+  fn item(item: Item) -> Unit
+  fn status(status: Status) -> Unit
+  fn quantity(q: Quantity) -> Unit
+  fn list(values: Array[i32]) -> Unit
+} deriving (Remote)
+
+fn api() -> Api { Api { path: "/api/borders", version: "1" } }
+
+fn route(request: Request) -> Response does Shop {
+  match remote.answer(api(), request, Shop.serve) {
+    Some(response) => response
+    None => http.response(404, "not found")
+  }
+}
+
+fn post(path: String, body: String) -> Response {
+  let request = http.request(Post, "/api/borders/${path}").with_text(body)
+  handle route(request) {
+    Shop.small(_) => panic("small was reached")
+    Shop.whole(_) => panic("whole was reached")
+    Shop.big(_) => panic("big was reached")
+    Shop.title(_) => panic("title was reached")
+    Shop.letter(_) => panic("letter was reached")
+    Shop.item(_) => panic("item was reached")
+    Shop.status(_) => panic("status was reached")
+    Shop.quantity(_) => panic("quantity was reached")
+    Shop.list(_) => panic("list was reached")
+  }
+}
+
+fn text(response: Response) -> String {
+  String.from_bytes(response.body).unwrap_or("<not UTF-8>")
+}
+
+fn refused(path: String, body: String) -> Response {
+  let response = post(path, body)
+  assert(response.status == 400)
+  response
+}
+
+test "a body that is not a JSON object is refused before the service" {
+  assert(
+    text(refused("small", "{"))
+      == "{\"problem\":\"character 2: expected the name of a field in `\\\"`\"}",
+  )
+  assert(text(refused("small", "[1]")) == "{\"problem\":\"the arguments are not a JSON object\"}")
+  assert(text(refused("small", "{}")) == "{\"problem\":\"the field `n` is missing\"}")
+}
+
+test "a parameter of the wrong type, or a bad Char, is refused" {
+  assert(
+    text(refused("small", "{\"n\":\"x\"}"))
+      == "{\"problem\":\"n: expected a whole number, found a string\"}",
+  )
+  assert(
+    text(refused("title", "{\"text\":1}"))
+      == "{\"problem\":\"text: expected a string, found a number\"}",
+  )
+  assert(
+    text(refused("title", "{\"text\":null}"))
+      == "{\"problem\":\"text: expected a string, found null\"}",
+  )
+  assert(
+    text(refused("letter", "{\"ch\":\"ab\"}"))
+      == "{\"problem\":\"ch: expected a string with one character, found a string\"}",
+  )
+  assert(
+    text(refused("title", "{\"text\":\"\\ud800\"}"))
+      == "{\"problem\":\"character 11: half of a character, without its other half\"}",
+  )
+}
+
+test "a number that does not fit its type is refused" {
+  assert(
+    text(refused("small", "{\"n\":300}")) == "{\"problem\":\"n: the number does not fit `u8`\"}",
+  )
+  assert(
+    text(refused("whole", "{\"n\":1.5}"))
+      == "{\"problem\":\"n: expected a whole number, found a number\"}",
+  )
+  let huge =
+    "{\"problem\":\"n: the number is larger than 2^53 - 1, so it has to be a string of digits\"}"
+  assert(text(refused("big", "{\"n\":9007199254740992}")) == huge)
+}
+
+test "a record or variant parameter that does not fit is refused" {
+  assert(
+    text(refused("item", "{\"item\":{\"name\":\"a\"}}"))
+      == "{\"problem\":\"item: the field `count` is missing\"}",
+  )
+  assert(
+    text(refused("item", "{\"item\":{\"name\":\"a\",\"count\":\"x\"}}"))
+      == "{\"problem\":\"item.count: expected a whole number, found a string\"}",
+  )
+  assert(
+    text(refused("status", "{\"status\":{\"type\":\"Gone\"}}"))
+      == "{\"problem\":\"status.type: there is no variant `Gone`\"}",
+  )
+  assert(
+    text(refused("status", "{\"status\":{}}"))
+      == "{\"problem\":\"status: the field `type` is missing\"}",
+  )
+}
+
+test "a value that the validating decoder of an opaque type refuses is refused with its message" {
+  assert(
+    text(refused("quantity", "{\"q\":0}")) == "{\"problem\":\"q: the quantity must be 1 to 99\"}",
+  )
+  assert(
+    text(refused("quantity", "{\"q\":100}")) == "{\"problem\":\"q: the quantity must be 1 to 99\"}",
+  )
+}
+
+test "an array with one wrong element says where it is" {
+  assert(
+    text(refused("list", "{\"values\":[1,\"x\",3]}"))
+      == "{\"problem\":\"values[1]: expected a whole number, found a string\"}",
+  )
+}
+
+test "deep nesting and duplicate keys are refused before the service" {
+  let deep = "${"[".repeat(1000)}${"]".repeat(1000)}"
+  let nested = refused("list", "{\"values\":${deep}}")
+  assert(
+    text(nested) == "{\"problem\":\"character 138: lists and objects are more than 128 deep\"}",
+  )
+  let repeated = refused("whole", "{\"n\":1,\"n\":2}")
+  assert(text(repeated) == "{\"problem\":\"character 8: the field `n` is there twice\"}")
+}

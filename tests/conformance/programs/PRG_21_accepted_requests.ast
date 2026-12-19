@@ -1,0 +1,85 @@
+// Requests that fit the API reach the service with the values that the rules give: unknown fields
+// are ignored, a missing `Option` field is `None`, and the order of fields and whitespace do not
+// matter: [PRG-21], [TYP-39], [TYP-26].
+
+import std/http with Request, Response
+import std/remote with Api
+
+type Item = { name: String, count: u8 } deriving (Eq, Debug, Codec)
+
+effect Shop {
+  fn whole(n: i32) -> i32
+  fn title(text: String) -> String
+  fn item(item: Item) -> Item
+  fn optional(note: Option[String]) -> Option[String]
+} deriving (Remote)
+
+fn api() -> Api { Api { path: "/api/borders", version: "1" } }
+
+fn route(request: Request) -> Response does Shop {
+  match remote.answer(api(), request, Shop.serve) {
+    Some(response) => response
+    None => http.response(404, "not found")
+  }
+}
+
+fn post(path: String, body: String) -> (Response, Array[String]) {
+  let request = http.request(Post, "/api/borders/${path}").with_text(body)
+  let mut reached: Array[String] = []
+  let response = handle route(request) {
+    Shop.whole(n) => {
+      reached = reached.push("whole")
+      resume(n)
+    }
+    Shop.title(text) => {
+      reached = reached.push("title")
+      resume(text)
+    }
+    Shop.item(item) => {
+      reached = reached.push("item")
+      resume(item)
+    }
+    Shop.optional(note) => {
+      reached = reached.push("optional")
+      resume(note)
+    }
+  }
+  (response, reached)
+}
+
+fn text(response: Response) -> String {
+  String.from_bytes(response.body).unwrap_or("<not UTF-8>")
+}
+
+fn accepted(path: String, body: String, op: String, answer: String) -> Unit {
+  let (response, reached) = post(path, body)
+  assert(response.status == 200)
+  assert(reached == [op])
+  assert(text(response) == answer)
+}
+
+test "unknown fields in the arguments and in a record are ignored" {
+  accepted("whole", "{\"n\":7,\"extra\":1}", "whole", "7")
+  accepted(
+    "item",
+    "{\"item\":{\"name\":\"a\",\"count\":2,\"extra\":1}}",
+    "item",
+    "{\"name\":\"a\",\"count\":2}",
+  )
+}
+
+test "a missing Option parameter and null are both None, and a value is Some" {
+  accepted("optional", "{}", "optional", "null")
+  accepted("optional", "{\"note\":null}", "optional", "null")
+  accepted("optional", "{\"note\":\"hi\"}", "optional", "\"hi\"")
+}
+
+test "the order of fields and whitespace do not matter" {
+  accepted(
+    "item",
+    "{\"item\":{\"count\":2,\"name\":\"a\"}}",
+    "item",
+    "{\"name\":\"a\",\"count\":2}",
+  )
+  accepted("whole", "  { \"n\" : 7 } \n", "whole", "7")
+}

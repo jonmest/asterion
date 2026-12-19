@@ -1,0 +1,54 @@
+// A value of an opaque type with a validating decoder goes from the page to the service and back
+// as the same value: [PRG-20], [PRG-21], [MOD-21].
+
+import std/http with Request, Response
+import std/remote with Api
+
+opaque type Quantity = i32
+  deriving (Eq, Ord, Debug, Display, Encode, Decode(quantity))
+
+fn quantity(count: i32) -> Quantity does Fail[String] {
+  if count >= 1 && count <= 99 {
+    Quantity(count)
+  } else {
+    Fail.raise("the quantity must be 1 to 99")
+  }
+}
+
+effect Shop {
+  fn pass_quantity(q: Quantity) -> Quantity
+} deriving (Remote)
+
+fn api() -> Api { Api { path: "/api/shop", version: "1" } }
+
+fn route(request: Request) -> Response does Shop {
+  match remote.answer(api(), request, Shop.serve) {
+    Some(response) => response
+    None => http.response(404, "not found")
+  }
+}
+
+fn service[T, E](body: fn() -> T does (Shop, E)) -> (T, Array[String]) does E {
+  let mut seen: Array[String] = []
+  let value = handle body() {
+    Shop.pass_quantity(q) => {
+      seen = seen.push("${q}")
+      resume(q)
+    }
+  }
+  (value, seen)
+}
+
+test "a Quantity made on the page arrives as the same Quantity" {
+  let made = match try quantity(5) {
+    Ok(value) => value
+    Err(_) => panic("five is a valid quantity")
+  }
+  let (result, seen) = service {
+    remote.with_service(route) {
+      try Shop.through(fn(call) remote.send(api(), "", call)) { Shop.pass_quantity(made) }
+    }
+  }
+  assert(seen == ["5"])
+  assert(result == Ok(made))
+}
