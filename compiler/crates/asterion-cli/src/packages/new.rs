@@ -28,15 +28,13 @@ const MAIN: &str = "/// The program `PACKAGE_NAME`.
 /// `asterion run` runs `main`, and `asterion test` runs the tests at the end of this file.
 /// `asterion build` writes the program as JavaScript into the folder `dist`.
 
-import std/console with Console
-
 /// The greeting for `name`.
 fn greeting(name: String) -> String {
   \"Hello, ${name}!\"
 }
 
 fn main() -> Unit does Console {
-  Console.print_line(greeting(\"world\"))
+  print_line(greeting(\"world\"))
 }
 
 test \"the greeting names who it greets\" {

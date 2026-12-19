@@ -1,0 +1,17 @@
+// A module's own declarations come before the prelude: these `print_line` and `Console` hide the
+// ones of the prelude, without an error.
+
+effect Console {
+  fn shown() -> String
+}
+
+fn print_line(text: String) -> String { "${text}!" }
+
+fn greeting() -> String does Console { print_line(Console.shown()) }
+
+test "the own function and the own effect are used" {
+  let text = handle greeting() {
+    Console.shown() => resume("hello")
+  }
+  assert(text == "hello!")
+}

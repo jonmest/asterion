@@ -259,22 +259,37 @@ impl<'program> Checker<'program, '_> {
         if !wanted || !is_known {
             return None;
         }
-        let name = self.writer().text(found);
-        let mut implements = |trait_name: &str| {
-            let of = self.context.prelude_trait(trait_name)?;
-            let mut search = Search::new(self.context, self.signature, &mut self.unifier);
-            let found = search.find(found, of).ok();
-            found.filter(|found| *found != Evidence::Error).map(|_| ())
-        };
-        if implements("Display").is_some() {
+        if self.implements(found, "Display") {
+            let name = self.writer().text(found);
             let advice = format!(
                 "`{name}` can be shown as text: write `value.display()` or `\"${{value}}\"`"
             );
             return Some(advice);
         }
-        implements("Debug").map(|()| {
-            format!("`{name}` can be shown as text for developers: write `value.debug()`")
-        })
+        self.debug_advice(found)
+    }
+
+    /// How to show a value as text for developers, if its type implements `Debug` (TYP-50). The
+    /// message for a type without `Display`, such as an array, says it.
+    pub(crate) fn debug_advice(&mut self, ty: TyId) -> Option<String> {
+        if !self.implements(ty, "Debug") {
+            return None;
+        }
+        let name = self.writer().text(ty);
+        Some(format!(
+            "`{name}` can be shown as text for developers: write `value.debug()`"
+        ))
+    }
+
+    /// Whether `ty` implements the trait of the prelude with this name.
+    fn implements(&mut self, ty: TyId, trait_name: &str) -> bool {
+        let Some(of) = self.context.prelude_trait(trait_name) else {
+            return false;
+        };
+        let mut search = Search::new(self.context, self.signature, &mut self.unifier);
+        search
+            .find(ty, of)
+            .is_ok_and(|found| found != Evidence::Error)
     }
 
     /// The module with the functions of a type. Types that are built into the language have one in

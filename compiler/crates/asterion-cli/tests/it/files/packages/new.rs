@@ -55,7 +55,7 @@ fn listed(folder: &Path) -> Vec<String> {
 const ALLOWED: &str = "a name starts with a small letter or `_`, goes on with letters, digits, \
                        and `_`, and is not a keyword, `_`, or `std`";
 
-// [PKG-20], [PKG-01]
+// [PKG-20], [PKG-01], [MOD-20]
 #[test]
 fn a_new_program_runs_and_its_test_passes() {
     let base = empty_for_new("program");
@@ -77,6 +77,13 @@ fn a_new_program_runs_and_its_test_passes() {
         "dist/\n"
     );
 
+    // `Console` and `print_line` are in the prelude, so the program needs no import (MOD-20).
+    let main = fs::read_to_string(hello.join("src/main.ast")).unwrap();
+    assert!(!main.contains("import"), "{main}");
+    assert!(
+        main.contains("  print_line(greeting(\"world\"))\n"),
+        "{main}"
+    );
     let ran = asterion_in(&base, &["run", "hello"]);
     assert_eq!(ran.errors, "");
     assert_eq!(ran.output, "Hello, world!\n");

@@ -2763,6 +2763,8 @@ fn moment(#0 parts: Written) does Fail[TimeProblem] {
     None{} => perform Fail[TimeProblem].raise(TimeProblem.OutOfRange { })
   }
 }
+fn print[T: Display](#0 value: T) does Console perform Console.print(display[T] by {#0}(#0))
+fn print_line[T: Display](#0 value: T) does Console perform Console.print_line(display[T] by {#0}(#0))
 fn impl Eq for EnvError.eq(#0 self: EnvError, #1 other: EnvError) match #0 {
   Missing{_0: #2 left_0: String} => match #1 {
     Missing{_0: #3 right_0: String} => String.equal(#2, #3)

@@ -541,6 +541,29 @@ fn a_value_where_text_is_wanted_says_how_to_make_text() {
     );
 }
 
+// [TYP-50]
+#[test]
+fn a_value_with_only_debug_where_display_is_needed_says_how_to_show_it() {
+    let debug = "`Array[i32]` can be shown as text for developers: write `value.debug()`";
+    for program in [
+        "fn f(items: Array[i32]) -> Unit does Console { print_line(items) }",
+        "fn f(items: Array[i32]) -> String { \"${items}\" }",
+    ] {
+        let problems = Project::new(program).problems();
+        assert_eq!(problems.len(), 1, "{program}\n{problems:#?}");
+        assert!(problems[0].contains(debug), "{}", problems[0]);
+    }
+    // A type parameter is asked for a bound instead, and a type without `Debug` gets no advice.
+    for program in [
+        "fn f[T: Debug](item: T) -> Unit does Console { print_line(item) }",
+        "type P = { x: i32 }\nfn f(p: P) -> Unit does Console { print_line(p) }",
+    ] {
+        let problems = Project::new(program).problems();
+        assert_eq!(problems.len(), 1, "{program}\n{problems:#?}");
+        assert!(!problems[0].contains("value.debug()"), "{}", problems[0]);
+    }
+}
+
 // [TYP-17], [TYP-46]
 #[test]
 fn numbers_that_do_not_fit_name_the_conversion() {

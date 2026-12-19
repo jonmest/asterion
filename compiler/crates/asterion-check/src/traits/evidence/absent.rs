@@ -47,6 +47,9 @@ impl Checker<'_, '_> {
             let Some(mut report) = self.missing_trait(one, &together) else {
                 continue;
             };
+            if let Some(advice) = self.debug_instead(&one.missing) {
+                report = report.note(advice);
+            }
             for other in group.iter().skip(1) {
                 let Missing::Implementation { of, .. } = other.missing else {
                     continue;
@@ -56,6 +59,20 @@ impl Checker<'_, '_> {
             }
             self.report(report);
         }
+    }
+
+    /// For a type that has `Debug` where `Display` is missing, how to show it as text for
+    /// developers (TYP-50). A type parameter gets a bound instead.
+    fn debug_instead(&mut self, missing: &Missing) -> Option<String> {
+        let Missing::Implementation { ty, of } = *missing else {
+            return None;
+        };
+        let is_display = self.context.prelude_trait("Display") == Some(of);
+        let is_parameter = matches!(self.unifier.get(ty), Ty::Param(_));
+        if !is_display || is_parameter {
+            return None;
+        }
+        self.debug_advice(ty)
     }
 
     /// The traits that are not already required by another of them, as `Eq` is by `Ord`.

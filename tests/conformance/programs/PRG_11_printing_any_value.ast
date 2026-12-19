@@ -1,0 +1,93 @@
+// `print` and `print_line` of the prelude write the `Display` text of any value, with the
+// operations of `Console`, which is in the prelude too. A handler of `Console` catches them.
+
+import std/async with Async
+import std/clock
+import std/decimal with Decimal
+
+fn report(best: i32) -> Unit does Console {
+  print_line(best)
+  print_line("best: ${best}")
+  print("no line end, ")
+  print(1.5)
+  print_line("")
+  print_line([2, 7, 9].debug())
+}
+
+fn written[T, E](code: fn() -> T does (Console, E)) -> String does E {
+  let mut text = ""
+  handle code() {
+    Console.print(part) => {
+      text = "${text}${part}"
+      resume(())
+    }
+    Console.print_line(line) => {
+      text = "${text}${line}\n"
+      resume(())
+    }
+    Console.read_line() => resume(None)
+    Console.read_all() => resume("")
+    return _ => text
+  }
+}
+
+test "a number, a text, and the debug text of an array" {
+  let expected = "11\nbest: 11\nno line end, 1.5\n[2, 7, 9]\n"
+  assert(written(fn() report(11)) == expected)
+}
+
+test "a handler catches the functions under async.simulate as well" {
+  let text = written(fn() {
+    async.simulate(fn() {
+      print_line("first")
+      Async.sleep(clock.millis(5))
+      print_line(2)
+    })
+  })
+  assert(text == "first\n2\n")
+}
+
+test "the operations and the functions write the same" {
+  let by_operation = written(fn() Console.print_line("a"))
+  assert(by_operation == written(fn() print_line("a")))
+}
+
+fn common() -> Unit does Console {
+  let (small, byte, large, unsigned, size): (i8, u8, i64, u64, usize) =
+    (-3, 200, -70000, 4000000000, 7)
+  let (short, single): (f32, f64) = (0.1, 1.0)
+  print_line(small)
+  print_line(byte)
+  print_line(large)
+  print_line(unsigned)
+  print_line(size)
+  print_line(short)
+  print_line(single)
+  print_line(true)
+  print_line('a')
+  print_line("text")
+  print_line(clock.seconds(90))
+  print_line(clock.from_unix_millis(0))
+  print_line(Decimal.from(15))
+}
+
+test "the common types are written as a person expects" {
+  let lines = written(common).split("\n")
+  let expected = [
+    "-3",
+    "200",
+    "-70000",
+    "4000000000",
+    "7",
+    "0.1",
+    "1.0",
+    "true",
+    "a",
+    "text",
+    "1m 30s",
+    "1970-01-01T00:00:00.000Z",
+    "15",
+    "",
+  ]
+  assert(lines == expected)
+}

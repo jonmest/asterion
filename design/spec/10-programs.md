@@ -3,10 +3,8 @@
 ## 1. The `main` Function
 - **[PRG-01]** A program starts at the function `main` in the module `main` (`src/main.ast`). A package without that module is a library.
   ```ml
-  import std/console with Console
-
   fn main() -> Unit does Console {
-    Console.print_line("Hello!")
+    print_line("Hello!")
   }
   ```
 - **[PRG-02]** `main` SHALL have no parameters and no type parameters, and SHALL return `Unit` or `ExitCode`. Command-line arguments are read with `Env.args()`.
@@ -39,7 +37,7 @@
   | `Async` | Waiting |
   | `IO` | Calls to foreign code |
 
-  They are imported from the standard library, e.g. `import std/net with Net`.
+  They are imported from the standard library, e.g. `import std/net with Net`, except `Console`, which is in the prelude (`[MOD-20]`).
 - **[PRG-07]** System effects other than `IO` are ordinary effects: any part of a program, such as a test, MAY handle them itself instead of using the real implementation. The program's own handler takes priority per `[EFF-30]`.
 - **[PRG-08]** `IO` has no operations, so it cannot be handled. It marks code that reaches the outside world through `extern`, and it stays visible in every caller's row up to `main`.
 
@@ -78,10 +76,17 @@ Each effect is in the module of the standard library with its name, such as `std
     fn read_all() -> String
   }
   ```
+
+  | Function | Type |
+  |---|---|
+  | `print[T: Display]` | `fn(local T) -> Unit does Console` |
+  | `print_line[T: Display]` | `fn(local T) -> Unit does Console` |
+
   - `print` writes the text to the standard output. `print_line` writes a line end after it. Where output can only be written in whole lines, as in a browser, the text of `print` is written with the next line end, or when the program ends.
   - `read_line` returns the next line of the standard input without its line end, which is `\n` or `\r\n`. At the end of the input, it returns `None`. `read_all` returns the rest of the input.
   - Input that is not UTF-8 is read with U+FFFD in the place of each wrong part. Where there is no input, as in a browser, the input is empty.
   - The real `Console` handler waits for `read_line` and `read_all` only when `main` names both `Async` and `Console`; otherwise it reads without waiting.
+  - The functions `print` and `print_line`, which are in the prelude (`[MOD-19]`), write the `Display` text of any value with the operation of the same name: `print_line(12)` writes `12`, and `print_line("a")` writes `a`. A handler of `Console` therefore catches them as it catches the operations. A value whose type has only `Debug`, such as an array, is written with `print_line(items.debug())` (`[TYP-50]`).
 - **[PRG-12]** **`Env`:**
   ```ml
   pub effect Env {

@@ -5,7 +5,7 @@ What every program can use, module by module: each public type, effect, trait, a
 This page is generated from `stdlib/src/` by `cargo xtask codegen`. Do not edit it.
 
 ## The prelude: what needs no import
-What every module can use without importing it.
+What every module can use without importing it. It also has the effect `Console` and the functions `print` and `print_line` of `std/console`.
 
 - `Range[T]`, an opaque type. Whole numbers from one to another. `a..b` is without the upper end, and `a..=b` is with it. Traits: `Iter`.
 
@@ -438,6 +438,17 @@ pub effect Console {
   /// The rest of the standard input.
   fn read_all() -> String
 }
+```
+
+```ml
+/// Writes the text of a value for people, its `Display`, to the standard output. The prelude has
+/// this function, so `print(12)` needs no import.
+fn print[T: Display](value: local T) -> Unit does Console
+
+/// Writes the text of a value for people, its `Display`, and a line end after it. The prelude has
+/// this function, so `print_line(12)` needs no import. For a value with only `Debug`, such as an
+/// array, write `print_line(items.debug())`.
+fn print_line[T: Display](value: local T) -> Unit does Console
 ```
 
 ## `std/decimal`

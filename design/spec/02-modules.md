@@ -46,13 +46,13 @@
 ## 6. Prelude
 - **[MOD-19]** A small prelude is imported into every module. It contains exactly:
   - **Types:** the primitive types, `Option`, `Result`, `Ordering`, `List`, `Array`, `Map`, `Set`, and `Range`, with the variants of `Option` and `Result`.
-  - **Effect:** `Fail`.
+  - **Effects:** `Fail`, and `Console` (`[MOD-20]`).
   - **Traits:** `Eq`, `Ord`, `Debug`, `Display`, `Iter`, and the operator traits `Add`, `Sub`, `Mul`, `Div`, `Rem`, and `Neg`.
   - **Bound for effects:** `NoFail` (`[EFF-45]`).
-  - **Functions:** `panic` and `assert`.
+  - **Functions:** `panic`, `assert`, and `print` and `print_line` of `std/console` (`[PRG-11]`).
 
   The standard library has a module for each type and its functions, such as `std/list` and `std/option`. So `items.map(f)` works without an import (`[EXP-39]`). Types that are built into the language have one as well, such as `std/i32`, `std/string`, and `std/array`.
-- **[MOD-20]** No I/O, clock, randomness, or environment effects SHALL exist in the prelude or as ambient globals.
+- **[MOD-20]** The one system effect in the prelude is `Console` (`[PRG-11]`), because nearly every program writes text. It is still not an ambient global: a function that uses it, also through `print_line`, names it in its effects (`[EFF-06]`), so its signature says what it can do to the outside world, and so do the lists of `[PKG-12]`. No other I/O, clock, randomness, or environment effect SHALL be in the prelude or be an ambient global: a program that reads files or the clock says so with an import at the top.
 
 ## 7. Tests
 - **[MOD-22]** `test "name" { ... }` declares a test at the top level of any module. Names SHALL be unique within a module. Tests can use private items of their own module and are left out of normal builds.

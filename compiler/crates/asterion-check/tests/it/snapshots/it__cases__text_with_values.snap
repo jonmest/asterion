@@ -12,7 +12,7 @@ fn f() -> String { "${missing} and ${1 + true}" }
 fn g() -> i32 { "${1}" }
 => main:2 error[EXP-28] `x`: `Point` does not implement `Display`
 => main:3 error[EXP-28] `x`: `T` does not implement `Display` (write `T: Display` where `T` is declared)
-=> main:4 error[EXP-28] `x`: `List[i32]` does not implement `Display`
+=> main:4 error[EXP-28] `x`: `List[i32]` does not implement `Display` (`List[i32]` can be shown as text for developers: write `value.debug()`)
 => main:5 error[EXP-28] `()`: it is not possible to turn values of type `Unit` into text
 => main:6 error[EXP-28] `f`: it is not possible to turn values of type `fn() -> i32` into text
 => main:7 error[MOD-24] `missing`: there is no name called `missing` here

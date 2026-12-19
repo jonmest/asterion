@@ -1,5 +1,7 @@
-/// What every module can use without importing it.
+/// What every module can use without importing it. It also has the effect `Console` and the
+/// functions `print` and `print_line` of `std/console`.
 
+import std/console with Console, print, print_line
 import std/list with List
 import std/map with Map
 import std/set with Set

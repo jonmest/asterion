@@ -124,6 +124,20 @@ fn checkout(id: i32) -> i32 does App {
 
 `does App` means exactly `does Store, Log`. The name has no operations of its own, and a handler still handles `Store` and `Log`.
 
+A program starts at `main` in `src/main.ast`. What it does outside of the program, such as writing text, are **system effects**, and `main` names them like any other effect. `Console` writes and reads text:
+
+```ml
+fn main() -> Unit does Console {
+  let best = 11
+  print_line("Hello!")
+  print_line(best)                // 11
+  print_line("best: ${best}")     // best: 11
+  print_line([2, 7, 9].debug())   // [2, 7, 9]
+}
+```
+
+`print_line` writes the text of a value for people, which its type gives with `Display`, and a line end. `print` writes it without one. Numbers, `Bool`, `Char`, and text have `Display`. Arrays, lists, and `Option` only have `Debug`, text for developers that looks like the code, so they are written with `.debug()`. `Console`, `print`, and `print_line` need no import. The other system effects do, such as `import std/clock with Clock`, so the top of a file says what more it reaches. A test handles `Console` like any other effect, and `Console.print_line(text)` is the operation that `print_line` calls.
+
 ## 4. Failure
 Failure is an effect too. It is called `Fail`:
 
@@ -276,11 +290,10 @@ fn main() -> Unit does Async {
 
 ```ml
 import std/clock with Duration, Time, TimeError
-import std/console with Console
 
 fn main() -> Unit does Console, Fail[TimeError] {
   let at = Time.parse("2026-12-18T19:31:52.004Z")
-  Console.print_line("${Duration.millis(90000)} ${at}")
+  print_line("${Duration.millis(90000)} ${at}")
 }
 ```
 
@@ -333,19 +346,18 @@ Tasks can share something outside the program, such as a file. Code that waits l
 ```ml
 import std/async with Async
 import std/clock with Duration
-import std/console with Console
 
 fn main() -> Unit does Async, Console {
   let lock = async.lock()
   async.scope(fn(s) {
     s.start {
       async.alone(lock) {
-        Console.print_line("first")
+        print_line("first")
         Async.sleep(Duration.millis(10))
-        Console.print_line("first done")
+        print_line("first done")
       }
     }
-    s.start { async.alone(lock) { Console.print_line("second") } }
+    s.start { async.alone(lock) { print_line("second") } }
   })
 }
 ```

@@ -216,7 +216,6 @@ fn a_function_used_as_a_value_through_its_type_has_no_unused_parameters() {
 #[test]
 fn system_effects_are_not_in_the_prelude() {
     for code in [
-        "fn main() -> Unit does Console { Console.print_line(\"a\") }\n",
         "fn main() -> Unit does Clock { let _ = Clock.now() }\n",
         "fn main() -> Unit does Random { let _ = Random.bytes(1) }\n",
         "fn main() -> Unit does Env { let _ = Env.args() }\n",
@@ -225,6 +224,11 @@ fn system_effects_are_not_in_the_prelude() {
         let found = problems(code);
         assert!(found.contains("error[MOD-24]"), "{code}\n{found}");
     }
+    // `Console` alone is in the prelude, with `print` and `print_line`.
+    let code =
+        "fn main() -> Unit does Console {\n  Console.print_line(\"a\")\n  print_line(1)\n}\n";
+    let compilation = program::compile(code);
+    assert_eq!(program::problems(&compilation), Vec::<String>::new());
 }
 
 // [EFF-31]

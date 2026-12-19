@@ -11,3 +11,14 @@ pub effect Console {
   /// The rest of the standard input.
   fn read_all() -> String
 }
+
+/// Writes the text of a value for people, its `Display`, to the standard output. The prelude has
+/// this function, so `print(12)` needs no import.
+pub fn print[T: Display](value: local T) -> Unit does Console { Console.print(value.display()) }
+
+/// Writes the text of a value for people, its `Display`, and a line end after it. The prelude has
+/// this function, so `print_line(12)` needs no import. For a value with only `Debug`, such as an
+/// array, write `print_line(items.debug())`.
+pub fn print_line[T: Display](value: local T) -> Unit does Console {
+  Console.print_line(value.display())
+}

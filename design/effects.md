@@ -64,6 +64,7 @@ The system handles these effects when a program runs. "Yes" means that the effec
 | | Write without a line end | `print(text)` | `PRG-11` | done | |
 | | Read a line | `read_line()` | `PRG-11` | done | |
 | | Read the whole input | `read_all()` | `PRG-11` | done | |
+| | Write any value with `Display`, with no import: the functions of the prelude | `print_line(value)`, `print(value)` | `PRG-11`, `MOD-20` | done | |
 | | Write a line to the standard error | | | open | |
 | | Colors, size of the window, single keys | | | open | |
 | `Env` | Arguments of the program | `args()` | `PRG-12` | done | |
