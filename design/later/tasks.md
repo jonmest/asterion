@@ -1,23 +1,12 @@
 # Tasks: Doing Several Things at Once
 
-**What:** Parallel tasks, channels, timers, and cancellation. Also `resume` that is saved for later, which tasks are built on.
+**What:** Replies that cannot be forgotten, tasks on several cores, and `resume` that is saved for later.
 
 **Why later:** Everything else has to work first, and these rules are the hardest to get right.
 
 **Come back when:** Basic effects run, and a program needs to wait for two things at once.
 
 ## Rules
-- **[EFF-23]** **Channels:** Tasks communicate through `Channel[T]` values, created for a scope with a fixed capacity:
-  ```ml
-  fn channel[once T, E](scope: local Scope[E], capacity: usize) -> Channel[T] does Async
-  fn send[once T](channel: Channel[T], value: T) -> Result[Unit, Closed] does Async
-  fn receive[once T](channel: Channel[T]) -> Option[T] does Async
-  fn close[once T](channel: Channel[T]) -> Unit does Async
-  ```
-  - `send` waits while the channel is full. Values arrive in the order they were sent, and each goes to one receiver.
-  - After `close`, `send` returns `Err(Closed)`, and `receive` returns the remaining values and then `None`.
-  - When its scope exits, a channel is closed and emptied.
-  - What can be sent is defined in `[MODE-27]`.
 - **[EFF-42]** **Replies:** `Async.reply()` returns a pair: a `once` function that sends one value, and an `Answer[T]` to wait on. If the function goes away without being called (`[EFF-28]`), waiting returns `None`. An actor can therefore never leave its caller waiting by forgetting to reply.
   ```ml
   type Message = Balance(once fn(Money) -> Unit does Async) | Deposit(Money)
@@ -26,7 +15,6 @@
   account.send(Balance(reply))?
   let balance = answer.wait()
   ```
-- **[EFF-43]** **Deadlock:** If every task in the program is waiting for another task, and no timer or outside event can wake one, the program panics with a list of what each task is waiting for.
 - **[EFF-32]** **Tasks run in parallel:** On native targets, tasks MAY run at the same time on different cores. Programs SHALL NOT rely on the order in which tasks make progress, except where a channel or `wait` fixes it. On JS, tasks take turns on one thread. The same compile-time rules apply on every target.
 - **[EFF-33]** **Variables used by handlers:** Tasks on different cores can reach the same handler. If an operation clause uses a `mut` variable from outside the `handle` expression:
   - The handled computation SHALL NOT use that variable, directly or through a closure that shares it. When the compiler cannot tell, it SHALL reject the program. The `return` clause and code after the `handle` expression MAY use it.
@@ -62,12 +50,13 @@
   - The compiler determines these points statically, so timing is the same on native and JS.
   - Stopping may run cleanup that performs effects. Letting go of a `once` function whose type has effects therefore requires those effects to be allowed at that point. This includes `once` closures, because they may hold a paused computation. Ordinary functions never do, so libraries SHOULD prefer them for functions they store.
   - If the cleanup performs an operation whose handler saves `resume` again instead of calling it, the program panics.
-- **[MODE-27]** Values sent across a `Channel[T]` SHALL be `global` and either immutable (`aliased`) or transferred by `unique` ownership; a `once` function is transferred the same way; sending a `local` value across a channel is a compile-time error.
 
 ## What is in the specification
-Waiting, timers, scopes, tasks, cancelling, time limits, and `simulate` for tests are in `spec/04-effects.md`, section 6 (`[EFF-20]` to `[EFF-22]`, `[EFF-24]`, `[EFF-26]`, `[EFF-31]`, `[EFF-35]`, `[EFF-36]`, `[EFF-41]`, `[EFF-46]`). They need no `once`, because only the runtime continues code that waits: the function of a task is an ordinary function that the runtime calls once.
+Waiting, timers, scopes, tasks, cancelling, time limits, locks, channels, the panic when every task waits forever, and `simulate` for tests are in `spec/04-effects.md`, section 6 (`[EFF-20]` to `[EFF-24]`, `[EFF-26]`, `[EFF-31]`, `[EFF-35]`, `[EFF-36]`, `[EFF-41]`, `[EFF-43]`, `[EFF-46]`, `[EFF-47]`). They need no `once`, because only the runtime continues code that waits: the function of a task is an ordinary function that the runtime calls once.
+
+Channels need no `once` either. A value that is sent cannot change, so the sender and the receiver can both keep it. An array that the sender changed in place loses its mark when it is passed to `send` (`decisions/0022-arrays-changed-in-place.md`), so the next change on either side copies it once. A `local` value, and a closure that shares a `mut` variable, cannot be passed to `send` at all (`[MODE-05]`, `[MODE-20]`). So the worst that sending does is one copy, never two tasks that change the same array.
 
 What stays here needs more:
-- Channels and replies: a reply is a function that is stored and called once, which needs `once`. Without them, tasks share results only through `wait`. That is enough for requests to several servers at once, and for a server that starts a task for each connection. It is not enough for a task that others send messages to.
+- Replies: a reply is a function that is stored and called once, which needs `once`. What `once` adds is that the compiler sees when the reply goes away without being called, so the one who asked gets `None` at once. Until then, a question carries a channel for its answer, as `examples/account_actor` does. An actor that forgets to answer leaves the asker waiting, which `[EFF-43]` reports only if nothing else can wake the program.
 - Saved `resume`, and handlers for `Async` that do more than answer `sleep`.
 - Tasks on several cores, and the rules about handlers that they need (`[EFF-32]` to `[EFF-34]`). On JavaScript, tasks take turns, and a clause of a handler runs without a break until it waits.

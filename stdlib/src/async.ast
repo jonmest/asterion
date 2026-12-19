@@ -17,6 +17,17 @@ pub opaque type Task[T] = fn() -> T
 /// A lock that lets only one task at a time run code under it.
 pub opaque type Lock = {}
 
+/// A line of values of type `T` that tasks send each other, made for a scope.
+pub opaque type Channel[T] = fn() -> T
+
+/// What `send` raises when the channel is closed.
+pub type Closed = | Closed
+  deriving (Eq, Debug)
+
+impl Display for Closed {
+  fn display(self) -> String { "the channel is closed" }
+}
+
 extern "intrinsic" {
   fn async_scope[T, E](body: fn(local Scope[E]) -> T does (Async, E)) -> T does (Async, E)
   fn async_spawn[T, E](
@@ -32,6 +43,10 @@ extern "intrinsic" {
   fn async_simulate[T, E](body: fn() -> T does (Async, E)) -> T does E
   fn async_lock() -> Lock does Async
   fn async_alone[T, E](lock: Lock, body: fn() -> T does (Async, E)) -> T does (Async, E)
+  fn async_channel[T, E](scope: local Scope[E], capacity: usize) -> Channel[T] does Async
+  fn async_send[T](channel: Channel[T], value: T) -> Bool does Async
+  fn async_receive[T](channel: Channel[T]) -> Option[T] does Async
+  fn async_close[T](channel: Channel[T]) -> Unit does Async
 }
 
 /// Runs `body` with a new scope, and waits until `body` and every task in the scope have ended.
@@ -78,3 +93,22 @@ pub fn lock() -> Lock does Async { async_lock() }
 pub fn alone[T, E](lock: Lock, body: fn() -> T does (Async, E)) -> T does (Async, E) {
   async_alone(lock, body)
 }
+
+/// Makes a channel in `scope` in which up to `capacity` values can wait. The channel is closed
+/// when the scope ends.
+pub fn channel[T, E](scope: local Scope[E], capacity: usize) -> Channel[T] does Async {
+  async_channel(scope, capacity)
+}
+
+/// Puts `value` into `channel`, and first waits while the channel is full. Raises `Closed` if the
+/// channel is closed.
+pub fn send[T](channel: Channel[T], value: T) -> Unit does (Async, Fail[Closed]) {
+  if !async_send(channel, value) { Fail.raise(Closed) }
+}
+
+/// Takes the oldest value out of `channel`, and first waits while the channel is empty. Gives
+/// `None` once the channel is closed and empty.
+pub fn receive[T](channel: Channel[T]) -> Option[T] does Async { async_receive(channel) }
+
+/// Closes `channel`: no value can be sent any more, and the values in it can still be received.
+pub fn close[T](channel: Channel[T]) -> Unit does Async { async_close(channel) }

@@ -100,6 +100,10 @@ impl Code<'_> {
             }
             AsyncOperation::Lock => "$.async_lock()".to_owned(),
             AsyncOperation::Alone => run("async_alone"),
+            AsyncOperation::Channel => format!("$.async_channel({args})"),
+            AsyncOperation::Send => format!("yield* $.async_send({args})"),
+            AsyncOperation::Receive => format!("yield* $.async_receive({args})"),
+            AsyncOperation::Close => format!("$.async_close({args})"),
         }
     }
 

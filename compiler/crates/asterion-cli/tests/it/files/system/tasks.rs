@@ -336,3 +336,66 @@ fn main() -> Unit does Async, Console, Files, Fail[FileError] {{
     assert_eq!(node.status.code(), Some(0));
     assert_eq!(String::from_utf8(node.stdout).unwrap(), "50 50\n");
 }
+
+// [EFF-23]
+#[test]
+fn tasks_send_each_other_values_through_a_channel() {
+    let source = r#"import std/async with Async, Channel
+import std/clock with Duration
+import std/console with Console
+
+fn main() -> Unit does Async, Console {
+  async.scope(fn(s) {
+    let numbers: Channel[i32] = s.channel(2)
+    s.start(fn() {
+      defer numbers.close()
+      let _ = try for n in 1..=4 {
+        Async.sleep(Duration.millis(5))
+        numbers.send(n)
+      }
+    })
+    while let Some(n) = numbers.receive() { Console.print_line("got ${n}") }
+    Console.print_line("closed")
+  })
+}
+"#;
+    run_and_build(
+        "channel",
+        source,
+        0,
+        "got 1\ngot 2\ngot 3\ngot 4\nclosed\n",
+        "",
+    );
+}
+
+// [EFF-43]
+#[test]
+fn a_program_whose_tasks_all_wait_forever_panics() {
+    let source = r#"import std/async with Async, Channel
+import std/console with Console
+
+fn main() -> Unit does Async, Console {
+  async.scope(fn(s) {
+    let numbers: Channel[i32] = s.channel(1)
+    s.start(fn() {
+      let _ = try numbers.send(1)
+      let _ = try numbers.send(2)
+    })
+    Console.print_line("waiting")
+    let _ = numbers.receive()
+  })
+  async.scope(fn(s) {
+    let numbers: Channel[i32] = s.channel(1)
+    let _ = numbers.receive()
+  })
+}
+"#;
+    run_and_build(
+        "waiting_forever",
+        source,
+        101,
+        "waiting\n",
+        "panic: the program cannot go on: every task waits, and nothing can wake one\n  \
+         `main` waits to receive from channel 2\n",
+    );
+}

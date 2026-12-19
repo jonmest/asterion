@@ -15,3 +15,6 @@
 
 ## Reconsider if
 We add tasks. They need functions that are called once but stored first.
+
+## Channels
+Added on 2026-12-19. Tasks came, and then channels (`[EFF-23]`), still without `once`. A value that is sent cannot change, and passing an array to `send` takes its mark of decision 0022, so the sender and the receiver never change the same array: the worst case is one copy. A `local` value and a closure that shares a `mut` variable cannot be sent, by the rules that already exist. What still needs `once` is a reply that the compiler knows was not forgotten (`[EFF-42]`), and saving `resume`. Until a program needs them, a question carries a channel for its answer.

@@ -310,6 +310,42 @@ fn tasks_cannot_use_outer_mut_or_local_values() {
     }
 }
 
+// [EFF-23]
+#[test]
+fn channels_cannot_carry_local_values() {
+    let cases = [
+        (
+            "import std/async with Async, Channel\n\
+             fn run() -> Unit does Async {\n  \
+               let mut count = 0\n  \
+               async.scope(fn(s) {\n    \
+                 let jobs: Channel[fn() -> Unit] = s.channel(1)\n    \
+                 let _ = try jobs.send(fn() { count = count + 1 })\n  \
+               })\n\
+             }\n",
+            "MODE-20",
+            "count",
+        ),
+        (
+            "import std/async with Async, Channel\n\
+             type Tx = { id: i32 }\n\
+             fn run(tx: local Tx) -> Unit does Async {\n  \
+               async.scope(fn(s) {\n    \
+                 let txs: Channel[Tx] = s.channel(1)\n    \
+                 let _ = try txs.send(tx)\n  \
+               })\n\
+             }\n",
+            "MODE-05",
+            "tx",
+        ),
+    ];
+    for (code, rule, name) in cases {
+        let found = problems(code);
+        assert!(found.contains(&format!("error[{rule}]")), "{code}\n{found}");
+        assert!(found.contains(&format!("`{name}`")), "{code}\n{found}");
+    }
+}
+
 // [EFF-21], [EFF-22]
 #[test]
 fn scopes_cannot_escape_or_use_inner_only_effects() {

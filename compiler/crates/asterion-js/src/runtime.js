@@ -514,6 +514,9 @@ const $ = (() => {
   const OP_TIMEOUT = 4;
   const OP_CANCEL = 5;
   const OP_LOCK = 6;
+  // Waits as `data(task)` says: it gives `{ value }` to go on at once, or `null` after it has
+  // noted the task where something will wake it.
+  const OP_PARK = 7;
 
   // A request from a task generator to its scheduler.
   class TaskOp {
@@ -1343,6 +1346,8 @@ const $ = (() => {
     rootTask: null,
     done: false,
     outcome: null,
+    // How many tasks `spawn` has started, which numbers them for the message of EFF-43.
+    spawned: 0,
   });
 
   const createTask = (scheduler, gen, scope) => ({
@@ -1365,6 +1370,11 @@ const $ = (() => {
     result: undefined,
     error: undefined,
     isPanic: false,
+    // Its number among the tasks of `spawn`, and what it waits for, for the message of EFF-43.
+    number: 0,
+    waitsFor: "",
+    // What gives back a value that a channel gave it, if it is cancelled before it runs (EFF-23).
+    handed: null,
   });
 
   const createScope = (scheduler, parentTask, handlers, isTimeout) => ({
@@ -1383,6 +1393,8 @@ const $ = (() => {
     failureIsPanic: false,
     cancelTimer: null,
     closed: false,
+    // What runs when the scope ends, such as closing its channels (EFF-23).
+    finishers: null,
   });
 
   const scheduleTimer = (scheduler, millis, fire) => {
@@ -1471,6 +1483,11 @@ const $ = (() => {
         return;
       }
       if (!(task.nextKind === "throw" && task.nextIsPanic)) {
+        if (task.handed !== null) {
+          const putBack = task.handed;
+          task.handed = null;
+          putBack();
+        }
         task.nextKind = "return";
         task.nextInput = undefined;
         task.nextIsPanic = false;
@@ -1494,6 +1511,10 @@ const $ = (() => {
   const finishScope = (scheduler, scope) => {
     if (scope.closed) return;
     scope.closed = true;
+    if (scope.finishers !== null) {
+      for (const finish of scope.finishers) finish();
+      scope.finishers = null;
+    }
     if (scope.cancelTimer !== null) {
       const stop = scope.cancelTimer;
       scope.cancelTimer = null;
@@ -1616,6 +1637,7 @@ const $ = (() => {
     if (req instanceof Wait) {
       if (task.scope !== null) task.scope.suspended = true;
       task.state = "waiting";
+      task.waitsFor = "for a timer";
       task.onCancelWait = scheduleTimer(scheduler, req.millis, () => {
         task.onCancelWait = null;
         enqueueNext(scheduler, task, undefined);
@@ -1625,6 +1647,7 @@ const $ = (() => {
     if (req instanceof PromiseWait) {
       if (task.scope !== null) task.scope.suspended = true;
       task.state = "waiting";
+      task.waitsFor = "for foreign code";
       let active = true;
       const foreign = foreignWait(req, task === scheduler.rootTask);
       const stop = () => {
@@ -1687,6 +1710,7 @@ const $ = (() => {
         }
         if (task.scope !== null) task.scope.suspended = true;
         task.state = "waiting";
+        task.waitsFor = "for a lock";
         lock.waiters.push(task);
         task.onCancelWait = () => {
           const index = lock.waiters.indexOf(task);
@@ -1709,6 +1733,8 @@ const $ = (() => {
           return task;
         }
         const child = createTask(scheduler, startGenerator(fn, scope.handlers), scope);
+        scheduler.spawned += 1;
+        child.number = scheduler.spawned;
         scope.tasks.add(child);
         enqueueNext(scheduler, child, undefined);
         task.state = "ready";
@@ -1736,6 +1762,7 @@ const $ = (() => {
         }
         if (task.scope !== null) task.scope.suspended = true;
         task.state = "waiting";
+        task.waitsFor = `for task ${target.number}`;
         if (target.waiters === null) target.waiters = [];
         target.waiters.push(task);
         task.onCancelWait = () => {
@@ -1776,10 +1803,40 @@ const $ = (() => {
         bodyTask.state = "ready";
         return bodyTask;
       }
+      case OP_PARK: {
+        const now = req.data(task);
+        if (now !== null) {
+          task.state = "ready";
+          task.nextInput = now.value;
+          return task;
+        }
+        if (task.scope !== null) task.scope.suspended = true;
+        task.state = "waiting";
+        return null;
+      }
       default:
         finishTask(scheduler, task, "failed", new Panic("the program waited for something unknown"), true);
         return null;
     }
+  };
+
+  // A line for each task that waits, in the order of their numbers (EFF-43). The body of a scope
+  // is the task that opened it, and a task that waits for its scope has no line of its own.
+  const waitLines = (scheduler) => {
+    const lines = [];
+    const visit = (task, number) => {
+      if (task.childScope !== null) {
+        const scope = task.childScope;
+        for (const child of scope.tasks) visit(child, child === scope.bodyTask ? number : child.number);
+      } else if (task.state === "waiting") {
+        lines.push({ number, waitsFor: task.waitsFor });
+      }
+    };
+    if (scheduler.rootTask !== null) visit(scheduler.rootTask, 0);
+    lines.sort((left, right) => left.number - right.number);
+    const first = scheduler.isSim ? "the body of `async.simulate`" : "`main`";
+    const name = (number) => (number === 0 ? first : `task ${number}`);
+    return lines.map((line) => `\n  ${name(line.number)} waits ${line.waitsFor}`).join("");
   };
 
   // Steps `initialTask` until it suspends, ends, or yields a request meant for an outer scheduler.
@@ -1789,6 +1846,7 @@ const $ = (() => {
       if (task.state !== "ready") return null;
       task.state = "running";
       task.started = true;
+      task.handed = null;
       const kind = task.nextKind;
       const input = task.nextInput;
       const inputIsPanic = task.nextIsPanic;
@@ -1912,7 +1970,7 @@ const $ = (() => {
           hasPanicked = true;
           reported = true;
           report({
-            panic: "the program cannot go on: every task is waiting for another that will never end",
+            panic: `the program cannot go on: every task waits, and nothing can wake one${waitLines(scheduler)}`,
           });
         }
       } finally {
@@ -2132,8 +2190,7 @@ const $ = (() => {
     return scheduler;
   };
 
-  const SIM_DEADLOCK =
-    "`async.simulate` cannot go on: every task is waiting for another that will never end";
+  const SIM_DEADLOCK = "`async.simulate` cannot go on: every task waits, and nothing can wake one";
 
   const asyncSimulate = (body, handlers, asyncKey) => {
     const scheduler = startSimulation(body, handlers, asyncKey);
@@ -2147,7 +2204,7 @@ const $ = (() => {
         }
         continue;
       }
-      if (!advanceSimClock(scheduler)) panic(SIM_DEADLOCK);
+      if (!advanceSimClock(scheduler)) panic(SIM_DEADLOCK + waitLines(scheduler));
     }
     if (scheduler.outcome.kind === "error") {
       hasPanicked = scheduler.outcome.isPanic || prevHasPanicked;
@@ -2182,7 +2239,7 @@ const $ = (() => {
         if (next === undefined) {
           if (!advanceSimClock(scheduler)) {
             deadlocked = true;
-            panic(SIM_DEADLOCK);
+            panic(SIM_DEADLOCK + waitLines(scheduler));
           }
           continue;
         }
@@ -2221,7 +2278,7 @@ const $ = (() => {
           if (next === undefined) {
             if (!advanceSimClock(scheduler)) {
               deadlocked = true;
-              panic(SIM_DEADLOCK);
+              panic(SIM_DEADLOCK + waitLines(scheduler));
             }
             continue;
           }
@@ -2252,6 +2309,128 @@ const $ = (() => {
   Object.assign(exported, {
     async_simulate: asyncSimulate,
     async_simulateWaiting: asyncSimulateWaiting,
+  });
+
+  // part: channels needs: core, generators, tasks
+  // Channels between tasks (EFF-23). Values wait in `values`, and tasks wait in `receivers` and
+  // `senders` in the order in which they came. A value goes straight to a receiver that waits; if
+  // that receiver is cancelled before it runs, the value goes back to the front of the channel.
+  const firstOf = (waiting) => waiting.keys().next().value;
+
+  const wakeWith = (channel, task, value) => {
+    task.onCancelWait = null;
+    enqueueNext(channel.scheduler, task, value);
+  };
+
+  const giveTo = (channel, receiver, value) => {
+    channel.receivers.delete(receiver);
+    wakeWith(channel, receiver, { tag: "Some", _0: value });
+    receiver.handed = () => giveBack(channel, value);
+  };
+
+  const giveBack = (channel, value) => {
+    if (channel.dropped) return;
+    const receiver = firstOf(channel.receivers);
+    if (receiver !== undefined) {
+      giveTo(channel, receiver, value);
+      return;
+    }
+    pushFront(channel.values, value);
+    channel.count += 1;
+  };
+
+  const sendNow = (channel, task, value) => {
+    if (channel.closed) return { value: false };
+    const receiver = firstOf(channel.receivers);
+    if (receiver !== undefined) {
+      giveTo(channel, receiver, value);
+      return { value: true };
+    }
+    if (channel.count < channel.capacity) {
+      pushBack(channel.values, value);
+      channel.count += 1;
+      return { value: true };
+    }
+    channel.senders.set(task, value);
+    task.waitsFor = `to send to channel ${channel.number}, which is full`;
+    task.onCancelWait = () => {
+      channel.senders.delete(task);
+    };
+    return null;
+  };
+
+  const receiveNow = (channel, task) => {
+    if (channel.count > 0) {
+      const value = popFront(channel.values);
+      channel.count -= 1;
+      const sender = firstOf(channel.senders);
+      if (sender !== undefined) {
+        pushBack(channel.values, channel.senders.get(sender));
+        channel.count += 1;
+        channel.senders.delete(sender);
+        wakeWith(channel, sender, true);
+      }
+      return { value: { tag: "Some", _0: value } };
+    }
+    if (channel.closed) return { value: { tag: "None" } };
+    channel.receivers.add(task);
+    task.waitsFor = `to receive from channel ${channel.number}`;
+    task.onCancelWait = () => {
+      channel.receivers.delete(task);
+    };
+    return null;
+  };
+
+  const closeChannel = (channel) => {
+    if (channel.closed) return;
+    channel.closed = true;
+    const receivers = [...channel.receivers.keys()];
+    channel.receivers.clear();
+    for (const receiver of receivers) wakeWith(channel, receiver, { tag: "None" });
+    const senders = [...channel.senders.keys()];
+    channel.senders.clear();
+    for (const sender of senders) wakeWith(channel, sender, false);
+  };
+
+  const asyncChannel = (scope, capacity) => {
+    if (capacity < 1) panic("a channel needs room for at least one value");
+    if (scope.closed) panic("the scope has already ended");
+    const { scheduler } = scope;
+    scheduler.channels = (scheduler.channels ?? 0) + 1;
+    const channel = {
+      scheduler,
+      number: scheduler.channels,
+      capacity,
+      values: makeQueue(),
+      count: 0,
+      receivers: new Set(),
+      senders: new Map(),
+      closed: false,
+      dropped: false,
+    };
+    if (scope.finishers === null) scope.finishers = [];
+    // The end of its scope closes the channel and drops the values in it.
+    scope.finishers.push(() => {
+      closeChannel(channel);
+      channel.dropped = true;
+      channel.values = makeQueue();
+      channel.count = 0;
+    });
+    return channel;
+  };
+
+  function* asyncSend(channel, value) {
+    return yield new TaskOp(OP_PARK, channel.scheduler, (task) => sendNow(channel, task, value));
+  }
+  function* asyncReceive(channel) {
+    return yield new TaskOp(OP_PARK, channel.scheduler, (task) => receiveNow(channel, task));
+  }
+
+  Object.assign(exported, {
+    async_channel: asyncChannel,
+    async_send: asyncSend,
+    async_receive: asyncReceive,
+    async_close: closeChannel,
   });
 
   // part: catching needs: core

@@ -1,0 +1,26 @@
+//! Two tasks put money into an account that a third task owns, and then `main` asks it questions.
+
+import std/async with Async, Channel
+import std/console with Console
+import account with Message
+
+fn main() -> Unit does Async, Console {
+  async.scope(fn(s) {
+    let inbox: Channel[Message] = s.channel(16)
+    s.start(fn() account.serve(inbox))
+    let first = s.spawn(fn() account.deposit(inbox, 70))
+    let second = s.spawn(fn() account.deposit(inbox, 30))
+    let _ = first.wait()
+    let _ = second.wait()
+    match account.balance(inbox) {
+      Some(balance) => Console.print_line("Balance: ${balance}")
+      None => Console.print_line("The account has ended.")
+    }
+    match account.withdraw(inbox, 150) {
+      Some(Ok(balance)) => Console.print_line("Paid 150, left: ${balance}")
+      Some(Err(TooLittleMoney)) => Console.print_line("Refused: too little money for 150")
+      None => Console.print_line("The account has ended.")
+    }
+    inbox.close()
+  })
+}

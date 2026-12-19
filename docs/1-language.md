@@ -384,7 +384,33 @@ test "two pages" {
 }
 ```
 
-There are no channels between tasks yet.
+Tasks send each other values through a `Channel`. `s.channel(capacity)` makes one for the scope `s`, and `capacity` says how many values can wait in it. `send` waits while the channel is full, and `receive` waits while it is empty. `close` says that no more values come: `receive` then gives the values that are left, and then `None`, and `send` fails with `Closed`. The end of the scope closes the channel too. Here, one task makes numbers and another adds them:
+
+```ml
+import std/async with Async, Channel
+
+fn total(count: i32) -> i32 does Async {
+  async.scope(fn(s) {
+    let numbers: Channel[i32] = s.channel(8)
+    s.start {
+      defer numbers.close()
+      let _ = try for n in 1..=count { numbers.send(n) }
+    }
+    let mut sum = 0
+    while let Some(n) = numbers.receive() { sum = sum + n }
+    sum
+  })
+}
+```
+
+A value that is sent cannot be changed by anyone, so the sender and the receiver can both go on using it. A channel cannot carry a `local` value, or a closure that shares a `mut` variable. `examples/account_actor` is a task that owns a bank account and answers messages, each question with a channel for its answer.
+
+If every task waits and nothing can wake one, such as a receiver whose channel nobody closes, the program stops with a panic that lists what each task waits for:
+
+```text
+panic: the program cannot go on: every task waits, and nothing can wake one
+  `main` waits to receive from channel 1
+```
 
 ## 7. The Network
 A program asks a web server with the effect `Http`. `http.get` sends a request and gives the response:
@@ -765,6 +791,6 @@ adapters = { modules = ["adapters"], uses = ["domain", "app"], foreign = true }
 ```
 
 ## What Is Missing
-Channels between tasks, which are the next step of [the plan](../design/plan.md). A web server that encrypts. A server in a browser.
+Replies that cannot be forgotten, and waiting on several channels at once. A web server that encrypts. A server in a browser.
 
 A place that all packages are published to, and time limits, retries, and one log of all calls between a page and its service. They are ideas for later, in [`design/later/`](../design/later).

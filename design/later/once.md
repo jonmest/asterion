@@ -4,7 +4,7 @@
 
 **Why later:** In the language as it is now, only `resume` needs this, and one rule about `resume` is enough (`[EFF-14]`).
 
-**Come back when:** We add tasks (`tasks.md`). A reply to a message and a paused task are functions that may be called only once, and they have to be stored and sent.
+**Come back when:** A program needs a reply that cannot be forgotten (`[EFF-42]` in `tasks.md`), or a handler that saves `resume`. Both are functions that may be called only once, and they have to be stored and sent. Tasks and channels did not need it (`tasks.md`, "What is in the specification").
 
 ## Rules
 - **[MODE-21]** **Call-once functions:** A closure that calls or passes on a captured `once` function is itself `once`: it SHALL be called at most once.

@@ -330,7 +330,7 @@ struct Program {
     printed: &'static str,
 }
 
-const PROGRAMS: [Program; 4] = [
+const PROGRAMS: [Program; 5] = [
     Program {
         name: "hello",
         source: "import std/console with Console
@@ -376,6 +376,37 @@ fn main() -> Unit does Async, Console {
 }
 ",
         parts: &["core", "generators", "tasks", "console", "input", "end"],
+        printed: "3\n",
+    },
+    Program {
+        name: "channels",
+        source: "import std/async with Async, Channel
+import std/console with Console
+
+fn main() -> Unit does Async, Console {
+  let total = async.scope(fn(s) {
+    let numbers: Channel[i32] = s.channel(1)
+    s.start(fn() {
+      defer numbers.close()
+      let _ = try numbers.send(1)
+      let _ = try numbers.send(2)
+    })
+    let mut sum = 0
+    while let Some(n) = numbers.receive() { sum = sum + n }
+    sum
+  })
+  Console.print_line(\"${total}\")
+}
+",
+        parts: &[
+            "core",
+            "generators",
+            "tasks",
+            "channels",
+            "console",
+            "input",
+            "end",
+        ],
         printed: "3\n",
     },
     Program {

@@ -50,7 +50,7 @@ Every technical word we use, sorted by where you meet it.
 | **Scope** | A place where tasks run, which ends only when all of them have ended or been cancelled |
 | **Lock** | A value that lets only one task at a time run a piece of code |
 | **Cancelled** | Stopped from outside before it ended, so its pending `defer` expressions run and the rest does not |
-| **Channel** | A way for tasks to send values to each other, which the language does not have yet |
+| **Channel** | A line of values that tasks send each other. Its *capacity* is how many values can wait in it |
 | **Mode** | A restriction on how a value is used. There is one: `local`, which means "do not keep it" |
 | **Kept** | A function argument that is still used after the call, such as what happens on a click |
 | **Network** | The connections between programs, also on other computers |

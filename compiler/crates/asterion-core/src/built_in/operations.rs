@@ -241,8 +241,8 @@ impl TextOperation {
     }
 }
 
-/// A runtime function for tasks, scopes, time limits, locks, and simulation (EFF-21, EFF-24,
-/// EFF-36, EFF-46, EFF-47).
+/// A runtime function for tasks, scopes, time limits, locks, channels, and simulation (EFF-21,
+/// EFF-23, EFF-24, EFF-36, EFF-46, EFF-47).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AsyncOperation {
     /// Runs a body with a new scope and waits for all of its tasks.
@@ -261,11 +261,19 @@ pub enum AsyncOperation {
     Lock,
     /// Runs a body while holding a lock.
     Alone,
+    /// Makes a channel in a scope.
+    Channel,
+    /// Puts a value into a channel, and waits while it is full.
+    Send,
+    /// Takes a value out of a channel, and waits while it is empty.
+    Receive,
+    /// Closes a channel.
+    Close,
 }
 
 impl AsyncOperation {
     /// All of them.
-    pub(super) const ALL: [Self; 8] = [
+    pub(super) const ALL: [Self; 12] = [
         Self::Scope,
         Self::Spawn,
         Self::Wait,
@@ -274,6 +282,10 @@ impl AsyncOperation {
         Self::Simulate,
         Self::Lock,
         Self::Alone,
+        Self::Channel,
+        Self::Send,
+        Self::Receive,
+        Self::Close,
     ];
 
     /// Its name in code.
@@ -287,6 +299,10 @@ impl AsyncOperation {
             Self::Simulate => "async_simulate",
             Self::Lock => "async_lock",
             Self::Alone => "async_alone",
+            Self::Channel => "async_channel",
+            Self::Send => "async_send",
+            Self::Receive => "async_receive",
+            Self::Close => "async_close",
         }
     }
 }

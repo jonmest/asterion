@@ -2316,6 +2316,15 @@ fn sum[T: Add](#0 items: Array[T]) {
   Option[T].Some { _0: #1 }
 }
 fn join(#0 items: Array[String], #1 separator: String) join(#1, #0)
+fn impl Eq for Closed.eq(#0 self: Closed, #1 other: Closed) match #0 {
+  Closed{} => match #1 {
+    Closed{} => true
+  }
+}
+fn impl Debug for Closed.debug(#0 self: Closed) match #0 {
+  Closed{} => join("Closed")
+}
+fn impl Display for Closed.display(#0 self: Closed) "the channel is closed"
 fn scope[T, E](#0 body: fn(Scope[E]) -> T does (E, Async)) does (E, Async) async_scope(#0)
 fn spawn[T, E](#0 scope: Scope[E], #1 task: fn() -> T does (E, Async)) does Async async_spawn(#0, #1)
 fn start[E](#0 scope: Scope[E], #1 task: fn() -> Unit does (E, Async)) does Async {
@@ -2328,6 +2337,13 @@ fn timeout[T, E](#0 limit: Duration, #1 body: fn() -> T does (Async, E)) does (A
 fn simulate[T, E](#0 body: fn() -> T does (Async, E)) does E async_simulate(#0)
 fn lock() does Async async_lock()
 fn alone[T, E](#0 lock: Lock, #1 body: fn() -> T does (Async, E)) does (Async, E) async_alone(#0, #1)
+fn channel[T, E](#0 scope: Scope[E], #1 capacity: usize) does Async async_channel(#0, #1)
+fn send[T](#0 channel: Channel[T], #1 value: T) does (Async, Fail[Closed]) match not(async_send(#0, #1)) {
+  true => perform Fail[Closed].raise(Closed.Closed { })
+  false => ()
+}
+fn receive[T](#0 channel: Channel[T]) does Async async_receive(#0)
+fn close[T](#0 channel: Channel[T]) does Async async_close(#0)
 fn impl Eq for Weekday.eq(#0 self: Weekday, #1 other: Weekday) match #0 {
   Monday{} => match #1 {
     Monday{} => true
@@ -7181,6 +7197,15 @@ impl Display for Decimal {
 }
 impl Debug for Decimal {
   debug = impl Debug for Decimal.debug
+}
+impl Eq for Closed {
+  eq = impl Eq for Closed.eq
+}
+impl Debug for Closed {
+  debug = impl Debug for Closed.debug
+}
+impl Display for Closed {
+  display = impl Display for Closed.display
 }
 impl Eq for Time {
   eq = impl Eq for i64.eq

@@ -1,0 +1,64 @@
+//! A bank account as an actor: one task owns the balance, and other tasks send it messages. A
+//! question carries a channel for its answer.
+
+import std/async with Async, Channel
+
+/// What other tasks can ask of the account.
+pub type Message =
+  | Deposit(i64)
+  | Withdraw(i64, Channel[Result[i64, Refused]])
+  | Balance(Channel[i64])
+
+/// Why the account refused to pay.
+pub type Refused = | TooLittleMoney
+  deriving (Eq, Debug)
+
+/// Answers the messages in `inbox` until it is closed. Only this task sees the balance, so two
+/// messages never undo each other's change.
+pub fn serve(inbox: Channel[Message]) -> Unit does Async {
+  let mut balance: i64 = 0
+  while let Some(message) = inbox.receive() {
+    match message {
+      Deposit(amount) => balance = balance + amount
+      Withdraw(amount, reply) if amount > balance => answer(reply, Err(TooLittleMoney))
+      Withdraw(amount, reply) => {
+        balance = balance - amount
+        answer(reply, Ok(balance))
+      }
+      Balance(reply) => answer(reply, balance)
+    }
+  }
+}
+
+/// Sends an answer. The one who asked may have stopped waiting, and then nobody needs it.
+fn answer[T](reply: Channel[T], value: T) -> Unit does Async {
+  let _ = try reply.send(value)
+}
+
+/// Puts money into the account. Gives `false` if the account has ended.
+pub fn deposit(inbox: Channel[Message], amount: i64) -> Bool does Async {
+  (try inbox.send(Deposit(amount))).is_ok()
+}
+
+/// The balance, or `None` if the account has ended.
+pub fn balance(inbox: Channel[Message]) -> Option[i64] does Async {
+  ask(inbox, fn(reply) Balance(reply))
+}
+
+/// Takes money out of the account, and gives the balance after it, or `None` if the account has
+/// ended.
+pub fn withdraw(inbox: Channel[Message], amount: i64) -> Option[Result[i64, Refused]] does Async {
+  ask(inbox, fn(reply) Withdraw(amount, reply))
+}
+
+/// Sends the message that `question` makes with a channel for the answer, and waits for the
+/// answer. The channel ends with the scope, so a late answer goes nowhere.
+fn ask[T](inbox: Channel[Message], question: fn(Channel[T]) -> Message) -> Option[T] does Async {
+  async.scope(fn(s) {
+    let reply: Channel[T] = s.channel(1)
+    match try inbox.send(question(reply)) {
+      Ok(_) => reply.receive()
+      Err(_) => None
+    }
+  })
+}

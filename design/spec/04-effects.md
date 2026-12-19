@@ -146,7 +146,7 @@
   ```ml
   fn timeout[T, E](limit: Duration, body: fn() -> T does (Async, E)) -> Option[T] does (Async, E)
   ```
-- **[EFF-24]** **Tests:** A test has no effects. `async.simulate(body)` runs code that waits inside of one: tasks take turns in a fixed order, the one that was started first goes first, and `sleep` takes no time, because the clock of the simulation jumps to the next timer. Two runs of the same test therefore do the same.
+- **[EFF-24]** **Tests:** A test has no effects. `async.simulate(body)` runs code that waits inside of one: tasks take turns in a fixed order, the one that was started first goes first, and `sleep` takes no time, because the clock of the simulation jumps to the next timer. Two runs of the same test therefore do the same. A task that is woken, by a timer, a task that ended, a lock, or a channel, joins the end of the line of tasks that are ready, so tasks that become ready at the same moment run in the order in which they were woken: first in, first out. Timers that are due at the same moment wake their tasks in the order in which they were set.
   ```ml
   fn simulate[T, E](body: fn() -> T does (Async, E)) -> T does E
   ```
@@ -168,3 +168,43 @@
   - Calling `alone` with a lock inside of `body` of the same lock would wait forever, and is a panic that says so.
   - A `Lock` is an ordinary value: it can be kept, and used by tasks. It works under `async.simulate` in the same way.
 
+- **[EFF-23]** **Channels:** Tasks send each other values through a `Channel[T]`. A channel is made for a scope, with a capacity: the number of values that can wait in it.
+  ```ml
+  fn channel[T, E](scope: local Scope[E], capacity: usize) -> Channel[T] does Async
+  fn send[T](channel: Channel[T], value: T) -> Unit does (Async, Fail[Closed])
+  fn receive[T](channel: Channel[T]) -> Option[T] does Async
+  fn close[T](channel: Channel[T]) -> Unit does Async
+  ```
+  ```ml
+  fn total(count: i32) -> i32 does Async {
+    async.scope(fn(s) {
+      let numbers: Channel[i32] = s.channel(8)
+      s.start(fn() {
+        defer numbers.close()
+        let _ = try for n in 1..=count { numbers.send(n) }
+      })
+      let mut sum = 0
+      while let Some(n) = numbers.receive() { sum = sum + n }
+      sum
+    })
+  }
+  ```
+  - `send` puts the value into the channel. While the channel holds `capacity` values, it waits until a task takes one. `receive` gives `Some` with the oldest value, and waits while the channel is empty. Values come out in the order in which they went in, and each one goes to one receiver.
+  - Tasks that wait on the same channel get their turn in the order in which they began to wait: the receiver that waits longest gets the next value, and the sender that waits longest puts its value in next.
+  - `close` ends the channel. Afterwards, `send` raises `Closed` and sends nothing, and `receive` gives the values that are still in the channel and then `None`. Senders that wait when the channel is closed raise `Closed` too, and receivers that wait get `None`. Closing a channel that is closed does nothing.
+  - When the scope of a channel ends, the channel is closed, and the values still in it are dropped. A channel can leave its scope as a value, but nobody waits on it afterwards.
+  - A capacity of 0 is a panic.
+  - A value that is sent is an ordinary value (`[MODE-05]`): a `local` value, or a closure that uses a `mut` variable from outside (`[MODE-20]`), cannot be sent. Values do not change (`[EXP-07]`), so the receiver gets the value as it was sent, whatever the sender does afterwards.
+  - Cancelling (`[EFF-36]`) a task that waits in `send` or `receive` takes it out of the line, and a `send` that is cancelled while it waits sends nothing. If a value was given to a waiting `receive` and its task is cancelled before it runs again, the value goes back to the front of the channel. So no value is lost or given twice, also when `async.timeout` ends a `receive`. A `send` whose value was taken has sent it, even if its task is cancelled before it runs again.
+  - `for` cannot read a channel, because `next` of `Iter` cannot wait; `while let Some(value) = channel.receive()` does. Nothing waits on several channels at once: several senders can share one channel instead.
+  - `Channel` and `Closed` are in `std/async`, and the four functions are functions of the library with `Async`, as `lock` is. They work under `async.simulate` in the same way.
+- **[EFF-43]** **Waiting forever:** If every task waits, and nothing can wake one, the program panics with a list of what each task waits for. Nothing can wake a task when no timer is set and nothing from outside is awaited, such as a request, a connection, or a promise of foreign code. Under `async.simulate`, that is when no task is ready and no timer is left.
+  ```text
+  `async.simulate` cannot go on: every task waits, and nothing can wake one
+    the body of `async.simulate` waits to receive from channel 1
+    task 1 waits to send to channel 2, which is full
+    task 2 waits for task 1
+  ```
+  - The first task is `main`, or the body of `async.simulate`. The tasks of `spawn` and `start` are `task 1`, `task 2`, and so on, in the order in which they were started. The body of `async.scope` and of `async.timeout` is the task that called it. Channels are numbered in the order in which they were made.
+  - A task that waits for its scope has no line, because the tasks of the scope have one.
+  - A program that waits for something from outside is not stopped, because it can still be woken.

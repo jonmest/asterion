@@ -67,7 +67,7 @@ Step 7 has these parts, in this order:
 | 3. `Http` | Requests to web servers on what the platform has | done. The body of a request can be sent in parts on Node (`PRG-19`) |
 | 4. Files that do not stop other tasks | Reading and writing a file lets other tasks run | done. The waiting handler is used when `main` names `Async` and the effect |
 | 5. `Net` and servers | Connections, and programs that answer requests: `examples/echo_server` and `examples/web_server`. Bodies in parts, for uploads, files, and events over time (`PRG-19`) | done, on Node. No encryption |
-| 6. Channels | Tasks that send each other messages. Needs `once`, which is in `later/` | |
+| 6. Channels | Tasks that send each other messages: `s.channel(capacity)`, `send`, `receive`, and `close` (`EFF-23`), and a panic that lists what each task waits for when none can go on (`EFF-43`). `examples/account_actor` uses them | done. They need no `once`: a value that is sent cannot change, and an array that was changed in place is copied at its next change. A reply that cannot be forgotten (`EFF-42`) still needs `once`, so a question carries a channel for its answer. `for` cannot read a channel, and nothing waits on several channels at once |
 | 7. Calls between programs | A page and its service share an effect with `deriving (Remote)` as their API, and `std/remote` carries its calls over HTTP with JSON (`PRG-20` to `PRG-23`, [decision 0026](decisions/0026-an-api-is-an-effect.md)). `examples/notes_api`, `examples/notes_web`, and `examples/notes_shared` use it | done. `deriving (Remote)` on the effect writes the operations as data and the handler of calls; the path and the version are one function written by hand |
 
 Machine code comes after JavaScript (`decisions/0010-javascript-first.md`).

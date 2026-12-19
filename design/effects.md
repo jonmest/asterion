@@ -50,7 +50,7 @@ The system handles these effects when a program runs. "Yes" means that the effec
 | `Files` | File system | yes | no | yes | done | |
 | `Net` | Network connections | yes | HTTP and WebSocket only | yes | deferred | `Async`, because an answer takes time (`decisions/0014-handlers-in-javascript.md`) |
 | `Process` | Starting other programs | yes | no | yes | deferred | `Async` |
-| `Async` | Tasks, channels, and timers | yes | yes | yes | deferred | `later/tasks.md` |
+| `Async` | Tasks, channels, and timers | yes | yes | yes | partial | Replies and saved `resume` (`later/tasks.md`) |
 | `IO` | Calls to foreign code | yes | yes | yes | partial | C (`later/foreign-code.md`); a foreign function with `Async` waits for its promise (`FFI-12`) |
 
 `PRG-06` lists all of them except `Async` and `Process`, which are only in `later/`.
@@ -102,7 +102,9 @@ The system handles these effects when a program runs. "Yes" means that the effec
 | | Time limits | `timeout` | `EFF-46` | done | |
 | | One task at a time | `lock`, `alone` | `EFF-47` | done | |
 | | Running it in a test | `simulate` | `EFF-24` | done | |
-| | Channels and replies | `channel`, `send`, `receive`, `close`, `reply` | `EFF-23`, `EFF-42` | deferred | The same |
+| | Channels | `channel`, `send`, `receive`, `close` | `EFF-23` | done | `for` cannot read a channel, because `next` of `Iter` cannot wait. Nothing waits on several channels at once |
+| | Replies that cannot be forgotten | `reply` | `EFF-42` | deferred | `once` (`later/once.md`). A question can carry a channel for its answer until then, as `examples/account_actor` does |
+| | A panic when every task waits forever, with what each one waits for | none | `EFF-43` | done | |
 | | Cancel long calculations | `check` | `EFF-36` | deferred | The same |
 | `IO` | Mark calls to C and JavaScript | none (`PRG-08`) | `FFI-01` to `FFI-04` | partial | The same as above |
 | | Wait for a promise of JavaScript | none | `FFI-12` | done | Not for a function that comes from JavaScript, and not under `async.simulate` |

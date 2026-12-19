@@ -1,0 +1,397 @@
+import std/async with Async, Channel, Closed, Task
+import std/clock with Duration
+
+effect Log {
+  fn write(entry: String) -> Unit
+}
+
+fn record[T](body: fn() -> T does (Async, Log)) -> (T, Array[String]) {
+  let mut events: Array[String] = []
+  let value = handle async.simulate(body) {
+    Log.write(entry) => {
+      events = events.push(entry)
+      resume(())
+    }
+  }
+  (value, events)
+}
+
+/// Sends `first` to `last` into `channel`, and closes it when done.
+fn produce(channel: Channel[i32], first: i32, last: i32) -> Unit does (Async, Log) {
+  defer channel.close()
+  for n in first..=last {
+    Log.write("send ${n}")
+    let _ = try channel.send(n)
+  }
+}
+
+/// Receives until `channel` is closed and empty.
+fn consume(channel: Channel[i32]) -> Unit does (Async, Log) {
+  while let Some(n) = channel.receive() { Log.write("got ${n}") }
+  Log.write("closed")
+}
+
+test "with a capacity of 1, a sender waits once one value waits" {
+  let (_, events) = record(fn() {
+    async.scope(fn(s) {
+      let numbers: Channel[i32] = s.channel(1)
+      s.start(fn() produce(numbers, 1, 5))
+      consume(numbers)
+    })
+  })
+  // 1 goes straight to the waiting receiver, 2 waits in the channel, and the send of 3 waits.
+  assert(
+    events
+      == [
+        "send 1",
+        "send 2",
+        "send 3",
+        "got 1",
+        "got 2",
+        "got 3",
+        "send 4",
+        "send 5",
+        "got 4",
+        "got 5",
+        "closed",
+      ],
+  )
+}
+
+test "with a capacity of 8, a sender goes on until eight values wait" {
+  let (_, events) = record(fn() {
+    async.scope(fn(s) {
+      let numbers: Channel[i32] = s.channel(8)
+      s.start(fn() produce(numbers, 1, 12))
+      consume(numbers)
+    })
+  })
+  let mut expected: Array[String] = []
+  for n in 1..=10 { expected = expected.push("send ${n}") }
+  for n in 1..=10 { expected = expected.push("got ${n}") }
+  expected = expected.concat(["send 11", "send 12", "got 11", "got 12", "closed"])
+  assert(events == expected)
+}
+
+test "values come out in the order in which they went in" {
+  let received = async.simulate(fn() {
+    async.scope(fn(s) {
+      let words: Channel[String] = s.channel(3)
+      s.start(fn() {
+        defer words.close()
+        let _ = try {
+          words.send("a")
+          words.send("b")
+          words.send("c")
+          words.send("d")
+        }
+      })
+      let mut all: Array[String] = []
+      while let Some(word) = words.receive() { all = all.push(word) }
+      all
+    })
+  })
+  assert(received == ["a", "b", "c", "d"])
+}
+
+test "after close, receive gives what is left and then None, and send raises Closed" {
+  let result = async.simulate(fn() {
+    async.scope(fn(s) {
+      let numbers: Channel[i32] = s.channel(4)
+      let _ = try numbers.send(1)
+      let _ = try numbers.send(2)
+      numbers.close()
+      numbers.close()
+      let sent = try numbers.send(3)
+      (sent, numbers.receive(), numbers.receive(), numbers.receive(), numbers.receive())
+    })
+  })
+  assert(result == (Err(Closed), Some(1), Some(2), None, None))
+}
+
+test "close wakes the senders and receivers that wait" {
+  let (result, events) = record(fn() {
+    async.scope(fn(s) {
+      let full: Channel[i32] = s.channel(1)
+      let empty: Channel[i32] = s.channel(1)
+      let _ = try full.send(1)
+      let sender = s.spawn(fn() {
+        let sent = try full.send(2)
+        Log.write("sender woke")
+        sent
+      })
+      let receiver = s.spawn(fn() {
+        let got = empty.receive()
+        Log.write("receiver woke")
+        got
+      })
+      Async.sleep(Duration.millis(5))
+      Log.write("closing")
+      full.close()
+      empty.close()
+      (sender.wait(), receiver.wait(), full.receive(), full.receive())
+    })
+  })
+  // The waiting value 2 was not sent; the value 1 that was in the channel is still there.
+  assert(result == (Err(Closed), None, Some(1), None))
+  assert(events == ["closing", "sender woke", "receiver woke"])
+}
+
+test "senders that wait get their turn in the order in which they came" {
+  let (_, events) = record(fn() {
+    async.scope(fn(s) {
+      let numbers: Channel[i32] = s.channel(1)
+      let _ = try numbers.send(0)
+      s.start(fn() {
+        let _ = try numbers.send(1)
+        Log.write("first sent")
+      })
+      s.start(fn() {
+        let _ = try numbers.send(2)
+        Log.write("second sent")
+      })
+      Async.sleep(Duration.millis(1))
+      for _ in 0..3 {
+        match numbers.receive() {
+          Some(n) => Log.write("got ${n}")
+          None => Log.write("none")
+        }
+      }
+    })
+  })
+  // The receiver does not wait between its turns, so the senders go on only after it.
+  assert(events == ["got 0", "got 1", "got 2", "first sent", "second sent"])
+}
+
+test "several producers share one channel, and a task closes it when all are done" {
+  let (_, events) = record(fn() {
+    async.scope(fn(s) {
+      let words: Channel[String] = s.channel(2)
+      let first = s.spawn(fn() {
+        for word in ["a1", "a2", "a3"] { let _ = try words.send(word) }
+      })
+      let second = s.spawn(fn() {
+        for word in ["b1", "b2", "b3"] { let _ = try words.send(word) }
+      })
+      s.start(fn() {
+        first.wait()
+        second.wait()
+        words.close()
+      })
+      while let Some(word) = words.receive() { Log.write(word) }
+    })
+  })
+  assert(events == ["a1", "a2", "a3", "b1", "b2", "b3"])
+}
+
+test "a pipeline of three stages" {
+  let (total, events) = record(fn() {
+    async.scope(fn(s) {
+      let numbers: Channel[i32] = s.channel(2)
+      let squares: Channel[i32] = s.channel(2)
+      s.start(fn() produce(numbers, 1, 5))
+      s.start(fn() {
+        defer squares.close()
+        while let Some(n) = numbers.receive() {
+          let _ = try squares.send(n * n)
+        }
+      })
+      let mut sum = 0
+      while let Some(square) = squares.receive() {
+        Log.write("square ${square}")
+        sum = sum + square
+      }
+      sum
+    })
+  })
+  assert(total == 55)
+  let squares = events.filter(fn(entry) entry.starts_with("square"))
+  assert(squares == ["square 1", "square 4", "square 9", "square 16", "square 25"])
+}
+
+test "a time limit on receive" {
+  let result = async.simulate(fn() {
+    async.scope(fn(s) {
+      let numbers: Channel[i32] = s.channel(1)
+      s.start(fn() {
+        Async.sleep(Duration.millis(20))
+        let _ = try numbers.send(7)
+      })
+      let early = async.timeout(Duration.millis(10), fn() numbers.receive())
+      let late = async.timeout(Duration.millis(50), fn() numbers.receive())
+      (early, late)
+    })
+  })
+  assert(result == (None, Some(Some(7))))
+}
+
+test "a send that is cancelled while it waits sends nothing" {
+  let result = async.simulate(fn() {
+    async.scope(fn(s) {
+      let numbers: Channel[i32] = s.channel(1)
+      let _ = try numbers.send(1)
+      let late = async.timeout(Duration.millis(10), fn() try numbers.send(2))
+      numbers.close()
+      (late, numbers.receive(), numbers.receive())
+    })
+  })
+  assert(result == (None, Some(1), None))
+}
+
+test "a value given to a receiver that is cancelled before it runs goes back" {
+  let result = async.simulate(fn() {
+    async.scope(fn(outer) {
+      let numbers: Channel[i32] = outer.channel(4)
+      let stopped: Result[Unit, String] = try async.scope(fn(s) {
+        s.start(fn() {
+          let _ = numbers.receive()
+          panic("the receiver ran")
+        })
+        s.start(fn() {
+          // The receiver waits, so 5 goes to it, and then this task fails at once.
+          let _ = try numbers.send(5)
+          Fail.raise("stop")
+        })
+      })
+      let _ = try numbers.send(6)
+      (stopped, numbers.receive(), numbers.receive())
+    })
+  })
+  assert(result == (Err("stop"), Some(5), Some(6)))
+}
+
+test "a task that waits on a channel is cancelled when its scope fails" {
+  let (result, events) = record(fn() {
+    let outcome: Result[Unit, String] = try async.scope(fn(s) {
+      let numbers: Channel[i32] = s.channel(1)
+      s.start(fn() {
+        defer Log.write("receiver cleaned up")
+        let _ = numbers.receive()
+        Log.write("receiver got a value")
+      })
+      s.start(fn() {
+        Async.sleep(Duration.millis(5))
+        Fail.raise("broken")
+      })
+    })
+    outcome
+  })
+  assert(result == Err("broken"))
+  assert(events == ["receiver cleaned up"])
+}
+
+test "a channel is closed and emptied when its scope ends" {
+  let result = async.simulate(fn() {
+    let numbers: Channel[i32] = async.scope(fn(s) {
+      let numbers: Channel[i32] = s.channel(2)
+      let _ = try numbers.send(1)
+      numbers
+    })
+    let sent = try numbers.send(2)
+    (numbers.receive(), sent)
+  })
+  assert(result == (None, Err(Closed)))
+}
+
+test "a pool of workers gives results in the order in which they are done" {
+  let (ordered, events) = record(fn() {
+    async.scope(fn(s) {
+      let jobs: Channel[(usize, i64)] = s.channel(4)
+      let results: Channel[(usize, i64)] = s.channel(4)
+      let durations: Array[i64] = [30, 10, 20, 5, 15]
+      let mut workers: Array[Task[Unit]] = []
+      for _ in 0..3 {
+        let worker = s.spawn(fn() {
+          while let Some((index, millis)) = jobs.receive() {
+            Async.sleep(Duration.millis(millis))
+            let _ = try results.send((index, millis * 2))
+          }
+        })
+        workers = workers.push(worker)
+      }
+      let all = workers
+      s.start(fn() {
+        for worker in all { worker.wait() }
+        results.close()
+      })
+      s.start(fn() {
+        defer jobs.close()
+        for index in 0..durations.len() {
+          let _ = try jobs.send((index, durations[index]))
+        }
+      })
+      let mut ordered: Array[i64] = [0, 0, 0, 0, 0]
+      while let Some((index, value)) = results.receive() {
+        Log.write("job ${index}")
+        ordered[index] = value
+      }
+      ordered
+    })
+  })
+  // Three workers take jobs 0, 1, and 2. Job 1 is done at 10 ms, and its worker takes job 3, done
+  // at 15 ms, and then job 4, done at 30 ms. Job 2 is done at 20 ms, and job 0 at 30 ms, before job
+  // 4, because its timer was set first.
+  assert(events == ["job 1", "job 3", "job 2", "job 0", "job 4"])
+  assert(ordered == [60, 20, 40, 10, 30])
+}
+
+test "a value that was sent does not change when the sender changes its array" {
+  let result = async.simulate(fn() {
+    async.scope(fn(s) {
+      let lists: Channel[Array[i32]] = s.channel(2)
+      let mut items: Array[i32] = []
+      for i in 0..3 { items = items.push(i) }
+      let _ = try lists.send(items)
+      items[0] = 100
+      items = items.push(3)
+      let got = lists.receive()
+      let mut back = got.unwrap_or([])
+      back[1] = 7
+      (items, got, back)
+    })
+  })
+  assert(result == ([100, 1, 2, 3], Some([0, 1, 2]), [0, 7, 2]))
+}
+
+test "a channel works the same in every run" {
+  let run = fn() {
+    record(fn() {
+      async.scope(fn(s) {
+        let numbers: Channel[i32] = s.channel(2)
+        s.start(fn() produce(numbers, 1, 3))
+        s.start(fn() produce(numbers, 10, 12))
+        consume(numbers)
+      })
+    })
+  }
+  let (_, first) = run()
+  let (_, second) = run()
+  assert(first == second)
+}
+
+// panics: a channel needs room for at least one value
+test "a capacity of 0 is a panic" {
+  async.simulate(fn() {
+    async.scope(fn(s) {
+      let _: Channel[i32] = s.channel(0)
+    })
+  })
+}
+
+// The example of the rule.
+fn total(count: i32) -> i32 does Async {
+  async.scope(fn(s) {
+    let numbers: Channel[i32] = s.channel(8)
+    s.start(fn() {
+      defer numbers.close()
+      let _ = try for n in 1..=count { numbers.send(n) }
+    })
+    let mut sum = 0
+    while let Some(n) = numbers.receive() { sum = sum + n }
+    sum
+  })
+}
+
+test "the example of the rule adds what a task sends" {
+  assert(async.simulate(fn() total(100)) == 5050)
+}

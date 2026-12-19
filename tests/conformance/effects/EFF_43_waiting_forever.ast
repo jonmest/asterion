@@ -1,0 +1,62 @@
+import std/async with Async, Channel
+import std/clock with Duration
+
+// panics: `async.simulate` cannot go on: every task waits, and nothing can wake one
+// |   the body of `async.simulate` waits to receive from channel 1
+test "a receive that nobody sends to is a panic that says so" {
+  async.simulate(fn() {
+    async.scope(fn(s) {
+      let numbers: Channel[i32] = s.channel(1)
+      let _ = numbers.receive()
+    })
+  })
+}
+
+// panics: `async.simulate` cannot go on: every task waits, and nothing can wake one
+// |   the body of `async.simulate` waits to receive from channel 1
+// |   task 1 waits to send to channel 2, which is full
+// |   task 2 waits for task 1
+test "each task that waits has a line" {
+  async.simulate(fn() {
+    async.scope(fn(s) {
+      let first: Channel[i32] = s.channel(1)
+      let second: Channel[i32] = s.channel(1)
+      let sender = s.spawn(fn() {
+        let _ = try {
+          second.send(1)
+          second.send(2)
+        }
+      })
+      s.start(fn() sender.wait())
+      let _ = first.receive()
+    })
+  })
+}
+
+// panics: `async.simulate` cannot go on: every task waits, and nothing can wake one
+// |   task 1 waits to receive from channel 1
+test "a consumer that nobody closes the channel for" {
+  async.simulate(fn() {
+    async.scope(fn(s) {
+      let numbers: Channel[i32] = s.channel(4)
+      s.start(fn() {
+        while let Some(_) = numbers.receive() { () }
+      })
+      let _ = try numbers.send(1)
+    })
+  })
+}
+
+test "a task that sleeps can still wake the others" {
+  let got = async.simulate(fn() {
+    async.scope(fn(s) {
+      let numbers: Channel[i32] = s.channel(1)
+      s.start(fn() {
+        Async.sleep(Duration.seconds(3600))
+        let _ = try numbers.send(4)
+      })
+      numbers.receive()
+    })
+  })
+  assert(got == Some(4))
+}

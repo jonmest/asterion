@@ -264,6 +264,7 @@ Waiting and running tasks without using the processor.
 - `Scope[E]`, an opaque type. A scope that runs tasks with the handlers for `E` and ends only after all of them do.
 - `Task[T]`, an opaque type. A task whose result has type `T`.
 - `Lock`, an opaque type. A lock that lets only one task at a time run code under it.
+- `Channel[T]`, an opaque type. A line of values of type `T` that tasks send each other, made for a scope.
 
 ```ml
 /// Waiting for a timer.
@@ -271,6 +272,11 @@ pub effect Async {
   /// Waits for at least `duration`. A negative duration is as long as none.
   fn sleep(duration: Duration) -> Unit
 }
+
+/// What `send` raises when the channel is closed.
+pub type Closed = | Closed
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
 ```
 
 ```ml
@@ -307,6 +313,21 @@ fn lock() -> Lock does Async
 
 /// Waits until no other task runs code under `lock`, runs `body`, and gives its result.
 fn alone[T, E](lock: Lock, body: fn() -> T does (Async, E)) -> T does (Async, E)
+
+/// Makes a channel in `scope` in which up to `capacity` values can wait. The channel is closed
+/// when the scope ends.
+fn channel[T, E](scope: local Scope[E], capacity: usize) -> Channel[T] does Async
+
+/// Puts `value` into `channel`, and first waits while the channel is full. Raises `Closed` if the
+/// channel is closed.
+fn send[T](channel: Channel[T], value: T) -> Unit does (Async, Fail[Closed])
+
+/// Takes the oldest value out of `channel`, and first waits while the channel is empty. Gives
+/// `None` once the channel is closed and empty.
+fn receive[T](channel: Channel[T]) -> Option[T] does Async
+
+/// Closes `channel`: no value can be sent any more, and the values in it can still be received.
+fn close[T](channel: Channel[T]) -> Unit does Async
 ```
 
 ## `std/char`
