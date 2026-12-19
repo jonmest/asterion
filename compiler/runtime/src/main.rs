@@ -1,0 +1,20 @@
+//! The runtime library of the native target, and the start of every program compiled for it.
+//!
+//! An executable is this program, followed by the image of the compiled program (see the crate
+//! `asterion-abi`). It finds the image in its own file, maps it, and runs it.
+
+mod console;
+mod exports;
+mod failure;
+mod load;
+mod memory;
+mod numbers;
+mod objects;
+mod start;
+mod table;
+mod tests;
+mod text;
+
+fn main() {
+    start::run();
+}

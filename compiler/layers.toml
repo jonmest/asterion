@@ -13,6 +13,11 @@ external = ["rustc-hash", "text-size"]
 internal = []
 external = []
 
+# What compiled programs and the runtime library of the native target agree on (decision 0029).
+[crates.asterion-abi]
+internal = []
+external = []
+
 [crates.asterion-diag]
 internal = ["asterion-span", "asterion-spec"]
 external = []

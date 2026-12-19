@@ -9,6 +9,7 @@ rust-version = "1.93"
 publish = false
 
 [workspace.dependencies]
+asterion-abi = { path = "crates/asterion-abi" }
 asterion-check = { path = "crates/asterion-check" }
 asterion-compile = { path = "crates/asterion-compile" }
 asterion-core = { path = "crates/asterion-core" }

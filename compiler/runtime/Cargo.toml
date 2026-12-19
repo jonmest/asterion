@@ -1,0 +1,77 @@
+# The runtime library of the native target. It is its own workspace, because it is built for another
+# target than the compiler (static executables with musl), with other settings, and because it does
+# what the compiler never does: it uses `unsafe` code, prints, and ends the process.
+# See design/decisions/0029-the-native-spine.md.
+
+[package]
+name = "asterion-runtime"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.93"
+publish = false
+
+[[bin]]
+name = "asterion-start"
+path = "src/main.rs"
+
+[dependencies]
+asterion-abi = { path = "../crates/asterion-abi" }
+libc = "=0.2.191"
+
+[workspace]
+
+[lints]
+workspace = true
+
+# The lints of the compiler, with these differences:
+# - `unsafe` code is allowed, but every `unsafe` block says why it is sound, holds one unsafe
+#   operation, and `unsafe` functions mark the unsafe operations inside of them as well.
+# - It prints and ends the process, which is what a runtime library is for.
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+missing_docs = "deny"
+unreachable_pub = "deny"
+unused_must_use = "deny"
+unused_qualifications = "deny"
+non_ascii_idents = "deny"
+elided_lifetimes_in_paths = "deny"
+let_underscore_drop = "deny"
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }
+pedantic = { level = "deny", priority = -1 }
+undocumented_unsafe_blocks = "deny"
+multiple_unsafe_ops_per_block = "deny"
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+unreachable = "deny"
+todo = "deny"
+unimplemented = "deny"
+indexing_slicing = "deny"
+string_slice = "deny"
+as_conversions = "deny"
+wildcard_enum_match_arm = "deny"
+fn_params_excessive_bools = "deny"
+struct_excessive_bools = "deny"
+error_impl_error = "deny"
+let_underscore_must_use = "deny"
+dbg_macro = "deny"
+absolute_paths = "deny"
+allow_attributes = "deny"
+allow_attributes_without_reason = "deny"
+too_many_lines = "deny"
+too_many_arguments = "deny"
+cognitive_complexity = "deny"
+type_complexity = "deny"
+excessive_nesting = "deny"
+module_name_repetitions = "allow"
+
+[profile.release]
+panic = "abort"
+codegen-units = 1
+lto = "fat"
+strip = true
+
+[profile.dev]
+panic = "abort"

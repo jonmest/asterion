@@ -1,0 +1,44 @@
+//! Runs the compiled program: first the values outside of functions, then `main` or the tests.
+
+use std::thread;
+
+use crate::failure;
+use crate::load::{self, Image};
+use crate::tests;
+
+/// The size of the stack of the program. Only the pages that it uses take memory.
+const STACK: usize = 1 << 30;
+
+/// Loads and runs the program, and ends the process.
+pub(crate) fn run() -> ! {
+    let image = match load::load() {
+        Ok(image) => image,
+        Err(problem) => {
+            eprintln!("error: {problem}");
+            failure::end(70)
+        }
+    };
+    let program = thread::Builder::new()
+        .stack_size(STACK)
+        .spawn(move || run_image(&image));
+    match program.map(thread::JoinHandle::join) {
+        Ok(Ok(code)) => failure::end(code),
+        Ok(Err(_)) | Err(_) => failure::end(70),
+    }
+}
+
+fn run_image(image: &Image) -> i32 {
+    let header = image.header;
+    Image::call(image.address(header.start));
+    if header.main == 0 {
+        return tests::run(image);
+    }
+    Image::call(image.address(header.main));
+    if failure::checks_objects()
+        && let Some(message) = failure::objects_left()
+    {
+        eprintln!("{message}");
+        return failure::OBJECTS_LEFT;
+    }
+    0
+}

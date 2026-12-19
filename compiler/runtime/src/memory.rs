@@ -1,0 +1,60 @@
+//! Reading and writing the words of objects. Compiled code hands the runtime library addresses as
+//! words; this is the only place that turns them back into pointers.
+
+use std::ptr;
+use std::slice;
+use std::sync::atomic::AtomicI64;
+
+/// The pointer for an address that compiled code or this library made.
+pub(crate) fn pointer<T>(address: u64) -> *mut T {
+    let address = usize::try_from(address).unwrap_or_default();
+    ptr::with_exposed_provenance_mut::<T>(address)
+}
+
+/// The address of a pointer, as compiled code sees it.
+pub(crate) fn address<T>(pointer: *mut T) -> u64 {
+    u64::try_from(pointer.expose_provenance()).unwrap_or_default()
+}
+
+/// The word at `offset` bytes after `object`.
+pub(crate) fn read(object: u64, offset: i32) -> u64 {
+    let place = pointer::<u64>(shifted(object, offset));
+    // SAFETY: `object` is the address of a live object, which compiled code or this library made,
+    // and `offset` is the place of one of its words, which are aligned to 8 bytes.
+    unsafe { place.read() }
+}
+
+/// Writes the word at `offset` bytes after `object`.
+pub(crate) fn write(object: u64, offset: i32, word: u64) {
+    let place = pointer::<u64>(shifted(object, offset));
+    // SAFETY: as in `read`; the object is not shared with another task while this changes it.
+    unsafe { place.write(word) }
+}
+
+/// The reference count of `object`, as an atomic number, for objects that tasks share.
+pub(crate) fn atomic_count<'object>(object: u64) -> &'object AtomicI64 {
+    let place = pointer::<i64>(object);
+    // SAFETY: the count is the first word of a live object, aligned to 8 bytes, and while the
+    // object is shared, every task changes it only with atomic operations.
+    unsafe { AtomicI64::from_ptr(place) }
+}
+
+/// The bytes from `offset` after `object`, `length` of them.
+pub(crate) fn bytes<'object>(object: u64, offset: i32, length: usize) -> &'object [u8] {
+    let start = pointer::<u8>(shifted(object, offset));
+    // SAFETY: `object` is a live text object, whose `length` bytes start at `offset`; nothing
+    // changes them while the caller borrows the text.
+    unsafe { slice::from_raw_parts(start, length) }
+}
+
+/// Copies `bytes` to `offset` bytes after `object`.
+pub(crate) fn copy(object: u64, offset: i32, bytes: &[u8]) {
+    let start = pointer::<u8>(shifted(object, offset));
+    // SAFETY: the caller reserved room for `bytes` at that place of a new object, which nothing
+    // else refers to yet.
+    unsafe { ptr::copy_nonoverlapping(bytes.as_ptr(), start, bytes.len()) }
+}
+
+fn shifted(object: u64, offset: i32) -> u64 {
+    object.wrapping_add_signed(i64::from(offset))
+}
