@@ -2,8 +2,10 @@
 //! evaluation goes from top to bottom, and control flow is structured. Core is lowered to it, then
 //! reference counts are added, and a verifier checks it after each step (ARC-19).
 
+mod calculations;
 mod counts;
 mod lower;
+mod print;
 mod problem;
 mod tree;
 

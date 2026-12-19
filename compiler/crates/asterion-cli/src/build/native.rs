@@ -131,7 +131,7 @@ fn image(program: &Program, err: &mut impl Write) -> io::Result<Option<Vec<u8>>>
         Ok(mir) => {
             let mir = asterion_mir::add_counts(mir);
             if disk::variable("ASTERION_DEBUG_MIR").is_some() {
-                writeln!(err, "{mir:#?}")?;
+                write!(err, "{mir}")?;
             }
             mir
         }
