@@ -30,7 +30,8 @@ impl Lowering<'_, '_> {
         };
         let mut all = self.hidden_arguments(used, &code.type_parameters)?;
         if !types::effects_of(&code.body.effects)?.is_empty() {
-            all.push(self.handlers_for(effects)?);
+            // A row variable of the function can stand for no effects at all.
+            all.push(self.handlers_or_zero(effects)?);
         }
         for argument in arguments {
             all.push(self.expression(*argument)?.local);

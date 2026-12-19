@@ -22,8 +22,6 @@ pub enum Feature {
     Defer,
     /// An effect of the system other than `Console`, or an operation of `Console`.
     SystemEffect(String),
-    /// Effects that a row variable stands for (EFF-30).
-    RowVariables,
     /// An effect whose key depends on a type parameter.
     EffectOfTypeParameter,
     /// A built-in function.
@@ -68,7 +66,6 @@ impl fmt::Display for Feature {
             Feature::Try => "`try`",
             Feature::Defer => "`defer`",
             Feature::SystemEffect(name) => return write!(formatter, "the effect `{name}`"),
-            Feature::RowVariables => "effects of a row variable",
             Feature::EffectOfTypeParameter => "effects whose type depends on a type parameter",
             Feature::BuiltIn(name) => return write!(formatter, "the built-in function `{name}`"),
             Feature::GenericImplementation => "implementations with type parameters",

@@ -161,18 +161,14 @@ pub(crate) fn number_of(ty: &Ty) -> Option<Number> {
     }
 }
 
-/// The effects in a row, which has to be a `Row` of effects.
+/// The effects in a row, which has to be a `Row`, and its row variable, if it has one. A function
+/// passes the handlers that it got to the functions that it calls, so the handlers for the effects
+/// that a row variable stands for reach the code that performs them (EFF-08). This is right as long
+/// as the program writes no handlers: a handler in a generic function must not catch an operation
+/// that its row variable hides (EFF-30), so those handlers will have to be kept apart.
 pub(crate) fn effects_of(row: &Ty) -> Lowered<&[Ty]> {
     match row {
-        Ty::Row(effects) => {
-            if effects
-                .iter()
-                .any(|effect| matches!(effect, Ty::Parameter(_)))
-            {
-                return Err(Problem::NotYet(Feature::RowVariables));
-            }
-            Ok(effects)
-        }
+        Ty::Row(effects) => Ok(effects),
         Ty::Integer(_)
         | Ty::Float(_)
         | Ty::Char

@@ -1,0 +1,57 @@
+type Numbers = End | More(i32, Numbers)
+
+fn twice[E](f: fn() -> Unit does E) -> Unit does E {
+  f()
+  f()
+}
+
+fn each[E](numbers: Numbers, f: fn(i32) -> Unit does E) -> Unit does E {
+  match numbers {
+    End => ()
+    More(number, rest) => {
+      f(number)
+      each(rest, f)
+    }
+  }
+}
+
+fn sum[E](numbers: Numbers, f: fn(i32) -> i32 does E) -> i32 does E {
+  match numbers {
+    End => 0
+    More(number, rest) => f(number) + sum(rest, f)
+  }
+}
+
+fn counted[E](numbers: Numbers, f: fn(i32) -> Unit does E) -> i32 does E {
+  twice(fn() each(numbers, f))
+  sum(numbers, fn(number) {
+    f(number)
+    1
+  })
+}
+
+fn labelled[T, E](label: String, f: fn(String) -> T does E) -> T does E {
+  f("${label}:")
+}
+
+test "a row variable can stand for no effects" {
+  let numbers = More(1, More(2, More(3, End)))
+  each(numbers, fn(number) assert(number > 0))
+  twice(fn() ())
+  assert(sum(numbers, fn(number) number * 2) == 12)
+}
+
+test "a row variable passes through other generic functions" {
+  let numbers = More(4, More(5, End))
+  let word = "seen"
+  assert(counted(numbers, fn(number) assert(number > 3 && word == "seen")) == 2)
+  let text = labelled("outer", fn(outer) labelled("inner", fn(inner) "${outer}${inner}"))
+  assert(text == "outer:inner:")
+}
+
+test "a generic function with a row variable as a value" {
+  let call_twice = twice
+  call_twice(fn() ())
+  let add = sum
+  assert(add(More(7, End), fn(number) number) == 7)
+}

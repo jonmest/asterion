@@ -3,6 +3,7 @@
 # tests/conformance. Add a file once it passes; `cargo xtask ratchet` then lowers the number of
 # conformance files not on the native target.
 effects/EFF_05_pure_by_default.ast
+effects/EFF_08_rows_reach_the_handlers.ast
 expressions/EXP_02_blocks.ast
 expressions/EXP_03_order.ast
 expressions/EXP_04_let_patterns.ast
