@@ -1,0 +1,113 @@
+//! The check of MIR (ARC-19): it runs after the lowering and after the counts are added, and finds
+//! the mistakes of the compiler that would make a native program crash or leave objects alive.
+
+use crate::ends::Ends;
+use crate::tree::{Class, Function, FunctionId, GlobalId, Local, LocalId, Program, StaticId};
+use crate::verify::mistake::{Mistake, Named, Place, What};
+use crate::verify::{structure, walk};
+
+/// What has been done to MIR, which says what the check can expect of it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Stage {
+    /// It was lowered from Core, without counts: every local has a value where it is used.
+    Lowered,
+    /// The counts were added: also, every reference is let go of or handed over exactly once.
+    Counted,
+}
+
+/// The mistakes in a program, by function, each in the order of its statements.
+#[must_use]
+pub fn verify(program: &Program, stage: Stage) -> Vec<Mistake> {
+    let mut mistakes = Vec::new();
+    let ends = Ends::of(program);
+    for (position, code) in program.functions.iter().enumerate() {
+        let Ok(id) = u32::try_from(position) else {
+            break;
+        };
+        let mut reporter = Reporter {
+            program,
+            ends: &ends,
+            function: FunctionId(id),
+            code,
+            mistakes: Vec::new(),
+        };
+        structure::check(&mut reporter);
+        walk::check(&mut reporter, stage);
+        mistakes.append(&mut reporter.mistakes);
+    }
+    mistakes
+}
+
+/// Collects the mistakes in one function.
+pub(crate) struct Reporter<'program> {
+    pub(crate) program: &'program Program,
+    /// The calls that never come back.
+    pub(crate) ends: &'program Ends,
+    pub(crate) function: FunctionId,
+    pub(crate) code: &'program Function,
+    pub(crate) mistakes: Vec<Mistake>,
+}
+
+impl Reporter<'_> {
+    /// Adds a mistake about a local, at a statement.
+    pub(crate) fn about(&mut self, local: Option<LocalId>, place: Option<Place>, what: What) {
+        let local = local.map(|id| Named {
+            id,
+            name: self
+                .local(id)
+                .map_or_else(String::new, |local| local.name.clone()),
+        });
+        self.mistakes.push(Mistake {
+            function: self.function,
+            name: self.code.name.clone(),
+            local,
+            place,
+            what,
+        });
+    }
+
+    /// The class of a local, if it exists.
+    pub(crate) fn class(&self, id: LocalId) -> Option<Class> {
+        self.local(id).map(|local| local.class)
+    }
+
+    fn local(&self, LocalId(id): LocalId) -> Option<&Local> {
+        self.code.locals.get(usize::try_from(id).ok()?)
+    }
+
+    /// Reports a local that does not exist.
+    pub(crate) fn exists(&mut self, id: LocalId, place: Option<Place>) {
+        if self.local(id).is_none() {
+            self.about(None, place, What::NoSuchLocal(id));
+        }
+    }
+
+    /// Reports a function that does not exist.
+    pub(crate) fn function(&mut self, id: FunctionId, place: Place) {
+        let position = usize::try_from(id.0).ok();
+        if position
+            .and_then(|position| self.program.functions.get(position))
+            .is_none()
+        {
+            self.about(None, Some(place), What::NoSuchFunction(id));
+        }
+    }
+
+    /// Reports a static object that does not exist.
+    pub(crate) fn static_object(&mut self, id: StaticId, place: Place) {
+        let position = usize::try_from(id.0).ok();
+        if position
+            .and_then(|position| self.program.statics.get(position))
+            .is_none()
+        {
+            self.about(None, Some(place), What::NoSuchStatic(id));
+        }
+    }
+
+    /// Reports a value outside of functions that does not exist.
+    pub(crate) fn global(&mut self, id: GlobalId, place: Place) {
+        if id.0 >= self.program.globals {
+            self.about(None, Some(place), What::NoSuchGlobal(id));
+        }
+    }
+}

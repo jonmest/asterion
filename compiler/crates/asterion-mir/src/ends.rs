@@ -1,0 +1,156 @@
+//! Which calls never come back: those of functions of the runtime library that stop the program,
+//! and those of functions of the program on whose every way the program stops, such as a function
+//! that only panics. After such a call no way goes on, even though MIR goes on with the next
+//! statement: a `match` arm that calls one gives the result of the `match` no value.
+//!
+//! The counts and their check both use this, so that they agree on which ways exist. A closure
+//! that never returns is not known: its call counts as one that comes back.
+
+use std::collections::BTreeSet;
+
+use asterion_abi::Returns;
+
+use crate::tree::{Block, FunctionId, LabelId, Program, Statement, Value};
+
+/// The functions of a program that never return.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Ends {
+    never: BTreeSet<FunctionId>,
+}
+
+impl Ends {
+    /// Finds the functions of a program that never return. A function never returns if each way
+    /// through it ends in `Panic` or in a call that never comes back; this is repeated until no
+    /// more are found.
+    pub(crate) fn of(program: &Program) -> Ends {
+        let mut ends = Ends::default();
+        loop {
+            let mut found = false;
+            for (position, function) in program.functions.iter().enumerate() {
+                let Ok(id) = u32::try_from(position) else {
+                    break;
+                };
+                let id = FunctionId(id);
+                if ends.never.contains(&id) {
+                    continue;
+                }
+                let mut reach = Reach {
+                    ends: &ends,
+                    broken: BTreeSet::new(),
+                    returns: false,
+                };
+                let falls_off = reach.block(&function.body);
+                if !reach.returns && !falls_off {
+                    ends.never.insert(id);
+                    found = true;
+                }
+            }
+            if !found {
+                return ends;
+            }
+        }
+    }
+
+    /// Whether computing a value never comes back.
+    pub(crate) fn never_returns(&self, value: &Value) -> bool {
+        match value {
+            Value::Call(function, _) => self.never.contains(function),
+            Value::Runtime(function, _) => function.returns() == Returns::Never,
+            Value::Copy(_)
+            | Value::Number(_)
+            | Value::Static(_)
+            | Value::Global(_)
+            | Value::Arithmetic { .. }
+            | Value::Negate { .. }
+            | Value::Compare { .. }
+            | Value::Not(_)
+            | Value::Convert { .. }
+            | Value::Wrapping { .. }
+            | Value::Bits { .. }
+            | Value::Float { .. }
+            | Value::CallClosure(..)
+            | Value::New { .. }
+            | Value::Closure(..)
+            | Value::Array(_)
+            | Value::Field(..)
+            | Value::Tag(_)
+            | Value::Length(_)
+            | Value::Element(..)
+            | Value::Types(_)
+            | Value::Token => false,
+        }
+    }
+}
+
+/// Which ends of a function a walk through it reaches.
+struct Reach<'ends> {
+    ends: &'ends Ends,
+    /// The labels that a reached `Break` leaves.
+    broken: BTreeSet<LabelId>,
+    /// Whether a `Return` or `TailCall` is reached.
+    returns: bool,
+}
+
+impl Reach<'_> {
+    /// Whether the end of a block is reached.
+    fn block(&mut self, Block(statements): &Block) -> bool {
+        for statement in statements {
+            if !self.statement(statement) {
+                return false;
+            }
+        }
+        true
+    }
+
+    /// Whether the statement after a statement is reached.
+    fn statement(&mut self, statement: &Statement) -> bool {
+        match statement {
+            Statement::Let(_, value) => !self.ends.never_returns(value),
+            Statement::If {
+                then, otherwise, ..
+            } => {
+                let then = self.block(then);
+                let otherwise = self.block(otherwise);
+                then || otherwise
+            }
+            Statement::Switch { cases, .. } => {
+                let mut after = false;
+                for case in cases {
+                    after |= self.block(case);
+                }
+                after
+            }
+            Statement::Loop(label, body) => {
+                self.block(body);
+                self.broken.contains(label)
+            }
+            Statement::Labeled(label, body) => {
+                let after = self.block(body);
+                after || self.broken.contains(label)
+            }
+            Statement::Break(label) => {
+                self.broken.insert(*label);
+                false
+            }
+            Statement::Return(_) | Statement::Unwind { .. } => {
+                self.returns = true;
+                false
+            }
+            Statement::Stopped { then, .. } => {
+                self.block(then);
+                true
+            }
+            Statement::TailCall(function, _) => {
+                self.returns |= !self.ends.never.contains(function);
+                false
+            }
+            Statement::Continue(_) | Statement::Panic(_) => false,
+            Statement::Declare(_)
+            | Statement::Set(..)
+            | Statement::SetGlobal(..)
+            | Statement::SetField { .. }
+            | Statement::Dup(_)
+            | Statement::Drop(_) => true,
+        }
+    }
+}

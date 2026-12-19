@@ -4,16 +4,21 @@
 
 mod calculations;
 mod counts;
+mod ends;
 mod lower;
 mod print;
 mod problem;
+mod slip;
 mod tree;
+mod verify;
 
 pub use counts::add_counts;
 pub use lower::lower;
 pub use problem::{Feature, Problem};
+pub use slip::{Slip, make_slip};
 pub use tree::{
     BitOperator, Block, Class, Compared, Comparison, Convention, FloatOperator, Function,
     FunctionId, GlobalId, LabelId, Local, LocalId, Operator, Program, Statement, Static,
     StaticField, StaticId, Test, TypeBit, Value,
 };
+pub use verify::{Mistake, Named, Owned, Place, Since, Stage, What, verify};

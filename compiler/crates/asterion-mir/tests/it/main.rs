@@ -2,4 +2,8 @@
 //! printed form of MIR (`print.rs`) shows what the counts added.
 
 #[cfg(test)]
+mod mir;
+#[cfg(test)]
 mod print;
+#[cfg(test)]
+mod verify;
