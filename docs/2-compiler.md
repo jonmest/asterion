@@ -133,7 +133,7 @@ function $double(x) {
 }
 ```
 
-`$.i32` checks that the result fits the type. It is one of a few functions in `runtime.js`, which is part of every program.
+`$.i32` checks that the result fits the type. It is one of the functions of the **runtime**, `runtime.js`. The runtime is in parts, such as `numbers`, `arrays`, and `tasks`, and each starts with a line `// part: <name> needs: <parts>`. A program gets only the parts whose names it uses as `$.name`, with the parts that they need, and without the comments (`PKG-23`). A test checks that each part names every part whose names it uses.
 
 A function with effects gets the **handlers** for them as a last parameter. A handler is an object with one function for each operation:
 

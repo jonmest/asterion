@@ -321,3 +321,151 @@ fn messages_have_colors_only_when_asked_for() {
     );
     assert_eq!(errors(&["build", path, "--color", "never"], None), plain);
 }
+
+/// A program, the parts of the runtime that it gets, and what it prints.
+struct Program {
+    name: &'static str,
+    source: &'static str,
+    parts: &'static [&'static str],
+    printed: &'static str,
+}
+
+const PROGRAMS: [Program; 4] = [
+    Program {
+        name: "hello",
+        source: "import std/console with Console
+
+fn main() -> Unit does Console { Console.print_line(\"hello\") }
+",
+        parts: &["core", "console", "end"],
+        printed: "hello\n",
+    },
+    Program {
+        name: "arrays",
+        source: "import std/console with Console
+
+fn main() -> Unit does Console {
+  let mut items = [3, 1, 2]
+  items = items.push(4)
+  let mut total = 0
+  for item in items {
+    total = total + item
+  }
+  Console.print_line(\"${total} ${items.len()}\")
+}
+",
+        parts: &["core", "arrays", "console", "end"],
+        printed: "10 4\n",
+    },
+    Program {
+        name: "tasks",
+        source: "import std/async with Async
+import std/clock with Duration
+import std/console with Console
+
+fn main() -> Unit does Async, Console {
+  let total = async.scope(fn(s) {
+    let a = s.spawn(fn() {
+      Async.sleep(Duration.millis(5))
+      1
+    })
+    let b = s.spawn(fn() 2)
+    a.wait() + b.wait()
+  })
+  Console.print_line(\"${total}\")
+}
+",
+        parts: &["core", "generators", "tasks", "console", "input", "end"],
+        printed: "3\n",
+    },
+    Program {
+        name: "http",
+        source: "import std/console with Console
+import std/http with Http
+
+fn main() -> Unit does Console, Http {
+  match try http.get(\"not a url\") {
+    Ok(_) => Console.print_line(\"an answer\")
+    Err(_) => Console.print_line(\"no answer\")
+  }
+}
+",
+        parts: &[
+            "core",
+            "generators",
+            "arrays",
+            "tasks",
+            "console",
+            "http",
+            "end",
+        ],
+        printed: "no answer\n",
+    },
+];
+
+/// The parts of the runtime in the `main.js` that the program in `folder` builds to.
+fn runtime_parts(folder: &Path) -> Vec<String> {
+    succeed(&["build", folder.to_str().unwrap()]);
+    let code = fs::read_to_string(folder.join("dist/main.js")).unwrap();
+    let lines = code
+        .lines()
+        .filter_map(|line| line.strip_prefix("  // part: "));
+    let names = lines.map(|line| line.split(" needs: ").next().unwrap().to_owned());
+    names.collect()
+}
+
+/// Copies the files of the folder `from` into `to`, without what a build wrote.
+fn copy(from: &Path, to: &Path) {
+    fs::create_dir_all(to).unwrap();
+    for entry in fs::read_dir(from).unwrap() {
+        let path = entry.unwrap().path();
+        let name = path.file_name().unwrap();
+        if path.is_dir() && name != "dist" {
+            copy(&path, &to.join(name));
+        } else if path.is_file() {
+            fs::copy(&path, to.join(name)).unwrap();
+        }
+    }
+}
+
+// [PKG-23]
+#[test]
+fn a_program_gets_only_the_parts_of_the_runtime_that_it_uses() {
+    for Program {
+        name,
+        source,
+        parts,
+        printed,
+    } in PROGRAMS
+    {
+        let folder = folder::empty(&format!("build_parts_{name}"));
+        fs::write(folder.join("src/main.ast"), source).unwrap();
+        assert_eq!(runtime_parts(&folder), parts, "{name}");
+        let output = Command::new("node")
+            .arg(folder.join("dist/main.js"))
+            .output();
+        let output = output.unwrap();
+        assert_eq!(String::from_utf8(output.stderr).unwrap(), "", "{name}");
+        assert_eq!(String::from_utf8(output.stdout).unwrap(), printed, "{name}");
+    }
+    // Foreign code reaches the program only through what it is passed.
+    let page = with_page("build_parts_page");
+    let parts = ["core", "numbers", "text", "foreign", "end"];
+    assert_eq!(runtime_parts(&page), parts);
+    let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../examples");
+    let copied = folder::empty("build_parts_examples");
+    for example in ["counter", "ui"] {
+        copy(&examples.join(example), &copied.join(example));
+    }
+    let parts = [
+        "core",
+        "generators",
+        "numbers",
+        "arrays",
+        "tasks",
+        "foreign",
+        "http",
+        "end",
+    ];
+    assert_eq!(runtime_parts(&copied.join("counter")), parts);
+}

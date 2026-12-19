@@ -1,5 +1,12 @@
 // What programs need while they run. `$` cannot be a name in Asterion.
+//
+// A program gets only the parts of this file that it uses (PKG-23). A line `// part: <name>`
+// starts a part, and `needs:` names the other parts whose names it uses, which a test checks.
+// `Object.assign(exported, { ... })` gives the names of `$` that the compiled program uses, one on
+// each line, and `Object.assign(system, { ... })` the handlers of system effects. Comments that fill
+// a whole line are left out of the program.
 const $ = (() => {
+  // part: core
   // `asterion run` gives the path of its temporary script, only if the program was too large for
   // the environment of Node. Node removes the file once the program starts (PRG-05).
   const runScript = globalThis.process?.env?.ASTERION_RUN_SCRIPT;
@@ -199,23 +206,6 @@ const $ = (() => {
   // Identifies which scheduler owns an `Async` handler object.
   const schedulerOf = Symbol("scheduler");
   const REAL = {};
-  const OP_SCOPE = 0;
-  const OP_SPAWN = 1;
-  const OP_WAIT = 2;
-  const OP_CHECK = 3;
-  const OP_TIMEOUT = 4;
-  const OP_CANCEL = 5;
-  const OP_LOCK = 6;
-
-  // A request from a task generator to its scheduler.
-  class TaskOp {
-    constructor(kind, scheduler, data) {
-      this.kind = kind;
-      this.scheduler = scheduler;
-      this.data = data;
-    }
-  }
-  const CANCEL_CHECK = new TaskOp(OP_CANCEL, undefined, undefined);
 
   // A request from a generator to wait until `promise` is settled.
   class PromiseWait {
@@ -226,13 +216,6 @@ const $ = (() => {
       // The foreign function that returned the promise, if one did.
       this.foreignName = foreignName;
       this.scheduler = REAL;
-    }
-  }
-
-  // Wraps the value passed to `resume` inside `handleWaiting`, apart from `Wait` requests.
-  class Resume {
-    constructor(value) {
-      this.value = value;
     }
   }
 
@@ -271,6 +254,283 @@ const $ = (() => {
     if (marker === true) return waiting(wrapped);
     return dual(wrapped, (...values) => marker(...bound, ...values));
   };
+
+  const escapes = { "\n": "\\n", "\r": "\\r", "\t": "\\t", '"': '\\"', "\\": "\\\\", "${": "\\${" };
+
+  // Text as it is written in Asterion.
+  const quote = (text) => {
+    const escape = (found) => escapes[found] ?? `\\u{${found.codePointAt(0).toString(16)}}`;
+    return `"${text.replace(/["\\]|\$\{|\p{Cc}/gu, escape)}"`;
+  };
+
+  // The message of a panic that an error stands for, or `undefined` if it is not from the program.
+  // A `RangeError` is a full stack, a text that is too long, or an array that is too large.
+  const panicText = (error) => {
+    if (error instanceof Panic) return error.message;
+    if (!(error instanceof RangeError)) return undefined;
+    // The functions that can make a very long text check its length themselves (`sized`), so this
+    // is only for a text that grows too long piece by piece. The words differ between engines.
+    if (/string length|allocation size|Out of memory/i.test(error.message)) {
+      return "the text is too long";
+    }
+    if (/array length/i.test(error.message)) return "the array is too large";
+    return "the program ran out of stack";
+  };
+
+  // A value in a message.
+  const show = (value) => {
+    if (value === undefined) return "()";
+    if (typeof value === "string") return quote(value);
+    if (typeof value === "function") return "a function";
+    if (typeof value !== "object") return String(value);
+    if (Array.isArray(value)) return `(${value.map(show).join(", ")})`;
+    const { tag, ...fields } = value;
+    if (tag === "Link") return `[${show(value._0)}${value._1.tag === "Link" ? ", ..." : ""}]`;
+    const names = Object.keys(fields);
+    if (names.length === 0) return tag ?? "{}";
+    if (names[0] === "_0") return `${tag}(${names.map((name) => show(fields[name])).join(", ")})`;
+    const parts = names.map((name) => `${name.replace("$", "")}: ${show(fields[name])}`);
+    return `${tag === undefined ? "" : `${tag} `}{ ${parts.join(", ")} }`;
+  };
+
+  // Runs `main` or a test, and gives it a handler for failures. Returns the failure or the message
+  // of the panic that ended it, or nothing if it came to its end.
+  const problem = (run) => {
+    hasPanicked = false;
+    isRunning = true;
+    const fail = (stop) => [{ raise: (error) => stop({ error }) }];
+    try {
+      return handle(fail, (handler) => {
+        run(handler);
+      });
+    } catch (error) {
+      const message = panicText(error);
+      if (message === undefined) {
+        printRest();
+        throw error;
+      }
+      hasPanicked = true;
+      return { panic: message };
+    } finally {
+      isRunning = false;
+    }
+  };
+
+  // Lets Node write everything before it ends. A browser has no exit codes.
+  const setExitCode = (code) => {
+    if (globalThis.process !== undefined) process.exitCode = code;
+  };
+
+  // Finishes `main` with the output and exit code required by PRG-05.
+  const report = (found) => {
+    mainIsOpen = false;
+    foreignWaits.clear();
+    removeStopSignals();
+    stopCurrentMain = () => {};
+    closeAll();
+    printRest();
+    if (found === undefined) {
+      if (stopSignal !== null) {
+        const signal = stopSignal;
+        stopSignal = null;
+        globalThis.process.kill(globalThis.process.pid, signal);
+      }
+      return;
+    }
+    stopSignal = null;
+    if ("panic" in found) {
+      console.error(`panic: ${found.panic}`);
+      setExitCode(101);
+    } else {
+      console.error(`error: ${found.error}`);
+      setExitCode(1);
+    }
+  };
+
+  // Turns a caught failure or panic into a value for `report`, or `undefined` to rethrow.
+  const catchOutcome = (error, owner) => {
+    if (error instanceof Stop && error.owner === owner) return error.value;
+    const message = panicText(error);
+    if (message !== undefined) {
+      hasPanicked = true;
+      return { panic: message };
+    }
+    return undefined;
+  };
+
+  // Stops a wait of `main` that a panic in foreign code has ended.
+  let cancelWait = () => {};
+
+  // What happens with a panic in a function that foreign code calls later, or with a failure that
+  // reaches the handler of `main` there (FFI-27). A test run replaces it.
+  let reportLate = (found) => {
+    cancelWait();
+    report(found);
+  };
+
+  // The answers of an operation that can fail (EFF-44).
+  const ok = (value) => ({ tag: "Ok", _0: value });
+  const failed = (tag, ...values) => {
+    const fields = values.map((value, position) => [`_${position}`, value]);
+    return { tag: "Err", _0: { tag, ...Object.fromEntries(fields) } };
+  };
+
+  // Bytes from the secure source of the system, which gives at most 65536 at once.
+  const randomBytes = (count) => {
+    const bytes = [];
+    while (bytes.length < count) {
+      const part = new Uint8Array(Math.min(count - bytes.length, 65536));
+      bytes.push(...crypto.getRandomValues(part));
+    }
+    return bytes;
+  };
+
+  // The standard output. Only Node can write text without a line end, so elsewhere such text
+  // waits for the next line end, or for the end of the program.
+  const output = { waiting: "" };
+  const print = (text) => {
+    if (globalThis.process?.stdout === undefined) output.waiting += text;
+    else process.stdout.write(text);
+  };
+  const printLine = (text) => {
+    console.log(output.waiting + text);
+    output.waiting = "";
+  };
+  const printRest = () => {
+    if (output.waiting !== "") printLine("");
+  };
+
+  // What the parts below close when the program ends, such as open files and connections, and
+  // what they stop when a task is cancelled.
+  const closers = [];
+  const taskClosers = [];
+  const closeAll = () => {
+    for (const close of closers) close();
+  };
+
+  // The handlers for the effects of the system, and those that wait for promises instead of
+  // blocking. A browser has no arguments and no environment.
+  const system = {};
+  const systemWaiting = {};
+  Object.assign(system, {
+    // An `i64` is a BigInt.
+    Clock: { now: () => BigInt(Date.now()) },
+    Random: { bytes: randomBytes },
+    Env: {
+      args: () => (globalThis.process?.argv ?? []).slice(2),
+      var: (name) => {
+        const value = globalThis.process?.env[name];
+        return value === undefined ? failed("Missing", name) : ok(value);
+      },
+    },
+    IO: {},
+  });
+
+  // The names of `$`.
+  const exported = {};
+  Object.assign(exported, {
+    panic,
+    i8: integer("i8", -128, 127),
+    i16: integer("i16", -32768, 32767),
+    i32: integer("i32", -2147483648, 2147483647),
+    i64: integer("i64", -9223372036854775808n, 9223372036854775807n),
+    u8: integer("u8", 0, 255),
+    u16: integer("u16", 0, 65535),
+    u32: integer("u32", 0, 4294967295),
+    u64: integer("u64", 0n, 18446744073709551615n),
+    usize: integer("usize", 0, Number.MAX_SAFE_INTEGER),
+
+    // A list consists of the variants of `List` in the prelude.
+    list: (elements, rest = { tag: "Empty" }) =>
+      elements.reduceRight((rest, first) => ({ tag: "Link", _0: first, _1: rest }), rest),
+    quote,
+    handle,
+    cleanUp,
+    rethrow,
+    waiting,
+    dual,
+    pair,
+    partial,
+
+    // `break`, `continue`, and `return` out of a function that only JavaScript needs.
+    leave: (end, value) => {
+      end.value = value;
+      throw end;
+    },
+
+    // `try`. Gives the variants of `Result` in the prelude.
+    attempt: (run) =>
+      handle(
+        (stop) => [{ raise: (error) => stop({ tag: "Err", _0: error }) }],
+        run,
+        (value) => ({ tag: "Ok", _0: value }),
+      ),
+
+    // Makes the handlers of a caller findable under `mark`, also after code inside has added its own.
+    mark: (handlers = {}, mark) => {
+      if (mark in handlers) return handlers;
+      const marked = { ...handlers };
+      marked[mark] = marked;
+      return marked;
+    },
+
+    // The text of several effects, in which their order does not matter.
+    row: (effects) => `{${[...new Set(effects)].sort().join(", ")}}`,
+
+    // Taking the remainder away first makes the division exact.
+    divide: (left, right, place) => {
+      checkDivisor(right, place);
+      return (left - (left % right)) / right;
+    },
+    remainder: (left, right, place) => {
+      checkDivisor(right, place);
+      return left % right;
+    },
+
+    system,
+    systemWaiting,
+
+    // Runs `main`, and gives it a handler for each kind of failure, which needs a function that
+    // writes the failure as text.
+    // `values` calculates the values outside of functions (PRG-04).
+    start: (main, values) => {
+      const found = problem((handler) => {
+        values();
+        return main((text) => ({
+          raise: (error) => handler.raise(text(error)),
+          format: (error) => text(error),
+          [lasting]: true,
+        }));
+      });
+      report(found);
+    },
+  });
+
+  // part: generators needs: core
+  const OP_SCOPE = 0;
+  const OP_SPAWN = 1;
+  const OP_WAIT = 2;
+  const OP_CHECK = 3;
+  const OP_TIMEOUT = 4;
+  const OP_CANCEL = 5;
+  const OP_LOCK = 6;
+
+  // A request from a task generator to its scheduler.
+  class TaskOp {
+    constructor(kind, scheduler, data) {
+      this.kind = kind;
+      this.scheduler = scheduler;
+      this.data = data;
+    }
+  }
+  const CANCEL_CHECK = new TaskOp(OP_CANCEL, undefined, undefined);
+
+  // Wraps the value passed to `resume` inside `handleWaiting`, apart from `Wait` requests.
+  class Resume {
+    constructor(value) {
+      this.value = value;
+    }
+  }
 
   // Runs a generator that handles `Async` inside code without `Async`.
   const drain = (generator) => {
@@ -423,14 +683,21 @@ const $ = (() => {
     }
   }
 
-  const escapes = { "\n": "\\n", "\r": "\\r", "\t": "\\t", '"': '\\"', "\\": "\\\\", "${": "\\${" };
+  Object.assign(exported, {
+    handleWaiting,
+    cleanUpWaiting,
+    call,
+    drain,
+    resume: (value) => new Resume(value),
+    attemptWaiting: (run) =>
+      handleWaiting(
+        (stop) => [{ raise: (error) => stop({ tag: "Err", _0: error }) }],
+        waiting(run),
+        (value) => ({ tag: "Ok", _0: value }),
+      ),
+  });
 
-  // Text as it is written in Asterion.
-  const quote = (text) => {
-    const escape = (found) => escapes[found] ?? `\\u{${found.codePointAt(0).toString(16)}}`;
-    return `"${text.replace(/["\\]|\$\{|\p{Cc}/gu, escape)}"`;
-  };
-
+  // part: numbers needs: core
   // The range and width of each type for whole numbers, and whether JavaScript keeps it as a BigInt.
   const integers = {
     i8: { smallest: -128n, largest: 127n, bits: 8 },
@@ -474,7 +741,7 @@ const $ = (() => {
     [`wrapping_mul_${type}`]: (value, other) => wrap(type, asBigInt(value) * asBigInt(other)),
   });
 
-  // The operations on the bits of a whole number (TYP-48).
+  // The integerOperations on the bits of a whole number (TYP-48).
   const bitsOf = (type) => {
     const { bits } = integers[type];
     const article = type.startsWith("i") ? "an" : "a";
@@ -596,28 +863,23 @@ const $ = (() => {
     Object.assign(floats, floatsOf(type));
   }
 
-  const operations = {};
+  const integerOperations = {};
   for (const type of Object.keys(integers)) {
-    Object.assign(operations, wrappingOf(type), bitsOf(type));
+    Object.assign(integerOperations, wrappingOf(type), bitsOf(type));
   }
 
   const readings = {};
   for (const type of Object.keys(integers)) {
     Object.assign(readings, reading(type));
   }
+  Object.assign(exported, {
+    ...readings,
+    ...conversions,
+    ...floats,
+    ...integerOperations,
+  });
 
-  // Says with a negative number, zero, or a positive number how two texts are ordered. JavaScript
-  // has two halves for characters above U+FFFF, which are smaller than U+E000 to U+FFFF.
-  const compareText = (left, right) => {
-    const rank = (half) => (half >= 0xe000 ? half - 0x800 : half >= 0xd800 ? half + 0x2000 : half);
-    const length = Math.min(left.length, right.length);
-    for (let index = 0; index < length; index += 1) {
-      const [first, second] = [left.charCodeAt(index), right.charCodeAt(index)];
-      if (first !== second) return rank(first) - rank(second);
-    }
-    return left.length - right.length;
-  };
-
+  // part: decimals needs: core
   // The same for two floating-point numbers. `NaN` equals itself and is greater than all others.
   const compareFloats = (left, right) => {
     if (left < right) return -1;
@@ -736,18 +998,27 @@ const $ = (() => {
     return higher ? rounded : neighbor;
   };
 
-  // The message of a panic that an error stands for, or `undefined` if it is not from the program.
-  // A `RangeError` is a full stack, a text that is too long, or an array that is too large.
-  const panicText = (error) => {
-    if (error instanceof Panic) return error.message;
-    if (!(error instanceof RangeError)) return undefined;
-    // The functions that can make a very long text check its length themselves (`sized`), so this
-    // is only for a text that grows too long piece by piece. The words differ between engines.
-    if (/string length|allocation size|Out of memory/i.test(error.message)) {
-      return "the text is too long";
+  Object.assign(exported, {
+    is_whole_number: (text) => /^-?[0-9]+$/.test(text),
+    is_decimal_number: (text) => /^-?[0-9]+(\.[0-9]+)?([eE][+-]?[0-9]+)?$/.test(text),
+    read_f64: (text) => Number(text),
+    read_f32: readF32,
+    compareFloats,
+    f32_text: shortText,
+    f64_text: floatText,
+  });
+
+  // part: text needs: core
+  // Says with a negative number, zero, or a positive number how two texts are ordered. JavaScript
+  // has two halves for characters above U+FFFF, which are smaller than U+E000 to U+FFFF.
+  const compareText = (left, right) => {
+    const rank = (half) => (half >= 0xe000 ? half - 0x800 : half >= 0xd800 ? half + 0x2000 : half);
+    const length = Math.min(left.length, right.length);
+    for (let index = 0; index < length; index += 1) {
+      const [first, second] = [left.charCodeAt(index), right.charCodeAt(index)];
+      if (first !== second) return rank(first) - rank(second);
     }
-    if (/array length/i.test(error.message)) return "the array is too large";
-    return "the program ran out of stack";
+    return left.length - right.length;
   };
 
   // The most UTF-16 units that a text can have. Every engine allows more, so a text that is too
@@ -784,7 +1055,89 @@ const $ = (() => {
     return count;
   };
 
-  const inside = (array, position, place) => {
+  Object.assign(exported, {
+    quote_character: (value) => `'${value === '"' ? value : value === "'" ? "\\'" : quote(value).slice(1, -1)}'`,
+    char_code: (character) => character.codePointAt(0),
+    char_from_code: (code) =>
+      code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff)
+        ? { tag: "None" }
+        : { tag: "Some", _0: String.fromCodePoint(code) },
+    byte_length: (text) => new TextEncoder().encode(text).length,
+    text_chars: (text) => Array.from(text),
+    text_from_chars: (characters) => characters.join(""),
+    text_bytes: (text) => Array.from(new TextEncoder().encode(text)),
+    text_from_bytes: (bytes) => {
+      try {
+        const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+        return { tag: "Some", _0: text.decode(Uint8Array.from(bytes)) };
+      } catch {
+        return { tag: "None" };
+      }
+    },
+    // Text is well-formed UTF-16 here, so a part is found only at whole characters.
+    text_contains: (text, part) => text.includes(part),
+    text_starts_with: (text, start) => text.startsWith(start),
+    text_ends_with: (text, end) => text.endsWith(end),
+    text_split: (text, separator) => text.split(separator),
+    text_split_first: (text, separator) => {
+      const at = text.indexOf(separator);
+      return at < 0 ? [text] : [text.slice(0, at), text.slice(at + separator.length)];
+    },
+    text_lines: (text) => {
+      const pieces = text.split("\n");
+      const last = pieces.pop();
+      const lines = pieces.map((line) => (line.endsWith("\r") ? line.slice(0, -1) : line));
+      if (last !== "") lines.push(last);
+      return lines;
+    },
+    // `trimStart` and `trimEnd` of JavaScript remove more kinds of space.
+    text_trim_start: (text) => {
+      let start = 0;
+      while (start < text.length && " \t\n\r".includes(text[start])) start += 1;
+      return text.slice(start);
+    },
+    text_trim_end: (text) => {
+      let end = text.length;
+      while (end > 0 && " \t\n\r".includes(text[end - 1])) end -= 1;
+      return text.slice(0, end);
+    },
+    // A function, because `$&` in a text would stand for what was found.
+    text_replace: (text, part, replacement) => text.replaceAll(part, () => replacement),
+    text_join: (separator, parts) => {
+      let length = separator.length * Math.max(parts.length - 1, 0);
+      for (const part of parts) length += part.length;
+      sized(length);
+      return parts.join(separator);
+    },
+    text_repeat: (text, count) => {
+      sized(text.length * count);
+      return text.repeat(count);
+    },
+    text_reverse: (text) => Array.from(text).reverse().join(""),
+    text_to_upper: (text) => text.toUpperCase(),
+    text_to_lower: (text) => text.toLowerCase(),
+    text_char_count: (text) => textCount(text),
+    text_take: (text, count) => text.slice(0, textPosition(text, 0, count)),
+    text_skip: (text, count) => text.slice(textPosition(text, 0, count)),
+    text_pad_start: (text, count, fill) => {
+      const length = textCount(text);
+      if (length >= count) return text;
+      sized(text.length + fill.length * (count - length));
+      return fill.repeat(count - length) + text;
+    },
+    text_pad_end: (text, count, fill) => {
+      const length = textCount(text);
+      if (length >= count) return text;
+      sized(text.length + fill.length * (count - length));
+      return text + fill.repeat(count - length);
+    },
+    text_without_start: (text, start) => text.slice(start.length),
+    text_without_end: (text, end) => text.slice(0, text.length - end.length),
+    compareText,
+  });
+
+  // part: arrays needs: core
+  const checkedPosition = (array, position, place) => {
     if (position < array.length) return position;
     const count = array.length === 1 ? "1 element" : `${array.length} elements`;
     return panicAt(`there is no element at position ${position} in an array with ${count}`, place);
@@ -820,91 +1173,82 @@ const $ = (() => {
     return copy;
   };
 
-  // A value in a message.
-  const show = (value) => {
-    if (value === undefined) return "()";
-    if (typeof value === "string") return quote(value);
-    if (typeof value === "function") return "a function";
-    if (typeof value !== "object") return String(value);
-    if (Array.isArray(value)) return `(${value.map(show).join(", ")})`;
-    const { tag, ...fields } = value;
-    if (tag === "Link") return `[${show(value._0)}${value._1.tag === "Link" ? ", ..." : ""}]`;
-    const names = Object.keys(fields);
-    if (names.length === 0) return tag ?? "{}";
-    if (names[0] === "_0") return `${tag}(${names.map((name) => show(fields[name])).join(", ")})`;
-    const parts = names.map((name) => `${name.replace("$", "")}: ${show(fields[name])}`);
-    return `${tag === undefined ? "" : `${tag} `}{ ${parts.join(", ")} }`;
-  };
+  Object.assign(exported, {
+    array_length: (array) => array.length,
+    array_element: (array, position, place) => array[checkedPosition(array, position, place)],
+    array_with: (array, position, value, place) => array.with(checkedPosition(array, position, place), value),
+    array_concat: (array, others) => array.concat(others),
+    array_grow: (array, element) => {
+      array.push(element);
+      return array;
+    },
+    array_push: (array, element) => {
+      const copy = array.slice();
+      copy.push(element);
+      return copy;
+    },
+    array_reverse: (array) => array.slice().reverse(),
+    array_slice: (array, from, to) => array.slice(from, to),
+    array_take: (array, count) => array.slice(0, count),
+    array_share: (array) => {
+      owned.delete(array);
+      return array;
+    },
+    array_push_owned: (array, element) => {
+      if (!owned.has(array)) return owning([...array, element]);
+      array.push(element);
+      return array;
+    },
+    array_with_owned: (array, position, value, place) => {
+      const at = checkedPosition(array, position, place);
+      if (!owned.has(array)) return owning(array.with(at, value));
+      array[at] = value;
+      return array;
+    },
+    array_concat_owned: (array, others) => {
+      if (!owned.has(array)) return owning(array.concat(others));
+      for (const element of others) array.push(element);
+      return array;
+    },
+    array_take_owned: (array, count) => {
+      if (!owned.has(array)) return owning(array.slice(0, count));
+      if (count < array.length) array.length = count;
+      return array;
+    },
+    array_push_held: (outer, array, element) => {
+      if (!isHeld(array, outer)) return holding([...array, element], outer);
+      array.push(element);
+      return array;
+    },
+    array_with_held: (outer, array, position, value, place) => {
+      const at = checkedPosition(array, position, place);
+      if (!isHeld(array, outer)) return holding(array.with(at, value), outer);
+      array[at] = value;
+      return array;
+    },
+    array_concat_held: (outer, array, others) => {
+      if (!isHeld(array, outer)) return holding(array.concat(others), outer);
+      for (const element of others) array.push(element);
+      return array;
+    },
+    array_release: (array) => {
+      held.delete(array);
+      return array;
+    },
+    array_sort_by: (array, compare) =>
+      array.slice().sort((left, right) => {
+        const order = compare(left, right).tag;
+        return order === "Less" ? -1 : order === "Greater" ? 1 : 0;
+      }),
+    array_from_list: (list) => {
+      const array = [];
+      for (let rest = list; rest.tag === "Link"; rest = rest._1) array.push(rest._0);
+      return array;
+    },
 
-  // Runs `main` or a test, and gives it a handler for failures. Returns the failure or the message
-  // of the panic that ended it, or nothing if it came to its end.
-  const problem = (run) => {
-    hasPanicked = false;
-    isRunning = true;
-    const fail = (stop) => [{ raise: (error) => stop({ error }) }];
-    try {
-      return handle(fail, (handler) => {
-        run(handler);
-      });
-    } catch (error) {
-      const message = panicText(error);
-      if (message === undefined) {
-        printRest();
-        throw error;
-      }
-      hasPanicked = true;
-      return { panic: message };
-    } finally {
-      isRunning = false;
-    }
-  };
+  });
 
-  // Lets Node write everything before it ends. A browser has no exit codes.
-  const setExitCode = (code) => {
-    if (globalThis.process !== undefined) process.exitCode = code;
-  };
-
-  // Finishes `main` with the output and exit code required by PRG-05.
-  const report = (found) => {
-    mainIsOpen = false;
-    foreignWaits.clear();
-    removeStopSignals();
-    stopCurrentMain = () => {};
-    abortAllStreams();
-    closeOpenFiles();
-    closeOpenNet();
-    closeOpenHttp();
-    stopInput();
-    printRest();
-    if (found === undefined) {
-      if (stopSignal !== null) {
-        const signal = stopSignal;
-        stopSignal = null;
-        globalThis.process.kill(globalThis.process.pid, signal);
-      }
-      return;
-    }
-    stopSignal = null;
-    if ("panic" in found) {
-      console.error(`panic: ${found.panic}`);
-      setExitCode(101);
-    } else {
-      console.error(`error: ${found.error}`);
-      setExitCode(1);
-    }
-  };
-
-  // Turns a caught failure or panic into a value for `report`, or `undefined` to rethrow.
-  const catchOutcome = (error, owner) => {
-    if (error instanceof Stop && error.owner === owner) return error.value;
-    const message = panicText(error);
-    if (message !== undefined) {
-      hasPanicked = true;
-      return { panic: message };
-    }
-    return undefined;
-  };
-
+  // part: tasks needs: core, generators
   // `setTimeout` takes a signed 32-bit number of milliseconds.
   const MAX_WAIT = 2147483647n;
   const sleepCancelable = (millis, done) => {
@@ -1108,7 +1452,7 @@ const $ = (() => {
     if (task.state === "done" || task.unwinding) return;
     task.cancelRequested = true;
     if (task.deferDepth > 0) return;
-    abortTaskStreams(task);
+    for (const close of taskClosers) close(task);
     if (task.state === "waiting") {
       if (task.childScope !== null) {
         cancelScope(scheduler, task.childScope);
@@ -1500,6 +1844,265 @@ const $ = (() => {
     return null;
   };
 
+  // Starts the real-time task scheduler when `main` executes its first task operation.
+  const runRealScheduler = (running, firstOp, owner) => {
+    const scheduler = createScheduler(false);
+    const root = createTask(scheduler, running, null);
+    root.started = true;
+    root.state = "running";
+    scheduler.rootTask = root;
+    let pumping = false;
+    let reported = false;
+    const finish = () => {
+      if (reported) return;
+      reported = true;
+      stopCurrentMain = () => {};
+      if (scheduler.outcome.kind === "ok") {
+        report(undefined);
+        return;
+      }
+      const { error, isPanic } = scheduler.outcome;
+      hasPanicked = isPanic;
+      const outcome = catchOutcome(error, owner);
+      if (outcome === undefined) {
+        printRest();
+        throw error;
+      }
+      report(outcome);
+    };
+    cancelWait = () => {
+      reported = true;
+      for (const stop of [...scheduler.stops]) stop();
+      closeAll();
+    };
+    let pump = (initial = undefined) => {
+      if (pumping || reported) return;
+      pumping = true;
+      isRunning = true;
+      let steps = 0;
+      try {
+        let next = initial;
+        while (!scheduler.done) {
+          if (next === undefined) {
+            const waiting = scheduler.activeTimers > 0 || scheduler.activePromises > 0;
+            if (steps >= 256 && waiting) {
+              const pending = popFront(scheduler.ready);
+              if (pending !== undefined) {
+                pushFront(scheduler.ready, pending);
+                globalThis.setTimeout(() => pump(), 0);
+                return;
+              }
+              break;
+            }
+            next = popFront(scheduler.ready);
+            if (next === undefined) break;
+          }
+          const task = next;
+          next = undefined;
+          if (task.state !== "ready") continue;
+          steps += 1;
+          const forwarded = stepTask(scheduler, task);
+          if (forwarded !== null) {
+            panic("the program waited for something unknown");
+          }
+        }
+        if (scheduler.done) {
+          finish();
+        } else if (scheduler.activeTimers === 0 && scheduler.activePromises === 0) {
+          hasPanicked = true;
+          reported = true;
+          report({
+            panic: "the program cannot go on: every task is waiting for another that will never end",
+          });
+        }
+      } finally {
+        isRunning = false;
+        pumping = false;
+      }
+    };
+    scheduler.onTimer = () => pump();
+    stopCurrentMain = () => {
+      if (scheduler.done) return;
+      cancelTask(scheduler, root);
+      pump();
+    };
+    isRunning = true;
+    let first;
+    try {
+      first = handleRequest(scheduler, root, firstOp);
+    } catch (error) {
+      isRunning = false;
+      const outcome = catchOutcome(error, owner);
+      if (outcome === undefined) throw error;
+      report(outcome);
+      return;
+    }
+    isRunning = false;
+    pump(first ?? undefined);
+  };
+
+  function* asyncScope(body, handlers, asyncKey) {
+    const scheduler = handlers?.[asyncKey]?.[schedulerOf];
+    return yield new TaskOp(OP_SCOPE, scheduler, { body, handlers });
+  }
+  function* asyncSpawn(scope, fn) {
+    return yield new TaskOp(OP_SPAWN, scope.scheduler, { scope, fn });
+  }
+  function* asyncWait(task) {
+    return yield new TaskOp(OP_WAIT, task.scheduler, { task });
+  }
+  function* asyncCheck(handlers, asyncKey) {
+    const scheduler = handlers?.[asyncKey]?.[schedulerOf];
+    return yield new TaskOp(OP_CHECK, scheduler, undefined);
+  }
+  function* asyncTimeout(millis, body, handlers, asyncKey) {
+    const scheduler = handlers?.[asyncKey]?.[schedulerOf];
+    return yield new TaskOp(OP_TIMEOUT, scheduler, { millis, body, handlers });
+  }
+  const asyncLock = () => ({ holder: null, waiters: [] });
+  function* asyncAlone(lock, body, handlers, asyncKey) {
+    const scheduler = handlers?.[asyncKey]?.[schedulerOf];
+    if (scheduler === undefined) panic("tasks cannot run under a handler for `Async` alone");
+    const task = currentTask;
+    if (scheduler !== REAL && (task === null || task.scheduler !== scheduler)) {
+      panic("tasks cannot run under a handler for `Async` alone");
+    }
+    if (task !== null && lock.holder === task) panic("this task already holds the lock");
+    try {
+      yield new TaskOp(OP_LOCK, scheduler === REAL ? (task?.scheduler ?? REAL) : scheduler, { lock });
+      return yield* call(body, handlers);
+    } finally {
+      const holder = currentTask;
+      if (holder !== null && lock.holder === holder) releaseLock(lock);
+    }
+  }
+
+  Object.assign(system, {
+    Async: {
+      sleep: waiting(function* (millis) {
+        yield new Wait(millis, REAL);
+      }),
+      [schedulerOf]: REAL,
+    },
+  });
+  Object.assign(exported, {
+    async_scope: asyncScope,
+    async_spawn: asyncSpawn,
+    async_wait: asyncWait,
+    async_check: asyncCheck,
+    async_timeout: asyncTimeout,
+    async_lock: asyncLock,
+    async_alone: asyncAlone,
+
+    // Runs a `main` that waits with `Async`, keeping the program alive via `setTimeout`.
+    startWaiting: (main, values) => {
+      hasPanicked = false;
+      watchEnd();
+      const owner = {};
+      const fail = (text) => ({
+        raise: (error) => {
+          throw new Stop(owner, { error: text(error) });
+        },
+        format: (error) => text(error),
+        [lasting]: true,
+      });
+      let running;
+      isRunning = true;
+      try {
+        values();
+        running = main(fail);
+      } catch (error) {
+        const outcome = catchOutcome(error, owner);
+        isRunning = false;
+        if (outcome === undefined) {
+          printRest();
+          throw error;
+        }
+        report(outcome);
+        return;
+      }
+      isRunning = false;
+      const step = (input, isThrow = false, isReturn = false) => {
+        if (hasPanicked) return;
+        isRunning = true;
+        let outcome;
+        let handoff;
+        try {
+          const next = isReturn
+            ? running.return()
+            : isThrow
+              ? running.throw(input)
+              : running.next(input);
+          if (!next.done) {
+            if (next.value instanceof Wait) {
+              cancelWait = sleepCancelable(next.value.millis, () => step());
+              return;
+            }
+            if (next.value instanceof PromiseWait) {
+              const wait = next.value;
+              let active = true;
+              const foreign = foreignWait(wait, true);
+              const stop = () => {
+                if (!active) return;
+                active = false;
+                foreignWaits.delete(foreign);
+                if (wait.cancel !== undefined) wait.cancel();
+              };
+              cancelWait = stop;
+              wait.promise.then(
+                (value) => {
+                  if (!active) return;
+                  active = false;
+                  foreignWaits.delete(foreign);
+                  cancelWait = () => {};
+                  step(value);
+                },
+                (error) => {
+                  if (!active) return;
+                  active = false;
+                  foreignWaits.delete(foreign);
+                  cancelWait = () => {};
+                  step(error, true);
+                },
+              );
+              return;
+            }
+            if (next.value instanceof TaskOp) {
+              handoff = next.value;
+            } else {
+              panic("the program waited for something unknown");
+            }
+          }
+        } catch (error) {
+          outcome = catchOutcome(error, owner);
+          if (outcome === undefined) {
+            printRest();
+            throw error;
+          }
+        } finally {
+          isRunning = false;
+        }
+        if (handoff !== undefined) {
+          runRealScheduler(running, handoff, owner);
+          return;
+        }
+        report(outcome);
+      };
+      let unwinding = false;
+      stopCurrentMain = () => {
+        if (unwinding) return;
+        unwinding = true;
+        const cancel = cancelWait;
+        cancelWait = () => {};
+        cancel();
+        step(undefined, false, true);
+      };
+      installStopSignals();
+      step();
+    },
+  });
+
+  // part: simulate needs: core, generators, tasks
   const advanceSimClock = (scheduler) => {
     const earliest = heapPeek(scheduler.timers);
     if (earliest === undefined) return false;
@@ -1646,6 +2249,12 @@ const $ = (() => {
     return scheduler.outcome.value;
   }
 
+  Object.assign(exported, {
+    async_simulate: asyncSimulate,
+    async_simulateWaiting: asyncSimulateWaiting,
+  });
+
+  // part: catching needs: core
   // The message of the panic that ended `body`, as `Some`, or `None` if `body` came to its end. The
   // panic has passed everything inside of `body` as it passes a program, so no `defer` expression
   // of it has run. A test goes on afterwards, so the program is not "panicked" any more (MOD-30). A
@@ -1675,192 +2284,12 @@ const $ = (() => {
     return { tag: "None" };
   }
 
-  // Starts the real-time task scheduler when `main` executes its first task operation.
-  const runRealScheduler = (running, firstOp, owner) => {
-    const scheduler = createScheduler(false);
-    const root = createTask(scheduler, running, null);
-    root.started = true;
-    root.state = "running";
-    scheduler.rootTask = root;
-    let pumping = false;
-    let reported = false;
-    const finish = () => {
-      if (reported) return;
-      reported = true;
-      stopCurrentMain = () => {};
-      if (scheduler.outcome.kind === "ok") {
-        report(undefined);
-        return;
-      }
-      const { error, isPanic } = scheduler.outcome;
-      hasPanicked = isPanic;
-      const outcome = catchOutcome(error, owner);
-      if (outcome === undefined) {
-        printRest();
-        throw error;
-      }
-      report(outcome);
-    };
-    cancelWait = () => {
-      reported = true;
-      for (const stop of [...scheduler.stops]) stop();
-      abortAllStreams();
-      closeOpenFiles();
-      closeOpenNet();
-      closeOpenHttp();
-      stopInput();
-    };
-    let pump = (initial = undefined) => {
-      if (pumping || reported) return;
-      pumping = true;
-      isRunning = true;
-      let steps = 0;
-      try {
-        let next = initial;
-        while (!scheduler.done) {
-          if (next === undefined) {
-            const waiting = scheduler.activeTimers > 0 || scheduler.activePromises > 0;
-            if (steps >= 256 && waiting) {
-              const pending = popFront(scheduler.ready);
-              if (pending !== undefined) {
-                pushFront(scheduler.ready, pending);
-                globalThis.setTimeout(() => pump(), 0);
-                return;
-              }
-              break;
-            }
-            next = popFront(scheduler.ready);
-            if (next === undefined) break;
-          }
-          const task = next;
-          next = undefined;
-          if (task.state !== "ready") continue;
-          steps += 1;
-          const forwarded = stepTask(scheduler, task);
-          if (forwarded !== null) {
-            panic("the program waited for something unknown");
-          }
-        }
-        if (scheduler.done) {
-          finish();
-        } else if (scheduler.activeTimers === 0 && scheduler.activePromises === 0) {
-          hasPanicked = true;
-          reported = true;
-          report({
-            panic: "the program cannot go on: every task is waiting for another that will never end",
-          });
-        }
-      } finally {
-        isRunning = false;
-        pumping = false;
-      }
-    };
-    scheduler.onTimer = () => pump();
-    stopCurrentMain = () => {
-      if (scheduler.done) return;
-      cancelTask(scheduler, root);
-      pump();
-    };
-    isRunning = true;
-    let first;
-    try {
-      first = handleRequest(scheduler, root, firstOp);
-    } catch (error) {
-      isRunning = false;
-      const outcome = catchOutcome(error, owner);
-      if (outcome === undefined) throw error;
-      report(outcome);
-      return;
-    }
-    isRunning = false;
-    pump(first ?? undefined);
-  };
+  Object.assign(exported, {
+    catch_panic: catchPanic,
+    catch_panic_waiting: catchPanicWaiting,
+  });
 
-  function* asyncScope(body, handlers, asyncKey) {
-    const scheduler = handlers?.[asyncKey]?.[schedulerOf];
-    return yield new TaskOp(OP_SCOPE, scheduler, { body, handlers });
-  }
-  function* asyncSpawn(scope, fn) {
-    return yield new TaskOp(OP_SPAWN, scope.scheduler, { scope, fn });
-  }
-  function* asyncWait(task) {
-    return yield new TaskOp(OP_WAIT, task.scheduler, { task });
-  }
-  function* asyncCheck(handlers, asyncKey) {
-    const scheduler = handlers?.[asyncKey]?.[schedulerOf];
-    return yield new TaskOp(OP_CHECK, scheduler, undefined);
-  }
-  function* asyncTimeout(millis, body, handlers, asyncKey) {
-    const scheduler = handlers?.[asyncKey]?.[schedulerOf];
-    return yield new TaskOp(OP_TIMEOUT, scheduler, { millis, body, handlers });
-  }
-  const asyncLock = () => ({ holder: null, waiters: [] });
-  function* asyncAlone(lock, body, handlers, asyncKey) {
-    const scheduler = handlers?.[asyncKey]?.[schedulerOf];
-    if (scheduler === undefined) panic("tasks cannot run under a handler for `Async` alone");
-    const task = currentTask;
-    if (scheduler !== REAL && (task === null || task.scheduler !== scheduler)) {
-      panic("tasks cannot run under a handler for `Async` alone");
-    }
-    if (task !== null && lock.holder === task) panic("this task already holds the lock");
-    try {
-      yield new TaskOp(OP_LOCK, scheduler === REAL ? (task?.scheduler ?? REAL) : scheduler, { lock });
-      return yield* call(body, handlers);
-    } finally {
-      const holder = currentTask;
-      if (holder !== null && lock.holder === holder) releaseLock(lock);
-    }
-  }
-
-  // Stops a wait of `main` that a panic in foreign code has ended.
-  let cancelWait = () => {};
-
-  // What happens with a panic in a function that foreign code calls later, or with a failure that
-  // reaches the handler of `main` there (FFI-27). A test run replaces it.
-  let reportLate = (found) => {
-    cancelWait();
-    report(found);
-  };
-
-  // Waits until the timers that foreign code has started are done, so that what they call belongs
-  // to the test that started them. Only Node says which timers there are. What waits for a promise
-  // that is ready, as the code after an `await`, runs before the first look at the timers.
-  // A timer that repeats is never done. After `limit` milliseconds, the timers are stopped, and the
-  // answer is `false`.
-  const { setTimeout: wait, setImmediate: waitShortly = wait } = globalThis;
-  const started = new Set();
-  const timersAreDone = async (limit) => {
-    const waits = () => {
-      const active = globalThis.process?.getActiveResourcesInfo?.() ?? [];
-      return active.includes("Timeout") || active.includes("Immediate");
-    };
-    const end = Date.now() + limit;
-    await new Promise((done) => waitShortly(done));
-    while (waits()) {
-      if (Date.now() > end) {
-        for (const stop of started) stop();
-        started.clear();
-        return false;
-      }
-      await new Promise((done) => wait(done, 1));
-    }
-    started.clear();
-    return true;
-  };
-
-  // Remembers the timers that foreign code starts from now on, and how to stop each.
-  const watchTimers = () => {
-    const kinds = { setTimeout: "clearTimeout", setInterval: "clearInterval" };
-    for (const [start, stop] of Object.entries(kinds)) {
-      const original = globalThis[start];
-      globalThis[start] = (...values) => {
-        const timer = original(...values);
-        started.add(() => globalThis[stop](timer));
-        return timer;
-      };
-    }
-  };
-
+  // part: foreign needs: core, numbers
   // Foreign code that catches a panic does not let the program go on.
   const back = () => {
     if (hasPanicked) panic("foreign code went on after a panic");
@@ -1917,7 +2346,7 @@ const $ = (() => {
   const isText = (value) => typeof value === "string" && value.isWellFormed();
   const either = (names) =>
     names.length < 3 ? names.join(" or ") : `${names.slice(0, -1).join(", ")}, or ${names.at(-1)}`;
-  const foreign = {
+  const shapes = {
     unit: leaf("`Unit`", (value) => (value === undefined ? value : wrongValue)),
     bool: leaf("`Bool`", (value) => (typeof value === "boolean" ? value : wrongValue)),
     f32: leaf("`f32`", (value) => {
@@ -1953,13 +2382,13 @@ const $ = (() => {
       if (currentTask?.scheduler.isSim) {
         panic(`the foreign function \`${border.name}\` waits for a promise, which \`async.simulate\` cannot do`);
       }
-      const promise = callForeign(border, { parameters: border.parameters, result: foreign.any }, run, values, handlers);
+      const promise = callForeign(border, { parameters: border.parameters, result: shapes.any }, run, values, handlers);
       const value = yield new PromiseWait(Promise.resolve(promise), undefined, false, border.name);
       return returned(border, border.result, value, "resolved its promise with");
     },
   };
-  for (const type of Object.keys(integers)) foreign[type] = foreignInteger(type);
-  const resolve = (border, shape) => {
+  for (const type of Object.keys(integers)) shapes[type] = foreignInteger(type);
+  const resolveShape = (border, shape) => {
     while (shape.kind === "defined") shape = border.defined[shape.place];
     return shape;
   };
@@ -1975,7 +2404,7 @@ const $ = (() => {
         value();
         continue;
       }
-      const built = one(resolve(border, shape), value, later);
+      const built = one(resolveShape(border, shape), value, later);
       if (Array.isArray(into)) into[key] = built;
       else Object.defineProperty(into, key, { value: built, enumerable: true, writable: true });
       // The first part is looked at first.
@@ -1984,7 +2413,7 @@ const $ = (() => {
     return answer.value;
   };
   // A value from foreign code. `did` says what foreign code did with it, for the message.
-  const take = (border, shape, value, did) => {
+  const takeValue = (border, shape, value, did) => {
     const wrong = (what) => panic(`the foreign function \`${border.name}\` ${did} a value that is not ${what}`);
     // The objects around the part that is looked at. A value of the program cannot contain itself.
     const around = new Set();
@@ -2060,8 +2489,8 @@ const $ = (() => {
   // go on, and reading a field can run foreign code, which can call the program and catch its panic.
   const returned = (border, shape, value, did) => {
     back();
-    if (shape === foreign.unit) return undefined;
-    const taken = take(border, shape, value, did);
+    if (shape === shapes.unit) return undefined;
+    const taken = takeValue(border, shape, value, did);
     back();
     return taken;
   };
@@ -2093,7 +2522,7 @@ const $ = (() => {
           if (inside === undefined || inside === null) {
             panic(`the foreign function \`${border.name}\` was given \`Some\` of a value that JavaScript cannot tell from \`None\``);
           }
-          return one(resolve(border, shape.inside), inside, later);
+          return one(resolveShape(border, shape.inside), inside, later);
         }
         case "variants": {
           const variant = { tag: value.tag };
@@ -2137,7 +2566,7 @@ const $ = (() => {
   const toForeignFunction = (border, shape, run, passing) =>
     called((...values) => {
       const taken = shape.parameters.map((parameter, position) => {
-        const value = take(border, parameter, values[position], "called a function with");
+        const value = takeValue(border, parameter, values[position], "called a function with");
         back();
         return value;
       });
@@ -2182,40 +2611,15 @@ const $ = (() => {
       },
     });
 
-  // The answers of an operation that can fail (EFF-44).
-  const ok = (value) => ({ tag: "Ok", _0: value });
-  const failed = (tag, ...values) => {
-    const fields = values.map((value, position) => [`_${position}`, value]);
-    return { tag: "Err", _0: { tag, ...Object.fromEntries(fields) } };
-  };
+  Object.assign(exported, {
+    back,
+    called,
+    foreign: shapes,
+  });
 
-  // Bytes from the secure source of the system, which gives at most 65536 at once.
-  const randomBytes = (count) => {
-    const bytes = [];
-    while (bytes.length < count) {
-      const part = new Uint8Array(Math.min(count - bytes.length, 65536));
-      bytes.push(...crypto.getRandomValues(part));
-    }
-    return bytes;
-  };
-
-  // The standard output. Only Node can write text without a line end, so elsewhere such text
-  // waits for the next line end, or for the end of the program.
-  const output = { waiting: "" };
-  const print = (text) => {
-    if (globalThis.process?.stdout === undefined) output.waiting += text;
-    else process.stdout.write(text);
-  };
-  const printLine = (text) => {
-    console.log(output.waiting + text);
-    output.waiting = "";
-  };
-  const printRest = () => {
-    if (output.waiting !== "") printLine("");
-  };
-
+  // part: console needs: core
   // The standard input, which only Node has. `bytes` were read, and not used yet.
-  const input = { bytes: new Uint8Array(0), isDone: false };
+  const inputBytes = { bytes: new Uint8Array(0), isDone: false };
   const readMore = () => {
     const files = globalThis.process?.getBuiltinModule?.("node:fs");
     const part = new Uint8Array(65536);
@@ -2231,33 +2635,38 @@ const $ = (() => {
         Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
       }
     }
-    if (count === 0) input.isDone = true;
-    const all = new Uint8Array(input.bytes.length + count);
-    all.set(input.bytes);
-    all.set(part.subarray(0, count), input.bytes.length);
-    input.bytes = all;
+    if (count === 0) inputBytes.isDone = true;
+    const all = new Uint8Array(inputBytes.bytes.length + count);
+    all.set(inputBytes.bytes);
+    all.set(part.subarray(0, count), inputBytes.bytes.length);
+    inputBytes.bytes = all;
   };
   // Takes the first `count` bytes as text. What is not UTF-8 becomes U+FFFD.
   const takeText = (count) => {
-    const text = new TextDecoder().decode(input.bytes.subarray(0, count));
-    input.bytes = input.bytes.subarray(count);
+    const text = new TextDecoder().decode(inputBytes.bytes.subarray(0, count));
+    inputBytes.bytes = inputBytes.bytes.subarray(count);
     return text;
   };
   const readLine = () => {
-    let end = input.bytes.indexOf(10);
-    while (end < 0 && !input.isDone) {
-      const from = input.bytes.length;
+    let end = inputBytes.bytes.indexOf(10);
+    while (end < 0 && !inputBytes.isDone) {
+      const from = inputBytes.bytes.length;
       readMore();
-      end = input.bytes.indexOf(10, from);
+      end = inputBytes.bytes.indexOf(10, from);
     }
-    if (end < 0 && input.bytes.length === 0) return { tag: "None" };
-    const line = end < 0 ? takeText(input.bytes.length) : takeText(end + 1).slice(0, -1);
+    if (end < 0 && inputBytes.bytes.length === 0) return { tag: "None" };
+    const line = end < 0 ? takeText(inputBytes.bytes.length) : takeText(end + 1).slice(0, -1);
     return { tag: "Some", _0: line.endsWith("\r") && end >= 0 ? line.slice(0, -1) : line };
   };
   const readAll = () => {
-    while (!input.isDone) readMore();
-    return takeText(input.bytes.length);
+    while (!inputBytes.isDone) readMore();
+    return takeText(inputBytes.bytes.length);
   };
+  Object.assign(system, {
+    Console: { print, print_line: printLine, read_line: readLine, read_all: readAll },
+  });
+
+  // part: input needs: console, core
   // Waiting for input on the stream of the system, without blocking the processor.
   let inputFailure = undefined;
   const inputSource = {
@@ -2274,21 +2683,21 @@ const $ = (() => {
   };
   const appendInput = (chunk) => {
     const part = chunk instanceof Uint8Array ? chunk : Uint8Array.from(chunk);
-    const all = new Uint8Array(input.bytes.length + part.length);
-    all.set(input.bytes);
-    all.set(part, input.bytes.length);
-    input.bytes = all;
+    const all = new Uint8Array(inputBytes.bytes.length + part.length);
+    all.set(inputBytes.bytes);
+    all.set(part, inputBytes.bytes.length);
+    inputBytes.bytes = all;
   };
   const startInput = () => {
     if (inputSource.started) return;
     const stdin = globalThis.process?.stdin;
     if (stdin === undefined) {
-      input.isDone = true;
+      inputBytes.isDone = true;
       return;
     }
     inputSource.started = true;
     if (stdin.readableEnded) {
-      input.isDone = true;
+      inputBytes.isDone = true;
       return;
     }
     inputSource.onData = (chunk) => {
@@ -2296,12 +2705,12 @@ const $ = (() => {
       wakeInput();
     };
     inputSource.onEnd = () => {
-      input.isDone = true;
+      inputBytes.isDone = true;
       wakeInput();
     };
     inputSource.onError = (error) => {
       inputFailure = error;
-      input.isDone = true;
+      inputBytes.isDone = true;
       wakeInput();
     };
     stdin.on("data", inputSource.onData);
@@ -2326,8 +2735,8 @@ const $ = (() => {
   };
   const waitInput = () => new Promise((resolve) => inputSource.waiters.push(resolve));
   const lineText = (end) => {
-    if (end < 0 && input.bytes.length === 0) return { tag: "None" };
-    const line = end < 0 ? takeText(input.bytes.length) : takeText(end + 1).slice(0, -1);
+    if (end < 0 && inputBytes.bytes.length === 0) return { tag: "None" };
+    const line = end < 0 ? takeText(inputBytes.bytes.length) : takeText(end + 1).slice(0, -1);
     return {
       tag: "Some",
       _0: line.endsWith("\r") && end >= 0 ? line.slice(0, -1) : line,
@@ -2335,23 +2744,23 @@ const $ = (() => {
   };
   const readLineWaiting = waiting(function* () {
     while (true) {
-      const end = input.bytes.indexOf(10);
+      const end = inputBytes.bytes.indexOf(10);
       if (end >= 0) return lineText(end);
       if (inputFailure !== undefined) throw inputFailure;
-      if (input.isDone) return lineText(-1);
+      if (inputBytes.isDone) return lineText(-1);
       startInput();
-      if (input.isDone || inputFailure !== undefined) continue;
+      if (inputBytes.isDone || inputFailure !== undefined) continue;
       yield new PromiseWait(waitInput());
     }
   });
   const readAllWaiting = waiting(function* () {
     startInput();
-    while (!input.isDone) {
+    while (!inputBytes.isDone) {
       if (inputFailure !== undefined) throw inputFailure;
       yield new PromiseWait(waitInput());
     }
     if (inputFailure !== undefined) throw inputFailure;
-    return takeText(input.bytes.length);
+    return takeText(inputBytes.bytes.length);
   });
   const systemConsoleWaiting = {
     print,
@@ -2360,6 +2769,13 @@ const $ = (() => {
     read_all: readAllWaiting,
   };
 
+  Object.assign(systemWaiting, {
+    Console: systemConsoleWaiting,
+  });
+  systemConsoleWaiting[blocking] = system.Console;
+  closers.push(stopInput);
+
+  // part: files needs: core, text
   // The file system, which only Node has. An open file has a number, which is never used again,
   // so that a closed file is always noticed. `bytes` were read for `read_line`, and not used yet.
   // `position` is where the system reads or writes next, and `undefined` if it writes at the end.
@@ -2703,10 +3119,23 @@ const $ = (() => {
     remove: removeWaiting,
   };
 
+  Object.assign(system, {
+    Files: systemFiles,
+  });
+  Object.assign(systemWaiting, {
+    Files: systemFilesWaiting,
+  });
+  systemFilesWaiting[blocking] = system.Files;
+  closers.push(closeOpenFiles);
+
+  // part: http needs: core
   // The web client, which uses the `fetch` of the platform. A stream is a request whose answer is
   // read in parts. An open stream has a number, which is never used again, like a file.
   const openStreams = new Map();
   let lastStream = 0;
+  // The requests of servers that wait for an answer, by number. A request in parts has a stream
+  // with the same number for its body.
+  const openAsked = new Map();
   const httpError = (url, problem) => ({ tag: "Err", _0: { url, problem } });
   const systemMessage = (error) => {
     const cause = error?.cause;
@@ -2853,7 +3282,7 @@ const $ = (() => {
     if (count === 0) return ok([]);
     if (state.buffered.length > 0) return takeBuffered(state, count);
     if (state.ended) return ok([]);
-    if (state.reader === null && state.lazy !== undefined) state.reader = bodyReader(state.lazy);
+    if (state.reader === null && state.lazy !== undefined) state.reader = state.lazy();
     while (true) {
       let step;
       try {
@@ -2879,12 +3308,50 @@ const $ = (() => {
     openStreams.delete(stream.number);
     stopStream(state);
   };
+  const systemHttp = {
+    open: openStream,
+    read: readStream,
+    close: closeStream,
+  };
+  Object.assign(system, {
+    Http: systemHttp,
+  });
+  closers.push(abortAllStreams);
+  taskClosers.push(abortTaskStreams);
+
+  // part: addresses
+  const netMessage = (error) => {
+    if (typeof error?.message === "string" && error.message !== "") return error.message;
+    return "the network operation failed";
+  };
+  const netAddressText = (host, port) =>
+    host.includes(":") ? `[${host}]:${port}` : `${host}:${port}`;
+  const parseNetAddress = (text) => {
+    let host;
+    let port;
+    if (text.startsWith("[")) {
+      const end = text.indexOf("]");
+      if (end < 0 || text[end + 1] !== ":") return null;
+      host = text.slice(1, end);
+      port = text.slice(end + 2);
+    } else {
+      const colon = text.indexOf(":");
+      if (colon <= 0 || text.indexOf(":", colon + 1) >= 0) return null;
+      host = text.slice(0, colon);
+      port = text.slice(colon + 1);
+    }
+    if (host === "" || !/^[0-9]+$/.test(port)) return null;
+    const value = Number(port);
+    if (!Number.isSafeInteger(value) || value < 0 || value > 65535) return null;
+    return { host, port: value };
+  };
+
+  // part: server needs: addresses, core, http, tasks
   // The web server, which only Node has. A server keeps requests that arrive while nobody waits
   // for them, in order. Each request body is read whole, at most 16 MB; a larger one is answered
   // with 413 without reaching the program.
   const MAX_REQUEST_BODY = 16 * 1024 * 1024;
   const openServers = new Map();
-  const openAsked = new Map();
   // Whether a request of a server in parts has a body that has not all come, which an answer then
   // leaves unread: the connection closes after the answer instead of reading the rest.
   const bodyIsLeft = (entry) => entry.parts && !entry.bodyEnded && !entry.req.complete;
@@ -2992,8 +3459,6 @@ const $ = (() => {
   const closeOpenHttp = () => {
     for (const server of [...openServers.values()]) stopServerState(server);
     openServers.clear();
-    for (const writer of [...openWriters.values()]) breakWriter(writer);
-    openWriters.clear();
   };
   const requestArrived = (server, req, res) => {
     req.on("error", () => {});
@@ -3273,11 +3738,6 @@ const $ = (() => {
     if (server === undefined || server.closed) panic("the server was stopped");
     stopServerState(server);
   };
-  const systemHttp = {
-    open: openStream,
-    read: readStream,
-    close: closeStream,
-  };
   const systemHttpServer = {
     listen: listenHttp,
     next: nextHttp,
@@ -3285,18 +3745,7 @@ const $ = (() => {
     stop: stopHttp,
   };
 
-  // Bodies in parts (PRG-19). The body of a request of a server in parts is a stream with the
-  // number of the request, which `Http.read` reads one chunk of Node at a time, so a program that
-  // reads slowly makes the client wait. A writer sends a body: for a server, `res.write` takes the
-  // bytes and says when its buffer is full, and `write` then waits for `drain`; for the client,
-  // `fetch` pulls from a `ReadableStream` that holds at most one part, and `write` waits until it
-  // was pulled.
-  const openWriters = new Map();
-  let lastWriter = 0;
   const NONE = { tag: "None" };
-  const closedProblem = (message) => ({ tag: "Closed", _0: message });
-  const clientGone = (writer) => httpError(writer.url, closedProblem("the client went away"));
-  const isNode = () => typeof globalThis.process?.versions?.node === "string";
   // The request functions that run, by their task.
   const runningRequests = new WeakMap();
   const requestOfTask = () => {
@@ -3373,7 +3822,7 @@ const $ = (() => {
       isBody: true,
       controller: null,
       reader: null,
-      lazy: entry,
+      lazy: () => bodyReader(entry),
       status: 0,
       headers: entry.request.headers,
       url: entry.request.url,
@@ -3389,6 +3838,98 @@ const $ = (() => {
     openStreams.delete(number);
     stopStream(state);
   };
+  // A failure that a request function of a web server raised, caught before its outer handler.
+  class HttpFailure {
+    constructor(error, original) {
+      this.error = error;
+      this.original = original;
+    }
+  }
+
+  // Calls a request function of a web server, which gives `Err` with the text of its own failure.
+  // That failure, or another one, gives a 500 answer and the server goes on; a panic goes on as
+  // every panic does. While it runs, the task knows its request (PRG-19), and gives `None` when
+  // the function answered in parts.
+  function* httpCallHandler(asked, handler, handlers) {
+    const request = asked.request;
+    const running = { asked, answered: false };
+    const task = currentTask;
+    const waitingAsked = openAsked.get(asked.number);
+    const entry = waitingAsked?.entry.request === request ? waitingAsked.entry : null;
+    if (task !== null) runningRequests.set(task, running);
+    if (entry !== null) entry.task = task;
+    try {
+      const response = yield* callRequestFunction(request, handler, handlers);
+      return running.answered ? NONE : { tag: "Some", _0: response };
+    } finally {
+      if (entry !== null) entry.task = null;
+      if (task !== null) runningRequests.delete(task);
+      endBody(asked.number);
+    }
+  }
+  const httpAsked = () => {
+    const running = requestOfTask();
+    return running === null ? NONE : { tag: "Some", _0: running.asked };
+  };
+  const httpAnswering = () => {
+    const running = requestOfTask();
+    if (running === null || running.answered) return NONE;
+    running.answered = true;
+    return { tag: "Some", _0: running.asked };
+  };
+  function* callRequestFunction(request, handler, handlers) {
+    const wrapped = { ...handlers };
+    for (const key of Object.keys(handlers)) {
+      if (key === "Fail" || key.startsWith("Fail[")) {
+        const original = handlers[key];
+        wrapped[key] = {
+          raise: (error) => {
+            throw new HttpFailure(error, original);
+          },
+        };
+      }
+    }
+    const failed = (text) => {
+      if (!isTesting) console.error(`error: ${text}`);
+      return { status: 500, headers: [], body: [] };
+    };
+    try {
+      const result = yield* call(handler, request, wrapped);
+      return result.tag === "Ok" ? result._0 : failed(result._0);
+    } catch (error) {
+      if (error instanceof HttpFailure) {
+        const original = error.original;
+        return failed(
+          typeof original?.format === "function"
+            ? original.format(error.error)
+            : `a request failed: ${request.url}`,
+        );
+      }
+      throw error;
+    }
+  }
+  Object.assign(system, {
+    HttpServer: systemHttpServer,
+  });
+  closers.push(closeOpenHttp);
+  Object.assign(exported, {
+    http_call_handler: httpCallHandler,
+    http_asked: httpAsked,
+    http_answering: httpAnswering,
+  });
+
+  // part: parts needs: core, http, server
+  // Bodies in parts (PRG-19). The body of a request of a server in parts is a stream with the
+  // number of the request, which `Http.read` reads one chunk of Node at a time, so a program that
+  // reads slowly makes the client wait. A writer sends a body: for a server, `res.write` takes the
+  // bytes and says when its buffer is full, and `write` then waits for `drain`; for the client,
+  // `fetch` pulls from a `ReadableStream` that holds at most one part, and `write` waits until it
+  // was pulled.
+  const openWriters = new Map();
+  let lastWriter = 0;
+  const closedProblem = (message) => ({ tag: "Closed", _0: message });
+  const clientGone = (writer) => httpError(writer.url, closedProblem("the client went away"));
+  const isNode = () => typeof globalThis.process?.versions?.node === "string";
   const listenParts = waiting(function* (address) {
     return yield* listenServer(address, true);
   });
@@ -3609,6 +4150,16 @@ const $ = (() => {
     stop: stopParts,
   };
 
+  const closeOpenWriters = () => {
+    for (const writer of [...openWriters.values()]) breakWriter(writer);
+    openWriters.clear();
+  };
+  Object.assign(system, {
+    HttpParts: systemHttpParts,
+  });
+  closers.push(closeOpenWriters);
+
+  // part: net needs: addresses, core
   // The network, which only Node has. A listener keeps connections that arrive while nobody waits
   // for them, in order. A connection keeps bytes that arrived in parts until they are read. Numbers
   // are never used again, like files.
@@ -3618,32 +4169,7 @@ const $ = (() => {
   let lastConnection = 0;
   const netError = (address, problem) => ({ tag: "Err", _0: { address, problem } });
   const netClosed = (address) => netError(address, { tag: "Closed" });
-  const netMessage = (error) => {
-    if (typeof error?.message === "string" && error.message !== "") return error.message;
-    return "the network operation failed";
-  };
   const netModule = () => globalThis.process?.getBuiltinModule?.("node:net");
-  const netAddressText = (host, port) =>
-    host.includes(":") ? `[${host}]:${port}` : `${host}:${port}`;
-  const parseNetAddress = (text) => {
-    let host;
-    let port;
-    if (text.startsWith("[")) {
-      const end = text.indexOf("]");
-      if (end < 0 || text[end + 1] !== ":") return null;
-      host = text.slice(1, end);
-      port = text.slice(end + 2);
-    } else {
-      const colon = text.indexOf(":");
-      if (colon <= 0 || text.indexOf(":", colon + 1) >= 0) return null;
-      host = text.slice(0, colon);
-      port = text.slice(colon + 1);
-    }
-    if (host === "" || !/^[0-9]+$/.test(port)) return null;
-    const value = Number(port);
-    if (!Number.isSafeInteger(value) || value < 0 || value > 65535) return null;
-    return { host, port: value };
-  };
   const netProblemOf = (error) => {
     const code = error?.code;
     if (code === "EADDRINUSE") return { tag: "InUse" };
@@ -3989,482 +4515,52 @@ const $ = (() => {
     stop: stopNet,
   };
 
-  // The handlers for the effects of the system. A browser has no arguments and no environment.
-  const system = {
-    // An `i64` is a BigInt.
-    Clock: { now: () => BigInt(Date.now()) },
-    Console: { print, print_line: printLine, read_line: readLine, read_all: readAll },
-    Random: { bytes: randomBytes },
-    Files: systemFiles,
+  Object.assign(system, {
     Net: systemNet,
-    Http: systemHttp,
-    HttpServer: systemHttpServer,
-    HttpParts: systemHttpParts,
-    Env: {
-      args: () => (globalThis.process?.argv ?? []).slice(2),
-      var: (name) => {
-        const value = globalThis.process?.env[name];
-        return value === undefined ? failed("Missing", name) : ok(value);
-      },
-    },
-    Async: {
-      sleep: waiting(function* (millis) {
-        yield new Wait(millis, REAL);
-      }),
-      [schedulerOf]: REAL,
-    },
-    IO: {},
-  };
-  for (const handler of Object.values(system)) handler[lasting] = true;
-  for (const handler of [systemConsoleWaiting, systemFilesWaiting]) handler[lasting] = true;
-  systemConsoleWaiting[blocking] = system.Console;
-  systemFilesWaiting[blocking] = system.Files;
+  });
+  closers.push(closeOpenNet);
 
-  // A failure that a request function of a web server raised, caught before its outer handler.
-  class HttpFailure {
-    constructor(error, original) {
-      this.error = error;
-      this.original = original;
-    }
-  }
-
-  // Calls a request function of a web server, which gives `Err` with the text of its own failure.
-  // That failure, or another one, gives a 500 answer and the server goes on; a panic goes on as
-  // every panic does. While it runs, the task knows its request (PRG-19), and gives `None` when
-  // the function answered in parts.
-  function* httpCallHandler(asked, handler, handlers) {
-    const request = asked.request;
-    const running = { asked, answered: false };
-    const task = currentTask;
-    const waitingAsked = openAsked.get(asked.number);
-    const entry = waitingAsked?.entry.request === request ? waitingAsked.entry : null;
-    if (task !== null) runningRequests.set(task, running);
-    if (entry !== null) entry.task = task;
-    try {
-      const response = yield* callRequestFunction(request, handler, handlers);
-      return running.answered ? NONE : { tag: "Some", _0: response };
-    } finally {
-      if (entry !== null) entry.task = null;
-      if (task !== null) runningRequests.delete(task);
-      endBody(asked.number);
-    }
-  }
-  const httpAsked = () => {
-    const running = requestOfTask();
-    return running === null ? NONE : { tag: "Some", _0: running.asked };
-  };
-  const httpAnswering = () => {
-    const running = requestOfTask();
-    if (running === null || running.answered) return NONE;
-    running.answered = true;
-    return { tag: "Some", _0: running.asked };
-  };
-  function* callRequestFunction(request, handler, handlers) {
-    const wrapped = { ...handlers };
-    for (const key of Object.keys(handlers)) {
-      if (key === "Fail" || key.startsWith("Fail[")) {
-        const original = handlers[key];
-        wrapped[key] = {
-          raise: (error) => {
-            throw new HttpFailure(error, original);
-          },
-        };
-      }
-    }
-    const failed = (text) => {
-      if (!isTesting) console.error(`error: ${text}`);
-      return { status: 500, headers: [], body: [] };
+  // part: tests needs: core
+  // Waits until the timers that foreign code has started are done, so that what they call belongs
+  // to the test that started them. Only Node says which timers there are. What waits for a promise
+  // that is ready, as the code after an `await`, runs before the first look at the timers.
+  // A timer that repeats is never done. After `limit` milliseconds, the timers are stopped, and the
+  // answer is `false`.
+  const { setTimeout: waitTimer, setImmediate: waitShortly = waitTimer } = globalThis;
+  const startedTimers = new Set();
+  const timersAreDone = async (limit) => {
+    const waits = () => {
+      const active = globalThis.process?.getActiveResourcesInfo?.() ?? [];
+      return active.includes("Timeout") || active.includes("Immediate");
     };
-    try {
-      const result = yield* call(handler, request, wrapped);
-      return result.tag === "Ok" ? result._0 : failed(result._0);
-    } catch (error) {
-      if (error instanceof HttpFailure) {
-        const original = error.original;
-        return failed(
-          typeof original?.format === "function"
-            ? original.format(error.error)
-            : `a request failed: ${request.url}`,
-        );
+    const end = Date.now() + limit;
+    await new Promise((done) => waitShortly(done));
+    while (waits()) {
+      if (Date.now() > end) {
+        for (const stop of startedTimers) stop();
+        startedTimers.clear();
+        return false;
       }
-      throw error;
+      await new Promise((done) => waitTimer(done, 1));
     }
-  }
+    startedTimers.clear();
+    return true;
+  };
 
-  return {
-    panic,
-    back,
-    called,
-    foreign,
-    i8: integer("i8", -128, 127),
-    i16: integer("i16", -32768, 32767),
-    i32: integer("i32", -2147483648, 2147483647),
-    i64: integer("i64", -9223372036854775808n, 9223372036854775807n),
-    u8: integer("u8", 0, 255),
-    u16: integer("u16", 0, 65535),
-    u32: integer("u32", 0, 4294967295),
-    u64: integer("u64", 0n, 18446744073709551615n),
-    usize: integer("usize", 0, Number.MAX_SAFE_INTEGER),
-
-    // A list consists of the variants of `List` in the prelude.
-    list: (elements, rest = { tag: "Empty" }) =>
-      elements.reduceRight((rest, first) => ({ tag: "Link", _0: first, _1: rest }), rest),
-
-    array_length: (array) => array.length,
-    array_element: (array, position, place) => array[inside(array, position, place)],
-    array_with: (array, position, value, place) => array.with(inside(array, position, place), value),
-    array_concat: (array, others) => array.concat(others),
-    array_grow: (array, element) => {
-      array.push(element);
-      return array;
-    },
-    array_push: (array, element) => {
-      const copy = array.slice();
-      copy.push(element);
-      return copy;
-    },
-    array_reverse: (array) => array.slice().reverse(),
-    array_slice: (array, from, to) => array.slice(from, to),
-    array_take: (array, count) => array.slice(0, count),
-    array_share: (array) => {
-      owned.delete(array);
-      return array;
-    },
-    array_push_owned: (array, element) => {
-      if (!owned.has(array)) return owning([...array, element]);
-      array.push(element);
-      return array;
-    },
-    array_with_owned: (array, position, value, place) => {
-      const at = inside(array, position, place);
-      if (!owned.has(array)) return owning(array.with(at, value));
-      array[at] = value;
-      return array;
-    },
-    array_concat_owned: (array, others) => {
-      if (!owned.has(array)) return owning(array.concat(others));
-      for (const element of others) array.push(element);
-      return array;
-    },
-    array_take_owned: (array, count) => {
-      if (!owned.has(array)) return owning(array.slice(0, count));
-      if (count < array.length) array.length = count;
-      return array;
-    },
-    array_push_held: (outer, array, element) => {
-      if (!isHeld(array, outer)) return holding([...array, element], outer);
-      array.push(element);
-      return array;
-    },
-    array_with_held: (outer, array, position, value, place) => {
-      const at = inside(array, position, place);
-      if (!isHeld(array, outer)) return holding(array.with(at, value), outer);
-      array[at] = value;
-      return array;
-    },
-    array_concat_held: (outer, array, others) => {
-      if (!isHeld(array, outer)) return holding(array.concat(others), outer);
-      for (const element of others) array.push(element);
-      return array;
-    },
-    array_release: (array) => {
-      held.delete(array);
-      return array;
-    },
-    array_sort_by: (array, compare) =>
-      array.slice().sort((left, right) => {
-        const order = compare(left, right).tag;
-        return order === "Less" ? -1 : order === "Greater" ? 1 : 0;
-      }),
-    array_from_list: (list) => {
-      const array = [];
-      for (let rest = list; rest.tag === "Link"; rest = rest._1) array.push(rest._0);
-      return array;
-    },
-
-    quote,
-    quote_character: (value) => `'${value === '"' ? value : value === "'" ? "\\'" : quote(value).slice(1, -1)}'`,
-    char_code: (character) => character.codePointAt(0),
-    char_from_code: (code) =>
-      code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff)
-        ? { tag: "None" }
-        : { tag: "Some", _0: String.fromCodePoint(code) },
-    byte_length: (text) => new TextEncoder().encode(text).length,
-    text_chars: (text) => Array.from(text),
-    text_from_chars: (characters) => characters.join(""),
-    text_bytes: (text) => Array.from(new TextEncoder().encode(text)),
-    text_from_bytes: (bytes) => {
-      try {
-        const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
-        return { tag: "Some", _0: text.decode(Uint8Array.from(bytes)) };
-      } catch {
-        return { tag: "None" };
-      }
-    },
-    // Text is well-formed UTF-16 here, so a part is found only at whole characters.
-    text_contains: (text, part) => text.includes(part),
-    text_starts_with: (text, start) => text.startsWith(start),
-    text_ends_with: (text, end) => text.endsWith(end),
-    text_split: (text, separator) => text.split(separator),
-    text_split_first: (text, separator) => {
-      const at = text.indexOf(separator);
-      return at < 0 ? [text] : [text.slice(0, at), text.slice(at + separator.length)];
-    },
-    text_lines: (text) => {
-      const pieces = text.split("\n");
-      const last = pieces.pop();
-      const lines = pieces.map((line) => (line.endsWith("\r") ? line.slice(0, -1) : line));
-      if (last !== "") lines.push(last);
-      return lines;
-    },
-    // `trimStart` and `trimEnd` of JavaScript remove more kinds of space.
-    text_trim_start: (text) => {
-      let start = 0;
-      while (start < text.length && " \t\n\r".includes(text[start])) start += 1;
-      return text.slice(start);
-    },
-    text_trim_end: (text) => {
-      let end = text.length;
-      while (end > 0 && " \t\n\r".includes(text[end - 1])) end -= 1;
-      return text.slice(0, end);
-    },
-    // A function, because `$&` in a text would stand for what was found.
-    text_replace: (text, part, replacement) => text.replaceAll(part, () => replacement),
-    text_join: (separator, parts) => {
-      let length = separator.length * Math.max(parts.length - 1, 0);
-      for (const part of parts) length += part.length;
-      sized(length);
-      return parts.join(separator);
-    },
-    text_repeat: (text, count) => {
-      sized(text.length * count);
-      return text.repeat(count);
-    },
-    text_reverse: (text) => Array.from(text).reverse().join(""),
-    text_to_upper: (text) => text.toUpperCase(),
-    text_to_lower: (text) => text.toLowerCase(),
-    text_char_count: (text) => textCount(text),
-    text_take: (text, count) => text.slice(0, textPosition(text, 0, count)),
-    text_skip: (text, count) => text.slice(textPosition(text, 0, count)),
-    text_pad_start: (text, count, fill) => {
-      const length = textCount(text);
-      if (length >= count) return text;
-      sized(text.length + fill.length * (count - length));
-      return fill.repeat(count - length) + text;
-    },
-    text_pad_end: (text, count, fill) => {
-      const length = textCount(text);
-      if (length >= count) return text;
-      sized(text.length + fill.length * (count - length));
-      return text + fill.repeat(count - length);
-    },
-    text_without_start: (text, start) => text.slice(start.length),
-    text_without_end: (text, end) => text.slice(0, text.length - end.length),
-    is_whole_number: (text) => /^-?[0-9]+$/.test(text),
-    is_decimal_number: (text) => /^-?[0-9]+(\.[0-9]+)?([eE][+-]?[0-9]+)?$/.test(text),
-    read_f64: (text) => Number(text),
-    read_f32: readF32,
-    ...readings,
-    ...conversions,
-    ...floats,
-    ...operations,
-    compareText,
-    compareFloats,
-    f32_text: shortText,
-    f64_text: floatText,
-    handle,
-    handleWaiting,
-    cleanUp,
-    cleanUpWaiting,
-    rethrow,
-    waiting,
-    dual,
-    pair,
-    call,
-    partial,
-    drain,
-    resume: (value) => new Resume(value),
-    async_scope: asyncScope,
-    async_spawn: asyncSpawn,
-    async_wait: asyncWait,
-    async_check: asyncCheck,
-    async_timeout: asyncTimeout,
-    async_lock: asyncLock,
-    async_alone: asyncAlone,
-    async_simulate: asyncSimulate,
-    async_simulateWaiting: asyncSimulateWaiting,
-    catch_panic: catchPanic,
-    catch_panic_waiting: catchPanicWaiting,
-    http_call_handler: httpCallHandler,
-    http_asked: httpAsked,
-    http_answering: httpAnswering,
-
-    // `break`, `continue`, and `return` out of a function that only JavaScript needs.
-    leave: (end, value) => {
-      end.value = value;
-      throw end;
-    },
-
-    // `try`. Gives the variants of `Result` in the prelude.
-    attempt: (run) =>
-      handle(
-        (stop) => [{ raise: (error) => stop({ tag: "Err", _0: error }) }],
-        run,
-        (value) => ({ tag: "Ok", _0: value }),
-      ),
-    attemptWaiting: (run) =>
-      handleWaiting(
-        (stop) => [{ raise: (error) => stop({ tag: "Err", _0: error }) }],
-        waiting(run),
-        (value) => ({ tag: "Ok", _0: value }),
-      ),
-
-    // Makes the handlers of a caller findable under `mark`, also after code inside has added its own.
-    mark: (handlers = {}, mark) => {
-      if (mark in handlers) return handlers;
-      const marked = { ...handlers };
-      marked[mark] = marked;
-      return marked;
-    },
-
-    // The text of several effects, in which their order does not matter.
-    row: (effects) => `{${[...new Set(effects)].sort().join(", ")}}`,
-
-    // Taking the remainder away first makes the division exact.
-    divide: (left, right, place) => {
-      checkDivisor(right, place);
-      return (left - (left % right)) / right;
-    },
-    remainder: (left, right, place) => {
-      checkDivisor(right, place);
-      return left % right;
-    },
-
-    system,
-    systemWaiting: { Console: systemConsoleWaiting, Files: systemFilesWaiting },
-
-    // Runs `main`, and gives it a handler for each kind of failure, which needs a function that
-    // writes the failure as text.
-    // `values` calculates the values outside of functions (PRG-04).
-    start: (main, values) => {
-      const found = problem((handler) => {
-        values();
-        return main((text) => ({
-          raise: (error) => handler.raise(text(error)),
-          format: (error) => text(error),
-          [lasting]: true,
-        }));
-      });
-      report(found);
-    },
-
-    // Runs a `main` that waits with `Async`, keeping the program alive via `setTimeout`.
-    startWaiting: (main, values) => {
-      hasPanicked = false;
-      watchEnd();
-      const owner = {};
-      const fail = (text) => ({
-        raise: (error) => {
-          throw new Stop(owner, { error: text(error) });
-        },
-        format: (error) => text(error),
-        [lasting]: true,
-      });
-      let running;
-      isRunning = true;
-      try {
-        values();
-        running = main(fail);
-      } catch (error) {
-        const outcome = catchOutcome(error, owner);
-        isRunning = false;
-        if (outcome === undefined) {
-          printRest();
-          throw error;
-        }
-        report(outcome);
-        return;
-      }
-      isRunning = false;
-      const step = (input, isThrow = false, isReturn = false) => {
-        if (hasPanicked) return;
-        isRunning = true;
-        let outcome;
-        let handoff;
-        try {
-          const next = isReturn
-            ? running.return()
-            : isThrow
-              ? running.throw(input)
-              : running.next(input);
-          if (!next.done) {
-            if (next.value instanceof Wait) {
-              cancelWait = sleepCancelable(next.value.millis, () => step());
-              return;
-            }
-            if (next.value instanceof PromiseWait) {
-              const wait = next.value;
-              let active = true;
-              const foreign = foreignWait(wait, true);
-              const stop = () => {
-                if (!active) return;
-                active = false;
-                foreignWaits.delete(foreign);
-                if (wait.cancel !== undefined) wait.cancel();
-              };
-              cancelWait = stop;
-              wait.promise.then(
-                (value) => {
-                  if (!active) return;
-                  active = false;
-                  foreignWaits.delete(foreign);
-                  cancelWait = () => {};
-                  step(value);
-                },
-                (error) => {
-                  if (!active) return;
-                  active = false;
-                  foreignWaits.delete(foreign);
-                  cancelWait = () => {};
-                  step(error, true);
-                },
-              );
-              return;
-            }
-            if (next.value instanceof TaskOp) {
-              handoff = next.value;
-            } else {
-              panic("the program waited for something unknown");
-            }
-          }
-        } catch (error) {
-          outcome = catchOutcome(error, owner);
-          if (outcome === undefined) {
-            printRest();
-            throw error;
-          }
-        } finally {
-          isRunning = false;
-        }
-        if (handoff !== undefined) {
-          runRealScheduler(running, handoff, owner);
-          return;
-        }
-        report(outcome);
+  // Remembers the timers that foreign code starts from now on, and how to stop each.
+  const watchTimers = () => {
+    const kinds = { setTimeout: "clearTimeout", setInterval: "clearInterval" };
+    for (const [start, stop] of Object.entries(kinds)) {
+      const original = globalThis[start];
+      globalThis[start] = (...values) => {
+        const timer = original(...values);
+        startedTimers.add(() => globalThis[stop](timer));
+        return timer;
       };
-      let unwinding = false;
-      stopCurrentMain = () => {
-        if (unwinding) return;
-        unwinding = true;
-        const cancel = cancelWait;
-        cancelWait = () => {};
-        cancel();
-        step(undefined, false, true);
-      };
-      installStopSignals();
-      step();
-    },
+    }
+  };
 
+  Object.assign(exported, {
     // Runs all tests, also after one fails. `effects` are the ways in which a test can fail.
     // A panic in a value outside of functions ends the run, as it ends a program (PRG-05).
     // A test is done when the timers that it started are done, and a panic in what they call
@@ -4500,5 +4596,10 @@ const $ = (() => {
       isTesting = false;
       if (passed < tests.length) setExitCode(1);
     },
-  };
+  });
+
+  // part: end needs: core
+  for (const handler of Object.values(system)) handler[lasting] = true;
+  for (const handler of Object.values(systemWaiting)) handler[lasting] = true;
+  return exported;
 })();

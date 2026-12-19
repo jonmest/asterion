@@ -3,4 +3,6 @@
 
 #[cfg(test)]
 mod javascript;
+#[cfg(test)]
+mod runtime;
 mod traits;

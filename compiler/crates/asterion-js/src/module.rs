@@ -11,17 +11,10 @@ use crate::effects::waiting::{Waiting, WaitingPlan};
 use crate::foreign;
 use crate::keys::Keys;
 use crate::names::Names;
+use crate::runtime;
 use crate::traits;
 use crate::traits::{OWN, Scope, Signatures};
 use crate::values;
-
-const RUNTIME: &str = include_str!("runtime.js");
-
-/// The JavaScript that every program gets from the compiler.
-#[must_use]
-pub fn runtime() -> &'static str {
-    RUNTIME
-}
 
 /// A JavaScript module that runs all tests of a program. It prints the result of each one, and ends
 /// with an exit code other than zero if one of them fails. `folders` says where the files of foreign
@@ -29,15 +22,22 @@ pub fn runtime() -> &'static str {
 #[must_use]
 pub fn tests(program: &Program, folders: &[String]) -> String {
     let shared = shared(program);
-    let mut text = declarations(program, &shared, folders);
-    text.push_str("\n$.test([\n");
+    let Declarations { imports, mut code } = declarations(program, &shared, folders);
+    code.push_str("\n$.test([\n");
     for test in &program.tests {
-        text.push_str(&entry(test, &shared));
+        code.push_str(&entry(test, &shared));
     }
-    text.push_str("], ");
-    text.push_str(&values(program, &shared));
-    text.push_str(");\n");
-    text
+    code.push_str("], ");
+    code.push_str(&values(program, &shared));
+    code.push_str(");\n");
+    whole(&imports, &code)
+}
+
+/// The imports of foreign code, the parts of the runtime that they and `code` use, and `code`
+/// (PKG-23). The imports also hold the functions that call foreign code.
+fn whole(imports: &str, code: &str) -> String {
+    let runtime = runtime::for_code(&format!("{imports}{code}"));
+    format!("{imports}{runtime}{code}")
 }
 
 /// A JavaScript module that runs `main`, and ends with the exit code of the program (PRG-05). `None`
@@ -59,16 +59,15 @@ pub fn start(program: &Program, folders: &[String]) -> Option<String> {
         &shared,
         &program.waiting_effects,
     );
-    let declarations = declarations(program, &shared, folders);
+    let Declarations { imports, code } = declarations(program, &shared, folders);
     let values = values(program, &shared);
     let runner = if shared.waiting.is_generator(main.id, &waiting) {
         "startWaiting"
     } else {
         "start"
     };
-    Some(format!(
-        "{declarations}\n$.{runner}(($fail) => {name}({handlers}), {values});\n"
-    ))
+    let code = format!("{code}\n$.{runner}(($fail) => {name}({handlers}), {values});\n");
+    Some(whole(&imports, &code))
 }
 
 /// The handlers for the effects of `main`, which the runtime provides.
@@ -115,15 +114,21 @@ fn shared(program: &Program) -> Shared {
     }
 }
 
-/// The runtime, all functions, and all implementations.
-fn declarations(program: &Program, shared: &Shared, folders: &[String]) -> String {
-    let mut text = String::new();
+/// The imports of foreign code, and the code of the program that comes after the runtime.
+struct Declarations {
+    imports: String,
+    code: String,
+}
+
+/// The imports of foreign code, all functions, and all implementations.
+fn declarations(program: &Program, shared: &Shared, folders: &[String]) -> Declarations {
+    let mut imports = String::new();
     for function in &program.foreign {
         let folder = folders.get(function.package).or(folders.first());
         let folder = folder.map_or("./", String::as_str);
-        text.push_str(&foreign::import(function, shared, folder));
+        imports.push_str(&foreign::import(function, shared, folder));
     }
-    text.push_str(RUNTIME);
+    let mut text = String::new();
     for function in &program.foreign {
         text.push_str(&foreign::mark(function, shared));
     }
@@ -142,7 +147,10 @@ fn declarations(program: &Program, shared: &Shared, folders: &[String]) -> Strin
         text.push_str(&shared.value(*value));
         text.push_str(";\n");
     }
-    text
+    Declarations {
+        imports,
+        code: text,
+    }
 }
 
 /// A function that calculates the values outside of functions, in their order. The runtime calls

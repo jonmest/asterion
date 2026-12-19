@@ -6,7 +6,9 @@ mod foreign;
 mod keys;
 mod module;
 mod names;
+mod runtime;
 mod traits;
 mod values;
 
-pub use module::{runtime, start, tests};
+pub use module::{start, tests};
+pub use runtime::{GivesMore, Part, PartError, Parts, runtime};

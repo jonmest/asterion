@@ -100,6 +100,7 @@ Every technical word we use, sorted by where you meet it.
 | **Interning** | Storing every name once, and using its number from then on |
 | **Target** | What a program is turned into: JavaScript or machine code |
 | **Core** | A smaller form of Asterion that a program is turned into after all checks. Every target starts from it |
+| **Runtime** | The JavaScript that the compiler adds to a program, such as the checks of arithmetic and the handlers of system effects. A program gets only the parts of it that it uses |
 | **Evidence** | How a type implements a trait. A function with a bound gets it from its caller |
 | **Node** | A program that runs JavaScript outside of a browser |
 | **Promise** | A JavaScript value for a result that comes later, such as the answer of `fetch` |
