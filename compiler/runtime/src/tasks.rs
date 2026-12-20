@@ -257,6 +257,23 @@ fn current(target: Target) -> Option<Running> {
     })
 }
 
+/// The task that runs on this thread, and then each task that waits for the scope of the one
+/// before. Empty outside of tasks.
+pub(crate) fn lineage() -> Vec<u64> {
+    let Some(innermost) = RUNNING.with_borrow(|running| running.last().copied()) else {
+        return Vec::new();
+    };
+    with(|world| {
+        let mut tasks = vec![innermost.task];
+        let mut task = innermost.task;
+        while let Some(parent) = scopes::parent_of(world, task) {
+            tasks.push(parent);
+            task = parent;
+        }
+        tasks
+    })
+}
+
 /// The task that runs for the scheduler on this thread.
 fn current_of(scheduler: Id) -> Option<Running> {
     innermost(&|found| found.scheduler == scheduler)

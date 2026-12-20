@@ -266,6 +266,12 @@ pub(super) fn open(world: &mut World, running: &Running, opening: &Opening) {
     scheduler::ready(world, body, Place::Front);
 }
 
+/// The task that waits for the scope of a task: the one that opened it.
+pub(super) fn parent_of(world: &World, task: Id) -> Option<Id> {
+    let scope = world.tasks.get(&task)?.scope?;
+    world.scopes.get(&scope).map(|found| found.parent)
+}
+
 /// Starts a task in a scope, and gives back its object.
 pub(super) fn spawn(world: &mut World, scope: Id, closure: u64, results: Results) -> u64 {
     let Some(found) = world.scopes.get(&scope) else {

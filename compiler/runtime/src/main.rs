@@ -26,6 +26,7 @@ mod tasks;
 mod tests;
 mod text;
 mod values;
+mod web;
 
 fn main() {
     start::run();

@@ -1,0 +1,41 @@
+//! Arrays of `u8` and the bytes in them.
+
+use asterion_abi::Kind;
+
+use crate::{arrays, memory, objects};
+
+/// A new array of `u8` with these bytes.
+pub(crate) fn array(bytes: &[u8]) -> u64 {
+    let length = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
+    let array = objects::new_array(length, Kind::Numbers);
+    for (position, byte) in bytes.iter().enumerate() {
+        if let Ok(position) = u32::try_from(position) {
+            memory::write(array, objects::field_offset(position), u64::from(*byte));
+        }
+    }
+    array
+}
+
+/// The bytes of an array of `u8`.
+pub(crate) fn to_vec(array: u64) -> Vec<u8> {
+    let length = arrays::length(array);
+    (0..length)
+        .map(|position| {
+            let element = arrays::element(array, position);
+            u8::try_from(element & 0xff).unwrap_or(0)
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{array, to_vec};
+    use crate::objects;
+
+    #[test]
+    fn bytes_go_into_an_array_and_come_back() {
+        let made = array(&[0, 7, 255]);
+        assert_eq!(to_vec(made), vec![0, 7, 255]);
+        objects::release(made);
+    }
+}

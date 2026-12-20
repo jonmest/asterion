@@ -4,3 +4,4 @@ mod functions;
 mod numbers;
 mod panics;
 mod tasks;
+mod web;

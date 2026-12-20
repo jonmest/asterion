@@ -2,6 +2,7 @@
 //! itself. The output is that of the JavaScript target: a line for each test, and then the count.
 
 use std::io::{self, Write};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::console;
 use crate::failure;
@@ -11,8 +12,17 @@ use crate::text;
 /// The exit code of a test that passed but left objects alive.
 const OBJECTS_LEFT: i32 = failure::OBJECTS_LEFT;
 
+/// Whether the program runs its tests.
+static RUNNING: AtomicBool = AtomicBool::new(false);
+
+/// Whether the program runs its tests, which do not write the failures of request functions.
+pub(crate) fn running() -> bool {
+    RUNNING.load(Ordering::Relaxed)
+}
+
 /// Runs all tests and gives back the exit code.
 pub(crate) fn run(image: &Image) -> i32 {
+    RUNNING.store(true, Ordering::Relaxed);
     let header = image.header;
     let mut passed = 0;
     for test in 0..header.test_count {

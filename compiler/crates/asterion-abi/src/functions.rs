@@ -250,6 +250,22 @@ macro_rules! with_runtime_functions {
             /// `count` bytes from the secure source of the system, as an array of `u8` (PRG-15).
             fn ast_random_bytes(count) -> Word = RandomBytes;
 
+            // The request that a task of a web server answers, and what a reader of a stream gives
+            // back (PRG-19, PRG-24).
+            /// `http_call_handler(asked, handler)` with the handlers of the call: notes the
+            /// request of the task, calls the closure with it, and gives back `Some` with the
+            /// response, `None` if it was answered in parts, or the stop signal of the closure. An
+            /// `Err` of the closure is an answer with the status 500.
+            fn ast_http_call_handler(asked, handler, handlers) -> Pair = HttpCallHandler;
+            /// The request of the task, or of a task that started it, as an `Option`.
+            fn ast_http_asked() -> Word = HttpAsked;
+            /// The same as `ast_http_asked`, once: the request is then answered in parts.
+            fn ast_http_answering() -> Word = HttpAnswering;
+            /// The bytes given back for a stream, as an array of `u8`, which are then forgotten.
+            fn ast_http_kept(stream) -> Word = HttpKept;
+            /// Gives back bytes for a stream, which the next `ast_http_kept` gives.
+            fn ast_http_keep(stream, bytes) -> Nothing = HttpKeep;
+
             // Numbers: reading them, checking that a number fits, converting, and the operations
             // that are not a machine instruction (TYP-43, TYP-46, TYP-47, TYP-48, TYP-53, TYP-57).
             /// One if the whole number in the text fits the type `number` (TYP-53).
