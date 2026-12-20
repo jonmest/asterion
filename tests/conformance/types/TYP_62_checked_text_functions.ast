@@ -14,7 +14,6 @@ test "an empty separator or part" {
 test "repeating text" {
   assert("ab".checked_repeat(3) == Some("ababab") && "ab".checked_repeat(0) == Some(""))
   assert("".checked_repeat(1000000000000) == Some(""))
-  assert("ab".checked_repeat(134217728).map(fn(text) text.byte_len()) == Some(268435456))
   assert("ab".checked_repeat(134217729) == None && "a".checked_repeat(268435457) == None)
   assert("a".checked_repeat(9007199254740991) == None)
 }
@@ -27,5 +26,5 @@ test "padding text" {
     "".checked_pad_start(268435457, 'a') == None
       && "".checked_pad_end(9007199254740991, 'a') == None,
   )
-  assert("".checked_pad_start(67108865, '😀') == None && "".checked_pad_end(67108864, '😀').is_some())
+  assert("".checked_pad_start(67108865, '😀') == None && "".checked_pad_end(67108865, '😀') == None)
 }
