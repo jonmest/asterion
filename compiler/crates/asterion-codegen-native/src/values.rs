@@ -1,7 +1,7 @@
 //! Translates the values that `Let` gives locals.
 
 use asterion_abi::{FIELDS, LENGTH, Returns, RuntimeFunction, SHAPE, TOKEN_MARK};
-use asterion_mir::{Class, Compared, LocalId, TypeBit, Value as MirValue};
+use asterion_mir::{Class, Compared, LocalId, Statement, TypeBit, Value as MirValue};
 use cranelift_codegen::ir::types::I64;
 use cranelift_codegen::ir::{Inst, InstBuilder, StackSlotData, StackSlotKind, Value};
 
@@ -276,4 +276,26 @@ pub(crate) fn field_offset(field: u32) -> Made<i32> {
         .checked_mul(8)
         .and_then(|offset| offset.checked_add(FIELDS))
         .ok_or(Problem::TooLarge)
+}
+
+/// Where the rarely run code of a block starts: if a block ends in a panic or leaves the function,
+/// its statements after the last one with blocks inside, which may be run often.
+pub(crate) fn rare_from(statements: &[Statement]) -> Option<usize> {
+    if !matches!(
+        statements.last(),
+        Some(Statement::Panic(_) | Statement::Unwind { .. })
+    ) {
+        return None;
+    }
+    let inside = statements.iter().rposition(|statement| {
+        matches!(
+            statement,
+            Statement::If { .. }
+                | Statement::Switch { .. }
+                | Statement::Loop(..)
+                | Statement::Labeled(..)
+                | Statement::Stopped { .. }
+        )
+    });
+    Some(inside.map_or(0, |position| position + 1))
 }

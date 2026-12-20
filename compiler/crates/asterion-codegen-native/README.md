@@ -25,8 +25,10 @@ the result.
   a stop signal as two words. Calls, closures, fields, arrays, globals, and runtime calls follow
   the layout in `asterion-abi`.
 - **Numbers (`numbers.rs`, `conversions.rs`).** Arithmetic checks overflow and division by zero
-  and panics through the runtime. Conversions, wrapping operations, bit operations, and
-  floating-point operations follow the language's number rules, including `NaN` ordering.
+  and panics through the runtime. A check is left out when local facts (`facts/`) from constants,
+  conversions, array lengths, and comparisons show that it cannot fail. Conversions, wrapping
+  operations, bit operations, and floating-point operations follow the language's number rules,
+  including `NaN` ordering.
 - **Objects and counts (`objects.rs`, `counts.rs`).** New records, variants, tuples, closures,
   and arrays allocate through the runtime and fill the object header. `Dup` and `Drop` change
   counts inline while one task owns an object (positive count) or for static objects (count

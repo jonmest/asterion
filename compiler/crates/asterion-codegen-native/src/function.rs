@@ -1,6 +1,7 @@
 //! Translates one MIR function to Cranelift: its statements and control flow.
 
 use asterion_abi::{PANICKED, RuntimeFunction};
+use asterion_mir::ownership;
 use asterion_mir::{Block as MirBlock, Convention, Function, LabelId, LocalId, Program, Statement};
 use cranelift_codegen::ir::types::I64;
 use cranelift_codegen::ir::{
@@ -11,8 +12,10 @@ use cranelift_codegen::isa::CallConv;
 use cranelift_frontend::{FunctionBuilder, Variable};
 use std::mem;
 
+use crate::facts;
 use crate::problem::{Made, Problem};
 use crate::symbols::Symbol;
+use crate::values;
 
 /// The trap after code that never comes back.
 pub(crate) const UNREACHABLE: TrapCode = TrapCode::unwrap_user(1);
@@ -54,6 +57,10 @@ pub(crate) struct Translator<'program, 'builder> {
     /// block that ends in a panic or leaves the function. There each change of a count is one
     /// call of the runtime library, not the code of the fast case inline.
     pub(crate) cold: bool,
+    /// What checks of the function cannot fail, from local facts.
+    pub(crate) safety: facts::Safety,
+    /// The local whose value is being translated, for its safety entry.
+    pub(crate) current: Option<LocalId>,
 }
 
 /// A value that gave back a stop signal besides it (ARC-26).
@@ -102,6 +109,8 @@ impl<'program, 'builder> Translator<'program, 'builder> {
             panic_block: None,
             unchecked: Vec::new(),
             cold: false,
+            safety: facts::analyze(function),
+            current: None,
         }
     }
 
@@ -167,7 +176,7 @@ impl<'program, 'builder> Translator<'program, 'builder> {
 
     fn block(&mut self, MirBlock(statements): &MirBlock) -> Made<()> {
         let outside = self.cold;
-        let rare = rare_from(statements);
+        let rare = values::rare_from(statements);
         for (position, statement) in statements.iter().enumerate() {
             if self.is_ended() {
                 self.after_end();
@@ -182,7 +191,7 @@ impl<'program, 'builder> Translator<'program, 'builder> {
     /// Translates the code of an arm that starts in `start`, and marks `start` as cold for
     /// Cranelift if the arm ends in a panic or leaves the function.
     fn arm(&mut self, start: Block, code: &MirBlock) -> Made<()> {
-        if rare_from(&code.0) == Some(0) {
+        if values::rare_from(&code.0) == Some(0) {
             self.builder.set_cold_block(start);
         }
         self.builder.switch_to_block(start);
@@ -191,17 +200,7 @@ impl<'program, 'builder> Translator<'program, 'builder> {
 
     fn statement(&mut self, statement: &Statement) -> Made<()> {
         match statement {
-            Statement::Let(local, value) => {
-                self.panic_block = None;
-                let value = self.value(*local, value)?;
-                if let Some(block) = self.panic_block.take() {
-                    self.last_call = Some(LastCall {
-                        local: *local,
-                        given: Given::Panicked(block),
-                    });
-                }
-                self.set(*local, value)
-            }
+            Statement::Let(local, value) => self.let_statement(*local, value),
             // Zero until `Set`, also in a loop that ran before: a way out that leaves before the
             // value is set drops nothing.
             Statement::Declare(local) => {
@@ -251,6 +250,24 @@ impl<'program, 'builder> Translator<'program, 'builder> {
         }
     }
 
+    fn let_statement(&mut self, local: LocalId, value: &asterion_mir::Value) -> Made<()> {
+        self.panic_block = None;
+        if ownership::gives_signal(value) {
+            self.last_call = None;
+        }
+        self.current = Some(local);
+        let result = self.value(local, value);
+        self.current = None;
+        let value = result?;
+        if let Some(block) = self.panic_block.take() {
+            self.last_call = Some(LastCall {
+                local,
+                given: Given::Panicked(block),
+            });
+        }
+        self.set(local, value)
+    }
+
     fn leave(&mut self, local: LocalId) -> Made<()> {
         let value = self.get(local)?;
         match self.function.convention {
@@ -296,9 +313,10 @@ impl<'program, 'builder> Translator<'program, 'builder> {
 
     /// Runs `then` if the value just before gave a stop signal.
     fn stopped(&mut self, value: LocalId, signal: LocalId, then: &MirBlock) -> Made<()> {
-        let last = self.last_call.take();
-        let LastCall { local: call, given } =
-            last.ok_or(Problem::Broken("`Stopped` after no call"))?;
+        let Some(last) = self.last_call.take() else {
+            return Ok(());
+        };
+        let LastCall { local: call, given } = last;
         let after = self.new_block();
         let (given, stop) = match given {
             Given::Pair { value, signal } => {
@@ -460,28 +478,6 @@ impl<'program, 'builder> Translator<'program, 'builder> {
 /// Memory accesses that never fail and are aligned.
 pub(crate) fn trusted() -> MemFlags {
     MemFlags::trusted()
-}
-
-/// Where the rarely run code of a block starts: if a block ends in a panic or leaves the function,
-/// its statements after the last one with blocks inside, which may be run often.
-fn rare_from(statements: &[Statement]) -> Option<usize> {
-    if !matches!(
-        statements.last(),
-        Some(Statement::Panic(_) | Statement::Unwind { .. })
-    ) {
-        return None;
-    }
-    let inside = statements.iter().rposition(|statement| {
-        matches!(
-            statement,
-            Statement::If { .. }
-                | Statement::Switch { .. }
-                | Statement::Loop(..)
-                | Statement::Labeled(..)
-                | Statement::Stopped { .. }
-        )
-    });
-    Some(inside.map_or(0, |position| position + 1))
 }
 
 /// Where a jump to a label goes.

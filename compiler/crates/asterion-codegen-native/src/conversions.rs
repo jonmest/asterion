@@ -102,7 +102,9 @@ impl Translator<'_, '_> {
                 "a conversion to a type that is not a number",
             ));
         }
-        Ok(self.normalize(to, value))
+        // A conversion that every value of the source fits keeps the value, which is already
+        // sign-extended or zero-extended in its 64-bit word.
+        Ok(value)
     }
 
     /// Converts between floating-point types.
@@ -176,11 +178,15 @@ impl Translator<'_, '_> {
             BitOperator::Or => self.builder.ins().bor(left, right),
             BitOperator::Xor => self.builder.ins().bxor(left, right),
             BitOperator::ShiftLeft => {
-                self.check_shift(number, shape.bits, right)?;
+                if !self.current_safety().shift_safe() {
+                    self.check_shift(number, shape.bits, right)?;
+                }
                 self.builder.ins().ishl(left, right)
             }
             BitOperator::ShiftRight => {
-                self.check_shift(number, shape.bits, right)?;
+                if !self.current_safety().shift_safe() {
+                    self.check_shift(number, shape.bits, right)?;
+                }
                 if shape.signed {
                     self.builder.ins().sshr(left, right)
                 } else {
@@ -417,6 +423,30 @@ impl Translator<'_, '_> {
             return self.float(*operator, *number, *operand);
         }
         Err(Problem::Broken("a value that is not about numbers"))
+    }
+}
+
+/// The condition code of a signed comparison.
+pub(crate) fn signed_comparison(operator: asterion_mir::Comparison) -> IntCC {
+    match operator {
+        asterion_mir::Comparison::Equal => IntCC::Equal,
+        asterion_mir::Comparison::NotEqual => IntCC::NotEqual,
+        asterion_mir::Comparison::Less => IntCC::SignedLessThan,
+        asterion_mir::Comparison::LessOrEqual => IntCC::SignedLessThanOrEqual,
+        asterion_mir::Comparison::Greater => IntCC::SignedGreaterThan,
+        asterion_mir::Comparison::GreaterOrEqual => IntCC::SignedGreaterThanOrEqual,
+    }
+}
+
+/// The condition code of an unsigned comparison.
+pub(crate) fn unsigned_comparison(operator: asterion_mir::Comparison) -> IntCC {
+    match operator {
+        asterion_mir::Comparison::Equal => IntCC::Equal,
+        asterion_mir::Comparison::NotEqual => IntCC::NotEqual,
+        asterion_mir::Comparison::Less => IntCC::UnsignedLessThan,
+        asterion_mir::Comparison::LessOrEqual => IntCC::UnsignedLessThanOrEqual,
+        asterion_mir::Comparison::Greater => IntCC::UnsignedGreaterThan,
+        asterion_mir::Comparison::GreaterOrEqual => IntCC::UnsignedGreaterThanOrEqual,
     }
 }
 

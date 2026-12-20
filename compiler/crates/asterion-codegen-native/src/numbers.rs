@@ -4,9 +4,11 @@
 use asterion_abi::{NumberType, RuntimeFunction};
 use asterion_mir::{Comparison, LocalId, Operator, StaticId};
 use cranelift_codegen::ir::condcodes::{FloatCC, IntCC};
-use cranelift_codegen::ir::types::{F32, F64, I8, I32, I64};
+use cranelift_codegen::ir::types::{F32, F64, I32, I64};
 use cranelift_codegen::ir::{InstBuilder, MemFlags, Value};
 
+use crate::conversions;
+use crate::facts::{self, Family, SafetyEntry};
 use crate::function::Translator;
 use crate::problem::{Made, Problem};
 use crate::symbols::Symbol;
@@ -27,45 +29,15 @@ impl<T> Operands<T> {
     }
 }
 
-/// How a type of numbers is kept in a word.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Family {
-    /// Whole numbers with a sign, sign-extended to 64 bits, from `min` to `max`.
-    Signed(i64, i64),
-    /// Whole numbers without a sign, from 0 to `max`.
-    Unsigned(u64),
-    /// `f32`, by its bits in the lower half.
-    F32,
-    /// `f64`, by its bits.
-    F64,
-}
-
-fn family(number: NumberType) -> Family {
-    match number {
-        NumberType::I8 => Family::Signed(i8::MIN.into(), i8::MAX.into()),
-        NumberType::I16 => Family::Signed(i16::MIN.into(), i16::MAX.into()),
-        NumberType::I32 => Family::Signed(i32::MIN.into(), i32::MAX.into()),
-        NumberType::I64 => Family::Signed(i64::MIN, i64::MAX),
-        NumberType::U8 => Family::Unsigned(u8::MAX.into()),
-        NumberType::U16 => Family::Unsigned(u16::MAX.into()),
-        NumberType::U32 => Family::Unsigned(u32::MAX.into()),
-        NumberType::U64 => Family::Unsigned(u64::MAX),
-        NumberType::Usize => Family::Unsigned((1 << 53) - 1),
-        NumberType::F32 => Family::F32,
-        NumberType::F64 => Family::F64,
-    }
-}
-
-/// Whether the numbers of the type use all 64 bits, so that only the flag of overflow tells that a
-/// result does not fit.
-fn fills_word(family: Family) -> bool {
-    matches!(
-        family,
-        Family::Signed(i64::MIN, i64::MAX) | Family::Unsigned(u64::MAX)
-    )
-}
-
 impl Translator<'_, '_> {
+    /// What checks of the value being translated cannot fail, from local facts.
+    pub(crate) fn current_safety(&self) -> SafetyEntry {
+        match self.current {
+            Some(local) => self.safety.of(local),
+            None => SafetyEntry::default(),
+        }
+    }
+
     /// `left operator right`.
     pub(crate) fn arithmetic(
         &mut self,
@@ -75,7 +47,7 @@ impl Translator<'_, '_> {
         place: Option<StaticId>,
     ) -> Made<Value> {
         let (left, right) = (self.get(operands.left)?, self.get(operands.right)?);
-        match family(number) {
+        match facts::family(number) {
             Family::F32 | Family::F64 => self.float_arithmetic(operator, number, left, right),
             Family::Signed(..) | Family::Unsigned(_) => {
                 self.integer_arithmetic(operator, number, Operands { left, right }, place)
@@ -90,60 +62,138 @@ impl Translator<'_, '_> {
         Operands { left, right }: Operands<Value>,
         place: Option<StaticId>,
     ) -> Made<Value> {
-        let family = family(number);
-        let signed = matches!(family, Family::Signed(..));
-        let (result, overflow) = match operator {
-            Operator::Add if signed => self.builder.ins().sadd_overflow(left, right),
-            Operator::Add => self.builder.ins().uadd_overflow(left, right),
-            Operator::Subtract if signed => self.builder.ins().ssub_overflow(left, right),
-            Operator::Subtract => self.builder.ins().usub_overflow(left, right),
-            Operator::Multiply if signed => self.builder.ins().smul_overflow(left, right),
-            Operator::Multiply => self.builder.ins().umul_overflow(left, right),
-            Operator::Divide | Operator::Remainder => {
-                return self.division(operator, number, Operands { left, right }, place);
+        let family = facts::family(number);
+        if matches!(operator, Operator::Divide | Operator::Remainder) {
+            return self.division(operator, number, Operands { left, right }, place);
+        }
+        if self.current_safety().overflow_safe() {
+            return self.plain_operation(operator, left, right);
+        }
+        if facts::fills_word(family) {
+            return self.full_word_arithmetic(operator, number, Operands { left, right }, place);
+        }
+        if matches!(operator, Operator::Multiply)
+            && let Some(max) = facts::wide_unsigned_product(family)
+        {
+            return self.usize_multiply(max, number, Operands { left, right }, place);
+        }
+        let result = self.plain_operation(operator, left, right)?;
+        self.check_range(family, result, number, place)?;
+        Ok(result)
+    }
+
+    /// `+`, `-`, or `*` of 64-bit numbers, with the processor's flag of overflow.
+    fn full_word_arithmetic(
+        &mut self,
+        operator: Operator,
+        number: NumberType,
+        Operands { left, right }: Operands<Value>,
+        place: Option<StaticId>,
+    ) -> Made<Value> {
+        if matches!(facts::family(number), Family::Signed(..)) {
+            let (result, overflow) = match operator {
+                Operator::Add => self.builder.ins().sadd_overflow(left, right),
+                Operator::Subtract => self.builder.ins().ssub_overflow(left, right),
+                Operator::Multiply => self.builder.ins().smul_overflow(left, right),
+                Operator::Divide | Operator::Remainder => {
+                    return self.division(operator, number, Operands { left, right }, place);
+                }
+            };
+            self.fail_if(overflow, number, place)?;
+            return Ok(result);
+        }
+        match operator {
+            Operator::Add => {
+                let result = self.builder.ins().iadd(left, right);
+                let failed = self
+                    .builder
+                    .ins()
+                    .icmp(IntCC::UnsignedLessThan, result, left);
+                self.fail_if(failed, number, place)?;
+                Ok(result)
             }
-        };
-        // A type that fills the word cannot have a result outside of it, and the flag alone is
-        // what the branch tests, so that the processor does one jump on it.
-        let failed = if fills_word(family) {
-            overflow
-        } else {
-            let outside = self.outside(family, result);
-            let overflow = self.builder.ins().uextend(I64, overflow);
-            self.builder.ins().bor(overflow, outside)
-        };
+            Operator::Subtract => {
+                let failed = self
+                    .builder
+                    .ins()
+                    .icmp(IntCC::UnsignedLessThan, left, right);
+                self.fail_if(failed, number, place)?;
+                Ok(self.builder.ins().isub(left, right))
+            }
+            Operator::Multiply => {
+                let (result, overflow) = self.builder.ins().umul_overflow(left, right);
+                self.fail_if(overflow, number, place)?;
+                Ok(result)
+            }
+            Operator::Divide | Operator::Remainder => {
+                self.division(operator, number, Operands { left, right }, place)
+            }
+        }
+    }
+
+    /// `usize * usize`: both the 64-bit product and the 53-bit range can be outside.
+    fn usize_multiply(
+        &mut self,
+        max: u64,
+        number: NumberType,
+        Operands { left, right }: Operands<Value>,
+        place: Option<StaticId>,
+    ) -> Made<Value> {
+        let (result, overflow) = self.builder.ins().umul_overflow(left, right);
+        let outside =
+            self.builder
+                .ins()
+                .icmp_imm(IntCC::UnsignedGreaterThan, result, max.cast_signed());
+        let overflow = self.builder.ins().uextend(I64, overflow);
+        let outside = self.builder.ins().uextend(I64, outside);
+        let failed = self.builder.ins().bor(overflow, outside);
         self.fail_if(failed, number, place)?;
         Ok(result)
     }
 
-    /// 1 if a number in 64 bits does not fit the type, otherwise 0.
-    fn outside(&mut self, family: Family, value: Value) -> Value {
-        let (below, above) = match family {
-            Family::Signed(i64::MIN, i64::MAX)
-            | Family::Unsigned(u64::MAX)
-            | Family::F32
-            | Family::F64 => {
-                return self.builder.ins().iconst(I64, 0);
-            }
-            Family::Signed(min, max) => (
-                self.builder
-                    .ins()
-                    .icmp_imm(IntCC::SignedLessThan, value, min),
-                self.builder
-                    .ins()
-                    .icmp_imm(IntCC::SignedGreaterThan, value, max),
-            ),
-            Family::Unsigned(max) => {
-                let above = self.builder.ins().icmp_imm(
-                    IntCC::UnsignedGreaterThan,
-                    value,
-                    max.cast_signed(),
-                );
-                (self.builder.ins().iconst(I8, 0), above)
+    fn plain_operation(&mut self, operator: Operator, left: Value, right: Value) -> Made<Value> {
+        let result = match operator {
+            Operator::Add => self.builder.ins().iadd(left, right),
+            Operator::Subtract => self.builder.ins().isub(left, right),
+            Operator::Multiply => self.builder.ins().imul(left, right),
+            Operator::Divide | Operator::Remainder => {
+                return Err(Problem::Broken("a division as a plain operation"));
             }
         };
-        let either = self.builder.ins().bor(below, above);
-        self.builder.ins().uextend(I64, either)
+        Ok(result)
+    }
+
+    /// Panics if a narrow result is outside of its type. The operation was done in 64 bits, where
+    /// the result of add, subtract, or multiply of narrow numbers fits, so one unsigned compare
+    /// after moving the range down to zero is enough.
+    fn check_range(
+        &mut self,
+        family: Family,
+        result: Value,
+        number: NumberType,
+        place: Option<StaticId>,
+    ) -> Made<()> {
+        let failed = match family {
+            Family::Signed(min, max) => {
+                let offset = min
+                    .checked_neg()
+                    .ok_or(Problem::Broken("a range check of a full word"))?;
+                let bound = max
+                    .checked_sub(min)
+                    .ok_or(Problem::Broken("a range check that is too wide"))?;
+                let biased = self.builder.ins().iadd_imm(result, offset);
+                self.builder
+                    .ins()
+                    .icmp_imm(IntCC::UnsignedGreaterThan, biased, bound)
+            }
+            Family::Unsigned(max) => {
+                self.builder
+                    .ins()
+                    .icmp_imm(IntCC::UnsignedGreaterThan, result, max.cast_signed())
+            }
+            Family::F32 | Family::F64 => return Ok(()),
+        };
+        self.fail_if(failed, number, place)
     }
 
     /// Panics because the result does not fit, if `failed` is not zero.
@@ -168,6 +218,7 @@ impl Translator<'_, '_> {
         }
     }
 
+    /// `left / right` or `left % right` of whole numbers, with the checks that can still fail.
     fn division(
         &mut self,
         operator: Operator,
@@ -175,25 +226,59 @@ impl Translator<'_, '_> {
         Operands { left, right }: Operands<Value>,
         place: Option<StaticId>,
     ) -> Made<Value> {
-        let (bad, good) = (self.builder.create_block(), self.builder.create_block());
-        self.builder.ins().brif(right, good, &[], bad, &[]);
-        self.builder.set_cold_block(bad);
-        self.builder.switch_to_block(bad);
-        let at = self.place(place);
-        let message = self.runtime(RuntimeFunction::DivisionByZero, &[at])?;
-        self.panicked(message);
-        self.builder.switch_to_block(good);
-        let family = family(number);
-        if !matches!(family, Family::Signed(..)) {
-            return Ok(match operator {
-                Operator::Remainder => self.builder.ins().urem(left, right),
-                Operator::Add | Operator::Subtract | Operator::Multiply | Operator::Divide => {
+        let safety = self.current_safety();
+        if !safety.divisor_nonzero() {
+            let (bad, good) = (self.builder.create_block(), self.builder.create_block());
+            self.builder.ins().brif(right, good, &[], bad, &[]);
+            self.builder.set_cold_block(bad);
+            self.builder.switch_to_block(bad);
+            let at = self.place(place);
+            let message = self.runtime(RuntimeFunction::DivisionByZero, &[at])?;
+            self.panicked(message);
+            self.builder.switch_to_block(good);
+        }
+        if !matches!(facts::family(number), Family::Signed(..)) || safety.overflow_safe() {
+            return Ok(self.divide_plain(operator, number, left, right));
+        }
+        self.signed_division_special(operator, number, Operands { left, right }, place)
+    }
+
+    /// The machine instruction of a division whose divisor is not zero and whose result fits.
+    fn divide_plain(
+        &mut self,
+        operator: Operator,
+        number: NumberType,
+        left: Value,
+        right: Value,
+    ) -> Value {
+        let signed = matches!(facts::family(number), Family::Signed(..));
+        match operator {
+            Operator::Remainder => {
+                if signed {
+                    self.builder.ins().srem(left, right)
+                } else {
+                    self.builder.ins().urem(left, right)
+                }
+            }
+            Operator::Add | Operator::Subtract | Operator::Multiply | Operator::Divide => {
+                if signed {
+                    self.builder.ins().sdiv(left, right)
+                } else {
                     self.builder.ins().udiv(left, right)
                 }
-            });
+            }
         }
-        // The smallest number divided by -1 does not fit, and the machine fails on it: the
-        // remainder is zero then, and the quotient is checked against the range.
+    }
+
+    /// Signed division where `-1` can meet the smallest number. The machine traps on that, so the
+    /// case goes to a block of its own, which gives the checked negation, or zero for `%`.
+    fn signed_division_special(
+        &mut self,
+        operator: Operator,
+        number: NumberType,
+        Operands { left, right }: Operands<Value>,
+        place: Option<StaticId>,
+    ) -> Made<Value> {
         let minus_one = self.builder.ins().icmp_imm(IntCC::Equal, right, -1);
         let (special, normal, after) = (
             self.builder.create_block(),
@@ -204,27 +289,22 @@ impl Translator<'_, '_> {
         self.builder
             .ins()
             .brif(minus_one, special, &[], normal, &[]);
+        self.builder.set_cold_block(special);
         self.builder.switch_to_block(special);
         let negated = match operator {
             Operator::Remainder => self.builder.ins().iconst(I64, 0),
             Operator::Add | Operator::Subtract | Operator::Multiply | Operator::Divide => {
                 let zero = self.builder.ins().iconst(I64, 0);
-                let (negated, overflow) = self.builder.ins().ssub_overflow(zero, left);
-                let outside = self.outside(family, negated);
-                let overflow = self.builder.ins().uextend(I64, overflow);
-                let failed = self.builder.ins().bor(overflow, outside);
-                self.fail_if(failed, number, place)?;
-                negated
+                let operands = Operands {
+                    left: zero,
+                    right: left,
+                };
+                self.integer_arithmetic(Operator::Subtract, number, operands, place)?
             }
         };
         self.builder.ins().jump(after, &[negated.into()]);
         self.builder.switch_to_block(normal);
-        let result = match operator {
-            Operator::Remainder => self.builder.ins().srem(left, right),
-            Operator::Add | Operator::Subtract | Operator::Multiply | Operator::Divide => {
-                self.builder.ins().sdiv(left, right)
-            }
-        };
+        let result = self.divide_plain(operator, number, left, right);
         self.builder.ins().jump(after, &[result.into()]);
         self.builder.switch_to_block(after);
         let params = self.builder.block_params(after);
@@ -281,7 +361,7 @@ impl Translator<'_, '_> {
         place: Option<StaticId>,
     ) -> Made<Value> {
         let operand = self.get(operand)?;
-        match family(number) {
+        match facts::family(number) {
             Family::F32 | Family::F64 => {
                 let value = self.as_float(number, operand);
                 let negated = self.builder.ins().fneg(value);
@@ -306,10 +386,10 @@ impl Translator<'_, '_> {
         left: Value,
         right: Value,
     ) -> Value {
-        let condition = match family(number) {
+        let condition = match facts::family(number) {
             Family::F32 | Family::F64 => return self.compare_floats(operator, number, left, right),
-            Family::Signed(..) => signed(operator),
-            Family::Unsigned(_) => unsigned(operator),
+            Family::Signed(..) => conversions::signed_comparison(operator),
+            Family::Unsigned(_) => conversions::unsigned_comparison(operator),
         };
         let result = self.builder.ins().icmp(condition, left, right);
         self.builder.ins().uextend(I64, result)
@@ -322,7 +402,10 @@ impl Translator<'_, '_> {
         left: Value,
         right: Value,
     ) -> Value {
-        let result = self.builder.ins().icmp(unsigned(operator), left, right);
+        let result =
+            self.builder
+                .ins()
+                .icmp(conversions::unsigned_comparison(operator), left, right);
         self.builder.ins().uextend(I64, result)
     }
 
@@ -344,7 +427,10 @@ impl Translator<'_, '_> {
             | Comparison::Greater
             | Comparison::GreaterOrEqual => {
                 let order = self.runtime(RuntimeFunction::TextCompare, &[left, right])?;
-                let result = self.builder.ins().icmp_imm(signed(operator), order, 0);
+                let result =
+                    self.builder
+                        .ins()
+                        .icmp_imm(conversions::signed_comparison(operator), order, 0);
                 Ok(self.builder.ins().uextend(I64, result))
             }
         }
@@ -380,27 +466,5 @@ impl Translator<'_, '_> {
             Comparison::GreaterOrEqual => self.builder.ins().bxor_imm(less, 1),
         };
         self.builder.ins().uextend(I64, result)
-    }
-}
-
-fn signed(operator: Comparison) -> IntCC {
-    match operator {
-        Comparison::Equal => IntCC::Equal,
-        Comparison::NotEqual => IntCC::NotEqual,
-        Comparison::Less => IntCC::SignedLessThan,
-        Comparison::LessOrEqual => IntCC::SignedLessThanOrEqual,
-        Comparison::Greater => IntCC::SignedGreaterThan,
-        Comparison::GreaterOrEqual => IntCC::SignedGreaterThanOrEqual,
-    }
-}
-
-fn unsigned(operator: Comparison) -> IntCC {
-    match operator {
-        Comparison::Equal => IntCC::Equal,
-        Comparison::NotEqual => IntCC::NotEqual,
-        Comparison::Less => IntCC::UnsignedLessThan,
-        Comparison::LessOrEqual => IntCC::UnsignedLessThanOrEqual,
-        Comparison::Greater => IntCC::UnsignedGreaterThan,
-        Comparison::GreaterOrEqual => IntCC::UnsignedGreaterThanOrEqual,
     }
 }

@@ -3,6 +3,7 @@
 
 mod conversions;
 mod counts;
+mod facts;
 mod function;
 mod image;
 mod image_statics;
