@@ -65,14 +65,18 @@ impl Analysis {
             Statement::Switch { value: _, cases } => return self.switch(cases),
             Statement::Loop(_, body) => self.loop_body(body),
             Statement::Labeled(_, body) => self.labeled_body(body),
+            Statement::Stopped {
+                value,
+                signal,
+                then,
+            } => self.stopped(*value, *signal, then),
             Statement::Break(_)
             | Statement::Continue(_)
             | Statement::Return(_)
             | Statement::TailCall(..)
             | Statement::Unwind { .. }
             | Statement::Panic(_) => return Flow::Stops,
-            Statement::Stopped { .. }
-            | Statement::SetGlobal(..)
+            Statement::SetGlobal(..)
             | Statement::SetField { .. }
             | Statement::Dup(_)
             | Statement::Drop(_) => {}
@@ -172,6 +176,25 @@ impl Analysis {
         let _flow = self.block(body);
         let _body = mem::replace(&mut self.facts, before);
         self.facts.forget(&assigned);
+        drop(saved);
+    }
+
+    /// A `Stopped` may fall through from its `then` block, which can change any local that it
+    /// sets, and it gives new values to `value` and `signal`. Walk `then` for its own facts, and
+    /// after it forget everything that it or the `Stopped` changed.
+    fn stopped(&mut self, value: LocalId, signal: LocalId, then: &Block) {
+        let mut given = BTreeSet::new();
+        given.insert(value);
+        given.insert(signal);
+        let mut changed = assigned_in(then);
+        changed.extend(given.iter().copied());
+        let before = self.facts.clone();
+        let mut entry = before.clone();
+        entry.forget(&given);
+        let saved = mem::replace(&mut self.facts, entry);
+        let _flow = self.block(then);
+        self.facts = before;
+        self.facts.forget(&changed);
         drop(saved);
     }
 
@@ -694,5 +717,36 @@ mod tests {
         );
         let safety = analyze(&function);
         assert!(!safety.of(LocalId(3)).overflow_safe());
+    }
+
+    // [TYP-43]
+    #[test]
+    fn a_stopped_block_forgets_what_its_then_block_sets_and_walks_then() {
+        let function = function(
+            7,
+            vec![
+                Statement::Let(LocalId(0), Value::Number(0)),
+                Statement::Let(LocalId(1), Value::Number(1)),
+                Statement::Let(LocalId(2), Value::Number(127)),
+                Statement::Stopped {
+                    value: LocalId(5),
+                    signal: LocalId(6),
+                    then: Block(vec![
+                        Statement::Let(
+                            LocalId(3),
+                            arithmetic(Operator::Add, NumberType::I8, LocalId(0), LocalId(1)),
+                        ),
+                        Statement::Set(LocalId(0), LocalId(2)),
+                    ]),
+                },
+                Statement::Let(
+                    LocalId(4),
+                    arithmetic(Operator::Add, NumberType::I8, LocalId(0), LocalId(1)),
+                ),
+            ],
+        );
+        let safety = analyze(&function);
+        assert!(safety.of(LocalId(3)).overflow_safe());
+        assert!(!safety.of(LocalId(4)).overflow_safe());
     }
 }
