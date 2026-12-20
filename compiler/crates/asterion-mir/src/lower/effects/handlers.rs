@@ -74,7 +74,7 @@ impl Lowering<'_, '_> {
         }
         let answer = self.assign("answer", ty, Value::CallClosure(clause, all))?;
         self.check_stop()?;
-        Ok(answer)
+        self.came_back(answer)
     }
 
     /// `try value`: `Ok` with the value, or `Err` with the error of a failure (EFF-19).

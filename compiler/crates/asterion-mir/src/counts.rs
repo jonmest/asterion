@@ -33,6 +33,9 @@
 //!   has no value. The value that `Stopped` gives is in a local without counts: it holds the one
 //!   reference of the result of a `handle`, which the code passes on as it is, to `Unwind` or to
 //!   the `Set` of the result of the `handle`.
+//! - A call that never comes back (of a function that never returns, or one whose result is of
+//!   type `Never`, which the lowering follows with a `Panic`) ends the way: nothing after it runs,
+//!   so nothing after it lets go of anything.
 //! - `Panic` ends the program, so it lets go of nothing. `TailCall` lets go of nothing either: the
 //!   called function borrows its arguments, so no local may own a reference when it runs, which
 //!   the check makes sure of.

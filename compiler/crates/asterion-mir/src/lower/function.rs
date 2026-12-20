@@ -116,6 +116,21 @@ impl<'context, 'core> Lowering<'context, 'core> {
         self.number(Ty::Never, 0)
     }
 
+    /// After a call and the check of its stop signal: if its result is of type `Never`, the call
+    /// only ends by stopping, so the code goes no further. The `Panic` says so to the passes after
+    /// the lowering, such as the counts, which must not let go of a value that only the code
+    /// after a normal end would have given.
+    pub(crate) fn came_back(&mut self, called: Valued) -> Lowered<Valued> {
+        if called.ty == Ty::Never {
+            let message = self
+                .context
+                .text("a call that never comes back came back")?;
+            let message = self.assign("message", Ty::String, Value::Static(message))?;
+            self.emit(Statement::Panic(message.local));
+        }
+        Ok(called)
+    }
+
     /// Lowers a block of code with `lower`, and gives back the statements and what `lower` gave.
     pub(crate) fn block<T>(
         &mut self,

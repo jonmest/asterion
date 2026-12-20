@@ -44,7 +44,7 @@ impl Lowering<'_, '_> {
         if has_effects {
             self.check_stop()?;
         }
-        Ok(called)
+        self.came_back(called)
     }
 
     /// `x.f()` where `x` is of a type parameter: the function comes from the evidence.
@@ -74,7 +74,7 @@ impl Lowering<'_, '_> {
         let ty = self.result_type(used)?;
         let called = self.assign("called", ty, Value::CallClosure(member.local, all))?;
         self.check_stop_of(effects)?;
-        Ok(called)
+        self.came_back(called)
     }
 
     /// `f(a)` where `f` is a value.
@@ -95,7 +95,7 @@ impl Lowering<'_, '_> {
         }
         let called = self.assign("called", ty, Value::CallClosure(function.local, all))?;
         self.check_stop_of(effects)?;
-        Ok(called)
+        self.came_back(called)
     }
 
     /// The type of the result of a call.
