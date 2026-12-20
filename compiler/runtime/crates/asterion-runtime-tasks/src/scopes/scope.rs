@@ -16,12 +16,12 @@ use asterion_runtime_objects::objects;
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::{caught, failure};
 
-use super::super::cells::{Cell, NewTask, Origin};
+use super::super::cells::{Cell, NewTask, Origin, Thread};
 use super::super::scheduler::{self, Place, Timer, TimerKey};
 use super::super::waking::wake_cell;
 use super::super::{Id, Native, Running, World, answer, cancelled, channels, native, option};
-use super::super::{hand_over, publishers, registry};
-use super::task::{Cancel, Closure, Code, Reason, State};
+use super::super::{hand_fiber_to, hand_over, publishers, registry, suspend, with};
+use super::task::{self, Cancel, Closure, Code, Reason, State};
 
 /// How many parts the tasks of a scope are in.
 const PARTS: u64 = 8;
@@ -158,13 +158,100 @@ pub(crate) struct Opening {
 
 /// Opens a scope whose body runs next, while the task that opened it waits.
 pub(crate) fn open(world: &mut World, running: &Running, opening: &Opening) {
+    let (scope, task) = add(world, running, opening, Fiber::Own);
+    {
+        let mut parent = running.cell.hot();
+        parent.state = State::Waiting(Reason::Scope);
+        parent.child = Some(scope.id);
+    }
+    scheduler::ready(world, &task, Place::Front);
+}
+
+/// Opens a scope for a task of `main` and runs its body at once on the fiber of the task, which
+/// waits for the scope meanwhile, as it would for a body on a fiber of its own: a new fiber, a turn
+/// through the queue, and sharing the closure of the body with another thread cost more than most
+/// bodies, such as that of a time limit around a request. Gives back what the task gets.
+///
+/// While the body runs, the fiber is the body's: its waits are its own, and cancelling it stops
+/// it. Once it ended, the fiber is the task's again, which goes on at once if the scope ended with
+/// the body, and otherwise waits for the other tasks of the scope.
+pub(crate) fn open_on_fiber(running: &Running, opening: &Opening) -> Pair {
+    let (code, body) = with(|world| {
+        let (scope, body) = add(world, running, opening, Fiber::Parent);
+        let fiber = {
+            let mut parent = running.cell.hot();
+            parent.state = State::Waiting(Reason::Scope);
+            parent.child = Some(scope.id);
+            parent.thread = Thread::Off;
+            parent.fiber
+        };
+        let mut hot = body.hot();
+        hot.state = State::Running;
+        hot.thread = Thread::On;
+        hot.fiber = fiber;
+        let code = mem::replace(&mut hot.code, Code::Started);
+        drop(hot);
+        (code, body)
+    });
+    let Code::Closure(closure) = code else {
+        failure::panic("the body of a scope without its closure")
+    };
+    hand_fiber_to(Running {
+        scheduler: running.scheduler,
+        task: body.id,
+        clock: running.clock,
+        cell: Arc::clone(&body),
+    });
+    let ended = closure.call();
+    // The body may have waited, and the fiber may run on another thread now.
+    hand_fiber_to(running.clone());
+    running.cell.hot().thread = Thread::On;
+    task::ended(&body, ended);
+    let woken = {
+        let mut hot = running.cell.hot();
+        matches!(hot.state, State::Ready).then(|| {
+            hot.state = State::Running;
+            mem::replace(&mut hot.answer, answer(0))
+        })
+    };
+    let Some(answer) = woken else {
+        return suspend(running);
+    };
+    match running.cell.answered(answer) {
+        Some(message) => failure::raised(message),
+        None => answer,
+    }
+}
+
+/// Whose fiber the body of a scope runs on.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Fiber {
+    /// One of its own, maybe on another thread than the task that opened the scope runs on.
+    Own,
+    /// That of the task that opened the scope, which does not run until the body ended.
+    Parent,
+}
+
+/// Makes a scope that `running` opens and the task of its body, which is ready to start, and adds
+/// both.
+fn add(
+    world: &mut World,
+    running: &Running,
+    opening: &Opening,
+    fiber: Fiber,
+) -> (Arc<Scope>, Arc<Cell>) {
     let scope = registry::next();
     let body = registry::next();
     objects::retain(opening.body);
     objects::retain(opening.handlers);
     objects::retain(opening.handlers);
-    hand_over(running.clock, opening.body, Results::Objects);
-    hand_over(running.clock, opening.handlers, Results::Objects);
+    if fiber == Fiber::Own {
+        hand_over(running.clock, opening.body, Results::Objects);
+    }
+    // The tasks that the body of `async.scope` starts get its handlers, also on other threads.
+    if fiber == Fiber::Own || opening.limit.is_none() {
+        hand_over(running.clock, opening.handlers, Results::Objects);
+    }
     let timeout = match opening.limit {
         Some(millis) => {
             let timer = Timer::Timeout(scope);
@@ -196,12 +283,7 @@ pub(crate) fn open(world: &mut World, running: &Running, opening: &Opening) {
     let task = Cell::new(body, &opened.origin, new);
     registry::add_task(&task);
     opened.join(body);
-    {
-        let mut parent = running.cell.hot();
-        parent.state = State::Waiting(Reason::Scope);
-        parent.child = Some(scope);
-    }
-    scheduler::ready(world, &task, Place::Front);
+    (opened, task)
 }
 
 /// Whether the code that runs now is inside of `catch_panic`.

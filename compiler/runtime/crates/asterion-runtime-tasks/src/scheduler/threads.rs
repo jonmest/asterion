@@ -116,7 +116,7 @@ fn run_on_thread(cell: &Arc<Cell>) {
 
 /// Runs a task of `main` until it waits or ended.
 fn run_one(cell: &Arc<Cell>) {
-    step(cell);
+    let cell = &step(cell);
     let again = {
         let mut hot = cell.hot();
         let again = matches!(hot.state, State::Ready);
@@ -133,12 +133,13 @@ fn run_one(cell: &Arc<Cell>) {
 }
 
 /// Runs a task that is ready until it ends or waits. A wait for a scheduler further out puts this
-/// one aside as a whole.
-pub(super) fn step(cell: &Arc<Cell>) {
+/// one aside as a whole. Gives back the task whose code the fiber ran last: the body of a scope
+/// that runs on the fiber of the task that opened it, or that task again once the body ended.
+pub(super) fn step(cell: &Arc<Cell>) -> Arc<Cell> {
     let Some((fiber, answer)) = start(cell) else {
-        return;
+        return Arc::clone(cell);
     };
-    let running = Running {
+    let mut running = Running {
         scheduler: cell.scheduler,
         task: cell.id,
         clock: cell.clock,
@@ -146,16 +147,16 @@ pub(super) fn step(cell: &Arc<Cell>) {
     };
     let mut answer = answer;
     loop {
-        enter(running.clone());
+        enter(running);
         let stepped = fibers::step(fiber, answer);
-        leave();
+        running = leave().unwrap_or_else(|| failure::panic("a task stopped that did not run"));
         match stepped {
             Step::Ended(ended) => {
-                scopes::ended(cell, ended);
+                scopes::ended(&running.cell, ended);
                 fibers::free(fiber);
-                return;
+                return running.cell;
             }
-            Step::Waits(target) if target == cell.scheduler => return,
+            Step::Waits(target) if target == running.scheduler => return running.cell,
             Step::Waits(target) => {
                 answer = fibers::wait(target).unwrap_or_else(|| {
                     failure::panic(

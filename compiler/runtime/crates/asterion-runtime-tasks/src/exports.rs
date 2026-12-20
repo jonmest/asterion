@@ -5,10 +5,10 @@ use std::time::Duration;
 
 use asterion_abi::{COUNT, Kind, MASK, SHAPE, SYSTEM_ASYNC, Shape};
 use asterion_runtime_fibers::calls;
-use asterion_runtime_fibers::fibers::Results;
+use asterion_runtime_fibers::fibers::{self, Results};
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_objects::{memory, objects};
-use asterion_runtime_panics::failure;
+use asterion_runtime_panics::{caught, failure};
 use asterion_runtime_values::{text, values};
 
 use super::channels::{self, Channel, Done, STUCK, Then};
@@ -18,8 +18,8 @@ use super::scheduler::{self, Timer};
 use super::scopes::{self, Opening, Reason};
 use super::{
     Clock, Native, Running, Target, answer, channel_from, channel_object, closure_target, current,
-    current_of, id_of, innermost, native, option, registry, results, stop_results, suspend,
-    target_of, with,
+    current_of, id_of, innermost, is_innermost_task, native, option, registry, results,
+    stop_results, suspend, target_of, with,
 };
 
 const OUTSIDE: &str = "code inside `async.simulate` waited on a task or handler from outside";
@@ -92,8 +92,24 @@ fn open(target: Target, opening: Opening) -> Pair {
     if let Some(stop) = running.cell.stop_if_cancelled() {
         return stop;
     }
+    if on_fiber_of(&running) {
+        return scopes::open_on_fiber(&running, &opening);
+    }
     with(|world| scopes::open(world, &running, &opening));
     suspend(&running)
+}
+
+/// Whether the body of a scope that `running` opens can run on its fiber. Only tasks of `main` do
+/// so, because a simulation runs its tasks in a fixed order (EFF-24). The task has to be the
+/// innermost one on this thread, and its code has to run inside no `handle` whose clauses go on
+/// after `resume`, which a body on a fiber of its own cannot reach either. Inside `catch_panic`, a
+/// panic leaves the fiber of the task, so the body keeps a fiber of its own there.
+fn on_fiber_of(running: &Running) -> bool {
+    if running.clock != Clock::Real || !is_innermost_task(running.task) {
+        return false;
+    }
+    let fiber = running.cell.hot().fiber;
+    fibers::is_innermost(fiber) && !caught::active()
 }
 
 /// `async.spawn(scope, task)`, which gives back a task. `objects` is 1 if its result is

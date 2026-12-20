@@ -54,10 +54,28 @@ pub(super) fn enter(running: Running) {
     RUNNING.with_borrow_mut(|tasks| tasks.push(running));
 }
 
-/// Notes that the innermost task on this thread stopped running.
+/// Notes that the innermost task on this thread stopped running, and gives it back: the task whose
+/// code the fiber ran last, which is another one than the task that was entered when the body of a
+/// scope ran on the fiber of the task that opened it.
 #[inline(never)]
-pub(super) fn leave() {
-    RUNNING.with_borrow_mut(Vec::pop);
+pub(super) fn leave() -> Option<Running> {
+    RUNNING.with_borrow_mut(Vec::pop)
+}
+
+/// Puts `running` in the place of the innermost task on this thread, whose fiber now runs its code.
+#[inline(never)]
+pub(super) fn hand_fiber_to(running: Running) {
+    RUNNING.with_borrow_mut(|tasks| {
+        if let Some(last) = tasks.last_mut() {
+            *last = running;
+        }
+    });
+}
+
+/// Whether the task is the innermost one on this thread.
+#[inline(never)]
+pub(super) fn is_innermost_task(task: Id) -> bool {
+    RUNNING.with_borrow(|running| running.last().is_some_and(|found| found.task == task))
 }
 
 /// The innermost task that runs on this thread and meets the condition.

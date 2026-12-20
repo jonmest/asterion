@@ -1,0 +1,71 @@
+// Natively, the body of a scope or a time limit runs on the fiber of the task that opens it. Each
+// way such a body ends is here, in tasks on all processor cores: at once, after a wait, cancelled
+// by its time limit, before the other tasks of its scope, and cancelled by a task that failed
+// (EFF-21, EFF-35, EFF-46). Each prints what it does on JavaScript.
+
+import std/async with Async
+import std/clock with Duration
+
+fn ways(me: i32) -> Unit does (Console, Async) {
+  let at_once = async.timeout(Duration.millis(1000), fn() me * 2)
+  if at_once == Some(me * 2) { Console.print_line("at once") }
+
+  let waited = async.timeout(Duration.millis(1000), fn() {
+    Async.sleep(Duration.millis(1))
+    me
+  })
+  if waited == Some(me) { Console.print_line("after a wait") }
+
+  let late = async.timeout(Duration.millis(2), fn() {
+    defer Console.print_line("late body stopped")
+    Async.sleep(Duration.millis(1000))
+    me
+  })
+  if late == None { Console.print_line("late") }
+
+  let inner = async.timeout(Duration.millis(1000), fn() {
+    async.timeout(Duration.millis(1), fn() { Async.sleep(Duration.millis(1000)) })
+  })
+  if inner == Some(None) { Console.print_line("inner late") }
+
+  let first = async.scope(fn(s) {
+    s.start {
+      Async.sleep(Duration.millis(2))
+      Console.print_line("task after its body")
+    }
+    "body first"
+  })
+  Console.print_line(first)
+
+  let failed: Result[i32, String] = try async.scope(fn(s) {
+    s.start {
+      Async.sleep(Duration.millis(1))
+      Fail.raise("task ${me} failed")
+    }
+    defer Console.print_line("waiting body stopped")
+    Async.sleep(Duration.millis(1000))
+    me
+  })
+  match failed {
+    Ok(_) => Console.print_line("no failure")
+    Err(text) => if text.starts_with("task ") { Console.print_line("failure went on") }
+  }
+}
+
+fn main() -> Unit does (Console, Async) {
+  async.scope(fn(s) {
+    let mut n = 0
+    while n < 8 {
+      let me = n
+      s.start {
+        let mut round = 0
+        while round < 3 {
+          ways(me)
+          round = round + 1
+        }
+      }
+      n = n + 1
+    }
+  })
+  Console.print_line("done")
+}

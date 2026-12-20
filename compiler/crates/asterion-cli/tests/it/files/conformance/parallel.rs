@@ -96,6 +96,12 @@ fn tasks_that_start_while_a_failure_on_another_core_cancels_their_scope_are_canc
     same_in_every_run("starts");
 }
 
+// [EFF-46]
+#[test]
+fn bodies_of_scopes_and_time_limits_end_in_every_way_as_on_javascript() {
+    same_in_every_run("bodies");
+}
+
 // [EFF-33]
 #[test]
 fn only_a_handle_whose_code_can_run_tasks_has_a_turn() {

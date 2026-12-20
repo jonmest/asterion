@@ -397,6 +397,14 @@ pub fn inherits_catch() -> bool {
     })
 }
 
+/// Whether `fiber` is the innermost fiber whose code runs on this thread: for a task, whether its
+/// code runs inside no `handle` whose clauses go on after `resume`.
+#[must_use]
+#[inline(never)]
+pub fn is_innermost(fiber: u64) -> bool {
+    innermost() == Some(fiber)
+}
+
 /// Whether the fiber runs now, or waits under one that runs now. A fiber that is put aside does
 /// not.
 #[must_use]
