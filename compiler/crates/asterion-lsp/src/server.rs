@@ -182,6 +182,7 @@ impl<W: Write, H: Host> Server<'_, W, H> {
             Request::Inlay { uri, range } => self.inlays(&uri, range)?,
             Request::Folding { uri } => self.folding(&uri),
             Request::WorkspaceSymbols { query } => self.workspace_symbols(&query)?,
+            Request::SemanticTokens { uri } => self.semantic_tokens(&uri)?,
         };
         self.send(&reply::response(id, &result))
     }
@@ -275,6 +276,15 @@ impl<W: Write, H: Host> Server<'_, W, H> {
         ))
     }
 
+    /// The answer to `textDocument/semanticTokens/full`: what each word of the file is.
+    fn semantic_tokens(&mut self, uri: &str) -> io::Result<Value> {
+        self.refresh()?;
+        let Some(analyzed) = self.workspace.analyzed(uri) else {
+            return Ok(Value::Null);
+        };
+        Ok(requests::tokens::answer(&analyzed, self.encoding))
+    }
+
     /// The answer to `workspace/symbol`: the public names of the project that contain `query`.
     fn workspace_symbols(&mut self, query: &str) -> io::Result<Value> {
         self.refresh()?;
@@ -366,6 +376,7 @@ enum Question {
 
 /// What the server can do. It says only what works.
 fn capabilities(encoding: Encoding) -> Value {
+    let token_types = requests::tokens::TYPES;
     json!({
         "capabilities": {
             "positionEncoding": encoding.name(),
@@ -378,6 +389,10 @@ fn capabilities(encoding: Encoding) -> Value {
             "inlayHintProvider": true,
             "foldingRangeProvider": true,
             "workspaceSymbolProvider": true,
+            "semanticTokensProvider": {
+                "legend": { "tokenTypes": token_types, "tokenModifiers": [] },
+                "full": true,
+            },
             "completionProvider": { "triggerCharacters": ["."] },
             "signatureHelpProvider": { "triggerCharacters": ["(", ","] },
             "documentSymbolProvider": true,

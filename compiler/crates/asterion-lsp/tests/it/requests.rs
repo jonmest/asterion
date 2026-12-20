@@ -1,5 +1,7 @@
 //! The requests about names, hints, folding, symbols, and colors.
 
+use std::collections::BTreeSet;
+
 use serde_json::{Value, json};
 
 use crate::memory::{self, Memory};
@@ -502,4 +504,147 @@ fn workspace_symbols_on_a_file_that_does_not_parse_do_not_crash() {
     let answer = memory::answer(&answers, 1);
     assert!(answer["error"].is_null(), "{answer}");
     assert!(answer["result"].is_array(), "{answer}");
+}
+
+const SEMANTIC: &str = "/// A shape with é𝄞.
+pub type Shape =
+  | Square { side: f64 }
+  | Circle(f64)
+
+pub effect Log {
+  fn write(text: String) -> Unit
+}
+
+pub type Box = { width: f64 }
+
+pub fn area(shape: Shape) -> f64 does Log {
+  let box = Box { width: 2.5 }
+  let text = \"hello\"
+  Log.write(text)
+  let total = match shape {
+    Square { side: width } => width * width
+    Circle(radius) => 3.14 * radius * radius
+  }
+  box.width + total + 1
+}
+";
+
+const SEMANTIC_TYPES: [&str; 12] = [
+    "keyword",
+    "type",
+    "effect",
+    "function",
+    "parameter",
+    "variable",
+    "variant",
+    "field",
+    "string",
+    "number",
+    "comment",
+    "operator",
+];
+
+/// The semantic tokens of an answer, each with its line, start, length, and kind.
+fn semantic_tokens(answer: &Value) -> Vec<(u32, u32, u32, String)> {
+    let data = answer["result"]["data"].as_array().unwrap();
+    let mut line = 0_u32;
+    let mut character = 0_u32;
+    let mut found = Vec::new();
+    for chunk in data.chunks(5) {
+        let number = |at: usize| u32::try_from(chunk[at].as_u64().unwrap()).unwrap();
+        let delta_line = number(0);
+        let delta_character = number(1);
+        if delta_line > 0 {
+            line += delta_line;
+            character = delta_character;
+        } else {
+            character += delta_character;
+        }
+        let kind = usize::try_from(number(3)).unwrap();
+        found.push((line, character, number(2), SEMANTIC_TYPES[kind].to_owned()));
+    }
+    found
+}
+
+/// A request for the semantic tokens of a whole file.
+fn semantic_request(id: i64, path: &str) -> Value {
+    document_request(id, "textDocument/semanticTokens/full", path)
+}
+
+// [PKG-24]
+#[test]
+fn semantic_tokens_name_every_kind_of_word() {
+    let messages = [
+        memory::initialize(&[]),
+        memory::open("src/main.ast", SEMANTIC),
+        semantic_request(1, "src/main.ast"),
+    ];
+    let (answers, _) = memory::session(&mut Memory::new(&[("src/main.ast", SEMANTIC)]), &messages);
+    let tokens = semantic_tokens(memory::answer(&answers, 1));
+    let kinds: BTreeSet<_> = tokens.iter().map(|(_, _, _, kind)| kind.as_str()).collect();
+    for expected in SEMANTIC_TYPES {
+        assert!(kinds.contains(expected), "missing {expected}: {tokens:?}");
+    }
+    let at = |line: u32, character: u32| {
+        tokens
+            .iter()
+            .find(|(found_line, found_character, _, _)| {
+                *found_line == line && *found_character == character
+            })
+            .map(|(_, _, _, kind)| kind.as_str())
+    };
+    assert_eq!(at(1, 0), Some("keyword"));
+    assert_eq!(at(1, 9), Some("type"));
+    assert_eq!(at(2, 4), Some("variant"));
+    assert_eq!(at(2, 13), Some("field"));
+    assert_eq!(at(5, 11), Some("effect"));
+    assert_eq!(at(11, 7), Some("function"));
+    assert_eq!(at(11, 12), Some("parameter"));
+    assert_eq!(at(12, 6), Some("variable"));
+    assert_eq!(at(17, 11), Some("variable"));
+}
+
+// [PKG-24]
+#[test]
+fn semantic_tokens_count_units_of_utf_16_on_a_line_with_other_characters() {
+    let text = "// é𝄞\nfn main() -> Unit {\n  let text = \"é𝄞\"; let other = text\n}\n";
+    let messages = [
+        memory::initialize(&[]),
+        memory::open("src/main.ast", text),
+        semantic_request(1, "src/main.ast"),
+    ];
+    let (answers, _) = memory::session(&mut Memory::new(&[("src/main.ast", text)]), &messages);
+    let tokens = semantic_tokens(memory::answer(&answers, 1));
+    let line = text.lines().nth(2).unwrap();
+    let other = line.find("other").unwrap();
+    let other_column = u32::try_from(line.get(..other).unwrap().encode_utf16().count()).unwrap();
+    assert!(
+        tokens
+            .iter()
+            .any(|(found_line, found_character, length, kind)| {
+                *found_line == 0 && *found_character == 0 && *length == 6 && kind == "comment"
+            }),
+        "{tokens:?}"
+    );
+    assert!(
+        tokens.iter().any(|(found_line, found_character, _, kind)| {
+            *found_line == 2 && *found_character == other_column && kind == "variable"
+        }),
+        "{tokens:?}"
+    );
+}
+
+// [PKG-24]
+#[test]
+fn semantic_tokens_on_a_file_that_does_not_parse_do_not_crash() {
+    let broken = "fn broken( -> i32 {\n  let x = \n";
+    let messages = [
+        memory::initialize(&[]),
+        memory::open("src/broken.ast", broken),
+        semantic_request(1, "src/broken.ast"),
+    ];
+    let (answers, _) = memory::session(&mut Memory::new(&[("src/broken.ast", broken)]), &messages);
+    let answer = memory::answer(&answers, 1);
+    assert!(answer["error"].is_null(), "{answer}");
+    assert!(answer["result"]["data"].is_array(), "{answer}");
 }

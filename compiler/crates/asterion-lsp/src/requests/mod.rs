@@ -4,3 +4,4 @@ pub(crate) mod folding;
 pub(crate) mod inlay;
 pub(crate) mod names;
 pub(crate) mod symbols;
+pub(crate) mod tokens;

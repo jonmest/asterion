@@ -62,6 +62,7 @@ pub(crate) enum Request {
     Inlay { uri: String, range: Option<Range> },
     Folding { uri: String },
     WorkspaceSymbols { query: String },
+    SemanticTokens { uri: String },
 }
 
 /// Whether `textDocument/references` includes the declaration of a name.
@@ -156,6 +157,9 @@ fn request(id: RequestId, method: &str, params: &Value) -> Incoming {
         "workspace/symbol" => Some(Request::WorkspaceSymbols {
             query: text(params.get("query")).unwrap_or_default(),
         }),
+        "textDocument/semanticTokens/full" => {
+            document(params).map(|uri| Request::SemanticTokens { uri })
+        }
         "textDocument/formatting" => document(params).map(|uri| Request::Formatting { uri }),
         "textDocument/codeAction" => {
             selection(params).map(|(uri, range)| Request::CodeAction { uri, range })
