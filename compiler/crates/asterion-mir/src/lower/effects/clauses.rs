@@ -30,8 +30,9 @@ enum Position {
 /// How the clauses of a `handle` give back their value.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Mode {
-    /// The clause runs where the operation happens, and stops the code if it does not resume.
-    Now,
+    /// The clause runs where the operation happens, and stops the code if it does not resume. Its
+    /// `handle` may have a turn (EFF-33).
+    Now { turn: Option<LocalId> },
     /// The clause runs on the stack of its `handle`, whose code runs on a fiber, and `resume`
     /// goes on with the fiber. The `handle` gives values of this type.
     Later(Ty),
@@ -65,9 +66,10 @@ impl Lowering<'_, '_> {
             return self.handle_later(handlers, value, on_return);
         }
         let token = self.local_value("token", Class::Number, Value::Token)?;
+        let turn = self.turn_for(handlers)?;
         let mut stopped = Ty::Never;
         for handler in handlers {
-            let ty = self.handler_object(handler, token)?;
+            let ty = self.handler_object(handler, token, turn)?;
             if stopped == Ty::Never {
                 stopped = ty;
             }
@@ -110,13 +112,19 @@ impl Lowering<'_, '_> {
             return self.resume_later(answer);
         }
         let answer = self.expression(answer)?;
+        self.give_turn()?;
         self.emit(Statement::Return(answer.local));
         self.never()
     }
 
     /// The object of a handler, with a closure for each operation in the order of the declaration,
     /// for the variable of the handler. Gives back the type of the value of its clauses.
-    fn handler_object(&mut self, handler: &Handler, token: LocalId) -> Lowered<Ty> {
+    fn handler_object(
+        &mut self,
+        handler: &Handler,
+        token: LocalId,
+        turn: Option<LocalId>,
+    ) -> Lowered<Ty> {
         let Ty::Effect { id, .. } = &self.body.variables[handler.variable].ty else {
             return Err(Problem::Broken(
                 "a handler of something that is not an effect",
@@ -131,7 +139,7 @@ impl Lowering<'_, '_> {
                 .iter()
                 .find(|clause| clause.operation == operation.name);
             let clause = clause.ok_or(Problem::Broken("an operation without a clause"))?;
-            let (closure, ty) = self.clause_closure(clause, token, Mode::Now)?;
+            let (closure, ty) = self.clause_closure(clause, token, Mode::Now { turn })?;
             fields.push(closure);
             if stopped == Ty::Never {
                 stopped = ty;
@@ -154,7 +162,8 @@ impl Lowering<'_, '_> {
         if hidden + clause.parameters.len() > 8 {
             return Err(Problem::NotYet(Feature::ManyParameters));
         }
-        if mode == Mode::Now && resumes_later(self.body, clause.value, Position::Last) {
+        let is_now = matches!(mode, Mode::Now { .. });
+        if is_now && resumes_later(self.body, clause.value, Position::Last) {
             return Err(Problem::NotYet(Feature::ResumeLater));
         }
         let mut free = self.free_variables(&clause.parameters, clause.value)?;
@@ -169,6 +178,9 @@ impl Lowering<'_, '_> {
         captured.extend(self.evidence.iter().copied());
         for variable in &free {
             captured.push(self.variable(*variable)?);
+        }
+        if let Mode::Now { turn: Some(turn) } = mode {
+            captured.push(turn);
         }
         let id = self.context.reserve()?;
         let scope = self.scope.clone();
@@ -242,12 +254,19 @@ impl Lowering<'_, '_> {
             all.push(local);
             self.bind_value(*parameter, local)?;
         }
+        if let Mode::Now { turn: Some(_) } = outside.mode {
+            self.turn = Some(next(self, "turn", Class::Object, &mut field)?);
+            self.take_turn()?;
+        }
         let value = self.expression(clause.value)?;
         match outside.mode {
-            Mode::Now => self.emit(Statement::Unwind {
-                value: value.local,
-                signal: token,
-            }),
+            Mode::Now { .. } => {
+                self.give_turn()?;
+                self.emit(Statement::Unwind {
+                    value: value.local,
+                    signal: token,
+                });
+            }
             Mode::Later(_) => self.emit(Statement::Return(value.local)),
         }
         Ok((all, value.ty))

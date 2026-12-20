@@ -51,6 +51,8 @@ pub(crate) struct Lowering<'context, 'core> {
     /// In the code of a `handle` on a fiber: the ways out of it into the function around it, with
     /// the stop signals that take them.
     pub(crate) leaving: Vec<Left>,
+    /// In a clause of a `handle` that tasks may share: its turn (EFF-33).
+    pub(crate) turn: Option<LocalId>,
 }
 
 impl<'context, 'core> Lowering<'context, 'core> {
@@ -72,6 +74,7 @@ impl<'context, 'core> Lowering<'context, 'core> {
             cells: effects::shared_variables(body),
             resumed: None,
             leaving: Vec::new(),
+            turn: None,
         }
     }
 

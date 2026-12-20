@@ -74,6 +74,7 @@ impl Lowering<'_, '_> {
                 Exit::Loop(_) => {}
             }
         }
+        self.give_turn()?;
         self.emit(Statement::Unwind { value, signal });
         Ok(())
     }

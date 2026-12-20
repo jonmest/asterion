@@ -78,6 +78,7 @@ fn text(world: &World, reason: Reason) -> String {
         }
         Reason::Scope => "for its scope".to_owned(),
         Reason::Lock(_) => "for a lock".to_owned(),
+        Reason::Turn => "for the turn of a handler".to_owned(),
         Reason::Send(id) => format!("to send to channel {}, which is full", channel(id)),
         Reason::Receive(id) => format!("to receive from channel {}", channel(id)),
     }

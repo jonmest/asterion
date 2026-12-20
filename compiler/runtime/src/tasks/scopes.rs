@@ -145,6 +145,8 @@ pub(super) enum Reason {
     Lock(Id),
     Send(Id),
     Receive(Id),
+    /// The turn of a handler (EFF-33), which a cancelled task still waits for.
+    Turn,
 }
 
 /// Whether a task is cancelled.

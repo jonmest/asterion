@@ -101,6 +101,12 @@ macro_rules! with_runtime_functions {
             /// ended it, or `None` if it came to its end, or its stop signal. `objects` is 1 if
             /// the result of the closure is an object (MOD-30).
             fn ast_catch_panic(body, handlers, objects) -> Pair = CatchPanic;
+            /// A new turn, for a `handle` whose clauses tasks may run at the same time (EFF-33).
+            fn ast_turn_new() -> Word = TurnNew;
+            /// A clause takes the turn of its `handle`, and waits for it if another clause has it.
+            fn ast_turn_take(turn) -> Nothing = TurnTake;
+            /// A clause gives the turn of its `handle` back, if it has it.
+            fn ast_turn_give(turn) -> Nothing = TurnGive;
             /// Writes text and a line break to standard output.
             fn ast_print_line(text) -> Nothing = PrintLine;
             /// Writes text to standard output.

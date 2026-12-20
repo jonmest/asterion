@@ -21,10 +21,11 @@ mod lines;
 mod locks;
 mod scheduler;
 mod scopes;
+mod turns;
 mod waking;
 
 use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::mem;
 use std::sync::mpsc::SyncSender;
 use std::sync::{Mutex, PoisonError};
@@ -38,6 +39,7 @@ pub(crate) use exports::{
     ast_async_subscribers, ast_async_timeout, ast_async_try_send, ast_async_wait, ast_defer_enter,
     ast_defer_leave,
 };
+pub(crate) use turns::{ast_turn_give, ast_turn_new, ast_turn_take};
 
 use crate::exports::find_handler;
 use crate::fibers::{self, Results};
@@ -55,15 +57,17 @@ enum Native {
     Lock,
     Channel,
     Publisher,
+    Turn,
 }
 
 impl Native {
-    const ALL: [Native; 5] = [
+    const ALL: [Native; 6] = [
         Native::Task,
         Native::Scope,
         Native::Lock,
         Native::Channel,
         Native::Publisher,
+        Native::Turn,
     ];
 
     fn code(self) -> u64 {
@@ -73,6 +77,7 @@ impl Native {
             Native::Lock => 3,
             Native::Channel => 4,
             Native::Publisher => 5,
+            Native::Turn => 6,
         }
     }
 }
@@ -87,6 +92,8 @@ struct World {
     locks: BTreeMap<Id, locks::Lock>,
     channels: BTreeMap<Id, channels::Channel>,
     publishers: BTreeMap<Id, channels::Publisher>,
+    /// The tasks that wait for the turn of a handler, by the number of the turn.
+    turns: BTreeMap<Id, VecDeque<Id>>,
     /// Objects to let go of once the table is no longer locked.
     released: Vec<u64>,
     /// What to do once the table is no longer locked.
@@ -127,6 +134,7 @@ impl World {
             locks: BTreeMap::new(),
             channels: BTreeMap::new(),
             publishers: BTreeMap::new(),
+            turns: BTreeMap::new(),
             released: Vec::new(),
             after: Vec::new(),
             numbered: Numbered {
@@ -325,6 +333,9 @@ pub(crate) fn freed(object: u64) {
         }
         Native::Channel => channels::let_go(world, id),
         Native::Publisher => channels::let_go_publisher(world, id),
+        Native::Turn => {
+            world.turns.remove(&id);
+        }
     });
 }
 

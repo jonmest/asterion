@@ -3,7 +3,7 @@
 
 use std::ptr;
 use std::slice;
-use std::sync::atomic::AtomicI64;
+use std::sync::atomic::{AtomicI64, AtomicU64};
 
 /// The pointer for an address that compiled code or this library made.
 pub(crate) fn pointer<T>(address: u64) -> *mut T {
@@ -37,6 +37,15 @@ pub(crate) fn atomic_count<'object>(object: u64) -> &'object AtomicI64 {
     // SAFETY: the count is the first word of a live object, aligned to 8 bytes, and while the
     // object is shared, every task changes it only with atomic operations.
     unsafe { AtomicI64::from_ptr(place) }
+}
+
+/// The word at `offset` in `object`, as an atomic number, for a word that tasks change at the
+/// same time.
+pub(crate) fn atomic_word<'object>(object: u64, offset: i32) -> &'object AtomicU64 {
+    let place = pointer::<u64>(shifted(object, offset));
+    // SAFETY: the word is in a live object, aligned to 8 bytes, and every task changes it only
+    // with atomic operations.
+    unsafe { AtomicU64::from_ptr(place) }
 }
 
 /// The bytes from `offset` after `object`, `length` of them.

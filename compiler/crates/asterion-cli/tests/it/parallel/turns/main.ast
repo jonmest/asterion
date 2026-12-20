@@ -1,0 +1,50 @@
+// Tasks on all processor cores share handlers that keep `mut` state. A clause has the turn of its
+// `handle`, so no other clause of it runs at the same time, and no change is lost (EFF-33). A
+// clause that waits gives the turn back meanwhile, and gets it again before it goes on.
+
+import std/async with Async
+import std/clock with Duration
+
+effect Tally {
+  fn add(amount: i32) -> Unit
+  fn note(text: String) -> Unit
+}
+
+fn tallied(tasks: i32, rounds: i32) -> (i32, usize) does Async {
+  let mut count = 0
+  let mut notes: Array[String] = []
+  let total = handle {
+    with s = async.scope
+    let mut n = 0
+    while n < tasks {
+      let me = n
+      s.start {
+        let mut round = 0
+        while round < rounds {
+          Tally.add(1)
+          round = round + 1
+        }
+        Tally.note("task ${me}")
+      }
+      n = n + 1
+    }
+  } {
+    Tally.add(amount) => {
+      count = count + amount
+      resume(())
+    }
+    Tally.note(text) => {
+      let before = notes.len()
+      Async.sleep(Duration.millis(1))
+      notes = notes.push("${text} after ${before}")
+      resume(())
+    }
+    return () => count
+  }
+  (total, notes.len())
+}
+
+fn main() -> Unit does (Console, Async) {
+  let (total, notes) = tallied(8, 20000)
+  Console.print_line("total ${total}, notes ${notes}")
+}

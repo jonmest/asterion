@@ -71,3 +71,9 @@ fn tasks_that_pass_values_on_all_cores_do_what_javascript_does() {
 fn a_task_that_runs_out_of_stack_on_another_thread_panics() {
     same_in_every_run("deep");
 }
+
+// [EFF-33]
+#[test]
+fn clauses_that_tasks_on_all_cores_share_take_turns() {
+    same_in_every_run("turns");
+}

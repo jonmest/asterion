@@ -66,7 +66,9 @@ pub(super) fn cancel_task(world: &mut World, task: Id) {
                 cancel_scope(world, child);
             }
         }
-        State::Waiting(reason) => {
+        // A task that waits for a turn stops at its next operation of `Async`, after its clause
+        // gave the turn back.
+        State::Waiting(reason) if !matches!(reason, Reason::Turn) => {
             unhook(world, task, reason);
             wake(
                 world,
@@ -90,7 +92,7 @@ pub(super) fn cancel_task(world: &mut World, task: Id) {
                 None => world.release(old.value, results),
             }
         }
-        State::Running | State::Done => {}
+        State::Waiting(_) | State::Running | State::Done => {}
     }
 }
 
@@ -115,7 +117,7 @@ fn unhook(world: &mut World, task: Id, reason: Reason) {
                 target.waiters.retain(|waiter| *waiter != task);
             }
         }
-        Reason::Scope => {}
+        Reason::Scope | Reason::Turn => {}
         Reason::Lock(lock) => locks::unhook(world, lock, task),
         Reason::Send(channel) => channels::unhook_sender(world, channel, task),
         Reason::Receive(channel) => channels::unhook_receiver(world, channel, task),

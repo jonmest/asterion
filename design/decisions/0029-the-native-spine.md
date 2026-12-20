@@ -59,6 +59,8 @@ The table is behind a lock, which is never held while code of the program runs. 
 
 What a task hands to another one is marked shared, so its counts change atomically from then on (`0027`, the scheme of Lean 4): the closure and handlers of a scope or a task, a value sent on a channel or published, and the result of a task. A value stored into an object that is shared already is marked as well, which covers the `mut` state of a handler that tasks use. In a simulation nothing is marked, because its tasks stay on one thread.
 
+A `handle` whose clauses use a variable from outside that can change, directly or through a function value, and that does not handle `Async` itself, has a turn (EFF-33): an object whose state is one atomic word, the task that has it. A clause takes it when it begins and gives it back when it calls `resume`, when it ends however it ends, and around a call whose effects have `Async`. A task that finds the turn taken waits like for a lock, and is not cancelled while it waits, so its clause gives the turn back before it stops. Only tasks of `main` take turns; in a simulation and outside of tasks the calls change nothing, so the order stays that of JavaScript. Without the turn, eight tasks that add 20,000 times each through one clause lost about a third of their additions.
+
 A task of `main` cannot use an operation of a `handle` around its scope whose clauses go on after `resume`: the fiber of that `handle` waits on the thread that opened the scope. It panics with a message that says to put the `handle` inside the function of the task. JavaScript allows this; a later version can pass such an operation to the thread of the `handle`.
 
 ## Costs
