@@ -157,4 +157,4 @@ panic: division by zero
   main.ast:6
 ```
 
-When the operation is in another function, the warning is at the operation, and a note names the call that brought the value there, such as the call of `average` in `answer`.
+When the operation is in another function, the warning is at the operation, and a note names the call that brought the value there, such as the call of `average` in `answer`. In an editor, this warning takes the place of the quiet hint at the operation, and offers the same quick fix, such as the change of `a / b` to `a.checked_div(b)`.

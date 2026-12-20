@@ -7,7 +7,7 @@ use asterion_span::{Anchor, FileId, ItemId, TextRange, UnorderedSet};
 use serde_json::{Value, json};
 
 use crate::hints::record::{Fix, Hint, Operand, Wrap};
-use crate::hints::{scan, table};
+use crate::hints::{scan, table, warned};
 use crate::reply;
 use crate::text::{self, Encoding};
 
@@ -28,7 +28,8 @@ struct Walk<'view> {
     assigned: UnorderedSet<ExprId>,
 }
 
-/// The hints for `file` as editor diagnostics, in the order of the code.
+/// The hints for `file` as editor diagnostics, in the order of the code. A hint inside the place
+/// of a warning about a value from outside is left out, because the warning says more (TYP-65).
 pub(crate) fn of(
     compilation: &Compilation,
     library: &Library,
@@ -36,8 +37,12 @@ pub(crate) fn of(
     encoding: Encoding,
 ) -> Vec<Value> {
     let source = compilation.files[file].text();
+    let warned = warned::of(compilation, file);
     let hints = list(compilation, library, file);
-    let diagnostics = hints.iter().map(|hint| diagnostic(source, hint, encoding));
+    let shown = hints
+        .iter()
+        .filter(|hint| warned::covering(&warned, hint.range).is_none());
+    let diagnostics = shown.map(|hint| diagnostic(source, hint, encoding));
     diagnostics.collect()
 }
 

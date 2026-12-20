@@ -12,3 +12,4 @@ mod taint;
 mod walk;
 
 pub(crate) use program::warnings;
+pub use report::is_from_outside;

@@ -34,6 +34,13 @@ pub(crate) fn report(warning: &Warning, program: Program<'_>) -> Report {
     report.note(format!("`{}` gives `None` instead", sink.safe))
 }
 
+/// Whether a report is a warning about a value from outside, which the language server shows
+/// instead of its hint at the same place.
+#[must_use]
+pub fn is_from_outside(report: &Report) -> bool {
+    report.rule() == Some(SpecRule::TYP_65)
+}
+
 /// The start of the message: what can stop the program.
 fn whole(source: Source) -> &'static str {
     match source {

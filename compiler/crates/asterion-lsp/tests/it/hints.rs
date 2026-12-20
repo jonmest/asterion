@@ -94,6 +94,17 @@ test "a test block gets no hints" {
 
 const ZERO: &str = "fn zero(value: i32) -> i32 { value / 0 }\n\nfn main() -> Unit { let _ = 1 }\n";
 
+const REQUEST: &str = r#"import std/async with Async
+import std/http with HttpError, HttpServer, Request, Response
+
+fn answer(request: Request) -> Response {
+  let count = (try i32.parse(http.query(request, "count").unwrap_or("1"))).unwrap_or(1)
+  http.response(200, "${120 / count} ${count / 2}")
+}
+
+fn main() -> Unit does HttpServer, Async, Fail[HttpError] { http.serve("127.0.0.1:8080", answer) }
+"#;
+
 const BROKEN: &str = r#"fn divide(left: i32, right: i32) -> i32 { left / right }
 
 fn main() -> Unit { "not a unit" }
@@ -571,4 +582,48 @@ fn expect_and_an_index_assignment_get_no_action() {
         actions_at(OTHER, "copy[position] = value", "copy[position]"),
         Vec::<Value>::new()
     );
+}
+
+// [PKG-24], [TYP-65]
+#[test]
+fn a_division_by_a_value_from_a_request_is_a_warning_without_a_hint() {
+    let published = published_for(REQUEST);
+    assert_eq!(published.len(), 1, "{published:#?}");
+    let diagnostics = &published[0].1;
+    assert_eq!(diagnostics.len(), 1, "{diagnostics:#?}");
+    let warning = &diagnostics[0];
+    assert_eq!(warning["code"], "TYP-65");
+    assert_eq!(warning["severity"], 2);
+    assert_eq!(
+        warning["range"],
+        range_of(REQUEST, "120 / count", "120 / count")
+    );
+    assert_eq!(
+        warning["message"],
+        "a request can stop the program here\n`checked_div` gives `None` instead"
+    );
+    let label = &warning["relatedInformation"][0];
+    assert_eq!(
+        label["message"],
+        "`count` comes from the request and can be 0"
+    );
+}
+
+// [PKG-24], [TYP-65]
+#[test]
+fn the_quick_fix_of_a_warned_operation_is_offered_anywhere_on_the_warning() {
+    let expected = range_of(REQUEST, "120 / count", "120 / count");
+    for part in ["/", "count", "120"] {
+        let action = action_at(REQUEST, "120 / count", part);
+        assert_fix(
+            &action,
+            "Use `checked_div`, which gives `None`",
+            &expected,
+            "120.checked_div(count)",
+        );
+        assert_eq!(
+            apply_edit(REQUEST, &action),
+            REQUEST.replacen("120 / count", "120.checked_div(count)", 1)
+        );
+    }
 }

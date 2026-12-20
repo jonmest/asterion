@@ -29,3 +29,4 @@ pub use surface::{
     number,
 };
 pub use trust::Audited;
+pub use warnings::outside::is_from_outside;

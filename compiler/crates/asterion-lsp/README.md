@@ -42,6 +42,9 @@ messages on the given streams.
    assignment changes. The safe function gives `Option[...]`, so the code around the changed
    expression will not check until the user deals with the `None`. This is intended: the next
    compiler message says what to do with the `Option`.
+   Where the compiler warns that a value from outside reaches the operation (`[TYP-65]`), the
+   hint is left out, because the warning says more, and its quick fix is offered anywhere on the
+   warning instead.
 5. **Typing in incomplete code.** Completion and signature help read the text around the cursor
    to see what is asked. If the latest analysis could not check the code before the cursor, they
    fall back to the previous analysis; offset positions are unchanged for text that did not

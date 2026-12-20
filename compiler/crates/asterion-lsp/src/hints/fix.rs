@@ -5,7 +5,7 @@ use asterion_span::{FileId, TextRange};
 use serde_json::{Map, Value, json};
 
 use crate::hints::record::{Fix, Hint, Operand, Wrap};
-use crate::hints::walk;
+use crate::hints::{walk, warned};
 use crate::reply;
 use crate::text::{self, Encoding};
 
@@ -28,7 +28,13 @@ pub(crate) fn actions(
     place: &Place<'_>,
 ) -> Vec<Value> {
     let hints = walk::list(compilation, library, file);
-    let touched = hints.iter().filter(|hint| touches(hint.range, place.range));
+    // Where a warning about a value from outside replaces the hint, its fix is offered anywhere on
+    // the warning (TYP-65).
+    let warned = warned::of(compilation, file);
+    let offered = |hint: &&Hint| warned::covering(&warned, hint.range).unwrap_or(hint.range);
+    let touched = hints
+        .iter()
+        .filter(|hint| touches(offered(hint), place.range));
     touched
         .filter_map(|hint| action(source, hint, place))
         .collect()
