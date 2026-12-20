@@ -2371,10 +2371,7 @@ fn impl Debug for Closed.debug(#0 self: Closed) match #0 {
 fn impl Display for Closed.display(#0 self: Closed) "the channel is closed"
 fn scope[T, E](#0 body: fn(Scope[E]) -> T does (E, Async)) does (E, Async) async_scope(#0)
 fn spawn[T, E](#0 scope: Scope[E], #1 task: fn() -> T does (E, Async)) does Async async_spawn(#0, #1)
-fn start[E](#0 scope: Scope[E], #1 task: fn() -> Unit does (E, Async)) does Async {
-  async_spawn(#0, #1)
-  ()
-}
+fn start[E](#0 scope: Scope[E], #1 task: fn() -> Unit does (E, Async)) does Async async_start(#0, #1)
 fn wait[T](#0 task: Task[T]) does Async async_wait(#0)
 fn check() does Async async_check()
 fn timeout[T, E](#0 limit: Duration, #1 body: fn() -> T does (Async, E)) does (Async, E) async_timeout(#0, #1)
