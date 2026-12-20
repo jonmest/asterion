@@ -138,6 +138,7 @@ Every technical word we use, sorted by where you meet it.
 | **Signature help** | What an editor shows inside the parentheses of a call: the declaration of the function, with the parameter at the cursor marked |
 | **JSON-RPC** | Messages in JSON that ask a program to do something and carry its answer. The Language Server Protocol is built on it |
 | **Hover** | What an editor shows when the mouse or cursor rests on a name: for Asterion, its type and its doc comment |
+| **Code action**, **quick fix** | Something an editor offers to change code with one command, such as replacing an operation that can stop the program by its checked function. The language server offers these for hints |
 | **UTF-8**, **UTF-16** | Two ways to store text as numbers. A place in a line counts bytes of UTF-8 in the compiler, and units of UTF-16 in most editors, so the language server converts them |
 | **Code generator** | The part of a compiler that writes machine code |
 | **Cranelift** | A code generator written in Rust, which wasmtime uses. It is fast, and optimises less than LLVM |

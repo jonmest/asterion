@@ -2,7 +2,7 @@
 
 `asterion-lsp` is the Asterion language server. It speaks the Language Server Protocol to an
 editor and answers with diagnostics, hover types, definitions, outlines, completion, signature
-help, and formatted text.
+help, formatted text, and quick fixes for operations that can stop the program.
 
 The crate never reads the disk itself. A `Host` trait gives it packages and source files, so the
 same server runs against the real filesystem in `asterion-cli lsp` and against an in-memory
@@ -34,6 +34,14 @@ messages on the given streams.
    and adds quiet hints, with severity Hint and code `can-panic`, where an operation can stop the
    program, such as a division by a variable, an index, or a call of `expect`. These hints are
    sent after the ordinary diagnostics of the file and never appear in the compiler's own output.
+   When the cursor is on a `can-panic` hint, `textDocument/codeAction` offers one quick fix of
+   kind `quickfix` for each hint whose edit can be made safely from the text: a division or
+   remainder becomes a call of `checked_div` or `checked_rem`, reading `items[i]` becomes
+   `items.get(i)`, and a call of a library function gets the name of its safe partner. There is
+   no quick fix for `expect`, whose safe partners take other arguments, or for an index that an
+   assignment changes. The safe function gives `Option[...]`, so the code around the changed
+   expression will not check until the user deals with the `None`. This is intended: the next
+   compiler message says what to do with the `Option`.
 5. **Typing in incomplete code.** Completion and signature help read the text around the cursor
    to see what is asked. If the latest analysis could not check the code before the cursor, they
    fall back to the previous analysis; offset positions are unchanged for text that did not
@@ -45,9 +53,9 @@ messages on the given streams.
 |---|---|
 | `src/server.rs` | The message loop, lifecycle, capabilities, dispatch |
 | `src/workspace.rs` | Open documents, package analyses, diagnostic publication |
-| `src/answers.rs` | Hover, definition, outline, formatting answers |
+| `src/answers.rs` | Hover, definition, outline, formatting, and code action answers |
 | `src/typing/` | Completion candidates and signature help |
-| `src/hints/` | Hints for checked code that can panic, with the functions of the library and their hints |
+| `src/hints/` | Hints for checked code that can panic, their fixes, and the functions of the library and their hints |
 | `src/host.rs` | The `Host` trait for packages, real paths, and standard-library files |
 | `src/diagnostics.rs` | Converting compiler diagnostics to editor diagnostics |
 | `src/decode.rs`, `src/reply.rs`, `src/wire.rs` | JSON-RPC and LSP message encoding |
@@ -68,14 +76,16 @@ messages on the given streams.
 - **Keep the loop single-threaded and non-blocking.** Analyze only when the editor is idle or a
   request needs the answer. Do not wait on a background thread the protocol cannot interrupt.
 - **Only `decode.rs` reads arbitrary JSON.** Keep the rest of the server typed.
+- **Quick fixes use the hint data.** A quick fix reads the ranges that `hints/` kept when it
+  found the hint, not the text again.
 
 ## Tests
 
 The integration tests run sessions with the server using an in-memory `Host`. `documents.rs`
 covers diagnostics, hover, definitions, and publication across edits; `hints.rs` covers the hints
-for code that can panic; `questions.rs` covers outline and formatting; `completion.rs` covers
-completion and signature help even in broken code; `lifecycle.rs` covers protocol phases,
-encodings, malformed messages, and unknown request errors.
+for code that can panic and the quick fixes for them; `questions.rs` covers outline and
+formatting; `completion.rs` covers completion and signature help even in broken code;
+`lifecycle.rs` covers protocol phases, encodings, malformed messages, and unknown request errors.
 
 From `compiler/`:
 
