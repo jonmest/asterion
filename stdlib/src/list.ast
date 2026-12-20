@@ -8,13 +8,19 @@ pub opaque type List[T] =
   | Link(T, List[T])
 
 /// The number of elements.
-pub fn len[T](items: local List[T]) -> usize { count_all(items, 0) }
-
-fn count_all[T](items: local List[T], total: usize) -> usize {
-  match items {
-    [] => total
-    [_, ..rest] => count_all(rest, total + 1)
+pub fn len[T](items: local List[T]) -> usize {
+  let mut total: usize = 0
+  let mut rest = items
+  while true {
+    match rest {
+      [] => break
+      [_, ..tail] => {
+        total = total + 1
+        rest = tail
+      }
+    }
   }
+  total
 }
 
 /// Whether the list has no elements.
@@ -37,23 +43,36 @@ pub fn first[T](items: local List[T]) -> Option[T] {
 pub fn last[T](items: local List[T]) -> Option[T] {
   match items {
     [] => None
-    [head, ..rest] => last_after(head, rest)
-  }
-}
-
-fn last_after[T](previous: T, items: local List[T]) -> Option[T] {
-  match items {
-    [] => Some(previous)
-    [head, ..rest] => last_after(head, rest)
+    [head, ..rest] => {
+      let mut previous = head
+      let mut left = rest
+      while true {
+        match left {
+          [] => break
+          [next, ..tail] => {
+            previous = next
+            left = tail
+          }
+        }
+      }
+      Some(previous)
+    }
   }
 }
 
 /// The first element for which `condition` is true, or `None` if none fits.
 pub fn find[T, E](items: local List[T], condition: fn(T) -> Bool does E) -> Option[T] does E {
-  match items {
-    [] => None
-    [head, ..rest] => if condition(head) { Some(head) } else { find(rest, condition) }
+  let mut rest = items
+  while true {
+    match rest {
+      [] => return None
+      [head, ..tail] => {
+        if condition(head) { return Some(head) }
+        rest = tail
+      }
+    }
   }
+  None
 }
 
 /// The position of the first element for which `condition` is true, counted from zero, or `None`
@@ -62,63 +81,80 @@ pub fn position[T, E](
   items: local List[T],
   condition: fn(T) -> Bool does E,
 ) -> Option[usize] does E {
-  position_from(items, condition, 0)
-}
-
-fn position_from[T, E](
-  items: local List[T],
-  condition: fn(T) -> Bool does E,
-  index: usize,
-) -> Option[usize] does E {
-  match items {
-    [] => None
-    [head, ..rest] => {
-      if condition(head) { Some(index) } else { position_from(rest, condition, index + 1) }
+  let mut rest = items
+  let mut index: usize = 0
+  while true {
+    match rest {
+      [] => return None
+      [head, ..tail] => {
+        if condition(head) { return Some(index) }
+        index = index + 1
+        rest = tail
+      }
     }
   }
+  None
 }
 
 /// Whether `condition` is true for at least one element.
 pub fn any[T, E](items: local List[T], condition: fn(T) -> Bool does E) -> Bool does E {
-  match items {
-    [] => false
-    [head, ..rest] => if condition(head) { true } else { any(rest, condition) }
+  let mut rest = items
+  while true {
+    match rest {
+      [] => return false
+      [head, ..tail] => {
+        if condition(head) { return true }
+        rest = tail
+      }
+    }
   }
+  false
 }
 
 /// Whether `condition` is true for every element.
 pub fn all[T, E](items: local List[T], condition: fn(T) -> Bool does E) -> Bool does E {
-  match items {
-    [] => true
-    [head, ..rest] => if !condition(head) { false } else { all(rest, condition) }
+  let mut rest = items
+  while true {
+    match rest {
+      [] => return true
+      [head, ..tail] => {
+        if !condition(head) { return false }
+        rest = tail
+      }
+    }
   }
+  true
 }
 
 /// How many elements make `condition` true.
 pub fn count[T, E](items: local List[T], condition: fn(T) -> Bool does E) -> usize does E {
-  count_matching(items, condition, 0)
-}
-
-fn count_matching[T, E](
-  items: local List[T],
-  condition: fn(T) -> Bool does E,
-  total: usize,
-) -> usize does E {
-  match items {
-    [] => total
-    [head, ..rest] => {
-      let next = if condition(head) { total + 1 } else { total }
-      count_matching(rest, condition, next)
+  let mut total: usize = 0
+  let mut rest = items
+  while true {
+    match rest {
+      [] => return total
+      [head, ..tail] => {
+        if condition(head) { total = total + 1 }
+        rest = tail
+      }
     }
   }
+  total
 }
 
 /// Whether `item` is one of the elements.
 pub fn contains[T: Eq](items: local List[T], item: local T) -> Bool {
-  match items {
-    [] => false
-    [head, ..rest] => if head == item { true } else { contains(rest, item) }
+  let mut rest = items
+  while true {
+    match rest {
+      [] => return false
+      [head, ..tail] => {
+        if head == item { return true }
+        rest = tail
+      }
+    }
   }
+  false
 }
 
 /// The smallest element, or `None` if the list is empty. If several are equal, it gives the first
@@ -126,14 +162,20 @@ pub fn contains[T: Eq](items: local List[T], item: local T) -> Bool {
 pub fn min[T: Ord](items: local List[T]) -> Option[T] {
   match items {
     [] => None
-    [head, ..rest] => Some(min_with(rest, head))
-  }
-}
-
-fn min_with[T: Ord](items: local List[T], best: T) -> T {
-  match items {
-    [] => best
-    [head, ..rest] => min_with(rest, if head < best { head } else { best })
+    [head, ..rest] => {
+      let mut best = head
+      let mut left = rest
+      while true {
+        match left {
+          [] => break
+          [next, ..tail] => {
+            if next < best { best = next }
+            left = tail
+          }
+        }
+      }
+      Some(best)
+    }
   }
 }
 
@@ -142,56 +184,100 @@ fn min_with[T: Ord](items: local List[T], best: T) -> T {
 pub fn max[T: Ord](items: local List[T]) -> Option[T] {
   match items {
     [] => None
-    [head, ..rest] => Some(max_with(rest, head))
-  }
-}
-
-fn max_with[T: Ord](items: local List[T], best: T) -> T {
-  match items {
-    [] => best
-    [head, ..rest] => max_with(rest, if head > best { head } else { best })
+    [head, ..rest] => {
+      let mut best = head
+      let mut left = rest
+      while true {
+        match left {
+          [] => break
+          [next, ..tail] => {
+            if next > best { best = next }
+            left = tail
+          }
+        }
+      }
+      Some(best)
+    }
   }
 }
 
 /// Changes each element.
 pub fn map[A, B, E](items: local List[A], change: fn(A) -> B does E) -> List[B] does E {
-  reverse(items.fold([], fn(done, item) [change(item), ..done]))
+  let mut done: List[B] = []
+  let mut rest = items
+  while true {
+    match rest {
+      [] => break
+      [head, ..tail] => {
+        done = [change(head), ..done]
+        rest = tail
+      }
+    }
+  }
+  reverse(done)
 }
 
 /// Keeps the elements for which `condition` is true.
 pub fn filter[T, E](items: local List[T], condition: fn(T) -> Bool does E) -> List[T] does E {
-  reverse(items.fold([], fn(done, item) if condition(item) { [item, ..done] } else { done }))
+  let mut done: List[T] = []
+  let mut rest = items
+  while true {
+    match rest {
+      [] => break
+      [head, ..tail] => {
+        if condition(head) { done = [head, ..done] }
+        rest = tail
+      }
+    }
+  }
+  reverse(done)
 }
 
 /// Changes each element into a list, and joins the results in order.
 pub fn flat_map[A, B, E](items: local List[A], change: fn(A) -> List[B] does E) -> List[B] does E {
-  reverse(flat_map_into(items, change, []))
-}
-
-fn flat_map_into[A, B, E](
-  items: local List[A],
-  change: fn(A) -> List[B] does E,
-  done: List[B],
-) -> List[B] does E {
-  match items {
-    [] => done
-    [head, ..rest] => flat_map_into(rest, change, prepend_reversed(change(head), done))
+  let mut done: List[B] = []
+  let mut rest = items
+  while true {
+    match rest {
+      [] => break
+      [head, ..tail] => {
+        done = prepend_reversed(change(head), done)
+        rest = tail
+      }
+    }
   }
+  reverse(done)
 }
 
 fn prepend_reversed[T](items: local List[T], onto: List[T]) -> List[T] {
-  match items {
-    [] => onto
-    [head, ..rest] => prepend_reversed(rest, [head, ..onto])
+  let mut done = onto
+  let mut rest = items
+  while true {
+    match rest {
+      [] => break
+      [head, ..tail] => {
+        done = [head, ..done]
+        rest = tail
+      }
+    }
   }
+  done
 }
 
 /// Combines all elements into one value. It begins with `start`, and adds one element at a time.
 pub fn fold[T, R, E](items: local List[T], start: R, combine: fn(R, T) -> R does E) -> R does E {
-  match items {
-    [] => start
-    [first, ..rest] => fold(rest, combine(start, first), combine)
+  let mut result = start
+  let mut rest = items
+  while true {
+    match rest {
+      [] => break
+      [head, ..tail] => {
+        result = combine(result, head)
+        rest = tail
+      }
+    }
   }
+  result
 }
 
 /// A list with the elements of `items`, and then those of `others`.
@@ -201,59 +287,90 @@ pub fn concat[T](items: local List[T], others: List[T]) -> List[T] {
 
 /// A list with the same elements in the opposite order.
 pub fn reverse[T](items: local List[T]) -> List[T] {
-  items.fold([], fn(done, item) [item, ..done])
+  let mut done: List[T] = []
+  let mut rest = items
+  while true {
+    match rest {
+      [] => break
+      [head, ..tail] => {
+        done = [head, ..done]
+        rest = tail
+      }
+    }
+  }
+  done
 }
 
 /// The first `count` elements, or all elements if there are fewer.
 pub fn take[T](items: local List[T], count: usize) -> List[T] {
-  reverse(take_into(items, count, []))
-}
-
-fn take_into[T](items: local List[T], count: usize, done: List[T]) -> List[T] {
-  if count == 0 { return done }
-  match items {
-    [] => done
-    [head, ..rest] => take_into(rest, count - 1, [head, ..done])
+  let mut done: List[T] = []
+  let mut rest = items
+  let mut left = count
+  while true {
+    if left == 0 { break }
+    match rest {
+      [] => break
+      [head, ..tail] => {
+        done = [head, ..done]
+        left = left - 1
+        rest = tail
+      }
+    }
   }
+  reverse(done)
 }
 
 /// The elements after the first `count`, or an empty list if there are fewer.
 pub fn skip[T](items: List[T], count: usize) -> List[T] {
-  if count == 0 { return items }
-  match items {
-    [] => []
-    [_, ..rest] => skip(rest, count - 1)
+  let mut rest = items
+  let mut left = count
+  while true {
+    if left == 0 { return rest }
+    match rest {
+      [] => return []
+      [_, ..tail] => {
+        left = left - 1
+        rest = tail
+      }
+    }
   }
+  []
 }
 
 /// Pairs of elements from both lists, up to the end of the shorter one.
 pub fn zip[A, B](items: List[A], others: List[B]) -> List[(A, B)] {
-  reverse(zip_into(items, others, []))
-}
-
-fn zip_into[A, B](items: List[A], others: List[B], done: List[(A, B)]) -> List[(A, B)] {
-  match (items, others) {
-    ([first, ..rest], [other_first, ..other_rest]) => {
-      zip_into(rest, other_rest, [(first, other_first), ..done])
+  let mut done: List[(A, B)] = []
+  let mut left = items
+  let mut right = others
+  while true {
+    match (left, right) {
+      ([first, ..rest], [other_first, ..other_rest]) => {
+        done = [(first, other_first), ..done]
+        left = rest
+        right = other_rest
+      }
+      _ => break
     }
-    _ => done
   }
+  reverse(done)
 }
 
 /// Pairs of each element's position, counted from zero, and the element itself.
 pub fn enumerate[T](items: local List[T]) -> List[(usize, T)] {
-  reverse(enumerate_into(items, 0, []))
-}
-
-fn enumerate_into[T](
-  items: local List[T],
-  index: usize,
-  done: List[(usize, T)],
-) -> List[(usize, T)] {
-  match items {
-    [] => done
-    [head, ..rest] => enumerate_into(rest, index + 1, [(index, head), ..done])
+  let mut done: List[(usize, T)] = []
+  let mut rest = items
+  let mut index: usize = 0
+  while true {
+    match rest {
+      [] => break
+      [head, ..tail] => {
+        done = [(index, head), ..done]
+        index = index + 1
+        rest = tail
+      }
+    }
   }
+  reverse(done)
 }
 
 /// The elements ordered from smallest to largest. Equal elements keep their order.
@@ -278,13 +395,17 @@ pub fn find_map[A, B, E](
   items: local List[A],
   change: fn(A) -> Option[B] does E,
 ) -> Option[B] does E {
-  match items {
-    [] => None
-    [head, ..rest] => match change(head) {
-      Some(value) => Some(value)
-      None => find_map(rest, change)
+  let mut rest = items
+  while true {
+    match rest {
+      [] => return None
+      [head, ..tail] => match change(head) {
+        Some(value) => return Some(value)
+        None => rest = tail
+      }
     }
   }
+  None
 }
 
 /// Changes each element into an `Option`, and keeps the values of the `Some` ones.
@@ -292,33 +413,37 @@ pub fn filter_map[A, B, E](
   items: local List[A],
   change: fn(A) -> Option[B] does E,
 ) -> List[B] does E {
-  reverse(filter_map_into(items, change, []))
-}
-
-fn filter_map_into[A, B, E](
-  items: local List[A],
-  change: fn(A) -> Option[B] does E,
-  done: List[B],
-) -> List[B] does E {
-  match items {
-    [] => done
-    [head, ..rest] => match change(head) {
-      Some(value) => filter_map_into(rest, change, [value, ..done])
-      None => filter_map_into(rest, change, done)
+  let mut done: List[B] = []
+  let mut rest = items
+  while true {
+    match rest {
+      [] => break
+      [head, ..tail] => {
+        match change(head) {
+          Some(value) => done = [value, ..done]
+          None => ()
+        }
+        rest = tail
+      }
     }
   }
+  reverse(done)
 }
 
 /// A list with the elements of each inner list, in order.
 pub fn flatten[T](items: local List[List[T]]) -> List[T] {
-  reverse(flatten_into(items, []))
-}
-
-fn flatten_into[T](items: local List[List[T]], done: List[T]) -> List[T] {
-  match items {
-    [] => done
-    [head, ..rest] => flatten_into(rest, prepend_reversed(head, done))
+  let mut done: List[T] = []
+  let mut rest = items
+  while true {
+    match rest {
+      [] => break
+      [head, ..tail] => {
+        done = prepend_reversed(head, done)
+        rest = tail
+      }
+    }
   }
+  reverse(done)
 }
 
 /// A pair of the elements for which `condition` is true and those for which it is false, each in
@@ -327,24 +452,23 @@ pub fn partition[T, E](
   items: local List[T],
   condition: fn(T) -> Bool does E,
 ) -> (List[T], List[T]) does E {
-  let (fitting, others) = partition_into(items, condition, [], [])
-  (reverse(fitting), reverse(others))
-}
-
-fn partition_into[T, E](
-  items: local List[T],
-  condition: fn(T) -> Bool does E,
-  fitting: List[T],
-  others: List[T],
-) -> (List[T], List[T]) does E {
-  match items {
-    [] => (fitting, others)
-    [head, ..rest] => if condition(head) {
-      partition_into(rest, condition, [head, ..fitting], others)
-    } else {
-      partition_into(rest, condition, fitting, [head, ..others])
+  let mut fitting: List[T] = []
+  let mut others: List[T] = []
+  let mut rest = items
+  while true {
+    match rest {
+      [] => break
+      [head, ..tail] => {
+        if condition(head) {
+          fitting = [head, ..fitting]
+        } else {
+          others = [head, ..others]
+        }
+        rest = tail
+      }
     }
   }
+  (reverse(fitting), reverse(others))
 }
 
 /// The elements ordered by the key that `key` gives. Elements with equal keys keep their order.
@@ -357,16 +481,19 @@ pub fn sort_by_key[T, K: Ord](items: local List[T], key: fn(T) -> K) -> List[T] 
 pub fn min_by[T](items: local List[T], compare: fn(T, T) -> Ordering) -> Option[T] {
   match items {
     [] => None
-    [head, ..rest] => Some(min_by_with(rest, head, compare))
-  }
-}
-
-fn min_by_with[T](items: local List[T], best: T, compare: fn(T, T) -> Ordering) -> T {
-  match items {
-    [] => best
     [head, ..rest] => {
-      let next = if compare(head, best) == Ordering.Less { head } else { best }
-      min_by_with(rest, next, compare)
+      let mut best = head
+      let mut left = rest
+      while true {
+        match left {
+          [] => break
+          [next, ..tail] => {
+            if compare(next, best) == Ordering.Less { best = next }
+            left = tail
+          }
+        }
+      }
+      Some(best)
     }
   }
 }
@@ -376,16 +503,19 @@ fn min_by_with[T](items: local List[T], best: T, compare: fn(T, T) -> Ordering) 
 pub fn max_by[T](items: local List[T], compare: fn(T, T) -> Ordering) -> Option[T] {
   match items {
     [] => None
-    [head, ..rest] => Some(max_by_with(rest, head, compare))
-  }
-}
-
-fn max_by_with[T](items: local List[T], best: T, compare: fn(T, T) -> Ordering) -> T {
-  match items {
-    [] => best
     [head, ..rest] => {
-      let next = if compare(head, best) == Ordering.Greater { head } else { best }
-      max_by_with(rest, next, compare)
+      let mut best = head
+      let mut left = rest
+      while true {
+        match left {
+          [] => break
+          [next, ..tail] => {
+            if compare(next, best) == Ordering.Greater { best = next }
+            left = tail
+          }
+        }
+      }
+      Some(best)
     }
   }
 }
@@ -395,14 +525,20 @@ fn max_by_with[T](items: local List[T], best: T, compare: fn(T, T) -> Ordering) 
 pub fn sum[T: Add](items: local List[T]) -> Option[T] {
   match items {
     [] => None
-    [head, ..rest] => Some(sum_with(rest, head))
-  }
-}
-
-fn sum_with[T: Add](items: local List[T], total: T) -> T {
-  match items {
-    [] => total
-    [head, ..rest] => sum_with(rest, total + head)
+    [head, ..rest] => {
+      let mut total = head
+      let mut left = rest
+      while true {
+        match left {
+          [] => break
+          [next, ..tail] => {
+            total = total + next
+            left = tail
+          }
+        }
+      }
+      Some(total)
+    }
   }
 }
 
@@ -410,16 +546,22 @@ fn sum_with[T: Add](items: local List[T], total: T) -> T {
 pub fn checked_sum[T: CheckedAdd](items: local List[T]) -> Option[T] {
   match items {
     [] => None
-    [head, ..rest] => checked_sum_with(rest, head)
-  }
-}
-
-fn checked_sum_with[T: CheckedAdd](items: local List[T], total: T) -> Option[T] {
-  match items {
-    [] => Some(total)
-    [head, ..rest] => match total.try_add(head) {
-      Some(next) => checked_sum_with(rest, next)
-      None => None
+    [head, ..rest] => {
+      let mut total = head
+      let mut left = rest
+      while true {
+        match left {
+          [] => return Some(total)
+          [next, ..tail] => match total.try_add(next) {
+            Some(value) => {
+              total = value
+              left = tail
+            }
+            None => return None
+          }
+        }
+      }
+      None
     }
   }
 }
