@@ -47,12 +47,6 @@ pub trait Add {
   fn add(self, other: Self) -> Self
 }
 
-/// Whole numbers whose values can be added with a check for overflow.
-pub trait CheckedAdd {
-  /// The sum of two values, or `None` if it does not fit.
-  fn try_add(self, other: Self) -> Option[Self]
-}
-
 /// Types whose values can be subtracted. `-` calls it.
 pub trait Sub {
   fn sub(self, other: Self) -> Self
@@ -106,6 +100,12 @@ pub effect Fail[E] {
 
 /// In `[E: NoFail]`, the effects that `E` stands for cannot fail.
 pub trait NoFail {}
+
+/// Whole numbers whose values can be added with a check for overflow.
+pub trait CheckedAdd {
+  /// The sum of two values, or `None` if it does not fit.
+  fn try_add(self, other: Self) -> Option[Self]
+}
 ```
 
 ```ml
