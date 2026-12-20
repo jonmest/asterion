@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-20
 
-**Status:** Proposed. Nothing is built yet. The work starts after the branches `n-unwind`, `n-io`, and `native-spine` are merged (see "The order of work"). The sentences that change in other documents are listed at the end.
+**Status:** Accepted, 2026-12-20. All its steps are done.
 
 ## Context
 `0029-the-native-spine.md` made the runtime library one crate, `asterion-runtime` in `compiler/runtime/`, a Cargo workspace of its own, and put MIR, its lowering, the counts, and the check of MIR into one crate, `asterion-mir`. Both grew fast, and both now break the rules of `design/engineering.md`:
@@ -474,6 +474,13 @@ No test changes what it checks.
 - Eight runtime crates and three MIR crates more to keep READMEs and `layers.toml` entries for.
 - Four numbers in `ratchet.toml` go up (three suppressed lints and the count of third-party packages of the runtime library), approved separately.
 - Function pointers installed at the start (`upward.rs`), which a lower crate calls without seeing them.
+
+## What was done differently
+- **The start program grew by 2.1%, more than the 1% the record allowed.** It went from 1,954,976 to 1,995,968 bytes (40,992 bytes more), because generic functions that both a new crate and the start program use are built once in each crate, and fat LTO does not fold them. Speed did not change. In `bench-c9.txt` of `review/split-rt-scratch/`, with `start-before` as A and `start-c9` as B, the best processor times in milliseconds were: alloc 340/340; light 120/110, 460/440, and 1,160/1,040 with 1, 4, and 16 threads; heavy 2,890/2,890, 2,960/2,960, and 4,750/4,650; for 560/560; while 320/320; arr_for 290/290; list_for 310/310; arr_while 270/270; list_while 390/390; fib 260/260; sum 590/580; loop 850/860. In `web-c9.txt`, the three A/B rounds were 115,492.11/116,040.94 requests per second at 34.3/34.2 microseconds of processor time per request, 110,416.73/115,746.39 at 35.6/34.3, and 113,973.43/112,615.25 at 34.7/35.2.
+- **`stopping.rs` was split between the tasks crate and the start program.** The tasks crate keeps the request to stop and the stop signal of a stopped `main`; the start program keeps the thread that waits for the signals of the system and ends the process by the signal.
+- **`asterion-runtime-http` uses `libc`**, which the record did not list for it: `problems.rs` reads the numbers of the errors of the system to say why a server could not listen.
+- **The shared helpers `locals_of` and `locals_read` moved into `blocks.rs` of `asterion-mir`.** The counts and the check both use them there.
+- **The ratchet counts three more turned-off lints for conversions of floating-point numbers** in `asterion-runtime-values`: `suppressed clippy::as_conversions` is 4 (was 1), `suppressed clippy::cast_possible_truncation` is 3 (was 0), and `suppressed clippy::cast_sign_loss` is 1 (was 0).
 
 ## Sentences that change in other documents
 - `design/engineering.md` `[WS-13]`: "`compiler/layers.toml` lists what each crate may use." becomes "`compiler/layers.toml` lists what each crate of the compiler and of the runtime library may use, and which of our crates only its tests may use."
