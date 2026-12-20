@@ -12,4 +12,4 @@ pub(crate) use deferred::Target;
 pub(crate) use exits::{Exit, passed_on};
 pub(crate) use failures::Written;
 pub(crate) use handle::{LeaveTarget, Left, Resumed, shared_variables};
-pub(crate) use keys::{Marked, Texts, mark_argument, mark_text, mentions, text_of};
+pub(crate) use keys::{Marked, Texts, direct_row, mark_argument, mark_text, mentions, text_of};

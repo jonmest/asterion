@@ -17,10 +17,10 @@
 use std::ptr;
 
 use asterion_abi::RuntimeFunction;
-use asterion_core::{Effects, Function as CoreFunction, Ty, Used};
+use asterion_core::{Body, Effects, Expr, Function as CoreFunction, Ty, Used};
 use asterion_span::ItemId;
 
-use crate::code::function::Lowering;
+use crate::code::function::{DirectRow, Lowering};
 use crate::evidence::builder::Builder;
 use crate::problem::{Feature, Lowered, Problem};
 use crate::types::{self, TypeText};
@@ -121,7 +121,9 @@ impl<'core> Lowering<'_, 'core> {
     }
 
     /// At the start of a function with a row variable: puts the handlers of the variable, which the
-    /// caller gave, in front of the handlers that the function got.
+    /// caller gave, in front of the handlers that the function got. A function whose only effect is
+    /// one row variable keeps the handlers for that variable as they are, without an object around
+    /// them.
     pub(crate) fn start_row(&mut self, effects: &Ty) -> Lowered<()> {
         let row = types::effects_of(effects)?;
         let Some(Ty::Parameter(parameter)) =
@@ -134,6 +136,14 @@ impl<'core> Lowering<'_, 'core> {
         let callee = self.local_value("key", Class::Number, Value::Static(callee))?;
         let given = Value::Runtime(RuntimeFunction::CalleeHandlers, vec![got, callee]);
         let given = self.local_value("hidden", Class::Object, given)?;
+        if direct_row(self.body)? {
+            self.handlers = Some(given);
+            self.direct_row = Some(DirectRow {
+                parameter: parameter.clone(),
+                local: given,
+            });
+            return Ok(());
+        }
         let key = self.own_mark(parameter)?;
         let parent = self.context.text(PARENT)?;
         let parent = self.local_value("key", Class::Number, Value::Static(parent))?;
@@ -146,6 +156,12 @@ impl<'core> Lowering<'_, 'core> {
     /// The handlers of a row variable of the function that is lowered. They are looked up once at
     /// the start of the function, as the object of handlers and the key do not change.
     fn row_handlers(&mut self, parameter: &str) -> Lowered<LocalId> {
+        if let Some(row) = &self.direct_row
+            && row.parameter == parameter
+            && self.handlers == Some(row.local)
+        {
+            return Ok(row.local);
+        }
         if let Some(found) = self.cached_row_handlers(parameter) {
             return Ok(found);
         }
@@ -193,6 +209,21 @@ impl<'core> Lowering<'_, 'core> {
         let found = functions.find(|function| ptr::eq(ptr::from_ref(&function.body), self.body));
         found.ok_or(Problem::NotYet(Feature::HiddenEffects))
     }
+}
+
+/// Whether a function with only one row variable in its effects can keep the handlers of that
+/// variable directly: its code has no handler, failure catch, or closure that would need to hide
+/// them under a mark of its own.
+pub(crate) fn direct_row(body: &Body) -> Lowered<bool> {
+    let row = types::effects_of(&body.effects)?;
+    let only = row.len() == 1 && matches!(row.first(), Some(Ty::Parameter(_)));
+    let plain = !body.expressions.iter().any(|(_, expression)| {
+        matches!(
+            expression,
+            Expr::Handle { .. } | Expr::Try { .. } | Expr::Closure { .. }
+        )
+    });
+    Ok(only && plain)
 }
 
 /// The mark that a call passes for a row variable `parameter` of the function `called`, which

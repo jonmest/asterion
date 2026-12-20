@@ -6,6 +6,6 @@ mod rows;
 mod texts;
 mod type_text;
 
-pub(crate) use rows::{Marked, mark_argument, mark_text};
+pub(crate) use rows::{Marked, direct_row, mark_argument, mark_text};
 pub(crate) use texts::{Texts, mentions};
 pub(crate) use type_text::text_of;

@@ -10,6 +10,13 @@ use crate::types::TypeScope;
 use asterion_mir::Value;
 use asterion_mir::{Block, Class, LabelId, Local, LocalId, Statement, StaticId};
 
+/// The row variable whose handlers a function keeps as they are, and their local.
+#[derive(Debug, Clone)]
+pub(crate) struct DirectRow {
+    pub(crate) parameter: String,
+    pub(crate) local: LocalId,
+}
+
 /// A value that lowered code computed: the local that holds it, and its type.
 #[derive(Debug, Clone)]
 pub(crate) struct Valued {
@@ -66,6 +73,9 @@ pub(crate) struct Lowering<'context, 'core> {
     ready: usize,
     /// The closure of each function of a trait, looked up once in each object of evidence.
     members: Vec<FoundMember>,
+    /// For a function whose effects are only one row variable: that variable and the local with
+    /// its handlers, which is the handlers parameter itself.
+    pub(crate) direct_row: Option<DirectRow>,
 }
 
 /// The closure of a function of a trait in an object of evidence.
@@ -114,6 +124,7 @@ impl<'context, 'core> Lowering<'context, 'core> {
             empty_handlers: None,
             ready: 0,
             members: Vec::new(),
+            direct_row: None,
         }
     }
 
