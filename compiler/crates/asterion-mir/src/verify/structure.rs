@@ -268,7 +268,7 @@ fn signal_after(statement: &Statement) -> Signal {
 }
 
 /// The locals that a statement names itself, not counting those in the blocks inside it.
-fn locals_of(statement: &Statement) -> Vec<LocalId> {
+pub(crate) fn locals_of(statement: &Statement) -> Vec<LocalId> {
     match statement {
         Statement::Let(local, value) => {
             let mut locals = vec![*local];

@@ -3,7 +3,7 @@
 mod check;
 mod mistake;
 mod state;
-mod structure;
+pub(crate) mod structure;
 mod walk;
 
 pub use check::{Stage, verify};

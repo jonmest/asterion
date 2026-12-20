@@ -147,3 +147,12 @@ pub(crate) fn lines(mistakes: &[asterion_mir::Mistake]) -> String {
     let lines: Vec<String> = mistakes.iter().map(ToString::to_string).collect();
     lines.join("\n")
 }
+
+/// Adds the counts, moves the `Drop`s up, checks that the check of MIR finds nothing, and gives
+/// back function `id`.
+pub(crate) fn released(program: Program, id: usize) -> Function {
+    let program = asterion_mir::release_early(asterion_mir::add_counts(program));
+    let mistakes = asterion_mir::verify(&program, Stage::Counted);
+    assert!(mistakes.is_empty(), "{}\n{program}", lines(&mistakes));
+    program.functions.get(id).unwrap().clone()
+}

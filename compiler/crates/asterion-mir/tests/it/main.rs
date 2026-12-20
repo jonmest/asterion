@@ -12,6 +12,8 @@ mod panics;
 #[cfg(test)]
 mod print;
 #[cfg(test)]
+mod release;
+#[cfg(test)]
 mod stops;
 #[cfg(test)]
 mod verify;

@@ -9,6 +9,7 @@ mod lower;
 mod panics;
 mod print;
 mod problem;
+mod release;
 mod slip;
 mod tree;
 mod verify;
@@ -16,6 +17,7 @@ mod verify;
 pub use counts::add_counts;
 pub use lower::lower;
 pub use problem::{Feature, Problem};
+pub use release::release_early;
 pub use slip::{Slip, make_slip};
 pub use tree::{
     BitOperator, Block, Class, Compared, Comparison, Convention, FloatOperator, Function,

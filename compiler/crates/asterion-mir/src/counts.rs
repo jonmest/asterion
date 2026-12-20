@@ -48,6 +48,9 @@
 //!   borrows its arguments, so no local may own a reference when it runs, which the check makes
 //!   sure of.
 //!
+//! The pass `release.rs` then moves the `Drop` of a local up to its last use, so that the lists of
+//! `Drop`s at the ways out of a long function stay short.
+//!
 //! So a count goes up exactly where a second owner appears (a borrowed value becomes owned, or a
 //! value is handed over while the local still needs its own), and goes down exactly where an owner
 //! ends (its block ends, or a way out leaves it, or `Set` replaces its value).

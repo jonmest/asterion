@@ -160,6 +160,7 @@ fn mir(program: &Program, err: &mut impl Write) -> io::Result<Option<asterion_mi
     if let Some(slip) = slip() {
         asterion_mir::make_slip(&mut mir, slip);
     }
+    let mir = asterion_mir::release_early(mir);
     if check && !verified(&mir, Stage::Counted, err)? {
         return Ok(None);
     }
