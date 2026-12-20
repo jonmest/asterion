@@ -667,13 +667,14 @@ impl[T: Step] Iter for Range[T] {
   fn next(self, state: Option[T]) -> Option[(T, Option[T])] {
     match state {
       None => None
-      // A state that is not from this range.
-      Some(number) if number > self.to || number == self.to && !self.has_end => None
-      Some(number) if number == self.to => Some((number, None))
-      Some(number) => {
-        let after = number.after()
-        let is_end = after == self.to && !self.has_end
-        Some((number, if is_end { None } else { Some(after) }))
+      // A state that is not from this range, or the end without the upper end.
+      Some(number) => match Ord.compare(number, self.to) {
+        Greater => None
+        Equal => if self.has_end { Some((number, None)) } else { None }
+        Less => {
+          let after = number.after()
+          Some((number, Some(after)))
+        }
       }
     }
   }
