@@ -181,14 +181,32 @@ fn take(file: &mut OpenFile, count: usize) -> Vec<u8> {
 pub fn read(number: u64, count: u64) -> Pair {
     let count = usize::try_from(count).unwrap_or(usize::MAX);
     let work = move |file: &mut OpenFile| {
-        if file.bytes.is_empty() && count > 0 {
-            fill(file, count)?;
+        if file.bytes.is_empty() {
+            return read_direct(file, count);
         }
         Ok(take(file, count))
     };
     with_file(number, work, |bytes| {
         results::ok_object(bytes::array(&bytes))
     })
+}
+
+/// Reads up to `count` bytes when none wait in the file, without copying them again.
+fn read_direct(file: &mut OpenFile, count: usize) -> Result<Vec<u8>, Failed> {
+    if count == 0 {
+        return Ok(Vec::new());
+    }
+    if !file.can_read {
+        let refused = io::Error::from_raw_os_error(libc::EBADF);
+        return Err(failed(file, "read", &refused));
+    }
+    let mut part = vec![0; count.min(PART)];
+    let position = file.position.unwrap_or(0);
+    let found = file.file.read_at(&mut part, position);
+    let found = found.map_err(|error| failed(file, "read", &error))?;
+    file.position = Some(position + u64::try_from(found).unwrap_or(0));
+    part.truncate(found);
+    Ok(part)
 }
 
 /// `Files.read_line(file)`: the next line without its line end, or `None` at the end.

@@ -1,19 +1,18 @@
 //! Arrays of `u8` and the bytes in them.
 
 use asterion_abi::Kind;
-use asterion_runtime_objects::{memory, objects};
+use asterion_runtime_objects::objects;
 
-use crate::arrays;
+use crate::{arrays, values};
 
 /// A new array of `u8` with these bytes.
 #[must_use]
 pub fn array(bytes: &[u8]) -> u64 {
     let length = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
     let array = objects::new_array(length, Kind::Numbers);
-    for (position, byte) in bytes.iter().enumerate() {
-        if let Ok(position) = u32::try_from(position) {
-            memory::write(array, objects::field_offset(position), u64::from(*byte));
-        }
+    let words = values::field_words_mut(array, bytes.len());
+    for (word, byte) in words.iter_mut().zip(bytes) {
+        *word = u64::from(*byte);
     }
     array
 }

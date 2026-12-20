@@ -7,27 +7,36 @@ use std::mem;
 use asterion_abi::{FIELDS, Kind, LENGTH, SHAPE, Shape};
 use asterion_runtime_objects::{memory, objects};
 
+use crate::values;
+
 /// A new array with these elements and room for at least as many. It takes a reference to each
 /// element if they are objects.
 #[must_use]
 pub fn new(elements: &[u64], kind: Kind) -> u64 {
     let length = u64::try_from(elements.len()).unwrap_or(u64::MAX);
     let array = allocate(length, length, kind);
-    for (position, element) in (0..).zip(elements) {
-        if kind == Kind::Objects {
+    if kind == Kind::Objects {
+        for element in elements {
             objects::retain(*element);
         }
-        set(array, position, *element);
     }
+    values::field_words_mut(array, elements.len()).copy_from_slice(elements);
     array
 }
 
 /// A copy of an array with an element added at the end.
 #[must_use]
 pub fn push(array: u64, item: u64, objects: u64) -> u64 {
-    let mut elements = elements(array);
-    elements.push(item);
-    new(&elements, kind_for(array, objects))
+    let length = length(array);
+    let kind = kind_for(array, objects);
+    let result = allocate(length.saturating_add(1), length.saturating_add(1), kind);
+    if kind == Kind::Objects {
+        retain_range(array, 0, length);
+        objects::retain(item);
+    }
+    copy_elements(result, 0, array, 0, length);
+    set(result, length, item);
+    result
 }
 
 /// `push`, but in place if nothing else refers to the array.
@@ -36,26 +45,50 @@ pub fn push_owned(array: u64, item: u64, objects: u64) -> u64 {
     if !is_only(array) {
         return push(array, item, objects);
     }
-    let kind = kind_for(array, objects);
+    let current = shape(array);
+    let kind = if objects != 0 || current.is_some_and(|shape| shape.kind == Kind::Objects) {
+        Kind::Objects
+    } else {
+        Kind::Numbers
+    };
     let length = length(array);
-    let changed = with_room(array, length.saturating_add(1), kind);
+    let room = current.map_or(0, |shape| u64::from(shape.fields));
+    if length >= room {
+        let changed = with_room(array, length.saturating_add(1), kind);
+        if kind == Kind::Objects {
+            objects::retain(item);
+        }
+        set(changed, length, item);
+        memory::write(changed, LENGTH, length.saturating_add(1));
+        return changed;
+    }
+    if current.is_some_and(|shape| shape.kind != kind) {
+        set_kind(array, kind);
+    }
+    objects::retain(array);
     if kind == Kind::Objects {
         objects::retain(item);
     }
-    set(changed, length, item);
-    memory::write(changed, LENGTH, length.saturating_add(1));
-    changed
+    set(array, length, item);
+    memory::write(array, LENGTH, length.saturating_add(1));
+    array
 }
 
 /// The elements of one array and then those of another, as a new array.
 #[must_use]
 pub fn concat(array: u64, others: u64, objects: u64) -> u64 {
-    let mut elements = elements(array);
-    elements.extend(self::elements(others));
-    new(
-        &elements,
-        kind_for(array, objects.max(u64::from(holds_objects(others)))),
-    )
+    let left = length(array);
+    let right = length(others);
+    let total = left.saturating_add(right);
+    let kind = kind_for(array, objects.max(u64::from(holds_objects(others))));
+    let result = allocate(total, total, kind);
+    if kind == Kind::Objects {
+        retain_range(array, 0, left);
+        retain_range(others, 0, right);
+    }
+    copy_elements(result, 0, array, 0, left);
+    copy_elements(result, left, others, 0, right);
+    result
 }
 
 /// `concat`, but in place if nothing else refers to the first array.
@@ -65,17 +98,31 @@ pub fn concat_owned(array: u64, others: u64, objects: u64) -> u64 {
         return concat(array, others, objects);
     }
     let kind = kind_for(array, objects.max(u64::from(holds_objects(others))));
-    // The elements are read first, because `others` may be the array itself.
-    let added = elements(others);
-    let length = length(array);
-    let total = length.saturating_add(u64::try_from(added.len()).unwrap_or(u64::MAX));
-    let changed = with_room(array, total, kind);
-    for (position, element) in (length..).zip(added) {
-        if kind == Kind::Objects {
-            objects::retain(element);
-        }
-        set(changed, position, element);
+    if others == array {
+        return double(array, kind);
     }
+    // `others` is distinct and stays as it is while `array` moves to a new place.
+    let left = length(array);
+    let added = length(others);
+    let total = left.saturating_add(added);
+    let changed = with_room(array, total, kind);
+    if kind == Kind::Objects {
+        retain_range(others, 0, added);
+    }
+    copy_elements(changed, left, others, 0, added);
+    memory::write(changed, LENGTH, total);
+    changed
+}
+
+/// The array after itself, in place if nothing else refers to it.
+fn double(array: u64, kind: Kind) -> u64 {
+    let length = length(array);
+    let total = length.saturating_add(length);
+    let changed = with_room(array, total, kind);
+    if kind == Kind::Objects {
+        retain_range(changed, 0, length);
+    }
+    copy_elements(changed, length, changed, 0, length);
     memory::write(changed, LENGTH, total);
     changed
 }
@@ -83,12 +130,35 @@ pub fn concat_owned(array: u64, others: u64, objects: u64) -> u64 {
 /// A copy of an array with another element at a position that it has.
 #[must_use]
 pub fn with(array: u64, position: u64, item: u64) -> u64 {
-    let mut elements = elements(array);
-    let place = usize::try_from(position).ok();
-    if let Some(element) = place.and_then(|place| elements.get_mut(place)) {
-        *element = item;
+    let length = length(array);
+    let kind = kind(array);
+    let result = allocate(length, length, kind);
+    let place = valid_position(position, length);
+    if kind == Kind::Objects {
+        retain_for_with(array, length, place);
+        if place.is_some() {
+            objects::retain(item);
+        }
     }
-    new(&elements, kind(array))
+    copy_elements(result, 0, array, 0, length);
+    if let Some(place) = place {
+        set(result, place, item);
+    }
+    result
+}
+
+/// A position that fits a place in an array of this length.
+fn valid_position(position: u64, length: u64) -> Option<u64> {
+    (position < length).then_some(position)
+}
+
+/// Retains every element except the one at `place`, as `with` replaces it.
+fn retain_for_with(array: u64, length: u64, place: Option<u64>) {
+    for position in 0..length {
+        if Some(position) != place {
+            objects::retain(element(array, position));
+        }
+    }
 }
 
 /// `with`, but in place if nothing else refers to the array.
@@ -110,21 +180,34 @@ pub fn with_owned(array: u64, position: u64, item: u64) -> u64 {
 /// A copy of an array with its elements in the opposite order.
 #[must_use]
 pub fn reverse(array: u64) -> u64 {
-    let mut elements = elements(array);
-    elements.reverse();
-    new(&elements, kind(array))
+    let length = length(array);
+    let kind = kind(array);
+    let result = allocate(length, length, kind);
+    if kind == Kind::Objects {
+        retain_range(array, 0, length);
+    }
+    for position in 0..length {
+        let source = length.saturating_sub(position).saturating_sub(1);
+        set(result, position, element(array, source));
+    }
+    result
 }
 
 /// The elements from `from` up to, but not including, `to`, as a new array. Positions after the
 /// end count as the end.
 #[must_use]
 pub fn slice(array: u64, from: u64, to: u64) -> u64 {
-    let to = to.min(length(array));
+    let length = length(array);
+    let to = to.min(length);
     let from = from.min(to);
-    let elements: Vec<u64> = (from..to)
-        .map(|position| element(array, position))
-        .collect();
-    new(&elements, kind(array))
+    let count = to.saturating_sub(from);
+    let kind = kind(array);
+    let result = allocate(count, count, kind);
+    if kind == Kind::Objects {
+        retain_range(array, from, to);
+    }
+    copy_elements(result, 0, array, from, count);
+    result
 }
 
 /// The first `count` elements, or all of them if there are fewer, as a new array.
@@ -162,36 +245,94 @@ pub fn sort_by(array: u64, compare: u64, greater: u64) -> u64 {
         // A closure without effects gets zero for its handlers.
         let order = call(compare, 0, left, right);
         let tag = Shape::tag_of(memory::read(order, SHAPE));
-        objects::release(order);
+        if objects::count(order) != 0 {
+            objects::release(order);
+        }
         tag == greater
     };
-    let sorted = merge_sort(&elements(array), &mut is_greater);
-    new(&sorted, kind(array))
+    let length = length(array);
+    let kind = kind(array);
+    let count = usize::try_from(length).unwrap_or(0);
+    let result = allocate(length, length, kind);
+    if kind == Kind::Objects {
+        retain_range(array, 0, length);
+    }
+    copy_elements(result, 0, array, 0, length);
+    if count > 1 {
+        let mut scratch = vec![0u64; count];
+        let words = values::field_words_mut(result, count);
+        sort_words(words, &mut scratch, &mut is_greater);
+    }
+    result
 }
 
-/// The elements, ordered so that an element comes after the next one only if it is not greater.
-fn merge_sort(items: &[u64], is_greater: &mut impl FnMut(u64, u64) -> bool) -> Vec<u64> {
-    if items.len() <= 1 {
-        return items.to_vec();
-    }
-    let (left, right) = items.split_at(items.len() / 2);
-    let left = merge_sort(left, is_greater);
-    let right = merge_sort(right, is_greater);
-    let mut merged = Vec::with_capacity(items.len());
-    let mut left = left.into_iter().peekable();
-    let mut right = right.into_iter().peekable();
-    while let (Some(first), Some(second)) = (left.peek().copied(), right.peek().copied()) {
-        if is_greater(first, second) {
-            merged.push(second);
-            right.next();
+/// Sorts `words` from the smallest to the largest, in stable order, using `scratch` as the other
+/// buffer.
+fn sort_words(
+    words: &mut [u64],
+    scratch: &mut [u64],
+    is_greater: &mut impl FnMut(u64, u64) -> bool,
+) {
+    let length = words.len();
+    let mut width = 1usize;
+    let mut in_words = true;
+    while width < length {
+        if in_words {
+            merge_pass(words, scratch, width, is_greater);
+            in_words = false;
         } else {
-            merged.push(first);
-            left.next();
+            merge_pass(scratch, words, width, is_greater);
+            in_words = true;
         }
+        width = width.saturating_mul(2);
     }
-    merged.extend(left);
-    merged.extend(right);
-    merged
+    if !in_words {
+        words.copy_from_slice(scratch);
+    }
+}
+
+/// One bottom-up merge pass from `source` into `dest`, taking the left run first when equal.
+fn merge_pass(
+    source: &[u64],
+    dest: &mut [u64],
+    width: usize,
+    is_greater: &mut impl FnMut(u64, u64) -> bool,
+) {
+    let length = source.len();
+    let mut start = 0usize;
+    let mut out = dest.iter_mut();
+    while start < length {
+        let middle = start.saturating_add(width).min(length);
+        let end = middle.saturating_add(width).min(length);
+        let mut left = source
+            .get(start..middle)
+            .unwrap_or_default()
+            .iter()
+            .copied()
+            .peekable();
+        let mut right = source
+            .get(middle..end)
+            .unwrap_or_default()
+            .iter()
+            .copied()
+            .peekable();
+        while let (Some(first), Some(second)) = (left.peek().copied(), right.peek().copied()) {
+            let chosen = if is_greater(first, second) {
+                right.next().unwrap_or(first)
+            } else {
+                left.next().unwrap_or(second)
+            };
+            if let Some(slot) = out.next() {
+                *slot = chosen;
+            }
+        }
+        for item in left.chain(right) {
+            if let Some(slot) = out.next() {
+                *slot = item;
+            }
+        }
+        start = end;
+    }
 }
 
 /// The function of a closure without effects, with the closure, its handlers, and two arguments.
@@ -223,9 +364,7 @@ fn with_room(array: u64, length: u64, kind: Kind) -> u64 {
     let old = self::length(array);
     let room = length.max(room(array).saturating_mul(2)).max(4);
     let moved = allocate(room, old, kind);
-    for position in 0..old {
-        set(moved, position, element(array, position));
-    }
+    copy_elements(moved, 0, array, 0, old);
     memory::write(array, LENGTH, 0);
     moved
 }
@@ -234,7 +373,9 @@ fn with_room(array: u64, length: u64, kind: Kind) -> u64 {
 /// them in.
 fn allocate(room: u64, length: u64, kind: Kind) -> u64 {
     let array = objects::new_array(room, kind);
-    memory::write(array, LENGTH, length);
+    if room != length {
+        memory::write(array, LENGTH, length);
+    }
     array
 }
 
@@ -296,10 +437,33 @@ fn offset(position: u64) -> i32 {
 }
 
 /// All elements, without new references.
+#[cfg(test)]
 fn elements(array: u64) -> Vec<u64> {
-    (0..length(array))
-        .map(|position| element(array, position))
-        .collect()
+    let count = usize::try_from(length(array)).unwrap_or(0);
+    values::field_words(array, count).to_vec()
+}
+
+/// Adds a reference to each element in the range.
+fn retain_range(array: u64, from: u64, to: u64) {
+    for position in from..to {
+        objects::retain(element(array, position));
+    }
+}
+
+/// Copies words of arrays directly, without making a reference to each element.
+fn copy_elements(
+    destination: u64,
+    destination_start: u64,
+    source: u64,
+    source_start: u64,
+    count: u64,
+) {
+    if count == 0 {
+        return;
+    }
+    let length = usize::try_from(count).unwrap_or(0).saturating_mul(8);
+    let words = memory::bytes(source, offset(source_start), length);
+    memory::copy(destination, offset(destination_start), words);
 }
 
 #[cfg(test)]
