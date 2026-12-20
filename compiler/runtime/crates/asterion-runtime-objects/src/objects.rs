@@ -12,8 +12,8 @@
 
 use std::collections::VecDeque;
 use std::env;
-use std::sync::atomic::{AtomicI64, Ordering};
-use std::sync::{Mutex, OnceLock, PoisonError};
+use std::sync::atomic::{AtomicI64, AtomicU8, Ordering};
+use std::sync::{Mutex, PoisonError};
 
 use asterion_abi::{COUNT, FIELDS, Kind, LENGTH, MASK, SHAPE, STATIC, Shape, WORD};
 
@@ -42,15 +42,30 @@ enum Checking {
     Marked,
 }
 
-/// What `ASTERION_CHECK_OBJECTS` asks for, read once.
+/// What `ASTERION_CHECK_OBJECTS` asks for, read once. Every object that is made or freed asks, so
+/// the answer is one atomic byte: 0 before the variable was read, else the answer plus one.
 fn checking() -> Checking {
-    static CHECKING: OnceLock<Checking> = OnceLock::new();
-    *CHECKING.get_or_init(|| match env::var_os("ASTERION_CHECK_OBJECTS") {
-        None => Checking::No,
-        Some(value) if value == "0" => Checking::No,
-        Some(value) if value == "2" => Checking::Marked,
-        Some(_) => Checking::Counted,
-    })
+    static CHECKING: AtomicU8 = AtomicU8::new(0);
+    match CHECKING.load(Ordering::Relaxed) {
+        1 => Checking::No,
+        2 => Checking::Counted,
+        3 => Checking::Marked,
+        _ => {
+            let read = match env::var_os("ASTERION_CHECK_OBJECTS") {
+                None => Checking::No,
+                Some(value) if value == "0" => Checking::No,
+                Some(value) if value == "2" => Checking::Marked,
+                Some(_) => Checking::Counted,
+            };
+            let code = match read {
+                Checking::No => 1,
+                Checking::Counted => 2,
+                Checking::Marked => 3,
+            };
+            CHECKING.store(code, Ordering::Relaxed);
+            read
+        }
+    }
 }
 
 /// Counts objects that became alive or stopped being alive, while objects are checked.
@@ -342,8 +357,7 @@ fn free(object: u64) {
     if freed.len() > KEPT
         && let Some(oldest) = freed.pop_front()
     {
-        // SAFETY: `oldest` came from `malloc` in `allocate`, and it was freed long enough ago.
-        unsafe { libc::free(memory::pointer(oldest)) }
+        reuse::free(memory::pointer(oldest));
     }
 }
 

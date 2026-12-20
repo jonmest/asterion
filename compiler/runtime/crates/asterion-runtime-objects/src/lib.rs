@@ -7,4 +7,5 @@ pub mod memory;
 pub mod objects;
 pub mod pair;
 pub mod reuse;
+mod slabs;
 pub mod upward;

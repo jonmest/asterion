@@ -1,171 +1,211 @@
-//! Small blocks of memory that a thread let go of, kept for the next blocks it needs.
+//! The memory of objects and of the Rust code: blocks of size classes, which each thread keeps
+//! when it frees them and takes again first.
 //!
-//! The `malloc` of musl has one lock for the whole process, so threads that make and free many
-//! small objects, as tasks that pass values do, wait for each other on it. Each thread keeps up to
-//! `KEPT` freed blocks for each size up to 256 bytes, in steps of 16, and up to `KEPT_LARGE` for
-//! each size of 512 bytes to 8 KiB, each twice the one before, and takes a new block from there
-//! first. A web server makes and frees blocks of those sizes for each request: the headers and the
-//! buffer that hyper reads into.
+//! The `malloc` of musl has one lock for the whole process, and finding the size of a block it
+//! made costs about as much as making one, so a web server spent a fifth of its time there. Blocks
+//! of up to 32 KiB come from slabs of a region of our own instead (`slabs`): a freed block finds its
+//! class from its address, and goes to a list of its thread. A thread that keeps twice a batch of
+//! a class gives a batch to all threads, and one that has none takes a batch back, or cuts new
+//! blocks from a slab of its own. So a thread that frees what another one made, as the threads of
+//! a web server do with requests and answers, takes a lock once for each batch, not for each block.
 //!
-//! A block of a size class has room for at least the bytes of the class, and all blocks come from
-//! `malloc`, so any of them can serve any request of its class and be given back to `free`. A block
-//! can be freed on another thread than the one that made it: then it is kept there.
-//!
-//! So a thread keeps at most 64 blocks of each small class, which is 139 KiB, and 4 of each large
-//! one, which is 62 KiB, or twice that for blocks that `realloc` made larger than their class.
-//!
-//! `Allocator` does the same for the memory of the Rust code and of the crates that the library
-//! uses, as Tokio and hyper, which made and freed many small blocks for each request of a web
-//! server: on four threads, they waited for the lock of `malloc` about half of the time.
+//! Larger blocks, blocks with an alignment that no class has, and all blocks when the system
+//! refuses the region, come from `malloc`. A thread keeps at most about 64 KiB of each class.
 
 use std::alloc::{GlobalAlloc, Layout};
-use std::cell::RefCell;
+use std::cell::UnsafeCell;
 use std::ptr;
 
-/// The step between small size classes, which is also the alignment of every block.
-const STEP: usize = 16;
+use crate::slabs::{self, CLASSES};
 
-/// How many small size classes there are: blocks of up to `STEP * SMALL` bytes.
-const SMALL: usize = 16;
-
-/// The size of the first large size class, after which each is twice the one before.
-const FIRST_LARGE: usize = 512;
-
-/// How many size classes there are: the large ones have blocks of up to 8 KiB.
-const CLASSES: usize = SMALL + 5;
-
-/// How many blocks a thread keeps for each small size class.
-const KEPT: usize = 64;
-
-/// How many blocks a thread keeps for each large size class.
-const KEPT_LARGE: usize = 4;
-
-/// The blocks that a thread keeps.
+/// The blocks that a thread keeps of a class, and the part of its slab that is not cut yet.
+#[derive(Clone, Copy)]
 struct Kept {
-    counts: [usize; CLASSES],
-    blocks: [[*mut u8; KEPT]; CLASSES],
+    /// The first free block: a list through the first word of each block, which ends with null.
+    first: *mut u8,
+    /// How many blocks the list has.
+    count: usize,
+    /// The next block to cut from the slab, and the byte after the slab.
+    next: *mut u8,
+    end: *mut u8,
 }
+
+/// What a thread keeps of every class.
+struct Cache([Kept; CLASSES]);
+
+impl Drop for Cache {
+    /// A thread that ends gives its blocks and the rest of its slabs to the others.
+    fn drop(&mut self) {
+        for (class, kept) in self.0.iter_mut().enumerate() {
+            slabs::give_batch(class, kept.first);
+            slabs::give_rest(class, kept.next, kept.end);
+            *kept = EMPTY;
+        }
+    }
+}
+
+/// A class of which a thread keeps nothing.
+const EMPTY: Kept = Kept {
+    first: ptr::null_mut(),
+    count: 0,
+    next: ptr::null_mut(),
+    end: ptr::null_mut(),
+};
 
 thread_local! {
-    static BLOCKS: RefCell<Kept> = const {
-        RefCell::new(Kept {
-            counts: [0; CLASSES],
-            blocks: [[ptr::null_mut(); KEPT]; CLASSES],
+    /// What this thread keeps. Nothing in here allocates, so no call of the allocator runs while
+    /// another one on the same thread uses it.
+    static CACHE: UnsafeCell<Cache> = const { UnsafeCell::new(Cache([EMPTY; CLASSES])) };
+}
+
+/// Does something with what this thread keeps of a class. None after the thread let go of it, as
+/// its last destructors run.
+fn with_kept<R>(class: usize, work: impl FnOnce(&mut Kept) -> R) -> Option<R> {
+    CACHE
+        .try_with(|cache| {
+            // SAFETY: only this thread reaches its cache, and only here, in calls that do not call
+            // each other or allocate: no other reference to it exists while this one does.
+            let cache = unsafe { &mut *cache.get() };
+            cache.0.get_mut(class).map(work)
         })
-    };
+        .ok()
+        .flatten()
 }
 
-/// The size class that serves a request of `bytes` bytes, if blocks of its size are kept: the one
-/// whose size is the first that is not smaller.
-fn class_for(bytes: usize) -> Option<usize> {
-    if bytes <= STEP * SMALL {
-        return Some(bytes.max(1).div_ceil(STEP) - 1);
-    }
-    large(bytes.checked_next_power_of_two()?)
+/// The block after `block` in a list. A block holds the address of the next one in its first
+/// word, as bytes, so that it needs no alignment.
+fn next_of(block: *mut u8) -> *mut u8 {
+    // SAFETY: `block` is a free block in a list, whose first word holds the next block.
+    let next = unsafe { block.cast::<[u8; 8]>().read() };
+    ptr::with_exposed_provenance_mut(usize::from_ne_bytes(next))
 }
 
-/// The size class of a block with room for `bytes` bytes: the last one whose size is not larger.
-/// A large block whose room is twice the size of its class is not kept.
-fn class_of_room(bytes: usize) -> Option<usize> {
-    if bytes < FIRST_LARGE {
-        let class = (bytes / STEP).checked_sub(1)?;
-        return (class < SMALL).then_some(class);
-    }
-    let power = 1_usize.checked_shl(bytes.ilog2())?;
-    large(power)
+/// Makes `next` the block after `block` in a list.
+fn set_next(block: *mut u8, next: *mut u8) {
+    let bytes = next.expose_provenance().to_ne_bytes();
+    // SAFETY: `block` is a free block of at least 16 bytes, which nothing else uses.
+    unsafe { block.cast::<[u8; 8]>().write(bytes) }
 }
 
-/// The large size class whose blocks have `power` bytes, a power of two.
-fn large(power: usize) -> Option<usize> {
-    let steps = power.ilog2().checked_sub(FIRST_LARGE.ilog2())?;
-    let class = SMALL + usize::try_from(steps).ok()?;
-    (class < CLASSES).then_some(class)
-}
-
-/// The number of bytes of the blocks of a size class.
-fn size(class: usize) -> usize {
-    match class.checked_sub(SMALL) {
-        None => (class + 1) * STEP,
-        Some(steps) => FIRST_LARGE << steps,
-    }
-}
-
-/// How many blocks of a size class a thread keeps.
-fn most(class: usize) -> usize {
-    if class < SMALL { KEPT } else { KEPT_LARGE }
-}
-
-/// A kept block of the class, if the thread has one.
-#[inline(never)]
-fn take(class: usize) -> Option<*mut u8> {
-    BLOCKS.with_borrow_mut(|kept| {
-        let count = kept.counts.get_mut(class)?;
-        *count = count.checked_sub(1)?;
-        kept.blocks.get(class)?.get(*count).copied()
-    })
-}
-
-/// Keeps a block of the class, if the thread has room for it. Gives back whether it did.
-#[inline(never)]
-fn keep(class: usize, block: *mut u8) -> bool {
-    BLOCKS.with_borrow_mut(|kept| {
-        let Some(count) = kept.counts.get_mut(class) else {
-            return false;
-        };
-        if *count >= most(class) {
-            return false;
-        }
-        let Some(place) = kept
-            .blocks
-            .get_mut(class)
-            .and_then(|blocks| blocks.get_mut(*count))
-        else {
-            return false;
-        };
-        *place = block;
-        *count += 1;
-        true
-    })
-}
-
-/// Memory for an object of at least `bytes` bytes, from `malloc` or kept. Null if there is none.
+/// Memory for at least `bytes` bytes, aligned to 16. Null if there is none.
 #[must_use]
 pub fn allocate(bytes: usize) -> *mut u8 {
-    if let Some(class) = class_for(bytes) {
-        if let Some(block) = take(class) {
-            return block;
-        }
+    let Some(class) = slabs::class_for(bytes) else {
         // SAFETY: `malloc` has no requirements; the caller handles a null result.
-        return unsafe { libc::malloc(size(class)) }.cast();
-    }
-    // SAFETY: as above.
-    unsafe { libc::malloc(bytes) }.cast()
+        return unsafe { libc::malloc(bytes) }.cast();
+    };
+    allocate_in(class)
 }
 
-/// Lets go of the memory of an object from `allocate`: keeps it, or gives it back to `free`.
+/// A block of a class: one that the thread keeps, else a new one. Null if there is none.
+fn allocate_in(class: usize) -> *mut u8 {
+    let taken = with_kept(class, |kept| {
+        let block = kept.first;
+        if block.is_null() {
+            return refill(class, kept);
+        }
+        kept.first = next_of(block);
+        kept.count -= 1;
+        block
+    });
+    match taken {
+        Some(block) if !block.is_null() => block,
+        Some(_) | None => outside(class),
+    }
+}
+
+/// A block of a class from `malloc`, for when the region is used up or the thread is ending, with
+/// the alignment of the blocks of the class: the largest power of two that divides their size.
+#[cold]
+fn outside(class: usize) -> *mut u8 {
+    let size = slabs::size(class);
+    let align = 1_usize << size.trailing_zeros();
+    // SAFETY: the alignment is a power of two, and the size is a multiple of it.
+    unsafe { libc::aligned_alloc(align, size) }.cast()
+}
+
+/// A block for a thread that keeps none of the class: from a batch of the others, else cut from its
+/// slab or a new one. Null when the region is used up.
+#[cold]
+fn refill(class: usize, kept: &mut Kept) -> *mut u8 {
+    if let Some(first) = slabs::take_batch(class) {
+        let rest = next_of(first);
+        let mut count = 0;
+        let mut block = rest;
+        while !block.is_null() {
+            count += 1;
+            block = next_of(block);
+        }
+        kept.first = rest;
+        kept.count = count;
+        return first;
+    }
+    let size = slabs::size(class);
+    if kept.next.addr() + size > kept.end.addr() {
+        let Some((next, end)) = slabs::take_rest(class).or_else(|| slabs::new_slab(class)) else {
+            return ptr::null_mut();
+        };
+        kept.next = next;
+        kept.end = end;
+    }
+    let block = kept.next;
+    kept.next = block.wrapping_add(size);
+    block
+}
+
+/// Lets go of memory from `allocate`.
 pub fn free(block: *mut u8) {
-    // SAFETY: `block` came from `malloc`, through `allocate`, and is still allocated.
-    let room = unsafe { libc::malloc_usable_size(block.cast()) };
-    if class_of_room(room).is_some_and(|class| keep(class, block)) {
+    let Some(class) = slabs::class_of(block) else {
+        // SAFETY: a block outside of the slabs came from `malloc` and is still allocated.
+        unsafe { libc::free(block.cast()) };
         return;
+    };
+    let kept = with_kept(class, |kept| {
+        set_next(block, kept.first);
+        kept.first = block;
+        kept.count += 1;
+        if kept.count >= 2 * slabs::batch(class) {
+            spill(class, kept);
+        }
+    });
+    if kept.is_none() {
+        set_next(block, ptr::null_mut());
+        slabs::give_batch(class, block);
     }
-    // SAFETY: as above; nothing uses the block after this.
-    unsafe { libc::free(block.cast()) }
 }
 
-/// The allocator of the Rust code of the runtime library and of the crates it uses: the blocks
-/// that `allocate` and `free` keep, and `malloc` for the rest.
+/// Gives a batch of the blocks that a thread keeps of a class to the others.
+#[cold]
+fn spill(class: usize, kept: &mut Kept) {
+    let count = slabs::batch(class);
+    let first = kept.first;
+    let mut last = first;
+    for _ in 1..count {
+        last = next_of(last);
+    }
+    kept.first = next_of(last);
+    kept.count -= count;
+    set_next(last, ptr::null_mut());
+    slabs::give_batch(class, first);
+}
+
+/// The allocator of the Rust code of the runtime library and of the crates it uses, as Tokio and
+/// hyper: the blocks of `allocate` and `free`, and `malloc` for those that no class aligns.
 pub struct Allocator;
 
-/// The alignment that `malloc` gives every block.
-const MALLOC_ALIGN: usize = 16;
+/// The alignment of every block of `allocate`.
+const ALIGN: usize = 16;
 
-// SAFETY: every block comes from `malloc` or `aligned_alloc` with at least the size and alignment
-// of its layout, and goes back to `free` or is kept for a request that it has room for.
+// SAFETY: every block comes from `allocate` or `aligned_alloc` with at least the size and the
+// alignment of its layout, and goes back to `free`, which tells the two apart by their address.
 unsafe impl GlobalAlloc for Allocator {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        if layout.align() <= MALLOC_ALIGN {
+        if layout.align() <= ALIGN {
             return allocate(layout.size());
+        }
+        // Tokio aligns its tasks to 128 bytes, and makes one for each task that it runs.
+        if let Some(class) = slabs::aligned_class(layout.size(), layout.align()) {
+            return allocate_in(class);
         }
         // SAFETY: the alignment is a power of two, as `Layout` makes sure.
         unsafe {
@@ -182,7 +222,13 @@ unsafe impl GlobalAlloc for Allocator {
     }
 
     unsafe fn realloc(&self, block: *mut u8, layout: Layout, size: usize) -> *mut u8 {
-        if layout.align() <= MALLOC_ALIGN && class_for(layout.size().max(size)).is_none() {
+        let class = slabs::class_of(block);
+        if let Some(class) = class
+            && size <= slabs::size(class)
+        {
+            return block;
+        }
+        if class.is_none() && layout.align() <= ALIGN && slabs::class_for(size).is_none() {
             // SAFETY: `block` came from `malloc`, and is still allocated.
             return unsafe { libc::realloc(block.cast(), size) }.cast();
         }
@@ -202,32 +248,46 @@ unsafe impl GlobalAlloc for Allocator {
 #[cfg(test)]
 mod tests {
     use std::alloc::{GlobalAlloc, Layout};
-    use std::slice;
+    use std::collections::BTreeSet;
+    use std::{ptr, slice, thread};
 
-    use super::{Allocator, class_for, class_of_room, size};
+    use super::{Allocator, allocate, free};
+    use crate::slabs;
 
     // [EFF-32]
     #[test]
-    fn a_kept_block_has_room_for_every_request_of_its_class() {
-        for bytes in 1..=8192 {
-            let class = class_for(bytes).unwrap();
-            assert!(size(class) >= bytes);
-            assert_eq!(class_of_room(size(class)), Some(class));
-        }
-        assert_eq!(class_for(8193), None);
-        assert_eq!(class_of_room(15), None);
-        assert_eq!(class_of_room(31), Some(0));
+    fn a_freed_block_is_used_again_by_its_thread() {
+        let first = allocate(100);
+        free(first);
+        assert_eq!(allocate(100), first);
+        free(first);
+        let large = allocate(slabs::LARGEST + 1);
+        assert_eq!(slabs::class_of(large), None);
+        free(large);
     }
 
     // [EFF-32]
     #[test]
-    fn a_large_block_is_kept_only_while_its_room_is_less_than_twice_its_class() {
-        assert_eq!(class_for(257).map(size), Some(512));
-        assert_eq!(class_for(4097).map(size), Some(8192));
-        assert_eq!(class_of_room(300), None);
-        assert_eq!(class_of_room(1023).map(size), Some(512));
-        assert_eq!(class_of_room(16383).map(size), Some(8192));
-        assert_eq!(class_of_room(16384), None);
+    fn blocks_that_another_thread_freed_come_back_in_batches_and_never_twice() {
+        let made: Vec<usize> = (0..1000)
+            .map(|_| allocate(48).expose_provenance())
+            .collect();
+        let freeing = made.clone();
+        thread::spawn(move || {
+            for block in freeing {
+                free(ptr::with_exposed_provenance_mut(block));
+            }
+        })
+        .join()
+        .unwrap();
+        let again: BTreeSet<usize> = (0..1000)
+            .map(|_| allocate(48).expose_provenance())
+            .collect();
+        assert_eq!(again.len(), 1000);
+        assert!(again.intersection(&made.iter().copied().collect()).count() > 900);
+        for block in again {
+            free(ptr::with_exposed_provenance_mut(block));
+        }
     }
 
     // [EFF-32]
@@ -236,17 +296,20 @@ mod tests {
         let small = Layout::from_size_align(24, 8).unwrap();
         let aligned = Layout::from_size_align(100, 64).unwrap();
         let bytes: Vec<u8> = (0..24).collect();
-        // SAFETY: the layout is valid and not empty.
-        let block = unsafe { Allocator.alloc(small) };
-        // SAFETY: the block has room for 24 bytes, and nothing else uses it.
-        unsafe { block.copy_from_nonoverlapping(bytes.as_ptr(), 24) };
-        // SAFETY: the block came from the allocator with `small`, and 200 is not zero.
-        let grown = unsafe { Allocator.realloc(block, small, 200) };
-        // SAFETY: the grown block has room for 200 bytes, of which the first 24 were written.
-        let kept = unsafe { slice::from_raw_parts(grown, 24) };
-        assert_eq!(kept, bytes.as_slice());
-        // SAFETY: the block came from the allocator, and now has 200 bytes.
-        unsafe { Allocator.dealloc(grown, Layout::from_size_align(200, 8).unwrap()) };
+        for grown_to in [32, 200, 40_000] {
+            // SAFETY: the layout is valid and not empty.
+            let block = unsafe { Allocator.alloc(small) };
+            // SAFETY: the block has room for 24 bytes, and nothing else uses it.
+            unsafe { block.copy_from_nonoverlapping(bytes.as_ptr(), 24) };
+            // SAFETY: the block came from the allocator with `small`, and the size is not zero.
+            let grown = unsafe { Allocator.realloc(block, small, grown_to) };
+            // SAFETY: the grown block has room for its size, of which the first 24 were written.
+            let kept = unsafe { slice::from_raw_parts(grown, 24) };
+            assert_eq!(kept, bytes.as_slice());
+            let layout = Layout::from_size_align(grown_to, 8).unwrap();
+            // SAFETY: the block came from the allocator, and now has `grown_to` bytes.
+            unsafe { Allocator.dealloc(grown, layout) };
+        }
         // SAFETY: the layout is valid and not empty.
         let block = unsafe { Allocator.alloc(aligned) };
         assert_eq!(block.addr() % 64, 0);
