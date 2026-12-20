@@ -68,6 +68,15 @@ pub(crate) fn raise(message: &str) -> u64 {
     panic(message)
 }
 
+/// `raise` as the result of a function that gives back a value and a stop signal: the message with
+/// the signal `PANICKED`.
+pub(crate) fn raised(message: &str) -> Pair {
+    Pair {
+        value: raise(message),
+        status: PANICKED_SIGNAL,
+    }
+}
+
 /// `raise` with the place in the code, if it has one.
 pub(crate) fn raise_at(message: &str, place: u64) -> u64 {
     if place == 0 {

@@ -63,12 +63,15 @@ pub(crate) fn lines(text: u64) -> u64 {
 }
 
 /// The texts of an array with a separator between them.
-pub(crate) fn join_parts(separator: u64, parts: u64) -> u64 {
+/// `None` if the result would be too long.
+pub(crate) fn join_parts(separator: u64, parts: u64) -> Option<u64> {
     let separator = base::bytes(separator);
     let length = memory::read(parts, LENGTH);
     let count = u32::try_from(length).unwrap_or(0);
     let total = join_length(separator.len(), parts, count);
-    base::check_length(total);
+    if !base::fits(total) {
+        return None;
+    }
     let mut joined = Vec::with_capacity(usize::try_from(total).unwrap_or(0));
     for position in 0..count {
         if position > 0 {
@@ -77,7 +80,7 @@ pub(crate) fn join_parts(separator: u64, parts: u64) -> u64 {
         let part = memory::read(parts, objects::field_offset(position));
         joined.extend_from_slice(base::bytes(part));
     }
-    base::from_bytes(&joined)
+    Some(base::from_bytes(&joined))
 }
 
 /// How many bytes joining these parts with this separator gives.
@@ -172,14 +175,14 @@ mod tests {
     fn joining_parts_puts_the_separator_between_them() {
         let (sep, first, second) = (base::new(", "), base::new("a"), base::new("b"));
         let array = make::object_array(&[first, second]);
-        let joined = join_parts(sep, array);
+        let joined = join_parts(sep, array).unwrap_or_else(|| base::new("too long"));
         assert_eq!(base::string(joined), "a, b");
         for object in [sep, array, joined] {
             objects::release(object);
         }
         let sep = base::new(", ");
         let array = make::object_array(&[]);
-        let joined = join_parts(sep, array);
+        let joined = join_parts(sep, array).unwrap_or_else(|| base::new("too long"));
         assert_eq!(base::string(joined), "");
         for object in [sep, array, joined] {
             objects::release(object);

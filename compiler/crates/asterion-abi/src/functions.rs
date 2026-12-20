@@ -167,10 +167,10 @@ macro_rules! with_runtime_functions {
             fn ast_text_trim_start(text) -> Word = TextTrimStart;
             /// The text without spaces, tabs, and line ends at the end.
             fn ast_text_trim_end(text) -> Word = TextTrimEnd;
-            /// The texts of an array with a separator between them.
-            fn ast_text_join_parts(separator, parts) -> Word = TextJoinParts;
-            /// The text repeated a number of times.
-            fn ast_text_repeat(text, count) -> Word = TextRepeat;
+            /// The texts of an array with a separator between them, or a panic if that is too long.
+            fn ast_text_join_parts(separator, parts) -> Pair = TextJoinParts;
+            /// The text repeated a number of times, or a panic if that is too long.
+            fn ast_text_repeat(text, count) -> Pair = TextRepeat;
             /// The text with its characters in the opposite order.
             fn ast_text_reverse(text) -> Word = TextReverse;
             /// The text in capital letters, by Unicode rules.
@@ -184,9 +184,9 @@ macro_rules! with_runtime_functions {
             /// The text without its first characters.
             fn ast_text_skip(text, count) -> Word = TextSkip;
             /// The text with a character added at the start until it has a number of characters.
-            fn ast_text_pad_start(text, count, fill) -> Word = TextPadStart;
+            fn ast_text_pad_start(text, count, fill) -> Pair = TextPadStart;
             /// The text with a character added at the end until it has a number of characters.
-            fn ast_text_pad_end(text, count, fill) -> Word = TextPadEnd;
+            fn ast_text_pad_end(text, count, fill) -> Pair = TextPadEnd;
             /// The text without its first units, as many as another text has.
             fn ast_text_without_start(text, start) -> Word = TextWithoutStart;
             /// The text without its last units, as many as another text has.

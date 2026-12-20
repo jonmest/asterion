@@ -11,38 +11,42 @@ enum Side {
     End,
 }
 
-/// The text repeated `count` times.
-pub(crate) fn repeat(text: u64, count: u64) -> u64 {
+/// The text repeated `count` times, or `None` if it would be too long.
+pub(crate) fn repeat(text: u64, count: u64) -> Option<u64> {
     let bytes = base::bytes(text);
     let length = u64::try_from(bytes.len()).unwrap_or(0);
     let total = length.saturating_mul(count);
-    base::check_length(total);
+    if !base::fits(total) {
+        return None;
+    }
     if bytes.is_empty() || count == 0 {
-        return base::from_bytes(&[]);
+        return Some(base::from_bytes(&[]));
     }
     let count = usize::try_from(count).unwrap_or(usize::MAX);
     let mut repeated = Vec::with_capacity(usize::try_from(total).unwrap_or(0));
     for _ in 0..count {
         repeated.extend_from_slice(bytes);
     }
-    base::from_bytes(&repeated)
+    Some(base::from_bytes(&repeated))
 }
 
-/// The text with `fill` added at the start until it has `count` characters.
-pub(crate) fn pad_start(text: u64, count: u64, fill: u64) -> u64 {
+/// The text with `fill` added at the start until it has `count` characters, or `None` if it would
+/// be too long.
+pub(crate) fn pad_start(text: u64, count: u64, fill: u64) -> Option<u64> {
     pad(text, count, fill, Side::Start)
 }
 
-/// The text with `fill` added at the end until it has `count` characters.
-pub(crate) fn pad_end(text: u64, count: u64, fill: u64) -> u64 {
+/// The text with `fill` added at the end until it has `count` characters, or `None` if it would be
+/// too long.
+pub(crate) fn pad_end(text: u64, count: u64, fill: u64) -> Option<u64> {
     pad(text, count, fill, Side::End)
 }
 
-fn pad(text: u64, count: u64, fill: u64, side: Side) -> u64 {
+fn pad(text: u64, count: u64, fill: u64, side: Side) -> Option<u64> {
     let bytes = base::bytes(text);
     let length = u64::try_from(base::as_str(text).chars().count()).unwrap_or(u64::MAX);
     if length >= count {
-        return base::from_bytes(bytes);
+        return Some(base::from_bytes(bytes));
     }
     let missing = count - length;
     let fill = base::character(fill).to_string();
@@ -52,11 +56,13 @@ fn pad(text: u64, count: u64, fill: u64, side: Side) -> u64 {
     let total = u64::try_from(bytes.len())
         .unwrap_or(0)
         .saturating_add(extra);
-    base::check_length(total);
+    if !base::fits(total) {
+        return None;
+    }
     let missing = usize::try_from(missing).unwrap_or(usize::MAX);
     let mut padded = Vec::with_capacity(usize::try_from(total).unwrap_or(0));
     append_padding(&mut padded, bytes, fill, missing, side);
-    base::from_bytes(&padded)
+    Some(base::from_bytes(&padded))
 }
 
 /// Writes the text and the fill characters into `padded` in their order.
@@ -93,7 +99,7 @@ mod tests {
             ("😀", 2, "😀😀"),
         ] {
             let text = base::new(input);
-            let repeated = repeat(text, count);
+            let repeated = repeat(text, count).unwrap_or_else(|| base::new("too long"));
             assert_eq!(base::string(repeated), expected);
             for object in [text, repeated] {
                 objects::release(object);
@@ -111,14 +117,24 @@ mod tests {
             (big, 3, "😀a😀", "😀a😀"),
             (big, 2, "😀a😀", "😀a😀"),
         ] {
-            let started = pad_start(text, count, fill);
-            let ended = pad_end(text, count, fill);
+            let started = pad_start(text, count, fill).unwrap_or_else(|| base::new("too long"));
+            let ended = pad_end(text, count, fill).unwrap_or_else(|| base::new("too long"));
             assert_eq!(base::string(started), start);
             assert_eq!(base::string(ended), end);
             for object in [started, ended] {
                 objects::release(object);
             }
         }
+        objects::release(text);
+    }
+
+    // [TYP-62]
+    #[test]
+    fn text_that_would_be_too_long_is_not_made() {
+        let text = base::new("ab");
+        assert_eq!(repeat(text, 1 << 30), None);
+        assert_eq!(pad_start(text, 1 << 30, 48), None);
+        assert_eq!(pad_end(text, 1 << 30, 48), None);
         objects::release(text);
     }
 }

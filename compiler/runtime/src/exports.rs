@@ -238,12 +238,21 @@ pub(crate) extern "C" fn ast_text_trim_end(text: u64) -> u64 {
     text::trim_end(text)
 }
 
-pub(crate) extern "C" fn ast_text_join_parts(separator: u64, parts: u64) -> u64 {
-    text::join_parts(separator, parts)
+pub(crate) extern "C" fn ast_text_join_parts(separator: u64, parts: u64) -> Pair {
+    long_text(text::join_parts(separator, parts))
 }
 
-pub(crate) extern "C" fn ast_text_repeat(text: u64, count: u64) -> u64 {
-    text::repeat(text, count)
+pub(crate) extern "C" fn ast_text_repeat(text: u64, count: u64) -> Pair {
+    long_text(text::repeat(text, count))
+}
+
+/// New text, or a panic if it would have been too long (TYP-62), which comes back only inside
+/// `catch_panic`.
+fn long_text(made: Option<u64>) -> Pair {
+    match made {
+        Some(value) => Pair { value, status: 0 },
+        None => failure::raised(text::TOO_LONG),
+    }
 }
 
 pub(crate) extern "C" fn ast_text_reverse(text: u64) -> u64 {
@@ -270,12 +279,12 @@ pub(crate) extern "C" fn ast_text_skip(text: u64, count: u64) -> u64 {
     text::skip(text, count)
 }
 
-pub(crate) extern "C" fn ast_text_pad_start(text: u64, count: u64, fill: u64) -> u64 {
-    text::pad_start(text, count, fill)
+pub(crate) extern "C" fn ast_text_pad_start(text: u64, count: u64, fill: u64) -> Pair {
+    long_text(text::pad_start(text, count, fill))
 }
 
-pub(crate) extern "C" fn ast_text_pad_end(text: u64, count: u64, fill: u64) -> u64 {
-    text::pad_end(text, count, fill)
+pub(crate) extern "C" fn ast_text_pad_end(text: u64, count: u64, fill: u64) -> Pair {
+    long_text(text::pad_end(text, count, fill))
 }
 
 pub(crate) extern "C" fn ast_text_without_start(text: u64, start: u64) -> u64 {

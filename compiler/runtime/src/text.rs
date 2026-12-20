@@ -9,7 +9,7 @@ mod pad;
 mod split;
 mod trim;
 
-pub(crate) use base::{bytes, find, join, new, quote, quote_character, replace, string};
+pub(crate) use base::{TOO_LONG, bytes, find, join, new, quote, quote_character, replace, string};
 pub(crate) use case::{reverse, to_lower, to_upper};
 pub(crate) use chars::{char_count, chars, from_bytes_array, from_chars, skip, take, text_bytes};
 pub(crate) use make::{none, some_object};

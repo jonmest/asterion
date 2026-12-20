@@ -5,7 +5,7 @@ use std::str;
 
 use asterion_abi::{COUNT, FIELDS, Kind, LENGTH, SHAPE, Shape};
 
-use crate::{failure, memory, objects};
+use crate::{memory, objects};
 
 /// The most bytes that a text can have, so that it fits every target (TYP-62).
 pub(crate) const LIMIT: u64 = 1 << 28;
@@ -47,11 +47,12 @@ pub(crate) fn string(text: u64) -> String {
     String::from_utf8_lossy(bytes(text)).into_owned()
 }
 
-/// Stops the program if text with this many bytes would be too long (TYP-62).
-pub(crate) fn check_length(bytes: u64) {
-    if bytes > LIMIT {
-        failure::panic("the text is too long");
-    }
+/// The message of a panic for text that would be too long (TYP-62).
+pub(crate) const TOO_LONG: &str = "the text is too long";
+
+/// Whether text with this many bytes is not too long (TYP-62).
+pub(crate) fn fits(bytes: u64) -> bool {
+    bytes <= LIMIT
 }
 
 /// The character with this Unicode scalar value, or the replacement character.
