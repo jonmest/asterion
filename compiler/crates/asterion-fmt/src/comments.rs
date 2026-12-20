@@ -27,6 +27,8 @@ pub(crate) enum Content {
 pub(crate) fn entries(children: impl Iterator<Item = SyntaxElement>) -> Vec<Entry> {
     let mut entries: Vec<Entry> = Vec::new();
     let mut line_breaks = 0;
+    let mut blank = false;
+    let mut consecutive_breaks = 0;
     for child in children {
         let content = match child {
             SyntaxElement::Node(node) => Content::Element(node),
@@ -34,7 +36,14 @@ pub(crate) fn entries(children: impl Iterator<Item = SyntaxElement>) -> Vec<Entr
                 Content::Comment(token.text().trim_end().to_owned())
             }
             SyntaxElement::Token(token) => {
-                line_breaks += count_line_breaks(&token);
+                let breaks = count_line_breaks(&token);
+                line_breaks += breaks;
+                if token.kind() == SyntaxKind::Whitespace {
+                    consecutive_breaks += breaks;
+                    blank |= consecutive_breaks > 1;
+                } else {
+                    consecutive_breaks = 0;
+                }
                 continue;
             }
         };
@@ -43,7 +52,7 @@ pub(crate) fn entries(children: impl Iterator<Item = SyntaxElement>) -> Vec<Entr
                 previous.trailing.push(Doc::LineSuffix(text));
             }
             (previous, content) => {
-                let blank_before = previous.is_some() && line_breaks > 1;
+                let blank_before = previous.is_some() && blank;
                 entries.push(Entry {
                     content,
                     trailing: Vec::new(),
@@ -52,6 +61,8 @@ pub(crate) fn entries(children: impl Iterator<Item = SyntaxElement>) -> Vec<Entr
             }
         }
         line_breaks = 0;
+        blank = false;
+        consecutive_breaks = 0;
     }
     entries
 }

@@ -305,6 +305,15 @@ fn an_effect_keeps_deriving_remote() {
     assert_eq!(asterion_fmt::format(tidy).unwrap(), tidy);
 }
 
+// [ARC-24]
+#[test]
+fn a_separator_on_its_own_line_does_not_make_a_blank_line() {
+    let code = "let a = [\n  1\n  ,\n  2\n]\n";
+    let tidy = "let a = [\n  1,\n  2,\n]\n";
+    assert_eq!(asterion_fmt::format(code).unwrap(), tidy);
+    assert_eq!(asterion_fmt::format(tidy).unwrap(), tidy);
+}
+
 // [PRG-21]
 #[test]
 fn the_operations_that_only_read_have_a_space_after_each_comma() {
