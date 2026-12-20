@@ -21,6 +21,9 @@ skip = [
   { crate = "hashbrown@0.14.5", reason = "rowan" },
   { crate = "hashbrown@0.16.1", reason = "gimli, inside Cranelift" },
   { crate = "rustc-hash@1.1.0", reason = "rowan and asterion-span" },
+  # ring 0.17.14, under rustls in the runtime library, needs windows-sys 0.52 on Windows only, so it is
+  # never built on Linux, and ring has no newer version (decision 0029).
+  { crate = "windows-sys@0.52.0", reason = "ring, on Windows only" },
 ]
 
 [sources]
