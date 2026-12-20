@@ -7,7 +7,7 @@
 
 use asterion_core::{Body, Expr, ExprId, VariableId};
 
-use crate::lower::code::calls;
+use crate::lower::code::{children, closures};
 use crate::lower::control::matches;
 use crate::lower::effects::handle::clauses;
 
@@ -46,7 +46,7 @@ pub(crate) fn shared_variables(body: &Body) -> Vec<VariableId> {
 /// Adds the variables that can change and that the code `value` uses but does not declare.
 fn add_shared(body: &Body, value: ExprId, parameters: &[VariableId], shared: &mut Vec<VariableId>) {
     let mut used = Vec::new();
-    calls::collect_variables(body, value, &mut used);
+    closures::collect_variables(body, value, &mut used);
     let mut inside = parameters.to_vec();
     declared_in(body, value, &mut inside);
     for variable in used {
@@ -85,6 +85,6 @@ fn declared_in(body: &Body, id: ExprId, found: &mut Vec<VariableId>) {
             }
             found.extend(on_return.iter().map(|ending| ending.parameter));
         }
-        left.extend(calls::children(expression));
+        left.extend(children::children(expression));
     }
 }

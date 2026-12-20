@@ -7,7 +7,7 @@
 use asterion_abi::RuntimeFunction;
 use asterion_core::{Body, Expr, ExprId};
 
-use crate::lower::code::calls;
+use crate::lower::code::children;
 use crate::lower::code::function::Lowering;
 use crate::lower::effects::exits::Exit;
 use crate::lower::types;
@@ -142,7 +142,7 @@ fn has_effects(body: &Body, code: ExprId) -> bool {
         {
             return true;
         }
-        left.extend(calls::children(expression));
+        left.extend(children::children(expression));
     }
     false
 }

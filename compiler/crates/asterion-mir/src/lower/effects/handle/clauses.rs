@@ -10,7 +10,7 @@
 use asterion_core::{Body, Clause, Expr, ExprId, Handler, Return, Ty, VariableId};
 use asterion_span::ItemId;
 
-use crate::lower::code::calls;
+use crate::lower::code::children;
 use crate::lower::code::function::{Lowering, Valued};
 use crate::lower::effects::Resumed;
 use crate::lower::effects::exits::{Exit, Handled};
@@ -403,7 +403,7 @@ fn resumes_later(body: &Body, id: ExprId, position: Position) -> bool {
         let mut inside = on_return.iter().map(|finish| finish.value).chain([*value]);
         return inside.any(|inside| later(inside, Position::Inside));
     }
-    let mut inside = calls::children(expression).into_iter();
+    let mut inside = children::children(expression).into_iter();
     inside.any(|inside| later(inside, Position::Inside))
 }
 
@@ -424,7 +424,7 @@ pub(crate) fn handler_variables(body: &Body, id: ExprId) -> Vec<VariableId> {
         {
             found.extend(effects.handlers.iter().copied());
         }
-        left.extend(calls::children(expression));
+        left.extend(children::children(expression));
     }
     found
 }

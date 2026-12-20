@@ -1,0 +1,138 @@
+//! Evidence that is known before the program runs, and so is a static object.
+
+use asterion_core::{Evidence, Implementation, Ty};
+use asterion_span::ItemId;
+
+use crate::lower::context::Context;
+use crate::lower::evidence::chosen::Passed;
+use crate::lower::evidence::objects;
+use crate::lower::evidence::objects::{Arguments, Entry, Made};
+use crate::lower::types::TypeScope;
+use crate::problem::{Lowered, Problem};
+use crate::tree::{Class, Static, StaticField, StaticId};
+
+impl Context<'_> {
+    /// The static object for evidence that is known before the program runs.
+    pub(super) fn static_evidence(&mut self, evidence: &Evidence) -> Lowered<StaticId> {
+        let made = self.evidence.iter().find(|made| made.evidence == *evidence);
+        if let Some(made) = made {
+            return Ok(made.object);
+        }
+        let Evidence::Implementation {
+            id,
+            types,
+            evidence: needs,
+        } = evidence
+        else {
+            return Err(Problem::Broken(
+                "static evidence that depends on the caller",
+            ));
+        };
+        let implementation = self.implementation(*id)?;
+        let mut fields = Vec::new();
+        for position in 0..implementation.functions.len() {
+            fields.push(StaticField::Static(self.member_closure(*id, position)?));
+        }
+        for required in &implementation.required {
+            let arguments = Arguments {
+                types,
+                evidence: needs,
+            };
+            let found = self.resolve(&required.evidence, *id, &arguments)?;
+            fields.push(StaticField::Static(self.static_evidence(&found)?));
+        }
+        let passed = Passed {
+            names: &implementation.type_parameters,
+            types,
+            needs: &implementation.needs,
+            evidence: needs,
+        };
+        fields.extend(self.static_chosen(implementation, &passed)?);
+        if !implementation.type_parameters.is_empty() {
+            fields.push(StaticField::Number(self.static_bits(types)?));
+            for text in self.static_parameter_texts(implementation, types)? {
+                fields.push(StaticField::Static(text));
+            }
+        }
+        for need in needs {
+            fields.push(StaticField::Static(self.static_evidence(need)?));
+        }
+        // Making the fields can have made the same evidence, for a type that contains itself.
+        let made = self.evidence.iter().find(|made| made.evidence == *evidence);
+        if let Some(made) = made {
+            return Ok(made.object);
+        }
+        let object = self.add_static(Static::Object {
+            kind: asterion_abi::Kind::Fields,
+            tag: 0,
+            fields,
+        })?;
+        self.evidence.push(Made {
+            evidence: evidence.clone(),
+            object,
+        });
+        Ok(object)
+    }
+
+    /// The word with the bits of the types that an implementation chooses and their texts.
+    pub(super) fn static_chosen(
+        &mut self,
+        implementation: &Implementation,
+        passed: &Passed<'_>,
+    ) -> Lowered<Vec<StaticField>> {
+        if implementation.types.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut chosen = Vec::new();
+        for found in &implementation.types {
+            chosen.push(self.passed(&found.ty, passed)?);
+        }
+        let mut fields = vec![StaticField::Number(self.static_bits(&chosen)?)];
+        for ty in &chosen {
+            let text = if self.type_texts.is_chosen() {
+                ty.to_string()
+            } else {
+                String::new()
+            };
+            fields.push(StaticField::Static(self.text(&text)?));
+        }
+        Ok(fields)
+    }
+
+    /// The word with a bit for each of these types, which depend on no type parameter.
+    pub(super) fn static_bits(&self, types: &[Ty]) -> Lowered<u64> {
+        let mut word = 0;
+        for (position, ty) in types.iter().enumerate() {
+            let bit = match self.class(ty, &TypeScope::default())? {
+                Class::Number => 0,
+                Class::Object => 1,
+                Class::Unknown { .. } => return Err(Problem::Broken("a type parameter")),
+            };
+            let position = u32::try_from(position).map_err(|_| objects::many())?;
+            word |= bit << position.min(63);
+        }
+        Ok(word)
+    }
+
+    /// The static closure for a function of an implementation.
+    pub(super) fn member_closure(
+        &mut self,
+        implementation: ItemId,
+        position: usize,
+    ) -> Lowered<StaticId> {
+        let entry = Entry {
+            implementation,
+            position,
+        };
+        if let Some(found) = self.members.get(&entry) {
+            return Ok(*found);
+        }
+        // The closure is known before its code is made: the code can need evidence of a type that
+        // contains itself, which needs this closure again.
+        let function = self.reserve()?;
+        let closure = self.static_closure(function)?;
+        self.members.insert(entry, closure);
+        self.member_entry(entry, function)?;
+        Ok(closure)
+    }
+}

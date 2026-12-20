@@ -9,7 +9,7 @@ use std::slice;
 use asterion_abi::RuntimeFunction;
 use asterion_core::Ty;
 
-use crate::lower::evidence::objects::Builder;
+use crate::lower::evidence::builder::Builder;
 use crate::lower::statics;
 use crate::lower::types::TypeScope;
 use crate::problem::{Feature, Lowered, Problem};

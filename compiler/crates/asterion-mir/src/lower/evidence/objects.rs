@@ -18,109 +18,18 @@
 //! and its parameters. It finds what the implementation got in the object, so an object
 //! never refers to itself.
 
-use asterion_core::{Evidence, Implementation, Trait, Ty};
+use asterion_core::{Evidence, Implementation, Ty};
 use asterion_span::ItemId;
 
-use crate::lower::code::function::Lowering;
-use crate::lower::context::Context;
 use crate::lower::effects;
+use crate::lower::evidence::builder::Builder;
 use crate::lower::evidence::chosen::Passed;
 use crate::lower::evidence::parameters;
 use crate::lower::statics;
-use crate::lower::types::{self, TypeScope};
+use crate::lower::types::TypeScope;
 use crate::problem::{Feature, Lowered, Problem};
-use crate::tree::{
-    Block, Class, Convention, Function, FunctionId, Local, LocalId, Statement, Static, StaticField,
-    StaticId,
-};
+use crate::tree::{Class, LocalId, StaticId};
 use crate::values::Value;
-
-/// What adds locals and statements to a function: the lowering of Core code, or [`Code`].
-pub(crate) trait Builder<'core> {
-    /// The whole program.
-    fn context(&mut self) -> &mut Context<'core>;
-    /// A new local.
-    fn add_local(&mut self, name: &str, class: Class) -> Lowered<LocalId>;
-    /// Adds a statement.
-    fn add(&mut self, statement: Statement);
-
-    /// A new local with a value.
-    fn let_local(&mut self, name: &str, class: Class, value: Value) -> Lowered<LocalId> {
-        let local = self.add_local(name, class)?;
-        self.add(Statement::Let(local, value));
-        Ok(local)
-    }
-}
-
-impl<'core> Builder<'core> for Lowering<'_, 'core> {
-    fn context(&mut self) -> &mut Context<'core> {
-        self.context
-    }
-
-    fn add_local(&mut self, name: &str, class: Class) -> Lowered<LocalId> {
-        self.local(name, class)
-    }
-
-    fn add(&mut self, statement: Statement) {
-        self.emit(statement);
-    }
-}
-
-/// A function that is not lowered from Core: its locals and statements.
-pub(crate) struct Code<'context, 'core> {
-    context: &'context mut Context<'core>,
-    locals: Vec<Local>,
-    statements: Vec<Statement>,
-}
-
-impl<'core> Builder<'core> for Code<'_, 'core> {
-    fn context(&mut self) -> &mut Context<'core> {
-        self.context
-    }
-
-    fn add_local(&mut self, name: &str, class: Class) -> Lowered<LocalId> {
-        let id = LocalId(u32::try_from(self.locals.len()).map_err(|_| many())?);
-        self.locals.push(Local {
-            name: name.to_owned(),
-            class,
-        });
-        Ok(id)
-    }
-
-    fn add(&mut self, statement: Statement) {
-        self.statements.push(statement);
-    }
-}
-
-impl<'context, 'core> Code<'context, 'core> {
-    /// An empty function.
-    pub(crate) fn new(context: &'context mut Context<'core>) -> Self {
-        Code {
-            context,
-            locals: Vec::new(),
-            statements: Vec::new(),
-        }
-    }
-
-    /// Defines the function `id` with these parameters and the code so far.
-    pub(crate) fn define(
-        self,
-        id: FunctionId,
-        name: String,
-        parameters: Vec<LocalId>,
-    ) -> Lowered<()> {
-        self.context.define(
-            id,
-            Function {
-                name,
-                convention: Convention::Code,
-                parameters,
-                locals: self.locals,
-                body: Block(self.statements),
-            },
-        )
-    }
-}
 
 /// The evidence that code can refer to.
 pub(crate) struct Given<'given> {
@@ -261,14 +170,14 @@ fn is_known(evidence: &Evidence) -> bool {
 
 /// What the type parameters and needs of an implementation stand for.
 pub(crate) struct Arguments<'arguments> {
-    types: &'arguments [Ty],
-    evidence: &'arguments [Evidence],
+    pub(super) types: &'arguments [Ty],
+    pub(super) evidence: &'arguments [Evidence],
 }
 
 /// A static object that was made for evidence.
 pub(crate) struct Made {
-    evidence: Evidence,
-    object: StaticId,
+    pub(super) evidence: Evidence,
+    pub(super) object: StaticId,
 }
 
 /// The closure of a function of an implementation.
@@ -280,218 +189,7 @@ pub(crate) struct Entry {
     pub(crate) position: usize,
 }
 
-impl<'core> Context<'core> {
-    /// The trait of a function of a trait, and the position of the function in it.
-    pub(crate) fn member(&self, function: ItemId) -> Lowered<(&'core Trait, usize)> {
-        for declared in &self.core.traits {
-            let position = declared
-                .functions
-                .iter()
-                .position(|wanted| wanted.id == function);
-            if let Some(position) = position {
-                return Ok((declared, position));
-            }
-        }
-        Err(Problem::Broken("a function of a trait that does not exist"))
-    }
-
-    /// The position of the object of `required` in an object of `of`, which requires it.
-    fn required_field(&self, of: ItemId, required: ItemId) -> Lowered<u32> {
-        let declared = self.traited(of)?;
-        let position = declared
-            .required
-            .iter()
-            .position(|other| *other == required);
-        let position = position.ok_or(Problem::Broken("a trait that is not required"))?;
-        u32::try_from(declared.functions.len() + position).map_err(|_| many())
-    }
-
-    /// Evidence inside of an implementation, with what the implementation got put in.
-    fn resolve(
-        &self,
-        evidence: &Evidence,
-        implementation: ItemId,
-        arguments: &Arguments<'_>,
-    ) -> Lowered<Evidence> {
-        let names = &self.implementation(implementation)?.type_parameters;
-        match evidence {
-            Evidence::Parameter { position, path } => {
-                let start = arguments.evidence.get(*position).cloned();
-                let mut found = start.ok_or(Problem::Broken("evidence without an argument"))?;
-                for next in path {
-                    found = self.required_of(&found, *next)?;
-                }
-                Ok(found)
-            }
-            Evidence::Implementation {
-                id,
-                types,
-                evidence,
-            } => {
-                let types = types
-                    .iter()
-                    .map(|ty| types::substitute(ty, names, arguments.types));
-                let mut inner = Vec::new();
-                for need in evidence {
-                    inner.push(self.resolve(need, implementation, arguments)?);
-                }
-                Ok(Evidence::Implementation {
-                    id: *id,
-                    types: types.collect(),
-                    evidence: inner.into(),
-                })
-            }
-            Evidence::Own => Err(Problem::NotYet(Feature::RequiredTrait)),
-        }
-    }
-
-    /// The evidence for a trait that the trait of other evidence requires.
-    pub(crate) fn required_of(&self, evidence: &Evidence, required: ItemId) -> Lowered<Evidence> {
-        match evidence {
-            Evidence::Parameter { position, path } => {
-                let mut path = path.to_vec();
-                path.push(required);
-                Ok(Evidence::Parameter {
-                    position: *position,
-                    path: path.into(),
-                })
-            }
-            Evidence::Implementation {
-                id,
-                types,
-                evidence,
-            } => {
-                let all = &self.implementation(*id)?.required;
-                let found = all.iter().find(|other| other.of == required);
-                let found = found.ok_or(Problem::Broken("a trait that is not required"))?;
-                self.resolve(&found.evidence, *id, &Arguments { types, evidence })
-            }
-            Evidence::Own => Err(Problem::NotYet(Feature::RequiredTrait)),
-        }
-    }
-
-    /// The static object for evidence that is known before the program runs.
-    fn static_evidence(&mut self, evidence: &Evidence) -> Lowered<StaticId> {
-        let made = self.evidence.iter().find(|made| made.evidence == *evidence);
-        if let Some(made) = made {
-            return Ok(made.object);
-        }
-        let Evidence::Implementation {
-            id,
-            types,
-            evidence: needs,
-        } = evidence
-        else {
-            return Err(Problem::Broken(
-                "static evidence that depends on the caller",
-            ));
-        };
-        let implementation = self.implementation(*id)?;
-        let mut fields = Vec::new();
-        for position in 0..implementation.functions.len() {
-            fields.push(StaticField::Static(self.member_closure(*id, position)?));
-        }
-        for required in &implementation.required {
-            let arguments = Arguments {
-                types,
-                evidence: needs,
-            };
-            let found = self.resolve(&required.evidence, *id, &arguments)?;
-            fields.push(StaticField::Static(self.static_evidence(&found)?));
-        }
-        let passed = Passed {
-            names: &implementation.type_parameters,
-            types,
-            needs: &implementation.needs,
-            evidence: needs,
-        };
-        fields.extend(self.static_chosen(implementation, &passed)?);
-        if !implementation.type_parameters.is_empty() {
-            fields.push(StaticField::Number(self.static_bits(types)?));
-            for text in self.static_parameter_texts(implementation, types)? {
-                fields.push(StaticField::Static(text));
-            }
-        }
-        for need in needs {
-            fields.push(StaticField::Static(self.static_evidence(need)?));
-        }
-        // Making the fields can have made the same evidence, for a type that contains itself.
-        let made = self.evidence.iter().find(|made| made.evidence == *evidence);
-        if let Some(made) = made {
-            return Ok(made.object);
-        }
-        let object = self.add_static(Static::Object {
-            kind: asterion_abi::Kind::Fields,
-            tag: 0,
-            fields,
-        })?;
-        self.evidence.push(Made {
-            evidence: evidence.clone(),
-            object,
-        });
-        Ok(object)
-    }
-
-    /// The word with the bits of the types that an implementation chooses and their texts.
-    fn static_chosen(
-        &mut self,
-        implementation: &Implementation,
-        passed: &Passed<'_>,
-    ) -> Lowered<Vec<StaticField>> {
-        if implementation.types.is_empty() {
-            return Ok(Vec::new());
-        }
-        let mut chosen = Vec::new();
-        for found in &implementation.types {
-            chosen.push(self.passed(&found.ty, passed)?);
-        }
-        let mut fields = vec![StaticField::Number(self.static_bits(&chosen)?)];
-        for ty in &chosen {
-            let text = if self.type_texts.is_chosen() {
-                ty.to_string()
-            } else {
-                String::new()
-            };
-            fields.push(StaticField::Static(self.text(&text)?));
-        }
-        Ok(fields)
-    }
-
-    /// The word with a bit for each of these types, which depend on no type parameter.
-    fn static_bits(&self, types: &[Ty]) -> Lowered<u64> {
-        let mut word = 0;
-        for (position, ty) in types.iter().enumerate() {
-            let bit = match self.class(ty, &TypeScope::default())? {
-                Class::Number => 0,
-                Class::Object => 1,
-                Class::Unknown { .. } => return Err(Problem::Broken("a type parameter")),
-            };
-            let position = u32::try_from(position).map_err(|_| many())?;
-            word |= bit << position.min(63);
-        }
-        Ok(word)
-    }
-
-    /// The static closure for a function of an implementation.
-    fn member_closure(&mut self, implementation: ItemId, position: usize) -> Lowered<StaticId> {
-        let entry = Entry {
-            implementation,
-            position,
-        };
-        if let Some(found) = self.members.get(&entry) {
-            return Ok(*found);
-        }
-        // The closure is known before its code is made: the code can need evidence of a type that
-        // contains itself, which needs this closure again.
-        let function = self.reserve()?;
-        let closure = self.static_closure(function)?;
-        self.members.insert(entry, closure);
-        self.member_entry(entry, function)?;
-        Ok(closure)
-    }
-}
-
 /// The error for a program with more of something than fits.
-fn many() -> Problem {
+pub(super) fn many() -> Problem {
     Problem::NotYet(Feature::LargeObject)
 }

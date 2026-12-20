@@ -2,5 +2,7 @@
 
 pub(crate) mod arrays;
 pub(crate) mod calls;
+pub(crate) mod children;
+pub(crate) mod closures;
 pub(crate) mod expressions;
 pub(crate) mod function;

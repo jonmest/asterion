@@ -13,7 +13,7 @@
 use asterion_abi::RuntimeFunction;
 use asterion_core::{Body, Effects, Expr, ExprId, Handler, Ty};
 
-use crate::lower::code::calls;
+use crate::lower::code::children;
 use crate::lower::code::function::Lowering;
 use crate::lower::types;
 use crate::problem::Lowered;
@@ -109,7 +109,7 @@ fn can_run_tasks(body: &Body, id: ExprId) -> Lowered<bool> {
                 return Ok(true);
             }
         }
-        left.extend(calls::children(expression));
+        left.extend(children::children(expression));
     }
     Ok(false)
 }

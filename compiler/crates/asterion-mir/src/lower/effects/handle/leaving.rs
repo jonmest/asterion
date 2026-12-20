@@ -3,7 +3,7 @@
 
 use asterion_core::{Body, Expr, ExprId, LoopId, Ty};
 
-use crate::lower::code::calls;
+use crate::lower::code::children;
 use crate::lower::code::function::{Lowering, Valued};
 use crate::lower::effects::Target;
 use crate::problem::Lowered;
@@ -145,7 +145,7 @@ pub(super) fn leaves(body: &Body, value: ExprId) -> Vec<LeaveTarget> {
         if let Expr::Continue(id) = expression {
             leaving.push(LeaveTarget::Continue(*id));
         }
-        left.extend(calls::children(expression));
+        left.extend(children::children(expression));
     }
     let mut found: Vec<LeaveTarget> = Vec::new();
     for target in leaving {

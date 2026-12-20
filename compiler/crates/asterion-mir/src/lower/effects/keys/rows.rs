@@ -21,7 +21,7 @@ use asterion_core::{Effects, Function as CoreFunction, Ty, Used};
 use asterion_span::ItemId;
 
 use crate::lower::code::function::Lowering;
-use crate::lower::evidence::objects::Builder;
+use crate::lower::evidence::builder::Builder;
 use crate::lower::types::{self, TypeText};
 use crate::problem::{Feature, Lowered, Problem};
 use crate::tree::{Class, LocalId};

@@ -12,7 +12,8 @@ use asterion_core::{Implementation, Ty};
 
 use crate::lower::context::Context;
 use crate::lower::effects;
-use crate::lower::evidence::objects::{Builder, Given};
+use crate::lower::evidence::builder::Builder;
+use crate::lower::evidence::objects::Given;
 use crate::lower::types::TypeText;
 use crate::problem::{Feature, Lowered, Problem};
 use crate::tree::{Class, LocalId, StaticId};
