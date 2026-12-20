@@ -19,6 +19,6 @@ pub(crate) use exits::{Exit, passed_on};
 pub(crate) use failures::Written;
 pub(crate) use keys::text_of;
 pub(crate) use later::Resumed;
-pub(crate) use rows::Marked;
+pub(crate) use rows::{Marked, mark_argument};
 pub(crate) use show::Shown;
 pub(crate) use texts::Texts;

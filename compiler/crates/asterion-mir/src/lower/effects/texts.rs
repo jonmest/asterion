@@ -7,6 +7,10 @@
 //! of the effects of its code mentions the parameter, or if it passes the parameter on to a
 //! function that needs its text. This goes on until nothing changes, because functions can call
 //! each other in circles.
+//!
+//! The text of a row variable is its *mark*: the key under which the handlers that it stands for
+//! are found (EFF-30). A function needs it if a closure in its code has effects of the variable,
+//! because the closure can be called after the call that made it has ended.
 
 use asterion_core::{Body, Expr, Program, Ty, Used};
 use asterion_span::{ItemId, UnorderedMap};
@@ -75,6 +79,10 @@ impl Texts {
                 Expr::Apply { effects, .. }
                 | Expr::BuiltIn { effects, .. }
                 | Expr::Perform { effects, .. } => mentions(&effects.row, name),
+                // A closure keeps the mark of a row variable of its function (EFF-30).
+                Expr::Closure { effects, .. } => {
+                    has_row_variable(effects, name) || mentions(effects, name)
+                }
                 Expr::Handle { handlers, .. } => handlers
                     .iter()
                     .any(|handler| mentions(&body.variables[handler.variable].ty, name)),
@@ -85,7 +93,6 @@ impl Texts {
                 | Expr::Continue(_)
                 | Expr::Block { .. }
                 | Expr::Match { .. }
-                | Expr::Closure { .. }
                 | Expr::Wrap { .. }
                 | Expr::Element { .. }
                 | Expr::Field { .. }
@@ -115,9 +122,19 @@ impl Texts {
         let mut needed = self.of(used.function).iter();
         needed.any(|position| {
             let ty = used.types.get(*position);
-            ty.is_some_and(|ty| mentions(ty, name))
+            ty.is_some_and(|ty| mentions(ty, name) || has_row_variable(ty, name))
         })
     }
+}
+
+/// Whether a row has the row variable with this name.
+fn has_row_variable(row: &Ty, name: &str) -> bool {
+    let Ty::Row(effects) = row else {
+        return false;
+    };
+    effects
+        .iter()
+        .any(|effect| matches!(effect, Ty::Parameter(other) if other == name))
 }
 
 /// Whether a type mentions the type parameter with this name, other than as a row variable: the

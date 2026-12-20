@@ -1,0 +1,34 @@
+// A closure that a generic function makes and gives back keeps apart the effects that its row
+// variable hides, also where it is called later, and also in the clauses of a `handle` inside it.
+
+effect Ask { fn ask() -> i32 }
+
+fn made[E](hidden: kept fn() -> i32 does E) -> fn() -> i32 does (Ask, E) {
+  fn() hidden() * 10 + Ask.ask()
+}
+
+fn called_later[E](hidden: kept fn() -> i32 does E) -> i32 does E {
+  let code = made(hidden)
+  handle code() { Ask.ask() => resume(2) }
+}
+
+fn with_clause[E](hidden: kept fn() -> i32 does E) -> fn() -> i32 does E {
+  fn() handle Ask.ask() { Ask.ask() => resume(hidden()) }
+}
+
+fn clause_later[E](hidden: kept fn() -> i32 does E) -> i32 does E {
+  let code = with_clause(hidden)
+  code()
+}
+
+fn outer(code: fn() -> i32 does Ask) -> i32 { handle code() { Ask.ask() => resume(5) } }
+
+test "the hidden effect of a stored closure goes to the handler further out" {
+  assert(outer(fn() called_later(Ask.ask)) == 52)
+  assert(called_later(fn() 3) == 32)
+}
+
+test "a clause in a stored closure keeps the hidden effect apart" {
+  assert(outer(fn() clause_later(Ask.ask)) == 5)
+  assert(clause_later(fn() 7) == 7)
+}

@@ -1,6 +1,6 @@
 //! The functions of implementations as closures in the objects of evidence, and calls of them.
 
-use asterion_core::{Evidence, TraitFunction, Ty, Used};
+use asterion_core::{Evidence, Function as CoreFunction, TraitFunction, Ty, Used};
 use asterion_span::ItemId;
 
 use crate::lower::context::{Adapter, Context};
@@ -188,6 +188,23 @@ fn forward(
     Ok(result)
 }
 
+/// The text of a type argument that comes from the implementation, at `position` among the type
+/// parameters of `function`: the text of a type, or the mark of a row variable.
+fn implementation_text(
+    code: &mut Code<'_, '_>,
+    given: &Given<'_>,
+    called: (&CoreFunction, usize),
+    ty: &Ty,
+) -> Lowered<LocalId> {
+    let (function, position) = called;
+    let Ty::Row(_) = ty else {
+        return effects::text_of(code, ty, &given.types.texts);
+    };
+    let name = function.type_parameters.get(position);
+    let name = name.ok_or(Problem::Broken("a type parameter is missing"))?;
+    effects::mark_argument(code, &given.types.texts, (function.id, name), ty)
+}
+
 /// Calls the function of a trait that a member of an implementation uses: an `opaque` type uses
 /// the implementation of the type inside (MOD-17).
 fn forward_to_member(
@@ -243,7 +260,7 @@ fn type_arguments(
     }
     for position in code.context().type_texts.of(used.function).to_vec() {
         if let Some(ty) = used.types.get(position) {
-            arguments.push(effects::text_of(code, ty, &given.types.texts)?);
+            arguments.push(implementation_text(code, given, (function, position), ty)?);
             continue;
         }
         let own = position.saturating_sub(used.types.len()) + 1;
@@ -304,9 +321,8 @@ impl Lowering<'_, '_> {
             hidden.push(self.assign("types", Ty::Unit, Value::Types(bits))?.local);
         }
         for position in self.context.type_texts.of(wanted.id).to_vec() {
-            let ty = used.types.get(position);
-            let ty = ty.ok_or(Problem::Broken("a type argument is missing"))?;
-            hidden.push(self.type_text(ty)?);
+            let called = (wanted.id, wanted.type_parameters.as_slice());
+            hidden.push(self.type_argument(called, used, position)?);
         }
         for evidence in own {
             hidden.push(self.evidence(evidence)?);

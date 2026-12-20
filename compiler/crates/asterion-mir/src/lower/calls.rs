@@ -9,6 +9,7 @@
 //! parameters.
 
 use asterion_core::{Effects, Expr, ExprId, Handler, Return, Ty, Used, VariableId};
+use asterion_span::ItemId;
 
 use crate::lower::effects::{self, Marked};
 use crate::lower::function::{Lowering, Valued};
@@ -120,14 +121,33 @@ impl Lowering<'_, '_> {
             hidden.push(self.assign("types", Ty::Unit, Value::Types(bits))?.local);
         }
         for position in self.context.type_texts.of(used.function).to_vec() {
-            let ty = used.types.get(position);
-            let ty = ty.ok_or(Problem::Broken("a type argument is missing"))?;
-            hidden.push(self.type_text(ty)?);
+            let argument = self.type_argument((used.function, names), used, position)?;
+            hidden.push(argument);
         }
         for evidence in &used.evidence {
             hidden.push(self.evidence(evidence)?);
         }
         Ok(hidden)
+    }
+
+    /// The text that a call of the function `called` with type parameters `names` passes for the
+    /// type parameter at `position`: the text of a type, or the mark of a row variable.
+    pub(crate) fn type_argument(
+        &mut self,
+        called: (ItemId, &[String]),
+        used: &Used,
+        position: usize,
+    ) -> Lowered<LocalId> {
+        let (function, names) = called;
+        let ty = used.types.get(position);
+        let ty = ty.ok_or(Problem::Broken("a type argument is missing"))?;
+        let Ty::Row(_) = ty else {
+            return self.type_text(ty);
+        };
+        let name = names.get(position);
+        let name = name.ok_or(Problem::Broken("a type parameter is missing"))?;
+        let texts = self.scope.texts.clone();
+        effects::mark_argument(self, &texts, (function, name), ty)
     }
 
     /// A local with the text of a type, for the key of a handler.
@@ -187,7 +207,7 @@ impl Lowering<'_, '_> {
     }
 
     /// A value outside of functions.
-    pub(crate) fn global(&mut self, item: asterion_span::ItemId) -> Lowered<Valued> {
+    pub(crate) fn global(&mut self, item: ItemId) -> Lowered<Valued> {
         let global = self.context.global(item)?;
         let ty = self.context.signature(item)?.result.clone();
         self.assign("value", ty, Value::Global(global))

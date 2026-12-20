@@ -18,9 +18,11 @@ use std::ptr;
 
 use asterion_abi::RuntimeFunction;
 use asterion_core::{Effects, Function as CoreFunction, Ty, Used};
+use asterion_span::ItemId;
 
+use crate::lower::evidence::objects::Builder;
 use crate::lower::function::Lowering;
-use crate::lower::types;
+use crate::lower::types::{self, TypeText};
 use crate::problem::{Feature, Lowered, Problem};
 use crate::tree::{Class, LocalId, Value};
 
@@ -72,7 +74,7 @@ impl<'core> Lowering<'_, 'core> {
             if named.is_empty() && fields.is_empty() {
                 return Ok(hidden);
             }
-            let key = self.mark_key(self.owner()?, parameter)?;
+            let key = self.own_mark(parameter)?;
             fields.extend([key, hidden]);
             let parent = if named.is_empty() {
                 self.row_handlers(parameter)?
@@ -131,7 +133,7 @@ impl<'core> Lowering<'_, 'core> {
         let callee = self.local_value("key", Class::Number, Value::Static(callee))?;
         let given = Value::Runtime(RuntimeFunction::CalleeHandlers, vec![got, callee]);
         let given = self.local_value("hidden", Class::Object, given)?;
-        let key = self.mark_key(self.owner()?, parameter)?;
+        let key = self.own_mark(parameter)?;
         let parent = self.context.text(PARENT)?;
         let parent = self.local_value("key", Class::Number, Value::Static(parent))?;
         let fields = vec![key, given, parent, got];
@@ -143,7 +145,7 @@ impl<'core> Lowering<'_, 'core> {
     /// The handlers of a row variable of the function that is lowered.
     fn row_handlers(&mut self, parameter: &str) -> Lowered<LocalId> {
         let handlers = self.own_handlers()?;
-        let key = self.mark_key(self.owner()?, parameter)?;
+        let key = self.own_mark(parameter)?;
         let found = Value::Runtime(RuntimeFunction::RowHandlers, vec![handlers, key]);
         self.local_value("hidden", Class::Object, found)
     }
@@ -155,12 +157,18 @@ impl<'core> Lowering<'_, 'core> {
         ))
     }
 
-    /// The key of a row variable of a function.
-    fn mark_key(&mut self, function: &CoreFunction, parameter: &str) -> Lowered<LocalId> {
-        let key = self
-            .context
-            .text(&format!("&{:?}.{parameter}", function.id))?;
-        self.local_value("key", Class::Number, Value::Static(key))
+    /// The mark of a row variable of the function that is lowered: the key under which the
+    /// handlers that it stands for are found. The function gets it from its caller with the texts
+    /// of its type parameters, and its closures take it along, so that a closure finds them also
+    /// when it is called after the call that made it has ended, as on JavaScript. A function that
+    /// does not get it uses a key of its own.
+    fn own_mark(&mut self, parameter: &str) -> Lowered<LocalId> {
+        let texts = self.scope.texts.iter();
+        if let Some(text) = texts.into_iter().find(|text| text.name == parameter) {
+            return Ok(text.local);
+        }
+        let owner = self.owner()?.id;
+        fresh_mark(self, owner, parameter)
     }
 
     /// The function of the Core code that is lowered, which its closures and clauses share.
@@ -169,4 +177,34 @@ impl<'core> Lowering<'_, 'core> {
         let found = functions.find(|function| ptr::eq(ptr::from_ref(&function.body), self.body));
         found.ok_or(Problem::NotYet(Feature::HiddenEffects))
     }
+}
+
+/// The mark that a call passes for a row variable `parameter` of the function `called`, which
+/// stands for `row`: the mark of the row variable of the caller if it stands for just that, from
+/// `texts`, or else a key of the function that is called.
+pub(crate) fn mark_argument<'core>(
+    builder: &mut impl Builder<'core>,
+    texts: &[TypeText],
+    called: (ItemId, &str),
+    row: &Ty,
+) -> Lowered<LocalId> {
+    if let [Ty::Parameter(own)] = types::effects_of(row)? {
+        let found = texts.iter().find(|text| text.name == *own);
+        let found = found.ok_or(Problem::NotYet(Feature::HiddenEffects))?;
+        return Ok(found.local);
+    }
+    let (function, parameter) = called;
+    fresh_mark(builder, function, parameter)
+}
+
+/// The key of a row variable of a function, for calls that do not pass on a mark of their own.
+fn fresh_mark<'core>(
+    builder: &mut impl Builder<'core>,
+    function: ItemId,
+    parameter: &str,
+) -> Lowered<LocalId> {
+    let key = builder
+        .context()
+        .text(&format!("&{function:?}.{parameter}"))?;
+    builder.let_local("key", Class::Number, Value::Static(key))
 }
