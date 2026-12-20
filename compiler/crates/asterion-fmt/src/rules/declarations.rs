@@ -168,7 +168,7 @@ pub(super) fn type_declaration(declaration: &SyntaxNode) -> Doc {
         let clause = lines(deriving, &line).indent().group();
         return [head, " ".into(), super::join(kind, body), clause].into();
     }
-    let line = line_before(&body, SyntaxKind::Variant);
+    let line = variants_line(&body);
     let variants = variants(body, &line).indent();
     if deriving_breaks {
         let clause = lines(deriving, &Doc::HardLine).indent();
@@ -256,6 +256,18 @@ fn starts_line(children: &[SyntaxElement], kind: SyntaxKind) -> bool {
         .filter(|node| node.kind() == kind)
         .filter_map(SyntaxNode::first_token);
     first_tokens.any(|token| comments::breaks_before(&token))
+}
+
+/// Keeps the line break before a variant that has its own `|`. A line break after `=` before the
+/// first variant without `|` does not make the type a list of lines.
+fn variants_line(children: &[SyntaxElement]) -> Doc {
+    let starts = children
+        .iter()
+        .filter_map(SyntaxElement::as_node)
+        .filter(|node| node.kind() == SyntaxKind::Variant)
+        .filter_map(SyntaxNode::first_token)
+        .any(|token| token.kind() == SyntaxKind::Pipe && comments::breaks_before(&token));
+    if starts { Doc::HardLine } else { Doc::Line }
 }
 
 /// Keeps the line break before nodes of this kind if there was one.

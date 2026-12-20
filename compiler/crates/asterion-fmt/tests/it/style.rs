@@ -314,6 +314,17 @@ fn a_separator_on_its_own_line_does_not_make_a_blank_line() {
     assert_eq!(asterion_fmt::format(tidy).unwrap(), tidy);
 }
 
+// [ARC-24]
+#[test]
+fn a_line_break_after_the_equals_of_a_type_does_not_split_its_variants() {
+    let one_line = "type A = B | C\n";
+    assert_eq!(
+        asterion_fmt::format("type A =\n  B | C\n").unwrap(),
+        one_line
+    );
+    assert_eq!(asterion_fmt::format(one_line).unwrap(), one_line);
+}
+
 // [PRG-21]
 #[test]
 fn the_operations_that_only_read_have_a_space_after_each_comma() {
