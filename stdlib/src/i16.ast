@@ -142,8 +142,22 @@ pub fn bit_and(value: i16, other: i16) -> i16 { bit_and_i16(value, other) }
 pub fn bit_or(value: i16, other: i16) -> i16 { bit_or_i16(value, other) }
 pub fn bit_xor(value: i16, other: i16) -> i16 { bit_xor_i16(value, other) }
 pub fn bit_not(value: i16) -> i16 { bit_xor(value, -1) }
+/// `value` moved `count` bits to the left, and the bits that leave the type are lost. Panics if
+/// `count` is 16 or more, the width of `i16`; `checked_shift_left` gives `None` instead.
 pub fn shift_left(value: i16, count: usize) -> i16 { shift_left_i16(value, count) }
+/// `value` moved `count` bits to the right. Panics if `count` is 16 or more, the width of `i16`;
+/// `checked_shift_right` gives `None` instead.
 pub fn shift_right(value: i16, count: usize) -> i16 { shift_right_i16(value, count) }
+
+/// `shift_left`, or `None` if `count` is 16 or more, the width of `i16`.
+pub fn checked_shift_left(value: i16, count: usize) -> Option[i16] {
+  if count >= 16 { None } else { Some(shift_left(value, count)) }
+}
+
+/// `shift_right`, or `None` if `count` is 16 or more, the width of `i16`.
+pub fn checked_shift_right(value: i16, count: usize) -> Option[i16] {
+  if count >= 16 { None } else { Some(shift_right(value, count)) }
+}
 
 /// The larger of `value` and `other`.
 pub fn max(value: i16, other: i16) -> i16 { if value > other { value } else { other } }
@@ -151,7 +165,8 @@ pub fn max(value: i16, other: i16) -> i16 { if value > other { value } else { ot
 /// The smaller of `value` and `other`.
 pub fn min(value: i16, other: i16) -> i16 { if value < other { value } else { other } }
 
-/// `value` limited to `low` to `high`. Panics if `low` is larger than `high`.
+/// `value` limited to `low` to `high`. Panics if `low` is larger than `high`; `checked_clamp` gives
+/// `None` instead.
 pub fn clamp(value: i16, low: i16, high: i16) -> i16 { clamp_at("", value, low, high) }
 
 /// `clamp`, for a caller that says where the call is (MODE-26).
@@ -160,7 +175,13 @@ fn clamp_at(place: local String, value: i16, low: i16, high: i16) -> i16 {
   if value < low { low } else if value > high { high } else { value }
 }
 
-/// `value` without its sign. Panics when the smallest value has no positive counterpart.
+/// `clamp`, or `None` if `low` is larger than `high`.
+pub fn checked_clamp(value: i16, low: i16, high: i16) -> Option[i16] {
+  if low > high { None } else { Some(clamp(value, low, high)) }
+}
+
+/// `value` without its sign. Panics when the smallest value has no positive counterpart;
+/// `checked_abs` gives `None` instead.
 pub fn abs(value: i16) -> i16 { if value < 0 { -value } else { value } }
 
 /// `value` without its sign, or `None` when the smallest value has no positive counterpart.
@@ -173,7 +194,8 @@ pub fn signum(value: i16) -> i16 {
   if value < 0 { -1 } else if value > 0 { 1 } else { 0 }
 }
 
-/// `value` raised to `exponent`, by squaring. Panics if a result does not fit.
+/// `value` raised to `exponent`, by squaring. Panics if a result does not fit; `checked_pow` gives
+/// `None` instead.
 pub fn pow(value: i16, exponent: u32) -> i16 {
   let mut result: i16 = 1
   let mut base = value

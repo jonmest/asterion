@@ -107,11 +107,16 @@ pub fn max(value: f64, other: f64) -> f64 { if value > other { value } else { ot
 pub fn min(value: f64, other: f64) -> f64 { if value < other { value } else { other } }
 
 /// `value` limited to `low` to `high`, in the order of `[TYP-47]`. Panics if `low` is larger
-/// than `high`.
+/// than `high`; `checked_clamp` gives `None` instead.
 pub fn clamp(value: f64, low: f64, high: f64) -> f64 { clamp_at("", value, low, high) }
 
 /// `clamp`, for a caller that says where the call is (MODE-26).
 fn clamp_at(place: local String, value: f64, low: f64, high: f64) -> f64 {
   if low > high { panic_at(place, "clamp low ${low} is larger than high ${high}") }
   min(max(value, low), high)
+}
+
+/// `clamp`, or `None` if `low` is larger than `high`.
+pub fn checked_clamp(value: f64, low: f64, high: f64) -> Option[f64] {
+  if low > high { None } else { Some(clamp(value, low, high)) }
 }

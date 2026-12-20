@@ -59,8 +59,18 @@ pub fn from_unix_millis(millis: i64) -> Time { Time(millis) }
 /// A length of time of this many milliseconds. A negative number gives zero.
 pub fn millis(count: i64) -> Duration { Duration(if count < 0 { 0 } else { count }) }
 
-/// A length of time of this many seconds. A negative number gives zero.
+/// A length of time of this many seconds. A negative number gives zero. Panics if the milliseconds
+/// do not fit an `i64`; `checked_seconds` gives `None` instead.
 pub fn seconds(count: i64) -> Duration { Duration(if count < 0 { 0 } else { count * 1000 }) }
+
+/// `seconds`, or `None` if the milliseconds do not fit an `i64`.
+pub fn checked_seconds(count: i64) -> Option[Duration] {
+  if count < 0 { return Some(Duration(0)) }
+  match count.checked_mul(1000) {
+    Some(millis) => Some(Duration(millis))
+    None => None
+  }
+}
 
 /// The length of time in milliseconds.
 pub fn to_millis(duration: local Duration) -> i64 {
@@ -126,9 +136,18 @@ impl Add for Duration {
   fn add(self, other: Self) -> Self { Duration(to_millis(self) + to_millis(other)) }
 }
 
-/// The moment that is `duration` later.
+/// The moment that is `duration` later. Panics if the result is not a `Time`; `checked_plus` gives
+/// `None` instead.
 pub fn plus(time: local Time, duration: local Duration) -> Time {
   Time(time.unix_millis() + duration.to_millis())
+}
+
+/// `plus`, or `None` if the result is not a `Time`.
+pub fn checked_plus(time: local Time, duration: local Duration) -> Option[Time] {
+  match time.unix_millis().checked_add(duration.to_millis()) {
+    Some(millis) => Some(Time(millis))
+    None => None
+  }
 }
 
 /// The length of time from `earlier` to `later`, which is zero if `earlier` is the later one.

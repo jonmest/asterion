@@ -1,0 +1,24 @@
+// `checked_clamp` is `clamp`, and `None` where `clamp` panics, for every number type.
+
+test "the same as clamp when the bounds are in order" {
+  assert(5.checked_clamp(1, 3) == Some(3) && 0.checked_clamp(1, 3) == Some(1))
+  assert(2.checked_clamp(1, 3) == Some(2) && 2.checked_clamp(2, 2) == Some(2))
+  let byte: u8 = 200
+  assert(byte.checked_clamp(10, 100) == Some(100))
+  let size: usize = 4
+  assert(size.checked_clamp(5, 9) == Some(5))
+  assert(2.5.checked_clamp(1.0, 2.0) == Some(2.0))
+  let single: f32 = 0.5
+  assert(single.checked_clamp(1.0, 2.0) == Some(1.0))
+}
+
+test "None when low is larger than high" {
+  assert(5.checked_clamp(3, 1) == None && (-5).checked_clamp(0, -1) == None)
+  let long: i64 = 7
+  assert(long.checked_clamp(9, 8) == None)
+  let byte: u8 = 7
+  assert(byte.checked_clamp(9, 8) == None)
+  assert(2.5.checked_clamp(2.0, 1.0) == None)
+  let single: f32 = 0.5
+  assert(single.checked_clamp(2.0, 1.0) == None)
+}

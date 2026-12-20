@@ -1,0 +1,31 @@
+// The functions of text that panic for a part that is empty or a result that is too long have
+// partners that give `None` instead.
+
+test "an empty separator or part" {
+  assert("a,b".checked_split(",") == Some(["a", "b"]) && "ab".checked_split("") == None)
+  assert(
+    "a,b,c".checked_split_once(",") == Some(("a", "b,c")) && "abc".checked_split_once(",") == None,
+  )
+  assert("abc".checked_split_once("") == None)
+  assert("aXbX".checked_replace("X", "-") == Some("a-b-") && "abc".checked_replace("", "-") == None)
+  assert("abc".checked_replace("z", "-") == Some("abc"))
+}
+
+test "repeating text" {
+  assert("ab".checked_repeat(3) == Some("ababab") && "ab".checked_repeat(0) == Some(""))
+  assert("".checked_repeat(1000000000000) == Some(""))
+  assert("ab".checked_repeat(134217728).map(fn(text) text.byte_len()) == Some(268435456))
+  assert("ab".checked_repeat(134217729) == None && "a".checked_repeat(268435457) == None)
+  assert("a".checked_repeat(9007199254740991) == None)
+}
+
+test "padding text" {
+  assert("7".checked_pad_start(3, '0') == Some("007") && "7".checked_pad_end(3, '0') == Some("700"))
+  assert("777".checked_pad_start(2, '0') == Some("777") && "".checked_pad_end(0, '0') == Some(""))
+  assert("é".checked_pad_start(2, '😀') == Some("😀é"))
+  assert(
+    "".checked_pad_start(268435457, 'a') == None
+      && "".checked_pad_end(9007199254740991, 'a') == None,
+  )
+  assert("".checked_pad_start(67108865, '😀') == None && "".checked_pad_end(67108864, '😀').is_some())
+}

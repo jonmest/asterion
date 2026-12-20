@@ -119,11 +119,25 @@ pub fn bit_and(value: usize, other: usize) -> usize { bit_and_usize(value, other
 pub fn bit_or(value: usize, other: usize) -> usize { bit_or_usize(value, other) }
 pub fn bit_xor(value: usize, other: usize) -> usize { bit_xor_usize(value, other) }
 pub fn bit_not(value: usize) -> usize { bit_xor(value, 9007199254740991) }
+/// `value` moved `count` bits to the left, and the bits that leave the type are lost. Panics if
+/// `count` is 53 or more, the width of `usize`; `checked_shift_left` gives `None` instead.
 pub fn shift_left(value: usize, count: usize) -> usize {
   shift_left_usize(value, count)
 }
+/// `value` moved `count` bits to the right. Panics if `count` is 53 or more, the width of `usize`;
+/// `checked_shift_right` gives `None` instead.
 pub fn shift_right(value: usize, count: usize) -> usize {
   shift_right_usize(value, count)
+}
+
+/// `shift_left`, or `None` if `count` is 53 or more, the width of `usize`.
+pub fn checked_shift_left(value: usize, count: usize) -> Option[usize] {
+  if count >= 53 { None } else { Some(shift_left(value, count)) }
+}
+
+/// `shift_right`, or `None` if `count` is 53 or more, the width of `usize`.
+pub fn checked_shift_right(value: usize, count: usize) -> Option[usize] {
+  if count >= 53 { None } else { Some(shift_right(value, count)) }
 }
 
 /// The larger of `value` and `other`.
@@ -136,7 +150,8 @@ pub fn min(value: usize, other: usize) -> usize {
   if value < other { value } else { other }
 }
 
-/// `value` limited to `low` to `high`. Panics if `low` is larger than `high`.
+/// `value` limited to `low` to `high`. Panics if `low` is larger than `high`; `checked_clamp` gives
+/// `None` instead.
 pub fn clamp(value: usize, low: usize, high: usize) -> usize { clamp_at("", value, low, high) }
 
 /// `clamp`, for a caller that says where the call is (MODE-26).
@@ -145,7 +160,13 @@ fn clamp_at(place: local String, value: usize, low: usize, high: usize) -> usize
   if value < low { low } else if value > high { high } else { value }
 }
 
-/// `value` raised to `exponent`, by squaring. Panics if a result does not fit.
+/// `clamp`, or `None` if `low` is larger than `high`.
+pub fn checked_clamp(value: usize, low: usize, high: usize) -> Option[usize] {
+  if low > high { None } else { Some(clamp(value, low, high)) }
+}
+
+/// `value` raised to `exponent`, by squaring. Panics if a result does not fit; `checked_pow` gives
+/// `None` instead.
 pub fn pow(value: usize, exponent: u32) -> usize {
   let mut result: usize = 1
   let mut base = value

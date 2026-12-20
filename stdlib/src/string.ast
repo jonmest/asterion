@@ -58,7 +58,8 @@ pub fn starts_with(text: local String, start: local String) -> Bool {
 /// Whether the text ends with `end`.
 pub fn ends_with(text: local String, end: local String) -> Bool { text_ends_with(text, end) }
 
-/// The pieces of the text between the separators, from the left.
+/// The pieces of the text between the separators, from the left. Panics if the separator is empty;
+/// `checked_split` gives `None` instead.
 pub fn split(text: local String, separator: local String) -> Array[String] {
   split_at("", text, separator)
 }
@@ -71,7 +72,8 @@ fn split_at(place: local String, text: local String, separator: local String) ->
   text_split(text, separator)
 }
 
-/// The two pieces around the first separator, or `None` if there is no separator.
+/// The two pieces around the first separator, or `None` if there is no separator. Panics if the
+/// separator is empty; `checked_split_once` gives `None` instead.
 pub fn split_once(text: local String, separator: local String) -> Option[(String, String)] {
   split_once_at("", text, separator)
 }
@@ -89,6 +91,16 @@ fn split_once_at(
   if pieces.len() == 2 { Some((pieces[0], pieces[1])) } else { None }
 }
 
+/// `split`, or `None` if the separator is empty.
+pub fn checked_split(text: local String, separator: local String) -> Option[Array[String]] {
+  if separator.is_empty() { None } else { Some(text_split(text, separator)) }
+}
+
+/// `split_once`, which is also `None` if the separator is empty.
+pub fn checked_split_once(text: local String, separator: local String) -> Option[(String, String)] {
+  if separator.is_empty() { None } else { split_once(text, separator) }
+}
+
 /// The lines of the text. Each line ends with `\n` or `\r\n`.
 pub fn lines(text: local String) -> Array[String] { text_lines(text) }
 
@@ -101,7 +113,8 @@ pub fn trim_start(text: local String) -> String { text_trim_start(text) }
 /// The text without spaces, tabs, and line ends at the end.
 pub fn trim_end(text: local String) -> String { text_trim_end(text) }
 
-/// The text with every `part` changed to `new`, from the left.
+/// The text with every `part` changed to `new`, from the left. Panics if `part` is empty;
+/// `checked_replace` gives `None` instead.
 pub fn replace(text: local String, part: local String, new: local String) -> String {
   replace_at("", text, part, new)
 }
@@ -119,12 +132,22 @@ fn replace_at(
   text_replace(text, part, new)
 }
 
+/// `replace`, or `None` if `part` is empty.
+pub fn checked_replace(
+  text: local String,
+  part: local String,
+  new: local String,
+) -> Option[String] {
+  if part.is_empty() { None } else { Some(text_replace(text, part, new)) }
+}
+
 /// The parts with `separator` between them.
 pub fn join(separator: local String, parts: local Array[String]) -> String {
   text_join(separator, parts)
 }
 
-/// The text repeated `count` times.
+/// The text repeated `count` times. Panics if the result is too long (`[TYP-62]`); `checked_repeat`
+/// gives `None` instead.
 pub fn repeat(text: local String, count: usize) -> String { text_repeat(text, count) }
 
 /// The text with its characters in the opposite order.
@@ -156,13 +179,61 @@ pub fn take(text: local String, count: usize) -> String { text_take(text, count)
 pub fn skip(text: local String, count: usize) -> String { text_skip(text, count) }
 
 /// The text with `fill` added at the start until it has `count` characters. It is unchanged if it
-/// already has them.
+/// already has them. Panics if the result is too long (`[TYP-62]`); `checked_pad_start` gives `None`
+/// instead.
 pub fn pad_start(text: local String, count: usize, fill: Char) -> String {
   text_pad_start(text, count, fill)
 }
 
 /// The text with `fill` added at the end until it has `count` characters. It is unchanged if it
-/// already has them.
+/// already has them. Panics if the result is too long (`[TYP-62]`); `checked_pad_end` gives `None`
+/// instead.
 pub fn pad_end(text: local String, count: usize, fill: Char) -> String {
   text_pad_end(text, count, fill)
+}
+
+/// The most bytes in UTF-8 that `checked_repeat`, `checked_pad_start`, and `checked_pad_end` give,
+/// which is the limit of `[TYP-62]`. Text of up to this length is never too long on any target.
+fn longest() -> usize { 268435456 }
+
+/// `repeat`, or `None` if the result would have more than 268435456 bytes in UTF-8.
+pub fn checked_repeat(text: local String, count: usize) -> Option[String] {
+  let size = text.byte_len()
+  if size == 0 || count <= longest() / size { Some(text_repeat(text, count)) } else { None }
+}
+
+/// `pad_start`, or `None` if the result would have more than 268435456 bytes in UTF-8.
+pub fn checked_pad_start(text: local String, count: usize, fill: Char) -> Option[String] {
+  if padded_size(text, count, fill) > longest() {
+    None
+  } else {
+    Some(text_pad_start(text, count, fill))
+  }
+}
+
+/// `pad_end`, or `None` if the result would have more than 268435456 bytes in UTF-8.
+pub fn checked_pad_end(text: local String, count: usize, fill: Char) -> Option[String] {
+  if padded_size(text, count, fill) > longest() {
+    None
+  } else {
+    Some(text_pad_end(text, count, fill))
+  }
+}
+
+/// The bytes in UTF-8 of the text with `fill` added until it has `count` characters, or the
+/// limit and one more if that is certainly too many.
+fn padded_size(text: local String, count: usize, fill: Char) -> usize {
+  let present = text.char_count()
+  let missing = if count > present { count - present } else { 0 }
+  if missing > longest() { return longest() + 1 }
+  let width = if fill.code() < 128 {
+    1
+  } else if fill.code() < 2048 {
+    2
+  } else if fill.code() < 65536 {
+    3
+  } else {
+    4
+  }
+  text.byte_len() + missing * width
 }

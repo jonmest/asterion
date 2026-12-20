@@ -86,7 +86,8 @@ pub fn or_fail[T, E](result: local Result[T, E]) -> T does Fail[E] {
 
 /// The value, or stops the program with `message` if it is `Err`.
 ///
-/// Only for a result that can fail because of a bug.
+/// Only for a result that can fail because of a bug. For one that input can make fail, `unwrap_or`
+/// gives a default, and `or_fail` gives the error.
 pub fn expect[T, E](result: local Result[T, E], message: local String) -> T {
   expect_at("", result, message)
 }

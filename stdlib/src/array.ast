@@ -20,7 +20,8 @@ pub fn len[T](items: local Array[T]) -> usize { array_length(items) }
 /// Whether the array has no elements.
 pub fn is_empty[T](items: local Array[T]) -> Bool { items.len() == 0 }
 
-/// The element at a position, which is counted from zero.
+/// The element at a position, which is counted from zero, or `None` if the position is not in the
+/// array. `items[position]` panics instead.
 pub fn get[T](items: local Array[T], position: usize) -> Option[T] {
   if position < items.len() { Some(array_element(items, position)) } else { None }
 }
@@ -246,13 +247,14 @@ pub fn push[T](items: local Array[T], item: T) -> Array[T] {
 
 /// An array with `item` at `position`, and the other elements as they are. Others that have the
 /// array keep it as it was, but `items = items.set(i, item)` and `items[i] = item` change it in
-/// place when nothing but the variable can reach it. Panics if the position is not in the array.
+/// place when nothing but the variable can reach it. Panics if the position is not in the array;
+/// `checked_set` gives `None` instead.
 pub fn set[T](items: local Array[T], position: usize, item: T) -> Array[T] {
   array_with(items, position, item)
 }
 
 /// The elements from `from` up to, but not including, `to`. Panics if `from` is larger than `to`,
-/// or `to` is larger than the length.
+/// or `to` is larger than the length; `checked_slice` gives `None` instead.
 pub fn slice[T](items: local Array[T], from: usize, to: usize) -> Array[T] {
   slice_at("", items, from, to)
 }
@@ -266,6 +268,16 @@ fn slice_at[T](place: local String, items: local Array[T], from: usize, to: usiz
     panic_at(place, "slice end ${to} is larger than array length ${items.len()}")
   }
   array_slice(items, from, to)
+}
+
+/// `set`, or `None` if the position is not in the array.
+pub fn checked_set[T](items: local Array[T], position: usize, item: T) -> Option[Array[T]] {
+  if position < items.len() { Some(array_with(items, position, item)) } else { None }
+}
+
+/// `slice`, or `None` if `from` is larger than `to`, or `to` is larger than the length.
+pub fn checked_slice[T](items: local Array[T], from: usize, to: usize) -> Option[Array[T]] {
+  if from > to || to > items.len() { None } else { Some(array_slice(items, from, to)) }
 }
 
 /// A list with the same elements.

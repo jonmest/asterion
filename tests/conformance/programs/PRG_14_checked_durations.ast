@@ -1,0 +1,29 @@
+// `checked_seconds` and `checked_plus` give `None` where `seconds` and `plus` panic.
+
+import std/clock with Duration, Time
+
+test "seconds that fit" {
+  assert(Duration.checked_seconds(3).map(fn(duration) duration.to_millis()) == Some(3000))
+  assert(Duration.checked_seconds(-3).map(fn(duration) duration.to_millis()) == Some(0))
+  assert(
+    Duration.checked_seconds(9223372036854775).map(fn(duration) duration.to_millis())
+      == Some(9223372036854775000),
+  )
+}
+
+test "seconds that do not fit" {
+  assert(Duration.checked_seconds(9223372036854776) == None)
+  assert(Duration.checked_seconds(9223372036854775807) == None)
+}
+
+test "adding a duration to a time" {
+  let start = Time.from_unix_millis(1000)
+  let later = start.checked_plus(Duration.seconds(2))
+  assert(later.map(fn(time) time.unix_millis()) == Some(3000))
+  let last = Time.from_unix_millis(9223372036854775807)
+  assert(last.checked_plus(Duration.millis(1)) == None)
+  assert(
+    last.checked_plus(Duration.millis(0)).map(fn(time) time.unix_millis())
+      == Some(9223372036854775807),
+  )
+}

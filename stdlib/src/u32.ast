@@ -113,8 +113,22 @@ pub fn bit_and(value: u32, other: u32) -> u32 { bit_and_u32(value, other) }
 pub fn bit_or(value: u32, other: u32) -> u32 { bit_or_u32(value, other) }
 pub fn bit_xor(value: u32, other: u32) -> u32 { bit_xor_u32(value, other) }
 pub fn bit_not(value: u32) -> u32 { bit_xor(value, 4294967295) }
+/// `value` moved `count` bits to the left, and the bits that leave the type are lost. Panics if
+/// `count` is 32 or more, the width of `u32`; `checked_shift_left` gives `None` instead.
 pub fn shift_left(value: u32, count: usize) -> u32 { shift_left_u32(value, count) }
+/// `value` moved `count` bits to the right. Panics if `count` is 32 or more, the width of `u32`;
+/// `checked_shift_right` gives `None` instead.
 pub fn shift_right(value: u32, count: usize) -> u32 { shift_right_u32(value, count) }
+
+/// `shift_left`, or `None` if `count` is 32 or more, the width of `u32`.
+pub fn checked_shift_left(value: u32, count: usize) -> Option[u32] {
+  if count >= 32 { None } else { Some(shift_left(value, count)) }
+}
+
+/// `shift_right`, or `None` if `count` is 32 or more, the width of `u32`.
+pub fn checked_shift_right(value: u32, count: usize) -> Option[u32] {
+  if count >= 32 { None } else { Some(shift_right(value, count)) }
+}
 
 /// The larger of `value` and `other`.
 pub fn max(value: u32, other: u32) -> u32 { if value > other { value } else { other } }
@@ -122,7 +136,8 @@ pub fn max(value: u32, other: u32) -> u32 { if value > other { value } else { ot
 /// The smaller of `value` and `other`.
 pub fn min(value: u32, other: u32) -> u32 { if value < other { value } else { other } }
 
-/// `value` limited to `low` to `high`. Panics if `low` is larger than `high`.
+/// `value` limited to `low` to `high`. Panics if `low` is larger than `high`; `checked_clamp` gives
+/// `None` instead.
 pub fn clamp(value: u32, low: u32, high: u32) -> u32 { clamp_at("", value, low, high) }
 
 /// `clamp`, for a caller that says where the call is (MODE-26).
@@ -131,7 +146,13 @@ fn clamp_at(place: local String, value: u32, low: u32, high: u32) -> u32 {
   if value < low { low } else if value > high { high } else { value }
 }
 
-/// `value` raised to `exponent`, by squaring. Panics if a result does not fit.
+/// `clamp`, or `None` if `low` is larger than `high`.
+pub fn checked_clamp(value: u32, low: u32, high: u32) -> Option[u32] {
+  if low > high { None } else { Some(clamp(value, low, high)) }
+}
+
+/// `value` raised to `exponent`, by squaring. Panics if a result does not fit; `checked_pow` gives
+/// `None` instead.
 pub fn pow(value: u32, exponent: u32) -> u32 {
   let mut result: u32 = 1
   let mut base = value

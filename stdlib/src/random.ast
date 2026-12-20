@@ -7,7 +7,7 @@ pub effect Random {
 }
 
 /// A number from `low` to `high`, both included, each with the same chance. Panics if `low` is
-/// larger than `high`.
+/// larger than `high`; `checked_between` gives `None` instead.
 pub fn between(low: i32, high: i32) -> i32 does Random { between_at("", low, high) }
 
 /// `between`, for a caller that says where the call is (MODE-26).
@@ -18,6 +18,11 @@ fn between_at(place: local String, low: i32, high: i32) -> i32 does Random {
     Some(number) => number
     None => panic("a random number is outside of its range")
   }
+}
+
+/// `between`, or `None` if `low` is larger than `high`.
+pub fn checked_between(low: i32, high: i32) -> Option[i32] does Random {
+  if low > high { None } else { Some(between(low, high)) }
 }
 
 /// A number that is at least 0 and less than 1.
@@ -36,9 +41,14 @@ pub fn pick[T](items: local Array[T]) -> Option[T] does Random {
 }
 
 /// Text with `length` characters, each one picked from `characters`. Panics if `characters` is
-/// empty.
+/// empty; `checked_text` gives `None` instead.
 pub fn text(length: usize, characters: local String) -> String does Random {
   text_at("", length, characters)
+}
+
+/// `text`, or `None` if `characters` is empty.
+pub fn checked_text(length: usize, characters: local String) -> Option[String] does Random {
+  if characters.is_empty() { None } else { Some(text(length, characters)) }
 }
 
 /// `text`, for a caller that says where the call is (MODE-26).

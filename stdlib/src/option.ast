@@ -88,7 +88,8 @@ pub fn to_array[A](option: local Option[A]) -> Array[A] {
 
 /// The value, or stops the program with `message` if there is none.
 ///
-/// Only for a value that can be missing because of a bug.
+/// Only for a value that can be missing because of a bug. For a value that input can make missing,
+/// `unwrap_or` gives a default, and `ok_or` and `or_fail` give an error.
 pub fn expect[A](option: local Option[A], message: local String) -> A {
   expect_at("", option, message)
 }
