@@ -61,18 +61,38 @@ pub fn lower_with_standard(
     for test in &core.tests {
         tests.push(lower_test(&mut context, test)?);
     }
+    let pure = pure_functions(&context, core, standard)?;
     let mut functions = Vec::new();
     for function in context.output {
         functions.push(function.ok_or(Problem::Broken("a function was not lowered"))?);
     }
-    Ok(Program {
+    let program = Program {
         functions,
         statics: context.statics,
         globals: u32::try_from(core.values.len()).map_err(|_| Problem::Broken("many values"))?,
         start: Some(start),
         main,
         tests,
-    })
+    };
+    Ok(crate::inline::inline_program(program, &pure))
+}
+
+/// The functions of the program that have no effects, which the inliner may copy into callers.
+fn pure_functions<'core>(
+    context: &Context<'core>,
+    core: &'core CoreProgram,
+    standard: &UnorderedSet<FileId>,
+) -> Lowered<UnorderedSet<FunctionId>> {
+    let mut pure = UnorderedSet::default();
+    if standard.is_empty() {
+        return Ok(pure);
+    }
+    for function in &core.functions {
+        if types::effects_of(&function.body.effects)?.is_empty() {
+            pure.insert(context.function(function.id)?);
+        }
+    }
+    Ok(pure)
 }
 
 /// Lowers a function of Core into the place that the context reserved for it.
@@ -177,13 +197,13 @@ fn lower_body(
         parameters.push(handlers);
         lowering.start_row(&body.effects)?;
     }
-    lowering.setup_handlers_done();
     for parameter in &body.parameters {
         let declared = &body.variables[*parameter];
         let local = lowering.local_of(&declared.name, &declared.ty)?;
         parameters.push(local);
         lowering.bind_parameter(*parameter, local)?;
     }
+    lowering.setup_handlers_done();
     let result = lowering.expression(body.value)?;
     lowering.emit(Statement::Return(result.local));
     let (code, locals) = lowering.finish();

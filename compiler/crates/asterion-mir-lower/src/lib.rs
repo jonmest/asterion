@@ -6,6 +6,7 @@ mod context;
 mod control;
 mod effects;
 mod evidence;
+mod inline;
 mod problem;
 mod program;
 mod statics;

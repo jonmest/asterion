@@ -15,8 +15,8 @@ use crate::code::function::{Lowering, Valued};
 use crate::effects::{self, Marked};
 use crate::problem::{Feature, Lowered, Problem};
 use crate::types::{self};
+use asterion_mir::LocalId;
 use asterion_mir::Value;
-use asterion_mir::{Class, LocalId};
 
 impl Lowering<'_, '_> {
     /// `f(a, b)`
@@ -182,7 +182,7 @@ impl Lowering<'_, '_> {
     ) -> Lowered<LocalId> {
         if types::effects_of(&effects.row)?.is_empty() && marks.is_empty() {
             let empty = self.context.empty_variant(0)?;
-            return self.local_value("handlers", Class::Object, Value::Static(empty));
+            return self.empty_handlers(empty);
         }
         self.handlers_for(effects, marks)
     }

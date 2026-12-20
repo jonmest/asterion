@@ -8,7 +8,7 @@ use crate::effects::{self, Exit, Left, Resumed};
 use crate::problem::{Feature, Lowered, Problem};
 use crate::types::TypeScope;
 use asterion_mir::Value;
-use asterion_mir::{Block, Class, LabelId, Local, LocalId, Statement};
+use asterion_mir::{Block, Class, LabelId, Local, LocalId, Statement, StaticId};
 
 /// A value that lowered code computed: the local that holds it, and its type.
 #[derive(Debug, Clone)]
@@ -60,6 +60,8 @@ pub(crate) struct Lowering<'context, 'core> {
     prologue_at: usize,
     /// The handlers looked up for each row variable, once for each object of handlers.
     row_handlers: Vec<FoundHandlers>,
+    /// The empty object of handlers, once it is in the prologue.
+    empty_handlers: Option<LocalId>,
 }
 
 /// The handlers of a row variable that were looked up already.
@@ -95,6 +97,7 @@ impl<'context, 'core> Lowering<'context, 'core> {
             prologue: Vec::new(),
             prologue_at: 0,
             row_handlers: Vec::new(),
+            empty_handlers: None,
         }
     }
 
@@ -289,6 +292,17 @@ impl<'context, 'core> Lowering<'context, 'core> {
                 local,
             });
         }
+    }
+
+    /// The local that holds the empty object of handlers, created once in the prologue.
+    pub(crate) fn empty_handlers(&mut self, object: StaticId) -> Lowered<LocalId> {
+        if let Some(local) = self.empty_handlers {
+            return Ok(local);
+        }
+        let local = self.local("handlers", Class::Object)?;
+        self.prologue(Statement::Let(local, Value::Static(object)));
+        self.empty_handlers = Some(local);
+        Ok(local)
     }
 
     /// The statements of the function, once it is lowered.
